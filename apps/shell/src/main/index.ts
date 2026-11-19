@@ -7460,6 +7460,8 @@ app.whenReady().then(async () => {
     html: join(HTML_OUT, 'renderer'),
   })
   if (headlessArgv.kind !== 'none') {
+    // Headless renderers use the same shared language as editor tabs.
+    currentLang()
     await runHeadlessExportEntry(headlessArgv)
     return
   }
