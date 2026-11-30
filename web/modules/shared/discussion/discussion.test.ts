@@ -800,6 +800,19 @@ describe('the host draws the Discussion toggle (chrome.discussion, UNI-2918)', (
     expect(keys.filter((k, i) => k === keys[i - 1])).toEqual([])
   })
 
+  it('readiness: the first discussion.state goes out on mount, with discussion.set already answered', async () => {
+    const p = discussionPort(HOST)
+    let handlerAtFirstState: boolean | undefined
+    const report = p.port.reportDiscussionState!
+    p.port.reportDiscussionState = (s) => {
+      handlerAtFirstState ??= p.hasSetHandler()
+      report(s)
+    }
+    await mount(p)
+    expect(p.states[0]).toEqual({ open: false, count: expect.any(Number) })
+    expect(handlerAtFirstState).toBe(true)
+  })
+
   it('the count is -1 until the first list answers', async () => {
     const p = discussionPort(HOST)
     let release!: () => void

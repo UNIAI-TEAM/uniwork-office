@@ -566,14 +566,15 @@ describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI
     }
   })
 
-  it('init.chrome is optional and an object; its values are hints', () => {
+  it('init.chrome is a hint: any value passes, so it never breaks the handshake', () => {
     expect(isInitPayload(init)).toBe(true)
     expect(initEnv({ chrome: { discussion: 'host', save: 'host' } }).ok).toBe(true)
     expect(initEnv({ chrome: {} }).ok).toBe(true)
     // an unknown part or value passes: the frame drops what it did not offer
     expect(initEnv({ chrome: { discussion: 'frame', ribbon: 'host' } }).ok).toBe(true)
+    // a malformed chrome is accepted too; the frame ignores it (session.chrome stays unset)
     for (const bad of ['host', ['discussion'], null, true, 1]) {
-      expect(initEnv({ chrome: bad })).toMatchObject({ ok: false, reason: 'malformed' })
+      expect(initEnv({ chrome: bad }).ok).toBe(true)
     }
   })
 

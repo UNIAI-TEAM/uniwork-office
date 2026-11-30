@@ -1913,6 +1913,18 @@ describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI
     expect(session.chrome).toBeUndefined()
   })
 
+  it('a malformed chrome never fails init: the frame opens and ignores it', async () => {
+    for (const bad of [null, 'host', ['discussion', 'save'], 1]) {
+      const { host, client } = setup(
+        { getInit: async () => ({ ...baseInit(), chrome: bad as never }) },
+        { hostChrome: ['discussion', 'save'] },
+      )
+      await host.whenReady()
+      const session = await client.whenInitialized()
+      expect(session.chrome).toBeUndefined()
+    }
+  })
+
   it('discussion.set round-trips to handleDiscussionSet and answers {open}', async () => {
     const { host, client } = setup(
       {

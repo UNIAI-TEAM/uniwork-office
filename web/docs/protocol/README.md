@@ -272,8 +272,9 @@ The frame offers the parts; the host takes some of them; neither side changes wh
   validation).
 - `init.chrome?: { discussion?: 'host'; save?: 'host' }` (`HostChrome`): the parts the host draws. Send only parts the
   frame offered (read `ready` in `getInit(ready)`). The frame keeps only offered parts with the value `'host'`
-  (`session.chrome`) and ignores the rest; `chrome` itself must be an object or the `init` is `malformed`. Absent = the
-  frame draws all of its chrome, exactly as before. A re-`init` without it gives the chrome back.
+  (`session.chrome`) and ignores the rest; any value passes validation, and one that is not an object is ignored
+  (no `init` ever fails over it). Absent = the frame draws all of its chrome, exactly as before. A re-`init` without
+  it gives the chrome back.
 - `chrome.discussion: 'host'`: the frame draws no Discussion bar (`.uw-disc-bar`, the 37 px row above the editor). The
   panel stays docked at the inline end of the frame. The host draws the toggle and:
   - opens / closes the panel with `discussion.set {open}` → `{open}` (`host.setDiscussion(open)`; the answer is the
@@ -287,6 +288,10 @@ The frame offers the parts; the host takes some of them; neither side changes wh
 - `chrome.save: 'host'`: Docs, Sheets and Slides draw no save button in the tab row and no save label in the status
   bar. Ctrl/Cmd+S, File > Save and the save flow (`save`, `dirty`, `saved`) are unchanged: the host keeps showing the
   state from `dirty` / `saved` and asks for a save with `save`.
+- Readiness: enable the host's Discussion toggle only after the first `discussion.state`. The frame sends it once its
+  panel exists (on mount, `count` `-1` until the first list), and from then on answers `discussion.set`. A
+  `discussion.set` sent before that may get `unsupported`, which means "not ready yet, or no Discussion"; a frame that
+  never sends `discussion.state` has no Discussion for this host (not bound, no signed-in user, no `comments`).
 - Without `chrome` the frame keeps its Discussion bar and its own save controls; a host that drew them too would show
   them twice, so draw a part only after sending it in `chrome`.
 

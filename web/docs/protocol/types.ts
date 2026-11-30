@@ -1932,10 +1932,9 @@ export function isInitPayload(x: unknown): x is InitPayload {
     isOpt(x.module, isOfficeModule) &&
     isOpt(x.user, isInitUser) &&
     isOpt(x.recovery, isInitRecovery) &&
-    isOpt(x.downloadMaxBytes, isPositiveSafeInt) &&
-    // UNI-2918: an object; its values are hints the frame keeps only for parts it offered
-    isOpt(x.chrome, isObj)
-    // x.commentsLevel and x.profile are hints: any value passes, the frame drops an unknown one (FE-W8P-1, RFW1-4)
+    isOpt(x.downloadMaxBytes, isPositiveSafeInt)
+    // x.commentsLevel, x.profile and x.chrome (UNI-2918) are hints: any value passes, the frame drops
+    // an unknown one (FE-W8P-1, RFW1-4); a malformed chrome never fails the handshake
   )
 }
 
