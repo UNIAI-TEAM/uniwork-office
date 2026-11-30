@@ -283,12 +283,41 @@ describe('host chrome (UNI-2918)', () => {
     expect(otherCaps).toEqual({ save: true })
   })
 
-  it('each frame offers discussion with its Discussion panel and save where it draws save chrome', () => {
-    expect(frameHostChrome('docs', true)).toEqual(['discussion', 'save'])
-    expect(frameHostChrome('sheets', true)).toEqual(['discussion', 'save'])
-    expect(frameHostChrome('slides', false)).toEqual(['save'])
+  it('each frame offers discussion with its Discussion panel, save and pages where it draws that chrome', () => {
+    expect(frameHostChrome('docs', true)).toEqual(['discussion', 'save', 'pages'])
+    expect(frameHostChrome('sheets', true)).toEqual(['discussion', 'save', 'pages'])
+    expect(frameHostChrome('slides', false)).toEqual(['save', 'pages'])
     expect(frameHostChrome('markdown', true)).toEqual(['discussion'])
     expect(frameHostChrome('html', true)).toEqual(['discussion'])
     expect(frameHostChrome('pdf', false)).toEqual([])
+  })
+})
+
+describe('page-only view (UNI-2923)', () => {
+  const install = (mock: ReturnType<typeof createMockPort>) =>
+    installModuleBridge({
+      module: 'sheets',
+      frameCapabilities: {},
+      client: mock.port,
+      target: {},
+      globals: { sheetsApi: () => ({}) },
+    })
+
+  afterEach(() => document.documentElement.classList.remove('uw-pages-only'))
+
+  it("marks the page with uw-pages-only only for chrome.pages 'only'", async () => {
+    const taken = createMockPort()
+    install(taken)
+    taken.init({ capabilities: { save: true }, chrome: { pages: 'only' }, profile: 'readOnly' })
+    await flush()
+    expect(document.documentElement.classList.contains('uw-pages-only')).toBe(true)
+  })
+
+  it('an old host (no chrome.pages) leaves the page as it was', async () => {
+    const old = createMockPort()
+    install(old)
+    old.init({ capabilities: { save: true }, chrome: { save: 'host' } })
+    await flush()
+    expect(document.documentElement.classList.contains('uw-pages-only')).toBe(false)
   })
 })

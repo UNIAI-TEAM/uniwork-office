@@ -1,0 +1,28 @@
+/* The page-only read view (init.chrome.pages: 'only', UNI-2923): only the document's pages and their
+ * scrollbar. Layout only, no colors (CLAUDE.md theming rules). The frame is read-only (the readOnly
+ * profile), so nothing hidden here is needed to edit or save.
+ *
+ * Docs: the pages. Sheets: the grid and its sheet tabs (a reader needs them to switch sheets).
+ * Slides: the slide in the Reading view read-only forces, with its previous / next bar. */
+
+/* Docs and Slides: ribbon (tab row included), AI dock, status bar; Docs: navigation pane, ruler */
+html.uw-pages-only .app > .ribbon,
+html.uw-pages-only .app-main > .ai-dock,
+html.uw-pages-only .app-content > .status-bar,
+html.uw-pages-only .nav-pane,
+html.uw-pages-only .ruler {
+  display: none;
+}
+
+/* Sheets: ribbon and tab row, AI panel, status bar, formula bar */
+html.uw-pages-only .app-shell > .excel-header,
+html.uw-pages-only .sheet-body > .copilot,
+html.uw-pages-only .sheet-main > .status-bar,
+html.uw-pages-only [data-u-comp='formula-bar'] {
+  display: none;
+}
+
+/* the header row is gone: the body takes the whole height */
+html.uw-pages-only .app-shell {
+  grid-template-rows: minmax(0, 1fr);
+}
