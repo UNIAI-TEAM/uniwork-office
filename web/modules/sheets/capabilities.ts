@@ -11,9 +11,10 @@ import type { SheetsEngineTransport } from './engine/transport'
 
 export type SheetsCapabilities = Record<SheetsCapability, boolean> & { platform: 'web' }
 
+/** `saveChrome` has no default: unset reads as on, and only the host's init.chrome turns it off */
 export function sheetsWebCapabilities(
   transport: Pick<SheetsEngineTransport, 'kind' | 'features'>,
-): Readonly<Omit<SheetsCapabilities, 'platform'>> {
+): Readonly<Omit<SheetsCapabilities, 'platform' | 'saveChrome'>> {
   return Object.freeze({
     ...(MODULE_WEB_CAPABILITIES as Record<
       'ai' | 'open' | 'recents' | 'autoSave' | 'viewOnlyChip',

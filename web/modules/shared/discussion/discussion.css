@@ -85,6 +85,11 @@ html.uw-disc-on #root {
   }
 }
 
+/* the host page draws the toggle (init.chrome.discussion, UNI-2918): no bar, on every pointer */
+html.uw-disc-on.uw-disc-host {
+  --uw-disc-bar-h: 0px;
+}
+
 .uw-disc {
   position: fixed;
   z-index: 1000;
@@ -97,6 +102,36 @@ html.uw-disc-on #root {
 
 .uw-disc[hidden] {
   display: none;
+}
+
+/* Lucian 273 (Detail side panel): the panel slides in from the inline end, transform
+   .45s cubic-bezier(.3,1.1,.4,1) with a .3s fade */
+.uw-disc:not([hidden]) {
+  animation:
+    uw-disc-slide 0.45s cubic-bezier(0.3, 1.1, 0.4, 1),
+    uw-disc-fade 0.3s ease-out;
+}
+
+[dir='rtl'] .uw-disc {
+  --uw-disc-from: -100%;
+}
+
+@keyframes uw-disc-slide {
+  from {
+    transform: translateX(var(--uw-disc-from, 100%));
+  }
+}
+
+@keyframes uw-disc-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uw-disc:not([hidden]) {
+    animation: none;
+  }
 }
 
 /* the editor narrows by the panel width; on a narrow viewport the panel covers it instead */

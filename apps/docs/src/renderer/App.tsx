@@ -538,6 +538,7 @@ import { setInlineComments } from './editor/balloon-markers'
 import { NavPane } from './components/NavPane'
 import { loadLeftPane, saveLeftPane, type LeftPane } from './components/pane-width'
 import {
+  closingPanelHidesComments,
   commentsView,
   iconClickTarget,
   loadCommentsMode,
@@ -8085,8 +8086,8 @@ export function App() {
     setCommentPanelOpen(false)
     setCommentFocus(null)
     cancelNewComment()
-    if (commentsMode === 'list') setShowComments(false)
-  }, [cancelNewComment, commentsMode])
+    if (closingPanelHidesComments(commentsMode, serverMode?.frame === true)) setShowComments(false)
+  }, [cancelNewComment, commentsMode, serverMode])
   const toggleShowComments = useCallback(() => {
     if (showComments) {
       setCommentPanelOpen(false)
@@ -8215,7 +8216,7 @@ export function App() {
   const quickActions = useMemo(
     () => (
       <>
-        {cap('save') && (
+        {cap('save') && cap('saveChrome') && (
           <button
             className="qa-btn"
             data-tip={t('appSaveShortcutTip', { keys: shortcutHint('save') })}
@@ -9272,6 +9273,7 @@ export function App() {
                     uniwork.readOnly,
                     uniwork.bound,
                     !!doc.suggestSaveAs,
+                    !cap('saveChrome'),
                   )
                   if (!saveState) return null
                   return (

@@ -35,6 +35,15 @@ export function commentsView(
   return { cards: cardsPossible, panel: panelOpen }
 }
 
+/**
+ * Closing the Comments pane hides Show Comments in the List view (the panel is the view) and for the
+ * server pane in the web frame (UNI-2918): there the pane is the whole of Show Comments, so a close
+ * that left it on would keep the pane open beside Discussion.
+ */
+export function closingPanelHidesComments(mode: CommentsMode, frameServer: boolean): boolean {
+  return mode === 'list' || frameServer
+}
+
 /** anchor-icon click: select the hosted card / panel entry, else pop the thread up beside the page */
 export function iconClickTarget(view: CommentsView): 'focus' | 'popup' {
   return view.cards || view.panel ? 'focus' : 'popup'

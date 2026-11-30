@@ -53,6 +53,20 @@ export interface FrameDiscussionProps {
   handle?: Ref<FrameDiscussionHandle>
   /** where this frame's avatar photos come from; unset = `window.uniworkAvatars` (none: plain `<img src>`, as on desktop) */
   avatars?: FrameAvatars
+  /** the host page draws the toggle (init.chrome.discussion, UNI-2918): no document bar here */
+  hostToggle?: boolean
+  /** the loaded post count changed (replies in, deleted posts out; -1 until the first list) */
+  onCountChange?(count: number): void
+}
+
+/** posts the controller has loaded: every root and reply that is not deleted; -1 before a list */
+export function discussionPostCount(
+  c: Pick<CollabController, 'state' | 'threads' | 'resolved'>,
+): number {
+  if (c.state !== 'ready') return -1
+  return [...c.threads, ...c.resolved]
+    .flatMap((t) => [t.root, ...t.replies])
+    .filter((post) => !post.deleted_at).length
 }
 
 export function FrameDiscussion(p: FrameDiscussionProps) {
@@ -97,6 +111,13 @@ export function FrameDiscussion(p: FrameDiscussionProps) {
     onOpenChangeRef.current?.(open)
   }, [open])
 
+  const count = discussionPostCount(controller)
+  const onCountChangeRef = useRef(p.onCountChange)
+  onCountChangeRef.current = p.onCountChange
+  useEffect(() => {
+    onCountChangeRef.current?.(count)
+  }, [count])
+
   // Same rule as the desktop shell panel: the kit consumes Esc for its picker, composer, menus and
   // dialogs (defaultPrevented); what is left closes the panel and focus returns to the toggle
   const onKeyDown = (e: KeyboardEvent) => {
@@ -107,27 +128,29 @@ export function FrameDiscussion(p: FrameDiscussionProps) {
 
   return (
     <AvatarSourceProvider value={avatarSource}>
-      <div className="uw-disc-bar">
-        <button
-          ref={toggleRef}
-          type="button"
-          className="uw-disc-toggle"
-          data-discussion-toggle=""
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => (open ? close() : setOpen(true))}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span className="uw-disc-toggle-label">{strings.collabDiscussion}</span>
-        </button>
-      </div>
+      {!p.hostToggle && (
+        <div className="uw-disc-bar">
+          <button
+            ref={toggleRef}
+            type="button"
+            className="uw-disc-toggle"
+            data-discussion-toggle=""
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => (open ? close() : setOpen(true))}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="uw-disc-toggle-label">{strings.collabDiscussion}</span>
+          </button>
+        </div>
+      )}
       <div id={panelId} className="uw-disc" hidden={!open} onKeyDown={onKeyDown}>
         {open && (
           <CollabPanel

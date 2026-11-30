@@ -19,6 +19,10 @@
 //        __host.saveCopies() as {name, bytes} — the byte count) with a new document id;
 //        readonly=1&saveCopy=1 models a locked-out editor (save withheld, saveCopy granted,
 //        no profile): File > Save as a copy… (UNI-1920, RFSH-5)
+//        &comments=1 grants `comments` (commentsLevel edit, a signed-in user) over an in-memory comment list
+//        (&posts=<n> seeds n discussion posts); &chrome=discussion,save sends init.chrome for the parts
+//        the frame offered in ready.hostChrome (UNI-2918); __host.discussion(open) sends discussion.set and
+//        the frame's discussion.state events land in __host.events
 //        &profile=readOnly sends init.profile: 'readOnly' (a readOnly-profile viewer never gets
 //        saveCopy, even granted); &noprint=1 withholds the `print` grant (Ctrl/Cmd+P keeps the
 //        browser default)
@@ -203,6 +207,32 @@ const handlers = {
     }
     return { assets }
   },
+  // &comments=1 (UNI-2918 visual check): an in-memory comment list, kind as stored
+  'comments.list': ({ kind }) => ({
+    comments: comments.filter((c) => !kind || c.kind === kind),
+    mentions: [],
+    list_token: `lt${comments.length}`,
+    unchanged: false,
+  }),
+  'comments.create': ({ kind, body, parent_id, anchor }) => {
+    const at = new Date().toISOString()
+    const comment = {
+      id: `c${comments.length + 1}`,
+      document_id: initPayload.documentId,
+      author_id: 'test-user',
+      parent_id: parent_id ?? null,
+      body,
+      kind: kind ?? 'comment',
+      revision: 1,
+      anchor: anchor ?? null,
+      created_at: at,
+      updated_at: at,
+      display_name: 'Test User',
+    }
+    comments.push(comment)
+    return { comment }
+  },
+  'mentions.search': () => ({ candidates: [] }),
   // no server render in the harness: record what the frame sent, answer a stub PDF
   'api.export': ({ fileId, name, data }) => {
     lastExport = {
@@ -230,6 +260,10 @@ window.addEventListener('message', async (e) => {
         statusEl.textContent = `module mismatch: frame ${frameModule}, document ${MODULE}`
         return
       }
+      const offered = m.payload?.hostChrome ?? []
+      const chrome = {}
+      for (const part of CHROME) if (offered.includes(part)) chrome[part] = 'host'
+      if (Object.keys(chrome).length > 0) initPayload.chrome = chrome
       statusEl.textContent = 'frame ready, sending init'
       try {
         await request('init', initPayload)
@@ -314,6 +348,29 @@ if (params.get('sizeUi') === '1') initPayload.capabilities.sizeUi = true
 // both spellings: ?desktopopen=1 (the Docs/PDF specs) and ?desktopOpen=1 (the Markdown/HTML specs)
 if (params.get('desktopopen') === '1' || params.get('desktopOpen') === '1')
   initPayload.capabilities.desktopOpen = true
+const CHROME = (params.get('chrome') || '').split(',').filter(Boolean)
+const comments = []
+if (params.get('comments') === '1') {
+  Object.assign(initPayload.capabilities, { comments: true })
+  initPayload.commentsLevel = 'edit'
+  initPayload.user = { displayName: 'Test User', id: 'test-user' }
+  for (let i = 1; i <= Number(params.get('posts') || 0); i++) {
+    const at = new Date(Date.now() - i * 60_000).toISOString()
+    comments.push({
+      id: `d${i}`,
+      document_id: '',
+      author_id: 'test-user',
+      parent_id: null,
+      body: `Discussion post ${i}`,
+      kind: 'discussion',
+      revision: 1,
+      anchor: null,
+      created_at: at,
+      updated_at: at,
+      display_name: 'Test User',
+    })
+  }
+}
 const ASSETS = params.get('assets') ? JSON.parse(params.get('assets')) : null
 const MAX_BYTES =
   Number(params.get('maxBytes')) > 0 ? Math.floor(Number(params.get('maxBytes'))) : null
@@ -399,6 +456,7 @@ async function boot() {
   } else {
     initPayload.documentId = put(DEFAULT_NAME[MODULE] ?? 'Untitled', new Uint8Array()).fileId
   }
+  for (const c of comments) c.document_id = initPayload.documentId
   if (params.get('recovery') === '1') await useKey(false)
   window.__host = {
     module: MODULE,
@@ -424,6 +482,7 @@ async function boot() {
       return put(name, new Uint8Array(await res.arrayBuffer()))
     },
     queuePick: (fileId) => picks.push(fileId),
+    discussion: (open) => request('discussion.set', { open }),
     saveCalls: () => saveCalls,
     bumpRemote: (fileId) => {
       const f = files.get(fileId)

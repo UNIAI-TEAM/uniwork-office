@@ -1052,7 +1052,7 @@ export function ExcelShell({
           aria-label={t('appScopeWorkbook')}
           onDoubleClick={collapse.onTabsDoubleClick}
         >
-          {cap('save') && (
+          {cap('save') && cap('saveChrome') && (
             <button
               type="button"
               className="qa-btn"

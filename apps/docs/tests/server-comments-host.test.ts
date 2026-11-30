@@ -1017,3 +1017,50 @@ describe('server mode: a comment that appears with the panel closed is re-anchor
     expect(server.calls.anchors.mock.calls[0]![0].versionId).toBe('v3')
   })
 })
+
+describe('the frame does not open an empty Comments pane (UNI-2918)', () => {
+  const EVENT = 'uniwork:frame-side-panel'
+  const seen: Array<{ owner: string; open: boolean }> = []
+  const listener = (e: Event) => seen.push((e as CustomEvent).detail)
+  beforeEach(() => {
+    seen.length = 0
+    window.addEventListener(EVENT, listener)
+  })
+  afterEach(() => window.removeEventListener(EVENT, listener))
+
+  it('frame, no comments: the pane closes on load and never announces an open', async () => {
+    const server = fakeServer()
+    const { closes } = await mount(server, true, 'v1', { frame: true })
+    await flush()
+    expect(closes).toHaveBeenCalledTimes(1)
+    expect(el.querySelector('.collab-panel')).toBeNull()
+    expect(seen).not.toContainEqual({ owner: 'editor', open: true })
+  })
+
+  it('frame, with a comment: the pane opens as today', async () => {
+    const server = fakeServer()
+    server.add({ body: 'note' })
+    const { closes } = await mount(server, true, 'v1', { frame: true })
+    await flush()
+    expect(closes).not.toHaveBeenCalled()
+    expect(el.querySelector('.collab-panel')).not.toBeNull()
+  })
+
+  it('frame, no comments: a Comment command still opens the pane', async () => {
+    const server = fakeServer()
+    await mount(server, true, 'v1', { frame: true })
+    await flush()
+    editor.commands.setTextSelection(rangeOf('Closing'))
+    await act(async () => handle.current!.startThread())
+    await flush()
+    expect(el.querySelector('.collab-panel')).not.toBeNull()
+  })
+
+  it('desktop, no comments: the pane stays open as before', async () => {
+    const server = fakeServer()
+    const { closes } = await mount(server, true)
+    await flush()
+    expect(closes).not.toHaveBeenCalled()
+    expect(el.querySelector('.collab-panel')).not.toBeNull()
+  })
+})

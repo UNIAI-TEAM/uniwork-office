@@ -2,7 +2,7 @@
 // GO-B4/B5/B6: the generic pieces (safe-api, capability-object) and the module installer.
 import { afterEach, describe, expect, it } from 'vitest'
 import { capEnabled, createCapabilityObject } from './capability-object'
-import { sharedMembers, installModuleBridge } from './module-bridge'
+import { frameHostChrome, sharedMembers, installModuleBridge } from './module-bridge'
 import { fallbackFor, mergeModules, safeApi } from './safe-api'
 import { createMockPort } from './testing/mock-port'
 
@@ -257,5 +257,38 @@ describe('FRAME-RO-01: readOnly profile & Escape forwarder in installModuleBridg
     await new Promise((r) => setTimeout(r, 0))
     expect(mock.closeRequested).toEqual(['escape'])
     local.remove()
+  })
+})
+
+describe('host chrome (UNI-2918)', () => {
+  it('saveChrome turns off only when the host draws the save chrome (unset reads as on)', async () => {
+    const defaults = { save: false }
+    const grants = (g: { save?: boolean } | undefined) => ({ save: g?.save === true })
+
+    const taken = createMockPort()
+    const takenCaps = createCapabilityObject(defaults, taken.port, grants)
+    taken.init({ capabilities: { save: true }, chrome: { save: 'host' } })
+
+    const old = createMockPort()
+    const oldCaps = createCapabilityObject(defaults, old.port, grants)
+    old.init({ capabilities: { save: true } })
+
+    const other = createMockPort()
+    const otherCaps = createCapabilityObject(defaults, other.port, grants)
+    other.init({ capabilities: { save: true }, chrome: { discussion: 'host' } })
+
+    await flush()
+    expect(takenCaps).toEqual({ save: true, saveChrome: false })
+    expect(oldCaps).toEqual({ save: true })
+    expect(otherCaps).toEqual({ save: true })
+  })
+
+  it('each frame offers discussion with its Discussion panel and save where it draws save chrome', () => {
+    expect(frameHostChrome('docs', true)).toEqual(['discussion', 'save'])
+    expect(frameHostChrome('sheets', true)).toEqual(['discussion', 'save'])
+    expect(frameHostChrome('slides', false)).toEqual(['save'])
+    expect(frameHostChrome('markdown', true)).toEqual(['discussion'])
+    expect(frameHostChrome('html', true)).toEqual(['discussion'])
+    expect(frameHostChrome('pdf', false)).toEqual([])
   })
 })

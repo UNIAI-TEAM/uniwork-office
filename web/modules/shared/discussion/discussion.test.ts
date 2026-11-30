@@ -58,6 +58,7 @@ function discussionPort(
     level?: 'view' | 'comment' | 'edit' | 'manage'
     profile?: 'readOnly'
     save?: boolean
+    chrome?: { discussion?: 'host' }
   } = {},
   first: CommentsListResult = listOf([post({ id: 'p1' })]),
 ) {
@@ -66,16 +67,21 @@ function discussionPort(
     capabilities: { save: session.save ?? true, comments: session.comments ?? true },
     user: { displayName: 'An', id: ME },
     ...(session.profile ? { profile: session.profile } : {}),
+    ...(session.chrome ? { chrome: session.chrome } : {}),
     ...(session.level ? { commentsLevel: session.level } : { commentsLevel: 'edit' }),
   } as never)
   mock.override('comments.list', () => first)
   const changed: Array<(p: { document_id: string }) => void> = []
   let revealHandler:
     ((p: { comment_id: string }, ctx: { signal: AbortSignal }) => unknown) | undefined
+  let setHandler: ((p: { open: boolean }, ctx: { signal: AbortSignal }) => unknown) | undefined
+  const states: Array<{ open: boolean; count: number }> = []
   const port: DiscussionPort = {
     ...mock.port,
     onCommentsChanged: (l) => (changed.push(l), () => {}),
     handleCommentsReveal: (h) => ((revealHandler = h as never), () => {}),
+    handleDiscussionSet: (h) => ((setHandler = h as never), () => (setHandler = undefined)),
+    reportDiscussionState: (p) => states.push({ ...p }),
   }
   return {
     mock,
@@ -86,6 +92,11 @@ function discussionPort(
         revealed: boolean
       },
     hasRevealHandler: () => revealHandler !== undefined,
+    /** the host's `discussion.set` (UNI-2918) */
+    set: async (open: boolean) =>
+      (await setHandler!({ open }, { signal: new AbortController().signal })) as { open: boolean },
+    hasSetHandler: () => setHandler !== undefined,
+    states,
     lists: () => mock.calls.filter((c) => c.type === 'comments.list'),
   }
 }
@@ -724,5 +735,128 @@ describe('FRAME-RO-01: readOnly profile vs save:false in Discussion (D4, UNI-187
     await act(async () => toggle()!.click())
     await flush()
     expect(panel()!.querySelector('textarea')).not.toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------- UNI-2918 host chrome
+
+describe('the host draws the Discussion toggle (chrome.discussion, UNI-2918)', () => {
+  const HOST = { chrome: { discussion: 'host' as const } }
+
+  it('no document bar: no toggle, the bar height is 0 (uw-disc-host)', async () => {
+    const p = discussionPort(HOST)
+    await mount(p)
+    expect(toggle()).toBeNull()
+    expect(document.querySelector('.uw-disc-bar')).toBeNull()
+    expect(document.documentElement.classList.contains('uw-disc-host')).toBe(true)
+    expect(panel()).toBeNull()
+    // the list still loads up front (count and reveal need it)
+    expect(p.lists()).toHaveLength(1)
+  })
+
+  it('discussion.set opens and closes the panel and answers the state after', async () => {
+    const p = discussionPort(HOST)
+    await mount(p)
+    let r: { open: boolean } | undefined
+    await act(async () => {
+      r = await p.set(true)
+    })
+    await flush()
+    expect(r).toEqual({ open: true })
+    expect(panel()).not.toBeNull()
+    expect(document.documentElement.classList.contains('uw-disc-open')).toBe(true)
+    await act(async () => {
+      r = await p.set(false)
+    })
+    await flush()
+    expect(r).toEqual({ open: false })
+    expect(panel()).toBeNull()
+  })
+
+  it('reports discussion.state: the count once loaded (replies in, deleted out), then every open and close', async () => {
+    const p = discussionPort(
+      HOST,
+      listOf([
+        post({ id: 'p1' }),
+        post({ id: 'r1', parent_id: 'p1' }),
+        post({ id: 'p2' }),
+        post({ id: 'p3', deleted_at: '2026-10-13T10:00:00Z' } as never),
+      ]),
+    )
+    await mount(p)
+    expect(p.states.at(-1)).toEqual({ open: false, count: 3 })
+    await act(async () => {
+      await p.set(true)
+    })
+    await flush()
+    expect(p.states.at(-1)).toEqual({ open: true, count: 3 })
+    // the panel's own close button tells the host too
+    await act(async () => panel()!.querySelector<HTMLButtonElement>('.collab-close')!.click())
+    await flush()
+    expect(panel()).toBeNull()
+    expect(p.states.at(-1)).toEqual({ open: false, count: 3 })
+    // no state is sent twice in a row
+    const keys = p.states.map((s) => `${s.open}:${s.count}`)
+    expect(keys.filter((k, i) => k === keys[i - 1])).toEqual([])
+  })
+
+  it('the count is -1 until the first list answers', async () => {
+    const p = discussionPort(HOST)
+    let release!: () => void
+    p.mock.override(
+      'comments.list',
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(listOf([post({ id: 'p1' })]))
+        }),
+    )
+    await mount(p)
+    expect(p.states).toEqual([{ open: false, count: -1 }])
+    await act(async () => release())
+    await flush()
+    expect(p.states.at(-1)).toEqual({ open: false, count: 1 })
+  })
+
+  it('an old host (no chrome): the bar stays, and discussion.set still works', async () => {
+    const p = discussionPort()
+    await mount(p)
+    expect(toggle()).not.toBeNull()
+    expect(document.documentElement.classList.contains('uw-disc-host')).toBe(false)
+    await act(async () => {
+      await p.set(true)
+    })
+    await flush()
+    expect(toggle()!.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('no Discussion (not bound): no discussion.set handler is registered', async () => {
+    const p = discussionPort({ ...HOST, comments: false })
+    await mount(p)
+    expect(p.hasSetHandler()).toBe(false)
+    expect(p.states).toEqual([])
+  })
+
+  it('the dispose drops the handler and the host class', async () => {
+    const p = discussionPort(HOST)
+    const dispose = await mount(p)
+    act(() => dispose())
+    expect(p.hasSetHandler()).toBe(false)
+    expect(document.documentElement.classList.contains('uw-disc-host')).toBe(false)
+  })
+
+  it('css: no bar height under uw-disc-host, on every pointer', () => {
+    const css = readFileSync(join(__dirname, 'discussion.css'), 'utf8')
+    expect(css).toMatch(/html\.uw-disc-on\.uw-disc-host\s*{[^}]*--uw-disc-bar-h:\s*0(px)?;/)
+  })
+
+  it('css: Lucian 273 slide-in (.45s cubic-bezier(.3,1.1,.4,1), opacity .3s), still under reduced motion', () => {
+    const css = readFileSync(join(__dirname, 'discussion.css'), 'utf8')
+    const open = /\.uw-disc:not\(\[hidden\]\)\s*{([^}]*)}/.exec(css)?.[1] ?? ''
+    expect(open).toMatch(/0?\.45s cubic-bezier\(0?\.3,\s*1\.1,\s*0?\.4,\s*1\)/)
+    expect(open).toMatch(/0?\.3s/)
+    expect(css).toMatch(/Lucian 273/)
+    const reduced =
+      /@media \(prefers-reduced-motion: reduce\)\s*{([\s\S]*?)\n}\n/.exec(css)?.[1] ?? ''
+    expect(reduced).toMatch(/\.uw-disc[^{]*{[^}]*animation:\s*none/)
   })
 })

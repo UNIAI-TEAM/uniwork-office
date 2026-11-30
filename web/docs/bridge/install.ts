@@ -49,7 +49,7 @@ import { createHeadless, isTopLevel, parseHeadlessEntry } from './headless'
 import { installFocusReturn } from './focus-return'
 import { installEscapeForwarder } from './escape-forwarder'
 import { aiHostGrants, createWebAi, withWebAi } from '../../modules/shared/ai/web-ai'
-import { FRAME_BASE_CAPABILITIES } from './module-bridge'
+import { FRAME_BASE_CAPABILITIES, frameHostChrome } from './module-bridge'
 import { frameCommentsClaim } from '../../modules/shared/discussion/claim'
 import { mountFrameDiscussion } from '../../modules/shared/discussion/mount'
 import { installFrameComments } from '../../modules/shared/comments'
@@ -82,6 +82,7 @@ const client =
       filePick: true,
       ...frameCommentsClaim(frameComments),
     },
+    hostChrome: frameHostChrome('docs', frameComments),
   })
 /** read by the renderer's cap(); boot waits (bounded) for init, so the grants land before the first render */
 const capabilities: DesktopCapabilities = createCapabilityObject<DesktopCapabilities>(

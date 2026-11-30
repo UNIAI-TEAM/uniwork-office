@@ -36,10 +36,15 @@ import { createFrameDiscussionSource } from './source'
 import { frameRevealRouter } from '../comments/reveal-router'
 import { announceFrameSidePanel, onFrameSidePanel } from '../comments/side-panel'
 
-/** what the mount needs from the frame client; the two comment hooks are absent on old ports and mocks */
+/** what the mount needs from the frame client; the comment and host chrome hooks are absent on old ports and mocks */
 export type DiscussionPort = Pick<
   FramePort,
-  'whenInitialized' | 'request' | 'getToken' | 'refreshToken'
+  | 'whenInitialized'
+  | 'request'
+  | 'getToken'
+  | 'refreshToken'
+  | 'handleDiscussionSet'
+  | 'reportDiscussionState'
 > & {
   onCommentsChanged?(listener: (payload: CommentsChangedPayload) => void): () => void
   handleCommentsReveal?(
@@ -60,6 +65,8 @@ type DiscussionSession = PortSession & { commentsLevel?: CommentsLevel }
 
 const OPEN_CLASS = 'uw-disc-open'
 const BAR_CLASS = 'uw-disc-on'
+/** the host draws the toggle (init.chrome.discussion, UNI-2918): no document bar in the frame */
+const HOST_CLASS = 'uw-disc-host'
 
 function platformOf(): 'mac' | 'other' {
   const nav = globalThis.navigator as
@@ -99,6 +106,7 @@ function DiscussionRoot({ port, session, revealMissing, doc }: RootProps) {
     [port],
   )
   const handle = useRef<FrameDiscussionHandle>(null)
+  const hostToggle = session.chrome?.discussion === 'host'
   const shield = useRef<EditorShield | null>(null)
   useEffect(() => {
     const s = createEditorShield(doc)
@@ -127,7 +135,16 @@ function DiscussionRoot({ port, session, revealMissing, doc }: RootProps) {
       () => handle.current?.close({ focus: false }),
       doc.defaultView ?? undefined,
     )
+    // the host's own toggle (UNI-2918); the panel answers the state it is in after the change
+    const offSet = port.handleDiscussionSet?.(({ open }) => {
+      const h = handle.current
+      if (!h) return { open: false }
+      if (open) h.open()
+      else h.close({ focus: false })
+      return { open }
+    })
     return () => {
+      offSet?.()
       offChanged?.()
       offReveal()
       offSide()
@@ -135,10 +152,18 @@ function DiscussionRoot({ port, session, revealMissing, doc }: RootProps) {
     }
   }, [port, doc, revealMissing])
   const announced = useRef(false)
+  // discussion.state: sent on mount and whenever the open state or the count changes
+  const [open, setOpen] = useState(false)
+  const [count, setCount] = useState(-1)
+  useEffect(() => {
+    port.reportDiscussionState?.({ open, count })
+  }, [port, open, count])
 
   return (
     <FrameDiscussion
       handle={handle}
+      hostToggle={hostToggle}
+      onCountChange={setCount}
       {...(avatars ? { avatars } : {})}
       source={source}
       documentId={session.documentId}
@@ -146,12 +171,13 @@ function DiscussionRoot({ port, session, revealMissing, doc }: RootProps) {
       myUserId={access.userId}
       lang={lang}
       platform={platformOf()}
-      onOpenChange={(open) => {
-        doc.documentElement.classList.toggle(OPEN_CLASS, open)
-        shield.current?.setOpen(open)
-        if (open !== announced.current) {
-          announced.current = open
-          announceFrameSidePanel('discussion', open, doc.defaultView ?? undefined)
+      onOpenChange={(next) => {
+        doc.documentElement.classList.toggle(OPEN_CLASS, next)
+        shield.current?.setOpen(next)
+        setOpen(next)
+        if (next !== announced.current) {
+          announced.current = next
+          announceFrameSidePanel('discussion', next, doc.defaultView ?? undefined)
         }
       }}
     />
@@ -180,6 +206,7 @@ export async function mountFrameDiscussion(
   container.className = 'uw-disc-root'
   doc.body.prepend(container)
   doc.documentElement.classList.add(BAR_CLASS)
+  if (session.chrome?.discussion === 'host') doc.documentElement.classList.add(HOST_CLASS)
   const root = createRoot(container)
   root.render(
     <DiscussionRoot
@@ -192,6 +219,6 @@ export async function mountFrameDiscussion(
   return () => {
     root.unmount()
     container.remove()
-    doc.documentElement.classList.remove(BAR_CLASS, OPEN_CLASS)
+    doc.documentElement.classList.remove(BAR_CLASS, OPEN_CLASS, HOST_CLASS)
   }
 }

@@ -27,3 +27,11 @@ describe('Save As quick-access command', () => {
     expect(iconSrc).toContain('pencil overlay')
   })
 })
+
+describe('the host draws the save chrome (UNI-2918)', () => {
+  it('hides the quick-access Save when saveChrome is off; File > Save and Ctrl+S stay', () => {
+    expect(shellSrc).toMatch(
+      /\{cap\('save'\) && cap\('saveChrome'\) && \(\s*<button[\s\S]*?<SaveIcon \/>/,
+    )
+  })
+})

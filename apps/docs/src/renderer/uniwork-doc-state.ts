@@ -204,18 +204,21 @@ export function setEditorEditable(
  * save state. A clean UniWork copy shows none: whether its last Save reached
  * UniWork (saved, conflict, offline, signed out) is the title-bar chip's to
  * say, and a local "All changes saved" would contradict it. A converted legacy copy that has not
- * had its first Save As (`neverSaved`) is an unsaved document, not a saved one.
+ * had its first Save As (`neverSaved`) is an unsaved document, not a saved one. When the host page
+ * draws the save state (`hostSaves`, web `init.chrome.save`) only "view only" is left here.
  */
 export function saveStateLabel(
   hasUnsavedChanges: boolean,
   readOnly: boolean,
   bound = false,
   neverSaved = false,
+  hostSaves = false,
 ): {
   key: 'appSaveStateViewOnly' | 'appSaveStateUnsaved' | 'appSaveStateSaved'
   unsaved: boolean
 } | null {
   if (readOnly) return { key: 'appSaveStateViewOnly', unsaved: false }
+  if (hostSaves) return null
   if (hasUnsavedChanges) return { key: 'appSaveStateUnsaved', unsaved: true }
   if (bound) return null
   return neverSaved
