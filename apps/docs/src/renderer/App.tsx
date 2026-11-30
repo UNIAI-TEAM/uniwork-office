@@ -7033,12 +7033,18 @@ export function App() {
         '.comment-bubble, .comment-balloon, .doc-del-marker',
       ) as HTMLElement | null
       if (!bubble && !(e.target as HTMLElement).closest('.doc-page')) return
-      // no preventDefault: Blink must still request a context menu so the main
-      // process receives the misspelling data it relays to this menu
-      const seq = ++ctxSeq.current
-      window.desktop.claimContextMenu?.(seq)
       // keyboard-invoked (Shift+F10 / menu key): no pointer, open at the caret
       const fromKeyboard = e.clientX === 0 && e.clientY === 0
+      // desktop: no preventDefault, Blink must still request a context menu so the
+      // main process receives the misspelling data it relays to this menu (and
+      // suppresses the native one). The web frame has no main process: claim the
+      // event here, unless Shift asks for the browser's menu (its spellcheck, extensions).
+      if (isWebFrame()) {
+        if (e.shiftKey && !fromKeyboard) return
+        e.preventDefault()
+      }
+      const seq = ++ctxSeq.current
+      window.desktop.claimContextMenu?.(seq)
       let x = e.clientX
       let y = e.clientY
       let pos: number | null = null

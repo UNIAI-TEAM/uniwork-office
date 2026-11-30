@@ -3,7 +3,9 @@
  * tests cannot reach. Mounts the real App on a one-paragraph docx and dispatches keydowns on
  * window: Shift+F4 with Find closed opens Find, Ctrl+Shift+H hides the selection as one undo
  * step, stays off inside the Find field and on a read-only editor, and a held F5 on the web
- * frame is swallowed key for key.
+ * frame is swallowed key for key. A right-click on the page in the web frame opens only the app
+ * menu (no main process cancels the browser's own there, UNI-2922), Shift keeps the browser's,
+ * and the desktop leaves the event to the main process's spelling relay.
  */
 import { Buffer } from 'node:buffer'
 import { act, createElement } from 'react'
@@ -271,5 +273,61 @@ describe('docs key handler wiring (F-docs follow-up)', () => {
 
   it('on the desktop F5 is left alone', () => {
     expect(press({ key: 'F5', code: 'F5' }).defaultPrevented).toBe(false)
+  })
+  describe('page right-click (UNI-2922)', () => {
+    const rightClick = (init: MouseEventInit) => {
+      const event = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        ...init,
+      })
+      act(() => {
+        document.querySelector('.doc-page p')!.dispatchEvent(event)
+      })
+      return event
+    }
+    const appMenu = () => document.querySelector('.ctx-menu')
+    // jsdom has no layout: the hit tests find nothing, and the caret measures as a zero box
+    beforeEach(() => {
+      const doc = document as unknown as Record<string, unknown>
+      doc.caretRangeFromPoint ??= () => null
+      doc.elementFromPoint ??= () => null
+      doc.elementsFromPoint ??= () => []
+      const zeroRects = () => Object.assign([], { item: () => null })
+      Range.prototype.getClientRects ??= zeroRects as unknown as () => DOMRectList
+      Range.prototype.getBoundingClientRect ??= () => new DOMRect()
+    })
+    const onWeb = () => {
+      winHost.desktop!.capabilities = { platform: 'web' }
+      resetCapabilitiesForTest()
+    }
+
+    it('on the web frame opens only the app menu', async () => {
+      onWeb()
+      expect(rightClick({ clientX: 40, clientY: 40 }).defaultPrevented).toBe(true)
+      await settle()
+      expect(appMenu()).not.toBeNull()
+    })
+
+    it('on the web frame Shift keeps the browser menu and opens no app menu', async () => {
+      onWeb()
+      expect(rightClick({ clientX: 40, clientY: 40, shiftKey: true }).defaultPrevented).toBe(false)
+      await settle()
+      expect(appMenu()).toBeNull()
+    })
+
+    it('on the web frame Shift+F10 opens the app menu at the caret', async () => {
+      onWeb()
+      expect(rightClick({ clientX: 0, clientY: 0, shiftKey: true }).defaultPrevented).toBe(true)
+      await settle()
+      expect(appMenu()).not.toBeNull()
+    })
+
+    it('on the desktop leaves the event to the main process and still opens the app menu', async () => {
+      expect(rightClick({ clientX: 40, clientY: 40 }).defaultPrevented).toBe(false)
+      await settle()
+      expect(appMenu()).not.toBeNull()
+    })
   })
 })
