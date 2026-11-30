@@ -28,6 +28,10 @@ export interface AiSettings {
   gskToolsEnabled?: boolean
   /** the model UniWork AI serves (server policy); '' or absent = unknown, the row shows its label. Derived, never saved */
   uniworkModel?: string | undefined
+  /** priced slugs the office frame may offer; absent or empty = the chip stays a single name. Derived, never saved */
+  uniworkModels?: readonly string[] | undefined
+  /** effort levels still enabled, in server order. Derived, never saved */
+  uniworkEfforts?: readonly ('low' | 'medium' | 'high')[] | undefined
 }
 
 export interface AiStreamRequest {

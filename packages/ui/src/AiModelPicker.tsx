@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import type { Lang } from '@genoffice/i18n'
 import { uniworkAiAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
 import { setAiModelNeedHint } from './ai-model-need'
-import { ProviderLogo } from './provider-logos'
+import { ProviderLogo, uniworkModelShortName } from './provider-logos'
 import { useDismissablePopover } from './popover-dismiss'
 import { AI_MODEL_PICKER_STRINGS } from './strings-ai-model-picker'
 import { aiUniworkStrings, aiUniworkText } from './strings-ai-uniwork'
@@ -101,6 +101,43 @@ function formatCreditCount(lang: Lang, value: number): string {
   }
 }
 
+type UniworkEffort = 'low' | 'medium' | 'high'
+
+interface UniworkTurnChoice {
+  model: string
+  effort: UniworkEffort | null
+}
+
+function defaultUniworkEffort(efforts: readonly UniworkEffort[]): UniworkEffort | null {
+  if (efforts.includes('low')) return 'low'
+  if (efforts.includes('medium')) return 'medium'
+  if (efforts.includes('high')) return 'high'
+  return null
+}
+
+function effortText(
+  strings: (typeof AI_MODEL_PICKER_STRINGS)['en'],
+  effort: UniworkEffort,
+): string {
+  if (effort === 'low') return strings.effortLow
+  if (effort === 'medium') return strings.effortMedium
+  return strings.effortHigh
+}
+
+function publishTurnChoice(choice: UniworkTurnChoice | null): void {
+  if (typeof window === 'undefined') return
+  const bridge = (
+    window as unknown as {
+      uniworkTurnChoice?: { set?: (choice: UniworkTurnChoice | null) => void }
+    }
+  ).uniworkTurnChoice
+  try {
+    bridge?.set?.(choice)
+  } catch {
+    // a throwing setter must not take the panel down
+  }
+}
+
 function restoreChipFocusUnlessMoved(
   chip: HTMLButtonElement | null,
   pop: HTMLDivElement | null,
@@ -141,6 +178,8 @@ export function AiModelPicker({
   const [cloudStatus, setCloudStatus] = useState<AiModelPickerCloudStatus | null>(null)
   const [open, setOpen] = useState(false)
   const [popStyle, setPopStyle] = useState<React.CSSProperties>({})
+  const [pickedModel, setPickedModel] = useState('')
+  const [pickedEffort, setPickedEffort] = useState<UniworkEffort | null>(null)
   const chipRef = useRef<HTMLButtonElement | null>(null)
   const popRef = useRef<HTMLDivElement | null>(null)
   const bridgeRef = useRef(bridge)
@@ -195,6 +234,27 @@ export function AiModelPicker({
       offCloud?.()
     }
   }, [refresh])
+
+  const models = settings?.uniworkModels ?? []
+  const efforts = settings?.uniworkEfforts ?? []
+  const menu = models.length > 0
+  const selectedModel = pickedModel !== '' && models.includes(pickedModel) ? pickedModel : ''
+  const selectedEffort =
+    pickedEffort && efforts.includes(pickedEffort) ? pickedEffort : defaultUniworkEffort(efforts)
+
+  useEffect(() => {
+    if (!settings) return
+    if (!menu) {
+      publishTurnChoice(null)
+      return
+    }
+    publishTurnChoice({
+      model: selectedModel,
+      effort: efforts.length > 0 ? selectedEffort : null,
+    })
+  }, [settings, menu, selectedModel, selectedEffort, efforts.length])
+
+  useEffect(() => () => publishTurnChoice(null), [])
 
   const close = useCallback(() => setOpen(false), [])
   useDismissablePopover(open, close, {
@@ -328,8 +388,19 @@ export function AiModelPicker({
   }
 
   if (!settings) return null
-  const chipText = settings.uniworkModel?.trim() || UNIWORK_LABEL
-  const chipLabel = `${strings.title}: ${chipText}`
+
+  const autoShort = uniworkModelShortName(settings.uniworkModel ?? '')
+  const autoLabel = autoShort ? `${strings.auto} · ${autoShort}` : strings.auto
+  const chipText = !menu
+    ? settings.uniworkModel?.trim() || UNIWORK_LABEL
+    : selectedModel === ''
+      ? autoLabel
+      : uniworkModelShortName(selectedModel)
+  const chipLabel =
+    menu && selectedEffort
+      ? `${strings.title}: ${chipText}, ${effortText(strings, selectedEffort)}`
+      : `${strings.title}: ${chipText}`
+  const logoSlug = selectedModel === '' ? (settings.uniworkModel ?? '') : selectedModel
 
   return (
     <div
@@ -354,7 +425,7 @@ export function AiModelPicker({
         data-tip={chipLabel}
         aria-label={chipLabel}
       >
-        <ProviderLogo />
+        {menu ? <ProviderLogo slug={logoSlug} /> : <ProviderLogo />}
         <span className="ai-model-chip-text">{chipText}</span>
         <svg className="ai-model-chip-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden>
           <path
@@ -376,18 +447,76 @@ export function AiModelPicker({
           aria-label={strings.title}
           style={popStyle}
         >
-          <div className="ai-model-current">
-            <ProviderLogo />
-            <span className="ai-model-item-body">
-              <span className="ai-model-item-text">{chipText}</span>
+          {menu ? (
+            <>
+              <div className="ai-model-options" role="radiogroup" aria-label={strings.title}>
+                <button
+                  type="button"
+                  className="ai-model-option"
+                  role="radio"
+                  aria-checked={selectedModel === ''}
+                  data-uniwork-model=""
+                  onClick={() => setPickedModel('')}
+                >
+                  <ProviderLogo slug={settings.uniworkModel ?? ''} />
+                  <span className="ai-model-item-text">{autoLabel}</span>
+                </button>
+                {models.map((slug, index) => (
+                  <button
+                    key={`${slug}:${index}`}
+                    type="button"
+                    className="ai-model-option"
+                    role="radio"
+                    aria-checked={selectedModel === slug}
+                    data-uniwork-model={slug}
+                    onClick={() => setPickedModel(slug)}
+                  >
+                    <ProviderLogo slug={slug} />
+                    <span className="ai-model-item-text">{uniworkModelShortName(slug)}</span>
+                  </button>
+                ))}
+              </div>
+              {efforts.length > 0 && selectedEffort && (
+                <div
+                  className="ai-model-options"
+                  role="radiogroup"
+                  aria-label={effortText(strings, selectedEffort)}
+                >
+                  {efforts.map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      className="ai-model-option"
+                      role="radio"
+                      aria-checked={selectedEffort === level}
+                      data-uniwork-effort={level}
+                      onClick={() => setPickedEffort(level)}
+                    >
+                      <span className="ai-model-item-text">{effortText(strings, level)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {creditsVisibleText && (
-                // the "/" line is for the eye; the spoken sentence sits beside it
                 <span className="ai-model-item-sub" aria-hidden="true">
                   {creditsVisibleText}
                 </span>
               )}
-            </span>
-          </div>
+            </>
+          ) : (
+            <div className="ai-model-current">
+              <ProviderLogo />
+              <span className="ai-model-item-body">
+                <span className="ai-model-item-text">{chipText}</span>
+                {creditsVisibleText && (
+                  // the "/" line is for the eye; the spoken sentence sits beside it
+                  <span className="ai-model-item-sub" aria-hidden="true">
+                    {creditsVisibleText}
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
           {creditsAriaText && <span className="ai-model-sr-only">{creditsAriaText}</span>}
           {footerInfo && (
             <div className="ai-model-footer">

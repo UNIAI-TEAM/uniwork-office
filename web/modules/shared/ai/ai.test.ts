@@ -24,7 +24,14 @@ import { uniworkConversations } from '../../../../packages/ai-provider/src/uniwo
 import { UniworkError } from '../../../../packages/ai-provider/src/uniwork/errors'
 import { createAiRunTracker, type AiRunTracker } from '../ai-run'
 import { createWebAiStreams } from './stream'
-import { aiHostGrants, createWebAi, mediaFromUrl, withWebAi } from './web-ai'
+import {
+  aiHostGrants,
+  applyUniworkTurnChoice,
+  createWebAi,
+  defaultUniworkEffort,
+  mediaFromUrl,
+  withWebAi,
+} from './web-ai'
 import { describeAiError, hideAiState, showAiState } from './ui'
 import type { Capabilities } from '../../../docs/protocol/types'
 
@@ -125,6 +132,7 @@ afterEach(() => {
   setUniworkAiAvailable(false)
   setUniworkCloudStatus(null)
   delete (window as unknown as { uniworkCloudStatus?: unknown }).uniworkCloudStatus
+  delete (window as unknown as { uniworkTurnChoice?: unknown }).uniworkTurnChoice
   uniworkConversations.clear()
   hideAiState()
   document.body.replaceChildren()
@@ -298,6 +306,44 @@ describe('client', () => {
     })
   })
 
+  it('reads uniwork model lists leniently and keeps server order', () => {
+    expect(readCloudStatus({ enabled: true }).uniwork_models).toEqual([])
+    expect(readCloudStatus({ enabled: true }).uniwork_efforts).toEqual([])
+    expect(
+      readCloudStatus({
+        enabled: true,
+        uniwork_models: 'openrouter/openai/gpt-6.2-sol',
+        uniwork_efforts: 'low',
+      }).uniwork_models,
+    ).toEqual([])
+    expect(
+      readCloudStatus({ enabled: true, uniwork_efforts: { low: true } }).uniwork_efforts,
+    ).toEqual([])
+    expect(
+      readCloudStatus({
+        enabled: true,
+        uniwork_model: ' openrouter/openai/gpt-6.2-sol ',
+        uniwork_models: [
+          ' openrouter/openai/gpt-6.2-sol ',
+          '',
+          7,
+          '  ',
+          'anthropic/claude-opus-5',
+          'anthropic/claude-opus-5',
+        ],
+        uniwork_efforts: [' high ', 'low', 'Low', 'nope', 'low', 'medium', 1],
+      }),
+    ).toMatchObject({
+      uniwork_model: 'openrouter/openai/gpt-6.2-sol',
+      uniwork_models: [
+        'openrouter/openai/gpt-6.2-sol',
+        'anthropic/claude-opus-5',
+        'anthropic/claude-opus-5',
+      ],
+      uniwork_efforts: ['high', 'low', 'medium'],
+    })
+  })
+
   it('reads the code and message from the wrapped and the flat error body', async () => {
     expect(errorBodyFields({ error: { code: 'a', message: 'b' } })).toEqual({
       code: 'a',
@@ -310,6 +356,74 @@ describe('client', () => {
       jsonResponse(400, { error: { code: 'invalid_request', message: 'm' } }),
     )
     expect(err).toMatchObject({ code: 'bad_request', serverCode: 'invalid_request' })
+  })
+})
+
+describe('applyUniworkTurnChoice', () => {
+  const catalog = {
+    models: ['openrouter/openai/gpt-6.2-sol', 'anthropic/claude-opus-5'],
+    efforts: ['low', 'high'] as const,
+  }
+  const body = JSON.stringify({
+    messages: [{ role: 'user', content: 'hi' }],
+    stream: true,
+    module: 'docx',
+  })
+
+  it('leaves the body alone when no priced model is offered', () => {
+    expect(applyUniworkTurnChoice(body, { models: [], efforts: [] }, null)).toBe(body)
+    expect(applyUniworkTurnChoice('not-json', catalog, null)).toBe('not-json')
+    expect(applyUniworkTurnChoice('[]', catalog, null)).toBe('[]')
+  })
+
+  it('sends an empty model and the default effort before the picker chooses', () => {
+    expect(JSON.parse(applyUniworkTurnChoice(body, catalog, null))).toMatchObject({
+      messages: [{ role: 'user', content: 'hi' }],
+      stream: true,
+      module: 'docx',
+      model: '',
+      effort: 'low',
+    })
+  })
+
+  it('sends the full slug and the chosen effort, never the short name', () => {
+    expect(
+      JSON.parse(
+        applyUniworkTurnChoice(body, catalog, {
+          model: 'anthropic/claude-opus-5',
+          effort: 'high',
+        }),
+      ),
+    ).toMatchObject({ model: 'anthropic/claude-opus-5', effort: 'high' })
+  })
+
+  it('falls back to Auto and to medium when the stored choice has left the lists', () => {
+    expect(
+      JSON.parse(
+        applyUniworkTurnChoice(
+          body,
+          { models: ['openrouter/openai/gpt-6.2-sol'], efforts: ['medium', 'high'] },
+          { model: 'anthropic/claude-opus-5', effort: 'low' },
+        ),
+      ),
+    ).toMatchObject({ model: '', effort: 'medium' })
+    expect(defaultUniworkEffort(['high'])).toBe('high')
+    expect(defaultUniworkEffort([])).toBeNull()
+  })
+
+  it('omits effort when the effort list is empty and still sends model', () => {
+    const parsed = JSON.parse(
+      applyUniworkTurnChoice(
+        body,
+        { models: catalog.models, efforts: [] },
+        {
+          model: '',
+          effort: null,
+        },
+      ),
+    ) as Record<string, unknown>
+    expect(parsed.model).toBe('')
+    expect(parsed).not.toHaveProperty('effort')
   })
 })
 
@@ -1110,6 +1224,101 @@ describe('UniWork AI on the web (G6-05)', () => {
       expect(s.uniworkModel).toBe('claude-opus-5')
     })
 
+    it('a chat turn posts the chosen full slug and effort, and a writer turn does not', async () => {
+      const priced = {
+        ...CLOUD,
+        uniwork_model: 'openrouter/openai/gpt-6.2-sol',
+        uniwork_models: ['openrouter/openai/gpt-6.2-sol', 'anthropic/claude-opus-5'],
+        uniwork_efforts: ['low', 'high'],
+      }
+      const { calls, fetch } = recorder((c) =>
+        c.url.endsWith('/uniwork/write') || c.url.endsWith('/uniwork/chat/completions')
+          ? uniworkOk()
+          : jsonResponse(200, priced),
+      )
+      const ai = createWebAi({
+        port: uniworkPort({ uniworkAi: true }),
+        capabilities: { ai: true, uniworkAi: true },
+        fetch,
+        origin: ORIGIN,
+      })
+      expect(await ai.active()).toBe(true)
+      await ai.state(true)
+      const setter = (
+        window as unknown as {
+          uniworkTurnChoice: {
+            set: (choice: { model: string; effort: 'low' | 'high' | null }) => void
+          }
+        }
+      ).uniworkTurnChoice
+      expect(typeof setter.set).toBe('function')
+      setter.set({ model: 'anthropic/claude-opus-5', effort: 'high' })
+      await ai.streams.aiStream({
+        requestId: 'pick-1',
+        sessionId: 'sess-pick',
+        settings: await ai.settings(),
+        system: '',
+        messages: [{ role: 'user', text: 'hi' }],
+      } as never)
+      const chat = calls.find((c) => c.url.endsWith('/uniwork/chat/completions'))
+      expect(JSON.parse(String(chat!.init.body))).toMatchObject({
+        model: 'anthropic/claude-opus-5',
+        effort: 'high',
+      })
+      uniworkConversations.update('sess-write', { runId: 'run-w' })
+      await ai.streams.aiStream({
+        requestId: 'write-1',
+        sessionId: 'sess-write',
+        purpose: 'one-shot',
+        writer: { kind: 'docs.write_document', input: { plan: 'intro' } },
+        settings: await ai.settings(),
+        system: '',
+        messages: [{ role: 'user', text: 'hi' }],
+      } as never)
+      const write = calls.find((c) => c.url.endsWith('/uniwork/write'))
+      const written = JSON.parse(String(write!.init.body)) as Record<string, unknown>
+      expect(written.kind).toBe('docs.write_document')
+      expect(written).not.toHaveProperty('model')
+      expect(written).not.toHaveProperty('effort')
+    })
+
+    it('settings pass the priced models and the enabled efforts, and omit empty lists', async () => {
+      const { fetch } = recorder(() =>
+        jsonResponse(200, {
+          ...CLOUD,
+          uniwork_model: 'openrouter/openai/gpt-6.2-sol',
+          uniwork_models: ['openrouter/openai/gpt-6.2-sol', 'anthropic/claude-opus-5'],
+          uniwork_efforts: ['low', 'high'],
+        }),
+      )
+      const ai = createWebAi({
+        port: uniworkPort({ uniworkAi: true }),
+        capabilities: { ai: true, uniworkAi: true },
+        fetch,
+        origin: ORIGIN,
+      })
+      const s = await ai.settings()
+      expect(s.uniworkModel).toBe('openrouter/openai/gpt-6.2-sol')
+      expect(s.uniworkModels).toEqual(['openrouter/openai/gpt-6.2-sol', 'anthropic/claude-opus-5'])
+      expect(s.uniworkEfforts).toEqual(['low', 'high'])
+    })
+
+    it('settings omit both lists when the server sends none', async () => {
+      const { fetch } = recorder(() =>
+        jsonResponse(200, { ...CLOUD, uniwork_model: 'claude-opus-5' }),
+      )
+      const ai = createWebAi({
+        port: uniworkPort({ uniworkAi: true }),
+        capabilities: { ai: true, uniworkAi: true },
+        fetch,
+        origin: ORIGIN,
+      })
+      const s = await ai.settings()
+      expect(s.uniworkModel).toBe('claude-opus-5')
+      expect(s.uniworkModels).toBeUndefined()
+      expect(s.uniworkEfforts).toBeUndefined()
+    })
+
     it('publishes the cloud status (credits included) on window.uniworkCloudStatus for the model chip, also without a cloud tool', async () => {
       const { fetch } = recorder(() => jsonResponse(200, CLOUD))
       const ai = createWebAi({
@@ -1370,6 +1579,37 @@ describe('UniWork AI on the web (G6-05)', () => {
       expect(uniworkAiAvailable()).toBe(false)
       expect(chunks.at(-1)!.type).toBe('done')
       expect(chunks.some((c) => c.type === 'error')).toBe(false)
+    })
+
+    it('settings omit the model and both lists when UniWork AI is turned off', async () => {
+      const capabilities: Record<string, unknown> = { ai: true, uniworkAi: true }
+      const ai = createWebAi({
+        port: uniworkPort({ uniworkAi: true }),
+        capabilities,
+        fetch: recorder(() =>
+          jsonResponse(200, {
+            ...CLOUD,
+            uniwork_model: 'openrouter/openai/gpt-6.2-sol',
+            uniwork_models: ['openrouter/openai/gpt-6.2-sol'],
+            uniwork_efforts: ['low'],
+          }),
+        ).fetch,
+        origin: ORIGIN,
+        uniworkStream: async () => {
+          throw failure('office_capability_off', 403)
+        },
+      })
+      await ai.active()
+      await ai.streams.aiStream({
+        requestId: 'off-models',
+        settings: await ai.settings(),
+        system: '',
+        messages: [{ role: 'user', text: 'hi' }],
+      } as never)
+      const s = await ai.settings()
+      expect(s.uniworkModel).toBeUndefined()
+      expect(s.uniworkModels).toBeUndefined()
+      expect(s.uniworkEfforts).toBeUndefined()
     })
 
     it('maps payload_too_large, mid-run office_capability_off, and unknown keys in uniworkFailureKey (G6-05u, C10, RF1-7)', () => {

@@ -8,9 +8,11 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultAiSettings, setUniworkAiAvailable, type AiSettings } from '@genoffice/ai-provider'
 import { AiModelPicker, type AiModelPickerBridge } from '../src/AiModelPicker'
+import { ProviderLogo, uniworkModelFamily, uniworkModelShortName } from '../src/provider-logos'
 import { AI_MODEL_PICKER_STRINGS } from '../src/strings-ai-model-picker'
 
 let host: HTMLDivElement
@@ -27,6 +29,7 @@ afterEach(() => {
   host.remove()
   setUniworkAiAvailable(false)
   vi.unstubAllGlobals()
+  delete (window as unknown as { uniworkTurnChoice?: unknown }).uniworkTurnChoice
 })
 
 function uniwork(uniworkModel?: string): AiSettings {
@@ -128,9 +131,275 @@ describe('strings', () => {
 
   it('every locale has a title and the hint, and only those', () => {
     for (const [lang, s] of Object.entries(AI_MODEL_PICKER_STRINGS)) {
-      expect(Object.keys(s).sort(), lang).toEqual(['needModel', 'title'])
+      expect(Object.keys(s).sort(), lang).toEqual([
+        'auto',
+        'effortHigh',
+        'effortLow',
+        'effortMedium',
+        'needModel',
+        'title',
+      ])
       expect(s.title.trim(), lang).not.toBe('')
       expect(s.needModel, lang).toContain('UniWork AI')
     }
+  })
+
+  it('names Auto and the three efforts in every locale', () => {
+    const extra = {
+      zh: { auto: '自动', effortLow: '低', effortMedium: '中', effortHigh: '高' },
+      en: { auto: 'Auto', effortLow: 'Low', effortMedium: 'Medium', effortHigh: 'High' },
+      ja: { auto: '自動', effortLow: '低', effortMedium: '中', effortHigh: '高' },
+      ko: { auto: '자동', effortLow: '낮음', effortMedium: '보통', effortHigh: '높음' },
+      fr: { auto: 'Auto', effortLow: 'Faible', effortMedium: 'Moyen', effortHigh: 'Élevé' },
+      de: { auto: 'Auto', effortLow: 'Niedrig', effortMedium: 'Mittel', effortHigh: 'Hoch' },
+      es: { auto: 'Auto', effortLow: 'Bajo', effortMedium: 'Medio', effortHigh: 'Alto' },
+      th: { auto: 'อัตโนมัติ', effortLow: 'ต่ำ', effortMedium: 'ปานกลาง', effortHigh: 'สูง' },
+      id: { auto: 'Otomatis', effortLow: 'Rendah', effortMedium: 'Sedang', effortHigh: 'Tinggi' },
+      ru: { auto: 'Авто', effortLow: 'Низкий', effortMedium: 'Средний', effortHigh: 'Высокий' },
+      ar: { auto: 'تلقائي', effortLow: 'منخفض', effortMedium: 'متوسط', effortHigh: 'مرتفع' },
+      pt: { auto: 'Auto', effortLow: 'Baixo', effortMedium: 'Médio', effortHigh: 'Alto' },
+      it: { auto: 'Auto', effortLow: 'Basso', effortMedium: 'Medio', effortHigh: 'Alto' },
+      pl: { auto: 'Auto', effortLow: 'Niski', effortMedium: 'Średni', effortHigh: 'Wysoki' },
+      cs: { auto: 'Auto', effortLow: 'Nízká', effortMedium: 'Střední', effortHigh: 'Vysoká' },
+      nl: { auto: 'Auto', effortLow: 'Laag', effortMedium: 'Gemiddeld', effortHigh: 'Hoog' },
+      ms: { auto: 'Auto', effortLow: 'Rendah', effortMedium: 'Sederhana', effortHigh: 'Tinggi' },
+      he: { auto: 'אוטומטי', effortLow: 'נמוך', effortMedium: 'בינוני', effortHigh: 'גבוה' },
+      hi: { auto: 'स्वतः', effortLow: 'कम', effortMedium: 'मध्यम', effortHigh: 'उच्च' },
+      'zh-TW': { auto: '自動', effortLow: '低', effortMedium: '中', effortHigh: '高' },
+      vi: { auto: 'Tự động', effortLow: 'Thấp', effortMedium: 'Trung bình', effortHigh: 'Cao' },
+    }
+    for (const [lang, row] of Object.entries(extra)) {
+      const strings = AI_MODEL_PICKER_STRINGS[lang as keyof typeof AI_MODEL_PICKER_STRINGS]
+      expect(strings.auto, lang).toBe(row.auto)
+      expect(strings.effortLow, lang).toBe(row.effortLow)
+      expect(strings.effortMedium, lang).toBe(row.effortMedium)
+      expect(strings.effortHigh, lang).toBe(row.effortHigh)
+    }
+  })
+})
+
+describe('uniwork model short name and family', () => {
+  it('keeps the last non-empty segment', () => {
+    expect(uniworkModelShortName('openrouter/openai/gpt-6.2-sol')).toBe('gpt-6.2-sol')
+    expect(uniworkModelShortName(' gpt-6.2-sol ')).toBe('gpt-6.2-sol')
+    expect(uniworkModelShortName('///')).toBe('')
+    expect(uniworkModelShortName('openrouter/groq')).toBe('groq')
+  })
+
+  it('maps a family after router tokens are dropped', () => {
+    expect(uniworkModelFamily('openrouter/openai/gpt-6.2-sol')).toEqual({ family: 'openai' })
+    expect(uniworkModelFamily('anthropic/claude-opus-5')).toEqual({ family: 'claude' })
+    expect(uniworkModelFamily('google/gemini-2.5-pro')).toEqual({ family: 'gemini' })
+    expect(uniworkModelFamily('deepseek/deepseek-chat')).toEqual({ family: 'deepseek' })
+    expect(uniworkModelFamily('OpenRouter/GPT-6.2-sol')).toEqual({ family: 'openai' })
+    expect(uniworkModelFamily('meta/llama-3')).toEqual({ family: 'letter', letter: 'M' })
+    expect(uniworkModelFamily('openrouter/groq')).toEqual({ family: 'letter', letter: 'G' })
+    expect(uniworkModelFamily('///')).toEqual({ family: 'uniai' })
+    expect(uniworkModelFamily('')).toEqual({ family: 'uniai' })
+  })
+
+  it('marks the logo root only when a slug is passed', () => {
+    const bare = renderToStaticMarkup(createElement(ProviderLogo))
+    expect(bare).not.toContain('data-family')
+    const branded = renderToStaticMarkup(
+      createElement(ProviderLogo, { slug: 'openrouter/openai/gpt-6.2-sol' }),
+    )
+    expect(branded).toContain('data-family="openai"')
+    const letter = renderToStaticMarkup(createElement(ProviderLogo, { slug: 'meta/llama-3' }))
+    expect(letter).toContain('data-family="letter"')
+    expect(letter).toContain('data-letter="M"')
+  })
+})
+
+const SOL = 'openrouter/openai/gpt-6.2-sol'
+const CLAUDE = 'anthropic/claude-opus-5'
+
+function listed(): AiSettings {
+  return {
+    ...defaultAiSettings(),
+    uniworkModel: SOL,
+    uniworkModels: [SOL, CLAUDE],
+    uniworkEfforts: ['low', 'high'],
+  }
+}
+
+describe('the chip offers the priced models', () => {
+  it('shows Auto with the short served name, then each short slug, and the enabled efforts', async () => {
+    const seen: unknown[] = []
+    ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =
+      { set: (v) => seen.push(v) }
+    const m = await mount(listed())
+    expect(seen[0]).toEqual({ model: '', effort: 'low' })
+    expect(chipText()).toBe('Auto · gpt-6.2-sol')
+    expect(host.querySelector('.ai-model-chip')!.getAttribute('aria-label')).toBe(
+      'Model: Auto · gpt-6.2-sol, Low',
+    )
+    await m.open()
+    const models = [...host.querySelectorAll('[data-uniwork-model]')].map((el) => ({
+      slug: el.getAttribute('data-uniwork-model'),
+      text: el.querySelector('.ai-model-item-text')!.textContent,
+      checked: el.getAttribute('aria-checked'),
+      family: el.querySelector('[data-family]')?.getAttribute('data-family'),
+    }))
+    expect(models).toEqual([
+      { slug: '', text: 'Auto · gpt-6.2-sol', checked: 'true', family: 'openai' },
+      { slug: SOL, text: 'gpt-6.2-sol', checked: 'false', family: 'openai' },
+      { slug: CLAUDE, text: 'claude-opus-5', checked: 'false', family: 'claude' },
+    ])
+    expect(host.querySelector('.ai-model-chip [data-family]')?.getAttribute('data-family')).toBe(
+      'openai',
+    )
+    const efforts = [...host.querySelectorAll('[data-uniwork-effort]')].map((el) => ({
+      effort: el.getAttribute('data-uniwork-effort'),
+      text: el.textContent,
+      checked: el.getAttribute('aria-checked'),
+    }))
+    expect(efforts).toEqual([
+      { effort: 'low', text: 'Low', checked: 'true' },
+      { effort: 'high', text: 'High', checked: 'false' },
+    ])
+    expect(seen.at(-1)).toEqual({ model: '', effort: 'low' })
+    expect(host.querySelector('[role="listbox"]')).toBeNull()
+    expect(host.querySelector('.ai-model-current')).toBeNull()
+  })
+
+  it('sends the full slug for a chosen row and the short name on the chip', async () => {
+    const seen: unknown[] = []
+    ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =
+      { set: (v) => seen.push(v) }
+    const m = await mount(listed())
+    await m.open()
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(`[data-uniwork-model="${CLAUDE}"]`)!.click()
+    })
+    expect(chipText()).toBe('claude-opus-5')
+    expect(host.querySelector('.ai-model-pop')).not.toBeNull()
+    expect(seen.at(-1)).toEqual({ model: CLAUDE, effort: 'low' })
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-uniwork-effort="high"]')!.click()
+    })
+    expect(seen.at(-1)).toEqual({ model: CLAUDE, effort: 'high' })
+    expect(host.querySelector('.ai-model-chip')!.getAttribute('aria-label')).toBe(
+      'Model: claude-opus-5, High',
+    )
+  })
+
+  it('returns to Auto when the chosen slug leaves the list, and to the default effort when the level leaves', async () => {
+    const seen: unknown[] = []
+    ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =
+      { set: (v) => seen.push(v) }
+    const m = await mount(listed())
+    await m.open()
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(`[data-uniwork-model="${CLAUDE}"]`)!.click()
+      host.querySelector<HTMLButtonElement>('[data-uniwork-effort="high"]')!.click()
+    })
+    m.setNext({
+      ...defaultAiSettings(),
+      uniworkModel: SOL,
+      uniworkModels: [SOL],
+      uniworkEfforts: ['medium'],
+    })
+    await m.emitChanged()
+    expect(chipText()).toBe('Auto · gpt-6.2-sol')
+    expect(seen.at(-1)).toEqual({ model: '', effort: 'medium' })
+  })
+
+  it('drops both menus and clears the choice when the model list is empty', async () => {
+    const seen: unknown[] = []
+    ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =
+      { set: (v) => seen.push(v) }
+    const m = await mount(listed())
+    await m.open()
+    m.setNext({ ...defaultAiSettings(), uniworkModel: 'claude-opus-5' })
+    await m.emitChanged()
+    expect(chipText()).toBe('claude-opus-5')
+    expect(host.querySelector('[data-uniwork-model]')).toBeNull()
+    expect(host.querySelector('[data-uniwork-effort]')).toBeNull()
+    expect(host.querySelector('.ai-model-current .ai-model-item-text')!.textContent).toBe(
+      'claude-opus-5',
+    )
+    expect(seen.at(-1)).toBeNull()
+  })
+
+  it('defaults the effort to medium when low is absent', async () => {
+    const seen: unknown[] = []
+    ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =
+      { set: (v) => seen.push(v) }
+    await mount({
+      ...defaultAiSettings(),
+      uniworkModel: SOL,
+      uniworkModels: [SOL],
+      uniworkEfforts: ['high', 'medium'],
+    })
+    expect(seen.at(-1)).toEqual({ model: '', effort: 'medium' })
+  })
+
+  it('omits effort when the server sends models and no efforts', async () => {
+    const seen: unknown[] = []
+    ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =
+      { set: (v) => seen.push(v) }
+    const m = await mount({
+      ...defaultAiSettings(),
+      uniworkModel: '',
+      uniworkModels: [SOL],
+      uniworkEfforts: [],
+    })
+    expect(chipText()).toBe('Auto')
+    await m.open()
+    expect(host.querySelector('[data-uniwork-effort]')).toBeNull()
+    expect(seen.at(-1)).toEqual({ model: '', effort: null })
+  })
+
+  it('uses only menu classes the picker stylesheet defines', async () => {
+    const m = await mount(listed())
+    await m.open()
+    const css = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../src/ai-model-picker.css'),
+      'utf8',
+    )
+    for (const el of host.querySelectorAll(
+      '.ai-model-picker, .ai-model-picker *, .ai-model-pop *',
+    )) {
+      for (const cls of el.classList) {
+        if (cls.startsWith('ai-model')) expect(css, cls).toContain(`.${cls}`)
+      }
+    }
+  })
+
+  it('clears the choice when the picker unmounts', async () => {
+    const seen: unknown[] = []
+    ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =
+      { set: (v) => seen.push(v) }
+    const local = document.createElement('div')
+    document.body.append(local)
+    const localRoot = createRoot(local)
+    await act(async () => {
+      localRoot.render(
+        createElement(AiModelPicker, {
+          bridge: { getSettings: async () => listed() },
+          lang: 'en',
+        }),
+      )
+    })
+    await act(async () => {})
+    await act(() => {
+      localRoot.unmount()
+    })
+    local.remove()
+    expect(seen.at(-1)).toBeNull()
+  })
+
+  it('uses the Vietnamese Auto label', async () => {
+    await act(async () => {
+      root.render(
+        createElement(AiModelPicker, {
+          bridge: { getSettings: async () => listed() },
+          lang: 'vi',
+        }),
+      )
+    })
+    await act(async () => {})
+    expect(chipText()).toBe('Tự động · gpt-6.2-sol')
   })
 })

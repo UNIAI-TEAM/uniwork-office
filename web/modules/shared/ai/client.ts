@@ -6,7 +6,7 @@
  * once with a refreshed token after a 401. There is no postMessage relay for AI.
  *
  *   <same-origin api prefix>/v1/office-frame/documents/{documentID}/ai/
- *     cloud                            GET            { enabled, reason?, tools, credits, uniwork_model? }
+ *     cloud                            GET            { enabled, reason?, tools, credits, uniwork_model?, uniwork_models?, uniwork_efforts? }
  *     cloud/search                     POST           { query, kind, max_results } -> { results, answer? }
  *     cloud/images                     POST           { prompt, aspect_ratio?, ... } -> { images, model }
  *     cloud/media/analyze              POST           { requirements, media: [...] } -> { text }
@@ -44,6 +44,10 @@ export interface AiCloudStatus {
   }
   /** the model UniWork AI serves (server policy); "" = unknown (an older server omits it) */
   uniwork_model: string
+  /** priced slugs in server order; [] when the field is missing or not an array */
+  uniwork_models: string[]
+  /** enabled efforts in server order; [] when the field is missing or not an array */
+  uniwork_efforts: Array<'low' | 'medium' | 'high'>
 }
 
 export interface AiMedia {
@@ -140,6 +144,33 @@ const EMPTY_TOOLS: AiCloudTools = {
   transcribe: false,
 }
 
+const UNIWORK_EFFORTS = ['low', 'medium', 'high'] as const
+type UniworkEffortName = (typeof UNIWORK_EFFORTS)[number]
+
+function readUniworkModels(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    const slug = item.trim()
+    if (slug) out.push(slug)
+  }
+  return out
+}
+
+function readUniworkEfforts(raw: unknown): UniworkEffortName[] {
+  if (!Array.isArray(raw)) return []
+  const out: UniworkEffortName[] = []
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    const effort = item.trim()
+    if (!(UNIWORK_EFFORTS as readonly string[]).includes(effort)) continue
+    if (out.includes(effort as UniworkEffortName)) continue
+    out.push(effort as UniworkEffortName)
+  }
+  return out
+}
+
 /** lenient reader of GET cloud (missing fields default like the dev client's zod schema) */
 export function readCloudStatus(raw: unknown): AiCloudStatus {
   const r = (raw ?? {}) as Partial<AiCloudStatus>
@@ -158,6 +189,8 @@ export function readCloudStatus(raw: unknown): AiCloudStatus {
       period_end: typeof credits.period_end === 'string' ? credits.period_end : null,
     },
     uniwork_model: typeof r.uniwork_model === 'string' ? r.uniwork_model.trim() : '',
+    uniwork_models: readUniworkModels(r.uniwork_models),
+    uniwork_efforts: readUniworkEfforts(r.uniwork_efforts),
   }
 }
 
