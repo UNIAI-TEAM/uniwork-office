@@ -39,60 +39,62 @@ gets no `init` within its retry budget (40 × 500 ms), or is opened top-level (`
 
 ### Host → frame
 
-| type                | kind    | payload → result                                                                                                                                                                                                                                                                              |
-| ------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `init`              | request | `InitPayload` {protocolVersion, token, tokenExpiresAt, documentId, workspaceId, apiBase, apiMode, locale, theme, capabilities, open?, module?, user?, recovery?, downloadMaxBytes?, commentsLevel?, limits?, profile?} → `InitAck` {protocolVersion, frameVersion?, capabilities (effective)} |
-| `open`              | request | `OpenPayload` {file: FileMeta, source: {kind:'url', url} \| {kind:'bytes', data}, assets?} → {opened, title?}                                                                                                                                                                                 |
-| `save`              | request | {reason: 'user' \| 'navigate' \| 'autosave'} → `SaveResult`                                                                                                                                                                                                                                   |
-| `saveAs`            | request | {name?} → `SaveResult`                                                                                                                                                                                                                                                                        |
-| `print`             | request | {mode?: 'dialog' \| 'pdf'} → {printed}                                                                                                                                                                                                                                                        |
-| `doc.closeCheck`    | request | {} → {dirty, autoSave}                                                                                                                                                                                                                                                                        |
-| `token.update`      | event   | {token, tokenExpiresAt} — proactive rotation                                                                                                                                                                                                                                                  |
-| `theme`             | event   | {theme: 'light' \| 'dark'} (host resolves "system")                                                                                                                                                                                                                                           |
-| `language`          | event   | {locale}                                                                                                                                                                                                                                                                                      |
-| `file.renamed`      | event   | {file: FileMeta}                                                                                                                                                                                                                                                                              |
-| `doc.remoteVersion` | event   | {document_id, revision (decimal), version_id, saved_at, author_name?} (additive, X-02)                                                                                                                                                                                                        |
-| `doc.blocked`       | event   | {document_id, reason} (additive, G5-03w)                                                                                                                                                                                                                                                      |
-| `cancel`            | event   | {id} — abort a host→frame request                                                                                                                                                                                                                                                             |
-| `comments.changed`  | event   | {document_id} — reload the comment list (additive, G8-08; see "Server comments")                                                                                                                                                                                                              |
-| `comments.reveal`   | request | {comment_id} → {revealed} (additive, G8-08; only after an InitAck with `comments`)                                                                                                                                                                                                            |
-| `ai.start`          | request | {handoffId, text, displayText?} → {queued: true} (additive, UNI-2264; only after an InitAck with `aiStart`; `handoffId` `[A-Za-z0-9]{1,64}`, `text` 1..8000 chars)                                                                                                                            |
-| `doc.download`      | request | {} → {delivered: true} (additive, SIZE-F1; asks the frame to send `api.download` with its last-blocked or live serialized bytes)                                                                                                                                                              |
+| type                | kind    | payload → result                                                                                                                                                                                                                                                                                       |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `init`              | request | `InitPayload` {protocolVersion, token, tokenExpiresAt, documentId, workspaceId, apiBase, apiMode, locale, theme, capabilities, open?, module?, user?, recovery?, downloadMaxBytes?, commentsLevel?, limits?, profile?, chrome?} → `InitAck` {protocolVersion, frameVersion?, capabilities (effective)} |
+| `open`              | request | `OpenPayload` {file: FileMeta, source: {kind:'url', url} \| {kind:'bytes', data}, assets?} → {opened, title?}                                                                                                                                                                                          |
+| `save`              | request | {reason: 'user' \| 'navigate' \| 'autosave'} → `SaveResult`                                                                                                                                                                                                                                            |
+| `saveAs`            | request | {name?} → `SaveResult`                                                                                                                                                                                                                                                                                 |
+| `print`             | request | {mode?: 'dialog' \| 'pdf'} → {printed}                                                                                                                                                                                                                                                                 |
+| `doc.closeCheck`    | request | {} → {dirty, autoSave}                                                                                                                                                                                                                                                                                 |
+| `token.update`      | event   | {token, tokenExpiresAt} — proactive rotation                                                                                                                                                                                                                                                           |
+| `theme`             | event   | {theme: 'light' \| 'dark'} (host resolves "system")                                                                                                                                                                                                                                                    |
+| `language`          | event   | {locale}                                                                                                                                                                                                                                                                                               |
+| `file.renamed`      | event   | {file: FileMeta}                                                                                                                                                                                                                                                                                       |
+| `doc.remoteVersion` | event   | {document_id, revision (decimal), version_id, saved_at, author_name?} (additive, X-02)                                                                                                                                                                                                                 |
+| `doc.blocked`       | event   | {document_id, reason} (additive, G5-03w)                                                                                                                                                                                                                                                               |
+| `cancel`            | event   | {id} — abort a host→frame request                                                                                                                                                                                                                                                                      |
+| `comments.changed`  | event   | {document_id} — reload the comment list (additive, G8-08; see "Server comments")                                                                                                                                                                                                                       |
+| `comments.reveal`   | request | {comment_id} → {revealed} (additive, G8-08; only after an InitAck with `comments`)                                                                                                                                                                                                                     |
+| `ai.start`          | request | {handoffId, text, displayText?} → {queued: true} (additive, UNI-2264; only after an InitAck with `aiStart`; `handoffId` `[A-Za-z0-9]{1,64}`, `text` 1..8000 chars)                                                                                                                                     |
+| `doc.download`      | request | {} → {delivered: true} (additive, SIZE-F1; asks the frame to send `api.download` with its last-blocked or live serialized bytes)                                                                                                                                                                       |
+| `discussion.set`    | request | {open} → {open} (additive, UNI-2918; only to a frame whose `ready.hostChrome` has `discussion`; `unsupported` when it shows no Discussion; see "Host chrome")                                                                                                                                          |
 
 ### Frame → host
 
-| type                            | kind    | payload → result                                                                                     |
-| ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `ready`                         | event   | {protocolVersion, frameVersion?, capabilities, instanceId?, module?}                                 |
-| `token.refresh`                 | request | {reason: 'expiring' \| 'unauthorized'} → {token, tokenExpiresAt}                                     |
-| `api.open`                      | request | {fileId, versionId?} → `OpenPayload` + {versionChanged?} (head only; see below)                      |
-| `api.save`                      | request | {fileId, data, etag?, auto?} → `SaveResult` (etag mismatch → `conflict`)                             |
-| `api.saveAs`                    | request | {name, data, sourceFileId?, folderId?, silent?} → `SaveResult`                                       |
-| `api.saveCopy`                  | request | {data, name} → `SaveCopyResult` ({documentId, title}, cap `saveCopy`, additive, UNI-1872; see below) |
-| `api.recents`                   | request | {limit?} → {files: FileMeta[]}                                                                       |
-| `api.export`                    | request | {format: 'pdf' \| 'html', fileId?, data?, html?, geometry?} → {data, mimeType, name?}                |
-| `api.attachments.add`           | request | {files: UploadItem[]} → {accepted, rejected}                                                         |
-| `api.images.upload`             | request | UploadItem + {fileId?} → {imageId, url}                                                              |
-| `file.pick`                     | request | {purpose: 'open' \| 'insert', accept?} → {file: OpenPayload \| null}                                 |
-| `image.fetch`                   | request | {url (http/s)} → {image: {base64, mime} \| null}                                                     |
-| `convert.altChunkHtml`          | request | {html} → {data: ArrayBuffer \| null}                                                                 |
-| `app.open`                      | request | {feature?} → {outcome: 'launched' \| 'installer' \| 'unavailable'} (cap `desktopOpen`)               |
-| `api.assets.resolve`            | request | {fileId?, paths: string[] (1..50)} → {assets: Record<path, url>} (Markdown/HTML frames)              |
-| `api.download`                  | request | {data} → {delivered: true} (cap `download`, additive, X-02; see below)                               |
-| `dirty`                         | event   | {dirty} (client de-duplicates)                                                                       |
-| `title`                         | event   | {title}                                                                                              |
-| `modal`                         | event   | {open} — a frame dialog is open; the host may dim its own chrome (advisory, additive)                |
-| `resize`                        | event   | {height} (CSS px, content height)                                                                    |
-| `saved`                         | event   | {file, versionId?, initiatedByFrame}                                                                 |
-| `error`                         | event   | {error: ProtocolErrorShape, fatal}                                                                   |
-| `cancel`                        | event   | {id} — abort a frame→host request                                                                    |
-| `aiRun`                         | event   | {state: 'running' \| 'idle', run_id?} — an AI turn started / ended (additive, X-02)                  |
-| `open_refused`                  | event   | {reason, bytes?, measure?} — the frame cannot show the document (additive, SIZE-F1)                  |
-| `comments.*`, `mentions.search` | request | server comments (additive, G8-08, cap `comments`); see "Server comments" below                       |
-| `comments.viewVersion`          | request | {comment_id, version_no} → {opened} (additive, UNI-2033, cap `commentsViewVersion`)                  |
-| `size_warning`                  | event   | {bytes, max_bytes, warn_ratio} — serialized save size reached warn threshold (SIZE-F1)               |
-| `save_blocked`                  | event   | {bytes, max_bytes} — save blocked because serialized bytes exceeded max_bytes (SIZE-F1)              |
-| `close_requested`               | event   | {reason: 'escape'} — Esc pressed in the frame and no frame-local UI consumed it (additive, UNI-1876) |
+| type                            | kind    | payload → result                                                                                                                                                    |
+| ------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready`                         | event   | {protocolVersion, frameVersion?, capabilities, instanceId?, module?, hostChrome?}                                                                                   |
+| `token.refresh`                 | request | {reason: 'expiring' \| 'unauthorized'} → {token, tokenExpiresAt}                                                                                                    |
+| `api.open`                      | request | {fileId, versionId?} → `OpenPayload` + {versionChanged?} (head only; see below)                                                                                     |
+| `api.save`                      | request | {fileId, data, etag?, auto?} → `SaveResult` (etag mismatch → `conflict`)                                                                                            |
+| `api.saveAs`                    | request | {name, data, sourceFileId?, folderId?, silent?} → `SaveResult`                                                                                                      |
+| `api.saveCopy`                  | request | {data, name} → `SaveCopyResult` ({documentId, title}, cap `saveCopy`, additive, UNI-1872; see below)                                                                |
+| `api.recents`                   | request | {limit?} → {files: FileMeta[]}                                                                                                                                      |
+| `api.export`                    | request | {format: 'pdf' \| 'html', fileId?, data?, html?, geometry?} → {data, mimeType, name?}                                                                               |
+| `api.attachments.add`           | request | {files: UploadItem[]} → {accepted, rejected}                                                                                                                        |
+| `api.images.upload`             | request | UploadItem + {fileId?} → {imageId, url}                                                                                                                             |
+| `file.pick`                     | request | {purpose: 'open' \| 'insert', accept?} → {file: OpenPayload \| null}                                                                                                |
+| `image.fetch`                   | request | {url (http/s)} → {image: {base64, mime} \| null}                                                                                                                    |
+| `convert.altChunkHtml`          | request | {html} → {data: ArrayBuffer \| null}                                                                                                                                |
+| `app.open`                      | request | {feature?} → {outcome: 'launched' \| 'installer' \| 'unavailable'} (cap `desktopOpen`)                                                                              |
+| `api.assets.resolve`            | request | {fileId?, paths: string[] (1..50)} → {assets: Record<path, url>} (Markdown/HTML frames)                                                                             |
+| `api.download`                  | request | {data} → {delivered: true} (cap `download`, additive, X-02; see below)                                                                                              |
+| `dirty`                         | event   | {dirty} (client de-duplicates)                                                                                                                                      |
+| `title`                         | event   | {title}                                                                                                                                                             |
+| `modal`                         | event   | {open} — a frame dialog is open; the host may dim its own chrome (advisory, additive)                                                                               |
+| `resize`                        | event   | {height} (CSS px, content height)                                                                                                                                   |
+| `saved`                         | event   | {file, versionId?, initiatedByFrame}                                                                                                                                |
+| `error`                         | event   | {error: ProtocolErrorShape, fatal}                                                                                                                                  |
+| `cancel`                        | event   | {id} — abort a frame→host request                                                                                                                                   |
+| `aiRun`                         | event   | {state: 'running' \| 'idle', run_id?} — an AI turn started / ended (additive, X-02)                                                                                 |
+| `open_refused`                  | event   | {reason, bytes?, measure?} — the frame cannot show the document (additive, SIZE-F1)                                                                                 |
+| `comments.*`, `mentions.search` | request | server comments (additive, G8-08, cap `comments`); see "Server comments" below                                                                                      |
+| `comments.viewVersion`          | request | {comment_id, version_no} → {opened} (additive, UNI-2033, cap `commentsViewVersion`)                                                                                 |
+| `size_warning`                  | event   | {bytes, max_bytes, warn_ratio} — serialized save size reached warn threshold (SIZE-F1)                                                                              |
+| `save_blocked`                  | event   | {bytes, max_bytes} — save blocked because serialized bytes exceeded max_bytes (SIZE-F1)                                                                             |
+| `close_requested`               | event   | {reason: 'escape'} — Esc pressed in the frame and no frame-local UI consumed it (additive, UNI-1876)                                                                |
+| `discussion.state`              | event   | {open, count} — the Discussion panel opened / closed or its post count changed; `count` -1 = not known yet (additive, UNI-2918; only with `init.chrome.discussion`) |
 
 `api.*`, `file.pick`, `image.fetch` and `convert.altChunkHtml` are proxied by the host's `api` handlers; a type
 without a handler answers `unsupported` (e.g. AI-adjacent calls stay unavailable on the web).
@@ -259,6 +261,49 @@ The frame sends it (a) for a relative path it meets that the map does not name, 
 mid-session (one retry, else the picture shows as missing, as on open). An absent path is shown as missing. The
 request needs no capability and no version change; an old host answers `unsupported` (or `unknown_type`) and the
 frame keeps the URLs it has and stops asking for the rest of the session.
+
+### Host chrome (`hostChrome` / `chrome`, additive, UNI-2918)
+
+The host page can draw some of the frame's own chrome in its bar, so the page does not show the same control twice.
+The frame offers the parts; the host takes some of them; neither side changes when the other is older.
+
+- `ready.hostChrome?: HostChromePart[]`, `HostChromePart = 'discussion' | 'save'` (`HOST_CHROME_PARTS`): the parts this
+  frame lets the host draw instead. Absent = none. A host ignores a part it does not know (any string passes
+  validation).
+- `init.chrome?: { discussion?: 'host'; save?: 'host' }` (`HostChrome`): the parts the host draws. Send only parts the
+  frame offered (read `ready` in `getInit(ready)`). The frame keeps only offered parts with the value `'host'`
+  (`session.chrome`) and ignores the rest; `chrome` itself must be an object or the `init` is `malformed`. Absent = the
+  frame draws all of its chrome, exactly as before. A re-`init` without it gives the chrome back.
+- `chrome.discussion: 'host'`: the frame draws no Discussion bar (`.uw-disc-bar`, the 37 px row above the editor). The
+  panel stays docked at the inline end of the frame. The host draws the toggle and:
+  - opens / closes the panel with `discussion.set {open}` → `{open}` (`host.setDiscussion(open)`; the answer is the
+    state after). It rejects `unsupported` without sending when the frame's `ready.hostChrome` has no `discussion` or
+    the InitAck has no `comments`; the frame also answers `unsupported` when it shows no Discussion (not bound, no
+    signed-in user, a module without the panel);
+  - hears `discussion.state {open, count}` (`host.on('discussion.state', …)`) whenever the panel opens or closes (its
+    own close button and Esc included) and whenever the count changes. `count` is the number of discussion posts the
+    frame has loaded, replies included and deleted posts not; `-1` until the first list. The frame sends it only to a
+    host whose `init.chrome.discussion` is `'host'`.
+- `chrome.save: 'host'`: Docs, Sheets and Slides draw no save button in the tab row and no save label in the status
+  bar. Ctrl/Cmd+S, File > Save and the save flow (`save`, `dirty`, `saved`) are unchanged: the host keeps showing the
+  state from `dirty` / `saved` and asks for a save with `save`.
+- Without `chrome` the frame keeps its Discussion bar and its own save controls; a host that drew them too would show
+  them twice, so draw a part only after sending it in `chrome`.
+
+```ts
+const host = createDocsFrameHost({
+  // …
+  getInit: async (ready) => ({
+    ...session,
+    chrome: {
+      ...(ready.hostChrome?.includes('discussion') ? { discussion: 'host' as const } : {}),
+      ...(ready.hostChrome?.includes('save') ? { save: 'host' as const } : {}),
+    },
+  }),
+})
+host.on('discussion.state', ({ open, count }) => renderDiscussionToggle({ open, count }))
+toggle.onclick = () => void host.setDiscussion(!toggleIsOpen)
+```
 
 ### Errors
 

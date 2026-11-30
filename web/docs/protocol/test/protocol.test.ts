@@ -1849,3 +1849,155 @@ describe('ai.start and the aiStart capability (UNI-2264, additive)', () => {
     await expect(host.startAi(JOB)).rejects.toMatchObject({ code: 'unknown_type' })
   })
 })
+
+describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI-2918, additive)', () => {
+  const COMMENTS = { save: true, comments: true }
+  const readyOf = (frameWin: FakeWindow) =>
+    frameWin.sent.find(
+      (m) => typeof m === 'object' && m !== null && (m as { type?: string }).type === 'ready',
+    ) as { payload: Record<string, unknown> } | undefined
+
+  it('a frame without hostChrome sends none in ready and keeps no chrome in the session', async () => {
+    const { host, client, frameWin } = setup({
+      getInit: async () => baseInit({ chrome: { discussion: 'host', save: 'host' } }),
+    })
+    await host.whenReady()
+    const session = await client.whenInitialized()
+    expect(readyOf(frameWin)!.payload).not.toHaveProperty('hostChrome')
+    expect(session.chrome).toBeUndefined()
+  })
+
+  it('ready carries hostChrome; the host reads it in getInit; the session keeps only offered parts', async () => {
+    const getInit = vi.fn(async (ready: { hostChrome?: string[] }) =>
+      baseInit({
+        // a host sends `chrome` only for parts the frame offered; this one also tries a part it did not
+        chrome: ready.hostChrome?.includes('discussion')
+          ? { discussion: 'host', save: 'host' }
+          : {},
+      }),
+    )
+    const { host, client, frameWin } = setup(
+      { getInit: getInit as never },
+      { hostChrome: ['discussion'] },
+    )
+    await host.whenReady()
+    const session = await client.whenInitialized()
+    expect(readyOf(frameWin)!.payload.hostChrome).toEqual(['discussion'])
+    expect(getInit.mock.calls[0]![0].hostChrome).toEqual(['discussion'])
+    expect(session.chrome).toEqual({ discussion: 'host' })
+  })
+
+  it('an unknown chrome value is dropped, a re-init without chrome clears it', async () => {
+    let chrome: Record<string, unknown> | undefined = { discussion: 'frame', save: 'host' }
+    const { host, client, hostWin, frameWin } = setup(
+      { getInit: async () => baseInit(chrome ? { chrome: chrome as never } : {}) },
+      { hostChrome: ['discussion', 'save'] },
+    )
+    await host.whenReady()
+    const session = await client.whenInitialized()
+    expect(session.chrome).toEqual({ save: 'host' })
+    chrome = undefined
+    frameWin.deliver(
+      {
+        ns: PROTOCOL_NS,
+        v: PROTOCOL_VERSION,
+        id: 'h-reinit-chrome',
+        kind: 'request',
+        type: 'init',
+        payload: { ...baseInit(), protocolVersion: PROTOCOL_VERSION },
+      },
+      ORIGIN,
+      hostWin,
+    )
+    await flush()
+    expect(session.chrome).toBeUndefined()
+  })
+
+  it('discussion.set round-trips to handleDiscussionSet and answers {open}', async () => {
+    const { host, client } = setup(
+      {
+        getInit: async () => baseInit({ capabilities: COMMENTS, chrome: { discussion: 'host' } }),
+      },
+      { capabilities: COMMENTS, hostChrome: ['discussion'] },
+    )
+    await host.whenReady()
+    await client.whenInitialized()
+    const onSet = vi.fn(({ open }: { open: boolean }) => ({ open }))
+    client.handleDiscussionSet(onSet)
+    await expect(host.setDiscussion(true)).resolves.toEqual({ open: true })
+    await expect(host.setDiscussion(false)).resolves.toEqual({ open: false })
+    expect(onSet.mock.calls.map((c) => c[0])).toEqual([{ open: true }, { open: false }])
+  })
+
+  it('discussion.set answers unsupported without Discussion (no comments, or no handler)', async () => {
+    const noComments = setup(
+      { getInit: async () => baseInit({ chrome: { discussion: 'host' } }) },
+      { hostChrome: ['discussion'] },
+    )
+    await noComments.host.whenReady()
+    await noComments.client.whenInitialized()
+    noComments.client.handleDiscussionSet(({ open }) => ({ open }))
+    await expect(noComments.host.setDiscussion(true)).rejects.toMatchObject({
+      code: 'unsupported',
+    })
+
+    const noHandler = setup(
+      { getInit: async () => baseInit({ capabilities: COMMENTS }) },
+      { capabilities: COMMENTS, hostChrome: ['discussion'] },
+    )
+    await noHandler.host.whenReady()
+    await noHandler.client.whenInitialized()
+    const off = noHandler.client.handleDiscussionSet(({ open }) => ({ open }))
+    off()
+    await expect(noHandler.host.setDiscussion(true)).rejects.toMatchObject({
+      code: 'unsupported',
+    })
+  })
+
+  it('setDiscussion rejects unsupported without sending when the frame did not offer discussion', async () => {
+    const { host, client, hostWin } = setup(
+      { getInit: async () => baseInit({ capabilities: COMMENTS }) },
+      { capabilities: COMMENTS },
+    )
+    await host.whenReady()
+    await client.whenInitialized()
+    client.handleDiscussionSet(({ open }) => ({ open }))
+    const before = hostWin.sent.length
+    await expect(host.setDiscussion(true)).rejects.toMatchObject({ code: 'unsupported' })
+    await flush()
+    expect(hostWin.sent.length).toBe(before)
+  })
+
+  it('discussion.state reaches host.on only for a host that took the discussion chrome', async () => {
+    const taken = setup(
+      {
+        getInit: async () => baseInit({ capabilities: COMMENTS, chrome: { discussion: 'host' } }),
+      },
+      { capabilities: COMMENTS, hostChrome: ['discussion'] },
+    )
+    await taken.host.whenReady()
+    await taken.client.whenInitialized()
+    const seen: unknown[] = []
+    taken.host.on('discussion.state', (p) => seen.push(p))
+    taken.client.reportDiscussionState({ open: true, count: 3 })
+    taken.client.reportDiscussionState({ open: false, count: -1 })
+    await flush()
+    expect(seen).toEqual([
+      { open: true, count: 3 },
+      { open: false, count: -1 },
+    ])
+    expect(taken.hostRejects).toEqual([])
+
+    // an old host (no chrome in init) never hears the event
+    const old = setup(
+      { getInit: async () => baseInit({ capabilities: COMMENTS }) },
+      { capabilities: COMMENTS, hostChrome: ['discussion'] },
+    )
+    await old.host.whenReady()
+    await old.client.whenInitialized()
+    const before = old.frameWin.sent.length
+    old.client.reportDiscussionState({ open: true, count: 3 })
+    await flush()
+    expect(old.frameWin.sent.length).toBe(before)
+  })
+})

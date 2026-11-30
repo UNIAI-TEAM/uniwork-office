@@ -403,7 +403,29 @@ export interface ReadyPayload {
   instanceId?: string
   /** the editor this bundle runs (additive, GO-B4/B5/B6); absent = 'docs' */
   module?: OfficeModule
+  /**
+   * additive (UNI-2918): the parts of the frame's own chrome the host may draw instead (see
+   * HostChromePart). Absent = none. An entry the host does not know is ignored.
+   */
+  hostChrome?: HostChromePart[]
 }
+
+/**
+ * additive (UNI-2918): a part of the frame's chrome the host page can draw in its own bar.
+ * - `discussion`: the Discussion toggle (the frame drops its document bar; the host opens and
+ *   closes the panel with `discussion.set` and hears `discussion.state`).
+ * - `save`: the save button of the tab row and the save label of the status bar (Ctrl/Cmd+S and the
+ *   save flow stay in the frame).
+ */
+export type HostChromePart = 'discussion' | 'save'
+
+export const HOST_CHROME_PARTS: readonly HostChromePart[] = ['discussion', 'save']
+
+/**
+ * additive (UNI-2918): the parts the host draws, each `'host'`; only parts the frame offered in
+ * `ready.hostChrome`. The frame ignores any other part or value.
+ */
+export type HostChrome = Partial<Record<HostChromePart, 'host'>>
 
 export interface InitPayload extends TokenPayload {
   protocolVersion: number
@@ -460,6 +482,11 @@ export interface InitPayload extends TokenPayload {
    * capabilities because an older frame ignores the field.
    */
   profile?: 'readOnly'
+  /**
+   * additive (UNI-2918): the frame chrome the host draws instead, only parts the frame offered in
+   * `ready.hostChrome`. Absent = the frame draws all of its chrome, as before.
+   */
+  chrome?: HostChrome
 }
 
 export const FRAME_PROFILES = ['readOnly'] as const
@@ -1187,6 +1214,18 @@ export interface CommentsViewVersionResult {
 }
 
 /** host -> frame: the comments of a document changed elsewhere (ids only) */
+/** additive (UNI-2918): `discussion.set` request and answer */
+export interface DiscussionSetPayload {
+  open: boolean
+}
+
+/** additive (UNI-2918): the Discussion panel opened / closed or its post count changed */
+export interface DiscussionStatePayload {
+  open: boolean
+  /** discussion posts the frame has loaded (replies included, deleted ones not); -1 = not known yet */
+  count: number
+}
+
 export interface CommentsChangedPayload {
   document_id: string
 }
@@ -1413,6 +1452,12 @@ export interface HostRequests {
   'doc.download': Rpc<Record<string, never>, ApiDownloadResult>
   /** additive (UNI-2264): host hands an approved job to the AI panel. Send only after an InitAck with `aiStart`. */
   'ai.start': Rpc<AiStartPayload, AiStartResult>
+  /**
+   * additive (UNI-2918): open or close the frame Discussion panel; answers the state it is in after.
+   * `unsupported` when the frame shows no Discussion. Send only to a frame that offered
+   * `discussion` in `ready.hostChrome`.
+   */
+  'discussion.set': Rpc<DiscussionSetPayload, DiscussionSetPayload>
 }
 
 /** Events the host sends to the frame. */
@@ -1524,6 +1569,11 @@ export interface FrameEvents {
    * the host decides what to close.
    */
   close_requested: CloseRequestedPayload
+  /**
+   * additive (UNI-2918): the Discussion panel opened or closed, or its post count changed. Sent only
+   * when `init.chrome.discussion` is `'host'`.
+   */
+  'discussion.state': DiscussionStatePayload
 }
 
 export type HostRequestType = keyof HostRequests
@@ -1556,6 +1606,7 @@ const HOST_REQUESTS: Record<HostRequestType, true> = {
   'comments.reveal': true,
   'doc.download': true,
   'ai.start': true,
+  'discussion.set': true,
 }
 const HOST_EVENTS: Record<HostEventType, true> = {
   'token.update': true,
@@ -1610,6 +1661,7 @@ const FRAME_EVENTS: Record<FrameEventType, true> = {
   lag_detected: true,
   open_refused: true,
   close_requested: true,
+  'discussion.state': true,
 }
 export const HOST_REQUEST_TYPES = Object.keys(HOST_REQUESTS) as readonly HostRequestType[]
 export const HOST_EVENT_TYPES = Object.keys(HOST_EVENTS) as readonly HostEventType[]
@@ -1852,7 +1904,9 @@ export function isReadyPayload(x: unknown): x is ReadyPayload {
     isOpt(x.frameVersion, isStr) &&
     isCapabilities(x.capabilities) &&
     isOpt(x.instanceId, isStr) &&
-    isOpt(x.module, isOfficeModule)
+    isOpt(x.module, isOfficeModule) &&
+    // UNI-2918: any string passes, the host ignores a part it does not know
+    isOpt(x.hostChrome, (y): y is string[] => isArrayOf(y, isStr))
   )
 }
 
@@ -1878,7 +1932,9 @@ export function isInitPayload(x: unknown): x is InitPayload {
     isOpt(x.module, isOfficeModule) &&
     isOpt(x.user, isInitUser) &&
     isOpt(x.recovery, isInitRecovery) &&
-    isOpt(x.downloadMaxBytes, isPositiveSafeInt)
+    isOpt(x.downloadMaxBytes, isPositiveSafeInt) &&
+    // UNI-2918: an object; its values are hints the frame keeps only for parts it offered
+    isOpt(x.chrome, isObj)
     // x.commentsLevel and x.profile are hints: any value passes, the frame drops an unknown one (FE-W8P-1, RFW1-4)
   )
 }
@@ -1926,6 +1982,7 @@ const PAYLOAD_VALIDATORS: Record<string, (x: unknown) => boolean> = {
   'request:comments.reveal': isCommentIdPayload,
   'request:doc.download': (x) => isObj(x),
   'request:ai.start': isAiStartPayload,
+  'request:discussion.set': (x) => isObj(x) && isBool(x.open),
   // host -> frame events
   'event:file.renamed': (x) => isObj(x) && isFileMeta(x.file),
   'event:token.update': isTokenPayload,
@@ -2043,6 +2100,8 @@ const PAYLOAD_VALIDATORS: Record<string, (x: unknown) => boolean> = {
     (x.window_ms === 0 || x.window_ms === 120_000) &&
     isOpt(x.bytes, isNonNegSafeInt),
   'event:close_requested': isCloseRequestedPayload,
+  'event:discussion.state': (x) =>
+    isObj(x) && isBool(x.open) && Number.isSafeInteger(x.count) && (x.count as number) >= -1,
   // successful responses
   'response:init': isInitAck,
   'response:open': (x) => isObj(x) && x.opened === true && isOpt(x.title, isStr),
@@ -2109,6 +2168,7 @@ const PAYLOAD_VALIDATORS: Record<string, (x: unknown) => boolean> = {
   'response:comments.reveal': (x) => isObj(x) && isBool(x.revealed),
   'response:doc.download': (x) => isObj(x) && x.delivered === true,
   'response:ai.start': (x) => isObj(x) && x.queued === true,
+  'response:discussion.set': (x) => isObj(x) && isBool(x.open),
 }
 
 /** Outcome of `parseEnvelope`. */
