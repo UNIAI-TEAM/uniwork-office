@@ -61,8 +61,9 @@ test('docs-web: Shift+F10 opens the app menu at the caret', async ({ page }) => 
   const ed = await openDoc(page)
   await ed.getByText(TEXT, { exact: false }).first().click()
   await page.keyboard.press('Shift+F10')
-  // Chromium turns Shift+F10 into a contextmenu with no pointer (0,0) and no modifiers, but not on
-  // macOS; there, send that same event to the caret's element
+  // Chromium turns Shift+F10 into a contextmenu at the caret's center (button -1, no
+  // modifiers), but not on macOS; there, send a pointerless event to the caret's element.
+  // Either way the menu is re-anchored on the caret's bottom-left.
   if ((await verdicts(ed)).length === 0)
     await ed.evaluate(() => {
       const at = window.getSelection()?.anchorNode?.parentElement ?? document.body
@@ -72,7 +73,7 @@ test('docs-web: Shift+F10 opens the app menu at the caret', async ({ page }) => 
   await expect(menu).toBeVisible()
   expect(await verdicts(ed)).toEqual([true])
   // the menu's top-left corner sits at the caret's bottom-left (the editor's own measure of the
-  // selection head), not at the event's 0,0
+  // selection head), not at Chromium's caret-center point
   const caret = await ed.evaluate(() => {
     type View = {
       state: { selection: { head: number } }

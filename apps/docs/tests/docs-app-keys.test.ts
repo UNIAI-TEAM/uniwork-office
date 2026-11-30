@@ -324,6 +324,17 @@ describe('docs key handler wiring (F-docs follow-up)', () => {
       expect(appMenu()).not.toBeNull()
     })
 
+    it('on the web frame Chromium Shift+F10 (button -1 at the caret center) anchors on the caret', async () => {
+      onWeb()
+      // jsdom's caret box is zero, so a keyboard anchor is 0,0 rather than the event's 40,80
+      expect(rightClick({ clientX: 40, clientY: 80, button: -1 }).defaultPrevented).toBe(true)
+      await settle()
+      const menu = appMenu() as HTMLElement
+      expect(menu).not.toBeNull()
+      expect(menu.style.left).toBe('0px')
+      expect(menu.style.top).toBe('0px')
+    })
+
     it('on the desktop leaves the event to the main process and still opens the app menu', async () => {
       expect(rightClick({ clientX: 40, clientY: 40 }).defaultPrevented).toBe(false)
       await settle()
