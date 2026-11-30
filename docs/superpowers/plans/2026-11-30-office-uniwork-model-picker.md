@@ -41,12 +41,14 @@
 ### Task 1: Catalog cloud và kiểu settings
 
 **Files:**
+
 - Modify: `packages/ai-provider/src/types.ts` (interface `AiSettings`, sau `uniworkModel`)
 - Modify: `web/modules/shared/ai/client.ts` (`AiCloudStatus`, `readCloudStatus`, comment đầu file)
 - Modify: `web/modules/shared/ai/web-ai.ts` (`settings()`, khoảng dòng 376)
 - Test: `web/modules/shared/ai/ai.test.ts`
 
 **Interfaces:**
+
 - Consumes: JSON GET cloud với `uniwork_model`, `uniwork_models`, `uniwork_efforts`.
 - Produces:
   - `AiCloudStatus.uniwork_models: string[]`
@@ -119,17 +121,12 @@ it('settings pass the priced models and the enabled efforts, and omit empty list
   })
   const s = await ai.settings()
   expect(s.uniworkModel).toBe('openrouter/openai/gpt-6.2-sol')
-  expect(s.uniworkModels).toEqual([
-    'openrouter/openai/gpt-6.2-sol',
-    'anthropic/claude-opus-5',
-  ])
+  expect(s.uniworkModels).toEqual(['openrouter/openai/gpt-6.2-sol', 'anthropic/claude-opus-5'])
   expect(s.uniworkEfforts).toEqual(['low', 'high'])
 })
 
 it('settings omit both lists when the server sends none', async () => {
-  const { fetch } = recorder(() =>
-    jsonResponse(200, { ...CLOUD, uniwork_model: 'claude-opus-5' }),
-  )
+  const { fetch } = recorder(() => jsonResponse(200, { ...CLOUD, uniwork_model: 'claude-opus-5' }))
   const ai = createWebAi({
     port: uniworkPort({ uniworkAi: true }),
     capabilities: { ai: true, uniworkAi: true },
@@ -243,16 +240,16 @@ Trong object `readCloudStatus` trả về, thêm:
 Trong `settings()` của `web-ai.ts`, sau dòng tính `uniworkModel`:
 
 ```ts
-    const uniworkModels = uniworkOn ? (state.cloud?.uniwork_models ?? []) : []
-    const uniworkEfforts = uniworkOn ? (state.cloud?.uniwork_efforts ?? []) : []
-    return {
-      ...base,
-      provider: UNIWORK_PROVIDER_ID,
-      gskToolsEnabled: opts.capabilities.imageGeneration === true,
-      ...(uniworkModel ? { uniworkModel } : {}),
-      ...(uniworkModels.length > 0 ? { uniworkModels } : {}),
-      ...(uniworkEfforts.length > 0 ? { uniworkEfforts } : {}),
-    }
+const uniworkModels = uniworkOn ? (state.cloud?.uniwork_models ?? []) : []
+const uniworkEfforts = uniworkOn ? (state.cloud?.uniwork_efforts ?? []) : []
+return {
+  ...base,
+  provider: UNIWORK_PROVIDER_ID,
+  gskToolsEnabled: opts.capabilities.imageGeneration === true,
+  ...(uniworkModel ? { uniworkModel } : {}),
+  ...(uniworkModels.length > 0 ? { uniworkModels } : {}),
+  ...(uniworkEfforts.length > 0 ? { uniworkEfforts } : {}),
+}
 ```
 
 - [ ] **Step 4: Chưa chạy vitest**
@@ -264,10 +261,12 @@ Không commit.
 ### Task 2: Tên ngắn, họ model, logo
 
 **Files:**
+
 - Modify: `packages/ui/src/provider-logos.tsx`
 - Test: `packages/ui/tests/ai-model-picker-data.test.ts`
 
 **Interfaces:**
+
 - Consumes: không.
 - Produces:
   - `uniworkModelShortName(slug: string): string`
@@ -280,11 +279,7 @@ Cuối `packages/ui/tests/ai-model-picker-data.test.ts`:
 
 ```ts
 import { renderToStaticMarkup } from 'react-dom/server'
-import {
-  ProviderLogo,
-  uniworkModelFamily,
-  uniworkModelShortName,
-} from '../src/provider-logos'
+import { ProviderLogo, uniworkModelFamily, uniworkModelShortName } from '../src/provider-logos'
 
 describe('uniwork model short name and family', () => {
   it('keeps the last non-empty segment', () => {
@@ -344,12 +339,7 @@ const ROUTERS = new Set([
 ])
 
 export type UniworkModelFamilyName =
-  | 'claude'
-  | 'openai'
-  | 'gemini'
-  | 'deepseek'
-  | 'letter'
-  | 'uniai'
+  'claude' | 'openai' | 'gemini' | 'deepseek' | 'letter' | 'uniai'
 
 export interface UniworkModelFamily {
   family: UniworkModelFamilyName
@@ -482,10 +472,12 @@ Không commit.
 ### Task 3: Bảng chữ của picker
 
 **Files:**
+
 - Modify: `packages/ui/src/strings-ai-model-picker.ts`
 - Test: `packages/ui/tests/ai-model-picker-data.test.ts` (describe `strings`)
 
 **Interfaces:**
+
 - Consumes: không.
 - Produces: `AiModelPickerStrings` có thêm `auto`, `effortLow`, `effortMedium`, `effortHigh`. `AI_MODEL_PICKER_STRINGS` đủ 21 ngôn ngữ đang có trong file.
 
@@ -494,51 +486,51 @@ Không commit.
 Trong describe `strings`, đổi assert `Object.keys(s).sort()` thành:
 
 ```ts
-      expect(Object.keys(s).sort(), lang).toEqual([
-        'auto',
-        'effortHigh',
-        'effortLow',
-        'effortMedium',
-        'needModel',
-        'title',
-      ])
+expect(Object.keys(s).sort(), lang).toEqual([
+  'auto',
+  'effortHigh',
+  'effortLow',
+  'effortMedium',
+  'needModel',
+  'title',
+])
 ```
 
 Thêm test:
 
 ```ts
-  it('names Auto and the three efforts in every locale', () => {
-    const extra = {
-      zh: { auto: '自动', effortLow: '低', effortMedium: '中', effortHigh: '高' },
-      en: { auto: 'Auto', effortLow: 'Low', effortMedium: 'Medium', effortHigh: 'High' },
-      ja: { auto: '自動', effortLow: '低', effortMedium: '中', effortHigh: '高' },
-      ko: { auto: '자동', effortLow: '낮음', effortMedium: '보통', effortHigh: '높음' },
-      fr: { auto: 'Auto', effortLow: 'Faible', effortMedium: 'Moyen', effortHigh: 'Élevé' },
-      de: { auto: 'Auto', effortLow: 'Niedrig', effortMedium: 'Mittel', effortHigh: 'Hoch' },
-      es: { auto: 'Auto', effortLow: 'Bajo', effortMedium: 'Medio', effortHigh: 'Alto' },
-      th: { auto: 'อัตโนมัติ', effortLow: 'ต่ำ', effortMedium: 'ปานกลาง', effortHigh: 'สูง' },
-      id: { auto: 'Otomatis', effortLow: 'Rendah', effortMedium: 'Sedang', effortHigh: 'Tinggi' },
-      ru: { auto: 'Авто', effortLow: 'Низкий', effortMedium: 'Средний', effortHigh: 'Высокий' },
-      ar: { auto: 'تلقائي', effortLow: 'منخفض', effortMedium: 'متوسط', effortHigh: 'مرتفع' },
-      pt: { auto: 'Auto', effortLow: 'Baixo', effortMedium: 'Médio', effortHigh: 'Alto' },
-      it: { auto: 'Auto', effortLow: 'Basso', effortMedium: 'Medio', effortHigh: 'Alto' },
-      pl: { auto: 'Auto', effortLow: 'Niski', effortMedium: 'Średni', effortHigh: 'Wysoki' },
-      cs: { auto: 'Auto', effortLow: 'Nízká', effortMedium: 'Střední', effortHigh: 'Vysoká' },
-      nl: { auto: 'Auto', effortLow: 'Laag', effortMedium: 'Gemiddeld', effortHigh: 'Hoog' },
-      ms: { auto: 'Auto', effortLow: 'Rendah', effortMedium: 'Sederhana', effortHigh: 'Tinggi' },
-      he: { auto: 'אוטומטי', effortLow: 'נמוך', effortMedium: 'בינוני', effortHigh: 'גבוה' },
-      hi: { auto: 'स्वतः', effortLow: 'कम', effortMedium: 'मध्यम', effortHigh: 'उच्च' },
-      'zh-TW': { auto: '自動', effortLow: '低', effortMedium: '中', effortHigh: '高' },
-      vi: { auto: 'Tự động', effortLow: 'Thấp', effortMedium: 'Trung bình', effortHigh: 'Cao' },
-    }
-    for (const [lang, row] of Object.entries(extra)) {
-      const strings = AI_MODEL_PICKER_STRINGS[lang as keyof typeof AI_MODEL_PICKER_STRINGS]
-      expect(strings.auto, lang).toBe(row.auto)
-      expect(strings.effortLow, lang).toBe(row.effortLow)
-      expect(strings.effortMedium, lang).toBe(row.effortMedium)
-      expect(strings.effortHigh, lang).toBe(row.effortHigh)
-    }
-  })
+it('names Auto and the three efforts in every locale', () => {
+  const extra = {
+    zh: { auto: '自动', effortLow: '低', effortMedium: '中', effortHigh: '高' },
+    en: { auto: 'Auto', effortLow: 'Low', effortMedium: 'Medium', effortHigh: 'High' },
+    ja: { auto: '自動', effortLow: '低', effortMedium: '中', effortHigh: '高' },
+    ko: { auto: '자동', effortLow: '낮음', effortMedium: '보통', effortHigh: '높음' },
+    fr: { auto: 'Auto', effortLow: 'Faible', effortMedium: 'Moyen', effortHigh: 'Élevé' },
+    de: { auto: 'Auto', effortLow: 'Niedrig', effortMedium: 'Mittel', effortHigh: 'Hoch' },
+    es: { auto: 'Auto', effortLow: 'Bajo', effortMedium: 'Medio', effortHigh: 'Alto' },
+    th: { auto: 'อัตโนมัติ', effortLow: 'ต่ำ', effortMedium: 'ปานกลาง', effortHigh: 'สูง' },
+    id: { auto: 'Otomatis', effortLow: 'Rendah', effortMedium: 'Sedang', effortHigh: 'Tinggi' },
+    ru: { auto: 'Авто', effortLow: 'Низкий', effortMedium: 'Средний', effortHigh: 'Высокий' },
+    ar: { auto: 'تلقائي', effortLow: 'منخفض', effortMedium: 'متوسط', effortHigh: 'مرتفع' },
+    pt: { auto: 'Auto', effortLow: 'Baixo', effortMedium: 'Médio', effortHigh: 'Alto' },
+    it: { auto: 'Auto', effortLow: 'Basso', effortMedium: 'Medio', effortHigh: 'Alto' },
+    pl: { auto: 'Auto', effortLow: 'Niski', effortMedium: 'Średni', effortHigh: 'Wysoki' },
+    cs: { auto: 'Auto', effortLow: 'Nízká', effortMedium: 'Střední', effortHigh: 'Vysoká' },
+    nl: { auto: 'Auto', effortLow: 'Laag', effortMedium: 'Gemiddeld', effortHigh: 'Hoog' },
+    ms: { auto: 'Auto', effortLow: 'Rendah', effortMedium: 'Sederhana', effortHigh: 'Tinggi' },
+    he: { auto: 'אוטומטי', effortLow: 'נמוך', effortMedium: 'בינוני', effortHigh: 'גבוה' },
+    hi: { auto: 'स्वतः', effortLow: 'कम', effortMedium: 'मध्यम', effortHigh: 'उच्च' },
+    'zh-TW': { auto: '自動', effortLow: '低', effortMedium: '中', effortHigh: '高' },
+    vi: { auto: 'Tự động', effortLow: 'Thấp', effortMedium: 'Trung bình', effortHigh: 'Cao' },
+  }
+  for (const [lang, row] of Object.entries(extra)) {
+    const strings = AI_MODEL_PICKER_STRINGS[lang as keyof typeof AI_MODEL_PICKER_STRINGS]
+    expect(strings.auto, lang).toBe(row.auto)
+    expect(strings.effortLow, lang).toBe(row.effortLow)
+    expect(strings.effortMedium, lang).toBe(row.effortMedium)
+    expect(strings.effortHigh, lang).toBe(row.effortHigh)
+  }
+})
 ```
 
 Giữ test `vi` / `en` của `needModel`. Không đổi `title` và `needModel`.
@@ -568,11 +560,13 @@ Không commit.
 ### Task 4: Menu trên chip
 
 **Files:**
+
 - Modify: `packages/ui/src/ai-model-picker.css`
 - Modify: `packages/ui/src/AiModelPicker.tsx`
 - Test: `packages/ui/tests/ai-model-picker-data.test.ts`
 
 **Interfaces:**
+
 - Consumes: `uniworkModelShortName`, `uniworkModelFamily` qua `ProviderLogo`, `AiSettings.uniworkModels`, `AiSettings.uniworkEfforts`, bốn khóa chuỗi.
 - Produces: khi `uniworkModels` có slug, popover có hai nhóm `.ai-model-options` / `.ai-model-option`. Setter `window.uniworkTurnChoice.set` nhận `{ model: string; effort: 'low' | 'medium' | 'high' | null } | null`.
 
@@ -581,7 +575,7 @@ Không commit.
 Trong `afterEach` của `ai-model-picker-data.test.ts`, thêm:
 
 ```ts
-  delete (window as unknown as { uniworkTurnChoice?: unknown }).uniworkTurnChoice
+delete (window as unknown as { uniworkTurnChoice?: unknown }).uniworkTurnChoice
 ```
 
 Thêm describe. Dùng `mount` sẵn có. `mount` nhận `AiSettings`, nên truyền object có hai mảng.
@@ -733,7 +727,9 @@ describe('the chip offers the priced models', () => {
       resolve(dirname(fileURLToPath(import.meta.url)), '../src/ai-model-picker.css'),
       'utf8',
     )
-    for (const el of host.querySelectorAll('.ai-model-picker, .ai-model-picker *, .ai-model-pop *')) {
+    for (const el of host.querySelectorAll(
+      '.ai-model-picker, .ai-model-picker *, .ai-model-pop *',
+    )) {
       for (const cls of el.classList) {
         if (cls.startsWith('ai-model')) expect(css, cls).toContain(`.${cls}`)
       }
@@ -768,18 +764,18 @@ describe('the chip offers the priced models', () => {
 Test tiếng Việt: mount với `lang: 'vi'` bằng một render riêng, expect chip `Tự động · gpt-6.2-sol`. Thêm vào cùng describe:
 
 ```ts
-  it('uses the Vietnamese Auto label', async () => {
-    await act(async () => {
-      root.render(
-        createElement(AiModelPicker, {
-          bridge: { getSettings: async () => listed() },
-          lang: 'vi',
-        }),
-      )
-    })
-    await act(async () => {})
-    expect(chipText()).toBe('Tự động · gpt-6.2-sol')
+it('uses the Vietnamese Auto label', async () => {
+  await act(async () => {
+    root.render(
+      createElement(AiModelPicker, {
+        bridge: { getSettings: async () => listed() },
+        lang: 'vi',
+      }),
+    )
   })
+  await act(async () => {})
+  expect(chipText()).toBe('Tự động · gpt-6.2-sol')
+})
 ```
 
 `mount` đang luôn `lang: 'en'`. Test này render đè root. `afterEach` vẫn unmount root đó.
@@ -858,8 +854,11 @@ function effortText(
 
 function publishTurnChoice(choice: UniworkTurnChoice | null): void {
   if (typeof window === 'undefined') return
-  const bridge = (window as unknown as { uniworkTurnChoice?: { set?: (choice: UniworkTurnChoice | null) => void } })
-    .uniworkTurnChoice
+  const bridge = (
+    window as unknown as {
+      uniworkTurnChoice?: { set?: (choice: UniworkTurnChoice | null) => void }
+    }
+  ).uniworkTurnChoice
   try {
     bridge?.set?.(choice)
   } catch {
@@ -871,53 +870,53 @@ function publishTurnChoice(choice: UniworkTurnChoice | null): void {
 Trong component, sau `if (!settings) return null`:
 
 ```ts
-  const models = settings.uniworkModels ?? []
-  const efforts = settings.uniworkEfforts ?? []
-  const menu = models.length > 0
+const models = settings.uniworkModels ?? []
+const efforts = settings.uniworkEfforts ?? []
+const menu = models.length > 0
 ```
 
 State, đặt cạnh các `useState` khác:
 
 ```ts
-  const [pickedModel, setPickedModel] = useState('')
-  const [pickedEffort, setPickedEffort] = useState<UniworkEffort | null>(null)
+const [pickedModel, setPickedModel] = useState('')
+const [pickedEffort, setPickedEffort] = useState<UniworkEffort | null>(null)
 ```
 
 Giá trị đang hiện, tính sau khi đã có `settings` (đặt ngay sau `const menu`):
 
 ```ts
-  const selectedModel = pickedModel !== '' && models.includes(pickedModel) ? pickedModel : ''
-  const selectedEffort =
-    pickedEffort && efforts.includes(pickedEffort) ? pickedEffort : defaultUniworkEffort(efforts)
-  const autoShort = uniworkModelShortName(settings.uniworkModel ?? '')
-  const autoLabel = autoShort ? `${strings.auto} · ${autoShort}` : strings.auto
-  const chipText = !menu
-    ? settings.uniworkModel?.trim() || UNIWORK_LABEL
-    : selectedModel === ''
-      ? autoLabel
-      : uniworkModelShortName(selectedModel)
-  const chipLabel =
-    menu && selectedEffort
-      ? `${strings.title}: ${chipText}, ${effortText(strings, selectedEffort)}`
-      : `${strings.title}: ${chipText}`
-  const logoSlug = selectedModel === '' ? (settings.uniworkModel ?? '') : selectedModel
+const selectedModel = pickedModel !== '' && models.includes(pickedModel) ? pickedModel : ''
+const selectedEffort =
+  pickedEffort && efforts.includes(pickedEffort) ? pickedEffort : defaultUniworkEffort(efforts)
+const autoShort = uniworkModelShortName(settings.uniworkModel ?? '')
+const autoLabel = autoShort ? `${strings.auto} · ${autoShort}` : strings.auto
+const chipText = !menu
+  ? settings.uniworkModel?.trim() || UNIWORK_LABEL
+  : selectedModel === ''
+    ? autoLabel
+    : uniworkModelShortName(selectedModel)
+const chipLabel =
+  menu && selectedEffort
+    ? `${strings.title}: ${chipText}, ${effortText(strings, selectedEffort)}`
+    : `${strings.title}: ${chipText}`
+const logoSlug = selectedModel === '' ? (settings.uniworkModel ?? '') : selectedModel
 ```
 
 Hai effect, cạnh effect `refresh`:
 
 ```ts
-  useEffect(() => {
-    if (!menu) {
-      publishTurnChoice(null)
-      return
-    }
-    publishTurnChoice({
-      model: selectedModel,
-      effort: efforts.length > 0 ? selectedEffort : null,
-    })
-  }, [menu, selectedModel, selectedEffort, efforts.length])
+useEffect(() => {
+  if (!menu) {
+    publishTurnChoice(null)
+    return
+  }
+  publishTurnChoice({
+    model: selectedModel,
+    effort: efforts.length > 0 ? selectedEffort : null,
+  })
+}, [menu, selectedModel, selectedEffort, efforts.length])
 
-  useEffect(() => () => publishTurnChoice(null), [])
+useEffect(() => () => publishTurnChoice(null), [])
 ```
 
 Chip: khi `menu`, `<ProviderLogo slug={logoSlug} />`. Khi không menu, `<ProviderLogo />` như cũ. `chipText` và `chipLabel` thay cho biến cũ cùng tên. Không đặt `aria-haspopup`.
@@ -925,54 +924,56 @@ Chip: khi `menu`, `<ProviderLogo slug={logoSlug} />`. Khi không menu, `<Provide
 Trong popover, khi `menu`, thay khối `.ai-model-current` bằng:
 
 ```tsx
-          <div className="ai-model-options" role="radiogroup" aria-label={strings.title}>
-            <button
-              type="button"
-              className="ai-model-option"
-              role="radio"
-              aria-checked={selectedModel === ''}
-              data-uniwork-model=""
-              onClick={() => setPickedModel('')}
-            >
-              <ProviderLogo slug={settings.uniworkModel ?? ''} />
-              <span className="ai-model-item-text">{autoLabel}</span>
-            </button>
-            {models.map((slug, index) => (
-              <button
-                key={`${slug}:${index}`}
-                type="button"
-                className="ai-model-option"
-                role="radio"
-                aria-checked={selectedModel === slug}
-                data-uniwork-model={slug}
-                onClick={() => setPickedModel(slug)}
-              >
-                <ProviderLogo slug={slug} />
-                <span className="ai-model-item-text">{uniworkModelShortName(slug)}</span>
-              </button>
-            ))}
-          </div>
-          {efforts.length > 0 && selectedEffort && (
-            <div
-              className="ai-model-options"
-              role="radiogroup"
-              aria-label={effortText(strings, selectedEffort)}
-            >
-              {efforts.map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  className="ai-model-option"
-                  role="radio"
-                  aria-checked={selectedEffort === level}
-                  data-uniwork-effort={level}
-                  onClick={() => setPickedEffort(level)}
-                >
-                  <span className="ai-model-item-text">{effortText(strings, level)}</span>
-                </button>
-              ))}
-            </div>
-          )}
+;<div className="ai-model-options" role="radiogroup" aria-label={strings.title}>
+  <button
+    type="button"
+    className="ai-model-option"
+    role="radio"
+    aria-checked={selectedModel === ''}
+    data-uniwork-model=""
+    onClick={() => setPickedModel('')}
+  >
+    <ProviderLogo slug={settings.uniworkModel ?? ''} />
+    <span className="ai-model-item-text">{autoLabel}</span>
+  </button>
+  {models.map((slug, index) => (
+    <button
+      key={`${slug}:${index}`}
+      type="button"
+      className="ai-model-option"
+      role="radio"
+      aria-checked={selectedModel === slug}
+      data-uniwork-model={slug}
+      onClick={() => setPickedModel(slug)}
+    >
+      <ProviderLogo slug={slug} />
+      <span className="ai-model-item-text">{uniworkModelShortName(slug)}</span>
+    </button>
+  ))}
+</div>
+{
+  efforts.length > 0 && selectedEffort && (
+    <div
+      className="ai-model-options"
+      role="radiogroup"
+      aria-label={effortText(strings, selectedEffort)}
+    >
+      {efforts.map((level) => (
+        <button
+          key={level}
+          type="button"
+          className="ai-model-option"
+          role="radio"
+          aria-checked={selectedEffort === level}
+          data-uniwork-effort={level}
+          onClick={() => setPickedEffort(level)}
+        >
+          <span className="ai-model-item-text">{effortText(strings, level)}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
 ```
 
 Giữ credit (`.ai-model-item-sub` và `.ai-model-sr-only`) và `.ai-model-footer` phía dưới hai nhóm. Khi `menu` là false, giữ nguyên khối `.ai-model-current` hiện tại, credit nằm trong đó như cũ.
@@ -988,10 +989,12 @@ Không commit.
 ### Task 5: Gắn model và effort vào lượt chat
 
 **Files:**
+
 - Modify: `web/modules/shared/ai/web-ai.ts`
 - Test: `web/modules/shared/ai/ai.test.ts`
 
 **Interfaces:**
+
 - Consumes: `AiCloudStatus.uniwork_models`, `AiCloudStatus.uniwork_efforts`, lựa chọn `{ model: string; effort: 'low' | 'medium' | 'high' | null } | null`.
 - Produces:
   - `export function defaultUniworkEffort(efforts: readonly ('low' | 'medium' | 'high')[]): 'low' | 'medium' | 'high' | null`
@@ -1058,10 +1061,14 @@ describe('applyUniworkTurnChoice', () => {
 
   it('omits effort when the effort list is empty and still sends model', () => {
     const parsed = JSON.parse(
-      applyUniworkTurnChoice(body, { models: catalog.models, efforts: [] }, {
-        model: '',
-        effort: null,
-      }),
+      applyUniworkTurnChoice(
+        body,
+        { models: catalog.models, efforts: [] },
+        {
+          model: '',
+          effort: null,
+        },
+      ),
     ) as Record<string, unknown>
     expect(parsed.model).toBe('')
     expect(parsed).not.toHaveProperty('effort')
@@ -1092,9 +1099,11 @@ it('a chat turn posts the chosen full slug and effort, and a writer turn does no
   })
   expect(await ai.active()).toBe(true)
   await ai.state(true)
-  const setter = (window as unknown as {
-    uniworkTurnChoice: { set: (choice: { model: string; effort: 'low' | 'high' | null }) => void }
-  }).uniworkTurnChoice
+  const setter = (
+    window as unknown as {
+      uniworkTurnChoice: { set: (choice: { model: string; effort: 'low' | 'high' | null }) => void }
+    }
+  ).uniworkTurnChoice
   expect(typeof setter.set).toBe('function')
   setter.set({ model: 'anthropic/claude-opus-5', effort: 'high' })
   await ai.streams.aiStream({
@@ -1130,7 +1139,7 @@ it('a chat turn posts the chosen full slug and effort, and a writer turn does no
 `afterEach` của file đã xóa `uniworkCloudStatus`. Thêm cùng chỗ:
 
 ```ts
-  delete (window as unknown as { uniworkTurnChoice?: unknown }).uniworkTurnChoice
+delete (window as unknown as { uniworkTurnChoice?: unknown }).uniworkTurnChoice
 ```
 
 Giữ test `a provider or model pick from the renderer changes nothing`. Không sửa `setAiSettings`.
@@ -1185,20 +1194,21 @@ export function applyUniworkTurnChoice(
 Trong `createWebAi`, cạnh các `let` của session:
 
 ```ts
-  let turnChoice: UniworkTurnChoice | null = null
+let turnChoice: UniworkTurnChoice | null = null
 ```
 
 Trong `installCloudStatusBridge`, hoặc một hàm gọi ngay sau nó tại dòng `installCloudStatusBridge()`:
 
 ```ts
-  function installTurnChoiceBridge(): void {
-    ;(window as unknown as { uniworkTurnChoice?: { set: (choice: UniworkTurnChoice | null) => void } }).uniworkTurnChoice =
-      {
-        set(choice) {
-          turnChoice = choice
-        },
-      }
+function installTurnChoiceBridge(): void {
+  ;(
+    window as unknown as { uniworkTurnChoice?: { set: (choice: UniworkTurnChoice | null) => void } }
+  ).uniworkTurnChoice = {
+    set(choice) {
+      turnChoice = choice
+    },
   }
+}
 ```
 
 Gọi `installTurnChoiceBridge()` ngay sau `installCloudStatusBridge()`.

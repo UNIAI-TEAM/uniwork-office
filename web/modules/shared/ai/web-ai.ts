@@ -388,12 +388,15 @@ export function createWebAi(opts: {
   }
 
   function installTurnChoiceBridge(): void {
-    ;(window as unknown as { uniworkTurnChoice?: { set: (choice: UniworkTurnChoice | null) => void } }).uniworkTurnChoice =
-      {
-        set(choice) {
-          turnChoice = choice
-        },
+    ;(
+      window as unknown as {
+        uniworkTurnChoice?: { set: (choice: UniworkTurnChoice | null) => void }
       }
+    ).uniworkTurnChoice = {
+      set(choice) {
+        turnChoice = choice
+      },
+    }
   }
 
   /** the grant is there and the server has not turned UniWork AI off since */

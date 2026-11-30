@@ -15,12 +15,7 @@ const ROUTERS = new Set([
 ])
 
 export type UniworkModelFamilyName =
-  | 'claude'
-  | 'openai'
-  | 'gemini'
-  | 'deepseek'
-  | 'letter'
-  | 'uniai'
+  'claude' | 'openai' | 'gemini' | 'deepseek' | 'letter' | 'uniai'
 
 export interface UniworkModelFamily {
   family: UniworkModelFamilyName

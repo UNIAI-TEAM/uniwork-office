@@ -413,10 +413,14 @@ describe('applyUniworkTurnChoice', () => {
 
   it('omits effort when the effort list is empty and still sends model', () => {
     const parsed = JSON.parse(
-      applyUniworkTurnChoice(body, { models: catalog.models, efforts: [] }, {
-        model: '',
-        effort: null,
-      }),
+      applyUniworkTurnChoice(
+        body,
+        { models: catalog.models, efforts: [] },
+        {
+          model: '',
+          effort: null,
+        },
+      ),
     ) as Record<string, unknown>
     expect(parsed.model).toBe('')
     expect(parsed).not.toHaveProperty('effort')
@@ -1240,9 +1244,13 @@ describe('UniWork AI on the web (G6-05)', () => {
       })
       expect(await ai.active()).toBe(true)
       await ai.state(true)
-      const setter = (window as unknown as {
-        uniworkTurnChoice: { set: (choice: { model: string; effort: 'low' | 'high' | null }) => void }
-      }).uniworkTurnChoice
+      const setter = (
+        window as unknown as {
+          uniworkTurnChoice: {
+            set: (choice: { model: string; effort: 'low' | 'high' | null }) => void
+          }
+        }
+      ).uniworkTurnChoice
       expect(typeof setter.set).toBe('function')
       setter.set({ model: 'anthropic/claude-opus-5', effort: 'high' })
       await ai.streams.aiStream({
@@ -1291,10 +1299,7 @@ describe('UniWork AI on the web (G6-05)', () => {
       })
       const s = await ai.settings()
       expect(s.uniworkModel).toBe('openrouter/openai/gpt-6.2-sol')
-      expect(s.uniworkModels).toEqual([
-        'openrouter/openai/gpt-6.2-sol',
-        'anthropic/claude-opus-5',
-      ])
+      expect(s.uniworkModels).toEqual(['openrouter/openai/gpt-6.2-sol', 'anthropic/claude-opus-5'])
       expect(s.uniworkEfforts).toEqual(['low', 'high'])
     })
 

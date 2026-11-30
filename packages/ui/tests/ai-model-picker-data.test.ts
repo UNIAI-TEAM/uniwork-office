@@ -12,11 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultAiSettings, setUniworkAiAvailable, type AiSettings } from '@genoffice/ai-provider'
 import { AiModelPicker, type AiModelPickerBridge } from '../src/AiModelPicker'
-import {
-  ProviderLogo,
-  uniworkModelFamily,
-  uniworkModelShortName,
-} from '../src/provider-logos'
+import { ProviderLogo, uniworkModelFamily, uniworkModelShortName } from '../src/provider-logos'
 import { AI_MODEL_PICKER_STRINGS } from '../src/strings-ai-model-picker'
 
 let host: HTMLDivElement
@@ -362,7 +358,9 @@ describe('the chip offers the priced models', () => {
       resolve(dirname(fileURLToPath(import.meta.url)), '../src/ai-model-picker.css'),
       'utf8',
     )
-    for (const el of host.querySelectorAll('.ai-model-picker, .ai-model-picker *, .ai-model-pop *')) {
+    for (const el of host.querySelectorAll(
+      '.ai-model-picker, .ai-model-picker *, .ai-model-pop *',
+    )) {
       for (const cls of el.classList) {
         if (cls.startsWith('ai-model')) expect(css, cls).toContain(`.${cls}`)
       }

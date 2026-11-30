@@ -126,8 +126,11 @@ function effortText(
 
 function publishTurnChoice(choice: UniworkTurnChoice | null): void {
   if (typeof window === 'undefined') return
-  const bridge = (window as unknown as { uniworkTurnChoice?: { set?: (choice: UniworkTurnChoice | null) => void } })
-    .uniworkTurnChoice
+  const bridge = (
+    window as unknown as {
+      uniworkTurnChoice?: { set?: (choice: UniworkTurnChoice | null) => void }
+    }
+  ).uniworkTurnChoice
   try {
     bridge?.set?.(choice)
   } catch {

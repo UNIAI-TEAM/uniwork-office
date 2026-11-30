@@ -48,29 +48,29 @@ Khi `uniworkModels` rỗng hoặc thiếu, popover giữ đúng hàng hiện t�
 
 Bốn khóa mới trong `packages/ui/src/strings-ai-model-picker.ts`, đủ mọi ngôn ngữ file đang có, bên cạnh `title` và `needModel`:
 
-| Ngôn ngữ | auto | effortLow | effortMedium | effortHigh |
-| --- | --- | --- | --- | --- |
-| vi | Tự động | Thấp | Trung bình | Cao |
-| en | Auto | Low | Medium | High |
-| zh | 自动 | 低 | 中 | 高 |
-| zh-TW | 自動 | 低 | 中 | 高 |
-| ja | 自動 | 低 | 中 | 高 |
-| ko | 자동 | 낮음 | 보통 | 높음 |
-| fr | Auto | Faible | Moyen | Élevé |
-| de | Auto | Niedrig | Mittel | Hoch |
-| es | Auto | Bajo | Medio | Alto |
-| pt | Auto | Baixo | Médio | Alto |
-| it | Auto | Basso | Medio | Alto |
-| pl | Auto | Niski | Średni | Wysoki |
-| cs | Auto | Nízká | Střední | Vysoká |
-| nl | Auto | Laag | Gemiddeld | Hoog |
-| ru | Авто | Низкий | Средний | Высокий |
-| th | อัตโนมัติ | ต่ำ | ปานกลาง | สูง |
-| id | Otomatis | Rendah | Sedang | Tinggi |
-| ms | Auto | Rendah | Sederhana | Tinggi |
-| ar | تلقائي | منخفض | متوسط | مرتفع |
-| he | אוטומטי | נמוך | בינוני | גבוה |
-| hi | स्वतः | कम | मध्यम | उच्च |
+| Ngôn ngữ | auto      | effortLow | effortMedium | effortHigh |
+| -------- | --------- | --------- | ------------ | ---------- |
+| vi       | Tự động   | Thấp      | Trung bình   | Cao        |
+| en       | Auto      | Low       | Medium       | High       |
+| zh       | 自动      | 低        | 中           | 高         |
+| zh-TW    | 自動      | 低        | 中           | 高         |
+| ja       | 自動      | 低        | 中           | 高         |
+| ko       | 자동      | 낮음      | 보통         | 높음       |
+| fr       | Auto      | Faible    | Moyen        | Élevé      |
+| de       | Auto      | Niedrig   | Mittel       | Hoch       |
+| es       | Auto      | Bajo      | Medio        | Alto       |
+| pt       | Auto      | Baixo     | Médio        | Alto       |
+| it       | Auto      | Basso     | Medio        | Alto       |
+| pl       | Auto      | Niski     | Średni       | Wysoki     |
+| cs       | Auto      | Nízká     | Střední      | Vysoká     |
+| nl       | Auto      | Laag      | Gemiddeld    | Hoog       |
+| ru       | Авто      | Низкий    | Средний      | Высокий    |
+| th       | อัตโนมัติ | ต่ำ       | ปานกลาง      | สูง        |
+| id       | Otomatis  | Rendah    | Sedang       | Tinggi     |
+| ms       | Auto      | Rendah    | Sederhana    | Tinggi     |
+| ar       | تلقائي    | منخفض     | متوسط        | مرتفع      |
+| he       | אוטומטי   | נמוך      | בינוני       | גבוה       |
+| hi       | स्वतः     | कम        | मध्यम        | उच्च       |
 
 Logo nằm trong `packages/ui/src/provider-logos.tsx`, SVG nội tuyến. Không tải URL. Hai hàm thuần được export để test gọi thẳng:
 
