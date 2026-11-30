@@ -6,7 +6,7 @@
  * before the renderer boots (its getTheme / getLanguage wait for `init`, bounded).
  */
 import { createDocsFrameClient, type DocsFrameClient } from '../protocol/client'
-import type { Capabilities, OfficeModule } from '../protocol/types'
+import type { Capabilities, HostChromePart, OfficeModule } from '../protocol/types'
 import { bindHostAppearance } from './host-appearance'
 
 export interface FrameBootOptions {
@@ -15,6 +15,8 @@ export interface FrameBootOptions {
   /** the editor this bundle runs; unset = docs (no `module` on the wire) */
   module?: OfficeModule
   frameVersion?: string
+  /** the chrome parts the host may draw instead (UNI-2918, `ready.hostChrome`) */
+  hostChrome?: readonly HostChromePart[]
 }
 
 export function createFrameClient(options: FrameBootOptions): DocsFrameClient {
@@ -23,6 +25,7 @@ export function createFrameClient(options: FrameBootOptions): DocsFrameClient {
     capabilities: options.capabilities,
     ...(options.module !== undefined ? { module: options.module } : {}),
     ...(options.frameVersion !== undefined ? { frameVersion: options.frameVersion } : {}),
+    ...(options.hostChrome !== undefined ? { hostChrome: options.hostChrome } : {}),
   })
 }
 

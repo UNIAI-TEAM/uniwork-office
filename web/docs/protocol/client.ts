@@ -46,6 +46,9 @@ import {
   type FrameProfile,
   type FrameRequestType,
   type FrameRequests,
+  type DiscussionStatePayload,
+  type HostChrome,
+  type HostChromePart,
   type HostEvents,
   type HostRequests,
   type InitAck,
@@ -77,6 +80,11 @@ export interface DocsFrameClientOptions {
    * pre-module wire format).
    */
   module?: OfficeModule
+  /**
+   * additive (UNI-2918): the parts of this frame's chrome the host may draw instead. Sent in
+   * `ready.hostChrome` when set; the session's `chrome` keeps only these parts.
+   */
+  hostChrome?: readonly HostChromePart[]
   /** default: window.parent */
   parent?: PostTarget
   /** default: window */
@@ -120,6 +128,8 @@ export interface FrameSession {
   limits: DocumentSizeLimits
   /** UI profile from `init.profile` (UNI-1876), if the host sent one */
   profile?: FrameProfile
+  /** the chrome the host draws (UNI-2918): `init.chrome` cut to the parts this frame offered */
+  chrome?: HostChrome
 }
 
 type HostRequestHandler<K extends keyof HostRequests> = (
@@ -202,6 +212,16 @@ export interface DocsFrameClient {
   handleDownload(handler: HostRequestHandler<'doc.download'>): () => void
   /** answer the host's `ai.start` request (additive, UNI-2264) */
   handleAiStart(handler: HostRequestHandler<'ai.start'>): () => void
+  /**
+   * answer the host's `discussion.set` (additive, UNI-2918). Without a handler, or without the
+   * `comments` capability, the frame answers `unsupported`.
+   */
+  handleDiscussionSet(handler: HostRequestHandler<'discussion.set'>): () => void
+  /**
+   * the Discussion panel opened / closed or its post count changed (additive, UNI-2918); sent only
+   * while the session's `chrome.discussion` is `'host'` (an older host never hears it)
+   */
+  reportDiscussionState(payload: DiscussionStatePayload): void
   /** serialized document size reached warn threshold on save (additive, SIZE-F1) */
   reportSizeWarning(payload: SizeWarningPayload): void
   /** save blocked because serialized document size exceeded max_bytes (additive, SIZE-F1) */
@@ -243,6 +263,7 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
   let hasExplicitDownloadMaxBytes = false
   let lastDirty: boolean | null = null
   let lastModal = false
+  let discussionSet: HostRequestHandler<'discussion.set'> | null = null
 
   // comments.reveal waits for the first successful comments.list (contract-collab §10)
   let commentsListed = false
@@ -276,6 +297,7 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
         capabilities: options.capabilities,
         instanceId,
         ...(options.module !== undefined ? { module: options.module } : {}),
+        ...(options.hostChrome !== undefined ? { hostChrome: [...options.hostChrome] } : {}),
       })
     } catch {
       // not framed / parent gone: keep retrying until the budget runs out
@@ -341,6 +363,13 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     // an unknown (future) or null level is treated as missing: the fallback rules apply
     if (isCommentsLevel(p.commentsLevel)) next.commentsLevel = p.commentsLevel
     if (p.profile === 'readOnly') next.profile = p.profile
+    // only parts this frame offered, only the value 'host'; anything else is a hint it drops
+    const chrome: HostChrome = {}
+    for (const part of options.hostChrome ?? []) {
+      if ((p.chrome as Record<string, unknown> | undefined)?.[part] === 'host')
+        chrome[part] = 'host'
+    }
+    if (Object.keys(chrome).length > 0) next.chrome = chrome
     // a repeated init (host re-handshake) updates the object callers already hold
     if (session) {
       delete session.open
@@ -349,12 +378,20 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
       delete session.downloadMaxBytes
       delete session.commentsLevel
       delete session.profile
+      delete session.chrome
       Object.assign(session, next)
     } else session = next
     resolveInit(session)
     const ack: InitAck = { protocolVersion: PROTOCOL_VERSION, capabilities }
     if (options.frameVersion !== undefined) ack.frameVersion = options.frameVersion
     return ack
+  })
+
+  ep.handle('discussion.set', (p, ctx) => {
+    if (!discussionSet || session?.capabilities.comments !== true) {
+      throw err('unsupported', 'this frame shows no Discussion')
+    }
+    return discussionSet(p as HostRequests['discussion.set']['payload'], ctx)
   })
 
   ep.on('$version_mismatch', (shape) => {
@@ -622,6 +659,18 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     reportOpenRefused: (payload) => guarded(() => ep.emit('open_refused', payload)),
     reportLagDetected: (payload) => guarded(() => ep.emit('lag_detected', { ...payload })),
     reportCloseRequested: (reason) => guarded(() => ep.emit('close_requested', { reason })),
+    handleDiscussionSet(h) {
+      discussionSet = h
+      return () => {
+        if (discussionSet === h) discussionSet = null
+      }
+    },
+    reportDiscussionState: ({ open, count, returnFocus }) => {
+      if (session?.chrome?.discussion === 'host') {
+        const payload = returnFocus === true ? { open, count, returnFocus } : { open, count }
+        guarded(() => ep.emit('discussion.state', payload))
+      }
+    },
     dispose() {
       stopReady()
       token = null

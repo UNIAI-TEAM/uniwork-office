@@ -1937,7 +1937,7 @@ export function Ribbon({
             )}
           </div>
         )}
-        {cap('save') && (
+        {cap('save') && cap('saveChrome') && (
           <button
             className="qa-btn"
             data-tip={t('ribbonSaveTip')}

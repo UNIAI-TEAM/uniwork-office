@@ -334,8 +334,22 @@ export function ServerCommentsHost(p: ServerCommentsHostProps) {
       waitersRef.current.push(done)
     })
   }, [])
+  // the web frame does not open an empty pane by itself (UNI-2918): the pane waits for the first
+  // list, and an empty one closes it unless a command opened it meanwhile
+  const [settled, setSettled] = useState(mode.frame !== true)
+  const visible = panelOpen && settled
   const openRef = useRef(p.onOpenPanel)
-  openRef.current = p.onOpenPanel
+  openRef.current = () => {
+    setSettled(true)
+    p.onOpenPanel()
+  }
+  const inFileRoots = p.inFileComments.filter((c) => !c.parentId).length
+  useEffect(() => {
+    if (settled || ctl.state === 'loading') return
+    setSettled(true)
+    const empty = ctl.threads.length === 0 && ctl.resolved.length === 0 && inFileRoots === 0
+    if (ctl.state === 'ready' && empty && panelOpen) p.onClosePanel()
+  }, [settled, ctl.state, ctl.threads, ctl.resolved, inFileRoots, panelOpen, p])
   useEffect(() => {
     return mode.api.onReveal(async ({ path, commentId, last }) => {
       // `last` is set by the web frame router only (it ignores paths); desktop never sets it
@@ -360,21 +374,23 @@ export function ServerCommentsHost(p: ServerCommentsHostProps) {
   }, [mode.api, mode.path, loaded])
 
   // one side panel at a time: announce open / close, close when another owner opens (harmless on desktop)
+  // a pane still waiting for its first list is open for the close rule: a Discussion that opens
+  // meanwhile closes it, so the list landing never steals the side column back
   const panelOpenRef = useRef(panelOpen)
   panelOpenRef.current = panelOpen
   const closeRef = useRef(p.onClosePanel)
   closeRef.current = p.onClosePanel
   const announcedRef = useRef<boolean | null>(null)
   useEffect(() => {
-    if (announcedRef.current === null && !panelOpen) return
-    if (announcedRef.current === panelOpen) return
-    announcedRef.current = panelOpen
+    if (announcedRef.current === null && !visible) return
+    if (announcedRef.current === visible) return
+    announcedRef.current = visible
     window.dispatchEvent(
       new CustomEvent(FRAME_SIDE_PANEL_EVENT, {
-        detail: { owner: SIDE_PANEL_OWNER, open: panelOpen },
+        detail: { owner: SIDE_PANEL_OWNER, open: visible },
       }),
     )
-  }, [panelOpen])
+  }, [visible])
   useEffect(() => {
     const onOther = (event: Event) => {
       const detail = (event as CustomEvent<{ owner?: unknown; open?: unknown } | null>).detail
@@ -498,7 +514,7 @@ export function ServerCommentsHost(p: ServerCommentsHostProps) {
     [p.handleRef],
   )
 
-  if (!panelOpen) return null
+  if (!visible) return null
 
   const renderComposer = (slot: CollabComposerSlot) => {
     const ai = aiDrafts.get(slot.draftKey)
@@ -521,7 +537,7 @@ export function ServerCommentsHost(p: ServerCommentsHostProps) {
     )
   }
 
-  const inFileCount = p.inFileComments.filter((c) => !c.parentId).length
+  const inFileCount = inFileRoots
   // a view or comment caller cannot save the file, so a "save first" prompt would lead nowhere
   const needsSave = !knownVersion && mode.level !== 'view' && mode.level !== 'comment'
   return (

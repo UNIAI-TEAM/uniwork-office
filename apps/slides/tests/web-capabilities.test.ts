@@ -153,6 +153,24 @@ describe('capability reader', () => {
 })
 
 describe('Ribbon gating', () => {
+  it('web, the host draws the save chrome (UNI-2918): no quick-access Save, File > Save stays', () => {
+    const quickSave = (el: HTMLElement) =>
+      [...el.querySelectorAll('.qa-btn')].filter((b) =>
+        /^Save/.test(b.getAttribute('aria-label') ?? ''),
+      )
+    setCaps(WEB_DEFAULTS)
+    expect(quickSave(mountRibbon())).toHaveLength(1)
+    act(() => root?.unmount())
+    container?.remove()
+    setCaps({ ...WEB_DEFAULTS, saveChrome: false })
+    const el = mountRibbon()
+    expect(quickSave(el)).toHaveLength(0)
+    act(() => (el.querySelector('.ribbon-tab-file') as HTMLButtonElement).click())
+    expect(
+      texts(el.querySelector('.file-menu') as HTMLElement).some((t) => /Ctrl\+S$/.test(t)),
+    ).toBe(true)
+  })
+
   it('desktop keeps AutoSave, AI, File > Open / Save / Save As and Insert > 3D', () => {
     setCaps(undefined)
     const el = mountRibbon()

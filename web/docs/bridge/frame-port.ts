@@ -7,6 +7,8 @@ import {
   toProtocolError,
   type Capabilities,
   type CloseRequestedReason,
+  type DiscussionStatePayload,
+  type HostChrome,
   type DocumentSizeLimits,
   type FileMeta,
   type FrameProfile,
@@ -55,6 +57,8 @@ export interface PortSession {
   limits?: DocumentSizeLimits
   /** `init.profile` (additive, UNI-1876): `'readOnly'` forces read-only UI across the frame */
   profile?: FrameProfile
+  /** `session.chrome` (additive, UNI-2918): the frame chrome the host draws instead */
+  chrome?: HostChrome
 }
 
 type HostHandler<K extends keyof HostRequests> = (
@@ -111,6 +115,10 @@ export interface FramePort {
   reportLagDetected?(payload: LagDetectedPayload): void
   /** protocol `close_requested` event (UNI-1876; optional for older clients and mocks) */
   reportCloseRequested?(reason: CloseRequestedReason): void
+  /** answer the host's `discussion.set` request (UNI-2918; optional for older clients and mocks) */
+  handleDiscussionSet?(handler: HostHandler<'discussion.set'>): () => void
+  /** protocol `discussion.state` event (UNI-2918; optional for older clients and mocks) */
+  reportDiscussionState?(payload: DiscussionStatePayload): void
 }
 
 export function errorCode(err: unknown): ProtocolErrorCode {

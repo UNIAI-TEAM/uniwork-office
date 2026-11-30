@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   DocsProtocolError,
+  FRAME_EVENT_TYPES,
   FRAME_REQUEST_TYPES,
+  HOST_CHROME_PARTS,
   HOST_REQUEST_TYPES,
   PROTOCOL_NS,
   PROTOCOL_VERSION,
@@ -536,5 +538,77 @@ describe('ai.start envelope (UNI-2264, additive)', () => {
       }).ok
     expect(res({ queued: true })).toBe(true)
     expect(res({ queued: false })).toBe(false)
+  })
+})
+
+describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI-2918, additive)', () => {
+  const ready = (payload: Record<string, unknown>) =>
+    parseEnvelope(
+      env({ type: 'ready', payload: { protocolVersion: 1, capabilities: {}, ...payload } }),
+    )
+  const initEnv = (over: Record<string, unknown>) =>
+    parseEnvelope(env({ kind: 'request', type: 'init', payload: { ...init, ...over } }))
+
+  it('lists the parts, the request and the event', () => {
+    expect(PROTOCOL_VERSION).toBe(1)
+    expect(HOST_CHROME_PARTS).toEqual(['discussion', 'save'])
+    expect(HOST_REQUEST_TYPES).toContain('discussion.set')
+    expect(FRAME_EVENT_TYPES).toContain('discussion.state')
+  })
+
+  it('ready.hostChrome is optional, an array of strings (a future part passes)', () => {
+    expect(ready({}).ok).toBe(true)
+    expect(ready({ hostChrome: [] }).ok).toBe(true)
+    expect(ready({ hostChrome: ['discussion', 'save'] }).ok).toBe(true)
+    expect(ready({ hostChrome: ['discussion', 'ribbon'] }).ok).toBe(true)
+    for (const bad of ['discussion', { discussion: true }, [1], [null], null, true]) {
+      expect(ready({ hostChrome: bad })).toMatchObject({ ok: false, reason: 'malformed' })
+    }
+  })
+
+  it('init.chrome is a hint: any value passes, so it never breaks the handshake', () => {
+    expect(isInitPayload(init)).toBe(true)
+    expect(initEnv({ chrome: { discussion: 'host', save: 'host' } }).ok).toBe(true)
+    expect(initEnv({ chrome: {} }).ok).toBe(true)
+    // an unknown part or value passes: the frame drops what it did not offer
+    expect(initEnv({ chrome: { discussion: 'frame', ribbon: 'host' } }).ok).toBe(true)
+    // a malformed chrome is accepted too; the frame ignores it (session.chrome stays unset)
+    for (const bad of ['host', ['discussion'], null, true, 1]) {
+      expect(initEnv({ chrome: bad }).ok).toBe(true)
+    }
+  })
+
+  it('discussion.set request and response carry {open: boolean}', () => {
+    const msg = (kind: string, payload: unknown) =>
+      parseEnvelope(env({ kind, type: 'discussion.set', payload })).ok
+    expect(msg('request', { open: true })).toBe(true)
+    expect(msg('request', { open: false })).toBe(true)
+    expect(msg('response', { open: true })).toBe(true)
+    for (const bad of [{}, { open: 'yes' }, { open: 1 }, null]) {
+      expect(msg('request', bad)).toBe(false)
+      expect(msg('response', bad)).toBe(false)
+    }
+  })
+
+  it('discussion.state carries {open, count} with count a safe integer >= -1', () => {
+    const state = (payload: unknown) =>
+      parseEnvelope(env({ kind: 'event', type: 'discussion.state', payload })).ok
+    expect(state({ open: true, count: 0 })).toBe(true)
+    expect(state({ open: false, count: 12 })).toBe(true)
+    expect(state({ open: false, count: -1 })).toBe(true)
+    expect(state({ open: false, count: 2, returnFocus: true })).toBe(true)
+    // additive: an unknown or invalid returnFocus never drops the event (the host reads === true)
+    expect(state({ open: false, count: 2, returnFocus: 'yes' })).toBe(true)
+    for (const bad of [
+      { open: true },
+      { count: 1 },
+      { open: 'no', count: 1 },
+      { open: true, count: -2 },
+      { open: true, count: 1.5 },
+      { open: true, count: '3' },
+      null,
+    ]) {
+      expect(state(bad)).toBe(false)
+    }
   })
 })

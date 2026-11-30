@@ -20,7 +20,7 @@
  * the module's own members (later wins). The module workers replace the scaffold's members with real file APIs over the
  * protocol (`ctx.client.request('api.open', ...)`).
  */
-import type { Capabilities, OfficeModule } from '../protocol/types'
+import type { Capabilities, HostChromePart, OfficeModule } from '../protocol/types'
 import browser from './browser'
 import { createCapabilityObject } from './capability-object'
 import { onFrameModal } from '../../modules/shared/frame-dialog'
@@ -178,6 +178,20 @@ export function sharedMembers(): BridgeObject {
   }
 }
 
+/** the frames that draw a quick-access Save and a save label (`saveChrome`) the host can take over */
+const SAVE_CHROME_MODULES: readonly OfficeModule[] = ['docs', 'sheets', 'slides']
+
+/**
+ * `ready.hostChrome` (UNI-2918): `discussion` where the frame mounts its Discussion panel (its
+ * comments switch), `save` where it draws save chrome the host can draw instead.
+ */
+export function frameHostChrome(module: OfficeModule, frameComments: boolean): HostChromePart[] {
+  return [
+    ...(frameComments ? (['discussion'] as const) : []),
+    ...(SAVE_CHROME_MODULES.includes(module) ? (['save'] as const) : []),
+  ]
+}
+
 /** what a module frame claims in `ready`: the base keys, its own, and `comments` when its switch is on */
 export function moduleFrameCapabilities(
   spec: Pick<ModuleBridgeSpec, 'module' | 'frameCapabilities' | 'frameComments'>,
@@ -193,6 +207,7 @@ export function installModuleBridge(spec: ModuleBridgeSpec): InstalledModuleBrid
       module: spec.module,
       capabilities: moduleFrameCapabilities(spec),
       frameVersion: frameVersionFromDocument(),
+      hostChrome: frameHostChrome(spec.module, spec.frameComments ?? FRAME_COMMENTS[spec.module]),
     })
   const grants = spec.capabilities?.grants ?? hostGrants
   const capabilities = createCapabilityObject<Record<string, unknown>>(

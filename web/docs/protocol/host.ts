@@ -36,6 +36,7 @@ import {
   toProtocolError,
   type AiStartPayload,
   type AiStartResult,
+  type DiscussionSetPayload,
   type CommentsRevealResult,
   type DocBlockedPayload,
   type FileMeta,
@@ -147,6 +148,12 @@ export interface DocsFrameHost {
    */
   startAi(payload: AiStartPayload, options?: RequestOptions): Promise<AiStartResult>
   /**
+   * open or close the frame's Discussion panel (additive, UNI-2918); answers the state after.
+   * Rejects `unsupported` without sending when the frame's `ready` did not offer `discussion` in
+   * `hostChrome` or the InitAck has no `comments`.
+   */
+  setDiscussion(open: boolean, options?: RequestOptions): Promise<DiscussionSetPayload>
+  /**
    * the open document is blocked for this viewer (additive, G5-03w). A frame before it has no
    * listener and drops it silently; the host keeps refusing its saves either way.
    */
@@ -166,7 +173,8 @@ export interface DocsFrameHost {
       | 'error'
       | 'aiRun'
       | 'open_refused'
-      | 'close_requested',
+      | 'close_requested'
+      | 'discussion.state',
   >(
     type: K,
     listener: FrameEventListener<K>,
@@ -190,6 +198,8 @@ export function createDocsFrameHost(options: DocsFrameHostOptions): DocsFrameHos
   let handshake: { instanceId?: string; abort: AbortController } | null = null
   /** instance whose handshake completed (its late `ready` retries are ignored) */
   let ackedInstance: string | undefined
+  /** the `ready` of the acknowledged handshake (its `hostChrome`) */
+  let ackedReady: ReadyPayload | null = null
   let generation = 0
   let disposed = false
   const waiters = new Set<{
@@ -254,6 +264,7 @@ export function createDocsFrameHost(options: DocsFrameHostOptions): DocsFrameHos
       if (!current()) return
       ack = result
       ackedInstance = instanceId
+      ackedReady = ready
       options.onInitialized?.(result, ready)
       for (const w of [...waiters]) w.resolve(result)
     } catch (e) {
@@ -386,6 +397,17 @@ export function createDocsFrameHost(options: DocsFrameHostOptions): DocsFrameHos
     return (await ep.request('ai.start', payload, o)) as AiStartResult
   }
 
+  async function setDiscussion(
+    open: boolean,
+    o: RequestOptions = {},
+  ): Promise<DiscussionSetPayload> {
+    const a = await whenReady({ timeoutMs: o.timeoutMs, signal: o.signal })
+    if (!ackedReady?.hostChrome?.includes('discussion') || a.capabilities.comments !== true) {
+      throw err('unsupported', 'the frame does not offer its Discussion toggle')
+    }
+    return (await ep.request('discussion.set', { open }, o)) as DiscussionSetPayload
+  }
+
   const emitIfReady = (type: string, payload: unknown): void => {
     if (!ack) return
     try {
@@ -415,6 +437,7 @@ export function createDocsFrameHost(options: DocsFrameHostOptions): DocsFrameHos
     },
     revealComment,
     startAi,
+    setDiscussion,
     notifyBlocked: (p) => emitIfReady('doc.blocked', { ...p }),
     setTheme: (theme) => emitIfReady('theme', { theme }),
     setLanguage: (locale) => emitIfReady('language', { locale }),

@@ -22,6 +22,7 @@
  * | viewOnlyChip     | the renderer's own "view only" status text + toast (one host banner owns it)     |
  * | statusEcho       | the ribbon-row copy of the status bar message and the AI run states ("AI is      |
  * |                  | thinking…" / "AI finished") that the AI panel already shows                      |
+ * | saveChrome       | the quick-access Save; off when the host page draws it (init.chrome.save)        |
  * | xlsxEngine       | the whole workbook surface: off = the "cannot be opened on the web yet" screen   |
  * | recalcFallback   | IronCalc recalc fallback (C11: hidden on the web)                                |
  * | xlsImport        | opening legacy .xls (until the engine converts it)                               |
@@ -60,6 +61,7 @@ export type SheetsCapability =
   | 'workbookPassword'
   | 'viewOnlyChip'
   | 'statusEcho'
+  | 'saveChrome'
 
 // structural read: the web module typechecks this file without the renderer's Window augmentation
 type CapabilityHolder = { desktopApi?: { capabilities?: Readonly<Record<string, unknown>> } }

@@ -68,8 +68,11 @@ import type { Capabilities } from '../protocol/types'
  * |                 | saveCopy:true, not readOnly); on only with the host's saveCopy grant  |
  * | readOnlyProfile | marker, not an entry: the host's `readOnly` profile hides the document's|
  * |                 | own comments panel (set by createCapabilityObject, never by a grant) |
+ * | saveChrome      | marker, no default: quick-access Save + status-bar save label, set false |
+ * |                 | by createCapabilityObject when the host draws them (UNI-2918)       |
  */
-export const webCapabilities: Readonly<Required<DesktopCapabilities>> = Object.freeze({
+type WebCapabilities = Readonly<Required<Omit<DesktopCapabilities, 'saveChrome'>>>
+export const webCapabilities: WebCapabilities = Object.freeze({
   platform: 'web',
   zotero: false,
   mailMerge: false,

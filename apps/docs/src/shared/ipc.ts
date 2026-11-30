@@ -417,6 +417,9 @@ export interface DesktopCapabilities {
   /** web only: the host set the `readOnly` profile; hides the document's own comments panel (a view-only
    *  user without the profile keeps it) */
   readOnlyProfile?: boolean
+  /** web only: the frame draws its quick-access Save and the status-bar save label; false when the
+   *  host page draws them (`init.chrome.save`, UNI-2918). Ctrl/Cmd+S and File > Save stay. */
+  saveChrome?: boolean
 }
 
 /**

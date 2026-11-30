@@ -23,6 +23,7 @@
  * | presenterWindow  | the presenter view's second-screen audience window and swap button               |
  * | desktopOpen      | the Open-in-app action of the "use the app" notes (on with the host's grant)     |
  * | errorLabel      | the "Error:" prefix of the AI panel's inline error (web errors are full sentences) |
+ * | saveChrome       | the quick-access Save; off when the host page draws it (init.chrome.save)        |
  * `platform()` is 'web' in the frame: no native window chrome (traffic lights, caption buttons,
  * vibrancy), the File tab always present, HTML fullscreen for the show on every OS.
  */
@@ -46,6 +47,7 @@ export type SlidesCapability =
   | 'presenterWindow'
   | 'desktopOpen'
   | 'errorLabel'
+  | 'saveChrome'
 
 // structural read: the web module typechecks this file without the renderer's Window augmentation
 type CapabilityHolder = { slidesApi?: { capabilities?: Readonly<Record<string, unknown>> } }

@@ -39,6 +39,9 @@ export function createCapabilityObject<C extends object>(
         // own comments); only objects that declare the key carry it
         if ('readOnlyProfile' in record) record.readOnlyProfile = true
       }
+      // the host page draws the save button and save label (init.chrome.save, UNI-2918); only a
+      // frame that offered `save` in ready.hostChrome gets it, so the key is set without a default
+      if (session.chrome?.save === 'host') (caps as Record<string, unknown>).saveChrome = false
     })
     .catch(() => {}) // a failed handshake is reported elsewhere (bridge open flow / host)
   return caps
