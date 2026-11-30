@@ -1056,6 +1056,28 @@ describe('the frame does not open an empty Comments pane (UNI-2918)', () => {
     expect(el.querySelector('.collab-panel')).not.toBeNull()
   })
 
+  it('frame, list pending: a Discussion that opens closes the waiting pane; the list landing never reopens it', async () => {
+    const server = fakeServer()
+    server.add({ body: 'note' })
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const list = server.calls.list.getMockImplementation()!
+    server.calls.list.mockImplementationOnce(async () => {
+      await gate
+      return list()
+    })
+    const { closes } = await mount(server, true, 'v1', { frame: true })
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(EVENT, { detail: { owner: 'discussion', open: true } }))
+    })
+    expect(closes).toHaveBeenCalledTimes(1)
+    await act(async () => release())
+    await flush()
+    expect(closes).toHaveBeenCalledTimes(1)
+    expect(el.querySelector('.collab-panel')).toBeNull()
+    expect(seen).not.toContainEqual({ owner: 'editor', open: true })
+  })
+
   it('desktop, no comments: the pane stays open as before', async () => {
     const server = fakeServer()
     const { closes } = await mount(server, true)

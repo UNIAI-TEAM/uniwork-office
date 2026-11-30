@@ -1993,10 +1993,12 @@ describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI
     taken.host.on('discussion.state', (p) => seen.push(p))
     taken.client.reportDiscussionState({ open: true, count: 3 })
     taken.client.reportDiscussionState({ open: false, count: -1 })
+    taken.client.reportDiscussionState({ open: false, count: 3, returnFocus: true })
     await flush()
     expect(seen).toEqual([
       { open: true, count: 3 },
       { open: false, count: -1 },
+      { open: false, count: 3, returnFocus: true },
     ])
     expect(taken.hostRejects).toEqual([])
 

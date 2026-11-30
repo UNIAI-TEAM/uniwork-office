@@ -57,6 +57,8 @@ export interface FrameDiscussionProps {
   hostToggle?: boolean
   /** the loaded post count changed (replies in, deleted posts out; -1 until the first list) */
   onCountChange?(count: number): void
+  /** the person closed the panel itself (close button, Esc, own toggle): not another panel or the host */
+  onUserClose?(): void
 }
 
 /** posts the controller has loaded: every root and reply that is not deleted; -1 before a list */
@@ -93,11 +95,16 @@ export function FrameDiscussion(p: FrameDiscussionProps) {
 
   const openRef = useRef(open)
   openRef.current = open
+  const onUserCloseRef = useRef(p.onUserClose)
+  onUserCloseRef.current = p.onUserClose
   const close = useCallback((opts?: { focus?: boolean }) => {
     // already closed: nothing to close, and the focus is wherever the user (or another panel) put it
     if (!openRef.current) return
     setOpen(false)
-    if (opts?.focus !== false) toggleRef.current?.focus()
+    if (opts?.focus !== false) {
+      toggleRef.current?.focus()
+      onUserCloseRef.current?.()
+    }
   }, [])
   useImperativeHandle(
     p.handle,

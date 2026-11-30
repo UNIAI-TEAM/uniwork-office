@@ -484,7 +484,9 @@ export interface InitPayload extends TokenPayload {
   profile?: 'readOnly'
   /**
    * additive (UNI-2918): the frame chrome the host draws instead, only parts the frame offered in
-   * `ready.hostChrome`. Absent = the frame draws all of its chrome, as before.
+   * `ready.hostChrome`. A hint the frame may ignore: it keeps only offered parts set to `'host'`,
+   * and any other value (a part it did not offer, a non-object) is dropped, never a failed `init`.
+   * Absent = the frame draws all of its chrome, as before.
    */
   chrome?: HostChrome
 }
@@ -1213,7 +1215,6 @@ export interface CommentsViewVersionResult {
   opened: boolean
 }
 
-/** host -> frame: the comments of a document changed elsewhere (ids only) */
 /** additive (UNI-2918): `discussion.set` request and answer */
 export interface DiscussionSetPayload {
   open: boolean
@@ -1222,10 +1223,17 @@ export interface DiscussionSetPayload {
 /** additive (UNI-2918): the Discussion panel opened / closed or its post count changed */
 export interface DiscussionStatePayload {
   open: boolean
-  /** discussion posts the frame has loaded (replies included, deleted ones not); -1 = not known yet */
+  /** discussion posts the frame has loaded (replies included, deleted ones not); -1 = not known */
   count: number
+  /**
+   * set only on the close the person made in the panel itself (its close button or Esc): the host
+   * moves the focus to its own toggle. Any other close (the host's `discussion.set`, another frame
+   * panel opening) leaves the focus where it is. A host reads it as `=== true`.
+   */
+  returnFocus?: true
 }
 
+/** host -> frame: the comments of a document changed elsewhere (ids only) */
 export interface CommentsChangedPayload {
   document_id: string
 }
@@ -2099,6 +2107,7 @@ const PAYLOAD_VALIDATORS: Record<string, (x: unknown) => boolean> = {
     (x.window_ms === 0 || x.window_ms === 120_000) &&
     isOpt(x.bytes, isNonNegSafeInt),
   'event:close_requested': isCloseRequestedPayload,
+  // x.returnFocus is a hint: any value passes, the host acts only on `true` (UNI-2918)
   'event:discussion.state': (x) =>
     isObj(x) && isBool(x.open) && Number.isSafeInteger(x.count) && (x.count as number) >= -1,
   // successful responses

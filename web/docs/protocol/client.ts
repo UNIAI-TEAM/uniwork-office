@@ -665,9 +665,10 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
         if (discussionSet === h) discussionSet = null
       }
     },
-    reportDiscussionState: ({ open, count }) => {
+    reportDiscussionState: ({ open, count, returnFocus }) => {
       if (session?.chrome?.discussion === 'host') {
-        guarded(() => ep.emit('discussion.state', { open, count }))
+        const payload = returnFocus === true ? { open, count, returnFocus } : { open, count }
+        guarded(() => ep.emit('discussion.state', payload))
       }
     },
     dispose() {

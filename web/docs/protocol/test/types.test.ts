@@ -596,6 +596,9 @@ describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI
     expect(state({ open: true, count: 0 })).toBe(true)
     expect(state({ open: false, count: 12 })).toBe(true)
     expect(state({ open: false, count: -1 })).toBe(true)
+    expect(state({ open: false, count: 2, returnFocus: true })).toBe(true)
+    // additive: an unknown or invalid returnFocus never drops the event (the host reads === true)
+    expect(state({ open: false, count: 2, returnFocus: 'yes' })).toBe(true)
     for (const bad of [
       { open: true },
       { count: 1 },

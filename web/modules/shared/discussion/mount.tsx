@@ -155,8 +155,12 @@ function DiscussionRoot({ port, session, revealMissing, doc }: RootProps) {
   // discussion.state: sent on mount and whenever the open state or the count changes
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(-1)
+  // the person's own close in host mode: the host moves the focus to its toggle (returnFocus)
+  const returnFocus = useRef(false)
   useEffect(() => {
-    port.reportDiscussionState?.({ open, count })
+    const handBack = !open && returnFocus.current
+    returnFocus.current = false
+    port.reportDiscussionState?.(handBack ? { open, count, returnFocus: true } : { open, count })
   }, [port, open, count])
 
   return (
@@ -164,6 +168,9 @@ function DiscussionRoot({ port, session, revealMissing, doc }: RootProps) {
       handle={handle}
       hostToggle={hostToggle}
       onCountChange={setCount}
+      onUserClose={() => {
+        if (hostToggle) returnFocus.current = true
+      }}
       {...(avatars ? { avatars } : {})}
       source={source}
       documentId={session.documentId}

@@ -790,11 +790,11 @@ describe('the host draws the Discussion toggle (chrome.discussion, UNI-2918)', (
     })
     await flush()
     expect(p.states.at(-1)).toEqual({ open: true, count: 3 })
-    // the panel's own close button tells the host too
+    // the panel's own close button tells the host too, and hands the focus back to its toggle
     await act(async () => panel()!.querySelector<HTMLButtonElement>('.collab-close')!.click())
     await flush()
     expect(panel()).toBeNull()
-    expect(p.states.at(-1)).toEqual({ open: false, count: 3 })
+    expect(p.states.at(-1)).toEqual({ open: false, count: 3, returnFocus: true })
     // no state is sent twice in a row
     const keys = p.states.map((s) => `${s.open}:${s.count}`)
     expect(keys.filter((k, i) => k === keys[i - 1])).toEqual([])
@@ -811,6 +811,80 @@ describe('the host draws the Discussion toggle (chrome.discussion, UNI-2918)', (
     await mount(p)
     expect(p.states[0]).toEqual({ open: false, count: expect.any(Number) })
     expect(handlerAtFirstState).toBe(true)
+  })
+
+  describe("returnFocus: only the panel's own close hands the focus to the host toggle", () => {
+    const openHost = async () => {
+      const p = discussionPort(HOST)
+      await mount(p)
+      await act(async () => {
+        await p.set(true)
+      })
+      await flush()
+      expect(panel()).not.toBeNull()
+      return p
+    }
+    const lastClose = (p: ReturnType<typeof discussionPort>) =>
+      p.states.filter((s) => !s.open).at(-1) as Record<string, unknown>
+
+    it('✕ carries returnFocus', async () => {
+      const p = await openHost()
+      await act(async () => panel()!.querySelector<HTMLButtonElement>('.collab-close')!.click())
+      await flush()
+      expect(lastClose(p)).toEqual({ open: false, count: 1, returnFocus: true })
+    })
+
+    it('Esc carries returnFocus', async () => {
+      const p = await openHost()
+      await act(async () => {
+        panel()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      await flush()
+      expect(lastClose(p)).toEqual({ open: false, count: 1, returnFocus: true })
+    })
+
+    it('a host discussion.set(false) does not', async () => {
+      const p = await openHost()
+      await act(async () => {
+        await p.set(false)
+      })
+      await flush()
+      expect(lastClose(p)).toEqual({ open: false, count: 1 })
+    })
+
+    it('the Word Comments pane opening does not', async () => {
+      const p = await openHost()
+      await act(async () => announceFrameSidePanel('editor', true))
+      await flush()
+      expect(panel()).toBeNull()
+      expect(lastClose(p)).toEqual({ open: false, count: 1 })
+    })
+
+    it('a reveal the editor pane takes (silent miss here, then the editor opens) does not', async () => {
+      const p = discussionPort(HOST)
+      await mount(p, { revealMissing: 'silent' })
+      await act(async () => {
+        await p.set(true)
+      })
+      await flush()
+      await act(async () => {
+        await p.reveal('nope')
+      })
+      await act(async () => announceFrameSidePanel('editor', true))
+      await flush()
+      expect(panel()).toBeNull()
+      expect(p.states.some((s) => 'returnFocus' in s)).toBe(false)
+    })
+
+    it('an old host (own toggle) never gets returnFocus: the frame refocuses its toggle', async () => {
+      const p = discussionPort()
+      await mount(p)
+      await act(async () => toggle()!.click())
+      await flush()
+      await act(async () => panel()!.querySelector<HTMLButtonElement>('.collab-close')!.click())
+      await flush()
+      expect(p.states.some((s) => 'returnFocus' in s)).toBe(false)
+    })
   })
 
   it('the count is -1 until the first list answers', async () => {

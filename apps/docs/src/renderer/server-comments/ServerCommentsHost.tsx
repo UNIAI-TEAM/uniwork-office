@@ -374,8 +374,10 @@ export function ServerCommentsHost(p: ServerCommentsHostProps) {
   }, [mode.api, mode.path, loaded])
 
   // one side panel at a time: announce open / close, close when another owner opens (harmless on desktop)
-  const panelOpenRef = useRef(visible)
-  panelOpenRef.current = visible
+  // a pane still waiting for its first list is open for the close rule: a Discussion that opens
+  // meanwhile closes it, so the list landing never steals the side column back
+  const panelOpenRef = useRef(panelOpen)
+  panelOpenRef.current = panelOpen
   const closeRef = useRef(p.onClosePanel)
   closeRef.current = p.onClosePanel
   const announcedRef = useRef<boolean | null>(null)
