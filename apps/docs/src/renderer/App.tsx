@@ -7033,12 +7033,21 @@ export function App() {
         '.comment-bubble, .comment-balloon, .doc-del-marker',
       ) as HTMLElement | null
       if (!bubble && !(e.target as HTMLElement).closest('.doc-page')) return
-      // no preventDefault: Blink must still request a context menu so the main
-      // process receives the misspelling data it relays to this menu
+      // Keyboard (Shift+F10 / menu key): open at the caret, not at the event point.
+      // Tests and some engines send a pointerless event at 0,0. Chromium instead
+      // synthesizes one at the caret's center with button -1 (a real right-click
+      // is button 2); that point sits ~9px above the caret bottom.
+      const fromKeyboard = e.button < 0 || (e.clientX === 0 && e.clientY === 0)
+      // desktop: no preventDefault, Blink must still request a context menu so the
+      // main process receives the misspelling data it relays to this menu (and
+      // suppresses the native one). The web frame has no main process: claim the
+      // event here, unless Shift asks for the browser's menu (its spellcheck, extensions).
+      if (isWebFrame()) {
+        if (e.shiftKey && !fromKeyboard) return
+        e.preventDefault()
+      }
       const seq = ++ctxSeq.current
       window.desktop.claimContextMenu?.(seq)
-      // keyboard-invoked (Shift+F10 / menu key): no pointer, open at the caret
-      const fromKeyboard = e.clientX === 0 && e.clientY === 0
       let x = e.clientX
       let y = e.clientY
       let pos: number | null = null
