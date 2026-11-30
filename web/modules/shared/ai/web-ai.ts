@@ -146,6 +146,47 @@ const EMPTY: WebAiState = { cloud: null }
  */
 const CLOUD_STATUS_TTL_MS = 4000
 
+export type UniworkEffortName = 'low' | 'medium' | 'high'
+
+export interface UniworkTurnChoice {
+  model: string
+  effort: UniworkEffortName | null
+}
+
+export function defaultUniworkEffort(
+  efforts: readonly UniworkEffortName[],
+): UniworkEffortName | null {
+  if (efforts.includes('low')) return 'low'
+  if (efforts.includes('medium')) return 'medium'
+  if (efforts.includes('high')) return 'high'
+  return null
+}
+
+export function applyUniworkTurnChoice(
+  body: string,
+  catalog: { models: readonly string[]; efforts: readonly UniworkEffortName[] },
+  choice: UniworkTurnChoice | null,
+): string {
+  if (catalog.models.length === 0) return body
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(body)
+  } catch {
+    return body
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return body
+  const model =
+    choice && (choice.model === '' || catalog.models.includes(choice.model)) ? choice.model : ''
+  const next: Record<string, unknown> = { ...(parsed as Record<string, unknown>), model }
+  const effort =
+    choice && choice.effort && catalog.efforts.includes(choice.effort)
+      ? choice.effort
+      : defaultUniworkEffort(catalog.efforts)
+  if (effort) next.effort = effort
+  else delete next.effort
+  return JSON.stringify(next)
+}
+
 export function createWebAi(opts: {
   port: Pick<FramePort, 'whenInitialized' | 'getToken' | 'refreshToken'>
   capabilities: Record<string, unknown>
@@ -182,6 +223,7 @@ export function createWebAi(opts: {
     account?: string
     orgName?: string
   } | null = null
+  let turnChoice: UniworkTurnChoice | null = null
   const changeListeners = new Set<() => void>()
   const now = opts.now ?? Date.now
 
@@ -237,6 +279,7 @@ export function createWebAi(opts: {
         ...(opts.origin ? { origin: opts.origin } : {}),
       })
       installCloudStatusBridge()
+      installTurnChoiceBridge()
       // early: the cloud tool switches land before the first AI run; a failure is retried on use
       void load(true).catch(() => {})
       return true
@@ -344,6 +387,15 @@ export function createWebAi(opts: {
     }
   }
 
+  function installTurnChoiceBridge(): void {
+    ;(window as unknown as { uniworkTurnChoice?: { set: (choice: UniworkTurnChoice | null) => void } }).uniworkTurnChoice =
+      {
+        set(choice) {
+          turnChoice = choice
+        },
+      }
+  }
+
   /** the grant is there and the server has not turned UniWork AI off since */
   function uniworkEffective(): boolean {
     return uniworkGranted && !uniworkOff && opts.capabilities.uniworkAi !== false
@@ -380,12 +432,16 @@ export function createWebAi(opts: {
     await load().catch(() => {})
     const uniworkOn = uniworkEffective()
     const uniworkModel = uniworkOn ? (state.cloud?.uniwork_model ?? '') : ''
+    const uniworkModels = uniworkOn ? (state.cloud?.uniwork_models ?? []) : []
+    const uniworkEfforts = uniworkOn ? (state.cloud?.uniwork_efforts ?? []) : []
     return {
       ...base,
       provider: UNIWORK_PROVIDER_ID,
       // UniWork AI is the one provider: no key, and the server's policy picks the model
       gskToolsEnabled: opts.capabilities.imageGeneration === true,
       ...(uniworkModel ? { uniworkModel } : {}),
+      ...(uniworkModels.length > 0 ? { uniworkModels } : {}),
+      ...(uniworkEfforts.length > 0 ? { uniworkEfforts } : {}),
     }
   }
 
@@ -421,7 +477,15 @@ export function createWebAi(opts: {
     client: {
       uniworkChat: (request) => {
         if (!clientRef) return Promise.reject(new AiWebError({ code: 'unknown', status: 0 }))
-        return clientRef.uniworkChat(request)
+        const body = applyUniworkTurnChoice(
+          request.body,
+          {
+            models: state.cloud?.uniwork_models ?? [],
+            efforts: state.cloud?.uniwork_efforts ?? [],
+          },
+          turnChoice,
+        )
+        return clientRef.uniworkChat({ ...request, body })
       },
       uniworkWrite: (body, headers, signal) => {
         if (!clientRef) return Promise.reject(new AiWebError({ code: 'unknown', status: 0 }))
