@@ -61,15 +61,32 @@ test('docs-web: Shift+F10 opens the app menu at the caret', async ({ page }) => 
   const ed = await openDoc(page)
   await ed.getByText(TEXT, { exact: false }).first().click()
   await page.keyboard.press('Shift+F10')
-  // Blink turns Shift+F10 into a pointerless contextmenu everywhere but macOS; there, send the
-  // event it would (no pointer: 0,0), with Shift still reported as held
+  // Chromium turns Shift+F10 into a contextmenu with no pointer (0,0) and no modifiers, but not on
+  // macOS; there, send that same event to the caret's element
   if ((await verdicts(ed)).length === 0)
     await ed.evaluate(() => {
       const at = window.getSelection()?.anchorNode?.parentElement ?? document.body
-      at.dispatchEvent(
-        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, shiftKey: true }),
-      )
+      at.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     })
-  await expect(ed.locator('.ctx-menu')).toBeVisible()
+  const menu = ed.locator('.ctx-menu')
+  await expect(menu).toBeVisible()
   expect(await verdicts(ed)).toEqual([true])
+  // the menu's top-left corner sits at the caret's bottom-left (the editor's own measure of the
+  // selection head), not at the event's 0,0
+  const caret = await ed.evaluate(() => {
+    type View = {
+      state: { selection: { head: number } }
+      coordsAtPos(pos: number): { left: number; bottom: number }
+    }
+    const pm = document.querySelector('.ProseMirror') as unknown as { editor: { view: View } }
+    const view = pm.editor.view
+    const c = view.coordsAtPos(view.state.selection.head)
+    return { x: c.left, y: c.bottom }
+  })
+  // boundingBox() is in page coordinates, the caret in the frame's: add the frame's offset
+  const frame = (await page.locator('#frame').boundingBox())!
+  const box = (await menu.boundingBox())!
+  expect(caret.y).toBeGreaterThan(0)
+  expect(Math.abs(box.x - frame.x - caret.x)).toBeLessThanOrEqual(3)
+  expect(Math.abs(box.y - frame.y - caret.y)).toBeLessThanOrEqual(3)
 })

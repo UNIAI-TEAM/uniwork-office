@@ -317,7 +317,7 @@ describe('docs key handler wiring (F-docs follow-up)', () => {
       expect(appMenu()).toBeNull()
     })
 
-    it('on the web frame Shift+F10 opens the app menu at the caret', async () => {
+    it('on the web frame a pointerless (keyboard) menu opens the app menu, even with Shift reported', async () => {
       onWeb()
       expect(rightClick({ clientX: 0, clientY: 0, shiftKey: true }).defaultPrevented).toBe(true)
       await settle()
