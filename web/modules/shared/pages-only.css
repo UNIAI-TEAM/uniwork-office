@@ -5,18 +5,17 @@
  * Docs: the pages. Sheets: the grid and its sheet tabs (a reader needs them to switch sheets).
  * Slides: the slide in the Reading view read-only forces, with its previous / next bar. */
 
-/* Docs and Slides: ribbon (tab row included), AI dock, status bar; Docs: navigation pane, ruler */
+/* Docs and Slides: ribbon (tab row included), status bar; Docs: navigation pane, ruler. The AI
+ * panel is off through the capabilities (createCapabilityObject), not here. */
 html.uw-pages-only .app > .ribbon,
-html.uw-pages-only .app-main > .ai-dock,
 html.uw-pages-only .app-content > .status-bar,
 html.uw-pages-only .nav-pane,
 html.uw-pages-only .ruler {
   display: none;
 }
 
-/* Sheets: ribbon and tab row, AI panel, status bar, formula bar */
+/* Sheets: ribbon and tab row, status bar, formula bar */
 html.uw-pages-only .app-shell > .excel-header,
-html.uw-pages-only .sheet-body > .copilot,
 html.uw-pages-only .sheet-main > .status-bar,
 html.uw-pages-only [data-u-comp='formula-bar'] {
   display: none;

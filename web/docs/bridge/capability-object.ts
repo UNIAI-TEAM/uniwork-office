@@ -20,6 +20,14 @@ const READ_ONLY_DISABLED_CAPS = [
   'exportHtml',
 ] as const
 
+const PAGES_ONLY_DISABLED_CAPS = [
+  'ai',
+  'uniworkAi',
+  'webSearch',
+  'imageSearch',
+  'imageGeneration',
+] as const
+
 export function createCapabilityObject<C extends object>(
   defaults: Readonly<C>,
   port: Pick<FramePort, 'whenInitialized'>,
@@ -42,6 +50,11 @@ export function createCapabilityObject<C extends object>(
       // the host page draws the save button and save label (init.chrome.save, UNI-2918); only a
       // frame that offered `save` in ready.hostChrome gets it, so the key is set without a default
       if (session.chrome?.save === 'host') (caps as Record<string, unknown>).saveChrome = false
+      // the page-only view (init.chrome.pages, UNI-2923) has no AI panel or rail: set even where the
+      // defaults lack a key, because cap() reads an absent key as on
+      if (session.chrome?.pages === 'only') {
+        for (const key of PAGES_ONLY_DISABLED_CAPS) (caps as Record<string, unknown>)[key] = false
+      }
     })
     .catch(() => {}) // a failed handshake is reported elsewhere (bridge open flow / host)
   return caps
