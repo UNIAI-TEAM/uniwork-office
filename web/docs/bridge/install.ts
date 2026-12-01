@@ -52,6 +52,7 @@ import { aiHostGrants, createWebAi, withWebAi } from '../../modules/shared/ai/we
 import { FRAME_BASE_CAPABILITIES, frameHostChrome } from './module-bridge'
 import { frameCommentsClaim } from '../../modules/shared/discussion/claim'
 import { mountFrameDiscussion } from '../../modules/shared/discussion/mount'
+import { applyPagesOnly } from '../../modules/shared/pages-only'
 import { installFrameComments } from '../../modules/shared/comments'
 import type { DesktopCapabilities } from '../../../apps/docs/src/shared/ipc'
 
@@ -132,6 +133,7 @@ export function installBridge(): void {
   if (!headless) {
     installFocusReturn()
     installEscapeForwarder(window, (reason) => client.reportCloseRequested?.(reason))
+    applyPagesOnly(client)
   }
   if (!headless && frameComments) {
     // the editor's S12 panel reads window.uniworkComments once init says `comments` is effective;

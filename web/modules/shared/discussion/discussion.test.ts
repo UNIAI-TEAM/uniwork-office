@@ -58,7 +58,7 @@ function discussionPort(
     level?: 'view' | 'comment' | 'edit' | 'manage'
     profile?: 'readOnly'
     save?: boolean
-    chrome?: { discussion?: 'host' }
+    chrome?: { discussion?: 'host'; pages?: 'only' }
   } = {},
   first: CommentsListResult = listOf([post({ id: 'p1' })]),
 ) {
@@ -945,5 +945,21 @@ describe('the host draws the Discussion toggle (chrome.discussion, UNI-2918)', (
     const reduced =
       /@media \(prefers-reduced-motion: reduce\)\s*{([\s\S]*?)\n}\n/.exec(css)?.[1] ?? ''
     expect(reduced).toMatch(/\.uw-disc[^{]*{[^}]*animation:\s*none/)
+  })
+})
+
+// ---------------------------------------------------------------- UNI-2923 page-only view
+
+describe("the page-only view has no Discussion (chrome.pages 'only', UNI-2923)", () => {
+  it('mounts no bar, no panel, sends no request and answers no discussion.set', async () => {
+    const p = discussionPort({ chrome: { pages: 'only' }, profile: 'readOnly' })
+    await mount(p)
+    expect(toggle()).toBeNull()
+    expect(panel()).toBeNull()
+    expect(document.querySelector('.uw-disc-root')).toBeNull()
+    expect(document.documentElement.classList.contains('uw-disc-on')).toBe(false)
+    expect(p.lists()).toHaveLength(0)
+    expect(p.hasSetHandler()).toBe(false)
+    expect(p.states).toEqual([])
   })
 })

@@ -416,16 +416,29 @@ export interface ReadyPayload {
  *   closes the panel with `discussion.set` and hears `discussion.state`).
  * - `save`: the save button of the tab row and the save label of the status bar (Ctrl/Cmd+S and the
  *   save flow stay in the frame).
+ * - `pages` (UNI-2923): a page-only read view for a host's quick view; `chrome.pages: 'only'` drops
+ *   the ribbon, tab row, status bar and Discussion and makes the frame read-only (the readOnly profile).
  */
-export type HostChromePart = 'discussion' | 'save'
+export type HostChromePart = 'discussion' | 'save' | 'pages'
 
-export const HOST_CHROME_PARTS: readonly HostChromePart[] = ['discussion', 'save']
+export const HOST_CHROME_PARTS: readonly HostChromePart[] = ['discussion', 'save', 'pages']
 
 /**
- * additive (UNI-2918): the parts the host draws, each `'host'`; only parts the frame offered in
- * `ready.hostChrome`. The frame ignores any other part or value.
+ * additive (UNI-2918): the parts the host takes, `'host'` for a control it draws and `'only'` for
+ * `pages`; only parts the frame offered in `ready.hostChrome`. The frame ignores any other part or value.
  */
-export type HostChrome = Partial<Record<HostChromePart, 'host'>>
+export interface HostChrome {
+  discussion?: 'host'
+  save?: 'host'
+  pages?: 'only'
+}
+
+/** the one value each part accepts in `init.chrome` */
+export const HOST_CHROME_VALUES = {
+  discussion: 'host',
+  save: 'host',
+  pages: 'only',
+} as const satisfies Required<HostChrome>
 
 export interface InitPayload extends TokenPayload {
   protocolVersion: number
@@ -483,10 +496,11 @@ export interface InitPayload extends TokenPayload {
    */
   profile?: 'readOnly'
   /**
-   * additive (UNI-2918): the frame chrome the host draws instead, only parts the frame offered in
-   * `ready.hostChrome`. A hint the frame may ignore: it keeps only offered parts set to `'host'`,
-   * and any other value (a part it did not offer, a non-object) is dropped, never a failed `init`.
-   * Absent = the frame draws all of its chrome, as before.
+   * additive (UNI-2918): the frame chrome the host takes, only parts the frame offered in
+   * `ready.hostChrome`. A hint the frame may ignore: it keeps only offered parts set to their value
+   * (`HOST_CHROME_VALUES`), and anything else (a part it did not offer, a non-object) is dropped,
+   * never a failed `init`. Absent = the frame draws all of its chrome, as before. `pages: 'only'`
+   * (UNI-2923) also makes the frame read-only, like `profile: 'readOnly'`.
    */
   chrome?: HostChrome
 }

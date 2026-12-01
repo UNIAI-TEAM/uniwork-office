@@ -1925,6 +1925,34 @@ describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI
     }
   })
 
+  it("pages: 'only' is kept only when offered and makes the session read-only (UNI-2923)", async () => {
+    const run = async (chrome: unknown, hostChrome: ('discussion' | 'save' | 'pages')[]) => {
+      const { host, client } = setup(
+        { getInit: async () => ({ ...baseInit(), chrome: chrome as never }) },
+        { hostChrome },
+      )
+      await host.whenReady()
+      return client.whenInitialized()
+    }
+    const taken = await run({ pages: 'only', save: 'host' }, ['save', 'pages'])
+    expect(taken.chrome).toEqual({ pages: 'only', save: 'host' })
+    expect(taken.profile).toBe('readOnly')
+    // a value other than 'only' is a hint the frame drops: no chrome, the grants stand
+    for (const bad of ['host', true, 'ONLY', 1, null]) {
+      const s = await run({ pages: bad }, ['pages'])
+      expect(s.chrome).toBeUndefined()
+      expect(s.profile).toBeUndefined()
+    }
+    // a frame that did not offer pages ignores it
+    const notOffered = await run({ pages: 'only' }, ['save'])
+    expect(notOffered.chrome).toBeUndefined()
+    expect(notOffered.profile).toBeUndefined()
+    // an old host (no chrome) sees no change
+    const old = await run(undefined, ['discussion', 'save', 'pages'])
+    expect(old.chrome).toBeUndefined()
+    expect(old.profile).toBeUndefined()
+  })
+
   it('discussion.set round-trips to handleDiscussionSet and answers {open}', async () => {
     const { host, client } = setup(
       {

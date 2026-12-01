@@ -20,8 +20,8 @@
 //        readonly=1&saveCopy=1 models a locked-out editor (save withheld, saveCopy granted,
 //        no profile): File > Save as a copy… (UNI-1920, RFSH-5)
 //        &comments=1 grants `comments` (commentsLevel edit, a signed-in user) over an in-memory comment list
-//        (&posts=<n> seeds n discussion posts); &chrome=discussion,save sends init.chrome for the parts
-//        the frame offered in ready.hostChrome (UNI-2918); __host.discussion(open) sends discussion.set and
+//        (&posts=<n> seeds n discussion posts); &chrome=discussion,save,pages sends init.chrome for the
+//        parts the frame offered in ready.hostChrome (UNI-2918; pages as 'only', UNI-2923); __host.discussion(open) sends discussion.set and
 //        the frame's discussion.state events land in __host.events
 //        &profile=readOnly sends init.profile: 'readOnly' (a readOnly-profile viewer never gets
 //        saveCopy, even granted); &noprint=1 withholds the `print` grant (Ctrl/Cmd+P keeps the
@@ -262,7 +262,9 @@ window.addEventListener('message', async (e) => {
       }
       const offered = m.payload?.hostChrome ?? []
       const chrome = {}
-      for (const part of CHROME) if (offered.includes(part)) chrome[part] = 'host'
+      for (const part of CHROME) {
+        if (offered.includes(part)) chrome[part] = part === 'pages' ? 'only' : 'host'
+      }
       if (Object.keys(chrome).length > 0) initPayload.chrome = chrome
       statusEl.textContent = 'frame ready, sending init'
       try {
