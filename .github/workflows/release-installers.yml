@@ -37,8 +37,10 @@ name: Release installers
 # itself (package.json uniworkReleaseFeed) and offers the newer dmg.
 # check-build-brand.mjs --update-feed checks all of it. A tag must point at a commit
 # on main. Only the publish job holds a write token, and it runs no repository
-# code: it downloads the built files and calls gh release. Everything else
-# (build jobs, the URL map) runs with contents: read.
+# code: it downloads the built files and calls gh release. Linux jobs run on
+# the organization self-hosted runner (server-184: Linux, X64). Windows and
+# macOS stay on GitHub-hosted runners: that machine cannot build them.
+# Everything else (build jobs, the URL map) runs with contents: read.
 #
 # Mac signing: the repository variable UNIWORK_MAC_SIGNING_ENABLED = 'true'
 # signs the mac app with the Developer ID Application identity, notarizes it
@@ -106,7 +108,7 @@ permissions:
 
 jobs:
   meta:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 10
     outputs:
       channel: ${{ steps.resolve.outputs.channel }}
@@ -767,7 +769,7 @@ jobs:
 
   linux:
     needs: meta
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 90
     permissions:
       contents: read
@@ -897,7 +899,7 @@ jobs:
       && needs.windows.result == 'success' && needs.linux.result == 'success'
       && ((needs.meta.outputs.mac_signed == 'true' && needs.macos_signed.result == 'success')
       || (needs.meta.outputs.mac_signed != 'true' && needs.macos.result == 'success'))
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -958,7 +960,7 @@ jobs:
     if: >-
       !cancelled() && needs.meta.outputs.publish == 'true'
       && needs.urls.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 20
     permissions:
       contents: write # create the pre-release and upload its assets
@@ -1069,7 +1071,7 @@ jobs:
     if: >-
       !cancelled() && needs.meta.outputs.publish == 'true'
       && needs.publish.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
     environment: release-publish
     permissions:
