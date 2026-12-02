@@ -15,6 +15,9 @@ export const pl = {
   intgSkillsRemoveConfirm:
     'Usunąć umiejętność „{name}”? Jej folder zostanie usunięty z UniWork Office.',
   intgSkillsRemoved: 'Usunięto {name}',
+  skillDetailLoading: 'Wczytywanie instrukcji…',
+  skillDetailEmpty: 'Ta umiejętność nie ma instrukcji.',
+  skillDetailCopy: 'Kopiuj instrukcje',
   intgSkillsRead: 'Szczegóły',
   intgSkillsMine: 'Moje umiejętności',
   intgSkillsRecommended: 'Polecane',

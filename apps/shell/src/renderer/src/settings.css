@@ -764,15 +764,45 @@
   padding: 10px 0 0;
 }
 
-.set-intg-skill .set-intg-details {
+.skill-read {
   margin: 4px 0 10px;
 }
-
-.set-intg-skill .set-intg-details > summary {
-  font-size: 12px;
-  color: var(--text-secondary);
+dialog.skill-detail {
+  width: min(680px, 90vw);
+  max-width: 90vw;
+  max-height: 85vh;
+  box-sizing: border-box;
+  color: var(--text);
+  border: 1px solid var(--border);
+  overscroll-behavior: contain;
 }
-
+.skill-detail[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.skill-detail::backdrop {
+  background: var(--color-bg-overlay);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.skill-detail header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.skill-detail h1 {
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.skill-instructions {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
 .set-intg-tab:hover {
   color: var(--text);
 }

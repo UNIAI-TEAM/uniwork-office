@@ -15,6 +15,9 @@ export const nl = {
   intgSkillsRemoveConfirm:
     'Vaardigheid "{name}" verwijderen? De map wordt uit UniWork Office verwijderd.',
   intgSkillsRemoved: '{name} verwijderd',
+  skillDetailLoading: 'Instructies laden…',
+  skillDetailEmpty: 'Deze skill heeft geen instructies.',
+  skillDetailCopy: 'Instructies kopiëren',
   intgSkillsRead: 'Details',
   intgSkillsMine: 'Mijn vaardigheden',
   intgSkillsRecommended: 'Aanbevolen',

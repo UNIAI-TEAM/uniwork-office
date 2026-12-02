@@ -15,6 +15,9 @@ export const pt = {
   intgSkillsRemoveConfirm:
     'Remover a habilidade "{name}"? A pasta dela será excluída do UniWork Office.',
   intgSkillsRemoved: '{name} removida',
+  skillDetailLoading: 'Carregando instruções…',
+  skillDetailEmpty: 'Esta habilidade não tem instruções.',
+  skillDetailCopy: 'Copiar instruções',
   intgSkillsRead: 'Detalhes',
   intgSkillsMine: 'As minhas competências',
   intgSkillsRecommended: 'Recomendadas',

@@ -496,7 +496,7 @@ export function SettingsModal({
   }
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') escapeRef.current()
+      if (e.key === 'Escape' && !document.querySelector('dialog:modal')) escapeRef.current()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)

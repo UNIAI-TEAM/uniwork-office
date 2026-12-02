@@ -15,6 +15,9 @@ export const id = {
   intgSkillsRemoveConfirm:
     'Hapus keterampilan "{name}"? Foldernya akan dihapus dari UniWork Office.',
   intgSkillsRemoved: '{name} dihapus',
+  skillDetailLoading: 'Memuat instruksi…',
+  skillDetailEmpty: 'Skill ini tidak punya instruksi.',
+  skillDetailCopy: 'Salin instruksi',
   intgSkillsRead: 'Detail',
   intgSkillsMine: 'Skill saya',
   intgSkillsRecommended: 'Disarankan',

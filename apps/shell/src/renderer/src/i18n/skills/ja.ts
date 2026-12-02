@@ -15,6 +15,9 @@ export const ja = {
   intgSkillsRemoveConfirm:
     'スキル「{name}」を削除しますか？フォルダーは UniWork Office から削除されます。',
   intgSkillsRemoved: '{name} を削除しました',
+  skillDetailLoading: '手順を読み込み中…',
+  skillDetailEmpty: 'このスキルには手順がありません。',
+  skillDetailCopy: '手順をコピー',
   intgSkillsRead: '詳細',
   intgSkillsMine: 'マイスキル',
   intgSkillsRecommended: 'おすすめ',
