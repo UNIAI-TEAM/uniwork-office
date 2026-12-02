@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
+import { copyFileExclusive, copyFileInPlace } from '@genoffice/electron-utils/copy-file'
+import { mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 
@@ -456,21 +457,24 @@ async function copyOverLockedTarget(temporaryPath: string, path: string): Promis
   const backup = before ? join(tmpdir(), recoveredName(path, randomUUID())) : null
   if (backup) {
     try {
-      await copyFile(path, backup)
+      await copyFileExclusive(path, backup)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? ''
       throw RETRYABLE_RENAME_CODES.has(code) ? lockedTargetError(path, error) : error
     }
   }
   try {
-    await copyFile(temporaryPath, path)
+    await copyFileInPlace(temporaryPath, path)
   } catch (error) {
     if (backup && before) {
       const after = await stat(path).catch(() => null)
-      const untouched = after?.size === before.size && after?.mtimeMs === before.mtimeMs
+      const untouched =
+        !(error instanceof Error && 'targetOpened' in error && error.targetOpened === true) &&
+        after?.size === before.size &&
+        after?.mtimeMs === before.mtimeMs
       const restored =
         untouched ||
-        (await copyFile(backup, path).then(
+        (await copyFileInPlace(backup, path).then(
           () => true,
           () => false,
         ))
@@ -501,7 +505,7 @@ const recoveredName = (path: string, tag: string) => {
 async function preserveBackup(backup: string, path: string): Promise<string> {
   const recovered = join(dirname(path), recoveredName(path, String(Date.now())))
   try {
-    await copyFile(backup, recovered)
+    await copyFileExclusive(backup, recovered)
   } catch {
     return backup
   }

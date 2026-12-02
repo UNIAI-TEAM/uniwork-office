@@ -11,13 +11,14 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, parse, relative } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createFolder,
   describeRoot,
   isHiddenEntry,
   isInsideRoot,
   isSelfOrDescendant,
+  moveOnDisk,
   listFolder,
   movePathsInto,
   pathsUnder,
@@ -49,6 +50,38 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true })
+})
+
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>()
+  return { ...fs, renameSync: vi.fn(fs.renameSync) }
+})
+
+describe('moveOnDisk across filesystems', () => {
+  const error = (code: string) => Object.assign(new Error(code), { code })
+  beforeEach(() => {
+    vi.mocked(renameSync).mockImplementationOnce(() => {
+      throw error('EXDEV')
+    })
+  })
+  it('publishes the whole folder before removing the source', () => {
+    touch('original/nested/report', 'contents')
+    moveOnDisk(join(root, 'original'), join(root, 'published'))
+    expect(readFileSync(join(root, 'published/nested/report'), 'utf8')).toBe('contents')
+    expect(existsSync(join(root, 'original'))).toBe(false)
+  })
+  it('leaves the source and an existing destination alone', () => {
+    const source = touch('original', 'first')
+    const target = touch('published', 'other')
+    expect(() => moveOnDisk(source, target)).toThrow()
+    expect(readFileSync(source, 'utf8')).toBe('first')
+    expect(readFileSync(target, 'utf8')).toBe('other')
+  })
+  it('refuses to copy a directory into itself', () => {
+    touch('original/report')
+    expect(() => moveOnDisk(join(root, 'original'), join(root, 'original/child'))).toThrow()
+    expect(existsSync(join(root, 'original/child'))).toBe(false)
+  })
 })
 
 describe('listFolder', () => {
@@ -148,7 +181,7 @@ describe('isInsideRoot', () => {
   it('rejects a symlink inside the root that points outside it', () => {
     const outside = mkdtempSync(join(tmpdir(), 'genoffice-outside-'))
     try {
-      symlinkSync(outside, join(root, 'escape'))
+      symlinkSync(outside, join(root, 'escape'), process.platform === 'win32' ? 'junction' : 'dir')
       expect(isInsideRoot(root, join(root, 'escape'))).toBe(false)
       expect(isInsideRoot(root, join(root, 'escape', 'child.docx'))).toBe(false)
     } finally {

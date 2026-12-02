@@ -9,10 +9,9 @@ import {
   uniworkReadOnlySave,
   uniworkSaveDecision,
 } from './uniwork-policy'
+import { copyFileExclusiveSync } from '@genoffice/electron-utils/copy-file'
 import { PDF_UNIWORK_VIEW_ONLY } from '../shared/uniwork-refusal'
 import {
-  constants,
-  copyFileSync,
   existsSync,
   linkSync,
   readFileSync,
@@ -977,7 +976,7 @@ export interface NoClobberFileOps {
 
 const defaultNoClobberFileOps: NoClobberFileOps = {
   link: linkSync,
-  copyExclusive: (source, target) => copyFileSync(source, target, constants.COPYFILE_EXCL),
+  copyExclusive: copyFileExclusiveSync,
   unlink: unlinkSync,
   identity: (path) => {
     const stats = statSync(path, { bigint: true })

@@ -43,9 +43,11 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
+const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
 let dir = ''
 
 afterEach(() => {
+  Object.defineProperty(process, 'platform', hostPlatform)
   if (dir) rmSync(dir, { recursive: true, force: true })
   dir = ''
   vi.clearAllMocks()
@@ -200,6 +202,22 @@ describe('atomicWriteFile', () => {
 })
 
 describe('atomicCopyFile', () => {
+  it('publishes the staged bytes when the source changes before the fallback', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-stage-'))
+    const source = join(dir, 'source.docx')
+    const target = join(dir, 'copy.docx')
+    writeFileSync(source, 'staged')
+    Object.defineProperty(process, 'platform', { ...hostPlatform, value: 'linux' })
+    vi.mocked(copyFile).mockRejectedValueOnce(errnoError('ENOTSUP'))
+    vi.mocked(rename).mockImplementationOnce(async () => {
+      writeFileSync(source, 'later revision')
+      throw errnoError('EEXIST')
+    })
+    await atomicCopyFile(source, target)
+    expect(readFileSync(target, 'utf8')).toBe('staged')
+    expect(readdirSync(dir).sort()).toEqual(['copy.docx', 'source.docx'])
+  })
+
   it('fsyncs the copied temp file before the rename publishes it', async () => {
     dir = mkdtempSync(join(tmpdir(), 'eu-ac-'))
     const source = join(dir, 'a.pdf')
@@ -342,7 +360,8 @@ describe('atomicWriteVia', () => {
     expect(readdirSync(dir)).toEqual(['a.pptx'])
   })
 
-  it('surfaces the fallback copy failure and keeps the completed temp', async () => {
+  it('surfaces a Windows copy failure and keeps the completed temp', async () => {
+    Object.defineProperty(process, 'platform', { ...hostPlatform, value: 'win32' })
     dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
     const target = join(dir, 'a.pptx')
     writeFileSync(target, 'old')

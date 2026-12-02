@@ -15,6 +15,7 @@
     "./comments-poll": "./src/comments-poll.ts",
     "./comments-reply": "./src/comments-reply.ts",
     "./discussion-bridge": "./src/discussion-bridge.ts",
+    "./copy-file": "./src/copy-file.ts",
     "./atomic-write": "./src/atomic-write.ts",
     "./default-save-dir": "./src/default-save-dir.ts",
     "./disk-watch": "./src/disk-watch.ts",
