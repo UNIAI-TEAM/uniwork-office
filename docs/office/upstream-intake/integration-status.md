@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `8b981580f`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `9d407cac1`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -13,9 +13,9 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Desktop và dùng chung | 2 | 29 | 0 | 2 | 13 | 6 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
-| Word / DOCX | 23 | 82 | 0 | 1 | 9 | 0 | 115 |
+| Word / DOCX | 23 | 84 | 0 | 1 | 7 | 0 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 31 | 271 | 0 | 26 | 24 | 6 | 358 |
+| Tổng | 31 | 273 | 0 | 26 | 22 | 6 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -298,7 +298,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [d549980b4](https://github.com/genspark-ai/genoffice/commit/d549980b4b98114109bd8902d929efa13182f46d) | Excel / Sheets | Port riêng | Đã port trên nhánh | `2e0d1e86d` | fix(sheets): count only named columns in the add_chart cell limit (#2874) |
 | [3e013b9bf](https://github.com/genspark-ai/genoffice/commit/3e013b9bfaec672af989369196a9366a124e347c) | PDF | Port riêng | Đã port trên nhánh | `cc01e094b` | fix(pdf): verify overlapping text from isolated objects (#2881) |
 | [5731f9193](https://github.com/genspark-ai/genoffice/commit/5731f9193eb3116002a9734b8a53ff9091369802) | Word / DOCX | Port riêng | Đã port trên nhánh | `6a7fe969b` | fix(docs): derive comment balloon initials from the author when absent (#2888) |
-| [b90e7989d](https://github.com/genspark-ai/genoffice/commit/b90e7989d170b47b4cedbd02591c4b98595067a6) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): rulers as fixed chrome, with a vertical ruler (#2849) |
+| [b90e7989d](https://github.com/genspark-ai/genoffice/commit/b90e7989d170b47b4cedbd02591c4b98595067a6) | Word / DOCX | Port riêng | Đã port trên nhánh | `9d407cac1` | feat(docs): rulers as fixed chrome, with a vertical ruler (#2849) |
 | [3482be44a](https://github.com/genspark-ai/genoffice/commit/3482be44ae12b06eba2a7562c918ffe64da1247c) | Excel / Sheets | Lấy sau | Đã port trên nhánh | `fe87ec51c` | Load shared image viewer styles in Sheets (#2898) |
 | [ad4600beb](https://github.com/genspark-ai/genoffice/commit/ad4600beba805ce448239a68409abea1280c919d) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docs): the chart dialog’s type list wraps, and no two types share a label (#2915) |
 | [48bc5a81b](https://github.com/genspark-ai/genoffice/commit/48bc5a81bf6ae601daf60cd216707f7d87b5cc4a) | Word / DOCX | Lấy sau | Đã port trên nhánh | `d2a88db6c` | fix(docs): setParagraphFormat and define_style accept an exact line height (#2909) |
@@ -322,7 +322,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [804e086a4](https://github.com/genspark-ai/genoffice/commit/804e086a42f5bede23f0aef4f10fde6c2820e4d2) | Word / DOCX | Port riêng | Đã port trên nhánh | `ce00731ea` | fix(docs): AutoFit Contents keeps its fitted columns through a save (#2947) |
 | [f2db99b10](https://github.com/genspark-ai/genoffice/commit/f2db99b10656df445f28ef5bac1cb0e8b1298092) | Word / DOCX | Port riêng | Đã port trên nhánh | `b9b9cd525` | fix(docs): new documents start in Word's current layout mode (#2946) |
 | [20a6e1fce](https://github.com/genspark-ai/genoffice/commit/20a6e1fced26ac92b83301e834815dc7a6508e51) | PDF | Lấy sau | Đã port trên nhánh | `f2d51ee2a` | fix(pdf): a released certificate id stops resolving (#2957) |
-| [4d59ef3f1](https://github.com/genspark-ai/genoffice/commit/4d59ef3f1d6d35efecff32f78356f2e3b3eb30ab) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): edit headers and footers the way Word shows them (#2935) |
+| [4d59ef3f1](https://github.com/genspark-ai/genoffice/commit/4d59ef3f1d6d35efecff32f78356f2e3b3eb30ab) | Word / DOCX | Port riêng | Đã port trên nhánh | `5e81a2233` | feat(docs): edit headers and footers the way Word shows them (#2935) |
 | [afc441f1d](https://github.com/genspark-ai/genoffice/commit/afc441f1d62d6b9faca5e5d672399fdcc27a89f8) | Word / DOCX | Port riêng | Đã port trên nhánh | `8b981580f` | feat(docs): the story view becomes a writing view — chrome gone, one bar, Focus (#2668) |
 | [d81248159](https://github.com/genspark-ai/genoffice/commit/d81248159083fe31690cbc60dde65cd24b358879) | Word / DOCX | Port riêng | Đã port trên nhánh | `d1659c91c` | fix(docs): paste and match style inserts the text literally, not as Markdown (#2902) |
 | [6d58facff](https://github.com/genspark-ai/genoffice/commit/6d58facff482993409b0f5aed6ccfafcc23d104b) | Word / DOCX | Port riêng | Đã port trên nhánh | `ce00731ea` | fix(docs): AutoFit Window drops the table's indent, as Word does (#2945) |
