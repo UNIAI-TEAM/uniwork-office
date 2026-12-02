@@ -7573,6 +7573,7 @@ app.whenReady().then(async () => {
     // documents the user has open: the tab list plus each family's own bridge,
     // so an agent reaches a tab nobody but the user opened
     openDocumentsControl: createOpenDocumentsControl({
+      isManagedPath: isUniworkBoundPath,
       list: async () => {
         const tabs = tabManager ? await tabManager.openDocuments() : []
         return [...tabs, ...(await detachedOpenDocuments())]
