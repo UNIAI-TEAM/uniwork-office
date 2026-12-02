@@ -123,6 +123,11 @@
   box-shadow: var(--shadow-menu);
 }
 
+.ai-model-effort.is-right {
+  right: auto;
+  left: calc(100% + 6px);
+}
+
 .ai-model-effort-label {
   padding: 4px 8px;
   color: var(--text-dim);

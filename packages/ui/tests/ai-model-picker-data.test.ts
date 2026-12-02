@@ -371,6 +371,31 @@ describe('the chip offers the priced models', () => {
         ?.getAttribute('data-uniwork-model'),
     ).toBe(CLAUDE)
     expect(seen.at(-1)).toEqual({ model: CLAUDE, effort: 'medium' })
+    expect(host.querySelector('.ai-model-effort')?.classList.contains('is-right')).toBe(true)
+  })
+
+  it('opens the effort list to the left when that side has room', async () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1024)
+    const m = await mount({
+      ...defaultAiSettings(),
+      uniworkModel: SOL,
+      uniworkModels: [SOL],
+      uniworkEfforts: ['medium'],
+    })
+    const chip = host.querySelector<HTMLButtonElement>('.ai-model-chip')!
+    vi.spyOn(chip, 'getBoundingClientRect').mockReturnValue({
+      x: 700,
+      y: 600,
+      top: 600,
+      left: 700,
+      right: 820,
+      bottom: 624,
+      width: 120,
+      height: 24,
+      toJSON: () => ({}),
+    })
+    await m.open()
+    expect(host.querySelector('.ai-model-effort')?.classList.contains('is-right')).toBe(false)
   })
 
   it('defaults the effort to medium when low is absent', async () => {

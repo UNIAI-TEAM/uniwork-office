@@ -181,6 +181,7 @@ export function AiModelPicker({
   const [pickedModel, setPickedModel] = useState('')
   const [pickedEffort, setPickedEffort] = useState<UniworkEffort | null>(null)
   const [flyoutModel, setFlyoutModel] = useState<string | null>(null)
+  const [effortOnRight, setEffortOnRight] = useState(false)
   const chipRef = useRef<HTMLButtonElement | null>(null)
   const popRef = useRef<HTMLDivElement | null>(null)
   const bridgeRef = useRef(bridge)
@@ -293,6 +294,11 @@ export function AiModelPicker({
       // the composer sits at the panel bottom: open upwards, pinned to the chip;
       // divide window-px offsets and the 70vh cap by any ancestor CSS zoom (.copilot, .app-frame)
       if (rect) {
+        const popWidth = 260 * zoom
+        const flyoutWidth = 166 * zoom
+        const spaceLeft = rect.left
+        const spaceRight = window.innerWidth - rect.left - popWidth
+        setEffortOnRight(spaceLeft < flyoutWidth && spaceRight > spaceLeft)
         setPopStyle({
           left: rect.left / zoom,
           bottom: (window.innerHeight - rect.top + 6) / zoom,
@@ -486,7 +492,7 @@ export function AiModelPicker({
                     </button>
                     {effortFlyout === row.slug && efforts.length > 0 && selectedEffort ? (
                       <div
-                        className="ai-model-effort"
+                        className={`ai-model-effort${effortOnRight ? ' is-right' : ''}`}
                         role="radiogroup"
                         aria-label={strings.effort}
                       >
