@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `9d407cac1`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `635885ffa`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -10,12 +10,12 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 39 | 0 | 1 | 1 | 0 | 45 |
 | AI / MCP | 0 | 11 | 0 | 1 | 0 | 0 | 12 |
-| Desktop và dùng chung | 2 | 29 | 0 | 2 | 13 | 6 | 52 |
+| Desktop và dùng chung | 2 | 30 | 0 | 2 | 12 | 6 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 23 | 84 | 0 | 1 | 7 | 0 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 31 | 273 | 0 | 26 | 22 | 6 | 358 |
+| Tổng | 31 | 274 | 0 | 26 | 21 | 6 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -106,7 +106,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [52e7b3080](https://github.com/genspark-ai/genoffice/commit/52e7b30800908cf66c9ec176296600933d1139bb) | Excel / Sheets | Port riêng | Đã port trên nhánh | `25154d13d` | fix(sheets): shape the external-links listing for the host schema (#2450) |
 | [3c7c0cf59](https://github.com/genspark-ai/genoffice/commit/3c7c0cf59bacd473b0c2ad88edd37a3b8c1f166e) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docs): label-only compact style cards, full-size overflow menu (#2459) |
 | [d208e715f](https://github.com/genspark-ai/genoffice/commit/d208e715fd8b80267e6c080916b73632fefb3b01) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `04946cb1e` | refactor(i18n): one table for the ribbon words docs and slides share (#2473) |
-| [224adb451](https://github.com/genspark-ai/genoffice/commit/224adb451cdfc0f187246c93ae5958be976b127a) | Desktop và dùng chung | Port riêng | Cần xử lý | — | refactor(ui): shared AI-panel width persistence and attachment echo (#2472) |
+| [224adb451](https://github.com/genspark-ai/genoffice/commit/224adb451cdfc0f187246c93ae5958be976b127a) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `635885ffa` | refactor(ui): shared AI-panel width persistence and attachment echo (#2472) |
 | [da042b9e8](https://github.com/genspark-ai/genoffice/commit/da042b9e80a4400c4ad6e68ba23e873e20064a52) | Desktop và dùng chung | Port riêng | Cần xử lý | — | refactor(ui): one Escape path for dropdown dismissal, shared hook for the rest (#2468) |
 | [e62e71167](https://github.com/genspark-ai/genoffice/commit/e62e71167b6f842591224098513dc2502993de79) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `90d9b06a2` | fix(shell): drop the duplicated "try it" blocks from Settings - Integrations (#2326) |
 | [d56918eba](https://github.com/genspark-ai/genoffice/commit/d56918eba5dae2bcbe01c0ec13d2e2c9c89325f2) | PowerPoint / Slides | Rà phần dư | Có trên main | [15840065e](https://github.com/UNIAI-TEAM/uniwork-office/commit/15840065e2205b1aa9f0a3af68908bbb6c7cb013) | feat(slides): the print dialog offers a printer, copies and duplex (#2378) |
