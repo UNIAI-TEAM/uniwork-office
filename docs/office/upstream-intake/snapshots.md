@@ -1,6 +1,6 @@
 # Các snapshot gộp nhiều module
 
-So với cây mã UniWork Office tại `fb2753959`. Mỗi dòng là một commit GenOffice có thay đổi ở nhiều phần của sản phẩm.
+So với cây mã UniWork Office tại `874c4c249`. Mỗi dòng là một commit GenOffice có thay đổi ở nhiều phần của sản phẩm.
 
 **Khớp sau**: tệp giống hệt sau commit, kể cả quyền tệp hoặc việc xóa tệp. **Khớp trước**: tệp vẫn giống hệt trước commit. **Khác cả hai**: cần xem thay đổi riêng của UniWork hoặc commit đến sau. Số tệp không xác nhận một tính năng đã chạy được.
 

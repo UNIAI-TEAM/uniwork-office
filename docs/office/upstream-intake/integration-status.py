@@ -69,7 +69,8 @@ evidence("074dfcc85","6074d3035 0f0a1d3ca ac19c5411 c57dc1a2a","Ported and teste
 evidence("0180702d7","58dfd0b5b","Non-cell worksheet metadata reader ported and exercised through native and WASM engines; other snapshot paths are open.")
 evidence("d370a8723","36a509e8f","Both archive writers use the portable flush helper. Native, WASM and Windows macro-enabled workbook save/reopen checks passed; the rest of this snapshot is not implied.")
 evidence("bffff5644","5a840685a","The external-link fixes (25154d13d) and formula-tag scanner (bffff5644) were ported. Other changes in this mixed commit remain open.")
-labels=["Có trên main","Đã port trên nhánh","Khớp cây mã","Đã làm một phần","Cần xử lý"]
+evidence("874c4c249","2d39002e5","Đã cài lại menu native khi thêm các mục thu phóng; đã kiểm hai trường hợp có và chưa có menu View bằng test API Electron. Sheets giữ quy tắc phím tắt UniWork, chưa nhập bộ phím riêng của upstream; chưa thử trên máy macOS.")
+labels=["Có trên main","Đã port trên nhánh","Khớp cây mã","Đã làm một phần","Cần xử lý","Giữ hành vi UniWork"]
 def fork_link(h):
     return "["+h[:9]+"](https://github.com/UNIAI-TEAM/uniwork-office/commit/"+h+")"
 items=[]
@@ -77,9 +78,13 @@ for row in selected:
     h=row["sha"]; proof=""; reason=""
     if h in resolutions:
         r=resolutions[h]; proof=r.get("fork_commit",""); reason=r["reason"]
-        if r["action"] not in ["merged","equivalent"]:raise ValueError("handle new resolution type: "+r["action"])
-        git("merge-base","--is-ancestor",proof,main)
-        state=labels[0]
+        if r["action"] == "skip":
+            if proof: git("merge-base","--is-ancestor",proof,main)
+            state=labels[5]
+        elif r["action"] in ("merged","equivalent"):
+            git("merge-base","--is-ancestor",proof,main)
+            state=labels[0]
+        else: raise ValueError("handle new resolution type: "+r["action"])
     elif h in trailers:
         state=labels[1];proof=trailers[h];reason="Có GenOffice-Upstream trailer trong lịch sử nhánh."
     elif h in verified:
@@ -99,7 +104,7 @@ lines=["# Tiến độ tích hợp trên nhánh Office","",
     "", "| Nhóm | "+" | ".join(labels)+" | Tổng |", "| --- |"+" ---: |"*(len(labels)+1)]
 for name,c in [*counts.items(),("Tổng",sum(counts.values(),Counter()))]:
     lines.append("| "+name+" | "+" | ".join(str(c[k]) for k in labels)+" | "+str(sum(c.values()))+" |")
-lines+=["","“Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm.",
+lines+=["","“Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.",
     "","## Commit mới ngoài lô",""]
 followups=json.loads((directory/"reviewed-after-batch.json").read_text(encoding="utf8"))
 reviewed={r["sha"]:r["decision"] for r in followups["commits"]}
@@ -110,7 +115,8 @@ lines+=["","[Chi tiết các commit sau lô ngày 02/12](2026-12-02-delta.md)."]
 lines+=["","## Từng SHA trong lô","","| GenOffice | Nhóm | Quyết định gốc | Trạng thái | Bằng chứng | Nội dung |","| --- | --- | --- | --- | --- | --- |"]
 for i in items:
     h=i["evidence_commit"]; proof=(fork_link(h) if i["status"]==labels[0] else "`"+h[:9]+"`") if h else "—"
-    lines.append("| "+" | ".join([source(i["sha"]),md(i["group"]),i["decision"],i["status"],proof,md(i["subject"])])+" |")
+    detail = i["subject"] + (" — " + i["note"] if i["status"] == labels[5] else "")
+    lines.append("| "+" | ".join([source(i["sha"]),md(i["group"]),i["decision"],i["status"],proof,md(detail)])+" |")
 (directory/"integration-status.md").write_text("\n".join(lines)+"\n",encoding="utf8")
 (directory/"integration-status.jsonl").write_text("".join(json.dumps(i,ensure_ascii=False)+"\n" for i in items),encoding="utf8")
 print(json.dumps(sum(counts.values(),Counter()),ensure_ascii=False))
