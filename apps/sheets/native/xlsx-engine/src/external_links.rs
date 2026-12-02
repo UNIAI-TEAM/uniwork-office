@@ -1261,9 +1261,9 @@ pub fn read_external_link_usage(workbook: &Path) -> Result<Vec<ExternalLinkUsage
         };
         // zip 9 made name() fallible (non-UTF-8 entry names); skip that
         // entry like the other per-index failures above
-        let name = file.name().to_owned();
+        let Ok(name) = file.name() else { continue };
         if name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml") {
-            part_paths.push(name);
+            part_paths.push(name.into_owned());
         }
     }
     part_paths.sort();

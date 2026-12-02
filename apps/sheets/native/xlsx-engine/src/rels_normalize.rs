@@ -152,7 +152,7 @@ fn relationship_parts(
 ) -> Result<Vec<RelationshipPart>, SidecarError> {
     let mut parts = Vec::new();
     for index in 0..archive.len() {
-        let name = archive.by_index_raw(index)?.name().to_string();
+        let name = archive.by_index_raw(index)?.name()?.into_owned();
         if name.ends_with('/') {
             continue;
         }
@@ -187,7 +187,7 @@ fn relationship_source_part(name: &str) -> Option<String> {
 
 fn read_part(archive: &mut ZipArchive<File>, index: usize) -> Result<String, SidecarError> {
     let mut entry = archive.by_index(index)?;
-    let name = entry.name().to_string();
+    let name = entry.name()?.into_owned();
     let declared = entry.size();
     if declared > MAX_METADATA_PART_BYTES {
         return Err(SidecarError::Workbook(format!(
@@ -383,7 +383,7 @@ fn write_package(
     for index in 0..archive.len() {
         match rewrites.get(&index) {
             Some(xml) => {
-                let name = archive.by_index_raw(index)?.name().to_string();
+                let name = archive.by_index_raw(index)?.name()?.into_owned();
                 writer.start_file(name, options)?;
                 writer.write_all(xml.as_bytes())?;
             }
