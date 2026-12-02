@@ -1273,8 +1273,11 @@ async function buildBlock(
   // ins/del) live in pPr and survive editing via Block.rawPPr passthrough.
   // moveFrom / moveTo are now parsed as editable with move-revision markers.
   // Only run-level revision constructs the run model cannot round-trip stay
-  // protected: run-property changes, deleted field instructions, table-cell ins/del.
-  if (/<w:(delInstrText|cellIns|cellDel)[ />]/.test(detect)) {
+  // protected: a partial or unsupported deleted field, or table-cell ins/del.
+  if (
+    /<w:(cellIns|cellDel)[ />]/.test(detect) ||
+    (detect.includes('<w:delInstrText') && !onlyXeFields(detect))
+  ) {
     return {
       ...base,
       type: 'passthrough',
@@ -4775,7 +4778,7 @@ function extractRuns(
     if (fieldDepth > 0) {
       // keep the fragment index aligned even for ruby inside a field cache
       if (findChild(node, 'w:ruby')) rubyIndex++
-      const instr = findChild(node, 'w:instrText')
+      const instr = findChild(node, 'w:instrText') ?? findChild(node, 'w:delInstrText')
       if (instr) fieldInstr += textOf(instr)
       else if (fieldSeparated && fieldDepth === 1) {
         // REF/HYPERLINK cached result is the display text; other fields' caches are dropped
