@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `c8a9319cb`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `ed56d958c`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -9,13 +9,13 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Snapshot đa module | 0 | 0 | 0 | 12 | 1 | 0 | 13 |
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 37 | 0 | 1 | 3 | 0 | 45 |
-| AI / MCP | 0 | 8 | 0 | 1 | 3 | 0 | 12 |
+| AI / MCP | 0 | 10 | 0 | 1 | 1 | 0 | 12 |
 | Desktop và dùng chung | 2 | 22 | 0 | 2 | 23 | 3 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 22 | 76 | 0 | 1 | 16 | 0 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 30 | 253 | 0 | 26 | 46 | 3 | 358 |
+| Tổng | 30 | 255 | 0 | 26 | 44 | 3 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -71,7 +71,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [a2c7f44f5](https://github.com/genspark-ai/genoffice/commit/a2c7f44f5bee50c86f76abc7173dbb351b0de0bf) | Word / DOCX | Port riêng | Đã port trên nhánh | `ac41f5c09` | feat(docs): switch the mind map between the top-down and left-right layouts (#2397) |
 | [5affb83b5](https://github.com/genspark-ai/genoffice/commit/5affb83b5b9a785209b7d79b6ab0da5d37fef23e) | Desktop và dùng chung | Port riêng | Cần xử lý | — | feat(linux): add KDE Dolphin Create New templates on deb/rpm (#2403) |
 | [39b69aabe](https://github.com/genspark-ai/genoffice/commit/39b69aabe79893a28e15e8a9c3b5a4e24decad1d) | Word / DOCX | Port riêng | Có trên main | [413443c45](https://github.com/UNIAI-TEAM/uniwork-office/commit/413443c45b0d05f124ad69a34250e4ad3679c891) | feat(docs): a comment can carry a picture (#2376) |
-| [97da867f0](https://github.com/genspark-ai/genoffice/commit/97da867f06f8fd27ef0085265f926e0dba00ba40) | AI / MCP | Port riêng | Cần xử lý | — | feat(mcp): fill_template and read_docx_properties (#2409) |
+| [97da867f0](https://github.com/genspark-ai/genoffice/commit/97da867f06f8fd27ef0085265f926e0dba00ba40) | AI / MCP | Port riêng | Đã port trên nhánh | `ed56d958c` | feat(mcp): fill_template and read_docx_properties (#2409) |
 | [61680139d](https://github.com/genspark-ai/genoffice/commit/61680139d3bff293c7d908954172972f10950e3e) | Word / DOCX | Port riêng | Đã port trên nhánh | `074dfcc85` | feat(docs): open .hwp and .hwpx as converted .docx copies (#2404) |
 | [146b3a564](https://github.com/genspark-ai/genoffice/commit/146b3a5641759515a88756c76c9bbe0f20b6028f) | Markdown / HTML | Port riêng | Đã port trên nhánh | `bf590d4f6` | feat(markdown): switch the mind map between the top-down and left-right layouts (#2398) |
 | [8cdfaa772](https://github.com/genspark-ai/genoffice/commit/8cdfaa772d61d3bf55898f6142b909258ccf8c6c) | Desktop và dùng chung | Rà phần dư | Đã port trên nhánh | `98b5dab22` | fix(print): macOS silent print jobs go through CUPS instead of Chromium's void (#2355) |
@@ -132,7 +132,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [ea28508ce](https://github.com/genspark-ai/genoffice/commit/ea28508cea1e76bdc974acf6d538abbdaeb3609f) | Word / DOCX | Port riêng | Đã port trên nhánh | `377c4c001` | fix(docs): accept_changes reaches the runs that are not text (#2557) |
 | [8b4814941](https://github.com/genspark-ai/genoffice/commit/8b48149415ed08aa2a92a908b90ecce9ee475b1a) | Word / DOCX | Lấy sau | Đã port trên nhánh | `ac18f47e1` | fix(docs,sheets): fuzz comment anchors reach the body; a superseded import leaves the progress bar alone (#2562) |
 | [d8eb53bae](https://github.com/genspark-ai/genoffice/commit/d8eb53baed18327b83d8655147c4759b8c44639c) | Word / DOCX | Port riêng | Đã port trên nhánh | `0bf8fa0af` | cli: let set_header_footer target a section (#2565) |
-| [8acbb6e42](https://github.com/genspark-ai/genoffice/commit/8acbb6e42519c9295127fa7a892b9aee67e691a8) | AI / MCP | Port riêng | Cần xử lý | — | feat(mcp): convert_document and check_document widen the file surface (#2587) |
+| [8acbb6e42](https://github.com/genspark-ai/genoffice/commit/8acbb6e42519c9295127fa7a892b9aee67e691a8) | AI / MCP | Port riêng | Đã port trên nhánh | `ed56d958c` | feat(mcp): convert_document and check_document widen the file surface (#2587) |
 | [ec16d6892](https://github.com/genspark-ai/genoffice/commit/ec16d68920d1a9e477ea3772def3de694bdc532b) | AI / MCP | Port riêng | Đã port trên nhánh | `c4c84a4e8` | mcp: accept compact-schema entries in install and list (#2568) |
 | [9dbfa7b14](https://github.com/genspark-ai/genoffice/commit/9dbfa7b143ac98a0550c9a2633c71dabb7bf32f5) | Word / DOCX | Port riêng | Có trên main | [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) | fix(docs): a CJK font's localized name resolves through the system font table (#2469) |
 | [f3eeba3fa](https://github.com/genspark-ai/genoffice/commit/f3eeba3fa983df9dcb7953604d9c3ff5617c57a3) | Word / DOCX | Port riêng | Có trên main | [d3437a466](https://github.com/UNIAI-TEAM/uniwork-office/commit/d3437a46614dbca277f642842b2fa427c5ea634d) | fix(docs): the print job states the document's paper (#2593) |
