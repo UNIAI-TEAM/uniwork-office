@@ -245,7 +245,7 @@ describe('open_documents tool', () => {
       arguments: { action: 'save', target: 'C:/docs/six.pdf' },
     })
     expect(result.isError).toBe(true)
-    expect(textOf(result.content)).toContain('viewer')
+    expect(textOf(result.content)).toContain('PDF tab')
   })
 
   it('closes with save by default, reporting where it was saved', async () => {

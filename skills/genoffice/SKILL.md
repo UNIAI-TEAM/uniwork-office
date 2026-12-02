@@ -48,6 +48,7 @@ Always add `--json` when a program reads the output: one JSON object on stdout, 
 - `ops`, `cells` and `data` carry the per-op schema of `guide <domain> --json` (one variant per op: `op`, fields, required); `mcp --compact-schemas` (or `GENOFFICE_MCP_COMPACT_SCHEMAS=1`) advertises plain arrays for clients with a small context budget.
 - `--http`: files travel with the calls (`PUT /files/<name>` uploads one and returns a URL, every path parameter also takes an http(s) URL, `out` omitted returns the file as a download URL).
 - The UniWork Office app runs its own MCP server on `127.0.0.1:3093` (Settings → Integrations) whose tools (`create_session`, `read_document`, `apply_ops`, `apply_slide_ops`, `apply_sheet_ops`, `sheet_links`, `read_pdf`, `open_documents`) edit the documents already open in the visible editor; `genoffice mcp` works on files on disk.
+- In the app, `open_documents` with `action: "save"` writes a local editor tab and leaves it open. Saving a managed UniWork document goes through its tab, including when closing it. A local PDF closes directly if clean; save a dirty PDF in its tab or explicitly discard its changes. Close a managed PDF in its tab.
 
 ## Which command
 

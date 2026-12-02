@@ -112,6 +112,9 @@ export function createOpenTargetResolver(
 export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenDocumentsControl {
   /** save one document to `filePath` through its family's own writer */
   const saveTo = async (tab: OpenDocumentTab, filePath: string): Promise<void> => {
+    // Explicit save and save-on-close use the same file authority.
+    if (deps.isManagedPath(filePath))
+      throw new Error('Save this managed document from its UniWork Office tab.')
     switch (tab.kind) {
       case 'docs': {
         if (!deps.docs) throw new Error('the Word editor is unavailable in this build')
@@ -142,7 +145,7 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
         return
       }
       case 'pdf':
-        throw new Error('a PDF cannot be saved through this tool: the pdf app is a viewer')
+        throw new Error('Save this PDF from its UniWork Office tab.')
       default:
         throw new Error(`cannot save a ${tab.kind} tab`)
     }
@@ -199,8 +202,6 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
       // the caller's snapshot may predate an edit: settle against the live state
       const live = (await deps.list()).find((doc) => doc.id === tab.id)
       if (!live) throw new Error(`"${tab.title}" is already closed`)
-      if (deps.isManagedPath(live.filePath))
-        throw new Error('Save this managed document from its UniWork Office tab.')
       const savedPath = closeSavePath(live, deps.defaultSaveDir)
       await saveTo(live, savedPath)
       return { savedPath }
@@ -214,10 +215,8 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
       if (live.kind === 'pdf') {
         if (deps.isManagedPath(live.filePath))
           throw new Error('Close this managed PDF from its UniWork Office tab.')
-        // A PDF has no content this tool can write back, so a close can only drop
-        // the tab. Its one unsaved state — annotations drawn in the viewer — cannot
-        // be saved here, so refuse to lose it silently when a save-close is asked
-        // for; an explicit discard (or a clean PDF) just closes.
+        // Only the PDF editor can write back its edits; dropping a dirty tab
+        // without that save requires an explicit discard.
         if (unsaved === 'save' && live.dirty) {
           throw new Error(
             `"${live.title}" has unsaved changes, and a PDF cannot be saved through this tool: ` +

@@ -145,7 +145,7 @@ describe('open_documents close: discard cleanup', () => {
 
 describe('open_documents close: PDF guard', () => {
   it('keeps managed saves and PDF close in the owning UniWork tab', async () => {
-    const markdown = tab({ id: 'bound-md', filePath: '/offline/note.md' })
+    const markdown = tab({ id: 'bound-md', dirty: true, filePath: '/offline/note.md' })
     const pdf = tab({ id: 'bound-pdf', kind: 'pdf', filePath: '/offline/report.pdf' })
     const save = vi.fn()
     const closeTab = vi.fn()
@@ -155,6 +155,7 @@ describe('open_documents close: PDF guard', () => {
       markdown: { read: vi.fn(), save, discard: vi.fn() },
     })
     await expect(call({ action: 'save', target: markdown.id })).rejects.toThrow(/managed document/)
+    await expect(call({ action: 'close', target: markdown.id })).rejects.toThrow(/managed document/)
     await expect(call({ action: 'close', target: pdf.id, unsaved: 'discard' })).rejects.toThrow(
       /managed PDF/,
     )
@@ -232,7 +233,7 @@ describe('open_documents save: writes without closing', () => {
   it('refuses to save a PDF, naming the reason', async () => {
     const doc = tab({ id: 't6', kind: 'pdf', title: 'six.pdf', filePath: 'C:/docs/six.pdf' })
     const { call } = await controlWith([doc])
-    await expect(call({ action: 'save', target: 't6' })).rejects.toThrow(/viewer/)
+    await expect(call({ action: 'save', target: 't6' })).rejects.toThrow(/PDF tab/)
   })
 })
 
