@@ -1663,6 +1663,7 @@ function parseRecalcResult(input: unknown): WorkbookRecalcResult {
       typeof cell.formatted !== 'string' ||
       (cell.number !== undefined &&
         (typeof cell.number !== 'number' || !Number.isFinite(cell.number))) ||
+      (cell.boolean !== undefined && typeof cell.boolean !== 'boolean') ||
       (cell.isError !== undefined && typeof cell.isError !== 'boolean') ||
       typeof cell.isFormula !== 'boolean'
     ) {
@@ -1674,6 +1675,7 @@ function parseRecalcResult(input: unknown): WorkbookRecalcResult {
       column: cell.column,
       formatted: cell.formatted,
       ...(cell.number === undefined ? {} : { number: cell.number }),
+      ...(cell.boolean === undefined ? {} : { boolean: cell.boolean }),
       ...(cell.isError ? { isError: true } : {}),
       isFormula: cell.isFormula,
     }

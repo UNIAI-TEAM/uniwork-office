@@ -2704,7 +2704,7 @@ async function runFormulaRecalc(
         continue
       }
       overlay.set(`${cell.row}:${cell.column}`, {
-        v: cell.number ?? cell.formatted,
+        v: cell.boolean ?? cell.number ?? cell.formatted,
         ...(cell.isError ? { isError: true } : {}),
       })
     }

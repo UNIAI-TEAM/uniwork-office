@@ -3148,6 +3148,7 @@ export function registerSheetsIpc(): void {
             column: z.number().int().nonnegative(),
             formatted: z.string(),
             number: z.number().optional(),
+            boolean: z.boolean().optional(),
             isError: z.boolean().optional(),
             isFormula: z.boolean(),
           })
@@ -3401,6 +3402,7 @@ export function registerSheetsIpc(): void {
             column: cell.column,
             formatted: cell.formatted,
             ...(cell.number === undefined ? {} : { number: cell.number }),
+            ...(cell.boolean === undefined ? {} : { boolean: cell.boolean }),
             ...(cell.isError ? { isError: true } : {}),
             isFormula: cell.isFormula,
           },

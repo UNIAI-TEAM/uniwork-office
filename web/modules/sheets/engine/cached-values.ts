@@ -43,6 +43,7 @@ interface RecalcResponseCell {
   column: number
   formatted: string
   number?: number
+  boolean?: boolean
   isError?: boolean
   isFormula: boolean
 }
@@ -155,11 +156,8 @@ const sameNumber = (a: number, b: number) =>
 function sameResult(original: CachedValue, cell: RecalcResponseCell): boolean {
   if (typeof original === 'number')
     return cell.number !== undefined && sameNumber(cell.number, original)
-  // booleans reach us as formatted TRUE / FALSE (recalc.rs answers `number` for numbers only)
-  if (typeof original === 'boolean') {
-    return cell.number === undefined && cell.formatted === (original ? 'TRUE' : 'FALSE')
-  }
-  return typeof original === 'string' && cell.number === undefined && cell.formatted === original
+  if (typeof original === 'boolean') return original === cell.boolean
+  return cell.boolean === undefined && cell.number === undefined && original === cell.formatted
 }
 
 /**
@@ -182,11 +180,7 @@ function untouchedValue(
     return TRUSTED_ERRORS.has(cell.formatted) ? { error: cell.formatted } : null
   }
   if (original !== undefined && !isErrorValue(original) && sameResult(original, cell)) return KEEP
-  if (typeof original === 'boolean' && cell.number === undefined) {
-    if (cell.formatted === 'TRUE') return true
-    if (cell.formatted === 'FALSE') return false
-  }
-  return cell.number ?? cell.formatted
+  return cell.boolean ?? cell.number ?? cell.formatted
 }
 
 /**
@@ -217,7 +211,7 @@ export function refreshFormulaValues(
     } else
       value = cell.isError
         ? { error: cell.formatted.slice(0, 32) }
-        : (cell.number ?? cell.formatted)
+        : (cell.boolean ?? cell.number ?? cell.formatted)
     values.push({ sheetId, row: target.row, column: target.column, value })
   }
   return values
