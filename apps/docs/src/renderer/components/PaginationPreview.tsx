@@ -1,3 +1,4 @@
+import { commentBalloonLabel } from '../editor/balloon-markers'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   CommentInfo,
@@ -1662,7 +1663,7 @@ export function PaginationPreview({
                       .filter(Boolean)
                       .join('\n')
                     // Word labels by initials + running number: "Commented [KICC1]"
-                    const label = `${t('appPvCommented')} [${root?.initials ?? ''}${sp.no}]: `
+                    const label = commentBalloonLabel(root, sp.no, t('appPvCommented'))
                     orderFloor = Math.max(orderFloor, anchorTop)
                     items.push({
                       key: `c${sp.id}`,
