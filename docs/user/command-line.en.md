@@ -6,6 +6,12 @@ scripts and AI assistants can create, convert and read documents without opening
 Nothing is added until you click. The command has its own name on purpose: on Linux
 `uniwork-office` starts the app itself, so the command line never takes that name.
 
+After connecting your assistant in **Settings → Integrations**, try a request with a local file:
+
+- “Turn ~/Downloads/report.md into a Word document.”
+- “Make a six-slide presentation about our Q3 results.”
+- “Convert budget.xlsx to PDF and open it in UniWork Office.”
+
 ## What the app does for you
 
 - **deb / rpm installs.** The package puts the command on your `PATH` as `/usr/bin/uniwork-office-cli`,

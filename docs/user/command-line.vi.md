@@ -6,6 +6,12 @@ lệnh và trợ lý AI tạo, chuyển đổi và đọc tài liệu mà không
 đến khi bạn bấm nút. Lệnh có tên riêng là có chủ ý: trên Linux, `uniwork-office` là chính ứng dụng nên
 dòng lệnh không dùng tên đó.
 
+Sau khi kết nối trợ lý trong **Cài đặt → Tích hợp**, bạn có thể yêu cầu:
+
+- “Chuyển ~/Downloads/report.md thành tài liệu Word.”
+- “Tạo bài trình chiếu sáu trang về kết quả quý III.”
+- “Chuyển budget.xlsx sang PDF rồi mở trong UniWork Office.”
+
 ## Ứng dụng tự làm gì
 
 - **Bản cài deb / rpm.** Gói cài đặt lệnh vào `PATH` là `/usr/bin/uniwork-office-cli`, đường dẫn này giữ
