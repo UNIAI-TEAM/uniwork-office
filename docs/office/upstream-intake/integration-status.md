@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `d926aca2c`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `4efd95722`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); mốc phát hiện mới nhất ở [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -8,14 +8,14 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Snapshot đa module | 0 | 0 | 0 | 4 | 9 | 13 |
 | Đọc và chuyển tệp | 0 | 76 | 0 | 10 | 1 | 87 |
-| Excel / Sheets | 2 | 27 | 0 | 2 | 14 | 45 |
+| Excel / Sheets | 3 | 28 | 0 | 2 | 12 | 45 |
 | AI / MCP | 0 | 3 | 0 | 3 | 6 | 12 |
 | Desktop và dùng chung | 0 | 15 | 0 | 1 | 36 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 15 | 0 | 0 | 3 | 19 |
 | Word / DOCX | 7 | 60 | 0 | 1 | 47 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 13 |
-| Tổng | 11 | 210 | 0 | 21 | 116 | 358 |
+| Tổng | 12 | 211 | 0 | 21 | 114 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm.
 
@@ -279,14 +279,14 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [ae2c83132](https://github.com/genspark-ai/genoffice/commit/ae2c83132aa2f28ebb4ec68dfaec5361bb0f3897) | Excel / Sheets | Lấy sau | Đã port trên nhánh | `6f6f60013` | feat(sheets): fit the ribbon to narrower windows only when it overflows (#2761) |
 | [e7cf53b07](https://github.com/genspark-ai/genoffice/commit/e7cf53b07bafbcf3507cfc2381f937b61d239627) | Word / DOCX | Lấy sau | Đã port trên nhánh | `e7b8d1a50` | fix(docs): keep Word list levels as nested lists in document HTML (#2850) |
 | [c4c93ad6f](https://github.com/genspark-ai/genoffice/commit/c4c93ad6f6994995bedb7afa3c2622192987a7bf) | Desktop và dùng chung | Lấy sau | Đã port trên nhánh | `403fc6303` | fix(shell): keep the window responsive when a network folder is added on Linux (#2859) |
-| [3fffdb0fb](https://github.com/genspark-ai/genoffice/commit/3fffdb0fb45451a579b73168732b4ce204eb68e2) | Excel / Sheets | Port riêng | Cần xử lý | — | fix(sheets): the streaming status names the workbook the user opened (#2857) |
+| [3fffdb0fb](https://github.com/genspark-ai/genoffice/commit/3fffdb0fb45451a579b73168732b4ce204eb68e2) | Excel / Sheets | Port riêng | Có trên main | [f47b81873](https://github.com/UNIAI-TEAM/uniwork-office/commit/f47b8187399a995d0b211d83bc63a32f4dc59d96) | fix(sheets): the streaming status names the workbook the user opened (#2857) |
 | [a5682d376](https://github.com/genspark-ai/genoffice/commit/a5682d376059565b69494b91026313e5b21baae2) | PowerPoint / Slides | Lấy sau | Đã port trên nhánh | `95562e1a7` | fix(pptx-ops): setText refuses an unsupported bullet format before it mutates (#2864) |
 | [56f89d868](https://github.com/genspark-ai/genoffice/commit/56f89d8689cd2c5b7e77854cacdeb25ed8e7e3a2) | Word / DOCX | Lấy sau | Đã port trên nhánh | `bedabacab` | fix(docs): keep blank lines in table cells when they carry a widget (#2861) |
 | [5e929174d](https://github.com/genspark-ai/genoffice/commit/5e929174d29c1527216e653d5bc59f200d1e9316) | Word / DOCX | Lấy sau | Đã port trên nhánh | `928290089` | fix(docs): align a filled split row's cells to the top (#2862) |
 | [9845905ee](https://github.com/genspark-ai/genoffice/commit/9845905eea4b2a760decb3b1b6c9a57590b86308) | Word / DOCX | Lấy sau | Đã port trên nhánh | `49a648048` | fix(docs): break pages inside nested tables like Word (#2860) |
 | [2491896cc](https://github.com/genspark-ai/genoffice/commit/2491896cc5409efa3cdce3bd349f09ed130c42e2) | Đọc và chuyển tệp | Lấy sau | Đã port trên nhánh | `b31f71f2d` | bench(pdf2docx): invoice/report accuracy scorecard vs LibreOffice (#2756) |
 | [a10ba6203](https://github.com/genspark-ai/genoffice/commit/a10ba62030570fc4350735161209fb3e7d5881db) | Snapshot đa module | Port riêng | Cần xử lý | — | Sync snapshot (2026-11-19) (#2872) |
-| [3c67bf876](https://github.com/genspark-ai/genoffice/commit/3c67bf876a393948786c85af3119f8fda28737b1) | Excel / Sheets | Port riêng | Cần xử lý | — | fix(sheets): a save keeps the Comments pane and the comments' threads (#2877) |
+| [3c67bf876](https://github.com/genspark-ai/genoffice/commit/3c67bf876a393948786c85af3119f8fda28737b1) | Excel / Sheets | Port riêng | Đã port trên nhánh | `4efd95722` | fix(sheets): a save keeps the Comments pane and the comments' threads (#2877) |
 | [4df90b4c9](https://github.com/genspark-ai/genoffice/commit/4df90b4c9dc66dc6b4c4a9225750bc1a706d16df) | Excel / Sheets | Lấy sau | Đã port trên nhánh | `8f77ded93` | fix(sheets): the Icons dialog keeps its tabs, icons and buttons inside its card (#2878) |
 | [80d55be43](https://github.com/genspark-ai/genoffice/commit/80d55be4375f9168ff35a1fe5e0c03a80dbab5fd) | PowerPoint / Slides | Lấy sau | Đã port trên nhánh | `58fb87718` | fix(slides): AutoSave saves speaker notes while they are being typed (#2876) |
 | [815da49f4](https://github.com/genspark-ai/genoffice/commit/815da49f4fdfdc7923c5d9f280d5a82d5425c836) | PowerPoint / Slides | Lấy sau | Đã port trên nhánh | `67404c60c` | fix(slides): clamp restored current slide to a valid index (#2890) |
