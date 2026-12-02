@@ -14,39 +14,19 @@ import {
 import { afterEach, expect, it, vi } from 'vitest'
 import { applyTextInserts, canDrawText } from '../src/main/text-edit'
 import { subsetTtf } from '../src/main/font-subset'
-import { savePdfToPath } from '../src/main/save-pdf'
+import { savePdfToPath } from '../src/main/save-pdf-file'
+import { setPdfCoreEnv } from '../src/main/core-env'
+import { fontCoversText } from '../src/main/font-cmap'
 import type { TextInsertInput } from '../src/shared/ipc'
 
-// Redirect selected-font reads to a public fixture; never read an installed font.
-vi.mock('node:fs', async (importOriginal) => {
-  const real = await importOriginal<typeof import('node:fs')>()
-  return {
-    ...real,
-    readFileSync: ((path: unknown, ...args: unknown[]) => {
-      const value = String(path)
-      if (/(?:\/Library\/Fonts|\/usr\/share\/fonts|Windows[\\/]Fonts)/i.test(value)) {
-        if (value.endsWith('/Arial.ttf'))
-          return real.readFileSync(
-            resolve(__dirname, '../../../packages/ui/src/fonts/Carlito-Regular.ttf'),
-          )
-        throw Object.assign(new Error('No installed font fixture'), { code: 'ENOENT' })
-      }
-      return (real.readFileSync as (...args: unknown[]) => unknown)(path, ...args)
-    }) as typeof real.readFileSync,
-  }
-})
-vi.mock('../src/main/font-locate', async () => {
-  const { fontCoversText } = await import('../src/main/font-cmap')
-  const fixture = () =>
-    readFileSync(resolve(__dirname, '../../../packages/ui/src/fonts/Carlito-Regular.ttf'))
-  return {
-    findSystemFont: () => fixture(),
-    findFontCovering: (text: string) => {
-      const font = fixture()
-      return fontCoversText(font, text) ? font : null
-    },
-    isTruetype: (bytes: Buffer) => bytes.readUInt32BE(0) === 0x00010000,
-  }
+// Exercise the same font seam used by the desktop and web save cores, with a fixed public font.
+const fixtureFont = readFileSync(
+  resolve(__dirname, '../../../packages/ui/src/fonts/Carlito-Regular.ttf'),
+)
+setPdfCoreEnv({
+  readFontFile: (path) => (path.endsWith('/Arial.ttf') ? fixtureFont : null),
+  findSystemFont: () => fixtureFont,
+  findFontCovering: (text) => (fontCoversText(fixtureFont, text) ? fixtureFont : null),
 })
 vi.mock('../src/main/font-subset', async (importOriginal) => {
   const real = await importOriginal<typeof import('../src/main/font-subset')>()

@@ -48,10 +48,7 @@ const branch = ready!.statements.findIndex(
 )
 if (branch < 0 || !languageHandler)
   throw new Error('Headless ready entry or Docs language bridge missing')
-const entry = ready!.statements
-  .slice(0, branch + 1)
-  .map((node) => node.getText(shell))
-  .join('\n')
+const entry = ready!.statements[branch]!.getText(shell)
 const directories: string[] = []
 afterEach(() => {
   setUiLang('zh')
@@ -91,18 +88,6 @@ it.each([
           getLanguage = handler
         },
       },
-      setDelimitedImportLimit: () => {},
-      currentCsvImportLimitMb: () => 1,
-      setTimeout: () => 0,
-      installRendererProtocol: () => {},
-      DOCS_OUT: '',
-      SHEETS_OUT: '',
-      SLIDES_OUT: '',
-      PDF_OUT: '',
-      MARKDOWN_OUT: '',
-      HTML_OUT: '',
-      __dirname: '/',
-      join,
       headlessArgv: { kind: 'ok' },
       runHeadlessExportEntry: async () => {
         exported = await getLanguage!()

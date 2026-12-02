@@ -14,7 +14,8 @@ import {
 } from 'pdf-lib'
 import type { PDFPage } from 'pdf-lib'
 import { expect, it } from 'vitest'
-import { applySaveRequest, readStaticFormFills, savePdfToPath } from '../src/main/save-pdf'
+import { applySaveRequest, readStaticFormFills } from '../src/main/save-pdf'
+import { savePdfToPath } from '../src/main/save-pdf-file'
 import type { SavePdfRequest } from '../src/shared/ipc'
 
 const request = (deletedPages: number[], extra: Partial<SavePdfRequest> = {}): SavePdfRequest => ({
