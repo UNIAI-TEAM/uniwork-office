@@ -1,17 +1,17 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufReader, Read};
 use std::path::Path;
 
 use base64::Engine;
-use quick_xml::{Reader, Writer, events::Event};
+use quick_xml::Writer;
+use quick_xml::events::Event;
 use roxmltree::{Document, Node};
 use serde::Serialize;
 use zip::ZipArchive;
 
 use crate::SidecarError;
 use crate::types::{ThreadInfo, ThreadReplyInfo};
-use crate::xml_util::copy_entry_bounded;
+use crate::xml_util::{copy_entry_bounded, xml_reader};
 
 mod charts;
 mod colors;
@@ -1951,17 +1951,17 @@ pub(crate) fn read_worksheet_without_cells(
     path: &str,
 ) -> Result<String, SidecarError> {
     let entry = crate::zip_entry(archive, path)?;
-    let mut reader = Reader::from_reader(BufReader::new(entry));
+    let mut reader = xml_reader(entry)?;
     let mut writer = Writer::new(Vec::new());
     let mut buffer = Vec::new();
     loop {
         match reader.read_event_into(&mut buffer)? {
             Event::Eof => break,
-            Event::Start(start) if start.local_name().as_ref() == b"sheetData" => {
+            Event::Start(start) if start.local_name().as_ref() == "sheetData" => {
                 let end = start.to_end().into_owned();
                 reader.read_to_end_into(end.name(), &mut buffer)?;
             }
-            Event::Empty(empty) if empty.local_name().as_ref() == b"sheetData" => {}
+            Event::Empty(empty) if empty.local_name().as_ref() == "sheetData" => {}
             event => writer.write_event(event)?,
         }
         buffer.clear();
@@ -1979,12 +1979,11 @@ pub(crate) fn read_optional_xml(
     archive: &mut ZipArchive<File>,
     path: &str,
 ) -> Result<Option<String>, SidecarError> {
-    let Ok(mut entry) = crate::zip_entry(archive, path) else {
+    let Ok(entry) = crate::zip_entry(archive, path) else {
         return Ok(None);
     };
-    let mut xml = String::new();
-    entry.read_to_string(&mut xml)?;
-    Ok(Some(xml))
+    let size = entry.size();
+    crate::xml_util::read_xml_part(entry, size, path).map(Some)
 }
 
 pub(crate) fn parse_document<'a>(xml: &'a str, path: &str) -> Result<Document<'a>, SidecarError> {

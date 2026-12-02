@@ -18,12 +18,13 @@ fn invalid(reason: impl std::fmt::Display) -> SidecarError {
     SidecarError::Workbook(format!("OpenDocument spreadsheet: {reason}"))
 }
 
-fn repeats(e: &BytesStart<'_>, key: &[u8]) -> Result<u64, SidecarError> {
+fn repeats(e: &BytesStart<'_>, key: &str) -> Result<u64, SidecarError> {
     match e.try_get_attribute(key).map_err(invalid)? {
         None => Ok(1),
-        Some(a) => std::str::from_utf8(&a.value)
+        Some(a) => a
+            .value
+            .parse::<u64>()
             .ok()
-            .and_then(|v| v.parse::<u64>().ok())
             .filter(|n| *n > 0)
             .ok_or_else(|| invalid("invalid repeat count")),
     }
@@ -32,7 +33,7 @@ fn repeats(e: &BytesStart<'_>, key: &[u8]) -> Result<u64, SidecarError> {
 // Use the same qualified tag/attribute names as the reader. Count the enclosing
 // rectangle (not just populated cells) and the bytes of repeated strings/formulas.
 fn check_grid(xml: &[u8], cells: u64, text_bytes: u64) -> Result<(), SidecarError> {
-    let mut r = quick_xml::Reader::from_reader(xml);
+    let mut r = quick_xml::Reader::from_str(std::str::from_utf8(xml).map_err(invalid)?);
     r.config_mut().expand_empty_elements = true;
     let (mut sheets, mut used, mut text, mut depth) = (0u64, 0u64, 0u64, 0usize);
     let mut sheet: Option<(u64, u64)> = None; // rows, widest row
@@ -47,27 +48,27 @@ fn check_grid(xml: &[u8], cells: u64, text_bytes: u64) -> Result<(), SidecarErro
                     return Err(invalid("XML nesting limit exceeded"));
                 }
                 match e.name().as_ref() {
-                    b"table:table" => {
+                    "table:table" => {
                         sheets += 1;
                         if sheets > 256 || sheet.replace((0, 0)).is_some() {
                             return Err(invalid("unsupported sheet count or nested table"));
                         }
                     }
-                    b"table:table-row" => {
+                    "table:table-row" => {
                         if sheet.is_none() || row.is_some() {
                             return Err(invalid("unexpected row"));
                         }
-                        row = Some((repeats(&e, b"table:number-rows-repeated")?, 0, 0));
+                        row = Some((repeats(&e, "table:number-rows-repeated")?, 0, 0));
                     }
-                    b"table:table-cell" | b"table:covered-table-cell" => {
+                    "table:table-cell" | "table:covered-table-cell" => {
                         if row.is_none() || cell.is_some() {
                             return Err(invalid("unexpected cell"));
                         }
-                        cell = Some((repeats(&e, b"table:number-columns-repeated")?, start, 0));
+                        cell = Some((repeats(&e, "table:number-columns-repeated")?, start, 0));
                     }
-                    b"text:s" => {
+                    "text:s" => {
                         if let Some((_, _, spaces)) = &mut cell {
-                            *spaces = spaces.saturating_add(repeats(&e, b"text:c")?);
+                            *spaces = spaces.saturating_add(repeats(&e, "text:c")?);
                         }
                     }
                     _ => {}
@@ -78,7 +79,7 @@ fn check_grid(xml: &[u8], cells: u64, text_bytes: u64) -> Result<(), SidecarErro
                     .checked_sub(1)
                     .ok_or_else(|| invalid("unexpected closing tag"))?;
                 match e.name().as_ref() {
-                    b"table:table-cell" | b"table:covered-table-cell" => {
+                    "table:table-cell" | "table:covered-table-cell" => {
                         let (copies, from, spaces) =
                             cell.take().ok_or_else(|| invalid("unexpected cell end"))?;
                         let (_, width, bytes) =
@@ -90,7 +91,7 @@ fn check_grid(xml: &[u8], cells: u64, text_bytes: u64) -> Result<(), SidecarErro
                                 .saturating_mul(copies),
                         );
                     }
-                    b"table:table-row" => {
+                    "table:table-row" => {
                         let (copies, width, bytes) =
                             row.take().ok_or_else(|| invalid("unexpected row end"))?;
                         let (height, widest) =
@@ -106,7 +107,7 @@ fn check_grid(xml: &[u8], cells: u64, text_bytes: u64) -> Result<(), SidecarErro
                             return Err(invalid("expanded workbook exceeds the import budget"));
                         }
                     }
-                    b"table:table" => {
+                    "table:table" => {
                         let (h, w) = sheet
                             .take()
                             .ok_or_else(|| invalid("unexpected sheet end"))?;
@@ -117,7 +118,7 @@ fn check_grid(xml: &[u8], cells: u64, text_bytes: u64) -> Result<(), SidecarErro
             }
             Event::Decl(d) => {
                 if let Some(enc) = d.encoding() {
-                    if !enc.map_err(invalid)?.eq_ignore_ascii_case(b"utf-8") {
+                    if !enc.map_err(invalid)?.eq_ignore_ascii_case("utf-8") {
                         return Err(invalid("unsupported content encoding"));
                     }
                 }
@@ -160,7 +161,6 @@ pub(crate) fn open(source: &Path) -> Result<Ods<Cursor<Vec<u8>>>, SidecarError> 
         return Err(invalid("password required"));
     }
     let xml = part("content.xml", 16 << 20)?;
-    std::str::from_utf8(&xml).map_err(invalid)?;
     check_grid(&xml, CELLS, TEXT_BYTES)?;
 
     // Pass only the verified bytes to the parser. It must not reopen a file

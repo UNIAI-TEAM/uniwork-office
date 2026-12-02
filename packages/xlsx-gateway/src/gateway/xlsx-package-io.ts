@@ -38,7 +38,7 @@ import type {
   ExternalLinkOps,
 } from './xlsx-gateway'
 import { planCellEditsToXlsx, syncFileBestEffort } from './xlsx-gateway'
-import { normalizeOoxmlPartPrefix } from './xlsx-namespace'
+import { decodeOoxmlPart } from './xlsx-namespace'
 import type { WorkbookThemeState } from './xlsx-theme'
 import type { SheetEditPlan } from './xlsx-sheets'
 
@@ -146,7 +146,7 @@ export async function readArchiveEntryText(
     )
     const filePath = extracted.entries[0]?.path
     if (!filePath) throw new Error(`Workbook is missing ${entryName}.`)
-    return normalizeOoxmlPartPrefix(readFileSync(filePath, 'utf8'))
+    return decodeOoxmlPart(readFileSync(filePath))
   } finally {
     await rm(workDir, { recursive: true, force: true })
   }
@@ -170,7 +170,7 @@ export async function readArchiveEntriesText(
     for (const [index, entry] of extracted.entries.entries()) {
       const name = entryNames[index]
       if (name === undefined || !entry.path) continue
-      out.set(name, normalizeOoxmlPartPrefix(readFileSync(entry.path, 'utf8')))
+      out.set(name, decodeOoxmlPart(readFileSync(entry.path)))
     }
     return out
   } finally {
@@ -303,7 +303,7 @@ function createSidecarEntrySource(
       )
       const filePath = extracted.entries[0]?.path
       if (!filePath) throw new Error(`Sidecar did not extract ${path}.`)
-      const content = normalizeOoxmlPartPrefix(readFileSync(filePath, 'utf8'))
+      const content = decodeOoxmlPart(readFileSync(filePath))
       cache.set(path, content)
       return content
     },

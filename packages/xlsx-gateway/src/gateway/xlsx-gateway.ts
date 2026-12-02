@@ -70,7 +70,7 @@ import {
   applyTableFilterState,
   FilterEditError,
 } from './xlsx-filter'
-import { normalizeOoxmlPartPrefix } from './xlsx-namespace'
+import { decodeOoxmlPart } from './xlsx-namespace'
 import { resolvedStyleEntries } from './xlsx-style-entries'
 import { escapeRegExp } from './xlsx-sheets'
 import type { SheetAllocation, SheetEditPlan, SheetElement } from './xlsx-sheets'
@@ -520,7 +520,7 @@ export async function createBufferEntrySource(buffer: Buffer): Promise<EntrySour
         .filter(([, file]) => !file.dir)
         .map(([path]) => path),
     has: async (path) => zip.file(path) !== null,
-    readText: async (path) => normalizeOoxmlPartPrefix(await readTextEntry(zip, path)),
+    readText: (path) => readTextEntry(zip, path),
   }
 }
 
@@ -2428,7 +2428,7 @@ async function loadSafeZip(buffer: Buffer): Promise<JSZip> {
 async function readTextEntry(zip: JSZip, path: string): Promise<string> {
   const entry = zip.file(path)
   if (!entry) throw new Error(`Workbook is missing ${path}.`)
-  return entry.async('text')
+  return decodeOoxmlPart(await entry.async('uint8array'))
 }
 
 /// Drawing anchors, table ranges and OLE objects' legacy VML anchors live in

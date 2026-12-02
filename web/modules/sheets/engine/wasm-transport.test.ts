@@ -587,6 +587,53 @@ describe.skipIf(!hasWasm)(
       await expect(read()).rejects.toThrow()
     })
 
+    it.each(['UTF-16', 'windows-1252'])(
+      'edits a %s worksheet without corrupting other text',
+      async (encoding) => {
+        const { transport } = await engine()
+        const zip = await JSZip.loadAsync(await buildEditFixture())
+        const path = 'xl/worksheets/sheet1.xml'
+        const text = 'Crème brûlée 5 €'
+        const xml = sheetXml(
+          `<row r="1"><c r="A1" t="inlineStr"><is><t>${text}</t></is></c><c r="B1"><v>1</v></c></row>`,
+        ).replace('UTF-8', encoding)
+        zip.file(
+          path,
+          encoding === 'UTF-16'
+            ? Buffer.from('\uFEFF' + xml, 'utf16le')
+            : Buffer.from(xml.replace('€', '\x80'), 'latin1'),
+        )
+        const untouched = 'xl/sharedStrings.xml'
+        const original = await zip.file(untouched)!.async('uint8array')
+        const name = 'Encoded.xlsx'
+        const wb = await transport.open({
+          name,
+          data: await zip.generateAsync({ type: 'arraybuffer' }),
+          locale: 'en',
+        })
+        const saved = await transport.serialize(
+          saveRequest(wb.sessionId, [
+            { sheetId: wb.sheets[0]!.id, row: 0, column: 1, value: 'đã sửa' },
+          ]),
+        )
+        const result = await JSZip.loadAsync(saved.data)
+        expect(await result.file(untouched)!.async('uint8array')).toEqual(original)
+        const reopened = await transport.replaceSession({
+          sessionId: wb.sessionId,
+          name,
+          data: saved.data,
+          locale: 'en',
+        })
+        const { cells } = await transport.readRange({
+          sessionId: reopened.sessionId,
+          sheetId: reopened.sheets[0]!.id,
+          range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 },
+        })
+        expect(cells.map((cell) => cell.value)).toEqual([text, 'đã sửa'])
+        await transport.close(reopened.sessionId)
+      },
+    )
+
     it('saves distinct underline variants on rich runs and reads them back', async () => {
       const { transport } = await engine()
       const name = 'Rich.xlsx'

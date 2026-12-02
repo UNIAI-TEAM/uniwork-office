@@ -37,7 +37,7 @@ import {
 import { allowsAutomaticWorkbookRecovery } from '../../../../apps/sheets/src/main/recovery-policy'
 import { queriesFromManifest } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-connections'
 import { parsePivotDefinition } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-pivot'
-import { normalizeOoxmlPartPrefix } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
+import { decodeOoxmlPart } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
 import { parseSlicerState } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-slicer'
 import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-package-io'
 import type { EngineChannel, EngineResponse } from './channel'
@@ -433,7 +433,7 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
         if (!entry) throw new Error(`Workbook is missing ${name}.`)
         const bytes = await archive.readFile(entry.path)
         await archive.remove(entry.path).catch(() => {})
-        return new TextDecoder().decode(bytes)
+        return decodeOoxmlPart(bytes)
       }
       const [pivotXml, cacheXml] = [await text(request.path), await text(request.cachePath)]
       return workbookPivotDefinitionSchema.parse(parsePivotDefinition(pivotXml, cacheXml))
@@ -464,13 +464,12 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
         outputDir,
       })) as { entries: { name: string; path: string }[] }
       const texts = new Map<string, string>()
-      const decoder = new TextDecoder()
       for (const [index, entry] of extracted.entries.entries()) {
         const name = entry.name ?? wanted[index]
         if (name === undefined || !entry.path) continue
         const bytes = await archive.readFile(entry.path)
         await archive.remove(entry.path).catch(() => {})
-        texts.set(name, normalizeOoxmlPartPrefix(decoder.decode(bytes)))
+        texts.set(name, decodeOoxmlPart(bytes))
       }
       await archive.remove(`${outputDir}/.dir`).catch(() => {})
       return workbookSlicerStateResultSchema.parse(
