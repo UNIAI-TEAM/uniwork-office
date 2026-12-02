@@ -103,20 +103,13 @@ if (!WIN_X64_SIDECAR_TARGETS.includes(winX64SidecarTarget)) {
   )
 }
 const winSidecarTarget = winArm64 ? 'aarch64-pc-windows-msvc' : winX64SidecarTarget
-// Where the release pipeline puts the sidecar: an explicit cross-compilation
-// triple (CI builds it that way). A Windows contributor's plain
-// `npm run build:all` instead leaves it in cargo's host-native target/release
-// (MSVC, statically linked per native/xlsx-engine/.cargo/config.toml), so that
-// output is accepted too — but only when the host arch really matches the
-// packaged one: an x64 host build must never be shipped inside an arm64
-// installer, which has to come from a cross build.
-function windowsBinary(crate, name) {
+// Prefer an explicitly targeted Cargo build. A native target/release binary is only a
+// candidate when the build host matches both the OS and CPU that will run it.
+function cargoBinary(crate, name, platform, arch, triple) {
   const base = `../sheets/native/${crate}/target`
   const candidates = [
-    `${base}/${winSidecarTarget}/release/${name}`,
-    ...(process.platform === 'win32' && (process.arch === 'arm64') === winArm64
-      ? [`${base}/release/${name}`]
-      : []),
+    `${base}/${triple}/release/${name}`,
+    ...(process.platform === platform && process.arch === arch ? [`${base}/release/${name}`] : []),
   ]
   return {
     from: candidates.find((path) => existsSync(join(__dirname, path))) ?? candidates[0],
@@ -124,9 +117,45 @@ function windowsBinary(crate, name) {
   }
 }
 const windowsSheetBinaries = [
-  windowsBinary('xlsx-engine', 'xlsx-sidecar.exe'),
-  windowsBinary('win-clipboard-helper', 'win-clipboard-helper.exe'),
+  cargoBinary('xlsx-engine', 'xlsx-sidecar.exe', 'win32', winArch, winSidecarTarget),
+  cargoBinary(
+    'win-clipboard-helper',
+    'win-clipboard-helper.exe',
+    'win32',
+    winArch,
+    winSidecarTarget,
+  ),
 ]
+const linuxArch = process.env.GENOFFICE_LINUX_ARM64 === '1' ? 'arm64' : 'x64'
+const linuxSidecar = cargoBinary(
+  'xlsx-engine',
+  'xlsx-sidecar',
+  'linux',
+  linuxArch,
+  linuxArch === 'arm64' ? 'aarch64-unknown-linux-gnu' : 'x86_64-unknown-linux-gnu',
+)
+
+function assertLinuxSidecar(arch) {
+  if (arch !== linuxArch)
+    throw new Error(
+      `Linux package architecture is ${arch}, but the configured Sheets target is ${linuxArch}. Set GENOFFICE_LINUX_ARM64=1 for ARM64.`,
+    )
+  const path = join(__dirname, linuxSidecar.from)
+  // ELF64, little endian, with the e_machine for x86-64 or AArch64. Merely
+  // finding the file is not enough: a stale native build can be for the other CPU.
+  const elf = readFileSync(path)
+  if (
+    elf.length < 64 ||
+    elf.readUInt32BE(0) !== 0x7f454c46 ||
+    elf[4] !== 2 ||
+    elf[5] !== 1 ||
+    elf.readUInt16LE(18) !== (arch === 'arm64' ? 183 : 62)
+  ) {
+    throw new Error(
+      `Expected a Linux ${arch} xlsx-sidecar at ${path}; rebuild it for the package architecture.`,
+    )
+  }
+}
 
 // Shipped next to THIRD-PARTY-NOTICES.txt (see extraResources)
 const LEGAL_FILES = ['LICENSE', 'NOTICE', 'MODIFICATIONS', 'LICENSE-UNICODE.txt']
@@ -213,17 +242,21 @@ function ensurePlatformHelpers() {
 // manifest / binary-closure / template-profile validation before electron-builder
 // copies extraResources into the app bundle.
 const ARCH_BY_ID = { 0: 'ia32', 1: 'x64', 2: 'armv7l', 3: 'arm64', 4: 'universal' }
+function packageArch({ arch, electronPlatformName }) {
+  if (typeof arch === 'number') return ARCH_BY_ID[arch]
+  return (
+    arch ||
+    (electronPlatformName === 'win32'
+      ? winArch
+      : electronPlatformName === 'linux'
+        ? linuxArch
+        : process.arch)
+  )
+}
+
 async function ensureBundledLibreOffice(context) {
   const platform = context.electronPlatformName
-  const rawArch = context.arch
-  const arch =
-    typeof rawArch === 'number'
-      ? ARCH_BY_ID[rawArch] || process.arch
-      : typeof rawArch === 'string' && rawArch
-        ? rawArch
-        : platform === 'win32'
-          ? winArch
-          : process.arch
+  const arch = packageArch(context)
   const target = `${platform}-${arch}`
   const packDir = getTargetPackDir(target, { manifest: loManifest })
   if (!existsSync(join(packDir, '.ready.json')) || !isPackValid(packDir, target, loManifest)) {
@@ -879,22 +912,18 @@ const config = {
       },
     ],
   },
-  // Unlike win (which cross-compiles the sidecar to an explicit target
-  // triple), linux takes it from cargo's host-native target/release/ — the
-  // same source mac uses. So no `arch` is pinned here: electron-builder
-  // defaults to the build host's architecture, which is the only one the
-  // sidecar was actually built for. Packaging arm64 on an x64 host, or the
-  // reverse, needs a matching `cargo build --target` first.
   linux: {
+    // The release feeds are x64-only until ARM64 joins the distribution matrix.
+    ...(linuxArch === 'arm64' ? { publish: null } : {}),
     // AppImage (self-contained, any distro) + deb (apt install, pulls in the
     // GTK/NSS runtime deps) + rpm (dnf/zypper install on Fedora / RHEL /
     // openSUSE). Plain local packaging keeps electron-builder's AppImage name
     // (UniWork Office-<v>.AppImage) and the deb / rpm names below; dev / beta
     // release builds rename all of them (release block at the end).
     target: [
-      { target: 'AppImage', arch: ['x64'] },
-      { target: 'deb', arch: ['x64'] },
-      { target: 'rpm', arch: ['x64'] },
+      { target: 'AppImage', arch: [linuxArch] },
+      { target: 'deb', arch: [linuxArch] },
+      { target: 'rpm', arch: [linuxArch] },
     ],
     // deb / rpm control metadata from legal.json: Maintainer is "<company>
     // <email>", Vendor the company. Homepage comes from extraMetadata.homepage
@@ -924,10 +953,7 @@ const config = {
     // compares case-sensitively, so the taskbar shows an unlinked window.
     syncDesktopName: true,
     extraResources: [
-      {
-        from: '../sheets/native/xlsx-engine/target/release/xlsx-sidecar',
-        to: 'native/xlsx-sidecar',
-      },
+      linuxSidecar,
       // public key of the signed apt repository; the deb postinst installs it
       // under /usr/share/keyrings (build/linux-after-install.sh)
       {
@@ -986,6 +1012,7 @@ const config = {
     allowToChangeInstallationDirectory: true,
   },
   beforePack: async (context) => {
+    if (context.electronPlatformName === 'linux') assertLinuxSidecar(packageArch(context))
     writeDeploymentDefaults()
     writeAptSources()
     ensurePlatformHelpers()
@@ -1072,7 +1099,8 @@ const RELEASE_SIGNING_ENV = [
   'APPLE_KEYCHAIN_PROFILE',
 ]
 const releaseChannel = process.env.UNIWORK_RELEASE_CHANNEL
-const aptSourceEnabled = Boolean(releaseChannel) && process.env.UNIWORK_APT_SOURCE === 'true'
+const aptSourceEnabled =
+  Boolean(releaseChannel) && linuxArch === 'x64' && process.env.UNIWORK_APT_SOURCE === 'true'
 if (releaseChannel) {
   if (!RELEASE_CHANNELS.includes(releaseChannel)) {
     throw new Error(
@@ -1117,13 +1145,11 @@ if (releaseChannel) {
     config.mac.notarize = false
     config.dmg.sign = false
   }
-  // Linux names carry no unsigned label: the apt repository is GPG-signed, so
-  // Linux is not presented as unsigned. x64 is spelled out: ${arch} expands to amd64 (deb) / x86_64 (AppImage), and the
-  // linux targets are x64-only. The rpm is not released: the download server
-  // has no rpm platform key.
+  // Each CPU gets its own filenames; keep the existing x64 download URLs and release targets.
   config.linux.target = config.linux.target.filter((entry) => entry.target !== 'rpm')
-  config.appImage = { artifactName: 'UniWork-Office_${version}_linux_x64.${ext}' }
-  config.deb.artifactName = 'UniWork-Office_${version}_linux_x64.${ext}'
+  const linuxName = 'UniWork-Office_${version}_linux_' + linuxArch + '.${ext}'
+  config.appImage = { artifactName: linuxName }
+  config.deb.artifactName = linuxName
   // With UNIWORK_APT_SOURCE=true release debs also ship the apt source for
   // their channel; the postinst installs it, so `apt upgrade` delivers the next
   // build. Without it (repository not live yet) and in local builds the deb

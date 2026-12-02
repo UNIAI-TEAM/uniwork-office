@@ -13,6 +13,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { elf64Header } from './fixtures/elf-header'
 
 const require = createRequire(import.meta.url)
 const shellRoot = resolve(import.meta.dirname, '..')
@@ -80,14 +81,7 @@ function buildSyntheticElf64(neededLibs: string[]): Buffer {
   const totalLen = dynOff + dynBuf.length
 
   const buf = Buffer.alloc(totalLen)
-  // Magic: 0x7f 'E' 'L' 'F', class=2 (64-bit), data=1 (LE), version=1
-  buf[0] = 0x7f
-  buf[1] = 0x45
-  buf[2] = 0x4c
-  buf[3] = 0x46
-  buf[4] = 2
-  buf[5] = 1
-  buf[6] = 1
+  elf64Header().copy(buf)
   buf.writeBigUInt64LE(BigInt(shoff), 40)
   buf.writeUInt16LE(shentsize, 58)
   buf.writeUInt16LE(shnum, 60)
