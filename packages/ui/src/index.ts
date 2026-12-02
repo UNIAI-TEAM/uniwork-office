@@ -50,6 +50,20 @@ export {
 } from './color-picker'
 export { installScreenTips } from './screentip'
 export {
+  SentAttachments,
+  truncateCardName,
+  formatAttachmentSize,
+  AttachmentCardIcon,
+  fileImageIcon,
+  type AiAttachmentLike,
+} from './ai-attachments'
+export {
+  AI_PANEL_WIDTH_DEFAULT,
+  clampAiPanelWidth,
+  loadAiPanelWidth,
+  saveAiPanelWidth,
+} from './ai-panel-width'
+export {
   installPopoverDismiss,
   useDismissablePopover,
   useEscapeToClose,

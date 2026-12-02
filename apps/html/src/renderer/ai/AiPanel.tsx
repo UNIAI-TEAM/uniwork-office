@@ -11,6 +11,15 @@ import {
   composerNoteFor,
   useOverlayDock,
 } from '@genoffice/ui'
+import {
+  AI_PANEL_WIDTH_DEFAULT,
+  clampAiPanelWidth,
+  formatAttachmentSize,
+  AttachmentCardIcon,
+  fileImageIcon,
+  loadAiPanelWidth,
+  saveAiPanelWidth,
+} from '@genoffice/ui'
 import { useEffect, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
@@ -72,13 +81,6 @@ import sendEnterOn from '../assets/send-enter-on.png'
 import sendEnterOff from '../assets/send-enter-off.png'
 import sendStop from '../assets/send-stop.png'
 import attachIcon from '../assets/attach-icon.png'
-import fileDocumentIcon from '../assets/file-document.png'
-import fileExcelIcon from '../assets/file-excel.png'
-import fileGeneralIcon from '../assets/file-general.png'
-import fileImageIcon from '../assets/file-image.png'
-import filePdfIcon from '../assets/file-pdf.png'
-import filePptIcon from '../assets/file-ppt.png'
-import fileWordIcon from '../assets/file-word.png'
 import { createDocumentSkill } from './html-skill'
 import { createFilesSkill } from './files-skill'
 import { createIntentSkill, type PageIntent } from './intent'
@@ -139,24 +141,7 @@ const PASTE_MIME_EXT: Record<string, string> = {
   'image/gif': 'gif',
   'image/webp': 'webp',
 }
-const ATTACHMENT_CARD_ICONS: Record<string, string> = Object.fromEntries(
-  (
-    [
-      [fileWordIcon, ['doc', 'docx']],
-      [fileExcelIcon, ['xls', 'xlsx', 'xlsm', 'csv', 'tsv']],
-      [filePptIcon, ['ppt', 'pptx']],
-      [filePdfIcon, ['pdf']],
-      [fileImageIcon, ['png', 'jpg', 'jpeg', 'gif', 'webp']],
-    ] as [string, string[]][]
-  ).flatMap(([icon, exts]) => exts.map((ext) => [ext, icon])),
-)
 const MAX_IMAGES_PER_MESSAGE = 20
-
-function formatAttachmentSize(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-    : `${(bytes / 1024).toFixed(2)} KB`
-}
 
 /** composer chips (removable) and the read-only echo on a sent message share one renderer */
 function AttachmentList({
@@ -204,11 +189,7 @@ function AttachmentList({
         ) : (
           <span key={a.path} className="ai-attachment-card" title={a.path}>
             <span className="ai-attachment-card-icon">
-              <img
-                src={ATTACHMENT_CARD_ICONS[a.ext] ?? fileDocumentIcon ?? fileGeneralIcon}
-                alt=""
-                aria-hidden
-              />
+              <AttachmentCardIcon ext={a.ext} />
             </span>
             <span className="ai-attachment-card-meta">
               <span className="ai-attachment-card-name">{a.name}</span>
@@ -223,26 +204,8 @@ function AttachmentList({
 }
 
 const PANEL_WIDTH_KEY = 'html-ai-panel-width'
-const PANEL_WIDTH_DEFAULT = 360
-const PANEL_WIDTH_MIN = 280
 const MAX_SNAPSHOTS = 20
 const TOOL_OUTPUT_MAX_CHARS = 2000
-
-function clampPanelWidth(w: number): number {
-  // The viewport can be transiently tiny (a WebContentsView is 0×0 until the
-  // shell lays it out), so never let the ceiling drop below the minimum
-  const max = Math.max(PANEL_WIDTH_MIN, Math.min(720, Math.round(window.innerWidth * 0.6)))
-  return Math.min(Math.max(w, PANEL_WIDTH_MIN), max)
-}
-
-function loadPanelWidth(): number {
-  const saved = Number(localStorage.getItem(PANEL_WIDTH_KEY))
-  // static bounds only — clamping against the window here would bake a
-  // transiently small viewport into the restored preference
-  return Number.isFinite(saved) && saved > 0
-    ? Math.min(Math.max(saved, PANEL_WIDTH_MIN), 720)
-    : PANEL_WIDTH_DEFAULT
-}
 
 interface ToolActivity {
   name: string
@@ -591,8 +554,8 @@ export function AiPanel({
   // preferred = the user's chosen width (the only value persisted); panelWidth =
   // what fits the current window. Deriving the display width from the preference
   // means a transiently small window never permanently shrinks the panel.
-  const preferredWidthRef = useRef(loadPanelWidth())
-  const [panelWidth, setPanelWidth] = useState(() => clampPanelWidth(preferredWidthRef.current))
+  const preferredWidthRef = useRef(loadAiPanelWidth(PANEL_WIDTH_KEY) ?? AI_PANEL_WIDTH_DEFAULT)
+  const [panelWidth, setPanelWidth] = useState(() => clampAiPanelWidth(preferredWidthRef.current))
   const [resizing, setResizing] = useState(false)
   const asideRef = useRef<HTMLElement>(null)
   // under 900 px the dock overlays the document: modal dialog, composer focus, Esc, focus return
@@ -1317,7 +1280,7 @@ export function AiPanel({
   // Re-derive the display width on window resize (max is 60% of the window);
   // growing the window back restores the preferred width
   useEffect(() => {
-    const onResize = (): void => setPanelWidth(clampPanelWidth(preferredWidthRef.current))
+    const onResize = (): void => setPanelWidth(clampAiPanelWidth(preferredWidthRef.current))
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -1333,7 +1296,7 @@ export function AiPanel({
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     const onMove = (ev: PointerEvent): void => {
-      const w = clampPanelWidth(aiPanelWidthAtPointer(ev.clientX))
+      const w = clampAiPanelWidth(aiPanelWidthAtPointer(ev.clientX))
       preferredWidthRef.current = w
       setPanelWidth(w)
     }
@@ -1349,7 +1312,7 @@ export function AiPanel({
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       setResizing(false)
-      localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(preferredWidthRef.current)))
+      saveAiPanelWidth(PANEL_WIDTH_KEY, preferredWidthRef.current)
     }
     resizeCleanupRef.current = cleanup
     window.addEventListener('pointermove', onMove)

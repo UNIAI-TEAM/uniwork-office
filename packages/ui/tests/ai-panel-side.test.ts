@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { clampAiPanelWidth, loadAiPanelWidth, saveAiPanelWidth } from '../src/ai-panel-width'
 import {
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
@@ -30,6 +31,16 @@ beforeAll(() => {
 afterEach(() => {
   applyAiPanelPrefs({})
   vi.unstubAllGlobals()
+})
+
+it('restores the preferred width after a narrow tab grows without changing other editors', () => {
+  saveAiPanelWidth('docs-ai-panel-width', 610)
+  saveAiPanelWidth('pdf-ai-panel-width', 420)
+  vi.stubGlobal('innerWidth', 0)
+  expect(clampAiPanelWidth(loadAiPanelWidth('docs-ai-panel-width')!)).toBe(280)
+  vi.stubGlobal('innerWidth', 1400)
+  expect(clampAiPanelWidth(loadAiPanelWidth('docs-ai-panel-width')!)).toBe(610)
+  expect(loadAiPanelWidth('pdf-ai-panel-width')).toBe(420)
 })
 
 describe('AI panel side in the renderer', () => {
