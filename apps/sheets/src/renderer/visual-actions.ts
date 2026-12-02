@@ -9,7 +9,13 @@ import {
   recommendCharts,
   type ChartRecommendations,
 } from '@genoffice/xlsx-gateway/domain/chart-recommend'
-import { buildChartVisual, chartDataFromValues } from '@genoffice/xlsx-gateway/domain/chart-visual'
+import {
+  assembleChartGrid,
+  buildChartVisual,
+  chartDataFromValues,
+  chartReadPlan,
+  type ChartGridValue,
+} from '@genoffice/xlsx-gateway/domain/chart-visual'
 import type { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
 import { buildPivotChartData } from '@genoffice/xlsx-gateway/domain/pivot-chart'
 import type {
@@ -611,7 +617,11 @@ export async function insertAiChartVisual(
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const target = workbook?.getSheetBySheetId(op.sheetId)
   if (!workbook || !target) throw new Error(`Unknown sheet: ${op.sheetId}`)
-  const values = await readChartGridValues(state, runtime, op.sheetId, op.dataRange)
+  const reads = chartReadPlan(op.dataRange, op.columns)
+  const grids: ChartGridValue[][][] = []
+  for (const { range } of reads)
+    grids.push(await readChartGridValues(state, runtime, op.sheetId, range))
+  const values = assembleChartGrid(reads, grids)
   const visual: WorkbookVisualObject = buildChartVisual({
     id: `added-chart-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,
     sheetId: op.sheetId,

@@ -17,6 +17,9 @@ import {
 } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   CHART_EDIT_TYPES,
+  assembleChartGrid,
+  chartReadPlan,
+  chartCellLimitError,
   chartDataFromColumns,
   chartDataFromValues,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
@@ -285,9 +288,8 @@ export function proposeOperations(
           }
           if (operation.op === 'add_chart') {
             const bounds = parseRange(operation.dataRange)
-            if (rangeCellCount(bounds) > 2000) {
-              return { ok: false, error: 'add_chart dataRange covers more than 2000 cells.' }
-            }
+            const limit = chartCellLimitError(bounds, operation.columns)
+            if (limit) return { ok: false, error: limit }
             // Named columns are geometry the plan can fully settle without
             // values: each letter must land inside the range (the schema
             // already guarantees ≥2 distinct letter shapes).
@@ -326,17 +328,23 @@ export function proposeOperations(
             if (rangeLoaded && !writtenThisBatch) {
               const maxRow = targetSheet.getMaxRows() - 1
               const maxCol = targetSheet.getMaxColumns() - 1
-              const values =
-                bounds.startRow <= maxRow && bounds.startColumn <= maxCol
-                  ? (targetSheet
-                      .getRange(
-                        bounds.startRow,
-                        bounds.startColumn,
-                        Math.min(bounds.endRow, maxRow) - bounds.startRow + 1,
-                        Math.min(bounds.endColumn, maxCol) - bounds.startColumn + 1,
-                      )
-                      .getRawValues() as (string | number | boolean | null | undefined)[][])
-                  : []
+              const reads = chartReadPlan(operation.dataRange, operation.columns)
+              const values = assembleChartGrid(
+                reads,
+                reads.map(({ range }) => {
+                  const r = parseRange(range)
+                  return r.startRow <= maxRow && r.startColumn <= maxCol
+                    ? (targetSheet
+                        .getRange(
+                          r.startRow,
+                          r.startColumn,
+                          Math.min(r.endRow, maxRow) - r.startRow + 1,
+                          Math.min(r.endColumn, maxCol) - r.startColumn + 1,
+                        )
+                        .getRawValues() as (string | number | boolean | null | undefined)[][])
+                    : []
+                }),
+              )
               if (operation.columns) {
                 // The named-columns probe refuses a named column with no
                 // numbers outright. Geometry errors cannot fire here — the
