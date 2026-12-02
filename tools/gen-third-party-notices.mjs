@@ -180,11 +180,16 @@ function closure(seed) {
   return { resolved: [...seen].filter(([, v]) => v !== null), missing }
 }
 
-function noticeText(dir) {
+function noticeText(dir, name) {
+  const extra =
+    name === '@rhwp/core'
+      ? readFileSync(join(ROOT, 'tools/notices/rhwp-core.txt'), 'utf8').trim()
+      : ''
   for (const f of ['NOTICE', 'NOTICE.txt', 'NOTICE.md']) {
-    if (existsSync(join(dir, f))) return readFileSync(join(dir, f), 'utf8').trim()
+    if (existsSync(join(dir, f)))
+      return [readFileSync(join(dir, f), 'utf8').trim(), extra].filter(Boolean).join('\n\n')
   }
-  return null
+  return extra || null
 }
 
 function spdxOf(name, pkg) {
@@ -260,7 +265,7 @@ for (const [name, { dir, pkg }] of resolved) {
     const repo = repoOf(pkg)
     out += `Licensed under ${spdxOf(name, pkg)}.${repo ? `\n${repo}` : ''}\n`
   }
-  const notice = noticeText(dir)
+  const notice = noticeText(dir, name)
   if (notice) out += `\nNOTICE:\n${notice}\n`
 }
 

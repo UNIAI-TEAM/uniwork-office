@@ -4,6 +4,8 @@ import { PdfLoadError } from '@genoffice/pdf2docx'
 import { flagBool, flagString, type ParsedArgs } from '../args'
 import { csvToXlsx, sheetNameFromStem } from '../formats/csv'
 import { convertLegacyDoc } from '../formats/legacy-doc'
+import { convertHwp } from '../formats/hwp'
+import { openSync, closeSync, fstatSync, readSync } from 'node:fs'
 import { convertLegacyPpt } from '../formats/legacy-ppt'
 import { convertOdp, convertOdt } from '../formats/odf'
 import { convertPdf, type PdfTarget } from '../formats/pdf'
@@ -20,6 +22,8 @@ const NODE_ROUTES: Record<string, readonly string[]> = {
   pdf: ['docx', 'pptx', 'xlsx'],
   csv: ['xlsx'],
   doc: ['docx'],
+  hwp: ['docx'],
+  hwpx: ['docx'],
   dot: ['docx'],
   ppt: ['pptx'],
   xls: ['xlsx'],
@@ -111,7 +115,12 @@ export const convertCommand: CommandDef = {
     }
     const outFlag = flagString(args, 'out')
     if (
-      (from === 'odt' || from === 'ott' || from === 'odp' || from === 'otp') &&
+      (from === 'odt' ||
+        from === 'ott' ||
+        from === 'odp' ||
+        from === 'otp' ||
+        from === 'hwp' ||
+        from === 'hwpx') &&
       outFlag &&
       extension(outFlag) !== to
     ) {
@@ -177,6 +186,27 @@ async function run(
   ctx: CommandContext,
 ): Promise<Produced> {
   const password = flagString(args, 'password')
+  if (from === 'hwp' || from === 'hwpx') {
+    const fd = openSync(input, 'r')
+    try {
+      const info = fstatSync(fd)
+      if (!info.isFile() || info.size > 200 * 1024 * 1024)
+        throw new CliError(
+          EXIT.conversion,
+          'Hancom input must be a regular file of at most 200 MiB.',
+          { reason: 'input-too-large' },
+        )
+      const bytes = Buffer.allocUnsafe(info.size)
+      for (let offset = 0; offset < bytes.length;) {
+        const n = readSync(fd, bytes, offset, bytes.length - offset, offset)
+        if (!n) throw new CliError(EXIT.file, 'Hancom file changed while reading.')
+        offset += n
+      }
+      return convertHwp(bytes)
+    } finally {
+      closeSync(fd)
+    }
+  }
   const viaApp = appTarget(from, to)
   if (viaApp) {
     const r = await exportViaApp(input, viaApp, output, { env: ctx.env, log: ctx.log })

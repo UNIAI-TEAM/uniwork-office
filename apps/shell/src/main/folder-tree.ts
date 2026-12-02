@@ -33,6 +33,8 @@ export const TREE_FILE_EXTENSIONS: ReadonlySet<string> = new Set([
   'doc',
   'odt',
   'ott',
+  'hwp',
+  'hwpx',
   'xlsx',
   'xlsm',
   'xls',

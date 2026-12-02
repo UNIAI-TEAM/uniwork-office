@@ -11,7 +11,7 @@
 import { parentPort } from 'node:worker_threads'
 import { convertOdpToPptx, convertOdtToDocx, OdfConvertError } from '@genoffice/odf2ooxml'
 
-export type OdfWorkerKind = 'odt' | 'odp'
+export type OdfWorkerKind = 'odt' | 'odp' | 'hwp'
 
 export interface OdfWorkerRequest {
   readonly kind: OdfWorkerKind
@@ -26,7 +26,7 @@ export interface OdfWorkerDroppedItem {
 export type OdfWorkerResponse =
   | {
       readonly ok: true
-      readonly kind: 'odt'
+      readonly kind: 'odt' | 'hwp'
       readonly bytes: Uint8Array
       readonly blocks: number
       readonly dropped: OdfWorkerDroppedItem[]
@@ -56,6 +56,17 @@ export async function runOdfWorkerRequest(req: OdfWorkerRequest): Promise<OdfWor
       req.bytes instanceof Uint8Array
         ? new Uint8Array(req.bytes.buffer, req.bytes.byteOffset, req.bytes.byteLength)
         : new Uint8Array(req.bytes)
+    if (req.kind === 'hwp') {
+      const { convertHwpToDocx } = await import('@genoffice/hwp2docx')
+      const converted = await convertHwpToDocx(input)
+      return {
+        ok: true,
+        kind: 'hwp',
+        bytes: converted.docx,
+        blocks: converted.blocks,
+        dropped: converted.dropped,
+      }
+    }
     if (req.kind === 'odt') {
       const converted = await convertOdtToDocx(input)
       return {
@@ -109,7 +120,12 @@ export function attachOdfFallbackWorker(port: OdfWorkerPort): void {
   let handled = false
   port.on('message', (req: OdfWorkerRequest) => {
     if (handled) return
-    if (!req || typeof req !== 'object' || (req.kind !== 'odt' && req.kind !== 'odp')) return
+    if (
+      !req ||
+      typeof req !== 'object' ||
+      (req.kind !== 'odt' && req.kind !== 'odp' && req.kind !== 'hwp')
+    )
+      return
     handled = true
     void runOdfWorkerRequest(req).then((res) => {
       port.postMessage(res)

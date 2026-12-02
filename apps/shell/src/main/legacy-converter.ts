@@ -9,6 +9,11 @@ import { killProcessTree, type KillProcessTreeDeps } from './pdf-convert/convert
 
 export type OdfSourceFormat = 'odt' | 'ott' | 'ods' | 'ots' | 'odp' | 'otp'
 export type LegacySourceFormat = 'doc' | 'xls' | 'ppt' | OdfSourceFormat
+export type LocalImportFormat = LegacySourceFormat | 'hwp' | 'hwpx'
+export function localImportFormatForPath(path: string): LocalImportFormat | null {
+  const ext = extname(path).slice(1).toLowerCase()
+  return ext === 'hwp' || ext === 'hwpx' ? ext : legacyFormatForPath(path)
+}
 export type LegacyTargetFormat = 'docx' | 'xlsx' | 'pptx'
 
 const ODF_SOURCE_FORMATS: Readonly<Record<string, true>> = {
@@ -29,13 +34,13 @@ export type LegacyConvertErrorCode =
 
 export class LegacyConvertError extends Error {
   readonly code: LegacyConvertErrorCode
-  readonly format?: LegacySourceFormat
+  readonly format?: LocalImportFormat
   readonly detail?: string
 
   constructor(
     code: LegacyConvertErrorCode,
     message: string,
-    opts?: { format?: LegacySourceFormat; detail?: string; cause?: unknown },
+    opts?: { format?: LocalImportFormat; detail?: string; cause?: unknown },
   ) {
     super(message, opts?.cause !== undefined ? { cause: opts.cause } : undefined)
     this.name = 'LegacyConvertError'
@@ -1706,7 +1711,7 @@ async function runSingleSofficeJob(opts: {
  */
 export async function readLegacyInput(
   path: string,
-  format: LegacySourceFormat,
+  format: LocalImportFormat,
 ): Promise<Uint8Array> {
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {

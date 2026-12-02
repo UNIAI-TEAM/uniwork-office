@@ -17,7 +17,7 @@ export const DROP_OPEN_CHANNEL = 'app:open-dropped-files'
 /** Extensions routed by apps/shell routeDocumentPath — keep in sync there and
  *  with OPEN_DIALOG_EXTENSIONS / OPEN_LOCAL_EXTENSIONS on the home screen. */
 export const OPENABLE_DOC_RE =
-  /\.(docx|doc|odt|ott|xlsx|xlsm|xls|csv|tsv|ods|ots|pptx|ppt|odp|otp|pdf|md|markdown|html|htm)$/i
+  /\.(docx|doc|odt|ott|hwp|hwpx|xlsx|xlsm|xls|csv|tsv|ods|ots|pptx|ppt|odp|otp|pdf|md|markdown|html|htm)$/i
 
 /** Recognized-but-unsupported formats: kept in the sent payload so the shell
  *  can show its "not supported" dialog instead of dropping them silently.

@@ -7,6 +7,8 @@ import { createI18n, defineStrings } from '@genoffice/i18n'
  */
 const legacyOpenStrings = defineStrings({
   zh: {
+    legacyHwpDetail:
+      'UniWork Office 只编辑 .docx，不编辑 HWP。正文、表格、图片、页眉和页脚会转换过来；公式、脚注和嵌入对象不会转换，自动编号会变成普通文本。原文件不会被修改，转换出的 .docx 是一份独立副本，之后的保存都写入它。',
     legacyConvertingMsg: '正在转换“{name}”…',
     legacyConvertingDetail: '正在把旧版 Office 文件转换为可编辑的新格式，原文件不会被修改。',
     legacyOdfDetail: '正在把 OpenDocument 文件转换为可编辑的新格式，原文件不会被修改。',
@@ -39,6 +41,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: '其他项目（{count}）',
   } satisfies Record<string, string>,
   en: {
+    legacyHwpDetail:
+      'UniWork Office edits .docx, not HWP. Body text, tables, images, headers and footers carry over; equations, footnotes and embedded objects are not converted, and automatic numbering becomes plain text. The original file is never changed; the converted .docx is a separate copy that later saves write to.',
     legacyConvertingMsg: 'Converting “{name}”…',
     legacyConvertingDetail:
       'The older Office file is being converted so you can edit it here. The original file is not changed.',
@@ -77,6 +81,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'other items ({count})',
   },
   vi: {
+    legacyHwpDetail:
+      'UniWork Office chỉnh sửa .docx chứ không chỉnh sửa HWP. Nội dung, bảng, hình ảnh, đầu trang và chân trang được chuyển đổi; công thức, chú thích cuối trang và đối tượng nhúng không được chuyển đổi, còn đánh số tự động trở thành văn bản thường. Tệp gốc không bao giờ bị sửa; bản .docx sau chuyển đổi là một bản sao độc lập để tiếp tục chỉnh sửa và lưu.',
     legacyConvertingMsg: 'Đang chuyển đổi “{name}”…',
     legacyConvertingDetail:
       'Tệp Office đời cũ đang được chuyển đổi để bạn chỉnh sửa tại đây. Tệp gốc không bị thay đổi.',
@@ -115,6 +121,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'mục khác ({count})',
   },
   ja: {
+    legacyHwpDetail:
+      'UniWork Office は HWP ではなく .docx を編集します。本文・表・画像・ヘッダー・フッターは変換されますが、数式・脚注・埋め込みオブジェクトは変換されず、自動番号は通常のテキストになります。元のファイルは変更されず、変換後の .docx は独立したコピーとして以後の保存先になります。',
     legacyConvertingMsg: '「{name}」を変換しています…',
     legacyConvertingDetail:
       '古い形式の Office ファイルを編集できる形式に変換しています。元のファイルは変更されません。',
@@ -153,6 +161,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'その他の項目（{count}）',
   },
   ko: {
+    legacyHwpDetail:
+      'UniWork Office은 HWP가 아니라 .docx를 편집합니다. 본문, 표, 그림, 머리말, 꼬리말은 변환되지만 수식, 각주, 삽입 개체는 변환되지 않으며 자동 번호는 일반 텍스트로 바뀝니다. 원본 파일은 변경되지 않으며, 변환된 .docx는 이후 저장이 기록되는 독립적인 사본입니다.',
     legacyConvertingMsg: '“{name}” 변환 중…',
     legacyConvertingDetail:
       '이전 형식의 Office 파일을 편집할 수 있도록 변환하고 있습니다. 원본 파일은 변경되지 않습니다.',
@@ -190,6 +200,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: '기타 항목({count})',
   },
   fr: {
+    legacyHwpDetail:
+      'UniWork Office modifie des .docx, pas des fichiers HWP. Le texte, les tableaux, les images, les en-têtes et les pieds de page sont convertis ; les équations, les notes de bas de page et les objets incorporés ne le sont pas, et la numérotation automatique devient du texte simple. Le fichier d’origine n’est jamais modifié ; le .docx converti est une copie distincte où s’effectuent les enregistrements suivants.',
     legacyConvertingMsg: 'Conversion de « {name} »…',
     legacyConvertingDetail:
       'Ce fichier Office ancien format est converti pour pouvoir être modifié ici. Le fichier d’origine n’est pas modifié.',
@@ -228,6 +240,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'autres éléments ({count})',
   },
   de: {
+    legacyHwpDetail:
+      'UniWork Office bearbeitet .docx, nicht HWP. Text, Tabellen, Bilder sowie Kopf- und Fußzeilen werden übernommen; Formeln, Fußnoten und eingebettete Objekte werden nicht konvertiert, und automatische Nummerierung wird zu normalem Text. Die Originaldatei bleibt unverändert; die konvertierte .docx-Kopie ist eigenständig, und spätere Speicherungen landen in ihr.',
     legacyConvertingMsg: '„{name}“ wird konvertiert…',
     legacyConvertingDetail:
       'Die ältere Office-Datei wird konvertiert, damit Sie sie hier bearbeiten können. Die Originaldatei bleibt unverändert.',
@@ -266,6 +280,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'weitere Elemente ({count})',
   },
   es: {
+    legacyHwpDetail:
+      'UniWork Office edita .docx, no HWP. El texto, las tablas, las imágenes, los encabezados y los pies de página se convierten; las ecuaciones, las notas al pie y los objetos incrustados no, y la numeración automática pasa a ser texto normal. El archivo original nunca se modifica; el .docx convertido es una copia independiente en la que se guardan los cambios posteriores.',
     legacyConvertingMsg: 'Convirtiendo «{name}»…',
     legacyConvertingDetail:
       'Se está convirtiendo el archivo de Office antiguo para que pueda editarlo aquí. El archivo original no se modifica.',
@@ -304,6 +320,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'otros elementos ({count})',
   },
   th: {
+    legacyHwpDetail:
+      'UniWork Office แก้ไข .docx ไม่ใช่ HWP ข้อความ ตาราง รูปภาพ หัวกระดาษ และท้ายกระดาษจะถูกแปลง ส่วนสมการ เชิงอรรถ และวัตถุที่ฝังไว้จะไม่ถูกแปลง และลำดับเลขอัตโนมัติจะกลายเป็นข้อความธรรมดา ไฟล์ต้นทางจะไม่ถูกแก้ไข และไฟล์ .docx ที่แปลงแล้วเป็นสำเนาแยกต่างหากที่การบันทึกครั้งต่อไปจะเขียนลง',
     legacyConvertingMsg: 'กำลังแปลง “{name}”…',
     legacyConvertingDetail:
       'กำลังแปลงไฟล์ Office รุ่นเก่าเพื่อให้แก้ไขที่นี่ได้ ไฟล์ต้นฉบับจะไม่ถูกเปลี่ยนแปลง',
@@ -341,6 +359,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'รายการอื่น ({count})',
   },
   id: {
+    legacyHwpDetail:
+      'UniWork Office mengedit .docx, bukan HWP. Teks isi, tabel, gambar, header, dan footer ikut dikonversi; persamaan, catatan kaki, dan objek tersemat tidak dikonversi, dan penomoran otomatis menjadi teks biasa. File asli tidak pernah diubah; salinan .docx hasil konversi berdiri sendiri dan penyimpanan berikutnya ditulis ke sana.',
     legacyConvertingMsg: 'Mengonversi “{name}”…',
     legacyConvertingDetail:
       'File Office lama sedang dikonversi agar dapat diedit di sini. File asli tidak diubah.',
@@ -379,6 +399,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'item lainnya ({count})',
   },
   ru: {
+    legacyHwpDetail:
+      'UniWork Office редактирует .docx, а не HWP. Текст, таблицы, изображения и колонтитулы переносятся; формулы, сноски и внедрённые объекты не преобразуются, а автоматическая нумерация становится обычным текстом. Исходный файл никогда не изменяется; преобразованный .docx — отдельная копия, в которую записывается дальнейшее сохранение.',
     legacyConvertingMsg: 'Преобразование «{name}»…',
     legacyConvertingDetail:
       'Файл Office старого формата преобразуется, чтобы его можно было редактировать здесь. Исходный файл не изменяется.',
@@ -417,6 +439,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'прочие элементы ({count})',
   },
   ar: {
+    legacyHwpDetail:
+      'يحرّر UniWork Office ملفات ‎.docx ولا يحرّر HWP. يُحوَّل النص والجداول والصور والرؤوس والتذييلات؛ أما المعادلات والحواشي السفلية والكائنات المضمّنة فلا تُحوَّل، ويصبح الترقيم التلقائي نصًا عاديًا. لا يتغيّر الملف الأصلي أبدًا؛ والملف ‎.docx المحوَّل نسخة مستقلة تُكتب فيها عمليات الحفظ اللاحقة.',
     legacyConvertingMsg: 'جارٍ تحويل «{name}»…',
     legacyConvertingDetail:
       'يجري تحويل ملف Office القديم لتتمكن من تحريره هنا. لن يتغير الملف الأصلي.',
@@ -453,6 +477,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'عناصر أخرى ({count})',
   },
   pt: {
+    legacyHwpDetail:
+      'O UniWork Office edita .docx, não HWP. Texto, tabelas, imagens, cabeçalhos e rodapés são convertidos; equações, notas de rodapé e objetos incorporados não são, e a numeração automática vira texto comum. O arquivo original nunca é alterado; o .docx convertido é uma cópia independente em que os salvamentos seguintes são gravados.',
     legacyConvertingMsg: 'Convertendo “{name}”…',
     legacyConvertingDetail:
       'O arquivo Office antigo está sendo convertido para que você possa editá-lo aqui. O arquivo original não é alterado.',
@@ -491,6 +517,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'outros itens ({count})',
   },
   it: {
+    legacyHwpDetail:
+      'UniWork Office modifica .docx, non HWP. Testo, tabelle, immagini, intestazioni e piè di pagina vengono convertiti; equazioni, note a piè di pagina e oggetti incorporati no, e la numerazione automatica diventa testo semplice. Il file originale non viene mai modificato; il .docx convertito è una copia indipendente su cui vengono salvate le modifiche successive.',
     legacyConvertingMsg: 'Conversione di “{name}”…',
     legacyConvertingDetail:
       'Il file Office di vecchio formato viene convertito per poterlo modificare qui. Il file originale non viene modificato.',
@@ -529,6 +557,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'altri elementi ({count})',
   },
   pl: {
+    legacyHwpDetail:
+      'UniWork Office edytuje .docx, a nie HWP. Tekst, tabele, obrazy, nagłówki i stopki są konwertowane; równania, przypisy i obiekty osadzone nie są, a automatyczna numeracja staje się zwykłym tekstem. Plik oryginalny nigdy nie jest zmieniany; skonwertowany .docx to niezależna kopia, do której trafiają kolejne zapisy.',
     legacyConvertingMsg: 'Konwertowanie „{name}”…',
     legacyConvertingDetail:
       'Starszy plik Office jest konwertowany, aby można go było edytować tutaj. Oryginalny plik nie jest zmieniany.',
@@ -567,6 +597,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'inne elementy ({count})',
   },
   cs: {
+    legacyHwpDetail:
+      'UniWork Office upravuje .docx, nikoli HWP. Text, tabulky, obrázky, záhlaví a zápatí se převedou; rovnice, poznámky pod čarou a vložené objekty se nepřevedou a automatické číslování se změní na prostý text. Původní soubor se nikdy nemění; převedený .docx je samostatná kopie, do níž se dalším ukládáním zapisuje.',
     legacyConvertingMsg: 'Převádí se „{name}“…',
     legacyConvertingDetail:
       'Starší soubor Office se převádí, aby jej šlo upravovat zde. Původní soubor se nemění.',
@@ -605,6 +637,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'další položky ({count})',
   },
   nl: {
+    legacyHwpDetail:
+      'UniWork Office bewerkt .docx, niet HWP. Tekst, tabellen, afbeeldingen, kop- en voetteksten worden omgezet; vergelijkingen, voetnoten en ingesloten objecten niet, en automatische nummering wordt gewone tekst. Het oorspronkelijke bestand wordt nooit gewijzigd; de omgezette .docx is een zelfstandige kopie waarin volgende opslaan-acties terechtkomen.',
     legacyConvertingMsg: '“{name}” wordt geconverteerd…',
     legacyConvertingDetail:
       'Het oudere Office-bestand wordt geconverteerd zodat u het hier kunt bewerken. Het originele bestand blijft ongewijzigd.',
@@ -643,6 +677,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'overige onderdelen ({count})',
   },
   ms: {
+    legacyHwpDetail:
+      'UniWork Office menyunting .docx, bukan HWP. Teks kandungan, jadual, imej, pengepala dan pengaki ditukar; persamaan, nota kaki dan objek terbenam tidak ditukar, dan penomboran automatik menjadi teks biasa. Fail asal tidak pernah diubah; salinan .docx yang ditukar ialah salinan berasingan tempat simpanan seterusnya ditulis.',
     legacyConvertingMsg: 'Menukar “{name}”…',
     legacyConvertingDetail:
       'Fail Office lama sedang ditukar supaya anda boleh mengeditnya di sini. Fail asal tidak diubah.',
@@ -681,6 +717,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'item lain ({count})',
   },
   he: {
+    legacyHwpDetail:
+      'UniWork Office עורך קבצי ‎.docx ולא HWP. טקסט, טבלאות, תמונות, כותרות עליונות ותחתונות מומרים; משוואות, הערות שוליים ואובייקטים מוטמעים אינם מומרים, ומספור אוטומטי הופך לטקסט רגיל. קובץ המקור לעולם אינו משתנה; קובץ ה‑.docx שהומר הוא עותק נפרד שאליו נכתבות השמירות הבאות.',
     legacyConvertingMsg: 'ממיר את “{name}”…',
     legacyConvertingDetail:
       'קובץ ה-Office הישן מומר כדי שתוכלו לערוך אותו כאן. קובץ המקור אינו משתנה.',
@@ -716,6 +754,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'פריטים אחרים ({count})',
   },
   hi: {
+    legacyHwpDetail:
+      'UniWork Office .docx संपादित करता है, HWP नहीं। मुख्य पाठ, तालिकाएँ, चित्र, हेडर और फुटर बदल दिए जाते हैं; समीकरण, फुटनोट और एम्बेड किए गए ऑब्जेक्ट नहीं बदले जाते, और स्वचालित क्रमांकन सामान्य पाठ बन जाता है। मूल फ़ाइल कभी नहीं बदलती; बदली हुई .docx एक स्वतंत्र प्रति है जिसमें आगे के सेव लिखे जाते हैं।',
     legacyConvertingMsg: '“{name}” को बदला जा रहा है…',
     legacyConvertingDetail:
       'पुरानी Office फ़ाइल को बदला जा रहा है ताकि आप उसे यहाँ संपादित कर सकें। मूल फ़ाइल में कोई बदलाव नहीं होता।',
@@ -754,6 +794,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'अन्य आइटम ({count})',
   },
   'zh-TW': {
+    legacyHwpDetail:
+      'UniWork Office 只編輯 .docx，不編輯 HWP。內文、表格、圖片、頁首與頁尾會轉換過來；方程式、註腳與內嵌物件不會轉換，自動編號會變成一般文字。原始檔案不會被修改，轉換後的 .docx 是獨立副本，之後的儲存都寫入它。',
     legacyConvertingMsg: '正在轉換「{name}」…',
     legacyConvertingDetail: '正在把舊版 Office 檔案轉換為可編輯的新格式，原始檔案不會被修改。',
     legacyOdfDetail: '正在把 OpenDocument 檔案轉換為可編輯的新格式，原始檔案不會被修改。',

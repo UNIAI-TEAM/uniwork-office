@@ -8,6 +8,8 @@ export const LAUNCHABLE_EXTS = [
   'doc',
   'odt',
   'ott',
+  'hwp',
+  'hwpx',
   'xlsx',
   'xlsm',
   'xls',

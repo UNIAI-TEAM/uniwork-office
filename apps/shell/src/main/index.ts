@@ -401,7 +401,7 @@ import {
   convertLegacyFile,
   disposeLegacyConverter,
   killAllActiveLegacyConversions,
-  legacyFormatForPath,
+  localImportFormatForPath,
 } from './legacy-converter'
 import {
   createCloudLegacyConverter,
@@ -3773,7 +3773,7 @@ function ensureFileIndexer(): FileIndexer | null {
 }
 
 const SEARCH_EXT_FAMILY: Record<string, readonly string[]> = {
-  docx: ['docx', 'doc', 'odt', 'ott'],
+  docx: ['docx', 'doc', 'odt', 'ott', 'hwp', 'hwpx'],
   xlsx: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
   pptx: ['pptx', 'ppt', 'odp', 'otp'],
   md: ['md', 'markdown'],
@@ -4125,7 +4125,7 @@ function createShellWindow(): void {
   // The first save / save-as fires this too, so applyPendingDir also runs here.
   // Editor File > Open picked a legacy or OpenDocument file: route through the shell converter seam
   const openLegacyFromPicker = (path: string) =>
-    legacyFormatForPath(path) !== null && legacyOpener.open(path)
+    localImportFormatForPath(path) !== null && legacyOpener.open(path)
   setDocsLegacyOpenHook(openLegacyFromPicker)
   setSheetsLegacyOpenHook(openLegacyFromPicker)
   setSlidesLegacyOpenHook(openLegacyFromPicker)
@@ -4772,7 +4772,7 @@ function routeDocumentPath(filePath: string): boolean {
   if (focusDetachedByPath(filePath)) return true
   if (!tabManager) return false
   // .doc / .xls / .ppt: converted in the background, then opened as an unsaved .docx / .xlsx / .pptx
-  if (legacyFormatForPath(filePath)) return legacyOpener.open(filePath)
+  if (localImportFormatForPath(filePath)) return legacyOpener.open(filePath)
   if (DOCX_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findDocsTabByPath(filePath)
@@ -5136,8 +5136,12 @@ function registerHomeIpc(): void {
   )
   // UniWork documents (open from UniWork, launch links, Save to UniWork); logic in ./uniwork-docs
   uniworkDocs = createUniworkDocs(guardedIpc, uniworkDocsWiring())
-  guardedIpc.handle(UNIWORK_DOC_CHANNELS.openNote, async (_event,ref) => {
-    try {return await openNativeNote(ref,currentLang)} catch {return false}
+  guardedIpc.handle(UNIWORK_DOC_CHANNELS.openNote, async (_event, ref) => {
+    try {
+      return await openNativeNote(ref, currentLang)
+    } catch {
+      return false
+    }
   })
   powerMonitor.on('resume', () => uniworkDocs?.service.notePowerResume())
   app.on('browser-window-focus', () => uniworkDocs?.service.noteWindowFocus())
@@ -5413,7 +5417,7 @@ function registerHomeIpc(): void {
       title: tm('dlgOpenTitle'),
       filters: [
         { name: tm('filterSupported'), extensions: [...OPEN_DIALOG_EXTENSIONS] },
-        { name: tm('filterWord'), extensions: ['docx', 'doc', 'odt', 'ott'] },
+        { name: tm('filterWord'), extensions: ['docx', 'doc', 'odt', 'ott', 'hwp', 'hwpx'] },
         {
           name: tm('filterExcel'),
           extensions: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],

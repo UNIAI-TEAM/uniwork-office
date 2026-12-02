@@ -59,7 +59,7 @@ export const FORMAT_FAMILIES: readonly FormatFamily[] = [
     label: 'Word document',
     // .odt/.ott open as converted copies and save as .docx, so they are open-only
     // formats: they must not appear in editorSave (the app never writes ODF)
-    editorOpen: ['docx', 'odt', 'ott'],
+    editorOpen: ['docx', 'odt', 'ott', 'hwp', 'hwpx'],
     editorSave: ['docx'],
     editorExport: ['pdf'],
     mcp: { generate: 'docx', save: ['docx'], read: 'docx' },

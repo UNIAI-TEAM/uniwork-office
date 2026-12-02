@@ -4483,11 +4483,11 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:open', async (event) => {
     const result = await openDialog(event, {
       title: tm('dlgOpenDoc'),
-      filters: [{ name: tm('filterWord'), extensions: ['docx', 'odt', 'ott'] }],
+      filters: [{ name: tm('filterWord'), extensions: ['docx', 'odt', 'ott', 'hwp', 'hwpx'] }],
       properties: ['openFile'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
-    if (/\.(odt|ott)$/i.test(result.filePaths[0]) && legacyOpenHook?.(result.filePaths[0]))
+    if (/\.(odt|ott|hwp|hwpx)$/i.test(result.filePaths[0]) && legacyOpenHook?.(result.filePaths[0]))
       return null
     return loadDocx(result.filePaths[0], event.sender.id)
   })

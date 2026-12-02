@@ -11,7 +11,9 @@ export default defineConfig({
   // so externalizing them would break Node ESM resolution at runtime.
   main: {
     plugins: [
-      externalizeDepsPlugin({ exclude: ['@genoffice/odf2ooxml'] }),
+      externalizeDepsPlugin({
+        exclude: ['@genoffice/odf2ooxml', '@genoffice/hwp2docx', '@rhwp/core'],
+      }),
       {
         name: 'local-uninote-renderer',
         generateBundle() {

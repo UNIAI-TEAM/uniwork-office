@@ -289,6 +289,7 @@ function assertModuleTreesPresent() {
     '../html/out',
     '../../packages/cli/dist/genoffice.cjs',
     '../../packages/cli/dist/node_modules/jsdom',
+    '../../packages/cli/dist/node_modules/@rhwp/core/rhwp_bg.wasm',
   ]) {
     if (!existsSync(join(__dirname, rel))) {
       throw new Error(
@@ -681,6 +682,22 @@ const config = {
       rank: 'Alternate',
       icon: 'docx',
       mimeType: 'application/vnd.oasis.opendocument.text',
+    },
+    {
+      ext: 'hwp',
+      name: 'Hancom HWP Document',
+      role: 'Editor',
+      rank: 'Alternate',
+      icon: 'docx',
+      mimeType: 'application/x-hwp',
+    },
+    {
+      ext: 'hwpx',
+      name: 'Hancom HWPX Document',
+      role: 'Editor',
+      rank: 'Alternate',
+      icon: 'docx',
+      mimeType: 'application/hwp+zip',
     },
     {
       ext: 'ott',

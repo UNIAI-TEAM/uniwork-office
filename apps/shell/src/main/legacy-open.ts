@@ -9,13 +9,14 @@ import { forgetConvertedDocument, registerConvertedDocument } from '@genoffice/e
 import {
   isOdfFormat,
   LegacyConvertError,
-  legacyFormatForPath,
+  localImportFormatForPath,
   preflightOdfBytes,
   readLegacyInput,
   suggestedOoxmlPathForLegacy,
   type ConvertLegacyResult,
   type LegacyConvertErrorCode,
   type LegacySourceFormat,
+  type LocalImportFormat,
   type LegacyTargetFormat,
   LEGACY_TARGET_FOR_SOURCE as LEGACY_TARGET,
 } from './legacy-converter'
@@ -63,6 +64,10 @@ export interface OdfFallbackCallOptions {
 }
 
 export interface OdfFallbackEngine {
+  convertHwpToDocx?(
+    bytes: Uint8Array,
+    options?: OdfFallbackCallOptions,
+  ): Promise<{ docx: Uint8Array; dropped: OdfDroppedItem[] }>
   convertOdtToDocx(
     bytes: Uint8Array,
     options?: OdfFallbackCallOptions,
@@ -177,6 +182,7 @@ export function createWorkerOdfFallbackEngine(
 
       try {
         worker = new Worker(workerPath, {
+          workerData: { resourcesPath: process.resourcesPath },
           resourceLimits: { maxOldGenerationSizeMb },
         })
       } catch (err) {
@@ -265,6 +271,12 @@ export function createWorkerOdfFallbackEngine(
   }
 
   return {
+    async convertHwpToDocx(bytes, callOptions) {
+      const res = await runJob('hwp', bytes, callOptions)
+      if (res.kind !== 'hwp')
+        throw new LegacyConvertError('failed', 'Unexpected Hancom worker response')
+      return { docx: res.bytes, dropped: res.dropped }
+    },
     async convertOdtToDocx(bytes, callOptions) {
       const res = await runJob('odt', bytes, callOptions)
       return {
@@ -329,7 +341,11 @@ const ERROR_COPY: Readonly<Partial<Record<LegacyConvertErrorCode, LegacyOpenStri
 /** the progress-box detail line: OpenDocument files say "OpenDocument file", legacy binaries say "older Office file" */
 export function legacyProgressDetailKey(fileName: string): LegacyOpenStringKey {
   const ext = extname(fileName).slice(1).toLowerCase()
-  return isOdfFormat(ext) ? 'legacyOdfDetail' : 'legacyConvertingDetail'
+  return ext === 'hwp' || ext === 'hwpx'
+    ? 'legacyHwpDetail'
+    : isOdfFormat(ext)
+      ? 'legacyOdfDetail'
+      : 'legacyConvertingDetail'
 }
 
 /** the user-facing text of a conversion failure (unmapped codes read as a plain failure) */
@@ -451,7 +467,9 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
   async function stageAndOpenConverted(opts: {
     filePath: string
     fileName: string
-    result: ConvertLegacyResult
+    result:
+      | ConvertLegacyResult
+      | Pick<ConvertLegacyResult, 'bytes' | 'targetFormat' | 'suggestedSaveAsPath'>
     signal: AbortSignal
     endProgress: () => void | Promise<void>
     afterOpenNotice?: string
@@ -580,7 +598,7 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
     })
   }
 
-  async function runConversion(filePath: string, source: LegacySourceFormat): Promise<void> {
+  async function runConversion(filePath: string, source: LocalImportFormat): Promise<void> {
     const fileName = basename(filePath)
     const controller = new AbortController()
     controllers.add(controller)
@@ -591,6 +609,29 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
       return progressEnded
     }
     try {
+      if (source === 'hwp' || source === 'hwpx') {
+        const convert = deps.odfFallback?.convertHwpToDocx
+        if (!convert)
+          throw new LegacyConvertError('converter_missing', 'Hancom converter unavailable')
+        const input = await readLegacyInput(filePath, source)
+        throwIfStopped(controller.signal)
+        const result = await convert(input, { signal: controller.signal })
+        await stageAndOpenConverted({
+          filePath,
+          fileName,
+          result: {
+            bytes: result.docx,
+            targetFormat: 'docx',
+            suggestedSaveAsPath: resolve(filePath).replace(/\.[^.]+$/, '.docx'),
+          },
+          signal: controller.signal,
+          endProgress,
+          ...(result.dropped.some((d) => d.count > 0)
+            ? { afterOpenNotice: deps.t('legacyHwpDetail', {}) }
+            : {}),
+        })
+        return
+      }
       const result = await deps.convert(filePath, {
         signal: controller.signal,
         sourceFormat: source,
@@ -608,6 +649,8 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
         !(controller.signal.aborted || disposed) &&
         err instanceof LegacyConvertError &&
         err.code === 'converter_missing' &&
+        source !== 'hwp' &&
+        source !== 'hwpx' &&
         isOdfFallbackFormat(source) &&
         deps.odfFallback
       ) {
@@ -647,7 +690,7 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
   return {
     /** true = accepted (the conversion runs in the background and opens the tab when done) */
     open(filePath: string): boolean {
-      const source = legacyFormatForPath(filePath)
+      const source = localImportFormatForPath(filePath)
       if (!source) return false
       if (disposed) return true
       const existing = byOriginal(filePath)

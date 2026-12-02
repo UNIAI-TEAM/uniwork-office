@@ -52,7 +52,7 @@ export function forgetConvertedDocument(path: string | null | undefined): void {
   if (path) table().delete(keyOf(path))
 }
 
-const LEGACY_EXTENSION_RE = /\.(doc|xls|ppt|odt|ott|ods|ots|odp|otp)$/i
+const LEGACY_EXTENSION_RE = /\.(doc|xls|ppt|odt|ott|hwp|hwpx|ods|ots|odp|otp)$/i
 
 /**
  * Where a Save As chooser's answer may be written. The editors write OOXML, so an answer with
