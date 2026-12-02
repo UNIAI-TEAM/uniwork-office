@@ -93,14 +93,17 @@ def md(s):return s.replace("|","\\|").replace("\n"," ")
 def source(h):return "["+h[:9]+"](https://github.com/genspark-ai/genoffice/commit/"+h+")"
 lines=["# Tiến độ tích hợp trên nhánh Office","",
     f"Đối chiếu {len(items)} SHA đã chọn với main {fork_link(main)} và HEAD cục bộ `{head[:9]}`. Các commit cục bộ có thể chưa mở được trên GitHub.",
-    "", "Lô 358 chốt ở "+source(scan)+"; mốc phát hiện mới nhất ở [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ "+source(cp["last_full_sync_sha"])+".",
+    "", "Lô 358 chốt ở "+source(scan)+"; đã fetch đến "+source(tip)+". Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là "+source(cp["last_full_sync_sha"])+".",
     "", "| Nhóm | "+" | ".join(labels)+" | Tổng |", "| --- |"+" ---: |"*(len(labels)+1)]
 for name,c in [*counts.items(),("Tổng",sum(counts.values(),Counter()))]:
     lines.append("| "+name+" | "+" | ".join(str(c[k]) for k in labels)+" | "+str(sum(c.values()))+" |")
 lines+=["","“Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm.",
     "","## Commit mới ngoài lô",""]
+followups=json.loads((directory/"reviewed-after-batch.json").read_text(encoding="utf8"))
+reviewed={r["sha"]:r["decision"] for r in followups["commits"]}
 for line in git("log","--reverse","--format=%H %s",scan+".."+tip).decode().splitlines():
-    h,subj=line.split(" ",1);lines.append("- "+source(h)+" — "+subj)
+    h,subj=line.split(" ",1)
+    lines.append("- "+source(h)+" — "+subj+" · "+reviewed.get(h,"Mới phát hiện, chưa rà; giữ lại cho lượt sau."))
 lines+=["","[Kết quả thử ghép hai commit mới ngày 02/12](2026-12-02-delta.md)."]
 lines+=["","## Từng SHA trong lô","","| GenOffice | Nhóm | Quyết định gốc | Trạng thái | Bằng chứng | Nội dung |","| --- | --- | --- | --- | --- | --- |"]
 for i in items:
