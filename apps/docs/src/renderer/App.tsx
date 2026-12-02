@@ -385,7 +385,7 @@ import {
   trackChangesOptionsState,
   type TrackChangesOptions,
 } from './editor/track-changes-options'
-import type { PageLayout } from './editor/goto'
+import { blockIndexAtPos, type PageLayout } from './editor/goto'
 import { Ribbon, type ConvertFormat } from './components/Ribbon'
 import {
   AdjustListIndentsDialog,
@@ -3468,6 +3468,12 @@ export function App() {
     if (!cap('exportImages')) return Promise.resolve()
     return exportImagesImpl(fileCtxRef.current)
   }, [])
+  const printPageAtCaret = useCallback(() => {
+    const layout = layoutNow()
+    if (!layout || !editor || !layout.slices.length) return 0
+    const block = layout.blocks[blockIndexAtPos(editor.view, layout, editor.state.selection.from)]
+    return block ? pageOfY(layout.slices, block.top) : 0
+  }, [editor, layoutNow])
   const printDoc = useCallback(() => {
     if (!cap('print')) return Promise.resolve()
     return printDocImpl(fileCtxRef.current)
@@ -9893,7 +9899,12 @@ export function App() {
       )}
 
       {doc && showPrintDialog && (
-        <PrintDialog onClose={closePrintDialog} setStatus={setStatus} onSavePdf={exportPdf} />
+        <PrintDialog
+          initialPage={printPageAtCaret}
+          onClose={closePrintDialog}
+          setStatus={setStatus}
+          onSavePdf={exportPdf}
+        />
       )}
 
       {stats && <WordCountDialog stats={stats} onClose={() => setStats(null)} />}
