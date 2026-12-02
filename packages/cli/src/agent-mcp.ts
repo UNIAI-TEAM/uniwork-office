@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import { agentConfigDir, type AgentId } from './agent-skills'
 import { realizedPath, writeOutput } from './fs'
 import { CLI_COMMAND } from './cli-command'
-import type { McpLaunch } from './mcp-launch'
+import { withCompactSchemas, type McpLaunch } from './mcp-launch'
 
 /**
  * Registering `genoffice mcp` (stdio) in each coding agent's MCP config, the
@@ -30,6 +30,7 @@ export interface McpEntryState {
   status: McpEntryStatus
   /** the program the existing entry starts, when readable */
   command: string | null
+  compactSchemas?: boolean
 }
 
 interface JsonShape {
@@ -182,9 +183,26 @@ export function readMcpEntry(id: AgentId, file: string, launch: McpLaunch): McpE
   const entry = map[MCP_SERVER_NAME]
   if (entry === undefined) return { status: 'absent', command: null }
   const { command, args } = def.shape.launchOf(entry)
-  if (JSON.stringify(entry) === JSON.stringify(def.shape.entry(launch))) {
-    return { status: 'registered', command }
-  }
+  const shape = def.shape
+  return classifyEntry(
+    JSON.stringify(entry),
+    (l) => JSON.stringify(shape.entry(l)),
+    launch,
+    command,
+    args,
+  )
+}
+
+function classifyEntry(
+  written: string,
+  serialize: (launch: McpLaunch) => string,
+  launch: McpLaunch,
+  command: string | null,
+  args: string[],
+): McpEntryState {
+  if (written === serialize(launch)) return { status: 'registered', command }
+  if (written === serialize(withCompactSchemas(launch)))
+    return { status: 'registered', command, compactSchemas: true }
   return { status: isGenofficeLauncher(command, args) ? 'stale' : 'occupied', command }
 }
 
@@ -323,12 +341,13 @@ function tomlState(text: string, launch: McpLaunch): McpEntryState {
   const own = ranges.find(([start]) => !TOML_HEADER.exec(lines[start]!)?.[1])
   const block = own ? lines.slice(own[0], own[1]) : []
   const command = tomlString(block, 'command')
-  const written = ranges.flatMap(([s, e]) => meaningful(lines.slice(s, e)))
-  if (written.join('\n') === meaningful(tomlTable(launch).split('\n')).join('\n')) {
-    return { status: 'registered', command }
-  }
-  const args = tomlStrings(block, 'args')
-  return { status: isGenofficeLauncher(command, args) ? 'stale' : 'occupied', command }
+  return classifyEntry(
+    ranges.flatMap(([s, e]) => meaningful(lines.slice(s, e))).join('\n'),
+    (l) => meaningful(tomlTable(l).split('\n')).join('\n'),
+    launch,
+    command,
+    tomlStrings(block, 'args'),
+  )
 }
 
 function tomlValue(block: string[], key: string): string | null {
