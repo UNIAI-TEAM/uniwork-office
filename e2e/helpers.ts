@@ -111,9 +111,12 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
     // Playwright's Electron screencast wedges the page CDP session on Linux,
     // and since Playwright 1.62 on macOS too (page.url() stays empty, no
     // lifecycle events, evaluate hangs, so every spec times out at launch) —
-    // record only where it works
+    // Windows runners can also stall at the first page.evaluate while screencasting;
+    // UNIWORK_E2E_VIDEO=0 keeps the real UI assertions and skips recording only.
     recordVideo:
-      process.platform === 'linux' || process.platform === 'darwin'
+      process.platform === 'linux' ||
+      process.platform === 'darwin' ||
+      process.env.UNIWORK_E2E_VIDEO === '0'
         ? undefined
         : {
             dir: join(ARTIFACTS_DIR, options.videoDir),

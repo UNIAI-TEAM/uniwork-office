@@ -26,24 +26,14 @@ test('sheets: the View tab shows every display toggle', async () => {
     )
     const page = await waitForPageWithUrl(launched.app, '://sheets/')
     await page.waitForSelector('[data-ribbon-body]', { timeout: 30_000 })
-    await page.waitForTimeout(1_500)
-
-    // the View tab
-    const opened = await page.evaluate(() => {
-      const el = [...document.querySelectorAll('.ribbon-tabs > button:not(.qa-btn)')].find(
-        (x) => x.textContent?.trim() === 'View',
-      ) as HTMLElement | undefined
-      el?.click()
-      return Boolean(el)
-    })
-    expect(opened, 'the View tab was not found').toBe(true)
-    await page.waitForTimeout(800)
+    await page.locator('.ribbon-tabs').getByRole('button', { name: 'View', exact: true }).click()
+    await expect(page.locator('.check-column-view:visible')).toBeVisible()
 
     const measured = await page.evaluate(() => {
       const bands = [...document.querySelectorAll('[data-ribbon-body]')] as HTMLElement[]
       const body = bands.find((b) => b.offsetParent !== null) ?? bands[0]
       if (!body) return null
-      const column = body.querySelector('.check-column') as HTMLElement | null
+      const column = body.querySelector('.check-column-view') as HTMLElement | null
       const items = column ? ([...column.querySelectorAll('.check-item')] as HTMLElement[]) : []
       const band = body.getBoundingClientRect()
       return {
