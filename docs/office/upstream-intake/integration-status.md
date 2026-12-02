@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `af6f56a0f`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `3ae0bb921`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -10,12 +10,12 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 37 | 0 | 1 | 3 | 0 | 45 |
 | AI / MCP | 0 | 10 | 0 | 1 | 1 | 0 | 12 |
-| Desktop và dùng chung | 2 | 23 | 0 | 2 | 22 | 3 | 52 |
+| Desktop và dùng chung | 2 | 25 | 0 | 2 | 20 | 3 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 22 | 76 | 0 | 1 | 16 | 0 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 30 | 256 | 0 | 26 | 43 | 3 | 358 |
+| Tổng | 30 | 258 | 0 | 26 | 41 | 3 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -69,7 +69,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [6bea0dc12](https://github.com/genspark-ai/genoffice/commit/6bea0dc12d428d8a10f1c70b6986a7b2deb894dd) | Excel / Sheets | Port riêng | Đã port trên nhánh | `871013f87` | feat(sheets): Data › Queries & Connections, a read-only list of the workbook's queries (#2051) (#2345) |
 | [c937e6a09](https://github.com/genspark-ai/genoffice/commit/c937e6a091ff53cc32f30e5004ab91a81025bcb7) | AI / MCP | Port riêng | Đã port trên nhánh | `ae0db81b6` | feat(mind-map): share the mind map core and add a left-right layout (#2395) |
 | [a2c7f44f5](https://github.com/genspark-ai/genoffice/commit/a2c7f44f5bee50c86f76abc7173dbb351b0de0bf) | Word / DOCX | Port riêng | Đã port trên nhánh | `ac41f5c09` | feat(docs): switch the mind map between the top-down and left-right layouts (#2397) |
-| [5affb83b5](https://github.com/genspark-ai/genoffice/commit/5affb83b5b9a785209b7d79b6ab0da5d37fef23e) | Desktop và dùng chung | Port riêng | Cần xử lý | — | feat(linux): add KDE Dolphin Create New templates on deb/rpm (#2403) |
+| [5affb83b5](https://github.com/genspark-ai/genoffice/commit/5affb83b5b9a785209b7d79b6ab0da5d37fef23e) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `7086547f9` | feat(linux): add KDE Dolphin Create New templates on deb/rpm (#2403) |
 | [39b69aabe](https://github.com/genspark-ai/genoffice/commit/39b69aabe79893a28e15e8a9c3b5a4e24decad1d) | Word / DOCX | Port riêng | Có trên main | [413443c45](https://github.com/UNIAI-TEAM/uniwork-office/commit/413443c45b0d05f124ad69a34250e4ad3679c891) | feat(docs): a comment can carry a picture (#2376) |
 | [97da867f0](https://github.com/genspark-ai/genoffice/commit/97da867f06f8fd27ef0085265f926e0dba00ba40) | AI / MCP | Port riêng | Đã port trên nhánh | `ed56d958c` | feat(mcp): fill_template and read_docx_properties (#2409) |
 | [61680139d](https://github.com/genspark-ai/genoffice/commit/61680139d3bff293c7d908954172972f10950e3e) | Word / DOCX | Port riêng | Đã port trên nhánh | `074dfcc85` | feat(docs): open .hwp and .hwpx as converted .docx copies (#2404) |
@@ -114,7 +114,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [0c0f766cd](https://github.com/genspark-ai/genoffice/commit/0c0f766cde9e11370e1522c52e9d05951a9aefee) | Excel / Sheets | Port riêng | Đã port trên nhánh | `fda0588cb` | feat(xlsx-gateway, electron-utils): refresh a workbook's web and text queries (#2363) |
 | [5f15c9c36](https://github.com/genspark-ai/genoffice/commit/5f15c9c368be90b52bc75b39a139ba56be000e96) | Word / DOCX | Port riêng | Có trên main | [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) | test(docs): section and header/footer knobs for the round-trip fuzz corpus (#2478) |
 | [9df55a8b5](https://github.com/genspark-ai/genoffice/commit/9df55a8b548c0b1e6badec14f343fee2cba8f041) | Word / DOCX | Port riêng | Có trên main | [8ee9f440c](https://github.com/UNIAI-TEAM/uniwork-office/commit/8ee9f440c1f070638e413eb54640328cc7ea5e38) | fix(docs): a Chinese IME no longer jumps the caret past a bracket (#2460) |
-| [7a2166245](https://github.com/genspark-ai/genoffice/commit/7a21662456e74e50c25b9b8fe3d1244b122da4dd) | Desktop và dùng chung | Port riêng | Cần xử lý | — | build(shell): config support for an arm64 Linux release target (#2474) |
+| [7a2166245](https://github.com/genspark-ai/genoffice/commit/7a21662456e74e50c25b9b8fe3d1244b122da4dd) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `3ae0bb921` | build(shell): config support for an arm64 Linux release target (#2474) |
 | [479b54517](https://github.com/genspark-ai/genoffice/commit/479b545177f482378b9c7fd4dd6644839c3a2dbe) | Đọc và chuyển tệp | Port riêng | Đã port trên nhánh | `089e4f7e4` | refactor(legacy): the shared OLE2 opener moves into its own package (#2495) |
 | [4b55db9ed](https://github.com/genspark-ai/genoffice/commit/4b55db9ed1994575a695160ffc6cfd0bfc866211) | Snapshot đa module | Rà phần dư | Đã làm một phần | `8ee9f440c` | Sync snapshot (2026-11-04) (#2503) |
 | [25dd2d5ae](https://github.com/genspark-ai/genoffice/commit/25dd2d5ae1a4e97b5b958d599c084e31981090c1) | Desktop và dùng chung | Port riêng | Cần xử lý | — | docs(readme): the November feature wave reaches all 22 language pages (#2504) |
