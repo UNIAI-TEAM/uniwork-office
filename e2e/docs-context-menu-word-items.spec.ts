@@ -10,7 +10,8 @@ import type { Page } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import JSZip from 'jszip'
 import { generateTocFieldXml } from '../packages/docx-engine/src/generate'
-import { buildDocx } from '../packages/docx-engine/tests/helpers/build-docx'
+import { buildDocx, TINY_PNG_BASE64 } from '../packages/docx-engine/tests/helpers/build-docx'
+import { parseDocx } from '../packages/docx-engine/src'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 const POLL = { timeout: 15_000, intervals: [250, 500, 1000] }
@@ -51,6 +52,56 @@ const selectWord = (page: Page, word: string) =>
 
 const menuLabels = (page: Page) =>
   page.locator('.ctx-menu .ctx-label').evaluateAll((els) => els.map((el) => el.textContent))
+
+test('Undo restores a deleted picture comment in the saved Word file', async ({}, info) => {
+  const path = info.outputPath('comment.docx')
+  await writeFile(path, await buildDocx({ bodyXml: '<w:p><w:r><w:t>Draft</w:t></w:r></w:p>' }))
+  const launched = await launchShell({
+    openFile: path,
+    onboardingSeen: true,
+    videoDir: 'comment-history',
+  })
+  try {
+    const page = await waitForPageWithUrl(launched.app, '://docs/')
+    await expect(page.locator('.doc-page').first()).toContainText('Draft')
+    await page.locator('.ribbon-tab', { hasText: 'Review' }).click()
+    expect(await selectWord(page, 'Draft')).not.toBeNull()
+    await page.locator('.rb-big', { hasText: 'New Comment' }).click()
+    const composer = page.locator('.comment-compose')
+    const text = composer.locator('textarea')
+    await text.fill('See the figure')
+    await text.evaluate((el, png) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
+      const data = new DataTransfer()
+      data.items.add(new File([bytes], 'figure.png', { type: 'image/png' }))
+      el.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }),
+      )
+    }, TINY_PNG_BASE64)
+    await expect(composer.locator('.comment-image-preview img')).toBeVisible()
+    await composer.locator('.comment-compose-actions .primary').click()
+    const card = page.locator('.comment-thread')
+    await expect(card).toContainText('See the figure')
+    expect(await selectWord(page, 'Draft')).not.toBeNull()
+    await page.locator('button[data-tip="Delete the comment at the cursor"]').click()
+    await page.locator('.layout-menu button', { hasText: /^Delete$/ }).click()
+    await expect(card).toHaveCount(0)
+    await page.locator('.doc-page').first().click()
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(card.locator('img.comment-image')).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+s')
+    await expect(async () => {
+      const saved = await parseDocx(await readFile(path))
+      expect(saved.comments).toHaveLength(1)
+      expect(saved.comments[0]).toMatchObject({
+        text: 'See the figure',
+        image: { mime: 'image/png', base64: TINY_PNG_BASE64 },
+      })
+    }).toPass(POLL)
+  } finally {
+    await closeAndSaveVideo(launched, 'comment-history')
+  }
+})
 
 test('Update Table from the context menu saves the current headings', async ({}, info) => {
   const path = info.outputPath('contents.docx')

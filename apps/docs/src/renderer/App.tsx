@@ -36,7 +36,12 @@ import {
   useImageGenerationOffered,
   useAiSidebarEnabled,
 } from '@genoffice/ui'
-import { commentAnchors, commentIdsAt, wordRangeAtCaret } from './editor/comments'
+import {
+  commentAnchors,
+  commentIdsAt,
+  observeCommentHistory,
+  wordRangeAtCaret,
+} from './editor/comments'
 import {
   beginRespellKick,
   requestRespellKick,
@@ -8432,11 +8437,20 @@ export function App() {
     }
     refresh()
     editor.on('transaction', refresh)
+    const stopComments = observeCommentHistory(
+      editor,
+      () => (serverActiveRef.current ? null : commentsLiveRef.current),
+      (rows) => {
+        setComments(rows)
+        setCommentsDirty(true)
+      },
+    )
     return () => {
+      stopComments()
       if (raf) cancelAnimationFrame(raf)
       editor.off('transaction', refresh)
     }
-  }, [editor])
+  }, [editor, setComments])
   const quickActions = useMemo(
     () => (
       <>

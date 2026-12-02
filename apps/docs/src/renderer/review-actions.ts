@@ -25,7 +25,6 @@ import {
   commentAnchors,
   commentIdsAt,
   nextCommentId,
-  removeCommentFromDoc,
   removeCommentsFromDoc,
   wordRangeAtCaret,
 } from './editor/comments'
@@ -245,7 +244,7 @@ export function startNewComment(ctx: ReviewContext): void {
 export function submitNewComment(ctx: ReviewContext, text: string, image?: CommentImage): void {
   if (!ctx.editor || ctx.server) return
   setPendingCommentRange(ctx, null)
-  const id = nextCommentId(ctx.comments)
+  const id = nextCommentId(ctx.comments, ctx.editor)
   if (!addCommentToSelection(ctx.editor, id)) {
     ctx.setStatus(t('appCommentSelectionLost'))
     ctx.setCommentComposing(false)
@@ -271,7 +270,7 @@ export function addCommentAt(
   initials?: string,
 ): string | null {
   if (!ctx.editor || ctx.server) return null
-  const id = nextCommentId(ctx.comments)
+  const id = nextCommentId(ctx.comments, ctx.editor)
   if (!addCommentToRange(ctx.editor, range.from, range.to, id)) return null
   const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
   ctx.setComments((prev) => [
@@ -292,7 +291,7 @@ export function replyToComment(
   author = commentAuthor,
 ): boolean {
   if (!ctx.editor || ctx.server) return false
-  const id = nextCommentId(ctx.comments)
+  const id = nextCommentId(ctx.comments, ctx.editor)
   if (!addReplyToCommentRange(ctx.editor, parentId, id)) {
     ctx.setStatus(t('appCommentAnchorGone'))
     return false
@@ -329,7 +328,7 @@ export function deleteComment(ctx: ReviewContext, id: string): void {
   if (!ctx.editor || ctx.server) return
   // cascade: deleting a parent comment also deletes its replies (including their anchor marks)
   const victims = [id, ...ctx.comments.filter((c) => c.parentId === id).map((c) => c.id)]
-  for (const v of victims) removeCommentFromDoc(ctx.editor, v)
+  removeCommentsFromDoc(ctx.editor, victims)
   ctx.setComments((prev) => prev.filter((c) => !victims.includes(c.id)))
   ctx.setCommentsDirty(true)
   ctx.dirtyRef.current = true

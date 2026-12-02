@@ -95,6 +95,7 @@ import { t, getLang, statusText, type StatusLine } from './i18n/locale'
 import { isBlankDocument, parseHtmlFragment, replaceBlockRange } from './ai/protocol'
 import { carryDocSeen } from './ai/tools'
 import { isDocDirty, resetCrossDocEditState } from './doc-dirty'
+import { clearCommentHistory } from './editor/comments'
 import { pruneUnreferencedNumbering } from './numbering-actions'
 import { applySectPrRewrites, type SectPrRewrite } from './sectpr-rewrite'
 import { createSaveSerializer } from './save-until-persisted'
@@ -325,6 +326,7 @@ export function commentsPaneOpensOnLoad(
 }
 
 function resetEditorHistory(editor: Editor): void {
+  clearCommentHistory(editor)
   const plugin = editor.state.plugins.find((p) =>
     String((p as unknown as { key: string }).key).startsWith('history$'),
   )
