@@ -1020,6 +1020,11 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
       transport.readRowOutline
         ? (transport.readRowOutline(request) as ReturnType<DesktopApi['readWorkbookRowOutline']>)
         : Promise.reject(new Error(`row outline: ${NOT_AVAILABLE}`)),
+    readWorkbookQueries: (request) => {
+      if (!sessions.has(request.sessionId))
+        return Promise.reject(new Error('Unknown workbook session.'))
+      return transport.readWorkbookQueries(request)
+    },
     readPivotDefinition: (request) =>
       capabilities.pivotRefresh === false
         ? Promise.reject(new Error(`pivot refresh: ${NOT_AVAILABLE}`))

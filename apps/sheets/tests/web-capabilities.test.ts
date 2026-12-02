@@ -168,6 +168,7 @@ describe('ExcelShell view-only ribbon (UNI-1876 SVF-1)', () => {
     activeCellA1: 'A1',
     onGoToReference: () => null,
     onListDefinedNames: () => [],
+    onReadWorkbookQueries: async () => [],
     onReadPasteSpecialSource: async () => ({ kind: 'none' as const }),
     onPasteSpecial: async () => null,
     functionArguments: {

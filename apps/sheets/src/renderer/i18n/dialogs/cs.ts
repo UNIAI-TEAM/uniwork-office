@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const cs = {
+  dlgQueriesTitle: 'Dotazy a připojení',
+  dlgQueriesEmpty: 'Tento sešit neobsahuje žádné dotazy ani datová připojení.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Webový dotaz',
+  dlgQueriesKindText: 'Import textu/CSV',
+  dlgQueriesKindDatabase: 'Připojení k databázi',
+  dlgQueriesKindOther: 'Datové připojení',
+  dlgQueriesLoaded: '{rows} řádků → {target}',
+  dlgQueriesConnectionOnly: 'Pouze připojení',
+  dlgQueriesNote:
+    'Aktualizace dotazů zatím není podporována. Dotazy zůstávají v souboru, takže je Excel stále může aktualizovat; zobrazené řádky jsou poslední uložené výsledky.',
+  dlgQueriesGoHint: 'Kliknutím vyberete načtené řádky',
+  dlgQueriesError: 'Připojení sešitu nelze přečíst: {error}',
   dlgAllowEditRangesTitle: 'Povolit úpravy oblastí',
   dlgAllowEditRangesHint:
     'Tyto oblasti zůstanou upravitelné, i když je list zamknutý. Zapisují se při uložení. Oblast, která už má heslo, zde nelze změnit ani odstranit.',

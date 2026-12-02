@@ -16,6 +16,7 @@ export function createUnavailableTransport(): SheetsEngineTransport {
     readRange: fail('read_range'),
     readFormulaCells: fail('read_formula_cells'),
     readMedia: fail('read_media'),
+    readWorkbookQueries: fail('read_workbook_queries'),
     readPivotDefinition: fail('read_pivot_definition'),
     readSlicerState: fail('read_slicer_state'),
     recalc: fail('recalc_cells'),

@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const ar = {
+  dlgQueriesTitle: 'الاستعلامات والاتصالات',
+  dlgQueriesEmpty: 'لا يحتوي هذا المصنف على استعلامات أو اتصالات بيانات.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'استعلام ويب',
+  dlgQueriesKindText: 'استيراد نص/CSV',
+  dlgQueriesKindDatabase: 'اتصال قاعدة بيانات',
+  dlgQueriesKindOther: 'اتصال بيانات',
+  dlgQueriesLoaded: '{rows} صفوف ← {target}',
+  dlgQueriesConnectionOnly: 'اتصال فقط',
+  dlgQueriesNote:
+    'تحديث الاستعلامات غير مدعوم بعد. تبقى الاستعلامات في الملف ليتمكن Excel من تحديثها؛ والصفوف المعروضة هي آخر نتائج محفوظة.',
+  dlgQueriesGoHint: 'انقر لتحديد الصفوف المحمّلة',
+  dlgQueriesError: 'تعذّرت قراءة اتصالات المصنف: {error}',
   dlgAllowEditRangesTitle: 'السماح بتحرير النطاقات',
   dlgAllowEditRangesHint:
     'تظل هذه النطاقات قابلة للتحرير أثناء حماية الورقة. تُكتب عند الحفظ. النطاق الذي يحتوي بالفعل على كلمة مرور لا يمكن تعديله أو حذفه هنا.',

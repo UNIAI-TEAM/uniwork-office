@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const vi = {
+  appQueriesConnections: 'Truy vấn & Kết nối',
+  appQueriesConnectionsTitle: 'Liệt kê các truy vấn và kết nối dữ liệu của sổ làm việc',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Ẩn phần đã chọn khỏi AI',
   redactDialogDesc:

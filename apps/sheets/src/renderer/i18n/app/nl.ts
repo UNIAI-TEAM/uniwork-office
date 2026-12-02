@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const nl = {
+  appQueriesConnections: 'Query’s en verbindingen',
+  appQueriesConnectionsTitle: 'De query’s en gegevensverbindingen van de werkmap weergeven',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Selectie verbergen voor de AI',
   redactDialogDesc:

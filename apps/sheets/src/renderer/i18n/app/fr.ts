@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const fr = {
+  appQueriesConnections: 'Requêtes et connexions',
+  appQueriesConnectionsTitle: 'Lister les requêtes et connexions de données du classeur',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Masquer la sélection à l’IA',
   redactDialogDesc:

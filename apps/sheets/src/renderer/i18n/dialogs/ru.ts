@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const ru = {
+  dlgQueriesTitle: 'Запросы и подключения',
+  dlgQueriesEmpty: 'В этой книге нет запросов и подключений к данным.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Веб-запрос',
+  dlgQueriesKindText: 'Импорт текста/CSV',
+  dlgQueriesKindDatabase: 'Подключение к базе данных',
+  dlgQueriesKindOther: 'Подключение к данным',
+  dlgQueriesLoaded: '{rows} строк → {target}',
+  dlgQueriesConnectionOnly: 'Только подключение',
+  dlgQueriesNote:
+    'Обновление запросов пока не поддерживается. Они сохраняются в файле, поэтому Excel по-прежнему может их обновить; показаны последние сохранённые результаты.',
+  dlgQueriesGoHint: 'Щёлкните, чтобы выделить загруженные строки',
+  dlgQueriesError: 'Не удалось прочитать подключения книги: {error}',
   dlgAllowEditRangesTitle: 'Разрешить изменение диапазонов',
   dlgAllowEditRangesHint:
     'Эти диапазоны остаются доступными для изменения при защищённом листе. Записываются при сохранении. Диапазон с уже заданным паролем нельзя изменить или удалить здесь.',

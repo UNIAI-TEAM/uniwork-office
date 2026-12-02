@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const hi = {
+  appQueriesConnections: 'क्वेरी और कनेक्शन',
+  appQueriesConnectionsTitle: 'वर्कबुक की क्वेरी और डेटा कनेक्शन दिखाएँ',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'चयन को AI से छिपाएँ',
   redactDialogDesc:

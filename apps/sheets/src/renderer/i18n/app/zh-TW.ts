@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  appQueriesConnections: '查詢與連線',
+  appQueriesConnectionsTitle: '檢視活頁簿中的查詢與資料連線',
   // ── Withholding cells from the model ──
   redactMenuLabel: '把選中的內容對 AI 隱藏',
   redactDialogDesc:

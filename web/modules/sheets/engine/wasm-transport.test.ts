@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import JSZip from 'jszip'
+import { connectionWorkbook } from '../../../../packages/xlsx-gateway/tests/fixtures/connection-workbook'
 import { describe, expect, it } from 'vitest'
 import type { WorkbookSaveRequest } from '../../../../apps/sheets/src/shared/desktop-api'
 import { buildEditFixture } from '../../../../apps/sheets/tests/fixture-builder'
@@ -566,6 +567,25 @@ describe.skipIf(!hasWasm)(
       const transport = createWasmTransport({ connect: () => createDirectChannel(host) })
       return { host, transport }
     }
+
+    it('reads query destinations from the opened workbook and rejects a closed session', async () => {
+      const { transport } = await engine()
+      const wb = await transport.open({
+        name: 'Queries.xlsx',
+        data: toArrayBuffer(await connectionWorkbook()),
+        locale: 'en',
+      })
+      const read = () => transport.readWorkbookQueries({ sessionId: wb.sessionId })
+      expect(await read()).toEqual([
+        expect.objectContaining({
+          name: 'Rates',
+          kind: 'powerQuery',
+          destination: expect.objectContaining({ range: 'A1:B3', rows: 2 }),
+        }),
+      ])
+      await transport.close(wb.sessionId)
+      await expect(read()).rejects.toThrow()
+    })
 
     it('saves distinct underline variants on rich runs and reads them back', async () => {
       const { transport } = await engine()

@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const en = {
+  dlgQueriesTitle: 'Queries & Connections',
+  dlgQueriesEmpty: 'This workbook has no queries or data connections.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Web query',
+  dlgQueriesKindText: 'Text/CSV import',
+  dlgQueriesKindDatabase: 'Database connection',
+  dlgQueriesKindOther: 'Data connection',
+  dlgQueriesLoaded: '{rows} rows → {target}',
+  dlgQueriesConnectionOnly: 'Connection only',
+  dlgQueriesNote:
+    "Refreshing queries isn't supported yet. They are kept in the file, so Excel can still refresh them; the rows shown are the last saved results.",
+  dlgQueriesGoHint: 'Click to select the loaded rows',
+  dlgQueriesError: "The workbook's connections could not be read: {error}",
   dlgAllowEditRangesTitle: 'Allow Edit Ranges',
   dlgAllowEditRangesHint:
     'These ranges stay editable while the sheet is protected. Written on save. A range that already carries a password cannot be changed or removed here.',

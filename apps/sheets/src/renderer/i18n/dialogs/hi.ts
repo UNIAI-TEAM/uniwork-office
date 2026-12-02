@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const hi = {
+  dlgQueriesTitle: 'क्वेरी और कनेक्शन',
+  dlgQueriesEmpty: 'इस वर्कबुक में कोई क्वेरी या डेटा कनेक्शन नहीं है।',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'वेब क्वेरी',
+  dlgQueriesKindText: 'टेक्स्ट/CSV आयात',
+  dlgQueriesKindDatabase: 'डेटाबेस कनेक्शन',
+  dlgQueriesKindOther: 'डेटा कनेक्शन',
+  dlgQueriesLoaded: '{rows} पंक्तियाँ → {target}',
+  dlgQueriesConnectionOnly: 'केवल कनेक्शन',
+  dlgQueriesNote:
+    'क्वेरी रीफ़्रेश करना अभी समर्थित नहीं है। वे फ़ाइल में बनी रहती हैं, इसलिए Excel उन्हें अब भी रीफ़्रेश कर सकता है; दिखाई गई पंक्तियाँ आख़िरी बार सहेजे गए परिणाम हैं।',
+  dlgQueriesGoHint: 'लोड की गई पंक्तियाँ चुनने के लिए क्लिक करें',
+  dlgQueriesError: 'वर्कबुक के कनेक्शन नहीं पढ़े जा सके: {error}',
   dlgAllowEditRangesTitle: 'रेंज संपादन की अनुमति दें',
   dlgAllowEditRangesHint:
     'शीट सुरक्षित होने पर भी ये रेंज संपादन योग्य रहती हैं। सहेजते समय लिखी जाती हैं। जिस रेंज पर पहले से पासवर्ड है उसे यहाँ बदला या हटाया नहीं जा सकता।',

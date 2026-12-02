@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const th = {
+  appQueriesConnections: 'คิวรีและการเชื่อมต่อ',
+  appQueriesConnectionsTitle: 'แสดงคิวรีและการเชื่อมต่อข้อมูลของเวิร์กบุ๊ก',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'ซ่อนส่วนที่เลือกจาก AI',
   redactDialogDesc:

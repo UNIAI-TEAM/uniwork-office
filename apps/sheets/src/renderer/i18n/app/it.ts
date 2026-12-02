@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const it = {
+  appQueriesConnections: 'Query e connessioni',
+  appQueriesConnectionsTitle: 'Elenca le query e le connessioni dati della cartella di lavoro',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Nascondi la selezione all’IA',
   redactDialogDesc:

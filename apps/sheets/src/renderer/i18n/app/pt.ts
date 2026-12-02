@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const pt = {
+  appQueriesConnections: 'Consultas e conexões',
+  appQueriesConnectionsTitle: 'Listar as consultas e conexões de dados da pasta de trabalho',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Ocultar a seleção da IA',
   redactDialogDesc:

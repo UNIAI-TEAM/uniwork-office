@@ -28,6 +28,8 @@ import type {
   WorkbookMediaResult,
   WorkbookPivotDefinition,
   WorkbookPivotRequest,
+  WorkbookQueriesRequest,
+  WorkbookQueriesResult,
   WorkbookRangeRequest,
   WorkbookRangeResult,
   WorkbookRecalcRequest,
@@ -97,6 +99,7 @@ export interface SheetsEngineTransport {
   /** sidecar `read_media` (pictures; header/footer pictures for print) */
   readMedia(request: WorkbookMediaRequest): Promise<WorkbookMediaResult>
   /** sidecar `read_entries` + pivot parse (only when `features.pivotRefresh`) */
+  readWorkbookQueries(request: WorkbookQueriesRequest): Promise<WorkbookQueriesResult>
   readPivotDefinition(request: WorkbookPivotRequest): Promise<WorkbookPivotDefinition>
   /** sidecar `read_entries` + slicer parse (only when `features.pivotRefresh`) */
   readSlicerState(request: WorkbookSlicerStateRequest): Promise<WorkbookSlicerState>

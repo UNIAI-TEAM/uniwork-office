@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ja = {
+  appQueriesConnections: 'クエリと接続',
+  appQueriesConnectionsTitle: 'ブックのクエリとデータ接続を一覧表示',
   // ── Withholding cells from the model ──
   redactMenuLabel: '選択範囲をAIから隠す',
   redactDialogDesc:

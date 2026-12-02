@@ -593,6 +593,7 @@ describe('lag-detector module open-path wiring (docs, text, pdf, sheets, slides)
       readRange: async () => ({ cells: [], rows: [] }) as never,
       readFormulaCells: async () => ({ cells: [] }) as never,
       readMedia: async () => ({ mediaType: 'image/png', base64: '' }),
+      readWorkbookQueries: async () => [],
       readPivotDefinition: async () => ({}) as never,
       readSlicerState: async () => [],
       recalc: async () => ({ cells: [] }),

@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const de = {
+  appQueriesConnections: 'Abfragen und Verbindungen',
+  appQueriesConnectionsTitle: 'Abfragen und Datenverbindungen der Arbeitsmappe anzeigen',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Auswahl vor der KI verbergen',
   redactDialogDesc:

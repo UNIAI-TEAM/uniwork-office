@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const pt = {
+  dlgQueriesTitle: 'Consultas e conexões',
+  dlgQueriesEmpty: 'Esta pasta de trabalho não tem consultas nem conexões de dados.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Consulta web',
+  dlgQueriesKindText: 'Importação de texto/CSV',
+  dlgQueriesKindDatabase: 'Conexão de banco de dados',
+  dlgQueriesKindOther: 'Conexão de dados',
+  dlgQueriesLoaded: '{rows} linhas → {target}',
+  dlgQueriesConnectionOnly: 'Somente conexão',
+  dlgQueriesNote:
+    'A atualização de consultas ainda não é suportada. Elas ficam guardadas no arquivo, então o Excel ainda pode atualizá-las; as linhas mostradas são os últimos resultados salvos.',
+  dlgQueriesGoHint: 'Clique para selecionar as linhas carregadas',
+  dlgQueriesError: 'Não foi possível ler as conexões da pasta de trabalho: {error}',
   dlgAllowEditRangesTitle: 'Permitir Edição de Intervalos',
   dlgAllowEditRangesHint:
     'Estes intervalos permanecem editáveis enquanto a planilha está protegida. Gravados ao salvar. Um intervalo que já tem senha não pode ser alterado nem removido aqui.',

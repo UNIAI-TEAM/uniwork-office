@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ru = {
+  appQueriesConnections: 'Запросы и подключения',
+  appQueriesConnectionsTitle: 'Показать запросы и подключения к данным книги',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Скрыть выделение от ИИ',
   redactDialogDesc:

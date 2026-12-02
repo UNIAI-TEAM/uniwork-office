@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ar = {
+  appQueriesConnections: 'الاستعلامات والاتصالات',
+  appQueriesConnectionsTitle: 'عرض استعلامات المصنف واتصالات البيانات',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'إخفاء التحديد عن الذكاء الاصطناعي',
   redactDialogDesc:

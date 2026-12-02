@@ -1,5 +1,7 @@
 /** app strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
+  appQueriesConnections: '查询和连接',
+  appQueriesConnectionsTitle: '查看工作簿中的查询和数据连接',
   // ── Withholding cells from the model ──
   redactMenuLabel: '把选中的内容对 AI 隐藏',
   redactDialogDesc:

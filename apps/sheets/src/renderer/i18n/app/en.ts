@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const en = {
+  appQueriesConnections: 'Queries & Connections',
+  appQueriesConnectionsTitle: "List the workbook's queries and data connections",
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Hide the selection from AI',
   redactDialogDesc:

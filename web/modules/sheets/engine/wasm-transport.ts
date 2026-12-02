@@ -35,6 +35,7 @@ import {
   type WorkbookSaveRequest,
 } from '../../../../apps/sheets/src/shared/desktop-api'
 import { allowsAutomaticWorkbookRecovery } from '../../../../apps/sheets/src/main/recovery-policy'
+import { queriesFromManifest } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-connections'
 import { parsePivotDefinition } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-pivot'
 import { normalizeOoxmlPartPrefix } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
 import { parseSlicerState } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-slicer'
@@ -411,6 +412,13 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
     async readMedia(request) {
       session(request.sessionId)
       return workbookMediaResultSchema.parse(await call('read_media', request))
+    },
+    async readWorkbookQueries(request) {
+      const s = session(request.sessionId)
+      const manifest = await archive.manifest(s.path)
+      const { bytesEntrySource } = await import('./save-plan')
+      const source = bytesEntrySource(s.bytes, manifest)
+      return queriesFromManifest(manifest, (path) => source.readText(path))
     },
     async readPivotDefinition(request) {
       const s = session(request.sessionId)

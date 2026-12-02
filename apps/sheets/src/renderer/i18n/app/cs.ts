@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const cs = {
+  appQueriesConnections: 'Dotazy a připojení',
+  appQueriesConnectionsTitle: 'Zobrazit dotazy a datová připojení sešitu',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Skrýt výběr před AI',
   redactDialogDesc:

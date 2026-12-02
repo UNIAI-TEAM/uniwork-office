@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const de = {
+  dlgQueriesTitle: 'Abfragen und Verbindungen',
+  dlgQueriesEmpty: 'Diese Arbeitsmappe enthält keine Abfragen oder Datenverbindungen.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Webabfrage',
+  dlgQueriesKindText: 'Text/CSV-Import',
+  dlgQueriesKindDatabase: 'Datenbankverbindung',
+  dlgQueriesKindOther: 'Datenverbindung',
+  dlgQueriesLoaded: '{rows} Zeilen → {target}',
+  dlgQueriesConnectionOnly: 'Nur Verbindung',
+  dlgQueriesNote:
+    'Das Aktualisieren von Abfragen wird noch nicht unterstützt. Sie bleiben in der Datei erhalten, sodass Excel sie weiterhin aktualisieren kann; angezeigt werden die zuletzt gespeicherten Ergebnisse.',
+  dlgQueriesGoHint: 'Klicken, um die geladenen Zeilen auszuwählen',
+  dlgQueriesError: 'Die Verbindungen der Arbeitsmappe konnten nicht gelesen werden: {error}',
   dlgAllowEditRangesTitle: 'Bearbeitungsbereiche zulassen',
   dlgAllowEditRangesHint:
     'Diese Bereiche bleiben bei geschütztem Blatt bearbeitbar. Wird beim Speichern geschrieben. Ein Bereich mit vorhandenem Kennwort kann hier nicht geändert oder entfernt werden.',

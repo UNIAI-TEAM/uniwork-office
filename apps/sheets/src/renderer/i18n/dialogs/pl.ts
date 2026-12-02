@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const pl = {
+  dlgQueriesTitle: 'Zapytania i połączenia',
+  dlgQueriesEmpty: 'Ten skoroszyt nie ma zapytań ani połączeń danych.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Zapytanie sieci Web',
+  dlgQueriesKindText: 'Import tekstu/CSV',
+  dlgQueriesKindDatabase: 'Połączenie z bazą danych',
+  dlgQueriesKindOther: 'Połączenie danych',
+  dlgQueriesLoaded: '{rows} wierszy → {target}',
+  dlgQueriesConnectionOnly: 'Tylko połączenie',
+  dlgQueriesNote:
+    'Odświeżanie zapytań nie jest jeszcze obsługiwane. Pozostają w pliku, więc Excel nadal może je odświeżyć; widoczne wiersze to ostatnio zapisane wyniki.',
+  dlgQueriesGoHint: 'Kliknij, aby zaznaczyć załadowane wiersze',
+  dlgQueriesError: 'Nie można odczytać połączeń skoroszytu: {error}',
   dlgAllowEditRangesTitle: 'Zezwalaj na edytowanie zakresów',
   dlgAllowEditRangesHint:
     'Te zakresy pozostają edytowalne, gdy arkusz jest chroniony. Zapisywane przy zapisie. Zakres, który ma już hasło, nie może być tutaj zmieniony ani usunięty.',

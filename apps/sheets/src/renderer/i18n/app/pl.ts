@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const pl = {
+  appQueriesConnections: 'Zapytania i połączenia',
+  appQueriesConnectionsTitle: 'Pokaż zapytania i połączenia danych skoroszytu',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Ukryj zaznaczenie przed AI',
   redactDialogDesc:

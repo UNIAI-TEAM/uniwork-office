@@ -757,6 +757,14 @@ export function App({
   const [preview, setPreview] = useState<ChangePlan | null>(null)
   const [_revision, setRevision] = useState(0)
   const [workbookFile, setWorkbookFile] = useState<WorkbookFile | null>(null)
+  const querySession = workbookFile?.sessionId
+  const readWorkbookQueries = useCallback(
+    () =>
+      querySession
+        ? window.desktopApi.readWorkbookQueries({ sessionId: querySession })
+        : Promise.resolve([]),
+    [querySession],
+  )
   const [pendingEdits, setPendingEdits] = useState(0)
   /// The note-picture lookup reads the file through a ref: the hover-card
   /// install lives once per runtime while the file changes across loads.
@@ -6253,6 +6261,7 @@ export function App({
         activeCellA1={activeCellA1}
         onGoToReference={(ref) => goToReferenceImpl(dataToolsContext(), ref)}
         onListDefinedNames={() => listDefinedNamesImpl(dataToolsContext())}
+        onReadWorkbookQueries={readWorkbookQueries}
         onReadPasteSpecialSource={readPasteSpecialSourceFromRuntime}
         onPasteSpecial={handlePasteSpecial}
         functionArguments={functionArgumentsHost}

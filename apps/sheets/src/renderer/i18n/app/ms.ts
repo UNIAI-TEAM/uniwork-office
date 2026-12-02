@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ms = {
+  appQueriesConnections: 'Pertanyaan & Sambungan',
+  appQueriesConnectionsTitle: 'Senaraikan pertanyaan dan sambungan data buku kerja',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Sembunyikan pilihan daripada AI',
   redactDialogDesc:

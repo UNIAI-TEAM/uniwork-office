@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const he = {
+  appQueriesConnections: 'שאילתות וחיבורים',
+  appQueriesConnectionsTitle: 'הצגת השאילתות וחיבורי הנתונים של חוברת העבודה',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'הסתרת הבחירה מה-AI',
   redactDialogDesc:

@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ko = {
+  appQueriesConnections: '쿼리 및 연결',
+  appQueriesConnectionsTitle: '통합 문서의 쿼리와 데이터 연결 목록 보기',
   // ── Withholding cells from the model ──
   redactMenuLabel: '선택한 부분을 AI에서 숨기기',
   redactDialogDesc:
