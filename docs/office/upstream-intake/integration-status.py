@@ -70,6 +70,7 @@ evidence("0180702d7","58dfd0b5b","Non-cell worksheet metadata reader ported and 
 evidence("d370a8723","36a509e8f","Both archive writers use the portable flush helper. Native, WASM and Windows macro-enabled workbook save/reopen checks passed; the rest of this snapshot is not implied.")
 evidence("bffff5644","5a840685a","The external-link fixes (25154d13d) and formula-tag scanner (bffff5644) were ported. Other changes in this mixed commit remain open.")
 evidence("874c4c249","2d39002e5","Đã cài lại menu native khi thêm các mục thu phóng; đã kiểm hai trường hợp có và chưa có menu View bằng test API Electron. Sheets giữ quy tắc phím tắt UniWork, chưa nhập bộ phím riêng của upstream; chưa thử trên máy macOS.")
+evidence("567e20149","25b6e5578","Deleted-field classification and lossless passthrough are covered by 7f043b65d; Windows Electron passed the justified-page test with spelling disabled. The upstream text-box Change Picture implementation and its saved-image tests are absent; leave open.")
 labels=["Có trên main","Đã port trên nhánh","Khớp cây mã","Đã làm một phần","Cần xử lý","Giữ hành vi UniWork"]
 def fork_link(h):
     return "["+h[:9]+"](https://github.com/UNIAI-TEAM/uniwork-office/commit/"+h+")"
