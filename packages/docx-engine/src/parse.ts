@@ -5004,7 +5004,22 @@ function extractRuns(
             ? `#${anchor}`
             : ''
         const first = runs.length
-        walk(childrenOf(node), { href, rId, ...(tooltip ? { tooltip } : {}) }, rev)
+        const history = attrs['w:history']
+        const targetFrame = attrs['w:tgtFrame']
+        const docLocation = attrs['w:docLocation']
+        walk(
+          childrenOf(node),
+          {
+            href,
+            rId,
+            ...(rId && anchor !== undefined ? { anchor } : {}),
+            ...(rId && history !== undefined ? { history } : {}),
+            ...(targetFrame !== undefined ? { targetFrame } : {}),
+            ...(docLocation !== undefined ? { docLocation } : {}),
+            ...(tooltip ? { tooltip } : {}),
+          },
+          rev,
+        )
         // Word paints a bookmark link only through its character style: an
         // unstyled run (TOC entries under \h) keeps the paragraph's ink
         if (!rId && anchor) {

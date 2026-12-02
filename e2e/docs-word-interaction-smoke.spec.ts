@@ -1,9 +1,17 @@
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, type LaunchedApp } from './helpers'
+import { buildDocx } from '../packages/docx-engine/tests/helpers/build-docx'
 
 /**
  * One document session that chains the Word-aligned interactions (style
@@ -212,6 +220,66 @@ async function documentXml(path: string): Promise<string> {
   const zip = await JSZip.loadAsync(readFileSync(path))
   return zip.file('word/document.xml')!.async('string')
 }
+
+test('editing an imported hyperlink keeps its Word destination until the address changes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'office-hyperlink-'))
+  const path = join(dir, 'reference.docx')
+  const oldAddress = 'https://example.org/guide'
+  const nextAddress = 'https://example.org/manual'
+  let launched: LaunchedApp | undefined
+  try {
+    writeFileSync(
+      path,
+      await buildDocx({
+        bodyXml:
+          '<w:p><w:hyperlink r:id="rId11" w:anchor="intro" w:history="1" w:tgtFrame="_blank" w:docLocation="page-two" w:tooltip="Guide"><w:r><w:t>reference</w:t></w:r></w:hyperlink></w:p>',
+        extraRels: `<Relationship Id="rId11" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${oldAddress}" TargetMode="External"/>`,
+      }),
+    )
+    launched = await launchShell({
+      onboardingSeen: true,
+      openFile: path,
+      videoDir: 'docs-link-destination',
+    })
+    const page = await waitForPageWithUrl(launched.app, '://docs/')
+    const link = page.locator('.doc-page a.doc-link').first()
+    const inputs = page.locator('.modal input')
+    const edit = async (label: string, field: number, value: string) => {
+      await expect(link).toHaveText(label)
+      await caretAt(page, label, 2)
+      await page.keyboard.press('ControlOrMeta+k')
+      await expect(inputs.nth(1)).toHaveValue(oldAddress + '#intro')
+      await inputs.nth(field).fill(value)
+      await inputs.nth(1).press('Enter')
+      await expect(inputs).toHaveCount(0)
+      expect(await page.evaluate(() => (window as unknown as AidocsWindow).__aidocs!.save!())).toBe(
+        true,
+      )
+      return (await documentXml(path)).match(/<w:hyperlink\b[^>]*>/)?.[0]
+    }
+    const renamed = await edit('reference', 0, 'chapter')
+    for (const attr of [
+      'r:id="rId11"',
+      'w:anchor="intro"',
+      'w:history="1"',
+      'w:tgtFrame="_blank"',
+      'w:docLocation="page-two"',
+    ]) {
+      expect(renamed).toContain(attr)
+    }
+    const retargeted = await edit('chapter', 1, nextAddress)
+    expect(retargeted).toContain('w:tooltip="Guide"')
+    expect(retargeted).not.toMatch(/w:(?:anchor|history|tgtFrame|docLocation)=/)
+    const id = /r:id="([^"]+)"/.exec(retargeted!)![1]
+    const zip = await JSZip.loadAsync(readFileSync(path))
+    const rels = await zip.file('word/_rels/document.xml.rels')!.async('string')
+    const entry = rels.match(/<Relationship\s[^>]+>/g)?.find((r) => r.includes(`Id="${id}"`))
+    expect(entry).toContain(`Target="${nextAddress}"`)
+  } finally {
+    if (launched) await closeAndSaveVideo(launched, 'docs-link-destination')
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 test.describe.serial('docs Word interaction smoke', () => {
   test.describe.configure({ timeout: 60_000 })

@@ -526,7 +526,7 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
       to: range.to,
       text: editor.state.doc.textBetween(range.from, range.to, ' '),
       href: typeof attrs.href === 'string' ? attrs.href : '',
-      tooltip: typeof attrs.tooltip === 'string' ? attrs.tooltip : null,
+      attrs,
     }
   })
   // Word parity: selected text pre-populates the display-text field, so a
@@ -542,6 +542,20 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
     const href = linkUrl.trim()
     const text = linkText.trim() || href
     if (!href || !editor.isEditable) return
+    // A display-text edit keeps the imported relationship and its Word attributes.
+    // A new address gets a fresh target; the previous bookmark does not follow it.
+    const attrs =
+      linkAtOpen?.href === href
+        ? linkAtOpen.attrs
+        : {
+            href,
+            rId: null,
+            anchor: null,
+            history: null,
+            targetFrame: null,
+            docLocation: null,
+            tooltip: linkAtOpen?.attrs.tooltip ?? null,
+          }
     if (linkAtOpen) {
       if (text === linkAtOpen.text.trim()) {
         // address-only change: re-mark the existing run so character
@@ -551,7 +565,7 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
           .chain()
           .focus()
           .setTextSelection({ from: linkAtOpen.from, to: linkAtOpen.to })
-          .setMark('link', { href, rId: null, tooltip: linkAtOpen.tooltip })
+          .setMark('link', attrs)
           .run()
       } else {
         editor
@@ -561,7 +575,7 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
           .insertContentAt(linkAtOpen.from, {
             type: 'text',
             text,
-            marks: [{ type: 'link', attrs: { href, rId: null, tooltip: linkAtOpen.tooltip } }],
+            marks: [{ type: 'link', attrs }],
           })
           .run()
       }
@@ -573,7 +587,7 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
         .chain()
         .focus()
         .setTextSelection({ from: selectionAtOpen.from, to: selectionAtOpen.to })
-        .setMark('link', { href, rId: null })
+        .setMark('link', attrs)
         .run()
     } else {
       editor
@@ -582,7 +596,7 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
         .insertContent({
           type: 'text',
           text,
-          marks: [{ type: 'link', attrs: { href, rId: null } }],
+          marks: [{ type: 'link', attrs }],
         })
         .run()
     }
