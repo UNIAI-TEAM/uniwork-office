@@ -28,6 +28,8 @@ export interface StyleParaProps {
   spaceAfterTwips?: number | null
   /** line spacing as a multiple (auto) */
   lineSpacing?: number | null
+  /** Exact or minimum line height in twips takes precedence over a multiple. */
+  lineFixed?: { rule: 'exact' | 'atLeast'; twips: number }
   indentLeftTwips?: number | null
   indentRightTwips?: number | null
   /** positive = first-line indent, negative = hanging indent */
@@ -335,6 +337,10 @@ function patchPara(children: Children, pp: StyleParaProps): void {
   if (pp.lineSpacing !== undefined) {
     spacing['w:line'] = pp.lineSpacing === null ? null : num(pp.lineSpacing * 240)
     spacing['w:lineRule'] = pp.lineSpacing === null ? null : 'auto'
+  }
+  if (pp.lineFixed) {
+    spacing['w:line'] = num(pp.lineFixed.twips)
+    spacing['w:lineRule'] = pp.lineFixed.rule
   }
   if (Object.keys(spacing).length > 0) children.attrs('w:spacing', spacing)
   const ind: Record<string, string | null> = {}

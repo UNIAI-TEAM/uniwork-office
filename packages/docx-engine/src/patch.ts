@@ -1,3 +1,4 @@
+import { bindUnboundPrefixes, rootNamespaces } from './xml-namespaces'
 import JSZip from 'jszip'
 import {
   applyRevisionResolutions,
@@ -2118,6 +2119,7 @@ export async function saveDocx(
     newDocumentXml = applyPageColor(newDocumentXml, options.pageColor)
   }
   newDocumentXml = fillRevisionIds(newDocumentXml, genCtx.allocateRevisionId)
+  if (newDocumentXml !== documentXml) newDocumentXml = bindUnboundPrefixes(newDocumentXml)
 
   const settingsPath = 'word/settings.xml'
   let settingsXml: string | null = null
@@ -2284,6 +2286,15 @@ export async function saveDocx(
   const coreXmlOut = coreEntry
     ? patchCoreProps(await coreEntry.async('string'), options.savedAt)
     : null
+
+  // A picture or field inserted into a different part may use prefixes declared only on the body.
+  const donors = rootNamespaces(documentXml)
+  const bindPart = (xml: string) => bindUnboundPrefixes(xml, donors)
+  for (const part of hfParts) part.xml = bindPart(part.xml)
+  for (const part of notesParts) part.xml = bindPart(part.xml)
+  if (commentsXml !== null) commentsXml = bindPart(commentsXml)
+  if (numberingXmlOut !== null) numberingXmlOut = bindPart(numberingXmlOut)
+  if (stylesXmlOut !== null) stylesXmlOut = bindPart(stylesXmlOut)
 
   const out = new JSZip()
   for (const [name, entry] of Object.entries(zip.files)) {
