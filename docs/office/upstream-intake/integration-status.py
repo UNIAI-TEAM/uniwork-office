@@ -47,18 +47,26 @@ def exact(h, current):
         count+=1
     return count>0
 local_tree=tree(head)
-extra={}
-def evidence(local,shas,reason):
+partial={}
+verified={}
+def evidence(local,shas,reason,*,complete=False):
     commit=rev(local)
     git("merge-base","--is-ancestor",commit,head)
-    for short in shas.split():extra[rev(short)]=(commit,reason)
-evidence("4477a8fd3","2040aa7fe 81c853324 a58f354e5","Đã port MCP theo quyền sở hữu tab; giữ luồng lưu tài liệu quản lý của UniWork.")
-evidence("e0148fd6a","f67330314 bcf23a2ab c5c9e9a68","Đã kiểm trên Electron: menu tối/trang sáng, năm tùy chọn View, định dạng chỉ số trên/dưới khi sửa và hiển thị.")
-evidence("089e4f7e4","70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db 4e22782c8 440af0b4d 2a4b02518 479b54517 ffbd48f68 fc7765394 e4b916331 e634d4cf8 fc3c52640 cb76cf537","Đã ghép engine/CLI DOC hoặc PPT; cần đối chiếu đủ thay đổi của SHA. Desktop giữ luồng riêng.")
+    target=verified if complete else partial
+    for short in shas.split():target[rev(short)]=(commit,reason)
+evidence("4477a8fd3","2040aa7fe 81c853324","Đã port MCP theo quyền sở hữu tab; giữ luồng lưu tài liệu quản lý của UniWork.")
+evidence("4477a8fd3","a58f354e5","MCP read_blocks uses the Docs executor, range and paging limits. Renderer bridge, shell document tool and HTTP acceptance tests cover it.",complete=True)
+evidence("e0148fd6a","f67330314 bcf23a2ab c5c9e9a68","Đã kiểm trên Electron: menu tối/trang sáng, năm tùy chọn View, định dạng chỉ số trên/dưới khi sửa và hiển thị.",complete=True)
+evidence("089e4f7e4","70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db 440af0b4d ffbd48f68 e634d4cf8 fc3c52640","Đã ghép engine/CLI DOC hoặc PPT; cần đối chiếu đủ thay đổi của SHA. Desktop giữ luồng riêng.")
+evidence("089e4f7e4","479b54517","Both DOC and PPT import the single compound-file opener. The package matches upstream, is in the root test/typecheck scripts, and its 10 tests passed.",complete=True)
+evidence("089e4f7e4","2a4b02518 fc7765394","Legacy PPT text remains editable in PPTX. The converter and its editable-text and CP1252 tests match the selected batch tip; converter and CLI suites passed. OLE2 opening now lives in the shared package.",complete=True)
+evidence("089e4f7e4","e4b916331","Both changed files match. The converted floating picture retained its horizontal and vertical origins and offsets in the DOCX drawing test.",complete=True)
+evidence("089e4f7e4","cb76cf537","Verified converter styles, engine exports, explicit off values in the writer, and DOCX stylesheet/run assertions. The only change to the upstream style test was a comment.",complete=True)
 evidence("1daf3ead1","be7c63f6d","Đã kiểm thử số vòng bảo vệ bảng tính; chưa kết luận toàn bộ SHA.")
-evidence("234c277fd","dafa124c1","Bản sửa namespace DOCX đã nằm trên nhánh, chưa phải main.")
+evidence("234c277fd","dafa124c1","Namespace implementation and regressions match upstream. Both DOCX writers use the helper; namespace tests passed.",complete=True)
 evidence("074dfcc85","6074d3035 0f0a1d3ca ac19c5411 c57dc1a2a","Ported and tested the Hancom import changes only; other modules in this SHA remain under review.")
-evidence("25154d13d","0ac588ffc","The external-link Windows fixture was ported; other changes in this mixed commit are still open.")
+evidence("0180702d7","58dfd0b5b","Non-cell worksheet metadata reader ported and exercised through native and WASM engines; other snapshot paths are open.")
+evidence("d370a8723","36a509e8f","Both archive writers use the portable flush helper. Native, WASM and Windows macro-enabled workbook save/reopen checks passed; the rest of this snapshot is not implied.")
 evidence("bffff5644","5a840685a","The external-link fixes (25154d13d) and formula-tag scanner (bffff5644) were ported. Other changes in this mixed commit remain open.")
 labels=["Có trên main","Đã port trên nhánh","Khớp cây mã","Đã làm một phần","Cần xử lý"]
 def fork_link(h):
@@ -73,11 +81,11 @@ for row in selected:
         state=labels[0]
     elif h in trailers:
         state=labels[1];proof=trailers[h];reason="Có GenOffice-Upstream trailer trong lịch sử nhánh."
-    elif h[:9] in ("f67330314","bcf23a2ab","c5c9e9a68"):
-        state=labels[1];proof,reason=extra[h]
+    elif h in verified:
+        state=labels[1];proof,reason=verified[h]
     elif exact(h,local_tree):
-        state=labels[2];proof=extra.get(h,(head,""))[0];reason="Tất cả đường dẫn thay đổi khớp mode và Git blob ở HEAD; chưa tính là đã kiểm hành vi."
-    elif h in extra:state=labels[3];proof,reason=extra[h]
+        state=labels[2];proof=partial.get(h,(head,""))[0];reason="Tất cả đường dẫn thay đổi khớp mode và Git blob ở HEAD; chưa tính là đã kiểm hành vi."
+    elif h in partial:state=labels[3];proof,reason=partial[h]
     else:state=labels[4];reason=row["reason"]
     items.append(dict(sha=h,group=row["group"],decision=row["decision"],subject=row["subject"],status=state,evidence_commit=proof,note=reason))
 counts=defaultdict(Counter)
