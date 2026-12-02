@@ -76,6 +76,8 @@ export class OdfStyles {
   private lists = new Map<string, Map<number, OdfListLevel>>()
   private columnWidths = new Map<string, number>()
   private cellFills = new Map<string, string | null>()
+  private tableAligns = new Map<string, 'center' | 'right'>()
+  private cellAligns = new Map<string, 'center' | 'bottom' | null>()
   private defaults: { text?: OdfTextProps; para?: OdfParaProps } = {}
 
   constructor(contentRoots: XNode[] | null, stylesRoots: XNode[] | null) {
@@ -136,6 +138,21 @@ export class OdfStyles {
       if (fill) this.cellFills.set(name, fill)
       else if (properties && attr(properties, 'fo:background-color') === 'transparent')
         this.cellFills.set(name, null)
+      // ODF spells vertical alignment top/middle/bottom/automatic in
+      // style:vertical-align; Word has no value for "top" because it is the
+      // default, so only the other two travel
+      const vertical = properties ? attr(properties, 'style:vertical-align') : undefined
+      const align = vertical === 'middle' ? 'center' : vertical === 'bottom' ? 'bottom' : null
+      // an explicit top is recorded too, so it overrides an inherited value
+      if (vertical) this.cellAligns.set(name, align)
+      return
+    }
+    if (family === 'table') {
+      // `table:align` places the table against the margins; "margins" is the
+      // default full-width behaviour and has no w:jc of its own
+      const properties = firstChild(node, 'style:table-properties')
+      const align = properties ? attr(properties, 'table:align') : undefined
+      if (align === 'center' || align === 'right') this.tableAligns.set(name, align)
       return
     }
     const props = this.readProps(node)
@@ -169,6 +186,23 @@ export class OdfStyles {
     while (styleName && !seen.has(styleName)) {
       seen.add(styleName)
       if (this.cellFills.has(styleName)) return this.cellFills.get(styleName) ?? null
+      styleName = this.defs.get(`table-cell:${styleName}`)?.parent
+    }
+    return null
+  }
+
+  /** `table:align` of a table style, when the table is not flush with the margins */
+  tableAlign(styleName: string | undefined): 'center' | 'right' | null {
+    if (!styleName) return null
+    return this.tableAligns.get(styleName) ?? null
+  }
+
+  /** `style:vertical-align` of a table-cell style, in docx's vocabulary */
+  cellAlign(styleName: string | undefined): 'center' | 'bottom' | null {
+    const seen = new Set<string>()
+    while (styleName && !seen.has(styleName)) {
+      seen.add(styleName)
+      if (this.cellAligns.has(styleName)) return this.cellAligns.get(styleName) ?? null
       styleName = this.defs.get(`table-cell:${styleName}`)?.parent
     }
     return null
