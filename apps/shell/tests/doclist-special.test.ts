@@ -523,7 +523,6 @@ describe('DocumentsHome: the Recent segment sends activity (UNI-2047 A2c)', () =
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView: subView,

@@ -912,7 +912,7 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
     )
 
     // Switch workspace to ws-2 while ws-1 tree, children, and search requests are all still pending
-    const wsSelect = host.querySelector<HTMLSelectElement>('select.home-uw-ws')
+    const wsSelect = host.querySelector<HTMLSelectElement>('.sidebar-logo select.home-uw-ws')
     expect(wsSelect).not.toBeNull()
     await act(async () => {
       wsSelect!.value = 'ws-2'
@@ -1751,7 +1751,7 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
     ).toBe('trash')
 
     // Switching workspace never keeps the previous workspace's sub-view or folder
-    const wsSelect = host.querySelector<HTMLSelectElement>('select.home-uw-ws')!
+    const wsSelect = host.querySelector<HTMLSelectElement>('.sidebar-logo select.home-uw-ws')!
     await act(async () => {
       wsSelect.value = 'ws-2'
       wsSelect.dispatchEvent(new Event('change', { bubbles: true }))

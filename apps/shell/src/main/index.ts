@@ -131,6 +131,7 @@ import {
   routeAuthCallbackUrl,
   setUniworkAiFlagListener,
   startUniworkAccount,
+  trackUniworkActivity,
   startUniworkAiChat,
   startUniworkCloud,
   stopUniworkAccount,
@@ -7646,6 +7647,7 @@ app.whenReady().then(async () => {
     console.error('[mcp] failed to start on boot:', error)
   })
   installUiScale()
+  app.on('web-contents-created', (_event, contents) => trackUniworkActivity(contents))
   installEditorSessionReload()
   createShellWindow()
   // deferred to ready: labels need currentLang(), which reads app.getLocale()

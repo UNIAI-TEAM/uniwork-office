@@ -179,7 +179,6 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: openDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
@@ -854,7 +853,6 @@ describe('Lưu trữ on the shared table (UNI-2047 A2b)', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView: 'archive',

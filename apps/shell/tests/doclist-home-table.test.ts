@@ -166,7 +166,6 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView: subView,

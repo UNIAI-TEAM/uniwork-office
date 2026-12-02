@@ -243,7 +243,6 @@ describe('UNI-2196 (D3): Google Drive detail panel, unlink and web hand-offs', (
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
           }),

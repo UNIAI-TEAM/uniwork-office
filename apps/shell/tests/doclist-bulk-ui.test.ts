@@ -325,7 +325,6 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView: subView,

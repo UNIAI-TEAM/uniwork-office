@@ -69,6 +69,7 @@ import {
   recentRowIsMissing,
   recentRowPolicy,
   splitEntriesByArea,
+  workspaceLabel,
 } from './uniwork-docs-model'
 import { WorkErrorState, WorkNoWorkspace, WorkSkeleton } from './WorkErrorState'
 import {
@@ -3587,7 +3588,30 @@ export function Home() {
         <div className="sidebar-logo">
           <img className="logo-mark" src={appIcon} alt="" />
           <span className="logo-text">
-            <span className="logo-word">UniWork Office</span>
+            {isSignedIn &&
+            !uwWsState.workspaceError &&
+            activeUwWorkspaceId &&
+            uwWsState.workspaces?.length ? (
+              <select
+                className="home-uw-ws logo-word"
+                aria-label={t('uwPickWorkspace')}
+                value={activeUwWorkspaceId}
+                onChange={(event) => {
+                  selectArea('uniwork')
+                  selectUniworkWorkspace(event.target.value)
+                }}
+              >
+                <optgroup label={orgName || t('uwPickWorkspace')}>
+                  {uwWsState.workspaces.map((ws) => (
+                    <option key={ws.id} value={ws.id} title={workspaceLabel(ws, t)}>
+                      {ws.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            ) : (
+              <span className="logo-word">UniWork Office</span>
+            )}
             {/* edition name, like "GitHub Enterprise": a product name, not translated */}
             <span className="logo-org" title={orgName || undefined}>
               {orgName || 'Enterprise'}
@@ -3786,7 +3810,6 @@ export function Home() {
             workspaceId={activeUwWorkspaceId}
             workspaces={uwWsState.workspaces}
             organizationName={orgName}
-            onWorkspaceChange={selectUniworkWorkspace}
             initialFolderId={activeUwFolderId}
             initialSubView={activeUwSubView}
             initialDriveView={uniworkDriveViewByWs[activeUwWorkspaceId]}

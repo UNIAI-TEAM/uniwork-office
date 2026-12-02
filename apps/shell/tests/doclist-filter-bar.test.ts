@@ -206,7 +206,6 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView: subView,
@@ -601,7 +600,6 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
               createElement(DocumentsHome, {
                 workspaceId: 'ws-1',
                 workspaces,
-                onWorkspaceChange: vi.fn(),
                 onOpenDocument: vi.fn(),
                 sidebarHost: sidebarSlot,
                 initialFolderId: 'f-alpha',

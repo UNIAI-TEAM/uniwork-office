@@ -128,7 +128,6 @@ describe('UNI-1979 open-folder header: one row, the folder name once', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             initialFolderId: folderId,
           }),
@@ -284,24 +283,11 @@ describe('UNI-1979 open-folder header: one row, the folder name once', () => {
       homeCss.match(/@media\s*\(\s*min-width:\s*1281px\s*\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
     expect(ruleBody(wide, '.dh-toolbar.dh-toolbar-folder')).toMatch(/flex-wrap:\s*wrap/)
     const crumbs = ruleBody(homeCss, '.dh-toolbar-folder > .uwf-crumbs')
-    // the app row also holds the workspace select, so the crumbs' basis is below the web's 18rem
-    // (8rem): ~128 + select 96 + actions ~242 + 2 x 12 gap = ~490px stays on row one at 510px
     expect(crumbs).toMatch(/flex:\s*1\s+1\s+8rem/)
     const actions = ruleBody(homeCss, '.dh-toolbar-actions')
     expect(actions).toMatch(/flex:\s*none/)
     // when the actions do wrap they stay at the inline end, never left under the crumbs
     expect(actions).toMatch(/margin-inline-start:\s*auto/)
-  })
-
-  it('CSS: the workspace select shrinks with an ellipsis and is as tall as the search box and buttons', () => {
-    const select = ruleBody(homeCss, '.dh-ws-select')
-    expect(select).toMatch(/flex:\s*0\s+1\s+auto/)
-    expect(select).toMatch(/min-width:\s*96px/)
-    expect(select).toMatch(/text-overflow:\s*ellipsis/)
-    const height = (body: string): string => /height:\s*(\d+px)/.exec(body)?.[1] ?? ''
-    expect(height(select)).toBe('36px')
-    expect(height(select)).toBe(height(ruleBody(homeCss, '.dh-search-box')))
-    expect(height(select)).toBe(height(ruleBody(homeCss, '.dh-toolbar-btn')))
   })
 
   it('CSS: coarse pointer, the pencil and the "…" are 44 x 44 and the menu wrapper grows with its button', () => {
@@ -338,7 +324,7 @@ describe('UNI-1979 open-folder header: one row, the folder name once', () => {
     const crumbs = ruleBody(homeCss, '.dh-toolbar-folder > .uwf-crumbs')
     // the box floor = home 2.25rem + ancestors 2.5rem each + leaf (2.5rem + 60px pencil/menu
     // reserve) + the ol's 2px gaps, by crumb count; min-width: 0 let the children overflow
-    // under the workspace select
+    // under the toolbar actions
     expect(crumbs).not.toMatch(/min-width:\s*0\b/)
     expect(crumbs).toMatch(/min-width:\s*calc\(2\.25rem \+ 2\.5rem \+ 60px \+ 2px\)/)
     const floor = (css: string, n: number): string =>
@@ -353,16 +339,6 @@ describe('UNI-1979 open-folder header: one row, the folder name once', () => {
     )
     expect(floor(coarse, 3)).toMatch(/min-width:\s*calc\(2\.25rem \+ 5rem \+ 92px \+ 4px\)/)
     expect(floor(coarse, 4)).toMatch(/min-width:\s*calc\(2\.25rem \+ 7\.5rem \+ 92px \+ 6px\)/)
-  })
-
-  it('CSS: the workspace select gives room back before the crumbs and the search do (V1979-1, V1979-2)', () => {
-    // a share of the row (cqw), floored at 96px and capped at 220px: 20cqw while the search has its
-    // own row, 14cqw once the search is inline
-    const select = ruleBody(homeCss, '.dh-toolbar-folder .dh-ws-select')
-    expect(select).toMatch(/max-width:\s*clamp\(96px,\s*20cqw,\s*220px\)/)
-    const container = homeCss.match(/@container\s*\(\s*min-width:\s*60rem\s*\)\s*\{([\s\S]*?)\n\}/)
-    const inline = ruleBody(container?.[1] ?? '', '.dh-toolbar-folder .dh-ws-select')
-    expect(inline).toMatch(/max-width:\s*clamp\(96px,\s*14cqw,\s*220px\)/)
   })
 
   it('CSS: no raw colour is added', () => {

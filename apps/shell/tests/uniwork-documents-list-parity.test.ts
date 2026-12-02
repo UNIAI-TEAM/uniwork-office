@@ -204,7 +204,6 @@ describe('DocumentsHome source rows at the workspace root (UNI-1961 item 1)', ()
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView,
@@ -481,7 +480,6 @@ describe('DocumentsHome Size column and short dates (UNI-1961 item 2)', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView,

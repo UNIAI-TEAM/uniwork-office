@@ -109,7 +109,11 @@ export interface UniworkTransport {
     codeVerifier: string
     redirectUri: string
   }): Promise<DesktopSession>
-  refresh(request: { deviceSessionId: string; refreshToken: string }): Promise<DesktopSession>
+  refresh(request: {
+    deviceSessionId: string
+    refreshToken: string
+    activityAgeSeconds?: number
+  }): Promise<DesktopSession>
   logout(request: { deviceSessionId: string }, accessToken: string): Promise<void>
   me(accessToken: string): Promise<MeResponse>
   orgs(accessToken: string): Promise<OrgResponse[]>
@@ -385,6 +389,9 @@ export function createUniworkTransport(
       sessionRequest('/auth/desktop/refresh', {
         device_session_id: input.deviceSessionId,
         refresh_token: input.refreshToken,
+        ...(input.activityAgeSeconds === undefined
+          ? {}
+          : { activity_age_seconds: input.activityAgeSeconds }),
         deployment_id: profile.deploymentId,
       }),
     async logout(input, accessToken) {

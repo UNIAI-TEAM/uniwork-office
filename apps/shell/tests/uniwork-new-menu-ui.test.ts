@@ -103,7 +103,6 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
           }),
         ),

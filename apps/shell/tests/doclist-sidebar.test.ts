@@ -147,7 +147,6 @@ async function mount(
         createElement(DocumentsHome, {
           workspaceId: 'ws-1',
           workspaces,
-          onWorkspaceChange: vi.fn(),
           onOpenDocument: vi.fn(),
           sidebarHost: sidebarSlot,
           initialSubView: subView,

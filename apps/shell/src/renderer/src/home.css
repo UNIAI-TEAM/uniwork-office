@@ -356,16 +356,43 @@ body.vib .home {
 }
 
 .home-uw-ws {
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
+  appearance: base-select;
+  max-width: 100%;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  border: 0;
   border-radius: var(--radius-6);
-  border: 1px solid var(--border-subtle);
+  padding: 2px 4px;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.home-uw-ws:hover,
+.home-uw-ws:open {
+  background: var(--hover);
+}
+
+.home-uw-ws::picker(select) {
+  appearance: base-select;
+  min-width: min(240px, 90vw);
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
+}
+
+.home-uw-ws option {
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.home-uw-ws option::checkmark {
+  order: 1;
+  margin-inline-start: auto;
+  color: var(--accent);
 }
 
 .home-uw-ws:focus-visible {

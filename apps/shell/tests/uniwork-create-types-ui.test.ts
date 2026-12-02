@@ -75,7 +75,6 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
           }),
         ),

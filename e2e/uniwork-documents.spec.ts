@@ -32,6 +32,7 @@ import {
 import { STUB_ACCOUNT, STUB_DEPLOYMENT_ID } from './fixtures/uniwork-auth-stub'
 import {
   startUniworkDocumentsStub,
+  STUB_WORKSPACE,
   type StubCall,
   type StubDocumentState,
   type UniworkDocumentsStub,
@@ -297,6 +298,44 @@ async function sendToView(
 }
 
 // ── scenarios ───────────────────────────────────────────────────────────────
+
+test('the workspace picker opens in the sidebar and keyboard input renews an active session', async () => {
+  const second = { id: 'ws_other', name: 'Research', slug: 'research' }
+  const stub = await startUniworkDocumentsStub({ extraWorkspace: second })
+  const launched = await launchShell({
+    onboardingSeen: true,
+    videoDir: 'office-sidebar-workspace',
+    env: { ...shellEnv(stub), UNIWORK_AUTH_E2E_PLAIN_STORE: '1' },
+  })
+  try {
+    await signIn(launched, stub, {
+      inMemoryStore: true,
+      deliver: (url) =>
+        launched.app.evaluate(({ app }, callback) => {
+          app.emit('open-url', { preventDefault() {} }, callback)
+        }, url),
+    })
+    const shell = launched.page
+    const picker = shell.locator('.sidebar-logo select.home-uw-ws')
+    await expect(picker).toHaveValue(STUB_WORKSPACE.id)
+    await expect(shell.locator('.dh-toolbar select.home-uw-ws')).toHaveCount(0)
+    await picker.focus()
+    await picker.press('Space')
+    await expect.poll(() => picker.evaluate((el) => el.matches(':open'))).toBe(true)
+    await shell.screenshot({ path: screenshotPath('office-sidebar-workspace') })
+    await picker.press('Escape')
+    await expect(picker).toBeFocused()
+    await picker.selectOption(second.id)
+    await expect(picker).toHaveValue(second.id)
+    await expect
+      .poll(() => stub.calls().some((c) => c.route.startsWith('/workspaces/ws_other/')))
+      .toBe(true)
+    await expect.poll(() => stub.foregroundRefreshes()).toBeGreaterThan(0)
+  } finally {
+    await closeAndSaveVideo(launched, 'office-sidebar-workspace')
+    await stub.close()
+  }
+})
 
 test.describe.serial('UniWork documents', () => {
   let stub: UniworkDocumentsStub

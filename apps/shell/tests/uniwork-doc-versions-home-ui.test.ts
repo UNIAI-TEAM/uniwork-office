@@ -181,7 +181,6 @@ describe('DocumentsHome mounts the Version history sheet (UNI-2077 UI-V)', () =>
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: 'workspace',

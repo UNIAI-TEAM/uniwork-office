@@ -78,7 +78,7 @@ export async function waitForSafeStorageKeyOnDisk(launched: LaunchedApp): Promis
 export async function signIn(
   launched: LaunchedApp,
   stub: UniworkAuthStub,
-  options: { inMemoryStore?: boolean } = {},
+  options: { inMemoryStore?: boolean; deliver?: (url: string) => Promise<void> } = {},
 ): Promise<void> {
   const { page } = launched
   await expect(accountButton(page)).toHaveAttribute('data-state', 'signed-out')
@@ -93,7 +93,8 @@ export async function signIn(
     await waitForSafeStorageKeyOnDisk(launched)
   }
   const url = stub.approve()
-  await deliverUrl(launched, shellEnv(stub), url)
+  if (options.deliver) await options.deliver(url)
+  else await deliverUrl(launched, shellEnv(stub), url)
   await expect(accountButton(page)).toHaveAttribute('data-state', 'signed-in', { timeout: 30_000 })
 }
 

@@ -189,7 +189,7 @@
 }
 
 .dh-title {
-  min-width: 0; /* a long account email shrinks (ellipsis) before the workspace select */
+  min-width: 0; /* a long account email shrinks (ellipsis) beside the toolbar actions */
   /* in the stacked group (column, align-items: flex-start) the h1 sizes to its max-content, so the
      ellipsis needs the cap to engage */
   max-width: 100%;
@@ -203,30 +203,6 @@
   white-space: nowrap;
 }
 
-.dh-ws-select {
-  flex: 0 1 auto;
-  min-width: 96px;
-  height: 36px;
-  max-width: 220px;
-  padding: 0 28px 0 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background-color: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.dh-ws-select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .dh-toolbar-spacer {
   flex: 1;
 }
@@ -235,11 +211,7 @@
    the app and documents sidebars decide its width, not the window. The crumbs
    (their leaf is the page title) and the actions share row one; the search box
    has its own row below them until the row is 60rem wide, then sits inline.
-   The app row also holds the workspace select (the web has none), so the crumbs'
-   basis is 8rem here, not the web's 18rem (they still grow to fill the row), and
-   the select can shrink to 96px: crumbs 128 + select 96 + actions ~242 + two 12px
-   gaps = ~490px keeps the actions on row one in a 510px container. When they do
-   wrap, they stay at the inline end, never left under the crumbs. */
+   The breadcrumbs share the first row with the folder actions. */
 .dh-toolbar.dh-toolbar-folder {
   container-type: inline-size;
   flex-wrap: wrap;
@@ -248,17 +220,6 @@
 .dh-toolbar-folder > .uwf-crumbs {
   flex: 1 1 8rem;
   min-width: calc(2.25rem + 2.5rem + 60px + 2px);
-}
-
-/* V1979-1: the crumbs box never gets narrower than the floors of its children
-   (home 2.25rem, ancestors 2.5rem, leaf 2.5rem + 60px for the pencil and the
-   menu, 2px between crumbs), so the pencil and the menu never slide under the
-   workspace select: the row wraps the select / actions instead. This is the
-   two-crumb floor (home + leaf = 138px); folders.css raises it for 3 and 4
-   crumbs (180 / 222px) and for coarse pointers. The select gives room back
-   first: a share of the row, floored at 96px. */
-.dh-toolbar-folder .dh-ws-select {
-  max-width: clamp(96px, 20cqw, 220px);
 }
 
 .dh-toolbar-actions {
@@ -281,12 +242,6 @@
     flex: 0 1 auto;
     width: clamp(15rem, 18cqw, 17rem);
     min-width: 15rem;
-  }
-
-  /* V1979-2: with the search inline the select takes a smaller share, so the
-     folder name keeps the room it has at a 1280 window */
-  .dh-toolbar-folder .dh-ws-select {
-    max-width: clamp(96px, 14cqw, 220px);
   }
 }
 
@@ -1535,7 +1490,7 @@
   outline-offset: 1px;
 }
 
-/* VDH-12: at wide desktop viewports (>= 1281 px) keep the toolbar (title, workspace select, search,
+/* VDH-12: at wide desktop viewports (>= 1281 px) keep the toolbar (title, search,
    Tải lên, Tạo mới) on a single row like the board; at <= 1280 px (e.g. 900 px) the rule below
    wraps the search box onto its own line. UNI-2205 (KLA2-2): the boundary was 1100/1101, but at
    1101 px Recent, All documents and Shared with me overflowed the toolbar (title + select +
@@ -1551,17 +1506,8 @@
   }
 }
 
-/* UNI-2205 (KLF-18, KLF-23): one wrap rule for every non-folder toolbar (Archive, Recent, Shared
-   with me, All documents, Starred, Shared by me, Trash), as on the web: at <= 1280px row one is the
-   title, the workspace select and the Upload / Create actions (right-aligned), row two is the search
-   box alone, in the same slot and width on every screen whatever the title or the select measure
-   (the >= 1281px rule above keeps the single row). The box is ordered after everything else, so
-   when row one does not fit, the select and/or the actions wrap above it, never below. Its end
-   margin takes the rest of the row, so its outer width is the whole row and it can never share a
-   line with anything; the normal row gap is the only space above it, so a select that wraps keeps
-   its gap too. The spacer only pushed the box to the end of a shared row: it would be a stray empty
-   line here. The open folder toolbar keeps its own container-query layout (crumbs + actions share
-   row one, the search box has its row below them). */
+/* The main toolbar gives search its own row on narrow windows. Folder headers
+   use their own container query so breadcrumbs and actions stay together. */
 @media (max-width: 1280px) {
   .dh-toolbar:not(.dh-toolbar-folder) > .dh-toolbar-spacer {
     display: none;

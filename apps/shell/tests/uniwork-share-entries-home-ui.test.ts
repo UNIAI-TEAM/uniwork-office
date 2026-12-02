@@ -131,7 +131,6 @@ describe('DocumentsHome mounts the Share dialogs (UNI-2047 SD-C)', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: 'workspace',
