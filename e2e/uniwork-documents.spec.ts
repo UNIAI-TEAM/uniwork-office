@@ -330,6 +330,13 @@ test('the workspace picker opens in the sidebar and keyboard input renews an act
     await expect
       .poll(() => stub.calls().some((c) => c.route.startsWith('/workspaces/ws_other/')))
       .toBe(true)
+    // Playwright can open the select via CDP without delivering a native
+    // before-input-event. Send the next Tab through the actual Electron window.
+    const shellWindow = await launched.app.browserWindow(shell)
+    await shellWindow.evaluate((win) => {
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' })
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' })
+    })
     await expect.poll(() => stub.foregroundRefreshes()).toBeGreaterThan(0)
   } finally {
     await closeAndSaveVideo(launched, 'office-sidebar-workspace')
