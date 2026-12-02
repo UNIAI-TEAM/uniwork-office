@@ -22,6 +22,8 @@ Internal npm workspace names remain `@genoffice/*` so upstream merges stay possi
 
 Native round-trip targets are **DOCX**, **XLSX**, **PPTX**, and **PDF**. See [`docs/go1/FILE_FORMAT_MATRIX.md`](docs/go1/FILE_FORMAT_MATRIX.md).
 
+The [Office CLI](packages/cli/README.md) can convert Word 97–2003 files (`.doc` and `.dot`) into editable DOCX copies locally.
+
 Open a Hancom `.hwp` or `.hwpx` file in the desktop app to edit a DOCX copy. The first Save asks where to put the copy; the original stays unchanged. Text, tables, pictures and headers/footers are converted. Equations, footnotes and embedded objects may be omitted. The same local conversion is available as `genoffice convert minutes.hwp --to docx`.
 
 ## Development prerequisites

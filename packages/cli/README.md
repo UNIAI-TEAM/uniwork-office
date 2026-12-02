@@ -39,6 +39,7 @@ genoffice convert notes.md --to docx|html
 genoffice convert report.docx --to html               # the Word editor's standalone-HTML export
 genoffice convert page.html --to docx                 # html2docx, same as the HTML app's Export as Word
 genoffice convert report.docx --to md                 # GFM via the markdown editor's serializer
+genoffice convert letter.doc --to docx                # Word 97–2003 .doc or .dot to a separate DOCX file
 genoffice convert book.xlsx --to csv [--sheet Data]   # one sheet, cell text as displayed, UTF-8 BOM, CRLF
 genoffice capabilities --json                        # whether the UniWork Office app is installed
 genoffice create --type docx --from brief.md --out brief.docx --no-generator-fields   # omit Application and AppVersion from the new file
