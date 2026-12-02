@@ -36,6 +36,8 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises'
+import { parseCopyEmfRequest } from '../shared/copy-emf-request'
+import { runCopyEmfHelper } from './copy-emf-helper'
 import { refreshCsvDigest } from './csv-digest'
 import { ImportRegistry } from './import-registry'
 import { createServer } from 'node:http'
@@ -3785,6 +3787,20 @@ export function registerSheetsIpc(): void {
     return response === 0 ? 'csv' : response === 1 ? 'xlsx' : 'cancel'
   })
 
+  ipcMain.handle(IPC_CHANNELS.appendCopyEmf, (event, input: unknown) => {
+    if (tabHoldsLockedDocument(sessionFor(event))) return { ok: false }
+    return appendCopyEmfToClipboard(input)
+  })
+
+  // one cheap lookup per call: the renderer caches the answer and only then
+  // builds the O(cells) copy payload (an unanswered call would walk the
+  // selection and ship a multi-MB matrix for nothing off Windows)
+  ipcMain.handle(IPC_CHANNELS.copyEmfAvailable, (event) => {
+    sessionFor(event)
+    const helper = resolveClipboardHelperPath()
+    return !!helper && existsSync(helper)
+  })
+
   ipcMain.handle(IPC_CHANNELS.saveWorkbook, async (event, input: unknown) => {
     const entry = sessionFor(event)
     const client = entry.client
@@ -5407,6 +5423,27 @@ function resolveSidecarPath(): string {
   if (process.env.XLSX_SIDECAR_PATH) return process.env.XLSX_SIDECAR_PATH
   if (app.isPackaged) return join(process.resourcesPath, 'native', executable)
   return join(app.getAppPath(), 'native', 'xlsx-engine', 'target', 'release', executable)
+}
+
+function resolveClipboardHelperPath(): string | null {
+  if (process.platform !== 'win32') return null
+  const file = 'win-clipboard-helper.exe'
+  if (app.isPackaged) return join(process.resourcesPath, 'native', file)
+  // Both standalone Sheets and the Office shell host this module in development.
+  const appRoot = app.getAppPath()
+  const sheetsRoot = basename(appRoot) === 'shell' ? join(appRoot, '..', 'sheets') : appRoot
+  return join(sheetsRoot, 'native', 'win-clipboard-helper', 'target', 'release', file)
+}
+
+/// Spawns the clipboard helper with the copied range's description. The EMF
+/// it appends is an extra clipboard format beside the text the grid already
+/// wrote, so every failure here — missing helper, busy clipboard, a crash —
+/// degrades to the plain copy instead of surfacing an error.
+async function appendCopyEmfToClipboard(request: unknown): Promise<{ ok: boolean }> {
+  const helper = resolveClipboardHelperPath()
+  if (!helper || !existsSync(helper)) return { ok: false }
+  const payload = JSON.stringify(parseCopyEmfRequest(request))
+  return await runCopyEmfHelper(helper, payload)
 }
 
 async function sha256File(path: string): Promise<string> {

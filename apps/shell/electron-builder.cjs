@@ -110,14 +110,23 @@ const winSidecarTarget = winArm64 ? 'aarch64-pc-windows-msvc' : winX64SidecarTar
 // output is accepted too — but only when the host arch really matches the
 // packaged one: an x64 host build must never be shipped inside an arm64
 // installer, which has to come from a cross build.
-const winSidecarCandidates = [
-  `../sheets/native/xlsx-engine/target/${winSidecarTarget}/release/xlsx-sidecar.exe`,
-  ...(process.platform === 'win32' && (process.arch === 'arm64') === winArm64
-    ? ['../sheets/native/xlsx-engine/target/release/xlsx-sidecar.exe']
-    : []),
+function windowsBinary(crate, name) {
+  const base = `../sheets/native/${crate}/target`
+  const candidates = [
+    `${base}/${winSidecarTarget}/release/${name}`,
+    ...(process.platform === 'win32' && (process.arch === 'arm64') === winArm64
+      ? [`${base}/release/${name}`]
+      : []),
+  ]
+  return {
+    from: candidates.find((path) => existsSync(join(__dirname, path))) ?? candidates[0],
+    to: `native/${name}`,
+  }
+}
+const windowsSheetBinaries = [
+  windowsBinary('xlsx-engine', 'xlsx-sidecar.exe'),
+  windowsBinary('win-clipboard-helper', 'win-clipboard-helper.exe'),
 ]
-const WIN_SIDECAR =
-  winSidecarCandidates.find((rel) => existsSync(join(__dirname, rel))) ?? winSidecarCandidates[0]
 
 // Shipped next to THIRD-PARTY-NOTICES.txt (see extraResources)
 const LEGAL_FILES = ['LICENSE', 'NOTICE', 'MODIFICATIONS', 'LICENSE-UNICODE.txt']
@@ -848,10 +857,7 @@ const config = {
       },
     ],
     extraResources: [
-      {
-        from: WIN_SIDECAR,
-        to: 'native/xlsx-sidecar.exe',
-      },
+      ...windowsSheetBinaries,
       {
         from: 'build/shell-new',
         to: 'shell-new',
@@ -982,11 +988,14 @@ const config = {
       assertUniversalSidecar()
       assertUniversalVisionOcr()
     }
-    if (context.electronPlatformName === 'win32' && !existsSync(join(__dirname, WIN_SIDECAR))) {
-      throw new Error(
-        `win extraResources source missing: ${winSidecarCandidates.join(' or ')} ` +
-          `(run "npm run native:build -w @genoffice/sheets", or cargo build --target ${winSidecarTarget})`,
-      )
+    if (context.electronPlatformName === 'win32') {
+      for (const { from } of windowsSheetBinaries) {
+        if (!existsSync(join(__dirname, from))) {
+          throw new Error(
+            `win extraResources source missing: ${from} (build native Sheets helpers for ${winSidecarTarget})`,
+          )
+        }
+      }
     }
   },
   dmg: {

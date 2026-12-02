@@ -1261,6 +1261,8 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
     generateImage: async () => ({ error: NOT_AVAILABLE }),
     pickAttachments: async () => null,
     addAttachmentPaths: async () => ({ accepted: [], rejected: [] }),
+    isCopyEmfAvailable: async () => false,
+    appendCopyEmf: async () => ({ ok: false }),
     addPastedImage: async () => ({ accepted: [], rejected: [] }),
     readAttachment: async () => ({ ok: false, error: NOT_AVAILABLE }),
     readAttachmentImage: async () => ({ ok: false, error: NOT_AVAILABLE }),

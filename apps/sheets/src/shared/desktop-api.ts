@@ -1,3 +1,4 @@
+import type { CopyEmfRequest } from './copy-emf-request'
 import type {
   ExternalLinksResult,
   ExternalLinksUpdateResult,
@@ -3432,6 +3433,8 @@ export interface DesktopApi {
   /// Persists a clipboard-pasted image (no local path) to a temp file and adds it
   /// as an attachment
   addPastedImage(data: ArrayBuffer, ext: string): Promise<AttachmentAddResult>
+  appendCopyEmf(request: CopyEmfRequest): Promise<{ ok: boolean }>
+  isCopyEmfAvailable(): Promise<boolean>
   /// Reads one chunk of an attachment's extracted text
   readAttachment(path: string, offset: number, maxChars: number): Promise<AttachmentReadResult>
   /// Reads an image attachment as base64 for multimodal input (≤5MB)

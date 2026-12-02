@@ -1,3 +1,4 @@
+import { parseCopyEmfRequest } from '../shared/copy-emf-request'
 import type { AiPanelPrefs } from '@genoffice/ui'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 
@@ -908,6 +909,16 @@ const desktopApi: DesktopApi = {
     }
     const result: unknown = await ipcRenderer.invoke(IPC_CHANNELS.filesAddPastedImage, data, ext)
     return parseAttachmentAddResult(result)
+  },
+  async appendCopyEmf(request) {
+    const validated = parseCopyEmfRequest(request)
+    const result: unknown = await ipcRenderer.invoke(IPC_CHANNELS.appendCopyEmf, validated)
+    return result && typeof result === 'object' && (result as { ok?: boolean }).ok === true
+      ? { ok: true }
+      : { ok: false }
+  },
+  async isCopyEmfAvailable() {
+    return (await ipcRenderer.invoke(IPC_CHANNELS.copyEmfAvailable)) === true
   },
   async readAttachment(path, offset, maxChars) {
     if (typeof path !== 'string' || path.length === 0 || path.length > 1024) {

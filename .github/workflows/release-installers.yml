@@ -317,6 +317,14 @@ jobs:
           --config native/xlsx-engine/.cargo/config.toml
           --target x86_64-pc-windows-msvc
 
+      - name: Build the Windows clipboard helper
+        working-directory: apps/sheets
+        run: >-
+          cargo build --release --locked
+          --manifest-path native/win-clipboard-helper/Cargo.toml
+          --config native/win-clipboard-helper/.cargo/config.toml
+          --target x86_64-pc-windows-msvc
+
       - name: Build the Windows OCR helper
         run: node packages/pdf2docx/ocr-helper/build-win.mjs
 
@@ -350,6 +358,7 @@ jobs:
           set -euo pipefail
           for file in \
             apps/sheets/native/xlsx-engine/target/x86_64-pc-windows-msvc/release/xlsx-sidecar.exe \
+            apps/sheets/native/win-clipboard-helper/target/x86_64-pc-windows-msvc/release/win-clipboard-helper.exe \
             packages/pdf2docx/ocr-helper/win-ocr.exe; do
             node scripts/win-sign.cjs "$GENOFFICE_WIN_SIGN_MODE" "$file"
           done
