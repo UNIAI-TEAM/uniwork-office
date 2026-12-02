@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::Read;
+use std::io::{BufReader, Read};
 use std::path::Path;
 
 use base64::Engine;
+use quick_xml::{Reader, Writer, events::Event};
 use roxmltree::{Document, Node};
 use serde::Serialize;
 use zip::ZipArchive;
@@ -608,10 +609,10 @@ pub struct MediaResult {
     pub base64: String,
 }
 
-#[derive(Clone)]
 pub struct SheetVisualSource {
     pub sheet_id: String,
     pub worksheet_path: String,
+    pub(crate) ole_objects: Vec<OleObjectRecord>,
 }
 
 #[derive(Clone)]
@@ -825,7 +826,7 @@ fn is_chart_part(name: &str) -> bool {
 
 pub fn read_visual_objects(
     archive: &mut ZipArchive<File>,
-    sheets: &[SheetVisualSource],
+    sheets: Vec<SheetVisualSource>,
     colors: &ColorContext,
     formats: &mut SourceFormats,
 ) -> Result<Vec<VisualObject>, SidecarError> {
@@ -851,7 +852,7 @@ pub fn read_visual_objects(
     let mut ole_serial = 0usize;
     for sheet in sheets {
         let sheet_relationships = read_relationships(archive, &sheet.worksheet_path)?;
-        let ole_objects = read_ole_objects(archive, &sheet.worksheet_path, &sheet_relationships)?;
+        let ole_objects = sheet.ole_objects;
         let ole_shape_ids: HashSet<u32> = ole_objects.iter().map(|ole| ole.shape_id).collect();
         let slicer_captions =
             read_slicer_captions(archive, &sheet.worksheet_path, &sheet_relationships);
@@ -1034,14 +1035,14 @@ const EMU_PER_PIXEL: i64 = 9525;
 /// drawing supplies the anchor and preview picture.
 pub(crate) fn read_ole_objects(
     archive: &mut ZipArchive<File>,
+    xml: &str,
     worksheet_path: &str,
-    sheet_relationships: &HashMap<String, Relationship>,
 ) -> Result<Vec<OleObjectRecord>, SidecarError> {
-    let xml = read_xml(archive, worksheet_path)?;
     if !xml.contains("oleObject") {
         return Ok(Vec::new());
     }
-    let document = parse_document(&xml, worksheet_path)?;
+    let document = parse_document(xml, worksheet_path)?;
+    let sheet_relationships = read_relationships(archive, worksheet_path)?;
     let mut records: Vec<OleObjectRecord> = Vec::new();
     for node in document
         .descendants()
@@ -1935,6 +1936,32 @@ pub(crate) fn read_relationships(
 
 pub(crate) fn resolve_part_target(source_path: &str, target: &str) -> Result<String, SidecarError> {
     crate::archive::resolve_relationship_target(source_path, target)
+}
+
+/// Keep the worksheet envelope and metadata on either side of the grid. OLE and
+/// sparkline readers share these bytes; cell contents are never held as a string.
+pub(crate) fn read_worksheet_without_cells(
+    archive: &mut ZipArchive<File>,
+    path: &str,
+) -> Result<String, SidecarError> {
+    let entry = crate::zip_entry(archive, path)?;
+    let mut reader = Reader::from_reader(BufReader::new(entry));
+    let mut writer = Writer::new(Vec::new());
+    let mut buffer = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buffer)? {
+            Event::Eof => break,
+            Event::Start(start) if start.local_name().as_ref() == b"sheetData" => {
+                let end = start.to_end().into_owned();
+                reader.read_to_end_into(end.name(), &mut buffer)?;
+            }
+            Event::Empty(empty) if empty.local_name().as_ref() == b"sheetData" => {}
+            event => writer.write_event(event)?,
+        }
+        buffer.clear();
+    }
+    String::from_utf8(writer.into_inner())
+        .map_err(|_| SidecarError::Workbook(format!("{path} is not valid UTF-8.")))
 }
 
 fn read_xml(archive: &mut ZipArchive<File>, path: &str) -> Result<String, SidecarError> {
