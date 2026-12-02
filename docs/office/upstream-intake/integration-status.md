@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `ed56d958c`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `af6f56a0f`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -10,12 +10,12 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 37 | 0 | 1 | 3 | 0 | 45 |
 | AI / MCP | 0 | 10 | 0 | 1 | 1 | 0 | 12 |
-| Desktop và dùng chung | 2 | 22 | 0 | 2 | 23 | 3 | 52 |
+| Desktop và dùng chung | 2 | 23 | 0 | 2 | 22 | 3 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 22 | 76 | 0 | 1 | 16 | 0 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 30 | 255 | 0 | 26 | 44 | 3 | 358 |
+| Tổng | 30 | 256 | 0 | 26 | 43 | 3 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -386,6 +386,6 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [41e84bf68](https://github.com/genspark-ai/genoffice/commit/41e84bf681f19af9f5523cec5bd1a40875fc5a58) | Word / DOCX | Lấy ngay | Đã port trên nhánh | `af6a42b74` | perf(docx-engine): fast-path plain strings in resource-cleanup entity decoding (#3042) |
 | [984058b4d](https://github.com/genspark-ai/genoffice/commit/984058b4d2cc36e01375e53576966ae1759e6a42) | Word / DOCX | Port riêng | Đã port trên nhánh | `ad94371ab` | perf(docx-engine): avoid per-call array and closure allocations in xml-utils (#3043) |
 | [1fc5679cc](https://github.com/genspark-ai/genoffice/commit/1fc5679cca95f625a97db0b2f93b956abdda894a) | Word / DOCX | Port riêng | Đã port trên nhánh | `0e52a1415` | fix(docs): textbox paragraph-property revisions list, resolve and save (#2903) |
-| [2f32a6703](https://github.com/genspark-ai/genoffice/commit/2f32a670358e2efa383898e1b965ac5158ca247f) | Desktop và dùng chung | Port riêng | Cần xử lý | — | fix(shell): the session restore survives the launch — one crashed launch no longer costs the list (#2905) |
+| [2f32a6703](https://github.com/genspark-ai/genoffice/commit/2f32a670358e2efa383898e1b965ac5158ca247f) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `af6f56a0f` | fix(shell): the session restore survives the launch — one crashed launch no longer costs the list (#2905) |
 | [7c2e870fd](https://github.com/genspark-ai/genoffice/commit/7c2e870fd5b432c0a3c280b9245ea322eaa3e0c6) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): the writing view’s face is the writer’s to pick (#2936) |
 | [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49) | Word / DOCX | Port riêng | Đã port trên nhánh | `f6565a07e` | fix(docs): keep converted MathType equations editable (#3014) |
