@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import JSZip from 'jszip'
+import { PNG } from 'pngjs'
+import { connectionWorkbook } from '../packages/xlsx-gateway/tests/fixtures/connection-workbook'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -43,6 +46,79 @@ async function gridState(sheets: Page): Promise<GridState> {
 }
 
 test.describe('sheets: ctrl+shift+arrow scroll follow', () => {
+  test('a tall sheet keeps its first row in view until the scrollbar thumb is released', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sheets-scroll-'))
+    try {
+      const zip = await JSZip.loadAsync(await connectionWorkbook())
+      const part = 'xl/worksheets/sheet1.xml'
+      zip.file(
+        part,
+        (await zip.file(part)!.async('string')).replace(
+          '</sheetData>',
+          '<row r="650000"><c r="A650000"><v>1</v></c></row></sheetData>',
+        ),
+      )
+      const path = join(dir, 'Tall.xlsx')
+      await writeFile(path, await zip.generateAsync({ type: 'nodebuffer' }))
+      const opened = await launchShell({
+        onboardingSeen: true,
+        videoDir: 'sheets-tall-scroll',
+        openFile: path,
+      })
+      try {
+        const page = await waitForPageWithUrl(opened.app, '://sheets/')
+        await page.waitForFunction(() =>
+          Boolean((window as unknown as Record<string, unknown>).__genofficeDebug),
+        )
+        await expect.poll(async () => (await gridState(page)).visible.startRow).toBe(0)
+        const canvas = page.locator('canvas').filter({ visible: true })
+        const box = await canvas.evaluateAll((els) => {
+          const r = els
+            .map((el) => el.getBoundingClientRect())
+            .sort((a, b) => b.width * b.height - a.width * a.height)[0]!
+          return { x: r.right - 5, y: r.top + 33, height: r.height, left: r.left, top: r.top }
+        })
+        await page.mouse.move(box.x, box.y)
+        await page.mouse.down()
+        await page.mouse.move(box.x, box.y + box.height * 0.8, { steps: 12 })
+        expect((await gridState(page)).visible.startRow).toBe(0)
+        await page.mouse.up()
+        await expect
+          .poll(async () => (await gridState(page)).visible.startRow)
+          .toBeGreaterThan(450_000)
+        // At this distance a canvas float can lose the half-pixel offset.
+        // A strip inside an empty column must still show separate gridlines.
+        const clip = {
+          x: Math.round(box.left + 115),
+          y: Math.round(box.top + 85),
+          width: 30,
+          height: 160,
+        }
+        await expect
+          .poll(async () => {
+            const bitmap = PNG.sync.read(await page.screenshot({ clip, scale: 'css' }))
+            const colors = Array.from({ length: bitmap.height }, (_, y) => {
+              let light = 0
+              for (let x = 0; x < bitmap.width; x++)
+                light += bitmap.data[(y * bitmap.width + x) * 4]!
+              return light / bitmap.width
+            })
+            const background = [...colors].sort((a, b) => a - b)[Math.floor(colors.length / 2)]!
+            return colors.filter(
+              (v, i) =>
+                Math.abs(v - background) > 8 &&
+                (i === 0 || Math.abs(colors[i - 1]! - background) <= 8),
+            ).length
+          })
+          .toBeGreaterThanOrEqual(4)
+      } finally {
+        await closeAndSaveVideo(opened, 'sheets-tall-scroll')
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   test('extending the selection to the sheet edge scrolls the moving edge into view', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'genoffice-jump-scroll-'))
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'sheets-jump-scroll' })
