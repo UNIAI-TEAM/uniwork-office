@@ -45,7 +45,15 @@ describe('listWorkbookQueries', () => {
         name: 'Rates',
         kind: 'powerQuery',
         description: "Connection to the 'Rates' query in the workbook.",
-        destination: { sheet: 'Rates', table: 'Rates', range: 'A1:C21', rows: 20 },
+        destination: {
+          sheet: 'Rates',
+          table: 'Rates',
+          hasTable: true,
+          range: 'A1:C21',
+          headerRows: 1,
+          totalsRows: 0,
+          rows: 20,
+        },
       },
       { name: 'Sales 2024', kind: 'powerQuery' },
       { name: 'Connection', kind: 'web', source: 'https://example.com/rates.html' },
@@ -59,13 +67,19 @@ describe('listWorkbookQueries', () => {
       'xl/tables/table1.xml':
         '<table id="1" displayName="Rates" ref="A1:C21" totalsRowCount="1" tableType="queryTable"/>',
     }
-    expect((await listWorkbookQueries(reader(totals)))[0]?.destination?.rows).toBe(19)
+    const withTotals = (await listWorkbookQueries(reader(totals)))[0]?.destination
+    expect(withTotals?.rows).toBe(19)
+    expect(withTotals?.headerRows).toBe(1)
+    expect(withTotals?.totalsRows).toBe(1)
+    expect(withTotals?.hasTable).toBe(true)
     const headless = {
       ...parts,
       'xl/tables/table1.xml':
         '<table id="1" displayName="Rates" ref="A1:C21" headerRowCount="0" tableType="queryTable"/>',
     }
-    expect((await listWorkbookQueries(reader(headless)))[0]?.destination?.rows).toBe(21)
+    const withoutHeader = (await listWorkbookQueries(reader(headless)))[0]?.destination
+    expect(withoutHeader?.rows).toBe(21)
+    expect(withoutHeader?.headerRows).toBe(0)
   })
 
   it('finds a legacy query table loaded straight onto a sheet by its defined name', async () => {
@@ -83,13 +97,17 @@ describe('listWorkbookQueries', () => {
     }
     expect((await listWorkbookQueries(reader(legacy)))[2]?.destination).toEqual({
       sheet: 'Notes',
+      hasTable: false,
       range: 'D2:E12',
+      headerRows: 1,
+      totalsRows: 0,
       rows: 10,
     })
   })
 
   it('clips what the result schema would refuse, so one entry cannot fail the list', async () => {
     const huge = {
+      ...parts,
       'xl/connections.xml':
         `<connections><connection id="1" name="${'n'.repeat(2_000)}" description="${'d'.repeat(9_000)}">` +
         `<webPr url="https://example.com/${'u'.repeat(9_000)}"/></connection>` +
@@ -100,6 +118,8 @@ describe('listWorkbookQueries', () => {
     expect(queries).toHaveLength(1_000)
     expect(queries[0]?.name).toHaveLength(1_000)
     expect(queries[0]?.source).toHaveLength(4_000)
+    expect(queries[0]?.destination).toBeDefined()
+    expect(queries[0]?.refreshId).toBeUndefined()
     expect(queries[0]?.description).toHaveLength(4_000)
   })
 

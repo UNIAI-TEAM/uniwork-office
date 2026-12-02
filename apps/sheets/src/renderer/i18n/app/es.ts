@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const es = {
+  appRefreshQuery: 'Actualizar consulta',
+  appQueryRefreshing: 'Actualizando {name}…',
+  appQueryRefreshed: '{name} actualizado ({rows} filas)',
+  appQueryRefreshedClipped:
+    '{name} actualizado ({rows} filas). Fuera del rango: {droppedRows} filas y {droppedColumns} columnas.',
+  appQueryRefreshFailed: 'No se pudo actualizar {name}',
   appQueriesConnections: 'Consultas y conexiones',
   appQueriesConnectionsTitle: 'Mostrar las consultas y conexiones de datos del libro',
   // ── Withholding cells from the model ──

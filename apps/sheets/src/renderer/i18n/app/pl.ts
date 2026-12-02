@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const pl = {
+  appRefreshQuery: 'Odśwież zapytanie',
+  appQueryRefreshing: 'Odświeżanie {name}…',
+  appQueryRefreshed: 'Odświeżono {name} ({rows} wierszy)',
+  appQueryRefreshedClipped:
+    'Odświeżono {name} (wiersze: {rows}). Poza zakresem: wiersze — {droppedRows}, kolumny — {droppedColumns}.',
+  appQueryRefreshFailed: 'Nie udało się odświeżyć {name}',
   appQueriesConnections: 'Zapytania i połączenia',
   appQueriesConnectionsTitle: 'Pokaż zapytania i połączenia danych skoroszytu',
   // ── Withholding cells from the model ──

@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const pt = {
+  appRefreshQuery: 'Atualizar consulta',
+  appQueryRefreshing: 'Atualizando {name}…',
+  appQueryRefreshed: '{name} atualizado ({rows} linhas)',
+  appQueryRefreshedClipped:
+    '{name} atualizado ({rows} linhas). Fora do intervalo: {droppedRows} linhas e {droppedColumns} colunas.',
+  appQueryRefreshFailed: 'Não foi possível atualizar {name}',
   appQueriesConnections: 'Consultas e conexões',
   appQueriesConnectionsTitle: 'Listar as consultas e conexões de dados da pasta de trabalho',
   // ── Withholding cells from the model ──

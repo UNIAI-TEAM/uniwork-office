@@ -613,6 +613,11 @@ import {
   isEditableShape,
 } from './WorkbookVisuals'
 import { ChartFormatPane, SelectDataDialog } from './ChartPanels'
+import {
+  a1RangeToTarget,
+  planTableRefresh,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-connection-refresh'
+import type { WorkbookQueriesResult } from '../shared/desktop-api'
 import { cap, isViewOnly, platform } from './capabilities'
 import { EngineUnavailableScreen } from './EngineUnavailableScreen'
 import { WorkbookOpeningScreen } from './WorkbookOpeningScreen'
@@ -1092,6 +1097,116 @@ export function App({
       throw new Error(t('aiViewOnlyNotice'))
     }
     return current
+  }
+  const refreshingSession = useRef<string | null>(null)
+  async function refreshWorkbookQuery(query: WorkbookQueriesResult[number]): Promise<string> {
+    const runtime = univerRef.current
+    const state = lazyWorkbookRef.current
+    const { destination, refreshId } = query
+    const sessionId = state?.file.sessionId
+    const failed = () => new Error(t('appQueryRefreshFailed', { name: query.name }))
+    const target = destination && a1RangeToTarget(destination.range, destination.sheet)
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    const sheet = target && workbook?.getSheetByName(target.sheetName)
+    const sheetId = sheet?.getSheetId()
+    if (
+      !runtime ||
+      !state ||
+      !sessionId ||
+      !workbook ||
+      !sheet ||
+      !sheetId ||
+      !target ||
+      !refreshId ||
+      !destination ||
+      !window.desktopApi.refreshWorkbookConnection ||
+      refreshingSession.current === sessionId
+    )
+      throw failed()
+    const assertCurrent = () => {
+      if (
+        univerRef.current !== runtime ||
+        lazyWorkbookRef.current !== state ||
+        state.file.sessionId !== sessionId ||
+        state.file.readOnly ||
+        aiViewOnlyRef.current ||
+        isViewOnly() ||
+        !state.file.sheets.some((s) => s.id === sheetId && s.name === destination.sheet) ||
+        workbook.getSheetByName(destination.sheet)?.getSheetId() !== sheetId ||
+        state.editJournal.structuralOps.get(sheetId)?.length ||
+        state.editJournal.tableEdits.size ||
+        state.editJournal.tableAdds.length
+      )
+        throw failed()
+    }
+    assertCurrent()
+    refreshingSession.current = sessionId
+    setMessage(t('appQueryRefreshing', { name: query.name }))
+    try {
+      const table = await window.desktopApi.refreshWorkbookConnection({
+        sessionId,
+        connectionId: refreshId,
+      })
+      assertCurrent()
+      if (!table.headers.length && !table.rows.length) throw failed()
+      const plan = planTableRefresh(target, table, destination)
+      if (plan.values.length) {
+        const range = {
+          startRow: plan.startRow,
+          endRow: plan.startRow + plan.values.length - 1,
+          startColumn: target.startColumn,
+          endColumn: target.startColumn + target.width - 1,
+        }
+        if (
+          !(await ensureLazyRangeLoaded(runtime, lazyWorkbookRef, sheet, range, setMessage, true))
+        )
+          throw failed()
+        assertCurrent()
+        if (!effectiveSheetProtection(state, sheetId)) throw failed()
+        // One regular command preserves formatting and undo, and passes through
+        // the same protected-cell checks as a paste into this worksheet.
+        const value: Record<number, Record<number, ICellData>> = {}
+        plan.values.forEach((row, i) => {
+          const cells: Record<number, ICellData> = {}
+          row.forEach((v, j) => {
+            cells[target.startColumn + j] = {
+              v,
+              t: typeof v === 'number' ? CellValueType.NUMBER : CellValueType.STRING,
+              f: null,
+              si: null,
+              p: null,
+            }
+          })
+          value[plan.startRow + i] = cells
+        })
+        if (
+          !(await runtime.univerAPI.executeCommand(SET_RANGE_VALUES_COMMAND, {
+            unitId: workbook.getId(),
+            subUnitId: sheetId,
+            range,
+            value,
+          }))
+        )
+          throw failed()
+      }
+      const message =
+        plan.droppedRows || plan.droppedColumns
+          ? t('appQueryRefreshedClipped', {
+              name: query.name,
+              rows: table.rows.length,
+              droppedRows: plan.droppedRows,
+              droppedColumns: plan.droppedColumns,
+            })
+          : t('appQueryRefreshed', { name: query.name, rows: table.rows.length })
+      setMessage(message)
+      return message
+    } catch {
+      const err = failed()
+      if (lazyWorkbookRef.current === state) setMessage(err.message)
+      throw err
+    } finally {
+      if (refreshingSession.current === sessionId) refreshingSession.current = null
+    }
   }
   /// External-link breaks/retargets the links panel queued for the next save;
   /// cleared once the save settles (see saveContext).
@@ -6262,6 +6377,14 @@ export function App({
         onGoToReference={(ref) => goToReferenceImpl(dataToolsContext(), ref)}
         onListDefinedNames={() => listDefinedNamesImpl(dataToolsContext())}
         onReadWorkbookQueries={readWorkbookQueries}
+        onRefreshWorkbookQuery={
+          window.desktopApi.refreshWorkbookConnection &&
+          !aiViewOnly &&
+          !isViewOnly() &&
+          !workbookFile?.readOnly
+            ? refreshWorkbookQuery
+            : undefined
+        }
         onReadPasteSpecialSource={readPasteSpecialSourceFromRuntime}
         onPasteSpecial={handlePasteSpecial}
         functionArguments={functionArgumentsHost}

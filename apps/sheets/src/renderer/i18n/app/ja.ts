@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const ja = {
+  appRefreshQuery: 'クエリを更新',
+  appQueryRefreshing: '{name} を更新中…',
+  appQueryRefreshed: '{name} を更新しました（{rows} 行）',
+  appQueryRefreshedClipped:
+    '{name} を更新しました（{rows} 行）。範囲外：{droppedRows} 行、{droppedColumns} 列。',
+  appQueryRefreshFailed: '{name} を更新できませんでした',
   appQueriesConnections: 'クエリと接続',
   appQueriesConnectionsTitle: 'ブックのクエリとデータ接続を一覧表示',
   // ── Withholding cells from the model ──

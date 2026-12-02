@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const ms = {
+  appRefreshQuery: 'Muat semula pertanyaan',
+  appQueryRefreshing: 'Memuat semula {name}…',
+  appQueryRefreshed: '{name} disegarkan semula ({rows} baris)',
+  appQueryRefreshedClipped:
+    '{name} disegarkan semula ({rows} baris). Di luar julat: {droppedRows} baris dan {droppedColumns} lajur.',
+  appQueryRefreshFailed: 'Gagal memuat semula {name}',
   appQueriesConnections: 'Pertanyaan & Sambungan',
   appQueriesConnectionsTitle: 'Senaraikan pertanyaan dan sambungan data buku kerja',
   // ── Withholding cells from the model ──

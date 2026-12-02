@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const hi = {
+  appRefreshQuery: 'क्वेरी रीफ़्रेश करें',
+  appQueryRefreshing: '{name} रीफ़्रेश हो रहा है…',
+  appQueryRefreshed: '{name} रीफ़्रेश हो गया ({rows} पंक्तियाँ)',
+  appQueryRefreshedClipped:
+    '{name} रीफ़्रेश हुआ ({rows} पंक्तियाँ)। सीमा के बाहर: {droppedRows} पंक्तियाँ और {droppedColumns} स्तंभ।',
+  appQueryRefreshFailed: '{name} रीफ़्रेश नहीं हो सका',
   appQueriesConnections: 'क्वेरी और कनेक्शन',
   appQueriesConnectionsTitle: 'वर्कबुक की क्वेरी और डेटा कनेक्शन दिखाएँ',
   // ── Withholding cells from the model ──

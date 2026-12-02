@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const nl = {
+  appRefreshQuery: 'Query vernieuwen',
+  appQueryRefreshing: '{name} wordt vernieuwd…',
+  appQueryRefreshed: '{name} vernieuwd ({rows} rijen)',
+  appQueryRefreshedClipped:
+    '{name} vernieuwd ({rows} rijen). Buiten het bereik: {droppedRows} rijen en {droppedColumns} kolommen.',
+  appQueryRefreshFailed: 'Kan {name} niet vernieuwen',
   appQueriesConnections: 'Query’s en verbindingen',
   appQueriesConnectionsTitle: 'De query’s en gegevensverbindingen van de werkmap weergeven',
   // ── Withholding cells from the model ──

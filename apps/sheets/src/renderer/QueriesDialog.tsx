@@ -19,15 +19,15 @@ function qualifiedRange(destination: NonNullable<Query['destination']>): string 
   return `'${destination.sheet.replaceAll("'", "''")}'!${destination.range}`
 }
 
-/// Data › Queries & Connections, read-only (genoffice#2051): the workbook's
-/// Power Query queries and data connections, and where each one's rows are
-/// loaded. Clicking a loaded query selects its rows. Refresh is not offered:
-/// there is no query engine yet, and the parts stay in the file for Excel.
+/// Both hosts list queries and navigate to loaded rows. Editable desktop
+/// workbooks can also refresh web queries that have a destination.
 export function QueriesDialog({
   load,
   onGo,
+  refresh,
   onClose,
 }: {
+  readonly refresh?: ((query: Query) => Promise<string>) | undefined
   readonly load: () => Promise<WorkbookQueriesResult>
   /// Returns an error message, or null on success (Go To's resolver).
   readonly onGo: (ref: string) => string | null
@@ -37,8 +37,11 @@ export function QueriesDialog({
   const [queries, setQueries] = useState<WorkbookQueriesResult | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
   useEffect(() => {
     let alive = true
+    setNotice('')
     setQueries(null)
     setError(null)
     load().then(
@@ -96,12 +99,38 @@ export function QueriesDialog({
                       <strong>{query.name}</strong>
                       <span>{detail}</span>
                     </button>
+                    {refresh && query.refreshId && destination && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true)
+                          setNotice(t('appQueryRefreshing', { name: query.name }))
+                          try {
+                            setNotice(await refresh(query))
+                          } catch {
+                            setNotice(t('appQueryRefreshFailed', { name: query.name }))
+                          } finally {
+                            setBusy(false)
+                          }
+                        }}
+                      >
+                        {t('appRefreshQuery')}: {query.name}
+                      </button>
+                    )}
                   </li>
                 )
               })}
             </ul>
           )}
-          {queries && queries.length > 0 && <p className="dialog-note">{t('dlgQueriesNote')}</p>}
+          {refresh && (
+            <p role="status" className="dialog-note">
+              {notice}
+            </p>
+          )}
+          {!refresh && queries && queries.length > 0 && (
+            <p className="dialog-note">{t('dlgQueriesNote')}</p>
+          )}
           {error && (
             <p className="dialog-note dialog-error" role="alert">
               {t('dlgQueriesError', { error })}

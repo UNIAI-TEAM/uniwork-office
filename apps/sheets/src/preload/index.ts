@@ -414,6 +414,19 @@ const desktopApi: DesktopApi = {
     })
     return parseWorkbookRedactionsResult(result)
   },
+  async refreshWorkbookConnection(request) {
+    if (
+      !isRecord(request) ||
+      !isUuid(request.sessionId) ||
+      typeof request.connectionId !== 'string' ||
+      !/^\d{1,10}$/.test(request.connectionId)
+    )
+      throw new Error('Invalid query refresh request.')
+    return ipcRenderer.invoke(IPC_CHANNELS.refreshWorkbookConnection, {
+      sessionId: request.sessionId,
+      connectionId: request.connectionId,
+    })
+  },
   async readWorkbookQueries(request) {
     if (!isRecord(request) || !isUuid(request.sessionId)) {
       throw new Error('Invalid queries request.')

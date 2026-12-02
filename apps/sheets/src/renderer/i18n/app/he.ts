@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const he = {
+  appRefreshQuery: 'רענן שאילתה',
+  appQueryRefreshing: 'מרענן {name}…',
+  appQueryRefreshed: '{name} רוענן ({rows} שורות)',
+  appQueryRefreshedClipped:
+    '{name} רוענן ({rows} שורות). מחוץ לטווח: {droppedRows} שורות ו־{droppedColumns} עמודות.',
+  appQueryRefreshFailed: 'לא ניתן לרענן {name}',
   appQueriesConnections: 'שאילתות וחיבורים',
   appQueriesConnectionsTitle: 'הצגת השאילתות וחיבורי הנתונים של חוברת העבודה',
   // ── Withholding cells from the model ──

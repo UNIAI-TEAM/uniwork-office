@@ -2547,12 +2547,19 @@ export const workbookQueriesResultSchema = z
         name: z.string().max(1_000),
         kind: z.enum(['powerQuery', 'web', 'text', 'database', 'other']),
         source: z.string().max(4_000).optional(),
+        refreshId: z
+          .string()
+          .regex(/^\d{1,10}$/)
+          .optional(),
         description: z.string().max(4_000).optional(),
         destination: z
           .object({
             sheet: z.string().max(1_000),
             table: z.string().max(1_000).optional(),
             range: z.string().max(100),
+            hasTable: z.boolean(),
+            headerRows: z.number().int().nonnegative(),
+            totalsRows: z.number().int().nonnegative(),
             rows: z.number().int().min(0),
           })
           .strict()
@@ -2561,6 +2568,18 @@ export const workbookQueriesResultSchema = z
       .strict(),
   )
   .max(1_000)
+
+export const workbookRefreshRequestSchema = workbookQueriesRequestSchema.extend({
+  connectionId: z.string().regex(/^\d{1,10}$/),
+})
+export const workbookRefreshResultSchema = z
+  .object({
+    headers: z.array(z.string().max(32767)).max(1000),
+    rows: z.array(z.array(z.string().max(32767)).max(1000)).max(50000),
+  })
+  .strict()
+export type WorkbookRefreshRequest = z.infer<typeof workbookRefreshRequestSchema>
+export type WorkbookRefreshResult = z.infer<typeof workbookRefreshResultSchema>
 
 export const workbookRedactionsRequestSchema = z
   .object({
@@ -3290,6 +3309,7 @@ export interface DesktopApi {
    */
   readWorkbookRedactions(request: WorkbookRedactionsRequest): Promise<WorkbookRedactionsResult>
   /** Data › Queries & Connections: the workbook's connections and where each loads (read-only) */
+  refreshWorkbookConnection?(request: WorkbookRefreshRequest): Promise<WorkbookRefreshResult>
   readWorkbookQueries(request: WorkbookQueriesRequest): Promise<WorkbookQueriesResult>
   readLocalImage(request: LocalImageRequest): Promise<LocalImageResult>
   captureScreenSources(): Promise<ScreenSourcesResult>

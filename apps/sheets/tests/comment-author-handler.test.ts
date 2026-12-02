@@ -108,10 +108,15 @@ vi.mock('../src/main/xlsx-sidecar-client', () => ({
       }
     }
     async close() {}
+    async archiveManifest() {
+      return { entries: [] }
+    }
   },
 }))
 
 import { createSheetsView } from '../src/main/sheets-main'
+import * as queryReader from '@genoffice/xlsx-gateway/gateway/xlsx-connections'
+import * as queryFetch from '../src/main/remote-table'
 import { setUniworkDocumentPolicy } from '../src/main/uniwork-policy'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
 
@@ -125,6 +130,42 @@ function workbook(dir: string, name: string): string {
 }
 
 afterEach(() => setUniworkDocumentPolicy(null))
+
+it.each(['read-only', 'close', 'replace'])(
+  'discards an in-flight query after %s',
+  async (change) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sheets-query-session-'))
+    const path = workbook(dir, 'Rates.xlsx')
+    let readOnly = false
+    setUniworkDocumentPolicy({ isBound: (p) => p === path, isReadOnly: () => readOnly })
+    createSheetsView({ includeAiHandlers: false })
+    const event = { sender: { id: views.lastId, isDestroyed: () => false } }
+    const open = handlers.get(IPC_CHANNELS.reopenWorkbook)!
+    const { sessionId } = (await open(event, path)) as { sessionId: string }
+    const listing = vi
+      .spyOn(queryReader, 'queriesFromManifest')
+      .mockResolvedValue([
+        { name: 'Rates', kind: 'web', refreshId: '1', source: 'https://example.com/rates.csv' },
+      ])
+    const fetcher = vi.spyOn(queryFetch, 'fetchRemoteTable').mockImplementation(async () => {
+      if (change === 'read-only') readOnly = true
+      else if (change === 'close') await handlers.get(IPC_CHANNELS.closeWorkbook)!(event, sessionId)
+      else await open(event, workbook(dir, 'Other.xlsx'))
+      return { headers: ['Rate'], rows: [['7']] }
+    })
+    try {
+      const result = handlers.get(IPC_CHANNELS.refreshWorkbookConnection)!(event, {
+        sessionId,
+        connectionId: '1',
+      })
+      await expect(result).rejects.toThrow(/no longer displayed|not available/)
+      expect(fetcher).toHaveBeenCalledOnce()
+    } finally {
+      fetcher.mockRestore()
+      listing.mockRestore()
+    }
+  },
+)
 
 describe('user:display-name (registered handler, BE-7)', () => {
   it('answers for the session the renderer names; a stale or unknown session is "User"', async () => {

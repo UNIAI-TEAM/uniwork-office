@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const fr = {
+  appRefreshQuery: 'Actualiser la requête',
+  appQueryRefreshing: 'Actualisation de {name}…',
+  appQueryRefreshed: '{name} actualisé ({rows} lignes)',
+  appQueryRefreshedClipped:
+    '{name} actualisé ({rows} lignes). Hors de la plage : {droppedRows} lignes, {droppedColumns} colonnes.',
+  appQueryRefreshFailed: 'Impossible d’actualiser {name}',
   appQueriesConnections: 'Requêtes et connexions',
   appQueriesConnectionsTitle: 'Lister les requêtes et connexions de données du classeur',
   // ── Withholding cells from the model ──

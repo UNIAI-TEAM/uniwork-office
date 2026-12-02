@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const cs = {
+  appRefreshQuery: 'Obnovit dotaz',
+  appQueryRefreshing: 'Obnovuji {name}…',
+  appQueryRefreshed: '{name} aktualizováno ({rows} řádků)',
+  appQueryRefreshedClipped:
+    '{name} aktualizováno (řádků: {rows}). Mimo rozsah: {droppedRows} řádků a {droppedColumns} sloupců.',
+  appQueryRefreshFailed: '{name} se nepodařilo aktualizovat',
   appQueriesConnections: 'Dotazy a připojení',
   appQueriesConnectionsTitle: 'Zobrazit dotazy a datová připojení sešitu',
   // ── Withholding cells from the model ──

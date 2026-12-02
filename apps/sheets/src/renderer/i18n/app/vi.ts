@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const vi = {
+  appRefreshQuery: 'Làm mới truy vấn',
+  appQueryRefreshing: 'Đang làm mới {name}…',
+  appQueryRefreshed: 'Đã làm mới {name} ({rows} hàng)',
+  appQueryRefreshedClipped:
+    'Đã làm mới {name} ({rows} hàng). Phần vượt phạm vi: {droppedRows} hàng, {droppedColumns} cột.',
+  appQueryRefreshFailed: 'Không thể làm mới {name}',
   appQueriesConnections: 'Truy vấn & Kết nối',
   appQueriesConnectionsTitle: 'Liệt kê các truy vấn và kết nối dữ liệu của sổ làm việc',
   // ── Withholding cells from the model ──

@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const id = {
+  appRefreshQuery: 'Segarkan kueri',
+  appQueryRefreshing: 'Memuat ulang {name}…',
+  appQueryRefreshed: '{name} dimuat ulang ({rows} baris)',
+  appQueryRefreshedClipped:
+    '{name} dimuat ulang ({rows} baris). Di luar rentang: {droppedRows} baris dan {droppedColumns} kolom.',
+  appQueryRefreshFailed: 'Gagal memuat ulang {name}',
   appQueriesConnections: 'Kueri & Koneksi',
   appQueriesConnectionsTitle: 'Tampilkan kueri dan koneksi data buku kerja',
   // ── Withholding cells from the model ──

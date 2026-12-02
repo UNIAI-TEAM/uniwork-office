@@ -434,6 +434,8 @@ interface ExcelShellProps {
   readonly onGoToReference: (ref: string) => string | null
   readonly onListDefinedNames: () => readonly { name: string; ref: string }[]
   /// Data › Queries & Connections: the open workbook's connections (read-only).
+  readonly onRefreshWorkbookQuery?:
+    ((query: WorkbookQueriesResult[number]) => Promise<string>) | undefined
   readonly onReadWorkbookQueries: () => Promise<WorkbookQueriesResult>
   readonly onReadPasteSpecialSource: () => Promise<PasteSpecialSource>
   /// Resolves to an error message, or null on success.
@@ -560,6 +562,7 @@ export function ExcelShell({
   onGoToReference,
   onListDefinedNames,
   onReadWorkbookQueries,
+  onRefreshWorkbookQuery,
   onReadPasteSpecialSource,
   onPasteSpecial,
   functionArguments,
@@ -1564,6 +1567,7 @@ export function ExcelShell({
       {showQueries && (
         <QueriesDialog
           load={onReadWorkbookQueries}
+          refresh={onRefreshWorkbookQuery}
           onGo={onGoToReference}
           onClose={() => setShowQueries(false)}
         />

@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const it = {
+  appRefreshQuery: 'Aggiorna query',
+  appQueryRefreshing: 'Aggiornamento di {name}…',
+  appQueryRefreshed: '{name} aggiornato ({rows} righe)',
+  appQueryRefreshedClipped:
+    '{name} aggiornato ({rows} righe). Fuori intervallo: {droppedRows} righe e {droppedColumns} colonne.',
+  appQueryRefreshFailed: 'Impossibile aggiornare {name}',
   appQueriesConnections: 'Query e connessioni',
   appQueriesConnectionsTitle: 'Elenca le query e le connessioni dati della cartella di lavoro',
   // ── Withholding cells from the model ──

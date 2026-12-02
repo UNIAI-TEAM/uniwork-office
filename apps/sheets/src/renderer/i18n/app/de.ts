@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const de = {
+  appRefreshQuery: 'Abfrage aktualisieren',
+  appQueryRefreshing: '{name} wird aktualisiert…',
+  appQueryRefreshed: '{name} aktualisiert ({rows} Zeilen)',
+  appQueryRefreshedClipped:
+    '{name} aktualisiert ({rows} Zeilen). Außerhalb des Bereichs: {droppedRows} Zeilen, {droppedColumns} Spalten.',
+  appQueryRefreshFailed: '{name} konnte nicht aktualisiert werden',
   appQueriesConnections: 'Abfragen und Verbindungen',
   appQueriesConnectionsTitle: 'Abfragen und Datenverbindungen der Arbeitsmappe anzeigen',
   // ── Withholding cells from the model ──

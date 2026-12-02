@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const ar = {
+  appRefreshQuery: 'تحديث الاستعلام',
+  appQueryRefreshing: 'جارٍ تحديث {name}…',
+  appQueryRefreshed: 'تمت تحديث {name} ({rows} صف)',
+  appQueryRefreshedClipped:
+    'تم تحديث {name} ({rows} صف). خارج النطاق: {droppedRows} صف و{droppedColumns} عمود.',
+  appQueryRefreshFailed: 'تعذّر تحديث {name}',
   appQueriesConnections: 'الاستعلامات والاتصالات',
   appQueriesConnectionsTitle: 'عرض استعلامات المصنف واتصالات البيانات',
   // ── Withholding cells from the model ──

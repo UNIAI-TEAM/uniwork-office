@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const ru = {
+  appRefreshQuery: 'Обновить запрос',
+  appQueryRefreshing: 'Обновление {name}…',
+  appQueryRefreshed: '{name} обновлён ({rows} строк)',
+  appQueryRefreshedClipped:
+    'Запрос {name} обновлён (строк: {rows}). За пределами диапазона: строк — {droppedRows}, столбцов — {droppedColumns}.',
+  appQueryRefreshFailed: 'Не удалось обновить {name}',
   appQueriesConnections: 'Запросы и подключения',
   appQueriesConnectionsTitle: 'Показать запросы и подключения к данным книги',
   // ── Withholding cells from the model ──

@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const ko = {
+  appRefreshQuery: '쿼리 새로 고침',
+  appQueryRefreshing: '{name} 새로 고치는 중…',
+  appQueryRefreshed: '{name} 새로 고침 완료 ({rows}행)',
+  appQueryRefreshedClipped:
+    '{name} 새로 고침 완료({rows}행). 범위 밖: {droppedRows}행, {droppedColumns}열.',
+  appQueryRefreshFailed: '{name} 새로 고침에 실패했습니다',
   appQueriesConnections: '쿼리 및 연결',
   appQueriesConnectionsTitle: '통합 문서의 쿼리와 데이터 연결 목록 보기',
   // ── Withholding cells from the model ──

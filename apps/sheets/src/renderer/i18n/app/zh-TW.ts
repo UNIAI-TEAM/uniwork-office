@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  appRefreshQuery: '重新整理查詢',
+  appQueryRefreshing: '正在重新整理 {name}…',
+  appQueryRefreshed: '{name} 已重新整理（{rows} 列）',
+  appQueryRefreshedClipped:
+    '{name} 已重新整理（{rows} 列）。超出範圍：{droppedRows} 列、{droppedColumns} 欄。',
+  appQueryRefreshFailed: '無法重新整理 {name}',
   appQueriesConnections: '查詢與連線',
   appQueriesConnectionsTitle: '檢視活頁簿中的查詢與資料連線',
   // ── Withholding cells from the model ──

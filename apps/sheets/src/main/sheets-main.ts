@@ -127,6 +127,7 @@ import {
 } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
 import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
 import { parseSlicerState } from '@genoffice/xlsx-gateway/gateway/xlsx-slicer'
+import { fetchRemoteTable } from './remote-table'
 import { queriesFromManifest } from '@genoffice/xlsx-gateway/gateway/xlsx-connections'
 import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import { manifestNamesSchema, readWorkbookRedactionPart } from './workbook-redactions'
@@ -160,6 +161,8 @@ import {
   workbookRedactionsRequestSchema,
   workbookRedactionsResultSchema,
   workbookQueriesRequestSchema,
+  workbookRefreshRequestSchema,
+  workbookRefreshResultSchema,
   workbookQueriesResultSchema,
   localImageRequestSchema,
   localImageResultSchema,
@@ -3160,10 +3163,13 @@ export function registerSheetsIpc(): void {
       cached: z.boolean().optional(),
     })
     .strict()
-  // The external-links handlers are session-bound like the other workbook
-  // handlers: the renderer names a session, never a filesystem path, and main
-  // resolves the path the session was opened from.
-  const linkSession = (entry: SheetsTabSession, id: string, write = false): SessionInfo => {
+  // Resolve the renderer's session against the displayed workbook and its
+  // current policy, including after asynchronous query and external-link reads.
+  const activeWorkbookSession = (
+    entry: SheetsTabSession,
+    id: string,
+    write = false,
+  ): SessionInfo => {
     const session = displayedSession(entry)
     if (!session || entry.displayedSessionId !== id)
       throw new Error('Workbook is no longer displayed.')
@@ -3186,23 +3192,23 @@ export function registerSheetsIpc(): void {
   ipcMain.handle(IPC_CHANNELS.listExternalLinks, async (event, input: unknown) => {
     const entry = sessionFor(event)
     const request = externalLinksRequestSchema.parse(input)
-    const session = linkSession(entry, request.sessionId)
+    const session = activeWorkbookSession(entry, request.sessionId)
     const result = await entry.client.listExternalLinks({ path: session.path })
     return externalLinksResultSchema.parse(result)
   })
   ipcMain.handle(IPC_CHANNELS.updateExternalLinks, async (event, input: unknown) => {
     const entry = sessionFor(event)
     const request = externalLinksRequestSchema.parse(input)
-    const session = linkSession(entry, request.sessionId, true)
+    const session = activeWorkbookSession(entry, request.sessionId, true)
     // The saved file is what the update must read: the panel saves before it
     // asks, so the on-disk bytes match the grid the values are applied to.
     const listing = await entry.client.listExternalLinks({ path: session.path })
     const allowedSources = await approvedLinkSources(listing.links, (p) =>
       sourceAllowed(entry, session, p),
     )
-    linkSession(entry, request.sessionId, true)
+    activeWorkbookSession(entry, request.sessionId, true)
     const result = await entry.client.updateExternalLinks({ path: session.path, allowedSources })
-    linkSession(entry, request.sessionId, true)
+    activeWorkbookSession(entry, request.sessionId, true)
     return externalLinksUpdateResultSchema.parse(result)
   })
   // The formula cells referencing each [n] link, with the value a Break would
@@ -3210,7 +3216,7 @@ export function registerSheetsIpc(): void {
   ipcMain.handle(IPC_CHANNELS.readExternalLinkUsage, async (event, input: unknown) => {
     const entry = sessionFor(event)
     const request = externalLinksRequestSchema.parse(input)
-    const session = linkSession(entry, request.sessionId, true)
+    const session = activeWorkbookSession(entry, request.sessionId, true)
     return entry.client.readExternalLinkUsage({ path: session.path })
   })
   // Change Source's file picker: the host picks the new source file itself, the
@@ -3219,13 +3225,13 @@ export function registerSheetsIpc(): void {
     const entry = sessionFor(event)
     const id = entry.displayedSessionId
     if (!id) return null
-    linkSession(entry, id, true)
+    activeWorkbookSession(entry, id, true)
     const selection = await openFileDialog(event, {
       properties: ['openFile'],
       filters: [{ name: tm('filterSpreadsheets'), extensions: WORKBOOK_FILTER_EXTENSIONS }],
     })
     if (selection.canceled || selection.filePaths.length === 0) return null
-    linkSession(entry, id, true)
+    activeWorkbookSession(entry, id, true)
     const picked = selection.filePaths[0]
     if (!picked || uniworkIsBound(picked) || uniworkRefusesOpen(picked)) return null
     entry.pickedLinkSources.add(picked)
@@ -3596,12 +3602,7 @@ export function registerSheetsIpc(): void {
     )
   })
 
-  ipcMain.handle(IPC_CHANNELS.readWorkbookQueries, async (event, input: unknown) => {
-    const entry = sessionFor(event)
-    const request = workbookQueriesRequestSchema.parse(input)
-    const session = entry.sessions.get(request.sessionId)
-    if (!session) throw new Error('Unknown workbook session.')
-    // existence from the manifest, so a missing part reads as absent rather than as a sidecar error
+  async function readSessionQueries(entry: SheetsTabSession, session: SessionInfo) {
     const manifest = z
       .object({
         entries: z.array(
@@ -3609,11 +3610,31 @@ export function registerSheetsIpc(): void {
         ),
       })
       .parse(await entry.client.archiveManifest(session.snapshotPath))
-    return workbookQueriesResultSchema.parse(
-      await queriesFromManifest(manifest.entries, (path) =>
-        readArchiveEntryText(entry.client, session.snapshotPath, path),
-      ),
+    return queriesFromManifest(manifest.entries, (path) =>
+      readArchiveEntryText(entry.client, session.snapshotPath, path),
     )
+  }
+  ipcMain.handle(IPC_CHANNELS.readWorkbookQueries, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const { sessionId } = workbookQueriesRequestSchema.parse(input)
+    return workbookQueriesResultSchema.parse(
+      await readSessionQueries(entry, activeWorkbookSession(entry, sessionId)),
+    )
+  })
+  ipcMain.handle(IPC_CHANNELS.refreshWorkbookConnection, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const { sessionId, connectionId } = workbookRefreshRequestSchema.parse(input)
+    const session = activeWorkbookSession(entry, sessionId, true)
+    const connections = (await readSessionQueries(entry, session)).filter(
+      (q) => q.refreshId === connectionId,
+    )
+    const source = connections.length === 1 ? connections[0]?.source : undefined
+    if (!source || activeWorkbookSession(entry, sessionId, true) !== session)
+      throw new Error('Query is no longer available.')
+    const table = await fetchRemoteTable(source)
+    if (!table || activeWorkbookSession(entry, sessionId, true) !== session)
+      throw new Error('Query refresh failed.')
+    return workbookRefreshResultSchema.parse({ headers: table.headers, rows: table.rows })
   })
 
   ipcMain.handle(IPC_CHANNELS.exportPdf, async (event, input: unknown) => {

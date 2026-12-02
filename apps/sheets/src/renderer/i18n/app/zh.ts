@@ -1,5 +1,11 @@
 /** app strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
+  appRefreshQuery: '刷新查询',
+  appQueryRefreshing: '正在刷新 {name}…',
+  appQueryRefreshed: '{name} 已刷新（{rows} 行）',
+  appQueryRefreshedClipped:
+    '{name} 已刷新（{rows} 行）。超出范围：{droppedRows} 行、{droppedColumns} 列。',
+  appQueryRefreshFailed: '无法刷新 {name}',
   appQueriesConnections: '查询和连接',
   appQueriesConnectionsTitle: '查看工作簿中的查询和数据连接',
   // ── Withholding cells from the model ──

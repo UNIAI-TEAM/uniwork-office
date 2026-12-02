@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const en = {
+  appRefreshQuery: 'Refresh query',
+  appQueryRefreshing: 'Refreshing {name}…',
+  appQueryRefreshed: '{name} refreshed ({rows} rows)',
+  appQueryRefreshedClipped:
+    '{name} refreshed ({rows} rows). Outside the range: rows {droppedRows}, columns {droppedColumns}.',
+  appQueryRefreshFailed: 'Could not refresh {name}',
   appQueriesConnections: 'Queries & Connections',
   appQueriesConnectionsTitle: "List the workbook's queries and data connections",
   // ── Withholding cells from the model ──

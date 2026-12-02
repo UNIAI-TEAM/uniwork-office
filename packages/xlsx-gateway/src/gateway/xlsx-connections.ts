@@ -24,13 +24,23 @@ export interface WorkbookQuery {
   /// connection string can carry credentials).
   readonly source?: string
   readonly description?: string
+  /** Only a loaded web query can update cells from an external source. */
+  readonly refreshId?: string
   /// Where the query's rows are loaded; absent for a connection-only query.
   readonly destination?: {
     readonly sheet: string
     readonly table?: string
+    /// True when the rows live in a ListObject (a table part), not a bare
+    /// range: its header cells must keep matching `tableColumn/@name`.
+    readonly hasTable: boolean
     /// A1 range of the loaded rows, header included.
     readonly range: string
-    /// Data rows (the header row excluded).
+    /// Rows at the top of the range that are the query's header (0 or 1).
+    readonly headerRows: number
+    /// Trailing rows of the range that hold a ListObject's totals row (0 or 1).
+    /// A refresh leaves them alone.
+    readonly totalsRows: number
+    /// Data rows (the header and totals rows excluded).
     readonly rows: number
   }
 }
@@ -75,6 +85,7 @@ interface QueryTableHost {
 
 interface ParsedConnection {
   readonly id: string
+  readonly refreshId?: string
   readonly query: Omit<WorkbookQuery, 'destination'>
 }
 
@@ -110,6 +121,7 @@ export function parseConnections(connectionsXml: string): ParsedConnection[] {
     const webUrl = /<webPr\b[^>]*>/.exec(xml)?.[0]
     const textPr = /<textPr\b[^>]*>/.exec(xml)?.[0]
     let query: ParsedConnection['query']
+    let refreshId: string | undefined
     if (/Provider=Microsoft\.Mashup\.OleDb/i.test(connectionString)) {
       query = {
         name: clip(powerQueryName(connectionString) ?? connectionName, MAX_NAME_LENGTH),
@@ -119,6 +131,8 @@ export function parseConnections(connectionsXml: string): ParsedConnection[] {
     } else if (webUrl) {
       const url = attribute(webUrl, 'url')
       const source = url && clip(url, MAX_TEXT_LENGTH)
+      if (url && url === source && /^https?:\/\//i.test(url) && /^\d{1,10}$/.test(id))
+        refreshId = id
       query = { name: connectionName, kind: 'web', ...(source ? { source } : {}) }
     } else if (textPr) {
       const file = attribute(textPr, 'sourceFile')
@@ -128,7 +142,7 @@ export function parseConnections(connectionsXml: string): ParsedConnection[] {
       query = { name: connectionName, kind: dbPr ? 'database' : 'other' }
     }
     if (description && query.kind !== 'powerQuery') query = { ...query, description }
-    out.push({ id, query })
+    out.push({ id, query, ...(refreshId ? { refreshId } : {}) })
     if (out.length >= MAX_CONNECTIONS) break
   }
   return out
@@ -205,15 +219,18 @@ export async function listWorkbookQueries(read: PartReader): Promise<WorkbookQue
     const name = attribute(open, 'name')
     const ref = table?.ref ?? (name ? definedRange(workbookXml, name, sheetIndex) : undefined)
     if (!ref || !A1_RANGE.test(ref)) return true
+    // A ListObject stores its counts on the table part; a legacy query table
+    // stores the header flag on the queryTable itself and has no totals row.
+    const headerRows = table ? table.header : countAttribute(open, 'headers', 1) === 0 ? 0 : 1
+    const totalsRows = table?.totals ?? 0
     destinations.set(connectionId, {
       sheet,
       ...(table?.name ? { table: table.name } : {}),
+      hasTable: table !== undefined,
       range: ref,
-      rows: dataRows(
-        ref,
-        table ? table.header : countAttribute(open, 'headers', 1) === 0 ? 0 : 1,
-        table?.totals ?? 0,
-      ),
+      headerRows,
+      totalsRows,
+      rows: dataRows(ref, headerRows, totalsRows),
     })
     return true
   }
@@ -262,8 +279,14 @@ function withDestinations(
   connections: readonly ParsedConnection[],
   destinations: ReadonlyMap<string, WorkbookQuery['destination']>,
 ): WorkbookQuery[] {
-  return connections.map(({ id, query }) => {
+  return connections.map(({ id, query, refreshId }) => {
     const destination = destinations.get(id)
-    return destination ? { ...query, destination } : query
+    return destination
+      ? {
+          ...query,
+          destination,
+          ...(refreshId ? { refreshId } : {}),
+        }
+      : query
   })
 }

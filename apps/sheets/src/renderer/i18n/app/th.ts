@@ -1,6 +1,12 @@
 import type { zh } from './zh'
 
 export const th = {
+  appRefreshQuery: 'รีเฟรชคิวรี',
+  appQueryRefreshing: 'กำลังรีเฟรช {name}…',
+  appQueryRefreshed: 'รีเฟรช {name} แล้ว ({rows} แถว)',
+  appQueryRefreshedClipped:
+    'รีเฟรช {name} แล้ว ({rows} แถว) เกินช่วง: {droppedRows} แถว และ {droppedColumns} คอลัมน์',
+  appQueryRefreshFailed: 'ไม่สามารถรีเฟรช {name}',
   appQueriesConnections: 'คิวรีและการเชื่อมต่อ',
   appQueriesConnectionsTitle: 'แสดงคิวรีและการเชื่อมต่อข้อมูลของเวิร์กบุ๊ก',
   // ── Withholding cells from the model ──
