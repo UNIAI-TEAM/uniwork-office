@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const ru = {
   searchMatchCase: 'Учитывать регистр',
   searchWholeWord: 'Слово целиком',
+  ocrRecognize: 'Распознать текст',
+  ocrRecognizeTip: 'Запускает OCR на всех отсканированных страницах документа (без ограничения)',
+  ocrNothing: 'Нет отсканированных страниц для распознавания.',
+  texteditReveal:
+    'Показывает текст на странице после правки; выключено — остаётся в невидимом поисковом слое',
   commentsPanel: 'Комментарии',
   commentsFilter: 'Фильтровать комментарии',
   commentsEmpty: 'В этом документе пока нет комментариев',

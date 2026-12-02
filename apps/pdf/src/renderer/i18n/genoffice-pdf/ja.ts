@@ -3,6 +3,10 @@ import type { zh } from './zh'
 export const ja = {
   searchMatchCase: '大文字と小文字を区別',
   searchWholeWord: '単語全体',
+  ocrRecognize: 'テキスト認識',
+  ocrRecognizeTip: 'この文書のすべてのスキャンページに OCR を実行（ページ数上限なし）',
+  ocrNothing: '認識が必要なスキャンページはありません。',
+  texteditReveal: '編集後にページにテキストを表示。オフでは不可視の検索レイヤーに保たれます',
   commentsPanel: 'コメント',
   commentsFilter: 'コメントを絞り込み',
   commentsEmpty: 'このドキュメントにはまだコメントがありません',

@@ -3,6 +3,10 @@ import type { zh } from './zh'
 export const hi = {
   searchMatchCase: 'अक्षर-स्थिति मिलाएँ',
   searchWholeWord: 'पूरे शब्द',
+  ocrRecognize: 'टेक्स्ट पहचानें',
+  ocrRecognizeTip: 'इस दस्तावेज़ के सभी स्कैन किए गए पृष्ठों पर OCR चलाएँ (कोई सीमा नहीं)',
+  ocrNothing: 'पहचानने के लिए कोई स्कैन किया पृष्ठ नहीं।',
+  texteditReveal: 'संपादन के बाद पृष्ठ पर टेक्स्ट दिखाएँ; बंद होने पर अदृश्य खोज परत में रहता है',
   commentsPanel: 'टिप्पणियाँ',
   commentsFilter: 'टिप्पणियाँ छाँटें',
   commentsEmpty: 'इस दस्तावेज़ में अभी कोई टिप्पणी नहीं है',

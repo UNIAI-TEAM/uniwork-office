@@ -2,6 +2,10 @@
 export const zh = {
   searchMatchCase: '区分大小写',
   searchWholeWord: '全词匹配',
+  ocrRecognize: '识别文字',
+  ocrRecognizeTip: '对此文档的所有扫描页运行 OCR（不限页数）',
+  ocrNothing: '没有待识别的扫描页。',
+  texteditReveal: '编辑后在页面上显示文字；关闭则保持在不可见的搜索层',
   commentsPanel: '批注',
   commentsFilter: '筛选批注',
   commentsEmpty: '本文档还没有批注',

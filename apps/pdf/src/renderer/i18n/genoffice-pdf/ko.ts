@@ -3,6 +3,10 @@ import type { zh } from './zh'
 export const ko = {
   searchMatchCase: '대/소문자 구분',
   searchWholeWord: '단어 단위',
+  ocrRecognize: '텍스트 인식',
+  ocrRecognizeTip: '이 문서의 모든 스캔 페이지에 OCR 실행(페이지 제한 없음)',
+  ocrNothing: '인식할 스캔 페이지가 없습니다.',
+  texteditReveal: '편집 후 페이지에 텍스트를 표시합니다. 끄면 보이지 않는 검색 레이어에 유지됩니다',
   commentsPanel: '댓글',
   commentsFilter: '댓글 필터',
   commentsEmpty: '이 문서에는 아직 댓글이 없습니다',

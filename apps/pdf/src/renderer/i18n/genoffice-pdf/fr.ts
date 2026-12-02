@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const fr = {
   searchMatchCase: 'Respecter la casse',
   searchWholeWord: 'Mot entier',
+  ocrRecognize: 'Reconnaître le texte',
+  ocrRecognizeTip: 'Lancer l’OCR sur toutes les pages numérisées du document (sans limite)',
+  ocrNothing: 'Aucune page numérisée à reconnaître.',
+  texteditReveal:
+    'Affiche le texte sur la page après modification ; désactivé, il reste dans la couche de recherche invisible',
   commentsPanel: 'Commentaires',
   commentsFilter: 'Filtrer les commentaires',
   commentsEmpty: 'Pas encore de commentaires dans ce document',

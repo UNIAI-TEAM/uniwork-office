@@ -3,6 +3,10 @@ import type { zh } from './zh'
 export const zhTW = {
   searchMatchCase: '區分大小寫',
   searchWholeWord: '完整字詞',
+  ocrRecognize: '辨識文字',
+  ocrRecognizeTip: '對此文件的所有掃描頁執行 OCR（不限頁數）',
+  ocrNothing: '沒有待辨識的掃描頁。',
+  texteditReveal: '編輯後在頁面上顯示文字；關閉則保持在不可見的搜尋層',
   commentsPanel: '註解',
   commentsFilter: '篩選註解',
   commentsEmpty: '本文件還沒有註解',

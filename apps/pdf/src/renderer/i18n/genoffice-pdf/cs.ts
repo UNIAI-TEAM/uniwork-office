@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const cs = {
   searchMatchCase: 'Rozlišovat velikost písmen',
   searchWholeWord: 'Celá slova',
+  ocrRecognize: 'Rozpoznat text',
+  ocrRecognizeTip: 'Spustí OCR na všech naskenovaných stránách dokumentu (bez limitu)',
+  ocrNothing: 'Žádné naskenované stránky k rozpoznání.',
+  texteditReveal:
+    'Po úpravě zobrazí text na stránce; vypnuto zůstává v neviditelné vyhledávací vrstvě',
   commentsPanel: 'Komentáře',
   commentsFilter: 'Filtrovat komentáře',
   commentsEmpty: 'V tomto dokumentu zatím nejsou žádné komentáře',

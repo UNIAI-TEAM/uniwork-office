@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const ms = {
   searchMatchCase: 'Padankan huruf besar/kecil',
   searchWholeWord: 'Seluruh perkataan',
+  ocrRecognize: 'Kenali teks',
+  ocrRecognizeTip: 'Jalankan OCR pada semua halaman imbasan dokumen ini (tanpa had)',
+  ocrNothing: 'Tiada halaman imbasan untuk dikenali.',
+  texteditReveal:
+    'Tunjukkan teks pada halaman selepas sunting; mati mengekalkannya dalam lapisan carian halimunan',
   commentsPanel: 'Komen',
   commentsFilter: 'Tapis komen',
   commentsEmpty: 'Belum ada komen dalam dokumen ini',

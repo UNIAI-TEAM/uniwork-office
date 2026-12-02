@@ -3,6 +3,10 @@ import type { zh } from './zh'
 export const vi = {
   searchMatchCase: 'Phân biệt chữ hoa chữ thường',
   searchWholeWord: 'Toàn bộ từ',
+  ocrRecognize: 'Nhận dạng chữ',
+  ocrRecognizeTip: 'Chạy OCR trên mọi trang đã quét của tài liệu (không giới hạn số trang)',
+  ocrNothing: 'Không còn trang quét nào để nhận dạng.',
+  texteditReveal: 'Hiện chữ trên trang sau khi sửa; tắt sẽ giữ trong lớp tìm kiếm vô hình',
   commentsPanel: 'Bình luận',
   commentsFilter: 'Lọc bình luận',
   commentsEmpty: 'Tài liệu này chưa có bình luận',

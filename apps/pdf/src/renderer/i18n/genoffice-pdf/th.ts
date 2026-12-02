@@ -3,6 +3,10 @@ import type { zh } from './zh'
 export const th = {
   searchMatchCase: 'จับคู่ตามตัวพิมพ์',
   searchWholeWord: 'จับคู่ทั้งคำ',
+  ocrRecognize: 'จดจำข้อความ',
+  ocrRecognizeTip: 'เรียกใช้ OCR บนทุกหน้าที่สแกนของเอกสารนี้ (ไม่จำกัดจำนวนหน้า)',
+  ocrNothing: 'ไม่มีหน้าที่สแกนสำหรับจดจำ',
+  texteditReveal: 'แสดงข้อความบนหน้าหลังแก้ไข; ปิดจะคงอยู่ในเลเยอร์ค้นหาที่มองไม่เห็น',
   commentsPanel: 'ความคิดเห็น',
   commentsFilter: 'กรองความคิดเห็น',
   commentsEmpty: 'ยังไม่มีความคิดเห็นในเอกสารนี้',

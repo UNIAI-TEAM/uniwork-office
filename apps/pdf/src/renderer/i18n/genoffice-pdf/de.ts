@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const de = {
   searchMatchCase: 'Groß-/Kleinschreibung beachten',
   searchWholeWord: 'Ganzes Wort',
+  ocrRecognize: 'Text erkennen',
+  ocrRecognizeTip: 'OCR über alle gescannten Seiten dieses Dokuments ausführen (ohne Seitenlimit)',
+  ocrNothing: 'Keine gescannten Seiten zu erkennen.',
+  texteditReveal:
+    'Zeigt den Text nach der Bearbeitung auf der Seite; aus lässt ihn in der unsichtbaren Suchebene',
   commentsPanel: 'Kommentare',
   commentsFilter: 'Kommentare filtern',
   commentsEmpty: 'Noch keine Kommentare in diesem Dokument',

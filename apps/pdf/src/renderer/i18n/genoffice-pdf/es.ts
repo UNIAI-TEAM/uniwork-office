@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const es = {
   searchMatchCase: 'Coincidir mayúsculas y minúsculas',
   searchWholeWord: 'Palabra completa',
+  ocrRecognize: 'Reconocer texto',
+  ocrRecognizeTip: 'Ejecuta OCR en todas las páginas escaneadas del documento (sin límite)',
+  ocrNothing: 'No hay páginas escaneadas que reconocer.',
+  texteditReveal:
+    'Muestra el texto en la página tras editar; apagado lo deja en la capa de búsqueda invisible',
   commentsPanel: 'Comentarios',
   commentsFilter: 'Filtrar comentarios',
   commentsEmpty: 'Aún no hay comentarios en este documento',

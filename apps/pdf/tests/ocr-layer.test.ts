@@ -659,6 +659,7 @@ const LINE: PdfOcrLine = { text: 'recognized', confidence: 1, box: [0.1, 0.8, 0.
 async function runPass(
   doc: PDFDocumentProxy,
   opts: {
+    recognized?: ReadonlySet<number>
     fromPage?: number
     /** The queue a continued pass walks (see `result.pending`) */
     pending?: readonly number[]
@@ -682,6 +683,7 @@ async function runPass(
     fromPage: () => opts.fromPage ?? 0,
     signal: opts.signal ?? controller.signal,
     ...(opts.pending === undefined ? {} : { pending: opts.pending }),
+    recognized: opts.recognized,
     ...(opts.limit === undefined ? {} : { limit: opts.limit }),
     geom: () => GEOM,
     render: opts.render ?? (async () => 'png'),
@@ -702,6 +704,15 @@ async function runPass(
 const span = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i)
 
 describe('runAutoOcr', () => {
+  it('a manual pass only processes scans that do not already have OCR results', async () => {
+    const { doc } = scannedDoc(3)
+    const pass = await runPass(doc, { recognized: new Set([0, 2]), limit: Infinity })
+    expect(pass.recognized).toEqual([1])
+    const next = await runPass(doc, { recognized: new Set([0, 1, 2]), limit: Infinity })
+    expect(next.engineCalls).toBe(0)
+    expect(next.result.total).toBe(0)
+  })
+
   it('stops at the page cap and reports the pages it left unrecognized', async () => {
     // 100 scanned pages with the default cap: recognition must not run to the end
     const { doc } = scannedDoc(100)
