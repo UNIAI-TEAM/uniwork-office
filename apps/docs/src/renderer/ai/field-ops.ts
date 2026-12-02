@@ -26,8 +26,9 @@ const BLOCKED: Record<string, string> = {
   INCLUDETEXT: 'use insert_content',
 }
 /**
- * The only field types the AI may insert, and the only existing fields
- * updateFields marks dirty. Anything else (DDE, DDEAUTO, LINK, IMPORT,
+ * The Word-managed fields the AI may insert, and the only existing fields
+ * updateFields marks dirty. Zotero citations are validated separately.
+ * Other keywords (DDE, DDEAUTO, LINK, IMPORT,
  * INCLUDE*, DATABASE, macro / prompt fields, unknown keywords) can fetch
  * external data, run code or prompt the user when Word refreshes it on open,
  * so an allowlist rather than a blocklist (spec 6.3 (a)).
@@ -73,6 +74,24 @@ const COUNTER_FIELDS = new Set([
   'PAGEREF',
 ])
 const DATE_FIELDS = new Set(['DATE', 'TIME', 'CREATEDATE', 'SAVEDATE', 'PRINTDATE'])
+
+function zoteroCitationProblem(op: Op): string | null {
+  const payload =
+    typeof op.args === 'string' &&
+    /^\s*ZOTERO_ITEM\s+CSL_CITATION\s+(\{[\s\S]*\})\s*$/.exec(op.args)
+  if (!payload) return 'ADDIN requires a Zotero citation: ZOTERO_ITEM CSL_CITATION {json}'
+  let citation: { citationItems?: unknown }
+  try {
+    citation = JSON.parse(payload[1]!)
+  } catch {
+    return 'the CSL_CITATION payload is not valid JSON'
+  }
+  if (!Array.isArray(citation.citationItems) || !citation.citationItems.length)
+    return 'the CSL_CITATION payload needs a non-empty citationItems array'
+  if (typeof op.result !== 'string' || !op.result.trim())
+    return 'a Zotero citation needs result, the formatted citation text'
+  return null
+}
 /** marks that never carry over onto an inserted field result */
 const NO_INHERIT = new Set([
   'instrField',
@@ -443,6 +462,7 @@ function resolveField(op: Op, doc: PmNode, pos: number, now = new Date()): Resol
     if (value !== undefined && given === undefined) return { instr, result: value, dirty: false }
     return { instr, result: needsResult(), dirty: true }
   }
+  if (type === 'ADDIN') return { instr, result: needsResult(), dirty: false }
   if (COUNTER_FIELDS.has(type)) return { instr, result: given ?? '1', dirty: true }
   return { instr, result: needsResult(), dirty: true }
 }
@@ -658,7 +678,7 @@ export function fieldOpDefs(h: FieldOpHelpers): OpDef[] {
   const insertField: OpDef = {
     name: 'insertField',
     signature:
-      '{ op: "insertField", target, type: "SEQ"|"REF"|"PAGEREF"|"DATE"|"TIME"|"MERGEFIELD"|"IF"|"PAGE"|"NUMPAGES"|"AUTHOR"|"TITLE"|"DOCPROPERTY"|... (allowlist; no DDE, LINK, INCLUDE*, IMPORT, DATABASE), args?: string, result?: string, position?: "start"|"end", afterText?: string }  // insert a Word field into exactly one paragraph, at its end unless position or afterText says otherwise; args is the instruction after the keyword ({ SEQ Figure \\* ARABIC } = type "SEQ", args "Figure \\* ARABIC"). Computed here: SEQ (visible fields with that identifier so far + 1), REF/PAGEREF (the bookmarked paragraph; insertBookmark creates one), DATE/TIME (now, \\@ picture), MERGEFIELD («Name»), IF with literal operands; PAGE/NUMPAGES show "1"; anything else needs result, the text shown until Word updates it. Fields only Word can compute are marked dirty and refresh when the file opens in Word',
+      '{ op: "insertField", target, type: "SEQ"|"REF"|"PAGEREF"|"DATE"|"TIME"|"MERGEFIELD"|"IF"|"PAGE"|"NUMPAGES"|"AUTHOR"|"TITLE"|"DOCPROPERTY"|... (allowlist; no DDE, LINK, INCLUDE*, IMPORT, DATABASE), args?: string, result?: string, position?: "start"|"end", afterText?: string }  // insert a Word field into exactly one paragraph, at its end unless position or afterText says otherwise; args is the instruction after the keyword ({ SEQ Figure \\* ARABIC } = type "SEQ", args "Figure \\* ARABIC"). Computed here: SEQ (visible fields with that identifier so far + 1), REF/PAGEREF (the bookmarked paragraph; insertBookmark creates one), DATE/TIME (now, \\@ picture), MERGEFIELD («Name»), IF with literal operands; PAGE/NUMPAGES show "1"; anything else needs result, the text shown until Word updates it. Fields only Word can compute are marked dirty and refresh when the file opens in Word. For a Zotero citation use ADDIN with args ZOTERO_ITEM CSL_CITATION {json} (non-empty citationItems) and result set to the formatted citation. Only Zotero refreshes it',
     keys: ['type', 'args', 'result', 'position', 'afterText'],
     target: 'required',
     validate(op, where) {
@@ -669,7 +689,10 @@ export function fieldOpDefs(h: FieldOpHelpers): OpDef[] {
       const type = op.type.toUpperCase()
       const blocked = BLOCKED[type]
       if (blocked) return `${where}: ${type} fields cannot be inserted this way; ${blocked}`
-      if (!ALLOWED.has(type))
+      if (type === 'ADDIN') {
+        const problem = zoteroCitationProblem(op)
+        if (problem) return `${where}: ${problem}`
+      } else if (!ALLOWED.has(type))
         return `${where}: ${type} fields cannot be inserted; allowed types: ${[...ALLOWED].join(', ')}`
       if (op.args !== undefined && typeof op.args !== 'string')
         return `${where}: args must be a string`
