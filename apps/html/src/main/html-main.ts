@@ -1625,7 +1625,14 @@ function registerHtmlIpc(): void {
     async (e, data: { base64?: unknown; ext?: unknown }): Promise<string | null> => {
       const docPath = savePathByWc.get(e.sender.id)
       const ext = String(data?.ext ?? '').toLowerCase()
-      if (!docPath || typeof data?.base64 !== 'string' || !data.base64) return null
+      if (
+        !docPath ||
+        uniworkIsReadOnly(docPath) ||
+        uniworkPeekLocked(docPath) ||
+        typeof data?.base64 !== 'string' ||
+        !data.base64
+      )
+        return null
       // keep in sync with readImage's MIME map — every authored asset must stay DOCX-exportable
       if (!['png', 'jpg', 'jpeg', 'gif'].includes(ext)) return null
       return writeImageIntoOwnedAssets(docPath, `image.${ext}`, Buffer.from(data.base64, 'base64'))
@@ -1636,8 +1643,11 @@ function registerHtmlIpc(): void {
   // shell-registered, but image generation is gated per app
   ipcMain.handle(
     HTML_CHANNELS.aiGenerateImage,
-    (e, op: { prompt?: unknown; aspectRatio?: unknown }) =>
-      generateImageTool(
+    (e, op: { prompt?: unknown; aspectRatio?: unknown }) => {
+      const path = htmlFilePath(e.sender.id)
+      if (uniworkIsReadOnly(path) || uniworkPeekLocked(path))
+        return { error: 'Document is view-only.' }
+      return generateImageTool(
         join(app.getPath('userData'), 'ai-settings.json'),
         {
           prompt: String(op?.prompt ?? ''),
@@ -1649,7 +1659,8 @@ function registerHtmlIpc(): void {
             join(app.getPath('temp'), 'genoffice-pasted'),
           ),
         },
-      ),
+      )
+    },
   )
 
   const MIME_BY_EXT: Record<string, ImageData['mime']> = {

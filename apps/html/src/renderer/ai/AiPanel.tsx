@@ -34,7 +34,7 @@ import type {
   UniworkCloudStatusBridge,
   UniworkCloudStatusSnapshot,
 } from '@genoffice/electron-utils/uniwork-cloud-status'
-import { platform } from '../capabilities'
+import { cap, platform } from '../capabilities'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
 
@@ -785,6 +785,7 @@ export function AiPanel({
   const runBriefWriterRef = useRef(runBriefWriter)
   runBriefWriterRef.current = runBriefWriter
 
+  const imageStatus = useRef<UniworkCloudStatusSnapshot | null>(null)
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
   const loopRef = useRef<AgentLoop<DocSnapshot> | null>(null)
@@ -821,6 +822,22 @@ export function AiPanel({
             getEditFence: () => fenceRef.current,
           },
           () => readOnlyRef.current,
+          (tool) => {
+            const search = tool === 'search_images'
+            if (
+              settingsRef.current?.gskToolsEnabled === false ||
+              !cap(search ? 'imageSearch' : 'imageGeneration')
+            )
+              return false
+            if (platform() === 'web') return true
+            const status = imageStatus.current
+            return (
+              status?.state === 'ready' &&
+              status.signedIn &&
+              status.enabled &&
+              status.imageTools?.[search ? 'search' : 'generate'] === true
+            )
+          },
         ),
         createSearchSkill(),
         createFilesSkill(availableAttachments),
@@ -1367,14 +1384,22 @@ export function AiPanel({
     const bridge = readUniworkCloudStatus()
     if (!bridge) return
     let cancelled = false
+    let sawChange = false
     void bridge
       .get()
       .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
+        if (!cancelled && !sawChange) {
+          imageStatus.current = snap
+          setCloudSnapshot(snap)
+        }
       })
       .catch(() => {})
     const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
+      sawChange = true
+      if (!cancelled) {
+        imageStatus.current = snap
+        setCloudSnapshot(snap)
+      }
     })
     return () => {
       cancelled = true

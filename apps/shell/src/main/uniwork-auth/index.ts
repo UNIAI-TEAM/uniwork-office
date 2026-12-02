@@ -316,6 +316,10 @@ export function currentUniworkCloudStatusSnapshot(): UniworkCloudStatusSnapshot 
     state: cloudStatus.state,
     signedIn,
     enabled: cloudStatus.enabled,
+    imageTools: {
+      search: cloudStatus.tools.image_search,
+      generate: cloudStatus.tools.image_generate,
+    },
     credits: cloudStatus.credits,
     reason,
     cloudUnavailable,

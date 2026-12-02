@@ -60,6 +60,7 @@ export interface UniworkCloudStatusSnapshot {
   state: UniworkCloudStateName
   signedIn: boolean
   enabled: boolean
+  imageTools?: { search: boolean; generate: boolean }
   credits: UniworkCloudCreditsSnapshot | null
   /**
    * Server/error reason when `state === 'unavailable'` (e.g. `'cloud_unavailable'` vs
@@ -140,7 +141,16 @@ export function parseUniworkCloudStatusSnapshot(
   const orgId = nonEmptyStr(r.orgId)
   const orgName = nonEmptyStr(r.orgName)
 
+  const imageTools = r.imageTools as Record<string, unknown> | undefined
   return {
+    ...(imageTools && typeof imageTools === 'object'
+      ? {
+          imageTools: {
+            search: imageTools.search === true,
+            generate: imageTools.generate === true,
+          },
+        }
+      : {}),
     state,
     signedIn,
     enabled,

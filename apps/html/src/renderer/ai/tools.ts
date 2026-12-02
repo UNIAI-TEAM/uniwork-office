@@ -3,6 +3,8 @@ import { t } from '../i18n/locale'
 import type { ElementEntry, ParseMap } from '../document/parse-map'
 import { compileOps, type HtmlOp, type OpError } from '../document/ops'
 import { lineOf } from '../document/match'
+import { insertOp } from '../document/insert-presets'
+import type { ImageSearchResult } from '../../shared/ipc'
 import { buildProjection, type RedactionProjection } from './redact'
 import { redactGuardForOps } from './redact-guard'
 import {
@@ -405,6 +407,39 @@ export const AGENT_TOOLS: AgentToolDef[] = [
       },
     },
   },
+  {
+    name: 'search_images',
+    description:
+      'Search the web for images. Returns a list of image URLs with titles and sizes; after picking one, place it with apply_ops (an <img> whose src is the imageUrl). For illustration/diagram-style art that search cannot find, or when the user asks you to generate/draw a picture, use generate_image instead.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'image search keywords (English works better)' },
+        maxResults: { type: 'integer', description: 'maximum number of results, default 8' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'generate_image',
+    description:
+      'Generate an illustration with AI from a text prompt and insert it into the page (after the selected element, else at the end of <body>). For illustration/diagram-style art that search_images cannot find, or when the user asks to generate/draw a picture.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prompt: {
+          type: 'string',
+          description: 'detailed English description of the image to generate',
+        },
+        aspectRatio: {
+          type: 'string',
+          description: 'e.g. "1:1", "16:9", "4:3"; omit for the default',
+        },
+        alt: { type: 'string', description: 'alt text describing the image' },
+      },
+      required: ['prompt'],
+    },
+  },
 ]
 
 const STALE_MESSAGE =
@@ -559,10 +594,97 @@ export async function expandAttachmentRefs(
   return { ops: expanded, errors }
 }
 
+/** attribute-value escaping for tool-authored markup (same set insert-presets escapes) */
+function escAttr(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+}
+
+/** magic-byte sniff: the fetch handler's content-type mapping defaults unknown
+ *  types to jpeg, which would store webp/svg bytes under a lying extension */
+function sniffImageExt(base64: string): 'png' | 'jpg' | 'gif' | null {
+  let head: string
+  try {
+    head = atob(base64.slice(0, 12))
+  } catch {
+    return null
+  }
+  if (head.startsWith('\x89PNG')) return 'png'
+  if (head.startsWith('GIF8')) return 'gif'
+  if (head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8) return 'jpg'
+  return null
+}
+
+/**
+ * Where an AI-sourced image lands in the document — the same chain the
+ * attachment:// expansion uses: assets/ next to a saved document, an inline
+ * data URL when the document has no saved location yet, the hot-linked URL
+ * itself when the host refused the download (the preview loads remote images).
+ */
+async function persistImageSrc(
+  url: string,
+  mayWrite: () => boolean,
+): Promise<{ src: string; where: 'assets' | 'inline' | 'remote' }> {
+  if (
+    url.length <= 35_000_000 &&
+    /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/i.test(url)
+  )
+    return { src: url, where: 'inline' }
+  try {
+    const fetched = await window.htmlApi.fetchImage(url)
+    if (fetched) {
+      const ext = sniffImageExt(fetched.base64)
+      if (ext && mayWrite()) {
+        const rel = await window.htmlApi.saveImage({ base64: fetched.base64, ext })
+        if (rel) return { src: rel, where: 'assets' }
+      }
+      return { src: `data:${fetched.mime};base64,${fetched.base64}`, where: 'inline' }
+    }
+  } catch {
+    // fall through to the hot-linked URL
+  }
+  if (!/^https:\/\//i.test(url)) throw new Error('Generated image bytes are no longer available.')
+  return { src: url, where: 'remote' }
+}
+
+/**
+ * search_images (read-only): the same main-process image search as
+ * the other UniWork editors. A backend failure
+ * must not read as an empty gallery — the model would fabricate image choices.
+ */
+async function executeImageSearch(call: AgentToolCall): Promise<ToolExecution> {
+  const summary = t('aiToolImageSearch')
+  const query = String(call.input.query ?? '').trim()
+  if (!query) return { output: 'query must not be empty', isError: true, summary }
+  const r: ImageSearchResult = await window.htmlApi.imageSearch(
+    query,
+    Number(call.input.maxResults) || 8,
+  )
+  if (r.method === 'error') {
+    return {
+      output: `image search failed (service error, not an empty result — you may retry): ${r.error ?? 'unknown error'}`,
+      isError: true,
+      summary,
+    }
+  }
+  const lines = r.images.map(
+    (im, i) =>
+      `${i + 1}. ${im.title || '(untitled)'} [${im.width ?? '?'}x${im.height ?? '?'}]\n   ${im.imageUrl}`,
+  )
+  return {
+    output: lines.join('\n') || '(no images)',
+    mutated: false,
+    summary: t('aiToolImageSearchDone', { query, count: r.images.length }),
+  }
+}
+
+export const IMAGE_GEN_OFF_NOTE =
+  '\n\nNote: generate_image is currently unavailable in this workspace. Do not call or promise it.'
+
 export function createHtmlSkillCore(
   access: HtmlDocAccess,
   /** live predicate: a view-only frame offers no edit tool, so the hint must not name one */
   isReadOnly?: () => boolean,
+  imageToolAvailable?: (name: 'search_images' | 'generate_image') => boolean,
 ): {
   buildContext(): string
   executeTool(call: AgentToolCall, signal?: AbortSignal): ToolExecution | Promise<ToolExecution>
@@ -615,6 +737,86 @@ export function createHtmlSkillCore(
     access.replaceAll(injectBrief(access.getText(), brief), 'pin brief')
     markSeen()
     return true
+  }
+
+  /** generate_image: one AI illustration, landed like the attachment pipeline does (see persistImageSrc) */
+  const generateImage = async (call: AgentToolCall): Promise<ToolExecution> => {
+    const summary = t('aiToolGenImage')
+    const prompt = String(call.input.prompt ?? '').trim()
+    if (!prompt) return { output: 'prompt must not be empty', isError: true, summary }
+    const aspectRatio = String(call.input.aspectRatio ?? '').trim()
+    const signal = currentSignal
+    const path = access.getFilePath()
+    const blocked = () =>
+      signal?.aborted ||
+      isReadOnly?.() ||
+      imageToolAvailable?.('generate_image') === false ||
+      path !== access.getFilePath()
+    const refused = {
+      output: 'The image was not inserted: permission or document changed, or generation stopped.',
+      isError: true,
+      summary,
+    }
+    if (blocked()) return refused
+    const placement = (src: string): HtmlOp | string => {
+      const map = access.getMap()
+      const selected = access.getSelectedSid()
+      const alt = String(call.input.alt ?? '').trim()
+      const img = `<img src="${escAttr(src)}"${alt ? ` alt="${escAttr(alt)}"` : ''} style="max-width: 100%;">`
+      const op = insertOp(map, selected !== null ? map.bySid.get(selected) : undefined, img)
+      if (!op) return 'The document has no element to anchor an image to.'
+      const text = access.getText()
+      if (redactGuardForOps([op], buildProjection(text, map), map))
+        return 'Cannot place the image in withheld content.'
+      const fence = access.getEditFence?.()
+      if (fence?.length && fenceViolation(map, compileOps(text, map, [op]).patches, fence))
+        return FENCE_REFUSAL
+      return op
+    }
+    const target = placement('placeholder.png')
+    if (typeof target === 'string') return { output: target, isError: true, summary }
+    const generated = await window.htmlApi.aiGenerateImage({
+      prompt,
+      ...(aspectRatio ? { aspectRatio } : {}),
+    })
+    if (blocked()) return refused
+    if (!generated.url)
+      return { output: generated.error ?? 'image generation failed', isError: true, summary }
+    if (stale()) return { output: STALE_MESSAGE, isError: true, summary }
+    let image: Awaited<ReturnType<typeof persistImageSrc>>
+    try {
+      image = await persistImageSrc(
+        generated.url,
+        () => !blocked() && !stale() && typeof placement('placeholder.png') !== 'string',
+      )
+    } catch (error) {
+      return { output: String(error), isError: true, summary }
+    }
+    if (blocked()) return refused
+    if (stale()) return { output: STALE_MESSAGE, isError: true, summary }
+    const { src, where } = image
+    const op = placement(src)
+    if (typeof op === 'string') return { output: op, isError: true, summary }
+    const result = access.applyOps([op], 'generate_image')
+    if (!result.ok)
+      return {
+        output: result.errors.map((e) => `${e.kind.toUpperCase()}: ${e.message}`).join('\n'),
+        isError: true,
+        summary,
+      }
+    markSeen()
+    const at = lineOf(access.getText(), result.ranges[0]![0])
+    const landed =
+      where === 'assets'
+        ? `saved as ${src}`
+        : where === 'inline'
+          ? 'inlined as a data URL because the document has no saved location yet'
+          : `hot-linked (${src}); the host may expire it`
+    return {
+      output: `Inserted the image at L${at} (${landed}). Document is now version ${access.getVersion()}.`,
+      mutated: true,
+      summary: t('aiToolGenImageDone'),
+    }
   }
 
   return {
@@ -987,6 +1189,10 @@ export function createHtmlSkillCore(
             '',
           )
         }
+        case 'search_images':
+          return executeImageSearch(call)
+        case 'generate_image':
+          return generateImage(call)
         default:
           return { output: `Unknown tool: ${call.name}`, isError: true, summary: call.name }
       }
@@ -1006,19 +1212,22 @@ export function createHtmlSkill(
   systemPrompt: string | { readonly systemPrompt: string },
   /** live predicate: a view-only UniWork document, where the assistant may read but never edit */
   isReadOnly?: () => boolean,
+  imageToolAvailable?: (name: 'search_images' | 'generate_image') => boolean,
 ): AgentSkill {
-  const core = createHtmlSkillCore(access, isReadOnly)
+  const allowed = (name: string) =>
+    (!isReadOnly?.() || READ_ONLY_TOOLS.has(name)) &&
+    ((name !== 'search_images' && name !== 'generate_image') || imageToolAvailable?.(name) === true)
+  const core = createHtmlSkillCore(access, isReadOnly, imageToolAvailable)
   return {
     id: 'html',
     // live: the predicate is re-read before every model request
     get systemPrompt() {
-      const prompt = typeof systemPrompt === 'string' ? systemPrompt : systemPrompt.systemPrompt
-      return prompt + (isReadOnly?.() ? VIEW_ONLY_NOTE : '')
+      const base = typeof systemPrompt === 'string' ? systemPrompt : systemPrompt.systemPrompt
+      if (isReadOnly?.()) return base + VIEW_ONLY_NOTE
+      return imageToolAvailable?.('generate_image') ? base : base + IMAGE_GEN_OFF_NOTE
     },
     get tools() {
-      // a view-only page reads only
-      if (isReadOnly?.()) return AGENT_TOOLS.filter((t) => READ_ONLY_TOOLS.has(t.name))
-      return AGENT_TOOLS
+      return AGENT_TOOLS.filter((tool) => allowed(tool.name))
     },
     buildContext: () => core.buildContext(),
     executeTool: (call, signal) => {
@@ -1029,6 +1238,8 @@ export function createHtmlSkill(
           summary: call.name,
         }
       }
+      if (!allowed(call.name))
+        return { output: 'Image tool unavailable.', isError: true, summary: call.name }
       return core.executeTool(call, signal)
     },
   }

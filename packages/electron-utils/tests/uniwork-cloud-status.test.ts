@@ -71,6 +71,14 @@ describe('uniwork-cloud-status bridge', () => {
     expect(ready).not.toHaveProperty('email')
     expect(ready).not.toHaveProperty('planName')
 
+    expect(
+      parseUniworkCloudStatusSnapshot({
+        state: 'ready',
+        imageTools: { search: true, generate: 'true' },
+      })?.imageTools,
+    ).toEqual({ search: true, generate: false })
+    expect(ready?.imageTools).toBeUndefined()
+
     const missingUsed = parseUniworkCloudStatusSnapshot({
       state: 'ready',
       signedIn: true,
