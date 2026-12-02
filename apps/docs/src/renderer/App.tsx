@@ -1,4 +1,7 @@
 import { FloatWatch } from './editor/float-watch'
+import { StoryFontPicker } from './components/StoryFontPicker'
+import { loadStoryFace, saveStoryFace, storyFaceRule } from './story-font'
+import { storyEscLeavesView } from './editor/story-view'
 import { scriptFontHtml } from './editor/script-fonts'
 import { carryDocSeen } from './ai/tools'
 import { DOC_CSS_COMMITTED_EVENT, WRAP_WIDTHS_COMMITTED_EVENT } from './editor/cjk-punct-shrink'
@@ -7,6 +10,7 @@ import { tabReflowMeta } from './editor/decoration-extensions'
 import { deletedAnything, touchesNode, touchedText } from './editor/touched-blocks'
 import {
   useCallback,
+  useSyncExternalStore,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -526,6 +530,7 @@ import {
   buildReviewEntries,
   filterRevisions,
   revisionAuthorCss,
+  storyAuthorshipCss,
   revisionAuthors,
   revisionsInSelection,
   type ReviewEntry,
@@ -1158,6 +1163,10 @@ export function App() {
     if (v) setViewMode('print')
     setReadMode(v)
   }
+  const [storyFocus, setStoryFocus] = useState(false)
+  const [storyFace, setStoryFace] = useState(loadStoryFace)
+  const [storyFontOpen, setStoryFontOpen] = useState(false)
+  const viewBeforeStory = useRef<ViewMode>('print')
   const [showGrid, setShowGrid] = useState(false)
   const [splitView, setSplitView] = useState(false)
   const [showPagePreview, setShowPagePreview] = useState(false)
@@ -2348,16 +2357,15 @@ export function App() {
     return installReadModeEscape(() => setReadMode(false))
   }, [editor, readMode, isProtected, refusedMessage, scheduleUiRefresh])
 
+  const ownAuthor = useSyncExternalStore(onAuthorNameChanged, authorName)
+
   // Track Changes: the recorder plugin reads its toggle from extension storage
   useEffect(() => {
     if (!editor) return
     const storage = editor.storage.trackChanges as TrackChangesStorage
     storage.enabled = trackChanges
-    storage.author = authorName()
-    return onAuthorNameChanged(() => {
-      storage.author = authorName()
-    })
-  }, [editor, trackChanges])
+    storage.author = ownAuthor
+  }, [editor, trackChanges, ownAuthor])
 
   // forms protection locks the body but the form's own checkboxes stay
   // clickable; Read Mode and a still-loading document keep them read-only
@@ -2380,8 +2388,13 @@ export function App() {
   // mode is story
   useEffect(() => {
     if (!editor) return
+    if (viewMode !== 'story') {
+      viewBeforeStory.current = viewMode
+      setStoryFontOpen(false)
+    }
     editor.commands.setStoryViewActive(viewMode === 'story')
-  }, [editor, viewMode])
+    editor.commands.setStoryViewFocus(viewMode === 'story' && storyFocus)
+  }, [editor, viewMode, storyFocus])
 
   // Backstop for paths that bypass the view buttons (read-only opens land in read mode)
   useEffect(() => {
@@ -3195,6 +3208,26 @@ export function App() {
   /** which list dialog is open (ribbon galleries and the right-click menu open them) */
   const [listDialog, setListDialog] = useState<ListDialogKind | null>(null)
   const [listRecentsEpoch, setListRecentsEpoch] = useState(0)
+  useEffect(() => {
+    if (viewMode !== 'story') return
+    const leaveOnEscape = (event: KeyboardEvent) => {
+      const overlayOpen = !!(
+        showLinkModal ||
+        listDialog ||
+        ctxMenu ||
+        commentPopup ||
+        document.querySelector('[aria-modal="true"], .modal-backdrop')
+      )
+      if (!storyEscLeavesView(event, overlayOpen)) return
+      if (storyFontOpen) {
+        setStoryFontOpen(false)
+        return
+      }
+      setViewMode(viewBeforeStory.current)
+    }
+    window.addEventListener('keydown', leaveOnEscape)
+    return () => window.removeEventListener('keydown', leaveOnEscape)
+  }, [viewMode, showLinkModal, listDialog, ctxMenu, commentPopup, storyFontOpen])
   const recentLists = useMemo(
     () => ({
       bullets: recentListPresets('bullets'),
@@ -6497,6 +6530,19 @@ export function App() {
     () => revisionAuthorCss(reviewAuthors, revisionFilter.hiddenAuthors, movesByAuthor(tcOptions)),
     [reviewAuthors, revisionFilter.hiddenAuthors, tcOptions],
   )
+  const storyAuthorStyle = useMemo(
+    () =>
+      viewMode === 'story'
+        ? storyAuthorshipCss(
+            allRevisions,
+            ownAuthor,
+            revisionFilter.hiddenAuthors,
+            movesByAuthor(tcOptions),
+          )
+        : '',
+    [viewMode, allRevisions, ownAuthor, revisionFilter.hiddenAuthors, tcOptions],
+  )
+  const storyFaceStyle = viewMode === 'story' ? storyFaceRule(storyFace) : ''
   const isActiveEntry = (e: ReviewEntry) =>
     e.rev.story
       ? e.rev.story.id === activeStoryId
@@ -8880,7 +8926,7 @@ export function App() {
 
   return (
     <div
-      className={`app ${readMode ? 'read-mode' : ''}${commentsUi.panel ? ' comments-pane-open' : ''}${revisionDisplay !== 'all' ? ` rev-display-${revisionDisplay}` : ''}${balloonsActive && balloonMode === 'revisions' ? ' rev-balloon' : ''}${revisionFilter.insDel ? '' : ' rev-hide-insdel'}${revisionFilter.format ? '' : ' rev-hide-format'}${tcOptions.balloonLines ? '' : ' markup-no-lines'}`}
+      className={`app ${readMode ? 'read-mode' : ''}${viewMode === 'story' ? ' story-chrome' : ''}${commentsUi.panel ? ' comments-pane-open' : ''}${revisionDisplay !== 'all' ? ` rev-display-${revisionDisplay}` : ''}${balloonsActive && balloonMode === 'revisions' ? ' rev-balloon' : ''}${revisionFilter.insDel ? '' : ' rev-hide-insdel'}${revisionFilter.format ? '' : ' rev-hide-format'}${tcOptions.balloonLines ? '' : ' markup-no-lines'}`}
       data-balloons={balloonsActive ? balloonMode : undefined}
       data-comment-cards={commentsUi.cards ? '' : undefined}
       data-comment-focus={commentFocus?.id}
@@ -8889,6 +8935,8 @@ export function App() {
       <ToastHost />
       {docCss && <style data-doc-css="">{docCss}</style>}
       {revisionAuthorStyle && <style data-rev-authors="">{revisionAuthorStyle}</style>}
+      {storyAuthorStyle && <style data-story-authors="">{storyAuthorStyle}</style>}
+      {storyFaceStyle && <style data-story-face="">{storyFaceStyle}</style>}
       {tcOptionsStyle && <style data-rev-options="">{tcOptionsStyle}</style>}
       {liveLineFactor != null && (
         <style data-doc-css="">{`.doc-page { --doc-line-factor:${liveLineFactor} }`}</style>
@@ -9416,6 +9464,77 @@ export function App() {
                 handleRef={serverCommentsRef}
                 codec={serverCodec}
               />
+            )}
+            {doc && editor && viewMode === 'story' && !readMode && (
+              <div className="story-bar" role="toolbar" aria-label={t('ribbonStoryView')}>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  disabled={!editor.isEditable || isProtected}
+                  onClick={() => editor.chain().focus().toggleMark('bold').run()}
+                >
+                  {t('ribbonMarkerBold')}
+                </button>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  disabled={!editor.isEditable || isProtected}
+                  onClick={() => editor.chain().focus().toggleMark('italic').run()}
+                >
+                  {t('ribbonMarkerItalic')}
+                </button>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  disabled={!editor.isEditable || isProtected}
+                  onClick={() => setShowLinkModal(true)}
+                >
+                  {t('ribbonLink')}
+                </button>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  disabled={!editor.isEditable || isProtected}
+                  onClick={() => setListDialog('bullet')}
+                >
+                  {t('storyBarList')}
+                </button>
+                <span className="story-bar-gap" />
+                <button
+                  type="button"
+                  className={`story-bar-btn${trackChanges ? ' on' : ''}`}
+                  aria-pressed={trackChanges}
+                  disabled={!editor.isEditable || isProtected || trackChangesForced}
+                  onClick={toggleTrackChangesByUser}
+                >
+                  {t('ribbonTrackChanges')}
+                </button>
+                <button
+                  type="button"
+                  className={`story-bar-btn${storyFocus ? ' on' : ''}`}
+                  aria-pressed={storyFocus}
+                  onClick={() => setStoryFocus((v) => !v)}
+                >
+                  {t('storyBarFocus')}
+                </button>
+                <StoryFontPicker
+                  value={storyFace}
+                  open={storyFontOpen}
+                  onOpenChange={setStoryFontOpen}
+                  onChange={(family) => {
+                    setStoryFace(family)
+                    saveStoryFace(family)
+                  }}
+                />
+                <span className="story-bar-count">{t('appWordCountN', { n: wordCount })}</span>
+                <button
+                  type="button"
+                  className="story-bar-btn"
+                  onClick={() => setViewMode(viewBeforeStory.current)}
+                >
+                  {t('storyBarLeave')}
+                </button>
+              </div>
             )}
             {doc && !serverMode && !isReadOnlyProfile() && commentsUi.panel && (
               <CommentsPanel
