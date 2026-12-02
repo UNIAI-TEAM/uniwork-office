@@ -376,7 +376,7 @@ body.vib .home {
 
 .home-uw-ws::picker(select) {
   appearance: base-select;
-  min-width: min(240px, 90vw);
+  min-width: min(240px, calc(90 * var(--ui-vw)));
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 10px;

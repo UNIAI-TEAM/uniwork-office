@@ -50,6 +50,38 @@ const clickSettings = (app: ElectronApplication): Promise<boolean> =>
     return false
   })
 
+test('Home zooms to 90% and 80% without shrinking the native controls reserve', async () => {
+  const launched = await launchShell({ onboardingSeen: true, videoDir: 'menu-scale' })
+  const { page, app } = launched
+  try {
+    const strip = page.locator('.tab-bar')
+    await expect(strip).toBeVisible()
+    const reserve = () =>
+      page.locator('.tab-bar-drag-spacer').evaluate((el) => el.getBoundingClientRect().width)
+    const initial = await reserve()
+    expect(initial).toBeGreaterThan(0)
+    for (const [name, scale] of [
+      ['Interface Zoom Out', 0.9],
+      ['Interface Zoom Out', 0.8],
+      ['Reset Interface Zoom', 1],
+    ] as const) {
+      await app.evaluate(({ Menu }, label) => {
+        const item = Menu.getApplicationMenu()
+          ?.items.flatMap((m) => m.submenu?.items ?? [])
+          .find((m) => m.label === label && m.visible)
+        if (!item) throw new Error('Scale menu item missing: ' + label)
+        item.click()
+      }, name)
+      await expect
+        .poll(() => strip.evaluate((el) => el.getBoundingClientRect().height))
+        .toBeCloseTo(40 * scale, 0)
+      expect(Math.abs((await reserve()) - initial)).toBeLessThan(1)
+    }
+  } finally {
+    await closeAndSaveVideo(launched, 'menu-scale')
+  }
+})
+
 test('every app menu carries a Settings entry that opens the Settings view', async () => {
   test.setTimeout(300_000)
   const dir = await mkdtemp(join(tmpdir(), 'genoffice-settings-'))
