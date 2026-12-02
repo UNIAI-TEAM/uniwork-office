@@ -27,6 +27,7 @@ beforeEach(async () => {
     version: 'test',
     defaultSaveDir: () => dir,
     openPath: () => false,
+    localFiles: { profileDir: dir, isBound: () => false, isOpen: () => false },
     logFilePath: logPath,
   })
 })

@@ -309,7 +309,9 @@ async function apply(
 
 function readJsonList(spec: string, flag: string, ctx: CommandContext): unknown[] {
   const text =
-    spec === '-' ? readFileSync(0, 'utf-8') : readFileSync(resolveInput(spec, ctx), 'utf-8')
+    spec === '-'
+      ? (ctx.stdin ?? readFileSync(0, 'utf-8'))
+      : readFileSync(resolveInput(spec, ctx), 'utf-8')
   let parsed: unknown
   try {
     parsed = JSON.parse(text)

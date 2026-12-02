@@ -1,7 +1,13 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cliErrorMessage, type CliJsonOk, type CliRunOutcome, type CliRunner } from './cli-runner'
+import {
+  cliErrorMessage,
+  type CliJsonOk,
+  type CliRunOptions,
+  type CliRunOutcome,
+  type CliRunner,
+} from './cli-runner'
 
 /**
  * Thin helpers that turn an MCP tool's arguments into a `genoffice` CLI
@@ -95,11 +101,8 @@ async function runCreate(
  * preview, so long paragraphs would come back silently truncated.
  */
 export async function readDocxTextViaCli(runner: CliRunner, path: string): Promise<string> {
-  const outcome = await runner.run(['docs', 'read', path, '--full'])
-  if (!outcome.ok || !outcome.json || outcome.json.status !== 'ok') {
-    throw new Error(cliErrorMessage(outcome))
-  }
-  const items = (outcome.json.detail?.items ?? []) as Array<{ text?: string }>
+  const json = await runFileCommand(runner, ['docs', 'read', path, '--full'])
+  const items = (json.detail?.items ?? []) as Array<{ text?: string }>
   return items
     .map((item) => String(item.text ?? ''))
     .join('\n')
@@ -126,9 +129,21 @@ export async function sheetLinksViaCli(
   if (opts.break !== undefined) args.push('--break', opts.break.join(','))
   else if (opts.update) args.push('--update')
   if (opts.out !== undefined) args.push('--out', opts.out, ...(opts.overwrite ? ['--force'] : []))
-  const outcome = await runner.run(args)
+  return runFileCommand(runner, args)
+}
+
+export async function runFileCommand(
+  runner: CliRunner | undefined,
+  args: string[],
+  options?: CliRunOptions,
+): Promise<CliJsonOk> {
+  if (!runner) throw new Error('Document commands are unavailable in this build')
+  const outcome = await runner.run(args, options)
   if (!outcome.ok || !outcome.json || outcome.json.status !== 'ok') {
-    throw new Error(cliErrorMessage(outcome))
+    const supported = outcome.json?.status === 'error' && outcome.json.detail?.supported
+    throw new Error(
+      cliErrorMessage(outcome) + (typeof supported === 'string' ? ': ' + supported : ''),
+    )
   }
   return outcome.json
 }

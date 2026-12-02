@@ -2,6 +2,8 @@ import type { ParsedArgs } from './args'
 import type { CommandResult, Warning } from './result'
 
 export interface CommandContext {
+  /** Inline stdin for embedded callers; CLI processes read descriptor 0. */
+  stdin?: string
   cwd: string
   env: NodeJS.ProcessEnv
   /** progress and diagnostics; never part of the machine-readable result */

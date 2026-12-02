@@ -7587,6 +7587,20 @@ app.whenReady().then(async () => {
     abandonBlankTab: (wcId) => abandonBlankSheetsTabForMcp(wcId),
   })
   configureMcpRuntime({
+    localFiles: {
+      profileDir: app.getPath('userData'),
+      isBound: (path) =>
+        isUniworkBoundPath(path) ||
+        !!uniworkDocs?.service.isBound(path) ||
+        refuseLockedOpenPath(uniworkDocs?.service, path),
+      isOpen: (path) => {
+        const target = canonicalPath(path)
+        return (
+          !!tabManager?.list().some((tab) => tab.filePath && canonicalPath(tab.filePath) === target) ||
+          !!findDetachedTabByPath(path)
+        )
+      },
+    },
     version: app.getVersion(),
     defaultSaveDir: () => defaultSaveDir(),
     openPath: (filePath) => routeDocumentPath(filePath),

@@ -82,10 +82,14 @@ describe('M3 docx tools', () => {
   it('exposes exactly the phase-1 tools', async () => {
     const { tools } = await client!.listTools()
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'check_document',
+      'convert_document',
       'create_docx',
+      'fill_template',
       'get_app_info',
       'open_in_genoffice',
       'read_docx',
+      'read_docx_properties',
     ])
   })
 
@@ -336,8 +340,11 @@ describe('M6 visible-editing tools (docs control wired)', () => {
     const { tools } = await client2!.listTools()
     expect(tools.map((t) => t.name).sort()).toEqual([
       'apply_ops',
+      'check_document',
+      'convert_document',
       'create_docx',
       'create_session',
+      'fill_template',
       'get_app_info',
       'insert_content',
       'insert_picture',
@@ -345,6 +352,7 @@ describe('M6 visible-editing tools (docs control wired)', () => {
       'read_blocks',
       'read_document',
       'read_docx',
+      'read_docx_properties',
       'replace_blocks',
       'save_session',
     ])

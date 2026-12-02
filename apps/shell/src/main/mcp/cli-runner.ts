@@ -167,6 +167,9 @@ export function createCliRunner(paths: CliRunnerPaths): CliRunner {
             stderr: text.stderr,
           })
         })
+        // A CLI that rejects the file before reading a large input closes its pipe early.
+        // Its exit and JSON reply carry the error; EPIPE must not crash the shell.
+        child.stdin?.on('error', () => {})
         if (options.input !== undefined) child.stdin?.end(options.input)
         else child.stdin?.end()
       })

@@ -17,13 +17,14 @@ import type {
  */
 export function realCliRunner(cwd?: string): CliRunner {
   return {
-    async run(args): Promise<CliRunOutcome> {
+    async run(args, options): Promise<CliRunOutcome> {
       let stdout = ''
       let stderr = ''
       // the spawn runner appends --json; mirror that so the contract is identical
       const code = await runCli([...args, '--json'], {
         ...(cwd ? { cwd } : {}),
         io: {
+          stdin: options?.input,
           stdout: (text) => (stdout += `${text}\n`),
           stderr: (text) => (stderr += `${text}\n`),
         },

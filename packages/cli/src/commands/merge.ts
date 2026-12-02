@@ -154,7 +154,7 @@ function readData(
   const trimmed = spec.trim()
   const [text, source] =
     trimmed === '-'
-      ? [readOpsStream(0, 'stdin'), 'stdin']
+      ? [readOpsStream(ctx.stdin ?? 0, 'stdin'), 'stdin']
       : /^[[{]/.test(trimmed)
         ? [trimmed, '--data']
         : [readFileSync(resolveInput(spec, ctx), 'utf-8'), spec]

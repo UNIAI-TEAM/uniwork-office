@@ -1,3 +1,5 @@
+import { existsSync, realpathSync } from 'node:fs'
+import { isInsideRoot } from '../folder-tree'
 import { McpServerService, DEFAULT_MCP_PORT, type McpToolDefinition } from './mcp-server'
 import { McpLogger } from './mcp-logger'
 import type { CliRunner } from './cli-runner'
@@ -27,6 +29,11 @@ export interface McpRuntimeDeps {
   version: string
   /** default folder for generated files */
   defaultSaveDir: () => string
+  localFiles: {
+    profileDir: string
+    isBound: (path: string) => boolean
+    isOpen: (path: string) => boolean
+  }
   /** open a file in the UI (routed to the matching tab) */
   openPath: (filePath: string) => boolean
   /** drive a visible docs editor (live document session); absent in headless runs */
@@ -130,13 +137,24 @@ function buildTools(): McpToolDefinition[] {
     ...(deps.slidesControl ? [slidesDriver(deps.slidesControl)] : []),
     ...(deps.sheetsControl ? [sheetsDriver(deps.sheetsControl)] : []),
   ]
-  const cli = deps.cliRunner
+  const { cliRunner: cli, localFiles } = deps
   return [
     // the session entry point first: an agent picking a tool sees create_session
     ...createSessionTools(drivers, host),
     ...createDocumentTools(
       {
         version: deps.version,
+        assertLocalDocumentPath: (path, write) => {
+          const real = existsSync(path) ? realpathSync.native(path) : path
+          if (
+            isInsideRoot(localFiles.profileDir, path) ||
+            localFiles.isBound(path) ||
+            (real !== path && localFiles.isBound(real))
+          )
+            throw new Error('Use the UniWork editor for workspace documents and app-managed files')
+          if (write && localFiles.isOpen(path))
+            throw new Error('Close the open tab before replacing this file')
+        },
         defaultSaveDir: deps.defaultSaveDir,
         // headless create_docx is opt-in: off by default so the default surface is
         // the visible document session

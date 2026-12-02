@@ -23,7 +23,11 @@ function throwIfOpsOverBudget(bytes: number, source: string): void {
 }
 
 /** Reads a stream fd to its end, throwing as soon as the running total passes the cap. */
-export function readOpsStream(fd: number, source: string): string {
+export function readOpsStream(fd: number | string, source: string): string {
+  if (typeof fd === 'string') {
+    throwIfOpsOverBudget(Buffer.byteLength(fd), source)
+    return fd
+  }
   const chunks: Buffer[] = []
   const buf = Buffer.allocUnsafe(STDIN_CHUNK_BYTES)
   let total = 0
@@ -38,13 +42,16 @@ export function readOpsStream(fd: number, source: string): string {
 }
 
 /** `--ops <file>` or `--ops -` (stdin); returns the raw text and a label for error messages. */
-export function readOpsInput(args: ParsedArgs, ctx: PathContext): { text: string; source: string } {
+export function readOpsInput(
+  args: ParsedArgs,
+  ctx: PathContext & { stdin?: string },
+): { text: string; source: string } {
   const spec = flagString(args, 'ops')
   if (!spec)
     throw new CliError(EXIT.usage, 'missing --ops <file|->', undefined, {
       reason: 'missing_argument',
     })
-  if (spec === '-') return { text: readOpsStream(0, 'stdin'), source: 'stdin' }
+  if (spec === '-') return { text: readOpsStream(ctx.stdin ?? 0, 'stdin'), source: 'stdin' }
   const path = resolveInput(spec, ctx)
   const size = statSync(path).size
   throwIfOpsOverBudget(size, path)
