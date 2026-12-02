@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `6a7fe969b`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `3ef0ec77b`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); mốc phát hiện mới nhất ở [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -13,9 +13,9 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Desktop và dùng chung | 0 | 13 | 0 | 1 | 38 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 2 |
 | PDF | 0 | 15 | 0 | 0 | 4 | 19 |
-| Word / DOCX | 1 | 49 | 1 | 1 | 63 | 115 |
+| Word / DOCX | 1 | 54 | 1 | 1 | 58 | 115 |
 | PowerPoint / Slides | 0 | 12 | 0 | 0 | 1 | 13 |
-| Tổng | 2 | 187 | 2 | 26 | 141 | 358 |
+| Tổng | 2 | 192 | 2 | 26 | 136 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm.
 
@@ -61,10 +61,10 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [36a509e8f](https://github.com/genspark-ai/genoffice/commit/36a509e8fc16ace85ed7afa3c37acb7b9c441ad1) | Snapshot đa module | Rà phần dư | Cần xử lý | — | Sync snapshot (2026-10-30) (#2341) |
 | [8a941f9f6](https://github.com/genspark-ai/genoffice/commit/8a941f9f63195b14bd277c64202e61a9c8bcae43) | Word / DOCX | Lấy sau | Đã port trên nhánh | `82aa3d86f` | fix(cli): persist trailing section revision decisions (#2344) |
 | [2c411efbd](https://github.com/genspark-ai/genoffice/commit/2c411efbd328d3c7ec6e37d7ff75e9f2f5598ede) | Word / DOCX | Lấy sau | Đã port trên nhánh | `2adfeed6f` | fix(cli): keep soft line breaks in docs read block text (#2400) |
-| [cdca40089](https://github.com/genspark-ai/genoffice/commit/cdca400893380fc72bbc252d34bfb7e72bb9de0a) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): typed custom properties and Word-like docProps on create (#2354) |
+| [cdca40089](https://github.com/genspark-ai/genoffice/commit/cdca400893380fc72bbc252d34bfb7e72bb9de0a) | Word / DOCX | Port riêng | Đã port trên nhánh | `3ef0ec77b` | feat(docs): typed custom properties and Word-like docProps on create (#2354) |
 | [9b393be01](https://github.com/genspark-ai/genoffice/commit/9b393be019f697c7d84d541ee1ac7084e6baea20) | Word / DOCX | Port riêng | Đã port trên nhánh | `02bf17b24` | fix(docx): a save strips orphaned move-range markers (genoffice#2337 move half) (#2353) |
 | [07390ae03](https://github.com/genspark-ai/genoffice/commit/07390ae03e0655e5e1e2ac5fe75c4fc7f0042355) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docx): preserve cached header and footer field results (#2333) |
-| [acf8fe976](https://github.com/genspark-ai/genoffice/commit/acf8fe976d95b9423727210ff0fffd9c9366a153) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): report and unwrap nested content controls; report inline ones (#2356) |
+| [acf8fe976](https://github.com/genspark-ai/genoffice/commit/acf8fe976d95b9423727210ff0fffd9c9366a153) | Word / DOCX | Port riêng | Đã port trên nhánh | `3ef0ec77b` | feat(docs): report and unwrap nested content controls; report inline ones (#2356) |
 | [6bea0dc12](https://github.com/genspark-ai/genoffice/commit/6bea0dc12d428d8a10f1c70b6986a7b2deb894dd) | Excel / Sheets | Port riêng | Cần xử lý | — | feat(sheets): Data › Queries & Connections, a read-only list of the workbook's queries (#2051) (#2345) |
 | [c937e6a09](https://github.com/genspark-ai/genoffice/commit/c937e6a091ff53cc32f30e5004ab91a81025bcb7) | AI / MCP | Port riêng | Đã port trên nhánh | `ae0db81b6` | feat(mind-map): share the mind map core and add a left-right layout (#2395) |
 | [a2c7f44f5](https://github.com/genspark-ai/genoffice/commit/a2c7f44f5bee50c86f76abc7173dbb351b0de0bf) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): switch the mind map between the top-down and left-right layouts (#2397) |
@@ -80,7 +80,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [59d1119c7](https://github.com/genspark-ai/genoffice/commit/59d1119c724c1a6f4741f382aa3549df571bdbe8) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docs): header pictures move and resize like Word; dropped pictures keep their page (#2322) |
 | [746333e02](https://github.com/genspark-ai/genoffice/commit/746333e027cf1b291dff60bbf7ec5c09c3839a51) | Excel / Sheets | Port riêng | Đã port trên nhánh | `25154d13d` | feat(cli): genoffice sheet links — list, update and break external links (#2320) |
 | [1fb433f90](https://github.com/genspark-ai/genoffice/commit/1fb433f90cab5dbce504b2211dfa30071fdc7803) | Desktop và dùng chung | Port riêng | Cần xử lý | — | feat(shell): download updates quietly and install them on quit (#2399) |
-| [0484c11ba](https://github.com/genspark-ai/genoffice/commit/0484c11baa6da12baff0e02e1eb7b7b424f1ce36) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): remove_parts — strip customXml and web-extension parts for metadata scrubs (#2351) |
+| [0484c11ba](https://github.com/genspark-ai/genoffice/commit/0484c11baa6da12baff0e02e1eb7b7b424f1ce36) | Word / DOCX | Port riêng | Đã port trên nhánh | `3ef0ec77b` | feat(docs): remove_parts — strip customXml and web-extension parts for metadata scrubs (#2351) |
 | [d1ecc15cf](https://github.com/genspark-ai/genoffice/commit/d1ecc15cfaf0c4d45cf8b4dc289b31e8dd1a14f1) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docs): DOCX to PDF — SECTIONPAGES, custom-style TOC leaders, page-anchored wrapped shapes, Type3 CJK fonts (#2331) (#2364) |
 | [6074d3035](https://github.com/genspark-ai/genoffice/commit/6074d30355a652e77ef58bb55700480641247229) | Excel / Sheets | Rà phần dư | Đã làm một phần | `074dfcc85` | fix: follow-ups to today's merges (hwp table cap, comment pictures, pdf failed-page index, named paper sizes, formulas indicator, mind-map label) (#2413) |
 | [29c185636](https://github.com/genspark-ai/genoffice/commit/29c18563665ffcb3abd533d3e42f264007e4fd64) | AI / MCP | Port riêng | Đã port trên nhánh | `25154d13d` | feat(mcp): sheet_links — inspect and maintain a workbook's external links (#2408) |
@@ -125,8 +125,8 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [0ac588ffc](https://github.com/genspark-ai/genoffice/commit/0ac588ffc435f103658feafc1c963bc64c81ad6d) | Excel / Sheets | Port riêng | Đã làm một phần | `25154d13d` | test(sheets): fix Windows assumptions in native, save and macro tests (#2535) |
 | [953655e73](https://github.com/genspark-ai/genoffice/commit/953655e73c468c6403843929179e5dd962391fc7) | Word / DOCX | Port riêng | Cần xử lý | — | test(docs): round-trip fuzz grows header/footer and comment knobs (#2561) |
 | [46a63e8b9](https://github.com/genspark-ai/genoffice/commit/46a63e8b917dfe73f2a9bbfcef554d2a7ddbad05) | Word / DOCX | Lấy sau | Đã port trên nhánh | `6b90e5f14` | fix(docs): collect tracked revisions on inline atoms (#2556) |
-| [0614166fe](https://github.com/genspark-ai/genoffice/commit/0614166fe59fe606a1e5f6f11dddbc8ae455f52a) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docx): remove_parts refuses paths the package depends on (#2558) |
-| [07513fda1](https://github.com/genspark-ai/genoffice/commit/07513fda1646ead98eb1bdfae125e4d8e162f76c) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docx): create starts at revision 1 and can omit the generator fields (#2559) |
+| [0614166fe](https://github.com/genspark-ai/genoffice/commit/0614166fe59fe606a1e5f6f11dddbc8ae455f52a) | Word / DOCX | Port riêng | Đã port trên nhánh | `3ef0ec77b` | fix(docx): remove_parts refuses paths the package depends on (#2558) |
+| [07513fda1](https://github.com/genspark-ai/genoffice/commit/07513fda1646ead98eb1bdfae125e4d8e162f76c) | Word / DOCX | Port riêng | Đã port trên nhánh | `3ef0ec77b` | fix(docx): create starts at revision 1 and can omit the generator fields (#2559) |
 | [ad3d92d1f](https://github.com/genspark-ai/genoffice/commit/ad3d92d1f84acffbe9338c77c8d222a224475112) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `39b5221fd` | test(shell): pin that every 1x menu icon is distinct (#2543) |
 | [ea28508ce](https://github.com/genspark-ai/genoffice/commit/ea28508cea1e76bdc974acf6d538abbdaeb3609f) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docs): accept_changes reaches the runs that are not text (#2557) |
 | [8b4814941](https://github.com/genspark-ai/genoffice/commit/8b48149415ed08aa2a92a908b90ecce9ee475b1a) | Word / DOCX | Lấy sau | Đã port trên nhánh | `ac18f47e1` | fix(docs,sheets): fuzz comment anchors reach the body; a superseded import leaves the progress bar alone (#2562) |
