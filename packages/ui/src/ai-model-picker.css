@@ -98,6 +98,37 @@
   min-width: 0;
 }
 
+.ai-model-option-wrap {
+  position: relative;
+}
+
+.ai-model-option-meta {
+  margin-inline-start: auto;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.ai-model-effort {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 6px);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 160px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  box-shadow: var(--shadow-menu);
+}
+
+.ai-model-effort-label {
+  padding: 4px 8px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
 .ai-model-option {
   display: flex;
   align-items: center;

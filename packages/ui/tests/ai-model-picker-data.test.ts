@@ -133,6 +133,7 @@ describe('strings', () => {
     for (const [lang, s] of Object.entries(AI_MODEL_PICKER_STRINGS)) {
       expect(Object.keys(s).sort(), lang).toEqual([
         'auto',
+        'effort',
         'effortHigh',
         'effortLow',
         'effortMedium',
@@ -208,6 +209,25 @@ describe('uniwork model short name and family', () => {
     const letter = renderToStaticMarkup(createElement(ProviderLogo, { slug: 'meta/llama-3' }))
     expect(letter).toContain('data-family="letter"')
     expect(letter).toContain('data-letter="M"')
+  })
+
+  it('draws the same family marks Ask UNI uses', () => {
+    const claude = renderToStaticMarkup(
+      createElement(ProviderLogo, { slug: 'anthropic/claude-sonnet-5.5' }),
+    )
+    expect(claude).toContain('m4.7144 15.9555')
+    expect(claude).toContain('fill="#D97757"')
+    const openai = renderToStaticMarkup(createElement(ProviderLogo, { slug: 'openai/gpt-6.2-sol' }))
+    expect(openai).toContain('M22.2819 9.8211')
+    expect(openai).toContain('fill="currentColor"')
+    const gemini = renderToStaticMarkup(
+      createElement(ProviderLogo, { slug: 'google/gemini-2.5-pro' }),
+    )
+    expect(gemini).toContain('M11.04 19.32')
+    const deepseek = renderToStaticMarkup(
+      createElement(ProviderLogo, { slug: 'deepseek/deepseek-v4-flash' }),
+    )
+    expect(deepseek).toContain('M23.748 4.651')
   })
 })
 
@@ -320,6 +340,37 @@ describe('the chip offers the priced models', () => {
       'claude-opus-5',
     )
     expect(seen.at(-1)).toBeNull()
+  })
+
+  it('defaults the effort to medium while medium is still offered', async () => {
+    const seen: unknown[] = []
+    ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =
+      { set: (v) => seen.push(v) }
+    const m = await mount({
+      ...defaultAiSettings(),
+      uniworkModel: SOL,
+      uniworkModels: [SOL, CLAUDE],
+      uniworkEfforts: ['low', 'medium', 'high'],
+    })
+    expect(seen[0]).toEqual({ model: '', effort: 'medium' })
+    await m.open()
+    const flyout = host.querySelector('.ai-model-effort')
+    expect(flyout?.getAttribute('aria-label')).toBe('Effort')
+    expect(
+      flyout?.querySelector('[data-uniwork-effort="medium"]')?.getAttribute('aria-checked'),
+    ).toBe('true')
+    expect(host.querySelectorAll('.ai-model-effort')).toHaveLength(1)
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(`[data-uniwork-model="${CLAUDE}"]`)!.click()
+    })
+    expect(
+      host
+        .querySelector('.ai-model-effort')
+        ?.closest('.ai-model-option-wrap')
+        ?.querySelector('[data-uniwork-model]')
+        ?.getAttribute('data-uniwork-model'),
+    ).toBe(CLAUDE)
+    expect(seen.at(-1)).toEqual({ model: CLAUDE, effort: 'medium' })
   })
 
   it('defaults the effort to medium when low is absent', async () => {

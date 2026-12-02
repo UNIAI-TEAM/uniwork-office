@@ -156,8 +156,8 @@ export interface UniworkTurnChoice {
 export function defaultUniworkEffort(
   efforts: readonly UniworkEffortName[],
 ): UniworkEffortName | null {
-  if (efforts.includes('low')) return 'low'
   if (efforts.includes('medium')) return 'medium'
+  if (efforts.includes('low')) return 'low'
   if (efforts.includes('high')) return 'high'
   return null
 }

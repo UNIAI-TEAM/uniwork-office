@@ -109,8 +109,8 @@ interface UniworkTurnChoice {
 }
 
 function defaultUniworkEffort(efforts: readonly UniworkEffort[]): UniworkEffort | null {
-  if (efforts.includes('low')) return 'low'
   if (efforts.includes('medium')) return 'medium'
+  if (efforts.includes('low')) return 'low'
   if (efforts.includes('high')) return 'high'
   return null
 }
@@ -180,6 +180,7 @@ export function AiModelPicker({
   const [popStyle, setPopStyle] = useState<React.CSSProperties>({})
   const [pickedModel, setPickedModel] = useState('')
   const [pickedEffort, setPickedEffort] = useState<UniworkEffort | null>(null)
+  const [flyoutModel, setFlyoutModel] = useState<string | null>(null)
   const chipRef = useRef<HTMLButtonElement | null>(null)
   const popRef = useRef<HTMLDivElement | null>(null)
   const bridgeRef = useRef(bridge)
@@ -241,6 +242,7 @@ export function AiModelPicker({
   const selectedModel = pickedModel !== '' && models.includes(pickedModel) ? pickedModel : ''
   const selectedEffort =
     pickedEffort && efforts.includes(pickedEffort) ? pickedEffort : defaultUniworkEffort(efforts)
+  const effortFlyout = flyoutModel ?? selectedModel
 
   useEffect(() => {
     if (!settings) return
@@ -450,53 +452,63 @@ export function AiModelPicker({
           {menu ? (
             <>
               <div className="ai-model-options" role="radiogroup" aria-label={strings.title}>
-                <button
-                  type="button"
-                  className="ai-model-option"
-                  role="radio"
-                  aria-checked={selectedModel === ''}
-                  data-uniwork-model=""
-                  onClick={() => setPickedModel('')}
-                >
-                  <ProviderLogo slug={settings.uniworkModel ?? ''} />
-                  <span className="ai-model-item-text">{autoLabel}</span>
-                </button>
-                {models.map((slug, index) => (
-                  <button
-                    key={`${slug}:${index}`}
-                    type="button"
-                    className="ai-model-option"
-                    role="radio"
-                    aria-checked={selectedModel === slug}
-                    data-uniwork-model={slug}
-                    onClick={() => setPickedModel(slug)}
+                {[
+                  { slug: '', label: autoLabel, logo: settings.uniworkModel ?? '' },
+                  ...models.map((slug) => ({
+                    slug,
+                    label: uniworkModelShortName(slug),
+                    logo: slug,
+                  })),
+                ].map((row, index) => (
+                  <div
+                    key={`${row.slug}:${index}`}
+                    className="ai-model-option-wrap"
+                    onMouseEnter={() => setFlyoutModel(row.slug)}
                   >
-                    <ProviderLogo slug={slug} />
-                    <span className="ai-model-item-text">{uniworkModelShortName(slug)}</span>
-                  </button>
-                ))}
-              </div>
-              {efforts.length > 0 && selectedEffort && (
-                <div
-                  className="ai-model-options"
-                  role="radiogroup"
-                  aria-label={effortText(strings, selectedEffort)}
-                >
-                  {efforts.map((level) => (
                     <button
-                      key={level}
                       type="button"
                       className="ai-model-option"
                       role="radio"
-                      aria-checked={selectedEffort === level}
-                      data-uniwork-effort={level}
-                      onClick={() => setPickedEffort(level)}
+                      aria-checked={selectedModel === row.slug}
+                      data-uniwork-model={row.slug}
+                      onClick={() => {
+                        setPickedModel(row.slug)
+                        setFlyoutModel(row.slug)
+                      }}
                     >
-                      <span className="ai-model-item-text">{effortText(strings, level)}</span>
+                      <ProviderLogo slug={row.logo} />
+                      <span className="ai-model-item-text">{row.label}</span>
+                      {selectedModel === row.slug && selectedEffort ? (
+                        <span className="ai-model-option-meta">
+                          {effortText(strings, selectedEffort)}
+                        </span>
+                      ) : null}
                     </button>
-                  ))}
-                </div>
-              )}
+                    {effortFlyout === row.slug && efforts.length > 0 && selectedEffort ? (
+                      <div
+                        className="ai-model-effort"
+                        role="radiogroup"
+                        aria-label={strings.effort}
+                      >
+                        <div className="ai-model-effort-label">{strings.effort}</div>
+                        {efforts.map((level) => (
+                          <button
+                            key={level}
+                            type="button"
+                            className="ai-model-option"
+                            role="radio"
+                            aria-checked={selectedEffort === level}
+                            data-uniwork-effort={level}
+                            onClick={() => setPickedEffort(level)}
+                          >
+                            <span className="ai-model-item-text">{effortText(strings, level)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
               {creditsVisibleText && (
                 <span className="ai-model-item-sub" aria-hidden="true">
                   {creditsVisibleText}

@@ -407,6 +407,7 @@ describe('applyUniworkTurnChoice', () => {
         ),
       ),
     ).toMatchObject({ model: '', effort: 'medium' })
+    expect(defaultUniworkEffort(['low', 'medium', 'high'])).toBe('medium')
     expect(defaultUniworkEffort(['high'])).toBe('high')
     expect(defaultUniworkEffort([])).toBeNull()
   })
