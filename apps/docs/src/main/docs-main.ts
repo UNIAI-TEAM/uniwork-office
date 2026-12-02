@@ -150,7 +150,7 @@ import { mergeOutputFileName, mergeOutputPath } from './merge-output'
 import { ClickClaims } from '../shared/context-menu-claims'
 import { docsMenuAccelerator, type DocsMenuShortcut } from '../shared/docs-shortcuts'
 import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-format'
-import { findDocxPath } from '../shared/open-file'
+import { DOC_OPEN_EXTENSIONS, findDocxPath } from '../shared/open-file'
 import { atomicWriteFile, looksLikeZip } from './atomic-write'
 import {
   adoptLazyMediaHashes,
@@ -4483,12 +4483,14 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:open', async (event) => {
     const result = await openDialog(event, {
       title: tm('dlgOpenDoc'),
-      filters: [{ name: tm('filterWord'), extensions: ['docx', 'odt', 'ott', 'hwp', 'hwpx'] }],
+      filters: [{ name: tm('filterWord'), extensions: legacyOpenHook ? [...DOC_OPEN_EXTENSIONS] : ['docx'] }],
       properties: ['openFile'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
-    if (/\.(odt|ott|hwp|hwpx)$/i.test(result.filePaths[0]) && legacyOpenHook?.(result.filePaths[0]))
+    if (!/\.docx$/i.test(result.filePaths[0])) {
+      legacyOpenHook?.(result.filePaths[0])
       return null
+    }
     return loadDocx(result.filePaths[0], event.sender.id)
   })
 

@@ -74,6 +74,7 @@ export {
 export {
   convertedDocumentFor,
   assertModernSaveTarget,
+  MAX_LEGACY_INPUT_BYTES,
   forgetConvertedDocument,
   registerConvertedDocument,
   type ConvertedDocumentInfo,

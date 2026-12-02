@@ -15,6 +15,7 @@ import {
   readLegacyInput,
   suggestedOoxmlPathForLegacy,
   type ConvertLegacyResult,
+  type ConvertLegacyOptions,
   type LegacyConvertErrorCode,
   type LegacySourceFormat,
   type LocalImportFormat,
@@ -53,7 +54,6 @@ export interface ConvertedDocument {
   /** where the first Save asks to write: `<original name>.docx|.xlsx|.pptx` next to the original */
   readonly suggestSaveAs: string
 }
-
 
 export interface OdfDroppedItem {
   readonly what: string
@@ -126,7 +126,9 @@ export function defaultOdfFallbackWorkerPath(): string {
  */
 export function createWorkerOdfFallbackEngine(
   options: OdfFallbackWorkerOptions = {},
-): OdfFallbackEngine {
+): OdfFallbackEngine & {
+  convertOfficeBinary: NonNullable<ConvertLegacyOptions['binaryFallback']>
+} {
   const workerPath = options.workerPath ?? defaultOdfFallbackWorkerPath()
   const timeoutMs = options.timeoutMs ?? DEFAULT_ODF_FALLBACK_TIMEOUT_MS
   const maxOldGenerationSizeMb =
@@ -273,6 +275,12 @@ export function createWorkerOdfFallbackEngine(
   }
 
   return {
+    async convertOfficeBinary(kind, input, signal) {
+      const result = await runJob(kind, input, signal ? { signal } : undefined)
+      if (result.kind !== kind)
+        throw new LegacyConvertError('failed', 'Unexpected binary import response')
+      return result.bytes
+    },
     async convertHwpToDocx(bytes, callOptions) {
       const res = await runJob('hwp', bytes, callOptions)
       if (res.kind !== 'hwp')
@@ -281,17 +289,21 @@ export function createWorkerOdfFallbackEngine(
     },
     async convertOdtToDocx(bytes, callOptions) {
       const res = await runJob('odt', bytes, callOptions)
+      if (res.kind !== 'odt')
+        throw new LegacyConvertError('failed', 'Unexpected text import response')
       return {
         docx: res.bytes,
-        blocks: res.kind === 'odt' ? res.blocks : 0,
+        blocks: res.blocks,
         dropped: res.dropped,
       }
     },
     async convertOdpToPptx(bytes, callOptions) {
       const res = await runJob('odp', bytes, callOptions)
+      if (res.kind !== 'odp')
+        throw new LegacyConvertError('failed', 'Unexpected presentation import response')
       return {
         pptx: res.bytes,
-        slides: res.kind === 'odp' ? res.slides : 0,
+        slides: res.slides,
         dropped: res.dropped,
       }
     },
@@ -679,6 +691,9 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
         result,
         signal: controller.signal,
         endProgress,
+        ...(result.kind === 'converted' && result.simplified
+          ? { afterOpenNotice: deps.t(source === 'ppt' ? 'legacyPptDetail' : 'legacyDocDetail') }
+          : {}),
       })
     } catch (caughtErr) {
       let err: unknown = caughtErr

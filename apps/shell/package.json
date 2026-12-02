@@ -62,7 +62,9 @@
     "email": "hello@uniwork.app"
   },
   "dependencies": {
+    "@genoffice/doc2docx": "*",
     "@genoffice/odf2ooxml": "*",
+    "@genoffice/ppt2pptx": "*",
     "qrcode": "^1.5.4"
   }
 }

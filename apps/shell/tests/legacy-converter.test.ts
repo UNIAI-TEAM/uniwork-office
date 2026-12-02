@@ -25,7 +25,6 @@ import {
   LEGACY_TARGET_FOR_SOURCE,
   legacyFormatForPath,
   preflightLegacyBytes,
-  preflightLegacyFile,
   preflightOdfBytes,
   resolveLibreOfficePaths,
   sofficeRelativePathForPlatform,
@@ -33,6 +32,12 @@ import {
   validateOoxmlOutputBytes,
   type SpawnSofficeFn,
 } from '../src/main/legacy-converter'
+
+// Fixture-only reader; production opens a bounded handle with readLegacyInput.
+function preflightLegacyFile(path: string, format = legacyFormatForPath(path)) {
+  if (!format) throw new Error('Unknown fixture format')
+  return preflightLegacyBytes(readFileSync(path), format)
+}
 
 const FIXTURES_DIR = resolve(import.meta.dirname, 'fixtures', 'legacy')
 const ODF_FIXTURES_DIR = resolve(import.meta.dirname, 'fixtures', 'odf')
@@ -601,7 +606,7 @@ describe('legacy-converter', () => {
           loOptions: { platform: 'linux', envDir: loDir },
           tempRoot: root,
           spawnFn,
-          killTreeDeps: { killGroup: () => {} },
+          killTreeDeps: { platform: 'linux', killGroup: () => {} },
         })
         expect(res.kind).toBe('converted')
         expect(res.sourceFormat).toBe(sourceFormat)
@@ -880,7 +885,7 @@ describe('legacy-converter', () => {
           loOptions: { platform: 'linux', envDir: loDir },
           tempRoot: root,
           spawnFn: spawnEmpty,
-          killTreeDeps: { killGroup: () => {} },
+          killTreeDeps: { platform: 'linux', killGroup: () => {} },
         }),
       ).rejects.toMatchObject({
         code: 'corrupt',
@@ -903,7 +908,7 @@ describe('legacy-converter', () => {
           loOptions: { platform: 'linux', envDir: loDir },
           tempRoot: root,
           spawnFn: spawnBadZip,
-          killTreeDeps: { killGroup: () => {} },
+          killTreeDeps: { platform: 'linux', killGroup: () => {} },
         }),
       ).rejects.toMatchObject({
         code: 'failed',
@@ -1107,7 +1112,7 @@ describe('legacy-converter', () => {
           loOptions: { platform: 'linux', envDir: loDir },
           tempRoot: root,
           spawnFn,
-          killTreeDeps: { killGroup: () => {} },
+          killTreeDeps: { platform: 'linux', killGroup: () => {} },
         })
         for (const [what, mode] of Object.entries(modes)) {
           expect(mode & 0o077, `${what} is ${mode.toString(8)}`).toBe(0)
@@ -1135,7 +1140,7 @@ describe('legacy-converter', () => {
         loOptions: { platform: 'linux', envDir: loDir },
         tempRoot: root,
         spawnFn: spawnFn,
-        killTreeDeps: { killGroup: () => {} },
+        killTreeDeps: { platform: 'linux', killGroup: () => {} },
       })
       expect(res.kind).toBe('converted')
       expect(res.suggestedSaveAsPath).toBe(join(dir, 'snap.docx'))
@@ -1161,7 +1166,7 @@ describe('legacy-converter', () => {
           tempRoot: root,
           timeoutMs: 600,
           spawnFn,
-          killTreeDeps: { killGroup: () => {} },
+          killTreeDeps: { platform: 'linux', killGroup: () => {} },
         }),
       ).rejects.toMatchObject({ code: 'timeout' })
       expect(spawns).toBe(2)
@@ -1182,7 +1187,7 @@ describe('legacy-converter', () => {
             timeoutMs: 10_000,
             signal,
             spawnFn,
-            killTreeDeps: { killGroup: (pid) => killed.push(pid) },
+            killTreeDeps: { platform: 'linux', killGroup: (pid) => killed.push(pid) },
           })
           .catch((err: unknown) => err)
       const a = new AbortController()
@@ -1190,7 +1195,7 @@ describe('legacy-converter', () => {
       await vi.waitFor(() => expect(getSpawnCount()).toBe(1))
       const queued = [run(), run()]
 
-      fresh.disposeLegacyConverter({ killGroup: (pid) => killed.push(pid) })
+      fresh.disposeLegacyConverter({ platform: 'linux', killGroup: (pid) => killed.push(pid) })
       expect(await Promise.all(queued)).toEqual([
         expect.objectContaining({ code: 'cancelled' }),
         expect.objectContaining({ code: 'cancelled' }),
@@ -1230,13 +1235,13 @@ describe('legacy-converter', () => {
           loOptions: { platform: 'linux', envDir: loDir },
           tempRoot: root,
           spawnFn,
-          killTreeDeps: { killGroup: () => {} },
+          killTreeDeps: { platform: 'linux', killGroup: () => {} },
         }),
         convertLegacyFile(join(ODF_FIXTURES_DIR, 'native-writer.odt'), {
           loOptions: { platform: 'linux', envDir: loDir },
           tempRoot: root,
           spawnFn,
-          killTreeDeps: { killGroup: () => {} },
+          killTreeDeps: { platform: 'linux', killGroup: () => {} },
         }),
       ])
 

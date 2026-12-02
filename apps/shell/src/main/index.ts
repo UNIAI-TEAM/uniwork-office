@@ -363,7 +363,7 @@ import type {
 } from '../shared/home-api'
 import { CSV_IMPORT_LIMIT_CHOICES_MB, HOME_CHANNELS } from '../shared/home-api'
 import { UNIWORK_DOC_CHANNELS } from '../shared/home-api'
-import { OPEN_DIALOG_EXTENSIONS } from '../shared/open-extensions'
+import { OPEN_DIALOG_EXTENSIONS, extensionsForFilter } from '../shared/open-extensions'
 import { isAllowedWbKey, type WbKvMap } from './workbench-db'
 import { ACTIVE_WORKSPACE_STORE_KEY } from './uniwork-askuni/service'
 import { WorkbenchAccounts, loadWorkbenchSnapshot } from './workbench-accounts'
@@ -3775,14 +3775,6 @@ function ensureFileIndexer(): FileIndexer | null {
   return fileIndexer
 }
 
-const SEARCH_EXT_FAMILY: Record<string, readonly string[]> = {
-  docx: ['docx', 'doc', 'odt', 'ott', 'hwp', 'hwpx'],
-  xlsx: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
-  pptx: ['pptx', 'ppt', 'odp', 'otp'],
-  md: ['md', 'markdown'],
-  html: ['html', 'htm'],
-}
-
 /** one recursive watcher per tree root; follows the save-folder setting and the added folders */
 function ensureFolderWatchers(): void {
   const wanted = new Set(folderRootPaths().filter((root) => existsSync(root)))
@@ -4132,8 +4124,11 @@ function createShellWindow(): void {
   // When ⌘O opens a file inside a tab, sync the tab title/path (used for de-dup by path) and record it as recent.
   // The first save / save-as fires this too, so applyPendingDir also runs here.
   // Editor File > Open picked a legacy or OpenDocument file: route through the shell converter seam
-  const openLegacyFromPicker = (path: string) =>
-    localImportFormatForPath(path) !== null && legacyOpener.open(path)
+  const openLegacyFromPicker = (path: string) => {
+    if (!localImportFormatForPath(path)) return false
+    routeDocumentPath(path)
+    return true // the shell handled the choice, including a managed-file refusal
+  }
   setDocsLegacyOpenHook(openLegacyFromPicker)
   setSheetsLegacyOpenHook(openLegacyFromPicker)
   setSlidesLegacyOpenHook(openLegacyFromPicker)
@@ -4713,11 +4708,14 @@ const beginLegacyProgress = createLegacyProgress({
   cancelLabel: () => tm('btnCancel'),
 })
 
+const importWorker = createWorkerOdfFallbackEngine()
 const legacyOpener = createLegacyOpener({
-  convert: (path, options) => convertLegacyFile(path, options),
+  convert: (path, options) => convertLegacyFile(path, { ...options, binaryFallback: importWorker.convertOfficeBinary }),
   importRoot: () => join(app.getPath('temp'), 'genoffice-imports'),
   openConverted: (doc) => {
     if (!tabManager) throw new Error('the shell window is gone')
+    if (refuseLockedOpenPath(uniworkDocs?.service, doc.originalPath) || uniworkDocs?.service.isBound(doc.originalPath))
+      throw new Error('Original file is no longer available for local import.')
     if (doc.kind === 'sheets') {
       // the same unsaved-new workbook a "New spreadsheet" is: Save asks where to write it
       markSheetsUnsavedNew(doc.tempPath, doc.suggestSaveAs, doc.tempDir)
@@ -4755,7 +4753,7 @@ const legacyOpener = createLegacyOpener({
   },
   recordRecent: recordRecentFile,
   odfFallback: {
-    ...createWorkerOdfFallbackEngine(),
+    ...importWorker,
     convertOdsToXlsx: (bytes, signal) => convertOdsWithSidecar(SIDECAR_BIN, bytes, signal),
   },
   beginProgress: beginLegacyProgress,
@@ -4783,7 +4781,10 @@ function routeDocumentPath(filePath: string): boolean {
   if (focusDetachedByPath(filePath)) return true
   if (!tabManager) return false
   // .doc / .xls / .ppt: converted in the background, then opened as an unsaved .docx / .xlsx / .pptx
-  if (localImportFormatForPath(filePath)) return legacyOpener.open(filePath)
+  if (localImportFormatForPath(filePath)) {
+    if (uniworkDocs?.service.isBound(filePath)) return false
+    return legacyOpener.open(filePath)
+  }
   if (DOCX_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findDocsTabByPath(filePath)
@@ -5290,7 +5291,7 @@ function registerHomeIpc(): void {
     indexer.refreshIfStale(60_000)
     const q = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : ''
     const filter = typeof query.ext === 'string' ? query.ext : ''
-    const exts = filter && filter !== 'all' ? (SEARCH_EXT_FAMILY[filter] ?? [filter]) : undefined
+    const exts = filter && filter !== 'all' ? extensionsForFilter(filter) : undefined
     const offset = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset!)) : 0
     const limit = Number.isFinite(query.limit) ? Math.max(0, Math.floor(query.limit!)) : 50
     const starred = new Set(readStarredFiles())
@@ -5428,12 +5429,12 @@ function registerHomeIpc(): void {
       title: tm('dlgOpenTitle'),
       filters: [
         { name: tm('filterSupported'), extensions: [...OPEN_DIALOG_EXTENSIONS] },
-        { name: tm('filterWord'), extensions: ['docx', 'doc', 'odt', 'ott', 'hwp', 'hwpx'] },
+        { name: tm('filterWord'), extensions: [...extensionsForFilter('docx')] },
         {
           name: tm('filterExcel'),
-          extensions: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
+          extensions: [...extensionsForFilter('xlsx')],
         },
-        { name: tm('filterPpt'), extensions: ['pptx', 'ppt', 'odp', 'otp'] },
+        { name: tm('filterPpt'), extensions: [...extensionsForFilter('pptx')] },
         { name: tm('filterPdf'), extensions: ['pdf'] },
         { name: tm('filterMarkdown'), extensions: ['md', 'markdown', 'txt', 'json'] },
         { name: tm('filterHtml'), extensions: ['html', 'htm'] },

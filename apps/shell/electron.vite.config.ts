@@ -12,7 +12,13 @@ export default defineConfig({
   main: {
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@genoffice/odf2ooxml', '@genoffice/hwp2docx', '@rhwp/core'],
+        exclude: [
+          '@genoffice/doc2docx',
+          '@genoffice/ppt2pptx',
+          '@genoffice/odf2ooxml',
+          '@genoffice/hwp2docx',
+          '@rhwp/core',
+        ],
       }),
       {
         name: 'local-uninote-renderer',

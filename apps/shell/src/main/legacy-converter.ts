@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { constants as fsConstants, existsSync, readFileSync, type Stats } from 'node:fs'
+import { constants as fsConstants, existsSync, type Stats } from 'node:fs'
 import { cp, mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
+import { MAX_LEGACY_INPUT_BYTES } from '@genoffice/electron-utils/converted-documents'
 import { killProcessTree, type KillProcessTreeDeps } from './pdf-convert/convert-host'
 
 export type OdfSourceFormat = 'odt' | 'ott' | 'ods' | 'ots' | 'odp' | 'otp'
@@ -82,8 +83,6 @@ export const OOXML_REQUIRED_MAIN_PART: Readonly<Record<LegacyTargetFormat, strin
 
 const DEFAULT_TIMEOUT_MS = 60_000
 const DEFAULT_MAX_CONCURRENCY = 1
-/** Largest legacy input read into memory; anything bigger is refused before reading. */
-const MAX_LEGACY_INPUT_BYTES = 200 * 1024 * 1024
 
 const CFB_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] as const
 const ZIP_SIGNATURE = [0x50, 0x4b, 0x03, 0x04] as const
@@ -102,6 +101,7 @@ const MAX_BIFF_SCAN_RECORDS = 500_000
 
 export function legacyFormatForPath(filePath: string): LegacySourceFormat | null {
   const ext = extname(filePath).slice(1).toLowerCase()
+  if (ext === 'dot') return 'doc' // the Word 97 template uses the same reader and DOCX target
   if (ext === 'doc' || ext === 'xls' || ext === 'ppt' || isOdfFormat(ext)) return ext
   return null
 }
@@ -1039,27 +1039,6 @@ export function preflightLegacyBytes(
   }
 }
 
-export function preflightLegacyFile(
-  filePath: string,
-  explicitFormat?: LegacySourceFormat,
-): LegacyPreflightResult {
-  const sourceFormat = explicitFormat ?? legacyFormatForPath(filePath)
-  if (!sourceFormat) {
-    throw new LegacyConvertError('unsupported', `Unsupported legacy file extension: ${filePath}`)
-  }
-  let bytes: Uint8Array
-  try {
-    bytes = new Uint8Array(readFileSync(filePath))
-  } catch (err) {
-    throw new LegacyConvertError(
-      'corrupt',
-      `Could not read file: ${err instanceof Error ? err.message : String(err)}`,
-      { format: sourceFormat, cause: err },
-    )
-  }
-  return preflightLegacyBytes(bytes, sourceFormat)
-}
-
 // ---- Bundled LibreOffice location + template-profile resolution ----
 
 export interface LibreOfficePaths {
@@ -1323,6 +1302,12 @@ function killLegacyProcessTree(
 }
 
 export interface ConvertLegacyOptions {
+  /** Local copies only; a managed document must use the full conversion path. */
+  binaryFallback?: (
+    kind: 'doc' | 'ppt',
+    input: Uint8Array,
+    signal?: AbortSignal,
+  ) => Promise<Uint8Array>
   /** Override input format (defaults to extension of `inputPath`). */
   sourceFormat?: LegacySourceFormat
   /** Per-job timeout in ms (default 60_000). */
@@ -1342,6 +1327,7 @@ export interface ConvertLegacyOptions {
 export type ConvertLegacyResult =
   | {
       kind: 'converted'
+      simplified?: true
       sourceFormat: LegacySourceFormat
       targetFormat: LegacyTargetFormat
       bytes: Uint8Array
@@ -1791,6 +1777,24 @@ export async function convertLegacyFile(
 
   const loPaths = resolveLibreOfficePaths(options.loOptions)
   if (!loPaths) {
+    if ((sourceFormat === 'doc' || sourceFormat === 'ppt') && options.binaryFallback) {
+      const release = await defaultQueue.acquire(options.signal)
+      try {
+        const bytes = await options.binaryFallback(sourceFormat, inputBytes, options.signal)
+        if (options.signal?.aborted || defaultQueue.isClosed) throw cancelledError(sourceFormat)
+        validateOoxmlOutputBytes(bytes, preflight.targetFormat, sourceFormat)
+        return {
+          kind: 'converted',
+          simplified: true,
+          sourceFormat,
+          targetFormat: preflight.targetFormat,
+          bytes,
+          suggestedSaveAsPath: suggestedOoxmlPathForLegacy(resolvedPath),
+        }
+      } finally {
+        release()
+      }
+    }
     throw new LegacyConvertError(
       'converter_missing',
       'Bundled LibreOffice converter is not available',

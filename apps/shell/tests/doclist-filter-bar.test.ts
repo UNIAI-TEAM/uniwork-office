@@ -1789,23 +1789,6 @@ describe('the local Home filter splits .md from .txt (UNI-2047 A3)', () => {
     ])
   })
 
-  it('gives .md and .txt separate families in Home, the sidebar and the search', () => {
-    const family = (src: string, name: string, key: string) => {
-      const table = new RegExp(`${name}[^=]*=\\s*\\{([\\s\\S]*?)\\n\\}`).exec(src)?.[1] ?? ''
-      const line = new RegExp(`\\b${key}: \\[([^\\]]*)\\]`).exec(table)?.[1]
-      return line === undefined ? null : [...line.matchAll(/'([a-z]+)'/g)].map((m) => m[1])
-    }
-    for (const [src, name] of [
-      [home, 'FILTER_FAMILY'],
-      [main, 'SEARCH_EXT_FAMILY'],
-    ] as const) {
-      expect(family(src, name, 'md'), `${name}.md`).toEqual(['md', 'markdown'])
-      // a single extension needs no family entry at all, or exactly itself
-      const txt = family(src, name, 'txt')
-      expect(txt === null || (txt.length === 1 && txt[0] === 'txt'), `${name}.txt`).toBe(true)
-    }
-  })
-
   it('matches .txt under .txt and no longer under .md in the sidebar lists', () => {
     expect(matchesExtFamily('txt', 'txt')).toBe(true)
     expect(matchesExtFamily('txt', 'md')).toBe(false)

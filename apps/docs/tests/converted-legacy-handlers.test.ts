@@ -176,9 +176,9 @@ describe('docs real handlers on a converted legacy .doc', () => {
   it('opening it never records the staging path in recents; the real file a Save As writes is recorded (F2)', async () => {
     const recent = () => {
       try {
-        return readFileSync(join(dir, 'recent.json'), 'utf8')
+        return JSON.parse(readFileSync(join(dir, 'recent.json'), 'utf8')) as string[]
       } catch {
-        return ''
+        return []
       }
     }
     await call('docs:open-path', fakeWc(), tempPath)
@@ -216,17 +216,20 @@ describe('docs real handlers on a converted legacy .doc', () => {
     expect(convertedDocumentFor(tempPath)).toBeDefined()
   })
 
-  it('any other legacy-extension answer is refused too', async () => {
-    const other = join(dir, 'Other.DOC')
-    writeFileSync(other, 'someone else')
-    showSaveDialog.mockResolvedValue({ canceled: false, filePath: other })
+  it.each(['DOC', 'dot'])(
+    'also refuses a different .%s file as the Save As destination',
+    async (ext) => {
+      const other = join(dir, 'Other.' + ext)
+      writeFileSync(other, 'someone else')
+      showSaveDialog.mockResolvedValue({ canceled: false, filePath: other })
 
-    const r = await call('docs:save-as', wc, 'Memo.docx', bytes('edited'), tempPath)
+      const r = await call('docs:save-as', wc, 'Memo.docx', bytes('edited'), tempPath)
 
-    expect(r).toMatchObject({ ok: false })
-    expect(readFileSync(other, 'utf8')).toBe('someone else')
-    expect(existsSync(`${other}.docx`)).toBe(false)
-  })
+      expect(r).toMatchObject({ ok: false })
+      expect(readFileSync(other, 'utf8')).toBe('someone else')
+      expect(existsSync(`${other}.docx`)).toBe(false)
+    },
+  )
 
   it('localizes the Save As refusal message when a legacy or OpenDocument name is picked (ODF-V1)', async () => {
     const odtAnswer = join(dir, 'Memo.odt')
@@ -278,13 +281,19 @@ describe('docs real handlers on a converted legacy .doc', () => {
     showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [odtPath] })
     await expect(call('docs:open', wc)).resolves.toBeNull()
     expect(showOpenDialog.mock.calls.at(-1)?.at(-1)).toMatchObject({
-      filters: [{ extensions: ['docx', 'odt', 'ott'] }],
+      filters: [{ extensions: ['docx', 'doc', 'dot', 'odt', 'ott', 'hwp', 'hwpx'] }],
     })
     expect(handed).toEqual([odtPath])
 
     showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [ottPath] })
     await expect(call('docs:open', wc)).resolves.toBeNull()
     expect(handed).toEqual([odtPath, ottPath])
+    for (const ext of ['doc', 'DOT']) {
+      const picked = join(dir, 'Draft.' + ext)
+      showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [picked] })
+      await expect(call('docs:open', wc)).resolves.toBeNull()
+      expect(handed.at(-1)).toBe(picked)
+    }
 
     // without the hook (standalone), loadDocx still rejects non-.docx
     setDocsLegacyOpenHook(null)

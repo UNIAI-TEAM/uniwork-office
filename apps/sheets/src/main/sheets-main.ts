@@ -79,6 +79,7 @@ import {
   safeExternalUrl,
   showOpenDialogWithMemory,
   assertModernSaveTarget,
+  MAX_LEGACY_INPUT_BYTES,
   showSaveDialogWithMemory,
   helpMenuTemplate,
   viewMenuTemplate,
@@ -5181,6 +5182,10 @@ async function prepareWorkbookForOpen(
       await writeFile(openPath, converted.buffer)
       options?.import?.signal?.throwIfAborted()
     } else {
+      const file = await stat(path)
+      if (!file.isFile()) throw new Error(tm('errNotFile'))
+      if (file.size > MAX_LEGACY_INPUT_BYTES)
+        throw new Error(tm('errTooLarge', { mb: MAX_LEGACY_INPUT_BYTES / (1024 * 1024) }))
       await client.convertWorkbook({ path, targetPath: openPath })
     }
   } catch (error) {

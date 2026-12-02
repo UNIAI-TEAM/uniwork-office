@@ -20,6 +20,7 @@ describe('appForPath', () => {
 
   it('routes the legacy binaries and OpenDocument formats to the app of the OOXML they convert to', () => {
     expect(appForPath('/x/old.doc')).toBe('docs')
+    expect(appForPath('/x/template.DOT')).toBe('docs')
     expect(appForPath('/x/old.odt')).toBe('docs')
     expect(appForPath('/x/old.ott')).toBe('docs')
     expect(appForPath('/x/old.xls')).toBe('sheets')
@@ -87,6 +88,8 @@ describe('renameStaysInApp', () => {
   it('never renames a modern document to a legacy/ODF extension, or a legacy/ODF one to a modern format (R1-4)', () => {
     for (const [from, to] of [
       ['/x/a.docx', 'b.doc'],
+      ['/x/a.docx', 'b.dot'],
+      ['/x/a.dot', 'b.doc'],
       ['/x/a.docx', 'b.odt'],
       ['/x/a.docx', 'b.ott'],
       ['/x/a.pptx', 'b.ppt'],

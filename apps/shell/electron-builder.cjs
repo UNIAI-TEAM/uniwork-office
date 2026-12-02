@@ -622,6 +622,14 @@ const config = {
       mimeType: 'application/msword',
     },
     {
+      ext: 'dot',
+      name: 'Word 97-2003 Template',
+      role: 'Editor',
+      rank: 'Alternate',
+      icon: 'docx',
+      mimeType: 'application/msword',
+    },
+    {
       ext: 'ppt',
       name: 'PowerPoint 97-2003 Presentation',
       role: 'Editor',

@@ -1169,8 +1169,8 @@ export function registerSlidesIpc(): void {
     }
     const r = await showOpenDialogWithMemory(dialog, parent, options)
     if (r.canceled || !r.filePaths[0]) return null
-    if (/\.(odp|otp)$/i.test(r.filePaths[0])) {
-      if (legacyOpenHook?.(r.filePaths[0])) return null
+    if (/\.(odp|otp)$/i.test(r.filePaths[0]) || (/\.ppt$/i.test(r.filePaths[0]) && legacyOpenHook)) {
+      legacyOpenHook?.(r.filePaths[0])
       return null
     }
     // G5-04g: a locked working copy is refused before rejectLegacyPpt reads it

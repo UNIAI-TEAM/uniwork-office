@@ -24,7 +24,7 @@ import type {
 import type { IntegrationsApi } from '../../shared/integrations-api'
 import type { UniworkWorkApi } from '../../shared/uniwork-work-api'
 import { markText } from '../../shared/text-marks'
-import { openLocalHint } from '../../shared/open-extensions'
+import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
 import { useDismissablePopover } from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
 import { fileCountLabel } from './counts'
@@ -255,18 +255,9 @@ const FILTERS: { key: string; label: StringKey }[] = [
   { key: 'txt', label: 'filterTxt' },
 ]
 
-/** sidebar filter keys that stand for a family of extensions (mirrors recent-files.ts) */
-const FILTER_FAMILY: Record<string, readonly string[]> = {
-  docx: ['docx', 'doc', 'odt', 'ott', 'hwp', 'hwpx'],
-  xlsx: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
-  pptx: ['pptx', 'ppt', 'odp', 'otp'],
-  md: ['md', 'markdown'],
-  html: ['html', 'htm'],
-}
-
 function matchesFilter(entry: RecentEntry, filter: string): boolean {
   if (filter === 'all') return true
-  return (FILTER_FAMILY[filter] ?? [filter]).includes(entry.ext)
+  return extensionsForFilter(filter).includes(entry.ext)
 }
 
 /** wrap every matched fragment of a name or folder label in the shared search-hit mark */

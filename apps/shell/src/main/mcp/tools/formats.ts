@@ -1,3 +1,5 @@
+import { extensionsForFilter } from '../../../shared/open-extensions'
+
 /**
  * Format capability registry — the MCP layer's single source of truth for
  * "which document formats each editor can open, save and export".
@@ -59,7 +61,7 @@ export const FORMAT_FAMILIES: readonly FormatFamily[] = [
     label: 'Word document',
     // .odt/.ott open as converted copies and save as .docx, so they are open-only
     // formats: they must not appear in editorSave (the app never writes ODF)
-    editorOpen: ['docx', 'odt', 'ott', 'hwp', 'hwpx'],
+    editorOpen: extensionsForFilter('docx'),
     editorSave: ['docx'],
     editorExport: ['pdf'],
     mcp: { generate: 'docx', save: ['docx'], read: 'docx' },
@@ -70,7 +72,7 @@ export const FORMAT_FAMILIES: readonly FormatFamily[] = [
     // .tsv opens as a converted copy and saves as .xlsx, so it is an open-only
     // format: it must not appear in editorSave. .ods/.ots are open-only for the same
     // reason, and the app never writes ODF.
-    editorOpen: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
+    editorOpen: extensionsForFilter('xlsx'),
     // the interactive Save As also offers .xlsm/.csv; the explicit-path save the
     // MCP bridge uses writes .xlsx only (sheets-main.ts forces the extension),
     // so mcp.save stays xlsx until that pipeline is widened
@@ -83,7 +85,7 @@ export const FORMAT_FAMILIES: readonly FormatFamily[] = [
     label: 'presentation',
     // .odp/.otp open as converted copies and save as .pptx — open-only for
     // the same reason as .odt/.ods
-    editorOpen: ['pptx', 'odp', 'otp'],
+    editorOpen: extensionsForFilter('pptx'),
     editorSave: ['pptx'],
     editorExport: ['pdf'],
     mcp: { generate: 'pptx', save: ['pptx'] },

@@ -286,6 +286,8 @@ describe('MCP surface over Streamable HTTP (/mcp)', () => {
       ])
       expect(infoJson.families.find((f) => f.family === 'docx')!.editor.open).toEqual([
         'docx',
+        'doc',
+        'dot',
         'odt',
         'ott',
         'hwp',
@@ -293,6 +295,7 @@ describe('MCP surface over Streamable HTTP (/mcp)', () => {
       ])
       expect(infoJson.families.find((f) => f.family === 'pptx')!.editor.open).toEqual([
         'pptx',
+        'ppt',
         'odp',
         'otp',
       ])

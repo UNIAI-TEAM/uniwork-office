@@ -42,25 +42,6 @@ describe('matchesExtFamily', () => {
   })
 })
 
-/**
- * The three filter-family tables — the sidebar's EXT_FAMILY here, Home's
- * FILTER_FAMILY and the shell's SEARCH_EXT_FAMILY — are three copies of one
- * list. They drifted once already (the sidebar's "md" filter was still
- * markdown-only after Home's and the search side had learned .txt/.json), and
- * a filter that means different things in two views of the same file list is
- * its own bug, so the agreement is pinned rather than left to review.
- */
-describe('sidebar filter families agree with the other two', () => {
-  const FAMILIES: ReadonlyArray<readonly [string, Record<string, readonly string[]>]> = [
-    ['Home', { md: ['md', 'markdown'] }],
-    ['search', { md: ['md', 'markdown'] }],
-  ]
-
-  it.each(FAMILIES)('matches the %s .md family', (_name, family) => {
-    for (const ext of family.md!) expect(matchesExtFamily(ext, 'md')).toBe(true)
-  })
-})
-
 describe('normalizeRecentQuery', () => {
   it('defaults offset/limit and normalizes the extension key', () => {
     expect(normalizeRecentQuery({ ext: '.XLSX ' })).toEqual({ offset: 0, limit: 50, ext: 'xlsx' })

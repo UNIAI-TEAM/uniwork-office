@@ -4,7 +4,7 @@
  * renderer shows as the save-error toast. Driven through the registered `workbook:save` handler;
  * only the sidecar and its package writer are faked.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -168,6 +168,15 @@ async function openedWorkbook() {
 }
 
 describe('sheets Save As answered with a legacy name', () => {
+  it('refuses an oversized binary workbook before asking the sidecar to convert it', async () => {
+    const event = await openedWorkbook()
+    setUiLang('en')
+    const path = join(dir, 'Too large.xls')
+    writeFileSync(path, '')
+    truncateSync(path, 200 * 1024 * 1024 + 1)
+    await expect(handlers.get(IPC_CHANNELS.reopenWorkbook)!(event, path)).rejects.toThrow(/200MB limit/)
+  })
+
   it('refuses a .xls answer: nothing is written, nothing is retargeted to <name>.xls.xlsx', async () => {
     const event = await openedWorkbook()
     setUiLang('en')
