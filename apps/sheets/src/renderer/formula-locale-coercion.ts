@@ -30,11 +30,8 @@ const COMMA_DECIMAL_LANGS = new Set<Lang>([
   'ru',
   'pl',
   'cs',
-  'hu',
-  'tr',
   'vi',
   'id',
-  'ms',
 ])
 
 /** strict comma-decimal shapes: an integer with a comma fraction ("5,47"),

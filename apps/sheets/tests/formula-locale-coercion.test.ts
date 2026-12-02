@@ -28,6 +28,15 @@ interface Session {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 1500))
 
+it('matches Office number formatting in Vietnamese and Malay sessions', () => {
+  for (const locale of ['vi', 'ms'] as const) {
+    const decimal = new Intl.NumberFormat(locale)
+      .formatToParts(1.5)
+      .find((p) => p.type === 'decimal')?.value
+    expect(localeUsesCommaDecimal(locale)).toBe(decimal === ',')
+  }
+})
+
 // one engine per process: the session language is process-wide, so the two
 // harness sessions share one live getter and the en unit computes before the
 // pt switch (nothing recomputes its cells afterwards, the #VALUE! pins hold)
