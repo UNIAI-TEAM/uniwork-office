@@ -576,6 +576,7 @@ pub(crate) fn has_run_formatting(run: &RichRun) -> bool {
     run.bold
         || run.italic
         || run.underline
+        || run.underline_style.is_some()
         || run.strikethrough
         || run.color.is_some()
         || run.size.is_some()
@@ -601,7 +602,11 @@ pub(crate) fn apply_run_property<R: std::io::BufRead>(
         b"b" => run.bold = flag_on(attribute_value(reader, element, b"val")?),
         b"i" => run.italic = flag_on(attribute_value(reader, element, b"val")?),
         b"u" => {
-            run.underline = attribute_value(reader, element, b"val")?.as_deref() != Some("none");
+            let val = attribute_value(reader, element, b"val")?;
+            run.underline = val.as_deref() != Some("none");
+            run.underline_style = val.filter(|value| {
+                matches!(value.as_str(), "double" | "singleAccounting" | "doubleAccounting")
+            });
         }
         b"strike" => run.strikethrough = flag_on(attribute_value(reader, element, b"val")?),
         b"sz" => {

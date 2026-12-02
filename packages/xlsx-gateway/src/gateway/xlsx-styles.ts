@@ -1,4 +1,4 @@
-import type { WorkbookStyleEdit } from '../shared/edit-schemas'
+import type { WorkbookRichRun, WorkbookStyleEdit } from '../shared/edit-schemas'
 import { isGradientFill, type FillSpec, type StyleColor } from '../domain/style-color'
 import { shortDateNumFmtId } from '../shared/short-date'
 import { resolveStyleEntry, styleEntrySlots } from './xlsx-style-entries'
@@ -250,6 +250,13 @@ function hasFontDelta(delta: WorkbookStyleEdit): boolean {
   )
 }
 
+/** Both cell fonts and rich runs use the spreadsheet <u> element. */
+export function underlineXml(variant: WorkbookRichRun['underlineStyle'] | 'single'): string {
+  return variant === 'double' || variant === 'singleAccounting' || variant === 'doubleAccounting'
+    ? `<u val="${variant}"/>`
+    : '<u/>'
+}
+
 /// Applies the delta to a copy of the base font XML. Only overridden child
 /// elements are replaced; everything else (family, scheme, charset) is kept.
 function buildFont(baseFontXml: string, delta: WorkbookStyleEdit): string {
@@ -263,10 +270,7 @@ function buildFont(baseFontXml: string, delta: WorkbookStyleEdit): string {
   if (delta.italic !== undefined) override(/<i\b[^>]*\/?>/g, delta.italic ? '<i/>' : '')
   if (delta.underline !== undefined || delta.underlineStyle !== undefined) {
     const on = delta.underline ?? true
-    override(
-      /<u\b[^>]*\/?>/g,
-      on ? (delta.underlineStyle === 'double' ? '<u val="double"/>' : '<u/>') : '',
-    )
+    override(/<u\b[^>]*\/?>/g, on ? underlineXml(delta.underlineStyle) : '')
   }
   if (delta.strikethrough !== undefined) {
     override(/<strike\b[^>]*\/?>/g, delta.strikethrough ? '<strike/>' : '')

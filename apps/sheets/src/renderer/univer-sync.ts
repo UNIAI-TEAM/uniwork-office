@@ -9,6 +9,7 @@ import { keepActiveSheet } from './sheet-focus'
 import {
   BaselineOffset,
   BooleanNumber,
+  TextDecoration,
   BorderStyleTypes,
   CellValueType,
   CommandType,
@@ -5475,6 +5476,18 @@ export function applyPivotStyling(
   }
 }
 
+function univerUnderline(
+  on: boolean,
+  variant: WorkbookRichRun['underlineStyle'],
+): NonNullable<IStyleData['ul']> {
+  return {
+    s: on ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+    ...(on && (variant === 'double' || variant === 'doubleAccounting')
+      ? { t: TextDecoration.DOUBLE }
+      : {}),
+  }
+}
+
 /// The cell xf's font as a text style — the base a rich-text document
 /// inherits. Univer applies a cell's `s` font only to plain `v` cells; a `p`
 /// document renders purely from its textRuns, so runs without explicit
@@ -5487,9 +5500,7 @@ export function cellFontTextStyle(style: WorkbookCellStyle | undefined): IStyleD
     ...(style.fontSize ? { fs: style.fontSize } : {}),
     ...(style.bold ? { bl: BooleanNumber.TRUE } : {}),
     ...(style.italic ? { it: BooleanNumber.TRUE } : {}),
-    ...(style.underline
-      ? { ul: { s: BooleanNumber.TRUE, ...(style.underlineStyle === 'double' ? { t: 10 } : {}) } }
-      : {}),
+    ...(style.underline ? { ul: univerUnderline(true, style.underlineStyle) } : {}),
     ...(style.strikethrough ? { st: { s: BooleanNumber.TRUE } } : {}),
     ...(style.vertAlign ? { va: baselineOffsetOf(style.vertAlign) } : {}),
     ...(style.fontColor ? { cl: { rgb: style.fontColor } } : {}),
@@ -5509,7 +5520,9 @@ export function fontTextStyleOf(s: IStyleData | null | undefined): IStyleData {
     ...(s.fs ? { fs: s.fs } : {}),
     ...(s.bl ? { bl: s.bl } : {}),
     ...(s.it ? { it: s.it } : {}),
-    ...(s.ul?.s ? { ul: { s: BooleanNumber.TRUE, ...(s.ul.t === 10 ? { t: 10 } : {}) } } : {}),
+    ...(s.ul?.s
+      ? { ul: { s: BooleanNumber.TRUE, ...(s.ul.t !== undefined ? { t: s.ul.t } : {}) } }
+      : {}),
     ...(s.st?.s ? { st: { s: BooleanNumber.TRUE } } : {}),
     ...(s.va ? { va: s.va } : {}),
     ...(s.cl?.rgb ? { cl: { rgb: s.cl.rgb } } : {}),
@@ -5620,6 +5633,7 @@ function runHasFormatting(run: WorkbookRichRun): boolean {
     run.bold ||
     run.italic ||
     run.underline ||
+    run.underlineStyle !== undefined ||
     run.strikethrough ||
     run.color !== undefined ||
     run.size !== undefined ||
@@ -5659,7 +5673,7 @@ export function toRichTextDocument(
             ...(run.size ? { fs: scaledFontSize(run.size, fontScale) } : {}),
             bl: run.bold ? BooleanNumber.TRUE : BooleanNumber.FALSE,
             it: run.italic ? BooleanNumber.TRUE : BooleanNumber.FALSE,
-            ul: { s: run.underline ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+            ul: univerUnderline(run.underline, run.underlineStyle),
             st: { s: run.strikethrough ? BooleanNumber.TRUE : BooleanNumber.FALSE },
             ...(run.color ? { cl: { rgb: run.color } } : {}),
             ...(run.vertAlign
@@ -7807,9 +7821,7 @@ export function toUniverStyle(style: WorkbookCellStyle): IStyleData {
     ...(style.fontSize ? { fs: style.fontSize } : {}),
     bl: style.bold ? BooleanNumber.TRUE : BooleanNumber.FALSE,
     it: style.italic ? BooleanNumber.TRUE : BooleanNumber.FALSE,
-    ...(style.underline
-      ? { ul: { s: BooleanNumber.TRUE, ...(style.underlineStyle === 'double' ? { t: 10 } : {}) } }
-      : {}),
+    ...(style.underline ? { ul: univerUnderline(true, style.underlineStyle) } : {}),
     ...(style.strikethrough ? { st: { s: BooleanNumber.TRUE } } : {}),
     ...(style.vertAlign ? { va: baselineOffsetOf(style.vertAlign) } : {}),
     // xf alignment is fully resolved in the file: an explicit non-wrap cell

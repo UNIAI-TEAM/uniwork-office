@@ -36,13 +36,7 @@ const toArrayBuffer = (b: Uint8Array) =>
 
 function saveRequest(
   sessionId: string,
-  edits: Array<{
-    sheetId: string
-    row: number
-    column: number
-    value: string | number
-    formula?: string
-  }>,
+  edits: Omit<WorkbookSaveRequest['edits'][number], 'writeValue'>[],
 ): WorkbookSaveRequest {
   return {
     sessionId,
@@ -572,6 +566,44 @@ describe.skipIf(!hasWasm)(
       const transport = createWasmTransport({ connect: () => createDirectChannel(host) })
       return { host, transport }
     }
+
+    it('saves distinct underline variants on rich runs and reads them back', async () => {
+      const { transport } = await engine()
+      const name = 'Rich.xlsx'
+      const wb = await transport.open({
+        name,
+        data: toArrayBuffer(await buildEditFixture()),
+        locale: 'en',
+      })
+      const rich = (['double', 'singleAccounting', 'doubleAccounting', undefined] as const).map(
+        (underlineStyle, i) => ({
+          text: String(i),
+          bold: false,
+          italic: false,
+          strikethrough: false,
+          underline: true,
+          ...(underlineStyle ? { underlineStyle } : {}),
+        }),
+      )
+      const saved = await transport.serialize(
+        saveRequest(wb.sessionId, [
+          {
+            sheetId: wb.sheets[0]!.id,
+            row: 0,
+            column: 0,
+            value: '0123',
+            rich,
+          },
+        ]),
+      )
+      const reopened = await transport.open({ name, data: saved.data, locale: 'en' })
+      const { cells } = await transport.readRange({
+        sessionId: reopened.sessionId,
+        sheetId: reopened.sheets[0]!.id,
+        range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+      })
+      expect(cells[0]?.rich).toEqual(rich)
+    })
 
     it('a save with nothing to write (restored draft write-back, Save As) still writes the workbook', async () => {
       const { transport } = await engine()
