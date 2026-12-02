@@ -164,3 +164,25 @@ describe('MindMapCard refit when first measured hidden (R3-4)', () => {
     expect(source).not.toMatch(/lastTreeRef[\s\S]{0,120}\n {2}useEffect\(/)
   })
 })
+
+describe('MindMapCard layout', () => {
+  it('the layout button switches the card between the two orientations', () => {
+    const { canvas } = renderCard()
+    const widthOf = () => canvas.style.width
+    const before = widthOf()
+
+    const button = document.querySelector('.ai-mindmap-layout-btn') as HTMLButtonElement
+    expect(button).toBeTruthy()
+    act(() => {
+      button.click()
+    })
+    const after = widthOf()
+    expect(after).not.toBe(before)
+
+    // and back again: the switch is a two-way toggle
+    act(() => {
+      button.click()
+    })
+    expect(widthOf()).toBe(before)
+  })
+})

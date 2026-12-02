@@ -371,6 +371,8 @@ export type MindMapOrientation = 'top-down' | 'left-right'
 export interface MindMapLayoutOptions {
   /** defaults to `top-down` */
   orientation?: MindMapOrientation
+  /** A host which centres the viewport itself can place its first box at the origin. */
+  alignTopDownToOrigin?: boolean
 }
 
 /**
@@ -427,7 +429,11 @@ export function layoutMindMap(
   options: MindMapLayoutOptions = {},
 ): MindMapLayout {
   if (options.orientation === 'left-right') return layoutMindMapLeftRight(root, collapsed)
-  return layoutMindMapTopDown(root, collapsed)
+  return layoutMindMapTopDown(
+    root,
+    collapsed,
+    options.alignTopDownToOrigin ? 0 : MIND_MAP_METRICS.padding,
+  )
 }
 
 /**
@@ -437,11 +443,12 @@ export function layoutMindMap(
 function layoutMindMapTopDown(
   root: MindMapTreeNode,
   collapsed: ReadonlySet<string>,
+  inset: number,
 ): MindMapLayout {
   const nodes: MindMapLayoutNode[] = []
   const edges: MindMapLayoutEdge[] = []
   const { padding } = MIND_MAP_METRICS
-  let nextX = padding
+  let nextX = inset
   let maxDepth = 0
 
   const place = (node: MindMapTreeNode, id: string, depth: number): MindMapLayoutNode => {
@@ -465,7 +472,7 @@ function layoutMindMapTopDown(
       block: node.block,
       depth,
       x,
-      y: depth * (MIND_MAP_METRICS.nodeHeight + MIND_MAP_METRICS.depthGap) + padding,
+      y: depth * (MIND_MAP_METRICS.nodeHeight + MIND_MAP_METRICS.depthGap) + inset,
       hasChildren: kids.length > 0,
       childCount: kids.length,
       descendants: countMindMapNodes(node) - 1,
@@ -483,7 +490,7 @@ function layoutMindMapTopDown(
   return {
     nodes,
     edges,
-    width: Math.max(w, nextX - siblingGap - padding) + padding * 2,
+    width: Math.max(w, nextX - siblingGap - inset) + padding * 2,
     height: (maxDepth + 1) * (h + depthGap) - depthGap + padding * 2,
   }
 }
