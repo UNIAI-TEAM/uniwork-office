@@ -1,6 +1,6 @@
 # Các snapshot gộp nhiều module
 
-So với cây mã UniWork Office tại `a7bee0d20`. Mỗi dòng là một commit GenOffice có thay đổi ở nhiều phần của sản phẩm.
+So với cây mã UniWork Office tại `7a35ee198`. Mỗi dòng là một commit GenOffice có thay đổi ở nhiều phần của sản phẩm.
 
 **Khớp sau**: tệp giống hệt sau commit, kể cả quyền tệp hoặc việc xóa tệp. **Khớp trước**: tệp vẫn giống hệt trước commit. **Khác cả hai**: cần xem thay đổi riêng của UniWork hoặc commit đến sau. Số tệp không xác nhận một tính năng đã chạy được.
 
@@ -17,7 +17,7 @@ So với cây mã UniWork Office tại `a7bee0d20`. Mỗi dòng là một commit
 | [1a0fcec97](https://github.com/genspark-ai/genoffice/commit/1a0fcec971c714d11777cbd5c68da1c933572d14) | 276 | 101 | 4 | 171 | `apps/docs` (122), `packages/docx-engine` (50), `packages/doc2docx` (43), `apps/slides` (29), `apps/shell` (7) |
 | [4b55db9ed](https://github.com/genspark-ai/genoffice/commit/4b55db9ed1994575a695160ffc6cfd0bfc866211) | 340 | 121 | 16 | 203 | `apps/docs` (166), `packages/docx-engine` (52), `apps/slides` (35), `packages/doc2docx` (26), `apps/sheets` (18) |
 | [ac19c5411](https://github.com/genspark-ai/genoffice/commit/ac19c54111849d9d8fb2c508223a0389b805c247) | 588 | 350 | 36 | 202 | `apps/docs` (188), `packages/docx-engine` (120), `apps/slides` (78), `packages/font-metrics` (37), `apps/shell` (19) |
-| [a10ba6203](https://github.com/genspark-ai/genoffice/commit/a10ba62030570fc4350735161209fb3e7d5881db) | 836 | 4 | 563 | 269 | `apps/docs` (484), `packages/docx-engine` (100), `e2e` (98), `apps/sheets` (34), `apps/slides` (31) |
-| [c57dc1a2a](https://github.com/genspark-ai/genoffice/commit/c57dc1a2a20a2af38cdaeedb536d86960d7eb382) | 728 | 3 | 308 | 417 | `apps/docs` (411), `e2e` (103), `packages/docx-engine` (93), `apps/shell` (36), `apps/sheets` (24) |
+| [a10ba6203](https://github.com/genspark-ai/genoffice/commit/a10ba62030570fc4350735161209fb3e7d5881db) | 836 | 4 | 565 | 267 | `apps/docs` (484), `packages/docx-engine` (100), `e2e` (98), `apps/sheets` (34), `apps/slides` (31) |
+| [c57dc1a2a](https://github.com/genspark-ai/genoffice/commit/c57dc1a2a20a2af38cdaeedb536d86960d7eb382) | 728 | 3 | 306 | 419 | `apps/docs` (411), `e2e` (103), `packages/docx-engine` (93), `apps/shell` (36), `apps/sheets` (24) |
 
 [Tra theo từng đường dẫn](snapshot-paths.jsonl) · [Trạng thái xử lý từng commit](integration-status.md). Các snapshot có thể sửa cùng một tệp nhiều lần.
