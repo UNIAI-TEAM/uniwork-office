@@ -10,7 +10,7 @@ interface FakeItem {
   click?: () => void
   submenu?: { items: FakeItem[]; append(item: FakeItem): void }
 }
-const state = vi.hoisted(() => ({ items: [] as FakeItem[] }))
+const state = vi.hoisted(() => ({ items: [] as FakeItem[], install: vi.fn() }))
 const changeUiScale = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/ui-scale', () => ({ changeUiScale }))
 
@@ -29,6 +29,7 @@ vi.mock('electron', () => {
   return {
     webContents: { getAllWebContents: () => [] },
     Menu: {
+      setApplicationMenu: state.install,
       getApplicationMenu: () => ({
         items: state.items,
         append: (item: FakeItem) => void state.items.push(item),
@@ -152,6 +153,25 @@ describe('the interface-scale View items (R1-4)', () => {
     expect(scaleItems()).toHaveLength(1)
     expect(state.items.map((i) => i.label)).toEqual(['File', 'View', 'Help'])
   })
+
+  it.each([true, false])(
+    'installs changed Sheets menu on macOS (existing View: %s)',
+    (existing) => {
+      const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+      try {
+        Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' })
+        state.install.mockClear()
+        if (existing) state.items.splice(1, 0, { label: 'View', submenu: appendableFile() })
+        withViewMenu('sheets', label, () => '/tmp/settings.json')
+        withViewMenu('sheets', label, () => '/tmp/settings.json')
+        expect(state.install).toHaveBeenCalledTimes(1)
+        expect(state.install.mock.calls[0]![0].items).toBe(state.items)
+        expect(scaleItems()).toHaveLength(1)
+      } finally {
+        Object.defineProperty(process, 'platform', platform)
+      }
+    },
+  )
 
   it.each([
     ['vi', 'Hiển thị'],

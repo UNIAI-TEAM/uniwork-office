@@ -122,10 +122,13 @@ export function withViewMenu(
     for (const item of Menu.buildFromTemplate([{ type: 'separator' }, ...items]).items) {
       view.submenu.append(item)
     }
-    return
+  } else {
+    const viewItem = Menu.buildFromTemplate([{ label: label('menuView'), submenu: items }])
+      .items[0]!
+    const helpIdx = menu.items.findIndex((item) => item.role === 'help')
+    if (helpIdx === -1) menu.append(viewItem)
+    else menu.insert(helpIdx, viewItem)
   }
-  const viewItem = Menu.buildFromTemplate([{ label: label('menuView'), submenu: items }]).items[0]!
-  const helpIdx = menu.items.findIndex((item) => item.role === 'help')
-  if (helpIdx === -1) menu.append(viewItem)
-  else menu.insert(helpIdx, viewItem)
+  // Mutating Electron's menu model alone doesn't rebuild the native macOS menu bar.
+  if (process.platform === 'darwin') Menu.setApplicationMenu(menu)
 }
