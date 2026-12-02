@@ -1,4 +1,10 @@
-import type { AgentSkill, AgentToolCall, AgentToolDef, ToolExecution } from '@genoffice/agent-core'
+import {
+  clarificationOptions,
+  type AgentSkill,
+  type AgentToolCall,
+  type AgentToolDef,
+  type ToolExecution,
+} from '@genoffice/agent-core'
 import { t } from '../i18n/locale'
 import type { ElementEntry, ParseMap } from '../document/parse-map'
 import { compileOps, type HtmlOp, type OpError } from '../document/ops'
@@ -1054,9 +1060,7 @@ export function createHtmlSkillCore(
               id: String(q.id ?? `q${i + 1}`),
               label: String(q.label ?? '').trim(),
               description: q.description ? String(q.description) : undefined,
-              options: Array.isArray(q.options)
-                ? q.options.map((o: unknown) => String(o)).slice(0, 5)
-                : [],
+              options: clarificationOptions(q.options),
               multi: !!q.multi,
             }))
             .filter((q) => q.label && q.options.length > 0)

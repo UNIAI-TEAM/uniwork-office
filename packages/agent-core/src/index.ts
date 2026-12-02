@@ -59,7 +59,7 @@ export type {
   ImageUrlRegistryOptions,
   ImageUrlSource,
 } from './image-url-registry'
-export { composeSkills } from './skill'
+export { clarificationOptions, composeSkills } from './skill'
 export type { AgentSkill, ExecutedToolCall } from './skill'
 export { withAttachedSkills, type AttachedSkill } from './attached-skills'
 export {

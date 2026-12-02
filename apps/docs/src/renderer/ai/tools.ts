@@ -1,7 +1,11 @@
 import type { Editor } from '@tiptap/core'
 import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { ChartDisplay, CommentInfo, NewChart, NoteInfo } from '@genoffice/docx-engine'
-import type { ImageUrlRegistry, ToolDisplay } from '@genoffice/agent-core'
+import {
+  clarificationOptions,
+  type ImageUrlRegistry,
+  type ToolDisplay,
+} from '@genoffice/agent-core'
 import type { AgentToolCall, AgentToolDef, CreateDocumentType } from '../../shared/ipc'
 import { t } from '../i18n/locale'
 import { MIND_MAP_LIMITS, MIND_MAP_TOOL, parseMindMapTree } from '@genoffice/agent-core/mind-map'
@@ -1307,9 +1311,7 @@ async function askClarification(
         id: String(q.id ?? `q${i + 1}`),
         label: String(q.label ?? '').trim(),
         description: q.description ? String(q.description) : undefined,
-        options: Array.isArray(q.options)
-          ? q.options.map((o: unknown) => String(o)).slice(0, 5)
-          : [],
+        options: clarificationOptions(q.options),
         multi: !!q.multi,
       }
     })

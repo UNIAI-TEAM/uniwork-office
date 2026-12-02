@@ -17,6 +17,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@genoffice/agent-core": "*",
     "@genoffice/pptx-engine": "*",
     "@genoffice/pptx-render": "*"
   },

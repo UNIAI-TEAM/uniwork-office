@@ -1,9 +1,10 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type {
-  AgentToolCall,
-  AgentToolDef,
-  ImageUrlRegistry,
-  ToolExecution,
+import {
+  clarificationOptions,
+  type AgentToolCall,
+  type AgentToolDef,
+  type ImageUrlRegistry,
+  type ToolExecution,
 } from '@genoffice/agent-core'
 import type { OutlineNode } from '../OutlinePanel'
 import type { PageEntry, SearchIndex } from '../search'
@@ -2983,7 +2984,7 @@ async function askClarificationTool(
       id: String(q.id ?? `q${i + 1}`),
       label: String(q.label ?? '').trim(),
       description: q.description ? String(q.description) : undefined,
-      options: Array.isArray(q.options) ? q.options.map((o: unknown) => String(o)).slice(0, 5) : [],
+      options: clarificationOptions(q.options),
       multi: !!q.multi,
     }))
     .filter((q) => q.label && q.options.length > 0)

@@ -1,4 +1,9 @@
-import type { AgentSkill, ImageUrlRegistry, ToolDisplay } from '@genoffice/agent-core'
+import {
+  clarificationOptions,
+  type AgentSkill,
+  type ImageUrlRegistry,
+  type ToolDisplay,
+} from '@genoffice/agent-core'
 import type {
   GroupRenderNode,
   PictureRenderNode,
@@ -1779,9 +1784,7 @@ async function executeTool(
           id: String(q.id ?? `q${i + 1}`),
           label: String(q.label ?? ''),
           description: q.description ? String(q.description) : undefined,
-          options: Array.isArray(q.options)
-            ? q.options.map((o: unknown) => String(o)).slice(0, 5)
-            : [],
+          options: clarificationOptions(q.options),
           multi: !!q.multi,
         }))
         .filter((q) => q.label && q.options.length > 0)
