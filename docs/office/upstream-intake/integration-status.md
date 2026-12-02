@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `3ae0bb921`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `80d7a5eef`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -8,14 +8,14 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Snapshot đa module | 0 | 0 | 0 | 12 | 1 | 0 | 13 |
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
-| Excel / Sheets | 4 | 37 | 0 | 1 | 3 | 0 | 45 |
+| Excel / Sheets | 4 | 38 | 0 | 1 | 2 | 0 | 45 |
 | AI / MCP | 0 | 10 | 0 | 1 | 1 | 0 | 12 |
 | Desktop và dùng chung | 2 | 25 | 0 | 2 | 20 | 3 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 22 | 76 | 0 | 1 | 16 | 0 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 30 | 258 | 0 | 26 | 41 | 3 | 358 |
+| Tổng | 30 | 259 | 0 | 26 | 40 | 3 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -77,7 +77,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [8cdfaa772](https://github.com/genspark-ai/genoffice/commit/8cdfaa772d61d3bf55898f6142b909258ccf8c6c) | Desktop và dùng chung | Rà phần dư | Đã port trên nhánh | `98b5dab22` | fix(print): macOS silent print jobs go through CUPS instead of Chromium's void (#2355) |
 | [3aa6f0745](https://github.com/genspark-ai/genoffice/commit/3aa6f0745ccb169efc06329ab818941d0efea656) | Excel / Sheets | Port riêng | Đã port trên nhánh | `25154d13d` | feat(sheets): compute live values for external-workbook links (#2319) |
 | [c7c35e527](https://github.com/genspark-ai/genoffice/commit/c7c35e527ad793f1c7cae3c7e68f03541034b3db) | Excel / Sheets | Port riêng | Đã port trên nhánh | `bffff5644` | fix(cli): recalculate dependent formula caches after sheet apply (#2312) |
-| [5eef8fc49](https://github.com/genspark-ai/genoffice/commit/5eef8fc496134d78afe0b58796ff19e42b8e3711) | Excel / Sheets | Port riêng | Cần xử lý | — | fix(xlsx-engine): read zip entry names as Result under zip 9 (#2414) |
+| [5eef8fc49](https://github.com/genspark-ai/genoffice/commit/5eef8fc496134d78afe0b58796ff19e42b8e3711) | Excel / Sheets | Port riêng | Đã port trên nhánh | `80d7a5eef` | fix(xlsx-engine): read zip entry names as Result under zip 9 (#2414) |
 | [59d1119c7](https://github.com/genspark-ai/genoffice/commit/59d1119c724c1a6f4741f382aa3549df571bdbe8) | Word / DOCX | Port riêng | Có trên main | [413443c45](https://github.com/UNIAI-TEAM/uniwork-office/commit/413443c45b0d05f124ad69a34250e4ad3679c891) | fix(docs): header pictures move and resize like Word; dropped pictures keep their page (#2322) |
 | [746333e02](https://github.com/genspark-ai/genoffice/commit/746333e027cf1b291dff60bbf7ec5c09c3839a51) | Excel / Sheets | Port riêng | Đã port trên nhánh | `25154d13d` | feat(cli): genoffice sheet links — list, update and break external links (#2320) |
 | [1fb433f90](https://github.com/genspark-ai/genoffice/commit/1fb433f90cab5dbce504b2211dfa30071fdc7803) | Desktop và dùng chung | Port riêng | Giữ hành vi UniWork | `50c09e9fd` | feat(shell): download updates quietly and install them on quit (#2399) — Giữ cập nhật của UniWork: có thể kiểm tra phiên bản ở nền nhưng chỉ tải gói khi người dùng chọn. Tự tải khi kiểm tra nền sẽ đổi hành vi này. Đã chạy 58 test updater, gồm kiểm tra định kỳ và tải theo yêu cầu. |
