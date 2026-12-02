@@ -163,11 +163,11 @@ export async function parseFileToText(
         return {
           ok: true,
           kind: 'text',
-          text: sniffed === 'zip' ? await xlsxToText(bytes) : await xlsToText(bytes),
+          text: sniffed === 'zip' ? await xlsxToText(bytes, opts) : await xlsToText(bytes),
         }
       case 'xlsx':
       case 'xlsm':
-        return { ok: true, kind: 'text', text: await xlsxToText(bytes) }
+        return { ok: true, kind: 'text', text: await xlsxToText(bytes, opts) }
       case 'pdf':
         return { ok: true, kind: 'text', text: await pdfToText(bytes) }
     }
