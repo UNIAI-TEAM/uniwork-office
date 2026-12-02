@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -22,6 +23,20 @@ const OLD = {
 }
 
 describe('scrubAiSettingsFile', () => {
+  it.skipIf(process.platform === 'win32')(
+    'restricts both old settings and newly replaced files to their owner',
+    () => {
+      const path = join(dir, 'private.json')
+      writeFileSync(path, '{incomplete')
+      chmodSync(path, 0o644)
+      scrubAiSettingsFile(path)
+      expect(readFileSync(path, 'utf8')).toBe('{incomplete')
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+      saveAiSettingsFile(path, { gskToolsEnabled: false })
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+    },
+  )
+
   it('drops old keys and keeps the opt-out', () => {
     const path = join(dir, 'old.json')
     writeFileSync(path, JSON.stringify(OLD))

@@ -3,15 +3,45 @@
  * (see `aiSettingsFileOf`). Kept out of the package index so renderer bundles never pull `node:fs`.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  fchmodSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname } from 'node:path'
 import { aiSettingsFileOf } from './providers'
 
 function readStored(path: string): unknown {
+  let fd: number | undefined
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) as unknown
+    const posix = process.platform !== 'win32'
+    fd = openSync(
+      path,
+      constants.O_RDONLY | (posix ? constants.O_NOFOLLOW | constants.O_NONBLOCK : 0),
+    )
+    const file = fstatSync(fd)
+    if (!file.isFile()) return undefined
+    // Old builds could store provider keys, even in an incomplete JSON file.
+    // Restrict the opened file before parsing; Windows uses the profile ACL.
+    if (posix && (file.mode & 0o777) !== 0o600) {
+      try {
+        fchmodSync(fd, 0o600)
+      } catch {
+        /* still scrub legacy keys if replacement is possible */
+      }
+    }
+    return JSON.parse(readFileSync(fd, 'utf8')) as unknown
   } catch {
     return undefined
+  } finally {
+    if (fd !== undefined) closeSync(fd)
   }
 }
 
@@ -26,6 +56,7 @@ function write(path: string, value: unknown): void {
     writeFileSync(tmp, JSON.stringify(value, null, 2), {
       encoding: 'utf8',
       flag: 'wx',
+      mode: 0o600,
       flush: true,
     })
     renameSync(tmp, path)
