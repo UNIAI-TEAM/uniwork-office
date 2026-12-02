@@ -1,6 +1,24 @@
+import type {
+  ExternalLinksResult,
+  ExternalLinksUpdateResult,
+} from '@genoffice/xlsx-gateway/shared/external-link-report'
+export type {
+  ExternalLinksResult,
+  ExternalLinksUpdateResult,
+  ExternalLinkRow,
+  ExternalLinkCell,
+  ExternalLinkCellKind,
+  ExternalLinkListStatus,
+  ExternalLinkStatus,
+} from '@genoffice/xlsx-gateway/shared/external-link-report'
+export {
+  externalLinksResultSchema,
+  externalLinksUpdateResultSchema,
+} from '@genoffice/xlsx-gateway/shared/external-link-report'
 import { z } from 'zod'
 
 import {
+  hasWorkbookSaveChanges,
   HEADER_FOOTER_PICTURE_POSITION,
   MAX_CREATE_DOCUMENT_CONTENT_CHARS,
   MAX_CREATE_DOCUMENT_TITLE_CHARS,
@@ -2090,7 +2108,28 @@ export const redactionStatesSchema = z
   )
   .max(1_000)
 
-export const workbookSaveRequestSchema = z
+/// Breaks and source retargets of the workbook's external links, applied by
+/// the save planner on the final entry contents. Indexes are the stored `[n]`
+/// positions in `<externalReferences>`; a break also needs the affected cells
+/// journaled as literals, so the model and the file agree after the save.
+export const externalLinkOpsSchema = z
+  .object({
+    broken: z.array(z.number().int().positive()).max(64),
+    retargets: z
+      .array(
+        z
+          .object({
+            index: z.number().int().positive(),
+            target: z.string().min(1).max(2_048),
+          })
+          .strict(),
+      )
+      .max(64),
+  })
+  .strict()
+export type ExternalLinkOps = z.infer<typeof externalLinkOpsSchema>
+
+const workbookSavePayloadSchema = z
   .object({
     sessionId: z.string().uuid(),
     mode: z.enum(['save', 'save-as']),
@@ -2365,45 +2404,12 @@ export const workbookSaveRequestSchema = z
      * through without a translation step.
      */
     redactionStates: redactionStatesSchema.nullable().default(null),
+    externalLinkOps: externalLinkOpsSchema.nullable().default(null),
   })
   .strict()
-  .refine(
-    (request) =>
-      // Explicit Save As and the restore write-back are valid requests even
-      // with nothing to apply: they write the unchanged workbook to a path.
-      request.mode === 'save-as' ||
-      request.restoreWriteBack === true ||
-      request.forceWrite === true ||
-      request.editsTransferId !== undefined ||
-      request.edits.length > 0 ||
-      (request.bulkConstantFills?.length ?? 0) > 0 ||
-      request.structuralOps.length > 0 ||
-      request.chartEdits.length > 0 ||
-      request.visualEdits.length > 0 ||
-      request.sheetOps.length > 0 ||
-      request.filterStates.length > 0 ||
-      request.hyperlinkEdits.length > 0 ||
-      request.cfStates.length > 0 ||
-      request.dvStates.length > 0 ||
-      request.pageSetupStates.length > 0 ||
-      request.noteStates.length > 0 ||
-      request.pivotCacheRefreshPaths.length > 0 ||
-      request.pivotRefreshUpdates.length > 0 ||
-      request.sheetProtections.length > 0 ||
-      request.definedNamesState !== null ||
-      request.themeState !== null ||
-      request.workbookProtectionState !== null ||
-      request.protectedRangeStates.length > 0 ||
-      request.visualAdditions.length > 0 ||
-      (request.cellImageAdditions?.length ?? 0) > 0 ||
-      request.tableAdditions.length > 0 ||
-      (request.tableEdits?.length ?? 0) > 0 ||
-      request.pivotAdditions.length > 0 ||
-      request.sparklineAdditions.length > 0 ||
-      request.slicerState !== null ||
-      (request.redactionStates?.length ?? 0) > 0,
-    { message: 'A save needs at least one edit.' },
-  )
+
+export const workbookSaveRequestSchema = workbookSavePayloadSchema
+  .refine(hasWorkbookSaveChanges, { message: 'A save needs at least one edit.' })
   .refine((request) => request.sheetOps.length === 0 || request.sheetOrder.length > 0, {
     message: 'Sheet operations need the final sheet order.',
   })
@@ -2702,7 +2708,7 @@ export type WorkbookPageSetupState = z.infer<typeof workbookPageSetupStateSchema
 export type WorkbookNoteState = z.infer<typeof workbookNoteStateSchema>
 export type WorkbookSheetOp = z.infer<typeof workbookSheetOpSchema>
 export type WorkbookFilterState = z.infer<typeof workbookFilterStateSchema>
-export type WorkbookSaveRequest = z.infer<typeof workbookSaveRequestSchema>
+export type WorkbookSaveRequest = z.infer<typeof workbookSavePayloadSchema>
 export type WorkbookSaveEditsBegin = z.infer<typeof workbookSaveEditsBeginSchema>
 export type WorkbookSaveEditsChunk = z.infer<typeof workbookSaveEditsChunkSchema>
 export type WorkbookSaveEditsAbort = z.infer<typeof workbookSaveEditsAbortSchema>
@@ -2719,6 +2725,86 @@ export type WorkbookRangeResult = z.infer<typeof workbookRangeResultSchema>
 /// The sheet's saved print settings as parsed from the file.
 export type WorkbookPagePrintSettings = NonNullable<WorkbookRangeResult['pageSetup']>
 export type WorkbookRecalcRequest = z.infer<typeof workbookRecalcRequestSchema>
+
+/// External-link reads and retargets are addressed by the open session, not a
+/// renderer-supplied path: the main process resolves the workbook this tab
+/// actually has open (the same binding the other workbook handlers use).
+export const externalLinksRequestSchema = z.object({ sessionId: z.string().uuid() }).strict()
+export type ExternalLinksRequest = z.infer<typeof externalLinksRequestSchema>
+
+/// Locate a source: the renderer names the link index of its own session, never
+/// a path, so the main process resolves the target from what the sidecar reads.
+export const externalLinkRevealRequestSchema = z
+  .object({ sessionId: z.string().uuid(), index: z.number().int().positive() })
+  .strict()
+export type ExternalLinkRevealRequest = z.infer<typeof externalLinkRevealRequestSchema>
+
+/// One formula cell that references a link, as the usage scan carries it: the
+/// value a break would freeze the cell at, typed by the cached `<v>`. `row`
+/// and `column` are 0-based.
+export const externalLinkUsageCellSchema = z
+  .object({
+    sheet: z.string(),
+    row: z.number().int().nonnegative(),
+    column: z.number().int().nonnegative(),
+    value: z.union([
+      z.object({ kind: z.literal('number'), value: z.number() }).strict(),
+      z.object({ kind: z.literal('text'), value: z.string() }).strict(),
+      z.object({ kind: z.literal('bool'), value: z.boolean() }).strict(),
+      z.object({ kind: z.literal('error'), value: z.string() }).strict(),
+      z.object({ kind: z.literal('missing') }).strict(),
+    ]),
+  })
+  .strict()
+export type ExternalLinkUsageCell = z.infer<typeof externalLinkUsageCellSchema>
+
+/// Every formula cell of the workbook that references link `[n]`.
+export const externalLinkUsageSchema = z
+  .object({
+    index: z.number().int().positive(),
+    cells: z.array(externalLinkUsageCellSchema),
+  })
+  .strict()
+export type ExternalLinkUsage = z.infer<typeof externalLinkUsageSchema>
+
+export const externalLinkUsageResultSchema = z
+  .object({ links: z.array(externalLinkUsageSchema) })
+  .strict()
+export type ExternalLinkUsageResult = z.infer<typeof externalLinkUsageResultSchema>
+
+// ── cross-workbook range picking (genoffice#2109) ──────────────────────
+
+/// Another open workbook tab, as the picker's book list shows it.
+export const workbookTabSchema = z
+  .object({
+    wcId: z.number().int().positive(),
+    name: z.string().min(1),
+    path: z.string().min(1),
+  })
+  .strict()
+export type WorkbookTab = z.infer<typeof workbookTabSchema>
+
+export const workbookTabsResultSchema = z.object({ tabs: z.array(workbookTabSchema) }).strict()
+export type WorkbookTabsResult = z.infer<typeof workbookTabsResultSchema>
+
+export const pickIdPayloadSchema = z.object({ pickId: z.string().min(1) }).strict()
+export type PickIdPayload = z.infer<typeof pickIdPayloadSchema>
+
+/// One picked range on another workbook's grid, relayed to the tab whose
+/// formula is being edited. 0-based bounds, Univer's RANGE_TYPE for 1=rows,
+/// 2=columns picks.
+export const workbookPickSelectionSchema = z
+  .object({
+    pickId: z.string().min(1),
+    sheetName: z.string().min(1),
+    startRow: z.number().int().nonnegative(),
+    endRow: z.number().int().nonnegative(),
+    startColumn: z.number().int().nonnegative(),
+    endColumn: z.number().int().nonnegative(),
+    rangeType: z.number().int().optional(),
+  })
+  .strict()
+export type WorkbookPickSelection = z.infer<typeof workbookPickSelectionSchema>
 export type WorkbookRecalcResult = z.infer<typeof workbookRecalcResultSchema>
 export type WorkbookMediaRequest = z.infer<typeof workbookMediaRequestSchema>
 export type WorkbookMediaResult = z.infer<typeof workbookMediaResultSchema>
@@ -3138,6 +3224,24 @@ export interface DesktopApi {
   findWorkbookCells(request: WorkbookFindCellsRequest): Promise<WorkbookFindCellsResult>
   readWorkbookRowOutline(request: WorkbookFormulaCellsRequest): Promise<WorkbookRowOutlineResult>
   recalcWorkbook(request: WorkbookRecalcRequest): Promise<WorkbookRecalcResult>
+  listExternalLinks(request: ExternalLinksRequest): Promise<ExternalLinksResult>
+  updateExternalLinks(request: ExternalLinksRequest): Promise<ExternalLinksUpdateResult>
+  /// The formula cells referencing each [n] link, with the value a break
+  /// would freeze them at — the file-level scan, not the model's view.
+  readExternalLinkUsage(request: ExternalLinksRequest): Promise<ExternalLinkUsageResult>
+  /// A single-workbook file picker for "Change Source" (a link's new source).
+  selectExternalLinkSource(): Promise<string | null>
+  /// Other open workbook tabs (the cross-workbook range picker's book list).
+  listWorkbookTabs(): Promise<{ tabs: WorkbookTab[] }>
+  /// Arms a cross-workbook pick from this tab; other sheets' grids become
+  /// the pick target until a selection or a cancel.
+  armWorkbookPick(wcId: number): Promise<{ pickId: string }>
+  sendWorkbookPickSelection(selection: WorkbookPickSelection): Promise<void>
+  cancelWorkbookPick(pickId: string): Promise<void>
+  onWorkbookPickArmed(listener: (payload: { pickId: string }) => void): () => void
+  onWorkbookPickSelected(listener: (selection: WorkbookPickSelection) => void): () => void
+  onWorkbookPickCancelled(listener: (payload: { pickId: string }) => void): () => void
+  revealLinkSource(request: ExternalLinkRevealRequest): void
   readWorkbookMedia(request: WorkbookMediaRequest): Promise<WorkbookMediaResult>
   readPivotDefinition(request: WorkbookPivotRequest): Promise<WorkbookPivotDefinition>
   /// Slicer controls the file carries; read once per open so the session can

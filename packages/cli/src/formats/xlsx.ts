@@ -1,3 +1,6 @@
+import { approvedLinkSources } from '../../../../apps/sheets/src/main/external-link-sources'
+import { assertAllowed, assertLocalLinkPath, extension } from '../fs'
+import { assertPackageWithinLimits } from '../limits'
 import JSZip from 'jszip'
 import * as numfmt from 'numfmt'
 import {
@@ -11,8 +14,10 @@ import {
   assembleWithJsZip,
   createBufferEntrySource,
   planCellEditsToXlsx,
+  resolveWorksheetPath,
   toA1Address,
   type CellEdit,
+  type FormulaCachedValue,
   type SheetFormulaValues,
   type SheetStructuralOps,
   type XlsxMutation,
@@ -36,9 +41,16 @@ import {
   parseStylesheetFormats,
   type StylesheetFormats,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-style-read'
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
+import {
+  externalLinksUpdateResultSchema,
+  externalLinkStatusesSchema,
+  externalLinkCacheValue,
+} from '@genoffice/xlsx-gateway/shared/external-link-report'
+import { decodeXmlText, decodeXlsxEscapes } from '@genoffice/xlsx-gateway/gateway/xlsx-escapes'
 import { atomicWriteFile } from '../../../../apps/sheets/src/main/atomic-write'
 import { XlsxSidecarClient } from '../../../../apps/sheets/src/main/xlsx-sidecar-client'
+import { planExternalLinkBreak } from '@genoffice/xlsx-gateway/gateway/xlsx-external-links'
 import { CliError, EXIT } from '../result'
 import { sheetNotFoundHints } from '../suggest'
 import { xlsxSidecarPath } from '../resources'
@@ -1136,6 +1148,8 @@ export async function writeWorkbook(
     renames?: Record<string, string>
     /** the declarative save payloads of the DSL ops the in-memory workbook cannot hold */
     gateway?: GatewayPayloads
+    /** cached formula results to write as `<v>` (formulas untouched) */
+    formulaValues?: readonly SheetFormulaValues[]
   } = {},
 ): Promise<WriteOutcome> {
   const { plan, structuralOps = [], renames = {}, gateway = EMPTY_PAYLOADS } = opts
@@ -1177,7 +1191,7 @@ export async function writeWorkbook(
   }
   let first: XlsxMutation
   try {
-    first = await save([])
+    first = await save(opts.formulaValues ?? [])
   } catch (err) {
     // the gateway fails closed with a sentence about the file (x14 rules, name clashes, table overlaps)
     throw new CliError(
@@ -1240,6 +1254,170 @@ export async function writeWorkbook(
       warning: `formula results not cached (${message}); the file is complete and recalculates on open`,
     }
   }
+}
+
+// ── external links (genoffice#2109) ────────────────────────────────────
+
+/** The cached <v> of one formula cell: its type attribute and raw (still escaped) text. */
+interface CachedFormulaValue {
+  type: string | undefined
+  text: string | undefined
+}
+
+/** File caches for comparison; changed types and values must both reach disk. */
+async function cachedFormulaValues(
+  source: Buffer,
+  cells: readonly { sheet: string; row: number; column: number }[],
+): Promise<Map<string, CachedFormulaValue>> {
+  const out = new Map<string, CachedFormulaValue>()
+  if (cells.length === 0) return out
+  const wantedBySheet = new Map<string, Map<string, string>>()
+  for (const cell of cells) {
+    const wanted = wantedBySheet.get(cell.sheet) ?? new Map<string, string>()
+    wanted.set(toA1Address(cell.row, cell.column), cell.sheet + '|' + cell.row + '|' + cell.column)
+    wantedBySheet.set(cell.sheet, wanted)
+  }
+  const reader = await createBufferEntrySource(source)
+  const cellPattern = /<c\b[^>]*?(?:\/>|>(?:(?!<\/c>)[\s\S])*<\/c>)/g
+  for (const [sheet, wanted] of wantedBySheet) {
+    const xml = await reader.readText(await resolveWorksheetPath(reader, sheet))
+    for (const match of xml.matchAll(cellPattern)) {
+      const opening = /^<c\b([^>]*)>/.exec(match[0])?.[1] ?? ''
+      const address = /\br="([^"]+)"/.exec(opening)?.[1]
+      const key = address === undefined ? undefined : wanted.get(address)
+      if (key === undefined) continue
+      out.set(key, {
+        type: /\bt="(\w+)"/.exec(opening)?.[1],
+        text: /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(match[0])?.[1],
+      })
+    }
+  }
+  return out
+}
+
+/** True when the file already caches exactly what the report computed. */
+function cacheMatches(
+  value: FormulaCachedValue,
+  existing: CachedFormulaValue | undefined,
+): boolean {
+  if (existing === undefined || existing.text === undefined) return false
+  if (typeof value === 'number') {
+    if (existing.type !== undefined && existing.type !== 'n') return false
+    const previous = Number(existing.text)
+    // the engine and Excel agree to the precision a cached <v> carries; do not
+    // rewrite a cell over the last bits of a double
+    return (
+      existing.text.trim() !== '' &&
+      Number.isFinite(previous) &&
+      Math.abs(previous - value) <= Math.max(Math.abs(previous), Math.abs(value), 1) * 1e-13
+    )
+  }
+  if (typeof value === 'boolean') return existing.type === 'b' && (existing.text === '1') === value
+  if (value !== null && typeof value === 'object') {
+    return existing.type === 'e' && decodeXmlText(existing.text) === value.error
+  }
+  return existing.type === 'str' && decodeXlsxEscapes(decodeXmlText(existing.text)) === value
+}
+
+/** The workbook's external links, as the file stores them: index (the [n]
+ * formulas use), the stored source path, the resolved local path, whether
+ * that file exists, and the source's sheet names. No source is opened. */
+async function cliLinkSources(client: XlsxSidecarClient, path: string, env: NodeJS.ProcessEnv) {
+  const { links } = await client.listExternalLinks({ path })
+  return approvedLinkSources(
+    links,
+    (source) => {
+      assertAllowed(source, env, 'read')
+      assertLocalLinkPath(source, env)
+      return true
+    },
+    (source) => assertPackageWithinLimits(source, extension(source)),
+  )
+}
+
+export async function readExternalLinks(path: string, env: NodeJS.ProcessEnv = process.env) {
+  // only the existence gate is local: the sidecar reads the package
+  await access(path)
+  return withSidecar(async (client) => {
+    // the sidecar's read command answers the link array itself (the update
+    // command is the one that wraps its cells in a report object)
+    return externalLinkStatusesSchema.parse(
+      await client.readExternalLinks({
+        path,
+        allowedSources: await cliLinkSources(client, path, env),
+      }),
+    )
+  })
+}
+
+/** Re-reads every reachable source and writes the computed values as the
+ * formulas' cached <v> — formula text untouched, unreachable links keep their
+ * cache. Returns what changed and what stayed behind. */
+export async function updateExternalLinkCaches(
+  path: string,
+  outputPath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{
+  updated: number
+  kept: number
+  reachable: number
+  broken: number
+}> {
+  const source = await readFile(path)
+  const report = await withSidecar(async (client) =>
+    externalLinksUpdateResultSchema.parse(
+      await client.updateExternalLinks({
+        path,
+        allowedSources: await cliLinkSources(client, path, env),
+      }),
+    ),
+  )
+  const cached = await cachedFormulaValues(source, report.cells)
+  const bySheet = new Map<string, { row: number; column: number; value: FormulaCachedValue }[]>()
+  let kept = 0
+  for (const cell of report.cells) {
+    const existing = cached.get(cell.sheet + '|' + cell.row + '|' + cell.column)
+    const value = externalLinkCacheValue(cell)
+    // an update only rewrites what actually changed; a live value equal to the
+    // cache, and a value that could not go live, both leave the cell alone
+    if (value === null || cacheMatches(value, existing)) {
+      kept += 1
+      continue
+    }
+    const list = bySheet.get(cell.sheet) ?? []
+    list.push({ row: cell.row, column: cell.column, value })
+    bySheet.set(cell.sheet, list)
+  }
+  const formulaValues = [...bySheet].map(([sheetName, cells]) => ({ sheetName, cells }))
+  if (formulaValues.length > 0) {
+    await writeWorkbook(source, [], outputPath, { formulaValues })
+  } else if (outputPath !== path) {
+    // --out still gets a copy; there is just nothing to recompute in it
+    await atomicWriteFile(outputPath, source)
+  }
+  return {
+    updated: report.cells.length - kept,
+    kept,
+    reachable: report.links.filter((link) => link.reachable).length,
+    broken: report.links.filter((link) => !link.reachable).length,
+  }
+}
+
+/** Breaks the given 1-based link indices: every formula referencing them
+ * becomes the literal its cached value holds, the links' parts disappear,
+ * and the surviving [m] indices renumber. */
+export async function breakExternalLinks(
+  path: string,
+  outputPath: string,
+  rawIndices: readonly number[],
+): Promise<{ removedLinks: number }> {
+  // --break 1,1 is one link, not two
+  const indices = [...new Set(rawIndices)]
+  const source = await readFile(path)
+  const mutation = await planExternalLinkBreak(await createBufferEntrySource(source), indices)
+  const result = await assembleWithJsZip(source, mutation)
+  await atomicWriteFile(outputPath, result.buffer)
+  return { removedLinks: indices.length }
 }
 
 /**

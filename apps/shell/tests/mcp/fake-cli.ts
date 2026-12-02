@@ -34,6 +34,8 @@ export interface FakeCli {
   lastOps(): string | undefined
   /** reply for `docs read` style commands: the blocks detail items */
   setReadItems(items: Array<Record<string, unknown>>): void
+  /** reply for `sheet links` commands: the result's `detail` object */
+  setSheetLinksDetail(detail: Record<string, unknown>): void
   /** make the next run fail with this CLI error message */
   failNext(message: string): void
 }
@@ -41,6 +43,7 @@ export interface FakeCli {
 export function fakeCli(): FakeCli {
   const calls: CliCall[] = []
   let readItems: Array<Record<string, unknown>> = []
+  let sheetLinksDetail: Record<string, unknown> | undefined
   let nextError: string | undefined
 
   const readStaged = (args: string[], flag: string): string | undefined => {
@@ -80,6 +83,16 @@ export function fakeCli(): FakeCli {
         }
         return { ok: true, code: 0, json, stdout: JSON.stringify(json), stderr: '' }
       }
+      // `sheet links`: hand back the scripted detail (links report or a mutation result)
+      if (args[0] === 'sheet' && args[1] === 'links') {
+        const json = {
+          status: 'ok' as const,
+          command: 'sheet',
+          summary: 'sheet links',
+          detail: sheetLinksDetail ?? {},
+        }
+        return { ok: true, code: 0, json, stdout: JSON.stringify(json), stderr: '' }
+      }
       // `create ...`: write a stub file at --out so existsSync assertions hold
       const outIndex = args.indexOf('--out')
       const out = outIndex >= 0 ? args[outIndex + 1] : undefined
@@ -104,6 +117,9 @@ export function fakeCli(): FakeCli {
     lastOps: () => calls.at(-1)?.opsContent,
     setReadItems: (items) => {
       readItems = items
+    },
+    setSheetLinksDetail: (detail) => {
+      sheetLinksDetail = detail
     },
     failNext: (message) => {
       nextError = message

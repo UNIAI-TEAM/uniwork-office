@@ -61,6 +61,7 @@ export interface ResolvedSave {
       cellImageAdditions: PlanArgs[27]
       redactionStates: PlanArgs[28]
       slicerState: PlanArgs[29]
+      externalLinkOps: PlanArgs[30]
     },
     never
   >
@@ -339,6 +340,7 @@ export function resolveSaveRequest(
       tabColorStates,
       redactionStates,
       slicerState,
+      externalLinkOps: request.externalLinkOps ?? null,
     },
   }
 }
@@ -489,6 +491,7 @@ export async function saveWorkbookBytes(input: {
     a.cellImageAdditions,
     a.redactionStates,
     a.slicerState,
+    a.externalLinkOps,
   )
   const plan = input.cachedValues
     ? await rewriteCachedValues(planned, source, input.cachedValues)

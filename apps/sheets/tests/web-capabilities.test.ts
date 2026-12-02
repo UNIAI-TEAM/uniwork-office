@@ -2,7 +2,7 @@
 // UNI-1016: renderer-side capability gating and the web engine's typed failure.
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { cap, isViewOnly, platform, resetForTest } from '../src/renderer/capabilities'
 import { ENGINE_UNAVAILABLE, isEngineUnavailableError } from '../src/renderer/web-engine'
@@ -65,7 +65,16 @@ describe('ExcelShell view-only ribbon (UNI-1876 SVF-1)', () => {
   let root: Root | null = null
   let container: HTMLElement | null = null
 
+  afterAll(() => vi.unstubAllGlobals())
   beforeAll(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
     ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
   })
 
@@ -166,6 +175,8 @@ describe('ExcelShell view-only ribbon (UNI-1876 SVF-1)', () => {
       write: () => null,
       evaluate: async () => [],
       observeRangePick: () => noop,
+      listExternalPickTargets: async () => [],
+      pickExternalRange: () => noop,
       cancel: noop,
     },
     onListFunctions: () => [],

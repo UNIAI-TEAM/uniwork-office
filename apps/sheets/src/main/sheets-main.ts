@@ -1,3 +1,4 @@
+import { approvedLinkSources } from './external-link-sources'
 import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
@@ -147,6 +148,11 @@ import {
   workbookFindCellsResultSchema,
   workbookRecalcRequestSchema,
   workbookRecalcResultSchema,
+  workbookPickSelectionSchema,
+  externalLinksRequestSchema,
+  externalLinksResultSchema,
+  externalLinksUpdateResultSchema,
+  externalLinkRevealRequestSchema,
   workbookMediaRequestSchema,
   workbookMediaResultSchema,
   workbookPivotRequestSchema,
@@ -1610,6 +1616,13 @@ export function setSheetsHostWindowHook(
   hostWindowHook = fn
 }
 
+/// The shell registers how to bring a tab (by webContents id) to the front —
+/// the cross-workbook picker re-activates the editing tab after a pick.
+let activateTabHook: ((wcId: number) => void) | null = null
+export function setSheetsActivateTabHook(fn: ((wcId: number) => void) | null): void {
+  activateTabHook = fn
+}
+
 function hostWindowFor(wc: WebContents): BrowserWindow | undefined {
   const own = hostWindowHook?.(wc) ?? BrowserWindow.fromWebContents(wc)
   if (own && !own.isDestroyed()) return own
@@ -1627,6 +1640,8 @@ interface SheetsTabSession {
   readonly aiStreams: Map<string, AbortController>
   /// Chunked uploads of large saves' cell edits, pending their save request.
   readonly saveTransfers: SaveEditsTransferStore
+  /** Local sources chosen for the displayed managed workbook; cleared on document changes. */
+  readonly pickedLinkSources: Set<string>
 }
 
 /** per-tab session state, keyed by webContents.id — replaces the old single-window closures
@@ -1759,6 +1774,7 @@ function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClie
     displayedSessionId: null,
     aiStreams: new Map(),
     saveTransfers: new SaveEditsTransferStore(),
+    pickedLinkSources: new Set(),
   })
   activeSheetsWebContents = webContents
   webContents.once('destroyed', () => {
@@ -2912,6 +2928,7 @@ export function registerSheetsIpc(): void {
       }
       return null
     }
+    entry.pickedLinkSources.clear()
     entry.displayedSessionId = result.sessionId
     // an unsaved new workbook's tab already shows the untitled name; its temp
     // backing path must not become a recent file
@@ -3139,6 +3156,211 @@ export function registerSheetsIpc(): void {
       cached: z.boolean().optional(),
     })
     .strict()
+  // The external-links handlers are session-bound like the other workbook
+  // handlers: the renderer names a session, never a filesystem path, and main
+  // resolves the path the session was opened from.
+  const linkSession = (entry: SheetsTabSession, id: string, write = false): SessionInfo => {
+    const session = displayedSession(entry)
+    if (!session || entry.displayedSessionId !== id)
+      throw new Error('Workbook is no longer displayed.')
+    const path = sessionDocumentPath(session)
+    if (uniworkIsLocked(path) || (write && uniworkIsReadOnly(path)))
+      throw new Error('Workbook is not available for this operation.')
+    return session
+  }
+  const sourceAllowed = (entry: SheetsTabSession, session: SessionInfo, path: string): boolean =>
+    !uniworkIsBound(path) &&
+    !uniworkRefusesOpen(path) &&
+    (!uniworkIsBound(sessionDocumentPath(session)) ||
+      [...entry.pickedLinkSources].some((p) => uniworkSamePath(p, path)))
+  const pickPath = (entry?: SheetsTabSession): string | null => {
+    if (!entry || entry.webContents.isDestroyed()) return null
+    const session = displayedSession(entry)
+    const path = session && sessionDocumentPath(session)
+    return path && !uniworkIsBound(path) && !uniworkIsLocked(path) ? path : null
+  }
+  ipcMain.handle(IPC_CHANNELS.listExternalLinks, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const request = externalLinksRequestSchema.parse(input)
+    const session = linkSession(entry, request.sessionId)
+    const result = await entry.client.listExternalLinks({ path: session.path })
+    return externalLinksResultSchema.parse(result)
+  })
+  ipcMain.handle(IPC_CHANNELS.updateExternalLinks, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const request = externalLinksRequestSchema.parse(input)
+    const session = linkSession(entry, request.sessionId, true)
+    // The saved file is what the update must read: the panel saves before it
+    // asks, so the on-disk bytes match the grid the values are applied to.
+    const listing = await entry.client.listExternalLinks({ path: session.path })
+    const allowedSources = await approvedLinkSources(listing.links, (p) =>
+      sourceAllowed(entry, session, p),
+    )
+    linkSession(entry, request.sessionId, true)
+    const result = await entry.client.updateExternalLinks({ path: session.path, allowedSources })
+    linkSession(entry, request.sessionId, true)
+    return externalLinksUpdateResultSchema.parse(result)
+  })
+  // The formula cells referencing each [n] link, with the value a Break would
+  // freeze them at: the file-level usage scan, not the model's view.
+  ipcMain.handle(IPC_CHANNELS.readExternalLinkUsage, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const request = externalLinksRequestSchema.parse(input)
+    const session = linkSession(entry, request.sessionId, true)
+    return entry.client.readExternalLinkUsage({ path: session.path })
+  })
+  // Change Source's file picker: the host picks the new source file itself, the
+  // renderer only names the link it belongs to.
+  ipcMain.handle(IPC_CHANNELS.selectExternalLinkSource, async (event) => {
+    const entry = sessionFor(event)
+    const id = entry.displayedSessionId
+    if (!id) return null
+    linkSession(entry, id, true)
+    const selection = await openFileDialog(event, {
+      properties: ['openFile'],
+      filters: [{ name: tm('filterSpreadsheets'), extensions: WORKBOOK_FILTER_EXTENSIONS }],
+    })
+    if (selection.canceled || selection.filePaths.length === 0) return null
+    linkSession(entry, id, true)
+    const picked = selection.filePaths[0]
+    if (!picked || uniworkIsBound(picked) || uniworkRefusesOpen(picked)) return null
+    entry.pickedLinkSources.add(picked)
+    return picked
+  })
+  // ── cross-workbook range picking (genoffice#2109) ──────────────────────
+  // One pick armed at a time: the tab editing a formula arms it, the user
+  // clicks a range in another workbook's tab, that tab reports the
+  // selection, and main relays it back and re-activates the editor.
+  let pendingWorkbookPick: {
+    pickId: string
+    sourceWcId: number
+    targetWcId: number
+    sourceSession: string
+    targetSession: string
+  } | null = null
+  const broadcastPickCancelled = (pickId: string, exceptWcId: number): void => {
+    for (const entry of sheetsTabs.values()) {
+      if (entry.webContents.id === exceptWcId || entry.webContents.isDestroyed()) continue
+      entry.webContents.send(IPC_CHANNELS.workbookPickCancelled, { pickId })
+    }
+  }
+  ipcMain.handle(IPC_CHANNELS.listWorkbookTabs, async (event) => {
+    const owner = sessionFor(event)
+    const session = displayedSession(owner)
+    if (!session || !pickPath(owner)) return { tabs: [] }
+    const { links } = await owner.client.listExternalLinks({ path: session.path })
+    if (displayedSession(owner) !== session || !pickPath(owner)) return { tabs: [] }
+    return {
+      tabs: [...sheetsTabs.values()].flatMap((entry) => {
+        const path = pickPath(entry)
+        return entry !== owner && path && links.some((link) => uniworkSamePath(link.source, path))
+          ? [{ wcId: entry.webContents.id, name: basename(path), path }]
+          : []
+      }),
+    }
+  })
+  ipcMain.handle(IPC_CHANNELS.armWorkbookPick, async (event, input: unknown) => {
+    const { wcId } = z.object({ wcId: z.number().int() }).strict().parse(input)
+    const owner = sessionFor(event)
+    const target = sheetsTabs.get(wcId)
+    const left = displayedSession(owner)
+    const right = target && displayedSession(target)
+    const path = pickPath(target)
+    if (!left || !right || !path || owner === target || !pickPath(owner))
+      throw new Error('Workbook tab unavailable.')
+    const { links } = await owner.client.listExternalLinks({ path: left.path })
+    if (
+      !links.some((link) => uniworkSamePath(link.source, path)) ||
+      displayedSession(owner) !== left ||
+      !target ||
+      displayedSession(target) !== right ||
+      !pickPath(owner) ||
+      !pickPath(target)
+    )
+      throw new Error('Linked workbook is no longer available.')
+    const pickId = 'pick-' + randomUUID()
+    if (pendingWorkbookPick) broadcastPickCancelled(pendingWorkbookPick.pickId, event.sender.id)
+    pendingWorkbookPick = {
+      pickId,
+      sourceWcId: event.sender.id,
+      targetWcId: wcId,
+      sourceSession: owner.displayedSessionId!,
+      targetSession: target.displayedSessionId!,
+    }
+    // only the tab holding the selected link's source workbook is armed
+    if (target && wcId !== event.sender.id && !target.webContents.isDestroyed()) {
+      target.webContents.send(IPC_CHANNELS.workbookPickArmed, { pickId })
+    }
+    return { pickId }
+  })
+  ipcMain.handle(IPC_CHANNELS.sendWorkbookPickSelection, (event, input: unknown) => {
+    const selection = workbookPickSelectionSchema.parse(input)
+    const pending = pendingWorkbookPick
+    // only the tab the pick was armed against answers
+    if (!pending || pending.pickId !== selection.pickId || event.sender.id !== pending.targetWcId)
+      return
+    pendingWorkbookPick = null
+    const source = sheetsTabs.get(pending.sourceWcId)
+    const target = sheetsTabs.get(pending.targetWcId)
+    if (
+      !pickPath(target) ||
+      target?.displayedSessionId !== pending.targetSession ||
+      !pickPath(source) ||
+      source?.displayedSessionId !== pending.sourceSession
+    ) {
+      broadcastPickCancelled(pending.pickId, -1)
+      return
+    }
+    if (source && !source.webContents.isDestroyed()) {
+      source.webContents.send(IPC_CHANNELS.workbookPickSelected, selection)
+    }
+    broadcastPickCancelled(pending.pickId, pending.sourceWcId)
+    activateTabHook?.(pending.sourceWcId)
+  })
+  ipcMain.handle(IPC_CHANNELS.cancelWorkbookPick, (event, input: unknown) => {
+    const { pickId } = z
+      .object({ pickId: z.string().min(1) })
+      .strict()
+      .parse(input)
+    if (
+      !pendingWorkbookPick ||
+      pendingWorkbookPick.pickId !== pickId ||
+      ![pendingWorkbookPick.sourceWcId, pendingWorkbookPick.targetWcId].includes(event.sender.id)
+    )
+      return
+    pendingWorkbookPick = null
+    broadcastPickCancelled(pickId, event.sender.id)
+  })
+  // The preload sends this one (fire-and-forget): handle() would make the
+  // renderer's send() a no-op. The renderer names a link index of its session,
+  // never a path, so Locate resolves the source from the session's own listing.
+  ipcMain.on(IPC_CHANNELS.revealLinkSource, (event, input: unknown) => {
+    void (async () => {
+      const request = externalLinkRevealRequestSchema.safeParse(input)
+      const entry = sheetsTabs.get(event.sender.id)
+      if (!request.success || !entry) return
+      const session = entry.sessions.get(request.data.sessionId)
+      if (!session) return
+      try {
+        const listing = await entry.client.listExternalLinks({ path: session.path })
+        const source = listing.links.find((link) => link.index === request.data.index)?.source
+        // Reveal only real files: a missing source is a silent no-op.
+        if (
+          !source ||
+          displayedSession(entry) !== session ||
+          uniworkIsLocked(sessionDocumentPath(session))
+        )
+          return
+        const allowed = await approvedLinkSources([{ source }], (p) =>
+          sourceAllowed(entry, session, p),
+        )
+        if (!allowed[source] || displayedSession(entry) !== session) return
+        shell.showItemInFolder(source)
+      } catch {
+        // Locate is best-effort: a sidecar failure changes nothing on disk
+      }
+    })()
+  })
   ipcMain.handle(IPC_CHANNELS.recalcWorkbook, async (event, input: unknown) => {
     const entry = sessionFor(event)
     const request = workbookRecalcRequestSchema.parse(input)
@@ -3718,6 +3940,9 @@ export function registerSheetsIpc(): void {
     // swapped over the bytes we just wrote.
     if (file === null) throw new Error('the saved workbook could not be reopened')
     if (entry.displayedSessionId === request.sessionId) entry.displayedSessionId = file.sessionId
+    // the swap retargets the tab: a Save As renames the file the picker
+    // matches links against
+    if (!uniworkSamePath(sessionDocumentPath(session), targetPath)) entry.pickedLinkSources.clear()
     if (quietUnsavedNew && session.suggestSaveAs !== undefined) {
       // the temp path must not reach the title or recents; the recovery copy
       // is what a crash restores from, so it tracks the saved bytes
@@ -4535,6 +4760,7 @@ async function writeWorkbookTo(
             }),
       })),
       redactionStates,
+      externalLinkOps: request.externalLinkOps,
     })
     if (session.password) {
       const encryptedBytes = encryptOoxml(await readFile(plainTargetPath), session.password)

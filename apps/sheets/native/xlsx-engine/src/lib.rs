@@ -29,6 +29,7 @@ mod visuals;
 
 mod cell_images;
 mod escher;
+pub mod external_links;
 mod refs;
 mod sparklines;
 mod table_styles;
