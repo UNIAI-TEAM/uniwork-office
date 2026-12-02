@@ -1,5 +1,7 @@
+import { insertPictureAtSelection } from '../editor/insert-picture'
 import {
   MindMapCard,
+  svgToCanvas,
   aiUniworkText,
   isUniworkRefusalErrorKey,
   aiPanelWidthAtPointer,
@@ -2094,6 +2096,36 @@ export function AiPanel({
                       inputRef.current?.focus()
                     }}
                     onJumpBlock={(index) => navigateToBlock(editorRef.current, index)}
+                    onInsert={
+                      !readOnly && (protection === 'none' || protection === 'trackedChanges')
+                        ? async (svg, size) => {
+                            const target = editorRef.current
+                            const doc = target.state.doc
+                            const canvas = await svgToCanvas(svg, size.width * 2, size.height * 2)
+                            if (
+                              !canvas ||
+                              target !== editorRef.current ||
+                              target.isDestroyed ||
+                              !target.isEditable ||
+                              target.state.doc !== doc ||
+                              readOnlyRef.current ||
+                              (protectionRef.current !== 'none' &&
+                                protectionRef.current !== 'trackedChanges')
+                            )
+                              return
+                            const dataUrl = canvas.toDataURL('image/png')
+                            const scale = Math.min(1, 620 / size.width)
+                            insertPictureAtSelection(target, {
+                              dataUrl,
+                              base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
+                              mime: 'image/png',
+                              widthPx: Math.max(1, Math.round(size.width * scale)),
+                              heightPx: Math.max(1, Math.round(size.height * scale)),
+                              label: t('aiMindMapTitle'),
+                            })
+                          }
+                        : undefined
+                    }
                   />
                 )}
                 {entry.error && (

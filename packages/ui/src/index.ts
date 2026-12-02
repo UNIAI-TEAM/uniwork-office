@@ -1,3 +1,4 @@
+export { svgToCanvas } from './svg-to-canvas'
 export { MindMapCard } from './MindMapCard'
 export { AiPanelSideButton } from './AiPanelSideButton'
 export { useCloudSignedIn } from './use-cloud-signed-in'

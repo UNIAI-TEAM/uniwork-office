@@ -1,3 +1,4 @@
+import { svgToCanvas } from '@genoffice/ui'
 import type { NewImage } from '@genoffice/docx-engine'
 import { MERMAID_LANGUAGE, renderMermaid } from './mermaid'
 import { WAVEDROM_LANGUAGE, renderWavedrom } from './wavedrom'
@@ -126,22 +127,9 @@ export async function diagramSvgToPng(svg: string, maxWidthPx: number): Promise<
   // pin the intrinsic size (mermaid emits width="100%") so <img> decodes at the
   // viewBox dimensions instead of the 300x150 SVG default
   const sized = pinSvgIntrinsicSize(svg, parsed.width, parsed.height)
-  const url = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml' }))
+  const canvas = await svgToCanvas(sized, raster.canvasWidth, raster.canvasHeight)
+  if (!canvas) return null
   try {
-    const img = new Image()
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve()
-      img.onerror = () => reject(new Error('svg decode failed'))
-      img.src = url
-    })
-    const canvas = document.createElement('canvas')
-    canvas.width = raster.canvasWidth
-    canvas.height = raster.canvasHeight
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return null
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     const dataUrl = canvas.toDataURL('image/png')
     const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
     if (!base64) return null
@@ -154,7 +142,5 @@ export async function diagramSvgToPng(svg: string, maxWidthPx: number): Promise<
     }
   } catch {
     return null
-  } finally {
-    URL.revokeObjectURL(url)
   }
 }

@@ -1,3 +1,5 @@
+import { uiOp } from '../editor/ops'
+import { mindMapToMermaid } from '@genoffice/agent-core/mind-map'
 import {
   MindMapCard,
   aiUniworkText,
@@ -1693,6 +1695,24 @@ export function AiPanel({
                   <MindMapCard
                     t={t}
                     tree={entry.mindmap}
+                    onInsert={
+                      readOnly
+                        ? undefined
+                        : () => {
+                            const current = depsRef.current.getEditor()
+                            if (!current?.isEditable || readOnlyRef.current || !entry.mindmap)
+                              return
+                            uiOp(current, {
+                              op: 'insertContent',
+                              after: current.state.doc.childCount - 1,
+                              markdown: [
+                                '```' + 'mermaid',
+                                mindMapToMermaid(entry.mindmap),
+                                '```',
+                              ].join('\n'),
+                            })
+                          }
+                    }
                     onAsk={(label) => {
                       setPrompt(t('aiMindMapAskPrompt', { label }))
                       inputRef.current?.focus()

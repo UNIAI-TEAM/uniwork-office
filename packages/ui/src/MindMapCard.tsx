@@ -1,3 +1,4 @@
+import { svgToCanvas } from './svg-to-canvas'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MindMapTreeNode } from '@genoffice/agent-core'
 import {
@@ -26,6 +27,8 @@ type MindMapLabel =
   | 'aiMindMapCollapse'
   | 'aiMindMapExpand'
   | 'aiMindMapExport'
+  | 'aiMindMapExportSvg'
+  | 'aiMindMapInsert'
   | 'aiMindMapJump'
   | 'aiMindMapLayoutLeftRight'
   | 'aiMindMapLayoutTopDown'
@@ -36,6 +39,7 @@ type MindMapLabel =
 
 interface MindMapCardProps {
   t: (key: MindMapLabel, params?: { count: number }) => string
+  onInsert?: (svg: string, size: { width: number; height: number }) => void
   wheelZoom?: 'always' | 'modifier'
   tree: MindMapTreeNode
   /** click a node: ask the assistant about that topic */
@@ -48,6 +52,7 @@ export function MindMapCard({
   tree,
   onAsk,
   onJumpBlock,
+  onInsert,
   t,
   wheelZoom = 'modifier',
 }: MindMapCardProps) {
@@ -151,19 +156,17 @@ export function MindMapCard({
     if (dragRef.current?.id === e.pointerId) dragRef.current = null
   }
 
-  /** Serialize the SVG, bake in the fixed export palette, rasterize 2x, download. */
-  const exportPng = () => {
-    const svg = svgRef.current
-    if (!svg) return
-    const { width, height } = layout
+  /** Serialize the live SVG into the standalone export file: the fixed palette
+   *  baked in over the data-export attributes, white background, font stack
+   *  inline. Both exports are built from this one file. */
+  const serializeExportSvg = (svg: SVGSVGElement): string => {
     const clone = svg.cloneNode(true) as SVGSVGElement
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
     clone.setAttribute('font-family', EXPORT_FONT)
     const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
     bg.setAttribute('x', '0')
     bg.setAttribute('y', '0')
-    bg.setAttribute('width', String(width))
-    bg.setAttribute('height', String(height))
+    bg.setAttribute('width', String(layout.width))
+    bg.setAttribute('height', String(layout.height))
     bg.setAttribute('fill', MIND_MAP_EXPORT_COLORS.background)
     clone.insertBefore(bg, clone.firstChild)
     const c = MIND_MAP_EXPORT_COLORS
@@ -193,31 +196,38 @@ export function MindMapCard({
         set({ fill: c.toggleText, 'font-size': '10' })
       }
     }
-    const raw = new XMLSerializer().serializeToString(clone)
-    const svgUrl = URL.createObjectURL(new Blob([raw], { type: 'image/svg+xml;charset=utf-8' }))
-    const img = new Image()
-    img.onload = () => {
-      URL.revokeObjectURL(svgUrl)
-      const scale = 2
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.round(width * scale)
-      canvas.height = Math.round(height * scale)
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return
-      ctx.scale(scale, scale)
-      ctx.drawImage(img, 0, 0)
-      canvas.toBlob((blob) => {
-        if (!blob) return
-        const pngUrl = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = pngUrl
-        a.download = 'mindmap.png'
-        a.click()
-        URL.revokeObjectURL(pngUrl)
-      }, 'image/png')
-    }
-    img.onerror = () => URL.revokeObjectURL(svgUrl)
-    img.src = svgUrl
+    return new XMLSerializer().serializeToString(clone)
+  }
+
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  /** Vector export: the same baked file the PNG rasterizes, kept editable. */
+  const exportSvg = () => {
+    const svg = svgRef.current
+    if (!svg) return
+    downloadBlob(
+      new Blob([serializeExportSvg(svg)], { type: 'image/svg+xml;charset=utf-8' }),
+      'mindmap.svg',
+    )
+  }
+
+  const exportPng = async () => {
+    if (!svgRef.current) return
+    const canvas = await svgToCanvas(
+      serializeExportSvg(svgRef.current),
+      layout.width * 2,
+      layout.height * 2,
+    )
+    canvas?.toBlob((blob) => {
+      if (blob) downloadBlob(blob, 'mindmap.png')
+    }, 'image/png')
   }
 
   const { nodeWidth: W, nodeHeight: H } = MIND_MAP_METRICS
@@ -315,6 +325,58 @@ export function MindMapCard({
               <path d="M4 13v2a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 16 15v-2" />
             </svg>
           </button>
+          <button
+            type="button"
+            className="ai-mindmap-btn"
+            onClick={exportSvg}
+            data-tip={t('aiMindMapExportSvg')}
+            aria-label={t('aiMindMapExportSvg')}
+          >
+            <svg
+              viewBox="0 0 20 20"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <rect x="13" y="3" width="4" height="4" rx="1" />
+              <rect x="3" y="13" width="4" height="4" rx="1" />
+              <path d="M13 5H9a4 4 0 0 0-4 4v4" />
+            </svg>
+          </button>
+          {onInsert && (
+            <button
+              type="button"
+              className="ai-mindmap-btn"
+              onClick={() => {
+                const svg = svgRef.current
+                if (svg)
+                  onInsert(serializeExportSvg(svg), { width: layout.width, height: layout.height })
+              }}
+              data-tip={t('aiMindMapInsert')}
+              aria-label={t('aiMindMapInsert')}
+            >
+              <svg
+                viewBox="0 0 20 20"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M11 3H6.5A1.5 1.5 0 0 0 5 4.5v11A1.5 1.5 0 0 0 6.5 17h7a1.5 1.5 0 0 0 1.5-1.5V7L11 3z" />
+                <path d="M11 3v4h4" />
+                <path d="M10 10v4M8 12h4" />
+              </svg>
+            </button>
+          )}
         </span>
       </div>
       <div
