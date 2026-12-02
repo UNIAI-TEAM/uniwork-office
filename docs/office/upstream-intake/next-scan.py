@@ -1,0 +1,87 @@
+"""Print work to consider; never fetch, edit the ledger, or advance a SHA."""
+import argparse
+import hashlib
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--repo", required=True, help="Local repository with GenOffice objects")
+    ap.add_argument("--ref", default="origin/main", help="Freshly fetched GenOffice reference")
+    ap.add_argument("--summary", action="store_true", help="Print counts instead of listing SHAs")
+    args = ap.parse_args()
+    here = pathlib.Path(__file__).resolve().parent
+    state = json.loads((here / "checkpoint.json").read_text(encoding="utf8"))
+    raw = (here / state["ledger_file"]).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != state["ledger_sha256_at_scan"]:
+        raise ValueError("Ledger checksum mismatch. Keep the reviewed snapshot immutable.")
+    rows = [json.loads(line) for line in raw.decode("utf8").splitlines() if line.strip()]
+    seen = {r["sha"] for r in rows}
+    if len(seen) != len(rows) or len(rows) != state["reviewed_count"]:
+        raise ValueError("Duplicate or missing SHA in the ledger.")
+    pending = {r["sha"]: r["decision"] for r in rows if r["delivery"] == "open"}
+    def git(*cmd, check=True):
+        return subprocess.run(["git", "-C", args.repo, *cmd], capture_output=True, text=True, check=check)
+    old = state["last_scanned_sha"]
+    followups = {}
+    receipt = here / "reviewed-after-batch.json"
+    if receipt.exists():
+        delta = json.loads(receipt.read_text(encoding="utf8"))
+        end = delta["through"]
+        listed = [r["sha"] for r in delta["commits"]]
+        if (delta["from_exclusive"] != old or not re.fullmatch("[0-9a-f]{40}", end)
+                or git("merge-base", "--is-ancestor", old, end, check=False).returncode
+                or len(listed) != len(set(listed)) or seen.intersection(listed)
+                or set(listed) != set(git("rev-list", old + ".." + end).stdout.split())):
+            raise ValueError("Follow-up receipt does not exactly cover the Git range.")
+        followups = {r["sha"]: r["decision"] for r in delta["commits"]}
+        if not all(isinstance(v, str) and v.strip() for v in followups.values()):
+            raise ValueError("Each follow-up needs a decision.")
+        seen.update(followups)
+        old = end
+    outside_batch = set(followups)
+    # Decisions after this snapshot live alongside it so the snapshot stays verifiable.
+    # The latest event for a SHA wins; reopen is explicit and survives subsequent runs.
+    changes = here / "resolutions.jsonl"
+    if changes.exists():
+        for line in changes.read_text(encoding="utf8").splitlines():
+            if not line.strip():
+                continue
+            ev = json.loads(line)
+            sha, action = ev["upstream_sha"], ev["action"]
+            queue = followups if sha in outside_batch else pending
+            if sha not in seen or not ev.get("reason", "").strip():
+                raise ValueError("A resolution needs a known SHA and a reason.")
+            if action in ("merged", "equivalent"):
+                if not re.fullmatch("[a-f0-9]{40}", ev.get("fork_commit", "")):
+                    raise ValueError("Record the verified full fork SHA for merged/equivalent.")
+                queue.pop(sha, None)
+            elif action == "skip":
+                queue.pop(sha, None)
+            elif action == "reopen":
+                queue[sha] = "reopened"
+            else:
+                raise ValueError("Unknown resolution: " + action)
+
+    tip = git("rev-parse", "--verify", "--end-of-options", args.ref + "^{commit}").stdout.strip()
+    if git("merge-base", "--is-ancestor", old, tip, check=False).returncode != 0:
+        raise ValueError("Cursor is missing or no longer ancestral. Reconcile history before advancing.")
+    new = git("rev-list", "--reverse", "--topo-order", old + ".." + tip).stdout.split()
+    if seen.intersection(new):
+        raise ValueError("New range overlaps the reviewed history. Reconcile the checkpoint.")
+    result = dict(scanned_through=old, new_tip=tip, new_commits=len(new), carried_open=len(pending),
+                  reviewed_outside_batch=len(followups), last_full_sync=state["last_full_sync_sha"])
+    if not args.summary:
+        result.update(new=new, carry=pending, followup=followups)
+    print(json.dumps(result, ensure_ascii=True, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+        sys.exit(str(exc))

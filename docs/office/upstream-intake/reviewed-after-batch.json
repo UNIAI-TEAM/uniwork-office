@@ -1,0 +1,9 @@
+{
+  "from_exclusive": "2b3f39634cb834aa6d12bc97548af7b62a990d49",
+  "through": "eae116e9111eb9f74ed428f72b70e6d2741154da",
+  "evidence": "2026-12-02-delta.md",
+  "commits": [
+    {"sha": "cdef67ccb0057a30c4fae1c97f0c7a37e67998ff", "decision": "Port riêng đường dự phòng cho Documents; ngoài lô 358."},
+    {"sha": "eae116e9111eb9f74ed428f72b70e6d2741154da", "decision": "Port sau phần MathType nền; ngoài lô 358."}
+  ]
+}
