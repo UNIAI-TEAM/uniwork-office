@@ -1531,7 +1531,8 @@ export interface HomeApi {
   uniworkCreateDocument(
     input: UniworkCreateDocInput,
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
-  /** UNI-1953: create a UniNote (a page) in a workspace/folder; the app opens it on the web */
+  /** Open the shared rich page editor in a sandboxed desktop window. */
+  uniworkOpenNote(workspaceId:string,documentId:string):Promise<boolean>
   uniworkCreatePage(
     input: UniworkCreatePageInput,
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
@@ -2259,6 +2260,7 @@ export const UNIWORK_DOC_CHANNELS = {
   createDocument: 'uniwork-doc:create-document',
   /** invoke(input) -> create a UniNote page (UNI-1953) */
   createPage: 'uniwork-doc:create-page',
+  openNote: 'uniwork-doc:open-note',
   /** invoke() -> the native open dialog's pick, or null when cancelled (S18) */
   pickUploadFile: 'uniwork-doc:pick-upload-file',
   /** invoke(input) -> upload a local file as one document (S18) */

@@ -95,7 +95,7 @@ import {
   searchDocuments,
   uploadDocument,
 } from '../uniwork-library-api'
-import { openPageOnWeb } from '../uniwork-page-web'
+import { openNativePage } from '../uniwork-page-web'
 import { publishUniworkNotice } from '../uniwork-notice-bus'
 import { announce } from '../uniwork-live'
 import { DOC_SHARE_CHANGED_EVENT } from '../uniwork-folders/first-save-share'
@@ -1386,13 +1386,13 @@ export function DocumentsHome({
     }
   }, [workspaceId, subView, folderId, resolvedMyFolderId, myFolderLabel, shownPath])
 
-  // UNI-1953: a page row (UniNote) opens as its web page, every other row through the file flow
+  // Pages use the shared UniNote editor; files keep their existing opening flow.
   const openDoc = async (doc: UniworkDocSummary): Promise<void> => {
     if (doc.kind !== 'page') {
       onOpenDocument(doc)
       return
     }
-    if (!(await openPageOnWeb(workspaces, doc.workspaceId || workspaceId, doc.id))) {
+    if (!(await openNativePage(doc.workspaceId || workspaceId, doc.id))) {
       setToast({ message: t('uwDocActionFailed'), tone: 'error' })
     }
   }
@@ -1490,7 +1490,7 @@ export function DocumentsHome({
 
   // CT1-4: the page exists already, so an opening that fails says that, not "failed"
   const openCreatedPage = async (doc: UniworkDocSummary): Promise<void> => {
-    if (!(await openPageOnWeb(workspaces, doc.workspaceId || workspaceId, doc.id))) {
+    if (!(await openNativePage(doc.workspaceId || workspaceId, doc.id))) {
       setToast({ message: t('uwUniNoteOpenFailed'), tone: 'error' })
     }
   }

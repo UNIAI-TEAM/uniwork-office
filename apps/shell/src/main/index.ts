@@ -1,4 +1,5 @@
 import './stdio-guard'
+import { openNativeNote } from './uninote/window'
 import { execSync } from 'node:child_process'
 import {
   cpSync,
@@ -5135,6 +5136,9 @@ function registerHomeIpc(): void {
   )
   // UniWork documents (open from UniWork, launch links, Save to UniWork); logic in ./uniwork-docs
   uniworkDocs = createUniworkDocs(guardedIpc, uniworkDocsWiring())
+  guardedIpc.handle(UNIWORK_DOC_CHANNELS.openNote, async (_event,ref) => {
+    try {return await openNativeNote(ref,currentLang)} catch {return false}
+  })
   powerMonitor.on('resume', () => uniworkDocs?.service.notePowerResume())
   app.on('browser-window-focus', () => uniworkDocs?.service.noteWindowFocus())
   // UniWork work data for the Workbench (home, tasks, calendar, profile); logic in ./uniwork-work

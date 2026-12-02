@@ -1,0 +1,111 @@
+import { app, BrowserWindow } from 'electron'
+import { createUniworkDocsClient } from '../../apps/shell/src/main/uniwork-docs/client'
+import { openNativeNote } from '../../apps/shell/src/main/uninote/window'
+const ref = { documentId: 'page1', workspaceId: 'ws1' }
+const state = {
+  doc: {
+    id: 'page1',
+    workspace_id: 'ws1',
+    kind: 'page',
+    title: 'New note',
+    revision: '1',
+    my_level: 'edit',
+    content: { type: 'doc', content: [{ type: 'paragraph' }] },
+  },
+  mode: 'edit',
+  created: false,
+  bytes: new Uint8Array(),
+  mentions: 0,
+  open: () => openNativeNote(ref, () => 'en'),
+}
+Object.assign(globalThis, { fixture: state })
+globalThis.fetch = async (url, init) => {
+  const u = new URL(String(url)),
+    m = init?.method
+  if (u.origin !== 'https://mock.invalid') throw Error('unexpected network')
+  if (u.pathname === '/api/v1/workspaces/ws1/documents' && m === 'POST') {
+    const body = JSON.parse(String(init.body))
+    if (body.kind !== 'page' || body.title !== 'New note')
+      return new Response(null, { status: 400 })
+    state.created = true
+    return Response.json({ document: state.doc })
+  }
+  if (!state.created) return new Response(null, { status: 404 })
+  if (u.pathname.endsWith('/mention-candidates')) {
+    state.mentions++
+    return Response.json({
+      candidates: [
+        { user_id: '01J8X4A0000000000000000002', display_name: 'Lan Nguyen', can_view: true },
+      ],
+    })
+  }
+  if (u.pathname.endsWith('/assets') && m === 'POST') {
+    const file = init.body.get('file')
+    state.bytes = new Uint8Array(await file.arrayBuffer())
+    return Response.json({
+      id: '01J8X4A0000000000000000001',
+      document_id: 'page1',
+      width: 1,
+      height: 1,
+    })
+  }
+  if (u.pathname.endsWith('/assets/01J8X4A0000000000000000001') && m === 'GET')
+    return new Response(state.bytes, { headers: { 'Content-Type': 'image/png' } })
+  if (u.pathname.endsWith('/me')) return Response.json({ membership: { role: 'member' } })
+  if (u.pathname.endsWith('/edit-lock') && m === 'POST') {
+    if (state.mode === 'locked')
+      return Response.json({ error: { code: 'document_locked' } }, { status: 423 })
+    return Response.json({
+      lock_id: 'lock1',
+      document_id: 'page1',
+      holder_id: 'u',
+      acquired_at: 'now',
+      expires_at: 'later',
+      server_time: 'now',
+    })
+  }
+  if (u.pathname.endsWith('/edit-lock/lock1') && m === 'DELETE')
+    return new Response(null, { status: 204 })
+  if (u.pathname === '/api/v1/documents/page1') {
+    if (m === 'PATCH') {
+      if (state.mode === 'offline') return new Response(null, { status: 503 })
+      const b = JSON.parse(String(init?.body))
+      if (state.mode === 'conflict' || b.revision !== state.doc.revision)
+        return Response.json({ error: { code: 'revision_conflict' } }, { status: 409 })
+      if (b.edit_lock_id !== 'lock1') return new Response(null, { status: 403 })
+      state.doc = {
+        ...state.doc,
+        title: b.title,
+        content: b.content,
+        revision: String(BigInt(state.doc.revision) + 1n),
+      }
+    }
+    return Response.json({
+      document: { ...state.doc, my_level: state.mode === 'view' ? 'view' : 'edit' },
+    })
+  }
+  return new Response(null, { status: 404 })
+}
+app.on('window-all-closed', () => {})
+void app.whenReady().then(async () => {
+  const host = new BrowserWindow({ show: false })
+  await host.loadURL('about:blank')
+  Object.assign(globalThis, { host })
+  const api = createUniworkDocsClient({
+    apiOrigin: 'https://mock.invalid',
+    authorized: (fn) => fn('test'),
+    isSignedIn: () => true,
+  })
+  const created = await api.createPage({
+    workspaceId: 'ws1',
+    title: 'New note',
+    idempotencyKey: 'create-1',
+  })
+  if (
+    !(await openNativeNote(
+      { workspaceId: created.workspaceId, documentId: created.id },
+      () => 'en',
+    ))
+  )
+    throw Error('Failed to open new page')
+})

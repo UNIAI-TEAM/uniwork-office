@@ -1376,6 +1376,9 @@ const homeApi: HomeApi = {
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.createDocument, input),
     )
   },
+  async uniworkOpenNote(workspaceId:string,documentId:string) {
+    return (await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.openNote,{workspaceId,documentId}))===true
+  },
   async uniworkCreatePage(input: UniworkCreatePageInput) {
     return asUniworkActionResult<UniworkDocSummary>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.createPage, input),

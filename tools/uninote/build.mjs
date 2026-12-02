@@ -1,0 +1,123 @@
+// Build the desktop renderer from the same pinned editor used by UniWork web.
+// The source checkout and its pnpm dependencies are read-only; staging stays in the Office checkout.
+import { cp, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve, relative } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { gzipSync } from 'node:zlib'
+
+const here = dirname(fileURLToPath(import.meta.url)),
+  root = resolve(here, '../..')
+const source = process.argv[2] && resolve(process.argv[2])
+const pinned = '94741c4c876755232767d1dc16a2189cd9a4f9d5'
+if (!source)
+  throw new Error('Usage: node tools/uninote/build.mjs <installed UniWork source checkout>')
+const sha = execFileSync('git', ['-C', source, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+if (sha !== pinned) throw new Error('Unexpected UniWork editor revision: ' + sha)
+if (
+  execFileSync('git', ['-C', source, 'status', '--porcelain', '--', 'packages', 'apps/web'], {
+    encoding: 'utf8',
+  }).trim()
+)
+  throw new Error('Build the shared editor from a clean pinned checkout')
+const view = join(source, 'packages/views'),
+  web = join(source, 'apps/web')
+const libs = createRequire(join(view, 'package.json')),
+  webLibs = createRequire(join(web, 'package.json'))
+const { build } = await import(pathToFileURL(libs.resolve('vite')).href)
+const tailwind = webLibs('@tailwindcss/postcss')
+const scratch = join(root, 'node_modules', '.cache', 'uninote-build')
+await mkdir(scratch, { recursive: true })
+const stage = await mkdtemp(join(scratch, 'stage-'))
+const output = join(stage, 'build')
+await cp(join(here, 'renderer'), stage, { recursive: true })
+await symlink(
+  join(view, 'node_modules'),
+  join(stage, 'node_modules'),
+  process.platform === 'win32' ? 'junction' : 'dir',
+)
+const css = await readFile(join(stage, 'style.css'), 'utf8')
+await writeFile(
+  join(stage, 'style.css'),
+  css.replace(
+    'uniwork-page-styles',
+    relative(stage, join(web, 'app/globals.css')).split('\\').join('/'),
+  ),
+)
+await build({
+  root: stage,
+  base: './',
+  configFile: false,
+  publicDir: false,
+  cacheDir: join(stage, 'cache'),
+  plugins: [
+    {
+      name: 'desktop-note-data',
+      enforce: 'pre',
+      resolveId(id, importer) {
+        const from = importer?.replaceAll('\\', '/').split('/').pop()
+        if (
+          (from === 'document-editor.tsx' && id === '@uniwork/core/permissions') ||
+          (from === 'document-image-view.tsx' && id === '@uniwork/core/documents/hooks') ||
+          (from === 'use-mention-picker.ts' &&
+            id === '@uniwork/core/api/endpoints/document-comments')
+        )
+          return join(stage, 'desktop-queries.ts')
+      },
+    },
+  ],
+  resolve: {
+    dedupe: ['react', 'react-dom', '@tanstack/react-query', 'react-i18next', 'i18next'],
+    alias: {
+      '@uniwork/views/documents/document-editor': join(view, 'documents/document-editor.tsx'),
+    },
+  },
+  css: { postcss: { plugins: [tailwind({ base: web })] } },
+  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+  build: {
+    outDir: output,
+    target: 'chrome132',
+    assetsInlineLimit: 4096,
+    chunkSizeWarningLimit: 2500,
+  },
+})
+const files = {}
+async function walk(dir) {
+  for (const e of (await readdir(dir, { withFileTypes: true })).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  )) {
+    const f = join(dir, e.name)
+    if (e.isDirectory()) {
+      await walk(f)
+      continue
+    }
+    files[relative(output, f).split('\\').join('/')] = (await readFile(f)).toString('base64')
+  }
+}
+await walk(output)
+const bytes = gzipSync(Buffer.from(JSON.stringify(files)), { level: 9 })
+const dest = join(here, 'bundle')
+await mkdir(dest, { recursive: true })
+await writeFile(join(dest, 'uninote.json.gz'), bytes)
+await writeFile(
+  join(dest, 'manifest.json'),
+  JSON.stringify(
+    {
+      source: 'UNIAI-TEAM/uniwork',
+      commit: sha,
+      rendererSha256: createHash('sha256').update(bytes).digest('hex'),
+      files: Object.keys(files),
+    },
+    null,
+    2,
+  ) + '\n',
+)
+console.log(
+  'Built local UniNote renderer:',
+  Object.keys(files).length,
+  'files,',
+  bytes.length,
+  'compressed bytes',
+)
