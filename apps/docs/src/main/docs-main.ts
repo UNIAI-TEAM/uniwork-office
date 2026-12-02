@@ -5950,9 +5950,18 @@ export function buildDocsMenu(): void {
         { role: 'copy', label: tm('menuCopy') },
         { role: 'paste', label: tm('menuPaste') },
         {
-          role: 'pasteAndMatchStyle',
           label: tm('menuPasteMatch'),
           accelerator: acc('pasteAndMatchStyle'),
+          click: () => {
+            const focused = webContents.getFocusedWebContents()
+            if (!focused) return
+            if (focused !== activeDocsWebContents()) {
+              focused.pasteAndMatchStyle()
+              return
+            }
+            const text = clipboard.readText()
+            if (text) focused.send('menu:command', 'paste-match-style', text)
+          },
         },
         { type: 'separator' },
         {

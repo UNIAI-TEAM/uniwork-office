@@ -209,6 +209,7 @@ export type MenuCommand =
   | 'save-as'
   | 'undo'
   | 'redo'
+  | 'paste-match-style'
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-100'

@@ -115,7 +115,7 @@ describe('pastePayload', () => {
     expect(consumeForeignPaste()).toBeNull()
     expect(takePastePayload()).toBeNull()
     expect(pastePayload(editor, { html: INTERNAL, text: '', image: null }, 'text')).toBe(true)
-    expect(pasteText).toHaveBeenCalledWith('ours', expect.anything())
+    expect(pasteText).toHaveBeenCalledWith('ours')
     editor.destroy()
   })
 
@@ -123,7 +123,7 @@ describe('pastePayload', () => {
     setDefaultPasteMode('text')
     const { editor, pasteHTML, pasteText } = makeEditor(false)
     expect(pastePayload(editor, { html: FOREIGN, text: 'web text', image: null })).toBe(true)
-    expect(pasteText).toHaveBeenCalledWith('web text', expect.anything())
+    expect(pasteText).toHaveBeenCalledWith('web text')
     expect(pastePayload(editor, { html: FOREIGN, text: 'web text', image: null }, 'merge')).toBe(
       true,
     )
@@ -157,7 +157,7 @@ describe('pastePayload', () => {
     expect(pastePayload(editor, { html: '', text: '', image: null }, 'text')).toBe(false)
     const image = new Blob(['x'], { type: 'image/png' })
     expect(pastePayload(editor, { html: '', text: 'alt', image }, 'text')).toBe(true)
-    expect(pasteText).toHaveBeenCalledWith('alt', expect.anything())
+    expect(pasteText).toHaveBeenCalledWith('alt', undefined)
     expect(insertImageFromDataUrl).not.toHaveBeenCalled()
     editor.destroy()
   })
@@ -185,7 +185,7 @@ describe('readClipboardPayload', () => {
     expect(await readClipboardPayload()).toEqual({ html: '', text: 'fallback', image: null })
     const { editor, pasteText } = makeEditor()
     expect(await pasteFromClipboard(editor, 'text')).toBe(true)
-    expect(pasteText).toHaveBeenCalledWith('fallback', expect.anything())
+    expect(pasteText).toHaveBeenCalledWith('fallback', undefined)
     editor.destroy()
   })
 })

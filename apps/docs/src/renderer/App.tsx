@@ -6914,6 +6914,21 @@ export function App() {
       const align = (value: 'left' | 'center' | 'right' | 'justify') =>
         editor && alignSelectionOrTable(editor, value)
       switch (command) {
+        case 'paste-match-style': {
+          if (!payload || !document.hasFocus()) break
+          const active = document.activeElement
+          const subEditor = getActiveSubEditor()
+          const target = subEditor?.view.dom === active ? subEditor : editor
+          if (target && target.view.dom === active) {
+            // With no clipboard event to reinterpret, ProseMirror pastes literal
+            // text and applies the caret's formatting through clipboardTextParser.
+            if (target.isEditable) target.view.pasteText(payload)
+          } else if (active?.matches('input, textarea, [contenteditable="true"]')) {
+            // Keep native selection and undo in the search box and other text fields.
+            document.execCommand('insertText', false, payload)
+          }
+          break
+        }
         case 'new':
           if (
             fileCtxRef.current.refusedMessage &&

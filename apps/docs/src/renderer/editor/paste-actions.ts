@@ -115,7 +115,7 @@ export function pastePayload(
     }
     const plain = text || htmlText(html)
     if (!plain) return false
-    editor.view.pasteText(plain, clipboardEvent(null, plain))
+    editor.view.pasteText(plain)
     editor.commands.focus()
     return true
   }
@@ -127,7 +127,7 @@ export function pastePayload(
     return true
   }
   if (!text) return false
-  editor.view.pasteText(text, clipboardEvent(null, text))
+  editor.view.pasteText(text, mode === 'text' ? undefined : clipboardEvent(null, text))
   editor.commands.focus()
   return true
 }

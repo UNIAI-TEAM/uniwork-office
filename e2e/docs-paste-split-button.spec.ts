@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import type { Editor } from '@tiptap/core'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 /**
@@ -18,6 +19,75 @@ const WEB_HTML =
 const WEB_TEXT = 'web one strong'
 
 test.describe('docs paste split button', () => {
+  test('the Edit menu pastes literal Markdown with the caret style and respects focus', async () => {
+    const launched = await launchShell({ onboardingSeen: true })
+    const { app, page } = launched
+    const text = '# Heading\n- first\n- second'
+    try {
+      await page.locator('.quick-card').first().click()
+      const doc = await waitForPageWithUrl(app, '://docs/')
+      const body = doc.locator('.doc-page[contenteditable="true"]').first()
+      await body.click()
+      await doc.keyboard.type('host ')
+      await doc.keyboard.press('End')
+      await doc.evaluate(() => {
+        const ed = (window as unknown as AidocsWindow).__aidocs!.editor as Editor
+        ed.commands.setMark('bold')
+      })
+      // Stub the test process's clipboard reader; the user's clipboard is never written.
+      await app.evaluate(({ clipboard }, value) => {
+        clipboard.readText = () => value
+      }, text)
+      const paste = () =>
+        app.evaluate(({ Menu, BrowserWindow }) => {
+          const item = Menu.getApplicationMenu()
+            ?.items.flatMap((top) => top.submenu?.items ?? [])
+            .find((candidate) => candidate.label === 'Paste and Match Style')
+          if (!item) throw new Error('Missing Docs paste menu item')
+          item.click(undefined, BrowserWindow.getFocusedWindow(), {})
+        })
+      await paste()
+      await expect(body).toContainText('- second')
+      expect(
+        await doc.evaluate(() => {
+          const ed = (window as unknown as AidocsWindow).__aidocs!.editor as Editor
+          return ed
+            .getJSON()
+            .content?.map((n) => [
+              n.type,
+              n.content?.at(-1)?.text,
+              n.content?.at(-1)?.marks?.map((m) => m.type),
+            ])
+        }),
+      ).toEqual([
+        ['docParagraph', '# Heading', ['bold']],
+        ['docParagraph', '- first', ['bold']],
+        ['docParagraph', '- second', ['bold']],
+      ])
+      await doc.evaluate(() => {
+        const input = document.createElement('textarea')
+        input.setAttribute('aria-label', 'Paste target')
+        document.body.append(input)
+        input.focus()
+      })
+      await paste()
+      await expect(doc.getByRole('textbox', { name: 'Paste target' })).toHaveValue(text)
+      await body.click()
+      await doc.evaluate((value) => {
+        const ed = (window as unknown as AidocsWindow).__aidocs!.editor as Editor
+        ed.commands.clearContent()
+        const data = new DataTransfer()
+        data.setData('text/plain', value)
+        ed.view.dom.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+        )
+      }, text)
+      await expect(body.getByRole('heading', { name: 'Heading' })).toBeVisible()
+    } finally {
+      await closeAndSaveVideo(launched)
+    }
+  })
+
   test('menu modes paste the clipboard in the chosen mode', async () => {
     test.setTimeout(120_000)
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'docs-paste-split' })
