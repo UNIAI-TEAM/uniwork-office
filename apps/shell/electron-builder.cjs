@@ -400,6 +400,16 @@ function ensureThirdPartyNotices() {
   }
 }
 
+// Let dpkg/rpm own Dolphin's templates so upgrades and uninstalls use the package manifest.
+const kdeTemplates = Object.entries({
+  docx: 'Document',
+  xlsx: 'Spreadsheet',
+  pptx: 'Presentation',
+}).map(
+  ([ext, label]) =>
+    `${join(__dirname, 'build/shell-new', 'blank.' + ext)}=/usr/share/templates/UniWork ${label}.${ext}`,
+)
+
 /** @type {import('electron-builder').Configuration} */
 const config = {
   appId: 'com.uniwork.office',
@@ -937,6 +947,7 @@ const config = {
   // name as an unrelated install, breaking upgrades. Without it, fpm receives
   // productName "UniWork Office" and only happens to downcase it.
   deb: {
+    fpm: kdeTemplates,
     artifactName: 'UniWork-Office_${version}_${arch}.deb',
     packageName: 'uniwork-office',
     // These replace electron-builder's default scripts entirely, so they also
@@ -968,7 +979,7 @@ const config = {
     // with a file conflict against the other app (genoffice#1145). The links exist only
     // to locate detached debuginfo, which this package does not ship, so turn
     // them off. rpm-level `fpm` (not linux-level) keeps it away from the deb.
-    fpm: ['--rpm-rpmbuild-define=_build_id_links none'],
+    fpm: ['--rpm-rpmbuild-define=_build_id_links none', ...kdeTemplates],
   },
   nsis: {
     oneClick: false,

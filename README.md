@@ -77,6 +77,8 @@ npm run dist:win      # Windows NSIS (from Windows or with a Windows sidecar)
 npm run dist:linux    # AppImage / deb / rpm
 ```
 
+On KDE Plasma, installing the DEB or RPM adds blank UniWork Document, Spreadsheet and Presentation files to Dolphin’s **Create New** menu.
+
 In-app auto-update reads the feed `UNIWORK_UPDATE_URL` names at packaging time: the release workflow points dev / beta builds at this repository's GitHub releases (Windows and the Linux AppImage; the unsigned mac app uses the download page at https://uniworkos.com/office). Without it auto-update stays disabled. The app has no usage-statistics component (see [PRIVACY.md](PRIVACY.md)).
 
 ## Scope notes
