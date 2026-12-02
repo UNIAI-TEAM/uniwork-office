@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
@@ -15,7 +15,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
  */
 
 interface AidocsWindow {
-  __aidocs?: { editor?: unknown }
+  __aidocs?: { editor?: unknown; save: () => Promise<boolean> }
 }
 
 const PAGE_WIDTH_TWIPS = 12240
@@ -145,6 +145,32 @@ test.describe('docs ruler indent and margin handles', () => {
       expect(cellLeft).toBeGreaterThan(2160 + 4000)
       await first.click({ position: { x: 20, y: 8 } })
       await expect(page.locator('.ruler-margin-handle')).toHaveCount(2)
+
+      const bar = page.locator('.vruler-bar')
+      const topMargin = marker('Top Margin')
+      const bottomMargin = marker('Bottom Margin')
+      await topMargin.press('ArrowDown')
+      await expect(topMargin).toHaveAttribute('aria-valuenow', '1530')
+      const topBefore = (await ruler.boundingBox())!.y
+      const sideBefore = (await bar.boundingBox())!.y
+      const scroller = page.locator('.editor-scroll').first()
+      await scroller.evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+      })
+      await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      await expect.poll(async () => (await ruler.boundingBox())!.y).toBe(topBefore)
+      expect((await bar.boundingBox())!.y).toBe(sideBefore)
+      await bottomMargin.press('Shift+ArrowUp')
+      await expect(bottomMargin).toHaveAttribute('aria-valuenow', '2160')
+      expect(await page.evaluate(() => (window as unknown as AidocsWindow).__aidocs!.save())).toBe(
+        true,
+      )
+      const zip = await JSZip.loadAsync(readFileSync(docPath))
+      const xml = await zip.file('word/document.xml')!.async('string')
+      const margins = xml.match(/<w:pgMar\b[^>]*>/)?.[0]
+      expect(margins).toContain('w:top="1530"')
+      expect(margins).toContain('w:bottom="2160"')
+      expect(margins).toContain('w:left="2160"')
     } finally {
       await closeAndSaveVideo(launched, 'docs-ruler-indent')
     }
