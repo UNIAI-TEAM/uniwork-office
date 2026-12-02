@@ -487,7 +487,7 @@ import type { CompareEntry } from './editor/compare'
 import { collectHeadings } from './editor/headings'
 import { updateTocField } from './editor/toc-update'
 import { applyTocPageDisplays, backfillTocPageDom } from './editor/toc-refresh'
-import { setSelectionAlign } from './editor/direction'
+import { alignSelectionOrTable } from './editor/direction'
 
 import {
   editorExtensions,
@@ -6790,10 +6790,10 @@ export function App() {
         'small-caps': () => toggleStyle('caps', 'small'),
         'hidden-text': () => onTarget(toggleHiddenText),
         'clear-formatting': () => onTarget((ed) => ed.chain().focus().unsetAllMarks().run()),
-        'align-left': () => onTarget((ed) => setSelectionAlign(ed, 'left')),
-        'align-center': () => onTarget((ed) => setSelectionAlign(ed, 'center')),
-        'align-right': () => onTarget((ed) => setSelectionAlign(ed, 'right')),
-        'align-justify': () => onTarget((ed) => setSelectionAlign(ed, 'justify')),
+        'align-left': () => onTarget((ed) => alignSelectionOrTable(ed, 'left')),
+        'align-center': () => onTarget((ed) => alignSelectionOrTable(ed, 'center')),
+        'align-right': () => onTarget((ed) => alignSelectionOrTable(ed, 'right')),
+        'align-justify': () => onTarget((ed) => alignSelectionOrTable(ed, 'justify')),
         'spacing-1': () => spacing(1),
         'spacing-15': () => spacing(1.5),
         'spacing-2': () => spacing(2),
@@ -6872,7 +6872,7 @@ export function App() {
   useEffect(() => {
     return window.desktop.onMenuCommand((command, payload) => {
       const align = (value: 'left' | 'center' | 'right' | 'justify') =>
-        editor && setSelectionAlign(editor, value)
+        editor && alignSelectionOrTable(editor, value)
       switch (command) {
         case 'new':
           if (
@@ -7008,7 +7008,7 @@ export function App() {
             editor.view.focus()
             const cmd = TABLE_MENU_COMMANDS[command]?.(tableSectionWidthPx)
             if (command === 'table-distribute-rows') distributeRowsEvenly(editor.view)
-            else if (cmd) cmd(editor.state, editor.view.dispatch)
+            else if (cmd) cmd(editor.state, editor.view.dispatch, editor.view)
           }
           break
         // menu accelerators reach the strip / textbox editor that has focus, like the ribbon

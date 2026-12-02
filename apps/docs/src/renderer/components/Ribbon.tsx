@@ -62,7 +62,12 @@ import {
 } from '@genoffice/ui'
 import { HIGHLIGHT_CSS } from '../editor/extensions'
 import { applyCase, type CaseMode } from '../editor/case-transform'
-import { isRtlUiLang, setParagraphDirection, setSelectionAlign } from '../editor/direction'
+import {
+  alignSelectionOrTable,
+  isRtlUiLang,
+  setParagraphDirection,
+  setSelectionAlign,
+} from '../editor/direction'
 import {
   bringForward,
   bringToFront,
@@ -1469,7 +1474,7 @@ function RibbonInner({
     if (!canEdit) return
     editor.view.focus()
     enterSelectedTable(editor.state, editor.view.dispatch)
-    command(editor.state, editor.view.dispatch)
+    command(editor.state, editor.view.dispatch, editor.view)
   }
 
   // ---- Table borders / vertical alignment / row height & column width ----
@@ -4496,7 +4501,7 @@ function RibbonInner({
                       t('ribbonAlignLeftTip', { keys: shortcutHint('align-left') }),
                       'align-left',
                     )}
-                    onClick={() => setSelectionAlign(ed, 'left')}
+                    onClick={() => alignSelectionOrTable(ed, 'left')}
                   >
                     <IconAlignLeft />
                   </button>
@@ -4508,7 +4513,7 @@ function RibbonInner({
                       t('ribbonAlignCenterTip', { keys: shortcutHint('align-center') }),
                       'align-center',
                     )}
-                    onClick={() => setSelectionAlign(ed, 'center')}
+                    onClick={() => alignSelectionOrTable(ed, 'center')}
                   >
                     <IconAlignCenter />
                   </button>
@@ -4520,7 +4525,7 @@ function RibbonInner({
                       t('ribbonAlignRightTip', { keys: shortcutHint('align-right') }),
                       'align-right',
                     )}
-                    onClick={() => setSelectionAlign(ed, 'right')}
+                    onClick={() => alignSelectionOrTable(ed, 'right')}
                   >
                     <IconAlignRight />
                   </button>
@@ -4532,7 +4537,7 @@ function RibbonInner({
                       t('ribbonJustifyTip', { keys: shortcutHint('align-justify') }),
                       'align-justify',
                     )}
-                    onClick={() => setSelectionAlign(ed, 'justify')}
+                    onClick={() => alignSelectionOrTable(ed, 'justify')}
                   >
                     <IconAlignJustify />
                   </button>

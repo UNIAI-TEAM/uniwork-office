@@ -1051,6 +1051,7 @@ export function tableStructureSignature(table: PmNode): string {
     widthPct: table.attrs?.widthPct ?? null,
     autoFit: table.attrs?.tblAutoFit ?? null,
     autoFitEdited: table.attrs?.tblAutoFitEdited ?? false,
+    editedIndent: table.attrs?.tblIndentEdited ? (table.attrs.indentTwips ?? 0) : null,
     cellMar: table.attrs?.cellMar ?? null,
     cellMarEdited: table.attrs?.cellMarEdited ?? false,
     tblStyle: table.attrs?.tblStyleId ?? null,
@@ -1529,6 +1530,9 @@ export function pmTableToModel(table: PmNode): TableModel {
     ...(table.attrs?.tblAlign ? { align: table.attrs.tblAlign as TableModel['align'] } : {}),
     ...(tablePropsEdited('tblAutoFitEdited')
       ? { autoFit: table.attrs?.tblAutoFit as NonNullable<TableModel['autoFit']> }
+      : {}),
+    ...(tablePropsEdited('tblIndentEdited') && !isNew
+      ? { indentTwips: Number(table.attrs?.indentTwips) || 0 }
       : {}),
     ...(tablePropsEdited('cellMarEdited') && table.attrs?.cellMar
       ? { cellMarTwips: table.attrs.cellMar as NonNullable<TableModel['cellMarTwips']> }
