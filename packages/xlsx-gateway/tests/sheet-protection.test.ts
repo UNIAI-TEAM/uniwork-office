@@ -37,9 +37,11 @@ describe('SHA-512 sheet password hash', () => {
     const hashed = await hashSheetPassword('secret', NaN, salt)
     if ('legacy' in hashed) throw new Error('expected a hashed password')
     expect(hashed.spinCount).toBe(DEFAULT_SPIN_COUNT)
-    expect(Number.isInteger(hashed.spinCount)).toBe(true)
-    expect(await verifySheetPassword('secret', hashed)).toBe(true)
-  })
+    // Independent SHA-512 vector: UTF-16LE password, the salt above and 100,000 LE32 rounds.
+    expect(hashed.hashValue).toBe(
+      'TkNTEbipuwOUhzhdkSLjhZwTUR1aB1advdUBxl/fncVu8/zy6uikttShkSpOtwjTIHz5H+Q7tiXZAceSApLvFg==',
+    )
+  }, 60_000)
 
   it('fails closed when a stored spin count is not finite', async () => {
     const hashed = await hashSheetPassword('secret', 10, new Uint8Array(16).fill(7))
