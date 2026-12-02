@@ -18,16 +18,17 @@ import { useI18n, type StringKey } from '../i18n/locale'
 import { shortcutAria, shortcutHint } from '../shortcuts'
 import { useModalKeys } from './modal-keys'
 import {
+  IconBlankPage,
   IconBook,
   IconCaret,
   IconClose,
   IconComment,
-  IconDoc,
+  IconCoverPage,
   IconEquation,
   IconFooter,
   IconHeader,
   IconLink,
-  IconPageBreak,
+  IconInsertPageBreak,
   IconPageNumber,
   IconChart,
   IconPicture,
@@ -739,7 +740,7 @@ export function InsertTab({
               onClick={() => toggleDropdown(setDropdown, 'cover')}
             >
               <span className="rb-big-icon">
-                <IconDoc size={BIG} />
+                <IconCoverPage size={BIG} />
                 <IconCaret />
               </span>
               <span>{t('ribbonCoverPage')}</span>
@@ -780,7 +781,7 @@ export function InsertTab({
             onClick={() => insertBlankPageAt(editor)}
           >
             <span className="rb-big-icon">
-              <IconDoc size={BIG} />
+              <IconBlankPage size={BIG} />
             </span>
             <span>{t('ribbonBlankPage')}</span>
           </button>
@@ -792,7 +793,7 @@ export function InsertTab({
             onClick={() => insertPageBreakAt(editor)}
           >
             <span className="rb-big-icon">
-              <IconPageBreak size={BIG} />
+              <IconInsertPageBreak size={BIG} />
             </span>
             <span>{t('ribbonPageBreak')}</span>
           </button>
