@@ -2218,7 +2218,7 @@ function Ribbon({
   readonly onRefreshPivot: () => string | null
   readonly onIsSelectionInPivot: () => boolean
 }): React.JSX.Element {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [fontColor, setFontColor] = useState('#C00000')
   const [fillColor, setFillColor] = useState('#FFF2CC')
   const [borderColor, setBorderColor] = useState('#000000')
@@ -3736,7 +3736,8 @@ function Ribbon({
   const fontSizes = [9, 10, 11, 12, 14, 16, 18, 22, 26]
   const echoFamily = selectionFormat?.fontFamily ?? 'Aptos'
   const echoSize = selectionFormat?.fontSize ?? 11
-  const fontGroups = fontFamilyGroups(systemFontFamilies, echoFamily)
+  const fontGroups = fontFamilyGroups(lang, systemFontFamilies, echoFamily)
+  const singleUnderline = !!selectionFormat?.underline && !selectionFormat.doubleUnderline
   const familyOptions = [
     ...fontGroups.common.map((family) => ({ value: family, label: family })),
     ...fontGroups.system.map((family, index) => ({
@@ -3936,7 +3937,9 @@ function Ribbon({
             </button>
             <button
               data-tip={t('appUnderline')}
-              className={selectionFormat?.underline ? 'is-active' : ''}
+              aria-label={t('appUnderline')}
+              aria-pressed={singleUnderline}
+              className={singleUnderline ? 'is-active' : ''}
               aria-keyshortcuts={sheetsAria('sheets-65', SHORTCUT_TARGET) || undefined}
               onClick={() => onCommand('underline')}
             >
@@ -3944,6 +3947,9 @@ function Ribbon({
             </button>
             <button
               data-tip={t('appDoubleUnderline')}
+              aria-label={t('appDoubleUnderline')}
+              aria-pressed={!!selectionFormat?.doubleUnderline}
+              className={selectionFormat?.doubleUnderline ? 'is-active' : ''}
               onClick={() => onCommand('underline:double')}
             >
               <u style={{ textDecorationStyle: 'double' }}>D</u>

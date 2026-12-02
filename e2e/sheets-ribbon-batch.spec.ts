@@ -1,19 +1,14 @@
 import { test, expect } from '@playwright/test'
 import { execSync } from 'node:child_process'
-import { copyFile, mkdtemp } from 'node:fs/promises'
+import { copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
+import type { FUniver } from '@univerjs/core/facade'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+import { waitForWorkbook } from './fixtures/sheets-grid'
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
-
-async function waitForWorkbook(page: Page): Promise<void> {
-  await page.waitForFunction(() => document.body.textContent?.includes('Sheet1'), null, {
-    timeout: 30_000,
-  })
-  await page.waitForTimeout(1_500)
-}
 
 /** center of cell A1: right of the ~46px row header, below the ~24px column header */
 async function gridOrigin(page: Page): Promise<{ x: number; y: number }> {
@@ -33,6 +28,92 @@ function sheetXml(workbookPath: string): string {
 }
 
 test.describe('sheets: ribbon batch-1 features', () => {
+  test('the font pickers share candidates and the toolbar follows the selected underline', async () => {
+    const scratch = await mkdtemp(join(tmpdir(), 'office-sheets-font-'))
+    const workbook = join(scratch, 'font-styles.xlsx')
+    await copyFile(FIXTURE, workbook)
+    const launched = await launchShell({
+      onboardingSeen: true,
+      videoDir: 'sheets-font-styles',
+      openFile: workbook,
+      env: { GENOFFICE_DEBUG_HOOKS: '1' },
+    })
+    try {
+      const page = await waitForPageWithUrl(launched.app, '://sheets/')
+      await waitForWorkbook(page)
+      // A successful, nonempty enumeration that lacks the candidate: distinct from permission denied.
+      await page.evaluate(() => {
+        Object.defineProperty(window, 'queryLocalFonts', {
+          configurable: true,
+          value: async () => [{ family: 'Arial' }, { family: 'Fixture Local Font' }],
+        })
+      })
+      const font = page.getByRole('button', { name: 'Font family', exact: true })
+      await font.click()
+      const options = page.getByRole('listbox', { name: 'Font family' }).getByRole('option')
+      await expect(options.filter({ hasText: 'Fixture Local Font' })).toHaveCount(1)
+      const names = (await options.allTextContents()).map((name) => name.trim())
+      expect(names).toContain('宋体')
+      await font.click()
+      const origin = await gridOrigin(page)
+      await page.mouse.click(origin.x + 30, origin.y + 11)
+      await page.keyboard.press('Control+1')
+      const dialog = page.locator('.format-cells-dialog')
+      await dialog
+        .locator('.dialog-tabs')
+        .getByRole('button', { name: 'Font', exact: true })
+        .click()
+      await dialog
+        .locator('.dialog-body')
+        .getByRole('button', { name: 'Font', exact: true })
+        .click()
+      const dialogNames = await page
+        .getByRole('listbox')
+        .getByRole('option')
+        .evaluateAll((items) => items.map((el) => el.getAttribute('aria-label')))
+      expect(dialogNames.slice(1)).toEqual(names)
+      await page.keyboard.press('Escape')
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+
+      const single = page.getByRole('button', { name: 'Underline', exact: true })
+      const double = page.getByRole('button', { name: 'Double underline', exact: true })
+      const select = async (a1: string) => {
+        const point = await page.evaluate((ref) => {
+          const { univerAPI } = (window as unknown as { __genofficeDebug: { univerAPI: FUniver } })
+            .__genofficeDebug
+          const cell = univerAPI.getActiveWorkbook()!.getActiveSheet()!.getRange(ref).getCellRect()
+          const canvas = [...document.querySelectorAll('canvas')]
+            .map((el) => el.getBoundingClientRect())
+            .find((rect) => rect.width > 500 && rect.height > 300)!
+          return { x: canvas.x + cell.x + cell.width / 2, y: canvas.y + cell.y + cell.height / 2 }
+        }, a1)
+        await page.mouse.click(point.x, point.y)
+        await expect(page.locator('[data-u-comp="defined-name"] input')).toHaveValue(a1)
+      }
+      const expectStyle = async (s: boolean, d: boolean) => {
+        await expect(single).toHaveAttribute('aria-pressed', String(s))
+        await expect(double).toHaveAttribute('aria-pressed', String(d))
+        await expect.poll(() => single.evaluate((el) => el.classList.contains('is-active'))).toBe(s)
+        await expect.poll(() => double.evaluate((el) => el.classList.contains('is-active'))).toBe(d)
+      }
+      await select('A1')
+      await single.click()
+      await expectStyle(true, false)
+      await select('B1')
+      await double.click()
+      await expectStyle(false, true)
+      await select('A1')
+      await expectStyle(true, false)
+      await select('B1')
+      await expectStyle(false, true)
+      await double.click()
+      await expectStyle(false, false)
+    } finally {
+      await closeAndSaveVideo(launched, 'sheets-font-styles')
+      await rm(scratch, { recursive: true, force: true })
+    }
+  })
+
   test('headings toggle, zoom to selection, names, watch window, calc options', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'genoffice-ribbon-e2e-'))
     const workbook = join(scratch, 'ribbon-batch.xlsx')

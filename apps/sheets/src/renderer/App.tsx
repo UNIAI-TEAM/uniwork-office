@@ -113,6 +113,7 @@ import {
   type Workbook,
 } from '@univerjs/core'
 import { FormulaExecutedStateType } from '@univerjs/engine-formula'
+import { SetSelectionsOperation } from '@univerjs/sheets'
 import { FindReplaceController, IFindReplaceService } from '@univerjs/find-replace'
 import { ILayoutService } from '@univerjs/ui'
 import { UniverSheetsConditionalFormattingPreset } from '@univerjs/preset-sheets-conditional-formatting'
@@ -4025,12 +4026,13 @@ export function App({
         clearVisualSelection()
       },
     )
-    // Style edits (ribbon, dialog, undo/redo, AI apply) all land as these
-    // mutations; re-reading the selection keeps the ribbon echo current.
+    // Some grid selections only emit the operation, not the facade's SelectionChanged.
+    // The same frame-coalesced read also covers style edits, undo/redo and AI edits.
     const formatEchoDisposable = runtime.univerAPI.addEvent(
       runtime.univerAPI.Event.CommandExecuted,
       ({ id }) => {
         if (
+          id === SetSelectionsOperation.id ||
           id === SET_RANGE_VALUES_MUTATION ||
           id === SET_NUMFMT_MUTATION ||
           id === REMOVE_NUMFMT_MUTATION

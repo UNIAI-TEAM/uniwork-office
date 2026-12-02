@@ -140,7 +140,7 @@ export function FormatCellsDialog({
   /// Ctrl+Shift+F opens the dialog on its Font tab (Excel)
   readonly initialTab?: Tab
 }): React.JSX.Element {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [tab, setTab] = useState<Tab>(initialTab)
   // The selection format at open time is the change baseline; the live echo
   // must not move it while the dialog is up.
@@ -170,7 +170,7 @@ export function FormatCellsDialog({
   const { families: systemFontFamilies, load: loadSystemFonts } = useSystemFontFamilies()
   // the dialog opens from a click, so activation is still live here
   useEffect(() => loadSystemFonts(), [loadSystemFonts])
-  const fontGroups = fontFamilyGroups(systemFontFamilies, draft.family)
+  const fontGroups = fontFamilyGroups(lang, systemFontFamilies, draft.family)
   const sizeOptions =
     !draft.size || FONT_SIZES.includes(draft.size)
       ? FONT_SIZES
@@ -426,17 +426,15 @@ export function FormatCellsDialog({
             <div className="dialog-grid">
               <label>
                 {t('dlgFcFont')}
-                {/* optgroups flattened in order: common families, then system ones
-                    (deduped — the echoed family may appear in both groups) */}
                 <Dropdown
                   ariaLabel={t('dlgFcFont')}
                   value={draft.family}
                   options={[
                     { value: '', label: t('dlgFcUnchanged') },
-                    ...[
-                      ...fontGroups.common,
-                      ...fontGroups.system.filter((f) => !fontGroups.common.includes(f)),
-                    ].map((f) => ({ value: f, label: f })),
+                    ...[...fontGroups.common, ...fontGroups.system].map((f) => ({
+                      value: f,
+                      label: f,
+                    })),
                   ]}
                   onPick={(v) => set('family', v)}
                 />
