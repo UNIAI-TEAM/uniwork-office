@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { execSync } from 'node:child_process'
-import { copyFile, mkdtemp } from 'node:fs/promises'
+import { copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -44,6 +44,49 @@ function sheetXml(workbookPath: string): string {
 }
 
 test.describe('sheets: edit and save an external workbook', () => {
+  test('a local comment stays open with its text after Save reopens the workbook', async () => {
+    const scratch = await mkdtemp(join(tmpdir(), 'sheets-comment-save-'))
+    const workbook = join(scratch, 'comments.xlsx')
+    await copyFile(FIXTURE, workbook)
+    const opened = await launchShell({
+      onboardingSeen: true,
+      openFile: workbook,
+      videoDir: 'sheets-comment-save',
+      env: { GENOFFICE_DEBUG_HOOKS: '1' },
+    })
+    try {
+      const page = await waitForPageWithUrl(opened.app, '://sheets/')
+      await waitForWorkbook(page)
+      const prev = await page.evaluateHandle(
+        () => (window as unknown as Record<string, unknown>).__genofficeDebug,
+      )
+      await page.getByRole('button', { name: 'Review', exact: true }).click()
+      await page
+        .getByRole('button', { name: /New Comment/i })
+        .first()
+        .click()
+      const pane = page.locator('.threaded-comments-pane')
+      await pane.locator('textarea').fill('Check the invoice total.')
+      await pane.getByRole('button', { name: 'Post', exact: true }).click()
+      await expect(pane.locator('.tc-text')).toHaveText('Check the invoice total.')
+      await opened.app.evaluate(({ webContents }) => {
+        webContents
+          .getAllWebContents()
+          .find((w) => w.getURL().includes('://sheets/'))!
+          .send('menu:action', 'save')
+      })
+      // The renderer installs a fresh debug object for each workbook session.
+      await page.waitForFunction(
+        (before) => (window as unknown as Record<string, unknown>).__genofficeDebug !== before,
+        prev,
+      )
+      await expect(pane.locator('.tc-text')).toHaveText('Check the invoice total.')
+    } finally {
+      await closeAndSaveVideo(opened, 'sheets-comment-save')
+      await rm(scratch, { recursive: true, force: true })
+    }
+  })
+
   test('cell edit round-trips through save and reopen', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'genoffice-sheets-e2e-'))
     const workbook = join(scratch, 'edit-save.xlsx')

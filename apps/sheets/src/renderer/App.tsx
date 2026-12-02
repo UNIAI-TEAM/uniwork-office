@@ -5355,8 +5355,8 @@ export function App({
     threadStore.load(selected)
     if (previousSheetNames) serverAnchorStore.rebase(previousSheetNames, selected.sheets)
     else serverAnchorStore.reset()
-    // the server comment panel stays open through the reopen a Save does
-    if (!(previousSheetNames && serverComments.handle)) threadPane.close()
+    // A save reopens the same workbook, including any open local or server comment.
+    if (!opts?.continueChat) threadPane.close()
     applyDefinedNames(univerRef.current, selected, state)
     const runtime = univerRef.current
     if (runtime) {

@@ -40,6 +40,12 @@ describe('reopen keeps threaded comments (F2)', () => {
     expect(parseWorksheetComment(THREADED)).toEqual(THREADED)
   })
 
+  it('preserves the image handle of a picture note when the workbook reopens', () => {
+    const note = { row: 3, column: 1, author: 'Ann', text: 'Receipt', image: { id: 'media-2' } }
+    expect(parseWorksheetComment(note)).toEqual(note)
+    expect(() => parseWorksheetComment({ ...note, image: { id: 42 } })).toThrow()
+  })
+
   it('a legacy note stays a note (no thread key)', () => {
     const note = { row: 0, column: 0, author: 'Ann', text: 'plain' }
     const parsed = parseWorksheetComment(note)
