@@ -5090,7 +5090,7 @@ export const strings = {
     insertImage: 'Inserir imagem',
     insertImageHint: 'Escolha uma imagem e clique na página para posicioná-la',
     editImage: 'Editar imagens',
-    editImageHint: 'Clique numa imagem da página: arraste para mover, cantos para redimensionar',
+    editImageHint: 'Clique em uma imagem da página: arraste para mover, cantos para redimensionar',
     imagePlaceHint: 'Clique na página para posicionar a imagem',
     imageLayerAbove: 'Trazer para frente do texto',
     imageLayerBelow: 'Enviar para trás do texto',

@@ -53,7 +53,7 @@ export const pt = {
   drawCaret: 'Inserção',
   compare: 'Comparar',
   comparePick: 'Comparar com outro PDF…',
-  compareNeedsSaved: 'Guarde o documento antes de comparar',
+  compareNeedsSaved: 'Salve o documento antes de comparar',
   compareSwap: 'Trocar antigo e novo',
   compareIdentical: 'Ambos os documentos têm o mesmo texto',
   compareDiffPages: '{count} páginas diferem',
