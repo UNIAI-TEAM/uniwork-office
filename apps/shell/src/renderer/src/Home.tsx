@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type {
   DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -27,6 +27,7 @@ import { markText } from '../../shared/text-marks'
 import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
 import { useDismissablePopover } from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
+import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
 import { fileCountLabel } from './counts'
 import { isDragClaimed } from './drag-claim'
 import type { SortSpec } from './doclist/columns'
@@ -123,16 +124,6 @@ const DRAG_PATHS_MIME = 'application/x-genoffice-paths'
 const DRAG_EXPAND_DELAY_MS = 600
 /** expanded folders survive a home reload; the selection is per session */
 const TREE_STATE_KEY = 'home.folderTree'
-
-/**
- * Width of the viewport that `position: fixed` elements anchor to. The layout
- * engine owns this coordinate system, so documentElement's client rect is the
- * value to compute menu offsets from; window.innerWidth can disagree on scaled
- * Linux desktops, which pushed row menus past the window's left edge (#1946).
- */
-function fixedViewportWidth(): number {
-  return document.documentElement.clientWidth
-}
 
 function FolderIcon({ size = 16, open = false }: { size?: number; open?: boolean }) {
   return (
@@ -1570,15 +1561,18 @@ export function Home() {
   } = useFolderListings()
   // open folder menu: path + fixed-position anchor (viewport coords), so the
   // popup can escape the scrollable tree without the tree losing overflow-y
-  const [folderMenu, setFolderMenu] = useState<{
-    path: string
-    where: 'tree' | 'table'
-    top: number
-    right: number
-  } | null>(null)
-  const menuOpenAt = (where: 'tree' | 'table', path: string) =>
-    folderMenu?.where === where && folderMenu.path === path
+  const [folderMenu, setFolderMenu] = useState<(MenuAnchor & { path: string }) | null>(null)
   const folderMenuWrapRef = useRef<HTMLDivElement>(null)
+  const folderPopupRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!folderMenu) return
+    const place = () => {
+      if (folderPopupRef.current) placeMenuAt(folderMenu, folderPopupRef.current)
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [folderMenu])
   const [folderRenaming, setFolderRenaming] = useState<{
     path: string
     where: 'tree' | 'table'
@@ -1899,7 +1893,9 @@ export function Home() {
       }
       // a new anchor re-runs this effect, which then measures the row where it now is
       setFolderMenu((menu) =>
-        menu ? { ...menu, top: menu.top + next.dy, right: menu.right - next.dx } : menu,
+        menu
+          ? { ...menu, x: menu.x + next.dx, y: menu.y + next.dy, above: menu.above + next.dy }
+          : menu,
       )
     }
     window.addEventListener('scroll', onScroll, true)
@@ -2441,35 +2437,25 @@ export function Home() {
   const renderFolderMenu = (entry: { path: string; name: string }, rootEntry?: FolderRoot) => (
     <div
       className="folder-menu-wrap"
-      ref={menuOpenAt('tree', entry.path) ? folderMenuWrapRef : undefined}
+      ref={folderMenu?.path === entry.path ? folderMenuWrapRef : undefined}
     >
       <button
         className="folder-more-btn"
         aria-label={t('folderMoreActions', { name: entry.name })}
-        aria-expanded={menuOpenAt('tree', entry.path)}
+        aria-expanded={folderMenu?.path === entry.path}
         onClick={(e) => {
           e.stopPropagation()
-          if (menuOpenAt('tree', entry.path)) {
+          if (folderMenu?.path === entry.path) {
             setFolderMenu(null)
             return
           }
-          const rect = e.currentTarget.getBoundingClientRect()
-          setFolderMenu({
-            path: entry.path,
-            where: 'tree',
-            top: rect.bottom + 4,
-            right: fixedViewportWidth() - rect.right,
-          })
+          setFolderMenu({ path: entry.path, ...buttonMenuAnchor(e.currentTarget) })
         }}
       >
         <MoreDots />
       </button>
-      {folderMenu && menuOpenAt('tree', entry.path) && (
-        <div
-          className="folder-menu"
-          role="menu"
-          style={{ top: folderMenu.top, right: folderMenu.right }}
-        >
+      {folderMenu?.path === entry.path && (
+        <div className="folder-menu" role="menu" ref={folderPopupRef}>
           {editableAt(entry.path) && (
             <button role="menuitem" onClick={() => startCreateFolder(entry.path)}>
               {t('newSubfolder')}
@@ -2586,9 +2572,10 @@ export function Home() {
             e.preventDefault()
             setFolderMenu({
               path: entry.path,
-              where: 'tree',
-              top: e.clientY + 2,
-              right: fixedViewportWidth() - e.clientX,
+              align: 'start',
+              x: e.clientX + 2,
+              y: e.clientY + 2,
+              above: e.clientY - 2,
             })
           }}
           draggable={!isRoot && !isRenaming}
