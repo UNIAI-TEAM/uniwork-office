@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `80d7a5eef`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `b05086796`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -8,14 +8,14 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Snapshot đa module | 0 | 0 | 0 | 12 | 1 | 0 | 13 |
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
-| Excel / Sheets | 4 | 38 | 0 | 1 | 2 | 0 | 45 |
+| Excel / Sheets | 4 | 39 | 0 | 1 | 1 | 0 | 45 |
 | AI / MCP | 0 | 10 | 0 | 1 | 1 | 0 | 12 |
 | Desktop và dùng chung | 2 | 25 | 0 | 2 | 20 | 3 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 22 | 76 | 0 | 1 | 16 | 0 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 30 | 259 | 0 | 26 | 40 | 3 | 358 |
+| Tổng | 30 | 260 | 0 | 26 | 39 | 3 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -358,7 +358,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [b34df79e9](https://github.com/genspark-ai/genoffice/commit/b34df79e9cd4b3941d2fea4e37879576f1e2a6af) | Desktop và dùng chung | Lấy sau | Đã port trên nhánh | `3952a9191` | fix(zip-gate): ignore EOCD signatures inside archive comments (#2999) |
 | [77092aeb5](https://github.com/genspark-ai/genoffice/commit/77092aeb53428d1ff01f2179b4a59061e5aeee14) | PDF | Lấy ngay | Đã port trên nhánh | `4c904a47d` | fix(pdf): deduplicate page indices in extractPagesBytes (#3002) |
 | [e8cb2403d](https://github.com/genspark-ai/genoffice/commit/e8cb2403d9cb95dc3059c9c34e7a6825f3fabc14) | Excel / Sheets | Lấy ngay | Đã port trên nhánh | `a3bc681d2` | fix(xlsx): keep a quoted empty CSV field as a cell (#3003) |
-| [c95c8d122](https://github.com/genspark-ai/genoffice/commit/c95c8d122f0c9a441ea97e1db609b9effd9aaf8f) | Excel / Sheets | Port riêng | Cần xử lý | — | fix(sheets): bump xlsx-engine crates past RUSTSEC advisories (#2893) |
+| [c95c8d122](https://github.com/genspark-ai/genoffice/commit/c95c8d122f0c9a441ea97e1db609b9effd9aaf8f) | Excel / Sheets | Port riêng | Đã port trên nhánh | `b05086796` | fix(sheets): bump xlsx-engine crates past RUSTSEC advisories (#2893) |
 | [be7c63f6d](https://github.com/genspark-ai/genoffice/commit/be7c63f6df781a34a5deae1a6b93ce109b4af4c8) | Excel / Sheets | Lấy sau | Đã port trên nhánh | `2e9a8fa12` | fix(xlsx): fail closed on non-finite sheet-password spin counts (#3005) |
 | [ba9abea25](https://github.com/genspark-ai/genoffice/commit/ba9abea25096e1a581b650b20838a0fdb31d25df) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `3efdf773f` | fix(zip): refuse a non-finite inflate cap (#3007) |
 | [c3c068f92](https://github.com/genspark-ai/genoffice/commit/c3c068f9247e8b3eb3f5db6509adb57c80390b0c) | PowerPoint / Slides | Lấy sau | Đã port trên nhánh | `26a8d8187` | fix(pptx): compare Default extensions literally in hasDefaultFor (#3009) |
