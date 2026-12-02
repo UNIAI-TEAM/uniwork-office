@@ -142,6 +142,7 @@ export {
   overlayDockQuery,
   shouldCloseOnEscape,
   shouldFocusComposer,
+  useMediaMatch,
   useOverlayDock,
   type OverlayDockOptions,
 } from './use-overlay-dock'

@@ -72,7 +72,7 @@ test.describe('home screen', () => {
     try {
       const win = await launched.app.browserWindow(page)
       await win.evaluate((w) => w.setContentSize(1280, 800))
-      const sidebar = page.locator('.home > .sidebar')
+      const sidebar = page.locator('#home-sidebar')
       const handle = page.getByRole('separator', { name: 'Resize panel' })
       const width = () => sidebar.evaluate((el) => el.getBoundingClientRect().width)
       await expect.poll(width).toBe(272)

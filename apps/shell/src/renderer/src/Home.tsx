@@ -25,7 +25,7 @@ import type { IntegrationsApi } from '../../shared/integrations-api'
 import type { UniworkWorkApi } from '../../shared/uniwork-work-api'
 import { markText } from '../../shared/text-marks'
 import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
-import { useDismissablePopover } from '@genoffice/ui'
+import { useDismissablePopover, useMediaMatch } from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
 import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
 import { HomeSidebar } from './HomeSidebar'
@@ -1256,6 +1256,7 @@ export function DropToOpenOverlay(): ReactElement | null {
 // ── Main component ──────────────────────────────────────
 
 export function Home() {
+  const wide = useMediaMatch('(min-width: 1024px)')
   const i18n = useI18n()
   const { t, lang } = i18n
   const areaTabsRef = useRef<HTMLDivElement>(null)
@@ -3561,42 +3562,46 @@ export function Home() {
     setEduMode(false)
   }
 
-  return (
-    <div className="home">
+  const workspaces = uwWsState.workspaces
+  const canPickWorkspace =
+    isSignedIn && !uwWsState.workspaceError && !!activeUwWorkspaceId && !!workspaces?.length
+  const inHeader = wide && canPickWorkspace
+  const identity = (
+    <div className="sidebar-logo">
+      <img className="logo-mark" src={appIcon} alt="" />
+      <span className="logo-text">
+        {canPickWorkspace ? (
+          <select
+            className="home-uw-ws logo-word"
+            aria-label={t('uwPickWorkspace')}
+            value={activeUwWorkspaceId}
+            onChange={(event) => {
+              selectArea('uniwork')
+              selectUniworkWorkspace(event.target.value)
+            }}
+          >
+            <optgroup label={orgName || t('uwPickWorkspace')}>
+              {workspaces.map((ws) => (
+                <option key={ws.id} value={ws.id} title={workspaceLabel(ws, t)}>
+                  {ws.name}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        ) : (
+          <span className="logo-word">UniWork Office</span>
+        )}
+        {/* edition name, like "GitHub Enterprise": a product name, not translated */}
+        <span className="logo-org" title={orgName || undefined}>
+          {orgName || 'Enterprise'}
+        </span>
+      </span>
+    </div>
+  )
+  const panes = (
+    <div className="home-panes">
       <HomeSidebar>
-        <div className="sidebar-logo">
-          <img className="logo-mark" src={appIcon} alt="" />
-          <span className="logo-text">
-            {isSignedIn &&
-            !uwWsState.workspaceError &&
-            activeUwWorkspaceId &&
-            uwWsState.workspaces?.length ? (
-              <select
-                className="home-uw-ws logo-word"
-                aria-label={t('uwPickWorkspace')}
-                value={activeUwWorkspaceId}
-                onChange={(event) => {
-                  selectArea('uniwork')
-                  selectUniworkWorkspace(event.target.value)
-                }}
-              >
-                <optgroup label={orgName || t('uwPickWorkspace')}>
-                  {uwWsState.workspaces.map((ws) => (
-                    <option key={ws.id} value={ws.id} title={workspaceLabel(ws, t)}>
-                      {ws.name}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            ) : (
-              <span className="logo-word">UniWork Office</span>
-            )}
-            {/* edition name, like "GitHub Enterprise": a product name, not translated */}
-            <span className="logo-org" title={orgName || undefined}>
-              {orgName || 'Enterprise'}
-            </span>
-          </span>
-        </div>
+        {!inHeader && identity}
         <nav className="sidebar-nav">
           <button
             className={`nav-item${chatMode && !selectedProjectId && !eduMode ? ' active' : ''}`}
@@ -3967,6 +3972,12 @@ export function Home() {
 
       {offlineToggle.node}
       <DropToOpenOverlay />
+    </div>
+  )
+  return (
+    <div className="home">
+      {inHeader && <header className="home-workspace-bar">{identity}</header>}
+      {panes}
     </div>
   )
 }

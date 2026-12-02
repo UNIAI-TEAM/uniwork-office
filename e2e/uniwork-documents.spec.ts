@@ -299,7 +299,7 @@ async function sendToView(
 
 // ── scenarios ───────────────────────────────────────────────────────────────
 
-test('the workspace picker opens in the sidebar and keyboard input renews an active session', async () => {
+test('the workspace picker follows the web layout and keyboard input renews an active session', async () => {
   const second = { id: 'ws_other', name: 'Research', slug: 'research' }
   const stub = await startUniworkDocumentsStub({ extraWorkspace: second })
   const launched = await launchShell({
@@ -316,8 +316,19 @@ test('the workspace picker opens in the sidebar and keyboard input renews an act
         }, url),
     })
     const shell = launched.page
-    const picker = shell.locator('.sidebar-logo select.home-uw-ws')
+    const shellWindow = await launched.app.browserWindow(shell)
+    await shellWindow.evaluate((win) => win.setContentSize(1280, 800))
+    const picker = shell.getByRole('combobox', { name: 'Workspace', exact: true })
+    const inHeader = shell.locator('header select.home-uw-ws')
+    await expect(inHeader).toBeVisible()
+    await expect(picker).toHaveCount(1)
     await expect(picker).toHaveValue(STUB_WORKSPACE.id)
+    const header = await inHeader.boundingBox()
+    const sidebar = await shell.locator('#home-sidebar').boundingBox()
+    expect(header!.y + header!.height).toBeLessThanOrEqual(sidebar!.y + 1)
+    await shellWindow.evaluate((win) => win.setContentSize(920, 800))
+    await expect(shell.locator('#home-sidebar select.home-uw-ws')).toBeVisible()
+    await expect(inHeader).toHaveCount(0)
     await shell.getByRole('separator', { name: 'Resize panel' }).press('Home')
     await expect
       .poll(() =>
@@ -342,7 +353,6 @@ test('the workspace picker opens in the sidebar and keyboard input renews an act
       .toBe(true)
     // Playwright can open the select via CDP without delivering a native
     // before-input-event. Send the next Tab through the actual Electron window.
-    const shellWindow = await launched.app.browserWindow(shell)
     await shellWindow.evaluate((win) => {
       win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' })
       win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' })
