@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{BufWriter, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -211,13 +211,44 @@ pub fn save_archive(
         write_entry(&mut writer, &addition.name, &addition.content_path)?;
     }
     let target_file = writer.finish()?;
-    target_file.sync_all()?;
+    sync_best_effort(&target_file)?;
 
     let mut saved = ZipArchive::new(File::open(target_path)?)?;
     Ok(SaveArchiveResult {
         before_entries,
         after_entries: manifest_of(&mut saved)?,
     })
+}
+
+/// SMB mounts on macOS answer `F_FULLFSYNC` with ENOTSUP, and some cloud-sync
+/// or network filesystems refuse fsync outright. The bytes are already
+/// written, so a refused flush only weakens power-loss durability and must
+/// not fail the save (mirrors the Node writer's tolerated codes).
+pub(crate) fn sync_best_effort(file: &File) -> io::Result<()> {
+    match file.sync_all() {
+        Err(error) if is_tolerated_sync_error(&error) => Ok(()),
+        result => result,
+    }
+}
+
+// ENOTSUP is `Uncategorized` in std on macOS, so match the errno directly.
+#[cfg(target_os = "macos")]
+const TOLERATED_SYNC_ERRNOS: [i32; 2] = [45, 78]; // ENOTSUP, ENOSYS
+#[cfg(target_os = "linux")]
+const TOLERATED_SYNC_ERRNOS: [i32; 2] = [95, 38]; // EOPNOTSUPP, ENOSYS
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+const TOLERATED_SYNC_ERRNOS: [i32; 0] = [];
+
+fn is_tolerated_sync_error(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::Unsupported
+            | io::ErrorKind::InvalidInput
+            | io::ErrorKind::PermissionDenied
+            | io::ErrorKind::ResourceBusy
+    ) || error
+        .raw_os_error()
+        .is_some_and(|raw| TOLERATED_SYNC_ERRNOS.contains(&raw))
 }
 
 fn write_entry(
@@ -709,4 +740,65 @@ mod tests {
     }
 
     static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+}
+
+#[cfg(test)]
+mod sync_tests {
+    use super::*;
+
+    #[test]
+    fn refused_flushes_are_tolerated() {
+        for kind in [
+            io::ErrorKind::Unsupported,
+            io::ErrorKind::InvalidInput,
+            io::ErrorKind::PermissionDenied,
+            io::ErrorKind::ResourceBusy,
+        ] {
+            assert!(is_tolerated_sync_error(&io::Error::from(kind)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn platform_flush_errors_are_tolerated() {
+        // OS error numbers are platform-specific: Windows error 5 is access
+        // denied, while Unix errno 5 is an I/O failure that must be propagated.
+        #[cfg(unix)]
+        let raw_errors = [22, 1, 13, 16]; // EINVAL, EPERM, EACCES, EBUSY
+        #[cfg(windows)]
+        let raw_errors = [87, 5, 170]; // Invalid parameter, access denied, busy
+        #[cfg(not(any(unix, windows)))]
+        let raw_errors: [i32; 0] = [];
+
+        for raw in raw_errors.into_iter().chain(TOLERATED_SYNC_ERRNOS) {
+            assert!(
+                is_tolerated_sync_error(&io::Error::from_raw_os_error(raw)),
+                "errno {raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn real_write_failures_still_fail() {
+        for kind in [
+            io::ErrorKind::StorageFull,
+            io::ErrorKind::ReadOnlyFilesystem,
+            io::ErrorKind::Other,
+        ] {
+            assert!(!is_tolerated_sync_error(&io::Error::from(kind)), "{kind:?}");
+        }
+
+        #[cfg(unix)]
+        let raw_errors = [5, 28, 30]; // EIO, ENOSPC, EROFS
+        #[cfg(windows)]
+        let raw_errors = [1117, 112, 19]; // I/O device error, disk full, write protected
+        #[cfg(not(any(unix, windows)))]
+        let raw_errors: [i32; 0] = [];
+
+        for raw in raw_errors {
+            assert!(
+                !is_tolerated_sync_error(&io::Error::from_raw_os_error(raw)),
+                "errno {raw}"
+            );
+        }
+    }
 }
