@@ -66,6 +66,43 @@ test.describe('home screen', () => {
     }
   })
 
+  test('the sidebar remembers its dragged width and leaves room for files in a narrow window', async () => {
+    const launched = await launchShell({ onboardingSeen: true, videoDir: 'home-sidebar-width' })
+    const { page } = launched
+    try {
+      const win = await launched.app.browserWindow(page)
+      await win.evaluate((w) => w.setContentSize(1280, 800))
+      const sidebar = page.locator('.home > .sidebar')
+      const handle = page.getByRole('separator', { name: 'Resize panel' })
+      const width = () => sidebar.evaluate((el) => el.getBoundingClientRect().width)
+      await expect.poll(width).toBe(272)
+      await handle.focus()
+      await handle.press('Home')
+      await expect.poll(width).toBe(180)
+      const box = (await handle.boundingBox())!
+      const y = box.y + box.height / 2
+      await page.mouse.move(box.x + box.width / 2, y)
+      await page.mouse.down()
+      await page.mouse.move(430, y, { steps: 10 })
+      await page.mouse.up()
+      await expect.poll(width).toBe(430)
+      await page.reload()
+      await expect.poll(width).toBe(430)
+      await win.evaluate((w) => w.setContentSize(800, 800))
+      await expect
+        .poll(
+          async () =>
+            (await width()) /
+            (await page.locator('.home').evaluate((el) => el.getBoundingClientRect().width)),
+        )
+        .toBeLessThanOrEqual(0.45)
+      await win.evaluate((w) => w.setContentSize(1280, 800))
+      await expect.poll(width).toBe(430)
+    } finally {
+      await closeAndSaveVideo(launched, 'home-sidebar-width')
+    }
+  })
+
   test('the local quick-create tiles wrap and remain inside the grid at both window sizes', async () => {
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'home-quick-create' })
     try {

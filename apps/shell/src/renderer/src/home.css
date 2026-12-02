@@ -153,11 +153,23 @@ body.vib .home {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 272px;
-  min-width: 272px;
   padding: 14px 10px 8px;
   border-right: 1px solid var(--border);
   overflow-y: auto;
+}
+
+.home-sidebar-handle {
+  flex: 0 0 8px;
+  margin-inline: -4px;
+  position: relative;
+  z-index: 2;
+  touch-action: none;
+  cursor: col-resize;
+}
+
+.home-sidebar-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* Every sidebar row (nav, folder tree, projects, dock) shares one metric:
@@ -2774,10 +2786,6 @@ body.vib .home {
 /* PowerPoint-sized minimum window (720px): the fixed 232px sidebar and the
    eight-column file grid no longer fit side by side */
 @media (max-width: 900px) {
-  .sidebar {
-    width: 200px;
-  }
-
   .content {
     padding: 28px 20px 40px;
   }

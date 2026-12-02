@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type {
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  PointerEvent as ReactPointerEvent,
-} from 'react'
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { Lang } from '@genoffice/i18n'
 import {
   CollabComposer,
@@ -32,6 +28,7 @@ import {
   useDiscussionOpen,
   type DiscussionTarget,
 } from './discussion-panel-model'
+import { PanelWidthHandle, usePanelWidth } from './PanelWidthHandle'
 import { useI18n } from './locale'
 import { useUniworkStatuses } from './UniworkChrome'
 
@@ -43,23 +40,6 @@ import { useUniworkStatuses } from './UniworkChrome'
  */
 
 const WIDTH_STORAGE_KEY = 'uw-discussion-width'
-
-function loadWidth(): number {
-  try {
-    const stored = Number(window.localStorage.getItem(WIDTH_STORAGE_KEY))
-    return stored > 0 ? requestedDiscussionWidth(stored) : DISCUSSION_WIDTH_DEFAULT
-  } catch {
-    return DISCUSSION_WIDTH_DEFAULT
-  }
-}
-
-function saveWidth(width: number): void {
-  try {
-    window.localStorage.setItem(WIDTH_STORAGE_KEY, String(width))
-  } catch {
-    // storage can be blocked; the width then lasts for this session only
-  }
-}
 
 /** a reveal whose id is known to be a Discussion post, waiting for the panel body of its document */
 interface PendingReveal {
@@ -161,7 +141,11 @@ export function DiscussionPanel() {
   const uniwork = useUniworkStatuses(tabs)
   const open = useDiscussionOpen()
   // what the person asked for; the window decides how much of it fits (same function as main)
-  const [requested, setRequested] = useState(loadWidth)
+  const [requested, resize] = usePanelWidth(
+    WIDTH_STORAGE_KEY,
+    DISCUSSION_WIDTH_DEFAULT,
+    requestedDiscussionWidth,
+  )
   const [viewport, setViewport] = useState(() => window.innerWidth)
   const [pending, setPending] = useState<PendingReveal | null>(null)
   const bridge = discussionBridge()
@@ -247,33 +231,6 @@ export function DiscussionPanel() {
     close()
   }
 
-  const resize = (next: number) => {
-    const wanted = requestedDiscussionWidth(next)
-    setRequested(wanted)
-    saveWidth(wanted)
-  }
-  const dragRef = useRef<number | null>(null)
-  const onHandleDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    dragRef.current = event.pointerId
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-  }
-  const onHandleMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragRef.current !== event.pointerId) return
-    // the panel hugs the right edge, so its width is the distance from the pointer to that edge
-    resize(viewport - event.clientX)
-  }
-  const onHandleUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragRef.current === event.pointerId) dragRef.current = null
-  }
-  const onHandleKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowLeft') resize(requested + DISCUSSION_WIDTH_STEP)
-    else if (event.key === 'ArrowRight') resize(requested - DISCUSSION_WIDTH_STEP)
-    else if (event.key === 'Home') resize(DISCUSSION_PANEL_LIMITS.min)
-    else if (event.key === 'End') resize(DISCUSSION_PANEL_LIMITS.max)
-    else return
-    event.preventDefault()
-  }
-
   if (!shown) return null
 
   return (
@@ -284,21 +241,17 @@ export function DiscussionPanel() {
       onKeyDown={onKeyDown}
       aria-busy={target ? undefined : true}
     >
-      <div
+      <PanelWidthHandle
         className="uw-discussion-handle"
-        role="separator"
-        aria-orientation="vertical"
-        aria-valuemin={DISCUSSION_PANEL_LIMITS.min}
-        aria-valuemax={DISCUSSION_PANEL_LIMITS.max}
-        aria-valuenow={width}
-        aria-controls={DISCUSSION_PANEL_ID}
-        aria-label={t('discussionResizeLabel')}
-        tabIndex={0}
-        onPointerDown={onHandleDown}
-        onPointerMove={onHandleMove}
-        onPointerUp={onHandleUp}
-        onPointerCancel={onHandleUp}
-        onKeyDown={onHandleKey}
+        controls={DISCUSSION_PANEL_ID}
+        label={t('discussionResizeLabel')}
+        width={width}
+        min={Math.min(width, DISCUSSION_PANEL_LIMITS.min)}
+        max={DISCUSSION_PANEL_LIMITS.max}
+        growsLeft
+        step={DISCUSSION_WIDTH_STEP}
+        widthAt={(x) => viewport - x}
+        onResize={resize}
       />
       <div className="uw-discussion-body">
         {target && bridge && (

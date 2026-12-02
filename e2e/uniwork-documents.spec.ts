@@ -318,6 +318,16 @@ test('the workspace picker opens in the sidebar and keyboard input renews an act
     const shell = launched.page
     const picker = shell.locator('.sidebar-logo select.home-uw-ws')
     await expect(picker).toHaveValue(STUB_WORKSPACE.id)
+    await shell.getByRole('separator', { name: 'Resize panel' }).press('Home')
+    await expect
+      .poll(() =>
+        picker.evaluate((el) => {
+          const box = el.getBoundingClientRect()
+          const side = el.closest('aside')!.getBoundingClientRect()
+          return box.width > 0 && box.left >= side.left && box.right <= side.right
+        }),
+      )
+      .toBe(true)
     await expect(shell.locator('.dh-toolbar select.home-uw-ws')).toHaveCount(0)
     await picker.focus()
     await picker.press('Space')

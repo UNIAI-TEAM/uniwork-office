@@ -28,6 +28,7 @@ import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions
 import { useDismissablePopover } from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
 import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
+import { HomeSidebar } from './HomeSidebar'
 import { fileCountLabel } from './counts'
 import { isDragClaimed } from './drag-claim'
 import type { SortSpec } from './doclist/columns'
@@ -3562,7 +3563,7 @@ export function Home() {
 
   return (
     <div className="home">
-      <aside className="sidebar">
+      <HomeSidebar>
         <div className="sidebar-logo">
           <img className="logo-mark" src={appIcon} alt="" />
           <span className="logo-text">
@@ -3718,7 +3719,7 @@ export function Home() {
         </div>
 
         <SidebarFooter onStatusChange={handleAccountStatus} openRequest={settingsRequest} />
-      </aside>
+      </HomeSidebar>
 
       {selectedProjectId ? (
         renderProjectContent()
