@@ -6160,12 +6160,14 @@ body:has(.dialog-backdrop, .modal-backdrop) .shape-delete-button {
  * system colors inside the popups resolve to their dark variants: the menu
  * item buttons only carry Univer's dark-mode text class, so their labels turn
  * white on the light menu surface and vanish. Track Univer's
- * own dark flag so its popups get the UA scheme matching what they render. */
-.univer-popup {
+ * own dark flag, including the submenu panel portaled outside .univer-popup. */
+.univer-popup,
+[data-u-context-menu-submenu] > :first-child {
   color-scheme: light;
 }
 
-.univer-dark .univer-popup {
+.univer-dark .univer-popup,
+.univer-dark [data-u-context-menu-submenu] > :first-child {
   color-scheme: dark;
 }
 

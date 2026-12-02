@@ -37,6 +37,22 @@ function luminance(rgb: string): number {
   return 0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])
 }
 
+function contrastRatio(a: string, b: string): number {
+  const relative = (rgb: string) => {
+    const [r, g, b] = rgb
+      .match(/[\d.]+/g)!
+      .slice(0, 3)
+      .map((value) => {
+        const channel = Number(value) / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      })
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+  const l1 = relative(a),
+    l2 = relative(b)
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+}
+
 /** minimal single-page PDF, xref offsets computed so pdf.js parses it cleanly */
 function minimalPdf(): Buffer {
   const objects = [
@@ -209,84 +225,75 @@ test.describe('theme visual adoption', () => {
   // `color-scheme` on :root follows the APP theme. With a dark app and the
   // document theme pinned light the UA button text went white, so every
   // context-menu label vanished on the light menu surface.
-  test('sheets context menu stays readable with a dark app and a light document theme', async () => {
-    const launched = await launchShell({
-      onboardingSeen: true,
-      videoDir: 'theme-visual-sheets-menu',
-      settings: { documentTheme: 'light' },
+  for (const [app, doc, system] of [
+    ['light', 'light', 'light'],
+    ['dark', 'light', 'dark'],
+    ['light', 'dark', 'light'],
+    ['dark', 'dark', 'dark'],
+    ['system', 'light', 'dark'],
+    ['system', 'dark', 'light'],
+  ] as const) {
+    test(`sheets context menu: ${app} app / ${doc} document / ${system} system`, async () => {
+      const launched = await launchShell({
+        onboardingSeen: true,
+        videoDir: 'theme-visual-sheets-menu',
+        openFile: join(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx'),
+        settings: { theme: app, documentTheme: doc },
+      })
+      try {
+        const page = await waitForPageWithUrl(launched.app, '://sheets/')
+        await page.emulateMedia({ colorScheme: system })
+        const html = page.locator('html')
+        await expect(html).toHaveAttribute('data-doc-theme', doc)
+        await expect.poll(() => html.getAttribute('data-theme')).toBe(app === 'system' ? null : app)
+        await expect
+          .poll(() => html.evaluate((el) => el.classList.contains('univer-dark')))
+          .toBe(doc === 'dark')
+        await expect(page.getByText('Sheet1', { exact: true }).first()).toBeVisible()
+        const grid = page.locator('canvas').filter({ visible: true })
+        const bounds = () =>
+          grid.evaluateAll((nodes) => {
+            const rect = nodes
+              .map((el) => el.getBoundingClientRect())
+              .find((r) => r.width > 500 && r.height > 300)
+            return rect ? { x: rect.x + 80, y: rect.y + 70 } : null
+          })
+        await expect.poll(bounds).not.toBeNull()
+        const point = (await bounds())!
+        await page.mouse.click(point.x, point.y, { button: 'right' })
+        const insert = page
+          .locator('.univer-popup')
+          .getByRole('button', { name: 'Insert', exact: true })
+        await expect(insert).toBeVisible()
+        const parent = await insert.evaluate((el) => ({
+          ink: getComputedStyle(el).color,
+          bg: getComputedStyle(el.closest('.univer-min-w-52')!).backgroundColor,
+          scheme: getComputedStyle(el).colorScheme,
+        }))
+        expect(parent.scheme).toBe(doc)
+        expect(contrastRatio(parent.ink, parent.bg)).toBeGreaterThanOrEqual(4.5)
+        await insert.hover()
+        const portal = page.locator('[data-u-context-menu-submenu]')
+        await expect(portal.getByRole('button').first()).toBeVisible()
+        const sub = await portal.evaluate((el) => ({
+          outsideMenu: !el.closest('.univer-popup'),
+          bg: getComputedStyle(el.firstElementChild!).backgroundColor,
+          items: [...el.querySelectorAll('button')].map((button) => ({
+            ink: getComputedStyle(button).color,
+            scheme: getComputedStyle(button).colorScheme,
+          })),
+        }))
+        expect(sub.outsideMenu).toBe(true)
+        expect(luminance(sub.bg) > 127).toBe(doc === 'light')
+        for (const item of sub.items) {
+          expect(item.scheme).toBe(doc)
+          expect(contrastRatio(item.ink, sub.bg)).toBeGreaterThanOrEqual(4.5)
+        }
+      } finally {
+        await closeAndSaveVideo(launched, 'theme-visual-sheets-menu')
+      }
     })
-    try {
-      const shellPage = await findShellPage(launched.app)
-      await shellPage
-        .locator('.quick-card')
-        .filter({ has: shellPage.getByText('.xlsx', { exact: true }) })
-        .click()
-      const editorPage = await waitForPageWithUrl(launched.app, '://sheets/')
-      await editorPage.waitForFunction(() => document.body.textContent?.includes('Sheet1'), null, {
-        timeout: 30_000,
-      })
-      await editorPage.waitForTimeout(1_500)
-
-      await setTheme(shellPage, 'dark')
-      await expect
-        .poll(() => editorPage.evaluate(() => document.documentElement.getAttribute('data-theme')))
-        .toBe('dark')
-      // the document theme stays pinned light, so Univer keeps its light palette
-      await expect
-        .poll(() =>
-          editorPage.evaluate(() => document.documentElement.getAttribute('data-doc-theme')),
-        )
-        .toBe('light')
-      expect(
-        await editorPage.evaluate(() => document.documentElement.classList.contains('univer-dark')),
-      ).toBe(false)
-
-      // right-click cell A2 → the Univer cell context menu
-      const grid = await editorPage.evaluate(() => {
-        for (const canvas of document.querySelectorAll('canvas')) {
-          const rect = canvas.getBoundingClientRect()
-          if (rect.width > 500 && rect.height > 300) return { x: rect.x, y: rect.y }
-        }
-        return null
-      })
-      if (!grid) throw new Error('worksheet canvas not found')
-      await editorPage.mouse.click(grid.x + 60, grid.y + 60, { button: 'right' })
-      await expect(editorPage.getByText('Number Format', { exact: true })).toBeVisible({
-        timeout: 10_000,
-      })
-
-      const probe = await editorPage.evaluate(() => {
-        const panels = Array.from(
-          document.querySelectorAll<HTMLElement>('div.univer-min-w-52'),
-        ).filter((el) => {
-          const r = el.getBoundingClientRect()
-          return r.x >= 0 && r.y >= 0 && r.width > 0 && r.height > 0
-        })
-        const panel = panels[0]
-        if (!panel) return null
-        // read the same item the text assertion above targeted
-        const item = Array.from(panel.querySelectorAll('button')).find((b) =>
-          (b.textContent ?? '').includes('Number Format'),
-        )
-        if (!item) return null
-        const label = item.querySelector('span')
-        return {
-          panelBg: getComputedStyle(panel).backgroundColor,
-          labelColor: getComputedStyle(label ?? item).color,
-          labelText: (item.textContent ?? '').trim(),
-        }
-      })
-      expect(probe).not.toBeNull()
-      expect(probe?.labelText.length ?? 0).toBeGreaterThan(0)
-      // the menu surface is light (document theme) …
-      expect(luminance(probe!.panelBg)).toBeGreaterThan(180)
-      // … and the label reads dark ink on it, not the UA dark-scheme white
-      expect(luminance(probe!.labelColor)).toBeLessThan(120)
-      await editorPage.screenshot({ path: screenshotPath('theme-sheets-menu-mixed') })
-    } finally {
-      await closeAndSaveVideo(launched, 'theme-visual-sheets-menu')
-    }
-  })
+  }
 
   test('pdf chrome follows dark theme while the page stays paper-white', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-theme-pdf-'))
