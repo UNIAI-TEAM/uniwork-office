@@ -138,6 +138,7 @@ export {
   patchTableCellTexts,
   patchTextboxHeights,
   patchTextboxParas,
+  textboxParaTexts,
   patchTextboxSizes,
   patchShapeStyles,
   type ShapeStylePatch,
@@ -284,7 +285,9 @@ export {
   applyTrackedChangesXml,
   cleanMoveRangeMarkers,
   countTrackedChangesXml,
+  dropStoryOwnedRecords,
   readPropChangeXml,
+  readTrackedChangeRecords,
   resolvePropChangeXml,
   type PropChangeRecord,
   type RevisionResolution,
@@ -292,6 +295,7 @@ export {
   type RevisionXmlMode,
   type RevisionXmlResult,
   type RevisionXmlType,
+  type TrackedChangeRecord,
 } from './revision-xml'
 export {
   resolveParagraphProps,
