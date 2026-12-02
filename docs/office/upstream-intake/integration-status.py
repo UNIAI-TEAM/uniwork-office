@@ -58,6 +58,7 @@ evidence("089e4f7e4","70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c
 evidence("1daf3ead1","be7c63f6d","Đã kiểm thử số vòng bảo vệ bảng tính; chưa kết luận toàn bộ SHA.")
 evidence("234c277fd","dafa124c1","Bản sửa namespace DOCX đã nằm trên nhánh, chưa phải main.")
 evidence("074dfcc85","6074d3035 0f0a1d3ca ac19c5411 c57dc1a2a","Ported and tested the Hancom import changes only; other modules in this SHA remain under review.")
+evidence("25154d13d","5a840685a 0ac588ffc","Only the external-link fixes and Windows fixture path were ported; the remaining changes in these mixed commits are still open.")
 labels=["Có trên main","Đã port trên nhánh","Khớp cây mã","Đã làm một phần","Cần xử lý"]
 def fork_link(h):
     return "["+h[:9]+"](https://github.com/UNIAI-TEAM/uniwork-office/commit/"+h+")"
