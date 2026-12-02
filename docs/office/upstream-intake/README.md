@@ -1,5 +1,7 @@
 # Sổ quét GenOffice cho UniWork Office
 
+[Chi tiết 13 snapshot đa module](snapshots.md) liệt kê các thư mục liên quan và cho biết từng tệp khớp với bản trước, bản sau hay khác cả hai.
+
 [Bảng tiến độ thực tế của toàn bộ 358 SHA đã chọn](integration-status.md) phân biệt bản đã có trên main, bản nằm trên nhánh cục bộ, bản khớp nội dung tệp và phần còn mở. [Hai commit mới sau mốc quét](2026-12-02-delta.md) được theo dõi riêng. Bảng bên dưới là **quyết định ban đầu** cho toàn bộ 688 SHA.
 
 Ngày 02/12/2026, đã đối chiếu 688 SHA trong [b08e2ebf7..2b3f39634](https://github.com/genspark-ai/genoffice/compare/b08e2ebf7...2b3f39634) với [uniwork-office/main tại cc1341e13](https://github.com/UNIAI-TEAM/uniwork-office/commit/cc1341e13c6c13d0f4acdd386e988332f52392c3). Mỗi SHA xuất hiện đúng một lần trong [sổ quyết định](2026-12-02.jsonl), kể cả commit không có diff. Kết quả thử patch nằm ở `git_result`, khuyến nghị ở `decision`, kết quả thử tích lũy ở `batch_result`. Nhóm là chức năng chính để đếm không trùng, không giới hạn phạm vi ảnh hưởng của patch.

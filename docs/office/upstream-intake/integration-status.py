@@ -57,6 +57,7 @@ evidence("e0148fd6a","f67330314 bcf23a2ab c5c9e9a68","Đã kiểm trên Electron
 evidence("089e4f7e4","70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db 4e22782c8 440af0b4d 2a4b02518 479b54517 ffbd48f68 fc7765394 e4b916331 e634d4cf8 fc3c52640 cb76cf537","Đã ghép engine/CLI DOC hoặc PPT; cần đối chiếu đủ thay đổi của SHA. Desktop giữ luồng riêng.")
 evidence("1daf3ead1","be7c63f6d","Đã kiểm thử số vòng bảo vệ bảng tính; chưa kết luận toàn bộ SHA.")
 evidence("234c277fd","dafa124c1","Bản sửa namespace DOCX đã nằm trên nhánh, chưa phải main.")
+evidence("074dfcc85","6074d3035 0f0a1d3ca ac19c5411 c57dc1a2a","Ported and tested the Hancom import changes only; other modules in this SHA remain under review.")
 labels=["Có trên main","Đã port trên nhánh","Khớp cây mã","Đã làm một phần","Cần xử lý"]
 def fork_link(h):
     return "["+h[:9]+"](https://github.com/UNIAI-TEAM/uniwork-office/commit/"+h+")"
