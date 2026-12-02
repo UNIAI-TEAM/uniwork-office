@@ -66,7 +66,7 @@ import {
 } from '@genoffice/docx-engine'
 import { t } from '../i18n/locale'
 import { symbolFontCovers } from '../font-check'
-import { charScaleEm, textHasComplexScript, wordKerns } from '../line-metrics'
+import { charScaleEm, textHasCjk, textHasComplexScript, wordKerns } from '../line-metrics'
 import { inferredBidi } from './direction'
 import { splitCellBoxGroup } from './protected-render'
 import { inlineMathML } from './equation'
@@ -1554,10 +1554,31 @@ export function pmTableToModel(table: PmNode): TableModel {
   }
 }
 
+/** An inline-block permits a line break on either side. Use letter spacing when
+ * two Word runs form one Latin word so the browser still wraps it as one word. */
+function canScaleRunInline(runs: Run[], index: number): boolean {
+  const run = runs[index]!
+  if (!run.charScalePct || textHasCjk(run.text) || !run.text) return true
+  for (const step of [-1, 1]) {
+    for (let i = index + step; i >= 0 && i < runs.length; i += step) {
+      const other = runs[i]!
+      if (other.math || other.ruby || other.noteRef || (other.image && step < 0)) break
+      const text = symDisplayText(other)
+      if (text) {
+        const edge = step < 0 ? /.$/su.exec(text)![0] : /^./su.exec(text)![0]
+        if (!/[\s\u001e]/.test(edge) && !textHasCjk(edge)) return false
+        break
+      }
+      if (other.image) break
+    }
+  }
+  return true
+}
+
 export function runsToInline(runs: Run[]): PmNode[] {
   const nodes: PmNode[] = []
-  for (const run of runs) {
-    const marks = runMarks(run)
+  for (const [index, run] of runs.entries()) {
+    const marks = runMarks(run, canScaleRunInline(runs, index))
     const atomMarks = marks.length > 0 ? { marks } : {}
     if (run.math) {
       // MathType OLE equations carry a negative w:position on the run only to
@@ -1711,7 +1732,7 @@ function styleXorValue(run: Run, key: 'bold' | 'italic'): boolean | null {
   return eff?.styleXor?.includes(key) ? eff[key] : null
 }
 
-function runMarks(run: Run): PmMark[] {
+function runMarks(run: Run, allowScaleX = true): PmMark[] {
   const marks: PmMark[] = []
   const cs = run.effective?.cs ? run.effective : undefined
   if (run.bold) marks.push({ type: 'bold' })
@@ -1835,7 +1856,12 @@ function runMarks(run: Run): PmMark[] {
     // whitespace-free, undecorated runs get the real glyph compression
     const scaleEm = run.charScalePct ? charScaleEm(run.text, run.charScalePct, run) : 0
     const scaleX =
-      run.charScalePct && !/\s/.test(run.text) && !run.underline && !run.strike && !run.link
+      allowScaleX &&
+      run.charScalePct &&
+      !/\s/.test(run.text) &&
+      !run.underline &&
+      !run.strike &&
+      !run.link
         ? charScaleXAttr(run.text, run.charScalePct, scaleEm)
         : null
     // A run whose rPr carries our element came back from a file this editor
