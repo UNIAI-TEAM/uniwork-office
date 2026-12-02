@@ -207,7 +207,8 @@ export async function mountFrameDiscussion(
     capabilities: session.capabilities ?? {},
     profile: session.profile,
   })
-  if (!access.enabled) return () => {}
+  // the page-only view (init.chrome.pages, UNI-2923) shows the pages alone: no Discussion
+  if (!access.enabled || session.chrome?.pages === 'only') return () => {}
 
   const container = doc.createElement('div')
   container.className = 'uw-disc-root'

@@ -283,12 +283,80 @@ describe('host chrome (UNI-2918)', () => {
     expect(otherCaps).toEqual({ save: true })
   })
 
-  it('each frame offers discussion with its Discussion panel and save where it draws save chrome', () => {
-    expect(frameHostChrome('docs', true)).toEqual(['discussion', 'save'])
-    expect(frameHostChrome('sheets', true)).toEqual(['discussion', 'save'])
-    expect(frameHostChrome('slides', false)).toEqual(['save'])
+  it('each frame offers discussion with its Discussion panel, save and pages where it draws that chrome', () => {
+    expect(frameHostChrome('docs', true)).toEqual(['discussion', 'save', 'pages'])
+    expect(frameHostChrome('sheets', true)).toEqual(['discussion', 'save', 'pages'])
+    expect(frameHostChrome('slides', false)).toEqual(['save', 'pages'])
     expect(frameHostChrome('markdown', true)).toEqual(['discussion'])
     expect(frameHostChrome('html', true)).toEqual(['discussion'])
     expect(frameHostChrome('pdf', false)).toEqual([])
+  })
+})
+
+describe('page-only view (UNI-2923)', () => {
+  const install = (mock: ReturnType<typeof createMockPort>) =>
+    installModuleBridge({
+      module: 'sheets',
+      frameCapabilities: {},
+      client: mock.port,
+      target: {},
+      globals: { sheetsApi: () => ({}) },
+    })
+
+  afterEach(() => document.documentElement.classList.remove('uw-pages-only'))
+
+  it("marks the page with uw-pages-only only for chrome.pages 'only'", async () => {
+    const taken = createMockPort()
+    install(taken)
+    taken.init({ capabilities: { save: true }, chrome: { pages: 'only' }, profile: 'readOnly' })
+    await flush()
+    expect(document.documentElement.classList.contains('uw-pages-only')).toBe(true)
+  })
+
+  it('an old host (no chrome.pages) leaves the page as it was', async () => {
+    const old = createMockPort()
+    install(old)
+    old.init({ capabilities: { save: true }, chrome: { save: 'host' } })
+    await flush()
+    expect(document.documentElement.classList.contains('uw-pages-only')).toBe(false)
+  })
+})
+
+describe('page-only view turns AI off (UNI-2923)', () => {
+  it("ai, uniworkAi and the cloud tools are off for chrome.pages 'only', whatever the grants", async () => {
+    const AI = { uniworkAi: true, webSearch: true, imageSearch: true, imageGeneration: true }
+    const none = {
+      ai: false,
+      uniworkAi: false,
+      webSearch: false,
+      imageSearch: false,
+      imageGeneration: false,
+    }
+    const grants = (g: Record<string, boolean | undefined> | undefined) => ({
+      ai: g?.uniworkAi === true,
+      uniworkAi: g?.uniworkAi === true,
+      webSearch: g?.webSearch === true,
+      imageSearch: g?.imageSearch === true,
+      imageGeneration: g?.imageGeneration === true,
+    })
+
+    const pages = createMockPort()
+    const pagesCaps = createCapabilityObject(none, pages.port, grants)
+    pages.init({ capabilities: AI, chrome: { pages: 'only' }, profile: 'readOnly' })
+
+    const old = createMockPort()
+    const oldCaps = createCapabilityObject(none, old.port, grants)
+    old.init({ capabilities: AI, profile: 'readOnly' })
+
+    await flush()
+    const off = {
+      ai: false,
+      uniworkAi: false,
+      webSearch: false,
+      imageSearch: false,
+      imageGeneration: false,
+    }
+    expect(pagesCaps).toMatchObject(off)
+    expect(oldCaps).toMatchObject({ ai: true, uniworkAi: true, webSearch: true })
   })
 })

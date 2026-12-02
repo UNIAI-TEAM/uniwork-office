@@ -551,7 +551,7 @@ describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI
 
   it('lists the parts, the request and the event', () => {
     expect(PROTOCOL_VERSION).toBe(1)
-    expect(HOST_CHROME_PARTS).toEqual(['discussion', 'save'])
+    expect(HOST_CHROME_PARTS).toEqual(['discussion', 'save', 'pages'])
     expect(HOST_REQUEST_TYPES).toContain('discussion.set')
     expect(FRAME_EVENT_TYPES).toContain('discussion.state')
   })
@@ -570,6 +570,8 @@ describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI
     expect(isInitPayload(init)).toBe(true)
     expect(initEnv({ chrome: { discussion: 'host', save: 'host' } }).ok).toBe(true)
     expect(initEnv({ chrome: {} }).ok).toBe(true)
+    expect(initEnv({ chrome: { pages: 'only' } }).ok).toBe(true)
+    expect(initEnv({ chrome: { pages: 'host' } }).ok).toBe(true)
     // an unknown part or value passes: the frame drops what it did not offer
     expect(initEnv({ chrome: { discussion: 'frame', ribbon: 'host' } }).ok).toBe(true)
     // a malformed chrome is accepted too; the frame ignores it (session.chrome stays unset)

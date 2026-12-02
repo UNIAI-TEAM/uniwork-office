@@ -26,6 +26,7 @@ import {
   DEFAULT_DOCUMENT_LIMITS,
   DEFAULT_OFFICE_MODULE,
   DocsProtocolError,
+  HOST_CHROME_VALUES,
   PROTOCOL_VERSION,
   moduleOf,
   errorFromHttpStatus,
@@ -126,7 +127,7 @@ export interface FrameSession {
   commentsLevel?: CommentsLevel
   /** active document size limits (SIZE-F1): open.limits ?? init.limits ?? DEFAULT_DOCUMENT_LIMITS */
   limits: DocumentSizeLimits
-  /** UI profile from `init.profile` (UNI-1876), if the host sent one */
+  /** UI profile from `init.profile` (UNI-1876), if the host sent one; `chrome.pages` (UNI-2923) sets it too */
   profile?: FrameProfile
   /** the chrome the host draws (UNI-2918): `init.chrome` cut to the parts this frame offered */
   chrome?: HostChrome
@@ -362,14 +363,15 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     else if (hasInitLimits || p.open?.limits !== undefined) next.downloadMaxBytes = limits.max_bytes
     // an unknown (future) or null level is treated as missing: the fallback rules apply
     if (isCommentsLevel(p.commentsLevel)) next.commentsLevel = p.commentsLevel
-    if (p.profile === 'readOnly') next.profile = p.profile
-    // only parts this frame offered, only the value 'host'; anything else is a hint it drops
-    const chrome: HostChrome = {}
+    // only parts this frame offered, only each part's value; anything else is a hint it drops
+    const chrome: Record<string, string> = {}
     for (const part of options.hostChrome ?? []) {
-      if ((p.chrome as Record<string, unknown> | undefined)?.[part] === 'host')
-        chrome[part] = 'host'
+      const value = HOST_CHROME_VALUES[part]
+      if ((p.chrome as Record<string, unknown> | undefined)?.[part] === value) chrome[part] = value
     }
-    if (Object.keys(chrome).length > 0) next.chrome = chrome
+    if (Object.keys(chrome).length > 0) next.chrome = chrome as HostChrome
+    // a page-only view is read-only whatever the grants (UNI-2923): the readOnly profile's seam
+    if (p.profile === 'readOnly' || next.chrome?.pages === 'only') next.profile = 'readOnly'
     // a repeated init (host re-handshake) updates the object callers already hold
     if (session) {
       delete session.open

@@ -262,21 +262,21 @@ mid-session (one retry, else the picture shows as missing, as on open). An absen
 request needs no capability and no version change; an old host answers `unsupported` (or `unknown_type`) and the
 frame keeps the URLs it has and stops asking for the rest of the session.
 
-### Host chrome (`hostChrome` / `chrome`, additive, UNI-2918)
+### Host chrome (`hostChrome` / `chrome`, additive, UNI-2918; `pages`, UNI-2923)
 
 The host page can draw some of the frame's own chrome in its bar, so the page does not show the same control twice.
 The frame offers the parts; the host takes some of them; neither side changes when the other is older.
 
-- `ready.hostChrome?: HostChromePart[]`, `HostChromePart = 'discussion' | 'save'` (`HOST_CHROME_PARTS`): the parts this
-  frame lets the host draw instead. Absent = none. A host ignores a part it does not know (any string passes
-  validation).
-- `init.chrome?: { discussion?: 'host'; save?: 'host' }` (`HostChrome`): the parts the host draws. Send only parts the
-  frame offered (read `ready` in `getInit(ready)`). It is a hint the frame may ignore: the frame keeps only offered
-  parts with the value `'host'` (`session.chrome`) and drops the rest; any value passes validation, and one that is
-  not an object is ignored (no `init` ever fails over it). Absent = the frame draws all of its chrome, exactly as
-  before. The frame draws its chrome from the first `init` of a page load; a repeat `init` does not redraw it (no bar
-  or save button comes back, none goes away), so send the same `chrome` every time (a frame reload starts over with a
-  new `ready`).
+- `ready.hostChrome?: HostChromePart[]`, `HostChromePart = 'discussion' | 'save' | 'pages'` (`HOST_CHROME_PARTS`): the
+  parts this frame lets the host draw instead (`pages`: a view it can show without its chrome). Absent = none. A host
+  ignores a part it does not know (any string passes validation).
+- `init.chrome?: { discussion?: 'host'; save?: 'host'; pages?: 'only' }` (`HostChrome`): the parts the host takes.
+  Send only parts the frame offered (read `ready` in `getInit(ready)`). It is a hint the frame may ignore: the frame
+  keeps only offered parts with their one value (`HOST_CHROME_VALUES`: `'host'`, `'only'` for `pages`;
+  `session.chrome`) and drops the rest; any value passes validation, and one that is not an object is ignored (no
+  `init` ever fails over it). Absent = the frame draws all of its chrome, exactly as before. The frame draws its
+  chrome from the first `init` of a page load; a repeat `init` does not redraw it (no bar or save button comes back,
+  none goes away), so send the same `chrome` every time (a frame reload starts over with a new `ready`).
 - `chrome.discussion: 'host'`: the frame draws no Discussion bar (`.uw-disc-bar`, the 37 px row above the editor). The
   panel stays docked at the inline end of the frame. The frame shows a Discussion only while the effective
   `comments` capability is on (the InitAck has `comments`) in a module that has the panel; a `readOnly` profile keeps
@@ -297,13 +297,29 @@ The frame offers the parts; the host takes some of them; neither side changes wh
 - `chrome.save: 'host'`: Docs, Sheets and Slides draw no save button in the tab row, and Docs no saved / unsaved label
   in the status bar (its "view only" label stays). Ctrl/Cmd+S, File > Save and the save flow (`save`, `dirty`,
   `saved`) are unchanged: the host keeps showing the state from `dirty` / `saved` and asks for a save with `save`.
+- `chrome.pages: 'only'` (UNI-2923): the page-only read view, for a host's quick view beside its own page. Docs, Sheets
+  and Slides offer it. The frame shows the document's pages and their scrollbar, nothing else: no ribbon, no tab row, no
+  status bar, no AI panel or rail (the AI capabilities are off whatever the grants), no Discussion (bar or panel;
+  `discussion.set` answers `unsupported` and no `discussion.state` is sent). It is read-only whatever the grants: the
+  frame applies the `readOnly` profile (`session.profile`), so there is no Save / Save as / Save copy and no edit, and
+  comments are view-only. Per module:
+  - Docs: the pages in print layout (no navigation pane or ruler);
+  - Sheets: the grid with its sheet tabs, which a reader needs to switch sheets (no formula bar);
+  - Slides: the slide alone, in the Reading view that read-only forces, with its previous / next bar (no thumbnail
+    strip).
+  - Readiness: send `pages: 'only'` only when `ready.hostChrome` lists `'pages'`. A frame that does not list it (an
+    older frame, or a module without the view) shows its usual chrome, so a host that needs the page-only view for that
+    frame shows its own fallback (e.g. the frame with its full read-only chrome, after also withholding the edit
+    capabilities and sending `profile: 'readOnly'`). Like the rest of the chrome, the view is drawn from the first
+    `init`; a repeat `init` without it does not bring the chrome back. Granted viewing actions (`download`, `print`,
+    `exportPdf`) stay reachable through their host requests.
 - Readiness: enable the host's Discussion toggle only after the first `discussion.state`. The frame sends it once its
   panel exists (on mount, `count` `-1` until the first list), and from then on answers `discussion.set`. A
   `discussion.set` sent before that may get `unsupported`, which means "not ready yet, or no Discussion"; a frame that
   never sends `discussion.state` shows no Discussion for this host. After a frame reload (a new handshake, new
   `instanceId`), disable the toggle again until the new instance's first `discussion.state`.
-- Without `chrome` the frame keeps its Discussion bar and its own save controls; a host that drew them too would show
-  them twice, so draw a part only after sending it in `chrome`.
+- Without `chrome` the frame keeps its Discussion bar, its own save controls and its full chrome; a host that drew
+  them too would show them twice, so draw a part only after sending it in `chrome`.
 
 ```ts
 let ready = false

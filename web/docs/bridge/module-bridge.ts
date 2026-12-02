@@ -24,6 +24,7 @@ import type { Capabilities, HostChromePart, OfficeModule } from '../protocol/typ
 import browser from './browser'
 import { createCapabilityObject } from './capability-object'
 import { onFrameModal } from '../../modules/shared/frame-dialog'
+import { applyPagesOnly } from '../../modules/shared/pages-only'
 import { rememberRemoteVersion } from '../../modules/shared/conflict-dialog'
 import { bindHostAppearance, createFrameClient, frameVersionFromDocument } from './frame-boot'
 import type { FramePort } from './frame-port'
@@ -178,17 +179,21 @@ export function sharedMembers(): BridgeObject {
   }
 }
 
-/** the frames that draw a quick-access Save and a save label (`saveChrome`) the host can take over */
+/**
+ * the frames that draw a quick-access Save and a save label (`saveChrome`) the host can take over,
+ * and that have a page-only view (`pages`, UNI-2923)
+ */
 const SAVE_CHROME_MODULES: readonly OfficeModule[] = ['docs', 'sheets', 'slides']
 
 /**
  * `ready.hostChrome` (UNI-2918): `discussion` where the frame mounts its Discussion panel (its
- * comments switch), `save` where it draws save chrome the host can draw instead.
+ * comments switch), `save` where it draws save chrome the host can draw instead, `pages` where it
+ * can show the document's pages alone (UNI-2923).
  */
 export function frameHostChrome(module: OfficeModule, frameComments: boolean): HostChromePart[] {
   return [
     ...(frameComments ? (['discussion'] as const) : []),
-    ...(SAVE_CHROME_MODULES.includes(module) ? (['save'] as const) : []),
+    ...(SAVE_CHROME_MODULES.includes(module) ? (['save', 'pages'] as const) : []),
   ]
 }
 
@@ -222,6 +227,7 @@ export function installModuleBridge(spec: ModuleBridgeSpec): InstalledModuleBrid
     }),
   )
   bindHostAppearance(client)
+  applyPagesOnly(client)
   // the frame's dialogs (save conflict, draft prompt…) tell the host so it inerts its own page and
   // holds its save watchdog; the conflict table learns who saved a revision from doc.remoteVersion
   onFrameModal((open) => client.setModal?.(open))
