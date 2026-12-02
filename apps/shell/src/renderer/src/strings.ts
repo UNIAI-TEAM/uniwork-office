@@ -163,6 +163,9 @@ export const strings = {
     setAiShowSidebar: '显示 AI 侧栏',
     setAiShowSidebarDesc:
       '关闭后，编辑器会隐藏 AI 侧栏和侧边按钮；功能区或菜单里的 AI 操作仍会打开面板，新文档也不会自动打开。',
+    setAiShowAskTrigger: '选中文字时显示「AI 修改」浮窗',
+    setAiShowAskTriggerDesc:
+      '关闭后，跟随文本选区出现的「AI 修改」快捷按钮将不再显示；AI 面板仍可正常使用。',
     setAiOpenInNewDocs: '新文档中打开 AI 面板',
     setAiOpenInNewDocsDesc: '关闭后，新打开的文档默认收起 AI 面板；需要时点一下即可展开。',
     settings: '设置',
@@ -493,6 +496,9 @@ export const strings = {
     setAiShowSidebar: 'Show the AI sidebar',
     setAiShowSidebarDesc:
       'When off, the editors hide the AI sidebar and its side button; an AI action in the ribbon or a menu still opens the panel, and new documents never open it.',
+    setAiShowAskTrigger: 'Show Ask UNI on selection',
+    setAiShowAskTriggerDesc:
+      'Show an Ask UNI button beside selected text or cells. Turning it off leaves the AI sidebar available.',
     setAiOpenInNewDocs: 'Open the AI panel in new documents',
     setAiOpenInNewDocsDesc:
       'When off, newly opened documents start with the AI panel collapsed; it is one click away when needed.',
@@ -842,6 +848,9 @@ export const strings = {
     setAiShowSidebar: 'AI サイドバーを表示',
     setAiShowSidebarDesc:
       'オフにすると、エディターは AI サイドバーとサイドボタンを非表示にします。リボンやメニューの AI 操作ならパネルを開けますが、新規ドキュメントでは自動的に開きません。',
+    setAiShowAskTrigger: '選択時に「AI に修正依頼」チップを表示',
+    setAiShowAskTriggerDesc:
+      'オフにすると、テキスト選択に追従する「AI に修正依頼」ボタンが表示されなくなります。AI パネルは引き続き利用できます。',
     setAiOpenInNewDocs: '新しいドキュメントで AI パネルを開く',
     setAiOpenInNewDocsDesc:
       'オフにすると、新しく開いたドキュメントは AI パネルを折りたたんだ状態で始まります。必要なときはワンクリックで開けます。',
@@ -1199,6 +1208,9 @@ export const strings = {
     setAiShowSidebar: 'AI 사이드바 표시',
     setAiShowSidebarDesc:
       '끄면 편집기가 AI 사이드바와 측면 버튼을 숨깁니다. 리본이나 메뉴의 AI 작업으로는 패널을 열 수 있지만, 새 문서에서는 자동으로 열리지 않습니다.',
+    setAiShowAskTrigger: '선택 시 「AI 수정 요청」칩 표시',
+    setAiShowAskTriggerDesc:
+      '끄면 텍스트 선택을 따라가는 「AI 수정 요청」버튼이 더 이상 표시되지 않습니다. AI 패널은 계속 사용할 수 있습니다.',
     setAiOpenInNewDocs: '새 문서에서 AI 패널 열기',
     setAiOpenInNewDocsDesc:
       '끄면 새로 여는 문서는 AI 패널이 접힌 상태로 시작합니다. 필요할 때 한 번 클릭하면 열립니다.',
@@ -1553,6 +1565,9 @@ export const strings = {
     setAiShowSidebar: 'Afficher le panneau IA',
     setAiShowSidebarDesc:
       'Désactivé, les éditeurs masquent le panneau IA et son bouton latéral ; une action IA dans le ruban ou un menu l’ouvre toujours, et les nouveaux documents ne l’ouvrent jamais.',
+    setAiShowAskTrigger: "Afficher la puce « Demander à l'IA » sur sélection",
+    setAiShowAskTriggerDesc:
+      "Désactivée, le bouton flottant « Demander à l'IA » qui suit la sélection n’apparaît plus. Le panneau IA reste disponible.",
     setAiOpenInNewDocs: 'Ouvrir le panneau IA dans les nouveaux documents',
     setAiOpenInNewDocsDesc:
       "Désactivé : les documents nouvellement ouverts démarrent avec le panneau IA replié ; un clic suffit pour l'afficher.",
@@ -1919,6 +1934,9 @@ export const strings = {
     setAiShowSidebar: 'KI-Seitenleiste anzeigen',
     setAiShowSidebarDesc:
       'Wenn aus, blenden die Editoren die KI-Seitenleiste und ihre Seitenschaltfläche aus; eine KI-Aktion im Menüband oder im Menü öffnet das Panel weiterhin, und neue Dokumente öffnen es nie.',
+    setAiShowAskTrigger: '„KI fragen“-Chip bei Auswahl anzeigen',
+    setAiShowAskTriggerDesc:
+      'Ist die Option aus, erscheint der schwebende „KI fragen“-Knopf nicht mehr bei der Textauswahl. Das KI-Panel bleibt verfügbar.',
     setAiOpenInNewDocs: 'KI-Panel in neuen Dokumenten öffnen',
     setAiOpenInNewDocsDesc:
       'Wenn aus, starten neu geöffnete Dokumente mit eingeklapptem KI-Panel; ein Klick genügt, um es zu öffnen.',
@@ -2281,6 +2299,9 @@ export const strings = {
     setAiShowSidebar: 'Mostrar el panel de IA',
     setAiShowSidebarDesc:
       'Desactivado, los editores ocultan el panel de IA y su botón lateral; una acción de IA en la cinta o en un menú sigue abriendo el panel, y los documentos nuevos no lo abren.',
+    setAiShowAskTrigger: 'Mostrar la ficha «Pedir a la IA» al seleccionar',
+    setAiShowAskTriggerDesc:
+      'Al desactivarla, el botón flotante «Pedir a la IA» que sigue la selección ya no aparece. El panel de IA sigue disponible.',
     setAiOpenInNewDocs: 'Abrir el panel de IA en documentos nuevos',
     setAiOpenInNewDocsDesc:
       'Si está desactivado, los documentos recién abiertos empiezan con el panel de IA plegado; se abre con un clic cuando lo necesites.',
@@ -2637,6 +2658,9 @@ export const strings = {
     setAiShowSidebar: 'แสดงแถบข้าง AI',
     setAiShowSidebarDesc:
       'เมื่อปิด ตัวแก้ไขจะซ่อนแถบข้าง AI และปุ่มด้านข้าง; คำสั่ง AI ในริบบิ้นหรือเมนูยังเปิดแผง AI ได้ และเอกสารใหม่จะไม่เปิดให้',
+    setAiShowAskTrigger: 'แสดงชิป «ถาม AI» เมื่อเลือกข้อความ',
+    setAiShowAskTriggerDesc:
+      'เมื่อปิด ปุ่มลอย «ถาม AI» ที่ตามการเลือกข้อความจะไม่แสดงอีกต่อไป แผง AI ยังใช้งานได้',
     setAiOpenInNewDocs: 'เปิดแผง AI ในเอกสารใหม่',
     setAiOpenInNewDocsDesc:
       'เมื่อปิด เอกสารที่เปิดใหม่จะเริ่มโดยพับแผง AI ไว้ คลิกครั้งเดียวเพื่อเปิดเมื่อต้องการ',
@@ -2987,6 +3011,9 @@ export const strings = {
     setAiShowSidebar: 'Tampilkan bilah sisi AI',
     setAiShowSidebarDesc:
       'Saat nonaktif, editor menyembunyikan bilah sisi AI dan tombol sisinya; tindakan AI di pita atau menu tetap membuka panel, dan dokumen baru tidak membukanya.',
+    setAiShowAskTrigger: 'Tampilkan chip "Tanya AI" saat memilih',
+    setAiShowAskTriggerDesc:
+      'Jika dimatikan, tombol mengambang "Tanya AI" yang mengikuti pilihan tidak lagi muncul. Panel AI tetap tersedia.',
     setAiOpenInNewDocs: 'Buka panel AI di dokumen baru',
     setAiOpenInNewDocsDesc:
       'Jika nonaktif, dokumen yang baru dibuka dimulai dengan panel AI terlipat; cukup satu klik saat dibutuhkan.',
@@ -3341,6 +3368,9 @@ export const strings = {
     setAiShowSidebar: 'Показывать панель ИИ',
     setAiShowSidebarDesc:
       'Когда выключено, редакторы скрывают панель ИИ и боковую кнопку; команда ИИ на ленте или в меню по-прежнему открывает панель, а новые документы не открывают её.',
+    setAiShowAskTrigger: 'Показывать чип «Спросить ИИ» при выделении',
+    setAiShowAskTriggerDesc:
+      'При отключении плавающая кнопка «Спросить ИИ», следующая за выделением, больше не появляется. Панель ИИ остаётся доступной.',
     setAiOpenInNewDocs: 'Открывать панель ИИ в новых документах',
     setAiOpenInNewDocsDesc:
       'Если выключено, новые документы открываются со свёрнутой панелью ИИ; она доступна в один клик.',
@@ -3697,6 +3727,9 @@ export const strings = {
     setAiShowSidebar: 'إظهار الشريط الجانبي للذكاء الاصطناعي',
     setAiShowSidebarDesc:
       'عند الإيقاف، تخفي المحررات الشريط الجانبي للذكاء الاصطناعي وزره الجانبي؛ ويظل إجراء الذكاء الاصطناعي في الشريط أو في القائمة يفتح اللوحة، ولا تفتح المستندات الجديدة اللوحة.',
+    setAiShowAskTrigger: 'إظهار شريحة «اسأل الذكاء الاصطناعي» عند التحديد',
+    setAiShowAskTriggerDesc:
+      'عند الإيقاف، لا يظهر الزر العائم «اسأل الذكاء الاصطناعي» الذي يتبع التحديد. تبقى لوحة الذكاء الاصطناعي متاحة.',
     setAiOpenInNewDocs: 'فتح لوحة الذكاء الاصطناعي في المستندات الجديدة',
     setAiOpenInNewDocsDesc:
       'عند الإيقاف، تبدأ المستندات المفتوحة حديثًا بلوحة الذكاء الاصطناعي مطوية؛ تكفي نقرة واحدة لفتحها عند الحاجة.',
@@ -4043,6 +4076,9 @@ export const strings = {
     setAiShowSidebar: 'Mostrar a barra lateral de IA',
     setAiShowSidebarDesc:
       'Desligada, os editores ocultam a barra lateral de IA e o botão lateral; uma ação de IA na faixa ou em um menu ainda abre o painel, e novos documentos não o abrem.',
+    setAiShowAskTrigger: 'Mostrar o chip «Perguntar à IA» na seleção',
+    setAiShowAskTriggerDesc:
+      'Quando desativado, o botão flutuante «Perguntar à IA» que segue a seleção não aparece mais. O painel de IA continua disponível.',
     setAiOpenInNewDocs: 'Abrir o painel de IA em novos documentos',
     setAiOpenInNewDocsDesc:
       'Quando desativado, os documentos recém-abertos começam com o painel de IA recolhido; basta um clique quando precisar.',
@@ -4392,6 +4428,9 @@ export const strings = {
     setAiShowSidebar: 'Mostra il pannello IA',
     setAiShowSidebarDesc:
       'Quando è spento, gli editor nascondono il pannello IA e il pulsante laterale; un’azione IA nella scheda o in un menu apre comunque il pannello, e i nuovi documenti non lo aprono.',
+    setAiShowAskTrigger: "Mostra la scheda «Chiedi all'IA» sulla selezione",
+    setAiShowAskTriggerDesc:
+      "Disattivata, il pulsante fluttuante «Chiedi all'IA» che segue la selezione non appare più. Il pannello IA resta disponibile.",
     setAiOpenInNewDocs: 'Apri il pannello IA nei nuovi documenti',
     setAiOpenInNewDocsDesc:
       'Se disattivato, i documenti appena aperti iniziano con il pannello IA ridotto; basta un clic quando serve.',
@@ -4743,6 +4782,9 @@ export const strings = {
     setAiShowSidebar: 'Pokaż panel AI',
     setAiShowSidebarDesc:
       'Gdy wyłączone, edytory ukrywają panel AI i przycisk boczny; działanie AI na wstążce lub w menu nadal otwiera panel, a nowe dokumenty go nie otwierają.',
+    setAiShowAskTrigger: 'Pokaż chip „Zapytaj AI” przy zaznaczeniu',
+    setAiShowAskTriggerDesc:
+      'Po wyłączeniu pływający przycisk „Zapytaj AI” podążający za zaznaczeniem nie będzie się pojawiać. Panel AI pozostaje dostępny.',
     setAiOpenInNewDocs: 'Otwieraj panel AI w nowych dokumentach',
     setAiOpenInNewDocsDesc:
       'Gdy wyłączone, nowo otwarte dokumenty zaczynają ze zwiniętym panelem AI; wystarczy jedno kliknięcie, gdy jest potrzebny.',
@@ -5254,6 +5296,9 @@ export const strings = {
     setAiShowSidebar: 'Zobrazit AI panel',
     setAiShowSidebarDesc:
       'Při vypnutí editory skryjí AI panel a boční tlačítko; akce AI na pásu karet nebo v nabídce panel stále otevře a nové dokumenty ho neotevřou.',
+    setAiShowAskTrigger: 'Zobrazit chip „Zeptat se AI” při výběru',
+    setAiShowAskTriggerDesc:
+      'Když je vypnuto, plovoucí tlačítko „Zeptat se AI” následující výběr se již nezobrazuje. Panel AI zůstává dostupný.',
     setAiOpenInNewDocs: 'Otevírat panel AI v nových dokumentech',
     setAiOpenInNewDocsDesc:
       'Když je vypnuto, nově otevřené dokumenty začínají se sbaleným panelem AI; v případě potřeby stačí jedno kliknutí.',
@@ -5436,6 +5481,9 @@ export const strings = {
     setAiShowSidebar: 'AI-zijbalk weergeven',
     setAiShowSidebarDesc:
       'Uitgeschakeld verbergen de editors de AI-zijbalk en de zijknop; een AI-actie in het lint of een menu opent het paneel wel, en nieuwe documenten openen het niet.',
+    setAiShowAskTrigger: 'Toon de «Vraag AI»-chip bij selectie',
+    setAiShowAskTriggerDesc:
+      'Als dit uit staat, verschijnt de zwevende «Vraag AI»-knop bij de selectie niet meer. Het AI-paneel blijft beschikbaar.',
     setAiOpenInNewDocs: 'AI-paneel openen in nieuwe documenten',
     setAiOpenInNewDocsDesc:
       'Indien uit, starten nieuw geopende documenten met een ingeklapt AI-paneel; één klik volstaat wanneer je het nodig hebt.',
@@ -5786,6 +5834,9 @@ export const strings = {
     setAiShowSidebar: 'Tunjuk bar sisi AI',
     setAiShowSidebarDesc:
       'Bila dimatikan, editor menyembunyikan bar sisi AI dan butang sisi; tindakan AI pada riben atau menu masih membuka panel, dan dokumen baru tidak membukanya.',
+    setAiShowAskTrigger: 'Papar cip "Tanya AI" semasa pilihan',
+    setAiShowAskTriggerDesc:
+      'Apabila dimatikan, butang terapung "Tanya AI" yang mengikut pilihan tidak lagi muncul. Panel AI masih tersedia.',
     setAiOpenInNewDocs: 'Buka panel AI dalam dokumen baharu',
     setAiOpenInNewDocsDesc:
       'Jika dimatikan, dokumen yang baru dibuka bermula dengan panel AI dilipat; cukup satu klik apabila diperlukan.',
@@ -6131,6 +6182,9 @@ export const strings = {
     setAiShowSidebar: 'הצג את סרגל ה-AI',
     setAiShowSidebarDesc:
       'כשכבוי, העורכים מסתירים את סרגל ה-AI ואת כפתור הצד; פעולת AI בסרגל הכלים או בתפריט עדיין פותחת את הלוח, ומסמכים חדשים אינם פותחים אותו.',
+    setAiShowAskTrigger: 'הצג את השבב «שאל את ה-AI» בעת בחירה',
+    setAiShowAskTriggerDesc:
+      'כשהאפשרות כבויה, הכפתור הצף «שאל את ה-AI» שעוקב אחר הבחירה לא יופיע עוד. לוח ה-AI נשאר זמין.',
     setAiOpenInNewDocs: 'פתיחת לוח ה-AI במסמכים חדשים',
     setAiOpenInNewDocsDesc:
       'כאשר כבוי, מסמכים שנפתחו זה עתה מתחילים עם לוח ה-AI מקופל; לחיצה אחת מספיקה כשצריך.',
@@ -6470,6 +6524,9 @@ export const strings = {
     setAiShowSidebar: 'AI साइडबार दिखाएँ',
     setAiShowSidebarDesc:
       'बंद होने पर संपादक AI साइडबार और उसका साइड बटन छिपा देते हैं; रिबन या मेन्यू में AI क्रिया से पैनल फिर भी खुलता है, और नए दस्तावेज़ इसे नहीं खोलते।',
+    setAiShowAskTrigger: 'चयन पर «AI से पूछें» चिप दिखाएँ',
+    setAiShowAskTriggerDesc:
+      'बंद करने पर, चयन का अनुसरण करने वाला «AI से पूछें» फ़्लोटिंग बटन अब नहीं दिखता। AI पैनल उपलब्ध रहता है।',
     setAiOpenInNewDocs: 'नए दस्तावेज़ों में AI पैनल खोलें',
     setAiOpenInNewDocsDesc:
       'बंद होने पर, नए खोले गए दस्तावेज़ AI पैनल संक्षिप्त अवस्था में शुरू होते हैं; ज़रूरत पड़ने पर एक क्लिक में खुल जाता है।',
@@ -6942,6 +6999,9 @@ export const strings = {
     setAiShowSidebar: 'Hiện thanh bên AI',
     setAiShowSidebarDesc:
       'Khi tắt, trình soạn thảo ẩn thanh bên AI và nút bên; thao tác AI trong dải công cụ hoặc trình đơn vẫn mở bảng AI, và tài liệu mới sẽ không mở nó.',
+    setAiShowAskTrigger: 'Hiện nút Hỏi UNI khi chọn nội dung',
+    setAiShowAskTriggerDesc:
+      'Hiện nút Hỏi UNI bên cạnh văn bản hoặc ô đã chọn. Khi tắt, bạn vẫn dùng được thanh bên AI.',
     setAiOpenInNewDocs: 'Mở bảng AI trong tài liệu mới',
     setAiOpenInNewDocsDesc:
       'Khi tắt, tài liệu mới mở sẽ thu gọn bảng AI; chỉ cần một lần bấm để mở lại khi cần.',
@@ -7148,6 +7208,9 @@ export const strings = {
     setAiShowSidebar: '顯示 AI 側欄',
     setAiShowSidebarDesc:
       '關閉後，編輯器會隱藏 AI 側欄和側邊按鈕；功能區或選單中的 AI 操作仍可開啟面板，新文件也不會自動開啟。',
+    setAiShowAskTrigger: '選取文字時顯示「AI 修改」浮窗',
+    setAiShowAskTriggerDesc:
+      '關閉後，跟隨文字選取範圍出現的「AI 修改」快捷按鈕將不再顯示；AI 面板仍可正常使用。',
     setAiOpenInNewDocs: '在新文件中開啟 AI 面板',
     setAiOpenInNewDocsDesc: '關閉後，新開啟的文件預設收合 AI 面板；需要時點一下即可展開。',
     settings: '設定',
