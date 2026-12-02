@@ -215,6 +215,9 @@ export const he = {
   aiMindMapReset: 'איפוס תצוגה',
   aiMindMapExpand: 'הרחב ענף',
   aiMindMapCollapse: 'כווץ ענף',
+  aiMindMapToggleLayout: 'החלף פריסה',
+  aiMindMapLayoutTopDown: 'החלף לפריסה מלמעלה למטה',
+  aiMindMapLayoutLeftRight: 'החלף לפריסה משמאל לימין',
   aiMindMapExportSvg: 'ייצוא SVG',
   aiMindMapInsert: 'הוספה למסמך',
 } satisfies Record<keyof typeof zh, string>

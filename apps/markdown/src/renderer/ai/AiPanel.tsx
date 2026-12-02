@@ -1,4 +1,5 @@
 import {
+  MindMapCard,
   aiUniworkText,
   composerNoteFor,
   isUniworkRefusalErrorKey,
@@ -89,7 +90,6 @@ import {
   type FenceRange,
 } from './edit-fence'
 import { createMarkdownSkill, MARKDOWN_RULES } from './markdown-skill'
-import { MindMapCard } from './MindMapCard'
 import {
   buildDocWriterRequest,
   countMarkdownBlocks,
@@ -1691,6 +1691,7 @@ export function AiPanel({
                 )}
                 {entry.mindmap && (
                   <MindMapCard
+                    t={t}
                     tree={entry.mindmap}
                     onAsk={(label) => {
                       setPrompt(t('aiMindMapAskPrompt', { label }))

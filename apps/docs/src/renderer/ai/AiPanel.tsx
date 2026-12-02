@@ -1,4 +1,5 @@
 import {
+  MindMapCard,
   aiUniworkText,
   isUniworkRefusalErrorKey,
   aiPanelWidthAtPointer,
@@ -71,7 +72,6 @@ import type { AiPageSetupAccess } from './page-setup'
 import type { AiNotesAccess } from './note-ops'
 import { createDocsSkill, type AiDocProtection } from './docs-skill'
 import { aiTrackFor, aiTracksChanges } from './track-policy'
-import { MindMapCard } from './MindMapCard'
 import {
   buildDocWriterRequest,
   countFragmentBlocks,
@@ -2086,6 +2086,8 @@ export function AiPanel({
                 {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
                 {entry.mindmap && (
                   <MindMapCard
+                    t={t}
+                    wheelZoom="always"
                     tree={entry.mindmap}
                     onAsk={(label) => {
                       setInput(t('aiMindMapAskPrompt', { label }))

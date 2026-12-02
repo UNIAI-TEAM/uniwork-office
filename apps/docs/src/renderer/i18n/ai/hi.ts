@@ -221,6 +221,9 @@ export const hi = {
   aiMindMapReset: 'दृश्य रीसेट करें',
   aiMindMapExpand: 'शाखा खोलें',
   aiMindMapCollapse: 'शाखा समेटें',
+  aiMindMapToggleLayout: 'लेआउट बदलें',
+  aiMindMapLayoutTopDown: 'ऊपर से नीचे वाले लेआउट पर स्विच करें',
+  aiMindMapLayoutLeftRight: 'बाएँ से दाएँ वाले लेआउट पर स्विच करें',
   aiMindMapExportSvg: 'SVG निर्यात करें',
   aiMindMapInsert: 'दस्तावेज़ में डालें',
 } satisfies Record<keyof typeof zh, string>

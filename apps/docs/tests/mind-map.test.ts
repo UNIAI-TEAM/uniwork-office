@@ -7,13 +7,13 @@ import {
   countMindMapNodes,
   fitMindMapView,
   labelUnits,
-  layoutMindMap,
+  layoutCardMindMap as layoutMindMap,
   MIND_MAP_LIMITS,
   MIND_MAP_METRICS,
   MIND_MAP_TOOL,
   parseMindMapTree,
   wrapLabel,
-} from '../src/renderer/ai/mind-map'
+} from '@genoffice/agent-core/mind-map'
 
 const NUM_IDS = { bullet: null, ordered: null }
 

@@ -222,6 +222,9 @@ export const en = {
   aiMindMapReset: 'Reset view',
   aiMindMapExpand: 'Expand branch',
   aiMindMapCollapse: 'Collapse branch',
+  aiMindMapToggleLayout: 'Switch layout',
+  aiMindMapLayoutTopDown: 'Switch to the top-down layout',
+  aiMindMapLayoutLeftRight: 'Switch to the left-right layout',
   aiMindMapExportSvg: 'Export SVG',
   aiMindMapInsert: 'Insert into document',
 } satisfies Record<keyof typeof zh, string>

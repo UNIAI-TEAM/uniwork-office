@@ -226,6 +226,9 @@ export const pt = {
   aiMindMapReset: 'Redefinir visualização',
   aiMindMapExpand: 'Expandir ramo',
   aiMindMapCollapse: 'Recolher ramo',
+  aiMindMapToggleLayout: 'Mudar layout',
+  aiMindMapLayoutTopDown: 'Mudar para o layout de cima para baixo',
+  aiMindMapLayoutLeftRight: 'Mudar para o layout da esquerda para a direita',
   aiMindMapExportSvg: 'Exportar SVG',
   aiMindMapInsert: 'Inserir no documento',
 } satisfies Record<keyof typeof zh, string>

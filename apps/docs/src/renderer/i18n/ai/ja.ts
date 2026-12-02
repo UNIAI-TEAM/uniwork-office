@@ -223,6 +223,9 @@ export const ja = {
   aiMindMapReset: '表示をリセット',
   aiMindMapExpand: 'ブランチを展開',
   aiMindMapCollapse: 'ブランチを折りたたむ',
+  aiMindMapToggleLayout: 'レイアウトを切り替え',
+  aiMindMapLayoutTopDown: '上から下のレイアウトに切り替える',
+  aiMindMapLayoutLeftRight: '左右のレイアウトに切り替える',
   aiMindMapExportSvg: 'SVG で書き出す',
   aiMindMapInsert: 'ドキュメントに挿入',
 } satisfies Record<keyof typeof zh, string>
