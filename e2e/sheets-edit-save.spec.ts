@@ -1,9 +1,15 @@
 import { test, expect } from '@playwright/test'
 import { execSync } from 'node:child_process'
-import { copyFile, mkdtemp, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
+import JSZip from 'jszip'
+import {
+  decryptOoxml,
+  encryptOoxml,
+  isEncryptedOoxml,
+} from '../packages/electron-utils/src/ooxml-encryption'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
@@ -44,6 +50,53 @@ function sheetXml(workbookPath: string): string {
 }
 
 test.describe('sheets: edit and save an external workbook', () => {
+  test('a local encrypted workbook keeps its edits when the password changes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sheets-password-'))
+    const path = join(dir, 'budget.xlsx')
+    const original = 'fixture-original',
+      replacement = 'fixture-replacement'
+    await writeFile(path, encryptOoxml(await readFile(FIXTURE), original))
+    const opened = await launchShell({
+      onboardingSeen: true,
+      videoDir: 'sheets-password',
+      openFile: path,
+    })
+    try {
+      const page = await waitForPageWithUrl(opened.app, '://sheets/')
+      const unlock = page.getByRole('dialog', { name: 'Open password-protected workbook' })
+      const pass = unlock.getByLabel('Password', { exact: true })
+      await pass.fill('incorrect-fixture-password')
+      await pass.press('Enter')
+      await expect(unlock.getByRole('alert')).toContainText('incorrect')
+      await pass.fill(original)
+      await pass.press('Enter')
+      await waitForWorkbook(page)
+      const point = await cellA1(page)
+      await page.mouse.click(point.x, point.y)
+      await page.keyboard.type('Encrypted edit')
+      await page.keyboard.press('Enter')
+      await page.getByRole('button', { name: 'Review', exact: true }).click()
+      await page.getByRole('button', { name: /Change Password/i }).click()
+      const change = page.getByRole('dialog', { name: 'Change workbook password' })
+      await change.locator('input').nth(0).fill(replacement)
+      await change.locator('input').nth(1).fill(replacement)
+      await change.getByRole('button', { name: 'Update Password' }).click()
+      await expect(change).toHaveCount(0)
+      const encrypted = await readFile(path)
+      expect(isEncryptedOoxml(encrypted)).toBe(true)
+      await expect(decryptOoxml(encrypted, original)).rejects.toMatchObject({
+        reason: 'wrong-password',
+      })
+      const zip = await JSZip.loadAsync(await decryptOoxml(encrypted, replacement))
+      expect(await zip.file('xl/worksheets/sheet1.xml')!.async('string')).toContain(
+        'Encrypted edit',
+      )
+    } finally {
+      await closeAndSaveVideo(opened, 'sheets-password')
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   test('a local comment stays open with its text after Save reopens the workbook', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'sheets-comment-save-'))
     const workbook = join(scratch, 'comments.xlsx')
