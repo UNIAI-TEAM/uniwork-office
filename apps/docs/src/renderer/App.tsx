@@ -675,9 +675,8 @@ import {
 import { authorName, onAuthorNameChanged } from './author-name'
 
 /** The commands App's window handler runs; their keys come from the docs shortcut table. */
+const matchSaveShortcut = createShortcutMatcher(['save', 'save-as'])
 const APP_SHORTCUTS = [
-  'save',
-  'save-as',
   'open',
   'print-preview',
   'find',
@@ -6675,6 +6674,20 @@ export function App() {
     }
   }, [save])
 
+  // ProseMirror handles keydown before window bubbling. On non-Latin layouts
+  // the same physical key may otherwise reach an editor command before Save.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const command = matchSaveShortcut(event)
+      if (!command || (command === 'save-as' && !cap('saveAs'))) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (cap(command === 'save-as' ? 'saveAs' : 'save')) void save(command === 'save-as')
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [save])
+
   useEffect(() => {
     // editing shortcuts only fire when focus is in an editor surface (main
     // ProseMirror, textbox sub-editor, in-place table cell) or nowhere at all —
@@ -6742,12 +6755,6 @@ export function App() {
         onBody((ed) => applyParagraphStyle(ed, level, ribbonStylesRef.current))
       // true: the key is handled and its default suppressed
       const run: Record<AppShortcut, () => boolean> = {
-        save: () => {
-          if (cap('save')) void save(false)
-          return true
-        },
-        // F12 is DevTools in the web frame: swallowed only where Save As exists
-        'save-as': () => consumeWhen(cap('saveAs'), () => void save(true)),
         // Ctrl/Cmd+O stays the browser's own dialog where the host grants no Open
         open: () => consumeWhen(cap('open'), () => void openFile()),
         'print-preview': () => ifDoc(() => setShowPagePreview(true)),
@@ -6827,7 +6834,6 @@ export function App() {
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [
-    save,
     openFile,
     editor,
     doc,

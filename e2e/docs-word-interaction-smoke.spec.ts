@@ -221,6 +221,53 @@ async function documentXml(path: string): Promise<string> {
   return zip.file('word/document.xml')!.async('string')
 }
 
+test('a non-Latin Save writes the edit before editor keymaps can consume it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'uniwork-docs-layout-save-'))
+  const path = join(dir, 'keyboard.docx')
+  let launched: LaunchedApp | undefined
+  try {
+    writeFileSync(path, await buildDocx({ bodyXml: '<w:p><w:r><w:t>Draft</w:t></w:r></w:p>' }))
+    launched = await launchShell({
+      openFile: path,
+      onboardingSeen: true,
+      videoDir: 'docs-layout-save',
+    })
+    const page = await waitForPageWithUrl(launched.app, '://docs/')
+    const para = page.locator('.doc-page p', { hasText: 'Draft' }).first()
+    await para.click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' before save')
+    const consumed = await para.evaluate((target) => {
+      let reachedEditor = false
+      const intercept = (e: KeyboardEvent) => {
+        reachedEditor = true
+        e.stopPropagation()
+      }
+      target.addEventListener('keydown', intercept)
+      try {
+        const isMac = navigator.platform.toLowerCase().includes('mac')
+        const key = new KeyboardEvent('keydown', {
+          key: '\u044b',
+          code: 'KeyS',
+          ctrlKey: !isMac,
+          metaKey: isMac,
+          bubbles: true,
+          cancelable: true,
+        })
+        target.dispatchEvent(key)
+        return { reachedEditor, prevented: key.defaultPrevented }
+      } finally {
+        target.removeEventListener('keydown', intercept)
+      }
+    })
+    expect(consumed).toEqual({ reachedEditor: false, prevented: true })
+    await expect.poll(() => documentXml(path), POLL).toContain('before save')
+  } finally {
+    if (launched) await closeAndSaveVideo(launched, 'docs-layout-save')
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('saving from a later page keeps the viewport away from the selection on page one', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'office-save-position-'))
   const path = join(dir, 'reading.docx')
