@@ -1,6 +1,6 @@
 # Các snapshot gộp nhiều module
 
-So với cây mã UniWork Office tại `c4c84a4e8`. Mỗi dòng là một commit GenOffice có thay đổi ở nhiều phần của sản phẩm.
+So với cây mã UniWork Office tại `022c42388`. Mỗi dòng là một commit GenOffice có thay đổi ở nhiều phần của sản phẩm.
 
 **Khớp sau**: tệp giống hệt sau commit, kể cả quyền tệp hoặc việc xóa tệp. **Khớp trước**: tệp vẫn giống hệt trước commit. **Khác cả hai**: cần xem thay đổi riêng của UniWork hoặc commit đến sau. Số tệp không xác nhận một tính năng đã chạy được.
 
@@ -8,7 +8,7 @@ So với cây mã UniWork Office tại `c4c84a4e8`. Mỗi dòng là một commit
 | --- | ---: | ---: | ---: | ---: | --- |
 | [1ca5e9adf](https://github.com/genspark-ai/genoffice/commit/1ca5e9adfc1807a158db19741eff825dba9ab757) | 165 | 26 | 24 | 115 | `apps/docs` (44), `apps/shell` (43), `apps/pdf` (23), `apps/sheets` (12), `e2e` (10) |
 | [ab429d0e4](https://github.com/genspark-ai/genoffice/commit/ab429d0e4cf533a8457f8721650837c98592baa9) | 107 | 3 | 24 | 80 | `apps/sheets` (33), `apps/pdf` (28), `apps/shell` (12), `apps/slides` (9), `apps/docs` (7) |
-| [aff3d20aa](https://github.com/genspark-ai/genoffice/commit/aff3d20aae749b64f87315093b26fd19e214c1d4) | 220 | 17 | 23 | 180 | `apps/docs` (83), `apps/shell` (32), `docs` (20), `e2e` (13), `packages/docx-engine` (12) |
+| [aff3d20aa](https://github.com/genspark-ai/genoffice/commit/aff3d20aae749b64f87315093b26fd19e214c1d4) | 220 | 17 | 22 | 181 | `apps/docs` (83), `apps/shell` (32), `docs` (20), `e2e` (13), `packages/docx-engine` (12) |
 | [4dc4b7b3f](https://github.com/genspark-ai/genoffice/commit/4dc4b7b3fc3e1b1da5089e652b49a4b4506a9e23) | 169 | 13 | 16 | 140 | `apps/docs` (82), `apps/sheets` (15), `packages/docx-engine` (15), `apps/shell` (9), `apps/pdf` (8) |
 | [2cd8d48e3](https://github.com/genspark-ai/genoffice/commit/2cd8d48e387827e7b9a1688b56253aad93f3992a) | 238 | 13 | 24 | 201 | `apps/docs` (77), `apps/slides` (35), `apps/sheets` (33), `apps/html` (22), `apps/shell` (19) |
 | [58dfd0b5b](https://github.com/genspark-ai/genoffice/commit/58dfd0b5b5eb3710efac0029b0452c61dba69035) | 705 | 337 | 51 | 317 | `packages/docx-engine` (285), `apps/docs` (118), `apps/shell` (52), `skills` (42), `apps/sheets` (35) |

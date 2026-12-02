@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `c4c84a4e8`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `022c42388`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -10,12 +10,12 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 37 | 0 | 1 | 3 | 0 | 45 |
 | AI / MCP | 0 | 7 | 0 | 1 | 4 | 0 | 12 |
-| Desktop và dùng chung | 2 | 18 | 0 | 2 | 29 | 1 | 52 |
+| Desktop và dùng chung | 2 | 19 | 0 | 2 | 28 | 1 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 18 | 72 | 0 | 1 | 24 | 0 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 26 | 244 | 0 | 18 | 69 | 1 | 358 |
+| Tổng | 26 | 245 | 0 | 18 | 68 | 1 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -45,7 +45,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [bcf23a2ab](https://github.com/genspark-ai/genoffice/commit/bcf23a2abfd98cc7214781495c5013a5976c47aa) | Excel / Sheets | Rà phần dư | Đã port trên nhánh | `e0148fd6a` | fix(sheets): the View tab shows every display toggle (#2115) |
 | [58dfd0b5b](https://github.com/genspark-ai/genoffice/commit/58dfd0b5b5eb3710efac0029b0452c61dba69035) | Snapshot đa module | Rà phần dư | Đã làm một phần | `0180702d7` | Sync snapshot (2026-10-22) (#2129) |
 | [7f03be38e](https://github.com/genspark-ai/genoffice/commit/7f03be38ef81c6af8cacbd625c55fdf0f4235cc1) | Desktop và dùng chung | Port riêng | Có trên main | [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) | fix: highlight only the current home navigation entry (#2135) |
-| [9fc113cd1](https://github.com/genspark-ai/genoffice/commit/9fc113cd1783b6656070a46bcbc0fbea2422d2e6) | Desktop và dùng chung | Port riêng | Cần xử lý | — | fix(shell): open the folder tree right-click menu to the right of the pointer (#2131) |
+| [9fc113cd1](https://github.com/genspark-ai/genoffice/commit/9fc113cd1783b6656070a46bcbc0fbea2422d2e6) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `022c42388` | fix(shell): open the folder tree right-click menu to the right of the pointer (#2131) |
 | [c5c9e9a68](https://github.com/genspark-ai/genoffice/commit/c5c9e9a681f6b6dcf019d62a4f09676aed0bac80) | Excel / Sheets | Rà phần dư | Đã port trên nhánh | `e0148fd6a` | fix(sheets): superscript and subscript raise and lower the text (#2214) |
 | [be34ed14e](https://github.com/genspark-ai/genoffice/commit/be34ed14e3fcd23033fe8650ebce08b6b69991e4) | Markdown / HTML | Port riêng | Đã port trên nhánh | `0894e8f54` | feat(html): the AI can search and generate images (#2180) |
 | [b59216e6d](https://github.com/genspark-ai/genoffice/commit/b59216e6d85f35c4ff5a7d0605f7d91a7408f923) | Desktop và dùng chung | Port riêng | Cần xử lý | — | chore(i18n): drop sixteen dead string keys (#2197) |
