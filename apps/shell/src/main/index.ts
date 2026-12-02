@@ -102,10 +102,12 @@ import {
 import { OPEN_DOCUMENTS_FILE, clearOpenDocuments, publishOpenDocuments } from './open-documents'
 import {
   LAST_SESSION_DOCUMENTS_KEY,
+  LAST_SESSION_ATTEMPTS_KEY,
   RESTORE_LAST_SESSION_KEY,
   createLastSessionFilterDeps,
   createSessionSnapshotRecorder,
-  launchPathsWithLastSession,
+  beginLastSessionRestore,
+  releaseLastSessionAfterLoad,
   openLaunchSequence,
   restoreLastSessionEnabled,
   type LastSessionFilterDeps,
@@ -4228,6 +4230,7 @@ function createShellWindow(): void {
       const dropped = manager.openFilePaths()
       if (dropped.length > 0) void uniworkDocs?.service.notePathsDropped(dropped)
       // the close guard has already settled every unsaved tab, so the tabs left are the session
+      finishRestore?.()
       sessionSnapshot.onShellClosed(dropped, detachedFilePaths())
       tabManager = null
       setDockHost(null)
@@ -5794,10 +5797,11 @@ function registerHomeIpc(): void {
   )
   guardedIpc.handle(HOME_CHANNELS.setRestoreLastSession, (_event, on: unknown) => {
     if (typeof on !== 'boolean') return
+    if (!on) finishRestore?.()
     // turning it off forgets the stored paths instead of keeping them around
     writeAppSettings(APP_SETTINGS_PATH(), {
       [RESTORE_LAST_SESSION_KEY]: on,
-      ...(on ? {} : { [LAST_SESSION_DOCUMENTS_KEY]: undefined }),
+      ...(on ? {} : { [LAST_SESSION_DOCUMENTS_KEY]: undefined, [LAST_SESSION_ATTEMPTS_KEY]: undefined }),
     })
   })
 
@@ -7746,22 +7750,11 @@ app.whenReady().then(async () => {
     })
   }
 
-  const launchTargets = launchPathsWithLastSession(
-    readAppSettings(APP_SETTINGS_PATH()),
-    pendingLaunchPaths,
-    undefined,
-    lastSessionFilterDeps(),
-  )
   const launchUrl = pendingLaunchUrl
   pendingLaunchUrl = null
-  await openLaunchSequence({
-    targets: launchTargets,
-    launchUrl,
-    openPath: openDocumentPath,
-    openUrl: openOfficeBridgeUrl,
-    openHomeTab: () => tabManager?.openHomeTab(),
-  })
+  const launchPaths = pendingLaunchPaths
   pendingLaunchPaths = []
+  await openWithLastSession(launchPaths, launchUrl)
   for (const recoverAs of pendingUnsavedNewRecoveries()) void newSheetTab(recoverAs)
 
   startControlServer(
@@ -7782,9 +7775,46 @@ app.whenReady().then(async () => {
   )
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createShellWindow()
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createShellWindow()
+      void openWithLastSession([], null)
+    }
   })
 })
+
+let finishRestore: (() => void) | null = null
+
+async function openWithLastSession(launch: readonly string[], launchUrl: string | null): Promise<void> {
+  const persist = (update: Record<string, unknown>): boolean => {
+    try {
+      writeAppSettings(APP_SETTINGS_PATH(), update)
+      return true
+    } catch (err) {
+      console.warn('[shell] could not persist the session restore state:', err)
+      return false
+    }
+  }
+  const { targets, restored } = beginLastSessionRestore(
+    readAppSettings(APP_SETTINGS_PATH()), launch, lastSessionFilterDeps(), persist,
+  )
+  await openLaunchSequence({
+    targets,
+    launchUrl,
+    openPath: openDocumentPath,
+    afterOpeningPaths: () => {
+      if (!restored.length) return
+      finishRestore = releaseLastSessionAfterLoad(
+        restored.map((path) => webContentsForPath(path)?.webContents),
+        () => {
+          finishRestore = null
+          persist({ [LAST_SESSION_ATTEMPTS_KEY]: undefined })
+        },
+      )
+    },
+    openUrl: openOfficeBridgeUrl,
+    openHomeTab: () => tabManager?.openHomeTab(),
+  })
+}
 
 app.on('window-all-closed', () => {
   // A headless export destroys its hidden window between documents; only
@@ -7802,6 +7832,7 @@ function clearQuitInFlight(): void {
 setDetachedQuitVetoedListener(clearQuitInFlight)
 app.on('before-quit', () => {
   appQuitInFlight = true
+  finishRestore?.()
   sessionSnapshot.onBeforeQuit(tabManager ? tabManager.openFilePaths() : null, detachedFilePaths())
   // No close prompt may fall through to "Save" during shutdown
   markSheetsShuttingDown()

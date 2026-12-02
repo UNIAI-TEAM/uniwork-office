@@ -1,9 +1,12 @@
+import { EventEmitter } from 'node:events'
 import { accessSync, constants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { DRAFT_PREVIEW_DIR } from '@genoffice/electron-utils/draft-preview'
 import {
+  beginLastSessionRestore,
+  releaseLastSessionAfterLoad,
   createLastSessionFilterDeps,
   createSessionSnapshotRecorder,
   filterLastSessionDocuments,
@@ -147,6 +150,86 @@ describe('launchPathsWithLastSession', () => {
     } finally {
       vi.mocked(accessSync).mockRestore()
       rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('session restore after an interrupted launch', () => {
+  it('retries only eligible tabs once, then drops the stale list without losing explicit launch files', () => {
+    const settings: Record<string, unknown> = {
+      restoreLastSession: true,
+      lastSessionDocuments: ['/a.docx', '/store/b.docx', '/open.md'],
+    }
+    const attempt = () =>
+      beginLastSessionRestore(
+        settings,
+        ['/open.md'],
+        {
+          inUniworkStore: (p) => p.startsWith('/store/'),
+        },
+        (update) => {
+          Object.assign(settings, update)
+          return true
+        },
+        all,
+      )
+    expect(attempt()).toMatchObject({ restored: ['/a.docx'], targets: ['/a.docx', '/open.md'] })
+    expect(attempt().restored).toEqual(['/a.docx'])
+    expect(attempt()).toMatchObject({ restored: [], targets: ['/open.md'] })
+    expect(settings.lastSessionDocuments).toBeUndefined()
+  })
+
+  it('opens explicit files only if the restore marker cannot be persisted', () => {
+    const out = beginLastSessionRestore(
+      { restoreLastSession: true, lastSessionDocuments: ['/a.md'] },
+      ['/b.pdf'],
+      {},
+      () => false,
+      all,
+    )
+    expect(out).toMatchObject({ targets: ['/b.pdf'], restored: [] })
+  })
+
+  it('holds until all tabs finish and settle; a repeated signal cannot count for two tabs', () => {
+    vi.useFakeTimers()
+    try {
+      const a = new EventEmitter(),
+        b = new EventEmitter()
+      const clear = vi.fn()
+      const flush = releaseLastSessionAfterLoad([a, b], clear)
+      a.emit('did-finish-load')
+      a.emit('did-fail-load')
+      vi.advanceTimersByTime(5100)
+      expect(clear).not.toHaveBeenCalled()
+      b.emit('did-finish-load')
+      vi.advanceTimersByTime(4999)
+      expect(clear).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(clear).toHaveBeenCalledOnce()
+      flush()
+      expect(clear).toHaveBeenCalledOnce()
+      expect(a.listenerCount('did-fail-load')).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('releases a missing load after the grace period and clears listeners on clean close', () => {
+    vi.useFakeTimers()
+    try {
+      const clear = vi.fn()
+      const view = new EventEmitter()
+      releaseLastSessionAfterLoad([undefined, view], clear)
+      vi.advanceTimersByTime(10_000)
+      expect(clear).toHaveBeenCalledOnce()
+      expect(view.eventNames()).toEqual([])
+      const close = releaseLastSessionAfterLoad([view], clear)
+      close()
+      vi.advanceTimersByTime(10_000)
+      expect(clear).toHaveBeenCalledTimes(2)
+      expect(view.eventNames()).toEqual([])
+    } finally {
+      vi.useRealTimers()
     }
   })
 })
