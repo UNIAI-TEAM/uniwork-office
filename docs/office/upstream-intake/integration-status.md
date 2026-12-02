@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `4efd95722`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `a7bee0d20`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); mốc phát hiện mới nhất ở [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -8,14 +8,14 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Snapshot đa module | 0 | 0 | 0 | 4 | 9 | 13 |
 | Đọc và chuyển tệp | 0 | 76 | 0 | 10 | 1 | 87 |
-| Excel / Sheets | 3 | 28 | 0 | 2 | 12 | 45 |
-| AI / MCP | 0 | 3 | 0 | 3 | 6 | 12 |
+| Excel / Sheets | 4 | 32 | 0 | 2 | 7 | 45 |
+| AI / MCP | 0 | 5 | 0 | 1 | 6 | 12 |
 | Desktop và dùng chung | 0 | 15 | 0 | 1 | 36 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 15 | 0 | 0 | 3 | 19 |
 | Word / DOCX | 7 | 60 | 0 | 1 | 47 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 13 |
-| Tổng | 12 | 211 | 0 | 21 | 114 | 358 |
+| Tổng | 13 | 217 | 0 | 19 | 109 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm.
 
@@ -37,9 +37,9 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [4dc4b7b3f](https://github.com/genspark-ai/genoffice/commit/4dc4b7b3fc3e1b1da5089e652b49a4b4506a9e23) | Snapshot đa module | Rà phần dư | Cần xử lý | — | Sync snapshot (2026-10-15) (#2035) |
 | [f67330314](https://github.com/genspark-ai/genoffice/commit/f67330314958168e66d5f433b79aaea6065da178) | Excel / Sheets | Rà phần dư | Đã port trên nhánh | `e0148fd6a` | fix(sheets): keep Univer menus readable with a dark app and a light document theme (#2045) |
 | [47f288673](https://github.com/genspark-ai/genoffice/commit/47f288673348191da94621cb288d636d7569b6d3) | Excel / Sheets | Rà phần dư | Có trên main | [aab75a602](https://github.com/UNIAI-TEAM/uniwork-office/commit/aab75a60230bee8ae0abbe36d88640b9d278d377) | fix(sheets): translate horizontalAlign "right" for the Univer facade (#2043) |
-| [2040aa7fe](https://github.com/genspark-ai/genoffice/commit/2040aa7fec39323ff673188f48cb9278cbd5472c) | AI / MCP | Port riêng | Đã làm một phần | `4477a8fd3` | feat(mcp): add a save action to the MCP open_documents tool (#2048) |
+| [2040aa7fe](https://github.com/genspark-ai/genoffice/commit/2040aa7fec39323ff673188f48cb9278cbd5472c) | AI / MCP | Port riêng | Đã port trên nhánh | `a7bee0d20` | feat(mcp): add a save action to the MCP open_documents tool (#2048) |
 | [c90a55b4b](https://github.com/genspark-ai/genoffice/commit/c90a55b4b55a9581d68b171a77aedd50e6b3b743) | Desktop và dùng chung | Lấy sau | Đã port trên nhánh | `dea45d94a` | fix(cli): scan the dev profile under the name the shell writes it (#2054) |
-| [81c853324](https://github.com/genspark-ai/genoffice/commit/81c8533242db3b92b1afc3f585c8e93268a6f1dd) | AI / MCP | Port riêng | Đã làm một phần | `4477a8fd3` | feat(mcp): let a PDF tab be closed through open_documents (#2047) |
+| [81c853324](https://github.com/genspark-ai/genoffice/commit/81c8533242db3b92b1afc3f585c8e93268a6f1dd) | AI / MCP | Port riêng | Đã port trên nhánh | `a7bee0d20` | feat(mcp): let a PDF tab be closed through open_documents (#2047) |
 | [2cd8d48e3](https://github.com/genspark-ai/genoffice/commit/2cd8d48e387827e7b9a1688b56253aad93f3992a) | Snapshot đa module | Rà phần dư | Cần xử lý | — | Sync snapshot (2026-10-19) (#2094) |
 | [bcf23a2ab](https://github.com/genspark-ai/genoffice/commit/bcf23a2abfd98cc7214781495c5013a5976c47aa) | Excel / Sheets | Rà phần dư | Đã port trên nhánh | `e0148fd6a` | fix(sheets): the View tab shows every display toggle (#2115) |
 | [58dfd0b5b](https://github.com/genspark-ai/genoffice/commit/58dfd0b5b5eb3710efac0029b0452c61dba69035) | Snapshot đa module | Rà phần dư | Đã làm một phần | `0180702d7` | Sync snapshot (2026-10-22) (#2129) |
@@ -51,7 +51,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [d95315c98](https://github.com/genspark-ai/genoffice/commit/d95315c98d642179fbae33b9a56fca74092917dd) | Desktop và dùng chung | Port riêng | Cần xử lý | — | docs(readme): document the capabilities merged since the 10-13 snapshot, in all 21 languages (#2167) |
 | [c5baaf794](https://github.com/genspark-ai/genoffice/commit/c5baaf794fb2133c900866be003017a93005407e) | Desktop và dùng chung | Lấy sau | Đã port trên nhánh | `ef07b0b65` | fix(shell): the AI PDF menu icon shows up again at 100% DPI (#2133) (#2207) |
 | [7f58e4ab9](https://github.com/genspark-ai/genoffice/commit/7f58e4ab95624045efd9261ff7254e6939deaf1d) | Desktop và dùng chung | Port riêng | Cần xử lý | — | shell: let the home sidebar be resized by dragging its edge (#2169) (#2186) |
-| [11051a910](https://github.com/genspark-ai/genoffice/commit/11051a910c314793185dbfb2df4fc26ffa19c8ee) | Excel / Sheets | Rà phần dư | Cần xử lý | — | feat(sheets): support encrypted workbooks and password changes (#2136) |
+| [11051a910](https://github.com/genspark-ai/genoffice/commit/11051a910c314793185dbfb2df4fc26ffa19c8ee) | Excel / Sheets | Rà phần dư | Có trên main | [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) | feat(sheets): support encrypted workbooks and password changes (#2136) |
 | [c8bfff60a](https://github.com/genspark-ai/genoffice/commit/c8bfff60a3ba6c8e553c1f3e71f888ba24626c56) | Snapshot đa module | Rà phần dư | Cần xử lý | — | Sync snapshot (2026-10-26) (#2222) |
 | [bac5878b2](https://github.com/genspark-ai/genoffice/commit/bac5878b21a7fcfeb11b0918788889def8efd65d) | Excel / Sheets | Rà phần dư | Có trên main | [583c869bf](https://github.com/UNIAI-TEAM/uniwork-office/commit/583c869bffd951f307c49ccae0e0e36d55d504f6) | feat(sheets): carry pictures, merges, widths and heights out of legacy .xls workbooks (#2302) |
 | [d3b29b1ad](https://github.com/genspark-ai/genoffice/commit/d3b29b1adcdbe6fca5c3ae18d39552335046821d) | PDF | Rà phần dư | Có trên main | [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) | chore: fix the lint and format items left by #2300, #2299 and #2288 (#2307) |
@@ -312,11 +312,11 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [0cc0ab63a](https://github.com/genspark-ai/genoffice/commit/0cc0ab63ae954978c6bdb2bcccbfac739d065966) | PowerPoint / Slides | Port riêng | Đã port trên nhánh | `780557cef` | perf(pptx-ops): scope per_op snapshots to target slide (#2834) |
 | [de1c4d55f](https://github.com/genspark-ai/genoffice/commit/de1c4d55f8c1dcd96bb3bd9159201a899df421c1) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docs): count words the way Word does (#2863) |
 | [004b8224e](https://github.com/genspark-ai/genoffice/commit/004b8224ee1b378a11f3fd588018545e9bcf79af) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): honor Word editing permission ranges in read-only protected documents (#2845) |
-| [20f0ccaca](https://github.com/genspark-ai/genoffice/commit/20f0ccacad0368ab1574095b0ed8e4e75239dca3) | Excel / Sheets | Port riêng | Cần xử lý | — | Keep Sheets submenus readable across document themes (#2962) |
+| [20f0ccaca](https://github.com/genspark-ai/genoffice/commit/20f0ccacad0368ab1574095b0ed8e4e75239dca3) | Excel / Sheets | Port riêng | Đã port trên nhánh | `f9968ecce` | Keep Sheets submenus readable across document themes (#2962) |
 | [6593c4499](https://github.com/genspark-ai/genoffice/commit/6593c4499893557f4361b5b378c7d9f20ed76e79) | Word / DOCX | Lấy sau | Đã port trên nhánh | `f85ec012b` | Keep typing after an inserted column break (#2955) |
 | [35dbe62e0](https://github.com/genspark-ai/genoffice/commit/35dbe62e0bebccc823d925bccef6d18dd40dbd96) | Word / DOCX | Lấy sau | Đã port trên nhánh | `8c4d17b1f` | Read visible runs inside DOCX custom XML (#2949) |
 | [5d43a5b2d](https://github.com/genspark-ai/genoffice/commit/5d43a5b2d989a211449a80dccb5624cd6ed5171f) | Word / DOCX | Port riêng | Cần xử lý | — | Expose Print in the Docs File dropdown (#2937) |
-| [81129a6f7](https://github.com/genspark-ai/genoffice/commit/81129a6f702fee5f5d095a632156cbd919f94535) | Excel / Sheets | Port riêng | Cần xử lý | — | Match underline toolbar state to the selected style (#2925) |
+| [81129a6f7](https://github.com/genspark-ai/genoffice/commit/81129a6f702fee5f5d095a632156cbd919f94535) | Excel / Sheets | Port riêng | Đã port trên nhánh | `7b87df934` | Match underline toolbar state to the selected style (#2925) |
 | [85f000f3a](https://github.com/genspark-ai/genoffice/commit/85f000f3afc3a1fc8133f38f7ef6f0a901bb874f) | Word / DOCX | Lấy sau | Đã port trên nhánh | `d2ff5bab9` | fix(docs): Left / Center / Right align every cell of a table cell selection (#2963) |
 | [804e086a4](https://github.com/genspark-ai/genoffice/commit/804e086a42f5bede23f0aef4f10fde6c2820e4d2) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docs): AutoFit Contents keeps its fitted columns through a save (#2947) |
 | [f2db99b10](https://github.com/genspark-ai/genoffice/commit/f2db99b10656df445f28ef5bac1cb0e8b1298092) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docs): new documents start in Word's current layout mode (#2946) |
@@ -365,9 +365,9 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [7409d818f](https://github.com/genspark-ai/genoffice/commit/7409d818fcfe36d38015d11626cbd5d6126674b1) | PDF | Lấy sau | Đã port trên nhánh | `8d4b22deb` | fix(pdf): validate markup quads and colors in the edit-op planner (#3006) |
 | [2c17f6a8e](https://github.com/genspark-ai/genoffice/commit/2c17f6a8ece77e646853f80fa29e5d12a93d886b) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docx): leave non-finite field numbers to Word (#3008) |
 | [9e2624a4f](https://github.com/genspark-ai/genoffice/commit/9e2624a4f4f217cba9b2bb3849e32f98146135d8) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): the collapsed AI rail carries its own vertical label (#3022) |
-| [23830c8fb](https://github.com/genspark-ai/genoffice/commit/23830c8fb55db56245752ed1afb3467451d09f6d) | Excel / Sheets | Port riêng | Cần xử lý | — | fix(sheets): keep every font candidate listed regardless of local enumeration (#3023) |
+| [23830c8fb](https://github.com/genspark-ai/genoffice/commit/23830c8fb55db56245752ed1afb3467451d09f6d) | Excel / Sheets | Port riêng | Đã port trên nhánh | `7b87df934` | fix(sheets): keep every font candidate listed regardless of local enumeration (#3023) |
 | [fcc474e25](https://github.com/genspark-ai/genoffice/commit/fcc474e25e2dedb7034a81424e90c67f9e531fa9) | PDF | Lấy sau | Đã port trên nhánh | `dc5124306` | fix(pdf): the OS-signer path builds the CMS once, not twice (#3028) |
-| [f07c7dfb6](https://github.com/genspark-ai/genoffice/commit/f07c7dfb6f4630a4a1685c785225f618d4271545) | Excel / Sheets | Port riêng | Cần xử lý | — | fix(sheets): the double underline survives the file read and the rich-run paths (#2917) |
+| [f07c7dfb6](https://github.com/genspark-ai/genoffice/commit/f07c7dfb6f4630a4a1685c785225f618d4271545) | Excel / Sheets | Port riêng | Đã port trên nhánh | `413065625` | fix(sheets): the double underline survives the file read and the rich-run paths (#2917) |
 | [c4a42dad9](https://github.com/genspark-ai/genoffice/commit/c4a42dad97eb74c1014bf31760068b7de6962da8) | Excel / Sheets | Port riêng | Đã port trên nhánh | `e5ae64339` | fix(sheets): text numbers coerce by the session's separators, like Excel (#2904) |
 | [402a6015f](https://github.com/genspark-ai/genoffice/commit/402a6015fa174443bc93f4d699485d4e801aa81e) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): the writing view gets its faces, placeholder boxes and authorship inks (#2773) |
 | [eeee24d46](https://github.com/genspark-ai/genoffice/commit/eeee24d46ad037761cb06e4025eeb1f5e4780ab0) | Word / DOCX | Port riêng | Đã port trên nhánh | `f6565a07e` | fix(docs): revisions inside protected passthrough blocks list and resolve (#2812) |

@@ -54,7 +54,6 @@ def evidence(local,shas,reason,*,complete=False):
     git("merge-base","--is-ancestor",commit,head)
     target=verified if complete else partial
     for short in shas.split():target[rev(short)]=(commit,reason)
-evidence("4477a8fd3","2040aa7fe 81c853324","Đã port MCP theo quyền sở hữu tab; giữ luồng lưu tài liệu quản lý của UniWork.")
 evidence("4477a8fd3","a58f354e5","MCP read_blocks uses the Docs executor, range and paging limits. Renderer bridge, shell document tool and HTTP acceptance tests cover it.",complete=True)
 evidence("e0148fd6a","f67330314 bcf23a2ab c5c9e9a68","Đã kiểm trên Electron: menu tối/trang sáng, năm tùy chọn View, định dạng chỉ số trên/dưới khi sửa và hiển thị.",complete=True)
 evidence("089e4f7e4","70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db 440af0b4d ffbd48f68 e634d4cf8 fc3c52640","Đã ghép engine/CLI DOC hoặc PPT; cần đối chiếu đủ thay đổi của SHA. Desktop giữ luồng riêng.")
