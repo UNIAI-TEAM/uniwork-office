@@ -33,7 +33,7 @@ import { joinBlockLines, measurePt, wrapText } from '../text-wrap'
 import { isScannedText } from '../ocr-layer'
 import { t } from '../i18n/locale'
 import { buildFormCatalog } from '../form-catalog'
-import { flattenThread, type NoteThreadItem } from '../note-threads'
+import { findThreadRoot, flattenThread, type NoteThreadItem } from '../note-threads'
 import type { StampConfig } from '../edit-state'
 import type { RunUndoDeps } from './edit-history'
 import { boldToken } from '../text-edit-preview'
@@ -1760,7 +1760,7 @@ async function deleteMarkupTool(
           : null
   if (ids === null) return err('markup_ids must be an array of markup ids', summary)
   const page = r.origIdx + 1
-  const { markups } = await deps.annotationsOn(r.origIdx)
+  const { markups, threads } = await deps.annotationsOn(r.origIdx)
   let targets = markups
   if (ids) {
     const missing = ids.filter((id) => !markups.some((m) => m.key === id))
@@ -1776,6 +1776,11 @@ async function deleteMarkupTool(
   if (type) targets = targets.filter((m) => m.type === type)
   if (targets.length === 0)
     return err(`No ${type ? `${type} ` : ''}markups on page ${page}`, summary)
+  if (targets.some((m) => findThreadRoot(threads, m.key)))
+    return err(
+      'This markup carries a comment. Manage the thread through the comments interface.',
+      summary,
+    )
   await deps.deleteMarkups(
     r.origIdx,
     targets.map((m) => m.key),

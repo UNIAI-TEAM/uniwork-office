@@ -5,6 +5,7 @@ import type { SavedNoteAnnot } from './note-threads'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
 import type { LocalTextEdit, LocalTextInsert } from './text-edit-preview'
 import type {
+  AnnotDeleteInput,
   FormValueInput,
   MarkupType,
   MetadataInput,
@@ -12,13 +13,8 @@ import type {
   PageImageRef,
 } from '../shared/ipc'
 
-/** pdf.js AnnotationType codes for the markup subtypes we can delete */
-export const MARKUP_TYPE_BY_ANNOT: Record<number, MarkupType> = {
-  9: 'highlight',
-  10: 'underline',
-  11: 'squiggly',
-  12: 'strikeout',
-}
+/** Shared pdf.js subtype mapping for saved markups and their comments. */
+export { PDFJS_MARKUP_TYPE_BY_ANNOT as MARKUP_TYPE_BY_ANNOT } from './note-threads'
 
 export const rectsNear = (a: readonly number[], b: readonly number[], tolerance = 2): boolean =>
   a.length === 4 &&
@@ -39,8 +35,19 @@ export interface SavedMarkupAnnot {
   objNum: number
   type: MarkupType
   quads: number[][]
+  contents: string
   rect: [number, number, number, number]
 }
+
+/** File save and the live preview must identify the very same annotation. */
+export const annotDeleteInput = (a: SavedMarkupAnnot | SavedNoteAnnot): AnnotDeleteInput => ({
+  pageIndex: a.pageIndex,
+  objNum: a.objNum,
+  subtype: a.type,
+  rect: a.rect,
+  contents: a.contents,
+  quadPoints: 'quads' in a ? a.quads.flat() : a.quadPoints,
+})
 
 /** Pending deletion of a saved markup or note annotation */
 export interface LocalAnnotDelete {

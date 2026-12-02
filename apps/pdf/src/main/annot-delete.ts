@@ -81,7 +81,29 @@ function annotMatches(m: Pdfium, annot: number, d: AnnotDeleteInput): boolean {
   if (m._FPDFAnnot_GetSubtype(annot) !== SUBTYPE_CODE[d.subtype]) return false
   const rect = annotRect(m, annot)
   if (!rect) return false
-  if (d.subtype === 'note' ? !cornersClose(rect, d.rect) : !rectsClose(rect, d.rect)) return false
+  if (d.quadPoints?.length) {
+    if (
+      d.quadPoints.some((value) => !Number.isFinite(value)) ||
+      d.quadPoints.length % 8 ||
+      m._FPDFAnnot_CountAttachmentPoints(annot) !== d.quadPoints.length / 8
+    )
+      return false
+    const ptr = m._malloc(32)
+    try {
+      for (let index = 0; index < d.quadPoints.length / 8; index++) {
+        if (!m._FPDFAnnot_GetAttachmentPoints(annot, index, ptr)) return false
+        for (let point = 0; point < 8; point++) {
+          if (
+            Math.abs(m.HEAPF32[(ptr >> 2) + point]! - d.quadPoints[index * 8 + point]!) > RECT_TOL
+          )
+            return false
+        }
+      }
+    } finally {
+      m._free(ptr)
+    }
+  } else if (d.subtype === 'note' ? !cornersClose(rect, d.rect) : !rectsClose(rect, d.rect))
+    return false
   return d.contents === undefined || annotContents(m, annot) === d.contents
 }
 
@@ -98,14 +120,17 @@ function removeByObjNum(m: Pdfium, page: number, d: AnnotDeleteInput): boolean {
 /** Fallback: scan the page for an annotation with the same identity fields */
 function removeByMatch(m: Pdfium, page: number, d: AnnotDeleteInput): boolean {
   const count = m._FPDFPage_GetAnnotCount(page)
+  let match = -1
   for (let i = 0; i < count; i++) {
     const annot = m._FPDFPage_GetAnnot(page, i)
     if (!annot) continue
     const ok = annotMatches(m, annot, d)
     m._FPDFPage_CloseAnnot(annot)
-    if (ok) return !!m._FPDFPage_RemoveAnnot(page, i)
+    if (!ok) continue
+    if (match !== -1) return false
+    match = i
   }
-  return false
+  return match !== -1 && !!m._FPDFPage_RemoveAnnot(page, match)
 }
 
 /**

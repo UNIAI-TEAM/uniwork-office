@@ -16,7 +16,7 @@ const NOTE_RECT: [number, number, number, number] = [100, 682, 120, 700]
 const HIGHLIGHT_QUAD = [72, 560, 300, 560, 72, 540, 300, 540]
 
 /** One page with a note from another tool and a highlight, as a reviewer would send it */
-async function fixture(): Promise<{ bytes: Uint8Array; noteObj: number }> {
+async function fixture(): Promise<{ bytes: Uint8Array; noteObj: number; highlightObj: number }> {
   const doc = await PDFDocument.create()
   const page = doc.addPage([595, 842])
   const note = doc.context.obj({
@@ -40,9 +40,14 @@ async function fixture(): Promise<{ bytes: Uint8Array; noteObj: number }> {
     F: 4,
     P: page.ref,
   })
+  hl.set(PDFName.of('Contents'), PDFHexString.fromText('Keep highlight comment'))
   const hlRef = doc.context.register(hl)
   page.node.set(PDFName.of('Annots'), doc.context.obj([noteRef, hlRef]))
-  return { bytes: await doc.save({ useObjectStreams: false }), noteObj: noteRef.objectNumber }
+  return {
+    bytes: await doc.save({ useObjectStreams: false }),
+    noteObj: noteRef.objectNumber,
+    highlightObj: hlRef.objectNumber,
+  }
 }
 
 /** What a session that touched the comments would send (the pre-G8-15 path for a bound file too) */
@@ -111,10 +116,19 @@ async function annotBytes(bytes: Uint8Array): Promise<string[]> {
 
 describe('bound PDF save writes no note (G8-15)', () => {
   it('keeps exactly the file own annotations, byte for byte', async () => {
-    const { bytes, noteObj } = await fixture()
+    const { bytes, noteObj, highlightObj } = await fixture()
     const before = await annotBytes(bytes)
     expect(before).toHaveLength(2)
-    const request = withoutFileNoteWrites(sessionPayload(noteObj), true)
+    const pending = sessionPayload(noteObj)
+    pending.annotDeletes!.push({
+      objNum: highlightObj,
+      pageIndex: 0,
+      subtype: 'highlight',
+      contents: 'Keep highlight comment',
+      rect: [72, 540, 300, 560],
+      quadPoints: HIGHLIGHT_QUAD,
+    })
+    const request = withoutFileNoteWrites(pending, true)
     const { bytes: out } = await applySaveRequest(bytes, request)
     expect(await annotBytes(out)).toEqual(before)
   })

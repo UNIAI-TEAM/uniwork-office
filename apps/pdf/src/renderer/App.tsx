@@ -49,9 +49,11 @@ import { followCommentAuthor } from './comment-author'
 import { NoteMarginColumn } from './NoteMargin'
 import type { NoteMarginDraft, NoteMarginThread } from './NoteMargin'
 import {
+  findThreadRoot,
   flattenThread,
   newNoteInput,
   pendingNoteKey,
+  savedNoteKey,
   threadSubtree,
   visibleNoteThreads,
 } from './note-threads'
@@ -212,7 +214,6 @@ import { FileNotesList, type FileNoteThread } from './server-comments/FileNotesL
 import type { PdfRect } from './server-comments/pdf-anchor'
 import { isUniworkRefusal } from '../shared/uniwork-refusal'
 import type {
-  AnnotDeleteInput,
   DrawingInput,
   FormValueInput,
   ImageEditFailure,
@@ -293,7 +294,7 @@ import type { LocalTextEdit, LocalTextInsert, TextDraft } from './text-edit-prev
 import { buildOcrBakeInserts, ocrBakeForSave } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
-import { rectsNear } from './edit-state'
+import { annotDeleteInput, rectsNear } from './edit-state'
 import { EditHistory, sameEditSnapshot, type RunUndoDeps } from './ai/edit-history'
 import { EditsPausedNotice } from './ai/EditsPausedNotice'
 import { ConvertProgressToast, usePdfConvertProgress } from './convert-progress-toast'
@@ -2962,6 +2963,15 @@ export default function App() {
       ([origIdx, quads]) => [origIdx, quads, markupMatching(origIdx, type, quads)] as const,
     )
     if (matches.every(([, , m]) => m !== null)) {
+      // A markup with text owns a comment thread. Its margin card handles the
+      // whole thread, including replies and the bound-document read-only gate.
+      for (const [origIdx, , m] of matches) {
+        if (m && 'saved' in m && m.saved.contents.trim()) {
+          const root = findThreadRoot(noteThreadsOn(origIdx), savedNoteKey(m.saved.objNum))
+          if (root) setActiveNote({ origIdx, rootKey: root.key })
+          return
+        }
+      }
       // Every page of the selection is already marked → the click removes
       applyEditOps(
         matches.flatMap(([, , m]): Op[] =>
@@ -3134,14 +3144,21 @@ export default function App() {
       const m = onPage[i]!
       if (hitQuads(m.quads)) return select({ kind: 'markup', id: m.id, ...at })
     }
-    if (readOnly) return
     // Markup annotations already saved in the file (skipping ones pending deletion)
     const pendingDeleted = new Set(annotDeletes.map((d) => d.annot.objNum))
     const saved = savedMarkups.get(origIdx) ?? []
     for (let i = saved.length - 1; i >= 0; i--) {
       const a = saved[i]!
       if (pendingDeleted.has(a.objNum) || !hitQuads(a.quads)) continue
-      return select({ kind: 'savedMarkup', annot: a, ...at })
+      const root = findThreadRoot(noteThreadsOn(origIdx), savedNoteKey(a.objNum))
+      if (root) {
+        e.stopPropagation()
+        setSelected(null)
+        setNoteDraft(null)
+        setActiveNote({ origIdx, rootKey: root.key })
+        return
+      }
+      if (!readOnly) return select({ kind: 'savedMarkup', annot: a, ...at })
     }
   }
 
@@ -4302,17 +4319,12 @@ export default function App() {
   ) => ({
     markups: (pending?.markups ?? markups).map(({ id: _id, ...rest }) => rest),
     ...(noteAuthor ? { annotationAuthor: noteAuthor } : {}),
-    annotDeletes: (pending?.annotDeletes ?? annotDeletes).map((d): AnnotDeleteInput => ({
-      pageIndex: d.annot.pageIndex,
-      objNum: d.annot.objNum,
-      subtype: d.annot.type,
-      rect: d.annot.rect,
-      // A note thread's comments all share the root's rect; contents disambiguates
-      ...(d.annot.type === 'note' ? { contents: d.annot.contents } : {}),
-    })),
+    annotDeletes: (pending?.annotDeletes ?? annotDeletes).map((d) => annotDeleteInput(d.annot)),
     noteEdits: (noteFlush?.noteEdits ?? noteEdits).map((e): NoteEditInput => ({
       pageIndex: e.annot.pageIndex,
       objNum: e.annot.objNum,
+      subtype: e.annot.type,
+      quadPoints: e.annot.quadPoints,
       rect: e.annot.rect,
       oldContents: e.annot.contents,
       contents: e.contents,
@@ -4654,6 +4666,8 @@ export default function App() {
               {
                 pageIndex: ni,
                 objNum: e.annot.objNum,
+                subtype: e.annot.type,
+                quadPoints: e.annot.quadPoints,
                 rect: e.annot.rect,
                 oldContents: inFlightWrites.get(e.annot.objNum) ?? e.annot.contents,
                 contents: e.contents,
@@ -5949,13 +5963,7 @@ export default function App() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       const pxWidth = Math.min(Math.ceil(clip.width * scale * dpr), 2800)
       const rotIdx = ((Math.round(rotDelta(pageIndex) / 90) % 4) + 4) % 4
-      const excludedAnnots = job.annots.map((a): AnnotDeleteInput => ({
-        pageIndex: a.pageIndex,
-        objNum: a.objNum,
-        subtype: a.type,
-        rect: a.rect,
-        ...(a.type === 'note' ? { contents: a.contents } : {}),
-      }))
+      const excludedAnnots = job.annots.map(annotDeleteInput)
       const annotKey = excludedAnnots
         .map((a) => `${a.objNum}:${a.subtype}:${imageRectKey(a.rect)}`)
         .join(',')
@@ -6154,6 +6162,8 @@ export default function App() {
             ? {
                 replyToSaved: {
                   objNum: root.saved.objNum,
+                  subtype: root.saved.type,
+                  quadPoints: root.saved.quadPoints,
                   rect: root.saved.rect,
                   contents: root.saved.contents,
                 },
@@ -6633,9 +6643,8 @@ export default function App() {
     let deletedMarkups = 0
     for (const d of annotDeletes) {
       if (deleted.has(d.annot.pageIndex)) continue // its whole page is already excluded
-      if (d.annot.type === 'note') {
-        if (d.annot.inReplyTo === null) deletedThreads++
-      } else deletedMarkups++
+      if ('inReplyTo' in d.annot && d.annot.inReplyTo === null) deletedThreads++
+      if (d.annot.type !== 'note') deletedMarkups++
     }
     // scan still running: "unknown" must not read as "none" — a run started right
     // after open would otherwise never hear the file carries review feedback

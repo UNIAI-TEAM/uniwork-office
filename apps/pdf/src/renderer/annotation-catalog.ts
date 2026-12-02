@@ -40,6 +40,7 @@ export async function loadSavedAnnots(
           objNum: Number(objNum[1]),
           type,
           quads,
+          contents: a.contentsObj?.str ?? '',
           rect: [a.rect[0]!, a.rect[1]!, a.rect[2]!, a.rect[3]!] as [
             number,
             number,

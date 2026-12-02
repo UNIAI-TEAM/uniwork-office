@@ -9,6 +9,7 @@ const markup = (pageIndex: number, objNum: number): SavedMarkupAnnot => ({
   pageIndex,
   objNum,
   type: 'highlight',
+  contents: '',
   quads: [],
   rect: [0, 0, 1, 1],
 })
