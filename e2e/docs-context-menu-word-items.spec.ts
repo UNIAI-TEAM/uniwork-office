@@ -7,6 +7,10 @@
  */
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { readFile, writeFile } from 'node:fs/promises'
+import JSZip from 'jszip'
+import { generateTocFieldXml } from '../packages/docx-engine/src/generate'
+import { buildDocx } from '../packages/docx-engine/tests/helpers/build-docx'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 const POLL = { timeout: 15_000, intervals: [250, 500, 1000] }
@@ -47,6 +51,35 @@ const selectWord = (page: Page, word: string) =>
 
 const menuLabels = (page: Page) =>
   page.locator('.ctx-menu .ctx-label').evaluateAll((els) => els.map((el) => el.textContent))
+
+test('Update Table from the context menu saves the current headings', async ({}, info) => {
+  const path = info.outputPath('contents.docx')
+  const toc = generateTocFieldXml([{ level: 1, text: 'Previous title', pageNo: 1 }]).join('')
+  const heading =
+    '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Current title</w:t></w:r></w:p>'
+  await writeFile(path, await buildDocx({ bodyXml: toc + heading }))
+  const launched = await launchShell({ openFile: path, onboardingSeen: true, videoDir: 'toc-menu' })
+  try {
+    const page = await waitForPageWithUrl(launched.app, '://docs/')
+    const line = page.locator('.doc-page .doc-toc-line').first()
+    await expect(line).toContainText('Previous title')
+    await line.click({ button: 'right' })
+    await page
+      .locator('.ctx-menu')
+      .getByRole('button', { name: 'Update Table', exact: true })
+      .click()
+    await expect(line).toContainText('Current title')
+    await page.keyboard.press('ControlOrMeta+s')
+    await expect(async () => {
+      const zip = await JSZip.loadAsync(await readFile(path))
+      const xml = await zip.file('word/document.xml')!.async('string')
+      expect(xml).not.toContain('Previous title')
+      expect(xml.match(/Current title/g)).toHaveLength(2)
+    }).toPass({ timeout: 15_000 })
+  } finally {
+    await closeAndSaveVideo(launched, 'toc-menu')
+  }
+})
 
 test('hyperlink context menu items and Review comment navigation', async () => {
   test.setTimeout(150_000)
