@@ -3,6 +3,8 @@ import { basename, dirname, extname, join } from 'node:path'
 import { PdfLoadError } from '@genoffice/pdf2docx'
 import { flagBool, flagString, type ParsedArgs } from '../args'
 import { csvToXlsx, sheetNameFromStem } from '../formats/csv'
+import { convertLegacyDoc } from '../formats/legacy-doc'
+import { convertLegacyPpt } from '../formats/legacy-ppt'
 import { convertOdp, convertOdt } from '../formats/odf'
 import { convertPdf, type PdfTarget } from '../formats/pdf'
 import { convertLegacyWorkbook, sheetToCsv } from '../formats/xlsx'
@@ -17,6 +19,9 @@ import { CliError, EXIT } from '../result'
 const NODE_ROUTES: Record<string, readonly string[]> = {
   pdf: ['docx', 'pptx', 'xlsx'],
   csv: ['xlsx'],
+  doc: ['docx'],
+  dot: ['docx'],
+  ppt: ['pptx'],
   xls: ['xlsx'],
   xlsb: ['xlsx'],
   odt: ['docx'],
@@ -241,6 +246,8 @@ async function run(
     const r = await convertOdp(readInput(input))
     return { bytes: r.bytes, detail: r.detail }
   }
+  if (from === 'doc' || from === 'dot') return convertLegacyDoc(readInput(input))
+  if (from === 'ppt') return convertLegacyPpt(readInput(input))
   const r = await convertLegacyWorkbook(input, output)
   return { detail: { sheets: r.sheets, cells: r.cells } }
 }
