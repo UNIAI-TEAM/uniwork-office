@@ -183,3 +183,39 @@ describe('production save reload with track changes enabled', () => {
     expect(collectRevisions(editor.state.doc)).toHaveLength(0)
   })
 })
+
+describe('reading position during save', () => {
+  it.each([false, true])(
+    'keeps the live selection without scrolling on a rewrite (auto=%s)',
+    async (auto) => {
+      const { editor, ctx, path, bytes } = await fixture(false)
+      editor.commands.insertContentAt(editor.state.doc.content.size, {
+        type: 'docParagraph',
+        content: [{ type: 'text', text: 'New ending.' }],
+      })
+      ctx.dirtyRef.current = true
+      const before = editor.state.doc
+      const write = window.desktop.saveDocx
+      window.desktop.saveDocx = async (...args) => {
+        const result = await write(...args)
+        // The reader can move the selection while the file is being written.
+        editor.commands.setTextSelection({ from: 7, to: 2 })
+        return result
+      }
+      let scrolls = 0
+      editor.on('transaction', ({ transaction }) => {
+        if (transaction.scrolledIntoView) scrolls++
+      })
+      expect(await save(ctx, false, auto)).toBe(true)
+      expect(editor.state.doc).not.toBe(before)
+      expect(scrolls).toBe(0)
+      expect(editor.state.selection).toMatchObject({ anchor: 7, head: 2 })
+      const disk = await readFile(path)
+      await assertUntouched(bytes, disk)
+      const paragraphs = (await parseDocx(disk)).blocks.flatMap((block) =>
+        block.runs ? [block.runs.map((run) => run.text).join('')] : [],
+      )
+      expect(paragraphs.at(-1)).toBe('New ending.')
+    },
+  )
+})

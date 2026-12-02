@@ -221,6 +221,63 @@ async function documentXml(path: string): Promise<string> {
   return zip.file('word/document.xml')!.async('string')
 }
 
+test('saving from a later page keeps the viewport away from the selection on page one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'office-save-position-'))
+  const path = join(dir, 'reading.docx')
+  let launched: LaunchedApp | undefined
+  try {
+    const bodyXml = Array.from(
+      { length: 180 },
+      (_, i) => `<w:p><w:r><w:t>Paragraph ${i + 1}: reading position.</w:t></w:r></w:p>`,
+    ).join('')
+    writeFileSync(path, await buildDocx({ bodyXml }))
+    launched = await launchShell({
+      onboardingSeen: true,
+      openFile: path,
+      videoDir: 'docs-save-position',
+    })
+    const page = await waitForPageWithUrl(launched.app, '://docs/')
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector('.editor-scroll')
+      return (
+        !!(window as unknown as AidocsWindow).__aidocs?.editor &&
+        !!scroller &&
+        scroller.scrollHeight > 2400
+      )
+    })
+    const result = await page.evaluate(async () => {
+      const docs = (window as unknown as AidocsWindow).__aidocs!
+      const editor = docs.editor!
+      editor.commands.insertContentAt(editor.state.doc.content.size, {
+        type: 'docParagraph',
+        content: [{ type: 'text', text: 'Saved ending.' }],
+      })
+      editor.commands.setTextSelection({ from: 7, to: 2 })
+      const scroller = document.querySelector<HTMLElement>('.editor-scroll')!
+      scroller.scrollTop = 1350
+      const before = scroller.scrollTop
+      const saved = await docs.save!()
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      )
+      return {
+        before,
+        after: scroller.scrollTop,
+        saved,
+        anchor: editor.state.selection.anchor,
+        head: editor.state.selection.head,
+      }
+    })
+    expect(result).toMatchObject({ saved: true, anchor: 7, head: 2 })
+    expect(result.before).toBeGreaterThan(1000)
+    expect(Math.abs(result.after - result.before)).toBeLessThanOrEqual(2)
+    expect(await documentXml(path)).toContain('Saved ending.')
+  } finally {
+    if (launched) await closeAndSaveVideo(launched, 'docs-save-position')
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('editing an imported hyperlink keeps its Word destination until the address changes', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'office-hyperlink-'))
   const path = join(dir, 'reference.docx')

@@ -13,6 +13,7 @@ import {
 } from './preview-canvas-snapshot'
 import type { Editor } from '@tiptap/core'
 import { history } from '@tiptap/pm/history'
+import { TextSelection } from '@tiptap/pm/state'
 import {
   applyPageNumType,
   applySectionSettings,
@@ -1569,8 +1570,13 @@ async function saveOnce(
       // font the user just picked (genoffice#2004). Both are read live, not
       // before the await: a font chosen or a caret moved during the save must
       // win, and the marks must belong to the position they are restored at.
-      const selectionPos = editor.state.selection.from
-      const caretMarks = caretMarksSnapshot(editor)
+      const { selection } = editor.state
+      const range =
+        selection instanceof TextSelection
+          ? { from: selection.anchor, to: selection.head }
+          : { from: selection.from, to: selection.from }
+      const caretMarks =
+        range.from === range.to || editor.state.storedMarks ? caretMarksSnapshot(editor) : null
       // Rebase saved anchors without recording the reload as a user edit.
       editor
         .chain()
@@ -1578,11 +1584,7 @@ async function saveOnce(
         .setContent(carryAiMarks(editor.state.doc, rebasedPm) as never)
         .run()
       resetEditorHistory(editor)
-      const chain = editor
-        .chain()
-        .setTextSelection(Math.min(selectionPos, editor.state.doc.content.size))
-      if (!auto) chain.scrollIntoView()
-      chain.run()
+      editor.commands.setTextSelection(range)
       restoreMarksAfterDocRewrite(editor, caretMarks)
     }
     ctx.setDocCss(docStyleCss(reparsed))
