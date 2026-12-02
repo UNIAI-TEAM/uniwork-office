@@ -9,6 +9,8 @@ import { join } from 'node:path'
 import { BrowserWindow, dialog } from 'electron'
 
 import { isHeadlessMode, showSaveDialogWithMemory } from '@genoffice/electron-utils'
+import { printPdfViaCups } from '@genoffice/electron-utils/print-cups'
+import { printOutcome } from '@genoffice/electron-utils/print-job'
 
 import { atomicWriteFile } from './atomic-write'
 import { evenPageRanges, stitchPlan, type PageVariant } from './pdf-page-variants'
@@ -84,15 +86,16 @@ export async function printWorkbook(
       window.show()
       window.focus()
     }
-    const outcome = await new Promise<{ success: boolean; failureReason: string }>((resolve) => {
-      window.webContents.print(printOptionsFor(request), (success, failureReason) =>
-        resolve({ success, failureReason }),
+    const options = printOptionsFor(request)
+    if (process.platform === 'darwin' && options.silent) {
+      const pdf = await renderPdf(window.webContents, request)
+      return await printPdfViaCups(pdf, options)
+    }
+    return await new Promise<WorkbookPrintResult>((resolve) => {
+      window.webContents.print(options, (success, failureReason) =>
+        resolve(printOutcome(success, failureReason, options.silent === true)),
       )
     })
-    if (outcome.success) return { ok: true }
-    return outcome.failureReason === 'Print job canceled'
-      ? { ok: false }
-      : { ok: false, error: outcome.failureReason }
   } catch (error: unknown) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   } finally {
