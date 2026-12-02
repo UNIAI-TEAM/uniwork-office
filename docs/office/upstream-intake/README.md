@@ -2,7 +2,7 @@
 
 [Chi tiết 13 snapshot đa module](snapshots.md) liệt kê các thư mục liên quan và cho biết từng tệp khớp với bản trước, bản sau hay khác cả hai.
 
-[Bảng tiến độ thực tế của toàn bộ 358 SHA đã chọn](integration-status.md) phân biệt bản đã có trên main, bản nằm trên nhánh cục bộ, bản khớp nội dung tệp và phần còn mở. [Hai commit mới sau mốc quét](2026-12-02-delta.md) được theo dõi riêng. Bảng bên dưới là **quyết định ban đầu** cho toàn bộ 688 SHA.
+[Bảng tiến độ của 358 SHA đã chọn](integration-status.md) phân biệt bản đã có trên main, bản nằm trên nhánh cục bộ, bản khớp nội dung tệp và phần còn mở. [Các commit sau mốc quét](2026-12-02-delta.md) được theo dõi riêng. Bảng bên dưới là **quyết định ban đầu** cho toàn bộ 688 SHA.
 
 Ngày 02/12/2026, đã đối chiếu 688 SHA trong [b08e2ebf7..2b3f39634](https://github.com/genspark-ai/genoffice/compare/b08e2ebf7...2b3f39634) với [uniwork-office/main tại cc1341e13](https://github.com/UNIAI-TEAM/uniwork-office/commit/cc1341e13c6c13d0f4acdd386e988332f52392c3). Mỗi SHA xuất hiện đúng một lần trong [sổ quyết định](2026-12-02.jsonl), kể cả commit không có diff. Kết quả thử patch nằm ở `git_result`, khuyến nghị ở `decision`, kết quả thử tích lũy ở `batch_result`. Nhóm là chức năng chính để đếm không trùng, không giới hạn phạm vi ảnh hưởng của patch.
 
@@ -32,10 +32,10 @@ Cột cuối là tập con (lấy ngay + lấy sau), không cộng thêm. Thứ 
 
 ### Lần quét tiếp theo
 
-Lô 358 SHA chốt ở **`2b3f39634`**. Sau khi kiểm thêm hai SHA, mốc phát hiện là **`eae116e91`** (11:27:25 ngày 02/12/2026, giờ Việt Nam). [Biên nhận bổ sung](reviewed-after-batch.json) theo dõi hai bản ngoài lô. Mốc đồng bộ đầy đủ vẫn là **`b08e2ebf7`**.
+Lô 358 SHA chốt ở **`2b3f39634`**. Mốc phát hiện mới là **`91a9ae184`** (20:53:04 ngày 02/12/2026, giờ Việt Nam). [Biên nhận bổ sung](reviewed-after-batch.json) theo dõi cả ba bản ngoài lô. Mốc đồng bộ đầy đủ vẫn là **`b08e2ebf7`**.
 
 1. Dùng một repo đã fetch **main chính thức của GenOffice**. Nếu ở fork thì ref thường là `upstream/main`; ở clone GenOffice là `origin/main`. Chạy từ UniWork: `python docs/office/upstream-intake/next-scan.py --repo <repo> --ref <ref>`. Thêm `--summary` để chỉ in số lượng. Lệnh không fetch và không sửa dữ liệu.
-2. `new` chỉ lấy các SHA sau mốc phát hiện; `carry` giữ các SHA của lô gốc chưa chốt trên main; `followup` giữ các SHA đã rà nhưng nằm ngoài lô. Số lượng hiện tại lấy từ `--summary`; commit chỉ có trên nhánh port vẫn nằm trong `carry` cho tới khi có trên main. Công cụ đối chiếu toàn bộ khoảng bổ sung với DAG Git trước khi dùng mốc mới và dừng nếu ref bị viết lại hoặc có SHA chưa ghi.
+2. `new` chỉ lấy SHA sau mốc phát hiện; `followup` giữ SHA ngoài lô. Khi quét từ repo Office có cả hai lịch sử, thêm `--integration-ref sync/genoffice-20261202` để tách phần đã có bằng chứng trên nhánh vào `branch_ports` (đếm ở `awaiting_merge`). Khi đó `carry` chỉ còn phần phải làm tiếp. Nếu bỏ tùy chọn, `carry` vẫn gồm mọi SHA chưa chốt trên main. Trước khi quét, làm mới bảng bằng `python docs/office/upstream-intake/integration-status.py --repo .` trên nhánh port. Công cụ kiểm khoảng bổ sung theo DAG Git và giữ các SHA mở lại trong hàng chờ.
 3. Khi đã kiểm một commit có trên fork, ghi một sự kiện vào `resolutions.jsonl` cùng thư mục: `{"upstream_sha":"<40 hex>","action":"merged","fork_commit":"<40 hex>","reason":"<PR hoặc bằng chứng kiểm trên main>"}`. Dùng `equivalent` kèm SHA fork nếu hành vi đã có; `skip` cần lý do; `reopen` mở lại quyết định. Chưa hoàn thành mọi hunk đã chọn thì tiếp tục giữ mở. Sổ gốc bất biến để có thể kiểm checksum.
 4. Khi chốt **một lô mới**, lưu sổ lũy kế mới gồm mỗi SHA một lần, bao gồm cả các SHA cũ và kết quả đã giải quyết; xác nhận toàn bộ SHA mới đều đã có dòng. Chỉ sau đó thay `ledger_file`, checksum, số dòng, số việc mở và `last_scanned_sha` trong checkpoint. Giữ sổ cũ làm lịch sử. Không dời `UPSTREAM_BASE` của fork sau một lần quét chọn lọc.
 

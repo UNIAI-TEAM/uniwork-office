@@ -13,6 +13,7 @@ def main():
     ap.add_argument("--repo", required=True, help="Local repository with GenOffice objects")
     ap.add_argument("--ref", default="origin/main", help="Freshly fetched GenOffice reference")
     ap.add_argument("--summary", action="store_true", help="Print counts instead of listing SHAs")
+    ap.add_argument("--integration-ref", help="Office branch in the same repo; separate its confirmed ports from carry")
     args = ap.parse_args()
     here = pathlib.Path(__file__).resolve().parent
     state = json.loads((here / "checkpoint.json").read_text(encoding="utf8"))
@@ -44,6 +45,7 @@ def main():
         seen.update(followups)
         old = end
     outside_batch = set(followups)
+    reopened = set()
     # Decisions after this snapshot live alongside it so the snapshot stays verifiable.
     # The latest event for a SHA wins; reopen is explicit and survives subsequent runs.
     changes = here / "resolutions.jsonl"
@@ -64,6 +66,7 @@ def main():
                 queue.pop(sha, None)
             elif action == "reopen":
                 queue[sha] = "reopened"
+                reopened.add(sha)
             else:
                 raise ValueError("Unknown resolution: " + action)
 
@@ -75,6 +78,22 @@ def main():
         raise ValueError("New range overlaps the reviewed history. Reconcile the checkpoint.")
     result = dict(scanned_through=old, new_tip=tip, new_commits=len(new), carried_open=len(pending),
                   reviewed_outside_batch=len(followups), last_full_sync=state["last_full_sync_sha"])
+    if args.integration_ref:
+        branch = git("rev-parse", "--verify", "--end-of-options", args.integration_ref + "^{commit}").stdout.strip()
+        history = set(git("rev-list", branch).stdout.split())
+        report = here / "integration-status.jsonl"
+        verified = {}
+        for line in report.read_text(encoding="utf8").splitlines():
+            r = json.loads(line)
+            sha, proof = r["sha"], r["evidence_commit"]
+            if (r["status"] == "Đã port trên nhánh" and sha in pending
+                    and sha not in reopened and proof in history):
+                verified[sha] = proof
+        # Branch ports remain open with respect to main. Only change the work queue.
+        pending = {sha: decision for sha, decision in pending.items() if sha not in verified}
+        result.update(integration_head=branch, awaiting_merge=len(verified), carried_open=len(pending))
+        if not args.summary:
+            result["branch_ports"] = verified
     if not args.summary:
         result.update(new=new, carry=pending, followup=followups)
     print(json.dumps(result, ensure_ascii=True, indent=2))

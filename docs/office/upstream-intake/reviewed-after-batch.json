@@ -1,9 +1,10 @@
 {
   "from_exclusive": "2b3f39634cb834aa6d12bc97548af7b62a990d49",
-  "through": "eae116e9111eb9f74ed428f72b70e6d2741154da",
+  "through": "91a9ae18403d4763a5da0053018743962d55ba61",
   "evidence": "2026-12-02-delta.md",
   "commits": [
     {"sha": "cdef67ccb0057a30c4fae1c97f0c7a37e67998ff", "decision": "Port riêng đường dự phòng cho Documents; ngoài lô 358."},
-    {"sha": "eae116e9111eb9f74ed428f72b70e6d2741154da", "decision": "Port sau phần MathType nền; ngoài lô 358."}
+    {"sha": "eae116e9111eb9f74ed428f72b70e6d2741154da", "decision": "Port sau phần MathType nền; ngoài lô 358."},
+    {"sha": "91a9ae18403d4763a5da0053018743962d55ba61", "decision": "Đã phân nhóm 1.233 đường dẫn, nhiều nhất ở Slides và Word. Giữ mở để rà theo module; chưa nhập snapshot."}
   ]
 }

@@ -56,7 +56,9 @@ def evidence(local,shas,reason,*,complete=False):
     for short in shas.split():target[rev(short)]=(commit,reason)
 evidence("4477a8fd3","a58f354e5","MCP read_blocks uses the Docs executor, range and paging limits. Renderer bridge, shell document tool and HTTP acceptance tests cover it.",complete=True)
 evidence("e0148fd6a","f67330314 bcf23a2ab c5c9e9a68","Đã kiểm trên Electron: menu tối/trang sáng, năm tùy chọn View, định dạng chỉ số trên/dưới khi sửa và hiển thị.",complete=True)
-evidence("089e4f7e4","70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db 440af0b4d ffbd48f68 e634d4cf8 fc3c52640","Đã ghép engine/CLI DOC hoặc PPT; cần đối chiếu đủ thay đổi của SHA. Desktop giữ luồng riêng.")
+evidence("089e4f7e4","70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db","Runtime, valid fixtures and functional suites match the batch tip. Verified 364 DOC tests and CLI DOC/DOT conversion; the upstream mutation suite remains absent. Partial until its test scope is settled.")
+evidence("089e4f7e4","fc3c52640","Fixture helper matches; upstream malformed-input PPT test suite remains absent. The converter passes 70 functional tests and CLI PPT-to-PPTX conversion. This test-only SHA is not counted as a port.")
+evidence("089e4f7e4","440af0b4d ffbd48f68 e634d4cf8","Legacy converter paths present; other paths still need reconciliation.")
 evidence("089e4f7e4","479b54517","Both DOC and PPT import the single compound-file opener. The package matches upstream, is in the root test/typecheck scripts, and its 10 tests passed.",complete=True)
 evidence("089e4f7e4","2a4b02518 fc7765394","Legacy PPT text remains editable in PPTX. The converter and its editable-text and CP1252 tests match the selected batch tip; converter and CLI suites passed. OLE2 opening now lives in the shared package.",complete=True)
 evidence("089e4f7e4","e4b916331","Both changed files match. The converted floating picture retained its horizontal and vertical origins and offsets in the DOCX drawing test.",complete=True)
@@ -104,7 +106,7 @@ reviewed={r["sha"]:r["decision"] for r in followups["commits"]}
 for line in git("log","--reverse","--format=%H %s",scan+".."+tip).decode().splitlines():
     h,subj=line.split(" ",1)
     lines.append("- "+source(h)+" — "+subj+" · "+reviewed.get(h,"Mới phát hiện, chưa rà; giữ lại cho lượt sau."))
-lines+=["","[Kết quả thử ghép hai commit mới ngày 02/12](2026-12-02-delta.md)."]
+lines+=["","[Chi tiết các commit sau lô ngày 02/12](2026-12-02-delta.md)."]
 lines+=["","## Từng SHA trong lô","","| GenOffice | Nhóm | Quyết định gốc | Trạng thái | Bằng chứng | Nội dung |","| --- | --- | --- | --- | --- | --- |"]
 for i in items:
     h=i["evidence_commit"]; proof=(fork_link(h) if i["status"]==labels[0] else "`"+h[:9]+"`") if h else "—"
