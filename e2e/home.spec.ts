@@ -37,4 +37,61 @@ test.describe('home screen', () => {
       await closeAndSaveVideo(launched, 'home-zh-cn')
     }
   })
+
+  test('device navigation keeps one current page and remembers the file filter', async () => {
+    const launched = await launchShell({ onboardingSeen: true, videoDir: 'home-navigation' })
+    const { page } = launched
+    const current = page.locator('.sidebar .nav-item.active[aria-current="page"]')
+    const sidebar = page.locator('.sidebar')
+    const chat = sidebar.locator('[data-nav="chat"]')
+    try {
+      const docs = page.locator('.filter-pill').filter({ hasText: /^Docs$/ })
+      await docs.click()
+      for (const list of [
+        sidebar.locator('[data-nav="recent"]'),
+        sidebar.getByRole('button', { name: /^Starred/ }),
+      ]) {
+        await list.click()
+        await chat.click()
+        await expect(current).toHaveCount(1)
+        await expect(current).toHaveAttribute('data-nav', 'chat')
+        await expect(list).not.toHaveAttribute('aria-current', 'page')
+        await list.click()
+        await expect(current).toHaveCount(1)
+        await expect(list).toHaveAttribute('aria-current', 'page')
+        await expect(docs).toHaveClass(/\bactive\b/)
+      }
+    } finally {
+      await closeAndSaveVideo(launched, 'home-navigation')
+    }
+  })
+
+  test('the local quick-create tiles wrap and remain inside the grid at both window sizes', async () => {
+    const launched = await launchShell({ onboardingSeen: true, videoDir: 'home-quick-create' })
+    try {
+      const win = await launched.app.browserWindow(launched.page)
+      const cards = launched.page.locator('.quick-cards > .quick-card')
+      await expect(cards.first()).toBeVisible()
+      for (const [width, columns] of [
+        [1340, 4],
+        [1000, 2],
+      ] as const) {
+        await win.evaluate((w, size) => w.setContentSize(size, 800), width)
+        await expect
+          .poll(() =>
+            cards.evaluateAll((items) => {
+              const rects = items.map((item) => item.getBoundingClientRect())
+              const grid = items[0]!.parentElement!.getBoundingClientRect()
+              const inGrid = rects.every(
+                (r) => r.width > 0 && r.left >= grid.left - 1 && r.right <= grid.right + 1,
+              )
+              return inGrid ? rects.filter((r) => Math.abs(r.top - rects[0]!.top) < 1).length : 0
+            }),
+          )
+          .toBe(columns)
+      }
+    } finally {
+      await closeAndSaveVideo(launched, 'home-quick-create')
+    }
+  })
 })
