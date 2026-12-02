@@ -29,6 +29,7 @@ import {
   WebContentsView,
 } from 'electron'
 import type { WebContents } from 'electron'
+import { isSlidesScreenRecordingSource } from './display-media-gate'
 import { execFile } from 'node:child_process'
 import { readFile, writeFile, rm, stat, mkdir, open } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
@@ -1055,7 +1056,21 @@ export function registerSlidesIpc(): void {
     })
     try {
       electronSession.defaultSession.setDisplayMediaRequestHandler(
-        (_request, callback) => {
+        (request, callback) => {
+          const frame = request.frame
+          const owner = frame && webContents.fromFrame(frame)
+          if (
+            !owner ||
+            frame !== owner.mainFrame ||
+            !sessions.has(owner.id) ||
+            !isSlidesScreenRecordingSource(
+              frame.url,
+              app.isPackaged ? undefined : runtime.rendererDevUrl,
+            )
+          ) {
+            callback({})
+            return
+          }
           desktopCapturer
             .getSources({ types: ['screen', 'window'] })
             .then((sources) => {
