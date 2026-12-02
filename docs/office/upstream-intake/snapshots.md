@@ -1,6 +1,6 @@
 # Các snapshot gộp nhiều module
 
-So với cây mã UniWork Office tại `3ef0ec77b`. Mỗi dòng là một commit GenOffice có thay đổi ở nhiều phần của sản phẩm.
+So với cây mã UniWork Office tại `ed5be0803`. Mỗi dòng là một commit GenOffice có thay đổi ở nhiều phần của sản phẩm.
 
 **Khớp sau**: tệp giống hệt sau commit, kể cả quyền tệp hoặc việc xóa tệp. **Khớp trước**: tệp vẫn giống hệt trước commit. **Khác cả hai**: cần xem thay đổi riêng của UniWork hoặc commit đến sau. Số tệp không xác nhận một tính năng đã chạy được.
 
@@ -13,7 +13,7 @@ So với cây mã UniWork Office tại `3ef0ec77b`. Mỗi dòng là một commit
 | [2cd8d48e3](https://github.com/genspark-ai/genoffice/commit/2cd8d48e387827e7b9a1688b56253aad93f3992a) | 238 | 16 | 24 | 198 | `apps/docs` (77), `apps/slides` (35), `apps/sheets` (33), `apps/html` (22), `apps/shell` (19) |
 | [58dfd0b5b](https://github.com/genspark-ai/genoffice/commit/58dfd0b5b5eb3710efac0029b0452c61dba69035) | 705 | 337 | 51 | 317 | `packages/docx-engine` (285), `apps/docs` (118), `apps/shell` (52), `skills` (42), `apps/sheets` (35) |
 | [c8bfff60a](https://github.com/genspark-ai/genoffice/commit/c8bfff60a3ba6c8e553c1f3e71f888ba24626c56) | 310 | 11 | 68 | 231 | `apps/docs` (77), `apps/shell` (56), `apps/sheets` (37), `apps/slides` (34), `docs` (22) |
-| [36a509e8f](https://github.com/genspark-ai/genoffice/commit/36a509e8fc16ace85ed7afa3c37acb7b9c441ad1) | 921 | 498 | 30 | 393 | `apps/docs` (511), `packages/docx-engine` (182), `apps/sheets` (55), `packages/font-metrics` (50), `apps/slides` (29) |
+| [36a509e8f](https://github.com/genspark-ai/genoffice/commit/36a509e8fc16ace85ed7afa3c37acb7b9c441ad1) | 921 | 498 | 29 | 394 | `apps/docs` (511), `packages/docx-engine` (182), `apps/sheets` (55), `packages/font-metrics` (50), `apps/slides` (29) |
 | [1a0fcec97](https://github.com/genspark-ai/genoffice/commit/1a0fcec971c714d11777cbd5c68da1c933572d14) | 276 | 101 | 4 | 171 | `apps/docs` (122), `packages/docx-engine` (50), `packages/doc2docx` (43), `apps/slides` (29), `apps/shell` (7) |
 | [4b55db9ed](https://github.com/genspark-ai/genoffice/commit/4b55db9ed1994575a695160ffc6cfd0bfc866211) | 340 | 123 | 15 | 202 | `apps/docs` (166), `packages/docx-engine` (52), `apps/slides` (35), `packages/doc2docx` (26), `apps/sheets` (18) |
 | [ac19c5411](https://github.com/genspark-ai/genoffice/commit/ac19c54111849d9d8fb2c508223a0389b805c247) | 588 | 351 | 36 | 201 | `apps/docs` (188), `packages/docx-engine` (120), `apps/slides` (78), `packages/font-metrics` (37), `apps/shell` (19) |
