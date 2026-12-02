@@ -39,6 +39,60 @@ async function cellA1(page: Page): Promise<{ x: number; y: number }> {
   return { x: grid.x + 46 + 43, y: grid.y + 24 + 12 }
 }
 
+test('a local ODS opens without LibreOffice and saves edits only to an XLSX copy', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'uniwork-ods-save-'))
+  const input = join(dir, 'source.ods')
+  const output = join(dir, 'source.xlsx')
+  const source = await readFile(
+    resolve(
+      __dirname,
+      '../apps/sheets/native/xlsx-engine/tests/fixtures/cross-sheet-references.ods',
+    ),
+  )
+  await writeFile(input, source)
+  const opened = await launchShell({
+    onboardingSeen: true,
+    videoDir: 'sheets-ods',
+    env: { GENOFFICE_LO_DIR: '' },
+  })
+  try {
+    await opened.app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+      dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
+    }, output)
+    await opened.page.evaluate(
+      (path) =>
+        (
+          window as unknown as { aiOffice: { openPath(p: string): Promise<void> } }
+        ).aiOffice.openPath(path),
+      input,
+    )
+    const sheets = await waitForPageWithUrl(opened.app, '://sheets/')
+    await expect(sheets.getByText('My Sheet', { exact: true }).first()).toBeVisible()
+    const cell = await cellA1(sheets)
+    await sheets.mouse.click(cell.x, cell.y)
+    await expect(sheets.locator('[data-u-comp="defined-name"] input')).toHaveValue('A1')
+    await sheets.keyboard.type('4321')
+    await sheets.keyboard.press('Enter')
+    await opened.app.evaluate(({ webContents }) =>
+      webContents
+        .getAllWebContents()
+        .find((w) => w.getURL().includes('://sheets/'))!
+        .send('menu:action', 'save'),
+    )
+    await expect(async () => {
+      const zip = await JSZip.loadAsync(await readFile(output))
+      const xml = await zip.file('xl/worksheets/sheet1.xml')!.async('string')
+      expect(xml).toMatch(/<c [^>]*r="A1"[^>]*><v>4321<\/v>/)
+      expect(xml).toContain('Other!A1*2')
+    }).toPass({ timeout: 15000 })
+    expect(await readFile(input)).toEqual(source)
+  } finally {
+    await closeAndSaveVideo(opened, 'sheets-ods')
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 async function copyActiveCell(page: Page): Promise<string> {
   await page.keyboard.press('Meta+c')
   await page.waitForTimeout(500)

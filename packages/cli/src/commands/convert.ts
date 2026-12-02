@@ -28,6 +28,8 @@ const NODE_ROUTES: Record<string, readonly string[]> = {
   ppt: ['pptx'],
   xls: ['xlsx'],
   xlsb: ['xlsx'],
+  ods: ['xlsx'],
+  ots: ['xlsx'],
   odt: ['docx'],
   ott: ['docx'],
   odp: ['pptx'],
@@ -92,18 +94,6 @@ export const convertCommand: CommandDef = {
       throw new CliError(EXIT.usage, 'missing --to <format>', undefined, {
         reason: 'missing_argument',
       })
-    if (from === 'ods' || from === 'ots') {
-      throw new CliError(
-        EXIT.usage,
-        'converting OpenDocument spreadsheets in the CLI is not available yet',
-        { supported: describeRoutes() },
-        {
-          reason: 'unsupported',
-          suggestion:
-            'open the file in UniWork Office to convert it, or pick a route from detail.supported',
-        },
-      )
-    }
     const targets = ROUTES[from]
     if (!targets?.includes(to)) {
       throw new CliError(
@@ -115,7 +105,9 @@ export const convertCommand: CommandDef = {
     }
     const outFlag = flagString(args, 'out')
     if (
-      (from === 'odt' ||
+      (from === 'ods' ||
+        from === 'ots' ||
+        from === 'odt' ||
         from === 'ott' ||
         from === 'odp' ||
         from === 'otp' ||

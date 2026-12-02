@@ -38,6 +38,8 @@ mod tests;
 mod types;
 mod workbook;
 mod worksheet;
+mod odf;
+mod odf_input;
 mod xls_biff;
 mod xlsx_package;
 mod xml_util;

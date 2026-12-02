@@ -409,6 +409,7 @@ import {
   createCloudLegacyConverter,
   createLegacyOpener,
   createWorkerOdfFallbackEngine,
+  convertOdsWithSidecar,
 } from './legacy-open'
 import { createLegacyProgress } from './legacy-progress'
 import type { CloudLegacyConvertInput } from './uniwork-docs/legacy-cloud-open'
@@ -4753,7 +4754,10 @@ const legacyOpener = createLegacyOpener({
     return true
   },
   recordRecent: recordRecentFile,
-  odfFallback: createWorkerOdfFallbackEngine(),
+  odfFallback: {
+    ...createWorkerOdfFallbackEngine(),
+    convertOdsToXlsx: (bytes, signal) => convertOdsWithSidecar(SIDECAR_BIN, bytes, signal),
+  },
   beginProgress: beginLegacyProgress,
   notice: showAppWarning,
   t: (key, params) => tLegacyOpen(currentLang(), key, params),
