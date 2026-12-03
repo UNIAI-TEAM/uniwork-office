@@ -84,6 +84,18 @@ evidence("799e4d960","f2b718111","Đã kiểm đọc Unicode, đo phông, luồn
 evidence("c57219550","25b6e5578","Đã kiểm phần trường bị xóa và bố cục trang ở 7f043b65d và 567e20149. Electron Windows: thay ảnh trong hộp văn bản bằng clipboard, mở lại DOCX xác nhận đúng byte ảnh và chỉ còn một quan hệ media; kiểm cả chọn tệp, thư viện biểu tượng dùng chung với Sheets và ảnh liên kết trong đầu trang.",complete=True)
 evidence("9e5cb0fc0","2d39002e5","Menu View của Sheets trên macOS dùng Ctrl+Cmd cho tăng, giảm, đặt lại; giữ phím Excel, AltGr và phím Home. Kiểm hai dạng menu trên macOS mô phỏng, cả ba lệnh, 142 test registry và Electron Windows với Home/Sheets. Chưa thử phím vật lý trên máy Mac.",complete=True)
 evidence("6892e1cd2","4a40b0559","Đã nối tiếng Hungary vào app và dịch đủ 45 bộ từ vựng; giữ danh mục kỹ năng của UniWork, không thêm 18 trang trợ giúp không có màn hình sử dụng. README Hungary mô tả bản UniWork. Đã đối chiếu khóa và biến nội suy; không yêu cầu test riêng cho tiếng Hungary.",complete=True)
+# The snapshot table is the per-feature record. Use its newest reachable port
+# as evidence, without promoting a multi-module snapshot to a complete port.
+branch_order = {h: n for n, h in enumerate(git("rev-list", "--topo-order", head).decode().splitlines())}
+for line in (directory / "snapshot-remainders.md").read_text(encoding="utf8").splitlines():
+    match = re.fullmatch(r"\| \x60([0-9a-f]{9,40})\x60 \| (.+?) \| (.+?) \|", line)
+    if match is None:
+        continue
+    snapshot, done, remaining = match.groups()
+    ports = [rev(h) for h in re.findall(r"\x60([0-9a-f]{9,40})\x60", done)]
+    if ports:
+        latest = min(ports, key=branch_order.__getitem__)
+        partial[rev(snapshot)] = (latest, f"{done}. Còn: {remaining}.")
 converter_audit_head=rev("a8855565d")
 converter_audit_upstream=rev("f16908081")
 doc_audit_shas="70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db"
