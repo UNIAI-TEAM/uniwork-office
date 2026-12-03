@@ -658,6 +658,7 @@ describe('AgentLoop', () => {
       transport,
       skill: makeSkill(),
       maxTurns: 30,
+      maxHistory: 40,
       compaction: false,
       events: { onDone, onError },
     })
