@@ -413,6 +413,9 @@ export const hu = {
   appTableTooWide: 'Egy táblázat legfeljebb 1 000 oszlop széles lehet.',
   appTableNameUsed: 'A „{name}” táblázatnév már használatban volt ebben a munkamenetben.',
   appTableNameInFile: 'A „{name}” táblázatnevet már használja a fájl egyik táblázata.',
+  appTableOverlapsFile: 'A tartomány átfedi a fájlban lévő „{name}” táblázatot.',
+  appTableAlreadyInTable:
+    'A kijelölés már a „{name}” táblázatban van. A stílus módosításához válassz másikat a Táblázattervezés lapon.',
   appTableOverlapsSession: 'A tartomány átfedi a munkamenetben létrehozott „{name}” táblázatot.',
   appTablesNeedFile: 'Először nyiss meg egy XLSX-fájlt — a táblázatok a fájlba kerülnek.',
   appTableSelectRange: 'Először jelöld ki az adattartományt — az első sora lesz a fejlécsor.',

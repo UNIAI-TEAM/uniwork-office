@@ -434,6 +434,9 @@ export const it = {
   appTableTooWide: 'Una tabella può estendersi al massimo su 1.000 colonne.',
   appTableNameUsed: 'Il nome di tabella "{name}" è già stato usato in questa sessione.',
   appTableNameInFile: 'Il nome di tabella "{name}" è già usato da una tabella nel file.',
+  appTableOverlapsFile: 'L\'intervallo si sovrappone alla tabella "{name}" del file.',
+  appTableAlreadyInTable:
+    'La selezione è già nella tabella "{name}": cambia lo stile da Progettazione tabella.',
   appTableOverlapsSession:
     'L\'intervallo si sovrappone alla tabella "{name}" creata in questa sessione.',
   appTablesNeedFile: 'Apri prima un file XLSX — le tabelle vengono scritte nel file.',

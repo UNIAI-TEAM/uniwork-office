@@ -438,6 +438,9 @@ export const de = {
   appTableNameUsed: 'Der Tabellenname „{name}“ wurde in dieser Sitzung bereits verwendet.',
   appTableNameInFile:
     'Der Tabellenname "{name}" wird bereits von einer Tabelle in der Datei verwendet.',
+  appTableOverlapsFile: 'Der Bereich überschneidet sich mit der Tabelle „{name}“ in der Datei.',
+  appTableAlreadyInTable:
+    'Die Auswahl liegt bereits in der Tabelle „{name}“ – ändern Sie den Stil unter Tabellenentwurf.',
   appTableOverlapsSession:
     'Der Bereich überschneidet sich mit der in dieser Sitzung erstellten Tabelle „{name}“.',
   appTablesNeedFile:

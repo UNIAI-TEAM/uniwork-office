@@ -393,6 +393,9 @@ export const en = {
   appTableTooWide: 'A table can span at most 1,000 columns.',
   appTableNameUsed: 'Table name "{name}" was already used this session.',
   appTableNameInFile: 'Table name "{name}" is already used by a table in the file.',
+  appTableOverlapsFile: 'The range overlaps table "{name}" in the file.',
+  appTableAlreadyInTable:
+    'The selection is already in table "{name}" — pick a style from Table Design to change it.',
   appTableOverlapsSession: 'The range overlaps table "{name}" created this session.',
   appTablesNeedFile: 'Open an XLSX file first — tables are written into the file.',
   appTableSelectRange: 'Select the data range first — headers in its first row.',

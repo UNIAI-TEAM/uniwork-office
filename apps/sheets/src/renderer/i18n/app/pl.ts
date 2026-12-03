@@ -421,6 +421,9 @@ export const pl = {
   appTableTooWide: 'Tabela może obejmować maksymalnie 1000 kolumn.',
   appTableNameUsed: 'Nazwa tabeli „{name}” została już użyta w tej sesji.',
   appTableNameInFile: 'Nazwa tabeli "{name}" jest już używana przez tabelę w pliku.',
+  appTableOverlapsFile: 'Zakres nakłada się na tabelę „{name}” w pliku.',
+  appTableAlreadyInTable:
+    'Zaznaczenie znajduje się już w tabeli „{name}” — zmień styl w Projektowaniu tabeli.',
   appTableOverlapsSession: 'Zakres nakłada się na tabelę „{name}” utworzoną w tej sesji.',
   appTablesNeedFile: 'Najpierw otwórz plik XLSX — tabele są zapisywane w pliku.',
   appTableSelectRange: 'Najpierw zaznacz zakres danych — nagłówki w pierwszym wierszu.',

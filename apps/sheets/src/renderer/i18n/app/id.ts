@@ -400,6 +400,9 @@ export const id = {
   appTableTooWide: 'Tabel paling banyak mencakup 1.000 kolom.',
   appTableNameUsed: 'Nama tabel "{name}" sudah dipakai pada sesi ini.',
   appTableNameInFile: 'Nama tabel "{name}" sudah digunakan oleh tabel di dalam file.',
+  appTableOverlapsFile: 'Rentang tumpang tindih dengan tabel "{name}" di file.',
+  appTableAlreadyInTable:
+    'Pilihan sudah berada di tabel "{name}" — ubah gayanya dari Desain Tabel.',
   appTableOverlapsSession:
     'Rentang tumpang-tindih dengan tabel "{name}" yang dibuat pada sesi ini.',
   appTablesNeedFile: 'Buka file XLSX dahulu — tabel ditulis ke file.',

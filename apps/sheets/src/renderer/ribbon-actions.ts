@@ -693,8 +693,10 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         // indexed — this notice would overwrite it with the wrong advice.
         const state = ctx.lazyWorkbookRef.current
         const sheetId = worksheet?.getSheetId()
-        const protection = state && sheetId ? effectiveSheetProtection(state, sheetId) : null
-        if (!protection || (protection.protected && !protection.allow.autoFilter)) return
+        if (state && sheetId) {
+          const protection = effectiveSheetProtection(state, sheetId)
+          if (!protection || (protection.protected && !protection.allow.autoFilter)) return
+        }
         ctx.setMessage(t('appFilterToggleFailed'))
       })
       return
@@ -1391,7 +1393,9 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     return
   }
   if (command === 'format-as-table') {
-    handleFormatAsTable(ctx.dataToolsContext(), 'TableStyleMedium2')
+    const existing = selectedTableEcho(ctx.tableDesignContext())
+    if (existing) ctx.setMessage(t('appTableAlreadyInTable', { name: existing.name }))
+    else handleFormatAsTable(ctx.dataToolsContext(), 'TableStyleMedium2')
     return
   }
   if (command.startsWith('page-layout:')) {

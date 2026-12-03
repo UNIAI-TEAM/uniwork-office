@@ -194,6 +194,19 @@ describe('formulaResultSyncBounds', () => {
   const isSetValues = (id: string) => id === 'sheet.mutation.set-range-values'
   const boundsOf = () => ({ startRow: 1, endRow: 1, startColumn: 11, endColumn: 11 })
 
+  it('does not turn opening an untouched file into a chart edit', () => {
+    const command = {
+      id: 'sheet.mutation.set-range-values',
+      options: { fromFormula: true },
+      params: { subUnitId: 'sheet1', cellValue: { 1: { 11: { v: 42 } } } },
+    }
+    expect(formulaResultSyncBounds(command, isSetValues, boundsOf, false)).toBeNull()
+    expect(formulaResultSyncBounds(command, isSetValues, boundsOf, true)).toEqual({
+      sheetId: 'sheet1',
+      bounds: boundsOf(),
+    })
+  })
+
   it('dirties the cells written by a formula-engine result', () => {
     expect(
       formulaResultSyncBounds(

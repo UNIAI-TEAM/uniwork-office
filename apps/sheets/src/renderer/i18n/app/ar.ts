@@ -389,6 +389,9 @@ export const ar = {
   appTableTooWide: 'يمكن أن يمتد الجدول على 1,000 عمود كحد أقصى.',
   appTableNameUsed: 'اسم الجدول «{name}» مستخدم بالفعل في هذه الجلسة.',
   appTableNameInFile: 'اسم الجدول "{name}" مستخدم بالفعل بواسطة جدول في الملف.',
+  appTableOverlapsFile: 'يتداخل النطاق مع الجدول «{name}» الموجود في الملف.',
+  appTableAlreadyInTable:
+    'التحديد موجود بالفعل داخل الجدول «{name}» — غيّر النمط من «تصميم الجدول».',
   appTableOverlapsSession: 'يتداخل النطاق مع الجدول «{name}» الذي أُنشئ في هذه الجلسة.',
   appTablesNeedFile: 'افتح ملف XLSX أولاً — تُكتب الجداول في الملف.',
   appTableSelectRange: 'حدد نطاق بيانات أولاً — الرؤوس في صفه الأول.',

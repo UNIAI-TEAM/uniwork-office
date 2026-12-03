@@ -427,6 +427,9 @@ export const ja = {
   appTableTooWide: 'テーブルは最大 1,000 列までです。',
   appTableNameUsed: 'テーブル名 "{name}" はこのセッションで既に使用されています。',
   appTableNameInFile: 'テーブル名 "{name}" はファイル内のテーブルで既に使用されています。',
+  appTableOverlapsFile: '範囲がファイル内のテーブル「{name}」と重なっています。',
+  appTableAlreadyInTable:
+    '選択範囲はすでにテーブル「{name}」の中です。スタイルは「テーブル デザイン」から変更してください。',
   appTableOverlapsSession:
     'この範囲は、このセッションで作成したテーブル "{name}" と重なっています。',
   appTablesNeedFile: '先に XLSX ファイルを開いてください。テーブルはファイルに書き込まれます。',

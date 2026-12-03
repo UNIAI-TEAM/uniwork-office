@@ -371,6 +371,8 @@ export const he = {
   appTableTooWide: 'טבלה יכולה להשתרע על 1,000 עמודות לכל היותר.',
   appTableNameUsed: 'שם הטבלה "{name}" כבר שימש בהפעלה זו.',
   appTableNameInFile: 'שם הטבלה "{name}" כבר בשימוש על ידי טבלה בקובץ.',
+  appTableOverlapsFile: 'הטווח חופף לטבלה "{name}" שבקובץ.',
+  appTableAlreadyInTable: 'הבחירה כבר נמצאת בטבלה "{name}" — שנו את הסגנון דרך עיצוב טבלה.',
   appTableOverlapsSession: 'הטווח חופף לטבלה "{name}" שנוצרה בהפעלה זו.',
   appTablesNeedFile: 'פתח תחילה קובץ XLSX — טבלאות נכתבות לקובץ.',
   appTableSelectRange: 'בחר תחילה את טווח הנתונים — כותרות בשורה הראשונה.',

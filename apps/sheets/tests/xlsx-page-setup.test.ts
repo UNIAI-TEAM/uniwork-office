@@ -133,6 +133,19 @@ describe('applyPageSetupState', () => {
 })
 
 describe('buildHeaderFooterXml', () => {
+  it('keeps lone ampersands visible after Excel interprets the saved field codes', () => {
+    expect(
+      buildHeaderFooterXml({ left: 'R & D', center: 'Tom&Jerry', right: 'Approved &' }, null),
+    ).toBe(
+      '<headerFooter><oddHeader>&amp;LR &amp;&amp; D&amp;CTom&amp;&amp;Jerry&amp;RApproved &amp;&amp;</oddHeader></headerFooter>',
+    )
+  })
+
+  it('preserves existing literal escapes, page fields and formatting codes', () => {
+    expect(buildHeaderFooterXml({ center: 'P&&L &P of &N &BTotal&B &12 &"Arial"' }, null)).toBe(
+      '<headerFooter><oddHeader>&amp;CP&amp;&amp;L &amp;P of &amp;N &amp;BTotal&amp;B &amp;12 &amp;&quot;Arial&quot;</oddHeader></headerFooter>',
+    )
+  })
   it('joins left/center/right with their section markers', () => {
     expect(
       buildHeaderFooterXml(
@@ -200,7 +213,9 @@ describe('applyPageSetupState headerFooter', () => {
       sheetName: 'S',
       header: { left: "Revenue $'000", right: 'Ref $& $1 $$' },
     })
-    expect(patched).toContain("<oddHeader>&amp;LRevenue $'000&amp;RRef $&amp; $1 $$</oddHeader>")
+    expect(patched).toContain(
+      "<oddHeader>&amp;LRevenue $'000&amp;RRef $&amp;&amp; $1 $$</oddHeader>",
+    )
     expect(patched).not.toContain('Old')
   })
 

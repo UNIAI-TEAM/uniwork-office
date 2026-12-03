@@ -1399,7 +1399,10 @@ impl CellBuilder {
                 normalize_cell_text(&mut raw_value);
                 Some(CellValue::String(raw_value))
             }
-            Some("b") => Some(CellValue::Boolean(self.raw_value == "1")),
+            Some("b") => {
+                let value = self.raw_value.trim();
+                Some(CellValue::Boolean(value == "1" || value.eq_ignore_ascii_case("true")))
+            }
             _ if self.raw_value.trim().is_empty() => None,
             // Real-world exporters write stray non-numeric values without a
             // type attribute (or pad them with whitespace — Excel still

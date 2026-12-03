@@ -121,7 +121,9 @@ export function formulaResultSyncBounds(
   event: FormulaResultEventLike,
   isSetRangeValues: (id: string) => boolean,
   boundsOf: (cellValue: unknown) => CellBounds | null,
+  hasUserEdits = true,
 ): { sheetId: string; bounds: CellBounds } | null {
+  if (!hasUserEdits) return null
   if (event.options?.fromFormula !== true || !isSetRangeValues(event.id)) return null
   const sheetId = event.params?.subUnitId
   if (sheetId === undefined) return null

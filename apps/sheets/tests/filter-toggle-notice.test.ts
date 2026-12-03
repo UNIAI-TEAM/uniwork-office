@@ -15,6 +15,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { handleRibbonCommand, type RibbonCommandContext } from '../src/renderer/ribbon-actions'
+import { setModuleLang } from '../src/renderer/i18n/locale'
 import {
   UNPROTECTED_SHEET,
   mergeSheetProtectionAllow,
@@ -26,9 +27,12 @@ interface Harness {
   messages: string[]
 }
 
+setModuleLang('en')
+
 function makeFilterHarness(options: {
   ok: boolean
   preloadComplete?: boolean
+  noState?: boolean
   /** the effective protection of the active sheet; `'unknown'` = not indexed yet */
   sheetProtection?: SheetProtectionInfo | 'unknown'
 }): Harness {
@@ -52,7 +56,7 @@ function makeFilterHarness(options: {
         },
       },
     },
-    lazyWorkbookRef: { current: state },
+    lazyWorkbookRef: { current: options.noState ? null : state },
     setMessage: (message: string) => {
       messages.push(message)
     },
@@ -64,6 +68,13 @@ function makeFilterHarness(options: {
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('the Filter toggle', () => {
+  it('explains a declined filter in a new in-memory workbook', async () => {
+    const { ctx, messages } = makeFilterHarness({ ok: false, noState: true })
+    handleRibbonCommand(ctx, 'filter-toggle')
+    await settle()
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toMatch(/filter/i)
+  })
   it('says so when the command declines', async () => {
     const { ctx, messages } = makeFilterHarness({ ok: false })
     handleRibbonCommand(ctx, 'filter-toggle')

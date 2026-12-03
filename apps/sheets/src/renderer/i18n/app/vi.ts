@@ -397,6 +397,8 @@ export const vi = {
   appTableTooWide: 'Một bảng có thể mở rộng tối đa 1.000 cột.',
   appTableNameUsed: 'Tên bảng "{name}" đã được sử dụng trong phiên này.',
   appTableNameInFile: 'Tên bảng "{name}" đã được một bảng trong tệp sử dụng.',
+  appTableOverlapsFile: 'Vùng chọn chồng lên bảng "{name}" trong tệp.',
+  appTableAlreadyInTable: 'Vùng chọn đã nằm trong bảng "{name}". Chọn kiểu trong Thiết kế bảng để thay đổi.',
   appTableOverlapsSession: 'Vùng chọn chồng chéo với bảng "{name}" được tạo trong phiên này.',
   appTablesNeedFile: 'Trước tiên hãy mở tệp XLSX — các bảng sẽ được ghi vào tệp.',
   appTableSelectRange: 'Trước tiên hãy chọn vùng dữ liệu — hàng đầu tiên là tiêu đề.',

@@ -406,6 +406,8 @@ export const cs = {
   appTableTooWide: 'Tabulka může mít nejvýše 1 000 sloupců.',
   appTableNameUsed: 'Název tabulky „{name}“ už byl v této relaci použit.',
   appTableNameInFile: 'Název tabulky "{name}" již používá tabulka v souboru.',
+  appTableOverlapsFile: 'Oblast se překrývá s tabulkou „{name}“ v souboru.',
+  appTableAlreadyInTable: 'Výběr už je v tabulce „{name}“ – styl změňte v Návrhu tabulky.',
   appTableOverlapsSession: 'Oblast se překrývá s tabulkou „{name}“ vytvořenou v této relaci.',
   appTablesNeedFile: 'Nejprve otevřete soubor XLSX — tabulky se zapisují do souboru.',
   appTableSelectRange: 'Nejprve vyberte oblast dat — záhlaví v jejím prvním řádku.',

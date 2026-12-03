@@ -493,7 +493,6 @@ import { threadPane, threadStore } from './threaded-comments'
 import { ThreadHoverCard } from './ThreadedCommentsPane'
 import { serverAnchorStore } from './server-comments/anchor-store'
 import { SheetsCommentsSurface } from './server-comments/CommentsSurface'
-import { serverComments } from './server-comments/SheetsServerComments'
 import { liveSheetNames } from './server-comments/univer-view'
 import { NotePictureHoverCard, NotePicturesPane } from './NotePicturesPane'
 import { installNotePopupCard, type NotePopupCard } from './note-hover-card'
@@ -809,6 +808,31 @@ export function App({
   useEffect(() => {
     workbookFileRef.current = workbookFile
   }, [workbookFile])
+  /**
+   * The pictures put into notes this session, so the pane can show them
+   * before the save writes them into the file.
+   */
+  const pendingNotePictures = useCallback((): PendingNotePicture[] => {
+    const journal = lazyWorkbookRef.current?.editJournal
+    if (!journal) return []
+    return journal.notePictures.map((entry) => ({
+      sheetId: entry.sheetId,
+      row: entry.row,
+      column: entry.column,
+      dataUrl: entry.picture?.dataUrl ?? null,
+    }))
+  }, [])
+
+  /** The note's picture at a cell — what the file has merged with what this
+   *  session's journal carries, the same merge the pictures pane shows. */
+  const notePictureAt = useCallback(
+    (sheetId: string, row: number, column: number): NotePicture | undefined =>
+      collectNotePictures(workbookFileRef.current, pendingNotePictures()).find(
+        (entry) => entry.sheetId === sheetId && entry.row === row && entry.column === column,
+      ),
+    [pendingNotePictures],
+  )
+
   // The card follows the note it belongs to: a file reload that drops the
   // picture (or drops the note) takes the card with it.
   useEffect(() => {
@@ -817,7 +841,7 @@ export function App({
       const fresh = notePictureAt(card.sheetId, card.row, card.column)
       return fresh ? { ...card, picture: fresh } : null
     })
-  }, [workbookFile, pendingEdits])
+  }, [workbookFile, pendingEdits, notePictureAt])
   /// Whether any cell in the workbook has content — the ribbon's one-click AI
   /// action buttons are greyed out on a fully empty sheet.
   const [sheetHasContent, setSheetHasContent] = useState(false)
@@ -5056,29 +5080,6 @@ export function App({
     setMessage(t('appPageBreakPreviewOn'))
   }
 
-  /**
-   * The pictures put into notes this session, so the pane can show them
-   * before the save writes them into the file.
-   */
-  function pendingNotePictures(): PendingNotePicture[] {
-    const journal = lazyWorkbookRef.current?.editJournal
-    if (!journal) return []
-    return journal.notePictures.map((entry) => ({
-      sheetId: entry.sheetId,
-      row: entry.row,
-      column: entry.column,
-      dataUrl: entry.picture?.dataUrl ?? null,
-    }))
-  }
-
-  /** The note's picture at a cell — what the file has merged with what this
-   *  session's journal carries, the same merge the pictures pane shows. */
-  function notePictureAt(sheetId: string, row: number, column: number): NotePicture | undefined {
-    return collectNotePictures(workbookFileRef.current, pendingNotePictures()).find(
-      (entry) => entry.sheetId === sheetId && entry.row === row && entry.column === column,
-    )
-  }
-
   /** App-scope refs/state bundle for the extracted ribbon dispatcher (ribbon-actions.ts). */
   function ribbonContext(): RibbonCommandContext {
     return {
@@ -5645,7 +5646,9 @@ export function App({
             sheetFocused: injector?.get(IContextService).getContextValue('FOCUSING_SHEET'),
             editorFocused: injector?.get(IContextService).getContextValue('FOCUSING_UNIVER_EDITOR'),
             editorActivated: injector?.get(IContextService).getContextValue('EDITOR_ACTIVATED'),
-            drawingFocused: injector?.get(IContextService).getContextValue('FOCUSING_COMMON_DRAWINGS'),
+            drawingFocused: injector
+              ?.get(IContextService)
+              .getContextValue('FOCUSING_COMMON_DRAWINGS'),
           }
         },
       }
@@ -5998,7 +6001,8 @@ export function App({
       // text undo; everywhere else ⌘Z means workbook history.
       const active = document.activeElement
       if (
-        active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLInputElement ||
         (active instanceof HTMLElement && active.isContentEditable && !isGridKeyTarget(active)) ||
         isCellEditing()
       ) {
