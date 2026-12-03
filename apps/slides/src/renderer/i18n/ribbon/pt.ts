@@ -241,15 +241,10 @@ export const pt = {
   ribbonGroupSelect: 'Selecionar',
   ribbonSelectTip: 'Selecionar: sair do desenho e voltar à edição de elementos',
   ribbonGroupDrawTools: 'Ferramentas de Desenho',
-  ribbonPenTip:
-    'Caneta: desenhe no slide (salvo como imagem de tinta na página); clique novamente para cancelar',
   ribbonHighlighter: 'Marca-texto',
-  ribbonHighlighterTip: 'Marca-texto: traços grossos translúcidos; clique novamente para cancelar',
   ribbonEraserTip:
     'Borracha: clique ou arraste sobre um traço para excluí-lo; clique novamente para cancelar',
   ribbonInkWidthTip: '{w} px',
-  ribbonGroupPenStyle: 'Estilo da Caneta',
-  ribbonGroupHighlighterStyle: 'Estilo do Marca-texto',
   ribbonEraseAll: 'Apagar Tudo',
   ribbonEraseAllTip: 'Excluir toda a tinta do slide atual',
   ribbonGroupThemes: 'Temas',
@@ -704,4 +699,11 @@ export const pt = {
   ribbonZoomSelectedSlides: '{n} slides selecionados',
   ribbonZoomSelectedSections: '{n} seções selecionadas',
   ribbonFileExportPdfPrint: 'PDF com qualidade de impressão…',
+  ribbonPencil: 'Lápis',
+  ribbonInkAdd: 'Adicionar',
+  ribbonInkAddTip: 'Adicionar caneta, marca-texto ou lápis',
+  ribbonInkDelete: 'Excluir',
+  ribbonInkThickness: 'Espessura',
+  ribbonInkColors: 'Cores',
+  ribbonGroupPens: 'Canetas',
 } satisfies Record<keyof typeof zh, string>

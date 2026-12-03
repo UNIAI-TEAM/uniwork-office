@@ -286,4 +286,5 @@ export const fr = {
   appUseAppMessage: 'Ouvrez dans l’application UniWork Office pour utiliser cette fonctionnalité',
   appUseAppAction: 'Ouvrir dans l’application',
   appUseAppClose: 'Fermer',
+  appCtxRotate: 'Rotation',
 } satisfies Record<keyof typeof zh, string>

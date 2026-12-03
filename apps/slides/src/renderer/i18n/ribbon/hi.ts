@@ -239,15 +239,10 @@ export const hi = {
   ribbonGroupSelect: 'चुनें',
   ribbonSelectTip: 'चुनें: आरेखण से बाहर निकलें और तत्व संपादन पर लौटें',
   ribbonGroupDrawTools: 'आरेखण उपकरण',
-  ribbonPenTip:
-    'पेन: स्लाइड पर बनाएँ (पृष्ठ पर स्याही चित्र के रूप में सहेजा गया); रद्द करने के लिए फिर से क्लिक करें',
   ribbonHighlighter: 'हाइलाइटर',
-  ribbonHighlighterTip: 'हाइलाइटर: पारभासी मोटे स्ट्रोक; रद्द करने के लिए फिर से क्लिक करें',
   ribbonEraserTip:
     'इरेज़र: किसी स्ट्रोक को हटाने के लिए उस पर क्लिक करें या खींचें; रद्द करने के लिए फिर से क्लिक करें',
   ribbonInkWidthTip: '{w} px',
-  ribbonGroupPenStyle: 'पेन शैली',
-  ribbonGroupHighlighterStyle: 'हाइलाइटर शैली',
   ribbonEraseAll: 'सब मिटाएँ',
   ribbonEraseAllTip: 'वर्तमान स्लाइड की सारी स्याही हटाएँ',
   ribbonGroupThemes: 'थीम',
@@ -699,4 +694,11 @@ export const hi = {
   ribbonZoomSelectedSlides: '{n} स्लाइड चयनित',
   ribbonZoomSelectedSections: '{n} अनुभाग चयनित',
   ribbonFileExportPdfPrint: 'प्रिंट-गुणवत्ता PDF…',
+  ribbonPencil: 'पेंसिल',
+  ribbonInkAdd: 'जोड़ें',
+  ribbonInkAddTip: 'पेन, हाइलाइटर या पेंसिल जोड़ें',
+  ribbonInkDelete: 'हटाएँ',
+  ribbonInkThickness: 'मोटाई',
+  ribbonInkColors: 'रंग',
+  ribbonGroupPens: 'पेन',
 } satisfies Record<keyof typeof zh, string>

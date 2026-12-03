@@ -260,4 +260,5 @@ export const zhTW = {
   appUseAppMessage: '在 UniWork Office 應用程式中開啟以使用此功能',
   appUseAppAction: '在應用程式中開啟',
   appUseAppClose: '關閉',
+  appCtxRotate: '旋轉',
 } satisfies Record<keyof typeof zh, string>

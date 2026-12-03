@@ -270,4 +270,5 @@ export const ko = {
   appUseAppMessage: 'UniWork Office 앱에서 열어 이 기능을 사용하세요',
   appUseAppAction: '앱에서 열기',
   appUseAppClose: '닫기',
+  appCtxRotate: '회전',
 } satisfies Record<keyof typeof zh, string>

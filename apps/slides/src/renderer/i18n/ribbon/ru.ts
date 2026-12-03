@@ -241,15 +241,10 @@ export const ru = {
   ribbonGroupSelect: 'Выбор',
   ribbonSelectTip: 'Выбор: выйти из режима рисования и вернуться к редактированию элементов',
   ribbonGroupDrawTools: 'Инструменты рисования',
-  ribbonPenTip:
-    'Перо: рисование на слайде (сохраняется как рукописный рисунок на странице); щёлкните ещё раз, чтобы отменить',
   ribbonHighlighter: 'Маркер',
-  ribbonHighlighterTip: 'Маркер: полупрозрачные толстые штрихи; щёлкните ещё раз, чтобы отменить',
   ribbonEraserTip:
     'Ластик: щёлкните штрих или проведите по нему, чтобы удалить его целиком; щёлкните ещё раз, чтобы отменить',
   ribbonInkWidthTip: '{w} пикс.',
-  ribbonGroupPenStyle: 'Стиль пера',
-  ribbonGroupHighlighterStyle: 'Стиль маркера',
   ribbonEraseAll: 'Очистить всё',
   ribbonEraseAllTip: 'Удалить все рукописные данные на текущем слайде',
   ribbonGroupThemes: 'Темы',
@@ -701,4 +696,11 @@ export const ru = {
   ribbonZoomSelectedSlides: 'Выбрано слайдов: {n}',
   ribbonZoomSelectedSections: 'Выбрано разделов: {n}',
   ribbonFileExportPdfPrint: 'PDF в печатном качестве…',
+  ribbonPencil: 'Карандаш',
+  ribbonInkAdd: 'Добавить',
+  ribbonInkAddTip: 'Добавить перо, маркер или карандаш',
+  ribbonInkDelete: 'Удалить',
+  ribbonInkThickness: 'Толщина',
+  ribbonInkColors: 'Цвета',
+  ribbonGroupPens: 'Перья',
 } satisfies Record<keyof typeof zh, string>

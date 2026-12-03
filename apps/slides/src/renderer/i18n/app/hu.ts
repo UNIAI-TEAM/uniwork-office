@@ -282,4 +282,5 @@ export const hu = {
     'A funkció használatához nyissa meg a dokumentumot a UniWork Office alkalmazásban',
   appUseAppAction: 'Megnyitás az alkalmazásban',
   appUseAppClose: 'Bezárás',
+  appCtxRotate: 'Forgatás',
 } satisfies Record<keyof typeof zh, string>

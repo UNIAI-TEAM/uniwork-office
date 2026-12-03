@@ -278,4 +278,5 @@ export const id = {
   appUseAppMessage: 'Buka di aplikasi UniWork Office untuk menggunakan fitur ini',
   appUseAppAction: 'Buka di aplikasi',
   appUseAppClose: 'Tutup',
+  appCtxRotate: 'Putar',
 } satisfies Record<keyof typeof zh, string>

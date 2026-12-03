@@ -259,4 +259,5 @@ export const zh = {
   appUseAppMessage: '在 UniWork Office 应用中打开以使用此功能',
   appUseAppAction: '在应用中打开',
   appUseAppClose: '关闭',
+  appCtxRotate: '旋转',
 }

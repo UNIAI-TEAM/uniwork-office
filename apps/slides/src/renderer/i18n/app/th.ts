@@ -267,4 +267,5 @@ export const th = {
   appUseAppMessage: 'เปิดในแอป UniWork Office เพื่อใช้ฟีเจอร์นี้',
   appUseAppAction: 'เปิดในแอป',
   appUseAppClose: 'ปิด',
+  appCtxRotate: 'หมุน',
 } satisfies Record<keyof typeof zh, string>

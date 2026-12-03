@@ -274,4 +274,5 @@ export const vi = {
   appUseAppMessage: 'Mở trong ứng dụng UniWork Office để dùng tính năng này',
   appUseAppAction: 'Mở trong ứng dụng',
   appUseAppClose: 'Đóng',
+  appCtxRotate: 'Xoay',
 } satisfies Record<keyof typeof zh, string>

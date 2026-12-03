@@ -274,4 +274,5 @@ export const ja = {
   appUseAppMessage: 'UniWork Office アプリで開いてこの機能を使用します',
   appUseAppAction: 'アプリで開く',
   appUseAppClose: '閉じる',
+  appCtxRotate: '回転',
 } satisfies Record<keyof typeof zh, string>

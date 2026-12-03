@@ -275,4 +275,5 @@ export const cs = {
   appUseAppMessage: 'Otevřete v aplikaci UniWork Office a tuto funkci použijte',
   appUseAppAction: 'Otevřít v aplikaci',
   appUseAppClose: 'Zavřít',
+  appCtxRotate: 'Otočit',
 } satisfies Record<keyof typeof zh, string>

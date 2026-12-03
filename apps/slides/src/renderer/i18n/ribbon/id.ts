@@ -240,15 +240,10 @@ export const id = {
   ribbonGroupSelect: 'Pilih',
   ribbonSelectTip: 'Pilih: keluar dari menggambar dan kembali mengedit elemen',
   ribbonGroupDrawTools: 'Alat Menggambar',
-  ribbonPenTip:
-    'Pena: menggambar bebas di slide (disimpan sebagai gambar tinta di halaman); klik lagi untuk membatalkan',
   ribbonHighlighter: 'Stabilo',
-  ribbonHighlighterTip: 'Stabilo: goresan tebal tembus pandang; klik lagi untuk membatalkan',
   ribbonEraserTip:
     'Penghapus: klik atau seret melintasi goresan untuk menghapus seluruhnya; klik lagi untuk membatalkan',
   ribbonInkWidthTip: '{w} px',
-  ribbonGroupPenStyle: 'Gaya Pena',
-  ribbonGroupHighlighterStyle: 'Gaya Stabilo',
   ribbonEraseAll: 'Hapus Semua',
   ribbonEraseAllTip: 'Hapus semua tinta di slide saat ini',
   ribbonGroupThemes: 'Tema',
@@ -701,4 +696,11 @@ export const id = {
   ribbonZoomSelectedSlides: '{n} slide dipilih',
   ribbonZoomSelectedSections: '{n} bagian dipilih',
   ribbonFileExportPdfPrint: 'PDF kualitas cetak…',
+  ribbonPencil: 'Pensil',
+  ribbonInkAdd: 'Tambah',
+  ribbonInkAddTip: 'Tambahkan pena, stabilo, atau pensil',
+  ribbonInkDelete: 'Hapus',
+  ribbonInkThickness: 'Ketebalan',
+  ribbonInkColors: 'Warna',
+  ribbonGroupPens: 'Pena',
 } satisfies Record<keyof typeof zh, string>

@@ -239,15 +239,10 @@ export const hu = {
   ribbonGroupSelect: 'Kijelölés',
   ribbonSelectTip: 'Kijelölés: kilépés a rajzolásból, visszatérés az elemek szerkesztéséhez',
   ribbonGroupDrawTools: 'Rajzeszközök',
-  ribbonPenTip:
-    'Toll: rajzolás a diára (a rajz tintaképként kerül a diára). Újbóli kattintással kiléphet.',
   ribbonHighlighter: 'Kiemelő',
-  ribbonHighlighterTip: 'Kiemelő: vastag, áttetsző vonások. Újbóli kattintással kiléphet.',
   ribbonEraserTip:
     'Radír: kattints vagy húzz át egy vonáson a törléséhez; a megszakításhoz kattints még egyszer',
   ribbonInkWidthTip: '{w} px',
-  ribbonGroupPenStyle: 'Tollstílus',
-  ribbonGroupHighlighterStyle: 'Kiemelő stílusa',
   ribbonEraseAll: 'Összes törlése',
   ribbonEraseAllTip: 'Az aktuális dia összes tintájának törlése',
   ribbonGroupThemes: 'Témák',
@@ -703,4 +698,11 @@ export const hu = {
   ribbonZoomSelectedSlides: '{n} dia kijelölve',
   ribbonZoomSelectedSections: '{n} szakasz kijelölve',
   ribbonFileExportPdfPrint: 'Nyomtatási minőségű PDF…',
+  ribbonPencil: 'Ceruza',
+  ribbonInkAdd: 'Hozzáadás',
+  ribbonInkAddTip: 'Toll, szövegkiemelő vagy ceruza hozzáadása',
+  ribbonInkDelete: 'Törlés',
+  ribbonInkThickness: 'Vastagság',
+  ribbonInkColors: 'Színek',
+  ribbonGroupPens: 'Tollak',
 } satisfies Record<keyof typeof zh, string>

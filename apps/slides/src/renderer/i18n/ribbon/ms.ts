@@ -242,16 +242,10 @@ export const ms = {
   ribbonGroupSelect: 'Pilih',
   ribbonSelectTip: 'Pilih: keluar daripada lukisan dan kembali mengedit elemen',
   ribbonGroupDrawTools: 'Alat Lukisan',
-  ribbonPenTip:
-    'Pen: lukis pada slaid (disimpan sebagai imej dakwat pada halaman); klik sekali lagi untuk membatalkan',
   ribbonHighlighter: 'Penyerlah',
-  ribbonHighlighterTip:
-    'Penyerlah: lejang tebal separa lutsinar; klik sekali lagi untuk membatalkan',
   ribbonEraserTip:
     'Pemadam: klik atau seret merentasi lejang untuk memadamkannya; klik sekali lagi untuk membatalkan',
   ribbonInkWidthTip: '{w} px',
-  ribbonGroupPenStyle: 'Gaya Pen',
-  ribbonGroupHighlighterStyle: 'Gaya Penyerlah',
   ribbonEraseAll: 'Padam Semua',
   ribbonEraseAllTip: 'Padamkan semua dakwat pada slaid semasa',
   ribbonGroupThemes: 'Tema',
@@ -707,4 +701,11 @@ export const ms = {
   ribbonZoomSelectedSlides: '{n} slaid dipilih',
   ribbonZoomSelectedSections: '{n} seksyen dipilih',
   ribbonFileExportPdfPrint: 'PDF berkualiti cetakan…',
+  ribbonPencil: 'Pensel',
+  ribbonInkAdd: 'Tambah',
+  ribbonInkAddTip: 'Tambah pen, penyerlah atau pensel',
+  ribbonInkDelete: 'Padam',
+  ribbonInkThickness: 'Ketebalan',
+  ribbonInkColors: 'Warna',
+  ribbonGroupPens: 'Pen',
 } satisfies Record<keyof typeof zh, string>

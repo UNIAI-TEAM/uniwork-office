@@ -243,15 +243,10 @@ export const de = {
   ribbonGroupSelect: 'Auswählen',
   ribbonSelectTip: 'Auswählen: Zeichnen beenden und zur Elementbearbeitung zurückkehren',
   ribbonGroupDrawTools: 'Zeichentools',
-  ribbonPenTip:
-    'Stift: auf der Folie zeichnen (als Freihandbild auf der Seite gespeichert); erneut klicken zum Abbrechen',
   ribbonHighlighter: 'Textmarker',
-  ribbonHighlighterTip: 'Textmarker: halbtransparente dicke Striche; erneut klicken zum Abbrechen',
   ribbonEraserTip:
     'Radierer: auf einen Strich klicken oder darüberfahren, um ihn komplett zu löschen; erneut klicken zum Abbrechen',
   ribbonInkWidthTip: '{w} px',
-  ribbonGroupPenStyle: 'Stiftstil',
-  ribbonGroupHighlighterStyle: 'Textmarkerstil',
   ribbonEraseAll: 'Alles löschen',
   ribbonEraseAllTip: 'Alle Freihandeingaben auf der aktuellen Folie löschen',
   ribbonGroupThemes: 'Designs',
@@ -708,4 +703,11 @@ export const de = {
   ribbonZoomSelectedSlides: '{n} Folien ausgewählt',
   ribbonZoomSelectedSections: '{n} Abschnitte ausgewählt',
   ribbonFileExportPdfPrint: 'PDF in Druckqualität…',
+  ribbonPencil: 'Bleistift',
+  ribbonInkAdd: 'Hinzufügen',
+  ribbonInkAddTip: 'Stift, Textmarker oder Bleistift hinzufügen',
+  ribbonInkDelete: 'Löschen',
+  ribbonInkThickness: 'Stärke',
+  ribbonInkColors: 'Farben',
+  ribbonGroupPens: 'Stifte',
 } satisfies Record<keyof typeof zh, string>

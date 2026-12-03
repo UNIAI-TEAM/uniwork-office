@@ -282,4 +282,5 @@ export const hi = {
   appUseAppMessage: 'इस सुविधा का उपयोग करने के लिए UniWork Office ऐप में खोलें',
   appUseAppAction: 'ऐप में खोलें',
   appUseAppClose: 'बंद करें',
+  appCtxRotate: 'घुमाएँ',
 } satisfies Record<keyof typeof zh, string>
