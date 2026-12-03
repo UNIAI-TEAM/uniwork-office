@@ -2,6 +2,7 @@ import type { LocalMarkup } from './annotations'
 import type { LocalDrawing } from './DrawLayer'
 import type { LocalImageEdit } from './ImageEditLayer'
 import type { SavedNoteAnnot } from './note-threads'
+import type { SavedShapeAnnot } from './shape-hit'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
 import type { LocalTextEdit, LocalTextInsert } from './text-edit-preview'
 import type {
@@ -42,20 +43,22 @@ export interface SavedMarkupAnnot {
   rect: [number, number, number, number]
 }
 
+export type SavedAnnot = SavedMarkupAnnot | SavedNoteAnnot | SavedShapeAnnot
+
 /** File save and the live preview must identify the very same annotation. */
-export const annotDeleteInput = (a: SavedMarkupAnnot | SavedNoteAnnot): AnnotDeleteInput => ({
+export const annotDeleteInput = (a: SavedAnnot): AnnotDeleteInput => ({
   pageIndex: a.pageIndex,
   objNum: a.objNum,
   subtype: a.type,
   rect: a.rect,
-  contents: a.contents,
-  quadPoints: 'quads' in a ? a.quads.flat() : a.quadPoints,
+  contents: 'contents' in a ? a.contents : undefined,
+  quadPoints: 'quads' in a ? a.quads.flat() : 'quadPoints' in a ? a.quadPoints : undefined,
 })
 
-/** Pending deletion of a saved markup or note annotation */
+/** Pending deletion of a saved markup, note or drawn shape annotation */
 export interface LocalAnnotDelete {
   id: string
-  annot: SavedMarkupAnnot | SavedNoteAnnot
+  annot: SavedAnnot
 }
 
 /** Pending in-place content edit of a note comment saved in the file.
@@ -148,5 +151,6 @@ export type AnnotSelection =
       y: number
     }
   | { kind: 'savedMarkup'; annot: SavedMarkupAnnot; x: number; y: number }
+  | { kind: 'savedShape'; annot: SavedShapeAnnot; x: number; y: number }
   | { kind: 'pageImage'; ref: PageImageRef; x: number; y: number }
   | { kind: 'stamp'; x: number; y: number }

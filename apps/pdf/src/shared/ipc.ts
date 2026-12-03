@@ -290,12 +290,12 @@ export interface MarkupInput {
 
 /** Delete an annotation already saved in the file. Object number is only a lookup
     hint; subtype + rect guard against (and recover from) object renumbering by a rewrite.
-    'note' targets Text (comment) annotations, 'polygon' Polygon shape annotations. */
+    'note' targets Text (comment) annotations, the rest the drawn shape annotations. */
 export interface AnnotDeleteInput {
   pageIndex: number
   /** PDF object number (pdf.js annotation id "123R" → 123) */
   objNum: number
-  subtype: MarkupType | 'note' | 'polygon'
+  subtype: MarkupType | 'note' | 'ink' | 'square' | 'circle' | 'line' | 'polygon' | 'caret'
   /** Text-markup geometry when rect reflects a synthesized viewer appearance. */
   quadPoints?: number[]
   /** Annotation /Rect in PDF user space, for fallback matching */
@@ -1332,6 +1332,10 @@ export interface PdfApi {
   onAiSettingsChanged(handler: () => void): () => void
   /** shell only: switch to Home and open Settings › Account, UniWork AI sign-in (rejects in standalone) */
   openAiModelSettings(): Promise<void>
+  /** Desktop shell only: guarded catalog of explicitly installed skills. */
+  skillsList?(): Promise<{ name: string; description: string; relevant: boolean }[]>
+  skillText?(name: string): Promise<string>
+  openSkillsSettings?(): Promise<void>
   /** UniWork cloud sign-in state (internal gsk name; loggedIn = signed in + entitled) */
   gskStatus(): Promise<{ loggedIn: boolean }>
   aiStream(request: AiStreamRequest): Promise<void>

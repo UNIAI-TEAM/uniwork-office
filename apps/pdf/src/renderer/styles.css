@@ -2036,6 +2036,49 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
   pointer-events: none;
 }
 
+/* Hand tool: drag the viewport without changing document content. */
+.pdf-scroll.pdf-hand {
+  cursor: grab;
+}
+
+.pdf-scroll.pdf-hand .textLayer,
+.pdf-scroll.pdf-hand .pdf-ocr-layer {
+  user-select: none;
+}
+
+.pdf-scroll.pdf-hand .textLayer span,
+.pdf-scroll.pdf-hand .pdf-ocr-layer span {
+  cursor: inherit;
+}
+
+.pdf-scroll.pdf-panning,
+.pdf-scroll.pdf-panning * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.rb-menu .rb-width-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rb-menu .rb-width-item.active {
+  background: var(--accent-soft);
+}
+
+.rb-width-line {
+  width: 64px;
+  border-radius: 4px;
+  background: currentcolor;
+}
+
+.pdf-page-menu-check {
+  width: 18px;
+  flex: none;
+  text-align: left;
+}
+
 .pdf-draw-shape {
   cursor: move;
 }

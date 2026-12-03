@@ -26,7 +26,7 @@ import type { LocalImageEdit } from '../ImageEditLayer'
 import { imageRectKey } from '../ImageEditLayer'
 import type { LocalTextEdit, LocalTextInsert } from '../text-edit-preview'
 import type { SavedNoteAnnot } from '../note-threads'
-import type { LocalBlankPage, LocalFormField, SavedMarkupAnnot, StampConfig } from '../edit-state'
+import type { LocalBlankPage, LocalFormField, SavedAnnot, StampConfig } from '../edit-state'
 import { normalizeLinkUrl } from '../link-url'
 import { GuidedError, register, type Op, type OpContext } from './registry'
 
@@ -141,7 +141,7 @@ register({
   touches: ['annotDeletes', 'noteEdits'],
   additive: true,
   validate(op, ctx) {
-    const a = obj<SavedMarkupAnnot | SavedNoteAnnot>(op.annot, 'annot')
+    const a = obj<SavedAnnot>(op.annot, 'annot')
     pageIndex(a.pageIndex, ctx, 'annot.pageIndex')
     if (typeof a.objNum !== 'number') throw new GuidedError('annot.objNum must be a number')
     // removing an annotation already in the file is a pdfium rewrite (web: pdfAnnotDelete)
@@ -149,7 +149,7 @@ register({
       throw new GuidedError('Deleting annotations saved in the file is not available here')
   },
   apply(op, s) {
-    const annot = op.annot as SavedMarkupAnnot | SavedNoteAnnot
+    const annot = op.annot as SavedAnnot
     return {
       annotDeletes: [...s.annotDeletes, { id: id(op), annot }],
       noteEdits: s.noteEdits.filter((e) => e.annot.objNum !== annot.objNum),
