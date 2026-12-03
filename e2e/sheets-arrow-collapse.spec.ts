@@ -225,6 +225,23 @@ test('Sheets moves and extends the text selection by whole words inside an edite
         ),
       )
       .toBe('alpha beta X')
+    // A ribbon action on a selected word must leave the surrounding text unformatted.
+    await sheets.mouse.click(point.x, point.y)
+    await sheets.keyboard.press('F2')
+    await sheets.keyboard.press('End')
+    await sheets.keyboard.press(word + '+Shift+ArrowLeft')
+    await sheets.locator('button[data-tip="Bold"]').click()
+    await sheets.keyboard.press('Enter')
+    const boldRuns = () =>
+      sheets.evaluate(() => {
+        const body = (window as DebugWindow)
+          .__genofficeDebug!.univerAPI.getActiveWorkbook()!
+          .getActiveSheet()!
+          .getRange('B2')
+          .getCellData()?.p?.body
+        return body?.textRuns?.filter((run) => run.ts?.bl === 1).map(({ st, ed }) => [st, ed])
+      })
+    await expect.poll(boldRuns).toEqual([[11, 12]])
   } finally {
     await closeAndSaveVideo(launched, 'sheets-edit-word')
   }
