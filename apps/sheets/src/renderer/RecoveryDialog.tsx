@@ -5,8 +5,9 @@ import { useI18n } from './i18n/locale'
 import type { RecoveryPromptPayload } from '../shared/desktop-api'
 
 /// Styled replacement for the native "Recovered version found" message box
-/// raised by main while opening a workbook whose autosaved recovery copy is
-/// newer than the file. Strings arrive pre-localized in the payload; the
+/// raised by main while opening a workbook with a surviving recovery copy.
+/// A newer original changes the warning, not the availability of recovery.
+/// Strings arrive pre-localized in the payload; the
 /// dialog adds what the native box could not show — the file name and when
 /// the unsaved work was last autosaved.
 export function RecoveryDialog({

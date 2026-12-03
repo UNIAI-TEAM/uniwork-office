@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +10,32 @@ import {
   MAX_AUTOMATIC_RECOVERY_WORKSHEET_XML_BYTES,
   writeRecoveryFile,
 } from '../src/main/recovery-policy'
+import { recoveryCopyInfo } from '../src/main/recovery-copy'
+
+describe('recovery copy age', () => {
+  it('keeps an older or equally dated copy, warns for newer originals and skips suggested names', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sheets-recovery-age-'))
+    try {
+      const copy = join(dir, 'Recovered.xlsx')
+      const original = join(dir, 'Budget.xlsx')
+      writeFileSync(copy, 'Unsaved edits')
+      writeFileSync(original, 'Newer disk edits')
+      utimesSync(copy, 1000, 1000)
+      for (const diskTime of [1000, 2000]) {
+        utimesSync(original, diskTime, diskTime)
+        expect(recoveryCopyInfo(copy, original)).toEqual({ savedAtMs: 1_000_000, diskNewer: true })
+      }
+      expect(recoveryCopyInfo(copy)).toEqual({ savedAtMs: 1_000_000, diskNewer: false })
+      utimesSync(original, 500, 500)
+      expect(recoveryCopyInfo(copy, original)?.diskNewer).toBe(false)
+      expect(readFileSync(copy, 'utf8')).toBe('Unsaved edits')
+      expect(readFileSync(original, 'utf8')).toBe('Newer disk edits')
+      expect(recoveryCopyInfo(join(dir, 'missing.xlsx'), original)).toBeNull()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('automatic workbook recovery policy', () => {
   it('allows normal workbooks and older sidecar metadata', () => {

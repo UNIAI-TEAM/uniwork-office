@@ -4,6 +4,7 @@ import {
   FORMULA_MODE_MAX_CELLS,
   FULL_LOAD_MAX_CELLS,
   FULL_LOAD_MAX_GRID_CELLS,
+  FULL_LOAD_MAX_STORED_CELLS,
 } from '../src/renderer/app-constants'
 import { fitsFullLoad, opensInFormulaMode, workbookCellCounts } from '../src/renderer/load-budget'
 
@@ -27,6 +28,53 @@ describe('workbookCellCounts', () => {
 })
 
 describe('load decisions', () => {
+  it('budgets value cells separately from styled blanks beyond the data', () => {
+    const counts = workbookCellCounts([
+      {
+        rowCount: 50_000,
+        columnCount: 500,
+        storedCellCount: 1_500_000,
+        valueCellCount: 100_000,
+        valueRowCount: 2_000,
+        valueColumnCount: 50,
+      },
+    ])
+    expect(counts).toEqual({ gridCells: 100_000, storedCells: 1_500_000, valueCells: 100_000 })
+    expect(fitsFullLoad(counts)).toBe(true)
+    expect(opensInFormulaMode(counts)).toBe(false)
+  })
+
+  it('keeps the stored-cell ceiling even for style-only workbooks', () => {
+    expect(
+      fitsFullLoad(
+        workbookCellCounts([
+          {
+            rowCount: 100_000,
+            columnCount: 25,
+            storedCellCount: FULL_LOAD_MAX_STORED_CELLS + 1,
+            valueCellCount: 0,
+            valueRowCount: 0,
+            valueColumnCount: 0,
+          },
+        ]),
+      ),
+    ).toBe(false)
+  })
+
+  it('requires both value extents before relaxing the old bounding-box fallback', () => {
+    const counts = workbookCellCounts([
+      {
+        rowCount: 50_000,
+        columnCount: 500,
+        storedCellCount: 100,
+        valueCellCount: 50,
+        valueRowCount: 10,
+      },
+    ])
+    expect(counts.gridCells).toBe(25_000_000)
+    expect(fitsFullLoad(counts)).toBe(false)
+  })
+
   it('a sparse sheet fully loads while its box stays within the dense-install ceiling', () => {
     const counts = workbookCellCounts([
       { rowCount: 25_000, columnCount: 100, storedCellCount: 249_000 },

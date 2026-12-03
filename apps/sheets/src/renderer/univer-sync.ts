@@ -37,7 +37,7 @@ import { SheetSkeletonManagerService } from '@univerjs/sheets-ui'
 import { CFValueType, type IValueConfig } from '@univerjs/preset-sheets-conditional-formatting'
 
 import { CENTER_ACROSS_END_KEY } from './center-continuous'
-import { registerCellFontAliases, untilCellFontsLoaded } from './cell-font-fallback'
+import { registerCellFontAliases, richRunFamilies, untilCellFontsLoaded } from './cell-font-fallback'
 import { notifyCfStreamWindow } from './cf-formula-fold'
 import {
   THRESHOLD_RANGE_CELL_CAP,
@@ -132,6 +132,7 @@ import { extractFunctionNames } from './formula-functions'
 import { DEFAULT_SHORT_DATE, setSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import {
   getWorkbookMdw,
+  FULL_LOAD_MAX_GRID_CELLS,
   REORDER_JOURNAL_MAX_CELLS,
   setWorkbookMdw,
   TABLE_FILTER_COMMAND,
@@ -3110,10 +3111,7 @@ async function runFormulaRecalc(
 // Inline runs can name fonts absent from workbook styles. Load their aliases
 // before drawing and measuring the cells in an arriving strip.
 function loadRichRunFonts(cells: WorkbookRangeResult['cells']): Promise<unknown> | undefined {
-  const families = new Set<string>()
-  for (const cell of cells) {
-    for (const run of cell.rich ?? []) if (run.family) families.add(run.family)
-  }
+  const families = richRunFamilies(cells)
   if (families.size) return untilCellFontsLoaded(registerCellFontAliases(families))
 }
 
@@ -3516,6 +3514,7 @@ async function loadRange(
         undefined,
         undefined,
         hiddenRowsInfo(state, sheetId),
+        true,
       )
       if (!state.flags.preloadRunning) state.loadedRanges.set(sheetId, range)
       return
@@ -4465,14 +4464,15 @@ function patchWorksheetRange(
   rowColStyleKeys?: ReadonlySet<string>,
   inheritedWrap?: (row: number, column: number) => boolean,
   hiddenRows?: HiddenRowsInfo,
-  isViewportWindow = true,
+  isViewportWindow = false,
   reuseRows = false,
 ): void {
   noteFormulaStreamChunk()
   // Windowed CF formula registrations follow the loaded row window; report
   // it before the patch so rules installed right after see it. Best-effort:
   // without a sheet id (unit-test worksheet doubles) windowing simply stays
-  // off and CF registrations keep their full folded ranges.
+  // off and CF registrations keep their full folded ranges. Only viewport
+  // loads report a window; frozen strips, preload and dependency fetches do not.
   const streamSheetId = (worksheet as { getSheet?: () => { getSheetId?: () => string } })
     .getSheet?.()
     ?.getSheetId?.()
@@ -6184,7 +6184,51 @@ export function collectArrayFollowers(
   }
 }
 
-/// formulas so Univer's engine recalculates the whole workbook locally.
+/// Smallest occupied area of a preload block. Include blank decoration areas;
+/// row metadata is applied separately, and wholly empty blocks install no cells.
+export function preloadInstallRange(
+  block: IRange,
+  cells: ReadonlyArray<{ readonly row: number; readonly column: number }>,
+  hyperlinks: ReadonlyArray<{ readonly row: number; readonly column: number }>,
+  merges: readonly IRange[],
+  tables: WorkbookFile['sheets'][number]['tables'],
+  pivotTables: WorkbookFile['sheets'][number]['pivotTables'],
+): IRange | null {
+  let box: IRange | null = null
+  const extend = (startRow: number, endRow: number, startColumn: number, endColumn: number) => {
+    const sr = Math.max(startRow, block.startRow)
+    const er = Math.min(endRow, block.endRow)
+    const sc = Math.max(startColumn, block.startColumn)
+    const ec = Math.min(endColumn, block.endColumn)
+    if (sr > er || sc > ec) return
+    box = box
+      ? {
+          startRow: Math.min(box.startRow, sr),
+          endRow: Math.max(box.endRow, er),
+          startColumn: Math.min(box.startColumn, sc),
+          endColumn: Math.max(box.endColumn, ec),
+        }
+      : { startRow: sr, endRow: er, startColumn: sc, endColumn: ec }
+  }
+  for (const cell of cells) extend(cell.row, cell.row, cell.column, cell.column)
+  for (const link of hyperlinks) extend(link.row, link.row, link.column, link.column)
+  for (const merge of merges)
+    extend(merge.startRow, merge.endRow, merge.startColumn, merge.endColumn)
+  for (const table of tables) {
+    extend(table.range.startRow, table.range.endRow, table.range.startColumn, table.range.endColumn)
+  }
+  for (const pivot of pivotTables) {
+    try {
+      const area = parseRange(pivot.outputRef)
+      extend(area.startRow, area.endRow, area.startColumn, area.endColumn)
+    } catch {
+      // Invalid output references have no banded area.
+    }
+  }
+  return box
+}
+
+/// Preload every cell, including formulas in formula mode.
 export async function preloadEntireWorkbook(
   runtime: UniverRuntime,
   lazyWorkbookRef: { current: LazyWorkbookState | null },
@@ -6208,6 +6252,7 @@ async function preloadEntireWorkbookInner(
   lazyWorkbookRef: { current: LazyWorkbookState | null },
   setMessage: (message: string) => void,
 ): Promise<void> {
+  let installedCells = 0
   for (const sheet of state.file.sheets) {
     const worksheet = workbook.getSheetBySheetId(sheet.id)
     if (!worksheet) continue
@@ -6231,6 +6276,7 @@ async function preloadEntireWorkbookInner(
         })
         let guard = 0
         while (
+          lazyWorkbookRef.current === state &&
           !result.indexingComplete &&
           (result.indexedThroughRow === null || result.indexedThroughRow < range.endRow) &&
           guard < 400
@@ -6246,6 +6292,16 @@ async function preloadEntireWorkbookInner(
       } catch {
         return
       }
+      if (lazyWorkbookRef.current !== state) return
+      // A timed-out block is still incomplete; never enable edits or saves
+      // that rely on every original row being resident.
+      if (
+        !result.indexingComplete &&
+        (result.indexedThroughRow === null || result.indexedThroughRow < range.endRow)
+      )
+        return
+      const fontLoad = loadRichRunFonts(result.cells)
+      if (fontLoad) await fontLoad
       if (lazyWorkbookRef.current !== state) return
       // Structural edits made while the preload runs shift screen positions;
       // install each block through the current mapping.
@@ -6263,25 +6319,44 @@ async function preloadEntireWorkbookInner(
       if (state.formulaMode) collectArrayFollowers(arrayFollowers, installable, ops)
       recordRowStyleKeys(state, sheetId, screen.rows)
       recordHiddenFileRows(state, sheetId, screen.rows, screenRange)
-      patchWorksheetRange(
-        worksheet,
-        undefined,
+      const installRange = preloadInstallRange(
         screenRange,
         installable,
-        state.file.styles,
         screen.hyperlinks,
+        screen.merges,
         sheet.tables,
         sheet.pivotTables,
-        sheet.freeze,
-        state.formulaMode,
-        state.editJournal,
-        state.closure.pinned.get(sheetId),
-        state.recalc.overlay.get(sheetId),
-        state.formulaMode ? arrayFollowers : undefined,
-        sheetRowColStyleKeys(state, sheetId),
-        inheritedWrapLookup(state.file.styles, screen.rows, sheet.columnWidths),
-        hiddenRowsInfo(state, sheetId),
       )
+      if (installRange) {
+        installedCells +=
+          (installRange.endRow - installRange.startRow + 1) *
+          (installRange.endColumn - installRange.startColumn + 1)
+        // Styles or banding can span gaps beyond the value extent. Bound the
+        // actual dense allocations too; an interrupted preload stays streamed.
+        if (installedCells > FULL_LOAD_MAX_GRID_CELLS) {
+          setMessage(t('appFullLoadTooLarge'))
+          return
+        }
+        patchWorksheetRange(
+          worksheet,
+          undefined,
+          installRange,
+          installable,
+          state.file.styles,
+          screen.hyperlinks,
+          sheet.tables,
+          sheet.pivotTables,
+          sheet.freeze,
+          state.formulaMode,
+          state.editJournal,
+          state.closure.pinned.get(sheetId),
+          state.recalc.overlay.get(sheetId),
+          state.formulaMode ? arrayFollowers : undefined,
+          sheetRowColStyleKeys(state, sheetId),
+          inheritedWrapLookup(state.file.styles, screen.rows, sheet.columnWidths),
+          hiddenRowsInfo(state, sheetId),
+        )
+      }
       // Every mode needs formulaText for the formula bar (see loadRange):
       // value-mode cells install cached results with no `f` in the grid, and
       // after the preload declares full loadedRanges no later viewport load

@@ -2,31 +2,42 @@ import {
   FORMULA_MODE_MAX_CELLS,
   FULL_LOAD_MAX_CELLS,
   FULL_LOAD_MAX_GRID_CELLS,
+  FULL_LOAD_MAX_STORED_CELLS,
 } from './app-constants'
 
 export interface CellCountedSheet {
   readonly rowCount: number
   readonly columnCount: number
   readonly storedCellCount?: number | undefined
+  readonly valueCellCount?: number | undefined
+  readonly valueRowCount?: number | undefined
+  readonly valueColumnCount?: number | undefined
 }
 
 export interface WorkbookCellCounts {
-  /// Sum of each sheet's bounding box — what viewport math scales with.
+  /// Value/formula extents, or the full bounding box for older sidecars.
   readonly gridCells: number
   /// Sum of stored cells; falls back to gridCells per sheet when the sidecar
   /// did not report a count (older binary).
   readonly storedCells: number
+  readonly valueCells: number
 }
 
 export function workbookCellCounts(sheets: readonly CellCountedSheet[]): WorkbookCellCounts {
   let gridCells = 0
   let storedCells = 0
+  let valueCells = 0
   for (const sheet of sheets) {
     const grid = sheet.rowCount * sheet.columnCount
-    gridCells += grid
-    storedCells += sheet.storedCellCount ?? grid
+    const stored = sheet.storedCellCount ?? grid
+    gridCells +=
+      sheet.valueRowCount !== undefined && sheet.valueColumnCount !== undefined
+        ? sheet.valueRowCount * sheet.valueColumnCount
+        : grid
+    storedCells += stored
+    valueCells += sheet.valueCellCount ?? stored
   }
-  return { gridCells, storedCells }
+  return { gridCells, storedCells, valueCells }
 }
 
 /// Formula mode preloads the whole workbook at open, so it is bounded like
@@ -35,8 +46,11 @@ export function opensInFormulaMode(counts: WorkbookCellCounts): boolean {
   return counts.storedCells <= FORMULA_MODE_MAX_CELLS && fitsFullLoad(counts)
 }
 
-/// Full Load makes every stored cell resident, and the block install still
-/// writes a dense matrix over the box, so both counts bound it.
+/// Keep separate bounds on values, stored styles and dense value extents.
 export function fitsFullLoad(counts: WorkbookCellCounts): boolean {
-  return counts.storedCells <= FULL_LOAD_MAX_CELLS && counts.gridCells <= FULL_LOAD_MAX_GRID_CELLS
+  return (
+    counts.valueCells <= FULL_LOAD_MAX_CELLS &&
+    counts.storedCells <= FULL_LOAD_MAX_STORED_CELLS &&
+    counts.gridCells <= FULL_LOAD_MAX_GRID_CELLS
+  )
 }

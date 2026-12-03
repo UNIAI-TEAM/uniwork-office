@@ -322,6 +322,9 @@ fn rejects_oversized_ranges() {
         column_count: 100,
         source_xml_bytes: 1024,
         stored_cell_count: None,
+        value_cell_count: None,
+        value_row_count: None,
+        value_column_count: None,
         column_widths: Vec::new(),
         default_row_height: None,
         default_row_height_fixed: false,
@@ -509,6 +512,9 @@ fn omits_empty_sparklines_field_from_metadata_json() {
         column_count: 1,
         source_xml_bytes: 1024,
         stored_cell_count: None,
+        value_cell_count: None,
+        value_row_count: None,
+        value_column_count: None,
         column_widths: Vec::new(),
         default_row_height: None,
         default_row_height_fixed: false,
@@ -1133,6 +1139,8 @@ fn sparse_sheet_reports_stored_cells_not_bounding_box() {
     assert_eq!(sheet.row_count, 50_000);
     assert_eq!(sheet.column_count, 702);
     assert_eq!(sheet.stored_cell_count, Some(3));
+    assert_eq!(sheet.value_cell_count, Some(3));
+    assert_eq!((sheet.value_row_count, sheet.value_column_count), (Some(50_000), Some(702)));
 }
 
 /// Styled-only and inline-string cells are stored cells; empty `<c/>` and
@@ -1149,6 +1157,9 @@ fn stored_cell_count_includes_style_only_cells() {
 </worksheet>"#,
     );
     assert_eq!(metadata.sheets[0].stored_cell_count, Some(5));
+    assert_eq!(metadata.sheets[0].value_cell_count, Some(3));
+    assert_eq!(metadata.sheets[0].value_row_count, Some(2));
+    assert_eq!(metadata.sheets[0].value_column_count, Some(4));
 }
 
 /// A trusted (large) dimension still yields the real stored count — the
@@ -1170,6 +1181,8 @@ fn trusted_dimension_still_counts_stored_cells() {
     let sheet = &metadata.sheets[0];
     assert_eq!((sheet.row_count, sheet.column_count), (1_200, 10));
     assert_eq!(sheet.stored_cell_count, Some(240));
+    assert_eq!(sheet.value_cell_count, Some(120));
+    assert_eq!((sheet.value_row_count, sheet.value_column_count), (Some(120), Some(1)));
 }
 
 /// Counting on trusted dimensions is paid for by one workbook-wide budget:
@@ -1205,6 +1218,8 @@ fn stored_cell_budget_is_shared_across_sheets() {
     )
     .unwrap();
     assert_eq!(first.stored_cell_count, Some(4));
+    assert_eq!(first.value_cell_count, Some(4));
+    assert_eq!(first.value_extent, Some((1, 4)));
     assert_eq!(budget, 1);
     let second = read_sheet_dimensions(
         &mut archive,
@@ -1214,6 +1229,8 @@ fn stored_cell_budget_is_shared_across_sheets() {
     )
     .unwrap();
     assert_eq!(second.stored_cell_count, None);
+    assert_eq!(second.value_cell_count, None);
+    assert_eq!(second.value_extent, None);
     assert_eq!((second.row_count, second.column_count), (1_000, 26));
     assert_eq!(budget, 0);
     let third = read_sheet_dimensions(
@@ -1224,6 +1241,8 @@ fn stored_cell_budget_is_shared_across_sheets() {
     )
     .unwrap();
     assert_eq!(third.stored_cell_count, None);
+    assert_eq!(third.value_cell_count, None);
+    assert_eq!(third.value_extent, None);
 }
 
 /// A malformed dimension ref degrades to "measure the sheet", not a

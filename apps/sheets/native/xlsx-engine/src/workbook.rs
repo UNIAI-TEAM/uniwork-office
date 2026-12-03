@@ -116,6 +116,8 @@ pub(crate) struct SheetDimensions {
     /// `<c>` elements carrying a value, formula or style; None when the
     /// workbook's counting budget ran out before this sheet was walked.
     pub(crate) stored_cell_count: Option<usize>,
+    pub(crate) value_cell_count: Option<usize>,
+    pub(crate) value_extent: Option<(usize, usize)>,
     pub(crate) column_widths: Vec<ColumnWidth>,
     pub(crate) default_row_height: Option<f64>,
     pub(crate) default_row_height_fixed: bool,
@@ -181,8 +183,12 @@ pub(crate) fn read_sheet_dimensions(
     let mut zoom_scale = None;
     let mut dimension_trusted = false;
     let mut stored_cell_count = 0usize;
+    let mut value_cell_count = 0usize;
+    let mut value_extent = (0usize, 0usize);
     // Some(true) once the open <c> has shown a value/formula/style.
     let mut open_cell_stored: Option<bool> = None;
+    let mut open_cell_position = (0usize, 0usize);
+    let mut open_cell_has_value = false;
     let mut outline_level_row = 0u8;
     let mut outline_level_col = 0u8;
     let mut outline_summary_below = true;
@@ -383,6 +389,8 @@ pub(crate) fn read_sheet_dimensions(
                 maximum_row = maximum_row.max(row);
                 maximum_column = maximum_column.max(column);
                 open_cell_stored = Some(attribute_value(&element, "s")?.is_some());
+                open_cell_position = (row, column);
+                open_cell_has_value = false;
             }
             Event::Empty(element) if element.local_name().as_ref() == "c" => {
                 let (row, column) = match attribute_value(&element, "r")? {
@@ -406,10 +414,17 @@ pub(crate) fn read_sheet_dimensions(
                     && matches!(element.local_name().as_ref(), "v" | "f" | "is") =>
             {
                 open_cell_stored = Some(true);
+                open_cell_has_value = true;
             }
             Event::End(element) if element.local_name().as_ref() == "c" => {
                 if open_cell_stored.take() == Some(true) {
                     stored_cell_count += 1;
+                }
+                if open_cell_has_value {
+                    value_cell_count += 1;
+                    value_extent.0 = value_extent.0.max(open_cell_position.0 + 1);
+                    value_extent.1 = value_extent.1.max(open_cell_position.1 + 1);
+                    open_cell_has_value = false;
                 }
                 if dimension_trusted && stored_cell_count >= *count_budget {
                     let (row_count, column_count) = dimensions.unwrap_or((1, 1));
@@ -433,6 +448,8 @@ pub(crate) fn read_sheet_dimensions(
         row_count,
         column_count,
         stored_cell_count,
+        value_cell_count: stored_cell_count.map(|_| value_cell_count),
+        value_extent: stored_cell_count.map(|_| value_extent),
         column_widths,
         default_row_height,
         default_row_height_fixed,
