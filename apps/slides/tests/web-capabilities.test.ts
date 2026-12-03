@@ -29,6 +29,7 @@ vi.mock('react-konva', () => {
   }
 })
 
+import { DEFAULT_INK_PRESETS } from '../src/renderer/ink-presets'
 import { Ribbon } from '../src/renderer/components/Ribbon'
 import { App } from '../src/renderer/App'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
@@ -49,6 +50,8 @@ function ribbonProps(): Record<string, unknown> {
     zoom: 1,
     selectedIds: [],
     collapsedGroups: [],
+    inkPresets: DEFAULT_INK_PRESETS,
+    inkActiveId: DEFAULT_INK_PRESETS[0]!.id,
     autoSave: false,
     showThumbs: true,
     canUndo: true,
@@ -251,42 +254,45 @@ describe('Ribbon gating', () => {
 
   it('pen flyout survives presses inside it and the held pen toggles it off (UNI-1876 RFW4-1)', () => {
     setCaps(WEB_DEFAULTS)
-    const onInkPen = vi.fn()
-    const el = mountRibbon({ inkTool: 'pen', onInkPen })
+    const onInkPresets = vi.fn()
+    const el = mountRibbon({ inkTool: 'pen', onInkPresets })
     clickTab(el, 'Draw')
     // the held pen opens its colour/width flyout
-    const pen = el.querySelector('.pen-btn') as HTMLButtonElement
+    const pen = el.querySelector('.ink-pen-slot[aria-pressed="true"]') as HTMLButtonElement
     act(() => pen.click())
-    expect(el.querySelector('.pen-flyout')).not.toBeNull()
+    expect(el.querySelector('.ink-pen-pop')).not.toBeNull()
     // a press+click on a swatch keeps the flyout open and still applies the colour
-    const swatch = el.querySelector('.pen-flyout .ink-swatch[data-tip="#C00000"]') as HTMLElement
+    const swatch = el.querySelector('.ink-pen-pop .ink-swatch[data-tip="#C00000"]') as HTMLElement
     act(() => {
       swatch.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
       swatch.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    expect(el.querySelector('.pen-flyout')).not.toBeNull()
-    expect(onInkPen).toHaveBeenCalledWith(expect.objectContaining({ color: 'C00000' }))
+    expect(el.querySelector('.ink-pen-pop')).not.toBeNull()
+    expect(onInkPresets).toHaveBeenCalledWith([
+      { ...DEFAULT_INK_PRESETS[0], color: 'C00000' },
+      ...DEFAULT_INK_PRESETS.slice(1),
+    ])
     // clicking the held pen again toggles the flyout off instead of reopening it
-    const penAgain = el.querySelector('.pen-btn') as HTMLButtonElement
+    const penAgain = el.querySelector('.ink-pen-slot[aria-pressed="true"]') as HTMLButtonElement
     act(() => {
       penAgain.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
       penAgain.click()
     })
-    expect(el.querySelector('.pen-flyout')).toBeNull()
+    expect(el.querySelector('.ink-pen-pop')).toBeNull()
   })
 
   it('Escape closes the pen flyout and is defaultPrevented (UNI-1876 RFW4-1)', () => {
     setCaps(WEB_DEFAULTS)
     const el = mountRibbon({ inkTool: 'pen' })
     clickTab(el, 'Draw')
-    act(() => (el.querySelector('.pen-btn') as HTMLButtonElement).click())
-    expect(el.querySelector('.pen-flyout')).not.toBeNull()
+    act(() => (el.querySelector('.ink-pen-slot[aria-pressed="true"]') as HTMLButtonElement).click())
+    expect(el.querySelector('.ink-pen-pop')).not.toBeNull()
     const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     act(() => {
       window.dispatchEvent(event)
     })
     expect(event.defaultPrevented).toBe(true)
-    expect(el.querySelector('.pen-flyout')).toBeNull()
+    expect(el.querySelector('.ink-pen-pop')).toBeNull()
   })
 })
 
