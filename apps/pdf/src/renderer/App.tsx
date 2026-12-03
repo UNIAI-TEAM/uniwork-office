@@ -2461,15 +2461,19 @@ export default function App() {
     ['sameSize', t('formDesignSameSize'), 2],
   ]
   const formWidgets = visibleFormWidgets(liveFormCatalog, visList)
-  const signedFormWidgetIds = useMemo(
-    () =>
-      new Set(
-        drawings.flatMap((drawing) =>
-          drawing.formWidgetId === undefined ? [] : [drawing.formWidgetId],
-        ),
+  const signedFormWidgetIds = useMemo(() => {
+    // PDF.js may omit a signature widget's value. The existing native signature
+    // catalog still identifies that field, so do not offer to sign it graphically again.
+    const signedNames = new Set(digitalSignatures.map((signature) => signature.fieldName))
+    return new Set([
+      ...drawings.flatMap((drawing) =>
+        drawing.formWidgetId === undefined ? [] : [drawing.formWidgetId],
       ),
-    [drawings],
-  )
+      ...(liveFormCatalog?.widgets ?? [])
+        .filter((widget) => widget.kind === 'signature' && signedNames.has(widget.fieldName))
+        .map((widget) => widget.id),
+    ])
+  }, [drawings, digitalSignatures, liveFormCatalog])
   const hasFillableForm = formWidgets.length > 0
   const activeFormIndex = formWidgets.findIndex((widget) => widget.id === activeFormWidgetId)
 
