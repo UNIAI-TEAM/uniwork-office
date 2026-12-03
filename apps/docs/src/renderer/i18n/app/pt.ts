@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const pt = {
+  appChangePicture: 'Alterar Imagem',
+  appChangePictureFromFile: 'De um Arquivo…',
+  appChangePictureFromIcons: 'De Ícones…',
+  appChangePictureFromClipboard: 'Da Área de Transferência…',
+  dlgIconsCatArrows: 'Setas',
+  dlgIconsCatBusiness: 'Negócios',
+  dlgIconsCatCommunication: 'Comunicação',
+  dlgIconsCatFiles: 'Arquivos',
+  dlgIconsCatNature: 'Natureza',
+  dlgIconsCatPeople: 'Pessoas',
+  dlgIconsCatShapes: 'Formas e símbolos',
+  dlgIconsCatTech: 'Tecnologia',
+  dlgIconsCatTravel: 'Viagens',
+  dlgIconsColor: 'Cor do ícone',
+  dlgIconsNoResults: 'Nenhum ícone corresponde.',
+  dlgIconsSearch: 'Pesquisar ícones (em inglês)',
+  dlgIconsTitle: 'Ícones',
   appScTitle: 'Atalhos de Teclado',
   appScFilter: 'Pesquisar atalho',
   appScNone: 'Nenhum atalho correspondente',

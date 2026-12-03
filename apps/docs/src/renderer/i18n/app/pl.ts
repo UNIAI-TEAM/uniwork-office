@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const pl = {
+  appChangePicture: 'Zmień obraz',
+  appChangePictureFromFile: 'Z pliku…',
+  appChangePictureFromIcons: 'Z ikon…',
+  appChangePictureFromClipboard: 'Ze schowka…',
+  dlgIconsCatArrows: 'Strzałki',
+  dlgIconsCatBusiness: 'Biznes',
+  dlgIconsCatCommunication: 'Komunikacja',
+  dlgIconsCatFiles: 'Pliki',
+  dlgIconsCatNature: 'Przyroda',
+  dlgIconsCatPeople: 'Ludzie',
+  dlgIconsCatShapes: 'Kształty i symbole',
+  dlgIconsCatTech: 'Technologia',
+  dlgIconsCatTravel: 'Podróże',
+  dlgIconsColor: 'Kolor ikony',
+  dlgIconsNoResults: 'Brak pasujących ikon.',
+  dlgIconsSearch: 'Szukaj ikon (po angielsku)',
+  dlgIconsTitle: 'Ikony',
   appScTitle: 'Skróty klawiaturowe',
   appScFilter: 'Szukaj skrótu',
   appScNone: 'Brak pasujących skrótów',

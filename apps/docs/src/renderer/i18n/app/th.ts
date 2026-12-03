@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const th = {
+  appChangePicture: 'เปลี่ยนรูปภาพ',
+  appChangePictureFromFile: 'จากไฟล์…',
+  appChangePictureFromIcons: 'จากไอคอน…',
+  appChangePictureFromClipboard: 'จากคลิปบอร์ด…',
+  dlgIconsCatArrows: 'ลูกศร',
+  dlgIconsCatBusiness: 'ธุรกิจ',
+  dlgIconsCatCommunication: 'การสื่อสาร',
+  dlgIconsCatFiles: 'ไฟล์',
+  dlgIconsCatNature: 'ธรรมชาติ',
+  dlgIconsCatPeople: 'ผู้คน',
+  dlgIconsCatShapes: 'รูปร่างและสัญลักษณ์',
+  dlgIconsCatTech: 'เทคโนโลยี',
+  dlgIconsCatTravel: 'การเดินทาง',
+  dlgIconsColor: 'สีไอคอน',
+  dlgIconsNoResults: 'ไม่มีไอคอนที่ตรงกัน',
+  dlgIconsSearch: 'ค้นหาไอคอน (ภาษาอังกฤษ)',
+  dlgIconsTitle: 'ไอคอน',
   appScTitle: 'แป้นพิมพ์ลัด',
   appScFilter: 'ค้นหาแป้นพิมพ์ลัด',
   appScNone: 'ไม่พบแป้นพิมพ์ลัดที่ตรงกัน',

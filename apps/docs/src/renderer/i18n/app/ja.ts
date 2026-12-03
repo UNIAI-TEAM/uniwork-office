@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const ja = {
+  appChangePicture: '図の変更',
+  appChangePictureFromFile: 'ファイルから…',
+  appChangePictureFromIcons: 'アイコンから…',
+  appChangePictureFromClipboard: 'クリップボードから…',
+  dlgIconsCatArrows: '矢印',
+  dlgIconsCatBusiness: 'ビジネス',
+  dlgIconsCatCommunication: 'コミュニケーション',
+  dlgIconsCatFiles: 'ファイル',
+  dlgIconsCatNature: '自然',
+  dlgIconsCatPeople: '人物',
+  dlgIconsCatShapes: '図形と記号',
+  dlgIconsCatTech: 'テクノロジー',
+  dlgIconsCatTravel: '移動',
+  dlgIconsColor: 'アイコンの色',
+  dlgIconsNoResults: '一致するアイコンがありません。',
+  dlgIconsSearch: 'アイコンを検索(英語)',
+  dlgIconsTitle: 'アイコン',
   appScTitle: 'キーボードショートカット',
   appScFilter: 'ショートカットを検索',
   appScNone: '一致するショートカットがありません',

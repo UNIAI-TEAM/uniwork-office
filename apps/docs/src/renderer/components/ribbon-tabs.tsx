@@ -1,3 +1,4 @@
+import { imageSizeOf } from '../editor/persistable-image'
 import { useEffect, useRef, useState } from 'react'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
@@ -342,15 +343,6 @@ export interface TabProps {
 /* ================= Insert ================= */
 
 const MAX_IMAGE_WIDTH_PX = 620 // ~content width of a US Letter page at 96dpi
-
-export async function imageSizeOf(dataUrl: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight })
-    img.onerror = () => reject(new Error('Failed to read image'))
-    img.src = dataUrl
-  })
-}
 
 /* insert commands shared by the ribbon and the native application menu */
 

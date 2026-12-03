@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const ko = {
+  appChangePicture: '그림 바꾸기',
+  appChangePictureFromFile: '파일에서…',
+  appChangePictureFromIcons: '아이콘에서…',
+  appChangePictureFromClipboard: '클립보드에서…',
+  dlgIconsCatArrows: '화살표',
+  dlgIconsCatBusiness: '비즈니스',
+  dlgIconsCatCommunication: '커뮤니케이션',
+  dlgIconsCatFiles: '파일',
+  dlgIconsCatNature: '자연',
+  dlgIconsCatPeople: '사람',
+  dlgIconsCatShapes: '도형 및 기호',
+  dlgIconsCatTech: '기술',
+  dlgIconsCatTravel: '여행',
+  dlgIconsColor: '아이콘 색',
+  dlgIconsNoResults: '일치하는 아이콘이 없습니다.',
+  dlgIconsSearch: '아이콘 검색(영어)',
+  dlgIconsTitle: '아이콘',
   appScTitle: '키보드 바로 가기',
   appScFilter: '바로 가기 검색',
   appScNone: '일치하는 바로 가기가 없습니다',

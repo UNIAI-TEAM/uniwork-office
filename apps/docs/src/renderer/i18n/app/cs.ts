@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const cs = {
+  appChangePicture: 'Změnit obrázek',
+  appChangePictureFromFile: 'Ze souboru…',
+  appChangePictureFromIcons: 'Z ikon…',
+  appChangePictureFromClipboard: 'Ze schránky…',
+  dlgIconsCatArrows: 'Šipky',
+  dlgIconsCatBusiness: 'Obchod',
+  dlgIconsCatCommunication: 'Komunikace',
+  dlgIconsCatFiles: 'Soubory',
+  dlgIconsCatNature: 'Příroda',
+  dlgIconsCatPeople: 'Lidé',
+  dlgIconsCatShapes: 'Obrazce a symboly',
+  dlgIconsCatTech: 'Technologie',
+  dlgIconsCatTravel: 'Cestování',
+  dlgIconsColor: 'Barva ikony',
+  dlgIconsNoResults: 'Žádné ikony neodpovídají.',
+  dlgIconsSearch: 'Hledat ikony',
+  dlgIconsTitle: 'Ikony',
   appScTitle: 'Klávesové zkratky',
   appScFilter: 'Hledat zkratky',
   appScNone: 'Žádné odpovídající zkratky',

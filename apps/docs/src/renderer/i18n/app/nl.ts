@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const nl = {
+  appChangePicture: 'Afbeelding wijzigen',
+  appChangePictureFromFile: 'Uit bestand…',
+  appChangePictureFromIcons: 'Uit pictogrammen…',
+  appChangePictureFromClipboard: 'Van klembord…',
+  dlgIconsCatArrows: 'Pijlen',
+  dlgIconsCatBusiness: 'Zakelijk',
+  dlgIconsCatCommunication: 'Communicatie',
+  dlgIconsCatFiles: 'Bestanden',
+  dlgIconsCatNature: 'Natuur',
+  dlgIconsCatPeople: 'Mensen',
+  dlgIconsCatShapes: 'Vormen en symbolen',
+  dlgIconsCatTech: 'Technologie',
+  dlgIconsCatTravel: 'Reizen',
+  dlgIconsColor: 'Pictogramkleur',
+  dlgIconsNoResults: 'Geen pictogrammen gevonden.',
+  dlgIconsSearch: 'Pictogrammen zoeken (Engels)',
+  dlgIconsTitle: 'Pictogrammen',
   appScTitle: 'Sneltoetsen',
   appScFilter: 'Sneltoets zoeken',
   appScNone: 'Geen overeenkomende sneltoetsen',

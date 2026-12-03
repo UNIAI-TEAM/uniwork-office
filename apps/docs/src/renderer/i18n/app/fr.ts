@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const fr = {
+  appChangePicture: 'Modifier l’image',
+  appChangePictureFromFile: 'À partir d’un fichier…',
+  appChangePictureFromIcons: 'À partir d’icônes…',
+  appChangePictureFromClipboard: 'À partir du Presse-papiers…',
+  dlgIconsCatArrows: 'Flèches',
+  dlgIconsCatBusiness: 'Affaires',
+  dlgIconsCatCommunication: 'Communication',
+  dlgIconsCatFiles: 'Fichiers',
+  dlgIconsCatNature: 'Nature',
+  dlgIconsCatPeople: 'Personnes',
+  dlgIconsCatShapes: 'Formes et symboles',
+  dlgIconsCatTech: 'Technologie',
+  dlgIconsCatTravel: 'Voyages',
+  dlgIconsColor: 'Couleur de l’icône',
+  dlgIconsNoResults: 'Aucune icône ne correspond.',
+  dlgIconsSearch: 'Rechercher des icônes (en anglais)',
+  dlgIconsTitle: 'Icônes',
   appScTitle: 'Raccourcis clavier',
   appScFilter: 'Rechercher un raccourci',
   appScNone: 'Aucun raccourci correspondant',

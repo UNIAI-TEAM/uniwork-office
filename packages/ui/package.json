@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ai-panel-prefs": "./src/ai-panel-prefs.ts",
+    "./icon-gallery": "./src/icon-gallery.tsx",
     "./measurement": "./src/measurement.ts",
     "./use-measurement-unit": "./src/use-measurement-unit.ts",
     "./capabilities": "./src/capabilities.ts",
@@ -46,10 +47,12 @@
     "vitest": "4.1.12"
   },
   "dependencies": {
-    "@genoffice/i18n": "*",
-    "@genoffice/shortcuts": "*",
-    "@genoffice/pptx-render": "*",
+    "@fluentui/react-icons": "^2.0.333",
     "@genoffice/agent-core": "*",
-    "@genoffice/ai-provider": "*"
+    "@genoffice/ai-provider": "*",
+    "@genoffice/i18n": "*",
+    "@genoffice/pptx-render": "*",
+    "@genoffice/shortcuts": "*",
+    "react-dom": "^19.2.4"
   }
 }

@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  appChangePicture: '變更圖片',
+  appChangePictureFromFile: '從檔案…',
+  appChangePictureFromIcons: '從圖示…',
+  appChangePictureFromClipboard: '從剪貼簿…',
+  dlgIconsCatArrows: '箭頭',
+  dlgIconsCatBusiness: '商務',
+  dlgIconsCatCommunication: '溝通',
+  dlgIconsCatFiles: '檔案',
+  dlgIconsCatNature: '自然',
+  dlgIconsCatPeople: '人物',
+  dlgIconsCatShapes: '形狀與符號',
+  dlgIconsCatTech: '科技',
+  dlgIconsCatTravel: '出行',
+  dlgIconsColor: '圖示色彩',
+  dlgIconsNoResults: '沒有符合的圖示。',
+  dlgIconsSearch: '搜尋圖示(英文)',
+  dlgIconsTitle: '圖示',
   appScTitle: '鍵盤快速鍵',
   appScFilter: '搜尋快速鍵',
   appScNone: '沒有相符的快速鍵',

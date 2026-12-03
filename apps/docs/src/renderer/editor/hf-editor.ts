@@ -1,3 +1,4 @@
+import { newPictureBytes, embeddedPictureToken } from './persistable-image'
 /**
  * Rich header/footer editing: a nested TipTap editor (textbox sub-editor
  * schema + tab stops) hosts the part's text paragraphs, so ribbon formatting
@@ -11,7 +12,6 @@ import type { ResolvedPos } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
-  NEW_PICTURE_TOKEN_PREFIX,
   PAGE_MARK,
   SECTION_PAGES_MARK,
   TOTAL_PAGES_MARK,
@@ -497,11 +497,10 @@ function newPicturesOf(paras: HfParagraph[], prev?: HeaderFooter['newPictures'])
   const runsOf = (p: HfParagraph) => [p.runs, ...(p.cells?.flatMap((c) => c.paras) ?? [])]
   for (const run of paras.flatMap(runsOf).flat()) {
     const xml = run.image?.xml ?? ''
-    if (!xml.includes(NEW_PICTURE_TOKEN_PREFIX)) continue
-    const token = new RegExp(`r:embed="(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)"`).exec(xml)?.[1]
+    const token = embeddedPictureToken(xml)
     if (!token) continue
-    const bytes = /^data:(image\/(?:png|jpeg|gif));base64,(.+)$/s.exec(run.image?.dataUrl ?? '')
-    if (bytes) out[token] = { base64: bytes[2], mime: bytes[1] as 'image/png' }
+    const bytes = newPictureBytes(run.image?.dataUrl ?? '')
+    if (bytes) out[token] = bytes
     else if (prev?.[token]) out[token] = prev[token]
   }
   return Object.keys(out).length > 0 ? out : undefined

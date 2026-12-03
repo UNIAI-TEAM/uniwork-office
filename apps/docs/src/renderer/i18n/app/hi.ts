@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const hi = {
+  appChangePicture: 'चित्र बदलें',
+  appChangePictureFromFile: 'फ़ाइल से…',
+  appChangePictureFromIcons: 'आइकन से…',
+  appChangePictureFromClipboard: 'क्लिपबोर्ड से…',
+  dlgIconsCatArrows: 'तीर',
+  dlgIconsCatBusiness: 'व्यवसाय',
+  dlgIconsCatCommunication: 'संचार',
+  dlgIconsCatFiles: 'फ़ाइलें',
+  dlgIconsCatNature: 'प्रकृति',
+  dlgIconsCatPeople: 'लोग',
+  dlgIconsCatShapes: 'आकृतियाँ और प्रतीक',
+  dlgIconsCatTech: 'प्रौद्योगिकी',
+  dlgIconsCatTravel: 'यात्रा',
+  dlgIconsColor: 'आइकॉन का रंग',
+  dlgIconsNoResults: 'कोई मेल खाता आइकॉन नहीं।',
+  dlgIconsSearch: 'आइकॉन खोजें (अंग्रेज़ी में)',
+  dlgIconsTitle: 'आइकॉन',
   appScTitle: 'कीबोर्ड शॉर्टकट',
   appScFilter: 'शॉर्टकट खोजें',
   appScNone: 'कोई मेल खाता शॉर्टकट नहीं',

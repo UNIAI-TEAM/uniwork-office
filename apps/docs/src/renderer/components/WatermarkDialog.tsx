@@ -1,3 +1,4 @@
+import { imageSizeOf } from '../editor/persistable-image'
 /**
  * Word's Insert Watermark dialog: No watermark / Picture (scale, washout) /
  * Text (face, size, bold, italic, transparency, color, layout), with a page
@@ -15,7 +16,6 @@ import {
 import { useI18n } from '../i18n/locale'
 import { fontFamiliesFor } from '../font-list'
 import { hfWashoutFilter, wordArtSvgMarkup } from '../editor/hf-dom'
-import { imageSizeOf } from './ribbon-tabs'
 import { useModalKeys } from './modal-keys'
 
 type Mode = 'none' | 'picture' | 'text'

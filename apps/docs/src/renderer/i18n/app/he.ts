@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const he = {
+  appChangePicture: 'שינוי תמונה',
+  appChangePictureFromFile: 'מקובץ…',
+  appChangePictureFromIcons: 'מסמלים…',
+  appChangePictureFromClipboard: 'מהלוח…',
+  dlgIconsCatArrows: 'חצים',
+  dlgIconsCatBusiness: 'עסקים',
+  dlgIconsCatCommunication: 'תקשורת',
+  dlgIconsCatFiles: 'קבצים',
+  dlgIconsCatNature: 'טבע',
+  dlgIconsCatPeople: 'אנשים',
+  dlgIconsCatShapes: 'צורות וסמלים',
+  dlgIconsCatTech: 'טכנולוגיה',
+  dlgIconsCatTravel: 'נסיעות',
+  dlgIconsColor: 'צבע הסמל',
+  dlgIconsNoResults: 'אין סמלים תואמים.',
+  dlgIconsSearch: 'חיפוש סמלים (באנגלית)',
+  dlgIconsTitle: 'סמלים',
   appScTitle: 'קיצורי מקלדת',
   appScFilter: 'חיפוש קיצור',
   appScNone: 'לא נמצאו קיצורים מתאימים',

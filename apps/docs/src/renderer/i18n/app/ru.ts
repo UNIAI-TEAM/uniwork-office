@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const ru = {
+  appChangePicture: 'Изменить рисунок',
+  appChangePictureFromFile: 'Из файла…',
+  appChangePictureFromIcons: 'Из значков…',
+  appChangePictureFromClipboard: 'Из буфера обмена…',
+  dlgIconsCatArrows: 'Стрелки',
+  dlgIconsCatBusiness: 'Бизнес',
+  dlgIconsCatCommunication: 'Общение',
+  dlgIconsCatFiles: 'Файлы',
+  dlgIconsCatNature: 'Природа',
+  dlgIconsCatPeople: 'Люди',
+  dlgIconsCatShapes: 'Фигуры и символы',
+  dlgIconsCatTech: 'Технологии',
+  dlgIconsCatTravel: 'Путешествия',
+  dlgIconsColor: 'Цвет значка',
+  dlgIconsNoResults: 'Нет подходящих значков.',
+  dlgIconsSearch: 'Поиск значков (на английском)',
+  dlgIconsTitle: 'Значки',
   appScTitle: 'Сочетания клавиш',
   appScFilter: 'Поиск сочетания',
   appScNone: 'Совпадений не найдено',

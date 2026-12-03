@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const vi = {
+  appChangePicture: 'Thay đổi ảnh',
+  appChangePictureFromFile: 'Từ Tệp…',
+  appChangePictureFromIcons: 'Từ Biểu tượng…',
+  appChangePictureFromClipboard: 'Từ Bảng tạm…',
+  dlgIconsCatArrows: 'Mũi tên',
+  dlgIconsCatBusiness: 'Kinh doanh',
+  dlgIconsCatCommunication: 'Giao tiếp',
+  dlgIconsCatFiles: 'Tệp',
+  dlgIconsCatNature: 'Tự nhiên',
+  dlgIconsCatPeople: 'Con người',
+  dlgIconsCatShapes: 'Hình dạng & ký hiệu',
+  dlgIconsCatTech: 'Công nghệ',
+  dlgIconsCatTravel: 'Du lịch',
+  dlgIconsColor: 'Màu biểu tượng',
+  dlgIconsNoResults: 'Không có biểu tượng phù hợp.',
+  dlgIconsSearch: 'Tìm kiếm biểu tượng',
+  dlgIconsTitle: 'Biểu tượng',
   appScTitle: 'Phím tắt bàn phím',
   appScFilter: 'Tìm kiếm phím tắt',
   appScNone: 'Không có phím tắt phù hợp',

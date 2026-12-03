@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const ms = {
+  appChangePicture: 'Tukar Gambar',
+  appChangePictureFromFile: 'Daripada Fail…',
+  appChangePictureFromIcons: 'Daripada Ikon…',
+  appChangePictureFromClipboard: 'Daripada Papan Klip…',
+  dlgIconsCatArrows: 'Anak panah',
+  dlgIconsCatBusiness: 'Perniagaan',
+  dlgIconsCatCommunication: 'Komunikasi',
+  dlgIconsCatFiles: 'Fail',
+  dlgIconsCatNature: 'Alam',
+  dlgIconsCatPeople: 'Orang',
+  dlgIconsCatShapes: 'Bentuk & simbol',
+  dlgIconsCatTech: 'Teknologi',
+  dlgIconsCatTravel: 'Perjalanan',
+  dlgIconsColor: 'Warna ikon',
+  dlgIconsNoResults: 'Tiada ikon yang sepadan.',
+  dlgIconsSearch: 'Cari ikon (bahasa Inggeris)',
+  dlgIconsTitle: 'Ikon',
   appScTitle: 'Pintasan Papan Kekunci',
   appScFilter: 'Cari pintasan',
   appScNone: 'Tiada pintasan yang sepadan',

@@ -68,6 +68,7 @@ export interface ContextMenuState {
   x: number
   y: number
   /** src of the picture under the pointer, when the click landed on one */
+  subPicture?: Editor | null
   imageSrc?: string | null
   /** claim sequence of the right-click this menu answers (pairs it with Chromium's data) */
   seq?: number
@@ -93,6 +94,7 @@ interface EditorContextMenuProps {
   onNewComment: () => void
   onViewImage: (src: string) => void
   onSaveImageAs: (src: string) => void
+  replacePicture?: (source: 'file' | 'icon' | 'clipboard') => void
   onAiPreset: (instruction: string) => void
   /** List items: restart numbering / continue numbering (shown when the cursor is on a docListItem) */
   onRestartNumbering?: () => void
@@ -198,6 +200,7 @@ export function EditorContextMenu({
   onNewComment,
   onViewImage,
   onSaveImageAs,
+  replacePicture,
   onAiPreset,
   onRestartNumbering,
   onContinueNumbering,
@@ -520,6 +523,22 @@ export function EditorContextMenu({
           <div className="ctx-sep" />
           {item(t('appViewImage'), { onClick: run(() => onViewImage(menu.imageSrc!)) })}
           {item(t('appSaveImageAs'), { onClick: run(() => onSaveImageAs(menu.imageSrc!)) })}
+          <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
+            {item(t('appChangePicture'), { disabled: !canEdit || !replacePicture || !(menu.subPicture || runPicture || isImage), submenuKey: 'changePicture' })}
+            {submenu === 'changePicture' && replacePicture && canEdit && (
+              <CtxSubmenu>
+                {([
+                  ['file', 'appChangePictureFromFile'],
+                  ['icon', 'appChangePictureFromIcons'],
+                  ['clipboard', 'appChangePictureFromClipboard'],
+                ] as const).map(([source, key]) => (
+                  <button key={source} className="ctx-item" onClick={run(() => replacePicture(source))}>
+                    <span className="ctx-label">{t(key)}</span>
+                  </button>
+                ))}
+              </CtxSubmenu>
+            )}
+          </div>
         </>
       )}
       {!onPicture && (

@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const ar = {
+  appChangePicture: 'تغيير الصورة',
+  appChangePictureFromFile: 'من ملف…',
+  appChangePictureFromIcons: 'من الأيقونات…',
+  appChangePictureFromClipboard: 'من الحافظة…',
+  dlgIconsCatArrows: 'الأسهم',
+  dlgIconsCatBusiness: 'الأعمال',
+  dlgIconsCatCommunication: 'التواصل',
+  dlgIconsCatFiles: 'الملفات',
+  dlgIconsCatNature: 'الطبيعة',
+  dlgIconsCatPeople: 'الأشخاص',
+  dlgIconsCatShapes: 'الأشكال والرموز',
+  dlgIconsCatTech: 'التقنية',
+  dlgIconsCatTravel: 'السفر',
+  dlgIconsColor: 'لون الأيقونة',
+  dlgIconsNoResults: 'لا توجد أيقونات مطابقة.',
+  dlgIconsSearch: 'البحث عن الأيقونات (بالإنجليزية)',
+  dlgIconsTitle: 'الأيقونات',
   appScTitle: 'اختصارات لوحة المفاتيح',
   appScFilter: 'البحث عن اختصار',
   appScNone: 'لا توجد اختصارات مطابقة',

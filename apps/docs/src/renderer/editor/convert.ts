@@ -1,3 +1,4 @@
+import { newPictureBytes, embeddedPictureToken } from './persistable-image'
 import {
   mergePPrFormat,
   parseLazyMediaUrl,
@@ -2822,6 +2823,7 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
       else if (raw.includes('"resolved":"accept"')) trailingSectPrChange = 'accept'
     }
   }
+  registerTextboxPictures(doc)
   return {
     saveBlocks,
     chartPatches,
@@ -3791,9 +3793,32 @@ let newPictureSeq = 0
 // the same node is converted more than once per save (signatures, text, save)
 let newPictureTokenOf = new WeakMap<PmNode, string>()
 
-function newPictureBytes(dataUrl: string): { base64: string; mime: NewImage['mime'] } | null {
-  const m = /^data:(image\/(?:png|jpeg|gif));base64,(.+)$/s.exec(dataUrl)
-  return m ? { base64: m[2], mime: m[1] as NewImage['mime'] } : null
+// a drawing kept on its node or in a text box outlives the save that numbers
+// the cell pictures from 1, so its placeholder comes from a range of its own
+const HELD_PICTURE_TOKEN_BASE = 1_000_000
+let heldPictureSeq = 0
+
+/** a placeholder for a picture's bytes that no later save hands to another picture */
+export function heldPictureToken(): string {
+  return `${NEW_PICTURE_TOKEN_PREFIX}${HELD_PICTURE_TOKEN_BASE + ++heldPictureSeq}`
+}
+
+/** the bytes a drawing's placeholder stands for go to the save with it */
+function registerHeldPicture(xml: string, dataUrl: string): void {
+  const token = embeddedPictureToken(xml)
+  const bytes = token ? newPictureBytes(dataUrl) : null
+  if (token && bytes) newPictures.set(token, bytes)
+}
+
+/** pictures put into text boxes: their runs are kept on the box, not converted from nodes */
+function registerTextboxPictures(node: PmNode): void {
+  const boxes = node.attrs?.textboxes as TextboxDisplay[] | null | undefined
+  if (Array.isArray(boxes))
+    for (const box of boxes)
+      for (const para of box.paras)
+        for (const run of para.runs)
+          if (run.image) registerHeldPicture(run.image.xml, run.image.dataUrl)
+  for (const child of node.content ?? []) registerTextboxPictures(child)
 }
 
 /** a cell picture inserted by the editor has bytes but no drawing yet: emit one
@@ -3934,6 +3959,7 @@ export function inlineToRuns(content: PmNode[]): Run[] {
       const w = Number(node.attrs?.widthPx)
       const h = Number(node.attrs?.heightPx)
       let xml = String(node.attrs?.xml ?? '') || (rule ? '' : newPictureXml(node))
+      if (xml) registerHeldPicture(xml, dataUrl)
       // size, wrap and position edits; untouched geometry keeps the bytes
       if (xml && !rule) {
         const a = node.attrs ?? {}

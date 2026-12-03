@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const it = {
+  appChangePicture: 'Cambia immagine',
+  appChangePictureFromFile: 'Da file…',
+  appChangePictureFromIcons: 'Da icone…',
+  appChangePictureFromClipboard: 'Dagli Appunti…',
+  dlgIconsCatArrows: 'Frecce',
+  dlgIconsCatBusiness: 'Business',
+  dlgIconsCatCommunication: 'Comunicazione',
+  dlgIconsCatFiles: 'File',
+  dlgIconsCatNature: 'Natura',
+  dlgIconsCatPeople: 'Persone',
+  dlgIconsCatShapes: 'Forme e simboli',
+  dlgIconsCatTech: 'Tecnologia',
+  dlgIconsCatTravel: 'Viaggi',
+  dlgIconsColor: 'Colore dell’icona',
+  dlgIconsNoResults: 'Nessuna icona corrisponde.',
+  dlgIconsSearch: 'Cerca icone (in inglese)',
+  dlgIconsTitle: 'Icone',
   appScTitle: 'Scelte rapide da tastiera',
   appScFilter: 'Cerca scelta rapida',
   appScNone: 'Nessuna scelta rapida corrispondente',

@@ -1,3 +1,6 @@
+import { pictureReplacement, selectSubEditorPicture } from './editor/picture-bytes'
+import { readClipboardPayload } from './editor/paste-actions'
+import { imageSizeOf, readImageDataUrl } from './editor/persistable-image'
 import { FloatWatch } from './editor/float-watch'
 import { StoryFontPicker } from './components/StoryFontPicker'
 import { loadStoryFace, saveStoryFace, storyFaceRule } from './story-font'
@@ -9,6 +12,8 @@ import { justifyShrinkPluginKey } from './editor/justify-shrink'
 import { tabReflowMeta } from './editor/decoration-extensions'
 import { deletedAnything, touchesNode, touchedText } from './editor/touched-blocks'
 import {
+  lazy,
+  Suspense,
   useCallback,
   useSyncExternalStore,
   useEffect,
@@ -433,7 +438,6 @@ import {
 } from './components/icons'
 import { ToastHost } from './components/toast'
 import {
-  imageSizeOf,
   AI_REWRITE_ACK_KEY,
   LinkInsertModal,
   TableInsertModal,
@@ -946,6 +950,10 @@ function shadowPlanDiff(
   }
   return diffs
 }
+
+const ReplacePictureIconDialog = lazy(() => import('./components/ReplacePictureIconDialog').then(
+  ({ ReplacePictureIconDialog }) => ({ default: ReplacePictureIconDialog }),
+))
 
 export function App() {
   // subscribe to language switches for re-render; strings all go through module-level t, so memoized callbacks never capture stale closures
@@ -2342,6 +2350,9 @@ export function App() {
     editRestriction === 'comments'
   /** a view-only UniWork document reuses the protection read-only mode */
   const isProtected = docProtected || uniwork.readOnly
+  const [replaceIcon, setReplaceIcon] = useState<((src: string) => Promise<void>) | null>(null)
+  const pictureEditAllowed = useRef(false)
+
   /** comments restriction: body read-only but adding comments stays allowed (or server comments on a view-only copy per D4) */
   const commentsAllowed = uniwork.readOnly
     ? serverMode !== null && serverMode.level !== 'view'
@@ -2372,6 +2383,8 @@ export function App() {
   )
   /** trackedChanges restriction: editing allowed, revision recording forced on */
   const trackChangesForced = !writeLocked && editRestriction === 'trackedChanges'
+  pictureEditAllowed.current = !isProtected && !trackChangesForced && !readMode
+
 
   // the trackedChanges restriction keeps the recorder on (the ribbon toggle is disabled)
   useEffect(() => {
@@ -7335,6 +7348,7 @@ export function App() {
         x = c.left
         y = c.bottom
       }
+      let subPicture: Editor | null = null
       let imageSrc: string | null = null
       if (bubble && editor) {
         // a balloon stands for its anchor: the menu acts on that change or thread
@@ -7381,7 +7395,11 @@ export function App() {
         // a floating run picture is its own node, outside any .doc-protected block
         const runPic =
           !protectedEl && !fromKeyboard ? runPictureAtEvent(editor.view, e.target, x, y) : null
-        if (runPic) {
+        if (!fromKeyboard && (subPicture = selectSubEditorPicture(editor, e.target))) {
+          selectedNode = true
+          protectedEl ??= (e.target as HTMLElement).closest<HTMLElement>('.doc-protected')
+        }
+        if (runPic && !subPicture) {
           editor.view.dispatch(
             editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, runPic.pos)),
           )
@@ -7423,7 +7441,7 @@ export function App() {
               tocTitle: tocLine.dataset.tocTitle ?? '',
             }
           : null
-      setCtxMenu({ x, y, seq, pos, imageSrc, link })
+      setCtxMenu({ x, y, seq, pos, imageSrc, link, subPicture })
     },
     [readMode, isProtected, commentsAllowed, editor],
   )
@@ -9897,6 +9915,14 @@ export function App() {
         />
       )}
 
+      {replaceIcon && pictureEditAllowed.current && (
+        <Suspense fallback={null}>
+          <ReplacePictureIconDialog onClose={() => setReplaceIcon(null)} onPick={src => {
+            setReplaceIcon(null)
+            void replaceIcon(src)
+          }} />
+        </Suspense>
+      )}
       {doc && ctxMenu && (
         <EditorContextMenu
           editor={editor}
@@ -9911,6 +9937,15 @@ export function App() {
           onUnredact={clearRedaction}
           onViewImage={setViewImage}
           onSaveImageAs={saveImageAs}
+          replacePicture={pictureEditAllowed.current ? (source) => {
+            const replace = pictureReplacement(editor, ctxMenu.subPicture ?? editor, () => pictureEditAllowed.current)
+            if (!replace) return
+            if (source === 'icon') return setReplaceIcon(() => replace)
+            const data = source === 'file'
+              ? window.desktop.pickImage().then(p => p ? `data:${p.mime};base64,${p.base64}` : null)
+              : readClipboardPayload().then(p => p.image && readImageDataUrl(p.image))
+            void data.then(src => src ? replace(src) : undefined).catch(() => undefined)
+          } : undefined}
           onAiPreset={(text) => {
             setShowAi(true)
             setAiPreset({ text, nonce: Date.now(), autoRun: true })

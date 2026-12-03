@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const en = {
+  appChangePicture: 'Change Picture',
+  appChangePictureFromFile: 'From a File…',
+  appChangePictureFromIcons: 'From Icons…',
+  appChangePictureFromClipboard: 'From Clipboard…',
+  dlgIconsCatArrows: 'Arrows',
+  dlgIconsCatBusiness: 'Business',
+  dlgIconsCatCommunication: 'Communication',
+  dlgIconsCatFiles: 'Files',
+  dlgIconsCatNature: 'Nature',
+  dlgIconsCatPeople: 'People',
+  dlgIconsCatShapes: 'Shapes & symbols',
+  dlgIconsCatTech: 'Technology',
+  dlgIconsCatTravel: 'Travel',
+  dlgIconsColor: 'Icon color',
+  dlgIconsNoResults: 'No icons match.',
+  dlgIconsSearch: 'Search icons',
+  dlgIconsTitle: 'Icons',
   appScTitle: 'Keyboard Shortcuts',
   appScFilter: 'Search shortcuts',
   appScNone: 'No matching shortcuts',

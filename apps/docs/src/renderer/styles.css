@@ -18212,3 +18212,10 @@ tr > .page-gap-cut {
   text-align: end;
   white-space: pre;
 }
+
+.modal.icons-dialog {
+  width: min(600px, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+}
+.icons-dialog .dialog-tabs { display: flex; flex-wrap: wrap; gap: 4px; }

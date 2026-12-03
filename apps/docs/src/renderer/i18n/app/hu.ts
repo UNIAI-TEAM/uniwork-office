@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const hu = {
+  appChangePicture: 'Kép módosítása',
+  appChangePictureFromFile: 'Fájlból…',
+  appChangePictureFromIcons: 'Ikonokból…',
+  appChangePictureFromClipboard: 'Vágólapról…',
+  dlgIconsCatArrows: 'Nyilak',
+  dlgIconsCatBusiness: 'Üzlet',
+  dlgIconsCatCommunication: 'Kommunikáció',
+  dlgIconsCatFiles: 'Fájlok',
+  dlgIconsCatNature: 'Természet',
+  dlgIconsCatPeople: 'Emberek',
+  dlgIconsCatShapes: 'Alakzatok és szimbólumok',
+  dlgIconsCatTech: 'Technológia',
+  dlgIconsCatTravel: 'Utazás',
+  dlgIconsColor: 'Ikon színe',
+  dlgIconsNoResults: 'Nincs egyező ikon.',
+  dlgIconsSearch: 'Ikonok keresése',
+  dlgIconsTitle: 'Ikonok',
   appScTitle: 'Billentyűparancsok',
   appScFilter: 'Billentyűparancsok keresése',
   appScNone: 'Nincs egyező billentyűparancs',
