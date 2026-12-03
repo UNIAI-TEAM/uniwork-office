@@ -130,7 +130,7 @@ import { RibbonInsertTab } from './RibbonInsertTab'
 import { RibbonTabScroller } from './RibbonTabScroller'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
 import { autoContextTabForElement, contextTabForElement, type ContextTab } from './context-tabs'
-import { cap, isViewOnly, isWeb } from '../capabilities'
+import { canExportVideo, cap, isViewOnly, isWeb } from '../capabilities'
 import {
   shortcutPlatform,
   shortcutSurface,
@@ -1126,6 +1126,7 @@ export function Ribbon({
   onPrint,
   onExportImages,
   onExportImagesJpg,
+  onExportVideo,
   onFormat,
   zoom,
   onZoom,
@@ -1888,6 +1889,17 @@ export function Ribbon({
                     >
                       {t('ribbonFileExportImagesJpg')}
                     </button>
+                    {canExportVideo() && (
+                      <button
+                        disabled={!hasDoc}
+                        onClick={() => {
+                          setFileOpen(false)
+                          onExportVideo()
+                        }}
+                      >
+                        {t('ribbonFileExportVideo')}
+                      </button>
+                    )}
                   </>
                 )}
               </div>

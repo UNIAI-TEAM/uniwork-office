@@ -1,7 +1,7 @@
 /** Connector attachment parsing + endpoint follow after a connected shape moves. */
 import { describe, it, expect } from 'vitest'
 import { parseSlide } from '../src/parse'
-import { updateConnectorsForMoved } from '../src/index'
+import { patchSlideXml, updateConnectorsForMoved } from '../src/index'
 
 const SP = (id: number, x: number, y: number) =>
   `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="S${id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
@@ -19,6 +19,22 @@ const slideXml =
   `<p:nvGrpSpPr/><p:grpSpPr/>${SP(2, 0, 0)}${SP(3, 2000, 0)}${CXN}</p:spTree></p:cSld></p:sld>`
 
 describe('connector following', () => {
+  it('keeps rotated and flipped endpoint coordinates after writing and reopening the slide', () => {
+    const slide = parseSlide({ path: 'ppt/slides/slide1.xml', slideXml, ctx: {} })
+    const target = slide.elements.find((element) => element.name === 'S3')!
+    target.transform.rot = 90 * 60000
+    target.transform.flipH = true
+    target.dirtyTransform = true
+    updateConnectorsForMoved(slide, [target.id])
+    const connector = slide.elements.find((element) => element.connection)!
+    const reopened = parseSlide({ path: slide.path, slideXml: patchSlideXml(slide), ctx: {} })
+    const written = reopened.elements.find((element) => element.connection)!
+    expect(written.transform).toEqual(connector.transform)
+    expect(written.connection).toEqual(connector.connection)
+    expect(reopened.elements.find((element) => element.name === 'S3')!.transform.rot).toBe(
+      90 * 60000,
+    )
+  })
   it('parses stCxn/endCxn attachment relations', () => {
     const slide = parseSlide({ path: 'ppt/slides/slide1.xml', slideXml, ctx: {} })
     const cxn = slide.elements.find((e) => e.connection)!
@@ -48,6 +64,30 @@ describe('connector following', () => {
     const cxn = slide.elements.find((e) => e.connection)!
     expect(cxn.transform.flipH).toBe(true)
     expect(cxn.transform.flipV).toBe(true)
+  })
+
+  it('a rotated target snaps to the rotated side (90deg rect: left midpoint lands on the visual top)', () => {
+    const slide = parseSlide({ path: 'ppt/slides/slide1.xml', slideXml, ctx: {} })
+    const s3 = slide.elements.find((e) => e.name === 'S3')!
+    s3.transform.offset = { x: 4000, y: 2000, cx: 1000, cy: 600 }
+    s3.transform.rot = 90 * 60000
+    updateConnectorsForMoved(slide, [s3.id])
+    const cxn = slide.elements.find((e) => e.connection)!
+    // centre (4500, 2300); left midpoint offset (-500, 0) rotates to (0, -500)
+    expect(cxn.transform.offset).toEqual({ x: 1000, y: 300, cx: 3500, cy: 1500 })
+    expect(cxn.transform.flipH).toBe(false)
+    expect(cxn.transform.flipV).toBe(false)
+  })
+
+  it('flipH on the target mirrors the site to the opposite edge', () => {
+    const slide = parseSlide({ path: 'ppt/slides/slide1.xml', slideXml, ctx: {} })
+    const s3 = slide.elements.find((e) => e.name === 'S3')!
+    s3.transform.offset = { x: 4000, y: 2000, cx: 1000, cy: 600 }
+    s3.transform.flipH = true
+    updateConnectorsForMoved(slide, [s3.id])
+    const cxn = slide.elements.find((e) => e.connection)!
+    // idx 1 (left) mirrored → right edge midpoint (5000, 2300)
+    expect(cxn.transform.offset).toEqual({ x: 1000, y: 300, cx: 4000, cy: 2000 })
   })
 
   it('moving an unattached element does not affect connectors', () => {

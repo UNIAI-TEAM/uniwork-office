@@ -98,6 +98,8 @@ import type {
   ExportImagesOp,
   SavePictureOp,
   ExportPdfOp,
+  VideoFileWrite,
+  VideoFileOpen,
   PrintSlidesOp,
   PrinterInfo,
   PrinterOption,
@@ -372,6 +374,14 @@ const api: SlidesApi = {
   exportImages: (op: ExportImagesOp) => ipcRenderer.invoke('slides:export-images', op),
   pickExportPdfPath: (defaultName: string) =>
     ipcRenderer.invoke('slides:pick-export-pdf-path', defaultName),
+  pickExportVideoPath: (defaultName: string) =>
+    ipcRenderer.invoke('slides:pick-export-video-path', defaultName),
+  videoFileOpen: (options: VideoFileOpen) => ipcRenderer.invoke('slides:video-file-open', options),
+  videoFileWrite: (op: VideoFileWrite) => ipcRenderer.invoke('slides:video-file-write', op),
+  videoAudioWrite: (op: VideoFileWrite) => ipcRenderer.invoke('slides:video-audio-write', op),
+  getVideoExportSupport: () => ipcRenderer.invoke('slides:video-export-support'),
+  videoFileClose: (id: number, discard: boolean) =>
+    ipcRenderer.invoke('slides:video-file-close', id, discard),
   savePicture: (op: SavePictureOp) => ipcRenderer.invoke('slides:save-picture', op),
   exportPdf: (op: ExportPdfOp) => ipcRenderer.invoke('slides:export-pdf', op),
   printSlides: (op: PrintSlidesOp) => ipcRenderer.invoke('slides:print', op),

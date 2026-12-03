@@ -715,4 +715,5 @@ export const ja = {
   ribbonInkThickness: '太さ',
   ribbonInkColors: '色',
   ribbonGroupPens: 'ペン',
+  ribbonFileExportVideo: 'ビデオとしてエクスポート (MP4)…',
 } satisfies Record<keyof typeof zh, string>

@@ -45,7 +45,7 @@ import { baseName } from '../shared/base-name'
 import {
   createBroadcastRecovery,
   mergeBroadcastUpdate,
-  mergeSlideUpdate,
+  mergeSlideReply,
   type BroadcastRecovery,
 } from '../shared/slide-update'
 import { openedStatusKey } from '../shared/opened-status'
@@ -94,6 +94,7 @@ import { IconNotes, IconPlayBoxed } from './components/icons'
 import { PresenterView } from './components/PresenterView'
 import { CustomShowDialog } from './components/CustomShowDialog'
 import { PrintDialog } from './components/PrintDialog'
+import { ExportVideoDialog } from './components/ExportVideoDialog'
 import { FindReplaceDialog } from './components/FindReplaceDialog'
 import { formatClock, type CustomShow } from './slideshow-utils'
 import { ContextMenu } from './components/ContextMenu'
@@ -154,7 +155,7 @@ import { ToastHost } from './components/toast'
 import { toastBottomPx } from './toast-offset'
 import { showToast } from './components/toast-bus'
 import { t, useI18n } from './i18n/locale'
-import { cap, isViewOnly, isWeb } from './capabilities'
+import { canExportVideo, cap, isViewOnly, isWeb } from './capabilities'
 import { ChartDataDialog } from './components/ChartDataDialog'
 import type { BrushFormat } from './format-brush'
 import { isTextUndoTarget, shouldRouteHistoryToDeck } from './undo-routing'
@@ -1100,6 +1101,11 @@ export function App() {
   // edits without touching local selection or an open editor — the ids are stable,
   // so the selection stays valid; a same-element conflict resolves last-write-wins.
   const broadcastRecoveryRef = useRef<BroadcastRecovery | null>(null)
+  const applySlideUpdate = useCallback((update: import('../shared/ipc').SlideUpdate) => {
+    const next = mergeSlideReply(slidesRef.current, update, broadcastRecoveryRef.current)
+    slidesRef.current = next
+    setSlides(next)
+  }, [])
   useEffect(() => {
     const recovery = createBroadcastRecovery(
       () => window.slidesApi.getRenderSlides(),
@@ -1181,6 +1187,7 @@ export function App() {
     [],
   )
   const exportPdf = useCallback(() => void fileActions.exportPdf(ctxRef.current), [])
+  const [videoDlgOpen, setVideoDlgOpen] = useState(false)
 
   // Headless export mode (--headless-export): this renderer lives in a hidden
   // window whose only job is to run the File menu's PDF export against a path
@@ -2582,6 +2589,7 @@ export function App() {
       else if (cmd === 'export-pdf' && cap('exportPdf')) void exportPdf()
       else if (cmd === 'export-images' && cap('saveAs')) void exportImages('png')
       else if (cmd === 'export-images-jpg' && cap('saveAs')) void exportImages('jpg')
+      else if (cmd === 'export-video' && canExportVideo()) setVideoDlgOpen(true)
       else if (cmd === 'print' && cap('print')) setPrintDlgOpen(true)
       // Through the preview path so the zoom pivots on the viewport center, not the scroll origin
       else if (cmd === 'zoom-in') previewZoom(nextPreset)
@@ -3349,6 +3357,7 @@ export function App() {
   ctxRef.current = {
     slides,
     setSlides,
+    applySlideUpdate,
     current,
     setCurrent,
     selectedSlides,
@@ -3574,6 +3583,7 @@ export function App() {
         onPrint={() => setPrintDlgOpen(true)}
         onExportImages={() => void exportImages('png')}
         onExportImagesJpg={() => void exportImages('jpg')}
+        onExportVideo={() => setVideoDlgOpen(true)}
         onFormat={onFormat}
         zoom={zoom}
         onZoom={previewZoom}
@@ -4952,10 +4962,20 @@ export function App() {
             setSelectedIds([id])
           }}
           onReplaced={(update) => {
-            setSlides((current) => mergeSlideUpdate(current, update))
+            applySlideUpdate(update)
             setDirty(true)
           }}
           onClose={() => setFindOpen(false)}
+        />
+      )}
+
+      {videoDlgOpen && canExportVideo() && (
+        <ExportVideoDialog
+          slideCount={slides.length}
+          run={(opts, onProgress, signal) =>
+            fileActions.exportVideoFile(() => ctxRef.current, opts, onProgress, signal)
+          }
+          onClose={() => setVideoDlgOpen(false)}
         />
       )}
 

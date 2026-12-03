@@ -28,6 +28,7 @@
  * vibrancy), the File tab always present, HTML fullscreen for the show on every OS.
  */
 import { createCapabilityReader } from '@genoffice/ui/capabilities'
+import type { VideoExportApi } from '../shared/ipc'
 
 export type SlidesCapability =
   | 'ai'
@@ -40,6 +41,7 @@ export type SlidesCapability =
   | 'print'
   | 'exportPdf'
   | 'exportHtml'
+  | 'exportVideo'
   | 'fontDownload'
   | 'fontInstallLocal'
   | 'model3d'
@@ -64,4 +66,23 @@ export function isWeb(): boolean {
 /** a web frame without the host's `save` grant: the deck is shown, never saved */
 export function isViewOnly(): boolean {
   return !cap('save')
+}
+
+/** The host must both permit export and provide the native streaming bridge. */
+export function canExportVideo(): boolean {
+  return videoExportApi() !== null
+}
+
+export function videoExportApi(): VideoExportApi | null {
+  if (!cap('saveAs') || !cap('exportVideo')) return null
+  const api = window.slidesApi
+  const keys = [
+    'pickExportVideoPath',
+    'getVideoExportSupport',
+    'videoFileOpen',
+    'videoFileWrite',
+    'videoAudioWrite',
+    'videoFileClose',
+  ] as const
+  return keys.every((key) => typeof api?.[key] === 'function') ? (api as VideoExportApi) : null
 }

@@ -699,4 +699,5 @@ export const zh = {
   ribbonInkThickness: '粗细',
   ribbonInkColors: '颜色',
   ribbonGroupPens: '笔',
+  ribbonFileExportVideo: '导出为视频 (MP4)…',
 }

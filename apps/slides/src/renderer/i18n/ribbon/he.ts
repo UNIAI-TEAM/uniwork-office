@@ -684,4 +684,5 @@ export const he = {
   ribbonInkThickness: 'עובי',
   ribbonInkColors: 'צבעים',
   ribbonGroupPens: 'עטים',
+  ribbonFileExportVideo: 'ייצוא כווידאו (MP4)…',
 } satisfies Record<keyof typeof zh, string>

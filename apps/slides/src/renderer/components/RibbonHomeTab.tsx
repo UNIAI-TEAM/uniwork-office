@@ -4,7 +4,13 @@ import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'
 import { useState } from 'react'
 import { platformShortcuts } from '@genoffice/i18n'
 import { brushTipKbd, slidesAriaProp, slidesPlainLabel, slidesTipKbd } from '../shortcuts'
-import { ColorPicker, isSymbolFontFamily, partitionFontFamilies, UniAiMark } from '@genoffice/ui'
+import {
+  ColorPicker,
+  isSymbolFontFamily,
+  partitionFontFamilies,
+  UniAiMark,
+  useScrollWindow,
+} from '@genoffice/ui'
 import { saveEditSelection } from '../TextEditOverlay'
 import { armColorInput } from '../color-input'
 import { displayFontFamily } from '../konva-adapter'
@@ -195,6 +201,14 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
       !c.installed || (!FONT_FAMILIES.includes(c.family) && !systemFontFamilies.includes(c.family)),
   )
   const uninstalledCatalog = new Set(fontCatalog.filter((c) => !c.installed).map((c) => c.family))
+  const fontMenuWindow = useScrollWindow(fontOpen)
+  let fontRow = 0
+  const previewAt = (family: string) =>
+    fontMenuWindow.inWindow(fontRow++) ? fontPreviewFamily(family) : undefined
+  const skipRow = () => {
+    fontRow++
+    return undefined
+  }
   const matchesFontFilter = (f: string) =>
     !fontFilter.trim() || f.toLowerCase().includes(fontFilter.trim().toLowerCase())
   // typed in the app-wide unit (Settings ▸ General); any other unit suffix also reads
@@ -621,6 +635,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               {fontOpen && (
                 <div
                   className="rb-drop rb-menu rb-menu-scroll rb-font-menu"
+                  ref={fontMenuWindow.ref}
+                  onScroll={fontMenuWindow.onScroll}
                   onMouseDown={(e) => e.stopPropagation()}
                 >
                   {(curFontFamily &&
@@ -637,7 +653,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                       <button
                         key={f}
                         className={f === curFontFamily ? 'on' : ''}
-                        style={{ fontFamily: fontPreviewFamily(f) }}
+                        style={{ fontFamily: previewAt(f) }}
                         onMouseDown={(e) => {
                           e.preventDefault()
                           onFontFamily(f)
@@ -654,7 +670,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                         <button
                           key={f}
                           className={f === curFontFamily ? 'on' : ''}
-                          style={{ fontFamily: fontPreviewFamily(f) }}
+                          style={{ fontFamily: previewAt(f) }}
                           onMouseDown={(e) => {
                             e.preventDefault()
                             onFontFamily(f)
@@ -676,7 +692,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                             <button
                               key={c.family}
                               className={c.family === curFontFamily ? 'on' : ''}
-                              style={{ fontFamily: fontPreviewFamily(c.family) }}
+                              style={{ fontFamily: previewAt(c.family) }}
                               onMouseDown={(e) => {
                                 e.preventDefault()
                                 onFontFamily(c.family)
@@ -689,6 +705,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                             <button
                               key={c.family}
                               className="rb-font-download"
+                              style={{ fontFamily: skipRow() }}
                               disabled={fontBusy.has(c.family)}
                               onMouseDown={(e) => {
                                 e.preventDefault()

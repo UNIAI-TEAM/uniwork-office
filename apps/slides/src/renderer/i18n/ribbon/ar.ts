@@ -692,4 +692,5 @@ export const ar = {
   ribbonInkThickness: 'السُمك',
   ribbonInkColors: 'الألوان',
   ribbonGroupPens: 'الأقلام',
+  ribbonFileExportVideo: 'تصدير كفيديو (MP4)…',
 } satisfies Record<keyof typeof zh, string>

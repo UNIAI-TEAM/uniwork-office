@@ -709,4 +709,5 @@ export const ko = {
   ribbonInkThickness: '두께',
   ribbonInkColors: '색',
   ribbonGroupPens: '펜',
+  ribbonFileExportVideo: '비디오로 내보내기 (MP4)…',
 } satisfies Record<keyof typeof zh, string>

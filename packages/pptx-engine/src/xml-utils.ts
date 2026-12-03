@@ -43,6 +43,15 @@ export function percentFraction(raw: unknown): number | undefined {
   return text.endsWith('%') ? n / 100 : n / 100000
 }
 
+/** The same value in percent; one division keeps whole percents exact. */
+export function percentPoints(raw: unknown): number | undefined {
+  if (raw == null) return undefined
+  const text = String(raw).trim()
+  const n = Number.parseFloat(text)
+  if (!Number.isFinite(n)) return undefined
+  return text.endsWith('%') ? n : n / 1000
+}
+
 /** XML 1.0 forbids C0 controls (minus tab/LF/CR), U+FFFE/FFFF and lone
     surrogates even when escaped — one such byte makes the whole part
     unparseable and PowerPoint offers repair. VT/FF (common in PDF-extracted

@@ -279,4 +279,15 @@ export const id = {
   appUseAppAction: 'Buka di aplikasi',
   appUseAppClose: 'Tutup',
   appCtxRotate: 'Putar',
+  appExportVideoTitle: 'Ekspor sebagai video',
+  appExportVideoResolution: 'Resolusi',
+  appExportVideoSeconds: 'Detik yang dihabiskan di setiap slide',
+  appExportVideoUseTimings: 'Gunakan pengaturan waktu dan narasi yang direkam bila ada',
+  appExportVideoCreate: 'Buat Video',
+  appExportVideoCancel: 'Batal',
+  appExportVideoProgress: 'Mengenkode video… {percent}%',
+  appExportVideoDone: 'Video diekspor: {path}',
+  appExportVideoFailed: 'Ekspor video gagal: {error}',
+  appExportVideoUnsupported:
+    'Tidak ada encoder video H.264 di sistem ini, ekspor MP4 tidak dapat dilakukan',
 } satisfies Record<keyof typeof zh, string>

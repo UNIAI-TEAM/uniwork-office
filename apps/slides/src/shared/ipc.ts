@@ -171,7 +171,7 @@ export interface ApplyTxnResult {
   plan?: string[]
   failures?: Array<{ index: number; error: string }>
   /** compact journal echo: op name, target, ids minted by additive ops */
-  records?: Array<{ op: string; target?: string; created?: string[] }>
+  records?: Array<{ op: string; target?: string; created?: string[]; note?: string }>
   /** full deck after a mutation (a transaction may touch any slide) */
   slides?: RenderSlide[]
 }
@@ -1226,6 +1226,33 @@ export interface ExportImagesResult {
   error?: string
 }
 
+/**
+ * Export as video: raw RGBA frames and mono float PCM stream to an installed native encoder.
+ * Only a path granted by the native save dialog can be opened; the final file is replaced on success.
+ */
+export interface VideoFileOpen {
+  path: string
+  width: number
+  height: number
+  fps: number
+  audio: boolean
+}
+
+export interface VideoFileWrite {
+  id: number
+  data: Uint8Array
+}
+
+/** Desktop-only streaming API; web hosts do not need to provide it. */
+export interface VideoExportApi {
+  pickExportVideoPath(defaultName: string): Promise<string | null>
+  getVideoExportSupport(): Promise<boolean>
+  videoFileOpen(options: VideoFileOpen): Promise<number>
+  videoFileWrite(op: VideoFileWrite): Promise<void>
+  videoAudioWrite(op: VideoFileWrite): Promise<void>
+  videoFileClose(id: number, discard: boolean): Promise<void>
+}
+
 /** Save as Picture: one PNG of the selected elements, written where the save dialog points */
 export interface SavePictureOp {
   /** base64 PNG (without the data: prefix) */
@@ -1336,6 +1363,7 @@ export type MenuCommand =
   | 'export-pdf'
   | 'export-images'
   | 'export-images-jpg'
+  | 'export-video'
   | 'print'
   | 'zoom-in'
   | 'zoom-out'
@@ -1729,7 +1757,7 @@ export interface SlidesApi {
   /** Apply an edit script's collected primitives as ONE atomic op transaction (the executor rolls back on any failure); returns the rebuilt slide or a guided error */
   applyEditScript: (
     op: ApplyEditScriptOp,
-  ) => Promise<{ slide: RenderSlide } | { error: string } | null>
+  ) => Promise<{ slide: RenderSlide; notes?: string[] } | { error: string } | null>
   /** AI batch surface: apply raw ops as one transaction (atomic/per_op, dry-run supported) */
   applyTxn: (op: ApplyTxnOp) => Promise<ApplyTxnResult | null>
   /** Roll the deck back to an AI rollback point; returns the restored full RenderSlide array, null when the id is unknown */
@@ -1772,6 +1800,15 @@ export interface SlidesApi {
   exportImages: (op: ExportImagesOp) => Promise<ExportImagesResult>
   /** Export as PDF: shows the save dialog for the target path, cancel returns null */
   pickExportPdfPath: (defaultName: string) => Promise<string | null>
+  /** Export as video: shows the save dialog for the .mp4 path, cancel returns null */
+  pickExportVideoPath?: VideoExportApi['pickExportVideoPath']
+  /** Open the video file for streamed writes; returns a handle id */
+  getVideoExportSupport?: VideoExportApi['getVideoExportSupport']
+  videoFileOpen?: VideoExportApi['videoFileOpen']
+  videoFileWrite?: VideoExportApi['videoFileWrite']
+  videoAudioWrite?: VideoExportApi['videoAudioWrite']
+  /** Close the handle; discard=true also deletes the (cancelled/failed) file */
+  videoFileClose?: VideoExportApi['videoFileClose']
   /** Save as Picture: save dialog + write of the selection PNG */
   savePicture: (op: SavePictureOp) => Promise<SavePictureResult>
   /** Main process printToPDF via a hidden window, written to disk */

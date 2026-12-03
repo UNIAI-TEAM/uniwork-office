@@ -697,4 +697,5 @@ export const cs = {
   ribbonInkThickness: 'Tloušťka',
   ribbonInkColors: 'Barvy',
   ribbonGroupPens: 'Pera',
+  ribbonFileExportVideo: 'Exportovat jako video (MP4)…',
 } satisfies Record<keyof typeof zh, string>

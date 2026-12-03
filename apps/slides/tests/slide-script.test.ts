@@ -705,6 +705,23 @@ describe('execute_slide_script tool', () => {
     }
   })
 
+  it('includes formatting drift notes in the model-facing script result', async () => {
+    vi.mocked(window.slidesApi.applyEditScript).mockResolvedValueOnce({
+      slide,
+      notes: ['Font size changed: 15pt → 14pt'],
+    })
+    const result = await createSlidesSkill(access()).executeTool({
+      id: 'note',
+      name: 'execute_slide_script',
+      input: {
+        slideIndex: 0,
+        code: "setText('t1', [{ runs: [{ text: 'Updated title', fontSize: 14 }] }]);",
+      },
+    })
+    expect(result.mutated).toBe(true)
+    expect(result.output).toContain('Note:\nFont size changed: 15pt → 14pt')
+  })
+
   it('mixed script: one IPC carrying merged geometry + ordered edits', async () => {
     const skill = createSlidesSkill(access())
     const r = await skill.executeTool({

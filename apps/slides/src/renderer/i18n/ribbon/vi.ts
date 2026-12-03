@@ -701,4 +701,5 @@ export const vi = {
   ribbonInkThickness: 'Độ dày',
   ribbonInkColors: 'Màu',
   ribbonGroupPens: 'Bút',
+  ribbonFileExportVideo: 'Xuất dưới dạng video (MP4)…',
 } satisfies Record<keyof typeof zh, string>

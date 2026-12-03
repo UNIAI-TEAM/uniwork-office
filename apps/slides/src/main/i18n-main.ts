@@ -109,6 +109,8 @@ export const tMain = createI18n({
     menuZoomOut: '缩小',
     menuActualSize: '实际大小',
     errSaveOriginalFormat: '请另存为 .{ext} 文件。此应用无法按原文件的格式保存。',
+    dlgExportVideo: '导出为视频 (MP4)',
+    menuExportVideo: '导出为视频 (MP4)…',
   },
   // en and vi are ours (UniWork wording); the other locales keep upstream's wording.
   en: {
@@ -220,6 +222,8 @@ export const tMain = createI18n({
     menuActualSize: 'Actual Size',
     errSaveOriginalFormat:
       "Save it as a .{ext} file. This app can't save in the original file's format.",
+    dlgExportVideo: 'Export as Video (MP4)',
+    menuExportVideo: 'Export as Video (MP4)…',
   },
   hu: {
     dlgInsertImage: 'Kép beszúrása',
@@ -336,6 +340,8 @@ export const tMain = createI18n({
     menuActualSize: 'Eredeti méret',
     errSaveOriginalFormat:
       'Mentse .{ext} fájlként. Az eredeti fájlformátumba ez az alkalmazás nem tud menteni.',
+    dlgExportVideo: 'Videó exportálása (MP4)',
+    menuExportVideo: 'Exportálás videóként (MP4)…',
   },
   vi: {
     dlgInsertImage: 'Chèn hình ảnh',
@@ -450,6 +456,8 @@ export const tMain = createI18n({
     menuActualSize: 'Kích thước thực tế',
     errSaveOriginalFormat:
       'Hãy lưu thành tệp .{ext}. Ứng dụng không lưu được ở định dạng của tệp gốc.',
+    dlgExportVideo: 'Xuất dưới dạng video (MP4)',
+    menuExportVideo: 'Xuất dưới dạng video (MP4)…',
   },
   ja: {
     dlgInsertImage: '画像の挿入',
@@ -563,6 +571,8 @@ export const tMain = createI18n({
     menuActualSize: '実際のサイズ',
     errSaveOriginalFormat:
       '.{ext} ファイルとして保存してください。元のファイルの形式では保存できません。',
+    dlgExportVideo: 'ビデオとしてエクスポート (MP4)',
+    menuExportVideo: 'ビデオとしてエクスポート (MP4)…',
   },
   ko: {
     dlgInsertImage: '그림 삽입',
@@ -674,6 +684,8 @@ export const tMain = createI18n({
     menuActualSize: '실제 크기',
     errSaveOriginalFormat:
       '.{ext} 파일로 저장하세요. 이 앱에서는 원본 파일 형식으로 저장할 수 없습니다.',
+    dlgExportVideo: '비디오로 내보내기 (MP4)',
+    menuExportVideo: '비디오로 내보내기 (MP4)…',
   },
   fr: {
     dlgInsertImage: 'Insérer une image',
@@ -791,6 +803,8 @@ export const tMain = createI18n({
     menuActualSize: 'Taille réelle',
     errSaveOriginalFormat:
       'Enregistrez-le en tant que fichier .{ext}. Cette application ne peut pas enregistrer dans le format du fichier d’origine.',
+    dlgExportVideo: 'Exporter en vidéo (MP4)',
+    menuExportVideo: 'Exporter en vidéo (MP4)…',
   },
   de: {
     dlgInsertImage: 'Bild einfügen',
@@ -907,6 +921,8 @@ export const tMain = createI18n({
     menuActualSize: 'Originalgröße',
     errSaveOriginalFormat:
       'Speichern Sie die Datei als .{ext}-Datei. Diese App kann nicht im Format der Originaldatei speichern.',
+    dlgExportVideo: 'Als Video exportieren (MP4)',
+    menuExportVideo: 'Als Video exportieren (MP4)…',
   },
   es: {
     dlgInsertImage: 'Insertar imagen',
@@ -1023,6 +1039,8 @@ export const tMain = createI18n({
     menuActualSize: 'Tamaño real',
     errSaveOriginalFormat:
       'Guárdelo como un archivo .{ext}. Esta aplicación no puede guardar en el formato del archivo original.',
+    dlgExportVideo: 'Exportar como video (MP4)',
+    menuExportVideo: 'Exportar como video (MP4)…',
   },
   th: {
     dlgInsertImage: 'แทรกรูปภาพ',
@@ -1133,6 +1151,8 @@ export const tMain = createI18n({
     menuActualSize: 'ขนาดจริง',
     errSaveOriginalFormat:
       'โปรดบันทึกเป็นไฟล์ .{ext} แอปนี้ไม่สามารถบันทึกในรูปแบบของไฟล์ต้นฉบับได้',
+    dlgExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)',
+    menuExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)…',
   },
   id: {
     dlgInsertImage: 'Sisipkan Gambar',
@@ -1248,6 +1268,8 @@ export const tMain = createI18n({
     menuActualSize: 'Ukuran Sebenarnya',
     errSaveOriginalFormat:
       'Simpan sebagai file .{ext}. Aplikasi ini tidak dapat menyimpan dalam format file asli.',
+    dlgExportVideo: 'Ekspor sebagai video (MP4)',
+    menuExportVideo: 'Ekspor sebagai video (MP4)…',
   },
   ru: {
     dlgInsertImage: 'Вставка рисунка',
@@ -1363,6 +1385,8 @@ export const tMain = createI18n({
     menuActualSize: 'Реальный размер',
     errSaveOriginalFormat:
       'Сохраните файл в формате .{ext}. Это приложение не может сохранять в исходном формате файла.',
+    dlgExportVideo: 'Экспорт в видео (MP4)',
+    menuExportVideo: 'Экспорт в видео (MP4)…',
   },
   ar: {
     dlgInsertImage: 'إدراج صورة',
@@ -1473,6 +1497,8 @@ export const tMain = createI18n({
     menuZoomOut: 'تصغير',
     menuActualSize: 'الحجم الفعلي',
     errSaveOriginalFormat: 'احفظه كملف .{ext}. لا يمكن لهذا التطبيق الحفظ بتنسيق الملف الأصلي.',
+    dlgExportVideo: 'تصدير كفيديو (MP4)',
+    menuExportVideo: 'تصدير كفيديو (MP4)…',
   },
   pt: {
     dlgInsertImage: 'Inserir Imagem',
@@ -1589,6 +1615,8 @@ export const tMain = createI18n({
     menuActualSize: 'Tamanho Real',
     errSaveOriginalFormat:
       'Salve como um arquivo .{ext}. Este aplicativo não pode salvar no formato do arquivo original.',
+    dlgExportVideo: 'Exportar como vídeo (MP4)',
+    menuExportVideo: 'Exportar como vídeo (MP4)…',
   },
   it: {
     dlgInsertImage: 'Inserisci immagine',
@@ -1706,6 +1734,8 @@ export const tMain = createI18n({
     menuActualSize: 'Dimensioni effettive',
     errSaveOriginalFormat:
       'Salvalo come file .{ext}. Questa app non può salvare nel formato del file originale.',
+    dlgExportVideo: 'Esporta come video (MP4)',
+    menuExportVideo: 'Esporta come video (MP4)…',
   },
   pl: {
     dlgInsertImage: 'Wstaw obraz',
@@ -1820,6 +1850,8 @@ export const tMain = createI18n({
     menuActualSize: 'Rzeczywisty rozmiar',
     errSaveOriginalFormat:
       'Zapisz go jako plik .{ext}. Ta aplikacja nie może zapisywać w formacie oryginalnego pliku.',
+    dlgExportVideo: 'Eksportuj jako wideo (MP4)',
+    menuExportVideo: 'Eksportuj jako wideo (MP4)…',
   },
   cs: {
     dlgInsertImage: 'Vložit obrázek',
@@ -1933,6 +1965,8 @@ export const tMain = createI18n({
     menuActualSize: 'Skutečná velikost',
     errSaveOriginalFormat:
       'Uložte jej jako soubor .{ext}. Tato aplikace neumí ukládat ve formátu původního souboru.',
+    dlgExportVideo: 'Exportovat jako video (MP4)',
+    menuExportVideo: 'Exportovat jako video (MP4)…',
   },
   nl: {
     dlgInsertImage: 'Afbeelding invoegen',
@@ -2047,6 +2081,8 @@ export const tMain = createI18n({
     menuActualSize: 'Ware grootte',
     errSaveOriginalFormat:
       'Sla het op als een .{ext}-bestand. Deze app kan niet opslaan in de indeling van het oorspronkelijke bestand.',
+    dlgExportVideo: 'Exporteren als video (MP4)',
+    menuExportVideo: 'Exporteren als video (MP4)…',
   },
   ms: {
     dlgInsertImage: 'Sisipkan Imej',
@@ -2160,6 +2196,8 @@ export const tMain = createI18n({
     menuActualSize: 'Saiz Sebenar',
     errSaveOriginalFormat:
       'Simpan sebagai fail .{ext}. Aplikasi ini tidak dapat menyimpan dalam format fail asal.',
+    dlgExportVideo: 'Eksport sebagai video (MP4)',
+    menuExportVideo: 'Eksport sebagai video (MP4)…',
   },
   he: {
     dlgInsertImage: 'הוספת תמונה',
@@ -2268,6 +2306,8 @@ export const tMain = createI18n({
     menuZoomOut: 'התרחקות',
     menuActualSize: 'גודל אמיתי',
     errSaveOriginalFormat: 'שמרו אותו כקובץ .{ext}. יישום זה אינו יכול לשמור בפורמט של קובץ המקור.',
+    dlgExportVideo: 'ייצוא כווידאו (MP4)',
+    menuExportVideo: 'ייצוא כווידאו (MP4)…',
   },
   hi: {
     dlgInsertImage: 'छवि सम्मिलित करें',
@@ -2381,6 +2421,8 @@ export const tMain = createI18n({
     menuActualSize: 'वास्तविक आकार',
     errSaveOriginalFormat:
       'इसे .{ext} फ़ाइल के रूप में सहेजें। यह ऐप मूल फ़ाइल के प्रारूप में सहेज नहीं सकता।',
+    dlgExportVideo: 'वीडियो के रूप में निर्यात (MP4)',
+    menuExportVideo: 'वीडियो के रूप में निर्यात (MP4)…',
   },
   'zh-TW': {
     dlgInsertImage: '插入圖片',
@@ -2489,6 +2531,8 @@ export const tMain = createI18n({
     menuZoomOut: '縮小',
     menuActualSize: '實際大小',
     errSaveOriginalFormat: '請另存為 .{ext} 檔案。此應用程式無法以原始檔案的格式儲存。',
+    dlgExportVideo: '匯出為影片 (MP4)',
+    menuExportVideo: '匯出為影片 (MP4)…',
   },
 })
 

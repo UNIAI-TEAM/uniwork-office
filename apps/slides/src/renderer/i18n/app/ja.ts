@@ -275,4 +275,15 @@ export const ja = {
   appUseAppAction: 'アプリで開く',
   appUseAppClose: '閉じる',
   appCtxRotate: '回転',
+  appExportVideoTitle: 'ビデオとしてエクスポート',
+  appExportVideoResolution: '解像度',
+  appExportVideoSeconds: '各スライドの表示秒数',
+  appExportVideoUseTimings: '記録されたタイミングとナレーションがあれば使用する',
+  appExportVideoCreate: 'ビデオを作成',
+  appExportVideoCancel: 'キャンセル',
+  appExportVideoProgress: 'ビデオをエンコード中… {percent}%',
+  appExportVideoDone: 'ビデオをエクスポートしました: {path}',
+  appExportVideoFailed: 'ビデオのエクスポートに失敗しました: {error}',
+  appExportVideoUnsupported:
+    'このシステムには H.264 ビデオエンコーダーがないため MP4 をエクスポートできません',
 } satisfies Record<keyof typeof zh, string>

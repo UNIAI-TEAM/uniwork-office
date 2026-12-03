@@ -676,4 +676,5 @@ export const zhTW = {
   ribbonInkThickness: '粗細',
   ribbonInkColors: '色彩',
   ribbonGroupPens: '筆',
+  ribbonFileExportVideo: '匯出為影片 (MP4)…',
 } satisfies Record<keyof typeof zh, string>

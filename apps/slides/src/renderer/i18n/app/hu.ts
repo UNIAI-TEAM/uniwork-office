@@ -283,4 +283,15 @@ export const hu = {
   appUseAppAction: 'Megnyitás az alkalmazásban',
   appUseAppClose: 'Bezárás',
   appCtxRotate: 'Forgatás',
+  appExportVideoTitle: 'Exportálás videóként',
+  appExportVideoResolution: 'Felbontás',
+  appExportVideoSeconds: 'Diánkénti megjelenítési idő másodpercben',
+  appExportVideoUseTimings: 'Rögzített időzítések és narráció használata, ha rendelkezésre állnak',
+  appExportVideoCreate: 'Videó létrehozása',
+  appExportVideoCancel: 'Mégse',
+  appExportVideoProgress: 'Videó kódolása… {percent}%',
+  appExportVideoDone: 'Videó exportálva: {path}',
+  appExportVideoFailed: 'A videó exportálása sikertelen: {error}',
+  appExportVideoUnsupported:
+    'Ezen a rendszeren nem érhető el H.264-videókódoló, ezért az MP4-exportálás nem lehetséges',
 } satisfies Record<keyof typeof zh, string>

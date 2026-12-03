@@ -701,4 +701,5 @@ export const hi = {
   ribbonInkThickness: 'मोटाई',
   ribbonInkColors: 'रंग',
   ribbonGroupPens: 'पेन',
+  ribbonFileExportVideo: 'वीडियो के रूप में निर्यात (MP4)…',
 } satisfies Record<keyof typeof zh, string>

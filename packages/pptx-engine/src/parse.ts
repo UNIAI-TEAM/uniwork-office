@@ -72,7 +72,7 @@ import {
   type TablePartStyle,
   type TableStyleFlags,
 } from './table-style'
-import { decodeNumericCharRefs, percentFraction } from './xml-utils'
+import { decodeNumericCharRefs, percentFraction, percentPoints } from './xml-utils'
 import { readRedactLabel } from './redaction-xml'
 
 const parser = new XMLParser({
@@ -503,6 +503,11 @@ function parseSpShape(
       ? parseCustGeom(rawXml || anchor.originalXml, transform.offset.cx, transform.offset.cy)
       : undefined
   let fill = parseFill(spPr, ctx)
+  // PowerPoint paints an explicit spPr fill over useBgFill="1" (Designer writes both; the
+  // slide-background fill only applies when spPr carries no fill of its own)
+  const useBgFill =
+    (node['@_useBgFill'] === '1' || node['@_useBgFill'] === 'true') &&
+    (fill === undefined || fill.type === 'none')
   const txBody = node['p:txBody']
   // Text style inheritance chain: placeholders inherit font size/color/font defaults from
   // layout/master; every other shape (text box or autoshape, on the slide, layout or master)
@@ -637,7 +642,7 @@ function parseSpShape(
     ...(customGeometry ? { customGeometry } : {}),
     ...(!presetGeometry && !customGeometry && !ph ? { noGeometry: true as const } : {}),
     fill,
-    ...(node['@_useBgFill'] === '1' || node['@_useBgFill'] === 'true' ? { useBgFill: true } : {}),
+    ...(useBgFill ? { useBgFill: true } : {}),
     ...(fillOverlay && fillOverlay.type !== 'none' ? { fillOverlay } : {}),
     ...(stroke ? { stroke } : {}),
     ...(shadow ? { shadow } : {}),
@@ -3291,19 +3296,35 @@ function parseTableCell(
 
   if (tc['a:txBody']) {
     // Table-style text defaults (bold white header text etc.) injected at the end of the inheritance chain
-    const styleChain: TextStyleLevels[] =
-      part && (part.bold !== undefined || part.textColor)
-        ? [
-            {
-              levels: [
-                {
-                  ...(part.bold !== undefined ? { bold: part.bold } : {}),
-                  ...(part.textColor ? { color: part.textColor } : {}),
-                },
-              ],
-            },
-          ]
-        : []
+    const styleChain: TextStyleLevels[] = []
+    if (part && (part.bold !== undefined || part.textColor || part.fontRef || part.font)) {
+      const level: TextStyleLevels['levels'][number] = {
+        ...(part.bold !== undefined ? { bold: part.bold } : {}),
+        ...(part.textColor ? { color: part.textColor } : {}),
+      }
+      // fontRef picks the theme scheme as unresolved refs so a run re-resolves +mn-ea with
+      // its own script (ja-JP cells on a built-in style set kana in the theme's Jpan font,
+      // not in the master's Latin <a:ea>; PowerPoint ranks tcTxStyle above those defaults)
+      if (part.fontRef) {
+        const pre = part.fontRef === 'major' ? '+mj' : '+mn'
+        const latinFont = resolveFontRef(`${pre}-lt`, ctx.theme)
+        const eaFont = resolveFontRef(`${pre}-ea`, ctx.theme)
+        const csFont = resolveFontRef(`${pre}-cs`, ctx.theme)
+        if (latinFont) Object.assign(level, { latinFont, latinFontRef: `${pre}-lt` })
+        if (eaFont) Object.assign(level, { eaFont, eaFontRef: `${pre}-ea` })
+        if (csFont) level.csFont = csFont
+      }
+      if (part.font?.latin) {
+        level.latinFont = part.font.latin
+        delete level.latinFontRef
+      }
+      if (part.font?.ea) {
+        level.eaFont = part.font.ea
+        delete level.eaFontRef
+      }
+      if (part.font?.cs) level.csFont = part.font.cs
+      styleChain.push({ levels: [level], src: 'table style' })
+    }
     // Cell text without its own size sits on presentation.xml defaultTextStyle like any
     // non-placeholder shape (Google Slides export: 14pt default, PowerPoint draws 14pt)
     if (ctx.defaultTextStyle)
@@ -3773,8 +3794,7 @@ function parseTextBody(
 
 /** <a:spcPct val="150000"/> or val="150%" → 150 (%). */
 function spcPct(node: any): number | undefined {
-  const ratio = percentFraction(node?.['a:spcPct']?.['@_val'])
-  return ratio != null ? ratio * 100 : undefined
+  return percentPoints(node?.['a:spcPct']?.['@_val'])
 }
 
 /** <a:spcPts val="2400"/> → 24 (pt). */
@@ -3941,10 +3961,16 @@ function parseParagraph(
       : rtlAttr === '0' || rtlAttr === 'false'
         ? false
         : undefined
-  const hangAttr = pPr['@_hangingPunct']
-  const hangingOff = hangAttr === '0' || hangAttr === 'false'
-  const latinLnBrk = pPr['@_latinLnBrk'] === '1' || pPr['@_latinLnBrk'] === 'true'
-  const eaLnBrkOff = pPr['@_eaLnBrk'] === '0' || pPr['@_eaLnBrk'] === 'false'
+  // Line-break switches inherit through lstStyle/master txStyles like any level property
+  const brkFlag = (k: 'hangingPunct' | 'latinLnBrk' | 'eaLnBrk'): boolean | undefined => {
+    const v = pPr[`@_${k}`]
+    if (v === '1' || v === 'true') return true
+    if (v === '0' || v === 'false') return false
+    return dflt?.[k]
+  }
+  const hangingPunct = brkFlag('hangingPunct')
+  const latinLnBrk = brkFlag('latinLnBrk')
+  const eaLnBrk = brkFlag('eaLnBrk')
 
   // Record which properties come from an explicit pPr (the rebuild path writes only explicit items; inherited values are not baked in)
   const pPrExplicit: NonNullable<Paragraph['pPrExplicit']> = {
@@ -3958,6 +3984,9 @@ function parseParagraph(
     ...(hasIndent ? { indent: true } : {}),
     ...(tabStops.length ? { tabLst: true } : {}),
     ...(hasDefTabSz ? { defTabSz: true } : {}),
+    ...(pPr['@_hangingPunct'] != null ? { hangingPunct: true } : {}),
+    ...(pPr['@_latinLnBrk'] != null ? { latinLnBrk: true } : {}),
+    ...(pPr['@_eaLnBrk'] != null ? { eaLnBrk: true } : {}),
   }
 
   return {
@@ -3967,9 +3996,9 @@ function parseParagraph(
       ? { alignSrc: pPr['@_algn'] ? 'paragraph' : (dflt?.src?.align ?? 'inherited') }
       : {}),
     ...(rtl != null ? { rtl } : {}),
-    ...(hangingOff ? { hangingPunct: false } : {}),
-    ...(latinLnBrk ? { latinLnBrk: true } : {}),
-    ...(eaLnBrkOff ? { eaLnBrk: false } : {}),
+    ...(hangingPunct != null ? { hangingPunct } : {}),
+    ...(latinLnBrk != null ? { latinLnBrk } : {}),
+    ...(eaLnBrk != null ? { eaLnBrk } : {}),
     level,
     pPrExplicit,
     ...(lineHeight != null ? { lineHeight } : {}),
@@ -4283,7 +4312,7 @@ function parseRun(r: any, ctx: ParseContext, dflt?: LevelTextStyle): TextRun {
     ...(ownFontSize != null ? {} : { fontSizeImplicit: true }),
     ...(ownLetterSpacing != null ? { letterSpacing: ownLetterSpacing } : {}),
     ...(rPr['@_kern'] != null ? { kern: (parseInt(rPr['@_kern'], 10) || 0) / 100 } : {}),
-    ...(rPr['@_baseline'] ? { baseline: (percentFraction(rPr['@_baseline']) ?? 0) * 100 } : {}),
+    ...(rPr['@_baseline'] ? { baseline: percentPoints(rPr['@_baseline']) ?? 0 } : {}),
     fontFamily,
     ...(latinFamily ? { latinFamily } : {}),
     ...(fontScriptHint != null ? { fontScriptHint } : {}),

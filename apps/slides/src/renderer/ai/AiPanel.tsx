@@ -14,6 +14,7 @@ import {
   isComposerPopupOpen,
   useUniworkDisclosureAck,
   useOverlayDock,
+  useImeEnterGuard,
 } from '@genoffice/ui'
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
@@ -474,6 +475,7 @@ export function AiPanel({
   >([])
   const logRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const ime = useImeEnterGuard()
   /** Stop following once the user scrolls up; re-attach when near the bottom */
   const stickToBottomRef = useRef(true)
   /** Current chat's projectId/chatId, set after resolve succeeds */
@@ -2702,9 +2704,12 @@ export function AiPanel({
                   inputEditedSinceRunRef.current = true
                   setInput(e.target.value)
                 }}
+                onCompositionStart={ime.handleCompositionStart}
+                onCompositionEnd={ime.handleCompositionEnd}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault()
+                    if (ime.isImeConfirm(e.nativeEvent)) return
                     if (disclosureUnacked) {
                       setComposerAnnouncement(aiUniworkText(lang, 'aiUniworkSendNeedsAck'))
                       disclosureRegionRef.current?.focus()

@@ -705,4 +705,5 @@ export const hu = {
   ribbonInkThickness: 'Vastagság',
   ribbonInkColors: 'Színek',
   ribbonGroupPens: 'Tollak',
+  ribbonFileExportVideo: 'Exportálás videóként (MP4)…',
 } satisfies Record<keyof typeof zh, string>

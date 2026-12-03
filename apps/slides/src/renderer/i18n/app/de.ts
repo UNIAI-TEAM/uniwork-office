@@ -290,4 +290,16 @@ export const de = {
   appUseAppAction: 'In der App öffnen',
   appUseAppClose: 'Schließen',
   appCtxRotate: 'Drehen',
+  appExportVideoTitle: 'Als Video exportieren',
+  appExportVideoResolution: 'Auflösung',
+  appExportVideoSeconds: 'Anzeigedauer pro Folie (Sekunden)',
+  appExportVideoUseTimings:
+    'Aufgezeichnete Anzeigedauern und Kommentare verwenden, falls vorhanden',
+  appExportVideoCreate: 'Video erstellen',
+  appExportVideoCancel: 'Abbrechen',
+  appExportVideoProgress: 'Video wird kodiert… {percent} %',
+  appExportVideoDone: 'Video exportiert: {path}',
+  appExportVideoFailed: 'Videoexport fehlgeschlagen: {error}',
+  appExportVideoUnsupported:
+    'Auf diesem System ist kein H.264-Videoencoder verfügbar, MP4-Export ist nicht möglich',
 } satisfies Record<keyof typeof zh, string>

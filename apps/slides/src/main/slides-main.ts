@@ -1,4 +1,7 @@
-import { configuredExcludedFolders, isUnderExcludedFolder } from '@genoffice/electron-utils/excluded-folders'
+import {
+  configuredExcludedFolders,
+  isUnderExcludedFolder,
+} from '@genoffice/electron-utils/excluded-folders'
 /**
  * UniWork Slides main process — pptx parsing/render-tree building/edit application/saving all live
  * here (Node side). The renderer only gets plain-data RenderSlide; edit intents are sent back
@@ -29,7 +32,7 @@ import {
   webContents,
   WebContentsView,
 } from 'electron'
-import type { WebContents } from 'electron'
+import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { isSlidesScreenRecordingSource } from './display-media-gate'
 import { execFile } from 'node:child_process'
 import { readFile, writeFile, rm, stat, mkdir, open } from 'node:fs/promises'
@@ -38,6 +41,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { cleanupExpiredGeneratedPages } from './generated-page-temp'
 import { buildExportImagePaths } from './export-images'
+import { createVideoExporter } from './video-export'
 import { exportSlidesPdf } from './pdf-export'
 import { printSlidesHtml } from './print-window'
 import { loadPrintHtml } from '@genoffice/electron-utils/print-window'
@@ -387,7 +391,9 @@ async function readRecent(): Promise<string[]> {
   try {
     const raw = await readFile(RECENT_PATH(), 'utf8')
     const excluded = configuredExcludedFolders(app.getPath('userData'))
-    return (JSON.parse(raw) as string[]).filter((p) => !isUnderExcludedFolder(p, excluded) && existsSync(p))
+    return (JSON.parse(raw) as string[]).filter(
+      (p) => !isUnderExcludedFolder(p, excluded) && existsSync(p),
+    )
   } catch {
     return []
   }
@@ -409,7 +415,11 @@ async function pushRecent(path: string): Promise<void> {
   // A kept-draft preview is a temporary decrypted copy, not a file the user opened.
   if (isDraftPreviewPath(app.getPath('userData'), path)) return
   // A converted legacy copy is a staging file swept when its tab closes: never a recent entry.
-  if (convertedDocumentFor(path) || isUnderExcludedFolder(path, configuredExcludedFolders(app.getPath('userData')))) return
+  if (
+    convertedDocumentFor(path) ||
+    isUnderExcludedFolder(path, configuredExcludedFolders(app.getPath('userData')))
+  )
+    return
   const cur = readSlidesRecentFiles().filter((p) => existsSync(p))
   const next = [path, ...cur.filter((p) => p !== path)].slice(0, 10)
   try {
@@ -1174,7 +1184,10 @@ export function registerSlidesIpc(): void {
     }
     const r = await showOpenDialogWithMemory(dialog, parent, options)
     if (r.canceled || !r.filePaths[0]) return null
-    if (/\.(odp|otp)$/i.test(r.filePaths[0]) || (/\.ppt$/i.test(r.filePaths[0]) && legacyOpenHook)) {
+    if (
+      /\.(odp|otp)$/i.test(r.filePaths[0]) ||
+      (/\.ppt$/i.test(r.filePaths[0]) && legacyOpenHook)
+    ) {
       legacyOpenHook?.(r.filePaths[0])
       return null
     }
@@ -1502,6 +1515,68 @@ export function registerSlidesIpc(): void {
       }
     },
   )
+
+  const videoExporter = createVideoExporter({
+    session: (owner) => {
+      const session = sessions.get(owner)
+      return session && !uniworkIsLocked(session.path) ? session : null
+    },
+    sourcePath: (owner) => sessions.get(owner)?.path ?? null,
+    canWrite: (path) => !uniworkIsBound(path) && !uniworkIsLocked(path) && !uniworkIsReadOnly(path),
+  })
+  const videoOwners = new WeakSet<WebContents>()
+  const videoOwner = (e: IpcMainInvokeEvent): number => {
+    if (
+      !e.senderFrame ||
+      e.senderFrame !== e.sender.mainFrame ||
+      e.sender.isDestroyed() ||
+      !sessions.has(e.sender.id)
+    )
+      throw new Error('Video export requires an active Slides window.')
+    if (!videoOwners.has(e.sender)) {
+      videoOwners.add(e.sender)
+      const owner = e.sender.id
+      e.sender.once('destroyed', () => void videoExporter.cancelOwner(owner))
+    }
+    return e.sender.id
+  }
+  ipcMain.handle('slides:video-export-support', (e) => {
+    videoOwner(e)
+    return videoExporter.available()
+  })
+  ipcMain.handle('slides:pick-export-video-path', async (e, defaultName: unknown) => {
+    const owner = videoOwner(e)
+    const session = sessions.get(owner)
+    if (uniworkIsLocked(session?.path ?? null)) return null
+    const r = await showSaveDialogWithMemory(
+      dialog,
+      hostWindowFor(e.sender) ?? dialogParent(),
+      {
+        title: tm('dlgExportVideo'),
+        defaultPath: typeof defaultName === 'string' ? basename(defaultName) : 'Presentation.mp4',
+        filters: [{ name: 'MP4', extensions: ['mp4'] }],
+      },
+      getDraftsDir(),
+    )
+    if (r.canceled || !r.filePath || sessions.get(owner) !== session) return null
+    await videoExporter.grant(owner, r.filePath)
+    return r.filePath
+  })
+  ipcMain.handle('slides:video-file-open', (e, options: import('../shared/ipc').VideoFileOpen) =>
+    videoExporter.open(videoOwner(e), options),
+  )
+  ipcMain.handle('slides:video-file-write', (e, op: import('../shared/ipc').VideoFileWrite) =>
+    videoExporter.write(videoOwner(e), op),
+  )
+  ipcMain.handle('slides:video-audio-write', (e, op: import('../shared/ipc').VideoFileWrite) =>
+    videoExporter.write(videoOwner(e), op, true),
+  )
+  ipcMain.handle('slides:video-file-close', (e, id: number, discard: boolean) => {
+    const owner = videoOwner(e)
+    if (!Number.isSafeInteger(id) || typeof discard !== 'boolean')
+      throw new Error('Invalid video export handle.')
+    return discard ? videoExporter.cancel(owner, id) : videoExporter.finish(owner, id)
+  })
 
   ipcMain.handle('slides:pick-export-pdf-path', async (_e, defaultName: string) => {
     const parent = dialogParent()
@@ -2020,6 +2095,7 @@ export function buildSlidesMenu(): Menu {
         { label: tm('menuExportPdf'), click: () => send('export-pdf') },
         { label: tm('menuExportImages'), click: () => send('export-images') },
         { label: tm('menuExportImagesJpg'), click: () => send('export-images-jpg') },
+        { label: tm('menuExportVideo'), click: () => send('export-video') },
         { label: tm('menuPrint'), accelerator: acc('print'), click: () => send('print') },
         { type: 'separator' },
         closeActiveTabHook

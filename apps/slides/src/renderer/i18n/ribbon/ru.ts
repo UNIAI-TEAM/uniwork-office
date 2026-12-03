@@ -703,4 +703,5 @@ export const ru = {
   ribbonInkThickness: 'Толщина',
   ribbonInkColors: 'Цвета',
   ribbonGroupPens: 'Перья',
+  ribbonFileExportVideo: 'Экспорт в видео (MP4)…',
 } satisfies Record<keyof typeof zh, string>

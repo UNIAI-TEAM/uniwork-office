@@ -710,4 +710,5 @@ export const de = {
   ribbonInkThickness: 'Stärke',
   ribbonInkColors: 'Farben',
   ribbonGroupPens: 'Stifte',
+  ribbonFileExportVideo: 'Als Video exportieren (MP4)…',
 } satisfies Record<keyof typeof zh, string>

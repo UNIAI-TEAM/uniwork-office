@@ -286,4 +286,15 @@ export const pt = {
   appUseAppAction: 'Abrir no aplicativo',
   appUseAppClose: 'Fechar',
   appCtxRotate: 'Girar',
+  appExportVideoTitle: 'Exportar como vídeo',
+  appExportVideoResolution: 'Resolução',
+  appExportVideoSeconds: 'Segundos em cada slide',
+  appExportVideoUseTimings: 'Usar intervalos e narrações gravados quando existirem',
+  appExportVideoCreate: 'Criar vídeo',
+  appExportVideoCancel: 'Cancelar',
+  appExportVideoProgress: 'Codificando vídeo… {percent}%',
+  appExportVideoDone: 'Vídeo exportado: {path}',
+  appExportVideoFailed: 'Falha ao exportar o vídeo: {error}',
+  appExportVideoUnsupported:
+    'Este sistema não tem um codificador de vídeo H.264, não é possível exportar MP4',
 } satisfies Record<keyof typeof zh, string>

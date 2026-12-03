@@ -10,10 +10,15 @@ import type { ActionCtx } from './action-context'
 import { collectExportPdfLinks } from './export-links'
 import { renderSlidesToPdfPages } from './export-pages'
 import { renderSlidesToImageBase64 } from './export-render'
+import {
+  exportVideo,
+  type VideoExportOptions,
+  type VideoExportResult,
+} from './video-export/export-video'
 import { t } from './i18n/locale'
 import { shortFileError } from '@genoffice/ui'
 import { showToast } from './components/toast-bus'
-import { cap, isViewOnly, isWeb } from './capabilities'
+import { videoExportApi, cap, isViewOnly, isWeb } from './capabilities'
 
 /**
  * If a text box/table is still being edited on ⌘S/close-save, blur first so the
@@ -188,6 +193,57 @@ export async function exportImages(ctx: ActionCtx, format: 'png' | 'jpg' = 'png'
   } catch (err) {
     ctx.setStatus(t('appExportImagesFailed', { error: String(err) }))
   }
+}
+
+/** Export as video: save dialog, then the offline show encoded to MP4; the dialog shows progress and cancels */
+export async function exportVideoFile(
+  getCtx: () => ActionCtx,
+  opts: VideoExportOptions,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<VideoExportResult> {
+  const api = videoExportApi()
+  if (!api || signal.aborted) return { ok: false, cancelled: true }
+  await flushActiveEdit(getCtx())
+  await getCtx().flushNotes()
+  const ctx = getCtx()
+  if (!(await api.getVideoExportSupport().catch(() => false))) {
+    const error = t('appExportVideoUnsupported')
+    ctx.setStatus(error)
+    showToast(error, 'error')
+    return { ok: false, unsupported: true, error }
+  }
+  if (!ctx.slides.some((s) => !s.hidden)) {
+    ctx.setStatus(t('appExportNoSlides'))
+    return { ok: false, cancelled: true }
+  }
+  let path: string | null
+  try {
+    path = await api.pickExportVideoPath(`${exportBaseName(ctx)}.mp4`)
+  } catch (error) {
+    const message = t('appExportVideoFailed', { error: shortFileError(String(error)) })
+    ctx.setStatus(message)
+    showToast(message, 'error')
+    return { ok: false, error: message }
+  }
+  if (!path || signal.aborted) return { ok: false, cancelled: true }
+  const r = await exportVideo(
+    { slides: ctx.slides, images: ctx.images, path },
+    opts,
+    onProgress,
+    signal,
+  )
+  if (r.ok) {
+    ctx.setStatus(t('appExportVideoDone', { path: r.path }))
+    showToast(t('appExportVideoDone', { path: r.path }))
+  } else if (!r.cancelled) {
+    const msg = r.unsupported
+      ? t('appExportVideoUnsupported')
+      : t('appExportVideoFailed', { error: r.error })
+    ctx.setStatus(msg)
+    showToast(msg, 'error')
+  }
+  return r
 }
 
 /**

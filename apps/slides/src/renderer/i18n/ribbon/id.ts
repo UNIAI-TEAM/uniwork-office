@@ -703,4 +703,5 @@ export const id = {
   ribbonInkThickness: 'Ketebalan',
   ribbonInkColors: 'Warna',
   ribbonGroupPens: 'Pena',
+  ribbonFileExportVideo: 'Ekspor sebagai video (MP4)…',
 } satisfies Record<keyof typeof zh, string>

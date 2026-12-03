@@ -274,4 +274,15 @@ export const en = {
   appUseAppAction: 'Open in app',
   appUseAppClose: 'Close',
   appCtxRotate: 'Rotate',
+  appExportVideoTitle: 'Export as Video',
+  appExportVideoResolution: 'Resolution',
+  appExportVideoSeconds: 'Seconds spent on each slide',
+  appExportVideoUseTimings: 'Use recorded timings and narrations when present',
+  appExportVideoCreate: 'Create Video',
+  appExportVideoCancel: 'Cancel',
+  appExportVideoProgress: 'Encoding video… {percent}%',
+  appExportVideoDone: 'Video exported: {path}',
+  appExportVideoFailed: 'Video export failed: {error}',
+  appExportVideoUnsupported:
+    'No H.264 video encoder is available on this system, so MP4 export is not possible',
 } satisfies Record<keyof typeof zh, string>

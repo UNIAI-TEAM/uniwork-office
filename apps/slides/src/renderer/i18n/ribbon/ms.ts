@@ -708,4 +708,5 @@ export const ms = {
   ribbonInkThickness: 'Ketebalan',
   ribbonInkColors: 'Warna',
   ribbonGroupPens: 'Pen',
+  ribbonFileExportVideo: 'Eksport sebagai video (MP4)…',
 } satisfies Record<keyof typeof zh, string>

@@ -688,4 +688,5 @@ export const th = {
   ribbonInkThickness: 'ความหนา',
   ribbonInkColors: 'สี',
   ribbonGroupPens: 'ปากกา',
+  ribbonFileExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)…',
 } satisfies Record<keyof typeof zh, string>

@@ -90,6 +90,27 @@ beforeEach(() => {
 })
 
 describe('apply_ops', () => {
+  it('includes formatting drift notes in the model-facing result', async () => {
+    vi.mocked(window.slidesApi).applyTxn = vi.fn(async () => ({
+      applied: true,
+      records: [{ op: 'setText', target: '0/a', note: 'Font size changed: 15pt → 14pt' }],
+      slides: [richSlide],
+    }))
+    const result = await createSlidesSkill(access()).executeTool(
+      call({
+        ops: [
+          {
+            op: 'setText',
+            target: { slide: 0, el: 'a' },
+            paragraphs: [{ runs: [{ text: 'Updated title', fontSize: 14 }] }],
+          },
+        ],
+      }),
+    )
+    expect(result.mutated).toBe(true)
+    expect(result.output).toContain('0/a: Font size changed: 15pt → 14pt')
+  })
+
   it('dry run echoes the plan and rejected ops without mutating', async () => {
     ;(globalThis as any).window.slidesApi.applyTxn = vi.fn(async () => ({
       applied: false,
