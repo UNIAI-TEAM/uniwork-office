@@ -110,6 +110,7 @@ const FAMILIES: ReadonlyArray<[family: string, channel: string, policy: IpcSende
   ['tabs:* (menu)', 'tabs:show-tab-menu', 'shell'],
   ['integrations:* (skill write)', 'integrations:install-skill', 'shell'],
   ['integrations:* (clipboard)', 'integrations:copy-text', 'shell'],
+  ['picked file paths', 'app:user-file-paths-seen', 'shell-or-editor'],
   ['dropped files', 'app:open-dropped-files', 'shell-or-editor'],
   ['ai model settings', 'ai:open-model-settings', 'editor'],
   ['ai skills settings', 'ai:open-skills-settings', 'editor'],

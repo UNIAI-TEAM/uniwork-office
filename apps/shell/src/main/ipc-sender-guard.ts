@@ -62,7 +62,8 @@ export function policyForChannel(channel: string): IpcSenderPolicy | null {
     channel === 'home:open-path' ||
     channel === 'app:set-ai-panel-prefs' ||
     // the shell and the editor preloads both forward dropped files
-    channel === 'app:open-dropped-files'
+    channel === 'app:open-dropped-files' ||
+    channel === 'app:user-file-paths-seen'
   ) {
     return 'shell-or-editor'
   }

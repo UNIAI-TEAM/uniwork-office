@@ -70,6 +70,10 @@ import {
   readExcludedFolders,
   DEFAULT_SAVE_DIR_KEY,
   DROP_OPEN_CHANNEL,
+  USER_FILE_PATHS_SEEN_CHANNEL,
+  canReadAttachment,
+  rememberUserFiles,
+  seenFilePaths,
   appMenuLabels,
   appMenuTemplate,
   contextMenuLabels,
@@ -4769,6 +4773,9 @@ function uniworkDocsWiring() {
 }
 
 function registerDroppedFilesIpc(): void {
+  guardedIpc.on(USER_FILE_PATHS_SEEN_CHANNEL, (event, raw: unknown) => {
+    rememberUserFiles(event.sender, seenFilePaths(raw))
+  })
   guardedIpc.on(DROP_OPEN_CHANNEL, (_event, raw: unknown) =>
     handleDroppedFiles(raw, droppedFilesDeps()),
   )
@@ -5471,13 +5478,17 @@ function registerHomeIpc(): void {
   )
 
   guardedIpc.handle(HOME_CHANNELS.toggleStar, (_event, path: unknown) => {
-    if (typeof path === 'string') toggleStarredFile(path)
+    if (typeof path === 'string' && isUserVisibleFile(path, fileTargetSources())) toggleStarredFile(path)
   })
 
   guardedIpc.handle(HOME_CHANNELS.openPath, (event, path: unknown) => {
     if (typeof path !== 'string' || !path || path.length > 4096) return
     // an editor view (markdown wiki links) opens notes only; the shell keeps every document type
+    if (!isAbsolute(path) || isUniworkBoundPath(path)) return
     if (event.sender !== shellWindow?.webContents && !editorMayOpenPath(path)) return
+    const ownDoc = tabManager?.describeWebContents(event.sender.id)?.filePath ?? detachedFilePathFor(event.sender.id)
+    if (!isUserVisibleFile(path, fileTargetSources()) &&
+        !canReadAttachment(event.sender, path, ownDoc, isUniworkBoundPath)) return
     openDocumentPath(path)
     fileIndexer?.refresh()
   })
@@ -5586,7 +5597,10 @@ function registerHomeIpc(): void {
       ],
       properties: ['openFile', 'multiSelections'],
     })
-    if (!result.canceled) for (const path of result.filePaths) openDocumentPath(path)
+    if (!result.canceled) {
+      rememberUserFiles(event.sender, result.filePaths)
+      for (const path of result.filePaths) openDocumentPath(path)
+    }
   })
 
   guardedIpc.handle(HOME_CHANNELS.newDoc, (_event, opts?: HomeNewOpts) => {

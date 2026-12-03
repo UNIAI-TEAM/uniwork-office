@@ -56,6 +56,7 @@ export {
   OoxmlDecryptError,
   type OoxmlDecryptFailReason,
 } from './ooxml-encryption'
+export { rememberUserFiles, viewHasFile, canReadAttachment, observeStandaloneUserFiles } from './path-grants'
 export { installNavigationGuard } from './navigation-guard'
 export {
   decodeChunks,
@@ -67,6 +68,8 @@ export {
 } from './console-output'
 export {
   DROP_OPEN_CHANNEL,
+  USER_FILE_PATHS_SEEN_CHANNEL,
+  seenFilePaths,
   droppableFilePaths,
   installDropOpenBridge,
   KNOWN_UNSUPPORTED_DOC_RE,

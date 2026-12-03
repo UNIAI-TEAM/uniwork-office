@@ -1343,7 +1343,7 @@ function expectedPolicy(channel: string): ExpectedPolicy | null {
   // UNI-2096: the remaining shell families. Every caller is in the shell renderer except where noted
   if (channel.startsWith('tabs:') || channel.startsWith('integrations:')) return 'shell'
   // the shell preload and the six editor preloads install the drop bridge
-  if (channel === 'app:open-dropped-files') return 'shell-or-editor'
+  if (channel === 'app:open-dropped-files' || channel === 'app:user-file-paths-seen') return 'shell-or-editor'
   // only the editor preloads call them; the shell never does
   if (
     channel === 'ai:open-model-settings' ||
@@ -1733,6 +1733,7 @@ const FAMILY_TABLES = {
 const FAMILY_VALUES: readonly string[] = [
   ...Object.values(FAMILY_TABLES).flatMap((table) => Object.values(table) as string[]),
   DROP_CHANNEL,
+  'app:user-file-paths-seen',
   MODEL_SETTINGS_CHANNEL,
 ]
 
@@ -1767,9 +1768,9 @@ describe('every channel of the remaining shell families is accounted for and gua
       neither: FAMILY_VALUES.filter((c) => !registered.has(c) && !FAMILY_PUSH_ONLY.includes(c)),
       both: FAMILY_PUSH_ONLY.filter((c) => registered.has(c)),
     }).toEqual({ neither: [], both: [] })
-    // tabs 16, integrations 14, update 6, pdf-password 3, the drop and the model settings opener
-    expect(FAMILY_REGISTERED).toHaveLength(41)
-    expect(registered.size).toBe(41)
+    // tabs 16, integrations 14, update 6, pdf-password 3, the drop, its path receipt and the model settings opener
+    expect(FAMILY_REGISTERED).toHaveLength(42)
+    expect(registered.size).toBe(42)
   })
 
   it('is registered once', () => {
@@ -1789,7 +1790,7 @@ describe('every channel of the remaining shell families is accounted for and gua
     expect(wrong).toEqual([])
   })
 
-  it('is registered on no raw ipcMain: none of the 41 channels stays unguarded', () => {
+  it('is registered on no raw ipcMain: none of the 42 channels stays unguarded', () => {
     expect(rawFamilyRegistrations(sources)).toEqual([])
   })
 
@@ -1892,6 +1893,7 @@ describe('the scan catches a raw registration of the remaining shell families', 
     ['an aliased tabs constant', 'const bus = ipcMain\nbus.handle(TABS_CHANNELS.tearOff, f)'],
     ['an integrations constant', 'ipcMain.handle(INTEGRATIONS_CHANNELS.installSkill, f)'],
     ['an integrations literal', "ipcMain.handle('integrations:copy-text', f)"],
+    ['the file grant constant', 'ipcMain.on(USER_FILE_PATHS_SEEN_CHANNEL, f)'],
     ['the drop constant', 'ipcMain.on(DROP_OPEN_CHANNEL, f)'],
     ['the drop literal', "ipcMain.on('app:open-dropped-files', f)"],
     ['the model settings opener', "ipcMain.handle('ai:open-model-settings', f)"],

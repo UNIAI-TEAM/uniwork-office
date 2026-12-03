@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { dialog } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (event: unknown, ...args: unknown[]) => unknown
@@ -47,7 +48,7 @@ vi.mock('electron', () => {
       webContents = webContentsStub()
     },
     desktopCapturer: {},
-    dialog: {},
+    dialog: { showOpenDialog: vi.fn() },
     Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
     net: {},
     screen: {},
@@ -161,9 +162,10 @@ async function openedWorkbook() {
   userData.dir = join(dir, 'userData')
   const file = join(dir, 'Budget.xlsx')
   writeFileSync(file, 'PK\u0003\u0004')
-  createSheetsView({ includeAiHandlers: false })
-  const event = { sender: { id: views.lastId, isDestroyed: () => false } }
-  await handlers.get(IPC_CHANNELS.reopenWorkbook)!(event, file)
+  const view = createSheetsView({ includeAiHandlers: false })
+  const event = { sender: view.webContents }
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [file] })
+  await handlers.get(IPC_CHANNELS.selectWorkbook)!(event)
   return { event, file }
 }
 

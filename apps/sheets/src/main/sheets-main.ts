@@ -72,6 +72,9 @@ import {
   appMenuLabels,
   appMenuTemplate,
   buildPrintableHtml,
+  canReadAttachment,
+  rememberUserFiles,
+  viewHasFile,
   configuredDefaultSaveDir,
   uniquePathIn,
   contextMenuLabels,
@@ -92,6 +95,7 @@ import {
   registerRendererScheme,
   rendererUrl,
   newerCopyMtime,
+  observeStandaloneUserFiles,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -121,6 +125,7 @@ import {
   imageSearchTool,
   generateImageTool,
   localMediaRoots,
+  isLocalMediaPathAllowed,
 } from '@genoffice/ai-search'
 import { parseFileToText } from '@genoffice/file-parse'
 import type { CellEdit, SheetStructuralOps } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
@@ -1705,6 +1710,7 @@ interface SheetsTabSession {
   readonly pickedLinkSources: Set<string>
   /** One Save As dialog result for the workbook being exported. */
   csvSaveAs?: { sessionId: string; path: string }
+  pendingPasswordPath?: string
 }
 
 /** per-tab session state, keyed by webContents.id — replaces the old single-window closures
@@ -1764,7 +1770,10 @@ function tabHoldsLockedDocument(entry: SheetsTabSession): boolean {
  */
 function sheetsMediaRoots(wcId: number): string[] {
   const tab = sheetsTabs.get(wcId)
-  const workbookDirs = tab ? [...tab.sessions.values()].map((s) => dirname(s.path)) : []
+  const workbookDirs = tab ? [...tab.sessions.values()].flatMap((s) => {
+    const path = sessionDocumentPath(s)
+    return path && !uniworkIsBound(path) ? [dirname(path)] : []
+  }) : []
   return localMediaRoots(...workbookDirs, join(app.getPath('temp'), 'genoffice-pasted'))
 }
 
@@ -2855,6 +2864,7 @@ export function registerSheetsIpc(): void {
     password?: string,
   ) => {
     const entry = sessionFor(event)
+    if (password === undefined) delete entry.pendingPasswordPath
     let path = explicitPath ?? queuedWorkbookPaths.get(event.sender.id) ?? forcedWorkbookPath
     // consume immediately (before the slow session open) so the shell's
     // retry loop stops re-sending 'open' for the same file
@@ -2885,7 +2895,10 @@ export function registerSheetsIpc(): void {
     if (await isCfbWorkbookFile(path)) {
       const bytes = await readFile(path)
       if (isEncryptedOoxml(bytes)) {
-        if (password === undefined) return { passwordRequired: true as const, path }
+        if (password === undefined) {
+          entry.pendingPasswordPath = path
+          return { passwordRequired: true as const, path }
+        }
         await decryptOoxml(bytes, password)
       }
     }
@@ -2969,6 +2982,7 @@ export function registerSheetsIpc(): void {
       await discardPreparedOpen(prepared)
       const message = error instanceof Error ? error.message : String(error)
       if (message.includes('PASSWORD_REQUIRED') && password === undefined) {
+        entry.pendingPasswordPath = path
         return { passwordRequired: true as const, path }
       }
       throw error
@@ -2991,6 +3005,7 @@ export function registerSheetsIpc(): void {
       }
       return null
     }
+    delete entry.pendingPasswordPath
     entry.pickedLinkSources.clear()
     entry.displayedSessionId = result.sessionId
     // an unsaved new workbook's tab already shows the untitled name; its temp
@@ -3025,6 +3040,7 @@ export function registerSheetsIpc(): void {
     const { path, password } = z
       .object({ path: z.string().min(1), password: z.string().min(1) })
       .parse(input)
+    if (sessionFor(event).pendingPasswordPath !== path) throw new Error('No password prompt for this file.')
     if (!existsSync(path)) throw new Error('Workbook file not found.')
     const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
@@ -3069,13 +3085,15 @@ export function registerSheetsIpc(): void {
     // A crash re-open targets the file the user already has open, so a
     // missing/deleted file is a real failure rather than a reason to pop the
     // picker at someone who did not ask to open anything.
+    const priorSession = displayedSession(sessionFor(event))
+    // a crash re-open reopens THIS view's own workbook — the path was issued
+    // by main at open time; anything else is an arbitrary open attempt
+    if (!priorSession || (priorSession.path !== validated && priorSession.restoreTarget !== validated))
+      throw new Error('Workbook is not open in this view.')
     if (!existsSync(validated)) throw new Error('Workbook file not found.')
     const ext = validated.slice(validated.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
-    const priorSession = [...sessionFor(event).sessions.values()].find(
-      (session) => session.path === validated || session.restoreTarget === validated,
-    )
-    return openSelectedWorkbook(event, validated, priorSession?.password)
+    return openSelectedWorkbook(event, validated, priorSession.password)
   })
 
   // Merge sources: same open pipeline as selectWorkbook, but multi-select,
@@ -3158,6 +3176,13 @@ export function registerSheetsIpc(): void {
   const MERGE_SOURCE_EXTS = WORKBOOK_EXTS
   ipcMain.handle(IPC_CHANNELS.openWorkbooksForMerge, async (event, input: unknown) => {
     const paths = z.array(z.string().min(1)).min(1).max(20).parse(input)
+    // merge sources arrive as this view's chat attachments (pick/drop/paste —
+    // all ledger-recorded); a path outside the ledger is not a merge source
+    // this view's user put in front of the app
+    for (const path of paths) {
+      if (!viewHasFile(event.sender, path))
+        throw new Error('Merge source is not attached to this view.')
+    }
     for (const path of paths) {
       const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
       if (!MERGE_SOURCE_EXTS.has(ext)) throw new Error(`Unsupported merge source: ${ext}`)
@@ -3508,6 +3533,17 @@ export function registerSheetsIpc(): void {
       ? join(app.getPath('home'), request.path.slice(2))
       : request.path
     if (!isAbsolute(resolved)) throw new Error(tm('errImgAbsPath'))
+    if (uniworkIsBound(resolved)) throw new Error(tm('errImgNotFound', { path: request.path }))
+    // model-supplied add_image paths are bounded to this tab's own media
+    // roots (open workbook directories + the pasted-image store — the same
+    // roots the analyze/generate tools use) or to attachments the user
+    // actually attached; anything else is refused
+    if (
+      !isLocalMediaPathAllowed(resolved, sheetsMediaRoots(event.sender.id)) &&
+      !viewHasFile(event.sender, resolved)
+    ) {
+      throw new Error(tm('errImgNotFound', { path: request.path }))
+    }
     const info = await stat(resolved).catch(() => null)
     if (!info?.isFile()) throw new Error(tm('errImgNotFound', { path: request.path }))
     if (info.size > 20 * 1024 * 1024) throw new Error(tm('errImgTooLarge20'))
@@ -4274,12 +4310,14 @@ export function registerSheetsIpc(): void {
       properties: ['openFile', 'multiSelections'],
     })
     if (selection.canceled || selection.filePaths.length === 0) return null
+    rememberUserFiles(event.sender, selection.filePaths)
     return collectAttachments(selection.filePaths)
   })
 
   ipcMain.handle(IPC_CHANNELS.filesAdd, (event, paths: unknown): AttachmentAddResult => {
     sessionFor(event)
-    return collectAttachments(z.array(z.string().min(1).max(1024)).max(50).parse(paths))
+    const validated = z.array(z.string().min(1).max(1024)).max(50).parse(paths)
+    return collectAttachments(validated)
   })
 
   ipcMain.handle(
@@ -4290,8 +4328,11 @@ export function registerSheetsIpc(): void {
       offset: unknown,
       maxChars: unknown,
     ): Promise<AttachmentReadResult> => {
-      sessionFor(event)
+      const entry = sessionFor(event)
       const validatedPath = z.string().min(1).max(1024).parse(filePath)
+      const shown = displayedSession(entry)
+      if (!canReadAttachment(event.sender, validatedPath, shown && sessionDocumentPath(shown), uniworkIsBound))
+        return { ok: false, error: 'sheets: path not granted to this view' }
       const name = basename(validatedPath)
       const ext = name.split('.').pop()?.toLowerCase() ?? ''
       if (!ATTACHMENT_EXTS.has(ext)) return { ok: false, error: tm('errUnsupportedExt', { ext }) }
@@ -4318,8 +4359,11 @@ export function registerSheetsIpc(): void {
   // Image attachments read raw bytes → base64; the renderer puts them into the
   // user message's images for multimodal input
   ipcMain.handle(IPC_CHANNELS.filesReadImage, (event, filePath: unknown): AttachmentImageResult => {
-    sessionFor(event)
+    const entry = sessionFor(event)
     const validatedPath = z.string().min(1).max(1024).parse(filePath)
+    const shown = displayedSession(entry)
+    if (!canReadAttachment(event.sender, validatedPath, shown && sessionDocumentPath(shown), uniworkIsBound))
+      return { ok: false, error: 'sheets: path not granted to this view' }
     const name = basename(validatedPath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''
     const mime = ATTACHMENT_IMAGE_MIME[ext]
@@ -4342,6 +4386,7 @@ export function registerSheetsIpc(): void {
     (event, data: unknown, ext: unknown): AttachmentAddResult => {
       sessionFor(event)
       const filePath = savePastedImage(data, ext)
+      if (filePath) rememberUserFiles(event.sender, [filePath])
       return filePath
         ? collectAttachments([filePath])
         : { accepted: [], rejected: [tm('errNotImage')] }
@@ -5454,6 +5499,7 @@ async function applyMainProcessProxy(): Promise<void> {
 
 export function startSheetsStandalone(): void {
   // no shell here: answer the renderer's UniWork AI flag pull with "off" instead of an unregistered channel
+  observeStandaloneUserFiles(app, () => rendererUrl(runtime.rendererUrl, 'sheets'))
   answerUniworkAiFlagOff(ipcMain)
   answerUniworkCloudStatusOff(ipcMain)
   registerRendererScheme()

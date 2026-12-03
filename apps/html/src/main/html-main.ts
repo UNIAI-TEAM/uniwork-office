@@ -34,6 +34,8 @@ import {
 } from 'electron'
 import type { WebContents } from 'electron'
 import {
+  canReadAttachment,
+  rememberUserFiles,
   configuredDefaultSaveDir,
   contextMenuLabels,
   fetchRemoteImage,
@@ -51,6 +53,7 @@ import {
   readBodyCapped,
   printHtmlDocument,
   type PrintDialogOutcome,
+  observeStandaloneUserFiles,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -1567,17 +1570,20 @@ function registerHtmlIpc(): void {
       properties: ['openFile', 'multiSelections'],
     })
     if (picked.canceled || picked.filePaths.length === 0) return null
+    rememberUserFiles(e.sender, picked.filePaths)
     return collectAttachments(picked.filePaths)
   })
 
-  ipcMain.handle(HTML_CHANNELS.filesAdd, (_e, paths: unknown) =>
-    collectAttachments(Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : []),
-  )
+  ipcMain.handle(HTML_CHANNELS.filesAdd, (_e, paths: unknown) => {
+    const strings = Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : []
+    return collectAttachments(strings)
+  })
 
   ipcMain.handle(
     HTML_CHANNELS.filesAddPastedImage,
-    (_e, data: unknown, ext: unknown): AttachmentAddResult => {
+    (e, data: unknown, ext: unknown): AttachmentAddResult => {
       const filePath = savePastedImage(data, ext)
+      if (filePath) rememberUserFiles(e.sender, [filePath])
       return filePath
         ? collectAttachments([filePath])
         : { accepted: [], rejected: [tm('errNotImage')] }
@@ -1587,11 +1593,13 @@ function registerHtmlIpc(): void {
   ipcMain.handle(
     HTML_CHANNELS.filesRead,
     async (
-      _e,
+      e,
       filePath: string,
       offset: number,
       maxChars: number,
     ): Promise<AttachmentReadResult> => {
+      if (!canReadAttachment(e.sender, filePath, savePathByWc.get(e.sender.id) ?? openPathByWc.get(e.sender.id), uniworkIsBound))
+        return { ok: false, error: 'html: path not granted to this view' }
       const name = basename(filePath)
       const ext = name.split('.').pop()?.toLowerCase() ?? ''
       if (!ATTACHMENT_EXTS.has(ext)) return { ok: false, error: tm('errUnsupportedExt', { ext }) }
@@ -1613,7 +1621,9 @@ function registerHtmlIpc(): void {
     },
   )
 
-  ipcMain.handle(HTML_CHANNELS.filesReadImage, (_e, filePath: string): AttachmentImageResult => {
+  ipcMain.handle(HTML_CHANNELS.filesReadImage, (e, filePath: string): AttachmentImageResult => {
+    if (!canReadAttachment(e.sender, filePath, savePathByWc.get(e.sender.id) ?? openPathByWc.get(e.sender.id), uniworkIsBound))
+      return { ok: false, error: 'html: path not granted to this view' }
     const name = basename(filePath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''
     const mime = ATTACHMENT_IMAGE_MIME[ext]
@@ -2093,6 +2103,7 @@ export function createHtmlView(openPath?: string | null): WebContentsView {
 /** Standalone window mode: `npm run dev -w @genoffice/html`, md path passed via argv */
 export function startHtmlStandalone(): void {
   // no shell here: answer the renderer's UniWork AI flag pull with "off" instead of an unregistered channel
+  observeStandaloneUserFiles(app, () => rendererUrl(runtime.rendererUrl, 'html'))
   answerUniworkAiFlagOff(ipcMain)
   answerUniworkCloudStatusOff(ipcMain)
   registerPrivilegedSchemes()

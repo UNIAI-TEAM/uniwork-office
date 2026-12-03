@@ -18,7 +18,10 @@ vi.mock('@genoffice/file-parse', () => ({
 }))
 vi.mock('@genoffice/cli/agent-skills', () => ({}))
 vi.mock('@genoffice/cli/install', () => ({}))
-vi.mock('@genoffice/electron-utils', () => ({ showOpenDialogWithMemory: vi.fn() }))
+vi.mock('@genoffice/electron-utils', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@genoffice/electron-utils')>(),
+  showOpenDialogWithMemory: vi.fn(),
+}))
 // session-state pulls the font/shaping chain (harfbuzz wasm) which cannot
 // load in the unit-test env; the paste handler under test never reaches it.
 vi.mock('../src/main/session-state', () => ({ dialogParent: vi.fn(() => null) }))
@@ -51,7 +54,7 @@ describe('pasted-image byte cap', () => {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
       'base64',
     )
-    const ok = fn({}, png, 'png')
+    const ok = fn({ sender: {} }, png, 'png')
     expect(ok.accepted).toHaveLength(1)
     expect(ok.rejected).toEqual([])
     const bad = fn({}, new Uint8Array([1, 2, 3]), 'txt')

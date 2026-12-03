@@ -72,6 +72,8 @@ import {
   newerCopyMtime,
   RecoveryClearEpochs,
   recoveryEpochKey,
+  viewHasFile,
+  observeStandaloneUserFiles,
 } from '@genoffice/electron-utils'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import { atomicWriteVia } from '@genoffice/electron-utils/atomic-write'
@@ -685,6 +687,7 @@ export function discardSlidesRecovery(contents: WebContents): void {
 /** Electron HostIO for one calling webContents (save bookkeeping is per window). */
 function hostFor(wc: WebContents): HostIO {
   return createElectronHostIO({
+    mayReadDroppedFile: (path) => !uniworkIsBound(path) && viewHasFile(wc, path),
     recent: readRecent,
     untitledTarget: () => {
       const draftsDir = getDraftsDir()
@@ -1183,6 +1186,7 @@ export function registerSlidesIpc(): void {
 
   ipcMain.handle('slides:open-path', async (e, path: string, fitWidthPx: number) => {
     if (!path || !existsSync(path)) return null
+    if (!viewHasFile(e.sender, path) && sessions.get(e.sender.id)?.path !== path) return null
     // G5-04g: a locked working copy is refused before rejectLegacyPpt reads it
     if (uniworkRefusesOpen(path)) return null
     if (await rejectLegacyPpt(path)) return null
@@ -2100,6 +2104,7 @@ async function applyMainProcessProxy(): Promise<void> {
 
 export function startSlidesStandalone(): void {
   // no shell here: answer the renderer's UniWork AI flag pull with "off" instead of an unregistered channel
+  observeStandaloneUserFiles(app, () => rendererUrl(runtime.rendererDevUrl, 'slides'))
   answerUniworkAiFlagOff(ipcMain)
   answerUniworkCloudStatusOff(ipcMain)
   registerRendererScheme()

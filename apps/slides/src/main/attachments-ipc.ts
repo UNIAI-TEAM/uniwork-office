@@ -8,7 +8,12 @@
 import { app, dialog, ipcMain } from 'electron'
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { showOpenDialogWithMemory } from '@genoffice/electron-utils'
+import {
+  canReadAttachment,
+  showOpenDialogWithMemory,
+  rememberUserFiles,
+} from '@genoffice/electron-utils'
+import { uniworkIsBound } from './uniwork-policy'
 import { parseFileToText } from '@genoffice/file-parse'
 import type {
   AttachmentAddResult,
@@ -18,7 +23,7 @@ import type {
 } from '../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS } from '../shared/ipc'
 import { tm } from './i18n-main'
-import { dialogParent } from './session-state'
+import { dialogParent, sessions } from './session-state'
 
 const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
 /** Plain-text extensions, read as UTF-8 */
@@ -158,7 +163,7 @@ async function extractAttachmentText(filePath: string): Promise<string> {
 
 /** Register the slides:files-* attachment channels (called from registerSlidesIpc). */
 export function registerAttachmentIpc(): void {
-  ipcMain.handle('slides:files-pick', async (): Promise<AttachmentAddResult | null> => {
+  ipcMain.handle('slides:files-pick', async (e): Promise<AttachmentAddResult | null> => {
     const parent = dialogParent()
     const options = {
       title: tm('dlgAddAttachment'),
@@ -170,6 +175,7 @@ export function registerAttachmentIpc(): void {
     }
     const r = await showOpenDialogWithMemory(dialog, parent, options)
     if (r.canceled || r.filePaths.length === 0) return null
+    rememberUserFiles(e.sender, r.filePaths)
     return collectAttachments(r.filePaths)
   })
 
@@ -178,11 +184,13 @@ export function registerAttachmentIpc(): void {
   ipcMain.handle(
     'slides:files-read',
     async (
-      _e,
+      e,
       filePath: string,
       offset: number,
       maxChars: number,
     ): Promise<AttachmentReadResult> => {
+      if (!canReadAttachment(e.sender, filePath, sessions.get(e.sender.id)?.path, uniworkIsBound))
+        return { ok: false, error: 'slides: path not granted to this view' }
       const name = basename(filePath)
       const ext = name.split('.').pop()?.toLowerCase() ?? ''
       if (!ATTACHMENT_EXTS.has(ext)) return { ok: false, error: tm('errUnsupportedExt', { ext }) }
@@ -207,7 +215,9 @@ export function registerAttachmentIpc(): void {
   )
 
   // Image attachments read raw bytes -> base64; AiPanel puts them into the user message's images for multimodal
-  ipcMain.handle('slides:files-read-image', (_e, filePath: string): AttachmentImageResult => {
+  ipcMain.handle('slides:files-read-image', (e, filePath: string): AttachmentImageResult => {
+    if (!canReadAttachment(e.sender, filePath, sessions.get(e.sender.id)?.path, uniworkIsBound))
+      return { ok: false, error: 'slides: path not granted to this view' }
     const name = basename(filePath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''
     const mime = ATTACHMENT_IMAGE_MIME[ext]
@@ -226,7 +236,7 @@ export function registerAttachmentIpc(): void {
   // Clipboard-pasted images (screenshots and other bitmaps without a local path): saved to a temp file then take the regular attachment chain
   ipcMain.handle(
     'slides:files-add-pasted-image',
-    (_e, data: unknown, ext: unknown): AttachmentAddResult => {
+    (e, data: unknown, ext: unknown): AttachmentAddResult => {
       const saved = savePastedImage(data, ext)
       if ('error' in saved) {
         return {
@@ -234,6 +244,7 @@ export function registerAttachmentIpc(): void {
           rejected: [saved.error === 'too-large' ? tm('errImageTooLarge') : tm('errNotImage')],
         }
       }
+      rememberUserFiles(e.sender, [saved.path])
       return collectAttachments([saved.path])
     },
   )
