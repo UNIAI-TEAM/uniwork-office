@@ -22,6 +22,8 @@
  */
 import type {
   WorkbookFile,
+  WorkbookFilterRequest,
+  WorkbookFilterResult,
   WorkbookFormulaCellsRequest,
   WorkbookFormulaCellsResult,
   WorkbookMediaRequest,
@@ -96,6 +98,7 @@ export interface SheetsEngineTransport {
   readRange(request: WorkbookRangeRequest): Promise<WorkbookRangeResult>
   /** sidecar `read_formula_cells` */
   readFormulaCells(request: WorkbookFormulaCellsRequest): Promise<WorkbookFormulaCellsResult>
+  filterRows(request: WorkbookFilterRequest): Promise<WorkbookFilterResult>
   /** sidecar `read_media` (pictures; header/footer pictures for print) */
   readMedia(request: WorkbookMediaRequest): Promise<WorkbookMediaResult>
   /** sidecar `read_entries` + pivot parse (only when `features.pivotRefresh`) */

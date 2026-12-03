@@ -313,6 +313,9 @@ export const ko = {
   appSaveSecondFailed:
     '구조는 저장되었지만 두 번째 단계(피벗 테이블/표/이름 범위)가 실패했습니다: {reason}',
   // AI session / status bar
+  appLargeFilterApplying: '파일에 필터를 적용하는 중…',
+  appLargeFilterSelectValues:
+    '전체 선택을 해제한 뒤 유지할 값을 선택하세요. 검색은 열 전체에 적용됩니다.',
   appReadyInitial: '준비 완료 — 로컬 결정적 AI 명령을 사용할 수 있습니다.',
   appAiThinking: 'AI가 생각하는 중…',
   appAiDone: 'AI가 완료되었습니다',

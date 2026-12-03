@@ -312,6 +312,9 @@ export const cs = {
   appSavedTwoPhase: 'Uloženo.',
   appSaveSecondFailed:
     'Struktura je uložena, ale druhá fáze (kontingenční tabulky/tabulky/definované názvy) selhala: {reason}',
+  appLargeFilterApplying: 'Použití filtru na soubor…',
+  appLargeFilterSelectValues:
+    'Zrušte výběr všech položek a označte hodnoty, které chcete ponechat. Hledá se v celém sloupci.',
   appReadyInitial: 'Připraveno na místní deterministický příkaz AI.',
   appAiThinking: 'AI přemýšlí…',
   appAiDone: 'AI dokončila',

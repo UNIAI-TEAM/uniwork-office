@@ -315,6 +315,9 @@ export const hu = {
   appSavedTwoPhase: 'Mentve.',
   appSaveSecondFailed:
     'A szerkezet mentve, de a második fázis (kimutatások/táblázatok/elnevezett tartományok) nem sikerült: {reason}',
+  appLargeFilterApplying: 'A szűrő alkalmazása a fájlon…',
+  appLargeFilterSelectValues:
+    'Törölje az összes kijelölést, majd jelölje be a megtartandó értékeket. A keresés a teljes oszlopra kiterjed.',
   appReadyInitial: 'Kész a helyi, determinisztikus AI-parancs fogadására.',
   appAiThinking: 'Az AI gondolkodik…',
   appAiDone: 'Az AI kész',

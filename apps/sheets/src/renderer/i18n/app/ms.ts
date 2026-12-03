@@ -312,6 +312,9 @@ export const ms = {
   appSavedTwoPhase: 'Disimpan.',
   appSaveSecondFailed:
     'Struktur telah disimpan, tetapi fasa kedua (Jadual Pangsi/jadual/nama tertakrif) gagal: {reason}',
+  appLargeFilterApplying: 'Menggunakan penapis pada fail…',
+  appLargeFilterSelectValues:
+    'Kosongkan semua pilihan, kemudian tandakan nilai yang ingin dikekalkan. Carian meliputi seluruh lajur.',
   appReadyInitial: 'Sedia untuk perintah AI setempat yang berketentuan.',
   appAiThinking: 'AI sedang berfikir…',
   appAiDone: 'AI selesai',

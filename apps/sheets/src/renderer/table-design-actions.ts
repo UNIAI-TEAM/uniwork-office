@@ -509,6 +509,7 @@ function repaintSheet(ctx: TableDesignContext, target: ActiveTarget): void {
   const { state, runtime, worksheet, sheetId } = target
   state.loadedRanges.delete(sheetId)
   state.frozenStripKeys.delete(sheetId)
+  state.frozenStripKeys.delete('row:' + sheetId)
   void loadVisibleRange(runtime, ctx.lazyWorkbookRef, worksheet, ctx.setMessage)
 }
 

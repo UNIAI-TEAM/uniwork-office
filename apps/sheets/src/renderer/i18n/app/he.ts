@@ -290,6 +290,9 @@ export const he = {
     'שלב השמירה השני בוטל — המבנה נשמר; טבלאות ציר/טבלאות/שמות מוגדרים טרם נכתבו.',
   appSavedTwoPhase: 'נשמר.',
   appSaveSecondFailed: 'המבנה נשמר, אך השלב השני (טבלאות ציר/טבלאות/שמות מוגדרים) נכשל: {reason}',
+  appLargeFilterApplying: 'מחיל את הסינון על הקובץ…',
+  appLargeFilterSelectValues:
+    'בטלו את הבחירה בכל הערכים ואז סמנו את הערכים שברצונכם לשמור. החיפוש מתבצע בכל העמודה.',
   appReadyInitial: 'מוכן לפקודת AI מקומית ודטרמיניסטית.',
   appAiThinking: 'ה-AI חושב…',
   appAiDone: 'ה-AI סיים',

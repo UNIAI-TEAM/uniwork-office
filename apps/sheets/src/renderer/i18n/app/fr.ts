@@ -341,6 +341,9 @@ export const fr = {
   appSavedTwoPhase: 'Enregistré.',
   appSaveSecondFailed:
     'La structure est enregistrée, mais la deuxième phase (tableaux croisés dynamiques/tableaux/noms définis) a échoué : {reason}',
+  appLargeFilterApplying: 'Application du filtre sur le fichier…',
+  appLargeFilterSelectValues:
+    'Désélectionnez tout, puis cochez les valeurs à conserver. La recherche porte sur toute la colonne.',
   appReadyInitial: 'Prêt pour une commande IA locale et déterministe.',
   appAiThinking: "L'IA réfléchit…",
   appAiDone: "L'IA a terminé",

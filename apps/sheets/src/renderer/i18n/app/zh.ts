@@ -278,6 +278,9 @@ export const zh = {
   appSavedTwoPhase: '已保存。',
   appSaveSecondFailed: '结构已保存，但第二段（透视表/表格/命名区域）失败：{reason}',
   // AI session / status bar
+  appLargeFilterApplying: '正在对文件应用筛选……',
+  appLargeFilterSelectValues:
+    '取消全选，然后勾选要保留的值。搜索范围为整列。',
   appReadyInitial: '就绪——可使用本地确定性 AI 命令。',
   appAiThinking: 'AI 思考中…',
   appAiDone: 'AI 已完成',

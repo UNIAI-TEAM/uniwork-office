@@ -323,6 +323,9 @@ export const pl = {
   appSavedTwoPhase: 'Zapisano.',
   appSaveSecondFailed:
     'Struktura została zapisana, ale druga faza (tabele przestawne/tabele/zdefiniowane nazwy) nie powiodła się: {reason}',
+  appLargeFilterApplying: 'Stosowanie filtru do pliku…',
+  appLargeFilterSelectValues:
+    'Wyczyść zaznaczenie, a następnie zaznacz wartości, które chcesz zachować. Wyszukiwanie obejmuje całą kolumnę.',
   appReadyInitial: 'Gotowe na lokalne, deterministyczne polecenie AI.',
   appAiThinking: 'AI myśli…',
   appAiDone: 'AI zakończyła pracę',

@@ -329,6 +329,9 @@ export const es = {
   appSavedTwoPhase: 'Guardado.',
   appSaveSecondFailed:
     'La estructura está guardada, pero la segunda fase (tablas dinámicas/tablas/nombres definidos) falló: {reason}',
+  appLargeFilterApplying: 'Aplicando el filtro sobre el archivo…',
+  appLargeFilterSelectValues:
+    'Desmarca todo y selecciona los valores que quieras conservar. La búsqueda abarca toda la columna.',
   appReadyInitial: 'Listo para un comando de IA local y determinista.',
   appAiThinking: 'La IA está pensando…',
   appAiDone: 'La IA ha terminado',

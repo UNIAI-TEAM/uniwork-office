@@ -330,6 +330,9 @@ export const de = {
   appSavedTwoPhase: 'Gespeichert.',
   appSaveSecondFailed:
     'Die Struktur ist gespeichert, aber die zweite Phase (PivotTables/Tabellen/definierte Namen) ist fehlgeschlagen: {reason}',
+  appLargeFilterApplying: 'Filter wird auf die Datei angewendet …',
+  appLargeFilterSelectValues:
+    'Heben Sie die Auswahl auf und wählen Sie die gewünschten Werte. Die Suche umfasst die gesamte Spalte.',
   appReadyInitial: 'Bereit für einen lokalen, deterministischen KI-Befehl.',
   appAiThinking: 'KI denkt nach…',
   appAiDone: 'KI ist fertig',

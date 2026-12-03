@@ -1009,6 +1009,7 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
 
     // ---- engine ------------------------------------------------------------
     readWorkbookRange: (request) => transport.readRange(request),
+    filterWorkbookRows: (request) => transport.filterRows(request),
     readWorkbookFormulas: (request) => transport.readFormulaCells(request),
     readWorkbookMedia: (request) => transport.readMedia(request),
     // Find & Replace scan and the row outline read: the same sidecar commands as the desktop

@@ -312,6 +312,9 @@ export const hi = {
   appSavedTwoPhase: 'सहेजा गया।',
   appSaveSecondFailed:
     'संरचना सहेजी गई, लेकिन दूसरा चरण (पिवट टेबल/तालिकाएँ/परिभाषित नाम) विफल रहा: {reason}',
+  appLargeFilterApplying: 'फ़ाइल पर फ़िल्टर लागू किया जा रहा है…',
+  appLargeFilterSelectValues:
+    'पहले सभी मानों का चयन हटाएँ, फिर वे मान चुनें जिन्हें रखना है। खोज पूरे कॉलम में होती है।',
   appReadyInitial: 'स्थानीय, नियतात्मक AI कमांड के लिए तैयार।',
   appAiThinking: 'AI सोच रहा है…',
   appAiDone: 'AI पूर्ण हुआ',

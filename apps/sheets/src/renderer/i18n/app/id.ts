@@ -311,6 +311,9 @@ export const id = {
   appSavedTwoPhase: 'Disimpan.',
   appSaveSecondFailed:
     'Struktur sudah tersimpan, tetapi fase kedua (PivotTable/tabel/nama yang ditentukan) gagal: {reason}',
+  appLargeFilterApplying: 'Menerapkan filter pada file…',
+  appLargeFilterSelectValues:
+    'Hapus semua pilihan, lalu centang nilai yang ingin dipertahankan. Pencarian mencakup seluruh kolom.',
   appReadyInitial: 'Siap untuk perintah AI lokal yang deterministik.',
   appAiThinking: 'AI sedang berpikir…',
   appAiDone: 'AI selesai',

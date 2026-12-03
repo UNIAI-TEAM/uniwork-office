@@ -302,6 +302,9 @@ export const ar = {
   appSavedTwoPhase: 'تم الحفظ.',
   appSaveSecondFailed:
     'حُفظت البنية لكن المرحلة الثانية (الجداول المحورية/الجداول/الأسماء المعرفة) فشلت: {reason}',
+  appLargeFilterApplying: 'جارٍ تطبيق التصفية على الملف…',
+  appLargeFilterSelectValues:
+    'ألغِ تحديد الكل، ثم حدد القيم التي تريد الاحتفاظ بها. يشمل البحث العمود بأكمله.',
   appReadyInitial: 'جاهز لأوامر الذكاء الاصطناعي المحلية الحتمية.',
   appAiThinking: 'الذكاء الاصطناعي يفكّر…',
   appAiDone: 'انتهى الذكاء الاصطناعي',

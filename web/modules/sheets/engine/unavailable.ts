@@ -14,6 +14,7 @@ export function createUnavailableTransport(): SheetsEngineTransport {
     features: NO_ENGINE_FEATURES,
     open: fail('open'),
     readRange: fail('read_range'),
+    filterRows: fail('filter_rows'),
     readFormulaCells: fail('read_formula_cells'),
     readMedia: fail('read_media'),
     readWorkbookQueries: fail('read_workbook_queries'),

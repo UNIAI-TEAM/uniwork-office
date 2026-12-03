@@ -330,6 +330,9 @@ export const pt = {
   appSavedTwoPhase: 'Salvo.',
   appSaveSecondFailed:
     'A estrutura foi salva, mas a segunda fase (Tabelas Dinâmicas/tabelas/nomes definidos) falhou: {reason}',
+  appLargeFilterApplying: 'Aplicando o filtro no arquivo…',
+  appLargeFilterSelectValues:
+    'Desmarque tudo e marque os valores que deseja manter. A pesquisa abrange a coluna inteira.',
   appReadyInitial: 'Pronto para um comando de IA local e determinístico.',
   appAiThinking: 'A IA está pensando…',
   appAiDone: 'A IA terminou',

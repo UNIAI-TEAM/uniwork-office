@@ -875,6 +875,38 @@ describe.skipIf(!hasWasm)(
       expect(new Set(formulas.cells.map((c) => c.row)).size).toBe(rows)
     })
 
+    it('pages filter values and returns a row mask when the worker finishes indexing', async () => {
+      const { host, transport } = await engine()
+      const rows = 6000
+      const wb = await transport.open({
+        name: 'Filter.xlsx',
+        data: toArrayBuffer(await syntheticWorkbook(rows)),
+        locale: 'en',
+      })
+      const scope = {
+        sessionId: wb.sessionId,
+        sheetId: wb.sheets[0]!.id,
+        startRow: 1,
+        endRow: rows - 1,
+        spans: [{ startRow: 1, endRow: rows - 1, fileStartRow: 1 }],
+      }
+      const column = { fileColumn: 0, overrides: [] }
+      const pageRequest = { ...scope, criteria: [], page: { column, query: '5999', offset: 0, limit: 1 } }
+      expect(await transport.filterRows(pageRequest)).toEqual({ ready: false })
+      while (host.indexStep()) { /* run the worker's scheduled passes */ }
+      const page = await transport.filterRows(pageRequest)
+      expect(page.page).toMatchObject({ total: 1, values: [{ text: '5999', count: 1 }] })
+      const mask = await transport.filterRows({
+        ...scope,
+        criteria: [{ ...column, predicate: { kind: 'values', values: ['5999'], blank: false } }],
+      })
+      expect(mask.ready).toBe(true)
+      const hidden = Buffer.from(mask.hidden!, 'base64')
+      const visible = Array.from({ length: rows - 1 }, (_, i) => i)
+        .filter(i => !(hidden[i >> 3]! & (1 << (i % 8))))
+      expect(visible).toEqual([5997]) // the scope starts at A2
+    })
+
     it('a read far down the sheet indexes through it without the background steps', async () => {
       const { transport } = await engine()
       const rows = 6_000

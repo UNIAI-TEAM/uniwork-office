@@ -300,6 +300,9 @@ export const th = {
   appSavedTwoPhase: 'บันทึกแล้ว',
   appSaveSecondFailed:
     'โครงสร้างถูกบันทึกแล้ว แต่ช่วงที่สอง (PivotTable/ตาราง/ชื่อที่กำหนด) ล้มเหลว: {reason}',
+  appLargeFilterApplying: 'กำลังใช้ตัวกรองกับไฟล์…',
+  appLargeFilterSelectValues:
+    'ยกเลิกการเลือกทั้งหมด แล้วเลือกค่าที่ต้องการเก็บไว้ การค้นหาครอบคลุมทั้งคอลัมน์',
   appReadyInitial: 'พร้อมสำหรับคำสั่ง AI แบบระบุแน่นอนที่ทำงานในเครื่อง',
   appAiThinking: 'AI กำลังคิด…',
   appAiDone: 'AI เสร็จสิ้นแล้ว',

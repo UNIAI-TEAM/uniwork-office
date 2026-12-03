@@ -303,6 +303,9 @@ export const en = {
   appSavedTwoPhase: 'Saved.',
   appSaveSecondFailed:
     'The structure is saved, but the second phase (PivotTables/tables/defined names) failed: {reason}',
+  appLargeFilterApplying: 'Applying the filter on the file…',
+  appLargeFilterSelectValues:
+    'Clear Select All, then check the values to keep. Search covers the entire column.',
   appReadyInitial: 'Ready for a local, deterministic AI command.',
   appAiThinking: 'AI is thinking…',
   appAiDone: 'AI finished',

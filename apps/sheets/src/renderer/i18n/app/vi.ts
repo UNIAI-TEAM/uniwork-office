@@ -308,6 +308,9 @@ export const vi = {
   appSavedTwoPhase: 'Đã lưu.',
   appSaveSecondFailed:
     'Cấu trúc đã được lưu, nhưng giai đoạn thứ hai (PivotTable/bảng/tên đã xác định) thất bại: {reason}',
+  appLargeFilterApplying: 'Đang áp dụng bộ lọc trên tệp…',
+  appLargeFilterSelectValues:
+    'Bỏ chọn tất cả, rồi chọn các giá trị muốn giữ. Bạn có thể tìm trong toàn bộ cột.',
   appReadyInitial: 'Sẵn sàng cho lệnh AI cục bộ, xác định.',
   appAiThinking: 'AI đang suy nghĩ…',
   appAiDone: 'AI đã hoàn thành',

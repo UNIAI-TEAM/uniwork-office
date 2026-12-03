@@ -333,6 +333,9 @@ export const it = {
   appSavedTwoPhase: 'Salvato.',
   appSaveSecondFailed:
     'La struttura è salvata, ma la seconda fase (tabelle pivot/tabelle/nomi definiti) non è riuscita: {reason}',
+  appLargeFilterApplying: 'Applicazione del filtro sul file…',
+  appLargeFilterSelectValues:
+    'Deseleziona tutto, quindi seleziona i valori da mantenere. La ricerca interessa tutta la colonna.',
   appReadyInitial: 'Pronto per un comando IA locale e deterministico.',
   appAiThinking: "L'IA sta pensando…",
   appAiDone: "L'IA ha terminato",

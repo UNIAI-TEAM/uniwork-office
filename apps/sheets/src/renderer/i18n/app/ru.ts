@@ -316,6 +316,9 @@ export const ru = {
   appSavedTwoPhase: 'Сохранено.',
   appSaveSecondFailed:
     'Структура сохранена, но вторая фаза (сводные таблицы/таблицы/определённые имена) не удалась: {reason}',
+  appLargeFilterApplying: 'Применение фильтра к файлу…',
+  appLargeFilterSelectValues:
+    'Снимите «Выбрать всё», затем отметьте нужные значения. Поиск работает по всему столбцу.',
   appReadyInitial: 'Готов к локальной детерминированной команде ИИ.',
   appAiThinking: 'ИИ думает…',
   appAiDone: 'ИИ завершил работу',

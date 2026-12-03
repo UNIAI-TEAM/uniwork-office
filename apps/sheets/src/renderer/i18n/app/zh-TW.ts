@@ -280,6 +280,9 @@ export const zhTW = {
   appSaveSecondCanceled: '第二段儲存被取消——結構已儲存，樞紐分析表/表格/已定義名稱尚未寫入。',
   appSavedTwoPhase: '已儲存。',
   appSaveSecondFailed: '結構已儲存，但第二段（樞紐分析表/表格/已定義名稱）失敗：{reason}',
+  appLargeFilterApplying: '正在對檔案套用篩選……',
+  appLargeFilterSelectValues:
+    '取消全選，然後勾選要保留的值。搜尋範圍為整欄。',
   appReadyInitial: '就緒——可使用本機確定性 AI 命令。',
   appAiThinking: 'AI 思考中…',
   appAiDone: 'AI 已完成',

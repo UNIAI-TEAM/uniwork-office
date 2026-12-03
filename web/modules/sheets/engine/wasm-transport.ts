@@ -25,6 +25,7 @@
 import {
   workbookFileSchema,
   workbookFindCellsResultSchema,
+  workbookFilterResultSchema,
   workbookFormulaCellsResultSchema,
   workbookMediaResultSchema,
   workbookPivotDefinitionSchema,
@@ -114,6 +115,7 @@ const IDEMPOTENT_READS = new Set([
   'read_range',
   'read_formula_cells',
   'find_cells',
+  'filter_rows',
   'read_row_outline',
   'read_media',
 ])
@@ -400,6 +402,10 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
     async readFormulaCells(request) {
       session(request.sessionId)
       return workbookFormulaCellsResultSchema.parse(await call('read_formula_cells', request))
+    },
+    async filterRows(request) {
+      session(request.sessionId)
+      return workbookFilterResultSchema.parse(await call('filter_rows', request))
     },
     async findCells(request) {
       session(request.sessionId)

@@ -324,6 +324,9 @@ export const nl = {
   appSavedTwoPhase: 'Opgeslagen.',
   appSaveSecondFailed:
     'De structuur is opgeslagen, maar de tweede fase (draaitabellen/tabellen/gedefinieerde namen) is mislukt: {reason}',
+  appLargeFilterApplying: 'Filter wordt op het bestand toegepast…',
+  appLargeFilterSelectValues:
+    'Wis de selectie en vink de waarden aan die u wilt behouden. De zoekfunctie doorzoekt de hele kolom.',
   appReadyInitial: 'Gereed voor een lokale, deterministische AI-opdracht.',
   appAiThinking: 'AI denkt na…',
   appAiDone: 'AI is klaar',

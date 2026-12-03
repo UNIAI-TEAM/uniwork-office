@@ -74,6 +74,7 @@ function fakeTransport(features: Partial<SheetsEngineTransport['features']> = {}
     },
     readRange: vi.fn(async () => ({ cells: [], rows: [] }) as never),
     readFormulaCells: vi.fn(async () => ({ cells: [] }) as never),
+    filterRows: vi.fn(async () => ({ ready: false })),
     readMedia: vi.fn(async () => ({ mediaType: 'image/png', base64: 'AA==' })),
     readWorkbookQueries: async () => [],
     readPivotDefinition: vi.fn(async () => ({}) as never),

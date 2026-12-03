@@ -325,6 +325,9 @@ export const ja = {
   appSaveSecondFailed:
     '構造は保存されましたが、2 段階目（ピボットテーブル/テーブル/名前付き範囲）に失敗しました：{reason}',
   // AI session / status bar
+  appLargeFilterApplying: 'ファイルにフィルターを適用しています…',
+  appLargeFilterSelectValues:
+    'すべての選択を解除し、残す値にチェックを入れてください。列全体を検索できます。',
   appReadyInitial: '準備完了 — ローカルの決定論的 AI コマンドを使用できます。',
   appAiThinking: 'AI が考えています…',
   appAiDone: 'AI が完了しました',
