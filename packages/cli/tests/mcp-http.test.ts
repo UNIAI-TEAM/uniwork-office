@@ -74,6 +74,12 @@ describe('genoffice mcp --http', () => {
     return body.url
   }
 
+  it('requires a token before configuring a non-local listener', async () => {
+    // Reserved DNS suffix: even a regression cannot expose a test listener.
+    await expect(startHttp({ port: 0, host: 'office.invalid', cwd: dir, env: {}, log: () => {}, registry }))
+      .rejects.toThrow(/non-loopback.*--token/)
+  })
+
   it('refuses every route but /health without the bearer token', async () => {
     expect((await fetch(`${handle.url}/health`)).status).toBe(200)
     expect((await fetch(`${handle.url}/files/x.docx`, { method: 'PUT', body: 'x' })).status).toBe(

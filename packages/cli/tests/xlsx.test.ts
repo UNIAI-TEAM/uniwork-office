@@ -491,6 +491,7 @@ describe('genoffice convert xlsx → csv', () => {
         ['item', 'qty', 'note'],
         ['Apple, red', 2, 'say "hi"'],
         ['Pear', 3, true],
+        ['@SUM(1)', -2, '@account'],
         ['Total', '=SUM(B2:B3)', null],
       ]),
     )
@@ -502,8 +503,11 @@ describe('genoffice convert xlsx → csv', () => {
     const text = readFileSync(join(dir, 'table.csv'), 'utf-8')
     expect(text.charCodeAt(0)).toBe(0xfeff)
     expect(text.slice(1)).toBe(
-      'item,qty,note\r\n"Apple, red",2,"say ""hi"""\r\nPear,3,TRUE\r\nTotal,5,\r\n',
+      'item,qty,note\r\n"Apple, red",2,"say ""hi"""\r\nPear,3,TRUE\r\n@SUM(1),-2,@account\r\nTotal,5,\r\n',
     )
+    const guarded = await run(['convert', xlsx, '--to', 'csv', '--neutralize-formulas', '--force'])
+    expect(guarded.code).toBe(0)
+    expect(readFileSync(join(dir, 'table.csv'), 'utf-8')).toBe(text.replace('@SUM(1)', "'@SUM(1)"))
     const missing = await run([
       'convert',
       xlsx,

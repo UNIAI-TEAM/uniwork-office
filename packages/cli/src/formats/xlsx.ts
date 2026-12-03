@@ -1,6 +1,7 @@
 import { approvedLinkSources } from '../../../../apps/sheets/src/main/external-link-sources'
 import { assertAllowed, assertLocalLinkPath, extension } from '../fs'
 import { assertPackageWithinLimits } from '../limits'
+import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
 import JSZip from 'jszip'
 import * as numfmt from 'numfmt'
 import {
@@ -12,6 +13,7 @@ import { blankXlsxBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import-xlsx
 import { columnLabel, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   assembleWithJsZip,
+  loadSafeZip,
   createBufferEntrySource,
   planCellEditsToXlsx,
   resolveWorksheetPath,
@@ -620,7 +622,7 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
 }
 
 async function hasThemePart(source: Buffer): Promise<boolean> {
-  const zip = await JSZip.loadAsync(source)
+  const zip = await loadSafeZip(source)
   return zip.file('xl/theme/theme1.xml') !== null
 }
 
@@ -671,7 +673,7 @@ function sameStyleColor(a: StyleColor | undefined, b: StyleColor | undefined): b
 
 async function storedFormats(path: string): Promise<StylesheetFormats | undefined> {
   try {
-    const zip = await JSZip.loadAsync(await readFile(path))
+    const zip = await loadSafeZip(await readFile(path))
     const xml = await zip.file('xl/styles.xml')?.async('string')
     return xml === undefined ? undefined : parseStylesheetFormats(xml)
   } catch {
@@ -861,7 +863,7 @@ export interface SheetCsv {
  * same shape the app's Export as CSV writes. Rows are produced band by band so
  * a wide, sparse used range never needs a dense grid of the whole sheet.
  */
-export async function sheetToCsv(path: string, opts: { sheet?: string }): Promise<SheetCsv> {
+export async function sheetToCsv(path: string, opts: { sheet?: string; neutralizeFormulas?: boolean }): Promise<SheetCsv> {
   return withOpenWorkbook(path, async (client, wb) => {
     const meta = pickSheet(wb, opts.sheet) as SheetMeta
     const styles = wb.styles ?? []
@@ -910,7 +912,7 @@ export async function sheetToCsv(path: string, opts: { sheet?: string }): Promis
           }
         }
         for (const row of grid) {
-          const line = row.map(csvField).join(',') + '\r\n'
+          const line = row.map((cell) => csvField(cell, opts.neutralizeFormulas)).join(',') + '\r\n'
           chars += line.length
           if (chars > MAX_CSV_CHARS) {
             throw new CliError(EXIT.conversion, 'sheet is too large to export as CSV', {
@@ -953,11 +955,6 @@ function isCalendarDatePattern(pattern: string): boolean {
   }
 }
 
-// same quoting as the app's csv-export.ts (RFC 4180: quote on comma, quote or newline)
-function csvField(text: string): string {
-  const normalized = text.replace(/\r\n|\r/g, '\n')
-  return /[",\n]/.test(normalized) ? `"${normalized.replace(/"/g, '""')}"` : normalized
-}
 
 // ── writing ────────────────────────────────────────────────────────────
 
@@ -1730,7 +1727,7 @@ async function recalcRange(
  * decompresses the worksheet parts rather than trusting a guess.
  */
 async function workbookHasFormulas(buffer: Buffer): Promise<boolean> {
-  const zip = await JSZip.loadAsync(buffer)
+  const zip = await loadSafeZip(buffer)
   for (const name of Object.keys(zip.files)) {
     if (!name.startsWith('xl/worksheets/') || !name.endsWith('.xml')) continue
     const part = zip.file(name)

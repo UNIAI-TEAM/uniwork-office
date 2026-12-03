@@ -40,7 +40,7 @@ genoffice convert report.docx --to html               # the Word editor's standa
 genoffice convert page.html --to docx                 # html2docx, same as the HTML app's Export as Word
 genoffice convert report.docx --to md                 # GFM via the markdown editor's serializer
 genoffice convert letter.doc --to docx                # Word 97–2003 .doc or .dot to a separate DOCX file
-genoffice convert book.xlsx --to csv [--sheet Data]   # one sheet, cell text as displayed, UTF-8 BOM, CRLF
+genoffice convert book.xlsx --to csv [--sheet Data] [--neutralize-formulas]   # one sheet, cell text as displayed, UTF-8 BOM, CRLF
 genoffice capabilities --json                        # whether the UniWork Office app is installed
 genoffice create --type docx --from brief.md --out brief.docx --no-generator-fields   # omit Application and AppVersion from the new file
 genoffice docs read report.docx [--range 0-9] [--html] [--full] [--comments] [--revisions] [--header-footer] [--properties] --json   # blocks (--full: whole text), comment threads, tracked changes, header/footer text, document properties
@@ -169,6 +169,7 @@ URLs the server hands out use the forwarded host and scheme; by default the
 
 `genoffice mcp --http <port> [--host <addr>] [--token <secret>]` serves the
 same tools over Streamable HTTP for clients on other machines (`src/mcp/http.ts`).
+A non-loopback listener requires a bearer token. Without one, the server only starts on loopback.
 Files travel with the calls: `PUT /files/<name>` uploads one and returns a URL,
 every path parameter also takes an http(s) URL (fetched into the session's
 scratch directory, `src/mcp/files.ts`), and a tool that writes a file returns

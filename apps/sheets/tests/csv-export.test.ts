@@ -3,9 +3,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
+import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
 import { parseCsv } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import {
-  csvField,
   csvFromDisplayRows,
   serializeActiveSheetCsv,
   withoutFormulaView,
@@ -50,6 +50,12 @@ describe('csvFromDisplayRows', () => {
         ['c', ''],
       ]),
     ).toBe('a,b\r\nc,\r\n')
+  })
+
+  it('preserves ordinary data and quotes formulas as text only on protected export', () => {
+    const rows = [['=SUM(1,2)', '-2', '@account', 'plain']]
+    expect(parseCsv(csvFromDisplayRows(rows), ',')).toEqual(rows)
+    expect(parseCsv(csvFromDisplayRows(rows, true), ',')).toEqual([["'=SUM(1,2)", '-2', '@account', 'plain']])
   })
 
   it('serializes an empty grid to an empty string', () => {

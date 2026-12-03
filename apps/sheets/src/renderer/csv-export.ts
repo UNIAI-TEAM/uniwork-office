@@ -3,6 +3,7 @@
 /// quoting, CRLF rows. The main process runs the loss warning + save dialog
 /// and writes UTF-8 with a BOM so Excel reopens it correctly.
 
+import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
 import { MAX_CSV_EXPORT_CHARS } from '../shared/ipc-channels'
 import { settleFormulas } from './formula-settle'
 import { formulaViewSheets } from './formula-view'
@@ -45,13 +46,22 @@ export interface CsvWorksheet {
   }
 }
 
-export function csvField(text: string): string {
-  const normalized = text.replace(/\r\n|\r/g, '\n')
-  return /[",\n]/.test(normalized) ? `"${normalized.replace(/"/g, '""')}"` : normalized
+/** Only explicit Export consults the preference. Save and Save As retain cell text. */
+export function csvNeutralizeFormulasEnabled(): boolean {
+  try {
+    return window.localStorage.getItem('aisheets.csv-neutralize-formulas') === '1'
+  } catch {
+    return false
+  }
 }
 
-export function csvFromDisplayRows(rows: readonly (readonly string[])[]): string {
-  return rows.map((row) => row.map(csvField).join(',') + '\r\n').join('')
+export function csvFromDisplayRows(
+  rows: readonly (readonly string[])[],
+  neutralizeFormulas = false,
+): string {
+  return rows
+    .map((row) => row.map((cell) => csvField(cell, neutralizeFormulas)).join(',') + '\r\n')
+    .join('')
 }
 
 /// Runs `read` with the sheet dropped from the formula-view set, restoring it
@@ -72,6 +82,7 @@ export function withoutFormulaView<T>(sheets: Set<string>, sheetId: string, read
 export function serializeActiveSheetCsv(
   sheet: CsvWorksheet,
   state: LazyWorkbookState | null,
+  neutralizeFormulas = false,
 ): string | 'too-large' {
   const rowCount = Math.max(sheet.getLastRow(), 0) + 1
   const columnCount = Math.max(sheet.getLastColumn(), 0) + 1
@@ -82,6 +93,7 @@ export function serializeActiveSheetCsv(
       const blockRows = Math.min(EXPORT_ROW_BLOCK, rowCount - start)
       const part = csvFromDisplayRows(
         sheet.getRange(start, 0, blockRows, columnCount).getDisplayValues(),
+        neutralizeFormulas,
       )
       length += part.length
       if (length > MAX_CSV_EXPORT_CHARS) return true
@@ -128,7 +140,11 @@ export function sheetHasFormulas(sheet: CsvWorksheet): boolean {
   return found
 }
 
-export async function handleExportCsv(ctx: CsvExportContext, targetPath?: string): Promise<void> {
+export async function handleExportCsv(
+  ctx: CsvExportContext,
+  targetPath?: string,
+  neutralizeFormulas = false,
+): Promise<void> {
   const runtime = ctx.univerRef.current
   if (!runtime || !activeCsvSheet(runtime)) return
   const state = ctx.lazyWorkbookRef.current
@@ -142,7 +158,7 @@ export async function handleExportCsv(ctx: CsvExportContext, targetPath?: string
     const active = activeCsvSheet(runtime)
     if (!active || ctx.lazyWorkbookRef.current !== state) return
     const { sheet, sheetCount } = active
-    const content = serializeActiveSheetCsv(sheet, state)
+    const content = serializeActiveSheetCsv(sheet, state, neutralizeFormulas)
     if (content === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
       return

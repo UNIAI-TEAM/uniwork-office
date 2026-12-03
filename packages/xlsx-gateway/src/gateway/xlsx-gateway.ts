@@ -2405,7 +2405,7 @@ function canonicalEntryName(raw: string): string | null {
   return name && /[/\\]$/.test(raw) ? `${name}/` : name
 }
 
-async function loadSafeZip(buffer: Buffer): Promise<JSZip> {
+export async function loadSafeZip(buffer: Uint8Array): Promise<JSZip> {
   // Metered gate first: a forged central directory must not reach JSZip.
   await assertZipInflatesWithinLimits(buffer, XLSX_ZIP_LIMITS)
   const zip = await JSZip.loadAsync(buffer, { checkCRC32: true })

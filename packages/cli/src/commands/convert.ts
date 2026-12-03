@@ -81,6 +81,10 @@ export const convertCommand: CommandDef = {
     { name: 'force', description: 'overwrite an existing output file' },
     { name: 'password', value: 'pw', description: 'password for an encrypted PDF' },
     {
+      name: 'neutralize-formulas',
+      description: 'xlsx to CSV: export formula-like text with a leading apostrophe',
+    },
+    {
       name: 'sheet',
       value: 'name',
       description: 'xlsx→csv: worksheet to export (default: the active one)',
@@ -232,7 +236,10 @@ async function run(
     return { bytes: await csvToXlsx(readInput(input), sheet), detail: { sheet } }
   }
   if (to === 'csv') {
-    const { csv, ...detail } = await sheetToCsv(input, { sheet: flagString(args, 'sheet') })
+    const { csv, ...detail } = await sheetToCsv(input, {
+      sheet: flagString(args, 'sheet'),
+      neutralizeFormulas: flagBool(args, 'neutralize-formulas'),
+    })
     // UTF-8 BOM, as the app writes it, so Excel opens the file without a wizard
     return { bytes: Buffer.from('\ufeff' + csv, 'utf-8'), detail }
   }
