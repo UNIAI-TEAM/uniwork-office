@@ -1,8 +1,7 @@
 /**
  * Main-process copy for the UniWork document dialogs (the conflict choice,
  * its discard confirmation, the copy Save As, the close prompt for changes
- * not in UniWork yet). vi and en are reviewed; every
- * other UI language falls back to en.
+ * not in UniWork yet). Dialogs without a translation fall back to English.
  */
 
 const en = {
@@ -122,14 +121,75 @@ const vi = {
   switchLostOk: 'Đã hiểu',
 } satisfies Record<Key, string>
 
-export const UNIWORK_DOC_STRINGS = { en, vi } as const
+const hu = {
+  conflictTitle: 'A dokumentum megváltozott a UniWorkben',
+  conflictMessage: 'A megnyitás óta a(z) „{title}” újabb verzióját mentették a UniWorkbe.',
+  conflictDetail:
+    'A módosításai megmaradtak ezen a számítógépen. Ha a saját verzióját menti, a másik verzió elérhető marad a dokumentum verzióelőzményeiben a UniWorkben.',
+  conflictOverwrite: 'Saját verzió mentése legújabbként',
+  conflictSaveCopy: 'Másolat mentése erre a számítógépre',
+  conflictOpenLatest: 'Saját módosítások elvetése és a legújabb verzió megnyitása',
+  conflictLater: 'Döntés később',
+  discardTitle: 'Elveti a módosításait?',
+  discardMessage:
+    'A(z) „{title}” dokumentumon végzett módosításait felváltja a UniWorkben lévő legújabb verzió.',
+  discardDetail:
+    'Ez nem vonható vissza. Ha meg szeretné tartani a módosításait, előbb mentsen másolatot erre a számítógépre.',
+  discardConfirm: 'Elvetés és a legújabb verzió megnyitása',
+  discardCancel: 'Mégse',
+  copyDialogTitle: 'Másolat mentése erre a számítógépre',
+  copySuffix: '(saját másolat)',
+  copyMyVersion: '(saját verzió)',
+  viewVersionSuffix: '{version}. verzió, csak olvasható',
+  openLatestFailed: 'Nem sikerült megnyitni a legújabb verziót. Az Ön példánya nem változott.',
+  copyFailed: 'Ide nem sikerült másolatot menteni. Válasszon másik mappát, és próbálja újra.',
+  closeMessage: 'A módosítások még nincsenek mentve a UniWorkbe.',
+  closeDetail:
+    'A módosítások ezen a számítógépen maradnak. A mentéshez nyissa meg újra a dokumentumot.',
+  closeSave: 'Mentés a UniWorkbe',
+  closeAnyway: 'Bezárás így is',
+  closeCancel: 'Mégse',
+  closeResolve: 'Ütközés feloldása…',
+  closeConflictDetail:
+    'A dokumentum a megnyitás óta megváltozott a UniWorkben. Oldja fel az ütközést a saját verziója mentéséhez, vagy zárja be a dokumentumot, és őrizze meg a saját példányát ezen a számítógépen.',
+  closeBlockedNotFound:
+    'A dokumentum nem található a UniWorkben, ezért a módosításai nem menthetők oda. Ezen a számítógépen megmaradnak.',
+  closeBlockedDeleted:
+    'A dokumentumot törölték a UniWorkben, ezért a módosításai nem menthetők oda. Ezen a számítógépen megmaradnak.',
+  closeBlockedOther:
+    'A UniWork jelenleg nem fogadja ezt a dokumentumot, így a módosítások nem menthetők oda. Ezen a számítógépen megmaradnak.',
+  connectTitle: 'Csatlakozás a UniWorkhöz',
+  connectMessage: 'Csatlakoztatja a UniWork Office-t ehhez a kiszolgálóhoz: {title}?',
+  connectDetail:
+    'Azon a kiszolgálón újra be kell jelentkeznie. A számítógépen lévő dokumentumok itt maradnak.',
+  connectYes: 'Csatlakozás',
+  connectNo: 'Mégse',
+  uploadPickTitle: 'Feltöltendő fájl kiválasztása',
+  uploadPickDocuments: 'Dokumentumok',
+  uploadPickFolderTitle: 'Feltöltendő mappa kiválasztása',
+  uploadPickFilesTitle: 'Feltöltendő fájlok kiválasztása',
+  signOutTitle: 'Kijelentkezik a UniWorkből?',
+  signOutBody:
+    'Nem mentett módosításokat tartalmazó vagy mentésre váró dokumentumok száma: {count}. Ezek zárolva maradnak ezen a számítógépen, és csak az Ön fiókjával nyithatók meg újra.',
+  signOutKeystore:
+    'A számítógép kulcstárolója zárolva van, ezért a nem mentett módosítások csak a nyitott ablakokban vannak meg. Ha most kijelentkezik, ezek elvesznek; a már titkosítva tárolt adatok megmaradnak. A módosítások megtartásához először oldja fel a számítógép zárolását.',
+  signOutGo: 'Kijelentkezés',
+  signOutBack: 'Vissza',
+  switchLostTitle: 'Az előző fiók egyes nem mentett módosításai elvesztek',
+  switchLostBody:
+    'Másik fiókkal jelentkeztek be ezen a számítógépen, ezért az előző fiók zárolva van. Ennyi dokumentum nem mentett módosításait nem sikerült megőrizni: {count}. Minden más az előző fiókhoz zárolva marad ezen a számítógépen.',
+  switchLostOk: 'Rendben',
+} satisfies Record<Key, string>
+
+export const UNIWORK_DOC_STRINGS = { en, vi, hu } as const
 
 export function tUniworkDocs(
   lang: string,
   key: Key,
   params: { title?: string; count?: number; version?: number } = {},
 ): string {
-  const table: Record<Key, string> = lang === 'vi' ? vi : en
+  const table: Record<Key, string> =
+    UNIWORK_DOC_STRINGS[lang === 'hu' || lang === 'vi' ? lang : 'en']
   return table[key]
     .replace('{title}', params.title ?? '')
     .replace('{count}', String(params.count ?? 0))

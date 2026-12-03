@@ -1687,7 +1687,7 @@ export async function startUniworkDocumentsStub(
   }
 
   const base = await startUniworkAuthStub({
-    extend: async (ctx) => (await documentsRoute(ctx)) || workRoute(ctx, STUB_WORKSPACE.id),
+    extend: async (ctx) => (await documentsRoute(ctx)) || workRoute(ctx),
   })
 
   const need = (documentId: string): StubDocument => {

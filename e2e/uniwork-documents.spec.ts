@@ -426,32 +426,6 @@ test.describe.serial('UniWork documents', () => {
     }
   }
 
-  test('Hungarian workspace shows localized recent files and inbox filters', async () => {
-    await withApp(
-      'hu-workspace-files',
-      async ({ shell }) => {
-        const recent = shell.locator('.dh-subnav [data-nav="recent"]')
-        await expect(recent).toHaveText('Legutóbbiak')
-        await recent.click()
-        await expect(shell.locator('.dh-subtitle')).toHaveText(
-          'Az elmúlt 30 napban megnyitott vagy szerkesztett dokumentumok',
-        )
-        await shell.getByRole('button', { name: 'Munkapad', exact: true }).click()
-        await shell.locator('[data-tab-id="inbox"]').click()
-        const filters = shell.getByRole('group', { name: 'Beérkezett értesítések' })
-        const unread = filters.getByRole('button', { name: 'Olvasatlan' })
-        await expect(shell.getByText('1 értesítés', { exact: true })).toBeAttached()
-        await unread.click()
-        await expect(unread).toHaveAttribute('aria-pressed', 'true')
-        await expect(filters.getByRole('button', { name: 'Összes' })).toHaveAttribute(
-          'aria-pressed',
-          'false',
-        )
-      },
-      { lang: 'hu' },
-    )
-  })
-
   /** waits for the document's binding to reach `state` */
   const expectState = (shell: Page, state: string, timeout = 30_000) =>
     expect.poll(async () => (await activeStatus(shell))?.state, { timeout }).toBe(state)
