@@ -1,5 +1,6 @@
+import { uniquePathIn } from '@genoffice/electron-utils/default-save-dir'
 import { existsSync, realpathSync } from 'node:fs'
-import { basename, extname, isAbsolute, join } from 'node:path'
+import { basename, extname, isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { createFileViaCli, readDocxTextViaCli, runFileCommand } from '../headless-cli'
 import type { McpToolDefinition } from '../mcp-server'
@@ -81,15 +82,6 @@ export function sanitizeFileBase(title: string): string {
     .replace(/^\.+|\.+$/g, '')
     .trim()
   return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned : 'Untitled'
-}
-
-/** first free path for fileName inside dir: name.docx, name-2.docx, … */
-export function uniquePathIn(dir: string, fileName: string): string {
-  const ext = extname(fileName)
-  const base = fileName.slice(0, fileName.length - ext.length)
-  let candidate = join(dir, fileName)
-  for (let i = 2; existsSync(candidate); i++) candidate = join(dir, `${base}-${i}${ext}`)
-  return candidate
 }
 
 /**

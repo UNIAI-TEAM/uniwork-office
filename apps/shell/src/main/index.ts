@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { readFile as readFileAsync } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import {
   BrowserWindow,
   Menu,
@@ -96,6 +96,7 @@ import {
   settingsMenuItem,
   toggleDevToolsItem,
   installRendererProtocol,
+  uniquePathIn,
 } from '@genoffice/electron-utils'
 import {
   readAppSettings,
@@ -223,7 +224,6 @@ import {
   setSessionPathResolver,
   setUniworkAiHost,
   defaultSaveDir,
-  uniquePathIn,
   authorizeMcpDocWrite,
   recoveryCopyMtime as docsRecoveryCopyMtime,
 } from '../../../docs/src/main/docs-main'
@@ -5670,8 +5670,13 @@ function registerHomeIpc(): void {
     removeStarredFiles(stringPaths(paths))
   })
 
-  guardedIpc.handle(HOME_CHANNELS.revealPath, (_event, path: unknown) => {
-    if (typeof path === 'string' && existsSync(path)) shell.showItemInFolder(path)
+  guardedIpc.handle(HOME_CHANNELS.revealPath, (event, path: unknown) => {
+    if (typeof path !== 'string' || !isAbsolute(path) || isUniworkBoundPath(path)) return
+    if (
+      (uniworkDocs?.mayRevealDownload(event.sender, path) || isUserVisibleFile(path, fileTargetSources())) &&
+      existsSync(path)
+    )
+      shell.showItemInFolder(path)
   })
 
   guardedIpc.handle(HOME_CHANNELS.listDrafts, () =>
@@ -5768,7 +5773,7 @@ function registerHomeIpc(): void {
       if (uniworkDocs?.service.sourceViews.has(path)) return { ok: false, error: tm('errBadArgs') }
       // Validate the raw name before trimming: trimming first would
       // silently turn "report " into "report" and make the
-      // trailing-space gate in isValidRenameName unreachable. Reject
+      // trailing-space gate in isValidFileName unreachable. Reject
       // with the localized gate instead of renaming to a different
       // name than requested.
       if (!isValidRawRenameName(newName)) return { ok: false, error: tm('errBadName') }

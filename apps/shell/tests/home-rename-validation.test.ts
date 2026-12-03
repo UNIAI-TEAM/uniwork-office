@@ -1,3 +1,4 @@
+import { isValidFileName } from '@genoffice/electron-utils/default-save-dir'
 import { existsSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,18 +7,17 @@ import { describe, expect, it } from 'vitest'
 import {
   isSameFile,
   isValidRawRenameName,
-  isValidRenameName,
   pdfSaveAsTarget,
 } from '../src/main/rename-validation'
 
 describe('home rename validation', () => {
   it('rejects every Windows-illegal name character with the localized gate', () => {
     for (const bad of ['\\', '/', ':', '*', '?', '"', '<', '>', '|', 'a\0b', 'a\x01b']) {
-      expect(isValidRenameName(`report${bad}.pdf`)).toBe(false)
+      expect(isValidFileName(`report${bad}.pdf`)).toBe(false)
     }
-    expect(isValidRenameName('')).toBe(false)
-    expect(isValidRenameName('quarterly report (final).pdf')).toBe(true)
-    expect(isValidRenameName('ski⛷report.pdf')).toBe(true)
+    expect(isValidFileName('')).toBe(false)
+    expect(isValidFileName('quarterly report (final).pdf')).toBe(true)
+    expect(isValidFileName('ski⛷report.pdf')).toBe(true)
   })
 
   it('treats only the same inode as the same file', () => {
@@ -64,15 +64,15 @@ describe('home rename validation', () => {
       'LPT1',
       'lpt9.xlsx',
     ]) {
-      expect(isValidRenameName(bad)).toBe(false)
+      expect(isValidFileName(bad)).toBe(false)
     }
-    expect(isValidRenameName('report.')).toBe(false)
-    expect(isValidRenameName('report ')).toBe(false)
-    expect(isValidRenameName('.')).toBe(false)
-    expect(isValidRenameName('a'.repeat(256))).toBe(false)
-    expect(isValidRenameName('com10.pdf')).toBe(true)
-    expect(isValidRenameName('my CON file.pdf')).toBe(true)
-    expect(isValidRenameName('a'.repeat(255))).toBe(true)
+    expect(isValidFileName('report.')).toBe(false)
+    expect(isValidFileName('report ')).toBe(false)
+    expect(isValidFileName('.')).toBe(false)
+    expect(isValidFileName('a'.repeat(256))).toBe(false)
+    expect(isValidFileName('com10.pdf')).toBe(true)
+    expect(isValidFileName('my CON file.pdf')).toBe(true)
+    expect(isValidFileName('a'.repeat(255))).toBe(true)
   })
 
   it('rejects raw names with surrounding whitespace instead of silently trimming', () => {

@@ -58,6 +58,7 @@ import {
   appMenuTemplate,
   buildPrintableHtml,
   configuredDefaultSaveDir,
+  uniquePathIn,
   contextMenuLabels,
   convertedDocumentFor,
   fetchRemoteImage,
@@ -3295,16 +3296,6 @@ export function defaultSaveDir(): string {
   return configuredDefaultSaveDir(app)
 }
 
-/** first free path for fileName inside dir: name.ext, name-2.ext, name-3.ext… */
-export function uniquePathIn(dir: string, fileName: string): string {
-  const dot = fileName.lastIndexOf('.')
-  const base = dot > 0 ? fileName.slice(0, dot) : fileName
-  const ext = dot > 0 ? fileName.slice(dot) : ''
-  let candidate = join(dir, fileName)
-  for (let i = 2; existsSync(candidate); i++) candidate = join(dir, `${base}-${i}${ext}`)
-  return candidate
-}
-
 /**
  * An encrypted file the window holds no password for does not become a
  * document yet: loadDocx hands back a password marker with no side effects and
@@ -5141,6 +5132,7 @@ export function registerDocsIpc(): void {
       // into the default folder
       if (uniworkRefusesExport(event.sender.id)) return { ok: false }
       const filePath = uniquePathIn(defaultSaveDir(), defaultName)
+      if (!/\.docx$/i.test(filePath)) throw new Error('Expected a .docx file name')
       const passwordState = snapshotDocPassword(event.sender.id, null)
       const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
       const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain

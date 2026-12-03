@@ -5,7 +5,32 @@
 /// Every editor main module resolves through here so they all honor the same
 /// setting.
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
+
+// eslint-disable-next-line no-control-regex -- Windows forbids C0 controls in file names.
+const illegalNameChars = /[\\/:*?"<>|\u0000-\u001f]/
+const reservedBase = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i
+
+export function isValidFileName(name: string): boolean {
+  return (
+    name.length > 0 &&
+    name.length <= 255 &&
+    !illegalNameChars.test(name) &&
+    !/[. ]$/.test(name) &&
+    !reservedBase.test(name)
+  )
+}
+
+/** A suggestion names a file inside dir; only a separate user selection can choose its folder. */
+export function uniquePathIn(dir: string, suggestion: string): string {
+  const name = suggestion.split(/[\\/]/).pop() ?? ''
+  if (!isValidFileName(name)) throw new Error('Invalid file name')
+  const ext = extname(name)
+  const base = name.slice(0, name.length - ext.length)
+  let candidate = join(dir, name)
+  for (let i = 2; existsSync(candidate); i++) candidate = join(dir, `${base}-${i}${ext}`)
+  return candidate
+}
 
 /** the subset of Electron's `app` needed here (kept structural: this package has no Electron dependency) */
 export interface PathProvider {

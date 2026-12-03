@@ -27,10 +27,9 @@ import type {
   RecentEntry,
   RenameResult,
 } from '../shared/home-api'
-import { isValidRenameName } from './rename-validation'
 import { PerFolderWatch } from './per-folder-watch'
 import { statPathEntries } from './recent-files'
-import { mkdirDirs } from '@genoffice/electron-utils/default-save-dir'
+import { isValidFileName, mkdirDirs } from '@genoffice/electron-utils/default-save-dir'
 
 /** files the home tree shows; mirrors the shell's open-dialog filter */
 export const TREE_FILE_EXTENSIONS: ReadonlySet<string> = new Set([
@@ -199,7 +198,7 @@ export interface FolderErrors {
 
 export function createFolder(parent: string, name: string, errors: FolderErrors): RenameResult {
   const trimmed = name.trim()
-  if (!isValidRenameName(trimmed)) return { ok: false, error: errors.badName }
+  if (!isValidFileName(trimmed)) return { ok: false, error: errors.badName }
   if (!existsSync(parent)) return { ok: false, error: errors.missing }
   const target = join(parent, trimmed)
   if (existsSync(target)) return { ok: false, error: errors.exists }
@@ -388,7 +387,7 @@ export function movePathsInto(
 
 export function renameFolder(dir: string, newName: string, errors: FolderErrors): RenameResult {
   const name = newName.trim()
-  if (!isValidRenameName(name)) return { ok: false, error: errors.badName }
+  if (!isValidFileName(name)) return { ok: false, error: errors.badName }
   if (!existsSync(dir)) return { ok: false, error: errors.missing }
   const target = join(dirname(dir), name)
   if (target === dir) return { ok: true, path: dir }

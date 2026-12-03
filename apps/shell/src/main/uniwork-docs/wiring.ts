@@ -40,7 +40,7 @@ import {
 } from '../../shared/home-api'
 import { SOURCE_VIEW_CHANNELS } from '../../shared/source-view'
 import type { BatchUploadProgress } from '../../shared/folder-upload-api'
-import { ZIP_DOWNLOAD_CHANNELS, type ZipDownloadProgress } from '../../shared/zip-download-api'
+import { ZIP_DOWNLOAD_CHANNELS } from '../../shared/zip-download-api'
 import { createZipDownloadClient } from './zip-download/client'
 import { createZipDownloadService } from './zip-download/service'
 import { createFolderUploadService } from './folder-upload/service'
@@ -443,14 +443,6 @@ async function pickZipPath(wiring: UniworkDocsWiring, defaultName: string): Prom
   return picked.canceled || !picked.filePath ? null : picked.filePath
 }
 
-/** progress of a zip download goes to the window that started it, and to no other */
-function zipProgressSink(sender: unknown): (event: ZipDownloadProgress) => void {
-  const starter = sender as WebContents | undefined
-  return (event) => {
-    if (starter && !starter.isDestroyed()) starter.send(ZIP_DOWNLOAD_CHANNELS.progress, event)
-  }
-}
-
 function conflictUi(wiring: UniworkDocsWiring): ConflictUi {
   const t = (key: Parameters<typeof tUniworkDocs>[1], title?: string) =>
     tUniworkDocs(wiring.lang(), key, { title })
@@ -528,6 +520,7 @@ export interface UniworkDocsHandle {
   capabilityRead(orgId: string): Promise<CapabilityRead>
   /** G5-05u: the offline library (S3 tab, the tab menu's pin/unpin, S11 refusals) */
   offline: OfflineLibraryApi
+  mayRevealDownload(sender: WebContents, path: string): boolean
   /** UNI-2068: quit - ends the zip downloads in flight and removes their temp files synchronously */
   disposeZipDownloads(): void
 }
@@ -1199,20 +1192,38 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   ipcMain.handle(UNIWORK_DOC_CHANNELS.listSources, (_event, query: unknown) =>
     service.listSources((query ?? {}) as UniworkSourceListQuery),
   )
-  ipcMain.handle(UNIWORK_DOC_CHANNELS.downloadSource, (_event, input: unknown) =>
-    service.downloadSource((input ?? {}) as UniworkSourceDownloadInput),
-  )
-  // UNI-2068: the bulk bar's Download. `start` opens the save dialog first; the run's progress
-  // goes back to the window that asked (and only that one)
-  ipcMain.handle(ZIP_DOWNLOAD_CHANNELS.start, (event, input: unknown) =>
-    zipDownloads.start(input, zipProgressSink((event as { sender?: unknown } | null)?.sender)),
-  )
+  // A download toast may reveal its file even outside the Home roots. This is a
+  // reveal-only receipt: it never makes a download a recent or an editable file.
+  let downloads = new WeakMap<WebContents, Set<string>>()
+  const rememberDownload = (sender: WebContents | undefined, path: string | null) => {
+    if (!sender || !path || sender.isDestroyed()) return
+    const paths = downloads.get(sender) ?? new Set<string>()
+    paths.delete(path)
+    paths.add(path)
+    if (paths.size > 128) paths.delete(paths.values().next().value!)
+    downloads.set(sender, paths)
+  }
+  ipcMain.handle(UNIWORK_DOC_CHANNELS.downloadSource, async (event, input: unknown) => {
+    const result = await service.downloadSource((input ?? {}) as UniworkSourceDownloadInput)
+    if (result.ok) rememberDownload(event?.sender, result.value.path)
+    return result
+  })
+  ipcMain.handle(ZIP_DOWNLOAD_CHANNELS.start, (event, input: unknown) => {
+    const sender = event?.sender
+    return zipDownloads.start(input, (progress) => {
+      if (!sender || sender.isDestroyed()) return
+      if (progress.phase === 'done') rememberDownload(sender, progress.path)
+      sender.send(ZIP_DOWNLOAD_CHANNELS.progress, progress)
+    })
+  })
   ipcMain.handle(ZIP_DOWNLOAD_CHANNELS.cancel, (_event, runId: unknown) =>
     zipDownloads.cancel(runId),
   )
-  ipcMain.handle(ZIP_DOWNLOAD_CHANNELS.downloadFile, (_event, input: unknown) =>
-    service.downloadDocumentFile(input),
-  )
+  ipcMain.handle(ZIP_DOWNLOAD_CHANNELS.downloadFile, async (event, input: unknown) => {
+    const result = await service.downloadDocumentFile(input)
+    if (result.ok) rememberDownload(event?.sender, result.path)
+    return result
+  })
   // UNI-1993: a source row's primary action opens a view-only tab; never throws across IPC
   ipcMain.handle(SOURCE_VIEW_CHANNELS.openSource, async (_event, input: unknown) => {
     try {
@@ -1488,7 +1499,10 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   // Sign out and a sign-in as someone else close the previous account's
   // documents and delete their AI history (see account-boundary.ts)
   const boundary = new AccountBoundary({
-    abortZipDownloads: () => zipDownloads.abortAll('signed_out'),
+    abortZipDownloads: () => {
+      downloads = new WeakMap()
+      zipDownloads.abortAll('signed_out')
+    },
     root: service.store.root,
     openPaths: () => wiring.openPaths(),
     closeDocument: (path) => wiring.closePath(path),
@@ -1635,6 +1649,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     aiBinding: (path) => uniworkAiBinding(service, path),
     capabilityRead: (orgId) => runtime.capabilityRead(orgId),
     offline: offlineApi,
+    mayRevealDownload: (sender, path) => downloads.get(sender)?.has(path) ?? false,
     disposeZipDownloads: () => zipDownloads.dispose(),
     activate(startLaunch) {
       let signedIn = uniworkAccount().status().state === 'signed-in'

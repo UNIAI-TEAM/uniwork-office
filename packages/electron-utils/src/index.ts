@@ -45,6 +45,7 @@ export {
   peekDefaultSaveDir,
   readDefaultSaveDirSetting,
   resolveDefaultSaveDir,
+  uniquePathIn,
   type PathProvider,
 } from './default-save-dir'
 export {

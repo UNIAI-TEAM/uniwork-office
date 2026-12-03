@@ -189,7 +189,7 @@ describe('the zip download IPC', () => {
   })
 
   it('runs a whole download: job, stream to a temp file, rename; progress to the asker only', async () => {
-    const { call, shell, asker } = await setup()
+    const { handle, call, shell, asker } = await setup()
     dialogs.save = { canceled: false, filePath: join(dir, 'mine.zip') }
     const seen: string[] = []
     stubNetwork((url, init) => {
@@ -215,6 +215,8 @@ describe('the zip download IPC', () => {
         expect(lastProgress(asker)).toMatchObject({ phase: 'done', path: join(dir, 'mine.zip') }),
       { timeout: 8_000, interval: 10 },
     )
+    expect(handle.mayRevealDownload(asker.wc as never, join(dir, 'mine.zip'))).toBe(true)
+    expect(handle.mayRevealDownload(shell.wc as never, join(dir, 'mine.zip'))).toBe(false)
     expect(readFileSync(join(dir, 'mine.zip'))).toEqual(Buffer.from([80, 75, 3, 4]))
     expect(tmpLeft()).toEqual([])
     expect(seen[0]).toBe(

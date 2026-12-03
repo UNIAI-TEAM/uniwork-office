@@ -4,7 +4,8 @@ import { z } from 'zod'
 import type { OpenDocumentTab, TabKind } from '../../../shared/tabs-api'
 import type { McpToolDefinition } from '../mcp-server'
 import { formatFamily, familyLabel, type EditorFamily } from './formats'
-import { sanitizeFileBase, uniquePathIn } from './document-tools'
+import { uniquePathIn } from '@genoffice/electron-utils/default-save-dir'
+import { sanitizeFileBase } from './document-tools'
 
 /**
  * MCP access to the documents the *user* has open — the tab-manager's list of

@@ -73,6 +73,7 @@ import {
   appMenuTemplate,
   buildPrintableHtml,
   configuredDefaultSaveDir,
+  uniquePathIn,
   contextMenuLabels,
   installContextMenu,
   installNavigationGuard,
@@ -1624,16 +1625,6 @@ export function sanitizeGeneratedFileBase(title: string): string {
   return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned : 'Untitled'
 }
 
-/** first free path for fileName inside dir: name.ext, name-2.ext, name-3.ext… */
-export function uniquePathIn(dir: string, fileName: string): string {
-  const dot = fileName.lastIndexOf('.')
-  const base = dot > 0 ? fileName.slice(0, dot) : fileName
-  const ext = dot > 0 ? fileName.slice(dot) : ''
-  let candidate = join(dir, fileName)
-  for (let i = 2; existsSync(candidate); i++) candidate = join(dir, `${base}-${i}${ext}`)
-  return candidate
-}
-
 /** Standalone-window fallback for AI docx/pdf/md/html creation (mirrors pdf-main's
  * createStandaloneDocument): pdf renders in a hidden sandboxed window, md/html
  * write the source as-is; docx needs the Docs app and is refused. */
@@ -1712,6 +1703,8 @@ interface SheetsTabSession {
   readonly saveTransfers: SaveEditsTransferStore
   /** Local sources chosen for the displayed managed workbook; cleared on document changes. */
   readonly pickedLinkSources: Set<string>
+  /** One Save As dialog result for the workbook being exported. */
+  csvSaveAs?: { sessionId: string; path: string }
 }
 
 /** per-tab session state, keyed by webContents.id — replaces the old single-window closures
@@ -3734,6 +3727,13 @@ export function registerSheetsIpc(): void {
     // G5-03a: a locked document exports nothing
     if (tabHoldsLockedDocument(entry)) return { canceled: true }
     const request = workbookExportCsvRequestSchema.parse(input)
+    const sessionId = entry.displayedSessionId
+    const grant = entry.csvSaveAs
+    delete entry.csvSaveAs
+    let pickedPath =
+      grant && grant.sessionId === sessionId && grant.path === request.targetPath
+        ? grant.path
+        : undefined
     const parent = dialogParent(event)
     if (request.hasFormulas) {
       // Excel's CSV warning flow: offer keeping the formulas via .xlsx first.
@@ -3752,7 +3752,6 @@ export function registerSheetsIpc(): void {
       if (response === 0) return { canceled: true, saveAsXlsxInstead: true }
       if (response === 2) return { canceled: true }
     }
-    let pickedPath = request.targetPath
     if (pickedPath === undefined) {
       const selection = await saveFileDialog(event, {
         defaultPath: request.fileName,
@@ -3767,6 +3766,12 @@ export function registerSheetsIpc(): void {
       if (selection.canceled || !selection.filePath) return { canceled: true }
       pickedPath = selection.filePath
     }
+    if (
+      entry.displayedSessionId !== sessionId ||
+      tabHoldsLockedDocument(entry) ||
+      event.sender.isDestroyed()
+    )
+      return { canceled: true }
     const targetPath = pickedPath.toLowerCase().endsWith('.csv') ? pickedPath : `${pickedPath}.csv`
     // UTF-8 BOM so Excel decodes the reopened file correctly. Written beside
     // the destination and renamed into place: a plain writeFile creates the
@@ -3951,6 +3956,9 @@ export function registerSheetsIpc(): void {
       // A CSV pick can't ride the xlsx pipeline: hand the path back so the
       // renderer serializes the active sheet through the CSV export channel.
       if (!macroEnabled && selection.filePath.toLowerCase().endsWith('.csv')) {
+        if (entry.displayedSessionId !== request.sessionId || tabHoldsLockedDocument(entry))
+          return { canceled: true }
+        entry.csvSaveAs = { sessionId: request.sessionId, path: selection.filePath }
         return { canceled: true, csvSaveAsPath: selection.filePath }
       }
       // a typed .xls/.doc/.ppt answer is refused, never retargeted to `<name>.xls.xlsx`: the
