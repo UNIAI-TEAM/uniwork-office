@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import sys
+from functools import lru_cache
 
 
 def main():
@@ -83,17 +84,33 @@ def main():
         history = set(git("rev-list", branch).stdout.split())
         report = here / "integration-status.jsonl"
         verified = {}
+        tests_only = {}
+        @lru_cache(maxsize=None)
+        def converter_audit_current(proof, source, package):
+            paths = ["package.json", "package-lock.json", "packages/" + package, "packages/compound-file"]
+            return (git("merge-base", "--is-ancestor", source, tip, check=False).returncode == 0
+                    and git("diff", "--quiet", proof, branch, "--", *paths, check=False).returncode == 0
+                    and git("diff", "--quiet", source, tip, "--", *paths, check=False).returncode == 0)
         for line in report.read_text(encoding="utf8").splitlines():
             r = json.loads(line)
             sha, proof = r["sha"], r["evidence_commit"]
-            if (r["status"] == "Đã port trên nhánh" and sha in pending
-                    and sha not in reopened and proof in history):
+            if sha not in pending or sha in reopened or proof not in history:
+                continue
+            if r["status"] == "Đã port trên nhánh":
                 verified[sha] = proof
+            elif r["status"] == "Đã làm một phần" and r.get("remaining_tests"):
+                audit = r["remaining_tests"]
+                package, source = audit["package"], audit["upstream_at_review"]
+                if (package in ("doc2docx", "ppt2pptx") and re.fullmatch("[0-9a-f]{40}", source)
+                        and converter_audit_current(proof, source, package)):
+                    tests_only[sha] = r["note"]
         # Branch ports remain open with respect to main. Only change the work queue.
-        pending = {sha: decision for sha, decision in pending.items() if sha not in verified}
-        result.update(integration_head=branch, awaiting_merge=len(verified), carried_open=len(pending))
+        pending = {sha: decision for sha, decision in pending.items() if sha not in verified and sha not in tests_only}
+        result.update(integration_head=branch, awaiting_merge=len(verified), carried_open=len(pending) + len(tests_only),
+                      needs_review=len(pending), tests_only_remaining=len(tests_only))
         if not args.summary:
             result["branch_ports"] = verified
+            result["tests_only"] = tests_only
     if not args.summary:
         result.update(new=new, carry=pending, followup=followups)
     print(json.dumps(result, ensure_ascii=True, indent=2))

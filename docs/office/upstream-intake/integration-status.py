@@ -83,6 +83,14 @@ evidence("39e619b79","7a2311563","Đã kiểm ngày Excel trước tháng 3/1900
 evidence("799e4d960","f2b718111","Đã kiểm đọc Unicode, đo phông, luồng UniWork AI, dữ liệu hình và tháo nhóm. Electron Windows: chọn Group → Ungroup rồi lưu PPTX, không còn nhóm và bốn mép hình xoay lệch tối đa 1 px. Dùng lại bộ ghi transform để giữ tâm, kích thước và góc khi lưu. 7 ca PDF dùng phông CJK hệ thống được bỏ qua trên máy này.",complete=True)
 evidence("c57219550","25b6e5578","Đã kiểm phần trường bị xóa và bố cục trang ở 7f043b65d và 567e20149. Electron Windows: thay ảnh trong hộp văn bản bằng clipboard, mở lại DOCX xác nhận đúng byte ảnh và chỉ còn một quan hệ media; kiểm cả chọn tệp, thư viện biểu tượng dùng chung với Sheets và ảnh liên kết trong đầu trang.",complete=True)
 evidence("9e5cb0fc0","2d39002e5","Menu View của Sheets trên macOS dùng Ctrl+Cmd cho tăng, giảm, đặt lại; giữ phím Excel, AltGr và phím Home. Kiểm hai dạng menu trên macOS mô phỏng, cả ba lệnh, 142 test registry và Electron Windows với Home/Sheets. Chưa thử phím vật lý trên máy Mac.",complete=True)
+evidence("6892e1cd2","4a40b0559","Đã nối tiếng Hungary vào app và dịch đủ 45 bộ từ vựng; giữ danh mục kỹ năng của UniWork, không thêm 18 trang trợ giúp không có màn hình sử dụng. README Hungary mô tả bản UniWork. Đã đối chiếu khóa và biến nội suy; không yêu cầu test riêng cho tiếng Hungary.",complete=True)
+converter_audit_head=rev("a8855565d")
+converter_audit_upstream=rev("f16908081")
+doc_audit_shas="70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db"
+converter_packages={rev(h): "doc2docx" for h in doc_audit_shas.split()}
+converter_packages[rev("fc3c52640")]="ppt2pptx"
+evidence(converter_audit_head,doc_audit_shas,"Mã chuyển DOC và các tệp kiểm thử thông thường khớp upstream f16908081. Còn thiếu phần test trong mutation.test.ts. Đã chạy 123 ca DOC và kiểm kiểu của gói.")
+evidence(converter_audit_head,"fc3c52640","Commit chỉ thay đổi test: helper đã khớp, hostile-ppt.test.ts chưa nhập. Mã chạy PPT khớp upstream f16908081; đã chạy 22 ca PPT thông thường và kiểm kiểu của gói.")
 def fork_link(h):
     return "["+h[:9]+"](https://github.com/UNIAI-TEAM/uniwork-office/commit/"+h+")"
 items=[]
@@ -108,6 +116,8 @@ for row in selected:
     elif h in partial:state=labels[3];proof,reason=partial[h]
     else:state=labels[4];reason=row["reason"]
     items.append(dict(sha=h,group=row["group"],decision=row["decision"],subject=row["subject"],status=state,evidence_commit=proof,note=reason))
+    if state==labels[3] and h in converter_packages:
+        items[-1]["remaining_tests"]={"package":converter_packages[h],"upstream_at_review":converter_audit_upstream}
 counts=defaultdict(Counter)
 for i in items:counts[i["group"]][i["status"]]+=1
 def md(s):return s.replace("|","\\|").replace("\n"," ")
@@ -119,6 +129,7 @@ lines=["# Tiến độ tích hợp trên nhánh Office","",
 for name,c in [*counts.items(),("Tổng",sum(counts.values(),Counter()))]:
     lines.append("| "+name+" | "+" | ".join(str(c[k]) for k in labels)+" | "+str(sum(c.values()))+" |")
 lines+=["","“Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.",
+    "","[Đối chiếu 9 SHA chuyển tệp cũ](legacy-converter-review.md): mã chạy đã khớp tại các mốc ghi trong báo cáo; phần còn thiếu là test và vẫn được tính là đã làm một phần.",
     "","## Commit mới ngoài lô",""]
 followups=json.loads((directory/"reviewed-after-batch.json").read_text(encoding="utf8"))
 reviewed={r["sha"]:r["decision"] for r in followups["commits"]}
