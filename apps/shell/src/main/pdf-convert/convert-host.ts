@@ -19,6 +19,7 @@ import {
   type PdfLoadErrorCode,
 } from '../../../../../packages/pdf2docx/src/extract/pdfium'
 import type { ConvertChildPort, PdfConvertJob, PdfConvertKind } from './convert-child'
+import type { PdfConvertFormat } from '../../../../pdf/src/shared/ipc'
 
 export type { PdfConvertChildMessage, PdfConvertJob, PdfConvertKind } from './convert-child'
 
@@ -134,7 +135,7 @@ export interface PdfConvertExportResultBase {
 }
 
 export interface PdfConvertExportProgressEvent {
-  format: PdfConvertKind
+  format: PdfConvertFormat
   page: number
   total: number
   done?: boolean
@@ -146,6 +147,8 @@ export interface PdfConvertExportFlowDeps<
   TXlsx extends PdfConvertExportResultBase = PdfConvertExportResultBase & { xlsx: Uint8Array },
 > {
   kind: PdfConvertKind
+  /** User-facing target when the docx engine feeds a Markdown or HTML export. */
+  format?: PdfConvertFormat
   pdfPath: string
   senderId?: number | null
   prepareTarget: () => Promise<string | null>
@@ -225,7 +228,7 @@ export async function runPdfConvertExportFlow<
   TPptx extends PdfConvertExportResultBase,
   TXlsx extends PdfConvertExportResultBase,
 >(deps: PdfConvertExportFlowDeps<TDocx, TPptx, TXlsx>): Promise<string | null> {
-  const { kind, pdfPath } = deps
+  const { kind, pdfPath, format = kind } = deps
   const abortController = new AbortController()
   activePdfConvertController = abortController
   activePdfConvertSenderId = deps.senderId ?? null
@@ -248,7 +251,7 @@ export async function runPdfConvertExportFlow<
       sendDoneProgress: () => {
         if (progressStarted && !progressSettled) {
           progressSettled = true
-          deps.sendProgress({ format: kind, page: lastPage, total: lastTotal, done: true })
+          deps.sendProgress({ format, page: lastPage, total: lastTotal, done: true })
         }
       },
       resetProgressBar: () => {
@@ -263,7 +266,7 @@ export async function runPdfConvertExportFlow<
     if (!target || deps.isHostDestroyed?.()) return null
     deps.setProgressBar(2)
     progressStarted = true
-    deps.sendProgress({ format: kind, page: 0, total: 0 })
+    deps.sendProgress({ format, page: 0, total: 0 })
 
     const promptPassword = (retry: boolean) =>
       deps.promptPassword(retry, () => {
@@ -278,7 +281,7 @@ export async function runPdfConvertExportFlow<
       if (!deps.isHostDestroyed?.() && total > 0) {
         deps.setProgressBar(page / total)
       }
-      deps.sendProgress({ format: kind, page, total })
+      deps.sendProgress({ format, page, total })
     }
 
     if (kind === 'docx') {
@@ -324,7 +327,7 @@ export async function runPdfConvertExportFlow<
   } finally {
     if (progressStarted && !progressSettled) {
       progressSettled = true
-      deps.sendProgress({ format: kind, page: lastPage, total: lastTotal, done: true })
+      deps.sendProgress({ format, page: lastPage, total: lastTotal, done: true })
     }
     if (activePdfConvertController === abortController) {
       activePdfConvertController = null

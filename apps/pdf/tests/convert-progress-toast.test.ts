@@ -108,6 +108,20 @@ describe('PDF conversion progress toast (UNI-2167)', () => {
     })
     expect(host.querySelector('span')!.textContent).toBe('Converting to PowerPoint… page 3 / 10')
 
+    for (const [format, label] of [
+      ['md', 'Markdown'],
+      ['html', 'HTML'],
+    ] as const) {
+      await act(async () => {
+        listener!({ format, page: 0, total: 0 })
+      })
+      expect(host.querySelector('span')!.textContent).toBe(`Converting to ${label}: preparing…`)
+      await act(async () => {
+        listener!({ format, page: 2, total: 5 })
+      })
+      expect(host.querySelector('span')!.textContent).toBe(`Converting to ${label}… page 2 / 5`)
+    }
+
     await act(async () => {
       root!.unmount()
     })
@@ -207,5 +221,17 @@ describe('PDF conversion progress toast (UNI-2167)', () => {
       listener!({ format: 'docx', page: 2, total: 6 })
     })
     expect(host.querySelector('span')!.textContent).toBe('Đang chuyển đổi sang Word… trang 2 / 6')
+    await act(async () => {
+      listener!({ format: 'md', page: 1, total: 3 })
+    })
+    expect(host.querySelector('span')!.textContent).toBe(
+      'Đang chuyển đổi sang Markdown… trang 1 / 3',
+    )
+    await act(async () => {
+      listener!({ format: 'html', page: 0, total: 0 })
+    })
+    expect(host.querySelector('span')!.textContent).toBe(
+      'Đang chuyển đổi sang HTML: đang chuẩn bị…',
+    )
   })
 })

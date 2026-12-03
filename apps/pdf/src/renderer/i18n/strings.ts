@@ -1,3 +1,4 @@
+import { pdfTextExportStrings } from './strings-text-export'
 import type { Lang } from '@genoffice/i18n'
 import { formDesignStrings } from './strings-form-design'
 import { webStrings } from './strings-web'
@@ -209,6 +210,7 @@ const localizedFillFormStrings = {
 
 const fillFormStringsFor = (lang: Lang) => ({
   ...formDesignStrings[lang],
+  ...pdfTextExportStrings[lang],
   ...fillFormStrings,
   ...(localizedFillFormStrings[lang as keyof typeof localizedFillFormStrings] ?? {}),
 })

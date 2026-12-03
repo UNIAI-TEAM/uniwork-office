@@ -246,7 +246,7 @@ export interface SavedSignature {
   data: SignatureData
 }
 
-export type PdfConvertFormat = 'docx' | 'xlsx' | 'pptx'
+export type PdfConvertFormat = 'docx' | 'xlsx' | 'pptx' | 'md' | 'html'
 
 /** Progress push from the shell's local PDF -> Office conversion (UNI-2167) */
 export interface PdfConvertProgressEvent {

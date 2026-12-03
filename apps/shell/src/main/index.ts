@@ -309,7 +309,9 @@ import {
   setPdfRedactionSavedHook,
   setPdfSaveAsInFlight,
 } from '../../../pdf/src/main/pdf-main'
-import { PDF_CHANNELS } from '../../../pdf/src/shared/ipc'
+import { PDF_CHANNELS, type PdfConvertFormat } from '../../../pdf/src/shared/ipc'
+import { pdfTextExportStrings } from '../../../pdf/src/renderer/i18n/strings-text-export'
+import { exportPdfDocxAsText, pdfConvertTarget } from './pdf-convert/text-export'
 import {
   cancelActivePdfConvert,
   formatPdfConvertErrorDetail,
@@ -427,7 +429,9 @@ import {
   createLegacyOpener,
   createWorkerOdfFallbackEngine,
   convertOdsWithSidecar,
+  legacyProgressDetailKey,
 } from './legacy-open'
+import { createLegacyImportPrefs, registerLegacyImportSettings } from './legacy-import-prefs'
 import { createLegacyProgress } from './legacy-progress'
 import type { CloudLegacyConvertInput } from './uniwork-docs/legacy-cloud-open'
 import { tLegacyOpen } from './legacy-open-strings'
@@ -3535,6 +3539,11 @@ const tMain = createI18n({
 
 const tm = (key: Parameters<typeof tMain>[1], params?: Parameters<typeof tMain>[2]) =>
   tMain(currentLang(), key, params)
+const translatePdfExport = createI18n(pdfTextExportStrings)
+const tPdfExport = (
+  key: Parameters<typeof translatePdfExport>[1],
+  params?: Parameters<typeof translatePdfExport>[2],
+) => translatePdfExport(currentLang(), key, params)
 const tmTab = (key: TabMenuStringKey): string =>
   key === 'menuOpenInNewWindow' || key === 'menuClose' ? tm(key) : tTabMenu(currentLang(), key)
 
@@ -4868,7 +4877,21 @@ const beginLegacyProgress = createLegacyProgress({
 })
 
 const importWorker = createWorkerOdfFallbackEngine()
+const legacyImportPrefs = createLegacyImportPrefs({
+  settingsPath: APP_SETTINGS_PATH,
+  showMessageBox: (options) => shellWindow && !shellWindow.isDestroyed()
+    ? dialog.showMessageBox(shellWindow, options)
+    : dialog.showMessageBox(options),
+  labels: (path) => ({
+    message: basename(path),
+    detail: tLegacyOpen(currentLang(), legacyProgressDetailKey(path)),
+    convert: tLegacyOpen(currentLang(), 'legacyImportConvert'),
+    cancel: tm('btnCancel'),
+    skip: `${tLegacyOpen(currentLang(), 'legacyImportSkipConfirm')} (${extname(path).toLowerCase()})`,
+  }),
+})
 const legacyOpener = createLegacyOpener({
+  confirmImport: legacyImportPrefs.confirm,
   convert: (path, options) => convertLegacyFile(path, { ...options, binaryFallback: importWorker.convertOfficeBinary }),
   importRoot: () => join(app.getPath('temp'), 'genoffice-imports'),
   openConverted: (doc) => {
@@ -5985,6 +6008,7 @@ function registerHomeIpc(): void {
   guardedIpc.handle(HOME_CHANNELS.getRestoreLastSession, () =>
     restoreLastSessionEnabled(readAppSettings(APP_SETTINGS_PATH())),
   )
+  registerLegacyImportSettings(guardedIpc, legacyImportPrefs)
   guardedIpc.handle(HOME_CHANNELS.setRestoreLastSession, (_event, on: unknown) => {
     if (typeof on !== 'boolean') return
     if (!on) finishRestore?.()
@@ -6867,6 +6891,14 @@ function buildPdfMenu(): void {
           label: tm('menuExportXlsx'),
           click: () => void exportPdfAsXlsxLocal(),
         },
+        {
+          label: tPdfExport('convertToMarkdown'),
+          click: () => void exportPdfAsDocxLocal('md'),
+        },
+        {
+          label: tPdfExport('convertToHtml'),
+          click: () => void exportPdfAsDocxLocal('html'),
+        },
         { type: 'separator' },
         {
           label: tm('menuPrint'),
@@ -7175,8 +7207,14 @@ let exportingPdfDocx = false
 /** a Desk tool run is in flight (picker to last write); PDF → Office also takes exportingPdfDocx */
 let deskToolRunning = false
 
-type PdfOfficeKind = 'docx' | 'pptx' | 'xlsx'
+type PdfOfficeKind = PdfConvertFormat
 type MainKey = Parameters<typeof tm>[0]
+
+function pdfExportSourceLocked(path: string): boolean {
+  return (
+    refuseLockedOpenPath(uniworkDocs?.service, path) || uniworkDocs?.service.isLocked(path) === true
+  )
+}
 
 /** per-format copy for the shared PDF → Office flow */
 const PDF_OFFICE_COPY: Record<PdfOfficeKind, { filter: MainKey; busy: MainKey; failed: MainKey }> =
@@ -7184,12 +7222,16 @@ const PDF_OFFICE_COPY: Record<PdfOfficeKind, { filter: MainKey; busy: MainKey; f
     docx: { filter: 'filterWord', busy: 'pdfDocxBusyMsg', failed: 'pdfDocxFailedMsg' },
     pptx: { filter: 'filterPpt', busy: 'pdfPptxBusyMsg', failed: 'pdfPptxFailedMsg' },
     xlsx: { filter: 'filterExcel', busy: 'pdfXlsxBusyMsg', failed: 'pdfXlsxFailedMsg' },
+    md: { filter: 'filterMarkdown', busy: 'pdfDocxBusyMsg', failed: 'pdfDocxFailedMsg' },
+    html: { filter: 'filterHtml', busy: 'pdfDocxBusyMsg', failed: 'pdfDocxFailedMsg' },
   }
 
 /** the editor tab already showing `path` in the format a conversion writes */
 function officeTabByPath(kind: PdfOfficeKind, path: string): string | undefined {
   if (kind === 'docx') return tabManager?.findDocsTabByPath(path)
   if (kind === 'pptx') return tabManager?.findSlidesTabByPath(path)
+  if (kind === 'md') return tabManager?.findMarkdownTabByPath(path)
+  if (kind === 'html') return tabManager?.findHtmlTabByPath(path)
   return tabManager?.findSheetsTabByPath(path)
 }
 
@@ -7210,14 +7252,25 @@ async function convertPdfToOffice(
   progressSender?: WebContents,
 ): Promise<string | null> {
   const copy = PDF_OFFICE_COPY[kind]
+  const textFormat = kind === 'md' || kind === 'html'
+  if (pdfExportSourceLocked(pdfPath)) return null
   if (exportingPdfDocx) {
     void dialog.showMessageBox(host, { type: 'info', message: tm(copy.busy) })
     return null
   }
   exportingPdfDocx = true
   try {
+    const verifyDestination = (target: string): void => {
+      if (
+        pdfExportSourceLocked(pdfPath) ||
+        !pdfConvertTarget({ canceled: false, filePath: target }, pdfPath, kind, isUniworkBoundPath)
+      ) {
+        throw new Error(tm('errBadArgs'))
+      }
+    }
     return await runPdfConvertExportFlow({
-      kind,
+      kind: textFormat ? 'docx' : kind,
+      format: kind,
       pdfPath,
       senderId: progressSender?.id ?? null,
       isHostDestroyed: () => host.isDestroyed(),
@@ -7229,12 +7282,13 @@ async function convertPdfToOffice(
       },
       closePasswordDialog: () => closePdfPasswordDialog(),
       prepareTarget: async () => {
+        if (pdfExportSourceLocked(pdfPath)) return null
         const picked = await showSaveDialogWithMemory(dialog, host, {
           defaultPath: pdfPath.replace(/\.pdf$/i, `.${kind}`),
           filters: [{ name: tm(copy.filter), extensions: [kind] }],
         })
-        if (picked.canceled || !picked.filePath) return null
-        const target = picked.filePath
+        const target = pdfConvertTarget(picked, pdfPath, kind, isUniworkBoundPath)
+        if (!target) return null
         // If the destination is already open in an editor tab, close it first (its
         // normal unsaved-changes guard applies) so the converted file opens fresh
         // instead of leaving a stale tab whose next save would clobber the result.
@@ -7275,12 +7329,26 @@ async function convertPdfToOffice(
       convertPptx: convertPdfFileToPptxLocalWithPrompt,
       convertXlsx: convertPdfFileToXlsxLocalWithPrompt,
       writeDocx: async (target, result) => {
-        await atomicWriteFile(target, result.docx)
+        verifyDestination(target)
+        if (kind === 'md' || kind === 'html') {
+          await exportPdfDocxAsText(
+            result.docx,
+            target,
+            kind,
+            basename(pdfPath),
+            exportDocsHeadless,
+            () => verifyDestination(target),
+          )
+        } else {
+          await atomicWriteFile(target, result.docx)
+        }
       },
       writePptx: async (target, result) => {
+        verifyDestination(target)
         await atomicWriteFile(target, result.pptx)
       },
       writeXlsx: async (target, result) => {
+        verifyDestination(target)
         await atomicWriteFile(target, result.xlsx)
       },
       showDocxNotice: async (result) => {
@@ -7292,28 +7360,40 @@ async function convertPdfToOffice(
         const imagePages = result.pageResults
           .filter((r) => r.status !== 'ok' && r.status !== 'ocr')
           .map((r) => r.page)
-        if (result.scannedDocument) {
+        // Markdown loses image-fallback pages; a mostly scanned document may
+        // still contain usable reconstructed or OCR text.
+        const imagesLost = kind === 'md'
+        const nothingLeft = imagesLost
+          ? result.pageResults.every((r) => r.status === 'scanned')
+          : result.scannedDocument
+        const missingMessage = imagesLost
+          ? tPdfExport('pdfMdLocalMissingMsg')
+          : tm('pdfDocxLocalDegradedMsg')
+        const missingDetail = imagesLost
+          ? tPdfExport('pdfMdLocalDroppedDetail', { pages: imagePages.join(', ') })
+          : tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') })
+        if (nothingLeft) {
           await dialog.showMessageBox(host, {
             type: 'info',
-            message: tm('pdfDocxLocalScannedMsg'),
-            detail: tm('pdfDocxLocalScannedDetail'),
+            message: imagesLost ? tPdfExport('pdfMdLocalMissingMsg') : tm('pdfDocxLocalScannedMsg'),
+            detail: imagesLost
+              ? tPdfExport('pdfMdLocalScannedDetail')
+              : tm('pdfDocxLocalScannedDetail'),
           })
         } else if (imagePages.length > 0 && ocrPages.length > 0) {
           // mixed documents surface BOTH facts in one dialog: which pages shipped
           // as images and which carry machine-read text the user should proofread
           await dialog.showMessageBox(host, {
             type: 'info',
-            message: tm('pdfDocxLocalDegradedMsg'),
+            message: missingMessage,
             detail:
-              tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }) +
-              '\n\n' +
-              tm('pdfDocxLocalOcrDetail', { pages: ocrPages.join(', ') }),
+              missingDetail + '\n\n' + tm('pdfDocxLocalOcrDetail', { pages: ocrPages.join(', ') }),
           })
         } else if (imagePages.length > 0) {
           await dialog.showMessageBox(host, {
             type: 'info',
-            message: tm('pdfDocxLocalDegradedMsg'),
-            detail: tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }),
+            message: missingMessage,
+            detail: missingDetail,
           })
         } else if (ocrPages.length > 0) {
           await dialog.showMessageBox(host, {
@@ -7370,7 +7450,11 @@ async function convertPdfToOffice(
           corrupt: tm('pdfDocxLocalCorruptDetail'),
           crashed: tm('pdfDocxLocalCrashedDetail'),
         })
-        void dialog.showMessageBox(host, { type: 'error', message: tm(copy.failed), detail })
+        void dialog.showMessageBox(host, {
+          type: 'error',
+          message: textFormat ? tPdfExport('pdfConvertFailedMsg') : tm(copy.failed),
+          detail,
+        })
       },
     })
   } finally {
@@ -7386,6 +7470,7 @@ async function exportActivePdfAsOffice(kind: PdfOfficeKind): Promise<void> {
   const tab = activePdfTarget()
   const host = pdfHostWindow(tab)
   if (!tab?.filePath || !host) return
+  if (pdfExportSourceLocked(tab.filePath)) return
   // shared with the Desk, so the PDF tab menu and a Desk tool never overlap
   if (exportingPdfDocx || deskToolRunning) {
     void dialog.showMessageBox(host, { type: 'info', message: tm(PDF_OFFICE_COPY[kind].busy) })
@@ -7404,8 +7489,8 @@ async function exportActivePdfAsOffice(kind: PdfOfficeKind): Promise<void> {
   if (out) openDocumentPath(out)
 }
 
-function exportPdfAsDocxLocal(): Promise<void> {
-  return exportActivePdfAsOffice('docx')
+function exportPdfAsDocxLocal(format: 'docx' | 'md' | 'html' = 'docx'): Promise<void> {
+  return exportActivePdfAsOffice(format)
 }
 
 function exportPdfAsPptxLocal(): Promise<void> {
@@ -7421,7 +7506,7 @@ function exportPdfAsXlsxLocal(): Promise<void> {
 ipcMain.handle(PDF_CHANNELS.convertOffice, async (e, format: unknown) => {
   // only the active pdf tab may trigger a conversion (its file is the source)
   if (activePdfTarget()?.webContents.id !== e.sender.id) return
-  if (format === 'docx') await exportPdfAsDocxLocal()
+  if (format === 'docx' || format === 'md' || format === 'html') await exportPdfAsDocxLocal(format)
   else if (format === 'xlsx') await exportPdfAsXlsxLocal()
   else if (format === 'pptx') await exportPdfAsPptxLocal()
 })

@@ -13,7 +13,7 @@ import { createCapabilityReader } from '@genoffice/ui/capabilities'
  * | imageGeneration  | the AI tool generate_image (also needs a live way to generate)         |
  * | autoSave         | the 30 s / blur autosave timer (no autosave on the web, CONTRACT C10)   |
  * | autoRename       | content-derived rename after the first save                             |
- * | convertOffice    | PDF -> Word / Excel / PowerPoint (web: the entry stays, its menu says   |
+ * | convertOffice    | PDF -> Office / Markdown / HTML (web: the entry stays, its menu says   |
  * |                  | "use the app")                                                          |
  * | ocr              | the OCR text layer of scanned pages (web: a "use the app" notice)       |
  * | pdfTextEdit      | edit text / insert text (pdfium + fonts)                                |

@@ -8979,6 +8979,12 @@ export default function App() {
                           <button onClick={() => void convertTo('pptx')}>
                             {t('convertToPpt')}
                           </button>
+                          <button onClick={() => void convertTo('md')}>
+                            {t('convertToMarkdown')}
+                          </button>
+                          <button onClick={() => void convertTo('html')}>
+                            {t('convertToHtml')}
+                          </button>
                         </div>
                       ) : (
                         // the web build has no converter: say so and offer the app instead of
