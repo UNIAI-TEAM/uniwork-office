@@ -1,5 +1,6 @@
 import type { Mark, Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
+import { formatNumber } from '@genoffice/docx-engine'
 import type { Op, OpDef, OpResult, RunEnv, Target, TopBlock } from './ops'
 import { posAfterText } from './after-text'
 
@@ -157,32 +158,6 @@ function hasSwitch(args: string, letter: string): boolean {
   return new RegExp(`\\\\${letter}(?=\\s|$)`).test(args)
 }
 
-function toRoman(n: number): string {
-  const table: Array<[number, string]> = [
-    [1000, 'M'],
-    [900, 'CM'],
-    [500, 'D'],
-    [400, 'CD'],
-    [100, 'C'],
-    [90, 'XC'],
-    [50, 'L'],
-    [40, 'XL'],
-    [10, 'X'],
-    [9, 'IX'],
-    [5, 'V'],
-    [4, 'IV'],
-    [1, 'I'],
-  ]
-  let out = ''
-  for (const [value, glyph] of table) {
-    while (n >= value) {
-      out += glyph
-      n -= value
-    }
-  }
-  return out
-}
-
 function toAlpha(n: number): string {
   let out = ''
   while (n > 0) {
@@ -193,12 +168,14 @@ function toAlpha(n: number): string {
   return out
 }
 
-export function formatSeqNumber(n: number, format: string | undefined): string {
+export function formatSeqNumber(n: number, format: string | undefined): string | null {
+  if (!Number.isFinite(n)) return null
   switch (format) {
     case 'ROMAN':
-      return toRoman(n)
     case 'roman':
-      return toRoman(n).toLowerCase()
+      // Outside the supported Roman range leave the cached field for Word.
+      if (n >= 4000) return null
+      return n < 1 ? '' : formatNumber(n, format === 'ROMAN' ? 'upperRoman' : 'lowerRoman')
     case 'ALPHABETIC':
       return toAlpha(n)
     case 'alphabetic':
@@ -422,7 +399,7 @@ function resolveField(op: Op, doc: PmNode, pos: number, now = new Date()): Resol
     const number = restart !== undefined ? Number(restart) : seqCountBefore(doc, id, pos) + 1
     return {
       instr,
-      result: given ?? formatSeqNumber(number, switchOf(args, '*')),
+      result: given ?? formatSeqNumber(number, switchOf(args, '*')) ?? '',
       dirty: true,
     }
   }
@@ -645,8 +622,14 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
             : (seq.get(id) ?? 0) + 1
       seq.set(id, value)
       if (scope !== 'all' && scope !== 'SEQ') continue
-      rewrite(run, formatSeqNumber(value, switchOf(args, '*')), true)
-      recomputed++
+      const result = formatSeqNumber(value, switchOf(args, '*'))
+      if (result !== null) {
+        rewrite(run, result, true)
+        recomputed++
+      } else if (run.instr!.attrs.dirty !== true) {
+        rewrite(run, run.text, true)
+        dirtied++
+      }
     } else if (keyword === 'DATE' || keyword === 'TIME') {
       if (scope !== 'all' && scope !== 'DATE') continue
       rewrite(run, dateResult(keyword, args, now), false)

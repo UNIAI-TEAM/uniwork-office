@@ -75,6 +75,32 @@ describe('insertField', () => {
     expect(outcome.results[0]!.detail).toContain('{ SEQ Figure \\* ARABIC } = "1"')
   })
 
+  it('leaves an uncomputable sequence and its dependent results to Word until the next restart', () => {
+    const editor = createEditor([para('A '), para('B '), para('C ')])
+    const inputs = [
+      { args: 'Figure \\r pending', result: 'previous' },
+      { args: 'Figure', result: 'next' },
+      { args: 'Figure \\r 4 \\* ROMAN' },
+    ]
+    expect(
+      executeOps(
+        editor,
+        inputs.map((input, index) => ({
+          op: 'insertField',
+          type: 'SEQ',
+          target: at(index),
+          ...input,
+        })),
+      ).ok,
+    ).toBe(true)
+    expect(executeOps(editor, [{ op: 'updateFields' }]).ok).toBe(true)
+    expect(fieldsOf(editor).map((f) => [f.text, f.dirty])).toEqual([
+      ['previous', true],
+      ['next', true],
+      ['IV', true],
+    ])
+  })
+
   it('places the field after the given text and inherits the run formatting', () => {
     const editor = createEditor([
       {
@@ -389,6 +415,7 @@ describe('updateFields', () => {
 
 describe('field helpers', () => {
   it('formats SEQ numbers and date pictures like Word', () => {
+    for (const n of [NaN, Infinity, -Infinity]) expect(formatSeqNumber(n, 'ARABIC')).toBeNull()
     expect(formatSeqNumber(4, undefined)).toBe('4')
     expect(formatSeqNumber(4, 'ROMAN')).toBe('IV')
     expect(formatSeqNumber(27, 'alphabetic')).toBe('aa')
