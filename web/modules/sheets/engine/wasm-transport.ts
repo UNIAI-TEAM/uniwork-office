@@ -40,7 +40,7 @@ import { queriesFromManifest } from '../../../../packages/xlsx-gateway/src/gatew
 import { parsePivotDefinition } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-pivot'
 import { decodeOoxmlPart } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
 import { parseSlicerState } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-slicer'
-import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-package-io'
+import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
 import type { EngineChannel, EngineResponse } from './channel'
 import { blankWorkbook } from './blank'
 import { WORK_DIR } from './host'

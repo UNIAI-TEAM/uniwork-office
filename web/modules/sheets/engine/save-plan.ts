@@ -18,8 +18,7 @@ import type {
   SheetStructuralOps,
 } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-gateway'
 import { planCellEditsToXlsx } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-gateway'
-import { assertManifestPreserved } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-package-io'
-import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-package-io'
+import { assertManifestPreserved, manifestsEqual, type ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
 import { decodeOoxmlPart } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
 import type { SheetEditPlan } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-sheets'
 import { MAX_PATCH_ENTRY_BYTES } from '../../../../packages/xlsx-gateway/src/shared/edit-schemas'
@@ -391,14 +390,6 @@ export function bytesEntrySource(
       return text
     },
   }
-}
-
-function manifestsEqual(left: readonly ArchiveEntry[], right: readonly ArchiveEntry[]): boolean {
-  if (left.length !== right.length) return false
-  const key = (e: ArchiveEntry) =>
-    `${e.name}\u0000${e.crc32}\u0000${e.compressedSize}\u0000${e.uncompressedSize}`
-  const keys = new Set(left.map(key))
-  return right.every((entry) => keys.has(key(entry)))
 }
 
 const textEncoder = new TextEncoder()
