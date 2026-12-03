@@ -1,5 +1,7 @@
 # UniWork Office
 
+English · [Magyar](docs/i18n/README.hu.md)
+
 Documents, spreadsheets, slides and PDFs in one desktop app.
 
 UniWork Office is an independently branded fork of [GenOffice](https://github.com/genspark-ai/genoffice) (Apache-2.0). The document engines are unchanged.

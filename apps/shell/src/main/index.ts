@@ -1159,7 +1159,7 @@ const tMain = createI18n({
     pdfPwdTitle: 'Jelszó megadása',
     pdfPwdPrompt: 'Ez a PDF titkosított. A megnyitáshoz add meg a jelszót:',
     pdfPwdRetryPrompt: 'Hibás jelszó. Próbáld újra.',
-    pdfPwdOk: 'OK',
+    pdfPwdOk: 'Rendben',
     pdfPwdVerifying: 'Jelszó ellenőrzése…',
     pdfPwdLabel: 'Jelszó',
     pdfPwdPlaceholder: 'Add meg a megnyitási jelszót',

@@ -261,7 +261,7 @@ export const tMain = createI18n({
     legacyPptTitle: 'A régi .ppt nem nyitható meg',
     legacyPptBody:
       'Ez egy PowerPoint 97-2003 (.ppt) bináris fájl. Csak a .pptx támogatott. Nyisd meg PowerPointban/WPS-ben/Keynote-ban, és a „Mentés másként” paranccsal mentsd .pptx formátumban, majd próbáld újra.',
-    legacyPptOk: 'OK',
+    legacyPptOk: 'Rendben',
     encryptedPptxTitle: 'A jelszóval védett fájl nem nyitható meg',
     encryptedPptxBody:
       'Ez a fájl titkosított Office-dokumentum. A jelszóval védett fájlok egyelőre nem támogatottak. Nyisd meg PowerPointban, távolítsd el a jelszót (Fájl → Információ → Bemutató védelme), mentsd el, majd próbáld újra.',

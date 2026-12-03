@@ -1140,7 +1140,7 @@ export const strings = {
     roEncrypted: 'A titkosított dokumentum csak olvasható',
     extractRangeTitle: 'Oldalak kinyerése PDF-ként',
     extractRangeHint: 'Oldalak vagy tartományok, pl. 1-3,5 (összesen: {total})',
-    ok: 'OK',
+    ok: 'Rendben',
     cancel: 'Mégse',
     aiWorking: 'Folyamatban',
     aiStopped: 'Leállítva',
