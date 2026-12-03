@@ -37,6 +37,8 @@ const WORKER_REQUEST_TIMEOUT_MS = 120_000
  * with it; with one, only the worker dies and the file is recorded as an error
  */
 const WORKER_HEAP_LIMIT_MB = 1024
+/** Release the scan's retained heap when idle; a later refresh creates a fresh worker. */
+const WORKER_IDLE_MS = 5_000
 
 /**
  * Keeps the store in step with the disk: a scan diffs mtime/size against the
@@ -48,12 +50,15 @@ export class FileIndexer {
   private worker: Worker | null = null
   private nextId = 1
   private readonly waiting = new Map<number, (r: WorkerResponse) => void>()
+  /** A retired worker's delayed exit must only settle its own pending requests. */
+  private readonly postedTo = new WeakMap<Worker, Set<number>>()
   private readonly queue: ScannedFile[] = []
   private readonly queued = new Set<string>()
   private draining = false
   private scanning = false
   private scanRequested = false
   private rescanTimer: NodeJS.Timeout | null = null
+  private idleTimer: NodeJS.Timeout | null = null
   private lastScanAt = 0
   private stopped = false
 
@@ -127,6 +132,7 @@ export class FileIndexer {
       if (walked) this.diff(seen, complete)
     } finally {
       this.scanning = false
+      this.scheduleIdleRecycle()
     }
     // a refresh that arrived mid-scan runs now, whether or not the walk succeeded
     if (this.scanRequested) {
@@ -191,7 +197,20 @@ export class FileIndexer {
       }
     } finally {
       this.draining = false
+      this.scheduleIdleRecycle()
     }
+  }
+
+  private scheduleIdleRecycle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = null
+    if (this.stopped || !this.worker) return
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null
+      if (this.scanning || this.draining || this.queue.length > 0 || this.waiting.size > 0) return
+      this.recycleWorker()
+    }, WORKER_IDLE_MS)
+    this.idleTimer.unref?.()
   }
 
   private apply(f: ScannedFile, r: Extracted): void {
@@ -207,12 +226,14 @@ export class FileIndexer {
   private ask(req: WorkerRequest): Promise<WorkerResponse> {
     const id = this.nextId++
     return new Promise((resolve) => {
+      let worker: Worker | undefined
       const timer = setTimeout(() => {
         // a wedged worker never answers: fail this request the way a crashed
         // worker's requests fail, and retire the worker so later requests get a
         // fresh one instead of hanging too
         this.waiting.delete(id)
-        this.recycleWorker()
+        if (worker) this.postedTo.get(worker)?.delete(id)
+        if (worker === this.worker) this.recycleWorker()
         resolve({
           id,
           type: 'extract',
@@ -221,15 +242,19 @@ export class FileIndexer {
       }, this.requestTimeoutMs)
       this.waiting.set(id, (r: WorkerResponse) => {
         clearTimeout(timer)
+        if (worker) this.postedTo.get(worker)?.delete(id)
         resolve(r)
       })
       try {
-        this.ensureWorker().postMessage({ ...req, id })
+        worker = this.ensureWorker()
+        this.postedTo.get(worker)?.add(id)
+        worker.postMessage({ ...req, id })
       } catch (e) {
         // a failed post must not reject into the void-ed callers: answer as an
         // extraction error, exactly like the drop handler does for a crash
         clearTimeout(timer)
         this.waiting.delete(id)
+        if (worker) this.postedTo.get(worker)?.delete(id)
         resolve({
           id,
           type: 'extract',
@@ -248,6 +273,8 @@ export class FileIndexer {
   }
 
   private ensureWorker(): Worker {
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = null
     if (this.worker) return this.worker
     const w = new Worker(this.workerPath, {
       resourceLimits: { maxOldGenerationSizeMb: this.workerHeapLimitMb },
@@ -259,13 +286,18 @@ export class FileIndexer {
       cb(msg)
     })
     const drop = () => {
-      // a crashed worker fails its in-flight request as an extraction error so the queue moves on
+      // A successor may already be scanning while the retired worker's exit is pending.
       if (this.worker === w) this.worker = null
-      for (const [id, cb] of this.waiting) {
+      const posted = this.postedTo.get(w)
+      for (const id of posted ?? []) {
+        const cb = this.waiting.get(id)
+        if (!cb) continue
+        this.waiting.delete(id)
         cb({ id, type: 'extract', result: { kind: 'error', error: 'worker exited' } })
       }
-      this.waiting.clear()
+      posted?.clear()
     }
+    this.postedTo.set(w, new Set())
     w.on('error', drop)
     w.on('exit', drop)
     this.worker = w
@@ -275,6 +307,8 @@ export class FileIndexer {
   stop(): void {
     this.stopped = true
     if (this.rescanTimer) clearTimeout(this.rescanTimer)
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = null
     this.queue.length = 0
     this.queued.clear()
     void this.worker?.terminate()
