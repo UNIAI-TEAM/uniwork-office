@@ -73,6 +73,7 @@ import {
 import { decodeOoxmlPart } from './xlsx-namespace'
 import { resolvedStyleEntries } from './xlsx-style-entries'
 import { escapeRegExp } from './xlsx-sheets'
+import { cloneSheetParts, renameTablesInWorksheet } from './xlsx-sheet-clone'
 import type { SheetAllocation, SheetEditPlan, SheetElement } from './xlsx-sheets'
 import {
   addWorksheetOverride,
@@ -92,7 +93,6 @@ import {
   parseSheetElements,
   partPathForRels,
   pivotCacheReadsFromSheet,
-  prepareClonedSheetRels,
   removePartOverride,
   removeRelationshipById,
   tableDisplayName,
@@ -128,6 +128,9 @@ import { applySheetNotes, type SheetNote } from './xlsx-notes'
 import {
   applyRedactionNameMirror,
   applyRedactionPart,
+  parseRedactionNameMirror,
+  parseRedactionPart,
+  REDACTION_PART_PATH,
   rekeyRedactionStates,
   type SheetRedactionState,
 } from './xlsx-redaction'
@@ -1234,17 +1237,17 @@ export async function planCellEditsToXlsx(
     }
     assertNoSheetScopedDefinedNames(await pkg.readText('xl/workbook.xml'), sourceSheetName)
     let cloneXml = sanitizeClonedWorksheetXml(await pkg.readText(sourcePath))
-    const sourceRelsPath = sourcePath.replace(/^(xl\/worksheets\/)([^/]+)$/, '$1_rels/$2.rels')
-    if (await pkg.has(sourceRelsPath)) {
-      const rels = prepareClonedSheetRels(await pkg.readText(sourceRelsPath), sourceSheetName)
-      if (rels.droppedPrinterSettings) cloneXml = stripPageSetupRelIds(cloneXml)
-      if (rels.relsXml !== null) {
-        pkg.add(
-          addition.path.replace(/^(xl\/worksheets\/)([^/]+)$/, '$1_rels/$2.rels'),
-          rels.relsXml,
-        )
-      }
-    }
+    const parts = await cloneSheetParts(
+      pkg,
+      sourcePath,
+      addition.path,
+      sourceSheetName,
+      addition.name,
+      touchedEntries,
+    )
+    if (parts.droppedPrinterSettings) cloneXml = stripPageSetupRelIds(cloneXml)
+    cloneXml = renameTablesInWorksheet(cloneXml, parts.tableNames)
+    if (parts.relsXml !== null) pkg.add(relsPathFor(addition.path), parts.relsXml)
     pkg.add(addition.path, cloneXml)
   }
 
@@ -1421,14 +1424,26 @@ export async function planCellEditsToXlsx(
   // Withheld cells travel in a package part of their own, so they are written
   // here rather than with the worksheets. A sheet renamed or removed in this
   // same save takes its marks with it first — see rekeyRedactionStates.
-  // An empty list clears the part (the reader un-hid everything); null leaves
-  // it untouched, because a caller that never loaded the marks must not drop
-  // them.
+  // An empty list clears the part (the reader un-hid everything). A caller
+  // that never loaded the marks normally leaves them untouched; duplication
+  // must first load the saved marks so the copy withholds the same values.
+  // The package part is authoritative, with the existing mirror as fallback.
+  let knownRedactions = redactionStates
+  if (
+    knownRedactions === null &&
+    sheetPlan?.additions.some((addition) => addition.sourceSheetName !== undefined)
+  ) {
+    const workbook = await pkg.readText('xl/workbook.xml')
+    const saved = await pkg.has(REDACTION_PART_PATH)
+      ? parseRedactionPart(await pkg.readText(REDACTION_PART_PATH))
+      : parseRedactionNameMirror(workbook, parseSheetElements(workbook).map((sheet) => sheet.name))
+    if (saved.length > 0) knownRedactions = saved
+  }
   const rekeyed =
-    redactionStates === null
+    knownRedactions === null
       ? null
       : rekeyRedactionStates(
-          redactionStates,
+          knownRedactions,
           sheetPlan?.renames ?? [],
           sheetPlan?.removals ?? [],
           structuralOps,
