@@ -34,8 +34,31 @@ function taskDto(workspaceId: string, n: number, title: string, due: string) {
   }
 }
 
+function notificationDto(workspaceId: string, now: Date) {
+  return {
+    id: 'ntf_e2e_1',
+    kind: 'task_assigned',
+    workspace_id: workspaceId,
+    organization_id: STUB_ORG.id,
+    resource_type: 'task',
+    resource_id: 'task_e2e_2',
+    actor_kind: 'human',
+    actor_id: STUB_ACCOUNT.id,
+    title_key: 'notifications.kind.task_assigned',
+    params: { actor: 'E2E', task: 'Send the weekly plan' },
+    created_at: now.toISOString(),
+  }
+}
+
 /** Answers the work routes; false for anything else (the auth stub then answers 404). */
-export function workRoute(ctx: StubRouteContext): boolean {
+export function workRoute(ctx: StubRouteContext, primaryWorkspace: string): boolean {
+  if (ctx.req.method === 'GET' && ctx.route === '/me/notifications') {
+    const ws = ctx.url.searchParams.get('workspace_id')
+    const notifications =
+      !ws || ws === primaryWorkspace ? [notificationDto(primaryWorkspace, new Date())] : []
+    ctx.send(200, { notifications })
+    return true
+  }
   const m = /^\/workspaces\/([^/]+)\/home$/.exec(ctx.route)
   if (!m || ctx.req.method !== 'GET') return false
   const workspaceId = m[1]!
@@ -63,21 +86,7 @@ export function workRoute(ctx: StubRouteContext): boolean {
         status: 'SCHEDULED',
       },
     ],
-    inbox: [
-      {
-        id: 'ntf_e2e_1',
-        kind: 'task_assigned',
-        workspace_id: workspaceId,
-        organization_id: STUB_ORG.id,
-        resource_type: 'task',
-        resource_id: 'task_e2e_2',
-        actor_kind: 'human',
-        actor_id: STUB_ACCOUNT.id,
-        title_key: 'notifications.kind.task_assigned',
-        params: { actor: 'E2E', task: 'Send the weekly plan' },
-        created_at: now.toISOString(),
-      },
-    ],
+    inbox: [notificationDto(workspaceId, now)],
     partial: [],
     generated_at: now.toISOString(),
   })
