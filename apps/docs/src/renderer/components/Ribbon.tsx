@@ -312,6 +312,8 @@ interface RibbonProps {
   onOpen: () => void
   onSave: () => void
   onSaveAs: () => void
+  onNewFromTemplate?: () => void
+  onSaveAsTemplate?: () => void
   /** File ▸ Save as a copy: web bridge only — the locked-out tab's copy (UNI-1920); absent on desktop */
   onSaveCopy?: () => void
   onExportPdf?: () => void
@@ -788,6 +790,8 @@ function RibbonInner({
   onOpen,
   onSave,
   onSaveAs,
+  onNewFromTemplate,
+  onSaveAsTemplate,
   onSaveCopy,
   onExportPdf,
   onPrint,
@@ -2313,6 +2317,27 @@ function RibbonInner({
             </button>
             {dropdown === 'file' && (
               <div data-rb-panel="" className="file-menu" ref={fileMenuRef}>
+                {cap('open') && onNewFromTemplate && (
+                  <button
+                    onClick={() => {
+                      setDropdown(null)
+                      onNewFromTemplate()
+                    }}
+                  >
+                    {t('appTemplateGalleryTitle')}
+                  </button>
+                )}
+                {cap('saveAs') && onSaveAsTemplate && (
+                  <button
+                    disabled={!hasDoc}
+                    onClick={() => {
+                      setDropdown(null)
+                      onSaveAsTemplate()
+                    }}
+                  >
+                    {t('appTemplateSaveAction')}
+                  </button>
+                )}
                 {cap('open') && (
                   <button
                     onClick={() => {

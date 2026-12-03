@@ -1211,6 +1211,8 @@ export interface NoteInfo {
   id: string
   /** plain text, paragraphs joined with \n */
   text: string
+  /** Created in this session: an old entry with this id is not this note's source. */
+  created?: true
   /** rich display runs (one group per paragraph); gone when an edit rebuilds the note as plain text */
   richParas?: NoteRun[][]
   /** no w:footnoteRef/w:endnoteRef run in the note body: Word renders the entry without a number mark */
@@ -2728,6 +2730,8 @@ export interface ThemeColors {
 }
 
 export interface ParsedDoc {
+  /** AutoText building blocks available in this document's glossary part. */
+  hasGlossary?: boolean
   blocks: Block[]
   /** Zotero document preferences stored in Word custom properties */
   zoteroDocumentData: string

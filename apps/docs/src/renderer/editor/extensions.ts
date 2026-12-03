@@ -254,6 +254,7 @@ import { JustifyShrinkExtension } from './justify-shrink'
 import { CjkPunctShrinkExtension } from './cjk-punct-shrink'
 import { AutoDirectionExtension } from './direction'
 import { AutoCorrectExtension } from './autocorrect'
+import { autoTextListId, autoTextNoteAttrs } from './autotext-paste'
 import { autocorrectEnabled } from '../autocorrect-pref'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
@@ -474,7 +475,14 @@ export const DocNoteRef = Node.create({
     }
   },
   parseHTML() {
-    return [{ tag: 'sup[data-note-ref]' }]
+    return [
+      { tag: 'sup[data-note-ref]' },
+      {
+        tag: 'sup[data-note-ref]',
+        priority: 60,
+        getAttrs: (el) => autoTextNoteAttrs(el as HTMLElement) ?? false,
+      },
+    ]
   },
   renderHTML({ node }) {
     return [
@@ -1426,7 +1434,7 @@ export const DocListItem = Node.create({
     return {
       ...anchorAttrs,
       kind: { default: 'bullet' as 'bullet' | 'ordered' },
-      numId: { default: null as string | null },
+      numId: { default: null as string | null, parseHTML: autoTextListId },
       ilvl: { default: 0 },
     }
   },

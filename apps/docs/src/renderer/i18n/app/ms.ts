@@ -713,4 +713,15 @@ export const ms = {
   appAcTabMath: 'AutoBetul Matematik',
   appAcTwoCaps: 'Betulkan DUa HUruf BEsar PErmulaan',
   appAcWithLabel: 'Dengan:',
+  appTemplateSaved: 'Templat disimpan: {path}',
+  appTemplateGalleryTitle: 'Baharu daripada Templat',
+  appTemplateGalleryEmpty:
+    'Belum ada templat dalam folder templat. Simpan dokumen dengan Fail > Simpan sebagai Templat, atau pilih fail templat.',
+  appTemplateGalleryBrowse: 'Pilih Fail…',
+  appTemplateGalleryCreate: 'Cipta',
+  appAcLookIn: 'Lihat dalam:',
+  appAcAllTemplates: 'Semua templat aktif',
+  appAcLocalEntries: 'Pada komputer ini',
+  appTemplateSaveAction: 'Simpan sebagai templat…',
+  appAutoTextInsertFailed: 'Entri Teks Auto ini tidak dapat disisipkan.',
 } satisfies Record<keyof typeof zh, string>

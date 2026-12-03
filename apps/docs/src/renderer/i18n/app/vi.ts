@@ -704,4 +704,15 @@ export const vi = {
   appAcTabMath: 'Tự sửa lỗi toán học',
   appAcTwoCaps: 'Sửa HAi CHữ HOa đầu từ',
   appAcWithLabel: 'Bằng:',
+  appTemplateSaved: 'Đã lưu mẫu: {path}',
+  appTemplateGalleryTitle: 'Mới từ Mẫu',
+  appTemplateGalleryEmpty:
+    'Thư mục mẫu chưa có mẫu nào. Hãy lưu một tài liệu bằng Tệp > Lưu dưới dạng Mẫu, hoặc chọn một tệp mẫu.',
+  appTemplateGalleryBrowse: 'Chọn Tệp…',
+  appTemplateGalleryCreate: 'Tạo',
+  appAcLookIn: 'Tìm trong:',
+  appAcAllTemplates: 'Tất cả mẫu đang hoạt động',
+  appAcLocalEntries: 'Trên máy tính này',
+  appTemplateSaveAction: 'Lưu dưới dạng mẫu…',
+  appAutoTextInsertFailed: 'Không thể chèn mục Văn bản tự động này.',
 } satisfies Record<keyof typeof zh, string>

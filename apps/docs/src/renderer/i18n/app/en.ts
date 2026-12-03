@@ -704,4 +704,15 @@ export const en = {
   appAcTabMath: 'Math AutoCorrect',
   appAcTwoCaps: 'Correct TWo INitial CApitals',
   appAcWithLabel: 'With:',
+  appTemplateSaved: 'Template saved: {path}',
+  appTemplateGalleryTitle: 'New from Template',
+  appTemplateGalleryEmpty:
+    'There are no templates in the templates folder yet. Save a document with File > Save as Template, or choose a template file.',
+  appTemplateGalleryBrowse: 'Choose a File…',
+  appTemplateGalleryCreate: 'Create',
+  appAcLookIn: 'Look in:',
+  appAcAllTemplates: 'All active templates',
+  appAcLocalEntries: 'On this computer',
+  appTemplateSaveAction: 'Save as Template…',
+  appAutoTextInsertFailed: 'Could not insert this AutoText entry.',
 } satisfies Record<keyof typeof zh, string>

@@ -33,6 +33,7 @@ import {
   readSections,
   readSectionSettings,
   saveDocx,
+  templateAsDocx,
   type Block,
   type CommentInfo,
   type DocProtection,
@@ -277,7 +278,7 @@ export interface FileActionContext {
   onWriteProtectionLoaded: (wp: WriteProtection | null) => void
   setCompareResult: (value: { otherName: string; entries: CompareEntry[] } | null) => void
   /** password-protected docx: open the password prompt (decrypt-retry loop lives in App) */
-  promptDocxPassword: (info: { path: string; name: string }) => void
+  promptDocxPassword: (info: { path: string; name: string; template?: boolean }) => void
   /** web: the document is a password-protected package the web build cannot decrypt ("use the app") */
   promptAppOnlyEncrypted: (info: { name: string }) => void
 }
@@ -590,13 +591,14 @@ export async function loadFile(
 ): Promise<LoadFileOutcome> {
   if (!result || !ctx.editor) return 'canceled'
   if ('needsPassword' in result) {
-    ctx.promptDocxPassword({ path: result.path, name: result.name })
+    ctx.promptDocxPassword({ path: result.path, name: result.name, template: result.template })
     return 'password'
   }
   const generation = ++openGeneration
   let loadedBytesLength = 0
   try {
-    const bytes = await fetchDocBytes(result.dataUrl)
+    const fetched = await fetchDocBytes(result.dataUrl)
+    const bytes = result.template ? await templateAsDocx(fetched) : fetched
     loadedBytesLength = bytes.byteLength
     // web: no decrypt engine here; say so instead of failing in the zip parser with a raw error
     if (!cap('docPassword') && isEncryptedPackage(bytes)) {
@@ -669,10 +671,10 @@ export async function loadFile(
     ctx.setRefusedMessage?.('')
     ctx.setDoc({
       parsed,
-      filePath: result.path,
-      fileName: result.name,
+      filePath: result.template ? null : result.path,
+      fileName: result.template ? t('appUntitledDocx') : result.name,
       hash: result.hash,
-      encrypted: result.encrypted,
+      encrypted: result.template ? false : result.encrypted,
       suggestSaveAs: result.suggestSaveAs,
     })
     // this tab's document was replaced: a password parked for the previous
@@ -1147,6 +1149,28 @@ export async function writeRecoveryCopy(ctx: FileActionContext): Promise<void> {
     await window.desktop.writeRecoveryCopy(doc.filePath, buffer)
   } catch {
     /* best-effort */
+  }
+}
+
+/** Save a template copy without adopting its path or clearing the document's dirty/password state. */
+export async function saveAsTemplate(ctx: FileActionContext): Promise<void> {
+  if (!ctx.doc || !ctx.editor || !cap('saveAs') || !window.desktop.saveTemplate) return
+  const generation = currentDocGeneration()
+  try {
+    await waitForFullContent()
+    if (generation !== currentDocGeneration()) return
+    window.dispatchEvent(new Event('ai-docs-commit-tables'))
+    const bytes = await buildDocBytes(ctx)
+    if (!bytes || generation !== currentDocGeneration() || !cap('saveAs')) return
+    const result = await window.desktop.saveTemplate(
+      ctx.doc.fileName,
+      bytes.slice().buffer as ArrayBuffer,
+      ctx.doc.filePath,
+    )
+    if (result.ok && result.path) ctx.setStatus(t('appTemplateSaved', { path: result.path }))
+    else if (result.error) reportFileFailure(ctx, 'appSaveFailed', result.error, true)
+  } catch (error) {
+    reportFileFailure(ctx, 'appSaveFailed', String(error), true)
   }
 }
 

@@ -726,4 +726,15 @@ export const de = {
   appAcTabMath: 'Mathematische AutoKorrektur',
   appAcTwoCaps: 'ZWei GRoßbuchstaben am WOrtanfang korrigieren',
   appAcWithLabel: 'Durch:',
+  appTemplateSaved: 'Vorlage gespeichert: {path}',
+  appTemplateGalleryTitle: 'Neu aus Vorlage',
+  appTemplateGalleryEmpty:
+    'Im Vorlagenordner befinden sich noch keine Vorlagen. Speichern Sie ein Dokument über Datei > Als Vorlage speichern, oder wählen Sie eine Vorlagendatei aus.',
+  appTemplateGalleryBrowse: 'Datei auswählen…',
+  appTemplateGalleryCreate: 'Erstellen',
+  appAcLookIn: 'Suchen in:',
+  appAcAllTemplates: 'Alle aktiven Dokumentvorlagen',
+  appAcLocalEntries: 'Auf diesem Computer',
+  appTemplateSaveAction: 'Als Vorlage speichern…',
+  appAutoTextInsertFailed: 'Dieser AutoText-Eintrag konnte nicht eingefügt werden.',
 } satisfies Record<keyof typeof zh, string>

@@ -717,4 +717,15 @@ export const es = {
   appAcTabMath: 'Autocorrección matemática',
   appAcTwoCaps: 'Corregir DOs MAyúsculas SEguidas',
   appAcWithLabel: 'Con:',
+  appTemplateSaved: 'Plantilla guardada: {path}',
+  appTemplateGalleryTitle: 'Nuevo a partir de plantilla',
+  appTemplateGalleryEmpty:
+    'Aún no hay plantillas en la carpeta de plantillas. Guarde un documento con Archivo > Guardar como plantilla, o elija un archivo de plantilla.',
+  appTemplateGalleryBrowse: 'Elegir un archivo…',
+  appTemplateGalleryCreate: 'Crear',
+  appAcLookIn: 'Buscar en:',
+  appAcAllTemplates: 'Todas las plantillas activas',
+  appAcLocalEntries: 'En este equipo',
+  appTemplateSaveAction: 'Guardar como plantilla…',
+  appAutoTextInsertFailed: 'No se pudo insertar esta entrada de Autotexto.',
 } satisfies Record<keyof typeof zh, string>

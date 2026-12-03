@@ -725,4 +725,15 @@ export const fr = {
   appAcTabMath: 'Correction automatique de maths',
   appAcTwoCaps: 'Corriger les DEux MAjuscules INitiales',
   appAcWithLabel: 'Par :',
+  appTemplateSaved: 'Modèle enregistré : {path}',
+  appTemplateGalleryTitle: 'Nouveau à partir d’un modèle',
+  appTemplateGalleryEmpty:
+    'Le dossier des modèles ne contient encore aucun modèle. Enregistrez un document avec Fichier > Enregistrer comme modèle, ou choisissez un fichier de modèle.',
+  appTemplateGalleryBrowse: 'Choisir un fichier…',
+  appTemplateGalleryCreate: 'Créer',
+  appAcLookIn: 'Regarder dans :',
+  appAcAllTemplates: 'Tous les modèles actifs',
+  appAcLocalEntries: 'Sur cet ordinateur',
+  appTemplateSaveAction: 'Enregistrer comme modèle…',
+  appAutoTextInsertFailed: 'Impossible d’insérer cette entrée d’insertion automatique.',
 } satisfies Record<keyof typeof zh, string>

@@ -715,4 +715,15 @@ export const it = {
   appAcTabMath: 'Correzione automatica simboli matematici',
   appAcTwoCaps: 'Correggi la DOppia MAiuscola ad inizio parola',
   appAcWithLabel: 'Con:',
+  appTemplateSaved: 'Modello salvato: {path}',
+  appTemplateGalleryTitle: 'Nuovo da modello',
+  appTemplateGalleryEmpty:
+    'La cartella dei modelli non contiene ancora modelli. Salvare un documento con File > Salva come modello oppure scegliere un file di modello.',
+  appTemplateGalleryBrowse: 'Scegli un file…',
+  appTemplateGalleryCreate: 'Crea',
+  appAcLookIn: 'Cerca in:',
+  appAcAllTemplates: 'Tutti i modelli attivi',
+  appAcLocalEntries: 'Su questo computer',
+  appTemplateSaveAction: 'Salva come modello…',
+  appAutoTextInsertFailed: 'Impossibile inserire questa voce di glossario.',
 } satisfies Record<keyof typeof zh, string>

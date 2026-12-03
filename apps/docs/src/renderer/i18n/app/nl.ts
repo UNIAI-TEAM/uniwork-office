@@ -721,4 +721,15 @@ export const nl = {
   appAcTabMath: 'AutoCorrectie voor wiskunde',
   appAcTwoCaps: 'TWee BEginhoofdletters corrigeren',
   appAcWithLabel: 'Door:',
+  appTemplateSaved: 'Sjabloon opgeslagen: {path}',
+  appTemplateGalleryTitle: 'Nieuw op basis van sjabloon',
+  appTemplateGalleryEmpty:
+    'De sjablonenmap bevat nog geen sjablonen. Sla een document op met Bestand > Opslaan als sjabloon, of kies een sjabloonbestand.',
+  appTemplateGalleryBrowse: 'Bestand kiezen…',
+  appTemplateGalleryCreate: 'Maken',
+  appAcLookIn: 'Zoeken in:',
+  appAcAllTemplates: 'Alle actieve sjablonen',
+  appAcLocalEntries: 'Op deze computer',
+  appTemplateSaveAction: 'Opslaan als sjabloon…',
+  appAutoTextInsertFailed: 'Dit AutoTekst-fragment kan niet worden ingevoegd.',
 } satisfies Record<keyof typeof zh, string>

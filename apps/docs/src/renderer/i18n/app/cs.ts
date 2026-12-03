@@ -707,4 +707,15 @@ export const cs = {
   appAcTabMath: 'Automatické opravy matematiky',
   appAcTwoCaps: 'Opravovat DVě POčáteční VElká písmena',
   appAcWithLabel: 'Čím:',
+  appTemplateSaved: 'Šablona uložena: {path}',
+  appTemplateGalleryTitle: 'Nový ze šablony',
+  appTemplateGalleryEmpty:
+    'Ve složce šablon zatím nejsou žádné šablony. Uložte dokument příkazem Soubor > Uložit jako šablonu, nebo vyberte soubor šablony.',
+  appTemplateGalleryBrowse: 'Vybrat soubor…',
+  appTemplateGalleryCreate: 'Vytvořit',
+  appAcLookIn: 'Oblast hledání:',
+  appAcAllTemplates: 'Všechny aktivní šablony',
+  appAcLocalEntries: 'V tomto počítači',
+  appTemplateSaveAction: 'Uložit jako šablonu…',
+  appAutoTextInsertFailed: 'Tuto položku automatického textu nelze vložit.',
 } satisfies Record<keyof typeof zh, string>

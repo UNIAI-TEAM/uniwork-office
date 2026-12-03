@@ -1,4 +1,6 @@
 export interface OpenFileResult {
+  /** A template creates a pathless document; the source must never become its save target. */
+  template?: boolean
   path: string
   name: string
   /** one-shot URL serving the docx bytes (fetch it exactly once) */
@@ -19,12 +21,18 @@ export interface OpenFileResult {
 /** Password-protected (ECMA-376 encrypted) docx: the renderer prompts for the
  *  open password and retries via openDocxDecrypt. */
 export interface OpenFileNeedsPassword {
+  template?: boolean
   needsPassword: true
   path: string
   name: string
 }
 
 export type OpenDocxResult = OpenFileResult | OpenFileNeedsPassword | null
+
+export interface TemplateEntry {
+  name: string
+  thumbnail?: string
+}
 
 /** result of an openDocxDecrypt attempt; wrong-password keeps the prompt open */
 export type DecryptOpenResult =
@@ -551,6 +559,14 @@ export interface DesktopApi {
   onZoteroRequest(handler: (request: ZoteroRendererRequest) => void): () => void
   respondToZotero(response: ZoteroRendererResponse): void
   openDocx(): Promise<OpenDocxResult>
+  listTemplates?(): Promise<TemplateEntry[]>
+  openTemplate?(name?: string): Promise<OpenDocxResult>
+  openTemplateDecrypt?(password: string): Promise<DecryptOpenResult>
+  saveTemplate?(
+    defaultName: string,
+    data: ArrayBuffer,
+    sourcePath?: string | null,
+  ): Promise<{ ok: boolean; path?: string; error?: string }>
   openDocxPath(path: string): Promise<OpenDocxResult>
   confirmDocumentReplace(): Promise<boolean>
   /** decrypt-and-open a password-protected docx (path from a needsPassword result) */

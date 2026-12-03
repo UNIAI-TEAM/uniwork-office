@@ -341,3 +341,11 @@ export {
 export * from './table-width-thresholds'
 
 export { withPictureLink, pictureLinkToken } from './link-fields'
+
+export {
+  docxAsTemplate,
+  templateAsDocx,
+  templateThumbnail,
+  withTemplateThumbnail,
+} from './template'
+export { docxAutoTextEntries, docxAutoTextBody, type GlossaryAutoText } from './glossary-autotext'

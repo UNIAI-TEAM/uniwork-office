@@ -91,7 +91,10 @@ vi.mock('electron', () => ({
   WebContentsView: class {},
 }))
 
-import { dialog } from 'electron'
+import { dialog, webContents } from 'electron'
+import { buildBlankDocx } from '@genoffice/docx-engine'
+import JSZip from 'jszip'
+import { setUiLang } from '@genoffice/i18n'
 import {
   authorizeMcpDocWrite,
   clearRecoveryCopy,
@@ -117,6 +120,7 @@ function fakeWc(): FakeWebContents {
 const hook = vi.fn()
 const bound = new Set<string>()
 const readOnly = new Set<string>()
+const locked = new Set<string>()
 
 function call(name: string, wc: FakeWebContents, ...args: unknown[]): Promise<{ ok: boolean }> {
   return Promise.resolve(handlers.get(name)!({ sender: wc }, ...args)) as Promise<{ ok: boolean }>
@@ -133,7 +137,84 @@ function openDoc(name = 'report.docx'): { path: string; wc: FakeWebContents } {
 }
 
 describe('docs real handlers on a UniWork copy', () => {
+  it('saves a DOTX copy through the actual template handler without a user-save notification or source rewrite', async () => {
+    const { path, wc } = openDoc()
+    bound.add(path)
+    readOnly.add(path)
+    const original = readFileSync(path)
+    const target = join(dir, 'Letter.dotx')
+    vi.mocked(webContents.fromId).mockReturnValue(wc as never)
+    try {
+      showSaveDialog.mockResolvedValue({ canceled: false, filePath: target })
+      const body = await buildBlankDocx()
+      expect(
+        (await call('docs:save-template', wc, 'Letter.docx', body.slice().buffer, path)).ok,
+      ).toBe(true)
+      const zip = await JSZip.loadAsync(readFileSync(target))
+      expect(await zip.file('[Content_Types].xml')!.async('string')).toContain(
+        'wordprocessingml.template.main+xml',
+      )
+      expect(readFileSync(path)).toEqual(original)
+      expect(hook).not.toHaveBeenCalled()
+    } finally {
+      vi.mocked(webContents.fromId).mockReturnValue(undefined as never)
+    }
+  })
+  it('template copy export refuses a locked source before its save dialog', async () => {
+    const { path, wc } = openDoc()
+    bound.add(path)
+    locked.add(path)
+    vi.mocked(webContents.fromId).mockReturnValue(wc as never)
+    try {
+      const body = await buildBlankDocx()
+      expect(
+        (await call('docs:save-template', wc, 'Letter.docx', body.slice().buffer, path)).ok,
+      ).toBe(false)
+      expect(showSaveDialog).not.toHaveBeenCalled()
+    } finally {
+      vi.mocked(webContents.fromId).mockReturnValue(undefined as never)
+    }
+  })
+  it('template copy export refuses a source revoked while the chooser was open', async () => {
+    const { path, wc } = openDoc()
+    bound.add(path)
+    const target = join(dir, 'Letter.dotx')
+    vi.mocked(webContents.fromId).mockReturnValue(wc as never)
+    try {
+      showSaveDialog.mockImplementation(async () => {
+        locked.add(path)
+        return { canceled: false, filePath: target }
+      })
+      const body = await buildBlankDocx()
+      expect(
+        (await call('docs:save-template', wc, 'Letter.docx', body.slice().buffer, path)).ok,
+      ).toBe(false)
+      expect(existsSync(target)).toBe(false)
+    } finally {
+      vi.mocked(webContents.fromId).mockReturnValue(undefined as never)
+    }
+  })
+  it('template copy export refuses a view-only destination without altering its bytes', async () => {
+    const { path, wc } = openDoc()
+    const target = join(dir, 'Existing.dotx')
+    writeFileSync(target, 'Existing template')
+    bound.add(target)
+    readOnly.add(target)
+    vi.mocked(webContents.fromId).mockReturnValue(wc as never)
+    try {
+      showSaveDialog.mockResolvedValue({ canceled: false, filePath: target })
+      const body = await buildBlankDocx()
+      expect(
+        (await call('docs:save-template', wc, 'Letter.docx', body.slice().buffer, path)).ok,
+      ).toBe(false)
+      expect(readFileSync(target, 'utf8')).toBe('Existing template')
+      expect(hook).not.toHaveBeenCalled()
+    } finally {
+      vi.mocked(webContents.fromId).mockReturnValue(undefined as never)
+    }
+  })
   beforeEach(() => {
+    setUiLang('en')
     dir = mkdtempSync(join(tmpdir(), 'docs-uniwork-'))
     userData.dir = dir
     writeHooks.duringWrite = null
@@ -141,11 +222,13 @@ describe('docs real handlers on a UniWork copy', () => {
     hook.mockReset()
     bound.clear()
     readOnly.clear()
+    locked.clear()
     showSaveDialog.mockReset()
     setDocsUserSaveHook(hook)
     setUniworkDocumentPolicy({
       isBound: (p) => bound.has(p),
       isReadOnly: (p) => readOnly.has(p),
+      isLocked: (p) => locked.has(p),
     })
   })
   afterEach(() => {

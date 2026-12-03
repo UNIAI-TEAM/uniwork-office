@@ -722,6 +722,9 @@ export async function parseDocx(
 
   return {
     blocks,
+    hasGlossary: [...rels.values()].some(
+      (rel) => /\/glossaryDocument$/.test(rel.type) && rel.targetMode !== 'External',
+    ),
     zoteroDocumentData,
     properties,
     comments,

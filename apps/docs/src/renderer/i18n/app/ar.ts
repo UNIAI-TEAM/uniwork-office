@@ -694,4 +694,15 @@ export const ar = {
   appAcTabMath: 'تصحيح تلقائي للرياضيات',
   appAcTwoCaps: 'تصحيح الحرفين الاستهلاليين الكبيرين (TWo INitial CApitals)',
   appAcWithLabel: 'بـ:',
+  appTemplateSaved: 'تم حفظ القالب: {path}',
+  appTemplateGalleryTitle: 'جديد من قالب',
+  appTemplateGalleryEmpty:
+    'لا توجد قوالب في مجلد القوالب بعد. احفظ مستندًا من ملف > حفظ كقالب، أو اختر ملف قالب.',
+  appTemplateGalleryBrowse: 'اختيار ملف…',
+  appTemplateGalleryCreate: 'إنشاء',
+  appAcLookIn: 'بحث في:',
+  appAcAllTemplates: 'كافة القوالب النشطة',
+  appAcLocalEntries: 'على هذا الكمبيوتر',
+  appTemplateSaveAction: 'حفظ كقالب…',
+  appAutoTextInsertFailed: 'تعذر إدراج إدخال النص التلقائي هذا.',
 } satisfies Record<keyof typeof zh, string>

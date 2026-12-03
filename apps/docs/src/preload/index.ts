@@ -58,7 +58,8 @@ const api: DesktopApi = {
     return () => ipcRenderer.removeListener('app:document-theme-changed', listener)
   },
   getMeasurementUnit: () => ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.get),
-  setMeasurementUnit: (unit, onlyIfUnset) => ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.set, unit, onlyIfUnset),
+  setMeasurementUnit: (unit, onlyIfUnset) =>
+    ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.set, unit, onlyIfUnset),
   onMeasurementUnitChanged: (handler) => {
     const listener = (_event: IpcRendererEvent, state: unknown) => handler(state)
     ipcRenderer.on(MEASUREMENT_UNIT_CHANNELS.changed, listener)
@@ -98,6 +99,12 @@ const api: DesktopApi = {
   },
   respondToZotero: (response) => ipcRenderer.send('zotero:response', response),
   openDocx: () => ipcRenderer.invoke('docs:open'),
+  listTemplates: () => ipcRenderer.invoke('docs:list-templates'),
+  openTemplate: (name?: string) => ipcRenderer.invoke('docs:open-template', name),
+  openTemplateDecrypt: (password: string) =>
+    ipcRenderer.invoke('docs:open-template-decrypt', password),
+  saveTemplate: (name: string, data: ArrayBuffer, sourcePath?: string | null) =>
+    ipcRenderer.invoke('docs:save-template', name, data, sourcePath),
   openDocxPath: (path: string) => ipcRenderer.invoke('docs:open-path', path),
   confirmDocumentReplace: () => ipcRenderer.invoke('docs:confirm-document-replace'),
   convertAltChunkHtml: (html: string) => ipcRenderer.invoke('docs:altchunk-html-to-docx', html),

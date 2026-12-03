@@ -700,4 +700,15 @@ export const th = {
   appAcTabMath: 'การแก้ไขสูตรคณิตศาสตร์อัตโนมัติ',
   appAcTwoCaps: 'แก้ไขอักษรตัวพิมพ์ใหญ่สองตัวแรก (TWo INitial CApitals)',
   appAcWithLabel: 'ด้วย:',
+  appTemplateSaved: 'บันทึกเทมเพลตแล้ว: {path}',
+  appTemplateGalleryTitle: 'สร้างจากเทมเพลต',
+  appTemplateGalleryEmpty:
+    'ยังไม่มีเทมเพลตในโฟลเดอร์เทมเพลต บันทึกเอกสารด้วย ไฟล์ > บันทึกเป็นเทมเพลต หรือเลือกไฟล์เทมเพลต',
+  appTemplateGalleryBrowse: 'เลือกไฟล์…',
+  appTemplateGalleryCreate: 'สร้าง',
+  appAcLookIn: 'มองหาใน:',
+  appAcAllTemplates: 'เทมเพลตที่ใช้งานอยู่ทั้งหมด',
+  appAcLocalEntries: 'บนคอมพิวเตอร์นี้',
+  appTemplateSaveAction: 'บันทึกเป็นเทมเพลต…',
+  appAutoTextInsertFailed: 'ไม่สามารถแทรกรายการข้อความอัตโนมัตินี้ได้',
 } satisfies Record<keyof typeof zh, string>

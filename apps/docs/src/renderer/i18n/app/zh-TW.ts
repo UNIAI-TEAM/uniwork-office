@@ -685,4 +685,15 @@ export const zhTW = {
   appAcTabMath: '數學自動校正',
   appAcTwoCaps: '修正字首為兩個連續的大寫字母',
   appAcWithLabel: '成為：',
+  appTemplateSaved: '範本已儲存：{path}',
+  appTemplateGalleryTitle: '從範本新增',
+  appTemplateGalleryEmpty:
+    '範本資料夾中還沒有範本。請用「檔案 > 另存為範本」儲存一份文件，或選擇範本檔案。',
+  appTemplateGalleryBrowse: '選擇檔案…',
+  appTemplateGalleryCreate: '建立',
+  appAcLookIn: '查詢：',
+  appAcAllTemplates: '所有使用中的範本',
+  appAcLocalEntries: '這部電腦',
+  appTemplateSaveAction: '另存為範本…',
+  appAutoTextInsertFailed: '無法插入此自動圖文集項目。',
 } satisfies Record<keyof typeof zh, string>

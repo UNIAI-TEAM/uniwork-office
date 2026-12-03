@@ -712,4 +712,15 @@ export const pt = {
   appAcTabMath: 'Correção Automática de Matemática',
   appAcTwoCaps: 'Corrigir DUas INiciais MAiúsculas',
   appAcWithLabel: 'Por:',
+  appTemplateSaved: 'Modelo salvo: {path}',
+  appTemplateGalleryTitle: 'Novo a partir de Modelo',
+  appTemplateGalleryEmpty:
+    'Ainda não há modelos na pasta de modelos. Salve um documento com Arquivo > Salvar como Modelo ou escolha um arquivo de modelo.',
+  appTemplateGalleryBrowse: 'Escolher um Arquivo…',
+  appTemplateGalleryCreate: 'Criar',
+  appAcLookIn: 'Examinar:',
+  appAcAllTemplates: 'Todos os modelos ativos',
+  appAcLocalEntries: 'Neste computador',
+  appTemplateSaveAction: 'Salvar como modelo…',
+  appAutoTextInsertFailed: 'Não foi possível inserir esta entrada de AutoTexto.',
 } satisfies Record<keyof typeof zh, string>

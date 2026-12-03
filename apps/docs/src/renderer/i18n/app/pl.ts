@@ -715,4 +715,15 @@ export const pl = {
   appAcTabMath: 'Autokorekta matematyczna',
   appAcTwoCaps: 'Poprawiaj DWa POczątkowe WErsaliki',
   appAcWithLabel: 'Na:',
+  appTemplateSaved: 'Zapisano szablon: {path}',
+  appTemplateGalleryTitle: 'Nowy z szablonu',
+  appTemplateGalleryEmpty:
+    'W folderze szablonów nie ma jeszcze szablonów. Zapisz dokument poleceniem Plik > Zapisz jako szablon albo wybierz plik szablonu.',
+  appTemplateGalleryBrowse: 'Wybierz plik…',
+  appTemplateGalleryCreate: 'Utwórz',
+  appAcLookIn: 'Szukaj w:',
+  appAcAllTemplates: 'Wszystkie aktywne szablony',
+  appAcLocalEntries: 'Na tym komputerze',
+  appTemplateSaveAction: 'Zapisz jako szablon…',
+  appAutoTextInsertFailed: 'Nie można wstawić tego wpisu Autotekstu.',
 } satisfies Record<keyof typeof zh, string>

@@ -707,4 +707,15 @@ export const hi = {
   appAcTabMath: 'गणित स्वतः सुधार',
   appAcTwoCaps: 'शुरुआती दो बड़े अक्षर सुधारें (TWo INitial CApitals)',
   appAcWithLabel: 'इससे:',
+  appTemplateSaved: 'टेम्पलेट सहेजा गया: {path}',
+  appTemplateGalleryTitle: 'टेम्पलेट से नया',
+  appTemplateGalleryEmpty:
+    'टेम्पलेट फ़ोल्डर में अभी कोई टेम्पलेट नहीं है। फ़ाइल > टेम्पलेट के रूप में सहेजें से कोई दस्तावेज़ सहेजें, या कोई टेम्पलेट फ़ाइल चुनें।',
+  appTemplateGalleryBrowse: 'फ़ाइल चुनें…',
+  appTemplateGalleryCreate: 'बनाएँ',
+  appAcLookIn: 'इसमें देखें:',
+  appAcAllTemplates: 'सभी सक्रिय टेम्पलेट',
+  appAcLocalEntries: 'इस कंप्यूटर पर',
+  appTemplateSaveAction: 'टेम्पलेट के रूप में सहेजें…',
+  appAutoTextInsertFailed: 'यह ऑटोटेक्स्ट प्रविष्टि सम्मिलित नहीं की जा सकी।',
 } satisfies Record<keyof typeof zh, string>

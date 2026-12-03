@@ -714,4 +714,15 @@ export const ru = {
   appAcTabMath: 'Автозамена математическими символами',
   appAcTwoCaps: 'Исправлять ДВе ПРописные буквы в начале слова',
   appAcWithLabel: 'На:',
+  appTemplateSaved: 'Шаблон сохранён: {path}',
+  appTemplateGalleryTitle: 'Создать из шаблона',
+  appTemplateGalleryEmpty:
+    'В папке шаблонов пока нет шаблонов. Сохраните документ командой «Файл > Сохранить как шаблон» или выберите файл шаблона.',
+  appTemplateGalleryBrowse: 'Выбрать файл…',
+  appTemplateGalleryCreate: 'Создать',
+  appAcLookIn: 'Искать в:',
+  appAcAllTemplates: 'Все активные шаблоны',
+  appAcLocalEntries: 'На этом компьютере',
+  appTemplateSaveAction: 'Сохранить как шаблон…',
+  appAutoTextInsertFailed: 'Не удалось вставить этот элемент автотекста.',
 } satisfies Record<keyof typeof zh, string>

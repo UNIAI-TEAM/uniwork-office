@@ -733,4 +733,15 @@ export const ja = {
   appAcTabMath: '数式オートコレクト',
   appAcTwoCaps: '2 文字目を小文字にする [THe ... → The ...]',
   appAcWithLabel: '修正後の文字列:',
+  appTemplateSaved: 'テンプレートを保存しました: {path}',
+  appTemplateGalleryTitle: 'テンプレートから新規作成',
+  appTemplateGalleryEmpty:
+    'テンプレート フォルダーにはまだテンプレートがありません。[ファイル] > [テンプレートとして保存] で文書を保存するか、テンプレート ファイルを選択してください。',
+  appTemplateGalleryBrowse: 'ファイルを選択…',
+  appTemplateGalleryCreate: '作成',
+  appAcLookIn: '検索対象:',
+  appAcAllTemplates: '使用中のすべてのテンプレート',
+  appAcLocalEntries: 'このコンピューター',
+  appTemplateSaveAction: 'テンプレートとして保存…',
+  appAutoTextInsertFailed: 'この定型句を挿入できませんでした。',
 } satisfies Record<keyof typeof zh, string>

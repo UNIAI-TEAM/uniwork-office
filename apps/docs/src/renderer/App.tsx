@@ -493,8 +493,13 @@ import { PromptModal } from './components/PromptModal'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { WordCountDialog, type DocStats } from './components/WordCountDialog'
 import { AutoCorrectDialog } from './components/AutoCorrectDialog'
+import { TemplateGalleryDialog } from './components/TemplateGalleryDialog'
+import { notifyAutocorrectChanged } from './autocorrect-pref'
 import {
   autoTextEntries,
+  documentAutoText,
+  insertDocumentAutoText,
+  type AutoTextEntry,
   deleteAutoText,
   insertAutoText,
   saveAutoText,
@@ -622,6 +627,7 @@ import {
   newFile as newFileImpl,
   printDoc as printDocImpl,
   save as saveImpl,
+  saveAsTemplate,
   writeRecoveryCopy as writeRecoveryCopyImpl,
   type FileActionContext,
   type PendingPdfExport,
@@ -960,9 +966,11 @@ function shadowPlanDiff(
   return diffs
 }
 
-const ReplacePictureIconDialog = lazy(() => import('./components/ReplacePictureIconDialog').then(
-  ({ ReplacePictureIconDialog }) => ({ default: ReplacePictureIconDialog }),
-))
+const ReplacePictureIconDialog = lazy(() =>
+  import('./components/ReplacePictureIconDialog').then(({ ReplacePictureIconDialog }) => ({
+    default: ReplacePictureIconDialog,
+  })),
+)
 
 export function App() {
   // subscribe to language switches for re-render; strings all go through module-level t, so memoized callbacks never capture stale closures
@@ -977,6 +985,7 @@ export function App() {
   const bootHandledRef = useRef(false)
   /** password prompt for an ECMA-376 encrypted docx; submit retries via openDocxDecrypt */
   const [docPwdPrompt, setDocPwdPrompt] = useState<{
+    template?: boolean
     path: string
     name: string
     value: string
@@ -1217,6 +1226,10 @@ export function App() {
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showAutoCorrect, setShowAutoCorrect] = useState(false)
   const [autoTextList, setAutoTextList] = useState(autoTextEntries)
+  const [docAutoText, setDocAutoText] = useState<AutoTextEntry[]>([])
+  const docAutoTextRef = useRef<AutoTextEntry[]>([])
+  const glossaryGenerationRef = useRef(-1)
+  const [showTemplateGallery, setShowTemplateGallery] = useState(false)
   const [showPreferences, setShowPreferences] = useState(false)
   const ribbonActionsRef = useRef<{
     stepFontSize?: (dir: 1 | -1) => void
@@ -2395,7 +2408,6 @@ export function App() {
   const trackChangesForced = !writeLocked && editRestriction === 'trackedChanges'
   pictureEditAllowed.current = !isProtected && !trackChangesForced && !readMode
 
-
   // the trackedChanges restriction keeps the recorder on (the ribbon toggle is disabled)
   useEffect(() => {
     if (trackChangesForced && !trackChanges) setTrackChanges(true)
@@ -2857,6 +2869,20 @@ export function App() {
     [commitOpenedFile],
   )
 
+  const newFromTemplate = useCallback(
+    (name?: string) =>
+      runGuardedCandidate(
+        () => window.desktop.confirmDocumentReplace(),
+        () => window.desktop.openTemplate?.(name) ?? Promise.resolve(null),
+        async (result) => {
+          await commitOpenedFile(result)
+          setShowTemplateGallery(false)
+        },
+        replacesDocument,
+      ),
+    [commitOpenedFile],
+  )
+
   /** new document from the built-in blank template (AI can then generate into it) */
   const newFile = useCallback(
     () => runGuardedDocumentAction(() => window.desktop.confirmDocumentReplace(), resetFile),
@@ -2878,7 +2904,10 @@ export function App() {
   const submitDocPwd = async () => {
     if (!docPwdPrompt || docPwdPrompt.busy || !docPwdPrompt.value) return
     setDocPwdPrompt({ ...docPwdPrompt, busy: true, errorKey: '' })
-    const res = await window.desktop.openDocxDecrypt(docPwdPrompt.path, docPwdPrompt.value)
+    const res =
+      docPwdPrompt.template && window.desktop.openTemplateDecrypt
+        ? await window.desktop.openTemplateDecrypt(docPwdPrompt.value)
+        : await window.desktop.openDocxDecrypt(docPwdPrompt.path, docPwdPrompt.value)
     if (res.ok) {
       // Open deferred the replace guard for the encrypted file (see
       // replacesDocument); it runs once, here, now that a real document exists.
@@ -3336,6 +3365,66 @@ export function App() {
   )
   const listTarget = listDialog ? currentListTargetImpl(numberingCtxRef.current) : null
 
+  const glossaryBytes = doc?.parsed.hasGlossary ? doc.parsed.internal.originalBytes : undefined
+  useEffect(() => {
+    docAutoTextRef.current = []
+    glossaryGenerationRef.current = currentDocGeneration()
+    setDocAutoText([])
+    notifyAutocorrectChanged()
+    if (!glossaryBytes) return
+    const generation = glossaryGenerationRef.current
+    let live = true
+    void documentAutoText(glossaryBytes).then((entries) => {
+      if (
+        !live ||
+        generation !== currentDocGeneration() ||
+        fileCtxRef.current.doc?.parsed.internal.originalBytes !== glossaryBytes
+      )
+        return
+      docAutoTextRef.current = entries
+      setDocAutoText(entries)
+      notifyAutocorrectChanged()
+    })
+    return () => {
+      live = false
+    }
+  }, [glossaryBytes])
+
+  const insertAnyAutoText = useCallback(
+    (entry: AutoTextEntry) => {
+      if (!editor || !editor.isEditable) return
+      if (entry.from !== 'document') {
+        void insertAutoText(editor, entry)
+        return
+      }
+      if (
+        !glossaryBytes ||
+        glossaryGenerationRef.current !== currentDocGeneration() ||
+        fileCtxRef.current.doc?.parsed.internal.originalBytes !== glossaryBytes
+      )
+        return
+      void insertDocumentAutoText(
+        editor,
+        glossaryBytes,
+        entry.name,
+        {
+          list: (kind) =>
+            kind === 'footnote' ? fileCtxRef.current.footnotes : fileCtxRef.current.endnotes,
+          add: (kind, entries) => {
+            const set = kind === 'footnote' ? setFootnotes : setEndnotes
+            set((current) => [...current, ...entries])
+            setNotesDirty(true)
+          },
+        },
+        numberingCtxRef.current,
+      ).then((inserted) => {
+        if (!inserted && fileCtxRef.current.doc?.parsed.internal.originalBytes === glossaryBytes)
+          setStatus(t('appAutoTextInsertFailed'))
+      })
+    },
+    [editor, glossaryBytes],
+  )
+
   // typed "- " / "1. " lists get real numbering definitions, like the ribbon buttons
   useEffect(() => {
     if (!editor) return
@@ -3348,10 +3437,8 @@ export function App() {
         return createCustomListDef(levels)
       },
       insertTable: (cols) => insertTableAt(editor, 1, cols, true),
-      autoText: autoTextEntries,
-      insertAutoText: (entry) => {
-        void insertAutoText(editor, entry)
-      },
+      autoText: () => [...autoTextEntries(), ...docAutoTextRef.current],
+      insertAutoText: insertAnyAutoText,
       openOptions: () => {
         setAutoTextList(autoTextEntries())
         setShowAutoCorrect(true)
@@ -3360,7 +3447,7 @@ export function App() {
     return () => {
       storage.hooks = null
     }
-  }, [editor, allocateListNumId, createCustomListDef])
+  }, [editor, allocateListNumId, createCustomListDef, insertAnyAutoText])
 
   // ---- Inline fields: insertion and F9 update (cached results recomputed locally) ----
 
@@ -8320,6 +8407,8 @@ export function App() {
     onOpen: () => void openFile(),
     onSave: () => void save(false),
     onSaveAs: () => void save(true),
+    onNewFromTemplate: () => setShowTemplateGallery(true),
+    onSaveAsTemplate: () => void saveAsTemplate(fileCtxRef.current),
     onExportPdf: () => void exportPdf(),
     onSaveCopy: () => void saveCopyDoc(),
     onPrint: () => void printDoc(),
@@ -8995,13 +9084,13 @@ export function App() {
   /** View ▸ Ruler: fixed bars around the document view (none in Multiple Pages) */
   const rulersShown = Boolean(
     doc &&
-      showRuler &&
-      rulerSection &&
-      !multipage &&
-      !readMode &&
-      !isProtected &&
-      !refusedMessage &&
-      viewMode !== 'story',
+    showRuler &&
+    rulerSection &&
+    !multipage &&
+    !readMode &&
+    !isProtected &&
+    !refusedMessage &&
+    viewMode !== 'story',
   )
   const docZoomStyle = {
     zoom: zoom / 100,
@@ -9186,6 +9275,10 @@ export function App() {
         showGrid={showGrid}
         splitView={splitView}
         {...ribbonActions}
+        onNewFromTemplate={
+          window.desktop.openTemplate ? ribbonActions.onNewFromTemplate : undefined
+        }
+        onSaveAsTemplate={window.desktop.saveTemplate ? ribbonActions.onSaveAsTemplate : undefined}
       />
 
       <div className="app-main">
@@ -9888,16 +9981,22 @@ export function App() {
 
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showLinkModal && <LinkInsertModal editor={editor} onClose={() => setShowLinkModal(false)} />}
-      {hfLinksDoc === doc?.parsed && hfLinkRows.length > 0 && !readMode && !isProtected && editor.isEditable && (
-        <HfPictureLinksDialog
-          rows={hfLinkRows}
-          onClose={() => setHfLinksDoc(null)}
-          onChange={(row, change) => {
-            setSectionHfEdits((edits) => withHfPictureLink({ ...hfState, edits }, row, change)?.edits ?? edits)
-            setHfLinksDoc(null)
-          }}
-        />
-      )}
+      {hfLinksDoc === doc?.parsed &&
+        hfLinkRows.length > 0 &&
+        !readMode &&
+        !isProtected &&
+        editor.isEditable && (
+          <HfPictureLinksDialog
+            rows={hfLinkRows}
+            onClose={() => setHfLinksDoc(null)}
+            onChange={(row, change) => {
+              setSectionHfEdits(
+                (edits) => withHfPictureLink({ ...hfState, edits }, row, change)?.edits ?? edits,
+              )
+              setHfLinksDoc(null)
+            }}
+          />
+        )}
       {fieldEdit && (
         <FieldDialog
           instr={fieldEdit.instr}
@@ -9940,10 +10039,13 @@ export function App() {
 
       {replaceIcon && pictureEditAllowed.current && (
         <Suspense fallback={null}>
-          <ReplacePictureIconDialog onClose={() => setReplaceIcon(null)} onPick={src => {
-            setReplaceIcon(null)
-            void replaceIcon(src)
-          }} />
+          <ReplacePictureIconDialog
+            onClose={() => setReplaceIcon(null)}
+            onPick={(src) => {
+              setReplaceIcon(null)
+              void replaceIcon(src)
+            }}
+          />
         </Suspense>
       )}
       {doc && ctxMenu && (
@@ -9960,15 +10062,26 @@ export function App() {
           onUnredact={clearRedaction}
           onViewImage={setViewImage}
           onSaveImageAs={saveImageAs}
-          replacePicture={pictureEditAllowed.current ? (source) => {
-            const replace = pictureReplacement(editor, ctxMenu.subPicture ?? editor, () => pictureEditAllowed.current)
-            if (!replace) return
-            if (source === 'icon') return setReplaceIcon(() => replace)
-            const data = source === 'file'
-              ? window.desktop.pickImage().then(p => p ? `data:${p.mime};base64,${p.base64}` : null)
-              : readClipboardPayload().then(p => p.image && readImageDataUrl(p.image))
-            void data.then(src => src ? replace(src) : undefined).catch(() => undefined)
-          } : undefined}
+          replacePicture={
+            pictureEditAllowed.current
+              ? (source) => {
+                  const replace = pictureReplacement(
+                    editor,
+                    ctxMenu.subPicture ?? editor,
+                    () => pictureEditAllowed.current,
+                  )
+                  if (!replace) return
+                  if (source === 'icon') return setReplaceIcon(() => replace)
+                  const data =
+                    source === 'file'
+                      ? window.desktop
+                          .pickImage()
+                          .then((p) => (p ? `data:${p.mime};base64,${p.base64}` : null))
+                      : readClipboardPayload().then((p) => p.image && readImageDataUrl(p.image))
+                  void data.then((src) => (src ? replace(src) : undefined)).catch(() => undefined)
+                }
+              : undefined
+          }
           onAiPreset={(text) => {
             setShowAi(true)
             setAiPreset({ text, nonce: Date.now(), autoRun: true })
@@ -10274,12 +10387,20 @@ export function App() {
 
       {stats && <WordCountDialog stats={stats} onClose={() => setStats(null)} />}
 
+      {showTemplateGallery && (
+        <TemplateGalleryDialog
+          onCreate={newFromTemplate}
+          onBrowse={() => newFromTemplate()}
+          onClose={() => setShowTemplateGallery(false)}
+        />
+      )}
       {showAutoCorrect && editor && (
         <AutoCorrectDialog
           onClose={() => setShowAutoCorrect(false)}
           selection={selectionClip(editor)}
           autoText={{
-            entries: autoTextList,
+            entries: [...autoTextList, ...docAutoText],
+            documentName: docAutoText.length ? doc?.fileName : null,
             canInsert: !readMode && (!isProtected || permRegionsActive) && editor.isEditable,
             suggestedName: selectionSnippet(editor),
             onAdd: (name) => {
@@ -10289,7 +10410,7 @@ export function App() {
             onInsert: (entry) => {
               if (readMode || (isProtected && !permRegionsActive) || !editor.isEditable) return
               setShowAutoCorrect(false)
-              void insertAutoText(editor, entry)
+              insertAnyAutoText(entry)
             },
             onDelete: (name) => {
               deleteAutoText(name)

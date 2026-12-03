@@ -12,6 +12,7 @@ import {
 } from './uniwork-policy'
 import { createHash, randomUUID } from 'node:crypto'
 import { handOffBytes } from './byte-handoff'
+import { createTemplateFiles } from './templates'
 import {
   appendFileSync,
   existsSync,
@@ -3370,7 +3371,11 @@ function pushRecent(filePath: string): void {
   if (isDraftPreviewPath(app.getPath('userData'), filePath)) return
   // A converted legacy copy is a staging file swept when its tab closes: never a recent entry
   // (the original the user picked is recorded by the shell; a Save As records the real file).
-  if (convertedDocumentFor(filePath) || isUnderExcludedFolder(filePath, configuredExcludedFolders(app.getPath('userData')))) return
+  if (
+    convertedDocumentFor(filePath) ||
+    isUnderExcludedFolder(filePath, configuredExcludedFolders(app.getPath('userData')))
+  )
+    return
   const recent = readJson<string[]>(RECENT_PATH(), [])
   // Every save lands here (autosave = every 30s): skip the write and the menu
   // rebuild when the file is already at the head of the list
@@ -3660,6 +3665,7 @@ function dropDocWriter(wcId: number): void {
   pdfWritablePaths.delete(wcId)
   openDocByWc.delete(wcId)
   pendingDecryptByWc.delete(wcId)
+  templateFiles.release(wcId)
   for (const p of imageExportTemps.get(wcId) ?? []) void rm(p, { force: true })
   imageExportTemps.delete(wcId)
   imageExportDirs.delete(wcId)
@@ -3817,6 +3823,56 @@ async function maybeRecoverDocBytes(
 
 // Word's own .docx ceiling
 const MAX_OPEN_BYTES = 512 * 1024 * 1024
+
+const templateFiles = createTemplateFiles({
+  directory: () => join(app.getPath('userData'), 'Templates'),
+  chooseOpen: async (wcId) => {
+    const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
+    const options = {
+      title: tm('dlgOpenDoc'),
+      defaultPath: join(app.getPath('userData'), 'Templates'),
+      filters: [{ name: tm('filterWord'), extensions: ['dotx', 'docx'] }],
+      properties: ['openFile' as const],
+    }
+    const result =
+      parent && !parent.isDestroyed()
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  },
+  chooseSave: async (wcId, defaultPath) => {
+    await mkdir(dirname(defaultPath), { recursive: true })
+    const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
+    const options = {
+      title: tm('dlgSaveAs'),
+      defaultPath,
+      filters: [{ name: tm('filterWord'), extensions: ['dotx'] }],
+    }
+    const result =
+      parent && !parent.isDestroyed()
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options)
+    return result.canceled ? null : (result.filePath ?? null)
+  },
+  blocked: (wcId, sourcePath) =>
+    tornDownWcIds.has(wcId) ||
+    !webContents.fromId(wcId) ||
+    uniworkRefusesExport(wcId) ||
+    uniworkRefusesExport(wcId, sourcePath) ||
+    (!!sourcePath && uniworkRefusesOpen(sourcePath)),
+  targetAllowed: (_wcId, target) => uniworkSaveDecision('save-as', target).write,
+  openBytes: async (wcId, path) =>
+    (await openLazyDocx(path, wcId))?.bytes ?? new Uint8Array(await readFile(path)),
+  encrypted: (bytes) => isEncryptedDocx(Buffer.from(bytes)),
+  decrypt: (bytes, password) => decryptDocx(Buffer.from(bytes), password),
+  handOff: (bytes) => handOffBytes(Buffer.from(bytes)),
+  materialize: async (bytes) => (await materializeLazyDocx(Buffer.from(bytes))).bytes,
+  protectCopy: (wcId, sourcePath, bytes) => {
+    const password = snapshotDocPassword(wcId, sourcePath).password
+    return password ? encryptDocx(Buffer.from(bytes), password) : bytes
+  },
+  write: (path, bytes) => atomicWriteFile(path, Buffer.from(bytes)),
+})
 
 async function showOpenError(wcId: number, detail: string): Promise<void> {
   const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
@@ -4587,6 +4643,42 @@ const reissuedDoc = (
 
 /** document/attachment/window IPC (everything except the AI proxy above) */
 export function registerDocsIpc(): void {
+  ipcMain.handle('docs:list-templates', () => templateFiles.list())
+  ipcMain.handle('docs:open-template', async (event, name?: string) => {
+    try {
+      return await templateFiles.open(event.sender.id, name)
+    } catch {
+      await showOpenError(event.sender.id, tm('errUnreadable'))
+      return null
+    }
+  })
+  ipcMain.handle(
+    'docs:open-template-decrypt',
+    async (event, password: string): Promise<DecryptOpenResult> => {
+      try {
+        const result = await templateFiles.decrypt(event.sender.id, password)
+        return result && !('needsPassword' in result)
+          ? { ok: true, result }
+          : { ok: false, reason: 'error' }
+      } catch (error) {
+        return error instanceof DocxDecryptError
+          ? { ok: false, reason: error.reason, error: error.message }
+          : { ok: false, reason: 'error' }
+      }
+    },
+  )
+  ipcMain.handle(
+    'docs:save-template',
+    async (event, name: string, data: ArrayBuffer, sourcePath?: string | null) => {
+      if (!(data instanceof ArrayBuffer) || (sourcePath != null && typeof sourcePath !== 'string'))
+        return { ok: false }
+      try {
+        return await templateFiles.save(event.sender.id, name, data, sourcePath ?? null)
+      } catch (error) {
+        return { ok: false, error: String(error) }
+      }
+    },
+  )
   registerZoteroIpc()
   void app.whenReady().then(registerLazyMediaProtocol)
   // shared with the other editor modules — last (identical) registration wins
@@ -4625,7 +4717,12 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:open', async (event) => {
     const result = await openDialog(event, {
       title: tm('dlgOpenDoc'),
-      filters: [{ name: tm('filterWord'), extensions: legacyOpenHook ? [...DOC_OPEN_EXTENSIONS] : ['docx'] }],
+      filters: [
+        {
+          name: tm('filterWord'),
+          extensions: legacyOpenHook ? [...DOC_OPEN_EXTENSIONS] : ['docx'],
+        },
+      ],
       properties: ['openFile'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
@@ -5372,7 +5469,9 @@ export function registerDocsIpc(): void {
       offset: number,
       maxChars: number,
     ): Promise<AttachmentReadResult> => {
-      if (!canReadAttachment(event.sender, filePath, openDocByWc.get(event.sender.id), uniworkIsBound))
+      if (
+        !canReadAttachment(event.sender, filePath, openDocByWc.get(event.sender.id), uniworkIsBound)
+      )
         return { ok: false, error: 'docs: path not granted to this view' }
       const name = basename(filePath)
       const ext = name.split('.').pop()?.toLowerCase() ?? ''
@@ -5399,7 +5498,9 @@ export function registerDocsIpc(): void {
 
   // image attachments read raw bytes → base64; AiPanel puts them into the user message's images for multimodal
   ipcMain.handle('files:read-image', (event, filePath: string): AttachmentImageResult => {
-    if (!canReadAttachment(event.sender, filePath, openDocByWc.get(event.sender.id), uniworkIsBound))
+    if (
+      !canReadAttachment(event.sender, filePath, openDocByWc.get(event.sender.id), uniworkIsBound)
+    )
       return { ok: false, error: 'docs: path not granted to this view' }
     const name = basename(filePath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''

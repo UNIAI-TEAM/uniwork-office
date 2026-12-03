@@ -713,4 +713,15 @@ export const hu = {
   appAcTabMath: 'Automatikus matematikai javítás',
   appAcTwoCaps: 'KÉt KEzdő NAgybetű javítása',
   appAcWithLabel: 'Jó szöveg:',
+  appTemplateSaved: 'Sablon mentve: {path}',
+  appTemplateGalleryTitle: 'Új sablonból',
+  appTemplateGalleryEmpty:
+    'A sablonmappában még nincs sablon. Mentsen egy dokumentumot a Fájl > Mentés sablonként paranccsal, vagy válasszon sablonfájlt.',
+  appTemplateGalleryBrowse: 'Fájl választása…',
+  appTemplateGalleryCreate: 'Létrehozás',
+  appAcLookIn: 'Hely:',
+  appAcAllTemplates: 'Minden aktív sablon',
+  appAcLocalEntries: 'Ezen a számítógépen',
+  appTemplateSaveAction: 'Mentés sablonként…',
+  appAutoTextInsertFailed: 'Ez a kész szöveges bejegyzés nem szúrható be.',
 } satisfies Record<keyof typeof zh, string>

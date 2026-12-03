@@ -711,4 +711,15 @@ export const id = {
   appAcTabMath: 'Koreksi Otomatis Matematika',
   appAcTwoCaps: 'Koreksi DUa HUruf KApital di awal kata',
   appAcWithLabel: 'Dengan:',
+  appTemplateSaved: 'Templat disimpan: {path}',
+  appTemplateGalleryTitle: 'Baru dari Templat',
+  appTemplateGalleryEmpty:
+    'Belum ada templat di folder templat. Simpan dokumen dengan File > Simpan sebagai Templat, atau pilih file templat.',
+  appTemplateGalleryBrowse: 'Pilih File…',
+  appTemplateGalleryCreate: 'Buat',
+  appAcLookIn: 'Cari di:',
+  appAcAllTemplates: 'Semua templat aktif',
+  appAcLocalEntries: 'Di komputer ini',
+  appTemplateSaveAction: 'Simpan sebagai templat…',
+  appAutoTextInsertFailed: 'Entri Teks Otomatis ini tidak dapat disisipkan.',
 } satisfies Record<keyof typeof zh, string>

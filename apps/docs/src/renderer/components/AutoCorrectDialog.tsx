@@ -36,6 +36,7 @@ export interface AutoCorrectSelection {
 
 export interface AutoCorrectAutoText {
   entries: AutoTextEntry[]
+  documentName?: string | null
   canInsert: boolean
   /** the start of the selection, or '' when nothing is selected to keep */
   suggestedName: string
@@ -335,8 +336,16 @@ function AutoTextTab({
 }) {
   const { t } = useI18n()
   const [name, setName] = useState(autoText.suggestedName)
+  const [lookIn, setLookIn] = useState<'all' | 'local' | 'document'>('all')
+  const [picked, setPicked] = useState<string | null>(null)
+  const keyOf = (entry: AutoTextEntry) => `${entry.from ?? 'local'}:${entry.name}`
   const typed = name.trim()
-  const entry = autoText.entries.find((e) => e.name === typed)
+  const entries = autoText.entries.filter(
+    (entry) => lookIn === 'all' || (lookIn === 'document') === (entry.from === 'document'),
+  )
+  const entry =
+    entries.find((entry) => keyOf(entry) === picked && entry.name === typed) ??
+    entries.find((entry) => entry.name === typed)
   return (
     <>
       {switchRow}
@@ -348,19 +357,25 @@ function AutoTextTab({
               type="text"
               value={name}
               spellCheck={false}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value)
+                setPicked(null)
+              }}
             />
           </label>
         </div>
         <div className="ac-table" role="listbox" aria-label={t('appAcAutoTextEntries')}>
-          {autoText.entries.map((e) => (
+          {entries.map((e) => (
             <button
-              key={e.name}
+              key={keyOf(e)}
               type="button"
               role="option"
-              aria-selected={e.name === typed}
-              className={e.name === typed ? 'ac-row active' : 'ac-row'}
-              onClick={() => setName(e.name)}
+              aria-selected={entry === e}
+              className={entry === e ? 'ac-row active' : 'ac-row'}
+              onClick={() => {
+                setName(e.name)
+                setPicked(keyOf(e))
+              }}
               onDoubleClick={() => autoText.canInsert && autoText.onInsert(e)}
             >
               <span>{e.name}</span>
@@ -375,7 +390,11 @@ function AutoTextTab({
           >
             {t('ribbonAdd')}
           </button>
-          <button type="button" disabled={!entry} onClick={() => autoText.onDelete(typed)}>
+          <button
+            type="button"
+            disabled={!entry || entry.from === 'document'}
+            onClick={() => autoText.onDelete(typed)}
+          >
             {t('ribbonGroupDelete')}
           </button>
           <button
@@ -386,6 +405,20 @@ function AutoTextTab({
             {t('appInsert')}
           </button>
         </div>
+        <label className="ac-look-in">
+          {t('appAcLookIn')}
+          <select
+            value={lookIn}
+            onChange={(e) => {
+              setLookIn(e.target.value as typeof lookIn)
+              setPicked(null)
+            }}
+          >
+            <option value="all">{t('appAcAllTemplates')}</option>
+            <option value="local">{t('appAcLocalEntries')}</option>
+            {autoText.documentName && <option value="document">{autoText.documentName}</option>}
+          </select>
+        </label>
         <h3 className="protect-section-title">{t('ribbonPbPreview')}</h3>
         <p className="fld-hint ac-preview">{entry?.text.slice(0, 240)}</p>
       </div>

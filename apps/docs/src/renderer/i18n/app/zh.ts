@@ -712,4 +712,15 @@ export const zh = {
   appAcTabMath: '数学符号自动更正',
   appAcTwoCaps: '更正前两个字母连续大写',
   appAcWithLabel: '替换为：',
+  appTemplateSaved: '模板已保存：{path}',
+  appTemplateGalleryTitle: '根据模板新建',
+  appTemplateGalleryEmpty:
+    '模板文件夹中还没有模板。请用“文件 > 另存为模板”保存一个文档，或选择一个模板文件。',
+  appTemplateGalleryBrowse: '选择文件…',
+  appTemplateGalleryCreate: '创建',
+  appAcLookIn: '查找范围：',
+  appAcAllTemplates: '所有活动模板',
+  appAcLocalEntries: '此计算机',
+  appTemplateSaveAction: '另存为模板…',
+  appAutoTextInsertFailed: '无法插入此自动图文集条目。',
 }

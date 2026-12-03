@@ -726,4 +726,15 @@ export const ko = {
   appAcTabMath: '수식 자동 고침',
   appAcTwoCaps: '처음 두 글자가 대문자인 경우 고침 (TWo INitial CApitals)',
   appAcWithLabel: '결과:',
+  appTemplateSaved: '서식 파일 저장됨: {path}',
+  appTemplateGalleryTitle: '서식 파일에서 새로 만들기',
+  appTemplateGalleryEmpty:
+    '서식 파일 폴더에 아직 서식 파일이 없습니다. 파일 > 서식 파일로 저장으로 문서를 저장하거나 서식 파일을 선택하세요.',
+  appTemplateGalleryBrowse: '파일 선택…',
+  appTemplateGalleryCreate: '만들기',
+  appAcLookIn: '찾는 위치:',
+  appAcAllTemplates: '모든 활성 서식 파일',
+  appAcLocalEntries: '이 컴퓨터',
+  appTemplateSaveAction: '서식 파일로 저장…',
+  appAutoTextInsertFailed: '이 상용구 항목을 삽입할 수 없습니다.',
 } satisfies Record<keyof typeof zh, string>

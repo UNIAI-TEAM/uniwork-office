@@ -18218,7 +18218,11 @@ tr > .page-gap-cut {
   max-height: 85vh;
   overflow: auto;
 }
-.icons-dialog .dialog-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.icons-dialog .dialog-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 
 /* AutoCorrect options, correction controls, and completion hints. */
 .modal.autocorrect-dialog {
@@ -18374,4 +18378,42 @@ tr > .page-gap-cut {
 .autocorrect-dialog .ac-preview {
   min-height: 2.6em;
   overflow-wrap: anywhere;
+}
+
+.autocorrect-dialog .ac-look-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.modal.template-gallery-dialog {
+  width: 560px;
+}
+.template-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.template-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 96px;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.template-tile[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.template-tile img {
+  max-width: 100%;
+  max-height: 150px;
+  object-fit: contain;
 }

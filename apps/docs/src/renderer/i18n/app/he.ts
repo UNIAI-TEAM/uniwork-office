@@ -690,4 +690,15 @@ export const he = {
   appAcTabMath: 'תיקון אוטומטי למתמטיקה',
   appAcTwoCaps: 'תיקון שתי אותיות רישיות בתחילת מילה (TWo INitial CApitals)',
   appAcWithLabel: 'ב:',
+  appTemplateSaved: 'התבנית נשמרה: {path}',
+  appTemplateGalleryTitle: 'חדש מתבנית',
+  appTemplateGalleryEmpty:
+    'אין עדיין תבניות בתיקיית התבניות. שמור מסמך דרך קובץ > שמירה כתבנית, או בחר קובץ תבנית.',
+  appTemplateGalleryBrowse: 'בחר קובץ…',
+  appTemplateGalleryCreate: 'צור',
+  appAcLookIn: 'חפש ב:',
+  appAcAllTemplates: 'כל התבניות הפעילות',
+  appAcLocalEntries: 'במחשב זה',
+  appTemplateSaveAction: 'שמירה כתבנית…',
+  appAutoTextInsertFailed: 'לא ניתן להוסיף ערך טקסט אוטומטי זה.',
 } satisfies Record<keyof typeof zh, string>
