@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const id = {
+  setGeneralSub: 'Bahasa, tema, dokumen, dan preferensi saat mulai.',
+  setAboutSub: 'Versi, pembaruan, dan informasi aplikasi.',
   setMeasureUnits: 'Tampilkan pengukuran dalam satuan',
   setUnitAuto: 'Otomatis (mengikuti wilayah)',
   setUnitIn: 'Inci',

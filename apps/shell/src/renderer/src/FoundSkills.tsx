@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Markdown } from '@genoffice/ui'
+import { useSlidingIndicator } from './settings-indicator'
 import '@genoffice/ui/markdown.css'
 import type { StringKey, TFunc } from './locale'
 import type { FoundSkill, RecommendedSkill } from '../../shared/found-skill'
@@ -59,6 +60,11 @@ export function FoundSkills({ t }: { t: TFunc }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [tab, setTab] = useState<Category | 'all' | null>(null)
   const [section, setSection] = useState<Section | null>(null)
+
+  const segment = useRef<HTMLDivElement>(null)
+  const filter = useRef<HTMLDivElement>(null)
+  const segmentIndicator = useSlidingIndicator(segment, '[aria-selected="true"]', section)
+  const filterIndicator = useSlidingIndicator(filter, '[aria-selected="true"]', section === 'recommended' ? tab : false)
 
   const load = useCallback(async () => {
     // the method itself is checked, not just the bridge: a preload from before
@@ -156,7 +162,8 @@ export function FoundSkills({ t }: { t: TFunc }) {
 
       <div className="set-intg-head">
         {categories.length > 0 ? (
-          <div className="set-intg-tabs set-intg-sections" role="tablist">
+          <div ref={segment} className="set-intg-tabs set-intg-sections" role="tablist">
+            <span ref={segmentIndicator} className="set-indicator" aria-hidden="true" />
             {sectionTab('mine', `${t('intgSkillsMine')} (${skills.length})`)}
             {sectionTab('recommended', t('intgSkillsRecommended'))}
           </div>
@@ -213,7 +220,7 @@ export function FoundSkills({ t }: { t: TFunc }) {
       )}
 
       {shown === 'mine' && skills.length > 0 && (
-        <div className="set-intg-list">
+        <div className="set-intg-list set-skill-grid">
           {skills.map((skill) => (
             <SkillRow
               key={skill.path}
@@ -231,7 +238,8 @@ export function FoundSkills({ t }: { t: TFunc }) {
 
       {shown === 'recommended' && categories.length > 0 && (
         <div className="set-intg-list">
-          <div className="set-intg-tabs" role="tablist" aria-label={t('intgSkillsRecommended')}>
+          <div ref={filter} className="set-intg-tabs" role="tablist" aria-label={t('intgSkillsRecommended')}>
+            <span ref={filterIndicator} className="set-indicator" aria-hidden="true" />
             {(['all', ...categories] as const).map((c) => (
               <button
                 key={c}
@@ -245,7 +253,7 @@ export function FoundSkills({ t }: { t: TFunc }) {
               </button>
             ))}
           </div>
-          <div role="tabpanel">
+          <div role="tabpanel" className="set-skill-grid">
             {(current === 'all'
               ? recommended
               : recommended.filter((s) => categoryOf(s) === current)

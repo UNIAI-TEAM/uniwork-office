@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const nl = {
+  setGeneralSub: 'Taal, thema, documenten en opstartvoorkeuren.',
+  setAboutSub: 'Versie, updates en app-informatie.',
   setMeasureUnits: 'Maateenheid',
   setUnitAuto: 'Automatisch (volgens regio)',
   setUnitIn: 'Inches',

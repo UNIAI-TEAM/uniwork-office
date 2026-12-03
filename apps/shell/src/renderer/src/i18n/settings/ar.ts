@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ar = {
+  setGeneralSub: 'اللغة والسمة والمستندات وتفضيلات بدء التشغيل.',
+  setAboutSub: 'الإصدار والتحديثات ومعلومات التطبيق.',
   setMeasureUnits: 'إظهار القياسات بوحدة',
   setUnitAuto: 'تلقائي (حسب المنطقة)',
   setUnitIn: 'بوصة',

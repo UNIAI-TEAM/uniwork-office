@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ko = {
+  setGeneralSub: '언어, 테마, 문서 및 시작 환경설정.',
+  setAboutSub: '버전, 업데이트 및 앱 정보.',
   setMeasureUnits: '측정 단위',
   setUnitAuto: '자동 (지역 따름)',
   setUnitIn: '인치',

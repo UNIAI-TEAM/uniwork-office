@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const hu = {
+  setGeneralSub: 'Nyelv, téma, dokumentumok és indítási beállítások.',
+  setAboutSub: 'Verzió, frissítések és alkalmazásinformációk.',
   setMeasureUnits: 'Mértékek megjelenítése:',
   setUnitAuto: 'Automatikus (régió szerint)',
   setUnitIn: 'Hüvelyk',

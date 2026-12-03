@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const he = {
+  setGeneralSub: 'שפה, ערכת נושא, מסמכים והעדפות הפעלה.',
+  setAboutSub: 'גרסה, עדכונים ומידע על האפליקציה.',
   setMeasureUnits: 'הצג מידות ביחידות',
   setUnitAuto: 'אוטומטי (לפי אזור)',
   setUnitIn: "אינצ'ים",

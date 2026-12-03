@@ -1,5 +1,7 @@
 /** Settings modal + sidebar dock (AI credits) strings; zh defines the key set for every sibling shard */
 export const zh = {
+  setGeneralSub: '语言、主题、文档和启动偏好。',
+  setAboutSub: '版本、更新和应用信息。',
   setMeasureUnits: '度量单位',
   setUnitAuto: '自动（跟随地区）',
   setUnitIn: '英寸',

@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const it = {
+  setGeneralSub: 'Lingua, tema, documenti e preferenze di avvio.',
+  setAboutSub: 'Versione, aggiornamenti e informazioni sull’app.',
   setMeasureUnits: 'Mostra misure in',
   setUnitAuto: 'Automatico (secondo la regione)',
   setUnitIn: 'Pollici',

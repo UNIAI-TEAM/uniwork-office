@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const pl = {
+  setGeneralSub: 'Język, motyw, dokumenty i preferencje uruchamiania.',
+  setAboutSub: 'Wersja, aktualizacje i informacje o aplikacji.',
   setMeasureUnits: 'Jednostki miary',
   setUnitAuto: 'Automatycznie (według regionu)',
   setUnitIn: 'Cale',

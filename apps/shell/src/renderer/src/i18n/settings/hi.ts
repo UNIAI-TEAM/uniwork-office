@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const hi = {
+  setGeneralSub: 'भाषा, थीम, दस्तावेज़ और स्टार्टअप प्राथमिकताएँ।',
+  setAboutSub: 'संस्करण, अपडेट और ऐप जानकारी।',
   setMeasureUnits: 'माप की इकाई',
   setUnitAuto: 'स्वचालित (क्षेत्र के अनुसार)',
   setUnitIn: 'इंच',

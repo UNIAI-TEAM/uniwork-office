@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const cs = {
+  setGeneralSub: 'Jazyk, motiv, dokumenty a předvolby spouštění.',
+  setAboutSub: 'Verze, aktualizace a informace o aplikaci.',
   setMeasureUnits: 'Zobrazovat míry v jednotkách',
   setUnitAuto: 'Automaticky (podle oblasti)',
   setUnitIn: 'Palce',

@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const vi = {
+  setGeneralSub: 'Ngôn ngữ, giao diện, tài liệu và tùy chọn khởi động.',
+  setAboutSub: 'Phiên bản, cập nhật và thông tin ứng dụng.',
   setMeasureUnits: 'Đơn vị đo',
   setUnitAuto: 'Tự động (theo khu vực)',
   setUnitIn: 'Inch',

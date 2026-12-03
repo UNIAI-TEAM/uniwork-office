@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ms = {
+  setGeneralSub: 'Bahasa, tema, dokumen dan keutamaan permulaan.',
+  setAboutSub: 'Versi, kemas kini dan maklumat aplikasi.',
   setMeasureUnits: 'Paparkan ukuran dalam unit',
   setUnitAuto: 'Automatik (ikut rantau)',
   setUnitIn: 'Inci',

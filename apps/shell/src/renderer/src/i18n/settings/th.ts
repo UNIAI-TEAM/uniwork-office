@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const th = {
+  setGeneralSub: 'ภาษา ธีม เอกสาร และการตั้งค่าการเริ่มต้น',
+  setAboutSub: 'เวอร์ชัน การอัปเดต และข้อมูลแอป',
   setMeasureUnits: 'แสดงหน่วยวัดเป็น',
   setUnitAuto: 'อัตโนมัติ (ตามภูมิภาค)',
   setUnitIn: 'นิ้ว',

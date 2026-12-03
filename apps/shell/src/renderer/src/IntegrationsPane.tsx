@@ -290,6 +290,7 @@ export function IntegrationsPane({
               data-state={state.status}
             >
               <div className="set-field">
+                <span className="set-intg-avatar" aria-hidden="true">{Array.from(row.label)[0]?.toUpperCase()}</span>
                 <div className="set-field-text">
                   <div className="set-field-stack">
                     <div className="set-field-label">{row.label}</div>

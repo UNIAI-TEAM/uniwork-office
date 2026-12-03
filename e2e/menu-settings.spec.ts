@@ -50,6 +50,41 @@ const clickSettings = (app: ElectronApplication): Promise<boolean> =>
     return false
   })
 
+test('Settings keeps the selected pane and its controls reachable at both window sizes', async () => {
+  const launched = await launchShell({ onboardingSeen: true, videoDir: 'settings-layout' })
+  const { page, app } = launched
+  try {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Settings' })
+    const general = dialog.locator('.set-nav-item[data-section="general"]')
+    const acct = dialog.locator('.set-nav-item[data-section="account"]')
+    await general.focus()
+    await general.press('Enter')
+    for (const width of [1280, 840]) {
+      await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setSize(w, 760), width)
+      await expect.poll(() => dialog.evaluate((el) => {
+        const pane = el.querySelector<HTMLElement>('.set-pane')!
+        const active = el.querySelector('.set-nav-item.active')!.getBoundingClientRect()
+        const pill = el.querySelector('.set-nav > .set-indicator')!.getBoundingClientRect()
+        return pane.scrollWidth <= pane.clientWidth + 1 && Math.abs(active.top - pill.top) < 2
+          && Math.abs(active.width - pill.width) < 2
+      })).toBe(true)
+      await expect(dialog.getByRole('button', { name: 'Show measurements in units of' })).toBeVisible()
+      await dialog.screenshot({ path: test.info().outputPath('settings-' + width + '.png') })
+    }
+    await acct.focus()
+    await acct.press('Enter')
+    await expect(acct).toHaveAttribute('aria-current', 'true')
+    await expect(dialog.locator('.set-pane[data-section="account"]')).toBeVisible()
+    await dialog.locator('.set-nav-item[data-section="sync"]').click()
+    await expect(dialog.locator('.set-pane[data-section="sync"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  } finally {
+    await closeAndSaveVideo(launched, 'settings-layout')
+  }
+})
+
 test('choosing Magyar persists the locale and translates the native menu', async () => {
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'menu-hu' })
   const { app, page } = launched

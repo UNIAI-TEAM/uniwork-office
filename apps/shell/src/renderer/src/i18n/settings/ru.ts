@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ru = {
+  setGeneralSub: 'Язык, тема, документы и параметры запуска.',
+  setAboutSub: 'Версия, обновления и сведения о приложении.',
   setMeasureUnits: 'Единицы измерения',
   setUnitAuto: 'Автоматически (по региону)',
   setUnitIn: 'Дюймы',

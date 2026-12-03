@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const ja = {
+  setGeneralSub: '言語、テーマ、ドキュメント、起動時の設定。',
+  setAboutSub: 'バージョン、アップデート、アプリ情報。',
   setMeasureUnits: '使用する単位',
   setUnitAuto: '自動（地域に従う）',
   setUnitIn: 'インチ',

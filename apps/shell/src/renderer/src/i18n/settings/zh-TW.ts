@@ -1,6 +1,8 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  setGeneralSub: '語言、主題、文件和啟動偏好設定。',
+  setAboutSub: '版本、更新和應用程式資訊。',
   setMeasureUnits: '度量單位',
   setUnitAuto: '自動（依地區）',
   setUnitIn: '英吋',
