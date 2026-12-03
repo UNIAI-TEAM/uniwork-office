@@ -77,6 +77,8 @@ evidence("874c4c249","2d39002e5","Đã cài lại menu native khi thêm các m�
 evidence("567e20149","25b6e5578","Deleted-field classification and lossless passthrough are covered by 7f043b65d; Windows Electron passed the justified-page test with spelling disabled. The upstream text-box Change Picture implementation and its saved-image tests are absent; leave open.")
 labels=["Có trên main","Đã port trên nhánh","Khớp cây mã","Đã làm một phần","Cần xử lý","Giữ hành vi UniWork"]
 evidence("c8020bc64","a10ba6203","Đã lấy phần biểu đồ Word: 16 loại, đọc/ghi gói DOCX, vẽ trong trình soạn thảo và giữ ribbon UniWork. Đã kiểm Electron và bộ test biểu đồ; các phần khác trong snapshot 19/11 vẫn mở.")
+evidence("cdf22d9ec","c57dc1a2a","Đã lấy phần liên kết ảnh đầu/chân trang của Word, gồm đổi nguồn, thay ảnh nhúng và ngắt liên kết. Electron đã lưu và mở lại tệp có đầu trang nằm sâu hai thư mục. Phần nhập Hancom đã có từ 074dfcc85; các phần khác trong snapshot 24/11 vẫn mở.")
+evidence("1d653bed4","004b8224e","Đã kiểm nhập và lưu vùng cho phép sửa cả đoạn/ô trong DOCX; quyền chỉ xem của UniWork vẫn chặn sửa và tải lên. Các đoạn có cả phần khóa và phần mở giữ nguyên, chưa hỗ trợ sửa đúng phạm vi ký tự. Giữ mở tới khi kiểm được sửa, lưu và mở lại phạm vi này.")
 def fork_link(h):
     return "["+h[:9]+"](https://github.com/UNIAI-TEAM/uniwork-office/commit/"+h+")"
 items=[]
