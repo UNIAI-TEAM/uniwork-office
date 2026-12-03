@@ -173,7 +173,7 @@ describe('installCliLink', () => {
     expect(r.status).toBe('unwritable')
     expect(r.location).toBe(join(absent, CLI_COMMAND))
     expect(r.manual).toContain('mkdir -p /usr/local/bin')
-    expect(defaultCandidateDirs('darwin')[0]).toBe('/usr/local/bin')
+    expect(defaultCandidateDirs('darwin', {}, () => false)[0]).toBe('/usr/local/bin')
 
     // inspect agrees with install: a later writable candidate counts
     const brew = join(dir, 'brew-bin')
@@ -190,6 +190,29 @@ describe('installCliLink', () => {
     )
   })
 
+  it('leaves configured and detected Homebrew bins to their package manager', () => {
+    const home = tempDir()
+    const local = join(home, '.local', 'bin')
+    expect(
+      defaultCandidateDirs('darwin', { HOME: home, HOMEBREW_PREFIX: '/usr/local/' }, () => false),
+    ).toEqual([local])
+    expect(
+      defaultCandidateDirs(
+        'darwin',
+        { HOME: home },
+        (p) => p === join('/usr/local', 'bin', 'brew'),
+      ),
+    ).toEqual([local])
+    const prefix = join(home, 'brew')
+    expect(
+      defaultCandidateDirs(
+        'linux',
+        { HOME: home, XDG_BIN_HOME: join(prefix, 'bin'), HOMEBREW_PREFIX: prefix },
+        () => false,
+      ),
+    ).toEqual(['/usr/local/bin', local])
+  })
+
   it('falls back to $XDG_BIN_HOME, then ~/.local/bin, when the system dirs refuse (genoffice#1019)', () => {
     const home = tempDir()
     expect(defaultCandidateDirs('linux', { HOME: home })).toEqual([
@@ -197,51 +220,61 @@ describe('installCliLink', () => {
       join(home, '.local', 'bin'),
     ])
     expect(defaultCandidateDirs('darwin', { HOME: home, XDG_BIN_HOME: join(home, 'bin') })).toEqual(
-      ['/usr/local/bin', '/opt/homebrew/bin', join(home, 'bin'), join(home, '.local', 'bin')],
+      ['/usr/local/bin', join(home, 'bin'), join(home, '.local', 'bin')],
     )
     expect(defaultCandidateDirs('linux', { HOME: home, XDG_BIN_HOME: 'relative/bin' })).toEqual([
       '/usr/local/bin',
       join(home, '.local', 'bin'),
     ])
-
-    const launcher = join(home, 'app', 'genoffice')
-    mkdirSync(join(home, 'app'))
-    writeFileSync(launcher, '#!/bin/sh\n')
-    const locked = join(home, 'locked')
-    mkdirSync(locked)
-    chmodSync(locked, 0o555)
-    const userBin = join(home, '.local', 'bin')
-    const env = { HOME: home, PATH: '/usr/bin:/bin' }
-    const dirs = [locked, userBin]
-    try {
-      if (process.getuid?.() === 0) return
-      expect(inspectCliLink({ launcher, platform: 'linux', candidateDirs: dirs, env })).toEqual({
-        status: 'missing',
-        location: join(userBin, CLI_COMMAND),
-        manual: expect.stringContaining('sudo'),
-        pathHint: 'export PATH="$HOME/.local/bin:$PATH"',
-      })
-      expect(existsSync(userBin)).toBe(false)
-      expect(installCliLink({ launcher, platform: 'linux', candidateDirs: dirs, env })).toEqual({
-        status: 'linked',
-        location: join(userBin, CLI_COMMAND),
-        pathHint: 'export PATH="$HOME/.local/bin:$PATH"',
-      })
-      expect(readlinkSync(join(userBin, CLI_COMMAND))).toBe(launcher)
-      const onPath = { ...env, PATH: `${userBin}/:${env.PATH}` }
-      expect(
-        installCliLink({ launcher, platform: 'linux', candidateDirs: dirs, env: onPath }),
-      ).toEqual({ status: 'present', location: join(userBin, CLI_COMMAND) })
-      // an explicit non-user dir never gets created or a PATH hint
-      const absent = join(home, 'no-such-bin')
-      expect(installCliLink({ launcher, platform: 'linux', candidateDirs: [absent], env })).toEqual(
-        { status: 'unwritable', location: join(absent, CLI_COMMAND), manual: expect.any(String) },
-      )
-      expect(existsSync(absent)).toBe(false)
-    } finally {
-      chmodSync(locked, 0o755)
-    }
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'installs into the user bin when a POSIX shared directory is unwritable',
+    () => {
+      const home = tempDir()
+      const launcher = join(home, 'app', 'genoffice')
+      mkdirSync(join(home, 'app'))
+      writeFileSync(launcher, '#!/bin/sh\n')
+      const locked = join(home, 'locked')
+      mkdirSync(locked)
+      chmodSync(locked, 0o555)
+      const userBin = join(home, '.local', 'bin')
+      const env = { HOME: home, PATH: '/usr/bin:/bin' }
+      const dirs = [locked, userBin]
+      try {
+        if (process.getuid?.() === 0) return
+        expect(inspectCliLink({ launcher, platform: 'linux', candidateDirs: dirs, env })).toEqual({
+          status: 'missing',
+          location: join(userBin, CLI_COMMAND),
+          manual: expect.stringContaining('sudo'),
+          pathHint: 'export PATH="$HOME/.local/bin:$PATH"',
+        })
+        expect(existsSync(userBin)).toBe(false)
+        expect(installCliLink({ launcher, platform: 'linux', candidateDirs: dirs, env })).toEqual({
+          status: 'linked',
+          location: join(userBin, CLI_COMMAND),
+          pathHint: 'export PATH="$HOME/.local/bin:$PATH"',
+        })
+        expect(readlinkSync(join(userBin, CLI_COMMAND))).toBe(launcher)
+        const onPath = { ...env, PATH: `${userBin}/:${env.PATH}` }
+        expect(
+          installCliLink({ launcher, platform: 'linux', candidateDirs: dirs, env: onPath }),
+        ).toEqual({ status: 'present', location: join(userBin, CLI_COMMAND) })
+        // an explicit non-user dir never gets created or a PATH hint
+        const absent = join(home, 'no-such-bin')
+        expect(
+          installCliLink({ launcher, platform: 'linux', candidateDirs: [absent], env }),
+        ).toEqual({
+          status: 'unwritable',
+          location: join(absent, CLI_COMMAND),
+          manual: expect.any(String),
+        })
+        expect(existsSync(absent)).toBe(false)
+      } finally {
+        chmodSync(locked, 0o755)
+      }
+    },
+  )
 
   it('writes the PATH hint only for directories the shell does not already search', () => {
     expect(pathHint('/home/u/.local/bin', { HOME: '/home/u', PATH: '/usr/bin' })).toBe(
