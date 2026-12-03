@@ -27,6 +27,7 @@ import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-
 import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { SET_ROW_IS_AUTO_HEIGHT_COMMAND } from './autofit-multi-row'
 import { cap } from './capabilities'
+import { stepSelectionDecimals } from './decimal-step'
 import { CELL_HIDDEN_KEY, CELL_LOCKED_KEY, effectiveSheetProtection } from './sheet-protection'
 import { fullColumnSpans, fullRowSpans } from './autofit-selection'
 import { applyFormatPainterClick } from './format-painter'
@@ -644,13 +645,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       return
     case 'decimal-inc':
     case 'decimal-dec':
-      // Univer's decimal commands read the displayed value's decimals for
-      // General; SetNumfmt mutations journal like any format edit.
-      void runtime.univerAPI.executeCommand(
-        command === 'decimal-inc'
-          ? 'sheet.command.numfmt.add.decimal.command'
-          : 'sheet.command.numfmt.subtract.decimal.command',
-      )
+      stepSelectionDecimals(runtime, command === 'decimal-inc' ? 1 : -1)
       return
     case 'filter-toggle': {
       // A declined command — nothing selected, a range the filter cannot take —

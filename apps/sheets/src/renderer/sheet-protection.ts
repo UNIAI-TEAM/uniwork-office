@@ -155,6 +155,7 @@ const PERMISSION_COMMANDS: Record<SheetProtectionPermission, readonly string[]> 
     'sheet.command.add-worksheet-merge-vertical',
     'sheet.command.remove-worksheet-merge',
     'sheet.command.set-numfmt',
+    'sheet.command.numfmt.set.numfmt',
     'sheet.command.remove-numfmt',
     'sheet.command.add-conditional-rule',
     'sheet.command.set-conditional-rule',
