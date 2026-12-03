@@ -108,13 +108,22 @@ const SCALE_ROWS: Readonly<Record<InterfaceScaleItem, string>> = {
   zoomReset: 'common-18',
 }
 
-/** The interface-scale items' accelerators (the Home page zoom). */
+const SHEET_SCALE_ROWS: Readonly<Record<InterfaceScaleItem, string>> = {
+  zoomIn: 'shell-03-in',
+  zoomOut: 'shell-03-out',
+  zoomReset: 'shell-03-reset',
+}
+
+/** Home uses its page zoom keys; Sheets only takes the dedicated macOS menu chords. */
 export function interfaceScaleAccelerators(
   platform: ShortcutPlatform = shortcutPlatform(),
+  kind: TabKind = 'home',
 ): Partial<Record<InterfaceScaleItem, string>> {
   const result: Partial<Record<InterfaceScaleItem, string>> = {}
-  for (const [item, id] of Object.entries(SCALE_ROWS) as [InterfaceScaleItem, string][]) {
-    const accelerator = menuAccelerator('common', id, platform)
+  if (kind !== 'home' && kind !== 'sheets') return result
+  const rows = kind === 'home' ? SCALE_ROWS : SHEET_SCALE_ROWS
+  for (const [item, id] of Object.entries(rows) as [InterfaceScaleItem, string][]) {
+    const accelerator = menuAccelerator(kind === 'home' ? 'common' : 'shell', id, platform)
     if (accelerator) result[item] = accelerator
   }
   return result

@@ -140,6 +140,40 @@ test('Home zooms to 90% and 80% without shrinking the native controls reserve', 
   }
 })
 
+test('the Sheets View menu scales the interface and preserves spreadsheet shortcuts', async () => {
+  const launched = await launchShell({
+    onboardingSeen: true, videoDir: 'sheets-interface-zoom',
+    openFile: join(__dirname, '../apps/shell/build/shell-new/blank.xlsx'),
+  })
+  try {
+    const sheet = await waitForPageWithUrl(launched.app, '://sheets/')
+    const labels = ['Interface Zoom In', 'Interface Zoom Out', 'Reset Interface Zoom']
+    const bindings = () => launched.app.evaluate(({ Menu }, names) => {
+      const view = Menu.getApplicationMenu()?.items.find(item => item.submenu?.items.some(child => child.id === 'ui-scale-zoom-in'))
+      return names.map(name => view?.submenu?.items.find(item => item.label === name)?.accelerator ?? '')
+    }, labels)
+    const invoke = (label: string) => launched.app.evaluate(({ Menu }, name) => {
+      const item = Menu.getApplicationMenu()?.items.flatMap(m => m.submenu?.items ?? []).find(m => m.label === name)
+      if (!item) return false
+      item.click()
+      return true
+    }, label)
+    const scale = () => sheet.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1)
+    await expect.poll(() => invoke(labels[0]!)).toBe(true)
+    await expect.poll(scale).toBeGreaterThan(1)
+    await expect.poll(bindings).toEqual(process.platform === 'darwin'
+      ? ['Ctrl+Command+=', 'Ctrl+Command+-', 'Ctrl+Command+0'] : ['', '', ''])
+    expect(await invoke(labels[1]!)).toBe(true)
+    await expect.poll(scale).toBe(1)
+    expect(await invoke(labels[1]!)).toBe(true)
+    await expect.poll(scale).toBeLessThan(1)
+    expect(await invoke(labels[2]!)).toBe(true)
+    await expect.poll(scale).toBe(1)
+  } finally {
+    await closeAndSaveVideo(launched, 'sheets-interface-zoom')
+  }
+})
+
 test('every app menu carries a Settings entry that opens the Settings view', async () => {
   test.setTimeout(300_000)
   const dir = await mkdtemp(join(tmpdir(), 'genoffice-settings-'))

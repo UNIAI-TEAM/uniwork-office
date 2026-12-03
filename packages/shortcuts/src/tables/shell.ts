@@ -6,6 +6,36 @@ import type { ShortcutAction, ShortcutNote, UnmappedShortcut } from '../types'
 
 // @generated-begin
 const generated: readonly ShortcutAction[] = [
+  // Sheets interface zoom in
+  {
+    id: 'shell-03-in',
+    scope: 'shell',
+    win: [],
+    mac: ['Ctrl+Cmd+Equal'],
+    web: { win: [], mac: [] },
+    match: 'key',
+    guard: {},
+  },
+  // Sheets interface zoom out
+  {
+    id: 'shell-03-out',
+    scope: 'shell',
+    win: [],
+    mac: ['Ctrl+Cmd+Minus'],
+    web: { win: [], mac: [] },
+    match: 'key',
+    guard: {},
+  },
+  // Sheets interface zoom reset
+  {
+    id: 'shell-03-reset',
+    scope: 'shell',
+    win: [],
+    mac: ['Ctrl+Cmd+0'],
+    web: { win: [], mac: [] },
+    match: 'key',
+    guard: { noRepeat: true },
+  },
   // Undo (Edit menu)
   {
     id: 'shell-04',
@@ -74,6 +104,51 @@ export const shellUnmapped: readonly UnmappedShortcut[] = [
     part: 'row',
     reason:
       'desktop: proposal has prose: "ALT-PROPOSED move interface scale to a settings control or Ctrl+Shift chords; keep Ctrl+Alt+= / Ctrl+Alt+- for Sheets grid zoom (Excel). Ctrl+Alt is AltGr on many layouts"; web: proposal has prose: "n/a (interface scale is desktop-only)"',
+  },
+  {
+    id: 'shell-03-in',
+    part: 'web.win',
+    reason: 'proposal has prose: "n/a"',
+  },
+  {
+    id: 'shell-03-in',
+    part: 'web.mac',
+    reason: 'proposal has prose: "n/a"',
+  },
+  {
+    id: 'shell-03-in',
+    part: 'desktop.win',
+    reason: 'no win chord in proposal_desktop',
+  },
+  {
+    id: 'shell-03-out',
+    part: 'web.win',
+    reason: 'proposal has prose: "n/a"',
+  },
+  {
+    id: 'shell-03-out',
+    part: 'web.mac',
+    reason: 'proposal has prose: "n/a"',
+  },
+  {
+    id: 'shell-03-out',
+    part: 'desktop.win',
+    reason: 'no win chord in proposal_desktop',
+  },
+  {
+    id: 'shell-03-reset',
+    part: 'web.win',
+    reason: 'proposal has prose: "n/a"',
+  },
+  {
+    id: 'shell-03-reset',
+    part: 'web.mac',
+    reason: 'proposal has prose: "n/a"',
+  },
+  {
+    id: 'shell-03-reset',
+    part: 'desktop.win',
+    reason: 'no win chord in proposal_desktop',
   },
   {
     id: 'shell-05',

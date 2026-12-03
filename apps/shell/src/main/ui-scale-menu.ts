@@ -37,7 +37,7 @@ const UI_SCALE_ITEM_ID = 'ui-scale-zoom-in'
 
 /**
  * The View › interface-scale items. `accelerators` come from the shortcut table (the zoom keys,
- * Ctrl/Cmd + = / - / 0) and are only given where those keys are the page zoom, that is on Home:
+ * Ctrl/Cmd + = / - / 0) on Home. Sheets on macOS uses separate Ctrl+Cmd chords.
  * Sheets keeps Ctrl+- (Delete cells) and Ctrl+0 (Hide columns), and the Ctrl+Alt chords the
  * scale used to take are Excel's grid zoom and AltGr on many Windows layouts. `aliases` are the
  * rows' other chords (Ctrl+Shift+=, the keypad keys): each runs the same change on a hidden item.
@@ -108,7 +108,7 @@ export function withViewMenu(
   const items = uiScaleMenuItems(
     label,
     settingsPath,
-    kind === 'home' ? interfaceScaleAccelerators() : {},
+    interfaceScaleAccelerators(undefined, kind),
     kind === 'home' ? interfaceScaleAliasAccelerators() : {},
   )
   const view = menu.items.find(

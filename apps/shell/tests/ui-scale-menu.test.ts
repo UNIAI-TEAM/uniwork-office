@@ -130,12 +130,15 @@ describe('the interface-scale View items (R1-4)', () => {
     }
   })
 
-  it('gives Sheets the items without accelerators: its Ctrl+- and Ctrl+0 are Excel keys, Ctrl+Alt is AltGr', () => {
-    withViewMenu('sheets', label, () => '/tmp/settings.json')
-    expect(state.items.map((i) => i.label)).toEqual(['File', 'View', 'Help'])
-    expect(accelerators()).toEqual(['', '', '', ''])
-    expect(hiddenItems()).toEqual([])
-    expect(accelerators().some((a) => a.includes('Alt'))).toBe(false)
+  it.each(['win32', 'linux'] as const)('leaves the Excel and AltGr keys free on %s', (platform) => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+    try {
+      withViewMenu('sheets', label, () => '/tmp/settings.json')
+      expect(accelerators()).toEqual(['', '', '', ''])
+      expect(hiddenItems()).toEqual([])
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 
   it('leaves the menu of Docs, Slides, PDF, Markdown and HTML tabs untouched', () => {
@@ -164,6 +167,10 @@ describe('the interface-scale View items (R1-4)', () => {
         if (existing) state.items.splice(1, 0, { label: 'View', submenu: appendableFile() })
         withViewMenu('sheets', label, () => '/tmp/settings.json')
         withViewMenu('sheets', label, () => '/tmp/settings.json')
+        const bindings = state.items.flatMap(item => item.submenu?.items ?? []).filter(item => item.accelerator)
+        expect(bindings.map(item => item.accelerator)).toEqual(['Ctrl+Command+=', 'Ctrl+Command+-', 'Ctrl+Command+0'])
+        for (const item of bindings) item.click?.()
+        expect(changeUiScale.mock.calls.slice(-3).map(call => call[1])).toEqual([1, -1, 0])
         expect(state.install).toHaveBeenCalledTimes(1)
         expect(state.install.mock.calls[0]![0].items).toBe(state.items)
         expect(scaleItems()).toHaveLength(1)
