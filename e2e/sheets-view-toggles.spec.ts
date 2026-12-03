@@ -1,5 +1,44 @@
 import { test, expect } from '@playwright/test'
+import { readFile, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import JSZip from 'jszip'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+
+test('the formula indicator follows the active sheet after opening a workbook', async ({}, info) => {
+  const fixture = resolve(
+    __dirname,
+    '../apps/sheets/fixtures/generated/compatibility-structure.xlsx',
+  )
+  const zip = await JSZip.loadAsync(await readFile(fixture))
+  const part = 'xl/worksheets/sheet1.xml'
+  const xml = await zip.file(part)!.async('string')
+  zip.file(
+    part,
+    xml.replace(
+      /<worksheet\b[^>]*>/,
+      '$&<sheetViews><sheetView workbookViewId="0" showFormulas="1"/></sheetViews>',
+    ),
+  )
+  const file = info.outputPath('views.xlsx')
+  await writeFile(file, await zip.generateAsync({ type: 'nodebuffer' }))
+  const launched = await launchShell({
+    openFile: file,
+    onboardingSeen: true,
+    videoDir: 'sheet-formula-flag',
+  })
+  try {
+    const page = await waitForPageWithUrl(launched.app, '://sheets/')
+    const flag = page.locator('.status-flag').filter({ hasText: 'Showing formulas' })
+    await expect(flag).toBeVisible()
+    const other = page.getByText('Other', { exact: true })
+    await other.click()
+    await expect(flag).toHaveCount(0)
+    await page.getByText('Data', { exact: true }).filter({ visible: true }).last().click()
+    await expect(flag).toBeVisible()
+  } finally {
+    await closeAndSaveVideo(launched)
+  }
+})
 
 /**
  * The View tab's Show group holds five toggles — gridlines, formula bar,
