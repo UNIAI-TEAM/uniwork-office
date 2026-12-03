@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const es = {
+  setTabSleep: 'Suspender pestañas inactivas',
+  setTabSleepDesc:
+    'Con muchas pestañas abiertas, las que no has mirado durante un tiempo liberan su memoria y vuelven a abrir el archivo al regresar. Las pestañas con cambios sin guardar o fijadas nunca se suspenden.',
+  tabSleeping: 'Suspendida',
   setGeneralSub: 'Idioma, tema, documentos y preferencias de inicio.',
   setAboutSub: 'Versión, actualizaciones e información de la aplicación.',
   setMeasureUnits: 'Mostrar medidas en',

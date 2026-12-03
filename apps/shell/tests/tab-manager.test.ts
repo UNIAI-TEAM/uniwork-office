@@ -34,6 +34,8 @@ interface FakeWebContents {
   focus: ReturnType<typeof vi.fn>
   isFocused: ReturnType<typeof vi.fn>
   isDestroyed: ReturnType<typeof vi.fn>
+  isLoadingMainFrame: ReturnType<typeof vi.fn>
+  executeJavaScriptInIsolatedWorld: ReturnType<typeof vi.fn>
   isDevToolsOpened: ReturnType<typeof vi.fn>
   openDevTools: ReturnType<typeof vi.fn>
   closeDevTools: ReturnType<typeof vi.fn>
@@ -64,6 +66,8 @@ function makeFakeView(): FakeView {
       focus: vi.fn(),
       isFocused: vi.fn(() => false),
       isDestroyed: vi.fn(() => false),
+      isLoadingMainFrame: vi.fn(() => false),
+      executeJavaScriptInIsolatedWorld: vi.fn(async () => true),
       isDevToolsOpened: vi.fn(() => false),
       openDevTools: vi.fn(),
       closeDevTools: vi.fn(),
@@ -1803,5 +1807,83 @@ describe('tab title decoration (UNI-2033)', () => {
   it('without a decorator the titles are untouched', () => {
     manager.openDocsTab('/store/DOC@v2/Plan.docx')
     expect(manager.list()[1]?.title).toBe('Plan.docx')
+  })
+})
+
+describe('sleeping local tabs', () => {
+  beforeEach(() => {
+    manager = new TabManager(
+      shellWindow as never,
+      onChanged,
+      applyMenuFor,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (p) => p.startsWith('/local/'),
+    )
+  })
+
+  it('wakes a clean sheet under the same tab id with its saved path', async () => {
+    const id = manager.openSheetsTab('/local/a.xlsx')
+    const before = lastCreatedView(createSheetsView)
+    manager.openPdfTab('/local/b.pdf')
+    expect(await manager.sleepIdleTabs({ maxLiveTabs: 1, idleMs: 5000 }, Date.now())).toEqual([])
+    expect(
+      await manager.sleepIdleTabs({ maxLiveTabs: 1, idleMs: 5000 }, Date.now() + 10000),
+    ).toEqual([id])
+    expect(before.webContents.close).toHaveBeenCalledOnce()
+    expect(manager.findSheetsTabByPath('/local/a.xlsx')).toBe(id)
+    expect(manager.list().find((t) => t.id === id)?.dormant).toBe(true)
+    manager.activateTab(id)
+    const after = lastCreatedView(createSheetsView)
+    expect(after).not.toBe(before)
+    expect(queueWorkbookForView).toHaveBeenLastCalledWith(after.webContents, '/local/a.xlsx')
+    expect(manager.list().find((t) => t.id === id)).toMatchObject({
+      active: true,
+      filePath: '/local/a.xlsx',
+    })
+  })
+
+  it('skips managed, pinned, dirty, drafting, AI and active views even under pressure', async () => {
+    manager.openPdfTab('/workspace/bound.pdf')
+    manager.setPinned(manager.openPdfTab('/local/pin.pdf'), true)
+    manager.openMarkdownTab('/local/draft.md')
+    lastCreatedView(
+      createMarkdownView,
+    ).webContents.executeJavaScriptInIsolatedWorld.mockResolvedValue(false)
+    manager.openSheetsTab('/local/dirty.xlsx')
+    sheetsPendingEditCount.mockReturnValue(1)
+    manager.openPdfTab('/local/ai.pdf')
+    noteAiRun(lastCreatedView(createPdfView).webContents as never, { state: 'running' })
+    const clean = manager.openPdfTab('/local/clean.pdf')
+    manager.openPdfTab('/local/active.pdf')
+    expect(
+      await manager.sleepIdleTabs({ maxLiveTabs: 12, idleMs: 5000 }, Date.now(), true),
+    ).toEqual([clean])
+    expect(
+      manager
+        .list()
+        .filter((t) => t.dormant)
+        .map((t) => t.id),
+    ).toEqual([clean])
+  })
+
+  it('keeps a view that is reactivated while its renderer is answering', async () => {
+    const id = manager.openPdfTab('/local/a.pdf')
+    const view = lastCreatedView(createPdfView)
+    manager.openHomeTab()
+    let answer!: (flag: boolean) => void
+    view.webContents.executeJavaScriptInIsolatedWorld.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    const pending = manager.sleepTab(id)
+    manager.activateTab(id)
+    answer(true)
+    expect(await pending).toBe(false)
+    expect(view.webContents.close).not.toHaveBeenCalled()
   })
 })

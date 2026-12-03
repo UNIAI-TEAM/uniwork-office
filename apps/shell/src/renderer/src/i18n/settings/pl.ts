@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const pl = {
+  setTabSleep: 'Usypiaj nieaktywne karty',
+  setTabSleepDesc:
+    'Gdy otwartych jest wiele kart, te dawno nieoglądane zwalniają pamięć i ponownie otwierają plik po powrocie. Karty z niezapisanymi zmianami lub przypięte nigdy nie są usypiane.',
+  tabSleeping: 'Uśpiona',
   setGeneralSub: 'Język, motyw, dokumenty i preferencje uruchamiania.',
   setAboutSub: 'Wersja, aktualizacje i informacje o aplikacji.',
   setMeasureUnits: 'Jednostki miary',

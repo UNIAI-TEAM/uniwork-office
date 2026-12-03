@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const fr = {
+  setTabSleep: 'Mettre en veille les onglets inactifs',
+  setTabSleepDesc:
+    'Lorsque de nombreux onglets sont ouverts, ceux que vous n’avez pas consultés depuis un moment libèrent leur mémoire et rouvrent leur fichier à votre retour. Les onglets avec des modifications non enregistrées ou épinglés ne sont jamais mis en veille.',
+  tabSleeping: 'En veille',
   setGeneralSub: 'Langue, thème, documents et préférences de démarrage.',
   setAboutSub: 'Version, mises à jour et informations sur l’application.',
   setMeasureUnits: 'Afficher les mesures en',

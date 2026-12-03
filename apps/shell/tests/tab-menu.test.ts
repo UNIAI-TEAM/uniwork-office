@@ -1,3 +1,4 @@
+import { LANGS } from '@genoffice/i18n'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemConstructorOptions } from 'electron'
 import type { TabSummary } from '../src/shared/tabs-api'
@@ -35,6 +36,7 @@ function actions(): TabMenuActions {
     openDefault: vi.fn(),
     move: vi.fn(),
     closeTabs: vi.fn(),
+    pin: vi.fn(),
     reopenClosed: vi.fn(),
   }
 }
@@ -249,31 +251,8 @@ describe('the tab context menu', () => {
   })
 
   it('uses the main table for every supported locale without English fallback', () => {
-    const locales = [
-      'zh',
-      'en',
-      'vi',
-      'ja',
-      'ko',
-      'fr',
-      'de',
-      'es',
-      'th',
-      'id',
-      'ru',
-      'ar',
-      'pt',
-      'it',
-      'pl',
-      'cs',
-      'nl',
-      'ms',
-      'he',
-      'hi',
-      'zh-TW',
-    ] as const
-    expect(Object.keys(mainMenuStrings).sort()).toEqual([...locales].sort())
-    for (const locale of locales) {
+    expect(Object.keys(mainMenuStrings).sort()).toEqual([...LANGS].sort())
+    for (const locale of LANGS) {
       const localized = menu(a, all, { tm: (key) => translateMainMenu(locale, key) }).raw
       for (const item of localized) {
         if (!item.id) continue

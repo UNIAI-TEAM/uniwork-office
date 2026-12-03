@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const ja = {
+  setTabSleep: '非アクティブなタブをスリープ',
+  setTabSleepDesc:
+    '多くのタブを開いているとき、しばらく見ていないタブはメモリを解放し、戻ったときにファイルを再度開きます。未保存の変更があるタブやピン留めしたタブはスリープしません。',
+  tabSleeping: 'スリープ中',
   setGeneralSub: '言語、テーマ、ドキュメント、起動時の設定。',
   setAboutSub: 'バージョン、アップデート、アプリ情報。',
   setMeasureUnits: '使用する単位',

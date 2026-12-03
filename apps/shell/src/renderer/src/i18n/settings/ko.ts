@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const ko = {
+  setTabSleep: '비활성 탭 절전',
+  setTabSleepDesc:
+    '탭이 많이 열려 있으면 한동안 보지 않은 탭은 메모리를 해제하고 돌아올 때 파일을 다시 엽니다. 저장하지 않은 변경이 있거나 고정된 탭은 절전되지 않습니다.',
+  tabSleeping: '절전 중',
   setGeneralSub: '언어, 테마, 문서 및 시작 환경설정.',
   setAboutSub: '버전, 업데이트 및 앱 정보.',
   setMeasureUnits: '측정 단위',

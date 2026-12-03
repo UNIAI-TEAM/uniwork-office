@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const id = {
+  setTabSleep: 'Tidurkan tab tidak aktif',
+  setTabSleepDesc:
+    'Saat banyak tab terbuka, tab yang lama tidak dilihat melepaskan memorinya dan membuka kembali berkasnya saat Anda kembali. Tab dengan perubahan belum disimpan atau yang disematkan tidak pernah tidur.',
+  tabSleeping: 'Tidur',
   setGeneralSub: 'Bahasa, tema, dokumen, dan preferensi saat mulai.',
   setAboutSub: 'Versi, pembaruan, dan informasi aplikasi.',
   setMeasureUnits: 'Tampilkan pengukuran dalam satuan',

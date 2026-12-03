@@ -1427,6 +1427,8 @@ export interface HomeApi {
   /** persist the unit (null = follow the system region); broadcasts 'app:measurement-unit-changed' to all web contents */
   setMeasurementUnit(unit: MeasurementUnit | null): Promise<MeasurementUnitState>
   /** AutoSave default applied by every editor window (persisted in userData/app-settings.json) */
+  getTabSleepEnabled(): Promise<boolean>
+  setTabSleepEnabled(on: boolean): Promise<void>
   getAutoSaveDefault(): Promise<AutoSaveDefault>
   /** persist the AutoSave default; broadcasts 'app:auto-save-default-changed' to all web contents */
   setAutoSaveDefault(on: boolean): Promise<void>
@@ -2220,6 +2222,8 @@ export const HOME_CHANNELS = {
   setTheme: 'home:set-theme',
   getDocumentTheme: 'home:get-document-theme',
   setDocumentTheme: 'home:set-document-theme',
+  getTabSleepEnabled: 'home:get-tab-sleep-enabled',
+  setTabSleepEnabled: 'home:set-tab-sleep-enabled',
   getAutoSaveDefault: 'home:get-auto-save-default',
   setAutoSaveDefault: 'home:set-auto-save-default',
   getCsvImportLimit: 'home:get-csv-import-limit',

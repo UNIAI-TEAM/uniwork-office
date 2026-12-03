@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  setTabSleep: '休眠閒置的標籤頁',
+  setTabSleepDesc:
+    '開啟的標籤頁多到一定數量後，長時間未查看的會釋放記憶體；回到它時會重新開啟檔案。有未儲存變更或已釘選的標籤頁不會休眠。',
+  tabSleeping: '已休眠',
   setGeneralSub: '語言、主題、文件和啟動偏好設定。',
   setAboutSub: '版本、更新和應用程式資訊。',
   setMeasureUnits: '度量單位',

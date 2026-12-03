@@ -384,6 +384,7 @@ export function SettingsModal({
   const [unitState, setUnitState] = useState<MeasurementUnitState | null>(null)
   const [csvLimitMb, setCsvLimitMb] = useState(CSV_IMPORT_DEFAULT_LIMIT_MB)
   const [saveDir, setSaveDir] = useState('')
+  const [tabSleepOn, setTabSleepOn] = useState(true)
   const [autoSaveOn, setAutoSaveOn] = useState(false)
   const [excludedFolders, setExcludedFoldersList] = useState<string[]>([])
   const saveExcludedFolders = async (folders: string[]) => {
@@ -440,6 +441,9 @@ export function SettingsModal({
       : undefined
     void window.aiOffice.getDefaultSaveDir?.().then((dir) => {
       if (alive && dir) setSaveDir(dir)
+    })
+    void window.aiOffice.getTabSleepEnabled?.().then((on) => {
+      if (alive) setTabSleepOn(on)
     })
     void window.aiOffice.getAutoSaveDefault?.().then((v) => {
       if (alive) setAutoSaveOn(v.on)
@@ -960,6 +964,27 @@ export function SettingsModal({
                       void window.aiOffice
                         .setAutoSaveDefault?.(next)
                         .catch(() => setAutoSaveOn(!next))
+                    }}
+                  />
+                </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setTabSleep')}</div>
+                      <div className="set-field-desc">{t('setTabSleepDesc')}</div>
+                    </div>
+                  </div>
+                  <button
+                    className="set-switch"
+                    role="switch"
+                    aria-checked={tabSleepOn}
+                    aria-label={t('setTabSleep')}
+                    onClick={() => {
+                      const next = !tabSleepOn
+                      setTabSleepOn(next)
+                      void window.aiOffice
+                        .setTabSleepEnabled?.(next)
+                        .catch(() => setTabSleepOn(!next))
                     }}
                   />
                 </div>

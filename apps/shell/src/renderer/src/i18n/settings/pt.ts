@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const pt = {
+  setTabSleep: 'Suspender guias inativas',
+  setTabSleepDesc:
+    'As guias que você não acessa há algum tempo liberam memória e reabrem o arquivo quando você volta. Guias fixadas ou com alterações não salvas nunca são suspensas.',
+  tabSleeping: 'Suspenso',
   setGeneralSub: 'Idioma, tema, documentos e preferências de inicialização.',
   setAboutSub: 'Versão, atualizações e informações do aplicativo.',
   setMeasureUnits: 'Mostrar medidas em',

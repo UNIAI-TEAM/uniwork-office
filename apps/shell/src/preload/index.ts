@@ -1006,6 +1006,13 @@ const homeApi: HomeApi = {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getRestoreLastSession)
     return result === true
   },
+  async getTabSleepEnabled() {
+    return (await ipcRenderer.invoke(HOME_CHANNELS.getTabSleepEnabled)) === true
+  },
+  async setTabSleepEnabled(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid tab sleep preference.')
+    await ipcRenderer.invoke(HOME_CHANNELS.setTabSleepEnabled, on)
+  },
   async getLegacyImportPrompt() {
     return (await ipcRenderer.invoke(HOME_CHANNELS.getLegacyImportPrompt)) === true
   },

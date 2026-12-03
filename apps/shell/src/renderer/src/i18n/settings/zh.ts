@@ -1,5 +1,9 @@
 /** Settings modal + sidebar dock (AI credits) strings; zh defines the key set for every sibling shard */
 export const zh = {
+  setTabSleep: '休眠不活跃的标签页',
+  setTabSleepDesc:
+    '标签页多到一定数量后，长时间没有查看的会释放内存；回到它时会重新打开文件。有未保存修改或已固定的标签页不会休眠。',
+  tabSleeping: '已休眠',
   setGeneralSub: '语言、主题、文档和启动偏好。',
   setAboutSub: '版本、更新和应用信息。',
   setMeasureUnits: '度量单位',

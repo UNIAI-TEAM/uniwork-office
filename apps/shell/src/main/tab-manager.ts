@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { realpathSync } from 'node:fs'
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import type { Rectangle, WebContents, WebContentsView } from 'electron'
 import {
   confirmUniworkClose,
@@ -63,6 +63,15 @@ import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
 import { clampDiscussionPanelWidth } from '@genoffice/electron-utils/comments-ipc'
 import { aiEpochOf, clearAiRun, isAiRunning, type EditorState } from './ai-run-registry'
 import { matchShellKey, shortcutPlatform } from './shell-shortcuts'
+import {
+  DEFAULT_IDLE_MS,
+  defaultMaxLiveTabs,
+  MEMORY_BUDGET_SHARE,
+  pickTabsToSleep,
+  SLEEP_SWEEP_INTERVAL_MS,
+  type SleepPolicy,
+} from './tab-hibernation'
+
 import { blankRetiredPage } from './retire-page'
 import { reloadViewFromDisk } from './reload-view'
 
@@ -76,6 +85,9 @@ export interface DetachedTab {
 }
 
 interface TabRecord {
+  lastActiveAt: number
+  dormant?: boolean
+  pinned?: boolean
   id: string
   kind: TabKind
   /** null for the Home tab — it's rendered by the shell window's own webContents */
@@ -104,7 +116,7 @@ const TOP_INSET_MAX = 400
  */
 export class TabManager {
   private readonly tabs: TabRecord[] = [
-    { id: HOME_ID, kind: 'home', view: null, title: 'UniWork Office' },
+    { id: HOME_ID, kind: 'home', view: null, title: 'UniWork Office', lastActiveAt: Date.now() },
   ]
   private activeId: string = HOME_ID
   /** Last activated Office editor tab (Home stays active meanwhile). */
@@ -154,6 +166,7 @@ export class TabManager {
       _filePath,
       title,
     ) => title,
+    private readonly canReopenLocalFile: (path: string) => boolean = () => false,
   ) {
     // Layout once synchronously for macOS/Windows (bounds are already correct),
     // then once more on the next tick. On Linux/X11, `resize` fires before the
@@ -445,6 +458,8 @@ export class TabManager {
       kind: t.kind,
       title: this.decorateTitle(t.filePath, t.title),
       closable: t.id !== HOME_ID,
+      ...(t.dormant ? { dormant: true } : {}),
+      ...(t.pinned ? { pinned: true } : {}),
       active: t.id === this.activeId,
       ...(t.filePath ? { filePath: t.filePath } : {}),
     }))
@@ -524,7 +539,9 @@ export class TabManager {
    * renderer. Hence the async signature.
    */
   async openDocuments(): Promise<OpenDocumentTab[]> {
-    const tabs = this.tabs.filter((tab) => tab.kind !== 'home' && !tab.present && tab.view)
+    const tabs = this.tabs.filter(
+      (tab) => tab.kind !== 'home' && !tab.present && (tab.view || tab.dormant),
+    )
     return Promise.all(
       tabs.map(async (tab) => ({
         id: tab.id,
@@ -626,6 +643,7 @@ export class TabManager {
     this.trackHtmlFullScreen(view)
     this.trackCloseChord(view.webContents)
     this.tabs.push({
+      lastActiveAt: Date.now(),
       id,
       kind: 'docs',
       view,
@@ -660,6 +678,7 @@ export class TabManager {
     this.trackHtmlFullScreen(view)
     this.trackCloseChord(view.webContents)
     this.tabs.push({
+      lastActiveAt: Date.now(),
       id,
       kind: 'sheets',
       view,
@@ -679,6 +698,7 @@ export class TabManager {
     this.trackHtmlFullScreen(view)
     this.trackCloseChord(view.webContents)
     this.tabs.push({
+      lastActiveAt: Date.now(),
       id,
       kind: 'slides',
       view,
@@ -697,7 +717,14 @@ export class TabManager {
     view.setVisible(false)
     this.trackHtmlFullScreen(view)
     this.trackCloseChord(view.webContents)
-    this.tabs.push({ id, kind: 'pdf', view, title: basename(openPath), filePath: openPath })
+    this.tabs.push({
+      lastActiveAt: Date.now(),
+      id,
+      kind: 'pdf',
+      view,
+      title: basename(openPath),
+      filePath: openPath,
+    })
     this.activateTab(id)
     return id
   }
@@ -718,6 +745,7 @@ export class TabManager {
     this.trackHtmlFullScreen(view)
     this.trackCloseChord(view.webContents)
     this.tabs.push({
+      lastActiveAt: Date.now(),
       id,
       kind: 'markdown',
       view,
@@ -736,6 +764,7 @@ export class TabManager {
     this.trackHtmlFullScreen(view)
     this.trackCloseChord(view.webContents)
     this.tabs.push({
+      lastActiveAt: Date.now(),
       id,
       kind: 'html',
       view,
@@ -755,6 +784,7 @@ export class TabManager {
     this.trackHtmlFullScreen(view)
     this.trackCloseChord(view.webContents)
     this.tabs.push({
+      lastActiveAt: Date.now(),
       id,
       kind: 'html',
       view,
@@ -769,6 +799,10 @@ export class TabManager {
   activateTab(id: string): void {
     const target = this.tabs.find((t) => t.id === id)
     if (!target) return
+    this.ensureLive(target)
+    const previous = this.tabs.find((t) => t.id === this.activeId)
+    if (previous) previous.lastActiveAt = Date.now()
+    target.lastActiveAt = Date.now()
     for (const t of this.tabs) t.view?.setVisible(t.id === id)
     const bounds = this.contentBounds(id)
     // a bring-forward while the window is minimized or mid-restore must not
@@ -871,13 +905,15 @@ export class TabManager {
     newPath: string,
   ): Array<{ kind: TabKind; webContents: WebContents }> {
     const affected: Array<{ kind: TabKind; webContents: WebContents }> = []
+    let renamed = false
     for (const tab of this.tabs) {
       if (tab.filePath !== oldPath) continue
+      renamed = true
       tab.filePath = newPath
       tab.title = basename(newPath)
       if (tab.view) affected.push({ kind: tab.kind, webContents: tab.view.webContents })
     }
-    if (affected.length > 0) this.onChanged()
+    if (renamed) this.onChanged()
     return affected
   }
 
@@ -1118,6 +1154,161 @@ export class TabManager {
     }
   }
 
+  setPinned(id: string, pinned: boolean): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab || !this.isOfficeTab(tab) || tab.present) return
+    tab.pinned = pinned
+    this.onChanged()
+  }
+
+  /**
+   * Destroy the renderer of a background tab and keep only what is needed to
+   * reopen it: kind, path, title, position. Refuses the active tab, pinned
+   * tabs, untitled documents, Present tabs, the manual, a tab mid-prompt or in
+   * HTML fullscreen, and anything with unsaved changes. Resolves true when the
+   * tab went to sleep.
+   */
+  async sleepTab(id: string, enabled = () => true): Promise<boolean> {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab || !this.canSleep(tab)) return false
+    const view = tab.view!
+    const path = tab.filePath
+    const lastActive = tab.lastActiveAt
+    // Main tracks document edits. The renderer can also hold unsent composer text,
+    // attachments or an open edit dialog; these are not part of the saved file.
+    if (!(await idleEditorView(view.webContents)) || (await this.tabIsDirty(tab))) return false
+    if (
+      !enabled() ||
+      tab.view !== view ||
+      tab.filePath !== path ||
+      tab.lastActiveAt !== lastActive ||
+      !this.tabs.includes(tab) ||
+      !this.canSleep(tab)
+    )
+      return false
+    tab.view = null
+    tab.dormant = true
+    view.setVisible(false)
+    this.shellWindow.contentView.removeChildView(view)
+    clearAiRun(view.webContents.id)
+    view.webContents.close()
+    this.onChanged()
+    return true
+  }
+
+  private canSleep(tab: TabRecord): boolean {
+    const wc = tab.view?.webContents
+    // Docs' WebContentsView cannot be destroyed safely on this host. Keep it live,
+    // along with presentations, managed documents and interactive AI sessions.
+    return (
+      !this.shellWindow.isDestroyed() &&
+      !!wc &&
+      !wc.isDestroyed() &&
+      !wc.isLoadingMainFrame() &&
+      tab.kind !== 'docs' &&
+      this.isOfficeTab(tab) &&
+      !!tab.filePath &&
+      tab.id !== this.activeId &&
+      !tab.present &&
+      !tab.pinned &&
+      !this.closingIds.has(tab.id) &&
+      !this.bleedWcIds.has(wc.id) &&
+      this.htmlFullScreenId !== tab.id &&
+      !this.presentViewIdsOf(tab).length &&
+      !isAiRunning(wc.id) &&
+      !aiEpochOf(wc.id) &&
+      !isUniworkCloseGuarded(tab.filePath) &&
+      this.canReopenLocalFile(tab.filePath)
+    )
+  }
+
+  /** rebuild a sleeping tab's view from its file, in place; the caller shows it */
+  private reviveTab(tab: TabRecord): void {
+    const view = createViewFor(tab.kind, tab.filePath)
+    if (!view) return
+    this.shellWindow.contentView.addChildView(view)
+    view.setVisible(false)
+    this.trackHtmlFullScreen(view)
+    this.trackCloseChord(view.webContents)
+    tab.view = view
+    tab.dormant = false
+    tab.lastActiveAt = Date.now()
+  }
+
+  /** a sleeping tab asked for by its webContents (agents, CLI, menus) wakes in the background */
+  private ensureLive(tab: TabRecord | undefined): TabRecord | undefined {
+    if (tab?.dormant) {
+      this.reviveTab(tab)
+      this.onChanged()
+    }
+    return tab
+  }
+
+  /**
+   * One pass of the sleep policy: background tabs idle past `policy.idleMs`
+   * sleep while more than `policy.maxLiveTabs` renderers are alive; over the
+   * memory budget the oldest sleeps regardless. Returns the ids put to sleep.
+   */
+  async sleepIdleTabs(
+    policy: SleepPolicy,
+    now = Date.now(),
+    overBudget = false,
+    enabled = () => true,
+  ): Promise<string[]> {
+    const live = this.tabs.filter((t) => t.view)
+    if (!overBudget && live.length <= policy.maxLiveTabs) return []
+    let candidates = live.filter((t) => this.canSleep(t))
+    const slept: string[] = []
+    while (candidates.length && enabled()) {
+      const selected = pickTabsToSleep(
+        candidates,
+        live.length - slept.length,
+        policy,
+        now,
+        overBudget,
+      )
+      if (!selected.length) break
+      const tried = new Set(selected)
+      for (const id of selected) {
+        if (await this.sleepTab(id, enabled)) slept.push(id)
+      }
+      if (overBudget && slept.length) break
+      candidates = candidates.filter((t) => !tried.has(t.id))
+    }
+    return slept
+  }
+
+  /**
+   * Run the sleep policy every minute while `enabled()` holds. The live-tab
+   * cap follows the machine's memory; the budget check sums every process of
+   * the app against a share of physical memory.
+   */
+  startSleepSweeper(enabled: () => boolean): () => void {
+    const policy: SleepPolicy = {
+      maxLiveTabs:
+        envNumber('GENOFFICE_TAB_SLEEP_MAX_LIVE') ??
+        defaultMaxLiveTabs(process.getSystemMemoryInfo().total * 1024),
+      idleMs: envNumber('GENOFFICE_TAB_SLEEP_IDLE_MS') ?? DEFAULT_IDLE_MS,
+    }
+    let running = false
+    const timer = setInterval(
+      () => {
+        if (!enabled() || running || this.shellWindow.isDestroyed()) return
+        running = true
+        void this.sleepIdleTabs(policy, Date.now(), appOverMemoryBudget(), enabled)
+          .catch((err) => {
+            console.warn('[shell] tab sleep skipped', err)
+          })
+          .finally(() => {
+            running = false
+          })
+      },
+      envNumber('GENOFFICE_TAB_SLEEP_SWEEP_MS') ?? SLEEP_SWEEP_INTERVAL_MS,
+    )
+    timer.unref?.()
+    return () => clearInterval(timer)
+  }
+
   /** told when a tab with a file is closed (not detached), so it can be reopened */
   setClosedListener(listener: ((tab: { kind: TabKind; filePath: string }) => void) | null): void {
     this.closedListener = listener
@@ -1172,6 +1363,7 @@ export class TabManager {
         ? this.tabs.length
         : Math.min(Math.max(Math.trunc(index), 1), this.tabs.length)
     this.tabs.splice(slot, 0, {
+      lastActiveAt: Date.now(),
       id,
       kind: record.kind,
       view,
@@ -1187,14 +1379,17 @@ export class TabManager {
     path?: string,
   ): { id: string; kind: TabKind; webContents: WebContents } | undefined {
     const wanted = canonicalPath(path)
-    const tab = this.tabs.find(
-      (t) => t.view && t.filePath && !t.present && canonicalPath(t.filePath) === wanted,
+    const tab = this.ensureLive(
+      this.tabs.find(
+        (t) =>
+          (t.view || t.dormant) && t.filePath && !t.present && canonicalPath(t.filePath) === wanted,
+      ),
     )
     return tab?.view ? { id: tab.id, kind: tab.kind, webContents: tab.view.webContents } : undefined
   }
 
   webContentsForTab(id: string): WebContents | undefined {
-    return this.tabs.find((t) => t.id === id)?.view?.webContents
+    return this.ensureLive(this.tabs.find((t) => t.id === id))?.view?.webContents
   }
 
   private findTabOfKindByPath(kind: TabKind, path?: string): string | undefined {
@@ -1202,7 +1397,7 @@ export class TabManager {
     return this.tabs.find(
       (t) =>
         t.kind === kind &&
-        t.view &&
+        (t.view || t.dormant) &&
         t.filePath &&
         !t.present &&
         canonicalPath(t.filePath) === wanted,
@@ -1259,6 +1454,61 @@ export class TabManager {
     return tab?.kind === 'pdf' && tab.view
       ? { id: tab.id, webContents: tab.view.webContents, filePath: tab.filePath }
       : undefined
+  }
+}
+
+async function idleEditorView(wc: WebContents): Promise<boolean> {
+  // Fixed predicate, never reads document text back into the shell. If the page
+  // fails to answer, retain it. Use the isolated world rather than app overrides.
+  try {
+    const idle: unknown = await wc.executeJavaScriptInIsolatedWorld(1001, [
+      {
+        code: `document.readyState === 'complete' &&
+        !document.querySelector('dialog[open], [role="dialog"], .ai-msg, .ai-queue-strip, .ai-skill-chip, .ai-attachments') &&
+        !Array.from(document.querySelectorAll('textarea')).some(el => el.value.trim()) &&
+        !Array.from(document.querySelectorAll('input:not([type]), input[type="text"], input[type="search"]')).some(el => el.value !== el.defaultValue)`,
+      },
+    ])
+    return idle === true
+  } catch {
+    return false
+  }
+}
+
+/** the editor view for a tab rebuilt from its file (sleep/wake); null for kinds that cannot be */
+function createViewFor(kind: TabKind, filePath: string | undefined): WebContentsView | null {
+  if (!filePath) return null
+  switch (kind) {
+    case 'sheets': {
+      const view = createSheetsView({ includeAiHandlers: false, openingWorkbook: true })
+      queueWorkbookForView(view.webContents, filePath)
+      return view
+    }
+    case 'slides':
+      return createSlidesView(filePath)
+    case 'pdf':
+      return createPdfView(filePath)
+    case 'markdown':
+      return createMarkdownView(filePath)
+    case 'html':
+      return createHtmlView(filePath)
+    default:
+      return null
+  }
+}
+
+/** test hooks: the sweep is minutes-scale by design, too slow for an e2e run */
+function envNumber(name: string): number | undefined {
+  const value = Number(process.env[name])
+  return Number.isFinite(value) && value > 0 ? value : undefined
+}
+
+function appOverMemoryBudget(): boolean {
+  try {
+    const usedKB = app.getAppMetrics().reduce((sum, m) => sum + m.memory.workingSetSize, 0)
+    return usedKB > process.getSystemMemoryInfo().total * MEMORY_BUDGET_SHARE
+  } catch {
+    return false
   }
 }
 

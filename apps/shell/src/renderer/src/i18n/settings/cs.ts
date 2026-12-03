@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const cs = {
+  setTabSleep: 'Uspávat neaktivní karty',
+  setTabSleepDesc:
+    'Když je otevřeno mnoho karet, ty dlouho nezobrazené uvolní paměť a při návratu znovu otevřou soubor. Karty s neuloženými změnami nebo připnuté se nikdy neuspí.',
+  tabSleeping: 'Uspaná',
   setGeneralSub: 'Jazyk, motiv, dokumenty a předvolby spouštění.',
   setAboutSub: 'Verze, aktualizace a informace o aplikaci.',
   setMeasureUnits: 'Zobrazovat míry v jednotkách',

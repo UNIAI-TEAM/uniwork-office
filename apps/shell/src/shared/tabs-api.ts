@@ -10,6 +10,8 @@ export interface TabSummary {
   title: string
   closable: boolean
   active: boolean
+  dormant?: boolean
+  pinned?: boolean
   /** absolute path behind the tab; absent while the document is untitled */
   filePath?: string
 }

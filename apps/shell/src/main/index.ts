@@ -775,6 +775,11 @@ function currentCsvImportLimitMb(): number {
   return csvImportLimitMb(readAppSettings(APP_SETTINGS_PATH()))
 }
 
+let cachedTabSleep: boolean | undefined
+function tabSleepEnabled(): boolean {
+  return (cachedTabSleep ??= readAppSettings(APP_SETTINGS_PATH()).tabSleepEnabled !== false)
+}
+
 let cachedAutoSaveDefault: AutoSaveDefault | null = null
 
 function currentAutoSaveDefault(): AutoSaveDefault {
@@ -4215,7 +4220,9 @@ function createShellWindow(): void {
     () => !app.isPackaged,
     // UNI-2033: a read-only copy of an older version says so in its title
     (filePath, title) => withViewVersionTitle(title, filePath, currentLang(), inUniworkStore),
+    (path) => !isUniworkBoundPath(path) && existsSync(path),
   )
+  win.once('closed', manager.startSleepSweeper(tabSleepEnabled))
   tabManager = manager
   setDetachedTitleDecorator((filePath, title) =>
     withViewVersionTitle(title, filePath, currentLang(), inUniworkStore),
@@ -6012,6 +6019,12 @@ function registerHomeIpc(): void {
     for (const wc of webContents.getAllWebContents()) wc.send('app:document-theme-changed', theme)
   })
 
+  guardedIpc.handle(HOME_CHANNELS.getTabSleepEnabled, tabSleepEnabled)
+  guardedIpc.handle(HOME_CHANNELS.setTabSleepEnabled, (_event, on: unknown) => {
+    if (typeof on !== 'boolean') return
+    writeAppSettings(APP_SETTINGS_PATH(), { tabSleepEnabled: on })
+    cachedTabSleep = on
+  })
   guardedIpc.handle(HOME_CHANNELS.getAutoSaveDefault, (): AutoSaveDefault =>
     currentAutoSaveDefault(),
   )
@@ -6655,6 +6668,7 @@ function tabMenuActions(): TabMenuActions {
     },
     move: (id, toIndex) => tabManager?.reorderTab(id, toIndex),
     closeTabs: (ids) => void (tabManager && closeTabsInOrder(tabManager, ids)),
+    pin: (id, pinned) => tabManager?.setPinned(id, pinned),
     reopenClosed: () => recentlyClosed.reopenNext(openDocumentPath, existsSync),
   }
 }

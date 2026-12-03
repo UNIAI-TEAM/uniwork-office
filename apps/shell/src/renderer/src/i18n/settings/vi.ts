@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const vi = {
+  setTabSleep: 'Tạm ngủ các thẻ không hoạt động',
+  setTabSleepDesc:
+    'Khi mở nhiều thẻ, những thẻ lâu không xem sẽ giải phóng bộ nhớ và mở lại tệp khi bạn quay lại. Thẻ có thay đổi chưa lưu hoặc đã ghim sẽ không ngủ.',
+  tabSleeping: 'Đang ngủ',
   setGeneralSub: 'Ngôn ngữ, giao diện, tài liệu và tùy chọn khởi động.',
   setAboutSub: 'Phiên bản, cập nhật và thông tin ứng dụng.',
   setMeasureUnits: 'Đơn vị đo',

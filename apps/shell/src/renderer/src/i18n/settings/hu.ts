@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const hu = {
+  setTabSleep: 'Inaktív lapok elaltatása',
+  setTabSleepDesc:
+    'Ha már sok lap van megnyitva, azok, amelyeket egy ideje nem néztél meg, felszabadítják a memóriájukat, és visszatéréskor újra betöltik a fájljukat. A mentetlen módosításokat tartalmazó lapok és a rögzített lapok soha nem kerülnek alvó állapotba.',
+  tabSleeping: 'Alvó',
   setGeneralSub: 'Nyelv, téma, dokumentumok és indítási beállítások.',
   setAboutSub: 'Verzió, frissítések és alkalmazásinformációk.',
   setMeasureUnits: 'Mértékek megjelenítése:',

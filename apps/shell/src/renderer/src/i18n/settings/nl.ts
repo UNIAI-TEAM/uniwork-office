@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const nl = {
+  setTabSleep: 'Inactieve tabbladen laten slapen',
+  setTabSleepDesc:
+    'Als er veel tabbladen open zijn, geven tabbladen die u een tijd niet hebt bekeken hun geheugen vrij en openen ze het bestand opnieuw als u terugkeert. Tabbladen met niet-opgeslagen wijzigingen of vastgemaakte tabbladen slapen nooit.',
+  tabSleeping: 'Slaapt',
   setGeneralSub: 'Taal, thema, documenten en opstartvoorkeuren.',
   setAboutSub: 'Versie, updates en app-informatie.',
   setMeasureUnits: 'Maateenheid',

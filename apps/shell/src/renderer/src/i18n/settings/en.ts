@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const en = {
+  setTabSleep: 'Sleep inactive tabs',
+  setTabSleepDesc:
+    'Once many tabs are open, ones you have not looked at for a while release their memory and reopen their file when you return. Tabs with unsaved changes or pinned tabs never sleep.',
+  tabSleeping: 'Sleeping',
   setGeneralSub: 'Language, theme, documents and startup preferences.',
   setAboutSub: 'Version, updates and app information.',
   setMeasureUnits: 'Show measurements in units of',
