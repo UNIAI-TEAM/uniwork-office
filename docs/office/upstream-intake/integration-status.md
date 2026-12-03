@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `c57219550`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `9e5cb0fc0`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [f16908081](https://github.com/genspark-ai/genoffice/commit/f1690808176dbf1ecd6b601325d6a7b159c96b64). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -10,12 +10,12 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 41 | 0 | 0 | 0 | 0 | 45 |
 | AI / MCP | 0 | 12 | 0 | 0 | 0 | 0 | 12 |
-| Desktop và dùng chung | 2 | 42 | 0 | 2 | 0 | 6 | 52 |
+| Desktop và dùng chung | 2 | 43 | 0 | 1 | 0 | 6 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 23 | 91 | 0 | 0 | 0 | 1 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 31 | 296 | 0 | 24 | 0 | 7 | 358 |
+| Tổng | 31 | 297 | 0 | 23 | 0 | 7 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -231,7 +231,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [6a1a51f16](https://github.com/genspark-ai/genoffice/commit/6a1a51f167201bd0414d69ff4d1faa80be94ac62) | AI / MCP | Port riêng | Đã port trên nhánh | `58390c8b3` | fix(ai): write the AI settings file owner-only and heal its mode on read (#2744) |
 | [7ee8d8c73](https://github.com/genspark-ai/genoffice/commit/7ee8d8c7361115c0a57601b59300cecf0be62915) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `d6069eb5c` | fix(shell,sheets,docs): close the renderer-named write and reveal channels (#2746) |
 | [12f299aea](https://github.com/genspark-ai/genoffice/commit/12f299aea9762c3ebac10a58c047646be3831b92) | Đọc và chuyển tệp | Port riêng | Đã port trên nhánh | `c48dade55` | fix(odf2ooxml): keep table:table-header-rows repeating across pages (#2741) |
-| [2d39002e5](https://github.com/genspark-ai/genoffice/commit/2d39002e50df2d36c9b8b8420dc6ba41cb142339) | Desktop và dùng chung | Port riêng | Đã làm một phần | `874c4c249` | fix(shell): make Interface Zoom reachable on macOS (#2760) |
+| [2d39002e5](https://github.com/genspark-ai/genoffice/commit/2d39002e50df2d36c9b8b8420dc6ba41cb142339) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `9e5cb0fc0` | fix(shell): make Interface Zoom reachable on macOS (#2760) |
 | [cc7927c83](https://github.com/genspark-ai/genoffice/commit/cc7927c8341f4020621d3a9aeebbed29a9dbf911) | Đọc và chuyển tệp | Port riêng | Đã port trên nhánh | `c48dade55` | fix(odf2ooxml): size a table grid to the cells its rows paint (#2611) |
 | [9d4cceff7](https://github.com/genspark-ai/genoffice/commit/9d4cceff7107eb5e505d122dfba7dc23d84e54b7) | Word / DOCX | Lấy sau | Đã port trên nhánh | `6d21f4ab6` | fix(docs): trim a shaded fill before the hash check (#2517) |
 | [90bc89d31](https://github.com/genspark-ai/genoffice/commit/90bc89d3185784d7d428e069701a58d4e7a0d9bb) | Đọc và chuyển tệp | Lấy sau | Đã port trên nhánh | `f1f605515` | fix(html2docx): validate IR node shapes at the extractor boundary (#2492) |

@@ -82,6 +82,7 @@ evidence("1d653bed4","004b8224e","Đã kiểm nhập và lưu vùng cho phép s�
 evidence("39e619b79","7a2311563","Đã kiểm ngày Excel trước tháng 3/1900, ID quan hệ ảnh bình luận Word, đoạn trống trong content control, XML và nét vẽ Slides. Giữ bộ đánh số slide và chuyển ô phủ ODF đã đúng của UniWork; không khôi phục provider dùng khóa riêng.",complete=True)
 evidence("799e4d960","f2b718111","Đã kiểm đọc Unicode, đo phông, luồng UniWork AI, dữ liệu hình và tháo nhóm. Electron Windows: chọn Group → Ungroup rồi lưu PPTX, không còn nhóm và bốn mép hình xoay lệch tối đa 1 px. Dùng lại bộ ghi transform để giữ tâm, kích thước và góc khi lưu. 7 ca PDF dùng phông CJK hệ thống được bỏ qua trên máy này.",complete=True)
 evidence("c57219550","25b6e5578","Đã kiểm phần trường bị xóa và bố cục trang ở 7f043b65d và 567e20149. Electron Windows: thay ảnh trong hộp văn bản bằng clipboard, mở lại DOCX xác nhận đúng byte ảnh và chỉ còn một quan hệ media; kiểm cả chọn tệp, thư viện biểu tượng dùng chung với Sheets và ảnh liên kết trong đầu trang.",complete=True)
+evidence("9e5cb0fc0","2d39002e5","Menu View của Sheets trên macOS dùng Ctrl+Cmd cho tăng, giảm, đặt lại; giữ phím Excel, AltGr và phím Home. Kiểm hai dạng menu trên macOS mô phỏng, cả ba lệnh, 142 test registry và Electron Windows với Home/Sheets. Chưa thử phím vật lý trên máy Mac.",complete=True)
 def fork_link(h):
     return "["+h[:9]+"](https://github.com/UNIAI-TEAM/uniwork-office/commit/"+h+")"
 items=[]
