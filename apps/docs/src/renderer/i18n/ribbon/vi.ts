@@ -33,6 +33,9 @@ export const vi = {
   ribbonCropTip: 'Cắt xén hình ảnh (kéo các chốt, Enter để xác nhận)',
   ribbonCropHint:
     'Kéo các chốt hoặc di chuyển khung để chọn vùng giữ lại; Enter để áp dụng, Esc để hủy',
+  ribbonLinksTitle: 'Liên kết',
+  ribbonLinksSource: 'Tệp nguồn',
+  ribbonLinksBreak: 'Ngắt liên kết',
   ribbonReplacePicture: 'Thay thế hình ảnh',
   ribbonReplacePictureTip: 'Thay thế hình ảnh, giữ nguyên kích thước và cách ngắt dòng hiện tại',
   ribbonResetSize: 'Đặt lại kích thước',

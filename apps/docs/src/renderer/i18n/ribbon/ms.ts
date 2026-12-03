@@ -34,6 +34,9 @@ export const ms = {
   ribbonCropTip: 'Pangkas gambar (seret pemegang, Enter untuk mengesahkan)',
   ribbonCropHint:
     'Seret pemegang atau alihkan kotak untuk memilih kawasan yang hendak dikekalkan; Enter untuk menggunakan, Esc untuk membatalkan',
+  ribbonLinksTitle: 'Pautan',
+  ribbonLinksSource: 'Fail sumber',
+  ribbonLinksBreak: 'Putuskan Pautan',
   ribbonReplacePicture: 'Ganti Gambar',
   ribbonReplacePictureTip: 'Ganti gambar sambil mengekalkan saiz dan lilitan semasa',
   ribbonResetSize: 'Set Semula Saiz',

@@ -34,6 +34,9 @@ export const fr = {
   ribbonCropTip: "Rogner l'image (faites glisser les poignées, Entrée pour confirmer)",
   ribbonCropHint:
     'Faites glisser les poignées ou déplacez le cadre pour choisir la zone à conserver ; Entrée pour appliquer, Échap pour annuler',
+  ribbonLinksTitle: 'Liaisons',
+  ribbonLinksSource: 'Fichier source',
+  ribbonLinksBreak: 'Rompre la liaison',
   ribbonReplacePicture: "Remplacer l'image",
   ribbonReplacePictureTip: "Remplacer l'image en conservant sa taille et son habillage actuels",
   ribbonResetSize: 'Rétablir la taille',

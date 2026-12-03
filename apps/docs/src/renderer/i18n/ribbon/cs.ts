@@ -33,6 +33,9 @@ export const cs = {
   ribbonCropTip: 'Oříznout obrázek (tažením úchytů, Enter potvrdí)',
   ribbonCropHint:
     'Tažením úchytů nebo posunem rámečku zvolte oblast, která zůstane; Enter použije, Esc zruší',
+  ribbonLinksTitle: 'Propojení',
+  ribbonLinksSource: 'Zdrojový soubor',
+  ribbonLinksBreak: 'Zrušit propojení',
   ribbonReplacePicture: 'Nahradit obrázek',
   ribbonReplacePictureTip: 'Nahradit obrázek se zachováním aktuální velikosti a obtékání',
   ribbonResetSize: 'Obnovit velikost',

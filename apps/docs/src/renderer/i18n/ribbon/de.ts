@@ -34,6 +34,9 @@ export const de = {
   ribbonCropTip: 'Bild zuschneiden (Ziehpunkte ziehen, Eingabetaste zum Bestätigen)',
   ribbonCropHint:
     'Ziehpunkte ziehen oder Rahmen verschieben, um den zu behaltenden Bereich zu wählen; Eingabetaste zum Anwenden, Esc zum Abbrechen',
+  ribbonLinksTitle: 'Verknüpfungen',
+  ribbonLinksSource: 'Quelldatei',
+  ribbonLinksBreak: 'Verknüpfung aufheben',
   ribbonReplacePicture: 'Bild ersetzen',
   ribbonReplacePictureTip: 'Bild ersetzen; aktuelle Größe und Textumbruch bleiben erhalten',
   ribbonResetSize: 'Größe zurücksetzen',

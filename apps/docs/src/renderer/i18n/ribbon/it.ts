@@ -34,6 +34,9 @@ export const it = {
   ribbonCropTip: "Ritaglia l'immagine (trascina le maniglie, Invio per confermare)",
   ribbonCropHint:
     "Trascina le maniglie o sposta il riquadro per scegliere l'area da mantenere; Invio per applicare, Esc per annullare",
+  ribbonLinksTitle: 'Collegamenti',
+  ribbonLinksSource: 'File di origine',
+  ribbonLinksBreak: 'Interrompi collegamento',
   ribbonReplacePicture: 'Sostituisci immagine',
   ribbonReplacePictureTip:
     "Sostituisci l'immagine mantenendo le dimensioni e la disposizione attuali",

@@ -34,6 +34,9 @@ export const id = {
   ribbonCropTip: 'Pangkas gambar (seret gagang, Enter untuk mengonfirmasi)',
   ribbonCropHint:
     'Seret gagang atau pindahkan kotak untuk memilih area yang dipertahankan; Enter untuk menerapkan, Esc untuk membatalkan',
+  ribbonLinksTitle: 'Tautan',
+  ribbonLinksSource: 'File sumber',
+  ribbonLinksBreak: 'Putuskan Tautan',
   ribbonReplacePicture: 'Ganti Gambar',
   ribbonReplacePictureTip: 'Ganti gambar dengan mempertahankan ukuran dan pelilitan teks saat ini',
   ribbonResetSize: 'Atur Ulang Ukuran',

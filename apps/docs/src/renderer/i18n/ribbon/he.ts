@@ -33,6 +33,9 @@ export const he = {
   ribbonCropTip: 'חיתוך התמונה (גרור את הידיות, Enter לאישור)',
   ribbonCropHint:
     'גרור את הידיות או הזז את המסגרת כדי לבחור את האזור שיישמר; Enter להחלה, Esc לביטול',
+  ribbonLinksTitle: 'קישורים',
+  ribbonLinksSource: 'קובץ מקור',
+  ribbonLinksBreak: 'נתק קישור',
   ribbonReplacePicture: 'החלפת תמונה',
   ribbonReplacePictureTip: 'החלפת התמונה תוך שמירה על הגודל וגלישת הטקסט הנוכחיים',
   ribbonResetSize: 'איפוס גודל',

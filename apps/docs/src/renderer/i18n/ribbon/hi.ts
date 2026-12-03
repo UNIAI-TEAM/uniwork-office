@@ -34,6 +34,9 @@ export const hi = {
   ribbonCropTip: 'चित्र की काट-छाँट करें (हैंडल खींचें, पुष्टि के लिए Enter दबाएँ)',
   ribbonCropHint:
     'रखे जाने वाले क्षेत्र को चुनने के लिए हैंडल खींचें या बॉक्स को हिलाएँ; लागू करने के लिए Enter, रद्द करने के लिए Esc',
+  ribbonLinksTitle: 'लिंक',
+  ribbonLinksSource: 'स्रोत फ़ाइल',
+  ribbonLinksBreak: 'लिंक तोड़ें',
   ribbonReplacePicture: 'चित्र बदलें',
   ribbonReplacePictureTip: 'वर्तमान आकार और टेक्स्ट रैपिंग बनाए रखते हुए चित्र बदलें',
   ribbonResetSize: 'आकार रीसेट करें',

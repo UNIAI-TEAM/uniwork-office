@@ -34,6 +34,9 @@ export const ja = {
   ribbonCropTip: '画像をトリミング（ハンドルをドラッグ、Enter で確定）',
   ribbonCropHint:
     'ハンドルをドラッグするか枠内を移動して残す範囲を選択。Enter で適用、Esc でキャンセル',
+  ribbonLinksTitle: 'リンクの設定',
+  ribbonLinksSource: 'リンク元のファイル',
+  ribbonLinksBreak: 'リンクの解除',
   ribbonReplacePicture: '図の変更',
   ribbonReplacePictureTip: '画像を差し替え（現在のサイズと折り返しを維持）',
   ribbonResetSize: 'サイズのリセット',

@@ -33,6 +33,9 @@ export const ar = {
   ribbonCropTip: 'اقتصاص الصورة (اسحب المقابض، Enter للتأكيد)',
   ribbonCropHint:
     'اسحب المقابض أو حرّك الإطار لاختيار المنطقة المراد الاحتفاظ بها؛ Enter للتطبيق وEsc للإلغاء',
+  ribbonLinksTitle: 'الارتباطات',
+  ribbonLinksSource: 'الملف المصدر',
+  ribbonLinksBreak: 'قطع الارتباط',
   ribbonReplacePicture: 'استبدال الصورة',
   ribbonReplacePictureTip: 'استبدال الصورة مع الاحتفاظ بالحجم والتفاف النص الحاليين',
   ribbonResetSize: 'إعادة تعيين الحجم',

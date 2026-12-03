@@ -1,3 +1,4 @@
+import { pictureLinkToken, resolvePictureLinkTokens, withPictureLink } from './link-fields'
 import { bindUnboundPrefixes, rootNamespaces } from './xml-namespaces'
 import JSZip from 'jszip'
 import {
@@ -38,7 +39,7 @@ import {
   removePartsRefusalMessageFor,
   type RemovePartsOptions,
 } from './remove-parts'
-import { assertZipWithinLimits, resolveMainDocumentPath, type ParseExtras } from './parse'
+import { assertZipWithinLimits, HF_DRAWING_RE, hfSinglePictureFrag, resolveMainDocumentPath, type ParseExtras } from './parse'
 import { cleanupDocxOwnedResources, referencedRelationshipIds } from './resource-cleanup'
 import { loadDocxZip } from './zip-load'
 import {
@@ -89,6 +90,7 @@ import type {
   Run,
   NewChart,
   NewImage,
+  HfPictureLink,
   NewInkImage,
   NoteInfo,
   ParsedDoc,
@@ -1249,6 +1251,11 @@ export async function saveDocx(
             20,
         }
       : null
+  // Media is stored under word/media even when the header itself is nested.
+  const mediaTarget = (partPath: string, mediaPath: string): string =>
+    partPath.slice(0, partPath.lastIndexOf('/')) === 'word'
+      ? mediaPath.slice('word/'.length)
+      : '/' + mediaPath
   /**
    * The watermark paragraph XML for a header part: undefined = keep the part's
    * own watermark, '' = remove it, otherwise the regenerated sdt. A picture
@@ -1261,7 +1268,7 @@ export async function saveDocx(
     originalXml: string | null,
   ): Promise<string | undefined> => {
     if (watermark === undefined) return undefined
-    const relsPath = partPath.replace(/^word\/([^/]+)$/, 'word/_rels/$1.rels')
+    const relsPath = partPath.replace(/([^/]+)$/, '_rels/$1.rels')
     const relsFile = zip.file(relsPath)
     let relsXml =
       (await relsFile?.async('string')) ??
@@ -1285,7 +1292,7 @@ export async function saveDocx(
       const rId = nextFreeRelId(relsXml)
       relsXml = relsXml.replace(
         '</Relationships>',
-        `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${mediaPath.replace(/^word\//, '')}"/></Relationships>`,
+        `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${mediaTarget(partPath, mediaPath)}"/></Relationships>`,
       )
       relsChanged = true
       xml = pictureWatermarkParagraphXml(watermark, rId, marginBoxPt)
@@ -1296,9 +1303,13 @@ export async function saveDocx(
   /** pictures the editor inserted into a header/footer part: land the bytes, add
    *  the image relationship to the part's own rels and swap in the real ids */
   const resolveHfNewPictures = async (partPath: string, xml: string, hf: HeaderFooter) => {
-    const pictures = hf.newPictures
-    if (!pictures || !xml.includes(NEW_PICTURE_TOKEN_PREFIX)) return xml
-    const relsPath = partPath.replace(/^word\/([^/]+)$/, 'word/_rels/$1.rels')
+    const pictures: NonNullable<HeaderFooter['newPictures']> = {
+      ...hf.newPictures,
+      ...hfPictureLinkBytes(hf),
+    }
+    const linked = xml.includes('r:link="aidocs-link:')
+    if (!linked && !xml.includes(NEW_PICTURE_TOKEN_PREFIX)) return xml
+    const relsPath = partPath.replace(/([^/]+)$/, '_rels/$1.rels')
     let relsXml =
       hfRelsOut.get(relsPath) ??
       (await zip.file(relsPath)?.async('string')) ??
@@ -1307,23 +1318,36 @@ export async function saveDocx(
     relsXml = relsXml.replace(/<Relationships\b([^>]*)\/>/, '<Relationships$1></Relationships>')
     const rIds = new Map<string, string>()
     const docPrIds = new Map<string, number>()
-    const out = xml.replace(
+    const relate = (key: string, mediaPath: string): string => {
+      let rId = rIds.get(key)
+      if (rId === undefined) {
+        rId = nextFreeRelId(relsXml)
+        relsXml = relsXml.replace(
+          '</Relationships>',
+          `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${mediaTarget(partPath, mediaPath)}"/></Relationships>`,
+        )
+        rIds.set(key, rId)
+      }
+      return rId
+    }
+    // a picture linked to a file names it through a relationship of this part
+    const withLinks = resolvePictureLinkTokens(xml, (target) => {
+      const key = `link:${target}`
+      let rId = rIds.get(key)
+      if (rId === undefined) {
+        rId = nextFreeRelId(relsXml)
+        const rel = `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${escapeXmlAttr(target)}" TargetMode="External"/></Relationships>`
+        relsXml = relsXml.replace('</Relationships>', () => rel)
+        rIds.set(key, rId)
+      }
+      return rId
+    })
+    const out = withLinks.replace(
       new RegExp(`(r:embed|id|name)="(Picture )?(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)"`, 'g'),
       (whole, attr: string, prefix: string | undefined, token: string) => {
         const picture = pictures[token]
         if (!picture) return whole
-        if (attr === 'r:embed') {
-          let rId = rIds.get(token)
-          if (rId === undefined) {
-            rId = nextFreeRelId(relsXml)
-            relsXml = relsXml.replace(
-              '</Relationships>',
-              `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${landMedia(picture).replace(/^word\//, '')}"/></Relationships>`,
-            )
-            rIds.set(token, rId)
-          }
-          return `r:embed="${rId}"`
-        }
+        if (attr === 'r:embed') return `r:embed="${relate(token, landMedia(picture))}"`
         let id = docPrIds.get(token)
         if (id === undefined) {
           id = DOCPR_ID_BASE + ++docPrSeq
@@ -1342,10 +1366,11 @@ export async function saveDocx(
     hf: HeaderFooter,
     originalXml: string | null,
   ): string => {
-    const base =
+    const moved =
       originalXml && hf.pictureEdits
         ? patchHfPicturesXml(originalXml, hf.pictureEdits)
         : originalXml
+    const base = moved && hf.pictureLinks ? patchHfPictureLinksXml(moved, hf.pictureLinks) : moved
     if (base && (hf.pictureOnly || hf.keepContent)) return base
     return headerFooterPartXml(kind, hf, undefined, base, options.pageCount)
   }
@@ -2676,6 +2701,41 @@ function patchWatermarkInPart(originalXml: string, watermarkXml: string): string
   return `${prefix}${rootOpen}${watermarkXml}${kept.map((c) => c.xml).join('')}</w:hdr>`
 }
 
+const HF_LINK_BYTES_BASE = 2_000_000
+const hfLinkBytesToken = (drawing: number): string =>
+  `${NEW_PICTURE_TOKEN_PREFIX}${HF_LINK_BYTES_BASE + drawing}`
+
+/** the bytes Update Now read for the part's linked pictures, by the placeholder their drawing takes */
+function hfPictureLinkBytes(
+  hf: HeaderFooter,
+): Record<string, { base64: string; mime: NewImage['mime'] }> {
+  const out: Record<string, { base64: string; mime: NewImage['mime'] }> = {}
+  for (const [drawing, link] of Object.entries(hf.pictureLinks ?? {}))
+    if (link.bytes) out[hfLinkBytesToken(Number(drawing))] = link.bytes
+  return out
+}
+
+/**
+ * What Edit > Links did to the linked pictures of a header/footer part, written into
+ * the part: each <w:drawing> (by its ordinal) names the new file through a placeholder the
+ * save turns into a relationship of the part, loses its link, or takes new bytes the same
+ * way. Every other byte of the part is kept.
+ */
+function patchHfPictureLinksXml(
+  partXml: string,
+  links: Record<number, HfPictureLink>,
+): string {
+  let ordinal = -1
+  return partXml.replace(HF_DRAWING_RE, (frag) => {
+    ordinal++
+    const link = links[ordinal]
+    if (!link || !hfSinglePictureFrag(frag)) return frag
+    // new bytes drop the old link with the old relationship; the file named now is put back
+    const out = link.bytes ? retargetImageBlip(frag, hfLinkBytesToken(ordinal)) : frag
+    return withPictureLink(out, link.target === null ? null : pictureLinkToken(link.target))
+  })
+}
+
 /** the part's bytes with the editor's accept / reject decisions replayed (the regeneration basis) */
 function hfOriginalXml(hf: HeaderFooter, originalXml: string | null): string | null {
   if (!originalXml || !hf.revisionsResolved?.length) return originalXml
@@ -3478,7 +3538,7 @@ function nextDocPrSeq(zip: JSZip, documentXml: string): number {
  * editor shows the full image, so a Word-authored crop window applied to the
  * swapped bytes would show an arbitrary region.
  */
-function retargetImageBlip(xml: string, rId: string): string {
+export function retargetImageBlip(xml: string, rId: string): string {
   const blip = /<a:blip\b[^>]*\/?>/.exec(xml)
   if (!blip) return xml
   let tag = blip[0]

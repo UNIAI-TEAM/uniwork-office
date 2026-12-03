@@ -84,6 +84,7 @@ export {
 } from './doc-properties'
 export {
   saveDocx,
+  retargetImageBlip,
   findChartWorkbookPath,
   missingHeadingLevels,
   nextBookmarkIdAllocator,
@@ -338,3 +339,5 @@ export {
   type CharClass,
 } from './char-class'
 export * from './table-width-thresholds'
+
+export { withPictureLink, pictureLinkToken } from './link-fields'

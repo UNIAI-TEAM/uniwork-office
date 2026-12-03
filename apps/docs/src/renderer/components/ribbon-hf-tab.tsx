@@ -27,6 +27,7 @@ export interface HfEditingInfo {
   footerDistTwips: number
   titlePg: boolean
   evenOddHf: boolean
+  hasPictureLinks?: boolean
 }
 
 export type HfAction =
@@ -41,6 +42,7 @@ export type HfAction =
   | { type: 'removePageNumbers' }
   | { type: 'field'; instr: 'DATE' | 'TIME' }
   | { type: 'picture' }
+  | { type: 'pictureLinks' }
   | { type: 'linkToPrevious'; on: boolean }
   | { type: 'distance'; kind: 'header' | 'footer'; twips: number }
   | { type: 'titlePg'; on: boolean }
@@ -203,6 +205,11 @@ export function HeaderFooterTab({
             </span>
             <span>{t('ribbonPicture')}</span>
           </button>
+          {info.hasPictureLinks && (
+            <button className="rb-small" onClick={() => act({ type: 'pictureLinks' })}>
+              {t('ribbonLinksTitle')}
+            </button>
+          )}
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupHfInsert')}</div>
       </div>

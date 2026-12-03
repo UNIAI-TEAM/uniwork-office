@@ -34,6 +34,9 @@ export const es = {
   ribbonCropTip: 'Recortar la imagen (arrastre los controladores, Entrar para confirmar)',
   ribbonCropHint:
     'Arrastre los controladores o mueva el cuadro para elegir el área que desea conservar; Entrar para aplicar, Esc para cancelar',
+  ribbonLinksTitle: 'Vínculos',
+  ribbonLinksSource: 'Archivo de origen',
+  ribbonLinksBreak: 'Romper vínculo',
   ribbonReplacePicture: 'Reemplazar imagen',
   ribbonReplacePictureTip: 'Reemplazar la imagen conservando su tamaño y ajuste de texto actuales',
   ribbonResetSize: 'Restablecer tamaño',

@@ -272,6 +272,7 @@ export interface Run {
    * (wp:anchor); absent = inline.
    */
   image?: {
+    linkTarget?: string
     dataUrl: string
     widthPx?: number
     heightPx?: number
@@ -1063,6 +1064,7 @@ export interface HeaderFooter {
    *  placeholder token their drawing XML carries (see SaveOptions.newPictures) */
   newPictures?: Record<string, { base64: string; mime: NewImage['mime'] }>
   /** floating pictures moved or resized in the strip, keyed by HfImage.drawing */
+  pictureLinks?: Record<number, HfPictureLink>
   pictureEdits?: Record<number, HfPictureEdit>
   /** only pictureEdits changed: the part's text paragraphs keep their bytes */
   pictureOnly?: boolean
@@ -1082,6 +1084,25 @@ export interface HfPictureEdit {
   posYPx?: number
   widthPx: number
   heightPx: number
+}
+
+/** a picture of a header/footer part that names an outside file (its blip's `r:link`) */
+export interface HfLinkedPicture {
+  /** ordinal of its <w:drawing> in the part XML */
+  drawing: number
+  /** the file it is linked to, as the relationship is written */
+  target: string
+  /** its wp:docPr id when no other drawing of the part has it: finds the picture again on a run */
+  docPr?: string
+}
+
+/** a linked picture of a header/footer part after Change Source, Update Now or Break Link */
+export interface HfPictureLink {
+  /** the file it names from now on; null: the link is gone, the picture keeps its bytes */
+  target: string | null
+  /** the bytes read from the file by Update Now, embedded in place of the old ones */
+  bytes?: { base64: string; mime: NewImage['mime'] }
+  docPr?: string
 }
 
 /** Placeholder for NUMPAGES (total pages) fields in headers/footers; the renderer substitutes the total page count and saving writes the field back (PAGE uses PAGE_MARK the same way) */
@@ -1142,12 +1163,14 @@ export interface HfImage {
   /** ordinal of its <w:drawing> in the part XML: set on single-picture anchors,
    *  the ones the strip can move and resize (HeaderFooter.pictureEdits keys) */
   drawing?: number
+  linkDrawing?: number
   /** wp:anchor distL/distR/distT/distB (px): text clearance of a wrapped drawing */
   wrapDistPx?: { l: number; r: number; t: number; b: number }
 }
 
 /** Parsed content of one header/footer part (any w:type variant). */
 export interface HfPartInfo {
+  linkedPictures?: HfLinkedPicture[]
   /** plain text, PAGE fields shown as PAGE_MARK, NUMPAGES as TOTAL_PAGES_MARK, SECTIONPAGES as SECTION_PAGES_MARK */
   text: string
   hasPageNumber: boolean

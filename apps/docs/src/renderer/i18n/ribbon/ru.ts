@@ -33,6 +33,9 @@ export const ru = {
   ribbonCropTip: 'Обрезать рисунок (перетащите маркеры, Enter — подтвердить)',
   ribbonCropHint:
     'Перетащите маркеры или переместите рамку, чтобы выбрать сохраняемую область; Enter — применить, Esc — отмена',
+  ribbonLinksTitle: 'Связи',
+  ribbonLinksSource: 'Исходный файл',
+  ribbonLinksBreak: 'Разорвать связь',
   ribbonReplacePicture: 'Заменить рисунок',
   ribbonReplacePictureTip: 'Заменить рисунок, сохранив текущий размер и обтекание',
   ribbonResetSize: 'Сбросить размер',

@@ -33,6 +33,9 @@ export const en = {
   ribbonCropTip: 'Crop the picture (drag the handles, Enter to confirm)',
   ribbonCropHint:
     'Drag the handles or move the box to choose the area to keep; Enter to apply, Esc to cancel',
+  ribbonLinksTitle: 'Links',
+  ribbonLinksSource: 'Source file',
+  ribbonLinksBreak: 'Break Link',
   ribbonReplacePicture: 'Replace Picture',
   ribbonReplacePictureTip: 'Replace the picture, keeping its current size and wrapping',
   ribbonResetSize: 'Reset Size',

@@ -169,14 +169,17 @@ import {
   type HfEditorHandle,
 } from './editor/hf-editor'
 import type { HfAction, HfEditingInfo } from './components/ribbon-hf-tab'
+import { HfPictureLinksDialog } from './components/HfPictureLinksDialog'
 import {
   hfCommitTarget,
   hfLinked,
+  hfPictureLinkRows,
   hfTextCommit,
   ownHf,
   resolveHf,
   withHfLink,
   withHfPictureEdit,
+  withHfPictureLink,
   type HfSectionState,
 } from './hf-sections'
 import { installHfFloatEdit, tagHfFloatEl } from './editor/hf-float-edit'
@@ -1455,6 +1458,7 @@ export function App() {
   }, [docCss, liveLineFactor, themeFonts, themeColors, revisionDisplay])
   const [stats, setStats] = useState<DocStats | null>(null)
   const [showLinkModal, setShowLinkModal] = useState(false)
+  const [hfLinksDoc, setHfLinksDoc] = useState<DocState['parsed'] | null>(null)
   const [fieldEdit, setFieldEdit] = useState<FieldRange | null>(null)
   const [showTableModal, setShowTableModal] = useState(false)
   const [showZoomDialog, setShowZoomDialog] = useState(false)
@@ -1831,6 +1835,7 @@ export function App() {
     }),
     [hfSections, sectionHfEdits, hfLinks, header, footer, hfVariants, doc],
   )
+  const hfLinkRows = useMemo(() => hfPictureLinkRows(hfState), [hfState])
   const hfResolveAt = useCallback(
     (si: number, kind: 'header' | 'footer', variant: HfView) =>
       resolveHf(hfState, si, kind, variant),
@@ -7614,6 +7619,10 @@ export function App() {
         if (cur) setHfLink(cur.section, cur.kind, cur.variant, action.on)
         if (!action.on) refocus()
         break
+      case 'pictureLinks':
+        hfEditorRef.current?.exit()
+        setHfLinksDoc(doc?.parsed ?? null)
+        break
       case 'distance':
         setHfDistance(cur?.section ?? activeSection, action.kind, action.twips)
         refocus()
@@ -7635,6 +7644,7 @@ export function App() {
         sectionCount: hfSections.length,
         variant: hfEditing.variant,
         linked: hfLinkedAt(hfEditing.section, hfEditing.kind, hfEditing.variant),
+        hasPictureLinks: hfLinkRows.length > 0,
         headerDistTwips: (hfSections[hfEditing.section]?.settings ?? section)?.headerDist ?? 720,
         footerDistTwips: (hfSections[hfEditing.section]?.settings ?? section)?.footerDist ?? 720,
         titlePg,
@@ -9811,6 +9821,16 @@ export function App() {
 
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showLinkModal && <LinkInsertModal editor={editor} onClose={() => setShowLinkModal(false)} />}
+      {hfLinksDoc === doc?.parsed && hfLinkRows.length > 0 && !readMode && !isProtected && editor.isEditable && (
+        <HfPictureLinksDialog
+          rows={hfLinkRows}
+          onClose={() => setHfLinksDoc(null)}
+          onChange={(row, change) => {
+            setSectionHfEdits((edits) => withHfPictureLink({ ...hfState, edits }, row, change)?.edits ?? edits)
+            setHfLinksDoc(null)
+          }}
+        />
+      )}
       {fieldEdit && (
         <FieldDialog
           instr={fieldEdit.instr}

@@ -33,6 +33,9 @@ export const hu = {
   ribbonCropTip: 'Kép körülvágása (húzd a fogantyúkat, a megerősítéshez nyomd meg az Entert)',
   ribbonCropHint:
     'Húzd a fogantyúkat vagy mozgasd a keretet a megtartandó terület kijelöléséhez; Enter: alkalmazás, Esc: mégse',
+  ribbonLinksTitle: 'Csatolások',
+  ribbonLinksSource: 'Forrásfájl',
+  ribbonLinksBreak: 'Csatolás megszüntetése',
   ribbonReplacePicture: 'Kép módosítása',
   ribbonReplacePictureTip: 'A kép cseréje a jelenlegi méret és szövegtördelés megtartásával',
   ribbonResetSize: 'Méret visszaállítása',

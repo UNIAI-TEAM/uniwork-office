@@ -34,6 +34,9 @@ export const pl = {
   ribbonCropTip: 'Przytnij obraz (przeciągnij uchwyty, Enter, aby potwierdzić)',
   ribbonCropHint:
     'Przeciągnij uchwyty lub przesuń ramkę, aby wybrać obszar do zachowania; Enter, aby zastosować, Esc, aby anulować',
+  ribbonLinksTitle: 'Łącza',
+  ribbonLinksSource: 'Plik źródłowy',
+  ribbonLinksBreak: 'Przerwij łącze',
   ribbonReplacePicture: 'Zamień obraz',
   ribbonReplacePictureTip: 'Zamień obraz, zachowując bieżący rozmiar i zawijanie',
   ribbonResetSize: 'Resetuj rozmiar',

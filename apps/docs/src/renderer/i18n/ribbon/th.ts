@@ -33,6 +33,9 @@ export const th = {
   ribbonCropTip: 'ครอบตัดรูปภาพ (ลากจุดจับ กด Enter เพื่อยืนยัน)',
   ribbonCropHint:
     'ลากจุดจับหรือย้ายกรอบเพื่อเลือกพื้นที่ที่จะเก็บไว้ กด Enter เพื่อนำไปใช้ Esc เพื่อยกเลิก',
+  ribbonLinksTitle: 'ลิงก์',
+  ribbonLinksSource: 'ไฟล์ต้นฉบับ',
+  ribbonLinksBreak: 'ตัดลิงก์',
   ribbonReplacePicture: 'แทนที่รูปภาพ',
   ribbonReplacePictureTip: 'แทนที่รูปภาพโดยคงขนาดและการตัดคำปัจจุบัน',
   ribbonResetSize: 'รีเซ็ตขนาด',

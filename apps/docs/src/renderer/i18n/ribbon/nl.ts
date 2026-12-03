@@ -34,6 +34,9 @@ export const nl = {
   ribbonCropTip: 'De afbeelding bijsnijden (sleep de grepen, Enter om te bevestigen)',
   ribbonCropHint:
     'Sleep de grepen of verplaats het kader om het te behouden gebied te kiezen; Enter om toe te passen, Esc om te annuleren',
+  ribbonLinksTitle: 'Koppelingen',
+  ribbonLinksSource: 'Bronbestand',
+  ribbonLinksBreak: 'Koppeling verbreken',
   ribbonReplacePicture: 'Afbeelding vervangen',
   ribbonReplacePictureTip:
     'De afbeelding vervangen met behoud van de huidige grootte en tekstterugloop',
