@@ -44,6 +44,7 @@ mod worksheet;
 mod odf;
 mod odf_input;
 mod xls_biff;
+mod xls_styles;
 mod xlsx_package;
 mod xml_util;
 

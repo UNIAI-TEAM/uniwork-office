@@ -111,11 +111,11 @@ fn read_reference(chars: &[char], open: usize) -> Option<(String, usize)> {
         sheets.push(sheet);
         references.push(reference);
     }
-    // ODF qualifies every endpoint of a range, so all endpoints must agree: a
-    // mixed pair would silently move a reference to another sheet, and a
-    // two-sheet range has no two-sheet spelling in A1 semantics.
+    // An unqualified second endpoint inherits the first endpoint's sheet.
+    // Explicit sheet qualifiers must still agree: a two-sheet range has no
+    // two-sheet spelling in A1 semantics.
     let sheet = sheets[0].clone();
-    if sheets.iter().any(|name| *name != sheet) {
+    if sheets.iter().skip(1).any(|name| name.is_some() && *name != sheet) {
         return None;
     }
     let mut out = sheet.map_or_else(String::new, |name| format!("{name}!"));
