@@ -54,6 +54,7 @@ def evidence(local,shas,reason,*,complete=False):
     git("merge-base","--is-ancestor",commit,head)
     target=verified if complete else partial
     for short in shas.split():target[rev(short)]=(commit,reason)
+evidence("48c234592","4a40b0559","Word/Slides đã có đích dịch Hungary. Đã nối ngôn ngữ vào Settings, shell, sáu trình soạn thảo, các menu native và danh mục kỹ năng của fork. Electron xác nhận lưu hu, đổi menu, xem hướng dẫn kỹ năng và nhận dạng văn bản PDF. Tại commit này còn 1.493 câu tiếng Anh phân biệt trong các shard đang dự phòng, chủ yếu ở Workbench, chia sẻ và đồng bộ; giữ mở để hoàn thiện bản dịch riêng của UniWork.")
 evidence("4477a8fd3","a58f354e5","MCP read_blocks uses the Docs executor, range and paging limits. Renderer bridge, shell document tool and HTTP acceptance tests cover it.",complete=True)
 evidence("e0148fd6a","f67330314 bcf23a2ab c5c9e9a68","Đã kiểm trên Electron: menu tối/trang sáng, năm tùy chọn View, định dạng chỉ số trên/dưới khi sửa và hiển thị.",complete=True)
 evidence("089e4f7e4","70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db","Runtime, valid fixtures and functional suites match the batch tip. Verified 364 DOC tests and CLI DOC/DOT conversion; the upstream mutation suite remains absent. Partial until its test scope is settled.")

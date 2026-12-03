@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `0621ba439`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `48c234592`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -10,12 +10,12 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 40 | 0 | 0 | 1 | 0 | 45 |
 | AI / MCP | 0 | 11 | 0 | 1 | 0 | 0 | 12 |
-| Desktop và dùng chung | 2 | 35 | 0 | 1 | 8 | 6 | 52 |
+| Desktop và dùng chung | 2 | 36 | 0 | 2 | 6 | 6 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 23 | 86 | 0 | 1 | 4 | 1 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 31 | 282 | 0 | 24 | 14 | 7 | 358 |
+| Tổng | 31 | 283 | 0 | 25 | 12 | 7 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -242,8 +242,8 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [46a0bcafa](https://github.com/genspark-ai/genoffice/commit/46a0bcafa6f17ead1355ead28eddf0754a678a64) | Đọc và chuyển tệp | Port riêng | Đã port trên nhánh | `4a9a7ec36` | fix(odf2ooxml): fill a paragraph that asks for a background (#2768) |
 | [9295cbbe5](https://github.com/genspark-ai/genoffice/commit/9295cbbe5c07f56c8ae648cd18c5c76d5cc7e09a) | Đọc và chuyển tệp | Lấy sau | Đã port trên nhánh | `0b3cd2657` | fix(pdf2docx): refine a banded form's borderless bands with text-implied columns (#2754) |
 | [ea564217c](https://github.com/genspark-ai/genoffice/commit/ea564217c94207fbd615d6ee6f885a75fa7ea9cc) | Đọc và chuyển tệp | Lấy sau | Đã port trên nhánh | `1d3ee7fc3` | fix(odf2ooxml): retain list style starting numbers (#2733) |
-| [4a40b0559](https://github.com/genspark-ai/genoffice/commit/4a40b055959f2041ec9d42838a98370e0b61ad8b) | Desktop và dùng chung | Port riêng | Cần xử lý | — | feat(i18n): add Hungarian (hu) as a UI language (#2716) |
-| [1b267392e](https://github.com/genspark-ai/genoffice/commit/1b267392e32afb62e3f876cb894fefb653e9601b) | Desktop và dùng chung | Port riêng | Cần xử lý | — | fix(i18n): Hungarian strings for the skill page and the PDF OCR commands (#2772) |
+| [4a40b0559](https://github.com/genspark-ai/genoffice/commit/4a40b055959f2041ec9d42838a98370e0b61ad8b) | Desktop và dùng chung | Port riêng | Đã làm một phần | `48c234592` | feat(i18n): add Hungarian (hu) as a UI language (#2716) |
+| [1b267392e](https://github.com/genspark-ai/genoffice/commit/1b267392e32afb62e3f876cb894fefb653e9601b) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `48c234592` | fix(i18n): Hungarian strings for the skill page and the PDF OCR commands (#2772) |
 | [9c2506963](https://github.com/genspark-ai/genoffice/commit/9c2506963808cbd16dce303cb2f668cbfd2afbc1) | PDF | Lấy ngay | Đã port trên nhánh | `2d3dae4ff` | fix(pdf): apply original page deletions once (#2789) |
 | [5221bafee](https://github.com/genspark-ai/genoffice/commit/5221bafee4e4db93be7a1eabeb94b3b2e6df4b30) | PDF | Lấy sau | Đã port trên nhánh | `d10542df5` | fix(pdf): release successful queue results (#2791) |
 | [77eb76fa4](https://github.com/genspark-ai/genoffice/commit/77eb76fa4a38bf84213680813114bb7986c1616f) | PDF | Lấy sau | Đã port trên nhánh | `351ca4661` | fix(pdf): isolate unsupported text insertions (#2800) |
