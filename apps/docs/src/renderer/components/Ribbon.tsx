@@ -348,6 +348,8 @@ interface RibbonProps {
   onThemeFonts: (fonts: ThemeFonts) => void
   themeColors: ThemeColors | null
   onThemeColors: (colors: ThemeColors) => void
+  onDesignDefault: () => void
+  onPageDefault: (section: SectionSettings, mirror: boolean) => void
   /** Draw → pen / highlighter / eraser */
   inkTool: InkTool
   onInkTool: (tool: InkTool) => void
@@ -816,6 +818,8 @@ function RibbonInner({
   themeFonts,
   onThemeFonts,
   onThemeColors,
+  onDesignDefault,
+  onPageDefault,
   inkTool,
   onInkTool,
   inkPresets,
@@ -4824,6 +4828,7 @@ function RibbonInner({
             themeFonts={themeFonts}
             onThemeFonts={onThemeFonts}
             onThemeColors={onThemeColors}
+            onDesignDefault={onDesignDefault}
           />
         ) : tab === 'layout' ? (
           <LayoutTab
@@ -4836,6 +4841,7 @@ function RibbonInner({
             activeSection={activeSection}
             onInsertSectionBreak={onInsertSectionBreak}
             onPaperSizeAll={onPaperSizeAll}
+            onPageDefault={onPageDefault}
             mirrorMargins={mirrorMargins}
             onMirrorMargins={onMirrorMargins}
           />

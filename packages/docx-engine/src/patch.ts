@@ -60,6 +60,7 @@ import {
 import {
   applyPageNumType,
   applySectionSettings,
+  defaultSectPrXml,
   applySectionStartType,
   applyTitlePg,
   hfReferenceRId,
@@ -78,9 +79,8 @@ import {
   THEME_CONTENT_TYPE,
   THEME_PART_PATH,
   THEME_REL_TYPE,
-  applyThemeColors,
-  applyThemeFonts,
-  buildThemeXml,
+  editedThemeXml,
+  type ThemeFormat,
 } from './theme'
 import {
   buildChartPartXml,
@@ -117,6 +117,8 @@ import {
   builtInHeadingStyleUpsert,
   builtInHfStyleUpsert,
   mergeDefaultFontsXml,
+  dropStyleRefsXml,
+  styleRemovalIds,
   upsertStyleXml,
   type DefaultFonts,
   type StyleUpsert,
@@ -632,6 +634,8 @@ export interface SaveOptions {
   themeFonts?: ThemeFonts
   /** theme color scheme; patches (or creates) word/theme/theme1.xml */
   themeColors?: ThemeColors
+  /** Theme name and fill/line/effect scheme, kept with a saved design default. */
+  themeFormat?: ThemeFormat
   /**
    * Document properties to write into the docProps parts: a string sets a
    * property, null removes it, clear: "all" empties all three parts. undefined
@@ -911,6 +915,7 @@ export async function saveDocx(
     options.sources === undefined &&
     options.themeFonts === undefined &&
     options.themeColors === undefined &&
+    options.themeFormat === undefined &&
     options.properties === undefined &&
     options.contentControls === undefined &&
     (options.partXml === undefined || Object.keys(options.partXml).length === 0) &&
@@ -1705,6 +1710,7 @@ export async function saveDocx(
 
   // ---- styles: surgical upsert of word/styles.xml (create/modify styles) ----
   const stylesPath = 'word/styles.xml'
+  const removedStyleIds: string[] = []
   let stylesXmlOut: string | null = null
   if (styleUpserts.length > 0 || options.defaultFonts !== undefined) {
     const file = zip.file(stylesPath)
@@ -1712,7 +1718,10 @@ export async function saveDocx(
       ? await file.async('string')
       : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
         '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:styles>'
-    for (const up of styleUpserts) xml = upsertStyleXml(xml, up)
+    for (const up of styleUpserts) {
+      if (up.remove) removedStyleIds.push(...styleRemovalIds(xml, up.styleId))
+      xml = upsertStyleXml(xml, up)
+    }
     stylesXmlOut = options.defaultFonts ? mergeDefaultFontsXml(xml, options.defaultFonts) : xml
   }
 
@@ -1886,21 +1895,15 @@ export async function saveDocx(
 
   // ---- theme fonts / colors: patch or create word/theme/theme1.xml ----
   let themePart: { xml: string; isNew: boolean } | null = null
-  if (options.themeFonts || options.themeColors) {
+  if (options.themeFonts || options.themeColors || options.themeFormat) {
     const themeFile = zip.file(THEME_PART_PATH)
-    if (themeFile) {
-      let xml = await themeFile.async('string')
-      if (options.themeFonts) xml = applyThemeFonts(xml, options.themeFonts)
-      if (options.themeColors) xml = applyThemeColors(xml, options.themeColors)
-      themePart = { xml, isNew: false }
-    } else {
-      themePart = {
-        xml: buildThemeXml(
-          options.themeFonts ?? { major: 'Calibri Light', minor: 'Calibri', eastAsia: '' },
-          options.themeColors ?? {},
-        ),
-        isNew: true,
-      }
+    themePart = {
+      xml: editedThemeXml(await themeFile?.async('string'), {
+        fonts: options.themeFonts, colors: options.themeColors, format: options.themeFormat,
+      }),
+      isNew: !themeFile,
+    }
+    if (!themeFile) {
       newRels.push({
         rId: `rId${nextRelNum++}`,
         type: THEME_REL_TYPE,
@@ -2184,6 +2187,24 @@ export async function saveDocx(
   }
   // before regrouping: `placed` indexes `parts` as built above
   if (hasPermissionMarkers) rehomeLostPermMarkers(parts, placed, elements, documentXml)
+  const withSectionEdits = (sectPr: string, docxIndex: number): string => {
+    let xml = sectPr
+    if (options.trailingSectPr) xml = options.trailingSectPr
+    if (options.trailingSectPrChange)
+      xml = resolvePropChangeXml(xml, 'w:sectPrChange', options.trailingSectPrChange)
+    if (options.section) xml = applySectionSettings(xml, options.section)
+    if (options.sectionStartType) xml = applySectionStartType(xml, options.sectionStartType)
+    if (options.pgNumType)
+      xml = applyPageNumType(xml, options.pgNumType.fmt, options.pgNumType.start)
+    if (options.titlePg !== undefined) xml = applyTitlePg(xml, options.titlePg)
+    // headerReference/footerReference must be the first sectPr children
+    if (hfRefTags.length > 0) {
+      xml = injectHfRefs(xml, hfRefTags)
+    }
+    xml = unlinkSectionHf(xml, docxIndex)
+    return xml
+  }
+  let closed = false
   // Trailing hidden elements (w:sectPr) always keep their original bytes and position,
   // unless the editor changed the page setup.
   for (const block of parsed.blocks) {
@@ -2191,19 +2212,8 @@ export async function saveDocx(
       const el = elements[block.docxIndex]
       let xml = documentXml.slice(el.start, el.end)
       if (xml.includes('<w:sectPr')) {
-        if (options.trailingSectPr) xml = options.trailingSectPr
-        if (options.trailingSectPrChange)
-          xml = resolvePropChangeXml(xml, 'w:sectPrChange', options.trailingSectPrChange)
-        if (options.section) xml = applySectionSettings(xml, options.section)
-        if (options.sectionStartType) xml = applySectionStartType(xml, options.sectionStartType)
-        if (options.pgNumType)
-          xml = applyPageNumType(xml, options.pgNumType.fmt, options.pgNumType.start)
-        if (options.titlePg !== undefined) xml = applyTitlePg(xml, options.titlePg)
-        // headerReference/footerReference must be the first sectPr children
-        if (hfRefTags.length > 0) {
-          xml = injectHfRefs(xml, hfRefTags)
-        }
-        xml = unlinkSectionHf(xml, block.docxIndex)
+        xml = withSectionEdits(xml, block.docxIndex)
+        closed = true
       }
       const index = block.docxIndex
       if (index !== null) {
@@ -2214,6 +2224,18 @@ export async function saveDocx(
       parts.push(xml)
     }
   }
+
+  // Section edits need an actual trailing element even in a minimal DOCX.
+  if (
+    !closed &&
+    (options.trailingSectPr ||
+      options.section ||
+      options.sectionStartType ||
+      options.pgNumType ||
+      options.titlePg !== undefined ||
+      hfRefTags.length > 0)
+  )
+    parts.push(withSectionEdits(defaultSectPrXml(), -1))
 
   let newDocumentXml =
     documentXml.slice(0, bodyContentStart) +
@@ -2699,6 +2721,14 @@ export async function saveDocx(
       : undefined,
   )
   await cleanStoryMoveRanges(out, docPath)
+  if (removedStyleIds.length > 0) {
+    for (const [name, entry] of Object.entries(out.files)) {
+      if (entry.dir || (name !== docPath && !STORY_PART_RE.test(name))) continue
+      const xml = await entry.async('string')
+      const next = dropStyleRefsXml(xml, removedStyleIds)
+      if (next !== xml) out.file(name, next, { date: entry.date })
+    }
+  }
   if (scrubPersonalInfo) await scrubPersonalMetadata(out)
   // metadata scrubs come after every generated/copied part is in place, so a
   // customXml store the save itself created (bibliography sources) is covered too
@@ -2907,7 +2937,7 @@ function headerFooterPartXml(
     '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
     '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' +
     '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-    '<w:r><w:t>1</w:t></w:r>' +
+    `<w:r><w:t>${escapeXmlText(hf.fieldResults?.page || '1')}</w:t></w:r>` +
     '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   const numPagesField =
     '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
@@ -2919,7 +2949,7 @@ function headerFooterPartXml(
     '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
     '<w:r><w:instrText xml:space="preserve"> SECTIONPAGES </w:instrText></w:r>' +
     '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-    '<w:r><w:t>1</w:t></w:r>' +
+    `<w:r><w:t>${Math.max(1, Math.round(hf.fieldResults?.sectionPages ?? 1))}</w:t></w:r>` +
     '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   const totalMarksRe = new RegExp(`([${TOTAL_PAGES_MARK}${SECTION_PAGES_MARK}])`)
   let content: string

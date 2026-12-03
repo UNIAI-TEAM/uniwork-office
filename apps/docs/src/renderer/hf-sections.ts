@@ -1,4 +1,9 @@
-import { NEW_PICTURE_TOKEN_PREFIX, pictureLinkToken, retargetImageBlip, withPictureLink } from '@genoffice/docx-engine'
+import {
+  NEW_PICTURE_TOKEN_PREFIX,
+  pictureLinkToken,
+  retargetImageBlip,
+  withPictureLink,
+} from '@genoffice/docx-engine'
 /**
  * The header/footer model every consumer shares (canvas strips, page gaps,
  * pagination heights, print preview, the AI tool, the save path).
@@ -564,5 +569,39 @@ export function hfSaveOptions(state: HfSectionState): HfSaveOptions {
     return { lastBlockIndex: sectionEnd, kind, variant }
   })
   if (unlink.length) out.sectionHfUnlink = unlink
+  return out
+}
+
+/** each rewritten part stores the numbers of the first page the layout shows it on */
+export function withHfFieldResults(
+  options: HfSaveOptions,
+  lastEnd: number | undefined,
+  pageOf:
+    | ((sectionEnd: number, variant: HfView) => { display: string; sectionPages: number } | null)
+    | undefined,
+): HfSaveOptions {
+  if (!pageOf) return options
+  const settled = (hf: HeaderFooter, sectionEnd: number, variant: HfView): HeaderFooter => {
+    const page = pageOf(sectionEnd, variant)
+    return page
+      ? { ...hf, fieldResults: { page: page.display, sectionPages: page.sectionPages } }
+      : hf
+  }
+  const out = { ...options }
+  if (lastEnd !== undefined)
+    for (const kind of ['header', 'footer'] as const)
+      for (const [variant, suffix] of [
+        ['default', ''],
+        ['first', 'First'],
+        ['even', 'Even'],
+      ] as const) {
+        const hf = out[`${kind}${suffix}`]
+        if (hf) out[`${kind}${suffix}`] = settled(hf, lastEnd, variant)
+      }
+  if (out.sectionHf)
+    out.sectionHf = out.sectionHf.map((e) => ({
+      ...e,
+      hf: settled(e.hf, e.lastBlockIndex, e.variant),
+    }))
   return out
 }

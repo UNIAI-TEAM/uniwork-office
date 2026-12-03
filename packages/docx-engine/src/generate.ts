@@ -3670,7 +3670,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const name = run.refField.replace(/"/g, '')
     const instr = run.refInstr ?? ` REF ${name} \\h `
     return (
-      `<w:r><w:fldChar w:fldCharType="begin"${run.fldDirty ? ' w:dirty="true"' : ''}/></w:r>` +
+      `<w:r><w:fldChar w:fldCharType="begin"${run.fldDirty ? ' w:dirty="true"' : ''}${run.fldLock ? ' w:fldLock="true"' : ''}/></w:r>` +
       `<w:r><w:instrText xml:space="preserve">${escapeXmlText(instr)}</w:instrText></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       generateRunXml({ ...run, refField: undefined, fldDirty: undefined }, insideLink) +
@@ -3713,7 +3713,11 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
         insideLink,
       )
       if (run.zoteroFieldPart === 'begin') {
-        return '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' + instrXml + cachedXml
+        return (
+          `<w:r><w:fldChar w:fldCharType="begin"${run.fldLock ? ' w:fldLock="true"' : ''}/></w:r>` +
+          instrXml +
+          cachedXml
+        )
       }
       if (run.zoteroFieldPart === 'end') return cachedXml + endXml
       return cachedXml
@@ -3747,7 +3751,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
       )
     }
     return (
-      `<w:r><w:fldChar w:fldCharType="begin"${run.fldDirty ? ' w:dirty="true"' : ''}/></w:r>` +
+      `<w:r><w:fldChar w:fldCharType="begin"${run.fldDirty ? ' w:dirty="true"' : ''}${run.fldLock ? ' w:fldLock="true"' : ''}/></w:r>` +
       instrXml +
       generateRunXml({ ...run, instrField: undefined, fldDirty: undefined }, insideLink) +
       endXml
@@ -3806,6 +3810,11 @@ export const RPR_CHILD_ORDER = [
   'w:eastAsianLayout',
   'w:specVanish',
   'w:oMath',
+  'w14:ligatures',
+  'w14:numForm',
+  'w14:numSpacing',
+  'w14:stylisticSets',
+  'w14:cntxtAlts',
   'w:rPrChange',
 ]
 
@@ -3819,6 +3828,7 @@ const RUN_MANAGED_GROUPS: Array<{ key: string; tags: string[] }> = [
   { key: 'caps', tags: ['w:caps', 'w:smallCaps'] },
   { key: 'dstrike', tags: ['w:dstrike'] },
   { key: 'vanish', tags: ['w:vanish'] },
+  { key: 'snapToGrid', tags: ['w:snapToGrid'] },
   { key: 'color', tags: ['w:color'] },
   { key: 'spacing', tags: ['w:spacing'] },
   { key: 'scale', tags: ['w:w'] },
@@ -3830,11 +3840,25 @@ const RUN_MANAGED_GROUPS: Array<{ key: string; tags: string[] }> = [
   { key: 'shading', tags: ['w:shd'] },
   { key: 'vertAlign', tags: ['w:vertAlign'] },
   { key: 'rtl', tags: ['w:rtl'] },
+  { key: 'em', tags: ['w:em'] },
+  { key: 'otLigatures', tags: ['w14:ligatures'] },
+  { key: 'otNumForm', tags: ['w14:numForm'] },
+  { key: 'otNumSpacing', tags: ['w14:numSpacing'] },
+  { key: 'otSets', tags: ['w14:stylisticSets'] },
+  { key: 'otAlts', tags: ['w14:cntxtAlts'] },
   { key: 'rPrChange', tags: ['w:rPrChange'] },
 ]
 
 const rawAttr = (xml: string | undefined, attr: string): string | undefined =>
   xml ? new RegExp(` ${attr}="([^"]*)"`).exec(xml)?.[1] : undefined
+
+/** the switched-on w14:styleSet ids of a raw w14:stylisticSets, as parse reads them */
+function rawStyleSets(xml: string | undefined): number[] {
+  return [...(xml ?? '').matchAll(/<w14:styleSet\b[^>]*>/g)]
+    .filter((m) => !/^(0|false|off)$/.test(rawAttr(m[0], 'w14:val') ?? ''))
+    .map((m) => parseInt(rawAttr(m[0], 'w14:id') ?? '', 10))
+    .filter((id) => id >= 1 && id <= 20)
+}
 
 /** String version of boolProp: element present means true unless w:val negates it */
 function rawBool(xml: string | undefined): boolean {
@@ -3999,6 +4023,9 @@ function modelRPrChildren(run: Run, insideLink: boolean): PPrChild[] {
     out.push({ name: 'w:dstrike', xml: onOffXml('w:dstrike', run.dstrike) })
   if (run.vanishOwn !== undefined)
     out.push({ name: 'w:vanish', xml: onOffXml('w:vanish', run.vanishOwn) })
+  if (run.snapToGridOwn !== undefined)
+    out.push({ name: 'w:snapToGrid', xml: onOffXml('w:snapToGrid', run.snapToGridOwn) })
+
   if (run.color)
     out.push({ name: 'w:color', xml: `<w:color w:val="${escapeXmlAttr(run.color)}"/>` })
   if (run.charSpacingTwips !== undefined)
@@ -4014,7 +4041,16 @@ function modelRPrChildren(run: Run, insideLink: boolean): PPrChild[] {
   }
   if (run.highlight)
     out.push({ name: 'w:highlight', xml: `<w:highlight w:val="${escapeXmlAttr(run.highlight)}"/>` })
-  if (run.underline) out.push({ name: 'w:u', xml: '<w:u w:val="single"/>' })
+  if (run.underline) {
+    const color =
+      run.underlineColor && run.underlineColor !== 'auto'
+        ? ` w:color="${escapeXmlAttr(run.underlineColor)}"`
+        : ''
+    out.push({
+      name: 'w:u',
+      xml: `<w:u w:val="${escapeXmlAttr(run.underlineStyle ?? 'single')}"${color}/>`,
+    })
+  }
   if (run.shading) {
     out.push({
       name: 'w:shd',
@@ -4024,6 +4060,26 @@ function modelRPrChildren(run: Run, insideLink: boolean): PPrChild[] {
   if (run.vertAlign)
     out.push({ name: 'w:vertAlign', xml: `<w:vertAlign w:val="${run.vertAlign}"/>` })
   if (run.rtl) out.push({ name: 'w:rtl', xml: '<w:rtl/>' })
+  if (run.em && run.em !== 'none')
+    out.push({ name: 'w:em', xml: `<w:em w:val="${escapeXmlAttr(run.em)}"/>` })
+  const otf = run.otf
+  if (otf?.ligatures && otf.ligatures !== 'none')
+    out.push({
+      name: 'w14:ligatures',
+      xml: `<w14:ligatures w14:val="${escapeXmlAttr(otf.ligatures)}"/>`,
+    })
+  if (otf?.numForm && otf.numForm !== 'default')
+    out.push({ name: 'w14:numForm', xml: `<w14:numForm w14:val="${otf.numForm}"/>` })
+  if (otf?.numSpacing && otf.numSpacing !== 'default')
+    out.push({ name: 'w14:numSpacing', xml: `<w14:numSpacing w14:val="${otf.numSpacing}"/>` })
+  if (otf?.stylisticSets?.length)
+    out.push({
+      name: 'w14:stylisticSets',
+      xml: `<w14:stylisticSets>${otf.stylisticSets
+        .map((id) => `<w14:styleSet w14:id="${Math.round(id)}"/>`)
+        .join('')}</w14:stylisticSets>`,
+    })
+  if (otf?.cntxtAlts) out.push({ name: 'w14:cntxtAlts', xml: '<w14:cntxtAlts/>' })
   const rPrChange = revisionRPrChangeXml(run)
   if (rPrChange) out.push({ name: 'w:rPrChange', xml: rPrChange })
   return out
@@ -4105,6 +4161,10 @@ export function mergeRPrModel(rawRPr: string, run: Run, insideLink: boolean): st
       // `vanish` may be style-inherited; only the run's own value is compared
       case 'vanish':
         return run.vanishOwn === undefined || rawOnOff(rawOf('w:vanish')) === run.vanishOwn
+      case 'snapToGrid':
+        return (
+          run.snapToGridOwn === undefined || rawOnOff(rawOf('w:snapToGrid')) === run.snapToGridOwn
+        )
       case 'spacing':
         return rawInt(rawOf('w:spacing')) === run.charSpacingTwips
       case 'scale': {
@@ -4140,7 +4200,14 @@ export function mergeRPrModel(rawRPr: string, run: Run, insideLink: boolean): st
         // underline, regardless of other attributes like w:color. Must match
         // underlineProp() used at parse time.
         const val = rawAttr(rawOf('w:u'), 'w:val')
-        return (val !== undefined && val !== 'none') === !!run.underline
+        if ((val !== undefined && val !== 'none') !== !!run.underline) return false
+        if (!run.underline) return true
+        // a model without a style or colour never asked for another line: the file's own stays
+        return (
+          (run.underlineStyle === undefined || val === run.underlineStyle) &&
+          (run.underlineColor === undefined ||
+            (rawAttr(rawOf('w:u'), 'w:color') ?? 'auto') === run.underlineColor)
+        )
       }
       case 'vertAlign': {
         const raw = rawAttr(rawOf('w:vertAlign'), 'w:val')
@@ -4149,6 +4216,35 @@ export function mergeRPrModel(rawRPr: string, run: Run, insideLink: boolean): st
       }
       case 'rtl':
         return rawBool(rawOf('w:rtl')) === !!run.rtl
+      case 'em':
+        return run.em === undefined || (rawAttr(rawOf('w:em'), 'w:val') ?? 'none') === run.em
+      case 'otLigatures':
+        return (
+          run.otf?.ligatures === undefined ||
+          (rawAttr(rawOf('w14:ligatures'), 'w14:val') ?? 'none') === run.otf.ligatures
+        )
+      case 'otNumForm':
+        return (
+          run.otf?.numForm === undefined ||
+          (rawAttr(rawOf('w14:numForm'), 'w14:val') ?? 'default') === run.otf.numForm
+        )
+      case 'otNumSpacing':
+        return (
+          run.otf?.numSpacing === undefined ||
+          (rawAttr(rawOf('w14:numSpacing'), 'w14:val') ?? 'default') === run.otf.numSpacing
+        )
+      case 'otSets':
+        return (
+          run.otf?.stylisticSets === undefined ||
+          rawStyleSets(rawOf('w14:stylisticSets')).join() === run.otf.stylisticSets.join()
+        )
+      case 'otAlts': {
+        if (run.otf?.cntxtAlts === undefined) return true
+        const raw = rawOf('w14:cntxtAlts')
+        return (
+          (!!raw && !/^(0|false|off)$/.test(rawAttr(raw, 'w14:val') ?? '')) === run.otf.cntxtAlts
+        )
+      }
       case 'rPrChange':
         return !!rawOf('w:rPrChange') === !!run.rPrChange
       default:

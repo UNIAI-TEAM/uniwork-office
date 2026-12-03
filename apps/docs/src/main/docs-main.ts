@@ -3874,6 +3874,12 @@ const templateFiles = createTemplateFiles({
     return password ? encryptDocx(Buffer.from(bytes), password) : bytes
   },
   write: (path, bytes) => atomicWriteFile(path, Buffer.from(bytes)),
+  capturePreview: async (wcId, rect) => {
+    const contents = webContents.fromId(wcId)
+    if (!contents || contents.isDestroyed()) return null
+    const picture = await contents.capturePage(rect)
+    return picture.isEmpty() ? null : new Uint8Array(picture.resize({ width: 320 }).toJPEG(82))
+  },
 })
 
 async function showOpenError(wcId: number, detail: string): Promise<void> {
@@ -4671,11 +4677,11 @@ export function registerDocsIpc(): void {
   )
   ipcMain.handle(
     'docs:save-template',
-    async (event, name: string, data: ArrayBuffer, sourcePath?: string | null) => {
+    async (event, name: string, data: ArrayBuffer, sourcePath?: string | null, preview?: unknown, printedPreview?: unknown) => {
       if (!(data instanceof ArrayBuffer) || (sourcePath != null && typeof sourcePath !== 'string'))
         return { ok: false }
       try {
-        return await templateFiles.save(event.sender.id, name, data, sourcePath ?? null)
+        return await templateFiles.save(event.sender.id, name, data, sourcePath ?? null, preview, printedPreview)
       } catch (error) {
         return { ok: false, error: String(error) }
       }

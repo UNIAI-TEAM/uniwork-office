@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
-import { docxAsTemplate, templateAsDocx, docxAutoTextEntries } from '@genoffice/docx-engine'
+import { docxAsTemplate, templateAsDocx, docxAutoTextEntries, templateThumbnail } from '@genoffice/docx-engine'
 import { createTemplateFiles, type TemplateFilesHost } from '../src/main/templates'
 import { glossaryTemplate } from './fixtures/glossary-template'
 
@@ -33,6 +33,55 @@ async function setup() {
   return { dir, bytes, original, output, host, files: createTemplateFiles(host) }
 }
 describe('ordinary DOCX/DOTX template file flows', () => {
+  it('uses a bounded printed JPEG when the page is offscreen, while keeping cancellation and source policy', async () => {
+    const { files, host, bytes, original, output } = await setup()
+    const jpeg = new Uint8Array([255, 216, 0, 0, 255, 217])
+    await files.save(1, 'Offscreen.docx', bytes.slice().buffer, original, null, jpeg.buffer)
+    expect((await templateThumbnail(new Uint8Array(await readFile(output))))?.data).toEqual(jpeg)
+    expect(new Uint8Array(await readFile(original))).toEqual(bytes)
+    vi.mocked(host.write).mockClear()
+    vi.mocked(host.chooseSave).mockResolvedValue(null)
+    await files.save(1, 'Cancel.docx', bytes.slice().buffer, original, null, jpeg.buffer)
+    expect(host.write).not.toHaveBeenCalled()
+    vi.mocked(host.chooseSave).mockResolvedValue(output)
+    vi.mocked(host.blocked).mockReturnValue(true)
+    await files.save(1, 'Blocked.docx', bytes.slice().buffer, original, null, jpeg.buffer)
+    expect(host.write).not.toHaveBeenCalled()
+  })
+
+  it('ignores non-JPEG and oversized fallback data without preventing the template copy', async () => {
+    const { files, bytes, original, output } = await setup()
+    for (const printed of [new Uint8Array([1, 2, 3, 4]).buffer, new ArrayBuffer(2 * 1024 * 1024 + 1)]) {
+      expect(await files.save(1, 'Work.docx', bytes.slice().buffer, original, null, printed)).toMatchObject({ ok: true })
+      expect(await templateThumbnail(new Uint8Array(await readFile(output)))).toBeNull()
+    }
+  })
+
+  it('embeds a fresh sender preview in the copy and keeps the source bytes and permission checks', async () => {
+    const { files, host, bytes, original, output } = await setup()
+    const jpeg = new Uint8Array([255, 216, 255, 217])
+    host.capturePreview = vi.fn(async () => jpeg)
+    await files.save(1, 'Working.docx', bytes.slice().buffer, original, { x: 10, y: 10, width: 300, height: 400 })
+    expect(host.capturePreview).toHaveBeenCalledWith(1, { x: 10, y: 10, width: 300, height: 400 })
+    expect((await templateThumbnail(new Uint8Array(await readFile(output))))?.data).toEqual(jpeg)
+    expect(new Uint8Array(await readFile(original))).toEqual(bytes)
+    vi.mocked(host.blocked).mockReturnValue(true)
+    vi.mocked(host.write).mockClear()
+    vi.mocked(host.capturePreview).mockClear()
+    await files.save(1, 'Working.docx', bytes.slice().buffer, original, { x: 10, y: 10, width: 300, height: 400 })
+    expect(host.capturePreview).not.toHaveBeenCalled()
+    expect(host.write).not.toHaveBeenCalled()
+  })
+
+  it('saves without a thumbnail when the preview is unavailable or its geometry is invalid', async () => {
+    const { files, host, bytes, original, output } = await setup()
+    host.capturePreview = vi.fn(async () => { throw new Error('capture unavailable') })
+    expect(await files.save(1, 'Work.docx', bytes.slice().buffer, original, { x: 0, y: 0, width: 320, height: 400 })).toMatchObject({ ok: true })
+    expect(await templateThumbnail(new Uint8Array(await readFile(output)))).toBeNull()
+    vi.mocked(host.capturePreview).mockClear()
+    await files.save(1, 'Work.docx', bytes.slice().buffer, original, { x: 0, y: 0, width: NaN, height: 400 })
+    expect(host.capturePreview).not.toHaveBeenCalled()
+  })
   it('lists user templates, opens a pathless candidate, and saves an independent DOTX while leaving its source unchanged', async () => {
     const { files, bytes, original, output, dir } = await setup()
     await mkdir(join(dir, 'Directory.dotx'))

@@ -30,7 +30,6 @@ import { handleDocsControl, type ControlRequest } from './control'
 import { useClearStatusOnLangChange } from './status-line'
 import {
   DOMParser as PmDOMParser,
-  type Mark as PmMark,
   type Node as PmNode,
   Slice as PmSlice,
 } from '@tiptap/pm/model'
@@ -56,9 +55,13 @@ import {
   requestRespellKick,
   spellingEditInFlight,
 } from './editor/respell-kick-gate'
-import { setFieldInstr, toggleAllFieldCodes, type FieldRange } from './editor/field-codes'
+import { setFieldInstr, toggleAllFieldCodes, updateInlineFields, type FieldRange } from './editor/field-codes'
+import { inlineFieldValue } from './editor/field-value'
 import { linkTarget } from './editor/link-actions'
+import { saveFontDefault, saveDesignDefault, savePageDefault } from './design-default'
 import { FieldDialog } from './components/FieldDialog'
+import { executeOps } from './ai/ops'
+import { formatFieldText, formatSwitchOf, numericPictureOf } from './editor/field-switches'
 import { markdownPasteHtml } from './editor/markdown-paste'
 import { pasteTextSlice, singleCellPasteText } from './editor/paste-text'
 import {
@@ -117,6 +120,9 @@ import {
   pictureWatermarkPreviewImage,
   textWatermarkPreviewImage,
   previewFontSettings,
+  readDocxStylesXml,
+  readDocxThemeFormat,
+  styleSetXmlOf,
   type StyleInfo,
   type StyleUpsert,
   type DefaultFonts,
@@ -2648,6 +2654,22 @@ export function App() {
     sectionHfEdits,
     setSectionHfEdits,
     pageCount: pageInfo.total,
+    hfPage: (sectionEnd, variant) => {
+      const layout = layoutNow()
+      const liveSections = lastSecListRef.current ?? sections
+      if (!layout?.slices.length) return null
+      const si = liveSections.findIndex(s => s.lastBlockIndex === sectionEnd)
+      if (si < 0) return null
+      const numbers = pageNumbers(layout.slices, liveSections)
+      const counts = sectionPageCounts(layout.slices)
+      const first = layout.slices.findIndex(slice => slice.section === si)
+      const i = layout.slices.findIndex((slice, index) => slice.section === si && (
+        variant === 'first' ? index === first :
+        variant === 'even' ? numbers[index] % 2 === 0 && (!liveSections[si].titlePg || index !== first) :
+        (!liveSections[si].titlePg || index !== first) && (!evenOddHf || numbers[index] % 2 === 1)
+      ))
+      return i < 0 ? null : { display: formatPageNumber(numbers[i], liveSections[si].pageNumberFmt), sectionPages: counts[i] }
+    },
     hfLinks,
     setHfLinks,
     titlePg,
@@ -3454,30 +3476,25 @@ export function App() {
   const fieldValue = useCallback(
     (instr: string): string => {
       const kw = instr.trim().split(/\s+/)[0]?.toUpperCase()
-      const now = new Date()
       switch (kw) {
-        case 'DATE':
-        case 'CREATEDATE':
-        case 'SAVEDATE':
-          return now.toLocaleDateString('zh-CN')
-        case 'TIME':
-          return now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-        case 'NUMPAGES':
-          return String(pageInfo.total)
-        case 'PAGE':
-          return String(pageInfo.current)
-        case 'FILENAME':
-          return doc?.fileName ?? ''
         case 'MERGEFIELD': {
           // a merge field shows its name in guillemets until the merge fills it
           const name = mergeFieldName(instr)
-          return name ? placeholderText(name) : ''
+          return name ? formatFieldText(instr, placeholderText(name)) : ''
         }
         default:
-          return ''
+          return inlineFieldValue(instr, {
+            page: pageInfo.current,
+            total: pageInfo.total,
+            fileName: doc?.fileName ?? '',
+            localPath: !uniwork.bound && !isWebFrame() ? doc?.filePath : null,
+            lang: getLang(),
+            created: doc?.parsed.properties.core.created,
+            modified: doc?.parsed.properties.core.modified,
+          })
       }
     },
-    [pageInfo, doc],
+    [pageInfo, doc, uniwork.bound],
   )
 
   const insertField = useCallback(
@@ -3499,31 +3516,43 @@ export function App() {
     [editor, fieldValue],
   )
 
-  /** F9: recompute all inline field caches (PAGE/NUMPAGES/date-time/file name); REF/TOC are recomputed when Word opens the file */
+  /** F9 reuses the guarded sequence/reference operations and the current layout for page fields. */
   const updateFields = useCallback(() => {
-    if (!editor) return
-    const { state, view } = editor
-    const jobs: Array<{ from: number; to: number; text: string; marks: readonly PmMark[] }> = []
-    state.doc.descendants((node, pos) => {
-      if (!node.isText) return
-      const mark = node.marks.find((m) => m.type.name === 'instrField')
-      if (!mark) return
-      const next = fieldValue(String(mark.attrs.instr))
-      if (next && next !== node.text) {
-        jobs.push({ from: pos, to: pos + node.nodeSize, text: next, marks: node.marks })
-      }
+    if (!editor?.isEditable) return
+    const target = getActiveSubEditor() ?? editor
+    const beforeReferences = target.state.doc
+    const references = target === editor ? executeOps(target, [
+      { op: 'updateFields', scope: 'SEQ' }, { op: 'updateFields', scope: 'REF' },
+    ], { source: 'ui' }) : null
+    const referenceCount = references?.ok && target.state.doc !== beforeReferences
+      ? references.results.reduce((n, result) => n + result.changed, 0) : 0
+    const layout = target === editor ? layoutNow() : null
+    const wrap = editor.view.dom.closest<HTMLElement>('.page-wrap')
+    const z = zoomLiveRef.current / 100
+    const frames = wrap && layout ? pageFramesFromGaps(wrap, z, undefined, layout.cuts) : []
+    const changed = updateInlineFields(target, (instr, field) => {
+      if (!/^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(instr)) return fieldValue(instr)
+      // Only the current pagination can refresh a page field; keep its authored cache otherwise.
+      if (!layout?.slices.length || !wrap || !field || !frames.length) return ''
+      const y = (editor.view.coordsAtPos(field.from).top - wrap.getBoundingClientRect().top) / z
+      let i = 0
+      for (let n = 1; n < frames.length; n++) if (frames[n].top <= y + 0.5) i = n
+      const cut = layout.cuts[i]
+      if (!cut) return ''
+      const kind = instr.trim().split(/\s+/)[0].toUpperCase()
+      if (kind === 'PAGE' && !formatSwitchOf(instr) && numericPictureOf(instr) === null) return cut.display
+      return inlineFieldValue(kind === 'SECTIONPAGES' ? instr.replace(/SECTIONPAGES/i, 'NUMPAGES') : instr, {
+        page: cut.pageNo,
+        total: kind === 'SECTIONPAGES' ? sectionPageCounts(layout.slices)[i] : layout.slices.length,
+        fileName: doc?.fileName ?? '', lang: getLang(),
+      })
     })
-    if (jobs.length === 0) {
+    if (changed === 0 && referenceCount === 0) {
       setStatus(t('appNoFieldsToUpdate'))
       return
     }
-    let tr = state.tr
-    for (const j of jobs.sort((a, b) => b.from - a.from)) {
-      tr = tr.replaceWith(j.from, j.to, state.schema.text(j.text, [...j.marks]))
-    }
-    view.dispatch(tr)
-    setStatus(t('appFieldsUpdated', { n: jobs.length }))
-  }, [editor, fieldValue])
+    setStatus(t('appFieldsUpdated', { n: changed + referenceCount }))
+  }, [editor, fieldValue, layoutNow, doc?.fileName])
 
   // editorRef: lets the handlePaste closure (the useEditor config exists before the instance) reach the instance
   useEffect(() => {
@@ -8084,14 +8113,17 @@ export function App() {
   // between renders, so a define_style followed by applyStyle must see the pending entry.
   const aiStyleUpsertsRef = useRef(styleUpserts)
   aiStyleUpsertsRef.current = styleUpserts
+  const styleChangesAllowed = useRef(false)
+  styleChangesAllowed.current = !isProtected && !readMode && !trackChangesForced && editor.isEditable
   /** queue a style definition for the next save; shared by the AI tools and the Styles pane */
   const upsertStyleDef = useCallback((up: StyleUpsert): string | null => {
     const ctx = fileCtxRef.current
     if (!ctx.doc) return 'no document is open'
+    if (!styleChangesAllowed.current) return t('appProtectModeReadOnly')
     const prev = aiStyleUpsertsRef.current[up.styleId]
     const next = {
       ...aiStyleUpsertsRef.current,
-      [up.styleId]: prev
+      [up.styleId]: prev && !up.sourceXml && !up.replace && !up.remove && !prev.remove
         ? {
             ...prev,
             ...up,
@@ -8477,6 +8509,35 @@ export function App() {
           ? t('appWatermarkSet', { text: text ?? t('ribbonWatermarkPicture') })
           : t('appWatermarkRemoved'),
       )
+    },
+    onDesignDefault: () => {
+      const parsed = doc?.parsed
+      if (!parsed || !styleChangesAllowed.current) return
+      void Promise.all([
+        readDocxStylesXml(parsed.internal.originalBytes, Object.values(styleUpserts), defaultFonts),
+        readDocxThemeFormat(parsed.internal.originalBytes),
+      ]).then(([styles, format]) => {
+        // Do not capture another document's pending style/default state after an asynchronous read.
+        if (fileCtxRef.current.doc?.parsed !== parsed || !styleChangesAllowed.current) return
+        saveDesignDefault({
+          ...(themeFonts ? { fonts: themeFonts } : {}),
+          ...(themeColors ? { colors: themeColors } : {}),
+          ...(format ? { format } : {}),
+          styles: styleSetXmlOf(styles),
+        })
+        setStatus(t('ribbonSetAsDefaultDone'))
+      }).catch((error) => setStatus(t('appSaveFailed', { error: String(error) })))
+    },
+    onPageDefault: (next: SectionSettings, mirror: boolean) => {
+      if (!doc || !styleChangesAllowed.current) return
+      const { marginTop, marginRight, marginBottom, marginLeft, headerDist, footerDist,
+        gutter, gutterAtTop, vAlign, columns } = next
+      savePageDefault({
+        section: { marginTop, marginRight, marginBottom, marginLeft, headerDist, footerDist,
+          gutter, gutterAtTop, vAlign, columns },
+        mirror, titlePg: sections[activeSection]?.titlePg ?? titlePg, evenOdd: evenOddHf,
+      })
+      setStatus(t('ribbonDocDefaultDone'))
     },
     onThemeFonts: (fonts: ThemeFonts) => {
       setThemeFonts(fonts)
@@ -9165,7 +9226,7 @@ export function App() {
       {doc && balancedGrid && (
         // full-width spans take the whole delta back (halfwidth kana stay single-byte);
         // an inline run letter-spacing still wins
-        <style>{`.doc-page .doc-east-asian-font:not(.doc-east-asian-halfwidth, [style*='letter-spacing'] .doc-east-asian-font, .page-gap-hf *) { letter-spacing: var(--doc-char-space, normal) }`}</style>
+        <style>{`.doc-page .doc-east-asian-font:not(.doc-east-asian-halfwidth, [style*='letter-spacing'] .doc-east-asian-font, .doc-off-grid .doc-east-asian-font, .page-gap-hf *) { letter-spacing: var(--doc-char-space, normal) }`}</style>
       )}
       {doc && section && (
         // over-wide tables may spill into the margins (Word/LO), capped at the paper edge
@@ -9799,8 +9860,10 @@ export function App() {
                 editor={editor}
                 styles={ribbonStyles}
                 docDefaults={doc.parsed.docDefaults}
+                docName={doc.fileName}
+                docBytes={doc.parsed.internal.originalBytes}
                 fs={formatState}
-                canEdit={formatState.editable}
+                canEdit={formatState.editable && !isProtected && !readMode && !trackChangesForced}
                 pending={styleUpserts}
                 onUpsert={upsertStyleDef}
                 onNotice={setStatus}
@@ -10146,7 +10209,7 @@ export function App() {
         />
       )}
       {doc && showFontDialog && (
-        <FontDialog editor={editor} onClose={() => setShowFontDialog(false)} />
+        <FontDialog editor={getActiveSubEditor() ?? editor} onDefault={saveFontDefault} onClose={() => setShowFontDialog(false)} />
       )}
       {doc && showParaDialog && (
         <ParagraphDialog

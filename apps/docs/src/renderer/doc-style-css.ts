@@ -1,3 +1,4 @@
+import { underlineDecls } from './editor/run-typography'
 import { blocksHaveCjkText, takesHangulFallbackHeight } from './text-layout/script-rules'
 import { BALANCED_SPACE_CSS } from './text-layout/font-rules/face-classes'
 import {
@@ -926,6 +927,7 @@ export function docStyleCss(parsed: ParsedDocFull): string {
         `text-decoration:${[d.underline && 'underline', d.strike && 'line-through'].filter(Boolean).join(' ')}`,
       )
     }
+    if (d.underline && !d.strike) decls.push(...underlineDecls(d.underlineStyle, d.underlineColor))
     // a Latin-only style (font === fontAscii) keeps the inherited East Asian
     // slot; a style without fonts inherits its paragraph's faces as before
     const styleSlot = wordSlotFaces(

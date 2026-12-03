@@ -7,7 +7,7 @@ import { newPictureBytes, embeddedPictureToken } from './persistable-image'
  * stay display-only and are spliced back around the edited paragraphs.
  */
 import { Editor, Extension, Node } from '@tiptap/core'
-import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state'
 import type { ResolvedPos } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -30,14 +30,8 @@ import { TWIPS_PER_PX } from './anchor-geometry'
 import { hfCellGeometry, hfRowStyle } from './hf-dom'
 import { hfIsBlank, hfParasOf } from './hf-text'
 
-export type HfFieldKind = 'PAGE' | 'NUMPAGES' | 'SECTIONPAGES'
-
-interface HfFieldNumbers {
-  page: string
-  total: string
-  /** page count of the edited page's section (SECTIONPAGES) */
-  section: string
-}
+import { hfFieldNumbersKey, type HfFieldKind, type HfFieldNumbers } from './hf-field-lock'
+export type { HfFieldKind } from './hf-field-lock'
 
 const FIELD_MARKS: Record<HfFieldKind, string> = {
   PAGE: PAGE_MARK,
@@ -71,8 +65,6 @@ const HfFieldNode = Node.create({
     ]
   },
 })
-
-const hfFieldNumbersKey = new PluginKey<HfFieldNumbers>('hfFieldNumbers')
 
 /** live page / total numbers on the field atoms (set per mount through a transaction meta) */
 const HfFieldNumbersExtension = Extension.create({

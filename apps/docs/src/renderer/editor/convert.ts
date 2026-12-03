@@ -1,3 +1,5 @@
+import { typedFieldCode } from './field-codes'
+import { parseOtfAttr } from './run-typography'
 import { newPictureBytes, embeddedPictureToken } from './persistable-image'
 import {
   mergePPrFormat,
@@ -1746,7 +1748,12 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
   const cs = run.effective?.cs ? run.effective : undefined
   if (run.bold) marks.push({ type: 'bold' })
   if (run.italic) marks.push({ type: 'italic' })
-  if (run.underline) marks.push({ type: 'underline' })
+  if (run.underline)
+    marks.push({
+      type: 'underline',
+      attrs: { line: run.underlineStyle ?? null, color: run.underlineColor ?? null },
+    })
+
   if (run.strike) marks.push({ type: 'strike' })
   if (run.link)
     marks.push({
@@ -1765,7 +1772,7 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
   if (run.refField !== undefined)
     marks.push({
       type: 'refField',
-      attrs: { name: run.refField, instr: run.refInstr ?? null, dirty: run.fldDirty === true },
+      attrs: { name: run.refField, instr: run.refInstr ?? null, dirty: run.fldDirty === true, locked: run.fldLock === true },
     })
   if (run.sym) marks.push({ type: 'docSym', attrs: { font: run.sym.font, char: run.sym.char } })
   if (run.instrField !== undefined) {
@@ -1784,7 +1791,7 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
       attrs: {
         instr: run.instrField,
         beginXml: run.fldBeginXml ?? null,
-        dirty: run.fldDirty === true,
+        dirty: run.fldDirty === true, locked: run.fldLock === true,
         fieldId,
         fieldPart: run.zoteroFieldPart ?? null,
       },
@@ -1850,6 +1857,9 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
     run.bdr ||
     run.vertAlign ||
     run.em ||
+    run.otf !== undefined ||
+    run.snapToGridOwn !== undefined ||
+    run.offGrid ||
     run.bold === false ||
     run.italic === false ||
     run.caps ||
@@ -1920,6 +1930,9 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
         bdr: styleBdr ? JSON.stringify(styleBdr) : null,
         vertAlign: run.vertAlign ?? null,
         em: run.em ?? null,
+        otf: run.otf === undefined ? null : JSON.stringify(run.otf),
+        offGrid: run.offGrid ?? null,
+        snapToGridOwn: run.snapToGridOwn ?? null,
         boldOff: run.bold === false || null,
         italicOff: run.italic === false || null,
         caps: run.caps ?? null,
@@ -3845,7 +3858,43 @@ function newPictureXml(node: PmNode): string {
   })
 }
 
-export function inlineToRuns(content: PmNode[]): Run[] {
+const openFieldCodeOf = (node: PmNode | undefined) =>
+  node?.type === 'text'
+    ? node.marks?.find((m) => m.type === 'instrField' && m.attrs?.codeEdit === true)
+    : undefined
+
+/**
+ * A field code still being typed (Cmd+F9) saves as the field it spells, with
+ * no result and marked dirty for Word to compute; empty braces save nothing.
+ */
+function closeOpenFieldCodes(content: PmNode[]): PmNode[] {
+  if (!content.some(openFieldCodeOf)) return content
+  const out: PmNode[] = []
+  for (let i = 0; i < content.length; i++) {
+    const open = openFieldCodeOf(content[i])
+    if (!open) {
+      out.push(content[i])
+      continue
+    }
+    const first = content[i]
+    let code = first.text ?? ''
+    while (openFieldCodeOf(content[i + 1])?.attrs?.fieldId === open.attrs?.fieldId)
+      code += content[++i].text ?? ''
+    const instr = typedFieldCode(code)
+    if (!instr) continue
+    out.push({
+      ...first,
+      text: ' ',
+      marks: first.marks?.map((m) =>
+        m === open ? { ...m, attrs: { ...m.attrs, instr, dirty: true, codeEdit: false } } : m,
+      ),
+    })
+  }
+  return out
+}
+
+export function inlineToRuns(inline: PmNode[]): Run[] {
+  const content = closeOpenFieldCodes(inline)
   const runs: Run[] = []
   for (const node of content) {
     if (node.type === 'docPermBoundary') {
@@ -4098,7 +4147,11 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       }
     } else if (mark.type === 'bold') run.bold = true
     else if (mark.type === 'italic') run.italic = true
-    else if (mark.type === 'underline') run.underline = true
+    else if (mark.type === 'underline') {
+      run.underline = true
+      run.underlineStyle = (mark.attrs?.line as string | null) || 'single'
+      run.underlineColor = (mark.attrs?.color as string | null) || 'auto'
+    }
     else if (mark.type === 'strike') run.strike = true
     else if (mark.type === 'link') {
       run.link = {
@@ -4119,6 +4172,7 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       run.refField = String(mark.attrs?.name ?? '')
       if (mark.attrs?.instr) run.refInstr = String(mark.attrs.instr)
       if (mark.attrs?.dirty === true) run.fldDirty = true
+      if (mark.attrs?.locked === true) run.fldLock = true
     } else if (mark.type === 'docSym') {
       run.sym = { font: String(mark.attrs?.font ?? ''), char: String(mark.attrs?.char ?? '') }
       if (run.text === symbolPuaChar(run.sym.char))
@@ -4127,6 +4181,7 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       run.instrField = String(mark.attrs?.instr ?? '')
       if (mark.attrs?.beginXml) run.fldBeginXml = String(mark.attrs.beginXml)
       if (mark.attrs?.dirty === true) run.fldDirty = true
+      if (mark.attrs?.locked === true) run.fldLock = true
       if (/^\s*(?:ADDIN\s+)?(?:ZOTERO_|CSL_)/i.test(run.instrField)) {
         const fieldId = Number(mark.attrs?.fieldId)
         if (Number.isSafeInteger(fieldId) && fieldId > 0) run.zoteroFieldId = fieldId
@@ -4192,6 +4247,10 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
         run.vertAlign = mark.attrs.vertAlign
       }
       if (mark.attrs?.em) run.em = mark.attrs.em as NonNullable<Run['em']>
+      const otf = parseOtfAttr(mark.attrs?.otf)
+      if (otf) run.otf = otf
+      if (mark.attrs?.offGrid) run.offGrid = true
+      if (mark.attrs?.snapToGridOwn != null) run.snapToGridOwn = Boolean(mark.attrs.snapToGridOwn)
       if (mark.attrs?.cs) run.cs = true
       if (mark.attrs?.vanish) run.vanish = true
       if (mark.attrs?.vanishOwn != null) run.vanishOwn = Boolean(mark.attrs.vanishOwn)
@@ -4261,6 +4320,11 @@ function charFormatKey(run: Run): unknown[] {
     run.caps ?? null,
     run.dstrike ?? null,
     run.vanishOwn ?? null,
+    run.snapToGridOwn ?? null,
+    run.underline ? (run.underlineStyle ?? 'single') : null,
+    run.underline ? (run.underlineColor ?? 'auto') : null,
+    run.em ?? null,
+    run.otf === undefined ? null : JSON.stringify(run.otf),
   ]
 }
 
@@ -4296,6 +4360,7 @@ function runStyleKey(run: Run): string {
     run.instrField ?? null,
     run.fldBeginXml ?? null,
     run.fldDirty ?? null,
+    run.fldLock ?? null,
     run.sdtCheckboxXml ?? null,
     run.math?.omml ?? null,
     run.math?.oleXml ?? null,
@@ -4358,6 +4423,7 @@ function normalizedRuns(runs: Run[]): unknown[] {
             r.zoteroFieldPart ?? null,
             r.fldBeginXml ?? null,
             r.fldDirty ?? null,
+            r.fldLock ?? null,
             r.sdtCheckboxXml ?? null,
             r.math?.omml ?? null,
             r.math?.oleXml ?? null,

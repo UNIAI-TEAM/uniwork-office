@@ -8,8 +8,18 @@
 import { Extension } from '@tiptap/core'
 import type { Editor } from '@tiptap/core'
 import type { Mark, Node as PmNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import {
+  Plugin,
+  PluginKey,
+  NodeSelection,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { closeHistory } from '@tiptap/pm/history'
+import { setHfPageFieldsLocked, unlinkHfPageFields } from './hf-field-lock'
+import { insertFieldChars, closeFieldCodes } from './field-chars'
 
 export interface FieldRange {
   from: number
@@ -41,7 +51,9 @@ export function fieldRangeAt(state: EditorState, pos: number): FieldRange | null
   const parent = $pos.parent
   if (!parent.isTextblock) return null
   const markOf = (node: PmNode | null | undefined) =>
-    node?.isText ? node.marks.find((m) => m.type === markType) : undefined
+    node?.isText
+      ? node.marks.find((m) => m.type === markType || m.type.name === 'refField')
+      : undefined
   const after = parent.childAfter($pos.parentOffset)
   let mark = markOf(after.node)
   let index = after.index
@@ -63,7 +75,14 @@ function fieldAround(parent: PmNode, base: number, index: number, mark: Mark): F
   for (let i = 0; i < start; i++) from += parent.child(i).nodeSize
   let to = from
   for (let i = start; i < end; i++) to += parent.child(i).nodeSize
-  return { from, to, instr: String(mark.attrs.instr ?? ''), mark }
+  return {
+    from,
+    to,
+    instr: String(
+      mark.attrs.instr ?? (mark.type.name === 'refField' ? `REF ${mark.attrs.name}` : ''),
+    ),
+    mark,
+  }
 }
 
 /** every field in the document, in order */
@@ -102,6 +121,9 @@ export function fieldCodeText(instr: string): string {
   return `{ ${instr.trim()} }`
 }
 
+export const typedFieldCode = (text: string): string => text.replace(/[\u201c\u201d]/g, '"').trim()
+export const PAGE_FIELD_INSTR = /^\s*(PAGE|NUMPAGES|SECTIONPAGES|PAGEREF)\b/i
+
 const overlaps = (a: Range, b: Range) => a.from < b.to && b.from < a.to
 
 export function isFieldCodeShown(state: EditorState, range: Range): boolean {
@@ -124,6 +146,7 @@ function buildDecorations(doc: PmNode, all: boolean, toggled: Range[]): Decorati
   if (!all && toggled.length === 0) return DecorationSet.empty
   const decos: Decoration[] = []
   for (const field of collectFields(doc)) {
+    if (field.mark.attrs.codeEdit === true) continue
     if (all === toggled.some((r) => overlaps(r, field))) continue
     const code = fieldCodeText(field.instr)
     decos.push(Decoration.inline(field.from, field.to, { class: 'doc-field-result-hidden' }))
@@ -166,6 +189,16 @@ function applyState(tr: Transaction, old: FieldCodesState): FieldCodesState {
 
 export const FieldCodesExtension = Extension.create({
   name: 'fieldCodes',
+  addKeyboardShortcuts() {
+    return {
+      F11: () => stepField(this.editor, 1),
+      'Shift-F11': () => stepField(this.editor, -1),
+      'Mod-F9': () => insertFieldChars(this.editor),
+      'Mod-F11': () => setFieldsLocked(this.editor, true) > 0,
+      'Mod-Shift-F11': () => setFieldsLocked(this.editor, false) > 0,
+      'Mod-Shift-F9': () => unlinkFields(this.editor) > 0,
+    }
+  },
   addProseMirrorPlugins() {
     return [
       new Plugin<FieldCodesState>({
@@ -184,6 +217,105 @@ export const FieldCodesExtension = Extension.create({
   },
 })
 
+/** Navigate fields without changing the document, including live header/footer atoms. */
+function stepField(editor: Editor, direction: 1 | -1): boolean {
+  const { state } = editor
+  const fields = [
+    ...collectFields(state.doc),
+    ...collectFields(state.doc, state.schema.marks.refField),
+  ].map((field) => ({ from: field.from, atom: false }))
+  state.doc.descendants((node, pos) => {
+    if (node.type.name === 'hfField') fields.push({ from: pos, atom: true })
+  })
+  fields.sort((a, b) => a.from - b.from)
+  if (!fields.length) return false
+  const ordered = direction > 0 ? fields : fields.reverse()
+  const field =
+    ordered.find((field) => direction * (field.from - state.selection.from) > 0) ?? ordered[0]
+  const selection = field.atom
+    ? NodeSelection.create(state.doc, field.from)
+    : TextSelection.create(state.doc, field.from)
+  editor.view.dispatch(state.tr.setSelection(selection).scrollIntoView())
+  return true
+}
+
+export const isFieldLocked = (mark: Mark): boolean => mark.attrs.locked === true
+
+/** A multi-paragraph bibliography is one field even when only its middle is selected. */
+function selectedFields(state: EditorState, only?: FieldRange): FieldRange[] {
+  const all = [
+    ...collectFields(state.doc),
+    ...collectFields(state.doc, state.schema.marks.refField),
+  ]
+  const touched = all.filter((field) =>
+    only
+      ? field.from === only.from && field.to === only.to && field.mark.eq(only.mark)
+      : state.selection.ranges.some(
+          (range) => field.from <= range.$to.pos && field.to >= range.$from.pos,
+        ),
+  )
+  const ids = new Set(
+    touched
+      .filter((field) => field.mark.attrs.fieldPart && field.mark.attrs.fieldId != null)
+      .map((field) => field.mark.attrs.fieldId),
+  )
+  return all.filter(
+    (field) =>
+      touched.includes(field) || (field.mark.attrs.fieldPart && ids.has(field.mark.attrs.fieldId)),
+  )
+}
+
+/** Lock only the fields the selection touches; all changes use the existing permission filter. */
+export function setFieldsLocked(editor: Editor, locked: boolean, only?: FieldRange): number {
+  if (editor.isDestroyed || !editor.isEditable) return 0
+  const headerCount = only ? 0 : setHfPageFieldsLocked(editor, locked)
+  const { state } = editor
+  const fields = selectedFields(state, only)
+  const tr = closeHistory(state.tr)
+  let count = 0
+  for (const field of fields) {
+    if (isFieldLocked(field.mark) === locked || field.mark.attrs.beginXml) continue
+    tr.addMark(field.from, field.to, field.mark.type.create({ ...field.mark.attrs, locked }))
+    count++
+  }
+  if (count) editor.view.dispatch(tr)
+  return headerCount + (editor.state.doc === state.doc ? 0 : count)
+}
+
+/** Keep each cached result and its formatting, removing only the selected field identity. */
+export function unlinkFields(editor: Editor, only?: FieldRange): number {
+  if (editor.isDestroyed || !editor.isEditable) return 0
+  const headerCount = only ? 0 : unlinkHfPageFields(editor)
+  const { state } = editor
+  const fields = selectedFields(state, only).filter((field) => !field.mark.attrs.beginXml)
+  const tr = closeHistory(state.tr)
+  for (const field of fields) tr.removeMark(field.from, field.to, field.mark)
+  if (fields.length) editor.view.dispatch(tr)
+  return headerCount + (editor.state.doc === state.doc ? 0 : fields.length)
+}
+
+/** Update a contiguous field once, even when its saved result has mixed formatting. */
+export function updateInlineFields(
+  editor: Editor,
+  valueOf: (instr: string, field?: FieldRange) => string,
+): number {
+  if (editor.isDestroyed || !editor.isEditable) return 0
+  const closed = closeFieldCodes(editor, valueOf)
+  const { state } = editor
+  const tr = state.tr
+  let count = 0
+  for (const field of collectFields(state.doc).reverse()) {
+    if (isFieldLocked(field.mark)) continue
+    const value = valueOf(field.instr, field)
+    if (!value || value === state.doc.textBetween(field.from, field.to, '')) continue
+    const marks = state.doc.nodeAt(field.from)?.marks ?? [field.mark]
+    tr.replaceWith(field.from, field.to, state.schema.text(value, marks))
+    count++
+  }
+  if (count) editor.view.dispatch(tr)
+  return closed + (editor.state.doc === state.doc ? 0 : count)
+}
+
 /**
  * Edit Field… OK: rewrite the instruction and refresh the cached result in
  * one step (`value` empty = keep the old result, e.g. REF fields Word
@@ -200,12 +332,13 @@ export function setFieldInstr(
   const { state } = editor
   const markType = state.schema.marks.instrField
   if (!markType) return false
-  const mark = markType.create({ ...range.mark.attrs, instr: next, dirty: true })
-  const text = value || state.doc.textBetween(range.from, range.to, '')
+  const mark = markType.create({ ...range.mark.attrs, instr: next, codeEdit: false, dirty: true })
+  const text =
+    (!isFieldLocked(range.mark) && value) || state.doc.textBetween(range.from, range.to, '')
   if (!text) return false
   const runMarks = state.doc.nodeAt(range.from)?.marks ?? []
-  const marks = [...markType.removeFromSet(runMarks), mark]
+  const marks = [...runMarks.filter((m) => m.type !== markType && m.type.name !== 'refField'), mark]
   const tr = state.tr.replaceWith(range.from, range.to, state.schema.text(text, marks))
   editor.view.dispatch(tr)
-  return true
+  return editor.state.doc !== state.doc
 }

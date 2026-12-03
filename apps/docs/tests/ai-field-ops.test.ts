@@ -296,6 +296,17 @@ describe('insertField', () => {
 })
 
 describe('updateFields', () => {
+  it('keeps locked cached results while a locked sequence still counts for following fields', () => {
+    const editor = createEditor([
+      { ...para(''), content: [
+        { type: 'text', text: 'Saved', marks: [{ type: 'instrField', attrs: { instr: 'SEQ Figure \\r 7', locked: true } }] },
+        text(' '),
+        { type: 'text', text: '0', marks: [{ type: 'instrField', attrs: { instr: 'SEQ Figure' } }] },
+      ] },
+    ])
+    expect(executeOps(editor, [{ op: 'updateFields', scope: 'SEQ' }], { source: 'ui' }).ok).toBe(true)
+    expect(editor.state.doc.textContent).toBe('Saved 8')
+  })
   it('keeps partial formatting on a split result when only the dirty flag changes', () => {
     const editor = createEditor([para('Status: ')])
     let outcome = executeOps(editor, [

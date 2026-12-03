@@ -1,3 +1,5 @@
+import { loadDesignDefault, withDesignDefault } from './design-default'
+import { twipsToPx } from './units'
 /**
  * Document lifecycle: open/new (full state reset from a parsed docx), the
  * save pipeline (PM doc → save plan → docx bytes → reparse), and PDF export.
@@ -7,6 +9,7 @@
  */
 import {
   appRootEl,
+  firstPaperOnScreen,
   previewIsOpen,
   previewPageEls,
   sectionContentWidthPx,
@@ -61,7 +64,7 @@ import {
   type HfVariantsState,
   type PendingNumbering,
 } from './doc-state'
-import { hfSaveOptions } from './hf-sections'
+import { hfSaveOptions, withHfFieldResults } from './hf-sections'
 import { fetchDocBytes } from './doc-bytes'
 import { parseDocxOffThread } from './parse-off-thread'
 import { PHASED_APPEND } from './editor/streaming-tail-guard'
@@ -128,6 +131,7 @@ export type PendingPdfExport = {
 
 /** The App state the file actions need; built fresh per call. */
 export interface FileActionContext {
+  hfPage?: (sectionEnd: number, variant: 'default' | 'first' | 'even') => { display: string; sectionPages: number } | null
   editor: Editor | null
   doc: DocState | null
   dirtyRef: { current: boolean }
@@ -815,11 +819,12 @@ async function systemLocale(): Promise<string> {
 }
 
 async function blankDocxBytes(): Promise<Uint8Array> {
-  return buildBlankDocx({
+  const blank = await buildBlankDocx({
     eastAsiaFont: defaultEastAsiaFontFor(getLang()),
     paperSize: paperSizeForLocale(await systemLocale()),
     wordDefaults: true,
   })
+  return withDesignDefault(blank, loadDesignDefault())
 }
 
 /** new document from the built-in blank template (AI can then generate into it) */
@@ -1069,11 +1074,11 @@ export async function buildDocBytes(
     }
     saveBlocks = applySectPrRewrites(saveBlocks, plan.saveBlockIndexByDocx, rewrites)
   }
-  const hfOptions = hfSaveOptions({
+  const hfOptions = withHfFieldResults(hfSaveOptions({
     sections: ctx.sections,
     edits: ctx.sectionHfEdits,
     links: ctx.hfLinks,
-  })
+  }), ctx.sections.at(-1)?.lastBlockIndex, ctx.hfPage)
   const bytes = await saveDocx(doc.parsed, saveBlocks, {
     pageCount: ctx.pageCount,
     newPictures: Object.keys(plan.newPictures).length > 0 ? plan.newPictures : undefined,
@@ -1152,6 +1157,72 @@ export async function writeRecoveryCopy(ctx: FileActionContext): Promise<void> {
   }
 }
 
+const THUMBNAIL_WIDTH_PX = 320
+
+/** The first page as the print preview prints it, as a small JPEG; null when it cannot be taken. */
+async function printedFirstPageJpeg(ctx: FileActionContext): Promise<ArrayBuffer | null> {
+  if (printJobActive || ctx.pendingMixedExportRef.current) return null
+  const generation = currentDocGeneration()
+  printJobActive = true
+  const opened = !previewIsOpen()
+  const appRoot = appRootEl()
+  let pages: HTMLElement[] = []
+  try {
+    if (opened) ctx.setShowPagePreview(true)
+    // the sheets mount asynchronously, as the PDF export waits for them
+    await new Promise((r) => window.setTimeout(r, opened ? 1200 : 0))
+    for (let i = 0; i < 40 && generation === currentDocGeneration() && previewPageEls().length === 0; i++) {
+      await new Promise((r) => window.setTimeout(r, 250))
+    }
+    if (generation !== currentDocGeneration() || !cap('saveAs')) return null
+    pages = previewPageEls()
+    const sheet = pages[0]
+    if (!sheet) return null
+    const toTwips = (px: number) => Math.round((px / 96) * 1440)
+    const scale = setPrintZoom()
+    appRoot?.classList.add('pv-exporting')
+    pages.forEach((page, i) => {
+      page.classList.toggle('pv-print-skip', i > 0)
+      page.classList.toggle('pv-print-tail', i === 0)
+    })
+    const pdf = await window.desktop.printPdfBuffer(
+      toTwips(parseFloat(sheet.style.width)),
+      toTwips(parseFloat(sheet.style.height)),
+      scale,
+    )
+    if (!pdf.ok || !pdf.base64) return null
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    const { default: workerUrl } = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
+    pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
+    const task = pdfjs.getDocument({
+      data: Uint8Array.from(atob(pdf.base64), (c) => c.charCodeAt(0)),
+      useWasm: false,
+    })
+    try {
+      const page = await (await task.promise).getPage(1)
+      const viewport = page.getViewport({
+        scale: THUMBNAIL_WIDTH_PX / page.getViewport({ scale: 1 }).width,
+      })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(viewport.width)
+      canvas.height = Math.round(viewport.height)
+      await page.render({ canvas, viewport }).promise
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.82))
+      return blob ? await blob.arrayBuffer() : null
+    } finally {
+      await task.destroy()
+    }
+  } catch {
+    return null
+  } finally {
+    appRoot?.classList.remove('pv-exporting')
+    pages.forEach((page) => page.classList.remove('pv-print-skip', 'pv-print-tail'))
+    clearPrintZoom()
+    printJobActive = false
+    if (opened && generation === currentDocGeneration()) ctx.setShowPagePreview(false)
+  }
+}
+
 /** Save a template copy without adopting its path or clearing the document's dirty/password state. */
 export async function saveAsTemplate(ctx: FileActionContext): Promise<void> {
   if (!ctx.doc || !ctx.editor || !cap('saveAs') || !window.desktop.saveTemplate) return
@@ -1162,10 +1233,15 @@ export async function saveAsTemplate(ctx: FileActionContext): Promise<void> {
     window.dispatchEvent(new Event('ai-docs-commit-tables'))
     const bytes = await buildDocBytes(ctx)
     if (!bytes || generation !== currentDocGeneration() || !cap('saveAs')) return
+    const preview = firstPaperOnScreen(twipsToPx((ctx.sections[0]?.settings ?? ctx.section)?.pageHeight ?? 15840))
+    const printed = preview ? null : await printedFirstPageJpeg(ctx)
+    if (generation !== currentDocGeneration() || !cap('saveAs')) return
     const result = await window.desktop.saveTemplate(
       ctx.doc.fileName,
       bytes.slice().buffer as ArrayBuffer,
       ctx.doc.filePath,
+      preview,
+      printed,
     )
     if (result.ok && result.path) ctx.setStatus(t('appTemplateSaved', { path: result.path }))
     else if (result.error) reportFileFailure(ctx, 'appSaveFailed', result.error, true)

@@ -23,6 +23,11 @@ export const DEFAULT_SECTION: SectionSettings = {
   footerDist: 720,
 }
 
+/** The implicit page setup of a document without a section-properties element. */
+export function defaultSectPrXml(settings: SectionSettings = DEFAULT_SECTION): string {
+  return applySectionSettings('<w:sectPr><w:pgSz/><w:pgMar w:gutter="0"/></w:sectPr>', settings)
+}
+
 /** Vertical alignment of page content (sectPr w:vAlign); top/default returns undefined */
 function vAlignOf(xml: string): 'center' | 'both' | 'bottom' | undefined {
   const v = strAttr(/<w:vAlign[^>]*\/?>/.exec(xml)?.[0] ?? '', 'w:val')
@@ -390,6 +395,8 @@ export function injectIntoSectPr(xml: string, tag: string): string {
 const PG_NUM_TYPE_FOLLOWERS =
   /<w:(?:cols|formProt|vAlign|noEndnote|titlePg|textDirection|bidi|rtlGutter|docGrid|printerSettings)[\s/>]/
 const TITLE_PG_FOLLOWERS = /<w:(?:textDirection|bidi|rtlGutter|docGrid|printerSettings)[\s/>]/
+const V_ALIGN_FOLLOWERS =
+  /<w:(?:noEndnote|titlePg|textDirection|bidi|rtlGutter|docGrid|printerSettings|sectPrChange)[\s/>]/
 
 function insertBefore(sectPrXml: string, tag: string, followers: RegExp): string {
   const m = followers.exec(sectPrXml)
@@ -579,6 +586,14 @@ export function applySectionSettings(sectPrXml: string, settings: SectionSetting
     }
   } else if (numAttr) {
     xml = colsAnchor(`<w:cols${numAttr} w:space="${settings.colSpace ?? 425}"/>`)
+  }
+
+  // Vertical page alignment follows cols/formProt. An unchanged declaration
+  // keeps its spelling; top is represented by removing the declaration.
+  const vAlign = settings.vAlign === 'top' ? undefined : settings.vAlign
+  if (vAlign !== vAlignOf(xml)) {
+    xml = stripElement(xml, 'w:vAlign')
+    if (vAlign) xml = insertBefore(xml, `<w:vAlign w:val="${vAlign}"/>`, V_ALIGN_FOLLOWERS)
   }
 
   // section direction (w:bidi, after cols in CT_SectPr): undefined = keep the

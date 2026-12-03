@@ -1,6 +1,7 @@
 import type { Mark, Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
-import { formatNumber } from '@genoffice/docx-engine'
+import { fieldNumberText, isFieldNumberFormat } from '@genoffice/docx-engine'
+import { formatDatePicture } from '../editor/date-picture'
 import type { Op, OpDef, OpResult, RunEnv, Target, TopBlock } from './ops'
 import { posAfterText } from './after-text'
 
@@ -109,22 +110,6 @@ const NO_INHERIT = new Set([
 const BOOKMARK_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/
 const SCOPES = ['all', 'SEQ', 'REF', 'DATE'] as const
 
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-
 interface Resolved {
   instr: string
   result: string
@@ -158,88 +143,15 @@ function hasSwitch(args: string, letter: string): boolean {
   return new RegExp(`\\\\${letter}(?=\\s|$)`).test(args)
 }
 
-function toAlpha(n: number): string {
-  let out = ''
-  while (n > 0) {
-    n--
-    out = String.fromCharCode(65 + (n % 26)) + out
-    n = Math.floor(n / 26)
-  }
-  return out
-}
-
 export function formatSeqNumber(n: number, format: string | undefined): string | null {
   if (!Number.isFinite(n)) return null
-  switch (format) {
-    case 'ROMAN':
-    case 'roman':
-      // Outside the supported Roman range leave the cached field for Word.
-      if (n >= 4000) return null
-      return n < 1 ? '' : formatNumber(n, format === 'ROMAN' ? 'upperRoman' : 'lowerRoman')
-    case 'ALPHABETIC':
-      return toAlpha(n)
-    case 'alphabetic':
-      return toAlpha(n).toLowerCase()
-    default:
-      return String(n)
-  }
+  if (!format || /^(?:MERGEFORMAT|CHARFORMAT)$/i.test(format)) return String(n)
+  return isFieldNumberFormat(format) ? fieldNumberText(n, format) : null
 }
 
-const pad = (n: number, width: number) => String(n).padStart(width, '0')
-
-/** Word date-time picture (yyyy, MMMM, dddd, HH, h, am/pm, 'literal') → text */
-export function formatFieldDate(date: Date, picture: string): string {
-  const h12 = date.getHours() % 12 || 12
-  return picture.replace(
-    /yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|am\/pm|AM\/PM|'[^']*'/g,
-    (tok) => {
-      switch (tok) {
-        case 'yyyy':
-          return String(date.getFullYear())
-        case 'yy':
-          return pad(date.getFullYear() % 100, 2)
-        case 'MMMM':
-          return MONTHS[date.getMonth()]!
-        case 'MMM':
-          return MONTHS[date.getMonth()]!.slice(0, 3)
-        case 'MM':
-          return pad(date.getMonth() + 1, 2)
-        case 'M':
-          return String(date.getMonth() + 1)
-        case 'dddd':
-          return DAYS[date.getDay()]!
-        case 'ddd':
-          return DAYS[date.getDay()]!.slice(0, 3)
-        case 'dd':
-          return pad(date.getDate(), 2)
-        case 'd':
-          return String(date.getDate())
-        case 'HH':
-          return pad(date.getHours(), 2)
-        case 'H':
-          return String(date.getHours())
-        case 'hh':
-          return pad(h12, 2)
-        case 'h':
-          return String(h12)
-        case 'mm':
-          return pad(date.getMinutes(), 2)
-        case 'm':
-          return String(date.getMinutes())
-        case 'ss':
-          return pad(date.getSeconds(), 2)
-        case 's':
-          return String(date.getSeconds())
-        case 'am/pm':
-          return date.getHours() < 12 ? 'am' : 'pm'
-        case 'AM/PM':
-          return date.getHours() < 12 ? 'AM' : 'PM'
-        default:
-          return tok.slice(1, -1)
-      }
-    },
-  )
-}
+/** Shared Word date-picture implementation, with English defaults for headless operations. */
+export const formatFieldDate = (date: Date, picture: string): string =>
+  formatDatePicture(date, picture, 'en')
 
 const DEFAULT_PICTURE: Record<string, string> = { TIME: 'h:mm am/pm' }
 
@@ -586,6 +498,9 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
     h.markChanged(tr, tr.doc.resolve(from).before(1), env.ctx)
   }
   for (const run of runs) {
+    const locked = (run.instr ?? run.ref)?.attrs.locked === true
+    // A locked SEQ still occupies its place in the sequence; only its cached result is frozen.
+    if (locked && (!run.instr || keywordOf(String(run.instr.attrs.instr)) !== 'SEQ')) continue
     if (run.ref && !run.instr) {
       if (scope !== 'all' && scope !== 'REF') continue
       const name = String(run.ref.attrs.name)
@@ -621,6 +536,7 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
             ? (seq.get(id) ?? 1)
             : (seq.get(id) ?? 0) + 1
       seq.set(id, value)
+      if (locked) continue
       if (scope !== 'all' && scope !== 'SEQ') continue
       const result = formatSeqNumber(value, switchOf(args, '*'))
       if (result !== null) {

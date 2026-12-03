@@ -1,7 +1,12 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { docxAsTemplate, templateAsDocx, templateThumbnail } from '@genoffice/docx-engine'
-import type { OpenDocxResult, TemplateEntry } from '../shared/ipc'
+import {
+  docxAsTemplate,
+  templateAsDocx,
+  templateThumbnail,
+  withTemplateThumbnail,
+} from '@genoffice/docx-engine'
+import type { OpenDocxResult, TemplateEntry, TemplatePreviewRect } from '../shared/ipc'
 
 const TEMPLATE_FILE = /\.(dotx|docx)$/i
 const MAX_OPEN_BYTES = 512 * 1024 * 1024
@@ -20,6 +25,29 @@ export interface TemplateFilesHost {
   materialize(bytes: Uint8Array): Promise<Uint8Array>
   protectCopy(wcId: number, sourcePath: string | null, bytes: Uint8Array): Uint8Array
   write(path: string, bytes: Uint8Array): Promise<void>
+  capturePreview?(wcId: number, rect: TemplatePreviewRect): Promise<Uint8Array | null>
+}
+
+/** Only a finite, bounded rectangle of the requesting document's own surface. */
+export function templatePreviewRect(value: unknown): TemplatePreviewRect | null {
+  if (!value || typeof value !== 'object') return null
+  const rect = value as TemplatePreviewRect
+  if (
+    ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) ||
+    rect.x < 0 ||
+    rect.y < 0 ||
+    rect.width <= 0 ||
+    rect.height <= 0 ||
+    rect.x + rect.width > 16384 ||
+    rect.y + rect.height > 16384
+  )
+    return null
+  return {
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    width: Math.max(1, Math.round(rect.width)),
+    height: Math.max(1, Math.round(rect.height)),
+  }
 }
 
 /** The gallery reads ordinary templates; opening one never grants a write to its source. */
@@ -98,7 +126,33 @@ export function createTemplateFiles(host: TemplateFilesHost) {
       if (bytes.length > MAX_OPEN_BYTES || host.blocked(wcId, path)) return null
       return result(bytes, path)
     },
-    async save(wcId: number, defaultName: string, data: ArrayBuffer, sourcePath: string | null) {
+    async save(
+      wcId: number,
+      defaultName: string,
+      data: ArrayBuffer,
+      sourcePath: string | null,
+      preview?: unknown,
+      printedPreview?: unknown,
+    ) {
+      if (host.blocked(wcId, sourcePath)) return { ok: false }
+      const rect = templatePreviewRect(preview)
+      // Capture before the native save dialog, from the sender only. Failure must not prevent saving.
+      const captured =
+        rect && host.capturePreview ? await host.capturePreview(wcId, rect).catch(() => null) : null
+      const printed =
+        printedPreview instanceof ArrayBuffer &&
+        printedPreview.byteLength > 3 &&
+        printedPreview.byteLength <= MAX_THUMBNAIL_BYTES
+          ? new Uint8Array(printedPreview)
+          : null
+      const thumbnail =
+        captured ??
+        (printed?.[0] === 0xff &&
+        printed[1] === 0xd8 &&
+        printed[printed.length - 2] === 0xff &&
+        printed[printed.length - 1] === 0xd9
+          ? printed
+          : null)
       if (host.blocked(wcId, sourcePath)) return { ok: false }
       const stem = basename(String(defaultName || '')).replace(/\.(docx|dotx)$/i, '') || 'Template'
       const target = await host.chooseSave(wcId, join(host.directory(), `${stem}.dotx`))
@@ -111,7 +165,9 @@ export function createTemplateFiles(host: TemplateFilesHost) {
         return { ok: false }
       // A template copy is always a new package declaration. Do not carry a stale first-page preview.
       const materialized = await host.materialize(new Uint8Array(data))
-      const bytes = await docxAsTemplate(await templateAsDocx(materialized))
+      let bytes = await docxAsTemplate(await templateAsDocx(materialized))
+      if (thumbnail && thumbnail.length > 0 && thumbnail.length <= MAX_THUMBNAIL_BYTES)
+        bytes = await withTemplateThumbnail(bytes, thumbnail)
       if (host.blocked(wcId, sourcePath) || !host.targetAllowed(wcId, target)) return { ok: false }
       await host.write(target, host.protectCopy(wcId, sourcePath, bytes))
       return { ok: true, path: target }

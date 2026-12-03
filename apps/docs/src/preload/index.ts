@@ -103,8 +103,13 @@ const api: DesktopApi = {
   openTemplate: (name?: string) => ipcRenderer.invoke('docs:open-template', name),
   openTemplateDecrypt: (password: string) =>
     ipcRenderer.invoke('docs:open-template-decrypt', password),
-  saveTemplate: (name: string, data: ArrayBuffer, sourcePath?: string | null) =>
-    ipcRenderer.invoke('docs:save-template', name, data, sourcePath),
+  saveTemplate: (
+    name: string,
+    data: ArrayBuffer,
+    sourcePath?: string | null,
+    preview?: import('../shared/ipc').TemplatePreviewRect | null,
+    printedPreview?: ArrayBuffer | null,
+  ) => ipcRenderer.invoke('docs:save-template', name, data, sourcePath, preview, printedPreview),
   openDocxPath: (path: string) => ipcRenderer.invoke('docs:open-path', path),
   confirmDocumentReplace: () => ipcRenderer.invoke('docs:confirm-document-replace'),
   convertAltChunkHtml: (html: string) => ipcRenderer.invoke('docs:altchunk-html-to-docx', html),

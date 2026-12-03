@@ -1,3 +1,4 @@
+import { emphasisDecls, otfFeatureSettings, parseOtfAttr, underlineDecls } from './run-typography'
 import { eastAsianAndLatinOf } from '../text-layout/script-rules'
 import { Extension, Mark, combineTransactionSteps, getChangedRanges } from '@tiptap/core'
 import { runFaceDecls } from '../text-layout/run-faces'
@@ -82,8 +83,24 @@ export const UnderlineMark = Mark.create({
       },
     ]
   },
-  renderHTML() {
-    return ['u', 0]
+  addAttributes() {
+    const attr = (name: string) => ({
+      default: null as string | null,
+      rendered: false,
+      // a style rule hands the declaration's value over, not an element
+      parseHTML: (el: HTMLElement) => el.getAttribute?.(name) ?? null,
+    })
+    // the run's own w:u w:val (null = single) and w:color (hex, null = the text colour)
+    return { line: attr('data-u-line'), color: attr('data-u-color') }
+  },
+  renderHTML({ mark }) {
+    const { line, color } = mark.attrs as { line: string | null; color: string | null }
+    const attrs: Record<string, string> = {}
+    if (line) attrs['data-u-line'] = line
+    if (color) attrs['data-u-color'] = color
+    const decls = underlineDecls(line, color)
+    if (decls.length > 0) attrs.style = decls.join(';')
+    return ['u', attrs, 0]
   },
   addKeyboardShortcuts() {
     return { 'Mod-u': () => this.editor.commands.toggleMark('underline') }
@@ -264,16 +281,18 @@ export const RefFieldMark = Mark.create({
   name: 'refField',
   addAttributes() {
     // instr: the original instruction with its switches (null = plain REF name \h); dirty: Word recomputes on open
-    return { name: { default: '' }, instr: { default: null }, dirty: { default: false } }
+    return { name: { default: '' }, instr: { default: null }, dirty: { default: false }, locked: { default: false } }
   },
   parseHTML() {
-    return [{ tag: 'span[data-ref-field]' }]
+    return [{ tag: 'span[data-ref-field]', getAttrs: el => ({ name: el.getAttribute('data-ref-field') ?? '', instr: el.getAttribute('data-field-instr'), locked: el.getAttribute('data-field-locked') === 'true' }) }]
   },
   renderHTML({ mark }) {
     return [
       'span',
       {
         'data-ref-field': String(mark.attrs.name),
+        'data-field-instr': mark.attrs.instr,
+        'data-field-locked': mark.attrs.locked ? 'true' : null,
         class: 'doc-ref-field',
         title: t('editorCrossReference', { name: String(mark.attrs.name) }),
       },
@@ -413,7 +432,9 @@ export const InstrFieldMark = Mark.create({
     return {
       instr: { default: '' },
       beginXml: { default: null },
+      codeEdit: { default: false, rendered: false },
       dirty: { default: false },
+      locked: { default: false },
       fieldId: { default: null, rendered: false },
       fieldPart: { default: null, rendered: false },
     }
@@ -427,12 +448,14 @@ export const InstrFieldMark = Mark.create({
         // loses its instruction and saves as an empty w:instrText — which the
         // next parse turns into a protected passthrough, locking the whole
         // paragraph (genoffice#2099).
-        getAttrs: (el) => ({ instr: el.getAttribute('data-instr-field') ?? '' }),
+        getAttrs: (el) => ({ instr: el.getAttribute('data-instr-field') ?? '', locked: el.getAttribute('data-field-locked') === 'true' }),
       },
     ]
   },
   renderHTML({ mark }) {
     const instruction = String(mark.attrs.instr)
+    if (mark.attrs.codeEdit === true)
+      return ['span', { class: 'doc-field-code doc-field-code-open' }, 0]
     const zoteroClass = /^\s*(?:ADDIN\s+)?(?:ZOTERO_|CSL_)/i.test(instruction)
       ? ' zotero-ref-field'
       : ''
@@ -440,6 +463,7 @@ export const InstrFieldMark = Mark.create({
       'span',
       {
         'data-instr-field': instruction,
+        'data-field-locked': mark.attrs.locked ? 'true' : null,
         class: `doc-ref-field${zoteroClass}`,
         title: t('editorFieldHint', { instr: instruction }),
       },
@@ -538,6 +562,9 @@ const CLIPBOARD_TEXT_STYLE_TYPES: Record<string, 'string' | 'number' | 'boolean'
   bdr: 'string',
   vertAlign: 'string',
   em: 'string',
+  otf: 'string',
+  offGrid: 'boolean',
+  snapToGridOwn: 'boolean',
   boldOff: 'boolean',
   italicOff: 'boolean',
   caps: 'string',
@@ -654,6 +681,9 @@ export const TextStyleMark = Mark.create({
       vertAlign: { default: null as 'superscript' | 'subscript' | null },
       // East Asian emphasis mark (w:em val); saving is kept faithful by rawRPr
       em: { default: null as string | null },
+      otf: { default: null as string | null },
+      offGrid: { default: null as boolean | null },
+      snapToGridOwn: { default: null as boolean | null },
       // run-level explicit off (w:b/w:i w:val="0"): counters style-inherited bold/italic CSS
       boldOff: { default: null as boolean | null },
       italicOff: { default: null as boolean | null },
@@ -771,14 +801,9 @@ export const TextStyleMark = Mark.create({
     if (mark.attrs.bdr) styles.push(...runBorderDecls(String(mark.attrs.bdr)))
     if (mark.attrs.vertAlign === 'superscript') styles.push('vertical-align:super;font-size:0.75em')
     if (mark.attrs.vertAlign === 'subscript') styles.push('vertical-align:sub;font-size:0.75em')
-    if (mark.attrs.em) {
-      const em = String(mark.attrs.em)
-      const shape =
-        em === 'circle' ? 'open circle' : em === 'comma' ? 'filled sesame' : 'filled dot'
-      // Word renders Chinese emphasis marks (dot/underDot) below the text; comma/circle kenten go above
-      const pos = em === 'comma' || em === 'circle' ? 'over' : 'under'
-      styles.push(`text-emphasis:${shape}`, `text-emphasis-position:${pos} right`)
-    }
+    const features = otfFeatureSettings(parseOtfAttr(mark.attrs.otf))
+    if (features) styles.push(`font-feature-settings:${features}`)
+    styles.push(...emphasisDecls(mark.attrs.em as string | null))
     if (mark.attrs.boldOff) styles.push('font-weight:normal')
     if (mark.attrs.italicOff) styles.push('font-style:normal')
     if (mark.attrs.vanish) styles.push('display:none')
@@ -805,6 +830,7 @@ export const TextStyleMark = Mark.create({
     if (mark.attrs.cs) cls.push('doc-cs')
     if (mark.attrs.csBold != null) cls.push(mark.attrs.csBold ? 'doc-cs-b' : 'doc-cs-nb')
     if (mark.attrs.csItalic != null) cls.push(mark.attrs.csItalic ? 'doc-cs-i' : 'doc-cs-ni')
+    if (mark.attrs.offGrid) cls.push('doc-off-grid')
     if (cls.length > 0) attrs['class'] = cls.join(' ')
     // cs-slot run: styles.css .doc-cs-mixed collapses its line box
     if (mark.attrs.csFont) attrs['data-cs'] = ''

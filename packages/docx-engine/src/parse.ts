@@ -74,6 +74,7 @@ import type {
   RevisionInfo,
   RuleOverlay,
   Run,
+  RunOpenType,
   SectionSettings,
   SourceInfo,
   StrayIndent,
@@ -1873,6 +1874,7 @@ interface ZoteroFieldParagraph {
   id: number
   instruction: string
   part: ZoteroFieldPart
+  locked?: true
 }
 
 /** Find complex Zotero fields whose cached result crosses top-level paragraphs. */
@@ -1882,7 +1884,8 @@ function crossParagraphZoteroFields(
 ): Map<number, ZoteroFieldParagraph> {
   const result = new Map<number, ZoteroFieldParagraph>()
   let nextId = 1
-  let active: { depth: number; instruction: string; paragraphStarts: number[] } | undefined
+  let active:
+    { depth: number; instruction: string; paragraphStarts: number[]; locked: boolean } | undefined
   const tokenRe = /<w:fldChar\b[^>]*>|<w:instrText\b[^>]*>[\s\S]*?<\/w:instrText>/g
 
   for (const el of bodyElements) {
@@ -1904,18 +1907,30 @@ function crossParagraphZoteroFields(
       const fieldType = /\bw:fldCharType\s*=\s*["'](begin|separate|end)["']/.exec(token)?.[1]
       if (fieldType === 'begin') {
         if (active) active.depth++
-        else active = { depth: 1, instruction: '', paragraphStarts: [el.start] }
+        else
+          active = {
+            depth: 1,
+            instruction: '',
+            paragraphStarts: [el.start],
+            locked: /\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(token),
+          }
       } else if (fieldType === 'end' && active) {
         active.depth--
         if (active.depth === 0) {
           const paragraphs = [...new Set(active.paragraphStarts)]
           const instruction = active.instruction.trim()
+          const locked = active.locked
           if (paragraphs.length > 1 && ZOTERO_INLINE_FIELD_RE.test(instruction)) {
             const id = nextId++
             paragraphs.forEach((start, index) => {
               const part: ZoteroFieldPart =
                 index === 0 ? 'begin' : index === paragraphs.length - 1 ? 'end' : 'inside'
-              result.set(start, { id, instruction, part })
+              result.set(start, {
+                id,
+                instruction,
+                part,
+                ...(locked ? { locked: true as const } : {}),
+              })
             })
           }
           active = undefined
@@ -4507,6 +4522,7 @@ const RESULT_FORMAT_SKIP = new Set([
   'instrField',
   'fldBeginXml',
   'fldDirty',
+  'fldLock',
   'sdtCheckboxXml',
   'commentIds',
   'ins',
@@ -4603,6 +4619,7 @@ function extractRuns(
   let fieldCachedRuns: Run[] = []
   let fieldBeginRun: XNode | null = null
   let fieldDirty = false
+  let fieldLock = zoteroField?.locked === true
   const eqField = (instr: string) => (/^\s*EQ\b/i.test(instr) ? eqFieldToOmml(instr) : null)
   // formatting of the field result: the first cached run, else the field code's rPr
   const resultFormat = (): Partial<Run> => {
@@ -4654,6 +4671,7 @@ function extractRuns(
           instrField: (zoteroField?.instruction ?? fieldInstr).trim(),
           zoteroFieldId: id,
           zoteroFieldPart: runPart,
+          ...(fieldLock ? { fldLock: true } : {}),
         },
         rev,
       )
@@ -4672,6 +4690,7 @@ function extractRuns(
           fieldCachedRuns = []
           fieldBeginRun = node
           fieldDirty = /^(?:true|1)$/.test(String(attrsOf(fldChar)['w:dirty'] ?? ''))
+          fieldLock = /^(?:true|1|on)$/i.test(String(attrsOf(fldChar)['w:fldLock'] ?? ''))
         }
       } else if (type === 'separate') {
         if (fieldDepth === 1) fieldSeparated = true
@@ -4691,6 +4710,7 @@ function extractRuns(
                 refField: name,
                 refInstr: fieldInstr,
                 ...(fieldDirty ? { fldDirty: true } : {}),
+                ...(fieldLock ? { fldLock: true } : {}),
               },
               rev,
             )
@@ -4745,6 +4765,7 @@ function extractRuns(
                 text: fieldCached || `«${merge[1] ?? merge[2]}»`,
                 instrField: fieldInstr.trim(),
                 ...(fieldDirty ? { fldDirty: true } : {}),
+                ...(fieldLock ? { fldLock: true } : {}),
                 ...(link ? { link } : {}),
               },
               rev,
@@ -4757,6 +4778,7 @@ function extractRuns(
                 text: fieldCached || ' ',
                 instrField: fieldInstr.trim(),
                 ...(fieldDirty ? { fldDirty: true } : {}),
+                ...(fieldLock ? { fldLock: true } : {}),
                 ...(link ? { link } : {}),
               },
               rev,
@@ -4914,6 +4936,7 @@ function extractRuns(
       ? Object.fromEntries(Object.entries(cached[0]).filter(([k]) => !RESULT_FORMAT_SKIP.has(k)))
       : {}
     const dirty = /^(?:true|1)$/.test(String(attrsOf(node)['w:dirty'] ?? ''))
+    const locked = /^(?:true|1|on)$/i.test(String(attrsOf(node)['w:fldLock'] ?? ''))
     if (xe) pushRun({ text: '', xeTerm: xe[1] ?? xe[2] }, rev)
     else if (ref) {
       const name = ref[1] ?? ref[2]
@@ -4924,6 +4947,7 @@ function extractRuns(
           refField: name,
           refInstr: ` ${instr.trim()} `,
           ...(dirty ? { fldDirty: true } : {}),
+          ...(locked ? { fldLock: true } : {}),
           ...(link ? { link } : {}),
         },
         rev,
@@ -4935,6 +4959,7 @@ function extractRuns(
           text: text || `«${merge[1] ?? merge[2]}»`,
           instrField: instr.trim(),
           ...(dirty ? { fldDirty: true } : {}),
+          ...(locked ? { fldLock: true } : {}),
           ...(link ? { link } : {}),
         },
         rev,
@@ -4946,6 +4971,7 @@ function extractRuns(
           text: text || ' ',
           instrField: instr.trim(),
           ...(dirty ? { fldDirty: true } : {}),
+          ...(locked ? { fldLock: true } : {}),
           ...(link ? { link } : {}),
         },
         rev,
@@ -5268,6 +5294,7 @@ function buildRun(
   run.effective = eff
   if (eff.cs) run.cs = true
   if (eff.vanish) run.vanish = true
+  if (eff.snapToGrid === false) run.offGrid = true
   if (eff.bdr) run.bdr = eff.bdr
   const cs = eff.cs
   if (rPr) {
@@ -5277,6 +5304,8 @@ function buildRun(
     // w:specVanish (style separator) keeps the run visible
     const vanishOwn = onOffOf(rPr, 'w:specVanish') === true ? undefined : onOffOf(rPr, 'w:vanish')
     if (vanishOwn !== undefined) run.vanishOwn = vanishOwn
+    const snapOwn = onOffOf(rPr, 'w:snapToGrid')
+    if (snapOwn !== undefined) run.snapToGridOwn = snapOwn
     const eaLang =
       attrsOf(findChild(rPr, 'w:lang') ?? {})['w:eastAsia'] ??
       (rStyle ? styles.get(rStyle)?.display?.eastAsiaLang : undefined)
@@ -5337,6 +5366,14 @@ function buildRun(
     if (position) run.positionHalfPoints = position
     const em = attrsOf(findChild(rPr, 'w:em') ?? {})['w:val']
     if (em && em !== 'none') run.em = em as NonNullable<Run['em']>
+    const u = attrsOf(findChild(rPr, 'w:u') ?? {})
+    if (u['w:val'] && u['w:val'] !== 'none') {
+      if (u['w:val'] !== 'single') run.underlineStyle = u['w:val']
+      if (u['w:color'] && u['w:color'] !== 'auto') run.underlineColor = stripHash(u['w:color'])
+    }
+    const otf = w14OpenTypeOf(rPr)
+    if (otf) run.otf = otf
+
     const rPrChange = findChild(rPr, 'w:rPrChange')
     if (rPrChange) {
       const a = attrsOf(rPrChange)
@@ -5418,6 +5455,33 @@ function buildRun(
     }
   }
   return run
+}
+
+/** the run's own w14 OpenType elements; a key is present only when its element is */
+function w14OpenTypeOf(rPr: XNode): RunOpenType | undefined {
+  const val = (tag: string) => {
+    const node = findChild(rPr, tag)
+    return node ? (attrsOf(node)['w14:val'] ?? '') : undefined
+  }
+  const off = (v: string) => v === '0' || v === 'false' || v === 'off'
+  const out: RunOpenType = {}
+  const ligatures = val('w14:ligatures')
+  if (ligatures) out.ligatures = ligatures
+  const numForm = val('w14:numForm')
+  if (numForm === 'default' || numForm === 'lining' || numForm === 'oldStyle') out.numForm = numForm
+  const numSpacing = val('w14:numSpacing')
+  if (numSpacing === 'default' || numSpacing === 'proportional' || numSpacing === 'tabular')
+    out.numSpacing = numSpacing
+  const sets = findChild(rPr, 'w14:stylisticSets')
+  if (sets) {
+    out.stylisticSets = childrenOf(sets)
+      .filter((n) => nameOf(n) === 'w14:styleSet' && !off(attrsOf(n)['w14:val'] ?? ''))
+      .map((n) => parseInt(attrsOf(n)['w14:id'] ?? '', 10))
+      .filter((id) => id >= 1 && id <= 20)
+  }
+  const alts = val('w14:cntxtAlts')
+  if (alts !== undefined) out.cntxtAlts = !off(alts)
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 /** shadow mode: extractRun's former direct rPr reader for the keys the resolver now owns */
@@ -7152,6 +7216,13 @@ function renderFieldRegion(
  */
 function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: boolean }): string {
   const span = xml.slice(field.start, field.end)
+  if (
+    /^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(field.instr) &&
+    field.children.length === 0 &&
+    field.separateEnd >= 0 &&
+    /\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(/^<w:fldChar\b[^>]*>/.exec(span)?.[0] ?? '')
+  )
+    return span.replace(/<(\/?)w:fldChar\b/g, '<$1uw-kept-field-char')
   const cached = field.separateEnd < 0 ? '' : xml.slice(field.separateEnd, field.end)
   // Word formats the number with the result run's rPr; the separate run's
   // rPr (first in the span) is only the field-code formatting
@@ -7245,6 +7316,8 @@ function hfContentFromXml(
   cleaned = cleaned.replace(
     /<w:fldSimple[^>]*w:instr\s*=\s*["']([^"']*)["'][^>]*(?:\/>|>([\s\S]*?)<\/w:fldSimple>)/g,
     (whole, instr: string, inner: string | undefined) => {
+      if (/\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(whole.slice(0, whole.indexOf('>') + 1)))
+        return whole
       const rPr = inner ? (/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(inner)?.[0] ?? '') : ''
       if (/^\s*SECTIONPAGES\b/.test(instr))
         return `<w:r>${rPr}<w:t>${SECTION_PAGES_MARK}</w:t></w:r>`
@@ -7268,7 +7341,9 @@ function hfContentFromXml(
     watermarkPicture: kind === 'header' ? readPictureWatermark(xml) : null,
     // strip leftover field chars so the page marker parses as plain text
     paras: hfParagraphs(
-      cleaned.replace(/<w:fldChar[^>]*?(?:\/>|>\s*<\/w:fldChar>)/g, ''),
+      cleaned
+        .replace(/<w:fldChar[^>]*?(?:\/>|>\s*<\/w:fldChar>)/g, '')
+        .replaceAll('uw-kept-field-char', 'w:fldChar'),
       theme,
       styles,
       tableMedia,

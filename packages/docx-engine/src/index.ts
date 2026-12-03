@@ -1,6 +1,20 @@
 // one definition, in the package both carriers and both apps can reach
 export { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
 export * from './types'
+export {
+  listStylesXml,
+  readDocxStylesXml,
+  styleCopyUpserts,
+  STYLE_SET_IDS,
+  styleSetUpserts,
+  styleSetXmlOf,
+  customStyleSetUpserts,
+  styleRestoreUpserts,
+  writeDocxStyles,
+  type OrganizerStyle,
+  type StyleSetId,
+} from './style-organizer'
+export { dropStyleRefsXml, styleRemovalIds, upsertStyleXml } from './style-upsert'
 export { buildChartexPartXml } from './chartex-build'
 export {
   deobfuscateOdttf,
@@ -252,7 +266,7 @@ export {
 } from './ink'
 export { bibliographyLine, citationText, parseSourcesXml } from './sources'
 export { parseZoteroDocumentDataXml, patchZoteroDocumentDataXml } from './zotero-doc-props'
-export { readThemeColors, readThemeFonts } from './theme'
+export { readThemeColors, readThemeFonts, readThemeFormat, type ThemeFormat } from './theme'
 export {
   DEFAULT_SPIN_COUNT,
   MAX_SPIN_COUNT,
@@ -283,7 +297,7 @@ export {
   type ListMarkerInfo,
 } from './list-markers'
 
-export { previewFontSettings } from './font-settings'
+export { previewFontSettings, readDocxThemeFormat } from './font-settings'
 export {
   applyRevisionResolutions,
   applyTrackedChangesXml,
@@ -349,3 +363,4 @@ export {
   withTemplateThumbnail,
 } from './template'
 export { docxAutoTextEntries, docxAutoTextBody, type GlossaryAutoText } from './glossary-autotext'
+export { fieldNumberText, isFieldNumberFormat } from './field-number-format'

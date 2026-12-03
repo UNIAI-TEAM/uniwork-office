@@ -217,6 +217,7 @@ interface DesignTabProps extends TabProps {
   themeFonts: ThemeFonts | null
   onThemeFonts: (fonts: ThemeFonts) => void
   onThemeColors: (colors: ThemeColors) => void
+  onDesignDefault: () => void
 }
 
 export function DesignTab({
@@ -236,6 +237,7 @@ export function DesignTab({
   themeFonts,
   onThemeFonts,
   onThemeColors,
+  onDesignDefault,
 }: DesignTabProps) {
   const { t, lang } = useI18n()
   const [pageBorderDialog, setPageBorderDialog] = useState(false)
@@ -383,6 +385,14 @@ export function DesignTab({
             )}
           </div>
         </div>
+        <button
+          className="rb-small"
+          disabled={!hasDoc}
+          onClick={onDesignDefault}
+          data-tip={t('ribbonSetAsDefault')}
+        >
+          {t('ribbonSetAsDefault')}
+        </button>
         <div className="ribbon-group-label">{t('ribbonGroupDocFormatting')}</div>
       </div>
 

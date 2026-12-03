@@ -1,3 +1,4 @@
+import { underlineDecls, emphasisDecls, otfFeatureSettings } from './run-typography'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { asciiFamilyResolver, runFaceDecls } from '../text-layout/run-faces'
 import {
@@ -2647,7 +2648,9 @@ function textSpanSpec(
     run.color && !paperColorEffect(run.textEffect) ? textColorDecls(run.color).join(';') : '',
     run.bold ? 'font-weight:700' : run.bold === false ? 'font-weight:normal' : '',
     run.italic ? 'font-style:italic' : run.italic === false ? 'font-style:normal' : '',
-    run.underline ? 'text-decoration:underline' : '',
+    run.underline ? ['text-decoration:underline', ...underlineDecls(run.underlineStyle, run.underlineColor)].join(';') : '',
+    ...emphasisDecls(run.em),
+    run.otf ? `font-feature-settings:${otfFeatureSettings(run.otf) ?? 'normal'}` : '',
     ...face.decls,
     run.sizeHalfPoints ? `font-size:${run.sizeHalfPoints / 2}pt` : '',
     letterSpacing ? `letter-spacing:${letterSpacing}` : '',
@@ -2671,7 +2674,7 @@ function textSpanSpec(
   const attrs: Record<string, string> = {}
   if (runStyle) attrs.style = runStyle
   if (run.styleId) attrs['data-style'] = run.styleId
-  const revClass = [run.ins && 'doc-ins', run.del && 'doc-del'].filter(Boolean).join(' ')
+  const revClass = [run.ins && 'doc-ins', run.del && 'doc-del', run.offGrid && 'doc-off-grid'].filter(Boolean).join(' ')
   if (revClass) attrs.class = revClass
   // cs-slot run: styles.css .doc-cs-mixed collapses its line box
   if (cs) attrs['data-cs'] = ''

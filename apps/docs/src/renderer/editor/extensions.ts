@@ -7779,6 +7779,7 @@ export const textboxSubExtensions = [
   // without these marks the whole box fails to load into the sub-editor
   RefFieldMark,
   InstrFieldMark,
+  FieldCodesExtension,
   SymMark,
   CtrlCheckboxMark,
   CheckboxToggleExtension,

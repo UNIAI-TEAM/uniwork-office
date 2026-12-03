@@ -34,6 +34,13 @@ export interface TemplateEntry {
   thumbnail?: string
 }
 
+export interface TemplatePreviewRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 /** result of an openDocxDecrypt attempt; wrong-password keeps the prompt open */
 export type DecryptOpenResult =
   | { ok: true; result: OpenFileResult }
@@ -566,6 +573,8 @@ export interface DesktopApi {
     defaultName: string,
     data: ArrayBuffer,
     sourcePath?: string | null,
+    preview?: TemplatePreviewRect | null,
+    printedPreview?: ArrayBuffer | null,
   ): Promise<{ ok: boolean; path?: string; error?: string }>
   openDocxPath(path: string): Promise<OpenDocxResult>
   confirmDocumentReplace(): Promise<boolean>

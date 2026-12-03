@@ -58,6 +58,20 @@ export interface TextGlow {
   alpha?: number
 }
 
+/** Word 2010 OpenType features of a run (Font > Advanced > Advanced Typography) */
+export interface RunOpenType {
+  /** w14:ligatures: none, standard, standardContextual, historicalDiscretional, all… */
+  ligatures?: string
+  /** w14:numForm */
+  numForm?: 'default' | 'lining' | 'oldStyle'
+  /** w14:numSpacing */
+  numSpacing?: 'default' | 'proportional' | 'tabular'
+  /** w14:stylisticSets ids (1-20); [] is none */
+  stylisticSets?: number[]
+  /** w14:cntxtAlts */
+  cntxtAlts?: boolean
+}
+
 export interface Run {
   text: string
   /** Position of a paragraph-local editing exception. It survives even when its text is erased. */
@@ -74,6 +88,8 @@ export interface Run {
   bold?: boolean
   italic?: boolean
   underline?: boolean
+  underlineStyle?: string
+  underlineColor?: string
   strike?: boolean
   /** hex color without '#', e.g. "FF0000"; 'auto' = explicit w:color auto (Word's automatic
    * colour, overrides an inherited style colour; rendered as the default ink) */
@@ -116,6 +132,9 @@ export interface Run {
   vanish?: boolean
   /** the run's own w:vanish (tri-state); this is what saves, `vanish` may be inherited */
   vanishOwn?: boolean
+  /** Resolved display value; the own flag below is what saves. */
+  offGrid?: boolean
+  snapToGridOwn?: boolean
   /** Horizontal character scale percent (w:w); displayed as approximated spacing */
   charScalePct?: number
   /** OOXML named highlight color (w:highlight), e.g. "yellow" */
@@ -147,7 +166,8 @@ export interface Run {
   /** superscript / subscript (w:vertAlign) */
   vertAlign?: 'superscript' | 'subscript'
   /** East Asian emphasis mark (w:em). Display only; saving is kept faithful by rawRPr */
-  em?: 'dot' | 'comma' | 'circle' | 'underDot'
+  em?: 'dot' | 'comma' | 'circle' | 'underDot' | 'none'
+  otf?: RunOpenType
   /** hyperlink info; rId references an existing relationship in the original docx.
    *  plain: unstyled run of a bookmark link (Word shows it in the paragraph's ink) */
   link?: {
@@ -199,6 +219,8 @@ export interface Run {
   fldBeginXml?: string
   /** the field's begin fldChar carries w:dirty="true": Word recomputes the result on open */
   fldDirty?: true
+  /** The field holds its saved result until explicitly unlocked. */
+  fldLock?: true
   /** w:sdtPr of a content-control checkbox (w14:checkbox) wrapping this run; the run text is the
    * box glyph, and write-back sets w14:checked from it */
   sdtCheckboxXml?: string
@@ -1052,6 +1074,8 @@ export interface NumberingDef {
 
 /** Content for the default page header / footer. */
 export interface HeaderFooter {
+  /** Cached results of the first displayed page using this rewritten part. */
+  fieldResults?: { page: string; sectionPages: number }
   /** Source document relationship for an isolated section edit; shared/inherited parts are copied before writing. */
   sourceRef?: string
   text: string
@@ -2438,6 +2462,9 @@ export interface StyleDisplay {
   overflowPunct?: boolean
   /** style rPr w:lang w:eastAsia (BCP-47) */
   eastAsiaLang?: string
+  snapToGrid?: boolean
+  underlineStyle?: string
+  underlineColor?: string
   /** style-level w:vanish (hidden text, e.g. z-TopofForm/z-BottomofForm HTML form markers) */
   vanish?: boolean
 }
@@ -2650,6 +2677,8 @@ export interface SourceInfo {
 
 /** Font pair from word/theme/theme1.xml (latin typefaces + east-asian). */
 export interface ThemeFonts {
+  /** a:fontScheme name */
+  name?: string
   /** a:majorFont a:latin typeface (headings) */
   major: string
   /** a:minorFont a:latin typeface (body) */
