@@ -204,6 +204,16 @@ export const CROP_EDGE_LABELS: Record<Lang, Record<CropEdge, string>> = {
     sw: '左下邊緣',
     w: '左邊緣',
   },
+  hu: {
+    nw: 'Bal felső él',
+    n: 'Felső él',
+    ne: 'Jobb felső él',
+    e: 'Jobb él',
+    se: 'Jobb alsó él',
+    s: 'Alsó él',
+    sw: 'Bal alsó él',
+    w: 'Bal él',
+  },
   vi: {
     nw: '左上邊緣',
     n: '上邊緣',

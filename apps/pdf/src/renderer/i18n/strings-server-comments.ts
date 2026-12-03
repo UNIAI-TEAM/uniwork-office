@@ -19,6 +19,7 @@ import { ms } from './server-comments/ms'
 import { he } from './server-comments/he'
 import { hi } from './server-comments/hi'
 import { vi } from './server-comments/vi'
+import { hu } from './server-comments/hu'
 import { zhTW } from './server-comments/zh-TW'
 
 /**
@@ -47,5 +48,6 @@ export const serverCommentsStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })

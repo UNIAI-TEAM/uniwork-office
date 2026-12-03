@@ -20,6 +20,7 @@ import { he } from './uniwork-documents/he'
 import { hi } from './uniwork-documents/hi'
 import { zhTW } from './uniwork-documents/zh-TW'
 import { vi } from './uniwork-documents/vi'
+import { hu } from './uniwork-documents/hu'
 
 /** Open from / save to UniWork (sharded per locale; zh defines the key set) */
 export const uniworkDocumentStrings = defineStrings({
@@ -44,4 +45,5 @@ export const uniworkDocumentStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

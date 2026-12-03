@@ -154,7 +154,7 @@ describe('Plain text in the native New menus', () => {
 
   it('is labelled in every main-process string table (vi Văn bản thuần, en Plain text)', () => {
     const labels = [...main.matchAll(/menuNewTxt: '([^']*)'/g)].map((match) => match[1])
-    expect(labels).toHaveLength(21)
+    expect(labels).toHaveLength(22)
     expect(labels.every(Boolean)).toBe(true)
     expect(main).toMatch(/vi: \{[\s\S]*?menuNewTxt: 'Văn bản thuần'/)
     expect(main).toMatch(/en: \{[\s\S]*?menuNewTxt: 'Plain text'/)

@@ -16,9 +16,9 @@ const table = (lang: (typeof LANGS)[number]) =>
   uniworkVersionStrings[lang] as Record<string, string>
 
 describe('uniwork versions string shard', () => {
-  it('covers every UI language (21)', () => {
+  it('covers every UI language (22)', () => {
     expect(Object.keys(uniworkVersionStrings).sort()).toEqual([...LANGS].sort())
-    expect(LANGS).toHaveLength(21)
+    expect(LANGS).toHaveLength(22)
   })
 
   it('keys are prefixed vhs and never collide with another shard', () => {
@@ -117,6 +117,7 @@ describe('uniwork versions string shard', () => {
       en: 'version',
       es: 'versión',
       fr: 'version',
+      hu: 'verzió',
       he: 'גרס',
       hi: 'संस्करण',
       id: 'versi',

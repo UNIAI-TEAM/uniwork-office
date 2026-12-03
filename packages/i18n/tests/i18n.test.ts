@@ -225,6 +225,7 @@ describe('createI18n', () => {
     hi: { hello: 'नमस्ते {name}', plain: 'फ़ाइलें' },
     'zh-TW': { hello: '你好 {name}', plain: '檔案' },
     vi: { hello: 'Xin chao {name}', plain: 'Tep' },
+    hu: { hello: 'Szia {name}', plain: 'Fájlok' },
   })
 
   it('translates per language with interpolation', () => {
@@ -241,6 +242,8 @@ describe('createI18n', () => {
     expect(t('cs', 'plain')).toBe('Soubory')
     expect(t('zh-TW', 'plain')).toBe('檔案')
     expect(t('vi', 'plain')).toBe('Tep')
+    expect(t(normalizeLang('hu_HU'), 'hello', { name: 'Anna' })).toBe('Szia Anna')
+    expect(htmlLang('hu')).toBe('hu-HU')
   })
 
   it('falls back en -> zh -> key for a missing entry', () => {

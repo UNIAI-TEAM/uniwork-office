@@ -1,0 +1,42 @@
+import type { zh } from './zh'
+import { en } from './en'
+
+export const hu = {
+  ...en,
+  uwBadgeLocked: 'Zárolt',
+  uwBadgeDeleted: 'Törölve',
+  uwBadgeMoved: 'Áthelyezve',
+  uwActDiscard: 'Elvetés',
+  uwActSendNow: 'Küldés most',
+  uwActSignInAgain: 'Újbóli bejelentkezés',
+  uwActSignIn: 'Bejelentkezés',
+  uwActDetails: 'Részletek',
+  uwActOpen: 'Megnyitás',
+  uwSignOutGo: 'Kijelentkezés',
+  uwSwitchLostOk: 'OK',
+  uwSyncColDoc: 'Dokumentum',
+  uwSyncColState: 'Állapot',
+  uwSyncColDetail: 'Részletek',
+  uwSyncColActions: 'Műveletek',
+  uwOfflinePin: 'Elérhetővé tétel offline használatra',
+  uwOfflineUnpin: 'Offline példány eltávolítása',
+  uwOfflineUnpinShort: 'Rögzítés feloldása',
+  uwOfflineBadgeUpdate: 'Frissítés érhető el',
+  uwOfflineUnpinConfirm:
+    'A letöltött példány törlődik erről a gépről. A piszkozatok és a mentésre váró módosítások megmaradnak.',
+  uwConflictRowVersion: 'Verzió',
+  uwConflictRowTime: 'Idő',
+  uwConflictOverwriteGo: 'Felülírás',
+  uwConflictReloadTitle: 'A legújabb verzió betöltése',
+  uwConflictReloadGo: 'Újratöltés',
+  uwConflictSaveCopy: 'Másolat mentése…',
+  uwConflictSaveCopyGo: 'Másolat létrehozása',
+  uwConflictSaveCopyFailed:
+    'Nem sikerült létrehozni a másolatot. A módosítások megmaradtak; próbálja újra.',
+  uwConflictClose: 'Bezárás',
+  uwConflictTitle: 'A dokumentumot máshol módosították',
+  uwConflictReload: 'A legújabb verzió betöltése',
+  uwConflictOverwrite: 'Felülírás…',
+  uwConflictCancel: 'Mégse',
+  uwRemoteClose: 'Bezárás',
+} satisfies Record<keyof typeof zh, string>

@@ -20,6 +20,7 @@ export type Lang =
   | 'hi'
   | 'zh-TW'
   | 'vi'
+  | 'hu'
 
 export const LANGS: readonly Lang[] = [
   'zh',
@@ -43,6 +44,7 @@ export const LANGS: readonly Lang[] = [
   'hi',
   'zh-TW',
   'vi',
+  'hu',
 ]
 
 export function isLang(value: unknown): value is Lang {
@@ -87,6 +89,7 @@ const HTML_LANGS: Record<Lang, string> = {
   he: 'he-IL',
   hi: 'hi-IN',
   'zh-TW': 'zh-TW',
+  hu: 'hu-HU',
   vi: 'vi-VN',
 }
 

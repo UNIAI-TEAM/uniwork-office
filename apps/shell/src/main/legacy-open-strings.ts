@@ -88,6 +88,50 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropTrackedChanges: 'tracked changes ({count})',
     legacyOdfDropOther: 'other items ({count})',
   },
+  hu: {
+    legacyPptDetail:
+      'A UniWork Office a bemutatót szerkeszthető szövegdobozokként építi újra, az eredeti diasorrendben és -méretben; az alakzatok geometriája, a képek és a szövegformázás egyelőre nem kerül át. Az eredeti fájl soha nem módosul; a konvertált .pptx külön másolat, amelybe a későbbi mentések íródnak.',
+    legacyDocDetail:
+      'A UniWork Office .docx fájlokat szerkeszt, Word 97-2003 dokumentumokat nem. A szövegtörzs, a címsorok, a listák, a táblázatok és a képek átmennek; a lábjegyzetek, a megjegyzések és a szövegdobozok nem maradnak meg teljesen. Az eredeti fájl sosem változik; az átalakított .docx egy külön példány, amelybe a későbbi mentések kerülnek.',
+    legacyHwpDetail:
+      'A UniWork Office .docx fájlokat szerkeszt, HWP-t nem. A szövegtörzs, a táblázatok, a képek, az élőfejek és az élőlábak átmennek; az egyenletek, a lábjegyzetek és a beágyazott objektumok nem alakulnak át, az automatikus számozás pedig egyszerű szöveggé válik. Az eredeti fájl sosem változik; az átalakított .docx egy külön példány, amelybe a későbbi mentések kerülnek.',
+    legacyConvertingMsg: '„{name}” átalakítása…',
+    legacyConvertingDetail:
+      'A régi Office-fájlt szerkeszthető formátumra alakítjuk. Az eredeti fájl nem változik.',
+    legacyOdfDetail:
+      'Az OpenDocument-fájlt szerkeszthető formátumra alakítjuk. Az eredeti fájl nem változik.',
+    legacyEncrypted:
+      '„{name}” jelszóval védett, ezért nem alakítható át. Távolítsa el a jelszót az eredeti alkalmazásban, majd nyissa meg újra.',
+    legacyCorrupt:
+      '„{name}” sérült, vagy nem érvényes {ext} fájl. Próbálja megnyitni az eredetit vagy egy biztonsági másolatot.',
+    legacyTimeout:
+      '„{name}” átalakítása túl sokáig tartott és leállt. Próbálja újra, vagy nyisson meg egy kisebb példányt.',
+    legacyFailed: '„{name}” átalakítása nem sikerült.',
+    legacyMissing:
+      '„{name}” nem nyitható meg, mert hiányzik az átalakító. Telepítse újra az alkalmazást.',
+    legacyXlsValuesOnly:
+      '„{name}” csak az értékekkel nyílt meg. Az átalakító hiánya miatt a képletek, diagramok és bizonyos formázások kimaradtak. A teljes importáláshoz telepítse újra az alkalmazást.',
+    legacyOdfSimplified:
+      '„{name}” egyszerűsített átalakítóval nyílt meg, ezért az elrendezés eltérhet az eredetitől. A teljes átalakításhoz telepítse újra az alkalmazást, és nyissa meg újra a fájlt.',
+    legacyOdfDropped:
+      '„{name}” egyes részeit nem sikerült átvenni: {items}. A teljes átalakításhoz telepítse újra az alkalmazást, és nyissa meg újra a fájlt.',
+    legacyOdfListSep: ', ',
+    legacyOdfDropFootnotes: 'lábjegyzetek ({count})',
+    legacyOdfDropComments: 'megjegyzések ({count})',
+    legacyOdfDropTextboxesFlattened: 'szövegdobozok ({count}, egyszerű szövegként megőrizve)',
+    legacyOdfDropShapes: 'alakzatok ({count})',
+    legacyOdfDropImages: 'képek ({count})',
+    legacyOdfDropObjects: 'beágyazott objektumok ({count})',
+    legacyOdfDropTables: 'táblázatok ({count})',
+    legacyOdfDropNestedTables: 'beágyazott táblázatok ({count})',
+    legacyOdfDropNotes: 'előadói jegyzetek ({count})',
+    legacyOdfDropFramesWithoutGeometry: 'pozíció nélküli diaobjektumok ({count})',
+    legacyOdfDropStaleIndexes: 'tartalomjegyzékek és mutatók ({count})',
+    legacyOdfDropUnhandledBlocks: 'nem támogatott tartalmak ({count})',
+    legacyOdfDropHeadersFooters: 'élőfejek és élőlábak ({count})',
+    legacyOdfDropTrackedChanges: 'követett módosítások ({count})',
+    legacyOdfDropOther: 'egyéb elemek ({count})',
+  },
   vi: {
     legacyPptDetail:
       'UniWork Office chỉnh sửa .pptx, không phải bản trình bày PowerPoint 97-2003. Slide, văn bản, hình khối, hình ảnh, bảng và nền được giữ lại; ghi chú, hoạt ảnh, hiệu ứng chuyển tiếp và siêu liên kết chưa được giữ lại. Tệp gốc không bị thay đổi; tệp .pptx đã chuyển đổi là bản sao riêng mà các lần lưu sau ghi vào.',

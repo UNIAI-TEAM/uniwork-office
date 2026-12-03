@@ -354,6 +354,25 @@ export const zoteroStrings = defineStrings({
       '此文件的註腳或章節附註中含有 Zotero 引文，UniWork Office 目前還無法更新它們。為保持參考文獻完整，已停用此文件的 Zotero 命令。',
     zoteroGroup: 'Zotero',
   },
+  hu: {
+    zoteroCitation: 'Zotero-hivatkozás',
+    zoteroCitationTip:
+      'Hivatkozás beszúrása a Zoteróval; szerkesztéshez tedd a kurzort egy hivatkozásba',
+    zoteroBibliography: 'Zotero-irodalomjegyzék',
+    zoteroBibliographyTip: 'Irodalomjegyzék beszúrása vagy szerkesztése a Zoteróval',
+    zoteroRefresh: 'Frissítés',
+    zoteroRefreshTip: 'Az összes Zotero-hivatkozás és -irodalomjegyzék frissítése',
+    zoteroDocumentSettings: 'Dokumentum beállításai',
+    zoteroDocumentSettingsTip: 'Zotero dokumentumbeállítások',
+    zoteroDocumentPreferences: 'Dokumentumbeállítások',
+    zoteroRemoveCodes: 'Mezőkódok eltávolítása',
+    zoteroConnectionError:
+      'Nem sikerült csatlakozni a Zoterohoz. Indítsd el a Zoterót, és hagyd futni.',
+    zoteroOperationError: 'A Zotero-művelet nem sikerült.',
+    zoteroNoteFieldsUnsupported:
+      'Ez a dokumentum lábjegyzetekben vagy végjegyzetekben tartalmaz Zotero-hivatkozásokat, amelyeket a UniWork Office egyelőre nem tud frissíteni. A Zotero-parancsok itt le vannak tiltva, hogy az irodalomjegyzék érintetlen maradjon.',
+    zoteroGroup: 'Zotero',
+  },
   vi: {
     zoteroCitation: 'Trích dẫn Zotero',
     zoteroCitationTip: 'Thêm trích dẫn bằng Zotero; đặt con trỏ vào trích dẫn để chỉnh sửa',

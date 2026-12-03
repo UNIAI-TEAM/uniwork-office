@@ -20,6 +20,7 @@ import { he } from './shell-prefs/he'
 import { hi } from './shell-prefs/hi'
 import { zhTW } from './shell-prefs/zh-TW'
 import { vi } from './shell-prefs/vi'
+import { hu } from './shell-prefs/hu'
 
 /** Shell preferences in Settings (restore last session and automatic update checks; zh defines the key set) */
 export const shellPrefsStrings = defineStrings({
@@ -44,4 +45,5 @@ export const shellPrefsStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

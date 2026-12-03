@@ -19,6 +19,7 @@ import { ms } from './ai-run-undo/ms'
 import { he } from './ai-run-undo/he'
 import { hi } from './ai-run-undo/hi'
 import { vi } from './ai-run-undo/vi'
+import { hu } from './ai-run-undo/hu'
 import { zhTW } from './ai-run-undo/zh-TW'
 
 /**
@@ -46,5 +47,6 @@ export const aiRunUndoStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })

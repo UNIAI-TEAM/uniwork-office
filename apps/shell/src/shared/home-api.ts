@@ -125,6 +125,7 @@ export type UiLanguage =
   | 'he'
   | 'hi'
   | 'vi'
+  | 'hu'
   | 'zh-TW'
 
 /** UI theme preference */

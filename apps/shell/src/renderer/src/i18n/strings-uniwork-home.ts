@@ -20,6 +20,7 @@ import { he } from './uniwork-home/he'
 import { hi } from './uniwork-home/hi'
 import { zhTW } from './uniwork-home/zh-TW'
 import { vi } from './uniwork-home/vi'
+import { hu } from './uniwork-home/hu'
 
 /** DESKTOP-HOME DH-1 Documents Home (sharded per locale; zh defines the key set) */
 export const uniworkHomeStrings = defineStrings({
@@ -44,4 +45,5 @@ export const uniworkHomeStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

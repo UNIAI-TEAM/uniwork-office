@@ -302,6 +302,7 @@ const UI_LANGUAGES: readonly UiLanguage[] = [
   'hi',
   'zh-TW',
   'vi',
+  'hu',
 ]
 
 function isUiLanguage(value: unknown): value is UiLanguage {

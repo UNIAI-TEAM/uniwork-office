@@ -20,6 +20,7 @@ import { he } from './discussion/he'
 import { hi } from './discussion/hi'
 import { zhTW } from './discussion/zh-TW'
 import { vi } from './discussion/vi'
+import { hu } from './discussion/hu'
 
 /** Desktop Discussion panel host copy (sharded per locale; zh defines the key set) */
 export const discussionStrings = defineStrings({
@@ -44,4 +45,5 @@ export const discussionStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

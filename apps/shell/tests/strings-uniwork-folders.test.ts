@@ -22,9 +22,9 @@ const placeholdersOf = (s: string) => (s.match(/\{[a-zA-Z0-9]+\}/g) ?? []).sort(
 const table = (lang: (typeof LANGS)[number]) => uniworkFolderStrings[lang] as Record<string, string>
 
 describe('uniwork folders string shards', () => {
-  it('covers every UI language (21)', () => {
+  it('covers every UI language (22)', () => {
     expect(Object.keys(uniworkFolderStrings).sort()).toEqual([...LANGS].sort())
-    expect(LANGS).toHaveLength(21)
+    expect(LANGS).toHaveLength(22)
   })
 
   it.each([...LANGS])('locale %s has exactly the zh key set, no empty values', (lang) => {

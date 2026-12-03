@@ -1,0 +1,93 @@
+import type { zh } from './zh'
+
+export const hu = {
+  acctTitle: 'UniWork-fiók',
+  acctOpenSettings: 'Fiókbeállítások megnyitása',
+  acctSignIn: 'Bejelentkezés',
+  acctSignInUniwork: 'Bejelentkezés a UniWorkbe',
+  acctSignInAgain: 'Újbóli bejelentkezés',
+  acctSignOut: 'Kijelentkezés',
+  acctSigningOut: 'Kijelentkezés…',
+  acctSigningIn: 'Bejelentkezés…',
+  acctSigningInHint: 'A bejelentkezés befejezéséhez folytassa a böngészőben.',
+  acctCancel: 'Mégse',
+  acctOpenAgain: 'Böngésző újbóli megnyitása',
+  acctCopyLink: 'Bejelentkezési hivatkozás másolása',
+  acctLinkCopied: 'Hivatkozás másolva',
+  acctSignedInAs: 'Bejelentkezve mint {name}',
+  acctSignedOutTitle: 'Nincs bejelentkezve',
+  acctSignedOutBody:
+    'Jelentkezzen be UniWork-fiókjával, hogy ezen az eszközön is használhassa szervezete előfizetését.',
+  acctRefreshing: 'Fiók frissítése…',
+  acctName: 'Név',
+  acctEmail: 'E-mail',
+  acctOrg: 'Szervezet',
+  acctPlan: 'Terv',
+  acctServer: 'Kiszolgáló',
+  acctConnectTitle: 'Kapcsolódás a UniWorkhöz',
+  acctConnectBody:
+    'Nyissa meg a UniWorköt a böngészőben, és válassza a UniWork Office megnyitását.',
+  acctConnectUnreachable: '{server} nem érhető el',
+  acctConnectField: 'Kiszolgáló címe',
+  acctConnectButton: 'Csatlakozás',
+  acctConnecting: 'Csatlakozás…',
+  acctConnectInvalid: 'Adjon meg érvényes kiszolgálócímet.',
+  acctConnectFailed: 'A kiszolgáló nem érhető el. Ellenőrizze a címet és az internetkapcsolatot.',
+  acctChangeServer: 'Kiszolgálóváltás',
+  acctNoPlan: 'Nincs előfizetés',
+  acctSwitchOrg: 'Szervezetváltás',
+  acctSwitchOrgFailed: 'Nem sikerült másik szervezetre váltani. Próbálja újra.',
+  acctExpiredShort: 'Lejárt munkamenet',
+  acctExpiredTitle: 'A munkamenete lejárt',
+  acctExpiredBody:
+    'A UniWork-fiók használatának folytatásához biztonsági okokból jelentkezzen be újra.',
+  acctRevokedShort: 'A munkamenet véget ért',
+  acctRevokedTitle: 'Ezen az eszközön kijelentkeztették',
+  acctRevokedBody:
+    'Az eszköz munkamenetét egy másik eszközről vagy rendszergazdaként lezárták. A folytatáshoz jelentkezzen be újra.',
+  acctUnreachableTitle: 'A UniWork nem érhető el',
+  acctUnreachableBody:
+    'Ellenőrizze az internetkapcsolatot vagy a proxybeállításokat. Továbbra is be van jelentkezve, de az alábbi adatok elavultak lehetnek.',
+  acctRetry: 'Újra',
+  acctRetrying: 'Újrapróbálkozás…',
+  acctWrongServerShort: 'Másik kiszolgáló',
+  acctWrongServerTitle: 'Másik kiszolgálóra van bejelentkezve',
+  acctWrongServerBody:
+    'Az alkalmazás ehhez a kiszolgálóhoz kapcsolódik: {server}. A munkamenete másik UniWork-kiszolgálóhoz tartozik. Jelentkezzen be újra ide: {server}, vagy jelentkezzen ki.',
+  acctThisServer: 'a beállított kiszolgáló',
+  acctNotConfiguredShort: 'Nincs összekapcsolva',
+  acctKeyringShort: 'Biztonságos tároló szükséges',
+  acctKeyringTitle: 'A biztonságos tároló nem érhető el',
+  acctKeyringBody:
+    'A UniWork Office a rendszer biztonságos tárolójában (Kulcskarika, Hitelesítőadat-kezelő vagy kulcstár) őrzi a bejelentkezési adatokat. Oldja fel vagy állítsa be, majd válassza az Újra lehetőséget.',
+  acctErrLaunch: 'Nem sikerült elindítani a bejelentkezést. Próbálja újra.',
+  acctErrNetwork:
+    'Nem sikerült kapcsolódni a UniWorkhöz. Ellenőrizze az internetkapcsolatot vagy a proxybeállításokat.',
+  acctErrTimeout: 'A UniWork nem válaszolt időben. Próbálja újra.',
+  acctErrLoginTimeout: 'A bejelentkezés ideje lejárt. Próbálja újra.',
+  acctErrCancelled: 'A bejelentkezés megszakadt.',
+  acctErrInvalidCallback: 'Érvénytelen bejelentkezési válasz érkezett. Próbálja újra.',
+  acctErrStateMismatch:
+    'A hivatkozás nem ehhez a bejelentkezési kísérlethez tartozik. Indítsa újra a bejelentkezést az alkalmazásból.',
+  acctCallbackMismatch:
+    'A bejelentkezési hivatkozás nem egyezik. Abban a böngészőablakban fejezze be a bejelentkezést, amelyet az alkalmazás megnyitott.',
+  acctErrAuthCodeInvalid:
+    'A bejelentkezési kód lejárt, vagy már felhasználták. Jelentkezzen be újra.',
+  acctErrRateLimited: 'Túl sok próbálkozás. Várjon egy kicsit, majd próbálja újra.',
+  acctErrUnauthorized: 'A munkamenet már nem érvényes. Jelentkezzen be újra.',
+  acctErrDeviceRevoked: 'Az eszköz ki lett jelentkeztetve. Jelentkezzen be újra.',
+  acctErrRefreshReused: 'Biztonsági okokból a munkamenet véget ért. Jelentkezzen be újra.',
+  acctErrWrongDeployment: 'A fiók másik UniWork-kiszolgálóhoz tartozik.',
+  acctErrNotConfigured: 'Az alkalmazás nincs UniWork-kiszolgálóhoz kapcsolva.',
+  acctErrKeyringUnavailable: 'A számítógép biztonságos tárolója nem érhető el.',
+  acctErrKeystoreLocked: 'A számítógép kulcstára zárolva van. Oldja fel, majd próbálja újra.',
+  acctReplaceTitle: 'Lecseréli a számítógépen mentett bejelentkezési adatokat?',
+  acctReplaceBody:
+    'A gép nem tudja megnyitni a mentett bejelentkezési adatokat. Az újbóli bejelentkezés lecseréli őket. A szinkronizálásra váró offline módosítások zárolva megmaradnak a gépen; semmi sem törlődik.',
+  acctReplaceGo: 'Újbóli bejelentkezés',
+  acctErrServerError: 'Hiba történt a UniWorkben. Próbálja újra később.',
+  acctErrMalformedResponse: 'A UniWork váratlan választ küldött. Próbálja újra később.',
+  wbLoadFailedTitle: 'Nem sikerült betölteni a mentett adatokat',
+  wbLoadFailedBody:
+    'Az adatok betöltéséig a módosítások nem lesznek mentve. Próbálja újra. Ha a hiba továbbra is fennáll, indítsa újra az alkalmazást.',
+} satisfies Record<keyof typeof zh, string>

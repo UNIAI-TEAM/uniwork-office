@@ -133,6 +133,12 @@ export const AI_SAVE_DRAFT_LABELS: Record<Lang, AiSaveDraftLabels> = {
     save: '儲存',
     later: '稍後',
   },
+  hu: {
+    question: 'Menti ezt a dokumentumot?',
+    saveAs: (name) => `Mentés másként: ${name}`,
+    save: 'Mentés',
+    later: 'Most nem',
+  },
   vi: {
     question: 'Lưu tài liệu này?',
     saveAs: (name) => `Lưu với tên ${name}`,

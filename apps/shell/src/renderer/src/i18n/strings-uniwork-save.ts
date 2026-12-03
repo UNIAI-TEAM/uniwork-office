@@ -20,6 +20,7 @@ import { he } from './uniwork-save/he'
 import { hi } from './uniwork-save/hi'
 import { zhTW } from './uniwork-save/zh-TW'
 import { vi } from './uniwork-save/vi'
+import { hu } from './uniwork-save/hu'
 
 /** SAVE-01 first-save SaveDialog + MYFOLDER-01 My Folder label (sharded per locale; zh defines the key set) */
 export const uniworkSaveStrings = defineStrings({
@@ -44,4 +45,5 @@ export const uniworkSaveStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

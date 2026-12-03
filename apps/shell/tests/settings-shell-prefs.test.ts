@@ -103,9 +103,9 @@ function findSwitchByLabel(label: string): HTMLButtonElement | null {
 const referenceKeys = Object.keys(shellPrefsStrings.zh).sort()
 
 describe('shell-prefs string shard', () => {
-  it('covers every UI language (21)', () => {
+  it('covers every UI language (22)', () => {
     expect(Object.keys(shellPrefsStrings).sort()).toEqual([...LANGS].sort())
-    expect(LANGS).toHaveLength(21)
+    expect(LANGS).toHaveLength(22)
   })
 
   it.each([...LANGS])('locale %s has exactly the zh key set, no empty values', (lang) => {

@@ -20,6 +20,7 @@ import { he } from './uniwork-doclist/he'
 import { hi } from './uniwork-doclist/hi'
 import { zhTW } from './uniwork-doclist/zh-TW'
 import { vi } from './uniwork-doclist/vi'
+import { hu } from './uniwork-doclist/hu'
 
 /** Document list copy (columns, dates, access pills, groups, row actions); sharded per locale, zh defines the key set */
 export const uniworkDocListStrings = defineStrings({
@@ -44,4 +45,5 @@ export const uniworkDocListStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

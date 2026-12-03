@@ -20,6 +20,7 @@ import { he } from './ask-uni-strings/he'
 import { hi } from './ask-uni-strings/hi'
 import { zhTW } from './ask-uni-strings/zh-TW'
 import { vi } from './ask-uni-strings/vi'
+import { hu } from './ask-uni-strings/hu'
 
 /**
  * Ask UNI copy shared by Home and the six editors: the thread, answer, citations, steps, actions,
@@ -47,6 +48,7 @@ export const askUniStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })
 
 export type AskUniStringKey = keyof (typeof askUniStrings)['zh']

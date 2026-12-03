@@ -143,6 +143,7 @@ describe('Workbench nav label', () => {
     he: 'עמדת עבודה',
     hi: 'वर्कबेंच',
     vi: 'Bàn làm việc',
+    hu: 'Munkapad',
     'zh-TW': '工作台',
   }
 

@@ -1,5 +1,5 @@
 import { test, expect, type ElectronApplication } from '@playwright/test'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
@@ -49,6 +49,29 @@ const clickSettings = (app: ElectronApplication): Promise<boolean> =>
     }
     return false
   })
+
+test('choosing Magyar persists the locale and translates the native menu', async () => {
+  const launched = await launchShell({ onboardingSeen: true, videoDir: 'menu-hu' })
+  const { app, page } = launched
+  try {
+    await expect.poll(() => settingsReport(app).then((report) => report.found)).toBeGreaterThan(0)
+    expect(await clickSettings(app)).toBe(true)
+    const dialog = page.locator('.set-dialog')
+    await dialog.getByRole('button', { name: 'General', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Language', exact: true }).click()
+    await dialog.getByRole('option', { name: 'Magyar' }).click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hu-HU')
+    await expect(dialog.getByRole('button', { name: 'Nyelv', exact: true })).toHaveText(/Magyar/)
+    await expect
+      .poll(() => settingsReport(app).then((report) => report.labels.join(' ')))
+      .toMatch(/Beállítások/)
+    expect(
+      JSON.parse(await readFile(join(launched.userDataDir, 'app-settings.json'), 'utf8')).language,
+    ).toBe('hu')
+  } finally {
+    await closeAndSaveVideo(launched)
+  }
+})
 
 test('Home zooms to 90% and 80% without shrinking the native controls reserve', async () => {
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'menu-scale' })

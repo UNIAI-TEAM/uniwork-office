@@ -20,6 +20,7 @@ import { he } from './sync/he'
 import { hi } from './sync/hi'
 import { zhTW } from './sync/zh-TW'
 import { vi } from './sync/vi'
+import { hu } from './sync/hu'
 
 /** Desktop sync, offline, lock, conflict and new-version copy (sharded per locale; zh defines the key set) */
 export const syncStrings = defineStrings({
@@ -44,4 +45,5 @@ export const syncStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

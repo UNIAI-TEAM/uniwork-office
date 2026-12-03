@@ -52,6 +52,7 @@ const LANG_OPTIONS = [
   { value: 'fr', label: 'Français' },
   { value: 'he', label: 'עברית' },
   { value: 'hi', label: 'हिन्दी' },
+  { value: 'hu', label: 'Magyar' },
   { value: 'id', label: 'Bahasa Indonesia' },
   { value: 'it', label: 'Italiano' },
   { value: 'ja', label: '日本語' },

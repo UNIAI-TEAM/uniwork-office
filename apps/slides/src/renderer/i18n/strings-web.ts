@@ -19,6 +19,7 @@ import { ms } from './web/ms'
 import { he } from './web/he'
 import { hi } from './web/hi'
 import { vi } from './web/vi'
+import { hu } from './web/hu'
 import { zhTW } from './web/zh-TW'
 
 /** Strings of the web frame's own dialogs (web/modules/slides): save conflicts, unsaved changes,
@@ -44,5 +45,6 @@ export const webStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })

@@ -19,9 +19,9 @@ const table = (lang: (typeof LANGS)[number]) =>
 const UNTRANSLATED_LANGS = LANGS.filter((l) => !['zh', 'zh-TW', 'vi', 'en'].includes(l))
 
 describe('uniwork doclist string shard', () => {
-  it('covers every UI language (21)', () => {
+  it('covers every UI language (22)', () => {
     expect(Object.keys(uniworkDocListStrings).sort()).toEqual([...LANGS].sort())
-    expect(LANGS).toHaveLength(21)
+    expect(LANGS).toHaveLength(22)
   })
 
   it('keys are prefixed dl', () => {

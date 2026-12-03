@@ -20,6 +20,7 @@ import { he } from './askuni/he'
 import { hi } from './askuni/hi'
 import { zhTW } from './askuni/zh-TW'
 import { vi } from './askuni/vi'
+import { hu } from './askuni/hu'
 
 /** Shell Home Ask UNI mode copy (sharded per locale; zh defines the key set) */
 export const askUniStrings = defineStrings({
@@ -44,4 +45,5 @@ export const askUniStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

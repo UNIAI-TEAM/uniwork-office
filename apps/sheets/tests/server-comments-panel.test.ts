@@ -689,7 +689,7 @@ describe('21-locale parity of the new key', () => {
   it('appCommentSaveFirst is translated in every locale, and nowhere left in English', async () => {
     const { strings } = await import('../src/renderer/i18n/strings')
     const langs = Object.keys(strings) as Array<keyof typeof strings>
-    expect(langs).toHaveLength(21)
+    expect(langs).toHaveLength(22)
     for (const lang of langs) {
       const text = strings[lang].appCommentSaveFirst
       expect(text, lang).toBeTruthy()

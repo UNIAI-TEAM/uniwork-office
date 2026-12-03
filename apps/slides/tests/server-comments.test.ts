@@ -1556,7 +1556,7 @@ describe('local pane', () => {
 
 describe('21-locale parity', () => {
   it('the new pane copy exists, non-empty and translated, in every locale', () => {
-    expect(LANGS).toHaveLength(21)
+    expect(LANGS).toHaveLength(22)
     const en = paneStrings.en.paneCommentsSaveFirst
     for (const lang of LANGS) {
       const text = paneStrings[lang].paneCommentsSaveFirst

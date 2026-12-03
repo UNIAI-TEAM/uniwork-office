@@ -20,6 +20,7 @@ import { he } from './skills/he'
 import { hi } from './skills/hi'
 import { zhTW } from './skills/zh-TW'
 import { vi } from './skills/vi'
+import { hu } from './skills/hu'
 
 /** Settings → Skills (imported and recommended skills; zh defines the key set) */
 export const skillsStrings = defineStrings({
@@ -44,4 +45,5 @@ export const skillsStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

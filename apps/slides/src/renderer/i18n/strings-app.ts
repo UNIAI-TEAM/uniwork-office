@@ -20,6 +20,7 @@ import { he } from './app/he'
 import { hi } from './app/hi'
 import { zhTW } from './app/zh-TW'
 import { vi } from './app/vi'
+import { hu } from './app/hu'
 
 /** Copy for App.tsx / canvas and edit overlays / renderer root-level modules */
 export const appStrings = defineStrings({
@@ -44,4 +45,5 @@ export const appStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

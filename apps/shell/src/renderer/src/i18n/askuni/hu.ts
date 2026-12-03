@@ -1,0 +1,31 @@
+import type { zh } from './zh'
+import { en } from './en'
+
+export const hu = {
+  ...en,
+  askUniV2Untitled: 'Új csevegés',
+  askUniV2NewConversation: 'Új csevegés',
+  askUniV2LookupEmpty: 'Nincs találat',
+  askUniV2GroupPeople: 'Emberek',
+  askUniV2GroupTasks: 'Feladatok',
+  askUniV2GroupDocuments: 'Dokumentumok',
+  askUniV2GroupMeetings: 'Értekezletek',
+  askUniV2GroupProjects: 'Projektek',
+  askUniV2KindDocument: 'Dokumentum',
+  askUniV2KindEmail: 'E-mail',
+  askUniV2ModelAuto: 'Automatikus',
+  askUniV2ModelEffort: 'Ráfordítás',
+  askUniV2EffortAuto: 'Automatikus',
+  askUniV2EffortLow: 'Legalacsonyabb',
+  askUniV2EffortMedium: 'Közepes',
+  askUniV2EffortHigh: 'Legmagasabb',
+  askUniV2ModelCost: 'Költség',
+  askUniSend: 'Küldés',
+  askUniStop: 'Leállítás',
+  askUniNewChat: 'Új csevegés',
+  askUniKindDocument: 'Dokumentum',
+  askUniKindChat: 'Csevegés',
+  askUniKindOther: 'Egyéb',
+  askUniOpenBrowser: 'Megnyitás böngészőben',
+  askUniLoading: 'Betöltés…',
+} satisfies Record<keyof typeof zh, string>

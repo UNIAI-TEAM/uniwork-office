@@ -19,6 +19,7 @@ import { ms } from './genoffice-pdf/ms'
 import { he } from './genoffice-pdf/he'
 import { hi } from './genoffice-pdf/hi'
 import { vi } from './genoffice-pdf/vi'
+import { hu } from './genoffice-pdf/hu'
 import { zhTW } from './genoffice-pdf/zh-TW'
 
 /**
@@ -48,5 +49,6 @@ export const genofficePdfStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })
