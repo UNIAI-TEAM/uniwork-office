@@ -1,7 +1,7 @@
 import { Extension, type Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
-import { AttrStep, type Step } from '@tiptap/pm/transform'
+import { AddMarkStep, AttrStep, RemoveMarkStep, ReplaceStep, type Step } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 import { PHASED_APPEND } from './streaming-tail-guard'
@@ -19,7 +19,8 @@ import { PHASED_APPEND } from './streaming-tail-guard'
  * - highlights the open regions the way Word's "Highlight the regions I can
  *   edit" does: a highlight behind their text.
  *
- * Open regions are a whole table cell or a run of top-level paragraphs; an
+ * An inline exception permits edits between its two boundary atoms in one paragraph.
+ * Other open regions are a whole table cell or a run of top-level paragraphs; an
  * edit may cross paragraphs inside one cell or across open top-level
  * paragraphs, never into a locked block or another cell.
  */
@@ -91,16 +92,52 @@ function rangeIsOpen(doc: PmNode, from: number, to: number): boolean {
   return open
 }
 
+/** Positions strictly between a local pair, including the caret in an empty answer.
+ * Never include a boundary atom itself: deleting it could move a grant onto locked text. */
+function inlineRegions(node: PmNode, base: number) {
+  const regions: { start: number; end: number }[] = []
+  const active = new Set<string>()
+  let start = 0
+  node.forEach((child, offset) => {
+    if (child.type.name !== 'docPermBoundary') return
+    if (active.size) regions.push({ start, end: base + offset })
+    if (child.attrs.side === 'start') active.add(child.attrs.id)
+    else active.delete(child.attrs.id)
+    start = base + offset + child.nodeSize
+  })
+  return regions
+}
+
 function stepIsOpen(step: Step, doc: PmNode): boolean {
   if (step instanceof AttrStep) {
     // paragraph formatting inside an open region; cell, row and table
     // attributes stay locked (they would regenerate the whole table)
     const node = doc.nodeAt(step.pos)
-    return !!node?.isTextblock && openRegionAt(doc, step.pos + 1) !== null
+    return (
+      step.attr !== 'permEditable' &&
+      !!node?.isTextblock &&
+      openRegionAt(doc, step.pos + 1) !== null
+    )
   }
   const range = step as { from?: unknown; to?: unknown }
   if (typeof range.from === 'number' && typeof range.to === 'number') {
-    return rangeIsOpen(doc, range.from, range.to)
+    if (rangeIsOpen(doc, range.from, range.to)) return true
+    const $from = doc.resolve(range.from)
+    if (!$from.parent.isTextblock || !$from.sameParent(doc.resolve(range.to))) return false
+    if (step instanceof ReplaceStep) {
+      // Only inline replacements can be kept inside a character-level exception.
+      // A paragraph split or block paste would move or duplicate its boundaries.
+      if (step.slice.openStart || step.slice.openEnd) return false
+      let plain = true
+      step.slice.content.forEach((n) => {
+        if (!n.isInline || n.type.name === 'docPermBoundary') plain = false
+      })
+      if (!plain) return false
+    } else if (!(step instanceof AddMarkStep || step instanceof RemoveMarkStep)) return false
+    const { from, to } = range
+    return inlineRegions($from.parent, $from.start()).some(
+      ({ start, end }) => start <= from && to <= end,
+    )
   }
   // document attributes and anything else without a range stay locked
   return false
@@ -206,6 +243,16 @@ function regionDecorations(doc: PmNode): DecorationSet {
     }
     region = []
   }
+  const markInline = (p: PmNode, pos: number) => {
+    if (!p.isTextblock) return true
+    for (const r of inlineRegions(p, pos + 1)) {
+      if (r.start < r.end)
+        decorations.push(Decoration.inline(r.start, r.end, { class: 'perm-region' }))
+      region.push(r)
+      closeRegion()
+    }
+    return false
+  }
   doc.forEach((node, offset) => {
     if (isOpenTopBlock(node)) {
       // consecutive open top-level paragraphs are one region
@@ -213,14 +260,17 @@ function regionDecorations(doc: PmNode): DecorationSet {
       return
     }
     closeRegion()
-    if (node.type.name !== 'docTable') return
+    if (node.type.name !== 'docTable') {
+      markInline(node, offset)
+      return
+    }
     node.descendants((cell, cellPos) => {
       if (!CELL_TYPES.has(cell.type.name)) return true
       if (cell.attrs.permEditable === true) {
         const base = offset + 1 + cellPos + 1
         cell.descendants((child, childPos) => mark(child, base + childPos))
         closeRegion()
-      }
+      } else cell.descendants((child, pos) => markInline(child, offset + cellPos + 2 + pos))
       return false
     })
   })
@@ -267,7 +317,8 @@ export const PermRegionsExtension = Extension.create<object, PermRegionsStorage>
             const after = trs.slice(t + 1)
             tr.mapping.maps.forEach((map, i) => {
               const rest = tr.mapping.slice(i + 1)
-              map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+              map.forEach((oldStart, _oldEnd, newStart, newEnd) => {
+                if (openRegionAt(tr.docs[i]!, oldStart)?.depth !== 1) return
                 let from = rest.map(newStart, -1)
                 let to = rest.map(newEnd, 1)
                 for (const later of after) {

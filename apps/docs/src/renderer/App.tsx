@@ -2359,7 +2359,14 @@ export function App() {
       !!doc?.parsed.blocks.some(
         (block) =>
           block.permEditable === true ||
-          !!block.table?.rows.some((row) => row.some((cell) => cell.permEditable === true)),
+          block.runs?.some((r) => !!r.permBoundary) ||
+          block.table?.rows.some((row) =>
+            row.some(
+              (cell) =>
+                cell.permEditable ||
+                cell.richParas?.some((p) => p.runs.some((r) => !!r.permBoundary)),
+            ),
+          ),
       ),
     [uniwork.readOnly, writeLocked, editRestriction, doc],
   )

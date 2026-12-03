@@ -17,6 +17,7 @@ import { escapeXmlAttr, escapeXmlText } from './xml-utils'
 import {
   injectIntoParagraph,
   paragraphPermMarkers,
+  markerId,
   restoreParagraphPermMarkers,
 } from './perm-ranges'
 import { resolvePropChangeXml } from './revision-xml'
@@ -752,10 +753,12 @@ function keepCellPermMarkers(
 ): string {
   if (!tcXml.includes('<w:perm') || rebuilt.length === 0) return rebuilt.join('')
   const body = rebuilt.join('')
-  const has = (marker: string) => body.includes(marker)
+  const present = paragraphPermMarkers(body)
+  const starts = new Set(present.starts.map(markerId))
+  const ends = new Set(present.ends.map(markerId))
   const fromParas = originals.map(paragraphPermMarkers)
-  const lostStarts = fromParas.flatMap((m) => m.starts).filter((m) => !has(m))
-  const lostEnds = fromParas.flatMap((m) => m.ends).filter((m) => !has(m))
+  const lostStarts = fromParas.flatMap((m) => m.starts).filter((m) => !starts.has(markerId(m)))
+  const lostEnds = fromParas.flatMap((m) => m.ends).filter((m) => !ends.has(markerId(m)))
   if (lostStarts.length > 0) rebuilt[0] = injectIntoParagraph(rebuilt[0]!, lostStarts.join(''), '')
   const last = rebuilt.length - 1
   if (lostEnds.length > 0)
@@ -2866,8 +2869,7 @@ const PERM_MARKER_RE = /<w:perm(?:Start|End)\b[^>]*?\/>/g
  */
 function restoreTablePermMarkers(originalXml: string, rebuiltXml: string): string {
   if (!originalXml.includes('<w:perm')) return rebuiltXml
-  const markerKey = (m: string) =>
-    (m.startsWith('<w:permStart') ? 's' : 'e') + (/\bw:id="([^"]*)"/.exec(m)?.[1] ?? '')
+  const markerKey = (m: string) => (m.startsWith('<w:permStart') ? 's' : 'e') + (markerId(m) ?? '')
   const present = new Set([...rebuiltXml.matchAll(PERM_MARKER_RE)].map((m) => markerKey(m[0])))
   const missing = (m: string) => !present.has(markerKey(m))
 
@@ -3624,6 +3626,12 @@ function splitGlyphRuns(
 }
 
 function runFragmentXml(run: Run, insideLink: boolean): string {
+  if (run.permBoundary) {
+    const id = escapeXmlAttr(run.permBoundary.id)
+    return run.permBoundary.side === 'start'
+      ? `<w:permStart w:id="${id}" w:edGrp="everyone"/>`
+      : `<w:permEnd w:id="${id}"/>`
+  }
   // atomic inline formula: a MathType OLE equation decoded to OMML keeps its
   // original <w:object> bytes verbatim until the user converts/edits it; a
   // native <m:oMath> fragment is emitted directly (patch.ts adds xmlns:m)

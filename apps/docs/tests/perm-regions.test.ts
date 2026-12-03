@@ -7,6 +7,7 @@ import { parseDocx, saveDocx } from '@genoffice/docx-engine'
 import { describe, expect, it } from 'vitest'
 import {
   protectedForm,
+  INLINE_ANSWER,
   PROTECTED_FORM_SETTINGS,
 } from '../../../packages/docx-engine/tests/helpers/protected-form'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
@@ -55,6 +56,66 @@ async function part(bytes: Uint8Array, path: string): Promise<string> {
 const count = (xml: string, re: RegExp) => [...xml.matchAll(re)].length
 
 describe('editing permission regions in the editor', () => {
+  it.each(['body', 'cell'])(
+    'edits only the inline answer in a %s and preserves both boundaries on save',
+    async (location) => {
+      const body =
+        location === 'body'
+          ? INLINE_ANSWER
+          : '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc>' +
+            INLINE_ANSWER +
+            '</w:tc></w:tr></w:tbl>'
+      const { editor, parsed } = await open(true, body)
+      try {
+        const at = posOf(editor, 'Answer')
+        const before = editor.state.doc
+        editor.view.dispatch(editor.state.tr.delete(at - 1, at + 1))
+        editor.view.dispatch(editor.state.tr.delete(at + 5, at + 7))
+        editor.view.dispatch(editor.state.tr.split(at + 2))
+        expect(editor.state.doc.eq(before)).toBe(true)
+        expect(typeAt(editor, 'Left', 'x')).toBe(false)
+        editor.view.dispatch(editor.state.tr.insertText('New', at, at + 6))
+        expect(editor.state.doc.textContent).toBe('LeftNewRight')
+        editor.view.dispatch(editor.state.tr.delete(at, at + 3))
+        expect(editor.state.doc.textContent).toBe('LeftRight')
+        editor.view.dispatch(editor.state.tr.insertText('Filled', at))
+        expect(editor.state.doc.textContent).toBe('LeftFilledRight')
+        expect(typeAt(editor, 'Right', 'x')).toBe(false)
+        const plan = pmDocToSavePlan(editor.getJSON() as PmNode, parsed.blocks)
+        const saved = await saveDocx(parsed, plan.saveBlocks)
+        const xml = await part(saved, 'word/document.xml')
+        expect(count(xml, /<w:permStart\b/g)).toBe(1)
+        expect(count(xml, /<w:permEnd\b/g)).toBe(1)
+        expect(xml).toMatch(
+          /Left<\/w:t>[\s\S]*?<w:permStart\b[^>]*\/>[\s\S]*?Filled<\/w:t>[\s\S]*?<w:permEnd\b[^>]*\/>[\s\S]*?Right<\/w:t>/,
+        )
+        const again = await parseDocx(saved)
+        editor
+          .chain()
+          .setMeta(PERM_REGIONS_LOAD, true)
+          .setContent(blocksToPmDoc(again.blocks) as never)
+          .run()
+        expect(
+          [...editor.view.dom.querySelectorAll('.perm-region')].map((el) => el.textContent),
+        ).toEqual(['Filled'])
+        expect(typeAt(editor, 'Filled', 'y')).toBe(true)
+        editor.commands.setTextSelection(posOf(editor, 'Filled') + 1)
+        editor.commands.insertContent(
+          '<span hidden contenteditable="false" id="3" side="start"></span><b>pasted</b>',
+        )
+        expect(editor.state.doc.textContent).toContain('Fpastedilled')
+        let boundaries = 0
+        editor.state.doc.descendants((n) => {
+          if (n.type.name === 'docPermBoundary') boundaries++
+        })
+        expect(boundaries).toBe(2)
+        expect(typeAt(editor, 'Right', 'z')).toBe(false)
+      } finally {
+        editor.destroy()
+      }
+    },
+  )
+
   it('keeps a partially covered paragraph intact when an answer elsewhere is filled', async () => {
     const mixed =
       '<w:p><w:r><w:t>Label</w:t></w:r><w:permStart w:id="3" w:edGrp="everyone"/>' +

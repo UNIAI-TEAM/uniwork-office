@@ -16,6 +16,11 @@ const BODY = [
   '<w:p><w:r><w:t>Locked outro</w:t></w:r></w:p>',
 ].join('')
 
+/** Only the middle word is open; all three runs deliberately have the same style. */
+export const INLINE_ANSWER =
+  '<w:p><w:r><w:t>Left</w:t></w:r><w:permStart w:edGrp="everyone" w:id=\'3\'/>' +
+  '<w:r><w:t>Answer</w:t></w:r><w:permEnd w:id="3"/><w:r><w:t>Right</w:t></w:r></w:p>'
+
 export const PROTECTED_FORM_SETTINGS =
   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +

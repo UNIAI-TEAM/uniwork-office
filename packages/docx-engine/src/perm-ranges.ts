@@ -1,3 +1,4 @@
+import type { Run } from './types'
 import { attrsOf, childrenOf, deepXmlParser, findChild, nameOf, type XNode } from './xml-utils'
 
 /**
@@ -226,6 +227,35 @@ export function permRangeMap(
   return { paragraphs, tables }
 }
 
+/** Only lift complete, direct, unrestricted pairs. Unmatched, column-scoped or
+ * nested boundaries stay in their original XML; editing must never broaden them. */
+export function paragraphPermBoundaries(p: XNode, markers: XNode[]) {
+  if (!markers.length) return undefined
+  const direct = new Set(childrenOf(p))
+  const ends = new Set<string>()
+  const active = new Set<string>()
+  const result = new Map<XNode, NonNullable<Run['permBoundary']>>()
+  for (const node of markers) {
+    const attrs = attrsOf(node)
+    const id = attrs['w:id']
+    const start = nameOf(node) === 'w:permStart'
+    if (
+      !id ||
+      !direct.has(node) ||
+      Object.keys(attrs).some((k) => k !== 'w:id' && !(start && k === 'w:edGrp'))
+    ) return undefined
+    if (start) {
+      if (attrs['w:edGrp'] !== 'everyone' || active.has(id) || ends.has(id)) return undefined
+      active.add(id)
+    } else {
+      if (!active.delete(id)) return undefined
+      ends.add(id)
+    }
+    result.set(node, { id, side: start ? 'start' : 'end' })
+  }
+  return active.size === 0 ? result : undefined
+}
+
 const PERM_MARKER = /<w:perm(?:Start|End)\b[^>]*?\/>/g
 
 /** the w:permStart / w:permEnd elements that are direct children of one w:p, split by kind */
@@ -242,7 +272,8 @@ export function paragraphPermMarkers(pXml: string): { starts: string[]; ends: st
   return { starts, ends }
 }
 
-const markerId = (markerXml: string): string | undefined => /\bw:id="([^"]*)"/.exec(markerXml)?.[1]
+export const markerId = (markerXml: string): string | undefined =>
+  /\bw:id\s*=\s*(["'])(.*?)\1/.exec(markerXml)?.[2]
 
 /**
  * Put back permission markers a rebuilt paragraph lost. `original` is the

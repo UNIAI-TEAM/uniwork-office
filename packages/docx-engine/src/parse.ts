@@ -3,7 +3,7 @@ import JSZip from 'jszip'
 import { isEastAsianLangTag } from './char-class'
 import type { JSZipObject } from 'jszip'
 import { LAZY_MEDIA_PLACEHOLDER_BYTES, lazyMediaHashOf, lazyMediaUrl } from './lazy-media'
-import { hasPermRanges, permRangeMap } from './perm-ranges'
+import { hasPermRanges, paragraphPermBoundaries, permRangeMap } from './perm-ranges'
 import { parseCustGeom } from '@genoffice/pptx-engine/custgeom'
 import { parseChartPartXml } from './chart'
 import { findInkRuns, stripInkRuns } from './ink'
@@ -509,7 +509,7 @@ export async function parseDocx(
     ? permRangeMap(documentXml, scan.elements)
     : undefined
   const buildCtx: BuildContext = {
-    ...(permRanges ? { permTables: permRanges.tables } : {}),
+    ...(permRanges ? { permRanges } : {}),
     zip,
     compat,
     resolver,
@@ -792,7 +792,7 @@ export async function parseDocx(
 interface BuildContext {
   zip: JSZip
   /** editing permission ranges: per top-level table start offset, one editable flag per w:tc */
-  permTables?: ReadonlyMap<number, readonly boolean[]>
+  permRanges?: ReturnType<typeof permRangeMap>
   sourcePath?: string
   styles: Map<string, StyleInfo>
   rels: Map<string, RelInfo>
@@ -2495,6 +2495,7 @@ function buildTextParagraph(
     withImages,
     zoteroField,
     { eff: eff0, rctx },
+    !!ctx.permRanges && docOffset !== undefined && !ctx.permRanges.paragraphs.has(docOffset),
   )
   shadowParaFormat(ctx, 'body', pPr, styleBidiOf(ctx, styleId, listRef), direct, runs)
   const spaceOnly = runs.length > 0 && spaceOnlyRuns(runs) && !hasLayoutRunContent(pNode)
@@ -4561,6 +4562,7 @@ function extractRuns(
   withImages = false,
   zoteroField?: ZoteroFieldParagraph,
   para?: ParaResolve,
+  inlinePerms = false,
 ): Run[] {
   const runs: Run[] = []
   let mathIndex = 0
@@ -4573,9 +4575,11 @@ function extractRuns(
   // span paragraphs are left untouched (their runs get no commentIds).
   const starts = new Set<string>()
   const ends = new Set<string>()
+  const permNodes: XNode[] = []
   const collectRangeIds = (nodes: XNode[]) => {
     for (const node of nodes) {
       const name = nameOf(node)
+      if (inlinePerms && (name === 'w:permStart' || name === 'w:permEnd')) permNodes.push(node)
       if (name === 'w:commentRangeStart' || name === 'w:commentRangeEnd') {
         const id = attrsOf(node)['w:id']
         if (id) (name === 'w:commentRangeStart' ? starts : ends).add(id)
@@ -4584,6 +4588,7 @@ function extractRuns(
     }
   }
   collectRangeIds(childrenOf(pNode))
+  const boundaries = paragraphPermBoundaries(pNode, permNodes)
   const complete = new Set([...starts].filter((id) => ends.has(id)))
   const activeComments = new Set<string>()
   type RevCtx = { ins?: RevisionInfo; del?: RevisionInfo }
@@ -4947,7 +4952,10 @@ function extractRuns(
   const walk = (nodes: XNode[], link?: Run['link'], rev?: RevCtx) => {
     for (const node of nodes) {
       const name = nameOf(node)
-      if (name === 'w:commentRangeStart' || name === 'w:commentRangeEnd') {
+      const permBoundary = boundaries?.get(node)
+      if (permBoundary) {
+        runs.push({ text: '', permBoundary })
+      } else if (name === 'w:commentRangeStart' || name === 'w:commentRangeEnd') {
         const id = attrsOf(node)['w:id']
         if (id && complete.has(id)) {
           if (name === 'w:commentRangeStart') activeComments.add(id)
@@ -5644,7 +5652,7 @@ function extractTableModel(
   }
   // permission-range flags are resolved per w:tc in this same order (perm-ranges.ts)
   const permFlags =
-    depth === 1 && docOffset !== undefined ? ctx.permTables?.get(docOffset) : undefined
+    depth === 1 && docOffset !== undefined ? ctx.permRanges?.tables.get(docOffset) : undefined
   let tcOrdinal = 0
   for (const [i, tr] of trs.entries()) {
     const cells: TableCell[] = []
@@ -5660,7 +5668,15 @@ function extractTableModel(
       for (let k = j + 1; k < tcs.length && hMergeContinues(tcs[k]); k++) visSpan += spanOf(tcs[k])
       const conds = cellConds(look, rows.length, rowCount, col, visSpan, totalCols)
       col += span
-      const cell = extractCell(tc, ctx, depth, docOffset, tableStyleId, conds)
+      const cell = extractCell(
+        tc,
+        ctx,
+        depth,
+        docOffset,
+        tableStyleId,
+        conds,
+        !!ctx.permRanges && depth === 1 && !permEditable,
+      )
       const tcw = cellTcwTwips(tc)
       const prev = cells[cells.length - 1]
       // Legacy horizontal merge: continue cells fold into the cell to their left (same effect
@@ -6105,6 +6121,7 @@ function extractCell(
   docOffset?: number,
   tableStyleId?: string,
   conds: TableCond[] = [],
+  inlinePerms = false,
 ): TableCell {
   const cell: TableCell = { paras: [] }
   const richParas: NonNullable<TableCell['richParas']> = []
@@ -6238,7 +6255,16 @@ function extractCell(
     const mathFragments = hasDeepChild(p, MATH_HOSTS)
       ? ommlFragmentsOf(mathSourceXmlOf(serializeXNode(p)))
       : []
-    const runs = extractRuns(p, ctx, mathFragments, [], true, undefined, { eff: eff0, rctx })
+    const runs = extractRuns(
+      p,
+      ctx,
+      mathFragments,
+      [],
+      true,
+      undefined,
+      { eff: eff0, rctx },
+      inlinePerms,
+    )
     const eff = eff0.indent.chars
       ? resolveParagraphProps(pPr, rctx, {
           charUnits: charUnitsOf(ctx, runs, p, pPr, cellStyleId, docOffset),

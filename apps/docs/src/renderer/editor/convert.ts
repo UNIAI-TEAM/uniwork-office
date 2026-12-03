@@ -1582,6 +1582,10 @@ function canScaleRunInline(runs: Run[], index: number): boolean {
 export function runsToInline(runs: Run[]): PmNode[] {
   const nodes: PmNode[] = []
   for (const [index, run] of runs.entries()) {
+    if (run.permBoundary) {
+      nodes.push({ type: 'docPermBoundary', attrs: { ...run.permBoundary } })
+      continue
+    }
     const marks = runMarks(run, canScaleRunInline(runs, index))
     const atomMarks = marks.length > 0 ? { marks } : {}
     if (run.math) {
@@ -3819,6 +3823,12 @@ function newPictureXml(node: PmNode): string {
 export function inlineToRuns(content: PmNode[]): Run[] {
   const runs: Run[] = []
   for (const node of content) {
+    if (node.type === 'docPermBoundary') {
+      const { id, side } = node.attrs ?? {}
+      if (typeof id === 'string' && (side === 'start' || side === 'end'))
+        runs.push({ text: '', permBoundary: { id, side } })
+      continue
+    }
     if (node.type === 'hardBreak') {
       // the break lives inside the preceding m:oMath fragment, which saves verbatim
       if (node.attrs?.mathBreak) continue
@@ -4191,6 +4201,8 @@ function mergeRuns(runs: Run[]): Run[] {
     // reference markers / index entries / inline math / fields are atomic and
     // never merge — two identical FORMCHECKBOX runs must stay two fields
     const atomic =
+      run.permBoundary ||
+      prev?.permBoundary ||
       run.noteRef ||
       run.xeTerm !== undefined ||
       run.instrField !== undefined ||
@@ -4290,41 +4302,43 @@ function normalizedRuns(runs: Run[]): unknown[] {
   return mergeRuns(runs).map((r) =>
     // a picture/rule run's rPr-derived display fields do not survive the image
     // node round trip; its identity is the fragment plus the raw rPr it re-emits
-    r.text === '' && r.image
-      ? ['image', r.rawRPr ?? null, r.image.xml, r.link?.href ?? null, revisionKey(r)]
-      : [
-          r.text,
-          r.rawRPr ?? null,
-          r.styleId ?? null,
-          !!r.bold,
-          !!r.italic,
-          !!r.underline,
-          !!r.strike,
-          r.color ?? null,
-          r.sizeHalfPoints ?? null,
-          r.font ?? null,
-          r.fontAscii ?? null,
-          r.eastAsiaFont ?? null,
-          r.highlight ?? null,
-          ...charFormatKey(r),
-          r.vertAlign ?? null,
-          r.link?.href ?? null,
-          r.commentIds?.join(' ') ?? null,
-          revisionKey(r),
-          r.noteRef ? [r.noteRef.kind, r.noteRef.id] : null,
-          r.xeTerm ?? null,
-          r.refField ?? null,
-          r.instrField ?? null,
-          r.zoteroFieldPart ?? null,
-          r.fldBeginXml ?? null,
-          r.fldDirty ?? null,
-          r.sdtCheckboxXml ?? null,
-          r.math?.omml ?? null,
-          r.math?.oleXml ?? null,
-          r.sym ? [r.sym.font, r.sym.char] : null,
-          r.ruby?.xml ?? null,
-          r.image?.xml ?? null,
-        ],
+    r.permBoundary
+      ? ['perm', r.permBoundary.side, r.permBoundary.id]
+      : r.text === '' && r.image
+        ? ['image', r.rawRPr ?? null, r.image.xml, r.link?.href ?? null, revisionKey(r)]
+        : [
+            r.text,
+            r.rawRPr ?? null,
+            r.styleId ?? null,
+            !!r.bold,
+            !!r.italic,
+            !!r.underline,
+            !!r.strike,
+            r.color ?? null,
+            r.sizeHalfPoints ?? null,
+            r.font ?? null,
+            r.fontAscii ?? null,
+            r.eastAsiaFont ?? null,
+            r.highlight ?? null,
+            ...charFormatKey(r),
+            r.vertAlign ?? null,
+            r.link?.href ?? null,
+            r.commentIds?.join(' ') ?? null,
+            revisionKey(r),
+            r.noteRef ? [r.noteRef.kind, r.noteRef.id] : null,
+            r.xeTerm ?? null,
+            r.refField ?? null,
+            r.instrField ?? null,
+            r.zoteroFieldPart ?? null,
+            r.fldBeginXml ?? null,
+            r.fldDirty ?? null,
+            r.sdtCheckboxXml ?? null,
+            r.math?.omml ?? null,
+            r.math?.oleXml ?? null,
+            r.sym ? [r.sym.font, r.sym.char] : null,
+            r.ruby?.xml ?? null,
+            r.image?.xml ?? null,
+          ],
   )
 }
 

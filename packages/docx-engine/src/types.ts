@@ -60,6 +60,8 @@ export interface TextGlow {
 
 export interface Run {
   text: string
+  /** Position of a paragraph-local editing exception. It survives even when its text is erased. */
+  permBoundary?: { id: string; side: 'start' | 'end' }
   /**
    * Original <w:rPr> slice (serialized from the parse tree). Written back via
    * mergeRPrModel when the run is rebuilt: unmodeled properties (bdr/double

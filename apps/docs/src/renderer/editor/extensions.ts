@@ -7842,6 +7842,16 @@ export const AutoLinkOnDelimiter = Extension.create({
 export const editorExtensions = [
   StreamingTailGuardExtension,
   PermRegionsExtension,
+  Node.create({
+    name: 'docPermBoundary',
+    inline: true,
+    group: 'inline',
+    atom: true,
+    selectable: false,
+    addAttributes: () => ({ id: { default: null }, side: { default: null } }),
+    // No HTML parse rule: a paste cannot grant editing rights.
+    renderHTML: () => ['span', { hidden: '', contenteditable: 'false' }],
+  }),
   ScriptFonts,
   DocDocument,
   DocText,
