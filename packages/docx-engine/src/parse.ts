@@ -6487,6 +6487,15 @@ async function hfImages(
       if (image.posXPx != null && image.posHRel === 'margin' && onCellRun(m.index!)) {
         image.posXPx += hfCellColumnLeftPx(partXml, m.index!)
       }
+      // With layoutInCell, page/margin offsets are relative to the header cell's corner.
+      if (onCellRun(m.index!) && !/\blayoutInCell="(?:0|false)"/.test(anchorTag)) {
+        if (image.posXPx != null && image.posHRel === 'page') {
+          image.posHRel = 'margin'
+          image.posXPx += hfCellColumnLeftPx(partXml, m.index!)
+        }
+        if (image.posYPx != null && (image.posVRel === 'page' || image.posVRel === 'margin'))
+          image.posVRel = 'paragraph'
+      }
       if (image.posVRel === 'paragraph' && image.posYPx != null && onCellRun(m.index!)) {
         const id = /<wp:docPr\s[^>]*\bid="([^"]+)"/.exec(frag)?.[1]
         if (id) hfImageAnchorId.set(image, id)
@@ -7883,7 +7892,8 @@ function hfCellContent(
   let fill = shd && shd !== 'auto' ? stripHash(shd) : undefined
   let sawNested = false
   const rctx = cellResolverOf(ctx, tableStyleId, [])
-  for (const node of childrenThroughSdt(tc, ['w:p', 'w:tbl'])) {
+  const nodes = childrenThroughSdt(tc, ['w:p', 'w:tbl'])
+  for (const node of nodes) {
     if (nameOf(node) === 'w:tbl') {
       sawNested = true
       const nestedStyle = attrsOf(findChild(findChild(node, 'w:tblPr') ?? {}, 'w:tblStyle') ?? {})[
@@ -7916,6 +7926,9 @@ function hfCellContent(
     const pPr = findChild(node, 'w:pPr')
     const eff = resolveParagraphProps(pPr, rctx)
     const sp = effectiveSpacingTwips(eff, rctx.compat)
+    // Word drops HTML auto spacing at the top/bottom edge, not literal spacing.
+    if (node === nodes[0] && eff.spacing.beforeAuto) sp.before = 0
+    if (node === nodes[nodes.length - 1] && eff.spacing.afterAuto) sp.after = 0
     // the paragraph / table style's run size: runs without their own w:sz
     // inherit it, docDefaults stay with the strip base size
     const styleSize =

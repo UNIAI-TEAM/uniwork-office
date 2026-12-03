@@ -1556,16 +1556,23 @@ function resolveSectionHf(
     if (side.hfDirty.has(slot)) return side.hf[slot] ?? null
   }
   for (let i = si; i >= 0; i--) {
+    const pending = side.hfSection.get(sectionHfKey(sections[i]!.lastBlockIndex, kind, variant))
+    if (pending) return pending.hf
     const ref = (kind === 'header' ? sections[i]!.headerRefs : sections[i]!.footerRefs)[variant]
     if (!ref) continue
-    for (let j = i; j >= 0; j--) {
-      const pending = side.hfSection.get(sectionHfKey(sections[j]!.lastBlockIndex, kind, variant))
-      if (pending) return pending.hf
-    }
     const info = parsed.hfParts?.[ref]
-    return info ? hfFromPart(info) : null
+    const value = hfFromPart(info)
+    return value ? { ...value, sourceRef: ref } : null
   }
-  return side.hf[slotOf(kind, variant)] ?? null
+  // Only a document with no section references can use the legacy whole-document strip.
+  // A later section's part is never inherited backwards, including a pending trailing edit.
+  const anyRef = sections.some(
+    (section) =>
+      (kind === 'header' ? section.headerRefs : section.footerRefs)[variant] !== undefined,
+  )
+  return anyRef || side.hfDirty.has(slotOf(kind, variant))
+    ? null
+    : (side.hf[slotOf(kind, variant)] ?? null)
 }
 
 function sectionHfText(
@@ -1585,7 +1592,15 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
     const v = side.hf[slot]
     return v ? doc.mods.hfText.hfEditText(v) : ''
   }
-  const sections = readSections(doc.parsed)
+  const parsedSections = readSections(doc.parsed)
+  const pageSetup = pageSetupAccess(doc)
+  const sections = parsedSections.map((section, index) => ({
+    ...section,
+    titlePg:
+      index === parsedSections.length - 1 && side.titlePgDirty
+        ? side.titlePg
+        : (pageSetup.current(index)?.titlePg ?? section.titlePg),
+  }))
   return {
     header: textOf('header'),
     footer: textOf('footer'),
@@ -1620,7 +1635,9 @@ function headerFooterAccess(doc: OpenDocument): {
   return {
     read: () => headerFooterState(doc),
     set: (kind, view, text) => {
-      if (view === 'first' && !side.titlePg) {
+      const sections = readSections(doc.parsed)
+      const last = sections.length - 1
+      if (view === 'first' && !pageSetupAccess(doc).current(last)?.titlePg) {
         side.titlePg = true
         side.titlePgDirty = true
       }
@@ -1629,7 +1646,10 @@ function headerFooterAccess(doc: OpenDocument): {
         side.evenOddHfDirty = true
       }
       const slot = slotOf(kind, view)
-      side.hf[slot] = doc.mods.hfText.applyHfText(side.hf[slot] ?? null, text)
+      side.hf[slot] = doc.mods.hfText.applyHfText(
+        resolveSectionHf(doc, sections, last, kind, view),
+        text,
+      )
       side.hfDirty.add(slot)
       return null
     },
@@ -1688,14 +1708,14 @@ function setSectionHeaderFooter(
   )
   const slot = slotOf(kind, view)
   if (section === sections.length - 1) {
-    if (view === 'first' && !side.titlePg) {
+    if (view === 'first' && !pageSetup.current(section)?.titlePg) {
       side.titlePg = true
       side.titlePgDirty = true
     }
     side.hf[slot] = next
     side.hfDirty.add(slot)
   } else {
-    if (view === 'first' && !sections[section]!.titlePg) {
+    if (view === 'first' && !pageSetup.current(section)?.titlePg) {
       // a first-page part is only used by a section carrying <w:titlePg/>
       const current = pageSetup.current(section)
       if (!current) return { error: `section ${section} does not exist` }

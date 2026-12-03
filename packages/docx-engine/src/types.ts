@@ -1052,6 +1052,8 @@ export interface NumberingDef {
 
 /** Content for the default page header / footer. */
 export interface HeaderFooter {
+  /** Source document relationship for an isolated section edit; shared/inherited parts are copied before writing. */
+  sourceRef?: string
   text: string
   /** append an automatic page number (PAGE field), footer only */
   pageNumber?: boolean

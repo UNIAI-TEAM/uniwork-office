@@ -39,9 +39,16 @@ import {
   removePartsRefusalMessageFor,
   type RemovePartsOptions,
 } from './remove-parts'
-import { assertZipWithinLimits, HF_DRAWING_RE, hfSinglePictureFrag, resolveMainDocumentPath, type ParseExtras } from './parse'
+import {
+  assertZipWithinLimits,
+  HF_DRAWING_RE,
+  hfSinglePictureFrag,
+  resolveMainDocumentPath,
+  type ParseExtras,
+} from './parse'
 import { cleanupDocxOwnedResources, referencedRelationshipIds } from './resource-cleanup'
 import { loadDocxZip } from './zip-load'
+import { decodeEntities } from './parse-xml-text'
 import {
   BLANK_NUMBERING_XML,
   abstractNumXml,
@@ -59,6 +66,7 @@ import {
   hfReferenceTags,
   hfReferenceType,
   injectIntoSectPr,
+  readSections,
 } from './section'
 import {
   CUSTOM_XML_REL_TYPE,
@@ -1271,7 +1279,7 @@ export async function saveDocx(
     for (const tag of relsXml.match(RELATIONSHIP_TAG) ?? []) {
       const id = RELATIONSHIP_ID.exec(tag)?.[2]
       const target = RELATIONSHIP_TARGET.exec(tag)?.[2]
-      if (id && target) relTargets.set(id, target)
+      if (id && target) relTargets.set(id, decodeEntities(target))
     }
   }
   const hfParts: Array<{ path: string; xml: string }> = []
@@ -1279,6 +1287,61 @@ export async function saveDocx(
   const hfOverrides: string[] = []
   /** header-part rels rewritten for a picture watermark (path -> xml) */
   const hfRelsOut = new Map<string, string>()
+  const sourcePathOf = (hf: HeaderFooter): string | null => {
+    const target = hf.sourceRef && relTargets.get(hf.sourceRef)
+    return target ? resolveRelationshipTargetPath(docPath, target) : null
+  }
+  // Opt-in for isolated CLI section edits. The interactive editor still writes through
+  // linked strips as before; inheriting sections without their own reference stay linked.
+  const sharedHfSource = (kind: 'header' | 'footer', hf: HeaderFooter): boolean => {
+    const path = sourcePathOf(hf)
+    if (!path) return false
+    return (
+      readSections(parsed)
+        .flatMap((s) => Object.values(kind === 'header' ? s.headerRefs : s.footerRefs))
+        .filter((id) => {
+          const target = relTargets.get(id)
+          return target && resolveRelationshipTargetPath(docPath, target) === path
+        }).length > 1
+    )
+  }
+  const copyHfSource = async (hf: HeaderFooter, destination: string): Promise<string | null> => {
+    const source = sourcePathOf(hf)
+    if (!source) return null
+    const file = zip.file(source)
+    if (!file) return null
+    const rels = await zip.file(source.replace(/([^/]+)$/, '_rels/$1.rels'))?.async('string')
+    if (rels) {
+      const rebased = rels.replace(RELATIONSHIP_TAG, (tag) => {
+        if (/\bTargetMode\s*=\s*(["'])External\1/.test(tag)) return tag
+        const match = RELATIONSHIP_TARGET.exec(tag)
+        if (!match) return tag
+        const target = resolveRelationshipTargetPath(source, decodeEntities(match[2]))
+        return target
+          ? tag.replace(
+              RELATIONSHIP_TARGET,
+              () => `Target=${match[1]}/${escapeXmlAttr(target)}${match[1]}`,
+            )
+          : tag
+      })
+      hfRelsOut.set(destination.replace(/([^/]+)$/, '_rels/$1.rels'), rebased)
+    }
+    return hfOriginalXml(hf, await file.async('string'))
+  }
+  const injectHfRefs = (xml: string, tags: string[]): string => {
+    const change = xml.indexOf('<w:sectPrChange')
+    const previous = change < 0 ? '' : xml.slice(change)
+    if (change >= 0) xml = xml.slice(0, change)
+    for (const tag of tags) {
+      const kind = tag.startsWith('<w:header') ? 'header' : 'footer'
+      xml = removeHfReference(
+        xml,
+        kind,
+        (hfReferenceType(tag) ?? 'default') as 'default' | 'first' | 'even',
+      )
+    }
+    return injectIntoSectPr(xml, tags.join('')) + previous
+  }
   // the page box the watermark is fitted to must be the one this save writes
   const savedSectPr = options.section
     ? applySectionSettings(options.trailingSectPr ?? trailingSectPr, options.section)
@@ -1444,7 +1507,7 @@ export async function saveDocx(
         : undefined)
     const rId = existing ? hfReferenceRId(existing) : undefined
     const target = rId ? relTargets.get(rId) : undefined
-    if (target) {
+    if (target && !sharedHfSource(kind, hf)) {
       const path = resolveRelationshipTargetPath(docPath, target)
       if (!path) return
       const file = zip.file(path)
@@ -1459,9 +1522,10 @@ export async function saveDocx(
       )
         n++
       const filename = `${kind}${n}.xml`
+      const originalXml = await copyHfSource(hf, `word/${filename}`)
       const partXml = await resolveHfNewPictures(
         `word/${filename}`,
-        headerFooterPartXml(kind, hf, undefined, null, options.pageCount),
+        editedHfPartXml(kind, hf, originalXml),
         hf,
       )
       const newRId = `rId${nextRelNum++}`
@@ -1508,7 +1572,7 @@ export async function saveDocx(
         : undefined)
     const rId = existing ? hfReferenceRId(existing) : undefined
     const target = rId ? relTargets.get(rId) : undefined
-    if (target) {
+    if (target && !sharedHfSource(edit.kind, edit.hf)) {
       const path = resolveRelationshipTargetPath(docPath, target)
       if (!path) continue
       const file = zip.file(path)
@@ -1529,9 +1593,10 @@ export async function saveDocx(
       )
         n++
       const filename = `${edit.kind}${n}.xml`
+      const originalXml = await copyHfSource(edit.hf, `word/${filename}`)
       const partXml = await resolveHfNewPictures(
         `word/${filename}`,
-        headerFooterPartXml(edit.kind, edit.hf, undefined, null, options.pageCount),
+        editedHfPartXml(edit.kind, edit.hf, originalXml),
         edit.hf,
       )
       const newRId = `rId${nextRelNum++}`
@@ -2067,7 +2132,7 @@ export async function saveDocx(
     // (the reference must be the first sectPr child)
     const refTags = fbDocxIndex !== undefined ? sectionRefTags.get(fbDocxIndex) : undefined
     if (refTags && refTags.length > 0) {
-      xml = injectIntoSectPr(xml, refTags.join(''))
+      xml = injectHfRefs(xml, refTags)
     }
     if (fbDocxIndex !== undefined) xml = unlinkSectionHf(xml, fbDocxIndex)
     // The ink list is authoritative: old aidocs-ink runs go away, the desired
@@ -2136,7 +2201,7 @@ export async function saveDocx(
         if (options.titlePg !== undefined) xml = applyTitlePg(xml, options.titlePg)
         // headerReference/footerReference must be the first sectPr children
         if (hfRefTags.length > 0) {
-          xml = injectIntoSectPr(xml, hfRefTags.join(''))
+          xml = injectHfRefs(xml, hfRefTags)
         }
         xml = unlinkSectionHf(xml, block.docxIndex)
       }
@@ -2802,10 +2867,7 @@ function hfPictureLinkBytes(
  * save turns into a relationship of the part, loses its link, or takes new bytes the same
  * way. Every other byte of the part is kept.
  */
-function patchHfPictureLinksXml(
-  partXml: string,
-  links: Record<number, HfPictureLink>,
-): string {
+function patchHfPictureLinksXml(partXml: string, links: Record<number, HfPictureLink>): string {
   let ordinal = -1
   return partXml.replace(HF_DRAWING_RE, (frag) => {
     ordinal++

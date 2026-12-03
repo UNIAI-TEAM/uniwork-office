@@ -68,6 +68,50 @@ const ROW = (cells: string): string =>
   `<w:tr>${cells}</w:tr></w:tbl>`
 
 describe('header layout-table rows', () => {
+  it('measures page-relative cell pictures from their cell unless layoutInCell is off', async () => {
+    const picture = (id: string, inCell = '1') =>
+      LOGO(id)
+        .replace('layoutInCell="1"', `layoutInCell="${inCell}"`)
+        .replace('relativeFrom="column"', 'relativeFrom="page"')
+        .replace('relativeFrom="paragraph"', 'relativeFrom="page"')
+    const bytes = await build(
+      ROW(
+        '<w:tc>' +
+          '<w:p><w:r><w:t>Title</w:t></w:r></w:p></w:tc>' +
+          `<w:tc><w:p>${picture('4')}</w:p><w:p>${picture('5', '0')}</w:p></w:tc>`,
+      ),
+    )
+    const doc = await parseDocx(bytes)
+    const [inCell, onPage] = doc.headerImages!.filter((i) => i.floating)
+    expect(inCell).toMatchObject({
+      posHRel: 'margin',
+      posXPx: 82 + 524,
+      posVRel: 'paragraph',
+      posYPx: 3,
+      anchorPara: 0,
+    })
+    expect(onPage).toMatchObject({ posHRel: 'page', posXPx: 82, posVRel: 'page' })
+    expect(onPage.anchorPara).toBeUndefined()
+  })
+
+  it('drops HTML auto spacing at cell edges while keeping inner and literal spacing', async () => {
+    const paragraph = (auto: string) =>
+      `<w:p><w:pPr><w:spacing w:before="100" w:after="100" ${auto}/></w:pPr><w:r><w:t>Text</w:t></w:r></w:p>`
+    const auto = paragraph('w:beforeAutospacing="1" w:afterAutospacing="1"')
+    const doc = await parseDocx(
+      await build(
+        ROW(`<w:tc>${auto}${auto}${auto}</w:tc><w:tc>${paragraph('')}${paragraph('')}</w:tc>`),
+      ),
+    )
+    const [edge, literal] = doc.headerParas!.find((p) => p.cells)!.cells!
+    expect(edge.paraProps![0]!.spaceBefore).toBeUndefined()
+    expect(edge.paraProps![0]!.spaceAfter).toBe(280)
+    expect(edge.paraProps![1]).toMatchObject({ spaceBefore: 280, spaceAfter: 280 })
+    expect(edge.paraProps![2]!.spaceBefore).toBe(280)
+    expect(edge.paraProps![2]!.spaceAfter).toBeUndefined()
+    expect(literal.paraProps![0]).toMatchObject({ spaceBefore: 100, spaceAfter: 100 })
+  })
+
   it('applies the table style w:pPr spacing under the paragraph style and direct pPr', async () => {
     const doc = await parseDocx(
       await build(
