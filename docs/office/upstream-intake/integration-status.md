@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `08d3bc575`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `0787a7137`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -10,12 +10,12 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 41 | 0 | 0 | 0 | 0 | 45 |
 | AI / MCP | 0 | 12 | 0 | 0 | 0 | 0 | 12 |
-| Desktop và dùng chung | 2 | 40 | 0 | 2 | 2 | 6 | 52 |
+| Desktop và dùng chung | 2 | 41 | 0 | 2 | 1 | 6 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 23 | 90 | 0 | 1 | 0 | 1 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 31 | 293 | 0 | 25 | 2 | 7 | 358 |
+| Tổng | 31 | 294 | 0 | 25 | 1 | 7 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -341,7 +341,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [d9a9e6cfc](https://github.com/genspark-ai/genoffice/commit/d9a9e6cfcb781aa777d41bfc8f40b2f8607ebbe4) | Word / DOCX | Port riêng | Đã port trên nhánh | `ce00731ea` | feat(docs): Home Left / Center / Right align a table selected whole, as in Word (#2961) |
 | [ff6a4d55e](https://github.com/genspark-ai/genoffice/commit/ff6a4d55ef193794851bcbb1e30e8225dd0e1ef0) | Desktop và dùng chung | Port riêng | Giữ hành vi UniWork | `3e050e45c` | fix(shell): self-update deb installs on the explicit button (#2580) — Bản deb UniWork dùng kho apt của UniWork (UNI-2097); không thay bằng trình tải và tự cài deb trong Electron. Đã kiểm các tình huống có hoặc không có nguồn apt và AppImage trong bộ test updater; chưa cài gói trên Linux thật. |
 | [a09793a49](https://github.com/genspark-ai/genoffice/commit/a09793a496e17ab292b1d111b9c13a56ae1683ed) | PDF | Port riêng | Đã port trên nhánh | `594b9bb46` | Show and preserve comments on PDF text markups (#2896) |
-| [99865c27f](https://github.com/genspark-ai/genoffice/commit/99865c27f685f1e7f40d6df273545db8ea86aa17) | Desktop và dùng chung | Port riêng | Cần xử lý | — | feat: one app-wide measurement unit in Settings, followed by every editor (#2848) |
+| [99865c27f](https://github.com/genspark-ai/genoffice/commit/99865c27f685f1e7f40d6df273545db8ea86aa17) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `0787a7137` | feat: one app-wide measurement unit in Settings, followed by every editor (#2848) |
 | [c57dc1a2a](https://github.com/genspark-ai/genoffice/commit/c57dc1a2a20a2af38cdaeedb536d86960d7eb382) | Snapshot đa module | Port riêng | Đã làm một phần | `cdf22d9ec` | Sync snapshot (2026-11-24) (#2969) |
 | [cdac625ff](https://github.com/genspark-ai/genoffice/commit/cdac625ffbd684b41b43cd92d44f5e81e845c379) | Word / DOCX | Lấy sau | Đã port trên nhánh | `433c5958a` | Preserve header pictures with empty relationship roots (#2976) |
 | [07be06726](https://github.com/genspark-ai/genoffice/commit/07be067260dcc75968eebc7619c9d653acee6e3f) | Word / DOCX | Port riêng | Đã port trên nhánh | `cdf22d9ec` | Locate picture links beside nested header parts (#2978) |
