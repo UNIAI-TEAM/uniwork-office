@@ -1,0 +1,76 @@
+import type { zh } from './zh'
+
+export const nl = {
+  ribbonTabFormDesign: 'Formulierontwerp',
+  formDesignText: 'Tekstveld',
+  formDesignTextHint: 'Klik of sleep op de pagina om een invulbaar tekstveld toe te voegen',
+  formDesignCheckbox: 'Selectievakje',
+  formDesignCheckboxHint: 'Klik of sleep op de pagina om een selectievakje toe te voegen',
+  formDesignSignature: 'Handtekeningveld',
+  formDesignSignatureHint: 'Klik of sleep op de pagina om een handtekeningveld toe te voegen',
+  formDesignDelete: 'Veld verwijderen',
+  formDesignDeleted: 'Veld verwijderd',
+  formDesignPending: '{count} nieuwe velden, die bij het opslaan naar de PDF worden geschreven',
+  formDesignEmptyHint: 'Kies een veldtype en klik of sleep vervolgens op de pagina',
+  formDesignRequired: 'Verplicht',
+  formDesignMultiLine: 'Meerdere regels',
+  formDesignDefaultValue: 'Standaardwaarde',
+  formDesignDefaultChecked: 'Standaard aangevinkt',
+  formDesignNameInvalid: 'Veldnamen moeten uniek zijn en mogen geen "." "/" of "\\" bevatten',
+  formDesignExportValueTaken:
+    'Elke knop in een groep keuzerondjes moet een eigen, niet-lege optiewaarde hebben',
+  formDesignOptionsEmpty: 'Een vervolgkeuzelijst heeft minstens één optie nodig',
+  formDesignRadio: 'Keuzerondje',
+  formDesignRadioHint:
+    'Klik of sleep om een keuzerondje toe te voegen; opeenvolgende knoppen vormen één groep (dezelfde naam)',
+  formDesignChoice: 'Vervolgkeuzelijst',
+  formDesignChoiceHint: 'Klik of sleep op de pagina om een vervolgkeuzelijst toe te voegen',
+  formDesignDate: 'Datumveld',
+  formDesignDateHint:
+    'Klik of sleep op de pagina om een datumveld met formaatcontrole toe te voegen',
+  formDesignExportValue: 'Optiewaarde',
+  formDesignRadioGroupHint: 'Knoppen met dezelfde veldnaam vormen één groep',
+  formDesignOptions: 'Opties (één per regel)',
+  formDesignDateFormat: 'Datumnotatie',
+  formDesignDetect: 'Automatisch herkennen',
+  formDesignDetecting: 'Herkennen…',
+  formDesignDetectHint:
+    'Zoek lege plekken, vakjes en ruimtes na "Label:" op elke pagina en voeg daar velden toe; controleer ze en verwijder wat niet nodig is',
+  formDesignDetected: '{count} velden herkend en toegevoegd; pas ze aan of verwijder ze waar nodig',
+  formDesignDetectedNone: 'Geen lege plekken of vakjes gevonden om in velden om te zetten',
+  formDesignArrange: 'Schikken',
+  formDesignArrangeHint:
+    'Lijn geselecteerde velden uit, verdeel ze of pas hun grootte aan (selecteer meerdere met Shift of door te slepen)',
+  formDesignAlignLeft: 'Links uitlijnen',
+  formDesignAlignCenterH: 'Horizontaal centreren',
+  formDesignAlignRight: 'Rechts uitlijnen',
+  formDesignAlignTop: 'Boven uitlijnen',
+  formDesignAlignCenterV: 'Midden uitlijnen',
+  formDesignAlignBottom: 'Onder uitlijnen',
+  formDesignDistributeH: 'Horizontaal verdelen',
+  formDesignDistributeV: 'Verticaal verdelen',
+  formDesignSameWidth: 'Dezelfde breedte',
+  formDesignSameHeight: 'Dezelfde hoogte',
+  formDesignSameSize: 'Dezelfde grootte',
+  formDesignProperties: 'Eigenschappen',
+  formDesignCopy: 'Kopiëren',
+  formDesignPaste: 'Plakken',
+  formDesignDuplicate: 'Dupliceren',
+  formDesignKeepTool: 'Blijven toevoegen',
+  formDesignKeepToolHint:
+    'Houd het veldgereedschap actief na elke plaatsing (of houd Ctrl/⌘ ingedrukt)',
+  formDesignPreview: 'Voorbeeld',
+  formDesignPreviewHint:
+    'Probeer het formulier in te vullen als lezer; schakel opnieuw om verder te bewerken',
+  formDesignPreviewOn:
+    'Voorbeeld: vul de velden in om ze te proberen en schakel Voorbeeld uit om te bewerken',
+  formDesignPlaceHint: 'Klik of sleep op de pagina om het veld te plaatsen; Esc annuleert',
+  formDesignDone: 'Gereed',
+  formDateInvalid: 'Voer een datum in als {format}',
+  formDatePick: 'Datum kiezen',
+  formDesignCancel: 'Annuleren',
+  formDesignExistingHint:
+    'Opgeslagen veld: verplaatsen, formaat wijzigen, verplicht maken of verwijderen',
+  formDesignSignedLocked:
+    'Dit veld is ondertekend; wis de handtekening voordat je het verplaatst of verwijdert',
+} satisfies Record<keyof typeof zh, string>

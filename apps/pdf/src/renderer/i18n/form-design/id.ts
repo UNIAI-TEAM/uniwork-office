@@ -1,0 +1,76 @@
+import type { zh } from './zh'
+
+export const id = {
+  ribbonTabFormDesign: 'Desain Formulir',
+  formDesignText: 'Kolom teks',
+  formDesignTextHint: 'Klik atau seret pada halaman untuk menambahkan kolom teks yang dapat diisi',
+  formDesignCheckbox: 'Kotak centang',
+  formDesignCheckboxHint: 'Klik atau seret pada halaman untuk menambahkan kotak centang',
+  formDesignSignature: 'Kolom tanda tangan',
+  formDesignSignatureHint: 'Klik atau seret pada halaman untuk menambahkan kolom tanda tangan',
+  formDesignDelete: 'Hapus kolom',
+  formDesignDeleted: 'Kolom dihapus',
+  formDesignPending: '{count} kolom baru, ditulis ke PDF saat disimpan',
+  formDesignEmptyHint: 'Pilih jenis kolom, lalu klik atau seret pada halaman',
+  formDesignRequired: 'Wajib diisi',
+  formDesignMultiLine: 'Beberapa baris',
+  formDesignDefaultValue: 'Nilai default',
+  formDesignDefaultChecked: 'Dicentang secara default',
+  formDesignNameInvalid: 'Nama kolom harus unik dan tidak boleh mengandung "." "/" atau "\\"',
+  formDesignExportValueTaken:
+    'Setiap tombol dalam grup tombol radio harus memiliki nilai opsi sendiri yang tidak kosong',
+  formDesignOptionsEmpty: 'Daftar tarik turun memerlukan setidaknya satu opsi',
+  formDesignRadio: 'Tombol radio',
+  formDesignRadioHint:
+    'Klik atau seret untuk menambahkan tombol radio; tombol yang ditambahkan berurutan masuk ke satu grup (nama sama)',
+  formDesignChoice: 'Daftar tarik turun',
+  formDesignChoiceHint: 'Klik atau seret pada halaman untuk menambahkan daftar tarik turun',
+  formDesignDate: 'Kolom tanggal',
+  formDesignDateHint:
+    'Klik atau seret pada halaman untuk menambahkan kolom tanggal dengan pemeriksaan format',
+  formDesignExportValue: 'Nilai opsi',
+  formDesignRadioGroupHint: 'Tombol dengan nama kolom yang sama membentuk satu grup',
+  formDesignOptions: 'Opsi (satu per baris)',
+  formDesignDateFormat: 'Format tanggal',
+  formDesignDetect: 'Deteksi otomatis',
+  formDesignDetecting: 'Mendeteksi…',
+  formDesignDetectHint:
+    'Cari ruang kosong, kotak, dan ruang setelah "Label:" di setiap halaman lalu tambahkan kolom di sana; tinjau dan hapus yang tidak diperlukan',
+  formDesignDetected:
+    '{count} kolom terdeteksi dan ditambahkan; sesuaikan atau hapus sesuai kebutuhan',
+  formDesignDetectedNone: 'Tidak ditemukan ruang kosong atau kotak untuk dijadikan kolom',
+  formDesignArrange: 'Susun',
+  formDesignArrangeHint:
+    'Ratakan, distribusikan, atau ubah ukuran kolom yang dipilih (pilih beberapa dengan Shift atau seret)',
+  formDesignAlignLeft: 'Rata Kiri',
+  formDesignAlignCenterH: 'Tengah Horizontal',
+  formDesignAlignRight: 'Rata Kanan',
+  formDesignAlignTop: 'Rata Atas',
+  formDesignAlignCenterV: 'Tengah Vertikal',
+  formDesignAlignBottom: 'Rata Bawah',
+  formDesignDistributeH: 'Distribusikan Secara Horizontal',
+  formDesignDistributeV: 'Distribusikan Secara Vertikal',
+  formDesignSameWidth: 'Lebar sama',
+  formDesignSameHeight: 'Tinggi sama',
+  formDesignSameSize: 'Ukuran sama',
+  formDesignProperties: 'Properti',
+  formDesignCopy: 'Salin',
+  formDesignPaste: 'Tempel',
+  formDesignDuplicate: 'Duplikasikan',
+  formDesignKeepTool: 'Terus tambahkan',
+  formDesignKeepToolHint: 'Biarkan alat kolom aktif setelah setiap penempatan (atau tahan Ctrl/⌘)',
+  formDesignPreview: 'Pratinjau',
+  formDesignPreviewHint:
+    'Coba isi formulir seperti pembaca; klik lagi untuk melanjutkan pengeditan',
+  formDesignPreviewOn:
+    'Pratinjau: isi kolom untuk mencobanya, lalu nonaktifkan Pratinjau untuk mengedit',
+  formDesignPlaceHint: 'Klik atau seret pada halaman untuk menempatkan kolom; Esc membatalkan',
+  formDesignDone: 'Selesai',
+  formDateInvalid: 'Masukkan tanggal dalam format {format}',
+  formDatePick: 'Pilih tanggal',
+  formDesignCancel: 'Batal',
+  formDesignExistingHint:
+    'Kolom tersimpan: pindahkan, ubah ukuran, tandai sebagai wajib diisi, atau hapus',
+  formDesignSignedLocked:
+    'Kolom ini sudah ditandatangani; hapus tanda tangan sebelum memindahkan atau menghapusnya',
+} satisfies Record<keyof typeof zh, string>

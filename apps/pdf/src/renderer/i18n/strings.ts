@@ -1,4 +1,5 @@
-import { formDesignStringsFor } from './strings-form-design'
+import type { Lang } from '@genoffice/i18n'
+import { formDesignStrings } from './strings-form-design'
 import { webStrings } from './strings-web'
 import { serverCommentsStrings } from './strings-server-comments'
 import { certSignStrings } from './cert-sign-strings'
@@ -206,8 +207,8 @@ const localizedFillFormStrings = {
   },
 } as const
 
-const fillFormStringsFor = (lang: string) => ({
-  ...formDesignStringsFor(lang),
+const fillFormStringsFor = (lang: Lang) => ({
+  ...formDesignStrings[lang],
   ...fillFormStrings,
   ...(localizedFillFormStrings[lang as keyof typeof localizedFillFormStrings] ?? {}),
 })
