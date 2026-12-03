@@ -395,6 +395,7 @@ export const ko = {
   ribbonLangHebrew: '히브리어',
   ribbonLangHindi: '힌디어',
   ribbonLangVietnamese: '베트남어',
+  ribbonLangHungarian: '헝가리어',
   ribbonNewComment: '새 메모',
   ribbonCommentsPane: '메모 창',
   ribbonCommentsPaneTip: '메모 창 표시/숨기기',

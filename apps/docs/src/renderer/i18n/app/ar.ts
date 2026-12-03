@@ -390,6 +390,7 @@ export const ar = {
   appLangHindi: 'الهندية',
   appLangTraditionalChinese: 'الصينية التقليدية',
   appLangVietnamese: 'الفيتنامية',
+  appLangHungarian: 'المجرية',
   appWrapTextMenu: 'التفاف النص',
   appViewImage: 'عرض الصورة',
   appSaveImageAs: 'حفظ الصورة باسم…',

@@ -404,6 +404,7 @@ export const it = {
   appLangHindi: 'hindi',
   appLangTraditionalChinese: 'cinese tradizionale',
   appLangVietnamese: 'vietnamita',
+  appLangHungarian: 'ungherese',
   appWrapTextMenu: 'Disponi testo',
   appViewImage: 'Visualizza immagine',
   appSaveImageAs: 'Salva immagine con nome…',

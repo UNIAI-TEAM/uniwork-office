@@ -241,6 +241,7 @@ const TRANSLATE_TARGETS: StringKey[] = [
   'ribbonLangHindi',
   'ribbonLangTraditionalChinese',
   'ribbonLangVietnamese',
+  'ribbonLangHungarian',
 ]
 
 /** One-time "AI rewrites the whole document" acknowledgement */

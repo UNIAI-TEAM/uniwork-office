@@ -695,6 +695,7 @@ export const ko = {
   ribbonLangHindi: '힌디어',
   ribbonLangTraditionalChinese: '중국어 번체',
   ribbonLangVietnamese: '베트남어',
+  ribbonLangHungarian: '헝가리어',
   ribbonGroupLanguage: '언어',
   ribbonNewComment: '새 메모',
   ribbonNewCommentTip: '선택 영역에 메모 추가',

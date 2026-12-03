@@ -395,6 +395,7 @@ export const th = {
   appLangHindi: 'ภาษาฮินดี',
   appLangTraditionalChinese: 'ภาษาจีนตัวเต็ม',
   appLangVietnamese: 'ภาษาเวียดนาม',
+  appLangHungarian: 'ภาษาฮังการี',
   appWrapTextMenu: 'ตัดข้อความ',
   appViewImage: 'ดูรูปภาพ',
   appSaveImageAs: 'บันทึกรูปภาพเป็น…',

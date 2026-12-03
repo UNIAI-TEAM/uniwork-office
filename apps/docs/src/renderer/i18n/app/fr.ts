@@ -409,6 +409,7 @@ export const fr = {
   appLangHindi: 'hindi',
   appLangTraditionalChinese: 'chinois traditionnel',
   appLangVietnamese: 'vietnamien',
+  appLangHungarian: 'hongrois',
   appWrapTextMenu: 'Habillage du texte',
   appViewImage: "Afficher l'image",
   appSaveImageAs: "Enregistrer l'image sous…",

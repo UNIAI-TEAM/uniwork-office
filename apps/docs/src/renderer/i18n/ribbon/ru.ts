@@ -681,6 +681,7 @@ export const ru = {
   ribbonLangHindi: 'хинди',
   ribbonLangTraditionalChinese: 'китайский (традиционный)',
   ribbonLangVietnamese: 'вьетнамский',
+  ribbonLangHungarian: 'венгерский',
   ribbonGroupLanguage: 'Язык',
   ribbonNewComment: 'Создать примечание',
   ribbonNewCommentTip: 'Добавить примечание к выделенному фрагменту',

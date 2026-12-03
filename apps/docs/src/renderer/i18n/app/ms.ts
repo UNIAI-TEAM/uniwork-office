@@ -402,6 +402,7 @@ export const ms = {
   appLangHindi: 'Hindi',
   appLangTraditionalChinese: 'Cina Tradisional',
   appLangVietnamese: 'Vietnam',
+  appLangHungarian: 'Hungary',
   appWrapTextMenu: 'Lilit Teks',
   appViewImage: 'Lihat Imej',
   appSaveImageAs: 'Simpan Imej Sebagai…',

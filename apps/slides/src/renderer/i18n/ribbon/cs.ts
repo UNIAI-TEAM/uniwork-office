@@ -391,6 +391,7 @@ export const cs = {
   ribbonLangHebrew: 'hebrejština',
   ribbonLangHindi: 'hindi',
   ribbonLangVietnamese: 'vietnamština',
+  ribbonLangHungarian: 'maďarština',
   ribbonNewComment: 'Nový komentář',
   ribbonCommentsPane: 'Podokno komentářů',
   ribbonCommentsPaneTip: 'Zobrazit nebo skrýt podokno komentářů',

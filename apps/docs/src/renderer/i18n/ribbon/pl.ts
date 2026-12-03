@@ -682,6 +682,7 @@ export const pl = {
   ribbonLangHindi: 'hindi',
   ribbonLangTraditionalChinese: 'tradycyjny chiński',
   ribbonLangVietnamese: 'wietnamski',
+  ribbonLangHungarian: 'węgierski',
   ribbonGroupLanguage: 'Język',
   ribbonNewComment: 'Nowy komentarz',
   ribbonNewCommentTip: 'Dodaj komentarz do zaznaczenia',

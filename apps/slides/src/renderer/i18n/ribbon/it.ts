@@ -409,6 +409,7 @@ export const it = {
   ribbonLangHebrew: 'ebraico',
   ribbonLangHindi: 'hindi',
   ribbonLangVietnamese: 'vietnamita',
+  ribbonLangHungarian: 'ungherese',
   ribbonNewComment: 'Nuovo Commento',
   ribbonCommentsPane: 'Riquadro Commenti',
   ribbonCommentsPaneTip: 'Mostra o nascondi il riquadro Commenti',

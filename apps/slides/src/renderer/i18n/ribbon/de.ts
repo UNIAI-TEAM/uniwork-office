@@ -403,6 +403,7 @@ export const de = {
   ribbonLangHebrew: 'Hebräisch',
   ribbonLangHindi: 'Hindi',
   ribbonLangVietnamese: 'Vietnamesisch',
+  ribbonLangHungarian: 'Ungarisch',
   ribbonNewComment: 'Neuer Kommentar',
   ribbonCommentsPane: 'Kommentarbereich',
   ribbonCommentsPaneTip: 'Kommentarbereich ein-/ausblenden',

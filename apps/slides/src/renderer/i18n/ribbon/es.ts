@@ -406,6 +406,7 @@ export const es = {
   ribbonLangHebrew: 'hebreo',
   ribbonLangHindi: 'hindi',
   ribbonLangVietnamese: 'vietnamita',
+  ribbonLangHungarian: 'húngaro',
   ribbonNewComment: 'Nuevo comentario',
   ribbonCommentsPane: 'Panel de comentarios',
   ribbonCommentsPaneTip: 'Mostrar u ocultar el panel de comentarios',

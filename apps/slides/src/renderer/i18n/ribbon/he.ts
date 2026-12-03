@@ -381,6 +381,7 @@ export const he = {
   ribbonLangHebrew: 'עברית',
   ribbonLangHindi: 'הינדית',
   ribbonLangVietnamese: 'וייטנאמית',
+  ribbonLangHungarian: 'הונגרית',
   ribbonNewComment: 'תגובה חדשה',
   ribbonCommentsPane: 'חלונית תגובות',
   ribbonCommentsPaneTip: 'הצגה או הסתרה של חלונית התגובות',

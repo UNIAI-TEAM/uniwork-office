@@ -677,6 +677,7 @@ export const cs = {
   ribbonLangHindi: 'hindi',
   ribbonLangTraditionalChinese: 'tradiční čínština',
   ribbonLangVietnamese: 'vietnamština',
+  ribbonLangHungarian: 'maďarština',
   ribbonGroupLanguage: 'Jazyk',
   ribbonNewComment: 'Nový komentář',
   ribbonNewCommentTip: 'Přidat komentář k výběru',

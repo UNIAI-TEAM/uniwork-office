@@ -677,6 +677,7 @@ export const ar = {
   ribbonLangHindi: 'الهندية',
   ribbonLangTraditionalChinese: 'الصينية التقليدية',
   ribbonLangVietnamese: 'الفيتنامية',
+  ribbonLangHungarian: 'المجرية',
   ribbonGroupLanguage: 'اللغة',
   ribbonNewComment: 'تعليق جديد',
   ribbonNewCommentTip: 'إضافة تعليق على التحديد',

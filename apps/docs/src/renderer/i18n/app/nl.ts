@@ -408,6 +408,7 @@ export const nl = {
   appLangHindi: 'Hindi',
   appLangTraditionalChinese: 'Traditioneel Chinees',
   appLangVietnamese: 'Vietnamees',
+  appLangHungarian: 'Hongaars',
   appWrapTextMenu: 'Tekstterugloop',
   appViewImage: 'Afbeelding bekijken',
   appSaveImageAs: 'Afbeelding opslaan als…',

@@ -386,6 +386,7 @@ export const he = {
   appLangHindi: 'הינדית',
   appLangTraditionalChinese: 'סינית מסורתית',
   appLangVietnamese: 'וייטנאמית',
+  appLangHungarian: 'הונגרית',
   appWrapTextMenu: 'גלישת טקסט',
   appViewImage: 'הצג תמונה',
   appSaveImageAs: 'שמור תמונה בשם…',

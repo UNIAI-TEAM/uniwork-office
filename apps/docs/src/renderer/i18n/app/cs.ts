@@ -397,6 +397,7 @@ export const cs = {
   appLangHindi: 'hindi',
   appLangTraditionalChinese: 'tradiční čínština',
   appLangVietnamese: 'vietnamština',
+  appLangHungarian: 'maďarština',
   appWrapTextMenu: 'Obtékání textu',
   appViewImage: 'Zobrazit obrázek',
   appSaveImageAs: 'Uložit obrázek jako…',

@@ -399,6 +399,7 @@ export const pl = {
   ribbonLangHebrew: 'hebrajski',
   ribbonLangHindi: 'hindi',
   ribbonLangVietnamese: 'wietnamski',
+  ribbonLangHungarian: 'węgierski',
   ribbonNewComment: 'Nowy komentarz',
   ribbonCommentsPane: 'Okienko komentarzy',
   ribbonCommentsPaneTip: 'Pokaż lub ukryj okienko komentarzy',

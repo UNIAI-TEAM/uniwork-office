@@ -403,6 +403,7 @@ export const pl = {
   appLangHindi: 'hindi',
   appLangTraditionalChinese: 'tradycyjny chiński',
   appLangVietnamese: 'wietnamski',
+  appLangHungarian: 'węgierski',
   appWrapTextMenu: 'Zawijaj tekst',
   appViewImage: 'Wyświetl obraz',
   appSaveImageAs: 'Zapisz obraz jako…',

@@ -402,6 +402,7 @@ export const nl = {
   ribbonLangHebrew: 'Hebreeuws',
   ribbonLangHindi: 'Hindi',
   ribbonLangVietnamese: 'Vietnamees',
+  ribbonLangHungarian: 'Hongaars',
   ribbonNewComment: 'Nieuwe opmerking',
   ribbonCommentsPane: 'Opmerkingenvenster',
   ribbonCommentsPaneTip: 'Het opmerkingenvenster weergeven of verbergen',

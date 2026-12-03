@@ -397,6 +397,7 @@ export const hi = {
   appLangHindi: 'हिंदी',
   appLangTraditionalChinese: 'पारंपरिक चीनी',
   appLangVietnamese: 'वियतनामी',
+  appLangHungarian: 'हंगेरियन',
   appWrapTextMenu: 'टेक्स्ट रैप करें',
   appViewImage: 'छवि देखें',
   appSaveImageAs: 'छवि इस रूप में सहेजें…',

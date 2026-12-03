@@ -384,6 +384,7 @@ export const th = {
   ribbonLangHebrew: 'ภาษาฮีบรู',
   ribbonLangHindi: 'ภาษาฮินดี',
   ribbonLangVietnamese: 'ภาษาเวียดนาม',
+  ribbonLangHungarian: 'ภาษาฮังการี',
   ribbonNewComment: 'ข้อคิดเห็นใหม่',
   ribbonCommentsPane: 'บานหน้าต่างข้อคิดเห็น',
   ribbonCommentsPaneTip: 'แสดง/ซ่อนบานหน้าต่างข้อคิดเห็น',

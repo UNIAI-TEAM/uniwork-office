@@ -681,6 +681,7 @@ export const id = {
   ribbonLangHindi: 'Hindi',
   ribbonLangTraditionalChinese: 'Tionghoa Tradisional',
   ribbonLangVietnamese: 'Vietnam',
+  ribbonLangHungarian: 'Hongaria',
   ribbonGroupLanguage: 'Bahasa',
   ribbonNewComment: 'Komentar Baru',
   ribbonNewCommentTip: 'Tambahkan komentar pada pilihan',

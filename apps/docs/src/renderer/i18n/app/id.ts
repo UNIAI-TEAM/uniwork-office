@@ -399,6 +399,7 @@ export const id = {
   appLangHindi: 'Hindi',
   appLangTraditionalChinese: 'Tionghoa Tradisional',
   appLangVietnamese: 'Vietnam',
+  appLangHungarian: 'Hongaria',
   appWrapTextMenu: 'Bungkus Teks',
   appViewImage: 'Lihat Gambar',
   appSaveImageAs: 'Simpan Gambar Sebagai…',

@@ -396,6 +396,7 @@ export const ru = {
   ribbonLangHebrew: 'иврит',
   ribbonLangHindi: 'хинди',
   ribbonLangVietnamese: 'вьетнамский',
+  ribbonLangHungarian: 'венгерский',
   ribbonNewComment: 'Создать примечание',
   ribbonCommentsPane: 'Область примечаний',
   ribbonCommentsPaneTip: 'Показать или скрыть область примечаний',

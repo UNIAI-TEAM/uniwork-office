@@ -408,6 +408,7 @@ export const fr = {
   ribbonLangHebrew: 'hébreu',
   ribbonLangHindi: 'hindi',
   ribbonLangVietnamese: 'vietnamien',
+  ribbonLangHungarian: 'hongrois',
   ribbonNewComment: 'Nouveau commentaire',
   ribbonCommentsPane: 'Volet Commentaires',
   ribbonCommentsPaneTip: 'Afficher ou masquer le volet Commentaires',

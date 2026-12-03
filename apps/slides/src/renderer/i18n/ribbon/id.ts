@@ -396,6 +396,7 @@ export const id = {
   ribbonLangHebrew: 'Ibrani',
   ribbonLangHindi: 'Hindi',
   ribbonLangVietnamese: 'Vietnam',
+  ribbonLangHungarian: 'Hongaria',
   ribbonNewComment: 'Komentar Baru',
   ribbonCommentsPane: 'Panel Komentar',
   ribbonCommentsPaneTip: 'Tampilkan/sembunyikan panel Komentar',

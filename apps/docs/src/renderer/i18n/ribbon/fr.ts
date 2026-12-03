@@ -688,6 +688,7 @@ export const fr = {
   ribbonLangHindi: 'hindi',
   ribbonLangTraditionalChinese: 'chinois traditionnel',
   ribbonLangVietnamese: 'vietnamien',
+  ribbonLangHungarian: 'hongrois',
   ribbonGroupLanguage: 'Langue',
   ribbonNewComment: 'Nouveau commentaire',
   ribbonNewCommentTip: 'Ajouter un commentaire sur la sélection',

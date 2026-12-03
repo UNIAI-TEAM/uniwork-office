@@ -386,6 +386,7 @@ export const ar = {
   ribbonLangHebrew: 'العبرية',
   ribbonLangHindi: 'الهندية',
   ribbonLangVietnamese: 'الفيتنامية',
+  ribbonLangHungarian: 'المجرية',
   ribbonNewComment: 'تعليق جديد',
   ribbonCommentsPane: 'جزء التعليقات',
   ribbonCommentsPaneTip: 'إظهار أو إخفاء جزء التعليقات',

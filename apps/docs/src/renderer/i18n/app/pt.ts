@@ -399,6 +399,7 @@ export const pt = {
   appLangHindi: 'híndi',
   appLangTraditionalChinese: 'chinês tradicional',
   appLangVietnamese: 'vietnamita',
+  appLangHungarian: 'húngaro',
   appWrapTextMenu: 'Quebra de texto automática',
   appViewImage: 'Ver imagem',
   appSaveImageAs: 'Salvar imagem como…',

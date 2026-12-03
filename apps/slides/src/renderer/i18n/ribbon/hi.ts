@@ -394,6 +394,7 @@ export const hi = {
   ribbonLangHebrew: 'हिब्रू',
   ribbonLangHindi: 'हिंदी',
   ribbonLangVietnamese: 'वियतनामी',
+  ribbonLangHungarian: 'हंगेरियन',
   ribbonNewComment: 'नई टिप्पणी',
   ribbonCommentsPane: 'टिप्पणी फलक',
   ribbonCommentsPaneTip: 'टिप्पणी फलक दिखाएँ या छिपाएँ',

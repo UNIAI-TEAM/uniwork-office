@@ -399,6 +399,7 @@ export const ms = {
   ribbonLangHebrew: 'Ibrani',
   ribbonLangHindi: 'Hindi',
   ribbonLangVietnamese: 'Vietnam',
+  ribbonLangHungarian: 'Hungary',
   ribbonNewComment: 'Komen Baharu',
   ribbonCommentsPane: 'Anak Tetingkap Komen',
   ribbonCommentsPaneTip: 'Tunjukkan atau sembunyikan anak tetingkap Komen',
