@@ -411,7 +411,17 @@ describe('vector export: composites', () => {
       box: box(0, 0, 400, 300),
       gridLines: [{ x1: 0, y1: 10, x2: 400, y2: 10, color: '#CCCCCC' }],
       axisLines: [],
-      labels: [{ text: 'Q1', x: 10, y: 280, fontSizePx: 12, color: '#333333' }],
+      labels: [
+        { text: 'Q1', x: 10, y: 280, fontSizePx: 12, color: '#333333' },
+        {
+          text: 'Net sales',
+          x: 30,
+          y: 180,
+          fontSizePx: 14,
+          color: '#123456',
+          letterSpacingPx: 1.5,
+        },
+      ],
       bars: [{ x: 20, y: 100, w: 30, h: 150, color: '#4472C4' }],
       polylines: [{ points: [0, 0, 10, 10, 20, 0], color: '#ED7D31', widthPx: 2, smooth: true }],
       markers: [{ x: 10, y: 10, r: 3, color: '#ED7D31' }],
@@ -429,6 +439,7 @@ describe('vector export: composites', () => {
     )
     expect(svg).toContain('<rect x="20" y="100" width="30" height="150" fill="#4472C4"/>')
     expect(svg).toContain('<circle cx="10" cy="10" r="3" fill="#ED7D31"/>')
+    expect(svg).toMatch(/<text[^>]*letter-spacing="1.5"[^>]*>Net sales<\/text>/)
     expect(svg).toMatch(
       /<text x="10" y="286" dominant-baseline="central" font-family="Calibri, Carlito, Arial, sans-serif" font-size="12" fill="#333333" xml:space="preserve">Q1<\/text>/,
     )

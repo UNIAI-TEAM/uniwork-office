@@ -187,6 +187,14 @@ export function buildRenderSlide(
       if (i < bgLeading) node.background = true
       nodes.push(node)
     }
+    // chartUserShapes overlays ride on top of their chart, read-only like decorations
+    for (const us of el.type === 'chart' ? ((el as ChartElement).userShapes ?? []) : []) {
+      const n = buildNode(us, vp, metrics, opts.media, opts.defaultEaLang, { x: 0, y: 0 })
+      if (n && n.type !== 'placeholder-chip') {
+        n.decoration = true
+        nodes.push(n)
+      }
+    }
   }
   // Hidden-slide flag (<p:sld show="0">). Same logic as the engine's readSlideHiddenXml,
   // inlined here as a small regex so we only depend on pptx-engine types (safe to bundle in the renderer).
@@ -330,10 +338,14 @@ function buildNodeInner(
         return buildGroup(pseudo, box, vp, metrics, media, defaultEaLang)
       }
       // OLE read-only preview: the embedded preview image stretches to fill the frame (ignoring the
-      // pic's own xfrm) over an opaque white canvas (metafile previews are often transparent)
+      // pic's own xfrm) over an opaque white canvas (metafile previews are often transparent);
+      // an authored spPr fill is that canvas instead.
       if (pt.previewPicture) {
         const pic = buildPicture({ ...pt.previewPicture, id: pt.id }, box, vp, media)
-        if (pic?.type === 'picture') pic.bgColor = '#FFFFFF'
+        if (pic?.type === 'picture') {
+          pic.ole = true
+          if (!pic.fill) pic.bgColor = '#FFFFFF'
+        }
         return pic
       }
       if (pt.noChip) return null
@@ -620,7 +632,10 @@ function buildPicture(
     // clrChange applies to the metafile playback result including that white DC:
     // a clrChange keyed to white recolors the backing (an alpha-0 target drops it —
     // tdf113163's black master bg shows through); other keys leave the DC white
-    ...(metafileDcColor(isMetafile, el.clrChange) ?? {}),
+    // An authored spPr fill is drawn behind the image instead of the default DC background.
+    ...(el.fill && el.fill.type !== 'none'
+      ? {}
+      : (metafileDcColor(isMetafile, el.clrChange) ?? {})),
     ...(el.duotone ? { duotone: el.duotone } : {}),
     ...(el.lum ? { lum: el.lum } : {}),
     ...(el.clrChange ? { clrChange: el.clrChange } : {}),
