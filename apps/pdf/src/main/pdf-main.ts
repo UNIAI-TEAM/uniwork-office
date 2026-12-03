@@ -1471,6 +1471,9 @@ function registerPdfIpc(): void {
         request.drawings.length ||
         request.noteEdits?.length ||
         request.formValues.length ||
+        request.formFields?.length ||
+        request.formWidgetEdits?.length ||
+        request.blankPages?.length ||
         request.stamps.length ||
         request.textEdits?.length ||
         request.textInserts?.length ||

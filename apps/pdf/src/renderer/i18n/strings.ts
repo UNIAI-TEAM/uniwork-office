@@ -1,3 +1,4 @@
+import { formDesignStringsFor } from './strings-form-design'
 import { webStrings } from './strings-web'
 import { serverCommentsStrings } from './strings-server-comments'
 import { certSignStrings } from './cert-sign-strings'
@@ -206,6 +207,7 @@ const localizedFillFormStrings = {
 } as const
 
 const fillFormStringsFor = (lang: string) => ({
+  ...formDesignStringsFor(lang),
   ...fillFormStrings,
   ...(localizedFillFormStrings[lang as keyof typeof localizedFillFormStrings] ?? {}),
 })

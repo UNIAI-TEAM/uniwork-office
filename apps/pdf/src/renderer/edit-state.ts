@@ -6,6 +6,9 @@ import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
 import type { LocalTextEdit, LocalTextInsert } from './text-edit-preview'
 import type {
   AnnotDeleteInput,
+  BlankPageInput,
+  FormFieldInput,
+  FormWidgetEditInput,
   FormValueInput,
   MarkupType,
   MetadataInput,
@@ -63,6 +66,18 @@ export interface LocalNoteEdit {
   contents: string
 }
 
+/** A form field authored in Form Design, pending until saved */
+export interface LocalFormField {
+  id: string
+  input: FormFieldInput
+}
+
+/** A blank page added in the session, pending until saved; `input.pageIndex` is its virtual original index */
+export interface LocalBlankPage {
+  id: string
+  input: BlankPageInput
+}
+
 export interface EditSnapshot {
   markups: LocalMarkup[]
   annotDeletes: LocalAnnotDelete[]
@@ -73,6 +88,9 @@ export interface EditSnapshot {
   imageEdits: LocalImageEdit[]
   stampCfg: StampConfig | null
   formEdits: Map<string, FormValueInput>
+  formFields: LocalFormField[]
+  formWidgetEdits: Map<string, FormWidgetEditInput>
+  blankPages: LocalBlankPage[]
   rotations: Map<number, number>
   deleted: Set<number>
   order: number[] | null
@@ -82,7 +100,15 @@ export interface EditSnapshot {
 /** The id-carrying pending edit lists a save sends; what the last save wrote is kept in the same shape */
 export type PendingLists = Pick<
   EditSnapshot,
-  'markups' | 'annotDeletes' | 'noteEdits' | 'drawings' | 'textEdits' | 'textInserts' | 'imageEdits'
+  | 'markups'
+  | 'annotDeletes'
+  | 'noteEdits'
+  | 'drawings'
+  | 'textEdits'
+  | 'textInserts'
+  | 'imageEdits'
+  | 'formFields'
+  | 'blankPages'
 >
 
 /** What a running save wrote, captured when the save starts. The post-save reload
@@ -102,6 +128,9 @@ export interface SavedSnapshot {
   imageEditIds: Set<string>
   stampCfg: StampConfig | null
   formEdits: Map<string, FormValueInput>
+  formFieldIds: Set<string>
+  formWidgetEdits: Map<string, FormWidgetEditInput>
+  blankPageIds: Set<string>
   rotations: Map<number, number>
   metadata: MetadataInput | null
   /** The edited bookmark tree this save wrote (same object the pending edit holds), or null */

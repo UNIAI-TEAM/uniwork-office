@@ -163,6 +163,43 @@ describe('uniworkSaveDecision (pure)', () => {
 })
 
 describe('pdf:save UniWork seam', () => {
+  it('persists authored form fields on an explicit bound save instead of taking the clean-save shortcut', async () => {
+    const path = await makePdf('form.pdf')
+    bound.add(path)
+    const wc = openView(path)
+    const result = await save(
+      wc,
+      request(path, {
+        origin: 'user',
+        formFields: [
+          { name: 'full_name', kind: 'text', pageIndex: 0, rect: [10, 20, 90, 40], value: 'Minh' },
+        ],
+      }),
+    )
+    expect(result.ok).toBe(true)
+    const form = (await PDFDocument.load(new Uint8Array(readFileSync(path)))).getForm()
+    expect(form.getTextField('full_name').getText()).toBe('Minh')
+    expect(hook).toHaveBeenCalledExactlyOnceWith(path)
+  })
+
+  it('keeps form authoring and blank pages behind the existing read-only save gate', async () => {
+    const path = await makePdf('readonly-form.pdf')
+    bound.add(path)
+    readOnly.add(path)
+    const wc = openView(path)
+    const before = readFileSync(path)
+    const result = await save(
+      wc,
+      request(path, {
+        origin: 'user',
+        blankPages: [{ pageIndex: 1, width: 100, height: 200 }],
+        formFields: [{ name: 'name', kind: 'text', pageIndex: 1, rect: [10, 20, 90, 40] }],
+      }),
+    )
+    expect(result.ok).toBe(false)
+    expect(readFileSync(path)).toEqual(before)
+    expect(hook).not.toHaveBeenCalled()
+  })
   it('fires the hook once after an explicit Save of a bound document', async () => {
     const path = await makePdf('doc.pdf')
     bound.add(path)
