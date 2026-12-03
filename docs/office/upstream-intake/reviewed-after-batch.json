@@ -1,6 +1,6 @@
 {
   "from_exclusive": "2b3f39634cb834aa6d12bc97548af7b62a990d49",
-  "through": "f1690808176dbf1ecd6b601325d6a7b159c96b64",
+  "through": "8f3030834e8363bcd59b6a94b1727f9b90c0a5d1",
   "evidence": "2026-12-02-delta.md",
   "commits": [
     {
@@ -22,6 +22,10 @@
     {
       "sha": "f1690808176dbf1ecd6b601325d6a7b159c96b64",
       "decision": "Port riêng vị trí thả tệp Word trên thanh tab, giữ quy tắc mở tệp của UniWork. Không áp sạch trong shell và tab-manager. Ngoài lô 358, chưa nhập."
+    },
+    {
+      "sha": "8f3030834e8363bcd59b6a94b1727f9b90c0a5d1",
+      "decision": "Tách riêng cải thiện tải XLSX lớn: lập chỉ mục dần, ưu tiên sheet đang xem và phụ thuộc công thức, giới hạn đọc trước. 63 tệp, không áp sạch trên main hoặc nhánh port. Ngoài lô 358, chưa nhập."
     }
   ]
 }

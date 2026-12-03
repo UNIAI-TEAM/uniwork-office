@@ -68,7 +68,7 @@ evidence("1daf3ead1","be7c63f6d","Đã kiểm thử số vòng bảo vệ bảng
 evidence("234c277fd","dafa124c1","Namespace implementation and regressions match upstream. Both DOCX writers use the helper; namespace tests passed.",complete=True)
 evidence("074dfcc85","6074d3035 0f0a1d3ca ac19c5411 c57dc1a2a","Ported and tested the Hancom import changes only; other modules in this SHA remain under review.")
 evidence("c0279ee88","1ca5e9adf ab429d0e4 aff3d20aa 4dc4b7b3f 2cd8d48e3 c8bfff60a","UniWork main merged the Word portions of the October snapshots in UNI-2516 (PORTED.md row 308). Keep the other modules open.")
-evidence("413443c45","1a0fcec97","The Word, font and print portions are recorded on main in PORTED.md row 309. Other modules still need reconciliation.")
+evidence("90b2e3976","1a0fcec97","Đã đối chiếu 276 đường dẫn. Word/phông/in, DOC và sửa OCR đã có; Sheets định dạng ký tự và Slides cuộn menu đã kiểm. Hỏi khi mở tệp cũ mặc định tắt; giữ cập nhật theo yêu cầu của UniWork. Slides không dùng xlsx-gateway. Các thay đổi câu chú thích và cách viết Unicode trong test không đổi hành vi.",complete=True)
 evidence("8ee9f440c","4b55db9ed","UniWork main already carries the Word portions (PORTED.md row 310) and some PDF changes (row 286). Other modules remain open.")
 evidence("0180702d7","58dfd0b5b","Non-cell worksheet metadata reader ported and exercised through native and WASM engines; the Word portions are on main (PORTED.md row 308). Other snapshot paths are open.")
 evidence("d370a8723","36a509e8f","Both archive writers use the portable flush helper. Native, WASM and Windows macro-enabled workbook save/reopen checks passed; the rest of this snapshot is not implied.")
