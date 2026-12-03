@@ -2886,6 +2886,7 @@ export function App() {
       preview?: boolean,
       groupId?: string,
     ) => {
+      if (isViewOnly() || uniworkRef.current.readOnly) return
       const updated = await window.slidesApi.editTransform({
         slideIndex: current,
         sourceId,
@@ -2905,6 +2906,41 @@ export function App() {
     },
     [current],
   )
+
+  const onTransformMulti = useCallback(
+    async (
+      items: Array<{
+        sourceId: string
+        groupId?: string
+        box: { x: number; y: number; w: number; h: number; rotationDeg: number }
+      }>,
+    ) => {
+      if (isViewOnly() || uniworkRef.current.readOnly) return
+      const updated = await window.slidesApi.editTransformMulti({
+        slideIndex: current,
+        fitWidthPx: FIT_WIDTH,
+        items: items.map(({ sourceId, groupId, box }) => ({
+          sourceId,
+          ...(groupId ? { groupId } : {}),
+          xPx: box.x,
+          yPx: box.y,
+          wPx: box.w,
+          hPx: box.h,
+          rotationDeg: box.rotationDeg,
+        })),
+      })
+      if (updated) {
+        setSlides((slides) => slides.map((slide, i) => (i === current ? updated : slide)))
+        setDirty(true)
+      }
+    },
+    [current],
+  )
+  const onTransformCancel = useCallback(async () => {
+    const updated = await window.slidesApi.cancelTransformPreview({ slideIndex: current })
+    if (updated) setSlides((slides) => slides.map((slide, i) => (i === current ? updated : slide)))
+    setDirty(await window.slidesApi.isDirty())
+  }, [current])
 
   // Yellow adjust-handle drag: throttled preview commits keep the geometry live,
   // the release commit is never dropped (edit-transform gesture undo semantics)
@@ -4419,7 +4455,9 @@ export function App() {
                               onOpenContextTab={openContextTab}
                               onContextMenu={onCanvasContextMenu}
                               onMarqueeSelect={setSelectedIds}
-                              onDuplicateTo={(id, dx, dy) => void duplicateSelected([id], dx, dy)}
+                              onDuplicateTo={(ids, dx, dy) => void duplicateSelected(ids, dx, dy)}
+                              onTransformMulti={onTransformMulti}
+                              onTransformCancel={onTransformCancel}
                               images={images}
                               zoom={zoom}
                               enteredGroupId={enteredGroupId}

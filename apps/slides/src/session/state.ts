@@ -31,9 +31,14 @@ export interface Session {
       edit committed while its write was streaming from one the write carried. */
   metaRev?: number
   /** Transform preview gesture in progress (the first preview already pushed an undo snapshot; later previews/final commit do not) */
-  transformPreview?: boolean
-  /** Saved redo stack while a transform preview gesture is in flight */
-  previewRedo?: HistorySnapshot[]
+  transformPreview?: {
+    clientId: number
+    target: string
+    before: HistorySnapshot
+    undo: HistorySnapshot[]
+    redo: HistorySnapshot[]
+    master?: { partPath: string; slide: Slide }
+  }
   /** The part currently edited in master view (exception to the fidelity rule: only that part is written back) */
   masterEdit?: { partPath: string; slide: Slide } | null
   /** A history-state notification is already queued for this session (coalesces per task) */
@@ -238,10 +243,68 @@ export function scheduleDeckBroadcast(session: Session): void {
 
 /** Call before an edit operation: push onto the undo stack and clear the redo stack. */
 export function pushHistory(session: Session): void {
+  // An intervening edit settles a live gesture; Escape must never undo somebody else's edit.
+  session.transformPreview = undefined
   session.undoStack.push(takeSnapshot(session))
   trimHistory(session.undoStack)
   session.redoStack = []
   scheduleHistoryNotify(session)
+}
+
+/** One pointer gesture owns one history step, including rollback at the undo limit. */
+export function withTransformHistory<T extends { applied: boolean }>(
+  session: Session,
+  clientId: number,
+  target: string,
+  preview: boolean | undefined,
+  edit: () => T,
+): T {
+  let origin = session.transformPreview
+  const continuing = origin?.clientId === clientId && origin.target === target
+  if (!continuing) {
+    const undo = [...session.undoStack],
+      redo = session.redoStack
+    pushHistory(session)
+    origin = {
+      clientId,
+      target,
+      undo,
+      redo,
+      before: session.undoStack.at(-1)!,
+      ...(session.masterEdit ? { master: structuredClone(session.masterEdit) } : {}),
+    }
+  }
+  session.transformPreview = origin
+  const failed = () => {
+    if (!continuing) {
+      session.undoStack = origin!.undo
+      session.redoStack = origin!.redo
+      session.transformPreview = undefined
+      scheduleHistoryNotify(session)
+    }
+  }
+  try {
+    const result = edit()
+    if (!result.applied) failed()
+    else if (!preview) session.transformPreview = undefined
+    return result
+  } catch (error) {
+    failed()
+    throw error
+  }
+}
+
+/** Only the gesture's owner can restore it, and only until another edit or history jump. */
+export function cancelTransformPreview(session: Session, clientId: number, scope: string): boolean {
+  const origin = session.transformPreview
+  if (!origin || origin.clientId !== clientId || !origin.target.startsWith(scope)) return false
+  restoreSnapshot(session, origin.before)
+  if (origin.master) session.masterEdit = structuredClone(origin.master)
+  session.undoStack = origin.undo
+  session.redoStack = origin.redo
+  scheduleHistoryNotify(session)
+  scheduleDeckBroadcast(session)
+  return true
 }
 
 /** Begin a nestable transaction. Individual edit handlers keep their normal rollback behavior. */
@@ -314,6 +377,7 @@ export function restoreAiSnapshot(session: Session, id: number): boolean {
 }
 
 export function restoreSnapshot(session: Session, snap: HistorySnapshot): void {
+  session.transformPreview = undefined
   // Clone: the live deck mutates elements in place, so handing a snapshot's own
   // arrays over would let later edits rewrite history still referenced by the
   // other stack (undo → edit → redo would replay mutated state).

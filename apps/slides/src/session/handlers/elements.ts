@@ -24,7 +24,13 @@ import type { Paragraph } from '@genoffice/pptx-engine'
 import { gradientFillTo, gradientPathKind, gradientStops } from '../fill'
 import type { HandlerContext } from '../host-io'
 import { rebuildSlide } from '../render'
-import { pushHistory, sessions, type Session } from '../state'
+import {
+  cancelTransformPreview,
+  pushHistory,
+  sessions,
+  withTransformHistory,
+  type Session,
+} from '../state'
 import { journaledTxn, sessionTxn } from '../txn'
 
 // px→EMU (inverting the viewport scale) for one setTransform. In-group editing: the
@@ -124,34 +130,24 @@ export const elementHandlers = {
     if (runTxn(session.opened, { dryRun: true, ops: [payload] }).failures?.length) return null
     // Undo semantics for preview gestures: one whole drag = one undo step.
     // The first preview pushes a pre-gesture snapshot; later previews and the final commit do not.
-    let pushed = false
-    if (op.preview) {
-      if (!session.transformPreview) {
-        pushHistory(session)
-        pushed = true
-        session.transformPreview = true
-      }
-    } else if (session.transformPreview) {
-      session.transformPreview = false
-    } else {
-      pushHistory(session)
-      pushed = true
-    }
-    // Journal only the settled commit: preview frames would flood the ring with
-    // intermediate boxes (undo coalesces the gesture the same way via transformPreview).
-    const r = op.preview
-      ? runTxn(session.opened, { ops: [payload] })
-      : journaledTxn(session, 'edit', { ops: [payload] })
-    if (!r.applied) {
-      // Apply-time failure (e.g. a group-child slice that validation cannot see):
-      // unwind everything this call did, including the preview flag it set — a stuck
-      // flag would make later frames skip pushHistory and cost the commit its undo step.
-      if (pushed) {
-        session.undoStack.pop()
-        if (op.preview) session.transformPreview = false
-      }
-      return null
-    }
+    const r = withTransformHistory(
+      session,
+      ctx.clientId,
+      `slide:${op.slideIndex}:transform:${op.groupId ?? ''}:${op.sourceId}`,
+      op.preview,
+      () =>
+        op.preview
+          ? runTxn(session.opened, { ops: [payload] })
+          : journaledTxn(session, 'edit', { ops: [payload] }),
+    )
+    if (!r.applied) return null
+    return rebuildSlide(session, op.slideIndex)
+  },
+
+  'slides:cancel-transform-preview': (ctx: HandlerContext, op: { slideIndex: number }) => {
+    const session = sessions.get(ctx.clientId)
+    if (!session || !Number.isInteger(op?.slideIndex) || session.masterEdit) return null
+    if (!cancelTransformPreview(session, ctx.clientId, `slide:${op.slideIndex}:`)) return null
     return rebuildSlide(session, op.slideIndex)
   },
 
@@ -354,27 +350,14 @@ export const elementHandlers = {
     if (runTxn(session.opened, { dryRun: true, ops: [payload] }).failures?.length) return null
     // Gesture undo semantics: one whole drag = one undo step. The first preview
     // pushes a pre-gesture snapshot; later previews and the final commit do not.
-    let pushed = false
-    if (op.preview) {
-      if (!session.transformPreview) {
-        pushHistory(session)
-        session.transformPreview = true
-        pushed = true
-      }
-    } else if (session.transformPreview) {
-      session.transformPreview = false
-    } else {
-      pushHistory(session)
-      pushed = true
-    }
-    const r = journaledTxn(session, 'edit', { ops: [payload] })
-    if (!r.applied) {
-      if (pushed) {
-        session.undoStack.pop()
-        if (op.preview) session.transformPreview = false
-      }
-      return null
-    }
+    const r = withTransformHistory(
+      session,
+      ctx.clientId,
+      `slide:${op.slideIndex}:adjust:${op.groupId ?? ''}:${op.sourceId}`,
+      op.preview,
+      () => journaledTxn(session, 'edit', { ops: [payload] }),
+    )
+    if (!r.applied) return null
     return rebuildSlide(session, op.slideIndex)
   },
 
@@ -505,27 +488,14 @@ export const elementHandlers = {
       ...(op.groupId ? { group: op.groupId } : {}),
     }
     if (runTxn(session.opened, { dryRun: true, ops: [payload] }).failures?.length) return null
-    let pushed = false
-    if (op.preview) {
-      if (!session.transformPreview) {
-        pushHistory(session)
-        session.transformPreview = true
-        pushed = true
-      }
-    } else if (session.transformPreview) {
-      session.transformPreview = false
-    } else {
-      pushHistory(session)
-      pushed = true
-    }
-    const r = journaledTxn(session, 'edit', { ops: [payload] })
-    if (!r.applied) {
-      if (pushed) {
-        session.undoStack.pop()
-        if (op.preview) session.transformPreview = false
-      }
-      return null
-    }
+    const r = withTransformHistory(
+      session,
+      ctx.clientId,
+      `slide:${op.slideIndex}:geometry:${op.groupId ?? ''}:${op.sourceId}`,
+      op.preview,
+      () => journaledTxn(session, 'edit', { ops: [payload] }),
+    )
+    if (!r.applied) return null
     return rebuildSlide(session, op.slideIndex)
   },
 }

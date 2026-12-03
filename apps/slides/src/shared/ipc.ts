@@ -1501,6 +1501,8 @@ export interface SlidesApi {
   /** Current slide size (EMU) */
   getSlideSize: () => Promise<{ cx: number; cy: number } | null>
   editTransform: (op: EditTransformOp) => Promise<RenderSlide | null>
+  /** Roll back the caller's active preview without consuming undo or redo history. */
+  cancelTransformPreview: (op: { slideIndex: number }) => Promise<RenderSlide | null>
   /** Multi-selection nudge/rotate: every item commits like editTransform, all in one undo step */
   editTransformMulti: (op: EditTransformMultiOp) => Promise<RenderSlide | null>
   /** Connector endpoint drag: reposition ends and attach/detach shape anchors (stCxn/endCxn) */
@@ -1966,6 +1968,7 @@ export interface SlidesApi {
   masterClose: () => Promise<RenderSlide[] | null>
   masterEditText: (op: MasterEditTextOp) => Promise<RenderSlide | null>
   masterEditTransform: (op: MasterEditTransformOp) => Promise<RenderSlide | null>
+  masterCancelTransformPreview: () => Promise<RenderSlide | null>
   masterEditFill: (op: MasterEditFillOp) => Promise<RenderSlide | null>
   masterEditStroke: (op: MasterEditStrokeOp) => Promise<RenderSlide | null>
   masterDeleteElement: (op: MasterDeleteElementOp) => Promise<RenderSlide | null>

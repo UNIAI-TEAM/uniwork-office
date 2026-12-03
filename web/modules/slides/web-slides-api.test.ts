@@ -182,6 +182,43 @@ describe('slidesApi contract', () => {
 })
 
 describe('open', () => {
+  it('preview cancellation uses the shared engine and preserves undo/redo in the editable web frame', async () => {
+    const { api, mock } = await setup()
+    await api.consumePendingOpen(FIT)
+    const original = (await api.getRenderSlides())![0]!
+    const node = original.nodes.find((n) => !n.decoration)!
+    const op = {
+      slideIndex: 0,
+      sourceId: node.sourceId,
+      fitWidthPx: FIT,
+      xPx: node.box.x,
+      yPx: node.box.y,
+      wPx: node.box.w + 40,
+      hPx: node.box.h,
+      rotationDeg: node.box.rotationDeg,
+    }
+    await api.editTransform(op)
+    await api.undo()
+    await api.editTransform({ ...op, wPx: node.box.w + 80, preview: true })
+    const restored = await api.cancelTransformPreview({ slideIndex: 0 })
+    expect(restored).toEqual(original)
+    expect(await api.isDirty()).toBe(false)
+    expect(
+      (await api.redo())![0]!.nodes.find((n) => n.sourceId === node.sourceId)!.box.w,
+    ).toBeCloseTo(node.box.w + 40)
+    expect(mock.calls.some((c) => c.type === 'api.save' || c.type === 'api.saveAs')).toBe(false)
+  })
+
+  it('preview cancellation remains unavailable through a read-only web host', async () => {
+    const { api } = await setup({ capabilities: { ...SLIDES_WEB_CAPABILITIES, save: false } })
+    await api.consumePendingOpen(FIT)
+    const original = await api.getRenderSlides()
+    expect(await api.cancelTransformPreview({ slideIndex: 0 })).toBeNull()
+    expect(await api.masterCancelTransformPreview()).toBeNull()
+    expect(await api.getRenderSlides()).toEqual(original)
+    expect(await api.isDirty()).toBe(false)
+  })
+
   it('opens init.documentId through api.open at boot and reports title / clean state', async () => {
     const { mock, api } = await setup()
     const opened = (await api.consumePendingOpen(FIT))!
