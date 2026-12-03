@@ -104,6 +104,7 @@ import {
   isRealNum,
   IUndoRedoService,
   IUniverInstanceService,
+  IContextService,
   LocaleType,
   mergeLocales,
   RANGE_TYPE,
@@ -443,6 +444,8 @@ import { installMultiRowAutofit } from './autofit-multi-row'
 import { registerExcelJumpNav } from './excel-jump-nav'
 import { registerEditorWordJump } from './editor-word-jump'
 import { registerExcelShortcuts } from './excel-shortcuts'
+import { isModalOpen } from './global-shortcuts'
+import { isGridKeyTarget } from './clear-selection-keyboard'
 import { InsertDeleteCellsDialog } from './InsertDeleteCellsDialog'
 import { runCellsChoice } from './insert-delete-cells'
 import type { CellsMode } from './insert-delete-cells'
@@ -4918,8 +4921,7 @@ export function App({
     }
   }
 
-  /// QAT Redo: workbook history via Univer, same path as the app menu's ⇧⌘Z
-  /// (the demo adapter has no redo, matching the menu's behavior).
+  /// QAT and Shift+Ctrl+Z redo workbook history without repeating the last action.
   function handleRedo(): void {
     void univerRef.current?.univerAPI.redo()
   }
@@ -5581,6 +5583,10 @@ export function App({
             activeWorkbookId: univerRef.current?.univerAPI.getActiveWorkbook()?.getId() ?? null,
             activeUComp: active?.dataset?.uComp ?? null,
             docHasFocus: document.hasFocus(),
+            sheetFocused: injector?.get(IContextService).getContextValue('FOCUSING_SHEET'),
+            editorFocused: injector?.get(IContextService).getContextValue('FOCUSING_UNIVER_EDITOR'),
+            editorActivated: injector?.get(IContextService).getContextValue('EDITOR_ACTIVATED'),
+            drawingFocused: injector?.get(IContextService).getContextValue('FOCUSING_COMMON_DRAWINGS'),
           }
         },
       }
@@ -5932,12 +5938,19 @@ export function App({
       // The shell's own text fields (AI prompt, dialog inputs) keep native
       // text undo; everywhere else ⌘Z means workbook history.
       const active = document.activeElement
-      if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+      if (
+        active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement ||
+        (active instanceof HTMLElement && active.isContentEditable && !isGridKeyTarget(active)) ||
+        isCellEditing()
+      ) {
         document.execCommand(action)
+      } else if (isModalOpen()) {
+        return
       } else if (action === 'undo') {
         void univerRef.current?.univerAPI.undo()
       } else {
-        void univerRef.current?.univerAPI.redo()
+        // The native menu owns Ctrl+Y / Cmd+Y; QAT and Shift+Ctrl+Z stay plain Redo.
+        ribbonCommandRef.current('redo-or-repeat')
       }
     } else if (action === 'save-in-place') {
       void handleSave('save', false, undefined, true)

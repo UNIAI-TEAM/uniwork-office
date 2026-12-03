@@ -8,10 +8,12 @@ import {
   BaselineOffset,
   BooleanNumber,
   BorderStyleTypes,
+  CellValueType,
   EDITOR_ACTIVATED,
   FOCUSING_EDITOR_INPUT_FORMULA,
   FOCUSING_EDITOR_STANDALONE,
   IContextService,
+  IUndoRedoService,
   WrapStrategy,
   type ICellData,
   type IStyleData,
@@ -265,6 +267,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     void runtime.univerAPI[command]()
     return
   }
+  if (command === 'redo-or-repeat') {
+    const undoRedo = runtime.univer.__getInjector().get(IUndoRedoService)
+    if (undoRedo.pitchTopRedoElement()) void runtime.univerAPI.redo()
+    else void runtime.univerAPI.executeCommand('sheet.command.repeat-last-action')
+    return
+  }
   if (command.startsWith('error:')) {
     ctx.setMessage(command.slice('error:'.length))
     return
@@ -399,6 +407,22 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
   // Read-only-safe commands work on imported workbooks too.
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
   switch (command) {
+    case 'scroll-to-active': {
+      const active = worksheet?.getSelection()?.getCurrentCell()
+      if (worksheet && active) worksheet.scrollToCell(active.actualRow, active.actualColumn)
+      return
+    }
+    case 'dv-dropdown-open': {
+      const workbook = runtime.univerAPI.getActiveWorkbook()
+      const active = worksheet?.getSelection()?.getCurrentCell()
+      if (workbook && worksheet && active) {
+        void runtime.univerAPI.executeCommand('sheet.operation.show-data-validation-dropdown', {
+          unitId: workbook.getId(), subUnitId: worksheet.getSheetId(),
+          row: active.actualRow, column: active.actualColumn,
+        })
+      }
+      return
+    }
     case 'find':
       void runtime.univerAPI.executeCommand('ui.operation.open-find-dialog')
       return
@@ -1934,6 +1958,35 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           const dayShift = ctx.lazyWorkbookRef.current?.file.date1904 === true ? 1462 : 0
           cell.setValue(Math.floor(serial) - dayShift)
           cell.setNumberFormat('yyyy/m/d')
+        }
+        return
+      }
+      case 'copy-above': {
+        if (!worksheet) return
+        const active = worksheet.getSelection()?.getCurrentCell()
+        const row = active?.actualRow ?? range.getRow()
+        const column = active?.actualColumn ?? range.getColumn()
+        if (row <= 0) return
+        const above = worksheet.getRange(row - 1, column).getCellData()
+        const target = worksheet.getRange(row, column)
+        if (argument === 'formula' && typeof above?.f === 'string' && above.f.length > 0) {
+          target.setValue({ f: above.f })
+        } else if (above?.v !== undefined && above.v !== null) {
+          // Keep cached values literal: the scalar facade overload parses strings
+          // beginning with '=' as formulas and can coerce numeric-looking text.
+          target.setValue({
+            v: above.v,
+            t:
+              above.t ??
+              (typeof above.v === 'string'
+                ? CellValueType.STRING
+                : typeof above.v === 'boolean'
+                  ? CellValueType.BOOLEAN
+                  : CellValueType.NUMBER),
+            f: null,
+            si: null,
+            p: null,
+          })
         }
         return
       }

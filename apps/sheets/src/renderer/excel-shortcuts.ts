@@ -41,6 +41,7 @@ import type { IAccessor, ICommand, IRange, Worksheet } from '@univerjs/core'
 import { IShortcutService, KeyCode, MetaKeys } from '@univerjs/ui'
 import type { IShortcutItem } from '@univerjs/ui'
 import {
+  ScrollToCellOperation,
   SelectionMoveType,
   SetColHiddenCommand,
   SetRowHiddenCommand,
@@ -51,12 +52,16 @@ import {
   SheetCopyDownCommand,
   SheetCopyRightCommand,
   SheetsSelectionsService,
+  alignToMergedCellsBorders,
   getCellAtRowCol,
   getSheetCommandTarget,
 } from '@univerjs/sheets'
 import {
   SelectAllCommand,
   SetCellEditVisibleOperation,
+  SetRangeBoldCommand,
+  SetRangeItalicCommand,
+  SetRangeUnderlineCommand,
   whenSheetEditorActivated,
   whenSheetEditorFocused,
 } from '@univerjs/sheets-ui'
@@ -76,6 +81,7 @@ import { sheetsShortcut } from '../shared/sheets-shortcuts'
 import type { UniverRuntime } from './univer-state'
 import { requestCellsAction } from './insert-delete-cells'
 import type { CellsMode } from './insert-delete-cells'
+import { isModalOpen } from './global-shortcuts'
 import {
   chordToUniverBinding,
   guardUniverDispatch,
@@ -85,7 +91,6 @@ import {
 } from './sheets-keymap'
 
 // browser keycodes Univer's KeyCode enum doesn't name
-const KEY_HOME = 36
 const KEY_NUMPAD_ADD = 107
 const KEY_NUMPAD_SUBTRACT = 109
 
@@ -103,6 +108,7 @@ const INSERT_CELLS_ID = 'genoffice.command.insert-cells'
 const DELETE_CELLS_ID = 'genoffice.command.delete-cells'
 const EXTEND_TO_SHEET_HOME_ID = 'genoffice.command.extend-selection-sheet-home'
 const EXTEND_TO_SHEET_END_ID = 'genoffice.command.extend-selection-sheet-end'
+const EXTEND_TO_ROW_HOME_ID = 'genoffice.command.extend-selection-row-home'
 const RUN_APP_COMMAND_ID = 'genoffice.command.run-app-command'
 const RELEASED_SHORTCUT_ID = 'genoffice.command.released-shortcut'
 
@@ -163,6 +169,40 @@ interface TableShortcut {
   readonly chords?: (chord: ParsedChord) => boolean
   /** chords Univer itself already binds to this command (its own item stays) */
   readonly univerOwns?: Readonly<Record<ShortcutPlatform, readonly Chord[]>>
+  /** The desktop menu owns the first chord; the web frame needs a renderer binding. */
+  readonly menuOwnsPrimary?: boolean
+}
+
+type SelectionCorner = { row: number | null; column: number | null }
+
+/** Shift+Home changes only the horizontal span, including after a region selection. */
+export function extendedRange(
+  range: IRange,
+  anchor: { row: number; column: number },
+  corner: SelectionCorner,
+): IRange {
+  return {
+    startRow: corner.row === null ? range.startRow : Math.min(anchor.row, corner.row),
+    endRow: corner.row === null ? range.endRow : Math.max(anchor.row, corner.row),
+    startColumn:
+      corner.column === null ? range.startColumn : Math.min(anchor.column, corner.column),
+    endColumn: corner.column === null ? range.endColumn : Math.max(anchor.column, corner.column),
+    rangeType: RANGE_TYPE.NORMAL,
+  }
+}
+
+/** Reveal the moving edge after merge alignment; leave an untouched axis at its anchor. */
+export function farCorner(
+  range: IRange,
+  anchor: { row: number; column: number },
+  corner: SelectionCorner,
+): { row: number; column: number } {
+  const far = (lo: number, hi: number, at: number, to: number | null): number =>
+    to === null ? at : to < at ? lo : hi
+  return {
+    row: far(range.startRow, range.endRow, anchor.row, corner.row),
+    column: far(range.startColumn, range.endColumn, anchor.column, corner.column),
+  }
 }
 
 /**
@@ -402,7 +442,7 @@ export function registerExcelShortcuts(
   // Ctrl+Home / Ctrl+End target, the active cell staying where it is
   const extendSelectionTo = (
     accessor: IAccessor,
-    to: (worksheet: Worksheet) => { row: number; column: number },
+    to: (worksheet: Worksheet) => SelectionCorner,
   ): Promise<boolean> => {
     const target = getSheetCommandTarget(accessor.get(IUniverInstanceService))
     if (!target) return Promise.resolve(false)
@@ -410,27 +450,51 @@ export function registerExcelShortcuts(
     if (!selection) return Promise.resolve(false)
     const { workbook, worksheet } = target
     const { range, primary } = selection
-    const anchorRow = primary?.actualRow ?? range.startRow
-    const anchorColumn = primary?.actualColumn ?? range.startColumn
+    const anchor = {
+      row: primary?.actualRow ?? range.startRow,
+      column: primary?.actualColumn ?? range.startColumn,
+    }
     const dest = to(worksheet)
-    return accessor.get(ICommandService).executeCommand(SetSelectionsOperation.id, {
-      unitId: workbook.getUnitId(),
-      subUnitId: worksheet.getSheetId(),
-      selections: [
-        {
-          range: {
-            startRow: Math.min(anchorRow, dest.row),
-            endRow: Math.max(anchorRow, dest.row),
-            startColumn: Math.min(anchorColumn, dest.column),
-            endColumn: Math.max(anchorColumn, dest.column),
-            rangeType: RANGE_TYPE.NORMAL,
+    const next = alignToMergedCellsBorders(extendedRange(range, anchor, dest), worksheet, true)
+    const reveal = farCorner(next, anchor, dest)
+    const commands = accessor.get(ICommandService)
+    return commands
+      .executeCommand(SetSelectionsOperation.id, {
+        unitId: workbook.getUnitId(),
+        subUnitId: worksheet.getSheetId(),
+        selections: [
+          {
+            range: next,
+            primary,
           },
-          primary,
-        },
-      ],
-      type: SelectionMoveType.MOVE_END,
-      reveal: true,
-    })
+        ],
+        type: SelectionMoveType.MOVE_END,
+        reveal: false,
+      })
+      .then((applied) => {
+        if (applied)
+          commands.syncExecuteCommand(ScrollToCellOperation.id, {
+            unitId: workbook.getUnitId(),
+            range: {
+              startRow: reveal.row,
+              endRow: reveal.row,
+              startColumn: reveal.column,
+              endColumn: reveal.column,
+              rangeType: RANGE_TYPE.NORMAL,
+            },
+          })
+        return applied
+      })
+  }
+
+  const extendToRowHome: ICommand = {
+    id: EXTEND_TO_ROW_HOME_ID,
+    type: CommandType.COMMAND,
+    handler: (accessor) =>
+      extendSelectionTo(accessor, (worksheet) => ({
+        row: null,
+        column: unfrozenOrigin(worksheet).column,
+      })),
   }
 
   const extendToSheetHome: ICommand = {
@@ -476,22 +540,56 @@ export function registerExcelShortcuts(
     deleteCells,
     extendToSheetHome,
     extendToSheetEnd,
+    extendToRowHome,
     runAppCommand,
     releasedShortcut,
   ]) {
     commandService.registerCommand(command)
   }
 
-  guardUniverDispatch(shortcutService, keys.platform)
+  // A skipped custom binding must not fall through to Univer's default redo
+  // or navigation behind an app dialog. Native field editing still receives the event.
+  guardUniverDispatch(shortcutService, keys.platform, () => isModalOpen())
 
   const first = (row: string) => (chord: ParsedChord) => !isSecondSubAction(row, chord)
   const second = (row: string) => (chord: ParsedChord) => isSecondSubAction(row, chord)
-  const sheetFocused = { preconditions: whenSheetEditorFocused }
+  const sheetFocused = {
+    preconditions: (context: IContextService) => !isModalOpen() && whenSheetEditorFocused(context),
+  }
   // Excel semantics outrank Univer's own items on these keys: Ctrl+9 / Ctrl+Shift+0
   // are header-selection-only hides upstream, Ctrl+0 / Ctrl+- / Cmd+= zoom
-  const overrides = { preconditions: whenSheetEditorFocused, priority: 100 }
+  const overrides = { ...sheetFocused, priority: 100 }
 
   const tableShortcuts: readonly TableShortcut[] = [
+    {
+      row: 'sheets-08',
+      item: {
+        id: RUN_APP_COMMAND_ID,
+        ...overrides,
+        staticParameters: { command: 'redo-or-repeat' },
+      },
+      chords: (chord) => chord.key === 'Y',
+      menuOwnsPrimary: true,
+    },
+    {
+      row: 'sheets-36',
+      item: { id: SELECT_ROW_HOME_ID, ...sheetFocused },
+      chords: (chord) => !chord.shift,
+    },
+    {
+      row: 'sheets-36',
+      item: { id: EXTEND_TO_ROW_HOME_ID, ...sheetFocused },
+      chords: (chord) => chord.shift,
+    },
+    ...[
+      ['sheets-63', SetRangeBoldCommand.id],
+      ['sheets-64', SetRangeItalicCommand.id],
+      ['sheets-65', SetRangeUnderlineCommand.id],
+    ].map(([row, id]): TableShortcut => ({
+      row: row!,
+      item: { id: id!, ...overrides },
+      chords: (chord) => /^[234]$/.test(chord.key),
+    })),
     {
       row: 'sheets-39',
       item: { id: ACTIVATE_ADJACENT_SHEET_ID, ...sheetFocused, staticParameters: { step: 1 } },
@@ -618,11 +716,9 @@ export function registerExcelShortcuts(
     }
   }
 
-  // Keys the table cannot hold: a bare Home (sheets-36; the table's chord check
-  // reads modified keys and F-keys only) and the numeric keypad's + / - next
+  // The numeric keypad's + / - next
   // to Ctrl+Shift+= / Ctrl+- (sheets-19, sheets-20; chords name main-row keys)
   const items: IShortcutItem[] = [
-    { id: SELECT_ROW_HOME_ID, binding: KEY_HOME, ...sheetFocused },
     { id: INSERT_CELLS_ID, binding: KEY_NUMPAD_ADD | MetaKeys.CTRL_COMMAND, ...overrides },
     { id: DELETE_CELLS_ID, binding: KEY_NUMPAD_SUBTRACT | MetaKeys.CTRL_COMMAND, ...overrides },
   ]
@@ -634,6 +730,12 @@ function tableShortcutItems(entry: TableShortcut, keys: SheetsKeyTarget): IShort
   const owned = entry.univerOwns?.[keys.platform] ?? []
   const items: IShortcutItem[] = []
   for (const chord of chordsFor(sheetsShortcut(entry.row), keys.platform, keys.surface)) {
+    if (
+      entry.menuOwnsPrimary &&
+      keys.surface === 'desktop' &&
+      chord === sheetsShortcut(entry.row)[keys.platform][0]
+    )
+      continue
     const parsed = parseChord(chord)
     if (!parsed || owned.includes(chord) || (entry.chords && !entry.chords(parsed))) continue
     const binding = chordToUniverBinding(chord, keys.platform)
@@ -664,13 +766,13 @@ export const _shortcutInternals = {
   UNHIDE_SELECTED_ROWS_ID,
   HIDE_SELECTED_COLS_ID,
   UNHIDE_SELECTED_COLS_ID,
-  KEY_HOME,
   KEY_NUMPAD_ADD,
   KEY_NUMPAD_SUBTRACT,
   INSERT_CELLS_ID,
   DELETE_CELLS_ID,
   EXTEND_TO_SHEET_HOME_ID,
   EXTEND_TO_SHEET_END_ID,
+  EXTEND_TO_ROW_HOME_ID,
   RUN_APP_COMMAND_ID,
   RELEASED_SHORTCUT_ID,
   unfrozenOrigin,

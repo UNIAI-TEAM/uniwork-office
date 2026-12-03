@@ -228,8 +228,9 @@ interface DispatchingShortcutService {
 export function guardUniverDispatch(
   shortcutService: DispatchingShortcutService,
   platform: ShortcutPlatform,
+  blocked: () => boolean = () => false,
 ): void {
   const dispatch = shortcutService.dispatch.bind(shortcutService)
   shortcutService.dispatch = (event) =>
-    blocksUniverShortcut(event, platform) ? undefined : dispatch(event)
+    blocked() || blocksUniverShortcut(event, platform) ? undefined : dispatch(event)
 }

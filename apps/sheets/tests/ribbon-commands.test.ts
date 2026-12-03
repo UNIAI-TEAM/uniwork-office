@@ -1,12 +1,99 @@
 import { describe, expect, it } from 'vitest'
 
-import { EDITOR_ACTIVATED, HorizontalAlign } from '@univerjs/core'
+import { CellValueType, EDITOR_ACTIVATED, HorizontalAlign, covertCellValue } from '@univerjs/core'
 
 import {
   handleRibbonCommand,
   parseStyleCommand,
   type RibbonCommandContext,
 } from '../src/renderer/ribbon-actions'
+
+describe('redo-or-repeat', () => {
+  it('redoes before considering repeat and keeps plain redo independent of the repeat stack', () => {
+    for (const hasRedo of [true, false]) {
+      const calls: string[] = []
+      const runtime = {
+        univer: {
+          __getInjector: () => ({
+            get: () => ({ pitchTopRedoElement: () => (hasRedo ? {} : null) }),
+          }),
+        },
+        univerAPI: {
+          redo: () => {
+            calls.push('redo')
+          },
+          executeCommand: (id: string) => {
+            calls.push(id)
+          },
+        },
+      }
+      const ctx = { univerRef: { current: runtime } } as unknown as RibbonCommandContext
+      handleRibbonCommand(ctx, 'redo-or-repeat')
+      expect(calls).toEqual([hasRedo ? 'redo' : 'sheet.command.repeat-last-action'])
+      calls.length = 0
+      handleRibbonCommand(ctx, 'redo')
+      expect(calls).toEqual(['redo'])
+    }
+  })
+})
+
+describe('copy-above uses the active cell and guarded facade writes', () => {
+  it('copies formulas verbatim and preserves literal cached values', () => {
+    const literal = (v: string | number | boolean, t: CellValueType) => ({
+      v,
+      t,
+      f: null,
+      si: null,
+      p: null,
+    })
+    for (const [source, command, expected] of [
+      [{ f: '=SUM(A1:B2)', v: 3 }, 'copy-above:formula', { f: '=SUM(A1:B2)' }],
+      [{ f: '=1-1', v: 0 }, 'copy-above:value', literal(0, CellValueType.NUMBER)],
+      [{ v: false }, 'copy-above:value', literal(false, CellValueType.BOOLEAN)],
+      [
+        { v: '=Status', t: CellValueType.STRING },
+        'copy-above:value',
+        literal('=Status', CellValueType.STRING),
+      ],
+      [{ v: '00123' }, 'copy-above:formula', literal('00123', CellValueType.STRING)],
+      [{ v: '' }, 'copy-above:value', literal('', CellValueType.STRING)],
+    ] as const) {
+      const writes: unknown[] = []
+      const sheet = {
+        getSelection: () => ({ getCurrentCell: () => ({ actualRow: 3, actualColumn: 2 }) }),
+        getRange: (row: number, column: number) => {
+          expect(column).toBe(2)
+          return {
+            getCellData: () => {
+              expect(row).toBe(2)
+              return source
+            },
+            setValue: (value: unknown) => {
+              expect(row).toBe(3)
+              writes.push(covertCellValue(value as Parameters<typeof covertCellValue>[0]))
+            },
+          }
+        },
+      }
+      const range = { getRow: () => 0, getColumn: () => 0, getCellStyleData: () => ({}) }
+      const ctx = {
+        univerRef: {
+          current: {
+            univerAPI: {
+              getActiveWorkbook: () => ({
+                getActiveSheet: () => sheet,
+                getActiveRange: () => range,
+              }),
+            },
+          },
+        },
+        setMessage: () => {},
+      } as unknown as RibbonCommandContext
+      handleRibbonCommand(ctx, command)
+      expect(writes).toEqual([expected])
+    }
+  })
+})
 
 describe('parseStyleCommand', () => {
   it('splits plain name:argument commands', () => {

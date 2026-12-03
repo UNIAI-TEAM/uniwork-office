@@ -27,7 +27,9 @@ import { isSecondSubAction, matchedChord } from './sheets-keymap'
 
 export const MODAL_MASK_SELECTOR = '.dialog-backdrop'
 
-export function isModalOpen(root: Pick<Document, 'querySelector'> | null = document): boolean {
+export function isModalOpen(
+  root: Pick<Document, 'querySelector'> | null = typeof document === 'undefined' ? null : document,
+): boolean {
   if (!root) return false
   return root.querySelector(MODAL_MASK_SELECTOR) !== null
 }
@@ -76,7 +78,20 @@ const bySubAction =
 
 const BINDINGS: readonly Binding[] = [
   { id: 'sheets-04', gate: 'always', menu: true, action: { kind: 'menu', action: 'save-as' } },
-  { id: 'sheets-08', gate: 'sheet', menu: true, action: { kind: 'menu', action: 'redo' } },
+  {
+    id: 'sheets-08',
+    gate: 'sheet',
+    menu: true,
+    action: (chord) =>
+      chord.key === 'Y' ? command('redo-or-repeat') : { kind: 'menu', action: 'redo' },
+  },
+  {
+    id: 'sheets-57',
+    gate: 'sheet',
+    action: (chord) => command(chord.shift ? 'copy-above:value' : 'copy-above:formula'),
+  },
+  { id: 'sheets-98', gate: 'sheet', action: command('scroll-to-active') },
+  { id: 'sheets-99', gate: 'sheet', action: command('dv-dropdown-open') },
   { id: 'sheets-61', gate: 'grid', action: { kind: 'dialog', dialog: 'formatCells' } },
   { id: 'sheets-62', gate: 'grid', action: { kind: 'dialog', dialog: 'formatCells', tab: 'Font' } },
   { id: 'sheets-42', gate: 'grid', action: { kind: 'dialog', dialog: 'goTo' } },
