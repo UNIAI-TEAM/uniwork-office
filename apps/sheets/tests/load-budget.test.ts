@@ -6,7 +6,28 @@ import {
   FULL_LOAD_MAX_GRID_CELLS,
   FULL_LOAD_MAX_STORED_CELLS,
 } from '../src/renderer/app-constants'
-import { fitsFullLoad, opensInFormulaMode, workbookCellCounts } from '../src/renderer/load-budget'
+import {
+  autoFullLoadsAtOpen,
+  fitsFullLoad,
+  opensInFormulaMode,
+  workbookCellCounts,
+} from '../src/renderer/load-budget'
+
+describe('background full load', () => {
+  it('loads a modest streamed workbook but leaves a costly styled or sparse one on demand', () => {
+    const modest = { rowCount: 1_200, columnCount: 105, storedCellCount: 126_000 }
+    expect(opensInFormulaMode(workbookCellCounts([modest]))).toBe(false)
+    for (const [sheet, automatic] of [
+      [modest, true],
+      [{ rowCount: 10_000, columnCount: 100, storedCellCount: 500_001 }, false],
+      [{ ...modest, rowCount: 100_000, valueRowCount: 1_200, valueColumnCount: 105 }, false],
+    ] as const) {
+      const counts = workbookCellCounts([sheet])
+      expect(fitsFullLoad(counts)).toBe(true)
+      expect(autoFullLoadsAtOpen(counts, [sheet])).toBe(automatic)
+    }
+  })
+})
 
 describe('workbookCellCounts', () => {
   it('sums the bounding box and the stored count separately', () => {

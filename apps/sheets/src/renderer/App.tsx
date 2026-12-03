@@ -190,7 +190,7 @@ import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-r
 import { statesOnScreen } from './redact-marks-shift'
 import { installLazyFindBridge } from './lazy-find'
 import { startFullLoad } from './full-load'
-import { opensInFormulaMode, workbookCellCounts } from './load-budget'
+import { autoFullLoadsAtOpen, opensInFormulaMode, workbookCellCounts } from './load-budget'
 import { installReplaceAutoSearch } from './replace-autosearch'
 import { FindReplacePanel } from './FindReplacePanel'
 import { SpellingDialog } from './SpellingDialog'
@@ -5770,8 +5770,24 @@ export function App({
         } else {
           // Deferred so first paint and initial streaming win the sidecar.
           setTimeout(() => {
-            void activateFormulaClosure(runtime, lazyWorkbookRef, setMessage)
+            if (lazyWorkbookRef.current === state)
+              void activateFormulaClosure(runtime, lazyWorkbookRef, setMessage)
           }, 1500)
+          if (autoFullLoadsAtOpen(cellCounts, selected.sheets)) {
+            setTimeout(() => {
+              if (
+                document.hidden ||
+                lazyWorkbookRef.current !== state ||
+                state.flags.preloadComplete ||
+                state.flags.preloadRunning
+              )
+                return
+              void startFullLoad(runtime, lazyWorkbookRef, setMessage).catch((error: unknown) => {
+                if (lazyWorkbookRef.current === state)
+                  setMessage(error instanceof Error ? error.message : t('appLoadRangeFailed'))
+              })
+            }, 4_000)
+          }
         }
       })
     } else {

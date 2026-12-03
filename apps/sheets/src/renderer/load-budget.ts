@@ -54,3 +54,15 @@ export function fitsFullLoad(counts: WorkbookCellCounts): boolean {
     counts.gridCells <= FULL_LOAD_MAX_GRID_CELLS
   )
 }
+
+/** A background load scans physical row blocks, even when the value box is small. */
+export function autoFullLoadsAtOpen(
+  counts: WorkbookCellCounts,
+  sheets: readonly CellCountedSheet[],
+): boolean {
+  return (
+    fitsFullLoad(counts) &&
+    counts.storedCells <= 500_000 &&
+    sheets.reduce((cells, sheet) => cells + sheet.rowCount * sheet.columnCount, 0) <= 2_000_000
+  )
+}
