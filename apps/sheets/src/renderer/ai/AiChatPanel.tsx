@@ -1130,6 +1130,7 @@ export function AiChatPanel({
             onChange={onPromptChange}
             onSend={send}
             onStop={() => {
+              msgQueue.hold()
               onStop()
               inputRef.current?.focus()
             }}

@@ -762,6 +762,7 @@ export function AiPanel({
   }
 
   const stop = (): void => {
+    msgQueue.hold()
     loopRef.current?.cancel()
     inputRef.current?.focus()
   }

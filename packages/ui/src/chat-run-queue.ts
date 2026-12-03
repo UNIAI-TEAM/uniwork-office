@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from 'react'
  * The chat message queue behind "Enter queues while a reply is running"
  * (MiniMax-style): messages typed while the panel is busy wait in a strip
  * above the composer, and a pump starts the next one the moment the current
- * run settles — finished, failed, or stopped by the user. Nothing here knows
+ * run settles unless the user has paused it. Nothing here knows
  * how a panel runs its loop: it observes `busy` transitions and calls
  * `submit`, which every panel maps onto its own runWith/send.
  *
  * Queue semantics:
- * - settling a run always pumps the next message, including after a stop or
- *   an error (a failed bubble keeps its retry action) — stopping everything
- *   for good is the strip's clear button;
+ * - settling a run pumps the next message after a finish or an error (a
+ *   failed bubble keeps its retry action); a user Stop holds the queue instead
+ *   (`hold`), so the next message runs on an explicit resume or send;
  * - `paused` closes the gate: the run in flight finishes, but nothing after it
  *   starts until it is opened again. Queued messages stay editable the whole
  *   time, so editing one can never set the next one off;
@@ -40,6 +40,8 @@ export interface ChatRunQueue<M> {
   clear: () => void
   /** close or open the gate; opening it starts the next message straight away if idle */
   setPaused: (paused: boolean) => void
+  /** a user Stop: close the gate when anything is waiting, so the settle does not fire it */
+  hold: () => void
   togglePaused: () => void
 }
 
@@ -90,7 +92,7 @@ export function useChatRunQueue<M>(args: {
   useEffect(() => {
     const was = busyRef.current
     busyRef.current = busy
-    // a settle: whatever ended the run (finish, error, stop), the queue continues
+    // A settle tries the next message; a user hold closes the gate first.
     if (was && !busy) tryPumpRef.current()
   }, [busy])
 
@@ -109,11 +111,23 @@ export function useChatRunQueue<M>(args: {
     setQueued([])
   }, [resetKey])
 
+  // an emptied queue reopens the gate: a hold left behind by Stop must not
+  // swallow the next message typed while a later reply runs
+  useEffect(() => {
+    if (queued.length === 0 && pausedRef.current) {
+      pausedRef.current = false
+      setPausedState(false)
+    }
+  }, [queued.length])
+
   return {
     queued,
     paused,
     setPaused,
     togglePaused: () => setPaused(!pausedRef.current),
+    hold: () => {
+      if (queuedRef.current.length > 0) setPaused(true)
+    },
     enqueue: (text, meta) => {
       const trimmed = text.trim()
       if (!trimmed) return
