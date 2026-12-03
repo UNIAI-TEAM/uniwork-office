@@ -10,7 +10,7 @@
  */
 import { cNvPrIdsInXml, pruneTimingForSpids } from './animation'
 import type { EmuRect, Paragraph, PictureElement, Slide, SlideElement, TextElement } from './types'
-import { clampInt, clampPosEmu, generateParagraphXml, generateXfrmXml, hex6 } from './generate'
+import { clampPosEmu, generateParagraphXml, generateXfrmXml, hex6 } from './generate'
 import { creationIdXml, escapeXmlAttr, hasDefaultFor, maxRelationshipIdNumber } from './xml-utils'
 import { relsPathFor } from './zip'
 import type { OpenedPptx } from './index'
@@ -128,7 +128,7 @@ const DEFAULT_LINE_STROKE = { color: '#000000', widthEmu: 12700 }
 /** ST_LineWidth tops out at 20116800 EMU; a non-finite width would emit
  *  w="Infinity", which PowerPoint cannot open — fall back and clamp. */
 function lineWidthEmu(widthEmu: number): number {
-  return clampInt(Number.isFinite(widthEmu) ? widthEmu : DEFAULT_LINE_STROKE.widthEmu, 0, 20116800)
+  return clampInt(Math.round(widthEmu), 0, 20116800, DEFAULT_LINE_STROKE.widthEmu)
 }
 
 /** a:xfrm flip attributes for generated fragments; empty when neither flag is set */

@@ -23,6 +23,7 @@ import {
 } from './placeholder'
 import { isPresetShapeType } from './preset-shape-types'
 import { custGeomXml, parseCustGeom, validCustGeomPath, type CustGeomPath } from './custgeom'
+import { scaledChildSize } from './group-geometry'
 import { nextSlideId } from './slide-ids'
 import {
   alternateContentBranches,
@@ -4390,15 +4391,19 @@ export function ungroupElement(
   const groupEl = slide.elements.find((e) => e.id === sourceId)
   if (!groupEl || groupEl.type !== 'group') return null
 
-  const grp = groupEl as import('./types').GroupElement
+  const grp = groupEl as GroupElement
 
   // Coordinate conversion parameters
   const gOff = grp.transform.offset // group's position on the slide
-  const chOff = grp.childOffset ?? { x: 0, y: 0, cx: gOff.cx, cy: gOff.cy }
+  const chOff = grp.childOffset ?? gOff
 
   // Scale factors (ext/chExt; groups built by this app are 1:1)
   const scaleX = chOff.cx > 0 ? gOff.cx / chOff.cx : 1
   const scaleY = chOff.cy > 0 ? gOff.cy / chOff.cy : 1
+  const { rot, flipH, flipV } = grp.transform
+  const radians = (rot * Math.PI) / 10800000
+  const cos = Math.cos(radians)
+  const sin = Math.sin(radians)
 
   // Direct child fragments in document order — same order as grp.children (parseGroup
   // sorts by source offset), so index i on both sides refers to the same child
@@ -4414,20 +4419,25 @@ export function ungroupElement(
       liftedXmls.push(childXml)
       continue
     }
-    const co = child.transform.offset
-    const slideX = Math.round((co.x - chOff.x) * scaleX + gOff.x)
-    const slideY = Math.round((co.y - chOff.y) * scaleY + gOff.y)
-    const slideCx = Math.round(co.cx * scaleX)
-    const slideCy = Math.round(co.cy * scaleY)
-    const newXml = patchElementXfrmDirect(
-      childXml,
-      slideX,
-      slideY,
-      slideCx,
-      slideCy,
-      child.transform.rot,
-    )
-    liftedXmls.push(newXml)
+    const t = child.transform
+    const co = t.offset
+    const { w, h } = scaledChildSize(co.cx, co.cy, t.rot, scaleX, scaleY)
+    const dx = ((co.x + co.cx / 2 - chOff.x) * scaleX - gOff.cx / 2) * (flipH ? -1 : 1)
+    const dy = ((co.y + co.cy / 2 - chOff.y) * scaleY - gOff.cy / 2) * (flipV ? -1 : 1)
+    // Rotate the center; width/height stay in the child's own axes. Swapping
+    // them again here would rotate the painted rectangle twice on a quarter turn.
+    const transform = {
+      offset: {
+        x: gOff.x + gOff.cx / 2 + dx * cos - dy * sin - w / 2,
+        y: gOff.y + gOff.cy / 2 + dx * sin + dy * cos - h / 2,
+        cx: w,
+        cy: h,
+      },
+      rot: (((rot + (flipH !== flipV ? -t.rot : t.rot)) % 21600000) + 21600000) % 21600000,
+      flipH: flipH !== t.flipH,
+      flipV: flipV !== t.flipV,
+    }
+    liftedXmls.push(patchElementXfrm({ ...child, transform }, childXml))
   }
 
   // Remove the group from the slide
@@ -4441,40 +4451,6 @@ export function ungroupElement(
 
   const result = appendRawElements(opened, slideIndex, liftedXmls)
   return result?.slide ?? null
-}
-
-/**
- * Replace the xfrm coordinates in an XML slice with new values directly (a:xfrm
- * or p:xfrm). Only changes <a:off>/<a:ext>, leaving rot/flip alone.
- * Conservative strategy: find the first xfrm block and replace off/ext inside it;
- * do nothing if none is found.
- */
-function patchElementXfrmDirect(
-  xml: string,
-  x: number,
-  y: number,
-  cx: number,
-  cy: number,
-  rot: number,
-): string {
-  // Match an a:xfrm or p:xfrm block (non-greedy)
-  const xfrmRe = /(<(?:a|p):xfrm\b[^>]*>)([\s\S]*?)(<\/(?:a|p):xfrm>)/
-  const m = xfrmRe.exec(xml)
-  if (!m) return xml
-
-  const openTag = m[1]!
-  const closeTag = m[3]!
-  // A nested group's child coordinate system is kept verbatim (losing it scrambles all child coordinates)
-  const chOff = /<a:chOff\b[^>]*\/>/.exec(m[2]!)?.[0] ?? ''
-  const chExt = /<a:chExt\b[^>]*\/>/.exec(m[2]!)?.[0] ?? ''
-  const inner = `<a:off x="${x}" y="${y}"/>` + `<a:ext cx="${cx}" cy="${cy}"/>` + chOff + chExt
-  const rotAttr = rot ? ` rot="${rot}"` : ''
-  // Keep the flipH/flipV attributes (extracted from openTag)
-  const flipH = /flipH="1"/.test(openTag) ? ' flipH="1"' : ''
-  const flipV = /flipV="1"/.test(openTag) ? ' flipV="1"' : ''
-  const tag = openTag.startsWith('<a:') ? 'a:xfrm' : 'p:xfrm'
-  const newOpen = `<${tag}${rotAttr}${flipH}${flipV}>`
-  return xml.slice(0, m.index) + newOpen + inner + closeTag + xml.slice(m.index + m[0].length)
 }
 
 // ── In-group editing (patching group children; no ungrouping) ────────────

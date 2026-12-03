@@ -16,6 +16,7 @@ export default defineConfig({
   resolve: {
     // subpaths before the bare names: string aliases are prefix replacements
     alias: {
+      '@genoffice/pptx-engine/group-geometry': pkg('pptx-engine/src/group-geometry.ts'),
       '@genoffice/pptx-engine/table-grid': pkg('pptx-engine/src/table-grid.ts'),
       '@genoffice/pptx-engine/identity': pkg('pptx-engine/src/identity.ts'),
       '@genoffice/pptx-engine/background-promote': pkg('pptx-engine/src/background-promote.ts'),

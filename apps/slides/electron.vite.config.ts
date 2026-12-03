@@ -9,6 +9,10 @@ const here = dirname(fileURLToPath(import.meta.url))
 // avoids bundling stale implementations when node_modules links point elsewhere)
 const workspaceAlias = {
   // Subpath before the bare name: string aliases are prefix replacements
+  '@genoffice/pptx-engine/group-geometry': resolve(
+    here,
+    '../../packages/pptx-engine/src/group-geometry.ts',
+  ),
   '@genoffice/pptx-engine/table-grid': resolve(
     here,
     '../../packages/pptx-engine/src/table-grid.ts',
