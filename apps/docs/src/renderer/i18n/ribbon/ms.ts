@@ -866,6 +866,8 @@ export const ms = {
     'Tunjukkan/sembunyikan garis grid halaman (untuk penjajaran sahaja, tidak akan dicetak)',
   ribbonNavPane: 'Anak Tetingkap Navigasi',
   ribbonNavPaneTip: 'Tunjukkan/sembunyikan anak tetingkap navigasi (rangka tajuk)',
+  ribbonArrangeAll: 'Susun Semua',
+  ribbonMergeAllWindows: 'Gabungkan Semua Tetingkap',
   ribbonNewTab: 'Tab Baharu',
   ribbonNewTabTip: 'Tab baharu: buka dokumen semasa dalam tab baharu',
   ribbonSplit: 'Pisah',

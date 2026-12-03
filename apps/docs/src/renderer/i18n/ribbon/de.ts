@@ -868,6 +868,8 @@ export const de = {
     'Gitternetzlinien der Seite ein-/ausblenden (nur zur Ausrichtung, werden nie gedruckt)',
   ribbonNavPane: 'Navigationsbereich',
   ribbonNavPaneTip: 'Navigationsbereich (Überschriftengliederung) ein-/ausblenden',
+  ribbonArrangeAll: 'Alle anordnen',
+  ribbonMergeAllWindows: 'Alle Fenster zusammenführen',
   ribbonNewTab: 'Neue Registerkarte',
   ribbonNewTabTip: 'Neue Registerkarte: aktuelles Dokument in einer neuen Registerkarte öffnen',
   ribbonSplit: 'Teilen',

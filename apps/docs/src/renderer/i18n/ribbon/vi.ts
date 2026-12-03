@@ -857,6 +857,8 @@ export const vi = {
   ribbonGridlinesTip: 'Hiện/ẩn đường lưới trang (chỉ dùng để căn chỉnh, không in)',
   ribbonNavPane: 'Ngăn điều hướng',
   ribbonNavPaneTip: 'Hiện/ẩn ngăn điều hướng (dàn ý tiêu đề)',
+  ribbonArrangeAll: 'Sắp xếp các cửa sổ',
+  ribbonMergeAllWindows: 'Gộp các cửa sổ',
   ribbonNewTab: 'Tab mới',
   ribbonNewTabTip: 'Tab mới: mở tài liệu hiện tại trong một tab mới',
   ribbonSplit: 'Tách',

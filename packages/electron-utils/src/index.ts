@@ -190,3 +190,5 @@ export {
   writePdfDefaultZoom,
   type PdfDefaultZoom,
 } from './pdf-zoom-prefs'
+
+export { tileWindows } from './window-tiles'

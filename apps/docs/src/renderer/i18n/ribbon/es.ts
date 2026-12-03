@@ -869,6 +869,8 @@ export const es = {
     'Mostrar u ocultar las líneas de la cuadrícula de la página (solo para alinear, nunca se imprimen)',
   ribbonNavPane: 'Panel de navegación',
   ribbonNavPaneTip: 'Mostrar u ocultar el panel de navegación (esquema de títulos)',
+  ribbonArrangeAll: 'Organizar todo',
+  ribbonMergeAllWindows: 'Fusionar todas las ventanas',
   ribbonNewTab: 'Nueva pestaña',
   ribbonNewTabTip: 'Nueva pestaña: abrir el documento actual en una pestaña nueva',
   ribbonSplit: 'Dividir',

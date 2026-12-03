@@ -872,6 +872,8 @@ export const fr = {
     "Afficher/masquer le quadrillage de la page (repère d'alignement uniquement, jamais imprimé)",
   ribbonNavPane: 'Volet de navigation',
   ribbonNavPaneTip: 'Afficher/masquer le volet de navigation (plan des titres)',
+  ribbonArrangeAll: 'Réorganiser tout',
+  ribbonMergeAllWindows: 'Fusionner toutes les fenêtres',
   ribbonNewTab: 'Nouvel onglet',
   ribbonNewTabTip: 'Nouvel onglet : ouvrir le document actuel dans un nouvel onglet',
   ribbonSplit: 'Fractionner',

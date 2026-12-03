@@ -861,6 +861,8 @@ export const hi = {
     'पृष्ठ की ग्रिड रेखाएँ दिखाएँ/छिपाएँ (केवल संरेखण के लिए, कभी प्रिंट नहीं होतीं)',
   ribbonNavPane: 'नेविगेशन फलक',
   ribbonNavPaneTip: 'नेविगेशन फलक दिखाएँ/छिपाएँ (शीर्षक रूपरेखा)',
+  ribbonArrangeAll: 'सभी व्यवस्थित करें',
+  ribbonMergeAllWindows: 'सभी विंडो मर्ज करें',
   ribbonNewTab: 'नया टैब',
   ribbonNewTabTip: 'नया टैब: वर्तमान दस्तावेज़ को नए टैब में खोलें',
   ribbonSplit: 'विभाजित करें',

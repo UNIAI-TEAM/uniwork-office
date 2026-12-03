@@ -850,6 +850,8 @@ export const th = {
   ribbonGridlinesTip: 'แสดง/ซ่อนเส้นตารางของหน้า (ใช้จัดแนวเท่านั้น ไม่ถูกพิมพ์)',
   ribbonNavPane: 'บานหน้าต่างนำทาง',
   ribbonNavPaneTip: 'แสดง/ซ่อนบานหน้าต่างนำทาง (เค้าร่างหัวเรื่อง)',
+  ribbonArrangeAll: 'จัดเรียงทั้งหมด',
+  ribbonMergeAllWindows: 'รวมหน้าต่างทั้งหมด',
   ribbonNewTab: 'แท็บใหม่',
   ribbonNewTabTip: 'แท็บใหม่: เปิดเอกสารปัจจุบันในแท็บใหม่',
   ribbonSplit: 'แยกหน้าต่าง',

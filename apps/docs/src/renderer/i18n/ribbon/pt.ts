@@ -864,6 +864,8 @@ export const pt = {
     'Mostrar/ocultar as linhas de grade da página (apenas para alinhamento, nunca impressas)',
   ribbonNavPane: 'Painel de Navegação',
   ribbonNavPaneTip: 'Mostrar/ocultar o painel de navegação (estrutura de títulos)',
+  ribbonArrangeAll: 'Organizar Tudo',
+  ribbonMergeAllWindows: 'Mesclar Todas as Janelas',
   ribbonNewTab: 'Nova Guia',
   ribbonNewTabTip: 'Nova guia: abrir o documento atual em uma nova guia',
   ribbonSplit: 'Dividir',

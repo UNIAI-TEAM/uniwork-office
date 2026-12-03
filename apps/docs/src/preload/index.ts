@@ -286,6 +286,14 @@ const api: DesktopApi = {
   openNewTab: (openPath?: string | null) => ipcRenderer.invoke('win:new', openPath ?? null),
   openSourcePath: (path: string) => ipcRenderer.invoke('home:open-path', path),
   listDocsTabs: () => ipcRenderer.invoke('win:list'),
+  arrangeAllWindows: () => ipcRenderer.invoke('win:arrange-all'),
+  gatherWindows: () => ipcRenderer.invoke('win:gather'),
+  detachedWindowCount: () => ipcRenderer.invoke('win:detached-count'),
+  onDetachedWindowsChanged: (handler: (count: number) => void) => {
+    const listener = (_event: IpcRendererEvent, count: number) => handler(count)
+    ipcRenderer.on('win:detached-changed', listener)
+    return () => ipcRenderer.removeListener('win:detached-changed', listener)
+  },
   focusDocsTab: (id: string) => ipcRenderer.invoke('win:focus', id),
   onAiStream: (handler: (chunk: AiStreamChunk) => void) => {
     const listener = (_event: IpcRendererEvent, chunk: AiStreamChunk) => handler(chunk)

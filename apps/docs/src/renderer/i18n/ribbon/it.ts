@@ -872,6 +872,8 @@ export const it = {
     "Mostra/nascondi la griglia della pagina (solo per l'allineamento, non viene mai stampata)",
   ribbonNavPane: 'Riquadro di spostamento',
   ribbonNavPaneTip: 'Mostra/nascondi il riquadro di spostamento (struttura dei titoli)',
+  ribbonArrangeAll: 'Disponi tutto',
+  ribbonMergeAllWindows: 'Unisci tutte le finestre',
   ribbonNewTab: 'Nuova scheda',
   ribbonNewTabTip: 'Nuova scheda: apri il documento corrente in una nuova scheda',
   ribbonSplit: 'Dividi',

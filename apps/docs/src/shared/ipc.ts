@@ -869,6 +869,12 @@ export interface DesktopApi {
   openSourcePath(path: string): Promise<void>
   /** all open docs tabs, for View → Switch Tab */
   listDocsTabs(): Promise<DocsTabInfo[]>
+  arrangeAllWindows?(): Promise<void>
+  /** detached Docs windows return to the tab strip */
+  gatherWindows?(): Promise<void>
+  /** how many Docs windows stand outside the tab strip, now and whenever it changes */
+  detachedWindowCount?(): Promise<number>
+  onDetachedWindowsChanged?(handler: (count: number) => void): () => void
   focusDocsTab(id: string): Promise<void>
   /** subscribe to AI stream chunks; returns unsubscribe */
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void

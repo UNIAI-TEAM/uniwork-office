@@ -92,6 +92,7 @@ import {
   type HeadlessArgvParse,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
+  tileWindows,
   windowMenuTemplate,
   aboutMenuItem,
   checkUpdatesMenuItem,
@@ -215,6 +216,7 @@ import {
   exportDocsHeadless,
   setDocsExtraFileMenuItems,
   setDocsMenuGate,
+  notifyDocsDetachedCount,
   setDocsShellHooks,
   createAiDocument,
   projectFilePaths,
@@ -512,6 +514,9 @@ import {
   detachedFilePathFor,
   setDetachedTitleDecorator,
   detachedSetTitleFor,
+  detachedWindowsOf,
+  holdDocking,
+  releaseDetachedOf,
   detachedWindowForWebContents,
   dockBandFor,
   dragTornWindow,
@@ -697,7 +702,10 @@ const publishOpenDocumentsIfOwner = (paths: readonly string[]) => {
 function publishAllOpenDocuments(): void {
   publishOpenDocumentsIfOwner([...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()])
 }
-setDetachedChangedListener(publishAllOpenDocuments)
+setDetachedChangedListener(() => {
+  publishAllOpenDocuments()
+  notifyDocsDetachedCount(detachedWindowsOf('docs').length)
+})
 
 let uiLang: Lang | null = null
 
@@ -4278,6 +4286,9 @@ function createShellWindow(): void {
       (tabManager?.list() ?? [])
         .filter((t) => t.kind === 'docs')
         .map((t) => ({ id: t.id, title: t.title, focused: t.active })),
+    arrangeAll: arrangeDocsWindows,
+    gatherWindows: gatherDocsWindows,
+    detachedWindowCount: () => detachedWindowsOf('docs').length,
     focusTab: (id) => tabManager?.activateTab(id),
     // ⌘W in a detached docs window closes that window (its own close guard runs)
     closeActiveTab: () => {
@@ -4408,7 +4419,10 @@ function createShellWindow(): void {
   })
 
   win.on('closed', () => {
-    if (shellWindow === win) shellWindow = null
+    if (shellWindow === win) {
+      shellWindow = null
+      shellBeforeArrange = null
+    }
     if (tabManager === manager) {
       const dropped = manager.openFilePaths()
       if (dropped.length > 0) void uniworkDocs?.service.notePathsDropped(dropped)
@@ -6425,6 +6439,67 @@ function detachTabToWindow(id: string): void {
   if (!record) return
   const win = createDetachedEditorWindow({ ...record, applyMenuFor })
   win.focus()
+}
+
+/** Docs' Arrange All: the shell window is a tile only while its active tab is a Docs document */
+function arrangeDocsWindows(from: WebContents): void {
+  const fromWindow = detachedWindowForWebContents(from.id) ?? shellWindow
+  if (!fromWindow || fromWindow.isDestroyed()) return
+  let shellShowsDocs = false
+  if (tabManager && shellWindow && !shellWindow.isDestroyed()) {
+    for (const tab of tabManager.list()) {
+      if (tab.kind !== 'docs') continue
+      if (tab.active) {
+        shellShowsDocs = true
+        continue
+      }
+      const record = tabManager.detachTab(tab.id)
+      if (record) createDetachedEditorWindow({ ...record, applyMenuFor })
+    }
+  }
+  const windows = [
+    ...(shellShowsDocs && shellWindow ? [shellWindow] : []),
+    ...detachedWindowsOf('docs'),
+  ]
+  if (windows.length < 2 || !windows.includes(fromWindow)) return
+  const ordered = [fromWindow, ...windows.filter((win) => win !== fromWindow)]
+  if (shellShowsDocs && shellWindow && !shellBeforeArrange) {
+    const win = shellWindow
+    const bounds = win.getNormalBounds()
+    const [width = 0, height = 0] = win.getMinimumSize()
+    const maximized = win.isMaximized()
+    shellBeforeArrange = () => {
+      if (win.isDestroyed()) return
+      win.setMinimumSize(width, height)
+      win.setBounds(bounds)
+      if (maximized) win.maximize()
+    }
+  }
+  tileWindows(ordered, screen.getDisplayMatching(fromWindow.getBounds()).workArea, holdDocking)
+  fromWindow.focus()
+  if (!from.isDestroyed()) from.focus()
+}
+
+/** the shell window's place before Arrange All made a tile of it */
+let shellBeforeArrange: (() => void) | null = null
+
+/** the inverse of Arrange All: every detached Docs window becomes a tab of the shell window again */
+function gatherDocsWindows(from: WebContents): void {
+  const manager = ensureTabManager()
+  const tabs = releaseDetachedOf('docs')
+  for (const tab of tabs) manager.attachTab(tab)
+  const win = shellWindow
+  if (!win || win.isDestroyed()) return
+  if (tabs.length > 0) {
+    shellBeforeArrange?.()
+    shellBeforeArrange = null
+  }
+  const fromTab = from.isDestroyed() ? undefined : manager.tabIdForWebContents(from.id)
+  if (fromTab) manager.activateTab(fromTab)
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+  if (!from.isDestroyed()) from.focus()
 }
 
 /** Tear-off: the tab leaves the strip for a window created under the held

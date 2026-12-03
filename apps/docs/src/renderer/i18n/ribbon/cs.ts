@@ -856,6 +856,8 @@ export const cs = {
   ribbonGridlinesTip: 'Zobrazit/skrýt mřížku stránky (jen pro zarovnání, nikdy se netiskne)',
   ribbonNavPane: 'Navigační podokno',
   ribbonNavPaneTip: 'Zobrazit/skrýt navigační podokno (osnova nadpisů)',
+  ribbonArrangeAll: 'Uspořádat vše',
+  ribbonMergeAllWindows: 'Sloučit všechna okna',
   ribbonNewTab: 'Nová karta',
   ribbonNewTabTip: 'Nová karta: otevřít aktuální dokument na nové kartě',
   ribbonSplit: 'Rozdělit',

@@ -1534,6 +1534,15 @@ export function IconArrangeAll(props: IconProps) {
   )
 }
 
+export function IconMergeWindows(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="3.38" width="10.01" height="9.24" rx="0.62" />
+      <path d="M 3 6.08 h 10.01 M 6.34 3.38 v 2.7 M 9.67 3.38 v 2.7" />
+    </Svg>
+  )
+}
+
 export function IconSwitchWindows(props: IconProps) {
   return (
     <Svg {...props}>

@@ -848,6 +848,8 @@ export const he = {
   ribbonGridlinesTip: 'הצג/הסתר את קווי הרשת של העמוד (ליישור בלבד, לעולם לא יודפסו)',
   ribbonNavPane: 'חלונית ניווט',
   ribbonNavPaneTip: 'הצג/הסתר את חלונית הניווט (מתאר כותרות)',
+  ribbonArrangeAll: 'סדר הכל',
+  ribbonMergeAllWindows: 'מזג את כל החלונות',
   ribbonNewTab: 'כרטיסייה חדשה',
   ribbonNewTabTip: 'כרטיסייה חדשה: פתח את המסמך הנוכחי בכרטיסייה חדשה',
   ribbonSplit: 'פצל',

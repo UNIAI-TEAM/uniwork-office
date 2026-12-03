@@ -857,6 +857,8 @@ export const en = {
   ribbonGridlinesTip: 'Show/hide page gridlines (for alignment only, never printed)',
   ribbonNavPane: 'Navigation Pane',
   ribbonNavPaneTip: 'Show/hide the navigation pane (heading outline)',
+  ribbonArrangeAll: 'Arrange All',
+  ribbonMergeAllWindows: 'Merge All Windows',
   ribbonNewTab: 'New Tab',
   ribbonNewTabTip: 'New tab: open the current document in a new tab',
   ribbonSplit: 'Split',

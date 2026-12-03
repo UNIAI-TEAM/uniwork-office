@@ -868,6 +868,8 @@ export const nl = {
     'Rasterlijnen van de pagina weergeven/verbergen (alleen voor uitlijning, worden nooit afgedrukt)',
   ribbonNavPane: 'Navigatiedeelvenster',
   ribbonNavPaneTip: 'Het navigatiedeelvenster weergeven/verbergen (kopoverzicht)',
+  ribbonArrangeAll: 'Alle vensters',
+  ribbonMergeAllWindows: 'Alle vensters samenvoegen',
   ribbonNewTab: 'Nieuw tabblad',
   ribbonNewTabTip: 'Nieuw tabblad: het huidige document in een nieuw tabblad openen',
   ribbonSplit: 'Splitsen',

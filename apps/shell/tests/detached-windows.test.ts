@@ -631,6 +631,35 @@ describe('docking a decorated window back', () => {
   })
 })
 
+describe('releaseDetachedOf', () => {
+  it('hands back every window of the kind with its live view and leaves the other kinds open', () => {
+    const views = [fakeView(21), fakeView(22), fakeView(23)]
+    const open = (view: (typeof views)[number], kind: 'docs' | 'pdf', title: string) =>
+      detached.createDetachedEditorWindow({
+        view: view as never,
+        kind,
+        title,
+        filePath: `/tmp/${title}`,
+        applyMenuFor: () => {},
+      })
+    open(views[0]!, 'docs', 'a.docx')
+    open(views[1]!, 'pdf', 'scan.pdf')
+    open(views[2]!, 'docs', 'b.docx')
+
+    const tabs = detached.releaseDetachedOf('docs')
+    expect(tabs.map((tab) => tab.title)).toEqual(['a.docx', 'b.docx'])
+    expect(tabs.map((tab) => tab.view)).toEqual([views[0], views[2]])
+    expect(tabs[0]).toMatchObject({ kind: 'docs', filePath: '/tmp/a.docx' })
+    expect(instances.map((win) => win.destroyed)).toEqual([true, false, true])
+    expect(instances[0]!.contentView.removeChildView).toHaveBeenCalledWith(views[0])
+    // the renderers stay alive: nothing was closed or asked to save
+    for (const view of views) expect(view.webContents.close).not.toHaveBeenCalled()
+    expect(detached.isDetachedTabId('detached:21')).toBe(false)
+    expect(detached.isDetachedTabId('detached:22')).toBe(true)
+    expect(detached.releaseDetachedOf('docs')).toEqual([])
+  })
+})
+
 describe('docking a natively dragged window', () => {
   const band = { x: 100, y: 200 - 8, width: 1000, height: 56 }
 

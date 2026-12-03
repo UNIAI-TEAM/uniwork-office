@@ -62,6 +62,8 @@ import {
   IconStoryView,
   IconPageWidth,
   IconGridlines,
+  IconArrangeAll,
+  IconMergeWindows,
   IconNewWindow,
   IconPrintLayout,
   IconReadMode,
@@ -1455,6 +1457,22 @@ export function ViewTab({
   onPagePreview,
 }: ViewTabProps) {
   const { t } = useI18n()
+  const [windowsDetached, setWindowsDetached] = useState(false)
+  useEffect(() => {
+    if (!cap('tabs')) return
+    let awaitingInitial = true
+    const unsubscribe = window.desktop.onDetachedWindowsChanged?.((count) => {
+      awaitingInitial = false
+      setWindowsDetached(count > 0)
+    })
+    void window.desktop.detachedWindowCount?.().then((count) => {
+      if (awaitingInitial) setWindowsDetached(count > 0)
+    })
+    return () => {
+      awaitingInitial = false
+      unsubscribe?.()
+    }
+  }, [])
   const [winMenuOpen, setWinMenuOpen] = useState(false)
   const [windows, setWindows] = useState<DocsTabInfo[]>([])
   /** wrap holding both the switch-tabs trigger and its menu */
@@ -1733,6 +1751,26 @@ export function ViewTab({
                 <IconNewWindow size={BIG} />
               </span>
               <span>{t('ribbonNewTab')}</span>
+            </button>
+          )}
+          {cap('tabs') && window.desktop.arrangeAllWindows && (
+            <button className="rb-big" onClick={() => void window.desktop.arrangeAllWindows?.()}>
+              <span className="rb-big-icon">
+                <IconArrangeAll size={BIG} />
+              </span>
+              <span>{t('ribbonArrangeAll')}</span>
+            </button>
+          )}
+          {cap('tabs') && window.desktop.gatherWindows && (
+            <button
+              className="rb-big"
+              disabled={!windowsDetached}
+              onClick={() => void window.desktop.gatherWindows?.()}
+            >
+              <span className="rb-big-icon">
+                <IconMergeWindows size={BIG} />
+              </span>
+              <span>{t('ribbonMergeAllWindows')}</span>
             </button>
           )}
           <button

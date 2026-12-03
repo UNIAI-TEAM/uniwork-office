@@ -47,6 +47,7 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  screen,
   session,
   shell,
   webContents,
@@ -82,6 +83,7 @@ import {
   checkUpdatesMenuItem,
   toggleDevToolsItem,
   settingsMenuItem,
+  tileWindows,
   windowMenuTemplate,
   type HeadlessExportFormat,
   type HeadlessExportTarget,
@@ -5954,6 +5956,30 @@ export function registerDocsIpc(): void {
     }))
   })
 
+  ipcMain.handle('win:arrange-all', (event) => {
+    if (!isDocsWindowRequest(event)) return
+    if (shellHooks?.arrangeAll) {
+      shellHooks.arrangeAll(event.sender)
+      return
+    }
+    const from = BrowserWindow.fromWebContents(event.sender)
+    if (!from) return
+    const others = BrowserWindow.getAllWindows().filter(
+      (w) => w !== from && w.isVisible() && docsWindowClients.has(w.webContents),
+    )
+    if (!others.length) return
+    tileWindows([from, ...others], screen.getDisplayMatching(from.getBounds()).workArea)
+    from.focus()
+  })
+
+  // standalone windows have no tab strip to return to
+  ipcMain.handle('win:gather', (event) => {
+    if (isDocsWindowRequest(event)) shellHooks?.gatherWindows?.(event.sender)
+  })
+  ipcMain.handle('win:detached-count', (event) =>
+    isDocsWindowRequest(event) ? (shellHooks?.detachedWindowCount?.() ?? 0) : 0,
+  )
+
   ipcMain.handle('win:focus', (_event, id: string) => {
     if (shellHooks) {
       shellHooks.focusTab(id)
@@ -5967,6 +5993,18 @@ export function registerDocsIpc(): void {
   })
 }
 
+const docsWindowClients = new WeakSet<WebContents>()
+
+function isDocsWindowRequest(event: IpcMainInvokeEvent): boolean {
+  return event.senderFrame === event.sender.mainFrame && docsWindowClients.has(event.sender)
+}
+
+export function notifyDocsDetachedCount(count: number): void {
+  for (const wc of webContents.getAllWebContents()) {
+    if (!wc.isDestroyed() && docsWindowClients.has(wc)) wc.send('win:detached-changed', count)
+  }
+}
+
 /** hooks injected by the shell in tab mode; standalone mode leaves these unset
  * and falls back to real multi-BrowserWindow behavior. */
 interface DocsShellHooks {
@@ -5974,6 +6012,9 @@ interface DocsShellHooks {
   /** open a blank docs tab that consumes the queued AI content on boot (create_document) */
   openAiDocTab?(content: AiDocContent): void
   listTabs(): DocsTabInfo[]
+  arrangeAll?(from: WebContents): void
+  gatherWindows?(from: WebContents): void
+  detachedWindowCount?(): number
   focusTab(id: string): void
   /** closes the calling tab instead of the whole shell window (Cmd+W / role:'close') */
   closeActiveTab(): void
@@ -6572,6 +6613,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
     return { action: 'deny' }
   })
 
+  docsWindowClients.add(win.webContents)
   void win.loadURL(rendererUrl(runtime.rendererUrl, 'docs'))
   // close guard for standalone-window mode (tab mode goes through the same flow via the shell's tab-manager/window-close path)
   let closeConfirmed = false
@@ -6799,6 +6841,7 @@ export function createDocsView(openPath?: string): WebContentsView {
 
   // mode=tab: the shell's tab strip owns the traffic lights / caption buttons,
   // so the ribbon must not reserve space for them
+  docsWindowClients.add(view.webContents)
   void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'docs', { mode: 'tab' }))
   // view.webContents becomes undefined after destroy, so grab the id beforehand
   const wcId = view.webContents.id

@@ -840,6 +840,8 @@ export const zhTW = {
   ribbonGridlinesTip: '顯示/隱藏頁面格線(僅用於對齊，不會列印)',
   ribbonNavPane: '功能窗格',
   ribbonNavPaneTip: '顯示/隱藏功能窗格(標題大綱)',
+  ribbonArrangeAll: '並排顯示',
+  ribbonMergeAllWindows: '合併所有視窗',
   ribbonNewTab: '新增索引標籤',
   ribbonNewTabTip: '新增索引標籤：在新索引標籤中開啟目前文件',
   ribbonSplit: '分割',

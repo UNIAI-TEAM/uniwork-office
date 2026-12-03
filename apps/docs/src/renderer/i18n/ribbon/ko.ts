@@ -873,6 +873,8 @@ export const ko = {
   ribbonGridlinesTip: '페이지 눈금선 표시/숨기기(맞춤용이며 인쇄되지 않음)',
   ribbonNavPane: '탐색 창',
   ribbonNavPaneTip: '탐색 창(제목 개요) 표시/숨기기',
+  ribbonArrangeAll: '모두 정렬',
+  ribbonMergeAllWindows: '모든 윈도우 병합',
   ribbonNewTab: '새 탭',
   ribbonNewTabTip: '새 탭: 현재 문서를 새 탭에서 열기',
   ribbonSplit: '분할',

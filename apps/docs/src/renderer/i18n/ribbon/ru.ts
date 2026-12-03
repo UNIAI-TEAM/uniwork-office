@@ -862,6 +862,8 @@ export const ru = {
   ribbonGridlinesTip: 'Показать/скрыть сетку страницы (только для выравнивания, не печатается)',
   ribbonNavPane: 'Область навигации',
   ribbonNavPaneTip: 'Показать/скрыть область навигации (структура заголовков)',
+  ribbonArrangeAll: 'Упорядочить все',
+  ribbonMergeAllWindows: 'Объединить все окна',
   ribbonNewTab: 'Новая вкладка',
   ribbonNewTabTip: 'Новая вкладка: открыть текущий документ в новой вкладке',
   ribbonSplit: 'Разделить',

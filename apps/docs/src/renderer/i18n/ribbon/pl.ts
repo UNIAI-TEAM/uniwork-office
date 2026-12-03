@@ -865,6 +865,8 @@ export const pl = {
     'Pokaż/ukryj linie siatki strony (tylko do wyrównywania, nigdy nie są drukowane)',
   ribbonNavPane: 'Okienko nawigacji',
   ribbonNavPaneTip: 'Pokaż/ukryj okienko nawigacji (konspekt nagłówków)',
+  ribbonArrangeAll: 'Rozmieść wszystko',
+  ribbonMergeAllWindows: 'Scal wszystkie okna',
   ribbonNewTab: 'Nowa karta',
   ribbonNewTabTip: 'Nowa karta: otwórz bieżący dokument w nowej karcie',
   ribbonSplit: 'Podziel',

@@ -61,6 +61,7 @@ interface DetachedRecord {
   /** tear the window down with no save prompt (agent/MCP close) */
   closeWithoutPrompt: () => void
   /** the view left for the shell strip: the pending destroy must not touch it */
+  promptInFlight: boolean
   released: boolean
   /** cursor currently inside the shell strip's dock band during a native drag */
   hovering: boolean
@@ -177,6 +178,38 @@ export function isDetachedWebContents(wcId: number): boolean {
 /** the document a detached editor window shows, by its view's webContents id */
 export function detachedFilePathFor(wcId: number): string | undefined {
   return detached.get(wcId)?.filePath
+}
+
+export function detachedWindowsOf(kind: TabKind): BrowserWindow[] {
+  const out: BrowserWindow[] = []
+  for (const rec of detached.values())
+    if (rec.kind === kind && !rec.released && !rec.window.isDestroyed()) out.push(rec.window)
+  return out
+}
+
+/** takes the documents out of every detached window of a kind, closing the windows, for the shell to make tabs of */
+export function releaseDetachedOf(kind: TabKind): DetachedTab[] {
+  const out: DetachedTab[] = []
+  for (const rec of [...detached.values()]) {
+    if (
+      rec.kind !== kind ||
+      rec.released ||
+      rec.promptInFlight ||
+      rec.window.isDestroyed() ||
+      torn?.rec === rec
+    )
+      continue
+    out.push(releaseDetached(rec))
+  }
+  return out
+}
+
+let dockingHeldUntil = 0
+
+/** a window moved by the app must not dock when it lands under the pointer */
+export function holdDocking(ms = 1500): void {
+  for (const rec of detached.values()) if (rec.hovering) clearDockHover(rec)
+  dockingHeldUntil = Date.now() + ms
 }
 
 /** editor kind of the focused detached window, if a detached window has focus */
@@ -499,7 +532,7 @@ function dockDetachedWindow(rec: DetachedRecord): void {
  * outside → clear both.
  */
 function trackDockHover(rec: DetachedRecord): void {
-  if (rec.released || !dockHost) return
+  if (rec.released || !dockHost || Date.now() < dockingHeldUntil) return
   const band = dockHost.band()
   const cursor = screen.getCursorScreenPoint()
   if (!band || !pointInRect(cursor.x, cursor.y, band)) {
@@ -599,6 +632,7 @@ export function createDetachedEditorWindow(options: {
     filePath,
     closeWithoutPrompt: tearDown,
     released: false,
+    promptInFlight: false,
     hovering: false,
     dockTimer: null,
   }
@@ -672,12 +706,11 @@ export function createDetachedEditorWindow(options: {
   // Unsaved-changes guard, same helpers as the tab close path.
   // a second close event while the prompt is open must not re-enter the
   // prompt (the same double-trigger the main window guards against)
-  let promptInFlight = false
   win.on('close', (event) => {
     if (closeConfirmed || rec.released) return
     event.preventDefault()
-    if (promptInFlight) return
-    promptInFlight = true
+    if (rec.promptInFlight) return
+    rec.promptInFlight = true
     void (async () => {
       try {
         // a denied close vetoes any quit that was in flight: the sheets close
@@ -692,7 +725,7 @@ export function createDetachedEditorWindow(options: {
         resetSheetsShuttingDown()
         onQuitVetoed()
       } finally {
-        promptInFlight = false
+        rec.promptInFlight = false
       }
     })()
   })
