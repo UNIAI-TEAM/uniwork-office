@@ -308,6 +308,8 @@ export const zh = {
   appFullLoadTooLarge: '此工作簿过大，无法完整载入内存，排序和筛选在此文件上暂不可用。',
   appSortValueModeFormulas:
     '所选区域含有公式，而此大型工作簿中公式不是实时计算的——排序或移动会把它们保存为纯数值。请选择不含公式的区域。',
+  appDropdownSearch: '搜索列…',
+  appNumfmtRangeTooLarge: '所选范围过大，无法一次保存格式。请减少选中的单元格。',
   appSortRangeTooLarge: '所选区域过大，无法一次排序或移动，请减少选中的单元格。',
   appDialogCancel: '取消',
   appPivotSheetNoMove: '该工作表含数据透视表——暂不支持移动区域。',

@@ -347,6 +347,9 @@ export const cs = {
     'Tento sešit je příliš velký na úplné načtení do paměti; řazení a filtrování nejsou pro tento soubor k dispozici.',
   appSortValueModeFormulas:
     'Tato oblast obsahuje vzorce, které se v tomto velkém sešitu nepočítají živě — řazení nebo přesun by je uložily jako prosté hodnoty. Vyberte oblast bez vzorců.',
+  appDropdownSearch: 'Hledat sloupce…',
+  appNumfmtRangeTooLarge:
+    'Tato oblast je příliš velká pro uložení formátu v jednom kroku. Vyberte méně buněk.',
   appSortRangeTooLarge:
     'Tato oblast je příliš velká na seřazení nebo přesun najednou — vyberte méně buněk.',
   appDialogCancel: 'Zrušit',

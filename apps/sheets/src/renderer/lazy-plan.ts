@@ -39,6 +39,11 @@ export function buildLazyChangePlan(
       structuralChanges.push({ op: operation, label: fillOpLabel(operation) })
     } else if (operation.op === 'copy_range') {
       structuralChanges.push({ op: operation, label: copyOpLabel(operation) })
+    } else if (operation.op === 'move_range') {
+      structuralChanges.push({
+        op: operation,
+        label: `Move ${operation.source} → ${operation.target}`,
+      })
     } else if (operation.op === 'convert_to_values') {
       structuralChanges.push({ op: operation, label: convertToValuesOpLabel(operation) })
     } else if (operation.op === 'clear_range') {

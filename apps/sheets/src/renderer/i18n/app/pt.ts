@@ -368,6 +368,9 @@ export const pt = {
     'Esta pasta de trabalho é grande demais para ser totalmente carregada na memória; classificar e filtrar não estão disponíveis para este arquivo.',
   appSortValueModeFormulas:
     'Este intervalo contém fórmulas que não são calculadas ao vivo nesta pasta grande — classificá-lo ou movê-lo as salvaria como valores simples. Escolha um intervalo sem fórmulas.',
+  appDropdownSearch: 'Pesquisar colunas…',
+  appNumfmtRangeTooLarge:
+    'O intervalo é grande demais para salvar a formatação de uma só vez. Selecione menos células.',
   appSortRangeTooLarge:
     'Este intervalo é grande demais para ser classificado ou movido de uma vez — selecione menos células.',
   appDialogCancel: 'Cancelar',

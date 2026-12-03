@@ -1709,6 +1709,7 @@ function SortDialog({
               <span>{t(index === 0 ? 'appSortBy' : 'appThenBy')}</span>
               <Dropdown
                 ariaLabel={t(index === 0 ? 'appSortBy' : 'appThenBy')}
+                searchPlaceholder={t('appDropdownSearch')}
                 value={String(level.colIndex)}
                 options={[
                   ...(index > 0 ? [{ value: String(NO_SORT_LEVEL), label: t('appSortNone') }] : []),

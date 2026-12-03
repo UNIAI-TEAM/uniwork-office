@@ -371,6 +371,9 @@ export const it = {
     'Questa cartella di lavoro è troppo grande per essere caricata completamente in memoria; ordinamento e filtri non sono disponibili per questo file.',
   appSortValueModeFormulas:
     'Questo intervallo contiene formule che in questa cartella di grandi dimensioni non vengono calcolate in tempo reale: ordinarlo o spostarlo le salverebbe come semplici valori. Scegliere un intervallo senza formule.',
+  appDropdownSearch: 'Cerca colonne…',
+  appNumfmtRangeTooLarge:
+    'L’intervallo è troppo grande per salvare la formattazione in un’unica operazione. Seleziona meno celle.',
   appSortRangeTooLarge:
     'Questo intervallo è troppo grande per essere ordinato o spostato in una volta: selezionare meno celle.',
   appDialogCancel: 'Annulla',

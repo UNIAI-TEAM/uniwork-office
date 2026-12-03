@@ -344,6 +344,9 @@ export const id = {
     'Buku kerja ini terlalu besar untuk dimuat sepenuhnya ke memori; pengurutan dan filter tidak tersedia untuk file ini.',
   appSortValueModeFormulas:
     'Rentang ini berisi rumus yang tidak dihitung langsung di buku kerja besar ini — mengurutkan atau memindahkannya akan menyimpannya sebagai nilai biasa. Pilih rentang tanpa rumus.',
+  appDropdownSearch: 'Cari kolom…',
+  appNumfmtRangeTooLarge:
+    'Rentang ini terlalu besar untuk menyimpan format sekaligus. Pilih lebih sedikit sel.',
   appSortRangeTooLarge:
     'Rentang ini terlalu besar untuk diurutkan atau dipindahkan sekaligus — pilih lebih sedikit sel.',
   appDialogCancel: 'Batal',

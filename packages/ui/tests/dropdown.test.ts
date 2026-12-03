@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { nextEnabledIndex, reconcileActiveIndex } from '../src/dropdown'
+import { filterOptions, nextEnabledIndex, reconcileActiveIndex } from '../src/dropdown'
 
 describe('Dropdown keyboard navigation', () => {
+  it('filters catalog labels and values by every whitespace-separated term', () => {
+    const choices = [
+      { value: 'A', label: 'Quarterly Revenue' },
+      { value: 'B', label: 'Quarterly Cost' },
+    ]
+    expect(filterOptions(choices, 'revenue a')).toEqual([choices[0]])
+    expect(filterOptions(choices, 'QUARTERLY cost')).toEqual([choices[1]])
+    expect(filterOptions(choices, '  ')).toEqual(choices)
+    expect(filterOptions(choices, 'missing')).toEqual([])
+  })
   const options = [{ disabled: true }, {}, { disabled: true }, {}]
 
   it('skips disabled options in both directions', () => {

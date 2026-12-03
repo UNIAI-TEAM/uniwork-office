@@ -351,6 +351,9 @@ export const hu = {
     'A munkafüzet nem fér el teljes egészében a memóriában, ezért ebben a fájlban a rendezés és a szűrés nem érhető el.',
   appSortValueModeFormulas:
     'Ez a tartomány olyan képleteket tartalmaz, amelyek ebben a nagy munkafüzetben nem aktívak — a rendezés vagy mozgatás sima értékként mentené őket. Válassz képlet nélküli tartományt.',
+  appDropdownSearch: 'Oszlopok keresése…',
+  appNumfmtRangeTooLarge:
+    'A tartomány túl nagy ahhoz, hogy a formázást egy lépésben mentse. Jelöljön ki kevesebb cellát.',
   appSortRangeTooLarge:
     'Ez a tartomány túl nagy ahhoz, hogy egy lépésben rendezd vagy mozgasd — jelölj ki kevesebb cellát.',
   appDialogCancel: 'Mégse',

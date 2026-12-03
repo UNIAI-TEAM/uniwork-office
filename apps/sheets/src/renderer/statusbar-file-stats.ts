@@ -215,7 +215,7 @@ export function installStatusBarFileStats(deps: StatusBarFileStatsDeps): { dispo
       if (endRow < bounds.startRow || endColumn < bounds.startColumn) return total
       return total + (endRow - bounds.startRow + 1) * (endColumn - bounds.startColumn + 1)
     }, 0)
-    if (clampedCells === 0 || clampedCells > MAX_STATUSBAR_AGGREGATE_CELLS) return
+    if (clampedCells < 2 || clampedCells > MAX_STATUSBAR_AGGREGATE_CELLS) return
 
     const signature = selectionSignature()
     const parts: RangeAggregate[] = []
@@ -258,8 +258,9 @@ export function installStatusBarFileStats(deps: StatusBarFileStatsDeps): { dispo
     if (timer) clearTimeout(timer)
     timer = null
     seq += 1
-    // Univer cleared the footer (single cell, no selection): nothing to overwrite
-    if (!incoming || incoming.values.length === 0) return
+    // An empty resident grid can still select file-backed cells. Only null
+    // cancels; recompute checks the selection and its bounded file extent.
+    if (!incoming) return
     timer = setTimeout(() => {
       timer = null
       void recompute(incoming.pattern)

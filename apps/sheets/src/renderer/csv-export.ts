@@ -3,11 +3,16 @@
 /// quoting, CRLF rows. The main process runs the loss warning + save dialog
 /// and writes UTF-8 with a BOM so Excel reopens it correctly.
 
+import { isDefaultFormat, numfmt } from '@univerjs/core'
+import { INumfmtService } from '@univerjs/sheets'
+import { ConditionalFormattingService } from '@univerjs/preset-sheets-conditional-formatting'
 import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
 import { MAX_CSV_EXPORT_CHARS } from '../shared/ipc-channels'
 import { settleFormulas } from './formula-settle'
 import { formulaViewSheets } from './formula-view'
 import { t } from './i18n/locale'
+import { withCanonicalNumbers } from './number-separators'
+import { DATE_1904_OFFSET, isCalendarDatePattern, patternType } from './numfmt-fix'
 import { showToast } from './toast-bus'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 
@@ -36,7 +41,7 @@ export interface CsvWorksheet {
     column: number,
     numRows: number,
     numColumns: number,
-  ): { getDisplayValues(): string[][] }
+  ): { getDisplayValues(): string[][]; getRawValues(): unknown[][] }
   getSheet(): {
     getCellMatrix(): {
       forValue(
@@ -71,9 +76,57 @@ export function csvFromDisplayRows(
 export function withoutFormulaView<T>(sheets: Set<string>, sheetId: string, read: () => T): T {
   const hadFormulaView = sheets.delete(sheetId)
   try {
-    return read()
+    return withCanonicalNumbers(read)
   } finally {
     if (hadFormulaView) sheets.add(sheetId)
+  }
+}
+
+export interface CellNumberFormat {
+  pattern: string
+  renderValue: number | null
+}
+export type CellPatternLookup = (
+  row: number,
+  column: number,
+  raw: number,
+) => CellNumberFormat | null
+
+/** Read the actual displayed format, including conditional formatting and 1904 dates. */
+export function cellPatternLookup(
+  runtime: UniverRuntime,
+  sheetId: string,
+  date1904 = false,
+): CellPatternLookup | undefined {
+  try {
+    const injector = runtime.univer.__getInjector()
+    const numfmtService = injector.get(INumfmtService)
+    let cfService: Pick<ConditionalFormattingService, 'composeStyle'> | null = null
+    try {
+      cfService = injector.get(ConditionalFormattingService)
+    } catch {
+      /* optional plugin */
+    }
+    const workbook = runtime.univerAPI.getActiveWorkbook()
+    const unitId = workbook?.getId() ?? ''
+    const worksheet = workbook?.getSheetBySheetId(sheetId)?.getSheet()
+    return (row, column, raw) => {
+      const cfPattern = cfService?.composeStyle(unitId, sheetId, row, column)?.style?.n?.pattern
+      const pattern =
+        cfPattern !== undefined && !isDefaultFormat(cfPattern)
+          ? cfPattern
+          : (numfmtService.getValue(unitId, sheetId, row, column)?.pattern ?? null)
+      if (pattern === null || isDefaultFormat(pattern)) return null
+      const type = patternType(pattern)
+      if (raw < 0 && !date1904 && (type === 'date' || type === 'datetime' || type === 'time'))
+        return { pattern, renderValue: null }
+      const cell = date1904 ? worksheet?.getCellRaw(row, column) : null
+      const staticSerial =
+        date1904 && isCalendarDatePattern(pattern) && cell?.f == null && cell?.si == null
+      return { pattern, renderValue: staticSerial ? raw + DATE_1904_OFFSET : raw }
+    }
+  } catch {
+    return undefined
   }
 }
 
@@ -83,6 +136,7 @@ export function serializeActiveSheetCsv(
   sheet: CsvWorksheet,
   state: LazyWorkbookState | null,
   neutralizeFormulas = false,
+  patternOf?: CellPatternLookup,
 ): string | 'too-large' {
   const rowCount = Math.max(sheet.getLastRow(), 0) + 1
   const columnCount = Math.max(sheet.getLastColumn(), 0) + 1
@@ -91,10 +145,32 @@ export function serializeActiveSheetCsv(
   const tooLarge = withoutFormulaView(formulaViewSheets(state), sheet.getSheetId(), () => {
     for (let start = 0; start < rowCount; start += EXPORT_ROW_BLOCK) {
       const blockRows = Math.min(EXPORT_ROW_BLOCK, rowCount - start)
-      const part = csvFromDisplayRows(
-        sheet.getRange(start, 0, blockRows, columnCount).getDisplayValues(),
-        neutralizeFormulas,
-      )
+      const range = sheet.getRange(start, 0, blockRows, columnCount)
+      const displays = range.getDisplayValues()
+      if (patternOf) {
+        const raws = range.getRawValues()
+        for (let offset = 0; offset < displays.length; offset += 1) {
+          const row = displays[offset]
+          if (!row) continue
+          for (let column = 0; column < row.length; column += 1) {
+            const raw = raws[offset]?.[column]
+            if (typeof raw !== 'number' || !Number.isFinite(raw)) continue
+            const display = row[column] ?? ''
+            const full = String(raw)
+            if (display === full) continue
+            const format = patternOf(start + offset, column, raw)
+            if (format === null) row[column] = full
+            else if (/^#+$/.test(display) && format.renderValue !== null) {
+              try {
+                row[column] = numfmt.format(format.pattern, format.renderValue)
+              } catch {
+                row[column] = full
+              }
+            }
+          }
+        }
+      }
+      const part = csvFromDisplayRows(displays, neutralizeFormulas)
       length += part.length
       if (length > MAX_CSV_EXPORT_CHARS) return true
       parts.push(part)
@@ -158,7 +234,12 @@ export async function handleExportCsv(
     const active = activeCsvSheet(runtime)
     if (!active || ctx.lazyWorkbookRef.current !== state) return
     const { sheet, sheetCount } = active
-    const content = serializeActiveSheetCsv(sheet, state, neutralizeFormulas)
+    const content = serializeActiveSheetCsv(
+      sheet,
+      state,
+      neutralizeFormulas,
+      cellPatternLookup(runtime, sheet.getSheetId(), state?.file.date1904 === true),
+    )
     if (content === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
       return

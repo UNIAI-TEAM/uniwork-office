@@ -16,6 +16,8 @@ import {
   recordPageSetup,
   recordProtectedRangesChange,
   recordSetNumfmt,
+  recordRemoveNumfmt,
+  numfmtMutationWithinBudget,
   recordSetRangeValues,
   recordThemeColors,
   recordThemeFonts,
@@ -514,6 +516,43 @@ describe('recordSetRangeValues', () => {
 })
 
 describe('recordSetNumfmt', () => {
+  it('clears a format without clearing the value or other styles and supports undo', () => {
+    const journal = createEditJournal()
+    recordSetRangeValues(journal, 'sheet-1', { 0: { 0: { v: 12.5, s: { bl: 1 } } } })
+    const ranges = [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]
+    const original = { refMap: { n: { pattern: '0.00' } }, values: { n: { ranges } } }
+    recordSetNumfmt(journal, 'sheet-1', original)
+    recordRemoveNumfmt(journal, 'sheet-1', { ranges })
+    expect(journal.cells.get('sheet-1')?.get('0:0')).toMatchObject({
+      hasValue: true,
+      value: 12.5,
+      style: { numberFormat: 'General', bold: true },
+    })
+    recordSetNumfmt(journal, 'sheet-1', original)
+    expect(journal.cells.get('sheet-1')?.get('0:0')?.style?.numberFormat).toBe('0.00')
+  })
+
+  it('refuses unbounded or invalid format expansion before recording any cells', () => {
+    const journal = createEditJournal()
+    for (const range of [
+      { startRow: 0, endRow: 1_048_575, startColumn: 0, endColumn: 16_383 },
+      { startRow: 2, endRow: 1, startColumn: 0, endColumn: 0 },
+      { startRow: 0, endRow: Number.NaN, startColumn: 0, endColumn: 0 },
+      { startRow: 0, endRow: 0, startColumn: 16_384, endColumn: 16_384 },
+    ]) {
+      const ranges = [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }, range]
+      expect(numfmtMutationWithinBudget({ ranges })).toBe(false)
+      expect(recordRemoveNumfmt(journal, 'sheet-1', { ranges })).toEqual([])
+      expect(
+        recordSetNumfmt(journal, 'sheet-1', {
+          refMap: { n: { pattern: '0.00' } },
+          values: { n: { ranges } },
+        }),
+      ).toEqual([])
+      expect(journal.cells.size).toBe(0)
+    }
+  })
+
   it('expands pattern ranges into per-cell style entries', () => {
     const journal = createEditJournal()
     const recorded = recordSetNumfmt(journal, 'sheet-1', {

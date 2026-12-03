@@ -73,7 +73,7 @@ export const FULL_LOAD_MAX_GRID_CELLS = 10_000_000
 /// Largest range a sort / move snapshot journals cell by cell; the gate
 /// refuses bigger ones up front instead of letting the save drop them.
 export const REORDER_JOURNAL_MAX_CELLS = 200_000
-// Undoing a numfmt set emits the remove mutation; only the ribbon echo cares.
+// General and undoing a numfmt set emit this mutation; journal and ribbon follow it.
 export const REMOVE_NUMFMT_MUTATION = 'sheet.mutation.remove.numfmt'
 // Row/column inserts/removals and merges are journaled and replayed at save
 // time. Streamed viewports keep working after a shift: read requests and

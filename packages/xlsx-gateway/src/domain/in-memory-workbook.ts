@@ -162,6 +162,11 @@ export class InMemoryWorkbookAdapter implements WorkbookAdapter {
         }
         continue
       }
+      if (operation.op === 'move_range') {
+        throw new WorkbookConflictError(
+          'move_range requires an opened workbook and its live reference/undo engine.',
+        )
+      }
       if (operation.op === 'copy_range') {
         // Same per-cell scale as fill_range: demo workbooks clone every cell
         // per revision, so big-block copies belong to imported files.

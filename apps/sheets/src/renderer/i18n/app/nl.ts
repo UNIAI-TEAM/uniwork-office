@@ -361,6 +361,9 @@ export const nl = {
     'Deze werkmap is te groot om volledig in het geheugen te laden; sorteren en filteren zijn niet beschikbaar voor dit bestand.',
   appSortValueModeFormulas:
     'Dit bereik bevat formules die in deze grote werkmap niet live worden berekend — sorteren of verplaatsen zou ze als gewone waarden opslaan. Kies een bereik zonder formules.',
+  appDropdownSearch: 'Kolommen zoeken…',
+  appNumfmtRangeTooLarge:
+    'Dit bereik is te groot om de opmaak in één keer op te slaan. Selecteer minder cellen.',
   appSortRangeTooLarge:
     'Dit bereik is te groot om in één keer te sorteren of te verplaatsen — selecteer minder cellen.',
   appDialogCancel: 'Annuleren',

@@ -349,6 +349,9 @@ export const ko = {
     '이 통합 문서는 너무 커서 메모리에 전부 로드할 수 없습니다. 이 파일에서는 정렬과 필터를 사용할 수 없습니다.',
   appSortValueModeFormulas:
     '선택한 범위에 수식이 있지만 이 큰 통합 문서에서는 수식이 실시간으로 계산되지 않습니다. 정렬하거나 이동하면 수식이 값으로 저장됩니다. 수식이 없는 범위를 선택하세요.',
+  appDropdownSearch: '열 검색…',
+  appNumfmtRangeTooLarge:
+    '범위가 너무 커서 서식을 한 번에 저장할 수 없습니다. 선택한 셀 수를 줄이세요.',
   appSortRangeTooLarge:
     '선택한 범위가 너무 커서 한 번에 정렬하거나 이동할 수 없습니다. 선택 셀 수를 줄이세요.',
   appDialogCancel: '취소',

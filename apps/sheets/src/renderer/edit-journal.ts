@@ -1,4 +1,5 @@
 import { CellValueType } from '@univerjs/core'
+import { MAX_SAVE_EDITS_TOTAL } from '../shared/ipc-channels'
 
 import type {
   WorkbookCellEdit,
@@ -1955,6 +1956,7 @@ export function recordSetNumfmt(
   sheetId: string,
   params: unknown,
 ): JournalEntry[] {
+  if (!numfmtMutationWithinBudget(params)) return []
   if (typeof params !== 'object' || params === null) return []
   const { refMap, values } = params as { refMap?: unknown; values?: unknown }
   if (
@@ -1969,7 +1971,7 @@ export function recordSetNumfmt(
   for (const [key, group] of Object.entries(values as Record<string, unknown>)) {
     const pattern = (refMap as Record<string, { pattern?: unknown } | undefined>)[key]?.pattern
     if (typeof pattern !== 'string' || pattern.length === 0) continue
-    const ranges = (group as { ranges?: unknown }).ranges
+    const ranges = (group as { ranges?: unknown } | null)?.ranges
     if (!Array.isArray(ranges)) continue
     for (const range of ranges) {
       if (typeof range !== 'object' || range === null) continue
@@ -1988,7 +1990,49 @@ export function recordSetNumfmt(
   return recorded
 }
 
-/// Guards the numfmt range expansion: a malformed huge range must not spin.
+/// General must reach the package patcher as numFmtId 0, including undo and
+/// Convert to Number. Otherwise the original file format returns on reopen.
+export function recordRemoveNumfmt(
+  journal: EditJournal,
+  sheetId: string,
+  params: unknown,
+): JournalEntry[] {
+  if (!numfmtMutationWithinBudget(params)) return []
+  const { ranges } = params as { ranges?: unknown }
+  if (!Array.isArray(ranges)) return []
+  return recordSetNumfmt(journal, sheetId, {
+    refMap: { general: { pattern: 'General' } },
+    values: { general: { ranges } },
+  })
+}
+
+/// Check the complete expansion before mutation or journaling: even legal
+/// worksheet coordinates can describe billions of cells. Reuse the save cap
+/// and refuse atomically instead of silently dropping part of a format edit.
+export function numfmtMutationWithinBudget(params: unknown): boolean {
+  if (typeof params !== 'object' || params === null) return false
+  const { ranges, values } = params as { ranges?: unknown; values?: unknown }
+  const groups = Array.isArray(ranges)
+    ? [{ ranges }]
+    : typeof values === 'object' && values !== null
+      ? Object.values(values)
+      : []
+  let cells = 0
+  for (const group of groups) {
+    const groupRanges = (group as { ranges?: unknown } | null)?.ranges
+    if (!Array.isArray(groupRanges)) return false
+    for (const range of groupRanges) {
+      if (typeof range !== 'object' || range === null) return false
+      const { startRow, endRow, startColumn, endColumn } = range
+      if (![startRow, endRow, startColumn, endColumn].every(isBoundedIndex)) return false
+      if (endRow < startRow || endColumn < startColumn || endColumn >= 16_384) return false
+      cells += (endRow - startRow + 1) * (endColumn - startColumn + 1)
+      if (cells > MAX_SAVE_EDITS_TOTAL) return false
+    }
+  }
+  return true
+}
+
 function isBoundedIndex(value: unknown): boolean {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 1_048_576
 }

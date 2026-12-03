@@ -26,6 +26,7 @@ import {
 } from './cell-font-fallback'
 import { connectMeasurementUnit } from '@genoffice/ui/use-measurement-unit'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
+import { separatorsForLocale, setNumberSeparators } from './number-separators'
 import type { DocTheme, UiTheme } from '../shared/desktop-api'
 import './styles.css'
 // after styles.css: the shared AI panel skin overrides the per-app panel look
@@ -77,17 +78,20 @@ async function bootstrap(): Promise<void> {
   let lang: Lang = 'zh'
   let theme: UiTheme = 'system'
   let docTheme: DocTheme = 'follow'
+  let numberLocale = navigator.language
   try {
     // per-promise catch: standalone runs have no app:get-theme handler, and
     // that rejection must not drop a resolved language
-    ;[lang, theme, docTheme] = await Promise.all([
+    ;[lang, theme, docTheme, numberLocale] = await Promise.all([
       window.desktopApi.getLanguage().catch(() => 'zh' as const),
       window.desktopApi.getTheme().catch(() => 'system' as const),
       window.desktopApi.getDocumentTheme?.().catch(() => 'follow' as const),
+      window.desktopApi.getNumberLocale?.().catch(() => navigator.language) ?? navigator.language,
     ])
   } catch {
     /* dev renderer without the preload bridge */
   }
+  setNumberSeparators(separatorsForLocale(numberLocale))
   setModuleLang(lang)
   document.documentElement.lang = htmlLang(lang)
   document.documentElement.dir = htmlDir(lang)

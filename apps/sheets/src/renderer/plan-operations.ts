@@ -146,7 +146,7 @@ export function proposeOperations(
       for (const operation of expandToPrimitiveOps(batch.operations, reader)) {
         if (operation.op === 'fill_range') {
           recordPendingWrite(operation.sheetId, parseRange(operation.target))
-        } else if (operation.op === 'copy_range') {
+        } else if (operation.op === 'copy_range' || operation.op === 'move_range') {
           recordPendingWrite(operation.sheetId, copyTargetBounds(operation))
         }
         // Every sheet-addressed op must reference an existing sheet BEFORE the
@@ -468,6 +468,7 @@ export function proposeOperations(
           operation.op === 'fill_range' ||
           operation.op === 'clear_range' ||
           operation.op === 'copy_range' ||
+          operation.op === 'move_range' ||
           operation.op === 'convert_to_values' ||
           operation.op === 'find_replace' ||
           operation.op === 'sort_range'
@@ -486,7 +487,7 @@ export function proposeOperations(
           const bounds =
             operation.op === 'fill_range'
               ? parseRange(operation.target)
-              : operation.op === 'copy_range'
+              : operation.op === 'copy_range' || operation.op === 'move_range'
                 ? copyTargetBounds(operation)
                 : parseRange(operation.range)
           // A filtered copy's height is only known once the source is read;
@@ -532,7 +533,7 @@ export function proposeOperations(
               return { ok: false, error: 'The sort range needs at least two data rows.' }
             }
           }
-          if (operation.op === 'copy_range') {
+          if (operation.op === 'copy_range' || operation.op === 'move_range') {
             // Source loadedness is NOT required: the executor reads it chunk
             // by chunk. No fill-style cost guard either — every copied
             // formula evaluates exactly once, the same load the originals
@@ -952,6 +953,7 @@ export function runDeterministicPlan(
         if (
           operation.op === 'fill_range' ||
           operation.op === 'copy_range' ||
+          operation.op === 'move_range' ||
           operation.op === 'convert_to_values' ||
           operation.op === 'clear_range' ||
           operation.op === 'find_replace' ||
@@ -1045,6 +1047,12 @@ export function lazyGateFailure(
   state: LazyWorkbookState,
   operation: WorkbookOperation | PrimitiveOperation,
 ): GateFailure | null {
+  if (operation.op === 'move_range' && (!state.formulaMode || !state.flags.preloadComplete)) {
+    return {
+      reason:
+        'Moving a range needs the fully loaded formula mode; the source must remain complete and editable.',
+    }
+  }
   const sheetId =
     'sheetId' in operation && typeof operation.sheetId === 'string' ? operation.sheetId : undefined
   if (sheetId === undefined) return null
@@ -1134,7 +1142,7 @@ export function lazyGateFailure(
 /// journaled structural ops by the same rule shiftTablePart applies at save
 /// (not fileRangeToScreenRange, which drops rows inserted inside the table);
 /// session-added tables are recorded in current coordinates already.
-function tableOverlapping(
+export function tableOverlapping(
   state: LazyWorkbookState,
   sheetId: string,
   bounds: RangeBounds,

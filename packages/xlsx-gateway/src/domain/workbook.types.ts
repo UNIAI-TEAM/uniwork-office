@@ -4,6 +4,7 @@ import type {
   ClearRangeOperation,
   ConvertToValuesOperation,
   CopyRangeOperation,
+  MoveRangeOperation,
   FillRangeOperation,
   FindReplaceOperation,
   LayoutOperation,
@@ -89,6 +90,7 @@ export interface StructuralChange {
     | LayoutOperation
     | FillRangeOperation
     | CopyRangeOperation
+    | MoveRangeOperation
     | ConvertToValuesOperation
     | ClearRangeOperation
     | FindReplaceOperation

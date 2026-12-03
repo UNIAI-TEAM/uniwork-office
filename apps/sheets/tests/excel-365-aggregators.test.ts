@@ -138,6 +138,8 @@ describe('GROUPBY and PIVOTBY', () => {
     // are blanks a reader can touch without crashing
     expect(String(await calc('=INDEX(GROUPBY(A2:B4,C2:C4,SUM),4,2)'))).toBe('')
     // the workbook still calculates plainly afterwards
+    expect(await calc('=SUM(GROUPBY(B2:B4,C2:C4,SUM,0,0,0,{TRUE;FALSE}))')).toBe('#VALUE!')
+    expect(await calc('=SUM(PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,0,0,0,0,0,{TRUE;FALSE}))')).toBe('#VALUE!')
     expect(await calc('=SUM(C2:C4)')).toBe(60)
     univer.dispose()
   }, 60_000)

@@ -361,6 +361,9 @@ export const pl = {
     'Ten skoroszyt jest zbyt duży, aby w pełni zmieścić się w pamięci; sortowanie i filtrowanie są niedostępne dla tego pliku.',
   appSortValueModeFormulas:
     'Ten zakres zawiera formuły, które w tym dużym skoroszycie nie są obliczane na żywo — sortowanie lub przeniesienie zapisałoby je jako zwykłe wartości. Wybierz zakres bez formuł.',
+  appDropdownSearch: 'Szukaj kolumn…',
+  appNumfmtRangeTooLarge:
+    'Zakres jest zbyt duży, aby zapisać formatowanie w jednym kroku. Zaznacz mniej komórek.',
   appSortRangeTooLarge:
     'Ten zakres jest zbyt duży, aby posortować lub przenieść go za jednym razem — zaznacz mniej komórek.',
   appDialogCancel: 'Anuluj',

@@ -3340,6 +3340,8 @@ export interface DesktopApi {
   noteDocumentMounted?(): void
   /** current UI language (persisted by the shell in app-settings.json) */
   getLanguage(): Promise<'zh' | 'en' | 'ja' | 'ko' | 'fr' | 'de' | 'es' | 'th' | 'id' | 'ru' | 'ar'>
+  /** OS region used only for displayed and entered number separators. */
+  getNumberLocale?(): Promise<string>
   /** language switched from the shell home page */
   onLanguageChanged(
     handler: (

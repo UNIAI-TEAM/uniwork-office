@@ -367,6 +367,9 @@ export const es = {
     'Este libro es demasiado grande para cargarlo por completo en memoria; ordenar y filtrar no están disponibles para este archivo.',
   appSortValueModeFormulas:
     'Este rango contiene fórmulas que no se calculan en vivo en este libro grande: ordenarlo o moverlo las guardaría como valores simples. Elija un rango sin fórmulas.',
+  appDropdownSearch: 'Buscar columnas…',
+  appNumfmtRangeTooLarge:
+    'El rango es demasiado grande para guardar el formato de una sola vez. Seleccione menos celdas.',
   appSortRangeTooLarge:
     'Este rango es demasiado grande para ordenarlo o moverlo de una vez: seleccione menos celdas.',
   appDialogCancel: 'Cancelar',

@@ -309,6 +309,8 @@ export const zhTW = {
   appFullLoadTooLarge: '此活頁簿過大，無法完整載入記憶體，排序和篩選在此檔案上暫不可用。',
   appSortValueModeFormulas:
     '所選範圍含有公式，而此大型活頁簿中公式不是即時計算的——排序或移動會把它們儲存為純數值。請選擇不含公式的範圍。',
+  appDropdownSearch: '搜尋欄…',
+  appNumfmtRangeTooLarge: '選取的範圍太大，無法一次儲存格式。請減少選取的儲存格。',
   appSortRangeTooLarge: '所選範圍過大，無法一次排序或移動，請減少選取的儲存格。',
   appDialogCancel: '取消',
   appPivotSheetNoMove: '該工作表含樞紐分析表——暫不支援移動範圍。',

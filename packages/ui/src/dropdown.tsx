@@ -10,7 +10,7 @@
  * Styling comes from dropdown.css (gs-dd* classes, token colors only); apps
  * size the control via `className` on the wrapper.
  */
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useDismissablePopover } from './popover-dismiss'
 
 export interface DropdownOption<K extends string = string> {
@@ -53,6 +53,17 @@ export function reconcileActiveIndex(
   return forward >= 0 ? forward : nextEnabledIndex(options, Math.min(start, options.length - 1), -1)
 }
 
+export function filterOptions<T extends { readonly value: string; readonly label: string }>(
+  options: ReadonlyArray<T>,
+  query: string,
+): T[] {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return options.filter((option) => {
+    const text = `${option.value} ${option.label}`.toLowerCase()
+    return terms.every((term) => text.includes(term))
+  })
+}
+
 export function Dropdown<K extends string>({
   value,
   options,
@@ -63,6 +74,7 @@ export function Dropdown<K extends string>({
   tip,
   ariaRequired,
   ariaInvalid,
+  searchPlaceholder,
 }: {
   readonly value: K
   readonly options: ReadonlyArray<DropdownOption<K>>
@@ -77,9 +89,18 @@ export function Dropdown<K extends string>({
   /** Form semantics passthrough (AcroForm widgets etc.). */
   readonly ariaRequired?: boolean
   readonly ariaInvalid?: boolean
+  /** Opt-in search for long catalogs. Other hosts retain the menu-button focus model. */
+  readonly searchPlaceholder?: string
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const visible = useMemo(
+    () => (searchPlaceholder ? filterOptions(options, query) : options),
+    [options, query, searchPlaceholder],
+  )
   const popRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLSpanElement>(null)
   // Focus stays on the trigger (menu-button pattern), so the open listbox and
@@ -93,16 +114,20 @@ export function Dropdown<K extends string>({
     if (!open) return
     // optional chaining on the call: jsdom elements have no scrollIntoView
     popRef.current?.querySelectorAll('.gs-dd-item')[active]?.scrollIntoView?.({ block: 'nearest' })
-  }, [open, active])
+  }, [open, active, visible])
   useEffect(() => {
-    setActive((current) => reconcileActiveIndex(options, current, value))
-  }, [options, value])
+    setActive((current) => reconcileActiveIndex(visible, current, value))
+  }, [visible, value])
+  useEffect(() => {
+    if (open && searchPlaceholder) searchRef.current?.focus()
+  }, [open, searchPlaceholder])
   // No fallback to options[0]: an off-list value (e.g. a document-only font)
   // must read as itself, not masquerade as the first option
   const current = options.find((o) => o.value === value)
   // mirrors the .active class: a disabled row is never the active option
-  const activeOption = open && options[active] && !options[active]!.disabled ? active : null
+  const activeOption = open && visible[active] && !visible[active]!.disabled ? active : null
   const openList = () => {
+    setQuery('')
     const i = options.findIndex((o) => o.value === value)
     setActive(reconcileActiveIndex(options, i, value))
     setOpen(true)
@@ -110,17 +135,30 @@ export function Dropdown<K extends string>({
   const pick = (o: DropdownOption<K>) => {
     if (o.disabled) return
     setOpen(false)
+    if (searchPlaceholder) buttonRef.current?.focus()
     onPick(o.value)
   }
   const move = (step: 1 | -1) => {
     setActive((i) => {
-      const current = i >= 0 && i < options.length ? i : -1
-      const start = current < 0 ? (step === 1 ? 0 : options.length - 1) : current + step
-      const next = nextEnabledIndex(options, start, step)
-      return next < 0 ? reconcileActiveIndex(options, current, value) : next
+      const current = i >= 0 && i < visible.length ? i : -1
+      const start = current < 0 ? (step === 1 ? 0 : visible.length - 1) : current + step
+      const next = nextEnabledIndex(visible, start, step)
+      return next < 0 ? reconcileActiveIndex(visible, current, value) : next
     })
   }
   const onKeyDown = (e: React.KeyboardEvent) => {
+    const editingSearch = e.target === searchRef.current
+    if (
+      editingSearch &&
+      (e.nativeEvent.isComposing ||
+        e.keyCode === 229 ||
+        e.key === ' ' ||
+        e.key === 'Home' ||
+        e.key === 'End')
+    ) {
+      e.stopPropagation()
+      return
+    }
     if (!open) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault()
@@ -128,18 +166,20 @@ export function Dropdown<K extends string>({
       }
       return
     }
-    if (e.key === 'Escape') setOpen(false)
-    else if (e.key === 'ArrowDown') move(1)
+    if (e.key === 'Escape') {
+      setOpen(false)
+      if (editingSearch) buttonRef.current?.focus()
+    } else if (e.key === 'ArrowDown') move(1)
     else if (e.key === 'ArrowUp') move(-1)
-    else if (e.key === 'Home') setActive(nextEnabledIndex(options, 0, 1))
-    else if (e.key === 'End') setActive(nextEnabledIndex(options, options.length - 1, -1))
+    else if (e.key === 'Home') setActive(nextEnabledIndex(visible, 0, 1))
+    else if (e.key === 'End') setActive(nextEnabledIndex(visible, visible.length - 1, -1))
     else if (e.key === 'Enter' || e.key === ' ') {
-      const o = options[active]
+      const o = visible[active]
       if (o && !o.disabled) pick(o)
       else {
-        const next = reconcileActiveIndex(options, active, value)
+        const next = reconcileActiveIndex(visible, active, value)
         setActive(next)
-        const nextOption = options[next]
+        const nextOption = visible[next]
         if (nextOption) pick(nextOption)
       }
     } else return
@@ -148,9 +188,34 @@ export function Dropdown<K extends string>({
     // close the hosting modal, bubbling arrows would nudge canvas elements
     e.stopPropagation()
   }
+  const items = visible.map((o, i) => (
+    <button
+      key={o.value}
+      id={optionId(i)}
+      type="button"
+      role="option"
+      tabIndex={-1}
+      disabled={o.disabled}
+      aria-selected={o.value === value}
+      aria-label={o.label}
+      aria-keyshortcuts={o.keyshortcuts || undefined}
+      data-value={o.value}
+      title={o.label}
+      className={`gs-dd-item${o.value === value ? ' selected' : ''}${i === active && !o.disabled ? ' active' : ''}`}
+      onMouseEnter={() => {
+        if (!o.disabled) setActive(i)
+      }}
+      // Options never take focus: existing focus-scoped hosts depend on it.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => pick(o)}
+    >
+      {o.render ?? o.label}
+    </button>
+  ))
   return (
     <span ref={wrapRef} className={`gs-dd${className ? ` ${className}` : ''}`}>
       <button
+        ref={buttonRef}
         type="button"
         className="gs-dd-btn"
         disabled={disabled}
@@ -159,7 +224,9 @@ export function Dropdown<K extends string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-activedescendant={activeOption === null ? undefined : optionId(activeOption)}
+        aria-activedescendant={
+          searchPlaceholder || activeOption === null ? undefined : optionId(activeOption)
+        }
         aria-label={ariaLabel ?? current?.label ?? value}
         aria-required={ariaRequired}
         aria-invalid={ariaInvalid}
@@ -187,35 +254,43 @@ export function Dropdown<K extends string>({
         </span>
       </button>
       {open && (
-        <div ref={popRef} className="gs-dd-pop" role="listbox" id={listId}>
-          {options.map((o, i) => (
-            <button
-              key={o.value}
-              id={optionId(i)}
-              type="button"
-              role="option"
-              // menu-button pattern: options never join the tab order (focus
-              // lives on the trigger; Tab away closes via its onBlur)
-              tabIndex={-1}
-              disabled={o.disabled}
-              aria-selected={o.value === value}
-              aria-label={o.label}
-              aria-keyshortcuts={o.keyshortcuts || undefined}
-              data-value={o.value}
-              title={o.label}
-              className={`gs-dd-item${o.value === value ? ' selected' : ''}${i === active && !o.disabled ? ' active' : ''}`}
-              onMouseEnter={() => {
-                if (!o.disabled) setActive(i)
-              }}
-              // menu-button pattern: options never take focus, so picking one
-              // can't blur focus-scoped hosts (the PDF text editor commits its
-              // draft on focus leaving the edit bar)
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(o)}
-            >
-              {o.render ?? o.label}
-            </button>
-          ))}
+        <div
+          ref={popRef}
+          className={`gs-dd-pop${searchPlaceholder ? ' has-search' : ''}`}
+          role={searchPlaceholder ? undefined : 'listbox'}
+          id={searchPlaceholder ? undefined : listId}
+        >
+          {searchPlaceholder ? (
+            <>
+              <input
+                ref={searchRef}
+                className="gs-dd-search"
+                type="text"
+                role="combobox"
+                value={query}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                aria-expanded={true}
+                aria-controls={listId}
+                aria-autocomplete="list"
+                aria-activedescendant={activeOption === null ? undefined : optionId(activeOption)}
+                spellCheck={false}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setActive(nextEnabledIndex(filterOptions(options, e.target.value), 0, 1))
+                }}
+                onKeyDown={onKeyDown}
+                onBlur={(e) => {
+                  if (!wrapRef.current?.contains(e.relatedTarget as Node)) setOpen(false)
+                }}
+              />
+              <div className="gs-dd-list" role="listbox" id={listId} aria-label={ariaLabel}>
+                {items}
+              </div>
+            </>
+          ) : (
+            items
+          )}
         </div>
       )}
     </span>

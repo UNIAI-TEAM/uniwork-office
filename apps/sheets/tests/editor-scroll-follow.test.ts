@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { installEditorScrollFollow } from '../src/renderer/editor-scroll-follow'
 import type { UniverRuntime } from '../src/renderer/univer-state'
 
@@ -31,6 +31,54 @@ function resizeThat(calls: string[]) {
 }
 
 describe('installEditorScrollFollow', () => {
+  it('rebinds a replaced viewport in the same workbook on pointerdown', async () => {
+    const calls: string[] = []
+    const stream = () => {
+      let listener = () => {}
+      const unsubscribe = vi.fn(() => {
+        listener = () => {}
+      })
+      return {
+        subscribe: (next: () => void) => {
+          listener = next
+          return { unsubscribe }
+        },
+        emit: () => listener(),
+        unsubscribe,
+      }
+    }
+    const first = stream()
+    const second = stream()
+    let current = first
+    const services = [
+      bridgeThat(true, calls),
+      resizeThat(calls),
+      {
+        getRenderUnitById: () => ({ scene: { getViewport: () => ({ onScrollAfter$: current }) } }),
+      },
+    ]
+    const runtime = {
+      univer: { __getInjector: () => ({ get: () => services.shift() }) },
+      univerAPI: { getActiveWorkbook: () => ({ getId: () => 'same-workbook' }) },
+    }
+    const follow = installEditorScrollFollow(runtime as never)
+    first.emit()
+    await nextFrame()
+    expect(calls).toEqual(['position', 'fit'])
+    current = second
+    document.dispatchEvent(new Event('pointerdown'))
+    expect(first.unsubscribe).toHaveBeenCalledOnce()
+    calls.length = 0
+    first.emit()
+    await nextFrame()
+    expect(calls).toEqual([])
+    second.emit()
+    await nextFrame()
+    expect(calls).toEqual(['position', 'fit'])
+    follow.dispose()
+    expect(second.unsubscribe).toHaveBeenCalledOnce()
+  })
+
   it('recomputes the layout and applies it after a wheel frame', async () => {
     const calls: string[] = []
     const follow = installEditorScrollFollow(

@@ -342,6 +342,8 @@ export const vi = {
     'Sổ làm việc này quá lớn để tải toàn bộ vào bộ nhớ; sắp xếp và lọc không khả dụng cho tệp này.',
   appSortValueModeFormulas:
     'Vùng này chứa công thức không được tính trực tiếp trong sổ làm việc lớn này — sắp xếp hoặc di chuyển sẽ lưu chúng thành giá trị thuần. Hãy chọn vùng không có công thức.',
+  appDropdownSearch: 'Tìm cột…',
+  appNumfmtRangeTooLarge: 'Vùng định dạng quá lớn để lưu trong một lần; hãy chọn ít ô hơn.',
   appSortRangeTooLarge:
     'Vùng này quá lớn để sắp xếp hoặc di chuyển trong một lần — hãy chọn ít ô hơn.',
   appDialogCancel: 'Hủy',

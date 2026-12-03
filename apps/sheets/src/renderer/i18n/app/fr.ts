@@ -379,6 +379,9 @@ export const fr = {
     'Ce classeur est trop volumineux pour être chargé entièrement en mémoire ; le tri et le filtrage sont indisponibles pour ce fichier.',
   appSortValueModeFormulas:
     'Cette plage contient des formules qui ne sont pas calculées en direct dans ce grand classeur — la trier ou la déplacer les enregistrerait comme simples valeurs. Choisissez une plage sans formules.',
+  appDropdownSearch: 'Rechercher des colonnes…',
+  appNumfmtRangeTooLarge:
+    'Cette plage est trop grande pour enregistrer sa mise en forme en une seule fois. Sélectionnez moins de cellules.',
   appSortRangeTooLarge:
     'Cette plage est trop grande pour être triée ou déplacée en une fois — sélectionnez moins de cellules.',
   appDialogCancel: 'Annuler',

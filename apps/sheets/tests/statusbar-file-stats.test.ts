@@ -143,11 +143,32 @@ describe('installStatusBarFileStats', () => {
     await vi.advanceTimersByTimeAsync(300)
     expect(h.aggregate).not.toHaveBeenCalled()
     expect(h.setState).not.toHaveBeenCalled()
+    h.installed.dispose()
+  })
+
+  it('aggregates an unloaded selection even when Univer has no resident values', async () => {
+    const h = harness()
     h.publish(upstream)
     await vi.advanceTimersByTimeAsync(50)
     h.publish({ values: [], pattern: null })
     await vi.advanceTimersByTimeAsync(300)
-    expect(h.setState).not.toHaveBeenCalled()
+    expect(h.aggregate).toHaveBeenCalledTimes(1)
+    expect(h.setState.mock.calls[0]?.[0].values).toContainEqual({ func: 'COUNTA', value: 10 })
+    h.installed.dispose()
+  })
+
+  it('does not restore aggregates for a single cell or a cleared selection', async () => {
+    for (const selections of [
+      [],
+      [{ range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } }],
+    ]) {
+      const h = harness({ selections })
+      h.publish({ values: [], pattern: null })
+      await vi.advanceTimersByTimeAsync(200)
+      expect(h.aggregate).not.toHaveBeenCalled()
+      expect(h.setState).not.toHaveBeenCalled()
+      h.installed.dispose()
+    }
   })
 
   it('drops an in-flight result superseded by a cleared status bar', async () => {

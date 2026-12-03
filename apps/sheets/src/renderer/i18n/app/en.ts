@@ -338,6 +338,9 @@ export const en = {
     'This workbook is too large to load fully into memory; sorting and filtering are unavailable for this file.',
   appSortValueModeFormulas:
     'This range contains formulas that are not live in this large workbook — sorting or moving it would save them as plain values. Pick a range without formulas.',
+  appDropdownSearch: 'Search columns…',
+  appNumfmtRangeTooLarge:
+    'This formatting range is too large to save in one step; select fewer cells.',
   appSortRangeTooLarge: 'This range is too large to sort or move in one step — select fewer cells.',
   appDialogCancel: 'Cancel',
   appPivotSheetNoMove: 'This sheet contains a PivotTable — moving ranges is not supported yet.',

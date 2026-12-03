@@ -407,7 +407,11 @@ import { installCfDisplayKeyCompare } from './cf-duplicate-key'
 import { installCfFormulaFold } from './cf-formula-fold'
 import { installSheetRenameFix } from './sheet-rename-fix'
 import { installArrowCollapse } from './arrow-collapse-fix'
-import { fileSheetProtection, effectiveSheetProtection, installSheetProtectionGuard } from './sheet-protection'
+import {
+  fileSheetProtection,
+  effectiveSheetProtection,
+  installSheetProtectionGuard,
+} from './sheet-protection'
 import { installViewOnlyGuard } from './view-only-guard'
 import type { SheetProtectionAllow } from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
 import { installCtrlDragFill } from './ctrl-drag-fill'
@@ -427,7 +431,13 @@ import { installCenterContinuousRender } from './center-continuous'
 import { installForceStringMarkGate, installLongTextRender } from './long-text-render'
 import { installAutofitWrapBudget } from './autofit-wrap-budget'
 import { installAutofitLinePitch } from './autofit-line-pitch'
-import { extendLargeFilterRange, filterModelFor, setLargeFilterCriteria, isLargeFilterSheet, largeFilterAction } from './large-filter'
+import {
+  extendLargeFilterRange,
+  filterModelFor,
+  setLargeFilterCriteria,
+  isLargeFilterSheet,
+  largeFilterAction,
+} from './large-filter'
 import { resetLargeFilter } from './large-filter-state'
 import { prepareLargeFilterPanel, streamedFilterTarget } from './LargeFilterPanel'
 import { installSparseSheetRender } from './sparse-sheet-render'
@@ -491,6 +501,7 @@ import { collectNotePictures, type NotePicture, type PendingNotePicture } from '
 import { handleRemoveNotePicture } from './note-picture-actions'
 import { installFormulaNullResultFix } from './formula-null-result'
 import { installNumberFormatFix } from './numfmt-fix'
+import { installNumberSeparators } from './number-separators-runtime'
 import { installIfsEmptySetFix } from './ifs-empty-set'
 import { installExcel365Aggregators } from './excel-365-aggregators'
 import { installExcel365Functions } from './excel-365-functions'
@@ -509,7 +520,11 @@ import {
   type PrintPreviewHost,
   type PageLayoutContext,
 } from './page-layout-actions'
-import { csvNeutralizeFormulasEnabled, handleExportCsv as handleExportCsvImpl, type CsvExportContext } from './csv-export'
+import {
+  csvNeutralizeFormulasEnabled,
+  handleExportCsv as handleExportCsvImpl,
+  type CsvExportContext,
+} from './csv-export'
 import { effectivePageBreaks, installPageBreakPreview } from './page-break-preview'
 import { mapProtectedRanges } from './protected-ranges'
 import {
@@ -554,6 +569,8 @@ import {
   recordProtectedRangesChange,
   recordFilterChange,
   recordSetNumfmt,
+  recordRemoveNumfmt,
+  numfmtMutationWithinBudget,
   recordSetRangeValues,
   recordSheetHidden,
   recordSheetTabColor,
@@ -2823,6 +2840,7 @@ export function App({
       runtime,
       () => lazyWorkbookRef.current?.file.date1904 === true,
     )
+    const numberSeparatorsDisposable = installNumberSeparators(runtime)
     const errorAlignDisposable = installErrorValueAlignment(runtime)
     const tableThemePaintDisposable = installTableThemePaint(runtime)
     // CELL("filename") resolves the session's on-disk path; converted
@@ -3172,6 +3190,7 @@ export function App({
           { id: event.id, options, params: event.params },
           (id) => id === SET_RANGE_VALUES_MUTATION,
           cellValueBounds,
+          lazyWorkbookRef.current === null || journalSize(lazyWorkbookRef.current.editJournal) > 0,
         )
         if (resultSync) queueChartDataSync(resultSync.sheetId, resultSync.bounds)
         if (options?.fromFormula) return
@@ -3187,6 +3206,7 @@ export function App({
         if (
           event.id !== SET_RANGE_VALUES_MUTATION &&
           event.id !== SET_NUMFMT_MUTATION &&
+          event.id !== REMOVE_NUMFMT_MUTATION &&
           !rowColumn &&
           !merge &&
           !axisAttr &&
@@ -3721,12 +3741,14 @@ export function App({
         const recorded =
           event.id === SET_NUMFMT_MUTATION
             ? recordSetNumfmt(state.editJournal, params.subUnitId, params)
-            : recordSetRangeValues(
-                state.editJournal,
-                params.subUnitId,
-                params.cellValue,
-                sharedFormulaResolverFor(runtime, params.subUnitId),
-              )
+            : event.id === REMOVE_NUMFMT_MUTATION
+              ? recordRemoveNumfmt(state.editJournal, params.subUnitId, params)
+              : recordSetRangeValues(
+                  state.editJournal,
+                  params.subUnitId,
+                  params.cellValue,
+                  sharedFormulaResolverFor(runtime, params.subUnitId),
+                )
         if (recorded.length === 0) return
         setPendingEdits(journalSize(state.editJournal))
         const contentEdited = recorded.some(
@@ -3776,6 +3798,13 @@ export function App({
       (event) => {
         const state = lazyWorkbookRef.current
         if (event.cancel || journalSuppression.active || !state) return
+        if (event.id === SET_NUMFMT_MUTATION || event.id === REMOVE_NUMFMT_MUTATION) {
+          if (!numfmtMutationWithinBudget(event.params)) {
+            event.cancel = true
+            setMessage(t('appNumfmtRangeTooLarge'))
+          }
+          return
+        }
         if (event.id === SET_RANGE_VALUES_COMMAND || event.id === SET_RANGE_VALUES_MUTATION) {
           // Quadratic array-criteria formulas (distinct-count COUNTIF idioms
           // over 80k+ rows) freeze the main-thread formula engine for
@@ -3917,8 +3946,13 @@ export function App({
               const worksheet = workbook?.getSheetBySheetId(subUnitId)
               const current = () => {
                 const protection = effectiveSheetProtection(state, subUnitId)
-                return lazyWorkbookRef.current === state && !state.file.readOnly && !isViewOnly() &&
-                  !!protection && (!protection.protected || protection.allow.autoFilter)
+                return (
+                  lazyWorkbookRef.current === state &&
+                  !state.file.readOnly &&
+                  !isViewOnly() &&
+                  !!protection &&
+                  (!protection.protected || protection.allow.autoFilter)
+                )
               }
               if (!current()) {
                 event.cancel = true
@@ -4360,6 +4394,7 @@ export function App({
       formulaNewlineDisposable.dispose()
       functionProbeDisposable.dispose()
       numberFormatFixDisposable.dispose()
+      numberSeparatorsDisposable.dispose()
       errorAlignDisposable.dispose()
       tableThemePaintDisposable.dispose()
       cellFilenameDisposable.dispose()
@@ -4887,6 +4922,7 @@ export function App({
     state: LazyWorkbookState,
   ): OpExecutorContext {
     return {
+      getRedactions: () => redactionIndexRef.current,
       runtime,
       workbook,
       state,

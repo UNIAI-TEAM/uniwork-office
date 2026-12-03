@@ -347,6 +347,9 @@ export const ms = {
     'Buku kerja ini terlalu besar untuk dimuatkan sepenuhnya ke ingatan; pengisihan dan penapisan tidak tersedia untuk fail ini.',
   appSortValueModeFormulas:
     'Julat ini mengandungi formula yang tidak dikira secara langsung dalam buku kerja besar ini — mengisih atau mengalihkannya akan menyimpannya sebagai nilai biasa. Pilih julat tanpa formula.',
+  appDropdownSearch: 'Cari lajur…',
+  appNumfmtRangeTooLarge:
+    'Julat ini terlalu besar untuk menyimpan pemformatan sekali gus. Pilih lebih sedikit sel.',
   appSortRangeTooLarge:
     'Julat ini terlalu besar untuk diisih atau dialihkan sekali gus — pilih lebih sedikit sel.',
   appDialogCancel: 'Batal',

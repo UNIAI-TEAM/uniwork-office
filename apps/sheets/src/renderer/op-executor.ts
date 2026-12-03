@@ -29,6 +29,8 @@ import type {
   StructuralChange,
 } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { pushBulkFillUndo } from './bulk-fill-undo'
+import { moveRange } from './move-range'
+import type { RedactionIndex } from './ai/redact'
 import {
   journalCellContentAt,
   plainCellValue,
@@ -121,6 +123,7 @@ export interface LoadedImage {
 
 /** App-scope refs/state the executors need; built fresh per apply by App. */
 export interface OpExecutorContext {
+  getRedactions?: () => RedactionIndex | null
   runtime: UniverRuntime
   workbook: ActiveWorkbook
   state: LazyWorkbookState
@@ -347,9 +350,15 @@ export function nextSheetName(taken: readonly string[]): string {
 function planTargetSheets(plan: ChangePlan): Set<string> {
   const sheets = new Set<string>()
   for (const structural of plan.structuralChanges) {
-    const op = structural.op as { sheetId?: unknown; targetSheetId?: unknown }
+    const op = structural.op as {
+      sheetId?: unknown
+      targetSheetId?: unknown
+      sourceSheetId?: unknown
+    }
     if (typeof op.sheetId === 'string') sheets.add(op.sheetId)
     if (typeof op.targetSheetId === 'string') sheets.add(op.targetSheetId)
+    if (structural.op.op === 'move_range' && typeof op.sourceSheetId === 'string')
+      sheets.add(op.sourceSheetId)
   }
   for (const change of plan.cellChanges) sheets.add(change.sheetId)
   for (const change of plan.formatChanges) sheets.add(change.sheetId)
@@ -387,6 +396,18 @@ async function applyChangePlanNow(
   const { runtime, workbook, state, lazyWorkbookRef, setMessage, setPendingEdits } = ctx
   const plannedOps = plan.structuralChanges.map((structural) => structural.op)
   const notices: string[] = []
+  if (
+    plannedOps.some((op) => op.op === 'move_range') &&
+    (plannedOps.length !== 1 ||
+      plan.cellChanges.length ||
+      plan.formatChanges.length ||
+      plan.sheetRenames.length)
+  ) {
+    return {
+      ok: false,
+      reason: 'move_range must be its own batch so the entire move has one undo step.',
+    }
+  }
   let imageData: Map<string, LoadedImage>
   try {
     imageData = await prefetchOpImages(plannedOps)
@@ -1091,6 +1112,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       setMessage,
       { neighborColumns: fillWritesFormulas },
     )
+  } else if (op.op === 'move_range') {
+    await moveRange(runtime, state, op, ctx.getRedactions?.() ?? null)
   } else if (op.op === 'copy_range') {
     // Copy one block once: the source is read chunk by chunk (loading
     // streamed regions first, so cached file values are real), then the

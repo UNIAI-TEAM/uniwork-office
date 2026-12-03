@@ -369,6 +369,9 @@ export const de = {
     'Diese Arbeitsmappe ist zu groß, um vollständig geladen zu werden; Sortieren und Filtern sind für diese Datei nicht verfügbar.',
   appSortValueModeFormulas:
     'Dieser Bereich enthält Formeln, die in dieser großen Arbeitsmappe nicht live berechnet werden — Sortieren oder Verschieben würde sie als reine Werte speichern. Wählen Sie einen Bereich ohne Formeln.',
+  appDropdownSearch: 'Spalten durchsuchen…',
+  appNumfmtRangeTooLarge:
+    'Dieser Bereich ist zu groß, um die Formatierung in einem Schritt zu speichern. Wählen Sie weniger Zellen aus.',
   appSortRangeTooLarge:
     'Dieser Bereich ist zu groß, um in einem Schritt sortiert oder verschoben zu werden — wählen Sie weniger Zellen aus.',
   appDialogCancel: 'Abbrechen',

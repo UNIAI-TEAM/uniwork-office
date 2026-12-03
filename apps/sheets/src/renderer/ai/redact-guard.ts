@@ -55,7 +55,18 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
   fill_range: (op) => rangeOf(op.target),
   copy_range: (op) => rangeOf(op.target),
   // a move clears its source and writes its target; both are checked
-  move_range: (op) => rangeOf(op.target),
+  move_range: (op) => {
+    const target = rangeOf(op.target)
+    const source = rangeOf(op.source)
+    if (!target || !source) return target
+    return target.startRow === target.endRow && target.startColumn === target.endColumn
+      ? {
+          ...target,
+          endRow: target.startRow + source.endRow - source.startRow,
+          endColumn: target.startColumn + source.endColumn - source.startColumn,
+        }
+      : target
+  },
   convert_to_values: (op) => rangeOf(op.range),
   sort_range: (op) => rangeOf(op.range),
   find_replace: (op) => rangeOf(op.range),

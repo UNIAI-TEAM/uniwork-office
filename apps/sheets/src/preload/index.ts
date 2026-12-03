@@ -81,6 +81,7 @@ import { parseWorksheetComment } from './worksheet-comments'
 
 const desktopApi: DesktopApi = {
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
+  getNumberLocale: () => ipcRenderer.invoke('sheets:get-number-locale'),
   onLanguageChanged(handler) {
     const listener = (
       _event: Electron.IpcRendererEvent,
