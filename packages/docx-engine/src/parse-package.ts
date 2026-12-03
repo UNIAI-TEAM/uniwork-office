@@ -111,7 +111,11 @@ function resultTextOf(node: XNode): string {
  * external target, an unknown media path) degrades to no image — the text
  * still shows.
  */
-async function commentImageOf(zip: JSZip, comment: XNode): Promise<CommentImage | undefined> {
+async function commentImageOf(
+  zip: JSZip,
+  comment: XNode,
+  getRels: () => Promise<Map<string, RelInfo>>,
+): Promise<CommentImage | undefined> {
   let blipAttrs: Record<string, string> | undefined
   let extent: Record<string, string> | undefined
   const walk = (node: XNode): void => {
@@ -127,14 +131,13 @@ async function commentImageOf(zip: JSZip, comment: XNode): Promise<CommentImage 
   for (const para of findChildren(comment, 'w:p')) walk(para)
   const relId = blipAttrs?.['r:embed']
   if (!relId) return undefined
-  const relsFile = zip.file('word/_rels/comments.xml.rels')
-  if (!relsFile) return undefined
-  const relsXml = await relsFile.async('string')
-  const relRe = new RegExp(`<Relationship\\b[^>]*Id="${relId}"[^>]*/>`)
-  const rel = relRe.exec(relsXml)?.[0]
-  const target = rel ? /Target="([^"]+)"/.exec(rel)?.[1] : undefined
-  if (!target || /TargetMode="External"/.test(rel ?? '')) return undefined
-  const mediaPath = `word/${target.replace(/^\//, '').replace(/^word\//, '')}`
+  const rel = (await getRels()).get(relId)
+  if (!rel || rel.targetMode === 'External') return undefined
+  const path = resolveRelationshipTargetPath('word/comments.xml', rel.target)
+  if (!path) return undefined
+  // Some producers use a package-relative target without its leading slash.
+  const mediaPath = zip.file(path) ? path : rel.target.startsWith('word/') ? resolveRelationshipTargetPath('', rel.target) : null
+  if (!mediaPath) return undefined
   const mediaFile = zip.file(mediaPath)
   if (!mediaFile) return undefined
   const mime = mediaPath.toLowerCase().endsWith('.png')
@@ -159,13 +162,17 @@ export async function parseComments(zip: JSZip): Promise<CommentInfo[]> {
   const parsed = xmlParser.parse(await file.async('string')) as XNode[]
   const root = parsed.find((n) => nameOf(n) === 'w:comments')
   if (!root) return []
+  // Most comments are text-only. Read the part on the first picture and share it thereafter.
+  let imageRels: Promise<Map<string, RelInfo>> | undefined
+  const getRels = () =>
+    (imageRels ??= parseRels(zip, 'word/_rels/comments.xml.rels').catch(() => new Map<string, RelInfo>()))
   const out: CommentInfo[] = []
   for (const node of findChildren(root, 'w:comment')) {
     const attrs = attrsOf(node)
     if (!attrs['w:id']) continue
     const paras = findChildren(node, 'w:p')
     const paraId = paras.length > 0 ? attrsOf(paras[paras.length - 1])['w14:paraId'] : undefined
-    const image = await commentImageOf(zip, node)
+    const image = await commentImageOf(zip, node, getRels)
     out.push({
       id: attrs['w:id'],
       author: attrs['w:author'] ?? '',

@@ -388,18 +388,18 @@ const COMMENTS_RELS_XML =
   '<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/comment1.png"/>' +
   '</Relationships>'
 
-async function buildImageCommentDocx(): Promise<Uint8Array> {
+async function buildImageCommentDocx(rels = COMMENTS_RELS_XML, comment = IMAGE_COMMENT_XML): Promise<Uint8Array> {
   return buildDocx({
     bodyXml: COMMENTED_P,
     extraParts: [
       {
         path: 'word/comments.xml',
-        xml: IMAGE_COMMENT_XML,
+        xml: comment,
         contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml',
       },
       {
         path: 'word/_rels/comments.xml.rels',
-        xml: COMMENTS_RELS_XML,
+        xml: rels,
         contentType: 'application/vnd.openxmlformats-package.relationships+xml',
       },
     ],
@@ -415,6 +415,14 @@ async function buildImageCommentDocx(): Promise<Uint8Array> {
 }
 
 describe('comment pictures', () => {
+  it('selects the exact comment image relationship when the IDs contain a dot', async () => {
+    const rels = COMMENTS_RELS_XML.replace('Id="rId7"', 'Id="photoX1"')
+      .replace('Target="media/comment1.png"', 'Target="media/other.png"')
+      .replace('</Relationships>', "<Relationship Id='photo.1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='/word/media/comment1.png'/></Relationships>")
+    const parsed = await parseDocx(await buildImageCommentDocx(rels, IMAGE_COMMENT_XML.replace('rId7', 'photo.1')))
+    expect(parsed.comments[0]?.image?.base64).toBe(TINY_PNG_BASE64)
+  })
+
   it('parses the picture: bytes from the comments rels, extent from wp:extent', async () => {
     const doc = await parseDocx(await buildImageCommentDocx())
     expect(doc.comments).toHaveLength(1)
