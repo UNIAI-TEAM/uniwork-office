@@ -27,6 +27,7 @@ interface BuilderConfig {
   fileAssociations: { ext: string; name: string; description?: string; rank?: string }[]
   nsis: Record<string, unknown>
   mac: Record<string, unknown> & {
+    fileAssociations?: BuilderConfig['fileAssociations']
     target: { target: string; arch: string[] }[]
     extraResources: { from: string; to: string }[]
   }
@@ -116,7 +117,10 @@ describe('installer identity', () => {
   })
 
   it('registers file associations under neutral type names', () => {
-    for (const association of config.fileAssociations) {
+    for (const association of [
+      ...config.fileAssociations,
+      ...(config.mac.fileAssociations ?? []),
+    ]) {
       expect(association.name).not.toMatch(BRAND)
       expect(association.description ?? '').not.toMatch(BRAND)
     }
@@ -124,7 +128,10 @@ describe('installer identity', () => {
 
   it('offers every type as an alternate handler: macOS must not make the app the default silently', () => {
     expect(config.fileAssociations.length).toBeGreaterThan(0)
-    for (const association of config.fileAssociations) {
+    for (const association of [
+      ...config.fileAssociations,
+      ...(config.mac.fileAssociations ?? []),
+    ]) {
       expect(association.rank, association.ext).toBe('Alternate')
     }
   })

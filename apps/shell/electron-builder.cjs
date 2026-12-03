@@ -443,6 +443,31 @@ const kdeTemplates = Object.entries({
     `${join(__dirname, 'build/shell-new', 'blank.' + ext)}=/usr/share/templates/UniWork ${label}.${ext}`,
 )
 
+// electron-builder concatenates global and platform associations. TXT/JSON
+// belong only in mac/Linux lists: NSIS's generated APP_ASSOCIATE writes the
+// extension's default handler. Windows offers these through OpenWithProgids in
+// build/installer.nsh instead, without changing the user's editor.
+const WINDOWS_OPEN_WITH_ASSOCIATIONS = [
+  {
+    ext: 'txt',
+    name: 'Text Document',
+    description: 'Text Document',
+    role: 'Editor',
+    rank: 'Alternate',
+    icon: 'txt',
+    mimeType: 'text/plain',
+  },
+  {
+    ext: 'json',
+    name: 'JSON Document',
+    description: 'JSON Document',
+    role: 'Editor',
+    rank: 'Alternate',
+    icon: 'json',
+    mimeType: 'application/json',
+  },
+]
+
 /** @type {import('electron-builder').Configuration} */
 const config = {
   appId: 'com.uniwork.office',
@@ -812,24 +837,6 @@ const config = {
       mimeType: 'text/markdown',
     },
     {
-      ext: 'txt',
-      name: 'Text Document',
-      description: 'Text Document',
-      role: 'Editor',
-      rank: 'Alternate',
-      icon: 'txt',
-      mimeType: 'text/plain',
-    },
-    {
-      ext: 'json',
-      name: 'JSON Document',
-      description: 'JSON Document',
-      role: 'Editor',
-      rank: 'Alternate',
-      icon: 'json',
-      mimeType: 'application/json',
-    },
-    {
       ext: 'html',
       name: 'HTML Document',
       role: 'Editor',
@@ -858,6 +865,7 @@ const config = {
   ],
   npmRebuild: false,
   mac: {
+    fileAssociations: WINDOWS_OPEN_WITH_ASSOCIATIONS,
     // Two separate arch packages (NOT universal): arm64 keeps the exact
     // artifact names and update-feed entries it always had, x64 (opt-in via
     // GENOFFICE_MAC_X64=1, see includeMacX64 above) adds Intel support with
@@ -901,6 +909,11 @@ const config = {
     ],
     extraResources: [
       ...windowsSheetBinaries,
+      // These icons are no longer copied by NSIS's default-association generator.
+      ...WINDOWS_OPEN_WITH_ASSOCIATIONS.map(({ icon }) => ({
+        from: `build/${icon}.ico`,
+        to: `${icon}.ico`,
+      })),
       {
         from: 'build/shell-new',
         to: 'shell-new',
@@ -913,6 +926,7 @@ const config = {
     ],
   },
   linux: {
+    fileAssociations: WINDOWS_OPEN_WITH_ASSOCIATIONS,
     // The release feeds are x64-only until ARM64 joins the distribution matrix.
     ...(linuxArch === 'arm64' ? { publish: null } : {}),
     // AppImage (self-contained, any distro) + deb (apt install, pulls in the
