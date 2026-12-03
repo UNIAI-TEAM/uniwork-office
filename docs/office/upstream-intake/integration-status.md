@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `984b0b2d7`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `9ca06ce48`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -13,9 +13,9 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Desktop và dùng chung | 2 | 34 | 0 | 2 | 8 | 6 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
-| Word / DOCX | 23 | 84 | 0 | 1 | 7 | 0 | 115 |
+| Word / DOCX | 23 | 85 | 0 | 1 | 6 | 0 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 31 | 278 | 0 | 26 | 17 | 6 | 358 |
+| Tổng | 31 | 279 | 0 | 26 | 16 | 6 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -332,7 +332,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [13ba47e3b](https://github.com/genspark-ai/genoffice/commit/13ba47e3b3df418f7b661e97eb536648892d147f) | Word / DOCX | Port riêng | Đã port trên nhánh | `777ae332a` | fix(docs): fuller page icons on the Insert tab's Pages row (#2942) |
 | [29bac0271](https://github.com/genspark-ai/genoffice/commit/29bac02716bc5d25fb74b381a35c77ce755c5a5f) | Desktop và dùng chung | Lấy sau | Đã port trên nhánh | `be1ae2ce4` | test(e2e): no screencast on macOS, where it wedges every launch (#2966) |
 | [d669caadd](https://github.com/genspark-ai/genoffice/commit/d669caadd21778e47d39eb0538652b74c2febc81) | Word / DOCX | Port riêng | Đã port trên nhánh | `9d00e004d` | Preserve DOCX relationship hyperlink bookmarks (#2953) |
-| [7c51dd231](https://github.com/genspark-ai/genoffice/commit/7c51dd231a8591f91b48332924a54952f0863369) | Word / DOCX | Port riêng | Cần xử lý | — | feat(docs): Paste as Picture draws copied text or tables as one picture (#2964) |
+| [7c51dd231](https://github.com/genspark-ai/genoffice/commit/7c51dd231a8591f91b48332924a54952f0863369) | Word / DOCX | Port riêng | Đã port trên nhánh | `9ca06ce48` | feat(docs): Paste as Picture draws copied text or tables as one picture (#2964) |
 | [a565cf0ca](https://github.com/genspark-ai/genoffice/commit/a565cf0ca5dcdf5b40671b61ded14c161fce41e5) | AI / MCP | Port riêng | Đã port trên nhánh | `ab26ba82a` | fix(ai): Hungarian low-9 quotes and object-shaped clarification options (#2899) |
 | [037c0261a](https://github.com/genspark-ai/genoffice/commit/037c0261ab19897156d3fbf71215ac281fd001e6) | Excel / Sheets | Port riêng | Cần xử lý | — | Speed up AutoFilter on large streamed XLSX workbooks (#2790) |
 | [584c9a077](https://github.com/genspark-ai/genoffice/commit/584c9a077e770ac6430ad14a03e54b8ca928dae3) | Excel / Sheets | Lấy ngay | Đã port trên nhánh | `fb7b84147` | fix(sheets): sync charts from formula-engine result cells (#2647) (#2887) |
