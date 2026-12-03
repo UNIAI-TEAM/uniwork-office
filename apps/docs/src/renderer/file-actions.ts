@@ -113,7 +113,7 @@ import { cap } from './capabilities'
 import { isEncryptedPackage } from './encrypted-package'
 import { buildStandaloneHtml } from './html-export'
 import { carryAiMarks, sameDocIgnoringAiMarks } from './editor/ai-marker'
-import { aiPanelInitiallyOpen } from '@genoffice/ui'
+import { aiPanelInitiallyOpen, shortFileError } from '@genoffice/ui'
 import { isNarrowViewport } from './narrow-viewport'
 
 /** An export waiting for the pagination preview to mount; resolve settles the caller's exportPdf promise. */
@@ -279,6 +279,19 @@ export interface FileActionContext {
   promptDocxPassword: (info: { path: string; name: string }) => void
   /** web: the document is a password-protected package the web build cannot decrypt ("use the app") */
   promptAppOnlyEncrypted: (info: { name: string }) => void
+}
+
+/** Report an actual I/O failure; callers handle declined dialogs and managed-file conflicts first. */
+function reportFileFailure(
+  ctx: Pick<FileActionContext, 'setStatus'>,
+  key: 'appOpenFailed' | 'appNewFailed' | 'appSaveFailed',
+  error: unknown,
+  toast: boolean,
+): void {
+  console.error('[docs]', key, error)
+  const message = t(key, { error: shortFileError(error) })
+  ctx.setStatus(message)
+  if (toast) showToast(message, 'error')
 }
 
 /** Drop the undo stack: undo across an open/reparse boundary resurrects stale
@@ -784,8 +797,7 @@ export async function loadFile(
       })
     }
     // visible failure: the status-bar line alone is easy to miss under the start screen
-    ctx.setStatus(t('appOpenFailed', { error: String(err) }))
-    showToast(t('appOpenFailed', { error: String(err) }), 'error')
+    reportFileFailure(ctx, 'appOpenFailed', err, true)
     return 'failed'
   }
 }
@@ -912,7 +924,7 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     return true
   } catch (err) {
     if (generation !== openGeneration) return
-    ctx.setStatus(t('appNewFailed', { error: String(err) }))
+    reportFileFailure(ctx, 'appNewFailed', err, false)
     return false
   }
 }
@@ -1441,8 +1453,7 @@ async function saveOnce(
         explicitTarget.overwrite,
       )
       if (!result.ok) {
-        ctx.setStatus(t('appSaveFailed', { error: result.error ?? '' }))
-        showToast(t('appSaveFailed', { error: result.error ?? '' }), 'error')
+        reportFileFailure(ctx, 'appSaveFailed', result.error ?? '', true)
         explicitTarget.onError?.(result.error ?? '')
         return false
       }
@@ -1484,8 +1495,7 @@ async function saveOnce(
         if (exportAs && result.path && exportRequest) {
           exportRequest.target = { format: exportAs, path: result.path }
         } else if (result.error) {
-          ctx.setStatus(t('appSaveFailed', { error: result.error }))
-          if (!auto) showToast(t('appSaveFailed', { error: result.error }), 'error')
+          reportFileFailure(ctx, 'appSaveFailed', result.error, !auto)
         } else dropProgress()
         return false
       }
@@ -1501,8 +1511,7 @@ async function saveOnce(
         // uniwork-*: a UniWork document refused an autosave / a view-only write;
         // cancelled: the host declined the save to run its own dialog (web frame).
         if (!result.reason) {
-          ctx.setStatus(t('appSaveFailed', { error: result.error ?? '' }))
-          if (!auto) showToast(t('appSaveFailed', { error: result.error ?? '' }), 'error')
+          reportFileFailure(ctx, 'appSaveFailed', result.error ?? '', !auto)
         } else dropProgress()
         return false
       }
@@ -1675,8 +1684,7 @@ async function saveOnce(
     if (!auto) showToast(t('appSaved'))
     return true
   } catch (err) {
-    ctx.setStatus(t('appSaveFailed', { error: String(err) }))
-    if (!auto) showToast(t('appSaveFailed', { error: String(err) }), 'error')
+    reportFileFailure(ctx, 'appSaveFailed', err, !auto)
     return false
   } finally {
     ctx.saveInFlightRef.current = false

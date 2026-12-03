@@ -11,6 +11,7 @@ import { collectExportPdfLinks } from './export-links'
 import { renderSlidesToPdfPages } from './export-pages'
 import { renderSlidesToImageBase64 } from './export-render'
 import { t } from './i18n/locale'
+import { shortFileError } from '@genoffice/ui'
 import { showToast } from './components/toast-bus'
 import { cap, isViewOnly, isWeb } from './capabilities'
 
@@ -114,7 +115,10 @@ export async function save(
       ctx.setStatus(saved)
       if (!quiet) showToast(saved)
     } else if (!r.canceled && (!isWeb() || r.error)) {
-      const failed = t('appStatusSaveFailed', { error: r.error ?? t('appErrorCanceled') })
+      console.error('[slides] save failed', r.error)
+      const failed = t('appStatusSaveFailed', {
+        error: shortFileError(r.error ?? t('appErrorCanceled')),
+      })
       ctx.setStatus(failed)
       // quiet suppresses the success toast only — a failed save (incl. the 30s
       // auto-save) must surface, or edits silently stop reaching disk
@@ -144,7 +148,8 @@ export async function saveAs(getCtx: () => ActionCtx): Promise<void> {
     } else if (r.error) {
       // a canceled dialog returns ok:false without error — only real write
       // failures surface, matching the docs/sheets save-as feedback
-      const failed = t('appStatusSaveFailed', { error: r.error })
+      console.error('[slides] save failed', r.error)
+      const failed = t('appStatusSaveFailed', { error: shortFileError(r.error) })
       ctx.setStatus(failed)
       showToast(failed, 'error')
     }

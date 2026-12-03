@@ -1,3 +1,4 @@
+export { shortFileError } from './file-error'
 export { svgToCanvas } from './svg-to-canvas'
 export { MindMapCard } from './MindMapCard'
 export { AiPanelSideButton } from './AiPanelSideButton'
