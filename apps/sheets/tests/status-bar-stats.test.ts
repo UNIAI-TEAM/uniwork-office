@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { UniverRuntime } from '../src/renderer/univer-state'
 
 import {
   DEFAULT_STATUS_BAR_FUNCS,
-  filterStatusBarState,
+  installStatusBarStatsFilter,
+  type StatusBarFunc,
   readStatusBarFuncs,
   STATUS_BAR_STATS_STORAGE_KEY,
   toggleStatusBarFunc,
@@ -47,20 +49,131 @@ describe('status bar statistics preference', () => {
     writeStatusBarFuncs(storage, ['COUNT', 'MAX'])
     expect(readStatusBarFuncs(storage)).toEqual(['COUNT', 'MAX'])
   })
+})
 
-  it('filters upstream values to the ticked functions and keeps the pattern', () => {
-    const state = {
+interface TestState {
+  values: { func: string; value: number }[]
+  pattern: string | null
+}
+
+/** Mirrors Univer StatusBarService: COUNT/COUNTA are read from the values list. */
+function univerLikeService() {
+  const findValue = (state: TestState, func: string): number =>
+    state.values.find((item) => item.func === func)?.value ?? 0
+  const numericRule = (state: TestState): boolean =>
+    findValue(state, 'COUNTA') > 1 && findValue(state, 'COUNT') > 0
+  const functions = [
+    { func: 'MAX', filter: numericRule },
+    { func: 'MIN', filter: numericRule },
+    { func: 'SUM', filter: numericRule },
+    { func: 'COUNTA', filter: (state: TestState) => findValue(state, 'COUNTA') > 1 },
+    { func: 'COUNT', filter: numericRule },
+    { func: 'AVERAGE', filter: numericRule },
+  ]
+  const published: (TestState | null)[] = []
+  const service = {
+    getFunctions: () => functions,
+    setState(state: TestState | null) {
+      if (!state) {
+        published.push(null)
+        return
+      }
+      published.push({
+        values: state.values.filter((item) => {
+          const entry = functions.find((candidate) => candidate.func === item.func)
+          return entry !== undefined && (entry.filter === undefined || entry.filter(state))
+        }),
+        pattern: state.pattern,
+      })
+    },
+  }
+  const runtime = {
+    univer: { __getInjector: () => ({ get: () => service }) },
+  } as unknown as UniverRuntime
+  return { service, published, runtime, functions }
+}
+
+const FULL_STATE: TestState = {
+  values: [
+    { func: 'MAX', value: 8 },
+    { func: 'MIN', value: 1 },
+    { func: 'SUM', value: 15 },
+    { func: 'COUNTA', value: 5 },
+    { func: 'COUNT', value: 4 },
+    { func: 'AVERAGE', value: 3.75 },
+  ],
+  pattern: null,
+}
+
+describe('status bar visibility vs preference filter', () => {
+  it('keeps SUM and AVERAGE visible when COUNT is unticked (default prefs)', () => {
+    const { service, published, runtime } = univerLikeService()
+    installStatusBarStatsFilter(runtime, () => [...DEFAULT_STATUS_BAR_FUNCS])
+    service.setState(FULL_STATE)
+    expect(published.at(-1)).toEqual({
       values: [
+        { func: 'SUM', value: 15 },
+        { func: 'COUNTA', value: 5 },
+        { func: 'AVERAGE', value: 3.75 },
+      ],
+      pattern: null,
+    })
+  })
+
+  it('still hides numeric statistics when the selection has no numbers', () => {
+    const { service, published, runtime } = univerLikeService()
+    installStatusBarStatsFilter(runtime, () => [...DEFAULT_STATUS_BAR_FUNCS])
+    service.setState({
+      values: [
+        { func: 'SUM', value: 0 },
         { func: 'COUNTA', value: 3 },
-        { func: 'SUM', value: 6 },
+        { func: 'COUNT', value: 0 },
+        { func: 'AVERAGE', value: Number.NaN },
+      ],
+      pattern: null,
+    })
+    expect(published.at(-1)).toEqual({ values: [{ func: 'COUNTA', value: 3 }], pattern: null })
+  })
+
+  it('hides everything on a single-cell selection, Univer-style', () => {
+    const { service, published, runtime } = univerLikeService()
+    installStatusBarStatsFilter(runtime, () => [...DEFAULT_STATUS_BAR_FUNCS])
+    service.setState({
+      values: [
+        { func: 'SUM', value: 7 },
+        { func: 'COUNTA', value: 1 },
+        { func: 'COUNT', value: 1 },
+      ],
+      pattern: null,
+    })
+    expect(published.at(-1)).toEqual({ values: [], pattern: null })
+  })
+
+  it('refresh() re-applies the full upstream state after a preference change', () => {
+    const { service, published, runtime } = univerLikeService()
+    let enabled: StatusBarFunc[] = [...DEFAULT_STATUS_BAR_FUNCS]
+    const filter = installStatusBarStatsFilter(runtime, () => enabled)
+    service.setState(FULL_STATE)
+    enabled = ['MIN', 'MAX']
+    filter.refresh()
+    expect(published.at(-1)).toEqual({
+      values: [
+        { func: 'MAX', value: 8 },
         { func: 'MIN', value: 1 },
       ],
-      pattern: '0.00',
-    }
-    expect(filterStatusBarState(state, ['SUM'])).toEqual({
-      values: [{ func: 'SUM', value: 6 }],
-      pattern: '0.00',
+      pattern: null,
     })
-    expect(filterStatusBarState(null, ['SUM'])).toBeNull()
+  })
+
+  it('dispose() restores the service rules and setState', () => {
+    const { service, published, runtime, functions } = univerLikeService()
+    const originalSetState = service.setState
+    const originalFilters = functions.map((entry) => entry.filter)
+    const filter = installStatusBarStatsFilter(runtime, () => [...DEFAULT_STATUS_BAR_FUNCS])
+    filter.dispose()
+    expect(service.setState).toBe(originalSetState)
+    expect(functions.map((entry) => entry.filter)).toEqual(originalFilters)
+    service.setState(FULL_STATE)
+    expect(published.at(-1)).toEqual(FULL_STATE)
   })
 })
