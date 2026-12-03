@@ -79,6 +79,8 @@ labels=["Có trên main","Đã port trên nhánh","Khớp cây mã","Đã làm m
 evidence("c8020bc64","a10ba6203","Đã lấy phần biểu đồ Word: 16 loại, đọc/ghi gói DOCX, vẽ trong trình soạn thảo và giữ ribbon UniWork. Đã kiểm Electron và bộ test biểu đồ; các phần khác trong snapshot 19/11 vẫn mở.")
 evidence("cdf22d9ec","c57dc1a2a","Đã lấy phần liên kết ảnh đầu/chân trang của Word, gồm đổi nguồn, thay ảnh nhúng và ngắt liên kết. Electron đã lưu và mở lại tệp có đầu trang nằm sâu hai thư mục. Phần nhập Hancom đã có từ 074dfcc85; các phần khác trong snapshot 24/11 vẫn mở.")
 evidence("1d653bed4","004b8224e","Đã kiểm nhập và lưu vùng cho phép sửa cả đoạn/ô trong DOCX; quyền chỉ xem của UniWork vẫn chặn sửa và tải lên. Các đoạn có cả phần khóa và phần mở giữ nguyên, chưa hỗ trợ sửa đúng phạm vi ký tự. Giữ mở tới khi kiểm được sửa, lưu và mở lại phạm vi này.")
+evidence("39e619b79","7a2311563","Đã kiểm ngày Excel trước tháng 3/1900, ID quan hệ ảnh bình luận Word, đoạn trống trong content control, XML và nét vẽ Slides. Giữ bộ đánh số slide và chuyển ô phủ ODF đã đúng của UniWork; không khôi phục provider dùng khóa riêng.",complete=True)
+evidence("799e4d960","f2b718111","Đã kiểm đọc Unicode, đo phông, luồng UniWork AI, dữ liệu hình và tháo nhóm. Electron Windows: chọn Group → Ungroup rồi lưu PPTX, không còn nhóm và bốn mép hình xoay lệch tối đa 1 px. Dùng lại bộ ghi transform để giữ tâm, kích thước và góc khi lưu. 7 ca PDF dùng phông CJK hệ thống được bỏ qua trên máy này.",complete=True)
 def fork_link(h):
     return "["+h[:9]+"](https://github.com/UNIAI-TEAM/uniwork-office/commit/"+h+")"
 items=[]
@@ -94,7 +96,9 @@ for row in selected:
             state=labels[0]
         else: raise ValueError("handle new resolution type: "+r["action"])
     elif h in trailers:
-        state=labels[1];proof=trailers[h];reason="Có GenOffice-Upstream trailer trong lịch sử nhánh."
+        state=labels[1];proof=trailers[h]
+        checked=verified.get(h)
+        reason=checked[1] if checked and checked[0]==proof else "Có GenOffice-Upstream trailer trong lịch sử nhánh."
     elif h in verified:
         state=labels[1];proof,reason=verified[h]
     elif exact(h,local_tree):

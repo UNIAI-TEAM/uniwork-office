@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `3842ee436`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `08d3bc575`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -10,12 +10,12 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 41 | 0 | 0 | 0 | 0 | 45 |
 | AI / MCP | 0 | 12 | 0 | 0 | 0 | 0 | 12 |
-| Desktop và dùng chung | 2 | 38 | 0 | 2 | 4 | 6 | 52 |
+| Desktop và dùng chung | 2 | 40 | 0 | 2 | 2 | 6 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 23 | 90 | 0 | 1 | 0 | 1 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 31 | 291 | 0 | 25 | 4 | 7 | 358 |
+| Tổng | 31 | 293 | 0 | 25 | 2 | 7 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -374,8 +374,8 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [eeee24d46](https://github.com/genspark-ai/genoffice/commit/eeee24d46ad037761cb06e4025eeb1f5e4780ab0) | Word / DOCX | Port riêng | Đã port trên nhánh | `f6565a07e` | fix(docs): revisions inside protected passthrough blocks list and resolve (#2812) |
 | [e8c389e65](https://github.com/genspark-ai/genoffice/commit/e8c389e658c73ecbad6796279614805d74afd837) | Word / DOCX | Lấy sau | Đã port trên nhánh | `2e6ec6bc8` | fix(docs): gate mid-line tabs per line in justify-shrink (#3019) |
 | [172875a86](https://github.com/genspark-ai/genoffice/commit/172875a86b7667c0b1b42909e1288df9426d41f7) | Word / DOCX | Port riêng | Đã port trên nhánh | `06fb4a085` | fix(docs): avoid inline-block charScaleX on split Latin words (#3020) |
-| [7a2311563](https://github.com/genspark-ai/genoffice/commit/7a23115639ea852ca6f94912e9e68b4731cea2f0) | Desktop và dùng chung | Port riêng | Cần xử lý | — | Hardening round 1: nine small parser/engine fixes with regression tests (#3011) |
-| [f2b718111](https://github.com/genspark-ai/genoffice/commit/f2b7181110ec13e20c166feea97a5cc5d3158026) | Desktop và dùng chung | Port riêng | Cần xử lý | — | Hardening round 2: six more parser/engine fixes with regression tests (#3012) |
+| [7a2311563](https://github.com/genspark-ai/genoffice/commit/7a23115639ea852ca6f94912e9e68b4731cea2f0) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `39e619b79` | Hardening round 1: nine small parser/engine fixes with regression tests (#3011) |
+| [f2b718111](https://github.com/genspark-ai/genoffice/commit/f2b7181110ec13e20c166feea97a5cc5d3158026) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `799e4d960` | Hardening round 2: six more parser/engine fixes with regression tests (#3012) |
 | [954866137](https://github.com/genspark-ai/genoffice/commit/954866137393b29ce87ddddd720138d6364a020f) | Word / DOCX | Port riêng | Đã port trên nhánh | `7f043b65d` | fix(docx-engine): keep a paragraph with a deleted field revisable (#3013) |
 | [14922331e](https://github.com/genspark-ai/genoffice/commit/14922331eaf0e49e4d355da312e84ef8c82cde40) | PDF | Lấy sau | Đã port trên nhánh | `55fdf8066` | fix(pdf): give glyph-alias codepoints their own codes so ToUnicode keeps both Unicodes (#3024) |
 | [25b6e5578](https://github.com/genspark-ai/genoffice/commit/25b6e55784814b6e27bf4a89adccd8f236302bc2) | Word / DOCX | Port riêng | Đã làm một phần | `567e20149` | fix: main's test and e2e checks pass again (deleted-field instruction read; Change Picture text box case) (#3031) |
