@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const ko = {
+  setExcludedFolders: '제외된 폴더',
+  setExcludedFoldersDesc: '이 폴더 안의 파일은 최근 목록, 검색, 세션 복원에서 제외됩니다.',
+  setExcludedFoldersAdd: '폴더 추가…',
+  setExcludedFoldersEmpty: '제외된 폴더가 없습니다',
   setClose: '닫기',
   setRetry: '다시 시도',
   setGrpAppearance: '모양',

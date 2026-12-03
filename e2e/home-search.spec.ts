@@ -53,6 +53,44 @@ test.describe('home file search', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
+  test('excluding a folder hides indexed and recent files immediately but keeps explicit stars', async () => {
+    const launched = await launchShell({ onboardingSeen: true, settings: { defaultSaveDir: root } })
+    const folder = join(root, 'Finance')
+    const file = join(folder, 'quarterly-plan.docx')
+    const { page, app } = launched
+    try {
+      writeFileSync(join(launched.userDataDir, 'recent.json'), JSON.stringify([file]))
+      await page.evaluate((path) => window.aiOffice.toggleStar(path), file)
+      const hits = () =>
+        page.evaluate(async () => (await window.aiOffice.searchFiles({ q: 'quarterly' })).total)
+      const recent = () =>
+        page.evaluate(async () => (await window.aiOffice.recents()).entries.map((e) => e.path))
+      await expect.poll(hits, { timeout: 25_000 }).toBe(1)
+      expect(await recent()).toContain(file)
+      await app.evaluate(({ dialog }, picked) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
+      }, folder)
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await page.locator('.set-nav-item').filter({ hasText: 'General' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Add folder…', exact: true }).click()
+      const remove = page.getByRole('button', { name: 'Remove from list: ' + folder })
+      await expect(remove).toBeVisible()
+      expect(await recent()).not.toContain(file)
+      expect(await hits()).toBe(0)
+      expect(
+        await page.evaluate(async () =>
+          (await window.aiOffice.starred()).entries.map((e) => e.path),
+        ),
+      ).toContain(file)
+      await remove.click()
+      await expect(remove).toHaveCount(0)
+      expect(await recent()).toContain(file)
+      await expect.poll(hits, { timeout: 25_000 }).toBe(1)
+    } finally {
+      await closeAndSaveVideo(launched, 'home-excluded-folders')
+    }
+  })
+
   test('finds files by content and name, highlights hits, opens a result', async () => {
     const launched = await launchShell({
       onboardingSeen: true,

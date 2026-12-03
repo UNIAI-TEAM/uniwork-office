@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const cs = {
+  setExcludedFolders: 'Vyloučené složky',
+  setExcludedFoldersDesc:
+    'Soubory v těchto složkách se nezobrazují v nedávných, hledání ani v obnově relace.',
+  setExcludedFoldersAdd: 'Přidat složku…',
+  setExcludedFoldersEmpty: 'Žádné vyloučené složky',
   setClose: 'Zavřít',
   setRetry: 'Zkusit znovu',
   setGrpAppearance: 'Vzhled',

@@ -17,6 +17,7 @@
     "./discussion-bridge": "./src/discussion-bridge.ts",
     "./copy-file": "./src/copy-file.ts",
     "./atomic-write": "./src/atomic-write.ts",
+    "./excluded-folders": "./src/excluded-folders.ts",
     "./default-save-dir": "./src/default-save-dir.ts",
     "./disk-watch": "./src/disk-watch.ts",
     "./draft-preview": "./src/draft-preview.ts",

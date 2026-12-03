@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const hi = {
+  setExcludedFolders: 'बहिष्कृत फ़ोल्डर',
+  setExcludedFoldersDesc:
+    'इन फ़ोल्डर की फ़ाइलें हाल की सूची, खोज और सत्र पुनर्स्थापना में नहीं आतीं।',
+  setExcludedFoldersAdd: 'फ़ोल्डर जोड़ें…',
+  setExcludedFoldersEmpty: 'अभी कोई फ़ोल्डर बहिष्कृत नहीं है',
   setClose: 'बंद करें',
   setRetry: 'फिर से कोशिश करें',
   setGrpAppearance: 'दिखावट',

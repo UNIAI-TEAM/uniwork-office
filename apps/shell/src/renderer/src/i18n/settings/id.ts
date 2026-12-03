@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const id = {
+  setExcludedFolders: 'Folder yang dikecualikan',
+  setExcludedFoldersDesc:
+    'Berkas di folder ini tidak masuk daftar terbaru, pencarian, dan pemulihan sesi.',
+  setExcludedFoldersAdd: 'Tambah folder…',
+  setExcludedFoldersEmpty: 'Belum ada folder yang dikecualikan',
   setClose: 'Tutup',
   setRetry: 'Coba lagi',
   setGrpAppearance: 'Tampilan',

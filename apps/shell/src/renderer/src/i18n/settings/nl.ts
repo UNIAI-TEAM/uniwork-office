@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const nl = {
+  setExcludedFolders: 'Uitgesloten mappen',
+  setExcludedFoldersDesc:
+    'Bestanden in deze mappen blijven buiten Recent, zoeken en sessieherstel.',
+  setExcludedFoldersAdd: 'Map toevoegen…',
+  setExcludedFoldersEmpty: 'Geen mappen uitgesloten',
   setClose: 'Sluiten',
   setRetry: 'Opnieuw proberen',
   setGrpAppearance: 'Weergave',

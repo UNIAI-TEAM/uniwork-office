@@ -2,6 +2,7 @@ import { Worker } from 'node:worker_threads'
 import type { Extracted } from './extract'
 import type { WorkerRequest, WorkerResponse } from './extract-worker'
 import { isSupportedTreeFile } from '../folder-tree'
+import { isUnderExcludedFolder } from '@genoffice/electron-utils/excluded-folders'
 import { statOrNull, type ScannedFile } from './scan'
 import type { FileIndexStore } from './store'
 
@@ -18,6 +19,9 @@ export interface IndexerSources {
   roots: () => readonly string[]
   /** files outside the roots that should still be searchable (recents, starred) */
   extraPaths: () => readonly string[]
+  /** folders the user excluded from search: roots inside them are skipped and
+   *  the walk prunes them from the trees it does enter (#2844) */
+  excludedFolders?: readonly string[]
 }
 
 const RESCAN_DEBOUNCE_MS = 1500
@@ -53,13 +57,31 @@ export class FileIndexer {
   private lastScanAt = 0
   private stopped = false
 
+  private excluded: readonly string[]
+
   constructor(
     private readonly store: FileIndexStore,
     private readonly workerPath: string,
     private readonly sources: IndexerSources,
     private readonly requestTimeoutMs = WORKER_REQUEST_TIMEOUT_MS,
     private readonly workerHeapLimitMb = WORKER_HEAP_LIMIT_MB,
-  ) {}
+  ) {
+    this.excluded = sources.excludedFolders ?? []
+    this.purgeExcluded()
+  }
+
+  setExcludedFolders(folders: readonly string[]): void {
+    this.excluded = folders
+    this.purgeExcluded()
+    this.refresh()
+  }
+
+  private purgeExcluded(): void {
+    if (!this.excluded.length) return
+    this.store.remove(
+      [...this.store.listAll().keys()].filter((p) => isUnderExcludedFolder(p, this.excluded)),
+    )
+  }
 
   progress(): IndexProgress {
     return { indexed: this.store.count(), pending: this.queue.length, scanning: this.scanning }
@@ -91,8 +113,11 @@ export class FileIndexer {
       const seen = new Map<string, ScannedFile>()
       let walked = true
       let complete = true
+      const excluded = this.excluded
       for (const root of this.sources.roots()) {
-        const res = await this.ask({ id: 0, type: 'scan', root })
+        // a root that sits inside an excluded folder is not a tree to walk
+        if (excluded.length > 0 && isUnderExcludedFolder(root, excluded)) continue
+        const res = await this.ask({ id: 0, type: 'scan', root, excludedFolders: excluded })
         // a crashed worker answers with an extract error; dropping the index on that would empty search
         if (res.type === 'scan') {
           for (const f of res.files) seen.set(f.path, f)
@@ -114,7 +139,10 @@ export class FileIndexer {
   // a budget-capped walk cannot tell a vanished file from one it never reached,
   // so entries are only removed when every root was walked to the end
   private diff(seen: Map<string, ScannedFile>, complete: boolean): void {
-    for (const p of this.sources.extraPaths()) {
+    const excluded = this.excluded
+    for (const p of this.sources
+      .extraPaths()
+      .filter((p) => excluded.length === 0 || !isUnderExcludedFolder(p, excluded))) {
       if (seen.has(p) || !isSupportedTreeFile(p)) continue
       const st = statOrNull(p)
       if (st) seen.set(p, st)
@@ -126,6 +154,7 @@ export class FileIndexer {
       this.store.remove(gone)
     }
     for (const f of seen.values()) {
+      if (isUnderExcludedFolder(f.path, this.excluded)) continue
       // an unchanged file that already failed is not retried: a parse that
       // kills the worker would otherwise be re-run on every scan
       const k = known.get(f.path)
@@ -149,6 +178,7 @@ export class FileIndexer {
       while (this.queue.length && !this.stopped) {
         const f = this.queue.shift()!
         this.queued.delete(f.path)
+        if (isUnderExcludedFolder(f.path, this.excluded)) continue
         // the file may have changed again while queued; index what is on disk now
         const st = statOrNull(f.path)
         if (!st) {
@@ -156,7 +186,7 @@ export class FileIndexer {
           continue
         }
         const res = await this.ask({ id: 0, type: 'extract', path: st.path })
-        if (res.type !== 'extract') continue
+        if (res.type !== 'extract' || isUnderExcludedFolder(f.path, this.excluded)) continue
         this.apply(st, res.result)
       }
     } finally {

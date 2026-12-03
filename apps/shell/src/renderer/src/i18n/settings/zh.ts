@@ -1,5 +1,9 @@
 /** Settings modal + sidebar dock (AI credits) strings; zh defines the key set for every sibling shard */
 export const zh = {
+  setExcludedFolders: '排除的文件夹',
+  setExcludedFoldersDesc: '这些文件夹下的文件不会进入最近列表、搜索和会话恢复。',
+  setExcludedFoldersAdd: '添加文件夹…',
+  setExcludedFoldersEmpty: '尚未排除任何文件夹',
   setClose: '关闭',
   setRetry: '重试',
   setGrpAppearance: '外观',

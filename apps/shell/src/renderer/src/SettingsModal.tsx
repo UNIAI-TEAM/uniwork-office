@@ -22,6 +22,7 @@ import type { StringKey } from './locale'
 import type { DocTheme, UiTheme } from '../../shared/home-api'
 import appIcon from './assets/app-icon.png'
 import legal from '../../shared/legal.json'
+import { notifyFilesChanged } from './file-events'
 import { AccountPane } from './AccountPane'
 import type { AccountController } from './account-model'
 import { BackupStoragePane } from './BackupStoragePane'
@@ -365,6 +366,16 @@ export function SettingsModal({
   const [csvLimitMb, setCsvLimitMb] = useState(CSV_IMPORT_DEFAULT_LIMIT_MB)
   const [saveDir, setSaveDir] = useState('')
   const [autoSaveOn, setAutoSaveOn] = useState(false)
+  const [excludedFolders, setExcludedFoldersList] = useState<string[]>([])
+  const saveExcludedFolders = async (folders: string[]) => {
+    const saved = await window.aiOffice.setExcludedFolders(folders)
+    setExcludedFoldersList(saved)
+    notifyFilesChanged()
+  }
+  const addExcludedFolder = async () => {
+    const picked = await window.aiOffice.pickExcludedFolder()
+    if (picked) await saveExcludedFolders([...excludedFolders, picked])
+  }
   const [restoreSessionOn, setRestoreSessionOn] = useState(false)
   const [autoUpdateCheckOn, setAutoUpdateCheckOn] = useState(true)
   const [autoUpdateSupported, setAutoUpdateSupported] = useState(false)
@@ -415,6 +426,9 @@ export function SettingsModal({
     })
     void window.aiOffice.getRestoreLastSession?.().then((on) => {
       if (alive) setRestoreSessionOn(on)
+    })
+    void window.aiOffice.getExcludedFolders?.().then((list) => {
+      if (alive) setExcludedFoldersList(list ?? [])
     })
     void window.aiOffice.getDefaultAppStatus?.().then((st) => {
       if (alive) setDefaultApp(st)
@@ -833,6 +847,39 @@ export function SettingsModal({
                     </button>
                   }
                 />
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setExcludedFolders')}</div>
+                      <div className="set-field-desc">{t('setExcludedFoldersDesc')}</div>
+                    </div>
+                  </div>
+                  <button className="set-btn" onClick={() => void addExcludedFolder()}>
+                    {t('setExcludedFoldersAdd')}
+                  </button>
+                </div>
+                {excludedFolders.length === 0 ? (
+                  <div className="set-field-desc">{t('setExcludedFoldersEmpty')}</div>
+                ) : (
+                  excludedFolders.map((folder) => (
+                    <div key={folder} className="set-field">
+                      <div className="set-field-text">
+                        <div className="set-field-stack">
+                          <div className="set-field-label" title={folder}>
+                            {folder}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        className="set-btn"
+                        aria-label={t('removeFolderRoot') + ': ' + folder}
+                        onClick={() => void saveExcludedFolders(excludedFolders.filter((p) => p !== folder))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))
+                )}
                 <div className="set-field">
                   <div className="set-field-text">
                     <div className="set-field-stack">

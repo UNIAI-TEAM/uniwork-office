@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const pl = {
+  setExcludedFolders: 'Wykluczone foldery',
+  setExcludedFoldersDesc:
+    'Pliki w tych folderach nie trafiają do ostatnich, wyszukiwania i przywracania sesji.',
+  setExcludedFoldersAdd: 'Dodaj folder…',
+  setExcludedFoldersEmpty: 'Brak wykluczonych folderów',
   setClose: 'Zamknij',
   setRetry: 'Spróbuj ponownie',
   setGrpAppearance: 'Wygląd',

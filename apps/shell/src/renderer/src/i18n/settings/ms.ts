@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const ms = {
+  setExcludedFolders: 'Folder dikecualikan',
+  setExcludedFoldersDesc:
+    'Fail dalam folder ini tidak masuk senarai terkini, carian dan pemulihan sesi.',
+  setExcludedFoldersAdd: 'Tambah folder…',
+  setExcludedFoldersEmpty: 'Tiada folder dikecualikan',
   setClose: 'Tutup',
   setRetry: 'Cuba lagi',
   setGrpAppearance: 'Penampilan',

@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const th = {
+  setExcludedFolders: 'โฟลเดอร์ที่ยกเว้น',
+  setExcludedFoldersDesc:
+    'ไฟล์ในโฟลเดอร์เหล่านี้จะไม่อยู่ในรายการล่าสุด การค้นหา และการกู้คืนเซสชัน',
+  setExcludedFoldersAdd: 'เพิ่มโฟลเดอร์…',
+  setExcludedFoldersEmpty: 'ยังไม่มีโฟลเดอร์ที่ยกเว้น',
   setClose: 'ปิด',
   setRetry: 'ลองอีกครั้ง',
   setGrpAppearance: 'ลักษณะที่ปรากฏ',

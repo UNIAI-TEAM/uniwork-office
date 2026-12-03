@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const he = {
+  setExcludedFolders: 'תיקיות שהוחרגו',
+  setExcludedFoldersDesc: 'קבצים בתיקיות אלה לא יופיעו באחרונים, בחיפוש ובשחזור ההפעלה.',
+  setExcludedFoldersAdd: 'הוסף תיקייה…',
+  setExcludedFoldersEmpty: 'אין תיקיות שהוחרגו',
   setClose: 'סגירה',
   setRetry: 'ניסיון חוזר',
   setGrpAppearance: 'מראה',

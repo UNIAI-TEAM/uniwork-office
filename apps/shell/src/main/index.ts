@@ -64,6 +64,10 @@ import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
 import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
 import {
+  EXCLUDED_FOLDERS_KEY,
+  isUnderExcludedFolder,
+  normalizeExcludedFolders,
+  readExcludedFolders,
   DEFAULT_SAVE_DIR_KEY,
   DROP_OPEN_CHANNEL,
   appMenuLabels,
@@ -3557,10 +3561,15 @@ function isAnyRoot(path: string): boolean {
   return folderRootPaths().some((root) => resolve(root) === key)
 }
 
+function excludedFolderPaths(): string[] {
+  return readExcludedFolders(readAppSettings(APP_SETTINGS_PATH()))
+}
+
 function lastSessionFilterDeps(): LastSessionFilterDeps {
   return createLastSessionFilterDeps({
     userDataDir: app.getPath('userData'),
     extraRoots: extraFolderRoots(),
+    excludedFolders: excludedFolderPaths(),
     inStore: (path) => uniworkDocs?.service.store.isInside(path) === true,
     inSourceViews: (path) => uniworkDocs?.service.sourceViews.has(path) === true,
   })
@@ -3774,13 +3783,20 @@ function ensureFileIndexer(): FileIndexer | null {
   fileIndexer = new FileIndexer(fileIndexStore, extractWorkerPath, {
     roots: () => folderRootPaths().filter((root) => existsSync(root)),
     extraPaths: () => [...readRecentFiles(), ...readStarredFiles()],
+    excludedFolders: excludedFolderPaths(),
   })
   return fileIndexer
 }
 
 /** one recursive watcher per tree root; follows the save-folder setting and the added folders */
 function ensureFolderWatchers(): void {
-  const wanted = new Set(folderRootPaths().filter((root) => existsSync(root)))
+  const excluded = excludedFolderPaths()
+  const wanted = new Set(
+    folderRootPaths().filter(
+      (root) =>
+        existsSync(root) && (excluded.length === 0 || !isUnderExcludedFolder(root, excluded)),
+    ),
+  )
   for (const [root, watcher] of folderWatchers) {
     if (wanted.has(root) && watcher.active) continue
     watcher.close()
@@ -5803,6 +5819,31 @@ function registerHomeIpc(): void {
       [RESTORE_LAST_SESSION_KEY]: on,
       ...(on ? {} : { [LAST_SESSION_DOCUMENTS_KEY]: undefined, [LAST_SESSION_ATTEMPTS_KEY]: undefined }),
     })
+  })
+
+  guardedIpc.handle(HOME_CHANNELS.getExcludedFolders, () => excludedFolderPaths())
+  guardedIpc.handle(HOME_CHANNELS.setExcludedFolders, (_event, paths: unknown) => {
+    const next = normalizeExcludedFolders(Array.isArray(paths) ? paths : [])
+    // the key carries the list; an empty exclusion clears it entirely
+    writeAppSettings(APP_SETTINGS_PATH(), {
+      ...(next.length > 0
+        ? { [EXCLUDED_FOLDERS_KEY]: next }
+        : { [EXCLUDED_FOLDERS_KEY]: undefined }),
+    })
+    // the surfaces re-read the list on their next pass; the watchers and the
+    // search index re-decide now
+    ensureFolderWatchers()
+    fileIndexer?.setExcludedFolders(next)
+    return next
+  })
+  guardedIpc.handle(HOME_CHANNELS.pickExcludedFolder, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? shellWindow
+    if (!win) return null
+    // no custom title: the OS's own localized "Select Folder" wording
+    const result = await showOpenDialogWithMemory(dialog, win, {
+      properties: ['openDirectory'],
+    })
+    return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]!
   })
 
   guardedIpc.handle(HOME_CHANNELS.getMcpStatus, () => mcpStatus())

@@ -1,3 +1,4 @@
+export { EXCLUDED_FOLDERS_KEY, configuredExcludedFolders, isUnderExcludedFolder, normalizeExcludedFolders, readExcludedFolders } from './excluded-folders'
 export {
   buildContextMenuItems,
   contextMenuLabels,

@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const vi = {
+  setExcludedFolders: 'Thư mục loại trừ',
+  setExcludedFoldersDesc:
+    'Tệp trong các thư mục này không vào danh sách gần đây, tìm kiếm và khôi phục phiên.',
+  setExcludedFoldersAdd: 'Thêm thư mục…',
+  setExcludedFoldersEmpty: 'Chưa loại trừ thư mục nào',
   setClose: 'Đóng',
   setRetry: 'Thử lại',
   setGrpAppearance: 'Hiển thị',

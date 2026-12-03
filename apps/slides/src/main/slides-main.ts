@@ -1,3 +1,4 @@
+import { configuredExcludedFolders, isUnderExcludedFolder } from '@genoffice/electron-utils/excluded-folders'
 /**
  * UniWork Slides main process — pptx parsing/render-tree building/edit application/saving all live
  * here (Node side). The renderer only gets plain-data RenderSlide; edit intents are sent back
@@ -383,7 +384,8 @@ const RECENT_PATH = () => join(app.getPath('userData'), 'slides-recent.json')
 async function readRecent(): Promise<string[]> {
   try {
     const raw = await readFile(RECENT_PATH(), 'utf8')
-    return (JSON.parse(raw) as string[]).filter((p) => existsSync(p))
+    const excluded = configuredExcludedFolders(app.getPath('userData'))
+    return (JSON.parse(raw) as string[]).filter((p) => !isUnderExcludedFolder(p, excluded) && existsSync(p))
   } catch {
     return []
   }
@@ -405,8 +407,8 @@ async function pushRecent(path: string): Promise<void> {
   // A kept-draft preview is a temporary decrypted copy, not a file the user opened.
   if (isDraftPreviewPath(app.getPath('userData'), path)) return
   // A converted legacy copy is a staging file swept when its tab closes: never a recent entry.
-  if (convertedDocumentFor(path)) return
-  const cur = await readRecent()
+  if (convertedDocumentFor(path) || isUnderExcludedFolder(path, configuredExcludedFolders(app.getPath('userData')))) return
+  const cur = readSlidesRecentFiles().filter((p) => existsSync(p))
   const next = [path, ...cur.filter((p) => p !== path)].slice(0, 10)
   try {
     await writeFile(RECENT_PATH(), JSON.stringify(next), 'utf8')

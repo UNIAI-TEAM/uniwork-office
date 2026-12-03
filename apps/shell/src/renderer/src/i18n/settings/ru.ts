@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const ru = {
+  setExcludedFolders: 'Исключённые папки',
+  setExcludedFoldersDesc:
+    'Файлы в этих папках не попадают в недавние, поиск и восстановление сеанса.',
+  setExcludedFoldersAdd: 'Добавить папку…',
+  setExcludedFoldersEmpty: 'Нет исключённых папок',
   setClose: 'Закрыть',
   setRetry: 'Повторить',
   setGrpAppearance: 'Оформление',

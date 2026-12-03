@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const ar = {
+  setExcludedFolders: 'مجلدات مستبعدة',
+  setExcludedFoldersDesc:
+    'الملفات في هذه المجلدات لا تظهر في الأخيرة ولا في البحث ولا في استعادة الجلسة.',
+  setExcludedFoldersAdd: 'إضافة مجلد…',
+  setExcludedFoldersEmpty: 'لا توجد مجلدات مستبعدة',
   setClose: 'إغلاق',
   setRetry: 'إعادة المحاولة',
   setGrpAppearance: 'العرض',

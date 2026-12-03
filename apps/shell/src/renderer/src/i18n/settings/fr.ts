@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const fr = {
+  setExcludedFolders: 'Dossiers exclus',
+  setExcludedFoldersDesc:
+    'Les fichiers de ces dossiers sont exclus des récents, de la recherche et de la restauration de session.',
+  setExcludedFoldersAdd: 'Ajouter un dossier…',
+  setExcludedFoldersEmpty: 'Aucun dossier exclu',
   setClose: 'Fermer',
   setRetry: 'Réessayer',
   setGrpAppearance: 'Apparence',

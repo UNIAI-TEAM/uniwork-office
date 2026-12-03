@@ -71,6 +71,17 @@ describe('launchPathsWithLastSession', () => {
     expect(launchPathsWithLastSession(saved, ['/c.pdf'], all)).toEqual(['/c.pdf'])
   })
 
+  it('omits excluded files from restore but honors an explicit request to open one', () => {
+    const settings = {
+      restoreLastSession: true,
+      lastSessionDocuments: ['/private/hidden.docx', '/keep.docx'],
+    }
+    const targets = launchPathsWithLastSession(settings, ['/private/chosen.docx'], () => true, {
+      excludedFolders: ['/private'],
+    })
+    expect(targets).toEqual(['/keep.docx', '/private/chosen.docx'])
+  })
+
   it('restores existing documents first, then the launch paths, without duplicates', () => {
     const settings = { ...saved, restoreLastSession: true }
     const exists = (p: string) => p !== '/gone.pptx'

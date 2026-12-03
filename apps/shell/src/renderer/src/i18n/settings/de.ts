@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const de = {
+  setExcludedFolders: 'Ausgeschlossene Ordner',
+  setExcludedFoldersDesc:
+    'Dateien in diesen Ordnern bleiben außerhalb von „Zuletzt verwendet“, der Suche und der Sitzungswiederherstellung.',
+  setExcludedFoldersAdd: 'Ordner hinzufügen…',
+  setExcludedFoldersEmpty: 'Keine Ordner ausgeschlossen',
   setClose: 'Schließen',
   setRetry: 'Erneut versuchen',
   setGrpAppearance: 'Darstellung',

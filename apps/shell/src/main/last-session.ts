@@ -1,3 +1,4 @@
+import { isUnderExcludedFolder } from '@genoffice/electron-utils/excluded-folders'
 import { statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
@@ -18,6 +19,7 @@ export const LAST_SESSION_ATTEMPTS_KEY = 'lastSessionRestoreAttempts'
 const MAX_RESTORED_DOCUMENTS = 50
 
 export interface LastSessionFilterDeps {
+  excludedFolders?: readonly string[]
   /** path lies inside the UniWork working-copy store (reopening as a plain file would bypass the bound open flow and edit lock) */
   inUniworkStore?: (path: string) => boolean
   /** path lies under a revoked or unreachable folder root */
@@ -25,6 +27,7 @@ export interface LastSessionFilterDeps {
 }
 
 export interface LastSessionFilterEnv {
+  excludedFolders?: readonly string[]
   userDataDir: string
   extraRoots: readonly string[]
   inStore: (path: string) => boolean
@@ -34,6 +37,7 @@ export interface LastSessionFilterEnv {
 export function createLastSessionFilterDeps(env: LastSessionFilterEnv): LastSessionFilterDeps {
   const unreachableRoots = env.extraRoots.filter((root) => !describeExtraRoot(root).readable)
   return {
+    excludedFolders: env.excludedFolders ?? [],
     inUniworkStore: (path) =>
       env.inStore(path) || env.inSourceViews(path) || isDraftPreviewPath(env.userDataDir, path),
     inUnreachableRoot: (path) => unreachableRoots.some((root) => isInsideRoot(root, path)),
@@ -58,7 +62,11 @@ export function filterLastSessionDocuments(
   const { inUniworkStore, inUnreachableRoot } = deps
   const paths = raw.filter(
     (p): p is string =>
-      typeof p === 'string' && isAbsolute(p) && !inUniworkStore?.(p) && !inUnreachableRoot?.(p),
+      typeof p === 'string' &&
+      isAbsolute(p) &&
+      !inUniworkStore?.(p) &&
+      !inUnreachableRoot?.(p) &&
+      !isUnderExcludedFolder(p, deps.excludedFolders ?? []),
   )
   return [...new Set(paths)].slice(0, MAX_RESTORED_DOCUMENTS)
 }

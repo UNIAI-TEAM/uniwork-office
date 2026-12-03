@@ -1,6 +1,10 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  setExcludedFolders: '排除的資料夾',
+  setExcludedFoldersDesc: '這些資料夾下的檔案不會進入最近清單、搜尋與工作階段還原。',
+  setExcludedFoldersAdd: '新增資料夾…',
+  setExcludedFoldersEmpty: '尚未排除任何資料夾',
   setClose: '關閉',
   setRetry: '再試一次',
   setGrpAppearance: '外觀',

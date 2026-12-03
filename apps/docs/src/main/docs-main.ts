@@ -51,6 +51,8 @@ import {
   webContents,
 } from 'electron'
 import {
+  isUnderExcludedFolder,
+  configuredExcludedFolders,
   abortOnDestroyed,
   appMenuLabels,
   appMenuTemplate,
@@ -3237,7 +3239,7 @@ function pushRecent(filePath: string): void {
   if (isDraftPreviewPath(app.getPath('userData'), filePath)) return
   // A converted legacy copy is a staging file swept when its tab closes: never a recent entry
   // (the original the user picked is recorded by the shell; a Save As records the real file).
-  if (convertedDocumentFor(filePath)) return
+  if (convertedDocumentFor(filePath) || isUnderExcludedFolder(filePath, configuredExcludedFolders(app.getPath('userData')))) return
   const recent = readJson<string[]>(RECENT_PATH(), [])
   // Every save lands here (autosave = every 30s): skip the write and the menu
   // rebuild when the file is already at the head of the list
@@ -3256,7 +3258,10 @@ function pushRecent(filePath: string): void {
  *  No existence filter: a transiently unavailable path (disconnected drive,
  *  pending mount) must stay listed — the stat layer flags it instead (r158) */
 export function readRecentFiles(): string[] {
-  return readJson<string[]>(RECENT_PATH(), [])
+  // filtered on read, not purged: lift the exclusion and the older entries come back
+  const excluded = configuredExcludedFolders(app.getPath('userData'))
+  const recent = readJson<string[]>(RECENT_PATH(), [])
+  return excluded.length === 0 ? recent : recent.filter((p) => !isUnderExcludedFolder(p, excluded))
 }
 
 export function recordRecentFile(filePath: string): void {
@@ -5115,7 +5120,7 @@ export function registerDocsIpc(): void {
     },
   )
 
-  ipcMain.handle('docs:recent', () => readJson<string[]>(RECENT_PATH(), []))
+  ipcMain.handle('docs:recent', () => readRecentFiles())
 
   ipcMain.handle('docs:pick-image', async (event) => {
     const result = await openDialog(event, {
@@ -5870,7 +5875,7 @@ export function buildDocsMenu(): void {
   const isMac = process.platform === 'darwin'
   const acc = (item: DocsMenuShortcut) => docsMenuAccelerator(item, isMac ? 'mac' : 'win')
   // Opening a menu must not trigger an automount; validate when the user opens a file.
-  const recent = readJson<string[]>(RECENT_PATH(), []).slice(0, 10)
+  const recent = readRecentFiles().slice(0, 10)
 
   const recentSubmenu: MenuItemConstructorOptions[] =
     recent.length > 0

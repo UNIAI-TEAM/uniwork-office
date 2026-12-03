@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const ja = {
+  setExcludedFolders: '除外フォルダー',
+  setExcludedFoldersDesc:
+    'これらのフォルダー内のファイルは、最近使った項目・検索・セッション復元の対象外になります。',
+  setExcludedFoldersAdd: 'フォルダーを追加…',
+  setExcludedFoldersEmpty: '除外されたフォルダーはありません',
   setClose: '閉じる',
   setRetry: '再試行',
   setGrpAppearance: '外観',
