@@ -5,6 +5,12 @@ export { AiPanelSideButton } from './AiPanelSideButton'
 export { useCloudSignedIn } from './use-cloud-signed-in'
 export { useImageGenerationOffered } from './use-image-generation-offered'
 export { AiComposer } from './AiComposer'
+export {
+  useSkillAttachments,
+  SkillAttachmentDraft,
+  SkillAttachmentMenu,
+  type PreparedSkillMessage,
+} from './skill-attachments'
 export { AiQueueStrip } from './AiQueueStrip'
 export { useChatRunQueue, type ChatRunQueue, type QueuedChatMessage } from './chat-run-queue'
 export { AI_QUEUE_LABELS, type AiQueueStripLabels } from './strings-ai-queue'

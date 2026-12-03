@@ -1,3 +1,4 @@
+import type { PreparedSkillMessage } from '@genoffice/ui'
 import type { IFunctionInfo } from '@univerjs/engine-formula'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import {
@@ -300,6 +301,7 @@ interface ExcelShellProps {
     attachments?: readonly AttachmentMeta[],
     retryIndex?: number,
     displayText?: string,
+    prepared?: PreparedSkillMessage,
   ) => boolean | void
   readonly onStop: () => void
   readonly onNewChat: () => void
@@ -694,9 +696,17 @@ export function ExcelShell({
   // every AI entry of the shell (panel Send, retry, presets, ribbon runs, the selection ask) goes
   // through this one gate; the AI panel feeds it the UniWork disclosure state
   const uniworkSendGate = useUniworkSendGate()
-  const onSend: typeof onSendRaw = (instruction, attachments, retryIndex, displayText) => {
+  const onSend: typeof onSendRaw = (
+    instruction,
+    attachments,
+    retryIndex,
+    displayText,
+    prepared,
+  ) => {
     if (uniworkSendGate.refuse()) return false
-    return onSendRaw(instruction, attachments, retryIndex, displayText)
+    return prepared
+      ? onSendRaw(instruction, attachments, retryIndex, displayText, prepared)
+      : onSendRaw(instruction, attachments, retryIndex, displayText)
   }
   useEffect(() => {
     if (isCopilotOpen) onAiPanelOpenRef.current?.()

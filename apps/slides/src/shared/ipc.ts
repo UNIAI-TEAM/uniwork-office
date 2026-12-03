@@ -1858,6 +1858,10 @@ export interface SlidesApi {
   onAiSettingsChanged: (handler: () => void) => () => void
   /** shell only: switch to Home and open Settings › Account, UniWork AI sign-in (rejects in standalone) */
   openAiModelSettings: () => Promise<void>
+  /** Desktop shell only: guarded catalog of explicitly installed skills. */
+  skillsList?(): Promise<{ name: string; description: string; relevant: boolean }[]>
+  skillText?(name: string): Promise<string>
+  openSkillsSettings?(): Promise<void>
   aiStream: (request: AiStreamRequest) => Promise<void>
   aiStreamCancel: (requestId: string) => Promise<void>
   /** UniWork cloud account status (internal gsk name; signed in to UniWork + plan includes cloud AI) */

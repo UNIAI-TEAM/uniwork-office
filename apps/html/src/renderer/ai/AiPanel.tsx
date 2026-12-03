@@ -1,4 +1,11 @@
 import {
+  AiSkillChips,
+  useSkillAttachments,
+  SkillAttachmentDraft,
+  SkillAttachmentMenu,
+  type PreparedSkillMessage,
+} from '@genoffice/ui'
+import {
   aiUniworkText,
   isUniworkRefusalErrorKey,
   aiPanelWidthAtPointer,
@@ -217,6 +224,7 @@ interface ToolActivity {
 }
 
 interface ChatEntry {
+  skills?: string[]
   role: 'user' | 'assistant'
   text: string
   streaming?: boolean
@@ -371,7 +379,20 @@ export function AiPanel({
   const uniworkGate = useUniworkSendGate()
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [prompt, setPrompt] = useState('')
-  const [busy, setBusy] = useState(false)
+  const skillAttachments = useSkillAttachments({
+    api: () => window.htmlApi,
+    enabled: platform() !== 'web',
+    scopeKey: filePath,
+    canSend: () =>
+      !runBusy &&
+      needModelHint === null &&
+      !!loopRef.current &&
+      !loopRef.current.busy &&
+      !uniworkGate.refuse(),
+  })
+  const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
+  const [runBusy, setBusy] = useState(false)
+  const busy = runBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
   const msgQueue = useChatRunQueue<AttachmentMeta[]>({
     busy,
@@ -824,8 +845,10 @@ export function AiPanel({
         // transport notices (UniWork AI); langRef: the loop is created once, `lang` would go stale
         onNotice: (notice) => {
           // the question was not sent: it goes back into the composer for the user to send again
-          if (notice.kind === 'conversation-restarted')
+          if (notice.kind === 'conversation-restarted') {
+            runSkillsRef.current?.restore()
             setPrompt((current) => current || runDisplayRef.current)
+          }
           patchLast(
             (last) =>
               noticePatch(
@@ -916,7 +939,10 @@ export function AiPanel({
           // a refused question (too long, rejected) is no send failure to retry as is: it goes back
           // into the composer to be shortened or fixed, as the message says
           const refused = isUniworkRefusalErrorKey(errorKey)
-          if (refused) setPrompt((current) => current || runDisplayRef.current)
+          if (refused) {
+            runSkillsRef.current?.restore()
+            setPrompt((current) => current || runDisplayRef.current)
+          }
           const undelivered = runToolsRef.current.length === 0 && !refused
           setChat((prev) => {
             const next = [...prev]
@@ -1063,7 +1089,9 @@ export function AiPanel({
     attachmentsOverride?: AttachmentMeta[],
     scope?: AiScopeQuoteData,
     fenceSids: readonly number[] | null = null,
+    prepared?: PreparedSkillMessage,
   ): boolean => {
+    if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
@@ -1079,6 +1107,7 @@ export function AiPanel({
       ]
       if (!attachmentsOverride) setAttachments([])
     }
+    runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
     queueRunRef.current = queueRun
     lastQueueRunRef.current = queueRun
@@ -1098,6 +1127,7 @@ export function AiPanel({
       {
         role: 'user',
         text: displayText ?? instruction,
+        ...(prepared ? { skills: prepared.names } : {}),
         instruction: displayText ? instruction : undefined,
         queueRun: queueRun || undefined,
         attachments: sentAtts.length > 0 ? sentAtts : undefined,
@@ -1118,11 +1148,25 @@ export function AiPanel({
         const s = await window.htmlApi.getAiSettings()
         settingsRef.current = s
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
-        if (!mountedRef.current || seq !== sendSeqRef.current) return
-        await loop.run(instruction, images.length > 0 ? images : undefined)
+        if (
+          !mountedRef.current ||
+          seq !== sendSeqRef.current ||
+          (prepared && !prepared.isCurrent())
+        )
+          return
+        await loop.run(prepared?.instruction ?? instruction, images.length > 0 ? images : undefined)
       } catch (err) {
         // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble
-        if (!mountedRef.current || seq !== sendSeqRef.current) return
+        if (
+          !mountedRef.current ||
+          seq !== sendSeqRef.current ||
+          (prepared && !prepared.isCurrent())
+        )
+          return
+        if (prepared) {
+          prepared.restore()
+          setPrompt((current) => current || (displayText ?? instruction))
+        }
         patchLast({
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
@@ -1201,6 +1245,7 @@ export function AiPanel({
   }
 
   const stop = (): void => {
+    skillAttachments.cancel()
     msgQueue.hold()
     dismissCards()
     const loop = loopRef.current
@@ -1465,6 +1510,7 @@ export function AiPanel({
                 loopRef.current?.reset()
                 setBusy(false)
                 setSaveOffer(null)
+                skillAttachments.clear()
                 setChat([])
                 setReceipts([])
                 setAttachments([])
@@ -1550,6 +1596,7 @@ export function AiPanel({
               const own = receipts.filter((r) => r.afterIdx === i)
               return (
                 <div key={i} className="ai-msg ai-msg-user">
+                  <AiSkillChips lang={lang} names={entry.skills ?? []} />
                   {entry.scope && <AiScopeQuote scope={entry.scope} />}
                   {entry.attachments && entry.attachments.length > 0 && (
                     <div className="ai-msg-attachments">
@@ -1940,6 +1987,7 @@ export function AiPanel({
             </div>
           )}
           {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+          <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
             queueStrip={
               <AiQueueStrip
@@ -1968,7 +2016,11 @@ export function AiPanel({
             stopIcon={<img src={sendStop} alt="" aria-hidden />}
             textareaRef={inputRef}
             onChange={setPrompt}
-            onSend={() => send(prompt)}
+            onSend={() =>
+              skillAttachments.send(prompt.trim(), (prepared) =>
+                send(prompt, undefined, false, undefined, undefined, null, prepared),
+              )
+            }
             onStop={stop}
             onPasteFiles={(files) => void onPasteFiles(files)}
             onPasteText={onPasteText}
@@ -1995,15 +2047,23 @@ export function AiPanel({
               <>
                 <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
                 {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                <button
-                  type="button"
-                  className="ai-attach-btn"
-                  onClick={() => void pickAttachments()}
-                  data-tip={t('aiAttachTitle')}
-                  aria-label={t('aiAttachTitle')}
-                >
-                  <img src={attachIcon} alt="" aria-hidden />
-                </button>
+                {skillAttachments.enabled ? (
+                  <SkillAttachmentMenu
+                    state={skillAttachments}
+                    lang={lang}
+                    onAddFile={() => void pickAttachments()}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="ai-attach-btn"
+                    onClick={() => void pickAttachments()}
+                    data-tip={t('aiAttachTitle')}
+                    aria-label={t('aiAttachTitle')}
+                  >
+                    <img src={attachIcon} alt="" aria-hidden />
+                  </button>
+                )}
               </>
             }
           />

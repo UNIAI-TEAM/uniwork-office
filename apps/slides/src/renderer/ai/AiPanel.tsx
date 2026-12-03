@@ -1,4 +1,11 @@
 import {
+  AiSkillChips,
+  useSkillAttachments,
+  SkillAttachmentDraft,
+  SkillAttachmentMenu,
+  type PreparedSkillMessage,
+} from '@genoffice/ui'
+import {
   aiUniworkText,
   isUniworkRefusalErrorKey,
   aiPanelWidthAtPointer,
@@ -166,6 +173,7 @@ function safeJsonInput(input: unknown): string | undefined {
 }
 
 interface ChatEntry {
+  skills?: string[]
   role: 'user' | 'assistant'
   text: string
   error?: string
@@ -358,7 +366,20 @@ export function AiPanel({
   // through the function, which announces and focuses the disclosure as Send does
   const uniworkSendBlockedRef = useRef(false)
   const refuseUniworkSendRef = useRef<() => boolean>(() => false)
-  const [busy, setBusy] = useState(false)
+  const skillAttachments = useSkillAttachments({
+    api: () => window.slidesApi,
+    enabled: platform() !== 'web',
+    scopeKey: currentFilePath,
+    canSend: () =>
+      !runBusy &&
+      needModelHint === null &&
+      !!loopRef.current &&
+      !loopRef.current.busy &&
+      !refuseUniworkSendRef.current(),
+  })
+  const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
+  const [runBusy, setBusy] = useState(false)
+  const busy = runBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-runs them through runWith on settle */
   const msgQueue = useChatRunQueue<{
     attachments: AttachmentMeta[]
@@ -1365,8 +1386,10 @@ export function AiPanel({
         // module-level getLang: the loop is created once, the component's lang would go stale
         onNotice: (notice) => {
           // the question was not sent: it goes back into the composer for the user to send again
-          if (notice.kind === 'conversation-restarted')
+          if (notice.kind === 'conversation-restarted') {
+            runSkillsRef.current?.restore()
             setInput((current) => current || lastInstructionRef.current)
+          }
           patchLastAssistant(
             (last) =>
               noticePatch(
@@ -1490,8 +1513,10 @@ export function AiPanel({
           qcPagesRef.current = []
           // a refused question (too long, rejected) was not answered: it goes back into the composer
           // to be shortened or fixed, as the message says
-          if (isUniworkRefusalErrorKey(errorKey))
+          if (isUniworkRefusalErrorKey(errorKey)) {
+            runSkillsRef.current?.restore()
             setInput((current) => current || lastInstructionRef.current)
+          }
           setChat((prev) => {
             const next = [...prev]
             const last = next.at(-1)
@@ -1596,12 +1621,15 @@ export function AiPanel({
     if (deckEmpty && galleryTemplateId) {
       const msgs = buildGalleryGenerateMessages(galleryTemplateId, topic, lang)
       if (msgs) {
-        setGalleryTemplateId(null)
-        runWith(msgs.instruction, msgs.displayText)
+        skillAttachments.send(msgs.instruction, (prepared) => {
+          const sent = runWith(msgs.instruction, msgs.displayText, { prepared })
+          if (sent) setGalleryTemplateId(null)
+          return sent
+        })
         return
       }
     }
-    runWith(topic)
+    skillAttachments.send(topic, (prepared) => runWith(topic, undefined, { prepared }))
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -1665,8 +1693,10 @@ export function AiPanel({
       scope?: AiScopeQuoteData
       /** resend of the last message: quote what it quoted */
       retry?: boolean
+      prepared?: PreparedSkillMessage
     },
   ): boolean => {
+    if (skillAttachments.isPreparing()) return false
     // starters and retry too: nothing runs until a model is chosen (the hint beside Send says so)
     if (needModelHint !== null) return false
     // ... nor until the UniWork disclosure is acknowledged and the composer note is clear
@@ -1678,6 +1708,7 @@ export function AiPanel({
     // qcRunningRef: the post-generation QC pass edits the deck outside the main loop — no concurrent runs
     if (!instruction || !loop || loop.busy || runStartingRef.current || qcRunningRef.current)
       return false
+    runSkillsRef.current = opts?.prepared ?? null
     runStartingRef.current = true
     setInput('')
     // The message consumes the composer attachments: they ride along (echoed on the
@@ -1721,6 +1752,7 @@ export function AiPanel({
       {
         role: 'user',
         text: shown,
+        ...(opts?.prepared ? { skills: opts.prepared.names } : {}),
         ...(sentAtts.length > 0 ? { attachments: sentAtts } : {}),
         ...(scope ? { scope } : {}),
       },
@@ -1732,14 +1764,38 @@ export function AiPanel({
     persistMessage('user', shown, undefined, sentAtts, scope)
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
-        // Clear the flag before run: loop.run sets running synchronously, leaving no re-entry window
-        runStartingRef.current = false
+        if (opts?.prepared && !opts.prepared.isCurrent()) {
+          runStartingRef.current = false
+          setBusy(false)
+          return
+        }
         await onBeforeRunRef.current?.()
+        if (opts?.prepared && !opts.prepared.isCurrent()) {
+          runStartingRef.current = false
+          setBusy(false)
+          return
+        }
         if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
-        loop.run(instruction, images)
-      })
-      .catch(() => {
+        if (opts?.prepared && !opts.prepared.isCurrent()) {
+          await finishHistoryBatch()
+          runStartingRef.current = false
+          setBusy(false)
+          return
+        }
+        // Keep the starting guard through every awaited preparation stage.
         runStartingRef.current = false
+        loop.run(opts?.prepared?.instruction ?? instruction, images)
+      })
+      .catch((err) => {
+        runStartingRef.current = false
+        if (opts?.prepared?.isCurrent()) {
+          opts.prepared.restore()
+          setInput((current) => current || shown)
+          patchLastAssistant({
+            error: err instanceof Error ? err.message : String(err),
+            streaming: false,
+          })
+        }
         void finishHistoryBatch().finally(() => setBusy(false))
       })
     return true
@@ -1944,6 +2000,8 @@ export function AiPanel({
   }
 
   const cancel = () => {
+    skillAttachments.cancel()
+    if (!loopRef.current?.busy) setBusy(false)
     msgQueue.hold()
     dismissClarify()
     qcAbortRef.current?.abort()
@@ -1961,6 +2019,7 @@ export function AiPanel({
     })
 
   const newChat = () => {
+    skillAttachments.clear()
     msgQueue.clear()
     dismissClarify()
     qcAbortRef.current?.abort()
@@ -2251,6 +2310,7 @@ export function AiPanel({
             <>
               {historicChat.map((entry, i) => (
                 <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
+                  {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
                   {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                   {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                     <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
@@ -2388,6 +2448,7 @@ export function AiPanel({
                 key={i}
                 className={`ai-msg ai-msg-${entry.role}${entry.role === 'assistant' && entry.streaming ? ' ai-msg-streaming' : ''}`}
               >
+                {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                   <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
@@ -2594,6 +2655,7 @@ export function AiPanel({
               />
             )}
             {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+            <SkillAttachmentDraft state={skillAttachments} lang={lang} />
             <div className="ai-input-box">
               <UniworkComposerNote
                 note={composerNoteState}
@@ -2747,14 +2809,22 @@ export function AiPanel({
               <div className="ai-input-footer">
                 <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
                 {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                <button
-                  className="ai-attach-btn"
-                  onClick={pickAttachments}
-                  data-tip={t('aiAttachTitle')}
-                  aria-label={t('aiAttachTitle')}
-                >
-                  <img src={attachIcon} alt="" aria-hidden />
-                </button>
+                {skillAttachments.enabled ? (
+                  <SkillAttachmentMenu
+                    state={skillAttachments}
+                    lang={lang}
+                    onAddFile={() => void pickAttachments()}
+                  />
+                ) : (
+                  <button
+                    className="ai-attach-btn"
+                    onClick={pickAttachments}
+                    data-tip={t('aiAttachTitle')}
+                    aria-label={t('aiAttachTitle')}
+                  >
+                    <img src={attachIcon} alt="" aria-hidden />
+                  </button>
+                )}
                 {busy ? (
                   <button
                     className="ai-send-btn ai-stop-btn"

@@ -1,3 +1,10 @@
+import {
+  AiSkillChips,
+  useSkillAttachments,
+  SkillAttachmentDraft,
+  SkillAttachmentMenu,
+  type PreparedSkillMessage,
+} from '@genoffice/ui'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import {
   aiUniworkText,
@@ -101,6 +108,7 @@ interface ToolActivity {
 }
 
 interface ChatEntry {
+  skills?: string[]
   role: 'user' | 'assistant'
   text: string
   /** a user bubble whose words (`text`) differ from what was sent: the sent text, for Retry */
@@ -211,7 +219,20 @@ export function AiPanel({
   const [prompt, setPrompt] = useState('')
   /** the question of the running turn: a restarted conversation puts it back in the composer */
   const runQuestionRef = useRef('')
-  const [busy, setBusy] = useState(false)
+  const skillAttachments = useSkillAttachments({
+    api: () => window.pdfApi,
+    enabled: platform() !== 'web',
+    scopeKey: filePath,
+    canSend: () =>
+      !runBusy &&
+      needModelHint === null &&
+      !!loopRef.current &&
+      !loopRef.current.busy &&
+      !uniworkGate.refuse(),
+  })
+  const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
+  const [runBusy, setBusy] = useState(false)
+  const busy = runBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
   const msgQueue = useChatRunQueue<void>({
     busy,
@@ -570,8 +591,10 @@ export function AiPanel({
         // transport notices (UniWork AI); langRef: the loop is created once, `lang` would go stale
         onNotice: (notice) => {
           // the question was not sent: it goes back into the composer for the user to send again
-          if (notice.kind === 'conversation-restarted')
+          if (notice.kind === 'conversation-restarted') {
+            runSkillsRef.current?.restore()
             setPrompt((current) => current || runQuestionRef.current)
+          }
           patchLast(
             (last) =>
               noticePatch(
@@ -662,7 +685,10 @@ export function AiPanel({
           // a refused question (too long, rejected) is no send failure to retry as is: it goes back
           // into the composer to be shortened or fixed, as the message says
           const refused = isUniworkRefusalErrorKey(errorKey)
-          if (refused) setPrompt((current) => current || runQuestionRef.current)
+          if (refused) {
+            runSkillsRef.current?.restore()
+            setPrompt((current) => current || runQuestionRef.current)
+          }
           setChat((prev) => {
             const next = [...prev]
             // the loop rolled this run's user message out of the model context — surface that
@@ -713,12 +739,15 @@ export function AiPanel({
     text: string,
     retryScope?: AiScopeQuoteData | null,
     displayText?: string,
+    prepared?: PreparedSkillMessage,
   ): boolean => {
+    if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
     runQuestionRef.current = instruction
     offerEpochRef.current++
@@ -735,6 +764,7 @@ export function AiPanel({
       {
         role: 'user',
         text: shown,
+        ...(prepared ? { skills: prepared.names } : {}),
         ...(shown !== instruction ? { instruction } : {}),
         ...(scope ? { scope } : {}),
       },
@@ -748,8 +778,12 @@ export function AiPanel({
       try {
         const s = await window.pdfApi?.getAiSettings?.()
         if (s) settingsRef.current = s
-        await loop.run(instruction)
+        if (prepared && !prepared.isCurrent()) return
+        await loop.run(prepared?.instruction ?? instruction)
       } catch (err) {
+        if (prepared && !prepared.isCurrent()) return
+        prepared?.restore()
+        setPrompt((current) => current || instruction)
         patchLast({
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
@@ -762,6 +796,17 @@ export function AiPanel({
   }
 
   const stop = (): void => {
+    if (
+      !loopRef.current?.busy &&
+      !skillAttachments.isPreparing() &&
+      runSkillsRef.current?.isCurrent()
+    ) {
+      runSkillsRef.current.restore()
+      setPrompt((current) => current || runQuestionRef.current)
+      patchLast({ streaming: false })
+    }
+    skillAttachments.cancel()
+    if (!loopRef.current?.busy) setBusy(false)
     msgQueue.hold()
     loopRef.current?.cancel()
     inputRef.current?.focus()
@@ -1009,6 +1054,7 @@ export function AiPanel({
                 setBusy(false)
                 offerEpochRef.current++
                 setSaveOffer(null)
+                skillAttachments.clear()
                 setChat([])
               }}
               data-tip={t('aiNewChat')}
@@ -1074,6 +1120,7 @@ export function AiPanel({
                 next?.role === 'assistant' && Boolean(next.isError) && next.errorKey !== undefined
               return (
                 <div key={i} className="ai-msg ai-msg-user">
+                  <AiSkillChips lang={lang} names={entry.skills ?? []} />
                   {entry.scope && <AiScopeQuote scope={entry.scope} />}
                   <span dir="auto">{entry.text}</span>
                   {clarify.receipts
@@ -1279,6 +1326,7 @@ export function AiPanel({
           </div>
         )}
         <div className="ai-composer" style={clarify.active ? { display: 'none' } : undefined}>
+          <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
             textareaRef={inputRef}
             queueStrip={
@@ -1374,13 +1422,18 @@ export function AiPanel({
               <>
                 <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
                 {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
+                <SkillAttachmentMenu state={skillAttachments} lang={lang} />
               </>
             }
             sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
             sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
             stopIcon={<img src={sendStop} alt="" aria-hidden />}
             onChange={setPrompt}
-            onSend={() => send(prompt)}
+            onSend={() =>
+              skillAttachments.send(prompt.trim(), (prepared) =>
+                send(prompt, undefined, undefined, prepared),
+              )
+            }
             onStop={stop}
           />
         </div>

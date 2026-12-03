@@ -1,3 +1,10 @@
+import {
+  AiSkillChips,
+  useSkillAttachments,
+  SkillAttachmentDraft,
+  SkillAttachmentMenu,
+  type PreparedSkillMessage,
+} from '@genoffice/ui'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import {
   MindMapCard,
@@ -169,6 +176,7 @@ function safeJsonInput(input: unknown): string | undefined {
 }
 
 interface ChatEntry {
+  skills?: string[]
   role: 'user' | 'assistant'
   text: string
   error?: string
@@ -396,7 +404,20 @@ export function AiPanel({
   // silently, and presets, retry and continue refuse through the send entry (announce + focus)
   const uniworkGate = useUniworkSendGate()
   const [input, setInput] = useState('')
-  const [busy, setBusy] = useState(false)
+  const skillAttachments = useSkillAttachments({
+    api: () => window.desktop,
+    enabled: !isWebFrame(),
+    scopeKey: filePath,
+    canSend: () =>
+      !runBusy &&
+      needModelHint === null &&
+      !!loopRef.current &&
+      !loopRef.current.busy &&
+      !uniworkGate.refuse(),
+  })
+  const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
+  const [runBusy, setBusy] = useState(false)
+  const busy = runBusy || skillAttachments.preparing
   /** the user clicked or typed into the page the open run holds: say why nothing happens */
   const [editsPaused, setEditsPaused] = useState(false)
   useEffect(() => {
@@ -938,8 +959,10 @@ export function AiPanel({
         // module-level getLang: the loop is created once, the component's lang would go stale
         onNotice: (notice) => {
           // the question was not sent: it goes back into the composer for the user to send again
-          if (notice.kind === 'conversation-restarted')
+          if (notice.kind === 'conversation-restarted') {
+            runSkillsRef.current?.restore()
             setInput((current) => current || lastInstructionRef.current)
+          }
           patchLastAssistant(
             (last) =>
               noticePatch(
@@ -1061,8 +1084,10 @@ export function AiPanel({
         onError: (error, errorKey) => {
           // a refused question (too long, rejected) was not answered: it goes back into the composer
           // to be shortened or fixed, as the message says
-          if (isUniworkRefusalErrorKey(errorKey))
+          if (isUniworkRefusalErrorKey(errorKey)) {
+            runSkillsRef.current?.restore()
             setInput((current) => current || lastInstructionRef.current)
+          }
           setChat((prev) => {
             const next = [...prev]
             const last = next.at(-1)
@@ -1200,7 +1225,10 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  const run = () => runWith(input.trim())
+  const run = () =>
+    skillAttachments.send(input.trim(), (prepared) =>
+      runWith(input.trim(), input.trim(), undefined, undefined, prepared),
+    )
 
   /** Image attachments are read as base64 and go multimodal with this user message (≤5MB per image, max 20) */
   const MAX_IMAGES_PER_MESSAGE = 20
@@ -1232,12 +1260,15 @@ export function AiPanel({
     attachmentsOverride?: AttachmentMeta[],
     /** null = a retry that had no scope; undefined = capture the live selection */
     retryScope?: AiScopeQuoteData | null,
+    prepared?: PreparedSkillMessage,
   ): boolean => {
+    if (skillAttachments.isPreparing()) return false
     const loop = loopRef.current
     if (needModelHint !== null || !instruction || !loop || loop.busy || pendingSendRef.current)
       return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    runSkillsRef.current = prepared ?? null
     setInput('')
     // The message consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
@@ -1275,6 +1306,7 @@ export function AiPanel({
         {
           role: 'user',
           text: displayInstruction,
+          ...(prepared ? { skills: prepared.names } : {}),
           ...(sentAtts.length > 0 ? { attachments: sentAtts } : {}),
           ...(scope ? { scope } : {}),
         },
@@ -1303,7 +1335,11 @@ export function AiPanel({
         pendingSendRef.current = null
         // the wait ended because another document replaced this one, or the
         // user stopped / reset the chat meanwhile: nothing to run
-        if (pending.aborted || currentDocGeneration() !== generation) {
+        if (
+          pending.aborted ||
+          currentDocGeneration() !== generation ||
+          (prepared && !prepared.isCurrent())
+        ) {
           setChat((prev) =>
             prev.filter(
               (m, i) => !(i === prev.length - 1 && m.role === 'assistant' && m.streaming),
@@ -1312,12 +1348,13 @@ export function AiPanel({
           setBusy(false)
           return
         }
-        return loop.run(instruction, images)
+        return loop.run(prepared?.instruction ?? instruction, images)
       })
     return true
   }
 
   const cancel = () => {
+    skillAttachments.cancel()
     msgQueue.hold()
     if (pendingSendRef.current) pendingSendRef.current.aborted = true
     dismissClarify()
@@ -1372,6 +1409,7 @@ export function AiPanel({
   }
 
   const newChat = () => {
+    skillAttachments.clear()
     msgQueue.clear()
     if (pendingSendRef.current) {
       pendingSendRef.current.aborted = true
@@ -1753,6 +1791,7 @@ export function AiPanel({
             <>
               {historicChat.map((entry, i) => (
                 <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
+                  {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
                   {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                   {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                     <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
@@ -1861,6 +1900,7 @@ export function AiPanel({
                 key={i}
                 className={`ai-msg ai-msg-${entry.role}${entry.role === 'assistant' && entry.streaming ? ' ai-msg-streaming' : ''}`}
               >
+                {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                   <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
@@ -2159,6 +2199,7 @@ export function AiPanel({
             onSend={sendQueue}
             onFocus={(qid) => onQueueFocus?.(qid)}
           />
+          <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
             queueStrip={
               <AiQueueStrip
@@ -2317,14 +2358,22 @@ export function AiPanel({
               <>
                 <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
                 {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                <button
-                  className="ai-attach-btn"
-                  onClick={pickAttachments}
-                  data-tip={t('aiAttachTitle')}
-                  aria-label={t('aiAttachTitle')}
-                >
-                  <img src={attachIcon} alt="" aria-hidden />
-                </button>
+                {skillAttachments.enabled ? (
+                  <SkillAttachmentMenu
+                    state={skillAttachments}
+                    lang={lang}
+                    onAddFile={() => void pickAttachments()}
+                  />
+                ) : (
+                  <button
+                    className="ai-attach-btn"
+                    onClick={pickAttachments}
+                    data-tip={t('aiAttachTitle')}
+                    aria-label={t('aiAttachTitle')}
+                  >
+                    <img src={attachIcon} alt="" aria-hidden />
+                  </button>
+                )}
                 {!readOnly && (
                   // under tracked-changes protection the pill is on and locked: aria-disabled (not
                   // disabled) keeps it in the Tab order, and the reason is an in-panel tip that opens on

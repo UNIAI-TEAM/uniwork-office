@@ -131,6 +131,9 @@ const api: HtmlApi = {
     ipcRenderer.on(AI_CHANNELS.settingsChanged, listener)
     return () => ipcRenderer.removeListener(AI_CHANNELS.settingsChanged, listener)
   },
+  skillsList: () => ipcRenderer.invoke('ai:skills-list'),
+  skillText: (name: string) => ipcRenderer.invoke('ai:skill-text', name),
+  openSkillsSettings: () => ipcRenderer.invoke('ai:open-skills-settings'),
   openAiModelSettings: () => ipcRenderer.invoke(AI_CHANNELS.openModelSettings),
   aiGskStatus: () => ipcRenderer.invoke(AI_CHANNELS.gskStatus),
   aiStream: (request) => ipcRenderer.invoke(AI_CHANNELS.stream, request),

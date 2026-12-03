@@ -1,4 +1,11 @@
 import {
+  AiSkillChips,
+  useSkillAttachments,
+  SkillAttachmentDraft,
+  SkillAttachmentMenu,
+  type PreparedSkillMessage,
+} from '@genoffice/ui'
+import {
   aiUniworkText,
   aiPanelWidthAtPointer,
   AiPanelSideButton,
@@ -138,6 +145,8 @@ export interface AiChatMessage {
   readonly applyFootprint?: ApplyFootprint | undefined
   /** attachments consumed from the composer by this user message (read-only echo chips) */
   readonly attachments?: readonly AttachmentMeta[] | undefined
+  /** installed skill names echoed with this user message; bodies stay model-facing */
+  readonly skills?: string[] | undefined
   /** the range this user message targeted, frozen at send */
   readonly scope?: AiScopeQuoteData | undefined
   /** answered ask_clarification cards of this message's run (view-only receipts) */
@@ -238,7 +247,8 @@ export function AiChatPanel({
     attachments?: readonly AttachmentMeta[],
     retryIndex?: number,
     displayText?: string,
-  ) => void
+    prepared?: PreparedSkillMessage,
+  ) => boolean | void
   /** a queued message is ready to run: return false to keep it queued (panel busy some other way) */
   readonly onSendQueued?: (instruction: string, attachments: readonly AttachmentMeta[]) => boolean
   /**
@@ -281,6 +291,13 @@ export function AiChatPanel({
   // silently, and retry (and, through ExcelShell, presets and ribbon runs) refuse through it
   const ownGate = useUniworkSendGate()
   const uniworkGate = sendGate ?? ownGate
+  const skillAttachments = useSkillAttachments({
+    api: () => window.desktopApi,
+    enabled: platform() !== 'web',
+    scopeKey: askUniBindingKey,
+    canSend: () => !aiBusy && !uniworkGate.refuse(),
+  })
+  const composerBusy = aiBusy || skillAttachments.preparing
   // a refusal on an open panel announces and focuses in the chat composer: leave Ask UNI first
   const registerBlockedHandler = useCallback(
     (handler: (() => void) | null) =>
@@ -289,7 +306,7 @@ export function AiChatPanel({
   )
   /** messages queued while a reply runs; the pump re-sends them through onSend on settle */
   const msgQueue = useChatRunQueue<readonly AttachmentMeta[]>({
-    busy: aiBusy,
+    busy: composerBusy,
     submit: (text, atts) => {
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false
@@ -520,7 +537,7 @@ export function AiChatPanel({
     )
   }
 
-  const canSend = prompt.trim().length > 0 && !aiBusy
+  const canSend = prompt.trim().length > 0 && !composerBusy
 
   /** [B12](sheetnav://B12) links in answers jump the grid to the cited range */
   const citationNav = { scheme: SHEET_NAV_SCHEME, onNavigate: onCitation }
@@ -529,7 +546,9 @@ export function AiChatPanel({
     if (!canSend) return
     if (uniworkGate.refuse()) return
     stickToBottomRef.current = true
-    onSend()
+    skillAttachments.send(prompt.trim(), (prepared) =>
+      prepared ? onSend(undefined, undefined, undefined, undefined, prepared) : onSend(),
+    )
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -638,6 +657,7 @@ export function AiChatPanel({
               className="ai-header-btn"
               onClick={() => {
                 msgQueue.clear()
+                skillAttachments.clear()
                 onNewChat()
               }}
               data-tip={t('aiNewChat')}
@@ -677,6 +697,7 @@ export function AiChatPanel({
             <>
               {historicChat.map((entry, i) => (
                 <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
+                  {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
                   {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                   {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                     <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
@@ -746,6 +767,7 @@ export function AiChatPanel({
               >
                 {entry.role === 'user' ? (
                   <>
+                    <AiSkillChips lang={lang} names={entry.skills ?? []} />
                     {entry.scope && <AiScopeQuote scope={entry.scope} />}
                     {entry.attachments && entry.attachments.length > 0 && (
                       <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
@@ -957,6 +979,7 @@ export function AiChatPanel({
         {/* the composer stays mounted (draft, attachments) while the card holds the run */}
         <div className="ai-composer" style={clarify ? { display: 'none' } : undefined}>
           {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+          <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
             queueStrip={
               <AiQueueStrip
@@ -1076,7 +1099,7 @@ export function AiChatPanel({
               </>
             }
             value={prompt}
-            busy={aiBusy}
+            busy={composerBusy}
             placeholder={t(hasContent ? 'aiComposerPlaceholder' : 'aiComposerPlaceholderBuild')}
             hintIdle={t('aiHintIdle')}
             hintBusy={t('aiHintBusy')}
@@ -1114,15 +1137,23 @@ export function AiChatPanel({
                 {/* UniWork AI not offered never closes a send entry here: the fixed planner answers */}
                 <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} gatesSend={false} />
                 {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                {cap('attachments') && (
-                  <button
-                    className="ai-attach-btn"
-                    onClick={onPickAttachments}
-                    data-tip={t('aiAttachTitle')}
-                    aria-label={t('aiAttachTitle')}
-                  >
-                    <img src={attachIcon} alt="" aria-hidden />
-                  </button>
+                {skillAttachments.enabled ? (
+                  <SkillAttachmentMenu
+                    state={skillAttachments}
+                    lang={lang}
+                    onAddFile={cap('attachments') ? onPickAttachments : undefined}
+                  />
+                ) : (
+                  cap('attachments') && (
+                    <button
+                      className="ai-attach-btn"
+                      onClick={onPickAttachments}
+                      data-tip={t('aiAttachTitle')}
+                      aria-label={t('aiAttachTitle')}
+                    >
+                      <img src={attachIcon} alt="" aria-hidden />
+                    </button>
+                  )
                 )}
               </>
             }
@@ -1130,6 +1161,7 @@ export function AiChatPanel({
             onChange={onPromptChange}
             onSend={send}
             onStop={() => {
+              skillAttachments.cancel()
               msgQueue.hold()
               onStop()
               inputRef.current?.focus()

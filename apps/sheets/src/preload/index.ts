@@ -769,6 +769,9 @@ const desktopApi: DesktopApi = {
     ipcRenderer.on(IPC_CHANNELS.aiSettingsChanged, listener)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.aiSettingsChanged, listener)
   },
+  skillsList: () => ipcRenderer.invoke('ai:skills-list'),
+  skillText: (name: string) => ipcRenderer.invoke('ai:skill-text', name),
+  openSkillsSettings: () => ipcRenderer.invoke('ai:open-skills-settings'),
   async openAiModelSettings() {
     await ipcRenderer.invoke(IPC_CHANNELS.aiOpenModelSettings)
   },

@@ -1,3 +1,4 @@
+import type { PreparedSkillMessage } from '@genoffice/ui'
 import { focusWorksheet } from './sheet-focus'
 import {
   activateFormulaClosure,
@@ -1957,6 +1958,7 @@ export function App({
    * the one text of the assistant message (the chat message here has no note fields), plus the run's
    * last streamed text for the fallback reply */
   const runNoticesRef = useRef(createRunNotices())
+  const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   /** the question of the running turn: a restarted conversation puts it back in the composer */
   const runQuestionRef = useRef('')
 
@@ -2012,8 +2014,10 @@ export function App({
         // module-level getLang: the loop is created once, a render closure would go stale
         onNotice: (notice) => {
           // the question was not sent: it goes back into the composer for the user to send again
-          if (notice.kind === 'conversation-restarted')
+          if (notice.kind === 'conversation-restarted') {
+            runSkillsRef.current?.restore()
             setPrompt((current) => current || runQuestionRef.current)
+          }
           const shown = runNoticesRef.current.notice(
             notice,
             (key, params) => aiUniworkText(getLang(), key, params),
@@ -2159,8 +2163,10 @@ export function App({
           }
           // a refused question (too long, rejected) goes back into the composer to be shortened or
           // fixed, as the message says
-          if (isUniworkRefusalErrorKey(errorKey))
+          if (isUniworkRefusalErrorKey(errorKey)) {
+            runSkillsRef.current?.restore()
             setPrompt((current) => current || runQuestionRef.current)
+          }
           // the chat bubble is the only place the failure is shown; the status line only drops
           // the "AI is working" state (the same text also sat in the ribbon row and the status bar)
           setMessage('')
@@ -2201,7 +2207,11 @@ export function App({
     return images
   }
 
-  function runAgent(instruction: string, sentAttachments: readonly AttachmentMeta[]): void {
+  function runAgent(
+    instruction: string,
+    sentAttachments: readonly AttachmentMeta[],
+    prepared?: PreparedSkillMessage,
+  ): void {
     const loop = agentLoopRef.current
     if (!instruction.trim() || !loop || loop.busy || runStartingRef.current) return
     runStartingRef.current = true
@@ -2221,11 +2231,19 @@ export function App({
     void collectImageAttachments(sentAttachments)
       .then((images) => {
         runStartingRef.current = false
-        loop.run(instruction, images)
+        if (prepared && !prepared.isCurrent()) {
+          setAiBusy(false)
+          return
+        }
+        loop.run(prepared?.instruction ?? instruction, images)
       })
       .catch(() => {
         runStartingRef.current = false
-        loop.run(instruction)
+        if (prepared && !prepared.isCurrent()) {
+          setAiBusy(false)
+          return
+        }
+        loop.run(prepared?.instruction ?? instruction)
       })
   }
 
@@ -4436,6 +4454,7 @@ export function App({
     retryIndex?: number,
     /** the bubble's words when they differ from the sent instruction (a preset, its Retry) */
     displayText?: string,
+    prepared?: PreparedSkillMessage,
   ): boolean {
     const instruction = (overrideInstruction ?? prompt).trim()
     if (!instruction || aiBusy) return false
@@ -4444,8 +4463,11 @@ export function App({
     // the text (a preset waits in the composer)
     if (!aiSettingsRef.current) return false
     const agentConfigured = isAgentConfigured()
+    // Installed skill instructions belong only to a model turn, never the offline regex planner.
+    if (prepared && (!prepared.isCurrent() || !agentConfigured)) return false
     const loop = agentLoopRef.current
     if (agentConfigured && (!loop || loop.busy || runStartingRef.current)) return false
+    runSkillsRef.current = prepared ?? null
     runToolsRef.current = []
     runUsageRef.current = undefined
     // The message consumes the composer attachments: they ride along (echoed on the
@@ -4474,6 +4496,7 @@ export function App({
     appendChat({
       role: 'user',
       text: shown,
+      ...(prepared ? { skills: prepared.names } : {}),
       ...(shown !== instruction ? { instruction } : {}),
       tools: [],
       persisted,
@@ -4494,7 +4517,7 @@ export function App({
     // otherwise fall back to the local, deterministic regex planner
     // (kept for offline use and for the fixed micro-DSL it still supports).
     if (agentConfigured) {
-      runAgent(instruction, sentAtts)
+      runAgent(instruction, sentAtts, prepared)
       return true
     }
     const outcome = runDeterministicPlan(instruction)
