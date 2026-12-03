@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import JSZip from 'jszip'
+import { protectedForm } from '../packages/docx-engine/tests/helpers/protected-form'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { appendFile, copyFile, mkdtemp, readdir, readFile } from 'node:fs/promises'
@@ -1281,7 +1282,9 @@ test.describe.serial('UniWork documents', () => {
   test('e. view-only: opens read-only, typing changes nothing, Ctrl+S sends nothing', async () => {
     test.setTimeout(150_000)
     const name = 'view-only.docx'
-    const doc = stub.addDocument({ filename: name, bytes: await docxBytes(), myLevel: 'view' })
+    // This Word template grants open regions locally. Only UniWork's binding
+    // must decide whether the user can edit this managed copy at all.
+    const doc = stub.addDocument({ filename: name, bytes: Buffer.from(await protectedForm()), myLevel: 'view' })
     await withApp('uniwork-docs-view-only', async ({ launched, shell }) => {
       await openFromPicker(shell, name)
       const editor = await docsEditor(launched.app)
@@ -1296,7 +1299,7 @@ test.describe.serial('UniWork documents', () => {
 
       const textBefore = await docsText(editor)
       const sent = stub.callCount()
-      await editor.locator('.doc-page').first().click()
+      await editor.locator('.doc-page p').filter({ hasText: 'open paragraph' }).first().click()
       await editor.keyboard.type(` ${MARKER}`, { delay: 20 })
       expect(await docsText(editor)).toBe(textBefore)
       await saveShortcut(editor)

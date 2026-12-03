@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import JSZip from 'jszip'
+import { protectedForm } from '../packages/docx-engine/tests/helpers/protected-form'
+import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
+
+test('Word lets the user fill the open answer while the template stays protected on disk', async () => {
+  const file = join(await mkdtemp(join(tmpdir(), 'office-form-')), 'form.docx')
+  await writeFile(file, await protectedForm())
+  const app = await launchShell({ onboardingSeen: true, openFile: file, videoDir: 'word-form' })
+  try {
+    const editor = await waitForPageWithUrl(app.app, '://docs/')
+    const answer = editor
+      .locator('.doc-page .perm-region')
+      .filter({ hasText: 'open paragraph' })
+      .first()
+    await answer.click()
+    await editor.keyboard.press('End')
+    await editor.keyboard.type(' Completed')
+    await expect(editor.locator('.doc-page')).toContainText('open paragraph Completed')
+    const locked = editor.locator('.doc-page p').filter({ hasText: 'Locked intro' }).first()
+    await editor
+      .locator('.doc-page')
+      .getByText('Locked intro', { exact: true })
+      .first()
+      .click({ position: { x: 4, y: 8 } })
+    await expect
+      .poll(() => editor.evaluate(() => window.getSelection()?.anchorNode?.textContent))
+      .toBe('Locked intro')
+    await editor.keyboard.type(' blocked')
+    await expect(locked).toHaveText('Locked intro')
+    await editor.keyboard.press('ControlOrMeta+s')
+    await expect
+      .poll(async () => {
+        const zip = await JSZip.loadAsync(await readFile(file))
+        return zip.file('word/document.xml')!.async('string')
+      })
+      .toContain('Completed')
+    const saved = await JSZip.loadAsync(await readFile(file))
+    expect(await saved.file('word/settings.xml')!.async('string')).toContain('w:enforcement="1"')
+    expect(await saved.file('word/document.xml')!.async('string')).not.toContain('blocked')
+  } finally {
+    await closeAndSaveVideo(app, 'word-form')
+  }
+})

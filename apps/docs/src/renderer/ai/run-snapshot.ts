@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import type { PmNode } from '../editor/convert'
 import { TABLE_TRAILING_SKIP } from '../editor/extensions'
+import { PERM_REGIONS_LOAD } from '../editor/perm-regions'
 
 /**
  * A run's rollback point. The ProseMirror tree is only part of what the AI
@@ -106,6 +107,7 @@ export function restoreRunSnapshot(
   editor
     .chain()
     .setMeta(TABLE_TRAILING_SKIP, true)
+    .setMeta(PERM_REGIONS_LOAD, true)
     .setContent(snapshot.doc as never)
     .run()
   const sideRestored =

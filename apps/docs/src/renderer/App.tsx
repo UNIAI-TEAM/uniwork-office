@@ -515,6 +515,7 @@ import {
   resolvedCommentsPluginKey,
   revisionDisplayState,
 } from './editor/extensions'
+import { setPermRegionsEnabled } from './editor/perm-regions'
 import { resolveDarkPage, writeDarkPagePref } from './dark-page-pref'
 import { useDocThemeIsDark, useUiThemeIsDark } from './ui-theme'
 import { type InkAnnotation, type InkTool } from './editor/ink'
@@ -2345,6 +2346,23 @@ export function App() {
   const commentsAllowed = uniwork.readOnly
     ? serverMode !== null && serverMode.level !== 'view'
     : !writeLocked && editRestriction === 'comments'
+  /**
+   * Read-only protection with regions open to everyone (Word's editing
+   * exceptions, w:permStart w:edGrp="everyone"): those regions stay editable
+   * and highlighted, the rest of the body stays locked (PermRegionsExtension).
+   */
+  const permRegionsActive = useMemo(
+    () =>
+      !uniwork.readOnly &&
+      !writeLocked &&
+      editRestriction === 'readOnly' &&
+      !!doc?.parsed.blocks.some(
+        (block) =>
+          block.permEditable === true ||
+          !!block.table?.rows.some((row) => row.some((cell) => cell.permEditable === true)),
+      ),
+    [uniwork.readOnly, writeLocked, editRestriction, doc],
+  )
   /** trackedChanges restriction: editing allowed, revision recording forced on */
   const trackChangesForced = !writeLocked && editRestriction === 'trackedChanges'
 
@@ -2358,11 +2376,12 @@ export function App() {
   // StreamingTailGuardExtension; saves wait for the full content).
   useEffect(() => {
     if (!editor) return
-    setEditorEditable(editor, !readMode && !isProtected && !refusedMessage)
+    setPermRegionsEnabled(editor, permRegionsActive)
+    setEditorEditable(editor, !readMode && !refusedMessage && (!isProtected || permRegionsActive))
     scheduleUiRefresh()
     if (!readMode) return
     return installReadModeEscape(() => setReadMode(false))
-  }, [editor, readMode, isProtected, refusedMessage, scheduleUiRefresh])
+  }, [editor, readMode, isProtected, permRegionsActive, refusedMessage, scheduleUiRefresh])
 
   const ownAuthor = useSyncExternalStore(onAuthorNameChanged, authorName)
 
