@@ -1,6 +1,7 @@
 /** Paste ▸ Paste Special…: the clipboard flavors actually present, pasted as the chosen one. */
 import { useEffect, useState } from 'react'
 import type { Editor } from '@tiptap/core'
+import { currentDocGeneration } from '../file-actions'
 import {
   pastePayload,
   readClipboardPayload,
@@ -24,13 +25,14 @@ export function availableFlavors(payload: ClipboardPayload): Flavor[] {
   const flavors: Flavor[] = []
   if (payload.html) flavors.push('html')
   if (payload.text.trim() || payload.html) flavors.push('text')
-  if (payload.image) flavors.push('picture')
+  if (payload.image || payload.text.trim() || payload.html.trim()) flavors.push('picture')
   return flavors
 }
 
 export function PasteSpecialDialog({ editor, onClose }: { editor: Editor; onClose: () => void }) {
   const { t } = useI18n()
   const keys = useModalKeys(onClose)
+  const [generation] = useState(currentDocGeneration)
   const [payload, setPayload] = useState<ClipboardPayload | null>(null)
   const [flavor, setFlavor] = useState<Flavor | null>(null)
 
@@ -48,7 +50,7 @@ export function PasteSpecialDialog({ editor, onClose }: { editor: Editor; onClos
 
   const flavors = payload ? availableFlavors(payload) : []
   const ok = () => {
-    if (payload && flavor) pastePayload(editor, payload, CHOICES[flavor])
+    if (payload && flavor) void pastePayload(editor, payload, CHOICES[flavor], generation)
     onClose()
   }
 

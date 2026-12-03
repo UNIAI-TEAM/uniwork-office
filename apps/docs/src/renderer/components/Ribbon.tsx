@@ -78,8 +78,7 @@ import {
 import { selectedBoxIndex } from '../editor/selected-box'
 import { setInactiveSelectionShown } from '../editor/inactive-selection'
 import { stepParagraphIndent } from '../editor/indent'
-import { pasteFromClipboard } from '../editor/paste-actions'
-import type { PasteMode } from '../editor/paste-options'
+import { pasteFromClipboard, type PasteChoice } from '../editor/paste-actions'
 import { formatNumber } from '../editor/numbering'
 import { getActiveSubEditor } from '../editor/active-editor'
 import {
@@ -235,6 +234,7 @@ import {
   IconPasteMerge,
   IconPasteSource,
   IconPasteText,
+  IconPicture,
   IconPilcrow,
   IconFlipH,
   IconFlipV,
@@ -2243,7 +2243,7 @@ function RibbonInner({
   }
 
   const [pasteSpecial, setPasteSpecial] = useState(false)
-  const pasteAs = (mode?: PasteMode) => {
+  const pasteAs = (mode?: PasteChoice) => {
     setDropdown(null)
     if (canEdit) void pasteFromClipboard(ed, mode)
   }
@@ -3807,6 +3807,10 @@ function RibbonInner({
                       >
                         <IconPasteText size={16} />
                         {t('appPasteTextOnly')}
+                      </button>
+                      <button role="menuitem" onClick={() => pasteAs('picture')}>
+                        <IconPicture size={16} />
+                        {t('ribbonPasteFormatPicture')}
                       </button>
                       <div className="spacing-menu-sep" />
                       <button

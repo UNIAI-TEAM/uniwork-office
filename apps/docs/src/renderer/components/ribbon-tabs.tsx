@@ -26,6 +26,7 @@ import { tableModelToPmNode } from '../editor/convert'
 import { wordTableCell, wordTableModel } from '../editor/new-table'
 import { insertPageBreak } from '../editor/page-break'
 import { insertPictureAtSelection } from '../editor/insert-picture'
+import { currentDocGeneration } from '../file-actions'
 import { isStraightLineKind } from '../editor/shape-svg'
 import { HIGHLIGHTER_ALPHA, isPenKind, type InkPenKind, type InkTool } from '../editor/ink'
 import { colorsFor, newInkPreset, widthsFor, type InkPreset } from '../editor/ink-presets'
@@ -404,15 +405,19 @@ export async function insertImageFromDataUrl(
   editor: Editor,
   dataUrl: string,
   label = t('ribbonPicture'),
+  displaySize?: { width: number; height: number },
 ): Promise<boolean> {
   const m = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl)
   if (!m) return false
   const mime = m[1]
   if (!/^image\/(png|jpeg|gif)$/.test(mime)) return false
   try {
-    const natural = await imageSizeOf(dataUrl)
+    const generation = currentDocGeneration()
+    const natural = displaySize ?? (await imageSizeOf(dataUrl))
+    if (editor.isDestroyed || !editor.isEditable || currentDocGeneration() !== generation)
+      return false
     const scale = Math.min(1, MAX_IMAGE_WIDTH_PX / natural.width)
-    insertPictureAtSelection(editor, {
+    const inserted = insertPictureAtSelection(editor, {
       dataUrl,
       base64: m[2],
       mime,
@@ -420,6 +425,7 @@ export async function insertImageFromDataUrl(
       heightPx: Math.round(natural.height * scale),
       label,
     })
+    if (!inserted) return false
     // Pasting into an empty document leaves the image as the ONLY node with a
     // node-selection on it: there is no text position to type at, and the
     // next keystroke REPLACES the picture. Ensure a

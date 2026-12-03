@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { readFileSync, writeFileSync } from 'node:fs'
+import JSZip from 'jszip'
+import { PNG } from 'pngjs'
 import type { Editor } from '@tiptap/core'
+import { buildDocx } from '../packages/docx-engine/tests/helpers/build-docx'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 /**
@@ -10,7 +15,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
  */
 
 interface AidocsWindow {
-  __aidocs?: { editor?: unknown }
+  __aidocs?: { editor?: unknown; save: () => Promise<boolean> }
 }
 
 const WEB_HTML =
@@ -18,7 +23,84 @@ const WEB_HTML =
   `<p style="font-family: Arial, sans-serif; font-size: 14px;">web one <b>strong</b></p>`
 const WEB_TEXT = 'web one strong'
 
+async function setClipboard(page: Page, html: string, text: string) {
+  await page.evaluate(
+    ({ html, text }) => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          read: async () => [
+            new ClipboardItem({
+              'text/html': new Blob([html], { type: 'text/html' }),
+              'text/plain': new Blob([text], { type: 'text/plain' }),
+            }),
+          ],
+        },
+      })
+    },
+    { html, text },
+  )
+}
+
 test.describe('docs paste split button', () => {
+  test('Picture saves a formatted range and multiline text as PNGs at their layout sizes', async ({}, info) => {
+    const path = info.outputPath('clipboard.docx')
+    writeFileSync(path, await buildDocx({ bodyXml: '<w:p/>' }))
+    const launched = await launchShell({
+      onboardingSeen: true,
+      openFile: path,
+      videoDir: 'docs-paste-picture',
+    })
+    try {
+      const page = await waitForPageWithUrl(launched.app, '://docs/')
+      await page.locator('.doc-page[contenteditable="true"]').first().click()
+      const menu = page.getByTestId('ribbon-paste-menu')
+      await setClipboard(
+        page,
+        '<style>.total{background:#1379b4;width:140px;height:40px}</style><table><tr><td class="total">Revenue</td></tr></table>',
+        'Revenue',
+      )
+      await menu.click()
+      await page.getByRole('menuitem', { name: 'Picture', exact: true }).click()
+      const images = page.locator('.doc-page img[src^="data:image/png"]')
+      await expect(images).toHaveCount(1)
+      await setClipboard(page, '', 'first line\nsecond line')
+      await menu.click()
+      await page.getByRole('menuitem', { name: /Paste Special/ }).click()
+      await page.getByRole('dialog').getByText('Picture', { exact: true }).click()
+      await expect(page.getByRole('radio', { name: 'Picture' })).toBeChecked()
+      await page.getByRole('button', { name: 'OK', exact: true }).click()
+      await expect(images).toHaveCount(2)
+      await page.keyboard.type('after pictures')
+      expect(await page.evaluate(() => (window as unknown as AidocsWindow).__aidocs!.save())).toBe(
+        true,
+      )
+      const zip = await JSZip.loadAsync(readFileSync(path))
+      const xml = await zip.file('word/document.xml')!.async('string')
+      expect(xml.match(/<w:drawing>/g)).toHaveLength(2)
+      expect(xml).toContain('after pictures')
+      expect(xml).not.toMatch(/<w:tbl>|Revenue|first line|second line/)
+      const media = await Promise.all(
+        zip
+          .file(/^word\/media\/.*\.png$/i)
+          .map(async (entry) => PNG.sync.read(await entry.async('nodebuffer'))),
+      )
+      expect(media).toHaveLength(2)
+      const table = media.find((png) => png.width > 260)!
+      expect(table.height).toBeGreaterThanOrEqual(80)
+      let fill = 0
+      for (let i = 0; i < table.data.length; i += 4) {
+        if (table.data[i] === 19 && table.data[i + 1] === 121 && table.data[i + 2] === 180) fill++
+      }
+      expect(fill).toBeGreaterThan(8000)
+      const text = media.find((png) => png !== table)!
+      expect(text.height).toBeGreaterThanOrEqual(60)
+      expect(xml).toContain(`cx="${Math.round(table.width / 2) * 9525}"`)
+    } finally {
+      await closeAndSaveVideo(launched)
+    }
+  })
+
   test('the Edit menu pastes literal Markdown with the caret style and respects focus', async () => {
     const launched = await launchShell({ onboardingSeen: true })
     const { app, page } = launched
@@ -103,10 +185,7 @@ test.describe('docs paste split button', () => {
       )
       await editorPage.locator('.doc-page').click()
       await editorPage.keyboard.type('host ', { delay: 10 })
-      await app.evaluate(
-        ({ clipboard }, payload) => clipboard.write({ html: payload.html, text: payload.text }),
-        { html: WEB_HTML, text: WEB_TEXT },
-      )
+      await setClipboard(editorPage, WEB_HTML, WEB_TEXT)
 
       const runs = async (): Promise<Array<{ text: string; font: string | null; bold: boolean }>> =>
         editorPage.evaluate(() => {

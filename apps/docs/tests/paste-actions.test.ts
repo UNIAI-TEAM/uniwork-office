@@ -81,10 +81,10 @@ beforeEach(() => {
 })
 
 describe('pastePayload', () => {
-  it('default paste of foreign HTML arms the default mode and stashes the chip payload', () => {
+  it('default paste of foreign HTML arms the default mode and stashes the chip payload', async () => {
     setDefaultPasteMode('merge')
     const { editor, pasteHTML, pasteText } = makeEditor()
-    expect(pastePayload(editor, { html: FOREIGN, text: 'web text', image: null })).toBe(true)
+    expect(await pastePayload(editor, { html: FOREIGN, text: 'web text', image: null })).toBe(true)
     expect(pasteHTML).toHaveBeenCalledTimes(1)
     expect(pasteText).not.toHaveBeenCalled()
     const event = pasteHTML.mock.calls[0]![1] as unknown as FakeClipboardEvent
@@ -94,47 +94,49 @@ describe('pastePayload', () => {
     editor.destroy()
   })
 
-  it('an explicit mode overrides the default for that paste only', () => {
+  it('an explicit mode overrides the default for that paste only', async () => {
     const { editor, pasteHTML } = makeEditor()
-    expect(pastePayload(editor, { html: FOREIGN, text: 'web text', image: null }, 'text')).toBe(
-      true,
-    )
+    expect(
+      await pastePayload(editor, { html: FOREIGN, text: 'web text', image: null }, 'text'),
+    ).toBe(true)
     expect(pasteHTML).toHaveBeenCalledTimes(1)
     expect(consumeForeignPaste()).toBe('text')
     expect(takePastePayload()?.mode).toBe('text')
     // the override is spent
-    pastePayload(editor, { html: FOREIGN, text: 'web text', image: null })
+    await pastePayload(editor, { html: FOREIGN, text: 'web text', image: null })
     expect(consumeForeignPaste()).toBe('source')
     editor.destroy()
   })
 
-  it('our own HTML keeps its runs, except Keep Text Only which pastes the text', () => {
+  it('our own HTML keeps its runs, except Keep Text Only which pastes the text', async () => {
     const { editor, pasteHTML, pasteText } = makeEditor()
-    expect(pastePayload(editor, { html: INTERNAL, text: 'ours', image: null }, 'merge')).toBe(true)
+    expect(await pastePayload(editor, { html: INTERNAL, text: 'ours', image: null }, 'merge')).toBe(
+      true,
+    )
     expect(pasteHTML).toHaveBeenCalledTimes(1)
     expect(consumeForeignPaste()).toBeNull()
     expect(takePastePayload()).toBeNull()
-    expect(pastePayload(editor, { html: INTERNAL, text: '', image: null }, 'text')).toBe(true)
+    expect(await pastePayload(editor, { html: INTERNAL, text: '', image: null }, 'text')).toBe(true)
     expect(pasteText).toHaveBeenCalledWith('ours')
     editor.destroy()
   })
 
-  it('sub-editors without the paste lanes never arm the handshake', () => {
+  it('sub-editors without the paste lanes never arm the handshake', async () => {
     setDefaultPasteMode('text')
     const { editor, pasteHTML, pasteText } = makeEditor(false)
-    expect(pastePayload(editor, { html: FOREIGN, text: 'web text', image: null })).toBe(true)
+    expect(await pastePayload(editor, { html: FOREIGN, text: 'web text', image: null })).toBe(true)
     expect(pasteText).toHaveBeenCalledWith('web text')
-    expect(pastePayload(editor, { html: FOREIGN, text: 'web text', image: null }, 'merge')).toBe(
-      true,
-    )
+    expect(
+      await pastePayload(editor, { html: FOREIGN, text: 'web text', image: null }, 'merge'),
+    ).toBe(true)
     expect(pasteHTML).toHaveBeenCalledTimes(1)
     // the default mode is for other programs: an in-document copy keeps its runs
-    expect(pastePayload(editor, { html: INTERNAL, text: 'ours', image: null })).toBe(true)
+    expect(await pastePayload(editor, { html: INTERNAL, text: 'ours', image: null })).toBe(true)
     expect(pasteHTML).toHaveBeenCalledTimes(2)
     expect(consumeForeignPaste()).toBeNull()
     expect(takePastePayload()).toBeNull()
     const main = makeEditor()
-    pastePayload(main.editor, { html: FOREIGN, text: 'web text', image: null })
+    await pastePayload(main.editor, { html: FOREIGN, text: 'web text', image: null })
     expect(consumeForeignPaste()).toBe('text')
     main.editor.destroy()
     editor.destroy()
@@ -142,23 +144,33 @@ describe('pastePayload', () => {
 
   it('plain text goes down the text lane; a lone bitmap becomes a picture', async () => {
     const { editor, pasteHTML, pasteText } = makeEditor()
-    expect(pastePayload(editor, { html: '', text: 'plain', image: null })).toBe(true)
+    expect(await pastePayload(editor, { html: '', text: 'plain', image: null })).toBe(true)
     expect(pasteText).toHaveBeenCalledWith('plain', expect.anything())
     const image = new Blob(['x'], { type: 'image/png' })
-    expect(pastePayload(editor, { html: '', text: ' ', image })).toBe(true)
+    expect(await pastePayload(editor, { html: '', text: ' ', image })).toBe(true)
     await vi.waitFor(() => expect(insertImageFromDataUrl).toHaveBeenCalledTimes(1))
     expect(pasteHTML).not.toHaveBeenCalled()
     editor.destroy()
   })
 
-  it('Paste Special choices: picture needs a bitmap, text needs text', () => {
+  it('Paste Special rejects empty pictures and does not use an image for text', async () => {
     const { editor, pasteText } = makeEditor()
-    expect(pastePayload(editor, { html: '', text: 'plain', image: null }, 'picture')).toBe(false)
-    expect(pastePayload(editor, { html: '', text: '', image: null }, 'text')).toBe(false)
+    expect(await pastePayload(editor, { html: '', text: ' ', image: null }, 'picture')).toBe(false)
+    expect(await pastePayload(editor, { html: '', text: '', image: null }, 'text')).toBe(false)
     const image = new Blob(['x'], { type: 'image/png' })
-    expect(pastePayload(editor, { html: '', text: 'alt', image }, 'text')).toBe(true)
+    expect(await pastePayload(editor, { html: '', text: 'alt', image }, 'text')).toBe(true)
     expect(pasteText).toHaveBeenCalledWith('alt', undefined)
     expect(insertImageFromDataUrl).not.toHaveBeenCalled()
+    editor.destroy()
+  })
+
+  it('does not complete a clipboard request after the editor becomes read-only', async () => {
+    const { editor, pasteText } = makeEditor()
+    mockClipboard({ readText: async () => 'old document' })
+    const pending = pasteFromClipboard(editor, 'text')
+    editor.setEditable(false)
+    expect(await pending).toBe(false)
+    expect(pasteText).not.toHaveBeenCalled()
     editor.destroy()
   })
 })
