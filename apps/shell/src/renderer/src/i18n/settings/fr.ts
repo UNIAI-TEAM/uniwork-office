@@ -102,4 +102,7 @@ export const fr = {
     'Les conversations et l’historique restent dans le navigateur ou l’app installée ; l’utilisation de l’IA est décomptée de votre formule UniWork.',
   uaiStandalone2:
     'UniWork Office n’est pas nécessaire pour discuter. Office n’est requis que lorsqu’une commande du chat doit ouvrir un onglet du Plan de travail sur cet ordinateur.',
+  setLegacyImportPrompt: 'Demander avant de convertir les anciens fichiers',
+  setLegacyImportPromptDesc:
+    'Demander avant de convertir les anciens fichiers locaux. Réactiver cette option efface les choix permettant d’ignorer la confirmation.',
 } satisfies Record<keyof typeof zh, string>

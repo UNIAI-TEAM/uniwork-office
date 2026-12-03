@@ -344,6 +344,8 @@ export async function convertOdsWithSidecar(
 }
 
 export interface LegacyOpenDeps {
+  /** Optional local import confirmation; false cancels before any conversion or staging. */
+  confirmImport?(path: string, source: LocalImportFormat, signal: AbortSignal): Promise<boolean>
   convert(
     path: string,
     options: { signal: AbortSignal; sourceFormat: LegacySourceFormat },
@@ -651,13 +653,17 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
     const fileName = basename(filePath)
     const controller = new AbortController()
     controllers.add(controller)
-    const rawEndProgress = deps.beginProgress(fileName, () => controller.abort())
+    let rawEndProgress: (() => void | Promise<void>) | undefined
     let progressEnded: Promise<void> | null = null
     const endProgress = (): Promise<void> => {
-      progressEnded ??= Promise.resolve(rawEndProgress())
+      progressEnded ??= Promise.resolve(rawEndProgress?.())
       return progressEnded
     }
     try {
+      if (deps.confirmImport && !(await deps.confirmImport(filePath, source, controller.signal)))
+        return
+      throwIfStopped(controller.signal)
+      rawEndProgress = deps.beginProgress(fileName, () => controller.abort())
       if (source === 'hwp' || source === 'hwpx') {
         const convert = deps.odfFallback?.convertHwpToDocx
         if (!convert)

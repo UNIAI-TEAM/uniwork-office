@@ -102,6 +102,60 @@ function findSwitchByLabel(label: string): HTMLButtonElement | null {
 
 const referenceKeys = Object.keys(shellPrefsStrings.zh).sort()
 
+describe('Settings > General: legacy conversion confirmation', () => {
+  it('loads off and persists the opt-in, then allows a reset by switching off and on', async () => {
+    const setLegacyImportPrompt = vi.fn(async (on: boolean) => on)
+    await openSettings('general', {
+      getLegacyImportPrompt: async () => false,
+      setLegacyImportPrompt,
+    })
+    const sw = findSwitchByLabel(settingsStrings.en.setLegacyImportPrompt)!
+    expect(sw.disabled).toBe(false)
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    expect(host.textContent).toContain(settingsStrings.en.setLegacyImportPromptDesc)
+    await click(sw)
+    expect(sw.getAttribute('aria-checked')).toBe('true')
+    await click(sw)
+    await click(sw)
+    expect(setLegacyImportPrompt.mock.calls).toEqual([[true], [false], [true]])
+  })
+
+  it('keeps the persisted state after a failed write and disables duplicate requests', async () => {
+    let fail!: (error: Error) => void
+    const setLegacyImportPrompt = vi.fn(
+      () =>
+        new Promise<boolean>((_resolve, reject) => {
+          fail = reject
+        }),
+    )
+    await openSettings('general', {
+      getLegacyImportPrompt: async () => false,
+      setLegacyImportPrompt,
+    })
+    const sw = findSwitchByLabel(settingsStrings.en.setLegacyImportPrompt)!
+    await click(sw)
+    expect(sw.disabled).toBe(true)
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    await click(sw)
+    expect(setLegacyImportPrompt).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      fail(new Error('unwritable'))
+      await Promise.resolve()
+    })
+    expect(sw.disabled).toBe(false)
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('leaves the control disabled when the shell cannot read the preference', async () => {
+    await openSettings('general', {
+      getLegacyImportPrompt: async () => {
+        throw new Error('unavailable')
+      },
+    })
+    expect(findSwitchByLabel(settingsStrings.en.setLegacyImportPrompt)!.disabled).toBe(true)
+  })
+})
+
 describe('shell-prefs string shard', () => {
   it('covers every UI language (22)', () => {
     expect(Object.keys(shellPrefsStrings).sort()).toEqual([...LANGS].sort())

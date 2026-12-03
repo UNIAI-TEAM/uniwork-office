@@ -99,4 +99,7 @@ export const nl = {
     'Chats en geschiedenis blijven in de browser of de geïnstalleerde app; AI-gebruik telt mee voor je UniWork-abonnement.',
   uaiStandalone2:
     'Je hebt UniWork Office niet nodig om te chatten. Office is alleen nodig als een chatopdracht een Werkbank-tabblad op deze computer moet openen.',
+  setLegacyImportPrompt: 'Vragen voor het converteren van oude bestanden',
+  setLegacyImportPromptDesc:
+    'Vraag voordat lokale bestanden in oude indelingen worden geconverteerd. Opnieuw inschakelen wist de keuzes om bevestiging over te slaan.',
 } satisfies Record<keyof typeof zh, string>

@@ -97,4 +97,7 @@ export const id = {
     'Chat dan riwayat tetap tersimpan di browser atau aplikasi yang diinstal; penggunaan AI dihitung ke paket UniWork Anda.',
   uaiStandalone2:
     'Anda tidak memerlukan UniWork Office untuk chat. Office hanya diperlukan jika perintah chat harus membuka tab Meja kerja di komputer ini.',
+  setLegacyImportPrompt: 'Tanya sebelum mengonversi file lama',
+  setLegacyImportPromptDesc:
+    'Tanya sebelum mengonversi file lokal berformat lama. Mengaktifkannya kembali menghapus pilihan untuk melewati konfirmasi.',
 } satisfies Record<keyof typeof zh, string>

@@ -98,4 +98,7 @@ export const cs = {
     'Chaty a historie zůstávají v prohlížeči nebo nainstalované aplikaci; využití AI se započítává do vašeho tarifu UniWork.',
   uaiStandalone2:
     'Ke chatování UniWork Office nepotřebujete. Office je potřeba jen tehdy, když má příkaz z chatu otevřít kartu Pracovního stolu na tomto počítači.',
+  setLegacyImportPrompt: 'Ptát se před převodem starších souborů',
+  setLegacyImportPromptDesc:
+    'Ptát se před převodem místních souborů ve starších formátech. Opětovné zapnutí vymaže volby pro přeskočení potvrzení.',
 } satisfies Record<keyof typeof zh, string>

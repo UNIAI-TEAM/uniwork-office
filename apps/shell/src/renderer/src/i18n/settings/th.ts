@@ -94,4 +94,7 @@ export const th = {
     'แชตและประวัติจะอยู่ในเบราว์เซอร์หรือแอปที่ติดตั้ง การใช้งาน AI จะนับรวมในแผน UniWork ของคุณ',
   uaiStandalone2:
     'ไม่ต้องมี UniWork Office ก็แชตได้ Office จำเป็นเฉพาะเมื่อคำสั่งในแชตต้องเปิดแท็บโต๊ะทำงานบนคอมพิวเตอร์เครื่องนี้',
+  setLegacyImportPrompt: 'ถามก่อนแปลงไฟล์รูปแบบเก่า',
+  setLegacyImportPromptDesc:
+    'ถามก่อนแปลงไฟล์รูปแบบเก่าในเครื่อง การเปิดอีกครั้งจะล้างตัวเลือกที่ข้ามการยืนยัน',
 } satisfies Record<keyof typeof zh, string>

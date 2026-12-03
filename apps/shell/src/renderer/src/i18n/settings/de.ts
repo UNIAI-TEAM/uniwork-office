@@ -100,4 +100,7 @@ export const de = {
     'Chats und Verlauf bleiben im Browser oder in der installierten App; die KI-Nutzung wird auf Ihren UniWork-Tarif angerechnet.',
   uaiStandalone2:
     'Zum Chatten benÃ¶tigen Sie UniWork Office nicht. Office ist nur nötig, wenn ein Chat-Befehl einen Arbeitsplatz-Tab auf diesem Computer öffnen soll.',
+  setLegacyImportPrompt: 'Vor dem Konvertieren alter Dateien nachfragen',
+  setLegacyImportPromptDesc:
+    'Vor dem Konvertieren lokaler Dateien in alten Formaten nachfragen. Erneutes Einschalten setzt die Auswahl zum Überspringen der Bestätigung zurück.',
 } satisfies Record<keyof typeof zh, string>

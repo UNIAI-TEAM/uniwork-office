@@ -1437,6 +1437,9 @@ export interface HomeApi {
   /** whether the documents open at the last close reopen at launch (default off) */
   getRestoreLastSession(): Promise<boolean>
   setRestoreLastSession(on: boolean): Promise<void>
+  /** Opt-in confirmation for local legacy conversions (default off); enabling resets per-format skips. */
+  getLegacyImportPrompt(): Promise<boolean>
+  setLegacyImportPrompt(on: boolean): Promise<boolean>
   /** folders excluded from recents, search and session restore (#2844) */
   getExcludedFolders(): Promise<string[]>
   setExcludedFolders(paths: string[]): Promise<string[]>
@@ -2223,6 +2226,8 @@ export const HOME_CHANNELS = {
   setCsvImportLimit: 'home:set-csv-import-limit',
   getRestoreLastSession: 'home:get-restore-last-session',
   setRestoreLastSession: 'home:set-restore-last-session',
+  getLegacyImportPrompt: 'home:get-legacy-import-prompt',
+  setLegacyImportPrompt: 'home:set-legacy-import-prompt',
   getExcludedFolders: 'home:get-excluded-folders',
   setExcludedFolders: 'home:set-excluded-folders',
   pickExcludedFolder: 'home:pick-excluded-folder',

@@ -100,4 +100,7 @@ export const hu = {
     'A beszélgetések és előzményeik a böngészőben vagy a telepített alkalmazásban maradnak. Az AI-használat a UniWork-előfizetés keretébe számít.',
   uaiStandalone2:
     'A csevegéshez nem kell UniWork Office. Csak akkor van rá szükség, ha a csevegésből egy Munkapad-lapot szeretne megnyitni ezen a gépen.',
+  setLegacyImportPrompt: 'Rákérdezés régi formátumú fájlok konvertálása előtt',
+  setLegacyImportPromptDesc:
+    'Kérdezzen rá a helyi régi formátumú fájlok átalakítása előtt. Az újbóli bekapcsolás törli a megerősítés kihagyására vonatkozó beállításokat.',
 } satisfies Record<keyof typeof zh, string>

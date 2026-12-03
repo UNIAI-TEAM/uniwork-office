@@ -93,4 +93,7 @@ export const he = {
     'הצ׳אטים וההיסטוריה נשמרים בדפדפן או באפליקציה המותקנת; השימוש ב-AI נספר במסגרת תוכנית UniWork שלך.',
   uaiStandalone2:
     'אין צורך ב-UniWork Office כדי לשוחח. Office נדרש רק כשפקודת צ׳אט צריכה לפתוח כרטיסייה של עמדת העבודה במחשב הזה.',
+  setLegacyImportPrompt: 'לשאול לפני המרת קבצים ישנים',
+  setLegacyImportPromptDesc:
+    'לשאול לפני המרת קבצים מקומיים בפורמטים ישנים. הפעלה מחדש מאפסת את הבחירות לדלג על האישור.',
 } satisfies Record<keyof typeof zh, string>

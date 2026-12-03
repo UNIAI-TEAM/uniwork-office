@@ -384,6 +384,7 @@ const REGISTRARS = [
   'registerUniworkDrive',
   'registerAccountIpc',
   'registerAiRunIpc',
+  'registerLegacyImportSettings',
   'registerUniworkAiFlagIpc',
   'registerUniworkCloudStatusIpc',
   // UNI-2096: they take the guarded ipc object as their FIRST argument, before any deps
@@ -431,6 +432,7 @@ const REGISTRAR_FILES: Record<string, string> = {
     'registerUniworkCloudStatusIpc (in registerAccountIpc)',
   'apps/shell/src/main/uniwork-ai-flag.ts': 'registerUniworkAiFlagIpc',
   'apps/shell/src/main/ai-run-registry.ts': 'registerAiRunIpc',
+  'apps/shell/src/main/legacy-import-prefs.ts': 'registerLegacyImportSettings',
   'apps/shell/src/main/user-skills-ipc.ts': 'registerUserSkillsIpc',
   'apps/shell/src/main/integrations-ipc.ts': 'registerIntegrationsIpc',
   'apps/shell/src/main/update-window.ts': 'registerUpdateIpc',

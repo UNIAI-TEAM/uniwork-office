@@ -93,4 +93,7 @@ export const ko = {
     '채팅과 기록은 브라우저나 설치한 앱에 보관되며, AI 사용량은 UniWork 요금제에 포함됩니다.',
   uaiStandalone2:
     '채팅하는 데 UniWork Office는 필요하지 않습니다. Office는 채팅 명령으로 이 컴퓨터에서 워크벤치 탭을 열어야 할 때만 필요합니다.',
+  setLegacyImportPrompt: '이전 형식 파일 변환 전 확인',
+  setLegacyImportPromptDesc:
+    '로컬의 이전 형식 파일을 변환하기 전에 확인합니다. 다시 켜면 확인을 건너뛰는 설정이 초기화됩니다.',
 } satisfies Record<keyof typeof zh, string>

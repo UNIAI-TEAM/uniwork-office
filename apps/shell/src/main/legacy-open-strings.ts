@@ -7,6 +7,8 @@ import { createI18n, defineStrings } from '@genoffice/i18n'
  */
 const legacyOpenStrings = defineStrings({
   zh: {
+    legacyImportConvert: '转换并打开',
+    legacyImportSkipConfirm: '下次直接转换，不再提示',
     legacyPptDetail:
       'UniWork Office 编辑的是 .pptx，不是 PowerPoint 97-2003 演示文稿。幻灯片、文字、形状、图片、表格和背景会保留；备注、动画、切换效果和超链接暂不保留。原文件不会被改动，转换出的 .pptx 是一个独立副本，之后的保存都写入它。',
     legacyDocDetail:
@@ -45,6 +47,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: '其他项目（{count}）',
   } satisfies Record<string, string>,
   en: {
+    legacyImportConvert: 'Convert and open',
+    legacyImportSkipConfirm: 'Convert without asking next time',
     legacyPptDetail:
       'UniWork Office edits .pptx, not PowerPoint 97-2003 presentations. Slides, text, shapes, pictures, tables and backgrounds carry over; speaker notes, animations, transitions and hyperlinks are not preserved yet. The original file is never changed; the converted .pptx is a separate copy that later saves write to.',
     legacyDocDetail:
@@ -89,6 +93,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'other items ({count})',
   },
   hu: {
+    legacyImportConvert: 'Átalakítás és megnyitás',
+    legacyImportSkipConfirm: 'Átalakítás a jövőben kérdés nélkül',
     legacyPptDetail:
       'A UniWork Office a bemutatót szerkeszthető szövegdobozokként építi újra, az eredeti diasorrendben és -méretben; az alakzatok geometriája, a képek és a szövegformázás egyelőre nem kerül át. Az eredeti fájl soha nem módosul; a konvertált .pptx külön másolat, amelybe a későbbi mentések íródnak.',
     legacyDocDetail:
@@ -133,6 +139,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'egyéb elemek ({count})',
   },
   vi: {
+    legacyImportConvert: 'Chuyển đổi và mở',
+    legacyImportSkipConfirm: 'Lần sau chuyển đổi ngay, không hỏi lại',
     legacyPptDetail:
       'UniWork Office chỉnh sửa .pptx, không phải bản trình bày PowerPoint 97-2003. Slide, văn bản, hình khối, hình ảnh, bảng và nền được giữ lại; ghi chú, hoạt ảnh, hiệu ứng chuyển tiếp và siêu liên kết chưa được giữ lại. Tệp gốc không bị thay đổi; tệp .pptx đã chuyển đổi là bản sao riêng mà các lần lưu sau ghi vào.',
     legacyDocDetail:
@@ -177,6 +185,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'mục khác ({count})',
   },
   ja: {
+    legacyImportConvert: '変換して開く',
+    legacyImportSkipConfirm: '次回から確認せずに変換する',
     legacyPptDetail:
       'UniWork Office が編集するのは .pptx で、PowerPoint 97-2003 プレゼンテーションではありません。スライド、テキスト、図形、画像、表、背景は引き継がれます。ノート、アニメーション、画面切り替え、ハイパーリンクはまだ反映されません。元のファイルは変更されず、変換された .pptx はそれ以降の保存先となる独立したコピーです。',
     legacyDocDetail:
@@ -221,6 +231,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'その他の項目（{count}）',
   },
   ko: {
+    legacyImportConvert: '변환 후 열기',
+    legacyImportSkipConfirm: '다음부터 묻지 않고 변환',
     legacyPptDetail:
       'UniWork Office는 PowerPoint 97-2003 프레젠테이션이 아닌 .pptx를 편집합니다. 슬라이드, 텍스트, 도형, 그림, 표, 배경은 그대로 옮겨집니다. 발표자 노트, 애니메이션, 전환 효과, 하이퍼링크는 아직 옮겨지지 않습니다. 원본 파일은 변경되지 않으며, 변환된 .pptx는 이후 저장이 기록되는 별도의 사본입니다.',
     legacyDocDetail:
@@ -264,6 +276,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: '기타 항목({count})',
   },
   fr: {
+    legacyImportConvert: 'Convertir et ouvrir',
+    legacyImportSkipConfirm: 'La prochaine fois, convertir sans demander',
     legacyPptDetail:
       'UniWork Office modifie les .pptx, pas les présentations PowerPoint 97-2003. Les diapositives, le texte, les formes, les images, les tableaux et les arrière-plans sont conservés ; les notes, les animations, les transitions et les liens hypertexte ne le sont pas encore. Le fichier d’origine n’est jamais modifié ; le .pptx converti est une copie distincte sur laquelle les enregistrements suivants écrivent.',
     legacyDocDetail:
@@ -308,6 +322,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'autres éléments ({count})',
   },
   de: {
+    legacyImportConvert: 'Konvertieren und öffnen',
+    legacyImportSkipConfirm: 'Nächstes Mal ohne Nachfrage konvertieren',
     legacyPptDetail:
       'UniWork Office bearbeitet .pptx, keine PowerPoint 97-2003-Präsentationen. Folien, Text, Formen, Bilder, Tabellen und Hintergründe werden übernommen; Notizen, Animationen, Übergänge und Hyperlinks werden noch nicht übernommen. Die Originaldatei wird nie verändert; die konvertierte .pptx ist eine separate Kopie, in die spätere Speicherungen schreiben.',
     legacyDocDetail:
@@ -352,6 +368,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'weitere Elemente ({count})',
   },
   es: {
+    legacyImportConvert: 'Convertir y abrir',
+    legacyImportSkipConfirm: 'La próxima vez, convertir sin preguntar',
     legacyPptDetail:
       'UniWork Office edita .pptx, no presentaciones de PowerPoint 97-2003. Las diapositivas, el texto, las formas, las imágenes, las tablas y los fondos se conservan; las notas, las animaciones, las transiciones y los hipervínculos aún no se conservan. El archivo original nunca se modifica; el .pptx convertido es una copia aparte en la que se escriben los guardados posteriores.',
     legacyDocDetail:
@@ -396,6 +414,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'otros elementos ({count})',
   },
   th: {
+    legacyImportConvert: 'แปลงแล้วเปิด',
+    legacyImportSkipConfirm: 'ครั้งถัดไปแปลงทันทีโดยไม่ต้องถาม',
     legacyPptDetail:
       'UniWork Office แก้ไขไฟล์ .pptx ไม่ใช่งานนำเสนอ PowerPoint 97-2003 สไลด์ ข้อความ รูปทรง รูปภาพ ตาราง และพื้นหลังจะถูกนำมาด้วย; บันทึกย่อ ภาพเคลื่อนไหว การเปลี่ยนสไลด์ และไฮเปอร์ลิงก์ยังไม่ถูกนำมาด้วย ไฟล์ต้นฉบับจะไม่ถูกแก้ไข; ไฟล์ .pptx ที่แปลงแล้วเป็นสำเนาแยกต่างหากที่การบันทึกครั้งถัดไปจะเขียนลงไป',
     legacyDocDetail:
@@ -439,6 +459,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'รายการอื่น ({count})',
   },
   id: {
+    legacyImportConvert: 'Konversi dan buka',
+    legacyImportSkipConfirm: 'Lain kali langsung konversi tanpa bertanya',
     legacyPptDetail:
       'UniWork Office mengedit .pptx, bukan presentasi PowerPoint 97-2003. Slide, teks, bentuk, gambar, tabel, dan latar belakang dibawa; catatan, animasi, transisi, dan hyperlink belum dibawa. File asli tidak pernah diubah; .pptx yang dikonversi adalah salinan terpisah yang ditulis oleh penyimpanan berikutnya.',
     legacyDocDetail:
@@ -483,6 +505,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'item lainnya ({count})',
   },
   ru: {
+    legacyImportConvert: 'Преобразовать и открыть',
+    legacyImportSkipConfirm: 'В следующий раз конвертировать без запроса',
     legacyPptDetail:
       'UniWork Office редактирует .pptx, а не презентации PowerPoint 97-2003. Слайды, текст, фигуры, изображения, таблицы и фон переносятся; заметки, анимация, переходы и гиперссылки пока не переносятся. Исходный файл не меняется; преобразованный .pptx — отдельная копия, в которую пишутся последующие сохранения.',
     legacyDocDetail:
@@ -527,6 +551,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'прочие элементы ({count})',
   },
   ar: {
+    legacyImportConvert: 'تحويل وفتح',
+    legacyImportSkipConfirm: 'في المرة القادمة، حوّل دون سؤال',
     legacyPptDetail:
       'يحرّر UniWork Office ملفات .pptx وليس عروض PowerPoint 97-2003. تُنقل الشرائح والنصوص والأشكال والصور والجداول والخلفيات؛ ولا تُنقل الملاحظات والحركات والانتقالات والارتباطات التشعبية بعد. الملف الأصلي لا يتغير أبداً؛ ملف .pptx المحوَّل نسخة منفصلة تُكتب فيها عمليات الحفظ اللاحقة.',
     legacyDocDetail:
@@ -569,6 +595,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'عناصر أخرى ({count})',
   },
   pt: {
+    legacyImportConvert: 'Converter e abrir',
+    legacyImportSkipConfirm: 'Da próxima vez, converter sem perguntar',
     legacyPptDetail:
       'O UniWork Office edita .pptx, não apresentações do PowerPoint 97-2003. Slides, texto, formas, imagens, tabelas e planos de fundo são mantidos; anotações, animações, transições e hiperlinks ainda não são transportados. O arquivo original nunca é alterado; o .pptx convertido é uma cópia separada em que os salvamentos seguintes gravam.',
     legacyDocDetail:
@@ -613,6 +641,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'outros itens ({count})',
   },
   it: {
+    legacyImportConvert: 'Converti e apri',
+    legacyImportSkipConfirm: 'La prossima volta converti senza chiedere',
     legacyPptDetail:
       'UniWork Office modifica i .pptx, non le presentazioni PowerPoint 97-2003. Diapositive, testo, forme, immagini, tabelle e sfondi vengono mantenuti; note, animazioni, transizioni e collegamenti ipertestuali non sono ancora trasferiti. Il file originale non viene mai modificato; il .pptx convertito è una copia separata su cui vengono scritti i salvataggi successivi.',
     legacyDocDetail:
@@ -657,6 +687,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'altri elementi ({count})',
   },
   pl: {
+    legacyImportConvert: 'Konwertuj i otwórz',
+    legacyImportSkipConfirm: 'Następnym razem konwertuj bez pytania',
     legacyPptDetail:
       'UniWork Office edytuje pliki .pptx, a nie prezentacje PowerPoint 97-2003. Slajdy, tekst, kształty, obrazy, tabele i tła są przenoszone; notatki, animacje, przejścia i hiperłącza nie są jeszcze przenoszone. Oryginalny plik nigdy nie jest zmieniany; przekonwertowany .pptx to osobna kopia, do której zapisują się kolejne zapisy.',
     legacyDocDetail:
@@ -701,6 +733,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'inne elementy ({count})',
   },
   cs: {
+    legacyImportConvert: 'Převést a otevřít',
+    legacyImportSkipConfirm: 'Příště převést bez ptaní',
     legacyPptDetail:
       'UniWork Office upravuje soubory .pptx, ne prezentace PowerPoint 97-2003. Snímky, text, tvary, obrázky, tabulky a pozadí se přenášejí; poznámky, animace, přechody a hypertextové odkazy se zatím nepřenášejí. Původní soubor se nikdy nemění; převedený .pptx je samostatná kopie, do které se zapisují další uložení.',
     legacyDocDetail:
@@ -745,6 +779,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'další položky ({count})',
   },
   nl: {
+    legacyImportConvert: 'Converteren en openen',
+    legacyImportSkipConfirm: 'Volgende keer converteren zonder te vragen',
     legacyPptDetail:
       'UniWork Office bewerkt .pptx, geen PowerPoint 97-2003-presentaties. Dia’s, tekst, vormen, afbeeldingen, tabellen en achtergronden worden overgezet; notities, animaties, overgangen en hyperlinks worden nog niet overgezet. Het originele bestand wordt nooit gewijzigd; de geconverteerde .pptx is een aparte kopie waar latere opslagen naar schrijven.',
     legacyDocDetail:
@@ -789,6 +825,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'overige onderdelen ({count})',
   },
   ms: {
+    legacyImportConvert: 'Tukar dan buka',
+    legacyImportSkipConfirm: 'Lain kali terus tukar tanpa bertanya',
     legacyPptDetail:
       'UniWork Office menyunting .pptx, bukan pembentangan PowerPoint 97-2003. Slaid, teks, bentuk, imej, jadual dan latar belakang dibawa; nota, animasi, peralihan dan hiperpautan belum dibawa. Fail asal tidak pernah diubah; .pptx yang ditukar ialah salinan berasingan yang ditulis oleh simpanan berikutnya.',
     legacyDocDetail:
@@ -833,6 +871,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'item lain ({count})',
   },
   he: {
+    legacyImportConvert: 'המר ופתח',
+    legacyImportSkipConfirm: 'בפעם הבאה להמיר בלי לשאול',
     legacyPptDetail:
       'UniWork Office עורך קובצי .pptx, לא מצגות PowerPoint 97-2003. שקופיות, טקסט, צורות, תמונות, טבלאות ורקעים מועברים; הערות, הנפשות, מעברים והיפר-קישורים עדיין לא מועברים. הקובץ המקורי לעולם אינו משתנה; ה-.pptx המומר הוא עותק נפרד שאליו נכתבות השמירות הבאות.',
     legacyDocDetail:
@@ -874,6 +914,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'פריטים אחרים ({count})',
   },
   hi: {
+    legacyImportConvert: 'बदलकर खोलें',
+    legacyImportSkipConfirm: 'अगली बार बिना पूछे बदलें',
     legacyPptDetail:
       'UniWork Office .pptx संपादित करता है, PowerPoint 97-2003 प्रस्तुतियाँ नहीं। स्लाइड, टेक्स्ट, आकृतियाँ, चित्र, तालिकाएँ और पृष्ठभूमि साथ आते हैं; नोट्स, एनिमेशन, ट्रांज़िशन और हाइपरलिंक अभी नहीं लाए जाते। मूल फ़ाइल कभी नहीं बदलती; रूपांतरित .pptx एक अलग प्रति है जिसमें आगे के सेव लिखे जाते हैं।',
     legacyDocDetail:
@@ -918,6 +960,8 @@ const legacyOpenStrings = defineStrings({
     legacyOdfDropOther: 'अन्य आइटम ({count})',
   },
   'zh-TW': {
+    legacyImportConvert: '轉換並開啟',
+    legacyImportSkipConfirm: '下次直接轉換，不再提示',
     legacyPptDetail:
       'UniWork Office 編輯的是 .pptx，不是 PowerPoint 97-2003 簡報。投影片、文字、圖形、圖片、表格和背景會保留；備忘稿、動畫、轉場效果和超連結暫不保留。原檔案不會被改動，轉換出的 .pptx 是一個獨立副本，之後的儲存都寫入它。',
     legacyDocDetail:

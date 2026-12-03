@@ -101,4 +101,7 @@ export const pl = {
     'Czaty i historia pozostają w przeglądarce lub zainstalowanej aplikacji; użycie AI wlicza się do Twojego planu UniWork.',
   uaiStandalone2:
     'Do czatu nie potrzebujesz UniWork Office. Office jest potrzebny tylko wtedy, gdy polecenie z czatu ma otworzyć kartę Stanowiska pracy na tym komputerze.',
+  setLegacyImportPrompt: 'Pytaj przed konwersją starych plików',
+  setLegacyImportPromptDesc:
+    'Pytaj przed konwersją lokalnych plików w starszych formatach. Ponowne włączenie usuwa wybory pomijania potwierdzenia.',
 } satisfies Record<keyof typeof zh, string>

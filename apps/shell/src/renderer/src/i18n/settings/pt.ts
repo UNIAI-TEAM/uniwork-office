@@ -99,4 +99,7 @@ export const pt = {
     'Os chats e o histórico ficam no navegador ou no app instalado; o uso de IA é contabilizado no seu plano UniWork.',
   uaiStandalone2:
     'Você não precisa do UniWork Office para conversar. O Office só é necessário quando um comando do chat deve abrir uma aba da Bancada de trabalho neste computador.',
+  setLegacyImportPrompt: 'Perguntar antes de converter arquivos antigos',
+  setLegacyImportPromptDesc:
+    'Perguntar antes de converter arquivos locais antigos. Ativar novamente limpa as opções de ignorar a confirmação.',
 } satisfies Record<keyof typeof zh, string>

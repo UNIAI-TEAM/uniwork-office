@@ -1006,6 +1006,13 @@ const homeApi: HomeApi = {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getRestoreLastSession)
     return result === true
   },
+  async getLegacyImportPrompt() {
+    return (await ipcRenderer.invoke(HOME_CHANNELS.getLegacyImportPrompt)) === true
+  },
+  async setLegacyImportPrompt(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid legacy import preference.')
+    return (await ipcRenderer.invoke(HOME_CHANNELS.setLegacyImportPrompt, on)) === true
+  },
   async setRestoreLastSession(on) {
     if (typeof on !== 'boolean') throw new Error('Invalid restore session setting.')
     await ipcRenderer.invoke(HOME_CHANNELS.setRestoreLastSession, on)

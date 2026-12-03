@@ -87,4 +87,6 @@ export const zh = {
   uaiStandalone1: '聊天和历史记录保存在浏览器或已安装的应用中；AI 用量计入你的 UniWork 方案。',
   uaiStandalone2:
     '聊天无需 UniWork Office。只有当聊天命令需要在本机打开工作台标签页时才需要 Office。',
+  setLegacyImportPrompt: '打开旧格式前先提示',
+  setLegacyImportPromptDesc: '转换本地旧格式文件前先询问。重新开启会清除各格式的跳过确认选项。',
 }

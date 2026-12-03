@@ -91,4 +91,6 @@ export const zhTW = {
     '聊天內容與記錄會保留在瀏覽器或已安裝的應用程式中；AI 用量會計入你的 UniWork 方案。',
   uaiStandalone2:
     '聊天不需要 UniWork Office。只有當聊天指令需要在這台電腦上開啟工作台分頁時，才需要 Office。',
+  setLegacyImportPrompt: '開啟舊格式前先提示',
+  setLegacyImportPromptDesc: '轉換本機舊格式檔案前先詢問。重新開啟會清除各格式的略過確認選項。',
 } satisfies Record<keyof typeof zh, string>

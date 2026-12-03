@@ -26,6 +26,7 @@ import { notifyFilesChanged } from './file-events'
 import { AccountPane } from './AccountPane'
 import { displayNameOf, initialsOf, type AccountController } from './account-model'
 import { BackupStoragePane } from './BackupStoragePane'
+import { LegacyImportSetting } from './LegacyImportSetting'
 import { UniAiPwaPane } from './UniAiPwaPane'
 import {
   UniworkCloudAccountRows,
@@ -983,6 +984,7 @@ export function SettingsModal({
                     }}
                   />
                 </div>
+                <LegacyImportSetting />
                 {((defaultApp && defaultApp.state !== 'unsupported') ||
                   (cliLink && cliLink.state !== 'unsupported')) && (
                   <h4 className="set-pane-subtitle">{t('setGrpSystem')}</h4>

@@ -94,4 +94,7 @@ export const vi = {
     'Chat và lịch sử nằm trong trình duyệt hoặc ứng dụng đã cài; mức dùng AI được tính vào gói UniWork của bạn.',
   uaiStandalone2:
     'Không cần UniWork Office để chat. Office chỉ cần khi một lệnh chat cần mở tab Bàn làm việc trên máy này.',
+  setLegacyImportPrompt: 'Hỏi trước khi chuyển đổi tệp cũ',
+  setLegacyImportPromptDesc:
+    'Hỏi trước khi chuyển đổi tệp cũ trên máy. Bật lại sẽ xóa lựa chọn bỏ qua xác nhận cho từng định dạng.',
 } satisfies Record<keyof typeof zh, string>

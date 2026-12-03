@@ -98,4 +98,7 @@ export const ja = {
     'チャットと履歴はブラウザーまたはインストールしたアプリに保存されます。AI の使用量は UniWork のプランに加算されます。',
   uaiStandalone2:
     'チャットに UniWork Office は必要ありません。Office が必要なのは、チャットのコマンドでこのコンピューターのワークベンチのタブを開く場合だけです。',
+  setLegacyImportPrompt: '旧形式ファイルの変換前に確認する',
+  setLegacyImportPromptDesc:
+    'ローカルの旧形式ファイルを変換する前に確認します。再びオンにすると、確認を省略する設定がリセットされます。',
 } satisfies Record<keyof typeof zh, string>

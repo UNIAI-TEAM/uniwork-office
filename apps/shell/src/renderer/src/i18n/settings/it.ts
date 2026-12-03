@@ -100,4 +100,7 @@ export const it = {
     'Le chat e la cronologia restano nel browser o nell’app installata; l’uso dell’IA viene conteggiato nel tuo piano UniWork.',
   uaiStandalone2:
     'Non serve UniWork Office per chattare. Office è necessario solo quando un comando della chat deve aprire una scheda del Banco di lavoro su questo computer.',
+  setLegacyImportPrompt: 'Chiedi prima di convertire i file legacy',
+  setLegacyImportPromptDesc:
+    'Chiedi prima di convertire i file locali in formati precedenti. Riattivando questa opzione si azzerano le scelte per saltare la conferma.',
 } satisfies Record<keyof typeof zh, string>

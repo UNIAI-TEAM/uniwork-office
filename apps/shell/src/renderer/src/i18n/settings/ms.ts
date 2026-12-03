@@ -97,4 +97,7 @@ export const ms = {
     'Sembang dan sejarah kekal dalam pelayar atau apl yang dipasang; penggunaan AI dikira dalam pelan UniWork anda.',
   uaiStandalone2:
     'Anda tidak memerlukan UniWork Office untuk bersembang. Office hanya diperlukan apabila arahan sembang perlu membuka tab Meja kerja pada komputer ini.',
+  setLegacyImportPrompt: 'Tanya sebelum menukar fail lama',
+  setLegacyImportPromptDesc:
+    'Tanya sebelum menukar fail setempat dalam format lama. Menghidupkannya semula memadam pilihan untuk melangkau pengesahan.',
 } satisfies Record<keyof typeof zh, string>

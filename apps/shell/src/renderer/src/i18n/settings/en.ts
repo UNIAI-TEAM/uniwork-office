@@ -94,4 +94,7 @@ export const en = {
     'Chats and history stay in the browser or installed app; AI usage counts toward your UniWork plan.',
   uaiStandalone2:
     'You don’t need UniWork Office to chat. Office is only needed when a chat command should open a Workbench tab on this computer.',
+  setLegacyImportPrompt: 'Ask before converting legacy files',
+  setLegacyImportPromptDesc:
+    'Ask before converting local legacy files. Turning this back on clears choices to skip confirmation.',
 } satisfies Record<keyof typeof zh, string>
