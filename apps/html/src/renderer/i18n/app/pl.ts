@@ -10,6 +10,12 @@ export const pl = {
   redactCancel: 'Anuluj',
   redactInsert: 'Ukryj',
 
+  diskChangedMsg: 'Ten plik został zmieniony przez inny program.',
+  diskConflictMsg: 'Ten plik zmienił się na dysku; zapisanie nadpisze te zmiany.',
+  diskReload: 'Wczytaj ponownie',
+  diskKeepMine: 'Zachowaj moje',
+  diskOverwrite: 'Nadpisz mimo to',
+
   loading: 'Wczytywanie…',
   loadFailed: 'Nie można otworzyć pliku',
   untitled: 'Bez tytułu',

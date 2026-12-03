@@ -10,6 +10,12 @@ export const vi = {
   redactCancel: 'Hủy',
   redactInsert: 'Ẩn',
 
+  diskChangedMsg: 'Tệp này đã bị một chương trình khác thay đổi.',
+  diskConflictMsg: 'Tệp này đã thay đổi trên đĩa; lưu sẽ ghi đè các thay đổi đó.',
+  diskReload: 'Tải lại',
+  diskKeepMine: 'Giữ của tôi',
+  diskOverwrite: 'Vẫn ghi đè',
+
   loading: 'Đang tải…',
   loadFailed: 'Không thể mở tệp',
   untitled: 'Không có tiêu đề',

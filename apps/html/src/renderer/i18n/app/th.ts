@@ -10,6 +10,12 @@ export const th = {
   redactCancel: 'ยกเลิก',
   redactInsert: 'ซ่อน',
 
+  diskChangedMsg: 'ไฟล์นี้ถูกแก้ไขโดยโปรแกรมอื่น',
+  diskConflictMsg: 'ไฟล์นี้ถูกแก้ไขในดิสก์ การบันทึกจะเขียนทับการเปลี่ยนแปลงเหล่านั้น',
+  diskReload: 'โหลดใหม่',
+  diskKeepMine: 'เก็บของฉันไว้',
+  diskOverwrite: 'เขียนทับต่อไป',
+
   loading: 'กำลังโหลด…',
   loadFailed: 'ไม่สามารถเปิดไฟล์ได้',
   untitled: 'ไม่มีชื่อ',

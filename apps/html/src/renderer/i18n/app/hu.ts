@@ -9,6 +9,12 @@ export const hu = {
   redactDialogPlaceholder: 'Helyőrző neve, pl. ügyfél telefonszáma',
   redactCancel: 'Mégse',
   redactInsert: 'Elrejtés',
+  diskChangedMsg: 'A fájlt egy másik program módosította.',
+  diskConflictMsg: 'A fájl a lemezen megváltozott; a mentés felülírja azokat a módosításokat.',
+  diskReload: 'Újratöltés',
+  diskKeepMine: 'A saját változat megtartása',
+  diskOverwrite: 'Felülírás ennek ellenére',
+
   loading: 'Betöltés…',
   loadFailed: 'Nem sikerült megnyitni a fájlt',
   untitled: 'Névtelen',

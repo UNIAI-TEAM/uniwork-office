@@ -10,6 +10,12 @@ export const fr = {
   redactCancel: 'Annuler',
   redactInsert: 'Masquer',
 
+  diskChangedMsg: 'Ce fichier a été modifié par un autre programme.',
+  diskConflictMsg: "Ce fichier a changé sur le disque ; l'enregistrer écrasera ces modifications.",
+  diskReload: 'Recharger',
+  diskKeepMine: 'Garder le mien',
+  diskOverwrite: 'Écraser quand même',
+
   loading: 'Chargement…',
   loadFailed: "Impossible d'ouvrir le fichier",
   untitled: 'Sans titre',

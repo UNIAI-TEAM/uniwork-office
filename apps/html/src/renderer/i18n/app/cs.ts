@@ -10,6 +10,12 @@ export const cs = {
   redactCancel: 'Zrušit',
   redactInsert: 'Skrýt',
 
+  diskChangedMsg: 'Tento soubor změnil jiný program.',
+  diskConflictMsg: 'Tento soubor se na disku změnil; uložení tyto změny přepíše.',
+  diskReload: 'Znovu načíst',
+  diskKeepMine: 'Ponechat moje',
+  diskOverwrite: 'Přesto přepsat',
+
   loading: 'Načítání…',
   loadFailed: 'Soubor nelze otevřít',
   untitled: 'Bez názvu',

@@ -26,6 +26,8 @@ export const HTML_CHANNELS = {
   closeSaveRequest: 'html:close-save-request',
   closeSaveResult: 'html:close-save-result',
   fileRenamed: 'html:file-renamed',
+  fileChangedOnDisk: 'html:file-changed-on-disk',
+  ackFileChangedOnDisk: 'html:ack-file-changed-on-disk',
   provisionalTitle: 'html:provisional-title',
   pickImage: 'html:pick-image',
   saveImage: 'html:save-image',
@@ -126,6 +128,8 @@ export interface SaveHtmlRequest {
   suggestedName?: string
   /** Default file name offered by the save dialog of an untitled document */
   defaultName?: string
+  /** The reader explicitly chose to replace the externally changed local file. */
+  overwrite?: boolean
 }
 
 export type SaveHtmlResult =
@@ -136,7 +140,7 @@ export type SaveHtmlResult =
       imageRewrites?: Array<{ from: string; to: string }>
     }
   | { ok: true; canceled: true }
-  | { ok: false; error: string }
+  | { ok: false; error: string; conflict?: true }
 
 /** AI channels are app-wide shared ipcMain handlers (shell registers via docs-main registerAiIpc); pass-through only */
 export const AI_CHANNELS = {
@@ -278,6 +282,9 @@ export interface HtmlApi {
   sendCloseSaveResult(ok: boolean): void
   /** The file was renamed on disk (Home list rename) — renderer syncs its display path */
   onFileRenamed(handler: (newPath: string) => void): () => void
+  /** Desktop local files only; web/UniWork-managed copies keep their host lifecycle. */
+  onFileChangedOnDisk?(handler: (path: string) => void): () => void
+  ackFileChangedOnDisk?(): void
   /** Name an untitled document's tab before its first save (derived from the user's first AI request) */
   setProvisionalTitle(title: string): void
   /**

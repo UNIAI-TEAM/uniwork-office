@@ -63,6 +63,12 @@ const api: HtmlApi = {
     ipcRenderer.on(HTML_CHANNELS.fileRenamed, listener)
     return () => ipcRenderer.removeListener(HTML_CHANNELS.fileRenamed, listener)
   },
+  onFileChangedOnDisk: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, path: string) => handler(path)
+    ipcRenderer.on(HTML_CHANNELS.fileChangedOnDisk, listener)
+    return () => ipcRenderer.removeListener(HTML_CHANNELS.fileChangedOnDisk, listener)
+  },
+  ackFileChangedOnDisk: () => ipcRenderer.send(HTML_CHANNELS.ackFileChangedOnDisk),
   setProvisionalTitle: (title) => ipcRenderer.send(HTML_CHANNELS.provisionalTitle, title),
   pickImage: () => ipcRenderer.invoke(HTML_CHANNELS.pickImage),
   saveImage: (data) => ipcRenderer.invoke(HTML_CHANNELS.saveImage, data),

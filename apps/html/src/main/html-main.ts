@@ -7,6 +7,7 @@ import {
   uniworkIsReadOnly,
   uniworkReadOnlySave,
   uniworkSaveDecision,
+  uniworkSamePath,
 } from './uniwork-policy'
 import {
   existsSync,
@@ -62,6 +63,10 @@ import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
 import { parseFileToText } from '@genoffice/file-parse'
 import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
 import { atomicWriteFile } from './atomic-write'
+import {
+  createDocumentDiskWatcher,
+  type DocumentDiskWatcher,
+} from '@genoffice/electron-utils/disk-watch'
 import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import {
   copyImageIntoOwnedAssets,
@@ -873,6 +878,13 @@ const openPathByWc = new Map<number, string>()
 const allowedByWc = new Map<number, Set<string>>()
 /** Current save target per view; absent = untitled document */
 const savePathByWc = new Map<number, string>()
+const diskWatcherByWc = new Map<number, DocumentDiskWatcher>()
+const diskWatchReadyByWc = new Map<number, Promise<void>>()
+
+function watchLocalFile(wcId: number, path: string | null): void {
+  const ready = diskWatcherByWc.get(wcId)?.watch(path && !uniworkIsBound(path) ? path : null)
+  if (ready) diskWatchReadyByWc.set(wcId, ready)
+}
 /** Unsaved-changes flags mirrored from the renderer; drives the save prompt before closing a tab/window */
 const dirtyByWc = new Set<number>()
 /** Latest buffer text pushed by each renderer; served by html-preview:// to the preview iframe */
@@ -1046,6 +1058,7 @@ export function htmlFileRenamed(contents: WebContents, oldPath: string, newPath:
   if (openPathByWc.get(wcId) === oldPath) openPathByWc.set(wcId, newPath)
   const allowed = allowedByWc.get(wcId)
   if (allowed?.has(oldPath)) allowed.add(newPath)
+  if (savePathByWc.get(wcId) === newPath) watchLocalFile(wcId, newPath)
   void renameOwnedAssetDocument(oldPath, newPath).catch((error) => {
     console.warn('[html] asset manifest rename sync failed:', error)
   })
@@ -1415,6 +1428,11 @@ function registerHtmlIpc(): void {
     return true
   })
 
+  ipcMain.on(HTML_CHANNELS.ackFileChangedOnDisk, (e) => {
+    const path = savePathByWc.get(e.sender.id)
+    if (path && !uniworkIsBound(path)) void diskWatcherByWc.get(e.sender.id)?.acknowledge()
+  })
+
   ipcMain.handle(HTML_CHANNELS.readFile, async (e, path: unknown) => {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('html: path not granted to this view')
@@ -1484,7 +1502,7 @@ function registerHtmlIpc(): void {
         if (target === 'canceled') return done({ ok: true, canceled: true })
         if (!target) return done({ ok: false, error: 'html: no save target' })
         const currentPath = pathAtRequest
-        const isNewPath = currentPath !== target
+        const isNewPath = !uniworkSamePath(currentPath, target)
         const uniwork = uniworkSaveDecision({
           origin: request.origin === 'auto' ? 'auto' : 'user',
           mode,
@@ -1513,11 +1531,36 @@ function registerHtmlIpc(): void {
             : null
         const textToWrite = prepared?.text ?? request.text
         const savedImageSources = prepared?.imageSources ?? imageSources
+        await diskWatchReadyByWc.get(e.sender.id)
+        const watcher = diskWatcherByWc.get(e.sender.id)
+        if (
+          watcher &&
+          !isNewPath &&
+          !mcp &&
+          !uniworkIsBound(target) &&
+          request.overwrite !== true &&
+          !(await watcher.isCurrent())
+        ) {
+          if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
+          return done({ ok: false, error: 'html: file changed on disk', conflict: true })
+        }
+        watcher?.beginOwnWrite()
+        let written = false
         try {
           await writeTextAtomic(target, textToWrite)
+          written = true
         } catch (error) {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
           throw error
+        } finally {
+          // A cancelled/failed Save As must not transfer the watcher to its target.
+          // A released view must not be re-watched when an in-flight write finishes.
+          if (watcher && diskWatcherByWc.get(e.sender.id) === watcher) {
+            const watchedPath = written ? target : currentPath
+            await watcher.endOwnWrite(
+              watchedPath && !uniworkIsBound(watchedPath) ? watchedPath : '',
+            )
+          }
         }
         savePathByWc.set(e.sender.id, target)
         // keep the reload path in sync — a stale openPathByWc would make a
@@ -1598,7 +1641,14 @@ function registerHtmlIpc(): void {
       offset: number,
       maxChars: number,
     ): Promise<AttachmentReadResult> => {
-      if (!canReadAttachment(e.sender, filePath, savePathByWc.get(e.sender.id) ?? openPathByWc.get(e.sender.id), uniworkIsBound))
+      if (
+        !canReadAttachment(
+          e.sender,
+          filePath,
+          savePathByWc.get(e.sender.id) ?? openPathByWc.get(e.sender.id),
+          uniworkIsBound,
+        )
+      )
         return { ok: false, error: 'html: path not granted to this view' }
       const name = basename(filePath)
       const ext = name.split('.').pop()?.toLowerCase() ?? ''
@@ -1622,7 +1672,14 @@ function registerHtmlIpc(): void {
   )
 
   ipcMain.handle(HTML_CHANNELS.filesReadImage, (e, filePath: string): AttachmentImageResult => {
-    if (!canReadAttachment(e.sender, filePath, savePathByWc.get(e.sender.id) ?? openPathByWc.get(e.sender.id), uniworkIsBound))
+    if (
+      !canReadAttachment(
+        e.sender,
+        filePath,
+        savePathByWc.get(e.sender.id) ?? openPathByWc.get(e.sender.id),
+        uniworkIsBound,
+      )
+    )
       return { ok: false, error: 'html: path not granted to this view' }
     const name = basename(filePath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''
@@ -1955,15 +2012,23 @@ function registerHtmlIpc(): void {
 
 function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   const wcId = wc.id
+  const watcher = createDocumentDiskWatcher((path) => {
+    if (!wc.isDestroyed() && !uniworkIsBound(path)) wc.send(HTML_CHANNELS.fileChangedOnDisk, path)
+  })
+  diskWatcherByWc.set(wcId, watcher)
   if (openPath && existsSync(openPath)) {
     openPathByWc.set(wcId, openPath)
     savePathByWc.set(wcId, openPath)
     allowedByWc.set(wcId, new Set([openPath]))
+    watchLocalFile(wcId, openPath)
   }
   installExternalLinkOpener(wc)
   installReadOnlySaveKey(wc)
   wc.once('destroyed', () => {
     closePresentViewsOf(wcId)
+    diskWatcherByWc.get(wcId)?.dispose()
+    diskWatcherByWc.delete(wcId)
+    diskWatchReadyByWc.delete(wcId)
     openPathByWc.delete(wcId)
     allowedByWc.delete(wcId)
     savePathByWc.delete(wcId)
