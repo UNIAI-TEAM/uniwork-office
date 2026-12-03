@@ -15,6 +15,7 @@ import {
   nodeVaultFs,
   wikiBacklinks,
   wikiGraph,
+  wikiTags,
   type VaultFs,
 } from '../src/main/wiki-index'
 
@@ -77,6 +78,13 @@ describe('extractWikiTargets', () => {
     // `\[\[` escapes both brackets, so what follows is plain text — the same
     // rule the editor's own tokenizer applies
     expect(extractWikiTargets('Literal \\[\\[NotALink]] end and [[]] done')).toEqual([])
+  })
+
+  it('normalizes table aliases and spaces like the editor resolver', () => {
+    expect(extractWikiTargets('| [[ Alpha\\|Shown ]] | ![[ Cover.png|200 ]] |')).toEqual([
+      'Alpha',
+      'Cover.png',
+    ])
   })
 })
 
@@ -199,8 +207,8 @@ describe('wikiGraph', () => {
 })
 
 describe('concurrent builds of one vault', () => {
-  it('runs three builds one after another, not side by side', async () => {
-    // The panel and the graph open together; both walk the tree and write one
+  it('serializes graph, backlink and tag walks for one vault', async () => {
+    // The panels and graph open together; they walk the tree and write one
     // shared IndexState. Without the per-root chain they interleave across their
     // awaits and the second walk reads a half-written file set. The delay is
     // what makes interleaving possible at all — a real readdir is fast enough
@@ -235,12 +243,16 @@ describe('concurrent builds of one vault', () => {
       },
     }
 
-    const [a, b, c] = await Promise.all([
+    const [a, b, c, tags, backlinks] = await Promise.all([
       wikiGraph(root, counting),
       wikiGraph(root, counting),
       wikiGraph(root, counting),
+      wikiTags(root, counting),
+      wikiBacklinks(root, join(root, 'N1.md'), counting),
     ])
     expect(peak).toBe(1)
     for (const g of [a, b, c]) expect(g.nodes).toHaveLength(20)
+    expect(tags).toEqual([])
+    expect(backlinks).toEqual([{ source: join(root, 'N0.md'), target: 'N1' }])
   })
 })

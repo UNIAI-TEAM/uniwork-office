@@ -15,6 +15,10 @@ vi.mock('../src/renderer/ai/AiPanel', () => ({
   AiPanel: () => null,
 }))
 
+// This state/permission harness does not print; avoid Vite's Windows inline-CSS
+// loader for the print-only stylesheet while exercising the real App.
+vi.mock('katex/dist/katex.min.css?inline', () => ({ default: '' }))
+
 const PATH = 'C:/u/uniwork-documents/dep/user/doc1/notes.md'
 const OTHER = 'C:/u/uniwork-documents/dep/user/doc2/other.md'
 const RAW = '---\ntitle: Quarterly\n---\n\nHello world\n'

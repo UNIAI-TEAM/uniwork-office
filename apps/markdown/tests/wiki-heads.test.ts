@@ -63,6 +63,14 @@ describe('parseWikiHeads', () => {
     expect(parseWikiHeads(raw)).toEqual([{ kind: 'heading', text: 'Outside', level: 1 }])
   })
 
+  it('a shorter fence or one with an info string does not close a longer fence', () => {
+    const raw = '````md\n```js\n# inside\n```\n# still inside\n````\n\n# Outside'
+    expect(parseWikiHeads(raw)).toEqual([{ kind: 'heading', text: 'Outside', level: 1 }])
+    expect(parseWikiHeads('```\n```js\n# inside\n```\n# Out')).toEqual([
+      { kind: 'heading', text: 'Out', level: 1 },
+    ])
+  })
+
   it('a closing-bracket hash run is trimmed off the heading text', () => {
     expect(parseWikiHeads('### Title ###\n')).toEqual([
       { kind: 'heading', text: 'Title', level: 3 },
