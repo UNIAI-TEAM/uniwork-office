@@ -129,7 +129,7 @@ lines=["# Tiến độ tích hợp trên nhánh Office","",
 for name,c in [*counts.items(),("Tổng",sum(counts.values(),Counter()))]:
     lines.append("| "+name+" | "+" | ".join(str(c[k]) for k in labels)+" | "+str(sum(c.values()))+" |")
 lines+=["","“Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.",
-    "","[Đối chiếu 9 SHA chuyển tệp cũ](legacy-converter-review.md): mã chạy đã khớp tại các mốc ghi trong báo cáo; phần còn thiếu là test và vẫn được tính là đã làm một phần.",
+    "","[Phần còn lại của từng snapshot](snapshot-remainders.md) · [Đối chiếu 9 SHA chuyển tệp cũ](legacy-converter-review.md). Mã chạy của các bộ chuyển đã khớp tại các mốc ghi trong báo cáo; phần còn thiếu là test và vẫn được tính là đã làm một phần.",
     "","## Commit mới ngoài lô",""]
 followups=json.loads((directory/"reviewed-after-batch.json").read_text(encoding="utf8"))
 reviewed={r["sha"]:r["decision"] for r in followups["commits"]}

@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `6892e1cd2`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `4661b8b08`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [f16908081](https://github.com/genspark-ai/genoffice/commit/f1690808176dbf1ecd6b601325d6a7b159c96b64). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -19,7 +19,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
-[Đối chiếu 9 SHA chuyển tệp cũ](legacy-converter-review.md): mã chạy đã khớp tại các mốc ghi trong báo cáo; phần còn thiếu là test và vẫn được tính là đã làm một phần.
+[Phần còn lại của từng snapshot](snapshot-remainders.md) · [Đối chiếu 9 SHA chuyển tệp cũ](legacy-converter-review.md). Mã chạy của các bộ chuyển đã khớp tại các mốc ghi trong báo cáo; phần còn thiếu là test và vẫn được tính là đã làm một phần.
 
 ## Commit mới ngoài lô
 
