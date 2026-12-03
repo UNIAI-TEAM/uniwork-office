@@ -243,6 +243,7 @@ for (const app of readdirSync(join(root, 'apps')))
   walk(join(root, 'apps', app, 'src/shared'), sharedFiles)
 // the Ask UNI v2 and editor channel tables live in the ai-provider package (shared with the editor preloads)
 walk(join(root, 'packages/ai-provider/src'), sharedFiles)
+sharedFiles.push(join(root, 'packages/ui/src/measurement.ts'))
 for (const full of sharedFiles) readConstants(readFileSync(full, 'utf8'))
 
 /** the channels an argument expression can name; empty when it is a runtime value */
@@ -433,6 +434,8 @@ const REGISTRAR_FILES: Record<string, string> = {
   'apps/shell/src/main/uniwork-ai-flag.ts': 'registerUniworkAiFlagIpc',
   'apps/shell/src/main/ai-run-registry.ts': 'registerAiRunIpc',
   'apps/shell/src/main/legacy-import-prefs.ts': 'registerLegacyImportSettings',
+  'packages/electron-utils/src/path-grants.ts':
+    'observeStandaloneUserFiles listens on an individual standalone editor view',
   'apps/shell/src/main/user-skills-ipc.ts': 'registerUserSkillsIpc',
   'apps/shell/src/main/integrations-ipc.ts': 'registerIntegrationsIpc',
   'apps/shell/src/main/update-window.ts': 'registerUpdateIpc',
@@ -1340,7 +1343,7 @@ function expectedPolicy(channel: string): ExpectedPolicy | null {
   // the markdown editor's wiki links open a path through the shell, so the editor side may call it too
   if (channel === 'home:open-path') return 'shell-or-editor'
   // the six editor preloads call the app-wide alias of home:set-ai-panel-prefs, so the editor side too
-  if (channel === 'app:set-ai-panel-prefs') return 'shell-or-editor'
+  if (channel === 'app:set-ai-panel-prefs' || channel === 'app:set-measurement-unit') return 'shell-or-editor'
   if (/^home:./.test(channel)) return 'shell'
   // UNI-2096: the remaining shell families. Every caller is in the shell renderer except where noted
   if (channel.startsWith('tabs:') || channel.startsWith('integrations:')) return 'shell'
@@ -1755,10 +1758,15 @@ function rawFamilyRegistrations(files: readonly Source[]): string[] {
 
 describe('every channel of the remaining shell families is accounted for and guarded', () => {
   const registered = new Map<string, number>()
+  const standalone: string[] = []
   for (const source of sources) {
     for (const reg of registrations(source)) {
       for (const channel of reg.channels) {
         if (FAMILY_VALUES.includes(channel)) {
+          if (source.file === 'packages/electron-utils/src/path-grants.ts') {
+            standalone.push(`${reg.receiver}.${reg.method}:${channel}`)
+            continue
+          }
           registered.set(channel, (registered.get(channel) ?? 0) + 1)
         }
       }
@@ -1777,6 +1785,8 @@ describe('every channel of the remaining shell families is accounted for and gua
 
   it('is registered once', () => {
     expect([...registered].filter(([, count]) => count !== 1)).toEqual([])
+    // A standalone editor has no shell registrar. Assert its one view-local listener separately.
+    expect(standalone).toEqual(['ipc.on:app:user-file-paths-seen'])
   })
 
   it('has its intended policy on every registered channel', () => {
