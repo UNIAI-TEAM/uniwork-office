@@ -95,7 +95,9 @@ for line in (directory / "snapshot-remainders.md").read_text(encoding="utf8").sp
     ports = [rev(h) for h in re.findall(r"\x60([0-9a-f]{9,40})\x60", done)]
     if ports:
         latest = min(ports, key=branch_order.__getitem__)
-        partial[rev(snapshot)] = (latest, f"{done}. Còn: {remaining}.")
+        closed = remaining.startswith("Đã đóng trong phạm vi chọn.")
+        target = verified if closed else partial
+        target[rev(snapshot)] = (latest, f"{done}. {remaining}")
 converter_audit_head=rev("a8855565d")
 converter_audit_upstream=rev("f16908081")
 doc_audit_shas="70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db"

@@ -1,5 +1,15 @@
 # Sổ quét GenOffice cho UniWork Office
 
+**Dùng cho lần tiếp theo:** [trạng thái theo SHA](integration-status.md) là kết quả tích hợp; bảng 688 dòng bên dưới ghi quyết định lúc quét. Luôn lọc theo SHA thay vì ngày. Commit đã port trên nhánh không phải commit đã merge vào main.
+
+**Ba thay đổi riêng của UniWork trong đợt này:**
+
+| Yêu cầu | Mã và kiểm chứng |
+| --- | --- |
+| UniNote ngay trong Office | `d8a3a4b0e` (Office): tạo và sửa trang trong app bằng editor UniNote; Electron với dịch vụ tài liệu giả lập đã lưu/mở lại nội dung định dạng và ảnh, kiểm cả nhắc tên, xung đột phiên bản, chế độ chỉ xem và khóa của người khác. |
+| Vị trí chọn workspace giống web | `a856f7c55` (Office): chọn workspace ở header khi cửa sổ rộng; chuyển bộ chọn vào sidebar ở cửa sổ hẹp. Electron đã kiểm cả hai kích thước, đổi workspace và xác nhận yêu cầu tiếp theo dùng đúng workspace. |
+| Phiên app hết hạn 30 ngày sau hoạt động cuối | `ed5be0803` (Office) và `62a2ae80c` (server UniWork). Chỉ thao tác ở cửa sổ đang dùng mới báo hoạt động; refresh nền không tự gia hạn. PostgreSQL đã kiểm hạn của thiết bị và refresh token khớp nhau, phiên hết hạn không gia hạn được. Cần phát hành cả server và app để áp dụng cho người dùng. |
+
 [Chi tiết 13 snapshot đa module](snapshots.md) liệt kê các thư mục liên quan và cho biết từng tệp khớp với bản trước, bản sau hay khác cả hai.
 
 [Bảng tiến độ của 358 SHA đã chọn](integration-status.md) phân biệt bản đã có trên main, bản nằm trên nhánh cục bộ, bản khớp nội dung tệp và phần còn mở. [Các commit sau mốc quét](2026-12-02-delta.md) được theo dõi riêng. Bảng bên dưới là **quyết định ban đầu** cho toàn bộ 688 SHA.
