@@ -1358,6 +1358,9 @@ export interface ChartSeries {
   line?: boolean
 }
 
+export type ChartexLayout =
+  'waterfall' | 'funnel' | 'treemap' | 'sunburst' | 'boxWhisker' | 'histogram' | 'pareto'
+
 /**
  * Display/edit model of an embedded chart, extracted from its chart part
  * (word/charts/chartN.xml). Edits patch only cached texts/numbers in that
@@ -1367,7 +1370,13 @@ export interface ChartSeries {
 export interface ChartDisplay {
   /** zip path of the chart part this model was read from */
   partPath: string
-  kind: 'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'bubble' | 'radar' | 'other'
+  /** stock: the series are read per category as high / low / close (four: open first);
+   *  surface: the series are the rows of a grid over the categories, drawn from above */
+  kind:
+    'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'bubble' | 'radar' | 'stock' | 'surface' | 'other'
+  /** a chart of the 2014 extension (cx:): the shape it is drawn as. `kind` stays the nearest
+   *  classic kind, which the legend and the plot margins go by */
+  layout?: ChartexLayout
   /** bar charts: c:barDir="bar" (horizontal bars); default is column direction */
   horizontal?: boolean
   /** c:grouping: series stack per category (percentStacked normalizes each category to 100%) */
@@ -1458,7 +1467,14 @@ export interface DiagramDisplay {
 
 /** A new chart to embed at save time (becomes word/charts/chartN.xml + relationship). */
 export interface NewChart {
-  kind: 'bar' | 'line' | 'pie'
+  /** scatter reads `categories` as the x of each point (a category that is not a number
+   *  takes its 1-based position) */
+  kind: 'bar' | 'line' | 'pie' | 'area' | 'radar' | 'scatter' | 'stock' | 'surface'
+  /** a chart of the 2014 extension: saved as a chartEx part of this layout; `kind` is then
+   *  the nearest classic kind, as it reads back */
+  layout?: ChartexLayout
+  /** bar charts: horizontal bars (Word's Bar) instead of columns */
+  horizontal?: boolean
   title?: string
   categories: string[]
   series: Array<{ name: string; values: (number | null)[] }>

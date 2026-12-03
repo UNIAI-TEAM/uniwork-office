@@ -73,7 +73,12 @@ import {
   applyThemeFonts,
   buildThemeXml,
 } from './theme'
-import { buildChartPartXml, buildChartWorkbookXlsxBase64, CHART_WORKBOOK_REL_TYPE } from './chart'
+import {
+  buildChartPartXml,
+  buildChartWorkbookXlsxBase64,
+  CHART_WORKBOOK_REL_TYPE,
+  scatterXValues,
+} from './chart'
 import type {
   CommentInfo,
   DocProtection,
@@ -596,6 +601,20 @@ const COMMENTS_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments'
 const SETTINGS_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings'
+import {
+  CHARTEX_CONTENT_TYPE,
+  CHARTEX_GRAPHIC_URI,
+  CHARTEX_MC_NS,
+  CHARTEX_REL_TYPE,
+  CHART_COLOR_STYLE_CONTENT_TYPE,
+  CHART_COLOR_STYLE_REL_TYPE,
+  CHART_STYLE_CONTENT_TYPE,
+  CHART_STYLE_REL_TYPE,
+  buildChartColorStylePartXml,
+  buildChartStylePartXml,
+  buildChartexPartXml,
+} from './chartex-build'
+
 const CHART_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart'
 const CHART_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml'
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -1056,7 +1075,7 @@ export async function saveDocx(
   }
 
   // ---- new embedded charts: chart part + workbook + relationship + drawing paragraph ----
-  const newChartParts: Array<{ path: string; xml: string }> = []
+  const newChartParts: Array<{ path: string; xml: string; contentType: string }> = []
   const newChartWorkbooks: Array<{
     xlsxPath: string
     relsPath: string
@@ -1067,30 +1086,66 @@ export async function saveDocx(
     chart: NewChart,
     extentPx?: { w: number; h: number },
   ): Promise<string> => {
+    // a chart of the 2014 extension is a part of its own kind, with its own names
+    const ex = chart.layout
+    const stem = ex ? 'chartEx' : 'chart'
     let n = 1
     while (
-      zip.file(`word/charts/chart${n}.xml`) ||
-      newChartParts.some((p) => p.path === `word/charts/chart${n}.xml`)
+      zip.file(`word/charts/${stem}${n}.xml`) ||
+      newChartParts.some((p) => p.path === `word/charts/${stem}${n}.xml`)
     ) {
       n++
     }
-    const path = `word/charts/chart${n}.xml`
+    const path = `word/charts/${stem}${n}.xml`
     const rId = `rId${nextRelNum++}`
-    newRels.push({ rId, type: CHART_REL_TYPE, target: `charts/chart${n}.xml`, external: false })
+    newRels.push({
+      rId,
+      type: ex ? CHARTEX_REL_TYPE : CHART_REL_TYPE,
+      target: `charts/${stem}${n}.xml`,
+      external: false,
+    })
 
     // Build embedded workbook and create chart rels part
-    const wbBase64 = await buildChartWorkbookXlsxBase64(chart.categories, chart.series)
-    const xlsxPath = `word/charts/embeddings/workbook${n}.xlsx`
+    // a scatter chart's x column is numbers: the chart part's c:xVal cache points at it
+    const wbBase64 = await buildChartWorkbookXlsxBase64(
+      chart.categories,
+      chart.series,
+      chart.kind === 'scatter' ? scatterXValues(chart.categories) : undefined,
+    )
+    const xlsxPath = `word/charts/embeddings/${ex ? 'workbookEx' : 'workbook'}${n}.xlsx`
     const wbRId = 'rId1'
+    // Word refuses a chartEx part that has no chart style and colour style beside it
+    const styleRels = ex
+      ? `<Relationship Id="rId2" Type="${CHART_STYLE_REL_TYPE}" Target="styleEx${n}.xml"/>` +
+        `<Relationship Id="rId3" Type="${CHART_COLOR_STYLE_REL_TYPE}" Target="colorsEx${n}.xml"/>`
+      : ''
     const chartRelsXml =
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      `<Relationship Id="${wbRId}" Type="${CHART_WORKBOOK_REL_TYPE}" Target="embeddings/workbook${n}.xlsx"/>` +
+      `<Relationship Id="${wbRId}" Type="${CHART_WORKBOOK_REL_TYPE}" Target="embeddings/${ex ? 'workbookEx' : 'workbook'}${n}.xlsx"/>` +
+      styleRels +
       '</Relationships>'
-    newChartParts.push({ path, xml: buildChartPartXml(chart, wbRId) })
+    if (ex)
+      newChartParts.push(
+        {
+          path: `word/charts/styleEx${n}.xml`,
+          xml: buildChartStylePartXml(),
+          contentType: CHART_STYLE_CONTENT_TYPE,
+        },
+        {
+          path: `word/charts/colorsEx${n}.xml`,
+          xml: buildChartColorStylePartXml(),
+          contentType: CHART_COLOR_STYLE_CONTENT_TYPE,
+        },
+      )
+    newChartParts.push(
+      ex
+        ? { path, xml: buildChartexPartXml(chart, ex, wbRId), contentType: CHARTEX_CONTENT_TYPE }
+        : { path, xml: buildChartPartXml(chart, wbRId), contentType: CHART_CONTENT_TYPE },
+    )
     newChartWorkbooks.push({
       xlsxPath,
-      relsPath: `word/charts/_rels/chart${n}.xml.rels`,
+      relsPath: `word/charts/_rels/${stem}${n}.xml.rels`,
       relsXml: chartRelsXml,
       base64: wbBase64,
     })
@@ -1098,6 +1153,23 @@ export async function saveDocx(
     const docPrId = DOCPR_ID_BASE + ++docPrSeq
     const cx = extentPx ? Math.max(1, Math.round(extentPx.w * 9525)) : 5486400
     const cy = extentPx ? Math.max(1, Math.round(extentPx.h * 9525)) : 3200400
+    if (ex) {
+      // only a reader that knows the extension takes the drawing; the namespaces are declared
+      // here because the document's root may not carry them
+      return (
+        '<w:p><w:r><mc:AlternateContent ' +
+        'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
+        `<mc:Choice xmlns:cx1="${CHARTEX_MC_NS}" Requires="cx1">` +
+        '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
+        `<wp:extent cx="${cx}" cy="${cy}"/>` +
+        `<wp:docPr id="${docPrId}" name="Chart ${docPrId}"/>` +
+        '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+        `<a:graphicData uri="${CHARTEX_GRAPHIC_URI}">` +
+        `<cx:chart xmlns:cx="${CHARTEX_GRAPHIC_URI}" r:id="${rId}"/>` +
+        '</a:graphicData></a:graphic></wp:inline></w:drawing>' +
+        '</mc:Choice><mc:Fallback/></mc:AlternateContent></w:r></w:p>'
+      )
+    }
     return (
       '<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
       `<wp:extent cx="${cx}" cy="${cy}"/>` +
@@ -2297,7 +2369,7 @@ export async function saveDocx(
           'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml',
         )
       }
-      for (const part of newChartParts) addOverride(`/${part.path}`, CHART_CONTENT_TYPE)
+      for (const part of newChartParts) addOverride(`/${part.path}`, part.contentType)
       for (const wb of newChartWorkbooks) addOverride(`/${wb.xlsxPath}`, XLSX_CONTENT_TYPE)
       for (const part of notesParts) {
         if (part.isNew) addOverride(`/${part.path}`, NOTE_CONTENT_TYPE[part.kind])

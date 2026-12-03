@@ -1,6 +1,7 @@
 // one definition, in the package both carriers and both apps can reach
 export { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
 export * from './types'
+export { buildChartexPartXml } from './chartex-build'
 export {
   deobfuscateOdttf,
   isSfnt,
@@ -161,6 +162,7 @@ export {
   type TocEntry,
 } from './generate'
 export {
+  scatterXValues,
   buildChartPartXml,
   buildChartWorkbookXlsxBase64,
   patchChartWorkbookXlsxBase64,

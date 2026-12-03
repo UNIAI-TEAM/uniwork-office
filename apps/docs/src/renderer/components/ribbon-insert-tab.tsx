@@ -1,9 +1,18 @@
-import { useState } from 'react'
+import {
+  CHART_TYPES,
+  CHART_TYPE_LABELS,
+  SINGLE_SERIES_TYPES,
+  STOCK_MAX_SERIES,
+  STOCK_MIN_SERIES,
+  chartKindOf,
+  type ChartType,
+} from './chart-types'
+import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { getMarkRange } from '@tiptap/core'
 import type { Editor } from '@tiptap/core'
 import { ShapePreview, WORDART_PRESETS, wordArtStrokePx } from '@genoffice/ui'
-import type { ChartDisplay, NewChart } from '@genoffice/docx-engine'
+import { scatterXValues, type ChartDisplay, type NewChart } from '@genoffice/docx-engine'
 import { hfHasPageField, hfPageNumberOnly, hfWithoutPageMarks } from '../editor/hf-dom'
 import { EquationGallery, EquationModal } from './EquationModal'
 import {
@@ -292,9 +301,15 @@ export function CrossRefModal({ editor, onClose }: { editor: Editor; onClose: ()
 }
 
 /** Word's Insert Chart: pick a type + data grid; after inserting, the data table below the chart is still editable in place */
-export function ChartInsertModal({ editor, onClose }: { editor: Editor; onClose: () => void }) {
+export function ChartInsertModal({
+  editor,
+  onClose,
+}: {
+  editor: Editor
+  onClose: () => void
+}) {
   const { t } = useI18n()
-  const [kind, setKind] = useState<NewChart['kind']>('bar')
+  const [type, setType] = useState<ChartType>('bar')
   const [title, setTitle] = useState(() => t('ribbonChartTitlePh'))
   const [categories, setCategories] = useState(() =>
     [1, 2, 3].map((n) => t('ribbonCategoryN', { n })),
@@ -303,33 +318,76 @@ export function ChartInsertModal({ editor, onClose }: { editor: Editor; onClose:
     { name: t('ribbonSeriesN', { n: 1 }), values: ['4', '6', '5'] },
     { name: t('ribbonSeriesN', { n: 2 }), values: ['2', '5', '7'] },
   ])
+  // the grid starts on the series the type reads (a stock chart's three, the one series of a
+  // funnel), unless it was already edited
+  const [edited, setEdited] = useState(false)
+  const stock = type === 'stock'
+  const seed = stock
+    ? 'stock'
+    : type === 'waterfall'
+      ? 'steps'
+      : SINGLE_SERIES_TYPES.has(type)
+        ? 'one'
+        : 'two'
+  useEffect(() => {
+    if (edited) return
+    const first = { name: t('ribbonSeriesN', { n: 1 }), values: ['4', '6', '5'] }
+    setSeries(
+      seed === 'stock'
+        ? [
+            { name: t('ribbonChartHigh'), values: ['55', '57', '57'] },
+            { name: t('ribbonChartLow'), values: ['11', '12', '13'] },
+            { name: t('ribbonChartClose'), values: ['32', '35', '34'] },
+          ]
+        : seed === 'steps'
+          ? [{ ...first, values: ['100', '-40', '60'] }]
+          : seed === 'one'
+            ? [first]
+            : [first, { name: t('ribbonSeriesN', { n: 2 }), values: ['2', '5', '7'] }],
+    )
+    // the seed follows the type only; `t` is not referentially stable
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed, edited])
 
   const setCat = (i: number, v: string) =>
     setCategories((prev) => prev.map((c, j) => (j === i ? v : c)))
-  const setSerName = (i: number, v: string) =>
+  const setSerName = (i: number, v: string) => {
+    setEdited(true)
     setSeries((prev) => prev.map((s, j) => (j === i ? { ...s, name: v } : s)))
-  const setSerVal = (i: number, c: number, v: string) =>
+  }
+  const setSerVal = (i: number, c: number, v: string) => {
+    setEdited(true)
     setSeries((prev) =>
       prev.map((s, j) =>
         j === i ? { ...s, values: s.values.map((x, k) => (k === c ? v : x)) } : s,
       ),
     )
+  }
   const addCategory = () => {
+    setEdited(true)
     setCategories((prev) => [...prev, t('ribbonCategoryN', { n: prev.length + 1 })])
     setSeries((prev) => prev.map((s) => ({ ...s, values: [...s.values, ''] })))
   }
-  const addSeries = () =>
-    setSeries((prev) => [
-      ...prev,
-      { name: t('ribbonSeriesN', { n: prev.length + 1 }), values: categories.map(() => '') },
-    ])
+  const addSeries = () => {
+    setEdited(true)
+    setSeries((prev) =>
+      // a stock chart's fourth series is the open, and it is read first
+      stock
+        ? [{ name: t('ribbonChartOpen'), values: categories.map(() => '') }, ...prev]
+        : [
+            ...prev,
+            { name: t('ribbonSeriesN', { n: prev.length + 1 }), values: categories.map(() => '') },
+          ],
+    )
+  }
 
   const insert = () => {
     const spec: NewChart = {
-      kind,
+      ...chartKindOf(type),
       title: title.trim() || t('ribbonChartTitlePh'),
       categories,
-      series: series.map((s) => ({
+      // a type that draws one series keeps only that one, whatever the grid held before it was picked
+      series: (SINGLE_SERIES_TYPES.has(type) ? series.slice(0, 1) : series).map((s) => ({
         name: s.name,
         values: s.values.map((v) => {
           const n = Number(v.trim().replace(/,/g, ''))
@@ -340,9 +398,15 @@ export function ChartInsertModal({ editor, onClose }: { editor: Editor; onClose:
     const display: ChartDisplay = {
       partPath: '',
       kind: spec.kind,
+      ...(spec.layout ? { layout: spec.layout } : {}),
+      ...(spec.horizontal ? { horizontal: true } : {}),
       title: spec.title,
       categories: spec.categories,
-      series: spec.series,
+      // a scatter point sits at the x its category names, as the saved chart will read back
+      series:
+        spec.kind === 'scatter'
+          ? spec.series.map((s) => ({ ...s, xValues: scatterXValues(spec.categories) }))
+          : spec.series,
     }
     const inserted = insertTopLevelBlockAtSelection(editor, {
       type: 'docProtected',
@@ -361,20 +425,16 @@ export function ChartInsertModal({ editor, onClose }: { editor: Editor; onClose:
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal modal-chart">
         <h2>{t('ribbonChartInsertTitle')}</h2>
-        <div className="modal-row">
-          {(
-            [
-              ['bar', t('ribbonChartBar')],
-              ['line', t('ribbonChartLine')],
-              ['pie', t('ribbonChartPie')],
-            ] as const
-          ).map(([value, label]) => (
+        <div className="modal-row modal-chart-types">
+          {CHART_TYPES.map((value) => (
             <button
               key={value}
-              className={kind === value ? 'btn-primary' : ''}
-              onClick={() => setKind(value)}
+              data-chart-type={value}
+              className={type === value ? 'btn-primary' : ''}
+              // command-exempt: picks the type inside the chart dialog
+              onClick={() => setType(value)}
             >
-              {label}
+              {t(CHART_TYPE_LABELS[value])}
             </button>
           ))}
         </div>
@@ -417,12 +477,28 @@ export function ChartInsertModal({ editor, onClose }: { editor: Editor; onClose:
         </table>
         <div className="modal-row">
           <button onClick={addCategory}>{t('ribbonChartAddCategory')}</button>
-          <button onClick={addSeries} disabled={kind === 'pie'}>
+          {/* command-exempt: adds a series to the dialog's own data grid */}
+          <button
+            onClick={addSeries}
+            // a type that draws one series takes no second one: it would be saved and never shown
+            disabled={
+              type === 'pie' ||
+              SINGLE_SERIES_TYPES.has(type) ||
+              (stock && series.length >= STOCK_MAX_SERIES)
+            }
+          >
             {t('ribbonChartAddSeries')}
           </button>
         </div>
         <div className="modal-actions">
-          <button className="btn-primary" onClick={insert}>
+          <button
+            className="btn-primary"
+            // command-exempt: confirms the chart dialog; the command opened it
+            onClick={insert}
+            disabled={
+              stock && (series.length < STOCK_MIN_SERIES || series.length > STOCK_MAX_SERIES)
+            }
+          >
             {t('ribbonInsert')}
           </button>
           <button onClick={onClose}>{t('ribbonCancel')}</button>
