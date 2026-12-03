@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const ms = {
+  setMeasureUnits: 'Paparkan ukuran dalam unit',
+  setUnitAuto: 'Automatik (ikut rantau)',
+  setUnitIn: 'Inci',
+  setUnitCm: 'Sentimeter',
+  setUnitMm: 'Milimeter',
+  setUnitPt: 'Poin',
+  setUnitPi: 'Pika',
   setExcludedFolders: 'Folder dikecualikan',
   setExcludedFoldersDesc:
     'Fail dalam folder ini tidak masuk senarai terkini, carian dan pemulihan sesi.',

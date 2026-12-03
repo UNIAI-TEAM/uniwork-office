@@ -28,7 +28,7 @@ export default defineConfig({
     // Sandboxed preload scripts cannot require arbitrary npm packages at
     // runtime, so the drop-open bridge must be bundled, not externalized.
     plugins: [
-      externalizeDepsPlugin({ exclude: ['@genoffice/electron-utils', '@genoffice/ai-provider'] }),
+      externalizeDepsPlugin({ exclude: ['@genoffice/electron-utils', '@genoffice/ai-provider', '@genoffice/ui'] }),
     ],
   },
   renderer: {

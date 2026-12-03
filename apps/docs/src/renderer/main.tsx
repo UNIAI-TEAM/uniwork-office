@@ -23,6 +23,7 @@ import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-dock-narrow.css'
 import './fonts/fonts.css'
 import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { connectAppWideMeasurementUnit } from './units'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 import { setAltChunkHtmlConverter } from '@genoffice/docx-engine'
 
@@ -66,6 +67,19 @@ async function bootstrap(): Promise<void> {
   applyDocumentTheme(docTheme ?? 'follow')
   window.desktop?.onThemeChanged(applyTheme)
   window.desktop?.onDocumentThemeChanged?.(applyDocumentTheme)
+  // the app-wide unit (Settings ▸ General); before it answers, the locale default
+  const desktop = window.desktop
+  if (
+    desktop?.getMeasurementUnit &&
+    desktop.setMeasurementUnit &&
+    desktop.onMeasurementUnitChanged
+  ) {
+    connectAppWideMeasurementUnit({
+      get: () => desktop.getMeasurementUnit!(),
+      set: desktop.setMeasurementUnit,
+      onChanged: (handler) => desktop.onMeasurementUnitChanged!(handler),
+    })
+  }
   await window.desktop
     ?.getAiPanelPrefs?.()
     .then((prefs) => {

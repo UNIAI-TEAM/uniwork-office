@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const ja = {
+  setMeasureUnits: '使用する単位',
+  setUnitAuto: '自動（地域に従う）',
+  setUnitIn: 'インチ',
+  setUnitCm: 'センチメートル',
+  setUnitMm: 'ミリメートル',
+  setUnitPt: 'ポイント',
+  setUnitPi: 'パイカ',
   setExcludedFolders: '除外フォルダー',
   setExcludedFoldersDesc:
     'これらのフォルダー内のファイルは、最近使った項目・検索・セッション復元の対象外になります。',

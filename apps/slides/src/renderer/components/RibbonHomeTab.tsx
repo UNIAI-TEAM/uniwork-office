@@ -1,3 +1,5 @@
+import { parseLengthEmu } from '@genoffice/ui/measurement'
+import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'
 /** Home tab of the slides ribbon. Extracted from Ribbon.tsx. */
 import { useState } from 'react'
 import { platformShortcuts } from '@genoffice/i18n'
@@ -162,7 +164,6 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     slideShowOpen,
     t,
   } = rb
-  const [hangDraft, setHangDraft] = useState('')
   // Typed-ahead font query: only what the user actually typed filters the menu
   // (opening via the caret or focusing shows the full list)
   const [fontFilter, setFontFilter] = useState('')
@@ -196,11 +197,15 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
   const uninstalledCatalog = new Set(fontCatalog.filter((c) => !c.installed).map((c) => c.family))
   const matchesFontFilter = (f: string) =>
     !fontFilter.trim() || f.toLowerCase().includes(fontFilter.trim().toLowerCase())
-  const EMU_PER_PX = 9525
+  // typed in the app-wide unit (Settings ▸ General); any other unit suffix also reads
+  const lengthUnit = useMeasurementUnit()
+  const [hangDraft, setHangDraft] = useState({ text: '', unit: lengthUnit })
+  const draftUnit = hangDraft.text ? hangDraft.unit : lengthUnit
+  const lengthSuffixes = unitSuffixes(t)
   const commitHangDraft = () => {
-    const px = parseFloat(hangDraft.replace(',', '.'))
-    if (!Number.isFinite(px) || px < 0 || !hasSelection) return
-    onParagraphFormat({ bulletHangEmu: Math.round(px * EMU_PER_PX) })
+    const emu = parseLengthEmu(hangDraft.text, draftUnit, lengthSuffixes)
+    if (emu === null || emu < 0 || !hasSelection) return
+    onParagraphFormat({ bulletHangEmu: emu })
   }
   const [symDraft, setSymDraft] = useState('')
   const commitSymDraft = () => {
@@ -1123,11 +1128,13 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                   <input
                     className="rb-bullet-hang rb-bullet-hang-input"
                     disabled={!hasSelection}
-                    data-tip={t('ribbonBulletHangCustomTip')}
-                    placeholder="px"
-                    value={hangDraft}
+                    data-tip={t('ribbonBulletHangCustomTip', {
+                      unit: lengthSuffixes[draftUnit],
+                    })}
+                    placeholder={lengthSuffixes[draftUnit]}
+                    value={hangDraft.text}
                     onMouseDown={(e) => e.stopPropagation()}
-                    onChange={(e) => setHangDraft(e.target.value)}
+                    onChange={(e) => setHangDraft({ text: e.target.value, unit: draftUnit })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault()

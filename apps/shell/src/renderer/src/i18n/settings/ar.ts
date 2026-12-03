@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const ar = {
+  setMeasureUnits: 'إظهار القياسات بوحدة',
+  setUnitAuto: 'تلقائي (حسب المنطقة)',
+  setUnitIn: 'بوصة',
+  setUnitCm: 'سنتيمتر',
+  setUnitMm: 'مليمتر',
+  setUnitPt: 'نقطة',
+  setUnitPi: 'بيكا',
   setExcludedFolders: 'مجلدات مستبعدة',
   setExcludedFoldersDesc:
     'الملفات في هذه المجلدات لا تظهر في الأخيرة ولا في البحث ولا في استعادة الجلسة.',

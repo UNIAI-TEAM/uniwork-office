@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const pt = {
+  setMeasureUnits: 'Mostrar medidas em',
+  setUnitAuto: 'Automático (segue a região)',
+  setUnitIn: 'Polegadas',
+  setUnitCm: 'Centímetros',
+  setUnitMm: 'Milímetros',
+  setUnitPt: 'Pontos',
+  setUnitPi: 'Paicas',
   setExcludedFolders: 'Pastas excluídas',
   setExcludedFoldersDesc:
     'Os arquivos nessas pastas ficam fora de recentes, pesquisa e restauração de sessão.',

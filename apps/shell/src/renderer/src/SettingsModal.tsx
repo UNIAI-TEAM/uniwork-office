@@ -35,6 +35,21 @@ import {
 import { IntegrationsPane, skillUpdateDue } from './IntegrationsPane'
 import { FoundSkills } from './FoundSkills'
 import { SyncCenterPane } from './SyncCenterPane'
+import {
+  MEASUREMENT_UNITS,
+  isMeasurementUnit,
+  observeMeasurementUnit,
+  type MeasurementUnit,
+  type MeasurementUnitState,
+} from '@genoffice/ui/measurement'
+
+const UNIT_LABEL_KEYS = {
+  in: 'setUnitIn',
+  cm: 'setUnitCm',
+  mm: 'setUnitMm',
+  pt: 'setUnitPt',
+  pi: 'setUnitPi',
+} as const satisfies Record<MeasurementUnit, string>
 import './settings.css'
 
 // ── Settings modal (opened from the sidebar Settings entry) ─
@@ -364,6 +379,7 @@ export function SettingsModal({
   }
   const [theme, setTheme] = useState<UiTheme>('system')
   const [docTheme, setDocTheme] = useState<DocTheme>('follow')
+  const [unitState, setUnitState] = useState<MeasurementUnitState | null>(null)
   const [csvLimitMb, setCsvLimitMb] = useState(CSV_IMPORT_DEFAULT_LIMIT_MB)
   const [saveDir, setSaveDir] = useState('')
   const [autoSaveOn, setAutoSaveOn] = useState(false)
@@ -416,6 +432,10 @@ export function SettingsModal({
     void window.aiOffice.getDocumentTheme?.().then((th) => {
       if (alive) setDocTheme(th)
     })
+    const api = window.aiOffice
+    const offUnit = typeof api.getMeasurementUnit === 'function' && typeof api.onMeasurementUnitChanged === 'function'
+      ? observeMeasurementUnit({ get: api.getMeasurementUnit, onChanged: api.onMeasurementUnitChanged }, setUnitState)
+      : undefined
     void window.aiOffice.getDefaultSaveDir?.().then((dir) => {
       if (alive && dir) setSaveDir(dir)
     })
@@ -465,6 +485,7 @@ export function SettingsModal({
       })
       .catch(() => undefined)
     return () => {
+      offUnit?.()
       alive = false
     }
   }, [])
@@ -522,6 +543,12 @@ export function SettingsModal({
     void window.aiOffice.setTheme(next)
     if (next === 'system') document.documentElement.removeAttribute('data-theme')
     else document.documentElement.setAttribute('data-theme', next)
+  }
+
+  const applyMeasurementUnit = (next: MeasurementUnit | null) => {
+    void window.aiOffice
+      .setMeasurementUnit?.(next)
+      .catch(() => undefined)
   }
 
   const applyDocumentTheme = (next: DocTheme) => {
@@ -709,6 +736,24 @@ export function SettingsModal({
                       label: t(opt.labelKey),
                     }))}
                     onPick={(v) => applyDocumentTheme(v as DocTheme)}
+                  />
+                </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-label">{t('setMeasureUnits')}</div>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={unitState?.explicit ? unitState.unit : 'auto'}
+                    ariaLabel={t('setMeasureUnits')}
+                    options={[
+                      { value: 'auto', label: t('setUnitAuto') },
+                      ...MEASUREMENT_UNITS.map((unit) => ({
+                        value: unit,
+                        label: t(UNIT_LABEL_KEYS[unit]),
+                      })),
+                    ]}
+                    onPick={(v) => applyMeasurementUnit(isMeasurementUnit(v) ? v : null)}
                   />
                 </div>
                 <div className="set-field">

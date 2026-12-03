@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const hu = {
+  setMeasureUnits: 'Mértékek megjelenítése:',
+  setUnitAuto: 'Automatikus (régió szerint)',
+  setUnitIn: 'Hüvelyk',
+  setUnitCm: 'Centiméter',
+  setUnitMm: 'Milliméter',
+  setUnitPt: 'Pont',
+  setUnitPi: 'Pica',
   setExcludedFolders: 'Kizárt mappák',
   setExcludedFoldersDesc:
     'E mappák fájljai nem kerülnek a legutóbbiakba, a keresésbe és a munkamenet-helyreállításba.',

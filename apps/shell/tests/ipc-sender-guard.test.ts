@@ -101,6 +101,7 @@ const FAMILIES: ReadonlyArray<[family: string, channel: string, policy: IpcSende
   ['home:* (settings setter)', 'home:set-theme', 'shell'],
   ['home:open-path', 'home:open-path', 'shell-or-editor'],
   ['app: ai panel prefs setter', 'app:set-ai-panel-prefs', 'shell-or-editor'],
+  ['app: measurement unit setter', 'app:set-measurement-unit', 'shell-or-editor'],
   ['comments', 'uniwork:comments:list', 'editor'],
   ['cloud-status', 'uniwork:cloud-status', 'editor'],
   ['ai-run', 'uniwork:ai-run', 'editor'],

@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const nl = {
+  setMeasureUnits: 'Maateenheid',
+  setUnitAuto: 'Automatisch (volgens regio)',
+  setUnitIn: 'Inches',
+  setUnitCm: 'Centimeters',
+  setUnitMm: 'Millimeters',
+  setUnitPt: 'Punten',
+  setUnitPi: "Pica's",
   setExcludedFolders: 'Uitgesloten mappen',
   setExcludedFoldersDesc:
     'Bestanden in deze mappen blijven buiten Recent, zoeken en sessieherstel.',

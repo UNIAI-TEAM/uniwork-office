@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const vi = {
+  setMeasureUnits: 'Đơn vị đo',
+  setUnitAuto: 'Tự động (theo khu vực)',
+  setUnitIn: 'Inch',
+  setUnitCm: 'Xentimét',
+  setUnitMm: 'Milimét',
+  setUnitPt: 'Điểm',
+  setUnitPi: 'Pica',
   setExcludedFolders: 'Thư mục loại trừ',
   setExcludedFoldersDesc:
     'Tệp trong các thư mục này không vào danh sách gần đây, tìm kiếm và khôi phục phiên.',

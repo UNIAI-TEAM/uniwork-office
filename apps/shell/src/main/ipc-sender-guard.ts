@@ -61,6 +61,7 @@ export function policyForChannel(channel: string): IpcSenderPolicy | null {
     channel === 'uniwork:ai-flag' ||
     channel === 'home:open-path' ||
     channel === 'app:set-ai-panel-prefs' ||
+    channel === 'app:set-measurement-unit' ||
     // the shell and the editor preloads both forward dropped files
     channel === 'app:open-dropped-files' ||
     channel === 'app:user-file-paths-seen'

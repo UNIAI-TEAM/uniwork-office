@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const he = {
+  setMeasureUnits: 'הצג מידות ביחידות',
+  setUnitAuto: 'אוטומטי (לפי אזור)',
+  setUnitIn: "אינצ'ים",
+  setUnitCm: 'סנטימטרים',
+  setUnitMm: 'מילימטרים',
+  setUnitPt: 'נקודות',
+  setUnitPi: 'פיקות',
   setExcludedFolders: 'תיקיות שהוחרגו',
   setExcludedFoldersDesc: 'קבצים בתיקיות אלה לא יופיעו באחרונים, בחיפוש ובשחזור ההפעלה.',
   setExcludedFoldersAdd: 'הוסף תיקייה…',

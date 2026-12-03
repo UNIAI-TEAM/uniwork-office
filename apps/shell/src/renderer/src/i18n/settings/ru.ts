@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const ru = {
+  setMeasureUnits: 'Единицы измерения',
+  setUnitAuto: 'Автоматически (по региону)',
+  setUnitIn: 'Дюймы',
+  setUnitCm: 'Сантиметры',
+  setUnitMm: 'Миллиметры',
+  setUnitPt: 'Пункты',
+  setUnitPi: 'Пики',
   setExcludedFolders: 'Исключённые папки',
   setExcludedFoldersDesc:
     'Файлы в этих папках не попадают в недавние, поиск и восстановление сеанса.',

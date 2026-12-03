@@ -1,3 +1,4 @@
+import type { MeasurementUnit, MeasurementUnitState } from '@genoffice/ui/measurement'
 import type { AiSettings, UniworkCloudStatus } from '@genoffice/ai-provider'
 import type {
   AskUniContext,
@@ -1420,6 +1421,11 @@ export interface HomeApi {
   getDocumentTheme(): Promise<DocTheme>
   /** switch + persist the document page theme; broadcasts 'app:document-theme-changed' to all web contents */
   setDocumentTheme(theme: DocTheme): Promise<void>
+  /** app-wide measurement unit (rulers and length fields in every editor); explicit = picked, not the region default */
+  getMeasurementUnit(): Promise<MeasurementUnitState>
+  onMeasurementUnitChanged(handler: (state: MeasurementUnitState) => void): () => void
+  /** persist the unit (null = follow the system region); broadcasts 'app:measurement-unit-changed' to all web contents */
+  setMeasurementUnit(unit: MeasurementUnit | null): Promise<MeasurementUnitState>
   /** AutoSave default applied by every editor window (persisted in userData/app-settings.json) */
   getAutoSaveDefault(): Promise<AutoSaveDefault>
   /** persist the AutoSave default; broadcasts 'app:auto-save-default-changed' to all web contents */

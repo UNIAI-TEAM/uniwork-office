@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const th = {
+  setMeasureUnits: 'แสดงหน่วยวัดเป็น',
+  setUnitAuto: 'อัตโนมัติ (ตามภูมิภาค)',
+  setUnitIn: 'นิ้ว',
+  setUnitCm: 'เซนติเมตร',
+  setUnitMm: 'มิลลิเมตร',
+  setUnitPt: 'พอยต์',
+  setUnitPi: 'ไพกา',
   setExcludedFolders: 'โฟลเดอร์ที่ยกเว้น',
   setExcludedFoldersDesc:
     'ไฟล์ในโฟลเดอร์เหล่านี้จะไม่อยู่ในรายการล่าสุด การค้นหา และการกู้คืนเซสชัน',

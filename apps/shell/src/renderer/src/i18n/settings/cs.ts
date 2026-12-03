@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const cs = {
+  setMeasureUnits: 'Zobrazovat míry v jednotkách',
+  setUnitAuto: 'Automaticky (podle oblasti)',
+  setUnitIn: 'Palce',
+  setUnitCm: 'Centimetry',
+  setUnitMm: 'Milimetry',
+  setUnitPt: 'Body',
+  setUnitPi: 'Piky',
   setExcludedFolders: 'Vyloučené složky',
   setExcludedFoldersDesc:
     'Soubory v těchto složkách se nezobrazují v nedávných, hledání ani v obnově relace.',

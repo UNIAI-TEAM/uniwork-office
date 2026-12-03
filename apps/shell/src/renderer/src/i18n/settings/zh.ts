@@ -1,5 +1,12 @@
 /** Settings modal + sidebar dock (AI credits) strings; zh defines the key set for every sibling shard */
 export const zh = {
+  setMeasureUnits: '度量单位',
+  setUnitAuto: '自动（跟随地区）',
+  setUnitIn: '英寸',
+  setUnitCm: '厘米',
+  setUnitMm: '毫米',
+  setUnitPt: '磅',
+  setUnitPi: '派卡',
   setExcludedFolders: '排除的文件夹',
   setExcludedFoldersDesc: '这些文件夹下的文件不会进入最近列表、搜索和会话恢复。',
   setExcludedFoldersAdd: '添加文件夹…',

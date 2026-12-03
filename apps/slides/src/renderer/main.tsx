@@ -23,6 +23,7 @@ import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-dock-narrow.css'
 import { isWeb } from './capabilities'
 import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { connectMeasurementUnit } from './measurement-unit'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 
 installScreenTips()
@@ -70,6 +71,12 @@ async function bootstrap(): Promise<void> {
   if (mode !== 'audience') {
     applyTheme(theme)
     window.slidesApi?.onThemeChanged(applyTheme)
+    const api = window.slidesApi
+    if (api?.getMeasurementUnit && api.onMeasurementUnitChanged)
+      connectMeasurementUnit({
+        get: api.getMeasurementUnit,
+        onChanged: api.onMeasurementUnitChanged,
+      })
     await window.slidesApi
       ?.getAiPanelPrefs?.()
       .then(applyAiPanelPrefs)

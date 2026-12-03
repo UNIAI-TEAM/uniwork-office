@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const ko = {
+  setMeasureUnits: '측정 단위',
+  setUnitAuto: '자동 (지역 따름)',
+  setUnitIn: '인치',
+  setUnitCm: '센티미터',
+  setUnitMm: '밀리미터',
+  setUnitPt: '포인트',
+  setUnitPi: '파이카',
   setExcludedFolders: '제외된 폴더',
   setExcludedFoldersDesc: '이 폴더 안의 파일은 최근 목록, 검색, 세션 복원에서 제외됩니다.',
   setExcludedFoldersAdd: '폴더 추가…',

@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const id = {
+  setMeasureUnits: 'Tampilkan pengukuran dalam satuan',
+  setUnitAuto: 'Otomatis (mengikuti wilayah)',
+  setUnitIn: 'Inci',
+  setUnitCm: 'Sentimeter',
+  setUnitMm: 'Milimeter',
+  setUnitPt: 'Poin',
+  setUnitPi: 'Pika',
   setExcludedFolders: 'Folder yang dikecualikan',
   setExcludedFoldersDesc:
     'Berkas di folder ini tidak masuk daftar terbaru, pencarian, dan pemulihan sesi.',

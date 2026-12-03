@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const hi = {
+  setMeasureUnits: 'माप की इकाई',
+  setUnitAuto: 'स्वचालित (क्षेत्र के अनुसार)',
+  setUnitIn: 'इंच',
+  setUnitCm: 'सेंटीमीटर',
+  setUnitMm: 'मिलीमीटर',
+  setUnitPt: 'पॉइंट',
+  setUnitPi: 'पाइका',
   setExcludedFolders: 'बहिष्कृत फ़ोल्डर',
   setExcludedFoldersDesc:
     'इन फ़ोल्डर की फ़ाइलें हाल की सूची, खोज और सत्र पुनर्स्थापना में नहीं आतीं।',

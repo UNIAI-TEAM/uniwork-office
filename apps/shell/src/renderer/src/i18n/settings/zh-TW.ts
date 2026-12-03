@@ -1,6 +1,13 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  setMeasureUnits: '度量單位',
+  setUnitAuto: '自動（依地區）',
+  setUnitIn: '英吋',
+  setUnitCm: '公分',
+  setUnitMm: '公釐',
+  setUnitPt: '點',
+  setUnitPi: 'Pica',
   setExcludedFolders: '排除的資料夾',
   setExcludedFoldersDesc: '這些資料夾下的檔案不會進入最近清單、搜尋與工作階段還原。',
   setExcludedFoldersAdd: '新增資料夾…',
