@@ -1076,4 +1076,7 @@ export const th = {
   ribbonDocDefaultDone: 'เอกสารเปล่าใหม่จะเริ่มต้นด้วยการตั้งค่าหน้ากระดาษนี้',
   ribbonSetAsDefault: 'ตั้งเป็นค่าเริ่มต้น',
   ribbonSetAsDefaultDone: 'เอกสารเปล่าใหม่จะเริ่มด้วยธีม ชุดสไตล์ และระยะห่างย่อหน้านี้',
+  ribbonCombineDocuments: 'รวมเอกสาร…',
+  ribbonThemeBrowse: 'เรียกดูธีม…',
+  ribbonThemeSave: 'บันทึกธีมปัจจุบัน…',
 } satisfies Record<keyof typeof zh, string>

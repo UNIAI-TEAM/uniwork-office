@@ -1,3 +1,4 @@
+import type { ThemeFileTheme } from '@genoffice/docx-engine'
 import { pictureReplacement } from '../editor/picture-bytes'
 import { imageSizeOf } from '../editor/persistable-image'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -349,6 +350,9 @@ interface RibbonProps {
   themeColors: ThemeColors | null
   onThemeColors: (colors: ThemeColors) => void
   onDesignDefault: () => void
+  onThemePick?: (theme: ThemeFileTheme) => void
+  onThemeSave?: () => void
+  onThemeNotice?: (message: string) => void
   onPageDefault: (section: SectionSettings, mirror: boolean) => void
   /** Draw → pen / highlighter / eraser */
   inkTool: InkTool
@@ -444,6 +448,7 @@ interface RibbonProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  onCombine?: () => void
   /** Mailings: the data source the user picked, null when there is none yet */
   mergeSource: MergeDataSource | null
   /** Mailings: open the file dialog and read the recipient list */
@@ -819,6 +824,9 @@ function RibbonInner({
   onThemeFonts,
   onThemeColors,
   onDesignDefault,
+  onThemePick,
+  onThemeSave,
+  onThemeNotice,
   onPageDefault,
   inkTool,
   onInkTool,
@@ -900,6 +908,7 @@ function RibbonInner({
   protectActive,
   onProtectDoc,
   onCompare,
+  onCombine,
   filePath,
   viewMode,
   onViewMode,
@@ -4829,6 +4838,9 @@ function RibbonInner({
             onThemeFonts={onThemeFonts}
             onThemeColors={onThemeColors}
             onDesignDefault={onDesignDefault}
+            onThemePick={onThemePick}
+            onThemeSave={onThemeSave}
+            onNotice={onThemeNotice}
           />
         ) : tab === 'layout' ? (
           <LayoutTab
@@ -4911,6 +4923,7 @@ function RibbonInner({
             protectActive={protectActive}
             onProtectDoc={onProtectDoc}
             onCompare={onCompare}
+            onCombine={onCombine}
           />
         ) : (
           <ViewTab

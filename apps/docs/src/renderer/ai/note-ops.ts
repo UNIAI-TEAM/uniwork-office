@@ -1,3 +1,4 @@
+import { assignNoteNumbers, noteNumbering, type NoteSection } from '../note-format'
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
@@ -168,14 +169,50 @@ export function noteInsertPos(
 }
 
 /** Rewrite every reference mark of `kind` in `tr` to its 1-based document-order number. */
-export function renumber(tr: Transaction, kind: NoteKind): void {
-  let num = 0
-  tr.doc.descendants((node, pos) => {
-    if (node.type.name !== 'docNoteRef' || node.attrs.kind !== kind) return true
-    num++
-    if (node.attrs.num !== num) tr.setNodeMarkup(pos, undefined, { ...node.attrs, num })
-    return false
+/** Saved section boundaries also own newly inserted note references. */
+export function noteBlockSections(doc: PmNode, sections: readonly NoteSection[]): number[] {
+  const out: number[] = []
+  let current = 0
+  doc.forEach((block) => {
+    const index = block.attrs.docxIndex
+    if (typeof index === 'number') {
+      const found = sections.findIndex((s) => index <= s.lastBlockIndex)
+      if (found >= 0) current = found
+    }
+    out.push(current)
+    if (
+      block.attrs.sectPrXml ||
+      (typeof index === 'number' &&
+        sections[current]?.lastBlockIndex === index &&
+        !sections[current]?.pendingBreak)
+    )
+      current = Math.min(current + 1, Math.max(0, sections.length - 1))
   })
+  return out
+}
+
+export function renumber(tr: Transaction, kind: NoteKind): void {
+  const { sections, of, pageOf } = noteNumbering(kind)
+  const sectionOf = noteBlockSections(tr.doc, sections)
+  const marks: Array<{ pos: number; node: PmNode; id: string; section: number }> = []
+  tr.doc.forEach((block, offset, index) => {
+    const section = sectionOf[index] ?? 0
+    block.descendants((node, pos) => {
+      if (node.type.name !== 'docNoteRef' || node.attrs.kind !== kind) return true
+      if (node.attrs.mark == null)
+        marks.push({ pos: offset + 1 + pos, node, id: String(node.attrs.id), section })
+      return false
+    })
+  })
+  const shown = assignNoteNumbers(
+    marks.map(({ id, section }) => ({ id, section, page: pageOf(id) })),
+    of,
+  )
+  for (const { pos, node, id } of marks) {
+    const mark = shown.get(id)!
+    if (node.attrs.num !== mark.num || node.attrs.fmt !== mark.fmt)
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...mark })
+  }
 }
 
 /** insert the reference mark and renumber the marks of that kind in document order */

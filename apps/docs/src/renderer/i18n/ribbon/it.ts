@@ -1101,4 +1101,7 @@ export const it = {
   ribbonSetAsDefault: 'Imposta come predefinito',
   ribbonSetAsDefaultDone:
     'I nuovi documenti vuoti inizieranno con questo tema, questo set di stili e questa spaziatura paragrafo',
+  ribbonCombineDocuments: 'Combina documenti…',
+  ribbonThemeBrowse: 'Cerca temi…',
+  ribbonThemeSave: 'Salva tema corrente…',
 } satisfies Record<keyof typeof zh, string>

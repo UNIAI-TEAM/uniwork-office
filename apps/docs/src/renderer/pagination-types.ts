@@ -1,3 +1,4 @@
+import type { NoteColumns } from './note-columns'
 // Records shared by the pagination modules: measured blocks, page slices,
 // section geometry and the patch outputs of a slicing pass.
 import type {
@@ -184,7 +185,7 @@ export interface BlockBox {
   /** per-reference reservations at their marker offsets (same in-block space
    *  as lineBoxes): a split paragraph charges each note on the page holding
    *  its reference line. Absent = the whole reservation rides the last line. */
-  noteBands?: Array<{ offset: number; height: number }>
+  noteBands?: NoteBand[]
   /** break-only paragraph (page-break field, no other content): single line's height, drives absorb-vs-blank-page placement */
   breakOnlyLineH?: number
   /** ink height of the block's sole line when it exceeds the column capacity
@@ -521,6 +522,25 @@ export interface SliceOutputs {
   lineRequests?: Set<BlockBox>
   /** the slicing before parity blanks were inserted (what a resumed pass builds on) */
   preParity?: PageSlice[]
+  /**
+   * input: height a column gives up to its page's footnote area beyond the notes
+   * charged in the column itself, by page start and column (noteReserveKey). Set
+   * on pages of text columns under a footnote area in columns (pagination-note-columns).
+   */
+  noteReserve?: Map<number, number>
+  /**
+   * input: called as a page opens at `y` of the flow, in front of `block` (the
+   * block being placed; `first`: the run's first page). Footnote areas in columns
+   * charge the notes after it as continuing this page. `shiftPx`: what the notes the
+   * page opens with cost beyond what their lines already carry; `withNotes`: it
+   * opens with notes, so it has a separator whatever their lines carry.
+   */
+  notePage?: (
+    block: BlockBox | undefined,
+    y: number,
+    section: number,
+    first: boolean,
+  ) => { shiftPx: number; withNotes: boolean }
 }
 
 export interface ColWrapTable {
@@ -659,7 +679,21 @@ export interface FloatBox {
 }
 
 /** Page-bottom footnote entry (number/text/estimated height): shared by canvas page gaps and the pagination preview */
+/** one footnote reference's reservation inside its block */
+export interface NoteBand {
+  offset: number
+  /** px charged with the reference's line: the note's own height, or what it adds
+   *  to a footnote area laid out in columns (pagination-note-columns) */
+  height: number
+  /** the note's line boxes, on pages whose footnote area can have columns */
+  lines?: readonly number[]
+  /** table blocks: the row holding the reference */
+  row?: number
+}
+
 export interface PageNoteItem {
+  cols?: NoteColumns
+  fmt?: string
   no: number
   id: string
   text: string
@@ -731,7 +765,7 @@ export interface BlockMeta {
   footnoteExtraPx?: number
   /** per-reference reservation heights in run order (matched to the block's
    *  marker elements so a split paragraph charges each note at its line) */
-  footnoteBands?: Array<{ heightPx: number }>
+  footnoteBands?: Array<{ heightPx: number; lines?: readonly number[] }>
 }
 
 export type BlockMetaOf = (docxIndex: number) => BlockMeta | undefined

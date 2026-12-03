@@ -1084,4 +1084,7 @@ export const vi = {
   ribbonDocDefaultDone: 'Tài liệu trống mới sẽ bắt đầu với thiết lập trang này',
   ribbonSetAsDefault: 'Đặt làm Mặc định',
   ribbonSetAsDefaultDone: 'Tài liệu trống mới sẽ bắt đầu với chủ đề, bộ kiểu và giãn cách đoạn này',
+  ribbonCombineDocuments: 'Kết hợp Tài liệu…',
+  ribbonThemeBrowse: 'Duyệt tìm chủ đề…',
+  ribbonThemeSave: 'Lưu chủ đề hiện tại…',
 } satisfies Record<keyof typeof zh, string>

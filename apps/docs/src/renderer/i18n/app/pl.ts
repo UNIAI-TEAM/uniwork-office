@@ -773,4 +773,13 @@ export const pl = {
   appStyleDeleteConfirm: 'Usunąć styl „{name}”? Tekst, który go używa, wróci do stylu domyślnego.',
   appStyleDeleted: 'Usunięto styl „{name}”; zniknie z dokumentu przy zapisie',
   appStyleSetSaved: 'Zestaw stylów „{name}” zapisano na tym komputerze',
+  appCombineDone:
+    'Połączono z {name}: wstawienia: {ins}, usunięcia: {del}, zmiany formatowania: {fmt}, oznaczone jako zmiany autora {author}.',
+  appCombineFailed: 'Łączenie nie powiodło się: {error}',
+  appCombineSame: '{name} ma ten sam tekst co ten dokument; nie ma czego łączyć.',
+  appCombineSkipped: 'Różniące się tabele lub obiekty pozostawione bez zmian: {n}.',
+  appCombineUnrelated:
+    '{name} nie ma żadnego wspólnego akapitu z tym dokumentem; niczego nie połączono.',
+  appThemeFileNoTheme: '{name} nie zawiera motywu',
+  appThemeSaved: 'Zapisano motyw „{name}”',
 } satisfies Record<keyof typeof zh, string>

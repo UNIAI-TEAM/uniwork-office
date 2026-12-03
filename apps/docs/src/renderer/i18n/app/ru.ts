@@ -773,4 +773,12 @@ export const ru = {
     'Удалить стиль «{name}»? Текст с этим стилем вернётся к стилю по умолчанию.',
   appStyleDeleted: 'Стиль «{name}» удалён; будет убран из документа при сохранении',
   appStyleSetSaved: 'Набор стилей «{name}» сохранён на этом компьютере',
+  appCombineDone:
+    'Объединено с {name}: вставок — {ins}, удалений — {del}, изменений формата — {fmt}, отмечены как исправления автора {author}.',
+  appCombineFailed: 'Не удалось объединить: {error}',
+  appCombineSame: 'Текст {name} совпадает с этим документом; объединять нечего.',
+  appCombineSkipped: 'Различающиеся таблицы или объекты, оставленные без изменений: {n}.',
+  appCombineUnrelated: 'В {name} нет общих абзацев с этим документом; объединение не выполнено.',
+  appThemeFileNoTheme: 'В файле {name} нет темы',
+  appThemeSaved: 'Тема «{name}» сохранена',
 } satisfies Record<keyof typeof zh, string>

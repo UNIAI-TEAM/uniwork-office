@@ -762,4 +762,12 @@ export const vi = {
   appStyleDeleteConfirm: 'Xóa kiểu “{name}”? Văn bản dùng kiểu này sẽ trở về kiểu mặc định.',
   appStyleDeleted: 'Đã xóa kiểu “{name}”; sẽ được gỡ khỏi tài liệu khi lưu',
   appStyleSetSaved: 'Đã lưu bộ kiểu "{name}" trên máy tính này',
+  appCombineDone:
+    'Đã kết hợp với {name}: {ins} chỗ chèn, {del} chỗ xóa, {fmt} thay đổi định dạng, được đánh dấu là thay đổi của {author}.',
+  appCombineFailed: 'Kết hợp thất bại: {error}',
+  appCombineSame: '{name} có cùng văn bản với tài liệu này; không có gì để kết hợp.',
+  appCombineSkipped: 'Bảng hoặc đối tượng khác nhau được giữ nguyên: {n}.',
+  appCombineUnrelated: '{name} không có đoạn nào chung với tài liệu này; không kết hợp gì.',
+  appThemeFileNoTheme: '{name} không có chủ đề',
+  appThemeSaved: 'Đã lưu chủ đề "{name}"',
 } satisfies Record<keyof typeof zh, string>

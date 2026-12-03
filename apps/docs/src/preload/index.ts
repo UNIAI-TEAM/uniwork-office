@@ -99,6 +99,10 @@ const api: DesktopApi = {
   },
   respondToZotero: (response) => ipcRenderer.send('zotero:response', response),
   openDocx: () => ipcRenderer.invoke('docs:open'),
+  pickWordImport: (kind: 'combine' | 'theme') => ipcRenderer.invoke('docs:pick-word-import', kind),
+  listThemes: () => ipcRenderer.invoke('docs:list-themes'),
+  saveTheme: (name: string, xml: string, sourcePath: string | null) =>
+    ipcRenderer.invoke('docs:save-theme', name, xml, sourcePath),
   listTemplates: () => ipcRenderer.invoke('docs:list-templates'),
   openTemplate: (name?: string) => ipcRenderer.invoke('docs:open-template', name),
   openTemplateDecrypt: (password: string) =>

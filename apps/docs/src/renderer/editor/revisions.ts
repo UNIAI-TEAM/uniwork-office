@@ -154,11 +154,17 @@ export const PARAGRAPH_FORMAT_FIELDS = [
   'dropCap',
   'bidi',
 ] as const
+const PARAGRAPH_FLOW_FIELDS = [
+  'keepNext',
+  'keepLines',
+  'widowControl',
+  'contextualSpacing',
+] as const
 const PARAGRAPH_STRUCTURE_FIELDS = ['styleId', 'level', 'kind', 'numId', 'ilvl'] as const
 const xmlAttr = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
-interface ParagraphSnapshot {
+export interface ParagraphSnapshot {
   type: string
   format: Record<string, unknown>
   styleId: unknown
@@ -168,19 +174,26 @@ interface ParagraphSnapshot {
   ilvl: unknown
 }
 
-function paragraphSnapshot(node: PmNode): ParagraphSnapshot {
+export function paragraphSnapshotOf(
+  type: string,
+  attrs: Record<string, unknown>,
+): ParagraphSnapshot {
   const format: Record<string, unknown> = {}
-  for (const field of PARAGRAPH_FORMAT_FIELDS) format[field] = node.attrs[field] ?? null
+  for (const field of [...PARAGRAPH_FORMAT_FIELDS, ...PARAGRAPH_FLOW_FIELDS])
+    format[field] = attrs[field] ?? null
   return {
-    type: node.type.name,
+    type,
     format,
-    styleId: node.attrs.styleId ?? null,
-    level: node.attrs.level ?? null,
-    kind: node.attrs.kind ?? null,
-    numId: node.attrs.numId ?? null,
-    ilvl: node.attrs.ilvl ?? null,
+    styleId: attrs.styleId ?? null,
+    level: attrs.level ?? null,
+    kind: attrs.kind ?? null,
+    numId: attrs.numId ?? null,
+    ilvl: attrs.ilvl ?? null,
   }
 }
+
+const paragraphSnapshot = (node: PmNode): ParagraphSnapshot =>
+  paragraphSnapshotOf(node.type.name, node.attrs)
 
 function paragraphPropertiesChanged(before: PmNode, after: PmNode): boolean {
   if (before.type !== after.type) return true
@@ -189,20 +202,27 @@ function paragraphPropertiesChanged(before: PmNode, after: PmNode): boolean {
   )
 }
 
-function formatSnapshot(node: PmNode): Record<string, unknown> {
-  const textStyle = node.marks.find((m) => m.type.name === 'docTextStyle')
+type AnyMark = { type: string | { name: string }; attrs?: Record<string, unknown> | null }
+
+/** what a run-format change records of a piece of text, from its marks (a node's or its JSON's) */
+export function runFormatSnapshotOf(marks: readonly AnyMark[]): Record<string, unknown> {
+  const named = (name: string) =>
+    marks.find((m) => (typeof m.type === 'string' ? m.type : m.type.name) === name)
+  const textStyle = named('docTextStyle')
   const snapshot: Record<string, unknown> = {
-    bold: node.marks.some((m) => m.type.name === 'bold'),
-    italic: node.marks.some((m) => m.type.name === 'italic'),
-    underline: node.marks.some((m) => m.type.name === 'underline'),
-    strike: node.marks.some((m) => m.type.name === 'strike'),
+    bold: !!named('bold'),
+    italic: !!named('italic'),
+    underline: !!named('underline'),
+    strike: !!named('strike'),
   }
   for (const field of TEXT_STYLE_FIELDS) {
-    const value = textStyle?.attrs[field]
+    const value = textStyle?.attrs?.[field]
     if (value !== null && value !== undefined) snapshot[field] = value
   }
   return snapshot
 }
+
+const formatSnapshot = (node: PmNode): Record<string, unknown> => runFormatSnapshotOf(node.marks)
 
 /**
  * docTextStyle attrs for text whose format revision is rejected: every attr
@@ -542,7 +562,12 @@ const PROP_CHANGE_ATTR: Partial<Record<RevisionRange['kind'], string>> = {
  * properties, before trPrChange). w:id stays empty: the save mints it from the
  * package-wide revision counter, as it does for run-level ins/del.
  */
-function withRowRecord(raw: unknown, kind: 'ins' | 'del', author: string, date: string): string {
+export function withRowRecord(
+  raw: unknown,
+  kind: 'ins' | 'del',
+  author: string,
+  date: string,
+): string {
   const record = `<w:${kind} w:id="" w:author="${xmlAttr(author)}" w:date="${date}"/>`
   const base =
     typeof raw === 'string' && /^<w:trPr(?:\s[^>]*)?>[\s\S]*<\/w:trPr>$/.test(raw)
@@ -771,6 +796,9 @@ export function applyRevisions(
           ) as Record<string, unknown>
           const restore: Record<string, unknown> = {}
           for (const field of PARAGRAPH_FORMAT_FIELDS) restore[field] = oldFormat[field] ?? null
+          const fromFile = oldFormat === old
+          for (const field of PARAGRAPH_FLOW_FIELDS)
+            if (fromFile || field in oldFormat) restore[field] = oldFormat[field] ?? null
           const hasStructureSnapshot = typeof old.type === 'string'
           if (hasStructureSnapshot) {
             for (const field of PARAGRAPH_STRUCTURE_FIELDS) restore[field] = old[field] ?? null
@@ -887,7 +915,7 @@ export function applyRevisions(
         // accepting a deleted row / rejecting an inserted row = remove the whole row; if it is the only row, remove the whole table
         const $pos = tr.doc.resolve(from)
         if ($pos.parent.childCount <= 1) tr.delete($pos.before(), $pos.after())
-        else tr.delete(from, to)
+        else if (!removeRowAmongMerges(tr, $pos.before(), $pos.index())) tr.delete(from, to)
       } else if (removeNode) {
         const cellPos = from
         const cell = node
@@ -897,12 +925,21 @@ export function applyRevisions(
         const table = $cell.node($cell.depth - 1)
         const map = TableMap.get(table)
         const rect = map.findCell(cellPos - tablePos - 1)
+        const shift = (cell.attrs.cellRevision as { shift?: string }).shift
         const wholeColumn =
+          !shift &&
           map.width > 1 &&
           rect.right - rect.left === 1 &&
-          Array.from({ length: map.height }, (_, row) =>
-            table.nodeAt(map.map[row * map.width + rect.left]!),
-          ).every((c) => (c?.attrs.cellRevision as { kind?: string } | null)?.kind === revKind)
+          Array.from({ length: map.height }, (_, row) => row).every(
+            (row) =>
+              // a cell of a row that is itself inserted or deleted goes or stays with that row
+              (table.child(row).attrs.rowRevision as { kind?: string } | null)?.kind === revKind ||
+              (
+                table.nodeAt(map.map[row * map.width + rect.left]!)?.attrs.cellRevision as {
+                  kind?: string
+                } | null
+              )?.kind === revKind,
+          )
         if (wholeColumn) {
           const widths = columnWidthsPx(table, map)
           const pct = pctOf(table, map, widths)
@@ -2093,3 +2130,38 @@ export const TrackChangesExtension = Extension.create<object, TrackChangesStorag
     ]
   },
 })
+
+function removeRowAmongMerges(tr: Transaction, tablePos: number, row: number): boolean {
+  const table = tr.doc.nodeAt(tablePos)!
+  const map = TableMap.get(table)
+  if (row >= map.height) return false
+  const crossed = Array.from({ length: map.width }, (_, col) => {
+    const rect = map.findCell(map.map[row * map.width + col]!)
+    return rect.bottom - rect.top > 1
+  }).some(Boolean)
+  if (!crossed) return false
+  const tableStart = tablePos + 1
+  let rowPos = tableStart
+  for (let i = 0; i < row; i++) rowPos += table.child(i).nodeSize
+  const mapFrom = tr.mapping.maps.length
+  tr.delete(rowPos, rowPos + table.child(row).nodeSize)
+  const seen = new Set<number>()
+  for (let col = 0; col < map.width; col++) {
+    const index = row * map.width + col
+    const offset = map.map[index]!
+    if (seen.has(offset)) continue
+    seen.add(offset)
+    const cell = table.nodeAt(offset)!
+    const rowspan = (cell.attrs.rowspan as number) - 1
+    if (row > 0 && offset === map.map[index - map.width]) {
+      // an attribute step: positions other pending changes hold on the cell stay as they are
+      tr.setNodeAttribute(tr.mapping.slice(mapFrom).map(tableStart + offset), 'rowspan', rowspan)
+    } else if (row + 1 < map.height && offset === map.map[index + map.width]) {
+      // what the row held goes with it: the rows below keep the merged cell, empty
+      const rest = cell.type.createAndFill({ ...cell.attrs, rowspan })
+      const at = tableStart + map.positionAt(row + 1, col, table)
+      if (rest) tr.insert(tr.mapping.slice(mapFrom).map(at), rest)
+    }
+  }
+  return true
+}

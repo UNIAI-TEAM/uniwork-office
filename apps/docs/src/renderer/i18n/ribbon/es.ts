@@ -1101,4 +1101,7 @@ export const es = {
   ribbonSetAsDefault: 'Establecer como predeterminado',
   ribbonSetAsDefaultDone:
     'Los nuevos documentos en blanco empezarán con este tema, conjunto de estilos y espaciado entre párrafos',
+  ribbonCombineDocuments: 'Combinar documentos…',
+  ribbonThemeBrowse: 'Buscar temas…',
+  ribbonThemeSave: 'Guardar tema actual…',
 } satisfies Record<keyof typeof zh, string>

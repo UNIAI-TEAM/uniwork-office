@@ -770,4 +770,13 @@ export const pt = {
   appStyleDeleteConfirm: 'Excluir o estilo “{name}”? O texto que o usa volta ao estilo padrão.',
   appStyleDeleted: 'Estilo “{name}” excluído; removido do documento ao salvar',
   appStyleSetSaved: 'Conjunto de estilos "{name}" guardado neste computador',
+  appCombineDone:
+    'Combinado com {name}: {ins} inserções, {del} exclusões, {fmt} alterações de formatação, marcadas como alterações de {author}.',
+  appCombineFailed: 'Falha ao combinar: {error}',
+  appCombineSame: '{name} tem o mesmo texto que este documento; nada a combinar.',
+  appCombineSkipped: 'Tabelas ou objetos diferentes que foram deixados como estão: {n}.',
+  appCombineUnrelated:
+    '{name} não tem nenhum parágrafo em comum com este documento; nada foi combinado.',
+  appThemeFileNoTheme: '{name} não contém um tema',
+  appThemeSaved: 'Tema "{name}" salvo',
 } satisfies Record<keyof typeof zh, string>

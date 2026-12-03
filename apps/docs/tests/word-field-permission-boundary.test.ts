@@ -28,7 +28,7 @@ const paragraph = (text: string, open: boolean) => ({
 })
 
 describe('Word field evaluation keeps the existing permission boundary', () => {
-  it('updates an allowed everyone region, but rejects a mixed open/closed transaction', () => {
+  it('updates permitted fields independently in both UI and operation consumers', () => {
     const allowed = make({ type: 'doc', content: [paragraph('Old date', true)] })
     setPermRegionsEnabled(allowed, true)
     expect(updateInlineFields(allowed, () => 'Today')).toBe(1)
@@ -38,13 +38,14 @@ describe('Word field evaluation keeps the existing permission boundary', () => {
       content: [paragraph('Open date', true), paragraph('Closed date', false)],
     })
     setPermRegionsEnabled(mixed, true)
-    const before = mixed.state.doc
-    expect(updateInlineFields(mixed, () => 'Today')).toBe(0)
-    expect(mixed.state.doc).toBe(before)
+    expect(updateInlineFields(mixed, () => 'Today')).toBe(1)
+    expect(mixed.state.doc.textContent).toBe('TodayClosed date')
+    const closed = mixed.state.doc.lastChild
     const outcome = executeOps(mixed, [{ op: 'updateFields', scope: 'DATE' }], { source: 'ui' })
     expect(outcome.ok).toBe(true)
-    // Planning a field update does not bypass the transaction filter.
-    expect(mixed.state.doc).toBe(before)
+    // Closed content stays byte-identical while the open field refreshes.
+    expect(mixed.state.doc.lastChild).toBe(closed)
+    expect(outcome.results[0].skippedProtected).toBe(1)
     mixed.setEditable(false)
     expect(updateInlineFields(mixed, () => 'Tomorrow')).toBe(0)
   })

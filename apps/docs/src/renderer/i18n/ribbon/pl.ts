@@ -1094,4 +1094,7 @@ export const pl = {
   ribbonSetAsDefault: 'Ustaw jako domyślne',
   ribbonSetAsDefaultDone:
     'Nowe puste dokumenty będą zaczynać się od tego motywu, zestawu stylów i odstępów między akapitami',
+  ribbonCombineDocuments: 'Połącz dokumenty…',
+  ribbonThemeBrowse: 'Przeglądaj w poszukiwaniu motywów…',
+  ribbonThemeSave: 'Zapisz bieżący motyw…',
 } satisfies Record<keyof typeof zh, string>

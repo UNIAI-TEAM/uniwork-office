@@ -752,4 +752,12 @@ export const ar = {
   appStyleDeleteConfirm: 'هل تريد حذف النمط “{name}”؟ سيعود النص الذي يستخدمه إلى النمط الافتراضي.',
   appStyleDeleted: 'تم حذف النمط “{name}”؛ ستتم إزالته من المستند عند الحفظ',
   appStyleSetSaved: 'تم حفظ مجموعة الأنماط "{name}" على هذا الكمبيوتر',
+  appCombineDone:
+    'تم الدمج مع {name}: {ins} إدراج، {del} حذف، {fmt} تغيير تنسيق، وُضعت كتغييرات باسم {author}.',
+  appCombineFailed: 'فشل الدمج: {error}',
+  appCombineSame: 'يحتوي {name} على النص نفسه الموجود في هذا المستند؛ لا شيء للدمج.',
+  appCombineSkipped: 'جداول أو كائنات مختلفة تُركت كما هي: {n}.',
+  appCombineUnrelated: 'لا يشترك {name} مع هذا المستند في أي فقرة؛ لم يُدمج شيء.',
+  appThemeFileNoTheme: 'لا يحتوي {name} على نسق',
+  appThemeSaved: 'تم حفظ النسق "{name}"',
 } satisfies Record<keyof typeof zh, string>

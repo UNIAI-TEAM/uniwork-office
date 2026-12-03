@@ -74,18 +74,27 @@ interface Unit {
   textual: boolean
 }
 
-type Aligned =
-  | { kind: 'pair'; left: Unit; right: Unit }
-  | { kind: 'removed'; left: Unit }
-  | { kind: 'added'; right: Unit }
+type Aligned<U = Unit> =
+  { kind: 'pair'; left: U; right: U } | { kind: 'removed'; left: U } | { kind: 'added'; right: U }
 
 /** a piece of the compared paragraph: text kept, deleted or inserted */
 interface Chunk {
+  carry?: boolean
   kind: 'keep' | 'del' | 'ins'
   /** char range in the original text */
   left?: [number, number]
   /** char range in the revised text */
   right?: [number, number]
+}
+
+export type TrackedState = '' | 'del' | 'ins'
+
+/** the tracked-change state of every character of each side */
+export interface TrackedFlags {
+  left: readonly TrackedState[]
+  right: readonly TrackedState[]
+  /** the side whose changes the other takes on where both have the text; default the original */
+  carryFrom?: 'left' | 'right'
 }
 
 interface Token {
@@ -250,12 +259,12 @@ function contentSignature(block: Block): string {
  * so an edited paragraph reads as an edit and a paragraph that really was
  * deleted stays a deletion.
  */
-function alignUnits(left: Unit[], right: Unit[], rules: Rules): Aligned[] {
+function alignUnits<U extends { text: string }>(left: U[], right: U[], rules: Rules): Aligned<U>[] {
   const anchors = anchorPairs(
     left.map((u) => comparableText(u.text, rules)),
     right.map((u) => comparableText(u.text, rules)),
   )
-  const out: Aligned[] = []
+  const out: Aligned<U>[] = []
   let li = 0
   let ri = 0
   for (const [l, r] of anchors) {
@@ -348,7 +357,7 @@ function comparableText(text: string, rules: Rules): string {
 }
 
 /** the paragraphs between two anchors: pair the ones that resemble each other */
-function pairRegion(left: Unit[], right: Unit[], rules: Rules): Aligned[] {
+function pairRegion<U extends { text: string }>(left: U[], right: U[], rules: Rules): Aligned<U>[] {
   if (!left.length) return right.map((u) => ({ kind: 'added' as const, right: u }))
   if (!right.length) return left.map((u) => ({ kind: 'removed' as const, left: u }))
   const n = left.length
@@ -391,7 +400,7 @@ function pairRegion(left: Unit[], right: Unit[], rules: Rules): Aligned[] {
   }
   let i = n
   let j = m
-  const region: Aligned[] = []
+  const region: Aligned<U>[] = []
   while (i > 0 || j > 0) {
     const from = i > 0 && j > 0 ? paired[i * w + j]! : -1
     if (from === -3) {
@@ -477,32 +486,13 @@ function paragraphChunks(
   rightRuns: Run[],
   granularity: CompareGranularity,
   rules: Rules,
+  tracked?: TrackedFlags,
 ): Chunk[] {
   const leftText = leftRuns.map((r) => r.text).join('')
   const rightText = rightRuns.map((r) => r.text).join('')
-  const leftTokens = tokenize(leftText, granularity)
-  const rightTokens = tokenize(rightText, granularity)
-  const id = tokenIds()
-  const comparableId = ({ text }: Token): number => {
-    if (rules.ignoreWhitespace) text = text.replace(/\s+/g, ' ')
-    return id(rules.ignoreCase ? text.toLowerCase() : text)
-  }
-  const pairs = lcsPairs(leftTokens.map(comparableId), rightTokens.map(comparableId))
-
-  type Op =
-    { kind: 'eq'; l: Token; r: Token } | { kind: 'del'; l: Token } | { kind: 'ins'; r: Token }
-  const ops: Op[] = []
-  let li = 0
-  let ri = 0
-  for (const [l, r] of pairs) {
-    while (li < l) ops.push({ kind: 'del', l: leftTokens[li++]! })
-    while (ri < r) ops.push({ kind: 'ins', r: rightTokens[ri++]! })
-    ops.push({ kind: 'eq', l: leftTokens[l]!, r: rightTokens[r]! })
-    li = l + 1
-    ri = r + 1
-  }
-  while (li < leftTokens.length) ops.push({ kind: 'del', l: leftTokens[li++]! })
-  while (ri < rightTokens.length) ops.push({ kind: 'ins', r: rightTokens[ri++]! })
+  const ops = tracked
+    ? trackedTokenOps(leftText, rightText, granularity, tracked, rules)
+    : tokenOps(tokenize(leftText, granularity), tokenize(rightText, granularity), rules)
 
   const styles = new Map<Run, string>()
   const leftStarts = runStarts(leftRuns)
@@ -529,6 +519,23 @@ function paragraphChunks(
       chunks.push({ kind: 'ins', right: [op.r.start, op.r.end] })
       continue
     }
+    if (
+      tracked &&
+      op.l.end - op.l.start === op.r.end - op.r.start &&
+      (tracked.carryFrom === 'right'
+        ? tracked.right.slice(op.r.start, op.r.end)
+        : tracked.left.slice(op.l.start, op.l.end)
+      ).some((state) => state !== '')
+    ) {
+      flush()
+      chunks.push({
+        kind: 'keep',
+        left: [op.l.start, op.l.end],
+        right: [op.r.start, op.r.end],
+        carry: true,
+      })
+      continue
+    }
     const styled =
       !rules.ignoreFormatting &&
       styleOf(leftRuns, leftStarts, op.l, styles) !== styleOf(rightRuns, rightStarts, op.r, styles)
@@ -548,6 +555,193 @@ function paragraphChunks(
   }
   flush()
   return mergeChunks(chunks)
+}
+
+type TokenOp =
+  { kind: 'eq'; l: Token; r: Token } | { kind: 'del'; l: Token } | { kind: 'ins'; r: Token }
+
+function tokenOps(leftTokens: Token[], rightTokens: Token[], rules: Rules): TokenOp[] {
+  const intern = new Map<string, number>()
+  const internList = (tokens: Token[]): number[] => {
+    const ids = new Array<number>(tokens.length)
+    const { ignoreWhitespace, ignoreCase } = rules
+    for (let i = 0; i < tokens.length; i++) {
+      let x = tokens[i]!.text
+      if (ignoreWhitespace) x = x.replace(/\s+/g, ' ')
+      if (ignoreCase) x = x.toLowerCase()
+      let id = intern.get(x)
+      if (id === undefined) {
+        id = intern.size
+        intern.set(x, id)
+      }
+      ids[i] = id
+    }
+    return ids
+  }
+  const pairs = lcsPairs(internList(leftTokens), internList(rightTokens))
+  const ops: TokenOp[] = []
+  let li = 0
+  let ri = 0
+  for (const [l, r] of pairs) {
+    while (li < l) ops.push({ kind: 'del', l: leftTokens[li++]! })
+    while (ri < r) ops.push({ kind: 'ins', r: rightTokens[ri++]! })
+    ops.push({ kind: 'eq', l: leftTokens[l]!, r: rightTokens[r]! })
+    li = l + 1
+    ri = r + 1
+  }
+  while (li < leftTokens.length) ops.push({ kind: 'del', l: leftTokens[li++]! })
+  while (ri < rightTokens.length) ops.push({ kind: 'ins', r: rightTokens[ri++]! })
+  return ops
+}
+
+type SideToken = Token & { fragment: boolean }
+
+/**
+ * The tokens of a text as it was before its pending insertions, placed in
+ * the text as it stands. A token ends where a pending change starts or ends,
+ * so each is one stretch of the text and wholly plain or wholly deleted.
+ */
+function baseTokens(
+  text: string,
+  states: readonly TrackedState[],
+  granularity: CompareGranularity,
+  from = 0,
+  to = text.length,
+): SideToken[] {
+  const at: number[] = []
+  let base = ''
+  for (let i = from; i < to; i++) {
+    if (states[i] === 'ins') continue
+    at.push(i)
+    base += text[i]
+  }
+  const word = (i: number) => i >= 0 && i < text.length && /\S/.test(text[i]!)
+  const out: SideToken[] = []
+  for (const token of tokenize(base, granularity)) {
+    let first = token.start
+    for (let k = token.start + 1; k <= token.end; k++) {
+      const cut =
+        k === token.end || at[k] !== at[k - 1]! + 1 || states[at[k]!] !== states[at[k - 1]!]
+      if (!cut) continue
+      const start = at[first]!
+      const end = at[k - 1]! + 1
+      out.push({
+        text: base.slice(first, k),
+        start,
+        end,
+        // a piece of a longer word: the word has no equal to be compared with
+        fragment: word(start) && (word(start - 1) || word(end)),
+      })
+      first = k
+    }
+  }
+  return out
+}
+
+/**
+ * The token differences of two texts that hold tracked changes. Each side is
+ * compared as it was before its pending insertions, so a change one side
+ * tracks is not a difference; the inserted text of each side then goes in
+ * where its own document has it (an insertion of the original as text only
+ * the original has, one of the revised document as text only it has).
+ * Rejecting every change of the result therefore gives the original as it
+ * was before its own.
+ */
+function trackedTokenOps(
+  leftText: string,
+  rightText: string,
+  granularity: CompareGranularity,
+  tracked: TrackedFlags,
+  rules: Rules,
+): TokenOp[] {
+  const words = tokenOps(
+    baseTokens(leftText, tracked.left, granularity),
+    baseTokens(rightText, tracked.right, granularity),
+    rules,
+  )
+  // a word one side tracks only a piece of has no equal: compare the stretch by character
+  const ops: TokenOp[] = []
+  for (const stretch of stretches(words)) {
+    const gone = stretch.flatMap((op) => (op.kind === 'del' ? [op.l as SideToken] : []))
+    const come = stretch.flatMap((op) => (op.kind === 'ins' ? [op.r as SideToken] : []))
+    if (gone.length && come.length && [...gone, ...come].some((t) => t.fragment)) {
+      ops.push(
+        ...tokenOps(
+          baseTokens(leftText, tracked.left, 'char', gone[0]!.start, gone[gone.length - 1]!.end),
+          baseTokens(rightText, tracked.right, 'char', come[0]!.start, come[come.length - 1]!.end),
+          rules,
+        ),
+      )
+    } else ops.push(...stretch)
+  }
+
+  // the pending insertions of each side, where its own text has them
+  const placed: TokenOp[] = []
+  let li = 0
+  let ri = 0
+  const leftUpTo = (to: number) => {
+    if (to > li)
+      placed.push({ kind: 'del', l: { text: leftText.slice(li, to), start: li, end: to } })
+  }
+  const rightUpTo = (to: number) => {
+    if (to > ri)
+      placed.push({ kind: 'ins', r: { text: rightText.slice(ri, to), start: ri, end: to } })
+  }
+  for (const op of ops) {
+    if (op.kind !== 'ins') {
+      leftUpTo(op.l.start)
+      li = op.l.end
+    }
+    if (op.kind !== 'del') {
+      rightUpTo(op.r.start)
+      ri = op.r.end
+    }
+    placed.push(op)
+  }
+  leftUpTo(leftText.length)
+  rightUpTo(rightText.length)
+
+  // text one side inserts as a change and the other simply has is the same text, not two
+  const out: TokenOp[] = []
+  for (const stretch of stretches(placed)) {
+    const gone = stretch.flatMap((op) => (op.kind === 'del' ? [op.l] : []))
+    const come = stretch.flatMap((op) => (op.kind === 'ins' ? [op.r] : []))
+    const whole = (tokens: Token[]) =>
+      tokens.every((t, i) => i === 0 || t.start === tokens[i - 1]!.end)
+    const pending =
+      gone.some((t) => tracked.left[t.start] === 'ins') ||
+      come.some((t) => tracked.right[t.start] === 'ins')
+    const text = (tokens: Token[]) => tokens.map((t) => t.text).join('')
+    if (
+      pending &&
+      gone.length &&
+      come.length &&
+      whole(gone) &&
+      whole(come) &&
+      text(gone) === text(come)
+    ) {
+      out.push({
+        kind: 'eq',
+        l: { text: text(gone), start: gone[0]!.start, end: gone[gone.length - 1]!.end },
+        r: { text: text(come), start: come[0]!.start, end: come[come.length - 1]!.end },
+      })
+    } else out.push(...stretch)
+  }
+  return out
+}
+
+/** the ops cut into runs of differences and single equal tokens */
+function stretches(ops: TokenOp[]): TokenOp[][] {
+  const out: TokenOp[][] = []
+  let open: TokenOp[] | null = null
+  for (const op of ops) {
+    if (op.kind === 'eq') {
+      open = null
+      out.push([op])
+    } else if (open) open.push(op)
+    else out.push((open = [op]))
+  }
+  return out
 }
 
 /** neighbouring deletions (or insertions) become one revision region */
@@ -871,4 +1065,95 @@ class RevisionIds {
   peek(): number {
     return this.next
   }
+}
+
+const alignmentOf = (aligned: Array<Aligned<{ index: number }>>): TextAlignment[] =>
+  aligned.map((entry) =>
+    entry.kind === 'pair'
+      ? { kind: 'pair', left: entry.left.index, right: entry.right.index }
+      : entry.kind === 'removed'
+        ? { kind: 'removed', left: entry.left.index }
+        : { kind: 'added', right: entry.right.index },
+  )
+
+/** how two lists of block texts line up: a block both have, or one only one side has */
+export type TextAlignment =
+  | { kind: 'pair'; left: number; right: number }
+  | { kind: 'removed'; left: number }
+  | { kind: 'added'; right: number }
+
+/**
+ * The paragraph alignment of a comparison, for a caller that holds the two
+ * documents in its own model: identical texts anchor the sequence and the
+ * texts between two anchors pair up when they share enough words.
+ */
+export function alignTexts(
+  left: readonly string[],
+  right: readonly string[],
+  ignore: TextCompareIgnore = {},
+): TextAlignment[] {
+  const rules = textRules(ignore)
+  const units = (texts: readonly string[]) => texts.map((text, index) => ({ index, text }))
+  return alignmentOf(alignUnits(units(left), units(right), rules))
+}
+
+/** a piece of a compared text: kept, deleted (a range of the original) or inserted (a range of the revised) */
+export interface TextChunk {
+  kind: 'keep' | 'del' | 'ins'
+  left?: [number, number]
+  right?: [number, number]
+}
+
+/** differences a text comparison sets aside */
+export interface TextCompareIgnore {
+  case?: boolean
+  whitespace?: boolean
+}
+
+const textRules = (ignore: TextCompareIgnore): Rules => ({
+  ignoreCase: ignore.case ?? false,
+  ignoreWhitespace: ignore.whitespace ?? false,
+  ignoreFormatting: true,
+})
+
+/** the word-level (or character-level) differences of two paragraph texts, formatting set aside */
+export function diffText(
+  left: string,
+  right: string,
+  granularity: CompareGranularity = 'word',
+  ignore: TextCompareIgnore = {},
+): TextChunk[] {
+  return paragraphChunks([{ text: left }], [{ text: right }], granularity, textRules(ignore)).map(
+    ({ kind, left: l, right: r }) => ({
+      kind,
+      ...(l ? { left: l } : {}),
+      ...(r ? { right: r } : {}),
+    }),
+  )
+}
+
+/**
+ * The differences of two paragraph texts that hold tracked changes, both read
+ * with their markup: a `keep` chunk flagged `carry` is text one side tracks,
+ * character for character over the other side's range.
+ */
+export function diffTrackedText(
+  left: string,
+  right: string,
+  tracked: TrackedFlags,
+  granularity: CompareGranularity = 'word',
+  ignore: TextCompareIgnore = {},
+): Array<TextChunk & { carry?: boolean }> {
+  return paragraphChunks(
+    [{ text: left }],
+    [{ text: right }],
+    granularity,
+    textRules(ignore),
+    tracked,
+  ).map(({ kind, left: l, right: r, carry }) => ({
+    kind,
+    ...(l ? { left: l } : {}),
+    ...(r ? { right: r } : {}),
+    ...(carry ? { carry } : {}),
+  }))
 }

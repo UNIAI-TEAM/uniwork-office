@@ -765,4 +765,13 @@ export const hi = {
   appStyleDeleteConfirm: 'शैली “{name}” हटाएँ? इसका उपयोग करने वाला पाठ डिफ़ॉल्ट शैली पर लौट आएगा।',
   appStyleDeleted: 'शैली “{name}” हटाई गई; सहेजने पर दस्तावेज़ से निकाल दी जाएगी',
   appStyleSetSaved: 'शैली सेट "{name}" इस कंप्यूटर पर सहेजा गया',
+  appCombineDone:
+    '{name} के साथ संयोजित: {ins} सम्मिलन, {del} विलोपन, {fmt} स्वरूपण परिवर्तन, {author} के परिवर्तनों के रूप में चिह्नित।',
+  appCombineFailed: 'संयोजन विफल: {error}',
+  appCombineSame: '{name} का पाठ इस दस्तावेज़ के समान है; संयोजित करने के लिए कुछ नहीं है।',
+  appCombineSkipped: 'अलग होने पर भी ज्यों के त्यों छोड़ी गई तालिकाएँ या ऑब्जेक्ट: {n}।',
+  appCombineUnrelated:
+    '{name} का कोई अनुच्छेद इस दस्तावेज़ से साझा नहीं है; कुछ भी संयोजित नहीं किया गया।',
+  appThemeFileNoTheme: '{name} में कोई थीम नहीं है',
+  appThemeSaved: 'थीम "{name}" सहेजी गई',
 } satisfies Record<keyof typeof zh, string>

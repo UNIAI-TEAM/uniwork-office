@@ -758,4 +758,12 @@ export const th = {
   appStyleDeleteConfirm: 'ลบสไตล์ “{name}” หรือไม่ ข้อความที่ใช้สไตล์นี้จะกลับไปใช้สไตล์เริ่มต้น',
   appStyleDeleted: 'ลบสไตล์ “{name}” แล้ว จะถูกนำออกจากเอกสารเมื่อบันทึก',
   appStyleSetSaved: 'บันทึกชุดสไตล์ "{name}" บนคอมพิวเตอร์เครื่องนี้แล้ว',
+  appCombineDone:
+    'รวมกับ {name} แล้ว: แทรก {ins} รายการ ลบ {del} รายการ เปลี่ยนรูปแบบ {fmt} รายการ โดยทำเครื่องหมายเป็นการเปลี่ยนแปลงของ {author}',
+  appCombineFailed: 'รวมไม่สำเร็จ: {error}',
+  appCombineSame: '{name} มีข้อความเหมือนกับเอกสารนี้ ไม่มีอะไรให้รวม',
+  appCombineSkipped: 'ตารางหรือวัตถุที่แตกต่างกันและคงไว้ตามเดิม: {n}',
+  appCombineUnrelated: '{name} ไม่มีย่อหน้าใดตรงกับเอกสารนี้ จึงไม่ได้รวม',
+  appThemeFileNoTheme: '{name} ไม่มีธีม',
+  appThemeSaved: 'บันทึกธีม "{name}" แล้ว',
 } satisfies Record<keyof typeof zh, string>

@@ -763,4 +763,12 @@ export const en = {
     'Delete the style “{name}”? Text that uses it goes back to the default style.',
   appStyleDeleted: 'Style “{name}” deleted; removed from the document on save',
   appStyleSetSaved: 'Style set "{name}" saved on this computer',
+  appCombineDone:
+    'Combined with {name}: {ins} inserted, {del} deleted, {fmt} formatting changes, marked as changes by {author}.',
+  appCombineFailed: 'Combine failed: {error}',
+  appCombineSame: '{name} has the same text as this document; nothing to combine.',
+  appCombineSkipped: 'Tables or objects that differ and were left as they are: {n}.',
+  appCombineUnrelated: '{name} shares no paragraph with this document; nothing was combined.',
+  appThemeFileNoTheme: '{name} has no theme',
+  appThemeSaved: 'Theme "{name}" saved',
 } satisfies Record<keyof typeof zh, string>

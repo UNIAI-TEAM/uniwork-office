@@ -1082,4 +1082,7 @@ export const ar = {
   ribbonSetAsDefault: 'تعيين كافتراضي',
   ribbonSetAsDefaultDone:
     'ستبدأ المستندات الفارغة الجديدة بهذا النسق ومجموعة الأنماط وتباعد الفقرات هذا',
+  ribbonCombineDocuments: 'دمج المستندات…',
+  ribbonThemeBrowse: 'استعراض النُسق…',
+  ribbonThemeSave: 'حفظ النسق الحالي…',
 } satisfies Record<keyof typeof zh, string>

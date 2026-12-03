@@ -469,6 +469,8 @@ export const DocNoteRef = Node.create({
       kind: { default: 'footnote' as 'footnote' | 'endnote' },
       id: { default: '' },
       num: { default: 1 },
+      fmt: { default: null as string | null },
+      mark: { default: null as string | null },
       // the marker run's own rPr bytes, so a styled reference survives a save
       // that rebuilds its paragraph (same bargain as the inline image's attr)
       rawRPr: { default: null as string | null, rendered: false },
@@ -494,7 +496,12 @@ export const DocNoteRef = Node.create({
         title: node.attrs.kind === 'footnote' ? t('editorFootnote') : t('editorEndnote'),
       },
       // bare superscript number, matching Word; hover/selection accents live in CSS
-      noteMarkText(node.attrs.kind as 'footnote' | 'endnote', Number(node.attrs.num) || 1),
+      node.attrs.mark ??
+        noteMarkText(
+          node.attrs.kind as 'footnote' | 'endnote',
+          Number(node.attrs.num) || 1,
+          node.attrs.fmt,
+        ),
     ]
   },
 })
@@ -4154,6 +4161,7 @@ export const DocProtected = Node.create({
       table: { default: null as TableModel | null },
       /** display-only rendering for field passthrough paragraphs */
       fieldDisplay: { default: null as FieldDisplay | null },
+      seqRenumber: { default: null as import('./story-fields').SeqRenumber | null },
       /** decorative rule drawing: render as a horizontal line, not a chip */
       decorative: { default: false },
       /** stroke display of a decorative rule; null = default 1px full-width line */

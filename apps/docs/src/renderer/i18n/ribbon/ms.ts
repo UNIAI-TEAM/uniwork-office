@@ -1094,4 +1094,7 @@ export const ms = {
   ribbonSetAsDefault: 'Tetapkan sebagai Lalai',
   ribbonSetAsDefaultDone:
     'Dokumen kosong baharu akan bermula dengan tema, set gaya dan jarak perenggan ini',
+  ribbonCombineDocuments: 'Gabungkan Dokumen…',
+  ribbonThemeBrowse: 'Semak Lalu Tema…',
+  ribbonThemeSave: 'Simpan Tema Semasa…',
 } satisfies Record<keyof typeof zh, string>

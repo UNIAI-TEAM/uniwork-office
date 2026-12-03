@@ -1,3 +1,4 @@
+import { permRegionsAllow } from './perm-regions'
 /**
  * Word's Toggle Field Codes: a field shows `{ INSTR }` instead of its cached
  * result. The result text stays in the document; the code view is a
@@ -305,10 +306,13 @@ export function updateInlineFields(
   const tr = state.tr
   let count = 0
   for (const field of collectFields(state.doc).reverse()) {
-    if (isFieldLocked(field.mark)) continue
+    if (isFieldLocked(field.mark) || field.mark.attrs.beginXml || field.mark.attrs.fieldPart)
+      continue
     const value = valueOf(field.instr, field)
     if (!value || value === state.doc.textBetween(field.from, field.to, '')) continue
     const marks = state.doc.nodeAt(field.from)?.marks ?? [field.mark]
+    const candidate = state.tr.replaceWith(field.from, field.to, state.schema.text(value, marks))
+    if (editor.storage.permRegions?.enabled && !permRegionsAllow(candidate)) continue
     tr.replaceWith(field.from, field.to, state.schema.text(value, marks))
     count++
   }

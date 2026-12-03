@@ -1103,4 +1103,7 @@ export const ja = {
   ribbonDocDefaultDone: '新しい白紙の文書はこのページ設定で始まります',
   ribbonSetAsDefault: '既定に設定',
   ribbonSetAsDefaultDone: '新しい白紙の文書はこのテーマ、スタイル セット、段落の間隔で始まります',
+  ribbonCombineDocuments: '文書の組み込み…',
+  ribbonThemeBrowse: 'テーマの参照…',
+  ribbonThemeSave: '現在のテーマを保存…',
 } satisfies Record<keyof typeof zh, string>

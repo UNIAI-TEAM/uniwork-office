@@ -1084,4 +1084,7 @@ export const cs = {
   ribbonSetAsDefault: 'Nastavit jako výchozí',
   ribbonSetAsDefaultDone:
     'Nové prázdné dokumenty budou začínat tímto motivem, sadou stylů a mezerami mezi odstavci',
+  ribbonCombineDocuments: 'Sloučit dokumenty…',
+  ribbonThemeBrowse: 'Vyhledat motivy…',
+  ribbonThemeSave: 'Uložit aktuální motiv…',
 } satisfies Record<keyof typeof zh, string>

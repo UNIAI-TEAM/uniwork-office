@@ -787,4 +787,12 @@ export const ko = {
     '스타일 “{name}”을(를) 삭제할까요? 이 스타일을 사용하는 텍스트는 기본 스타일로 돌아갑니다.',
   appStyleDeleted: '스타일 “{name}”을(를) 삭제했습니다. 저장할 때 문서에서 제거됩니다',
   appStyleSetSaved: '스타일 모음 "{name}"을(를) 이 컴퓨터에 저장했습니다',
+  appCombineDone:
+    '{name}과(와) 병합함: 삽입 {ins}건, 삭제 {del}건, 서식 변경 {fmt}건을 {author}의 변경 내용으로 표시했습니다.',
+  appCombineFailed: '병합 실패: {error}',
+  appCombineSame: '{name}의 텍스트가 이 문서와 같습니다. 병합할 내용이 없습니다.',
+  appCombineSkipped: '서로 다르지만 그대로 둔 표 또는 개체: {n}개.',
+  appCombineUnrelated: '{name}에는 이 문서와 공통된 단락이 없어 병합하지 않았습니다.',
+  appThemeFileNoTheme: '{name}에 테마가 없습니다',
+  appThemeSaved: '테마 "{name}"을(를) 저장했습니다',
 } satisfies Record<keyof typeof zh, string>

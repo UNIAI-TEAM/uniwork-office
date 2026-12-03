@@ -1084,4 +1084,7 @@ export const en = {
   ribbonSetAsDefault: 'Set as Default',
   ribbonSetAsDefaultDone:
     'New blank documents will start with this theme, style set and paragraph spacing',
+  ribbonCombineDocuments: 'Combine Documents…',
+  ribbonThemeBrowse: 'Browse for Themes…',
+  ribbonThemeSave: 'Save Current Theme…',
 } satisfies Record<keyof typeof zh, string>

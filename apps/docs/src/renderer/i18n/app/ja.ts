@@ -794,4 +794,13 @@ export const ja = {
     'スタイル「{name}」を削除しますか？ このスタイルを使っている文字は既定のスタイルに戻ります。',
   appStyleDeleted: 'スタイル「{name}」を削除しました。保存時に文書から取り除かれます',
   appStyleSetSaved: 'スタイル セット「{name}」をこのコンピューターに保存しました',
+  appCombineDone:
+    '{name} と組み込みました: 挿入 {ins} 件、削除 {del} 件、書式変更 {fmt} 件を {author} の変更履歴として記録しました。',
+  appCombineFailed: '組み込みに失敗しました: {error}',
+  appCombineSame: '{name} はこの文書と同じ本文です。組み込む変更はありません。',
+  appCombineSkipped: '相違があり、そのまま残した表またはオブジェクト: {n} 件。',
+  appCombineUnrelated:
+    '{name} にはこの文書と共通する段落がありません。組み込みは行われませんでした。',
+  appThemeFileNoTheme: '{name} にテーマがありません',
+  appThemeSaved: 'テーマ「{name}」を保存しました',
 } satisfies Record<keyof typeof zh, string>

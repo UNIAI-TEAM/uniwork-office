@@ -769,4 +769,13 @@ export const id = {
   appStyleDeleteConfirm: 'Hapus gaya “{name}”? Teks yang memakainya kembali ke gaya default.',
   appStyleDeleted: 'Gaya “{name}” dihapus; dikeluarkan dari dokumen saat disimpan',
   appStyleSetSaved: 'Kumpulan gaya "{name}" disimpan di komputer ini',
+  appCombineDone:
+    'Digabungkan dengan {name}: {ins} penyisipan, {del} penghapusan, {fmt} perubahan format, ditandai sebagai perubahan oleh {author}.',
+  appCombineFailed: 'Gagal menggabungkan: {error}',
+  appCombineSame: '{name} memiliki teks yang sama dengan dokumen ini; tidak ada yang digabungkan.',
+  appCombineSkipped: 'Tabel atau objek yang berbeda dan dibiarkan apa adanya: {n}.',
+  appCombineUnrelated:
+    '{name} tidak memiliki paragraf yang sama dengan dokumen ini; tidak ada yang digabungkan.',
+  appThemeFileNoTheme: '{name} tidak memiliki tema',
+  appThemeSaved: 'Tema "{name}" disimpan',
 } satisfies Record<keyof typeof zh, string>

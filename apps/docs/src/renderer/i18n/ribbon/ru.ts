@@ -1092,4 +1092,7 @@ export const ru = {
   ribbonSetAsDefault: 'По умолчанию',
   ribbonSetAsDefaultDone:
     'Новые пустые документы будут начинаться с этой темой, набором стилей и интервалом между абзацами',
+  ribbonCombineDocuments: 'Объединить документы…',
+  ribbonThemeBrowse: 'Поиск тем…',
+  ribbonThemeSave: 'Сохранить текущую тему…',
 } satisfies Record<keyof typeof zh, string>

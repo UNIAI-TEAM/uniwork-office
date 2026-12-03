@@ -5849,7 +5849,7 @@ th[data-rev-fmt] {
 .page-gap-notes::before {
   content: '';
   display: block;
-  width: min(2in, 100%);
+  width: min(2in, var(--note-col-w, 100%));
   height: var(--note-sep-rule, 11px);
   border-bottom: 1px solid var(--docs-paper-ink-faint);
   margin-bottom: calc(var(--note-sep-h, 16px) - var(--note-sep-rule, 11px) - 1px);
@@ -5890,7 +5890,7 @@ th[data-rev-fmt] {
 .pv-footnotes::before {
   content: '';
   display: block;
-  width: min(2in, 100%);
+  width: min(2in, var(--note-col-w, 100%));
   height: var(--note-sep-rule, 11px);
   border-bottom: 1px solid var(--docs-paper-ink-faint);
   margin-bottom: calc(var(--note-sep-h, 16px) - var(--note-sep-rule, 11px) - 1px);
@@ -14491,7 +14491,7 @@ ruby.doc-ruby rt {
 .page-notes::before {
   content: '';
   display: block;
-  width: min(2in, 100%);
+  width: min(2in, var(--note-col-w, 100%));
   height: 11px;
   border-bottom: 1px solid var(--docs-paper-ink-faint);
   margin-bottom: 6px;
@@ -18442,3 +18442,16 @@ tr > .page-gap-cut {
 
 .doc-field-code-open::before { content: '{'; }
 .doc-field-code-open::after { content: '}'; }
+
+/* Footnote columns share the pagination reservation and keep two lines on each side. */
+.note-columns {
+  column-fill: auto;
+  widows: 2;
+  orphans: 2;
+}
+.note-columns-rule {
+  column-rule: 1px solid currentColor;
+}
+.note-columns > .pv-footnote {
+  overflow: visible;
+}

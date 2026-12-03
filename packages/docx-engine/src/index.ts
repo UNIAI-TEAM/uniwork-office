@@ -330,6 +330,13 @@ export {
   type TableCond,
 } from './resolve-props'
 export {
+  alignTexts,
+  diffText,
+  diffTrackedText,
+  type TextAlignment,
+  type TextChunk,
+  type TextCompareIgnore,
+  type TrackedState,
   compareBlocks,
   compareDocuments,
   DEFAULT_COMPARE_AUTHOR,
@@ -364,3 +371,23 @@ export {
 } from './template'
 export { docxAutoTextEntries, docxAutoTextBody, type GlossaryAutoText } from './glossary-autotext'
 export { fieldNumberText, isFieldNumberFormat } from './field-number-format'
+
+export {
+  themeOfXml,
+  themeXmlOf,
+  readThemeFileXml,
+  readDocxThemeXml,
+  buildThmx,
+  type ThemeFileTheme,
+} from './theme-file'
+
+export {
+  SeqCounter,
+  parseSeqInstruction,
+  parseStyleRefInstruction,
+  styleRefResult,
+  seqFieldsOfXml,
+  numberingEventsOfXml,
+  rewriteSeqResultsXml,
+  type StyledParagraph,
+} from './seq-fields'

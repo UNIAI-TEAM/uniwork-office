@@ -1090,4 +1090,7 @@ export const id = {
   ribbonSetAsDefault: 'Atur sebagai Default',
   ribbonSetAsDefaultDone:
     'Dokumen kosong baru akan dimulai dengan tema, kumpulan gaya, dan spasi paragraf ini',
+  ribbonCombineDocuments: 'Gabungkan Dokumen…',
+  ribbonThemeBrowse: 'Telusuri Tema…',
+  ribbonThemeSave: 'Simpan Tema Saat Ini…',
 } satisfies Record<keyof typeof zh, string>

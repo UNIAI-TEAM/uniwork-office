@@ -1100,4 +1100,7 @@ export const hu = {
   ribbonSetAsDefault: 'Beállítás alapértelmezettként',
   ribbonSetAsDefaultDone:
     'Az új üres dokumentumok ezzel a témával, stíluskészlettel és bekezdésközzel indulnak',
+  ribbonCombineDocuments: 'Dokumentumok egyesítése…',
+  ribbonThemeBrowse: 'Témák tallózása…',
+  ribbonThemeSave: 'Aktuális téma mentése…',
 } satisfies Record<keyof typeof zh, string>

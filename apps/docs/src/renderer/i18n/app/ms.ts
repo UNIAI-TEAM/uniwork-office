@@ -771,4 +771,14 @@ export const ms = {
   appStyleDeleteConfirm: 'Padam gaya “{name}”? Teks yang menggunakannya kembali kepada gaya lalai.',
   appStyleDeleted: 'Gaya “{name}” dipadam; dikeluarkan daripada dokumen semasa disimpan',
   appStyleSetSaved: 'Set gaya "{name}" disimpan pada komputer ini',
+  appCombineDone:
+    'Digabungkan dengan {name}: {ins} sisipan, {del} pemadaman, {fmt} perubahan format, ditanda sebagai perubahan oleh {author}.',
+  appCombineFailed: 'Gabungan gagal: {error}',
+  appCombineSame:
+    '{name} mempunyai teks yang sama dengan dokumen ini; tiada apa-apa untuk digabungkan.',
+  appCombineSkipped: 'Jadual atau objek yang berbeza dan dibiarkan seadanya: {n}.',
+  appCombineUnrelated:
+    '{name} tidak berkongsi sebarang perenggan dengan dokumen ini; tiada apa-apa digabungkan.',
+  appThemeFileNoTheme: '{name} tidak mempunyai tema',
+  appThemeSaved: 'Tema "{name}" disimpan',
 } satisfies Record<keyof typeof zh, string>

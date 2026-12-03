@@ -1101,4 +1101,7 @@ export const ko = {
   ribbonDocDefaultDone: '새 빈 문서가 이 페이지 설정으로 시작됩니다',
   ribbonSetAsDefault: '기본값으로 설정',
   ribbonSetAsDefaultDone: '새 빈 문서는 이 테마, 스타일 모음, 단락 간격으로 시작합니다',
+  ribbonCombineDocuments: '문서 병합…',
+  ribbonThemeBrowse: '테마 찾아보기…',
+  ribbonThemeSave: '현재 테마 저장…',
 } satisfies Record<keyof typeof zh, string>

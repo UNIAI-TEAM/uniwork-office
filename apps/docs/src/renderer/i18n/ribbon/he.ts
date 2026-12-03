@@ -1074,4 +1074,7 @@ export const he = {
   ribbonSetAsDefault: 'קבע כברירת מחדל',
   ribbonSetAsDefaultDone:
     'מסמכים ריקים חדשים יתחילו עם ערכת נושא זו, ערכת סגנונות זו ומרווח פסקאות זה',
+  ribbonCombineDocuments: 'שלב מסמכים…',
+  ribbonThemeBrowse: 'עיון בערכות נושא…',
+  ribbonThemeSave: 'שמירת ערכת הנושא הנוכחית…',
 } satisfies Record<keyof typeof zh, string>

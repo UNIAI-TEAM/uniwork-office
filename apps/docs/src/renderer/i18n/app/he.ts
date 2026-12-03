@@ -748,4 +748,12 @@ export const he = {
   appStyleDeleteConfirm: 'למחוק את הסגנון “{name}”? טקסט שמשתמש בו יחזור לסגנון ברירת המחדל.',
   appStyleDeleted: 'הסגנון “{name}” נמחק; יוסר מהמסמך בשמירה',
   appStyleSetSaved: 'ערכת הסגנונות "{name}" נשמרה במחשב זה',
+  appCombineDone:
+    'שולב עם {name}: {ins} הוספות, {del} מחיקות, {fmt} שינויי עיצוב, סומנו כשינויים של {author}.',
+  appCombineFailed: 'השילוב נכשל: {error}',
+  appCombineSame: 'הטקסט של {name} זהה למסמך זה; אין מה לשלב.',
+  appCombineSkipped: 'טבלאות או אובייקטים שונים שנותרו כפי שהם: {n}.',
+  appCombineUnrelated: 'ל-{name} אין אף פסקה משותפת עם מסמך זה; דבר לא שולב.',
+  appThemeFileNoTheme: '{name} אינו מכיל ערכת נושא',
+  appThemeSaved: 'ערכת הנושא "{name}" נשמרה',
 } satisfies Record<keyof typeof zh, string>

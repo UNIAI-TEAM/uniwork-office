@@ -772,4 +772,12 @@ export const zh = {
   appStyleDeleteConfirm: '删除样式「{name}」？使用该样式的文字将恢复为默认样式。',
   appStyleDeleted: '已删除样式「{name}」，保存时从文档中移除',
   appStyleSetSaved: '样式集“{name}”已保存在这台电脑上',
+  appCombineDone:
+    '已与 {name} 合并:插入 {ins} 处,删除 {del} 处,格式更改 {fmt} 处,修订作者为 {author}。',
+  appCombineFailed: '合并失败: {error}',
+  appCombineSame: '{name} 与当前文档文字相同,无需合并。',
+  appCombineSkipped: '有差异但保持原样的表格或对象:{n} 个。',
+  appCombineUnrelated: '{name} 与当前文档没有相同的段落,未合并。',
+  appThemeFileNoTheme: '{name} 中没有主题',
+  appThemeSaved: '主题“{name}”已保存',
 }

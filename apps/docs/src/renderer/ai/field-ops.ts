@@ -1,5 +1,8 @@
 import type { Mark, Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
+import { EditorState } from '@tiptap/pm/state'
+import { planStoryNumbering } from '../editor/story-fields'
+import { permRegionsAllow } from '../editor/perm-regions'
 import { fieldNumberText, isFieldNumberFormat } from '@genoffice/docx-engine'
 import { formatDatePicture } from '../editor/date-picture'
 import type { Op, OpDef, OpResult, RunEnv, Target, TopBlock } from './ops'
@@ -137,10 +140,6 @@ function tokensWithQuotes(args: string): Tok[] {
 function switchOf(args: string, letter: string): string | undefined {
   const m = new RegExp(`\\\\${letter === '*' ? '\\*' : letter}\\s*(?:"([^"]*)"|(\\S+))`).exec(args)
   return m ? (m[1] ?? m[2]) : undefined
-}
-
-function hasSwitch(args: string, letter: string): boolean {
-  return new RegExp(`\\\\${letter}(?=\\s|$)`).test(args)
 }
 
 export function formatSeqNumber(n: number, format: string | undefined): string | null {
@@ -467,11 +466,23 @@ function fieldRuns(doc: PmNode): FieldRun[] {
 function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date()): OpResult {
   const { tr, schema } = env
   const scope = (op.scope as (typeof SCOPES)[number] | undefined) ?? 'all'
+  let numbering = 0
+  if (!env.editor.isEditable || env.editor.isDestroyed)
+    return { op: 'updateFields', matched: 0, changed: 0, skippedProtected: 0 }
+  if (scope === 'SEQ' || scope === 'all')
+    planStoryNumbering(tr, env.editor, [], {
+      seqOnly: true,
+      keepDirty: true,
+      onComputed: () => {
+        numbering++
+      },
+    })
   const runs = fieldRuns(tr.doc)
-  const seq = new Map<string, number>()
-  let recomputed = 0
+  const startStep = tr.steps.length
+  let recomputed = numbering
   let dirtied = 0
   let missing = 0
+  let skippedProtected = 0
   const retag = (marks: readonly Mark[], dirty: boolean | null) =>
     marks.map((m) =>
       (m.type.name === 'instrField' || m.type.name === 'refField') && dirty !== null
@@ -480,8 +491,9 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
     )
   const rewrite = (run: FieldRun, value: string, dirty: boolean | null) => {
     const text = value || ' '
-    const from = tr.mapping.map(run.pos)
-    const to = tr.mapping.map(run.end)
+    const from = tr.mapping.slice(startStep).map(run.pos)
+    const to = tr.mapping.slice(startStep).map(run.end)
+    const candidate = EditorState.create({ doc: tr.doc, schema }).tr
     const wasDirty = (run.instr ?? run.ref)!.attrs.dirty === true
     if (text === run.text) {
       if (dirty === null || dirty === wasDirty) return
@@ -491,16 +503,30 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
         if (node.isText) nodes.push({ pos, node })
       })
       for (const { pos, node } of nodes)
-        tr.replaceWith(pos, pos + node.nodeSize, schema.text(node.text!, retag(node.marks, dirty)))
+        candidate.replaceWith(
+          pos,
+          pos + node.nodeSize,
+          schema.text(node.text!, retag(node.marks, dirty)),
+        )
     } else {
-      tr.replaceWith(from, to, schema.text(text, retag(run.marks, dirty)))
+      candidate.replaceWith(from, to, schema.text(text, retag(run.marks, dirty)))
     }
-    h.markChanged(tr, tr.doc.resolve(from).before(1), env.ctx)
+    if (env.editor.storage.permRegions?.enabled && !permRegionsAllow(candidate)) {
+      skippedProtected++
+      return
+    }
+    // The optional AI highlight changes paragraph attributes; only keep it if it fits
+    // the same permission grant as the field (an inline exception need not allow it).
+    const marker = EditorState.create({ doc: candidate.doc, schema }).tr
+    h.markChanged(marker, marker.doc.resolve(from).before(1), env.ctx)
+    if (!env.editor.storage.permRegions?.enabled || permRegionsAllow(marker))
+      for (const step of marker.steps) candidate.step(step)
+    for (const step of candidate.steps) tr.step(step)
   }
   for (const run of runs) {
     const locked = (run.instr ?? run.ref)?.attrs.locked === true
-    // A locked SEQ still occupies its place in the sequence; only its cached result is frozen.
-    if (locked && (!run.instr || keywordOf(String(run.instr.attrs.instr)) !== 'SEQ')) continue
+    if (locked || (run.instr ?? run.ref)?.attrs.beginXml || (run.instr ?? run.ref)?.attrs.fieldPart)
+      continue
     if (run.ref && !run.instr) {
       if (scope !== 'all' && scope !== 'REF') continue
       const name = String(run.ref.attrs.name)
@@ -525,28 +551,8 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
     const instr = String(run.instr!.attrs.instr)
     const keyword = keywordOf(instr)
     const args = argsOf(instr)
-    if (keyword === 'SEQ') {
-      const id = seqIdentifier(args)
-      if (!id) continue
-      const restart = switchOf(args, 'r')
-      const value =
-        restart !== undefined
-          ? Number(restart)
-          : hasSwitch(args, 'c')
-            ? (seq.get(id) ?? 1)
-            : (seq.get(id) ?? 0) + 1
-      seq.set(id, value)
-      if (locked) continue
-      if (scope !== 'all' && scope !== 'SEQ') continue
-      const result = formatSeqNumber(value, switchOf(args, '*'))
-      if (result !== null) {
-        rewrite(run, result, true)
-        recomputed++
-      } else if (run.instr!.attrs.dirty !== true) {
-        rewrite(run, run.text, true)
-        dirtied++
-      }
-    } else if (keyword === 'DATE' || keyword === 'TIME') {
+    if (keyword === 'SEQ') continue
+    if (keyword === 'DATE' || keyword === 'TIME') {
       if (scope !== 'all' && scope !== 'DATE') continue
       rewrite(run, dateResult(keyword, args, now), false)
       recomputed++
@@ -567,8 +573,8 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
   return {
     op: 'updateFields',
     matched: runs.length,
-    changed: recomputed + dirtied,
-    skippedProtected: 0,
+    changed: recomputed + dirtied - skippedProtected,
+    skippedProtected,
     detail: parts.join(', '),
   }
 }

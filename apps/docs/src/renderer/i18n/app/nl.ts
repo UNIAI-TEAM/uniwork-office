@@ -780,4 +780,13 @@ export const nl = {
     'Stijl “{name}” verwijderen? Tekst die deze gebruikt, krijgt weer de standaardstijl.',
   appStyleDeleted: 'Stijl “{name}” verwijderd; wordt bij opslaan uit het document gehaald',
   appStyleSetSaved: 'Stijlset "{name}" opgeslagen op deze computer',
+  appCombineDone:
+    'Gecombineerd met {name}: {ins} invoegingen, {del} verwijderingen, {fmt} opmaakwijzigingen, gemarkeerd als wijzigingen van {author}.',
+  appCombineFailed: 'Combineren mislukt: {error}',
+  appCombineSame: '{name} heeft dezelfde tekst als dit document; niets te combineren.',
+  appCombineSkipped: 'Afwijkende tabellen of objecten die ongewijzigd zijn gelaten: {n}.',
+  appCombineUnrelated:
+    '{name} heeft geen enkele alinea gemeen met dit document; er is niets gecombineerd.',
+  appThemeFileNoTheme: '{name} bevat geen thema',
+  appThemeSaved: 'Thema "{name}" is opgeslagen',
 } satisfies Record<keyof typeof zh, string>

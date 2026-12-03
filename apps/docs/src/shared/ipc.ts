@@ -566,6 +566,15 @@ export interface DesktopApi {
   onZoteroRequest(handler: (request: ZoteroRendererRequest) => void): () => void
   respondToZotero(response: ZoteroRendererResponse): void
   openDocx(): Promise<OpenDocxResult>
+  pickWordImport?(
+    kind: 'combine' | 'theme',
+  ): Promise<{ name: string; data?: ArrayBuffer; xml?: string | null; error?: string } | null>
+  listThemes?(): Promise<Array<{ name: string; xml: string }>>
+  saveTheme?(
+    name: string,
+    xml: string,
+    sourcePath: string | null,
+  ): Promise<{ ok: boolean; path?: string; error?: string }>
   listTemplates?(): Promise<TemplateEntry[]>
   openTemplate?(name?: string): Promise<OpenDocxResult>
   openTemplateDecrypt?(password: string): Promise<DecryptOpenResult>

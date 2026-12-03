@@ -1099,4 +1099,7 @@ export const de = {
   ribbonSetAsDefault: 'Als Standard festlegen',
   ribbonSetAsDefaultDone:
     'Neue leere Dokumente beginnen mit diesem Design, Formatvorlagensatz und Absatzabstand',
+  ribbonCombineDocuments: 'Dokumente kombinieren…',
+  ribbonThemeBrowse: 'Nach Designs suchen…',
+  ribbonThemeSave: 'Aktuelles Design speichern…',
 } satisfies Record<keyof typeof zh, string>

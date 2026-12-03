@@ -743,4 +743,12 @@ export const zhTW = {
   appStyleDeleteConfirm: '要刪除樣式「{name}」嗎？使用該樣式的文字會回到預設樣式。',
   appStyleDeleted: '已刪除樣式「{name}」，儲存時從文件中移除',
   appStyleSetSaved: '樣式集「{name}」已儲存在這部電腦',
+  appCombineDone:
+    '已與 {name} 合併:插入 {ins} 處,刪除 {del} 處,格式變更 {fmt} 處,修訂作者為 {author}。',
+  appCombineFailed: '合併失敗: {error}',
+  appCombineSame: '{name} 與目前文件的文字相同,無需合併。',
+  appCombineSkipped: '有差異但保持原樣的表格或物件:{n} 個。',
+  appCombineUnrelated: '{name} 與目前文件沒有相同的段落,未合併。',
+  appThemeFileNoTheme: '{name} 中沒有佈景主題',
+  appThemeSaved: '佈景主題「{name}」已儲存',
 } satisfies Record<keyof typeof zh, string>

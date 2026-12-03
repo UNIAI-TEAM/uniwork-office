@@ -1,3 +1,5 @@
+import { rewriteSeqResultsXml } from '@genoffice/docx-engine'
+import type { SeqRenumber } from './story-fields'
 import { typedFieldCode } from './field-codes'
 import { parseOtfAttr } from './run-typography'
 import { newPictureBytes, embeddedPictureToken } from './persistable-image'
@@ -1382,6 +1384,9 @@ export function pmTableToModel(table: PmNode): TableModel {
               // the cell paragraph's w:pStyle rides along (generate.ts writes it
               // back); without it a style-only edit is lost on regeneration
               ...(paragraph.attrs?.styleId ? { styleId: String(paragraph.attrs.styleId) } : {}),
+              ...(paragraph.attrs?.pPrChange
+                ? { pPrChange: String(paragraph.attrs.pPrChange) }
+                : {}),
               // bookmark names opening inside the cell paragraph (REF/TOC anchors
               // would otherwise disappear when the cell rebuilds)
               ...(bookmarks?.length ? { bookmarks } : {}),
@@ -1573,6 +1578,8 @@ function canScaleRunInline(runs: Run[], index: number): boolean {
       const text = symDisplayText(other)
       if (text) {
         const edge = step < 0 ? /.$/su.exec(text)![0] : /^./su.exec(text)![0]
+        // The record separator is the document text-wrapping break.
+        // eslint-disable-next-line no-control-regex
         if (!/[\s\u001e]/.test(edge) && !textHasCjk(edge)) return false
         break
       }
@@ -1638,6 +1645,7 @@ export function runsToInline(runs: Run[]): PmNode[] {
         attrs: {
           kind: run.noteRef.kind,
           id: run.noteRef.id,
+          mark: run.noteRef.mark ?? null,
           num: parseInt(run.text, 10) || 1,
           rawRPr: run.rawRPr ?? null,
         },
@@ -1772,7 +1780,12 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
   if (run.refField !== undefined)
     marks.push({
       type: 'refField',
-      attrs: { name: run.refField, instr: run.refInstr ?? null, dirty: run.fldDirty === true, locked: run.fldLock === true },
+      attrs: {
+        name: run.refField,
+        instr: run.refInstr ?? null,
+        dirty: run.fldDirty === true,
+        locked: run.fldLock === true,
+      },
     })
   if (run.sym) marks.push({ type: 'docSym', attrs: { font: run.sym.font, char: run.sym.char } })
   if (run.instrField !== undefined) {
@@ -1791,7 +1804,8 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
       attrs: {
         instr: run.instrField,
         beginXml: run.fldBeginXml ?? null,
-        dirty: run.fldDirty === true, locked: run.fldLock === true,
+        dirty: run.fldDirty === true,
+        locked: run.fldLock === true,
         fieldId,
         fieldPart: run.zoteroFieldPart ?? null,
       },
@@ -2310,8 +2324,18 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
           fromFileBlock.blockRevision && !revision && fromFileBlock.originalXml
             ? unwrapBlockRevisionXml(fromFileBlock.originalXml)
             : null
-        const original =
+        let original =
           editedBase != null ? { ...fromFileBlock, originalXml: editedBase } : fromFileBlock
+        const seqRenumber = node.attrs?.seqRenumber as SeqRenumber | null
+        if (seqRenumber && original.originalXml) {
+          original = {
+            ...original,
+            originalXml: rewriteSeqResultsXml(original.originalXml, seqRenumber.results),
+            ...(original.fieldDisplay && seqRenumber.left !== null
+              ? { fieldDisplay: { ...original.fieldDisplay, left: seqRenumber.left } }
+              : {}),
+          }
+        }
         // accepted / rejected records inside a passthrough block (a deleted
         // field): the decisions replay on the original bytes — the model keeps
         // no editable copy of this content (issue #2808). The replayed bytes
@@ -2531,7 +2555,7 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
             kind: 'xml',
             xml: applyImageZOrder(stepBase, original.imageZOrder),
           })
-        } else if (editedBase != null || resolvedBase != null) {
+        } else if (editedBase != null || resolvedBase != null || seqRenumber != null) {
           changedCount++
           pushBlock({ kind: 'xml', xml: stepBase! })
         } else {
@@ -3945,6 +3969,7 @@ export function inlineToRuns(inline: PmNode[]): Run[] {
         noteRef: {
           kind: (node.attrs?.kind as 'footnote' | 'endnote') ?? 'footnote',
           id: String(node.attrs?.id ?? ''),
+          ...(node.attrs?.mark != null ? { mark: String(node.attrs.mark) } : {}),
         },
         ...(rawRPr ? { rawRPr } : {}),
       })
@@ -4151,8 +4176,7 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       run.underline = true
       run.underlineStyle = (mark.attrs?.line as string | null) || 'single'
       run.underlineColor = (mark.attrs?.color as string | null) || 'auto'
-    }
-    else if (mark.type === 'strike') run.strike = true
+    } else if (mark.type === 'strike') run.strike = true
     else if (mark.type === 'link') {
       run.link = {
         href: String(mark.attrs?.href ?? ''),
@@ -4354,7 +4378,7 @@ function runStyleKey(run: Run): string {
     run.link?.docLocation ?? null,
     run.commentIds?.join(' ') ?? null,
     revisionKey(run),
-    run.noteRef ? [run.noteRef.kind, run.noteRef.id] : null,
+    run.noteRef ? [run.noteRef.kind, run.noteRef.id, run.noteRef.mark ?? null] : null,
     run.xeTerm ?? null,
     run.refField ?? null,
     run.instrField ?? null,
@@ -4416,7 +4440,7 @@ function normalizedRuns(runs: Run[]): unknown[] {
             r.link?.href ?? null,
             r.commentIds?.join(' ') ?? null,
             revisionKey(r),
-            r.noteRef ? [r.noteRef.kind, r.noteRef.id] : null,
+            r.noteRef ? [r.noteRef.kind, r.noteRef.id, r.noteRef.mark ?? null] : null,
             r.xeTerm ?? null,
             r.refField ?? null,
             r.instrField ?? null,

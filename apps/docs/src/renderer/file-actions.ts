@@ -50,6 +50,7 @@ import {
   type StyleUpsert,
   type ThemeColors,
   type ThemeFonts,
+  type ThemeFormat,
   type WriteProtection,
   type PictureWatermarkSpec,
   type WatermarkSpec,
@@ -76,7 +77,7 @@ import type { PdfInternalLink } from '../shared/ipc'
 import { docStyleCss } from './doc-style-css'
 import { documentTextContext } from './text-layout/document-context'
 import { setOpenDocumentText } from './text-layout/open-document'
-import { setNoteNumFmts } from './note-format'
+import { setNoteProps, sectionNotePropsOf, setFootnotePages } from './note-format'
 import type { CompareEntry } from './editor/compare'
 import { blocksToPmDoc, pmDocOptions, pmDocToSavePlan, type PmNode } from './editor/convert'
 import { TABLE_TRAILING_SKIP, setLazyMediaHashes } from './editor/extensions'
@@ -131,7 +132,10 @@ export type PendingPdfExport = {
 
 /** The App state the file actions need; built fresh per call. */
 export interface FileActionContext {
-  hfPage?: (sectionEnd: number, variant: 'default' | 'first' | 'even') => { display: string; sectionPages: number } | null
+  hfPage?: (
+    sectionEnd: number,
+    variant: 'default' | 'first' | 'even',
+  ) => { display: string; sectionPages: number } | null
   editor: Editor | null
   doc: DocState | null
   dirtyRef: { current: boolean }
@@ -254,6 +258,10 @@ export interface FileActionContext {
   zoteroDocumentDataDirty: boolean
   setZoteroDocumentData: (value: string) => void
   setZoteroDocumentDataDirty: (dirty: boolean) => void
+  themeFormat: ThemeFormat | null
+  themeFormatDirty: boolean
+  setThemeFormat: (value: ThemeFormat | null) => void
+  setThemeFormatDirty: (dirty: boolean) => void
   themeFonts: ThemeFonts | null
   themeFontsDirty: boolean
   themeColors: ThemeColors | null
@@ -404,7 +412,14 @@ export function restoreMarksAfterDocRewrite(editor: Editor, snapshot: string | n
 
 /** doc-level layout inputs living outside CSS: default tab grid + hyphenation lang */
 function applyDocLayoutSettings(editor: Editor, parsed: ParsedDocFull): void {
-  setNoteNumFmts({ footnote: parsed.footnoteProps, endnote: parsed.endnoteProps })
+  setNoteProps(
+    sectionNotePropsOf(
+      { footnote: parsed.footnoteProps, endnote: parsed.endnoteProps },
+      readSections(parsed).map((s) => s.settings),
+    ),
+    readSections(parsed),
+  )
+  setFootnotePages(new Map())
   editor.storage.tabStops.defaultTabStopTwips = parsed.defaultTabStopTwips ?? null
   editor.storage.listNumbering.defaultTabTwips = parsed.defaultTabStopTwips ?? 720
   editor.storage.listNumbering.indentNotTabStop = parsed.indentNotNumberingTabStop === true
@@ -745,6 +760,8 @@ export async function loadFile(
     ctx.setZoteroDocumentDataDirty(false)
     ctx.setThemeFonts(parsed.themeFonts ?? null)
     ctx.setThemeFontsDirty(false)
+    ctx.setThemeFormat(null)
+    ctx.setThemeFormatDirty(false)
     ctx.setThemeColors(parsed.themeColors ?? null)
     ctx.setThemeColorsDirty(false)
     ctx.setCommentComposing(false)
@@ -915,6 +932,8 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.setZoteroDocumentDataDirty(false)
     ctx.setThemeFonts(parsed.themeFonts ?? null)
     ctx.setThemeFontsDirty(false)
+    ctx.setThemeFormat(null)
+    ctx.setThemeFormatDirty(false)
     ctx.setThemeColors(parsed.themeColors ?? null)
     ctx.setThemeColorsDirty(false)
     ctx.setCommentComposing(false)
@@ -1074,11 +1093,15 @@ export async function buildDocBytes(
     }
     saveBlocks = applySectPrRewrites(saveBlocks, plan.saveBlockIndexByDocx, rewrites)
   }
-  const hfOptions = withHfFieldResults(hfSaveOptions({
-    sections: ctx.sections,
-    edits: ctx.sectionHfEdits,
-    links: ctx.hfLinks,
-  }), ctx.sections.at(-1)?.lastBlockIndex, ctx.hfPage)
+  const hfOptions = withHfFieldResults(
+    hfSaveOptions({
+      sections: ctx.sections,
+      edits: ctx.sectionHfEdits,
+      links: ctx.hfLinks,
+    }),
+    ctx.sections.at(-1)?.lastBlockIndex,
+    ctx.hfPage,
+  )
   const bytes = await saveDocx(doc.parsed, saveBlocks, {
     pageCount: ctx.pageCount,
     newPictures: Object.keys(plan.newPictures).length > 0 ? plan.newPictures : undefined,
@@ -1113,6 +1136,7 @@ export async function buildDocBytes(
     endnotes: ctx.notesDirty ? ctx.endnotes : undefined,
     sources: ctx.sourcesDirty ? ctx.sources : undefined,
     zoteroDocumentData: ctx.zoteroDocumentDataDirty ? ctx.zoteroDocumentData : undefined,
+    themeFormat: ctx.themeFormatDirty && ctx.themeFormat ? ctx.themeFormat : undefined,
     themeFonts: ctx.themeFontsDirty && ctx.themeFonts ? ctx.themeFonts : undefined,
     themeColors: ctx.themeColorsDirty && ctx.themeColors ? ctx.themeColors : undefined,
   })
@@ -1171,7 +1195,11 @@ async function printedFirstPageJpeg(ctx: FileActionContext): Promise<ArrayBuffer
     if (opened) ctx.setShowPagePreview(true)
     // the sheets mount asynchronously, as the PDF export waits for them
     await new Promise((r) => window.setTimeout(r, opened ? 1200 : 0))
-    for (let i = 0; i < 40 && generation === currentDocGeneration() && previewPageEls().length === 0; i++) {
+    for (
+      let i = 0;
+      i < 40 && generation === currentDocGeneration() && previewPageEls().length === 0;
+      i++
+    ) {
       await new Promise((r) => window.setTimeout(r, 250))
     }
     if (generation !== currentDocGeneration() || !cap('saveAs')) return null
@@ -1233,7 +1261,9 @@ export async function saveAsTemplate(ctx: FileActionContext): Promise<void> {
     window.dispatchEvent(new Event('ai-docs-commit-tables'))
     const bytes = await buildDocBytes(ctx)
     if (!bytes || generation !== currentDocGeneration() || !cap('saveAs')) return
-    const preview = firstPaperOnScreen(twipsToPx((ctx.sections[0]?.settings ?? ctx.section)?.pageHeight ?? 15840))
+    const preview = firstPaperOnScreen(
+      twipsToPx((ctx.sections[0]?.settings ?? ctx.section)?.pageHeight ?? 15840),
+    )
     const printed = preview ? null : await printedFirstPageJpeg(ctx)
     if (generation !== currentDocGeneration() || !cap('saveAs')) return
     const result = await window.desktop.saveTemplate(
@@ -1773,6 +1803,8 @@ async function saveOnce(
     ctx.setZoteroDocumentDataDirty(false)
     ctx.setThemeFonts(reparsed.themeFonts ?? null)
     ctx.setThemeFontsDirty(false)
+    ctx.setThemeFormat(null)
+    ctx.setThemeFormatDirty(false)
     ctx.setThemeColors(reparsed.themeColors ?? null)
     ctx.setThemeColorsDirty(false)
     ctx.setProtection(reparsed.protection)

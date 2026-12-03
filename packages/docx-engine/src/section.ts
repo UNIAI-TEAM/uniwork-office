@@ -209,6 +209,8 @@ export function sectionSettingsFromXml(
     ...(docGrid ? { docGrid } : {}),
     ...(textDirectionOf(xml) ? { textDirection: textDirectionOf(xml) } : {}),
     ...(footnotePr ? { footnotePr } : {}),
+    ...(footnoteColumnsOf(xml) ? { footnoteColumns: footnoteColumnsOf(xml) } : {}),
+    ...(/<w:cols\b[^>]*\bw:sep=["'](?:1|true)["']/.test(xml) ? { colSep: true } : {}),
     ...(endnotePr ? { endnotePr } : {}),
   }
 }
@@ -588,6 +590,19 @@ export function applySectionSettings(sectPrXml: string, settings: SectionSetting
     xml = colsAnchor(`<w:cols${numAttr} w:space="${settings.colSpace ?? 425}"/>`)
   }
 
+  // footnote columns (w15:footnoteColumns, where Word writes it: last, before a tracked
+  // change): absent means the section's own column count, so it is written by leaving it out
+  const noteCols = settings.footnoteColumns
+  if (
+    noteCols !== footnoteColumnsOf(xml) &&
+    (noteCols === undefined || FOOTNOTE_COLUMN_COUNTS.has(noteCols))
+  ) {
+    const live = liveSectPr(xml)
+    xml = live.replace(new RegExp(FOOTNOTE_COLUMNS, 'g'), '') + xml.slice(live.length)
+    if (noteCols)
+      xml = insertBefore(xml, `<w15:footnoteColumns w:val="${noteCols}"/>`, /<w:sectPrChange[\s/>]/)
+  }
+
   // Vertical page alignment follows cols/formProt. An unchanged declaration
   // keeps its spelling; top is represented by removing the declaration.
   const vAlign = settings.vAlign === 'top' ? undefined : settings.vAlign
@@ -644,3 +659,20 @@ export function readPageColor(parsed: ParsedDoc): string | null {
   const m = /<w:background[^>]*w:color="([0-9A-Fa-f]{6})"/.exec(parsed.internal.documentXml)
   return m ? m[1].toUpperCase() : null
 }
+
+const FOOTNOTE_COLUMNS = /<w15:footnoteColumns\b[^>]*(?:\/>|>\s*<\/w15:footnoteColumns>)/
+
+/** w15:footnoteColumns of a sectPr slice (Word offers 1-4); undefined when absent or out of range */
+function footnoteColumnsOf(xml: string): number | undefined {
+  const tag = FOOTNOTE_COLUMNS.exec(liveSectPr(xml))?.[0]
+  const n = tag ? intAttr(tag, 'w:val', 0) : 0
+  return n >= 1 && n <= 4 ? n : undefined
+}
+
+/** a sectPr without the previous one a tracked w:sectPrChange nests in it */
+function liveSectPr(xml: string): string {
+  const at = xml.indexOf('<w:sectPrChange')
+  return at >= 0 ? xml.slice(0, at) : xml
+}
+
+const FOOTNOTE_COLUMN_COUNTS = new Set([1, 2, 3, 4])

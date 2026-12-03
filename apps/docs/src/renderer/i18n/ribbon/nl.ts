@@ -1097,4 +1097,7 @@ export const nl = {
   ribbonSetAsDefault: 'Als standaard instellen',
   ribbonSetAsDefaultDone:
     'Nieuwe lege documenten beginnen met dit thema, deze stijlset en deze alinea-afstand',
+  ribbonCombineDocuments: 'Documenten combineren…',
+  ribbonThemeBrowse: "Bladeren naar thema's…",
+  ribbonThemeSave: 'Huidig thema opslaan…',
 } satisfies Record<keyof typeof zh, string>

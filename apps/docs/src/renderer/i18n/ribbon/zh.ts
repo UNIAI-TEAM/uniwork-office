@@ -1087,4 +1087,7 @@ export const zh = {
   ribbonDocDefaultDone: '新建的空白文档将使用此页面设置',
   ribbonSetAsDefault: '设为默认值',
   ribbonSetAsDefaultDone: '新建的空白文档将使用此主题、样式集和段落间距',
+  ribbonCombineDocuments: '合并文档…',
+  ribbonThemeBrowse: '浏览主题…',
+  ribbonThemeSave: '保存当前主题…',
 }

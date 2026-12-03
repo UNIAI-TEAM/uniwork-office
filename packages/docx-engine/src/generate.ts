@@ -2439,7 +2439,14 @@ function revisionPPrChangeXml(changeJson: string): string | null {
     return null
   }
   const old = (change.old ?? {}) as Record<string, unknown>
-  const oldFormat = (old.format && typeof old.format === 'object' ? old.format : old) as ParaFormat
+  const snapshot = (old.format && typeof old.format === 'object' ? old.format : old) as Record<
+    string,
+    unknown
+  >
+  // A null snapshot property was absent; it must not become an explicit off.
+  const oldFormat = Object.fromEntries(
+    Object.entries(snapshot).filter(([, value]) => value !== null),
+  ) as ParaFormat
   const children: PPrChild[] = []
   if (old.styleId) {
     children.push({
@@ -2754,7 +2761,9 @@ function tableCellXml(
     // discarded every other paragraph property the model carries.
     const styleId = 'styleId' in paragraph ? paragraph.styleId : undefined
     const pStyle = styleId ? `<w:pStyle w:val="${escapeXmlAttr(styleId)}"/>` : ''
-    const pPr = mergePPrFormat(`<w:pPr>${pStyle}${numPr}</w:pPr>`, paragraph)
+    const live = mergePPrFormat(`<w:pPr>${pStyle}${numPr}</w:pPr>`, paragraph)
+    const change = 'pPrChange' in paragraph ? paragraph.pPrChange : undefined
+    const pPr = change ? setPPrChange(live, change) : live
     // the cell's bookmark anchors ride the rebuilt paragraph: a caller writing
     // into an existing document supplies the document's allocator, whose ids
     // never collide with the bookmarks the untouched blocks keep (REF fields
@@ -3662,7 +3671,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     // A marker the app minted has no rPr and keeps the superscript it has
     // always carried.
     const markerRPr = run.rawRPr ?? '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
-    return `<w:r>${markerRPr}<${tag} w:id="${escapeXmlAttr(run.noteRef.id)}"/></w:r>`
+    return `<w:r>${markerRPr}<${tag} w:id="${escapeXmlAttr(run.noteRef.id)}"${run.noteRef.mark !== undefined ? ' w:customMarkFollows="1"' : ''}/>${run.noteRef.mark !== undefined ? `<w:t>${escapeXmlText(run.noteRef.mark)}</w:t>` : ''}</w:r>`
   }
   if (run.refField !== undefined) {
     // cross-reference: full REF field, run text is the cached display result;

@@ -354,7 +354,12 @@ export const MAX_TABLE_COLS = 63
 /** row cap keeps a single insert from freezing layout (Word allows 32767) */
 export const MAX_TABLE_ROWS = 200
 
-export function insertTableAt(editor: Editor, rows: number, cols: number, replaceLine = false): void {
+export function insertTableAt(
+  editor: Editor,
+  rows: number,
+  cols: number,
+  replaceLine = false,
+): void {
   if (!editor.isEditable || editor.isDestroyed) return
   rows = Math.min(MAX_TABLE_ROWS, Math.max(1, Math.round(rows)))
   cols = Math.min(MAX_TABLE_COLS, Math.max(1, Math.round(cols)))
@@ -837,6 +842,7 @@ interface ReviewTabProps extends TabProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  onCombine?: () => void
 }
 
 export function ReviewTab({
@@ -880,6 +886,7 @@ export function ReviewTab({
   protectActive,
   onProtectDoc,
   onCompare,
+  onCombine,
 }: ReviewTabProps) {
   const { t } = useI18n()
   const unknownAuthor = t('editorUnknownAuthor')
@@ -1373,6 +1380,18 @@ export function ReviewTab({
             </span>
             <span>{t('ribbonCompare')}</span>
           </button>
+          {onCombine && (
+            <button
+              className="rb-big"
+              disabled={!hasDoc || isProtected || !editor.isEditable}
+              onClick={onCombine}
+            >
+              <span className="rb-big-icon">
+                <IconCompare size={BIG} />
+              </span>
+              <span>{t('ribbonCombineDocuments')}</span>
+            </button>
+          )}
         </div>
         <div className="ribbon-group-label">{t('ribbonCompare')}</div>
       </div>

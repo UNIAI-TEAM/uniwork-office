@@ -12,6 +12,7 @@ import {
 } from './uniwork-policy'
 import { createHash, randomUUID } from 'node:crypto'
 import { handOffBytes } from './byte-handoff'
+import { createWordImports } from './word-imports'
 import { createTemplateFiles } from './templates'
 import {
   appendFileSync,
@@ -231,6 +232,7 @@ const isDev = !!process.env.ELECTRON_RENDERER_URL
 
 const tMain = createI18n({
   zh: {
+    filterTheme: 'Office 主题',
     dlgOpenDoc: '打开文档',
     filterWord: 'Word 文档',
     dlgSaveAs: '另存为',
@@ -364,6 +366,7 @@ const tMain = createI18n({
   },
   // en and vi are ours (UniWork wording); the other locales keep upstream's wording.
   en: {
+    filterTheme: 'Office Themes',
     dlgOpenDoc: 'Open Document',
     filterWord: 'Word Documents',
     dlgSaveAs: 'Save As',
@@ -498,6 +501,7 @@ const tMain = createI18n({
       "Save it as a .{ext} file. This app can't save in the original file's format.",
   },
   hu: {
+    filterTheme: 'Office-témák',
     dlgOpenDoc: 'Dokumentum megnyitása',
     filterWord: 'Word-dokumentumok',
     dlgSaveAs: 'Mentés másként',
@@ -634,6 +638,7 @@ const tMain = createI18n({
       'Mentse .{ext} fájlként. Az eredeti fájlformátumba ez az alkalmazás nem tud menteni.',
   },
   vi: {
+    filterTheme: 'Chủ đề Office',
     dlgOpenDoc: 'Mở tài liệu',
     filterWord: 'Tài liệu Word',
     dlgSaveAs: 'Lưu dưới dạng',
@@ -769,6 +774,7 @@ const tMain = createI18n({
       'Hãy lưu thành tệp .{ext}. Ứng dụng không lưu được ở định dạng của tệp gốc.',
   },
   ja: {
+    filterTheme: 'Office テーマ',
     dlgOpenDoc: '文書を開く',
     filterWord: 'Word 文書',
     dlgSaveAs: '名前を付けて保存',
@@ -903,6 +909,7 @@ const tMain = createI18n({
       '.{ext} ファイルとして保存してください。元のファイルの形式では保存できません。',
   },
   ko: {
+    filterTheme: 'Office 테마',
     dlgOpenDoc: '문서 열기',
     filterWord: 'Word 문서',
     dlgSaveAs: '다른 이름으로 저장',
@@ -1038,6 +1045,7 @@ const tMain = createI18n({
       '.{ext} 파일로 저장하세요. 이 앱에서는 원본 파일 형식으로 저장할 수 없습니다.',
   },
   fr: {
+    filterTheme: 'Thèmes Office',
     dlgOpenDoc: 'Ouvrir un document',
     filterWord: 'Documents Word',
     dlgSaveAs: 'Enregistrer sous',
@@ -1174,6 +1182,7 @@ const tMain = createI18n({
       'Enregistrez-le en tant que fichier .{ext}. Cette application ne peut pas enregistrer dans le format du fichier d’origine.',
   },
   de: {
+    filterTheme: 'Office-Designs',
     dlgOpenDoc: 'Dokument öffnen',
     filterWord: 'Word-Dokumente',
     dlgSaveAs: 'Speichern unter',
@@ -1310,6 +1319,7 @@ const tMain = createI18n({
       'Speichern Sie die Datei als .{ext}-Datei. Diese App kann nicht im Format der Originaldatei speichern.',
   },
   es: {
+    filterTheme: 'Temas de Office',
     dlgOpenDoc: 'Abrir documento',
     filterWord: 'Documentos de Word',
     dlgSaveAs: 'Guardar como',
@@ -1445,6 +1455,7 @@ const tMain = createI18n({
       'Guárdelo como un archivo .{ext}. Esta aplicación no puede guardar en el formato del archivo original.',
   },
   th: {
+    filterTheme: 'ธีม Office',
     dlgOpenDoc: 'เปิดเอกสาร',
     filterWord: 'เอกสาร Word',
     dlgSaveAs: 'บันทึกเป็น',
@@ -1579,6 +1590,7 @@ const tMain = createI18n({
       'โปรดบันทึกเป็นไฟล์ .{ext} แอปนี้ไม่สามารถบันทึกในรูปแบบของไฟล์ต้นฉบับได้',
   },
   id: {
+    filterTheme: 'Tema Office',
     dlgOpenDoc: 'Buka Dokumen',
     filterWord: 'Dokumen Word',
     dlgSaveAs: 'Simpan Sebagai',
@@ -1714,6 +1726,7 @@ const tMain = createI18n({
       'Simpan sebagai file .{ext}. Aplikasi ini tidak dapat menyimpan dalam format file asli.',
   },
   ru: {
+    filterTheme: 'Темы Office',
     dlgOpenDoc: 'Открыть документ',
     filterWord: 'Документы Word',
     dlgSaveAs: 'Сохранить как',
@@ -1849,6 +1862,7 @@ const tMain = createI18n({
       'Сохраните файл в формате .{ext}. Это приложение не может сохранять в исходном формате файла.',
   },
   ar: {
+    filterTheme: 'نُسق Office',
     dlgOpenDoc: 'فتح مستند',
     filterWord: 'مستندات Word',
     dlgSaveAs: 'حفظ باسم',
@@ -1983,6 +1997,7 @@ const tMain = createI18n({
     errSaveOriginalFormat: 'احفظه كملف .{ext}. لا يمكن لهذا التطبيق الحفظ بتنسيق الملف الأصلي.',
   },
   pt: {
+    filterTheme: 'Temas do Office',
     dlgOpenDoc: 'Abrir Documento',
     filterWord: 'Documentos do Word',
     dlgSaveAs: 'Salvar Como',
@@ -2118,6 +2133,7 @@ const tMain = createI18n({
       'Salve como um arquivo .{ext}. Este aplicativo não pode salvar no formato do arquivo original.',
   },
   it: {
+    filterTheme: 'Temi di Office',
     dlgOpenDoc: 'Apri documento',
     filterWord: 'Documenti Word',
     dlgSaveAs: 'Salva con nome',
@@ -2253,6 +2269,7 @@ const tMain = createI18n({
       'Salvalo come file .{ext}. Questa app non può salvare nel formato del file originale.',
   },
   pl: {
+    filterTheme: 'Motywy pakietu Office',
     dlgOpenDoc: 'Otwórz dokument',
     filterWord: 'Dokumenty programu Word',
     dlgSaveAs: 'Zapisz jako',
@@ -2388,6 +2405,7 @@ const tMain = createI18n({
       'Zapisz go jako plik .{ext}. Ta aplikacja nie może zapisywać w formacie oryginalnego pliku.',
   },
   cs: {
+    filterTheme: 'Motivy Office',
     dlgOpenDoc: 'Otevřít dokument',
     filterWord: 'Dokumenty Wordu',
     dlgSaveAs: 'Uložit jako',
@@ -2523,6 +2541,7 @@ const tMain = createI18n({
       'Uložte jej jako soubor .{ext}. Tato aplikace neumí ukládat ve formátu původního souboru.',
   },
   nl: {
+    filterTheme: "Office-thema's",
     dlgOpenDoc: 'Document openen',
     filterWord: 'Word-documenten',
     dlgSaveAs: 'Opslaan als',
@@ -2658,6 +2677,7 @@ const tMain = createI18n({
       'Sla het op als een .{ext}-bestand. Deze app kan niet opslaan in de indeling van het oorspronkelijke bestand.',
   },
   ms: {
+    filterTheme: 'Tema Office',
     dlgOpenDoc: 'Buka Dokumen',
     filterWord: 'Dokumen Word',
     dlgSaveAs: 'Simpan Sebagai',
@@ -2793,6 +2813,7 @@ const tMain = createI18n({
       'Simpan sebagai fail .{ext}. Aplikasi ini tidak dapat menyimpan dalam format fail asal.',
   },
   he: {
+    filterTheme: 'ערכות נושא של Office',
     dlgOpenDoc: 'פתיחת מסמך',
     filterWord: 'מסמכי Word',
     dlgSaveAs: 'שמירה בשם',
@@ -2926,6 +2947,7 @@ const tMain = createI18n({
     errSaveOriginalFormat: 'שמרו אותו כקובץ .{ext}. יישום זה אינו יכול לשמור בפורמט של קובץ המקור.',
   },
   hi: {
+    filterTheme: 'Office थीम',
     dlgOpenDoc: 'दस्तावेज़ खोलें',
     filterWord: 'Word दस्तावेज़',
     dlgSaveAs: 'इस रूप में सहेजें',
@@ -3061,6 +3083,7 @@ const tMain = createI18n({
       'इसे .{ext} फ़ाइल के रूप में सहेजें। यह ऐप मूल फ़ाइल के प्रारूप में सहेज नहीं सकता।',
   },
   'zh-TW': {
+    filterTheme: 'Office 佈景主題',
     dlgOpenDoc: '開啟文件',
     filterWord: 'Word 文件',
     dlgSaveAs: '另存新檔',
@@ -4677,11 +4700,25 @@ export function registerDocsIpc(): void {
   )
   ipcMain.handle(
     'docs:save-template',
-    async (event, name: string, data: ArrayBuffer, sourcePath?: string | null, preview?: unknown, printedPreview?: unknown) => {
+    async (
+      event,
+      name: string,
+      data: ArrayBuffer,
+      sourcePath?: string | null,
+      preview?: unknown,
+      printedPreview?: unknown,
+    ) => {
       if (!(data instanceof ArrayBuffer) || (sourcePath != null && typeof sourcePath !== 'string'))
         return { ok: false }
       try {
-        return await templateFiles.save(event.sender.id, name, data, sourcePath ?? null, preview, printedPreview)
+        return await templateFiles.save(
+          event.sender.id,
+          name,
+          data,
+          sourcePath ?? null,
+          preview,
+          printedPreview,
+        )
       } catch (error) {
         return { ok: false, error: String(error) }
       }
@@ -4720,6 +4757,68 @@ export function registerDocsIpc(): void {
       if (aliases.length) out[raw] = aliases
     }
     return out
+  })
+
+  const wordImports = createWordImports({
+    directory: () => join(app.getPath('userData'), 'Themes'),
+    chooseOpen: async (wcId, kind) => {
+      const contents = webContents.fromId(wcId)
+      if (!contents) return null
+      const parent = hostWindowFor(contents)
+      const options = {
+        title: tm('dlgOpenDoc'),
+        filters: [
+          {
+            name: kind === 'theme' ? tm('filterTheme') : tm('filterWord'),
+            extensions: kind === 'theme' ? ['thmx', 'docx', 'dotx'] : ['docx'],
+          },
+        ],
+        properties: ['openFile' as const],
+      }
+      const result = parent
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options)
+      return result.canceled ? null : (result.filePaths[0] ?? null)
+    },
+    chooseSave: async (wcId, defaultPath) => {
+      await mkdir(dirname(defaultPath), { recursive: true })
+      const parent = hostWindowFor(webContents.fromId(wcId))
+      const options = {
+        title: tm('dlgSaveAs'),
+        defaultPath,
+        filters: [{ name: tm('filterTheme'), extensions: ['thmx'] }],
+      }
+      const result = parent
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options)
+      return result.canceled ? null : (result.filePath ?? null)
+    },
+    blocked: (wcId, path) =>
+      tornDownWcIds.has(wcId) ||
+      !webContents.fromId(wcId) ||
+      uniworkRefusesExport(wcId) ||
+      uniworkRefusesExport(wcId, path) ||
+      (!!path && uniworkRefusesOpen(path)),
+    targetAllowed: (_wcId, target) => uniworkSaveDecision('save-as', target).write,
+    write: (path, bytes) => atomicWriteFile(path, Buffer.from(bytes)),
+  })
+  ipcMain.handle('docs:pick-word-import', async (event, kind: unknown) => {
+    if (kind !== 'combine' && kind !== 'theme') return null
+    try {
+      return await wordImports.pick(event.sender.id, kind)
+    } catch (error) {
+      return { name: '', error: String(error) }
+    }
+  })
+  ipcMain.handle('docs:list-themes', (event) => wordImports.list(event.sender.id))
+  ipcMain.handle('docs:save-theme', async (event, name: unknown, xml: unknown, path: unknown) => {
+    if (typeof name !== 'string' || (path !== null && typeof path !== 'string'))
+      return { ok: false }
+    try {
+      return await wordImports.save(event.sender.id, name, xml, path)
+    } catch (error) {
+      return { ok: false, error: String(error) }
+    }
   })
 
   ipcMain.handle('docs:open', async (event) => {

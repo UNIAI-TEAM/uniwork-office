@@ -776,4 +776,12 @@ export const es = {
     '¿Eliminar el estilo “{name}”? El texto que lo usa vuelve al estilo predeterminado.',
   appStyleDeleted: 'Estilo “{name}” eliminado; se quita del documento al guardar',
   appStyleSetSaved: 'Conjunto de estilos «{name}» guardado en este equipo',
+  appCombineDone:
+    'Combinado con {name}: {ins} inserciones, {del} eliminaciones, {fmt} cambios de formato, marcadas como cambios de {author}.',
+  appCombineFailed: 'Error al combinar: {error}',
+  appCombineSame: '{name} tiene el mismo texto que este documento; no hay nada que combinar.',
+  appCombineSkipped: 'Tablas u objetos distintos que se dejaron como estaban: {n}.',
+  appCombineUnrelated: '{name} no comparte ningún párrafo con este documento; no se combinó nada.',
+  appThemeFileNoTheme: '{name} no contiene ningún tema',
+  appThemeSaved: 'Tema «{name}» guardado',
 } satisfies Record<keyof typeof zh, string>

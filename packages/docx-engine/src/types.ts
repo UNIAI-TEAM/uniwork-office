@@ -195,7 +195,7 @@ export interface Run {
    * w:endnoteReference). `text` holds the display number; the marker itself
    * is what saves (Word renumbers automatically).
    */
-  noteRef?: { kind: 'footnote' | 'endnote'; id: string }
+  noteRef?: { kind: 'footnote' | 'endnote'; id: string; mark?: string }
   /**
    * An index entry (XE) field attached AFTER this run's text. Invisible in
    * Word; kept in the run model so marked paragraphs stay editable.
@@ -823,6 +823,8 @@ export interface SectionSettings {
   /** text flow direction (sectPr w:textDirection), e.g. tbRl = vertical CJK; absent = horizontal lrTb */
   textDirection?: string
   /** this sectPr's own w:footnotePr (only the fields it declares) */
+  footnoteColumns?: number
+  colSep?: boolean
   footnotePr?: NoteProps
   /** this sectPr's own w:endnotePr (only the fields it declares) */
   endnotePr?: NoteProps
@@ -1535,6 +1537,8 @@ export interface NewChart {
 
 /** Editable interchange model of one table cell (type === 'table' blocks). */
 export interface TableParagraph extends ParaFormat {
+  /** A pending tracked paragraph-property change, serialized by the table writer. */
+  pPrChange?: string
   runs: Run[]
   /** w:pStyle of the cell paragraph (style CSS: fonts/spacing reach cell content) */
   styleId?: string

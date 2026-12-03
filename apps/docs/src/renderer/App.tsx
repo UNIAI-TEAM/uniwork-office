@@ -1,3 +1,15 @@
+import { updateStoryNumbering } from './editor/story-fields'
+import { noteAreaPx, noteColumnLayout, noteColumnWidth, noteLines } from './note-columns'
+import { NotePageSettle } from './note-page-settle'
+import {
+  footnotesRestartPerPage,
+  setFootnotePages,
+  setNoteProps,
+  sectionNotePropsOf,
+} from './note-format'
+import { renumber } from './ai/note-ops'
+import { permRegionsAllow } from './editor/perm-regions'
+import { combineWithFile } from './combine-actions'
 import { pictureReplacement, selectSubEditorPicture } from './editor/picture-bytes'
 import { readClipboardPayload } from './editor/paste-actions'
 import { imageSizeOf, readImageDataUrl } from './editor/persistable-image'
@@ -28,11 +40,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
 import { handleDocsControl, type ControlRequest } from './control'
 import { useClearStatusOnLangChange } from './status-line'
-import {
-  DOMParser as PmDOMParser,
-  type Node as PmNode,
-  Slice as PmSlice,
-} from '@tiptap/pm/model'
+import { DOMParser as PmDOMParser, type Node as PmNode, Slice as PmSlice } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection, type Command, type Transaction } from '@tiptap/pm/state'
 import {
   Dropdown,
@@ -55,7 +63,12 @@ import {
   requestRespellKick,
   spellingEditInFlight,
 } from './editor/respell-kick-gate'
-import { setFieldInstr, toggleAllFieldCodes, updateInlineFields, type FieldRange } from './editor/field-codes'
+import {
+  setFieldInstr,
+  toggleAllFieldCodes,
+  updateInlineFields,
+  type FieldRange,
+} from './editor/field-codes'
 import { inlineFieldValue } from './editor/field-value'
 import { linkTarget } from './editor/link-actions'
 import { saveFontDefault, saveDesignDefault, savePageDefault } from './design-default'
@@ -128,6 +141,9 @@ import {
   type DefaultFonts,
   type ThemeColors,
   type ThemeFonts,
+  type ThemeFormat,
+  type ThemeFileTheme,
+  readDocxThemeXml,
   type PictureWatermarkSpec,
   type Watermark,
   type WatermarkSpec,
@@ -1342,6 +1358,8 @@ export function App() {
     zoteroDocumentDataRef.current = value
     setZoteroDocumentDataState(value)
   }, [])
+  const [themeFormat, setThemeFormat] = useState<ThemeFormat | null>(null)
+  const [themeFormatDirty, setThemeFormatDirty] = useState(false)
   const [themeFonts, setThemeFonts] = useState<ThemeFonts | null>(null)
   const [themeFontsDirty, setThemeFontsDirty] = useState(false)
   const [themeColors, setThemeColors] = useState<ThemeColors | null>(null)
@@ -2658,17 +2676,27 @@ export function App() {
       const layout = layoutNow()
       const liveSections = lastSecListRef.current ?? sections
       if (!layout?.slices.length) return null
-      const si = liveSections.findIndex(s => s.lastBlockIndex === sectionEnd)
+      const si = liveSections.findIndex((s) => s.lastBlockIndex === sectionEnd)
       if (si < 0) return null
       const numbers = pageNumbers(layout.slices, liveSections)
       const counts = sectionPageCounts(layout.slices)
-      const first = layout.slices.findIndex(slice => slice.section === si)
-      const i = layout.slices.findIndex((slice, index) => slice.section === si && (
-        variant === 'first' ? index === first :
-        variant === 'even' ? numbers[index] % 2 === 0 && (!liveSections[si].titlePg || index !== first) :
-        (!liveSections[si].titlePg || index !== first) && (!evenOddHf || numbers[index] % 2 === 1)
-      ))
-      return i < 0 ? null : { display: formatPageNumber(numbers[i], liveSections[si].pageNumberFmt), sectionPages: counts[i] }
+      const first = layout.slices.findIndex((slice) => slice.section === si)
+      const i = layout.slices.findIndex(
+        (slice, index) =>
+          slice.section === si &&
+          (variant === 'first'
+            ? index === first
+            : variant === 'even'
+              ? numbers[index] % 2 === 0 && (!liveSections[si].titlePg || index !== first)
+              : (!liveSections[si].titlePg || index !== first) &&
+                (!evenOddHf || numbers[index] % 2 === 1)),
+      )
+      return i < 0
+        ? null
+        : {
+            display: formatPageNumber(numbers[i], liveSections[si].pageNumberFmt),
+            sectionPages: counts[i],
+          }
     },
     hfLinks,
     setHfLinks,
@@ -2735,6 +2763,10 @@ export function App() {
     zoteroDocumentDataDirty,
     setZoteroDocumentData,
     setZoteroDocumentDataDirty,
+    themeFormat,
+    themeFormatDirty,
+    setThemeFormat,
+    setThemeFormatDirty,
     themeFonts,
     themeFontsDirty,
     themeColors,
@@ -3520,12 +3552,22 @@ export function App() {
   const updateFields = useCallback(() => {
     if (!editor?.isEditable) return
     const target = getActiveSubEditor() ?? editor
+    // Header/footer STYLEREF searches the body's page, not the isolated sub-editor.
+    // Without that context its authored cache stays; local SEQ fields can still refresh.
+    const numberingCount = updateStoryNumbering(
+      target,
+      target === editor ? doc?.parsed.blocks : [],
+      { seqOnly: target !== editor },
+    )
     const beforeReferences = target.state.doc
-    const references = target === editor ? executeOps(target, [
-      { op: 'updateFields', scope: 'SEQ' }, { op: 'updateFields', scope: 'REF' },
-    ], { source: 'ui' }) : null
-    const referenceCount = references?.ok && target.state.doc !== beforeReferences
-      ? references.results.reduce((n, result) => n + result.changed, 0) : 0
+    const references =
+      target === editor
+        ? executeOps(target, [{ op: 'updateFields', scope: 'REF' }], { source: 'ui' })
+        : null
+    const referenceCount =
+      references?.ok && target.state.doc !== beforeReferences
+        ? references.results.reduce((n, result) => n + result.changed, 0)
+        : 0
     const layout = target === editor ? layoutNow() : null
     const wrap = editor.view.dom.closest<HTMLElement>('.page-wrap')
     const z = zoomLiveRef.current / 100
@@ -3540,19 +3582,25 @@ export function App() {
       const cut = layout.cuts[i]
       if (!cut) return ''
       const kind = instr.trim().split(/\s+/)[0].toUpperCase()
-      if (kind === 'PAGE' && !formatSwitchOf(instr) && numericPictureOf(instr) === null) return cut.display
-      return inlineFieldValue(kind === 'SECTIONPAGES' ? instr.replace(/SECTIONPAGES/i, 'NUMPAGES') : instr, {
-        page: cut.pageNo,
-        total: kind === 'SECTIONPAGES' ? sectionPageCounts(layout.slices)[i] : layout.slices.length,
-        fileName: doc?.fileName ?? '', lang: getLang(),
-      })
+      if (kind === 'PAGE' && !formatSwitchOf(instr) && numericPictureOf(instr) === null)
+        return cut.display
+      return inlineFieldValue(
+        kind === 'SECTIONPAGES' ? instr.replace(/SECTIONPAGES/i, 'NUMPAGES') : instr,
+        {
+          page: cut.pageNo,
+          total:
+            kind === 'SECTIONPAGES' ? sectionPageCounts(layout.slices)[i] : layout.slices.length,
+          fileName: doc?.fileName ?? '',
+          lang: getLang(),
+        },
+      )
     })
-    if (changed === 0 && referenceCount === 0) {
+    if (changed === 0 && referenceCount === 0 && numberingCount === 0) {
       setStatus(t('appNoFieldsToUpdate'))
       return
     }
-    setStatus(t('appFieldsUpdated', { n: changed + referenceCount }))
-  }, [editor, fieldValue, layoutNow, doc?.fileName])
+    setStatus(t('appFieldsUpdated', { n: changed + referenceCount + numberingCount }))
+  }, [editor, fieldValue, layoutNow, doc])
 
   // editorRef: lets the handlePaste closure (the useEditor config exists before the instance) reach the instance
   useEffect(() => {
@@ -4241,6 +4289,28 @@ export function App() {
     }
   }, [doc])
 
+  const [noteRenumbered, setNoteRenumbered] = useState(0)
+  const noteColumnsOf = useCallback(
+    (s: SectionSettings) => noteColumnLayout(s, doc?.parsed.compatibilityMode),
+    [doc],
+  )
+  const hasNoteColumns =
+    footnotes.length > 0 &&
+    (sections.length ? sections.map((s) => s.settings) : section ? [section] : []).some(
+      (s) => noteColumnsOf(s) !== null,
+    )
+  const sectionNoteProps = useMemo(
+    () =>
+      sectionNotePropsOf(
+        { footnote: doc?.parsed.footnoteProps, endnote: doc?.parsed.endnoteProps },
+        sections.length ? sections.map((s) => s.settings) : section ? [section] : [],
+      ),
+    [doc, sections, section],
+  )
+  useLayoutEffect(() => {
+    setNoteProps(sectionNoteProps, sections)
+  }, [sectionNoteProps, sections])
+
   // per-note render metrics: resolved style line height/size plus the entry's
   // height at the renderers' exact styles (DOM wrap truth; the char-width
   // estimate stays as the DOM-less fallback and the parity runner's model)
@@ -4255,7 +4325,10 @@ export function App() {
       sec: SectionSettings,
       kind: NoteKind,
     ): { height: number; lineHeightPx: number; fontSizePt: number; fontFamily?: string } => {
-      const contentW = twipsToPx(sec.pageWidth - sec.marginLeft - sec.marginRight)
+      const contentW = noteColumnWidth(
+        twipsToPx(sec.pageWidth - sec.marginLeft - sec.marginRight),
+        kind === 'footnote' ? noteColumnsOf(sec) : null,
+      )
       const key = `${kind}|${fn?.id ?? ''}|${no}|${Math.round(contentW)}|${fn?.styleId ?? ''}|${fn?.text ?? ''}|${revisionDisplay}`
       let v = cache.get(key)
       if (!v) {
@@ -4285,7 +4358,7 @@ export function App() {
     // note-list deps only reset the cache (keys carry the note text, but
     // formatting-only edits keep it — a fresh map re-measures them)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [footnotes, endnotes, noteStyleOf, revisionDisplay])
+  }, [footnotes, endnotes, noteStyleOf, revisionDisplay, noteColumnsOf])
 
   // the numbers the body shows right now: inserting or deleting a note renumbers
   // its in-text marks in document order, and the note areas must say the same
@@ -4300,7 +4373,7 @@ export function App() {
     return out
     // the lists change whenever marks are added or removed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [footnotes, endnotes, doc])
+  }, [footnotes, endnotes, doc, noteRenumbered])
 
   // display number of a note: the mark in the body, else the engine's body-order
   // numbering (numStart / eachSect applied), else the list position
@@ -4315,25 +4388,27 @@ export function App() {
   // page-bottom heights (px) reserved for footnote references inside a block, one per
   // reference in run order, measured with the marker the page will draw
   const footnoteBandsOf = useCallback(
-    (b: Block): Array<{ heightPx: number }> => {
+    (b: Block): Array<{ heightPx: number; lines?: readonly number[] }> => {
       const runs = blockNoteScanRuns(b)
       if (runs.length === 0 || footnotes.length === 0) return []
       const noOf = new Map(footnotes.map((f, i) => [f.id, noteNo('footnote', f.id, i)]))
-      const bands: Array<{ heightPx: number }> = []
+      const bands: Array<{ heightPx: number; lines?: readonly number[] }> = []
       for (const run of runs) {
         if (run.noteRef?.kind !== 'footnote') continue
         const sec =
           sections.find((s) => (b.docxIndex ?? 0) <= s.lastBlockIndex)?.settings ?? section
         if (!sec) continue
         const fn = footnotes.find((f) => f.id === run.noteRef!.id)
+        const info = noteRenderInfoOf(fn, noOf.get(run.noteRef!.id) ?? 0, sec, 'footnote')
         bands.push({
-          heightPx: noteRenderInfoOf(fn, noOf.get(run.noteRef!.id) ?? 0, sec, 'footnote').height,
+          heightPx: info.height,
+          ...(hasNoteColumns ? { lines: noteLines(info.height, info.lineHeightPx) } : {}),
         })
       }
       // the once-per-page separator is charged by the pagination engine, not per block
       return bands
     },
-    [footnotes, sections, section, noteRenderInfoOf, noteNo],
+    [footnotes, sections, section, noteRenderInfoOf, noteNo, hasNoteColumns],
   )
 
   // typed w:docGrid line pitch (pt) when every section shares one; null = no snapping
@@ -4533,7 +4608,9 @@ export function App() {
             : blockPage
           const info = noteRenderInfoOf(fn, noOf.get(id) ?? 0, sec, 'footnote')
           const richParas = noteRunsInView(revisionDisplay, fn.richParas)
+          const cols = hasNoteColumns ? noteColumnsOf(sec) : null
           out[page]?.push({
+            ...(cols ? { cols } : {}),
             no: noOf.get(id) ?? 0,
             id,
             text: fn.text,
@@ -4555,9 +4632,64 @@ export function App() {
       sections,
       section,
       noteRenderInfoOf,
+      hasNoteColumns,
+      noteColumnsOf,
       noteNo,
       revisionDisplay,
     ],
+  )
+
+  const footnotePerPageRef = useRef(footnotesRestartPerPage(sectionNoteProps))
+  footnotePerPageRef.current = footnotesRestartPerPage(sectionNoteProps)
+  const noteSettleRef = useRef(new NotePageSettle())
+  const settleFootnotePages = useCallback(
+    (blocks: BlockBox[], slices: PageSlice[], pageNotes: PageNoteItem[][]) => {
+      const view = editorRef.current
+      if (!view || !view.isEditable || view.isDestroyed) return
+      const pages = new Map<string, number>()
+      pageNotes.forEach((items, page) => {
+        for (const item of items) if (!pages.has(item.id)) pages.set(item.id, page)
+      })
+      // a mark the opened file does not hold yet counts on the page its block starts on
+      const topOf = new Map(blocks.filter((b) => b.el).map((b) => [b.el as Element, b.top]))
+      const shown: Array<[string, number]> = []
+      view.state.doc.forEach((block, offset) => {
+        block.descendants((node) => {
+          if (node.type.name !== 'docNoteRef' || node.attrs.kind !== 'footnote') return true
+          const id = String(node.attrs.id)
+          if (node.attrs.mark == null) shown.push([id, Number(node.attrs.num)])
+          if (!pages.has(id)) {
+            const top = topOf.get(view.view.nodeDOM(offset) as Element)
+            if (top !== undefined) pages.set(id, pageOfY(slices, top))
+          }
+          return false
+        })
+      })
+      setFootnotePages(pages)
+      const before = view.state.doc
+      const tr = view.state.tr
+      renumber(tr, 'footnote')
+      if (view.storage.permRegions?.enabled && !permRegionsAllow(tr)) return
+      const asked: Array<[string, number]> = []
+      tr.doc.descendants((node) => {
+        if (node.type.name !== 'docNoteRef') return true
+        if (node.attrs.kind === 'footnote' && node.attrs.mark == null)
+          asked.push([String(node.attrs.id), Number(node.attrs.num)])
+        return false
+      })
+      const settle = noteSettleRef.current
+      const go = settle.step(before, JSON.stringify(shown), JSON.stringify(asked))
+      ;(window as unknown as Record<string, unknown>).__noteSettle = settle.stats
+      if (!go) return
+      const wasDirty = dirtyRef.current
+      view.view.dispatch(tr.setMeta('addToHistory', false))
+      if (view.state.doc === before) return
+      dirtyRef.current = wasDirty
+      carryDocSeen(view, before)
+      settle.carry(view.state.doc)
+      setNoteRenumbered((n) => n + 1)
+    },
+    [],
   )
 
   // endnote-area entries (placed together at the document end, shared by pagination preview and page slicing): height measured with the final section's content width
@@ -5148,6 +5280,7 @@ export function App() {
           // when the canvas column layout is inactive, measure as full-width single flow
           dropCols: colMode === 'none' || viewMode !== 'print',
           blockMetaOf,
+          ...(hasNoteColumns ? { noteColumns: { of: noteColumnsOf } } : {}),
           ...(hasVertical ? { inlineExtraOf: blockInlineExtraPx } : {}),
           factor,
           resumeFor: (bs, secSig) => resumeFor(bs, secSig, dirty) ?? undefined,
@@ -5205,6 +5338,7 @@ export function App() {
       lastBlocks = blocks
       lastPassChildCount = editor?.state.doc.childCount ?? lastPassChildCount
       const pageNotes = pageFootnotesOf(blocks, slices)
+      if (editor && footnotePerPageRef.current) settleFootnotePages(blocks, slices, pageNotes)
       passGen++
       const floatWatchRec = floatWatch.record(pm)
       pageLayoutRef.current = {
@@ -5480,10 +5614,9 @@ export function App() {
             const cut = cuts[k + 1]
             const stacked = !slices[k].regions || colMode === 'mixed'
             const items = pageNotes[k] ?? []
+            const noteCols = items[0]?.cols ?? null
             const fnH =
-              items.length > 0
-                ? items.reduce((s, n) => s + n.height, 0) + noteSeparatorPx('footnote')
-                : 0
+              items.length > 0 ? noteAreaPx(items, noteCols) + noteSeparatorPx('footnote') : 0
             const remaining = stacked ? prevCut.padPx : 0
             const pullUp = stacked ? Math.max(0, prevCut.usedPx - prevCut.physUsedPx) : 0
             // used excludes the reserved footnote height (footnoteExtraPx inflates capacity
@@ -5602,6 +5735,7 @@ export function App() {
                 fnH,
                 footnoteLineHeightPx(prevSec.docGrid),
                 (id) => editNote('footnote', id),
+                noteCols,
               )
               notesKey = `${Math.round(fnH)}:${notesLeft.toFixed(1)}:${items.map((n) => `${n.no}${n.text}`).join('|')}`
               notesMetrics = {
@@ -6598,6 +6732,9 @@ export function App() {
     blockMetaOf,
     blockPlans,
     pageFootnotesOf,
+    hasNoteColumns,
+    noteColumnsOf,
+    settleFootnotePages,
     endnoteItems,
     editNote,
     canvasTop,
@@ -8114,7 +8251,8 @@ export function App() {
   const aiStyleUpsertsRef = useRef(styleUpserts)
   aiStyleUpsertsRef.current = styleUpserts
   const styleChangesAllowed = useRef(false)
-  styleChangesAllowed.current = !isProtected && !readMode && !trackChangesForced && editor.isEditable
+  styleChangesAllowed.current =
+    !isProtected && !readMode && !trackChangesForced && editor.isEditable
   /** queue a style definition for the next save; shared by the AI tools and the Styles pane */
   const upsertStyleDef = useCallback((up: StyleUpsert): string | null => {
     const ctx = fileCtxRef.current
@@ -8123,14 +8261,15 @@ export function App() {
     const prev = aiStyleUpsertsRef.current[up.styleId]
     const next = {
       ...aiStyleUpsertsRef.current,
-      [up.styleId]: prev && !up.sourceXml && !up.replace && !up.remove && !prev.remove
-        ? {
-            ...prev,
-            ...up,
-            pPr: up.pPr || prev.pPr ? { ...prev.pPr, ...up.pPr } : undefined,
-            rPr: up.rPr || prev.rPr ? { ...prev.rPr, ...up.rPr } : undefined,
-          }
-        : up,
+      [up.styleId]:
+        prev && !up.sourceXml && !up.replace && !up.remove && !prev.remove
+          ? {
+              ...prev,
+              ...up,
+              pPr: up.pPr || prev.pPr ? { ...prev.pPr, ...up.pPr } : undefined,
+              rPr: up.rPr || prev.rPr ? { ...prev.rPr, ...up.rPr } : undefined,
+            }
+          : up,
     }
     aiStyleUpsertsRef.current = next
     ctx.setStyleUpserts(next)
@@ -8510,32 +8649,93 @@ export function App() {
           : t('appWatermarkRemoved'),
       )
     },
+    onThemePick: (theme: ThemeFileTheme) => {
+      if (!styleChangesAllowed.current) return
+      setThemeFonts(theme.fonts)
+      setThemeFontsDirty(true)
+      setThemeColors(theme.colors)
+      setThemeColorsDirty(true)
+      setThemeFormat(theme.format)
+      setThemeFormatDirty(true)
+      setStatus(t('appThemeColorsApplied', { name: theme.name }))
+    },
+    onThemeNotice: (message: string) => setStatus(message),
+    onThemeSave: () => {
+      const current = fileCtxRef.current.doc
+      if (!current || !styleChangesAllowed.current || !cap('saveAs') || !window.desktop.saveTheme)
+        return
+      void readDocxThemeXml(current.parsed.internal.originalBytes, {
+        fonts: themeFonts,
+        colors: themeColors,
+        format: themeFormat,
+      })
+        .then(async (xml) => {
+          if (fileCtxRef.current.doc !== current || !styleChangesAllowed.current) return
+          const result = await window.desktop.saveTheme!(current.fileName, xml, current.filePath)
+          if (result.ok)
+            setStatus(
+              t('appThemeSaved', {
+                name:
+                  result.path
+                    ?.split(/[\\/]/)
+                    .pop()
+                    ?.replace(/\.thmx$/i, '') ?? current.fileName,
+              }),
+            )
+          else if (result.error) setStatus(t('appSaveFailed', { error: result.error }))
+        })
+        .catch((error) => setStatus(t('appSaveFailed', { error: String(error) })))
+    },
     onDesignDefault: () => {
       const parsed = doc?.parsed
       if (!parsed || !styleChangesAllowed.current) return
       void Promise.all([
         readDocxStylesXml(parsed.internal.originalBytes, Object.values(styleUpserts), defaultFonts),
-        readDocxThemeFormat(parsed.internal.originalBytes),
-      ]).then(([styles, format]) => {
-        // Do not capture another document's pending style/default state after an asynchronous read.
-        if (fileCtxRef.current.doc?.parsed !== parsed || !styleChangesAllowed.current) return
-        saveDesignDefault({
-          ...(themeFonts ? { fonts: themeFonts } : {}),
-          ...(themeColors ? { colors: themeColors } : {}),
-          ...(format ? { format } : {}),
-          styles: styleSetXmlOf(styles),
+        themeFormat ?? readDocxThemeFormat(parsed.internal.originalBytes),
+      ])
+        .then(([styles, format]) => {
+          // Do not capture another document's pending style/default state after an asynchronous read.
+          if (fileCtxRef.current.doc?.parsed !== parsed || !styleChangesAllowed.current) return
+          saveDesignDefault({
+            ...(themeFonts ? { fonts: themeFonts } : {}),
+            ...(themeColors ? { colors: themeColors } : {}),
+            ...(format ? { format } : {}),
+            styles: styleSetXmlOf(styles),
+          })
+          setStatus(t('ribbonSetAsDefaultDone'))
         })
-        setStatus(t('ribbonSetAsDefaultDone'))
-      }).catch((error) => setStatus(t('appSaveFailed', { error: String(error) })))
+        .catch((error) => setStatus(t('appSaveFailed', { error: String(error) })))
     },
     onPageDefault: (next: SectionSettings, mirror: boolean) => {
       if (!doc || !styleChangesAllowed.current) return
-      const { marginTop, marginRight, marginBottom, marginLeft, headerDist, footerDist,
-        gutter, gutterAtTop, vAlign, columns } = next
+      const {
+        marginTop,
+        marginRight,
+        marginBottom,
+        marginLeft,
+        headerDist,
+        footerDist,
+        gutter,
+        gutterAtTop,
+        vAlign,
+        columns,
+      } = next
       savePageDefault({
-        section: { marginTop, marginRight, marginBottom, marginLeft, headerDist, footerDist,
-          gutter, gutterAtTop, vAlign, columns },
-        mirror, titlePg: sections[activeSection]?.titlePg ?? titlePg, evenOdd: evenOddHf,
+        section: {
+          marginTop,
+          marginRight,
+          marginBottom,
+          marginLeft,
+          headerDist,
+          footerDist,
+          gutter,
+          gutterAtTop,
+          vAlign,
+          columns,
+        },
+        mirror,
+        titlePg: sections[activeSection]?.titlePg ?? titlePg,
+        evenOdd: evenOddHf,
       })
       setStatus(t('ribbonDocDefaultDone'))
     },
@@ -8619,6 +8819,15 @@ export function App() {
     },
     onProtectDoc: () => setShowProtectDialog(true),
     onCompare: () => void compareWithFile(),
+    onCombine: () =>
+      void combineWithFile(
+        () => ({
+          editor: fileCtxRef.current.editor,
+          doc: fileCtxRef.current.doc,
+          allowed: styleChangesAllowed.current,
+        }),
+        setStatus,
+      ),
     onViewMode: switchView,
     onReadMode: setReadModeExclusive,
     onShowGrid: setShowGrid,
@@ -9604,6 +9813,22 @@ export function App() {
                         <PageFootnotes
                           notes={footnotes}
                           skipIds={gapNoteIds}
+                          layoutOf={(n, i) => {
+                            const b = doc.parsed.blocks.find((b) =>
+                              blockNoteScanRuns(b).some(
+                                (r) => r.noteRef?.kind === 'footnote' && r.noteRef.id === n.id,
+                              ),
+                            )
+                            const sec =
+                              sections.find((s) => (b?.docxIndex ?? 0) <= s.lastBlockIndex)
+                                ?.settings ?? section
+                            if (!sec) return null
+                            return {
+                              ...noteRenderInfoOf(n, noteNo('footnote', n.id, i), sec, 'footnote'),
+                              cols: noteColumnsOf(sec),
+                              width: twipsToPx(sec.pageWidth - sec.marginLeft - sec.marginRight),
+                            }
+                          }}
                           numberOf={(n, i) => noteNo('footnote', n.id, i)}
                           onEdit={(id) => editNote('footnote', id)}
                           onDelete={(id) => deleteNote('footnote', id)}
@@ -10209,7 +10434,11 @@ export function App() {
         />
       )}
       {doc && showFontDialog && (
-        <FontDialog editor={getActiveSubEditor() ?? editor} onDefault={saveFontDefault} onClose={() => setShowFontDialog(false)} />
+        <FontDialog
+          editor={getActiveSubEditor() ?? editor}
+          onDefault={saveFontDefault}
+          onClose={() => setShowFontDialog(false)}
+        />
       )}
       {doc && showParaDialog && (
         <ParagraphDialog
@@ -10401,6 +10630,7 @@ export function App() {
           watermarkDirty={watermarkDirty}
           pendingWatermark={pendingWatermarkImage}
           blockMetaOf={blockMetaOf}
+          noteColumnsOf={hasNoteColumns ? noteColumnsOf : undefined}
           footnotesBeneathText={doc.parsed.footnoteProps?.pos === 'beneathText'}
           endnoteItems={endnoteItems}
           resolveHf={(secs, si, kind, variant) =>

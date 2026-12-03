@@ -1089,4 +1089,7 @@ export const hi = {
   ribbonDocDefaultDone: 'नए रिक्त दस्तावेज़ इस पृष्ठ सेटअप से शुरू होंगे',
   ribbonSetAsDefault: 'डिफ़ॉल्ट के रूप में सेट करें',
   ribbonSetAsDefaultDone: 'नए खाली दस्तावेज़ इस थीम, शैली सेट और अनुच्छेद रिक्ति के साथ शुरू होंगे',
+  ribbonCombineDocuments: 'दस्तावेज़ संयोजित करें…',
+  ribbonThemeBrowse: 'थीम ब्राउज़ करें…',
+  ribbonThemeSave: 'वर्तमान थीम सहेजें…',
 } satisfies Record<keyof typeof zh, string>

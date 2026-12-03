@@ -1103,4 +1103,7 @@ export const fr = {
   ribbonSetAsDefault: 'Définir par défaut',
   ribbonSetAsDefaultDone:
     'Les nouveaux documents vierges commenceront avec ce thème, ce jeu de styles et cet espacement de paragraphe',
+  ribbonCombineDocuments: 'Combiner des documents…',
+  ribbonThemeBrowse: 'Rechercher les thèmes…',
+  ribbonThemeSave: 'Enregistrer le thème actif…',
 } satisfies Record<keyof typeof zh, string>

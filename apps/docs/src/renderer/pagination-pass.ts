@@ -1,3 +1,6 @@
+import { noteSeparatorPx } from './line-metrics'
+import type { NoteColumns } from './note-columns'
+import { noteColumnsPass, type NoteColumnsStats } from './pagination-note-columns'
 /**
  * The slicing pipeline between `measureBlocks` and the PageCut list, shared by
  * the canvas pass (App.tsx) and the pagination preview (its no-pass fallback
@@ -8,7 +11,7 @@
 import type { SectionInfo, SectionSettings } from '@genoffice/docx-engine'
 import { buildPageCuts, type PageCut } from './pagination-cuts'
 import { sliceWithLineSplit, type PassResume } from './pagination-lines'
-import { appendEndnotesBlock, appendFloatSpillBlock } from './pagination-measure'
+import { appendEndnotesBlock, appendFloatSpillBlock, applyBlockMeta } from './pagination-measure'
 import { assignSections, liveSections, sectionGeoms } from './pagination-sections'
 import type {
   BlockBox,
@@ -48,6 +51,7 @@ export interface PassContext {
   titlePg: boolean
   /** measure as a full-width single flow: the geometry drops column flow to match */
   dropCols: boolean
+  noteColumns?: { of: (section: SectionSettings) => NoteColumns | null; stats?: NoteColumnsStats }
   blockMetaOf?: BlockMetaOf
   /** vertical-text sections: a block's inline extras (indents the writing-mode
    *  decoration moves off the physical margins), captured while measuring */
@@ -134,6 +138,21 @@ export function sliceFlow(flow: PreparedFlow, ctx: PassContext): SlicedFlow {
   const { blocks, floats, geoms, secList } = flow
   const out = ctx.out
   const resume = ctx.resumeFor?.(blocks, flow.secSig)
+  const noteCols = ctx.noteColumns
+  let settleNotes: ReturnType<typeof noteColumnsPass> = null
+  if (noteCols) {
+    applyBlockMeta(blocks, ctx.blockMetaOf, ctx.factor)
+    settleNotes = noteColumnsPass(
+      blocks,
+      out,
+      (si) => noteCols.of(secList?.[Math.min(si, secList.length - 1)]?.settings ?? ctx.section),
+      noteSeparatorPx('footnote'),
+      Math.max(...geoms.map((g) => g.contentHeight)),
+      noteCols.stats,
+    )
+  }
+  // under text columns a page's area is reserved from the whole slicing: no resume there
+  const textColumns = geoms.some((g) => (g.cols ?? 1) > 1)
   let slices = sliceWithLineSplit(
     blocks,
     geoms,
@@ -141,8 +160,12 @@ export function sliceFlow(flow: PreparedFlow, ctx: PassContext): SlicedFlow {
     ctx.factor,
     ctx.blockMetaOf,
     out,
-    resume,
+    settleNotes && textColumns ? undefined : resume,
   )
+  if (settleNotes)
+    slices = settleNotes(slices, () =>
+      sliceWithLineSplit(blocks, geoms, flow.flowH, ctx.factor, ctx.blockMetaOf, out),
+    )
   const floatTops = floats.map((f) => f.top)
   const pullFloats = () => {
     floats.forEach((f, i) => (f.top = floatTops[i]))
@@ -176,7 +199,7 @@ export function sliceFlow(flow: PreparedFlow, ctx: PassContext): SlicedFlow {
     floatSplits: out.floatSplits,
     floats,
   })
-  return { slices, cuts, resumed: !!resume }
+  return { slices, cuts, resumed: !!resume && !(settleNotes && textColumns) }
 }
 
 /** Move the boxes of a pulled-up anchor paragraph (floatPullUps) with it: the

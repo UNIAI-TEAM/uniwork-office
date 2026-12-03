@@ -4855,6 +4855,13 @@ function extractRuns(
       const id = attrsOf(noteRefNode)['w:id']
       if (id) {
         const num = ctx.noteNumbers.get(`${kind}:${id}`)
+        const custom = /^(?:1|true|on)$/.test(attrsOf(noteRefNode)['w:customMarkFollows'] ?? '')
+        const customMark = custom
+          ? childrenOf(node)
+              .filter((c) => nameOf(c) === 'w:t')
+              .map((c) => decodeNumericCharRefs(textOf(c)))
+              .join('')
+          : undefined
         // the marker's rPr rides along verbatim (rStyle FootnoteReference, the
         // fonts, the size): the run skips buildRun, so without this the
         // properties exist nowhere and any edit to the paragraph restyles the
@@ -4862,8 +4869,8 @@ function extractRuns(
         const markerRPr = findChild(node, 'w:rPr')
         pushRun(
           {
-            text: String(num ?? '*'),
-            noteRef: { kind, id },
+            text: customMark ?? String(num ?? '*'),
+            noteRef: { kind, id, ...(customMark !== undefined ? { mark: customMark } : {}) },
             ...(markerRPr ? { rawRPr: serializeXNode(markerRPr) } : {}),
           },
           rev,

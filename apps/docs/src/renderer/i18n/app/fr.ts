@@ -784,4 +784,13 @@ export const fr = {
     'Supprimer le style « {name} » ? Le texte qui l’utilise reprend le style par défaut.',
   appStyleDeleted: 'Style « {name} » supprimé ; retiré du document à l’enregistrement',
   appStyleSetSaved: 'Jeu de styles « {name} » enregistré sur cet ordinateur',
+  appCombineDone:
+    'Combiné avec {name} : {ins} insertions, {del} suppressions, {fmt} modifications de mise en forme, marquées comme modifications de {author}.',
+  appCombineFailed: 'Échec de la combinaison : {error}',
+  appCombineSame: '{name} contient le même texte que ce document ; rien à combiner.',
+  appCombineSkipped: 'Tableaux ou objets différents laissés tels quels : {n}.',
+  appCombineUnrelated:
+    '{name} ne partage aucun paragraphe avec ce document ; rien n’a été combiné.',
+  appThemeFileNoTheme: '{name} ne contient pas de thème',
+  appThemeSaved: 'Thème « {name} » enregistré',
 } satisfies Record<keyof typeof zh, string>

@@ -785,4 +785,13 @@ export const de = {
     'Formatvorlage „{name}“ löschen? Text, der sie verwendet, erhält wieder die Standardformatvorlage.',
   appStyleDeleted: 'Formatvorlage „{name}“ gelöscht; wird beim Speichern aus dem Dokument entfernt',
   appStyleSetSaved: 'Formatvorlagensatz „{name}“ wurde auf diesem Computer gespeichert',
+  appCombineDone:
+    'Mit {name} kombiniert: {ins} Einfügungen, {del} Löschungen, {fmt} Formatierungsänderungen, als Änderungen von {author} markiert.',
+  appCombineFailed: 'Kombinieren fehlgeschlagen: {error}',
+  appCombineSame: '{name} hat denselben Text wie dieses Dokument; nichts zu kombinieren.',
+  appCombineSkipped: 'Abweichende Tabellen oder Objekte, die unverändert blieben: {n}.',
+  appCombineUnrelated:
+    '{name} hat keinen Absatz mit diesem Dokument gemeinsam; es wurde nichts kombiniert.',
+  appThemeFileNoTheme: '{name} enthält kein Design',
+  appThemeSaved: 'Design „{name}“ wurde gespeichert',
 } satisfies Record<keyof typeof zh, string>

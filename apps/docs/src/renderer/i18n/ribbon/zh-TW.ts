@@ -1064,4 +1064,7 @@ export const zhTW = {
   ribbonDocDefaultDone: '新的空白文件將使用此版面設定',
   ribbonSetAsDefault: '設成預設值',
   ribbonSetAsDefaultDone: '新增的空白文件將使用此佈景主題、樣式集和段落間距',
+  ribbonCombineDocuments: '合併文件…',
+  ribbonThemeBrowse: '瀏覽佈景主題…',
+  ribbonThemeSave: '儲存目前的佈景主題…',
 } satisfies Record<keyof typeof zh, string>

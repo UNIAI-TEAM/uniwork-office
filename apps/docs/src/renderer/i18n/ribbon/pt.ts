@@ -1092,4 +1092,7 @@ export const pt = {
   ribbonSetAsDefault: 'Definir como Padrão',
   ribbonSetAsDefaultDone:
     'Os novos documentos em branco começarão com este tema, conjunto de estilos e espaçamento entre parágrafos',
+  ribbonCombineDocuments: 'Combinar Documentos…',
+  ribbonThemeBrowse: 'Procurar temas…',
+  ribbonThemeSave: 'Salvar tema atual…',
 } satisfies Record<keyof typeof zh, string>

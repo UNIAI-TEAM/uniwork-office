@@ -766,4 +766,13 @@ export const cs = {
     'Odstranit styl „{name}“? Text, který ho používá, se vrátí k výchozímu stylu.',
   appStyleDeleted: 'Styl „{name}“ odstraněn; z dokumentu zmizí při uložení',
   appStyleSetSaved: 'Sada stylů „{name}“ byla uložena v tomto počítači',
+  appCombineDone:
+    'Sloučeno s {name}: vložení: {ins}, odstranění: {del}, změny formátování: {fmt}, označeno jako změny autora {author}.',
+  appCombineFailed: 'Sloučení se nezdařilo: {error}',
+  appCombineSame: '{name} má stejný text jako tento dokument; není co slučovat.',
+  appCombineSkipped: 'Lišící se tabulky nebo objekty ponechané beze změny: {n}.',
+  appCombineUnrelated:
+    '{name} nemá s tímto dokumentem žádný společný odstavec; nic nebylo sloučeno.',
+  appThemeFileNoTheme: '{name} neobsahuje motiv',
+  appThemeSaved: 'Motiv „{name}“ byl uložen',
 } satisfies Record<keyof typeof zh, string>

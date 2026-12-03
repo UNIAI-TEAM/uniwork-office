@@ -772,4 +772,13 @@ export const hu = {
     'Törli a(z) „{name}” stílust? Az ezt használó szöveg visszaáll az alapértelmezett stílusra.',
   appStyleDeleted: 'A(z) „{name}” stílus törölve; mentéskor kerül ki a dokumentumból',
   appStyleSetSaved: 'A(z) „{name}” stíluskészlet mentve erre a számítógépre',
+  appCombineDone:
+    'Egyesítve ezzel: {name} – {ins} beszúrás, {del} törlés, {fmt} formázási változás, {author} változtatásaiként jelölve.',
+  appCombineFailed: 'Az egyesítés nem sikerült: {error}',
+  appCombineSame: 'A(z) {name} szövege megegyezik ezzel a dokumentummal; nincs mit egyesíteni.',
+  appCombineSkipped: 'Eltérő, de változatlanul hagyott táblázatok vagy objektumok: {n}.',
+  appCombineUnrelated:
+    'A(z) {name} egyetlen bekezdése sem közös ezzel a dokumentummal; nem történt egyesítés.',
+  appThemeFileNoTheme: 'A(z) {name} nem tartalmaz témát',
+  appThemeSaved: 'A(z) „{name}” téma mentve',
 } satisfies Record<keyof typeof zh, string>
