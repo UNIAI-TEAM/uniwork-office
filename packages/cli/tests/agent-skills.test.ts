@@ -507,11 +507,12 @@ describe('the legacy per-tool skill copies', () => {
     const codexPath = installSkill(join(h, '.codex', 'skills'), b, ledger)
     const cursorPath = installSkill(join(h, '.cursor', 'skills'), b, ledger)
     rmSync(join(h, '.codex'), { recursive: true, force: true })
-    vi.mocked(readFileSync).mockImplementationOnce((path) => {
-      expect(path).toBe(cursorPath)
+    const read = vi.mocked(readFileSync).mockClear()
+    read.mockImplementationOnce(() => {
       throw Object.assign(new Error('access denied'), { code: 'EACCES' })
     })
     const found = findLegacySkillCopies(ledger, {}, h)
+    expect(read.mock.calls[0]?.[0]).toBe(cursorPath)
     expect(found).toMatchObject([
       { agent: 'cursor', path: cursorPath, ours: false, reason: 'error' },
     ])
