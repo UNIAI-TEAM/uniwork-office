@@ -1,3 +1,4 @@
+import { closeHistory } from '@tiptap/pm/history'
 import { imageSizeOf } from '../editor/persistable-image'
 import { useEffect, useRef, useState } from 'react'
 import type { Editor, JSONContent } from '@tiptap/core'
@@ -351,7 +352,8 @@ export const MAX_TABLE_COLS = 63
 /** row cap keeps a single insert from freezing layout (Word allows 32767) */
 export const MAX_TABLE_ROWS = 200
 
-export function insertTableAt(editor: Editor, rows: number, cols: number): void {
+export function insertTableAt(editor: Editor, rows: number, cols: number, replaceLine = false): void {
+  if (!editor.isEditable || editor.isDestroyed) return
   rows = Math.min(MAX_TABLE_ROWS, Math.max(1, Math.round(rows)))
   cols = Math.min(MAX_TABLE_COLS, Math.max(1, Math.round(cols)))
   const table = wordTableModel(
@@ -361,13 +363,20 @@ export function insertTableAt(editor: Editor, rows: number, cols: number): void 
   // inside a cell a top-level docTable insert would split the outer table
   // — Word semantics is a nested child table at the end of the cell
   const { $from } = editor.state.selection
+  const typed = replaceLine ? $from.parent.content.size : 0
+  const start = () => {
+    const chain = editor.chain().focus()
+    if (!typed) return chain
+    // Keep the typed line and its table replacement in a single undo event.
+    return chain
+      .command(({ tr }) => !!closeHistory(tr))
+      .deleteRange({ from: $from.start(), to: $from.end() })
+  }
   for (let depth = $from.depth; depth > 0; depth--) {
     const name = $from.node(depth).type.name
     if (name === 'docTableCell' || name === 'docTableHeader') {
-      editor
-        .chain()
-        .focus()
-        .insertContentAt($from.end(depth), [
+      start()
+        .insertContentAt($from.end(depth) - typed, [
           { type: 'docNestedTable', attrs: { model: table } },
           { type: 'docParagraph' },
         ])
@@ -379,8 +388,11 @@ export function insertTableAt(editor: Editor, rows: number, cols: number): void 
   // Word: an empty paragraph stays below the new table (insertContent would
   // swallow it); the caret lands in the first cell either way
   const block = $from.depth > 0 ? $from.node(1) : null
-  const at = block?.isTextblock && block.content.size === 0 ? $from.before(1) : null
-  const chain = editor.chain().focus()
+  const at =
+    block?.isTextblock && block.content.size === typed && (typed === 0 || $from.depth === 1)
+      ? $from.before(1)
+      : null
+  const chain = start()
   if (at == null) chain.insertContent(node).run()
   else
     chain

@@ -143,7 +143,8 @@ function stepIsOpen(step: Step, doc: PmNode): boolean {
   return false
 }
 
-function permRegionsAllow(tr: Transaction): boolean {
+/** Read-only preflight for commands that allocate document data before dispatch. */
+export function permRegionsAllow(tr: Transaction): boolean {
   if (!tr.docChanged) return true
   if (tr.getMeta(PHASED_APPEND) || tr.getMeta(PERM_REGIONS_BYPASS)) return true
   // automatic follow-ups of an allowed edit (normalizations) are not user edits

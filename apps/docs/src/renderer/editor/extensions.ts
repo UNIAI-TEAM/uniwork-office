@@ -254,6 +254,7 @@ import { JustifyShrinkExtension } from './justify-shrink'
 import { CjkPunctShrinkExtension } from './cjk-punct-shrink'
 import { AutoDirectionExtension } from './direction'
 import { AutoCorrectExtension } from './autocorrect'
+import { autocorrectEnabled } from '../autocorrect-pref'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
 import { FormattingMarksExtension } from './formatting-marks'
@@ -7811,6 +7812,7 @@ export const AutoLinkOnDelimiter = Extension.create({
         key: new PluginKey('autoLinkOnDelimiter'),
         props: {
           handleKeyDown(view, event) {
+            if (view.composing || !autocorrectEnabled('hyperlinks')) return false
             if (event.key !== ' ' && event.key !== 'Enter') return false
             if (event.altKey || event.ctrlKey || event.metaKey) return false
             const { state } = view

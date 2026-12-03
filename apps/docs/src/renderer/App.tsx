@@ -446,6 +446,7 @@ import {
   insertImageFromDataUrl,
   insertImageViaDialog,
   insertPageBreakAt,
+  insertTableAt,
   setParaAttrs,
   type RevisionDisplayMode,
   type ViewMode,
@@ -492,6 +493,14 @@ import { PromptModal } from './components/PromptModal'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { WordCountDialog, type DocStats } from './components/WordCountDialog'
 import { AutoCorrectDialog } from './components/AutoCorrectDialog'
+import {
+  autoTextEntries,
+  deleteAutoText,
+  insertAutoText,
+  saveAutoText,
+  selectionClip,
+  selectionSnippet,
+} from './editor/auto-text'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { toggleHiddenText } from './editor/hidden-text'
@@ -1207,6 +1216,7 @@ export function App() {
   }, [])
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showAutoCorrect, setShowAutoCorrect] = useState(false)
+  const [autoTextList, setAutoTextList] = useState(autoTextEntries)
   const [showPreferences, setShowPreferences] = useState(false)
   const ribbonActionsRef = useRef<{
     stepFontSize?: (dir: 1 | -1) => void
@@ -3336,6 +3346,15 @@ export function App() {
         const levels = numberPresetLevels(numFmt, pattern)
         if (start > 1) levels[0] = { ...levels[0], start }
         return createCustomListDef(levels)
+      },
+      insertTable: (cols) => insertTableAt(editor, 1, cols, true),
+      autoText: autoTextEntries,
+      insertAutoText: (entry) => {
+        void insertAutoText(editor, entry)
+      },
+      openOptions: () => {
+        setAutoTextList(autoTextEntries())
+        setShowAutoCorrect(true)
       },
     }
     return () => {
@@ -7123,6 +7142,7 @@ export function App() {
           setShowShortcuts(true)
           break
         case 'autocorrect-options':
+          setAutoTextList(autoTextEntries())
           setShowAutoCorrect(true)
           break
         case 'preferences':
@@ -8284,7 +8304,10 @@ export function App() {
     },
     onListDialog: (kind: ListDialogKind) => setListDialog(kind),
     onParagraphDialog: () => setShowParaDialog(true),
-    onPasteDefaults: () => setShowAutoCorrect(true),
+    onPasteDefaults: () => {
+      setAutoTextList(autoTextEntries())
+      setShowAutoCorrect(true)
+    },
     onTableDialog: (kind: TableDialogKind) => {
       if (
         editor &&
@@ -10251,7 +10274,30 @@ export function App() {
 
       {stats && <WordCountDialog stats={stats} onClose={() => setStats(null)} />}
 
-      {showAutoCorrect && <AutoCorrectDialog onClose={() => setShowAutoCorrect(false)} />}
+      {showAutoCorrect && editor && (
+        <AutoCorrectDialog
+          onClose={() => setShowAutoCorrect(false)}
+          selection={selectionClip(editor)}
+          autoText={{
+            entries: autoTextList,
+            canInsert: !readMode && (!isProtected || permRegionsActive) && editor.isEditable,
+            suggestedName: selectionSnippet(editor),
+            onAdd: (name) => {
+              saveAutoText(editor, name)
+              setAutoTextList(autoTextEntries())
+            },
+            onInsert: (entry) => {
+              if (readMode || (isProtected && !permRegionsActive) || !editor.isEditable) return
+              setShowAutoCorrect(false)
+              void insertAutoText(editor, entry)
+            },
+            onDelete: (name) => {
+              deleteAutoText(name)
+              setAutoTextList(autoTextEntries())
+            },
+          }}
+        />
+      )}
       {showPreferences && <PreferencesDialog onClose={() => setShowPreferences(false)} />}
 
       {appOnlyEncrypted && (
