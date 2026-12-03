@@ -25,7 +25,7 @@ import type { IntegrationsApi } from '../../shared/integrations-api'
 import type { UniworkWorkApi } from '../../shared/uniwork-work-api'
 import { markText } from '../../shared/text-marks'
 import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
-import { useDismissablePopover, useMediaMatch } from '@genoffice/ui'
+import { useDismissablePopover, useEscapeToClose, useMediaMatch } from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
 import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
 import { HomeSidebar } from './HomeSidebar'
@@ -406,13 +406,7 @@ function FolderPicker({
     for (const dir of expanded) load(dir)
   }, [expanded, load])
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onCancel])
+  useEscapeToClose(true, onCancel)
 
   const disabledDir = (dir: string) =>
     currentDirs.has(dir) ||
@@ -626,13 +620,7 @@ interface ConflictPromptProps {
 
 function ConflictPrompt({ names, onChoose }: ConflictPromptProps) {
   const { t } = useI18n()
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onChoose('skip')
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onChoose])
+  useEscapeToClose(true, () => onChoose('skip'))
   return (
     <div className="modal-overlay" onClick={() => onChoose('skip')}>
       <div
@@ -700,13 +688,7 @@ function GroupPicker({ groups, count, onCancel, onPick, onCreate, onRemove }: Gr
   const { t } = useI18n()
   const [name, setName] = useState('')
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onCancel])
+  useEscapeToClose(true, onCancel)
 
   const create = () => {
     const trimmed = name.trim()
@@ -863,14 +845,7 @@ function ProjectPanel({ projects, selectedId, onSelect, onRefresh }: ProjectPane
     onRefresh()
   }
 
-  useEffect(() => {
-    if (!confirmDeleteId) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setConfirmDeleteId(null)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [confirmDeleteId])
+  useEscapeToClose(Boolean(confirmDeleteId), () => setConfirmDeleteId(null))
 
   return (
     <section className="proj-panel" aria-labelledby="sidebar-projects-title">
@@ -1905,27 +1880,20 @@ export function Home() {
   }, [folderMenu])
 
   // Escape closes the row menu and the confirm dialogs
-  useEffect(() => {
-    if (
-      rowMenu === null &&
-      folderMenu === null &&
-      confirmDelete === null &&
-      confirmMissing === null &&
-      confirmDeleteFolder === null
-    )
-      return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setRowMenu(null)
-        setFolderMenu(null)
-        setConfirmDelete(null)
-        setConfirmMissing(null)
-        setConfirmDeleteFolder(null)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [rowMenu, folderMenu, confirmDelete, confirmMissing, confirmDeleteFolder])
+  useEscapeToClose(
+    rowMenu !== null ||
+      folderMenu !== null ||
+      confirmDelete !== null ||
+      confirmMissing !== null ||
+      confirmDeleteFolder !== null,
+    () => {
+      setRowMenu(null)
+      setFolderMenu(null)
+      setConfirmDelete(null)
+      setConfirmMissing(null)
+      setConfirmDeleteFolder(null)
+    },
+  )
 
   // ── Plain view (no folder selected): FD-13 splits loaded entries by area (UniWork vs device) ──
   const splitCurrent = splitEntriesByArea(entries)
@@ -1984,15 +1952,8 @@ export function Home() {
   const bulkMoveWrapRef = useRef<HTMLSpanElement>(null)
   useDismissablePopover(bulkMoveMenu, () => setBulkMoveMenu(false), {
     inside: () => [bulkMoveWrapRef.current],
+    escape: true,
   })
-  useEffect(() => {
-    if (!bulkMoveMenu) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setBulkMoveMenu(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [bulkMoveMenu])
 
   const moveFileTo = async (filePath: string, targetProjectId: string) => {
     setRowMenu(null)

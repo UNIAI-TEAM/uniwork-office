@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   RibbonCollapseButton,
   RibbonExpandButton,
@@ -173,34 +173,14 @@ export function Ribbon(p: Props) {
   const themeRef = useRef<HTMLDivElement>(null)
   useDismissablePopover(themeOpen, () => setThemeOpen(false), {
     inside: () => [themeRef.current],
+    escape: 'capture',
   })
-  useEffect(() => {
-    if (!themeOpen) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        setThemeOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [themeOpen])
   const [presentOpen, setPresentOpen] = useState(false)
   const presentRef = useRef<HTMLDivElement>(null)
   useDismissablePopover(presentOpen, () => setPresentOpen(false), {
     inside: () => [presentRef.current],
+    escape: 'capture',
   })
-  useEffect(() => {
-    if (!presentOpen) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        setPresentOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [presentOpen])
 
   const [insertPop, setInsertPop] = useState<InsertPopover | null>(null)
   const [imageUrl, setImageUrl] = useState('')
@@ -218,18 +198,8 @@ export function Ribbon(p: Props) {
     insertPop === pop ? closeInsert() : setInsertPop(pop)
   useDismissablePopover(insertPop !== null, closeInsert, {
     inside: () => [imageRef.current, tableRef.current, moreRef.current],
+    escape: 'capture',
   })
-  useEffect(() => {
-    if (insertPop === null) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        closeInsert()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [insertPop])
   const submitImageUrl = () => {
     const url = imageUrl.trim()
     if (!url) return

@@ -56,7 +56,9 @@ export interface PopoverDismissOptions {
    * Also close on Escape. Every dropdown grew its own 7-line keydown effect
    * for this; opting in folds it into the same install/teardown.
    */
-  escape?: boolean
+  // Editors that bind Escape themselves need a canceled event; HTML needs it
+  // canceled before its editor shortcut handler sees it.
+  escape?: boolean | 'prevent-default' | 'capture'
 }
 
 /** Install the three dismissal listeners; returns a teardown function. */
@@ -75,13 +77,16 @@ export function installPopoverDismiss(
     close()
   }
   const onBlur = () => close()
+  const escape = options?.escape ?? false
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') close()
+    if (e.key !== 'Escape' || e.isComposing) return
+    if (escape === 'prevent-default' || escape === 'capture') e.preventDefault()
+    close()
   }
   if (inside) window.addEventListener('pointerdown', onPress, true)
   else window.addEventListener('mousedown', onPress)
   window.addEventListener('blur', onBlur)
-  if (options?.escape) window.addEventListener('keydown', onKey)
+  if (escape) window.addEventListener('keydown', onKey, escape === 'capture')
   const offChrome = subscribeChromePressed(close)
   bumpOpenPopovers(1)
   let tornDown = false
@@ -91,7 +96,7 @@ export function installPopoverDismiss(
     if (inside) window.removeEventListener('pointerdown', onPress, true)
     else window.removeEventListener('mousedown', onPress)
     window.removeEventListener('blur', onBlur)
-    if (options?.escape) window.removeEventListener('keydown', onKey)
+    if (escape) window.removeEventListener('keydown', onKey, escape === 'capture')
     offChrome?.()
     bumpOpenPopovers(-1)
   }
@@ -111,7 +116,7 @@ export function useEscapeToClose(active: boolean, close: () => void): void {
   useEffect(() => {
     if (!active) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current()
+      if (e.key === 'Escape' && !e.isComposing) closeRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -129,7 +134,7 @@ export function useDismissablePopover(
   const insideRef = useRef(options?.inside)
   insideRef.current = options?.inside
   const guarded = options?.inside != null
-  const escape = options?.escape === true
+  const escape = options?.escape ?? false
   useEffect(() => {
     if (!open) return
     return installPopoverDismiss(
