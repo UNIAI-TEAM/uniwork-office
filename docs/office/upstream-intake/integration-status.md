@@ -1,6 +1,6 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `9ca06ce48`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `38370c380`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [91a9ae184](https://github.com/genspark-ai/genoffice/commit/91a9ae18403d4763a5da0053018743962d55ba61). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
@@ -13,9 +13,9 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | Desktop và dùng chung | 2 | 34 | 0 | 2 | 8 | 6 | 52 |
 | Markdown / HTML | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
-| Word / DOCX | 23 | 85 | 0 | 1 | 6 | 0 | 115 |
+| Word / DOCX | 23 | 86 | 0 | 1 | 4 | 1 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 31 | 279 | 0 | 26 | 16 | 6 | 358 |
+| Tổng | 31 | 280 | 0 | 26 | 14 | 7 | 358 |
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -104,7 +104,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [3a10477f1](https://github.com/genspark-ai/genoffice/commit/3a10477f179202e29ec34cc758c5f3ae9ccbc11f) | Excel / Sheets | Port riêng | Đã port trên nhánh | `25154d13d` | feat(sheets): external links panel — list, update values, locate sources (#2343) |
 | [5288c385d](https://github.com/genspark-ai/genoffice/commit/5288c385d8036e0c52d8b5914ba67237e0228d55) | Word / DOCX | Port riêng | Có trên main | [d3437a466](https://github.com/UNIAI-TEAM/uniwork-office/commit/d3437a46614dbca277f642842b2fa427c5ea634d) | fix(docx): keep folder entry dates from the source package (#2443) |
 | [52e7b3080](https://github.com/genspark-ai/genoffice/commit/52e7b30800908cf66c9ec176296600933d1139bb) | Excel / Sheets | Port riêng | Đã port trên nhánh | `25154d13d` | fix(sheets): shape the external-links listing for the host schema (#2450) |
-| [3c7c0cf59](https://github.com/genspark-ai/genoffice/commit/3c7c0cf59bacd473b0c2ad88edd37a3b8c1f166e) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docs): label-only compact style cards, full-size overflow menu (#2459) |
+| [3c7c0cf59](https://github.com/genspark-ai/genoffice/commit/3c7c0cf59bacd473b0c2ad88edd37a3b8c1f166e) | Word / DOCX | Port riêng | Giữ hành vi UniWork | `8ee9f440c` | fix(docs): label-only compact style cards, full-size overflow menu (#2459) — Giữ nút Styles và menu của UniWork. Bản sửa GenOffice nhắm vào dãy thẻ thu gọn nằm ngay trên ribbon; main đã bỏ dãy này cùng bộ đo chiều rộng trong 8ee9f440c. Electron đã kiểm danh sách, áp style và mở Styles pane. Không đưa lại CSS và observer không còn phần tử sử dụng. |
 | [d208e715f](https://github.com/genspark-ai/genoffice/commit/d208e715fd8b80267e6c080916b73632fefb3b01) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `04946cb1e` | refactor(i18n): one table for the ribbon words docs and slides share (#2473) |
 | [224adb451](https://github.com/genspark-ai/genoffice/commit/224adb451cdfc0f187246c93ae5958be976b127a) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `635885ffa` | refactor(ui): shared AI-panel width persistence and attachment echo (#2472) |
 | [da042b9e8](https://github.com/genspark-ai/genoffice/commit/da042b9e80a4400c4ad6e68ba23e873e20064a52) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `90b1f2047` | refactor(ui): one Escape path for dropdown dismissal, shared hook for the rest (#2468) |
@@ -364,7 +364,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [c3c068f92](https://github.com/genspark-ai/genoffice/commit/c3c068f9247e8b3eb3f5db6509adb57c80390b0c) | PowerPoint / Slides | Lấy sau | Đã port trên nhánh | `26a8d8187` | fix(pptx): compare Default extensions literally in hasDefaultFor (#3009) |
 | [b918b2ae2](https://github.com/genspark-ai/genoffice/commit/b918b2ae26ef3e72f7765a1e06e492027f72ddb6) | PowerPoint / Slides | Lấy sau | Đã port trên nhánh | `855b025e3` | fix(pptx): refuse 3D bounds that overflow on any axis (#3010) |
 | [7409d818f](https://github.com/genspark-ai/genoffice/commit/7409d818fcfe36d38015d11626cbd5d6126674b1) | PDF | Lấy sau | Đã port trên nhánh | `8d4b22deb` | fix(pdf): validate markup quads and colors in the edit-op planner (#3006) |
-| [2c17f6a8e](https://github.com/genspark-ai/genoffice/commit/2c17f6a8ece77e646853f80fa29e5d12a93d886b) | Word / DOCX | Port riêng | Cần xử lý | — | fix(docx): leave non-finite field numbers to Word (#3008) |
+| [2c17f6a8e](https://github.com/genspark-ai/genoffice/commit/2c17f6a8ece77e646853f80fa29e5d12a93d886b) | Word / DOCX | Port riêng | Đã port trên nhánh | `38370c380` | fix(docx): leave non-finite field numbers to Word (#3008) |
 | [9e2624a4f](https://github.com/genspark-ai/genoffice/commit/9e2624a4f4f217cba9b2bb3849e32f98146135d8) | Word / DOCX | Port riêng | Đã port trên nhánh | `19565179a` | feat(docs): the collapsed AI rail carries its own vertical label (#3022) |
 | [23830c8fb](https://github.com/genspark-ai/genoffice/commit/23830c8fb55db56245752ed1afb3467451d09f6d) | Excel / Sheets | Port riêng | Đã port trên nhánh | `7b87df934` | fix(sheets): keep every font candidate listed regardless of local enumeration (#3023) |
 | [fcc474e25](https://github.com/genspark-ai/genoffice/commit/fcc474e25e2dedb7034a81424e90c67f9e531fa9) | PDF | Lấy sau | Đã port trên nhánh | `dc5124306` | fix(pdf): the OS-signer path builds the CMS once, not twice (#3028) |
