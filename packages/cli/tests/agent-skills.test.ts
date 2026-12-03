@@ -1,5 +1,4 @@
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -35,6 +34,7 @@ vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof FsModule>()
   return {
     ...actual,
+    readFileSync: vi.fn(actual.readFileSync),
     rmdirSync: vi.fn(actual.rmdirSync),
     rmSync: vi.fn(actual.rmSync),
   }
@@ -479,10 +479,13 @@ describe('the legacy per-tool skill copies', () => {
     const b = bundled()
     installSkill(join(h, '.agents', 'skills'), b, ledger)
     const codexPath = installSkill(join(h, '.codex', 'skills'), b, ledger)
-    const cursorDir = join(h, '.cursor', 'skills', 'genoffice')
     const cursorPath = installSkill(join(h, '.cursor', 'skills'), b, ledger)
 
-    chmodSync(cursorDir, 0o500)
+    const remove = vi.mocked(rmSync).getMockImplementation()!
+    vi.mocked(rmSync).mockImplementation((path, options) => {
+      if (path === cursorPath) throw Object.assign(new Error('access denied'), { code: 'EACCES' })
+      return remove(path, options)
+    })
     try {
       const sweep = sweepLegacySkillCopies(ledger, {}, h)
       expect(sweep.removed.map((c) => c.agent)).toEqual(['codex'])
@@ -493,7 +496,7 @@ describe('the legacy per-tool skill copies', () => {
       expect(existsSync(cursorPath)).toBe(true)
       expect(ledger[cursorPath]).toBeDefined()
     } finally {
-      chmodSync(cursorDir, 0o700)
+      vi.mocked(rmSync).mockImplementation(remove)
     }
   })
 
@@ -502,20 +505,17 @@ describe('the legacy per-tool skill copies', () => {
     const ledger: SkillLedger = {}
     const b = bundled()
     const codexPath = installSkill(join(h, '.codex', 'skills'), b, ledger)
-    const cursorDir = join(h, '.cursor', 'skills', 'genoffice')
     const cursorPath = installSkill(join(h, '.cursor', 'skills'), b, ledger)
     rmSync(join(h, '.codex'), { recursive: true, force: true })
-    chmodSync(cursorDir, 0o000)
-
-    try {
-      const found = findLegacySkillCopies(ledger, {}, h)
-      expect(found).toMatchObject([
-        { agent: 'cursor', path: cursorPath, ours: false, reason: 'error' },
-      ])
-      expect(ledger[codexPath]).toBeUndefined()
-      expect(ledger[cursorPath]).toBeDefined()
-    } finally {
-      chmodSync(cursorDir, 0o700)
-    }
+    vi.mocked(readFileSync).mockImplementationOnce((path) => {
+      expect(path).toBe(cursorPath)
+      throw Object.assign(new Error('access denied'), { code: 'EACCES' })
+    })
+    const found = findLegacySkillCopies(ledger, {}, h)
+    expect(found).toMatchObject([
+      { agent: 'cursor', path: cursorPath, ours: false, reason: 'error' },
+    ])
+    expect(ledger[codexPath]).toBeUndefined()
+    expect(ledger[cursorPath]).toBeDefined()
   })
 })
