@@ -1939,27 +1939,51 @@ export async function readCopySourceDirect(
   bounds: IRange,
   setMessage: (message: string) => void,
 ): Promise<RawCopyCell[][] | null> {
+  return readCopySourceRows(lazyWorkbookRef, sheetId, bounds, setMessage, (cells, width) => {
+    const dense = cells ?? []
+    for (let column = 0; column < width; column++) dense[column] ??= emptyCopyCell()
+    return dense
+  })
+}
+
+function emptyCopyCell(): RawCopyCell {
+  return { v: null, t: null, s: null, f: null, fileFormula: null }
+}
+
+/** Keep only returned cells while indexing. Project visible rows after all reads
+ * so the latest journal values, including edits to earlier chunks, still win. */
+export async function readCopySourceRows<T>(
+  lazyWorkbookRef: { current: LazyWorkbookState | null },
+  sheetId: string,
+  bounds: IRange,
+  setMessage: (message: string) => void,
+  project: (cells: RawCopyCell[] | undefined, width: number) => T,
+  filter?: { excluded: Set<number>; fileRange?: IRange | null },
+): Promise<T[] | null> {
   const state = lazyWorkbookRef.current
   if (!state) return null
   const sheetMeta = lazySheetMeta(state, sheetId)
   if (!sheetMeta) return null
   const journal = state.editJournal
-  const journalCells = journal.cells.get(sheetId)
   // File formula text is file-space; structural edits shift coordinates, so
   // carrying it would offset the wrong references (same refusal as
   // indexedFormulaText — the copy degrades to values, like the grid path).
   const fileFormulasReliable = (journal.structuralOps.get(sheetId)?.length ?? 0) === 0
+  const discoverFilter =
+    filter?.fileRange === null &&
+    fileFormulasReliable &&
+    !state.appliedFilterSheets.has(sheetId) &&
+    !journal.filterDirty.has(sheetId)
+  const unseenHides = new Set<number>()
+  let fileFilter = filter?.fileRange
   const width = bounds.endColumn - bounds.startColumn + 1
   const rows = bounds.endRow - bounds.startRow + 1
-  const out: RawCopyCell[][] = Array.from({ length: rows }, () =>
-    Array.from({ length: width }, () => ({
-      v: null,
-      t: null,
-      s: null,
-      f: null,
-      fileFormula: null,
-    })),
-  )
+  const source = new Map<number, RawCopyCell[]>()
+  const cellAt = (row: number, column: number) => {
+    let cells = source.get(row)
+    if (!cells) source.set(row, (cells = []))
+    return (cells[column - bounds.startColumn] ??= emptyCopyCell())
+  }
   const chunkRows = Math.max(1, Math.floor(SIDECAR_RANGE_CELL_LIMIT / width))
   for (let startRow = bounds.startRow; startRow <= bounds.endRow; startRow += chunkRows) {
     if (lazyWorkbookRef.current !== state) return null
@@ -1968,6 +1992,11 @@ export async function readCopySourceDirect(
       endRow: Math.min(bounds.endRow, startRow + chunkRows - 1),
       startColumn: bounds.startColumn,
       endColumn: bounds.endColumn,
+    }
+    if (filter?.excluded.size) {
+      while (chunk.startRow <= chunk.endRow && filter.excluded.has(chunk.startRow)) chunk.startRow++
+      while (chunk.startRow <= chunk.endRow && filter.excluded.has(chunk.endRow)) chunk.endRow--
+      if (chunk.startRow > chunk.endRow) continue
     }
     if (rows > chunkRows) {
       setMessage(
@@ -2000,8 +2029,19 @@ export async function readCopySourceDirect(
     }
     // mapped === null: the chunk is entirely journal-owned (inserted this
     // session) — the journal overlay below is the whole content.
+    if ((fileFilter || discoverFilter) && mapped && !largeFilterOwnsSpan(state, sheetId)) {
+      // Sheet-wide filter metadata can arrive after rows have been indexed.
+      // Keep fresh file hides until the span is known; live hooks own rows
+      // whose file properties the grid already applied (and may have unhidden).
+      if (discoverFilter && mapped.raw.autoFilter) fileFilter = mapped.raw.autoFilter
+      const applied = state.appliedRowKeys.get(sheetId)
+      for (const row of mapped.screen.rows) {
+        if (row.hidden && !applied?.has(rowPropertyKey(row))) unseenHides.add(row.row)
+      }
+    }
     for (const cell of mapped?.screen.cells ?? []) {
       if (
+        filter?.excluded.has(cell.row) ||
         cell.row < chunk.startRow ||
         cell.row > chunk.endRow ||
         cell.column < chunk.startColumn ||
@@ -2009,8 +2049,7 @@ export async function readCopySourceDirect(
       ) {
         continue
       }
-      const target = out[cell.row - bounds.startRow]?.[cell.column - bounds.startColumn]
-      if (!target) continue
+      const target = cellAt(cell.row, cell.column)
       const style = cell.styleIndex === undefined ? undefined : state.file.styles[cell.styleIndex]
       if (style) target.s = toUniverStyle(style) as unknown as Record<string, unknown>
       if (cell.formula && fileFormulasReliable) target.fileFormula = cell.formula
@@ -2023,15 +2062,26 @@ export async function readCopySourceDirect(
       }
     }
   }
+  const span = fileFilter ?? (discoverFilter ? sheetMeta.tables[0]?.range : null)
+  if (filter && span) {
+    for (const row of unseenHides) {
+      if (row >= span.startRow && row <= span.endRow) filter.excluded.add(row)
+    }
+  }
   // The journal overlay wins over file content, exactly like the grid's
   // applyJournalOverlay: session values/formulas replace the record, and a
   // journaled style patches on top of the file style.
-  if (journalCells || journal.bulkConstantFills.get(sheetId)?.length) {
-    for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-      for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
+  const journalCells = journal.cells.get(sheetId)
+  const hasOverlay = journalCells?.size || journal.bulkConstantFills.get(sheetId)?.length
+  const out: T[] = []
+  for (let row = bounds.startRow; row <= bounds.endRow; row++) {
+    if (filter?.excluded.has(row)) continue
+    if (hasOverlay) {
+      for (let column = bounds.startColumn; column <= bounds.endColumn; column++) {
         const entry = journalCells?.get(`${row}:${column}`)
-        const target = out[row - bounds.startRow]?.[column - bounds.startColumn]
-        if (!target) continue
+        const content = journalCellContentAt(journal, sheetId, row, column)
+        if (!entry && !content.found) continue
+        const target = cellAt(row, column)
         if (entry?.styleReset) target.s = null
         if (entry?.style) {
           target.s = {
@@ -2039,7 +2089,6 @@ export async function readCopySourceDirect(
             ...(fromNeutralStyle(entry.style) as Record<string, unknown>),
           }
         }
-        const content = journalCellContentAt(journal, sheetId, row, column)
         if (!content.found) continue
         target.fileFormula = null
         if (content.formula) {
@@ -2059,6 +2108,10 @@ export async function readCopySourceDirect(
         }
       }
     }
+    const cells = source.get(row)
+    if (cells) cells.length = width
+    out.push(project(cells, width))
+    source.delete(row)
   }
   return out
 }
@@ -4111,6 +4164,10 @@ export function withRowColOverrides(
   return style
 }
 
+function rowPropertyKey(row: WorkbookRangeResult['rows'][number]): string {
+  return `${row.row}:${row.height ?? ''}:${row.customHeight ?? false}:${row.hidden}:${row.styleIndex ?? ''}`
+}
+
 export function applyRowProperties(
   runtime: UniverRuntime,
   worksheet: UniverWorksheet,
@@ -4156,7 +4213,7 @@ export function applyRowProperties(
           }
         }
       }
-      const key = `${row.row}:${row.height ?? ''}:${row.customHeight ?? false}:${row.hidden}:${row.styleIndex ?? ''}`
+      const key = rowPropertyKey(row)
       if (applied.has(key)) continue
       applied.add(key)
       if (row.styleIndex !== undefined) {

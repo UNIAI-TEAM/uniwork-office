@@ -12,14 +12,16 @@
  * for cells the file has.
  */
 import { CellValueType, numfmt } from '@univerjs/core'
+import { SheetsSelectionsService } from '@univerjs/sheets'
 import { ISheetClipboardService } from '@univerjs/sheets-ui'
 
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { FULL_LOAD_MAX_CELLS } from './app-constants'
 import { clipboardField } from './clipboard-tsv'
 import { emitCopyEmf } from './copy-emf'
+import { filterModelFor } from './large-filter'
 import { t } from './i18n/locale'
-import { ensureLazyRangeLoaded, readCopySourceDirect, type RawCopyCell } from './univer-sync'
+import { ensureLazyRangeLoaded, readCopySourceRows, type RawCopyCell } from './univer-sync'
 import {
   lazySheetMeta,
   lazySheetScreenExtent,
@@ -48,21 +50,21 @@ export function directCopyField(cell: RawCopyCell | undefined): string {
   })
 }
 
-export function directCopyPlainText(rows: readonly (readonly RawCopyCell[])[]): string {
-  return rows.map((row) => row.map((cell) => directCopyField(cell)).join('\t')).join('\n')
-}
-
 async function materializeSelection(
   runtime: UniverRuntime,
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null },
   setMessage: (message: string) => void,
   kind: 'copy' | 'cut',
+  options?: Parameters<ISheetClipboardService['copy']>[0],
 ): Promise<CopyOutcome> {
   const state = lazyWorkbookRef.current
   if (!state || state.formulaMode) return 'grid'
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const worksheet = workbook?.getActiveSheet()
-  const selection = workbook?.getActiveRange()
+  // Univer copies the last selection, which can differ from the first
+  // primary range when a user Ctrl-selects several disjoint rectangles.
+  const injector = runtime.univer.__getInjector()
+  const selection = injector.get(SheetsSelectionsService).getCurrentLastSelection()?.range
   if (!workbook || !worksheet || !selection) return 'grid'
   const sheetMeta = lazySheetMeta(state, worksheet.getSheetId())
   if (!sheetMeta) return 'grid'
@@ -76,10 +78,10 @@ async function materializeSelection(
     columns: sheetMeta.columnCount,
   }
   const range = {
-    startRow: selection.getRow(),
-    startColumn: selection.getColumn(),
-    endRow: Math.min(selection.getRow() + selection.getHeight() - 1, extent.rows - 1),
-    endColumn: Math.min(selection.getColumn() + selection.getWidth() - 1, extent.columns - 1),
+    startRow: selection.startRow,
+    startColumn: selection.startColumn,
+    endRow: Math.min(selection.endRow, extent.rows - 1),
+    endColumn: Math.min(selection.endColumn, extent.columns - 1),
   }
   // A selection wholly past the extent (stale anchor after deletes) inverts
   // the range: nothing to load, and downstream math must not see it.
@@ -104,18 +106,35 @@ async function materializeSelection(
       return 'refused'
     }
     setMessage(t('appCopyLoadingRange', { range: rangeText }))
-    const source = await readCopySourceDirect(
-      lazyWorkbookRef,
-      worksheet.getSheetId(),
-      range,
-      setMessage,
-    )
-    if (!source || lazyWorkbookRef.current !== state) {
-      setMessage(t('appRangeTooManyCells', { range: rangeText, max: COPY_MATERIALIZE_MAX_CELLS }))
-      return 'refused'
-    }
+    let copiedCells: number
     try {
-      await navigator.clipboard.writeText(directCopyPlainText(source))
+      const sheetId = worksheet.getSheetId()
+      const excluded = new Set<number>()
+      const special = options?.copyHookType === 'special-copy-formula-only'
+      for (const hook of injector.get(ISheetClipboardService).getClipboardHooks()) {
+        if (special && hook.id !== options.copyHookType) continue
+        for (const row of hook.getFilteredOutRows?.(workbook.getId(), sheetId, range) ?? []) {
+          excluded.add(row)
+        }
+      }
+      const emptyRow = '\t'.repeat(range.endColumn - range.startColumn)
+      const source = await readCopySourceRows(
+        lazyWorkbookRef,
+        sheetId,
+        range,
+        setMessage,
+        (row) => (row ? row.map(directCopyField).join('\t') : emptyRow),
+        special
+          ? { excluded }
+          : { excluded, fileRange: filterModelFor(runtime, worksheet)?.getRange() ?? null },
+      )
+      if (lazyWorkbookRef.current !== state) return 'refused'
+      if (!source) {
+        setMessage(t('appRangeTooManyCells', { range: rangeText, max: COPY_MATERIALIZE_MAX_CELLS }))
+        return 'refused'
+      }
+      copiedCells = source.length * (range.endColumn - range.startColumn + 1)
+      await navigator.clipboard.writeText(source.join('\n'))
     } catch {
       setMessage(t('appRangeTooManyCells', { range: rangeText, max: COPY_MATERIALIZE_MAX_CELLS }))
       return 'refused'
@@ -123,7 +142,7 @@ async function materializeSelection(
     setMessage(
       t('appCopyValuesOnly', {
         range: rangeText,
-        cells: cells.toLocaleString(),
+        cells: copiedCells.toLocaleString(),
         max: COPY_MATERIALIZE_MAX_CELLS.toLocaleString(),
       }),
     )
@@ -135,7 +154,7 @@ async function materializeSelection(
   } catch {
     // Copy still runs on whatever is materialized; same as before the fix.
   }
-  return 'grid'
+  return lazyWorkbookRef.current === state ? 'grid' : 'refused'
 }
 
 export function installCopyMaterialize(
@@ -143,14 +162,18 @@ export function installCopyMaterialize(
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null },
   setMessage: (message: string) => void,
 ): { dispose(): void } {
-  const clipboardService = runtime.univer.__getInjector().get(ISheetClipboardService) as {
-    copy(options?: unknown): Promise<boolean>
-    cut(): Promise<boolean>
-  }
+  const clipboardService = runtime.univer.__getInjector().get(ISheetClipboardService)
   const originalCopy = clipboardService.copy.bind(clipboardService)
   const originalCut = clipboardService.cut.bind(clipboardService)
-  clipboardService.copy = async (options?: unknown) => {
-    const outcome = await materializeSelection(runtime, lazyWorkbookRef, setMessage, 'copy')
+  let disposed = false
+  const activeRef = {
+    get current() {
+      return disposed ? null : lazyWorkbookRef.current
+    },
+  }
+  clipboardService.copy = async (options) => {
+    const outcome = await materializeSelection(runtime, activeRef, setMessage, 'copy', options)
+    if (disposed) return false
     if (outcome !== 'grid') return outcome === 'done'
     const result = await originalCopy(options)
     // The clipboard now carries the text/html formats; append the EMF beside
@@ -160,11 +183,12 @@ export function installCopyMaterialize(
     return result
   }
   clipboardService.cut = async () => {
-    const outcome = await materializeSelection(runtime, lazyWorkbookRef, setMessage, 'cut')
-    return outcome === 'grid' ? originalCut() : false
+    const outcome = await materializeSelection(runtime, activeRef, setMessage, 'cut')
+    return !disposed && outcome === 'grid' ? originalCut() : false
   }
   return {
     dispose() {
+      disposed = true
       clipboardService.copy = originalCopy
       clipboardService.cut = originalCut
     },
