@@ -26,6 +26,8 @@ interface Harness {
   setSaveResult: (res: unknown) => void
   emitDiskChanged: (p?: string) => Promise<void>
   triggerSaveRequest: (mode?: 'save' | 'saveAs') => Promise<void>
+  emitRename: (path: string) => void
+  triggerClose: () => void
   unmount: () => void
 }
 
@@ -96,6 +98,8 @@ async function mount(): Promise<Harness> {
       cb?.(mode)
       await settle()
     },
+    emitRename: (path) => (handlers.onFileRenamed as (path: string) => void)(path),
+    triggerClose: () => handlers.onCloseSaveRequest!(),
     unmount: () => {
       act(() => root.unmount())
       container.remove()
@@ -125,6 +129,65 @@ afterEach(() => {
 })
 
 describe('markdown App disk-watch behavior', () => {
+  it.each(['edit', 'another rename'])(
+    'ignores a pending cross-surface read overtaken by %s',
+    async (action) => {
+      const h = await mount()
+      open.push(h)
+      let finish!: () => void
+      h.api.readFile.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve('older plaintext')
+          }),
+      )
+      await act(async () => h.emitRename('/tmp/notes.txt'))
+      expect(h.api.readFile).toHaveBeenLastCalledWith('/tmp/notes.txt')
+      const fm = h.container.querySelector<HTMLTextAreaElement>('.fm-textarea')!
+      if (action === 'edit') await typeInto(fm, 'title: Later')
+      else await act(async () => h.emitRename('/tmp/notes-again.md'))
+      await act(async () => finish())
+      expect(h.container.querySelector('.doc-editor')?.textContent).toContain('Hello world')
+      expect(fm.isConnected).toBe(true)
+      if (action === 'edit') expect(fm.value).toBe('title: Later')
+    },
+  )
+
+  it.each(['frontmatter', 'source pane'])(
+    'keeps a newer %s edit open and writes it on retry',
+    async (surface) => {
+      const h = await mount()
+      open.push(h)
+      const fm = h.container.querySelector<HTMLTextAreaElement>('.fm-textarea')!
+      await typeInto(fm, 'title: First')
+      let finish!: () => void
+      h.api.save.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ ok: true, path: PATH })
+          }),
+      )
+      await act(async () => h.triggerClose())
+      expect(h.api.save.mock.lastCall?.[0].text).toContain('title: First')
+      if (surface === 'source pane') {
+        await act(async () => {
+          window.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'e', ctrlKey: true, bubbles: true }),
+          )
+        })
+        const area = h.container.querySelector<HTMLTextAreaElement>('.source-textarea')!
+        await typeInto(area, area.value.replace('title: First', 'title: Later'))
+      } else {
+        await typeInto(fm, 'title: Later')
+      }
+      await act(async () => finish())
+      expect(h.api.sendCloseSaveResult).toHaveBeenLastCalledWith(false)
+      await act(async () => h.triggerClose())
+      expect(h.api.save.mock.lastCall?.[0].text).toContain('title: Later')
+      expect(h.api.sendCloseSaveResult).toHaveBeenLastCalledWith(true)
+    },
+  )
+
   it('clean document + external change: reloads in place, keeps dirty=false, and acknowledges', async () => {
     const h = await mount()
     open.push(h)

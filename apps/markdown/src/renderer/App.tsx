@@ -273,6 +273,7 @@ export default function App() {
     return map ? spliceMarkdown(current, current.state.doc, map) : current.getMarkdown()
   }
   const filePathRef = useRef<string | null>(null)
+  const renameRequest = useRef(0)
   /** text last read from or written to disk; a watcher tick that reads the same text is a touch, not an edit */
   const diskTextRef = useRef<string | null>(null)
   const overwriteRef = useRef(false)
@@ -799,7 +800,13 @@ export default function App() {
     sourceViewOpenRef.current = sourceViewOpen
   }, [sourceViewOpen])
 
-  useEffect(() => () => clearTimeout(sourceApplyTimerRef.current ?? undefined), [])
+  useEffect(
+    () => () => {
+      renameRequest.current++
+      clearTimeout(sourceApplyTimerRef.current ?? undefined)
+    },
+    [],
+  )
 
   /** Serialize and write to disk; false when canceled/failed (caller keeps the tab open) */
   const doSave = useCallback(
@@ -853,6 +860,7 @@ export default function App() {
           // what this note offers `[[...#` has just changed on disk
           invalidateWikiHeads()
           const unchanged =
+            pendingSourceRef.current === null &&
             editorRef.current?.state.doc === docAtSave &&
             envelopeRef.current.frontmatter === fmAtSave
           // Save As can rewrite sources absent from the visual projection (e.g. HTML).
@@ -1235,7 +1243,7 @@ export default function App() {
           return
         }
         const ok = await doSave('save')
-        window.markdownApi.sendCloseSaveResult(ok)
+        window.markdownApi.sendCloseSaveResult(ok && !dirtyRef.current)
       })()
     })
     const offDisk = window.markdownApi.onFileChangedOnDisk?.((changedPath) => {
@@ -1269,7 +1277,10 @@ export default function App() {
       // open document has to follow it onto the matching surface. Reloading
       // throws away unsaved edits, so a dirty document is refused instead —
       // the file on disk is untouched and the tab stays open.
-      const action = renameAction(filePathRef.current, newPath, dirtyRef.current)
+      const request = ++renameRequest.current
+      const from = filePathRef.current
+      const onDisk = diskTextRef.current
+      const action = renameAction(from, newPath, dirtyRef.current)
       if (action === 'keep') {
         setFilePath(newPath)
         return
@@ -1281,6 +1292,16 @@ export default function App() {
       void (async () => {
         try {
           const raw = await window.markdownApi.readFile(newPath)
+          if (request !== renameRequest.current || filePathRef.current !== from) return
+          // Edits and saves can overtake a slow read just as a second rename can.
+          if (
+            diskTextRef.current !== onDisk ||
+            savingRef.current ||
+            renameAction(from, newPath, dirtyRef.current) === 'block-dirty'
+          ) {
+            showToast(t('renameNeedsSave'), 'error')
+            return
+          }
           // loadFromPath replaces the content with addToHistory off, so the
           // old surface's undo stack cannot walk back into a document that
           // has a different shape now
