@@ -1,3 +1,4 @@
+import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
 import { pictureLinkToken, resolvePictureLinkTokens, withPictureLink } from './link-fields'
 import { bindUnboundPrefixes, rootNamespaces } from './xml-namespaces'
 import JSZip from 'jszip'
@@ -2765,54 +2766,6 @@ function insertBeforeClosingTag(xml: string, content: string): string {
  * A comment-list edit is authoritative. Remove body markers for ids no longer
  * present even when their paragraphs were copied through as original XML.
  */
-function opaqueMarkupEnd(xml: string, start: number): number | null {
-  if (xml.startsWith('<!--', start)) {
-    const at = xml.indexOf('-->', start + 4)
-    return at === -1 ? xml.length : at + 3
-  }
-  if (xml.startsWith('<![CDATA[', start)) {
-    const at = xml.indexOf(']]>', start + 9)
-    return at === -1 ? xml.length : at + 3
-  }
-  if (xml.startsWith('<?', start)) {
-    const at = xml.indexOf('?>', start + 2)
-    return at === -1 ? xml.length : at + 2
-  }
-  if (!xml.startsWith('<!', start)) return null
-  let quote = ''
-  let subsetDepth = 0
-  for (let index = start + 2; index < xml.length; index += 1) {
-    const character = xml[index]
-    if (quote) {
-      if (character === quote) quote = ''
-    } else if (character === '"' || character === "'") {
-      quote = character
-    } else if (character === '[') {
-      subsetDepth += 1
-    } else if (character === ']') {
-      subsetDepth = Math.max(0, subsetDepth - 1)
-    } else if (character === '>' && subsetDepth === 0) {
-      return index + 1
-    }
-  }
-  return xml.length
-}
-
-function xmlTagEnd(xml: string, start: number): number {
-  let quote = ''
-  for (let index = start + 1; index < xml.length; index += 1) {
-    const character = xml[index]
-    if (quote) {
-      if (character === quote) quote = ''
-    } else if (character === '"' || character === "'") {
-      quote = character
-    } else if (character === '>') {
-      return index + 1
-    }
-  }
-  return xml.length
-}
-
 function removeDeletedCommentMarkers(xml: string, liveIds: Set<string>): string {
   let out = ''
   let cursor = 0

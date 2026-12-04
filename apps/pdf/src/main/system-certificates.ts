@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { decodeUtf8 } from '@genoffice/electron-utils'
-import type { CertificateErrorCode } from '../shared/ipc'
+import type { CertificateErrorCode, SystemStoreIssue } from '../shared/ipc'
 import type { ExternalSigner } from './pdf-sign'
 import { describeCertificate } from './pdf-signatures'
 
@@ -36,9 +36,6 @@ export interface SystemCertificate {
   validTo: string
   expired: boolean
 }
-
-/** Why part of a store could not be read, so the UI can say what to do about it */
-export type SystemStoreIssue = 'nss-tools-missing' | 'store-locked' | 'platform-unsupported'
 
 export interface SystemCertificateListing {
   certs: SystemCertificate[]

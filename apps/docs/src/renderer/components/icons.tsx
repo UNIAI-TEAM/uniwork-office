@@ -777,33 +777,6 @@ export function IconColDelete(props: IconProps) {
   )
 }
 
-export function IconCellAlignTop(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="3.02" y="3.44" width="9.96" height="9.13" rx="0.66" />
-      <path d="M 5.1 5.68 h 5.81 M 5.1 7.5 h 3.74" />
-    </Svg>
-  )
-}
-
-export function IconCellAlignMiddle(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="3.02" y="3.44" width="9.96" height="9.13" rx="0.66" />
-      <path d="M 5.1 7.09 h 5.81 M 5.1 8.91 h 3.74" />
-    </Svg>
-  )
-}
-
-export function IconCellAlignBottom(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="3.02" y="3.44" width="9.96" height="9.13" rx="0.66" />
-      <path d="M 5.1 8.5 h 5.81 M 5.1 10.32 h 3.74" />
-    </Svg>
-  )
-}
-
 export function IconBorderAll(props: IconProps) {
   return (
     <Svg {...props}>
@@ -1274,15 +1247,6 @@ export function IconLock(props: IconProps) {
       <rect x="4.27" y="7.17" width="7.47" height="6.23" rx="0.83" />
       <path d="M 5.93 7.17 V 5.51 a 2.07 2.07 0 0 1 4.15 0 v 1.66" />
       <circle cx="8" cy="10.07" r="0.83" fill="currentColor" stroke="none" />
-    </Svg>
-  )
-}
-
-export function IconKey(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="5.4" cy="10.6" r="2.5" />
-      <path d="M 7.3 8.7 L 12.9 3.1 M 10.4 5.6 l 1.7 1.7 M 12.1 3.9 l 1.4 1.4" />
     </Svg>
   )
 }
@@ -1870,20 +1834,6 @@ export function IconPalette(props: IconProps) {
       <circle cx="11.07" cy="6.71" r="0.71" fill="currentColor" stroke="none" />
       <circle cx="6.09" cy="5.51" r="0.71" fill="currentColor" stroke="none" />
       <circle cx="4.93" cy="8.25" r="0.71" fill="currentColor" stroke="none" />
-    </Svg>
-  )
-}
-
-export function IconSort(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <TextGlyph x={1.5} y={7.2} s={7}>
-        A
-      </TextGlyph>
-      <TextGlyph x={1.5} y={14.5} s={7}>
-        Z
-      </TextGlyph>
-      <path d="M11.5 2.5V13M11.5 13 9.3 10.8M11.5 13l2.2-2.2" />
     </Svg>
   )
 }

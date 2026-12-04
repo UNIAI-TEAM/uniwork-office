@@ -247,3 +247,6 @@ export {
 } from './strings-ask-uni'
 export { useScrollWindow } from './scroll-window'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
+
+export { StepIcon } from './StepIcon'
+export { ClarifyCard } from './ClarifyCard'

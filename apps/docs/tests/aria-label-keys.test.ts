@@ -6,7 +6,7 @@
  * `aria-label` is covered without editing this test.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
@@ -15,6 +15,9 @@ import { findDisplayChord, keyHintAfterName } from '@genoffice/shortcuts'
 import { strings } from '../src/renderer/i18n/strings'
 
 const RENDERER = fileURLToPath(new URL('../src/renderer', import.meta.url))
+const sharedCard = fileURLToPath(
+  new URL('../../../packages/ui/src/ClarifyCard.tsx', import.meta.url),
+)
 const translate = createI18n(strings)
 type Key = keyof typeof strings.zh
 
@@ -45,7 +48,7 @@ function translatedKeys(node: ts.Node, into: Set<string>): void {
 /** keys used as an accessible name: `aria-label` values and a button's own `{t('key')}` text */
 function nameKeys(): Map<string, string[]> {
   const direct = new Map<string, string[]>()
-  for (const file of sources(RENDERER)) {
+  for (const file of [...sources(RENDERER), sharedCard]) {
     const text = readFileSync(file, 'utf8')
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
     const found = new Set<string>()
@@ -74,7 +77,7 @@ function nameKeys(): Map<string, string[]> {
       ts.forEachChild(node, visit)
     }
     visit(source)
-    const where = file.slice(RENDERER.length + 1).replace(/\\/g, '/')
+    const where = relative(RENDERER, file).replace(/\\/g, '/')
     for (const key of found) direct.set(key, [...(direct.get(key) ?? []), where])
   }
   return direct

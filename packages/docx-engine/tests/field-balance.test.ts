@@ -12,6 +12,13 @@ const count = (xml: string, type: string) =>
   (xml.match(new RegExp(`w:fldCharType="${type}"`, 'g')) ?? []).length
 
 describe('balanceFieldChars', () => {
+  it('keeps field-like text inside opaque markup and quoted attributes byte-for-byte', () => {
+    const opaque = `<!-- ${end} --><![CDATA[${begin}]]><?keep ${sep}?>`
+    const run = '<w:r data-label="a > b"><w:t>literal</w:t></w:r>'
+    const body = p(opaque + begin + instr + sep + run)
+    expect(balanceFieldChars(body)).toBe(p(opaque + begin + instr + sep + run + end))
+  })
+
   it('returns balanced bodies untouched, including fields spanning paragraphs', () => {
     const body = p(begin + instr + sep + t('Alpha')) + p(t('Beta')) + p(t('Gamma') + end)
     expect(balanceFieldChars(body)).toBe(body)

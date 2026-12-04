@@ -11,6 +11,7 @@
  *     `413 too_large` handling (`details.max_bytes`), and the in-frame fallback UI (warn chip +
  *     save-block modal dialog) shown only when `capabilities.sizeUi !== true`.
  */
+import { copyBuffer } from './copy-buffer'
 import type { Lang } from '@genoffice/i18n'
 import {
   DEFAULT_DOCUMENT_LIMITS,
@@ -115,13 +116,6 @@ export function formatSizeMB(bytes: number, locale: string, opts?: FormatSizeMBO
     maximumFractionDigits: 1,
   }).format(mb)
   return `${formatted} MB`
-}
-
-function copyBuffer(bytes: ArrayBuffer | Uint8Array): ArrayBuffer {
-  const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
-  const out = new ArrayBuffer(src.byteLength)
-  new Uint8Array(out).set(src)
-  return out
 }
 
 export const SAVE_BLOCKED_MARKER = 'save-blocked'

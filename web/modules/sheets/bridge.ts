@@ -45,6 +45,7 @@
  * `engine-unavailable`: the bridge reports it to the host once (`error` {code:'unsupported'},
  * non-fatal: the frame shows its own styled screen) and the renderer shows that screen.
  */
+import { copyBuffer } from '../shared/copy-buffer'
 import JSZip from 'jszip'
 import {
   isReadOnlyProfile,
@@ -119,14 +120,6 @@ export function acceptedExtensions(transport: SheetsEngineTransport): string[] {
 /** "Report.xlsx" / "Report" -> "Report.<ext>" */
 export function withExt(name: string, ext: string): string {
   return name.replace(/\.(xlsx|xlsm|xls|csv|pdf)$/i, '') + ext
-}
-
-/** detached copy: neither side may keep a view on a buffer the other transfers */
-function copyBuffer(bytes: ArrayBuffer | Uint8Array): ArrayBuffer {
-  const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
-  const out = new ArrayBuffer(src.byteLength)
-  new Uint8Array(out).set(src)
-  return out
 }
 
 async function readSource(source: FileSource): Promise<ArrayBuffer> {

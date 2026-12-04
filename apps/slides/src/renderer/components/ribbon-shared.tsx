@@ -16,7 +16,7 @@ import type {
   TransitionKind,
 } from '../../shared/ipc'
 import type { InkTool } from '../ink'
-import type { InkPreset } from '../ink-presets'
+import type { InkPreset } from '@genoffice/ui/ink-presets'
 import type { WordArtPreset } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
 import type { ZoomMode } from '../zoom-actions'

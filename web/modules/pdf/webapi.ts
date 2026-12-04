@@ -52,6 +52,7 @@
  * document; Restore makes the draft bytes the working copy (the etag stays the head's, so
  * If-Match still catches a newer version) and keeps the frame dirty until a save lands.
  */
+import { copyBuffer } from '../shared/copy-buffer'
 import type {
   PdfApi,
   PdfCloseSaveRequest,
@@ -131,14 +132,6 @@ export function withPdf(name: string): string {
 }
 
 // ---------------------------------------------------------------- bytes
-
-/** detached copy: neither side may keep a view on a buffer the other transfers */
-function copyBuffer(bytes: ArrayBuffer | Uint8Array): ArrayBuffer {
-  const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
-  const out = new ArrayBuffer(src.byteLength)
-  new Uint8Array(out).set(src)
-  return out
-}
 
 async function readSource(source: FileSource): Promise<Uint8Array> {
   if (source.kind === 'bytes') return new Uint8Array(copyBuffer(source.data))

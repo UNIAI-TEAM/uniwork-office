@@ -18,6 +18,7 @@
  * versionId; Cancel / Escape / X = `cancelled`; Overwrite failed with 401 / 403 / 410 / 5xx and the
  * user closed = `unauthorized` / `forbidden` / `not_found` / `internal`. No new codes.
  */
+import { copyBuffer } from './copy-buffer'
 import { format, type Lang } from '@genoffice/i18n'
 import {
   isDecimalRevision,
@@ -188,14 +189,6 @@ export async function readHeadFile(port: RequestPort, fileId: string): Promise<F
     console.warn('[office-web] reading the head version failed:', err)
     return null
   }
-}
-
-/** detached copy: the transfer must not detach the caller's buffer */
-function copyBuffer(bytes: ArrayBuffer | Uint8Array): ArrayBuffer {
-  const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
-  const out = new ArrayBuffer(src.byteLength)
-  new Uint8Array(out).set(src)
-  return out
 }
 
 /**

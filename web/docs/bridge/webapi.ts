@@ -54,6 +54,7 @@
  * hidden), attachments (./browser.ts keeps them in the browser; AI-panel only),
  * doc passwords (./hide.ts). Encrypted (CFB) docx is passed through as-is.
  */
+import { copyBuffer } from '../../modules/shared/copy-buffer'
 import type {
   DesktopApi,
   OpenDocxResult,
@@ -129,14 +130,6 @@ function withExt(name: string, ext: string): string {
 }
 
 // ---------------------------------------------------------------- bytes
-
-/** detached copy: neither side may keep a view on a buffer the other transfers */
-function copyBuffer(bytes: ArrayBuffer | Uint8Array): ArrayBuffer {
-  const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
-  const out = new ArrayBuffer(src.byteLength)
-  new Uint8Array(out).set(src)
-  return out
-}
 
 async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   try {

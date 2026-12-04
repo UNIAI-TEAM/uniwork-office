@@ -11,7 +11,8 @@ import {
   largeFilterSheet,
   resetLargeFilter,
 } from '../src/renderer/large-filter-state'
-import { distinctBoundaries, visibleCellRanges } from '../src/renderer/sparse-sheet-render'
+import { distinctBoundaries } from '../src/renderer/grid-boundaries'
+import { visibleCellRanges } from '../src/renderer/sparse-sheet-render'
 import { screenToFile } from '../src/renderer/view-transform'
 
 describe('streamed AutoFilter', () => {

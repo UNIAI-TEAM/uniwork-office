@@ -1,3 +1,4 @@
+import type { InkPreset } from '@genoffice/ui/ink-presets'
 import type { InkInfo, NewInkImage } from '@genoffice/docx-engine'
 
 /**
@@ -12,7 +13,7 @@ import type { InkInfo, NewInkImage } from '@genoffice/docx-engine'
  * file in our editor restores live, erasable strokes.
  */
 
-export type InkPenKind = 'pen' | 'highlighter' | 'pencil'
+export type InkPenKind = InkPreset['kind']
 export type InkTool = 'select' | InkPenKind | 'eraser'
 
 export const isPenKind = (tool: InkTool): tool is InkPenKind =>

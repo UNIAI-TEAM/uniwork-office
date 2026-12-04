@@ -1,6 +1,7 @@
 // G6-12 #7 (C-ASK): markdown gets html's ask_clarification — same input schema,
 // a questionnaire card in the markdown AI panel that blocks the run until the
 // user answers, `cancelled` when skipped, and mutated: false.
+import { createI18n } from '@genoffice/i18n'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -8,7 +9,7 @@ import { Editor } from '@tiptap/core'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { AGENT_TOOLS, executeTool, type ClarifyQuestion } from '../src/renderer/ai/tools'
 import { createMarkdownSkill } from '../src/renderer/ai/markdown-skill'
-import { ClarifyCard } from '../src/renderer/components/ClarifyCard'
+import { ClarifyCard } from '@genoffice/ui'
 import { strings } from '../src/renderer/i18n/strings'
 
 /** html's ask_clarification inputSchema at e6862e53 (apps/html/src/renderer/ai/tools.ts) */
@@ -155,6 +156,8 @@ describe('ask_clarification tool (markdown)', () => {
   })
 })
 
+const translateClarify = createI18n(strings).bind(null, 'zh')
+
 describe('ClarifyCard (markdown)', () => {
   function render(onSubmit: (a: string) => void, onSkip: () => void) {
     const container = document.createElement('div')
@@ -163,6 +166,7 @@ describe('ClarifyCard (markdown)', () => {
     act(() =>
       root.render(
         createElement(ClarifyCard, {
+          t: translateClarify,
           questions: [{ id: 'q', label: 'Which section?', options: ['Intro', 'Summary'] }],
           onSubmit,
           onSkip,

@@ -1,3 +1,4 @@
+import type { InkPreset } from '@genoffice/ui/ink-presets'
 import type { PictureRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
 
 /**
@@ -11,7 +12,7 @@ import type { PictureRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx
  * reopen, so the eraser can hit-test and delete whole strokes precisely.
  */
 
-export type InkPenKind = 'pen' | 'highlighter' | 'pencil'
+export type InkPenKind = InkPreset['kind']
 export type InkTool = 'select' | InkPenKind | 'eraser'
 
 export const isPenKind = (tool: InkTool): tool is InkPenKind =>
