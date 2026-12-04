@@ -1,5 +1,5 @@
+import { sheetXml, archiveListing } from './office-archive'
 import { test, expect } from '@playwright/test'
-import { execSync } from 'node:child_process'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -74,8 +74,8 @@ test.describe('sheets: Insert → Equation and Checkbox', () => {
       await sheets.screenshot({ path: screenshotPath('equation-inserted') })
 
       await saveWorkbook(launched.app)
-      await expect(() => {
-        const listing = execSync(`unzip -l "${workbook}"`).toString()
+      await expect(async () => {
+        const listing = await archiveListing(workbook)
         expect(listing).toContain('xl/media/')
       }).toPass({ timeout: 20_000 })
     } finally {
@@ -103,9 +103,9 @@ test.describe('sheets: Insert → Equation and Checkbox', () => {
       await expect(async () => {
         await sheets.getByRole('button', { name: 'Checkbox' }).click()
         await saveWorkbook(launched.app)
-        const sheetXml = execSync(`unzip -p "${workbook}" xl/worksheets/sheet1.xml`).toString()
-        expect(sheetXml).toContain('<dataValidation type="list"')
-        expect(sheetXml).toContain('<formula1>"1,0"</formula1>')
+        const xml = await sheetXml(workbook)
+        expect(xml).toContain('<dataValidation type="list"')
+        expect(xml).toContain('<formula1>"1,0"</formula1>')
       }).toPass({ timeout: 30_000 })
       await sheets.screenshot({ path: screenshotPath('checkbox-inserted') })
     } finally {

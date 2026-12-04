@@ -2,7 +2,12 @@ import { test, expect, type ElectronApplication } from '@playwright/test'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import {
+  launchShell,
+  openFixtureFromPicker,
+  closeAndSaveVideo,
+  waitForPageWithUrl,
+} from './helpers'
 
 /**
  * One Settings entry, one accelerator (⌘, on macOS, Ctrl+, elsewhere), in
@@ -61,15 +66,27 @@ test('Settings keeps the selected pane and its controls reachable at both window
     await general.focus()
     await general.press('Enter')
     for (const width of [1280, 840]) {
-      await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setSize(w, 760), width)
-      await expect.poll(() => dialog.evaluate((el) => {
-        const pane = el.querySelector<HTMLElement>('.set-pane')!
-        const active = el.querySelector('.set-nav-item.active')!.getBoundingClientRect()
-        const pill = el.querySelector('.set-nav > .set-indicator')!.getBoundingClientRect()
-        return pane.scrollWidth <= pane.clientWidth + 1 && Math.abs(active.top - pill.top) < 2
-          && Math.abs(active.width - pill.width) < 2
-      })).toBe(true)
-      await expect(dialog.getByRole('button', { name: 'Show measurements in units of' })).toBeVisible()
+      await app.evaluate(
+        ({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setSize(w, 760),
+        width,
+      )
+      await expect
+        .poll(() =>
+          dialog.evaluate((el) => {
+            const pane = el.querySelector<HTMLElement>('.set-pane')!
+            const active = el.querySelector('.set-nav-item.active')!.getBoundingClientRect()
+            const pill = el.querySelector('.set-nav > .set-indicator')!.getBoundingClientRect()
+            return (
+              pane.scrollWidth <= pane.clientWidth + 1 &&
+              Math.abs(active.top - pill.top) < 2 &&
+              Math.abs(active.width - pill.width) < 2
+            )
+          }),
+        )
+        .toBe(true)
+      await expect(
+        dialog.getByRole('button', { name: 'Show measurements in units of' }),
+      ).toBeVisible()
       await dialog.screenshot({ path: test.info().outputPath('settings-' + width + '.png') })
     }
     await acct.focus()
@@ -142,27 +159,45 @@ test('Home zooms to 90% and 80% without shrinking the native controls reserve', 
 
 test('the Sheets View menu scales the interface and preserves spreadsheet shortcuts', async () => {
   const launched = await launchShell({
-    onboardingSeen: true, videoDir: 'sheets-interface-zoom',
+    onboardingSeen: true,
+    videoDir: 'sheets-interface-zoom',
     openFile: join(__dirname, '../apps/shell/build/shell-new/blank.xlsx'),
   })
   try {
     const sheet = await waitForPageWithUrl(launched.app, '://sheets/')
     const labels = ['Interface Zoom In', 'Interface Zoom Out', 'Reset Interface Zoom']
-    const bindings = () => launched.app.evaluate(({ Menu }, names) => {
-      const view = Menu.getApplicationMenu()?.items.find(item => item.submenu?.items.some(child => child.id === 'ui-scale-zoom-in'))
-      return names.map(name => view?.submenu?.items.find(item => item.label === name)?.accelerator ?? '')
-    }, labels)
-    const invoke = (label: string) => launched.app.evaluate(({ Menu }, name) => {
-      const item = Menu.getApplicationMenu()?.items.flatMap(m => m.submenu?.items ?? []).find(m => m.label === name)
-      if (!item) return false
-      item.click()
-      return true
-    }, label)
-    const scale = () => sheet.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1)
+    const bindings = () =>
+      launched.app.evaluate(({ Menu }, names) => {
+        const view = Menu.getApplicationMenu()?.items.find((item) =>
+          item.submenu?.items.some((child) => child.id === 'ui-scale-zoom-in'),
+        )
+        return names.map(
+          (name) => view?.submenu?.items.find((item) => item.label === name)?.accelerator ?? '',
+        )
+      }, labels)
+    const invoke = (label: string) =>
+      launched.app.evaluate(({ Menu }, name) => {
+        const item = Menu.getApplicationMenu()
+          ?.items.flatMap((m) => m.submenu?.items ?? [])
+          .find((m) => m.label === name)
+        if (!item) return false
+        item.click()
+        return true
+      }, label)
+    const scale = () =>
+      sheet.evaluate(
+        () =>
+          Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1,
+      )
     await expect.poll(() => invoke(labels[0]!)).toBe(true)
     await expect.poll(scale).toBeGreaterThan(1)
-    await expect.poll(bindings).toEqual(process.platform === 'darwin'
-      ? ['Ctrl+Command+=', 'Ctrl+Command+-', 'Ctrl+Command+0'] : ['', '', ''])
+    await expect
+      .poll(bindings)
+      .toEqual(
+        process.platform === 'darwin'
+          ? ['Ctrl+Command+=', 'Ctrl+Command+-', 'Ctrl+Command+0']
+          : ['', '', ''],
+      )
     expect(await invoke(labels[1]!)).toBe(true)
     await expect.poll(scale).toBe(1)
     expect(await invoke(labels[1]!)).toBe(true)
@@ -198,7 +233,7 @@ test('every app menu carries a Settings entry that opens the Settings view', asy
     await expect(page.locator('.set-dialog')).toBeVisible({ timeout: 30_000 })
 
     // and the same holds in another editor, whose menu is built elsewhere
-    await page.evaluate((p) => window.aiOffice.openPath(p), mdPath)
+    await openFixtureFromPicker(launched, mdPath)
     await waitForPageWithUrl(app, '://markdown/')
     await page.waitForTimeout(1500)
 

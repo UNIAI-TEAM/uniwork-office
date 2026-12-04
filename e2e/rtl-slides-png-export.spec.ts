@@ -1,5 +1,5 @@
+import { zipFixture } from './office-archive'
 import { test, expect, _electron as electron } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
 import { cp, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -53,7 +53,7 @@ async function run(lang: string): Promise<Run> {
     // runs from differing by whatever font the machine happens to resolve
     await writeFile(xmlPath, (await readFile(xmlPath, 'utf8')).replaceAll('Rubik', 'Arial'))
     const pptx = join(dir, 'deck.pptx')
-    execFileSync('zip', ['-X', '-q', '-r', pptx, '.'], { cwd: fixture })
+    await zipFixture(fixture, pptx)
 
     const require = createRequire(resolve('apps/slides/package.json'))
     const { ELECTRON_RUN_AS_NODE: _node, ...env } = process.env

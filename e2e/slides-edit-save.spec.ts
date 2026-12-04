@@ -1,5 +1,5 @@
+import { archiveText, zipFixture } from './office-archive'
 import { test, expect } from '@playwright/test'
-import { execFileSync, execSync } from 'node:child_process'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -10,14 +10,8 @@ const FIND = 'font manager smoke'
 
 async function buildRubikFixture(): Promise<string> {
   const out = join(await mkdtemp(join(tmpdir(), 'uniwork-slides-e2e-')), 'edit-save.pptx')
-  execFileSync('zip', ['-X', '-q', '-r', out, '.'], {
-    cwd: resolve(__dirname, 'assets/font-manager-rubik'),
-  })
+  await zipFixture(resolve(__dirname, 'assets/font-manager-rubik'), out)
   return out
-}
-
-function slideXml(path: string): string {
-  return execSync(`unzip -p "${path}" ppt/slides/slide1.xml`).toString()
 }
 
 interface SlidesWindow {
@@ -57,9 +51,10 @@ test.describe('slides: edit and save an external deck', () => {
         const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://slides/'))
         wc?.send('slides:menu', 'save')
       })
-      await expect(() => {
-        expect(slideXml(deckPath)).toContain(MARKER)
-        expect(slideXml(deckPath)).not.toContain(FIND)
+      await expect(async () => {
+        const xml = await archiveText(deckPath, 'ppt/slides/slide1.xml')
+        expect(xml).toContain(MARKER)
+        expect(xml).not.toContain(FIND)
       }).toPass({ timeout: 20_000 })
       await editor.screenshot({ path: screenshotPath('slides-edited') })
     } finally {
@@ -74,7 +69,7 @@ test.describe('slides: edit and save an external deck', () => {
     try {
       const editor = await waitForPageWithUrl(second.app, '://slides/')
       await editor.waitForSelector('.stage-wrap canvas', { timeout: 30_000 })
-      expect(slideXml(deckPath)).toContain(MARKER)
+      expect(await archiveText(deckPath, 'ppt/slides/slide1.xml')).toContain(MARKER)
       await editor.screenshot({ path: screenshotPath('slides-reopened') })
     } finally {
       await closeAndSaveVideo(second, 'slides-reopen')

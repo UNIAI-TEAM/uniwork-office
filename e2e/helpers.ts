@@ -322,6 +322,21 @@ export function screenshotPath(name: string): string {
   return join(ARTIFACTS_DIR, 'screenshots', `${name}.png`)
 }
 
+/** Select a local fixture through the native picker, just as a user grants the shell a file. */
+export async function openFixtureFromPicker(
+  { app, page }: LaunchedApp,
+  file: string,
+): Promise<void> {
+  await app.evaluate(({ dialog }, path) => {
+    const original = dialog.showOpenDialog
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = original
+      return { canceled: false, filePaths: [path] }
+    }
+  }, file)
+  await page.evaluate(() => window.aiOffice.browse())
+}
+
 /**
  * Wait for a page whose URL contains `urlPart` (e.g. an editor WebContentsView).
  * Checks windows that already exist before listening, so it never races the

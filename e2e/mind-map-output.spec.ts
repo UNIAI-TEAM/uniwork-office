@@ -3,7 +3,12 @@ import { writeFile, readFile } from 'node:fs/promises'
 import JSZip from 'jszip'
 import { buildBlankDocx } from '../packages/docx-engine/src/blank'
 import { oneChunk } from '../packages/ai-provider/tests/fixtures/uniwork-fake'
-import { launchShell, waitForPageWithUrl, closeAndSaveVideo } from './helpers'
+import {
+  launchShell,
+  openFixtureFromPicker,
+  waitForPageWithUrl,
+  closeAndSaveVideo,
+} from './helpers'
 import { startUniworkAiStub, uniworkAiEnv } from './fixtures/uniwork-ai-ready'
 import { signIn } from './fixtures/uniwork-signin-steps'
 
@@ -33,7 +38,7 @@ for (const module of ['docs', 'markdown'] as const) {
             app.emit('open-url', { preventDefault() {} }, callback)
           }, url),
       })
-      await launched.page.evaluate((p) => window.aiOffice.openPath(p), path)
+      await openFixtureFromPicker(launched, path)
       const page = await waitForPageWithUrl(launched.app, `://${module}/`)
       const input = page.locator('.ai-composer textarea')
       if (!(await input.isVisible())) {
