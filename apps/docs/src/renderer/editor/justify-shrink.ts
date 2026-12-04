@@ -1,11 +1,9 @@
 import { Extension } from '@tiptap/core'
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
-import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { PluginKey } from '@tiptap/pm/state'
+import { Decoration, type DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { rangeSlot } from '../dom-range'
-import { SettledParagraphCache, noteFloatTransaction } from './settled-measure'
-import { PHASED_CONTENT_SETTLED_EVENT, isPhasedContentPending } from '../phased-content'
-import { DOC_CSS_COMMITTED_EVENT, WRAP_WIDTHS_COMMITTED_EVENT } from './cjk-punct-shrink'
+import { shrinkPlugin, shrinkView } from './shrink-view'
 
 /**
  * Word 2013+ (settings compatibilityMode >= 15) justified line breaking pulls
@@ -186,9 +184,6 @@ export function isShrinkCandidate(node: {
   return true
 }
 
-const MEASURE_RETRY_MAX = 10
-const MEASURE_SIGS_MAX = 12
-
 interface MeasuredShrink {
   from: number
   to: number
@@ -252,187 +247,27 @@ export function sameLine(
   return overlap > Math.min(a.bottom - a.top, b.bottom - b.top) / 2
 }
 
-class JustifyShrinkView {
-  private lastSig = ''
-  private seenSigs = new Set<string>()
-  private frozen = false
-  private retryRaf = 0
-  private retries = 0
-  private resizeObserver?: ResizeObserver
-  private lastDomWidth = -1
-  private results = new SettledParagraphCache<MeasuredShrink[]>(
-    (r, d) => r.map((s) => ({ ...s, from: s.from + d, to: s.to + d })),
-    (r) => r.length === 0,
-  )
-  private onFontsLoaded = () => {
-    this.invalidate()
-    this.measure()
-  }
-  // style-level w:jc arrives with the doc stylesheet after setContent measured
-  private onDocCss = () => {
-    this.invalidate()
-    this.measure()
-  }
-  private onPhasedSettled = () => {
-    this.invalidate()
-    this.measure()
-  }
-
-  // keep the document from construction: a deferred destroy can run after the global is gone
-  private readonly doc = document
-
-  constructor(
-    private view: EditorView,
-    private storage: JustifyShrinkStorage,
-  ) {
-    this.measure()
-    this.doc.fonts?.addEventListener('loadingdone', this.onFontsLoaded)
-    this.doc.addEventListener(DOC_CSS_COMMITTED_EVENT, this.onDocCss)
-    this.doc.addEventListener(WRAP_WIDTHS_COMMITTED_EVENT, this.onDocCss)
-    this.doc.addEventListener(PHASED_CONTENT_SETTLED_EVENT, this.onPhasedSettled)
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => {
-        const w = this.view.dom.offsetWidth
-        if (w === this.lastDomWidth) return
-        this.lastDomWidth = w
-        this.invalidate()
-        this.measure()
-      })
-      this.resizeObserver.observe(view.dom)
-    }
-  }
-
-  /** layout input changed (resize, fonts): every paragraph re-measures */
-  private invalidate() {
-    this.results.clear()
-    this.restartConvergence()
-  }
-
-  private restartConvergence() {
-    this.seenSigs.clear()
-    this.frozen = false
-    // decorations may have been dropped with the old doc (setContent/reload):
-    // an unchanged shrink list must still re-dispatch
-    this.lastSig = ''
-  }
-
-  update(view: EditorView, prevState: EditorState) {
-    if (view.state.doc !== prevState.doc) {
-      // untouched paragraphs keep their settled results (keyed on node identity)
-      this.restartConvergence()
-    } else if (
-      justifyShrinkPluginKey.getState(view.state) === justifyShrinkPluginKey.getState(prevState)
-    ) {
-      return
-    }
-    this.measure()
-  }
-
-  destroy() {
-    this.doc.fonts?.removeEventListener('loadingdone', this.onFontsLoaded)
-    this.doc.removeEventListener(DOC_CSS_COMMITTED_EVENT, this.onDocCss)
-    this.doc.removeEventListener(WRAP_WIDTHS_COMMITTED_EVENT, this.onDocCss)
-    this.doc.removeEventListener(PHASED_CONTENT_SETTLED_EVENT, this.onPhasedSettled)
-    this.resizeObserver?.disconnect()
-    if (this.retryRaf) cancelAnimationFrame(this.retryRaf)
-  }
-
-  private scheduleRetry() {
-    if (this.retryRaf || this.retries >= MEASURE_RETRY_MAX) return
-    this.retries++
-    this.retryRaf = requestAnimationFrame(() => {
-      this.retryRaf = 0
-      this.measure()
-    })
-  }
-
-  private measure() {
-    if (this.retryRaf) {
-      cancelAnimationFrame(this.retryRaf)
-      this.retryRaf = 0
-    }
-    const { view } = this
-    // a streamed tail is still landing: measured once, when it has (settled event)
-    if (isPhasedContentPending()) return
-    // PDF export parks the editor subtree (.app.pv-exporting); any layout
-    // read here would force the parked document to re-lay out per print chunk
-    if (view.dom.closest('.app.pv-exporting')) {
-      this.retries = 0
-      this.scheduleRetry()
-      return
-    }
-    const old = justifyShrinkPluginKey.getState(view.state)
-    if (!this.storage.enabled && !this.storage.expandBreakLines) {
-      if (old && old !== DecorationSet.empty)
-        view.dispatch(
-          view.state.tr.setMeta(justifyShrinkPluginKey, []).setMeta('addToHistory', false),
-        )
-      return
-    }
-    if (!view.dom.isConnected) {
-      this.scheduleRetry()
-      return
-    }
-
-    const paras: Array<{ node: ProseMirrorNode; pos: number }> = []
-    view.state.doc.descendants((node, pos) => {
-      if (!node.isTextblock) return true
-      if (isShrinkCandidate(node)) paras.push({ node, pos })
-      return false
-    })
-
-    const shrinks: MeasuredShrink[] = []
-    let measurable = paras.length === 0
-    this.results.beginPass(view)
-    const topLevel = SettledParagraphCache.topLevelDom(view)
-    for (const para of paras) {
-      const measured = this.results.measure(
-        view,
-        para.node,
-        para.pos,
-        (el) => this.measureParagraph(para.node, para.pos, el),
-        topLevel.get(para.node),
-      )
-      if (!measured) continue
-      measurable = true
-      shrinks.push(...measured)
-    }
-    if (!measurable) {
-      this.scheduleRetry()
-      return
-    }
-    this.retries = 0
-
-    const sig = JSON.stringify(shrinks.map((s) => [s.from, s.to, s.perChar]))
-    if (sig === this.lastSig) return
-    if (this.frozen) return
-    if (this.seenSigs.has(sig) || this.seenSigs.size >= MEASURE_SIGS_MAX) {
-      this.frozen = true
-      console.warn('[docs] justify-shrink layout did not converge; keeping current decorations')
-      return
-    }
-    this.seenSigs.add(sig)
-    this.lastSig = sig
-
-    if (shrinks.length === 0 && (!old || old === DecorationSet.empty)) return
-    const decos = shrinks.map((s) =>
+function createShrinkView(view: EditorView, storage: JustifyShrinkStorage) {
+  return shrinkView<MeasuredShrink>(view, justifyShrinkPluginKey, {
+    name: 'justify-shrink',
+    enabled: () => storage.enabled || storage.expandBreakLines,
+    candidate: isShrinkCandidate,
+    shift: (r, d) => r.map((s) => ({ ...s, from: s.from + d, to: s.to + d })),
+    signature: (s) => [s.from, s.to, s.perChar],
+    decorate: (s) =>
       Decoration.inline(s.from, s.to, {
         class: 'doc-jshrink',
         style: `word-spacing:${-s.perChar}px`,
       }),
-    )
-    view.dispatch(
-      view.state.tr.setMeta(justifyShrinkPluginKey, decos).setMeta('addToHistory', false),
-    )
-  }
+    measureParagraph,
+  })
 
   /** null = not measurable right now (hidden / not mounted) → retry */
-  private measureParagraph(
+  function measureParagraph(
     node: ProseMirrorNode,
     pos: number,
     el: HTMLElement,
   ): MeasuredShrink[] | null {
-    const { view } = this
     if (el.offsetWidth === 0) return null
     const rect = el.getBoundingClientRect()
     if (rect.width === 0) return null
@@ -740,8 +575,8 @@ class JustifyShrinkView {
 
     const out: MeasuredShrink[] = []
     const decisions = decideLineShrinks(shrinkLines, {
-      shrink: this.storage.enabled,
-      expandBreaks: this.storage.expandBreakLines,
+      shrink: storage.enabled,
+      expandBreaks: storage.expandBreakLines,
     })
     for (const d of decisions) {
       if (!d) continue
@@ -766,29 +601,6 @@ export const JustifyShrinkExtension = Extension.create({
   },
   addProseMirrorPlugins() {
     const storage = this.storage as JustifyShrinkStorage
-    return [
-      new Plugin({
-        key: justifyShrinkPluginKey,
-        state: {
-          init: () => DecorationSet.empty,
-          apply(tr, old) {
-            noteFloatTransaction(tr)
-            const meta = tr.getMeta(justifyShrinkPluginKey) as Decoration[] | undefined
-            if (meta)
-              // create() consumes (nulls out) entries of the array it is given;
-              // the meta array must survive for the App-level 'transaction'
-              // listener that re-anchors the pagination pass on it
-              return meta.length > 0 ? DecorationSet.create(tr.doc, [...meta]) : DecorationSet.empty
-            return old.map(tr.mapping, tr.doc)
-          },
-        },
-        props: {
-          decorations(state) {
-            return this.getState(state)
-          },
-        },
-        view: (editorView) => new JustifyShrinkView(editorView, storage),
-      }),
-    ]
+    return [shrinkPlugin(justifyShrinkPluginKey, (view) => createShrinkView(view, storage))]
   },
 })

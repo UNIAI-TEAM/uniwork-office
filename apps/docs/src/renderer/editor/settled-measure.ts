@@ -21,13 +21,13 @@ const FLOAT_SELECTOR = [
 
 /** float bands of one editor state, shared by every cache measuring against it */
 const floatBandsByState = new WeakMap<object, number[][]>()
-/** the float elements of the last scan of one editor; null once a transaction may have added one */
-let floatScan: { dom: Element; els: Element[] } | null = null
+/** A closed editor and its float elements must not be kept alive by the last scan. */
+let floatScans: WeakMap<Element, Element[]> | undefined
 
 /** Only a transaction that inserts something other than text can add a float:
  *  plain typing keeps the element list and re-reads the boxes. */
 export function noteFloatTransaction(tr: Transaction): void {
-  if (!floatScan || !tr.docChanged) return
+  if (!floatScans || !tr.docChanged) return
   for (const step of tr.steps) {
     if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) continue
     if (step instanceof ReplaceStep && step.slice.openStart === 0 && step.slice.openEnd === 0) {
@@ -37,7 +37,7 @@ export function noteFloatTransaction(tr: Transaction): void {
       })
       if (text) continue
     }
-    floatScan = null
+    floatScans = undefined
     return
   }
 }
@@ -46,11 +46,15 @@ function floatBandsOf(view: EditorView): number[][] {
   const state = (view as { state?: object }).state
   const cached = state && floatBandsByState.get(state)
   if (cached) return cached
-  if (!floatScan || floatScan.dom !== view.dom || floatScan.els.some((f) => !f.isConnected))
-    floatScan = { dom: view.dom, els: Array.from(view.dom.querySelectorAll(FLOAT_SELECTOR)) }
+  floatScans ??= new WeakMap()
+  let floats = floatScans.get(view.dom)
+  if (!floats || floats.some((f) => !f.isConnected)) {
+    floats = Array.from(view.dom.querySelectorAll(FLOAT_SELECTOR))
+    floatScans.set(view.dom, floats)
+  }
   // a floating table the paginator flows in place (doc-table-float-flow, a
   // decoration class) is not a float for this pass
-  const bands = floatScan.els
+  const bands = floats
     .filter((f) => !f.classList.contains('doc-table-float-flow'))
     .map((f) => {
       const r = f.getBoundingClientRect()
