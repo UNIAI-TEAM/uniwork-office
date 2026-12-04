@@ -63,10 +63,20 @@ export interface WindowRect {
 export interface ShellWindowState extends WindowRect {
   /** whether the window was maximized when its geometry was last saved */
   maximized: boolean
+  /** Windows: fractional DPI can give two client sizes the same normal bounds. */
+  clientSize?: [number, number]
 }
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
+}
+
+function clientSize(value: unknown, width: number, height: number): [number, number] | undefined {
+  if (!Array.isArray(value) || value.length !== 2) return undefined
+  const [w, h] = value as unknown[]
+  if (!isFiniteNumber(w) || !Number.isInteger(w) || w <= 0 || w > width) return undefined
+  if (!isFiniteNumber(h) || !Number.isInteger(h) || h <= 0 || h > height) return undefined
+  return [w, h]
 }
 
 /**
@@ -96,6 +106,8 @@ export function parseShellWindowState(value: unknown): ShellWindowState | null {
   }
   if (state.width < SHELL_WINDOW_MIN_WIDTH || state.height < SHELL_WINDOW_MIN_HEIGHT) return null
   if (state.width > MAX_DIMENSION || state.height > MAX_DIMENSION) return null
+  const client = clientSize(record.clientSize, state.width, state.height)
+  if (client) state.clientSize = client
   return state
 }
 
@@ -138,7 +150,70 @@ export function readShellWindowState(
 export interface ShellWindowSource {
   isMaximized(): boolean
   isMinimized?(): boolean
+  isFullScreen?(): boolean
   getNormalBounds(): WindowRect
+  getContentSize?(): number[]
+}
+
+/** Windows' overlay frame can grow when its reported DIP size is passed back to the
+ * constructor. Adjust only the normal size, before maximizing or installing listeners.
+ * Native sizes are discrete: for an unattainable pair keep the closest measured frame. */
+export function restoreWindowsNormalSize(
+  win: {
+    getNormalBounds(): WindowRect
+    getContentSize(): number[]
+    setSize(w: number, h: number): void
+  },
+  state: ShellWindowState,
+): void {
+  const measure = () => {
+    const normal = win.getNormalBounds()
+    const client = state.clientSize ? win.getContentSize() : []
+    const dx = state.width - normal.width
+    const dy = state.height - normal.height
+    const cx = state.clientSize ? state.clientSize[0] - client[0]! : 0
+    const cy = state.clientSize ? state.clientSize[1] - client[1]! : 0
+    return {
+      dx,
+      dy,
+      cx,
+      cy,
+      frameError: Math.abs(dx) + Math.abs(dy),
+      clientError: Math.abs(cx) + Math.abs(cy),
+    }
+  }
+  let error = measure()
+  if (!error.frameError && !error.clientError) return
+  let { width, height } = state
+  let best: { width: number; height: number; frameError: number; clientError: number } | undefined
+  // Bound synchronous native resizes even for a hand-edited file or a changed display.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    win.setSize(width, height)
+    error = measure()
+    if (!error.frameError && !error.clientError) return
+    if (
+      !best ||
+      error.frameError < best.frameError ||
+      (error.frameError === best.frameError && error.clientError < best.clientError)
+    )
+      best = { width, height, frameError: error.frameError, clientError: error.clientError }
+    // An exact frame can cover adjacent client sizes at fractional scale.
+    // Move just one DIP toward the client in that case, keeping the frame first.
+    const w = Math.max(
+      SHELL_WINDOW_MIN_WIDTH,
+      Math.min(MAX_DIMENSION, width + (error.dx || Math.sign(error.cx))),
+    )
+    const h = Math.max(
+      SHELL_WINDOW_MIN_HEIGHT,
+      Math.min(MAX_DIMENSION, height + (error.dy || Math.sign(error.cy))),
+    )
+    if ((w === width && h === height) || (w === best.width && h === best.height)) break
+    width = w
+    height = h
+  }
+  if (best && (best.frameError !== error.frameError || best.clientError !== error.clientError)) {
+    win.setSize(best.width, best.height)
+  }
 }
 
 /**
@@ -147,19 +222,34 @@ export interface ShellWindowSource {
  * Fullscreen is deliberately not remembered: it reads as a transient mode for
  * presenting, not as a window arrangement to come back to.
  */
-export function persistShellWindowState(settingsPath: string, win: ShellWindowSource): void {
+export function persistShellWindowState(
+  settingsPath: string,
+  win: ShellWindowSource,
+  windows = process.platform === 'win32',
+): void {
   const { x, y, width, height } = win.getNormalBounds()
   // A minimized window reports isMaximized() false even when it will restore
   // maximized; keep the flag from the last save made while it was visible.
-  const maximized = win.isMinimized?.()
-    ? (parseShellWindowState(readAppSettings(settingsPath)[WINDOW_BOUNDS_KEY])?.maximized ?? false)
-    : win.isMaximized()
+  const minimized = win.isMinimized?.()
+  const liveMaximized = win.isMaximized()
+  const transient = minimized || liveMaximized || (windows && win.isFullScreen?.())
+  const previous =
+    minimized || (windows && transient)
+      ? parseShellWindowState(readAppSettings(settingsPath)[WINDOW_BOUNDS_KEY])
+      : null
+  const maximized = minimized ? (previous?.maximized ?? false) : liveMaximized
+  let client: ShellWindowState['clientSize']
+  if (windows) {
+    if (!transient) client = clientSize(win.getContentSize?.(), width, height)
+    else if (previous?.width === width && previous.height === height) client = previous.clientSize
+  }
   writeAppSetting(settingsPath, WINDOW_BOUNDS_KEY, {
     x: Math.round(x),
     y: Math.round(y),
     width: Math.round(width),
     height: Math.round(height),
     maximized,
+    ...(client ? { clientSize: client } : {}),
   })
 }
 

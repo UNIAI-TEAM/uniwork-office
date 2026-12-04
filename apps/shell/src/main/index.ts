@@ -486,6 +486,7 @@ import { runDeskTool } from './desk-tools'
 import {
   installShellWindowBoundsPersistence,
   readShellWindowState,
+  restoreWindowsNormalSize,
   SHELL_WINDOW_DEFAULT_HEIGHT,
   SHELL_WINDOW_DEFAULT_WIDTH,
   SHELL_WINDOW_MIN_HEIGHT,
@@ -4170,6 +4171,7 @@ function createShellWindow(): void {
   })
   // the stored rectangle is the normal-state one, so a maximized session
   // reopens maximized instead of as a screen-sized ordinary window
+  if (restored && process.platform === 'win32') restoreWindowsNormalSize(win, restored)
   if (restored?.maximized) win.maximize()
   shellWindow = win
   sessionSnapshot.onShellCreated()

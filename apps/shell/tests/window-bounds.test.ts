@@ -8,6 +8,7 @@ import {
   parseShellWindowState,
   persistShellWindowState,
   readShellWindowState,
+  restoreWindowsNormalSize,
   SHELL_WINDOW_MIN_HEIGHT,
   SHELL_WINDOW_MIN_WIDTH,
   WINDOW_BOUNDS_KEY,
@@ -202,6 +203,63 @@ describe('persistShellWindowState', () => {
     settingsFile({ language: 'ja' })
     persistShellWindowState(settingsPath, fakeWindow({ x: 0, y: 0, width: 1200, height: 800 }))
     expect(JSON.parse(readFileSync(settingsPath, 'utf8')).language).toBe('ja')
+  })
+
+  it('preserves the normal client size while maximized or minimized, never the live screen size', () => {
+    const normal = { x: 100, y: 80, width: 902, height: 601 }
+    const win = { ...fakeWindow(normal), getContentSize: () => [900, 600] }
+    persistShellWindowState(settingsPath, win, true)
+    const maximized = { ...fakeWindow(normal, true), getContentSize: () => [1536, 912] }
+    persistShellWindowState(settingsPath, maximized, true)
+    persistShellWindowState(
+      settingsPath,
+      { ...maximized, isMaximized: () => false, isMinimized: () => true },
+      true,
+    )
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))[WINDOW_BOUNDS_KEY]).toEqual({
+      ...normal,
+      maximized: true,
+      clientSize: [900, 600],
+    })
+    persistShellWindowState(settingsPath, win, false)
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))[WINDOW_BOUNDS_KEY]).toEqual({
+      ...normal,
+      maximized: false,
+    })
+  })
+
+  it('ignores an invalid optional client size without discarding valid normal bounds', () => {
+    const normal = { x: 100, y: 80, width: 902, height: 601, maximized: false }
+    for (const clientSize of [[0, 600], [903, 600], [900.5, 600], ['900', 600], [900], null]) {
+      expect(parseShellWindowState({ ...normal, clientSize })).toEqual(normal)
+    }
+  })
+})
+
+describe('Windows normal size restoration', () => {
+  it('does not resize a window that already matches', () => {
+    const state = { x: 100, y: 80, width: 902, height: 601, maximized: false }
+    const setSize = vi.fn()
+    restoreWindowsNormalSize(
+      { setSize, getNormalBounds: () => state, getContentSize: () => [900, 600] },
+      state,
+    )
+    expect(setSize).not.toHaveBeenCalled()
+  })
+
+  it('terminates for unattainable saved bounds and retains the closest native frame', () => {
+    // A coarse size grid has no odd widths. Repeated starts must not walk up the grid.
+    const state = { x: 100, y: 80, width: 903, height: 600, maximized: false }
+    let width = 950
+    const setSize = vi.fn((w: number) => {
+      width = 2 * Math.ceil(w / 2)
+    })
+    restoreWindowsNormalSize(
+      { setSize, getNormalBounds: () => ({ ...state, width }), getContentSize: () => [width, 600] },
+      state,
+    )
+    expect(Math.abs(width - state.width)).toBe(1)
+    expect(setSize.mock.calls.length).toBeLessThanOrEqual(5)
   })
 })
 
