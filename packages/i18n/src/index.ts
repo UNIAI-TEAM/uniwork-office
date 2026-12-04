@@ -68,7 +68,7 @@ export function normalizeLang(raw: string | null | undefined): Lang {
   return 'en'
 }
 
-const HTML_LANGS: Record<Lang, string> = {
+export const LOCALE_TAGS: Readonly<Record<Lang, string>> = {
   zh: 'zh-CN',
   en: 'en-US',
   ja: 'ja-JP',
@@ -95,7 +95,7 @@ const HTML_LANGS: Record<Lang, string> = {
 
 /** BCP-47 tag for document.documentElement.lang (drives CSS :lang() and Chromium's per-language font fallback) */
 export function htmlLang(lang: Lang): string {
-  return HTML_LANGS[lang]
+  return LOCALE_TAGS[lang]
 }
 
 /** Languages whose script reads right-to-left: UI chrome flips direction for them */
@@ -225,3 +225,6 @@ export function createI18n<D extends Record<string, string>>(dicts: LangDicts<D>
 
 export * from './font-names'
 export * from './common-ribbon'
+
+export { aiReplyLanguage } from './ai-language'
+export { buildLanguageTable } from './build-language-table'
