@@ -465,6 +465,14 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     return token.token
   }
 
+  function applyOpenLimits(override: OpenPayload['limits']): void {
+    if (!session) return
+    session.limits = resolveDocumentSizeLimits(override, initLimits)
+    if (hasExplicitDownloadMaxBytes) return
+    if (hasInitLimits || override !== undefined) session.downloadMaxBytes = session.limits.max_bytes
+    else delete session.downloadMaxBytes
+  }
+
   async function request<K extends FrameRequestType>(
     type: K,
     payload: FrameRequests[K]['payload'],
@@ -473,18 +481,7 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     const s = await initialized
     if (!isCommentsRequestType(type)) {
       const result = (await ep.request(type, payload, opts)) as FrameRequests[K]['result']
-      if (type === 'api.open' && session) {
-        // a result without `limits` falls back to the init limits, like a host `open`
-        // without limits does in handleOpen (a previous document's limits must not leak)
-        const openResult = result as ApiOpenResult
-        session.limits =
-          openResult.limits !== undefined
-            ? resolveDocumentSizeLimits(openResult.limits, initLimits)
-            : { ...initLimits }
-        if (!hasExplicitDownloadMaxBytes && (hasInitLimits || openResult.limits !== undefined)) {
-          session.downloadMaxBytes = session.limits.max_bytes
-        }
-      }
+      if (type === 'api.open') applyOpenLimits((result as ApiOpenResult).limits)
       return result
     }
     // a host without `comments` gets no comment request at all (server mode stays hidden)
@@ -587,18 +584,17 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     viewCommentVersion: (payload, options) => request('comments.viewVersion', payload, options),
     fetchApi,
     handleOpen: (h) =>
-      ep.handle('open', (p, ctx) => {
-        const payload = p as HostRequests['open']['payload']
-        if (session) {
-          session.limits =
-            payload.limits !== undefined
-              ? resolveDocumentSizeLimits(payload.limits, initLimits)
-              : { ...initLimits }
-          if (!hasExplicitDownloadMaxBytes && (hasInitLimits || payload.limits !== undefined)) {
-            session.downloadMaxBytes = session.limits.max_bytes
-          }
-        }
-        return h(payload, ctx)
+      ep.handle('open', async (p, ctx) => {
+        const payload = p as OpenPayload
+        const baseline = initLimits
+        // Resolve the new file's overrides for the loader without changing the active document.
+        const limits =
+          payload.limits === undefined
+            ? undefined
+            : resolveDocumentSizeLimits(payload.limits, baseline)
+        const result = await h(limits === undefined ? payload : { ...payload, limits }, ctx)
+        if (!ctx.signal.aborted && baseline === initLimits) applyOpenLimits(limits)
+        return result
       }),
     handleSave: (h) => ep.handle('save', (p, ctx) => h(p as HostRequests['save']['payload'], ctx)),
     handleSaveAs: (h) =>
