@@ -29,7 +29,6 @@ import { readPendingTextEdit } from '../../../apps/slides/src/renderer/pending-t
 import { base64ToBytes, bytesToBase64 } from '../../../apps/slides/src/session/bytes'
 import {
   appClipboard,
-  buildAllRenderSlides,
   callSessionHandler,
   configureSessionPlatform,
   createGeneratedPageStore,
@@ -41,6 +40,7 @@ import {
   resetFontMetricsCache,
   sessionDirty,
   sessions,
+  viewerWcIds,
   SLIDE_MARKER,
   type GeneratedPageStore,
   type HandlerContext,
@@ -135,6 +135,8 @@ const READ_ONLY_CHANNELS: ReadonlySet<SessionChannel> = new Set<SessionChannel>(
 
 /** the one client of the frame (Electron keys sessions by webContents id) */
 export const WEB_CLIENT_ID = 1
+// The frame owns one editing session. Its audience attachment is read-only, like a desktop projector.
+const AUDIENCE_CLIENT_ID = 2
 
 export interface WebSlidesOptions {
   /** test seams */
@@ -275,12 +277,7 @@ export function createWebSlidesApi(
       deckChanged: (ids, payload) => {
         if (!ids.includes(WEB_CLIENT_ID)) return
         deckEvents.emit(payload)
-        if (presenter) {
-          const s = sessions.get(WEB_CLIENT_ID)
-          const fullSlides =
-            payload.order && s ? buildAllRenderSlides(s.opened, s.fitWidthPx) : payload.slides
-          presenter.deckChanged(fullSlides)
-        }
+        presenter?.deckChanged(payload)
       },
     },
     deckOpened: (opened) => {
@@ -586,6 +583,8 @@ export function createWebSlidesApi(
     sizeGate.noteDocumentOpened(open.file.fileId, open.limits)
     // another document: the pending version and the bar of the old one are gone
     if (current !== null && current !== open.file.fileId) remote?.reset()
+    // An audience belongs to the presentation it was opened for.
+    if (viewerWcIds.has(AUDIENCE_CLIENT_ID)) await presenter?.api.presenterCloseAudience?.()
     current = open.file.fileId
     revokeMedia()
     await loadBundledFonts()
@@ -968,6 +967,16 @@ export function createWebSlidesApi(
     },
   })
   presenter = presenterWindow
+  presenter.api.onPresenterAudience?.((open) => {
+    const session = sessions.get(WEB_CLIENT_ID)
+    if (open && session) {
+      sessions.set(AUDIENCE_CLIENT_ID, session)
+      viewerWcIds.add(AUDIENCE_CLIENT_ID)
+    } else {
+      sessions.delete(AUDIENCE_CLIENT_ID)
+      viewerWcIds.delete(AUDIENCE_CLIENT_ID)
+    }
+  })
 
   // ------------------------------------------------------------ clipboard
 

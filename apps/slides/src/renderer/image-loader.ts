@@ -75,9 +75,9 @@ async function rasterizeMetafile(url: string): Promise<string | null> {
 }
 
 export function createImageLoader(apply: ApplyImages, batchSize = 16, delayMs = 100) {
-  const loaded = new Map<string, HTMLImageElement>()
-  const loading = new Set<string>()
-  const failed = new Set<string>()
+  // Remember successes and failures while referenced, without keeping a second decoded image.
+  const requested = new Set<string>()
+  const loading = new Map<string, HTMLImageElement>()
   const buf = new Map<string, HTMLImageElement>()
   let timer: ReturnType<typeof setTimeout> | null = null
   let disposed = false
@@ -98,17 +98,28 @@ export function createImageLoader(apply: ApplyImages, batchSize = 16, delayMs = 
     pending(): number {
       return loading.size
     },
+    retain(urls: ReadonlySet<string>): string[] {
+      const removed: string[] = []
+      for (const url of requested) {
+        if (urls.has(url)) continue
+        requested.delete(url)
+        loading.delete(url)
+        buf.delete(url)
+        removed.push(url)
+      }
+      return removed
+    },
     load(urls: Iterable<string>) {
+      if (disposed) return
       for (const u of urls) {
-        if (loaded.has(u) || loading.has(u) || failed.has(u)) continue
-        loading.add(u)
+        if (requested.has(u)) continue
+        requested.add(u)
         const img = new Image()
+        loading.set(u, img)
         const done = (ok: boolean) => {
+          if (loading.get(u) !== img) return
           loading.delete(u)
-          if (ok) {
-            loaded.set(u, img)
-            if (!disposed) buf.set(u, img)
-          } else failed.add(u)
+          if (ok) buf.set(u, img)
           if (buf.size >= batchSize || loading.size === 0) flush()
           else if (!timer && buf.size > 0) timer = setTimeout(flush, delayMs)
         }
@@ -117,6 +128,7 @@ export function createImageLoader(apply: ApplyImages, batchSize = 16, delayMs = 
         if (METAFILE_RE.test(u) || LAZY_METAFILE_RE.test(u)) {
           void rasterizeMetafile(u)
             .then((png) => {
+              if (loading.get(u) !== img) return
               if (png) img.src = png
               else done(false)
             })
@@ -126,9 +138,11 @@ export function createImageLoader(apply: ApplyImages, batchSize = 16, delayMs = 
         }
       }
     },
-    // Only guards setState after unmount; in-flight loads keep filling `loaded`
     dispose() {
       disposed = true
+      loading.clear()
+      requested.clear()
+      buf.clear()
       if (timer) clearTimeout(timer)
     },
   }

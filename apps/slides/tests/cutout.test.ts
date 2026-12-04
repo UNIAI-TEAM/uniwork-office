@@ -2,14 +2,8 @@
  * Unit tests for the cutout (background removal) core algorithm: background color sampling / tolerance threshold / edge flood fill.
  */
 import { describe, expect, it } from 'vitest'
-import {
-  colorDistance,
-  removeBackground,
-  sampleBackgroundColors,
-  toleranceToThreshold,
-  type PixelImage,
-  type RGB,
-} from '../src/renderer/cutout'
+import { removeBackground, sampleBackgroundColors, type PixelImage, type RGB } from '@genoffice/ui'
+import { colorDistance, toleranceToThreshold } from '../../../packages/ui/src/cutout'
 
 /** Build a solid-color base image (RGBA, alpha 255) */
 function makeImage(width: number, height: number, fill: RGB): PixelImage {

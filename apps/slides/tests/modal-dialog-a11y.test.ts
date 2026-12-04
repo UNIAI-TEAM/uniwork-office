@@ -7,6 +7,7 @@ import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { ChartTypeDialog } from '../src/renderer/components/ChartTypeDialog'
+import { CutoutDialog } from '../src/renderer/components/CutoutDialog'
 import { TableInsertDialog } from '../src/renderer/components/InsertDialogs'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -43,6 +44,23 @@ function expectDialogSemantics(container: HTMLElement) {
 }
 
 describe('slides modal semantics', () => {
+  it('CutoutDialog focuses Cancel while the picture loads and Escape leaves it unapplied', async () => {
+    const onApply = vi.fn()
+    const onCancel = vi.fn()
+    const { container } = await mount(
+      createElement(CutoutDialog, { dataUrl: 'data:image/png;base64,', onApply, onCancel }),
+    )
+    const dialog = expectDialogSemantics(container)
+    expect(document.activeElement).toBe(dialog.querySelector('button:enabled'))
+    await act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      )
+    })
+    expect(onCancel).toHaveBeenCalledOnce()
+    expect(onApply).not.toHaveBeenCalled()
+  })
+
   it('ChartTypeDialog is a labelled modal that closes on Escape', async () => {
     const onClose = vi.fn()
     const { container } = await mount(

@@ -28,7 +28,11 @@ export function useModalDialog(onClose: () => void): {
   useEffect(() => {
     const card = ref.current
     if (card && !card.contains(document.activeElement)) {
-      card.querySelector<HTMLElement>('input, textarea, select, button')?.focus()
+      card
+        .querySelector<HTMLElement>(
+          'input:enabled, textarea:enabled, select:enabled, button:enabled',
+        )
+        ?.focus()
     }
     return () => {
       if (opener && opener !== document.body && opener.isConnected) opener.focus()

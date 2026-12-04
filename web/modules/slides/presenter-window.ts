@@ -16,9 +16,9 @@
  * | audience closed -> audienceWin = null           | `bye` or `closed` -> onPresenterAudience(false); the   |
  * |                                                 | presenter view keeps running on its own                |
  */
-import type { RenderSlide } from '@genoffice/pptx-render'
 import type {
   AudienceNavAction,
+  DeckChange,
   ShowInkEvent,
   ShowSyncState,
   SlidesApi,
@@ -230,7 +230,7 @@ export function createPresenterWindow(opts: PresenterWindowOptions) {
     /** the presenter's latest state (served to a late audience as `audienceReady`) */
     lastSync: () => lastSync,
     /** forward a deck change (onDeckChanged) to an open audience window */
-    deckChanged: (slides: RenderSlide[]) => post({ t: 'deck', slides }),
+    deckChanged: (change: DeckChange) => post({ t: 'deck-update', ...change }),
     /** for tests and the e2e driver */
     audienceOpen: () => audience != null && audience.port != null,
   }

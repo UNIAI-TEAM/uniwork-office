@@ -5,7 +5,7 @@
  * refreshes all slides after exit.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { RenderFill, RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
 import { SlideCanvas } from './SlideCanvas'
 import { SlideThumb } from './SlideThumb'
 import { TextEditOverlay } from './TextEditOverlay'
@@ -18,7 +18,7 @@ import { isLineDrawKind, type DrawRect } from './draw-shape'
 import { textBoxInsertSpec } from './textbox-insert'
 import type { EditParagraph, MasterPartItem } from '../shared/ipc'
 import { t } from './i18n/locale'
-import { setImageSource } from './image-loader'
+import { useSlideImages } from './slide-images'
 
 interface Props {
   initialItems: MasterPartItem[]
@@ -36,7 +36,8 @@ export function MasterView({ initialItems, onClose }: Props) {
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; targetId: string | null } | null>(
     null,
   )
-  const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map())
+  const slides = useMemo(() => items.map((item) => item.slide), [items])
+  const { images } = useSlideImages(slides)
   const [drawKind, setDrawKind] = useState<string | null>(null)
   const [shapesOpen, setShapesOpen] = useState(false)
   const colorInputRef = useRef<HTMLInputElement>(null)
@@ -53,32 +54,6 @@ export function MasterView({ initialItems, onClose }: Props) {
     },
     [sel],
   )
-
-  // Lazy image loading (picture elements + picture fills + background images; including the decoration layer)
-  useEffect(() => {
-    const urls = new Set<string>()
-    const addFill = (fill: RenderFill | undefined) => {
-      if (fill && fill.kind === 'image' && fill.dataUrl) urls.add(fill.dataUrl)
-    }
-    const walk = (nodes: readonly RenderNode[]) => {
-      for (const n of nodes) {
-        if (n.type === 'picture' && n.dataUrl) urls.add(n.dataUrl)
-        if ((n.type === 'shape' || n.type === 'text') && n.fill) addFill(n.fill)
-        if (n.type === 'group' && Array.isArray(n.children)) walk(n.children)
-      }
-    }
-    for (const it of items) {
-      addFill(it.slide.background)
-      walk(it.slide.nodes)
-    }
-    urls.forEach((u) => {
-      if (images.has(u)) return
-      const img = new Image()
-      img.onload = () => setImages((prev) => new Map(prev).set(u, img))
-      setImageSource(img, u)
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items])
 
   const selectPart = useCallback(
     async (i: number) => {

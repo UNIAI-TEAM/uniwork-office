@@ -19,6 +19,7 @@ import type { RenderSlide } from '@genoffice/pptx-render'
 import type {
   AnimationItem,
   AudienceNavAction,
+  DeckChange,
   ShapeKey,
   ShowInkEvent,
   ShowSyncState,
@@ -112,6 +113,7 @@ export type ToAudience =
   | { t: 'sync'; state: ShowSyncState }
   | { t: 'ink'; ev: ShowInkEvent }
   | { t: 'deck'; slides: RenderSlide[] }
+  | ({ t: 'deck-update' } & DeckChange)
   | { t: 'res'; id: number; ok: true; value: unknown }
   | { t: 'res'; id: number; ok: false; error: string }
   | { t: 'end' }
@@ -189,6 +191,22 @@ export function parseToAudience(x: unknown): ToAudience | null {
     }
     case 'deck':
       return Array.isArray(x.slides) ? { t: 'deck', slides: x.slides as RenderSlide[] } : null
+    case 'deck-update':
+      if (
+        !Array.isArray(x.slides) ||
+        (x.order !== undefined &&
+          (!Array.isArray(x.order) || !x.order.every((p) => typeof p === 'string'))) ||
+        !isObj(x.size) ||
+        !isUnit(x.size.cx) ||
+        !isUnit(x.size.cy)
+      )
+        return null
+      return {
+        t: 'deck-update',
+        slides: x.slides as RenderSlide[],
+        order: x.order,
+        size: { cx: x.size.cx, cy: x.size.cy },
+      }
     case 'res':
       if (!isInt(x.id)) return null
       if (x.ok === true) return { t: 'res', id: x.id, ok: true, value: x.value }

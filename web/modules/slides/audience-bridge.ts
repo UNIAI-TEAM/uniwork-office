@@ -12,7 +12,7 @@
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type {
   AudienceNavAction,
-  OpenResult,
+  DeckChange,
   ShowInkEvent,
   ShowSyncState,
   SlidesApi,
@@ -38,14 +38,12 @@ export interface AudienceBridgeOptions {
   connectTimeoutMs?: number
 }
 
-type DeckEvent = { slides: OpenResult['slides']; size: { cx: number; cy: number } }
-
 export function createAudienceBridge(opts: AudienceBridgeOptions) {
   const w = opts.win ?? window
   const retryMs = opts.retryMs ?? 250
   const syncHandlers = new Set<(s: ShowSyncState) => void>()
   const inkHandlers = new Set<(ev: ShowInkEvent) => void>()
-  const deckHandlers = new Set<(ev: DeckEvent) => void>()
+  const deckHandlers = new Set<(ev: DeckChange) => void>()
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
   const mediaUrls = new Map<string, string>()
   let seq = 0
@@ -111,6 +109,10 @@ export function createAudienceBridge(opts: AudienceBridgeOptions) {
         for (const h of [...deckHandlers]) h({ slides: msg.slides, size })
         return
       }
+      case 'deck-update':
+        for (const h of [...deckHandlers])
+          h({ slides: msg.slides, order: msg.order, size: msg.size })
+        return
       case 'res': {
         const p = pending.get(msg.id)
         if (!p) return

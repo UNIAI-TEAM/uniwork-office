@@ -105,6 +105,10 @@ describe('protocol validation', () => {
       ev: { type: 'clear' },
     })
     expect(parseToAudience({ t: 'deck', slides: [] })).toEqual({ t: 'deck', slides: [] })
+    expect(
+      parseToAudience({ t: 'deck-update', slides: [], order: [3], size: { cx: 1, cy: 1 } }),
+    ).toBeNull()
+    expect(parseToAudience({ t: 'deck-update', slides: [], order: [], size: { cx: 1 } })).toBeNull()
     expect(parseToAudience({ t: 'res', id: 3, ok: true, value: 5 })).toEqual({
       t: 'res',
       id: 3,
@@ -344,10 +348,20 @@ describe('presenter window', () => {
     r.audience!.slidesApi.onDeckChanged((e) => decks.push(e))
     r.presenter.api.presenterInk({ type: 'stroke-start', x: 0.5, y: 0.5, color: '#e53935' })
     r.presenter.api.presenterInk({ type: 'clear' })
-    r.presenter.deckChanged([{ widthPx: 960, heightPx: 540 } as never])
-    await until(() => ink.length === 2 && decks.length === 1)
+    r.presenter.deckChanged({
+      slides: [{ widthPx: 960, heightPx: 540 } as never],
+      size: { cx: 9144000, cy: 5143500 },
+    })
+    const reordered = {
+      slides: [],
+      order: ['ppt/slides/slide2.xml', 'ppt/slides/slide1.xml'],
+      size: { cx: 9144000, cy: 5143500 },
+    }
+    r.presenter.deckChanged(reordered)
+    await until(() => ink.length === 2 && decks.length === 2)
+    expect(decks[1]).toEqual(reordered)
     expect(ink[1]).toEqual({ type: 'clear' })
-    expect(decks[0]).toMatchObject({ size: { cx: 960, cy: 540 } })
+    expect(decks[0]).toMatchObject({ size: { cx: 9144000, cy: 5143500 } })
   })
 
   it('gives a late audience the current state (audienceReady + first sync)', async () => {
