@@ -7,7 +7,7 @@
  * tabs/newlines/quotes, newlines normalized to \n.
  */
 import {
-  CellModeEnum,
+  type Worksheet,
   CellValueType,
   IUniverInstanceService,
   extractPureTextFromCell,
@@ -56,22 +56,28 @@ export function plainTextFromCells(
     .join('\n')
 }
 
-interface CopyContent {
-  plain: string
-  discreteRange: { rows: number[]; cols: number[] }
+/** Same field values as Univer's Both-mode matrix, without building a second
+ * rectangle containing every filtered row. Merge anchors carry raw data. */
+export function worksheetTsv(
+  worksheet: Worksheet,
+  rows: readonly number[],
+  cols: readonly number[],
+): string {
+  const hasMerges = worksheet.getMergeData().length > 0
+  return plainTextFromCells(rows, cols, (row, col) => {
+    const merge = hasMerges && worksheet.getMergedCell(row, col)
+    if (merge && (row !== merge.startRow || col !== merge.startColumn)) return null
+    const raw = worksheet.getCellRaw(row, col) ?? null
+    if (!raw || merge || raw.t === CellValueType.BOOLEAN) return raw
+    const display = worksheet.getCell(row, col)?.v
+    return display == null ? raw : { ...raw, displayV: String(display) }
+  })
 }
 
 export function installTsvClipboardFix(runtime: UniverRuntime): { dispose(): void } {
   const injector = runtime.univer.__getInjector()
   const instanceService = injector.get(IUniverInstanceService)
-  const clipboardService = injector.get(ISheetClipboardService) as {
-    generateCopyContent(
-      workbookId: string,
-      worksheetId: string,
-      range: unknown,
-      options?: { copyHookType?: string },
-    ): CopyContent | null | undefined
-  }
+  const clipboardService = injector.get(ISheetClipboardService)
   const original = clipboardService.generateCopyContent.bind(clipboardService)
   clipboardService.generateCopyContent = (workbookId, worksheetId, range, options) => {
     const content = original(workbookId, worksheetId, range, options)
@@ -85,25 +91,7 @@ export function installTsvClipboardFix(runtime: UniverRuntime): { dispose(): voi
         ?.getSheetBySheetId(worksheetId)
       if (!worksheet) return content
       const { rows, cols } = content.discreteRange
-      const bounds = {
-        startRow: Math.min(...rows),
-        endRow: Math.max(...rows),
-        startColumn: Math.min(...cols),
-        endColumn: Math.max(...cols),
-      }
-      const matrix = worksheet.getMatrixWithMergedCells(
-        bounds.startRow,
-        bounds.startColumn,
-        bounds.endRow,
-        bounds.endColumn,
-        CellModeEnum.Both,
-      )
-      const plain = plainTextFromCells(
-        rows,
-        cols,
-        (row, column) => matrix.getValue(row, column) ?? null,
-      )
-      return { ...content, plain }
+      return { ...content, plain: worksheetTsv(worksheet, rows, cols) }
     } catch {
       return content
     }

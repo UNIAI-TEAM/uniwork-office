@@ -21,7 +21,10 @@ const namesChord = (name: string): boolean => findDisplayChord(name) !== null
 
 describe('accessible-name strings carry no chord, in any locale', () => {
   it('every aria-label / button-text key is plain as it is', () => {
-    const { direct } = accessibleNameKeys(RENDERER)
+    const { direct } = accessibleNameKeys(RENDERER, [
+      fileURLToPath(new URL('../../../packages/ui/src/ClarifyCard.tsx', import.meta.url)),
+    ])
+    expect(direct.get('aiClarifyNext')).toContain('../../../../packages/ui/src/ClarifyCard.tsx')
     expect(direct.size).toBeGreaterThan(5)
     const offenders: string[] = []
     for (const [key, files] of direct) {

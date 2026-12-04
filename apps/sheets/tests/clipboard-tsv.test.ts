@@ -1,9 +1,53 @@
-import { CellValueType } from '@univerjs/core'
+import { CellModeEnum, CellValueType, Styles, Worksheet } from '@univerjs/core'
 import { describe, expect, it } from 'vitest'
 
-import { clipboardField, plainTextFromCells } from '../src/renderer/clipboard-tsv'
+import { clipboardField, plainTextFromCells, worksheetTsv } from '../src/renderer/clipboard-tsv'
 
 describe('clipboard TSV serialization', () => {
+  it('matches the native merged/display matrix on disjoint visible rows and partial merges', () => {
+    const sheet = new Worksheet(
+      'ledger',
+      {
+        id: 'data',
+        name: 'Data',
+        rowCount: 5000,
+        columnCount: 5,
+        mergeData: [{ startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 }],
+        cellData: {
+          1: { 0: { v: 1, t: CellValueType.BOOLEAN }, 1: { v: 'Title' }, 2: { v: 'covered' } },
+          2: { 0: { v: 'a\tb' }, 2: { v: 'also covered' } },
+          4999: { 1: { v: 3, f: '=1+2', s: { n: { pattern: '0.00' } } }, 2: { v: 'say "yes"' } },
+        },
+      },
+      new Styles(),
+    )
+    const matrix = sheet.getMatrixWithMergedCells(1, 0, 4999, 2, CellModeEnum.Both)
+    const rows = [1, 2, 4999],
+      cols = [0, 1, 2]
+    const expected = plainTextFromCells(rows, cols, (r, c) => matrix.getValue(r, c) ?? null)
+    expect(worksheetTsv(sheet, rows, cols)).toBe(expected)
+    expect(expected).toContain('TRUE\tTitle\t')
+    expect(worksheetTsv(sheet, [2], [2])).toBe('')
+    expect(worksheetTsv(sheet, [], cols)).toBe('')
+    expect(sheet.getCellRaw(4999, 1)).toMatchObject({ f: '=1+2', s: { n: { pattern: '0.00' } } })
+  })
+
+  it('preserves boolean TSV on tall resident selections beyond a JS argument list', () => {
+    const rowCount = 200_000
+    const sheet = new Worksheet(
+      'ledger',
+      {
+        id: 'tall',
+        rowCount,
+        columnCount: 1,
+        cellData: { [rowCount - 1]: { 0: { v: 0, t: CellValueType.BOOLEAN } } },
+      },
+      new Styles(),
+    )
+    const rows = Array.from({ length: rowCount }, (_, index) => index)
+    expect(worksheetTsv(sheet, rows, [0])).toBe('\n'.repeat(rowCount - 1) + 'FALSE')
+  })
+
   it('booleans copy as TRUE/FALSE, not 1/0', () => {
     expect(clipboardField({ v: 1, t: CellValueType.BOOLEAN })).toBe('TRUE')
     expect(clipboardField({ v: 0, t: CellValueType.BOOLEAN })).toBe('FALSE')
