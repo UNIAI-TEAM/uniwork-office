@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core'
+import { indexCommentReplies } from '../comment-threads'
 import { REDACT_MARK } from './redact'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
@@ -920,9 +921,10 @@ const COMMENTS_CONTEXT_MAX = 20
  * resolved threads — that variant backs the read_comments tool.
  */
 export function buildCommentsContext(editor: Editor, comments: CommentInfo[], all = false): string {
-  const anchors = commentAnchors(editor)
   const roots = comments.filter((c) => !c.parentId && (all || c.done !== true))
   if (roots.length === 0) return all ? '(the document has no comments)' : ''
+  const anchors = commentAnchors(editor)
+  const repliesOf = indexCommentReplies(comments)
   const shown = all ? roots : roots.slice(0, COMMENTS_CONTEXT_MAX)
   const lines: string[] = [
     all
@@ -936,7 +938,7 @@ export function buildCommentsContext(editor: Editor, comments: CommentInfo[], al
       : 'anchor missing'
     const state = all && root.done === true ? ' [resolved]' : ''
     lines.push(`- id ${root.id} by ${root.author} (${where})${state}: ${clip(root.text, 300)}`)
-    for (const reply of comments.filter((c) => c.parentId === root.id)) {
+    for (const reply of repliesOf(root.id)) {
       lines.push(`  - reply id ${reply.id} by ${reply.author}: ${clip(reply.text, 300)}`)
     }
   }

@@ -29,6 +29,7 @@ import { pagePaperEdges, pageReaderShadow, type PageCut } from '../pagination-cu
 import type { EditorView } from '@tiptap/pm/view'
 import type { Mark as PmMark, Node as PmNode } from '@tiptap/pm/model'
 import { displayCommentAuthor } from '../comment-author'
+import { indexCommentReplies } from '../comment-threads'
 import { getLang, t } from '../i18n/locale'
 import { collectRevisions } from './revisions'
 import { absoluteDate, authorInitials, authorInk } from './comment-card'
@@ -268,7 +269,7 @@ function makeCardActions(
 
 function makeBubble(
   root: CommentInfo,
-  replies: CommentInfo[],
+  replies: readonly CommentInfo[],
   onJump: () => void,
   h: BubbleHandlers,
 ): HTMLElement {
@@ -822,6 +823,7 @@ export function syncMarginAnnotations(
     onCommentEdit: handlers?.onCommentEdit,
     onCommentDelete: handlers?.onCommentDelete,
   }
+  let repliesOf: ReturnType<typeof indexCommentReplies> | undefined
   const localThread = (c: CommentInfo, rect: DOMRect, blockAnchor: HTMLElement | null) => {
     // block-anchored threads have no .doc-comment span: flash the block itself
     const flash = blockAnchor ? () => flashEls([blockAnchor]) : () => flashAnchors(pm, c.id)
@@ -844,9 +846,10 @@ export function syncMarginAnnotations(
       y: blockAnchor ? top + Math.min(rect.height / f, 16) : (rect.bottom - wrapRect.top) / f - 1,
       x: ((blockAnchor ? rect.left : rect.right) - wrapRect.left) / f,
       make: () => {
+        repliesOf ??= indexCommentReplies(comments)
         const bubble = makeBubble(
           c,
-          comments.filter((r) => r.parentId === c.id),
+          repliesOf(c.id),
           () => {
             flash()
             handlers?.onCommentSelect?.(c.id)

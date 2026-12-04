@@ -401,6 +401,25 @@ describe('findReplace', () => {
     expect(editor.state.doc.child(0).textContent).toBe('X')
   })
 
+  it('keeps UTF-16 positions when matching formatting and supplementary letters', () => {
+    const upper = String.fromCodePoint(0x10400)
+    const lower = String.fromCodePoint(0x10428)
+    const editor = createEditor([para([text(`İ ABC ${upper}!`)])])
+    const styled = executeOps(editor, [
+      { op: 'setMatchedFont', text: 'abc', matchCase: false, bold: true },
+    ])
+    expect(styled.ok).toBe(true)
+    const bold: string[] = []
+    editor.state.doc.child(0).forEach((child) => {
+      if (child.marks.some((m) => m.type.name === 'bold')) bold.push(child.text ?? '')
+    })
+    expect(bold).toEqual(['ABC'])
+    expect(
+      executeOps(editor, [{ op: 'findReplace', find: lower, replace: 'x', matchCase: false }]).ok,
+    ).toBe(true)
+    expect(editor.state.doc.child(0).textContent).toBe('İ ABC x!')
+  })
+
   it('a non-text child interrupts the match', () => {
     const editor = createEditor([
       para([text('\u67d0\u603b\u7ed3'), { type: 'hardBreak' }, text('\u6a21\u677f')], {

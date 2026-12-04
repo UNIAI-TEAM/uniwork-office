@@ -190,6 +190,7 @@ import {
   pendingSectionAt,
   rewritePendingSectPrs,
   sectionIndexAtBlock,
+  sectionBlockRanges,
 } from './ai/pending-sections'
 import { protectedNoteMarkBlock, type AiNotesAccess } from './ai/note-ops'
 import { applyHfText, hfBlankPara, hfEditText } from './editor/hf-text'
@@ -8554,12 +8555,7 @@ export function App() {
         const ctx = aiPageCtxRef.current
         if (!editor || ctx.isBlank || ctx.sections.length === 0) return []
         const pmDoc = editor.state.doc
-        const ranges = ctx.sections.map(() => ({ first: -1, last: -1 }))
-        for (let i = 0; i < pmDoc.childCount; i++) {
-          const r = ranges[sectionIndexAtBlock(pmDoc, ctx.sections, i)]!
-          if (r.first < 0) r.first = i
-          r.last = i
-        }
+        const ranges = sectionBlockRanges(pmDoc, ctx.sections)
         return ctx.sections.map((sec, i) =>
           describeSection(sec, i, Math.max(ranges[i]!.first, 0), Math.max(ranges[i]!.last, 0)),
         )

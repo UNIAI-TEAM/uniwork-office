@@ -2,37 +2,60 @@ import type { Editor } from '@tiptap/core'
 import type { Node as PmDocNode } from '@tiptap/pm/model'
 import type { SectionInfo } from '@genoffice/docx-engine'
 import { markDocSeen } from './tools'
+import { indexSectionEnds } from '../section-boundaries'
 
-/**
- * Section owning a top-level block. Blocks are mapped by the docxIndex of the
- * nearest original block at or before them; a section-break paragraph inserted
- * this session (`pendingBreak`, its sectPr in a generated paragraph's genXml)
- * ends its section, so blocks after it belong to the following one.
- */
+/** Original block indices refer to the first saved boundary at or after the index. */
+function savedSection(sections: SectionInfo[], index: number): number {
+  const found = sections.findIndex((s) => index <= s.lastBlockIndex)
+  return found < 0 ? sections.length - 1 : found
+}
+
+/** An unsaved break belongs to the section it ends. Advance only after visiting its block. */
+function afterGeneratedBlock(sections: SectionInfo[], owner: number, node: PmDocNode): number {
+  const xml = node.attrs.genXml
+  const section = sections[owner]
+  return section?.pendingBreak &&
+    typeof xml === 'string' &&
+    xml.includes('<w:sectPr') &&
+    xml.includes(section.sectPrXml)
+    ? Math.min(owner + 1, sections.length - 1)
+    : owner
+}
+
+/** Locate one block by its closest original predecessor and the unsaved breaks in between. */
 export function sectionIndexAtBlock(
   pmDoc: PmDocNode,
   sections: SectionInfo[],
   topIndex: number,
 ): number {
-  if (sections.length === 0) return 0
-  let docxIndex: number | null = null
-  for (let i = Math.min(topIndex, pmDoc.childCount - 1); i >= 0; i--) {
-    const node = pmDoc.child(i)
-    const di = node.attrs?.docxIndex as number | null | undefined
-    if (di !== null && di !== undefined) {
-      docxIndex = di
-      break
+  if (sections.length <= 1) return 0
+  let i = Math.min(topIndex, pmDoc.childCount - 1)
+  while (i >= 0 && pmDoc.child(i).attrs.docxIndex == null) i--
+  let owner = i < 0 ? 0 : savedSection(sections, pmDoc.child(i).attrs.docxIndex)
+  const stop = Math.min(topIndex, pmDoc.childCount)
+  while (++i < stop) owner = afterGeneratedBlock(sections, owner, pmDoc.child(i))
+  return owner
+}
+
+/** Enumerate all ranges on one forward walk. Newly typed/pasted blocks have no saved index. */
+export function sectionBlockRanges(pmDoc: PmDocNode, sections: SectionInfo[]) {
+  const ranges = sections.map(() => ({ first: -1, last: -1 }))
+  if (!ranges.length) return ranges
+  if (ranges.length === 1) return [{ first: pmDoc.childCount ? 0 : -1, last: pmDoc.childCount - 1 }]
+  const ownerOf = indexSectionEnds(sections)
+  let owner = 0
+  pmDoc.forEach((node, _pos, i) => {
+    const index = node.attrs.docxIndex
+    if (index != null) {
+      const found = ownerOf(index)
+      owner = found < 0 ? sections.length - 1 : found
     }
-    const genXml = node.attrs?.genXml
-    if (i < topIndex && typeof genXml === 'string' && genXml.includes('<w:sectPr')) {
-      const pending = sectionIndexAtBlock(pmDoc, sections, i)
-      if (sections[pending]?.pendingBreak && genXml.includes(sections[pending]!.sectPrXml)) {
-        return Math.min(pending + 1, sections.length - 1)
-      }
-    }
-  }
-  const s = docxIndex === null ? 0 : sections.findIndex((sec) => docxIndex! <= sec.lastBlockIndex)
-  return s >= 0 ? s : sections.length - 1
+    const range = ranges[owner]
+    if (range.first < 0) range.first = i
+    range.last = i
+    if (index == null) owner = afterGeneratedBlock(sections, owner, node)
+  })
+  return ranges
 }
 
 /**

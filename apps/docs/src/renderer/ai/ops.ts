@@ -4,6 +4,7 @@ import type { Node as PmDocNode, Schema } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { generateTocFieldXml, type TabStop, type TocEntry } from '@genoffice/docx-engine'
 import { isEastAsianFontName } from '../font-list'
+import { foldCase, lowerForSourceOffsets } from '../editor/find'
 import { t } from '../i18n/locale'
 import { blockRangePositions, isTrackedDeleted, liveText } from './doc-utils'
 import { tabSpecsToStops, validateTabs, type TabSpec } from './tab-stops'
@@ -924,11 +925,8 @@ interface FlatChar {
  * local formatting all split a visually continuous phrase into several `w:r`s,
  * and a per-node search silently finds none of it. A non-text child (a footnote
  * reference, an image, a break) interrupts the text: two passages a reader sees
- * as separate are not one phrase. Case folding happens per code unit and keeps
- * the original character whenever the fold is not exactly one code unit, so the
- * folded haystack indexes one-to-one into `chars` (a whole-string
- * `toLowerCase` can expand — `İ` folds to two — and would point matches at the
- * wrong characters).
+ * as separate are not one phrase. Case folding preserves UTF-16 lengths, so a
+ * match still addresses the original characters and their marks.
  */
 function flatParagraphText(
   p: { node: PmDocNode; pos: number },
@@ -958,22 +956,12 @@ function flatParagraphText(
   return segments
 }
 
-/** lower-case one code unit at a time; see flatParagraphText for the alignment */
-function foldPerUnit(text: string): string {
-  let out = ''
-  for (let i = 0; i < text.length; i++) {
-    const lo = text[i].toLowerCase()
-    out += lo.length === 1 ? lo : text[i]
-  }
-  return out
-}
-
 function runFindReplace(op: Op, env: RunEnv): OpResult {
   const { tr, schema, ctx, sel } = env
   const find = String(op.find)
   const replace = String(op.replace ?? '')
   const matchCase = op.matchCase !== false
-  const needle = matchCase ? find : foldPerUnit(find)
+  const needle = matchCase ? find : foldCase(find)
   const blocks = op.target ? matchTarget(tr.doc, targetOf(op), sel) : topLevelBlocks(tr.doc)
   const scoped = op.target ? scopedRange(targetOf(op), sel) : null
   const replacements: Array<{ from: number; to: number; marks: PmDocNode['marks'] }> = []
@@ -990,7 +978,7 @@ function runFindReplace(op: Op, env: RunEnv): OpResult {
     for (const p of scanParagraphs(b, scoped)) {
       const paraDeleted = blockDeleted || isTrackedDeleted(p.node)
       for (const seg of flatParagraphText(p, paraDeleted)) {
-        const hay = matchCase ? seg.text : foldPerUnit(seg.text)
+        const hay = matchCase ? seg.text : foldCase(seg.text)
         let at = hay.indexOf(needle)
         while (at !== -1) {
           const span = seg.chars.slice(at, at + needle.length)
@@ -1118,7 +1106,7 @@ function runSetMatchedFont(op: Op, env: RunEnv): OpResult {
   const { tr, ctx, sel } = env
   const text = typeof op.text === 'string' ? op.text : null
   const matchCase = op.matchCase !== false
-  const needle = text === null ? null : matchCase ? text : text.toLowerCase()
+  const needle = text === null ? null : matchCase ? text : lowerForSourceOffsets(text)
   const blocks = op.target ? matchTarget(tr.doc, targetOf(op), sel) : topLevelBlocks(tr.doc)
   const scoped = op.target ? scopedRange(targetOf(op), sel) : null
   const boolKeys = present(op, Object.keys(BOOL_MARK_TYPES))
@@ -1146,7 +1134,7 @@ function runSetMatchedFont(op: Op, env: RunEnv): OpResult {
         if (needle === null) {
           ranges.push([0, child.text.length])
         } else {
-          const hay = matchCase ? child.text : child.text.toLowerCase()
+          const hay = matchCase ? child.text : lowerForSourceOffsets(child.text)
           let at = hay.indexOf(needle)
           while (at !== -1) {
             ranges.push([at, at + needle.length])

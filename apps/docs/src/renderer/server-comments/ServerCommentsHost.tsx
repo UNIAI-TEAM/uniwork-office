@@ -32,6 +32,7 @@ import {
 import '@genoffice/ui/collab.css'
 import { createCommentsPoll } from '@genoffice/electron-utils/comments-poll'
 import { displayCommentAuthor } from '../comment-author'
+import { indexCommentReplies } from '../comment-threads'
 import { wordRangeAtCaret } from '../editor/comments'
 import { pendingCommentPluginKey } from '../editor/decoration-extensions'
 import type { DocxCodecOptions, PmRange } from './anchor-codec'
@@ -130,6 +131,7 @@ function InFileList(p: {
   resolvedLabel: string
 }) {
   const roots = p.comments.filter((c) => !c.parentId)
+  const repliesOf = useMemo(() => indexCommentReplies(p.comments), [p.comments])
   const row = (c: CommentInfo, reply: boolean) => (
     <div key={c.id} className={reply ? 'collab-cm collab-cm--reply' : 'collab-cm'}>
       <div className="collab-cmh">
@@ -145,7 +147,7 @@ function InFileList(p: {
       {roots.map((root) => (
         <li key={root.id} role="listitem" className="collab-thread">
           {row(root, false)}
-          {p.comments.filter((c) => c.parentId === root.id).map((c) => row(c, true))}
+          {repliesOf(root.id).map((c) => row(c, true))}
         </li>
       ))}
     </ul>

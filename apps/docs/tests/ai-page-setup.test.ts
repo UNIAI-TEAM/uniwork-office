@@ -16,6 +16,7 @@ import {
   patchPendingSectPr,
   pendingSectionAt,
   rewritePendingSectPrs,
+  sectionBlockRanges,
   sectionIndexAtBlock,
 } from '../src/renderer/ai/pending-sections'
 import { buildDocContext } from '../src/renderer/ai/protocol'
@@ -302,6 +303,11 @@ describe('unsaved section breaks', () => {
       sectionIndexAtBlock(editor.state.doc, sections, i),
     )
     expect(owners).toEqual([0, 0, 0, 1, 1, 1, 2, 2])
+    expect(sectionBlockRanges(editor.state.doc, sections)).toEqual([
+      { first: 0, last: 2 },
+      { first: 3, last: 5 },
+      { first: 6, last: 7 },
+    ])
   })
 
   it('patches the break paragraph closing the addressed section, even when the copies are identical', () => {
@@ -321,6 +327,17 @@ describe('unsaved section breaks', () => {
     expect(genXmlAt(editor, 5)).toContain('w:orient="landscape"')
     expect(genXmlAt(editor, 5)).toContain('<w:type w:val="continuous"/>')
     expect(genXmlAt(editor, 2)).toBe(`<w:p><w:pPr>${LETTER_SECT_PR}</w:pPr></w:p>`)
+  })
+
+  it('keeps the earliest owning section for repeated and out-of-order saved boundaries', () => {
+    const editor = createEditor(['a', 'b', 'c', 'd', 'e'])
+    const sections = [1, 1, 0, 3].map((end) => sectionFromSectPr(LETTER_SECT_PR, 0, end))
+    expect(sectionBlockRanges(editor.state.doc, sections)).toEqual([
+      { first: 0, last: 1 },
+      { first: -1, last: -1 },
+      { first: -1, last: -1 },
+      { first: 2, last: 4 },
+    ])
   })
 
   it('reports a removed break paragraph and refuses saved sections', () => {

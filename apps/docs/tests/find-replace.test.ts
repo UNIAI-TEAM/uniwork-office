@@ -181,6 +181,23 @@ describe('findInDoc', () => {
     expect(texts(editor, 'x*', { mode: 'regex' })).toEqual([])
   })
 
+  it('checks the full Unicode letter or digit on either side of a whole-word match', () => {
+    const letter = cp(0x10400)
+    const digit = cp(0x1d7ce)
+    const icon = cp(0x1f642)
+    const editor = createEditor([para(`${letter}cat cat${digit} ${icon}cat${icon}`)])
+    const matches = find(editor, 'cat', { wholeWord: true })
+    expect(matches).toHaveLength(1)
+    const [match] = matches
+    expect(match.offset).toBe(editor.state.doc.textContent.lastIndexOf('cat'))
+    expect(editor.state.doc.textBetween(match.from, match.to)).toBe('cat')
+  })
+
+  it('continues searching beyond a supplementary character after an empty match', () => {
+    const editor = createEditor([para(cp(0x1f642) + 'ending')])
+    expect(texts(editor, '^|ending', { mode: 'regex' })).toEqual(['ending'])
+  })
+
   it('^l finds hard breaks; wildcards and dots never cross a break or a leaf', () => {
     const editor = createEditor([
       {
