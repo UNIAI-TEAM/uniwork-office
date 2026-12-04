@@ -278,6 +278,10 @@ export class FileIndexer {
     if (this.worker) return this.worker
     const w = new Worker(this.workerPath, {
       resourceLimits: { maxOldGenerationSizeMb: this.workerHeapLimitMb },
+      // Text indexing has no native-addon dependency. On Windows PDF.js can
+      // otherwise load optional Skia into this disposable thread; unloading
+      // that DLL can take down the entire Electron process when the thread exits.
+      ...(process.platform === 'win32' ? { execArgv: ['--no-addons'] } : {}),
     })
     w.on('message', (msg: WorkerResponse) => {
       const cb = this.waiting.get(msg.id)

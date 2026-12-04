@@ -7925,8 +7925,16 @@ app.whenReady().then(async () => {
           : pendingLaunchPaths.length > 0
             ? { launchPath: pendingLaunchPaths[0], launchPaths: pendingLaunchPaths }
             : {}
-  let hasLock = app.requestSingleInstanceLock(lockData())
-  if (!hasLock && !app.isPackaged) {
+  const handoff = lockData()
+  let hasLock = app.requestSingleInstanceLock(handoff)
+  // A second launch already delivered its request to the owner. Only a dev-server
+  // restart with no document or callback to deliver may try to replace that owner.
+  if (
+    !hasLock &&
+    !app.isPackaged &&
+    process.env.ELECTRON_RENDERER_URL &&
+    !Object.keys(handoff).length
+  ) {
     // Dev watch restart: electron-vite SIGTERMs the previous instance and spawns this
     // one immediately. Chromium turns that SIGTERM into a graceful quit (Node's
     // process.on('SIGTERM') never fires in the main process), and the quit can wedge
@@ -7946,7 +7954,7 @@ app.whenReady().then(async () => {
     }
     for (let i = 0; i < 20 && !hasLock; i++) {
       await new Promise((r) => setTimeout(r, 150))
-      hasLock = app.requestSingleInstanceLock(lockData())
+      hasLock = app.requestSingleInstanceLock(handoff)
     }
   }
   if (!hasLock) {
