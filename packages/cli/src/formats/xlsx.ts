@@ -888,9 +888,9 @@ export async function sheetToCsv(path: string, opts: { sheet?: string; neutraliz
       for (const band of recalcBands(whole, RANGE_CELL_CAP)) {
         const r = await readRangeIndexed(client, wb.sessionId, meta.id, band)
         const height = band.endRow - band.startRow + 1
-        const grid: string[][] = Array.from({ length: height }, () =>
-          Array<string>(meta.columnCount).fill(''),
-        )
+        // A ragged row retains its column indices. Escape only values that
+        // exist and emit missing trailing columns as separators below.
+        const grid = Array.from({ length: height }, (): string[] => [])
         // OOXML precedence: the cell's own xf, then the row default, then the column default
         const rowStyles = new Map((r.rows ?? []).map((row) => [row.row, row.styleIndex]))
         const pending: { row: number; column: number }[] = []
@@ -902,17 +902,22 @@ export async function sheetToCsv(path: string, opts: { sheet?: string; neutraliz
           }
           const styleIndex = c.styleIndex ?? rowStyles.get(c.row) ?? columnStyles.get(c.column)
           const format = styleIndex === undefined ? undefined : styles[styleIndex]?.numberFormat
-          grid[c.row - band.startRow]![c.column] = displayText(c.value, format, date1904)
+          grid[c.row - band.startRow]![c.column] = csvField(
+            displayText(c.value, format, date1904), opts.neutralizeFormulas,
+          )
         }
         if (pending.length) {
           const evaluated = await recalcRange(client, path, meta.name, boundingBox(pending))
           for (const cell of evaluated.cells) {
             const row = grid[cell.row - band.startRow]
-            if (row && row[cell.column] === '') row[cell.column] = cell.formatted
+            if (row && !row[cell.column]) {
+              row[cell.column] = csvField(cell.formatted, opts.neutralizeFormulas)
+            }
           }
         }
         for (const row of grid) {
-          const line = row.map((cell) => csvField(cell, opts.neutralizeFormulas)).join(',') + '\r\n'
+          const padding = meta.columnCount - Math.max(row.length, 1)
+          const line = row.join(',') + ','.repeat(Math.max(padding, 0)) + '\r\n'
           chars += line.length
           if (chars > MAX_CSV_CHARS) {
             throw new CliError(EXIT.conversion, 'sheet is too large to export as CSV', {

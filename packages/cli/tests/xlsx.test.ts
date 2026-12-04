@@ -502,6 +502,20 @@ describe('genoffice sheet read: --cols, --max-rows, --where, --stats', () => {
 })
 
 describe('genoffice convert xlsx → csv', () => {
+  it.skipIf(!sidecar)('retains blank rows, offsets and trailing delimiters in a sparse export', async () => {
+    const dir = tempDir()
+    const table = join(dir, 'orders.json')
+    const xlsx = join(dir, 'orders.xlsx')
+    writeFileSync(table, JSON.stringify([
+      ['Order', null, null, 'Status'], ['PO-9'], [], [null, null, null, 'Reviewed, "OK"'],
+    ]))
+    expect((await run(['create', '--type', 'xlsx', '--from', table, '--out', xlsx])).code).toBe(0)
+    expect((await run(['convert', xlsx, '--to', 'csv'])).code).toBe(0)
+    expect(readFileSync(join(dir, 'orders.csv'), 'utf8')).toBe(
+      '\uFEFFOrder,,,Status\r\nPO-9,,,\r\n,,,\r\n,,,"Reviewed, ""OK"""\r\n',
+    )
+  })
+
   it.skipIf(!sidecar)('writes the active sheet as displayed text with a BOM', async () => {
     const dir = tempDir()
     const table = join(dir, 'table.json')
