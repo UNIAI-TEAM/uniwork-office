@@ -14,6 +14,7 @@ import type {
   TableModel,
 } from './types'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
+import { applyXmlEdits } from './xml-edits'
 import {
   injectIntoParagraph,
   paragraphPermMarkers,
@@ -473,8 +474,7 @@ function replaceTextNodes(
   xml: string,
   replacements: ReadonlyArray<{ node: XmlTextNode; text: string }>,
 ): string {
-  let out = xml
-  for (const { node, text } of [...replacements].sort((a, b) => b.node.start - a.node.start)) {
+  const edits = replacements.map(({ node, text }) => {
     // wtText drops edge whitespace without xml:space="preserve": pin it when
     // the replacement introduces leading/trailing whitespace. Word trims more
     // than just tab/space (NBSP, zero-width, line breaks, CJK spaces).
@@ -488,10 +488,9 @@ function replaceTextNodes(
     // Self-closing empty run: expand to paired form so the replacement lands
     const close = node.close || `</w:t>`
     const openPaired = node.close ? open : open.replace(/\/>$/, '>')
-    const replacement = openPaired + escapeXmlText(text) + close
-    out = out.slice(0, node.start) + replacement + out.slice(node.end)
-  }
-  return out
+    return { start: node.start, end: node.end, xml: openPaired + escapeXmlText(text) + close }
+  })
+  return applyXmlEdits(xml, edits)
 }
 
 export interface FieldTextPatch {
@@ -1519,6 +1518,51 @@ export const LINE_KINDS: Record<string, { prst: string; head?: boolean; tail?: b
   lineCurved: { prst: 'curvedConnector3' },
 }
 
+function shapeGraphic(wsp: string): string {
+  const graphicData =
+    `<a:graphicData xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
+    `uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wsp}</a:graphicData>`
+
+  return `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${graphicData}</a:graphic>`
+}
+
+/** Default floating position for cursor-inserted shapes. */
+function centeredShapeAnchor(
+  wsp: string,
+  widthEmu: number,
+  heightEmu: number,
+  id: number,
+  name: string,
+): string {
+  return (
+    `<wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
+    `distT="0" distB="0" distL="114300" distR="114300" simplePos="0" ` +
+    `relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
+    `<wp:simplePos x="0" y="0"/>` +
+    `<wp:positionH relativeFrom="column"><wp:align>center</wp:align></wp:positionH>` +
+    `<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
+    `<wp:extent cx="${widthEmu}" cy="${heightEmu}"/>` +
+    `<wp:effectExtent l="0" t="0" r="0" b="0"/>` +
+    `<wp:wrapSquare wrapText="bothSides"/>` +
+    `<wp:docPr id="${id}" name="${name} ${id}"/>` +
+    shapeGraphic(wsp) +
+    `</wp:anchor>`
+  )
+}
+
+/** Both the WPS shape and its VML twin must resolve in the compatibility scope. */
+function shapeParagraph(anchor: string, vml: string, holderPPr = ''): string {
+  const namespaces =
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
+  return (
+    `<w:p>${holderPPr}<w:r><mc:AlternateContent ${namespaces}>` +
+    `<mc:Choice Requires="wps"><w:drawing>${anchor}</w:drawing></mc:Choice>` +
+    `<mc:Fallback><w:pict>${vml}</w:pict></mc:Fallback>` +
+    '</mc:AlternateContent></w:r></w:p>'
+  )
+}
+
 /** Insert a floating stroke-only line/connector paragraph (wp:anchor + wps:wsp). */
 export function buildLineParagraphXml(opts: {
   kind: string
@@ -1554,37 +1598,12 @@ export function buildLineParagraphXml(opts: {
     `<wps:bodyPr/>` +
     `</wps:wsp>`
 
-  const graphicData =
-    `<a:graphicData xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
-    `uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wsp}</a:graphicData>`
-
-  const graphic = `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${graphicData}</a:graphic>`
-
-  const anchor =
-    `<wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
-    `distT="0" distB="0" distL="114300" distR="114300" simplePos="0" ` +
-    `relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
-    `<wp:simplePos x="0" y="0"/>` +
-    `<wp:positionH relativeFrom="column"><wp:align>center</wp:align></wp:positionH>` +
-    `<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
-    `<wp:extent cx="${widthEmu}" cy="${heightEmu}"/>` +
-    `<wp:effectExtent l="0" t="0" r="0" b="0"/>` +
-    `<wp:wrapSquare wrapText="bothSides"/>` +
-    `<wp:docPr id="${id}" name="${def.prst} ${id}"/>` +
-    graphic +
-    `</wp:anchor>`
-
-  const mcNs =
-    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
-    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
-  const mcChoice = `<mc:Choice Requires="wps"><w:drawing>${anchor}</w:drawing></mc:Choice>`
+  const anchor = centeredShapeAnchor(wsp, widthEmu, heightEmu, id, def.prst)
   const vmlLine =
     `<v:line xmlns:v="urn:schemas-microsoft-com:vml" ` +
     `from="0,0" to="${Math.round(widthEmu / EMU_PER_PT)}pt,${Math.round(heightEmu / EMU_PER_PT)}pt" ` +
     `strokecolor="#${colorHex}"/>`
-  const mcFallback = `<mc:Fallback><w:pict>${vmlLine}</w:pict></mc:Fallback>`
-
-  return `<w:p><w:r><mc:AlternateContent ${mcNs}>${mcChoice}${mcFallback}</mc:AlternateContent></w:r></w:p>`
+  return shapeParagraph(anchor, vmlLine)
 }
 
 /** CT_PPr child sequence (subset), for schema-ordered assembly and merging */
@@ -4332,45 +4351,13 @@ export function buildTextboxParagraphXml(opts?: {
     `<wps:bodyPr/>` +
     `</wps:wsp>`
 
-  const graphicData =
-    `<a:graphicData xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
-    `uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wsp}</a:graphicData>`
-
-  const graphic = `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${graphicData}</a:graphic>`
-
-  const anchor =
-    `<wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
-    `distT="0" distB="0" distL="114300" distR="114300" simplePos="0" ` +
-    `relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
-    `<wp:simplePos x="0" y="0"/>` +
-    `<wp:positionH relativeFrom="column"><wp:align>center</wp:align></wp:positionH>` +
-    `<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
-    `<wp:extent cx="${widthEmu}" cy="${heightEmu}"/>` +
-    `<wp:effectExtent l="0" t="0" r="0" b="0"/>` +
-    `<wp:wrapSquare wrapText="bothSides"/>` +
-    `<wp:docPr id="${id}" name="TextBox ${id}"/>` +
-    graphic +
-    `</wp:anchor>`
-
-  // Requires="wps" must resolve at the AlternateContent scope, or Word
-  // reports the whole file as unreadable content
-  const mcNs =
-    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
-    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
-  const mcChoice =
-    `<mc:Choice Requires="wps">` + `<w:drawing>${anchor}</w:drawing>` + `</mc:Choice>`
-
+  const anchor = centeredShapeAnchor(wsp, widthEmu, heightEmu, id, 'TextBox')
   const vmlRect =
     `<v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="position:absolute;width:${widthEmu / EMU_PER_PT}pt;height:${heightEmu / EMU_PER_PT}pt" filled="t" stroked="t">` +
     `<v:textbox><w:txbxContent><w:p><w:r><w:t xml:space="preserve"> </w:t></w:r></w:p></w:txbxContent></v:textbox>` +
     `</v:rect>`
 
-  const mcFallback = `<mc:Fallback>` + `<w:pict>${vmlRect}</w:pict>` + `</mc:Fallback>`
-
-  const alternateContent =
-    `<mc:AlternateContent ${mcNs}>` + mcChoice + mcFallback + `</mc:AlternateContent>`
-
-  return `<w:p><w:r>${alternateContent}</w:r></w:p>`
+  return shapeParagraph(anchor, vmlRect)
 }
 
 /** one paragraph of anchored-textbox content: real runs plus ParaFormat-owned pPr */
@@ -4474,12 +4461,6 @@ export function buildAnchoredTextboxParagraphXml(opts: AnchoredTextboxOptions): 
     bodyPr +
     `</wps:wsp>`
 
-  const graphic =
-    `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
-    `<a:graphicData xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
-    `uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wsp}</a:graphicData>` +
-    `</a:graphic>`
-
   const relFrom = opts.anchor === 'page' ? 'page' : undefined
   const posH =
     `<wp:positionH relativeFrom="${relFrom ?? 'column'}">` +
@@ -4502,14 +4483,9 @@ export function buildAnchoredTextboxParagraphXml(opts: AnchoredTextboxOptions): 
     `<wp:effectExtent l="0" t="0" r="0" b="0"/>` +
     wrapEl +
     `<wp:docPr id="${id}" name="Region ${id}"/>` +
-    graphic +
+    shapeGraphic(wsp) +
     `</wp:anchor>`
 
-  // Requires="wps" must resolve at the AlternateContent scope, or Word
-  // reports the whole file as unreadable content
-  const mcNs =
-    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
-    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
   const vmlTag = opts.cornerRadiusEmu ? 'v:roundrect' : 'v:rect'
   const vmlFill = opts.fillHex
     ? ` fillcolor="#${escapeXmlAttr(opts.fillHex)}" filled="t"`
@@ -4520,12 +4496,6 @@ export function buildAnchoredTextboxParagraphXml(opts: AnchoredTextboxOptions): 
     `width:${widthEmu / EMU_PER_PT}pt;height:${heightEmu / EMU_PER_PT}pt"${vmlFill} stroked="f">` +
     `<v:textbox>${txbxContent}</v:textbox>` +
     `</${vmlTag}>`
-
-  const alternateContent =
-    `<mc:AlternateContent ${mcNs}>` +
-    `<mc:Choice Requires="wps"><w:drawing>${anchor}</w:drawing></mc:Choice>` +
-    `<mc:Fallback><w:pict>${vmlRect}</w:pict></mc:Fallback>` +
-    `</mc:AlternateContent>`
 
   const holderSpacing =
     opts.holderLineTwips !== undefined || opts.holderSpacingBeforeTwips !== undefined
@@ -4542,7 +4512,7 @@ export function buildAnchoredTextboxParagraphXml(opts: AnchoredTextboxOptions): 
   const holderBreak = opts.holderPageBreakBefore ? '<w:pageBreakBefore/>' : ''
   const holderPPr =
     holderSpacing || holderBreak ? `<w:pPr>${holderBreak}${holderSpacing}</w:pPr>` : ''
-  return `<w:p>${holderPPr}<w:r>${alternateContent}</w:r></w:p>`
+  return shapeParagraph(anchor, vmlRect, holderPPr)
 }
 
 /**
@@ -4602,32 +4572,7 @@ export function buildShapeParagraphXml(opts: {
     `<wps:bodyPr anchor="ctr"/>` +
     `</wps:wsp>`
 
-  const graphicData =
-    `<a:graphicData xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
-    `uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wsp}</a:graphicData>`
-
-  const graphic = `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${graphicData}</a:graphic>`
-
-  const anchor =
-    `<wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
-    `distT="0" distB="0" distL="114300" distR="114300" simplePos="0" ` +
-    `relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
-    `<wp:simplePos x="0" y="0"/>` +
-    `<wp:positionH relativeFrom="column"><wp:align>center</wp:align></wp:positionH>` +
-    `<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
-    `<wp:extent cx="${widthEmu}" cy="${heightEmu}"/>` +
-    `<wp:effectExtent l="0" t="0" r="0" b="0"/>` +
-    `<wp:wrapSquare wrapText="bothSides"/>` +
-    `<wp:docPr id="${id}" name="${opts.prst} ${id}"/>` +
-    graphic +
-    `</wp:anchor>`
-
-  const mcNs2 =
-    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
-    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
-  const mcChoice =
-    `<mc:Choice Requires="wps">` + `<w:drawing>${anchor}</w:drawing>` + `</mc:Choice>`
-
+  const anchor = centeredShapeAnchor(wsp, widthEmu, heightEmu, id, opts.prst)
   const vmlRect =
     `<v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="position:absolute;width:${widthEmu / EMU_PER_PT}pt;height:${heightEmu / EMU_PER_PT}pt" filled="t" stroked="t">` +
     // The VML twin renders in place of the shape on older Word builds, so it has to
@@ -4637,12 +4582,7 @@ export function buildShapeParagraphXml(opts: {
       : '') +
     `</v:rect>`
 
-  const mcFallback = `<mc:Fallback>` + `<w:pict>${vmlRect}</w:pict>` + `</mc:Fallback>`
-
-  const alternateContent =
-    `<mc:AlternateContent ${mcNs2}>` + mcChoice + mcFallback + `</mc:AlternateContent>`
-
-  return `<w:p><w:r>${alternateContent}</w:r></w:p>`
+  return shapeParagraph(anchor, vmlRect)
 }
 
 /**
@@ -4697,45 +4637,13 @@ export function buildWordArtParagraphXml(opts: {
     `<wps:bodyPr/>` +
     `</wps:wsp>`
 
-  const graphicData =
-    `<a:graphicData xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
-    `uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${wsp}</a:graphicData>`
-
-  const graphic = `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${graphicData}</a:graphic>`
-
-  const anchor =
-    `<wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
-    `distT="0" distB="0" distL="114300" distR="114300" simplePos="0" ` +
-    `relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
-    `<wp:simplePos x="0" y="0"/>` +
-    `<wp:positionH relativeFrom="column"><wp:align>center</wp:align></wp:positionH>` +
-    `<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
-    `<wp:extent cx="${widthEmu}" cy="${heightEmu}"/>` +
-    `<wp:effectExtent l="0" t="0" r="0" b="0"/>` +
-    `<wp:wrapSquare wrapText="bothSides"/>` +
-    `<wp:docPr id="${id}" name="WordArt ${id}"/>` +
-    graphic +
-    `</wp:anchor>`
-
-  // Requires="wps" must resolve at the AlternateContent scope, or Word
-  // reports the whole file as unreadable content
-  const mcNs =
-    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
-    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
-  const mcChoice =
-    `<mc:Choice Requires="wps">` + `<w:drawing>${anchor}</w:drawing>` + `</mc:Choice>`
-
+  const anchor = centeredShapeAnchor(wsp, widthEmu, heightEmu, id, 'WordArt')
   const vmlRect =
     `<v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="position:absolute;width:${widthEmu / EMU_PER_PT}pt;height:${heightEmu / EMU_PER_PT}pt" filled="f" stroked="f">` +
     `<v:textbox><w:txbxContent><w:p><w:r>${rPr}<w:t xml:space="preserve">${escapeXmlText(text)}</w:t></w:r></w:p></w:txbxContent></v:textbox>` +
     `</v:rect>`
 
-  const mcFallback = `<mc:Fallback><w:pict>${vmlRect}</w:pict></mc:Fallback>`
-
-  const alternateContent =
-    `<mc:AlternateContent ${mcNs}>` + mcChoice + mcFallback + `</mc:AlternateContent>`
-
-  return `<w:p><w:r>${alternateContent}</w:r></w:p>`
+  return shapeParagraph(anchor, vmlRect)
 }
 
 function runRPrXml(run: Run, insideLink: boolean): string {

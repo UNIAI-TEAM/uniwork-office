@@ -8,6 +8,8 @@
  * elements as raw original substrings.
  */
 
+import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
+
 export interface BodyElement {
   /** tag name, e.g. "w:p", "w:tbl", "w:sectPr" */
   name: string
@@ -49,55 +51,8 @@ const NAME_RE = /^<\/?\s*([A-Za-z_][\w:.-]*)/
  */
 const TEXT_ELEMENTS = new Set(['w:t', 'w:delText', 'w:instrText', 'w:delInstrText', 'a:t', 'm:t'])
 
-function opaqueEnd(documentXml: string, start: number): number | null {
-  if (documentXml.startsWith('<!--', start)) {
-    const at = documentXml.indexOf('-->', start + 4)
-    return at === -1 ? documentXml.length : at + 3
-  }
-  if (documentXml.startsWith('<![CDATA[', start)) {
-    const at = documentXml.indexOf(']]>', start + 9)
-    return at === -1 ? documentXml.length : at + 3
-  }
-  if (documentXml.startsWith('<?', start)) {
-    const at = documentXml.indexOf('?>', start + 2)
-    return at === -1 ? documentXml.length : at + 2
-  }
-  if (!documentXml.startsWith('<!', start)) return null
-  let quote = ''
-  let subsetDepth = 0
-  for (let index = start + 2; index < documentXml.length; index += 1) {
-    const character = documentXml[index]
-    if (quote) {
-      if (character === quote) quote = ''
-      continue
-    }
-    if (character === '"' || character === "'") {
-      quote = character
-    } else if (character === '[') {
-      subsetDepth += 1
-    } else if (character === ']') {
-      subsetDepth = Math.max(0, subsetDepth - 1)
-    } else if (character === '>' && subsetDepth === 0) {
-      return index + 1
-    }
-  }
-  return documentXml.length
-}
-
 function tagAt(documentXml: string, start: number): Tag {
-  let quote = ''
-  let end = documentXml.length
-  for (let index = start + 1; index < documentXml.length; index += 1) {
-    const character = documentXml[index]
-    if (quote) {
-      if (character === quote) quote = ''
-    } else if (character === '"' || character === "'") {
-      quote = character
-    } else if (character === '>') {
-      end = index + 1
-      break
-    }
-  }
+  const end = xmlTagEnd(documentXml, start)
   const text = documentXml.slice(start, end)
   const closing = text.startsWith('</')
   return {
@@ -121,7 +76,7 @@ export function scanBody(documentXml: string): BodyScan {
   while (cursor < documentXml.length) {
     const start = documentXml.indexOf('<', cursor)
     if (start === -1) break
-    const opaque = opaqueEnd(documentXml, start)
+    const opaque = opaqueMarkupEnd(documentXml, start)
     if (opaque !== null) {
       const textCdata =
         documentXml.startsWith('<![CDATA[', start) &&

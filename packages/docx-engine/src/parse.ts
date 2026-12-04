@@ -454,11 +454,19 @@ export async function parseDocx(
   const gutterAtTop = await parseSettingsFlag(zip, 'w:gutterAtTop')
   const sectCache = new Map<number, SectionSettings>()
   const sectionAt = (docOffset: number): SectionSettings => {
-    let i = sectSlices.findIndex((m) => (m.index ?? 0) + m[0].length > docOffset)
-    if (i === -1) i = sectSlices.length - 1
+    // Split controls can revisit an earlier offset. Find the first section
+    // ending after it; the final section governs any later body content.
+    let i = 0
+    let hi = sectSlices.length - 1
+    while (i < hi) {
+      const mid = Math.floor((i + hi) / 2)
+      const section = sectSlices[mid]
+      if (section.index + section[0].length <= docOffset) i = mid + 1
+      else hi = mid
+    }
     let settings = sectCache.get(i)
     if (!settings) {
-      settings = sectionSettingsFromXml(i >= 0 ? sectSlices[i][0] : '', { gutterAtTop })
+      settings = sectionSettingsFromXml(sectSlices[i]?.[0] ?? '', { gutterAtTop })
       sectCache.set(i, settings)
     }
     return settings
@@ -576,11 +584,14 @@ export async function parseDocx(
         // and a split control's bytes live on several parts: record the owning
         // block and offset per level so a specific level can be unwrapped later.
         const ownerIndex = (offset: number): number => {
-          for (let k = 0; k < sdtParts.length; k++) {
-            const candidate = sdtParts[k]!
-            if (offset >= candidate.start && offset < candidate.end) return firstPartIndex + k
+          let lo = 0
+          let hi = sdtParts.length
+          while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2)
+            if (sdtParts[mid].end <= offset) lo = mid + 1
+            else hi = mid
           }
-          return i
+          return lo < sdtParts.length && sdtParts[lo].start <= offset ? firstPartIndex + lo : i
         }
         const chain = part.chain.map((level, depth) => {
           const openBlock = ownerIndex(level.openStart)

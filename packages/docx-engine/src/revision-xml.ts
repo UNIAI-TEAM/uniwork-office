@@ -39,6 +39,7 @@ export interface RevisionXmlResult {
 }
 
 interface El {
+  index: number
   name: string
   attrs: string
   start: number
@@ -74,6 +75,7 @@ function scan(xml: string): El[] {
       continue
     }
     const el: El = {
+      index: out.length,
       name,
       attrs: attrs ?? '',
       start,
@@ -171,18 +173,19 @@ const ancestor = (els: El[], el: El, name: string): El | undefined => {
   return undefined
 }
 
-const childOf = (els: El[], el: El, name: string): El | undefined =>
-  els.find((c) => c.parent === els.indexOf(el) && c.name === name)
-
 function children(els: El[], el: El): El[] {
-  const idx = els.indexOf(el)
-  return els.filter((c) => c.parent === idx)
+  const out: El[] = []
+  // Nodes are in preorder. Even for unclosed tags, the next sibling (or
+  // ancestor's sibling) has a parent index strictly before this node.
+  for (let i = el.index + 1; i < els.length && els[i].parent >= el.index; i++) {
+    if (els[i].parent === el.index) out.push(els[i])
+  }
+  return out
 }
 
 /** the paragraph right after `p` in the same parent (markers like bookmarkEnd may sit between) */
 function nextParagraph(els: El[], p: El): El | undefined {
-  const idx = els.indexOf(p)
-  for (let i = idx + 1; i < els.length; i++) {
+  for (let i = p.index + 1; i < els.length; i++) {
     const c = els[i]!
     if (c.start < p.end) continue
     if (c.parent !== p.parent) return undefined
@@ -196,7 +199,7 @@ function nextParagraph(els: El[], p: El): El | undefined {
 function mergeEdits(els: El[], p: El): Edit[] | null {
   const next = nextParagraph(els, p)
   if (!next || next.selfClosing) return null
-  const nextPPr = childOf(els, next, 'w:pPr')
+  const nextPPr = children(els, next).find((c) => c.name === 'w:pPr')
   const closeStart = p.innerEnd
   return [
     { start: closeStart, end: p.end, text: '' },
@@ -298,8 +301,7 @@ function planEdits(
     edits.push(...unwrap(el))
     if (mode === 'reject') {
       // the deleted runs come back as live text
-      const idx = els.indexOf(el)
-      for (let i = idx + 1; i < els.length && els[i]!.start < el.innerEnd; i++) {
+      for (let i = el.index + 1; i < els.length && els[i]!.start < el.innerEnd; i++) {
         const c = els[i]!
         if (c.name !== 'w:delText' && c.name !== 'w:delInstrText') continue
         const live = c.name === 'w:delText' ? 'w:t' : 'w:instrText'
@@ -391,7 +393,7 @@ function downShiftEdits(
     if (list) list.push(els[i]!)
     else kids.set(els[i]!.parent, [els[i]!])
   }
-  const under = (el: El) => kids.get(els.indexOf(el, at)) ?? []
+  const under = (el: El) => kids.get(el.index) ?? []
   const own = under(table)
   if (own.some((c) => c.name !== 'w:tr' && c.name !== 'w:tblPr' && c.name !== 'w:tblGrid'))
     return null
@@ -481,19 +483,15 @@ function undoDownShifts(
 function applyEdits(xml: string, edits: Edit[]): string {
   const sorted = [...edits].sort((a, b) => a.start - b.start || b.end - a.end)
   // an edit inside a region another edit replaces is moot
-  const kept: Edit[] = []
-  let cutoff = -1
+  const pieces: string[] = []
+  let cursor = 0
   for (const e of sorted) {
-    if (e.start < cutoff) continue
-    kept.push(e)
-    cutoff = Math.max(cutoff, e.end)
+    if (e.start < cursor) continue
+    pieces.push(xml.slice(cursor, e.start), e.text)
+    cursor = e.end
   }
-  let out = xml
-  for (let i = kept.length - 1; i >= 0; i--) {
-    const e = kept[i]!
-    out = out.slice(0, e.start) + e.text + out.slice(e.end)
-  }
-  return out
+  pieces.push(xml.slice(cursor))
+  return pieces.join('')
 }
 
 /** pending tracked changes in a part (range markers not counted) */

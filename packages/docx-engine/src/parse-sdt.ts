@@ -26,6 +26,7 @@ export interface SdtChainLevel extends SdtRange {
  * can be unwrapped later without guessing which closing tag belongs to it.
  */
 export function sdtRanges(xml: string): SdtRange[] {
+  if (!xml.includes('<w:sdt')) return []
   const ranges: SdtRange[] = []
   const stack: Array<{ openStart: number; openEnd: number; closeStart: number }> = []
   const tagRe = /<(\/?)([A-Za-z0-9:._-]+)((?:"[^"]*"|'[^']*'|[^"'>])*)>/g
@@ -70,20 +71,20 @@ const shellFromRange = (xml: string, range: SdtRange): SdtShell => ({
   closeXml: xml.slice(range.closeStart, range.closeEnd),
 })
 
-/** the controls that enclose [childStart, childEnd), outermost first */
-function chainOf(
-  xml: string,
-  ranges: SdtRange[],
-  childStart: number,
-  childEnd: number,
-): SdtChainLevel[] {
-  const chain: SdtChainLevel[] = []
-  for (const range of ranges) {
-    if (range.openEnd === -1 || range.closeStart === -1) continue
-    if (range.openStart >= childStart || range.closeEnd <= childEnd) continue
-    chain.push({ ...range, shell: shellFromRange(xml, range) })
+/** Children arrive in document order. Keep only their enclosing controls;
+ * sibling and inline ranges never need to be examined for a later child. */
+function enclosingControls(xml: string) {
+  const ranges = sdtRanges(xml)
+  const active: SdtChainLevel[] = []
+  let next = 0
+  return (childStart: number, childEnd: number): SdtChainLevel[] => {
+    while (active.length && active[active.length - 1].closeEnd <= childEnd) active.pop()
+    while (next < ranges.length && ranges[next].openStart < childStart) {
+      const range = ranges[next++]
+      if (range.closeEnd > childEnd) active.push({ ...range, shell: shellFromRange(xml, range) })
+    }
+    return active.slice()
   }
-  return chain
 }
 
 /**
@@ -147,10 +148,9 @@ export function parseSdtBlock(
   const openXml = sdtXml.slice(0, contentTagEnd)
   const closeXml = sdtXml.slice(contentClose) // "</w:sdtContent></w:sdt>"
 
-  const ranges = sdtRanges(sdtXml)
   // the paragraph sits inside the outer control plus any controls nested
   // around it (single-child path: the outer sdtContent holds only an inner sdt)
-  let chain = chainOf(sdtXml, ranges, contentTagEnd + pStart, contentTagEnd + pEnd)
+  let chain = enclosingControls(sdtXml)(contentTagEnd + pStart, contentTagEnd + pEnd)
   if (chain.length === 0) {
     chain = [
       {
@@ -242,14 +242,14 @@ export function splitSdtParts(sdtXml: string): SdtPart[] | null {
 
   const parts = children.filter((c) => c.name === 'w:p' || c.name === 'w:tbl')
   if (parts.length < 2) return null
-  const ranges = sdtRanges(sdtXml)
+  const chainOf = enclosingControls(sdtXml)
   return parts.map((c, k) => ({
     name: c.name,
     start: k === 0 ? 0 : c.start,
     end: k === parts.length - 1 ? sdtXml.length : parts[k + 1].start,
     childStart: c.start,
     childEnd: c.end,
-    chain: chainOf(sdtXml, ranges, c.start, c.end),
+    chain: chainOf(c.start, c.end),
   }))
 }
 

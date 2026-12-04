@@ -1,3 +1,4 @@
+import { applyXmlEdits, type XmlEdit } from './xml-edits'
 import JSZip from 'jszip'
 import { chartWorkbookParts, colLetter } from '@genoffice/pptx-engine/chart-workbook'
 import type {
@@ -988,7 +989,7 @@ export function patchChartPartXml(xml: string, patch: ChartPatch): string {
     }
   }
 
-  const edits: Array<{ start: number; end: number; text: string }> = []
+  const edits: XmlEdit[] = []
 
   if (patch.title !== undefined) {
     const title = tagRange(xml, 'c:title')
@@ -998,7 +999,7 @@ export function patchChartPartXml(xml: string, patch: ChartPatch): string {
       if (texts.length === 0) texts = innerTextRanges(xml, 'c:v', title.start, title.end)
       // whole title into the first run, remaining runs blanked
       texts.forEach((range, i) => {
-        edits.push({ ...range, text: i === 0 ? patch.title! : '' })
+        edits.push({ ...range, xml: i === 0 ? escapeXmlText(patch.title!) : '' })
       })
     }
   }
@@ -1010,7 +1011,7 @@ export function patchChartPartXml(xml: string, patch: ChartPatch): string {
       const tx = tagRange(xml, 'c:tx', ser.start, ser.end)
       if (tx) {
         const texts = innerTextRanges(xml, 'c:v', tx.start, tx.end)
-        if (texts.length > 0) edits.push({ ...texts[0], text: serPatch.name })
+        if (texts.length > 0) edits.push({ ...texts[0], xml: escapeXmlText(serPatch.name) })
       }
     }
     if (serPatch?.values) {
@@ -1030,12 +1031,7 @@ export function patchChartPartXml(xml: string, patch: ChartPatch): string {
     }
   })
 
-  if (edits.length === 0) return xml
-  let out = xml
-  for (const edit of edits.sort((a, b) => b.start - a.start)) {
-    out = out.slice(0, edit.start) + escapeXmlText(edit.text) + out.slice(edit.end)
-  }
-  return out
+  return applyXmlEdits(xml, edits)
 }
 
 /** queue edits for the c:v of each indexed cache point present in [range] */
@@ -1043,7 +1039,7 @@ function pushPointEdits(
   xml: string,
   range: { start: number; end: number },
   texts: (string | null)[],
-  edits: Array<{ start: number; end: number; text: string }>,
+  edits: XmlEdit[],
 ): void {
   const re = /<c:pt idx="(\d+)"[^>]*>([\s\S]*?)<\/c:pt>/g
   re.lastIndex = range.start
@@ -1053,7 +1049,7 @@ function pushPointEdits(
     const text = texts[idx]
     if (text === null || text === undefined) continue
     const inner = innerTextRanges(xml, 'c:v', m.index, m.index + m[0].length)
-    if (inner.length > 0) edits.push({ ...inner[0], text })
+    if (inner.length > 0) edits.push({ ...inner[0], xml: escapeXmlText(text) })
   }
 }
 
