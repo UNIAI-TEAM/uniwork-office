@@ -290,7 +290,9 @@ describe('promoteFileAtomically on a mount that refuses the platform copy', () =
     inPlaceCopyDies(target)
     await expect(promoteFileAtomically(temporary, target)).rejects.toThrow('EIO')
     expect(await readFile(target, 'utf8')).toBe('old-bytes')
-    expect(await readFile(temporary)).toEqual(largeNewBytes)
+    expect((await readFile(temporary)).equals(largeNewBytes), 'complete staging workbook').toBe(
+      true,
+    )
     expect(unlinkMock.mock.calls.filter(([path]) => String(path) === target)).toEqual([])
   }, 15_000)
 
@@ -310,7 +312,9 @@ describe('promoteFileAtomically on a mount that refuses the platform copy', () =
     expect(dirname(survivor)).toBe(dir)
     expect(basename(survivor)).toMatch(/^book\.recovered-\d+\.xlsx$/)
     expect(await readFile(survivor, 'utf8')).toBe('old-bytes')
-    expect(await readFile(temporary)).toEqual(largeNewBytes)
+    expect((await readFile(temporary)).equals(largeNewBytes), 'complete staging workbook').toBe(
+      true,
+    )
   }, 15_000)
 
   it('keeps a file that already holds the recovered name and reports the tmpdir backup', async () => {
@@ -351,7 +355,9 @@ describe('promoteFileAtomically on a mount that refuses the platform copy', () =
     inPlaceCopyDies(target)
     await expect(promoteFileAtomically(temporary, target)).rejects.toThrow('EIO')
     expect(await readFile(target, 'utf8')).toBe('old-bytes')
-    expect(await readFile(temporary)).toEqual(largeNewBytes)
+    expect((await readFile(temporary)).equals(largeNewBytes), 'complete staging workbook').toBe(
+      true,
+    )
   }, 15_000)
 
   it('reports a workbook it cannot open for writing as locked', async () => {
