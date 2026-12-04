@@ -31,6 +31,21 @@ describe('stripLegacyFencedDivs', () => {
     expect(stripLegacyFencedDivs(md)).toBe(md)
   })
 
+  it.each(['~~~example', '    ~~~', '~~', '```'])(
+    'keeps a literal example after a non-closing fence %j and migrates the next real div',
+    (inside) => {
+      const example = [
+        '~~~markdown',
+        inside,
+        ':::toggle {summary="Literal"}',
+        'text',
+        ':::',
+        '  ~~~~ \t',
+      ].join('\n')
+      expect(stripLegacyFencedDivs(example + '\n:::callout\nreal\n:::')).toBe(example + '\nreal')
+    },
+  )
+
   it('leaves unrelated ::: text alone', () => {
     const md = 'a line with ::: in the middle\n:::\nplain'
     expect(stripLegacyFencedDivs(md)).toBe(md)
