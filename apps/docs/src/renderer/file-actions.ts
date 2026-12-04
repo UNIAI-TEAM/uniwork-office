@@ -1431,6 +1431,7 @@ export function save(
       return saveOnce(settled, saveAs, auto, newDocName, explicitTarget, inPlace, exportRequest)
     },
     () =>
+      docGeneration === generation &&
       canReuseSavePass({
         saveAs,
         inPlace,
@@ -1549,15 +1550,12 @@ async function saveOnce(
   const dropProgress = () => {
     if (progress) ctx.setStatus('')
   }
+  const generation = docGeneration
   try {
     // a mid-stream save would serialize (and write) a truncated document
-    const generation = docGeneration
     await waitForFullContent()
     // the wait ended because another document replaced this one: nothing to write
-    if (docGeneration !== generation) {
-      dropProgress()
-      return false
-    }
+    if (docGeneration !== generation) return false
     // flush pending in-place table cell / textbox edits into the PM doc first
     // `auto` tells the AI panel an autosave must not clear its change marker
     window.dispatchEvent(new CustomEvent('ai-docs-commit-tables', { detail: { auto } }))
@@ -1565,6 +1563,7 @@ async function saveOnce(
     const fontSettingsVersion = ctx.fontSettingsVersionRef?.current
     const docSnapshot = editor.state.doc
     const bytes = await buildDocBytes(ctx)
+    if (docGeneration !== generation) return false
     if (!bytes) {
       dropProgress()
       return false
@@ -1586,6 +1585,7 @@ async function saveOnce(
         buffer,
         explicitTarget.overwrite,
       )
+      if (docGeneration !== generation) return false
       if (!result.ok) {
         reportFileFailure(ctx, 'appSaveFailed', result.error ?? '', true)
         explicitTarget.onError?.(result.error ?? '')
@@ -1594,7 +1594,6 @@ async function saveOnce(
       savedPath = result.path!
       passwordIntentPending = result.passwordIntentPending === true
       if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
-      if (!doc.filePath) pathlessDocSavedPath = savedPath
     } else if (saveAs || !savedPath) {
       // A never-saved document still called "Untitled" gets a name derived from its
       // first heading. The model is not asked here: a name the reader never saw is
@@ -1624,6 +1623,7 @@ async function saveOnce(
             dialogNameFor(newDocName, autoName, doc.fileName),
             buffer,
           )
+      if (docGeneration !== generation) return false
       if (!result.ok) {
         const exportAs = (result as Awaited<ReturnType<typeof window.desktop.saveDocxAs>>).exportAs
         if (exportAs && result.path && exportRequest) {
@@ -1636,9 +1636,9 @@ async function saveOnce(
       savedPath = result.path!
       passwordIntentPending = result.passwordIntentPending === true
       if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
-      if (!doc.filePath) pathlessDocSavedPath = savedPath
     } else {
       const result = await window.desktop.saveDocx(savedPath, buffer, auto)
+      if (docGeneration !== generation) return false
       if (!result.ok) {
         // external-modified: the main process already prompted (or the autosave
         // deferred to a manual save) — stay dirty, no second dialog/error banner.
@@ -1652,14 +1652,17 @@ async function saveOnce(
       passwordIntentPending = result.passwordIntentPending === true
       if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
     }
-    // parse before the identity check: a document opened during this await must not be rewritten
+    // The write can succeed after a replacement. Its path and receipt belong only to the old draft.
+    if (docGeneration !== generation) return false
+    if (!doc.filePath) pathlessDocSavedPath = savedPath
     const reparsed = await parseDocxOffThread(fullBytes ?? bytes)
+    if (docGeneration !== generation) return false
     if (
       editor.state.doc !== docSnapshot ||
       passwordIntentPending ||
       ctx.fontSettingsVersionRef?.current !== fontSettingsVersion
     ) {
-      // The user kept editing, opened another document or chose another
+      // The user kept editing or chose another
       // password after the main process captured this save. Keep the live state
       // dirty; replacing it with the saved snapshot or marking it clean would
       // consume the newer intent.
@@ -1821,6 +1824,7 @@ async function saveOnce(
     if (!auto) showToast(t('appSaved'))
     return true
   } catch (err) {
+    if (docGeneration !== generation) return false
     reportFileFailure(ctx, 'appSaveFailed', err, !auto)
     return false
   } finally {

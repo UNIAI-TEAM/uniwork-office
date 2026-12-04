@@ -72,6 +72,79 @@ describe('ZoteroDocumentController', () => {
     InstrField,
   ]
 
+  it('updates a bibliography inside a table cell without losing paragraphs, surrounding text or run boundaries', async () => {
+    const container = (name: string, content: string, tag: string) =>
+      Node.create({ name, group: 'block', content, renderHTML: () => [tag, 0] })
+    const marked = (text: string, fieldPart: string) => ({
+      type: 'text',
+      text,
+      marks: [
+        { type: 'instrField', attrs: { instr: 'ADDIN ZOTERO_BIBL old', fieldId: 7, fieldPart } },
+      ],
+    })
+    const plain = (text: string) => ({ type: 'text', text })
+    const para = (...content: ReturnType<typeof plain>[]) => ({ type: 'paragraph', content })
+    editor = new Editor({
+      element: document.createElement('div'),
+      extensions: [
+        ...extensions.filter((n) => n !== Doc),
+        Node.create({ name: 'doc', topNode: true, content: 'block+' }),
+        container('table', 'row+', 'table'),
+        container('row', 'cell+', 'tr'),
+        container('cell', 'paragraph+', 'td'),
+      ],
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'table',
+            content: [
+              {
+                type: 'row',
+                content: [
+                  {
+                    type: 'cell',
+                    content: [
+                      para(
+                        plain('References: '),
+                        marked('Alpha', 'begin'),
+                        marked(' one', 'inside'),
+                      ),
+                      para(marked('Beta', 'end'), plain(' after')),
+                    ],
+                  },
+                  { type: 'cell', content: [para(plain('Other cell'))] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+    const controller = new ZoteroDocumentController(editor, { get: () => '', set: () => {} })
+    const call = (command: string, ...args: unknown[]) =>
+      controller.handle({ requestId: 'table', command, args: [1, 7, ...args] })
+    expect(await call('Field_getText')).toBe('Alpha one\nBeta')
+    await call('Field_setCode', 'BIBL replacement')
+    const parts: string[] = []
+    editor.state.doc.descendants((node) => {
+      for (const mark of node.marks)
+        if (mark.type.name === 'instrField') parts.push(mark.attrs.fieldPart)
+    })
+    expect(parts).toEqual(['begin', 'inside', 'end'])
+    await call('Field_setText', 'First\nSecond\nThird', false)
+    editor.state.doc.check()
+    expect(await call('Field_getText')).toBe('First\nSecond\nThird')
+    expect(Array.from(editor.view.dom.querySelectorAll('td p'), (p) => p.textContent)).toEqual([
+      'References: First',
+      'Second',
+      'Third after',
+      'Other cell',
+    ])
+    await call('Field_removeCode')
+    await expect(call('Field_getText')).rejects.toThrow('no longer exists')
+  })
+
   it('inserts and updates a Zotero field using the LibreOffice wire contract', async () => {
     let documentData = ''
     editor = new Editor({

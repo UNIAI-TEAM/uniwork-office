@@ -115,6 +115,43 @@ async function assertUntouched(original: Uint8Array, saved: Uint8Array) {
 }
 
 describe('production save reload with track changes enabled', () => {
+  it('keeps a late first save from claiming the replacement document or its next save', async () => {
+    const { editor, ctx, path } = await fixture(false)
+    const previous = join(path, '..', 'First.docx')
+    const next = join(path, '..', 'Next.docx')
+    const destinations = [previous, next]
+    ctx.doc = { ...ctx.doc!, filePath: null, fileName: 'First.docx' }
+    window.desktop.saveDocxNew = async (_name, data) => {
+      const target = destinations.shift()!
+      await writeFile(target, new Uint8Array(data))
+      if (target === previous) {
+        // Closing the first and opening another draft can reuse the very same PM view.
+        noteDocumentSwapped()
+        ctx.doc = { ...ctx.doc!, filePath: null, fileName: 'Next.docx' }
+        editor.commands.setContent({
+          type: 'doc',
+          content: [{ type: 'docParagraph', content: [{ type: 'text', text: 'Second draft' }] }],
+        })
+      }
+      return { ok: true, path: target }
+    }
+    const closed = await save(ctx, false, true)
+    const pathAfterSwap = ctx.doc!.filePath
+    expect(await save(ctx, false, true)).toBe(true)
+    expect(pathAfterSwap).toBeNull()
+    expect(closed).toBe(false)
+    expect(ctx.doc!.filePath).toBe(next)
+    expect(
+      (await parseDocx(await readFile(previous))).blocks.some((b) =>
+        b.runs?.some((r) => r.text === 'Unchanged opening paragraph.'),
+      ),
+    ).toBe(true)
+    expect(
+      (await parseDocx(await readFile(next))).blocks.some((b) =>
+        b.runs?.some((r) => r.text === 'Second draft'),
+      ),
+    ).toBe(true)
+  })
   it.each([false, true])(
     'keeps the live model aligned after an agent edit (auto=%s)',
     async (auto) => {
