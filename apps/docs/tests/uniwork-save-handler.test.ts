@@ -4,15 +4,15 @@
  */
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (event: unknown, ...args: unknown[]) => unknown
@@ -37,14 +37,16 @@ vi.mock('@genoffice/ai-search', () => ({}))
 // A86 (UNI-1362): the docs crash-recovery write lands through the shared
 // atomic writer, so the test can run the shell's sweep while that write is in
 // flight (the stale-recovery race the docs handler guards).
-vi.mock('@genoffice/electron-utils/atomic-write', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  atomicWriteFile: async (path: string, bytes: Buffer | Uint8Array) => {
-    writeHooks.duringWrite?.()
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, bytes)
-  },
-}))
+vi.mock('@genoffice/electron-utils/atomic-write', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@genoffice/electron-utils/atomic-write')>()
+  return {
+    ...actual,
+    atomicWriteFile: (path: string, bytes: Buffer) => {
+      writeHooks.duringWrite?.()
+      return actual.atomicWriteFile(path, bytes)
+    },
+  }
+})
 
 vi.mock('electron', () => ({
   app: {
@@ -94,13 +96,20 @@ vi.mock('electron', () => ({
 import { dialog, webContents } from 'electron'
 import { buildBlankDocx } from '@genoffice/docx-engine'
 import JSZip from 'jszip'
+import { takeHandoff } from '../src/main/byte-handoff'
+import { decryptDocx, isEncryptedDocx } from '../src/main/docx-encryption'
 import { setUiLang } from '@genoffice/i18n'
 import {
   authorizeMcpDocWrite,
   clearRecoveryCopy,
+  markDocsNewBlank,
+  queueDocsAiPreset,
+  queueDocsForView,
+  teardownDocsRenderer,
   forgetDocsDiskState,
   registerDocsIpc,
   setDocsUserSaveHook,
+  setDocsHostWindowHook,
   setUniworkDocumentPolicy,
 } from '../src/main/docs-main'
 
@@ -137,6 +146,145 @@ function openDoc(name = 'report.docx'): { path: string; wc: FakeWebContents } {
 }
 
 describe('docs real handlers on a UniWork copy', () => {
+  it('a missing file opens nothing; the existing editor can still recreate its own file on Save', async () => {
+    const { path, wc } = openDoc()
+    const body = await buildBlankDocx()
+    writeFileSync(path, body)
+    queueDocsForView(wc as never, path)
+    const opened = (await call('docs:consume-pending-open', wc)) as unknown as { dataUrl: string }
+    expect(takeHandoff(opened.dataUrl)).toEqual(Buffer.from(body))
+    rmSync(path)
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+    expect(await call('docs:open', fakeWc())).toBeNull()
+    expect(existsSync(path)).toBe(false)
+    expect((await call('docs:save', wc, path, body.slice().buffer)).ok).toBe(true)
+    expect(readFileSync(path)).toEqual(Buffer.from(body))
+  })
+  it('parents recovery to the opening tab and abandons the open if the tab closes during the dialog', async () => {
+    const { path, wc } = openDoc()
+    const body = await buildBlankDocx()
+    writeFileSync(path, body)
+    utimesSync(path, new Date(0), new Date(0))
+    expect((await call('docs:write-recovery', wc, path, body.slice().buffer)).ok).toBe(true)
+    const owner = { isDestroyed: () => false }
+    setDocsHostWindowHook(() => owner as never)
+    vi.mocked(webContents.fromId).mockReturnValue(wc as never)
+    const prompt = vi.mocked(dialog.showMessageBox)
+    prompt.mockImplementationOnce(async () => {
+      teardownDocsRenderer(wc as never)
+      return { response: 0, checkboxChecked: false }
+    })
+    try {
+      vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+      expect(await call('docs:open', wc)).toBeNull()
+      expect(prompt).toHaveBeenCalledWith(owner, expect.objectContaining({ type: 'question' }))
+      expect((await call('docs:save', wc, path, bytes('discarded'))).ok).toBe(false)
+      expect(readFileSync(path)).toEqual(Buffer.from(body))
+    } finally {
+      setDocsHostWindowHook(null)
+      vi.mocked(webContents.fromId).mockReturnValue(undefined as never)
+      prompt.mockReset()
+    }
+  })
+  it('preserves an external edit if the document becomes view-only while the overwrite dialog is open', async () => {
+    const { path, wc } = openDoc()
+    bound.add(path)
+    expect((await call('docs:save', wc, path, bytes('first'))).ok).toBe(true)
+    writeFileSync(path, 'changed outside Docs')
+    vi.mocked(dialog.showMessageBox).mockImplementationOnce(async () => {
+      readOnly.add(path)
+      return { response: 0, checkboxChecked: false }
+    })
+    expect((await call('docs:save', wc, path, bytes('second'))).ok).toBe(false)
+    expect(readFileSync(path, 'utf8')).toBe('changed outside Docs')
+    expect(hook).toHaveBeenCalledTimes(1)
+  })
+  it('a revoked source cannot export after its Save As dialog returns', async () => {
+    const { path, wc } = openDoc()
+    bound.add(path)
+    const target = join(dir, 'Copy.docx')
+    showSaveDialog.mockImplementationOnce(async () => {
+      locked.add(path)
+      return { canceled: false, filePath: target }
+    })
+    expect((await call('docs:save-as', wc, 'Copy.docx', bytes('copy'), path)).ok).toBe(false)
+    expect(existsSync(target)).toBe(false)
+  })
+  it('keeps the open document password when saving it to an explicitly selected path', async () => {
+    const { path, wc } = openDoc()
+    const body = await buildBlankDocx()
+    await call('docs:set-password', wc, path, 'example-passphrase')
+    expect((await call('docs:save', wc, path, body.slice().buffer)).ok).toBe(true)
+    queueDocsForView(wc as never, path)
+    const opened = (await call('docs:consume-pending-open', wc)) as unknown as { dataUrl: string }
+    expect(takeHandoff(opened.dataUrl)).toEqual(Buffer.from(body))
+    const target = join(dir, 'Copy.docx')
+    authorizeMcpDocWrite(wc.id, target)
+    expect((await call('docs:save-to', wc, target, body.slice().buffer, false)).ok).toBe(true)
+    const copy = readFileSync(target)
+    expect(isEncryptedDocx(copy)).toBe(true)
+    expect(await decryptDocx(copy, 'example-passphrase')).toEqual(Buffer.from(body))
+  })
+  it('exclusive saves to the same explicit name never replace the winner', async () => {
+    const path = join(dir, 'Export.docx')
+    const writers = [fakeWc(), fakeWc()]
+    for (const wc of writers) authorizeMcpDocWrite(wc.id, path)
+    const results = await Promise.all(
+      writers.map((wc, i) => call('docs:save-to', wc, path, bytes('Draft ' + i), false)),
+    )
+    const winner = results.findIndex((r) => r.ok)
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(readFileSync(path, 'utf8')).toBe('Draft ' + winner)
+  })
+  it('gives simultaneous first saves different files and preserves both documents on reopen', async () => {
+    const first = fakeWc()
+    const second = fakeWc()
+    const documents = await Promise.all(
+      ['Alpha', 'Beta'].map(async (title) => {
+        const zip = await JSZip.loadAsync(await buildBlankDocx())
+        const xml = await zip.file('word/document.xml')!.async('string')
+        zip.file(
+          'word/document.xml',
+          xml.replace('<w:body>', `<w:body><w:p><w:r><w:t>${title}</w:t></w:r></w:p>`),
+        )
+        return zip.generateAsync({ type: 'arraybuffer' })
+      }),
+    )
+    const saved = await Promise.all(
+      [first, second].map(
+        (wc, i) =>
+          call('docs:save-new', wc, 'Report.docx', documents[i]) as Promise<{
+            ok: boolean
+            path: string
+          }>,
+      ),
+    )
+    expect(saved.every((r) => r.ok)).toBe(true)
+    expect(new Set(saved.map((r) => r.path)).size).toBe(2)
+    for (const [i, result] of saved.entries()) {
+      const fresh = fakeWc()
+      queueDocsForView(fresh as never, result.path)
+      const reopened = (await call('docs:consume-pending-open', fresh)) as unknown as {
+        dataUrl: string
+      }
+      const zip = await JSZip.loadAsync(takeHandoff(reopened.dataUrl)!)
+      expect(await zip.file('word/document.xml')!.async('string')).toContain(
+        i === 0 ? 'Alpha' : 'Beta',
+      )
+    }
+  })
+  it('discards an unopened tab’s queued path, blank flag and preset on detach', async () => {
+    const wc = fakeWc()
+    const file = join(dir, 'Queued.docx')
+    writeFileSync(file, await buildBlankDocx())
+    queueDocsForView(wc as never, file)
+    markDocsNewBlank(wc.id)
+    queueDocsAiPreset(wc.id, { text: 'Prepare the outline' })
+    teardownDocsRenderer(wc as never)
+    expect(await call('docs:consume-new-blank', wc)).toBe(false)
+    expect(await call('docs:consume-ai-preset', wc)).toBeNull()
+    expect(await call('docs:consume-pending-open', wc)).toBeNull()
+  })
   it('saves a DOTX copy through the actual template handler without a user-save notification or source rewrite', async () => {
     const { path, wc } = openDoc()
     bound.add(path)

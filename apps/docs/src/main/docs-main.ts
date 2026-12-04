@@ -12,6 +12,7 @@ import {
 } from './uniwork-policy'
 import { createHash, randomUUID } from 'node:crypto'
 import { handOffBytes } from './byte-handoff'
+import { publishNewDocx } from './publish-docx'
 import { createWordImports } from './word-imports'
 import { createTemplateFiles } from './templates'
 import {
@@ -184,6 +185,7 @@ import {
   docPasswordFor,
   encryptDocx,
   forgetDocPasswords,
+  hasEncryptedDocxOnDisk,
   isEncryptedDocx,
   markDiskEncrypted,
   prepareRecoveryDocx,
@@ -3336,7 +3338,7 @@ export function defaultSaveDir(): string {
 async function opensAsPasswordPrompt(filePath: string, wcId: number): Promise<boolean> {
   if (docPasswordFor(wcId, filePath)) return false
   try {
-    return isEncryptedDocx(await readFile(filePath))
+    return await hasEncryptedDocxOnDisk(filePath)
   } catch {
     return false
   }
@@ -3617,7 +3619,7 @@ function rememberOpenDoc(wcId: number, filePath: string): void {
  * tab's open document is the source unless the caller names one (Save As).
  */
 function uniworkRefusesExport(wcId: number, sourcePath?: string | null): boolean {
-  return uniworkIsLocked(sourcePath ?? openDocByWc.get(wcId) ?? null)
+  return tornDownWcIds.has(wcId) || uniworkIsLocked(sourcePath ?? openDocByWc.get(wcId) ?? null)
 }
 
 function docsMediaRoots(wcId: number): string[] {
@@ -3685,13 +3687,18 @@ function releaseSpellIgnores(wcId: number): void {
 }
 
 function dropDocWriter(wcId: number): void {
+  pendingWindowOpens.delete(wcId)
+  pendingNewBlankIds.delete(wcId)
+  pendingAiDocContents.delete(wcId)
+  pendingAiPresets.delete(wcId)
+  forgetDocPasswords(wcId)
   releaseSpellIgnores(wcId)
   docWritablePaths.delete(wcId)
   pdfWritablePaths.delete(wcId)
   openDocByWc.delete(wcId)
   pendingDecryptByWc.delete(wcId)
   templateFiles.release(wcId)
-  for (const p of imageExportTemps.get(wcId) ?? []) void rm(p, { force: true })
+  for (const p of imageExportTemps.get(wcId) ?? []) void rm(p, { force: true }).catch(() => {})
   imageExportTemps.delete(wcId)
   imageExportDirs.delete(wcId)
   docDiskStates.delete(wcId)
@@ -3701,6 +3708,10 @@ function dropDocWriter(wcId: number): void {
   // destruction must still fail its re-check (wcIds are never reused, so the
   // set only accumulates a few integers per session).
   tornDownWcIds.add(wcId)
+  closeCheckWaiters.get(wcId)?.({ dirty: false, autoSave: false })
+  closeCheckWaiters.delete(wcId)
+  closeSaveWaiters.get(wcId)?.(false)
+  closeSaveWaiters.delete(wcId)
 }
 
 // ── External-modification detection: remember the disk state at every read/write
@@ -3712,6 +3723,7 @@ const sha256Hex = (bytes: Buffer) => createHash('sha256').update(bytes).digest('
 async function rememberDiskState(wcId: number, filePath: string, hash: string): Promise<void> {
   try {
     const s = await stat(filePath)
+    if (tornDownWcIds.has(wcId)) return
     const states = docDiskStates.get(wcId) ?? new Map<string, DiskFileState>()
     states.set(filePath, { mtimeMs: s.mtimeMs, size: s.size, hash })
     docDiskStates.set(wcId, states)
@@ -3748,19 +3760,13 @@ async function diskChangedExternally(wcId: number, filePath: string): Promise<bo
  * its 30s recovery loop resurrects content the user already discarded. */
 export function teardownDocsRenderer(contents: WebContents): void {
   teardownZoteroIpc(contents)
-  tornDownWcIds.add(contents.id)
-  releaseSpellIgnores(contents.id)
-  forgetLazyMediaOwner(contents.id)
   // Sweep recovery copies for this renderer's documents: every non-crash close
   // either saved (docs:save already cleared it) or explicitly discarded, so a
   // copy still on disk here is a leftover from an in-flight recovery write.
   for (const p of docWritablePaths.get(contents.id) ?? []) clearRecoveryCopy(p)
   // reclaim every per-wcId grant, not just doc saves — the orphaned renderer
   // must also lose its dialog-authorized PDF targets and disk-state cache
-  docWritablePaths.delete(contents.id)
-  pdfWritablePaths.delete(contents.id)
-  docDiskStates.delete(contents.id)
-  forgetDocPasswords(contents.id)
+  dropDocWriter(contents.id)
   if (!contents.isDestroyed()) contents.send('docs:teardown')
 }
 
@@ -3807,6 +3813,7 @@ interface MaybeRecoveredDocBytes {
 async function maybeRecoverDocBytes(
   filePath: string,
   original: Buffer,
+  wcId: number,
 ): Promise<MaybeRecoveredDocBytes> {
   const asPath = recoveryPathFor(filePath)
   try {
@@ -3830,7 +3837,7 @@ async function maybeRecoverDocBytes(
     message: tm('autosaveFoundTitle'),
     detail: tm('autosaveFoundBody'),
   }
-  const parent = BrowserWindow.getFocusedWindow() ?? mainWindow
+  const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
   const r =
     parent && !parent.isDestroyed()
       ? await dialog.showMessageBox(parent, options)
@@ -3917,6 +3924,24 @@ async function loadDocx(
   wcId: number,
   password?: string,
 ): Promise<OpenDocxResult> {
+  if (tornDownWcIds.has(wcId)) return null
+  try {
+    const result = await loadExistingDocx(filePath, wcId, password)
+    return tornDownWcIds.has(wcId) ? null : result
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT' && !existsSync(filePath)) return null
+    throw err
+  } finally {
+    // An async archive, decrypt or media registration can finish after detach.
+    if (tornDownWcIds.has(wcId)) dropDocWriter(wcId)
+  }
+}
+
+async function loadExistingDocx(
+  filePath: string,
+  wcId: number,
+  password?: string,
+): Promise<OpenDocxResult> {
   if (password === undefined) pendingDecryptByWc.delete(wcId)
   if (typeof filePath !== 'string' || !/\.docx$/i.test(filePath)) return null
   // G5-04g: a working copy whose folder declares a store this build does not
@@ -3932,6 +3957,7 @@ async function loadDocx(
     return null
   }
   const original = lazy?.bytes ?? (await readFile(filePath))
+  if (tornDownWcIds.has(wcId)) return null
   // Password-protected docx (ECMA-376 CFB container): without a password, hand
   // back a marker — the renderer prompts and retries via docs:open-decrypt.
   // No side effects (recents/write grant) until the password checks out.
@@ -3952,10 +3978,11 @@ async function loadDocx(
   // reopen with the user's password), so a bad save never loses the source file
   const hash = lazy?.hash ?? sha256Hex(original)
   await archiveOriginal(filePath, hash, size)
+  if (tornDownWcIds.has(wcId)) return null
   // an export window must never ask about, or discard, crash recovery (it exports the saved file)
   const recovery = headlessExportWaiters.has(wcId)
     ? { bytes: plainBytes, recovered: false }
-    : await maybeRecoverDocBytes(filePath, plainBytes)
+    : await maybeRecoverDocBytes(filePath, plainBytes, wcId)
   let bytes = recovery.bytes
   let recovered = recovery.recovered
   // recovery copies of a protected document are themselves encrypted (see
@@ -3969,13 +3996,15 @@ async function loadDocx(
     }
   }
   if (recovered) await adoptLazyMediaHashes(bytes, filePath, wcId)
+  // The renderer may have closed while a recovery prompt or a file read was pending.
+  // Record the disk file, not a restored draft, before publishing any open result.
+  await rememberDiskState(wcId, filePath, hash)
+  if (tornDownWcIds.has(wcId)) return null
   pushRecent(filePath)
   allowDocWrite(wcId, filePath)
   rememberOpenDoc(wcId, filePath)
   if (fileOpenedHook) fileOpenedHook(wcId, filePath)
   markDiskEncrypted(wcId, filePath, encrypted)
-  // record the on-disk file, not the recovery copy: what matters is what save would overwrite
-  await rememberDiskState(wcId, filePath, hash)
   return {
     path: filePath,
     name: basename(filePath),
@@ -4664,13 +4693,31 @@ const ALT_CHUNK_HTML_MAX_CHARS = 64 * 1024 * 1024
 // conversion window; the slides export path uses the same shape.
 const ALT_CHUNK_TIMEOUT_MS = 120_000
 
-/** an encrypted save leaves no plain file to serve lazy pictures from: the
- *  renderer takes the materialized document back and leaves lazy mode */
-const reissuedDoc = (
-  encrypted: boolean,
-  hashes: Set<string>,
-  plain: Buffer,
-): { dataUrl?: string } => (encrypted && hashes.size > 0 ? { dataUrl: handOffBytes(plain) } : {})
+async function prepareDocSave(wcId: number, source: string | null, data: ArrayBuffer) {
+  const intent = snapshotDocPassword(wcId, source)
+  const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
+  return {
+    intent,
+    plain,
+    hashes,
+    bytes: intent.password ? encryptDocx(plain, intent.password) : plain,
+  }
+}
+
+/** No await after the final liveness check: keep newer password intents and do
+ * not reattach media or allocate handoff bytes for a closed renderer. */
+function finishDocSave(
+  wcId: number,
+  path: string,
+  save: Awaited<ReturnType<typeof prepareDocSave>>,
+) {
+  const { intent, plain, hashes } = save
+  pointLazyMediaAt(hashes, path, wcId, intent.password ? plain : undefined)
+  return {
+    passwordIntentPending: commitDocPasswordSave(wcId, intent, path),
+    ...(intent.password && hashes.size > 0 ? { dataUrl: handOffBytes(plain) } : {}),
+  }
+}
 
 /** document/attachment/window IPC (everything except the AI proxy above) */
 export function registerDocsIpc(): void {
@@ -4964,6 +5011,7 @@ export function registerDocsIpc(): void {
   )
 
   ipcMain.handle('docs:consume-pending-open', (event) => {
+    if (tornDownWcIds.has(event.sender.id)) return null
     rendererReady = true
     // a tab spawned via New Tab loads the document queued for it specifically
     const queued = pendingWindowOpens.get(event.sender.id)
@@ -5028,8 +5076,9 @@ export function registerDocsIpc(): void {
         }
         // UniWork seam: a view-only document is never written, a bound one never
         // by autosave; only an explicit Save onto this path reports a user save
-        const uniwork = uniworkSaveDecision(auto === true ? 'auto' : 'user', filePath)
-        if (!uniwork.write) return { ok: false, reason: uniwork.reason }
+        const decision = () => uniworkSaveDecision(auto === true ? 'auto' : 'user', filePath)
+        const initial = decision()
+        if (!initial.write) return { ok: false, reason: initial.reason }
         if (await diskChangedExternally(event.sender.id, filePath)) {
           // autosave must never clobber another program's edits silently; the
           // renderer stays dirty and the next manual save raises the dialog
@@ -5058,40 +5107,27 @@ export function registerDocsIpc(): void {
         }
         // Snapshot desired state: the disk password remains unchanged until the
         // atomic write succeeds, and a newer ribbon intent survives this save.
-        const passwordState = snapshotDocPassword(event.sender.id, filePath)
-        const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
-        const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(filePath, bytes)
+        const save = await prepareDocSave(event.sender.id, filePath, data)
+        if (tornDownWcIds.has(event.sender.id) || !canDocWrite(event.sender.id, filePath)) {
+          return { ok: false, error: 'save target is not an opened document' }
+        }
+        const uniwork = decision()
+        if (!uniwork.write) return { ok: false, reason: uniwork.reason }
+        await atomicWriteFile(filePath, save.bytes)
         // Teardown may have cleared all in-memory secrets while the atomic
         // write was pending. Never resurrect state for an orphaned renderer.
         if (tornDownWcIds.has(event.sender.id)) {
           return { ok: false, error: 'save target is not an opened document' }
         }
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
+        await rememberDiskState(event.sender.id, filePath, sha256Hex(save.bytes))
         if (tornDownWcIds.has(event.sender.id)) {
           return { ok: false, error: 'save target is not an opened document' }
         }
-        pointLazyMediaAt(
-          hashes,
-          filePath,
-          event.sender.id,
-          passwordState.password ? plain : undefined,
-        )
-        // Commit immediately after the final await: intents received during
-        // post-write bookkeeping are included, with no later async race.
-        const passwordIntentPending = commitDocPasswordSave(
-          event.sender.id,
-          passwordState,
-          filePath,
-        )
+        const result = finishDocSave(event.sender.id, filePath, save)
         clearRecoveryCopy(filePath)
         pushRecent(filePath)
         if (uniwork.fireHook) notifyUniworkUserSave(filePath)
-        return {
-          ok: true,
-          passwordIntentPending,
-          ...reissuedDoc(!!passwordState.password, hashes, plain),
-        }
+        return { ok: true, ...result }
       } catch (err) {
         return { ok: false, error: String(err) }
       }
@@ -5299,7 +5335,7 @@ export function registerDocsIpc(): void {
       }
       // the tab may have been closed while the dialog was open; checked before the
       // write because Save As may overwrite an existing file (no safe rollback)
-      if (tornDownWcIds.has(event.sender.id)) return { ok: false }
+      if (uniworkRefusesExport(event.sender.id, sourcePath)) return { ok: false }
       // another format is an exported copy: the renderer runs that export, the document stays where it is
       const exportAs = saveAsExportFormat(target)
       if (exportAs) {
@@ -5309,31 +5345,25 @@ export function registerDocsIpc(): void {
       // UniWork seam: Save As may not overwrite a view-only UniWork working copy.
       // Picking the document's own file is an explicit Save of it, so it reports a
       // user save; any other target is a plain local copy.
-      const uniwork = uniworkSaveDecision(
-        uniworkSamePath(sourcePath, target) ? 'user' : 'save-as',
-        target,
-      )
-      if (!uniwork.write) return { ok: false }
+      const decision = () =>
+        uniworkSaveDecision(uniworkSamePath(sourcePath, target) ? 'user' : 'save-as', target)
+      if (!decision().write) return { ok: false }
       try {
-        const passwordState = snapshotDocPassword(
+        const save = await prepareDocSave(
           event.sender.id,
           typeof sourcePath === 'string' && sourcePath ? sourcePath : null,
+          data,
         )
-        const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
-        const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(target, bytes)
+        const uniwork = decision()
+        if (!uniwork.write || uniworkRefusesExport(event.sender.id, sourcePath))
+          return { ok: false }
+        await atomicWriteFile(target, save.bytes)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         allowDocWrite(event.sender.id, target)
         rememberOpenDoc(event.sender.id, target)
-        await rememberDiskState(event.sender.id, target, sha256Hex(bytes))
-        pointLazyMediaAt(
-          hashes,
-          target,
-          event.sender.id,
-          passwordState.password ? plain : undefined,
-        )
+        await rememberDiskState(event.sender.id, target, sha256Hex(save.bytes))
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
-        const passwordIntentPending = commitDocPasswordSave(event.sender.id, passwordState, target)
+        const info = finishDocSave(event.sender.id, target, save)
         pushRecent(target)
         // the converted copy has its real home now
         if (typeof sourcePath === 'string' && sourcePath !== target) {
@@ -5343,12 +5373,7 @@ export function registerDocsIpc(): void {
         // the renderer has no path yet to match a rename notification against,
         // so the reply must carry the path it may save to next
         const savedPath = notifyFileSaved(event.sender, target)
-        return {
-          ok: true,
-          path: savedPath,
-          passwordIntentPending,
-          ...reissuedDoc(!!passwordState.password, hashes, plain),
-        }
+        return { ok: true, path: savedPath, ...info }
       } catch (err) {
         return { ok: false, error: String(err) }
       }
@@ -5363,12 +5388,12 @@ export function registerDocsIpc(): void {
       // G5-03a: a locked working copy exports nothing, not even a first save
       // into the default folder
       if (uniworkRefusesExport(event.sender.id)) return { ok: false }
-      const filePath = uniquePathIn(defaultSaveDir(), defaultName)
-      if (!/\.docx$/i.test(filePath)) throw new Error('Expected a .docx file name')
-      const passwordState = snapshotDocPassword(event.sender.id, null)
-      const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
-      const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-      await atomicWriteFile(filePath, bytes)
+      const dir = defaultSaveDir()
+      const nextPath = () => uniquePathIn(dir, defaultName)
+      if (!/\.docx$/i.test(nextPath())) throw new Error('Expected a .docx file name')
+      const save = await prepareDocSave(event.sender.id, null, data)
+      if (uniworkRefusesExport(event.sender.id)) return { ok: false }
+      const filePath = await publishNewDocx(dir, nextPath, save.bytes, true)
       // teardown may have happened while the write was in flight — the path is
       // freshly created, so rolling it back is safe (mirrors docs:write-recovery)
       if (tornDownWcIds.has(event.sender.id)) {
@@ -5377,26 +5402,15 @@ export function registerDocsIpc(): void {
       }
       allowDocWrite(event.sender.id, filePath)
       rememberOpenDoc(event.sender.id, filePath)
-      await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
-      pointLazyMediaAt(
-        hashes,
-        filePath,
-        event.sender.id,
-        passwordState.password ? plain : undefined,
-      )
+      await rememberDiskState(event.sender.id, filePath, sha256Hex(save.bytes))
       if (tornDownWcIds.has(event.sender.id)) {
         await unlink(filePath).catch(() => {})
         return { ok: false }
       }
-      const passwordIntentPending = commitDocPasswordSave(event.sender.id, passwordState, filePath)
+      const info = finishDocSave(event.sender.id, filePath, save)
       pushRecent(filePath)
       const savedPath = notifyFileSaved(event.sender, filePath)
-      return {
-        ok: true,
-        path: savedPath,
-        passwordIntentPending,
-        ...reissuedDoc(!!passwordState.password, hashes, plain),
-      }
+      return { ok: true, path: savedPath, ...info }
     } catch (err) {
       return { ok: false, error: String(err) }
     }
@@ -5434,17 +5448,31 @@ export function registerDocsIpc(): void {
           return { ok: false, error: 'this document is view-only' }
         }
         const existed = existsSync(filePath)
-        if (!overwrite && existed) {
-          return {
-            ok: false,
-            error: `file already exists: ${filePath} (pass overwrite:true to replace it)`,
+        const alreadyExists = {
+          ok: false,
+          error: `file already exists: ${filePath} (pass overwrite:true to replace it)`,
+        }
+        if (!overwrite && existed) return alreadyExists
+        await mkdir(dirname(filePath), { recursive: true })
+        const save = await prepareDocSave(
+          event.sender.id,
+          openDocByWc.get(event.sender.id) ?? null,
+          data,
+        )
+        if (uniworkRefusesExport(event.sender.id)) return { ok: false }
+        if (!canDocWrite(event.sender.id, filePath))
+          return { ok: false, error: 'save target was not authorized' }
+        if (!uniworkSaveDecision('mcp', filePath).write)
+          return { ok: false, error: 'this document is view-only' }
+        if (overwrite) await atomicWriteFile(filePath, save.bytes)
+        else {
+          try {
+            await publishNewDocx(dirname(filePath), () => filePath, save.bytes, false)
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'EEXIST') return alreadyExists
+            throw err
           }
         }
-        await mkdir(dirname(filePath), { recursive: true })
-        const passwordState = snapshotDocPassword(event.sender.id, null)
-        const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
-        const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(filePath, bytes)
         // teardown may have happened while the write was in flight — only a file
         // this handler created is safe to roll back; an overwritten one stays
         const rollback = async (): Promise<{ ok: false }> => {
@@ -5452,28 +5480,13 @@ export function registerDocsIpc(): void {
           return { ok: false }
         }
         if (tornDownWcIds.has(event.sender.id)) return rollback()
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
-        pointLazyMediaAt(
-          hashes,
-          filePath,
-          event.sender.id,
-          passwordState.password ? plain : undefined,
-        )
+        await rememberDiskState(event.sender.id, filePath, sha256Hex(save.bytes))
         if (tornDownWcIds.has(event.sender.id)) return rollback()
-        const passwordIntentPending = commitDocPasswordSave(
-          event.sender.id,
-          passwordState,
-          filePath,
-        )
+        const info = finishDocSave(event.sender.id, filePath, save)
         pushRecent(filePath)
         rememberOpenDoc(event.sender.id, filePath)
         notifyFileSaved(event.sender, filePath)
-        return {
-          ok: true,
-          path: filePath,
-          passwordIntentPending,
-          ...reissuedDoc(!!passwordState.password, hashes, plain),
-        }
+        return { ok: true, path: filePath, ...info }
       } catch (err) {
         return { ok: false, error: String(err) }
       }
@@ -6743,13 +6756,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
     })
   })
   win.on('closed', () => {
-    pendingWindowOpens.delete(webContentsId)
     dropDocWriter(webContentsId)
-    // release any close-guard waiter still keyed on the gone webContents
-    closeCheckWaiters.get(webContentsId)?.({ dirty: false, autoSave: false })
-    closeCheckWaiters.delete(webContentsId)
-    closeSaveWaiters.get(webContentsId)?.(false)
-    closeSaveWaiters.delete(webContentsId)
     if (mainWindow === win) {
       mainWindow = BrowserWindow.getAllWindows().find((w) => w !== win) ?? null
       if (!mainWindow) rendererReady = false
@@ -6960,14 +6967,7 @@ export function createDocsView(openPath?: string): WebContentsView {
   void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'docs', { mode: 'tab' }))
   // view.webContents becomes undefined after destroy, so grab the id beforehand
   const wcId = view.webContents.id
-  view.webContents.once('destroyed', () => {
-    pendingWindowOpens.delete(wcId)
-    dropDocWriter(wcId)
-    closeCheckWaiters.get(wcId)?.({ dirty: false, autoSave: false })
-    closeCheckWaiters.delete(wcId)
-    closeSaveWaiters.get(wcId)?.(false)
-    closeSaveWaiters.delete(wcId)
-  })
+  view.webContents.once('destroyed', () => dropDocWriter(wcId))
   return view
 }
 

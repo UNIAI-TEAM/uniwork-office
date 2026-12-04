@@ -408,7 +408,13 @@ export function createWebApi(port: FramePort, opts: WebApiOptions = {}) {
 
   function deliver(result: OpenFileResult): void {
     if (booted && openListeners.size > 0) for (const l of openListeners) l(result)
-    else pendingOpen = Promise.resolve(result)
+    else {
+      // No renderer owns the displaced result; do not hold its document until TTL.
+      void pendingOpen?.then((previous) => {
+        if (previous && 'dataUrl' in previous) releaseDocHandoff(previous.dataUrl)
+      })
+      pendingOpen = Promise.resolve(result)
+    }
   }
 
   port.handleOpen(async (payload) => {

@@ -11,6 +11,7 @@ import { setWebLanguage, webLanguage } from './browser'
 import { frameAiRun } from '../../modules/shared/ai-run'
 // the renderer's own reader: resolves the bridge's in-page handoff without fetch()
 import { fetchDocBytes as bytesAt } from '../../../apps/docs/src/renderer/doc-bytes'
+import { pendingDocHandoffs } from './doc-handoff'
 import {
   createIdbDraftStore,
   decryptDraft,
@@ -151,6 +152,16 @@ describe('boot open (consumePendingOpenDocx)', () => {
 })
 
 describe('host open request -> onOpenDocx', () => {
+  it('drops superseded bytes when a second host open arrives before the editor consumes the first', async () => {
+    const before = pendingDocHandoffs()
+    const first = mock.seed('First.docx', DOCX)
+    const second = mock.seed('Second.docx', new Uint8Array([7, 8]))
+    await mock.host.open(mock.openPayload(first.fileId))
+    await mock.host.open(mock.openPayload(second.fileId))
+    const opened = (await api.consumePendingOpenDocx()) as OpenFileResult
+    expect(await bytesAt(opened.dataUrl)).toEqual(new Uint8Array([7, 8]))
+    expect(pendingDocHandoffs()).toBe(before)
+  })
   it('delivers to listeners after boot and answers {opened, title}', async () => {
     await bootWith()
     const seen: string[] = []

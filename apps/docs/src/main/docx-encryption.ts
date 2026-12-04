@@ -10,15 +10,35 @@
  * AES-256/SHA-512), and both open either — so we decrypt both and re-encrypt
  * with Agile, matching Word 2013+ defaults.
  */
+import { open } from 'node:fs/promises'
 import {
   decryptOoxml as decryptDocx,
   encryptOoxml as encryptDocx,
+  isCfbFile,
   isEncryptedOoxml as isEncryptedDocx,
   OoxmlDecryptError as DocxDecryptError,
   type OoxmlDecryptFailReason as DecryptFailReason,
 } from '@genoffice/electron-utils'
 
 export { decryptDocx, encryptDocx, isEncryptedDocx, DocxDecryptError, type DecryptFailReason }
+
+/** Standalone replacement guard: ordinary ZIP documents need only their header.
+ * A CFB prefix alone is not an encrypted package; preserve the full stream check. */
+export async function hasEncryptedDocxOnDisk(filePath: string): Promise<boolean> {
+  const file = await open(filePath, 'r')
+  try {
+    const header = Buffer.alloc(8)
+    let offset = 0
+    while (offset < header.length) {
+      const { bytesRead } = await file.read(header, offset, header.length - offset, offset)
+      if (!bytesRead) return false
+      offset += bytesRead
+    }
+    return isCfbFile(header) && isEncryptedDocx(await file.readFile())
+  } finally {
+    await file.close()
+  }
+}
 
 // ── In-memory password state, keyed per renderer + file path.
 // Never persisted: a relaunch re-prompts, exactly like Word/WPS. ──
