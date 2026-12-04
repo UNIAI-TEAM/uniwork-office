@@ -5,7 +5,7 @@
  *
  * Both take the source as a data URL and hand back a base64 PNG (no data: prefix).
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type {
   CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
@@ -92,6 +92,16 @@ export function cropImagePng(img: HTMLImageElement, crop: CropFractions): string
 
 type ErrorKey = 'loadFailed' | 'processFailed'
 
+function loadPicture(src: string, ready: (img: HTMLImageElement) => void, failed: () => void) {
+  const img = new Image()
+  img.onload = () => (img.naturalWidth && img.naturalHeight ? ready(img) : failed())
+  img.onerror = failed
+  img.src = src
+  return () => {
+    img.onload = img.onerror = null
+  }
+}
+
 function Stage({
   labels,
   error,
@@ -124,67 +134,70 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
   const [applying, setApplying] = useState(false)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  /** source-resolution pixels (used on apply) */
-  const fullRef = useRef<PixelImage | null>(null)
-  /** downsampled pixels for the slider's live preview */
-  const previewRef = useRef<PixelImage | null>(null)
-  /** background representative colours, sampled once at source resolution */
-  const bgColorsRef = useRef<RGB[]>([])
+  const pixels = useRef<{ full: PixelImage; preview: PixelImage; colors: RGB[] } | null>(null)
   const applyTimer = useRef<number | undefined>(undefined)
   const rafRef = useRef<number | null>(null)
 
   const renderPreview = useCallback((tol: number) => {
-    const pv = previewRef.current
+    const source = pixels.current
     const canvas = canvasRef.current
-    if (!pv || !canvas) return
-    const result = removeBackground(pv, tol, bgColorsRef.current)
+    if (!source || !canvas) return
+    const pv = source.preview
+    const result = removeBackground(pv, tol, source.colors)
     canvas.getContext('2d')!.putImageData(new ImageData(result.data, pv.width, pv.height), 0, 0)
     setRemovedPct(Math.round((result.removedCount / (pv.width * pv.height)) * 100))
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    const img = new Image()
-    img.onload = () => {
-      if (cancelled) return
-      const w = img.naturalWidth
-      const h = img.naturalHeight
-      if (!w || !h) {
-        setError('loadFailed')
-        return
-      }
-      const grab = (dw: number, dh: number): PixelImage => {
-        const c = document.createElement('canvas')
-        c.width = dw
-        c.height = dh
-        const ctx = c.getContext('2d')!
-        ctx.drawImage(img, 0, 0, dw, dh)
-        const d = ctx.getImageData(0, 0, dw, dh)
-        return { data: d.data, width: dw, height: dh }
-      }
-      const full = grab(w, h)
-      const scale = Math.min(1, PREVIEW_MAX / Math.max(w, h))
-      const preview =
-        scale < 1
-          ? grab(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)))
-          : full
-      fullRef.current = full
-      previewRef.current = preview
-      bgColorsRef.current = sampleBackgroundColors(full)
-      const canvas = canvasRef.current
-      if (canvas) {
-        canvas.width = preview.width
-        canvas.height = preview.height
-      }
-      setLoaded(true)
-      renderPreview(DEFAULT_CUTOUT_TOLERANCE)
-    }
-    img.onerror = () => {
-      if (!cancelled) setError('loadFailed')
-    }
-    img.src = image
+  useLayoutEffect(() => {
+    setLoaded(false)
+    setError(null)
+    setApplying(false)
+    setTolerance(DEFAULT_CUTOUT_TOLERANCE)
+    setRemovedPct(0)
+    const cancelLoad = loadPicture(
+      image,
+      (img) => {
+        const w = img.naturalWidth
+        const h = img.naturalHeight
+        const grab = (dw: number, dh: number): PixelImage => {
+          const c = document.createElement('canvas')
+          c.width = dw
+          c.height = dh
+          const ctx = c.getContext('2d')!
+          ctx.drawImage(img, 0, 0, dw, dh)
+          const d = ctx.getImageData(0, 0, dw, dh)
+          return { data: d.data, width: dw, height: dh }
+        }
+        try {
+          const full = grab(w, h)
+          const scale = Math.min(1, PREVIEW_MAX / Math.max(w, h))
+          const preview =
+            scale < 1
+              ? grab(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)))
+              : full
+          pixels.current = { full, preview, colors: sampleBackgroundColors(full) }
+          const canvas = canvasRef.current
+          if (canvas) {
+            canvas.width = preview.width
+            canvas.height = preview.height
+          }
+          setLoaded(true)
+          renderPreview(DEFAULT_CUTOUT_TOLERANCE)
+        } catch {
+          pixels.current = null
+          setLoaded(false)
+          setError('processFailed')
+        }
+      },
+      () => setError('loadFailed'),
+    )
     return () => {
-      cancelled = true
+      cancelLoad()
+      pixels.current = null
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+      window.clearTimeout(applyTimer.current)
+      applyTimer.current = undefined
     }
   }, [image, renderPreview])
 
@@ -196,28 +209,22 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
       renderPreview(v)
     })
   }
-  useEffect(
-    () => () => {
-      if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
-      window.clearTimeout(applyTimer.current)
-    },
-    [],
-  )
-
   const apply = () => {
-    const full = fullRef.current
-    if (!full || applying) return
+    const source = pixels.current
+    if (!source || applying || applyTimer.current !== undefined) return
+    const { full, colors } = source
     setApplying(true)
     // let the "processing…" state paint before the heavy recompute
     applyTimer.current = window.setTimeout(() => {
       try {
-        const result = removeBackground(full, tolerance, bgColorsRef.current)
+        const result = removeBackground(full, tolerance, colors)
         const c = document.createElement('canvas')
         c.width = full.width
         c.height = full.height
         c.getContext('2d')!.putImageData(new ImageData(result.data, full.width, full.height), 0, 0)
         onApply(c.toDataURL('image/png'))
       } catch {
+        applyTimer.current = undefined
         setApplying(false)
         setError('processFailed')
       }
@@ -326,10 +333,10 @@ export function nudgeCropEdge(
   minH: number,
 ): CropFractions {
   let { l, t, r, b } = crop
-  if (handle.includes('w')) l = Math.min(Math.max(0, l + dx), r - minW)
-  if (handle.includes('e')) r = Math.max(Math.min(1, r + dx), l + minW)
-  if (handle.includes('n')) t = Math.min(Math.max(0, t + dy), b - minH)
-  if (handle.includes('s')) b = Math.max(Math.min(1, b + dy), t + minH)
+  if (handle.includes('w')) l = Math.max(0, Math.min(l + dx, r - minW))
+  if (handle.includes('e')) r = Math.min(1, Math.max(r + dx, l + minW))
+  if (handle.includes('n')) t = Math.max(0, Math.min(t + dy, b - minH))
+  if (handle.includes('s')) b = Math.min(1, Math.max(b + dy, t + minH))
   return { l, t, r, b }
 }
 
@@ -432,26 +439,22 @@ export function CropDialog({
     return () => window.removeEventListener('resize', updateView)
   }, [updateView])
 
-  useEffect(() => {
-    let cancelled = false
-    const img = new Image()
-    img.onload = () => {
-      if (cancelled) return
-      if (!img.naturalWidth || !img.naturalHeight) {
-        setError('loadFailed')
-        return
-      }
-      imgRef.current = img
-      updateView()
-      setLoaded(true)
-    }
-    img.onerror = () => {
-      if (!cancelled) setError('loadFailed')
-    }
-    img.src = image
-    return () => {
-      cancelled = true
-    }
+  useLayoutEffect(() => {
+    imgRef.current = null
+    dragRef.current = null
+    setLoaded(false)
+    setError(null)
+    setView(null)
+    setCrop({ l: 0, t: 0, r: 1, b: 1 })
+    return loadPicture(
+      image,
+      (img) => {
+        imgRef.current = img
+        updateView()
+        setLoaded(true)
+      },
+      () => setError('loadFailed'),
+    )
   }, [image, updateView])
 
   const apply = useCallback(() => {
@@ -525,10 +528,8 @@ export function CropDialog({
         r = l + w
         b = top + h
       } else {
-        if (drag.handle.includes('w')) l = Math.min(Math.max(0, s.l + dx), s.r - minW)
-        if (drag.handle.includes('e')) r = Math.max(Math.min(1, s.r + dx), s.l + minW)
-        if (drag.handle.includes('n')) top = Math.min(Math.max(0, s.t + dy), s.b - minH)
-        if (drag.handle.includes('s')) b = Math.max(Math.min(1, s.b + dy), s.t + minH)
+        setCrop(nudgeCropEdge(s, drag.handle, dx, dy, minW, minH))
+        return
       }
       setCrop({ l, t: top, r, b })
     }

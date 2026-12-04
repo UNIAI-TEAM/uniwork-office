@@ -142,36 +142,39 @@ export function removeBackground(
   }
 
   const visited = new Uint8Array(w * h)
-  const stack: number[] = []
-  const trySeed = (i: number) => {
-    if (!visited[i] && isBgLike(i)) {
-      visited[i] = 1
-      stack.push(i)
-    }
-  }
-  // seeds: all passable pixels along the border ring
-  for (let x = 0; x < w; x++) {
-    trySeed(x)
-    trySeed((h - 1) * w + x)
-  }
-  for (let y = 0; y < h; y++) {
-    trySeed(y * w)
-    trySeed(y * w + w - 1)
-  }
-
+  // Store runs, not individual pixels: a flat background needs one pair of
+  // offsets per frontier row. A run is marked before exploring its neighbours.
+  const runs: number[] = []
   let removedCount = 0
-  while (stack.length > 0) {
-    const i = stack.pop()!
-    const p = i * 4
-    if (out[p + 3]! > 0) {
-      out[p + 3] = 0
-      removedCount++
+  const visit = (i: number): void => {
+    if (visited[i] || !isBgLike(i)) return
+    const row = i - (i % w)
+    let left = i
+    let end = i + 1
+    while (left > row && !visited[left - 1] && isBgLike(left - 1)) left--
+    while (end < row + w && !visited[end] && isBgLike(end)) end++
+    visited.fill(1, left, end)
+    for (let p = left * 4 + 3; p < end * 4; p += 4) {
+      if (out[p]) {
+        out[p] = 0
+        removedCount++
+      }
     }
-    const x = i % w
-    if (x > 0) trySeed(i - 1)
-    if (x < w - 1) trySeed(i + 1)
-    if (i >= w) trySeed(i - w)
-    if (i < w * (h - 1)) trySeed(i + w)
+    runs.push(left, end)
+  }
+  for (let x = 0; x < w; x++) {
+    visit(x)
+    visit((h - 1) * w + x)
+  }
+  for (let y = 1; y < h - 1; y++) {
+    visit(y * w)
+    visit((y + 1) * w - 1)
+  }
+  while (runs.length) {
+    const end = runs.pop()!
+    const left = runs.pop()!
+    if (left >= w) for (let i = left; i < end; i++) visit(i - w)
+    if (end <= w * (h - 1)) for (let i = left; i < end; i++) visit(i + w)
   }
   return { data: out, removedCount }
 }
