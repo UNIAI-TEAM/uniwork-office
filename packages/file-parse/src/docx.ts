@@ -1,7 +1,6 @@
 import JSZip from 'jszip'
-import { XMLParser } from 'fast-xml-parser'
 import { assertZipInflatesWithinLimits, assertZipWithinLimits } from '@genoffice/docx-engine'
-import { resolveTarget } from './opc'
+import { mainPartPath, readRelationships, resolveTarget } from './opc'
 
 export interface DocxTextOptions {
   /** stop once this many characters have been collected (the caller slices anyway) */
@@ -22,31 +21,24 @@ export async function docxToText(bytes: Uint8Array, opts: DocxTextOptions = {}):
   await assertZipInflatesWithinLimits(bytes)
   const zip = await JSZip.loadAsync(bytes)
   assertZipWithinLimits(zip)
-  const docPath = await mainDocumentPath(zip)
-  const documentXml = docPath ? await zip.file(docPath)?.async('string') : undefined
+  const docPath = await mainPartPath(zip, 'word/document.xml', 'word')
+  const documentXml = await zip.file(docPath)?.async('string')
   if (!documentXml) throw new Error('docx: main document part not found')
-  const dir = docPath!.slice(0, docPath!.lastIndexOf('/') + 1)
+  const dir = docPath.slice(0, docPath.lastIndexOf('/') + 1)
   const parts = new Map<string, string>([
     ['styles', `${dir}styles.xml`],
     ['footnotes', `${dir}footnotes.xml`],
     ['endnotes', `${dir}endnotes.xml`],
   ])
-  const relsPath = `${dir}_rels/${docPath!.slice(dir.length)}.rels`
-  const relsXml = await zip.file(relsPath)?.async('string')
-  if (relsXml) {
-    const parser = new XMLParser({ ignoreAttributes: false, removeNSPrefix: true })
-    const rels = parser.parse(relsXml).Relationships?.Relationship ?? []
-    for (const rel of Array.isArray(rels) ? rels : [rels]) {
-      const kind = String(rel['@_Type'] ?? '')
-        .split('/')
-        .at(-1)!
-      if (!parts.has(kind) || String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external')
-        continue
-      const target = String(rel['@_Target'] ?? '').trim()
-      if (!target) continue
-      const path = resolveTarget(docPath!, target)
-      if (path) parts.set(kind, path)
-    }
+  for (const rel of (await readRelationships(zip, docPath, 'word')) ?? []) {
+    const kind = String(rel['@_Type'] ?? '')
+      .split('/')
+      .at(-1)!
+    if (!parts.has(kind) || String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external') continue
+    const target = String(rel['@_Target'] ?? '').trim()
+    if (!target) continue
+    const path = resolveTarget(docPath, target)
+    if (path) parts.set(kind, path)
   }
   const styleFacts = paragraphStyleFacts(await zip.file(parts.get('styles')!)?.async('string'))
   const out = new TextSink(opts.maxChars ?? Infinity)
@@ -66,30 +58,6 @@ export async function docxToText(bytes: Uint8Array, opts: DocxTextOptions = {}):
     }
   }
   return out.lines.join('\n')
-}
-
-async function mainDocumentPath(zip: JSZip): Promise<string | null> {
-  const conventional = zip.file('word/document.xml') ? 'word/document.xml' : null
-  const rels = await zip.file('_rels/.rels')?.async('string')
-  if (!rels) return conventional
-  const parser = new XMLParser({ ignoreAttributes: false, removeNSPrefix: true })
-  const relationships = parser.parse(rels).Relationships?.Relationship ?? []
-  for (const rel of Array.isArray(relationships) ? relationships : [relationships]) {
-    if (
-      !String(rel['@_Type'] ?? '').endsWith('/officeDocument') ||
-      String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external'
-    )
-      continue
-    const target = String(rel['@_Target'] ?? '').trim()
-    if (!target) continue
-    // OPC targets are percent-encoded; the zip entry name is the decoded path.
-    const resolved = resolveTarget('', target)
-    if (resolved && zip.file(resolved)) return resolved
-    // resolveTarget rejects malformed escapes (a literal `%`); keep the raw lookup for those.
-    const path = target.replace(/^\//, '')
-    if (zip.file(path)) return path
-  }
-  return conventional
 }
 
 interface StyleFacts {

@@ -1,11 +1,11 @@
 import JSZip from 'jszip'
 import { expect, it } from 'vitest'
 import { docxToText } from '../src/docx'
-it('follows namespace-qualified root relationships with XML attribute quoting', async () => {
+it.each(['', 'r:'])('resolves Word relationship attributes with prefix "%s"', async (prefix) => {
   const zip = new JSZip()
   zip.file(
     '_rels/.rels',
-    "<r:Relationships xmlns:r='http://schemas.openxmlformats.org/package/2006/relationships'><r:Relationship Id='main' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument' Target='parts/main&amp;body.xml'/></r:Relationships>",
+    `<r:Relationships xmlns:r='http://schemas.openxmlformats.org/package/2006/relationships'><r:Relationship ${prefix}Id='main' ${prefix}Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument' ${prefix}Target='parts/main&amp;body.xml'/></r:Relationships>`,
   )
   zip.file(
     'parts/main&body.xml',

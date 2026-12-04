@@ -2,8 +2,15 @@ import JSZip from 'jszip'
 import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { assertZipInflatesWithinLimits, assertZipWithinLimits } from '@genoffice/docx-engine'
-import { resolveTarget } from './opc'
-import { XMLParser } from 'fast-xml-parser'
+import {
+  asArray,
+  mainPartPath,
+  manifestParser as parser,
+  readRelationships,
+  relationshipId,
+  resolveTarget,
+  zipText,
+} from './opc'
 import {
   builtinDateFormat,
   classifyFormatCode,
@@ -11,36 +18,6 @@ import {
   type DateFormatParts,
 } from './xlsx-dates'
 import { decodeXlsxEscapes } from '@genoffice/xlsx-gateway/gateway/xlsx-escapes'
-
-function stripNamespacePrefix(name: string): string {
-  const separator = name.indexOf(':')
-  return separator < 0 ? name : name.slice(separator + 1)
-}
-
-// Text fidelity: no trim (xml:space="preserve" runs carry the spaces between words),
-// no numeric coercion of tag values (otherwise <t>02139</t> becomes a number and loses characters)
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: '@_',
-  trimValues: false,
-  parseTagValue: false,
-  removeNSPrefix: false,
-  transformTagName: stripNamespacePrefix,
-  // trimValues also governs attributes. Preserve worksheet names, but trim relationship
-  // IDs, targets and cell references: an untrimmed Target builds the wrong zip path,
-  // which silently drops the whole sheet.
-  attributeValueProcessor: (name, value) => (name === 'name' ? value : value.trim()),
-})
-
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined || value === null) return []
-  return Array.isArray(value) ? value : [value]
-}
-
-function relationshipId(node: Record<string, unknown>): string {
-  const qualified = Object.entries(node).find(([key]) => /^@_[^:]+:id$/.test(key))
-  return String(qualified?.[1] ?? node['@_id'] ?? '')
-}
 
 /** unwrap a fast-xml-parser text node (plain value, or { '#text': ... } when it carried attributes) */
 function textOf(node: unknown): string {
@@ -200,11 +177,6 @@ function cellText(
   return value
 }
 
-async function zipText(zip: JSZip, path: string): Promise<string | undefined> {
-  const file = zip.file(path)
-  return file ? file.async('text') : undefined
-}
-
 interface ZipPrefix {
   text: string
   truncated: boolean
@@ -273,18 +245,27 @@ const MAX_EMPTY_RUN = 8
 /// Empty slots carry no text: trailing ones are dropped and long inner runs
 /// collapse to a count, so a lone far-right cell (XFD) costs bytes, not ~49 KB
 /// of separators per row (measured 18 KB -> 94 MB before).
-function joinRowCells(cells: readonly string[]): string {
+function joinRowCells(slots: readonly string[][]): string {
   const out: string[] = []
   let run = 0
-  for (const cell of cells) {
-    if (cell === '') {
-      run += 1
-      continue
+  let nextColumn = 0
+  // Numeric array keys are in column order, even if the XML wasn't.
+  for (const key of Object.keys(slots)) {
+    const column = Number(key)
+    run += column - nextColumn
+    nextColumn = column + 1
+    const values = slots[column]!
+    for (let j = values.length - 1; j >= 0; j--) {
+      const value = values[j]!
+      if (!value) {
+        run++
+        continue
+      }
+      if (run > MAX_EMPTY_RUN) out.push(`(${run} empty)`)
+      else for (; run > 0; run--) out.push('')
+      run = 0
+      out.push(value)
     }
-    if (run > MAX_EMPTY_RUN) out.push(`(${run} empty)`)
-    else for (; run > 0; run -= 1) out.push('')
-    run = 0
-    out.push(cell)
   }
   return out.join(' | ')
 }
@@ -330,24 +311,7 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
   await assertZipInflatesWithinLimits(bytes)
   const zip = await JSZip.loadAsync(bytes)
   assertZipWithinLimits(zip)
-  let workbookPath = 'xl/workbook.xml'
-  const packageRels = await zipText(zip, '_rels/.rels')
-  if (packageRels) {
-    const root = parser.parse(packageRels)
-    for (const rel of asArray(root.Relationships?.Relationship) as Record<string, string>[]) {
-      if (
-        !String(rel['@_Type'] ?? '').endsWith('/officeDocument') ||
-        String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external'
-      )
-        continue
-      const target = String(rel['@_Target'] ?? '')
-      const resolved = target ? resolveTarget('', target) : ''
-      if (resolved) {
-        workbookPath = resolved
-        break
-      }
-    }
-  }
+  const workbookPath = await mainPartPath(zip, 'xl/workbook.xml')
   const workbookXml = await zipText(zip, workbookPath)
   if (!workbookXml) throw new Error(`Invalid xlsx: missing ${workbookPath}`)
 
@@ -357,23 +321,20 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
   const date1904 = isDate1904(workbook)
 
   const workbookRelsPath = workbookPath.replace(/([^/]+)$/, '_rels/$1.rels')
-  const relsXml = await zipText(zip, workbookRelsPath)
+  const relationships = await readRelationships(zip, workbookPath)
   const relTargets = new Map<string, string>()
   let stylesPath = resolveTarget(workbookPath, 'styles.xml')
   let sharedStringsPath = resolveTarget(workbookPath, 'sharedStrings.xml')
-  if (relsXml) {
-    const rels = parser.parse(relsXml) as Record<string, any>
-    for (const rel of asArray(rels.Relationships?.Relationship) as Array<Record<string, unknown>>) {
-      if (String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external') continue
-      const id = String(rel['@_Id'] ?? '')
-      const target = String(rel['@_Target'] ?? '')
-      const resolved = target.trim() === '' ? '' : resolveTarget(workbookPath, target)
-      if (id !== '' && resolved !== '') relTargets.set(id, resolved)
-      if (resolved && String(rel['@_TargetMode'] ?? '').toLowerCase() !== 'external') {
-        const type = String(rel['@_Type'] ?? '')
-        if (type.endsWith('/styles')) stylesPath = resolved
-        if (type.endsWith('/sharedStrings')) sharedStringsPath = resolved
-      }
+  for (const rel of relationships ?? []) {
+    if (String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external') continue
+    const id = String(rel['@_Id'] ?? '')
+    const target = String(rel['@_Target'] ?? '')
+    const resolved = target.trim() === '' ? '' : resolveTarget(workbookPath, target)
+    if (id !== '' && resolved !== '') relTargets.set(id, resolved)
+    if (resolved) {
+      const type = String(rel['@_Type'] ?? '')
+      if (type.endsWith('/styles')) stylesPath = resolved
+      if (type.endsWith('/sharedStrings')) sharedStringsPath = resolved
     }
   }
 
@@ -428,13 +389,7 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
         else slot.push(text)
         if (text.trim()) hasData = true
       }
-      const cells: string[] = []
-      for (let i = 0; i < slots.length; i++) {
-        const slot = slots[i]
-        if (!slot) cells.push('')
-        else for (let j = slot.length - 1; j >= 0; j--) cells.push(slot[j])
-      }
-      const line = joinRowCells(cells)
+      const line = joinRowCells(slots)
       lines.push(line)
       sheetChars += line.length + 1
       if (used + sheetChars >= maxChars) break
@@ -454,7 +409,7 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
   }
   if (sheets.length > 0 && sections.length === 0) {
     throw new Error(
-      relsXml === undefined
+      relationships === undefined
         ? `Invalid xlsx: ${workbookRelsPath} is missing, so none of the ` +
             `${sheets.length} declared sheet${sheets.length === 1 ? '' : 's'} can be resolved`
         : `Invalid xlsx: no sheet relationship in ${workbookRelsPath} resolves to a ` +
@@ -482,13 +437,10 @@ async function countDrawingPictures(
   sheetPath: string,
   drawing: Record<string, unknown>,
 ): Promise<number> {
-  const relsPath = sheetPath.replace(/([^/]+)$/, '_rels/$1.rels')
-  const relsXml = await zipText(zip, relsPath)
-  if (!relsXml) return 0
-  const rels = parser.parse(relsXml) as Record<string, any>
   const wanted = relationshipId(drawing)
-  for (const rel of asArray(rels.Relationships?.Relationship) as Array<Record<string, unknown>>) {
-    if (String(rel['@_Id'] ?? '') !== wanted) continue
+  for (const rel of (await readRelationships(zip, sheetPath)) ?? []) {
+    if (rel['@_Id'] !== wanted || String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external')
+      continue
     const drawingXml = await zipText(zip, resolveTarget(sheetPath, String(rel['@_Target'] ?? '')))
     return drawingXml ? countElements(parser.parse(drawingXml), 'pic') : 0
   }
