@@ -1,15 +1,12 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>()
+  return { ...fs, rmSync: vi.fn(fs.rmSync) }
+})
 import {
   bundledSkillFrom,
   installSkill,
@@ -155,7 +152,6 @@ describe('integrations IPC legacy cleanup with real agent-skills helpers (R1-09)
     const initialLedger: SkillLedger = {}
     const sharedPath = installSkill(join(fakeHome, '.agents', 'skills'), b, initialLedger)
     const codexPath = installSkill(join(fakeHome, '.codex', 'skills'), b, initialLedger)
-    const cursorDir = join(fakeHome, '.cursor', 'skills', 'genoffice')
     const cursorPath = installSkill(join(fakeHome, '.cursor', 'skills'), b, initialLedger)
     const copilotPath = installSkill(join(fakeHome, '.copilot', 'skills'), b, initialLedger)
     writeFileSync(copilotPath, 'custom copilot skill\n')
@@ -163,7 +159,16 @@ describe('integrations IPC legacy cleanup with real agent-skills helpers (R1-09)
     const settingsFile = join(dir, 'app-settings.json')
     writeFileSync(settingsFile, JSON.stringify({ [LEDGER_KEY]: initialLedger }, null, 2))
 
-    chmodSync(cursorDir, 0o500)
+    // Simulate a single denied removal, even when CI runs as root or on NTFS.
+
+    const originalRemove = vi.mocked(rmSync).getMockImplementation()!
+
+    vi.mocked(rmSync).mockImplementation((path, options) => {
+      if (path === cursorPath)
+        throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+
+      originalRemove(path, options)
+    })
     try {
       const res = invoke<LegacySweepResult>(INTEGRATIONS_CHANNELS.sweepLegacySkillCopies)
       expect(res.removed.map((c) => c.agent)).toEqual(['codex'])
@@ -178,7 +183,7 @@ describe('integrations IPC legacy cleanup with real agent-skills helpers (R1-09)
       const savedLedger = saved[LEDGER_KEY]!
       expect(Object.keys(savedLedger).sort()).toEqual([copilotPath, cursorPath, sharedPath].sort())
     } finally {
-      chmodSync(cursorDir, 0o700)
+      vi.mocked(rmSync).mockImplementation(originalRemove)
     }
   })
 })

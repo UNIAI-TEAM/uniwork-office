@@ -12,7 +12,6 @@ import { createPdfSkill } from '../src/renderer/ai/pdf-skill'
 import type { PdfAiDeps } from '../src/renderer/ai/tools'
 
 const FILE_LEVEL = [
-  'insert_blank_page',
   'set_page_size',
   'crop_pages',
   'replace_pages',
@@ -63,6 +62,7 @@ describe('the web PDF frame is UniWork-bound for the AI', () => {
     const skill = createPdfSkill(makeDeps(WEB_EDITABLE))
     const names = skill.tools.map((t) => t.name)
     for (const n of FILE_LEVEL) expect(names).not.toContain(n)
+    expect(names).toContain('insert_blank_page')
     expect(names).toContain('apply_ops')
     expect(skill.systemPrompt).toContain('file-level page tools are unavailable')
   })
@@ -70,7 +70,7 @@ describe('the web PDF frame is UniWork-bound for the AI', () => {
   it('refuses a forced file-level call with the bound wording', async () => {
     installWebCaps()
     const skill = createPdfSkill(makeDeps(WEB_EDITABLE))
-    for (const name of ['insert_blank_page', 'split_pdf', 'create_document']) {
+    for (const name of ['set_page_size', 'split_pdf', 'create_document']) {
       const r = await skill.executeTool({ id: 't1', name, input: {} })
       expect(r.isError).toBe(true)
       expect(r.mutated).toBeFalsy()

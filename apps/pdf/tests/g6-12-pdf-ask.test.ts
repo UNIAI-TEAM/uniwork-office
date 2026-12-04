@@ -1,13 +1,14 @@
 // G6-12 (UNI-1366) C-ASK for pdf: ask_clarification (same input schema as html),
 // the questionnaire card, the panel-side hook that blocks the run until the user
 // answers, and the pdf i18n keys.
+import { createI18n } from '@genoffice/i18n'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { AGENT_TOOLS as HTML_TOOLS } from '../../html/src/renderer/ai/tools'
 import { READ_ONLY_TOOLS, createPdfSkill } from '../src/renderer/ai/pdf-skill'
 import { AGENT_TOOLS, executePdfTool, type PdfAiDeps } from '../src/renderer/ai/tools'
-import { ClarifyCard } from '../src/renderer/ai/ClarifyCard'
+import { ClarifyCard } from '@genoffice/ui'
 import { useClarify } from '../src/renderer/ai/use-clarify'
 import { strings } from '../src/renderer/i18n/strings'
 
@@ -136,12 +137,21 @@ afterEach(() => {
   host = null
 })
 
+const translateClarify = createI18n(strings).bind(null, 'zh')
+
 describe('ClarifyCard', () => {
   const MULTI = [{ id: 'f', label: 'Which parts?', options: ['Intro', 'Totals'], multi: true }]
 
   it('submits the picked option and the free-text "other" as "question: answer"', () => {
     const onSubmit = vi.fn()
-    const el = mount(createElement(ClarifyCard, { questions: MULTI, onSubmit, onSkip: () => {} }))
+    const el = mount(
+      createElement(ClarifyCard, {
+        t: translateClarify,
+        questions: MULTI,
+        onSubmit,
+        onSkip: () => {},
+      }),
+    )
     const opts = el.querySelectorAll<HTMLButtonElement>('button.ai-clarify-opt')
     act(() => opts[1]!.click())
     const other = el.querySelector<HTMLInputElement>('input.ai-clarify-other')!
@@ -158,7 +168,14 @@ describe('ClarifyCard', () => {
 
   it('has a skip button and offers "decide for me" after the options', () => {
     const onSkip = vi.fn()
-    const el = mount(createElement(ClarifyCard, { questions: MULTI, onSubmit: vi.fn(), onSkip }))
+    const el = mount(
+      createElement(ClarifyCard, {
+        t: translateClarify,
+        questions: MULTI,
+        onSubmit: vi.fn(),
+        onSkip,
+      }),
+    )
     expect(el.querySelectorAll('button.ai-clarify-opt')).toHaveLength(3)
     act(() => el.querySelector<HTMLButtonElement>('button.ai-clarify-skip')!.click())
     expect(onSkip).toHaveBeenCalledOnce()

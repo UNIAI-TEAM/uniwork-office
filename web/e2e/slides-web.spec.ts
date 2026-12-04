@@ -188,7 +188,7 @@ test.describe('slides web module', () => {
     // export: a zip of PNGs and an image-per-page PDF, both browser downloads
     const [images] = await Promise.all([
       page.waitForEvent('download'),
-      fileMenu(frame, /^Export as Images/),
+      fileMenu(frame, /^Export as PNG$/),
     ])
     expect(images.suggestedFilename()).toMatch(/\.zip$/)
     const imageZip = await JSZip.loadAsync(readFileSync((await images.path())!))

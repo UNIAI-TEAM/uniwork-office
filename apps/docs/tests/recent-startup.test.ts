@@ -28,6 +28,7 @@ function fixture() {
     isDev: false,
     docsMenuAccelerator: () => undefined,
     readJson: () => paths,
+    configuredExcludedFolders: () => [],
     RECENT_PATH: () => '/synthetic/recent.json',
     existsSync,
     basename,
@@ -39,7 +40,7 @@ function fixture() {
     windowMenuTemplate: () => ({}),
     checkUpdatesMenuItem: () => ({}),
     aboutMenuItem: () => ({}),
-    app: { name: 'Synthetic' },
+    app: { name: 'Synthetic', getPath: () => '/synthetic' },
 
     extraFileMenuItems: [],
     shellHooks: null,
@@ -58,6 +59,10 @@ function fixture() {
       }).outputText,
       context,
     )
+  const reader = source.statements.find(
+    (n) => ts.isFunctionDeclaration(n) && n.name?.text === 'readRecentFiles',
+  )!
+  execute(reader.getText(source).replace(/^export /, ''))
   return { paths, existsSync, installMenu, execute, recent: () => recentHandler!() }
 }
 

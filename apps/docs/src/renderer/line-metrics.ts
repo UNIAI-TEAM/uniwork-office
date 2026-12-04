@@ -767,6 +767,9 @@ export function symbolFallbackKind(
   if (EMOJI_PRESENTATION_RE.test(ch)) return 'emoji'
   const pictograph = PICTOGRAPH_RE.test(ch)
   if (pictograph && nextCp === 0xfe0f) return 'emoji'
+  // Word uses the text star from Segoe UI Symbol unless emoji presentation
+  // is explicitly requested. Unicode's pictographic property alone is broader.
+  if (cp === 0x2605 || cp === 0x2606) return 'segoe'
   // ballot boxes: Segoe UI Symbol with or without a declared face (probe 2026-11-07)
   if (cp >= 0x2610 && cp <= 0x2612) return 'segoe'
   // WGL4 glyphs (suits, smileys, gender signs, arrows) are the text face's own

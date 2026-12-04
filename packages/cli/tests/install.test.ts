@@ -1,5 +1,6 @@
 import {
-  chmodSync,
+  accessSync,
+  constants,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -8,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   CLI_COMMAND,
   defaultCandidateDirs,
@@ -18,6 +19,21 @@ import {
   pathHint,
 } from '../src/install'
 import { tempDir } from './helpers'
+
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>()
+  return { ...fs, accessSync: vi.fn(fs.accessSync) }
+})
+
+async function denyDirectoryWrites(dir: string) {
+  const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+  return vi.mocked(accessSync).mockImplementation((path, mode) => {
+    if (path === dir && mode === constants.W_OK) {
+      throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+    }
+    return fs.accessSync(path, mode)
+  })
+}
 
 describe('installCliLink', () => {
   it('links into the first writable directory and is idempotent', () => {
@@ -41,7 +57,7 @@ describe('installCliLink', () => {
     })
   })
 
-  it('replaces our stale symlink but never a real file or a foreign symlink, and reports unwritable dirs with a manual command', () => {
+  it('replaces our stale symlink but never a real file or a foreign symlink, and reports unwritable dirs with a manual command', async () => {
     const dir = tempDir()
     const bin = join(dir, 'bin')
     mkdirSync(bin)
@@ -96,14 +112,15 @@ describe('installCliLink', () => {
 
     const locked = join(dir, 'locked')
     mkdirSync(locked)
-    chmodSync(locked, 0o555)
-    const r = installCliLink({ launcher, platform: 'linux', candidateDirs: [locked] })
-    const seen = inspectCliLink({ launcher, platform: 'linux', candidateDirs: [locked] })
-    chmodSync(locked, 0o755)
-    if (process.getuid?.() !== 0) {
+    const access = await denyDirectoryWrites(locked)
+    try {
+      const r = installCliLink({ launcher, platform: 'linux', candidateDirs: [locked] })
+      const seen = inspectCliLink({ launcher, platform: 'linux', candidateDirs: [locked] })
       expect(r.status).toBe('unwritable')
       expect(r.manual).toContain(launcher)
       expect(seen.status).toBe('unwritable')
+    } finally {
+      access.mockReset()
     }
   })
 
@@ -230,19 +247,18 @@ describe('installCliLink', () => {
 
   it.skipIf(process.platform === 'win32')(
     'installs into the user bin when a POSIX shared directory is unwritable',
-    () => {
+    async () => {
       const home = tempDir()
       const launcher = join(home, 'app', 'genoffice')
       mkdirSync(join(home, 'app'))
       writeFileSync(launcher, '#!/bin/sh\n')
       const locked = join(home, 'locked')
       mkdirSync(locked)
-      chmodSync(locked, 0o555)
+      const access = await denyDirectoryWrites(locked)
       const userBin = join(home, '.local', 'bin')
       const env = { HOME: home, PATH: '/usr/bin:/bin' }
       const dirs = [locked, userBin]
       try {
-        if (process.getuid?.() === 0) return
         expect(inspectCliLink({ launcher, platform: 'linux', candidateDirs: dirs, env })).toEqual({
           status: 'missing',
           location: join(userBin, CLI_COMMAND),
@@ -271,7 +287,7 @@ describe('installCliLink', () => {
         })
         expect(existsSync(absent)).toBe(false)
       } finally {
-        chmodSync(locked, 0o755)
+        access.mockReset()
       }
     },
   )

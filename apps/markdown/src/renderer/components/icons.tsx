@@ -189,15 +189,6 @@ export function IconInlineCode(props: IconProps) {
   )
 }
 
-export function IconQuoteMark(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M3 4.5v7" />
-      <path d="M6.4 5h6.8M6.4 8h6.8M6.4 11h4.4" />
-    </Svg>
-  )
-}
-
 /** cloud with an up arrow: the image host (pasted pictures upload here first) */
 export function IconCloudUpload(props: IconProps) {
   return (

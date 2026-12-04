@@ -162,6 +162,7 @@ export function collectSeamRects(
 export function selectionHighlightOverlay(): Plugin {
   return new Plugin({
     view(view: EditorView) {
+      const document = view.dom.ownerDocument
       const layer = document.createElement('div')
       layer.className = 'go-selection-seams'
       document.body.appendChild(layer)

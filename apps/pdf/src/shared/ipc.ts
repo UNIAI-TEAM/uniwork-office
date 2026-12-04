@@ -192,6 +192,7 @@ export interface SystemCertificateInfo {
   expired: boolean
 }
 
+/** Why part of a store could not be read, so the UI can say what to do about it. */
 export type SystemStoreIssue = 'nss-tools-missing' | 'store-locked' | 'platform-unsupported'
 
 export interface ListSystemCertificatesResult {

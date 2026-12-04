@@ -755,6 +755,18 @@ describe('S18 row menu', () => {
     // jsdom has no layout: pretend the "…" button sits at `top` in a 640px window and the popup is 80x160
     const layout = (top: number) => {
       window.innerHeight = 640
+      vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(640)
+      vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(900)
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.classList.contains('uw-row-menu-list') ? 80 : 0
+      })
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.classList.contains('uw-row-menu-list') ? 160 : 0
+      })
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: HTMLElement,
       ) {

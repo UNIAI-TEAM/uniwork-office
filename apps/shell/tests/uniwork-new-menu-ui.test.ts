@@ -86,7 +86,7 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
   let host: HTMLDivElement
   let root: Root
   let api: Record<string, ReturnType<typeof vi.fn>>
-  let openWeb: ReturnType<typeof vi.fn>
+  let openNote: ReturnType<typeof vi.fn>
   let onOpenDocument: ReturnType<typeof vi.fn>
   let workspaces: UniworkWorkspaceRef[]
   let rootItems: DocumentsHomeDoc[]
@@ -236,11 +236,11 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       onUniworkDocRenamed: vi.fn(() => () => {}),
       onUniworkUploadProgress: vi.fn(() => () => {}),
     }
-    openWeb = vi.fn(async () => true)
+    openNote = vi.fn(async () => true)
     onOpenDocument = vi.fn()
     ;(window as unknown as { aiOffice: unknown; home: unknown }).aiOffice = api
     ;(window as unknown as { aiOffice: unknown; home: unknown }).home = api
-    ;(window as unknown as { uniworkWork: unknown }).uniworkWork = { openWeb }
+    Object.assign(window.aiOffice, { uniworkOpenNote: openNote })
     host = document.createElement('div')
     document.body.appendChild(host)
     root = createRoot(host)
@@ -342,7 +342,7 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       })
       expect(sent).not.toHaveProperty('visibility')
       expect(onOpenDocument).toHaveBeenCalledWith(expect.objectContaining({ id: 'new-file' }))
-      expect(openWeb).not.toHaveBeenCalled()
+      expect(openNote).not.toHaveBeenCalled()
       expect(menu()).toBeNull()
       noDialog()
     })
@@ -367,7 +367,7 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       expect(api.uniworkCreateDocument.mock.calls[0]![0].name).toBe(NAMES_EN.xlsx)
     })
 
-    it('UniNote creates a page with its default name and opens it on the web', async () => {
+    it('UniNote creates a page with its default name and opens it in Office', async () => {
       await mount('vi')
       await openMenu()
       await click(row('page'))
@@ -375,12 +375,7 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       const sent = api.uniworkCreatePage.mock.calls[0]![0]
       expect(sent).toEqual({ workspaceId: 'ws-1', folderId: 'f-mine', name: NAMES_VI.page })
       expect(api.uniworkCreateDocument).not.toHaveBeenCalled()
-      expect(openWeb).toHaveBeenCalledWith({
-        kind: 'document',
-        orgSlug: 'acme',
-        wsSlug: 'uniwork',
-        id: 'new-page',
-      })
+      expect(openNote).toHaveBeenCalledWith('ws-1', 'new-page')
       expect(onOpenDocument).not.toHaveBeenCalled()
       noDialog()
     })
@@ -550,7 +545,7 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       for (const kind of ['md', 'txt', 'html', 'pdf']) expect(row(kind)).not.toBeNull()
     })
 
-    it('a UniNote pill creates the page at once and opens it on the web', async () => {
+    it('a UniNote pill creates the page at once and opens it in Office', async () => {
       await mount('vi')
       await click(host.querySelector('.dh-quick-pill[data-quick-format="page"]'))
       expect(api.uniworkCreatePage).toHaveBeenCalledWith({
@@ -558,7 +553,7 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
         folderId: 'f-mine',
         name: NAMES_VI.page,
       })
-      expect(openWeb).toHaveBeenCalledTimes(1)
+      expect(openNote).toHaveBeenCalledTimes(1)
       noDialog()
     })
 

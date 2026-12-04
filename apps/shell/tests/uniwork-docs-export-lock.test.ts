@@ -202,7 +202,7 @@ vi.mock('../../sheets/src/main/xlsx-sidecar-client', () => ({
 }))
 
 import { docsFileRenamed, registerDocsIpc } from '../../docs/src/main/docs-main'
-import { createSheetsView } from '../../sheets/src/main/sheets-main'
+import { createSheetsView, queueWorkbookForView } from '../../sheets/src/main/sheets-main'
 import { IPC_CHANNELS as SHEETS_CHANNELS } from '../../sheets/src/shared/ipc-channels'
 import { createBlankPptx } from '@genoffice/pptx-engine'
 import { registerSlidesIpc } from '../../slides/src/main/slides-main'
@@ -482,7 +482,8 @@ describe('every export / Save As / print entry point refuses a locked source', (
     writeFileSync(file, 'PK\u0003\u0004')
     createSheetsView({ includeAiHandlers: false })
     const wc = env.state.lastWc!
-    await invoke(SHEETS_CHANNELS.reopenWorkbook, wc, file)
+    queueWorkbookForView(wc as never, file)
+    await invoke(SHEETS_CHANNELS.selectWorkbook, wc)
     setSheetsPolicy({
       isBound: () => true,
       isReadOnly: () => true,

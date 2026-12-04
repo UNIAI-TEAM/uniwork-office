@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { HIGHLIGHTER_ALPHA, isPenKind, type InkPenKind, type InkTool } from '../ink'
-import { colorsFor, newInkPreset, widthsFor, type InkPreset } from '../ink-presets'
+import { newInkPreset } from '../ink-presets'
+import { colorsFor, widthsFor, type InkPreset } from '@genoffice/ui/ink-presets'
 import { useI18n } from '../i18n/locale'
 import { BIG, Group, RbCaret, closeSiblingPanels, type RibbonPanelKey } from './ribbon-shared'
 import {

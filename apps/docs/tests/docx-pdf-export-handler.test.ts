@@ -6,6 +6,7 @@
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { rememberUserFiles } from '@genoffice/electron-utils'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -109,6 +110,7 @@ function call<T = { ok: boolean }>(name: string, wc: FakeWc, ...args: unknown[])
 function openBoundDoc(wc: FakeWc): string {
   const path = join(dir, 'report.docx')
   writeFileSync(path, 'docx-bytes')
+  rememberUserFiles(wc, [path])
   authorizeMcpDocWrite(wc.id, path)
   bound.add(path)
   return path

@@ -195,7 +195,7 @@ describe('each open chokepoint refuses before its first file read', () => {
       /ipcMain\.handle\('docs:open', async \(event\) => \{[\s\S]*?loadDocx\(result\.filePaths\[0\], event\.sender\.id\)/,
     )
     expect(source).toMatch(
-      /ipcMain\.handle\('docs:open-path', \(event, filePath: string\) => loadDocx\(filePath, event\.sender\.id\)\)/,
+      /ipcMain\.handle\('docs:open-path', \(event, filePath: string\) => \{[^}]*?viewHasFile\(event\.sender, filePath\)[^}]*?return loadDocx\(filePath, event\.sender\.id\)/,
     )
   })
 

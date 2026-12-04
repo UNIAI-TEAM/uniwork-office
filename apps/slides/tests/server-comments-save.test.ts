@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
-import { harness, invoke } from './helpers/slides-ipc-harness'
+import { grantFixture, harness, invoke } from './helpers/slides-ipc-harness'
 import { anchorUpdatesAfterSave, pptxAnchorFor } from '../src/renderer/server-comments'
 
 vi.mock('electron', async () => (await import('./helpers/slides-ipc-harness')).electronModule)
@@ -112,6 +112,7 @@ type Slides = Array<{ partPath?: string; sldId?: string }>
 describe('Save of a bound deck with server comments', () => {
   it('reorder then Save: the file comments stay byte-identical and anchors follow slide_id', async () => {
     // a deck that already carries a comment of its own (written while it was a local file)
+    grantFixture(1, DECK())
     expect(await invoke(1, 'slides:open-path', DECK(), FIT)).toBeTruthy()
     expect(
       await invoke(1, 'slides:add-comment', { slideIndex: 1, text: 'comment in the file' }),
@@ -125,6 +126,7 @@ describe('Save of a bound deck with server comments', () => {
       isBound: (p: string) => p === DECK(),
       isReadOnly: () => false,
     })
+    grantFixture(2, DECK())
     expect(await invoke(2, 'slides:open-path', DECK(), FIT)).toBeTruthy()
     const before = (await invoke(2, 'slides:get-render-slides')) as Slides
     const threads = [1, 2].map((i) => ({

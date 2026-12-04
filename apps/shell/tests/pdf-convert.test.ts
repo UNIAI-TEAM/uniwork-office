@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { LANGS } from '@genoffice/i18n'
 import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { convertPdfToDocx, PdfLoadError } from '../../../packages/pdf2docx/src'
@@ -1502,7 +1503,7 @@ describe('PDF convert progress + cancel IPC wiring', () => {
     const localeHeaders = [...tableSlice.matchAll(/\n {2}(?:'([^']+)'|(\w+)): \{/g)].map(
       (m) => m[1] ?? m[2]!,
     )
-    expect(localeHeaders.length).toBe(21)
+    expect([...localeHeaders].sort()).toEqual([...LANGS].sort())
 
     const crashedByLocale = new Map<string, string>()
     for (let i = 0; i < localeHeaders.length; i++) {

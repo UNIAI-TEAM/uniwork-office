@@ -272,7 +272,7 @@ export const hu = {
   appSplitPaneLabel: 'Ablaktábla felosztása (csak olvasható előnézet, önállóan görgethető)',
   appRemoveSplit: 'Felosztás megszüntetése',
   appExitReadMode: 'Kilépés az olvasómódból (Esc)',
-  appExitReadModeName: 'Kilépés az olvasási módból',
+  appExitReadModeName: 'Kilépés az olvasómódból',
   appExpandAiPanel: 'Az AI-szerkesztőpanel kibontása',
   appAiRail: 'AI',
   appPageOf: 'Oldal: {current}/{total}',

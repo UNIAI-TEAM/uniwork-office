@@ -8,6 +8,8 @@
  * end of its own paragraph so the field keeps its code and first result line.
  */
 
+import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
+
 interface Edit {
   start: number
   end: number
@@ -21,60 +23,12 @@ interface Token {
   selfClosing?: boolean
 }
 
-function opaqueEnd(xml: string, start: number): number | null {
-  if (xml.startsWith('<!--', start)) {
-    const at = xml.indexOf('-->', start + 4)
-    return at === -1 ? xml.length : at + 3
-  }
-  if (xml.startsWith('<![CDATA[', start)) {
-    const at = xml.indexOf(']]>', start + 9)
-    return at === -1 ? xml.length : at + 3
-  }
-  if (xml.startsWith('<?', start)) {
-    const at = xml.indexOf('?>', start + 2)
-    return at === -1 ? xml.length : at + 2
-  }
-  if (!xml.startsWith('<!', start)) return null
-  let quote = ''
-  let subsetDepth = 0
-  for (let index = start + 2; index < xml.length; index += 1) {
-    const character = xml[index]
-    if (quote) {
-      if (character === quote) quote = ''
-    } else if (character === '"' || character === "'") {
-      quote = character
-    } else if (character === '[') {
-      subsetDepth += 1
-    } else if (character === ']') {
-      subsetDepth = Math.max(0, subsetDepth - 1)
-    } else if (character === '>' && subsetDepth === 0) {
-      return index + 1
-    }
-  }
-  return xml.length
-}
-
-function tagEnd(xml: string, start: number): number {
-  let quote = ''
-  for (let index = start + 1; index < xml.length; index += 1) {
-    const character = xml[index]
-    if (quote) {
-      if (character === quote) quote = ''
-    } else if (character === '"' || character === "'") {
-      quote = character
-    } else if (character === '>') {
-      return index + 1
-    }
-  }
-  return xml.length
-}
-
 function nextTag(xml: string, cursor: number): { start: number; end: number; text: string } | null {
   const start = xml.indexOf('<', cursor)
   if (start === -1) return null
-  const opaque = opaqueEnd(xml, start)
+  const opaque = opaqueMarkupEnd(xml, start)
   if (opaque !== null) return { start, end: opaque, text: '' }
-  const end = tagEnd(xml, start)
+  const end = xmlTagEnd(xml, start)
   return { start, end, text: xml.slice(start, end) }
 }
 

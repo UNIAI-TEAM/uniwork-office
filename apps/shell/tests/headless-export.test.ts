@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
@@ -13,9 +14,12 @@ import type { HeadlessExportRequest } from '@genoffice/electron-utils'
  * injected, so no Electron window is ever created here.
  */
 
+// The fake filesystem uses the same native absolute paths the exporter passes to it.
+const file = (path: string) => resolve('headless-fixture', path)
+
 const request = (
   input: string,
-  outPath = '/out/a.pdf',
+  outPath = file('out/a.pdf'),
   targetFormat: HeadlessExportRequest['targetFormat'] = 'pdf',
 ): HeadlessExportRequest => ({
   input,
@@ -49,68 +53,77 @@ function stubExporters(): { exporters: HeadlessExporters; calls: string[] } {
 
 describe('validateHeadlessPaths', () => {
   it('routes a readable input to its module', () => {
-    const result = validateHeadlessPaths(request('/docs/a.docx'), fsWith(['/docs/a.docx', '/out']))
+    const result = validateHeadlessPaths(
+      request(file('docs/a.docx')),
+      fsWith([file('docs/a.docx'), file('out')]),
+    )
     expect(result).toEqual({
       ok: true,
-      input: '/docs/a.docx',
-      outPath: '/out/a.pdf',
+      input: file('docs/a.docx'),
+      outPath: file('out/a.pdf'),
       module: 'docs',
     })
   })
 
   it('rejects a target the input module does not render as bad args (exit 1)', () => {
-    const fs = fsWith(['/docs/a.docx', '/decks/a.pptx', '/out'])
+    const fs = fsWith([file('docs/a.docx'), file('decks/a.pptx'), file('out')])
     expect(
-      validateHeadlessPaths(request('/decks/a.pptx', '/out/a.docx', 'docx'), fs),
+      validateHeadlessPaths(request(file('decks/a.pptx'), file('out/a.docx'), 'docx'), fs),
     ).toMatchObject({ ok: false, code: 1, message: expect.stringContaining('pdf') })
-    expect(validateHeadlessPaths(request('/docs/a.docx', '/out/a.html', 'html'), fs)).toMatchObject(
-      { ok: true, module: 'docs' },
-    )
+    expect(
+      validateHeadlessPaths(request(file('docs/a.docx'), file('out/a.html'), 'html'), fs),
+    ).toMatchObject({ ok: true, module: 'docs' })
   })
 
   it('reports a missing input as an input-file error (exit 2)', () => {
-    expect(validateHeadlessPaths(request('/nope.docx'), fsWith([]))).toEqual({
+    expect(validateHeadlessPaths(request(file('nope.docx')), fsWith([]))).toEqual({
       ok: false,
       code: 2,
-      message: expect.stringContaining('/nope.docx'),
+      message: expect.stringContaining(file('nope.docx')),
     })
   })
 
   it('rejects a directory handed in as the input', () => {
     const result = validateHeadlessPaths(
-      request('/docs/a.docx'),
-      fsWith(['/docs/a.docx', '/out'], false),
+      request(file('docs/a.docx')),
+      fsWith([file('docs/a.docx'), file('out')], false),
     )
     expect(result).toMatchObject({ ok: false, code: 2, message: expect.stringContaining('file') })
   })
 
   it('rejects an extension no module can render', () => {
-    const result = validateHeadlessPaths(request('/docs/a.pdf'), fsWith(['/docs/a.pdf', '/out']))
+    const result = validateHeadlessPaths(
+      request(file('docs/a.pdf')),
+      fsWith([file('docs/a.pdf'), file('out')]),
+    )
     expect(result).toMatchObject({ ok: false, code: 2 })
   })
 
   it('rejects an output path that is the input file, also through a symlink', () => {
     const fs = {
-      ...fsWith(['/docs/a.docx', '/docs', '/link/a.docx', '/link']),
-      realpath: (path: string) => path.replace(/^\/link/, '/docs'),
+      ...fsWith([file('docs/a.docx'), file('docs'), file('link/a.docx'), file('link')]),
+      realpath: (path: string) => path.replace(file('link'), file('docs')),
     }
     expect(
-      validateHeadlessPaths(request('/docs/a.docx', '/docs/a.docx', 'html'), fs),
+      validateHeadlessPaths(request(file('docs/a.docx'), file('docs/a.docx'), 'html'), fs),
     ).toMatchObject({ ok: false, code: 1, message: expect.stringContaining('differ') })
     expect(
-      validateHeadlessPaths(request('/docs/a.docx', '/link/a.docx', 'html'), fs),
+      validateHeadlessPaths(request(file('docs/a.docx'), file('link/a.docx'), 'html'), fs),
     ).toMatchObject({ ok: false, code: 1, message: expect.stringContaining('differ') })
     expect(
-      validateHeadlessPaths(request('/docs/a.docx', '/link/b.docx', 'html'), fs),
-    ).toMatchObject({ ok: true, outPath: '/link/b.docx' })
+      validateHeadlessPaths(request(file('docs/a.docx'), file('link/b.docx'), 'html'), fs),
+    ).toMatchObject({ ok: true, outPath: file('link/b.docx') })
   })
 
   it('rejects an output path that is an existing directory (exit 1)', () => {
     const fs = {
-      exists: (path: string) => ['/docs/a.docx', '/out', '/out/a.pdf'].includes(path),
-      isFile: (path: string) => path === '/docs/a.docx',
+      exists: (path: string) =>
+        [file('docs/a.docx'), file('out'), file('out/a.pdf')].includes(path),
+      isFile: (path: string) => path === file('docs/a.docx'),
     }
-    expect(validateHeadlessPaths(request('/docs/a.docx', '/out/a.pdf'), fs)).toMatchObject({
+    expect(
+      validateHeadlessPaths(request(file('docs/a.docx'), file('out/a.pdf')), fs),
+    ).toMatchObject({
       ok: false,
       code: 1,
       message: expect.stringContaining('directory'),
@@ -119,10 +132,14 @@ describe('validateHeadlessPaths', () => {
 
   it('treats a missing output directory as a bad argument (exit 1)', () => {
     const result = validateHeadlessPaths(
-      request('/docs/a.docx', '/gone/a.pdf'),
-      fsWith(['/docs/a.docx']),
+      request(file('docs/a.docx'), file('gone/a.pdf')),
+      fsWith([file('docs/a.docx')]),
     )
-    expect(result).toMatchObject({ ok: false, code: 1, message: expect.stringContaining('/gone') })
+    expect(result).toMatchObject({
+      ok: false,
+      code: 1,
+      message: expect.stringContaining(file('gone')),
+    })
   })
 })
 
@@ -130,23 +147,27 @@ describe('runHeadlessExport', () => {
   it('calls the module that owns the extension and reports success', async () => {
     const { exporters, calls } = stubExporters()
     const outcome = await runHeadlessExport(
-      request('/decks/a.pptx'),
+      request(file('decks/a.pptx')),
       exporters,
-      fsWith(['/decks/a.pptx', '/out', '/out/a.pdf']),
+      fsWith([file('decks/a.pptx'), file('out'), file('out/a.pdf')]),
     )
-    expect(calls).toEqual(['slides:/decks/a.pptx->/out/a.pdf:pdf'])
-    expect(outcome).toEqual({ ok: true, input: '/decks/a.pptx', outPath: '/out/a.pdf' })
+    expect(calls).toEqual([`slides:${file('decks/a.pptx')}->${file('out/a.pdf')}:pdf`])
+    expect(outcome).toEqual({ ok: true, input: file('decks/a.pptx'), outPath: file('out/a.pdf') })
   })
 
   it.each([
-    ['/a.docx', 'docs'],
-    ['/a.xlsx', 'sheets'],
-    ['/a.pptx', 'slides'],
-    ['/a.md', 'markdown'],
-    ['/a.html', 'html'],
+    [file('a.docx'), 'docs'],
+    [file('a.xlsx'), 'sheets'],
+    [file('a.pptx'), 'slides'],
+    [file('a.md'), 'markdown'],
+    [file('a.html'), 'html'],
   ])('routes %s to the %s exporter', async (input, module) => {
     const { exporters, calls } = stubExporters()
-    await runHeadlessExport(request(input), exporters, fsWith([input, '/out', '/out/a.pdf']))
+    await runHeadlessExport(
+      request(input),
+      exporters,
+      fsWith([input, file('out'), file('out/a.pdf')]),
+    )
     expect(calls[0]?.startsWith(`${module}:`)).toBe(true)
   })
 
@@ -154,9 +175,9 @@ describe('runHeadlessExport', () => {
     const { exporters } = stubExporters()
     exporters.docs = vi.fn(() => Promise.reject(new Error('renderer stopped')))
     const outcome = await runHeadlessExport(
-      request('/a.docx'),
+      request(file('a.docx')),
       exporters,
-      fsWith(['/a.docx', '/out']),
+      fsWith([file('a.docx'), file('out')]),
     )
     expect(outcome).toEqual({ ok: false, code: 3, message: 'renderer stopped' })
   })
@@ -164,39 +185,39 @@ describe('runHeadlessExport', () => {
   it('fails when the exporter resolves but wrote nothing', async () => {
     const { exporters } = stubExporters()
     const outcome = await runHeadlessExport(
-      request('/a.docx'),
+      request(file('a.docx')),
       exporters,
-      fsWith(['/a.docx', '/out']),
+      fsWith([file('a.docx'), file('out')]),
     )
     expect(outcome).toMatchObject({
       ok: false,
       code: 3,
-      message: expect.stringContaining('/out/a.pdf'),
+      message: expect.stringContaining(file('out/a.pdf')),
     })
   })
 
   it('fails when the exporter resolves but left a directory at the output path', async () => {
     const { exporters } = stubExporters()
-    const present = ['/a.docx', '/out']
+    const present = [file('a.docx'), file('out')]
     exporters.docs = async () => {
-      present.push('/out/a.pdf')
+      present.push(file('out/a.pdf'))
     }
-    const outcome = await runHeadlessExport(request('/a.docx'), exporters, {
+    const outcome = await runHeadlessExport(request(file('a.docx')), exporters, {
       exists: (path) => present.includes(path),
-      isFile: (path) => path === '/a.docx',
+      isFile: (path) => path === file('a.docx'),
     })
     expect(outcome).toMatchObject({ ok: false, code: 3 })
   })
 
   it('fails when the exporter resolves but the output predates the run', async () => {
     const { exporters } = stubExporters()
-    const fs = fsWith(['/a.docx', '/out', '/out/a.pdf'])
-    const fresh = await runHeadlessExport(request('/a.docx'), exporters, {
+    const fs = fsWith([file('a.docx'), file('out'), file('out/a.pdf')])
+    const fresh = await runHeadlessExport(request(file('a.docx')), exporters, {
       ...fs,
       mtimeMs: () => Date.now(),
     })
     expect(fresh).toMatchObject({ ok: true })
-    const stale = await runHeadlessExport(request('/a.docx'), exporters, {
+    const stale = await runHeadlessExport(request(file('a.docx')), exporters, {
       ...fs,
       mtimeMs: () => Date.now() - 60_000,
     })
@@ -205,7 +226,7 @@ describe('runHeadlessExport', () => {
 
   it('never reaches an exporter when the input is unusable', async () => {
     const { exporters, calls } = stubExporters()
-    const outcome = await runHeadlessExport(request('/gone.docx'), exporters, fsWith([]))
+    const outcome = await runHeadlessExport(request(file('gone.docx')), exporters, fsWith([]))
     expect(calls).toEqual([])
     expect(outcome).toMatchObject({ ok: false, code: 2 })
   })

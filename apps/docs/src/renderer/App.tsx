@@ -564,7 +564,8 @@ import { setPermRegionsEnabled } from './editor/perm-regions'
 import { resolveDarkPage, writeDarkPagePref } from './dark-page-pref'
 import { useDocThemeIsDark, useUiThemeIsDark } from './ui-theme'
 import { type InkAnnotation, type InkTool } from './editor/ink'
-import { loadInkPresets, saveInkPresets, type InkPreset } from './editor/ink-presets'
+import { loadInkPresets, saveInkPresets } from './editor/ink-presets'
+import { type InkPreset } from '@genoffice/ui/ink-presets'
 import { InkOverlay } from './components/InkOverlay'
 import {
   TRACK_IGNORE,

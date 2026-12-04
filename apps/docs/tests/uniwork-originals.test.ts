@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { rememberUserFiles } from '@genoffice/electron-utils'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -113,7 +114,9 @@ describe('the docs originals archive at the UniWork boundary (G5-11 be-2)', () =
     writeFileSync(path, 'bound docx bytes')
     bound.add(path)
 
-    const result = await call('docs:open-path', fakeWc(), path)
+    const view = fakeWc()
+    rememberUserFiles(view, [path])
+    const result = await call('docs:open-path', view, path)
     expect(result).not.toBeNull()
     // the archive is not even created for a bound copy
     expect(existsSync(originalsDir())).toBe(false)
@@ -124,7 +127,9 @@ describe('the docs originals archive at the UniWork boundary (G5-11 be-2)', () =
     const path = join(userData.dir, 'Local.docx')
     writeFileSync(path, 'local docx bytes')
 
-    const result = await call('docs:open-path', fakeWc(), path)
+    const view = fakeWc()
+    rememberUserFiles(view, [path])
+    const result = await call('docs:open-path', view, path)
     expect(result).not.toBeNull()
     expect(existsSync(join(originalsDir(), `${sha256('local docx bytes')}.docx`))).toBe(true)
   })

@@ -1,4 +1,6 @@
 import type { IpcMain } from 'electron'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { createIpcSenderGuard, trustedUrlRules } from '../src/main/ipc-sender-guard'
 
 /**
@@ -8,7 +10,7 @@ import { createIpcSenderGuard, trustedUrlRules } from '../src/main/ipc-sender-gu
  * a rejected promise with IPC_SENDER_REFUSED).
  */
 
-export const SHELL_URL = 'file:///app/out/renderer/index.html'
+export const SHELL_URL = pathToFileURL(resolve('/app/out/renderer/index.html')).href
 export const EDITOR_URL = 'genoffice-app://docs/index.html'
 export const FOREIGN_URL = 'https://evil.example/index.html'
 

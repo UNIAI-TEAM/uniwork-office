@@ -3,6 +3,7 @@ import { withLoadedPdf } from './open-document'
 import { filterPageParity, maySpoolOriginal, printPdf, type PageParity } from './print'
 import { readFileBytes } from './file-bytes'
 import { parsePageRanges } from './view-config'
+import { platform } from './capabilities'
 import type { PrintDuplex, PrinterInfo, PrinterOption } from '../shared/ipc'
 
 /** the escape hatch: hand the job to the OS print dialog instead of printing here */
@@ -41,7 +42,8 @@ export function usePrintJob(input: PrintJobInput) {
   const [printInvalid, setPrintInvalid] = useState(false)
   const [printParity, setPrintParity] = useState<PageParity>('all')
   const [printers, setPrinters] = useState<PrinterInfo[]>([])
-  const [printDevice, setPrintDevice] = useState(IS_MAC ? PRINT_SYSTEM_DIALOG : '')
+  const browserPrint = platform() === 'web'
+  const [printDevice, setPrintDevice] = useState(IS_MAC || browserPrint ? PRINT_SYSTEM_DIALOG : '')
   const [printCopies, setPrintCopies] = useState(1)
   const [printCollate, setPrintCollate] = useState(true)
   const [printDuplex, setPrintDuplex] = useState<PrintDuplex>('simplex')

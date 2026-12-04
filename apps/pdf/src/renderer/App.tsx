@@ -133,7 +133,7 @@ import type { LocalImageEdit } from './ImageEditLayer'
 import { CropDialog, CutoutDialog, cropImagePng } from './ImageDialogs'
 import { cropRect, flipPixels, multiplyAlpha } from './image-bake'
 import type { CropFractions, ImageBakeOp } from './image-bake'
-import { removeBackground, type PixelImage } from './cutout'
+import { removeBackground, type PixelImage } from '@genoffice/ui'
 import {
   clickMarkupTool,
   navKeyAction,
@@ -8956,6 +8956,7 @@ export default function App() {
               <button
                 className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(ribbonTab === 'formDesign')}`}
                 data-tip={collapse.tabTip(ribbonTab === 'formDesign')}
+                aria-keyshortcuts={collapse.tabKeyshortcuts(ribbonTab === 'formDesign')}
                 onClick={() => {
                   collapse.onTabPress(ribbonTab === 'formDesign')
                   setRibbonTab('formDesign')

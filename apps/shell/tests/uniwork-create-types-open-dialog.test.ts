@@ -21,7 +21,7 @@ import { syncStrings } from '../src/renderer/src/i18n/strings-sync'
  * browser carries the UniNote mark (not a file-type tile), offers no "keep
  * offline" (a page cannot be downloaded) and is not listed at all when the
  * dialog is a picker (`onPick`: a page cannot be picked). A page row still
- * opens on the web through openWeb.
+ * opens in Office through openNote.
  */
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -45,7 +45,7 @@ const entry = (id: string, title: string, extra: Partial<UniworkDocSummary> = {}
 let host: HTMLDivElement
 let root: Root
 let api: Record<string, ReturnType<typeof vi.fn>>
-let openWeb: ReturnType<typeof vi.fn>
+let openNote: ReturnType<typeof vi.fn>
 
 function setup(offline: Partial<OfflineLibrarySnapshot> = {}) {
   api = {
@@ -77,8 +77,8 @@ function setup(offline: Partial<OfflineLibrarySnapshot> = {}) {
     onUniworkTreeChanged: vi.fn(() => () => undefined),
   }
   window.aiOffice = api as unknown as HomeApi as Window['aiOffice']
-  openWeb = vi.fn(async () => true)
-  ;(window as unknown as { uniworkWork: unknown }).uniworkWork = { openWeb }
+  openNote = vi.fn(async () => true)
+  Object.assign(window.aiOffice, { uniworkOpenNote: openNote })
   ;(window as unknown as { uniworkSyncCenter: unknown }).uniworkSyncCenter = {
     getSnapshot: vi.fn(async () => ({
       offline: {
@@ -180,7 +180,7 @@ describe('UniNote page rows in the Open dialog folder browser (UNI-1953)', () =>
     expect(document.querySelector('#uwf-hidden')).toBeNull()
   })
 
-  it('CT1-3: outside the picker the page row is listed and opens on the web, never the file flow', async () => {
+  it('CT1-3: outside the picker the page row is listed and opens in Office, never the file flow', async () => {
     setup()
     await mountInFolder()
     expect(rowOf('p1')).toBeDefined()
@@ -188,12 +188,7 @@ describe('UniNote page rows in the Open dialog folder browser (UNI-1953)', () =>
       rowOf('p1')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
     await flush()
-    expect(openWeb).toHaveBeenCalledWith({
-      kind: 'document',
-      orgSlug: 'acme',
-      wsSlug: 'sales',
-      id: 'p1',
-    })
+    expect(openNote).toHaveBeenCalledWith('w1', 'p1')
     expect(api.uniworkOpenDocument).not.toHaveBeenCalled()
   })
 })

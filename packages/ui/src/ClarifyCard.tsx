@@ -1,18 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
-import { useI18n } from '../i18n/locale'
-import type { ClarifyQuestion } from './tools'
 
-/** Questionnaire card shown in the composer slot while ask_clarification waits (copied per app, like slides and html). */
+interface ClarifyQuestion {
+  id: string
+  label: string
+  description?: string
+  options: readonly string[]
+  multi?: boolean
+}
+
+type ClarifyKey =
+  | 'aiClarifyDecide'
+  | 'aiClarifyDecideAnswer'
+  | 'aiClarifyMulti'
+  | 'aiClarifyNext'
+  | 'aiClarifyOther'
+  | 'aiClarifyPrev'
+  | 'aiClarifySelected'
+  | 'aiClarifySkip'
+  | 'aiClarifySubmit'
+  | 'aiClarifyTitle'
+
+/** Questionnaire card shown in the composer slot while ask_clarification waits. */
 export function ClarifyCard({
+  t,
   questions,
   onSubmit,
   onSkip,
 }: {
-  questions: ClarifyQuestion[]
+  t: (key: ClarifyKey, params?: { n: number }) => string
+  questions: readonly ClarifyQuestion[]
   onSubmit: (answers: string, qa: Array<{ q: string; a: string }>) => void
   onSkip: () => void
 }) {
-  const { t } = useI18n()
   const decideAnswer = t('aiClarifyDecideAnswer')
   // Per question: set of selected options + the "Other" free text
   const [picked, setPicked] = useState<Record<string, Set<string>>>({})
@@ -90,7 +109,8 @@ export function ClarifyCard({
     onSubmit(qa.map(({ q, a }) => `${q}: ${a}`).join('\n'), qa)
   }
 
-  const q = questions[qIdx]
+  // The tool validates a non-empty list; navigation clamps qIdx to that list.
+  const q = questions[qIdx]!
   const isLast = qIdx === questions.length - 1
   const selCount = picked[q.id]?.size ?? 0
   const hasAnswer = selCount > 0 || !!other[q.id]?.trim()

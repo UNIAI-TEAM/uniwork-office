@@ -20,7 +20,7 @@ import { isShownEntry } from '../src/renderer/src/uniwork-folders/uniwork-folder
  * web's seven kinds in the web's order (UniNote first, then Văn bản, Bảng tính,
  * Trình chiếu, Tệp Markdown, HTML, PDF). A file kind goes to createDocument
  * with its own format; UniNote is a page create, and a page (created or
- * listed) opens on the web through openWeb, never the file open flow.
+ * listed) opens in Office through openNote, never the file open flow.
  * UNI-1959: a pick creates at once under the web's default name (no name
  * dialog), so the type, the name and the open all happen on the click.
  */
@@ -59,7 +59,7 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
   let host: HTMLDivElement
   let root: Root
   let api: Record<string, ReturnType<typeof vi.fn>>
-  let openWeb: ReturnType<typeof vi.fn>
+  let openNote: ReturnType<typeof vi.fn>
   let onOpenDocument: ReturnType<typeof vi.fn>
   let workspaces: UniworkWorkspaceRef[]
   let rootItems: DocumentsHomeDoc[]
@@ -185,11 +185,11 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
       onUniworkDocRenamed: vi.fn(() => () => {}),
       onUniworkUploadProgress: vi.fn(() => () => {}),
     }
-    openWeb = vi.fn(async () => true)
+    openNote = vi.fn(async () => true)
     onOpenDocument = vi.fn()
     ;(window as unknown as { aiOffice: unknown; home: unknown }).aiOffice = api
     ;(window as unknown as { aiOffice: unknown; home: unknown }).home = api
-    ;(window as unknown as { uniworkWork: unknown }).uniworkWork = { openWeb }
+    Object.assign(window.aiOffice, { uniworkOpenNote: openNote })
     host = document.createElement('div')
     document.body.appendChild(host)
     root = createRoot(host)
@@ -250,7 +250,7 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
     })
     expect(api.uniworkCreatePage).not.toHaveBeenCalled()
     expect(onOpenDocument).toHaveBeenCalledWith(expect.objectContaining({ id: 'new-file' }))
-    expect(openWeb).not.toHaveBeenCalled()
+    expect(openNote).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -272,12 +272,7 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
       name: 'UniNote mới',
     })
     expect(api.uniworkCreateDocument).not.toHaveBeenCalled()
-    expect(openWeb).toHaveBeenCalledWith({
-      kind: 'document',
-      orgSlug: 'acme',
-      wsSlug: 'uniwork',
-      id: 'new-page',
-    })
+    expect(openNote).toHaveBeenCalledWith('ws-1', 'new-page')
     expect(onOpenDocument).not.toHaveBeenCalled()
   })
 
@@ -290,7 +285,7 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
       folderId: 'f-mine',
       name: 'UniNote mới',
     })
-    expect(openWeb).toHaveBeenCalledTimes(1)
+    expect(openNote).toHaveBeenCalledTimes(1)
   })
 
   it('lists a page row (UniNote) next to the files', async () => {
@@ -300,25 +295,20 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
     expect(isShownEntry(rootItems[1]!)).toBe(true)
   })
 
-  it('opening a page row calls openWeb with the document target and never the file open flow', async () => {
+  it('opening a page row calls openNote with the workspace and page IDs and never the file open flow', async () => {
     await mount('vi')
     await click(host.querySelector('[data-doc-id="page-1"] .dh-doc-open'))
-    expect(openWeb).toHaveBeenCalledWith({
-      kind: 'document',
-      orgSlug: 'acme',
-      wsSlug: 'uniwork',
-      id: 'page-1',
-    })
+    expect(openNote).toHaveBeenCalledWith('ws-1', 'page-1')
     expect(onOpenDocument).not.toHaveBeenCalled()
     // a file row still goes through the file flow
     await click(host.querySelector('[data-doc-id="doc-1"] .dh-doc-open'))
     expect(onOpenDocument).toHaveBeenCalledWith(expect.objectContaining({ id: 'doc-1' }))
-    expect(openWeb).toHaveBeenCalledTimes(1)
+    expect(openNote).toHaveBeenCalledTimes(1)
   })
 
   // CT1-4: the page exists, only the opening failed: say so, not the generic failure
-  it('a UniNote created but not opened (openWeb false) says so in its own toast', async () => {
-    openWeb.mockResolvedValue(false)
+  it('a UniNote created but not opened (openNote false) says so in its own toast', async () => {
+    openNote.mockResolvedValue(false)
     await mount('en')
     await pick('page')
     expect(api.uniworkCreatePage).toHaveBeenCalledTimes(1)
@@ -328,7 +318,7 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
   })
 
   it('the same toast reads in Vietnamese', async () => {
-    openWeb.mockResolvedValue(false)
+    openNote.mockResolvedValue(false)
     await mount('vi')
     await pick('page')
     const text = document.body.textContent ?? ''
@@ -373,8 +363,8 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
     expect(api.uniworkRenameDocument).toHaveBeenCalledWith('page-md', 'Ideas')
   })
 
-  it('an openWeb that answers false shows the failure toast', async () => {
-    openWeb.mockResolvedValue(false)
+  it('an openNote that answers false shows the failure toast', async () => {
+    openNote.mockResolvedValue(false)
     await mount('en')
     await click(host.querySelector('[data-doc-id="page-1"] .dh-doc-open'))
     expect(document.body.textContent).toContain('That didn’t work. Try again.')

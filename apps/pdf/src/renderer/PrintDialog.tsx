@@ -5,6 +5,7 @@ import type { PrintDuplex } from '../shared/ipc'
 
 import { useModalDialog } from './modal-dialog'
 import { isConfirmKey } from './shortcuts'
+import { platform } from './capabilities'
 
 const DUPLEX_MODES: readonly PrintDuplex[] = ['simplex', 'longEdge', 'shortEdge']
 
@@ -31,7 +32,7 @@ export function PrintDialog({ print }: { print: PrintJobApi }) {
             value={print.printDevice}
             onChange={(e) => print.chooseDevice(e.target.value)}
           >
-            <option value="">{t('printDefaultPrinter')}</option>
+            {platform() !== 'web' && <option value="">{t('printDefaultPrinter')}</option>}
             {print.printers.map((p) => (
               <option key={p.name} value={p.name}>
                 {p.displayName}

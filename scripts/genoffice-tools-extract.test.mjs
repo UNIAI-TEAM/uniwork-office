@@ -1914,7 +1914,7 @@ describe('real repo', () => {
     }
     assert.equal(hashOf(EXPECTED_SCHEMA), EXPECTED_HASH)
 
-    const runtimeSchemas = JSON.parse(
+    const runtimeSchema = JSON.parse(
       execFileSync(
         process.execPath,
         [
@@ -1922,9 +1922,8 @@ describe('real repo', () => {
           '--no-warnings',
           '-e',
           [
-            "import { MIND_MAP_TOOL as docs } from './apps/docs/src/renderer/ai/mind-map.ts'",
-            "import { MIND_MAP_TOOL as markdown } from './apps/markdown/src/renderer/ai/mind-map.ts'",
-            'process.stdout.write(JSON.stringify({ docs: docs.inputSchema, markdown: markdown.inputSchema }))',
+            "import { MIND_MAP_TOOL } from './packages/agent-core/src/mind-map.ts'",
+            'process.stdout.write(JSON.stringify(MIND_MAP_TOOL.inputSchema))',
           ].join('\n'),
         ],
         { cwd: REPO_ROOT, encoding: 'utf8' },
@@ -1944,8 +1943,8 @@ describe('real repo', () => {
       assert.equal(entry.offered, true)
       assert.equal(entry.tableHash, EXPECTED_HASH)
       assert.equal(entry.inputSchemaSha256, EXPECTED_HASH)
-      assert.equal(hashOf(runtimeSchemas[module]), EXPECTED_HASH)
-      assert.deepEqual(tool.function.parameters, runtimeSchemas[module])
+      assert.equal(hashOf(runtimeSchema), EXPECTED_HASH)
+      assert.deepEqual(tool.function.parameters, runtimeSchema)
       assert.deepEqual(tool.function.parameters, EXPECTED_SCHEMA)
 
       // explicit structural pins for focus, descriptions, block, and leaf shape across all 6 levels

@@ -93,9 +93,15 @@ describe('module selection', () => {
   })
 
   it('output: dist-web/<module>/<version>, WEB_DOCS_OUT_DIR still overrides', () => {
-    expect(moduleOutDir('/r', 'docs', '0.1.0-abc', {})).toBe('/r/dist-web/docs/0.1.0-abc')
-    expect(moduleOutDir('/r', 'slides', '0.1.0-abc', {})).toBe('/r/dist-web/slides/0.1.0-abc')
-    expect(moduleOutDir('/r', 'pdf', 'v', { WEB_DOCS_OUT_DIR: 'out/x' })).toBe('/r/out/x')
+    const root = resolve(repoRoot, 'build-fixture')
+    for (const module of ['docs', 'slides'] as const) {
+      expect(moduleOutDir(root, module, '0.1.0-abc', {})).toBe(
+        resolve(root, 'dist-web', module, '0.1.0-abc'),
+      )
+    }
+    expect(moduleOutDir(root, 'pdf', 'v', { WEB_DOCS_OUT_DIR: 'out/x' })).toBe(
+      resolve(root, 'out/x'),
+    )
   })
 
   it('build-web.mjs: --module / --all / WEB_MODULE, other args pass through to vite', () => {

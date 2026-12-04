@@ -1,15 +1,12 @@
 import { createHash } from 'node:crypto'
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>()
+  return { ...fs, rmSync: vi.fn(fs.rmSync) }
+})
 import { run, tempDir } from './helpers'
 
 const REPO = resolve(__dirname, '../../..')
@@ -285,7 +282,13 @@ describe('genoffice skill', () => {
         },
       }),
     )
-    chmodSync(cursorDir, 0o500)
+    // Simulate a single denied removal, even when CI runs as root or on NTFS.
+    const originalRemove = vi.mocked(rmSync).getMockImplementation()!
+    vi.mocked(rmSync).mockImplementation((path, options) => {
+      if (path === cursorPath)
+        throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+      originalRemove(path, options)
+    })
     try {
       const r = await run(['skill', 'install', 'agents', '--json'], { env: m.env })
       expect(r.code).toBe(0)
@@ -310,7 +313,7 @@ describe('genoffice skill', () => {
       expect(settings.agentSkillInstalls[m.legacyPath]).toBeUndefined()
       expect(settings.agentSkillInstalls[cursorPath]).toBeDefined()
     } finally {
-      chmodSync(cursorDir, 0o700)
+      vi.mocked(rmSync).mockImplementation(originalRemove)
     }
   })
 

@@ -151,7 +151,23 @@ describe('slidesApi contract', () => {
     const { api } = await setup()
     const keys = preloadKeys()
     expect(keys.length).toBeGreaterThanOrEqual(181)
-    expect(keys.filter((k) => !(k in api))).toEqual([])
+    // These optional native integrations have no web transport. The renderer
+    // detects their absence before offering desktop video export or local skills.
+    type OptionalKey<T> = { [K in keyof T]-?: object extends Pick<T, K> ? K : never }[keyof T]
+    const desktopOnly = [
+      'getMeasurementUnit',
+      'onMeasurementUnitChanged',
+      'pickExportVideoPath',
+      'videoFileOpen',
+      'videoFileWrite',
+      'videoAudioWrite',
+      'getVideoExportSupport',
+      'videoFileClose',
+      'skillsList',
+      'skillText',
+      'openSkillsSettings',
+    ] as const satisfies readonly OptionalKey<typeof api>[]
+    expect(keys.filter((k) => !(k in api)).sort()).toEqual([...desktopOnly].sort())
     // the web-only optional members (SlidesApi: the desktop never sets them)
     expect(Object.keys(api).filter((k) => !keys.includes(k))).toEqual([
       'noteDocumentMounted',

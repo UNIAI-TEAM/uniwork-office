@@ -40,6 +40,7 @@ function ribbonProps(): Record<string, unknown> {
     dirty: true,
     zoom: 1,
     selectedIds: [],
+    inkPresets: [],
     collapsedGroups: [],
     autoSave: false,
     showThumbs: true,

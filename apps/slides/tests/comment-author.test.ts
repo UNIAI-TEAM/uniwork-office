@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getSlideComments, openPptx } from '@genoffice/pptx-engine'
-import { harness, invoke } from './helpers/slides-ipc-harness'
+import { grantFixture, harness, invoke } from './helpers/slides-ipc-harness'
 
 vi.mock('electron', async () => (await import('./helpers/slides-ipc-harness')).electronModule)
 vi.mock(
@@ -105,6 +105,7 @@ async function commentAndReadBack(
   wc: number,
   path: string,
 ): Promise<{ live: string[]; saved: string[] }> {
+  grantFixture(wc, path)
   expect(await invoke(wc, 'slides:open-path', path, FIT)).toBeTruthy()
   expect(
     await invoke(wc, 'slides:add-comment', { slideIndex: 0, text: 'G8-02 author' }),

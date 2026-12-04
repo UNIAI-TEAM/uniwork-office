@@ -8494,7 +8494,7 @@ body:has(.note-pictures-pane) .sheets-server-comments {
 
 .streamed-filter-panel {
   box-sizing: border-box;
-  width: min(400px, 90vw);
+  width: min(400px, calc(var(--ui-vw) * 90));
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
