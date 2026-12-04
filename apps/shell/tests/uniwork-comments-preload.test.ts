@@ -169,6 +169,24 @@ beforeEach(() => {
   bridge.invokeImpl = undefined
 })
 
+it.each([
+  ['docs', 'desktop'],
+  ['pdf', 'pdfApi'],
+  ['sheets', 'desktopApi'],
+] as const)('%s subscribes to and detaches from the comment author broadcast', async (app, key) => {
+  vi.resetModules()
+  await LOADERS[app]()
+  const api = bridge.exposed.get(key) as { onCommentAuthorChanged(fn: () => void): () => void }
+  const changed = vi.fn()
+  const off = api.onCommentAuthorChanged(changed)
+  const channel = 'uniwork:comment-author-changed'
+  expect(bridge.listeners.has(channel)).toBe(true)
+  bridge.listeners.get(channel)!({ sender: 'shell' }, undefined)
+  expect(changed.mock.calls).toEqual([[]])
+  off()
+  expect(bridge.listeners.has(channel)).toBe(false)
+})
+
 describe('every editor preload exposes window.uniworkComments', () => {
   it('the same thirteen-method surface per app', async () => {
     for (const app of APPS) {

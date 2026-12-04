@@ -281,14 +281,7 @@ describe('account changes reach the editors that cache the author (BE-4 / FE-4)'
     expect(index).toMatch(
       /watchCommentAuthorChanges\(\{\s*onStatus: onUniworkAccountStatus,\s*displayName: uniworkAccountDisplayName,/,
     )
+    expect(COMMENT_AUTHOR_CHANGED_CHANNEL).toBe('uniwork:comment-author-changed')
     expect(index).toContain('wc.send(COMMENT_AUTHOR_CHANGED_CHANNEL)')
-  })
-
-  it.each([
-    'apps/docs/src/preload/index.ts',
-    'apps/pdf/src/preload/index.ts',
-    'apps/sheets/src/preload/index.ts',
-  ])('%s subscribes to the broadcast channel', (preload) => {
-    expect(source(preload)).toContain(`ipcRenderer.on('${COMMENT_AUTHOR_CHANGED_CHANNEL}'`)
   })
 })

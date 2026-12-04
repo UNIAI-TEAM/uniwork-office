@@ -183,7 +183,11 @@ describe('installUniworkModuleSeams forwards refuseLockedPath (R1-be-3)', () => 
 describe('each open chokepoint refuses before its first file read', () => {
   it('docs: loadDocx guards after the type check and before the first read', () => {
     const source = readRepo('apps/docs/src/main/docs-main.ts')
-    const fn = source.slice(source.indexOf('async function loadDocx('))
+    const wrapper = source.split('async function loadDocx(')[1]!.split('\n}')[0]
+    const delegate = wrapper.indexOf('await loadExistingDocx(filePath, wcId, password)')
+    expect(delegate).toBeGreaterThan(-1)
+    expect(wrapper.slice(0, delegate)).not.toMatch(/\b(?:existsSync|readFile|stat)\(/)
+    const fn = source.split('async function loadExistingDocx(')[1]!.split('\n}')[0]
     const typeCheck = fn.indexOf("if (typeof filePath !== 'string'")
     const guard = fn.indexOf('if (uniworkRefusesOpen(filePath)) return null')
     const firstRead = fn.indexOf('existsSync(filePath)')
