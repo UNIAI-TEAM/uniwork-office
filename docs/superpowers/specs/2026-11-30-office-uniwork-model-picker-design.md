@@ -46,31 +46,7 @@ Mặc định khi menu xuất hiện: model `""`, mức là `low` nếu còn, kh
 
 Khi `uniworkModels` rỗng hoặc thiếu, popover giữ đúng hàng hiện tại: một dòng tên, credit, chân cloud. Chữ trên chip là nguyên `uniworkModel` đã trim, hoặc `UniWork AI` khi tên đó rỗng. Logo là dấu UniAI.
 
-Bốn khóa mới trong `packages/ui/src/strings-ai-model-picker.ts`, đủ mọi ngôn ngữ file đang có, bên cạnh `title` và `needModel`:
-
-| Ngôn ngữ | auto      | effortLow | effortMedium | effortHigh |
-| -------- | --------- | --------- | ------------ | ---------- |
-| vi       | Tự động   | Thấp      | Trung bình   | Cao        |
-| en       | Auto      | Low       | Medium       | High       |
-| zh       | 自动      | 低        | 中           | 高         |
-| zh-TW    | 自動      | 低        | 中           | 高         |
-| ja       | 自動      | 低        | 中           | 高         |
-| ko       | 자동      | 낮음      | 보통         | 높음       |
-| fr       | Auto      | Faible    | Moyen        | Élevé      |
-| de       | Auto      | Niedrig   | Mittel       | Hoch       |
-| es       | Auto      | Bajo      | Medio        | Alto       |
-| pt       | Auto      | Baixo     | Médio        | Alto       |
-| it       | Auto      | Basso     | Medio        | Alto       |
-| pl       | Auto      | Niski     | Średni       | Wysoki     |
-| cs       | Auto      | Nízká     | Střední      | Vysoká     |
-| nl       | Auto      | Laag      | Gemiddeld    | Hoog       |
-| ru       | Авто      | Низкий    | Средний      | Высокий    |
-| th       | อัตโนมัติ | ต่ำ       | ปานกลาง      | สูง        |
-| id       | Otomatis  | Rendah    | Sedang       | Tinggi     |
-| ms       | Auto      | Rendah    | Sederhana    | Tinggi     |
-| ar       | تلقائي    | منخفض     | متوسط        | مرتفع      |
-| he       | אוטומטי   | נמוך      | בינוני       | גבוה       |
-| hi       | स्वतः     | कम        | मध्यम        | उच्च       |
+The picker uses the `auto`, `effortLow`, `effortMedium` and `effortHigh` strings for every supported language. The exact labels are in the [model picker locale table](../../../packages/ui/src/strings-ai-model-picker.ts), alongside `title` and `needModel`.
 
 Logo nằm trong `packages/ui/src/provider-logos.tsx`, SVG nội tuyến. Không tải URL. Hai hàm thuần được export để test gọi thẳng:
 
