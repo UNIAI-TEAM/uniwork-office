@@ -1,5 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { rememberUserFiles } from '@genoffice/electron-utils'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -85,7 +86,8 @@ import { sessions, type Session } from '../src/main/session-state'
 
 const WC = 1
 const FIT = 1280
-const event = { sender: { id: WC } } as never
+const sender = { id: WC }
+const event = { sender } as never
 const ORIGINAL = 'original bytes'
 
 function call(channel: string, ...args: unknown[]): Promise<unknown> {
@@ -208,12 +210,14 @@ describe('slides:save of a converted legacy deck', () => {
       }
     }
     writeFileSync(deckPath, await createBlankPptx())
+    rememberUserFiles(sender, [deckPath])
     expect(await call('slides:open-path', deckPath, FIT)).not.toBeNull()
     expect(recent()).not.toContain(deckPath)
 
     // an ordinary deck still lands in recents, and so does the real file a Save As writes
     const plain = join(env.dir, `plain-${Math.random().toString(36).slice(2)}.pptx`)
     writeFileSync(plain, await createBlankPptx())
+    rememberUserFiles(sender, [plain])
     expect(await call('slides:open-path', plain, FIT)).not.toBeNull()
     expect(recent()).toContain(plain)
     sessions.set(WC, session)

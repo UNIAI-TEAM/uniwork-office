@@ -240,7 +240,7 @@ export const hu = {
   fuRepSizeMismatch: 'A feltöltött fájlméret nem egyezik az eredetivel.',
   fuRepUnsupportedMedia: 'A fájl tartalma nem felel meg a formátumának.',
   fuRepStorageQuota:
-    'A tárhely megtelt. Szabadítson fel helyet. Ha éppen új verziót töltött fel, néhány perc múlva próbálja újra.',
+    'A tárhely megtelt. Szabadítson fel helyet. Ha most töltött fel egy másik verziót, próbálja újra néhány perc múlva.',
   fuRepNotFound: 'A fájl nem szerepel ebben a feltöltésben.',
   fuRepPartsInvalid: 'A nagy fájl részeinek mérete nem adja ki a teljes fájlméretet.',
   fuRepMissingEtag: 'Nem sikerült megerősíteni, hogy a fájl megérkezett a tárhelyre.',

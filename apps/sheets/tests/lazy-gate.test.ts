@@ -296,10 +296,11 @@ describe('proposeOperations: gate rejection (lazy workbook)', () => {
           getSheetName: () => sheet.name,
           getMaxRows: () => sheet.rowCount,
           getMaxColumns: () => sheet.columnCount,
-          getRange: () => ({
+          getRange: (row: number, column: number, height: number, width: number) => ({
             getValue: () => null,
             getRawValue: () => null,
-            getRawValues: () => rawValues,
+            getRawValues: () =>
+              rawValues.slice(row, row + height).map((r) => r.slice(column, column + width)),
             getFormula: () => '',
             getCellDatas: () => [[null]],
           }),

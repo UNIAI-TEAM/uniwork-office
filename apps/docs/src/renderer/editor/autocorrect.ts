@@ -879,7 +879,7 @@ class SmartButtonView {
     this.button.addEventListener('mouseleave', this.onOut)
     view.dom.addEventListener('mouseover', this.onOver)
     view.dom.addEventListener('mouseout', this.onOut)
-    document.addEventListener('mousedown', this.onDown, true)
+    view.dom.ownerDocument.addEventListener('mousedown', this.onDown, true)
     window.addEventListener('scroll', this.hide, true)
     this.unsubscribe = subscribeAutocorrect(this.refresh)
     window.addEventListener('storage', this.onStorage)
@@ -996,7 +996,7 @@ class SmartButtonView {
     this.hide()
     this.view.dom.removeEventListener('mouseover', this.onOver)
     this.view.dom.removeEventListener('mouseout', this.onOut)
-    document.removeEventListener('mousedown', this.onDown, true)
+    this.view.dom.ownerDocument.removeEventListener('mousedown', this.onDown, true)
     window.removeEventListener('scroll', this.hide, true)
   }
 }

@@ -137,7 +137,11 @@
   color: var(--text-primary);
 }
 
-.set-nav, .set-intg-tabs { position: relative; isolation: isolate; }
+.set-nav,
+.set-intg-tabs {
+  position: relative;
+  isolation: isolate;
+}
 .set-indicator {
   position: absolute;
   inset: 0 auto auto 0;
@@ -148,16 +152,35 @@
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .set-indicator[data-ready] { transition: transform 160ms ease, width 160ms ease, height 160ms ease; }
-  .set-pane { animation: set-pane-enter 140ms ease-out; }
-  @keyframes set-pane-enter { from { opacity: 0; } to { opacity: 1; } }
+  .set-indicator[data-ready] {
+    transition:
+      transform 160ms ease,
+      width 160ms ease,
+      height 160ms ease;
+  }
+  .set-pane {
+    animation: set-pane-enter 140ms ease-out;
+  }
+  @keyframes set-pane-enter {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 .set-nav:has(.set-indicator[data-ready]) .set-nav-item.active,
 .set-intg-tabs:has(.set-indicator[data-ready]) [aria-selected='true'] {
   background: transparent;
   box-shadow: none;
 }
-.set-nav-item .acct-card-avatar { width: 28px; height: 28px; font-size: 12px; flex: 0 0 28px; }
+.set-nav-item .acct-card-avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  flex: 0 0 28px;
+}
 .set-nav-item[data-section='account'] {
   margin-block-start: auto;
   border-block-start: 1px solid var(--border-subtle);
@@ -831,7 +854,9 @@
   border-radius: 10px;
   min-width: 0;
 }
-.set-skill-grid .set-field { flex-wrap: wrap; }
+.set-skill-grid .set-field {
+  flex-wrap: wrap;
+}
 .set-intg-skill .set-field {
   min-height: 0;
   padding: 10px 0 0;
@@ -841,9 +866,9 @@
   margin: 4px 0 10px;
 }
 dialog.skill-detail {
-  width: min(680px, 90vw);
-  max-width: 90vw;
-  max-height: 85vh;
+  width: min(680px, calc(var(--ui-vw) * 90));
+  max-width: calc(var(--ui-vw) * 90);
+  max-height: calc(var(--ui-vh) * 85);
   box-sizing: border-box;
   color: var(--text);
   border: 1px solid var(--border);

@@ -54,6 +54,8 @@ function makeCtx(): FileActionContext {
     },
     setAiPanelKey: () => {},
     setDocCss: () => {},
+    setThemeFormat: () => {},
+    setThemeFormatDirty: () => {},
     setDocLoading: () => {},
     setReadMode: () => {},
     setLargeDocSpellOff: () => {},
@@ -250,6 +252,8 @@ describe('template renderer file actions', () => {
       'Working.docx',
       expect.any(ArrayBuffer),
       'Working.docx',
+      null, // no custom thumbnail
+      null, // no printed preview
     )
     expect(docState).toBe(before)
     expect(docState!.encrypted).toBe(true)

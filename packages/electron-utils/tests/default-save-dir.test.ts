@@ -1,8 +1,21 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>()
+  return { ...fs, accessSync: vi.fn(fs.accessSync) }
+})
 
 import {
   configuredDefaultSaveDir,
@@ -76,13 +89,16 @@ describe('resolveDefaultSaveDir', () => {
   it('degrades to the fallback when the configured folder is not writable', () => {
     const readOnly = join(root, 'read-only')
     mkdirSync(readOnly)
-    chmodSync(readOnly, 0o500)
     const fallback = join(root, 'fallback')
-    try {
-      expect(resolveDefaultSaveDir(readOnly, fallback)).toBe(fallback)
-    } finally {
-      chmodSync(readOnly, 0o700)
-    }
+    // Mode bits cannot deny writes on Windows or to root. Model that single
+    // OS access check; the fallback directory is still created and probed.
+    vi.mocked(accessSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+    })
+    expect(resolveDefaultSaveDir(readOnly, fallback)).toBe(fallback)
+    expect(accessSync).toHaveBeenCalledWith(readOnly, constants.W_OK)
+    expect(accessSync).toHaveBeenCalledWith(fallback, constants.W_OK)
+    expect(existsSync(fallback)).toBe(true)
   })
 
   it('throws a descriptive error when the fallback itself is unusable', () => {

@@ -2361,10 +2361,11 @@ function toolListArrayIndices(tokens) {
  * restriction also keeps interface / type-literal braces (which parse as junk)
  * out of the set.
  */
-function findToolObjectTokens(tokens) {
+function findToolObjectTokens(tokens, sharedImports) {
   const toolLists = toolListArrayIndices(tokens)
   const stack = []
   const brackets = []
+  const calls = []
   const out = []
   const seen = new Set()
   for (let i = 0; i < tokens.length; i += 1) {
@@ -2374,6 +2375,23 @@ function findToolObjectTokens(tokens) {
       else if (tk.value === '}') stack.pop()
       else if (tk.value === '[') brackets.push(i)
       else if (tk.value === ']') brackets.pop()
+      else if (tk.value === '(') calls.push(i)
+      else if (tk.value === ')') calls.pop()
+      continue
+    }
+    // A renderer can offer an agent-core definition by reference. Count it
+    // for this renderer only when it is a direct item of a typed tool list.
+    const list = brackets.at(-1)
+    if (
+      tk.type === 'ident' &&
+      sharedImports.has(tk.value) &&
+      toolLists.has(list) &&
+      (stack.at(-1) ?? -1) < list &&
+      (calls.at(-1) ?? -1) < list &&
+      ['[', ','].includes(tokens[i - 1]?.value) &&
+      [']', ','].includes(tokens[i + 1]?.value)
+    ) {
+      out.push(i)
       continue
     }
     if (tk.type !== 'ident' && tk.type !== 'string') continue
@@ -2536,7 +2554,15 @@ export function extract({ repo, rev }) {
         bindings: new Map(),
         ctx,
       }
-      for (const objIdx of findToolObjectTokens(analysis.tokens)) {
+      const sharedImports = new Set(
+        [...analysis.imports]
+          .filter(
+            ([, imp]) =>
+              module !== 'agent-core' && /^@genoffice\/agent-core(?:\/|$)/.test(imp.spec),
+          )
+          .map(([name]) => name),
+      )
+      for (const objIdx of findToolObjectTokens(analysis.tokens, sharedImports)) {
         const parsed = parseExpression(analysis.tokens, objIdx, scope, 0)
         const value = parsed.value
         if (!isPlainObject(value)) continue

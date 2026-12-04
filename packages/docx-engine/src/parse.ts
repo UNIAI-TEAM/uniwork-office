@@ -7236,11 +7236,21 @@ function renderFieldRegion(
  */
 function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: boolean }): string {
   const span = xml.slice(field.start, field.end)
+  const cached = field.separateEnd < 0 ? '' : xml.slice(field.separateEnd, field.end)
+  // The editable story model stores one result run per field. Project unusual
+  // caches for display but retain their source XML: a marker can share its run
+  // with text, or several result runs can each have their own formatting.
+  const editable =
+    hfFieldsEditable(span) &&
+    !span
+      .split('</w:r>')
+      .some((run) => /<w:t\b/.test(run) && /<w:(?:fldChar|instrText)\b/.test(run)) &&
+    cached.split('</w:r>').filter((run) => /<w:t\b/.test(run)).length <= 1
   // Retain the field's identity, switches and locks. Unsupported/nested fields
   // make their paragraph display-only in hfParagraphs and keep its source bytes.
-  if (!/^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(field.instr) && hfFieldsEditable(span))
+  if (!/^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(field.instr) && editable)
     return span.replace(/<(\/?)w:fldChar\b/g, '<$1uw-kept-field-char')
-  const opaque = hfFieldsEditable(span) ? '' : '<uw-hf-opaque/>'
+  const opaque = editable ? '' : '<uw-hf-opaque/>'
   if (
     /^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(field.instr) &&
     field.children.length === 0 &&
@@ -7248,7 +7258,6 @@ function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: bool
     /\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(/^<w:fldChar\b[^>]*>/.exec(span)?.[0] ?? '')
   )
     return span.replace(/<(\/?)w:fldChar\b/g, '<$1uw-kept-field-char')
-  const cached = field.separateEnd < 0 ? '' : xml.slice(field.separateEnd, field.end)
   // Word formats the number with the result run's rPr; the separate run's
   // rPr (first in the span) is only the field-code formatting
   const resultRun = cached

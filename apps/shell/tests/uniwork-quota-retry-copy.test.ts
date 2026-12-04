@@ -11,6 +11,7 @@ import { uniworkHomeStrings } from '../src/renderer/src/i18n/strings-uniwork-hom
  */
 
 const RETRY_SENTENCE: Record<(typeof LANGS)[number], string> = {
+  hu: 'Ha most töltött fel egy másik verziót, próbálja újra néhány perc múlva.',
   ar: 'إذا كنت قد رفعت للتو إصدارًا آخر، فحاول مرة أخرى بعد بضع دقائق.',
   cs: 'Pokud jste právě nahráli další verzi, zkuste to znovu za několik minut.',
   de: 'Wenn Sie gerade eine weitere Version hochgeladen haben, versuchen Sie es in ein paar Minuten erneut.',

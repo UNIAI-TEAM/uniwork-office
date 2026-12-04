@@ -21,13 +21,19 @@ const KEYRING = '/usr/share/keyrings/uniwork-office-archive-keyring.gpg'
 const SOURCES = '/etc/apt/sources.list.d/uniwork-office.sources'
 const BASE = 'https://uniworkos.com/downloads/office'
 
-// The script writes absolute system paths; the cases below only run where those are free.
+// Later checks in the installer are only reachable on Debian or a derivative.
+const osRelease = existsSync('/etc/os-release') ? readFileSync('/etc/os-release', 'utf8') : ''
+const osIds = [...osRelease.matchAll(/^(?:ID|ID_LIKE)=(.*)$/gm)].flatMap(([, value]) =>
+  value.replace(/["']/g, '').trim().split(/\s+/),
+)
+const requiresDebian = osIds.some((id) => id === 'debian' || id === 'ubuntu')
+  ? false
+  : 'requires a Debian or Ubuntu host'
+// Successful installs also require unused keyring and sources paths.
 const skip =
   existsSync(SOURCES) || existsSync(KEYRING)
     ? `${SOURCES} or ${KEYRING} exists on this machine`
-    : !existsSync('/etc/os-release')
-      ? 'no /etc/os-release'
-      : false
+    : requiresDebian
 if (skip) console.log(`install-script cases that run the script are skipped: ${skip}`)
 
 /** aptSourcesText(channel) as electron-builder.cjs defines it (extracted, not copied). */
@@ -87,6 +93,7 @@ function runScript(args, env = {}) {
     env: {
       PATH: `${stubs}:${process.env.PATH}`,
       HOME: root,
+      TMPDIR: root,
       STUB_LOG: log,
       STUB_ROOT: fakeRoot,
       STUB_FPR: FPR,
@@ -169,7 +176,15 @@ describe('install.sh', () => {
     assert.equal(result.log, '')
   })
 
-  it('refuses a machine that is not amd64', () => {
+  it('refuses an unsupported OS before fetching or installing', { skip: !requiresDebian }, () => {
+    const result = runScript(['dev'])
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /supports Debian and Ubuntu only/)
+    assert.deepEqual(written(), [])
+    assert.equal(result.log, '')
+  })
+
+  it('refuses a machine that is not amd64', { skip: requiresDebian }, () => {
     const result = runScript(['dev'], { STUB_ARCH: 'arm64' })
     assert.notEqual(result.status, 0)
     assert.match(result.stderr, /amd64 only/)
@@ -177,21 +192,25 @@ describe('install.sh', () => {
     assert.equal(result.log, '')
   })
 
-  it('refuses an unpublished channel with the dev hint and changes nothing', () => {
-    const result = runScript([], { STUB_FAIL: '/dists/stable/InRelease' })
-    assert.notEqual(result.status, 0)
-    assert.match(
-      result.stderr,
-      new RegExp(
-        `channel stable is not published yet; try: curl -fsSL ${BASE}/install\\.sh \\| sudo sh -s -- dev`,
-      ),
-    )
-    assert.deepEqual(written(), [])
-    assert.ok(!result.log.includes('apt-get'))
-    assert.ok(!result.log.includes('key.gpg'))
-  })
+  it(
+    'refuses an unpublished channel with the dev hint and changes nothing',
+    { skip: requiresDebian },
+    () => {
+      const result = runScript([], { STUB_FAIL: '/dists/stable/InRelease' })
+      assert.notEqual(result.status, 0)
+      assert.match(
+        result.stderr,
+        new RegExp(
+          `channel stable is not published yet; try: curl -fsSL ${BASE}/install\\.sh \\| sudo sh -s -- dev`,
+        ),
+      )
+      assert.deepEqual(written(), [])
+      assert.ok(!result.log.includes('apt-get'))
+      assert.ok(!result.log.includes('key.gpg'))
+    },
+  )
 
-  it('refuses a key with another fingerprint and writes nothing', () => {
+  it('refuses a key with another fingerprint and writes nothing', { skip: requiresDebian }, () => {
     const result = runScript(['dev'], { STUB_FPR: '0000000000000000000000000000000000000000' })
     assert.notEqual(result.status, 0)
     assert.match(result.stderr, new RegExp(`expected exactly one key ${FPR}; nothing was changed`))
@@ -199,11 +218,18 @@ describe('install.sh', () => {
     assert.ok(!result.log.includes('apt-get'))
   })
 
-  it('refuses a key.gpg that holds a second key after the release key and writes nothing', () => {
-    const result = runScript(['dev'], { STUB_FPR2: '1111111111111111111111111111111111111111' })
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, new RegExp(`expected exactly one key ${FPR}; nothing was changed`))
-    assert.deepEqual(written(), [])
-    assert.ok(!result.log.includes('apt-get'))
-  })
+  it(
+    'refuses a key.gpg that holds a second key after the release key and writes nothing',
+    { skip: requiresDebian },
+    () => {
+      const result = runScript(['dev'], { STUB_FPR2: '1111111111111111111111111111111111111111' })
+      assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
+      assert.match(
+        result.stderr,
+        new RegExp(`expected exactly one key ${FPR}; nothing was changed`),
+      )
+      assert.deepEqual(written(), [])
+      assert.ok(!result.log.includes('apt-get'))
+    },
+  )
 })

@@ -24,7 +24,8 @@ const SEPARATORS = ['.page-gap-notes::before', '.pv-footnotes::before', '.pv-end
 describe('note separator CSS', () => {
   it.each(SEPARATORS)('%s draws Word’s 2in rule at the bottom of the reserved row', (sel) => {
     const rule = ruleOf(sel)
-    expect(rule).toContain('width: min(2in, 100%)')
+    const availableWidth = sel === '.pv-endnote-separator' ? '100%' : 'var(--note-col-w, 100%)'
+    expect(rule).toContain(`width: min(2in, ${availableWidth})`)
     expect(rule).toContain('border-bottom: 1px solid')
     expect(rule).not.toContain('border-top')
     // rule offset + 1px border + spacing consume the row; the fallbacks are the engine's default
@@ -37,7 +38,7 @@ describe('note separator CSS', () => {
 
   it('canvas end-of-document notes use the same 2in bottom-border rule', () => {
     const rule = ruleOf('.page-notes::before')
-    expect(rule).toContain('width: min(2in, 100%)')
+    expect(rule).toContain('width: min(2in, var(--note-col-w, 100%))')
     expect(rule).toContain('border-bottom: 1px solid')
   })
 

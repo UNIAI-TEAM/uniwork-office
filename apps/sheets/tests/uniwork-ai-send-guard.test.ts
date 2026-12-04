@@ -429,12 +429,15 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     const shell = readFileSync(join(here, '../src/renderer/ExcelShell.tsx'), 'utf8')
     expect(shell).toContain('const uniworkSendGate = useUniworkSendGate()')
     // it answers whether the send went out (a preset that did not waits in the composer, UNI-2264)
-    expect(shell).toMatch(
-      /const onSend: typeof onSendRaw = [^{]*\{\s*if \(uniworkSendGate\.refuse\(\)\) return false\s*return onSendRaw\(/,
+    const send = shell.slice(
+      shell.indexOf('const onSend: typeof onSendRaw'),
+      shell.indexOf('\n  }', shell.indexOf('const onSend: typeof onSendRaw')),
     )
+    expect(send).toMatch(/if \(uniworkSendGate\.refuse\(\)\) return false\s*return prepared/)
     expect(shell).toContain('sendGate={uniworkSendGate}')
     // no entry calls the raw prop around the gate
-    expect(shell.match(/onSendRaw\(/g)).toHaveLength(1)
+    expect(send.match(/onSendRaw\(/g)).toHaveLength(2)
+    expect(shell.replace(send, '')).not.toContain('onSendRaw(')
   })
 
   it('App.tsx handleSend reads no need hint: without UniWork AI the fixed planner answers (App.tsx cannot be mounted in jsdom)', () => {
@@ -449,7 +452,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     const body = app.slice(start, app.indexOf('runToolsRef.current = []', start))
     expect(body).toMatch(/if \(!instruction \|\| aiBusy\) return false/)
     expect(app.slice(start)).toMatch(
-      /if \(agentConfigured\) \{\s*runAgent\(instruction, sentAtts\)[\s\S]*?runDeterministicPlan\(instruction\)/,
+      /if \(agentConfigured\) \{\s*runAgent\(instruction, sentAtts, prepared\)[\s\S]*?runDeterministicPlan\(instruction\)/,
     )
   })
 

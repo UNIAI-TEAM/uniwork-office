@@ -32,7 +32,7 @@ for name in urls:
     src = UI_FONTS / name if (UI_FONTS / name).exists() else DOCS_FONTS / name
     if not src.exists():
         sys.exit(f"{name}: not found in {UI_FONTS} or {DOCS_FONTS}")
-    font = TTFont(src)
+    font = TTFont(src, recalcTimestamp=False)
     font.flavor = "woff2"
     dst = OUT / (src.stem + ".woff2")
     font.save(dst)
@@ -44,7 +44,7 @@ for name in urls:
     assert a["head"].unitsPerEm == b["head"].unitsPerEm
 
     manifest[dst.name] = {
-        "source": str(src.relative_to(ROOT)),
+        "source": src.relative_to(ROOT).as_posix(),
         "sourceSha256": hashlib.sha256(src.read_bytes()).hexdigest(),
         "ttfBytes": src.stat().st_size,
         "woff2Bytes": dst.stat().st_size,

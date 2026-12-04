@@ -14,6 +14,18 @@
 // Keep the apostrophes typographic (’): the transform writes single-quoted literals.
 
 export const ONBOARDING_COPY = {
+  hu: {
+    onbSubtitle1: 'Dokumentumok, táblázatok, diák és PDF-fájlok egy alkalmazásban',
+    onbBody1:
+      'Készítsen dokumentumokat, táblázatokat és diákat, vagy nézzen át PDF-fájlokat a saját számítógépén.',
+    onbTitle2: 'AI minden lépésnél',
+    onbBody2:
+      'Írjon, fogalmazzon át és kérjen magyarázatot a dokumentumon belül. Az AI a UniWork-fiókjával működik.',
+    onbNote3:
+      'Az AI használata nem kötelező. A szerkesztés a saját gépén történik; a fájlok megnyitásához és mentéséhez nem kell fiók.',
+    onbTitle3: 'Minden készen áll',
+    onbBody3: 'Kezdésként nyisson meg egy fájlt, vagy hozzon létre új dokumentumot.',
+  },
   vi: {
     onbSubtitle1: 'Tài liệu, bảng tính, trình chiếu và PDF trong một ứng dụng',
     onbBody1: 'Tạo tài liệu, lập bảng tính, làm trình chiếu và xem PDF ngay trên máy tính của bạn.',

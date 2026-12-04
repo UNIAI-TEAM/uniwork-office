@@ -323,7 +323,7 @@ describe('a refused UniWork AI question (too long, rejected): no Retry, the ques
       'utf8',
     )
     expect(source).toMatch(
-      /if \(isUniworkRefusalErrorKey\(errorKey\)\)\s+setPrompt\(\(current\) => current \|\| runQuestionRef\.current\)/,
+      /if \(isUniworkRefusalErrorKey\(errorKey\)\) \{\s*runSkillsRef\.current\?\.restore\(\)\s*setPrompt\(\(current\) => current \|\| runQuestionRef\.current\)/,
     )
   })
 

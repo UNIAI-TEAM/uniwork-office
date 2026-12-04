@@ -80,7 +80,7 @@ describe('viewport tokens under the zoomed frame', () => {
   it('V3: the Settings dialog and its overlay padding use the scaled vh', () => {
     const css = src('settings.css')
     expect(rule(css, '.set-dialog')).toMatch(
-      /height:\s*min\(720px,\s*calc\(var\(--ui-vh\)\s*\*\s*90\)\)/,
+      /height:\s*min\(820px,\s*calc\(var\(--ui-vh\)\s*\*\s*86\)\)/,
     )
     expect(rule(css, '.set-overlay')).toMatch(/padding:\s*calc\(var\(--ui-vh\)\s*\*\s*5\)\s+24px/)
   })

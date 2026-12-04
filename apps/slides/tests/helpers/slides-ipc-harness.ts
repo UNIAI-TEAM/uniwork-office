@@ -208,7 +208,16 @@ function relPath(path: unknown): unknown {
   return typeof path === 'string' ? basename(path) : path
 }
 
+const fixtureGrants = new WeakMap<FakeWebContents, Set<string>>()
+export function grantFixture(id: number, path: string): void {
+  const view = fakeWebContents(id)
+  const paths = fixtureGrants.get(view) ?? new Set<string>()
+  paths.add(path)
+  fixtureGrants.set(view, paths)
+}
+
 export const electronUtilsModule = {
+  viewHasFile: (view: FakeWebContents, path: string) => fixtureGrants.get(view)?.has(path) === true,
   appMenuLabels: () => ({}),
   // the shared menu builders have no subpath export, so they are stubbed with the real shapes:
   // the app menu exists only on darwin, the settings item is a plain clickable entry

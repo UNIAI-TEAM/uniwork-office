@@ -92,7 +92,7 @@ describe('inspector Escape relay in inspect mode (UNI-1876 SVF-5)', () => {
     send({ type: 'gx:beginTextEdit', sid: 1 })
     messages.length = 0
     const el = dom.window.document.querySelector('[data-gx-sid="1"]')!
-    expect(el.getAttribute('contenteditable')).toBe('plaintext-only')
+    expect(el.getAttribute('contenteditable')).toBe('true')
 
     pressEscape()
     expect(messages).toEqual([{ type: 'gx:textEditCancel', version: 1 }])

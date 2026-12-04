@@ -8956,6 +8956,7 @@ export default function App() {
               <button
                 className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(ribbonTab === 'formDesign')}`}
                 data-tip={collapse.tabTip(ribbonTab === 'formDesign')}
+                aria-keyshortcuts={collapse.tabKeyshortcuts(ribbonTab === 'formDesign')}
                 onClick={() => {
                   collapse.onTabPress(ribbonTab === 'formDesign')
                   setRibbonTab('formDesign')

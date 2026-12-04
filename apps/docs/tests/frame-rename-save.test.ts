@@ -76,6 +76,8 @@ function makeCtx(): FileActionContext {
     },
     setAiPanelKey: () => {},
     setDocCss: () => {},
+    setThemeFormat: () => {},
+    setThemeFormatDirty: () => {},
     setDocLoading: () => {},
     setReadMode: () => {},
     setLargeDocSpellOff: () => {},

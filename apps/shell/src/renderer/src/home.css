@@ -2375,7 +2375,7 @@ body.vib .home {
   position: fixed;
   z-index: 30;
   min-width: 160px;
-  max-height: calc(100dvh - 16px);
+  max-height: calc(var(--ui-vh) * 100 - 16px);
   overflow-y: auto;
   padding: 5px;
   background: var(--surface);

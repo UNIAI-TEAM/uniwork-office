@@ -140,7 +140,7 @@ function bootWorkbook(
     appliedDvSheets: new Set([SHEET_ID]),
     decorationsPendingSheets: new Set(),
     sheetProtections: new Map([[SHEET_ID, UNPROTECTED_SHEET]]),
-    sheetPageBreaks: new Map(),
+    sheetPageBreaks: new Map([[SHEET_ID, { rowBreaks: [], colBreaks: [] }]]),
     sheetFilePageSetups: new Map(),
     sheetProtectedRanges: new Map([[SHEET_ID, []]]),
     uninstalledDefinedNames: new Set(),

@@ -4,7 +4,7 @@
 // sent now waits in the composer.
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { AiChatPanel, type AiChatMessage } from '../src/renderer/ai/AiChatPanel'
 import { resetForTest } from '../src/renderer/capabilities'
@@ -14,6 +14,18 @@ import { readyUniworkAi, resetUniworkAi } from '../../../packages/ui/tests/helpe
 
 const JOB = 'Build this workbook from the job:  Plan\n- Goals'
 const noop = () => {}
+
+beforeAll(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+})
+afterAll(() => vi.unstubAllGlobals())
 
 /** the shell's required props (as in web-capabilities.test.ts), AI hidden so no panel gate applies */
 const baseProps = {

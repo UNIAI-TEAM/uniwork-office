@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { uploadImageToHost } from '../src/main/image-host'
 import { strings } from '../src/renderer/i18n/strings'
+import { LANGS } from '@genoffice/i18n'
 
 /**
  * The image-host dialog offers a repository adapter. The provider id and the
@@ -14,7 +15,7 @@ describe('image-host wording', () => {
   const locales = Object.entries(strings) as [string, Record<string, string>][]
 
   it('covers every locale with the repository-kind label', () => {
-    expect(locales.length).toBe(21)
+    expect(Object.keys(strings).sort()).toEqual([...LANGS].sort())
     for (const [, table] of locales) expect(table.imageHostKindRepo).toBeTruthy()
   })
 

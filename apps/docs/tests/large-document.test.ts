@@ -176,6 +176,8 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
         },
         setAiPanelKey: () => {},
         setDocCss: () => {},
+        setThemeFormat: () => {},
+        setThemeFormatDirty: () => {},
         setDocLoading: () => {},
         setReadMode: (v: boolean) => {
           readModeState = v
@@ -430,6 +432,8 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
       setDoc: () => {},
       setAiPanelKey: () => {},
       setDocCss: () => {},
+      setThemeFormat: () => {},
+      setThemeFormatDirty: () => {},
       setDocLoading: () => {},
       setReadMode: () => {},
       setLargeDocSpellOff: () => {},

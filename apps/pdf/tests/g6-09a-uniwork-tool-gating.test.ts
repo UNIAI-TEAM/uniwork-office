@@ -17,7 +17,6 @@ const IMAGE_EDIT = [
   'delete_image',
 ]
 const FILE_LEVEL = [
-  'insert_blank_page',
   'set_page_size',
   'crop_pages',
   'replace_pages',
@@ -91,10 +90,11 @@ describe('pdf text / image edit tools by capability under UniWork AI', () => {
 })
 
 describe('pdf file-level tools on a UniWork-bound document', () => {
-  it('hides the eight file-level tools next to create_document', () => {
+  it('keeps pending page inserts but hides file-level tools and create_document', () => {
     const got = names(makeDeps({ uniworkBound: () => true }))
     for (const n of [...FILE_LEVEL, 'create_document']) expect(got).not.toContain(n)
     // pending, undoable edits stay
+    expect(got).toContain('insert_blank_page')
     expect(got).toContain('apply_ops')
     expect(got).toContain('read_pages')
   })
@@ -133,7 +133,7 @@ describe('pdf executeTool refuses what `tools` hides', () => {
     expect(res.output, name).toContain(`${name} is unavailable`)
   }
 
-  it('refuses the eight file-level tools and create_document on a bound document', async () => {
+  it('refuses the file-level tools and create_document on a bound document', async () => {
     const deps = makeDeps({ uniworkBound: () => true })
     for (const n of [...FILE_LEVEL, 'create_document']) await refused(deps, n)
   })

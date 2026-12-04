@@ -185,7 +185,7 @@ describe('shell-prefs string shard', () => {
 })
 
 describe('Settings > General: reopen last session row', () => {
-  it('loads off by default right after Auto-save and toggles via setRestoreLastSession', async () => {
+  it('loads off by default after Auto-save and tab sleep and toggles via setRestoreLastSession', async () => {
     const setRestoreLastSession = vi.fn(async (_on: boolean) => undefined)
     await openSettings('general', {
       getRestoreLastSession: async () => false,
@@ -198,7 +198,8 @@ describe('Settings > General: reopen last session row', () => {
     const autoSaveIdx = labels.indexOf('Auto-save all documents')
     const restoreIdx = labels.indexOf(shellPrefsStrings.en.setRestoreSession)
     expect(autoSaveIdx).toBeGreaterThanOrEqual(0)
-    expect(restoreIdx).toBe(autoSaveIdx + 1)
+    expect(labels[autoSaveIdx + 1]).toBe(settingsStrings.en.setTabSleep)
+    expect(restoreIdx).toBe(autoSaveIdx + 2)
 
     const sw = findSwitchByLabel(shellPrefsStrings.en.setRestoreSession)
     expect(sw).not.toBeNull()

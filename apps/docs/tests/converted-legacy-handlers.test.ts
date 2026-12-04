@@ -4,6 +4,7 @@
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { rememberUserFiles } from '@genoffice/electron-utils'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -165,12 +166,15 @@ describe('docs real handlers on a converted legacy .doc', () => {
   })
 
   it('opens as an unsaved copy: the load reply carries the Save As suggestion', async () => {
-    const opened = await call('docs:open-path', fakeWc(), tempPath)
+    const view = fakeWc()
+    rememberUserFiles(view, [tempPath])
+    const opened = await call('docs:open-path', view, tempPath)
 
     expect(opened.suggestSaveAs).toBe(suggested)
     const ordinary = join(dir, 'Plain.docx')
     writeFileSync(ordinary, 'plain bytes')
-    expect((await call('docs:open-path', fakeWc(), ordinary)).suggestSaveAs).toBeUndefined()
+    rememberUserFiles(view, [ordinary])
+    expect((await call('docs:open-path', view, ordinary)).suggestSaveAs).toBeUndefined()
   })
 
   it('opening it never records the staging path in recents; the real file a Save As writes is recorded (F2)', async () => {
@@ -181,7 +185,9 @@ describe('docs real handlers on a converted legacy .doc', () => {
         return []
       }
     }
-    await call('docs:open-path', fakeWc(), tempPath)
+    const view = fakeWc()
+    rememberUserFiles(view, [tempPath])
+    await call('docs:open-path', view, tempPath)
     expect(recent()).not.toContain(tempPath)
 
     showSaveDialog.mockResolvedValue({ canceled: false, filePath: suggested })

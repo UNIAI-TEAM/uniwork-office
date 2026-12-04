@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { rememberUserFiles } from '@genoffice/electron-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (event: unknown, ...args: unknown[]) => unknown
@@ -217,7 +218,8 @@ async function openedConverted() {
   markSheetsUnsavedNew(tempPath, join(dir, 'Budget.xlsx'), tempDir)
   createSheetsView({ includeAiHandlers: false })
   const event = { sender: views.last as never }
-  await handlers.get(IPC_CHANNELS.reopenWorkbook)!(event, tempPath)
+  queueWorkbookForView(event.sender, tempPath)
+  await handlers.get(IPC_CHANNELS.selectWorkbook)!(event)
   return { event, tempPath }
 }
 
@@ -274,7 +276,8 @@ describe('the first Save to UniWork of a converted .xls', () => {
     markSheetsUnsavedNew(tempPath, join(dir, 'Macros.xlsm'), tempDir)
     createSheetsView({ includeAiHandlers: false })
     const event = { sender: views.last as never }
-    await handlers.get(IPC_CHANNELS.reopenWorkbook)!(event, tempPath)
+    queueWorkbookForView(event.sender, tempPath)
+    await handlers.get(IPC_CHANNELS.selectWorkbook)!(event)
 
     hooks.savePicked = join(dir, 'Macros.ods')
     const req = { ...(await flushRequest(true)), mode: 'save-as' as const }
@@ -374,17 +377,18 @@ describe("Sheets' own File > Open of a legacy .xls (R1-1)", () => {
     const event = { sender: views.last as never }
 
     await expect(handlers.get(IPC_CHANNELS.reopenWorkbook)!(event, odsPath)).rejects.toThrow(
-      'Unsupported workbook: ods',
+      'Workbook is not open in this view.',
     )
     await expect(handlers.get(IPC_CHANNELS.reopenWorkbook)!(event, otsPath)).rejects.toThrow(
-      'Unsupported workbook: ots',
+      'Workbook is not open in this view.',
     )
     await expect(
       handlers.get(IPC_CHANNELS.openEncryptedWorkbook)!(event, {
         path: odsPath,
         password: 'secret',
       }),
-    ).rejects.toThrow('Unsupported workbook: ods')
+    ).rejects.toThrow('No password prompt for this file.')
+    rememberUserFiles(event.sender, [odsPath, otsPath])
     await expect(
       handlers.get(IPC_CHANNELS.openWorkbooksForMerge)!(event, [odsPath]),
     ).rejects.toThrow('Unsupported merge source: ods')
