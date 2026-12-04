@@ -214,11 +214,14 @@ export function onUiLangChange(listener: (lang: Lang) => void): () => void {
  * (compile-time checked), so a missing translation is a type error, not a
  * runtime fallback.
  */
-export function createI18n<D extends Record<string, string>>(dicts: LangDicts<D>) {
+export function createI18n<D extends Record<string, string>>(
+  dicts: LangDicts<D> | ((lang: Lang) => Partial<D> | undefined),
+) {
+  const read = typeof dicts === 'function' ? dicts : (lang: Lang) => dicts[lang]
   return (lang: Lang, key: keyof D, params?: Params): string => {
     // A shard that predates a key must degrade (en, then zh, then the key)
     // instead of throwing inside format()
-    const text = dicts[lang]?.[key] ?? dicts.en[key] ?? dicts.zh[key] ?? String(key)
+    const text = read(lang)?.[key] ?? read('en')?.[key] ?? read('zh')?.[key] ?? String(key)
     return format(platformShortcuts(text), params)
   }
 }

@@ -203,6 +203,24 @@ describe('shortcut rewrite order', () => {
 })
 
 describe('createI18n', () => {
+  it('reads fallback dictionaries only when a translation is absent', () => {
+    const reads: string[] = []
+    type Dict = { primary: string; fallback: string; base: string; empty: string }
+    const t = createI18n<Dict>((lang) => {
+      reads.push(lang)
+      if (lang === 'fr') return { primary: 'Bonjour {name}', empty: '' }
+      if (lang === 'en') return { fallback: 'Fallback {name}' }
+      if (lang === 'zh') return { base: 'Base' }
+    })
+    expect(t('fr', 'primary', { name: 'Ada' })).toBe('Bonjour Ada')
+    expect(t('fr', 'empty')).toBe('')
+    expect(reads.splice(0)).toEqual(['fr', 'fr'])
+    expect(t('fr', 'fallback', { name: 'Ada' })).toBe('Fallback Ada')
+    expect(reads.splice(0)).toEqual(['fr', 'en'])
+    expect(t('fr', 'base')).toBe('Base')
+    expect(reads).toEqual(['fr', 'en', 'zh'])
+  })
+
   const t = createI18n({
     zh: { hello: '你好 {name}', plain: '文件' },
     en: { hello: 'Hello {name}', plain: 'Files' },
