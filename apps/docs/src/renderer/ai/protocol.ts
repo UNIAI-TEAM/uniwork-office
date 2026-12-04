@@ -514,6 +514,29 @@ function tableToHtmlWithImages(node: PmNode, image: ImageSrcMapper): string {
   return `<table>${rows.join('')}</table>`
 }
 
+/** Translate source positions to projected text. A clipped withheld run selects its entire marker. */
+function projectedSelection(
+  block: ProseMirrorNode,
+  content: PmNode[] | undefined,
+  from: number,
+  to: number,
+): InlineSelection | undefined {
+  if (from >= to || !block.isTextblock) return undefined
+  const selected = { from, to }
+  block.forEach((child, pos, i) => {
+    if (pos >= to || !child.marks.some((m) => m.type.name === REDACT_MARK)) return
+    const projected = content?.[i]
+    if (projected?.type !== 'text') return
+    const end = pos + child.nodeSize
+    const width = projected.text?.length ?? 0
+    const delta = width - child.nodeSize
+    if (from >= end) selected.from += delta
+    else if (from > pos) selected.from -= from - pos
+    selected.to += to >= end ? delta : pos + width - to
+  })
+  return selected
+}
+
 /**
  * Serialize top-level nodes [startIndex, endIndex] into restricted HTML.
  * Consecutive list items of the same kind are grouped into ul/ol. With `sel`
@@ -526,12 +549,15 @@ export function serializeRangeToHtml(
   sel?: { from: number; to: number } | null,
   image?: ImageSrcMapper,
 ): string {
-  // The model's view, not the document's: a withheld span's words must
-  // not travel in the HTML this produces. `redactNode` is total, so a
-  // shape it does not recognise still comes through rather than
-  // throwing and falling back to the unredacted text.
-  const json = redactNode(editor.getJSON() as RedactableNode) as PmNode
-  const children = (json.content ?? []).slice(startIndex, endIndex + 1)
+  const doc = editor.state.doc
+  if (
+    startIndex < 0 ||
+    startIndex >= doc.childCount ||
+    doc.marks.some((m) => m.type.name === REDACT_MARK)
+  )
+    return ''
+  // Positions refer to the source model: even an omitted revision occupies its full extent.
+  let offset = sel ? doc.resolve(0).posAtIndex(startIndex) : 0
   const parts: string[] = []
   // Open lists, outermost first; a deeper Word level (ilvl) nests a list inside the open item,
   // which is how parseList reads it back.
@@ -563,44 +589,40 @@ export function serializeRangeToHtml(
       listHtml += `</li><li>${html}`
     }
   }
-  const inlineSel = (i: number): InlineSelection | undefined => {
-    if (!sel) return undefined
-    const pmNode = editor.state.doc.child(startIndex + i)
-    const start = blockRangePositions(editor, startIndex + i, startIndex + i).from + 1
-    const from = Math.max(sel.from, start) - start
-    const to = Math.min(sel.to, start + pmNode.content.size) - start
-    return from < to ? { from, to } : undefined
-  }
-
-  for (let i = 0; i < children.length; i++) {
-    const node = children[i]
-    if (isTrackedDeleted(editor.state.doc.child(startIndex + i))) {
+  for (let index = startIndex; index <= endIndex && index < doc.childCount; index++) {
+    const block = doc.child(index)
+    const start = offset + 1
+    offset += block.nodeSize
+    if (isTrackedDeleted(block)) {
       // the deleted block still separates the surrounding lists in the document
       flushList()
       continue
     }
-    const refs: ImageRefs | undefined = image ? undefined : { block: startIndex + i, next: 0 }
+    // Only project blocks in the requested range, including their withheld spans and images.
+    const node = redactNode(block.toJSON() as RedactableNode) as PmNode
+    const from = sel ? Math.max(0, sel.from - start) : 0
+    const to = sel ? Math.min(block.content.size, sel.to - start) : 0
+    const selection = projectedSelection(block, node.content, from, to)
+    const refs: ImageRefs | undefined = image ? undefined : { block: index, next: 0 }
     if (node.type === 'docHeading') {
       flushList()
       const level = Math.min(Math.max(Number(node.attrs?.level) || 1, 1), 6)
-      parts.push(`<h${level}>${inlineToHtml(node.content, inlineSel(i), image, refs)}</h${level}>`)
+      parts.push(`<h${level}>${inlineToHtml(node.content, selection, image, refs)}</h${level}>`)
     } else if (node.type === 'docListItem') {
       const kind = (node.attrs?.kind as string) ?? 'bullet'
       addListItem(
         kind,
         Number(node.attrs?.ilvl) || 0,
-        inlineToHtml(node.content, inlineSel(i), image, refs),
+        inlineToHtml(node.content, selection, image, refs),
       )
     } else if (node.type === 'docParagraph') {
       flushList()
       if (isCodeParagraph(node)) {
-        parts.push(`<pre>${codeToHtml(node.content, inlineSel(i))}</pre>`)
+        parts.push(`<pre>${codeToHtml(node.content, selection)}</pre>`)
       } else if (isQuoteParagraph(node)) {
-        parts.push(
-          `<blockquote>${inlineToHtml(node.content, inlineSel(i), image, refs)}</blockquote>`,
-        )
+        parts.push(`<blockquote>${inlineToHtml(node.content, selection, image, refs)}</blockquote>`)
       } else {
-        parts.push(`<p>${inlineToHtml(node.content, inlineSel(i), image, refs)}</p>`)
+        parts.push(`<p>${inlineToHtml(node.content, selection, image, refs)}</p>`)
       }
     } else if (node.type === 'docTable') {
       flushList()

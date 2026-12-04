@@ -235,6 +235,23 @@ describe('what a selection sends to the model', () => {
     expect(html).toContain('{{client phone}}')
   })
 
+  it('keeps the selection around visible text after a substituted marker', async () => {
+    const editor = await open(true)
+    const text = editor.state.doc.firstChild!.textContent
+    const from = 1 + text.indexOf('invoice')
+    expect(serializeRangeToHtml(editor, 0, 0, { from, to: from + 'invoice'.length })).toContain(
+      '<sel>invoice</sel>',
+    )
+  })
+
+  it('selects the whole marker when the original selection clips the hidden text', async () => {
+    const editor = await open(true)
+    const from = 1 + editor.state.doc.firstChild!.textContent.indexOf(SECRET) + 1
+    expect(serializeRangeToHtml(editor, 0, 0, { from, to: from + 1 })).toContain(
+      '<sel>{{client phone}}</sel>',
+    )
+  })
+
   it('leaves an unmarked document exactly as it was', async () => {
     const editor = await open(false)
     selectSecret(editor)
