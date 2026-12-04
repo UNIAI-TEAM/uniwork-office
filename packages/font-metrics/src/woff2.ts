@@ -5,6 +5,7 @@
  * Transformed glyf / loca / hmtx are left out: outlines are not needed here, and a
  * transformed hmtx means the face has no plain advances to read.
  */
+import { constants } from 'node:buffer'
 import { brotliDecompressSync } from 'node:zlib'
 
 const KNOWN_TAGS = (
@@ -19,17 +20,6 @@ const KNOWN_TAGS = (
 const WOFF2_SIGNATURE = 0x774f4632 // 'wOF2'
 const TTC_FLAVOR = 0x74746366 // 'ttcf'
 
-function readBase128(buf: Buffer, pos: number): [number, number] {
-  let value = 0
-  for (let i = 0; i < 5; i++) {
-    const byte = buf[pos + i]
-    if (byte === undefined) throw new Error('woff2: truncated base-128 integer')
-    value = value * 128 + (byte & 0x7f)
-    if ((byte & 0x80) === 0) return [value, pos + i + 1]
-  }
-  throw new Error('woff2: base-128 integer over 5 bytes')
-}
-
 export function isWoff2(buf: Buffer): boolean {
   return buf.length >= 48 && buf.readUInt32BE(0) === WOFF2_SIGNATURE
 }
@@ -42,31 +32,49 @@ export function woff2ToSfnt(data: Buffer): Buffer | null {
   const numTables = data.readUInt16BE(12)
   const compressedSize = data.readUInt32BE(20)
   let pos = 48
+  let streamBytes = 0
+  const readLength = (): number | null => {
+    let value = 0
+    for (let i = 0; i < 5; i++) {
+      const byte = data[pos++]
+      if (byte === undefined || (i === 0 && byte === 0x80) || value > 0x01ffffff) return null
+      value = value * 128 + (byte & 0x7f)
+      if ((byte & 0x80) === 0) return value
+    }
+    return null
+  }
   const entries: Array<{ tag: string; len: number; transformed: boolean }> = []
   for (let t = 0; t < numTables; t++) {
-    const flags = data[pos++]!
+    const flags = data[pos++]
+    if (flags === undefined) return null
     let tag: string
     if ((flags & 0x3f) === 63) {
+      if (pos + 4 > data.length) return null
       tag = data.toString('latin1', pos, pos + 4)
       pos += 4
     } else tag = KNOWN_TAGS[flags & 0x3f]!
     const version = flags >> 6
     const transformed = tag === 'glyf' || tag === 'loca' ? version === 0 : version !== 0
-    let len: number
-    ;[len, pos] = readBase128(data, pos)
-    if (transformed) [len, pos] = readBase128(data, pos)
+    const original = readLength()
+    if (original === null) return null
+    const len = transformed ? readLength() : original
+    if (len === null || streamBytes + len > constants.MAX_LENGTH) return null
+    streamBytes += len
     entries.push({ tag, len, transformed })
   }
+  if (pos + compressedSize > data.length) return null
   let stream: Buffer
   try {
-    stream = brotliDecompressSync(data.subarray(pos, pos + compressedSize))
+    stream = brotliDecompressSync(data.subarray(pos, pos + compressedSize), {
+      maxOutputLength: Math.max(1, streamBytes),
+    })
   } catch {
     return null
   }
+  if (stream.length !== streamBytes) return null
   const kept: Array<{ tag: string; bytes: Buffer }> = []
   let off = 0
   for (const e of entries) {
-    if (off + e.len > stream.length) return null
     if (!e.transformed) kept.push({ tag: e.tag, bytes: stream.subarray(off, off + e.len) })
     off += e.len
   }
@@ -74,7 +82,10 @@ export function woff2ToSfnt(data: Buffer): Buffer | null {
   kept.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0))
   const dirSize = 12 + 16 * kept.length
   let total = dirSize
-  for (const k of kept) total += (k.bytes.length + 3) & ~3
+  const alignedSize = (n: number) => Math.ceil(n / 4) * 4
+  for (const k of kept) total += alignedSize(k.bytes.length)
+  // sfnt table offsets and the WOFF2 uncompressed sfnt size are uint32.
+  if (total > Math.min(constants.MAX_LENGTH, 0xffffffff)) return null
   const out = Buffer.alloc(total)
   out.writeUInt32BE(flavor, 0)
   out.writeUInt16BE(kept.length, 4)
@@ -84,7 +95,7 @@ export function woff2ToSfnt(data: Buffer): Buffer | null {
     out.writeUInt32BE(at, 12 + 16 * i + 8)
     out.writeUInt32BE(k.bytes.length, 12 + 16 * i + 12)
     k.bytes.copy(out, at)
-    at += (k.bytes.length + 3) & ~3
+    at += alignedSize(k.bytes.length)
   })
   return out
 }

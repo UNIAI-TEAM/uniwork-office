@@ -24,6 +24,13 @@ describe('woff2ToSfnt', () => {
     expect(woff2ToSfnt(Buffer.from('wOF2 but far too short'))).toBeNull()
   })
 
+  it('returns null for a truncated font directory or incomplete table stream', () => {
+    const data = readFileSync(KR)
+    expect(woff2ToSfnt(data.subarray(0, 49))).toBeNull()
+    // Cut inside the Brotli payload, not just the optional trailing padding.
+    expect(woff2ToSfnt(data.subarray(0, Math.floor(data.length / 2)))).toBeNull()
+  })
+
   it('fileAdvanceWidths reads a .woff2 face', () => {
     // Noto Sans KR subset: proportional Latin, full-width Hangul, no Han
     const [a, han, hangul] = fileAdvanceWidths(KR, 'a中한', 1000)!
