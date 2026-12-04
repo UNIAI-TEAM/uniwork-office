@@ -6,11 +6,15 @@
  * rows through renderer/shortcuts.ts.
  */
 import {
+  createMatcher,
   findShortcut,
+  slidesShortcuts,
   toElectronAccelerator,
   type ShortcutAction,
   type ShortcutPlatform,
 } from '@genoffice/shortcuts'
+
+export const matchSlideShortcut = createMatcher(slidesShortcuts)
 
 /** The slides table row with this `shortcuts.csv` id; a missing row is a programming error. */
 export function slidesShortcut(id: string): ShortcutAction {

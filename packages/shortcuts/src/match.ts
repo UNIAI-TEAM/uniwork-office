@@ -146,7 +146,15 @@ export function matchChord(
 ): boolean {
   if (isComposingEvent(event)) return false
   const parsed = parseChord(chord)
-  if (!parsed) return false
+  return parsed !== null && matchesParsed(parsed, event, platform, match)
+}
+
+function matchesParsed(
+  parsed: ParsedChord,
+  event: ShortcutKeyEvent,
+  platform: ShortcutPlatform,
+  match: ShortcutMatch,
+): boolean {
   // AltGr arrives as Ctrl+Alt on Windows: a Ctrl+Alt chord must not fire
   // while the user types an AltGr character. An event that cannot report
   // AltGraph (Electron input, synthetic events) is assumed to be AltGr.
@@ -207,12 +215,78 @@ export function matchShortcut(
   return bySymbol
 }
 
-/** Binds a table once; the returned function maps an event to its action. */
+interface KeyBinding {
+  action: ShortcutAction
+  parsed: ParsedChord
+  rank: number
+}
+
+/** Bucket by both physical and typed keys. The matcher still decides layout and modifiers. */
+function indexTable(
+  table: readonly ShortcutAction[],
+  platform: ShortcutPlatform,
+  surface: ShortcutSurface,
+) {
+  const buckets = new Map<string, KeyBinding[]>()
+  table.forEach((action, index) => {
+    for (const chord of chordsFor(action, platform, surface)) {
+      const parsed = parseChord(chord)
+      if (!parsed) continue
+      const key = parsed.key
+      const kind = keyKind(key)
+      const symbol = kind === 'punctuation' && action.match === 'key'
+      const tokens =
+        kind === 'letter'
+          ? [key.toLowerCase(), 'Key' + key]
+          : kind === 'digit'
+            ? ['Digit' + key]
+            : symbol
+              ? [key, punctuationChar(parsed)!]
+              : [key, ...(NAMED_EVENT_KEYS[key] ?? [])]
+      const binding = { action, parsed, rank: index + (symbol ? table.length : 0) }
+      for (const token of new Set(tokens)) {
+        const list = buckets.get(token)
+        if (list) list.push(binding)
+        else buckets.set(token, [binding])
+      }
+    }
+  })
+  return buckets
+}
+
+/** Binds an immutable table; only the platforms and surfaces actually used get an index. */
 export function createMatcher(table: readonly ShortcutAction[]) {
+  const indexes = new Map<string, Map<string, KeyBinding[]>>()
   return (
     event: ShortcutKeyEvent,
     platform: ShortcutPlatform,
     surface: ShortcutSurface,
     context?: string,
-  ): ShortcutAction | null => matchShortcut(event, table, platform, surface, context)
+  ): ShortcutAction | null => {
+    if (isComposingEvent(event)) return null
+    const id = platform + surface
+    let buckets = indexes.get(id)
+    if (!buckets) {
+      buckets = indexTable(table, platform, surface)
+      indexes.set(id, buckets)
+    }
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+    const physical = buckets.get(event.code)
+    const typed = key === event.code ? undefined : buckets.get(key)
+    let best: KeyBinding | undefined
+    for (const group of [physical, typed]) {
+      if (!group) continue
+      for (const binding of group) {
+        const { action, parsed, rank } = binding
+        if (
+          action.context !== context ||
+          (action.guard.noRepeat && event.repeat) ||
+          (best && rank >= best.rank)
+        )
+          continue
+        if (matchesParsed(parsed, event, platform, action.match)) best = binding
+      }
+    }
+    return best?.action ?? null
+  }
 }
