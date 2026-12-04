@@ -93,52 +93,57 @@ export function streamText(opts: StreamTextOptions): Promise<StreamTextOutcome> 
       onAbort()
       return
     }
-    handle = opts.transport.stream(
-      {
-        system: opts.system,
-        messages: [{ role: 'user', text: opts.user }],
-        tools: [],
-        purpose: 'one-shot',
-        ...(opts.writer ? { writer: opts.writer } : {}),
-      },
-      {
-        onDelta: (delta) => {
-          if (settled) return
-          raw += delta
-          if (raw.length > maxChars) {
-            finish(partialOrEmpty('max_tokens', `output exceeded ${maxChars} chars`))
-            cancelTransport()
-            return
-          }
-          try {
-            opts.onProgress?.(safeExtract(raw).text)
-          } catch {
-            // Ignore progress listener failures so the stream can still settle.
-          }
+    try {
+      handle = opts.transport.stream(
+        {
+          system: opts.system,
+          messages: [{ role: 'user', text: opts.user }],
+          tools: [],
+          purpose: 'one-shot',
+          ...(opts.writer ? { writer: opts.writer } : {}),
         },
-        onToolCall: () => undefined,
-        onStopReason: (reason) => {
-          stopReason = reason
+        {
+          onDelta: (delta) => {
+            if (settled) return
+            raw += delta
+            if (raw.length > maxChars) {
+              finish(partialOrEmpty('max_tokens', `output exceeded ${maxChars} chars`))
+              cancelTransport()
+              return
+            }
+            try {
+              opts.onProgress?.(safeExtract(raw).text)
+            } catch {
+              // Ignore progress listener failures so the stream can still settle.
+            }
+          },
+          onToolCall: () => undefined,
+          onStopReason: (reason) => {
+            stopReason = reason
+          },
+          onDone: () => {
+            if (settled) return
+            const { text, complete, error: extractError } = safeExtract(raw)
+            const finished =
+              extractError === undefined &&
+              (complete ?? (stopReason !== 'max_tokens' && text.trim() !== ''))
+            if (finished) finish({ status: 'complete', text })
+            else if (stopReason === 'max_tokens') finish(partialOrEmpty('max_tokens', extractError))
+            else
+              finish(
+                partialOrEmpty(
+                  'error',
+                  extractError ?? (complete === undefined ? 'empty reply' : undefined),
+                ),
+              )
+          },
+          onError: (error) => finish(partialOrEmpty('error', error)),
         },
-        onDone: () => {
-          if (settled) return
-          const { text, complete, error: extractError } = safeExtract(raw)
-          const finished =
-            extractError === undefined &&
-            (complete ?? (stopReason !== 'max_tokens' && text.trim() !== ''))
-          if (finished) finish({ status: 'complete', text })
-          else if (stopReason === 'max_tokens') finish(partialOrEmpty('max_tokens', extractError))
-          else
-            finish(
-              partialOrEmpty(
-                'error',
-                extractError ?? (complete === undefined ? 'empty reply' : undefined),
-              ),
-            )
-        },
-        onError: (error) => finish(partialOrEmpty('error', error)),
-      },
-    )
+      )
+    } catch (error) {
+      finish(partialOrEmpty('error', error instanceof Error ? error.message : String(error)))
+      return
+    }
     if (settled) {
       if (cancelRequested) handle.cancel()
     } else if (opts.signal?.aborted) onAbort()

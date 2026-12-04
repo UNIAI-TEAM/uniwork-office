@@ -170,3 +170,24 @@ describe('streamText guard', () => {
     expect(outcome).toEqual({ status: 'complete', text: 'abc' })
   })
 })
+
+it('returns the text already delivered when starting the transport throws synchronously', async () => {
+  const response = await streamText({
+    transport: {
+      stream: (_request, cb) => {
+        cb.onDelta('Draft terms')
+        throw new Error('connection closed')
+      },
+    },
+    system: 'summarize',
+    user: 'Tender',
+    maxChars: 1000,
+    extract: passthrough,
+  })
+  expect(response).toEqual({
+    status: 'partial',
+    text: 'Draft terms',
+    reason: 'error',
+    error: 'connection closed',
+  })
+})
