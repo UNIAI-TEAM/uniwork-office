@@ -211,6 +211,13 @@ describe('a real PowerPoint-authored deck', () => {
 })
 
 describe('convertPptToPptx: the failure model', () => {
+  it('can import a real deck immediately after a zero-byte download', async () => {
+    await expect(convertPptToPptx(new Uint8Array())).rejects.toMatchObject({ code: 'not_cfb' })
+    expect(await slideTextsOf(new Uint8Array(await readFile(LEGACY_SAMPLE)))).toEqual([
+      ['Legacy PPT title', 'First slide body'],
+      ['Second legacy slide'],
+    ])
+  })
   it('refuses a file that is not a compound container', async () => {
     await expect(convertPptToPptx(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).rejects.toMatchObject({
       code: 'not_cfb',
@@ -278,6 +285,28 @@ describe('convertPptToPptx: geometry, fills, styles, pictures', () => {
     expect(xml).toContain(`<a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/>`)
     // a text box has no fill or line of its own
     expect(xml).toContain('<a:noFill/><a:ln><a:noFill/></a:ln>')
+  })
+
+  it('keeps text editable for a quarter-turned zero-width shape and an unrecognised shape preset', async () => {
+    const bytes = pptBytesOf(
+      buildPptStreams([
+        {
+          textSequences: [
+            {
+              kind: 4,
+              text: 'Line label',
+              anchor: [100, 100, 100, 3000],
+              props: { 4: 90 * 65536 },
+            },
+            { kind: 4, text: 'Custom preset', shapeType: 4095, anchor: [0, 0, 1000, 1000] },
+          ],
+        },
+      ]),
+    )
+    const xml = await slideXmlOf(bytes)
+    expect(xml).toContain('<a:t>Line label</a:t>')
+    expect(xml).toContain('<a:t>Custom preset</a:t>')
+    expect(xml).not.toMatch(/\b(?:NaN|Infinity)\b/)
   })
 
   it('carries an autoshape preset with its solid fill and line', async () => {

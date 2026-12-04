@@ -394,10 +394,33 @@ describe('minimal and corrupt inputs', () => {
     expect(await rejectionCode(() => convertLegacyDocToDocx(new Uint8Array(0)))).toBe('not_cfb')
   })
 
-  it('rejects a truncated .doc with a LegacyDocError', async () => {
+  it('rejects an incomplete download and keeps subsequent DOC conversions independent', async () => {
     expect(
       await rejectionCode(() => convertLegacyDocToDocx(fixtureBytes('text-basic').slice(0, 200))),
     ).toBe('truncated')
+    const cases = [
+      ['formatting', '<w:b/>', 'word/styles.xml'],
+      ['styles', '<w:pStyle', 'word/styles.xml'],
+      ['page-setup', '<w:pgSz', null],
+      ['header-footer', '<w:headerReference', 'word/header1.xml'],
+      ['table', '<w:tbl>', null],
+      ['image', '<w:drawing>', 'word/media/image1.png'],
+      ['lists-link', '<w:hyperlink ', 'word/numbering.xml'],
+      ['text-basic', 'Legacy DOC text extraction', null],
+    ] as const
+    await Promise.all(
+      cases.map(async ([fixture, marker, part]) => {
+        const { docx } = await convertLegacyDocToDocx(fixtureBytes(fixture))
+        const zip = await JSZip.loadAsync(docx)
+        const body = await zip.file('word/document.xml')!.async('string')
+        expect(body, fixture).toContain(marker)
+        if (part) expect(zip.file(part), fixture).not.toBeNull()
+        if (fixture === 'text-basic') {
+          expect(body).not.toMatch(/<w:(?:tbl>|drawing>|hyperlink |headerReference)/)
+          expect(zip.file(/^word\/media\//)).toHaveLength(0)
+        }
+      }),
+    )
   })
 })
 

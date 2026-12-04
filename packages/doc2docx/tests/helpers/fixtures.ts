@@ -15,7 +15,7 @@ export const FIXTURE_NAMES = [
 ] as const
 export type FixtureName = (typeof FIXTURE_NAMES)[number]
 
-export function fixtureBytes(name: FixtureName): Uint8Array {
+export function fixtureBytes(name: FixtureName | 'image' | 'table' | 'lists-link'): Uint8Array {
   return new Uint8Array(readFileSync(`${FIXTURE_DIR}/${name}.doc`))
 }
 
