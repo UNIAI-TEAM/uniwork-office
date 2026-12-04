@@ -1,10 +1,11 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { closeAndSaveVideo, launchShell } from './helpers'
+import { buildPdfFixture } from '../packages/file-parse/tests/helpers/fixtures'
+import { withShellCleanup, launchShell } from './helpers'
 import {
   STUB_ACCOUNT,
   STUB_ORG,
@@ -69,22 +70,62 @@ async function userDataText(dir: string): Promise<string> {
 /** Settings > Account, opened from the sidebar Settings button. */
 async function openAccountPane(page: Page): Promise<void> {
   await page.locator('.settings-btn').click()
-  await page.locator('.set-nav-item').first().click()
+  await page
+    .getByRole('dialog', { name: 'Settings' })
+    .getByRole('button', { name: 'Account', exact: true })
+    .click()
 }
 
-test.describe('UniWork account sign-in', () => {
-  test('signs in through the callback handoff, shows the profile, signs out', async () => {
-    test.setTimeout(90_000)
+// The server is a test fixture so it also closes if launch or the first run fails.
+const test = base.extend<{ stub: Awaited<ReturnType<typeof startUniworkAuthStub>> }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured fixture list; this server needs none.
+  stub: async ({}, use) => {
     const stub = await startUniworkAuthStub()
+    try {
+      await use(stub)
+    } finally {
+      await stub.close()
+    }
+  },
+})
+
+test.describe('UniWork account sign-in', () => {
+  test('signs in through the callback handoff, shows the profile, signs out', async ({ stub }) => {
+    test.setTimeout(90_000)
     const launched = await launchShell({
+      isolatedFiles: true,
       onboardingSeen: true,
       videoDir: 'uniwork-signin',
       env: shellEnv(stub),
     })
-    try {
+    await withShellCleanup(launched, 'uniwork-signin', async () => {
       test.skip(!(await hasOsKeyring(launched)), NO_KEYRING_SKIP)
+      // A normal local PDF is searchable while a callback is in flight. This
+      // exercises the background indexer without indexing the user's Documents.
+      const localPdf = join(launched.userDataDir, 'fixture-documents', 'meeting.pdf')
+      await writeFile(localPdf, buildPdfFixture('Quarterly planning'))
+      const deliveries = await launched.app.evaluateHandle(({ app }) => {
+        const observed = { count: 0 }
+        const record = () => {
+          observed.count++
+        }
+        if (process.platform === 'darwin') app.on('open-url', record)
+        else app.on('second-instance', record)
+        return observed
+      })
       await signIn(launched, stub)
+      // The OS handed this running app exactly one callback. A redeemed code
+      // alone would not detect the dev launcher replaying the same request.
+      expect(await deliveries.evaluate((observed) => observed.count)).toBe(1)
+      await deliveries.dispose()
       const { page } = launched
+      await expect
+        .poll(() =>
+          page.evaluate(async () =>
+            (await window.aiOffice.searchFiles({ q: 'quarterly' })).hits.map((hit) => hit.path),
+          ),
+        )
+        .toContain(localPdf)
 
       // the attempt used the dev channel's registered redirect and a fresh S256 challenge
       expect(stub.lastAttempt()?.redeemed).toBe(true)
@@ -122,37 +163,33 @@ test.describe('UniWork account sign-in', () => {
       expect(existsSync(sessionFile(launched.userDataDir))).toBe(false)
       // the device revoke goes out after the local sign-out (it never blocks it)
       await expect.poll(() => stub.logoutCalls()).toBe(1)
-    } finally {
-      await closeAndSaveVideo(launched, 'uniwork-signin')
-      await stub.close()
-    }
+    })
   })
 
-  test('a revoked device session at restart shows the session-revoked state', async () => {
+  test('a revoked device session at restart shows the session-revoked state', async ({ stub }) => {
     test.setTimeout(90_000)
-    const stub = await startUniworkAuthStub()
     const first = await launchShell({
+      isolatedFiles: true,
       onboardingSeen: true,
       videoDir: 'uniwork-signin-revoked-a',
       env: shellEnv(stub),
     })
     const { userDataDir } = first
-    try {
+    await withShellCleanup(first, 'uniwork-signin-revoked-a', async () => {
       test.skip(!(await hasOsKeyring(first)), NO_KEYRING_SKIP)
       await signIn(first, stub)
-    } finally {
-      await closeAndSaveVideo(first, 'uniwork-signin-revoked-a')
-    }
+    })
 
     // the encrypted credential survived the first run
     expect(existsSync(join(userDataDir, 'uniwork-auth', 'session.bin'))).toBe(true)
     stub.setRefreshBehavior('device_revoked')
     const second = await launchShell({
+      isolatedFiles: true,
       userDataDir,
       videoDir: 'uniwork-signin-revoked-b',
       env: shellEnv(stub),
     })
-    try {
+    await withShellCleanup(second, 'uniwork-signin-revoked-b', async () => {
       const { page } = second
       await expect(accountButton(page)).toHaveAttribute('data-state', 'session-revoked', {
         timeout: 30_000,
@@ -162,27 +199,26 @@ test.describe('UniWork account sign-in', () => {
       await expect(accountButton(page)).toContainText('Session ended')
       // credentials were cleared: the account no longer shows a profile
       await expect(accountButton(page)).not.toContainText(STUB_ACCOUNT.displayName)
-    } finally {
-      await closeAndSaveVideo(second, 'uniwork-signin-revoked-b')
-      await stub.close()
-    }
+    })
   })
 
-  test('a stored sign-in this computer cannot decrypt: Retry first, then Sign in again behind a confirm', async () => {
+  test('a stored sign-in this computer cannot decrypt: Retry first, then Sign in again behind a confirm', async ({
+    stub,
+  }) => {
     test.setTimeout(120_000)
-    const stub = await startUniworkAuthStub()
     // bytes no key on this machine can open (e.g. written under an older OS key)
     const unreadable = randomBytes(256)
     const userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-e2e-'))
     await mkdir(join(userDataDir, 'uniwork-auth'), { recursive: true })
     await writeFile(sessionFile(userDataDir), unreadable)
     const launched = await launchShell({
+      isolatedFiles: true,
       userDataDir,
       onboardingSeen: true,
       videoDir: 'uniwork-signin-keystore-locked',
       env: shellEnv(stub),
     })
-    try {
+    await withShellCleanup(launched, 'uniwork-signin-keystore-locked', async () => {
       test.skip(!(await hasOsKeyring(launched)), NO_KEYRING_SKIP)
       const { page } = launched
       // a working keyring that cannot open this file is a transient lock, not
@@ -238,21 +274,18 @@ test.describe('UniWork account sign-in', () => {
       })
       // the new sign-in replaced the one this computer could not open
       expect((await readFile(sessionFile(userDataDir))).equals(unreadable)).toBe(false)
-    } finally {
-      await closeAndSaveVideo(launched, 'uniwork-signin-keystore-locked')
-      await stub.close()
-    }
+    })
   })
 
-  test('without an OS keyring sign-in is refused and nothing is written', async () => {
+  test('without an OS keyring sign-in is refused and nothing is written', async ({ stub }) => {
     test.setTimeout(90_000)
-    const stub = await startUniworkAuthStub()
     const launched = await launchShell({
+      isolatedFiles: true,
       onboardingSeen: true,
       videoDir: 'uniwork-signin-no-keyring',
       env: shellEnv(stub),
     })
-    try {
+    await withShellCleanup(launched, 'uniwork-signin-no-keyring', async () => {
       test.skip(await hasOsKeyring(launched), 'runs only where no OS keyring is available')
       const { page, userDataDir } = launched
       const credentialDir = join(userDataDir, 'uniwork-auth')
@@ -279,9 +312,6 @@ test.describe('UniWork account sign-in', () => {
       const tokenLike = /\b(?:at|rt|code)_[\w-]{20,}|eyJ[\w-]{8,}/
       expect(await visibleSecrets(page), 'renderer DOM/storage').not.toMatch(tokenLike)
       expect(await userDataText(userDataDir), 'userData files').not.toMatch(tokenLike)
-    } finally {
-      await closeAndSaveVideo(launched, 'uniwork-signin-no-keyring')
-      await stub.close()
-    }
+    })
   })
 })

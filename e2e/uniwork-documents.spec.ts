@@ -25,6 +25,7 @@ import { en as syncEn } from '../apps/shell/src/renderer/src/i18n/sync/en'
 import { en as uniworkDocsEn } from '../apps/shell/src/renderer/src/i18n/uniwork-documents/en'
 import {
   closeAndSaveVideo,
+  withShellCleanup,
   launchShell,
   screenshotPath,
   waitForPageWithUrl,
@@ -304,6 +305,7 @@ test('the workspace picker follows the web layout and keyboard input renews an a
   const second = { id: 'ws_other', name: 'Research', slug: 'research' }
   const stub = await startUniworkDocumentsStub({ extraWorkspace: second })
   const launched = await launchShell({
+    isolatedFiles: true,
     onboardingSeen: true,
     videoDir: 'office-sidebar-workspace',
     env: { ...shellEnv(stub), UNIWORK_AUTH_E2E_PLAIN_STORE: '1' },
@@ -374,17 +376,16 @@ test.describe.serial('UniWork documents', () => {
     test.setTimeout(180_000)
     stub = await startUniworkDocumentsStub()
     const first = await launchShell({
+      isolatedFiles: true,
       onboardingSeen: true,
       videoDir: 'uniwork-documents-setup',
       env: shellEnv(stub),
     })
     userDataDir = first.userDataDir
-    try {
+    await withShellCleanup(first, 'uniwork-documents-setup', async () => {
       keyring = await hasOsKeyring(first)
       if (keyring) await signIn(first, stub)
-    } finally {
-      await closeAndSaveVideo(first, 'uniwork-documents-setup')
-    }
+    })
     if (keyring) {
       expect(existsSync(join(userDataDir, 'uniwork-auth', 'session.bin'))).toBe(true)
     }
@@ -405,6 +406,7 @@ test.describe.serial('UniWork documents', () => {
     options: { openFile?: string; lang?: string } = {},
   ): Promise<void> {
     const launched = await launchShell({
+      isolatedFiles: true,
       userDataDir,
       onboardingSeen: true,
       videoDir: name,
@@ -412,7 +414,7 @@ test.describe.serial('UniWork documents', () => {
       ...(options.lang ? { lang: options.lang } : {}),
       ...(options.openFile ? { openFile: options.openFile } : {}),
     })
-    try {
+    await withShellCleanup(launched, name, async () => {
       const shell = options.openFile
         ? await waitForPageWithUrl(launched.app, 'shell/out')
         : launched.page
@@ -421,9 +423,7 @@ test.describe.serial('UniWork documents', () => {
         timeout: 45_000,
       })
       await run({ launched, shell })
-    } finally {
-      await closeAndSaveVideo(launched, name)
-    }
+    })
   }
 
   /** waits for the document's binding to reach `state` */

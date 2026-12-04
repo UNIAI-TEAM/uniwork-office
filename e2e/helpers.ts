@@ -12,8 +12,9 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
+import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -33,6 +34,8 @@ interface LaunchOptions {
   lang?: string
   /** pre-seed app-settings.json with onboardingSeen=true to start at the home screen */
   onboardingSeen?: boolean
+  /** Keep local saves/search inside this test profile, including after a restart. */
+  isolatedFiles?: boolean
   /** extra app-settings.json keys (e.g. defaultSaveDir) written before launch */
   settings?: Record<string, unknown>
   /** subdir of e2e/artifacts to store this launch's video in */
@@ -59,6 +62,7 @@ interface LaunchOptions {
 
 export interface LaunchedApp {
   app: ElectronApplication
+  child?: ReturnType<ElectronApplication['process']>
   page: Page
   userDataDir: string
 }
@@ -70,10 +74,21 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
   const scratchDir = options.userDataDir ?? (await mkdtemp(join(tmpdir(), 'genoffice-e2e-')))
   const userDataDir = options.packagedApp ? join(scratchDir, 'UniWork Office') : scratchDir
   if (options.packagedApp) await mkdir(userDataDir, { recursive: true })
-  if (options.onboardingSeen || options.settings) {
+  const settingsPath = join(userDataDir, 'app-settings.json')
+  if (options.isolatedFiles)
+    await mkdir(join(userDataDir, 'fixture-documents'), { recursive: true })
+  if (options.onboardingSeen || options.settings || options.isolatedFiles) {
+    const previous =
+      options.isolatedFiles && existsSync(settingsPath)
+        ? JSON.parse(await readFile(settingsPath, 'utf8'))
+        : {}
     await writeFile(
-      join(userDataDir, 'app-settings.json'),
+      settingsPath,
       JSON.stringify({
+        ...previous,
+        ...(options.isolatedFiles
+          ? { defaultSaveDir: join(userDataDir, 'fixture-documents') }
+          : {}),
         ...(options.onboardingSeen ? { onboardingSeen: true } : {}),
         ...options.settings,
       }),
@@ -125,6 +140,9 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
             size: { width: 1280, height: 800 },
           },
   })
+  // Playwright releases its process mapping on disconnect; retain the child
+  // while connected so a crash can still be diagnosed during teardown.
+  const child = app.process()
   const page = await app.firstWindow()
   await waitForDocumentReady(app, page)
   if (
@@ -135,7 +153,7 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
   ) {
     await openHomeFiles(page)
   }
-  return { app, page, userDataDir }
+  return { app, child, page, userDataDir }
 }
 
 /**
@@ -287,24 +305,45 @@ async function waitForDocumentReady(
 export async function closeAndSaveVideo(
   launched: LaunchedApp,
   name: string,
+  requireGraceful = false,
 ): Promise<string | undefined> {
   const video = launched.page.video()
-  await launched.app
-    .evaluate(({ dialog }) => {
-      dialog.showMessageBox = (async () => ({
-        response: 1,
-        checkboxChecked: false,
-      })) as typeof dialog.showMessageBox
-    })
-    .catch(() => {})
-  const child = launched.app.process()
+  const child = launched.child ?? launched.app.process()
+  if (child.exitCode !== null || child.signalCode !== null) {
+    throw new Error(
+      `Electron exited before teardown (code=${child.exitCode}, signal=${child.signalCode})`,
+    )
+  }
+  let forced = false
   const killTimer = setTimeout(() => {
     // SIGTERM can enter Electron's graceful quit path and leave it alive.
     // child.killed only means a signal was sent, not that the process exited.
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+    if (child.exitCode === null && child.signalCode === null) forced = child.kill('SIGKILL')
   }, 20_000)
   try {
-    await launched.app.close()
+    try {
+      await launched.app.evaluate(({ dialog }) => {
+        dialog.showMessageBox = (async () => ({
+          response: 1,
+          checkboxChecked: false,
+        })) as typeof dialog.showMessageBox
+      })
+    } finally {
+      await launched.app.close()
+    }
+    // A closed protocol connection is not the OS exit status.
+    if (child.exitCode === null && child.signalCode === null) await once(child, 'exit')
+    if (forced && requireGraceful) throw new Error('Electron did not shut down within 20 seconds')
+    // A launcher may use SIGTERM for the requested graceful shutdown (POSIX).
+    if (
+      !forced &&
+      ((child.exitCode !== null && child.exitCode !== 0) ||
+        (child.signalCode !== null && child.signalCode !== 'SIGTERM'))
+    ) {
+      throw new Error(
+        `Electron crashed during teardown (code=${child.exitCode}, signal=${child.signalCode})`,
+      )
+    }
   } finally {
     clearTimeout(killTimer)
   }
@@ -316,6 +355,29 @@ export async function closeAndSaveVideo(
   } catch {
     return undefined
   }
+}
+
+/** Keep the operation's original failure even when its Electron process also failed. */
+export async function withShellCleanup(
+  launched: LaunchedApp,
+  name: string,
+  run: () => Promise<void>,
+): Promise<void> {
+  try {
+    await run()
+  } catch (primary) {
+    try {
+      await closeAndSaveVideo(launched, name, true)
+    } catch (shutdown) {
+      throw new AggregateError(
+        [primary, shutdown],
+        `${String(primary)}; teardown: ${String(shutdown)}`,
+        { cause: shutdown },
+      )
+    }
+    throw primary
+  }
+  await closeAndSaveVideo(launched, name, true)
 }
 
 export function screenshotPath(name: string): string {

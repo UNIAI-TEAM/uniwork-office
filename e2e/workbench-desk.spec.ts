@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
+import { withShellCleanup, launchShell, waitForPageWithUrl } from './helpers'
 import {
   startUniworkDocumentsStub,
   type UniworkDocumentsStub,
@@ -31,17 +31,16 @@ test.describe.serial('Workbench Desk', () => {
     test.setTimeout(180_000)
     stub = await startUniworkDocumentsStub()
     const first = await launchShell({
+      isolatedFiles: true,
       onboardingSeen: true,
       videoDir: 'workbench-desk-setup',
       env: shellEnv(stub),
     })
     userDataDir = first.userDataDir
-    try {
+    await withShellCleanup(first, 'workbench-desk-setup', async () => {
       keyring = await hasOsKeyring(first)
       if (keyring) await signIn(first, stub)
-    } finally {
-      await closeAndSaveVideo(first, 'workbench-desk-setup')
-    }
+    })
   })
 
   test.afterAll(async () => {
@@ -59,12 +58,13 @@ test.describe.serial('Workbench Desk', () => {
       bytes: await readFile(join(ROOT, 'fixtures/generated/simple.docx')),
     })
     const launched = await launchShell({
+      isolatedFiles: true,
       userDataDir,
       onboardingSeen: true,
       videoDir: 'workbench-desk',
       env: shellEnv(stub),
     })
-    try {
+    await withShellCleanup(launched, 'workbench-desk', async () => {
       const shell = launched.page
       await expect(accountButton(shell)).toHaveAttribute('data-state', 'signed-in', {
         timeout: 45_000,
@@ -85,8 +85,6 @@ test.describe.serial('Workbench Desk', () => {
         .click({ timeout: 30_000 })
       const editor = await waitForPageWithUrl(launched.app, '://docs/')
       await editor.locator('.doc-page').first().waitFor({ timeout: 30_000 })
-    } finally {
-      await closeAndSaveVideo(launched, 'workbench-desk')
-    }
+    })
   })
 })
