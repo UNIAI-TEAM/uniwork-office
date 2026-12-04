@@ -30,6 +30,31 @@ afterEach(async () => {
 })
 
 describe('HTML owned asset lifecycle', () => {
+  it('reopens a formatted HTML copy with its CSS backgrounds and images after a name collision', async () => {
+    const dir = await temporaryDirectory('html-formatted-save-as-')
+    const dst = join(dir, 'other')
+    await mkdir(join(dst, 'assets'), { recursive: true })
+    await writeFile(join(dst, 'assets', 'figure.png'), 'other image')
+    await writeFile(join(dir, 'figure.png'), 'original image')
+    const text =
+      '<style>body{background:url(figure.png)}</style>\n    <img src="figure.png">\n<p style="background:url(&quot;figure.png&quot;)">Keep url(figure.png) here.</p>'
+    const plan = await prepareAssetsForSaveAs(
+      join(dir, 'page.html'),
+      join(dst, 'copy.html'),
+      text,
+      [],
+    )
+    await writeFile(plan.targetDocumentPath, plan.text)
+    const saved = await readFile(plan.targetDocumentPath, 'utf8')
+    expect(saved).toEqual(
+      text
+        .replaceAll('figure.png', 'assets/figure-1.png')
+        .replace('Keep url(assets/figure-1.png)', 'Keep url(figure.png)'),
+    )
+    expect(await readFile(join(dst, 'assets/figure-1.png'), 'utf8')).toBe('original image')
+    expect(await readFile(join(dst, 'assets/figure.png'), 'utf8')).toBe('other image')
+  })
+
   it('records simultaneous HTML and Markdown insertions in one manifest', async () => {
     const markdown = await import('../../markdown/src/main/asset-lifecycle')
     const dir = await temporaryDirectory('shared-asset-writers-')

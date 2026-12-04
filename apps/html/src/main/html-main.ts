@@ -1518,19 +1518,15 @@ function registerHtmlIpc(): void {
             return done({ ok: true, canceled: true })
           return done({ ok: false, error: 'html: this document is view only' })
         }
-        const imageSources = [...(request.imageSources ?? [])]
-        const knownImageSources = new Set(imageSources)
-        for (const source of extractHtmlAssetReferences(request.text)) {
-          if (knownImageSources.has(source)) continue
-          knownImageSources.add(source)
-          imageSources.push(source)
-        }
+        const imageSources = request.imageSources ?? []
         const prepared =
           currentPath && resolve(dirname(currentPath)) !== resolve(dirname(target))
             ? await prepareAssetsForSaveAs(currentPath, target, request.text, imageSources)
             : null
         const textToWrite = prepared?.text ?? request.text
-        const savedImageSources = prepared?.imageSources ?? imageSources
+        const savedImageSources = prepared?.imageSources ?? [
+          ...new Set([...imageSources, ...extractHtmlAssetReferences(request.text)]),
+        ]
         await diskWatchReadyByWc.get(e.sender.id)
         const watcher = diskWatcherByWc.get(e.sender.id)
         if (

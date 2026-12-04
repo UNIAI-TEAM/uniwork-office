@@ -1,3 +1,4 @@
+import { inspectHtmlAssets } from '../shared/html-asset-references'
 import {
   createAssetLifecycle,
   resolveSafeRelativeImagePath as resolveImage,
@@ -19,10 +20,13 @@ export {
   rewriteMarkdownImageSources as rewriteHtmlImageSources,
   extractDocumentImageSources,
   rewriteDocumentImageSources,
-  extractHtmlAssetReferences,
   scanCssUrls,
   type CssUrlMatch,
 } from '@genoffice/electron-utils/asset-markup'
+
+export function extractHtmlAssetReferences(text: string): string[] {
+  return [...new Set(inspectHtmlAssets(text).sources)]
+}
 
 export function resolveSafeRelativeImagePath(documentPath: string, source: string) {
   return resolveImage(documentPath, source)
@@ -39,4 +43,12 @@ export const {
   resolveSourcePendingAfterSaveAs,
   reconcileOwnedAssets,
   renameOwnedAssetDocument,
-} = createAssetLifecycle({ format: 'html', atomicWriteFile })
+} = createAssetLifecycle({
+  format: 'html',
+  atomicWriteFile,
+  inspect: inspectHtmlAssets,
+  // These characters can terminate a CSS URL or an HTML attribute. Encode them in the URL only;
+  // the file on disk keeps its original name, including international characters.
+  assetUrl: (name) =>
+    'assets/' + name.replace(/['()&]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()),
+})

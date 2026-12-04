@@ -2,11 +2,7 @@ import { lstat, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { atomicWriteFile as writeAtomic } from './atomic-write'
 import { copyFileExclusive } from './copy-file'
-import {
-  extractMarkdownImageSources,
-  rewriteMarkdownImageSources,
-  siblingImageSources,
-} from './asset-markup'
+import { inspectMarkdownImages, siblingImageSources } from './asset-markup'
 import {
   assetsDirFor,
   createManifestStore,
@@ -43,6 +39,8 @@ export {
 
 interface AssetOptions {
   format: 'html' | 'markdown'
+  inspect?: typeof inspectMarkdownImages
+  assetUrl?: (name: string) => string
   atomicWriteFile: typeof writeAtomic
   onDiscard?: (documentPath: string, names: Iterable<string>) => void
   onRename?: (oldDocumentPath: string, newDocumentPath: string) => void
@@ -105,6 +103,8 @@ export function createAssetLifecycle({
   atomicWriteFile,
   onDiscard,
   onRename,
+  inspect = inspectMarkdownImages,
+  assetUrl = (name) => `assets/${name}`,
 }: AssetOptions) {
   const store = createManifestStore(format, atomicWriteFile)
   const { ensureAssetsDir, existingAssetsDir, readManifestUnlocked, writeManifestUnlocked } = store
@@ -161,9 +161,10 @@ export function createAssetLifecycle({
     text: string,
     imageSources: readonly string[],
   ): Promise<PreparedSaveAsAssets> {
+    const doc = inspect(text)
     const allImageSources = [...imageSources]
     const knownSources = new Set(allImageSources)
-    for (const source of extractMarkdownImageSources(text)) {
+    for (const source of doc.sources) {
       if (knownSources.has(source)) continue
       knownSources.add(source)
       allImageSources.push(source)
@@ -216,7 +217,7 @@ export function createAssetLifecycle({
           created.push(copied)
           manifest.files.push(copied)
           reservedNames.add(copied.name)
-          const authored = `assets/${copied.name}`
+          const authored = assetUrl(copied.name)
           copiedByRealPath.set(safeSource, authored)
           rewrites.set(source, authored)
         }
@@ -226,11 +227,15 @@ export function createAssetLifecycle({
             ...new Set([...(manifest.pending[key] ?? []), ...created.map((file) => file.name)]),
           ].sort()
         }
-        rewritten = rewriteMarkdownImageSources(text, rewrites)
-        const rewrittenDestinations = new Set(extractMarkdownImageSources(rewritten))
-        for (const destination of rewrites.values()) {
-          if (!rewrittenDestinations.has(destination)) {
-            throw new Error('could not safely rewrite a Markdown image during Save As')
+        if (rewrites.size) {
+          rewritten = doc.rewrite(rewrites)
+          const rewrittenDestinations = new Set(inspect(rewritten).sources)
+          for (const destination of rewrites.values()) {
+            if (!rewrittenDestinations.has(destination)) {
+              throw new Error(
+                `could not safely rewrite a ${format === 'html' ? 'HTML' : 'Markdown'} image during Save As`,
+              )
+            }
           }
         }
         await writeManifestUnlocked(targetDocumentPath, manifest)

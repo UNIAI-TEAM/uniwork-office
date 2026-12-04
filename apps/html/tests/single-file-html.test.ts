@@ -84,6 +84,15 @@ describe('inlineImagesForSingleFile', () => {
     expect(r.html).not.toContain('assets/logo.png')
   })
 
+  it('does not inline CSS-looking prose, quoted CSS content, comments, or script strings', async () => {
+    const text = `<p>url(assets/logo.png)</p><script>const s = 'url(assets/logo.png)'</script><style>/* url(assets/logo.png) */p::after{content:'url(assets/logo.png)'} p{background:url(assets/logo.png)}</style>`
+    const result = await inlineImagesForSingleFile(text, docPath)
+    expect(result.inlined).toBe(1)
+    expect(result.html).toBe(
+      text.replace('background:url(assets/logo.png)', `background:url(${PNG_DATA_URL})`),
+    )
+  })
+
   it('inlines indented <img> tags: pretty-printed markup is not a Markdown code block', async () => {
     const html = [
       '<html>',

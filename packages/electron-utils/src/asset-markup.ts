@@ -97,7 +97,7 @@ const BASIC_HTML_ENTITIES: Readonly<Record<string, string>> = {
   quot: '"',
 }
 
-function decodeHtmlImageSource(value: string): { source: string; ambiguous: boolean } {
+export function decodeHtmlImageSource(value: string): { source: string; ambiguous: boolean } {
   let ambiguous = false
   const source = value.replace(/&([^&;\s]+);/g, (entity, body: string) => {
     if (body.startsWith('#')) {
@@ -399,6 +399,19 @@ export function extractDocumentImageSources(html: string): string[] {
   return htmlImageSourceRanges(html, []).ranges.map((range) => range.source)
 }
 
+export function inspectMarkdownImages(text: string) {
+  const { ranges } = scanImageSources(text)
+  return {
+    sources: ranges.map((r) => r.source),
+    rewrite: (replacements: ReadonlyMap<string, string>) =>
+      rewriteImageRanges(text, ranges, replacements),
+  }
+}
+
+export function markdownAssetDestinations(text: string) {
+  return scanImageSources(text).ranges.filter((r) => r.htmlQuote === undefined)
+}
+
 export interface CssUrlMatch {
   start: number
   end: number
@@ -412,10 +425,12 @@ export interface CssUrlMatch {
  * alike. A DOM serializer escapes the quotes inside a style attribute, so
  * `url(&quot;…&quot;)` / `url(&#39;…&#39;)` count as quoted too.
  */
+const CSS_URL =
+  /url\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|(&quot;|&#34;|&#39;|&apos;)([^\n]*?)\3|([^)"'\s]+))\s*\)/
+// The retain-on-ambiguity scan may overcount. Rewrites must skip comments, strings and lookalike functions.
 export function scanCssUrls(text: string): CssUrlMatch[] {
   const out: CssUrlMatch[] = []
-  const re =
-    /url\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|(&quot;|&#34;|&#39;|&apos;)([^\n]*?)\3|([^)"'\s]+))\s*\)/gi
+  const re = new RegExp(CSS_URL.source, 'gi')
   for (const match of text.matchAll(re)) {
     const source = match[1] ?? match[2] ?? match[4] ?? match[5] ?? ''
     if (!source) continue
@@ -429,24 +444,23 @@ export function scanCssUrls(text: string): CssUrlMatch[] {
   return out
 }
 
-/**
- * Every local source a document still points at: <img src> plus CSS url().
- * A style rule or an inline background-image holds an owned asset just as
- * firmly as an <img> does, and single-file-html.ts inlines exactly these
- * sources, so a CSS reference is a supported form rather than an accident.
- * The asset GC decides what to collect from this set, so a reference form
- * missing here is deleted from disk while the saved text still points at it.
- */
-export function extractHtmlAssetReferences(html: string): string[] {
-  const sources = new Set<string>()
-  for (const source of extractMarkdownImageSources(html)) {
-    if (source) sources.add(source)
+export function scanCssAssetValues(
+  css: string,
+): Array<{ start: number; end: number; source: string }> {
+  const ranges: Array<{ start: number; end: number; source: string }> = []
+  const literal =
+    /(?:\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|(?:&quot;|&#34;)[\s\S]*?(?:&quot;|&#34;)|(?:&apos;|&#39;)[\s\S]*?(?:&apos;|&#39;))/
+  const tokens = new RegExp(literal.source + '|(?<![\\w-])' + CSS_URL.source, 'dgi')
+  for (const token of css.matchAll(tokens)) {
+    const value =
+      token.indices?.[1] ?? token.indices?.[2] ?? token.indices?.[4] ?? token.indices?.[5]
+    if (value && value[1] > value[0])
+      ranges.push({ start: value[0], end: value[1], source: css.slice(value[0], value[1]) })
   }
-  for (const match of scanCssUrls(html)) sources.add(match.source)
-  return [...sources]
+  return ranges
 }
 
-function encodeHtmlAttributeReplacement(value: string, quote: '"' | "'" | null): string {
+export function encodeHtmlAttributeReplacement(value: string, quote: '"' | "'" | null): string {
   let encoded = ''
   for (const character of value) {
     if (character === '&') encoded += '&amp;'
@@ -512,6 +526,13 @@ export function siblingImageSources(text: string, html: boolean): string[] | nul
     if (legacy.ambiguousHtml) return null
     for (const { source } of legacy.ranges) sources.push(source)
   }
-  for (const { source } of scanCssUrls(text)) sources.push(source)
+  for (const { source } of scanCssUrls(text)) {
+    sources.push(source)
+    if (source.includes('&')) {
+      const attr = decodeHtmlImageSource(source)
+      if (attr.ambiguous) return null
+      sources.push(attr.source)
+    }
+  }
   return sources
 }

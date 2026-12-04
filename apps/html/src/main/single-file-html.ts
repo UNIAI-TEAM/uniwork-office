@@ -1,11 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import {
-  extractDocumentImageSources,
-  resolveSafeRelativeImagePath,
-  rewriteDocumentImageSources,
-  scanCssUrls,
-} from './asset-lifecycle'
+import { resolveSafeRelativeImagePath } from './asset-lifecycle'
+import { inspectHtmlAssets } from '../shared/html-asset-references'
 import { ASSET_SNIFF_BYTES, sniffBinaryAssetMime } from './asset-mime'
 
 /**
@@ -56,36 +52,14 @@ async function readAsDataUrl(documentPath: string, source: string): Promise<stri
   return `data:${mime};base64,${bytes.toString('base64')}`
 }
 
-/** Base64 data URLs contain no spaces, quotes or parens, so the original quoting form stays valid. */
-function rewriteCssUrls(
-  text: string,
-  dataBySource: ReadonlyMap<string, string>,
-): { html: string; rewritten: number } {
-  let cursor = 0
-  let output = ''
-  let rewritten = 0
-  for (const match of scanCssUrls(text)) {
-    const data = dataBySource.get(match.source)
-    if (data === undefined) continue
-    output += text.slice(cursor, match.start) + `url(${match.quote}${data}${match.quote})`
-    cursor = match.end
-    rewritten += 1
-  }
-  return cursor === 0 ? { html: text, rewritten } : { html: output + text.slice(cursor), rewritten }
-}
-
 export async function inlineImagesForSingleFile(
   text: string,
   documentPath: string | null,
 ): Promise<SingleFileHtmlResult> {
   // an unsaved document has no assets/ to resolve against — its images are already data URLs
   if (!documentPath) return { html: text, inlined: 0, skipped: [] }
-  // HTML-only scan: the Markdown-aware scanners would skip every indented <img>
-  const imageSources = extractDocumentImageSources(text)
-  const cssMatches = scanCssUrls(text)
-  const candidates = new Set(
-    [...imageSources, ...cssMatches.map((m) => m.source)].filter((s) => s && !isExternalRef(s)),
-  )
+  const document = inspectHtmlAssets(text, false)
+  const candidates = new Set(document.sources.filter((source) => source && !isExternalRef(source)))
   const dataBySource = new Map<string, string>()
   const skipped: string[] = []
   for (const source of candidates) {
@@ -94,8 +68,9 @@ export async function inlineImagesForSingleFile(
     else skipped.push(source)
   }
   if (dataBySource.size === 0) return { html: text, inlined: 0, skipped }
-  const inlinedImgs = imageSources.filter((s) => dataBySource.has(s)).length
-  const afterImgs = rewriteDocumentImageSources(text, dataBySource)
-  const css = rewriteCssUrls(afterImgs, dataBySource)
-  return { html: css.html, inlined: inlinedImgs + css.rewritten, skipped }
+  return {
+    html: document.rewrite(dataBySource),
+    inlined: document.sources.filter((s) => dataBySource.has(s)).length,
+    skipped,
+  }
 }
