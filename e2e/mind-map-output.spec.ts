@@ -8,7 +8,8 @@ import { startUniworkAiStub, uniworkAiEnv } from './fixtures/uniwork-ai-ready'
 import { signIn } from './fixtures/uniwork-signin-steps'
 
 for (const module of ['docs', 'markdown'] as const) {
-  test(`${module}: switch mind map layout, export SVG and insert it in the saved file`, async ({}, info) => {
+  test(`${module}: switch mind map layout, export SVG and insert it in the saved file`, async () => {
+    const info = test.info()
     const docs = module === 'docs'
     const path = info.outputPath(docs ? 'plan.docx' : 'plan.md')
     await writeFile(path, docs ? await buildBlankDocx() : '# Plan\n')

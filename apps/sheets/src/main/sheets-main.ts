@@ -22,7 +22,6 @@ import {
   readFileSync,
   renameSync,
   statSync,
-  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import {
@@ -4706,7 +4705,7 @@ async function writeExclusiveWorkbook(
       await atomicCopyFileExclusive(staged, targetPath)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST')
-        throw new Error(`file already exists: ${targetPath}`)
+        throw new Error(`file already exists: ${targetPath}`, { cause: error })
       throw error
     }
     return mutation

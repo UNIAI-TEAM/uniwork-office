@@ -53,7 +53,8 @@ const selectWord = (page: Page, word: string) =>
 const menuLabels = (page: Page) =>
   page.locator('.ctx-menu .ctx-label').evaluateAll((els) => els.map((el) => el.textContent))
 
-test('Undo restores a deleted picture comment in the saved Word file', async ({}, info) => {
+test('Undo restores a deleted picture comment in the saved Word file', async () => {
+  const info = test.info()
   const path = info.outputPath('comment.docx')
   await writeFile(path, await buildDocx({ bodyXml: '<w:p><w:r><w:t>Draft</w:t></w:r></w:p>' }))
   const launched = await launchShell({
@@ -103,7 +104,8 @@ test('Undo restores a deleted picture comment in the saved Word file', async ({}
   }
 })
 
-test('Update Table from the context menu saves the current headings', async ({}, info) => {
+test('Update Table from the context menu saves the current headings', async () => {
+  const info = test.info()
   const path = info.outputPath('contents.docx')
   const toc = generateTocFieldXml([{ level: 1, text: 'Previous title', pageNo: 1 }]).join('')
   const heading =

@@ -43,7 +43,8 @@ async function setClipboard(page: Page, html: string, text: string) {
 }
 
 test.describe('docs paste split button', () => {
-  test('Picture saves a formatted range and multiline text as PNGs at their layout sizes', async ({}, info) => {
+  test('Picture saves a formatted range and multiline text as PNGs at their layout sizes', async () => {
+    const info = test.info()
     const path = info.outputPath('clipboard.docx')
     writeFileSync(path, await buildDocx({ bodyXml: '<w:p/>' }))
     const launched = await launchShell({

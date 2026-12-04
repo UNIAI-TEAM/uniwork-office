@@ -4,7 +4,8 @@ import { resolve } from 'node:path'
 import JSZip from 'jszip'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
-test('the formula indicator follows the active sheet after opening a workbook', async ({}, info) => {
+test('the formula indicator follows the active sheet after opening a workbook', async () => {
+  const info = test.info()
   const fixture = resolve(
     __dirname,
     '../apps/sheets/fixtures/generated/compatibility-structure.xlsx',

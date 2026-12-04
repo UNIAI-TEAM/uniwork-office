@@ -25,6 +25,14 @@ export interface NativeNote {
   editable: boolean
 }
 
+function validImageName(name: unknown): name is string {
+  if (typeof name !== 'string' || !name.length || name.length > 255) return false
+  for (const char of name) {
+    if (char === '/' || char === '\\' || char.charCodeAt(0) < 32) return false
+  }
+  return true
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -153,8 +161,7 @@ export function createNativeNoteClient(options: UniworkDocsClientOptions, refere
         !input.bytes.byteLength ||
         input.bytes.byteLength > maxImage ||
         !imageTypes.has(input.mime) ||
-        typeof input.name !== 'string' ||
-        !/^[^/\\\x00-\x1f]{1,255}$/.test(input.name)
+        !validImageName(input.name)
       )
         return invalid()
       const form = new FormData()

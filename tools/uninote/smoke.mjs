@@ -68,7 +68,7 @@ try {
   await page.keyboard.press('Control+b')
   await page.keyboard.press('Control+s')
   await page.waitForFunction(
-    () => document.querySelector('header [role=status]')?.textContent === 'Saved',
+    () => globalThis.document.querySelector('header [role=status]')?.textContent === 'Saved',
   )
   const stored = await app.evaluate(() => globalThis.fixture.doc)
   assert.equal(stored.title, 'Team note')
@@ -85,7 +85,7 @@ try {
     })
   await page.locator('.tiptap img[src^="blob:"]').waitFor()
   await page.waitForFunction(
-    () => document.querySelector('header [role=status]')?.textContent === 'Saved',
+    () => globalThis.document.querySelector('header [role=status]')?.textContent === 'Saved',
   )
   for (let i = 0; i < 60; i++) {
     if (

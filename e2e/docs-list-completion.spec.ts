@@ -40,7 +40,8 @@ async function part(path: string, name: string): Promise<string> {
   return (await zip.file(name)?.async('string')) ?? ''
 }
 
-test('numbered list labels count as words after editing, saving and reopening', async ({}, info) => {
+test('numbered list labels count as words after editing, saving and reopening', async () => {
+  const info = test.info()
   const path = info.outputPath('count.docx')
   const zip = await JSZip.loadAsync(await buildBlankDocx({ wordDefaults: true }))
   const name = 'word/document.xml'

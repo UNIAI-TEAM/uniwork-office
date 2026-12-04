@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { closeAndSaveVideo, launchShell } from './helpers'
 
 for (const previousAttempts of [1, 2]) {
-  test(`launch after ${previousAttempts} interrupted tab restores`, async ({}, testInfo) => {
+  test(`launch after ${previousAttempts} interrupted tab restores`, async () => {
+    const testInfo = test.info()
     const profile = testInfo.outputPath('profile')
     await mkdir(profile, { recursive: true })
     const saved = testInfo.outputPath('saved.md')

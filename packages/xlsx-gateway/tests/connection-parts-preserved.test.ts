@@ -1,4 +1,3 @@
-import JSZip from 'jszip'
 import { connectionWorkbook } from './fixtures/connection-workbook'
 import { describe, expect, it } from 'vitest'
 
