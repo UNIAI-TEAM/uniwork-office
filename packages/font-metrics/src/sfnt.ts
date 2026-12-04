@@ -413,3 +413,18 @@ export function styleScore(face: FaceRef, want: string[]): number {
   const regularBonus = want.length === 0 && have.some((t) => REGULARISH.includes(t)) ? 1 : 0
   return hits * 4 + nearWeight * 2 - extras + regularBonus
 }
+
+/** Best face in index order (including ties), without copying and sorting the family. */
+export function bestStyle(candidates: FaceRef[] | undefined, want: string[]): FaceRef | undefined {
+  if (!candidates || candidates.length < 2) return candidates?.[0]
+  let best: FaceRef | undefined
+  let highest = -Infinity
+  for (const face of candidates) {
+    const score = styleScore(face, want)
+    if (score > highest) {
+      highest = score
+      best = face
+    }
+  }
+  return best
+}

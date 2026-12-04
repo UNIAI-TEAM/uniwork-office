@@ -106,6 +106,25 @@ function tinyBmp(): Uint8Array {
 }
 
 describe('convertHwpxToDocx', () => {
+  it('preserves literal CDATA inline with surrounding text', async () => {
+    const body = '<hp:p><hp:run><hp:t>앞<![CDATA[<표>&한글]]>뒤</hp:t></hp:run></hp:p>'
+    const result = await convertHwpxToDocx(await hwpx(section(body)))
+    expect(await documentXml(result.docx)).toContain('앞&lt;표&gt;&amp;한글뒤')
+    expect(result.dropped).toEqual([])
+  })
+
+  it('drops a misplaced cell without losing the rest of the table', async () => {
+    const cells = cell(0, -1, 'misplaced') + cell(0.5, 0, 'fractional') + cell(0, 0, 'valid')
+    const table = '<hp:tbl rowCnt="1" colCnt="1"><hp:tr>' + cells + '</hp:tr></hp:tbl>'
+    const result = await convertHwpxToDocx(
+      await hwpx(section('<hp:p><hp:run>' + table + '</hp:run></hp:p>')),
+    )
+    const doc = await documentXml(result.docx)
+    expect(doc).toContain('valid')
+    expect(doc).not.toMatch(/misplaced|fractional/)
+    expect(result.dropped).toContainEqual({ what: 'table-cells-out-of-range', count: 2 })
+  })
+
   it('carries character shapes, paragraph shapes and page geometry', async () => {
     const xml = section(
       `<hp:p paraPrIDRef="1"><hp:run charPrIDRef="0">${SEC_PR}</hp:run>` +

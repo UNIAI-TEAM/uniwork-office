@@ -120,6 +120,34 @@ describe('convertOdpToPptx', () => {
     expect(slide1).toContain('<a:off x="360000" y="360000"/>')
   })
 
+  it('keeps a linked background behind its caption and skips only unresolved images', async () => {
+    const image = (href: string) =>
+      frame('0cm', '0cm', '8cm', '5cm', `<draw:image xlink:href="${href}"/>`)
+    const caption = frame(
+      '0cm',
+      '0cm',
+      '8cm',
+      '1cm',
+      '<draw:text-box><text:p>Caption</text:p></draw:text-box>',
+    )
+    const zip = new JSZip()
+    zip.file(
+      'content.xml',
+      contentXml(
+        '<draw:page>' +
+          image('Pictures/red%20dot.png') +
+          caption +
+          image('Pictures/missing%.png') +
+          '</draw:page>',
+      ),
+    )
+    zip.file('Pictures/red dot.png', PNG_BASE64, { base64: true })
+    const result = await convertOdpToPptx(await zip.generateAsync({ type: 'uint8array' }))
+    const slide = await readPptxEntry(result.pptx, 'ppt/slides/slide1.xml')
+    expect(slide).toMatch(/<p:pic>[\s\S]*<\/p:pic>[\s\S]*Caption/)
+    expect(result.dropped).toEqual([{ what: 'images', count: 1 }])
+  })
+
   it('lands framed images at their frame rectangle', async () => {
     const body =
       '<draw:page draw:name="p">' +

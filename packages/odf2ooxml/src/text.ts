@@ -74,8 +74,7 @@ export function runsFromParagraph(node: XNode, ctx: WalkContext): NeutralRun[] {
   // a paragraph style's own text-properties dress its direct text (the parts
   // not wrapped in a span), so the paragraph family is tried first
   const inherited = ctx.styles.textProps(styleName, ['paragraph', ...ctx.families]) ?? undefined
-  const out = runsFromChildren(nodeChildren(node), inherited, ctx)
-  return mergeAdjacent(out)
+  return runsFromChildren(nodeChildren(node), inherited, ctx)
 }
 
 function runsFromChildren(
@@ -86,7 +85,9 @@ function runsFromChildren(
   const out: NeutralRun[] = []
   const push = (run: NeutralRun): void => {
     if (run.text.length === 0) return
-    out.push(run)
+    const previous = out[out.length - 1]
+    if (previous && sameFormat(previous, run)) previous.text += run.text
+    else out.push(run)
   }
   const walk = (nodes: XNode[], props: OdfTextProps | undefined, href?: string): void => {
     for (const node of nodes) {
@@ -213,20 +214,6 @@ function mergeProps(
 ): OdfTextProps | undefined {
   if (!override) return baseProps
   return mergeTextProps(baseProps ?? {}, override)
-}
-
-/** collapse runs whose formatting is identical — ODF spans split more eagerly than a reader wants */
-function mergeAdjacent(runs: NeutralRun[]): NeutralRun[] {
-  const out: NeutralRun[] = []
-  for (const run of runs) {
-    const previous = out[out.length - 1]
-    if (previous && sameFormat(previous, run)) {
-      previous.text += run.text
-    } else {
-      out.push({ ...run })
-    }
-  }
-  return out
 }
 
 const FORMAT_KEYS: Array<keyof NeutralRun> = [

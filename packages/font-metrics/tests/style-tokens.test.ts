@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { styleScore, styleTokens } from '../src/sfnt'
+import { bestStyle, styleScore, styleTokens } from '../src/sfnt'
 
 /** a face reference: the family spellings are not what style scoring reads */
 const face = (style: string): Parameters<typeof styleScore>[0] => ({
@@ -22,6 +22,17 @@ describe('styleTokens', () => {
     expect(styleTokens('Semibold')).toEqual(['semibold'])
     expect(styleTokens('Extrabold')).toEqual(['extrabold'])
     expect(styleTokens('BoldItalic')).toEqual(['bold', 'italic'])
+  })
+
+  it('returns the first best match in the original font index order', () => {
+    const first = face('Bold')
+    const second = face('Bold')
+    const regular = face('Regular')
+    const candidates = [regular, first, second]
+    expect(bestStyle(candidates, ['bold'])).toBe(first)
+    expect(bestStyle(candidates, [])).toBe(regular)
+    expect(candidates[0]).toBe(regular)
+    expect(bestStyle([], [])).toBeUndefined()
   })
 
   it('stops a Demibold face from tying Bold on a bold-only want', () => {

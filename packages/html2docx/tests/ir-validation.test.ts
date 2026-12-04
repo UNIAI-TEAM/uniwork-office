@@ -3,6 +3,39 @@ import { test } from 'vitest'
 
 import { normalizeIr, raceWithAbort } from '../src'
 import { generateDocx } from '../src/generate'
+import { collectShots } from '../src/convert'
+
+test('collects block and inline shots once across nested cards, cells and list item shapes', () => {
+  const logo = { inlineImage: true, shotId: 'logo', unwrap: true }
+  const inset = { type: 'image', shotId: 'inset', clip: { x: 1, y: 2, width: 12, height: 14 } }
+  const shots = collectShots([
+    {
+      type: 'card',
+      children: [
+        { type: 'table', rows: [{ cells: [{ runs: [logo] }, { children: [inset] }] }] },
+        {
+          type: 'kpirow',
+          cells: [
+            {
+              children: [
+                {
+                  type: 'list',
+                  items: [
+                    [{ inlineImage: true, shotId: 'legacy' }],
+                    { runs: [{ inlineImage: true, shotId: 'logo' }] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ])
+  assert.deepEqual([...shots.keys()], ['logo', 'inset', 'legacy'])
+  assert.equal(shots.get('logo'), logo)
+  assert.equal(shots.get('inset'), inset)
+})
 
 test('accepts a well-formed IR array', () => {
   const ir = normalizeIr([

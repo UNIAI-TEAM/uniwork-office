@@ -21,6 +21,7 @@ import {
   type Slide,
   type TextRun,
 } from '../../pptx-engine/src/index'
+import { readImage } from './images'
 import type { OdfPackage } from './odf'
 import { childElements, loadOdfPackage, odfBody } from './odf'
 import { OdfConvertError } from './odt-docx'
@@ -30,11 +31,10 @@ import {
   firstDescendant,
   imageRefOfFrame,
   runsFromParagraph,
-  type InlineImageRef,
   type NeutralRun,
   type WalkContext,
 } from './text'
-import { odfLengthToEmu, sniffImageMime } from './units'
+import { odfLengthToEmu } from './units'
 import { XNode, attr } from './xml'
 
 export { OdfConvertError }
@@ -77,7 +77,7 @@ export async function convertOdpToPptx(odp: Uint8Array): Promise<OdpToPptxResult
   setSlideSize(opened, deckSize.widthEmu, deckSize.heightEmu)
 
   const pages = childElements(presentation).filter(({ name }) => name === 'draw:page')
-  const imageTasks: Array<Promise<void>> = []
+  // Append frames in source order: a linked picture must stay below a later caption.
   let slideCount = 0
   for (const page of pages) {
     // page 1 lands in the blank template's own slide; the rest append after it
@@ -88,16 +88,13 @@ export async function convertOdpToPptx(odp: Uint8Array): Promise<OdpToPptxResult
     if (!slide) break
     slideCount++
     for (const { name, node } of childElements(page.node)) {
-      if (name === 'draw:frame') addFrame(opened, slide, node, ctx, deckSize, pack, imageTasks)
+      if (name === 'draw:frame') await addFrame(opened, slide, node, ctx, deckSize, pack)
       else if (name === 'presentation:notes') drops.add('notes')
       else if (SHAPES.has(name)) drops.add('shapes')
       // anything else on the page (thumbnails, settings) is page furniture
     }
   }
 
-  // picture bytes resolve asynchronously out of the ODF zip — the save must
-  // not race them
-  await Promise.all(imageTasks)
   const pptx = await savePptx(opened)
   return { pptx, slides: slideCount, dropped: drops.list() }
 }
@@ -115,15 +112,14 @@ const SHAPES = new Set([
   'math:math',
 ])
 
-function addFrame(
+async function addFrame(
   opened: OpenedPptx,
   slide: Slide,
   frame: XNode,
   ctx: WalkContext,
   deck: { widthEmu: number; heightEmu: number },
   pack: OdfPackage,
-  imageTasks: Array<Promise<void>>,
-): void {
+): Promise<void> {
   if (attr(frame, 'presentation:class') === 'notes') {
     ctx.drops.add('notes')
     return
@@ -146,7 +142,14 @@ function addFrame(
   }
   const ref = imageRefOfFrame(frame)
   if (ref) {
-    imageTasks.push(addImage(opened, slide, ref, box, ctx, pack))
+    const image = await readImage(ref, pack)
+    if (!image) ctx.drops.add('images')
+    else
+      addPicture(opened, slide, {
+        bytes: image.bytes,
+        ext: image.mime === 'image/jpeg' ? 'jpg' : image.mime === 'image/gif' ? 'gif' : 'png',
+        offset: box,
+      })
     return
   }
   if (firstDescendant(frame, 'table:table')) {
@@ -255,42 +258,4 @@ function frameBox(
 /** svg:x/y/width/height are ODF lengths ("21.5cm") — EMU or null */
 function numberAttr(node: XNode, name: string): number | null {
   return odfLengthToEmu(attr(node, name))
-}
-
-async function addImage(
-  opened: OpenedPptx,
-  slide: Slide,
-  ref: InlineImageRef,
-  box: { x: number; y: number; cx: number; cy: number },
-  ctx: WalkContext,
-  pack: OdfPackage,
-): Promise<void> {
-  let bytes: Uint8Array | null = null
-  let path = ''
-  if (ref.base64) {
-    try {
-      bytes = Uint8Array.from(atob(ref.base64), (character) => character.charCodeAt(0))
-    } catch {
-      // a payload that is not valid base64 is unrepresentable, not fatal
-      ctx.drops.add('images')
-      return
-    }
-  } else if (ref.href) {
-    path = ref.href
-    bytes = await pack.read(ref.href)
-  }
-  if (!bytes || bytes.length === 0) {
-    ctx.drops.add('images')
-    return
-  }
-  const mime = sniffImageMime(bytes, path)
-  if (!mime) {
-    ctx.drops.add('images')
-    return
-  }
-  addPicture(opened, slide, {
-    bytes,
-    ext: mime === 'image/jpeg' ? 'jpg' : mime === 'image/gif' ? 'gif' : 'png',
-    offset: box,
-  })
 }
