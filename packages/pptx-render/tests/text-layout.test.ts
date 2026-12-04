@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  graphemes,
   HeuristicMetrics,
   OpentypeMetrics,
   type FontMetricsProvider,
@@ -11,6 +12,12 @@ import { makeViewport } from '../src/coords'
 import { DEFAULT_BODY_INSETS, type Paragraph, type TextBody } from '@genoffice/pptx-engine'
 
 const vp = makeViewport({ cx: 9525 * 1000, cy: 9525 * 1000 }, 1000) // scale 1
+
+it('keeps printable ASCII widths and Unicode grapheme boundaries distinct', () => {
+  expect(graphemes('AZ 19~!')).toEqual(['A', 'Z', ' ', '1', '9', '~', '!'])
+  expect(graphemes('ABC\r\n')).toEqual(['A', 'B', 'C', '\r\n'])
+  expect(graphemes('e\u0301👩‍💻')).toEqual(['e\u0301', '👩‍💻'])
+})
 
 it('ordinary small caps draw lowercase letters smaller without rewriting authored runs', () => {
   const source = body({

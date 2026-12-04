@@ -452,13 +452,20 @@ export function parseDefaultTextStyle(
   presentationXml: string,
   theme?: Theme,
 ): TextStyleLevels | undefined {
-  let doc: XmlNode
+  return presentationTextDefaults(presentationXml)(theme)
+}
+
+/** Parse the presentation once, then resolve its default fonts/colors for each slide theme. */
+export function presentationTextDefaults(
+  xml: string,
+): (theme?: Theme) => TextStyleLevels | undefined {
+  let defaults: unknown
   try {
-    doc = asXmlNode(phParser.parse(presentationXml))
+    defaults = asXmlNode(asXmlNode(phParser.parse(xml))['p:presentation'])['p:defaultTextStyle']
   } catch {
-    return undefined
+    return () => undefined
   }
-  return parseLstStyleLevels(asXmlNode(doc['p:presentation'])['p:defaultTextStyle'], theme)
+  return (theme) => parseLstStyleLevels(defaults, theme)
 }
 
 /** master <p:txStyles> → default styles for the title/body/other families. */
@@ -477,17 +484,12 @@ export function parseMasterTextStyles(
   const txRaw = asXmlNode(doc['p:sldMaster'])['p:txStyles']
   if (!txRaw) return {}
   const tx = asXmlNode(txRaw)
-  return {
-    ...(parseLstStyleLevels(tx['p:titleStyle'], theme, src)
-      ? { title: parseLstStyleLevels(tx['p:titleStyle'], theme, src)! }
-      : {}),
-    ...(parseLstStyleLevels(tx['p:bodyStyle'], theme, src)
-      ? { body: parseLstStyleLevels(tx['p:bodyStyle'], theme, src)! }
-      : {}),
-    ...(parseLstStyleLevels(tx['p:otherStyle'], theme, src)
-      ? { other: parseLstStyleLevels(tx['p:otherStyle'], theme, src)! }
-      : {}),
+  const styles: MasterTextStyles = {}
+  for (const family of ['title', 'body', 'other'] as const) {
+    const levels = parseLstStyleLevels(tx['p:' + family + 'Style'], theme, src)
+    if (levels) styles[family] = levels
   }
+  return styles
 }
 
 /** Find the lstStyle in a layer's map by placeholder (type, idx). The idx-only step is
@@ -513,50 +515,35 @@ function findStyleInMap(
   return hit?.textStyle
 }
 
-/** The layer has the placeholder this one inherits from (same type and idx). Its bodyPr
- *  decides even when it leaves an attribute unset — the chain then continues to the
- *  master, not to a same-type sibling (a layout's anchor="b" body idx="1" must not reach
- *  the slide's idx="2" content placeholder whose own layout entry has no anchor). */
-function hasExactEntry(map: PlaceholderMap, t: string, i: string): boolean {
-  return i !== '' && map.entries.some((e) => e.type === t && e.idx === i)
-}
-
-/** Find the bodyPr anchor in a layer's map by placeholder (type, idx). No idx-only
- *  step: master placeholders reuse idx values across types (a dt idx="2" must not
- *  anchor a body idx="2" to the bottom). */
-function findAnchorInMap(
+/** Body properties prefer an exact (type, idx), then the first same-type or
+ * family value. A numbered exact placeholder with no value inherits from the
+ * next layer, never a sibling. There is no idx-only match across types.
+ */
+function bodyProperty<K extends 'anchor' | 'anchorCtr' | 'insets'>(
   map: PlaceholderMap | undefined,
   type: string | undefined,
   idx: string | undefined,
-): PlaceholderGeom['anchor'] {
-  if (!map || map.entries.length === 0) return undefined
+  key: K,
+): PlaceholderGeom[K] {
+  if (!map) return undefined
   const t = type ?? 'body'
   const i = idx ?? ''
-  const anchored = map.entries.filter((e) => e.anchor)
-  let hit = anchored.find((e) => e.type === t && e.idx === i)
-  if (!hit && hasExactEntry(map, t, i)) return undefined
-  if (!hit) hit = anchored.find((e) => e.type === t)
-  if (!hit && TITLE_TYPES.has(t)) hit = anchored.find((e) => TITLE_TYPES.has(e.type))
-  if (!hit && BODY_TYPES.has(t)) hit = anchored.find((e) => BODY_TYPES.has(e.type))
-  return hit?.anchor
-}
-
-/** Same matching as findAnchorInMap for bodyPr insets (no idx-only step, see above). */
-function findInsetsInMap(
-  map: PlaceholderMap | undefined,
-  type: string | undefined,
-  idx: string | undefined,
-): PlaceholderGeom['insets'] {
-  if (!map || map.entries.length === 0) return undefined
-  const t = type ?? 'body'
-  const i = idx ?? ''
-  const carriers = map.entries.filter((e) => e.insets)
-  let hit = carriers.find((e) => e.type === t && e.idx === i)
-  if (!hit && hasExactEntry(map, t, i)) return undefined
-  if (!hit) hit = carriers.find((e) => e.type === t)
-  if (!hit && TITLE_TYPES.has(t)) hit = carriers.find((e) => TITLE_TYPES.has(e.type))
-  if (!hit && BODY_TYPES.has(t)) hit = carriers.find((e) => BODY_TYPES.has(e.type))
-  return hit?.insets
+  const family = TITLE_TYPES.has(t) ? TITLE_TYPES : BODY_TYPES.has(t) ? BODY_TYPES : undefined
+  let exact = false
+  let same: PlaceholderGeom[K] = undefined
+  let related: PlaceholderGeom[K] = undefined
+  for (const entry of map.entries) {
+    const value = entry[key]
+    if (entry.type === t) {
+      if (entry.idx === i) {
+        if (value !== undefined) return value
+        exact = i !== ''
+      }
+      same ??= value
+    }
+    if (family?.has(entry.type)) related ??= value
+  }
+  return exact ? undefined : (same ?? related)
 }
 
 /**
@@ -570,8 +557,8 @@ export function resolvePlaceholderInsets(
   type: string | undefined,
   idx: string | undefined,
 ): PlaceholderGeom['insets'] {
-  const fromLayout = findInsetsInMap(layout, type, idx)
-  const fromMaster = findInsetsInMap(master, type, idx)
+  const fromLayout = bodyProperty(layout, type, idx, 'insets')
+  const fromMaster = bodyProperty(master, type, idx, 'insets')
   if (!fromLayout || !fromMaster) return fromLayout ?? fromMaster
   return { ...fromMaster, ...fromLayout }
 }
@@ -583,25 +570,7 @@ export function resolvePlaceholderAnchor(
   type: string | undefined,
   idx: string | undefined,
 ): PlaceholderGeom['anchor'] {
-  return findAnchorInMap(layout, type, idx) ?? findAnchorInMap(master, type, idx)
-}
-
-/** Same matching as findAnchorInMap for anchorCtr (an explicit 0 in the layout wins over a master 1). */
-function findAnchorCtrInMap(
-  map: PlaceholderMap | undefined,
-  type: string | undefined,
-  idx: string | undefined,
-): boolean | undefined {
-  if (!map || map.entries.length === 0) return undefined
-  const t = type ?? 'body'
-  const i = idx ?? ''
-  const marked = map.entries.filter((e) => e.anchorCtr !== undefined)
-  let hit = marked.find((e) => e.type === t && e.idx === i)
-  if (!hit && hasExactEntry(map, t, i)) return undefined
-  if (!hit) hit = marked.find((e) => e.type === t)
-  if (!hit && TITLE_TYPES.has(t)) hit = marked.find((e) => TITLE_TYPES.has(e.type))
-  if (!hit && BODY_TYPES.has(t)) hit = marked.find((e) => BODY_TYPES.has(e.type))
-  return hit?.anchorCtr
+  return bodyProperty(layout, type, idx, 'anchor') ?? bodyProperty(master, type, idx, 'anchor')
 }
 
 /** Resolve a placeholder's inherited anchorCtr: layout first, master as fallback. */
@@ -611,7 +580,7 @@ export function resolvePlaceholderAnchorCtr(
   type: string | undefined,
   idx: string | undefined,
 ): boolean | undefined {
-  return findAnchorCtrInMap(layout, type, idx) ?? findAnchorCtrInMap(master, type, idx)
+  return bodyProperty(layout, type, idx, 'anchorCtr') ?? bodyProperty(master, type, idx, 'anchorCtr')
 }
 
 /**

@@ -173,12 +173,14 @@ export class PackageArchive {
   }
 
   /** Resolve a slide's layout / master part paths (via the rels chain). */
-  resolveSlideChain(slidePath: string): {
+  resolveSlideChain(
+    slidePath: string,
+    slideRels = this.readRels(slidePath),
+  ): {
     layoutPath?: string
     masterPath?: string
     themePath?: string
   } {
-    const slideRels = this.readRels(slidePath)
     let layoutPath: string | undefined
     for (const rel of slideRels.values()) {
       if (rel.type.endsWith('/slideLayout')) {

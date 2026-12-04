@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest'
 import JSZip from 'jszip'
 import { openPptx, savePptx, addElement, createBlankPptx, scanSlide } from '../src/index'
 import { sliceGroupChildXmls } from '../src/parse'
+import { groupChildSlices } from '../src/index'
 
 const SP = (id: number) =>
   `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="s${id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
@@ -18,6 +19,33 @@ const SP = (id: number) =>
   `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>`
 
 const COMMENT = '<!-- <p:sp> annotated, not a real shape --> -->'
+
+it('preserves non-element XML containing example shape markup', () => {
+  const gap = '<ext><![CDATA[<p:sp/>]]></ext><?office example="<p:pic/>"?>'
+  const prefix = '<!-- layout example: <p:spTree></p:spTree> -->'
+  const xml = prefix + '<p:sld><p:spTree>' + SP(2) + gap + SP(3) + '</p:spTree></p:sld>'
+  const scan = scanSlide(xml)
+  expect(scan.bodyPrefix).toContain(prefix)
+  expect(scan.elements.map((s) => xml.slice(s.start, s.end))).toEqual([SP(2), SP(3)])
+  expect(scan.elements[0]!.gapAfter).toBe(gap)
+  const nested = '<p:grpSp><p:grpSpPr/>' + SP(8) + '</p:grpSp>'
+  const grp =
+    '<p:grpSp><p:grpSpPr/>' +
+    SP(2) +
+    '<!--' +
+    SP(2) +
+    '-->' +
+    gap +
+    nested +
+    '<mc:AlternateContent><mc:Choice>' +
+    SP(7) +
+    '</mc:Choice></mc:AlternateContent>' +
+    SP(3) +
+    '</p:grpSp>'
+  const slices = groupChildSlices(grp)
+  expect(slices.map((s) => grp.slice(s.start, s.end))).toEqual([SP(2), nested, SP(3)])
+  expect(sliceGroupChildXmls(grp)).toEqual(slices.map((s) => s.xml))
+})
 
 const SLIDE_XML =
   '<p:sld xmlns:p="p"><p:cSld><p:spTree>' +

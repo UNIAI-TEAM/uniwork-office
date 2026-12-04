@@ -19,7 +19,7 @@
  */
 import {
   ensureCreationId,
-  materializeSlide,
+  materializeAllSlides,
   patchSlideXml,
   type OpenedPptx,
   type Slide,
@@ -258,7 +258,7 @@ function flushTouchedParts(opened: OpenedPptx, ctx: OpContext): void {
     const slide = ctx.parts.get(part)
     if (slide) entries.set(part, Buffer.from(patchSlideXml(slide), 'utf8'))
   }
-  for (let i = 0; i < opened.deck.slides.length; i++) materializeSlide(opened, i)
+  materializeAllSlides(opened)
 }
 
 export function runTxn(opened: OpenedPptx, req: TxnRequest): TxnResult {

@@ -38,6 +38,36 @@ async function ungroupRot(groupRot: number, childrenXml: string, flipH = false) 
 }
 
 describe('ungroupElement quarter-turn group rotation', () => {
+  it('keeps lifted shapes behind later siblings and retains gap bytes after the group', async () => {
+    const opened = await openPptx(await createBlankPptx())
+    const child = sp('inside', 0, 0, 100, 100).replace('<p:sp>', '<p:sp v:flag="1">')
+    const front = sp('front', 0, 0, 100, 100).replace('id="2"', 'id="3"')
+    const gap = '<!-- layer boundary -->'
+    const grouped = grpXml(0, child).replace('<p:grpSp>', '<p:grpSp xmlns:v="urn:vendor">')
+    const added = appendRawElements(opened, 0, [grouped + gap, front])!
+    const group = added.slide.elements.find((el) => el.type === 'group')!
+    expect(ungroupElement(opened, 0, group.id)).not.toBeNull()
+    const out = (await openPptx(await savePptx(opened))).deck.slides[0]!.originalXml
+    expect(out.indexOf('name="inside"')).toBeLessThan(out.indexOf('name="front"'))
+    expect(out).toContain(gap + front)
+    expect(out).toContain('<p:sp xmlns:v="urn:vendor" v:flag="1">')
+  })
+
+  it('leaves the group intact if dissolving it would discard an unmodelled child', async () => {
+    const opened = await openPptx(await createBlankPptx())
+    const compat =
+      '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
+      '<mc:Fallback>' +
+      sp('legacy picture', 0, 0, 100, 100) +
+      '</mc:Fallback></mc:AlternateContent>'
+    const g = appendRawElements(opened, 0, [
+      grpXml(0, sp('outside', 0, 0, 100, 100) + compat),
+    ])!.slide
+    const before = g.originalXml
+    expect(ungroupElement(opened, 0, g.elements.find((el) => el.type === 'group')!.id)).toBeNull()
+    expect((await openPptx(await savePptx(opened))).deck.slides[0]!.originalXml).toBe(before)
+  })
+
   it('rot=90: child boxes rotate about the group centre, own extents remain unchanged by the outer rotation', async () => {
     // scale x2/x4: children fill the top-left / bottom-left quadrant of the group
     const fresh = await ungroupRot(
