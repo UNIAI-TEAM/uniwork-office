@@ -87,6 +87,38 @@ class FakeWindow {
   }
 }
 
+it('holds a retry while the original close answer is pending even if the dirty list empties', async () => {
+  const dirty = { sheets: [{ id: 'one', webContents: { id: 1 } }] }
+  const win = new FakeWindow()
+  let answer!: (yes: boolean) => void
+  requestSheetsClose.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+  )
+  install(win as never, fakeManager(dirty) as never)
+  expect(win.requestClose()).toBe(true)
+  dirty.sheets.length = 0
+  expect(win.requestClose()).toBe(true)
+  answer(false)
+  await flush()
+  expect(win.destroyed).toBe(false)
+})
+
+it('keeps a newly dirty document when it was not part of the close decision', async () => {
+  const dirty = { sheets: [{ id: 'one', webContents: { id: 1 } }] }
+  const win = new FakeWindow()
+  requestSheetsClose.mockImplementationOnce(async () => {
+    dirty.sheets.push({ id: 'two', webContents: { id: 2 } })
+    return true
+  })
+  install(win as never, fakeManager(dirty) as never)
+  win.requestClose()
+  await flush()
+  expect(win.destroyed).toBe(false)
+})
+
 type DirtyKinds = 'sheets' | 'pdf' | 'markdown' | 'html' | 'slides' | 'docs'
 
 function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {

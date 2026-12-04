@@ -157,6 +157,20 @@ afterEach(() => {
 })
 
 describe('detachedOpenDocuments', () => {
+  it('captures a formerly untitled detached editor at its final saved path after close', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(22) as never,
+      kind: 'sheets',
+      title: 'Untitled',
+      applyMenuFor: () => {},
+    })
+    const paths = detached.captureDetachedQuitPaths()
+    expect(paths()).toEqual([])
+    detached.detachedSetFileFor(22, '/saved.xlsx')
+    expect(detached.closeDetachedWithoutPrompt('detached:22')).toBe(true)
+    expect(detached.detachedFilePaths()).toEqual([])
+    expect(paths()).toEqual(['/saved.xlsx'])
+  })
   it('lists live windows', async () => {
     detached.createDetachedEditorWindow({
       view: fakeView(22) as never,

@@ -514,6 +514,7 @@ import {
   detachedWebContentsFor,
   detachedRetitleFile,
   detachedFilePathFor,
+  captureDetachedQuitPaths,
   setDetachedTitleDecorator,
   detachedSetTitleFor,
   detachedWindowsOf,
@@ -8217,7 +8218,7 @@ async function openWithLastSession(launch: readonly string[], launchUrl: string 
     }
   }
   const { targets, restored } = beginLastSessionRestore(
-    readAppSettings(APP_SETTINGS_PATH()), launch, lastSessionFilterDeps(), persist,
+    readAppSettings(APP_SETTINGS_PATH()), launch, lastSessionFilterDeps, persist,
   )
   await openLaunchSequence({
     targets,
@@ -8255,7 +8256,8 @@ setDetachedQuitVetoedListener(clearQuitInFlight)
 app.on('before-quit', () => {
   appQuitInFlight = true
   finishRestore?.()
-  sessionSnapshot.onBeforeQuit(tabManager ? tabManager.openFilePaths() : null, detachedFilePaths())
+  const detached = captureDetachedQuitPaths()
+  sessionSnapshot.onBeforeQuit(tabManager ? tabManager.openFilePaths() : null, detached(), detached)
   // No close prompt may fall through to "Save" during shutdown
   markSheetsShuttingDown()
   stopSheetsSidecar()
@@ -8276,6 +8278,7 @@ app.on('will-quit', (event) => {
     ).then(() => quitAgainAfterWillQuit(() => app.quit()))
     return
   }
+  sessionSnapshot.onQuitCommitted()
   // UNI-1993: the decrypted copies of the opened source files must not outlive the app. Here and
   // not in before-quit: a close prompt can still veto the quit, and the tabs would then
   // lose their files and read as plain local documents

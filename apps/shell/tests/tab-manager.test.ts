@@ -925,6 +925,18 @@ describe('closing tabs', () => {
     expect(manager.list()).toHaveLength(1)
   })
 
+  it('does not close the new file when an older dirty query answers clean', async () => {
+    const id = manager.openDocsTab('/first.docx')
+    const wc = manager.webContentsForTab(id)!
+    docsQueryDirty.mockImplementationOnce(async () => {
+      manager.setTabFileFor(wc.id, '/next.docx')
+      return false
+    })
+    await manager.closeTab(id)
+    expect(manager.webContentsForTab(id)).toBe(wc)
+    expect(manager.activeFilePath()).toBe('/next.docx')
+  })
+
   it('keeps a dirty docs tab open when the user cancels the close guard', async () => {
     docsQueryDirty.mockImplementation(() => Promise.resolve(true))
     requestDocsClose.mockImplementation(() => Promise.resolve(false))

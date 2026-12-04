@@ -485,6 +485,12 @@ export function detachedFilePaths(): string[] {
   return paths
 }
 
+/** Keep the quit-time order, but read the final paths after the windows' Save As prompts settle. */
+export function captureDetachedQuitPaths(): () => string[] {
+  const editors = [...detached.values()].filter((rec) => !rec.window.isDestroyed())
+  return () => editors.flatMap((rec) => rec.filePath ? [rec.filePath] : [])
+}
+
 function clearDockTimer(rec: DetachedRecord): void {
   if (rec.dockTimer) clearTimeout(rec.dockTimer)
   rec.dockTimer = null

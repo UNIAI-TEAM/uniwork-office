@@ -803,7 +803,10 @@ export class TabManager {
     const previous = this.tabs.find((t) => t.id === this.activeId)
     if (previous) previous.lastActiveAt = Date.now()
     target.lastActiveAt = Date.now()
-    for (const t of this.tabs) t.view?.setVisible(t.id === id)
+    // Newly attached and revived views start hidden. Only the departing and arriving
+    // views can change visibility; switching must not touch every background renderer.
+    if (previous !== target) previous?.view?.setVisible(false)
+    target.view?.setVisible(true)
     const bounds = this.contentBounds(id)
     // a bring-forward while the window is minimized or mid-restore must not
     // zero-size the view being activated (same guard as layout())
@@ -1030,7 +1033,10 @@ export class TabManager {
     if (!closeGuard && tab.kind === 'docs' && tab.view) {
       this.closingIds.add(id)
       try {
-        if (await docsQueryDirty(tab.view.webContents)) closeGuard = requestDocsClose
+        const path = tab.filePath
+        const dirty = await docsQueryDirty(tab.view.webContents)
+        if (tab.filePath !== path) return false
+        if (dirty) closeGuard = requestDocsClose
       } finally {
         this.closingIds.delete(id)
       }

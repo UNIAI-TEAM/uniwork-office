@@ -42,99 +42,80 @@ export function installShellCloseGuard(
   manager: TabManager,
   quit?: QuitFlight,
 ): void {
-  let closeConfirmed = false
-  // a second close event while the save prompts are still open (double ⌘Q, an
-  // OS retry) must not re-enter the whole prompt chain
-  let closePromptInFlight = false
+  type Tab = ReturnType<TabManager['docsTabs']>[number]
+  type Check = { key: string; confirm(): Promise<boolean> }
+  const editor = (
+    tabs: Tab[],
+    ask: typeof requestSheetsClose,
+    query?: typeof docsQueryDirty,
+  ): Check[] =>
+    tabs.map(({ id, webContents }) => ({
+      key: id + ':' + webContents.id,
+      async confirm() {
+        if (query && !(await query(webContents))) return true
+        manager.activateTab(id)
+        return ask(webContents, win)
+      },
+    }))
+  const checks = (): Check[] => [
+    ...editor(manager.dirtySheetsTabs(), requestSheetsClose),
+    ...editor(manager.dirtyPdfTabs(), requestPdfClose),
+    ...editor(manager.dirtyMarkdownTabs(), requestMarkdownClose),
+    ...editor(manager.dirtyHtmlTabs(), requestHtmlClose),
+    ...editor(manager.dirtySlidesTabs(), requestSlidesClose),
+    ...editor(manager.docsTabs(), requestDocsClose, docsQueryDirty),
+    ...manager.uniworkGuardedTabs().map(({ id, path }) => ({
+      key: 'bound:' + id + ':' + path,
+      async confirm() {
+        if (await confirmUniworkClose(path)) return true
+        manager.activateTab(id)
+        return false
+      },
+    })),
+  ]
 
+  let pending = false
+  let approval: { keys: Set<string>; quitting: boolean } | undefined
+  const veto = () => {
+    pending = false
+    approval = undefined
+    resetSheetsShuttingDown()
+    quit?.clear()
+  }
   win.on('close', (event) => {
-    if (closeConfirmed) return
-    const dirtySheets = manager.dirtySheetsTabs()
-    const dirtyPdf = manager.dirtyPdfTabs()
-    const dirtyMarkdown = manager.dirtyMarkdownTabs()
-    const dirtyHtml = manager.dirtyHtmlTabs()
-    const dirtySlides = manager.dirtySlidesTabs()
-    const docsTabs = manager.docsTabs()
-    const uniworkTabs = manager.uniworkGuardedTabs()
-    // Nothing to protect, so let this close event through untouched. Cancelling
-    // it and re-issuing win.close() would also cancel an in-flight app.quit();
-    // on macOS, where window-all-closed does not quit, ⌘Q with a clean
-    // document would then close the only window and leave the app running
-    // with none.
-    if (
-      dirtySheets.length === 0 &&
-      dirtyPdf.length === 0 &&
-      dirtyMarkdown.length === 0 &&
-      dirtyHtml.length === 0 &&
-      dirtySlides.length === 0 &&
-      docsTabs.length === 0 &&
-      uniworkTabs.length === 0
-    ) {
+    if (pending) {
+      event.preventDefault()
       return
     }
-    // Only the branch that is about to prompt cancels the close. The debounce
-    // below still needs that cancel before it returns, or a second close
-    // would land on top of the prompt that is already open.
+    const targets = checks()
+    const replay = approval
+    approval = undefined
+    if (
+      !targets.length ||
+      (replay &&
+        (!replay.quitting || quit?.inFlight()) &&
+        targets.every((t) => replay.keys.has(t.key)))
+    )
+      return
     event.preventDefault()
-    if (closePromptInFlight) return
-    closePromptInFlight = true
+    pending = true
     void (async () => {
       try {
-        const denied = await (async () => {
-          for (const tab of dirtySheets) {
-            manager.activateTab(tab.id)
-            if (!(await requestSheetsClose(tab.webContents, win))) return true
-          }
-          for (const tab of dirtyPdf) {
-            manager.activateTab(tab.id)
-            if (!(await requestPdfClose(tab.webContents, win))) return true
-          }
-          for (const tab of dirtyMarkdown) {
-            manager.activateTab(tab.id)
-            if (!(await requestMarkdownClose(tab.webContents, win))) return true
-          }
-          for (const tab of dirtyHtml) {
-            manager.activateTab(tab.id)
-            if (!(await requestHtmlClose(tab.webContents, win))) return true
-          }
-          for (const tab of dirtySlides) {
-            manager.activateTab(tab.id)
-            if (!(await requestSlidesClose(tab.webContents, win))) return true
-          }
-          for (const tab of docsTabs) {
-            if (!(await docsQueryDirty(tab.webContents))) continue
-            manager.activateTab(tab.id)
-            if (!(await requestDocsClose(tab.webContents, win))) return true
-          }
-          // after the module prompts: local changes not in UniWork yet
-          for (const tab of uniworkTabs) {
-            if (!(await confirmUniworkClose(tab.path))) {
-              manager.activateTab(tab.id)
-              return true
-            }
-          }
-          return false
-        })()
-        // a denied close vetoes any quit that was in flight: the sheets close
-        // guard must prompt again on later closes instead of silently proceeding
-        if (denied) {
-          resetSheetsShuttingDown()
-          quit?.clear()
-        } else {
-          closeConfirmed = true
-          // the cancelled close took the in-flight quit down with it: ask for it
-          // again, or on macOS only the window goes and the app keeps running
-          if (quit?.inFlight()) quit.resume()
-          else if (!win.isDestroyed()) win.close()
+        for (const target of targets) {
+          if (!(await target.confirm())) return veto()
         }
+        const keys = new Set(targets.map((t) => t.key))
+        // A different editor or unsynced working copy may have appeared during a prompt.
+        if (checks().some((t) => !keys.has(t.key))) return veto()
+        pending = false
+        if (win.isDestroyed()) return
+        const quitting = !!quit?.inFlight()
+        approval = { keys, quitting }
+        if (quitting) quit!.resume()
+        else win.close()
       } catch (err) {
-        // a throw aborts the close like a denial: the window stays open, so the
-        // quit that may have latched sheets as shutting down is vetoed too
         console.error('[shell] window close prompt failed:', err)
-        resetSheetsShuttingDown()
-        quit?.clear()
-      } finally {
-        closePromptInFlight = false
+        veto()
       }
     })()
   })
