@@ -28,7 +28,6 @@ import {
 import {
   copyFile,
   mkdir,
-  mkdtemp,
   open,
   readFile,
   readdir,
@@ -127,7 +126,7 @@ import {
   isLocalMediaPathAllowed,
 } from '@genoffice/ai-search'
 import { parseFileToText } from '@genoffice/file-parse'
-import type { CellEdit, SheetStructuralOps } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { resolveSaveRequest } from '../shared/resolve-save-request'
 import {
   readArchiveEntriesText,
   readArchiveEntryText,
@@ -137,7 +136,6 @@ import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot
 import { parseSlicerState } from '@genoffice/xlsx-gateway/gateway/xlsx-slicer'
 import { fetchRemoteTable } from './remote-table'
 import { queriesFromManifest } from '@genoffice/xlsx-gateway/gateway/xlsx-connections'
-import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import { manifestNamesSchema, readWorkbookRedactionPart } from './workbook-redactions'
 import type {
   AttachmentAddResult,
@@ -201,8 +199,9 @@ import { sheetsMenuAccelerator, type SheetsMenuShortcut } from '../shared/sheets
 import { createOpenRetryPaths } from './open-retry-paths'
 import { fetchAiImage } from './ai-fetch-image'
 import { atomicWriteFile } from './atomic-write'
+import { atomicCopyFileExclusive } from '@genoffice/electron-utils/atomic-write'
 import { closeGuardDecision, ShutdownLatch } from './close-guard'
-import { SaveEditsTransferStore } from './save-edits-transfer'
+import { SaveEditsTransferStore } from '../shared/save-edits-transfer'
 import { exportPdf, printWorkbook } from './pdf-export'
 import { recoveryCopyInfo } from './recovery-copy'
 import {
@@ -218,6 +217,7 @@ import {
   cleanupExpiredPastedFiles,
   cleanupImportTempDirectory,
   cleanupSessionResources,
+  createSaveDirectory,
 } from './temp-files'
 import { XlsxSidecarClient } from './xlsx-sidecar-client'
 import { sessionAfterRename, withoutUnsavedNew } from './session-rename'
@@ -3099,7 +3099,7 @@ export function registerSheetsIpc(): void {
     // session.path is the recovery copy here; the original would keep the old password
     if (session.restoreTarget !== undefined) throw new Error(PASSWORD_CHANGE_RESTORED_REFUSED)
 
-    const currentSha = await sha256File(session.path).catch(() => undefined)
+    const currentSha = await hashIfPresent(session.path)
     if (currentSha !== undefined && currentSha !== session.sha256) {
       throw new Error(tm('errDiskChanged'))
     }
@@ -4050,7 +4050,7 @@ export function registerSheetsIpc(): void {
       // Restored crash-recovery copy: the restore prompt was the confirmation,
       // so Save writes straight back to the original — unless someone else
       // changed it since the restore.
-      const currentSha = await sha256File(session.restoreTarget).catch(() => undefined)
+      const currentSha = await hashIfPresent(session.restoreTarget)
       if (currentSha !== undefined && currentSha !== session.restoreTargetSha) {
         throw new Error(tm('errDiskChanged'))
       }
@@ -4062,7 +4062,7 @@ export function registerSheetsIpc(): void {
       // file, and writes to a path the user just confirmed, so it stays
       // usable as the escape hatch this error message points to. A file that
       // was deleted on disk is fine: saving recreates it.
-      const currentSha = await sha256File(session.path).catch(() => undefined)
+      const currentSha = await hashIfPresent(session.path)
       if (currentSha !== undefined && currentSha !== session.sha256) {
         throw new Error(tm('errDiskChanged'))
       }
@@ -4070,7 +4070,7 @@ export function registerSheetsIpc(): void {
     // The CSV write-back gets the same external-change guard as restoreTarget;
     // a deleted .csv is fine — the write recreates it.
     if (csvInPlace && session.csvSourcePath !== undefined) {
-      const csvSha = await sha256File(session.csvSourcePath).catch(() => undefined)
+      const csvSha = await hashIfPresent(session.csvSourcePath)
       if (csvSha !== undefined && csvSha !== session.csvSourceSha) {
         throw new Error(tm('errDiskChanged'))
       }
@@ -4095,7 +4095,13 @@ export function registerSheetsIpc(): void {
       throw new Error(ENCRYPTED_UNIWORK_SAVE_REFUSED)
     }
 
-    const mutation = await writeWorkbookTo(client, session, request, targetPath)
+    if (csvInPlace && request.csvContent === undefined) {
+      throw new Error('Cannot save the CSV without its serialized content.')
+    }
+    const mutation =
+      request.targetPath !== undefined && request.overwrite !== true
+        ? await writeExclusiveWorkbook(client, session, request, targetPath)
+        : await writeWorkbookTo(client, session, request, targetPath)
 
     if (csvInPlace && session.csvSourcePath !== undefined && request.csvContent !== undefined) {
       // The temp copy already holds the saved bytes: refresh the session's
@@ -4107,7 +4113,7 @@ export function registerSheetsIpc(): void {
         entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
       }
       // UTF-8 BOM so Excel decodes the reopened file correctly.
-      await writeFile(
+      await atomicWriteFile(
         session.csvSourcePath,
         Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(request.csvContent, 'utf8')]),
       )
@@ -4653,272 +4659,9 @@ async function writeWorkbookTo(
   request: WorkbookSaveRequest,
   targetPath: string,
 ): Promise<Awaited<ReturnType<typeof saveWorkbookViaSidecar>>> {
-  // Sheet ops resolve first: added sheets have Univer ids the session map
-  // doesn't know, so cell edits into them resolve through the op's name.
-  const addedSheetNames = new Map<string, string>()
-  // Added sheet id → file name of the sheet whose part seeds the new part.
-  const duplicateSources = new Map<string, string>()
-  const renames: { sheetName: string; newName: string }[] = []
-  const removals: string[] = []
-  const hiddenChanges: { sheetName: string; hidden: boolean }[] = []
-  const tabColorStates: { sheetName: string; color: string | null }[] = []
-  let orderChanged = false
-  for (const op of request.sheetOps) {
-    if (op.kind === 'add-sheet') {
-      addedSheetNames.set(op.sheetId, op.name)
-      continue
-    }
-    if (op.kind === 'duplicate-sheet') {
-      // The renderer resolves duplicate chains to a sheet the file knows,
-      // so the source must be in the session map.
-      const sourceName = session.sheetNames.get(op.sourceSheetId)
-      if (!sourceName) throw new Error(`Unknown duplicate source ${op.sourceSheetId}.`)
-      addedSheetNames.set(op.sheetId, op.name)
-      duplicateSources.set(op.sheetId, sourceName)
-      continue
-    }
-    if (op.kind === 'reorder-sheets') {
-      orderChanged = true
-      continue
-    }
-    const sheetName = addedSheetNames.get(op.sheetId) ?? session.sheetNames.get(op.sheetId)
-    if (!sheetName) throw new Error(`Unknown worksheet ${op.sheetId}.`)
-    if (op.kind === 'rename-sheet') renames.push({ sheetName, newName: op.newName })
-    else if (op.kind === 'set-sheet-hidden') {
-      hiddenChanges.push({ sheetName, hidden: op.hidden })
-    } else if (op.kind === 'set-sheet-tab-color') {
-      tabColorStates.push({ sheetName, color: op.color })
-    } else removals.push(sheetName)
-  }
-  const renameByOriginal = new Map(renames.map((rename) => [rename.sheetName, rename.newName]))
-  const resolveSheetName = (sheetId: string): string => {
-    const sheetName = addedSheetNames.get(sheetId) ?? session.sheetNames.get(sheetId)
-    if (!sheetName) throw new Error(`Unknown worksheet ${sheetId}.`)
-    return sheetName
-  }
-  let sheetPlan: SheetEditPlan | undefined
-  if (request.sheetOps.some((op) => op.kind !== 'set-sheet-tab-color')) {
-    sheetPlan = {
-      renames,
-      additions: [...addedSheetNames].map(([sheetId, name]) => ({
-        name,
-        sourceSheetName: duplicateSources.get(sheetId),
-      })),
-      removals,
-      hiddenChanges,
-      orderChanged,
-      order: request.sheetOrder.map((sheetId) => {
-        const original = resolveSheetName(sheetId)
-        return addedSheetNames.has(sheetId)
-          ? original
-          : (renameByOriginal.get(original) ?? original)
-      }),
-    }
-  }
-
-  const edits: CellEdit[] = request.edits.map((edit) => ({
-    sheetName: resolveSheetName(edit.sheetId),
-    row: edit.row,
-    column: edit.column,
-    writeValue: edit.writeValue,
-    cell: { value: edit.value, formula: edit.formula },
-    style: edit.style,
-    rich: edit.rich,
-    styleReset: edit.styleReset,
-  }))
-  const bulkConstantFills = (request.bulkConstantFills ?? []).map(({ sheetId, ...fill }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...fill,
-  }))
-  const opsBySheet = new Map<string, SheetStructuralOps['ops'][number][]>()
-  for (const op of request.structuralOps) {
-    const sheetName = resolveSheetName(op.sheetId)
-    const sheetOps = opsBySheet.get(sheetName) ?? []
-    if ('range' in op) {
-      sheetOps.push({ kind: op.kind, range: op.range })
-    } else if ('size' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, size: op.size })
-    } else if ('level' in op) {
-      sheetOps.push({
-        kind: op.kind,
-        start: op.start,
-        end: op.end,
-        level: op.level,
-        ...(op.collapsed === undefined ? {} : { collapsed: op.collapsed }),
-      })
-    } else if ('summaryBelow' in op) {
-      sheetOps.push({
-        kind: op.kind,
-        summaryBelow: op.summaryBelow,
-        summaryRight: op.summaryRight,
-      })
-    } else if ('hidden' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, hidden: op.hidden })
-    } else if ('style' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, style: op.style })
-    } else if ('before' in op) {
-      sheetOps.push({ kind: op.kind, index: op.index, count: op.count, before: op.before })
-    } else {
-      sheetOps.push({ kind: op.kind, index: op.index, count: op.count })
-    }
-    opsBySheet.set(sheetName, sheetOps)
-  }
-  const structuralOps: SheetStructuralOps[] = [...opsBySheet].map(([sheetName, ops]) => ({
-    sheetName,
-    ops,
-  }))
-  const filterStates = request.filterStates.map((state) => ({
-    sheetName: resolveSheetName(state.sheetId),
-    filter: state.filter,
-    hiddenRows: state.hiddenRows,
-    visibilityRange: state.visibilityRange,
-  }))
-  const linksBySheet = new Map<string, { row: number; column: number; target: string | null }[]>()
-  for (const link of request.hyperlinkEdits) {
-    const sheetName = resolveSheetName(link.sheetId)
-    const sheetLinks = linksBySheet.get(sheetName) ?? []
-    sheetLinks.push({ row: link.row, column: link.column, target: link.target })
-    linksBySheet.set(sheetName, sheetLinks)
-  }
-  const hyperlinkEdits = [...linksBySheet].map(([sheetName, links]) => ({
-    sheetName,
-    edits: links,
-  }))
-  const cfStates = request.cfStates.map((state) => ({
-    sheetName: resolveSheetName(state.sheetId),
-    rules: state.rules,
-  }))
-  const dvStates = request.dvStates.map((state) => ({
-    sheetName: resolveSheetName(state.sheetId),
-    rules: state.rules,
-  }))
-  const sheetProtections = request.sheetProtections.map(({ sheetId, ...state }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...state,
-  }))
-  const protectedRangeStates = request.protectedRangeStates.map((state) => ({
-    sheetName: resolveSheetName(state.sheetId),
-    ranges: state.ranges,
-  }))
-  const pageSetupStates = request.pageSetupStates.map(({ sheetId, ...state }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...state,
-  }))
-  const noteStates = request.noteStates.map(({ sheetId, notes }) => ({
-    sheetName: resolveSheetName(sheetId),
-    notes,
-  }))
-  const visualAdditions = request.visualAdditions.map((addition) => ({
-    sheetName: resolveSheetName(addition.sheetId),
-    anchor: addition.anchor,
-    chart: addition.chart,
-    shape: addition.shape,
-    image: addition.image,
-  }))
-  const cellImageAdditions = (request.cellImageAdditions ?? []).map(({ sheetId, ...addition }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...addition,
-  }))
-  const tableAdditions = request.tableAdditions.map((table) => ({
-    sheetName: resolveSheetName(table.sheetId),
-    area: table.area,
-    name: table.name,
-    columnNames: table.columnNames,
-    style: table.style,
-    bandedRows: table.bandedRows,
-    options: {
-      headerRow: table.headerRow,
-      totalsRow: table.totalsRow,
-      firstColumn: table.firstColumn,
-      lastColumn: table.lastColumn,
-      bandedColumns: table.bandedColumns,
-      filterButton: table.filterButton,
-    },
-  }))
-  const tableEdits = (request.tableEdits ?? []).map(({ sheetId, ...edit }) => ({
-    ...edit,
-    sheetName: resolveSheetName(sheetId),
-  }))
-  const pivotAdditions = request.pivotAdditions.map((pivot) => ({
-    sheetName: resolveSheetName(pivot.sheetId),
-    sourceSheetName: resolveSheetName(pivot.sourceSheetId),
-    sourceArea: pivot.sourceArea,
-    location: pivot.location,
-    name: pivot.name,
-    fieldNames: pivot.fieldNames,
-    rowFieldIndices: pivot.rowFieldIndices,
-    columnFieldIndex: pivot.columnFieldIndex,
-    pageFieldIndices: pivot.pageFieldIndices,
-    pageLevelItems: pivot.pageLevelItems,
-    pageItems: pivot.pageItems,
-    rowItems: pivot.rowItems,
-    rowLevelItems: pivot.rowLevelItems,
-    rowLines: pivot.rowLines,
-    columnItems: pivot.columnItems,
-    columnFieldIndices: pivot.columnFieldIndices,
-    colLevelItems: pivot.colLevelItems,
-    colLines: pivot.colLines,
-    groupings: pivot.groupings,
-    filters: pivot.filters,
-    rowHiddenItems: pivot.rowHiddenItems,
-    colHiddenItems: pivot.colHiddenItems,
-    values: pivot.values,
-  }))
-  const sparklineAdditions = request.sparklineAdditions.map(({ sheetId, ...group }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...group,
-  }))
-  // Slicer panels: same sheetId → sheet name mapping as the other
-  // additions; part paths stay package-absolute.
-  const slicerState =
-    request.slicerState === null
-      ? null
-      : {
-          slicers: request.slicerState.slicers.map(({ sheetId, ...control }) => ({
-            ...control,
-            sheetName: resolveSheetName(sheetId),
-          })),
-          removals: [...request.slicerState.removals],
-        }
-  // Recalculated formula values: sheetId → file sheet name, the same
-  // resolution the cell edits use.
-  const formulaValuesBySheet = new Map<
-    string,
-    { row: number; column: number; value: string | number | boolean | null | { error: string } }[]
-  >()
-  for (const cell of request.formulaValues) {
-    const sheetName = resolveSheetName(cell.sheetId)
-    const list = formulaValuesBySheet.get(sheetName) ?? []
-    list.push({ row: cell.row, column: cell.column, value: cell.value })
-    formulaValuesBySheet.set(sheetName, list)
-  }
-  const formulaValues = [...formulaValuesBySheet].map(([sheetName, cells]) => ({
-    sheetName,
-    cells,
-  }))
-  // The redaction part is keyed by sheet NAME, so there is nothing to resolve
-  // here: the marks arrive under the names the session loaded, which is what
-  // the gateway's re-keying against this save's renames and removals expects.
-  const redactionStates =
-    (request.redactionStates ?? null)?.map((state) => ({
-      sheetName: state.sheetName,
-      marks: state.marks.map((mark) => ({
-        startRow: mark.startRow,
-        endRow: mark.endRow,
-        startColumn: mark.startColumn,
-        endColumn: mark.endColumn,
-        label: mark.label,
-        // Carried through, not rebuilt from the known fields: this mapping is
-        // the third place a mark passes through (the zod schema, the preload's
-        // hand-rolled check, and here), and only the zod one refuses an unknown
-        // key. The other two drop it silently, which is how a field added to the
-        // mark can vanish between the renderer and the file with nothing failing.
-        // Omitted when absent so an older part's bytes stay identical.
-        ...('previousFill' in mark ? { previousFill: mark.previousFill ?? null } : {}),
-      })),
-    })) ?? null
+  const save = resolveSaveRequest(session.sheetNames, request)
   const encryptedSaveTempDir = session.password
-    ? await mkdtemp(join(await getSessionSnapshotDirectory(), 'save-'))
+    ? await createSaveDirectory(await getSessionSnapshotDirectory())
     : undefined
   const plainTargetPath = encryptedSaveTempDir
     ? join(encryptedSaveTempDir, 'workbook.xlsx')
@@ -4932,51 +4675,8 @@ async function writeWorkbookTo(
       // programs did to the file since.
       sourcePath: session.snapshotPath,
       targetPath: plainTargetPath,
-      edits,
-      bulkConstantFills,
-      structuralOps,
-      chartEdits: request.chartEdits,
-      // Located by package-absolute drawingPath, so no sheet-name mapping.
-      visualEdits: request.visualEdits,
-      sheetPlan,
-      filterStates,
-      hyperlinkEdits,
-      cfStates,
-      dvStates,
-      sheetProtections,
-      tabColorStates,
-      definedNamesState: request.definedNamesState,
-      themeState: request.themeState,
-      workbookProtectionState: request.workbookProtectionState,
-      protectedRangeStates,
-      visualAdditions,
-      cellImageAdditions,
-      pageSetupStates,
-      noteStates,
-      tableAdditions,
-      tableEdits,
-      pivotAdditions,
-      sparklineAdditions,
-      slicerState,
-      formulaValues,
-      pivotCacheRefreshPaths: request.pivotCacheRefreshPaths,
-      // Output-area expansion from layout growth: sheetId → sheet name; the part
-      // path is resolved by the gateway.
-      pivotRefreshUpdates: request.pivotRefreshUpdates.map((update) => ({
-        cachePath: update.cachePath,
-        sheetName: resolveSheetName(update.sheetId),
-        newOutputRef: update.newOutputRef,
-        ...(update.relayout === undefined
-          ? {}
-          : {
-              relayout: (({ sheetId: _sheetId, sourceSheetId, ...rest }) => ({
-                ...rest,
-                sourceSheetName: resolveSheetName(sourceSheetId),
-              }))(update.relayout),
-            }),
-      })),
-      redactionStates,
-      externalLinkOps: request.externalLinkOps,
+      edits: save.edits,
+      ...save.args,
     })
     if (session.password) {
       const encryptedBytes = encryptOoxml(await readFile(plainTargetPath), session.password)
@@ -4988,6 +4688,31 @@ async function writeWorkbookTo(
     }
   }
   return mutation
+}
+
+// The target can appear while the sidecar packs a new workbook. Publish
+// exclusively after packaging; the initial existence check is only a fast path.
+async function writeExclusiveWorkbook(
+  client: XlsxSidecarClient,
+  session: SessionInfo,
+  request: WorkbookSaveRequest,
+  targetPath: string,
+) {
+  const dir = await createSaveDirectory(await getSessionSnapshotDirectory())
+  const staged = join(dir, 'workbook.xlsx')
+  try {
+    const mutation = await writeWorkbookTo(client, session, request, staged)
+    try {
+      await atomicCopyFileExclusive(staged, targetPath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+        throw new Error(`file already exists: ${targetPath}`)
+      throw error
+    }
+    return mutation
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
 }
 
 // UniWork seam (Q1): encrypted workbooks stay local. The server store keeps
@@ -5151,12 +4876,13 @@ async function openWorkbookSession(
         : sha256File(csvSourcePath).catch(() => undefined),
     ])
     const opened = sidecarOpenResultSchema.parse(rawOpened)
+    const automaticRecoveryDisabled = !allowsAutomaticWorkbookRecovery(opened.sheets)
     sessions.set(opened.sessionId, {
       path,
       snapshotPath,
       sha256: digest,
       sheetNames: new Map(opened.sheets.map((sheet) => [sheet.id, sheet.name])),
-      automaticRecoveryDisabled: !allowsAutomaticWorkbookRecovery(opened.sheets),
+      automaticRecoveryDisabled,
       ...(encrypted ? { password: password! } : {}),
       ...(suggestSaveAs === undefined ? {} : { suggestSaveAs }),
       ...(csvImport ? { csvImport } : {}),
@@ -5190,7 +4916,7 @@ async function openWorkbookSession(
       ...(csvSourcePath === undefined ? {} : { csvPath: csvSourcePath }),
       ...(emptyCsv ? { emptyCsv: true } : {}),
       restoredFromRecovery: restoreTarget !== undefined,
-      automaticRecoveryDisabled: !allowsAutomaticWorkbookRecovery(opened.sheets),
+      automaticRecoveryDisabled,
     })
   } catch (error) {
     await rm(snapshotPath, { force: true }).catch(() => undefined)
@@ -5598,6 +5324,17 @@ async function appendCopyEmfToClipboard(request: unknown): Promise<{ ok: boolean
   if (!helper || !existsSync(helper)) return { ok: false }
   const payload = JSON.stringify(parseCopyEmfRequest(request))
   return await runCopyEmfHelper(helper, payload)
+}
+
+// A deleted original can be recreated. Other read errors do not establish
+// that the file is unchanged, and must stop an in-place write.
+async function hashIfPresent(path: string): Promise<string | undefined> {
+  try {
+    return await sha256File(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw error
+  }
 }
 
 async function sha256File(path: string): Promise<string> {
