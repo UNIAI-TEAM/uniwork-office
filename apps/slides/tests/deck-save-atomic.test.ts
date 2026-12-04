@@ -61,7 +61,7 @@ vi.mock('electron', () => ({
   BrowserWindow: class {},
   webContents: {
     getAllWebContents: () => [],
-    fromId: () => ({ send: () => {} }),
+    fromId: () => ({ send: () => {}, isDestroyed: () => false }),
   },
   Menu: { buildFromTemplate: () => ({}), setApplicationMenu: () => {} },
   session: {
@@ -124,6 +124,35 @@ afterEach(() => {
 })
 
 describe('deck saves through Session / HostIO writeDeck and saveSessionDeckTo (R1a-08)', () => {
+  it('publishes at most one complete copy when two explicit non-overwriting saves choose the same path', async () => {
+    const target = join(dir, 'first-copy.pptx')
+    const other = { ...session, opened: await openPptx(await createBlankPptx()) }
+    const attempts = await Promise.allSettled(
+      [session, other].map((s) => saveSessionDeckTo(s, target, false)),
+    )
+    expect(attempts.filter((a) => a.status === 'fulfilled')).toHaveLength(1)
+    expect([session, other].filter((s) => s.path === target)).toHaveLength(1)
+    expect((await openPptx(readFileSync(target))).deck.slides).toHaveLength(1)
+  })
+
+  it('keeps an externally replaced ordinary save target and its unsaved edits', async () => {
+    const target = join(dir, 'external.pptx')
+    await saveSessionDeckTo(session, target)
+    addElement(session.opened.deck.slides[0]!, {
+      kind: 'textbox',
+      offset: { x: 0, y: 0, cx: 914400, cy: 457200 },
+      paragraphs: [{ runs: [{ text: 'local change' }] }],
+    })
+    const remote = await createBlankPptx()
+    // Different size even on a filesystem with coarse timestamps.
+    const external = Buffer.concat([remote, Buffer.from('external writer')])
+    writeFileSync(target, external)
+    expect(await call<Promise<{ ok: boolean }>>('slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(target)).toEqual(external)
+    expect(sessionDirty(session)).toBe(true)
+    await saveSessionDeckTo(session, join(dir, 'local-copy.pptx'))
+    expect(sessionDirty(session)).toBe(false)
+  })
   it('leaves the previous target bytes intact and the session dirty when the writer fails part-way, then replaces them on a successful save', async () => {
     const target = join(dir, 'deck.pptx')
     const initialBytes = await savePptx(session.opened)

@@ -3,6 +3,7 @@ import { createI18n, getUiLang } from '@genoffice/i18n'
 
 export const tMain = createI18n({
   zh: {
+    errDeckChanged: '演示文稿已在磁盘上更改。请使用“另存为”保留你的更改。',
     dlgInsertImage: '插入图片',
     dlgReplacePicture: '替换图片',
     freezeTitle: '页面失去响应',
@@ -114,6 +115,7 @@ export const tMain = createI18n({
   },
   // en and vi are ours (UniWork wording); the other locales keep upstream's wording.
   en: {
+    errDeckChanged: 'The presentation changed on disk. Use Save As to keep your edits.',
     dlgInsertImage: 'Insert Image',
     dlgReplacePicture: 'Replace Picture',
     freezeTitle: 'Page Unresponsive',
@@ -226,6 +228,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Export as Video (MP4)…',
   },
   hu: {
+    errDeckChanged:
+      'A bemutató megváltozott a lemezen. A módosítások megőrzéséhez válassza a Mentés másként parancsot.',
     dlgInsertImage: 'Kép beszúrása',
     dlgReplacePicture: 'Kép cseréje',
     freezeTitle: 'Az oldal nem válaszol',
@@ -344,6 +348,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Exportálás videóként (MP4)…',
   },
   vi: {
+    errDeckChanged:
+      'Bản trình bày trên đĩa đã thay đổi. Hãy dùng Lưu thành để giữ các chỉnh sửa của bạn.',
     dlgInsertImage: 'Chèn hình ảnh',
     dlgReplacePicture: 'Thay thế hình ảnh',
     freezeTitle: 'Trang không phản hồi',
@@ -460,6 +466,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Xuất dưới dạng video (MP4)…',
   },
   ja: {
+    errDeckChanged:
+      'ディスク上のプレゼンテーションが変更されています。編集内容を残すには「名前を付けて保存」を使用してください。',
     dlgInsertImage: '画像の挿入',
     dlgReplacePicture: '図の変更',
     freezeTitle: 'ページが応答しません',
@@ -575,6 +583,8 @@ export const tMain = createI18n({
     menuExportVideo: 'ビデオとしてエクスポート (MP4)…',
   },
   ko: {
+    errDeckChanged:
+      '디스크의 프레젠테이션이 변경되었습니다. 편집 내용을 유지하려면 다른 이름으로 저장하세요.',
     dlgInsertImage: '그림 삽입',
     dlgReplacePicture: '그림 바꾸기',
     freezeTitle: '페이지가 응답하지 않음',
@@ -688,6 +698,8 @@ export const tMain = createI18n({
     menuExportVideo: '비디오로 내보내기 (MP4)…',
   },
   fr: {
+    errDeckChanged:
+      'La présentation a été modifiée sur le disque. Utilisez « Enregistrer sous » pour conserver vos modifications.',
     dlgInsertImage: 'Insérer une image',
     dlgReplacePicture: "Remplacer l'image",
     freezeTitle: 'Page bloquée',
@@ -807,6 +819,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Exporter en vidéo (MP4)…',
   },
   de: {
+    errDeckChanged:
+      'Die Präsentation wurde auf dem Datenträger geändert. Sichern Sie Ihre Änderungen mit „Speichern unter“.',
     dlgInsertImage: 'Bild einfügen',
     dlgReplacePicture: 'Bild ersetzen',
     freezeTitle: 'Seite reagiert nicht',
@@ -925,6 +939,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Als Video exportieren (MP4)…',
   },
   es: {
+    errDeckChanged:
+      'La presentación ha cambiado en el disco. Usa Guardar como para conservar tus cambios.',
     dlgInsertImage: 'Insertar imagen',
     dlgReplacePicture: 'Reemplazar imagen',
     freezeTitle: 'La página no responde',
@@ -1043,6 +1059,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Exportar como video (MP4)…',
   },
   th: {
+    errDeckChanged: 'งานนำเสนอบนดิสก์มีการเปลี่ยนแปลง โปรดใช้ บันทึกเป็น เพื่อเก็บสิ่งที่คุณแก้ไข',
     dlgInsertImage: 'แทรกรูปภาพ',
     dlgReplacePicture: 'แทนที่รูปภาพ',
     freezeTitle: 'หน้าไม่ตอบสนอง',
@@ -1155,6 +1172,8 @@ export const tMain = createI18n({
     menuExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)…',
   },
   id: {
+    errDeckChanged:
+      'Presentasi di disk telah berubah. Gunakan Simpan Sebagai untuk menyimpan hasil edit Anda.',
     dlgInsertImage: 'Sisipkan Gambar',
     dlgReplacePicture: 'Ganti Gambar',
     freezeTitle: 'Halaman Tidak Merespons',
@@ -1272,6 +1291,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Ekspor sebagai video (MP4)…',
   },
   ru: {
+    errDeckChanged:
+      'Файл презентации на диске изменён. Используйте «Сохранить как», чтобы сохранить свои изменения.',
     dlgInsertImage: 'Вставка рисунка',
     dlgReplacePicture: 'Заменить рисунок',
     freezeTitle: 'Страница не отвечает',
@@ -1389,6 +1410,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Экспорт в видео (MP4)…',
   },
   ar: {
+    errDeckChanged: 'تغيّر ملف العرض التقديمي على القرص. استخدم «حفظ باسم» للاحتفاظ بتعديلاتك.',
     dlgInsertImage: 'إدراج صورة',
     dlgReplacePicture: 'استبدال الصورة',
     freezeTitle: 'الصفحة لا تستجيب',
@@ -1501,6 +1523,8 @@ export const tMain = createI18n({
     menuExportVideo: 'تصدير كفيديو (MP4)…',
   },
   pt: {
+    errDeckChanged:
+      'A apresentação foi alterada no disco. Use Salvar como para preservar suas alterações.',
     dlgInsertImage: 'Inserir Imagem',
     dlgReplacePicture: 'Substituir Imagem',
     freezeTitle: 'Página sem resposta',
@@ -1619,6 +1643,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Exportar como vídeo (MP4)…',
   },
   it: {
+    errDeckChanged:
+      'La presentazione sul disco è stata modificata. Usa Salva con nome per conservare le tue modifiche.',
     dlgInsertImage: 'Inserisci immagine',
     dlgReplacePicture: 'Sostituisci immagine',
     freezeTitle: 'Pagina non risponde',
@@ -1738,6 +1764,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Esporta come video (MP4)…',
   },
   pl: {
+    errDeckChanged:
+      'Prezentacja na dysku uległa zmianie. Użyj opcji Zapisz jako, aby zachować swoje zmiany.',
     dlgInsertImage: 'Wstaw obraz',
     dlgReplacePicture: 'Zamień obraz',
     freezeTitle: 'Strona nie odpowiada',
@@ -1854,6 +1882,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Eksportuj jako wideo (MP4)…',
   },
   cs: {
+    errDeckChanged:
+      'Prezentace na disku byla změněna. Své úpravy uchováte pomocí příkazu Uložit jako.',
     dlgInsertImage: 'Vložit obrázek',
     dlgReplacePicture: 'Nahradit obrázek',
     freezeTitle: 'Stránka neodpovídá',
@@ -1969,6 +1999,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Exportovat jako video (MP4)…',
   },
   nl: {
+    errDeckChanged:
+      'De presentatie op de schijf is gewijzigd. Gebruik Opslaan als om uw wijzigingen te behouden.',
     dlgInsertImage: 'Afbeelding invoegen',
     dlgReplacePicture: 'Afbeelding vervangen',
     freezeTitle: 'Pagina reageert niet',
@@ -2085,6 +2117,8 @@ export const tMain = createI18n({
     menuExportVideo: 'Exporteren als video (MP4)…',
   },
   ms: {
+    errDeckChanged:
+      'Pembentangan pada cakera telah berubah. Gunakan Simpan Sebagai untuk mengekalkan suntingan anda.',
     dlgInsertImage: 'Sisipkan Imej',
     dlgReplacePicture: 'Ganti Gambar',
     freezeTitle: 'Halaman Tidak Bertindak Balas',
@@ -2200,6 +2234,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Eksport sebagai video (MP4)…',
   },
   he: {
+    errDeckChanged: 'קובץ המצגת בדיסק השתנה. יש להשתמש בשמירה בשם כדי לשמור את השינויים שלך.',
     dlgInsertImage: 'הוספת תמונה',
     dlgReplacePicture: 'החלפת תמונה',
     freezeTitle: 'הדף אינו מגיב',
@@ -2310,6 +2345,8 @@ export const tMain = createI18n({
     menuExportVideo: 'ייצוא כווידאו (MP4)…',
   },
   hi: {
+    errDeckChanged:
+      'डिस्क पर प्रस्तुति बदल गई है। अपने संपादन सुरक्षित रखने के लिए इस रूप में सहेजें का उपयोग करें।',
     dlgInsertImage: 'छवि सम्मिलित करें',
     dlgReplacePicture: 'चित्र बदलें',
     freezeTitle: 'पृष्ठ प्रतिक्रिया नहीं दे रहा',
@@ -2425,6 +2462,7 @@ export const tMain = createI18n({
     menuExportVideo: 'वीडियो के रूप में निर्यात (MP4)…',
   },
   'zh-TW': {
+    errDeckChanged: '磁碟上的簡報已變更。請使用「另存新檔」保留您的編輯內容。',
     dlgInsertImage: '插入圖片',
     dlgReplacePicture: '取代圖片',
     freezeTitle: '頁面失去回應',

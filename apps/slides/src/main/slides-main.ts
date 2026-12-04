@@ -80,7 +80,13 @@ import {
   observeStandaloneUserFiles,
 } from '@genoffice/electron-utils'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
-import { atomicWriteVia } from '@genoffice/electron-utils/atomic-write'
+import {
+  noteDeckVersion,
+  publishSessionFile,
+  readDeckFile,
+  writeDeckFile,
+  writeSessionDeck,
+} from './deck-file'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
 import { buildPagePptx, parsePageSpec } from '@genoffice/pipelines/slides'
@@ -93,7 +99,6 @@ import {
   listEmbeddedFonts,
   openPptx,
   savePptx,
-  savePptxToFile,
   commitSaved,
   type OpenedPptx,
 } from '@genoffice/pptx-engine'
@@ -134,7 +139,7 @@ import {
 import { registerAiIpc, registerSlidesOnlyAiIpc } from './ai-ipc'
 import {
   appClipboard,
-  deckDefaultFont,
+  openResultFor,
   forgetClient,
   landGeneratedPagesInSession,
   sessionDirty,
@@ -345,22 +350,16 @@ function syncAttachedPaths(session: Session, path: string): void {
 }
 
 /**
- * savePptxToFile streams into whatever path it is given and truncates it
- * first, so the deck goes out through a sibling temp that is renamed over
- * `filePath` only once the stream has finished: a save that dies mid-way —
- * the app killed, power lost — leaves the previous deck on disk, not a
- * cut-off one.
- */
-const writeDeckFile = (opened: OpenedPptx, filePath: string) =>
-  atomicWriteVia(filePath, (tmp) => savePptxToFile(opened, tmp))
-
-/**
  * MCP save: write a visible session's deck to an explicit path with no dialogs
  * — the slides:save-as pipeline minus the dialog. Overwrite policy is the
  * caller's (the MCP tool layer guards clobbering); this commits the save side
  * effects: session path, recents, attached-surface titles, dirty-flag reset.
  */
-export async function saveSessionDeckTo(session: Session, filePath: string): Promise<void> {
+export async function saveSessionDeckTo(
+  session: Session,
+  filePath: string,
+  overwrite = true,
+): Promise<void> {
   // A view-only UniWork document is never written; an agent save never fires
   // the UniWork user-save hook (only an explicit Save does).
   const uniwork = uniworkSaveDecision({
@@ -374,7 +373,7 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
   // yet (the dialog-driven paths always land in an existing folder)
   await mkdir(dirname(filePath), { recursive: true })
   const metaRevAtSave = session.metaRev ?? 0
-  await writeDeckFile(session.opened, filePath)
+  await writeSessionDeck(session, filePath, overwrite)
   session.path = filePath
   autosaveBackoff.delete(filePath)
   // mirror slides:save-as: a saved deck is no longer an unsaved untitled draft
@@ -517,7 +516,10 @@ const untitledRecovery = new Map<number, string>()
 
 function dropUntitledRecovery(wcId: number): void {
   const draft = untitledRecovery.get(wcId)
-  if (draft) void rm(draft, { force: true }).catch(() => {})
+  if (!draft) return
+  recoveryClearEpochs.bump(draft)
+  autosaveBackoff.delete(draft)
+  void rm(draft, { force: true }).catch(() => {})
   untitledRecovery.delete(wcId)
 }
 
@@ -564,12 +566,12 @@ setInterval(() => {
       } else {
         let draft = untitledRecovery.get(wcId)
         if (!draft) {
-          draft = join(getDraftsDir(), newDraftFilename())
+          draft = join(getDraftsDir(), newDraftFilename('-' + randomUUID()))
           untitledRecovery.set(wcId, draft)
         }
         target = draft
       }
-      const backoffKey = session.path ?? target
+      const backoffKey = session.path || target
       const skip = autosaveBackoff.get(backoffKey) ?? 0
       if (skip > 0) {
         autosaveBackoff.set(backoffKey, skip - 1)
@@ -641,7 +643,20 @@ export function slidesIsDirty(webContentsId: number): boolean {
  * the existing save flow (flushNotes + adoptSavedSlides + Save As dialog for untitled) and
  * awaits the result; on failure/timeout stay open.
  */
-export async function requestSlidesClose(
+const closing = new WeakMap<WebContents, Promise<boolean>>()
+
+export function requestSlidesClose(
+  contents: WebContents,
+  parent?: BrowserWindow | null,
+): Promise<boolean> {
+  const pending = closing.get(contents)
+  if (pending) return pending
+  const decision = checkSlidesClose(contents, parent).finally(() => closing.delete(contents))
+  closing.set(contents, decision)
+  return decision
+}
+
+async function checkSlidesClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
 ): Promise<boolean> {
@@ -651,11 +666,14 @@ export async function requestSlidesClose(
   // attachments (presenter audience) don't count: they cannot save.
   const shared = sessions.get(contents.id)
   if (shared && editorAttachedIds(shared).length > 1) return true
+  const stillCurrent = () => !contents.isDestroyed() && sessions.get(contents.id) === shared
   // Autosave on and a path exists: save silently and proceed without bothering the user; only a failed save falls through to the dialog
   // (never for a UniWork document: it only takes explicit saves, so it gets the normal prompt)
   const autoSavePath = sessions.get(contents.id)?.path
   if (autoSavePrefByWc.get(contents.id) && autoSavePath && !uniworkIsBound(autoSavePath)) {
-    if (await requestRendererSave(contents, 'auto')) return true
+    if (await requestRendererSave(contents, 'auto'))
+      return stillCurrent() && !slidesIsDirty(contents.id)
+    if (!stillCurrent()) return false
   }
   const options = {
     type: 'warning' as const,
@@ -670,15 +688,13 @@ export async function requestSlidesClose(
     parent && !parent.isDestroyed()
       ? await dialog.showMessageBox(parent, options)
       : await dialog.showMessageBox(options)
-  if (response === 2) return false
+  if (!stillCurrent() || response === 2) return false
   if (response === 1) {
     // User explicitly discarded changes: also delete the recovery copy, so the next open does not show a pointless recovery prompt
-    const session = sessions.get(contents.id)
-    if (session?.path) void rm(autosavePathFor(session.path), { force: true }).catch(() => {})
-    dropUntitledRecovery(contents.id)
+    discardSlidesRecovery(contents)
     return true
   }
-  return requestRendererSave(contents)
+  return (await requestRendererSave(contents)) && stillCurrent() && !slidesIsDirty(contents.id)
 }
 
 /**
@@ -690,20 +706,44 @@ export async function requestSlidesClose(
  */
 export function discardSlidesRecovery(contents: WebContents): void {
   const session = sessions.get(contents.id)
-  if (session?.path) void rm(autosavePathFor(session.path), { force: true }).catch(() => {})
+  if (session?.path) clearRecoveryCopy(session.path)
   dropUntitledRecovery(contents.id)
 }
 
 /** Electron HostIO for one calling webContents (save bookkeeping is per window). */
 function hostFor(wc: WebContents): HostIO {
+  const owner = sessions.get(wc.id)
+  const untitledTarget = () => {
+    const dir = getDraftsDir()
+    mkdirSync(dir, { recursive: true })
+    return pickDraftPath(dir, tm('untitledDeck'))
+  }
   return createElectronHostIO({
+    writeDeck: async (opened, target, exclusive) => {
+      if (!owner || sessions.get(wc.id) !== owner || owner.opened !== opened)
+        throw new Error('Presentation closed or replaced')
+      let path = target
+      for (;;) {
+        try {
+          await writeSessionDeck(owner, path, !exclusive)
+          if (exclusive) owner.path = path
+          return
+        } catch (err) {
+          if (
+            !exclusive ||
+            (err as NodeJS.ErrnoException).code !== 'EEXIST' ||
+            sessions.get(wc.id) !== owner
+          )
+            throw err
+          const next = untitledTarget()
+          if (next === path) throw err
+          path = next
+        }
+      }
+    },
     mayReadDroppedFile: (path) => !uniworkIsBound(path) && viewHasFile(wc, path),
     recent: readRecent,
-    untitledTarget: () => {
-      const draftsDir = getDraftsDir()
-      if (!existsSync(draftsDir)) mkdirSync(draftsDir, { recursive: true })
-      return pickDraftPath(draftsDir, tm('untitledDeck'))
-    },
+    untitledTarget,
     saveAsTarget: async (currentPath, defaultName) => {
       const options = {
         // a UniWork working copy's Save As starts outside its hidden folder
@@ -726,11 +766,11 @@ function hostFor(wc: WebContents): HostIO {
     saved: async ({ kind, session, path, previousPath }) => {
       if (kind === 'untitled') {
         await pushRecent(path)
-        slidesOpenedHook?.(wc, path)
+        if (sessions.get(wc.id) === session) slidesOpenedHook?.(wc, path)
         return
       }
       autosaveBackoff.delete(path)
-      if (kind === 'save') void rm(autosavePathFor(path), { force: true }).catch(() => {})
+      if (kind === 'save') clearRecoveryCopy(path)
       dropUntitledRecovery(wc.id)
       if (kind === 'saveAs') {
         // a converted legacy deck has its real home now
@@ -771,7 +811,10 @@ async function maybeRecoverBytes(
     : await dialog.showMessageBox(options)
   if (r.response === 0) {
     const bytes = await readFile(asPath)
-    return { bytes: new Uint8Array(bytes), recovered: true }
+    return {
+      bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+      recovered: true,
+    }
   }
   await rm(asPath, { force: true })
   return { bytes: original, recovered: false }
@@ -838,16 +881,6 @@ function adoptEmbeddedFonts(opened: OpenedPptx): void {
   }
 }
 
-/** The renderer's open payload for a deck the main process already holds. */
-function buildSessionOpenResult(session: Session, fitWidthPx: number): OpenResult {
-  return {
-    path: session.path,
-    slides: buildAllRenderSlides(session.opened, fitWidthPx),
-    size: { cx: session.opened.deck.size.cx, cy: session.opened.deck.size.cy },
-    defaultFont: deckDefaultFont(session.opened),
-  }
-}
-
 async function openAndBuild(
   wc: WebContents,
   path: string,
@@ -870,17 +903,12 @@ async function openAndBuild(
     scheduleHistoryNotify(existing)
     await pushRecent(path)
     slidesOpenedHook?.(wc, path)
-    return {
-      path: existing.path,
-      slides: buildAllRenderSlides(existing.opened, fitWidthPx),
-      size: { cx: existing.opened.deck.size.cx, cy: existing.opened.deck.size.cy },
-      defaultFont: deckDefaultFont(existing.opened),
-    }
+    return openResultFor(existing, fitWidthPx)
   }
-  const raw = await readFile(path)
+  const { bytes: raw, stamp } = await readDeckFile(path)
   // a 0-byte .pptx is an empty deck, not a corrupt one: open the blank template
   // under the file's own path so Save writes back to it
-  const original = raw.length === 0 ? await createBlankPptx() : new Uint8Array(raw)
+  const original = raw.length === 0 ? await createBlankPptx() : raw
   // an export window must never ask about, or discard, crash recovery (it exports the saved file)
   const { bytes, recovered } = headlessExportWaiters.has(wc.id)
     ? { bytes: original, recovered: false }
@@ -889,26 +917,23 @@ async function openAndBuild(
   const opened = await openPptx(bytes)
   adoptEmbeddedFonts(opened)
   if (path) sweptRecoveryPaths.delete(recoveryEpochKey(path))
-  sessions.set(wc.id, {
+  const session: Session = {
     path,
     opened,
     fitWidthPx,
     undoStack: [],
     redoStack: [],
     ...(recovered ? { metaDirty: true } : {}),
-  })
-  scheduleHistoryNotify(sessions.get(wc.id)!)
+  }
+  noteDeckVersion(session, stamp)
+  sessions.set(wc.id, session)
+  scheduleHistoryNotify(session)
   await pushRecent(path)
   slidesOpenedHook?.(wc, path)
-  let slides = buildAllRenderSlides(opened, fitWidthPx)
+  const result = openResultFor(session, fitWidthPx)
   // If the first layout pass had complex-script misses (Arabic/Thai etc.), re-lay out once with renderer-measured widths
-  if (await refineComplexWidths(wc)) slides = buildAllRenderSlides(opened, fitWidthPx)
-  return {
-    path,
-    slides,
-    size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
-    defaultFont: deckDefaultFont(opened),
-  }
+  if (await refineComplexWidths(wc)) result.slides = buildAllRenderSlides(opened, fitWidthPx)
+  return result
 }
 
 /** Directory where AI-generated drafts are saved: the configurable default save folder (falls back to <Documents>/UniWork Office) */
@@ -917,12 +942,12 @@ function getDraftsDir(): string {
 }
 
 /** Fallback draft filename: <untitled label>-YYYYMMDD-HHmmss.pptx */
-function newDraftFilename(): string {
+function newDraftFilename(suffix = ''): string {
   const d = new Date()
   const pad = (n: number, w = 2) => String(n).padStart(w, '0')
   const date = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`
   const time = `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
-  return `${tm('untitledDraft')}-${date}-${time}.pptx`
+  return `${tm('untitledDraft')}-${date}-${time}${suffix}.pptx`
 }
 
 /** Sanitize an AI-provided topic/title into a safe filename base: strip illegal path chars, collapse whitespace, cap length; null if invalid. */
@@ -1004,14 +1029,10 @@ async function saveDraftAfterGenerate(
     if (!existsSync(draftsDir)) mkdirSync(draftsDir, { recursive: true })
 
     // Append mode: overwrite if the session already has a draft path; otherwise create a new file too
-    let draftPath: string
-    if (mode === 'append' && session.path && session.path.startsWith(draftsDir)) {
-      draftPath = session.path
-    } else {
-      draftPath = pickDraftPath(draftsDir, deckName)
-    }
-
-    await writeFile(draftPath, Buffer.from(bytes))
+    const append =
+      mode === 'append' && !!session.path && isUnderExcludedFolder(session.path, [draftsDir])
+    const draftPath = append ? session.path : pickDraftPath(draftsDir, deckName)
+    await publishSessionFile(session, draftPath, append, (tmp) => writeFile(tmp, bytes))
     session.path = draftPath
     await pushRecent(draftPath)
     slidesOpenedHook?.(wc, draftPath)
@@ -1229,7 +1250,7 @@ export function registerSlidesIpc(): void {
       if (!previous) return null
       if (!sessions.has(wcId)) sessions.set(wcId, previous)
       previous.fitWidthPx = fitWidthPx
-      return buildSessionOpenResult(previous, fitWidthPx)
+      return openResultFor(previous, fitWidthPx)
     }
     if (queued && existsSync(queued)) {
       const dropQueued = () => {
@@ -1285,7 +1306,7 @@ export function registerSlidesIpc(): void {
     const session = sessions.get(wcId)
     if (session) {
       session.fitWidthPx = fitWidthPx
-      return buildSessionOpenResult(session, fitWidthPx)
+      return openResultFor(session, fitWidthPx)
     }
     return null
   })

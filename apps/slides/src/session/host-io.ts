@@ -86,10 +86,10 @@ export interface HostIO {
     convertedSaveAs?(currentPath: string): string | undefined
   }
   /** Serialize the deck to `target` (throws on failure; the handler reports it) */
-  writeDeck(opened: OpenedPptx, target: string): Promise<void>
+  writeDeck(opened: OpenedPptx, target: string, exclusive?: boolean): Promise<void>
   /**
-   * Bookkeeping when the deck gets a path: 'untitled' right after the untitled target was
-   * assigned (before the write), 'save' / 'saveAs' after a successful write (recent list,
+   * Bookkeeping after publication: 'untitled' when the draft first landed,
+   * 'save' / 'saveAs' after a successful write (recent list,
    * recovery copies, attached windows).
    */
   saved(event: SaveEvent): Promise<void>
