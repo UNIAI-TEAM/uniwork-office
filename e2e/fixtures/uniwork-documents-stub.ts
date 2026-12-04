@@ -205,6 +205,8 @@ export interface UniworkDocumentsStub extends UniworkAuthStub {
    * the response is lost).
    */
   failNextCommit(mode?: CommitDrop, count?: number): void
+  /** Drop one authorized upload before accepting bytes; no commit can have happened. */
+  failNextUpload(documentId: string): void
   /**
    * The next commits are cut one per entry, in order (BE-12-202: the first
    * lands with its answer lost, the retry is cut before the server acts).
@@ -362,6 +364,7 @@ export async function startUniworkDocumentsStub(
   const calls: StubCall[] = []
   /** the pending commit drops, one per commit, oldest first */
   let commitDrops: CommitDrop[] = []
+  const droppedUploads = new Set<string>()
   const consumeDrop = () => {
     commitDrops.shift()
   }
@@ -1456,6 +1459,11 @@ export async function startUniworkDocumentsStub(
           return true
         }
         const checksum = sha256(file)
+        if (droppedUploads.delete(doc.id)) {
+          log(ctx, { ...base, status: 'dropped' })
+          req.socket.destroy()
+          return true
+        }
         const known = uploadByKey.get(`${doc.id}:${idempotencyKey}`)
         if (known && known.checksum !== checksum) {
           log(ctx, { ...base, status: 409 })
@@ -1824,6 +1832,9 @@ export async function startUniworkDocumentsStub(
     },
     setAccess(documentId, level) {
       need(documentId).myLevel = level
+    },
+    failNextUpload(documentId) {
+      droppedUploads.add(need(documentId).id)
     },
     failNextCommit(mode = 'before', count = 1) {
       commitDrops = Array.from({ length: count }, () => mode)

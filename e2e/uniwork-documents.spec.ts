@@ -897,12 +897,7 @@ test.describe.serial('UniWork documents', () => {
       expect(await zipEntry(drafts[0]!.snapshot, 'word/document.xml')).toContain(MARKER)
 
       // A46: the kept draft is also a real Sync Center row — visible by name and openable
-      await shell.evaluate(() => {
-        window.dispatchEvent(
-          new CustomEvent('uniwork:open-settings', { detail: { section: 'sync' } }),
-        )
-      })
-      const settings = shell.getByRole('dialog', { name: 'Settings' })
+      const settings = await openSyncCenter(shell)
       const draftRow = settings.getByRole('row', {
         name: 'conflict-latest.docx: Kept draft',
         exact: true,
@@ -1319,77 +1314,78 @@ test.describe.serial('UniWork documents', () => {
   })
 
   // f ───────────────────────────────────────────────────────────────────────
-  test('f. offline: a dropped commit keeps the intent, Retry reuses the same key and succeeds', async () => {
-    test.setTimeout(150_000)
-    const name = 'offline-before.docx'
-    const doc = stub.addDocument({ filename: name, bytes: await docxBytes() })
-    await withApp('uniwork-docs-offline', async ({ launched, shell }) => {
-      await openFromPicker(shell, name)
-      const editor = await docsEditor(launched.app)
-      await typeInDocs(editor, MARKER)
+  async function openSyncCenter(shell: Page) {
+    await shell.locator('.tab-item.tab-home').click()
+    await shell.locator('.settings-btn').click()
+    const settings = shell.getByRole('dialog', { name: 'Settings' })
+    await settings.getByRole('button', { name: 'Sync center', exact: true }).click()
+    return settings
+  }
 
-      stub.failNextCommit('before')
-      await saveShortcut(editor)
-      await expectState(shell, 'offline')
-      await expect(chip(shell)).toHaveAttribute('data-state', 'offline')
-      await expect(label(shell)).toHaveText('Not saved: offline')
-      const retry = chip(shell).getByRole('button', { name: 'Retry' })
-      await expect(retry).toBeVisible()
-      await shell.screenshot({ path: screenshotPath('uniwork-docs-offline-chip') })
+  for (const mode of ['before', 'after'] as const) {
+    const phase = mode === 'before' ? 'f' : 'f2'
+    test(`${phase}. a commit response lost ${mode} the server acts reconciles with the original key`, async () => {
+      test.setTimeout(150_000)
+      const name = `ambiguous-${mode}.docx`
+      const doc = stub.addDocument({ filename: name, bytes: await docxBytes() })
+      await withApp(`uniwork-docs-ambiguous-${mode}`, async ({ launched, shell }) => {
+        await openFromPicker(shell, name)
+        const editor = await docsEditor(launched.app)
+        await typeInDocs(editor, MARKER)
+        const start = stub.calls().length
+        stub.failNextCommit(mode)
+        await saveShortcut(editor)
+        await expectState(shell, 'reconciling')
+        await expect(chip(shell)).toHaveAttribute('data-state', 'reconciling')
+        await expect(label(shell)).toHaveText(syncEn.uwChipReconciling)
+        const intent = await readPendingIntent(launched, doc.id)
+        expect(intent?.idempotencyKey).toMatch(/^office-key-/)
+        const key = intent!.idempotencyKey
+        const path = (await activeStatus(shell))!.path
+        expect(await zipEntry(await readFile(path), 'word/document.xml')).toContain(MARKER)
+        expect(stub.uploads(doc.id)).toHaveLength(1)
+        expect(stub.commits(doc.id)).toEqual([
+          expect.objectContaining({
+            idempotencyKey: key,
+            status: mode === 'before' ? 'dropped' : 200,
+          }),
+        ])
+        expect(stub.state(doc.id).revision).toBe(mode === 'before' ? '41' : '42')
+        const firstVersion = stub.state(doc.id).version
 
-      // the intent was persisted with its key before the network was used
-      const path = (await activeStatus(shell))!.path
-      const intent = (await readPendingIntent(launched, doc.id))!
-      expect(intent).not.toBeNull()
-      expect(intent.idempotencyKey).toMatch(/^office-key-/)
-      expect(stub.uploads(doc.id)).toHaveLength(1)
-      expect(stub.commits(doc.id)).toEqual([expect.objectContaining({ status: 'dropped' })])
-      // the local save still succeeded
-      expect(await zipEntry(await readFile(path), 'word/document.xml')).toContain(MARKER)
-
-      await retry.click()
-      await expectState(shell, 'saved')
-      const uploads = stub.uploads(doc.id)
-      const commits = stub.commits(doc.id)
-      expect(commits).toHaveLength(2)
-      expect(commits[1]).toMatchObject({ status: 200, baseRevision: '41' })
-      for (const call of [...uploads, ...commits]) {
-        expect(call.idempotencyKey).toBe(intent.idempotencyKey)
-      }
-      expect(stub.state(doc.id).revision).toBe('42')
-      await expect.poll(() => readPendingIntent(launched, doc.id)).toBeNull()
-      await expect(label(shell)).toHaveText('Saved to UniWork')
+        // Drive the same queue poll as the interval, using the ordinary Sync center control.
+        const settings = await openSyncCenter(shell)
+        await settings.getByRole('button', { name: 'Sync now', exact: true }).click()
+        await expect.poll(() => readPendingIntent(launched, doc.id)).toBeNull()
+        await settings.getByRole('button', { name: 'Close', exact: true }).click()
+        await shell.locator('.tab-item:not(.tab-home)', { hasText: name }).click()
+        await expectState(shell, 'saved')
+        await expect(label(shell)).toHaveText('Saved to UniWork')
+        const route = `/documents/${doc.id}/versions/commit`
+        const requests = stub
+          .calls()
+          .slice(start)
+          .filter((call) => call.route === route)
+        expect(requests.map((call) => [call.method, call.status, call.idempotencyKey])).toEqual(
+          mode === 'before'
+            ? [
+                ['POST', 'dropped', key],
+                ['GET', 200, key],
+                ['POST', 200, key],
+              ]
+            : [
+                ['POST', 200, key],
+                ['GET', 200, key],
+              ],
+        )
+        if (mode === 'after') expect(stub.uploads(doc.id)).toHaveLength(1)
+        expect(stub.state(doc.id).revision).toBe('42')
+        expect(stub.state(doc.id).version).toBe(firstVersion + (mode === 'before' ? 1 : 0))
+        expect(await zipEntry(stub.state(doc.id).bytes, 'word/document.xml')).toContain(MARKER)
+        expect(await binding(path)).toMatchObject({ state: 'saved', baseRevision: '42' })
+      })
     })
-  })
-
-  test('f2. offline: a commit that landed but lost its answer is replayed by Retry without a second version', async () => {
-    test.setTimeout(150_000)
-    const name = 'offline-after.docx'
-    const doc = stub.addDocument({ filename: name, bytes: await docxBytes() })
-    await withApp('uniwork-docs-offline-replay', async ({ launched, shell }) => {
-      await openFromPicker(shell, name)
-      const editor = await docsEditor(launched.app)
-      await typeInDocs(editor, MARKER)
-
-      stub.failNextCommit('after')
-      await saveShortcut(editor)
-      await expectState(shell, 'offline')
-      // the server did commit; the app does not know
-      expect(stub.state(doc.id).revision).toBe('42')
-      const versionAfterFirst = stub.state(doc.id).version
-
-      await chip(shell).getByRole('button', { name: 'Retry' }).click()
-      await expectState(shell, 'saved')
-      const commits = stub.commits(doc.id)
-      expect(commits).toHaveLength(2)
-      expect(commits[1]!.idempotencyKey).toBe(commits[0]!.idempotencyKey)
-      // the stored answer was replayed: still one new version
-      expect(stub.state(doc.id).revision).toBe('42')
-      expect(stub.state(doc.id).version).toBe(versionAfterFirst)
-      const path = (await activeStatus(shell))!.path
-      expect(await binding(path)).toMatchObject({ state: 'saved', baseRevision: '42' })
-    })
-  })
+  }
 
   // g ───────────────────────────────────────────────────────────────────────
   interface FormatDriver {
@@ -1635,10 +1631,13 @@ test.describe.serial('UniWork documents', () => {
    * is cut with an ellipsis - the pill carries the full sentence as its title
    * and itself stays inside the strip.
    */
-  async function expectChipFits(shell: Page, where: string): Promise<void> {
+  async function expectChipFits(shell: Page, where: string, actionName: string): Promise<void> {
     const m = await shell.evaluate(() => {
       const pill = document.querySelector('.uw-pill:not(.uw-notice)') as HTMLElement | null
-      const label = pill?.querySelector('.uw-pill-label') as HTMLElement | null
+      const mini = pill?.matches('[data-variant="mini"]')
+        ? pill.querySelector<HTMLButtonElement>('.uw-pill-mini')
+        : null
+      const label = pill?.querySelector<HTMLElement>('.uw-pill-label') ?? mini
       if (!pill || !label) return null
       // only the drawn words count: the compact and short pills keep the whole sentence in a
       // clipped sr-only span inside the label, which is read, not painted
@@ -1685,6 +1684,7 @@ test.describe.serial('UniWork documents', () => {
       const hasButton = !!pill.querySelector('.uw-pill-action, .uw-pill-close')
       return {
         hasButton,
+        mini: mini ? { width: box.width, height: box.height } : null,
         padLeft: first ? first.left - outer.left : 0,
         padRight: last ? outer.right - last.right : 0,
         covered,
@@ -1711,9 +1711,21 @@ test.describe.serial('UniWork documents', () => {
     expect(c.covered, note).toEqual([])
     // a label never runs into the border: even padding when it is the last thing in the pill,
     // and some room either way when a button ends the pill
-    expect(c.padLeft, note).toBeGreaterThanOrEqual(6)
-    expect(c.padRight, note).toBeGreaterThanOrEqual(c.hasButton ? 2 : 6)
-    if (!c.hasButton) expect(Math.abs(c.padLeft - c.padRight), note).toBeLessThanOrEqual(3)
+    if (c.mini) {
+      // At its smallest size the entire pill is one action. Its full localized
+      // name replaces the visible words, and the button must still fit.
+      const action = chip(shell).getByRole('button', { name: actionName, exact: true })
+      await expect(action).toBeVisible()
+      await expect(action.locator('.uw-pill-mini-glyph')).toBeVisible()
+      expect(c.mini.width, note).toBeGreaterThanOrEqual(24)
+      expect(c.mini.height, note).toBeGreaterThanOrEqual(24)
+      expect(Math.min(c.padLeft, c.padRight), note).toBeGreaterThanOrEqual(0)
+      expect(Math.abs(c.padLeft - c.padRight), note).toBeLessThanOrEqual(2)
+    } else {
+      expect(c.padLeft, note).toBeGreaterThanOrEqual(6)
+      expect(c.padRight, note).toBeGreaterThanOrEqual(c.hasButton ? 2 : 6)
+      if (!c.hasButton) expect(Math.abs(c.padLeft - c.padRight), note).toBeLessThanOrEqual(3)
+    }
     expect(c.pillLeft, note).toBeGreaterThanOrEqual(c.clipLeft - 0.5)
     expect(c.pillRight, note).toBeLessThanOrEqual(c.clipRight + 0.5)
     expect(c.pillRight, note).toBeLessThanOrEqual(c.viewport)
@@ -1748,10 +1760,16 @@ test.describe.serial('UniWork documents', () => {
           const check = async (state: string, enLabel: string) => {
             await expect(chip(shell)).toBeVisible()
             if (lang === 'en') await expect(label(shell)).toHaveText(enLabel)
+            const actionName = [
+              await label(shell).textContent(),
+              ...(await chip(shell).locator('.uw-pill-action').allTextContents()),
+            ]
+              .join(' ')
+              .trim()
             for (const width of [1280, 800]) {
               const got = await resizeShell(launched, width)
               await shell.waitForTimeout(300)
-              await expectChipFits(shell, `${lang} ${state} @${got}px`)
+              await expectChipFits(shell, `${lang} ${state} @${got}px`, actionName)
             }
             await resizeShell(launched, 1280)
             await shell.waitForTimeout(200)
@@ -1769,7 +1787,7 @@ test.describe.serial('UniWork documents', () => {
           await expectState(shell, 'ready')
           await check('view only', 'View only')
 
-          // offline: a dropped commit
+          // Offline before any commit: the upload itself did not receive a response.
           await shell.locator('.tab-item.tab-home').click()
           const beforeoffline = launched.app.windows()
           await openFromPicker(shell, files.offline)
@@ -1781,11 +1799,12 @@ test.describe.serial('UniWork documents', () => {
           )
           await offlineEditor.locator('.doc-page').first().waitFor({ timeout: 30_000 })
           await typeInDocs(offlineEditor, MARKER)
-          stub.failNextCommit('before')
+          stub.failNextUpload(offlineDoc.id)
           await saveShortcut(offlineEditor)
           await expectState(shell, 'offline')
           await check('offline', 'Not saved: offline')
-          expect(stub.commits(offlineDoc.id)).toHaveLength(1)
+          expect(stub.uploads(offlineDoc.id).map((call) => call.status)).toEqual(['dropped'])
+          expect(stub.commits(offlineDoc.id)).toHaveLength(0)
 
           // conflict: the web version moved on
           await shell.locator('.tab-item.tab-home').click()
@@ -1829,13 +1848,17 @@ test.describe.serial('UniWork documents', () => {
       await withApp(`uniwork-docs-${driver.key}-retry`, async (ctx) => {
         await openFromPicker(ctx.shell, filename)
         const { save } = await driver.edit(ctx)
-        stub.failNextCommit('before')
+        stub.failNextUpload(doc.id)
         await save()
         await expectState(ctx.shell, 'offline')
         const intent = (await readPendingIntent(ctx.launched, doc.id))!
         expect(intent).not.toBeNull()
         expect(intent.idempotencyKey).toMatch(/^office-key-/)
 
+        expect(stub.uploads(doc.id)).toEqual([
+          expect.objectContaining({ status: 'dropped', idempotencyKey: intent.idempotencyKey }),
+        ])
+        expect(stub.commits(doc.id)).toHaveLength(0)
         await chip(ctx.shell).getByRole('button', { name: 'Retry' }).click()
         try {
           await expectState(ctx.shell, 'saved', 20_000)
@@ -1847,10 +1870,16 @@ test.describe.serial('UniWork documents', () => {
           )
         }
         const commits = stub.commits(doc.id)
-        expect(commits).toHaveLength(2)
-        expect(commits.map((c) => c.idempotencyKey)).toEqual([
-          intent.idempotencyKey,
-          intent.idempotencyKey,
+        expect(stub.uploads(doc.id).map((call) => [call.status, call.idempotencyKey])).toEqual([
+          ['dropped', intent.idempotencyKey],
+          [200, intent.idempotencyKey],
+        ])
+        expect(commits).toEqual([
+          expect.objectContaining({
+            status: 200,
+            baseRevision: '41',
+            idempotencyKey: intent.idempotencyKey,
+          }),
         ])
         expect(stub.state(doc.id).revision).toBe('42')
         expect(await driver.carriesEdit(stub.state(doc.id).bytes)).toBe(true)
