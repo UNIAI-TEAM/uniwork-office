@@ -1,9 +1,15 @@
 import { test, expect } from '@playwright/test'
-import { copyFile, mkdtemp } from 'node:fs/promises'
+import { copyFile, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright-core'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import {
+  launchShell,
+  closeAndSaveVideo,
+  homeRowName,
+  openFixtureFromPicker,
+  waitForPageWithUrl,
+} from './helpers'
 
 const DOCX = resolve(__dirname, 'assets/justify-pagegap-fr.docx')
 const XLSX = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
@@ -17,8 +23,14 @@ const XLSX = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility
  * then type without a single click into the document.
  */
 
+async function seedRecents(scratch: string, files: string[]): Promise<string> {
+  const profile = await mkdtemp(join(scratch, 'profile-'))
+  await writeFile(join(profile, 'recent.json'), JSON.stringify(files))
+  return profile
+}
+
 /** the Home-list click that precedes an open leaves keyboard focus on chrome */
-async function openFromHome(app: ElectronApplication, home: Page, file: string): Promise<void> {
+async function focusShell(app: ElectronApplication): Promise<void> {
   // Native window activation is asynchronous (especially between app
   // launches), and a steal can be outright denied when the runner's own
   // terminal holds OS focus — keep asking until the window reports both
@@ -40,13 +52,12 @@ async function openFromHome(app: ElectronApplication, home: Page, file: string):
       { timeout: 30_000 },
     )
     .toBe(true)
-  await home.evaluate(
-    (p) =>
-      (window as unknown as { aiOffice: { openPath(p: string): Promise<void> } }).aiOffice.openPath(
-        p,
-      ),
-    file,
-  )
+}
+
+async function openFromHome(app: ElectronApplication, home: Page, file: string): Promise<void> {
+  await focusShell(app)
+  await home.locator('.tab-bar .tab-item.tab-home').click()
+  await homeRowName(home, basename(file)).click()
 }
 
 /** the document's editable surface must hold focus before typing */
@@ -196,7 +207,11 @@ test('docs: typing works immediately after opening a file from Home', async () =
   const docx = join(scratch, 'open-focus.docx')
   await copyFile(DOCX, docx)
 
-  const launched = await launchShell({ onboardingSeen: true, videoDir: 'open-focus-docs' })
+  const launched = await launchShell({
+    onboardingSeen: true,
+    videoDir: 'open-focus-docs',
+    userDataDir: await seedRecents(scratch, [docx]),
+  })
   try {
     await openFromHome(launched.app, launched.page, docx)
     const docs = await waitForPageWithUrl(launched.app, '://docs/')
@@ -223,6 +238,7 @@ test('sheets: typing works when a spare view opens the next workbook', async () 
   const launched = await launchShell({
     onboardingSeen: true,
     videoDir: 'open-focus-sheets',
+    userDataDir: await seedRecents(scratch, [firstXlsx]),
     // Keep prewarming enabled: the focus bug only shows when a spare is reused.
     env: { GENOFFICE_DEBUG_HOOKS: '1', GENOFFICE_NO_SPARE_VIEW: '' },
   })
@@ -235,7 +251,10 @@ test('sheets: typing works when a spare view opens the next workbook', async () 
     const sheets = launched.app
       .windows()
       .find((page) => page !== firstSheets && page.url().includes('://sheets/'))!
-    await openFromHome(launched.app, launched.page, secondXlsx)
+    // Switching to Home discards the prewarmed Sheets view. Browse from the
+    // current tab so this exercises adoption, with focus initially on chrome.
+    await focusShell(launched.app)
+    await openFixtureFromPicker(launched, secondXlsx)
     await sheets.waitForFunction(
       () =>
         (window as unknown as { __genofficeDebug?: { univerAPI?: unknown } }).__genofficeDebug
