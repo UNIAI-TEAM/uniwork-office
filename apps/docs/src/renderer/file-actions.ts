@@ -14,7 +14,8 @@ import {
   previewPageEls,
   sectionContentWidthPx,
 } from './preview-canvas-snapshot'
-import type { Editor } from '@tiptap/core'
+import { createDocument, type Editor } from '@tiptap/core'
+import { rebaseSavedContent } from './editor/saved-content'
 import { history } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import {
@@ -1704,13 +1705,16 @@ async function saveOnce(
     editor.storage.listNumbering.defs = reparsed.numbering
     applyDocLayoutSettings(editor, reparsed)
     const rebasedPm = blocksToPmDoc(reparsed.blocks, readSections(reparsed), pmDocOptions(reparsed))
-    let unchanged = false
-    try {
-      // the AI marker is not file content: a marked doc is still the saved doc
-      unchanged = sameDocIgnoringAiMarks(editor.state.doc, editor.schema.nodeFromJSON(rebasedPm))
-    } catch {
-      /* unrepresentable → rewrite */
-    }
+    const savedDoc = createDocument(
+      carryAiMarks(editor.state.doc, rebasedPm),
+      editor.schema,
+      {},
+      {
+        errorOnInvalidContent: editor.options.enableContentCheck,
+      },
+    )
+    // The AI marker is not file content: a marked doc is still the saved doc.
+    const unchanged = sameDocIgnoringAiMarks(editor.state.doc, savedDoc)
     // Equal doc: skip the rewrite so undo history, caret and scroll survive.
     if (!unchanged) {
       // The caret's marks — the ribbon's font/size live here as storedMarks and
@@ -1727,12 +1731,11 @@ async function saveOnce(
       const caretMarks =
         range.from === range.to || editor.state.storedMarks ? caretMarksSnapshot(editor) : null
       // Rebase saved anchors without recording the reload as a user edit.
-      editor
-        .chain()
-        .setMeta(TRACK_IGNORE, true)
-        .setMeta(PERM_REGIONS_LOAD, true)
-        .setContent(carryAiMarks(editor.state.doc, rebasedPm) as never)
-        .run()
+      editor.view.dispatch(
+        rebaseSavedContent(editor.state, savedDoc)
+          .setMeta(TRACK_IGNORE, true)
+          .setMeta(PERM_REGIONS_LOAD, true),
+      )
       resetEditorHistory(editor)
       editor.commands.setTextSelection(range)
       restoreMarksAfterDocRewrite(editor, caretMarks)
