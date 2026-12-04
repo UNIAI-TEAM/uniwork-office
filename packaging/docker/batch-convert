@@ -90,10 +90,10 @@ mapfile -t FILES < <(
     | sed 's|^\./||' | sort
 )
 
-if [ -n "$INCLUDE" ]; then
+if [ -n "$INCLUDE" ] && [ "${#FILES[@]}" -gt 0 ]; then
   mapfile -t FILES < <(printf '%s\n' "${FILES[@]}" | grep -E -- "$INCLUDE" || true)
 fi
-if [ -n "$EXCLUDE" ]; then
+if [ -n "$EXCLUDE" ] && [ "${#FILES[@]}" -gt 0 ]; then
   mapfile -t FILES < <(printf '%s\n' "${FILES[@]}" | grep -Ev -- "$EXCLUDE" || true)
 fi
 
