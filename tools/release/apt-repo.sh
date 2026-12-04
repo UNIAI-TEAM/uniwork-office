@@ -195,7 +195,7 @@ get() {
     none) return 1 ;;
     dir)
       [ -f "$target_dir/$key" ] || return 1
-      cp "$target_dir/$key" "$dest"
+      cp "$target_dir/$key" "$dest" || die "could not read $key"
       ;;
     s3)
       if ! aws_cli s3 cp --only-show-errors --no-progress "s3://$OFFICE_S3_BUCKET/$key" "$dest" 2>"$work/get.err"; then
@@ -358,8 +358,9 @@ while IFS= read -r key; do
   [[ "$name" =~ $SAFE_NAME ]] || continue
   get "$key" "$work/prev/feed/$name" || true
 done <<<"$prev_feed_keys"
-get releases.json "$work/prev/releases.json" || : >"$work/prev/releases.json"
-node "$manifest_tool" versions --previous "$work/prev/releases.json" --channel "$channel" >"$work/prev/versions"
+previous_manifest="$work/prev/releases.json"
+get releases.json "$previous_manifest" || previous_manifest=''
+node "$manifest_tool" versions --previous "$previous_manifest" --channel "$channel" >"$work/prev/versions"
 
 # Installers: the newest --keep version directories (always this one) stay
 # and are what the manifest lists.
@@ -466,7 +467,7 @@ for name in "${release_files[@]}"; do
   ln -s "$dir/$name" "$work/assets/$name"
 done
 cp "$work/SHA256SUMS" "$work/assets/SHA256SUMS"
-node "$manifest_tool" update --previous "$work/prev/releases.json" --dir "$work/assets" \
+node "$manifest_tool" update --previous "$previous_manifest" --dir "$work/assets" \
   --channel "$channel" --version "$version" --tag "$tag" --git-sha "$git_sha" \
   --notes-file "$notes_file" --deb-version "$deb_version" --base-url "$base_url" \
   --latest-deb "$has_apt_source" \

@@ -16,7 +16,15 @@
 // order --keep-versions gives). `versions` prints the versions a manifest
 // lists for a channel, one per line.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  readSync,
+  statSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -55,8 +63,19 @@ export function assetKindOf(file) {
   }
 }
 
-function sha256Of(path) {
-  return createHash('sha256').update(readFileSync(path)).digest('hex')
+function measureFile(path, buffer) {
+  const fd = openSync(path, 'r')
+  const hash = createHash('sha256')
+  let size = 0
+  try {
+    for (let n; (n = readSync(fd, buffer)) > 0;) {
+      size += n
+      hash.update(buffer.subarray(0, n))
+    }
+    return { size, sha256: hash.digest('hex') }
+  } finally {
+    closeSync(fd)
+  }
 }
 
 /** One `releases[]` entry for the files in `dir`. */
@@ -72,6 +91,7 @@ export function buildRelease({
   publishedAt,
 }) {
   const assets = []
+  const buffer = Buffer.allocUnsafe(1024 * 1024)
   for (const file of readdirSync(dir).sort()) {
     const path = join(dir, file)
     if (!statSync(path).isFile()) continue
@@ -83,8 +103,7 @@ export function buildRelease({
       kind: kind.kind,
       file,
       url: `${baseUrl}/${channel}/${version}/${file}`,
-      size: statSync(path).size,
-      sha256: sha256Of(path),
+      ...measureFile(path, buffer),
       signed: kind.signed,
     })
   }
@@ -113,12 +132,7 @@ export function updateManifest(
   { keepVersions, baseUrl, now, latestDeb = true },
 ) {
   const manifest =
-    previous &&
-    previous.schema === SCHEMA &&
-    previous.channels &&
-    typeof previous.channels === 'object'
-      ? previous
-      : { schema: SCHEMA, channels: {} }
+    previous === undefined ? { schema: SCHEMA, channels: {} } : validateCatalog(previous)
   const channel = release.channel
   const old = manifest.channels[channel]?.releases ?? []
   const same = old.find((entry) => entry.version === release.version)
@@ -149,9 +163,27 @@ export function updateManifest(
   }
 }
 
+// An unknown catalog is not a first publication. Refuse it before planning retention or uploads.
+function validateCatalog(value) {
+  if (
+    value?.schema !== SCHEMA ||
+    !value.channels ||
+    typeof value.channels !== 'object' ||
+    Array.isArray(value.channels)
+  )
+    throw new Error('invalid or unsupported release catalog')
+  for (const channel of Object.values(value.channels)) {
+    if (
+      !Array.isArray(channel?.releases) ||
+      channel.releases.some((r) => typeof r?.version !== 'string' || !r.version)
+    ) {
+      throw new Error('invalid release history in catalog')
+    }
+  }
+  return value
+}
 function readJson(path) {
-  if (!path || !existsSync(path) || statSync(path).size === 0) return undefined
-  return JSON.parse(readFileSync(path, 'utf8'))
+  return path ? validateCatalog(JSON.parse(readFileSync(path, 'utf8'))) : undefined
 }
 
 function isoSeconds(date) {
