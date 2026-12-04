@@ -35,42 +35,43 @@ function isElement(node: T.Node): node is T.Element {
   return 'tagName' in node && typeof (node as T.Element).tagName === 'string'
 }
 
-function nthOfType(node: T.Element): number {
-  const parent = node.parentNode
-  if (!parent || !('childNodes' in parent)) return 1
-  let n = 0
-  for (const sibling of parent.childNodes) {
-    if (isElement(sibling) && sibling.tagName === node.tagName) {
-      n++
-      if (sibling === node) return n
-    }
-  }
-  return n
+interface LocatedElement {
+  node: T.Element
+  parent: T.Element | null
+  depth: number
+  ordinal: number
 }
 
 /** Elements with a source location, in document order, deduped by start-tag offset
  * (the adoption agency re-creates formatting elements that share one start tag). */
-function collect(
-  root: T.Node,
-  out: Array<{ node: T.Element; parent: T.Element | null; depth: number }>,
-) {
+function collect(root: T.Node, out: LocatedElement[]) {
   const seen = new Set<number>()
-  const walk = (node: T.Node, parent: T.Element | null, depth: number) => {
+  const walk = (node: T.Node, parent: T.Element | null, depth: number, ordinal = 1) => {
     if (isElement(node)) {
       const loc = node.sourceCodeLocation
       if (loc?.startTag) {
         if (!seen.has(loc.startTag.startOffset)) {
           seen.add(loc.startTag.startOffset)
-          out.push({ node, parent, depth })
+          out.push({ node, parent, depth, ordinal })
           parent = node
           depth++
         }
       }
     }
-    if ('childNodes' in node) for (const child of node.childNodes) walk(child, parent, depth)
+    if ('childNodes' in node) {
+      // Count actual siblings, even when parse5 implied a tag or cloned its source location.
+      let counts: Map<string, number> | undefined
+      for (const child of node.childNodes) {
+        if (!isElement(child)) continue
+        counts ??= new Map()
+        const index = (counts.get(child.tagName) ?? 0) + 1
+        counts.set(child.tagName, index)
+        walk(child, parent, depth, index)
+      }
+    }
     if (isElement(node) && node.tagName === 'template') {
       const content = (node as T.Template).content
-      if (content) for (const child of content.childNodes) walk(child, node, depth)
+      if (content) walk(content, node, depth)
     }
   }
   walk(root, null, 0)
@@ -156,7 +157,7 @@ export function buildParseMap(
       errorCount++
     },
   })
-  const found: Array<{ node: T.Element; parent: T.Element | null; depth: number }> = []
+  const found: LocatedElement[] = []
   collect(doc, found)
 
   const state: BuildState = {
@@ -167,7 +168,7 @@ export function buildParseMap(
   const pathByNode = new Map<T.Element, string>()
   const elements: ElementEntry[] = []
 
-  for (const { node, parent, depth } of found) {
+  for (const { node, parent, depth, ordinal } of found) {
     const loc = node.sourceCodeLocation!
     const start: [number, number] = [loc.startTag!.startOffset, loc.startTag!.endOffset]
     const end: [number, number] | null = loc.endTag
@@ -179,7 +180,7 @@ export function buildParseMap(
     const segment =
       node.tagName === 'html' || node.tagName === 'head' || node.tagName === 'body'
         ? node.tagName
-        : `${node.tagName}:nth-of-type(${nthOfType(node)})`
+        : `${node.tagName}:nth-of-type(${ordinal})`
     const path = parentPath ? `${parentPath} > ${segment}` : segment
     pathByNode.set(node, path)
     const textNodes: Array<[number, number]> = []
