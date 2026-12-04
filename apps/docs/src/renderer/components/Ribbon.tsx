@@ -172,7 +172,6 @@ import {
 } from '../font-sizes'
 import { useSystemFontFamilies } from '../system-fonts'
 import { cssFontFamily } from '../text-layout/font-rules'
-import type { RevisionFilter, RevisionScope } from '../editor/revision-filters'
 import {
   DesignTab,
   DrawTab,
@@ -182,9 +181,8 @@ import {
   ReferencesTab,
   ReviewTab,
   ViewTab,
-  type BalloonMode,
-  type RevisionDisplayMode,
-  type ViewMode,
+  type ReviewControls,
+  type ViewTabProps,
   applyGalleryStyle,
   clearAllFormatting,
   setParaAttrs,
@@ -268,7 +266,7 @@ import {
   IconSendToBack,
   IconComments,
 } from './icons'
-interface RibbonProps {
+interface RibbonProps extends ReviewControls, ViewTabProps {
   /** App keyboard shortcuts reuse ribbon closures through here (font-size stepping keeps its coalescing) */
   actionsRef?: React.MutableRefObject<{
     stepFontSize?: (dir: 1 | -1) => void
@@ -282,7 +280,6 @@ interface RibbonProps {
   editor: Editor
   /** shallow-stable snapshot of every editor-state read shown in the ribbon (memo invalidation key) */
   formatState: RibbonFormatState
-  hasDoc: boolean
   blocks: Block[]
   /** Fallback when a new list can't reuse a numId (adopt a document definition / create one) */
   allocateNumId?: (kind: 'bullet' | 'ordered') => string | null
@@ -320,8 +317,6 @@ interface RibbonProps {
   onExportPdf?: () => void
   onPrint?: () => void
   onConvert: (format: ConvertFormat) => void
-  showAi: boolean
-  onToggleAi: () => void
   section: SectionSettings | null
   onSection: (next: SectionSettings) => void
   /** Multi-section documents: index of the cursor's section (0-based); null for single-section */
@@ -371,16 +366,6 @@ interface RibbonProps {
   onAddSource: (source: SourceInfo) => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers (null when not computable) */
   headingPages?: () => number[] | null
-  zoom: number
-  onZoom: (zoom: number) => void
-  /** compute zoom from the current window size (Word: page width / whole page) */
-  onZoomFit: (mode: 'width' | 'page' | 'multi') => void
-  onZoomDialog: () => void
-  darkPage: boolean
-  onDarkPage: (v: boolean) => void
-  onAiPreset: (instruction: string) => void
-  /** view-only UniWork document: the AI actions that edit it are off (read-only ones stay) */
-  aiEditLocked?: boolean
   /** external request (e.g. native menu Page Setup) to switch to a specific tab */
   tabRequest?: { tab: string; nonce: number } | null
   header: HeaderFooter | null
@@ -396,76 +381,20 @@ interface RibbonProps {
   onHfEdit: (kind: 'header' | 'footer') => void
   showMarks: boolean
   onShowMarks: (v: boolean) => void
-  showRuler: boolean
-  onShowRuler: (v: boolean) => void
-  showNav: boolean
-  onShowNav: (v: boolean) => void
   /** Home > Styles > Styles Pane (Word for Mac) */
   showStylesPane?: boolean
   onShowStylesPane?: (v: boolean) => void
-  commentCount: number
-  /** unresolved root comments (drives the AI resolve-comments action) */
-  openCommentCount: number
-  resolvedCommentCount: number
-  onShowComments: () => void
   /** Word-style top-right cluster: Show Comments toggle with its Contextual / List caret */
   showComments: boolean
   onToggleComments: () => void
   commentsMode: CommentsMode
   onCommentsMode: (mode: CommentsMode) => void
-  /** Review → comments / revisions / compare / protection */
-  canComment: boolean
-  onNewComment: () => void
-  commentAtCaret: boolean
-  onDeleteComment: () => void
-  onDeleteAllComments: (resolvedOnly: boolean) => void
-  onGotoComment: (dir: 1 | -1) => void
-  trackChanges: boolean
-  onTrackChanges: (on: boolean) => void
-  /** native check-as-you-type spellcheck (red squiggle) */
-  spellcheck: boolean
-  onSpellcheck: (on: boolean) => void
-  revisionDisplay: RevisionDisplayMode
-  onRevisionDisplay: (mode: RevisionDisplayMode) => void
-  balloonMode: BalloonMode
-  onBalloonMode: (mode: BalloonMode) => void
-  onTrackChangesOptions: () => void
-  revisionCount: number
-  onAcceptRevision: (scope: RevisionScope) => void
-  onRejectRevision: (scope: RevisionScope) => void
-  onGotoRevision: (dir: 1 | -1) => void
-  revisionFilter: RevisionFilter
-  onRevisionFilter: (filter: RevisionFilter) => void
-  revisionAuthors: string[]
-  showReviewPane: boolean
-  onToggleReviewPane: () => void
-  isProtected: boolean
-  /** comments restriction: adding comments stays allowed although the body is read-only */
-  commentsAllowed: boolean
-  /** trackedChanges restriction: the recorder is forced on (toggle and accept/reject disabled) */
-  trackChangesForced: boolean
-  /** any protection is configured (highlights the Protect Document button) */
-  protectActive: boolean
-  onProtectDoc: () => void
-  onCompare: () => void
-  onCombine?: () => void
   /** Mailings: the data source the user picked, null when there is none yet */
   mergeSource: MergeDataSource | null
   /** Mailings: open the file dialog and read the recipient list */
   onPickMergeDataSource: () => void
   /** Mailings: build the merged documents and write them */
   onMergeMailings: (request: MailMergeRequest) => Promise<MailMergeResponse>
-  /** current document path (View → New Window opens it in another window) */
-  filePath: string | null
-  viewMode: ViewMode
-  onViewMode: (mode: ViewMode) => void
-  readMode: boolean
-  onReadMode: (v: boolean) => void
-  showGrid: boolean
-  onShowGrid: (v: boolean) => void
-  splitView: boolean
-  onSplitView: (v: boolean) => void
-  onPagePreview: () => void
 }
 
 // Word for Mac has no File ribbon tab: file actions live in the native menu

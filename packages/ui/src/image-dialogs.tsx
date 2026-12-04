@@ -47,11 +47,11 @@ export const DEFAULT_CUTOUT_TOLERANCE = 30
 const PREVIEW_MAX = 520
 const CROP_HANDLE_GUTTER = 6
 
-const fitPreview = (
+export const fitCropPreview = (
   naturalWidth: number,
   naturalHeight: number,
-  maxWidth: number,
-  maxHeight: number,
+  maxWidth = PREVIEW_MAX,
+  maxHeight = PREVIEW_MAX,
 ): { w: number; h: number } => {
   const scale = Math.min(1, maxWidth / naturalWidth, maxHeight / naturalHeight)
   return {
@@ -67,8 +67,12 @@ const CHECKERBOARD: CSSProperties = {
 
 const toBase64 = (dataUrl: string): string => dataUrl.split(',')[1] ?? ''
 
-/** Kept region of a decoded image as a base64 PNG (throws on canvas failure) */
-export function cropImagePng(img: HTMLImageElement, crop: CropFractions): string {
+/** Keep PNG transparency, or preserve a JPEG source when the host requests it. */
+export function cropImageDataUrl(
+  img: HTMLImageElement,
+  crop: CropFractions,
+  mime: 'image/png' | 'image/jpeg',
+): string {
   const w = img.naturalWidth
   const h = img.naturalHeight
   const sx = Math.round(crop.l * w)
@@ -79,7 +83,11 @@ export function cropImagePng(img: HTMLImageElement, crop: CropFractions): string
   c.width = sw
   c.height = sh
   c.getContext('2d')!.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh)
-  return toBase64(c.toDataURL('image/png'))
+  return mime === 'image/jpeg' ? c.toDataURL(mime, 0.92) : c.toDataURL(mime)
+}
+
+export function cropImagePng(img: HTMLImageElement, crop: CropFractions): string {
+  return toBase64(cropImageDataUrl(img, crop, 'image/png'))
 }
 
 type ErrorKey = 'loadFailed' | 'processFailed'
@@ -107,19 +115,8 @@ function Stage({
 
 /* ================= Remove background ================= */
 
-export function CutoutDialog({
-  labels,
-  image,
-  onApply,
-  onCancel,
-}: {
-  labels: ImageDialogLabels
-  /** source picture as a data URL */
-  image: string
-  /** background-removed PNG (base64, no data: prefix) */
-  onApply: (png: string) => void
-  onCancel: () => void
-}): ReactElement {
+// Both app-specific dialog shells use the same preview pixels and encode the full-resolution selection.
+export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) => void) {
   const [tolerance, setTolerance] = useState(DEFAULT_CUTOUT_TOLERANCE)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<ErrorKey | null>(null)
@@ -133,6 +130,7 @@ export function CutoutDialog({
   const previewRef = useRef<PixelImage | null>(null)
   /** background representative colours, sampled once at source resolution */
   const bgColorsRef = useRef<RGB[]>([])
+  const applyTimer = useRef<number | undefined>(undefined)
   const rafRef = useRef<number | null>(null)
 
   const renderPreview = useCallback((tol: number) => {
@@ -201,33 +199,50 @@ export function CutoutDialog({
   useEffect(
     () => () => {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
+      window.clearTimeout(applyTimer.current)
     },
     [],
   )
-
-  // Esc / Tab / initial focus come from useModalKeys on the backdrop, the same
-  // way CropDialog does it.
-  const modalKeys = useModalKeys(onCancel, { restoreFocus: true })
 
   const apply = () => {
     const full = fullRef.current
     if (!full || applying) return
     setApplying(true)
     // let the "processing…" state paint before the heavy recompute
-    window.setTimeout(() => {
+    applyTimer.current = window.setTimeout(() => {
       try {
         const result = removeBackground(full, tolerance, bgColorsRef.current)
         const c = document.createElement('canvas')
         c.width = full.width
         c.height = full.height
         c.getContext('2d')!.putImageData(new ImageData(result.data, full.width, full.height), 0, 0)
-        onApply(toBase64(c.toDataURL('image/png')))
+        onApply(c.toDataURL('image/png'))
       } catch {
         setApplying(false)
         setError('processFailed')
       }
     }, 30)
   }
+
+  return { tolerance, loaded, error, removedPct, applying, canvasRef, onTolerance, apply }
+}
+
+export function CutoutDialog({
+  labels,
+  image,
+  onApply,
+  onCancel,
+}: {
+  labels: ImageDialogLabels
+  /** source picture as a data URL */
+  image: string
+  /** background-removed PNG (base64, no data: prefix) */
+  onApply: (png: string) => void
+  onCancel: () => void
+}): ReactElement {
+  const { tolerance, loaded, error, removedPct, applying, canvasRef, onTolerance, apply } =
+    useCutoutPreview(image, (url) => onApply(toBase64(url)))
+  const modalKeys = useModalKeys(onCancel, { restoreFocus: true })
 
   return (
     <div
@@ -409,7 +424,7 @@ export function CropDialog({
     if (!img) return
     const maxWidth = Math.max(80, Math.min(PREVIEW_MAX, window.innerWidth - 92))
     const maxHeight = Math.max(80, Math.min(PREVIEW_MAX, window.innerHeight - 220))
-    setView(fitPreview(img.naturalWidth, img.naturalHeight, maxWidth, maxHeight))
+    setView(fitCropPreview(img.naturalWidth, img.naturalHeight, maxWidth, maxHeight))
   }, [])
 
   useEffect(() => {

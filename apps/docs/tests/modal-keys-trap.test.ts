@@ -88,6 +88,7 @@ function Modal({ onClose }: { onClose: () => void }) {
   return createElement(
     'div',
     { ref: keys.ref, onKeyDown: keys.onKeyDown },
+    createElement('button', { disabled: true }, 'unavailable'),
     createElement('button', null, 'ok'),
   )
 }
@@ -128,7 +129,7 @@ describe('useModalKeys Escape fallback', () => {
   it('leaves Escape to the modal handler while focus is inside', () => {
     const { onClose, cleanup } = mountModal()
     try {
-      expect(document.activeElement?.tagName).toBe('BUTTON')
+      expect(document.activeElement?.textContent).toBe('ok')
       windowEscape()
       expect(onClose).not.toHaveBeenCalled()
     } finally {

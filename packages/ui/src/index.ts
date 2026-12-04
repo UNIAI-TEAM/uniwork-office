@@ -5,6 +5,7 @@ export { AiPanelSideButton } from './AiPanelSideButton'
 export { useCloudSignedIn } from './use-cloud-signed-in'
 export { useImageGenerationOffered } from './use-image-generation-offered'
 export { AiComposer } from './AiComposer'
+export { SelectionAskPopover, type SelectionAskProps } from './SelectionAskPopover'
 export {
   useSkillAttachments,
   SkillAttachmentDraft,
@@ -136,6 +137,9 @@ export {
   cropEdgeArrowDelta,
   cropEdgeValue,
   cropImagePng,
+  cropImageDataUrl,
+  fitCropPreview,
+  useCutoutPreview,
   DEFAULT_CUTOUT_TOLERANCE,
   nudgeCropEdge,
   CROP_EDGES,

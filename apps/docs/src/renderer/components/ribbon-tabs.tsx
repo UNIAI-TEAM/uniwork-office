@@ -793,7 +793,8 @@ export const AI_REWRITE_ACK_KEY = 'docs-ai-rewrite-ack'
 
 export type { BalloonMode, RevisionDisplayMode }
 
-interface ReviewTabProps extends TabProps {
+/** Commands supplied by the document host to the Review tab. */
+export interface ReviewControls {
   onAiPreset: (instruction: string) => void
   /** view-only UniWork document: Editor / Translate / AI comments edit it, so they are off */
   aiEditLocked?: boolean
@@ -888,7 +889,7 @@ export function ReviewTab({
   onProtectDoc,
   onCompare,
   onCombine,
-}: ReviewTabProps) {
+}: TabProps & ReviewControls) {
   const { t } = useI18n()
   const unknownAuthor = t('editorUnknownAuthor')
   const hasSelection = !!editor && !editor.state.selection.empty
@@ -1424,7 +1425,7 @@ export function ReviewTab({
 /** document rendering modes: Print Layout / Web Layout / Outline */
 export type ViewMode = 'print' | 'web' | 'outline' | 'story'
 
-interface ViewTabProps {
+export interface ViewTabProps {
   hasDoc: boolean
   /** current document path, so New Window can open the same file */
   filePath: string | null
