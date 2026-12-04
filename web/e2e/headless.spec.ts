@@ -19,19 +19,32 @@ const repoRoot = resolve(__dirname, '../..')
 const OUT = resolve(repoRoot, 'web/e2e/.results/headless')
 mkdirSync(OUT, { recursive: true })
 
-const FIXTURES: Array<{ name: string; url: string; local?: string; text: string; pages: number }> =
-  [
-    { name: 'simple', url: '/fixtures/simple.docx', text: '第一段', pages: 1 },
-    { name: 'kitchen-sink', url: '/fixtures/kitchen-sink.docx', text: '普通段落', pages: 1 },
-    // not in fixtures/generated: served from web/fixtures like docs-web.spec.ts does
-    {
-      name: 'long',
-      url: '/fixtures/long.docx',
-      local: resolve(repoRoot, 'web/fixtures/long.docx'),
-      text: 'Chapter 1',
-      pages: 34,
-    },
-  ]
+const FIXTURES: Array<{
+  name: string
+  url: string
+  local?: string
+  text: string
+  last: string
+  pages: number
+}> = [
+  { name: 'simple', url: '/fixtures/simple.docx', text: '第一段', last: '第二段', pages: 1 },
+  {
+    name: 'kitchen-sink',
+    url: '/fixtures/kitchen-sink.docx',
+    text: '普通段落',
+    last: '尾段。',
+    pages: 1,
+  },
+  // not in fixtures/generated: served from web/fixtures like docs-web.spec.ts does
+  {
+    name: 'long',
+    url: '/fixtures/long.docx',
+    local: resolve(repoRoot, 'web/fixtures/long.docx'),
+    text: 'Chapter 1',
+    last: 'T5 R4C3',
+    pages: 34,
+  },
+]
 
 const headlessUrl = (doc: string) => `/index.html?headless=1&open=${encodeURIComponent(doc)}`
 
@@ -78,6 +91,29 @@ function pdfOptions(w: number, h: number, scale?: number) {
     printBackground: true,
     preferCSSPageSize: false,
     ...(scale && scale > 0 && scale !== 1 ? { scale } : {}),
+  }
+}
+
+// A visible editor can still produce a PDF with its body text missing.
+async function checkPrintedText(bytes: Buffer, first: string, last: string): Promise<number> {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const task = getDocument({ data: new Uint8Array(bytes) })
+  const normalize = (s: string) => s.normalize('NFKC').replace(/\s+/g, '')
+  try {
+    const pdf = await task.promise
+    const pageText = async (number: number) => {
+      const content = await (await pdf.getPage(number)).getTextContent()
+      return normalize(content.items.map((item) => ('str' in item ? item.str : '')).join(''))
+    }
+    const start = await pageText(1)
+    expect(start, 'first printed page').toContain(normalize(first))
+    expect(
+      pdf.numPages === 1 ? start : await pageText(pdf.numPages),
+      'last printed page',
+    ).toContain(normalize(last))
+    return pdf.numPages
+  } finally {
+    await task.destroy()
   }
 }
 
@@ -165,7 +201,7 @@ for (const fx of FIXTURES) {
     expect(result, 'renderer printed nothing').not.toBeNull()
 
     writeFileSync(resolve(OUT, `${fx.name}.pdf`), result!)
-    const pageCount = (await PDFDocument.load(result!)).getPageCount()
+    const pageCount = await checkPrintedText(result!, fx.text, fx.last)
     console.log(`headless ${fx.name}: ${pageCount} page(s), ${printCalls} print call(s)`)
     expect(pageCount).toBe(fx.pages)
     // the page is the read-only, light, top-level headless entry
