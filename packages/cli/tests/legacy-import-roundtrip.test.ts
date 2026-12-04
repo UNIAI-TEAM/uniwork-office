@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseDocx } from '../../docx-engine/src/index'
 import { run, tempDir } from './helpers'
+import { hasLibreOffice } from './legacy-office-availability'
 
 const docFixture = join(__dirname, 'fixtures/legacy.doc')
 const pptFixture = join(__dirname, '../../file-parse/tests/fixtures/legacy-sample.ppt')
@@ -29,7 +30,7 @@ function importCopy(fixture: string, ext: 'doc' | 'ppt') {
   return { convert, apply, output, checkReimport }
 }
 
-describe('editing copies imported from legacy Office files', () => {
+describe.skipIf(!hasLibreOffice)('editing copies imported from legacy Office files', () => {
   it.each([
     ['doc', docFixture, pptFixture],
     ['ppt', pptFixture, docFixture],
@@ -48,7 +49,7 @@ describe('editing copies imported from legacy Office files', () => {
       expect(failed.code).toBe(3)
       expect(failed.json()).toMatchObject({
         error: 'conversion_failed',
-        detail: { reason: 'missing_stream' },
+        detail: { reason: 'corrupt' },
       })
       expect(readFileSync(out).equals(saved)).toBe(true)
       expect(readFileSync(input).equals(readFileSync(wrong))).toBe(true)

@@ -6,6 +6,8 @@ scripts and AI assistants can create, convert and read documents without opening
 Nothing is added until you click. The command has its own name on purpose: on Linux
 `uniwork-office` starts the app itself, so the command line never takes that name.
 
+`uniwork-office-cli convert` uses the bundled LibreOffice to convert `.doc` and `.dot` to `.docx`, `.xls` to `.xlsx`, and `.ppt` to `.pptx`. For example: `uniwork-office-cli convert Budget.xls --to xlsx`. The source stays unchanged. When running from source, set `GENOFFICE_LO_DIR` to a LibreOffice directory containing `program` (or the app bundle on macOS).
+
 After connecting your assistant in **Settings → Integrations**, try a request with a local file:
 
 - “Turn ~/Downloads/report.md into a Word document.”

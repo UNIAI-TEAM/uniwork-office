@@ -22,14 +22,12 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@genoffice/doc2docx": "*",
     "@genoffice/docx-engine": "*",
     "@genoffice/electron-utils": "*",
     "@genoffice/hwp2docx": "*",
     "@genoffice/odf2ooxml": "*",
     "@genoffice/pdf2docx": "*",
     "@genoffice/pipelines": "*",
-    "@genoffice/ppt2pptx": "*",
     "@genoffice/pptx-engine": "*",
     "@genoffice/pptx-ops": "*",
     "@genoffice/pptx-render": "*",

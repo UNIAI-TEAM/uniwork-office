@@ -24,7 +24,7 @@ Internal npm workspace names remain `@genoffice/*` so upstream merges stay possi
 
 Native round-trip targets are **DOCX**, **XLSX**, **PPTX**, and **PDF**. See [`docs/go1/FILE_FORMAT_MATRIX.md`](docs/go1/FILE_FORMAT_MATRIX.md).
 
-Open a local Word 97–2003 document or template (`.doc`, `.dot`) or a PowerPoint presentation (`.ppt`) to edit a DOCX or PPTX copy. The first Save asks where to put the copy; the original stays unchanged. When the bundled LibreOffice converter is unavailable, the desktop app uses the same import engines as the [Office CLI](packages/cli/README.md). This fallback can omit features such as PowerPoint animations and speaker notes. Managed workspace documents keep their existing version and permission checks.
+Open a local Word 97–2003 document or template (`.doc`, `.dot`) or a PowerPoint presentation (`.ppt`) to edit a DOCX or PPTX copy. The first Save asks where to put the copy; the original stays unchanged. When the bundled LibreOffice converter is unavailable, the desktop app can use its built-in DOC and PPT importers. The [Office CLI](docs/user/command-line.en.md) uses LibreOffice for DOC, DOT, XLS and PPT conversion. This fallback can omit features such as PowerPoint animations and speaker notes. Managed workspace documents keep their existing version and permission checks.
 
 Open a Hancom `.hwp` or `.hwpx` file in the desktop app to edit a DOCX copy. The first Save asks where to put the copy; the original stays unchanged. Text, tables, pictures and headers/footers are converted. Equations, footnotes and embedded objects may be omitted. The same local conversion is available as `genoffice convert minutes.hwp --to docx`.
 

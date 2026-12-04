@@ -5,6 +5,8 @@ to scripts and AI agents without opening a window: the packaged app runs the
 bundled CLI on its own Node runtime (`ELECTRON_RUN_AS_NODE`), so nothing extra
 has to be installed.
 
+The public launcher is `uniwork-office-cli`. Legacy Office conversions (`.doc/.dot → .docx`, `.xls → .xlsx`, `.ppt → .pptx`) use the same isolated LibreOffice runner as the desktop app. A missing converter returns `app_unavailable` (exit 4); these CLI routes do not fall back to the built-in importers.
+
 ```
 genoffice info report.docx
 genoffice convert scan.pdf --to docx

@@ -4,10 +4,9 @@ import { basename, dirname, extname, join } from 'node:path'
 import { PdfLoadError } from '@genoffice/pdf2docx'
 import { flagBool, flagString, type ParsedArgs } from '../args'
 import { csvToXlsx, sheetNameFromStem } from '../formats/csv'
-import { convertLegacyDoc } from '../formats/legacy-doc'
+import { convertLegacyOffice } from '../formats/legacy-office'
 import { convertHwp } from '../formats/hwp'
 import { openSync, closeSync, fstatSync, readSync } from 'node:fs'
-import { convertLegacyPpt } from '../formats/legacy-ppt'
 import { convertOdp, convertOdt } from '../formats/odf'
 import { convertPdf, type PdfTarget } from '../formats/pdf'
 import { convertLegacyWorkbook, sheetToCsv } from '../formats/xlsx'
@@ -18,7 +17,7 @@ import { extension, readInput, resolveInput, resolveOutput, writeOutput } from '
 import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT } from '../result'
 
-/** Conversions that run in this process. */
+/** Headless conversions, including the local LibreOffice and spreadsheet helpers. */
 const NODE_ROUTES: Record<string, readonly string[]> = {
   pdf: ['docx', 'pptx', 'xlsx', 'md'],
   csv: ['xlsx'],
@@ -68,6 +67,14 @@ const ROUTES: Record<string, readonly string[]> = Object.fromEntries(
   ]),
 )
 
+function isLegacyOfficeRoute(from: string, to: string): boolean {
+  return (
+    ((from === 'doc' || from === 'dot') && to === 'docx') ||
+    (from === 'ppt' && to === 'pptx') ||
+    (from === 'xls' && to === 'xlsx')
+  )
+}
+
 function appTarget(from: string, to: string): AppExportTarget | null {
   const target = APP_ROUTES[from]?.find((t) => t === to)
   return target ?? null
@@ -112,6 +119,7 @@ export const convertCommand: CommandDef = {
     const outFlag = flagString(args, 'out')
     if (
       ((from === 'pdf' && (to === 'md' || to === 'html')) ||
+        isLegacyOfficeRoute(from, to) ||
         from === 'ods' ||
         from === 'ots' ||
         from === 'odt' ||
@@ -247,8 +255,7 @@ async function run(
     const r = await convertOdp(readInput(input))
     return { bytes: r.bytes, detail: r.detail }
   }
-  if (from === 'doc' || from === 'dot') return convertLegacyDoc(readInput(input))
-  if (from === 'ppt') return convertLegacyPpt(readInput(input))
+  if (isLegacyOfficeRoute(from, to)) return convertLegacyOffice(input, ctx.env)
   const r = await convertLegacyWorkbook(input, output)
   return { detail: { sheets: r.sheets, cells: r.cells } }
 }

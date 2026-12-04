@@ -372,6 +372,24 @@ jobs:
       - name: Check the build output brand
         run: node tools/release/check-build-brand.mjs --dir "$BUILD_DIR" --expect win-unpacked --update-feed "github:$GITHUB_REPOSITORY"
 
+      - name: Convert legacy files with the packaged Windows CLI
+        shell: pwsh
+        run: |
+          $cli = Join-Path $env:BUILD_DIR 'win-unpacked/resources/cli/uniwork-office-cli.cmd'
+          $env:GENOFFICE_LO_DIR = $null
+          $cases = @{
+            'packages/cli/tests/fixtures/legacy.doc' = 'docx'
+            'apps/shell/tests/fixtures/legacy/vn-budget.xls' = 'xlsx'
+            'packages/file-parse/tests/fixtures/legacy-sample.ppt' = 'pptx'
+          }
+          foreach ($inputFile in $cases.Keys) {
+            $format = $cases[$inputFile]
+            $outputFile = Join-Path $env:RUNNER_TEMP "legacy-import-$format.$format"
+            $json = & $cli convert $inputFile --to $format --out $outputFile --force --json
+            if ($LASTEXITCODE -ne 0) { throw "Conversion failed for ${inputFile}: $json" }
+            if (($json | ConvertFrom-Json).detail.via -ne 'libreoffice') { throw "Expected LibreOffice for $inputFile" }
+          }
+
       - name: Collect the installer, its update feed file and their SHA-256 sums
         run: |
           set -euo pipefail
