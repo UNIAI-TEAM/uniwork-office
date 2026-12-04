@@ -168,7 +168,9 @@ export function buildSourceMap(editor: Editor, doc: PmNode, source: string): Sou
   if (offset !== source.length) return null
 
   const tokens = splitAbsorbedBlankLines(rawTokens)
-  const nonSpace = tokens.map((t) => t.type !== 'space')
+  const firstBlock = tokens.findIndex((t) => t.type !== 'space')
+  let lastBlock = tokens.length - 1
+  while (lastBlock >= 0 && tokens[lastBlock]!.type === 'space') lastBlock--
   const definitions = new Map<string, string>()
   for (const token of tokens) {
     if (token.type !== 'def') continue
@@ -184,8 +186,8 @@ export function buildSourceMap(editor: Editor, doc: PmNode, source: string): Sou
     let produced: string[]
     let space = false
     if (token.type === 'space') {
-      const hasPrevious = nonSpace.slice(0, i).some(Boolean)
-      const hasNext = nonSpace.slice(i + 1).some(Boolean)
+      const hasPrevious = firstBlock >= 0 && i > firstBlock
+      const hasNext = i < lastBlock
       produced = new Array<string>(implicitParagraphs(token.raw, hasPrevious, hasNext)).fill(
         'paragraph',
       )
