@@ -45,7 +45,9 @@ describe('localMediaRoots', () => {
 
 describe('documentMediaRoots', () => {
   it("is the open document's directory plus the attachment directory", () => {
-    expect(documentMediaRoots(join('/work', 'deck.pptx'), '/attach')).toEqual(['/work', '/attach'])
+    const work = join(inside, 'work')
+    const attachments = join(inside, 'attach')
+    expect(documentMediaRoots(join(work, 'deck.pptx'), attachments)).toEqual([work, attachments])
   })
 
   it('keeps only the attachment directory for an untitled document', () => {
