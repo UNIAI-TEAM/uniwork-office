@@ -292,8 +292,8 @@ export function retargetExternalLinkRels(relsXml: string, target: string): strin
     (element) => {
       done = true
       if (/\bTarget="/.test(element))
-        return element.replace(/\bTarget="[^"]*"/, `Target="${escaped}"`)
-      return element.replace(/\/>$/, ` Target="${escaped}"/>`)
+        return element.replace(/\bTarget="[^"]*"/, () => `Target="${escaped}"`)
+      return element.replace(/\/>$/, () => ` Target="${escaped}"/>`)
     },
   )
   if (!done) {

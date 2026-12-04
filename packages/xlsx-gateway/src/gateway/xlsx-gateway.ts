@@ -7,11 +7,13 @@ import JSZip from 'jszip'
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 
 import type {
+  CellChange,
   CellState,
   ChangePlan,
   WorkbookSnapshot,
   WorksheetState,
 } from '../domain/workbook.types'
+import { parseAddress } from '../domain/cell-address'
 import type {
   WorkbookChartEdit,
   WorkbookRichRun,
@@ -533,7 +535,7 @@ export async function createBufferEntrySource(buffer: Buffer): Promise<EntrySour
 /// path.
 export async function assembleWithJsZip(source: Buffer, plan: MutationPlan): Promise<XlsxMutation> {
   const zip = await loadSafeZip(source)
-  const beforeEntries = await inventoryXlsx(source)
+  const beforeEntries = await inventoryEntries(zip)
   for (const path of plan.removedEntries) zip.remove(path)
   for (const [path, content] of plan.replaced) zip.file(path, content, { createFolders: false })
   for (const [path, content] of plan.added) zip.file(path, content, { createFolders: false })
@@ -726,7 +728,7 @@ function worksheetRows(
   options: RowTextOptions = { dateStyles: new Set(), date1904: false },
 ): string[][] {
   const rows: string[][] = []
-  const rowPattern = /<row\b([^>]*)>([\s\S]*?)<\/row>/g
+  const rowPattern = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g
   let rowMatch: RegExpExecArray | null
   while ((rowMatch = rowPattern.exec(worksheetXml)) !== null) {
     const rowNumber = Number(readXmlAttribute(rowMatch[1] ?? '', 'r'))
@@ -757,7 +759,10 @@ function worksheetRows(
 }
 
 export async function inventoryXlsx(buffer: Buffer): Promise<readonly PackageEntry[]> {
-  const zip = await loadSafeZip(buffer)
+  return inventoryEntries(await loadSafeZip(buffer))
+}
+
+async function inventoryEntries(zip: JSZip): Promise<readonly PackageEntry[]> {
   const entries: PackageEntry[] = []
   let totalSize = 0
   for (const [path, file] of Object.entries(zip.files)) {
@@ -777,7 +782,8 @@ export async function applyPlanToXlsx(
   plan: ChangePlan,
   sheetNamesById: Readonly<Record<string, string>>,
 ): Promise<XlsxMutation> {
-  const pkg = new PackageEditor(await createBufferEntrySource(source))
+  const input = await createBufferEntrySource(source)
+  const pkg = new PackageEditor(input)
   const touchedEntries = new Set<string>()
 
   for (const rename of plan.sheetRenames) {
@@ -791,19 +797,59 @@ export async function applyPlanToXlsx(
     touchedEntries.add(workbookPath)
   }
 
+  // Validate and group once: the preview's before-check still runs for
+  // every change, in original order for repeated edits on the same cell.
+  const sheets = new Map<string, SheetCellItems<CellChange[]>>()
   for (const change of plan.cellChanges) {
     const sheetName = sheetNamesById[change.sheetId]
     if (!sheetName) throw new Error(`Missing XLSX sheet mapping for ${change.sheetId}.`)
     if (!isGridCellAddress(change.address)) {
       throw new Error(`Invalid cell address: ${change.address}`)
     }
-    const worksheetPath = await resolveWorksheetPath(pkg, sheetName)
-    const worksheetXml = inferWorksheetAddresses(await pkg.readText(worksheetPath))
-    const actualCell = parseCell(worksheetXml, change.address)
-    if (!cellsEqual(actualCell, change.before)) {
-      throw new Error(`${sheetName}!${change.address} no longer has the expected content.`)
-    }
-    pkg.write(worksheetPath, patchCell(worksheetXml, change.address, change.after))
+    const { row, column } = parseAddress(change.address)
+    const rows = sheets.get(sheetName) ?? new Map<number, Map<number, CellChange[]>>()
+    const columns = rows.get(row + 1) ?? new Map<number, CellChange[]>()
+    const changes = columns.get(column) ?? []
+    changes.push(change)
+    columns.set(column, changes)
+    rows.set(row + 1, columns)
+    sheets.set(sheetName, rows)
+  }
+
+  for (const [sheetName, rows] of sheets) {
+    // Preview names refer to the input, even when the plan also renames this tab.
+    const worksheetPath = await resolveWorksheetPath(input, sheetName)
+    const original = await pkg.readText(worksheetPath)
+    // Keep edited cells in their previewed form for the before-check;
+    // untouched followers of a replaced shared master need explicit formulas.
+    const isEdited = (cell: SharedFormulaCell) => rows.get(cell.row + 1)?.has(cell.column) ?? false
+    const xml = materializeSharedFormulaGroups(
+      original.includes('t="shared"') ? inferWorksheetAddresses(original) : original,
+      ({ anchor }) => isEdited(anchor),
+      isEdited,
+      'cached-value',
+    )
+    const dimension = worksheetDimensionPatcher(rows, xml)
+    const result = transformWorksheetCells(
+      xml,
+      rows,
+      (cellXml, _row, _column, changes) => {
+        for (const change of changes) {
+          const tagEnd = cellXml.indexOf('>') + 1
+          const actual = cellState(cellXml.slice(0, tagEnd), cellXml.slice(tagEnd), change.address)
+          if (!cellsEqual(actual, change.before)) {
+            throw new Error(`${sheetName}!${change.address} no longer has the expected content.`)
+          }
+          cellXml = cellXml
+            ? patchCellKeepingStyle(cellXml, change.address, change.after)
+            : serializeStyledCell(change.address, change.after, undefined)
+        }
+        return cellXml
+      },
+      true,
+      dimension?.patch,
+    )
+    pkg.write(worksheetPath, result)
     touchedEntries.add(worksheetPath)
   }
 
@@ -1525,8 +1571,7 @@ export async function planCellEditsToXlsx(
       transformWorksheetCells(
         worksheetXml,
         groupFormulaValuesByCell(sheet.cells),
-        (cellXml, rowNumber, column, value) =>
-          patchFormulaCachedValue(cellXml, toA1Address(rowNumber - 1, column), value),
+        (cellXml, _row, _column, value) => patchFormulaCachedValue(cellXml, value),
         false,
       ),
     )
@@ -2630,42 +2675,6 @@ function replaceSheetName(workbookXml: string, before: string, after: string): s
   return workbookXml.replace(element.xml, () => renamedXml)
 }
 
-function patchCell(worksheetXml: string, address: string, cell: CellState): string {
-  // Lazy trailing attributes: greedy `[^>]*` swallows the "/" of a
-  // self-closing <c/>, so `/>` never matches and the match runs on to the
-  // next </c>, taking the sibling cell with it.
-  const cellPattern = new RegExp(
-    `<c\\b[^>]*?\\br="${escapeRegExp(address)}"[^>]*?(?:/>|>[\\s\\S]*?</c>)`,
-  )
-  const replacement = serializeCell(address, cell)
-  if (cellPattern.test(worksheetXml)) {
-    return worksheetXml.replace(cellPattern, replacement)
-  }
-  if (replacement === '') return worksheetXml
-
-  const rowNumber = address.match(/[1-9][0-9]*$/)?.[0]
-  if (!rowNumber) throw new Error(`Invalid cell address: ${address}`)
-  const rowPattern = new RegExp(
-    `<row\\b([^>]*?\\br="${rowNumber}"[^>]*?)(?:/>|>([\\s\\S]*?)</row>)`,
-  )
-  const row = rowPattern.exec(worksheetXml)
-  if (row) {
-    return worksheetXml.replace(
-      rowPattern,
-      () => `<row${row[1] ?? ''}>${row[2] ?? ''}${replacement}</row>`,
-    )
-  }
-  const newRow = `<row r="${rowNumber}">${replacement}</row>`
-  if (worksheetXml.includes('</sheetData>')) {
-    return worksheetXml.replace('</sheetData>', () => `${newRow}</sheetData>`)
-  }
-  const emptySheetData = /<sheetData\s*\/>/
-  if (emptySheetData.test(worksheetXml)) {
-    return worksheetXml.replace(emptySheetData, () => `<sheetData>${newRow}</sheetData>`)
-  }
-  throw new Error('Worksheet has no sheetData element.')
-}
-
 type HeaderCellText =
   | { kind: 'blank' }
   /// plain=true when the cell stores this exact string (rewritable); numbers
@@ -2710,46 +2719,7 @@ function readHeaderCellText(
 /// Rewrites a cell to hold plain text, keeping its style index (table header
 /// formatting) intact.
 function writeHeaderCellText(worksheetXml: string, address: string, text: string): string {
-  const pattern = new RegExp(`<c\\b([^>]*)\\br="${address}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`)
-  const match = pattern.exec(worksheetXml)
-  const body = `<is><t xml:space="preserve">${escapeCellText(text)}</t></is>`
-  if (match) {
-    const style = readXmlAttribute(`${match[1] ?? ''} ${match[2] ?? ''}`, 's')
-    const cell = `<c r="${address}"${style === undefined ? '' : ` s="${style}"`} t="inlineStr">${body}</c>`
-    return (
-      worksheetXml.slice(0, match.index) + cell + worksheetXml.slice(match.index + match[0].length)
-    )
-  }
-  // Missing cell: splice into its row in column order (patchCell would append
-  // it after the row's last cell).
-  const rowNumber = address.match(/[1-9][0-9]*$/)?.[0]
-  const rowMatch =
-    rowNumber === undefined
-      ? null
-      : new RegExp(`<row\\b[^>]*\\br="${rowNumber}"[^>]*?(/>|>)`).exec(worksheetXml)
-  if (!rowMatch) return patchCell(worksheetXml, address, { value: text })
-  const cell = `<c r="${address}" t="inlineStr">${body}</c>`
-  const rowStart = rowMatch.index + rowMatch[0].length
-  if (rowMatch[1] === '/>') {
-    const opened = rowMatch[0].slice(0, -2) + '>'
-    return (
-      worksheetXml.slice(0, rowMatch.index) +
-      `${opened}${cell}</row>` +
-      worksheetXml.slice(rowStart)
-    )
-  }
-  const rowEnd = worksheetXml.indexOf('</row>', rowStart)
-  if (rowEnd === -1) return patchCell(worksheetXml, address, { value: text })
-  const column = parseA1Column(address)
-  const siblings = worksheetXml.slice(rowStart, rowEnd)
-  let insertAt = rowEnd
-  for (const sibling of siblings.matchAll(/<c\b[^>]*?\br="([A-Z]{1,3})[0-9]+"/g)) {
-    if (parseA1Column(`${sibling[1]}1`) > column) {
-      insertAt = rowStart + sibling.index
-      break
-    }
-  }
-  return worksheetXml.slice(0, insertAt) + cell + worksheetXml.slice(insertAt)
+  return patchCellKeepingStyle(worksheetXml, address, { value: text })
 }
 
 /// Excel-style de-duplication: a clashing header gets a numeric suffix. The
@@ -2838,30 +2808,18 @@ function patchCellKeepingStyle(
  * left alone — the recalc overlay only ever names formula cells, and a cell the user
  * turned into a literal must keep the literal.
  */
-function patchFormulaCachedValue(
-  worksheetXml: string,
-  address: string,
-  value: FormulaCachedValue,
-): string {
-  // A self-closing <c/> has no formula to keep; it must match itself rather
-  // than run on into the next cell.
-  const cellPattern = new RegExp(`<c\\b([^>]*?)\\br="${address}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`)
-  const existing = cellPattern.exec(worksheetXml)
-  if (!existing || existing[3] === undefined) return worksheetXml
-  const body = existing[3] ?? ''
-  if (!/<f[\s/>]/.test(body)) return worksheetXml
-  const attrs = `${existing[1] ?? ''}${existing[2] ?? ''}`
+function patchFormulaCachedValue(cellXml: string, value: FormulaCachedValue): string {
+  const openEnd = cellXml.indexOf('>') + 1
+  if (!openEnd || !cellXml.endsWith('</c>')) return cellXml
+  const body = cellXml.slice(openEnd, -4)
+  // CT_Cell places its extension list after <v>. Leave its opaque XML intact.
+  const ext = body.search(/<extLst\b/)
+  const content = ext === -1 ? body : body.slice(0, ext)
+  if (!/<f[\s/>]/.test(content)) return cellXml
   // Formula results carry t="str" for text, t="e" for an engine-typed error,
   // no t (numeric default) otherwise; booleans use t="b" with 1/0. A null
   // result drops the cached value entirely.
   const numeric = typeof value === 'number' && Number.isFinite(value)
-  // Collapse the leftover whitespace too: group1's space before r= survives
-  // the strip, and re-splicing it per rewrite grew one blank per rewrite.
-  const stripped = attrs
-    .replace(/\st="[^"]*"/g, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .join(' ')
   let typeAttr = ''
   let valueXml = ''
   if (numeric) {
@@ -2872,14 +2830,16 @@ function patchFormulaCachedValue(
   } else if (typeof value === 'object' && value !== null) {
     typeAttr = ' t="e"'
     valueXml = `<v>${escapeCellText(value.error)}</v>`
-  } else if (value !== null && value !== undefined && value !== '') {
+  } else if (value !== null && value !== undefined) {
     typeAttr = ' t="str"'
     valueXml = `<v>${escapeCellText(String(value))}</v>`
   }
-  // Keep <f> (and any other children apart from the cached value) verbatim.
-  const kept = body.replace(/<v\b[^>]*\/>|<v\b[^>]*>[\s\S]*?<\/v>/g, '')
-  const replacement = `<c r="${address}"${stripped ? ` ${stripped}` : ''}${typeAttr}>${kept}${valueXml}</c>`
-  return worksheetXml.replace(cellPattern, () => replacement)
+  const opening = cellXml.slice(0, openEnd - 1).replace(/\st="[^"]*"/, '')
+  const previous = /<v\b[^>]*?\/>|<v\b[^>]*>[\s\S]*?<\/v>/
+  const updated = previous.test(content)
+    ? content.replace(previous, () => valueXml)
+    : content + valueXml
+  return opening + typeAttr + '>' + updated + (ext === -1 ? '' : body.slice(ext)) + '</c>'
 }
 
 /// Row number (1-based, as in <row r=…>) → column (0-based) → the pending
@@ -3501,44 +3461,34 @@ function formulaXml(address: string, formula: string, arrayRef?: string): string
   return ref === undefined ? `<f>${text}</f>` : `<f t="array" ref="${ref}">${text}</f>`
 }
 
-function serializeCell(address: string, cell: CellState): string {
-  if (cell.formula) {
-    return `<c r="${address}">${formulaXml(address, cell.formula.slice(1))}</c>`
-  }
-  if (cell.value === null) return ''
-  if (typeof cell.value === 'string') {
-    return `<c r="${address}" t="inlineStr"><is><t xml:space="preserve">${escapeCellText(cell.value)}</t></is></c>`
-  }
-  if (typeof cell.value === 'boolean') {
-    return `<c r="${address}" t="b"><v>${cell.value ? 1 : 0}</v></c>`
-  }
-  if (!Number.isFinite(cell.value)) {
-    return `<c r="${address}" t="inlineStr"><is><t xml:space="preserve">${escapeCellText(String(cell.value))}</t></is></c>`
-  }
-  return `<c r="${address}"><v>${cell.value}</v></c>`
-}
-
-function parseCell(worksheetXml: string, address: string): CellState {
-  const cellPattern = new RegExp(`<c\\b([^>]*?)\\br="${address}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`)
-  const match = cellPattern.exec(worksheetXml)
-  if (!match) return { value: null }
-  const attributes = `${match[1] ?? ''}${match[2] ?? ''}`
-  const body = match[3] ?? ''
+// Used both for preview snapshots and for checking a cell before applying the plan.
+function cellState(
+  attributes: string,
+  body: string,
+  address: string,
+  sharedStrings?: readonly string[],
+): CellState {
   const formula = /<f(?:\s[^>]*[^/>])?>([\s\S]*?)<\/f>/.exec(body)?.[1]
   if (formula !== undefined) return { value: null, formula: `=${decodeXmlText(formula)}` }
-  const type = /\bt="([^"]+)"/.exec(attributes)?.[1]
-  if (type === 's') throw new Error(`Shared-string cell ${address} is not writable in this PoC.`)
+  const type = readXmlAttribute(attributes, 't')
+  // Checked writes do not mutate the shared-string table.
+  if (type === 's' && !sharedStrings)
+    throw new Error(`Shared-string cell ${address} is not writable in this PoC.`)
   if (type === 'inlineStr') {
-    const text = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/.exec(body)?.[1] ?? ''
-    return { value: decodeCellText(text) }
+    const value = [...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
+      .map((run) => decodeCellText(run[1] ?? ''))
+      .join('')
+    return { value }
   }
-  const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
-  if (rawValue === undefined) return { value: null }
-  if (type === 'b') return { value: isTrueBooleanCell(rawValue) }
-  const numericValue = Number(rawValue)
-  if (!Number.isFinite(numericValue))
-    throw new Error(`Cell ${address} has an unsupported numeric value.`)
-  return { value: numericValue }
+  const raw = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
+  if (raw === undefined) return { value: null }
+  if (type === 's') return { value: sharedStrings?.[Number(raw)] ?? '' }
+  if (type === 'b') return { value: isTrueBooleanCell(raw) }
+  if (type === 'str') return { value: decodeCellText(raw) }
+  const value = Number(raw)
+  if (Number.isFinite(value)) return { value }
+  if (!sharedStrings) throw new Error(`Cell ${address} has an unsupported numeric value.`)
+  return { value: decodeXmlText(raw) }
 }
 
 function parseWorksheetCells(
@@ -3552,36 +3502,7 @@ function parseWorksheetCells(
     const attributes = match[1] ?? ''
     const address = readXmlAttribute(attributes, 'r')
     if (!address || !isGridCellAddress(address)) continue
-    const body = match[2] ?? ''
-    const formula = /<f(?:\s[^>]*[^/>])?>([\s\S]*?)<\/f>/.exec(body)?.[1]
-    if (formula !== undefined) {
-      cells[address] = { value: null, formula: `=${decodeXmlText(formula)}` }
-      continue
-    }
-    const type = readXmlAttribute(attributes, 't')
-    if (type === 'inlineStr') {
-      const text = [...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
-        .map((textMatch) => decodeCellText(textMatch[1] ?? ''))
-        .join('')
-      cells[address] = { value: text }
-      continue
-    }
-    const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
-    if (rawValue === undefined) {
-      cells[address] = { value: null }
-    } else if (type === 's') {
-      const index = Number(rawValue)
-      cells[address] = { value: sharedStrings[index] ?? '' }
-    } else if (type === 'b') {
-      cells[address] = { value: isTrueBooleanCell(rawValue) }
-    } else if (type === 'str') {
-      cells[address] = { value: decodeCellText(rawValue) }
-    } else {
-      const numericValue = Number(rawValue)
-      cells[address] = {
-        value: Number.isFinite(numericValue) ? numericValue : decodeXmlText(rawValue),
-      }
-    }
+    cells[address] = cellState(attributes, match[2] ?? '', address, sharedStrings)
   }
   return cells
 }

@@ -159,11 +159,11 @@ describe('planCellEditsToXlsx externalLinkOps', () => {
       source,
       await plan(source, [], {
         broken: [],
-        retargets: [{ index: 2, target: 'file:///C:/data/new-source.xlsx' }],
+        retargets: [{ index: 2, target: 'file:///C:/data/R$&D.xlsx' }],
       }),
     )
     const rels = await zip.file('xl/externalLinks/_rels/externalLink2.xml.rels')!.async('string')
-    expect(rels).toContain('Target="file:///C:/data/new-source.xlsx"')
+    expect(rels).toContain('Target="file:///C:/data/R$&amp;D.xlsx"')
     expect(rels).toContain('TargetMode="External"')
     // formulas, sheet names and the other link stay untouched
     const sheet = await zip.file('xl/worksheets/sheet1.xml')!.async('string')
