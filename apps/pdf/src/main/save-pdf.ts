@@ -1110,17 +1110,7 @@ export function applyFormWidgetEdits(pdfDoc: PDFDocument, edits: FormWidgetEditI
   }
 }
 
-/** Extract the given pages (original indices) into bytes of a new PDF */
-export async function extractPagesBytes(bytes: Uint8Array, pages: number[]): Promise<Uint8Array> {
-  const src = await PDFDocument.load(bytes, { updateMetadata: false })
-  const out = await PDFDocument.create()
-  // A repeated index is one page, not two: replacePagesBytes already dedupes,
-  // and copying the same source page twice would duplicate its content stream.
-  const valid = [...new Set(pages.filter((p) => p >= 0 && p < src.getPageCount()))]
-  const copied = await out.copyPages(src, valid)
-  for (const p of copied) out.addPage(p)
-  return out.save({ useObjectStreams: false })
-}
+export { extractPagesBytes } from './extract-pages'
 
 /** Insert all pages of another PDF after afterPageIndex (-1 = front); returns merged bytes and inserted page count */
 export async function insertPdfBytes(

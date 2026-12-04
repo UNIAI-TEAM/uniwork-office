@@ -48,7 +48,7 @@
 //   failNextSave()   -> the next api.save answers a 500 (the save-failure state of the host header)
 //   delayNextSave(ms) -> the next api.save is held for ms before it answers, so a test can press Save again
 //                       while the first one is still writing (UNI-1984)
-//   holdNextReload(ms) -> the next window.pdfApi.readFile in the frame (the renderer's reload after a save
+//   holdNextReload(ms) -> the next window.pdfApi.readFileChunk in the frame (the renderer's reload after a save
 //                       reads the working copy through it, no host request) answers only after ms, so a test
 //                       can press Save again inside the post-save reload window (UNI-1984)
 //   reloadHold()     -> 'none' | 'armed' | 'held' | 'released': where that hold is
@@ -498,15 +498,15 @@ async function boot() {
       saveDelayMs = ms
     },
     /**
-     * the frame's next window.pdfApi.readFile answers only after ms. The frame is same-origin, so the
+     * the frame's next window.pdfApi.readFileChunk answers only after ms. The frame is same-origin, so the
      * wrapper is installed on its own pdfApi; it restores itself on the first call (one-shot).
      */
     holdNextReload: (ms) => {
       const api = frame.contentWindow.pdfApi
-      const read = api.readFile
+      const read = api.readFileChunk
       reloadHold = 'armed'
-      api.readFile = async (...args) => {
-        api.readFile = read
+      api.readFileChunk = async (...args) => {
+        api.readFileChunk = read
         reloadHold = 'held'
         await new Promise((r) => setTimeout(r, ms))
         reloadHold = 'released'

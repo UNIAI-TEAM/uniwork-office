@@ -635,7 +635,7 @@ test.describe('pdf module on the web: a second Save commits nothing', () => {
 
   // The window the bug lives in: the write is done (v2 stored) but the frame is still reloading the saved
   // copy, so its Save is in flight and a second Ctrl+S is queued. The reload reads the working copy through
-  // pdfApi.readFile (no host request), so the host holds exactly that read. The edit is an AI edit_text, i.e.
+  // pdfApi.readFileChunk (no host request), so the host holds its first chunk. The edit is an AI edit_text, i.e.
   // a pending textEdit: an inserted text (above) never showed the duplicate, a textEdit written by the first
   // Save was sent again by the queued one (a v3 with the same edit applied twice).
   test('second Save pressed while the saved copy reloads commits nothing', async ({
