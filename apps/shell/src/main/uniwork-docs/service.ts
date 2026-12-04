@@ -697,10 +697,11 @@ function sharedComparator(
           : left < right
             ? -1
             : 1
-      return ascending ? cmp : -cmp
+      if (cmp !== 0) return ascending ? cmp : -cmp
     }
-    // a stable tie-break: newest first
-    return a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0
+    // Workspace responses can finish in a different order between offset pages.
+    if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
   }
 }
 
@@ -4827,7 +4828,8 @@ export class UniworkDocsService {
     return result(async () => {
       const session = this.captureActionSessionOrNull()
       if (!session) throw new UniworkDocError('not_signed_in')
-      this.noteLibraryReload()
+      const offset = parseOffsetCursor(query.cursor)
+      if (offset === 0) this.noteLibraryReload()
       const org = this.deps.selectedOrg()
       if (!org) return { documents: [], nextCursor: null }
       const api = this.api()
@@ -4846,8 +4848,13 @@ export class UniworkDocsService {
       await Promise.all(
         workspaces.map(async (ws) => {
           let cursor: string | undefined
+          const seen = new Set<string>()
           let pages = 0
           do {
+            if (cursor) {
+              if (seen.has(cursor)) break
+              seen.add(cursor)
+            }
             const page: Awaited<ReturnType<typeof api.listSharedWithMe>> =
               await api.listSharedWithMe({
                 workspaceId: ws.id,
@@ -4876,7 +4883,6 @@ export class UniworkDocsService {
         SHARED_PAGE_SIZE,
         Math.max(1, Math.floor(Number(query.limit) || SHARED_PAGE_SIZE)),
       )
-      const offset = parseOffsetCursor(query.cursor)
       const pageRows = all.slice(offset, offset + limit)
       const workspaceIds = [
         ...new Set([
@@ -6943,78 +6949,54 @@ export class UniworkDocsService {
     this.workspaceMemberNames.clear()
   }
 
-  listDocuments(query: UniworkDocListQuery): Promise<UniworkResult<UniworkDocListPage>> {
+  private workspaceDocumentPage(
+    route: 'listDocuments' | 'listSharedByMe' | 'listTrash' | 'listFavorites' | 'listShelved',
+    q: UniworkDocListQuery,
+  ): Promise<UniworkResult<UniworkDocListPage>> {
     return result(async () => {
-      if (!query || typeof query.workspaceId !== 'string' || !query.workspaceId) {
+      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
         throw new UniworkDocError('not_found')
       }
       const session = this.captureActionSessionOrNull()
-      const page = await this.api().listDocuments({
-        workspaceId: query.workspaceId,
-        ...(typeof query.query === 'string' ? { query: query.query } : {}),
-        ...(typeof query.cursor === 'string' ? { cursor: query.cursor } : {}),
-        ...(typeof query.limit === 'number' ? { limit: query.limit } : {}),
-        ...(query.includePages === true ? { includePages: true } : {}),
-        ...this.listFiltersOf(query),
+      const filters = this.listFiltersOf(q)
+      const { types, sort, order } = filters
+      const scoped =
+        route === 'listFavorites' || route === 'listShelved'
+          ? { ...(types && { types }), ...(sort && { sort }), ...(order && { order }) }
+          : filters
+      const page = await this.api()[route]({
+        workspaceId: q.workspaceId,
+        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
+        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
+        ...(route === 'listDocuments' && typeof q.query === 'string' ? { query: q.query } : {}),
+        ...(route === 'listDocuments' && q.includePages === true ? { includePages: true } : {}),
+        ...scoped,
       })
-      const documents = await this.enrichWorkspaceRows(
-        query.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(query.cursor),
-      )
+      const notify = !isLoadMoreCursor(q.cursor)
+      const documents =
+        route === 'listShelved'
+          ? await this.enrichShelvedRows(q.workspaceId, page.documents, session, notify)
+          : await this.enrichWorkspaceRows(q.workspaceId, page.documents, session, notify)
       return { documents, nextCursor: page.nextCursor }
     })
+  }
+
+  listDocuments(query: UniworkDocListQuery): Promise<UniworkResult<UniworkDocListPage>> {
+    return this.workspaceDocumentPage('listDocuments', query)
   }
 
   /** DESKTOP-HOME: documents shared by the caller in one workspace (paged) */
   listSharedByMe(
     q: { workspaceId: string; cursor?: string; limit?: number } & UniworkListFilters,
   ): Promise<UniworkResult<UniworkDocListPage>> {
-    return result(async () => {
-      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
-        throw new UniworkDocError('not_found')
-      }
-      const session = this.captureActionSessionOrNull()
-      const page = await this.api().listSharedByMe({
-        workspaceId: q.workspaceId,
-        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
-        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
-        ...this.listFiltersOf(q),
-      })
-      const documents = await this.enrichWorkspaceRows(
-        q.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(q.cursor),
-      )
-      return { documents, nextCursor: page.nextCursor }
-    })
+    return this.workspaceDocumentPage('listSharedByMe', q)
   }
 
   /** DESKTOP-HOME: archived documents in the workspace's trash (`archived=1`, paged) */
   listTrash(
     q: { workspaceId: string; cursor?: string; limit?: number } & UniworkListFilters,
   ): Promise<UniworkResult<UniworkDocListPage>> {
-    return result(async () => {
-      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
-        throw new UniworkDocError('not_found')
-      }
-      const session = this.captureActionSessionOrNull()
-      const page = await this.api().listTrash({
-        workspaceId: q.workspaceId,
-        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
-        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
-        ...this.listFiltersOf(q),
-      })
-      const documents = await this.enrichWorkspaceRows(
-        q.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(q.cursor),
-      )
-      return { documents, nextCursor: page.nextCursor }
-    })
+    return this.workspaceDocumentPage('listTrash', q)
   }
 
   /**
@@ -7025,28 +7007,7 @@ export class UniworkDocsService {
   listFavorites(
     q: { workspaceId: string; cursor?: string; limit?: number } & UniworkListFilters,
   ): Promise<UniworkResult<UniworkDocListPage>> {
-    return result(async () => {
-      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
-        throw new UniworkDocError('not_found')
-      }
-      const session = this.captureActionSessionOrNull()
-      const { types, sort, order } = this.listFiltersOf(q)
-      const page = await this.api().listFavorites({
-        workspaceId: q.workspaceId,
-        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
-        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
-        ...(types ? { types } : {}),
-        ...(sort ? { sort } : {}),
-        ...(order ? { order } : {}),
-      })
-      const documents = await this.enrichWorkspaceRows(
-        q.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(q.cursor),
-      )
-      return { documents, nextCursor: page.nextCursor }
-    })
+    return this.workspaceDocumentPage('listFavorites', q)
   }
 
   /** UNI-2047 B6: Gắn sao - the server checks the view level and answers the same on a repeat */
@@ -7070,29 +7031,7 @@ export class UniworkDocsService {
 
   /** UNI-1961 (ARCHIVE-01): the workspace's Lưu trữ shelf (paged, shelved_at DESC) */
   listShelved(q: UniworkShelvedQuery): Promise<UniworkResult<UniworkDocListPage>> {
-    return result(async () => {
-      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
-        throw new UniworkDocError('not_found')
-      }
-      // UNI-2047: the shelf takes the type filter and the sort, nothing else
-      const session = this.captureActionSessionOrNull()
-      const { types, sort, order } = this.listFiltersOf(q)
-      const page = await this.api().listShelved({
-        workspaceId: q.workspaceId,
-        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
-        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
-        ...(types ? { types } : {}),
-        ...(sort ? { sort } : {}),
-        ...(order ? { order } : {}),
-      })
-      const documents = await this.enrichShelvedRows(
-        q.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(q.cursor),
-      )
-      return { documents, nextCursor: page.nextCursor }
-    })
+    return this.workspaceDocumentPage('listShelved', q)
   }
 
   /** UNI-1961: the Documents home's "other sources" files (owner names come from the server) */

@@ -274,6 +274,49 @@ describe('workspaces with my role (S17)', () => {
 })
 
 describe('shared with me (S17)', () => {
+  it('keeps equal rows on distinct pages when workspace order changes', async () => {
+    const workspaces = [
+      { id: 'ws_1', name: 'Team' },
+      { id: 'ws_2', name: 'Sales' },
+    ]
+    const time = '2026-04-01T00:00:00Z'
+    const { service } = serviceWith(
+      fakeServer({
+        workspaces,
+        shared: {
+          ws_1: { documents: [docRow('d1', 'ws_1', 'Same.docx', time)] },
+          ws_2: { documents: [docRow('d2', 'ws_2', 'Same.docx', time)] },
+        },
+      }),
+    )
+    const first = await service.listSharedWithMe({ limit: 1, sort: 'name' })
+    expect(first.ok && first.value.nextCursor).toBe('shared:1')
+    workspaces.reverse()
+    const second = await service.listSharedWithMe({ limit: 1, sort: 'name', cursor: 'shared:1' })
+    expect(
+      first.ok &&
+        second.ok &&
+        [...first.value.documents, ...second.value.documents].map((d) => d.id),
+    ).toEqual(['d1', 'd2'])
+  })
+
+  it('stops requesting a workspace page when its cursor repeats', async () => {
+    const server = fakeServer({
+      shared: {
+        ws_1: {
+          documents: [docRow('d1', 'ws_1', 'One.docx', '2026-04-01T00:00:00Z')],
+          next_cursor: 'same',
+        },
+      },
+    })
+    const { service } = serviceWith(server)
+    const page = await service.listSharedWithMe()
+    expect(page.ok && page.value.documents.map((d) => d.id)).toEqual(['d1'])
+    expect(
+      server.calls.filter((c) => c.path.endsWith('/ws_1/documents/shared-with-me')),
+    ).toHaveLength(2)
+  })
+
   it('aggregates across the org workspaces, newest first, with workspaceName', async () => {
     const server = fakeServer({
       shared: {
