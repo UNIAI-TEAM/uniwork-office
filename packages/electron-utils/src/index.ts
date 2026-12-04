@@ -1,3 +1,4 @@
+export { EXCLUDED_FOLDERS_KEY, configuredExcludedFolders, isUnderExcludedFolder, normalizeExcludedFolders, readExcludedFolders } from './excluded-folders'
 export {
   buildContextMenuItems,
   contextMenuLabels,
@@ -44,6 +45,7 @@ export {
   peekDefaultSaveDir,
   readDefaultSaveDirSetting,
   resolveDefaultSaveDir,
+  uniquePathIn,
   type PathProvider,
 } from './default-save-dir'
 export {
@@ -54,6 +56,7 @@ export {
   OoxmlDecryptError,
   type OoxmlDecryptFailReason,
 } from './ooxml-encryption'
+export { rememberUserFiles, viewHasFile, canReadAttachment, observeStandaloneUserFiles } from './path-grants'
 export { installNavigationGuard } from './navigation-guard'
 export {
   decodeChunks,
@@ -65,6 +68,8 @@ export {
 } from './console-output'
 export {
   DROP_OPEN_CHANNEL,
+  USER_FILE_PATHS_SEEN_CHANNEL,
+  seenFilePaths,
   droppableFilePaths,
   installDropOpenBridge,
   KNOWN_UNSUPPORTED_DOC_RE,
@@ -74,6 +79,7 @@ export {
 export {
   convertedDocumentFor,
   assertModernSaveTarget,
+  MAX_LEGACY_INPUT_BYTES,
   forgetConvertedDocument,
   registerConvertedDocument,
   type ConvertedDocumentInfo,
@@ -184,3 +190,5 @@ export {
   writePdfDefaultZoom,
   type PdfDefaultZoom,
 } from './pdf-zoom-prefs'
+
+export { tileWindows } from './window-tiles'

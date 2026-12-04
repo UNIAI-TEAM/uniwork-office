@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const cs = {
+  appRefreshQuery: 'Obnovit dotaz',
+  appQueryRefreshing: 'Obnovuji {name}…',
+  appQueryRefreshed: '{name} aktualizováno ({rows} řádků)',
+  appQueryRefreshedClipped:
+    '{name} aktualizováno (řádků: {rows}). Mimo rozsah: {droppedRows} řádků a {droppedColumns} sloupců.',
+  appQueryRefreshFailed: '{name} se nepodařilo aktualizovat',
+  appQueriesConnections: 'Dotazy a připojení',
+  appQueriesConnectionsTitle: 'Zobrazit dotazy a datová připojení sešitu',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Skrýt výběr před AI',
   redactDialogDesc:
@@ -304,6 +312,9 @@ export const cs = {
   appSavedTwoPhase: 'Uloženo.',
   appSaveSecondFailed:
     'Struktura je uložena, ale druhá fáze (kontingenční tabulky/tabulky/definované názvy) selhala: {reason}',
+  appLargeFilterApplying: 'Použití filtru na soubor…',
+  appLargeFilterSelectValues:
+    'Zrušte výběr všech položek a označte hodnoty, které chcete ponechat. Hledá se v celém sloupci.',
   appReadyInitial: 'Připraveno na místní deterministický příkaz AI.',
   appAiThinking: 'AI přemýšlí…',
   appAiDone: 'AI dokončila',
@@ -336,6 +347,9 @@ export const cs = {
     'Tento sešit je příliš velký na úplné načtení do paměti; řazení a filtrování nejsou pro tento soubor k dispozici.',
   appSortValueModeFormulas:
     'Tato oblast obsahuje vzorce, které se v tomto velkém sešitu nepočítají živě — řazení nebo přesun by je uložily jako prosté hodnoty. Vyberte oblast bez vzorců.',
+  appDropdownSearch: 'Hledat sloupce…',
+  appNumfmtRangeTooLarge:
+    'Tato oblast je příliš velká pro uložení formátu v jednom kroku. Vyberte méně buněk.',
   appSortRangeTooLarge:
     'Tato oblast je příliš velká na seřazení nebo přesun najednou — vyberte méně buněk.',
   appDialogCancel: 'Zrušit',
@@ -392,6 +406,8 @@ export const cs = {
   appTableTooWide: 'Tabulka může mít nejvýše 1 000 sloupců.',
   appTableNameUsed: 'Název tabulky „{name}“ už byl v této relaci použit.',
   appTableNameInFile: 'Název tabulky "{name}" již používá tabulka v souboru.',
+  appTableOverlapsFile: 'Oblast se překrývá s tabulkou „{name}“ v souboru.',
+  appTableAlreadyInTable: 'Výběr už je v tabulce „{name}“ – styl změňte v Návrhu tabulky.',
   appTableOverlapsSession: 'Oblast se překrývá s tabulkou „{name}“ vytvořenou v této relaci.',
   appTablesNeedFile: 'Nejprve otevřete soubor XLSX — tabulky se zapisují do souboru.',
   appTableSelectRange: 'Nejprve vyberte oblast dat — záhlaví v jejím prvním řádku.',
@@ -745,7 +761,6 @@ export const cs = {
   appLinkPlaceholder: 'https://example.com nebo List1!A1',
   appRemoveLink: 'Odebrat odkaz',
   appNotAvailableYet: 'Zatím není k dispozici',
-  appComingSoon: 'Již brzy',
   appGroupChartLayouts: 'Rozložení grafu',
   appAddChartElement: 'Přidat prvek grafu',
   appAddChartElementTitle: 'Názvy, popisky dat, legenda',
@@ -1162,6 +1177,20 @@ export const cs = {
   appWatchCell: 'Buňka',
   appWatchValue: 'Hodnota',
   appWatchFormula: 'Vzorec',
+  appLinksPanel: 'Externí odkazy',
+  appLinksPanelDetail: 'Zobrazení, aktualizace a přerušení odkazů na jiné sešity',
+  appLinksUpdate: 'Aktualizovat hodnoty',
+  appLinksNone: 'Tento sešit neobsahuje odkazy na jiné sešity.',
+  appLinksUnsaved: 'Než vypíšete externí odkazy, uložte tento sešit.',
+  appLinksSource: 'Zdroj',
+  appLinksStatus: 'Stav',
+  appLinksSheets: 'Listy',
+  appLinksLocate: 'Zobrazit zdrojový soubor',
+  appLinksReachable: 'K dispozici',
+  appLinksBroken: 'Není k dispozici',
+  appLinksBreak: 'Přerušit odkaz',
+  appLinksBreakConfirm: 'Potvrdit přerušení',
+  appLinksChangeSource: 'Změnit zdroj',
   appGroupCalculation: 'Výpočet',
   appCalculationOptions: 'Možnosti výpočtů',
   appCalculationOptionsTitle: 'Automatický nebo ruční přepočet',

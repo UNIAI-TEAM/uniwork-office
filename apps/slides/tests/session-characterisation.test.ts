@@ -13,6 +13,7 @@
  * (LCG) and font metrics (heuristic provider instead of the machine's system fonts). The
  * comment author is the neutral constant ("User", G8-02), so it needs no pin.
  */
+import { rememberUserFiles } from '../../../packages/electron-utils/src/path-grants'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,9 +21,11 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   TINY_PNG,
+  canonical,
   digest,
   drainSideEffects,
   fileDigest,
+  fakeWebContents,
   flushDeferred,
   harness,
   invoke,
@@ -30,10 +33,10 @@ import {
 } from './helpers/slides-ipc-harness'
 
 vi.mock('electron', async () => (await import('./helpers/slides-ipc-harness')).electronModule)
-vi.mock(
-  '@genoffice/electron-utils',
-  async () => (await import('./helpers/slides-ipc-harness')).electronUtilsModule,
-)
+vi.mock('@genoffice/electron-utils', async () => ({
+  ...(await import('./helpers/slides-ipc-harness')).electronUtilsModule,
+  viewHasFile: (await import('../../../packages/electron-utils/src/path-grants')).viewHasFile,
+}))
 // node:crypto and globalThis.crypto share one counter: the session core uses the web API where
 // the Electron main used node:crypto, so the n-th UUID must not depend on which one is asked
 const uuids = vi.hoisted(() => {
@@ -90,6 +93,10 @@ const here = dirname(fileURLToPath(import.meta.url))
 const FIXTURES = join(here, '..', '..', '..', 'packages', 'pptx-engine', 'tests', 'fixtures')
 const SNAPSHOT = join(here, '__snapshots__', 'session-characterisation.trace.json')
 const FIT = 1280
+// Run the ordinary business/blank-deck slice without the independent multilingual fixture.
+const englishOnly = process.env.SLIDES_CHARACTERISATION_ENGLISH_ONLY === '1'
+// Optional diagnosis output: full scene/event values and the actual saved presentations.
+const evidenceDir = process.env.SLIDES_CHARACTERISATION_EVIDENCE_DIR
 
 interface Node {
   type: string
@@ -102,6 +109,7 @@ interface Slide {
 
 let root = ''
 const trace: unknown[] = []
+const details: unknown[] = []
 
 /** Replace the temp root in any string so the trace does not depend on the machine;
  * the remaining separators are normalized so the pin does not depend on the OS. */
@@ -127,6 +135,17 @@ async function step<T = unknown>(wc: number, channel: string, ...args: unknown[]
   const result = await invoke(wc, channel, ...args)
   await flushDeferred()
   const clean = scrub(result)
+  if (evidenceDir) {
+    details.push({
+      step: trace.length,
+      wc,
+      channel,
+      args: scrub(args),
+      result: clean,
+      sent: scrub(harness.sent),
+      platform: scrub(harness.platform),
+    })
+  }
   const effects = drainSideEffects()
   trace.push({
     wc,
@@ -140,6 +159,7 @@ async function step<T = unknown>(wc: number, channel: string, ...args: unknown[]
 
 function saved(name: string, path: string): void {
   trace.push({ saved: name, bytes: fileDigest(new Uint8Array(readFileSync(path))) })
+  if (evidenceDir) copyFileSync(path, join(evidenceDir, `${name.replaceAll(' ', '-')}.pptx`))
 }
 
 /** Ids are re-minted by reparsing edits: look the last shape on a slide up right before use. */
@@ -162,13 +182,15 @@ beforeAll(async () => {
     return seed / 2147483648
   })
   root = mkdtempSync(join(tmpdir(), 'slides-harness-'))
+  if (evidenceDir) mkdirSync(evidenceDir, { recursive: true })
   harness.userData = join(root, 'userData')
   harness.draftsDir = join(root, 'drafts')
   harness.tempDir = join(root, 'temp')
   for (const d of [harness.userData, harness.draftsDir, harness.tempDir, join(root, 'in')])
     mkdirSync(d, { recursive: true })
   copyFileSync(join(FIXTURES, '01_standard_business.pptx'), join(root, 'in', 'business.pptx'))
-  copyFileSync(join(FIXTURES, '05_unicode_cjk_emoji.pptx'), join(root, 'in', 'unicode.pptx'))
+  if (!englishOnly)
+    copyFileSync(join(FIXTURES, '05_unicode_cjk_emoji.pptx'), join(root, 'in', 'unicode.pptx'))
   writeFileSync(join(root, 'in', 'picture.png'), TINY_PNG)
   writeFileSync(join(root, 'in', 'texture.png'), TINY_PNG)
   writeFileSync(
@@ -181,6 +203,18 @@ beforeAll(async () => {
 })
 
 afterAll(() => {
+  if (evidenceDir) {
+    writeFileSync(join(evidenceDir, 'trace.json'), JSON.stringify(trace, null, 1) + '\n')
+    writeFileSync(
+      join(evidenceDir, 'details.json'),
+      JSON.stringify(
+        details,
+        (_key, value) =>
+          value instanceof Uint8Array || value instanceof Map ? canonical(value) : value,
+        2,
+      ) + '\n',
+    )
+  }
   vi.useRealTimers()
   if (root) rmSync(root, { recursive: true, force: true })
 })
@@ -191,6 +225,7 @@ describe('slides session characterisation', () => {
     const A = 1
 
     // ── Open + text family ────────────────────────────────────────────
+    rememberUserFiles(fakeWebContents(A), [business])
     await step(A, 'slides:open-path', business, FIT)
     let slides = await step<Slide[]>(A, 'slides:get-render-slides')
     const title = firstText(slides[0]!).sourceId
@@ -737,6 +772,7 @@ describe('slides session characterisation', () => {
 
     // ── Second window on the same file shares the session ────────────
     const B = 2
+    rememberUserFiles(fakeWebContents(B), [business])
     await step(B, 'slides:open-path', business, FIT)
     await step(A, 'slides:set-hidden', { slideIndex: 0, hidden: false })
     await step(B, 'slides:consume-pending-open', 960)
@@ -772,29 +808,32 @@ describe('slides session characterisation', () => {
     saved('untitled draft', untitled.path)
 
     // ── Unicode deck ─────────────────────────────────────────────────
-    const D = 4
-    const unicode = join(root, 'in', 'unicode.pptx')
-    await step(D, 'slides:open-path', unicode, FIT)
-    const uni = await step<Slide[]>(D, 'slides:get-render-slides')
-    await step(D, 'slides:edit-text', {
-      slideIndex: 0,
-      sourceId: firstText(uni[0]!).sourceId,
-      paragraphs: [{ runs: [{ text: 'Tiếng Việt 中文 العربية 🎉' }] }],
-    })
-    await step(D, 'slides:save')
-    saved('unicode after save', unicode)
-    // A history batch on a short undo stack collapses into one AI rollback point
-    await step(D, 'slides:history-batch-begin')
-    await step(D, 'slides:history-batch-begin')
-    await step(D, 'slides:set-notes', { slideIndex: 0, text: 'batched one' })
-    await step(D, 'slides:history-batch-end')
-    await step(D, 'slides:set-hidden', { slideIndex: 0, hidden: true })
-    const rollback = await step<number>(D, 'slides:history-batch-end')
-    await step(D, 'slides:undo')
-    await step(D, 'slides:redo')
-    await step(D, 'slides:ai-snapshot-restore', rollback)
-    await step(D, 'slides:ai-snapshot-restore', rollback) // already consumed
-    await step(D, 'slides:is-dirty')
+    if (!englishOnly) {
+      const D = 4
+      const unicode = join(root, 'in', 'unicode.pptx')
+      rememberUserFiles(fakeWebContents(D), [unicode])
+      await step(D, 'slides:open-path', unicode, FIT)
+      const uni = await step<Slide[]>(D, 'slides:get-render-slides')
+      await step(D, 'slides:edit-text', {
+        slideIndex: 0,
+        sourceId: firstText(uni[0]!).sourceId,
+        paragraphs: [{ runs: [{ text: 'Tiếng Việt 中文 العربية 🎉' }] }],
+      })
+      await step(D, 'slides:save')
+      saved('unicode after save', unicode)
+      // A history batch on a short undo stack collapses into one AI rollback point
+      await step(D, 'slides:history-batch-begin')
+      await step(D, 'slides:history-batch-begin')
+      await step(D, 'slides:set-notes', { slideIndex: 0, text: 'batched one' })
+      await step(D, 'slides:history-batch-end')
+      await step(D, 'slides:set-hidden', { slideIndex: 0, hidden: true })
+      const rollback = await step<number>(D, 'slides:history-batch-end')
+      await step(D, 'slides:undo')
+      await step(D, 'slides:redo')
+      await step(D, 'slides:ai-snapshot-restore', rollback)
+      await step(D, 'slides:ai-snapshot-restore', rollback) // already consumed
+      await step(D, 'slides:is-dirty')
+    }
 
     // ── Misc queries and no-session answers ──────────────────────────
     await step(9, 'slides:get-render-slides')
@@ -807,6 +846,13 @@ describe('slides session characterisation', () => {
     await step(9, 'slides:set-transition', { slideIndex: 0, kind: 'fade' })
     await step(9, 'slides:save')
 
-    await expect(JSON.stringify(trace, null, 1) + '\n').toMatchFileSnapshot(SNAPSHOT)
+    if (englishOnly) {
+      const expected = JSON.parse(readFileSync(SNAPSHOT, 'utf8')) as Array<Record<string, unknown>>
+      expect(trace).toEqual(
+        expected.filter((entry) => entry.wc !== 4 && entry.saved !== 'unicode after save'),
+      )
+    } else {
+      await expect(JSON.stringify(trace, null, 1) + '\n').toMatchFileSnapshot(SNAPSHOT)
+    }
   })
 })

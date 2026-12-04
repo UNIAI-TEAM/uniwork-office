@@ -100,38 +100,41 @@ describe('genoffice convert ODF import filters', () => {
     expect(await entryText(otpOut, 'ppt/slides/slide1.xml')).toContain('Deck template')
   })
 
-  it('refuses .ods and .ots spreadsheet conversions before reaching the xlsx sidecar', async () => {
-    const dir = tempDir()
-    const sheetContent =
-      `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${ODF_NAMESPACES} office:version="1.2">` +
-      '<office:body><office:spreadsheet><table:table table:name="Probe"><table:table-row>' +
-      '<table:table-cell office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell>' +
-      '</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>'
-    for (const [ext, mime] of [
-      ['ods', 'application/vnd.oasis.opendocument.spreadsheet'],
-      ['ots', 'application/vnd.oasis.opendocument.spreadsheet-template'],
-    ] as const) {
-      const input = join(dir, `grid.${ext}`)
-      await writeFile(
-        input,
-        await buildZip({
-          mimetype: mime,
-          'content.xml': sheetContent,
-        }),
+  it.each(['ods', 'ots'])(
+    'converts a real .%s workbook without changing the source',
+    async (ext) => {
+      const dir = tempDir()
+      const bytes = await readFile(
+        new URL(
+          ext === 'ots'
+            ? '../../../apps/shell/tests/fixtures/odf/native-calc.ots'
+            : '../../../apps/sheets/native/xlsx-engine/tests/fixtures/cross-sheet-references.ods',
+          import.meta.url,
+        ),
       )
-      const out = join(dir, `grid-${ext}.xlsx`)
-      const r = await run(['convert', input, '--to', 'xlsx', '--out', out, '--json'])
-      expect(r.code).toBe(1)
-      expect(existsSync(out)).toBe(false)
-      expect(r.json()).toMatchObject({
-        status: 'error',
-        code: 1,
-        error: 'unsupported',
-      })
-      expect(r.json().message).toContain('OpenDocument spreadsheets')
-      expect(r.json().message).toContain('not available yet')
-    }
-  })
+      const input = join(dir, 'input.' + ext)
+      await writeFile(input, bytes)
+      const out = join(dir, 'grid.xlsx')
+      const wrong = await run([
+        'convert',
+        input,
+        '--to',
+        'xlsx',
+        '--out',
+        input,
+        '--force',
+        '--json',
+      ])
+      expect(wrong.json()).toMatchObject({ status: 'error', error: 'invalid_argument' })
+      const result = await run(['convert', input, '--to', 'xlsx', '--out', out, '--json'])
+      expect(result.code, result.json().message).toBe(0)
+      const zip = await JSZip.loadAsync(await readFile(out))
+      expect(await zip.file('xl/worksheets/sheet1.xml')!.async('string')).toContain(
+        ext === 'ods' ? 'Other!A1*2' : '<sheetData>',
+      )
+      expect(await readFile(input)).toEqual(bytes)
+    },
+  )
 
   it('refuses --out paths whose extension is not the target modern format for odt/ott/odp/otp', async () => {
     const dir = tempDir()

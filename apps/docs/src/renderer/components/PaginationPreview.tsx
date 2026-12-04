@@ -1,3 +1,11 @@
+import {
+  noteAreaPx,
+  noteColumnWidth,
+  noteColumnsClass,
+  noteColumnsStyle,
+  type NoteColumns,
+} from '../note-columns'
+import { commentBalloonLabel } from '../editor/balloon-markers'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   CommentInfo,
@@ -332,6 +340,8 @@ export function PaginationPreview({
   blockMetaOf,
   layout,
   layoutRev,
+  displayHfFields,
+  noteColumnsOf,
   footnotesBeneathText,
   endnoteItems,
   resolveHf,
@@ -376,6 +386,12 @@ export function PaginationPreview({
   layoutRev?: number
   /** Per-page footnote collection (referencing page → entry list), for page-bottom rendering */
   /** w:footnotePr w:pos="beneathText": the note area follows the last body line instead of sitting at the page bottom */
+  displayHfFields?: (
+    value: HeaderFooter | null,
+    page: number,
+    kind: 'header' | 'footer',
+  ) => HeaderFooter | null
+  noteColumnsOf?: (section: SectionSettings) => NoteColumns | null
   footnotesBeneathText?: boolean
   /** Endnote entries (placed together at the document end, take part in slicing, may continue across pages) */
   endnoteItems?: PageNoteItem[]
@@ -584,6 +600,7 @@ export function PaginationPreview({
         delSectBreaks,
         endnoteItems: endnoteItems ?? [],
         endnoteSeparatorPx: noteSeparatorPx('endnote'),
+        ...(noteColumnsOf ? { noteColumns: { of: noteColumnsOf } } : {}),
         hfHeightsOf: (live) => (shadow ? previewHfHeights(live) : pass.hfHeights),
         singleHfPx,
         singleGeom,
@@ -1009,7 +1026,14 @@ export function PaginationPreview({
           update queue on long documents and crashes the renderer */}
       <div className="pv-scroll" aria-hidden="true">
         {slices.map((slice, i) => {
-          const parts = hfFor(i)
+          const rawParts = hfFor(i)
+          const parts = displayHfFields
+            ? {
+                ...rawParts,
+                header: displayHfFields(rawParts.header, i, 'header'),
+                footer: displayHfFields(rawParts.footer, i, 'footer'),
+              }
+            : rawParts
           const s = settingsOf(slice)
           // this page's side margins: a mirrored document swaps them on even pages
           const sideMargins = pageMargins(s, nums[i], mirrorMargins)
@@ -1026,10 +1050,9 @@ export function PaginationPreview({
           const mBottom = effectiveBottomPx(s, footerReservedPx)
           const contentH = pageH - mTop - mBottom
           const notes = pageNotes[i] ?? []
+          const noteCols = notes[0]?.cols ?? null
           const notesH =
-            notes.length > 0
-              ? notes.reduce((sum, n) => sum + n.height, 0) + noteSeparatorPx('footnote')
-              : 0
+            notes.length > 0 ? noteAreaPx(notes, noteCols) + noteSeparatorPx('footnote') : 0
           // page vertical alignment (sectPr w:vAlign): content of non-full pages shifts down as a whole
           const usedH = Math.min(slice.end - slice.start, contentH)
           const vSpare = Math.max(0, contentH - usedH)
@@ -1444,59 +1467,73 @@ export function PaginationPreview({
                       width: pageW - mL - mR,
                       height: notesH,
                       ...separatorVars('footnote'),
+                      ...(noteCols
+                        ? { '--note-col-w': `${noteColumnWidth(pageW - mL - mR, noteCols)}px` }
+                        : {}),
                       ...(noteArea.top === null
                         ? { bottom: twipsToPx(s.marginBottom) }
                         : { top: noteArea.top }),
                     }}
                   >
-                    {notes.map((n) => (
-                      // entries get reserved heights (DOM-measured at these exact styles);
-                      // min-height lets a residual long entry spill into the bottom margin
-                      // instead of overprinting the next entry
-                      <div
-                        key={n.id}
-                        className={['pv-footnote', ...noteRowBox(n).classes].join(' ')}
-                        style={{ minHeight: n.height, ...noteRowBox(n).style }}
-                      >
-                        {!n.noRefMark && <sup>{noteMarkText('footnote', n.no)}</sup>}
-                        {n.richParas
-                          ? n.richParas.map((para, pi) => (
-                              <span key={pi}>
-                                {pi > 0 && <br />}
-                                {para.map((run, ri) => (
-                                  <span
-                                    key={ri}
-                                    className={noteRunClass(run)}
-                                    style={{
-                                      fontWeight: run.bold ? 600 : undefined,
-                                      fontStyle: run.italic ? 'italic' : undefined,
-                                      textDecoration:
-                                        [run.underline && 'underline', run.strike && 'line-through']
-                                          .filter(Boolean)
-                                          .join(' ') || undefined,
-                                      color: run.color ? textColorValue(run.color) : undefined,
-                                      fontSize: run.sizeHalfPoints
-                                        ? `${run.sizeHalfPoints / 2}pt`
-                                        : undefined,
-                                      fontFamily: run.fontAscii
-                                        ? cssFontFamily(run.fontAscii)
-                                        : undefined,
-                                      WebkitTextStroke: run.textOutline
-                                        ? textOutlineCssValue(run.textOutline)
-                                        : undefined,
-                                      textTransform: run.caps === 'all' ? 'uppercase' : undefined,
-                                      fontVariantCaps:
-                                        run.caps === 'small' ? 'small-caps' : undefined,
-                                    }}
-                                  >
-                                    {run.text}
-                                  </span>
-                                ))}
-                              </span>
-                            ))
-                          : n.text}
-                      </div>
-                    ))}
+                    <div
+                      className={noteCols ? noteColumnsClass(noteCols) : undefined}
+                      style={noteCols ? noteColumnsStyle(notes, noteCols) : undefined}
+                    >
+                      {notes.map((n) => (
+                        // entries get reserved heights (DOM-measured at these exact styles);
+                        // min-height lets a residual long entry spill into the bottom margin
+                        // instead of overprinting the next entry
+                        <div
+                          key={n.id}
+                          className={['pv-footnote', ...noteRowBox(n).classes].join(' ')}
+                          style={{
+                            minHeight: noteCols ? undefined : n.height,
+                            ...noteRowBox(n).style,
+                          }}
+                        >
+                          {!n.noRefMark && <sup>{noteMarkText('footnote', n.no)}</sup>}
+                          {n.richParas
+                            ? n.richParas.map((para, pi) => (
+                                <span key={pi}>
+                                  {pi > 0 && <br />}
+                                  {para.map((run, ri) => (
+                                    <span
+                                      key={ri}
+                                      className={noteRunClass(run)}
+                                      style={{
+                                        fontWeight: run.bold ? 600 : undefined,
+                                        fontStyle: run.italic ? 'italic' : undefined,
+                                        textDecoration:
+                                          [
+                                            run.underline && 'underline',
+                                            run.strike && 'line-through',
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' ') || undefined,
+                                        color: run.color ? textColorValue(run.color) : undefined,
+                                        fontSize: run.sizeHalfPoints
+                                          ? `${run.sizeHalfPoints / 2}pt`
+                                          : undefined,
+                                        fontFamily: run.fontAscii
+                                          ? cssFontFamily(run.fontAscii)
+                                          : undefined,
+                                        WebkitTextStroke: run.textOutline
+                                          ? textOutlineCssValue(run.textOutline)
+                                          : undefined,
+                                        textTransform: run.caps === 'all' ? 'uppercase' : undefined,
+                                        fontVariantCaps:
+                                          run.caps === 'small' ? 'small-caps' : undefined,
+                                      }}
+                                    >
+                                      {run.text}
+                                    </span>
+                                  ))}
+                                </span>
+                              ))
+                            : n.text}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
                 {(() => {
@@ -1662,7 +1699,7 @@ export function PaginationPreview({
                       .filter(Boolean)
                       .join('\n')
                     // Word labels by initials + running number: "Commented [KICC1]"
-                    const label = `${t('appPvCommented')} [${root?.initials ?? ''}${sp.no}]: `
+                    const label = commentBalloonLabel(root, sp.no, t('appPvCommented'))
                     orderFloor = Math.max(orderFloor, anchorTop)
                     items.push({
                       key: `c${sp.id}`,

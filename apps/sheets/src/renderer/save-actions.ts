@@ -28,9 +28,16 @@ import {
   toSaveCellImageAdds,
 } from './edit-journal'
 import { cap, isViewOnly, platform } from './capabilities'
-import { activeCsvSheet, handleExportCsv, serializeActiveSheetCsv } from './csv-export'
+import {
+  activeCsvSheet,
+  cellPatternLookup,
+  handleExportCsv,
+  serializeActiveSheetCsv,
+} from './csv-export'
 import type { CellScalar, CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+import type { ExternalLinkOps } from '../shared/desktop-api'
+
 /// The slicerState member of a save request (zod: non-strict object shape).
 type WorkbookSlicerSaveState = NonNullable<WorkbookSaveRequest['slicerState']>
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
@@ -50,7 +57,7 @@ import {
   modelCellValue,
   recalcResultKeepsCache,
 } from './univer-sync'
-import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import type { LazyWorkbookState, PinnedClosureCell, UniverRuntime } from './univer-state'
 
 /** The App refs/state the save flow needs; built fresh per call. */
 export interface SaveContext {
@@ -82,6 +89,10 @@ export interface SaveContext {
    * Timelines are session-only and never ride a save.
    */
   slicerState?: (() => WorkbookSlicerSaveState | null) | undefined
+  /** External-link breaks and source retargets pending this save (the links
+      panel). Consumed with the save that carries them; the caller clears the
+      pending state once the save settles. */
+  externalLinkOps?: () => ExternalLinkOps | null
   /** Saving swaps the session and reinstalls the workbook, which resets the
       view to the first sheet's A1 — stash where the user was so the
       reinstall lands there instead. `viewRow`/`viewColumn` is the viewport's
@@ -324,6 +335,77 @@ export function liveFormulaCacheValues(
   }
   return values
 }
+
+/// Recalculated formula results: the engine's values are on screen but
+/// deliberately kept out of the journal (they must not become literals). A save
+/// sends them separately so it refreshes each formula cell's cached `<v>`,
+/// keeping its `<f>`.
+///
+/// A journaled formula is excluded: the overlay may still hold the previous
+/// formula's result when the user saves immediately after entering a
+/// replacement. A sheet whose run kept any cached value is excluded wholesale:
+/// the engine evaluated an incomplete model there, so a dependent of the gap may
+/// carry a clean wrong value (IFERROR over an unsupported precedent collapses to
+/// its literal); the file's own cached results stay, and fullCalcOnLoad already
+/// asks Excel to recalculate the session's edits on open.
+function formulaValueEntry(
+  state: LazyWorkbookState,
+  sheetId: string,
+  key: string,
+  cell: PinnedClosureCell,
+): RecalculatedFormulaValue | null {
+  // #ERROR! is IronCalc's own failure, never a value Excel would cache.
+  if (cell.v === undefined || cell.v === '#ERROR!') return null
+  if (state.editJournal.cells.get(sheetId)?.get(key)?.formula !== undefined) return null
+  const [row, column] = key.split(':').map(Number)
+  if (row === undefined || column === undefined) return null
+  const value = cell.isError && typeof cell.v === 'string' ? { error: cell.v } : cell.v
+  return { sheetId, row, column, value }
+}
+
+/**
+ * The formula caches a save refreshes from the external-links panel's overlay:
+ * a fresh sidecar computation, kept out of the engine overlay so an incomplete
+ * engine run cannot release it. These are pending work of their own — a save
+ * with nothing else to write still has to write them.
+ */
+function overlayFormulaValues(
+  state: LazyWorkbookState,
+  external: boolean,
+): RecalculatedFormulaValue[] {
+  const values: RecalculatedFormulaValue[] = []
+  const overlay = external ? state.recalc?.externalOverlay : state.recalc?.overlay
+  for (const [sheetId, cells] of overlay ?? []) {
+    if (
+      isSheetRemoved(state.editJournal, sheetId) ||
+      (!external && state.recalc?.incompleteRuns?.has(sheetId))
+    )
+      continue
+    for (const [key, cell] of cells) {
+      const entry = formulaValueEntry(state, sheetId, key, cell)
+      if (entry !== null) values.push(entry)
+    }
+  }
+  return values
+}
+
+export function saveFormulaCaches(
+  state: LazyWorkbookState,
+  live: RecalculatedFormulaValue[],
+  journaled: RecalculatedFormulaValue[],
+) {
+  const external = overlayFormulaValues(state, true)
+  return {
+    values: dedupeFormulaValues([
+      ...overlayFormulaValues(state, false),
+      ...live,
+      ...external,
+      ...journaled,
+    ]),
+    pendingExternal: external.length,
+  }
+}
+
 /** What a save actually did — the MCP bridge needs the outcome, fire-and-forget callers ignore it. */
 export interface SaveOutcome {
   ok: boolean
@@ -331,6 +413,13 @@ export interface SaveOutcome {
   path?: string
   /** the main-process refusal, verbatim, when the save request itself failed */
   error?: string
+  /**
+   * `'no-edits'`: nothing was pending, so no save request was made. Callers
+   * that only need the disk to match the grid (the external-links panel's
+   * pre-Update save) treat this as a no-op success; every other caller keeps
+   * treating it as a failed save.
+   */
+  reason?: 'no-edits'
 }
 
 /** UniWork seam: a quiet save is AutoSave (timer, blur, AI-run); anything else is the user's Save. */
@@ -484,26 +573,9 @@ export async function handleSave(
             ? {}
             : { fonts: state.editJournal.theme.fonts }),
         }
-  // Recalculated formula results: the engine's values are on screen but
-  // deliberately kept out of the journal (they must not become literals). Send them
-  // separately so the save refreshes each formula cell's cached <v>, keeping its <f>.
-  // A journaled formula is excluded: the overlay may still hold the previous
-  // formula's result when the user saves immediately after entering a replacement.
-  const overlayValues = [...(state.recalc?.overlay ?? [])].flatMap(([sheetId, cells]) =>
-    isSheetRemoved(state.editJournal, sheetId)
-      ? []
-      : [...cells].flatMap(([key, cell]) => {
-          // #ERROR! is IronCalc's own failure, never a value Excel would cache.
-          if (cell.v === undefined || cell.v === '#ERROR!') return []
-          if (state.editJournal.cells.get(sheetId)?.get(key)?.formula !== undefined) return []
-          const [row, column] = key.split(':').map(Number)
-          if (row === undefined || column === undefined) return []
-          const value = cell.isError && typeof cell.v === 'string' ? { error: cell.v } : cell.v
-          return [{ sheetId, row, column, value }]
-        }),
-  )
   // Journaled formulas an MCP batch saw settle (see formula-values.ts) were left
-  // out above because the overlay could be stale; their values are read live here.
+  // out of the overlay above because it could be stale; their values are read
+  // live here.
   const journaledValues = ctx.readCells ? verifiedFormulaValues(ctx.readCells) : []
   // The session's remaining formula cells, also read live at save time: a
   // formula typed into the grid reaches the journal without a value (the
@@ -512,12 +584,11 @@ export async function handleSave(
   // overlay only covers the sidecar's streamed-mode windows, never the
   // engine-backed full-load path (genoffice#2466).
   const refreshedValues = ctx.readCells ? liveFormulaCacheValues(state, ctx.readCells) : []
-  // freshest last: the overlay's sidecar windows < this save's live reads
-  const formulaValues = dedupeFormulaValues([
-    ...overlayValues,
-    ...refreshedValues,
-    ...journaledValues,
-  ])
+  const { values: formulaValues, pendingExternal } = saveFormulaCaches(
+    state,
+    refreshedValues,
+    journaledValues,
+  )
   // Withheld cells travel in a package part of their own, so they ride with
   // this save rather than in the journal. Copied into the request's own shape
   // so the renderer never hands main a readonly view of its state.
@@ -529,6 +600,9 @@ export async function handleSave(
   // Slicer panels only ride the save when the session changed something
   // slicer-related (create/edit/delete); null keeps every file part raw.
   const slicerState = ctx.slicerState?.() ?? null
+  // External-link breaks/retargets are one-shot: the panel sets them, this
+  // save carries them, and the caller clears them once it settles.
+  const externalLinkOps = ctx.externalLinkOps?.() ?? null
   // The gateway fails closed when these additions ride with structural or
   // sheet changes (their coordinates entangle). Instead of bouncing the
   // user, hold them back and save in two sequential phases: structure
@@ -597,7 +671,17 @@ export async function handleSave(
     // A save with nothing else pending but newly withheld cells or a slicer
     // change is still a save: skipping it would drop the change.
     (redactionStates?.length ?? 0) +
-    (slicerState === null ? 0 : 1)
+    (slicerState === null ? 0 : 1) +
+    // A link break/retarget is a file change on its own: the journal can be
+    // clean (every referencing cell carries an error cache, so the literal
+    // journal skips it) or only defined names may reference the link. Without
+    // this the panel's ops would answer "No edits to save" and never reach
+    // the file.
+    (externalLinkOps === null ? 0 : 1) +
+    // External-link values the panel applied are pending work too: without
+    // this the post-Update save would be skipped as "no edits to save" and the
+    // file would keep the old cached <v>s.
+    pendingExternal
   // A restored crash-recovery session carries its changes in the workbook
   // bytes themselves, not the journal: a plain Save with nothing pending must
   // still write back to the original file (and clear the recovery copy).
@@ -612,8 +696,10 @@ export async function handleSave(
   const inPlaceFlush = mode === 'save' && !quiet && inPlace && state.file.unsavedNew === true
   const forceWrite = mode === 'save' && !quiet && (uniworkForcesWrite(state.file) || inPlaceFlush)
   if (total === 0 && mode !== 'save-as' && !restoreWriteBack && !firstSaveAs && !forceWrite) {
-    if (mode !== 'recovery') ctx.setMessage(t('appNoEditsToSave'))
-    return { ok: false }
+    // A quiet save is background work (autosave, the links panel's pre-Update
+    // save): nothing to write is a no-op there, not a status message.
+    if (mode !== 'recovery' && !quiet) ctx.setMessage(t('appNoEditsToSave'))
+    return { ok: false, reason: 'no-edits' }
   }
   // CSV session: Save keeps the CSV identity — Excel's "keep this format?"
   // question once per file, then the active sheet rides the save request as
@@ -642,7 +728,16 @@ export async function handleSave(
       return { ok: false }
     }
     const active = activeCsvSheet(ctx.univerRef.current)
-    const serialized = active === null ? null : serializeActiveSheetCsv(active.sheet, state)
+    const runtime = ctx.univerRef.current
+    const serialized =
+      active === null || runtime === null
+        ? null
+        : serializeActiveSheetCsv(
+            active.sheet,
+            state,
+            false,
+            cellPatternLookup(runtime, active.sheet.getSheetId(), state.file.date1904 === true),
+          )
     if (serialized === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
       return { ok: false }
@@ -720,6 +815,7 @@ export async function handleSave(
     protectedRangeStates,
     redactionStates,
     slicerState,
+    externalLinkOps,
   }
   if (mode === 'recovery') {
     // Best-effort; a failure only means this tick's copy is skipped — but an
@@ -781,6 +877,7 @@ export async function handleSave(
       redactionStates,
       // Held slicers ride phase two (heldSlicerState carries them there).
       slicerState: hasShifts ? null : slicerState,
+      externalLinkOps,
     })
     if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
     if (result.canceled) {
@@ -866,6 +963,8 @@ export async function handleSave(
         // performed. Sending them again would rewrite the part under the names
         // this session loaded — the pre-rename ones — and orphan it.
         redactionStates: null,
+        // link ops rode with the first phase; a second phase carries none
+        externalLinkOps: null,
       })
       if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
       if (second.canceled) {

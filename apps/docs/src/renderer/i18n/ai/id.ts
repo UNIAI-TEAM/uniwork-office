@@ -156,6 +156,7 @@ export const id = {
   aiPartialBody: '{blocks} blok diterima sebelum penulisan terhenti. Simpan bagian ini atau buang?',
   aiPartialAdopt: 'Simpan',
   aiPartialDiscard: 'Buang',
+  aiSumProtectedBlocked: 'Tidak diterapkan: dokumen terkunci di luar bagian yang boleh diedit',
   aiSumInsertedBlocks: '{count} blok disisipkan',
   aiSumCreateDocument: 'Buat dokumen baru',
   aiSumCreatedDocument: '{name} dibuat',
@@ -221,6 +222,9 @@ export const id = {
   aiMindMapReset: 'Setel ulang tampilan',
   aiMindMapExpand: 'Bentangkan cabang',
   aiMindMapCollapse: 'Lipat cabang',
+  aiMindMapToggleLayout: 'Ganti tata letak',
+  aiMindMapLayoutTopDown: 'Beralih ke tata letak atas ke bawah',
+  aiMindMapLayoutLeftRight: 'Beralih ke tata letak kiri ke kanan',
   aiMindMapExportSvg: 'Ekspor SVG',
   aiMindMapInsert: 'Sisipkan ke dokumen',
 } satisfies Record<keyof typeof zh, string>

@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const vi = {
+  appRefreshQuery: 'Làm mới truy vấn',
+  appQueryRefreshing: 'Đang làm mới {name}…',
+  appQueryRefreshed: 'Đã làm mới {name} ({rows} hàng)',
+  appQueryRefreshedClipped:
+    'Đã làm mới {name} ({rows} hàng). Phần vượt phạm vi: {droppedRows} hàng, {droppedColumns} cột.',
+  appQueryRefreshFailed: 'Không thể làm mới {name}',
+  appQueriesConnections: 'Truy vấn & Kết nối',
+  appQueriesConnectionsTitle: 'Liệt kê các truy vấn và kết nối dữ liệu của sổ làm việc',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Ẩn phần đã chọn khỏi AI',
   redactDialogDesc:
@@ -300,6 +308,9 @@ export const vi = {
   appSavedTwoPhase: 'Đã lưu.',
   appSaveSecondFailed:
     'Cấu trúc đã được lưu, nhưng giai đoạn thứ hai (PivotTable/bảng/tên đã xác định) thất bại: {reason}',
+  appLargeFilterApplying: 'Đang áp dụng bộ lọc trên tệp…',
+  appLargeFilterSelectValues:
+    'Bỏ chọn tất cả, rồi chọn các giá trị muốn giữ. Bạn có thể tìm trong toàn bộ cột.',
   appReadyInitial: 'Sẵn sàng cho lệnh AI cục bộ, xác định.',
   appAiThinking: 'AI đang suy nghĩ…',
   appAiDone: 'AI đã hoàn thành',
@@ -331,6 +342,8 @@ export const vi = {
     'Sổ làm việc này quá lớn để tải toàn bộ vào bộ nhớ; sắp xếp và lọc không khả dụng cho tệp này.',
   appSortValueModeFormulas:
     'Vùng này chứa công thức không được tính trực tiếp trong sổ làm việc lớn này — sắp xếp hoặc di chuyển sẽ lưu chúng thành giá trị thuần. Hãy chọn vùng không có công thức.',
+  appDropdownSearch: 'Tìm cột…',
+  appNumfmtRangeTooLarge: 'Vùng định dạng quá lớn để lưu trong một lần; hãy chọn ít ô hơn.',
   appSortRangeTooLarge:
     'Vùng này quá lớn để sắp xếp hoặc di chuyển trong một lần — hãy chọn ít ô hơn.',
   appDialogCancel: 'Hủy',
@@ -384,6 +397,8 @@ export const vi = {
   appTableTooWide: 'Một bảng có thể mở rộng tối đa 1.000 cột.',
   appTableNameUsed: 'Tên bảng "{name}" đã được sử dụng trong phiên này.',
   appTableNameInFile: 'Tên bảng "{name}" đã được một bảng trong tệp sử dụng.',
+  appTableOverlapsFile: 'Vùng chọn chồng lên bảng "{name}" trong tệp.',
+  appTableAlreadyInTable: 'Vùng chọn đã nằm trong bảng "{name}". Chọn kiểu trong Thiết kế bảng để thay đổi.',
   appTableOverlapsSession: 'Vùng chọn chồng chéo với bảng "{name}" được tạo trong phiên này.',
   appTablesNeedFile: 'Trước tiên hãy mở tệp XLSX — các bảng sẽ được ghi vào tệp.',
   appTableSelectRange: 'Trước tiên hãy chọn vùng dữ liệu — hàng đầu tiên là tiêu đề.',
@@ -734,7 +749,6 @@ export const vi = {
   appLinkPlaceholder: 'https://example.com hoặc Sheet1!A1',
   appRemoveLink: 'Xóa liên kết',
   appNotAvailableYet: 'Chưa khả dụng',
-  appComingSoon: 'Sắp ra mắt',
   appGroupChartLayouts: 'Bố cục biểu đồ',
   appAddChartElement: 'Thêm thành phần biểu đồ',
   appAddChartElementTitle: 'Tiêu đề, nhãn dữ liệu, chú giải',
@@ -1150,6 +1164,20 @@ export const vi = {
   appWatchCell: 'Ô',
   appWatchValue: 'Giá trị',
   appWatchFormula: 'Công thức',
+  appLinksPanel: 'Liên kết ngoài',
+  appLinksPanelDetail: 'Liệt kê, cập nhật và ngắt liên kết đến sổ làm việc khác',
+  appLinksUpdate: 'Cập nhật giá trị',
+  appLinksNone: 'Sổ làm việc này không có liên kết đến sổ làm việc khác.',
+  appLinksUnsaved: 'Hãy lưu sổ làm việc này trước khi liệt kê các liên kết ngoài của nó.',
+  appLinksSource: 'Nguồn',
+  appLinksStatus: 'Trạng thái',
+  appLinksSheets: 'Trang tính',
+  appLinksLocate: 'Mở vị trí tệp nguồn',
+  appLinksReachable: 'Khả dụng',
+  appLinksBroken: 'Không khả dụng',
+  appLinksBreak: 'Ngắt liên kết',
+  appLinksBreakConfirm: 'Xác nhận ngắt',
+  appLinksChangeSource: 'Thay đổi nguồn',
   appGroupCalculation: 'Tính toán',
   appCalculationOptions: 'Tùy chọn tính toán',
   appCalculationOptionsTitle: 'Tính toán lại tự động hoặc thủ công',

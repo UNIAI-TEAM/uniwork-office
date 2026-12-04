@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const he = {
+  dlgQueriesTitle: 'שאילתות וחיבורים',
+  dlgQueriesEmpty: 'בחוברת עבודה זו אין שאילתות או חיבורי נתונים.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'שאילתת אינטרנט',
+  dlgQueriesKindText: 'ייבוא טקסט/CSV',
+  dlgQueriesKindDatabase: 'חיבור למסד נתונים',
+  dlgQueriesKindOther: 'חיבור נתונים',
+  dlgQueriesLoaded: '{rows} שורות ← {target}',
+  dlgQueriesConnectionOnly: 'חיבור בלבד',
+  dlgQueriesNote:
+    'רענון שאילתות עדיין אינו נתמך. הן נשמרות בקובץ, כך ש-Excel עדיין יכול לרענן אותן; השורות המוצגות הן התוצאות שנשמרו לאחרונה.',
+  dlgQueriesGoHint: 'לחצו כדי לבחור את השורות שנטענו',
+  dlgQueriesError: 'לא ניתן לקרוא את החיבורים של חוברת העבודה: {error}',
   dlgAllowEditRangesTitle: 'אפשר עריכת טווחים',
   dlgAllowEditRangesHint:
     'טווחים אלה נשארים ניתנים לעריכה כשהגיליון מוגן. נכתבים בעת השמירה. טווח שכבר מוגן בסיסמה אינו ניתן לשינוי או הסרה כאן.',
@@ -413,6 +426,10 @@ export const he = {
   dlgFnArgsPickRange: 'בחר טווח בגיליון',
   dlgFnArgsExpand: 'הרחב את תיבת הדו-שיח',
   dlgFnArgsPickHint: 'לחץ על תא או גרור טווח בגיליון כדי למלא את הארגומנט הפעיל.',
+  dlgFnArgsLinked: 'חוברות עבודה מקושרות',
+  dlgFnArgsPick: 'בחר טווח',
+  dlgFnArgsPicking: 'לחץ על טווח בחוברת ההיא…',
+  dlgFnArgsInsert: 'הוסף',
   dlgFnCatAll: 'הכול',
   dlgFnCatMath: 'מתמטיקה',
   dlgFnCatStatistical: 'סטטיסטיקה',

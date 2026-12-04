@@ -1,5 +1,18 @@
 /** dialogs strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
+  dlgQueriesTitle: '查询和连接',
+  dlgQueriesEmpty: '此工作簿没有查询或数据连接。',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Web 查询',
+  dlgQueriesKindText: '文本/CSV 导入',
+  dlgQueriesKindDatabase: '数据库连接',
+  dlgQueriesKindOther: '数据连接',
+  dlgQueriesLoaded: '{rows} 行 → {target}',
+  dlgQueriesConnectionOnly: '仅连接',
+  dlgQueriesNote:
+    '暂不支持刷新查询。查询保存在文件中，Excel 仍可刷新；这里显示的是上次保存的结果。',
+  dlgQueriesGoHint: '单击以选中加载的行',
+  dlgQueriesError: '无法读取工作簿的连接：{error}',
   dlgAllowEditRangesTitle: '允许编辑区域',
   dlgAllowEditRangesHint:
     '工作表受保护时这些区域仍可编辑。保存时写入。已带密码的区域无法在此修改或删除。',
@@ -406,6 +419,10 @@ export const zh = {
   dlgFnArgsPickRange: '在工作表中选择区域',
   dlgFnArgsExpand: '展开对话框',
   dlgFnArgsPickHint: '在工作表中单击单元格或拖选区域，填入当前参数。',
+  dlgFnArgsLinked: '关联的工作簿',
+  dlgFnArgsPick: '选范围',
+  dlgFnArgsPicking: '到那个工作簿的窗口里点选范围…',
+  dlgFnArgsInsert: '插入',
   dlgFnCatAll: '全部',
   dlgFnCatMath: '数学',
   dlgFnCatStatistical: '统计',

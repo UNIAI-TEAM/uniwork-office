@@ -198,7 +198,12 @@ function safeBase(name: string): string {
 }
 
 /** every pdfApi member the renderer may call; a new preload method is a type error here */
-export type PdfWebApi = { [K in Exclude<keyof PdfApi, 'capabilities'>]-?: NonNullable<PdfApi[K]> }
+// Installed skills are a desktop catalog capability; the web bridge intentionally has no methods for it.
+export type PdfWebApi = {
+  [
+    K in Exclude<keyof PdfApi, 'capabilities' | 'skillsList' | 'skillText' | 'openSkillsSettings'>
+  ]-?: NonNullable<PdfApi[K]>
+}
 
 // ---------------------------------------------------------------- factory
 

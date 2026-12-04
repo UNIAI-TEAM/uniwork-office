@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const en = {
+  appRefreshQuery: 'Refresh query',
+  appQueryRefreshing: 'Refreshing {name}…',
+  appQueryRefreshed: '{name} refreshed ({rows} rows)',
+  appQueryRefreshedClipped:
+    '{name} refreshed ({rows} rows). Outside the range: rows {droppedRows}, columns {droppedColumns}.',
+  appQueryRefreshFailed: 'Could not refresh {name}',
+  appQueriesConnections: 'Queries & Connections',
+  appQueriesConnectionsTitle: "List the workbook's queries and data connections",
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Hide the selection from AI',
   redactDialogDesc:
@@ -295,6 +303,9 @@ export const en = {
   appSavedTwoPhase: 'Saved.',
   appSaveSecondFailed:
     'The structure is saved, but the second phase (PivotTables/tables/defined names) failed: {reason}',
+  appLargeFilterApplying: 'Applying the filter on the file…',
+  appLargeFilterSelectValues:
+    'Clear Select All, then check the values to keep. Search covers the entire column.',
   appReadyInitial: 'Ready for a local, deterministic AI command.',
   appAiThinking: 'AI is thinking…',
   appAiDone: 'AI finished',
@@ -327,6 +338,9 @@ export const en = {
     'This workbook is too large to load fully into memory; sorting and filtering are unavailable for this file.',
   appSortValueModeFormulas:
     'This range contains formulas that are not live in this large workbook — sorting or moving it would save them as plain values. Pick a range without formulas.',
+  appDropdownSearch: 'Search columns…',
+  appNumfmtRangeTooLarge:
+    'This formatting range is too large to save in one step; select fewer cells.',
   appSortRangeTooLarge: 'This range is too large to sort or move in one step — select fewer cells.',
   appDialogCancel: 'Cancel',
   appPivotSheetNoMove: 'This sheet contains a PivotTable — moving ranges is not supported yet.',
@@ -379,6 +393,9 @@ export const en = {
   appTableTooWide: 'A table can span at most 1,000 columns.',
   appTableNameUsed: 'Table name "{name}" was already used this session.',
   appTableNameInFile: 'Table name "{name}" is already used by a table in the file.',
+  appTableOverlapsFile: 'The range overlaps table "{name}" in the file.',
+  appTableAlreadyInTable:
+    'The selection is already in table "{name}" — pick a style from Table Design to change it.',
   appTableOverlapsSession: 'The range overlaps table "{name}" created this session.',
   appTablesNeedFile: 'Open an XLSX file first — tables are written into the file.',
   appTableSelectRange: 'Select the data range first — headers in its first row.',
@@ -722,7 +739,6 @@ export const en = {
   appLinkPlaceholder: 'https://example.com or Sheet1!A1',
   appRemoveLink: 'Remove Link',
   appNotAvailableYet: 'Not available yet',
-  appComingSoon: 'Coming soon',
   appGroupChartLayouts: 'Chart layouts',
   appAddChartElement: 'Add Chart Element',
   appAddChartElementTitle: 'Titles, data labels, legend',
@@ -1138,6 +1154,20 @@ export const en = {
   appWatchCell: 'Cell',
   appWatchValue: 'Value',
   appWatchFormula: 'Formula',
+  appLinksPanel: 'External Links',
+  appLinksPanelDetail: 'List, update and break links to other workbooks',
+  appLinksUpdate: 'Update Values',
+  appLinksNone: 'This workbook has no links to other workbooks.',
+  appLinksUnsaved: 'Save this workbook before listing its external links.',
+  appLinksSource: 'Source',
+  appLinksStatus: 'Status',
+  appLinksSheets: 'Sheets',
+  appLinksLocate: 'Locate source file',
+  appLinksReachable: 'Available',
+  appLinksBroken: 'Unavailable',
+  appLinksBreak: 'Break Link',
+  appLinksBreakConfirm: 'Confirm break',
+  appLinksChangeSource: 'Change Source',
   appGroupCalculation: 'Calculation',
   appCalculationOptions: 'Calculation Options',
   appCalculationOptionsTitle: 'Automatic or manual recalculation',

@@ -1,4 +1,5 @@
 import type { AgentSkill, ExecutedToolCall } from './skill'
+import { addTokenUsage } from './types'
 import type {
   AgentImage,
   AgentMessage,
@@ -46,7 +47,7 @@ export interface AgentLoopEvents<TSnapshot> {
   onNotice?(notice: AgentStreamNotice): void
   /** the transport restarts this turn (a Retry-After wait ended): drop what the UI drew for it; fires on every reset, onText('') only follows when text had streamed */
   onTurnReset?(): void
-  /** tokens the provider billed for the turn that just streamed (per model call; compaction summary turns are not reported) */
+  /** tokens reported for each model call, including a completed compaction summary request */
   onUsage?(usage: AgentTokenUsage): void
   /** a run starts: fires once per run(), before the first captureSnapshot / model request */
   onRunStart?(runId: string): void
@@ -88,14 +89,16 @@ export interface AgentLoopOptions<TSnapshot = unknown> {
   events?: AgentLoopEvents<TSnapshot>
   /** hard cap on model round-trips per run (default DEFAULT_MAX_TURNS) */
   maxTurns?: number
-  /** history cap in messages, trimmed at user-turn boundaries (default 40) */
+  /** history cap in messages, trimmed at user-turn boundaries (default 200; the byte budget remains the primary bound) */
   maxHistory?: number
   /** Context compaction; false disables it (enabled by default with default thresholds) */
   compaction?: CompactionOptions | false
   /** capture rollback state; invoked right before tools run (see snapshotBefore) */
   captureSnapshot?(): TSnapshot
-  /** wrap instruction + skill context into the user message text */
+  /** wrap instruction + skill context into user text; also called with CONTEXT_OMITTED_NOTE when folding an old snapshot */
   formatUserMessage?(instruction: string, context: string): string
+  /** Clock seam for the context cache window (ms); defaults to Date.now. */
+  now?(): number
   /** appended to the system prompt each turn (e.g. reply-language directive following the UI language) */
   systemSuffix?(): string
 }
@@ -111,6 +114,9 @@ const COMPACT_KEEP_RECENT_BYTES = 96 * 1024
 /** Pre-truncation of each tool output in the summary request (the compaction request itself must not blow up on huge outputs) */
 const SUMMARIZE_TOOL_OUTPUT_MAX = 2_000
 const SUMMARIZE_TIMEOUT_MS = 30_000
+/** Preserve a reusable prompt prefix during nearby runs; fold old snapshots after idle. */
+const CACHE_WARM_MS = 5 * 60 * 1000
+const STALE_CONTEXT_MAX_BYTES = 48 * 1024
 /** When over budget mid-run, keep the last N tool messages verbatim and truncate earlier outputs to this length */
 const STALE_TOOL_KEEP_RECENT = 2
 const STALE_TOOL_OUTPUT_MAX = 1_000
@@ -354,6 +360,19 @@ export function coerceArgumentFields(
  */
 const MAX_IDENTICAL_TURNS = 3
 const MAX_ALL_ERROR_TURNS = 8
+/** Repeated reads can change their wording or result order without adding information. */
+const REDUNDANT_READ_NUDGE_TURNS = 4
+const MAX_REDUNDANT_READ_TURNS = 12
+const REPEATED_INPUT_FREE_CALLS = 2
+const REDUNDANT_READ_NOTE =
+  '[System] Recent tool calls re-read material already read, or returned the same result as an earlier call, without making progress. ' +
+  'Stop gathering: continue the task with what you already have, or tell the user what is missing.'
+
+function hashString(s: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+  return `${s.length}:${h >>> 0}`
+}
 
 /**
  * Backoff schedule for in-place same-turn retries on empty-stream errors.
@@ -452,6 +471,10 @@ const SUMMARIZE_SYSTEM =
 const COMPACT_SUMMARY_PREFIX = '[Summary of earlier conversation'
 const COMPACT_SUMMARY_HEADER = '[Summary of earlier conversation (auto-compacted)]'
 const COMPACT_SUMMARY_ACK = 'Understood, continuing from the progress so far.'
+export const CONTEXT_OMITTED_NOTE =
+  '[Document context attached to this earlier request omitted; the latest request carries the current state]'
+export const CONTEXT_SUPERSEDES_NOTE =
+  '[Current state. It supersedes the context attached to earlier requests in this conversation]'
 
 /** Approximate UTF-8 byte count (ASCII 1 byte, CJK etc. 3; surrogate pairs count as 6 — slight overestimate is harmless) */
 function utf8Size(s: string): number {
@@ -523,6 +546,11 @@ export class AgentLoop<TSnapshot = unknown> {
   /** signature (text + tool calls) of the previous turn, for the identical-turn guard */
   private lastTurnSig = ''
   private identicalTurns = 0
+  /** Non-mutating calls since the last edit; hashes avoid retaining another copy of each output. */
+  private readOutputs = new Map<string, string>()
+  private readInputCounts = new Map<string, number>()
+  private readOutputSigs = new Set<string>()
+  private redundantReadTurns = 0
   private allErrorTurns = 0
   private turnStopReason: string | null = null
   private turnText = ''
@@ -535,6 +563,9 @@ export class AgentLoop<TSnapshot = unknown> {
   private verifyRetryUsed = false
   /** user message of the in-flight run; a failed run rolls it (and everything after) back out of history */
   private runUserMsg: AgentMessage | null = null
+  /** Only snapshots this loop attached are rewritten; ordinary/restored user text is not guessed at. */
+  private staleContexts: Array<{ msg: AgentMessage; instruction: string; bytes: number }> = []
+  private lastRequestAt = 0
   /** usage the provider reported for the turn now streaming (null until it reports) */
   private turnUsage: AgentTokenUsage | null = null
   /** usage summed across the turns of the in-flight run (null when nothing reported) */
@@ -635,10 +666,18 @@ export class AgentLoop<TSnapshot = unknown> {
     this.lastTurnSig = ''
     this.identicalTurns = 0
     this.allErrorTurns = 0
+    this.readOutputs.clear()
+    this.readInputCounts.clear()
+    this.readOutputSigs.clear()
+    this.redundantReadTurns = 0
+    this.turnUsage = null
+    this.runUsage = null
     this.executedCalls = []
     this.verifyRetryUsed = false
     this.abortController = new AbortController()
+    const generation = this.generation
     this.openRun()
+    if (generation !== this.generation || !this.running) return
     // buildContext and formatUserMessage are consumer-supplied and run before any
     // turn exists, so a throw here would escape run() with `running` still true:
     // the guard at the top then drops every later message silently, cancel()
@@ -647,24 +686,65 @@ export class AgentLoop<TSnapshot = unknown> {
     // mid-transition is enough to wedge the panel. The user message was never
     // pushed, so the rollback in failRun() is a no-op and only the report matters.
     try {
-      const context = this.options.skill.buildContext?.() ?? ''
-      const format =
-        this.options.formatUserMessage ??
-        ((instr: string, ctx: string) => (ctx ? `${instr}\n\n${ctx}` : instr))
+      const fresh = this.options.skill.buildContext?.() ?? ''
+      this.foldStaleContexts(!fresh)
+      const context =
+        fresh && this.staleContexts.length > 0 ? `${CONTEXT_SUPERSEDES_NOTE}\n${fresh}` : fresh
       const userMsg: AgentMessage = {
         role: 'user',
-        text: format(instruction, context),
+        text: this.formatUser(instruction, context),
         ...(images?.length ? { images } : {}),
         ...(context ? { instruction } : {}),
       }
-      void this.beginRun(userMsg)
+      if (generation !== this.generation || !this.running) return
+      void this.beginRun(userMsg, utf8Size(context))
     } catch (err) {
+      if (generation !== this.generation) return
       this.failRun(err instanceof Error ? err.message : String(err))
     }
   }
 
+  private formatUser(instruction: string, context: string): string {
+    const format =
+      this.options.formatUserMessage ??
+      ((instr: string, ctx: string) => (ctx ? `${instr}\n\n${ctx}` : instr))
+    return format(instruction, context)
+  }
+
+  private clock(): number {
+    return this.options.now?.() ?? Date.now()
+  }
+
+  /** Fold stale snapshots only when needed, retaining the user's words and images. */
+  private foldStaleContexts(force: boolean): void {
+    const stale = this.staleContexts.filter(({ msg }) => this.history.includes(msg))
+    this.staleContexts = stale
+    if (stale.length === 0) return
+    const cold = this.clock() - this.lastRequestAt >= CACHE_WARM_MS
+    const bulky =
+      stale.reduce((bytes, context) => bytes + context.bytes, 0) > STALE_CONTEXT_MAX_BYTES
+    const overBudget =
+      this.compactionEnabled() && historySize(this.history) > this.compactBudget().maxBytes
+    if (!force && !cold && !bulky && !overBudget) return
+    // Format all replacements first: a throwing consumer must not partially erase history.
+    const generation = this.generation
+    const replacements = new Map<AgentMessage, AgentMessage>()
+    for (const { msg, instruction } of stale) {
+      if (msg.role !== 'user') continue
+      replacements.set(msg, {
+        ...msg,
+        text: sanitizeAgentPayload(
+          this.formatUser(sanitizeAgentPayload(instruction), CONTEXT_OMITTED_NOTE),
+        ),
+      })
+    }
+    if (generation !== this.generation) return
+    this.history = this.history.map((msg) => replacements.get(msg) ?? msg)
+    this.staleContexts = []
+  }
+
   /** Compact (if needed), push the user message, then start the turn. Compaction failure doesn't block the run. */
-  private async beginRun(userMsg: AgentMessage): Promise<void> {
+  private async beginRun(userMsg: AgentMessage, contextBytes: number): Promise<void> {
     const generation = this.generation
     try {
       await this.maybeCompact()
@@ -691,8 +771,14 @@ export class AgentLoop<TSnapshot = unknown> {
       userMsg = { ...userMsg, text: sanitizeAgentPayload(userMsg.text) }
     }
     this.runUserMsg = userMsg
+    if (contextBytes > 0 && userMsg.role === 'user' && userMsg.instruction !== undefined) {
+      this.staleContexts.push({
+        msg: userMsg,
+        instruction: userMsg.instruction,
+        bytes: contextBytes,
+      })
+    }
     this.history.push(userMsg)
-    this.runUsage = null
     this.startTurn()
   }
 
@@ -753,10 +839,26 @@ export class AgentLoop<TSnapshot = unknown> {
     const dropped = this.history.slice(0, cut)
     const opt = this.options.compaction === false ? undefined : this.options.compaction
     let summary: string | null = null
-    if (!opt?.disableLlmSummary) summary = await this.summarizeViaLlm(dropped)
+    let summaryUsage: AgentTokenUsage | null = null
+    if (!opt?.disableLlmSummary) {
+      ;({ text: summary, usage: summaryUsage } = await this.summarizeViaLlm(dropped))
+    }
     // A reset may have cleared history or started a new conversation while
     // the summary was pending. Discard its result before touching that history.
-    if (generation !== this.generation) return
+    if (generation !== this.generation || this.cancelled) return
+    if (summaryUsage) {
+      this.runUsage = addTokenUsage(this.runUsage, summaryUsage)
+      try {
+        this.options.events?.onUsage?.(summaryUsage)
+      } catch (err) {
+        if (generation === this.generation) {
+          this.failRun(err instanceof Error ? err.message : String(err))
+        }
+        return
+      }
+    }
+    // A usage consumer may reset or stop the run; do not rewrite its new history.
+    if (generation !== this.generation || this.cancelled) return
     if (!summary) summary = mechanicalDigest(dropped)
     this.history = [
       { role: 'user', text: `${COMPACT_SUMMARY_HEADER}\n${summary}` },
@@ -765,8 +867,10 @@ export class AgentLoop<TSnapshot = unknown> {
     ]
   }
 
-  /** Hand the folded conversation to the model for a summary; returns null on failure/timeout (falls back to the mechanical digest). */
-  private summarizeViaLlm(dropped: readonly AgentMessage[]): Promise<string | null> {
+  /** Summary failures use the digest; reported billing remains visible unless the run was abandoned. */
+  private summarizeViaLlm(
+    dropped: readonly AgentMessage[],
+  ): Promise<{ text: string | null; usage: AgentTokenUsage | null }> {
     // Slim down the summary request itself: pre-truncate tool outputs, strip images
     const slim: AgentMessage[] = dropped.map((m) => {
       if (m.role === 'tool') {
@@ -783,13 +887,14 @@ export class AgentLoop<TSnapshot = unknown> {
     })
     return new Promise((resolve) => {
       let text = ''
+      let usage: AgentTokenUsage | null = null
       let settled = false
       let handle: AgentStreamHandle | null = null
       const finish = (v: string | null) => {
         if (settled) return
         settled = true
         clearTimeout(timer)
-        resolve(v)
+        resolve({ text: v, usage })
       }
       const timer = setTimeout(() => {
         finish(null)
@@ -814,6 +919,14 @@ export class AgentLoop<TSnapshot = unknown> {
             },
             onToolCall: () => {
               /* the summary turn gets no tools */
+            },
+            onUsage: (value) => {
+              if (!settled && !this.cancelled) usage = value
+            },
+            onTurnReset: () => {
+              if (settled) return
+              text = ''
+              usage = null
             },
             onDone: () => finish(text.trim() || null),
             onError: () => finish(null),
@@ -855,6 +968,7 @@ export class AgentLoop<TSnapshot = unknown> {
   cancel(): void {
     if (!this.running) return
     this.cancelled = true
+    this.turnUsage = null
     // abort lets long tools mid-execution (internal LLM loops etc.) stop promptly
     this.abortController?.abort()
     // Waiting out a retry backoff: finalize here. A run that already committed
@@ -893,6 +1007,8 @@ export class AgentLoop<TSnapshot = unknown> {
     this.cancelled = false
     this.history = []
     this.runUserMsg = null
+    this.staleContexts = []
+    this.lastRequestAt = 0
     // no onDone/onError follows a reset, but an editor history group must not stay open
     this.closeRun('aborted')
   }
@@ -910,6 +1026,8 @@ export class AgentLoop<TSnapshot = unknown> {
 
   /** Close the open run (no-op when none is open) so every onRunStart gets exactly one onRunEnd. */
   private closeRun(outcome: AgentRunEnd['outcome']): void {
+    // An abandoned turn must never be folded into the next run's usage.
+    this.turnUsage = null
     const runId = this.runId
     if (runId === null) return
     this.runId = null
@@ -983,18 +1101,13 @@ export class AgentLoop<TSnapshot = unknown> {
    * so a later fold (the next turn's start or the run's onDone) cannot double it. */
   private mergeRunUsage(): void {
     if (!this.turnUsage) return
-    const usage: AgentTokenUsage = { ...(this.runUsage ?? {}) }
-    if (this.turnUsage.inputTokens !== undefined)
-      usage.inputTokens = (usage.inputTokens ?? 0) + this.turnUsage.inputTokens
-    if (this.turnUsage.outputTokens !== undefined)
-      usage.outputTokens = (usage.outputTokens ?? 0) + this.turnUsage.outputTokens
-    this.runUsage = usage
+    this.runUsage = addTokenUsage(this.runUsage, this.turnUsage)
     this.turnUsage = null
   }
 
-  /** Runs at run boundaries only (restore / before a new user message): a long run's tail is all assistant/tool messages, and cutting mid-run would empty the request. */
+  /** Boundary-only backstop; byte compaction owns the context budget so normal tool history is not prematurely cut off. */
   private trimHistory(): void {
-    const max = this.options.maxHistory ?? 40
+    const max = this.options.maxHistory ?? 200
     if (this.history.length <= max) return
     // cut only at a user message so tool_use/tool_result pairs stay intact
     let i = this.history.length - max
@@ -1017,6 +1130,7 @@ export class AgentLoop<TSnapshot = unknown> {
     // Some transports emit an extra onDone after cancel — this turn may finalize only once
     let settled = false
     try {
+      this.lastRequestAt = this.clock()
       this.handle = this.options.transport.stream(
         {
           system:
@@ -1079,6 +1193,7 @@ export class AgentLoop<TSnapshot = unknown> {
             this.turnReasoning = ''
             this.toolCalls = []
             this.turnStopReason = null
+            this.turnUsage = null
             try {
               this.options.events?.onTurnReset?.()
             } catch (err) {
@@ -1093,7 +1208,7 @@ export class AgentLoop<TSnapshot = unknown> {
             }
           },
           onUsage: (usage) => {
-            if (generation !== this.generation || settled) return
+            if (generation !== this.generation || settled || this.cancelled) return
             this.turnUsage = usage
             try {
               this.options.events?.onUsage?.(usage)
@@ -1110,6 +1225,7 @@ export class AgentLoop<TSnapshot = unknown> {
           onError: (error, errorKey) => {
             if (generation !== this.generation || settled) return
             settled = true
+            this.turnUsage = null
             // The no-partial-output guard keeps the empty-stream retry idempotent (an
             // empty stream never emits deltas, but a mislabeled error must not replay
             // a turn whose text/tool calls the UI already saw). A dropped tool-argument
@@ -1200,15 +1316,17 @@ export class AgentLoop<TSnapshot = unknown> {
       this.running = false
       this.runUserMsg = null
       this.mergeRunUsage()
-      this.closeRun(this.cancelled ? 'aborted' : 'done')
-      events?.onDone?.({
+      // onRunEnd can synchronously start another run; snapshot this run's result first.
+      const result: AgentRunResult = {
         text: this.turnText,
         cancelled: this.cancelled,
         turnLimit: this.finalizing,
         // set only when true so exact-shape consumers/tests stay unaffected
         ...(this.turnStopReason === 'max_tokens' && !this.cancelled ? { truncated: true } : {}),
         ...(this.runUsage ? { usage: this.runUsage } : {}),
-      })
+      }
+      this.closeRun(this.cancelled ? 'aborted' : 'done')
+      events?.onDone?.(result)
       return
     }
 
@@ -1233,6 +1351,7 @@ export class AgentLoop<TSnapshot = unknown> {
     const generation = this.generation
     const results: AgentToolResult[] = []
     let turnMutated = false
+    let redundantRead = false
     // unusable-input streak is counted per turn: a batch of empty calls in one
     // turn is one failed attempt, and any executed call in the turn resets it
     let unusableInTurn = false
@@ -1320,6 +1439,21 @@ export class AgentLoop<TSnapshot = unknown> {
       if (execution.mutated) {
         this.mutationSeen = true
         turnMutated = true
+      } else {
+        const inSig = `${call.name}\0${JSON.stringify(call.input)}`
+        const outHash = hashString(execution.output)
+        const outSig = `${call.name}\0${outHash}`
+        const seen = this.readInputCounts.get(inSig) ?? 0
+        // A second call may poll for progress; repeated calls with shuffled results must stop too.
+        if (
+          this.readOutputs.get(inSig) === outHash ||
+          this.readOutputSigs.has(outSig) ||
+          seen >= REPEATED_INPUT_FREE_CALLS
+        )
+          redundantRead = true
+        this.readInputCounts.set(inSig, seen + 1)
+        this.readOutputs.set(inSig, outHash)
+        this.readOutputSigs.add(outSig)
       }
       results.push({
         id: call.id,
@@ -1332,6 +1466,19 @@ export class AgentLoop<TSnapshot = unknown> {
         execution,
         snapshotBefore: firstMutation ? snapshot : undefined,
       })
+    }
+    if (turnMutated) {
+      this.readOutputs.clear()
+      this.readInputCounts.clear()
+      this.readOutputSigs.clear()
+      this.redundantReadTurns = 0
+    } else if (redundantRead) {
+      if (++this.redundantReadTurns === REDUNDANT_READ_NUDGE_TURNS) {
+        const last = results[results.length - 1]!
+        last.output = `${last.output}\n\n${REDUNDANT_READ_NOTE}`
+      }
+    } else {
+      this.redundantReadTurns = 0
     }
     this.history.push({ role: 'tool', results })
     if (executedInTurn) this.inputParseFails = 0
@@ -1367,6 +1514,16 @@ export class AgentLoop<TSnapshot = unknown> {
       this.closeRun('error')
       events?.onError?.(
         `Every tool call failed for ${MAX_ALL_ERROR_TURNS} turns in a row; the run was stopped. Please send the request again`,
+      )
+      return
+    }
+
+    if (this.redundantReadTurns >= MAX_REDUNDANT_READ_TURNS) {
+      this.running = false
+      this.rollbackFailedRun()
+      this.closeRun('error')
+      events?.onError?.(
+        `The model kept re-reading the same material or getting the same result for ${MAX_REDUNDANT_READ_TURNS} turns without making progress; the run was stopped. Please send the request again`,
       )
       return
     }

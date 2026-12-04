@@ -180,11 +180,16 @@ function closure(seed) {
   return { resolved: [...seen].filter(([, v]) => v !== null), missing }
 }
 
-function noticeText(dir) {
+function noticeText(dir, name) {
+  const extra =
+    name === '@rhwp/core'
+      ? readFileSync(join(ROOT, 'tools/notices/rhwp-core.txt'), 'utf8').trim()
+      : ''
   for (const f of ['NOTICE', 'NOTICE.txt', 'NOTICE.md']) {
-    if (existsSync(join(dir, f))) return readFileSync(join(dir, f), 'utf8').trim()
+    if (existsSync(join(dir, f)))
+      return [readFileSync(join(dir, f), 'utf8').trim(), extra].filter(Boolean).join('\n\n')
   }
-  return null
+  return extra || null
 }
 
 function spdxOf(name, pkg) {
@@ -260,7 +265,7 @@ for (const [name, { dir, pkg }] of resolved) {
     const repo = repoOf(pkg)
     out += `Licensed under ${spdxOf(name, pkg)}.${repo ? `\n${repo}` : ''}\n`
   }
-  const notice = noticeText(dir)
+  const notice = noticeText(dir, name)
   if (notice) out += `\nNOTICE:\n${notice}\n`
 }
 
@@ -338,6 +343,16 @@ const FONTS = [
     'Noto Naskh Arabic / Noto Sans Arabic (subset)',
     'SIL OFL 1.1',
     '© The Noto Project Authors. This bundle ships a subset of the original fonts;\nglyphs and metrics are unmodified.',
+  ],
+  [
+    'Monaspace Neon (variable)',
+    'SIL OFL 1.1',
+    'Copyright (c) 2023, GitHub https://github.com/githubnext/monaspace, with Reserved Font Name\n"Monaspace" (subfamilies Argon/Neon/Xenon/Radon/Krypton). The bundle ships the upstream\nvariable TTF (glyf outlines, wght 200-800) unmodified under its own name, so the Reserved\nFont Name clause does not apply.',
+  ],
+  [
+    'IBM Plex Mono',
+    'SIL OFL 1.1',
+    'Copyright 2017 IBM Corp., with Reserved Font Name "Plex". The bundle ships the upstream\nRegular and Bold static TTFs unmodified under their own name, so the Reserved Font Name\nclause does not apply.',
   ],
   [
     'GenOffice Gothic KR (NanumGothic derivative)',

@@ -1,21 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
+import { XlsxSidecarClient } from '../../../sheets/src/main/xlsx-sidecar-client'
 import { forgetConvertedDocument, registerConvertedDocument } from '@genoffice/electron-utils'
 import {
   isOdfFormat,
   LegacyConvertError,
-  legacyFormatForPath,
+  localImportFormatForPath,
   preflightOdfBytes,
   readLegacyInput,
   suggestedOoxmlPathForLegacy,
   type ConvertLegacyResult,
   type LegacyConvertErrorCode,
   type LegacySourceFormat,
+  type LocalImportFormat,
+  type OdfSourceFormat,
   type LegacyTargetFormat,
   LEGACY_TARGET_FOR_SOURCE as LEGACY_TARGET,
 } from './legacy-converter'
@@ -51,8 +54,6 @@ export interface ConvertedDocument {
   readonly suggestSaveAs: string
 }
 
-export type OdfFallbackSourceFormat = 'odt' | 'ott' | 'odp' | 'otp'
-
 export interface OdfDroppedItem {
   readonly what: string
   readonly count: number
@@ -63,6 +64,11 @@ export interface OdfFallbackCallOptions {
 }
 
 export interface OdfFallbackEngine {
+  convertOdsToXlsx?(bytes: Uint8Array, signal: AbortSignal): Promise<Uint8Array>
+  convertHwpToDocx?(
+    bytes: Uint8Array,
+    options?: OdfFallbackCallOptions,
+  ): Promise<{ docx: Uint8Array; dropped: OdfDroppedItem[] }>
   convertOdtToDocx(
     bytes: Uint8Array,
     options?: OdfFallbackCallOptions,
@@ -177,6 +183,7 @@ export function createWorkerOdfFallbackEngine(
 
       try {
         worker = new Worker(workerPath, {
+          workerData: { resourcesPath: process.resourcesPath },
           resourceLimits: { maxOldGenerationSizeMb },
         })
       } catch (err) {
@@ -265,30 +272,71 @@ export function createWorkerOdfFallbackEngine(
   }
 
   return {
+    async convertHwpToDocx(bytes, callOptions) {
+      const res = await runJob('hwp', bytes, callOptions)
+      if (res.kind !== 'hwp')
+        throw new LegacyConvertError('failed', 'Unexpected Hancom worker response')
+      return { docx: res.bytes, dropped: res.dropped }
+    },
     async convertOdtToDocx(bytes, callOptions) {
       const res = await runJob('odt', bytes, callOptions)
+      if (res.kind !== 'odt')
+        throw new LegacyConvertError('failed', 'Unexpected text import response')
       return {
         docx: res.bytes,
-        blocks: res.kind === 'odt' ? res.blocks : 0,
+        blocks: res.blocks,
         dropped: res.dropped,
       }
     },
     async convertOdpToPptx(bytes, callOptions) {
       const res = await runJob('odp', bytes, callOptions)
+      if (res.kind !== 'odp')
+        throw new LegacyConvertError('failed', 'Unexpected presentation import response')
       return {
         pptx: res.bytes,
-        slides: res.kind === 'odp' ? res.slides : 0,
+        slides: res.slides,
         dropped: res.dropped,
       }
     },
   }
 }
 
-export function isOdfFallbackFormat(source: LegacySourceFormat): source is OdfFallbackSourceFormat {
-  return source === 'odt' || source === 'ott' || source === 'odp' || source === 'otp'
+// Conversion gets its own sidecar: canceling an import must not stop an open workbook.
+export async function convertOdsWithSidecar(
+  binary: string,
+  bytes: Uint8Array,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  if (!existsSync(binary))
+    throw new LegacyConvertError('converter_missing', 'spreadsheet importer is missing')
+  signal.throwIfAborted()
+  const dir = await mkdtemp(join(tmpdir(), 'uniwork-ods-'))
+  const client = new XlsxSidecarClient(binary)
+  const timeout = AbortSignal.timeout(DEFAULT_ODF_FALLBACK_TIMEOUT_MS)
+  const stop = AbortSignal.any([signal, timeout])
+  const abort = () => client.stop()
+  stop.addEventListener('abort', abort, { once: true })
+  try {
+    const path = join(dir, 'source.ods')
+    const targetPath = join(dir, 'copy.xlsx')
+    await writeFile(path, bytes, { mode: 0o600 })
+    stop.throwIfAborted()
+    await client.convertWorkbook({ path, targetPath })
+    return await readFile(targetPath)
+  } catch (err) {
+    if (signal.aborted) throw new LegacyConvertError('cancelled', 'cancelled')
+    if (timeout.aborted) throw new LegacyConvertError('timeout', 'spreadsheet import timed out')
+    throw new LegacyConvertError('unsupported', err instanceof Error ? err.message : String(err))
+  } finally {
+    stop.removeEventListener('abort', abort)
+    client.stop()
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
 }
 
 export interface LegacyOpenDeps {
+  /** Optional local import confirmation; false cancels before any conversion or staging. */
+  confirmImport?(path: string, source: LocalImportFormat, signal: AbortSignal): Promise<boolean>
   convert(
     path: string,
     options: { signal: AbortSignal; sourceFormat: LegacySourceFormat },
@@ -329,7 +377,11 @@ const ERROR_COPY: Readonly<Partial<Record<LegacyConvertErrorCode, LegacyOpenStri
 /** the progress-box detail line: OpenDocument files say "OpenDocument file", legacy binaries say "older Office file" */
 export function legacyProgressDetailKey(fileName: string): LegacyOpenStringKey {
   const ext = extname(fileName).slice(1).toLowerCase()
-  return isOdfFormat(ext) ? 'legacyOdfDetail' : 'legacyConvertingDetail'
+  return ext === 'hwp' || ext === 'hwpx'
+    ? 'legacyHwpDetail'
+    : isOdfFormat(ext)
+      ? 'legacyOdfDetail'
+      : 'legacyConvertingDetail'
 }
 
 /** the user-facing text of a conversion failure (unmapped codes read as a plain failure) */
@@ -395,7 +447,7 @@ export function formatOdfFallbackNotice(
   return t('legacyOdfDropped', { name: fileName, items: parts.join(sep) })
 }
 
-function mapOdfFallbackError(err: unknown, source: OdfFallbackSourceFormat): LegacyConvertError {
+function mapOdfFallbackError(err: unknown, source: OdfSourceFormat): LegacyConvertError {
   if (err instanceof LegacyConvertError) return err
   const code = typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined
   if (code === 'unreadable' || code === 'not-a-text-document' || code === 'not-a-presentation') {
@@ -451,7 +503,9 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
   async function stageAndOpenConverted(opts: {
     filePath: string
     fileName: string
-    result: ConvertLegacyResult
+    result:
+      | ConvertLegacyResult
+      | Pick<ConvertLegacyResult, 'bytes' | 'targetFormat' | 'suggestedSaveAsPath'>
     signal: AbortSignal
     endProgress: () => void | Promise<void>
     afterOpenNotice?: string
@@ -515,7 +569,7 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
   async function runOdfFallback(
     filePath: string,
     fileName: string,
-    source: OdfFallbackSourceFormat,
+    source: OdfSourceFormat,
     signal: AbortSignal,
     endProgress: () => void | Promise<void>,
   ): Promise<void> {
@@ -554,6 +608,12 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
         bytes = converted.docx
         targetFormat = 'docx'
         dropped = converted.dropped
+      } else if (source === 'ods' || source === 'ots') {
+        if (!engine.convertOdsToXlsx)
+          throw new LegacyConvertError('converter_missing', 'spreadsheet importer is missing')
+        bytes = await engine.convertOdsToXlsx(inputBytes, signal)
+        targetFormat = 'xlsx'
+        dropped = []
       } else {
         const converted = await engine.convertOdpToPptx(inputBytes, { signal })
         bytes = converted.pptx
@@ -580,17 +640,44 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
     })
   }
 
-  async function runConversion(filePath: string, source: LegacySourceFormat): Promise<void> {
+  async function runConversion(filePath: string, source: LocalImportFormat): Promise<void> {
     const fileName = basename(filePath)
     const controller = new AbortController()
     controllers.add(controller)
-    const rawEndProgress = deps.beginProgress(fileName, () => controller.abort())
+    let rawEndProgress: (() => void | Promise<void>) | undefined
     let progressEnded: Promise<void> | null = null
     const endProgress = (): Promise<void> => {
-      progressEnded ??= Promise.resolve(rawEndProgress())
+      progressEnded ??= Promise.resolve(rawEndProgress?.())
       return progressEnded
     }
     try {
+      if (deps.confirmImport && !(await deps.confirmImport(filePath, source, controller.signal)))
+        return
+      throwIfStopped(controller.signal)
+      rawEndProgress = deps.beginProgress(fileName, () => controller.abort())
+      if (source === 'hwp' || source === 'hwpx') {
+        const convert = deps.odfFallback?.convertHwpToDocx
+        if (!convert)
+          throw new LegacyConvertError('converter_missing', 'Hancom converter unavailable')
+        const input = await readLegacyInput(filePath, source)
+        throwIfStopped(controller.signal)
+        const result = await convert(input, { signal: controller.signal })
+        await stageAndOpenConverted({
+          filePath,
+          fileName,
+          result: {
+            bytes: result.docx,
+            targetFormat: 'docx',
+            suggestedSaveAsPath: resolve(filePath).replace(/\.[^.]+$/, '.docx'),
+          },
+          signal: controller.signal,
+          endProgress,
+          ...(result.dropped.some((d) => d.count > 0)
+            ? { afterOpenNotice: deps.t('legacyHwpDetail', {}) }
+            : {}),
+        })
+        return
+      }
       const result = await deps.convert(filePath, {
         signal: controller.signal,
         sourceFormat: source,
@@ -608,7 +695,7 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
         !(controller.signal.aborted || disposed) &&
         err instanceof LegacyConvertError &&
         err.code === 'converter_missing' &&
-        isOdfFallbackFormat(source) &&
+        isOdfFormat(source) &&
         deps.odfFallback
       ) {
         try {
@@ -647,7 +734,7 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
   return {
     /** true = accepted (the conversion runs in the background and opens the tab when done) */
     open(filePath: string): boolean {
-      const source = legacyFormatForPath(filePath)
+      const source = localImportFormatForPath(filePath)
       if (!source) return false
       if (disposed) return true
       const existing = byOriginal(filePath)

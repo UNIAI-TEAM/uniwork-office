@@ -1,4 +1,5 @@
 import type { AiPanelPrefs } from '@genoffice/ui'
+import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import type { ProjectApi } from '@genoffice/project-store'
@@ -97,6 +98,8 @@ import type {
   ExportImagesOp,
   SavePictureOp,
   ExportPdfOp,
+  VideoFileWrite,
+  VideoFileOpen,
   PrintSlidesOp,
   PrinterInfo,
   PrinterOption,
@@ -123,6 +126,12 @@ const api: SlidesApi = {
     const listener = (_event: IpcRendererEvent, theme: UiTheme) => handler(theme)
     ipcRenderer.on('app:theme-changed', listener)
     return () => ipcRenderer.removeListener('app:theme-changed', listener)
+  },
+  getMeasurementUnit: () => ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.get),
+  onMeasurementUnitChanged: (handler) => {
+    const listener = (_event: IpcRendererEvent, state: unknown) => handler(state)
+    ipcRenderer.on(MEASUREMENT_UNIT_CHANNELS.changed, listener)
+    return () => ipcRenderer.removeListener(MEASUREMENT_UNIT_CHANNELS.changed, listener)
   },
   getAutoSaveDefault: () => ipcRenderer.invoke('app:get-auto-save-default'),
   onAutoSaveDefaultChanged: (handler) => {
@@ -201,6 +210,8 @@ const api: SlidesApi = {
   setSlideSize: (op: SetSlideSizeOp) => ipcRenderer.invoke('slides:set-slide-size', op),
   getSlideSize: () => ipcRenderer.invoke('slides:get-slide-size'),
   editTransform: (op: EditTransformOp) => ipcRenderer.invoke('slides:edit-transform', op),
+  cancelTransformPreview: (op: { slideIndex: number }) =>
+    ipcRenderer.invoke('slides:cancel-transform-preview', op),
   editTransformMulti: (op: EditTransformMultiOp) =>
     ipcRenderer.invoke('slides:edit-transform-multi', op),
   editConnectorEndpoints: (op: EditConnectorEndpointsOp) =>
@@ -257,6 +268,7 @@ const api: SlidesApi = {
   masterEditText: (op: MasterEditTextOp) => ipcRenderer.invoke('slides:master-edit-text', op),
   masterEditTransform: (op: MasterEditTransformOp) =>
     ipcRenderer.invoke('slides:master-edit-transform', op),
+  masterCancelTransformPreview: () => ipcRenderer.invoke('slides:master-cancel-transform-preview'),
   masterEditFill: (op: MasterEditFillOp) => ipcRenderer.invoke('slides:master-edit-fill', op),
   masterEditStroke: (op: MasterEditStrokeOp) => ipcRenderer.invoke('slides:master-edit-stroke', op),
   masterDeleteElement: (op: MasterDeleteElementOp) =>
@@ -365,6 +377,14 @@ const api: SlidesApi = {
   exportImages: (op: ExportImagesOp) => ipcRenderer.invoke('slides:export-images', op),
   pickExportPdfPath: (defaultName: string) =>
     ipcRenderer.invoke('slides:pick-export-pdf-path', defaultName),
+  pickExportVideoPath: (defaultName: string) =>
+    ipcRenderer.invoke('slides:pick-export-video-path', defaultName),
+  videoFileOpen: (options: VideoFileOpen) => ipcRenderer.invoke('slides:video-file-open', options),
+  videoFileWrite: (op: VideoFileWrite) => ipcRenderer.invoke('slides:video-file-write', op),
+  videoAudioWrite: (op: VideoFileWrite) => ipcRenderer.invoke('slides:video-audio-write', op),
+  getVideoExportSupport: () => ipcRenderer.invoke('slides:video-export-support'),
+  videoFileClose: (id: number, discard: boolean) =>
+    ipcRenderer.invoke('slides:video-file-close', id, discard),
   savePicture: (op: SavePictureOp) => ipcRenderer.invoke('slides:save-picture', op),
   exportPdf: (op: ExportPdfOp) => ipcRenderer.invoke('slides:export-pdf', op),
   printSlides: (op: PrintSlidesOp) => ipcRenderer.invoke('slides:print', op),
@@ -468,6 +488,9 @@ const api: SlidesApi = {
     ipcRenderer.on('ai:settings-changed', listener)
     return () => ipcRenderer.removeListener('ai:settings-changed', listener)
   },
+  skillsList: () => ipcRenderer.invoke('ai:skills-list'),
+  skillText: (name: string) => ipcRenderer.invoke('ai:skill-text', name),
+  openSkillsSettings: () => ipcRenderer.invoke('ai:open-skills-settings'),
   openAiModelSettings: () => ipcRenderer.invoke('ai:open-model-settings'),
   aiStream: (request: AiStreamRequest) => ipcRenderer.invoke('ai:stream', request),
   aiStreamCancel: (requestId: string) => ipcRenderer.invoke('ai:stream-cancel', requestId),

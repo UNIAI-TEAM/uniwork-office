@@ -1,4 +1,6 @@
 export interface OpenFileResult {
+  /** A template creates a pathless document; the source must never become its save target. */
+  template?: boolean
   path: string
   name: string
   /** one-shot URL serving the docx bytes (fetch it exactly once) */
@@ -19,12 +21,25 @@ export interface OpenFileResult {
 /** Password-protected (ECMA-376 encrypted) docx: the renderer prompts for the
  *  open password and retries via openDocxDecrypt. */
 export interface OpenFileNeedsPassword {
+  template?: boolean
   needsPassword: true
   path: string
   name: string
 }
 
 export type OpenDocxResult = OpenFileResult | OpenFileNeedsPassword | null
+
+export interface TemplateEntry {
+  name: string
+  thumbnail?: string
+}
+
+export interface TemplatePreviewRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 /** result of an openDocxDecrypt attempt; wrong-password keeps the prompt open */
 export type DecryptOpenResult =
@@ -209,6 +224,7 @@ export type MenuCommand =
   | 'save-as'
   | 'undo'
   | 'redo'
+  | 'paste-match-style'
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-100'
@@ -426,8 +442,8 @@ export interface DesktopCapabilities {
  * MCP bridge: an editor command pushed from the shell main process into a docs
  * tab so an external agent drives the *visible* editor instead of writing a file
  * behind it. `insert_content` / `replace_blocks` / `apply_ops` / `insert_picture` /
- * `read_document` reuse the built-in agent's tool executors; `save_document` writes
- * the live document to an explicit path.
+ * `read_document` / `read_blocks` reuse the built-in agent's tool executors;
+ * `save_document` writes the live document to an explicit path.
  */
 export type McpEditorCommand =
   | 'insert_content'
@@ -435,6 +451,7 @@ export type McpEditorCommand =
   | 'apply_ops'
   | 'insert_picture'
   | 'read_document'
+  | 'read_blocks'
   | 'save_document'
 
 export interface McpCommandMessage {
@@ -523,6 +540,14 @@ export interface DesktopApi {
   getDocumentTheme(): Promise<DocTheme>
   /** document page theme switched from the shell home page */
   onDocumentThemeChanged(handler: (theme: DocTheme) => void): () => void
+  /** app-wide measurement unit (Settings ▸ General); the raw shell answer, validated by units.ts */
+  getMeasurementUnit?(): Promise<unknown>
+  /** pick the app-wide unit (null = follow the system region) */
+  setMeasurementUnit?(
+    unit: import('@genoffice/ui/measurement').MeasurementUnit | null,
+    onlyIfUnset?: boolean,
+  ): Promise<unknown>
+  onMeasurementUnitChanged?(handler: (state: unknown) => void): () => void
   /** shell-wide AutoSave default (see useAutoSavePref) */
   getAutoSaveDefault(): Promise<AutoSaveDefault>
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
@@ -541,6 +566,36 @@ export interface DesktopApi {
   onZoteroRequest(handler: (request: ZoteroRendererRequest) => void): () => void
   respondToZotero(response: ZoteroRendererResponse): void
   openDocx(): Promise<OpenDocxResult>
+  pickWordImport?(kind: 'combine' | 'theme'): Promise<{
+    name: string
+    data?: ArrayBuffer
+    xml?: string | null
+    resources?: import('@genoffice/docx-engine').ThemeResource[]
+    error?: string
+  } | null>
+  listThemes?(): Promise<Array<{ name: string }>>
+  loadTheme?(name: string): Promise<{
+    name: string
+    xml?: string
+    resources?: import('@genoffice/docx-engine').ThemeResource[]
+    error?: string
+  } | null>
+  saveTheme?(
+    name: string,
+    xml: string,
+    sourcePath: string | null,
+    resources?: import('@genoffice/docx-engine').ThemeResource[],
+  ): Promise<{ ok: boolean; path?: string; error?: string }>
+  listTemplates?(): Promise<TemplateEntry[]>
+  openTemplate?(name?: string): Promise<OpenDocxResult>
+  openTemplateDecrypt?(password: string): Promise<DecryptOpenResult>
+  saveTemplate?(
+    defaultName: string,
+    data: ArrayBuffer,
+    sourcePath?: string | null,
+    preview?: TemplatePreviewRect | null,
+    printedPreview?: ArrayBuffer | null,
+  ): Promise<{ ok: boolean; path?: string; error?: string }>
   openDocxPath(path: string): Promise<OpenDocxResult>
   confirmDocumentReplace(): Promise<boolean>
   /** decrypt-and-open a password-protected docx (path from a needsPassword result) */
@@ -694,6 +749,10 @@ export interface DesktopApi {
   onAiSettingsChanged(handler: () => void): () => void
   /** shell only: switch to Home and open Settings › Account, UniWork AI sign-in (rejects in standalone) */
   openAiModelSettings(): Promise<void>
+  /** Desktop shell only: guarded catalog of explicitly installed skills. */
+  skillsList?(): Promise<{ name: string; description: string; relevant: boolean }[]>
+  skillText?(name: string): Promise<string>
+  openSkillsSettings?(): Promise<void>
   /** print the current window; ok=false without error = canceled.
    *  scale: print scale inverting the preview's print zoom (print-zoom.ts).
    *  job: printer/copies/duplex from the in-app dialog; a named printer ('' = OS
@@ -843,6 +902,12 @@ export interface DesktopApi {
   openSourcePath(path: string): Promise<void>
   /** all open docs tabs, for View → Switch Tab */
   listDocsTabs(): Promise<DocsTabInfo[]>
+  arrangeAllWindows?(): Promise<void>
+  /** detached Docs windows return to the tab strip */
+  gatherWindows?(): Promise<void>
+  /** how many Docs windows stand outside the tab strip, now and whenever it changes */
+  detachedWindowCount?(): Promise<number>
+  onDetachedWindowsChanged?(handler: (count: number) => void): () => void
   focusDocsTab(id: string): Promise<void>
   /** subscribe to AI stream chunks; returns unsubscribe */
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void

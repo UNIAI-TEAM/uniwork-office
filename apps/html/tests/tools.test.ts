@@ -190,7 +190,11 @@ describe('generation flow tools', () => {
     const r = await core.executeTool(
       call('ask_clarification', {
         questions: [
-          { id: 'aud', label: 'Audience?', options: ['board', 'team', 'customers'] },
+          {
+            id: 'aud',
+            label: 'Audience?',
+            options: [{ label: ' board ' }, { text: 'team' }, { id: 1 }, 'customers'],
+          },
           { label: 'no id', options: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] },
           { id: 'empty', label: 'no options', options: [] },
         ],
@@ -200,6 +204,7 @@ describe('generation flow tools', () => {
     expect(r.output).toContain('Audience: board')
     const qs = seen as Array<{ id: string; options: string[] }>
     expect(qs).toHaveLength(2)
+    expect(qs[0]!.options).toEqual(['board', 'team', 'customers'])
     expect(qs[1]!.id).toBe('q2')
     expect(qs[1]!.options).toHaveLength(5)
     doc.access.askClarification = async () => ({ answers: '', cancelled: true })

@@ -347,6 +347,9 @@ export function MasterView({ initialItems, onClose }: Props) {
               }
               onEditText={(sourceId, caret) => setEditing({ sourceId, caret })}
               onTransform={onTransform}
+              onTransformCancel={() => {
+                void window.slidesApi.masterCancelTransformPreview().then(applyCurrent)
+              }}
               onEditTableCell={() => {}}
               onTableColResize={() => {}}
               onContextMenu={(sourceId, x, y) => {

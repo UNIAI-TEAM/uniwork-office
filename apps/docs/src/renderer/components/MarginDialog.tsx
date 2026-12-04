@@ -36,6 +36,7 @@ export function MarginDialog({
   pageWidth,
   pageHeight,
   onApply,
+  onDefault,
   onClose,
 }: {
   margins: PageMargins
@@ -44,6 +45,7 @@ export function MarginDialog({
   pageWidth: number
   pageHeight: number
   onApply: (next: PageMargins, mirror: boolean) => void
+  onDefault?: (next: PageMargins, mirror: boolean) => void
   onClose: () => void
 }) {
   const { t } = useI18n()
@@ -111,6 +113,15 @@ export function MarginDialog({
         </div>
         {tooLarge && <div className="modal-error">{t('ribbonMarginTooLarge')}</div>}
         <div className="modal-actions">
+          {onDefault && (
+            <button
+              className="btn-ghost"
+              disabled={tooLarge}
+              onClick={() => onDefault(next, mirror)}
+            >
+              {t('ribbonDocDefault')}
+            </button>
+          )}
           <button className="btn-ghost" onClick={onClose}>
             {t('appCancel')}
           </button>

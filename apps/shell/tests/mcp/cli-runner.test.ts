@@ -34,6 +34,17 @@ describe('createCliRunner output cap', () => {
     expect(cliErrorMessage(outcome)).toContain('genoffice failed')
   }, 60_000)
 
+  it('returns the CLI error when the child exits before reading the submitted record', async () => {
+    const runner = createCliRunner({
+      executable: process.execPath,
+      entry: script(
+        `console.log(JSON.stringify({ status: 'error', command: 'merge', code: 2, message: 'file unavailable' })); process.exitCode = 2`,
+      ),
+    })
+    const outcome = await runner.run(['merge'], { input: 'x'.repeat(4 * 1024 * 1024) })
+    expect(cliErrorMessage(outcome)).toBe('file unavailable')
+  })
+
   it('passes normal runs through uncapped', async () => {
     const runner = createCliRunner({
       executable: process.execPath,

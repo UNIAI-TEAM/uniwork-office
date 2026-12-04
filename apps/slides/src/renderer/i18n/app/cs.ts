@@ -275,4 +275,16 @@ export const cs = {
   appUseAppMessage: 'Otevřete v aplikaci UniWork Office a tuto funkci použijte',
   appUseAppAction: 'Otevřít v aplikaci',
   appUseAppClose: 'Zavřít',
+  appCtxRotate: 'Otočit',
+  appExportVideoTitle: 'Exportovat jako video',
+  appExportVideoResolution: 'Rozlišení',
+  appExportVideoSeconds: 'Sekund na každém snímku',
+  appExportVideoUseTimings: 'Použít nahrané časování a komentáře, pokud existují',
+  appExportVideoCreate: 'Vytvořit video',
+  appExportVideoCancel: 'Zrušit',
+  appExportVideoProgress: 'Kódování videa… {percent} %',
+  appExportVideoDone: 'Video exportováno: {path}',
+  appExportVideoFailed: 'Export videa se nezdařil: {error}',
+  appExportVideoUnsupported:
+    'V tomto systému není k dispozici kodér videa H.264, export MP4 není možný',
 } satisfies Record<keyof typeof zh, string>

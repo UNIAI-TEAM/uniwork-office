@@ -143,6 +143,7 @@ const DATE_LOCALES: Record<Lang, string> = {
   he: 'he-IL',
   hi: 'hi-IN',
   'zh-TW': 'zh-TW',
+  hu: 'hu-HU',
   vi: 'vi-VN',
 }
 

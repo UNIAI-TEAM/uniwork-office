@@ -20,6 +20,7 @@ import { he } from './ai-uniwork/he'
 import { hi } from './ai-uniwork/hi'
 import { zhTW } from './ai-uniwork/zh-TW'
 import { vi } from './ai-uniwork/vi'
+import { hu } from './ai-uniwork/hu'
 
 /** UniWork AI panel copy shared by every app (sharded per locale; zh defines the key set) */
 export const aiUniworkStrings = defineStrings({
@@ -44,6 +45,7 @@ export const aiUniworkStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })
 
 export type AiUniworkStringKey = keyof (typeof aiUniworkStrings)['zh']

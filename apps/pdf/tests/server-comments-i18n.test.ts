@@ -12,7 +12,7 @@ const keys = Object.keys(shards.zh!).sort()
 
 describe('server comments strings', () => {
   it('has one shard per supported language', () => {
-    expect(LANGS).toHaveLength(21)
+    expect(LANGS).toHaveLength(22)
     expect(Object.keys(shards).sort()).toEqual([...LANGS].sort())
   })
 

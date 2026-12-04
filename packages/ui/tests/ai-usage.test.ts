@@ -17,6 +17,30 @@ describe('formatTokenCount', () => {
 })
 
 describe('addTokenUsage', () => {
+  it('preserves reported cache subsets without double-counting the displayed input total', () => {
+    const usage = addTokenUsage(
+      { inputTokens: 100, cacheReadTokens: 80 },
+      {
+        inputTokens: 40,
+        outputTokens: 5,
+        cacheReadTokens: 20,
+        cacheWriteTokens: 10,
+      },
+    )
+    expect(usage).toEqual({
+      inputTokens: 140,
+      outputTokens: 5,
+      cacheReadTokens: 100,
+      cacheWriteTokens: 10,
+    })
+    expect(usageAriaLabel(usage, 'en')).toBe(
+      'Token usage for this reply: 140 input tokens, 5 output tokens',
+    )
+  })
+
+  it('does not turn cache-only metadata into unknown input or output totals', () => {
+    expect(addTokenUsage(undefined, { cacheReadTokens: 7 })).toEqual({ cacheReadTokens: 7 })
+  })
   it('sums both sides across turns', () => {
     expect(
       addTokenUsage(addTokenUsage(undefined, { inputTokens: 100, outputTokens: 10 }), {

@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const nl = {
+  setTabSleep: 'Inactieve tabbladen laten slapen',
+  setTabSleepDesc:
+    'Als er veel tabbladen open zijn, geven tabbladen die u een tijd niet hebt bekeken hun geheugen vrij en openen ze het bestand opnieuw als u terugkeert. Tabbladen met niet-opgeslagen wijzigingen of vastgemaakte tabbladen slapen nooit.',
+  tabSleeping: 'Slaapt',
+  setGeneralSub: 'Taal, thema, documenten en opstartvoorkeuren.',
+  setAboutSub: 'Versie, updates en app-informatie.',
+  setMeasureUnits: 'Maateenheid',
+  setUnitAuto: 'Automatisch (volgens regio)',
+  setUnitIn: 'Inches',
+  setUnitCm: 'Centimeters',
+  setUnitMm: 'Millimeters',
+  setUnitPt: 'Punten',
+  setUnitPi: "Pica's",
+  setExcludedFolders: 'Uitgesloten mappen',
+  setExcludedFoldersDesc:
+    'Bestanden in deze mappen blijven buiten Recent, zoeken en sessieherstel.',
+  setExcludedFoldersAdd: 'Map toevoegen…',
+  setExcludedFoldersEmpty: 'Geen mappen uitgesloten',
   setClose: 'Sluiten',
   setRetry: 'Opnieuw proberen',
   setGrpAppearance: 'Weergave',
@@ -85,4 +103,7 @@ export const nl = {
     'Chats en geschiedenis blijven in de browser of de geïnstalleerde app; AI-gebruik telt mee voor je UniWork-abonnement.',
   uaiStandalone2:
     'Je hebt UniWork Office niet nodig om te chatten. Office is alleen nodig als een chatopdracht een Werkbank-tabblad op deze computer moet openen.',
+  setLegacyImportPrompt: 'Vragen voor het converteren van oude bestanden',
+  setLegacyImportPromptDesc:
+    'Vraag voordat lokale bestanden in oude indelingen worden geconverteerd. Opnieuw inschakelen wist de keuzes om bevestiging over te slaan.',
 } satisfies Record<keyof typeof zh, string>

@@ -146,18 +146,51 @@ body.vib .home {
 
 .home {
   display: flex;
+  flex-direction: column;
   height: calc(var(--ui-vh) * 100 - var(--tab-bar-height, 40px));
+}
+
+.home-panes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.home-workspace-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 48px;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.home-workspace-bar .sidebar-logo {
+  max-width: 100%;
+  margin: 0;
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 272px;
-  min-width: 272px;
   padding: 14px 10px 8px;
   border-right: 1px solid var(--border);
   overflow-y: auto;
+}
+
+.home-sidebar-handle {
+  flex: 0 0 8px;
+  margin-inline: -4px;
+  position: relative;
+  z-index: 2;
+  touch-action: none;
+  cursor: col-resize;
+}
+
+.home-sidebar-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* Every sidebar row (nav, folder tree, projects, dock) shares one metric:
@@ -356,16 +389,43 @@ body.vib .home {
 }
 
 .home-uw-ws {
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
+  appearance: base-select;
+  max-width: 100%;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  border: 0;
   border-radius: var(--radius-6);
-  border: 1px solid var(--border-subtle);
+  padding: 2px 4px;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.home-uw-ws:hover,
+.home-uw-ws:open {
+  background: var(--hover);
+}
+
+.home-uw-ws::picker(select) {
+  appearance: base-select;
+  min-width: min(240px, calc(90 * var(--ui-vw)));
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
+}
+
+.home-uw-ws option {
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.home-uw-ws option::checkmark {
+  order: 1;
+  margin-inline-start: auto;
+  color: var(--accent);
 }
 
 .home-uw-ws:focus-visible {
@@ -2310,12 +2370,13 @@ body.vib .home {
   color: var(--text);
 }
 
-/* fixed-position popup anchored via inline top/right (set at open time) so it
-   escapes the scrollable tree without the tree losing overflow-y */
+/* Fixed coordinates keep the popup visible outside the scrollable tree. */
 .folder-menu {
   position: fixed;
   z-index: 30;
   min-width: 160px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   padding: 5px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -2746,10 +2807,6 @@ body.vib .home {
 /* PowerPoint-sized minimum window (720px): the fixed 232px sidebar and the
    eight-column file grid no longer fit side by side */
 @media (max-width: 900px) {
-  .sidebar {
-    width: 200px;
-  }
-
   .content {
     padding: 28px 20px 40px;
   }

@@ -110,6 +110,18 @@ describe('a withheld span survives the file', () => {
     expect(reopened.state.doc.textContent).toBe(`please call ${SECRET} confirm the order`)
   })
 
+  it('preserves the text and label of a withheld comparison after two saves', () => {
+    const words = '5 < 7 and 9 > 2'
+    const editor = makeEditor(words)
+    selectText(editor, words)
+    editor.commands.setRedaction('estimate')
+    const saved = editor.getMarkdown()
+    const reopened = makeEditor(saved)
+    expect(reopened.state.doc.textContent).toBe(words)
+    expect(labelsIn(reopened)).toEqual(['estimate'])
+    expect(reopened.getMarkdown()).toBe(saved)
+  })
+
   it('restores several spans, each with its own label', () => {
     const editor = makeEditor('call 13800138000 or ship to Pudong New Area, Shanghai')
     selectText(editor, '13800138000')

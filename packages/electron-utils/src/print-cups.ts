@@ -8,6 +8,7 @@
 /// given the direct print.
 
 import { spawn } from 'node:child_process'
+import { decodeChunks } from './console-output'
 import { isValidOptionName, isValidOptionValue } from './printer-options'
 
 export interface CupsPrintJob {
@@ -85,38 +86,37 @@ export async function printPdfViaCups(
   job: CupsPrintJob,
   spawnFn: typeof spawn = spawn,
 ): Promise<{ ok: boolean; error?: string }> {
+  return spool(lpArgumentsFor(job), spawnFn, pdf)
+}
+
+function spool(
+  args: string[],
+  spawnFn: typeof spawn,
+  pdf?: Uint8Array,
+): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
-    const child = spawnFn('/usr/bin/lp', lpArgumentsFor(job), {
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
-    let stderr = ''
-    let stdout = ''
-    let settled = false
-    const settle = (result: { ok: boolean; error?: string }) => {
-      if (!settled) {
-        settled = true
-        resolve(result)
-      }
-    }
-    child.on('error', (err) => settle({ ok: false, error: err.message }))
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk
-    })
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk
-    })
+    const child = spawnFn('/usr/bin/lp', args, { stdio: ['pipe', 'pipe', 'pipe'] })
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    child.on('error', (err) => resolve({ ok: false, error: err.message }))
+    child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk))
+    child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
     child.on('close', (code) => {
-      if (code === 0) settle({ ok: true })
-      else
-        settle({
-          ok: false,
-          error: stderr.trim() || stdout.trim() || `lp exited with code ${code}`,
-        })
+      resolve(
+        code === 0
+          ? { ok: true }
+          : {
+              ok: false,
+              error:
+                decodeChunks(stderr).trim() ||
+                decodeChunks(stdout).trim() ||
+                `lp exited with code ${code}`,
+            },
+      )
     })
-    // lp exits early on a bad queue and closes stdin: an EPIPE here must not
-    // crash the main process — the close handler carries the verdict
+    // An early queue refusal can close stdin before the bytes are written.
     child.stdin.on('error', () => undefined)
-    child.stdin.end(Buffer.from(pdf))
+    child.stdin.end(pdf)
   })
 }
 
@@ -162,33 +162,5 @@ export async function printFileViaCups(
   // capital -P is lp's page-list option; lowercase -p is the priority alias,
   // so the lowercase spelling would spool the whole document.
   const args = [...lpArgumentsFor(job), ...(range ? ['-P', range] : []), '--', path]
-  return new Promise((resolve) => {
-    const child = spawnFn('/usr/bin/lp', args, { stdio: ['pipe', 'pipe', 'pipe'] })
-    let stderr = ''
-    let stdout = ''
-    let settled = false
-    const settle = (result: { ok: boolean; error?: string }) => {
-      if (!settled) {
-        settled = true
-        resolve(result)
-      }
-    }
-    child.on('error', (err) => settle({ ok: false, error: err.message }))
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk
-    })
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk
-    })
-    child.on('close', (code) => {
-      if (code === 0) settle({ ok: true })
-      else
-        settle({
-          ok: false,
-          error: stderr.trim() || stdout.trim() || `lp exited with code ${code}`,
-        })
-    })
-    child.stdin.on('error', () => undefined)
-    child.stdin.end()
-  })
+  return spool(args, spawnFn)
 }

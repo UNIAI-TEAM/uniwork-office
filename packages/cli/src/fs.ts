@@ -21,7 +21,7 @@ import {
   resolve,
   sep,
 } from 'node:path'
-import { assertNotOpenInGui } from './gui'
+import { assertNotOpenInGui, genofficeUserDataDirs } from './gui'
 import { assertPackageWithinLimits } from './limits'
 import { CliError, EXIT, type ErrorHints } from './result'
 
@@ -66,6 +66,17 @@ function isInside(root: string, path: string): boolean {
   const rel = relative(root, path)
   // a name that merely starts with ".." (e.g. "..hidden") is still inside
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+}
+
+/** Headless link maintenance must not read or replace a shell-owned working copy or draft. */
+export function assertLocalLinkPath(path: string, env: NodeJS.ProcessEnv): void {
+  const actual = realizedPath(path)
+  if (genofficeUserDataDirs(env).some((dir) => isInside(realizedPath(dir), actual))) {
+    throw new CliError(
+      EXIT.file,
+      'Use the Sheets tab to work with files managed by UniWork Office.',
+    )
+  }
 }
 
 export function assertAllowed(
@@ -115,7 +126,13 @@ export function writeOutput(abs: string, bytes: Uint8Array | string): void {
   const mode = existsSync(abs) ? statSync(abs).mode & 0o7777 : undefined
   try {
     writeFileSync(tmp, bytes, mode === undefined ? {} : { mode })
-    if (mode !== undefined) chmodSync(tmp, mode)
+    if (mode !== undefined) {
+      try {
+        chmodSync(tmp, mode)
+      } catch {
+        // a mount without permissions (gvfs) refuses chmod; the temp was created with this mode, less the umask
+      }
+    }
     for (let attempt = 0; ; attempt++) {
       try {
         renameSync(tmp, abs)

@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const vi = {
+  setTabSleep: 'Tạm ngủ các thẻ không hoạt động',
+  setTabSleepDesc:
+    'Khi mở nhiều thẻ, những thẻ lâu không xem sẽ giải phóng bộ nhớ và mở lại tệp khi bạn quay lại. Thẻ có thay đổi chưa lưu hoặc đã ghim sẽ không ngủ.',
+  tabSleeping: 'Đang ngủ',
+  setGeneralSub: 'Ngôn ngữ, giao diện, tài liệu và tùy chọn khởi động.',
+  setAboutSub: 'Phiên bản, cập nhật và thông tin ứng dụng.',
+  setMeasureUnits: 'Đơn vị đo',
+  setUnitAuto: 'Tự động (theo khu vực)',
+  setUnitIn: 'Inch',
+  setUnitCm: 'Xentimét',
+  setUnitMm: 'Milimét',
+  setUnitPt: 'Điểm',
+  setUnitPi: 'Pica',
+  setExcludedFolders: 'Thư mục loại trừ',
+  setExcludedFoldersDesc:
+    'Tệp trong các thư mục này không vào danh sách gần đây, tìm kiếm và khôi phục phiên.',
+  setExcludedFoldersAdd: 'Thêm thư mục…',
+  setExcludedFoldersEmpty: 'Chưa loại trừ thư mục nào',
   setClose: 'Đóng',
   setRetry: 'Thử lại',
   setGrpAppearance: 'Hiển thị',
@@ -80,4 +98,7 @@ export const vi = {
     'Chat và lịch sử nằm trong trình duyệt hoặc ứng dụng đã cài; mức dùng AI được tính vào gói UniWork của bạn.',
   uaiStandalone2:
     'Không cần UniWork Office để chat. Office chỉ cần khi một lệnh chat cần mở tab Bàn làm việc trên máy này.',
+  setLegacyImportPrompt: 'Hỏi trước khi chuyển đổi tệp cũ',
+  setLegacyImportPromptDesc:
+    'Hỏi trước khi chuyển đổi tệp cũ trên máy. Bật lại sẽ xóa lựa chọn bỏ qua xác nhận cho từng định dạng.',
 } satisfies Record<keyof typeof zh, string>

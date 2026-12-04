@@ -39,6 +39,25 @@ export interface AgentImage {
 export interface AgentTokenUsage {
   inputTokens?: number
   outputTokens?: number
+  /** Subset of inputTokens served from the prompt cache; never added to input again. */
+  cacheReadTokens?: number
+  /** Subset of inputTokens written to the prompt cache this turn. */
+  cacheWriteTokens?: number
+}
+
+const USAGE_FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens'] as const
+
+/** Sum reported fields without inventing zeros for usage the provider did not report. */
+export function addTokenUsage(
+  prev: AgentTokenUsage | null | undefined,
+  delta: AgentTokenUsage,
+): AgentTokenUsage {
+  const out: AgentTokenUsage = { ...(prev ?? {}) }
+  for (const field of USAGE_FIELDS) {
+    const value = delta[field]
+    if (value !== undefined) out[field] = (out[field] ?? 0) + value
+  }
+  return out
 }
 
 export type AgentMessage =

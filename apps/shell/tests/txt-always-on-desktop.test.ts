@@ -32,7 +32,7 @@ afterAll(() => rmSync(temp, { recursive: true, force: true }))
 
 describe('a .txt on the desktop (UNI-1905 behaviour)', () => {
   it('is a declared file association with a mimeType', () => {
-    const association = config.fileAssociations.find(
+    const association = [...config.fileAssociations, ...(config.linux.fileAssociations ?? [])].find(
       (entry: { ext: string }) => entry.ext === 'txt',
     )
     expect(association, 'no txt file association').toBeTruthy()
@@ -154,7 +154,7 @@ describe('Plain text in the native New menus', () => {
 
   it('is labelled in every main-process string table (vi Văn bản thuần, en Plain text)', () => {
     const labels = [...main.matchAll(/menuNewTxt: '([^']*)'/g)].map((match) => match[1])
-    expect(labels).toHaveLength(21)
+    expect(labels).toHaveLength(22)
     expect(labels.every(Boolean)).toBe(true)
     expect(main).toMatch(/vi: \{[\s\S]*?menuNewTxt: 'Văn bản thuần'/)
     expect(main).toMatch(/en: \{[\s\S]*?menuNewTxt: 'Plain text'/)

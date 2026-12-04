@@ -8,13 +8,15 @@ import type { SheetsControl } from './tools/sheets-tools'
 import type { EditorFamily } from './tools/formats'
 
 /**
- * The shell's implementation of the `open_documents` control: the three actions
+ * The shell's implementation of the `open_documents` control: the four actions
  * over the tab-manager plus each family's own bridge, so an MCP agent reaches
  * the documents the *user* has open (the bridges are addressed by webContents
  * id, so they do not care who opened the tab).
  */
 
 export interface OpenDocumentsBridgeDeps {
+  /** Managed/offline copies and source views must complete saves and PDF close through their owning UI. */
+  isManagedPath: (filePath: string | undefined) => boolean
   /** the tab-manager's open-document list, dirtiness already resolved */
   list: () => Promise<OpenDocumentTab[]>
   /** the tab's webContents, for the families that must be asked in the renderer */
@@ -110,6 +112,9 @@ export function createOpenTargetResolver(
 export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenDocumentsControl {
   /** save one document to `filePath` through its family's own writer */
   const saveTo = async (tab: OpenDocumentTab, filePath: string): Promise<void> => {
+    // Explicit save and save-on-close use the same file authority.
+    if (deps.isManagedPath(filePath))
+      throw new Error('Save this managed document from its UniWork Office tab.')
     switch (tab.kind) {
       case 'docs': {
         if (!deps.docs) throw new Error('the Word editor is unavailable in this build')
@@ -140,7 +145,7 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
         return
       }
       case 'pdf':
-        throw new Error('a PDF cannot be saved through this tool: the pdf app is a viewer')
+        throw new Error('Save this PDF from its UniWork Office tab.')
       default:
         throw new Error(`cannot save a ${tab.kind} tab`)
     }
@@ -193,18 +198,32 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
 
     read: readDocument,
 
+    save: async (tab) => {
+      // the caller's snapshot may predate an edit: settle against the live state
+      const live = (await deps.list()).find((doc) => doc.id === tab.id)
+      if (!live) throw new Error(`"${tab.title}" is already closed`)
+      const savedPath = closeSavePath(live, deps.defaultSaveDir)
+      await saveTo(live, savedPath)
+      return { savedPath }
+    },
+
     close: async (tab, { unsaved }) => {
-      if (tab.kind === 'pdf') {
-        throw new Error(
-          'a PDF tab cannot be closed through this tool: the pdf app is a viewer, so it has no ' +
-            'unsaved state to settle',
-        )
-      }
       // the caller's snapshot may predate an edit: settle against the live state
       const live = (await deps.list()).find((doc) => doc.id === tab.id)
       if (!live) throw new Error(`"${tab.title}" is already closed`)
       let savedPath: string | undefined
-      if (unsaved === 'save' && live.dirty) {
+      if (live.kind === 'pdf') {
+        if (deps.isManagedPath(live.filePath))
+          throw new Error('Close this managed PDF from its UniWork Office tab.')
+        // Only the PDF editor can write back its edits; dropping a dirty tab
+        // without that save requires an explicit discard.
+        if (unsaved === 'save' && live.dirty) {
+          throw new Error(
+            `"${live.title}" has unsaved changes, and a PDF cannot be saved through this tool: ` +
+              'close it with unsaved:"discard" to drop them, or save it in UniWork Office first',
+          )
+        }
+      } else if (unsaved === 'save' && live.dirty) {
         savedPath = closeSavePath(live, deps.defaultSaveDir)
         await saveTo(live, savedPath)
       } else if (unsaved === 'discard') {

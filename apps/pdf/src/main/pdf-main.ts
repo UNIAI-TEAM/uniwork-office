@@ -9,10 +9,9 @@ import {
   uniworkReadOnlySave,
   uniworkSaveDecision,
 } from './uniwork-policy'
+import { copyFileExclusiveSync } from '@genoffice/electron-utils/copy-file'
 import { PDF_UNIWORK_VIEW_ONLY } from '../shared/uniwork-refusal'
 import {
-  constants,
-  copyFileSync,
   existsSync,
   linkSync,
   readFileSync,
@@ -190,6 +189,27 @@ const tDlg = createI18n({
     btnSave: 'Save',
     btnDontSave: "Don't Save",
     btnCancel: 'Cancel',
+  },
+  hu: {
+    dlgExportImages: 'Képek exportálása mappába',
+    dlgExtract: 'Oldalak kinyerése PDF-ként',
+    dlgInsert: 'Importálandó PDF kiválasztása',
+    dlgSplit: 'PDF felosztása mappába',
+    dlgMerge: 'Egyesítendő PDF-fájlok kiválasztása',
+    dlgMergeSave: 'Egyesített PDF mentése másként',
+    dlgMergePages: 'Egyesített oldalak mentése másként',
+    dlgReplace: 'Helyettesítő PDF kiválasztása',
+    dlgSplitPages: 'Felosztott oldalak mentése másként',
+    dlgRedactCopy: 'Kitakart másolat mentése másként',
+    dlgPickCertificate: 'Tanúsítványfájl kiválasztása',
+    dlgSignedCopy: 'Aláírt másolat mentése másként',
+    filterCertificate: 'Tanúsítványfájlok (.p12, .pfx)',
+    filterPdf: 'PDF-dokumentumok',
+    closeUnsavedMsg: 'A PDF-ben mentetlen módosítások vannak.',
+    closeUnsavedDetail: 'Mented a módosításokat a bezárás előtt?',
+    btnSave: 'Mentés',
+    btnDontSave: 'Ne mentsd',
+    btnCancel: 'Mégse',
   },
   vi: {
     dlgExportImages: 'Xuất hình ảnh vào thư mục',
@@ -977,7 +997,7 @@ export interface NoClobberFileOps {
 
 const defaultNoClobberFileOps: NoClobberFileOps = {
   link: linkSync,
-  copyExclusive: (source, target) => copyFileSync(source, target, constants.COPYFILE_EXCL),
+  copyExclusive: copyFileExclusiveSync,
   unlink: unlinkSync,
   identity: (path) => {
     const stats = statSync(path, { bigint: true })
@@ -1451,6 +1471,9 @@ function registerPdfIpc(): void {
         request.drawings.length ||
         request.noteEdits?.length ||
         request.formValues.length ||
+        request.formFields?.length ||
+        request.formWidgetEdits?.length ||
+        request.blankPages?.length ||
         request.stamps.length ||
         request.textEdits?.length ||
         request.textInserts?.length ||
@@ -2292,7 +2315,15 @@ function registerPdfIpc(): void {
   )
 
   ipcMain.on(PDF_CHANNELS.releaseCertificate, (e, certId: unknown) => {
-    releaseCertEntry(certEntryOf(e.sender.id, certId))
+    if (typeof certId !== 'string') return
+    const entries = certEntriesByWc.get(e.sender.id)
+    const entry = entries?.get(certId)
+    if (!entry) return
+    releaseCertEntry(entry)
+    // The renderer releases when its dialog closes (#2927): the id stops
+    // resolving, so inspect and sign cannot start from it again
+    entries!.delete(certId)
+    if (entries!.size === 0) certEntriesByWc.delete(e.sender.id)
   })
 
   ipcMain.handle(

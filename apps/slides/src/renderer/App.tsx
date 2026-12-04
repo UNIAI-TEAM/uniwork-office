@@ -45,7 +45,7 @@ import { baseName } from '../shared/base-name'
 import {
   createBroadcastRecovery,
   mergeBroadcastUpdate,
-  mergeSlideUpdate,
+  mergeSlideReply,
   type BroadcastRecovery,
 } from '../shared/slide-update'
 import { openedStatusKey } from '../shared/opened-status'
@@ -77,7 +77,8 @@ import {
 import { syncPrivateFonts } from './doc-fonts'
 import { toPickerHex } from './color-input'
 import { InkOverlay } from './InkOverlay'
-import { inkNodesOf, type InkPenSettings, type InkStroke, type InkTool } from './ink'
+import { inkNodesOf, type InkStroke, type InkTool } from './ink'
+import { loadInkPresets, saveInkPresets, type InkPreset } from './ink-presets'
 import type { SlideThemePreset } from './themes'
 import { Ribbon, type FormatCmd, type SlidesViewMode } from './components/Ribbon'
 import {
@@ -93,6 +94,7 @@ import { IconNotes, IconPlayBoxed } from './components/icons'
 import { PresenterView } from './components/PresenterView'
 import { CustomShowDialog } from './components/CustomShowDialog'
 import { PrintDialog } from './components/PrintDialog'
+import { ExportVideoDialog } from './components/ExportVideoDialog'
 import { FindReplaceDialog } from './components/FindReplaceDialog'
 import { formatClock, type CustomShow } from './slideshow-utils'
 import { ContextMenu } from './components/ContextMenu'
@@ -153,7 +155,7 @@ import { ToastHost } from './components/toast'
 import { toastBottomPx } from './toast-offset'
 import { showToast } from './components/toast-bus'
 import { t, useI18n } from './i18n/locale'
-import { cap, isViewOnly, isWeb } from './capabilities'
+import { canExportVideo, cap, isViewOnly, isWeb } from './capabilities'
 import { ChartDataDialog } from './components/ChartDataDialog'
 import type { BrushFormat } from './format-brush'
 import { isTextUndoTarget, shouldRouteHistoryToDeck } from './undo-routing'
@@ -177,6 +179,7 @@ import { createPreviewTracker, type EditPointsCommit } from './edit-points-actio
 import { FIT_WIDTH, NARROW_FRAME_PX } from './app-constants'
 import { aiDockShouldYield, COMMENTS_PANE_PX, useWindowWidth } from './narrow-dock'
 import { StageRuler } from './components/StageRuler'
+import { useMeasurementUnit } from './measurement-unit'
 import { formatRulerValue, type RulerUnit } from './ruler-ticks'
 import * as fileActions from './file-actions'
 import * as clipboardActions from './clipboard-actions'
@@ -612,11 +615,13 @@ export function App() {
   /** Ribbon hover preview: the hovered effect played on the selection without applying */
   const [hoverAnim, setHoverAnim] = useState<{ nonce: number; items: AnimationItem[] } | null>(null)
   const [inkTool, setInkTool] = useState<InkTool>('select')
-  const [inkPen, setInkPen] = useState<InkPenSettings>({ color: 'C00000', width: 2 })
-  const [inkHighlighter, setInkHighlighter] = useState<InkPenSettings>({
-    color: 'FFFF00',
-    width: 10,
-  })
+  const [inkPresets, setInkPresets] = useState<InkPreset[]>(loadInkPresets)
+  const [inkActiveId, setInkActiveId] = useState(() => loadInkPresets()[0]!.id)
+  const inkActive = inkPresets.find((p) => p.id === inkActiveId) ?? inkPresets[0]!
+  const onInkPresets = useCallback((next: InkPreset[]) => {
+    setInkPresets(next)
+    saveInkPresets(next)
+  }, [])
   const [ctxMenu, setCtxMenu] = useState<CtxMenuState>(null)
   /** "Change Shape" gallery popover: anchor point + the shape it retargets */
   const [shapeGalleryAt, setShapeGalleryAt] = useState<{
@@ -896,8 +901,8 @@ export function App() {
   }, [slide?.widthPx, slide?.heightPx])
 
   // ── Stage rulers (PowerPoint-style fixed chrome outside the zoomed canvas) ──
-  /** ruler unit follows the UI language: imperial for English, metric elsewhere */
-  const rulerUnit: RulerUnit = lang === 'en' ? 'in' : 'cm'
+  /** ruler unit: the app-wide measurement unit (Settings ▸ General) */
+  const rulerUnit: RulerUnit = useMeasurementUnit()
   /** where slide coordinate 0 falls, in px relative to the stage viewport
    * (= ruler-local px, since each ruler strip is flush with .stage-wrap) */
   const [rulerOrigin, setRulerOrigin] = useState<{ x: number; y: number } | null>(null)
@@ -1096,6 +1101,11 @@ export function App() {
   // edits without touching local selection or an open editor — the ids are stable,
   // so the selection stays valid; a same-element conflict resolves last-write-wins.
   const broadcastRecoveryRef = useRef<BroadcastRecovery | null>(null)
+  const applySlideUpdate = useCallback((update: import('../shared/ipc').SlideUpdate) => {
+    const next = mergeSlideReply(slidesRef.current, update, broadcastRecoveryRef.current)
+    slidesRef.current = next
+    setSlides(next)
+  }, [])
   useEffect(() => {
     const recovery = createBroadcastRecovery(
       () => window.slidesApi.getRenderSlides(),
@@ -1155,7 +1165,8 @@ export function App() {
     const tick = () => {
       if (saving || editing || editingCell || mouseDownRef.current) return
       void window.slidesApi.isDirty().then((d) => {
-        if (!d || saving) return
+        // notes typed into the pane reach the deck only when flushed, which save() does first
+        if ((!d && !notesDraftRef.current) || saving) return
         saving = true
         void save(true, 'auto').finally(() => {
           saving = false
@@ -1176,6 +1187,7 @@ export function App() {
     [],
   )
   const exportPdf = useCallback(() => void fileActions.exportPdf(ctxRef.current), [])
+  const [videoDlgOpen, setVideoDlgOpen] = useState(false)
 
   // Headless export mode (--headless-export): this renderer lives in a hidden
   // window whose only job is to run the File menu's PDF export against a path
@@ -2577,6 +2589,7 @@ export function App() {
       else if (cmd === 'export-pdf' && cap('exportPdf')) void exportPdf()
       else if (cmd === 'export-images' && cap('saveAs')) void exportImages('png')
       else if (cmd === 'export-images-jpg' && cap('saveAs')) void exportImages('jpg')
+      else if (cmd === 'export-video' && canExportVideo()) setVideoDlgOpen(true)
       else if (cmd === 'print' && cap('print')) setPrintDlgOpen(true)
       // Through the preview path so the zoom pivots on the viewport center, not the scroll origin
       else if (cmd === 'zoom-in') previewZoom(nextPreset)
@@ -2873,6 +2886,7 @@ export function App() {
       preview?: boolean,
       groupId?: string,
     ) => {
+      if (isViewOnly() || uniworkRef.current.readOnly) return
       const updated = await window.slidesApi.editTransform({
         slideIndex: current,
         sourceId,
@@ -2892,6 +2906,41 @@ export function App() {
     },
     [current],
   )
+
+  const onTransformMulti = useCallback(
+    async (
+      items: Array<{
+        sourceId: string
+        groupId?: string
+        box: { x: number; y: number; w: number; h: number; rotationDeg: number }
+      }>,
+    ) => {
+      if (isViewOnly() || uniworkRef.current.readOnly) return
+      const updated = await window.slidesApi.editTransformMulti({
+        slideIndex: current,
+        fitWidthPx: FIT_WIDTH,
+        items: items.map(({ sourceId, groupId, box }) => ({
+          sourceId,
+          ...(groupId ? { groupId } : {}),
+          xPx: box.x,
+          yPx: box.y,
+          wPx: box.w,
+          hPx: box.h,
+          rotationDeg: box.rotationDeg,
+        })),
+      })
+      if (updated) {
+        setSlides((slides) => slides.map((slide, i) => (i === current ? updated : slide)))
+        setDirty(true)
+      }
+    },
+    [current],
+  )
+  const onTransformCancel = useCallback(async () => {
+    const updated = await window.slidesApi.cancelTransformPreview({ slideIndex: current })
+    if (updated) setSlides((slides) => slides.map((slide, i) => (i === current ? updated : slide)))
+    setDirty(await window.slidesApi.isDirty())
+  }, [current])
 
   // Yellow adjust-handle drag: throttled preview commits keep the geometry live,
   // the release commit is never dropped (edit-transform gesture undo semantics)
@@ -3344,6 +3393,7 @@ export function App() {
   ctxRef.current = {
     slides,
     setSlides,
+    applySlideUpdate,
     current,
     setCurrent,
     selectedSlides,
@@ -3473,18 +3523,13 @@ export function App() {
 
   // ---- Draw (freehand ink): one stroke = one transparent PNG picture element; undo/save use the existing pipeline ----
 
-  const onInkTool = useCallback(
-    (tool: InkTool) => {
-      // Clicking the currently active tool again = cancel (back to select mode)
-      const next = tool !== 'select' && inkTool === tool ? 'select' : tool
-      setInkTool(next)
-      if (next !== 'select') {
-        setSelectedIds([])
-        setEditing(null)
-      }
-    },
-    [inkTool],
-  )
+  const onInkTool = useCallback((tool: InkTool) => {
+    setInkTool(tool)
+    if (tool !== 'select') {
+      setSelectedIds([])
+      setEditing(null)
+    }
+  }, [])
 
   const commitInk = useCallback(
     (stroke: InkStroke) => arrangeActions.commitInk(ctxRef.current, stroke),
@@ -3574,6 +3619,7 @@ export function App() {
         onPrint={() => setPrintDlgOpen(true)}
         onExportImages={() => void exportImages('png')}
         onExportImagesJpg={() => void exportImages('jpg')}
+        onExportVideo={() => setVideoDlgOpen(true)}
         onFormat={onFormat}
         zoom={zoom}
         onZoom={previewZoom}
@@ -3671,10 +3717,10 @@ export function App() {
         onToggleHidden={() => void toggleHidden()}
         inkTool={inkTool}
         onInkTool={onInkTool}
-        inkPen={inkPen}
-        onInkPen={setInkPen}
-        inkHighlighter={inkHighlighter}
-        onInkHighlighter={setInkHighlighter}
+        inkPresets={inkPresets}
+        inkActiveId={inkActive.id}
+        onInkPresets={onInkPresets}
+        onInkActivate={setInkActiveId}
         inkCount={inkCount}
         onInkClearAll={() => void clearInk()}
         viewMode={viewMode}
@@ -4409,7 +4455,9 @@ export function App() {
                               onOpenContextTab={openContextTab}
                               onContextMenu={onCanvasContextMenu}
                               onMarqueeSelect={setSelectedIds}
-                              onDuplicateTo={(id, dx, dy) => void duplicateSelected([id], dx, dy)}
+                              onDuplicateTo={(ids, dx, dy) => void duplicateSelected(ids, dx, dy)}
+                              onTransformMulti={onTransformMulti}
+                              onTransformCancel={onTransformCancel}
                               images={images}
                               zoom={zoom}
                               enteredGroupId={enteredGroupId}
@@ -4658,12 +4706,8 @@ export function App() {
                               <InkOverlay
                                 slide={slide}
                                 tool={inkTool}
-                                color={
-                                  inkTool === 'highlighter' ? inkHighlighter.color : inkPen.color
-                                }
-                                width={
-                                  inkTool === 'highlighter' ? inkHighlighter.width : inkPen.width
-                                }
+                                color={inkActive.color}
+                                width={inkActive.width}
                                 onCommit={(stroke) => void commitInk(stroke)}
                                 onErase={(ids) => void eraseInk(ids)}
                               />
@@ -4956,10 +5000,20 @@ export function App() {
             setSelectedIds([id])
           }}
           onReplaced={(update) => {
-            setSlides((current) => mergeSlideUpdate(current, update))
+            applySlideUpdate(update)
             setDirty(true)
           }}
           onClose={() => setFindOpen(false)}
+        />
+      )}
+
+      {videoDlgOpen && canExportVideo() && (
+        <ExportVideoDialog
+          slideCount={slides.length}
+          run={(opts, onProgress, signal) =>
+            fileActions.exportVideoFile(() => ctxRef.current, opts, onProgress, signal)
+          }
+          onClose={() => setVideoDlgOpen(false)}
         />
       )}
 

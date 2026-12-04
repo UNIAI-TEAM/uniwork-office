@@ -316,6 +316,10 @@ export function currentUniworkCloudStatusSnapshot(): UniworkCloudStatusSnapshot 
     state: cloudStatus.state,
     signedIn,
     enabled: cloudStatus.enabled,
+    imageTools: {
+      search: cloudStatus.tools.image_search,
+      generate: cloudStatus.tools.image_generate,
+    },
     credits: cloudStatus.credits,
     reason,
     cloudUnavailable,
@@ -539,6 +543,19 @@ export function startUniworkAccount(ready: Promise<unknown> = Promise.resolve())
   const account = uniworkAccount()
   registerAuthProtocols(account.deploymentProfile())
   void account.startupRestore(ready)
+}
+
+/** Observe actual input in the focused shell or editor, including detached tabs. */
+export function trackUniworkActivity(contents: WebContents): void {
+  const active = () => {
+    if (contents.isFocused()) manager?.noteForegroundActivity()
+  }
+  contents.on('before-input-event', (_event, input) => {
+    if (input.type === 'keyDown') active()
+  })
+  contents.on('before-mouse-event', (_event, input) => {
+    if (input.type === 'mouseDown' || input.type === 'mouseWheel') active()
+  })
 }
 
 /** Stops the account timers (refresh, recovery, attempt) at quit. */

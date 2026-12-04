@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
+import { copyFileExclusive, copyFileInPlace } from '@genoffice/electron-utils/copy-file'
+import { mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 
 import { z } from 'zod'
+import { archiveEntrySchema, assertManifestPreserved, manifestsEqual, type ArchiveEntry } from './xlsx-archive-manifest'
+export { assertManifestPreserved, type ArchiveEntry } from './xlsx-archive-manifest'
 
 import { MAX_PATCH_ENTRY_BYTES } from '../shared/edit-schemas'
 import type { WorkbookChartEdit, WorkbookVisualEdit } from '../shared/edit-schemas'
@@ -16,7 +19,6 @@ import type {
   CellEdit,
   BulkConstantFill,
   EntrySource,
-  MutationPlan,
   PivotRefreshUpdate,
   SheetCfState,
   SheetDvState,
@@ -34,20 +36,12 @@ import type {
   SheetVisualAddition,
   SheetFormulaValues,
   SheetCellImageAddition,
+  ExternalLinkOps,
 } from './xlsx-gateway'
 import { planCellEditsToXlsx, syncFileBestEffort } from './xlsx-gateway'
-import { normalizeOoxmlPartPrefix } from './xlsx-namespace'
+import { decodeOoxmlPart } from './xlsx-namespace'
 import type { WorkbookThemeState } from './xlsx-theme'
 import type { SheetEditPlan } from './xlsx-sheets'
-
-const archiveEntrySchema = z.object({
-  name: z.string(),
-  crc32: z.number(),
-  compressedSize: z.number(),
-  uncompressedSize: z.number(),
-})
-
-export type ArchiveEntry = z.infer<typeof archiveEntrySchema>
 
 const manifestResultSchema = z.object({ entries: z.array(archiveEntrySchema) })
 const readEntriesResultSchema = z.object({
@@ -114,6 +108,8 @@ export interface StreamingSaveRequest {
   readonly slicerState?: SheetSlicerState | null | undefined
   /// Recalculated formula-cell values written into <v>
   readonly formulaValues?: readonly SheetFormulaValues[] | undefined
+  /// External-link breaks and source retargets, resolved on the final contents
+  readonly externalLinkOps?: ExternalLinkOps | null | undefined
   readonly themeState?: WorkbookThemeState | null | undefined
   readonly workbookProtectionState?: { readonly lockStructure: boolean } | null | undefined
   readonly protectedRangeStates?: readonly SheetProtectedRangesState[] | undefined
@@ -142,7 +138,7 @@ export async function readArchiveEntryText(
     )
     const filePath = extracted.entries[0]?.path
     if (!filePath) throw new Error(`Workbook is missing ${entryName}.`)
-    return normalizeOoxmlPartPrefix(readFileSync(filePath, 'utf8'))
+    return decodeOoxmlPart(readFileSync(filePath))
   } finally {
     await rm(workDir, { recursive: true, force: true })
   }
@@ -166,7 +162,7 @@ export async function readArchiveEntriesText(
     for (const [index, entry] of extracted.entries.entries()) {
       const name = entryNames[index]
       if (name === undefined || !entry.path) continue
-      out.set(name, normalizeOoxmlPartPrefix(readFileSync(entry.path, 'utf8')))
+      out.set(name, decodeOoxmlPart(readFileSync(entry.path)))
     }
     return out
   } finally {
@@ -218,6 +214,7 @@ export async function saveWorkbookViaSidecar(
       request.cellImageAdditions ?? [],
       request.redactionStates ?? null,
       request.slicerState ?? null,
+      request.externalLinkOps ?? null,
     )
 
     const replacements = await writePlanContents(workDir, 'replace', plan.replaced)
@@ -298,7 +295,7 @@ function createSidecarEntrySource(
       )
       const filePath = extracted.entries[0]?.path
       if (!filePath) throw new Error(`Sidecar did not extract ${path}.`)
-      const content = normalizeOoxmlPartPrefix(readFileSync(filePath, 'utf8'))
+      const content = decodeOoxmlPart(readFileSync(filePath))
       cache.set(path, content)
       return content
     },
@@ -351,61 +348,6 @@ function writeUtf8StringChunked(path: string, content: string): void {
   }
 }
 
-function manifestsEqual(left: readonly ArchiveEntry[], right: readonly ArchiveEntry[]): boolean {
-  if (left.length !== right.length) return false
-  const key = (entry: ArchiveEntry): string =>
-    `${entry.name}\u0000${entry.crc32}\u0000${entry.compressedSize}\u0000${entry.uncompressedSize}`
-  const leftKeys = new Set(left.map(key))
-  return right.every((entry) => leftKeys.has(key(entry)))
-}
-
-/// Fails closed when the saved archive differs from the source anywhere the
-/// plan did not declare: untouched entries must survive byte-preserving raw
-/// copy (identical CRC and sizes), removals must vanish, additions must
-/// appear, and nothing else may exist.
-export function assertManifestPreserved(
-  plan: Pick<MutationPlan, 'replaced' | 'added' | 'removedEntries'> &
-    Partial<Pick<MutationPlan, 'addedBinary'>>,
-  before: readonly ArchiveEntry[],
-  after: readonly ArchiveEntry[],
-): void {
-  const removed = new Set(plan.removedEntries)
-  const replaced = new Set(plan.replaced.keys())
-  const added = new Set([...plan.added.keys(), ...(plan.addedBinary?.keys() ?? [])])
-  const beforeByName = new Map(before.map((entry) => [entry.name, entry]))
-  const afterByName = new Map(after.map((entry) => [entry.name, entry]))
-
-  for (const entry of before) {
-    const saved = afterByName.get(entry.name)
-    if (removed.has(entry.name)) {
-      if (saved) throw new Error(`Saving should have removed ${entry.name} but did not — aborted.`)
-      continue
-    }
-    if (!saved) throw new Error(`Saving would drop ${entry.name} — aborted.`)
-    if (replaced.has(entry.name)) continue
-    if (
-      saved.crc32 !== entry.crc32 ||
-      saved.compressedSize !== entry.compressedSize ||
-      saved.uncompressedSize !== entry.uncompressedSize
-    ) {
-      throw new Error(`Saving would unexpectedly modify ${entry.name} — aborted.`)
-    }
-  }
-  for (const name of added) {
-    if (beforeByName.has(name)) {
-      throw new Error(`Saving should have created ${name} but it already existed — aborted.`)
-    }
-    if (!afterByName.has(name)) {
-      throw new Error(`Saving should have created ${name} but did not — aborted.`)
-    }
-  }
-  for (const entry of after) {
-    if (!beforeByName.has(entry.name) && !added.has(entry.name)) {
-      throw new Error(`Saving would unexpectedly create ${entry.name} — aborted.`)
-    }
-  }
-}
-
 /** Transient Windows codes: antivirus/indexer/cloud sync briefly locks a path. */
 const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
 const RENAME_RETRIES = 4
@@ -452,21 +394,24 @@ async function copyOverLockedTarget(temporaryPath: string, path: string): Promis
   const backup = before ? join(tmpdir(), recoveredName(path, randomUUID())) : null
   if (backup) {
     try {
-      await copyFile(path, backup)
+      await copyFileExclusive(path, backup)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? ''
       throw RETRYABLE_RENAME_CODES.has(code) ? lockedTargetError(path, error) : error
     }
   }
   try {
-    await copyFile(temporaryPath, path)
+    await copyFileInPlace(temporaryPath, path)
   } catch (error) {
     if (backup && before) {
       const after = await stat(path).catch(() => null)
-      const untouched = after?.size === before.size && after?.mtimeMs === before.mtimeMs
+      const untouched =
+        !(error instanceof Error && 'targetOpened' in error && error.targetOpened === true) &&
+        after?.size === before.size &&
+        after?.mtimeMs === before.mtimeMs
       const restored =
         untouched ||
-        (await copyFile(backup, path).then(
+        (await copyFileInPlace(backup, path).then(
           () => true,
           () => false,
         ))
@@ -497,7 +442,7 @@ const recoveredName = (path: string, tag: string) => {
 async function preserveBackup(backup: string, path: string): Promise<string> {
   const recovered = join(dirname(path), recoveredName(path, String(Date.now())))
   try {
-    await copyFile(backup, recovered)
+    await copyFileExclusive(backup, recovered)
   } catch {
     return backup
   }

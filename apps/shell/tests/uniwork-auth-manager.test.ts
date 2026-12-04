@@ -1065,8 +1065,35 @@ describe('restore and refresh', () => {
     expect(ctx.transport.refresh).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(720_000)
     expect(ctx.transport.refresh).toHaveBeenCalledTimes(1)
+    expect(ctx.transport.refresh).toHaveBeenCalledWith({
+      deviceSessionId: 'dev_1',
+      refreshToken: expect.any(String),
+    })
     expect(ctx.manager.status().state).toBe('signed-in')
     expect(ctx.statuses.map((s) => s.state)).toContain('refreshing')
+  })
+
+  it('coalesces foreground input and reports the age of the latest action only once', async () => {
+    const ctx = setup()
+    await signIn(ctx)
+    ctx.manager.noteForegroundActivity()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(ctx.transport.refresh).toHaveBeenCalledWith(
+      expect.objectContaining({ activityAgeSeconds: 0 }),
+    )
+    ctx.manager.noteForegroundActivity()
+    await vi.advanceTimersByTimeAsync(50_000)
+    ctx.manager.noteForegroundActivity()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(ctx.transport.refresh).toHaveBeenCalledTimes(2)
+    expect(ctx.transport.refresh).toHaveBeenLastCalledWith(
+      expect.objectContaining({ activityAgeSeconds: 9 }),
+    )
+    await vi.advanceTimersByTimeAsync(720_000)
+    expect(ctx.transport.refresh).toHaveBeenLastCalledWith({
+      deviceSessionId: 'dev_1',
+      refreshToken: expect.any(String),
+    })
   })
 
   it('401 -> refresh -> retry once', async () => {

@@ -3,6 +3,10 @@ import type { zh } from './zh'
 export const he = {
   searchMatchCase: 'התאמת רישיות',
   searchWholeWord: 'מילים שלמות',
+  ocrRecognize: 'זיהוי טקסט',
+  ocrRecognizeTip: 'הרצת OCR על כל הדפים הסרוקים במסמך (ללא הגבלה)',
+  ocrNothing: 'אין דפים סרוקים לזיהוי.',
+  texteditReveal: 'הצגת הטקסט בעמוד לאחר עריכה; כבוי שומר אותו בשכבת החיפוש הבלתי־נראית',
   commentsPanel: 'הערות',
   commentsFilter: 'סינון הערות',
   commentsEmpty: 'אין עדיין הערות במסמך זה',

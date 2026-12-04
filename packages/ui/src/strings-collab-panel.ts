@@ -20,6 +20,7 @@ import { he } from './collab/i18n/panel/he'
 import { hi } from './collab/i18n/panel/hi'
 import { zhTW } from './collab/i18n/panel/zh-TW'
 import { vi } from './collab/i18n/panel/vi'
+import { hu } from './collab/i18n/panel/hu'
 
 /** Shared collab panel copy (comments + discussion; sharded per locale, zh defines the key set) */
 export const collabPanelStrings = defineStrings({
@@ -44,6 +45,7 @@ export const collabPanelStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })
 
 export type CollabPanelStringKey = keyof (typeof collabPanelStrings)['zh']

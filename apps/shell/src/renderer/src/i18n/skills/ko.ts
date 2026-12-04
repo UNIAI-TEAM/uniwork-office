@@ -15,6 +15,9 @@ export const ko = {
   intgSkillsRemoveConfirm:
     '스킬 "{name}"을(를) 제거할까요? 해당 폴더가 UniWork Office에서 삭제됩니다.',
   intgSkillsRemoved: '{name} 제거됨',
+  skillDetailLoading: '지침을 불러오는 중…',
+  skillDetailEmpty: '이 스킬에는 지침이 없습니다.',
+  skillDetailCopy: '지침 복사',
   intgSkillsRead: '상세',
   intgSkillsMine: '내 스킬',
   intgSkillsRecommended: '추천',

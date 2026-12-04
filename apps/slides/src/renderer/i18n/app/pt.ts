@@ -9,7 +9,7 @@ export const pt = {
   redactDialogPlaceholder: 'Nome do marcador, ex.: telefone do cliente',
   redactCancel: 'Cancelar',
   redactInsert: 'Ocultar',
-  redactEnable: 'Clique com o botão direito numa seleção para ocultá-la do modelo.',
+  redactEnable: 'Clique com o botão direito em uma seleção para ocultá-la do modelo.',
 
   appPhPromptTitle: 'Clique para adicionar um título',
   appPhPromptSubtitle: 'Clique para adicionar um subtítulo',
@@ -285,4 +285,16 @@ export const pt = {
   appUseAppMessage: 'Abra no aplicativo UniWork Office para usar este recurso',
   appUseAppAction: 'Abrir no aplicativo',
   appUseAppClose: 'Fechar',
+  appCtxRotate: 'Girar',
+  appExportVideoTitle: 'Exportar como vídeo',
+  appExportVideoResolution: 'Resolução',
+  appExportVideoSeconds: 'Segundos em cada slide',
+  appExportVideoUseTimings: 'Usar intervalos e narrações gravados quando existirem',
+  appExportVideoCreate: 'Criar vídeo',
+  appExportVideoCancel: 'Cancelar',
+  appExportVideoProgress: 'Codificando vídeo… {percent}%',
+  appExportVideoDone: 'Vídeo exportado: {path}',
+  appExportVideoFailed: 'Falha ao exportar o vídeo: {error}',
+  appExportVideoUnsupported:
+    'Este sistema não tem um codificador de vídeo H.264, não é possível exportar MP4',
 } satisfies Record<keyof typeof zh, string>

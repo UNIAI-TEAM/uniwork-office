@@ -39,6 +39,8 @@
     <mediatype type="application/vnd.oasis.opendocument.spreadsheet" />
     <mediatype type="application/vnd.oasis.opendocument.spreadsheet-template" />
     <mediatype type="application/vnd.oasis.opendocument.text" />
+    <mediatype type="application/x-hwp" />
+    <mediatype type="application/hwp+zip" />
     <mediatype type="application/vnd.oasis.opendocument.text-template" />
     <mediatype type="application/vnd.oasis.opendocument.presentation" />
     <mediatype type="application/vnd.oasis.opendocument.presentation-template" />

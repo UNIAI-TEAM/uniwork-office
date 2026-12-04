@@ -154,6 +154,7 @@ export const ko = {
   aiPartialBody: '{blocks}개 블록을 받은 뒤 작성이 중단되었습니다. 이 부분을 사용할까요, 버릴까요?',
   aiPartialAdopt: '사용',
   aiPartialDiscard: '버리기',
+  aiSumProtectedBlocked: '적용되지 않음: 편집 가능한 영역 외에는 문서가 보호되어 있습니다',
   aiSumInsertedBlocks: '블록 {count}개 삽입',
   aiSumCreateDocument: '새 문서 만들기',
   aiSumCreatedDocument: '{name} 생성됨',
@@ -218,6 +219,9 @@ export const ko = {
   aiMindMapReset: '보기 초기화',
   aiMindMapExpand: '가지 펼치기',
   aiMindMapCollapse: '가지 접기',
+  aiMindMapToggleLayout: '레이아웃 전환',
+  aiMindMapLayoutTopDown: '위에서 아래로 레이아웃으로 전환',
+  aiMindMapLayoutLeftRight: '왼쪽에서 오른쪽 레이아웃으로 전환',
   aiMindMapExportSvg: 'SVG 내보내기',
   aiMindMapInsert: '문서에 삽입',
 } satisfies Record<keyof typeof zh, string>

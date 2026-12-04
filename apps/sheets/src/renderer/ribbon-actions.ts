@@ -8,17 +8,26 @@ import {
   BaselineOffset,
   BooleanNumber,
   BorderStyleTypes,
+  CellValueType,
   EDITOR_ACTIVATED,
   FOCUSING_EDITOR_INPUT_FORMULA,
   FOCUSING_EDITOR_STANDALONE,
   IContextService,
+  IUndoRedoService,
   WrapStrategy,
   type ICellData,
   type IStyleData,
 } from '@univerjs/core'
 import {
+  SetInlineFormatBoldCommand,
+  SetInlineFormatFontFamilyCommand,
+  SetInlineFormatFontSizeCommand,
+  SetInlineFormatItalicCommand,
+  SetInlineFormatStrikethroughCommand,
   SetInlineFormatSubscriptCommand,
   SetInlineFormatSuperscriptCommand,
+  SetInlineFormatTextColorCommand,
+  SetInlineFormatUnderlineCommand,
 } from '@univerjs/docs-ui'
 import { IRenderManagerService, SHEET_VIEWPORT_KEY } from '@univerjs/engine-render'
 import { SheetSkeletonManagerService } from '@univerjs/preset-sheets-core'
@@ -27,6 +36,7 @@ import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-
 import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { SET_ROW_IS_AUTO_HEIGHT_COMMAND } from './autofit-multi-row'
 import { cap } from './capabilities'
+import { stepSelectionDecimals } from './decimal-step'
 import { CELL_HIDDEN_KEY, CELL_LOCKED_KEY, effectiveSheetProtection } from './sheet-protection'
 import { fullColumnSpans, fullRowSpans } from './autofit-selection'
 import { applyFormatPainterClick } from './format-painter'
@@ -39,6 +49,7 @@ import {
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import {
   applyFlashFillTemplate,
+  flashFillFirstSource,
   inferFlashFillTemplate,
 } from '@genoffice/xlsx-gateway/domain/flash-fill'
 import type {
@@ -256,6 +267,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     void runtime.univerAPI[command]()
     return
   }
+  if (command === 'redo-or-repeat') {
+    const undoRedo = runtime.univer.__getInjector().get(IUndoRedoService)
+    if (undoRedo.pitchTopRedoElement()) void runtime.univerAPI.redo()
+    else void runtime.univerAPI.executeCommand('sheet.command.repeat-last-action')
+    return
+  }
   if (command.startsWith('error:')) {
     ctx.setMessage(command.slice('error:'.length))
     return
@@ -390,6 +407,22 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
   // Read-only-safe commands work on imported workbooks too.
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
   switch (command) {
+    case 'scroll-to-active': {
+      const active = worksheet?.getSelection()?.getCurrentCell()
+      if (worksheet && active) worksheet.scrollToCell(active.actualRow, active.actualColumn)
+      return
+    }
+    case 'dv-dropdown-open': {
+      const workbook = runtime.univerAPI.getActiveWorkbook()
+      const active = worksheet?.getSelection()?.getCurrentCell()
+      if (workbook && worksheet && active) {
+        void runtime.univerAPI.executeCommand('sheet.operation.show-data-validation-dropdown', {
+          unitId: workbook.getId(), subUnitId: worksheet.getSheetId(),
+          row: active.actualRow, column: active.actualColumn,
+        })
+      }
+      return
+    }
     case 'find':
       void runtime.univerAPI.executeCommand('ui.operation.open-find-dialog')
       return
@@ -643,13 +676,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       return
     case 'decimal-inc':
     case 'decimal-dec':
-      // Univer's decimal commands read the displayed value's decimals for
-      // General; SetNumfmt mutations journal like any format edit.
-      void runtime.univerAPI.executeCommand(
-        command === 'decimal-inc'
-          ? 'sheet.command.numfmt.add.decimal.command'
-          : 'sheet.command.numfmt.subtract.decimal.command',
-      )
+      stepSelectionDecimals(runtime, command === 'decimal-inc' ? 1 : -1)
       return
     case 'filter-toggle': {
       // A declined command — nothing selected, a range the filter cannot take —
@@ -666,8 +693,10 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         // indexed — this notice would overwrite it with the wrong advice.
         const state = ctx.lazyWorkbookRef.current
         const sheetId = worksheet?.getSheetId()
-        const protection = state && sheetId ? effectiveSheetProtection(state, sheetId) : null
-        if (!protection || (protection.protected && !protection.allow.autoFilter)) return
+        if (state && sheetId) {
+          const protection = effectiveSheetProtection(state, sheetId)
+          if (!protection || (protection.protected && !protection.allow.autoFilter)) return
+        }
         ctx.setMessage(t('appFilterToggleFailed'))
       })
       return
@@ -1364,7 +1393,9 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     return
   }
   if (command === 'format-as-table') {
-    handleFormatAsTable(ctx.dataToolsContext(), 'TableStyleMedium2')
+    const existing = selectedTableEcho(ctx.tableDesignContext())
+    if (existing) ctx.setMessage(t('appTableAlreadyInTable', { name: existing.name }))
+    else handleFormatAsTable(ctx.dataToolsContext(), 'TableStyleMedium2')
     return
   }
   if (command.startsWith('page-layout:')) {
@@ -1518,7 +1549,14 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     switch (name) {
       case 'bold':
         // An explicit :on/:off argument sets absolutely (Format Cells
-        // dialog); no argument keeps ribbon toggle behavior.
+        // dialog); no argument keeps ribbon toggle behavior. In the cell
+        // editor the toggle works on the selected characters only — the
+        // whole-cell write would overwrite that key on every rich-text run
+        // (the inline command derives the toggle from the selection itself).
+        if (!argument && cellEditorHoldsText(runtime)) {
+          void runtime.univerAPI.executeCommand(SetInlineFormatBoldCommand.id)
+          break
+        }
         range.setFontWeight(
           argument
             ? argument === 'on'
@@ -1530,6 +1568,10 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         )
         break
       case 'italic':
+        if (!argument && cellEditorHoldsText(runtime)) {
+          void runtime.univerAPI.executeCommand(SetInlineFormatItalicCommand.id)
+          break
+        }
         range.setFontStyle(
           argument
             ? argument === 'on'
@@ -1541,6 +1583,10 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         )
         break
       case 'underline': {
+        if (!argument && cellEditorHoldsText(runtime)) {
+          void runtime.univerAPI.executeCommand(SetInlineFormatUnderlineCommand.id)
+          break
+        }
         if (argument === 'double') {
           // Toggle: Excel's double-underline button removes an existing
           // double underline. setValue merges the style patch range-wide.
@@ -1585,6 +1631,10 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         break
       }
       case 'strike':
+        if (!argument && cellEditorHoldsText(runtime)) {
+          void runtime.univerAPI.executeCommand(SetInlineFormatStrikethroughCommand.id)
+          break
+        }
         range.setFontLine(
           argument
             ? argument === 'on'
@@ -1751,6 +1801,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         range.setNumberFormat(argument)
         break
       case 'font-family': {
+        if (cellEditorHoldsText(runtime)) {
+          void runtime.univerAPI.executeCommand(SetInlineFormatFontFamilyCommand.id, {
+            value: argument,
+          })
+          break
+        }
         const undoTopBefore = topUndoElement(runtime)
         range.setFontFamily(argument)
         if (argument.length > 0 && argument.length <= 128) {
@@ -1764,6 +1820,14 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           name === 'font-size-step'
             ? stepFontSize(range.getFontSize() ?? 11, argument === '-1' ? -1 : 1)
             : Number(argument)
+        if (cellEditorHoldsText(runtime)) {
+          if (Number.isFinite(sizePt) && sizePt > 0 && sizePt <= 409) {
+            void runtime.univerAPI.executeCommand(SetInlineFormatFontSizeCommand.id, {
+              value: sizePt,
+            })
+          }
+          break
+        }
         const undoTopBefore = topUndoElement(runtime)
         range.setFontSize(sizePt)
         if (Number.isFinite(sizePt) && sizePt > 0 && sizePt <= 409) {
@@ -1797,6 +1861,16 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         break
       }
       case 'font-color':
+        // In the cell editor the swatch colors the selected characters only
+        // (or arms the typing color at a collapsed caret), as Excel does —
+        // the whole-cell write below would force this color onto every run
+        // of a rich-text cell, erasing the other runs' own colors.
+        if (cellEditorHoldsText(runtime)) {
+          void runtime.univerAPI.executeCommand(SetInlineFormatTextColorCommand.id, {
+            value: argument === 'auto' ? null : argument,
+          })
+          break
+        }
         // 'auto' clears the explicit color back to the default (Excel's
         // Automatic); null is the documented reset, same as setBackground
         range.setFontColor((argument === 'auto' ? null : argument) as unknown as string)
@@ -1888,6 +1962,35 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           const dayShift = ctx.lazyWorkbookRef.current?.file.date1904 === true ? 1462 : 0
           cell.setValue(Math.floor(serial) - dayShift)
           cell.setNumberFormat('yyyy/m/d')
+        }
+        return
+      }
+      case 'copy-above': {
+        if (!worksheet) return
+        const active = worksheet.getSelection()?.getCurrentCell()
+        const row = active?.actualRow ?? range.getRow()
+        const column = active?.actualColumn ?? range.getColumn()
+        if (row <= 0) return
+        const above = worksheet.getRange(row - 1, column).getCellData()
+        const target = worksheet.getRange(row, column)
+        if (argument === 'formula' && typeof above?.f === 'string' && above.f.length > 0) {
+          target.setValue({ f: above.f })
+        } else if (above?.v !== undefined && above.v !== null) {
+          // Keep cached values literal: the scalar facade overload parses strings
+          // beginning with '=' as formulas and can coerce numeric-looking text.
+          target.setValue({
+            v: above.v,
+            t:
+              above.t ??
+              (typeof above.v === 'string'
+                ? CellValueType.STRING
+                : typeof above.v === 'boolean'
+                  ? CellValueType.BOOLEAN
+                  : CellValueType.NUMBER),
+            f: null,
+            si: null,
+            p: null,
+          })
         }
         return
       }
@@ -2023,7 +2126,13 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           ctx.setMessage(t('appFlashFillNeedsRows'))
           return
         }
-        const firstSource = Math.max(0, targetColumn - 6)
+        const firstSource = flashFillFirstSource(targetColumn, (column) =>
+          (
+            worksheet.getRange(startRow, column, rowCount, 1).getValues() as (
+              string | number | boolean | null | undefined
+            )[][]
+          ).some(([value]) => String(value ?? '').trim() !== ''),
+        )
         const grid = worksheet
           .getRange(startRow, firstSource, rowCount, targetColumn - firstSource + 1)
           .getValues() as (string | number | boolean | null | undefined)[][]

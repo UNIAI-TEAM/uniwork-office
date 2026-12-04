@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { insertImageFromDataUrl } from '../components/ribbon-tabs'
+import { readImageDataUrl } from './persistable-image'
 import { t } from '../i18n/locale'
 
 /** same formats as Insert > Picture and the clipboard lane */
@@ -67,16 +68,4 @@ export function insertImageFilesAtCoords(
   if (!hit) return false
   insertImageFilesAt(editor, files, hit.pos).catch((err) => console.error('image drop failed', err))
   return true
-}
-
-function readImageDataUrl(file: File, mime: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const payload = typeof reader.result === 'string' ? reader.result.split(',')[1] : undefined
-      resolve(payload ? `data:${mime};base64,${payload}` : null)
-    }
-    reader.onerror = () => resolve(null)
-    reader.readAsDataURL(file)
-  })
 }

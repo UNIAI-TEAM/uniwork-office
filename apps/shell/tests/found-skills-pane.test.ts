@@ -4,7 +4,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { IntegrationsApi } from '../src/shared/integrations-api'
 import type { FoundSkill, RecommendedSkill } from '../src/shared/found-skill'
 import { FoundSkills } from '../src/renderer/src/FoundSkills'
@@ -102,11 +102,11 @@ const buttonWithText = (text: string): HTMLButtonElement | undefined =>
   [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)
 
 /** the Read disclosure inside the row that names this skill */
-const disclosureFor = (name: string): HTMLDetailsElement | undefined => {
+const detailsButtonFor = (name: string): HTMLButtonElement | undefined => {
   const row = [...host.querySelectorAll('.set-intg-row')].find((r) =>
     r.querySelector('.set-field-label')?.textContent?.includes(name),
   )
-  return row?.querySelector('details') ?? undefined
+  return row?.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]') ?? undefined
 }
 
 describe('FoundSkills', () => {
@@ -237,9 +237,19 @@ describe('FoundSkills', () => {
     expect(buttonWithText('Import folder…')).toBeTruthy()
   })
 
-  it('fetches a body only when its disclosure is opened', async () => {
+  it('loads instructions once and copies their Markdown without front matter', async () => {
+    // jsdom has no top layer. Electron covers native focus and dismissal.
+    if (!HTMLDialogElement.prototype.showModal) {
+      Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+        configurable: true,
+        value: () => {},
+      })
+      onTestFinished(() => {
+        Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
+      })
+    }
     mountApi([skill({})])
-    const body = vi.fn(async () => 'Do the thing.\n')
+    const body = vi.fn(async () => '---\nname: hidden metadata\n---\n**Do the thing.**\n')
     window.aiOfficeIntegrations = {
       ...(window.aiOfficeIntegrations as IntegrationsApi),
       skillBody: body,
@@ -247,16 +257,23 @@ describe('FoundSkills', () => {
     await render()
     expect(body).not.toHaveBeenCalled()
 
-    const details = disclosureFor('pptx-builder')
-    expect(details).toBeTruthy()
-    await act(async () => {
-      details!.open = true
-      details!.dispatchEvent(new Event('toggle'))
-      await Promise.resolve()
-      await Promise.resolve()
-    })
+    await click(detailsButtonFor('pptx-builder'))
     expect(body).toHaveBeenCalledWith('/app/skills/pptx-builder/SKILL.md')
-    expect(host.textContent).toContain('Do the thing.')
+    const dialog = host.querySelector('dialog')!
+    expect(dialog.querySelector('strong')?.textContent).toBe('Do the thing.')
+    expect(dialog.textContent).not.toContain('hidden metadata')
+    const copy = vi.fn(async () => {})
+    ;(window.aiOfficeIntegrations as IntegrationsApi).copyText = copy
+    await click(
+      [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Copy instructions'),
+    )
+    expect(copy).toHaveBeenCalledWith('**Do the thing.**')
+    await act(async () => {
+      dialog.dispatchEvent(new Event('close'))
+    })
+    expect(host.querySelector('dialog')).toBeNull()
+    await click(detailsButtonFor('pptx-builder'))
+    expect(body).toHaveBeenCalledTimes(1)
   })
 
   it('offers shipped skills with Install, Update or an installed tag, and installs by name', async () => {

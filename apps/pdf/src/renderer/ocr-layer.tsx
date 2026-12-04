@@ -354,6 +354,7 @@ export async function runAutoOcr(opts: {
   pending?: readonly number[]
   signal: AbortSignal
   limit?: number
+  recognized?: ReadonlySet<number>
   geom: (origIdx: number) => PageGeom
   render: (doc: PDFDocumentProxy, origIdx: number, geom: PageGeom) => Promise<string | null>
   ocrPage: (png: string) => Promise<PdfOcrLine[] | null>
@@ -362,7 +363,9 @@ export async function runAutoOcr(opts: {
 }): Promise<AutoOcrResult> {
   const limit = opts.limit ?? AUTO_OCR_PAGE_CAP
   const index = await opts.cache.get(opts.doc)
-  const scanned = index.map((entry, i) => (isScannedEntry(entry) ? i : -1)).filter((i) => i >= 0)
+  const scanned = index
+    .map((entry, i) => (isScannedEntry(entry) && !opts.recognized?.has(i) ? i : -1))
+    .filter((i) => i >= 0)
   // A continuation walks the queue it was handed as it stands. A first pass
   // builds one from the whole document, rotating so the pages after the reading
   // position come first; pages that rotation had already walked before the cap

@@ -1,3 +1,5 @@
+import { loadDesignDefault, withDesignDefault } from './design-default'
+import { twipsToPx } from './units'
 /**
  * Document lifecycle: open/new (full state reset from a parsed docx), the
  * save pipeline (PM doc → save plan → docx bytes → reparse), and PDF export.
@@ -7,12 +9,14 @@
  */
 import {
   appRootEl,
+  firstPaperOnScreen,
   previewIsOpen,
   previewPageEls,
   sectionContentWidthPx,
 } from './preview-canvas-snapshot'
 import type { Editor } from '@tiptap/core'
 import { history } from '@tiptap/pm/history'
+import { TextSelection } from '@tiptap/pm/state'
 import {
   applyPageNumType,
   applySectionSettings,
@@ -32,6 +36,7 @@ import {
   readSections,
   readSectionSettings,
   saveDocx,
+  templateAsDocx,
   type Block,
   type CommentInfo,
   type DocProtection,
@@ -45,6 +50,7 @@ import {
   type StyleUpsert,
   type ThemeColors,
   type ThemeFonts,
+  type ThemeFormat,
   type WriteProtection,
   type PictureWatermarkSpec,
   type WatermarkSpec,
@@ -59,10 +65,11 @@ import {
   type HfVariantsState,
   type PendingNumbering,
 } from './doc-state'
-import { hfSaveOptions } from './hf-sections'
+import { hfSaveOptions, withHfFieldResults } from './hf-sections'
 import { fetchDocBytes } from './doc-bytes'
 import { parseDocxOffThread } from './parse-off-thread'
 import { PHASED_APPEND } from './editor/streaming-tail-guard'
+import { PERM_REGIONS_LOAD } from './editor/perm-regions'
 import { docTextLength, docWeight, openTierFor, refusalMeasureFor } from './large-document'
 import { documentToMarkdown } from './export-markdown'
 import { collectPdfInternalLinks } from './pdf-internal-links'
@@ -70,7 +77,7 @@ import type { PdfInternalLink } from '../shared/ipc'
 import { docStyleCss } from './doc-style-css'
 import { documentTextContext } from './text-layout/document-context'
 import { setOpenDocumentText } from './text-layout/open-document'
-import { setNoteNumFmts } from './note-format'
+import { setNoteProps, sectionNotePropsOf, setFootnotePages } from './note-format'
 import type { CompareEntry } from './editor/compare'
 import { blocksToPmDoc, pmDocOptions, pmDocToSavePlan, type PmNode } from './editor/convert'
 import { TABLE_TRAILING_SKIP, setLazyMediaHashes } from './editor/extensions'
@@ -94,6 +101,7 @@ import { t, getLang, statusText, type StatusLine } from './i18n/locale'
 import { isBlankDocument, parseHtmlFragment, replaceBlockRange } from './ai/protocol'
 import { carryDocSeen } from './ai/tools'
 import { isDocDirty, resetCrossDocEditState } from './doc-dirty'
+import { clearCommentHistory } from './editor/comments'
 import { pruneUnreferencedNumbering } from './numbering-actions'
 import { applySectPrRewrites, type SectPrRewrite } from './sectpr-rewrite'
 import { createSaveSerializer } from './save-until-persisted'
@@ -111,7 +119,7 @@ import { cap } from './capabilities'
 import { isEncryptedPackage } from './encrypted-package'
 import { buildStandaloneHtml } from './html-export'
 import { carryAiMarks, sameDocIgnoringAiMarks } from './editor/ai-marker'
-import { aiPanelInitiallyOpen } from '@genoffice/ui'
+import { aiPanelInitiallyOpen, shortFileError } from '@genoffice/ui'
 import { isNarrowViewport } from './narrow-viewport'
 
 /** An export waiting for the pagination preview to mount; resolve settles the caller's exportPdf promise. */
@@ -124,6 +132,10 @@ export type PendingPdfExport = {
 
 /** The App state the file actions need; built fresh per call. */
 export interface FileActionContext {
+  hfPage?: (
+    sectionEnd: number,
+    variant: 'default' | 'first' | 'even',
+  ) => { display: string; sectionPages: number } | null
   editor: Editor | null
   doc: DocState | null
   dirtyRef: { current: boolean }
@@ -246,6 +258,10 @@ export interface FileActionContext {
   zoteroDocumentDataDirty: boolean
   setZoteroDocumentData: (value: string) => void
   setZoteroDocumentDataDirty: (dirty: boolean) => void
+  themeFormat: ThemeFormat | null
+  themeFormatDirty: boolean
+  setThemeFormat: (value: ThemeFormat | null) => void
+  setThemeFormatDirty: (dirty: boolean) => void
   themeFonts: ThemeFonts | null
   themeFontsDirty: boolean
   themeColors: ThemeColors | null
@@ -274,9 +290,22 @@ export interface FileActionContext {
   onWriteProtectionLoaded: (wp: WriteProtection | null) => void
   setCompareResult: (value: { otherName: string; entries: CompareEntry[] } | null) => void
   /** password-protected docx: open the password prompt (decrypt-retry loop lives in App) */
-  promptDocxPassword: (info: { path: string; name: string }) => void
+  promptDocxPassword: (info: { path: string; name: string; template?: boolean }) => void
   /** web: the document is a password-protected package the web build cannot decrypt ("use the app") */
   promptAppOnlyEncrypted: (info: { name: string }) => void
+}
+
+/** Report an actual I/O failure; callers handle declined dialogs and managed-file conflicts first. */
+function reportFileFailure(
+  ctx: Pick<FileActionContext, 'setStatus'>,
+  key: 'appOpenFailed' | 'appNewFailed' | 'appSaveFailed',
+  error: unknown,
+  toast: boolean,
+): void {
+  console.error('[docs]', key, error)
+  const message = t(key, { error: shortFileError(error) })
+  ctx.setStatus(message)
+  if (toast) showToast(message, 'error')
 }
 
 /** Drop the undo stack: undo across an open/reparse boundary resurrects stale
@@ -324,6 +353,7 @@ export function commentsPaneOpensOnLoad(
 }
 
 function resetEditorHistory(editor: Editor): void {
+  clearCommentHistory(editor)
   const plugin = editor.state.plugins.find((p) =>
     String((p as unknown as { key: string }).key).startsWith('history$'),
   )
@@ -382,7 +412,14 @@ export function restoreMarksAfterDocRewrite(editor: Editor, snapshot: string | n
 
 /** doc-level layout inputs living outside CSS: default tab grid + hyphenation lang */
 function applyDocLayoutSettings(editor: Editor, parsed: ParsedDocFull): void {
-  setNoteNumFmts({ footnote: parsed.footnoteProps, endnote: parsed.endnoteProps })
+  setNoteProps(
+    sectionNotePropsOf(
+      { footnote: parsed.footnoteProps, endnote: parsed.endnoteProps },
+      readSections(parsed).map((s) => s.settings),
+    ),
+    readSections(parsed),
+  )
+  setFootnotePages(new Map())
   editor.storage.tabStops.defaultTabStopTwips = parsed.defaultTabStopTwips ?? null
   editor.storage.listNumbering.defaultTabTwips = parsed.defaultTabStopTwips ?? 720
   editor.storage.listNumbering.indentNotTabStop = parsed.indentNotNumberingTabStop === true
@@ -444,6 +481,7 @@ function phasedHostFor(ctx: FileActionContext): PhasedContentHost {
         .setMeta(TRACK_IGNORE, true)
         .setMeta(TABLE_TRAILING_SKIP, true)
         .setMeta(PHASED_APPEND, true)
+        .setMeta(PERM_REGIONS_LOAD, true)
         .setContent(doc as never)
         .run(),
     appendNodes: (nodes) => {
@@ -572,13 +610,14 @@ export async function loadFile(
 ): Promise<LoadFileOutcome> {
   if (!result || !ctx.editor) return 'canceled'
   if ('needsPassword' in result) {
-    ctx.promptDocxPassword({ path: result.path, name: result.name })
+    ctx.promptDocxPassword({ path: result.path, name: result.name, template: result.template })
     return 'password'
   }
   const generation = ++openGeneration
   let loadedBytesLength = 0
   try {
-    const bytes = await fetchDocBytes(result.dataUrl)
+    const fetched = await fetchDocBytes(result.dataUrl)
+    const bytes = result.template ? await templateAsDocx(fetched) : fetched
     loadedBytesLength = bytes.byteLength
     // web: no decrypt engine here; say so instead of failing in the zip parser with a raw error
     if (!cap('docPassword') && isEncryptedPackage(bytes)) {
@@ -651,10 +690,10 @@ export async function loadFile(
     ctx.setRefusedMessage?.('')
     ctx.setDoc({
       parsed,
-      filePath: result.path,
-      fileName: result.name,
+      filePath: result.template ? null : result.path,
+      fileName: result.template ? t('appUntitledDocx') : result.name,
       hash: result.hash,
-      encrypted: result.encrypted,
+      encrypted: result.template ? false : result.encrypted,
       suggestSaveAs: result.suggestSaveAs,
     })
     // this tab's document was replaced: a password parked for the previous
@@ -721,6 +760,8 @@ export async function loadFile(
     ctx.setZoteroDocumentDataDirty(false)
     ctx.setThemeFonts(parsed.themeFonts ?? null)
     ctx.setThemeFontsDirty(false)
+    ctx.setThemeFormat(null)
+    ctx.setThemeFormatDirty(false)
     ctx.setThemeColors(parsed.themeColors ?? null)
     ctx.setThemeColorsDirty(false)
     ctx.setCommentComposing(false)
@@ -781,8 +822,7 @@ export async function loadFile(
       })
     }
     // visible failure: the status-bar line alone is easy to miss under the start screen
-    ctx.setStatus(t('appOpenFailed', { error: String(err) }))
-    showToast(t('appOpenFailed', { error: String(err) }), 'error')
+    reportFileFailure(ctx, 'appOpenFailed', err, true)
     return 'failed'
   }
 }
@@ -796,10 +836,12 @@ async function systemLocale(): Promise<string> {
 }
 
 async function blankDocxBytes(): Promise<Uint8Array> {
-  return buildBlankDocx({
+  const blank = await buildBlankDocx({
     eastAsiaFont: defaultEastAsiaFontFor(getLang()),
     paperSize: paperSizeForLocale(await systemLocale()),
+    wordDefaults: true,
   })
+  return withDesignDefault(blank, loadDesignDefault())
 }
 
 /** new document from the built-in blank template (AI can then generate into it) */
@@ -840,9 +882,11 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     applyDocLayoutSettings(ctx.editor, parsed)
     // a tail still streaming for the previous document must never land in this one
     cancelPhasedContent()
-    ctx.editor.commands.setContent(
-      blocksToPmDoc(parsed.blocks, readSections(parsed), pmDocOptions(parsed)) as never,
-    )
+    ctx.editor
+      .chain()
+      .setMeta(PERM_REGIONS_LOAD, true)
+      .setContent(blocksToPmDoc(parsed.blocks, readSections(parsed), pmDocOptions(parsed)) as never)
+      .run()
     resetEditorHistory(ctx.editor)
     focusDocumentStart(ctx.editor)
     noteDocumentSwapped()
@@ -888,6 +932,8 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.setZoteroDocumentDataDirty(false)
     ctx.setThemeFonts(parsed.themeFonts ?? null)
     ctx.setThemeFontsDirty(false)
+    ctx.setThemeFormat(null)
+    ctx.setThemeFormatDirty(false)
     ctx.setThemeColors(parsed.themeColors ?? null)
     ctx.setThemeColorsDirty(false)
     ctx.setCommentComposing(false)
@@ -908,7 +954,7 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     return true
   } catch (err) {
     if (generation !== openGeneration) return
-    ctx.setStatus(t('appNewFailed', { error: String(err) }))
+    reportFileFailure(ctx, 'appNewFailed', err, false)
     return false
   }
 }
@@ -1047,11 +1093,15 @@ export async function buildDocBytes(
     }
     saveBlocks = applySectPrRewrites(saveBlocks, plan.saveBlockIndexByDocx, rewrites)
   }
-  const hfOptions = hfSaveOptions({
-    sections: ctx.sections,
-    edits: ctx.sectionHfEdits,
-    links: ctx.hfLinks,
-  })
+  const hfOptions = withHfFieldResults(
+    hfSaveOptions({
+      sections: ctx.sections,
+      edits: ctx.sectionHfEdits,
+      links: ctx.hfLinks,
+    }),
+    ctx.sections.at(-1)?.lastBlockIndex,
+    ctx.hfPage,
+  )
   const bytes = await saveDocx(doc.parsed, saveBlocks, {
     pageCount: ctx.pageCount,
     newPictures: Object.keys(plan.newPictures).length > 0 ? plan.newPictures : undefined,
@@ -1086,6 +1136,7 @@ export async function buildDocBytes(
     endnotes: ctx.notesDirty ? ctx.endnotes : undefined,
     sources: ctx.sourcesDirty ? ctx.sources : undefined,
     zoteroDocumentData: ctx.zoteroDocumentDataDirty ? ctx.zoteroDocumentData : undefined,
+    themeFormat: ctx.themeFormatDirty && ctx.themeFormat ? ctx.themeFormat : undefined,
     themeFonts: ctx.themeFontsDirty && ctx.themeFonts ? ctx.themeFonts : undefined,
     themeColors: ctx.themeColorsDirty && ctx.themeColors ? ctx.themeColors : undefined,
   })
@@ -1127,6 +1178,105 @@ export async function writeRecoveryCopy(ctx: FileActionContext): Promise<void> {
     await window.desktop.writeRecoveryCopy(doc.filePath, buffer)
   } catch {
     /* best-effort */
+  }
+}
+
+const THUMBNAIL_WIDTH_PX = 320
+
+/** The first page as the print preview prints it, as a small JPEG; null when it cannot be taken. */
+async function printedFirstPageJpeg(ctx: FileActionContext): Promise<ArrayBuffer | null> {
+  if (printJobActive || ctx.pendingMixedExportRef.current) return null
+  const generation = currentDocGeneration()
+  printJobActive = true
+  const opened = !previewIsOpen()
+  const appRoot = appRootEl()
+  let pages: HTMLElement[] = []
+  try {
+    if (opened) ctx.setShowPagePreview(true)
+    // the sheets mount asynchronously, as the PDF export waits for them
+    await new Promise((r) => window.setTimeout(r, opened ? 1200 : 0))
+    for (
+      let i = 0;
+      i < 40 && generation === currentDocGeneration() && previewPageEls().length === 0;
+      i++
+    ) {
+      await new Promise((r) => window.setTimeout(r, 250))
+    }
+    if (generation !== currentDocGeneration() || !cap('saveAs')) return null
+    pages = previewPageEls()
+    const sheet = pages[0]
+    if (!sheet) return null
+    const toTwips = (px: number) => Math.round((px / 96) * 1440)
+    const scale = setPrintZoom()
+    appRoot?.classList.add('pv-exporting')
+    pages.forEach((page, i) => {
+      page.classList.toggle('pv-print-skip', i > 0)
+      page.classList.toggle('pv-print-tail', i === 0)
+    })
+    const pdf = await window.desktop.printPdfBuffer(
+      toTwips(parseFloat(sheet.style.width)),
+      toTwips(parseFloat(sheet.style.height)),
+      scale,
+    )
+    if (!pdf.ok || !pdf.base64) return null
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    const { default: workerUrl } = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
+    pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
+    const task = pdfjs.getDocument({
+      data: Uint8Array.from(atob(pdf.base64), (c) => c.charCodeAt(0)),
+      useWasm: false,
+    })
+    try {
+      const page = await (await task.promise).getPage(1)
+      const viewport = page.getViewport({
+        scale: THUMBNAIL_WIDTH_PX / page.getViewport({ scale: 1 }).width,
+      })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(viewport.width)
+      canvas.height = Math.round(viewport.height)
+      await page.render({ canvas, viewport }).promise
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.82))
+      return blob ? await blob.arrayBuffer() : null
+    } finally {
+      await task.destroy()
+    }
+  } catch {
+    return null
+  } finally {
+    appRoot?.classList.remove('pv-exporting')
+    pages.forEach((page) => page.classList.remove('pv-print-skip', 'pv-print-tail'))
+    clearPrintZoom()
+    printJobActive = false
+    if (opened && generation === currentDocGeneration()) ctx.setShowPagePreview(false)
+  }
+}
+
+/** Save a template copy without adopting its path or clearing the document's dirty/password state. */
+export async function saveAsTemplate(ctx: FileActionContext): Promise<void> {
+  if (!ctx.doc || !ctx.editor || !cap('saveAs') || !window.desktop.saveTemplate) return
+  const generation = currentDocGeneration()
+  try {
+    await waitForFullContent()
+    if (generation !== currentDocGeneration()) return
+    window.dispatchEvent(new Event('ai-docs-commit-tables'))
+    const bytes = await buildDocBytes(ctx)
+    if (!bytes || generation !== currentDocGeneration() || !cap('saveAs')) return
+    const preview = firstPaperOnScreen(
+      twipsToPx((ctx.sections[0]?.settings ?? ctx.section)?.pageHeight ?? 15840),
+    )
+    const printed = preview ? null : await printedFirstPageJpeg(ctx)
+    if (generation !== currentDocGeneration() || !cap('saveAs')) return
+    const result = await window.desktop.saveTemplate(
+      ctx.doc.fileName,
+      bytes.slice().buffer as ArrayBuffer,
+      ctx.doc.filePath,
+      preview,
+      printed,
+    )
+    if (result.ok && result.path) ctx.setStatus(t('appTemplateSaved', { path: result.path }))
+    else if (result.error) reportFileFailure(ctx, 'appSaveFailed', result.error, true)
+  } catch (error) {
+    reportFileFailure(ctx, 'appSaveFailed', String(error), true)
   }
 }
 
@@ -1437,8 +1587,7 @@ async function saveOnce(
         explicitTarget.overwrite,
       )
       if (!result.ok) {
-        ctx.setStatus(t('appSaveFailed', { error: result.error ?? '' }))
-        showToast(t('appSaveFailed', { error: result.error ?? '' }), 'error')
+        reportFileFailure(ctx, 'appSaveFailed', result.error ?? '', true)
         explicitTarget.onError?.(result.error ?? '')
         return false
       }
@@ -1480,8 +1629,7 @@ async function saveOnce(
         if (exportAs && result.path && exportRequest) {
           exportRequest.target = { format: exportAs, path: result.path }
         } else if (result.error) {
-          ctx.setStatus(t('appSaveFailed', { error: result.error }))
-          if (!auto) showToast(t('appSaveFailed', { error: result.error }), 'error')
+          reportFileFailure(ctx, 'appSaveFailed', result.error, !auto)
         } else dropProgress()
         return false
       }
@@ -1497,8 +1645,7 @@ async function saveOnce(
         // uniwork-*: a UniWork document refused an autosave / a view-only write;
         // cancelled: the host declined the save to run its own dialog (web frame).
         if (!result.reason) {
-          ctx.setStatus(t('appSaveFailed', { error: result.error ?? '' }))
-          if (!auto) showToast(t('appSaveFailed', { error: result.error ?? '' }), 'error')
+          reportFileFailure(ctx, 'appSaveFailed', result.error ?? '', !auto)
         } else dropProgress()
         return false
       }
@@ -1569,20 +1716,22 @@ async function saveOnce(
       // font the user just picked (genoffice#2004). Both are read live, not
       // before the await: a font chosen or a caret moved during the save must
       // win, and the marks must belong to the position they are restored at.
-      const selectionPos = editor.state.selection.from
-      const caretMarks = caretMarksSnapshot(editor)
+      const { selection } = editor.state
+      const range =
+        selection instanceof TextSelection
+          ? { from: selection.anchor, to: selection.head }
+          : { from: selection.from, to: selection.from }
+      const caretMarks =
+        range.from === range.to || editor.state.storedMarks ? caretMarksSnapshot(editor) : null
       // Rebase saved anchors without recording the reload as a user edit.
       editor
         .chain()
         .setMeta(TRACK_IGNORE, true)
+        .setMeta(PERM_REGIONS_LOAD, true)
         .setContent(carryAiMarks(editor.state.doc, rebasedPm) as never)
         .run()
       resetEditorHistory(editor)
-      const chain = editor
-        .chain()
-        .setTextSelection(Math.min(selectionPos, editor.state.doc.content.size))
-      if (!auto) chain.scrollIntoView()
-      chain.run()
+      editor.commands.setTextSelection(range)
       restoreMarksAfterDocRewrite(editor, caretMarks)
     }
     ctx.setDocCss(docStyleCss(reparsed))
@@ -1654,6 +1803,8 @@ async function saveOnce(
     ctx.setZoteroDocumentDataDirty(false)
     ctx.setThemeFonts(reparsed.themeFonts ?? null)
     ctx.setThemeFontsDirty(false)
+    ctx.setThemeFormat(null)
+    ctx.setThemeFormatDirty(false)
     ctx.setThemeColors(reparsed.themeColors ?? null)
     ctx.setThemeColorsDirty(false)
     ctx.setProtection(reparsed.protection)
@@ -1670,8 +1821,7 @@ async function saveOnce(
     if (!auto) showToast(t('appSaved'))
     return true
   } catch (err) {
-    ctx.setStatus(t('appSaveFailed', { error: String(err) }))
-    if (!auto) showToast(t('appSaveFailed', { error: String(err) }), 'error')
+    reportFileFailure(ctx, 'appSaveFailed', err, !auto)
     return false
   } finally {
     ctx.saveInFlightRef.current = false

@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const ar = {
+  setTabSleep: 'إسبات علامات التبويب غير النشطة',
+  setTabSleepDesc:
+    'عند فتح علامات تبويب كثيرة، تحرّر التي لم تطّلع عليها منذ فترة ذاكرتها وتعيد فتح ملفها عند عودتك. علامات التبويب ذات التغييرات غير المحفوظة أو المثبّتة لا تُسبَت أبدًا.',
+  tabSleeping: 'في وضع الإسبات',
+  setGeneralSub: 'اللغة والسمة والمستندات وتفضيلات بدء التشغيل.',
+  setAboutSub: 'الإصدار والتحديثات ومعلومات التطبيق.',
+  setMeasureUnits: 'إظهار القياسات بوحدة',
+  setUnitAuto: 'تلقائي (حسب المنطقة)',
+  setUnitIn: 'بوصة',
+  setUnitCm: 'سنتيمتر',
+  setUnitMm: 'مليمتر',
+  setUnitPt: 'نقطة',
+  setUnitPi: 'بيكا',
+  setExcludedFolders: 'مجلدات مستبعدة',
+  setExcludedFoldersDesc:
+    'الملفات في هذه المجلدات لا تظهر في الأخيرة ولا في البحث ولا في استعادة الجلسة.',
+  setExcludedFoldersAdd: 'إضافة مجلد…',
+  setExcludedFoldersEmpty: 'لا توجد مجلدات مستبعدة',
   setClose: 'إغلاق',
   setRetry: 'إعادة المحاولة',
   setGrpAppearance: 'العرض',
@@ -81,4 +99,7 @@ export const ar = {
     'تبقى الدردشات والسجل في المتصفح أو التطبيق المثبّت؛ ويُحتسب استخدام الذكاء الاصطناعي ضمن خطة UniWork الخاصة بك.',
   uaiStandalone2:
     'لا تحتاج إلى UniWork Office للدردشة. لا يلزم Office إلا عندما يجب أن يفتح أمر في الدردشة علامة تبويب مكتب العمل على هذا الكمبيوتر.',
+  setLegacyImportPrompt: 'السؤال قبل تحويل الملفات القديمة',
+  setLegacyImportPromptDesc:
+    'السؤال قبل تحويل الملفات المحلية ذات التنسيقات القديمة. تؤدي إعادة التفعيل إلى مسح خيارات تخطي التأكيد.',
 } satisfies Record<keyof typeof zh, string>

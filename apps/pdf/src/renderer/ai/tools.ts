@@ -1,9 +1,10 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type {
-  AgentToolCall,
-  AgentToolDef,
-  ImageUrlRegistry,
-  ToolExecution,
+import {
+  clarificationOptions,
+  type AgentToolCall,
+  type AgentToolDef,
+  type ImageUrlRegistry,
+  type ToolExecution,
 } from '@genoffice/agent-core'
 import type { OutlineNode } from '../OutlinePanel'
 import type { PageEntry, SearchIndex } from '../search'
@@ -32,14 +33,15 @@ import type { TextBlock } from '../text-block'
 import { joinBlockLines, measurePt, wrapText } from '../text-wrap'
 import { isScannedText } from '../ocr-layer'
 import { t } from '../i18n/locale'
-import { buildFormCatalog } from '../form-catalog'
-import { flattenThread, type NoteThreadItem } from '../note-threads'
+import { buildFormCatalog, type FormWidget } from '../form-catalog'
+import { findThreadRoot, flattenThread, type NoteThreadItem } from '../note-threads'
 import type { StampConfig } from '../edit-state'
 import type { RunUndoDeps } from './edit-history'
 import { boldToken } from '../text-edit-preview'
 import type { LocalTextInsert } from '../text-edit-preview'
 import { DEFAULT_HEADER_FOOTER, DEFAULT_WATERMARK } from '../stamps'
 import { STATIC_FORM_MARK_SIZE } from '../static-form-fill'
+import { checkboxWidgetAt, markRectForBox, printedBoxAt } from '../form-mark-target'
 import { PAPER_SIZES, parsePageRanges } from '../view-config'
 import { DEFAULT_CUTOUT_TOLERANCE, cropRect } from '../image-bake'
 import type { CropFractions, ImageBakeOp } from '../image-bake'
@@ -150,6 +152,8 @@ export interface PdfAiDeps {
   deleteTextInsert(id: string): void
   /** Edit-font ids available on this machine (EDIT_FONTS subset) */
   editFonts(): string[]
+  formWidgets(origIdx: number): readonly FormWidget[]
+  pageBoxes(origIdx: number): Promise<readonly (readonly [number, number, number, number])[]>
   formEdits(): ReadonlyMap<string, FormValueInput>
   /** Rotate the given pages (original indices) in one undo step */
   /** Canonical edit batch (edit-ops registry): one undo step, atomic; dryRun only plans */
@@ -218,7 +222,9 @@ export interface PdfAiDeps {
   /** File-level page operations (below): flush unsaved edits, rewrite the file on disk or write a new
       one, reload. Irreversible, so every call must pass confirmFileOp first. Page indices are positions
       in the flushed file, i.e. visible positions. */
-  insertBlankPage(afterVisIdx: number): Promise<FileOpResult>
+  insertBlankPage(
+    afterOrigIdx: number | null,
+  ): { ok: true; pageIndex: number } | { ok: false; error: string }
   setPageSize(width: number, height: number): Promise<FileOpResult>
   cropPages(visIdxs: number[], rect: CropRect): Promise<FileOpResult>
   /** main pops a native picker for the replacement PDF */
@@ -1004,7 +1010,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'insert_blank_page',
     description:
-      'Insert a blank page (same size as its neighbor) after the given page; after_page 0 inserts it as the first page. IRREVERSIBLE FILE OPERATION: the user is asked to confirm in a card first; on confirm every unsaved edit is saved and the file on disk is rewritten, which cannot be undone. Afterwards the document reloads and page numbers change; re-read (search_text/read_pages) before any further edit. Prefer apply_ops (deletePage / setPageOrder / rotatePages) when it suffices.',
+      'Insert a blank page (same size as its neighbor) after the given page; after_page 0 inserts it as the first page. A pending edit like rotatePages/deletePage: it shows up immediately, the user can drag or undo it, and it is written to the file when they save. Existing pages keep their original numbers; the result tells you the original page number to use when addressing the new page in later tools.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1760,7 +1766,7 @@ async function deleteMarkupTool(
           : null
   if (ids === null) return err('markup_ids must be an array of markup ids', summary)
   const page = r.origIdx + 1
-  const { markups } = await deps.annotationsOn(r.origIdx)
+  const { markups, threads } = await deps.annotationsOn(r.origIdx)
   let targets = markups
   if (ids) {
     const missing = ids.filter((id) => !markups.some((m) => m.key === id))
@@ -1776,6 +1782,11 @@ async function deleteMarkupTool(
   if (type) targets = targets.filter((m) => m.type === type)
   if (targets.length === 0)
     return err(`No ${type ? `${type} ` : ''}markups on page ${page}`, summary)
+  if (targets.some((m) => findThreadRoot(threads, m.key)))
+    return err(
+      'This markup carries a comment. Manage the thread through the comments interface.',
+      summary,
+    )
   await deps.deleteMarkups(
     r.origIdx,
     targets.map((m) => m.key),
@@ -1955,28 +1966,22 @@ async function insertBlankPageTool(
   input: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<ToolExecution> {
+  if (signal?.aborted)
+    return err('stopped by the user; nothing was changed', t('aiToolInsertBlankPage', { pos: '?' }))
   const after = Number(input.after_page)
-  const resolveAfterVis = (): number | { bad: string } => {
-    if (after === 0) return -1
+  let afterOrig: number | null = null
+  if (after !== 0) {
     const r = resolvePage(deps, input.after_page)
-    if ('bad' in r) return r
-    const vis = deps.pageOrder().indexOf(r.origIdx)
-    return vis < 0 ? { bad: `Page ${after} is not in the page order` } : vis
+    if ('bad' in r) return err(r.bad, t('aiToolInsertBlankPage', { pos: '?' }))
+    afterOrig = r.origIdx
   }
-  const afterVis = resolveAfterVis()
-  if (typeof afterVis !== 'number')
-    return err(afterVis.bad, t('aiToolInsertBlankPage', { pos: '?' }))
-  const pos = afterVis + 2
+  const pos = (afterOrig === null ? 0 : deps.pageOrder().indexOf(afterOrig) + 1) + 1
   const summary = t('aiToolInsertBlankPage', { pos })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary }, signal)
-  if (denied) return { output: denied, summary }
-  if (resolveAfterVis() !== afterVis) return { output: LAYOUT_CHANGED_OUTPUT, summary }
-  const r = await deps.insertBlankPage(afterVis)
+  const r = deps.insertBlankPage(afterOrig)
   if (!r.ok) return err(r.error, summary)
-  if ('canceled' in r) return { output: canceledOutput(r, 'operation'), summary }
   return {
-    output: `Inserted a blank page as page ${pos}; every page from there on moved down by one.${reloadedNote(r.pageCount)}`,
+    output: `Inserted a blank page as page ${pos} (pending until the user saves; undoable). Like every pending edit it is addressed by its original page number, ${r.pageIndex + 1}; existing pages keep their original numbers.`,
     mutated: true,
     summary,
   }
@@ -2473,10 +2478,28 @@ async function addFormMarkTool(
   ty = Math.min(Math.max(ty, 0), Math.max(disp.height - size, 0))
 
   if (signal?.aborted) return err('stopped by the user; nothing was changed', summary)
-  deps.addFormMark(r.origIdx, kind, dispToPdfRect(geom, tx, ty, size, size))
+  const [px, py] = viewToPdf(geom, tx + size / 2, ty + size / 2)
+  const widget = checkboxWidgetAt(deps.formWidgets(r.origIdx), px, py, size / 2)
+  if (widget) {
+    deps.applyOps([
+      { op: 'setFormValue', value: { name: widget.fieldName, kind: 'checkbox', checked: true } },
+    ])
+    deps.gotoPage(r.origIdx + 1)
+    return {
+      output: `That position is the interactive check box "${widget.fieldName}"; set it to checked instead of drawing a mark (unsaved; save with ⌘S).`,
+      mutated: true,
+      summary,
+    }
+  }
+  const box = printedBoxAt(await deps.pageBoxes(r.origIdx), px, py, size / 2)
+  if (signal?.aborted) return err('stopped by the user; nothing was changed', summary)
+  if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
+  const rect = box ? markRectForBox(box) : dispToPdfRect(geom, tx, ty, size, size)
+  deps.addFormMark(r.origIdx, kind, rect)
   deps.gotoPage(r.origIdx + 1)
+  const placed = box ? `fitted to the ${fmt(rect[2] - rect[0])} pt printed box` : `${fmt(size)} pt`
   return {
-    output: `Placed a ${kind === 'check' ? 'check mark' : 'cross'} on page ${r.origIdx + 1}: ${fmt(size)} pt at x=${fmt(tx)}, y=${fmt(ty)} (unsaved; the user can drag/resize it, undo with ⌘Z, save with ⌘S).`,
+    output: `Placed a ${kind === 'check' ? 'check mark' : 'cross'} on page ${r.origIdx + 1}: ${placed} at x=${fmt(tx)}, y=${fmt(ty)} (unsaved; the user can drag/resize it, undo with ⌘Z, save with ⌘S).`,
     mutated: true,
     summary,
   }
@@ -2978,7 +3001,7 @@ async function askClarificationTool(
       id: String(q.id ?? `q${i + 1}`),
       label: String(q.label ?? '').trim(),
       description: q.description ? String(q.description) : undefined,
-      options: Array.isArray(q.options) ? q.options.map((o: unknown) => String(o)).slice(0, 5) : [],
+      options: clarificationOptions(q.options),
       multi: !!q.multi,
     }))
     .filter((q) => q.label && q.options.length > 0)
@@ -3541,6 +3564,41 @@ async function applyOpsTool(
           continue
         }
         ops.push({ op: o.op, id })
+        break
+      }
+      case 'addFormField': {
+        const f = (o.field ?? {}) as Record<string, unknown>
+        const r = resolvePage(deps, f.page)
+        if ('bad' in r) {
+          bad(r.bad)
+          continue
+        }
+        const geom = deps.pageGeom(r.origIdx)
+        const nums = ['x', 'y', 'width', 'height'].map((k) => Number(f[k]))
+        if (!geom || nums.some((n) => !Number.isFinite(n)) || nums[2]! <= 0 || nums[3]! <= 0) {
+          bad(
+            'field needs x, y (top-left, points from the page top-left) and positive width, height',
+          )
+          continue
+        }
+        const [x, y, w, h] = nums as [number, number, number, number]
+        const a = viewToPdf(geom, x, y)
+        const b = viewToPdf(geom, x + w, y + h)
+        const { page: _page, x: _x, y: _y, width: _w, height: _h, ...rest } = f
+        focusPage ??= Number(f.page)
+        ops.push({
+          op: o.op,
+          field: {
+            ...rest,
+            pageIndex: r.origIdx,
+            rect: [
+              Math.min(a[0], b[0]),
+              Math.min(a[1], b[1]),
+              Math.max(a[0], b[0]),
+              Math.max(a[1], b[1]),
+            ],
+          },
+        })
         break
       }
       case 'setFormValue': {

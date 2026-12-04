@@ -20,6 +20,7 @@ import { he } from './uniwork-share/he'
 import { hi } from './uniwork-share/hi'
 import { zhTW } from './uniwork-share/zh-TW'
 import { vi } from './uniwork-share/vi'
+import { hu } from './uniwork-share/hu'
 
 /** Share dialog copy (vi/en are the web's own strings); sharded per locale, zh defines the key set */
 export const uniworkShareStrings = defineStrings({
@@ -44,4 +45,5 @@ export const uniworkShareStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

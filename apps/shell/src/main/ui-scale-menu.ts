@@ -37,7 +37,7 @@ const UI_SCALE_ITEM_ID = 'ui-scale-zoom-in'
 
 /**
  * The View › interface-scale items. `accelerators` come from the shortcut table (the zoom keys,
- * Ctrl/Cmd + = / - / 0) and are only given where those keys are the page zoom, that is on Home:
+ * Ctrl/Cmd + = / - / 0) on Home. Sheets on macOS uses separate Ctrl+Cmd chords.
  * Sheets keeps Ctrl+- (Delete cells) and Ctrl+0 (Hide columns), and the Ctrl+Alt chords the
  * scale used to take are Excel's grid zoom and AltGr on many Windows layouts. `aliases` are the
  * rows' other chords (Ctrl+Shift+=, the keypad keys): each runs the same change on a hidden item.
@@ -108,7 +108,7 @@ export function withViewMenu(
   const items = uiScaleMenuItems(
     label,
     settingsPath,
-    kind === 'home' ? interfaceScaleAccelerators() : {},
+    interfaceScaleAccelerators(undefined, kind),
     kind === 'home' ? interfaceScaleAliasAccelerators() : {},
   )
   const view = menu.items.find(
@@ -122,10 +122,13 @@ export function withViewMenu(
     for (const item of Menu.buildFromTemplate([{ type: 'separator' }, ...items]).items) {
       view.submenu.append(item)
     }
-    return
+  } else {
+    const viewItem = Menu.buildFromTemplate([{ label: label('menuView'), submenu: items }])
+      .items[0]!
+    const helpIdx = menu.items.findIndex((item) => item.role === 'help')
+    if (helpIdx === -1) menu.append(viewItem)
+    else menu.insert(helpIdx, viewItem)
   }
-  const viewItem = Menu.buildFromTemplate([{ label: label('menuView'), submenu: items }]).items[0]!
-  const helpIdx = menu.items.findIndex((item) => item.role === 'help')
-  if (helpIdx === -1) menu.append(viewItem)
-  else menu.insert(helpIdx, viewItem)
+  // Mutating Electron's menu model alone doesn't rebuild the native macOS menu bar.
+  if (process.platform === 'darwin') Menu.setApplicationMenu(menu)
 }

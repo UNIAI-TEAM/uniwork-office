@@ -14,7 +14,12 @@ import {
 import type { SheetPasswordHash } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
 
 import { t } from './i18n/locale'
-import { journalSuppression, type LazyWorkbookState, type UniverRuntime } from './univer-state'
+import {
+  journalSuppression,
+  type LazyWorkbookState,
+  type UniverRuntime,
+  type UniverWorksheet,
+} from './univer-state'
 import type { WorkbookRangeResult } from '../shared/desktop-api'
 
 /// ICellData.custom keys carrying the xf protection flags.
@@ -155,6 +160,7 @@ const PERMISSION_COMMANDS: Record<SheetProtectionPermission, readonly string[]> 
     'sheet.command.add-worksheet-merge-vertical',
     'sheet.command.remove-worksheet-merge',
     'sheet.command.set-numfmt',
+    'sheet.command.numfmt.set.numfmt',
     'sheet.command.remove-numfmt',
     'sheet.command.add-conditional-rule',
     'sheet.command.set-conditional-rule',
@@ -407,6 +413,39 @@ export interface SheetProtectionGuardDeps {
   readonly notify: (message: string) => void
 }
 
+/** Shared by command gating and range-move preflight for background sheets. */
+export function worksheetRangesTouchLockedCell(
+  state: LazyWorkbookState,
+  worksheet: UniverWorksheet,
+  ranges: readonly IRange[],
+): boolean {
+  const sheet = worksheet.getSheet()
+  const hasFlag = (data: unknown) =>
+    typeof (data as { custom?: Record<string, unknown> | null } | null | undefined)?.custom?.[
+      CELL_LOCKED_KEY
+    ] === 'boolean'
+  return rangesTouchLockedCell(ranges, {
+    getCell: (row, column) => {
+      const cell = sheet.getCellRaw(row, column) ?? null
+      if (hasFlag(cell)) return cell
+      const rowData = sheet.getRowManager().getRow(row) ?? null
+      if (hasFlag(rowData)) return rowData
+      return sheet.getColumnManager().getColumn(column) ?? null
+    },
+    defaultLocked: state.file.styles[0]?.locked !== false,
+    allowEditRefs: (state.sheetProtectedRanges.get(worksheet.getSheetId()) ?? []).map(
+      (range) => range.sqref,
+    ),
+    maxRow: sheet.getRowCount() - 1,
+    maxColumn: sheet.getColumnCount() - 1,
+    residentRows:
+      state.formulaMode && state.flags.preloadComplete
+        ? null
+        : (state.loadedRanges.get(worksheet.getSheetId()) ?? { startRow: -1, endRow: -1 }),
+    frozenRows: sheet.getFreeze().ySplit,
+  })
+}
+
 /// Vetoes commands the active sheet's protection forbids. Loader writes run
 /// under journalSuppression and pass through.
 export function installSheetProtectionGuard(
@@ -467,33 +506,7 @@ export function installSheetProtectionGuard(
         .map((selection) => selection.range)
     }
     if (ranges.length === 0) return
-    const sheet = worksheet.getSheet()
-    // Excel precedence for a cell without its own flag: row xf, column xf,
-    // then the Normal style.
-    const hasFlag = (data: unknown) =>
-      typeof (data as { custom?: Record<string, unknown> | null } | null | undefined)?.custom?.[
-        CELL_LOCKED_KEY
-      ] === 'boolean'
-    const locked = rangesTouchLockedCell(ranges, {
-      getCell: (row, column) => {
-        const cell = sheet.getCellRaw(row, column) ?? null
-        if (hasFlag(cell)) return cell
-        const rowData = sheet.getRowManager().getRow(row) ?? null
-        if (hasFlag(rowData)) return rowData
-        return sheet.getColumnManager().getColumn(column) ?? null
-      },
-      defaultLocked: state.file.styles[0]?.locked !== false,
-      allowEditRefs: (state.sheetProtectedRanges.get(worksheet.getSheetId()) ?? []).map(
-        (range) => range.sqref,
-      ),
-      maxRow: sheet.getRowCount() - 1,
-      maxColumn: sheet.getColumnCount() - 1,
-      residentRows:
-        state.formulaMode && state.flags.preloadComplete
-          ? null
-          : (state.loadedRanges.get(worksheet.getSheetId()) ?? { startRow: -1, endRow: -1 }),
-      frozenRows: sheet.getFreeze().ySplit,
-    })
+    const locked = worksheetRangesTouchLockedCell(state, worksheet, ranges)
     if (!locked) return
     event.cancel = true
     deps.notify(t('appProtectedCellBlocked'))

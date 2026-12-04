@@ -22,9 +22,11 @@ import type { StringKey } from './locale'
 import type { DocTheme, UiTheme } from '../../shared/home-api'
 import appIcon from './assets/app-icon.png'
 import legal from '../../shared/legal.json'
+import { notifyFilesChanged } from './file-events'
 import { AccountPane } from './AccountPane'
-import type { AccountController } from './account-model'
+import { displayNameOf, initialsOf, type AccountController } from './account-model'
 import { BackupStoragePane } from './BackupStoragePane'
+import { LegacyImportSetting } from './LegacyImportSetting'
 import { UniAiPwaPane } from './UniAiPwaPane'
 import {
   UniworkCloudAccountRows,
@@ -34,7 +36,23 @@ import {
 import { IntegrationsPane, skillUpdateDue } from './IntegrationsPane'
 import { FoundSkills } from './FoundSkills'
 import { SyncCenterPane } from './SyncCenterPane'
+import { useSlidingIndicator } from './settings-indicator'
 import './settings.css'
+import {
+  MEASUREMENT_UNITS,
+  isMeasurementUnit,
+  observeMeasurementUnit,
+  type MeasurementUnit,
+  type MeasurementUnitState,
+} from '@genoffice/ui/measurement'
+
+const UNIT_LABEL_KEYS = {
+  in: 'setUnitIn',
+  cm: 'setUnitCm',
+  mm: 'setUnitMm',
+  pt: 'setUnitPt',
+  pi: 'setUnitPi',
+} as const satisfies Record<MeasurementUnit, string>
 
 // ── Settings modal (opened from the sidebar Settings entry) ─
 // Genspark-style two-pane dialog: section nav on the left, fields on the right.
@@ -51,6 +69,7 @@ const LANG_OPTIONS = [
   { value: 'fr', label: 'Français' },
   { value: 'he', label: 'עברית' },
   { value: 'hi', label: 'हिन्दी' },
+  { value: 'hu', label: 'Magyar' },
   { value: 'id', label: 'Bahasa Indonesia' },
   { value: 'it', label: 'Italiano' },
   { value: 'ja', label: '日本語' },
@@ -159,7 +178,6 @@ export type SettingsSectionId =
 export type SectionId = SettingsSectionId
 
 const SECTIONS: readonly { id: SectionId; labelKey: StringKey }[] = [
-  { id: 'account', labelKey: 'setSecAccount' },
   { id: 'sync', labelKey: 'uwSyncTitle' },
   // shortcut: UniAI pane hidden for now (pane code kept); re-add this entry to show it again
   // { id: 'uniai', labelKey: 'setSecUniAi' },
@@ -168,6 +186,7 @@ const SECTIONS: readonly { id: SectionId; labelKey: StringKey }[] = [
   { id: 'integrations', labelKey: 'setSecIntegrations' },
   { id: 'skills', labelKey: 'setSecSkills' },
   { id: 'about', labelKey: 'setSecAbout' },
+  { id: 'account', labelKey: 'setSecAccount' },
 ]
 
 function SectionIcon({ id }: { id: SectionId }) {
@@ -362,9 +381,21 @@ export function SettingsModal({
   }
   const [theme, setTheme] = useState<UiTheme>('system')
   const [docTheme, setDocTheme] = useState<DocTheme>('follow')
+  const [unitState, setUnitState] = useState<MeasurementUnitState | null>(null)
   const [csvLimitMb, setCsvLimitMb] = useState(CSV_IMPORT_DEFAULT_LIMIT_MB)
   const [saveDir, setSaveDir] = useState('')
+  const [tabSleepOn, setTabSleepOn] = useState(true)
   const [autoSaveOn, setAutoSaveOn] = useState(false)
+  const [excludedFolders, setExcludedFoldersList] = useState<string[]>([])
+  const saveExcludedFolders = async (folders: string[]) => {
+    const saved = await window.aiOffice.setExcludedFolders(folders)
+    setExcludedFoldersList(saved)
+    notifyFilesChanged()
+  }
+  const addExcludedFolder = async () => {
+    const picked = await window.aiOffice.pickExcludedFolder()
+    if (picked) await saveExcludedFolders([...excludedFolders, picked])
+  }
   const [restoreSessionOn, setRestoreSessionOn] = useState(false)
   const [autoUpdateCheckOn, setAutoUpdateCheckOn] = useState(true)
   const [autoUpdateSupported, setAutoUpdateSupported] = useState(false)
@@ -404,8 +435,15 @@ export function SettingsModal({
     void window.aiOffice.getDocumentTheme?.().then((th) => {
       if (alive) setDocTheme(th)
     })
+    const api = window.aiOffice
+    const offUnit = typeof api.getMeasurementUnit === 'function' && typeof api.onMeasurementUnitChanged === 'function'
+      ? observeMeasurementUnit({ get: api.getMeasurementUnit, onChanged: api.onMeasurementUnitChanged }, setUnitState)
+      : undefined
     void window.aiOffice.getDefaultSaveDir?.().then((dir) => {
       if (alive && dir) setSaveDir(dir)
+    })
+    void window.aiOffice.getTabSleepEnabled?.().then((on) => {
+      if (alive) setTabSleepOn(on)
     })
     void window.aiOffice.getAutoSaveDefault?.().then((v) => {
       if (alive) setAutoSaveOn(v.on)
@@ -415,6 +453,9 @@ export function SettingsModal({
     })
     void window.aiOffice.getRestoreLastSession?.().then((on) => {
       if (alive) setRestoreSessionOn(on)
+    })
+    void window.aiOffice.getExcludedFolders?.().then((list) => {
+      if (alive) setExcludedFoldersList(list ?? [])
     })
     void window.aiOffice.getDefaultAppStatus?.().then((st) => {
       if (alive) setDefaultApp(st)
@@ -450,6 +491,7 @@ export function SettingsModal({
       })
       .catch(() => undefined)
     return () => {
+      offUnit?.()
       alive = false
     }
   }, [])
@@ -496,7 +538,7 @@ export function SettingsModal({
   }
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') escapeRef.current()
+      if (e.key === 'Escape' && !document.querySelector('dialog:modal')) escapeRef.current()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -507,6 +549,12 @@ export function SettingsModal({
     void window.aiOffice.setTheme(next)
     if (next === 'system') document.documentElement.removeAttribute('data-theme')
     else document.documentElement.setAttribute('data-theme', next)
+  }
+
+  const applyMeasurementUnit = (next: MeasurementUnit | null) => {
+    void window.aiOffice
+      .setMeasurementUnit?.(next)
+      .catch(() => undefined)
   }
 
   const applyDocumentTheme = (next: DocTheme) => {
@@ -578,6 +626,8 @@ export function SettingsModal({
     return t('setDefaultAppDesc')
   })()
 
+  const nav = useRef<HTMLElement>(null)
+  const navIndicator = useSlidingIndicator(nav, '.set-nav-item.active', section)
   const loggedIn = account?.status?.loggedIn ?? false
   const signIn = account?.signIn ?? (() => undefined)
   const cloud = useUniworkCloudStatus()
@@ -598,7 +648,6 @@ export function SettingsModal({
         onKeyDown={trapTab}
       >
         <div className="set-header">
-          <h2 className="set-title">{t('settings')}</h2>
           <button className="set-close" onClick={requestClose} aria-label={t('setClose')}>
             <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
               <path
@@ -611,23 +660,33 @@ export function SettingsModal({
           </button>
         </div>
         <div className="set-body">
-          <nav className="set-nav" aria-label={t('settings')}>
+          <nav ref={nav} className="set-nav" aria-label={t('settings')}>
+            <span ref={navIndicator} className="set-indicator" aria-hidden="true" />
+            <h2 className="set-title">{t('settings')}</h2>
             {SECTIONS.map((s) => (
               <button
                 key={s.id}
                 className={`set-nav-item${section === s.id ? ' active' : ''}`}
+                data-section={s.id}
+                aria-label={t(s.labelKey)}
                 aria-current={section === s.id}
                 onClick={() => goToSection(s.id)}
               >
-                <SectionIcon id={s.id} />
-                {t(s.labelKey)}
+                {s.id === 'account' && loggedIn ? (
+                  <>
+                    <span className="acct-card-avatar" aria-hidden="true">{initialsOf(account?.status?.profile, account?.status?.email)}</span>
+                    <span className="set-account-label">{displayNameOf(account?.status ?? null) || t(s.labelKey)}</span>
+                  </>
+                ) : (
+                  <><SectionIcon id={s.id} />{t(s.labelKey)}</>
+                )}
                 {s.id === 'integrations' && updateDue && (
                   <span className="set-nav-dot" role="img" aria-label={t('intgUpdateDue')} />
                 )}
               </button>
             ))}
           </nav>
-          <div className="set-pane">
+          <div className="set-pane" key={section} data-section={section}>
             {section === 'account' && (
               <>
                 <h3 className="set-pane-title">{t('setSecAccount')}</h3>
@@ -653,6 +712,7 @@ export function SettingsModal({
             {section === 'general' && (
               <>
                 <h3 className="set-pane-title">{t('setSecGeneral')}</h3>
+                <p className="set-pane-desc">{t('setGeneralSub')}</p>
                 <h4 className="set-pane-subtitle">{t('setGrpAppearance')}</h4>
                 <div className="set-field">
                   <div className="set-field-text">
@@ -698,22 +758,20 @@ export function SettingsModal({
                 </div>
                 <div className="set-field">
                   <div className="set-field-text">
-                    <label className="set-field-label">{t('csvImportLimit')}</label>
+                    <div className="set-field-label">{t('setMeasureUnits')}</div>
                   </div>
                   <Dropdown
                     className="set-dd"
-                    value={String(csvLimitMb)}
-                    ariaLabel={t('csvImportLimit')}
-                    options={CSV_IMPORT_LIMIT_CHOICES_MB.map((mb) => ({
-                      value: String(mb),
-                      label: `${mb} MB`,
-                    }))}
-                    onPick={(v) => {
-                      const mb = Number(v)
-                      if (!Number.isInteger(mb)) return
-                      setCsvLimitMb(mb)
-                      void window.aiOffice.setCsvImportLimit?.(mb)
-                    }}
+                    value={unitState?.explicit ? unitState.unit : 'auto'}
+                    ariaLabel={t('setMeasureUnits')}
+                    options={[
+                      { value: 'auto', label: t('setUnitAuto') },
+                      ...MEASUREMENT_UNITS.map((unit) => ({
+                        value: unit,
+                        label: t(UNIT_LABEL_KEYS[unit]),
+                      })),
+                    ]}
+                    onPick={(v) => applyMeasurementUnit(isMeasurementUnit(v) ? v : null)}
                   />
                 </div>
                 <h4 className="set-pane-subtitle">{t('setGrpAiPanel')}</h4>
@@ -795,6 +853,21 @@ export function SettingsModal({
                 <div className="set-field">
                   <div className="set-field-text">
                     <div className="set-field-stack">
+                      <div className="set-field-label">{t('setAiShowAskTrigger')}</div>
+                      <div className="set-field-desc">{t('setAiShowAskTriggerDesc')}</div>
+                    </div>
+                  </div>
+                  <button
+                    className="set-switch"
+                    role="switch"
+                    aria-checked={aiPrefs.showAiAskTrigger}
+                    aria-label={t('setAiShowAskTrigger')}
+                    onClick={() => updateAiPrefs({ showAiAskTrigger: !aiPrefs.showAiAskTrigger })}
+                  />
+                </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
                       <div className="set-field-label">{t('setAiOpenInNewDocs')}</div>
                       <div className="set-field-desc">{t('setAiOpenInNewDocsDesc')}</div>
                     </div>
@@ -808,6 +881,26 @@ export function SettingsModal({
                   />
                 </div>
                 <h4 className="set-pane-subtitle">{t('setGrpFiles')}</h4>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <label className="set-field-label">{t('csvImportLimit')}</label>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={String(csvLimitMb)}
+                    ariaLabel={t('csvImportLimit')}
+                    options={CSV_IMPORT_LIMIT_CHOICES_MB.map((mb) => ({
+                      value: String(mb),
+                      label: `${mb} MB`,
+                    }))}
+                    onPick={(v) => {
+                      const mb = Number(v)
+                      if (!Number.isInteger(mb)) return
+                      setCsvLimitMb(mb)
+                      void window.aiOffice.setCsvImportLimit?.(mb)
+                    }}
+                  />
+                </div>
                 <Field
                   label={t('saveLocation')}
                   value={saveDir || '—'}
@@ -818,6 +911,39 @@ export function SettingsModal({
                     </button>
                   }
                 />
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setExcludedFolders')}</div>
+                      <div className="set-field-desc">{t('setExcludedFoldersDesc')}</div>
+                    </div>
+                  </div>
+                  <button className="set-btn" onClick={() => void addExcludedFolder()}>
+                    {t('setExcludedFoldersAdd')}
+                  </button>
+                </div>
+                {excludedFolders.length === 0 ? (
+                  <div className="set-field-desc">{t('setExcludedFoldersEmpty')}</div>
+                ) : (
+                  excludedFolders.map((folder) => (
+                    <div key={folder} className="set-field">
+                      <div className="set-field-text">
+                        <div className="set-field-stack">
+                          <div className="set-field-label" title={folder}>
+                            {folder}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        className="set-btn"
+                        aria-label={t('removeFolderRoot') + ': ' + folder}
+                        onClick={() => void saveExcludedFolders(excludedFolders.filter((p) => p !== folder))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))
+                )}
                 <div className="set-field">
                   <div className="set-field-text">
                     <div className="set-field-stack">
@@ -844,6 +970,27 @@ export function SettingsModal({
                 <div className="set-field">
                   <div className="set-field-text">
                     <div className="set-field-stack">
+                      <div className="set-field-label">{t('setTabSleep')}</div>
+                      <div className="set-field-desc">{t('setTabSleepDesc')}</div>
+                    </div>
+                  </div>
+                  <button
+                    className="set-switch"
+                    role="switch"
+                    aria-checked={tabSleepOn}
+                    aria-label={t('setTabSleep')}
+                    onClick={() => {
+                      const next = !tabSleepOn
+                      setTabSleepOn(next)
+                      void window.aiOffice
+                        .setTabSleepEnabled?.(next)
+                        .catch(() => setTabSleepOn(!next))
+                    }}
+                  />
+                </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
                       <div className="set-field-label">{t('setRestoreSession')}</div>
                       <div className="set-field-desc">{t('setRestoreSessionDesc')}</div>
                     </div>
@@ -862,6 +1009,7 @@ export function SettingsModal({
                     }}
                   />
                 </div>
+                <LegacyImportSetting />
                 {((defaultApp && defaultApp.state !== 'unsupported') ||
                   (cliLink && cliLink.state !== 'unsupported')) && (
                   <h4 className="set-pane-subtitle">{t('setGrpSystem')}</h4>
@@ -914,6 +1062,7 @@ export function SettingsModal({
             {section === 'about' && (
               <>
                 <h3 className="set-pane-title">{t('setSecAbout')}</h3>
+                <p className="set-pane-desc">{t('setAboutSub')}</p>
                 <div className="set-about-hero">
                   <img className="set-about-logo" src={appIcon} alt="" />
                   <div className="set-about-id">

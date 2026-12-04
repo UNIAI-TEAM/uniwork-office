@@ -31,6 +31,7 @@ function makeCtx(current: number): ActionCtx {
     current,
     selectedSlides: [current],
     setSlides: vi.fn(),
+    applySlideUpdate: vi.fn(),
     setSections: vi.fn(),
     setCurrent: vi.fn(),
     setSelectedSlides: vi.fn(),
@@ -51,7 +52,9 @@ describe('moveSectionDir keeps current on the same slide', () => {
     // slide 3 ('s4') ends up at index 2 after B moves above it
     const ctx = makeCtx(3)
     await moveSectionDir(ctx, 'B', 'up')
-    expect(vi.mocked(ctx.setSlides).mock.calls[0]![0]).toEqual(expect.any(Function))
+    expect(ctx.applySlideUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ order: expect.any(Array) }),
+    )
     expect(ctx.setCurrent).toHaveBeenCalledWith(2)
   })
 
@@ -73,7 +76,9 @@ describe('moveSectionDir keeps current on the same slide', () => {
     const ctx = makeCtx(3)
     ;(ctx.slides as RenderSlide[])[3] = { nodes: [] } as unknown as RenderSlide
     await moveSectionDir(ctx, 'B', 'up')
-    expect(vi.mocked(ctx.setSlides).mock.calls[0]![0]).toEqual(expect.any(Function))
+    expect(ctx.applySlideUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ order: expect.any(Array) }),
+    )
     expect(ctx.setCurrent).not.toHaveBeenCalled()
   })
 

@@ -346,7 +346,7 @@ function multipartFile(body: Buffer, contentType: string): Buffer | null {
 }
 
 export async function startUniworkDocumentsStub(
-  options: { feed?: boolean } = {},
+  options: { feed?: boolean; extraWorkspace?: typeof STUB_WORKSPACE } = {},
 ): Promise<UniworkDocumentsStub> {
   const documents = new Map<string, StubDocument>()
   const tickets = new Map<string, Ticket>()
@@ -688,14 +688,13 @@ export async function startUniworkDocumentsStub(
       }
       ctx.send(200, {
         workspaces: [
-          {
-            id: STUB_WORKSPACE.id,
-            name: STUB_WORKSPACE.name,
-            slug: STUB_WORKSPACE.slug,
-            organization_id: STUB_ORG.id,
-            organization_slug: STUB_ORG.slug,
-          },
-        ],
+          STUB_WORKSPACE,
+          ...(options.extraWorkspace ? [options.extraWorkspace] : []),
+        ].map((ws) => ({
+          ...ws,
+          organization_id: STUB_ORG.id,
+          organization_slug: STUB_ORG.slug,
+        })),
       })
       return true
     }

@@ -1,8 +1,16 @@
+import { parseLengthEmu } from '@genoffice/ui/measurement'
+import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'
 /** Home tab of the slides ribbon. Extracted from Ribbon.tsx. */
 import { useState } from 'react'
 import { platformShortcuts } from '@genoffice/i18n'
 import { brushTipKbd, slidesAriaProp, slidesPlainLabel, slidesTipKbd } from '../shortcuts'
-import { ColorPicker, isSymbolFontFamily, partitionFontFamilies, UniAiMark } from '@genoffice/ui'
+import {
+  ColorPicker,
+  isSymbolFontFamily,
+  partitionFontFamilies,
+  UniAiMark,
+  useScrollWindow,
+} from '@genoffice/ui'
 import { saveEditSelection } from '../TextEditOverlay'
 import { armColorInput } from '../color-input'
 import { displayFontFamily } from '../konva-adapter'
@@ -162,7 +170,6 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     slideShowOpen,
     t,
   } = rb
-  const [hangDraft, setHangDraft] = useState('')
   // Typed-ahead font query: only what the user actually typed filters the menu
   // (opening via the caret or focusing shows the full list)
   const [fontFilter, setFontFilter] = useState('')
@@ -194,13 +201,25 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
       !c.installed || (!FONT_FAMILIES.includes(c.family) && !systemFontFamilies.includes(c.family)),
   )
   const uninstalledCatalog = new Set(fontCatalog.filter((c) => !c.installed).map((c) => c.family))
+  const fontMenuWindow = useScrollWindow(fontOpen)
+  let fontRow = 0
+  const previewAt = (family: string) =>
+    fontMenuWindow.inWindow(fontRow++) ? fontPreviewFamily(family) : undefined
+  const skipRow = () => {
+    fontRow++
+    return undefined
+  }
   const matchesFontFilter = (f: string) =>
     !fontFilter.trim() || f.toLowerCase().includes(fontFilter.trim().toLowerCase())
-  const EMU_PER_PX = 9525
+  // typed in the app-wide unit (Settings ▸ General); any other unit suffix also reads
+  const lengthUnit = useMeasurementUnit()
+  const [hangDraft, setHangDraft] = useState({ text: '', unit: lengthUnit })
+  const draftUnit = hangDraft.text ? hangDraft.unit : lengthUnit
+  const lengthSuffixes = unitSuffixes(t)
   const commitHangDraft = () => {
-    const px = parseFloat(hangDraft.replace(',', '.'))
-    if (!Number.isFinite(px) || px < 0 || !hasSelection) return
-    onParagraphFormat({ bulletHangEmu: Math.round(px * EMU_PER_PX) })
+    const emu = parseLengthEmu(hangDraft.text, draftUnit, lengthSuffixes)
+    if (emu === null || emu < 0 || !hasSelection) return
+    onParagraphFormat({ bulletHangEmu: emu })
   }
   const [symDraft, setSymDraft] = useState('')
   const commitSymDraft = () => {
@@ -616,6 +635,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               {fontOpen && (
                 <div
                   className="rb-drop rb-menu rb-menu-scroll rb-font-menu"
+                  ref={fontMenuWindow.ref}
+                  onScroll={fontMenuWindow.onScroll}
                   onMouseDown={(e) => e.stopPropagation()}
                 >
                   {(curFontFamily &&
@@ -632,7 +653,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                       <button
                         key={f}
                         className={f === curFontFamily ? 'on' : ''}
-                        style={{ fontFamily: fontPreviewFamily(f) }}
+                        style={{ fontFamily: previewAt(f) }}
                         onMouseDown={(e) => {
                           e.preventDefault()
                           onFontFamily(f)
@@ -649,7 +670,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                         <button
                           key={f}
                           className={f === curFontFamily ? 'on' : ''}
-                          style={{ fontFamily: fontPreviewFamily(f) }}
+                          style={{ fontFamily: previewAt(f) }}
                           onMouseDown={(e) => {
                             e.preventDefault()
                             onFontFamily(f)
@@ -671,7 +692,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                             <button
                               key={c.family}
                               className={c.family === curFontFamily ? 'on' : ''}
-                              style={{ fontFamily: fontPreviewFamily(c.family) }}
+                              style={{ fontFamily: previewAt(c.family) }}
                               onMouseDown={(e) => {
                                 e.preventDefault()
                                 onFontFamily(c.family)
@@ -684,6 +705,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                             <button
                               key={c.family}
                               className="rb-font-download"
+                              style={{ fontFamily: skipRow() }}
                               disabled={fontBusy.has(c.family)}
                               onMouseDown={(e) => {
                                 e.preventDefault()
@@ -1123,11 +1145,13 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                   <input
                     className="rb-bullet-hang rb-bullet-hang-input"
                     disabled={!hasSelection}
-                    data-tip={t('ribbonBulletHangCustomTip')}
-                    placeholder="px"
-                    value={hangDraft}
+                    data-tip={t('ribbonBulletHangCustomTip', {
+                      unit: lengthSuffixes[draftUnit],
+                    })}
+                    placeholder={lengthSuffixes[draftUnit]}
+                    value={hangDraft.text}
                     onMouseDown={(e) => e.stopPropagation()}
-                    onChange={(e) => setHangDraft(e.target.value)}
+                    onChange={(e) => setHangDraft({ text: e.target.value, unit: draftUnit })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault()

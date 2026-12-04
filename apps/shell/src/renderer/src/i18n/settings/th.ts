@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const th = {
+  setTabSleep: 'พักแท็บที่ไม่ได้ใช้งาน',
+  setTabSleepDesc:
+    'เมื่อเปิดแท็บจำนวนมาก แท็บที่ไม่ได้ดูสักพักจะคืนหน่วยความจำและเปิดไฟล์ใหม่เมื่อคุณกลับมา แท็บที่มีการเปลี่ยนแปลงที่ยังไม่บันทึกหรือปักหมุดไว้จะไม่พัก',
+  tabSleeping: 'พักอยู่',
+  setGeneralSub: 'ภาษา ธีม เอกสาร และการตั้งค่าการเริ่มต้น',
+  setAboutSub: 'เวอร์ชัน การอัปเดต และข้อมูลแอป',
+  setMeasureUnits: 'แสดงหน่วยวัดเป็น',
+  setUnitAuto: 'อัตโนมัติ (ตามภูมิภาค)',
+  setUnitIn: 'นิ้ว',
+  setUnitCm: 'เซนติเมตร',
+  setUnitMm: 'มิลลิเมตร',
+  setUnitPt: 'พอยต์',
+  setUnitPi: 'ไพกา',
+  setExcludedFolders: 'โฟลเดอร์ที่ยกเว้น',
+  setExcludedFoldersDesc:
+    'ไฟล์ในโฟลเดอร์เหล่านี้จะไม่อยู่ในรายการล่าสุด การค้นหา และการกู้คืนเซสชัน',
+  setExcludedFoldersAdd: 'เพิ่มโฟลเดอร์…',
+  setExcludedFoldersEmpty: 'ยังไม่มีโฟลเดอร์ที่ยกเว้น',
   setClose: 'ปิด',
   setRetry: 'ลองอีกครั้ง',
   setGrpAppearance: 'ลักษณะที่ปรากฏ',
@@ -80,4 +98,7 @@ export const th = {
     'แชตและประวัติจะอยู่ในเบราว์เซอร์หรือแอปที่ติดตั้ง การใช้งาน AI จะนับรวมในแผน UniWork ของคุณ',
   uaiStandalone2:
     'ไม่ต้องมี UniWork Office ก็แชตได้ Office จำเป็นเฉพาะเมื่อคำสั่งในแชตต้องเปิดแท็บโต๊ะทำงานบนคอมพิวเตอร์เครื่องนี้',
+  setLegacyImportPrompt: 'ถามก่อนแปลงไฟล์รูปแบบเก่า',
+  setLegacyImportPromptDesc:
+    'ถามก่อนแปลงไฟล์รูปแบบเก่าในเครื่อง การเปิดอีกครั้งจะล้างตัวเลือกที่ข้ามการยืนยัน',
 } satisfies Record<keyof typeof zh, string>

@@ -37,6 +37,8 @@ import {
   applyChartStateEdit,
   buildChartVisual,
   CHART_EDIT_TYPES,
+  assembleChartGrid,
+  chartReadPlan,
   type ChartGridValue,
   type ChartStateEdit,
   type SheetVisual,
@@ -159,6 +161,11 @@ export class InMemoryWorkbookAdapter implements WorkbookAdapter {
           }
         }
         continue
+      }
+      if (operation.op === 'move_range') {
+        throw new WorkbookConflictError(
+          'move_range requires an opened workbook and its live reference/undo engine.',
+        )
       }
       if (operation.op === 'copy_range') {
         // Same per-cell scale as fill_range: demo workbooks clone every cell
@@ -692,10 +699,8 @@ function applyLayoutOp(snapshot: WorkbookSnapshot, op: LayoutOperation): void {
   }
   if (op.op === 'add_chart') {
     const sheet = findSheet(snapshot, op.sheetId)
-    if (rangeCellCount(parseRange(op.dataRange)) > 2000) {
-      throw new WorkbookConflictError('add_chart dataRange covers more than 2000 cells.')
-    }
     try {
+      const reads = chartReadPlan(op.dataRange, op.columns)
       const visual = buildChartVisual({
         id: `demo-chart-${op.sheetId}-${(sheet.visuals?.length ?? 0) + 1}`,
         sheetId: sheet.id,
@@ -705,7 +710,10 @@ function applyLayoutOp(snapshot: WorkbookSnapshot, op: LayoutOperation): void {
         title: op.title,
         anchorCell: op.anchorCell,
         columns: op.columns,
-        values: gridFromRange(sheet, op.dataRange),
+        values: assembleChartGrid(
+          reads,
+          reads.map(({ range }) => gridFromRange(sheet, range)),
+        ),
       })
       replaceSheet(snapshot, { ...sheet, visuals: [...(sheet.visuals ?? []), visual] })
     } catch (error: unknown) {

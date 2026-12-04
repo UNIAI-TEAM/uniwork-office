@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const it = {
+  setTabSleep: 'Sospendi le schede inattive',
+  setTabSleepDesc:
+    'Con molte schede aperte, quelle che non guardi da un po’ liberano la memoria e riaprono il file al tuo ritorno. Le schede con modifiche non salvate o fissate non vengono mai sospese.',
+  tabSleeping: 'Sospesa',
+  setGeneralSub: 'Lingua, tema, documenti e preferenze di avvio.',
+  setAboutSub: 'Versione, aggiornamenti e informazioni sull’app.',
+  setMeasureUnits: 'Mostra misure in',
+  setUnitAuto: 'Automatico (secondo la regione)',
+  setUnitIn: 'Pollici',
+  setUnitCm: 'Centimetri',
+  setUnitMm: 'Millimetri',
+  setUnitPt: 'Punti',
+  setUnitPi: 'Pica',
+  setExcludedFolders: 'Cartelle escluse',
+  setExcludedFoldersDesc:
+    'I file in queste cartelle restano fuori da recenti, ricerca e ripristino della sessione.',
+  setExcludedFoldersAdd: 'Aggiungi cartella…',
+  setExcludedFoldersEmpty: 'Nessuna cartella esclusa',
   setClose: 'Chiudi',
   setRetry: 'Riprova',
   setGrpAppearance: 'Aspetto',
@@ -86,4 +104,7 @@ export const it = {
     'Le chat e la cronologia restano nel browser o nell’app installata; l’uso dell’IA viene conteggiato nel tuo piano UniWork.',
   uaiStandalone2:
     'Non serve UniWork Office per chattare. Office è necessario solo quando un comando della chat deve aprire una scheda del Banco di lavoro su questo computer.',
+  setLegacyImportPrompt: 'Chiedi prima di convertire i file legacy',
+  setLegacyImportPromptDesc:
+    'Chiedi prima di convertire i file locali in formati precedenti. Riattivando questa opzione si azzerano le scelte per saltare la conferma.',
 } satisfies Record<keyof typeof zh, string>

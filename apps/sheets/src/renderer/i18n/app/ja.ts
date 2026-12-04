@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const ja = {
+  appRefreshQuery: 'クエリを更新',
+  appQueryRefreshing: '{name} を更新中…',
+  appQueryRefreshed: '{name} を更新しました（{rows} 行）',
+  appQueryRefreshedClipped:
+    '{name} を更新しました（{rows} 行）。範囲外：{droppedRows} 行、{droppedColumns} 列。',
+  appQueryRefreshFailed: '{name} を更新できませんでした',
+  appQueriesConnections: 'クエリと接続',
+  appQueriesConnectionsTitle: 'ブックのクエリとデータ接続を一覧表示',
   // ── Withholding cells from the model ──
   redactMenuLabel: '選択範囲をAIから隠す',
   redactDialogDesc:
@@ -317,6 +325,9 @@ export const ja = {
   appSaveSecondFailed:
     '構造は保存されましたが、2 段階目（ピボットテーブル/テーブル/名前付き範囲）に失敗しました：{reason}',
   // AI session / status bar
+  appLargeFilterApplying: 'ファイルにフィルターを適用しています…',
+  appLargeFilterSelectValues:
+    'すべての選択を解除し、残す値にチェックを入れてください。列全体を検索できます。',
   appReadyInitial: '準備完了 — ローカルの決定論的 AI コマンドを使用できます。',
   appAiThinking: 'AI が考えています…',
   appAiDone: 'AI が完了しました',
@@ -349,6 +360,9 @@ export const ja = {
     'このブックは大きすぎるため完全に読み込めません。このファイルでは並べ替えとフィルターを使用できません。',
   appSortValueModeFormulas:
     '選択範囲に数式が含まれていますが、この大きなブックでは数式はライブ計算されません。並べ替えや移動を行うと数式が値として保存されます。数式を含まない範囲を選択してください。',
+  appDropdownSearch: '列を検索…',
+  appNumfmtRangeTooLarge:
+    '範囲が大きすぎるため、書式を一度に保存できません。選択するセルを減らしてください。',
   appSortRangeTooLarge:
     '選択範囲が大きすぎて一度に並べ替えや移動ができません。選択するセルを減らしてください。',
   appDialogCancel: 'キャンセル',
@@ -413,6 +427,9 @@ export const ja = {
   appTableTooWide: 'テーブルは最大 1,000 列までです。',
   appTableNameUsed: 'テーブル名 "{name}" はこのセッションで既に使用されています。',
   appTableNameInFile: 'テーブル名 "{name}" はファイル内のテーブルで既に使用されています。',
+  appTableOverlapsFile: '範囲がファイル内のテーブル「{name}」と重なっています。',
+  appTableAlreadyInTable:
+    '選択範囲はすでにテーブル「{name}」の中です。スタイルは「テーブル デザイン」から変更してください。',
   appTableOverlapsSession:
     'この範囲は、このセッションで作成したテーブル "{name}" と重なっています。',
   appTablesNeedFile: '先に XLSX ファイルを開いてください。テーブルはファイルに書き込まれます。',
@@ -790,7 +807,6 @@ export const ja = {
   appRemoveLink: 'リンクの削除',
   // Ribbon common
   appNotAvailableYet: '現在利用できません',
-  appComingSoon: '近日提供予定',
   // Chart Design tab
   appGroupChartLayouts: 'グラフのレイアウト',
   appAddChartElement: 'グラフ要素を追加',
@@ -1211,6 +1227,20 @@ export const ja = {
   appWatchCell: 'セル',
   appWatchValue: '値',
   appWatchFormula: '数式',
+  appLinksPanel: '外部リンク',
+  appLinksPanelDetail: '他のブックへのリンクの表示・更新・切断',
+  appLinksUpdate: '値の更新',
+  appLinksNone: 'このブックに他のブックへのリンクはありません。',
+  appLinksUnsaved: '外部リンクを一覧する前に、このブックを保存してください。',
+  appLinksSource: 'ソース',
+  appLinksStatus: '状態',
+  appLinksSheets: 'シート',
+  appLinksLocate: 'ソースファイルを表示',
+  appLinksReachable: '利用可能',
+  appLinksBroken: '利用不可',
+  appLinksBreak: 'リンクの解除',
+  appLinksBreakConfirm: '解除を確認',
+  appLinksChangeSource: 'ソースの変更',
   appGroupCalculation: '計算方法',
   appCalculationOptions: '計算方法の設定',
   appCalculationOptionsTitle: '自動または手動で再計算',

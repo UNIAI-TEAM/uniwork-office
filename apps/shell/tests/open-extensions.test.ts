@@ -23,8 +23,11 @@ describe('the shared open-dialog extensions', () => {
     expect(OPEN_DIALOG_EXTENSIONS).toEqual([
       'docx',
       'doc',
+      'dot',
       'odt',
       'ott',
+      'hwp',
+      'hwpx',
       'xlsx',
       'xlsm',
       'xls',
@@ -47,8 +50,8 @@ describe('the shared open-dialog extensions', () => {
   })
 
   it('lists each extension once, with no all-files entry', () => {
-    expect(OPEN_DIALOG_EXTENSIONS).toHaveLength(22)
-    expect(new Set(OPEN_DIALOG_EXTENSIONS).size).toBe(22)
+    expect(OPEN_DIALOG_EXTENSIONS).toHaveLength(25)
+    expect(new Set(OPEN_DIALOG_EXTENSIONS).size).toBe(25)
     expect(OPEN_DIALOG_EXTENSIONS).not.toContain('*')
   })
 })
@@ -60,7 +63,7 @@ describe('the Home "Open local file" hint', () => {
 
   it('is the dialog list in the same order, minus the unsupported ones', () => {
     expect(openLocalHint()).toBe(
-      '.docx / .doc / .odt / .ott / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .ots / .pptx / .ppt / .odp / .otp / .pdf / .md / .markdown / .txt / .json / .html / .htm',
+      '.docx / .doc / .dot / .odt / .ott / .hwp / .hwpx / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .ots / .pptx / .ppt / .odp / .otp / .pdf / .md / .markdown / .txt / .json / .html / .htm',
     )
     const shown = openLocalHint()
       .split(' / ')

@@ -15,6 +15,9 @@ export const fr = {
   intgSkillsRemoveConfirm:
     'Supprimer la compétence « {name} » ? Son dossier sera supprimé de UniWork Office.',
   intgSkillsRemoved: '{name} supprimée',
+  skillDetailLoading: 'Chargement des instructions…',
+  skillDetailEmpty: 'Cette compétence n’a pas d’instructions.',
+  skillDetailCopy: 'Copier les instructions',
   intgSkillsRead: 'Détails',
   intgSkillsMine: 'Mes compétences',
   intgSkillsRecommended: 'Recommandées',

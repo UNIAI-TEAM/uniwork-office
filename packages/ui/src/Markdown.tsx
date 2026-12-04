@@ -66,7 +66,7 @@ function renderInline(text: string, nav?: MarkdownNav, token?: MarkdownInlineTok
     if (tok.startsWith('`')) out.push(<code key={key++}>{tok.slice(1, -1)}</code>)
     else if (tok.startsWith('**')) {
       const inner = tok.slice(2, -2)
-      out.push(<strong key={key++}>{token ? plainRuns(inner) : inner}</strong>)
+      out.push(<strong key={key++}>{renderInline(inner, nav, token)}</strong>)
     } else if (tok.startsWith('[')) {
       const link = LINK_RE.exec(tok)
       const href = link?.[2] ?? ''
@@ -89,7 +89,7 @@ function renderInline(text: string, nav?: MarkdownNav, token?: MarkdownInlineTok
       }
     } else {
       const inner = tok.slice(1, -1)
-      out.push(<em key={key++}>{token ? plainRuns(inner) : inner}</em>)
+      out.push(<em key={key++}>{renderInline(inner, nav, token)}</em>)
     }
     last = i + tok.length
   }

@@ -72,6 +72,13 @@ pub struct SheetMetadata {
     /// once the workbook's STORED_CELL_COUNT_BUDGET is spent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stored_cell_count: Option<usize>,
+    /// Value/formula cells and their extents, separate from stored styled blanks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_cell_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_row_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_column_count: Option<usize>,
     pub column_widths: Vec<ColumnWidth>,
     pub default_row_height: Option<f64>,
     /// sheetFormatPr/@customHeight: the default row height is user-fixed, so
@@ -132,6 +139,15 @@ pub struct SheetMetadata {
     /// In-cell rich-value pictures ("place picture in cell").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cell_images: Vec<CellImageInfo>,
+    /// Protection is known before cell indexing starts.
+    pub protection: SheetProtectionMetadata,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SheetProtectionMetadata {
+    pub sheet_protection: Option<SheetProtectionInfo>,
+    pub protected_ranges: Vec<ProtectedRangeInfo>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -426,7 +442,11 @@ pub struct CellRange {
 }
 
 impl CellRange {
-    pub(crate) fn validate(&self, sheet: &SheetMetadata) -> Result<(), SidecarError> {
+    pub(crate) fn validate(
+        &self,
+        sheet: &SheetMetadata,
+        sparse_rows: Option<&[usize]>,
+    ) -> Result<(), SidecarError> {
         if self.start_row > self.end_row || self.start_column > self.end_column {
             return Err(SidecarError::InvalidRequest(
                 "Range boundaries are reversed.".into(),
@@ -437,7 +457,18 @@ impl CellRange {
                 "Range is outside the worksheet.".into(),
             ));
         }
-        let row_count = self.end_row - self.start_row + 1;
+        if sparse_rows.is_some_and(|rows| {
+            rows.is_empty()
+                || rows.len() > 512
+                || rows[0] < self.start_row
+                || rows[rows.len() - 1] > self.end_row
+                || rows.windows(2).any(|pair| pair[0] >= pair[1])
+        }) {
+            return Err(SidecarError::InvalidRequest(
+                "Invalid sparse row selection.".into(),
+            ));
+        }
+        let row_count = sparse_rows.map_or(self.end_row - self.start_row + 1, <[usize]>::len);
         let column_count = self.end_column - self.start_column + 1;
         if row_count.saturating_mul(column_count) > MAX_RANGE_CELLS {
             return Err(SidecarError::InvalidRequest(format!(
@@ -448,7 +479,7 @@ impl CellRange {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum CellValue {
     String(String),
@@ -480,6 +511,9 @@ pub struct RichRun {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// rPr <u val> beyond single ("double" et al.); absent for single.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline_style: Option<String>,
     pub strikethrough: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -498,7 +532,16 @@ pub struct SharedString {
     pub(crate) runs: Option<Vec<RichRun>>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RangeReadMode {
+    #[default]
+    Wait,
+    Viewport,
+    Status,
+}
+
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RangeResult {
     pub cells: Vec<CellRecord>,

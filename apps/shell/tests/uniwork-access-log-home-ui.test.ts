@@ -121,7 +121,6 @@ describe('DocumentsHome mounts the Access log sheet (UNI-2077 UI-L)', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView: 'workspace',

@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const nl = {
+  dlgQueriesTitle: 'Query’s en verbindingen',
+  dlgQueriesEmpty: 'Deze werkmap heeft geen query’s of gegevensverbindingen.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Webquery',
+  dlgQueriesKindText: 'Tekst/CSV-import',
+  dlgQueriesKindDatabase: 'Databaseverbinding',
+  dlgQueriesKindOther: 'Gegevensverbinding',
+  dlgQueriesLoaded: '{rows} rijen → {target}',
+  dlgQueriesConnectionOnly: 'Alleen verbinding',
+  dlgQueriesNote:
+    'Query’s vernieuwen wordt nog niet ondersteund. Ze blijven in het bestand, dus Excel kan ze nog steeds vernieuwen; de getoonde rijen zijn de laatst opgeslagen resultaten.',
+  dlgQueriesGoHint: 'Klik om de geladen rijen te selecteren',
+  dlgQueriesError: 'De verbindingen van de werkmap kunnen niet worden gelezen: {error}',
   dlgAllowEditRangesTitle: 'Bewerken van bereiken toestaan',
   dlgAllowEditRangesHint:
     'Deze bereiken blijven bewerkbaar terwijl het blad is beveiligd. Wordt bij het opslaan geschreven. Een bereik dat al een wachtwoord heeft kan hier niet worden gewijzigd of verwijderd.',
@@ -418,6 +431,10 @@ export const nl = {
   dlgFnNoMatch: 'Geen overeenkomende functies.',
   dlgFnCatRecent: 'Laatst gebruikt',
   dlgFnArgsTitle: 'Functieargumenten',
+  dlgFnArgsLinked: 'Gekoppelde werkmappen',
+  dlgFnArgsPick: 'Bereik kiezen',
+  dlgFnArgsPicking: 'Klik een bereik in die map…',
+  dlgFnArgsInsert: 'Invoegen',
   dlgFnArgsResult: 'Formuleresultaat =',
   dlgFnArgsPickRange: 'Selecteer een bereik in het blad',
   dlgFnArgsExpand: 'Dialoogvenster uitvouwen',

@@ -20,6 +20,7 @@ import { he } from './collab/i18n/mention/he'
 import { hi } from './collab/i18n/mention/hi'
 import { zhTW } from './collab/i18n/mention/zh-TW'
 import { vi } from './collab/i18n/mention/vi'
+import { hu } from './collab/i18n/mention/hu'
 
 /** Shared collab @-mention picker copy (sharded per locale, zh defines the key set) */
 export const collabMentionStrings = defineStrings({
@@ -44,6 +45,7 @@ export const collabMentionStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })
 
 export type CollabMentionStringKey = keyof (typeof collabMentionStrings)['zh']

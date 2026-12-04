@@ -2,6 +2,9 @@
 //! lookup, attribute access and text decoding.
 
 use std::borrow::Cow;
+use std::io::BufRead;
+
+use quick_xml::XmlVersion;
 
 use super::*;
 
@@ -48,6 +51,30 @@ fn hex_value(value: u8) -> Option<u8> {
     }
 }
 
+/// quick-xml's `Reader` only takes UTF-8, so part bytes go through
+/// `DecodingReader`. It picks UTF-16 up from the BOM; a code page that is
+/// only named in the XML declaration (windows-1252) is applied here.
+fn decoded_xml<R: Read>(
+    source: R,
+) -> Result<quick_xml::encoding::DecodingReader<BufReader<R>>, SidecarError> {
+    let mut source = BufReader::new(source);
+    let declared = match Reader::from_reader(source.fill_buf()?).read_event() {
+        Ok(Event::Decl(declaration)) => declaration.encoder(),
+        _ => None,
+    };
+    let mut decoding = quick_xml::encoding::DecodingReader::new(source);
+    if let Some(encoding) = declared.filter(|encoding| encoding.is_ascii_compatible()) {
+        decoding.set_encoding(encoding);
+    }
+    Ok(decoding)
+}
+
+pub(crate) fn xml_reader<R: Read>(
+    source: R,
+) -> Result<Reader<quick_xml::encoding::DecodingReader<BufReader<R>>>, SidecarError> {
+    Ok(Reader::from_reader(decoded_xml(source)?))
+}
+
 /// Entry lookup tolerant of non-conformant producers: '\' separators,
 /// leading '/', and case drift in entry names. Excel opens such packages
 /// (tdf131575: .NET-written `xl\workbook.xml` with `sharedstrings.xml`).
@@ -67,9 +94,10 @@ pub(crate) fn zip_entry<'a>(
             let wanted = normalize(candidate);
             if let Some(found) = archive
                 .file_names()
+                .filter_map(Result::ok)
                 .find(|candidate| normalize(candidate) == wanted)
             {
-                resolved = Some(found.to_owned());
+                resolved = Some(found.into_owned());
                 break;
             }
         }
@@ -90,17 +118,38 @@ pub(crate) fn read_zip_string(
     archive: &mut ZipArchive<File>,
     path: &str,
 ) -> Result<String, SidecarError> {
-    let mut entry = zip_entry(archive, path)?;
+    let entry = zip_entry(archive, path)?;
     let declared = entry.size();
+    read_xml_part(entry, declared, path)
+}
+
+pub(crate) fn read_xml_part(
+    entry: impl Read,
+    declared: u64,
+    path: &str,
+) -> Result<String, SidecarError> {
     if declared > MAX_METADATA_PART_BYTES {
         return Err(SidecarError::Workbook(format!(
             "{path} is {declared} bytes uncompressed, above the {MAX_METADATA_PART_BYTES} byte metadata part limit."
         )));
     }
-    let mut out: Vec<u8> = Vec::with_capacity(declared.min(1 << 20) as usize);
-    copy_entry_bounded(&mut entry, declared, MAX_METADATA_PART_BYTES, &mut out)?;
-    String::from_utf8(out)
-        .map_err(|_| SidecarError::Workbook(format!("{path} is not valid UTF-8.")))
+    // Apply both limits: ZIP measures the stored XML bytes; the caller keeps the UTF-8 text.
+    let mut input = entry.take(declared + 1);
+    let mut xml = String::with_capacity(declared.min(1 << 20) as usize);
+    decoded_xml(&mut input)?
+        .take(MAX_METADATA_PART_BYTES + 1)
+        .read_to_string(&mut xml)?;
+    if input.limit() == 0 {
+        return Err(SidecarError::Workbook(
+            "ZIP entry inflates past the size it declares.".into(),
+        ));
+    }
+    if xml.len() as u64 > MAX_METADATA_PART_BYTES {
+        return Err(SidecarError::Workbook(format!(
+            "{path} exceeds the decoded metadata part limit."
+        )));
+    }
+    Ok(xml)
 }
 
 /// `ZipFile::size()` is only the declared length and zip bounds just the
@@ -123,17 +172,16 @@ pub(crate) fn copy_entry_bounded<R: Read, W: Write>(
     Ok(copied)
 }
 
-pub(crate) fn attribute_value<R: std::io::BufRead>(
-    reader: &Reader<R>,
+pub(crate) fn attribute_value(
     element: &BytesStart<'_>,
-    name: &[u8],
+    name: &str,
 ) -> Result<Option<String>, SidecarError> {
     for attribute in element.attributes().with_checks(false) {
         let attribute = attribute.map_err(|error| SidecarError::Workbook(error.to_string()))?;
         if attribute.key.local_name().as_ref() == name {
             return Ok(Some(
                 attribute
-                    .decode_and_unescape_value(reader.decoder())?
+                    .normalized_value(XmlVersion::Implicit1_0)?
                     .into_owned(),
             ));
         }
@@ -153,9 +201,7 @@ pub(crate) fn general_ref_text(
     {
         return Ok(character.to_string());
     }
-    let name = reference
-        .decode()
-        .map_err(|error| SidecarError::Workbook(error.to_string()))?;
+    let name = reference.xml10_content();
     Ok(match name.as_ref() {
         "amp" => "&".into(),
         "lt" => "<".into(),
@@ -240,28 +286,12 @@ pub(crate) fn text_node_content(text: String, preserve: bool) -> String {
     }
 }
 
-pub(crate) fn preserves_space<R: std::io::BufRead>(
-    reader: &Reader<R>,
-    element: &BytesStart<'_>,
-) -> Result<bool, SidecarError> {
-    Ok(attribute_value(reader, element, b"space")?.as_deref() == Some("preserve"))
+pub(crate) fn preserves_space(element: &BytesStart<'_>) -> Result<bool, SidecarError> {
+    Ok(attribute_value(element, "space")?.as_deref() == Some("preserve"))
 }
 
 pub(crate) fn decode_text(text: &quick_xml::events::BytesText<'_>) -> Result<String, SidecarError> {
-    let decoded = text
-        .decode()
-        .map_err(|error| SidecarError::Workbook(error.to_string()))?;
-    quick_xml::escape::unescape(&decoded)
-        .map(|value| value.into_owned())
-        .map_err(|error| SidecarError::Workbook(error.to_string()))
-}
-
-/// CDATA content is literal — decoded per the document encoding, never
-/// entity-unescaped.
-pub(crate) fn decode_cdata(
-    text: &quick_xml::events::BytesCData<'_>,
-) -> Result<String, SidecarError> {
-    text.decode()
+    quick_xml::escape::unescape(&text.xml10_content())
         .map(|value| value.into_owned())
         .map_err(|error| SidecarError::Workbook(error.to_string()))
 }

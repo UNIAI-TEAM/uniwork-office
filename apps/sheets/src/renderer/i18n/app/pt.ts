@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const pt = {
+  appRefreshQuery: 'Atualizar consulta',
+  appQueryRefreshing: 'Atualizando {name}…',
+  appQueryRefreshed: '{name} atualizado ({rows} linhas)',
+  appQueryRefreshedClipped:
+    '{name} atualizado ({rows} linhas). Fora do intervalo: {droppedRows} linhas e {droppedColumns} colunas.',
+  appQueryRefreshFailed: 'Não foi possível atualizar {name}',
+  appQueriesConnections: 'Consultas e conexões',
+  appQueriesConnectionsTitle: 'Listar as consultas e conexões de dados da pasta de trabalho',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Ocultar a seleção da IA',
   redactDialogDesc:
@@ -10,11 +18,11 @@ export const pt = {
   redactDialogPlaceholder: 'Nome do marcador, ex.: telefone do cliente',
   redactCancel: 'Cancelar',
   redactInsert: 'Ocultar',
-  redactEnable: 'Clique com o botão direito numa seleção para ocultá-la da IA.',
+  redactEnable: 'Clique com o botão direito em uma seleção para ocultá-la da IA.',
   redactNeedsSavedRow:
-    'Esta linha ainda não está no ficheiro. Guarde primeiro e depois oculte a célula.',
+    'Esta linha ainda não está no arquivo. Salve primeiro e depois oculte a célula.',
   redactRecoveredFromNames:
-    'Outra aplicação reescreveu este ficheiro e descartou o registo do que está oculto. As células ocultas foram recuperadas a partir dos nomes na pasta de trabalho; guardar restaura o registo completo.',
+    'Outro aplicativo reescreveu este arquivo e descartou o registro do que está oculto. As células ocultas foram recuperadas a partir dos nomes na pasta de trabalho; salvar restaura o registro completo.',
 
   appMergeWorkbooks: 'Mesclar pastas de trabalho',
   appMergeWorkbooksTip: 'Adicionar planilhas de outros arquivos do Excel a esta pasta de trabalho',
@@ -322,6 +330,9 @@ export const pt = {
   appSavedTwoPhase: 'Salvo.',
   appSaveSecondFailed:
     'A estrutura foi salva, mas a segunda fase (Tabelas Dinâmicas/tabelas/nomes definidos) falhou: {reason}',
+  appLargeFilterApplying: 'Aplicando o filtro no arquivo…',
+  appLargeFilterSelectValues:
+    'Desmarque tudo e marque os valores que deseja manter. A pesquisa abrange a coluna inteira.',
   appReadyInitial: 'Pronto para um comando de IA local e determinístico.',
   appAiThinking: 'A IA está pensando…',
   appAiDone: 'A IA terminou',
@@ -357,6 +368,9 @@ export const pt = {
     'Esta pasta de trabalho é grande demais para ser totalmente carregada na memória; classificar e filtrar não estão disponíveis para este arquivo.',
   appSortValueModeFormulas:
     'Este intervalo contém fórmulas que não são calculadas ao vivo nesta pasta grande — classificá-lo ou movê-lo as salvaria como valores simples. Escolha um intervalo sem fórmulas.',
+  appDropdownSearch: 'Pesquisar colunas…',
+  appNumfmtRangeTooLarge:
+    'O intervalo é grande demais para salvar a formatação de uma só vez. Selecione menos células.',
   appSortRangeTooLarge:
     'Este intervalo é grande demais para ser classificado ou movido de uma vez — selecione menos células.',
   appDialogCancel: 'Cancelar',
@@ -418,6 +432,9 @@ export const pt = {
   appTableTooWide: 'Uma tabela pode ter no máximo 1.000 colunas.',
   appTableNameUsed: 'O nome de tabela "{name}" já foi usado nesta sessão.',
   appTableNameInFile: 'O nome de tabela "{name}" já é usado por uma tabela no arquivo.',
+  appTableOverlapsFile: 'O intervalo sobrepõe a tabela "{name}" do arquivo.',
+  appTableAlreadyInTable:
+    'A seleção já está na tabela "{name}" — altere o estilo em Design da Tabela.',
   appTableOverlapsSession: 'O intervalo sobrepõe a tabela "{name}" criada nesta sessão.',
   appTablesNeedFile: 'Abra primeiro um arquivo XLSX — as tabelas são gravadas no arquivo.',
   appTableSelectRange: 'Selecione primeiro o intervalo de dados — cabeçalhos na primeira linha.',
@@ -784,12 +801,11 @@ export const pt = {
   appLinkPlaceholder: 'https://example.com ou Sheet1!A1',
   appRemoveLink: 'Remover Link',
   appNotAvailableYet: 'Ainda não disponível',
-  appComingSoon: 'Em breve',
   appGroupChartLayouts: 'Layouts de gráfico',
   appAddChartElement: 'Adicionar Elemento de Gráfico',
   appAddChartElementTitle: 'Títulos, rótulos de dados, legenda',
   appQuickLayout: 'Layout Rápido',
-  appQuickLayoutTitle: 'Layouts predefinidos de legenda + rótulos',
+  appQuickLayoutTitle: 'Layouts padrão de legenda + rótulos',
   appChangeColors: 'Alterar Cores',
   appRecolorSlices: 'Recolorir cada fatia',
   appRecolorSeries: 'Recolorir cada série',
@@ -1200,6 +1216,20 @@ export const pt = {
   appWatchCell: 'Célula',
   appWatchValue: 'Valor',
   appWatchFormula: 'Fórmula',
+  appLinksPanel: 'Vínculos externos',
+  appLinksPanelDetail: 'Listar, atualizar e interromper vínculos a outras pastas de trabalho',
+  appLinksUpdate: 'Atualizar valores',
+  appLinksNone: 'Esta pasta de trabalho não tem vínculos para outras pastas de trabalho.',
+  appLinksUnsaved: 'Salve esta pasta de trabalho antes de listar as suas ligações externas.',
+  appLinksSource: 'Origem',
+  appLinksStatus: 'Estado',
+  appLinksSheets: 'Planilhas',
+  appLinksLocate: 'Localizar arquivo de origem',
+  appLinksReachable: 'Disponível',
+  appLinksBroken: 'Indisponível',
+  appLinksBreak: 'Interromper vínculos',
+  appLinksBreakConfirm: 'Confirmar interrupção',
+  appLinksChangeSource: 'Alterar origem',
   appGroupCalculation: 'Cálculo',
   appCalculationOptions: 'Opções de Cálculo',
   appCalculationOptionsTitle: 'Recálculo automático ou manual',
@@ -1549,7 +1579,7 @@ export const pt = {
   appNotePictureUnavailable: 'Não é possível exibir esta imagem.',
   appNotePicturesToggle: 'Imagens das anotações',
   appNoteInsertPicture: 'Inserir imagem',
-  appNotePictureInserted: 'Imagem adicionada à nota em {cell}. Salve para gravá-la no ficheiro.',
+  appNotePictureInserted: 'Imagem adicionada à nota em {cell}. Salve para gravá-la no arquivo.',
   appNotePictureRemoved: 'Imagem removida da nota em {cell}.',
   appNotePictureRemove: 'Remover imagem',
   appCommentsPaneTitle: 'Comentários',
@@ -1601,9 +1631,9 @@ export const pt = {
   appVisualEmbedInCell: 'Inserir imagem na célula',
   appVisualEmbedFailed: 'Não foi possível inserir esta imagem na célula.',
   appVisualDelete: 'Eliminar',
-  appVisualArranged: 'Objeto atualizado — guarde com {saveKeys}.',
+  appVisualArranged: 'Objeto atualizado — salve com {saveKeys}.',
   appVisualCopied: 'Objeto copiado.',
-  appVisualPasted: 'Objeto colado — guarde com {saveKeys}.',
+  appVisualPasted: 'Objeto colado — salve com {saveKeys}.',
   appVisualNoCopy: 'Este objeto não pode ser copiado.',
   appVisualSelectTwo: 'Shift+clique para selecionar pelo menos dois objetos a alinhar.',
   appVisualSelectThree: 'Shift+clique para selecionar pelo menos três objetos a distribuir.',

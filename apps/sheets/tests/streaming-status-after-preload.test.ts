@@ -4,6 +4,12 @@ import { t } from '../src/renderer/i18n/locale'
 import { loadVisibleRange, preloadEntireWorkbook } from '../src/renderer/univer-sync'
 import { createEditJournal } from '../src/renderer/edit-journal'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import * as cfWindows from '../src/renderer/cf-formula-fold'
+
+vi.mock('../src/renderer/app-constants', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/renderer/app-constants')>()),
+  FULL_LOAD_MAX_GRID_CELLS: 100,
+}))
 
 /// UNI-1416: a loadRange tail that finishes after the full preload used to
 /// overwrite "fully loaded" with the streaming status line for good. Two paths
@@ -142,8 +148,91 @@ describe('streaming status after the full preload', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('does not declare an incompletely indexed block fully loaded after the retry budget', async () => {
+    const state = lazyState()
+    const worksheet = makeWorksheet()
+    const incomplete = { ...rangeResult(false), indexedThroughRow: 0 }
+    vi.mocked(window.desktopApi.readWorkbookRange).mockResolvedValue(incomplete as never)
+    const load = preloadEntireWorkbook(
+      makeRuntime(worksheet) as never,
+      { current: state },
+      (message) => messages.push(message),
+    )
+    await vi.advanceTimersByTimeAsync(60_000)
+    await load
+    expect(state.flags.preloadComplete).toBe(false)
+    expect(state.flags.preloadRunning).toBe(false)
+    expect(state.loadedRanges.size).toBe(0)
+    expect(messages).not.toContain(t('appFullyLoaded'))
+  })
+
+  it('stops a pending preload when its workbook is replaced', async () => {
+    const state = lazyState()
+    const ref = { current: state }
+    const worksheet = makeWorksheet()
+    vi.mocked(window.desktopApi.readWorkbookRange).mockResolvedValue({
+      ...rangeResult(false),
+      indexedThroughRow: null,
+    } as never)
+    const load = preloadEntireWorkbook(makeRuntime(worksheet) as never, ref, () => {})
+    await Promise.resolve()
+    ref.current = lazyState()
+    await vi.advanceTimersByTimeAsync(150)
+    await load
+    expect(state.flags.preloadComplete).toBe(false)
+    expect(state.loadedRanges.size).toBe(0)
+  })
+
+  it('bounds actual dense installs when styled blanks span gaps beyond the value extent', async () => {
+    const state = lazyState(9, 12)
+    const worksheet = makeWorksheet()
+    const write = vi.spyOn(worksheet, 'getRange')
+    reads = [
+      {
+        ...rangeResult(true),
+        cells: [
+          { row: 0, column: 0, styleId: 0 },
+          { row: 8, column: 11, styleId: 0 },
+        ],
+      } as never,
+    ]
+    await preloadEntireWorkbook(makeRuntime(worksheet) as never, { current: state }, (message) =>
+      messages.push(message),
+    )
+    expect(write).not.toHaveBeenCalled()
+    expect(state.flags.preloadComplete).toBe(false)
+    expect(state.loadedRanges.size).toBe(0)
+    expect(messages).toContain(t('appFullLoadTooLarge'))
+  })
+
+  it('keeps conditional-format notifications on the viewport when a frozen header is loaded', async () => {
+    const state = lazyState(1000, 4)
+    state.file.sheets[0]!.freeze = { frozenRows: 1, frozenColumns: 0 }
+    const worksheet = {
+      ...makeWorksheet(),
+      getSheet: () => ({ getSheetId: () => 'sheet-1' }),
+      getVisibleRange: () => ({ startRow: 600, endRow: 620, startColumn: 0, endColumn: 3 }),
+    }
+    const notify = vi.spyOn(cfWindows, 'notifyCfStreamWindow')
+    vi.mocked(window.desktopApi.readWorkbookRange).mockResolvedValue({
+      ...rangeResult(true),
+      indexedThroughRow: 999,
+    } as never)
+    await loadVisibleRange(
+      makeRuntime(worksheet) as never,
+      { current: state },
+      worksheet as never,
+      () => {},
+    )
+    const viewport = state.loadedRanges.get('sheet-1')!
+    expect(viewport.startRow).toBeGreaterThan(0)
+    expect(state.frozenStripKeys.has('row:sheet-1')).toBe(true)
+    expect(notify.mock.calls).toEqual([['sheet-1', viewport.startRow, viewport.endRow]])
   })
 
   it('path A: the 250 ms retry armed before the preload does not replace the fully loaded status', async () => {

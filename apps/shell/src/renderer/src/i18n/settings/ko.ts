@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const ko = {
+  setTabSleep: '비활성 탭 절전',
+  setTabSleepDesc:
+    '탭이 많이 열려 있으면 한동안 보지 않은 탭은 메모리를 해제하고 돌아올 때 파일을 다시 엽니다. 저장하지 않은 변경이 있거나 고정된 탭은 절전되지 않습니다.',
+  tabSleeping: '절전 중',
+  setGeneralSub: '언어, 테마, 문서 및 시작 환경설정.',
+  setAboutSub: '버전, 업데이트 및 앱 정보.',
+  setMeasureUnits: '측정 단위',
+  setUnitAuto: '자동 (지역 따름)',
+  setUnitIn: '인치',
+  setUnitCm: '센티미터',
+  setUnitMm: '밀리미터',
+  setUnitPt: '포인트',
+  setUnitPi: '파이카',
+  setExcludedFolders: '제외된 폴더',
+  setExcludedFoldersDesc: '이 폴더 안의 파일은 최근 목록, 검색, 세션 복원에서 제외됩니다.',
+  setExcludedFoldersAdd: '폴더 추가…',
+  setExcludedFoldersEmpty: '제외된 폴더가 없습니다',
   setClose: '닫기',
   setRetry: '다시 시도',
   setGrpAppearance: '모양',
@@ -80,4 +97,7 @@ export const ko = {
     '채팅과 기록은 브라우저나 설치한 앱에 보관되며, AI 사용량은 UniWork 요금제에 포함됩니다.',
   uaiStandalone2:
     '채팅하는 데 UniWork Office는 필요하지 않습니다. Office는 채팅 명령으로 이 컴퓨터에서 워크벤치 탭을 열어야 할 때만 필요합니다.',
+  setLegacyImportPrompt: '이전 형식 파일 변환 전 확인',
+  setLegacyImportPromptDesc:
+    '로컬의 이전 형식 파일을 변환하기 전에 확인합니다. 다시 켜면 확인을 건너뛰는 설정이 초기화됩니다.',
 } satisfies Record<keyof typeof zh, string>

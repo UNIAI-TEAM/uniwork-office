@@ -16,6 +16,7 @@ import type {
   MasterPartItem,
   PasteSlideMode,
   SectionInfo,
+  SlideUpdate,
   TransitionKind,
 } from '../shared/ipc'
 import type { BrushFormat } from './format-brush'
@@ -146,6 +147,7 @@ export interface ActionCtx {
   // Document
   slides: RenderSlide[]
   setSlides: Set<RenderSlide[]>
+  applySlideUpdate(update: SlideUpdate): void
   current: number
   setCurrent: Set<number>
   /** Thumbnail rail multi-selection: ascending, always contains current (the anchor shown on the canvas) */

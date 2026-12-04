@@ -19,6 +19,7 @@ import { ms } from './genoffice-markdown/ms'
 import { he } from './genoffice-markdown/he'
 import { hi } from './genoffice-markdown/hi'
 import { vi } from './genoffice-markdown/vi'
+import { hu } from './genoffice-markdown/hu'
 import { zhTW } from './genoffice-markdown/zh-TW'
 
 /**
@@ -48,5 +49,6 @@ export const genofficeMarkdownStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })

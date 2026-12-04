@@ -34,6 +34,7 @@ import {
 import { runOdfWorkerRequest } from '../src/main/odf-fallback-worker'
 import { nameParts } from '../src/renderer/src/uniwork-folders/SaveDialog'
 import { tLegacyOpen, type LegacyOpenStringKey } from '../src/main/legacy-open-strings'
+import { createLegacyImportPrefs } from '../src/main/legacy-import-prefs'
 
 const ODF_FIXTURES_DIR = resolve(import.meta.dirname, 'fixtures', 'odf')
 const t: LegacyOpenDeps['t'] = (key: LegacyOpenStringKey, params) => tLegacyOpen('en', key, params)
@@ -127,6 +128,88 @@ async function settle(): Promise<void> {
 }
 
 describe('createLegacyOpener', () => {
+  it('canceling an opted-in import opens no progress, conversion, fallback, tab or recent', async () => {
+    const convert = vi.fn(async (path: string) => converted('docx', path))
+    const confirmImport = vi.fn(async () => false)
+    const h = harness(convert, { confirmImport })
+    const opener = createLegacyOpener(h.deps)
+    opener.open(join(root, 'Report.doc'))
+    await vi.waitFor(() => expect(confirmImport).toHaveBeenCalledOnce())
+    await settle()
+    expect(convert).not.toHaveBeenCalled()
+    expect(h.progress.begun).toEqual([])
+    expect(h.opened).toEqual([])
+    expect(h.recents).toEqual([])
+    expect(h.xlsOpened).toEqual([])
+    expect(h.notices).toEqual([])
+    expect(readDirCount(importRoot)).toBe(0)
+    await opener.dispose()
+  })
+
+  it('coalesces confirmation for one path and a quit during the dialog prevents conversion', async () => {
+    let answer!: (ok: boolean) => void
+    const confirmImport = vi.fn(
+      (_path: string, _source: unknown, _signal: AbortSignal) =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve
+        }),
+    )
+    const convert = vi.fn(async (path: string) => converted('docx', path))
+    const h = harness(convert, { confirmImport })
+    const opener = createLegacyOpener(h.deps)
+    const path = join(root, 'Report.doc')
+    opener.open(path)
+    opener.open(path)
+    expect(confirmImport).toHaveBeenCalledOnce()
+    await opener.dispose()
+    expect(confirmImport.mock.calls[0]![2].aborted).toBe(true)
+    answer(true)
+    await settle()
+    expect(convert).not.toHaveBeenCalled()
+    expect(h.progress.begun).toEqual([])
+    expect(h.opened).toEqual([])
+  })
+
+  it('uses an approved real local ODT through the central converter and preserves original and Save As identity', async () => {
+    const original = join(ODF_FIXTURES_DIR, '06-with-footnotes.odt')
+    const before = readFileSync(original)
+    const showMessageBox = vi.fn(async () => ({ response: 0, checkboxChecked: true }))
+    const prefs = createLegacyImportPrefs({
+      settingsPath: () => join(root, 'settings.json'),
+      showMessageBox,
+      labels: () => ({
+        message: 'Review.odt',
+        detail: 'Original unchanged',
+        convert: 'Convert and open',
+        cancel: 'Cancel',
+        skip: 'Convert without asking next time (.odt)',
+      }),
+    })
+    prefs.setPrompt(true)
+    const h = harness(
+      async () => {
+        throw new LegacyConvertError('converter_missing', 'missing')
+      },
+      {
+        confirmImport: prefs.confirm,
+        odfFallback: { convertOdtToDocx, convertOdpToPptx },
+      },
+    )
+    const opener = createLegacyOpener(h.deps)
+    opener.open(original)
+    await vi.waitFor(() => expect(h.opened).toHaveLength(1))
+    expect(showMessageBox).toHaveBeenCalledOnce()
+    expect(readFileSync(original)).toEqual(before)
+    const doc = h.opened[0]!
+    expect(detectOoxmlKindFromZipBytes(readFileSync(doc.tempPath))).toBe('docx')
+    expect(convertedDocumentFor(doc.tempPath)?.suggestSaveAs).toBe(
+      original.replace(/\.odt$/, '.docx'),
+    )
+    opener.open(original)
+    expect(showMessageBox).toHaveBeenCalledOnce()
+    await opener.dispose()
+  })
+
   it('converts, writes the OOXML into its own temp dir and opens it with the Save As suggestion', async () => {
     const convert = vi.fn(async (path: string) => converted('docx', path))
     const h = harness(convert)
@@ -453,20 +536,16 @@ describe('temp ownership of a converted copy (R1-5, R1-6, R1-9, R1-11, R1-12, F4
   )
 
   it('a cancel that lands while the result is being staged opens nothing and cleans up (R1-11)', async () => {
-    let cancel: (() => void) | null = null
     const h = harness(async (p) => converted('docx', p), {
-      beginProgress: (_name, c) => {
-        cancel = c
-        return () => undefined
-      },
       // the staging root is resolved after conversion finished: cancel arrives right there
       importRoot: () => {
-        cancel!()
+        h.progress.cancel!()
         return importRoot
       },
     })
     createLegacyOpener(h.deps).open('/w/a.doc')
-    await settle()
+    // Closing progress follows staging cleanup; a fixed delay can race slow filesystem I/O.
+    await vi.waitFor(() => expect(h.progress.ended).toBe(1))
 
     expect(h.opened).toEqual([])
     expect(h.recents).toEqual([])

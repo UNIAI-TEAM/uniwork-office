@@ -2,11 +2,14 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { INumfmtService } from '@univerjs/sheets'
+import { ConditionalFormattingService } from '@univerjs/preset-sheets-conditional-formatting'
 
+import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
 import { parseCsv } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import {
-  csvField,
   csvFromDisplayRows,
+  cellPatternLookup,
   serializeActiveSheetCsv,
   withoutFormulaView,
 } from '../src/renderer/csv-export'
@@ -52,6 +55,14 @@ describe('csvFromDisplayRows', () => {
     ).toBe('a,b\r\nc,\r\n')
   })
 
+  it('preserves ordinary data and quotes formulas as text only on protected export', () => {
+    const rows = [['=SUM(1,2)', '-2', '@account', 'plain']]
+    expect(parseCsv(csvFromDisplayRows(rows), ',')).toEqual(rows)
+    expect(parseCsv(csvFromDisplayRows(rows, true), ',')).toEqual([
+      ["'=SUM(1,2)", '-2', '@account', 'plain'],
+    ])
+  })
+
   it('serializes an empty grid to an empty string', () => {
     expect(csvFromDisplayRows([])).toBe('')
   })
@@ -86,6 +97,60 @@ function fakeCsvSheet(rows: string[][]) {
 }
 
 describe('serializeActiveSheetCsv', () => {
+  it('uses conditional formats and shifts only static 1904 calendar dates', () => {
+    const cells = [{ v: 1 }, { v: 1463, f: '=A1' }]
+    const runtime = {
+      univer: {
+        __getInjector: () => ({
+          get: (token: unknown) => {
+            if (token === INumfmtService) return { getValue: () => ({ pattern: '0.00' }) }
+            if (token === ConditionalFormattingService)
+              return { composeStyle: () => ({ style: { n: { pattern: 'm/d/yyyy' } } }) }
+            throw new Error('Unexpected service')
+          },
+        }),
+      },
+      univerAPI: {
+        getActiveWorkbook: () => ({
+          getId: () => 'w1',
+          getSheetBySheetId: () => ({
+            getSheet: () => ({ getCellRaw: (_row: number, col: number) => cells[col] }),
+          }),
+        }),
+      },
+    }
+    const lookup = cellPatternLookup(runtime as never, 's1', true)!
+    expect(lookup(0, 0, 1)).toEqual({ pattern: 'm/d/yyyy', renderValue: 1463 })
+    expect(lookup(0, 1, 1463)).toEqual({ pattern: 'm/d/yyyy', renderValue: 1463 })
+    expect(cellPatternLookup(runtime as never, 's1', false)!(0, 0, -1)).toEqual({
+      pattern: 'm/d/yyyy',
+      renderValue: null,
+    })
+  })
+
+  it('saves full General precision and untruncated formatted numbers', () => {
+    const display = [['1.23457E+12', '####', '####', '0012', '=text']]
+    const raw = [[1234567890123.45, 1234.5, -1, '0012', '=text']]
+    const sheet = {
+      ...fakeCsvSheet(display),
+      getRange: () => ({
+        getDisplayValues: () => display.map((row) => [...row]),
+        getRawValues: () => raw,
+      }),
+    }
+    const lookup = (_row: number, column: number, value: number) =>
+      column === 0
+        ? null
+        : {
+            pattern: column === 1 ? '#,##0.00' : 'm/d/yyyy',
+            renderValue: column === 2 ? null : value,
+          }
+    expect(serializeActiveSheetCsv(sheet as never, null, false, lookup)).toBe(
+      '1234567890123.45,"1,234.50",####,0012,=text\r\n',
+    )
+    expect(serializeActiveSheetCsv(sheet as never, null, true, lookup)).toContain("'=text")
+  })
+
   it('serializes the display grid with quoting and rectangular padding', () => {
     const sheet = fakeCsvSheet([['name', 'note'], ['a,b', 'say "hi"', 'extra'], ['solo']])
     expect(serializeActiveSheetCsv(sheet as never, null)).toBe(

@@ -14,10 +14,34 @@ import { ipcRenderer, webUtils } from 'electron'
 
 export const DROP_OPEN_CHANNEL = 'app:open-dropped-files'
 
+/** Fire-and-forget record of every OS file drop / clipboard file paste the
+ *  preload resolves — the grant-ledger feed for the attachment read channels
+ *  (see path-grants). Paths only, no open semantics. */
+export const USER_FILE_PATHS_SEEN_CHANNEL = 'app:user-file-paths-seen'
+
+/** Sanitize a raw seen-paths payload: strings only, trimmed, deduped, capped.
+ *  No extension filtering — the ledger records what the user physically
+ *  handed over (attachments include images), the read handlers keep their
+ *  own extension rules. */
+export function seenFilePaths(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const entry of raw as unknown[]) {
+    if (typeof entry !== 'string') continue
+    const path = entry.trim()
+    if (!path || path.length > MAX_DROP_PATH_CHARS || seen.has(path)) continue
+    seen.add(path)
+    out.push(path)
+    if (out.length >= MAX_RESOLVED_DROP_PATHS) break
+  }
+  return out
+}
+
 /** Extensions routed by apps/shell routeDocumentPath — keep in sync there and
  *  with OPEN_DIALOG_EXTENSIONS / OPEN_LOCAL_EXTENSIONS on the home screen. */
 export const OPENABLE_DOC_RE =
-  /\.(docx|doc|odt|ott|xlsx|xlsm|xls|csv|tsv|ods|ots|pptx|ppt|odp|otp|pdf|md|markdown|html|htm)$/i
+  /\.(docx|doc|dot|odt|ott|hwp|hwpx|xlsx|xlsm|xls|csv|tsv|ods|ots|pptx|ppt|odp|otp|pdf|md|markdown|html|htm)$/i
 
 /** Recognized-but-unsupported formats: kept in the sent payload so the shell
  *  can show its "not supported" dialog instead of dropping them silently.
@@ -55,8 +79,12 @@ export function droppableFilePaths(
 ): string[] | null {
   const transfer = ev.dataTransfer
   if (!transfer || !transfer.types.includes('Files')) return null
+  return resolveFiles(transfer.files, getPathForFile)
+}
+
+function resolveFiles(files: FileList, getPathForFile: PathResolver): string[] {
   const paths: string[] = []
-  for (const file of Array.from(transfer.files)) {
+  for (const file of Array.from(files)) {
     if (paths.length >= MAX_RESOLVED_DROP_PATHS) break
     // A throwing resolver (e.g. a sandboxed entry Electron cannot map) must
     // not abort the whole drop: skip that file like a virtual entry.
@@ -122,10 +150,23 @@ export function installDropOpenBridge(): void {
     ev.preventDefault()
   })
 
+  // Capture before the attachment pane consumes the OS drop or clipboard paste.
+  const record = (files: FileList | undefined) => {
+    if (!files?.length) return
+    const paths = resolveFiles(files, (file) => webUtils.getPathForFile(file))
+    if (paths.length) ipcRenderer.send(USER_FILE_PATHS_SEEN_CHANNEL, paths)
+  }
+  window.addEventListener('drop', (ev) => {
+    if (ev.isTrusted) record(ev.dataTransfer?.files)
+  }, true)
+  window.addEventListener('paste', (ev) => {
+    if (ev.isTrusted) record(ev.clipboardData?.files)
+  }, true)
+
   window.addEventListener('drop', (ev: DragEvent) => {
     // first: something in the page already claimed this drop (image insert,
     // AI attachments...) — never second-guess it
-    if (ev.defaultPrevented) return
+    if (!ev.isTrusted || ev.defaultPrevented) return
     const paths = droppableFilePaths(ev, (file) => webUtils.getPathForFile(file))
     if (!paths) return
     // only recognized documents ride along; stray images/folders are swallowed

@@ -178,8 +178,11 @@ describe('Settings → Integrations', () => {
     // guidance: hero steps, one-of-three note, example prompts, npx command shown inline
     expect(host.querySelectorAll('.set-intg-hero-steps li')).toHaveLength(3)
     expect(host.textContent).toContain('Pick any one of these three ways')
-    // the same three prompts appear under both the CLI and the MCP part
-    expect(host.querySelectorAll('.set-intg-example')).toHaveLength(6)
+    // The two integration routes share one set of copyable examples.
+    const examples = [...host.querySelectorAll('.set-intg-example')]
+    expect(examples).toHaveLength(3)
+    expect(examples.every((row) => row.querySelector('button'))).toBe(true)
+    expect(host.textContent).toContain('command line or MCP')
     expect(host.textContent).toContain('npx skills add UNIAI-TEAM/uniwork-office')
     // MCP block: the launcher itself while genoffice is not on the PATH, as a command and as JSON
     const mcp = [...host.querySelectorAll('.set-intg-mcp code')].map((c) => c.textContent)

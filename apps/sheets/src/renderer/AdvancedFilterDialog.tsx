@@ -116,6 +116,7 @@ export function AdvancedFilterDialog({
               {t('dlgAdvFilterColumn')}
               <Dropdown
                 ariaLabel={t('dlgAdvFilterColumn')}
+                searchPlaceholder={t('appDropdownSearch')}
                 value={String(colId)}
                 options={columns.map((column) => ({
                   value: String(column.colId),

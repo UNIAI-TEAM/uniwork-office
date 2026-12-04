@@ -19,6 +19,7 @@ import { ms } from './workbench/ms'
 import { he } from './workbench/he'
 import { hi } from './workbench/hi'
 import { vi } from './workbench/vi'
+import { hu } from './workbench/hu'
 import { zhTW } from './workbench/zh-TW'
 
 /** Workbench (Bàn làm việc) UI (sharded per locale; zh defines the key set) */
@@ -44,4 +45,5 @@ export const workbenchStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

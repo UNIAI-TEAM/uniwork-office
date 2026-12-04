@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const en = {
   searchMatchCase: 'Match case',
   searchWholeWord: 'Whole words',
+  ocrRecognize: 'Recognize text',
+  ocrRecognizeTip: 'Run OCR over every scanned page of this document (no page cap)',
+  ocrNothing: 'No scanned pages left to recognize.',
+  texteditReveal:
+    'Show the text on the page after editing; off keeps it in the invisible search layer',
   commentsPanel: 'Comments',
   commentsFilter: 'Filter comments',
   commentsEmpty: 'No comments in this document yet',

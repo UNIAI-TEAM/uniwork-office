@@ -174,6 +174,40 @@ describe('document comparison (tracked changes)', () => {
     expect(with_.xml).not.toContain('<w:del')
   })
 
+  it('tracks only the formatted occurrence of a repeated word', async () => {
+    const before =
+      '<w:p><w:r><w:t xml:space="preserve">alpha beta alpha </w:t></w:r>' +
+      '<w:r><w:t>alpha</w:t></w:r><w:r><w:t xml:space="preserve"> beta alpha</w:t></w:r></w:p>'
+    const after = before.replace(
+      '<w:r><w:t>alpha</w:t>',
+      '<w:r><w:rPr><w:b/></w:rPr><w:t>alpha</w:t>',
+    )
+    const styled = await compare(before, after)
+    expect(styled.summary).toMatchObject({ changedParagraphs: 1, insertions: 1, deletions: 1 })
+    expect(styled.xml).toMatch(/<w:ins [^>]+><w:r><w:rPr><w:b\s*\/><\/w:rPr><w:t[^>]*>alpha<\/w:t>/)
+    expect(
+      (await compare(before, after, { ignore: ['formatting'] })).summary.changedParagraphs,
+    ).toBe(0)
+  })
+
+  it('normalizes ignored case and spacing when pairing edited paragraphs', async () => {
+    const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`
+    const { summary } = await compare(
+      p('Alpha beta gamma delta one'),
+      p('ALPHA   BETA   GAMMA   DELTA two'),
+      {
+        ignore: ['case', 'whitespace'],
+      },
+    )
+    expect(summary).toMatchObject({
+      changedParagraphs: 1,
+      insertions: 1,
+      deletions: 1,
+      insertedParagraphs: 0,
+      deletedParagraphs: 0,
+    })
+  })
+
   it('ignores a whitespace-only difference when asked to', async () => {
     const spaced = '<w:p><w:r><w:t xml:space="preserve">the quick  fox</w:t></w:r></w:p>'
     const tight = '<w:p><w:r><w:t xml:space="preserve">the quick fox</w:t></w:r></w:p>'
@@ -345,5 +379,22 @@ describe('document comparison (pictures, pending changes, ids)', () => {
     expect(summary.unchangedParagraphs).toBe(4)
     expect(summary.insertedParagraphs).toBe(1)
     expect(summary.deletedParagraphs).toBe(0)
+  })
+
+  it('pairs unanchored edited paragraphs in region alignment and leaves dissimilar ones separate', async () => {
+    const p1Old =
+      '<w:p><w:r><w:t>Clause one sets the initial delivery schedule for the spring quarter.</w:t></w:r></w:p>'
+    const p1New =
+      '<w:p><w:r><w:t>Clause   ONE sets the revised delivery schedule for the spring quarter.</w:t></w:r></w:p>'
+    const p2Old =
+      '<w:p><w:r><w:t>Entirely unrelated legacy appendix note removed.</w:t></w:r></w:p>'
+    const p2New = '<w:p><w:r><w:t>Brand new billing contact address added below.</w:t></w:r></w:p>'
+    const { bytes, summary } = await compare(p1Old + p2Old, p2New + p1New, {
+      ignore: ['case', 'whitespace'],
+    })
+    expect(summary.changedParagraphs).toBe(1)
+    expect(summary.deletedParagraphs).toBe(1)
+    expect(summary.insertedParagraphs).toBe(1)
+    await expect(parseDocx(bytes)).resolves.toBeTruthy()
   })
 })

@@ -1,3 +1,4 @@
+import { MEASUREMENT_UNIT_CHANNELS, isMeasurementUnit, isMeasurementUnitState } from '@genoffice/ui/measurement'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { normalizeUniworkCloudStatus } from '@genoffice/ai-provider/browser'
@@ -302,6 +303,7 @@ const UI_LANGUAGES: readonly UiLanguage[] = [
   'hi',
   'zh-TW',
   'vi',
+  'hu',
 ]
 
 function isUiLanguage(value: unknown): value is UiLanguage {
@@ -948,6 +950,24 @@ const homeApi: HomeApi = {
       throw new Error('Invalid document theme.')
     await ipcRenderer.invoke(HOME_CHANNELS.setDocumentTheme, theme)
   },
+  async getMeasurementUnit() {
+    const result: unknown = await ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.get)
+    if (!isMeasurementUnitState(result)) throw new Error('Invalid measurement unit state.')
+    return result
+  },
+  onMeasurementUnitChanged(handler) {
+    const listener = (_event: IpcRendererEvent, state: unknown) => {
+      if (isMeasurementUnitState(state)) handler(state)
+    }
+    ipcRenderer.on(MEASUREMENT_UNIT_CHANNELS.changed, listener)
+    return () => ipcRenderer.removeListener(MEASUREMENT_UNIT_CHANNELS.changed, listener)
+  },
+  async setMeasurementUnit(unit) {
+    if (unit !== null && !isMeasurementUnit(unit)) throw new Error('Invalid measurement unit.')
+    const result: unknown = await ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.set, unit)
+    if (!isMeasurementUnitState(result)) throw new Error('Invalid measurement unit state.')
+    return result
+  },
   async getAutoSaveDefault() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getAutoSaveDefault)
     const r = result as { on?: unknown; updatedAt?: unknown } | null
@@ -955,6 +975,19 @@ const homeApi: HomeApi = {
       on: r?.on === true,
       updatedAt: typeof r?.updatedAt === 'number' ? r.updatedAt : 0,
     }
+  },
+  async getExcludedFolders() {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getExcludedFolders)
+    return Array.isArray(result) ? (result as string[]) : []
+  },
+  async setExcludedFolders(paths) {
+    if (!Array.isArray(paths)) throw new Error('Invalid excluded folders list.')
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setExcludedFolders, paths)
+    return Array.isArray(result) ? (result as string[]) : []
+  },
+  async pickExcludedFolder() {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.pickExcludedFolder)
+    return typeof result === 'string' ? result : null
   },
   async setAutoSaveDefault(on) {
     if (typeof on !== 'boolean') throw new Error('Invalid AutoSave default.')
@@ -972,6 +1005,20 @@ const homeApi: HomeApi = {
   async getRestoreLastSession() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getRestoreLastSession)
     return result === true
+  },
+  async getTabSleepEnabled() {
+    return (await ipcRenderer.invoke(HOME_CHANNELS.getTabSleepEnabled)) === true
+  },
+  async setTabSleepEnabled(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid tab sleep preference.')
+    await ipcRenderer.invoke(HOME_CHANNELS.setTabSleepEnabled, on)
+  },
+  async getLegacyImportPrompt() {
+    return (await ipcRenderer.invoke(HOME_CHANNELS.getLegacyImportPrompt)) === true
+  },
+  async setLegacyImportPrompt(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid legacy import preference.')
+    return (await ipcRenderer.invoke(HOME_CHANNELS.setLegacyImportPrompt, on)) === true
   },
   async setRestoreLastSession(on) {
     if (typeof on !== 'boolean') throw new Error('Invalid restore session setting.')
@@ -1375,6 +1422,9 @@ const homeApi: HomeApi = {
     return asUniworkActionResult<UniworkDocSummary>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.createDocument, input),
     )
+  },
+  async uniworkOpenNote(workspaceId:string,documentId:string) {
+    return (await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.openNote,{workspaceId,documentId}))===true
   },
   async uniworkCreatePage(input: UniworkCreatePageInput) {
     return asUniworkActionResult<UniworkDocSummary>(

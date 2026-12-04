@@ -7,6 +7,7 @@ import {
   type StyleUpsert,
 } from './style-upsert'
 import type { ParsedDoc } from './types'
+import { readThemeFormat, THEME_PART_PATH, type ThemeFormat } from './theme'
 
 /** Resolve live style inheritance without reparsing the document body or its media. */
 export async function previewFontSettings(
@@ -22,4 +23,11 @@ export async function previewFontSettings(
   if (defaults) xml = mergeDefaultFontsXml(xml, defaults)
   zip.file('word/styles.xml', xml)
   return parseStyles(zip, parsed.themeColors, parsed.themeFonts)
+}
+
+/** Read the document's own theme effects through the ordinary DOCX load gate. */
+export async function readDocxThemeFormat(bytes: Uint8Array): Promise<ThemeFormat | null> {
+  const zip = await loadDocxZip(bytes)
+  const xml = await zip.file(THEME_PART_PATH)?.async('string')
+  return xml ? readThemeFormat(xml) : null
 }

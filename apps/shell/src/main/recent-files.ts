@@ -1,3 +1,4 @@
+import { extensionsForFilter } from '../shared/open-extensions'
 import { statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
@@ -80,24 +81,9 @@ export function normalizeRecentQuery(
   return { offset, limit, ext }
 }
 
-/** sidebar filter keys that stand for a family of extensions, not one exact ext */
-export const EXT_FAMILY: Record<string, readonly string[]> = {
-  // mirrors Home's FILTER_FAMILY and SEARCH_EXT_FAMILY
-  docx: ['docx', 'doc', 'odt', 'ott'],
-  // delimited text belongs to the sheets family: Home's own FILTER_FAMILY and
-  // the shell's open routing both treat .csv/.tsv as spreadsheets, so a
-  // sidebar filtered on "xlsx" must page them in too (csv was missing here).
-  xlsx: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
-  pptx: ['pptx', 'ppt', 'odp', 'otp'],
-  // exact-extension filter and .json is found under "all" only
-  md: ['md', 'markdown'],
-  html: ['html', 'htm'],
-}
-
 /** Family-aware extension match for sidebar filters (recents and starred share it). */
 export function matchesExtFamily(entryExt: string, filterExt: string): boolean {
-  const family = EXT_FAMILY[filterExt]
-  return family ? family.includes(entryExt) : entryExt === filterExt
+  return extensionsForFilter(filterExt).includes(entryExt)
 }
 
 /**

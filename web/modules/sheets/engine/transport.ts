@@ -22,12 +22,16 @@
  */
 import type {
   WorkbookFile,
+  WorkbookFilterRequest,
+  WorkbookFilterResult,
   WorkbookFormulaCellsRequest,
   WorkbookFormulaCellsResult,
   WorkbookMediaRequest,
   WorkbookMediaResult,
   WorkbookPivotDefinition,
   WorkbookPivotRequest,
+  WorkbookQueriesRequest,
+  WorkbookQueriesResult,
   WorkbookRangeRequest,
   WorkbookRangeResult,
   WorkbookRecalcRequest,
@@ -94,9 +98,11 @@ export interface SheetsEngineTransport {
   readRange(request: WorkbookRangeRequest): Promise<WorkbookRangeResult>
   /** sidecar `read_formula_cells` */
   readFormulaCells(request: WorkbookFormulaCellsRequest): Promise<WorkbookFormulaCellsResult>
+  filterRows(request: WorkbookFilterRequest): Promise<WorkbookFilterResult>
   /** sidecar `read_media` (pictures; header/footer pictures for print) */
   readMedia(request: WorkbookMediaRequest): Promise<WorkbookMediaResult>
   /** sidecar `read_entries` + pivot parse (only when `features.pivotRefresh`) */
+  readWorkbookQueries(request: WorkbookQueriesRequest): Promise<WorkbookQueriesResult>
   readPivotDefinition(request: WorkbookPivotRequest): Promise<WorkbookPivotDefinition>
   /** sidecar `read_entries` + slicer parse (only when `features.pivotRefresh`) */
   readSlicerState(request: WorkbookSlicerStateRequest): Promise<WorkbookSlicerState>

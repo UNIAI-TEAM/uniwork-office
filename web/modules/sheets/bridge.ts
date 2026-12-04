@@ -1009,6 +1009,7 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
 
     // ---- engine ------------------------------------------------------------
     readWorkbookRange: (request) => transport.readRange(request),
+    filterWorkbookRows: (request) => transport.filterRows(request),
     readWorkbookFormulas: (request) => transport.readFormulaCells(request),
     readWorkbookMedia: (request) => transport.readMedia(request),
     // Find & Replace scan and the row outline read: the same sidecar commands as the desktop
@@ -1020,6 +1021,11 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
       transport.readRowOutline
         ? (transport.readRowOutline(request) as ReturnType<DesktopApi['readWorkbookRowOutline']>)
         : Promise.reject(new Error(`row outline: ${NOT_AVAILABLE}`)),
+    readWorkbookQueries: (request) => {
+      if (!sessions.has(request.sessionId))
+        return Promise.reject(new Error('Unknown workbook session.'))
+      return transport.readWorkbookQueries(request)
+    },
     readPivotDefinition: (request) =>
       capabilities.pivotRefresh === false
         ? Promise.reject(new Error(`pivot refresh: ${NOT_AVAILABLE}`))
@@ -1256,6 +1262,8 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
     generateImage: async () => ({ error: NOT_AVAILABLE }),
     pickAttachments: async () => null,
     addAttachmentPaths: async () => ({ accepted: [], rejected: [] }),
+    isCopyEmfAvailable: async () => false,
+    appendCopyEmf: async () => ({ ok: false }),
     addPastedImage: async () => ({ accepted: [], rejected: [] }),
     readAttachment: async () => ({ ok: false, error: NOT_AVAILABLE }),
     readAttachmentImage: async () => ({ ok: false, error: NOT_AVAILABLE }),

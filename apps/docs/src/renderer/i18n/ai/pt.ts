@@ -160,6 +160,7 @@ export const pt = {
     '{blocks} blocos chegaram antes de a escrita parar. Manter esta parte ou descartar?',
   aiPartialAdopt: 'Manter',
   aiPartialDiscard: 'Descartar',
+  aiSumProtectedBlocked: 'Não aplicado: o documento está protegido fora das áreas editáveis',
   aiSumInsertedBlocks: '{count} bloco(s) inserido(s)',
   aiSumCreateDocument: 'Criar novo documento',
   aiSumCreatedDocument: '{name} criado',
@@ -226,6 +227,9 @@ export const pt = {
   aiMindMapReset: 'Redefinir visualização',
   aiMindMapExpand: 'Expandir ramo',
   aiMindMapCollapse: 'Recolher ramo',
+  aiMindMapToggleLayout: 'Mudar layout',
+  aiMindMapLayoutTopDown: 'Mudar para o layout de cima para baixo',
+  aiMindMapLayoutLeftRight: 'Mudar para o layout da esquerda para a direita',
   aiMindMapExportSvg: 'Exportar SVG',
   aiMindMapInsert: 'Inserir no documento',
 } satisfies Record<keyof typeof zh, string>

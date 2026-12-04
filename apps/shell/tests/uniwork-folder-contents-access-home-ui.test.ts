@@ -139,7 +139,6 @@ describe('Share documents inside… in the Documents page (UNI-2244)', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView: 'workspace',

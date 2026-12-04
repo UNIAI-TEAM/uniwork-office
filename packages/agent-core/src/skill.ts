@@ -85,3 +85,34 @@ export function composeSkills(id: string, intro: string, skills: AgentSkill[]): 
     },
   }
 }
+
+export function clarificationOptions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const options: string[] = []
+  for (const item of raw) {
+    const label = clarifyOptionText(item)
+    if (label) options.push(label)
+    if (options.length === 5) break
+  }
+  return options
+}
+
+/** A model may send a label/value object instead of the requested string. */
+function clarifyOptionText(o: unknown): string {
+  if (typeof o === 'string') return o.trim()
+  if (o && typeof o === 'object') {
+    const rec = o as Record<string, unknown>
+    for (const key of ['label', 'text', 'value', 'title', 'name']) {
+      const v = rec[key]
+      if (typeof v === 'string' && v.trim()) return v.trim()
+      if (typeof v === 'number') return String(v)
+    }
+    // Unknown keys ({key, desc}…): the longest string value is the readable one.
+    let best = ''
+    for (const v of Object.values(rec)) {
+      if (typeof v === 'string' && v.trim().length > best.length) best = v.trim()
+    }
+    return best
+  }
+  return o == null ? '' : String(o).trim()
+}

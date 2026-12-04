@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const ms = {
+  setTabSleep: 'Tidurkan tab tidak aktif',
+  setTabSleepDesc:
+    'Apabila banyak tab dibuka, tab yang lama tidak dilihat melepaskan memorinya dan membuka semula failnya apabila anda kembali. Tab dengan perubahan belum disimpan atau yang disemat tidak akan tidur.',
+  tabSleeping: 'Tidur',
+  setGeneralSub: 'Bahasa, tema, dokumen dan keutamaan permulaan.',
+  setAboutSub: 'Versi, kemas kini dan maklumat aplikasi.',
+  setMeasureUnits: 'Paparkan ukuran dalam unit',
+  setUnitAuto: 'Automatik (ikut rantau)',
+  setUnitIn: 'Inci',
+  setUnitCm: 'Sentimeter',
+  setUnitMm: 'Milimeter',
+  setUnitPt: 'Poin',
+  setUnitPi: 'Pika',
+  setExcludedFolders: 'Folder dikecualikan',
+  setExcludedFoldersDesc:
+    'Fail dalam folder ini tidak masuk senarai terkini, carian dan pemulihan sesi.',
+  setExcludedFoldersAdd: 'Tambah folder…',
+  setExcludedFoldersEmpty: 'Tiada folder dikecualikan',
   setClose: 'Tutup',
   setRetry: 'Cuba lagi',
   setGrpAppearance: 'Penampilan',
@@ -83,4 +101,7 @@ export const ms = {
     'Sembang dan sejarah kekal dalam pelayar atau apl yang dipasang; penggunaan AI dikira dalam pelan UniWork anda.',
   uaiStandalone2:
     'Anda tidak memerlukan UniWork Office untuk bersembang. Office hanya diperlukan apabila arahan sembang perlu membuka tab Meja kerja pada komputer ini.',
+  setLegacyImportPrompt: 'Tanya sebelum menukar fail lama',
+  setLegacyImportPromptDesc:
+    'Tanya sebelum menukar fail setempat dalam format lama. Menghidupkannya semula memadam pilihan untuk melangkau pengesahan.',
 } satisfies Record<keyof typeof zh, string>

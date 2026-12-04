@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type {
   DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -24,9 +24,11 @@ import type {
 import type { IntegrationsApi } from '../../shared/integrations-api'
 import type { UniworkWorkApi } from '../../shared/uniwork-work-api'
 import { markText } from '../../shared/text-marks'
-import { openLocalHint } from '../../shared/open-extensions'
-import { useDismissablePopover } from '@genoffice/ui'
+import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
+import { useDismissablePopover, useEscapeToClose, useMediaMatch } from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
+import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
+import { HomeSidebar } from './HomeSidebar'
 import { fileCountLabel } from './counts'
 import { isDragClaimed } from './drag-claim'
 import type { SortSpec } from './doclist/columns'
@@ -69,6 +71,7 @@ import {
   recentRowIsMissing,
   recentRowPolicy,
   splitEntriesByArea,
+  workspaceLabel,
 } from './uniwork-docs-model'
 import { WorkErrorState, WorkNoWorkspace, WorkSkeleton } from './WorkErrorState'
 import {
@@ -122,16 +125,6 @@ const DRAG_PATHS_MIME = 'application/x-genoffice-paths'
 const DRAG_EXPAND_DELAY_MS = 600
 /** expanded folders survive a home reload; the selection is per session */
 const TREE_STATE_KEY = 'home.folderTree'
-
-/**
- * Width of the viewport that `position: fixed` elements anchor to. The layout
- * engine owns this coordinate system, so documentElement's client rect is the
- * value to compute menu offsets from; window.innerWidth can disagree on scaled
- * Linux desktops, which pushed row menus past the window's left edge (#1946).
- */
-function fixedViewportWidth(): number {
-  return document.documentElement.clientWidth
-}
 
 function FolderIcon({ size = 16, open = false }: { size?: number; open?: boolean }) {
   return (
@@ -254,18 +247,9 @@ const FILTERS: { key: string; label: StringKey }[] = [
   { key: 'txt', label: 'filterTxt' },
 ]
 
-/** sidebar filter keys that stand for a family of extensions (mirrors recent-files.ts) */
-const FILTER_FAMILY: Record<string, readonly string[]> = {
-  docx: ['docx', 'doc', 'odt', 'ott'],
-  xlsx: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
-  pptx: ['pptx', 'ppt', 'odp', 'otp'],
-  md: ['md', 'markdown'],
-  html: ['html', 'htm'],
-}
-
 function matchesFilter(entry: RecentEntry, filter: string): boolean {
   if (filter === 'all') return true
-  return (FILTER_FAMILY[filter] ?? [filter]).includes(entry.ext)
+  return extensionsForFilter(filter).includes(entry.ext)
 }
 
 /** wrap every matched fragment of a name or folder label in the shared search-hit mark */
@@ -422,13 +406,7 @@ function FolderPicker({
     for (const dir of expanded) load(dir)
   }, [expanded, load])
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onCancel])
+  useEscapeToClose(true, onCancel)
 
   const disabledDir = (dir: string) =>
     currentDirs.has(dir) ||
@@ -642,13 +620,7 @@ interface ConflictPromptProps {
 
 function ConflictPrompt({ names, onChoose }: ConflictPromptProps) {
   const { t } = useI18n()
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onChoose('skip')
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onChoose])
+  useEscapeToClose(true, () => onChoose('skip'))
   return (
     <div className="modal-overlay" onClick={() => onChoose('skip')}>
       <div
@@ -716,13 +688,7 @@ function GroupPicker({ groups, count, onCancel, onPick, onCreate, onRemove }: Gr
   const { t } = useI18n()
   const [name, setName] = useState('')
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onCancel])
+  useEscapeToClose(true, onCancel)
 
   const create = () => {
     const trimmed = name.trim()
@@ -879,14 +845,7 @@ function ProjectPanel({ projects, selectedId, onSelect, onRefresh }: ProjectPane
     onRefresh()
   }
 
-  useEffect(() => {
-    if (!confirmDeleteId) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setConfirmDeleteId(null)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [confirmDeleteId])
+  useEscapeToClose(Boolean(confirmDeleteId), () => setConfirmDeleteId(null))
 
   return (
     <section className="proj-panel" aria-labelledby="sidebar-projects-title">
@@ -1272,6 +1231,7 @@ export function DropToOpenOverlay(): ReactElement | null {
 // ── Main component ──────────────────────────────────────
 
 export function Home() {
+  const wide = useMediaMatch('(min-width: 1024px)')
   const i18n = useI18n()
   const { t, lang } = i18n
   const areaTabsRef = useRef<HTMLDivElement>(null)
@@ -1578,15 +1538,18 @@ export function Home() {
   } = useFolderListings()
   // open folder menu: path + fixed-position anchor (viewport coords), so the
   // popup can escape the scrollable tree without the tree losing overflow-y
-  const [folderMenu, setFolderMenu] = useState<{
-    path: string
-    where: 'tree' | 'table'
-    top: number
-    right: number
-  } | null>(null)
-  const menuOpenAt = (where: 'tree' | 'table', path: string) =>
-    folderMenu?.where === where && folderMenu.path === path
+  const [folderMenu, setFolderMenu] = useState<(MenuAnchor & { path: string }) | null>(null)
   const folderMenuWrapRef = useRef<HTMLDivElement>(null)
+  const folderPopupRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!folderMenu) return
+    const place = () => {
+      if (folderPopupRef.current) placeMenuAt(folderMenu, folderPopupRef.current)
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [folderMenu])
   const [folderRenaming, setFolderRenaming] = useState<{
     path: string
     where: 'tree' | 'table'
@@ -1907,7 +1870,9 @@ export function Home() {
       }
       // a new anchor re-runs this effect, which then measures the row where it now is
       setFolderMenu((menu) =>
-        menu ? { ...menu, top: menu.top + next.dy, right: menu.right - next.dx } : menu,
+        menu
+          ? { ...menu, x: menu.x + next.dx, y: menu.y + next.dy, above: menu.above + next.dy }
+          : menu,
       )
     }
     window.addEventListener('scroll', onScroll, true)
@@ -1915,27 +1880,20 @@ export function Home() {
   }, [folderMenu])
 
   // Escape closes the row menu and the confirm dialogs
-  useEffect(() => {
-    if (
-      rowMenu === null &&
-      folderMenu === null &&
-      confirmDelete === null &&
-      confirmMissing === null &&
-      confirmDeleteFolder === null
-    )
-      return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setRowMenu(null)
-        setFolderMenu(null)
-        setConfirmDelete(null)
-        setConfirmMissing(null)
-        setConfirmDeleteFolder(null)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [rowMenu, folderMenu, confirmDelete, confirmMissing, confirmDeleteFolder])
+  useEscapeToClose(
+    rowMenu !== null ||
+      folderMenu !== null ||
+      confirmDelete !== null ||
+      confirmMissing !== null ||
+      confirmDeleteFolder !== null,
+    () => {
+      setRowMenu(null)
+      setFolderMenu(null)
+      setConfirmDelete(null)
+      setConfirmMissing(null)
+      setConfirmDeleteFolder(null)
+    },
+  )
 
   // ── Plain view (no folder selected): FD-13 splits loaded entries by area (UniWork vs device) ──
   const splitCurrent = splitEntriesByArea(entries)
@@ -1994,15 +1952,8 @@ export function Home() {
   const bulkMoveWrapRef = useRef<HTMLSpanElement>(null)
   useDismissablePopover(bulkMoveMenu, () => setBulkMoveMenu(false), {
     inside: () => [bulkMoveWrapRef.current],
+    escape: true,
   })
-  useEffect(() => {
-    if (!bulkMoveMenu) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setBulkMoveMenu(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [bulkMoveMenu])
 
   const moveFileTo = async (filePath: string, targetProjectId: string) => {
     setRowMenu(null)
@@ -2449,35 +2400,25 @@ export function Home() {
   const renderFolderMenu = (entry: { path: string; name: string }, rootEntry?: FolderRoot) => (
     <div
       className="folder-menu-wrap"
-      ref={menuOpenAt('tree', entry.path) ? folderMenuWrapRef : undefined}
+      ref={folderMenu?.path === entry.path ? folderMenuWrapRef : undefined}
     >
       <button
         className="folder-more-btn"
         aria-label={t('folderMoreActions', { name: entry.name })}
-        aria-expanded={menuOpenAt('tree', entry.path)}
+        aria-expanded={folderMenu?.path === entry.path}
         onClick={(e) => {
           e.stopPropagation()
-          if (menuOpenAt('tree', entry.path)) {
+          if (folderMenu?.path === entry.path) {
             setFolderMenu(null)
             return
           }
-          const rect = e.currentTarget.getBoundingClientRect()
-          setFolderMenu({
-            path: entry.path,
-            where: 'tree',
-            top: rect.bottom + 4,
-            right: fixedViewportWidth() - rect.right,
-          })
+          setFolderMenu({ path: entry.path, ...buttonMenuAnchor(e.currentTarget) })
         }}
       >
         <MoreDots />
       </button>
-      {folderMenu && menuOpenAt('tree', entry.path) && (
-        <div
-          className="folder-menu"
-          role="menu"
-          style={{ top: folderMenu.top, right: folderMenu.right }}
-        >
+      {folderMenu?.path === entry.path && (
+        <div className="folder-menu" role="menu" ref={folderPopupRef}>
           {editableAt(entry.path) && (
             <button role="menuitem" onClick={() => startCreateFolder(entry.path)}>
               {t('newSubfolder')}
@@ -2594,9 +2535,10 @@ export function Home() {
             e.preventDefault()
             setFolderMenu({
               path: entry.path,
-              where: 'tree',
-              top: e.clientY + 2,
-              right: fixedViewportWidth() - e.clientX,
+              align: 'start',
+              x: e.clientX + 2,
+              y: e.clientY + 2,
+              above: e.clientY - 2,
             })
           }}
           draggable={!isRoot && !isRenaming}
@@ -3581,19 +3523,46 @@ export function Home() {
     setEduMode(false)
   }
 
-  return (
-    <div className="home">
-      <aside className="sidebar">
-        <div className="sidebar-logo">
-          <img className="logo-mark" src={appIcon} alt="" />
-          <span className="logo-text">
-            <span className="logo-word">UniWork Office</span>
-            {/* edition name, like "GitHub Enterprise": a product name, not translated */}
-            <span className="logo-org" title={orgName || undefined}>
-              {orgName || 'Enterprise'}
-            </span>
-          </span>
-        </div>
+  const workspaces = uwWsState.workspaces
+  const canPickWorkspace =
+    isSignedIn && !uwWsState.workspaceError && !!activeUwWorkspaceId && !!workspaces?.length
+  const inHeader = wide && canPickWorkspace
+  const identity = (
+    <div className="sidebar-logo">
+      <img className="logo-mark" src={appIcon} alt="" />
+      <span className="logo-text">
+        {canPickWorkspace ? (
+          <select
+            className="home-uw-ws logo-word"
+            aria-label={t('uwPickWorkspace')}
+            value={activeUwWorkspaceId}
+            onChange={(event) => {
+              selectArea('uniwork')
+              selectUniworkWorkspace(event.target.value)
+            }}
+          >
+            <optgroup label={orgName || t('uwPickWorkspace')}>
+              {workspaces.map((ws) => (
+                <option key={ws.id} value={ws.id} title={workspaceLabel(ws, t)}>
+                  {ws.name}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        ) : (
+          <span className="logo-word">UniWork Office</span>
+        )}
+        {/* edition name, like "GitHub Enterprise": a product name, not translated */}
+        <span className="logo-org" title={orgName || undefined}>
+          {orgName || 'Enterprise'}
+        </span>
+      </span>
+    </div>
+  )
+  const panes = (
+    <div className="home-panes">
+      <HomeSidebar>
+        {!inHeader && identity}
         <nav className="sidebar-nav">
           <button
             className={`nav-item${chatMode && !selectedProjectId && !eduMode ? ' active' : ''}`}
@@ -3716,7 +3685,7 @@ export function Home() {
         </div>
 
         <SidebarFooter onStatusChange={handleAccountStatus} openRequest={settingsRequest} />
-      </aside>
+      </HomeSidebar>
 
       {selectedProjectId ? (
         renderProjectContent()
@@ -3786,7 +3755,6 @@ export function Home() {
             workspaceId={activeUwWorkspaceId}
             workspaces={uwWsState.workspaces}
             organizationName={orgName}
-            onWorkspaceChange={selectUniworkWorkspace}
             initialFolderId={activeUwFolderId}
             initialSubView={activeUwSubView}
             initialDriveView={uniworkDriveViewByWs[activeUwWorkspaceId]}
@@ -3965,6 +3933,12 @@ export function Home() {
 
       {offlineToggle.node}
       <DropToOpenOverlay />
+    </div>
+  )
+  return (
+    <div className="home">
+      {inHeader && <header className="home-workspace-bar">{identity}</header>}
+      {panes}
     </div>
   )
 }

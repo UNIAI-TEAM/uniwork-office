@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const ko = {
+  appRefreshQuery: '쿼리 새로 고침',
+  appQueryRefreshing: '{name} 새로 고치는 중…',
+  appQueryRefreshed: '{name} 새로 고침 완료 ({rows}행)',
+  appQueryRefreshedClipped:
+    '{name} 새로 고침 완료({rows}행). 범위 밖: {droppedRows}행, {droppedColumns}열.',
+  appQueryRefreshFailed: '{name} 새로 고침에 실패했습니다',
+  appQueriesConnections: '쿼리 및 연결',
+  appQueriesConnectionsTitle: '통합 문서의 쿼리와 데이터 연결 목록 보기',
   // ── Withholding cells from the model ──
   redactMenuLabel: '선택한 부분을 AI에서 숨기기',
   redactDialogDesc:
@@ -305,6 +313,9 @@ export const ko = {
   appSaveSecondFailed:
     '구조는 저장되었지만 두 번째 단계(피벗 테이블/표/이름 범위)가 실패했습니다: {reason}',
   // AI session / status bar
+  appLargeFilterApplying: '파일에 필터를 적용하는 중…',
+  appLargeFilterSelectValues:
+    '전체 선택을 해제한 뒤 유지할 값을 선택하세요. 검색은 열 전체에 적용됩니다.',
   appReadyInitial: '준비 완료 — 로컬 결정적 AI 명령을 사용할 수 있습니다.',
   appAiThinking: 'AI가 생각하는 중…',
   appAiDone: 'AI가 완료되었습니다',
@@ -338,6 +349,9 @@ export const ko = {
     '이 통합 문서는 너무 커서 메모리에 전부 로드할 수 없습니다. 이 파일에서는 정렬과 필터를 사용할 수 없습니다.',
   appSortValueModeFormulas:
     '선택한 범위에 수식이 있지만 이 큰 통합 문서에서는 수식이 실시간으로 계산되지 않습니다. 정렬하거나 이동하면 수식이 값으로 저장됩니다. 수식이 없는 범위를 선택하세요.',
+  appDropdownSearch: '열 검색…',
+  appNumfmtRangeTooLarge:
+    '범위가 너무 커서 서식을 한 번에 저장할 수 없습니다. 선택한 셀 수를 줄이세요.',
   appSortRangeTooLarge:
     '선택한 범위가 너무 커서 한 번에 정렬하거나 이동할 수 없습니다. 선택 셀 수를 줄이세요.',
   appDialogCancel: '취소',
@@ -396,6 +410,9 @@ export const ko = {
   appTableTooWide: '표는 최대 1,000개 열까지 지원합니다.',
   appTableNameUsed: '표 이름 "{name}"은(는) 이번 세션에서 이미 사용되었습니다.',
   appTableNameInFile: '테이블 이름 "{name}"은(는) 파일의 테이블에서 이미 사용 중입니다.',
+  appTableOverlapsFile: '이 범위는 파일의 표 "{name}"과(와) 겹칩니다.',
+  appTableAlreadyInTable:
+    '선택 영역이 이미 표 "{name}" 안에 있습니다. 스타일은 표 디자인에서 변경하세요.',
   appTableOverlapsSession: '이 범위는 이번 세션에서 만든 표 "{name}"과(와) 겹칩니다.',
   appTablesNeedFile: '먼저 XLSX 파일을 여십시오. 표는 파일에 기록됩니다.',
   appTableSelectRange: '먼저 데이터 범위를 선택하십시오. 첫 행이 머리글이 됩니다.',
@@ -763,7 +780,6 @@ export const ko = {
   appRemoveLink: '링크 제거',
   // Ribbon common
   appNotAvailableYet: '아직 사용할 수 없음',
-  appComingSoon: '곧 제공 예정',
   // Chart Design tab
   appGroupChartLayouts: '차트 레이아웃',
   appAddChartElement: '차트 요소 추가',
@@ -1183,6 +1199,20 @@ export const ko = {
   appWatchCell: '셀',
   appWatchValue: '값',
   appWatchFormula: '수식',
+  appLinksPanel: '외부 링크',
+  appLinksPanelDetail: '다른 통합 문서 링크 보기, 업데이트, 끊기',
+  appLinksUpdate: '값 업데이트',
+  appLinksNone: '이 통합 문서에 다른 통합 문서로의 링크가 없습니다.',
+  appLinksUnsaved: '외부 링크를 나열하려면 먼저 이 통합 문서를 저장하세요.',
+  appLinksSource: '원본',
+  appLinksStatus: '상태',
+  appLinksSheets: '시트',
+  appLinksLocate: '원본 파일 열기',
+  appLinksReachable: '사용 가능',
+  appLinksBroken: '사용 안 함',
+  appLinksBreak: '링크 끊기',
+  appLinksBreakConfirm: '끊기 확인',
+  appLinksChangeSource: '원본 변경',
   appGroupCalculation: '계산',
   appCalculationOptions: '계산 옵션',
   appCalculationOptionsTitle: '자동 또는 수동 재계산',

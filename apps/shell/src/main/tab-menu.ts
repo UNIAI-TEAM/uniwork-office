@@ -18,6 +18,8 @@ export type TabMenuStringKey =
   | 'menuTabCloseOthers'
   | 'menuTabCloseRight'
   | 'menuTabCloseAll'
+  | 'menuTabPin'
+  | 'menuTabUnpin'
   | 'menuTabReopen'
   | 'menuOpenInNewWindow'
   | 'menuClose'
@@ -37,6 +39,7 @@ export interface TabMenuActions {
   move(id: string, toIndex: number): void
   /** close these tabs one after another (a save prompt that is cancelled stops the rest) */
   closeTabs(ids: string[]): void
+  pin(id: string, pinned: boolean): void
   reopenClosed(): void
 }
 
@@ -227,6 +230,15 @@ export function tabMenuTemplate(input: TabMenuInput): MenuItemConstructorOptions
     { type: 'separator' },
     ...(input.extraItems && input.extraItems.length > 0
       ? [...input.extraItems, { type: 'separator' as const }]
+      : []),
+    ...(file && !input.uniworkBound && tab.kind !== 'docs'
+      ? [
+          {
+            id: 'pinLoaded',
+            label: tm(tab.pinned ? 'menuTabUnpin' : 'menuTabPin'),
+            click: () => actions.pin(tab.id, !tab.pinned),
+          },
+        ]
       : []),
     {
       id: 'moveLeft',

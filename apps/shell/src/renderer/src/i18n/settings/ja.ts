@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const ja = {
+  setTabSleep: '非アクティブなタブをスリープ',
+  setTabSleepDesc:
+    '多くのタブを開いているとき、しばらく見ていないタブはメモリを解放し、戻ったときにファイルを再度開きます。未保存の変更があるタブやピン留めしたタブはスリープしません。',
+  tabSleeping: 'スリープ中',
+  setGeneralSub: '言語、テーマ、ドキュメント、起動時の設定。',
+  setAboutSub: 'バージョン、アップデート、アプリ情報。',
+  setMeasureUnits: '使用する単位',
+  setUnitAuto: '自動（地域に従う）',
+  setUnitIn: 'インチ',
+  setUnitCm: 'センチメートル',
+  setUnitMm: 'ミリメートル',
+  setUnitPt: 'ポイント',
+  setUnitPi: 'パイカ',
+  setExcludedFolders: '除外フォルダー',
+  setExcludedFoldersDesc:
+    'これらのフォルダー内のファイルは、最近使った項目・検索・セッション復元の対象外になります。',
+  setExcludedFoldersAdd: 'フォルダーを追加…',
+  setExcludedFoldersEmpty: '除外されたフォルダーはありません',
   setClose: '閉じる',
   setRetry: '再試行',
   setGrpAppearance: '外観',
@@ -84,4 +102,7 @@ export const ja = {
     'チャットと履歴はブラウザーまたはインストールしたアプリに保存されます。AI の使用量は UniWork のプランに加算されます。',
   uaiStandalone2:
     'チャットに UniWork Office は必要ありません。Office が必要なのは、チャットのコマンドでこのコンピューターのワークベンチのタブを開く場合だけです。',
+  setLegacyImportPrompt: '旧形式ファイルの変換前に確認する',
+  setLegacyImportPromptDesc:
+    'ローカルの旧形式ファイルを変換する前に確認します。再びオンにすると、確認を省略する設定がリセットされます。',
 } satisfies Record<keyof typeof zh, string>

@@ -1,4 +1,5 @@
 import { isEastAsianLeadingFont } from '../text-layout/script-rules'
+import { selectionHighlightOverlay } from './selection-highlight'
 import { SEGOE_SYMBOL_CSS } from '../text-layout/font-rules/face-classes'
 import { ScriptFonts } from './script-fonts'
 import {
@@ -16,6 +17,7 @@ import { Editor, Extension, Node } from '@tiptap/core'
 import { SHAPE_INLINE_WRAP } from './floating-z-order'
 import { selectBoxAt, selectedBoxPlugin } from './selected-box'
 import { StreamingTailGuardExtension } from './streaming-tail-guard'
+import { PermRegionsExtension } from './perm-regions'
 import { wrapGroupCss, type WrapPicture } from './wrap-group'
 import type { ChainedCommands, RawCommands } from '@tiptap/core'
 import { Gapcursor, UndoRedo } from '@tiptap/extensions'
@@ -76,6 +78,7 @@ import { noteMarkText } from '../note-format'
 import { t } from '../i18n/locale'
 import { createShortcutMatcher } from '../shortcuts'
 import {
+  ommlToLatex,
   ommlToMathML,
   parseLazyMediaUrl,
   patchMathTokens,
@@ -251,6 +254,8 @@ import { JustifyShrinkExtension } from './justify-shrink'
 import { CjkPunctShrinkExtension } from './cjk-punct-shrink'
 import { AutoDirectionExtension } from './direction'
 import { AutoCorrectExtension } from './autocorrect'
+import { autoTextListId, autoTextNoteAttrs } from './autotext-paste'
+import { autocorrectEnabled } from '../autocorrect-pref'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
 import { FormattingMarksExtension } from './formatting-marks'
@@ -282,6 +287,10 @@ import {
   pageRelVTarget,
   tableFloatInlineLeftCss,
 } from './anchor-geometry'
+
+/** height of one single-spaced line at 8pt and up (Word: 8pt x 1.15 = 12.3px):
+ *  a picture offset by less cannot have a whole line of its paragraph above it */
+const MIN_LINE_ABOVE_PICTURE_PX = 12
 export * from './marks'
 export * from './decoration-extensions'
 
@@ -301,6 +310,8 @@ const anchorAttrs = {
   bookmarks: { default: null as string[] | null },
   /** Word internal bookmarks (_Ref/_Toc…): kept out of the bookmark manager, written back verbatim on paragraph rebuild so cross-references don't break */
   hiddenBookmarks: { default: null as string[] | null },
+  /** inside an editing permission range open to everyone: editable while the document is protected read-only (display only, never written back) */
+  permEditable: { default: false },
   /** Endpoints of cross-paragraph comment ranges (only one end in this paragraph); written back on paragraph rebuild to avoid orphan marks */
   commentStarts: { default: null as string[] | null },
   commentEnds: { default: null as string[] | null },
@@ -458,13 +469,22 @@ export const DocNoteRef = Node.create({
       kind: { default: 'footnote' as 'footnote' | 'endnote' },
       id: { default: '' },
       num: { default: 1 },
+      fmt: { default: null as string | null },
+      mark: { default: null as string | null },
       // the marker run's own rPr bytes, so a styled reference survives a save
       // that rebuilds its paragraph (same bargain as the inline image's attr)
       rawRPr: { default: null as string | null, rendered: false },
     }
   },
   parseHTML() {
-    return [{ tag: 'sup[data-note-ref]' }]
+    return [
+      { tag: 'sup[data-note-ref]' },
+      {
+        tag: 'sup[data-note-ref]',
+        priority: 60,
+        getAttrs: (el) => autoTextNoteAttrs(el as HTMLElement) ?? false,
+      },
+    ]
   },
   renderHTML({ node }) {
     return [
@@ -476,7 +496,12 @@ export const DocNoteRef = Node.create({
         title: node.attrs.kind === 'footnote' ? t('editorFootnote') : t('editorEndnote'),
       },
       // bare superscript number, matching Word; hover/selection accents live in CSS
-      noteMarkText(node.attrs.kind as 'footnote' | 'endnote', Number(node.attrs.num) || 1),
+      node.attrs.mark ??
+        noteMarkText(
+          node.attrs.kind as 'footnote' | 'endnote',
+          Number(node.attrs.num) || 1,
+          node.attrs.fmt,
+        ),
     ]
   },
 })
@@ -577,6 +602,10 @@ export const DocInlineImage = Node.create({
       flipV: { default: false },
       /** pictures of a picture-only group, bottom first, in fractions of the box (display only) */
       layers: { default: null as PictureLayer[] | null },
+      /** lowered inline image/OLE baseline shift (pt, negative = lowered) so line box expands instead of overlapping */
+      baselineShiftPt: { default: null as number | null },
+      /** original w:position (half-points) stripped from docTextStyle for lowered inline images */
+      positionHalfPoints: { default: null as number | null, rendered: false },
       /** the run's raw <w:rPr> slice, re-emitted before the fragment on save (not rendered) */
       rawRPr: { default: null as string | null, rendered: false },
       /** VML horizontal rule (alone or sharing the paragraph): {colorHex?, thicknessPx?, sizeHalfPoints?, widthPx?, align?}; drawn as a rule on its own line */
@@ -616,6 +645,10 @@ export const DocInlineImage = Node.create({
     const h = Number(node.attrs.heightPx)
     const styles: string[] = []
     if (w > 0) styles.push(`width:${w}px`, h > 0 ? `height:${h}px` : 'height:auto')
+    const shiftPt = node.attrs.baselineShiftPt as number | null
+    if (shiftPt && shiftPt < 0 && !node.attrs.wrap) {
+      styles.push(`vertical-align:${shiftPt}pt`)
+    }
     const ib = node.attrs.border as { color: string; widthPt: number } | null
     if (ib) {
       // picture outline (document data, not chrome)
@@ -808,8 +841,14 @@ export const DocInlineImage = Node.create({
         // top; the turned visual (Word's exclusion) starts an inset above it
         margin.top = px(ty)
         // a float excludes its whole margin box: without a shape the lines
-        // above the picture (Word lays them at full width) would shorten too
-        if (ty - qt > 0) styles.push(`shape-outside:inset(${px(ty - qt)} 0 0 0)`)
+        // above the picture (Word lays them at full width) would shorten too.
+        // An offset under one line leaves no line above the picture, and there
+        // the shape does harm: Chromium keeps the float's own first line at
+        // full width once it carries a shape-outside, where Word wraps the
+        // line the picture cuts into (a logo 2px under its anchor line top)
+        if (ty - qt >= MIN_LINE_ABOVE_PICTURE_PX) {
+          styles.push(`shape-outside:inset(${px(ty - qt)} 0 0 0)`)
+        }
         // clampCellImageTops fills --cell-lift once the cell top is measured
         if (ty < 0 && !/layoutInCell="(?:0|false)"/.test(String(node.attrs.xml ?? ''))) {
           margin.top = `calc(${px(ty)} + var(--cell-lift,0px))`
@@ -911,6 +950,14 @@ export const DocInlineMath = Node.create({
       /** flat token strip (word count / AI read fallback) */
       text: { default: '' },
       sizeHalfPoints: { default: null as number | null },
+      /** original <w:object> XML when decoded from a MathType OLE embed (null for native OMML) */
+      oleXml: { default: null as string | null, rendered: false },
+      /** original <w:rPr> XML of the MathType OLE run */
+      oleRawRPr: { default: null as string | null, rendered: false },
+      /** original o:OLEObject ProgID (e.g. "Equation.DSMT4") */
+      oleProgId: { default: null as string | null, rendered: false },
+      /** original w:position (half-points) stripped from docTextStyle for MathType OLE display */
+      olePositionHalfPoints: { default: null as number | null, rendered: false },
       /** came from an m:oMathPara (display equation in a table cell) */
       display: { default: false },
     }
@@ -938,13 +985,20 @@ export const DocInlineMath = Node.create({
       }
       render()
       dom.addEventListener('dblclick', () => {
-        // only editor-created formulas carry LaTeX and can be re-edited
         const latex = currentNode.attrs.latex
+        const isMathType = Boolean(currentNode.attrs.oleXml)
+        const omml = String(currentNode.attrs.omml ?? '')
         const pos = (getPos as () => number | undefined)()
-        if (latex && typeof pos === 'number') {
+        if (typeof pos === 'number' && (latex || omml)) {
           window.dispatchEvent(
             new CustomEvent('ai-docs-edit-inline-math', {
-              detail: { pos, latex: String(latex), kind: 'inline' },
+              detail: {
+                pos,
+                latex: latex ? String(latex) : '',
+                kind: 'inline',
+                omml,
+                ...(isMathType ? { isMathType: true } : {}),
+              },
             }),
           )
         }
@@ -964,13 +1018,16 @@ export const DocInlineMath = Node.create({
 
 function inlineMathDomAttrs(node: { attrs: Record<string, unknown> }): Record<string, string> {
   const size = node.attrs.sizeHalfPoints as number | null
+  const isMathType = Boolean(node.attrs.oleXml)
   return {
     'data-inline-math': '1',
     class: node.attrs.display ? 'doc-inline-math doc-inline-math-display' : 'doc-inline-math',
     ...(size ? { style: `font-size:${size / 2}pt` } : {}),
-    title: node.attrs.latex
-      ? t('editorEquationEditHint', { latex: String(node.attrs.latex) })
-      : t('editorEquation'),
+    title: isMathType
+      ? t('appMathTypeEditHint')
+      : node.attrs.latex || node.attrs.omml
+        ? t('editorEquationEditHint', { latex: String(node.attrs.latex ?? node.attrs.text ?? '') })
+        : t('editorEquation'),
   }
 }
 
@@ -1384,7 +1441,7 @@ export const DocListItem = Node.create({
     return {
       ...anchorAttrs,
       kind: { default: 'bullet' as 'bullet' | 'ordered' },
-      numId: { default: null as string | null },
+      numId: { default: null as string | null, parseHTML: autoTextListId },
       ilvl: { default: 0 },
     }
   },
@@ -1939,6 +1996,7 @@ export const LineFactorExtension = Extension.create({
           },
         },
       }),
+      selectionHighlightOverlay(),
     ]
   },
 })
@@ -2674,6 +2732,8 @@ export const ListNumberingExtension = Extension.create<object, ListNumberingStor
 })
 
 const tableCellAttrs = {
+  /** the whole cell lies in an editing permission range open to everyone: editable while the document is protected read-only (display only, never written back) */
+  permEditable: { default: false },
   vAlign: { default: null as string | null },
   borders: { default: null as Record<string, unknown> | null },
   rawTcPr: { default: null as string | null },
@@ -3243,6 +3303,8 @@ export const DocTable = Node.create({
       /** grid wider than the text column (display-only): w:noWrap cells wrap like Word's */
       tblOverWide: { default: false },
       indentTwips: { default: null as number | null },
+      /** w:tblInd was edited (AutoFit Window resets it): the save writes indentTwips */
+      tblIndentEdited: { default: false },
       tblStyleId: { default: null as string | null },
       tblLook: { default: null as Record<string, boolean> | null },
       tblLookEdited: { default: false },
@@ -3616,11 +3678,14 @@ export const DocNestedTable = Node.create({
         if (td) dirty.add(td)
       })
 
-      /** this table's own td elements (excluding deeper nested-table td), ordered like the model's non-vMerge-continue cells */
+      /** this table's own td elements (excluding deeper nested-table td and the
+       *  paginator's page-gap rows), ordered like the model's non-vMerge-continue cells */
       const ownTds = (): HTMLElement[] => {
         const root = dom.querySelector('table')
         if (!root) return []
-        return Array.from(dom.querySelectorAll('td')).filter((td) => td.closest('table') === root)
+        return Array.from(dom.querySelectorAll('td')).filter(
+          (td) => td.closest('table') === root && !td.closest('tr.page-gap'),
+        )
       }
 
       const flatCells = (): TableCell[] => {
@@ -4021,6 +4086,10 @@ export const DocProtected = Node.create({
       blockRevision: { default: null as Record<string, string> | null },
       /** JSON record of a section-break paragraph's tracked w:sectPrChange */
       sectPrChange: { default: null as string | null },
+      /** JSON summary of the tracked-change records inside a passthrough block's original bytes (a deleted field): the editor lists them and resolves them through revisionResolutions */
+      revisionRecords: { default: null as string | null },
+      /** JSON list of accept / reject steps replayed on the block's original bytes at save */
+      revisionResolutions: { default: null as string | null },
       blockType: { default: 'passthrough' },
       /** w:pStyle of field/TOC paragraphs: doc style CSS (spacing/line-height) targets data-style */
       styleId: { default: null as string | null },
@@ -4092,6 +4161,7 @@ export const DocProtected = Node.create({
       table: { default: null as TableModel | null },
       /** display-only rendering for field passthrough paragraphs */
       fieldDisplay: { default: null as FieldDisplay | null },
+      seqRenumber: { default: null as import('./story-fields').SeqRenumber | null },
       /** decorative rule drawing: render as a horizontal line, not a chip */
       decorative: { default: false },
       /** stroke display of a decorative rule; null = default 1px full-width line */
@@ -5226,7 +5296,10 @@ function protectedDomSpec(node: PmNode): DomSpec {
       return ['div', attrs, spec]
     }
   }
-  if ((formulaDisplay as FormulaDisplay | null)?.tokens?.length) {
+  if (
+    (formulaDisplay as FormulaDisplay | null)?.tokens?.length ||
+    (formulaDisplay as FormulaDisplay | null)?.mathml
+  ) {
     attrs.class += ' doc-protected-formula'
     const formula = formulaDisplay as FormulaDisplay
     if (formula.mathml) attrs.class += ' doc-protected-formula-display'
@@ -5632,12 +5705,28 @@ function wireProtectedInteractionMode(
 
 /** split a contenteditable cell back into paragraph strings */
 function tdParas(td: HTMLElement): string[] {
+  // the paginator's page gaps inside the cell (nested-table page turns) are not
+  // cell text: their header/footer strips and own line stay out of innerText
+  const gaps = Array.from(td.querySelectorAll<HTMLElement>('.page-gap'))
+  if (gaps.length === 0) return tdParasOf(td)
+  const prev = gaps.map((g) => g.style.display)
+  gaps.forEach((g) => (g.style.display = 'none'))
+  try {
+    return tdParasOf(td)
+  } finally {
+    gaps.forEach((g, i) => (g.style.display = prev[i]))
+  }
+}
+
+function tdParasOf(td: HTMLElement): string[] {
   // one rendered block per paragraph (below the exact-height / vertical-text
   // wrapper): read them structurally so empty paragraphs survive (innerText
   // drops trailing empty blocks) and NBSP stays document text
   const wrapper = td.children.length === 1 ? td.children[0] : null
   const host = wrapper?.matches('.cell-clip, .cell-vert') ? wrapper : td
-  const blocks = Array.from(host.childNodes)
+  const blocks = Array.from(host.childNodes).filter(
+    (n) => !(n instanceof HTMLElement && n.classList.contains('page-gap')),
+  )
   if (blocks.length > 0 && blocks.every((n) => n instanceof HTMLElement && n.tagName === 'DIV')) {
     return blocks.map((block) => {
       const el = block as HTMLElement
@@ -5788,39 +5877,56 @@ function wireFieldEditing(
   }
 }
 
-/** hover button on display formulas whose LaTeX was recovered: full re-edit */
+/** Open the same editor for display equations as for inline math. */
 function wireFormulaLatexEdit(
   dom: HTMLElement,
   getNode: () => PmNode,
   getPos: () => number | undefined,
 ): (() => void) | null {
   const formula = getNode().attrs.formulaDisplay as FormulaDisplay | null
-  if (!formula?.latex) return null
+  const isMathType = Boolean(formula?.oleMathType)
+  if (!formula?.latex && !formula?.omml) return null
   const host = dom.querySelector('.doc-formula-wrap') ?? dom
+  const openModal = (e: Event) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const pos = getPos()
+    const current = getNode().attrs.formulaDisplay as FormulaDisplay | null
+    const currentMathType = Boolean(current?.oleMathType)
+    if (typeof pos === 'number' && current) {
+      window.dispatchEvent(
+        new CustomEvent('ai-docs-edit-inline-math', {
+          detail: {
+            pos,
+            latex: current?.latex ?? '',
+            kind: 'block',
+            omml: current.omml,
+            ...(currentMathType ? { isMathType: true } : {}),
+          },
+        }),
+      )
+    }
+  }
   const button = document.createElement('button')
   button.className = 'doc-formula-edit'
-  button.title = t('editorEditFormulaLatex')
+  button.title = isMathType
+    ? t('appMathTypeEditHint')
+    : formula.latex
+      ? t('editorEditFormulaLatex')
+      : t('editorEdit')
   button.textContent = t('editorEdit')
   button.setAttribute('contenteditable', 'false')
   button.addEventListener('mousedown', (e) => {
     e.preventDefault()
     e.stopPropagation()
   })
-  button.addEventListener('click', (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    const pos = getPos()
-    const latex = (getNode().attrs.formulaDisplay as FormulaDisplay | null)?.latex
-    if (typeof pos === 'number' && latex) {
-      window.dispatchEvent(
-        new CustomEvent('ai-docs-edit-inline-math', {
-          detail: { pos, latex, kind: 'block' },
-        }),
-      )
-    }
-  })
+  button.addEventListener('click', openModal)
+  if (isMathType) host.addEventListener('dblclick', openModal)
   host.appendChild(button)
-  return () => button.remove()
+  return () => {
+    if (isMathType) host.removeEventListener('dblclick', openModal)
+    button.remove()
+  }
 }
 
 /** Edit OMML leaf tokens while keeping formula structure outside the editor. */
@@ -5831,7 +5937,9 @@ function wireFormulaEditing(
   view: EditorView,
 ): (ProtectedContentEditor & { cleanup(): void }) | null {
   const formula = getNode().attrs.formulaDisplay as FormulaDisplay | null
-  if (!formula?.tokens.length) return null
+  // MathType OLE blocks have <w:object> in originalXml, not <m:t> tokens;
+  // editing goes through the convert-to-native-equation modal instead.
+  if (!formula?.tokens.length || formula.oleMathType) return null
   const targets = Array.from(dom.querySelectorAll<HTMLElement>('.doc-formula-token'))
   if (targets.length !== formula.tokens.length) return null
 
@@ -5856,9 +5964,17 @@ function wireFormulaEditing(
     // re-derive the 2D preview (and, for editor-created formulas, the OOXML
     // to be saved) from the patched OMML source
     const omml = currentFormula.omml ? patchMathTokens(currentFormula.omml, tokens) : undefined
-    const nextFormula: FormulaDisplay = omml
-      ? { tokens, omml, mathml: ommlToMathML(omml) }
-      : { tokens }
+    const nextFormula: FormulaDisplay = {
+      ...currentFormula,
+      ...(omml
+        ? {
+            tokens,
+            omml,
+            mathml: currentFormula.mathml ? ommlToMathML(omml) : undefined,
+          }
+        : { tokens }),
+      latex: omml ? (ommlToLatex(omml) ?? undefined) : undefined,
+    }
     const attrs: Record<string, unknown> = { ...current.attrs, formulaDisplay: nextFormula }
     if (current.attrs.genXml) {
       attrs.genXml = patchMathTokens(String(current.attrs.genXml), tokens)
@@ -6567,8 +6683,9 @@ function imageResizePlugin(): Plugin {
             const lockH = !isChart && isStraightLineKind(boxes![0].prst)
             const minW = isChart ? 120 : 24
             const minH = isChart ? 80 : 8
-            // charts never draw wider than the render cap, so don't let the model exceed it
-            const maxW = isChart ? CHART_MAX_WIDTH_PX : Infinity
+            // the resize UI caps at the render cap, but a chart authored wider
+            // than it (its extent is honored now) must not snap down mid-drag
+            const maxW = isChart ? Math.max(CHART_MAX_WIDTH_PX, chart?.widthPx ?? 0) : Infinity
             const sizeAt = (e: MouseEvent) => ({
               w: Math.min(maxW, Math.max(minW, startW + (e.clientX - startX) / zoom)),
               h: lockH ? startH : Math.max(minH, startH + (e.clientY - startY) / zoom),
@@ -7670,6 +7787,7 @@ export const textboxSubExtensions = [
   // without these marks the whole box fails to load into the sub-editor
   RefFieldMark,
   InstrFieldMark,
+  FieldCodesExtension,
   SymMark,
   CtrlCheckboxMark,
   CheckboxToggleExtension,
@@ -7711,6 +7829,7 @@ export const AutoLinkOnDelimiter = Extension.create({
         key: new PluginKey('autoLinkOnDelimiter'),
         props: {
           handleKeyDown(view, event) {
+            if (view.composing || !autocorrectEnabled('hyperlinks')) return false
             if (event.key !== ' ' && event.key !== 'Enter') return false
             if (event.altKey || event.ctrlKey || event.metaKey) return false
             const { state } = view
@@ -7741,6 +7860,17 @@ export const AutoLinkOnDelimiter = Extension.create({
 
 export const editorExtensions = [
   StreamingTailGuardExtension,
+  PermRegionsExtension,
+  Node.create({
+    name: 'docPermBoundary',
+    inline: true,
+    group: 'inline',
+    atom: true,
+    selectable: false,
+    addAttributes: () => ({ id: { default: null }, side: { default: null } }),
+    // No HTML parse rule: a paste cannot grant editing rights.
+    renderHTML: () => ['span', { hidden: '', contenteditable: 'false' }],
+  }),
   ScriptFonts,
   DocDocument,
   DocText,

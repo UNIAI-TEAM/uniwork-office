@@ -114,7 +114,6 @@ describe('UNI-2047 B0 subfolders on workspace and folder pages', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
           }),

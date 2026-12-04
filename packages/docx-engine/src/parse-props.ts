@@ -381,7 +381,10 @@ export function ptabDisplayStops(pNode: XNode): import('./types').TabStop[] {
 /** paragraphs whose only fields are XE / REF stay editable (extractRuns round-trips them) */
 /** Simple instructions foldable into an editable inline-field run (the cached result is the display text) */
 export const SIMPLE_INLINE_FIELD_RE =
-  /^\s*(DATE|TIME|CREATEDATE|SAVEDATE|NUMPAGES|FILENAME|AUTHOR|PAGEREF|PAGE)\b/
+  /^\s*(DATE|TIME|CREATEDATE|SAVEDATE|NUMPAGES|FILENAME|AUTHOR|PAGEREF|NOTEREF|PAGE)\b/
+
+/** Header/footer references retain their instruction for page-aware display and F9. */
+export const HF_REFERENCE_FIELD_RE = /^\s*(STYLEREF|REF|PAGEREF|NOTEREF)\b/i
 
 /**
  * Mail-merge fields. Word resolves the result from a data source when the user
@@ -442,14 +445,16 @@ function fieldsNested(xml: string): boolean {
 /** Complex-field instructions, one string per field: Word splits a long
  * instruction (Mendeley/Zotero JSON) over several w:instrText runs, so the
  * fragments must be joined before any instruction regex sees them. Nested
- * fields contribute their own entry. */
+ * fields contribute their own entry. A tracked-deleted field carries its
+ * instruction in w:delInstrText — the same string for classification. */
 export function fieldInstructions(xml: string): string[] {
   const out: string[] = []
   const stack: { text: string; inResult: boolean }[] = []
-  const re = /<w:fldChar\b[^>]*>|<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>/g
+  const re =
+    /<w:fldChar\b[^>]*>|<w:(?:instrText|delInstrText)\b[^>]*>([\s\S]*?)<\/w:(?:instrText|delInstrText)>/g
   let m: RegExpExecArray | null
   while ((m = re.exec(xml)) !== null) {
-    if (m[0].startsWith('<w:instrText')) {
+    if (/^<w:(?:instrText|delInstrText)/.test(m[0])) {
       const top = stack[stack.length - 1]
       if (top && !top.inResult) top.text += decodeEntities(m[1])
       else if (!top) out.push(decodeEntities(m[1]))
@@ -469,6 +474,69 @@ export function fieldInstructions(xml: string): string[] {
   return out
 }
 
+/** every w:del holding a deleted field instruction wraps the field's whole
+ * begin..end span, as Word writes it (a field is deleted as one unit): a
+ * partially deleted field — its end still live — cannot fold into one run and
+ * must stay byte-preserved */
+function deletedFieldsWhole(xml: string): boolean {
+  for (const del of xml.match(/<w:del(?:\s[^>]*)?(?<!\/)>[\s\S]*?<\/w:del>/g) ?? []) {
+    if (!del.includes('<w:delInstrText')) continue
+    // a deletion holding part of an instruction but no field of its own is an edit
+    // inside a live field code
+    if (!/<w:fldChar\b[^>]*\bw:fldCharType\s*=\s*["']begin["']/.test(del)) return false
+    if (!fieldCharsBalanced(del)) return false
+  }
+  return true
+}
+
+/** The header editor can regenerate only flat fields whose runs retain their identity.
+ * Unknown, nested and partial fields keep the whole original paragraph. */
+export function hfFieldsEditable(xml: string): boolean {
+  if (!/<w:(?:fldChar|fldSimple|instrText)\b/.test(xml)) return true
+  if (!fieldCharsBalanced(xml) || fieldsNested(xml) || !deletedFieldsWhole(xml)) return false
+  const simple: string[] = []
+  let depth = 0
+  let complex = 0
+  let separate = false
+  let complexCount = 0
+  for (const m of xml.matchAll(/<(\/?)w:(fldSimple|fldChar)\b([^>]*)>/g)) {
+    if (m[2] === 'fldChar') {
+      if (m[1]) continue
+      const kind = /\bw:fldCharType\s*=\s*["']([^"']+)["']/.exec(m[3])?.[1]
+      if (kind === 'begin') {
+        if (depth || complex) return false
+        complex = 1
+        separate = false
+        complexCount++
+      } else if (kind === 'separate') {
+        if (!complex || separate) return false
+        separate = true
+      } else if (kind === 'end') {
+        if (!complex || !separate) return false
+        complex = 0
+      } else return false
+      continue
+    }
+    if (m[1]) {
+      depth--
+      continue
+    }
+    if (depth > 0 || complex) return false
+    if (!m[3].endsWith('/')) depth++
+    const instr = /\bw:instr\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(m[3])
+    if (!instr) return false
+    simple.push(decodeEntities(instr[1] ?? instr[2]))
+  }
+  const instructions = fieldInstructions(xml)
+  if (depth !== 0 || complex || instructions.length !== complexCount) return false
+  return [...instructions, ...simple].every(
+    (instr) =>
+      SIMPLE_INLINE_FIELD_RE.test(instr) ||
+      HF_REFERENCE_FIELD_RE.test(instr) ||
+      MERGEFIELD_INSTR_RE.test(instr),
+  )
+}
+
 export function onlyXeFields(xml: string): boolean {
   // fldSimple instructions fold too (extractRuns turns XE / REF / simple
   // fields into the same runs as the fldChar form); one without w:instr can't
@@ -479,6 +547,7 @@ export function onlyXeFields(xml: string): boolean {
   const instrs = fieldInstructions(xml)
   if (instrs.length === 0 && simple.length === 0) return false
   if (!fieldCharsBalanced(xml)) return false
+  if (!deletedFieldsWhole(xml)) return false
   // an instruction-less field stays editable unless it nests another field,
   // which the empty-instruction run could not carry through a save
   if (instrs.some((text) => text.trim() === '') && fieldsNested(xml)) return false
@@ -1009,6 +1078,7 @@ export function mergeRuns(runs: Run[]): Run[] {
 
 function sameStyle(a: Run, b: Run): boolean {
   // reference markers, index entries, cross-references and inline math are atomic; never merge
+  if (a.permBoundary || b.permBoundary) return false
   if (a.noteRef || b.noteRef || a.xeTerm !== undefined || b.xeTerm !== undefined) return false
   if (a.refField !== undefined || b.refField !== undefined) return false
   if (a.instrField !== undefined || b.instrField !== undefined) return false
@@ -1034,6 +1104,10 @@ function sameStyle(a: Run, b: Run): boolean {
     a.vertAlign === b.vertAlign &&
     (a.link?.href ?? '') === (b.link?.href ?? '') &&
     (a.link?.rId ?? '') === (b.link?.rId ?? '') &&
+    a.link?.anchor === b.link?.anchor &&
+    a.link?.history === b.link?.history &&
+    a.link?.targetFrame === b.link?.targetFrame &&
+    a.link?.docLocation === b.link?.docLocation &&
     (a.link?.plain ?? false) === (b.link?.plain ?? false) &&
     (a.commentIds ?? []).join(',') === (b.commentIds ?? []).join(',') &&
     sameRevision(a.ins, b.ins) &&

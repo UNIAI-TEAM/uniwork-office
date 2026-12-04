@@ -256,7 +256,7 @@ function noteEntryXml(kind: NoteKind, note: NoteInfo, revAttrs: NoteRevAttrs): s
       const sz = runs[0]?.sizeHalfPoints
       const szXml = sz ? `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>` : ''
       const refRun =
-        i === 0
+        i === 0 && !note.noRefMark
           ? `<w:r><w:rPr><w:vertAlign w:val="superscript"/>${szXml}</w:rPr><${refTag}/></w:r>` +
             `<w:r>${sz ? `<w:rPr>${szXml}</w:rPr>` : ''}<w:t xml:space="preserve"> </w:t></w:r>`
           : ''
@@ -268,7 +268,7 @@ function noteEntryXml(kind: NoteKind, note: NoteInfo, revAttrs: NoteRevAttrs): s
   const paras = note.text.split('\n').map((line, i) => {
     // OOXML convention: the note body starts with the self-reference mark
     const refRun =
-      i === 0
+      i === 0 && !note.noRefMark
         ? `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><${refTag}/></w:r>` +
           '<w:r><w:t xml:space="preserve"> </w:t></w:r>'
         : ''
@@ -308,7 +308,7 @@ export function buildNotesXml(
   const revAttrs = noteRevAllocator(originalXml)
   const body = notes
     .map((n) => {
-      let orig = originals.get(n.id)
+      let orig = n.created ? undefined : originals.get(n.id)
       if (!orig) return noteEntryXml(kind, n, revAttrs)
       if (n.revisionsResolved?.length) {
         const xml = applyRevisionResolutions(orig.xml, n.revisionsResolved)

@@ -19,6 +19,7 @@ import { ms } from './web/ms'
 import { he } from './web/he'
 import { hi } from './web/hi'
 import { vi } from './web/vi'
+import { hu } from './web/hu'
 import { zhTW } from './web/zh-TW'
 
 /**
@@ -47,5 +48,6 @@ export const webStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })

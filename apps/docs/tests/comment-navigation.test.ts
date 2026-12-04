@@ -5,15 +5,20 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import type { CommentInfo } from '@genoffice/docx-engine'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import {
+  clearCommentHistory,
+  observeCommentHistory,
   commentAnchors,
   commentIdsAt,
+  nextCommentId,
   removeCommentsFromDoc,
 } from '../src/renderer/editor/comments'
 import {
   commentThreadAtCaret,
+  deleteComment,
   deleteAllComments,
   deleteCommentAtCaret,
   gotoComment,
@@ -63,6 +68,71 @@ const info = (id: string, extra: Partial<CommentInfo> = {}): CommentInfo => ({
   author: 'a',
   text: `c${id}`,
   ...extra,
+})
+
+describe('comment metadata in the document undo history', () => {
+  it('restores the whole deleted thread on Undo and removes it on Redo', () => {
+    const editor = makeEditor()
+    const thread = [
+      info('1', { text: 'Review', done: true }),
+      info('4', { text: 'Reply', parentId: '1' }),
+    ]
+    const { ctx, state } = makeCtx(editor, [...thread, info('3')])
+    const dispose = observeCommentHistory(
+      editor,
+      () => state.comments,
+      (rows) => {
+        state.comments = rows
+      },
+    )
+    editor.commands.setTextSelection(8)
+    deleteCommentAtCaret(ctx)
+    expect(state.comments).toEqual([info('3')])
+    expect(editor.commands.undo()).toBe(true)
+    expect(state.comments).toEqual(expect.arrayContaining(thread))
+    expect(editor.commands.redo()).toBe(true)
+    expect(state.comments).toEqual([info('3')])
+    dispose()
+  })
+
+  it('never revives metadata from the previous document, even with the same anchor ID', () => {
+    const editor = makeEditor()
+    const { state, ctx } = makeCtx(editor, [info('1', { text: 'previous file' })])
+    const dispose = observeCommentHistory(
+      editor,
+      () => state.comments,
+      (rows) => {
+        state.comments = rows
+      },
+    )
+    editor.commands.setTextSelection(8)
+    deleteCommentAtCaret(ctx)
+    clearCommentHistory(editor)
+    expect(editor.commands.undo()).toBe(true)
+    expect(state.comments).toEqual([])
+    dispose()
+  })
+
+  it('undoes a parent deletion independently of an earlier reply deletion', () => {
+    const editor = makeEditor()
+    const { state, ctx } = makeCtx(editor, [info('1'), info('4', { parentId: '1' })])
+    const dispose = observeCommentHistory(
+      editor,
+      () => state.comments,
+      (rows) => {
+        state.comments = rows
+      },
+    )
+    deleteComment(ctx, '4')
+    expect(nextCommentId(state.comments, editor)).toBe('5')
+    editor.view.dispatch(closeHistory(editor.state.tr))
+    deleteComment(ctx, '1')
+    expect(editor.commands.undo()).toBe(true)
+    expect(state.comments).toEqual([info('1')])
+    expect(editor.commands.undo()).toBe(true)
+    expect(state.comments).toEqual([info('1'), info('4', { parentId: '1' })])
+    dispose()
+  })
 })
 
 function makeCtx(editor: Editor, comments: CommentInfo[]) {

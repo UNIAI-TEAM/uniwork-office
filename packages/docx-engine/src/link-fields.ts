@@ -1,0 +1,41 @@
+/** the outside file the first picture of a block is linked to, when its blip names one */
+export function pictureLinkTarget(
+  xml: string,
+  rels: ReadonlyMap<string, { target: string; targetMode?: string }>,
+): string | null {
+  const blip = /<a:blip\b[^>]*>/.exec(xml)?.[0]
+  const rId = blip && /\br:link\s*=\s*["']([^"']+)["']/.exec(blip)?.[1]
+  const rel = rId ? rels.get(rId) : undefined
+  return rel?.targetMode === 'External' && rel.target ? rel.target : null
+}
+
+const LINK_TOKEN = 'aidocs-link:'
+const LINK_TOKEN_RE = /\br:link="aidocs-link:([^"]*)"/g
+
+/**
+ * What a picture's `r:link` holds between an edit and the save when the link
+ * is new or names another file: the target itself, which the save turns into
+ * an external relationship of the part the picture is in.
+ */
+export const pictureLinkToken = (target: string): string => LINK_TOKEN + encodeURIComponent(target)
+
+/** every pending picture link of the XML as the relationship `relate` gives its target */
+export function resolvePictureLinkTokens(xml: string, relate: (target: string) => string): string {
+  if (!xml.includes(LINK_TOKEN)) return xml
+  return xml.replace(LINK_TOKEN_RE, (whole, token: string) => {
+    try {
+      return `r:link="${relate(decodeURIComponent(token))}"`
+    } catch {
+      return whole
+    }
+  })
+}
+
+/** the first picture of a block linked to the relationship given, or to nothing */
+export function withPictureLink(xml: string, rId: string | null): string {
+  const blip = /<a:blip\b[^>]*>/.exec(xml)
+  if (!blip) return xml
+  let tag = blip[0].replace(/\s+r:link\s*=\s*["'][^"']*["']/, '')
+  if (rId !== null) tag = tag.replace(/^<a:blip\b/, `<a:blip r:link="${rId}"`)
+  return xml.slice(0, blip.index) + tag + xml.slice(blip.index + blip[0].length)
+}

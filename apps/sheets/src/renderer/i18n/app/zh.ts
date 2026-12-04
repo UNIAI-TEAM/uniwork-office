@@ -1,5 +1,13 @@
 /** app strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
+  appRefreshQuery: '刷新查询',
+  appQueryRefreshing: '正在刷新 {name}…',
+  appQueryRefreshed: '{name} 已刷新（{rows} 行）',
+  appQueryRefreshedClipped:
+    '{name} 已刷新（{rows} 行）。超出范围：{droppedRows} 行、{droppedColumns} 列。',
+  appQueryRefreshFailed: '无法刷新 {name}',
+  appQueriesConnections: '查询和连接',
+  appQueriesConnectionsTitle: '查看工作簿中的查询和数据连接',
   // ── Withholding cells from the model ──
   redactMenuLabel: '把选中的内容对 AI 隐藏',
   redactDialogDesc:
@@ -270,6 +278,9 @@ export const zh = {
   appSavedTwoPhase: '已保存。',
   appSaveSecondFailed: '结构已保存，但第二段（透视表/表格/命名区域）失败：{reason}',
   // AI session / status bar
+  appLargeFilterApplying: '正在对文件应用筛选……',
+  appLargeFilterSelectValues:
+    '取消全选，然后勾选要保留的值。搜索范围为整列。',
   appReadyInitial: '就绪——可使用本地确定性 AI 命令。',
   appAiThinking: 'AI 思考中…',
   appAiDone: 'AI 已完成',
@@ -297,6 +308,8 @@ export const zh = {
   appFullLoadTooLarge: '此工作簿过大，无法完整载入内存，排序和筛选在此文件上暂不可用。',
   appSortValueModeFormulas:
     '所选区域含有公式，而此大型工作簿中公式不是实时计算的——排序或移动会把它们保存为纯数值。请选择不含公式的区域。',
+  appDropdownSearch: '搜索列…',
+  appNumfmtRangeTooLarge: '所选范围过大，无法一次保存格式。请减少选中的单元格。',
   appSortRangeTooLarge: '所选区域过大，无法一次排序或移动，请减少选中的单元格。',
   appDialogCancel: '取消',
   appPivotSheetNoMove: '该工作表含数据透视表——暂不支持移动区域。',
@@ -347,6 +360,8 @@ export const zh = {
   appTableTooWide: '表格最多 1,000 列。',
   appTableNameUsed: '表名 "{name}" 本次会话已使用过。',
   appTableNameInFile: '表名 "{name}" 已被文件中的表使用。',
+  appTableOverlapsFile: '该区域与文件中的表格 "{name}" 重叠。',
+  appTableAlreadyInTable: '所选区域已在表格 "{name}" 内——请到「表格设计」更改样式。',
   appTableOverlapsSession: '该区域与本次会话创建的表格 "{name}" 重叠。',
   appTablesNeedFile: '请先打开 XLSX 文件——表格会写入文件。',
   appTableSelectRange: '请先选中数据区域——首行为表头。',
@@ -676,7 +691,6 @@ export const zh = {
   appRemoveLink: '删除链接',
   // Ribbon common
   appNotAvailableYet: '暂不可用',
-  appComingSoon: '即将推出',
   // Chart Design tab
   appGroupChartLayouts: '图表布局',
   appAddChartElement: '添加图表元素',
@@ -1096,6 +1110,20 @@ export const zh = {
   appWatchCell: '单元格',
   appWatchValue: '值',
   appWatchFormula: '公式',
+  appLinksPanel: '外部链接',
+  appLinksPanelDetail: '列出、更新和断开到其他工作簿的链接',
+  appLinksUpdate: '更新值',
+  appLinksNone: '此工作簿没有指向其他工作簿的链接。',
+  appLinksUnsaved: '请先保存此工作簿，再列出它的外部链接。',
+  appLinksSource: '源',
+  appLinksStatus: '状态',
+  appLinksSheets: '工作表',
+  appLinksLocate: '定位源文件',
+  appLinksReachable: '可用',
+  appLinksBroken: '已断开',
+  appLinksBreak: '断开链接',
+  appLinksBreakConfirm: '确认断开',
+  appLinksChangeSource: '更改源',
   appGroupCalculation: '计算',
   appCalculationOptions: '计算选项',
   appCalculationOptionsTitle: '自动或手动重算',

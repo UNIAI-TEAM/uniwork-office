@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const cs = {
+  setTabSleep: 'Uspávat neaktivní karty',
+  setTabSleepDesc:
+    'Když je otevřeno mnoho karet, ty dlouho nezobrazené uvolní paměť a při návratu znovu otevřou soubor. Karty s neuloženými změnami nebo připnuté se nikdy neuspí.',
+  tabSleeping: 'Uspaná',
+  setGeneralSub: 'Jazyk, motiv, dokumenty a předvolby spouštění.',
+  setAboutSub: 'Verze, aktualizace a informace o aplikaci.',
+  setMeasureUnits: 'Zobrazovat míry v jednotkách',
+  setUnitAuto: 'Automaticky (podle oblasti)',
+  setUnitIn: 'Palce',
+  setUnitCm: 'Centimetry',
+  setUnitMm: 'Milimetry',
+  setUnitPt: 'Body',
+  setUnitPi: 'Piky',
+  setExcludedFolders: 'Vyloučené složky',
+  setExcludedFoldersDesc:
+    'Soubory v těchto složkách se nezobrazují v nedávných, hledání ani v obnově relace.',
+  setExcludedFoldersAdd: 'Přidat složku…',
+  setExcludedFoldersEmpty: 'Žádné vyloučené složky',
   setClose: 'Zavřít',
   setRetry: 'Zkusit znovu',
   setGrpAppearance: 'Vzhled',
@@ -84,4 +102,7 @@ export const cs = {
     'Chaty a historie zůstávají v prohlížeči nebo nainstalované aplikaci; využití AI se započítává do vašeho tarifu UniWork.',
   uaiStandalone2:
     'Ke chatování UniWork Office nepotřebujete. Office je potřeba jen tehdy, když má příkaz z chatu otevřít kartu Pracovního stolu na tomto počítači.',
+  setLegacyImportPrompt: 'Ptát se před převodem starších souborů',
+  setLegacyImportPromptDesc:
+    'Ptát se před převodem místních souborů ve starších formátech. Opětovné zapnutí vymaže volby pro přeskočení potvrzení.',
 } satisfies Record<keyof typeof zh, string>

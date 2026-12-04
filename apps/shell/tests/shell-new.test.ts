@@ -28,7 +28,7 @@ function template(ext: string): Buffer {
   return readFileSync(resolve(import.meta.dirname, '..', resource.from, `blank.${ext}`))
 }
 
-describe('Windows Explorer New templates', () => {
+describe('Office file manager templates', () => {
   it('opens the packaged Word template as one empty paragraph', async () => {
     const doc = await parseDocx(template('docx'))
     const visible = doc.blocks.filter((block) => !block.hidden)
@@ -51,6 +51,26 @@ describe('Windows Explorer New templates', () => {
     expect(opened.deck.slides).toHaveLength(1)
     expect(opened.deck.slides[0].elements).toHaveLength(0)
   })
+
+  it.each(['deb', 'rpm'])(
+    'ships the Explorer blanks in the KDE Create New directory in the %s package',
+    (target) => {
+      const files: string[] = config[target].fpm ?? []
+      const templates = files.filter((arg) => arg.includes('=/usr/share/templates/'))
+      const formats = [
+        ['docx', 'Document'],
+        ['xlsx', 'Spreadsheet'],
+        ['pptx', 'Presentation'],
+      ]
+      expect(templates).toHaveLength(formats.length)
+      for (const [ext, kind] of formats) {
+        const suffix = '=/usr/share/templates/UniWork ' + kind + '.' + ext
+        const mapping = templates.find((arg) => arg.endsWith(suffix))
+        expect(mapping, suffix).toBeDefined()
+        expect(readFileSync(mapping!.slice(0, -suffix.length))).toEqual(template(ext))
+      }
+    },
+  )
 
   it('provides nonempty Windows file type labels for the New menu', () => {
     for (const ext of ['docx', 'xlsx', 'pptx']) {

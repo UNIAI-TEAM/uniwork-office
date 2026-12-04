@@ -7,15 +7,90 @@
  */
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import type { EditorState } from '@tiptap/pm/state'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
+import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { CommentInfo } from '@genoffice/docx-engine'
 import { TRACK_IGNORE } from './revisions'
 import { wordSegmentAt } from './word-range'
 
-/** smallest unused numeric comment id */
-export function nextCommentId(comments: CommentInfo[]): string {
-  const max = comments.reduce((acc, c) => Math.max(acc, parseInt(c.id, 10) || 0), 0)
+// Only the anchors live in ProseMirror. Keep the cards for removed anchors
+// until that editor discards its history or restores the anchor.
+interface RemovedComment {
+  card: CommentInfo
+  // Replies without their own anchor follow the parent that removed them.
+  anchorId: string
+}
+const removedComments = new WeakMap<Editor, Map<string, RemovedComment>>()
+
+export function clearCommentHistory(editor: Editor): void {
+  removedComments.get(editor)?.clear()
+}
+
+export function nextCommentId(comments: CommentInfo[], editor?: Editor): string {
+  let max = comments.reduce((acc, c) => Math.max(acc, parseInt(c.id, 10) || 0), 0)
+  if (editor)
+    for (const id of removedComments.get(editor)?.keys() ?? []) max = Math.max(max, Number(id) || 0)
   return String(max + 1)
+}
+
+export function observeCommentHistory(
+  editor: Editor,
+  getComments: () => CommentInfo[] | null,
+  setComments: (rows: CommentInfo[]) => void,
+): () => void {
+  const removed = new Map<string, RemovedComment>()
+  removedComments.set(editor, removed)
+  // Unchanged paragraphs keep their ProseMirror nodes. Cache their IDs so
+  // typing does not rescan the text of the whole document each time.
+  const cached = new WeakMap<PmNode, Set<string>>()
+  const idsOf = (node: PmNode): Set<string> => {
+    const found = cached.get(node)
+    if (found) return found
+    const ids = new Set<string>()
+    if (node.isText) {
+      const mark = node.marks.find((m) => m.type === node.type.schema.marks.comment)
+      if (mark) for (const id of String(mark.attrs.ids ?? '').split(' ')) if (id) ids.add(id)
+    } else {
+      for (const id of node.attrs.commentStarts ?? []) ids.add(id)
+      for (const id of node.attrs.commentEnds ?? []) ids.add(id)
+      node.forEach((child) => {
+        for (const id of idsOf(child)) ids.add(id)
+      })
+    }
+    cached.set(node, ids)
+    return ids
+  }
+  const sync = ({ transaction: tr }: { transaction: Transaction }) => {
+    if (!tr.docChanged || tr.getMeta('addToHistory') === false) return
+    const live = getComments()
+    if (!live || (!live.length && !removed.size)) return
+    const before = idsOf(tr.before)
+    const after = idsOf(editor.state.doc)
+    const lost = (id: string) => before.has(id) && !after.has(id)
+    const restored = (id: string) => !before.has(id) && after.has(id)
+    const next = live.filter((card) => {
+      if (!lost(card.id) && !(card.parentId && lost(card.parentId) && !after.has(card.id)))
+        return true
+      removed.set(card.id, { card, anchorId: lost(card.id) ? card.id : card.parentId! })
+      return false
+    })
+    // A forward add supplies its own metadata after dispatch. Only the
+    // history plugin brings back an old anchor without writing its card.
+    if (isHistoryTransaction(tr)) {
+      for (const [id, { card, anchorId }] of removed) {
+        if (restored(anchorId)) {
+          removed.delete(id)
+          if (!next.some((existing) => existing.id === id)) next.push(card)
+        }
+      }
+    }
+    if (next.length !== live.length || next.some((card, i) => card !== live[i])) setComments(next)
+  }
+  editor.on('transaction', sync)
+  return () => {
+    editor.off('transaction', sync)
+    removedComments.delete(editor)
+  }
 }
 
 /**

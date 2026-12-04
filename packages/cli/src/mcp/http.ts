@@ -50,6 +50,9 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
 export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
   // '' would bypass the loopback default and bind every interface
   const host = opts.host?.trim() || '127.0.0.1'
+  if (!opts.token?.trim() && !LOOPBACK_HOSTS.has(host)) {
+    throw new Error('refusing to serve MCP on a non-loopback address without --token')
+  }
   const files = new FileStore(
     join(tmpdir(), `genoffice-mcp-http-${process.pid}-${randomBytes(4).toString('hex')}`),
   )
@@ -323,11 +326,6 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       resolve()
     })
   })
-  if (!opts.token && !LOOPBACK_HOSTS.has(host)) {
-    log(
-      '[mcp] warning: reachable from other machines without --token; anyone on the network can use the tools',
-    )
-  }
   log(`[mcp] listening on ${handle.url}/mcp (uploads: PUT ${handle.url}/files/<name>)`)
   return handle
 }

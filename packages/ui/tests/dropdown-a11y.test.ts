@@ -32,14 +32,17 @@ afterEach(() => {
 function Harness({
   options = OPTIONS,
   initial = 'a',
+  searchPlaceholder,
 }: {
   options?: DropdownOption[]
   initial?: string
+  searchPlaceholder?: string
 }) {
   const [value, setValue] = useState(initial)
   return createElement(Dropdown, {
     value,
     options,
+    searchPlaceholder,
     onPick: (next: string) => {
       setValue(next)
       onPick(next)
@@ -47,7 +50,9 @@ function Harness({
   })
 }
 
-const mount = (props: { options?: DropdownOption[]; initial?: string } = {}) => {
+const mount = (
+  props: { options?: DropdownOption[]; initial?: string; searchPlaceholder?: string } = {},
+) => {
   act(() => root.render(createElement(Harness, props)))
   return host
 }
@@ -67,6 +72,57 @@ const activeOption = (scope: HTMLElement): HTMLElement | null => {
 }
 
 describe('Dropdown active option exposure', () => {
+  it('keeps search editable, announces filtered results, and restores focus after a pick', () => {
+    mount({ searchPlaceholder: 'Search columns' })
+    press(host, 'Enter')
+    const input = host.querySelector<HTMLInputElement>('[role="combobox"]')!
+    expect(document.activeElement).toBe(input)
+    expect(listbox(host)?.contains(input)).toBe(false)
+    expect(input.getAttribute('aria-controls')).toBe(listbox(host)?.id)
+    const key = (name: string, init: KeyboardEventInit = {}) =>
+      act(() =>
+        input.dispatchEvent(
+          new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init }),
+        ),
+      )
+    key('Enter', { isComposing: true })
+    key(' ')
+    expect(onPick).not.toHaveBeenCalled()
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'beta')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(1)
+    expect(document.getElementById(input.getAttribute('aria-activedescendant')!)?.textContent).toBe(
+      'Beta',
+    )
+    key('Enter')
+    expect(onPick).toHaveBeenCalledWith('b')
+    expect(document.activeElement).toBe(trigger(host))
+    press(host, 'Enter')
+    expect(host.querySelector<HTMLInputElement>('input')?.value).toBe('')
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(3)
+  })
+
+  it('does not pick a disabled or missing search result and Escape stays inside its host', () => {
+    mount({
+      searchPlaceholder: 'Search columns',
+      options: [{ value: 'a', label: 'Alpha', disabled: true }],
+    })
+    press(host, 'Enter')
+    const input = host.querySelector<HTMLInputElement>('input')!
+    const parentKey = vi.fn()
+    document.body.addEventListener('keydown', parentKey)
+    act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(onPick).not.toHaveBeenCalled()
+    expect(input.getAttribute('aria-activedescendant')).toBeNull()
+    act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(parentKey).not.toHaveBeenCalled()
+    expect(listbox(host)).toBeNull()
+    expect(document.activeElement).toBe(trigger(host))
+    document.body.removeEventListener('keydown', parentKey)
+  })
+
   it('has no activedescendant or controls reference while closed', () => {
     mount()
     expect(trigger(host).getAttribute('aria-activedescendant')).toBeNull()

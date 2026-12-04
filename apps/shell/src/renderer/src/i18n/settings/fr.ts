@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const fr = {
+  setTabSleep: 'Mettre en veille les onglets inactifs',
+  setTabSleepDesc:
+    'Lorsque de nombreux onglets sont ouverts, ceux que vous n’avez pas consultés depuis un moment libèrent leur mémoire et rouvrent leur fichier à votre retour. Les onglets avec des modifications non enregistrées ou épinglés ne sont jamais mis en veille.',
+  tabSleeping: 'En veille',
+  setGeneralSub: 'Langue, thème, documents et préférences de démarrage.',
+  setAboutSub: 'Version, mises à jour et informations sur l’application.',
+  setMeasureUnits: 'Afficher les mesures en',
+  setUnitAuto: 'Automatique (selon la région)',
+  setUnitIn: 'Pouces',
+  setUnitCm: 'Centimètres',
+  setUnitMm: 'Millimètres',
+  setUnitPt: 'Points',
+  setUnitPi: 'Picas',
+  setExcludedFolders: 'Dossiers exclus',
+  setExcludedFoldersDesc:
+    'Les fichiers de ces dossiers sont exclus des récents, de la recherche et de la restauration de session.',
+  setExcludedFoldersAdd: 'Ajouter un dossier…',
+  setExcludedFoldersEmpty: 'Aucun dossier exclu',
   setClose: 'Fermer',
   setRetry: 'Réessayer',
   setGrpAppearance: 'Apparence',
@@ -88,4 +106,7 @@ export const fr = {
     'Les conversations et l’historique restent dans le navigateur ou l’app installée ; l’utilisation de l’IA est décomptée de votre formule UniWork.',
   uaiStandalone2:
     'UniWork Office n’est pas nécessaire pour discuter. Office n’est requis que lorsqu’une commande du chat doit ouvrir un onglet du Plan de travail sur cet ordinateur.',
+  setLegacyImportPrompt: 'Demander avant de convertir les anciens fichiers',
+  setLegacyImportPromptDesc:
+    'Demander avant de convertir les anciens fichiers locaux. Réactiver cette option efface les choix permettant d’ignorer la confirmation.',
 } satisfies Record<keyof typeof zh, string>

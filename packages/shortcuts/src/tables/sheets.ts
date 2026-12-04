@@ -401,8 +401,9 @@ const generated: readonly ShortcutAction[] = [
   {
     id: 'sheets-63',
     scope: 'sheets',
-    win: ['Ctrl+B'],
-    mac: ['Cmd+B'],
+    win: ['Ctrl+B', 'Ctrl+2'],
+    mac: ['Cmd+B', 'Cmd+2'],
+    web: { win: ['Ctrl+B'], mac: ['Cmd+B'] },
     match: 'key',
     guard: { noRepeat: true },
   },
@@ -410,8 +411,9 @@ const generated: readonly ShortcutAction[] = [
   {
     id: 'sheets-64',
     scope: 'sheets',
-    win: ['Ctrl+I'],
-    mac: ['Cmd+I'],
+    win: ['Ctrl+I', 'Ctrl+3'],
+    mac: ['Cmd+I', 'Cmd+3'],
+    web: { win: ['Ctrl+I'], mac: ['Cmd+I'] },
     match: 'key',
     guard: { noRepeat: true },
   },
@@ -419,8 +421,9 @@ const generated: readonly ShortcutAction[] = [
   {
     id: 'sheets-65',
     scope: 'sheets',
-    win: ['Ctrl+U'],
-    mac: ['Cmd+U'],
+    win: ['Ctrl+U', 'Ctrl+4'],
+    mac: ['Cmd+U', 'Cmd+4'],
+    web: { win: ['Ctrl+U'], mac: ['Cmd+U'] },
     match: 'key',
     guard: { noRepeat: true },
   },
@@ -577,6 +580,26 @@ const generated: readonly ShortcutAction[] = [
     win: ['F1'],
     mac: ['F1', 'Cmd+Slash'],
     web: { win: [], mac: [] },
+    match: 'key',
+    guard: { noRepeat: true },
+  },
+  // Scroll to active cell
+  {
+    id: 'sheets-98',
+    scope: 'sheets',
+    win: [],
+    mac: [],
+    web: { win: ['Ctrl+Backspace'], mac: ['Ctrl+Backspace'] },
+    match: 'key',
+    guard: { noRepeat: true },
+  },
+  // Open active data validation dropdown
+  {
+    id: 'sheets-99',
+    scope: 'sheets',
+    win: [],
+    mac: [],
+    web: { win: ['Alt+Down'], mac: ['Alt+Down'] },
     match: 'key',
     guard: { noRepeat: true },
   },
@@ -789,7 +812,7 @@ export const sheetsUnmapped: readonly UnmappedShortcut[] = [
     id: 'sheets-36',
     part: 'row',
     reason:
-      'desktop: KEEP: no Microsoft win chord confirmed by today\'s binding; KEEP: no Microsoft mac chord confirmed by today\'s binding; web: proposal has prose: "Home / Home"',
+      'desktop: proposal has prose: "Home / Shift+Home"; web: proposal has prose: "Home / Home"',
   },
   {
     id: 'sheets-37',
@@ -1118,6 +1141,26 @@ export const sheetsUnmapped: readonly UnmappedShortcut[] = [
       "KEEP: no Microsoft win chord confirmed by today's binding; KEEP: no Microsoft mac chord confirmed by today's binding",
   },
   {
+    id: 'sheets-98',
+    part: 'desktop.win',
+    reason: 'several chords for one row (sub-actions): "Ctrl+Backspace / Ctrl+Backspace"',
+  },
+  {
+    id: 'sheets-98',
+    part: 'desktop.mac',
+    reason: 'several chords for one row (sub-actions): "Ctrl+Backspace / Ctrl+Backspace"',
+  },
+  {
+    id: 'sheets-99',
+    part: 'desktop.win',
+    reason: 'several chords for one row (sub-actions): "Alt+Down / Alt+Down"',
+  },
+  {
+    id: 'sheets-99',
+    part: 'desktop.mac',
+    reason: 'several chords for one row (sub-actions): "Alt+Down / Alt+Down"',
+  },
+  {
     id: 'sheets-dialog-keys',
     part: 'row',
     reason: 'KEEP on a row that names several sub-actions',
@@ -1154,6 +1197,33 @@ export const sheetsNotes: readonly ShortcutNote[] = [
  * Rows apps/sheets leaves unbound are listed in `sheetsManualUnmapped` below.
  */
 const manual: readonly ShortcutAction[] = [
+  // The Shift alias matches upstream's multi-cell commit; it does not create a
+  // legacy array master/extent. Keep it on the existing range-entry command.
+  {
+    id: 'sheets-16',
+    scope: 'sheets',
+    win: ['Ctrl+Enter', 'Ctrl+Shift+Enter'],
+    mac: ['Cmd+Enter', 'Ctrl+Enter', 'Shift+Cmd+Enter'],
+    web: { win: ['Ctrl+Enter', 'Ctrl+Shift+Enter'], mac: ['Cmd+Enter', 'Shift+Cmd+Enter'] },
+    match: 'key',
+    guard: { noRepeat: true },
+  },
+  {
+    id: 'sheets-98',
+    scope: 'sheets',
+    win: ['Ctrl+Backspace'],
+    mac: ['Ctrl+Backspace'],
+    match: 'key',
+    guard: {},
+  },
+  {
+    id: 'sheets-99',
+    scope: 'sheets',
+    win: ['Alt+Down'],
+    mac: ['Alt+Down'],
+    match: 'key',
+    guard: { noRepeat: true },
+  },
   // Cut / Copy / Paste: Univer and the browser clipboard own the keys; the row is the one
   // source of the tooltip text (clipboardHint in apps/sheets picks X / C / V from it)
   {
@@ -1216,7 +1286,7 @@ const manual: readonly ShortcutAction[] = [
     match: 'key',
     guard: { noRepeat: true },
   },
-  // Redo: Excel's Ctrl+Y / Cmd+Y first (menus show it); Shift+Ctrl+Z stays an alias
+  // Ctrl+Y / Cmd+Y redo or repeat; Shift+Ctrl+Z stays plain Redo.
   {
     id: 'sheets-08',
     scope: 'sheets',
@@ -1233,6 +1303,24 @@ const manual: readonly ShortcutAction[] = [
     mac: ['Ctrl+Cmd+V', 'Alt+Cmd+V', 'Ctrl+Alt+V'],
     match: 'key',
     guard: { altGraph: true, noRepeat: true },
+  },
+  // Home and Shift+Home share a route; the latter keeps the active cell as anchor.
+  {
+    id: 'sheets-36',
+    scope: 'sheets',
+    win: ['Home', 'Shift+Home'],
+    mac: ['Home', 'Shift+Home'],
+    match: 'key',
+    guard: {},
+  },
+  // The quote keys use real Control on both platforms, following the Sheets inventory.
+  {
+    id: 'sheets-57',
+    scope: 'sheets',
+    win: ['Ctrl+Quote', 'Ctrl+Shift+Quote'],
+    mac: ['Ctrl+Quote', 'Ctrl+Shift+Quote'],
+    match: 'key',
+    guard: { noRepeat: true },
   },
   // Paste values: ours only (Excel goes through Paste Special, V)
   {
@@ -1642,12 +1730,6 @@ export const sheetsManualUnmapped: readonly UnmappedShortcut[] = [
     id: 'sheets-41',
     part: 'row',
     reason: 'no command behind the key in apps/sheets (multi-select sheet tabs)',
-  },
-  {
-    id: 'sheets-57',
-    part: 'row',
-    reason:
-      'no command behind the key in apps/sheets (copy from the cell above), and the quote chords depend on the layout',
   },
   {
     id: 'sheets-59',

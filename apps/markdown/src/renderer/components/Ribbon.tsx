@@ -840,7 +840,11 @@ export function Ribbon({
             )}
             {/* the paper theme persists through the desktop's config file (cap 'mdTheme': no web store) */}
             {cap('mdTheme') && (
-              <ThemePicker mdTheme={mdTheme} disabled={disabled} onPick={onMarkdownTheme} />
+              <ThemePicker
+                mdTheme={mdTheme}
+                disabled={disabled || sourceMode || sourceViewOpen}
+                onPick={onMarkdownTheme}
+              />
             )}
             {/* the vault views read the desktop's notes folder (cap 'wikiVault': off on the web) */}
             {cap('wikiVault') && !sourceMode && (

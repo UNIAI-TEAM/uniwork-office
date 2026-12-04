@@ -7,7 +7,7 @@
 import { stripRedactExt, syncRedactExt } from './redaction-xml'
 import JSZip from 'jszip'
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
-import { parseClrMap, parseTheme, type Theme } from './theme'
+import { parseClrMap, parseTheme, themeWithOverride, type Theme } from './theme'
 import {
   parseSlide,
   parseDecorations,
@@ -23,6 +23,7 @@ import {
 } from './placeholder'
 import { isPresetShapeType } from './preset-shape-types'
 import { custGeomXml, parseCustGeom, validCustGeomPath, type CustGeomPath } from './custgeom'
+import { scaledChildSize } from './group-geometry'
 import { nextSlideId } from './slide-ids'
 import {
   alternateContentBranches,
@@ -183,6 +184,7 @@ export {
   addElement,
   addPicture,
   addImageMediaAndRel,
+  imageExtensionSupported,
   deleteElement,
   buildSpXml,
   buildTableXml,
@@ -278,6 +280,7 @@ export {
   type ChartSeries,
   type ChartKind,
   type ChartAxisStyle,
+  type ChartDataTable,
 } from './chart'
 export { parseChartExXml } from './chartex'
 export { getSlideNotes, setSlideNotes, notesPathForSlide, unescapeXml } from './notes'
@@ -384,6 +387,21 @@ export interface OpenedPptx {
   archive: PackageArchive
 }
 
+/**
+ * A slide's own themeOverride part (keep-source-formatting pastes) replaces the master
+ * theme's clrScheme/fontScheme for that slide: PowerPoint resolves every schemeClr on it,
+ * background included, against the override.
+ */
+function slideTheme(archive: PackageArchive, slidePath: string, theme: Theme): Theme {
+  for (const rel of archive.readRels(slidePath).values()) {
+    if (rel.type.endsWith('/themeOverride') && rel.targetMode !== 'External') {
+      const xml = archive.readText(resolveTarget(slidePath, rel.target))
+      if (xml) return themeWithOverride(theme, xml)
+    }
+  }
+  return theme
+}
+
 /** Parse one slide from the archive (assembling the inheritance-chain ctx); shared by openPptx and duplicateSlide. */
 function parseSlideFromArchive(archive: PackageArchive, slidePath: string): Slide | null {
   const slideXml = archive.readText(slidePath)
@@ -397,7 +415,7 @@ function parseSlideFromArchive(archive: PackageArchive, slidePath: string): Slid
   if (chain.themePath) {
     const themeXml = archive.readText(chain.themePath)
     if (themeXml) {
-      ctx.theme = parseTheme(themeXml)
+      ctx.theme = slideTheme(archive, slidePath, parseTheme(themeXml))
       // Dark masters remap schemeClr names (bg1→dk1 …); must be in place before any color resolution below
       ctx.theme.clrMap = parseClrMap(masterXml, layoutXml, slideXml)
       ctx.themeMediaRels = partMediaRels(archive, chain.themePath)
@@ -1123,7 +1141,7 @@ function slideInheritanceCtx(archive: PackageArchive, slidePath: string) {
   if (chain.themePath) {
     const themeXml = archive.readText(chain.themePath)
     if (themeXml) {
-      theme = parseTheme(themeXml)
+      theme = slideTheme(archive, slidePath, parseTheme(themeXml))
       theme.clrMap = parseClrMap(masterXml, layoutXml, archive.readText(slidePath) ?? undefined)
     }
   }
@@ -1470,7 +1488,8 @@ export interface EffectsPatch {
 
 /** #RRGGBB / #RRGGBBAA → <a:srgbClr> (alpha channel becomes an <a:alpha> child in 1000ths of a percent). */
 function effectColorXml(hex: string): string {
-  const m = /^#?([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/.exec(hex)
+  const t = (hex ?? '').trim()
+  const m = /^#?([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/.exec(t)
   const val = (m?.[1] ?? '000000').toUpperCase()
   const alpha = m?.[2] != null ? Math.round((parseInt(m[2], 16) / 255) * 100000) : 100000
   return alpha < 100000
@@ -2422,26 +2441,38 @@ export function connectionSiteForSide(el: SlideElement, side: ConnectionSide): n
   return (prst === 'ellipse' ? ELLIPSE_SIDES : RECT_SIDES)[side]
 }
 
-/** Connection point index → shape edge midpoint (edge sites of the preset geometry, else center). */
-function connectionPoint(el: SlideElement, idx: number): { x: number; y: number } {
-  const o = el.transform.offset
+/** Connection site index → unit-box point (edge sites of the preset geometry, else center). */
+function connectionSiteLocal(el: SlideElement, idx: number): { u: number; v: number } {
   const prst = el.type === 'shape' || el.type === 'picture' ? el.presetGeometry : undefined
   const sides = prst === 'ellipse' ? ELLIPSE_SIDES : RECT_SIDES
-  if (idx === sides.top) return { x: o.x + o.cx / 2, y: o.y }
-  if (idx === sides.left) return { x: o.x, y: o.y + o.cy / 2 }
-  if (idx === sides.bottom) return { x: o.x + o.cx / 2, y: o.y + o.cy }
-  if (idx === sides.right) return { x: o.x + o.cx, y: o.y + o.cy / 2 }
+  if (idx === sides.top) return { u: 0.5, v: 0 }
+  if (idx === sides.left) return { u: 0, v: 0.5 }
+  if (idx === sides.bottom) return { u: 0.5, v: 1 }
+  if (idx === sides.right) return { u: 1, v: 0.5 }
   if (prst === 'ellipse' && idx >= 1 && idx <= 7) {
     // odd ellipse sites are the 45-degree points: inset (1 - 1/sqrt2)/2 of each extent
     const k = 0.1464
     const left = idx === 1 || idx === 3
     const top = idx === 1 || idx === 7
-    return {
-      x: o.x + (left ? o.cx * k : o.cx * (1 - k)),
-      y: o.y + (top ? o.cy * k : o.cy * (1 - k)),
-    }
+    return { u: left ? k : 1 - k, v: top ? k : 1 - k }
   }
-  return { x: o.x + o.cx / 2, y: o.y + o.cy / 2 }
+  return { u: 0.5, v: 0.5 }
+}
+
+/** Connection point in slide space: site mirrored by the shape flips, then rotated about the box centre. */
+function connectionPoint(el: SlideElement, idx: number): { x: number; y: number } {
+  const t = el.transform
+  const o = t.offset
+  const site = connectionSiteLocal(el, idx)
+  const dx = ((t.flipH ? 1 - site.u : site.u) - 0.5) * o.cx
+  const dy = ((t.flipV ? 1 - site.v : site.v) - 0.5) * o.cy
+  const cxx = o.x + o.cx / 2
+  const cyy = o.y + o.cy / 2
+  const rad = ((t.rot ?? 0) / 60000) * (Math.PI / 180)
+  if (rad === 0) return { x: cxx + dx, y: cyy + dy }
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  return { x: cxx + dx * cos - dy * sin, y: cyy + dx * sin + dy * cos }
 }
 
 /**
@@ -4388,15 +4419,19 @@ export function ungroupElement(
   const groupEl = slide.elements.find((e) => e.id === sourceId)
   if (!groupEl || groupEl.type !== 'group') return null
 
-  const grp = groupEl as import('./types').GroupElement
+  const grp = groupEl as GroupElement
 
   // Coordinate conversion parameters
   const gOff = grp.transform.offset // group's position on the slide
-  const chOff = grp.childOffset ?? { x: 0, y: 0, cx: gOff.cx, cy: gOff.cy }
+  const chOff = grp.childOffset ?? gOff
 
   // Scale factors (ext/chExt; groups built by this app are 1:1)
   const scaleX = chOff.cx > 0 ? gOff.cx / chOff.cx : 1
   const scaleY = chOff.cy > 0 ? gOff.cy / chOff.cy : 1
+  const { rot, flipH, flipV } = grp.transform
+  const radians = (rot * Math.PI) / 10800000
+  const cos = Math.cos(radians)
+  const sin = Math.sin(radians)
 
   // Direct child fragments in document order — same order as grp.children (parseGroup
   // sorts by source offset), so index i on both sides refers to the same child
@@ -4412,20 +4447,25 @@ export function ungroupElement(
       liftedXmls.push(childXml)
       continue
     }
-    const co = child.transform.offset
-    const slideX = Math.round((co.x - chOff.x) * scaleX + gOff.x)
-    const slideY = Math.round((co.y - chOff.y) * scaleY + gOff.y)
-    const slideCx = Math.round(co.cx * scaleX)
-    const slideCy = Math.round(co.cy * scaleY)
-    const newXml = patchElementXfrmDirect(
-      childXml,
-      slideX,
-      slideY,
-      slideCx,
-      slideCy,
-      child.transform.rot,
-    )
-    liftedXmls.push(newXml)
+    const t = child.transform
+    const co = t.offset
+    const { w, h } = scaledChildSize(co.cx, co.cy, t.rot, scaleX, scaleY)
+    const dx = ((co.x + co.cx / 2 - chOff.x) * scaleX - gOff.cx / 2) * (flipH ? -1 : 1)
+    const dy = ((co.y + co.cy / 2 - chOff.y) * scaleY - gOff.cy / 2) * (flipV ? -1 : 1)
+    // Rotate the center; width/height stay in the child's own axes. Swapping
+    // them again here would rotate the painted rectangle twice on a quarter turn.
+    const transform = {
+      offset: {
+        x: gOff.x + gOff.cx / 2 + dx * cos - dy * sin - w / 2,
+        y: gOff.y + gOff.cy / 2 + dx * sin + dy * cos - h / 2,
+        cx: w,
+        cy: h,
+      },
+      rot: (((rot + (flipH !== flipV ? -t.rot : t.rot)) % 21600000) + 21600000) % 21600000,
+      flipH: flipH !== t.flipH,
+      flipV: flipV !== t.flipV,
+    }
+    liftedXmls.push(patchElementXfrm({ ...child, transform }, childXml))
   }
 
   // Remove the group from the slide
@@ -4439,40 +4479,6 @@ export function ungroupElement(
 
   const result = appendRawElements(opened, slideIndex, liftedXmls)
   return result?.slide ?? null
-}
-
-/**
- * Replace the xfrm coordinates in an XML slice with new values directly (a:xfrm
- * or p:xfrm). Only changes <a:off>/<a:ext>, leaving rot/flip alone.
- * Conservative strategy: find the first xfrm block and replace off/ext inside it;
- * do nothing if none is found.
- */
-function patchElementXfrmDirect(
-  xml: string,
-  x: number,
-  y: number,
-  cx: number,
-  cy: number,
-  rot: number,
-): string {
-  // Match an a:xfrm or p:xfrm block (non-greedy)
-  const xfrmRe = /(<(?:a|p):xfrm\b[^>]*>)([\s\S]*?)(<\/(?:a|p):xfrm>)/
-  const m = xfrmRe.exec(xml)
-  if (!m) return xml
-
-  const openTag = m[1]!
-  const closeTag = m[3]!
-  // A nested group's child coordinate system is kept verbatim (losing it scrambles all child coordinates)
-  const chOff = /<a:chOff\b[^>]*\/>/.exec(m[2]!)?.[0] ?? ''
-  const chExt = /<a:chExt\b[^>]*\/>/.exec(m[2]!)?.[0] ?? ''
-  const inner = `<a:off x="${x}" y="${y}"/>` + `<a:ext cx="${cx}" cy="${cy}"/>` + chOff + chExt
-  const rotAttr = rot ? ` rot="${rot}"` : ''
-  // Keep the flipH/flipV attributes (extracted from openTag)
-  const flipH = /flipH="1"/.test(openTag) ? ' flipH="1"' : ''
-  const flipV = /flipV="1"/.test(openTag) ? ' flipV="1"' : ''
-  const tag = openTag.startsWith('<a:') ? 'a:xfrm' : 'p:xfrm'
-  const newOpen = `<${tag}${rotAttr}${flipH}${flipV}>`
-  return xml.slice(0, m.index) + newOpen + inner + closeTag + xml.slice(m.index + m[0].length)
 }
 
 // ── In-group editing (patching group children; no ungrouping) ────────────

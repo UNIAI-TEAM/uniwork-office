@@ -159,6 +159,8 @@ export const fr = {
     "{blocks} blocs sont arrivés avant l'arrêt de la rédaction. Conserver cette partie ou l'abandonner ?",
   aiPartialAdopt: 'Conserver',
   aiPartialDiscard: 'Abandonner',
+  aiSumProtectedBlocked:
+    'Non appliqué : le document est protégé en dehors de ses zones modifiables',
   aiSumInsertedBlocks: '{count} bloc(s) inséré(s)',
   aiSumCreateDocument: 'Créer un nouveau document',
   aiSumCreatedDocument: '{name} créé',
@@ -225,6 +227,9 @@ export const fr = {
   aiMindMapReset: 'Réinitialiser la vue',
   aiMindMapExpand: 'Déplier la branche',
   aiMindMapCollapse: 'Replier la branche',
+  aiMindMapToggleLayout: 'Changer la disposition',
+  aiMindMapLayoutTopDown: 'Passer à la disposition de haut en bas',
+  aiMindMapLayoutLeftRight: 'Passer à la disposition de gauche à droite',
   aiMindMapExportSvg: 'Exporter en SVG',
   aiMindMapInsert: 'Insérer dans le document',
 } satisfies Record<keyof typeof zh, string>

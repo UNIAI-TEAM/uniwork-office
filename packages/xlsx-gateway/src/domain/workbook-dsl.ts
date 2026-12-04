@@ -217,6 +217,14 @@ const copyRangeSchema = z.object({
   filterValues: z.array(z.string().trim().min(1).max(32_767)).min(1).max(100).optional(),
 })
 
+const moveRangeSchema = z.object({
+  op: z.literal('move_range'),
+  sheetId: z.string().min(1),
+  source: cellRangeSchema,
+  sourceSheetId: z.string().min(1).optional(),
+  target: cellRangeSchema,
+})
+
 // Freezes formulas into their current computed values (Excel's copy →
 // paste-values onto the same cells). Non-formula cells and all formatting
 // stay untouched.
@@ -1068,6 +1076,7 @@ export const workbookOperationSchema = z.discriminatedUnion('op', [
   clearRangeSchema,
   fillRangeSchema,
   copyRangeSchema,
+  moveRangeSchema,
   convertToValuesSchema,
   formatRangeSchema,
   sortRangeSchema,
@@ -1248,6 +1257,7 @@ export type DeleteTableOperation = z.infer<typeof deleteTableSchema>
 export type AddSparklineOperation = z.infer<typeof addSparklineSchema>
 export type FindReplaceOperation = z.infer<typeof findReplaceSchema>
 export type CopyRangeOperation = z.infer<typeof copyRangeSchema>
+export type MoveRangeOperation = z.infer<typeof moveRangeSchema>
 export type ConvertToValuesOperation = z.infer<typeof convertToValuesSchema>
 export type SortRangeOperation = z.infer<typeof sortRangeSchema>
 export type CellContentOperation = SetCellOperation | SetFormulaOperation | ClearCellOperation
@@ -1261,6 +1271,7 @@ export type PrimitiveOperation =
   | FormatRangeOperation
   | FillRangeOperation
   | CopyRangeOperation
+  | MoveRangeOperation
   | ConvertToValuesOperation
   | ClearRangeOperation
   | FindReplaceOperation
@@ -1327,6 +1338,7 @@ const CELL_CONTENT_OPS = new Set([
   'clear_range',
   'fill_range',
   'copy_range',
+  'move_range',
   'convert_to_values',
   'format_range',
   'sort_range',
@@ -1427,7 +1439,7 @@ function validateFillRange(operation: FillRangeOperation): void {
  * the paste anchor and extends to the source's size; a multi-cell target
  * must already match the source exactly.
  */
-export function copyTargetBounds(operation: CopyRangeOperation): {
+export function copyTargetBounds(operation: CopyRangeOperation | MoveRangeOperation): {
   startRow: number
   endRow: number
   startColumn: number
@@ -1527,6 +1539,25 @@ function validateCopyRange(operation: CopyRangeOperation): void {
       throw new Error(
         'A filtered copy_range does not know its height in advance — pass just the destination top-left cell as target.',
       )
+    }
+  }
+}
+
+/** Shared geometry; execution stays a relocation so formulas/references and undo stay together. */
+export function validateMoveRange(operation: MoveRangeOperation): void {
+  try {
+    validateCopyRange({ ...operation, op: 'copy_range' })
+  } catch (error) {
+    if (error instanceof Error)
+      throw new Error(
+        error.message.replaceAll('copy_range', 'move_range').replace('copy it', 'move it'),
+        { cause: error },
+      )
+    throw error
+  }
+  for (const bounds of [parseRange(operation.source), copyTargetBounds(operation)]) {
+    if (bounds.endRow >= MAX_GRID_ROWS || bounds.endColumn >= MAX_GRID_COLUMNS) {
+      throw new Error('move_range extends beyond the worksheet grid; stay within XFD1048576.')
     }
   }
 }
@@ -1701,6 +1732,9 @@ export function expandToPrimitiveOps(
   operations: readonly WorkbookOperation[],
   readCell?: ExpandCellReader,
 ): PrimitiveOperation[] {
+  if (operations.some((op) => op.op === 'move_range') && operations.length !== 1) {
+    throw new Error('move_range must be its own batch so the entire move has one undo step.')
+  }
   const convertBatchError = convertToValuesBatchError(operations)
   if (convertBatchError) throw new Error(convertBatchError)
   const expanded: PrimitiveOperation[] = []
@@ -1759,6 +1793,9 @@ export function expandToPrimitiveOps(
       }
     } else if (operation.op === 'fill_range') {
       validateFillRange(operation)
+      expanded.push(operation)
+    } else if (operation.op === 'move_range') {
+      validateMoveRange(operation)
       expanded.push(operation)
     } else if (operation.op === 'copy_range') {
       validateCopyRange(operation)

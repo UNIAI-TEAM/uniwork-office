@@ -16,8 +16,8 @@ use xlsx_sidecar::archive::{
     EntryContent, archive_manifest, read_entries_to_dir, save_archive, scan_entries_for_text,
 };
 use xlsx_sidecar::find::FindCellsRequest;
-use xlsx_sidecar::recalc::{RecalcCache, RecalcEdit, RecalcRead, recalc_cells};
-use xlsx_sidecar::{CellRange, SidecarError, WorkbookSessions};
+use xlsx_sidecar::recalc::{RecalcCache, RecalcEdit, RecalcRead, recalc_cells_reporting};
+use xlsx_sidecar::{CellRange, FilterRequest, RangeReadMode, SidecarError, WorkbookSessions};
 
 const PROTOCOL_VERSION: u8 = 1;
 
@@ -41,6 +41,9 @@ enum Command {
         #[serde(rename = "sheetId")]
         sheet_id: String,
         range: CellRange,
+        rows: Option<Vec<usize>>,
+        #[serde(default)]
+        mode: RangeReadMode,
     },
     Close {
         #[serde(rename = "sessionId")]
@@ -59,6 +62,7 @@ enum Command {
         sheet_id: String,
     },
     FindCells(FindCellsRequest),
+    FilterRows(FilterRequest),
     ReadRowOutline {
         #[serde(rename = "sessionId")]
         session_id: String,
@@ -101,8 +105,32 @@ enum Command {
     #[serde(rename_all = "camelCase")]
     RecalcCells {
         path: PathBuf,
+        #[serde(default)]
         edits: Vec<RecalcEdit>,
+        #[serde(default)]
         reads: Vec<RecalcRead>,
+        #[serde(default)]
+        report_stale: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    UpdateExternalLinks {
+        path: PathBuf,
+        #[serde(default)]
+        allowed_sources: std::collections::HashMap<PathBuf, PathBuf>,
+    },
+    #[serde(rename_all = "camelCase")]
+    ReadExternalLinks {
+        path: PathBuf,
+        #[serde(default)]
+        allowed_sources: std::collections::HashMap<PathBuf, PathBuf>,
+    },
+    #[serde(rename_all = "camelCase")]
+    ListExternalLinks {
+        path: PathBuf,
+    },
+    #[serde(rename_all = "camelCase")]
+    ReadExternalLinkUsage {
+        path: PathBuf,
     },
 }
 
@@ -217,13 +245,16 @@ impl RecalcWorker {
         path: &PathBuf,
         edits: &[RecalcEdit],
         reads: &[RecalcRead],
+        report_stale: bool,
     ) -> Response {
         let mut cache = self
             .cache
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         self.drain_purges(&mut cache);
-        let response = match recalc_cells(&mut cache, path, edits, reads).and_then(to_json_value) {
+        let response = match recalc_cells_reporting(&mut cache, path, edits, reads, report_stale)
+            .and_then(to_json_value)
+        {
             Ok(value) => Response::success(request_id, value),
             Err(error) => Response::from_error(request_id, error),
         };
@@ -243,6 +274,7 @@ impl RecalcWorker {
         path: PathBuf,
         edits: Vec<RecalcEdit>,
         reads: Vec<RecalcRead>,
+        report_stale: bool,
         output: &SharedOutput,
     ) -> Option<Response> {
         if self
@@ -265,7 +297,7 @@ impl RecalcWorker {
         #[cfg(target_os = "wasi")]
         {
             let reset = BusyReset(Arc::clone(&worker.busy));
-            let response = worker.run(request_id, &path, &edits, &reads);
+            let response = worker.run(request_id, &path, &edits, &reads, report_stale);
             drop(reset);
             let _ = write_response(output, &response);
             None
@@ -278,7 +310,7 @@ impl RecalcWorker {
                 .name("xlsx-recalc".into())
                 .spawn(move || {
                     let reset = BusyReset(Arc::clone(&worker.busy));
-                    let response = worker.run(request_id, &path, &edits, &reads);
+                    let response = worker.run(request_id, &path, &edits, &reads, report_stale);
                     // Clear busy before replying: a sequential caller issues its
                     // next recalc the moment the response lands, and hitting the
                     // still-set flag bounced it with recalc_busy.
@@ -660,9 +692,9 @@ fn handle_request(
         Command::ReadRange {
             session_id,
             sheet_id,
-            range,
+            range, rows, mode,
         } => sessions
-            .read_range(&session_id, &sheet_id, &range)
+            .read_range_with_mode(&session_id, &sheet_id, &range, mode, rows.as_deref())
             .and_then(to_json_value),
         Command::Close { session_id } => {
             // A resident recalc model can dwarf the session itself (an
@@ -686,6 +718,9 @@ fn handle_request(
             sheet_id,
         } => sessions
             .read_formula_cells(&session_id, &sheet_id)
+            .and_then(to_json_value),
+        Command::FilterRows(request) => sessions
+            .filter_rows(request, &in_flight.flag())
             .and_then(to_json_value),
         Command::FindCells(request) => sessions
             .find_cells(&request, &in_flight.flag())
@@ -747,8 +782,36 @@ fn handle_request(
             )
             .and_then(to_json_value)
         }
-        Command::RecalcCells { path, edits, reads } => {
-            return recalc.dispatch(request_id, path, edits, reads, output);
+        Command::UpdateExternalLinks {
+            path,
+            allowed_sources,
+        } => xlsx_sidecar::external_links::update_external_link_values_approved(
+            &path,
+            &allowed_sources,
+        )
+        .and_then(to_json_value),
+        Command::ReadExternalLinks {
+            path,
+            allowed_sources,
+        } => xlsx_sidecar::external_links::read_external_link_statuses_approved(
+            &path,
+            &allowed_sources,
+        )
+        .and_then(to_json_value),
+        Command::ListExternalLinks { path } => {
+            xlsx_sidecar::external_links::list_external_link_statuses(&path).and_then(to_json_value)
+        }
+        Command::ReadExternalLinkUsage { path } => {
+            xlsx_sidecar::external_links::read_external_link_usage(&path)
+                .and_then(|links| to_json_value(serde_json::json!({ "links": links })))
+        }
+        Command::RecalcCells {
+            path,
+            edits,
+            reads,
+            report_stale,
+        } => {
+            return recalc.dispatch(request_id, path, edits, reads, report_stale, output);
         }
     };
     Some(match result {
@@ -839,7 +902,7 @@ mod tests {
         let in_flight = InFlightRequest::new();
         let output: SharedOutput = Arc::new(Mutex::new(BufWriter::new(io::stdout())));
 
-        let first = expect_ok(recalc.run("r".into(), &source, &[], &recalc_reads()));
+        let first = expect_ok(recalc.run("r".into(), &source, &[], &recalc_reads(), false));
         assert_eq!(first["cached"], serde_json::json!(false));
 
         let save = serde_json::json!({
@@ -864,7 +927,7 @@ mod tests {
             .unwrap(),
         );
 
-        let second = expect_ok(recalc.run("r2".into(), &source, &[], &recalc_reads()));
+        let second = expect_ok(recalc.run("r2".into(), &source, &[], &recalc_reads(), false));
         assert_eq!(second["cached"], serde_json::json!(true));
     }
 
@@ -1012,9 +1075,9 @@ mod tests {
         write_workbook(&source);
         let recalc = RecalcWorker::new();
 
-        expect_ok(recalc.run("r".into(), &source, &[], &recalc_reads()));
+        expect_ok(recalc.run("r".into(), &source, &[], &recalc_reads(), false));
         recalc.queue_purge(&source);
-        let second = expect_ok(recalc.run("r2".into(), &source, &[], &recalc_reads()));
+        let second = expect_ok(recalc.run("r2".into(), &source, &[], &recalc_reads(), false));
         assert_eq!(second["cached"], serde_json::json!(false));
     }
 
@@ -1027,10 +1090,10 @@ mod tests {
         write_workbook(&source);
         let recalc = RecalcWorker::new();
 
-        expect_ok(recalc.run("r".into(), &source, &[], &recalc_reads()));
+        expect_ok(recalc.run("r".into(), &source, &[], &recalc_reads(), false));
         recalc.purge_now_or_queue(&source);
         assert!(recalc.pending_purges.lock().unwrap().is_empty());
-        let second = expect_ok(recalc.run("r2".into(), &source, &[], &recalc_reads()));
+        let second = expect_ok(recalc.run("r2".into(), &source, &[], &recalc_reads(), false));
         assert_eq!(second["cached"], serde_json::json!(false));
     }
 
@@ -1061,7 +1124,14 @@ mod tests {
 
         recalc.busy.store(true, Ordering::Release);
         let response = recalc
-            .dispatch("r".into(), source, Vec::new(), recalc_reads(), &output)
+            .dispatch(
+                "r".into(),
+                source,
+                Vec::new(),
+                recalc_reads(),
+                false,
+                &output,
+            )
             .unwrap();
         assert!(!response.ok);
         assert_eq!(response.error.unwrap().code, "recalc_busy");

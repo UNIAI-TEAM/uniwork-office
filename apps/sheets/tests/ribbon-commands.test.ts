@@ -1,12 +1,99 @@
 import { describe, expect, it } from 'vitest'
 
-import { HorizontalAlign } from '@univerjs/core'
+import { CellValueType, EDITOR_ACTIVATED, HorizontalAlign, covertCellValue } from '@univerjs/core'
 
 import {
   handleRibbonCommand,
   parseStyleCommand,
   type RibbonCommandContext,
 } from '../src/renderer/ribbon-actions'
+
+describe('redo-or-repeat', () => {
+  it('redoes before considering repeat and keeps plain redo independent of the repeat stack', () => {
+    for (const hasRedo of [true, false]) {
+      const calls: string[] = []
+      const runtime = {
+        univer: {
+          __getInjector: () => ({
+            get: () => ({ pitchTopRedoElement: () => (hasRedo ? {} : null) }),
+          }),
+        },
+        univerAPI: {
+          redo: () => {
+            calls.push('redo')
+          },
+          executeCommand: (id: string) => {
+            calls.push(id)
+          },
+        },
+      }
+      const ctx = { univerRef: { current: runtime } } as unknown as RibbonCommandContext
+      handleRibbonCommand(ctx, 'redo-or-repeat')
+      expect(calls).toEqual([hasRedo ? 'redo' : 'sheet.command.repeat-last-action'])
+      calls.length = 0
+      handleRibbonCommand(ctx, 'redo')
+      expect(calls).toEqual(['redo'])
+    }
+  })
+})
+
+describe('copy-above uses the active cell and guarded facade writes', () => {
+  it('copies formulas verbatim and preserves literal cached values', () => {
+    const literal = (v: string | number | boolean, t: CellValueType) => ({
+      v,
+      t,
+      f: null,
+      si: null,
+      p: null,
+    })
+    for (const [source, command, expected] of [
+      [{ f: '=SUM(A1:B2)', v: 3 }, 'copy-above:formula', { f: '=SUM(A1:B2)' }],
+      [{ f: '=1-1', v: 0 }, 'copy-above:value', literal(0, CellValueType.NUMBER)],
+      [{ v: false }, 'copy-above:value', literal(false, CellValueType.BOOLEAN)],
+      [
+        { v: '=Status', t: CellValueType.STRING },
+        'copy-above:value',
+        literal('=Status', CellValueType.STRING),
+      ],
+      [{ v: '00123' }, 'copy-above:formula', literal('00123', CellValueType.STRING)],
+      [{ v: '' }, 'copy-above:value', literal('', CellValueType.STRING)],
+    ] as const) {
+      const writes: unknown[] = []
+      const sheet = {
+        getSelection: () => ({ getCurrentCell: () => ({ actualRow: 3, actualColumn: 2 }) }),
+        getRange: (row: number, column: number) => {
+          expect(column).toBe(2)
+          return {
+            getCellData: () => {
+              expect(row).toBe(2)
+              return source
+            },
+            setValue: (value: unknown) => {
+              expect(row).toBe(3)
+              writes.push(covertCellValue(value as Parameters<typeof covertCellValue>[0]))
+            },
+          }
+        },
+      }
+      const range = { getRow: () => 0, getColumn: () => 0, getCellStyleData: () => ({}) }
+      const ctx = {
+        univerRef: {
+          current: {
+            univerAPI: {
+              getActiveWorkbook: () => ({
+                getActiveSheet: () => sheet,
+                getActiveRange: () => range,
+              }),
+            },
+          },
+        },
+        setMessage: () => {},
+      } as unknown as RibbonCommandContext
+      handleRibbonCommand(ctx, command)
+      expect(writes).toEqual([expected])
+    }
+  })
+})
 
 describe('parseStyleCommand', () => {
   it('splits plain name:argument commands', () => {
@@ -179,5 +266,94 @@ describe('use-in-formula cell guard', () => {
     const { ctx, writes } = makeUseInFormulaHarness({})
     handleRibbonCommand(ctx, 'use-in-formula:Revenue')
     expect(writes).toEqual([{ f: '=Revenue' }])
+  })
+})
+
+describe('in-cell editor inline formatting', () => {
+  function makeEditorHarness(editing: boolean) {
+    const cellWrites: Record<string, unknown[]> = {
+      fontColor: [],
+      fontWeight: [],
+      fontFamily: [],
+      fontSize: [],
+    }
+    const inlineCommands: Array<{ id: string; params: unknown }> = []
+    const range = {
+      getCellStyleData: () => ({}),
+      getFontSize: () => 11,
+      setFontColor: (value: unknown) => cellWrites.fontColor!.push(value),
+      setFontWeight: (value: unknown) => cellWrites.fontWeight!.push(value),
+      setFontFamily: (value: unknown) => cellWrites.fontFamily!.push(value),
+      setFontSize: (value: unknown) => cellWrites.fontSize!.push(value),
+    }
+    const workbook = {
+      getActiveSheet: () => undefined,
+      getActiveRange: () => range,
+    }
+    const contextService = {
+      getContextValue: (key: string) => editing && key === EDITOR_ACTIVATED,
+    }
+    const runtime = {
+      univerAPI: {
+        getActiveWorkbook: () => workbook,
+        executeCommand: (id: string, params?: unknown) => {
+          inlineCommands.push({ id, params })
+          return Promise.resolve(true)
+        },
+      },
+      univer: { __getInjector: () => ({ get: () => contextService }) },
+    }
+    const ctx = {
+      univerRef: { current: runtime },
+      setMessage: () => {},
+    } as unknown as RibbonCommandContext
+    return { ctx, cellWrites, inlineCommands }
+  }
+
+  it('font color goes to the run-level inline command while editing', () => {
+    const { ctx, cellWrites, inlineCommands } = makeEditorHarness(true)
+    handleRibbonCommand(ctx, 'font-color:#C00000')
+    expect(cellWrites.fontColor).toHaveLength(0)
+    expect(inlineCommands).toEqual([
+      { id: 'doc.command.set-inline-format-text-color', params: { value: '#C00000' } },
+    ])
+  })
+
+  it('font color "auto" clears the run color while editing', () => {
+    const { ctx, inlineCommands } = makeEditorHarness(true)
+    handleRibbonCommand(ctx, 'font-color:auto')
+    expect(inlineCommands).toEqual([
+      { id: 'doc.command.set-inline-format-text-color', params: { value: null } },
+    ])
+  })
+
+  it('font color still styles the whole cell when not editing', () => {
+    const { ctx, cellWrites, inlineCommands } = makeEditorHarness(false)
+    handleRibbonCommand(ctx, 'font-color:#C00000')
+    expect(inlineCommands).toHaveLength(0)
+    expect(cellWrites.fontColor).toEqual(['#C00000'])
+  })
+
+  it('bold toggle routes inline while editing, absolute :on stays cell-wide', () => {
+    const { ctx, cellWrites, inlineCommands } = makeEditorHarness(true)
+    handleRibbonCommand(ctx, 'bold')
+    expect(inlineCommands).toEqual([
+      { id: 'doc.command.set-inline-format-bold', params: undefined },
+    ])
+    expect(cellWrites.fontWeight).toHaveLength(0)
+    handleRibbonCommand(ctx, 'bold:on')
+    expect(cellWrites.fontWeight).toEqual(['bold'])
+  })
+
+  it('font family and size route inline with their values while editing', () => {
+    const { ctx, cellWrites, inlineCommands } = makeEditorHarness(true)
+    handleRibbonCommand(ctx, 'font-family:Arial')
+    handleRibbonCommand(ctx, 'font-size:14')
+    expect(inlineCommands).toEqual([
+      { id: 'doc.command.set-inline-format-font-family', params: { value: 'Arial' } },
+      { id: 'doc.command.set-inline-format-fontsize', params: { value: 14 } },
+    ])
+    expect(cellWrites.fontFamily).toHaveLength(0)
+    expect(cellWrites.fontSize).toHaveLength(0)
   })
 })

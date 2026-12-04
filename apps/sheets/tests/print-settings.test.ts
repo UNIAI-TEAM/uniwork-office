@@ -1,3 +1,4 @@
+import { BorderStyleTypes } from '@univerjs/core'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -316,9 +317,21 @@ describe('resolveEffectivePageSetup', () => {
     const setup = resolveEffectivePageSetup({}, null, { printArea: "'S'!$B$4:$A$1" })
     expect(setup.printAreas).toEqual(['A1:B4'])
     const payload = buildSheetPrintPayload(fakeWorksheet(), setup, 'Book.pdf', 'S1')
-    expect(payload.html).toContain('<table>')
+    expect(payload.html).toContain('<table ')
     expect(payload.html).toContain('A1')
     expect(payload.html).toContain('B3')
+  })
+
+  it('gives each page table the colgroup-sum width (fixed layout needs a non-auto width)', () => {
+    const worksheet: PrintWorksheet = {
+      ...fakeWorksheet(),
+      getLastColumn: () => 2,
+      // 20px / 5px / 60px, like a narrow coloured column between text columns
+      getColumnWidth: (column: number) => [20, 5, 60][column] ?? 100,
+    }
+    const payload = buildSheetPrintPayload(worksheet, payloadSetup({}), 'Book.pdf', 'S1')
+    // 0.75pt per px: 15 + 3.75 + 45
+    expect(payload.html).toContain('<table style="width:63.75pt">')
   })
 
   it('drops title rows stretched past the cap by inserts between them', () => {
@@ -328,7 +341,7 @@ describe('resolveEffectivePageSetup', () => {
     expect(setup.printTitles).toBeNull()
     // the export payload still builds instead of throwing on the span
     const payload = buildSheetPrintPayload(fakeWorksheet(), setup, 'Book.pdf', 'S1')
-    expect(payload.html).toContain('<table>')
+    expect(payload.html).toContain('<table ')
   })
 })
 
@@ -566,6 +579,7 @@ describe('layoutSheetPrint', () => {
   })
 
   it('gives every shared edge one owner when gridlines and custom borders meet', () => {
+    const none = { s: BorderStyleTypes.NONE, cl: { rgb: '#123456' } }
     const worksheet: PrintWorksheet = {
       ...fakeWorksheet(),
       getRange: ((row: number, column: number, numRows?: number, numColumns?: number) => ({
@@ -574,8 +588,13 @@ describe('layoutSheetPrint', () => {
             .slice(row, row + (numRows ?? 1))
             .map((cells) => cells.slice(column, column + (numColumns ?? 1))),
         getValues: () => [],
-        getCellStyleData: () =>
-          row === 1 && column === 0 ? { bd: { t: { s: 1, cl: { rgb: '#ff0000' } } } } : null,
+        getCellStyleData: () => {
+          if (row === 0 && column === 0) return { bd: { b: none } }
+          if (row === 0 && column === 1) return { bd: { l: none, r: none } }
+          if (row === 1 && column === 0)
+            return { bd: { t: { s: BorderStyleTypes.THIN, cl: { rgb: '#ff0000' } } } }
+          return null
+        },
       })) as PrintWorksheet['getRange'],
     }
     const html = assemblePrintHtml([
@@ -590,6 +609,12 @@ describe('layoutSheetPrint', () => {
     // A2 paints its red top and the shared bottom/right gridlines
     expect(cells[2]).toContain('inset 0 0.75pt 0 #ff0000')
     expect(cells[2]).toContain('inset 0 -0.75pt 0 #c0c0c0')
+    // NONE blocks inherited formatting. It neither paints ink nor claims a neighbour's edge.
+    expect(html).not.toContain('#123456')
+    expect(cells[1]).toContain('inset -0.75pt 0 0 #c0c0c0')
+    const noGrid = assemblePrintHtml([layout(worksheet, payloadSetup({ printGridlines: false }))])
+    expect(noGrid.html).not.toContain('#123456')
+    expect(noGrid.html).toContain('inset 0 0.75pt 0 #ff0000')
     // the heading strip owns the outer frame: top on the letter row, left on the number column
     expect(html).toContain('<th class="hd hd-top hd-left"></th>')
     expect(html).toContain('<th class="hd hd-top">A</th>')
@@ -814,7 +839,7 @@ describe('layoutSheetPrint', () => {
       getColumnWidth: () => Infinity,
     }
     const payload = buildSheetPrintPayload(hostile, payloadSetup({}), 'Book.pdf', 'S1')
-    expect(payload.html).toContain('<table>')
+    expect(payload.html).toContain('<table ')
     expect(payload.html).not.toContain('NaN')
     expect(payload.html).not.toContain('Infinity')
     expect(payload.margins).toEqual({ top: 0, bottom: 0, left: 0, right: 0 })

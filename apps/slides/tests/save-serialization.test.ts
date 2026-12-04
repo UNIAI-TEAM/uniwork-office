@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 // only the save-serialization queue.
 vi.mock('../src/renderer/export-render', () => ({ renderSlidesToPngBase64: vi.fn() }))
 vi.mock('../src/renderer/components/toast-bus', () => ({ showToast: vi.fn() }))
-vi.mock('../src/renderer/i18n/locale', () => ({ t: (k: string) => k }))
+vi.mock('../src/renderer/i18n/locale', () => ({
+  t: (key: string, params?: { error?: string }) =>
+    params?.error ? key + ': ' + params.error : key,
+}))
 
 import { showToast } from '../src/renderer/components/toast-bus'
 import { adoptSavedSlides, save, saveAs } from '../src/renderer/file-actions'
@@ -122,7 +125,8 @@ describe('slides save serialization', () => {
     let calls = 0
     const mockSave = vi.fn(async () => {
       calls += 1
-      if (calls === 1) return { ok: false, error: 'disk full' }
+      if (calls === 1)
+        return { ok: false, error: "ENOSPC: no space left on device, write '/tmp/deck.pptx'" }
       return { ok: true }
     })
     vi.stubGlobal('window', { slidesApi: { save: mockSave } })
@@ -133,6 +137,7 @@ describe('slides save serialization', () => {
 
     expect(r1).toBe(false)
     expect(r2).toBe(true)
+    expect(showToast).toHaveBeenCalledWith('appStatusSaveFailed: ENOSPC', 'error')
     expect(mockSave).toHaveBeenCalledTimes(2)
 
     vi.unstubAllGlobals()

@@ -5,6 +5,8 @@ to scripts and AI agents without opening a window: the packaged app runs the
 bundled CLI on its own Node runtime (`ELECTRON_RUN_AS_NODE`), so nothing extra
 has to be installed.
 
+The public launcher is `uniwork-office-cli`. Legacy Office conversions (`.doc/.dot → .docx`, `.xls → .xlsx`, `.ppt → .pptx`) use the same isolated LibreOffice runner as the desktop app. A missing converter returns `app_unavailable` (exit 4); these CLI routes do not fall back to the built-in importers.
+
 ```
 genoffice info report.docx
 genoffice convert scan.pdf --to docx
@@ -31,15 +33,21 @@ genoffice sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] --jso
 genoffice sheet apply book.xlsx --cells cells.json    # [{cell:"B2", value|formula, style?, sheet?}]
 genoffice sheet apply book.xlsx --ops ops.json [--dry-run]   # workbook DSL: cells, formats, charts, tables, filters, conditional formats, validation, links, notes, panes, page setup, sheets (`genoffice guide sheets`)
 genoffice sheet check book.xlsx --json                # formula errors, missing-sheet references, broken defined names, chart ranges off the data, ### columns (suggest: set_col_width), placeholder text, existing rules; exit 0
+genoffice sheet links book.xlsx                       # external [n] links: stored path, resolved path, reachable, source sheets
+genoffice sheet links book.xlsx --update              # re-read reachable sources and write the computed values as the formulas' cached <v> (formulas untouched; unreachable links keep their cache)
+genoffice sheet links book.xlsx --break 1,2           # break links: formulas become their cached values, the links' parts are removed and surviving links renumber
 genoffice create --type docx --from report.md --out report.docx      # or --from fragment.html (restricted HTML)
 genoffice convert notes.md --to docx|html
 genoffice convert report.docx --to html               # the Word editor's standalone-HTML export
 genoffice convert page.html --to docx                 # html2docx, same as the HTML app's Export as Word
 genoffice convert report.docx --to md                 # GFM via the markdown editor's serializer
-genoffice convert book.xlsx --to csv [--sheet Data]   # one sheet, cell text as displayed, UTF-8 BOM, CRLF
+genoffice convert letter.doc --to docx                # Word 97–2003 .doc or .dot to a separate DOCX file
+genoffice convert book.xlsx --to csv [--sheet Data] [--neutralize-formulas]   # one sheet, cell text as displayed, UTF-8 BOM, CRLF
 genoffice capabilities --json                        # whether the UniWork Office app is installed
+genoffice create --type docx --from brief.md --out brief.docx --no-generator-fields   # omit Application and AppVersion from the new file
 genoffice docs read report.docx [--range 0-9] [--html] [--full] [--comments] [--revisions] [--header-footer] [--properties] --json   # blocks (--full: whole text), comment threads, tracked changes, header/footer text, document properties
-genoffice docs apply report.docx --ops ops.json [--dry-run]           # apply_ops entries + insert_content / replace_blocks / insert_image / insert_chart / edit_chart / set_header_footer / reply_comment / resolve_comment / set_properties (document metadata) / wrap_content_control / unwrap_content_control
+genoffice docs apply report.docx --ops ops.json [--dry-run]           # apply_ops entries + insert_content / replace_blocks / insert_image / insert_chart / edit_chart / set_header_footer / reply_comment / resolve_comment / set_properties (typed document metadata) / wrap_content_control / unwrap_content_control (including nested block controls) / remove_parts (package metadata)
+# docs read reports inline controls separately; remove_parts refuses structural parts and bound custom XML unless explicitly unbound.
 genoffice docs check report.docx --json                               # fields without results, broken bookmark references, stale TOC, missing images, empty charts/headings, heading level skips, placeholder text, pending revisions, open comments; exit 0
 genoffice docs compare original.docx revised.docx --out redline.docx [--author name] [--date iso] [--granularity word|char] [--ignore formatting,case,whitespace]   # redline: the revised document with the differences marked as tracked insertions and deletions; --json reports the counts
 genoffice merge invoice-template.docx --data values.json --out invoice.docx [--force] [--strict]   # fill {{key}} placeholders in a docx/pptx/xlsx template; reports used, unused and unresolved keys (or --data '{"name":"Ada"}')
@@ -163,6 +171,7 @@ URLs the server hands out use the forwarded host and scheme; by default the
 
 `genoffice mcp --http <port> [--host <addr>] [--token <secret>]` serves the
 same tools over Streamable HTTP for clients on other machines (`src/mcp/http.ts`).
+A non-loopback listener requires a bearer token. Without one, the server only starts on loopback.
 Files travel with the calls: `PUT /files/<name>` uploads one and returns a URL,
 every path parameter also takes an http(s) URL (fetched into the session's
 scratch directory, `src/mcp/files.ts`), and a tool that writes a file returns

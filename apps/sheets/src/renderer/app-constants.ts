@@ -58,22 +58,22 @@ export const SET_RIGHT_TO_LEFT_MUTATION = 'sheet.mutation.set-worksheet-right-to
 export const SET_ZOOM_OPERATION = 'sheet.operation.set-zoom-ratio'
 export const SET_ZOOM_COMMAND = 'sheet.command.set-zoom-ratio'
 export const OPEN_FILTER_PANEL_OPERATION = 'sheet.operation.open-filter-panel'
-/// Full-preload offer cap, in stored cells (see load-budget.ts): loading
+/// Full-preload offer cap, in value/formula cells (see load-budget.ts): loading
 /// every cell into the Univer model costs renderer memory. Measured on a
 /// synthetic value-mode book (10 columns, numbers / shared strings / styled
 /// cells): 1M stored cells load in ~4.5 s and settle near 280 MB of JS heap
 /// (800 MB renderer RSS). Above this the filter dialog explains instead of
 /// offering.
 export const FULL_LOAD_MAX_CELLS = 1_000_000
-/// Bounding-box ceiling for the same offer: block installs write a dense
-/// matrix over the box, so a sparse sheet's empty area still costs about
-/// 55 B of heap per cell (249k stored cells in a 20M box: 11 s, 1.1 GB JS
-/// heap; a 280M box ran out of memory).
+/// Stored styles count toward memory too, but are cheaper than value/formula cells.
+export const FULL_LOAD_MAX_STORED_CELLS = 2_000_000
+/// Value bounding-box ceiling; preload installs only the occupied portion of
+/// each bounded block, including styles, links, merges and table/pivot banding.
 export const FULL_LOAD_MAX_GRID_CELLS = 10_000_000
 /// Largest range a sort / move snapshot journals cell by cell; the gate
 /// refuses bigger ones up front instead of letting the save drop them.
 export const REORDER_JOURNAL_MAX_CELLS = 200_000
-// Undoing a numfmt set emits the remove mutation; only the ribbon echo cares.
+// General and undoing a numfmt set emit this mutation; journal and ribbon follow it.
 export const REMOVE_NUMFMT_MUTATION = 'sheet.mutation.remove.numfmt'
 // Row/column inserts/removals and merges are journaled and replayed at save
 // time. Streamed viewports keep working after a shift: read requests and

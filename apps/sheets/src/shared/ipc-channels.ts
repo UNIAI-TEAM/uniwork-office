@@ -1,3 +1,5 @@
+import type { WorkbookSaveRequest } from './desktop-api'
+
 /// Hard cap on journaled cell edits (and recalculated formula cached
 /// values) carried inline in one save request. Bulk actions — pasting,
 /// sorting, or moving a large range — journal every affected cell, so this
@@ -54,6 +56,7 @@ export const IPC_CHANNELS = {
   /** Open explicit paths (chat attachments) as merge-source sessions — no dialog */
   openWorkbooksForMerge: 'workbook:open-for-merge',
   readWorkbookRange: 'workbook:read-range',
+  filterWorkbookRows: 'workbook:filter-rows',
   readWorkbookFormulas: 'workbook:read-formulas',
   /** Sidecar-side Find over the file's chunk index (streamed workbooks) */
   findWorkbookCells: 'workbook:find-cells',
@@ -71,12 +74,30 @@ export const IPC_CHANNELS = {
   cancelImport: 'workbook:cancel-import',
   readWorkbookRowOutline: 'workbook:read-row-outline',
   recalcWorkbook: 'workbook:recalc',
+  listExternalLinks: 'workbook:list-external-links',
+  updateExternalLinks: 'workbook:update-external-links',
+  readExternalLinkUsage: 'workbook:read-external-link-usage',
+  selectExternalLinkSource: 'workbook:select-external-link-source',
+  /// Cross-workbook range picking (genoffice#2109): the tab editing a formula
+  /// arms a pick, the user clicks a range in another workbook's tab, main
+  /// relays the selection back and re-activates the editing tab.
+  listWorkbookTabs: 'workbook:list-tabs',
+  armWorkbookPick: 'workbook:pick-arm',
+  sendWorkbookPickSelection: 'workbook:pick-select',
+  cancelWorkbookPick: 'workbook:pick-cancel',
+  workbookPickArmed: 'workbook:pick-armed',
+  workbookPickSelected: 'workbook:pick-selected',
+  workbookPickCancelled: 'workbook:pick-cancelled',
+  revealLinkSource: 'shell:reveal-link-source',
   readWorkbookMedia: 'workbook:read-media',
   readPivotDefinition: 'workbook:read-pivot-definition',
   /** Slicer/timeline controls the file carries (xl/slicers, xl/timelines) */
   readSlicerState: 'workbook:read-slicer-state',
   /** The cells the reader withheld from the model (xl/gxRedactions.json) */
   readWorkbookRedactions: 'workbook:read-redactions',
+  /** Data › Queries & Connections: the workbook's connections, read-only (xl/connections.xml) */
+  refreshWorkbookConnection: 'sheets:refresh-workbook-connection',
+  readWorkbookQueries: 'workbook:read-queries',
   readLocalImage: 'shell:read-local-image',
   closeWorkbook: 'workbook:close',
   saveWorkbook: 'workbook:save',
@@ -132,4 +153,47 @@ export const IPC_CHANNELS = {
   filesAddPastedImage: 'sheets:files-add-pasted-image',
   filesRead: 'sheets:files-read',
   filesReadImage: 'sheets:files-read-image',
+  /** Windows clipboard helper: append the copied range's EMF rendering */
+  appendCopyEmf: 'sheets:append-copy-emf',
+  copyEmfAvailable: 'sheets:copy-emf-available',
 } as const
+
+/** Shared by both IPC guards, including saves that only refresh formula caches. */
+export function hasWorkbookSaveChanges(request: WorkbookSaveRequest): boolean {
+  return (
+    request.mode === 'save-as' ||
+    request.restoreWriteBack === true ||
+    request.forceWrite === true ||
+    request.editsTransferId !== undefined ||
+    (request.formulaValues?.length ?? 0) > 0 ||
+    request.edits.length > 0 ||
+    (request.bulkConstantFills?.length ?? 0) > 0 ||
+    request.structuralOps.length > 0 ||
+    request.chartEdits.length > 0 ||
+    request.visualEdits.length > 0 ||
+    request.sheetOps.length > 0 ||
+    request.filterStates.length > 0 ||
+    request.hyperlinkEdits.length > 0 ||
+    request.cfStates.length > 0 ||
+    request.dvStates.length > 0 ||
+    request.pageSetupStates.length > 0 ||
+    request.noteStates.length > 0 ||
+    request.pivotCacheRefreshPaths.length > 0 ||
+    request.pivotRefreshUpdates.length > 0 ||
+    request.sheetProtections.length > 0 ||
+    request.definedNamesState !== null ||
+    request.themeState !== null ||
+    request.workbookProtectionState !== null ||
+    request.protectedRangeStates.length > 0 ||
+    request.visualAdditions.length > 0 ||
+    (request.cellImageAdditions?.length ?? 0) > 0 ||
+    request.tableAdditions.length > 0 ||
+    (request.tableEdits?.length ?? 0) > 0 ||
+    request.pivotAdditions.length > 0 ||
+    (request.sparklineAdditions?.length ?? 0) > 0 ||
+    request.slicerState != null ||
+    (request.redactionStates?.length ?? 0) > 0 ||
+    (request.externalLinkOps?.broken.length ?? 0) > 0 ||
+    (request.externalLinkOps?.retargets.length ?? 0) > 0
+  )
+}

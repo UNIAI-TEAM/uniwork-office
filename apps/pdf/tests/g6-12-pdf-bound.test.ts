@@ -38,6 +38,8 @@ describe('create_document on a UniWork-bound PDF', () => {
     expect(names).not.toContain('create_document')
     expect(names).toContain('markup_text')
     expect(names).toContain('generate_image')
+    expect(names).toContain('insert_blank_page')
+    expect(names).not.toContain('extract_pages')
   })
 
   it('tells the model why the tool is missing, only while bound', () => {

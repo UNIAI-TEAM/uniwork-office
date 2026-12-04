@@ -151,6 +151,7 @@ export const he = {
   aiPartialBody: 'התקבלו {blocks} בלוקים לפני שהכתיבה נעצרה. לשמור את החלק הזה או להשליך?',
   aiPartialAdopt: 'לשמור',
   aiPartialDiscard: 'להשליך',
+  aiSumProtectedBlocked: 'לא הוחל: המסמך מוגן מחוץ לאזורים הניתנים לעריכה',
   aiSumInsertedBlocks: 'הוספו {count} בלוקים',
   aiSumCreateDocument: 'יצירת מסמך חדש',
   aiSumCreatedDocument: '{name} נוצר',
@@ -215,6 +216,9 @@ export const he = {
   aiMindMapReset: 'איפוס תצוגה',
   aiMindMapExpand: 'הרחב ענף',
   aiMindMapCollapse: 'כווץ ענף',
+  aiMindMapToggleLayout: 'החלף פריסה',
+  aiMindMapLayoutTopDown: 'החלף לפריסה מלמעלה למטה',
+  aiMindMapLayoutLeftRight: 'החלף לפריסה משמאל לימין',
   aiMindMapExportSvg: 'ייצוא SVG',
   aiMindMapInsert: 'הוספה למסמך',
 } satisfies Record<keyof typeof zh, string>

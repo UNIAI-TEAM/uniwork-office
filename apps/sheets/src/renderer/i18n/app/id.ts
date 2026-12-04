@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const id = {
+  appRefreshQuery: 'Segarkan kueri',
+  appQueryRefreshing: 'Memuat ulang {name}…',
+  appQueryRefreshed: '{name} dimuat ulang ({rows} baris)',
+  appQueryRefreshedClipped:
+    '{name} dimuat ulang ({rows} baris). Di luar rentang: {droppedRows} baris dan {droppedColumns} kolom.',
+  appQueryRefreshFailed: 'Gagal memuat ulang {name}',
+  appQueriesConnections: 'Kueri & Koneksi',
+  appQueriesConnectionsTitle: 'Tampilkan kueri dan koneksi data buku kerja',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Sembunyikan pilihan dari AI',
   redactDialogDesc:
@@ -303,6 +311,9 @@ export const id = {
   appSavedTwoPhase: 'Disimpan.',
   appSaveSecondFailed:
     'Struktur sudah tersimpan, tetapi fase kedua (PivotTable/tabel/nama yang ditentukan) gagal: {reason}',
+  appLargeFilterApplying: 'Menerapkan filter pada file…',
+  appLargeFilterSelectValues:
+    'Hapus semua pilihan, lalu centang nilai yang ingin dipertahankan. Pencarian mencakup seluruh kolom.',
   appReadyInitial: 'Siap untuk perintah AI lokal yang deterministik.',
   appAiThinking: 'AI sedang berpikir…',
   appAiDone: 'AI selesai',
@@ -333,6 +344,9 @@ export const id = {
     'Buku kerja ini terlalu besar untuk dimuat sepenuhnya ke memori; pengurutan dan filter tidak tersedia untuk file ini.',
   appSortValueModeFormulas:
     'Rentang ini berisi rumus yang tidak dihitung langsung di buku kerja besar ini — mengurutkan atau memindahkannya akan menyimpannya sebagai nilai biasa. Pilih rentang tanpa rumus.',
+  appDropdownSearch: 'Cari kolom…',
+  appNumfmtRangeTooLarge:
+    'Rentang ini terlalu besar untuk menyimpan format sekaligus. Pilih lebih sedikit sel.',
   appSortRangeTooLarge:
     'Rentang ini terlalu besar untuk diurutkan atau dipindahkan sekaligus — pilih lebih sedikit sel.',
   appDialogCancel: 'Batal',
@@ -386,6 +400,9 @@ export const id = {
   appTableTooWide: 'Tabel paling banyak mencakup 1.000 kolom.',
   appTableNameUsed: 'Nama tabel "{name}" sudah dipakai pada sesi ini.',
   appTableNameInFile: 'Nama tabel "{name}" sudah digunakan oleh tabel di dalam file.',
+  appTableOverlapsFile: 'Rentang tumpang tindih dengan tabel "{name}" di file.',
+  appTableAlreadyInTable:
+    'Pilihan sudah berada di tabel "{name}" — ubah gayanya dari Desain Tabel.',
   appTableOverlapsSession:
     'Rentang tumpang-tindih dengan tabel "{name}" yang dibuat pada sesi ini.',
   appTablesNeedFile: 'Buka file XLSX dahulu — tabel ditulis ke file.',
@@ -744,7 +761,6 @@ export const id = {
   appLinkPlaceholder: 'mis. https://example.com atau Sheet1!A1',
   appRemoveLink: 'Hapus Tautan',
   appNotAvailableYet: 'Belum tersedia',
-  appComingSoon: 'Segera hadir',
   appGroupChartLayouts: 'Tata letak bagan',
   appAddChartElement: 'Tambahkan Elemen Bagan',
   appAddChartElementTitle: 'Judul, label data, legenda',
@@ -1161,6 +1177,20 @@ export const id = {
   appWatchCell: 'Sel',
   appWatchValue: 'Nilai',
   appWatchFormula: 'Rumus',
+  appLinksPanel: 'Tautan eksternal',
+  appLinksPanelDetail: 'Menampilkan, memperbarui, dan memutus tautan ke buku kerja lain',
+  appLinksUpdate: 'Perbarui nilai',
+  appLinksNone: 'Buku kerja ini tidak memiliki tautan ke buku kerja lain.',
+  appLinksUnsaved: 'Simpan buku kerja ini sebelum menampilkan tautan eksternalnya.',
+  appLinksSource: 'Sumber',
+  appLinksStatus: 'Status',
+  appLinksSheets: 'Lembar',
+  appLinksLocate: 'Tampilkan lokasi file sumber',
+  appLinksReachable: 'Tersedia',
+  appLinksBroken: 'Tidak tersedia',
+  appLinksBreak: 'Putuskan Tautan',
+  appLinksBreakConfirm: 'Konfirmasi pemutusan',
+  appLinksChangeSource: 'Ubah Sumber',
   appGroupCalculation: 'Penghitungan',
   appCalculationOptions: 'Opsi Penghitungan',
   appCalculationOptionsTitle: 'Hitung ulang otomatis atau manual',

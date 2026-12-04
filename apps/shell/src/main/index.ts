@@ -1,4 +1,5 @@
 import './stdio-guard'
+import { openNativeNote } from './uninote/window'
 import { execSync } from 'node:child_process'
 import {
   cpSync,
@@ -14,7 +15,7 @@ import {
 } from 'node:fs'
 import { readFile as readFileAsync } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import {
   BrowserWindow,
   Menu,
@@ -63,8 +64,16 @@ import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
 import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
 import {
+  EXCLUDED_FOLDERS_KEY,
+  isUnderExcludedFolder,
+  normalizeExcludedFolders,
+  readExcludedFolders,
   DEFAULT_SAVE_DIR_KEY,
   DROP_OPEN_CHANNEL,
+  USER_FILE_PATHS_SEEN_CHANNEL,
+  canReadAttachment,
+  rememberUserFiles,
+  seenFilePaths,
   appMenuLabels,
   appMenuTemplate,
   contextMenuLabels,
@@ -83,6 +92,7 @@ import {
   type HeadlessArgvParse,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
+  tileWindows,
   windowMenuTemplate,
   aboutMenuItem,
   checkUpdatesMenuItem,
@@ -91,6 +101,7 @@ import {
   settingsMenuItem,
   toggleDevToolsItem,
   installRendererProtocol,
+  uniquePathIn,
 } from '@genoffice/electron-utils'
 import {
   readAppSettings,
@@ -101,10 +112,12 @@ import {
 import { OPEN_DOCUMENTS_FILE, clearOpenDocuments, publishOpenDocuments } from './open-documents'
 import {
   LAST_SESSION_DOCUMENTS_KEY,
+  LAST_SESSION_ATTEMPTS_KEY,
   RESTORE_LAST_SESSION_KEY,
   createLastSessionFilterDeps,
   createSessionSnapshotRecorder,
-  launchPathsWithLastSession,
+  beginLastSessionRestore,
+  releaseLastSessionAfterLoad,
   openLaunchSequence,
   restoreLastSessionEnabled,
   type LastSessionFilterDeps,
@@ -130,6 +143,7 @@ import {
   routeAuthCallbackUrl,
   setUniworkAiFlagListener,
   startUniworkAccount,
+  trackUniworkActivity,
   startUniworkAiChat,
   startUniworkCloud,
   stopUniworkAccount,
@@ -202,6 +216,7 @@ import {
   exportDocsHeadless,
   setDocsExtraFileMenuItems,
   setDocsMenuGate,
+  notifyDocsDetachedCount,
   setDocsShellHooks,
   createAiDocument,
   projectFilePaths,
@@ -215,7 +230,6 @@ import {
   setSessionPathResolver,
   setUniworkAiHost,
   defaultSaveDir,
-  uniquePathIn,
   authorizeMcpDocWrite,
   recoveryCopyMtime as docsRecoveryCopyMtime,
 } from '../../../docs/src/main/docs-main'
@@ -255,6 +269,7 @@ import {
   authorizeMcpSheetWrite,
   sendSheetsMenuAction,
   sheetsFileRenamed,
+  setSheetsActivateTabHook,
   setSheetsCloseTabHook,
   setSheetsExtraFileMenuItems,
   setSheetsHostWindowHook,
@@ -296,7 +311,9 @@ import {
   setPdfRedactionSavedHook,
   setPdfSaveAsInFlight,
 } from '../../../pdf/src/main/pdf-main'
-import { PDF_CHANNELS } from '../../../pdf/src/shared/ipc'
+import { PDF_CHANNELS, type PdfConvertFormat } from '../../../pdf/src/shared/ipc'
+import { pdfTextExportStrings } from '../../../pdf/src/renderer/i18n/strings-text-export'
+import { exportPdfDocxAsText, pdfConvertTarget } from './pdf-convert/text-export'
 import {
   cancelActivePdfConvert,
   formatPdfConvertErrorDetail,
@@ -360,7 +377,7 @@ import type {
 } from '../shared/home-api'
 import { CSV_IMPORT_LIMIT_CHOICES_MB, HOME_CHANNELS } from '../shared/home-api'
 import { UNIWORK_DOC_CHANNELS } from '../shared/home-api'
-import { OPEN_DIALOG_EXTENSIONS } from '../shared/open-extensions'
+import { OPEN_DIALOG_EXTENSIONS, extensionsForFilter } from '../shared/open-extensions'
 import { isAllowedWbKey, type WbKvMap } from './workbench-db'
 import { ACTIVE_WORKSPACE_STORE_KEY } from './uniwork-askuni/service'
 import { WorkbenchAccounts, loadWorkbenchSnapshot } from './workbench-accounts'
@@ -371,6 +388,13 @@ import {
   sameAiPanelPrefs,
   type AiPanelPrefs,
 } from '@genoffice/ui/ai-panel-prefs'
+import {
+  MEASUREMENT_UNIT_CHANNELS,
+  defaultMeasurementUnit,
+  isMeasurementUnit,
+  measurementUnitForRegion,
+  type MeasurementUnitState,
+} from '@genoffice/ui/measurement'
 import type { TabKind } from '../shared/tabs-api'
 import { TABS_CHANNELS } from '../shared/tabs-api'
 import { showErrorDialog } from './error-dialog'
@@ -396,17 +420,22 @@ import {
   renameStaysInApp,
 } from './app-routing'
 import { isSameFile, pdfSaveAsTarget, isValidRawRenameName } from './rename-validation'
+import { version as libreOfficeVersion } from '../../build/libreoffice-manifest.json'
 import {
   convertLegacyFile,
+  type ConvertLegacyOptions,
   disposeLegacyConverter,
   killAllActiveLegacyConversions,
-  legacyFormatForPath,
+  localImportFormatForPath,
 } from './legacy-converter'
 import {
   createCloudLegacyConverter,
   createLegacyOpener,
   createWorkerOdfFallbackEngine,
+  convertOdsWithSidecar,
+  legacyProgressDetailKey,
 } from './legacy-open'
+import { createLegacyImportPrefs, registerLegacyImportSettings } from './legacy-import-prefs'
 import { createLegacyProgress } from './legacy-progress'
 import type { CloudLegacyConvertInput } from './uniwork-docs/legacy-cloud-open'
 import { tLegacyOpen } from './legacy-open-strings'
@@ -487,6 +516,9 @@ import {
   detachedFilePathFor,
   setDetachedTitleDecorator,
   detachedSetTitleFor,
+  detachedWindowsOf,
+  holdDocking,
+  releaseDetachedOf,
   detachedWindowForWebContents,
   dockBandFor,
   dragTornWindow,
@@ -672,7 +704,10 @@ const publishOpenDocumentsIfOwner = (paths: readonly string[]) => {
 function publishAllOpenDocuments(): void {
   publishOpenDocumentsIfOwner([...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()])
 }
-setDetachedChangedListener(publishAllOpenDocuments)
+setDetachedChangedListener(() => {
+  publishAllOpenDocuments()
+  notifyDocsDetachedCount(detachedWindowsOf('docs').length)
+})
 
 let uiLang: Lang | null = null
 
@@ -742,6 +777,11 @@ function currentCsvImportLimitMb(): number {
   return csvImportLimitMb(readAppSettings(APP_SETTINGS_PATH()))
 }
 
+let cachedTabSleep: boolean | undefined
+function tabSleepEnabled(): boolean {
+  return (cachedTabSleep ??= readAppSettings(APP_SETTINGS_PATH()).tabSleepEnabled !== false)
+}
+
 let cachedAutoSaveDefault: AutoSaveDefault | null = null
 
 function currentAutoSaveDefault(): AutoSaveDefault {
@@ -781,6 +821,7 @@ function currentAiPanelPrefs(): AiPanelPrefs {
     spellcheck: saved.aiPanelSpellcheck,
     openInNewDocs: saved.aiPanelOpenInNewDocs,
     showAiSidebar: saved.aiPanelShowSidebar,
+    showAiAskTrigger: saved.aiPanelShowAskTrigger,
   })
   return cachedAiPanelPrefs
 }
@@ -795,6 +836,7 @@ const tMain = createI18n({
       '“{title}” 已持续数分钟占用大量内存或 CPU（内存 {memory} MB，CPU {cpu}%）。可以继续等待，或关闭这个文档（有未保存的改动会先询问是否保存）。诊断信息已记录。', // public-hygiene: allow
     watchdogWait: '继续等待',
     watchdogClose: '关闭文档',
+    watchdogIgnore: '本次不再提醒',
     errFolderRootUnusable: '无法读取所选文件夹',
     menuFile: '文件',
     menuSectionNew: '新建',
@@ -910,6 +952,7 @@ const tMain = createI18n({
       '"{title}" has been using a lot of memory or CPU for several minutes ({memory} MB, {cpu}% CPU). You can keep waiting, or close the document (you will be asked to save unsaved changes first). Diagnostics have been recorded.',
     watchdogWait: 'Keep Waiting',
     watchdogClose: 'Close Document',
+    watchdogIgnore: "Don't Remind Again",
     errFolderRootUnusable: 'The selected folder cannot be read',
     menuFile: 'File',
     menuSectionNew: 'New',
@@ -1027,6 +1070,132 @@ const tMain = createI18n({
     uwSourceViewSaveHint: "This file is view only — changes aren't saved.",
     uwSourceViewCopyHint: 'To get a copy, use Download in the Documents list.',
   },
+  hu: {
+    dlgAddFolderRoot: 'Mappa hozzáadása a kezdőképernyőhöz',
+    watchdogTitle: 'A dokumentum túl sok erőforrást használ',
+    watchdogBody:
+      'A(z) „{title}” már több perce jelentős memória- vagy CPU-használatot mutat ({memory} MB, {cpu}% CPU). Várhatsz tovább, vagy bezárhatod a dokumentumot (a bezárás előtt megkérdezzük az elmentetlen módosítások mentését). A diagnosztikai adatok rögzítésre kerültek.',
+    watchdogWait: 'Várakozás folytatása',
+    watchdogClose: 'Dokumentum bezárása',
+    watchdogIgnore: 'Ne emlékeztessen többé',
+    errFolderRootUnusable: 'A kijelölt mappa nem olvasható',
+    menuFile: 'Fájl',
+    menuSectionNew: 'Új',
+    menuView: 'Nézet',
+    menuUiZoomIn: 'Felület nagyítása',
+    menuUiZoomOut: 'Felület kicsinyítése',
+    menuUiZoomReset: 'Felületi nagyítás visszaállítása',
+    menuOpenInNewWindow: 'Megnyitás új ablakban',
+    uwOfflinePin: 'Elérhetővé tétel offline használatra',
+    uwOfflineUnpin: 'Offline példány eltávolítása',
+    uwOfflineUnpinConfirm:
+      'A letöltött példány törlődik erről a gépről. A piszkozatok és a mentésre váró módosítások megmaradnak.',
+    uwOfflineUnpinShort: 'Rögzítés feloldása',
+    menuNewDoc: 'AI Docs',
+    menuNewSheet: 'AI Sheets',
+    untitledSheet: 'Névtelen táblázat',
+    untitledDoc: 'Névtelen dokumentum',
+    untitledDeck: 'Névtelen bemutató',
+    untitledMarkdown: 'Névtelen Markdown',
+    untitledHtml: 'Névtelen HTML',
+    untitledPdf: 'Névtelen PDF',
+    untitledTxt: 'Névtelen szöveg',
+    menuNewSlide: 'AI Slides',
+    menuNewMarkdown: 'AI Markdown',
+    menuNewTxt: 'Egyszerű szöveg',
+    menuNewHtml: 'AI HTML',
+    menuNewPdf: 'AI PDF',
+    menuExportPdf: 'Exportálás PDF-ként…',
+    menuExportImages: 'Exportálás képként…',
+    menuExportHtml: 'Exportálás egyetlen HTML-fájlként…',
+    menuOpenInDocs: 'Átalakítás és megnyitás a Docsban',
+    menuPrint: 'Nyomtatás…',
+    menuOpen: 'Megnyitás…',
+    menuSave: 'Mentés',
+    menuSaveAs: 'Mentés másként…',
+    menuClose: 'Bezárás',
+    menuEdit: 'Szerkesztés',
+    menuWindow: 'Ablak',
+    menuHome: 'Kezdőképernyő',
+    backToHome: 'Vissza a kezdőképernyőre',
+    saveToUniWork: 'Mentés a UniWorkbe',
+    uwOpening: 'Megnyitás a UniWorkből…',
+    uwSaving: 'Mentés a UniWorkbe…',
+    uwSavedVersion: 'Mentve: v{version}',
+    uwSaveFailed: 'Nem sikerült a UniWorkbe menteni',
+    uwVersionConflict: 'Újabb verzió érhető el. A helyi fájl megmaradt.',
+    uwAccessDenied: 'A munkadokumentumhoz való hozzáférése megszűnt. A helyi fájl megmaradt.',
+    uwSessionExpired: 'A UniWork-munkamenet lejárt.',
+    uwUnsupported: 'Ez a fájltípus nem nyitható meg a UniWorkből.',
+    dlgOpenTitle: 'Fájl megnyitása',
+    filterSupported: 'Támogatott fájlok',
+    filterWord: 'Word-dokumentumok',
+    filterExcel: 'Excel-munkafüzetek',
+    filterPpt: 'PowerPoint-bemutatók',
+    filterMarkdown: 'Szöveges fájlok (Markdown, TXT, JSON)',
+    filterHtml: 'HTML-dokumentumok',
+    filterPdf: 'PDF-dokumentumok',
+    errBadArgs: 'Érvénytelen argumentumok',
+    errBadName: 'Érvénytelen fájlnév',
+    errBadExtension: 'Ez a kiterjesztés nem támogatott, és a fájl a továbbiakban nem nyílna meg',
+    errMissing: 'A fájl nem található',
+    errExists: 'Már létezik ilyen nevű fájl',
+    errRenameFailed: 'Az átnevezés nem sikerült',
+    errPdfSaveAsFailed: 'Nem sikerült menteni a PDF-másolatot',
+    errNewTabFailed: 'Nem sikerült létrehozni az új dokumentumot',
+    errDuplicateFailed: 'Nem sikerült másolatot készíteni a fájlról',
+    errUnsupportedExt: 'A .{ext} kiterjesztésű fájlok nem támogatottak',
+    copySuffix: 'másolat',
+    menuHelp: 'Súgó',
+    thirdPartyNotices: 'Harmadik felek közleményei',
+    menuExportDocx: 'Exportálás Word formátumba…',
+    btnCancel: 'Mégse',
+    pdfDocxFailedMsg: 'Nem sikerült az exportálás Word formátumba',
+    pdfDocxBusyMsg: 'Már folyamatban van egy Word-exportálás. Várj, amíg befejeződik.',
+    menuExportPptx: 'Exportálás PowerPoint formátumba…',
+    pdfPptxFailedMsg: 'Nem sikerült az exportálás PowerPoint formátumba',
+    pdfPptxBusyMsg: 'Már folyamatban van egy exportálás. Várj, amíg befejeződik.',
+    pdfPptxLocalScannedDetail:
+      'Minden oldal teljes oldalas képként lett exportálva; a diákon lévő szöveg nem szerkeszthető.',
+    menuExportXlsx: 'Exportálás Excel formátumba…',
+    pdfXlsxFailedMsg: 'Nem sikerült az exportálás Excel formátumba',
+    pdfXlsxBusyMsg: 'Már folyamatban van egy exportálás. Várj, amíg befejeződik.',
+    pdfXlsxLocalScannedDetail:
+      'A beolvasott oldalak nem alakíthatók cellákká; helyettük minden oldal munkalapján egy figyelmeztető sor szerepel.',
+    pdfXlsxLocalSkippedMsg: 'Néhány oldalt nem sikerült cellákká alakítani',
+    pdfXlsxLocalSkippedDetail:
+      'Ezeket az oldalakat nem sikerült cellákká alakítani: {pages}; helyettük a munkalapjaikon egy figyelmeztető sor szerepel.',
+    pdfDocxLocalScannedMsg: 'Beolvasott dokumentum észlelve',
+    pdfDocxLocalScannedDetail:
+      'Az oldalakat a megjelenésük megőrzése érdekében képként exportáltuk; szerkeszthető szöveg nem volt felismerhető.',
+    pdfDocxLocalDegradedMsg: 'Néhány oldal képként lett exportálva',
+    pdfDocxLocalDegradedDetail:
+      'Ezeket az oldalakat nem sikerült megbízhatóan rekonstruálni: {pages}; teljes oldalas képként lettek exportálva.',
+    pdfDocxLocalOcrMsg: 'Beolvasott oldalak szerkeszthető szöveggé alakítva',
+    pdfDocxLocalOcrDetail:
+      'Ezek az oldalak beolvasottak voltak: {pages}; a szövegüket az eszközön végzett OCR-rel sikerült helyreállítani. Ellenőrizd az eredményt.',
+    pdfDocxLocalEncryptedDetail:
+      'Ez a PDF titkosított, és a helyes jelszó nélkül nem nyitható meg.',
+    pdfDocxLocalUnsupportedEncDetail:
+      'Ez a PDF tanúsítványalapú vagy más módon nem támogatott titkosítást használ, ezért nem alakítható át.',
+    pdfPwdTitle: 'Jelszó megadása',
+    pdfPwdPrompt: 'Ez a PDF titkosított. A megnyitáshoz add meg a jelszót:',
+    pdfPwdRetryPrompt: 'Hibás jelszó. Próbáld újra.',
+    pdfPwdOk: 'Rendben',
+    pdfPwdVerifying: 'Jelszó ellenőrzése…',
+    pdfPwdLabel: 'Jelszó',
+    pdfPwdPlaceholder: 'Add meg a megnyitási jelszót',
+    pdfPwdShow: 'Jelszó megjelenítése',
+    pdfPwdHide: 'Jelszó elrejtése',
+    pdfDocxLocalCorruptDetail: 'A fájl sérült, vagy nem érvényes PDF, ezért nem alakítható át.',
+    pdfDocxLocalCrashedDetail: 'Az átalakítás váratlanul leállt. Próbálja újra.',
+    dlgPickSaveDir: 'Alapértelmezett mentési hely kiválasztása',
+    errSaveDirUnusable:
+      'A kiválasztott mappa nem írható, ezért nem használható alapértelmezett mentési helyként',
+    uwSourceViewSaveHint: 'Ez a fájl csak olvasható. A módosítások nem lesznek mentve.',
+    uwSourceViewCopyHint:
+      'Másolat készítéséhez válassza a Letöltés lehetőséget a dokumentumlistában.',
+  },
   vi: {
     dlgAddFolderRoot: 'Thêm thư mục vào Trang chủ',
     watchdogTitle: 'Tài liệu đang dùng quá nhiều tài nguyên',
@@ -1034,6 +1203,7 @@ const tMain = createI18n({
       '"{title}" đã dùng nhiều bộ nhớ hoặc CPU trong vài phút ({memory} MB, {cpu}% CPU). Bạn có thể tiếp tục chờ hoặc đóng tài liệu này (sẽ hỏi lưu các thay đổi chưa lưu trước). Thông tin chẩn đoán đã được ghi lại.',
     watchdogWait: 'Tiếp tục chờ',
     watchdogClose: 'Đóng tài liệu',
+    watchdogIgnore: 'Không nhắc lại cho tài liệu này',
     errFolderRootUnusable: 'Không thể đọc thư mục đã chọn',
     menuFile: 'Tệp',
     menuSectionNew: 'Mới',
@@ -1158,6 +1328,7 @@ const tMain = createI18n({
       '「{title}」が数分間にわたり大量のメモリまたは CPU を使用しています（メモリ {memory} MB、CPU {cpu}%）。そのまま待つか、このドキュメントを閉じることができます（未保存の変更がある場合は保存を確認します）。診断情報を記録しました。',
     watchdogWait: '待つ',
     watchdogClose: 'ドキュメントを閉じる',
+    watchdogIgnore: '今回は再通知しない',
     errFolderRootUnusable: '選択したフォルダーを読み取れません',
     menuFile: 'ファイル',
     menuSectionNew: '新規作成',
@@ -1283,6 +1454,7 @@ const tMain = createI18n({
       '"{title}"이(가) 몇 분 동안 많은 메모리 또는 CPU를 사용하고 있습니다(메모리 {memory} MB, CPU {cpu}%). 계속 기다리거나 이 문서를 닫을 수 있습니다(저장되지 않은 변경 사항이 있으면 먼저 저장 여부를 묻습니다). 진단 정보가 기록되었습니다.',
     watchdogWait: '계속 기다리기',
     watchdogClose: '문서 닫기',
+    watchdogIgnore: '다시 알리지 않음',
     errFolderRootUnusable: '선택한 폴더를 읽을 수 없습니다',
     menuFile: '파일',
     menuSectionNew: '새로 만들기',
@@ -1406,6 +1578,7 @@ const tMain = createI18n({
       '« {title} » utilise beaucoup de mémoire ou de processeur depuis plusieurs minutes ({memory} Mo, {cpu} % CPU). Vous pouvez continuer à attendre ou fermer ce document (il vous sera d’abord demandé d’enregistrer les modifications non sauvegardées). Les diagnostics ont été enregistrés.',
     watchdogWait: 'Continuer d’attendre',
     watchdogClose: 'Fermer le document',
+    watchdogIgnore: 'Ne plus rappeler',
     errFolderRootUnusable: 'Le dossier sélectionné ne peut pas être lu',
     menuFile: 'Fichier',
     menuSectionNew: 'Nouveau',
@@ -1534,6 +1707,7 @@ const tMain = createI18n({
       '„{title}“ belegt seit mehreren Minuten viel Arbeitsspeicher oder CPU ({memory} MB, {cpu} % CPU). Sie können weiter warten oder das Dokument schließen (bei ungespeicherten Änderungen werden Sie zuerst zum Speichern gefragt). Diagnosedaten wurden aufgezeichnet.',
     watchdogWait: 'Weiter warten',
     watchdogClose: 'Dokument schließen',
+    watchdogIgnore: 'Nicht mehr erinnern',
     errFolderRootUnusable: 'Der ausgewählte Ordner kann nicht gelesen werden',
     menuFile: 'Datei',
     menuSectionNew: 'Neu',
@@ -1661,6 +1835,7 @@ const tMain = createI18n({
       '«{title}» lleva varios minutos usando mucha memoria o CPU ({memory} MB, {cpu} % de CPU). Puedes seguir esperando o cerrar el documento (antes se te pedirá guardar los cambios sin guardar). Se ha registrado el diagnóstico.',
     watchdogWait: 'Seguir esperando',
     watchdogClose: 'Cerrar documento',
+    watchdogIgnore: 'No recordar de nuevo',
     errFolderRootUnusable: 'No se puede leer la carpeta seleccionada',
     menuFile: 'Archivo',
     menuSectionNew: 'Nuevo',
@@ -1787,6 +1962,7 @@ const tMain = createI18n({
       '"{title}" ใช้หน่วยความจำหรือ CPU จำนวนมากติดต่อกันหลายนาที (หน่วยความจำ {memory} MB, CPU {cpu}%) คุณสามารถรอต่อไปหรือปิดเอกสารนี้ได้ (หากมีการเปลี่ยนแปลงที่ยังไม่บันทึกจะถามให้บันทึกก่อน) บันทึกข้อมูลวินิจฉัยแล้ว',
     watchdogWait: 'รอต่อไป',
     watchdogClose: 'ปิดเอกสาร',
+    watchdogIgnore: 'ไม่ต้องเตือนอีก',
     errFolderRootUnusable: 'ไม่สามารถอ่านโฟลเดอร์ที่เลือกได้',
     menuFile: 'ไฟล์',
     menuSectionNew: 'สร้างใหม่',
@@ -1908,6 +2084,7 @@ const tMain = createI18n({
       '"{title}" telah menggunakan banyak memori atau CPU selama beberapa menit ({memory} MB, CPU {cpu}%). Anda dapat terus menunggu atau menutup dokumen ini (perubahan yang belum disimpan akan ditanyakan lebih dulu). Diagnostik telah dicatat.',
     watchdogWait: 'Terus Menunggu',
     watchdogClose: 'Tutup Dokumen',
+    watchdogIgnore: 'Jangan ingatkan lagi',
     errFolderRootUnusable: 'Folder yang dipilih tidak dapat dibaca',
     menuFile: 'File',
     menuSectionNew: 'Baru',
@@ -2033,6 +2210,7 @@ const tMain = createI18n({
       '«{title}» уже несколько минут использует много памяти или процессора ({memory} МБ, {cpu}% CPU). Можно подождать ещё или закрыть документ (при несохранённых изменениях сначала будет предложено сохранить). Диагностика записана.',
     watchdogWait: 'Подождать',
     watchdogClose: 'Закрыть документ',
+    watchdogIgnore: 'Больше не напоминать',
     errFolderRootUnusable: 'Не удалось прочитать выбранную папку',
     menuFile: 'Файл',
     menuSectionNew: 'Создать',
@@ -2158,6 +2336,7 @@ const tMain = createI18n({
       'يستهلك "{title}" قدرًا كبيرًا من الذاكرة أو المعالج منذ عدة دقائق (الذاكرة {memory} م.ب، المعالج {cpu}%). يمكنك مواصلة الانتظار أو إغلاق هذا المستند (سيُطلب حفظ التغييرات غير المحفوظة أولًا). تم تسجيل بيانات التشخيص.',
     watchdogWait: 'مواصلة الانتظار',
     watchdogClose: 'إغلاق المستند',
+    watchdogIgnore: 'عدم التذكير مجددًا',
     errFolderRootUnusable: 'لا يمكن قراءة المجلد المحدد',
     menuFile: 'ملف',
     menuSectionNew: 'جديد',
@@ -2274,11 +2453,12 @@ const tMain = createI18n({
   },
   pt: {
     dlgAddFolderRoot: 'Adicionar pasta à página inicial',
-    watchdogTitle: 'O documento está a consumir demasiados recursos',
+    watchdogTitle: 'O documento está consumindo muitos recursos',
     watchdogBody:
-      '"{title}" está a usar muita memória ou CPU há vários minutos ({memory} MB, {cpu}% de CPU). Pode continuar a aguardar ou fechar o documento (será pedido para guardar alterações não guardadas primeiro). O diagnóstico foi registado.',
-    watchdogWait: 'Continuar a aguardar',
+      '"{title}" está usando muita memória ou CPU há vários minutos ({memory} MB, {cpu}% de CPU). Você pode aguardar ou fechar o documento (será solicitado que salve as alterações pendentes primeiro). O diagnóstico foi registrado.',
+    watchdogWait: 'Continuar aguardando',
     watchdogClose: 'Fechar documento',
+    watchdogIgnore: 'Não lembrar novamente',
     errFolderRootUnusable: 'Não é possível ler a pasta selecionada',
     menuFile: 'Arquivo',
     menuSectionNew: 'Novo',
@@ -2404,6 +2584,7 @@ const tMain = createI18n({
       '"{title}" sta usando molta memoria o CPU da diversi minuti ({memory} MB, {cpu}% CPU). Puoi continuare ad attendere o chiudere il documento (ti verrà chiesto prima di salvare le modifiche non salvate). La diagnostica è stata registrata.',
     watchdogWait: 'Continua ad attendere',
     watchdogClose: 'Chiudi documento',
+    watchdogIgnore: 'Non ricordare più',
     errFolderRootUnusable: 'Impossibile leggere la cartella selezionata',
     menuFile: 'File',
     menuSectionNew: 'Nuovo',
@@ -2530,6 +2711,7 @@ const tMain = createI18n({
       '„{title}” od kilku minut zużywa dużo pamięci lub procesora ({memory} MB, {cpu}% CPU). Możesz dalej czekać albo zamknąć dokument (najpierw pojawi się pytanie o zapisanie niezapisanych zmian). Dane diagnostyczne zostały zapisane.',
     watchdogWait: 'Czekaj dalej',
     watchdogClose: 'Zamknij dokument',
+    watchdogIgnore: 'Nie przypominaj ponownie',
     errFolderRootUnusable: 'Nie można odczytać wybranego folderu',
     menuFile: 'Plik',
     menuSectionNew: 'Nowy',
@@ -2656,6 +2838,7 @@ const tMain = createI18n({
       '„{title}“ už několik minut využívá hodně paměti nebo procesoru ({memory} MB, {cpu} % CPU). Můžete dál čekat, nebo dokument zavřít (u neuložených změn se nejdřív zeptáme na uložení). Diagnostika byla zaznamenána.',
     watchdogWait: 'Dál čekat',
     watchdogClose: 'Zavřít dokument',
+    watchdogIgnore: 'Znovu nepřipomínat',
     errFolderRootUnusable: 'Vybranou složku nelze načíst',
     menuFile: 'Soubor',
     menuSectionNew: 'Nový',
@@ -2779,6 +2962,7 @@ const tMain = createI18n({
       '"{title}" gebruikt al enkele minuten veel geheugen of CPU ({memory} MB, {cpu}% CPU). U kunt blijven wachten of het document sluiten (bij niet-opgeslagen wijzigingen wordt eerst gevraagd of u wilt opslaan). Diagnostische gegevens zijn vastgelegd.',
     watchdogWait: 'Blijven wachten',
     watchdogClose: 'Document sluiten',
+    watchdogIgnore: 'Niet opnieuw herinneren',
     errFolderRootUnusable: 'De geselecteerde map kan niet worden gelezen',
     menuFile: 'Bestand',
     menuSectionNew: 'Nieuw',
@@ -2905,6 +3089,7 @@ const tMain = createI18n({
       '"{title}" telah menggunakan banyak memori atau CPU selama beberapa minit ({memory} MB, CPU {cpu}%). Anda boleh terus menunggu atau menutup dokumen ini (perubahan yang belum disimpan akan ditanya dahulu). Diagnostik telah direkodkan.',
     watchdogWait: 'Terus Menunggu',
     watchdogClose: 'Tutup Dokumen',
+    watchdogIgnore: 'Jangan ingatkan lagi',
     errFolderRootUnusable: 'Folder yang dipilih tidak dapat dibaca',
     menuFile: 'Fail',
     menuSectionNew: 'Baharu',
@@ -3029,6 +3214,7 @@ const tMain = createI18n({
       '"{title}" משתמש בהרבה זיכרון או מעבד כבר כמה דקות (זיכרון {memory} MB, מעבד {cpu}%). אפשר להמשיך לחכות או לסגור את המסמך (אם יש שינויים שלא נשמרו, תתבקשו לשמור קודם). נתוני האבחון נרשמו.',
     watchdogWait: 'להמשיך לחכות',
     watchdogClose: 'סגירת המסמך',
+    watchdogIgnore: 'לא להזכיר שוב',
     errFolderRootUnusable: 'לא ניתן לקרוא את התיקייה שנבחרה',
     menuFile: 'קובץ',
     menuSectionNew: 'חדש',
@@ -3150,6 +3336,7 @@ const tMain = createI18n({
       '"{title}" कई मिनटों से बहुत अधिक मेमोरी या CPU इस्तेमाल कर रहा है (मेमोरी {memory} MB, CPU {cpu}%)। आप इंतज़ार जारी रख सकते हैं या यह दस्तावेज़ बंद कर सकते हैं (बिना सहेजे बदलाव होने पर पहले सहेजने के लिए पूछा जाएगा)। निदान जानकारी दर्ज कर ली गई है।',
     watchdogWait: 'इंतज़ार जारी रखें',
     watchdogClose: 'दस्तावेज़ बंद करें',
+    watchdogIgnore: 'दोबारा याद न दिलाएँ',
     errFolderRootUnusable: 'चयनित फ़ोल्डर पढ़ा नहीं जा सका',
     menuFile: 'फ़ाइल',
     menuSectionNew: 'नया',
@@ -3276,6 +3463,7 @@ const tMain = createI18n({
       '「{title}」已持續數分鐘佔用大量記憶體或 CPU（記憶體 {memory} MB，CPU {cpu}%）。可以繼續等待，或關閉這個文件（有未儲存的變更會先詢問是否儲存）。診斷資訊已記錄。', // public-hygiene: allow
     watchdogWait: '繼續等待',
     watchdogClose: '關閉文件',
+    watchdogIgnore: '本次不再提醒',
     errFolderRootUnusable: '無法讀取所選資料夾',
     menuFile: '檔案',
     menuSectionNew: '新增',
@@ -3388,6 +3576,11 @@ const tMain = createI18n({
 
 const tm = (key: Parameters<typeof tMain>[1], params?: Parameters<typeof tMain>[2]) =>
   tMain(currentLang(), key, params)
+const translatePdfExport = createI18n(pdfTextExportStrings)
+const tPdfExport = (
+  key: Parameters<typeof translatePdfExport>[1],
+  params?: Parameters<typeof translatePdfExport>[2],
+) => translatePdfExport(currentLang(), key, params)
 const tmTab = (key: TabMenuStringKey): string =>
   key === 'menuOpenInNewWindow' || key === 'menuClose' ? tm(key) : tTabMenu(currentLang(), key)
 
@@ -3550,10 +3743,15 @@ function isAnyRoot(path: string): boolean {
   return folderRootPaths().some((root) => resolve(root) === key)
 }
 
+function excludedFolderPaths(): string[] {
+  return readExcludedFolders(readAppSettings(APP_SETTINGS_PATH()))
+}
+
 function lastSessionFilterDeps(): LastSessionFilterDeps {
   return createLastSessionFilterDeps({
     userDataDir: app.getPath('userData'),
     extraRoots: extraFolderRoots(),
+    excludedFolders: excludedFolderPaths(),
     inStore: (path) => uniworkDocs?.service.store.isInside(path) === true,
     inSourceViews: (path) => uniworkDocs?.service.sourceViews.has(path) === true,
   })
@@ -3767,21 +3965,20 @@ function ensureFileIndexer(): FileIndexer | null {
   fileIndexer = new FileIndexer(fileIndexStore, extractWorkerPath, {
     roots: () => folderRootPaths().filter((root) => existsSync(root)),
     extraPaths: () => [...readRecentFiles(), ...readStarredFiles()],
+    excludedFolders: excludedFolderPaths(),
   })
   return fileIndexer
 }
 
-const SEARCH_EXT_FAMILY: Record<string, readonly string[]> = {
-  docx: ['docx', 'doc', 'odt', 'ott'],
-  xlsx: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
-  pptx: ['pptx', 'ppt', 'odp', 'otp'],
-  md: ['md', 'markdown'],
-  html: ['html', 'htm'],
-}
-
 /** one recursive watcher per tree root; follows the save-folder setting and the added folders */
 function ensureFolderWatchers(): void {
-  const wanted = new Set(folderRootPaths().filter((root) => existsSync(root)))
+  const excluded = excludedFolderPaths()
+  const wanted = new Set(
+    folderRootPaths().filter(
+      (root) =>
+        existsSync(root) && (excluded.length === 0 || !isUnderExcludedFolder(root, excluded)),
+    ),
+  )
   for (const [root, watcher] of folderWatchers) {
     if (wanted.has(root) && watcher.active) continue
     watcher.close()
@@ -4025,7 +4222,9 @@ function createShellWindow(): void {
     () => !app.isPackaged,
     // UNI-2033: a read-only copy of an older version says so in its title
     (filePath, title) => withViewVersionTitle(title, filePath, currentLang(), inUniworkStore),
+    (path) => !isUniworkBoundPath(path) && existsSync(path),
   )
+  win.once('closed', manager.startSleepSweeper(tabSleepEnabled))
   tabManager = manager
   setDetachedTitleDecorator((filePath, title) =>
     withViewVersionTitle(title, filePath, currentLang(), inUniworkStore),
@@ -4065,6 +4264,11 @@ function createShellWindow(): void {
   setSheetsShellWindow(win)
   setDocsHostWindowHook((wc) => detachedWindowForWebContents(wc.id))
   setSheetsHostWindowHook((wc) => detachedWindowForWebContents(wc.id))
+  // the cross-workbook range picker returns focus to the editing tab
+  setSheetsActivateTabHook((wcId) => {
+    const tabId = tabManager?.tabIdForWebContents(wcId)
+    if (tabId !== undefined) tabManager?.activateTab(tabId)
+  })
   setSlidesShellWindow(win)
   setSlidesHostWindowHook((wc) => detachedWindowForWebContents(wc.id))
   setSlidesShowBleed((wc, on) => manager.setContentBleed(wc, on))
@@ -4091,6 +4295,9 @@ function createShellWindow(): void {
       (tabManager?.list() ?? [])
         .filter((t) => t.kind === 'docs')
         .map((t) => ({ id: t.id, title: t.title, focused: t.active })),
+    arrangeAll: arrangeDocsWindows,
+    gatherWindows: gatherDocsWindows,
+    detachedWindowCount: () => detachedWindowsOf('docs').length,
     focusTab: (id) => tabManager?.activateTab(id),
     // ⌘W in a detached docs window closes that window (its own close guard runs)
     closeActiveTab: () => {
@@ -4123,8 +4330,11 @@ function createShellWindow(): void {
   // When ⌘O opens a file inside a tab, sync the tab title/path (used for de-dup by path) and record it as recent.
   // The first save / save-as fires this too, so applyPendingDir also runs here.
   // Editor File > Open picked a legacy or OpenDocument file: route through the shell converter seam
-  const openLegacyFromPicker = (path: string) =>
-    legacyFormatForPath(path) !== null && legacyOpener.open(path)
+  const openLegacyFromPicker = (path: string) => {
+    if (!localImportFormatForPath(path)) return false
+    routeDocumentPath(path)
+    return true // the shell handled the choice, including a managed-file refusal
+  }
   setDocsLegacyOpenHook(openLegacyFromPicker)
   setSheetsLegacyOpenHook(openLegacyFromPicker)
   setSlidesLegacyOpenHook(openLegacyFromPicker)
@@ -4218,11 +4428,15 @@ function createShellWindow(): void {
   })
 
   win.on('closed', () => {
-    if (shellWindow === win) shellWindow = null
+    if (shellWindow === win) {
+      shellWindow = null
+      shellBeforeArrange = null
+    }
     if (tabManager === manager) {
       const dropped = manager.openFilePaths()
       if (dropped.length > 0) void uniworkDocs?.service.notePathsDropped(dropped)
       // the close guard has already settled every unsaved tab, so the tabs left are the session
+      finishRestore?.()
       sessionSnapshot.onShellClosed(dropped, detachedFilePaths())
       tabManager = null
       setDockHost(null)
@@ -4620,6 +4834,9 @@ function uniworkDocsWiring() {
 }
 
 function registerDroppedFilesIpc(): void {
+  guardedIpc.on(USER_FILE_PATHS_SEEN_CHANNEL, (event, raw: unknown) => {
+    rememberUserFiles(event.sender, seenFilePaths(raw))
+  })
   guardedIpc.on(DROP_OPEN_CHANNEL, (_event, raw: unknown) =>
     handleDroppedFiles(raw, droppedFilesDeps()),
   )
@@ -4704,11 +4921,37 @@ const beginLegacyProgress = createLegacyProgress({
   cancelLabel: () => tm('btnCancel'),
 })
 
+const importWorker = createWorkerOdfFallbackEngine()
+function convertDesktopLegacyFile(path: string, options: ConvertLegacyOptions) {
+  return convertLegacyFile(path, {
+    ...options,
+    loOptions: {
+      isPackaged: app.isPackaged,
+      devCacheRoot: join(app.getAppPath(), 'build', '.cache', `libreoffice-${libreOfficeVersion}`),
+    },
+  })
+}
+const legacyImportPrefs = createLegacyImportPrefs({
+  settingsPath: APP_SETTINGS_PATH,
+  showMessageBox: (options) => shellWindow && !shellWindow.isDestroyed()
+    ? dialog.showMessageBox(shellWindow, options)
+    : dialog.showMessageBox(options),
+  labels: (path) => ({
+    message: basename(path),
+    detail: tLegacyOpen(currentLang(), legacyProgressDetailKey(path)),
+    convert: tLegacyOpen(currentLang(), 'legacyImportConvert'),
+    cancel: tm('btnCancel'),
+    skip: `${tLegacyOpen(currentLang(), 'legacyImportSkipConfirm')} (${extname(path).toLowerCase()})`,
+  }),
+})
 const legacyOpener = createLegacyOpener({
-  convert: (path, options) => convertLegacyFile(path, options),
+  confirmImport: legacyImportPrefs.confirm,
+  convert: convertDesktopLegacyFile,
   importRoot: () => join(app.getPath('temp'), 'genoffice-imports'),
   openConverted: (doc) => {
     if (!tabManager) throw new Error('the shell window is gone')
+    if (refuseLockedOpenPath(uniworkDocs?.service, doc.originalPath) || uniworkDocs?.service.isBound(doc.originalPath))
+      throw new Error('Original file is no longer available for local import.')
     if (doc.kind === 'sheets') {
       // the same unsaved-new workbook a "New spreadsheet" is: Save asks where to write it
       markSheetsUnsavedNew(doc.tempPath, doc.suggestSaveAs, doc.tempDir)
@@ -4745,7 +4988,10 @@ const legacyOpener = createLegacyOpener({
     return true
   },
   recordRecent: recordRecentFile,
-  odfFallback: createWorkerOdfFallbackEngine(),
+  odfFallback: {
+    ...importWorker,
+    convertOdsToXlsx: (bytes, signal) => convertOdsWithSidecar(SIDECAR_BIN, bytes, signal),
+  },
   beginProgress: beginLegacyProgress,
   notice: showAppWarning,
   t: (key, params) => tLegacyOpen(currentLang(), key, params),
@@ -4753,7 +4999,7 @@ const legacyOpener = createLegacyOpener({
 
 /** UNI-2212: the same converter, progress box and typed notices for a cloud .doc/.xls/.ppt */
 const cloudLegacyConverter = createCloudLegacyConverter({
-  convert: (path, options) => convertLegacyFile(path, options),
+  convert: convertDesktopLegacyFile,
   beginProgress: beginLegacyProgress,
   notice: showAppWarning,
   t: (key, params) => tLegacyOpen(currentLang(), key, params),
@@ -4771,7 +5017,10 @@ function routeDocumentPath(filePath: string): boolean {
   if (focusDetachedByPath(filePath)) return true
   if (!tabManager) return false
   // .doc / .xls / .ppt: converted in the background, then opened as an unsaved .docx / .xlsx / .pptx
-  if (legacyFormatForPath(filePath)) return legacyOpener.open(filePath)
+  if (localImportFormatForPath(filePath)) {
+    if (uniworkDocs?.service.isBound(filePath)) return false
+    return legacyOpener.open(filePath)
+  }
   if (DOCX_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findDocsTabByPath(filePath)
@@ -5135,6 +5384,13 @@ function registerHomeIpc(): void {
   )
   // UniWork documents (open from UniWork, launch links, Save to UniWork); logic in ./uniwork-docs
   uniworkDocs = createUniworkDocs(guardedIpc, uniworkDocsWiring())
+  guardedIpc.handle(UNIWORK_DOC_CHANNELS.openNote, async (_event, ref) => {
+    try {
+      return await openNativeNote(ref, currentLang)
+    } catch {
+      return false
+    }
+  })
   powerMonitor.on('resume', () => uniworkDocs?.service.notePowerResume())
   app.on('browser-window-focus', () => uniworkDocs?.service.noteWindowFocus())
   // UniWork work data for the Workbench (home, tasks, calendar, profile); logic in ./uniwork-work
@@ -5271,7 +5527,7 @@ function registerHomeIpc(): void {
     indexer.refreshIfStale(60_000)
     const q = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : ''
     const filter = typeof query.ext === 'string' ? query.ext : ''
-    const exts = filter && filter !== 'all' ? (SEARCH_EXT_FAMILY[filter] ?? [filter]) : undefined
+    const exts = filter && filter !== 'all' ? extensionsForFilter(filter) : undefined
     const offset = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset!)) : 0
     const limit = Number.isFinite(query.limit) ? Math.max(0, Math.floor(query.limit!)) : 50
     const starred = new Set(readStarredFiles())
@@ -5306,13 +5562,17 @@ function registerHomeIpc(): void {
   )
 
   guardedIpc.handle(HOME_CHANNELS.toggleStar, (_event, path: unknown) => {
-    if (typeof path === 'string') toggleStarredFile(path)
+    if (typeof path === 'string' && isUserVisibleFile(path, fileTargetSources())) toggleStarredFile(path)
   })
 
   guardedIpc.handle(HOME_CHANNELS.openPath, (event, path: unknown) => {
     if (typeof path !== 'string' || !path || path.length > 4096) return
     // an editor view (markdown wiki links) opens notes only; the shell keeps every document type
+    if (!isAbsolute(path) || isUniworkBoundPath(path)) return
     if (event.sender !== shellWindow?.webContents && !editorMayOpenPath(path)) return
+    const ownDoc = tabManager?.describeWebContents(event.sender.id)?.filePath ?? detachedFilePathFor(event.sender.id)
+    if (!isUserVisibleFile(path, fileTargetSources()) &&
+        !canReadAttachment(event.sender, path, ownDoc, isUniworkBoundPath)) return
     openDocumentPath(path)
     fileIndexer?.refresh()
   })
@@ -5409,19 +5669,22 @@ function registerHomeIpc(): void {
       title: tm('dlgOpenTitle'),
       filters: [
         { name: tm('filterSupported'), extensions: [...OPEN_DIALOG_EXTENSIONS] },
-        { name: tm('filterWord'), extensions: ['docx', 'doc', 'odt', 'ott'] },
+        { name: tm('filterWord'), extensions: [...extensionsForFilter('docx')] },
         {
           name: tm('filterExcel'),
-          extensions: ['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'],
+          extensions: [...extensionsForFilter('xlsx')],
         },
-        { name: tm('filterPpt'), extensions: ['pptx', 'ppt', 'odp', 'otp'] },
+        { name: tm('filterPpt'), extensions: [...extensionsForFilter('pptx')] },
         { name: tm('filterPdf'), extensions: ['pdf'] },
         { name: tm('filterMarkdown'), extensions: ['md', 'markdown', 'txt', 'json'] },
         { name: tm('filterHtml'), extensions: ['html', 'htm'] },
       ],
       properties: ['openFile', 'multiSelections'],
     })
-    if (!result.canceled) for (const path of result.filePaths) openDocumentPath(path)
+    if (!result.canceled) {
+      rememberUserFiles(event.sender, result.filePaths)
+      for (const path of result.filePaths) openDocumentPath(path)
+    }
   })
 
   guardedIpc.handle(HOME_CHANNELS.newDoc, (_event, opts?: HomeNewOpts) => {
@@ -5505,8 +5768,13 @@ function registerHomeIpc(): void {
     removeStarredFiles(stringPaths(paths))
   })
 
-  guardedIpc.handle(HOME_CHANNELS.revealPath, (_event, path: unknown) => {
-    if (typeof path === 'string' && existsSync(path)) shell.showItemInFolder(path)
+  guardedIpc.handle(HOME_CHANNELS.revealPath, (event, path: unknown) => {
+    if (typeof path !== 'string' || !isAbsolute(path) || isUniworkBoundPath(path)) return
+    if (
+      (uniworkDocs?.mayRevealDownload(event.sender, path) || isUserVisibleFile(path, fileTargetSources())) &&
+      existsSync(path)
+    )
+      shell.showItemInFolder(path)
   })
 
   guardedIpc.handle(HOME_CHANNELS.listDrafts, () =>
@@ -5603,7 +5871,7 @@ function registerHomeIpc(): void {
       if (uniworkDocs?.service.sourceViews.has(path)) return { ok: false, error: tm('errBadArgs') }
       // Validate the raw name before trimming: trimming first would
       // silently turn "report " into "report" and make the
-      // trailing-space gate in isValidRenameName unreachable. Reject
+      // trailing-space gate in isValidFileName unreachable. Reject
       // with the localized gate instead of renaming to a different
       // name than requested.
       if (!isValidRawRenameName(newName)) return { ok: false, error: tm('errBadName') }
@@ -5730,6 +5998,29 @@ function registerHomeIpc(): void {
   // editor tabs ask via the app-wide channel (symmetric with app:get-theme)
   ipcMain.handle('app:get-document-theme', (): DocTheme => currentDocTheme())
 
+  // measurement units (Settings ▸ General): one preference for every editor's
+  // rulers and length fields; unset follows the system region (an English UI
+  // in a metric country still gets centimeters)
+  const measurementUnitState = (): MeasurementUnitState => {
+    const saved = readAppSettings(APP_SETTINGS_PATH()).measurementUnit
+    if (isMeasurementUnit(saved)) return { unit: saved, explicit: true }
+    const unit =
+      measurementUnitForRegion(app.getLocaleCountryCode()) ??
+      defaultMeasurementUnit(app.getLocale() || 'en-US')
+    return { unit, explicit: false }
+  }
+  ipcMain.handle(MEASUREMENT_UNIT_CHANNELS.get, (): MeasurementUnitState => measurementUnitState())
+  guardedIpc.handle(MEASUREMENT_UNIT_CHANNELS.set, (_event, unit: unknown, onlyIfUnset?: unknown): MeasurementUnitState => {
+    if (onlyIfUnset === true && Object.hasOwn(readAppSettings(APP_SETTINGS_PATH()), 'measurementUnit')) return measurementUnitState()
+    if (unit !== null && !isMeasurementUnit(unit)) return measurementUnitState()
+    writeAppSetting(APP_SETTINGS_PATH(), 'measurementUnit', unit)
+    const state = measurementUnitState()
+    for (const wc of webContents.getAllWebContents()) {
+      if (!wc.isDestroyed()) wc.send(MEASUREMENT_UNIT_CHANNELS.changed, state)
+    }
+    return state
+  })
+
   guardedIpc.handle(HOME_CHANNELS.setDocumentTheme, (_event, theme: unknown) => {
     if (theme !== 'light' && theme !== 'dark' && theme !== 'follow') return
     if (theme === currentDocTheme()) return
@@ -5739,6 +6030,12 @@ function registerHomeIpc(): void {
     for (const wc of webContents.getAllWebContents()) wc.send('app:document-theme-changed', theme)
   })
 
+  guardedIpc.handle(HOME_CHANNELS.getTabSleepEnabled, tabSleepEnabled)
+  guardedIpc.handle(HOME_CHANNELS.setTabSleepEnabled, (_event, on: unknown) => {
+    if (typeof on !== 'boolean') return
+    writeAppSettings(APP_SETTINGS_PATH(), { tabSleepEnabled: on })
+    cachedTabSleep = on
+  })
   guardedIpc.handle(HOME_CHANNELS.getAutoSaveDefault, (): AutoSaveDefault =>
     currentAutoSaveDefault(),
   )
@@ -5771,13 +6068,40 @@ function registerHomeIpc(): void {
   guardedIpc.handle(HOME_CHANNELS.getRestoreLastSession, () =>
     restoreLastSessionEnabled(readAppSettings(APP_SETTINGS_PATH())),
   )
+  registerLegacyImportSettings(guardedIpc, legacyImportPrefs)
   guardedIpc.handle(HOME_CHANNELS.setRestoreLastSession, (_event, on: unknown) => {
     if (typeof on !== 'boolean') return
+    if (!on) finishRestore?.()
     // turning it off forgets the stored paths instead of keeping them around
     writeAppSettings(APP_SETTINGS_PATH(), {
       [RESTORE_LAST_SESSION_KEY]: on,
-      ...(on ? {} : { [LAST_SESSION_DOCUMENTS_KEY]: undefined }),
+      ...(on ? {} : { [LAST_SESSION_DOCUMENTS_KEY]: undefined, [LAST_SESSION_ATTEMPTS_KEY]: undefined }),
     })
+  })
+
+  guardedIpc.handle(HOME_CHANNELS.getExcludedFolders, () => excludedFolderPaths())
+  guardedIpc.handle(HOME_CHANNELS.setExcludedFolders, (_event, paths: unknown) => {
+    const next = normalizeExcludedFolders(Array.isArray(paths) ? paths : [])
+    // the key carries the list; an empty exclusion clears it entirely
+    writeAppSettings(APP_SETTINGS_PATH(), {
+      ...(next.length > 0
+        ? { [EXCLUDED_FOLDERS_KEY]: next }
+        : { [EXCLUDED_FOLDERS_KEY]: undefined }),
+    })
+    // the surfaces re-read the list on their next pass; the watchers and the
+    // search index re-decide now
+    ensureFolderWatchers()
+    fileIndexer?.setExcludedFolders(next)
+    return next
+  })
+  guardedIpc.handle(HOME_CHANNELS.pickExcludedFolder, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? shellWindow
+    if (!win) return null
+    // no custom title: the OS's own localized "Select Folder" wording
+    const result = await showOpenDialogWithMemory(dialog, win, {
+      properties: ['openDirectory'],
+    })
+    return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]!
   })
 
   guardedIpc.handle(HOME_CHANNELS.getMcpStatus, () => mcpStatus())
@@ -5843,6 +6167,7 @@ function registerHomeIpc(): void {
       spellcheck: 'spellcheck' in raw ? raw.spellcheck : prev.spellcheck,
       openInNewDocs: 'openInNewDocs' in raw ? raw.openInNewDocs : prev.openInNewDocs,
       showAiSidebar: 'showAiSidebar' in raw ? raw.showAiSidebar : prev.showAiSidebar,
+      showAiAskTrigger: 'showAiAskTrigger' in raw ? raw.showAiAskTrigger : prev.showAiAskTrigger,
     })
     if (sameAiPanelPrefs(next, prev)) return prev
     cachedAiPanelPrefs = next
@@ -5853,6 +6178,7 @@ function registerHomeIpc(): void {
       aiPanelSpellcheck: next.spellcheck,
       aiPanelOpenInNewDocs: next.openInNewDocs,
       aiPanelShowSidebar: next.showAiSidebar,
+      aiPanelShowAskTrigger: next.showAiAskTrigger,
     })
     for (const wc of webContents.getAllWebContents()) wc.send('app:ai-panel-prefs-changed', next)
     return next
@@ -6139,6 +6465,67 @@ function detachTabToWindow(id: string): void {
   win.focus()
 }
 
+/** Docs' Arrange All: the shell window is a tile only while its active tab is a Docs document */
+function arrangeDocsWindows(from: WebContents): void {
+  const fromWindow = detachedWindowForWebContents(from.id) ?? shellWindow
+  if (!fromWindow || fromWindow.isDestroyed()) return
+  let shellShowsDocs = false
+  if (tabManager && shellWindow && !shellWindow.isDestroyed()) {
+    for (const tab of tabManager.list()) {
+      if (tab.kind !== 'docs') continue
+      if (tab.active) {
+        shellShowsDocs = true
+        continue
+      }
+      const record = tabManager.detachTab(tab.id)
+      if (record) createDetachedEditorWindow({ ...record, applyMenuFor })
+    }
+  }
+  const windows = [
+    ...(shellShowsDocs && shellWindow ? [shellWindow] : []),
+    ...detachedWindowsOf('docs'),
+  ]
+  if (windows.length < 2 || !windows.includes(fromWindow)) return
+  const ordered = [fromWindow, ...windows.filter((win) => win !== fromWindow)]
+  if (shellShowsDocs && shellWindow && !shellBeforeArrange) {
+    const win = shellWindow
+    const bounds = win.getNormalBounds()
+    const [width = 0, height = 0] = win.getMinimumSize()
+    const maximized = win.isMaximized()
+    shellBeforeArrange = () => {
+      if (win.isDestroyed()) return
+      win.setMinimumSize(width, height)
+      win.setBounds(bounds)
+      if (maximized) win.maximize()
+    }
+  }
+  tileWindows(ordered, screen.getDisplayMatching(fromWindow.getBounds()).workArea, holdDocking)
+  fromWindow.focus()
+  if (!from.isDestroyed()) from.focus()
+}
+
+/** the shell window's place before Arrange All made a tile of it */
+let shellBeforeArrange: (() => void) | null = null
+
+/** the inverse of Arrange All: every detached Docs window becomes a tab of the shell window again */
+function gatherDocsWindows(from: WebContents): void {
+  const manager = ensureTabManager()
+  const tabs = releaseDetachedOf('docs')
+  for (const tab of tabs) manager.attachTab(tab)
+  const win = shellWindow
+  if (!win || win.isDestroyed()) return
+  if (tabs.length > 0) {
+    shellBeforeArrange?.()
+    shellBeforeArrange = null
+  }
+  const fromTab = from.isDestroyed() ? undefined : manager.tabIdForWebContents(from.id)
+  if (fromTab) manager.activateTab(fromTab)
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+  if (!from.isDestroyed()) from.focus()
+}
+
 /** Tear-off: the tab leaves the strip for a window created under the held
  *  pointer at (x, y); the strip keeps steering it until release. */
 function tearOffTabToWindow(id: string, x: number, y: number): boolean {
@@ -6292,6 +6679,7 @@ function tabMenuActions(): TabMenuActions {
     },
     move: (id, toIndex) => tabManager?.reorderTab(id, toIndex),
     closeTabs: (ids) => void (tabManager && closeTabsInOrder(tabManager, ids)),
+    pin: (id, pinned) => tabManager?.setPinned(id, pinned),
     reopenClosed: () => recentlyClosed.reopenNext(openDocumentPath, existsSync),
   }
 }
@@ -6625,6 +7013,14 @@ function buildPdfMenu(): void {
           label: tm('menuExportXlsx'),
           click: () => void exportPdfAsXlsxLocal(),
         },
+        {
+          label: tPdfExport('convertToMarkdown'),
+          click: () => void exportPdfAsDocxLocal('md'),
+        },
+        {
+          label: tPdfExport('convertToHtml'),
+          click: () => void exportPdfAsDocxLocal('html'),
+        },
         { type: 'separator' },
         {
           label: tm('menuPrint'),
@@ -6933,8 +7329,14 @@ let exportingPdfDocx = false
 /** a Desk tool run is in flight (picker to last write); PDF → Office also takes exportingPdfDocx */
 let deskToolRunning = false
 
-type PdfOfficeKind = 'docx' | 'pptx' | 'xlsx'
+type PdfOfficeKind = PdfConvertFormat
 type MainKey = Parameters<typeof tm>[0]
+
+function pdfExportSourceLocked(path: string): boolean {
+  return (
+    refuseLockedOpenPath(uniworkDocs?.service, path) || uniworkDocs?.service.isLocked(path) === true
+  )
+}
 
 /** per-format copy for the shared PDF → Office flow */
 const PDF_OFFICE_COPY: Record<PdfOfficeKind, { filter: MainKey; busy: MainKey; failed: MainKey }> =
@@ -6942,12 +7344,16 @@ const PDF_OFFICE_COPY: Record<PdfOfficeKind, { filter: MainKey; busy: MainKey; f
     docx: { filter: 'filterWord', busy: 'pdfDocxBusyMsg', failed: 'pdfDocxFailedMsg' },
     pptx: { filter: 'filterPpt', busy: 'pdfPptxBusyMsg', failed: 'pdfPptxFailedMsg' },
     xlsx: { filter: 'filterExcel', busy: 'pdfXlsxBusyMsg', failed: 'pdfXlsxFailedMsg' },
+    md: { filter: 'filterMarkdown', busy: 'pdfDocxBusyMsg', failed: 'pdfDocxFailedMsg' },
+    html: { filter: 'filterHtml', busy: 'pdfDocxBusyMsg', failed: 'pdfDocxFailedMsg' },
   }
 
 /** the editor tab already showing `path` in the format a conversion writes */
 function officeTabByPath(kind: PdfOfficeKind, path: string): string | undefined {
   if (kind === 'docx') return tabManager?.findDocsTabByPath(path)
   if (kind === 'pptx') return tabManager?.findSlidesTabByPath(path)
+  if (kind === 'md') return tabManager?.findMarkdownTabByPath(path)
+  if (kind === 'html') return tabManager?.findHtmlTabByPath(path)
   return tabManager?.findSheetsTabByPath(path)
 }
 
@@ -6968,14 +7374,25 @@ async function convertPdfToOffice(
   progressSender?: WebContents,
 ): Promise<string | null> {
   const copy = PDF_OFFICE_COPY[kind]
+  const textFormat = kind === 'md' || kind === 'html'
+  if (pdfExportSourceLocked(pdfPath)) return null
   if (exportingPdfDocx) {
     void dialog.showMessageBox(host, { type: 'info', message: tm(copy.busy) })
     return null
   }
   exportingPdfDocx = true
   try {
+    const verifyDestination = (target: string): void => {
+      if (
+        pdfExportSourceLocked(pdfPath) ||
+        !pdfConvertTarget({ canceled: false, filePath: target }, pdfPath, kind, isUniworkBoundPath)
+      ) {
+        throw new Error(tm('errBadArgs'))
+      }
+    }
     return await runPdfConvertExportFlow({
-      kind,
+      kind: textFormat ? 'docx' : kind,
+      format: kind,
       pdfPath,
       senderId: progressSender?.id ?? null,
       isHostDestroyed: () => host.isDestroyed(),
@@ -6987,12 +7404,13 @@ async function convertPdfToOffice(
       },
       closePasswordDialog: () => closePdfPasswordDialog(),
       prepareTarget: async () => {
+        if (pdfExportSourceLocked(pdfPath)) return null
         const picked = await showSaveDialogWithMemory(dialog, host, {
           defaultPath: pdfPath.replace(/\.pdf$/i, `.${kind}`),
           filters: [{ name: tm(copy.filter), extensions: [kind] }],
         })
-        if (picked.canceled || !picked.filePath) return null
-        const target = picked.filePath
+        const target = pdfConvertTarget(picked, pdfPath, kind, isUniworkBoundPath)
+        if (!target) return null
         // If the destination is already open in an editor tab, close it first (its
         // normal unsaved-changes guard applies) so the converted file opens fresh
         // instead of leaving a stale tab whose next save would clobber the result.
@@ -7033,12 +7451,26 @@ async function convertPdfToOffice(
       convertPptx: convertPdfFileToPptxLocalWithPrompt,
       convertXlsx: convertPdfFileToXlsxLocalWithPrompt,
       writeDocx: async (target, result) => {
-        await atomicWriteFile(target, result.docx)
+        verifyDestination(target)
+        if (kind === 'md' || kind === 'html') {
+          await exportPdfDocxAsText(
+            result.docx,
+            target,
+            kind,
+            basename(pdfPath),
+            exportDocsHeadless,
+            () => verifyDestination(target),
+          )
+        } else {
+          await atomicWriteFile(target, result.docx)
+        }
       },
       writePptx: async (target, result) => {
+        verifyDestination(target)
         await atomicWriteFile(target, result.pptx)
       },
       writeXlsx: async (target, result) => {
+        verifyDestination(target)
         await atomicWriteFile(target, result.xlsx)
       },
       showDocxNotice: async (result) => {
@@ -7050,28 +7482,40 @@ async function convertPdfToOffice(
         const imagePages = result.pageResults
           .filter((r) => r.status !== 'ok' && r.status !== 'ocr')
           .map((r) => r.page)
-        if (result.scannedDocument) {
+        // Markdown loses image-fallback pages; a mostly scanned document may
+        // still contain usable reconstructed or OCR text.
+        const imagesLost = kind === 'md'
+        const nothingLeft = imagesLost
+          ? result.pageResults.every((r) => r.status === 'scanned')
+          : result.scannedDocument
+        const missingMessage = imagesLost
+          ? tPdfExport('pdfMdLocalMissingMsg')
+          : tm('pdfDocxLocalDegradedMsg')
+        const missingDetail = imagesLost
+          ? tPdfExport('pdfMdLocalDroppedDetail', { pages: imagePages.join(', ') })
+          : tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') })
+        if (nothingLeft) {
           await dialog.showMessageBox(host, {
             type: 'info',
-            message: tm('pdfDocxLocalScannedMsg'),
-            detail: tm('pdfDocxLocalScannedDetail'),
+            message: imagesLost ? tPdfExport('pdfMdLocalMissingMsg') : tm('pdfDocxLocalScannedMsg'),
+            detail: imagesLost
+              ? tPdfExport('pdfMdLocalScannedDetail')
+              : tm('pdfDocxLocalScannedDetail'),
           })
         } else if (imagePages.length > 0 && ocrPages.length > 0) {
           // mixed documents surface BOTH facts in one dialog: which pages shipped
           // as images and which carry machine-read text the user should proofread
           await dialog.showMessageBox(host, {
             type: 'info',
-            message: tm('pdfDocxLocalDegradedMsg'),
+            message: missingMessage,
             detail:
-              tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }) +
-              '\n\n' +
-              tm('pdfDocxLocalOcrDetail', { pages: ocrPages.join(', ') }),
+              missingDetail + '\n\n' + tm('pdfDocxLocalOcrDetail', { pages: ocrPages.join(', ') }),
           })
         } else if (imagePages.length > 0) {
           await dialog.showMessageBox(host, {
             type: 'info',
-            message: tm('pdfDocxLocalDegradedMsg'),
-            detail: tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }),
+            message: missingMessage,
+            detail: missingDetail,
           })
         } else if (ocrPages.length > 0) {
           await dialog.showMessageBox(host, {
@@ -7128,7 +7572,11 @@ async function convertPdfToOffice(
           corrupt: tm('pdfDocxLocalCorruptDetail'),
           crashed: tm('pdfDocxLocalCrashedDetail'),
         })
-        void dialog.showMessageBox(host, { type: 'error', message: tm(copy.failed), detail })
+        void dialog.showMessageBox(host, {
+          type: 'error',
+          message: textFormat ? tPdfExport('pdfConvertFailedMsg') : tm(copy.failed),
+          detail,
+        })
       },
     })
   } finally {
@@ -7144,6 +7592,7 @@ async function exportActivePdfAsOffice(kind: PdfOfficeKind): Promise<void> {
   const tab = activePdfTarget()
   const host = pdfHostWindow(tab)
   if (!tab?.filePath || !host) return
+  if (pdfExportSourceLocked(tab.filePath)) return
   // shared with the Desk, so the PDF tab menu and a Desk tool never overlap
   if (exportingPdfDocx || deskToolRunning) {
     void dialog.showMessageBox(host, { type: 'info', message: tm(PDF_OFFICE_COPY[kind].busy) })
@@ -7162,8 +7611,8 @@ async function exportActivePdfAsOffice(kind: PdfOfficeKind): Promise<void> {
   if (out) openDocumentPath(out)
 }
 
-function exportPdfAsDocxLocal(): Promise<void> {
-  return exportActivePdfAsOffice('docx')
+function exportPdfAsDocxLocal(format: 'docx' | 'md' | 'html' = 'docx'): Promise<void> {
+  return exportActivePdfAsOffice(format)
 }
 
 function exportPdfAsPptxLocal(): Promise<void> {
@@ -7179,7 +7628,7 @@ function exportPdfAsXlsxLocal(): Promise<void> {
 ipcMain.handle(PDF_CHANNELS.convertOffice, async (e, format: unknown) => {
   // only the active pdf tab may trigger a conversion (its file is the source)
   if (activePdfTarget()?.webContents.id !== e.sender.id) return
-  if (format === 'docx') await exportPdfAsDocxLocal()
+  if (format === 'docx' || format === 'md' || format === 'html') await exportPdfAsDocxLocal(format)
   else if (format === 'xlsx') await exportPdfAsXlsxLocal()
   else if (format === 'pptx') await exportPdfAsPptxLocal()
 })
@@ -7460,6 +7909,8 @@ app.whenReady().then(async () => {
     html: join(HTML_OUT, 'renderer'),
   })
   if (headlessArgv.kind !== 'none') {
+    // Headless renderers use the same shared language as editor tabs.
+    currentLang()
     await runHeadlessExportEntry(headlessArgv)
     return
   }
@@ -7562,6 +8013,20 @@ app.whenReady().then(async () => {
     abandonBlankTab: (wcId) => abandonBlankSheetsTabForMcp(wcId),
   })
   configureMcpRuntime({
+    localFiles: {
+      profileDir: app.getPath('userData'),
+      isBound: (path) =>
+        isUniworkBoundPath(path) ||
+        !!uniworkDocs?.service.isBound(path) ||
+        refuseLockedOpenPath(uniworkDocs?.service, path),
+      isOpen: (path) => {
+        const target = canonicalPath(path)
+        return (
+          !!tabManager?.list().some((tab) => tab.filePath && canonicalPath(tab.filePath) === target) ||
+          !!findDetachedTabByPath(path)
+        )
+      },
+    },
     version: app.getVersion(),
     defaultSaveDir: () => defaultSaveDir(),
     openPath: (filePath) => routeDocumentPath(filePath),
@@ -7571,6 +8036,7 @@ app.whenReady().then(async () => {
     // documents the user has open: the tab list plus each family's own bridge,
     // so an agent reaches a tab nobody but the user opened
     openDocumentsControl: createOpenDocumentsControl({
+      isManagedPath: isUniworkBoundPath,
       list: async () => {
         const tabs = tabManager ? await tabManager.openDocuments() : []
         return [...tabs, ...(await detachedOpenDocuments())]
@@ -7600,6 +8066,7 @@ app.whenReady().then(async () => {
     // Node runtime via ELECTRON_RUN_AS_NODE
     cliRunner: createCliRunner({
       executable: process.execPath,
+      env: { GENOFFICE_USER_DATA: app.getPath('userData') },
       entry: app.isPackaged
         ? join(process.resourcesPath, 'cli', 'genoffice.cjs')
         : join(APPS_ROOT, '..', 'packages', 'cli', 'dist', 'genoffice.cjs'),
@@ -7628,6 +8095,7 @@ app.whenReady().then(async () => {
     console.error('[mcp] failed to start on boot:', error)
   })
   installUiScale()
+  app.on('web-contents-created', (_event, contents) => trackUniworkActivity(contents))
   installEditorSessionReload()
   createShellWindow()
   // deferred to ready: labels need currentLang(), which reads app.getLocale()
@@ -7704,22 +8172,11 @@ app.whenReady().then(async () => {
     })
   }
 
-  const launchTargets = launchPathsWithLastSession(
-    readAppSettings(APP_SETTINGS_PATH()),
-    pendingLaunchPaths,
-    undefined,
-    lastSessionFilterDeps(),
-  )
   const launchUrl = pendingLaunchUrl
   pendingLaunchUrl = null
-  await openLaunchSequence({
-    targets: launchTargets,
-    launchUrl,
-    openPath: openDocumentPath,
-    openUrl: openOfficeBridgeUrl,
-    openHomeTab: () => tabManager?.openHomeTab(),
-  })
+  const launchPaths = pendingLaunchPaths
   pendingLaunchPaths = []
+  await openWithLastSession(launchPaths, launchUrl)
   for (const recoverAs of pendingUnsavedNewRecoveries()) void newSheetTab(recoverAs)
 
   startControlServer(
@@ -7740,9 +8197,46 @@ app.whenReady().then(async () => {
   )
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createShellWindow()
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createShellWindow()
+      void openWithLastSession([], null)
+    }
   })
 })
+
+let finishRestore: (() => void) | null = null
+
+async function openWithLastSession(launch: readonly string[], launchUrl: string | null): Promise<void> {
+  const persist = (update: Record<string, unknown>): boolean => {
+    try {
+      writeAppSettings(APP_SETTINGS_PATH(), update)
+      return true
+    } catch (err) {
+      console.warn('[shell] could not persist the session restore state:', err)
+      return false
+    }
+  }
+  const { targets, restored } = beginLastSessionRestore(
+    readAppSettings(APP_SETTINGS_PATH()), launch, lastSessionFilterDeps(), persist,
+  )
+  await openLaunchSequence({
+    targets,
+    launchUrl,
+    openPath: openDocumentPath,
+    afterOpeningPaths: () => {
+      if (!restored.length) return
+      finishRestore = releaseLastSessionAfterLoad(
+        restored.map((path) => webContentsForPath(path)?.webContents),
+        () => {
+          finishRestore = null
+          persist({ [LAST_SESSION_ATTEMPTS_KEY]: undefined })
+        },
+      )
+    },
+    openUrl: openOfficeBridgeUrl,
+    openHomeTab: () => tabManager?.openHomeTab(),
+  })
+}
 
 app.on('window-all-closed', () => {
   // A headless export destroys its hidden window between documents; only
@@ -7760,6 +8254,7 @@ function clearQuitInFlight(): void {
 setDetachedQuitVetoedListener(clearQuitInFlight)
 app.on('before-quit', () => {
   appQuitInFlight = true
+  finishRestore?.()
   sessionSnapshot.onBeforeQuit(tabManager ? tabManager.openFilePaths() : null, detachedFilePaths())
   // No close prompt may fall through to "Save" during shutdown
   markSheetsShuttingDown()

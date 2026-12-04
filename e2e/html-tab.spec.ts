@@ -100,6 +100,45 @@ test.describe('html editor', () => {
     }
   })
 
+  test('reloads a clean local file and protects a dirty draft when the file changes again', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'genoffice-html-'))
+    const file = join(dir, 'external.html')
+    await writeFile(file, '<h1>Original</h1>')
+    const launched = await launchShell({
+      onboardingSeen: true,
+      videoDir: 'html-external-edits',
+      openFile: file,
+    })
+    try {
+      const editor = await waitForPageWithUrl(launched.app, '://html/')
+      await editor.locator('.rb-view', { hasText: /Split/ }).click()
+      const source = editor.locator('.source-editor .cm-content')
+      const heading = editor.frameLocator('.preview-frame').locator('h1')
+      await expect(heading).toHaveText('Original')
+      await writeFile(file, '<h1>Updated outside the editor</h1>')
+      await expect(heading).toHaveText('Updated outside the editor')
+      await expect(source).toContainText('Updated outside the editor')
+
+      await source.press('ControlOrMeta+End')
+      await editor.keyboard.insertText('<!-- my draft -->')
+      await expect(editor.locator('.status-save')).toHaveText(/Unsaved/)
+      const external = '<h1>A second external revision</h1>'
+      await writeFile(file, external)
+      const notice = editor.locator('.disk-notice')
+      await expect(notice.getByRole('button', { name: 'Keep mine' })).toBeVisible()
+      await expect(source).toContainText('my draft')
+      await source.press('ControlOrMeta+s')
+      await expect(notice.getByRole('button', { name: 'Overwrite anyway' })).toBeVisible()
+      expect(await readFile(file, 'utf8')).toBe(external)
+      await notice.getByRole('button', { name: 'Reload' }).click()
+      await expect(heading).toHaveText('A second external revision')
+      await expect(source).not.toContainText('my draft')
+      await expect(notice).toBeHidden()
+    } finally {
+      await closeAndSaveVideo(launched, 'html-external-edits')
+    }
+  })
+
   test('relative stylesheets and images next to the file load in the preview', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-html-'))
     await writeFile(join(dir, 'site.css'), 'h1 { color: rgb(0, 0, 200); }\n')

@@ -112,3 +112,33 @@
 .gs-dd-item.selected {
   background: var(--accent-soft);
 }
+
+.gs-dd-pop.has-search {
+  overflow: hidden;
+}
+
+.gs-dd-search {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.gs-dd-search:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.gs-dd-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 2px;
+  overflow-y: auto;
+}

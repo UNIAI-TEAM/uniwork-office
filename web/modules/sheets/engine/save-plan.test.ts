@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { WorkbookSaveRequest } from '../../../../apps/sheets/src/shared/desktop-api'
 import { tableFilterState } from '../../../../apps/sheets/src/renderer/table-filter-state'
 import { buildEditFixture } from '../../../../apps/sheets/tests/fixture-builder'
-import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-package-io'
+import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
 import { resolveSaveRequest, saveWorkbookBytes, type ArchiveEngine } from './save-plan'
 
 /// 1x1 PNG; the save copies the bytes, so the payload only has to decode.

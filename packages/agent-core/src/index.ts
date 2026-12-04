@@ -18,6 +18,7 @@ export type {
   WriterCall,
   WriterKind,
 } from './types'
+export { addTokenUsage } from './types'
 export { AI_RUN_IDLE_GRACE_MS, createAiRunTracker } from './ai-run-tracker'
 export type { AiRunPayload, AiRunState, AiRunTracker, AiRunTrackerOptions } from './ai-run-tracker'
 export {
@@ -59,12 +60,14 @@ export type {
   ImageUrlRegistryOptions,
   ImageUrlSource,
 } from './image-url-registry'
-export { composeSkills } from './skill'
+export { clarificationOptions, composeSkills } from './skill'
 export type { AgentSkill, ExecutedToolCall } from './skill'
 export { withAttachedSkills, type AttachedSkill } from './attached-skills'
 export {
   AgentLoop,
   COMPLETED_VIA_TOOLS_TEXT,
+  CONTEXT_OMITTED_NOTE,
+  CONTEXT_SUPERSEDES_NOTE,
   DEFAULT_MAX_TURNS,
   LOOP_NUDGE_TEXTS,
   SELECTION_CLAIM_CORRECTION,

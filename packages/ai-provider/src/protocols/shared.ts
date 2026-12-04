@@ -1,3 +1,4 @@
+import { parseLenientJson } from '@genoffice/agent-core/model-json'
 import type { AgentStreamNotice, AgentToolCall } from '@genoffice/agent-core'
 import type { AiTokenUsage } from '../types'
 
@@ -143,6 +144,17 @@ export interface SseDataEvent {
 }
 
 /**
+ * Max accumulated size of one assembled SSE data event: providers may split one
+ * JSON body across several `data:` lines, so fragments are held and joined — but
+ * a broken gateway streaming opener fragments forever (never a complete body, no
+ * blank line to flush) would otherwise grow the held buffer without bound. The
+ * bound matches the response body cap: no single event can legitimately carry
+ * more than one whole capped body. Throwing aborts the turn; sseLines cancels
+ * the underlying stream on the way out.
+ */
+export const MAX_SSE_DATA_EVENT_CHARS = MAX_SSE_LINE_BYTES
+
+/**
  * Frames the `data:` payloads of an SSE stream into whole events.
  *
  * A server may split one JSON body across several `data:` lines (one event, joined
@@ -157,10 +169,12 @@ export async function* sseDataEvents(
   onBytes?: () => void,
 ): AsyncGenerator<SseDataEvent> {
   let parts: string[] = []
+  let eventChars = 0
   const flush = (): SseDataEvent | undefined => {
     if (!parts.length) return undefined
     const raw = parts.join('\n')
     parts = []
+    eventChars = 0
     return { raw, json: parseJson(raw) }
   }
   for await (const line of sseLines(body, onBytes)) {
@@ -183,13 +197,25 @@ export async function* sseDataEvents(
       yield { raw, json }
       continue
     }
+    eventChars += raw.length + (parts.length ? 1 : 0)
     parts.push(raw)
+    if (eventChars > MAX_SSE_DATA_EVENT_CHARS) {
+      throw new Error(
+        `SSE data event exceeded buffer limit (${eventChars} chars, cap ${MAX_SSE_DATA_EVENT_CHARS}); ` +
+          'the gateway kept streaming fragments without finishing the event.',
+      )
+    }
+    // A fragment not ending in `}` or `]` cannot complete the (object- or
+    // array-shaped) document, so the O(n) re-join is skipped: a flood of opener
+    // fragments must not re-copy the held buffer on every line.
+    if (!raw.endsWith('}') && !raw.endsWith(']')) continue
     // Dispatch as soon as the joined fragments form a body, so a later keep-alive
     // is not glued onto it.
     const joined = parts.join('\n')
     const whole = parseJson(joined)
     if (whole !== undefined) {
       parts = []
+      eventChars = 0
       yield { raw: joined, json: whole }
     }
   }
@@ -257,41 +283,6 @@ export function usageCount(value: unknown): number | undefined {
 }
 
 /**
- * Models occasionally emit unescaped " inside string values (e.g. English quotes in Chinese copy).
- * Single-pass scan: a " inside a string whose next non-whitespace char is not structural gets escaped.
- */
-function repairUnescapedQuotes(json: string): string {
-  let out = ''
-  let inStr = false
-  for (let i = 0; i < json.length; i++) {
-    const c = json[i]!
-    if (!inStr) {
-      if (c === '"') inStr = true
-      out += c
-      continue
-    }
-    if (c === '\\') {
-      out += c + (json[++i] ?? '')
-      continue
-    }
-    if (c === '"') {
-      let j = i + 1
-      while (j < json.length && ' \n\r\t'.includes(json[j]!)) j++
-      const next = json[j]
-      if (next === undefined || ',}]:'.includes(next)) {
-        inStr = false
-        out += c
-      } else {
-        out += '\\"'
-      }
-      continue
-    }
-    out += c
-  }
-  return out
-}
-
-/**
  * Gateways can report failures (quota exhausted, moderation, upstream errors) inside a
  * 200 SSE stream, in shapes that don't match the provider protocol (e.g. an OpenAI-style
  * `{"error": ...}` event on the Anthropic route). Extract a readable message so these
@@ -331,17 +322,9 @@ export async function jsonBodyInsteadOfSse(
 /** Don't throw on parse failure (it would kill the whole stream); return error so the loop feeds it back for retry */
 export function parseToolInput(json: string): { input: Record<string, unknown>; error?: string } {
   if (!json.trim()) return { input: {} }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(json)
-  } catch (e) {
-    try {
-      parsed = JSON.parse(repairUnescapedQuotes(json))
-    } catch {
-      const msg = e instanceof Error ? e.message : String(e)
-      return { input: {}, error: `${msg}; raw: ${json.slice(0, 500)}` }
-    }
-  }
+  const result = parseLenientJson(json)
+  if (!result.ok) return { input: {}, error: `${result.error}; raw: ${json.slice(0, 500)}` }
+  const parsed = result.value
   if (!isPlainObject(parsed)) {
     return { input: {}, error: `tool input must be a JSON object; raw: ${json.slice(0, 500)}` }
   }

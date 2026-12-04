@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const es = {
+  dlgQueriesTitle: 'Consultas y conexiones',
+  dlgQueriesEmpty: 'Este libro no tiene consultas ni conexiones de datos.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Consulta web',
+  dlgQueriesKindText: 'Importación de texto/CSV',
+  dlgQueriesKindDatabase: 'Conexión a base de datos',
+  dlgQueriesKindOther: 'Conexión de datos',
+  dlgQueriesLoaded: '{rows} filas → {target}',
+  dlgQueriesConnectionOnly: 'Solo conexión',
+  dlgQueriesNote:
+    'Aún no se pueden actualizar las consultas. Se conservan en el archivo, así que Excel puede actualizarlas; las filas mostradas son los últimos resultados guardados.',
+  dlgQueriesGoHint: 'Haga clic para seleccionar las filas cargadas',
+  dlgQueriesError: 'No se pudieron leer las conexiones del libro: {error}',
   dlgAllowEditRangesTitle: 'Permitir editar rangos',
   dlgAllowEditRangesHint:
     'Estos rangos se pueden seguir editando mientras la hoja está protegida. Se escriben al guardar. Un rango que ya tiene contraseña no se puede modificar ni eliminar aquí.',
@@ -419,6 +432,10 @@ export const es = {
   dlgFnNoMatch: 'Ninguna función coincide.',
   dlgFnCatRecent: 'Usadas recientemente',
   dlgFnArgsTitle: 'Argumentos de función',
+  dlgFnArgsLinked: 'Libros vinculados',
+  dlgFnArgsPick: 'Elegir un rango',
+  dlgFnArgsPicking: 'Haga clic en un rango de ese libro…',
+  dlgFnArgsInsert: 'Insertar',
   dlgFnArgsResult: 'Resultado de la fórmula =',
   dlgFnArgsPickRange: 'Seleccionar un rango en la hoja',
   dlgFnArgsExpand: 'Expandir el cuadro de diálogo',

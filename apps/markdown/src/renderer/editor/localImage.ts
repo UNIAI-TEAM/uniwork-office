@@ -47,10 +47,10 @@ export function resolveImageSrc(src: string, baseDir: string | null = imageBaseD
   const toAssetUrl = (path: string) =>
     `md-asset://${path.startsWith('/') ? '' : '/'}${path.replace(/\\/g, '/').split('/').map(encodeSegment).join('/')}`
   // a Windows drive path would also match the URL-scheme regex — check it first
-  if (src.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(src)) return toAssetUrl(src)
+  if (src.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(src)) return toAssetUrl(decodePath(src))
   if (/^[a-z][a-z0-9+.-]*:/i.test(src)) return src
   if (!baseDir) return src
-  return toAssetUrl(`${baseDir.replace(/\\/g, '/').replace(/\/$/, '')}/${src}`)
+  return toAssetUrl(`${baseDir.replace(/\\/g, '/').replace(/\/$/, '')}/${decodePath(src)}`)
 }
 
 /**
@@ -79,9 +79,9 @@ export function refreshWebPictures(root: ParentNode): void {
   }
 }
 
-// The md-asset URL path is percent-encoded by resolveImageSrc; a file name that holds a literal `%`
-// (`100%.png`, hand-written into a src) is not valid percent-encoding and makes decodeURIComponent
-// throw, so fall back to the raw text.
+// Authored paths can already be URL-encoded; decode once before display encoding so `%20`
+// still names a space. The same decoder reverses md-asset URLs. A literal `%` in a handwritten
+// filename (`100%.png`) is not valid percent-encoding, so keep that path as written.
 function decodePath(path: string): string {
   try {
     return decodeURIComponent(path)

@@ -84,7 +84,7 @@ describe('session core import guard', () => {
   const { files, packages } = closure()
 
   it('reaches the whole session module', () => {
-    const rel = files.map((f) => relative(SRC, f))
+    const rel = files.map((f) => relative(SRC, f).replace(/\\/g, '/'))
     expect(rel).toContain('session/registry.ts')
     expect(rel).toContain('session/handlers/history-save.ts')
   })

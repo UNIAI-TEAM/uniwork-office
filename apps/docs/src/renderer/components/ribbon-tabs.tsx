@@ -1,3 +1,5 @@
+import { closeHistory } from '@tiptap/pm/history'
+import { imageSizeOf } from '../editor/persistable-image'
 import { useEffect, useRef, useState } from 'react'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
@@ -26,6 +28,7 @@ import { tableModelToPmNode } from '../editor/convert'
 import { wordTableCell, wordTableModel } from '../editor/new-table'
 import { insertPageBreak } from '../editor/page-break'
 import { insertPictureAtSelection } from '../editor/insert-picture'
+import { currentDocGeneration } from '../file-actions'
 import { isStraightLineKind } from '../editor/shape-svg'
 import { HIGHLIGHTER_ALPHA, isPenKind, type InkPenKind, type InkTool } from '../editor/ink'
 import { colorsFor, newInkPreset, widthsFor, type InkPreset } from '../editor/ink-presets'
@@ -59,6 +62,8 @@ import {
   IconStoryView,
   IconPageWidth,
   IconGridlines,
+  IconArrangeAll,
+  IconMergeWindows,
   IconNewWindow,
   IconPrintLayout,
   IconReadMode,
@@ -342,15 +347,6 @@ export interface TabProps {
 
 const MAX_IMAGE_WIDTH_PX = 620 // ~content width of a US Letter page at 96dpi
 
-export async function imageSizeOf(dataUrl: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight })
-    img.onerror = () => reject(new Error('Failed to read image'))
-    img.src = dataUrl
-  })
-}
-
 /* insert commands shared by the ribbon and the native application menu */
 
 /** Word's Insert Table dialog column limit */
@@ -358,7 +354,13 @@ export const MAX_TABLE_COLS = 63
 /** row cap keeps a single insert from freezing layout (Word allows 32767) */
 export const MAX_TABLE_ROWS = 200
 
-export function insertTableAt(editor: Editor, rows: number, cols: number): void {
+export function insertTableAt(
+  editor: Editor,
+  rows: number,
+  cols: number,
+  replaceLine = false,
+): void {
+  if (!editor.isEditable || editor.isDestroyed) return
   rows = Math.min(MAX_TABLE_ROWS, Math.max(1, Math.round(rows)))
   cols = Math.min(MAX_TABLE_COLS, Math.max(1, Math.round(cols)))
   const table = wordTableModel(
@@ -368,13 +370,20 @@ export function insertTableAt(editor: Editor, rows: number, cols: number): void 
   // inside a cell a top-level docTable insert would split the outer table
   // — Word semantics is a nested child table at the end of the cell
   const { $from } = editor.state.selection
+  const typed = replaceLine ? $from.parent.content.size : 0
+  const start = () => {
+    const chain = editor.chain().focus()
+    if (!typed) return chain
+    // Keep the typed line and its table replacement in a single undo event.
+    return chain
+      .command(({ tr }) => !!closeHistory(tr))
+      .deleteRange({ from: $from.start(), to: $from.end() })
+  }
   for (let depth = $from.depth; depth > 0; depth--) {
     const name = $from.node(depth).type.name
     if (name === 'docTableCell' || name === 'docTableHeader') {
-      editor
-        .chain()
-        .focus()
-        .insertContentAt($from.end(depth), [
+      start()
+        .insertContentAt($from.end(depth) - typed, [
           { type: 'docNestedTable', attrs: { model: table } },
           { type: 'docParagraph' },
         ])
@@ -386,8 +395,11 @@ export function insertTableAt(editor: Editor, rows: number, cols: number): void 
   // Word: an empty paragraph stays below the new table (insertContent would
   // swallow it); the caret lands in the first cell either way
   const block = $from.depth > 0 ? $from.node(1) : null
-  const at = block?.isTextblock && block.content.size === 0 ? $from.before(1) : null
-  const chain = editor.chain().focus()
+  const at =
+    block?.isTextblock && block.content.size === typed && (typed === 0 || $from.depth === 1)
+      ? $from.before(1)
+      : null
+  const chain = start()
   if (at == null) chain.insertContent(node).run()
   else
     chain
@@ -404,15 +416,19 @@ export async function insertImageFromDataUrl(
   editor: Editor,
   dataUrl: string,
   label = t('ribbonPicture'),
+  displaySize?: { width: number; height: number },
 ): Promise<boolean> {
   const m = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl)
   if (!m) return false
   const mime = m[1]
   if (!/^image\/(png|jpeg|gif)$/.test(mime)) return false
   try {
-    const natural = await imageSizeOf(dataUrl)
+    const generation = currentDocGeneration()
+    const natural = displaySize ?? (await imageSizeOf(dataUrl))
+    if (editor.isDestroyed || !editor.isEditable || currentDocGeneration() !== generation)
+      return false
     const scale = Math.min(1, MAX_IMAGE_WIDTH_PX / natural.width)
-    insertPictureAtSelection(editor, {
+    const inserted = insertPictureAtSelection(editor, {
       dataUrl,
       base64: m[2],
       mime,
@@ -420,6 +436,7 @@ export async function insertImageFromDataUrl(
       heightPx: Math.round(natural.height * scale),
       label,
     })
+    if (!inserted) return false
     // Pasting into an empty document leaves the image as the ONLY node with a
     // node-selection on it: there is no text position to type at, and the
     // next keystroke REPLACES the picture. Ensure a
@@ -825,6 +842,7 @@ interface ReviewTabProps extends TabProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  onCombine?: () => void
 }
 
 export function ReviewTab({
@@ -868,6 +886,7 @@ export function ReviewTab({
   protectActive,
   onProtectDoc,
   onCompare,
+  onCombine,
 }: ReviewTabProps) {
   const { t } = useI18n()
   const unknownAuthor = t('editorUnknownAuthor')
@@ -1361,6 +1380,18 @@ export function ReviewTab({
             </span>
             <span>{t('ribbonCompare')}</span>
           </button>
+          {onCombine && (
+            <button
+              className="rb-big"
+              disabled={!hasDoc || isProtected || !editor.isEditable}
+              onClick={onCombine}
+            >
+              <span className="rb-big-icon">
+                <IconCompare size={BIG} />
+              </span>
+              <span>{t('ribbonCombineDocuments')}</span>
+            </button>
+          )}
         </div>
         <div className="ribbon-group-label">{t('ribbonCompare')}</div>
       </div>
@@ -1445,6 +1476,22 @@ export function ViewTab({
   onPagePreview,
 }: ViewTabProps) {
   const { t } = useI18n()
+  const [windowsDetached, setWindowsDetached] = useState(false)
+  useEffect(() => {
+    if (!cap('tabs')) return
+    let awaitingInitial = true
+    const unsubscribe = window.desktop.onDetachedWindowsChanged?.((count) => {
+      awaitingInitial = false
+      setWindowsDetached(count > 0)
+    })
+    void window.desktop.detachedWindowCount?.().then((count) => {
+      if (awaitingInitial) setWindowsDetached(count > 0)
+    })
+    return () => {
+      awaitingInitial = false
+      unsubscribe?.()
+    }
+  }, [])
   const [winMenuOpen, setWinMenuOpen] = useState(false)
   const [windows, setWindows] = useState<DocsTabInfo[]>([])
   /** wrap holding both the switch-tabs trigger and its menu */
@@ -1723,6 +1770,26 @@ export function ViewTab({
                 <IconNewWindow size={BIG} />
               </span>
               <span>{t('ribbonNewTab')}</span>
+            </button>
+          )}
+          {cap('tabs') && window.desktop.arrangeAllWindows && (
+            <button className="rb-big" onClick={() => void window.desktop.arrangeAllWindows?.()}>
+              <span className="rb-big-icon">
+                <IconArrangeAll size={BIG} />
+              </span>
+              <span>{t('ribbonArrangeAll')}</span>
+            </button>
+          )}
+          {cap('tabs') && window.desktop.gatherWindows && (
+            <button
+              className="rb-big"
+              disabled={!windowsDetached}
+              onClick={() => void window.desktop.gatherWindows?.()}
+            >
+              <span className="rb-big-icon">
+                <IconMergeWindows size={BIG} />
+              </span>
+              <span>{t('ribbonMergeAllWindows')}</span>
             </button>
           )}
           <button

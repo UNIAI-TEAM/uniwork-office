@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const th = {
+  dlgQueriesTitle: 'คิวรีและการเชื่อมต่อ',
+  dlgQueriesEmpty: 'เวิร์กบุ๊กนี้ไม่มีคิวรีหรือการเชื่อมต่อข้อมูล',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'คิวรีเว็บ',
+  dlgQueriesKindText: 'นำเข้าข้อความ/CSV',
+  dlgQueriesKindDatabase: 'การเชื่อมต่อฐานข้อมูล',
+  dlgQueriesKindOther: 'การเชื่อมต่อข้อมูล',
+  dlgQueriesLoaded: '{rows} แถว → {target}',
+  dlgQueriesConnectionOnly: 'เชื่อมต่อเท่านั้น',
+  dlgQueriesNote:
+    'ยังไม่รองรับการรีเฟรชคิวรี คิวรียังเก็บอยู่ในไฟล์ Excel จึงยังรีเฟรชได้ แถวที่แสดงคือผลลัพธ์ที่บันทึกล่าสุด',
+  dlgQueriesGoHint: 'คลิกเพื่อเลือกแถวที่โหลด',
+  dlgQueriesError: 'ไม่สามารถอ่านการเชื่อมต่อของเวิร์กบุ๊ก: {error}',
   dlgAllowEditRangesTitle: 'อนุญาตให้แก้ไขช่วง',
   dlgAllowEditRangesHint:
     'ช่วงเหล่านี้ยังแก้ไขได้ขณะที่แผ่นงานได้รับการป้องกัน จะเขียนเมื่อบันทึก ช่วงที่มีรหัสผ่านอยู่แล้วจะแก้ไขหรือลบที่นี่ไม่ได้',
@@ -417,6 +430,10 @@ export const th = {
   dlgFnArgsPickRange: 'เลือกช่วงในแผ่นงาน',
   dlgFnArgsExpand: 'ขยายกล่องโต้ตอบ',
   dlgFnArgsPickHint: 'คลิกเซลล์หรือลากช่วงในแผ่นงานเพื่อเติมอาร์กิวเมนต์ที่ใช้งานอยู่',
+  dlgFnArgsLinked: 'สมุดงานที่เชื่อมโยง',
+  dlgFnArgsPick: 'เลือกช่วง',
+  dlgFnArgsPicking: 'คลิกช่วงในสมุดงานนั้น…',
+  dlgFnArgsInsert: 'แทรก',
   dlgFnCatAll: 'ทั้งหมด',
   dlgFnCatMath: 'คณิตศาสตร์',
   dlgFnCatStatistical: 'สถิติ',

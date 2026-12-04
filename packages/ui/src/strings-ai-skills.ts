@@ -322,6 +322,21 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     maxSkillsHint: '每則訊息最多附加 3 個技能',
     uniworkTooLongNotice: '附帶的技能對 UniWork AI 而言過長（超過 8,000 個字元）。請移除一個技能。',
   },
+  hu: {
+    addTitle: 'Hozzáadás',
+    addFile: 'Fájl hozzáadása',
+    skills: 'Képességek',
+    searchPlaceholder: 'Képességek keresése',
+    noSkills: 'Még nincs telepítve egy képesség sem',
+    noMatch: 'Nincs egyező képesség',
+    manage: 'Képességek kezelése',
+    back: 'Vissza',
+    removeTitle: 'Képesség eltávolítása',
+    attachedTitle: 'Az üzenethez csatolt képességek',
+    maxSkillsHint: 'Üzenetenként legfeljebb 3 képesség',
+    uniworkTooLongNotice:
+      'A csatolt képességek túl hosszúak a UniWork AI számára (több mint 8000 karakter). Távolítson el egy képességet.',
+  },
   vi: {
     addTitle: 'Thêm',
     addFile: 'Thêm tệp',

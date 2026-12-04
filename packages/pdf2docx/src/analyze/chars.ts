@@ -204,9 +204,9 @@ export function normalizeRegionalFontArtifacts(chars: ExtractedPage['chars']): v
   let sc = 0
   let tc = 0
   for (const c of chars) {
-    const ch = String.fromCodePoint(c.code)
-    if (SC_INDICATORS.includes(ch)) sc++
-    else if (TC_INDICATORS.includes(ch)) tc++
+    if (!c.text) continue
+    if (SC_INDICATORS.includes(c.text)) sc++
+    else if (TC_INDICATORS.includes(c.text)) tc++
   }
   if (sc < REGIONAL_MIN_SC_CHARS || tc > 0) return
   for (const c of chars) {

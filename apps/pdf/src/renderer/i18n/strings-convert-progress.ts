@@ -19,6 +19,7 @@ import { ms } from './convert-progress/ms'
 import { he } from './convert-progress/he'
 import { hi } from './convert-progress/hi'
 import { vi } from './convert-progress/vi'
+import { hu } from './convert-progress/hu'
 import { zhTW } from './convert-progress/zh-TW'
 
 /**
@@ -46,5 +47,6 @@ export const convertProgressStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })

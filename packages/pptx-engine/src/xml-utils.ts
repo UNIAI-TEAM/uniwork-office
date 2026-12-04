@@ -43,6 +43,15 @@ export function percentFraction(raw: unknown): number | undefined {
   return text.endsWith('%') ? n / 100 : n / 100000
 }
 
+/** The same value in percent; one division keeps whole percents exact. */
+export function percentPoints(raw: unknown): number | undefined {
+  if (raw == null) return undefined
+  const text = String(raw).trim()
+  const n = Number.parseFloat(text)
+  if (!Number.isFinite(n)) return undefined
+  return text.endsWith('%') ? n : n / 1000
+}
+
 /** XML 1.0 forbids C0 controls (minus tab/LF/CR), U+FFFE/FFFF and lone
     surrogates even when escaped — one such byte makes the whole part
     unparseable and PowerPoint offers repair. VT/FF (common in PDF-extracted
@@ -127,10 +136,14 @@ export function creationIdXml(): string {
 }
 
 const DEFAULT_TAG = /<Default\b[^>]*\/?>/g
+const EXTENSION_ATTR = /\bExtension\s*=\s*(["'])(.*?)\1/
 
 /** Any <Default> already declaring this extension, whatever its attribute order or quoting. */
 export function hasDefaultFor(ct: string, ext: string): boolean {
-  const re = new RegExp(`\\bExtension\\s*=\\s*(["'])${ext}\\1`)
-  for (const tag of ct.matchAll(DEFAULT_TAG)) if (re.test(tag[0])) return true
+  // The extension is typed data, not a regex: interpolating `a+b` into a RegExp
+  // made a real `a+b` default invisible and matched `ab` by accident.
+  for (const tag of ct.matchAll(DEFAULT_TAG)) {
+    if (EXTENSION_ATTR.exec(tag[0])?.[2] === ext) return true
+  }
   return false
 }

@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const vi = {
+  dlgQueriesTitle: 'Truy vấn & Kết nối',
+  dlgQueriesEmpty: 'Sổ làm việc này không có truy vấn hay kết nối dữ liệu.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Truy vấn web',
+  dlgQueriesKindText: 'Nhập văn bản/CSV',
+  dlgQueriesKindDatabase: 'Kết nối cơ sở dữ liệu',
+  dlgQueriesKindOther: 'Kết nối dữ liệu',
+  dlgQueriesLoaded: '{rows} hàng → {target}',
+  dlgQueriesConnectionOnly: 'Chỉ kết nối',
+  dlgQueriesNote:
+    'Chưa hỗ trợ làm mới truy vấn. Truy vấn vẫn được giữ trong tệp nên Excel vẫn làm mới được; các hàng hiển thị là kết quả lưu gần nhất.',
+  dlgQueriesGoHint: 'Bấm để chọn các hàng đã tải',
+  dlgQueriesError: 'Không đọc được các kết nối của sổ làm việc: {error}',
   dlgAllowEditRangesTitle: 'Cho phép chỉnh sửa dải ô',
   dlgAllowEditRangesHint:
     'Các dải ô này vẫn có thể chỉnh sửa khi trang tính được bảo vệ. Được lưu khi lưu tệp. Dải ô đã có mật khẩu không thể sửa hoặc xóa ở đây.',
@@ -420,6 +433,10 @@ export const vi = {
   dlgFnArgsPickRange: 'Chọn vùng trong trang tính',
   dlgFnArgsExpand: 'Mở rộng hộp thoại',
   dlgFnArgsPickHint: 'Bấm vào ô hoặc kéo chọn vùng trong trang tính để điền đối số hiện tại.',
+  dlgFnArgsLinked: 'Sổ làm việc được liên kết',
+  dlgFnArgsPick: 'Chọn vùng',
+  dlgFnArgsPicking: 'Nhấp vào một vùng trong sổ đó…',
+  dlgFnArgsInsert: 'Chèn',
   dlgFnCatAll: 'Tất cả',
   dlgFnCatMath: 'Toán học',
   dlgFnCatStatistical: 'Thống kê',

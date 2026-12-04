@@ -8,7 +8,13 @@
 import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { userInfo, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { dialog } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+function open(event: unknown, path: string) {
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+  return handlers.get(IPC_CHANNELS.selectWorkbook)!(event)
+}
 
 type IpcHandler = (event: unknown, ...args: unknown[]) => unknown
 const { handlers, views, invoked } = vi.hoisted(() => ({
@@ -45,7 +51,7 @@ vi.mock('electron', () => {
       webContents = webContentsStub()
     },
     desktopCapturer: {},
-    dialog: {},
+    dialog: { showOpenDialog: vi.fn() },
     Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
     net: {},
     screen: {},
@@ -108,10 +114,15 @@ vi.mock('../src/main/xlsx-sidecar-client', () => ({
       }
     }
     async close() {}
+    async archiveManifest() {
+      return { entries: [] }
+    }
   },
 }))
 
 import { createSheetsView } from '../src/main/sheets-main'
+import * as queryReader from '@genoffice/xlsx-gateway/gateway/xlsx-connections'
+import * as queryFetch from '../src/main/remote-table'
 import { setUniworkDocumentPolicy } from '../src/main/uniwork-policy'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
 
@@ -126,6 +137,41 @@ function workbook(dir: string, name: string): string {
 
 afterEach(() => setUniworkDocumentPolicy(null))
 
+it.each(['read-only', 'close', 'replace'])(
+  'discards an in-flight query after %s',
+  async (change) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sheets-query-session-'))
+    const path = workbook(dir, 'Rates.xlsx')
+    let readOnly = false
+    setUniworkDocumentPolicy({ isBound: (p) => p === path, isReadOnly: () => readOnly })
+    const view = createSheetsView({ includeAiHandlers: false })
+    const event = { sender: view.webContents }
+    const { sessionId } = (await open(event, path)) as { sessionId: string }
+    const listing = vi
+      .spyOn(queryReader, 'queriesFromManifest')
+      .mockResolvedValue([
+        { name: 'Rates', kind: 'web', refreshId: '1', source: 'https://example.com/rates.csv' },
+      ])
+    const fetcher = vi.spyOn(queryFetch, 'fetchRemoteTable').mockImplementation(async () => {
+      if (change === 'read-only') readOnly = true
+      else if (change === 'close') await handlers.get(IPC_CHANNELS.closeWorkbook)!(event, sessionId)
+      else await open(event, workbook(dir, 'Other.xlsx'))
+      return { headers: ['Rate'], rows: [['7']] }
+    })
+    try {
+      const result = handlers.get(IPC_CHANNELS.refreshWorkbookConnection)!(event, {
+        sessionId,
+        connectionId: '1',
+      })
+      await expect(result).rejects.toThrow(/no longer displayed|not available/)
+      expect(fetcher).toHaveBeenCalledOnce()
+    } finally {
+      fetcher.mockRestore()
+      listing.mockRestore()
+    }
+  },
+)
+
 describe('user:display-name (registered handler, BE-7)', () => {
   it('answers for the session the renderer names; a stale or unknown session is "User"', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sheets-comment-author-'))
@@ -139,9 +185,8 @@ describe('user:display-name (registered handler, BE-7)', () => {
       commentAuthor: (p) => (p === bound && signedIn ? signedIn : 'User'),
     })
 
-    createSheetsView({ includeAiHandlers: false })
-    const event = { sender: { id: views.lastId, isDestroyed: () => false } }
-    const open = handlers.get(IPC_CHANNELS.reopenWorkbook)!
+    const view = createSheetsView({ includeAiHandlers: false })
+    const event = { sender: view.webContents }
     const author = handlers.get(IPC_CHANNELS.userDisplayName)!
 
     const boundFile = (await open(event, bound)) as { sessionId: string }
@@ -184,10 +229,9 @@ describe('EL-1(b) fix6: sheets:uniwork-state and sheets:uniwork-read-only-save',
     }
     setUniworkDocumentPolicy(policy)
 
-    createSheetsView({ includeAiHandlers: false })
-    const event = { sender: { id: views.lastId, isDestroyed: () => false } }
+    const view = createSheetsView({ includeAiHandlers: false })
+    const event = { sender: view.webContents }
     const unknownEvent = { sender: { id: 99999, isDestroyed: () => false } }
-    const open = handlers.get(IPC_CHANNELS.reopenWorkbook)!
     const stateHandler = handlers.get('sheets:uniwork-state')
     const roSaveHandler = handlers.get('sheets:uniwork-read-only-save')
     expect(typeof stateHandler).toBe('function')
@@ -226,15 +270,15 @@ describe('EL-1(b) fix10 (EL1B-BE-R3-1): the state / read-only-save handlers foll
       readOnlySave: (p) => void readOnlySaves.push(p),
     })
 
-    createSheetsView({ includeAiHandlers: false })
-    const event = { sender: { id: views.lastId, isDestroyed: () => false } }
-    const open = handlers.get(IPC_CHANNELS.reopenWorkbook)!
-    const merge = handlers.get(IPC_CHANNELS.openWorkbooksForMerge)!
+    const view = createSheetsView({ includeAiHandlers: false })
+    const event = { sender: view.webContents }
+    const merge = handlers.get(IPC_CHANNELS.selectWorkbooksForMerge)!
     const state = handlers.get(IPC_CHANNELS.uniworkState)!
     const roSave = handlers.get(IPC_CHANNELS.uniworkReadOnlySave)!
 
     const shown = (await open(event, displayed)) as { sessionId: string }
-    await merge(event, [source])
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [source] })
+    await merge(event)
     expect(state(event)).toEqual({ bound: true, readOnly: false })
 
     displayedReadOnly = true // the displayed workbook loses its edit lock

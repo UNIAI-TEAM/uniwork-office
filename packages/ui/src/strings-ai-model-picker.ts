@@ -195,6 +195,15 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
     effortMedium: '中',
     effortHigh: '高',
   },
+  hu: {
+    title: 'Modell',
+    needModel: 'A UniWork AI nem érhető el ehhez a formátumhoz vagy szervezethez',
+    auto: 'Automatikus',
+    effort: 'Ráfordítás',
+    effortLow: 'Legalacsonyabb',
+    effortMedium: 'Közepes',
+    effortHigh: 'Legmagasabb',
+  },
   vi: {
     title: 'Mô hình',
     needModel: 'UniWork AI chưa bật cho định dạng hoặc tổ chức này',

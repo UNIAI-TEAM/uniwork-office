@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import JSZip from 'jszip'
+import { connectionWorkbook } from '../../../../packages/xlsx-gateway/tests/fixtures/connection-workbook'
 import { describe, expect, it } from 'vitest'
 import type { WorkbookSaveRequest } from '../../../../apps/sheets/src/shared/desktop-api'
 import { buildEditFixture } from '../../../../apps/sheets/tests/fixture-builder'
@@ -36,13 +37,7 @@ const toArrayBuffer = (b: Uint8Array) =>
 
 function saveRequest(
   sessionId: string,
-  edits: Array<{
-    sheetId: string
-    row: number
-    column: number
-    value: string | number
-    formula?: string
-  }>,
+  edits: Omit<WorkbookSaveRequest['edits'][number], 'writeValue'>[],
 ): WorkbookSaveRequest {
   return {
     sessionId,
@@ -573,6 +568,110 @@ describe.skipIf(!hasWasm)(
       return { host, transport }
     }
 
+    it('reads query destinations from the opened workbook and rejects a closed session', async () => {
+      const { transport } = await engine()
+      const wb = await transport.open({
+        name: 'Queries.xlsx',
+        data: toArrayBuffer(await connectionWorkbook()),
+        locale: 'en',
+      })
+      const read = () => transport.readWorkbookQueries({ sessionId: wb.sessionId })
+      expect(await read()).toEqual([
+        expect.objectContaining({
+          name: 'Rates',
+          kind: 'powerQuery',
+          destination: expect.objectContaining({ range: 'A1:B3', rows: 2 }),
+        }),
+      ])
+      await transport.close(wb.sessionId)
+      await expect(read()).rejects.toThrow()
+    })
+
+    it.each(['UTF-16', 'windows-1252'])(
+      'edits a %s worksheet without corrupting other text',
+      async (encoding) => {
+        const { transport } = await engine()
+        const zip = await JSZip.loadAsync(await buildEditFixture())
+        const path = 'xl/worksheets/sheet1.xml'
+        const text = 'Crème brûlée 5 €'
+        const xml = sheetXml(
+          `<row r="1"><c r="A1" t="inlineStr"><is><t>${text}</t></is></c><c r="B1"><v>1</v></c></row>`,
+        ).replace('UTF-8', encoding)
+        zip.file(
+          path,
+          encoding === 'UTF-16'
+            ? Buffer.from('\uFEFF' + xml, 'utf16le')
+            : Buffer.from(xml.replace('€', '\x80'), 'latin1'),
+        )
+        const untouched = 'xl/sharedStrings.xml'
+        const original = await zip.file(untouched)!.async('uint8array')
+        const name = 'Encoded.xlsx'
+        const wb = await transport.open({
+          name,
+          data: await zip.generateAsync({ type: 'arraybuffer' }),
+          locale: 'en',
+        })
+        const saved = await transport.serialize(
+          saveRequest(wb.sessionId, [
+            { sheetId: wb.sheets[0]!.id, row: 0, column: 1, value: 'đã sửa' },
+          ]),
+        )
+        const result = await JSZip.loadAsync(saved.data)
+        expect(await result.file(untouched)!.async('uint8array')).toEqual(original)
+        const reopened = await transport.replaceSession({
+          sessionId: wb.sessionId,
+          name,
+          data: saved.data,
+          locale: 'en',
+        })
+        const { cells } = await transport.readRange({
+          sessionId: reopened.sessionId,
+          sheetId: reopened.sheets[0]!.id,
+          range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 },
+        })
+        expect(cells.map((cell) => cell.value)).toEqual([text, 'đã sửa'])
+        await transport.close(reopened.sessionId)
+      },
+    )
+
+    it('saves distinct underline variants on rich runs and reads them back', async () => {
+      const { transport } = await engine()
+      const name = 'Rich.xlsx'
+      const wb = await transport.open({
+        name,
+        data: toArrayBuffer(await buildEditFixture()),
+        locale: 'en',
+      })
+      const rich = (['double', 'singleAccounting', 'doubleAccounting', undefined] as const).map(
+        (underlineStyle, i) => ({
+          text: String(i),
+          bold: false,
+          italic: false,
+          strikethrough: false,
+          underline: true,
+          ...(underlineStyle ? { underlineStyle } : {}),
+        }),
+      )
+      const saved = await transport.serialize(
+        saveRequest(wb.sessionId, [
+          {
+            sheetId: wb.sheets[0]!.id,
+            row: 0,
+            column: 0,
+            value: '0123',
+            rich,
+          },
+        ]),
+      )
+      const reopened = await transport.open({ name, data: saved.data, locale: 'en' })
+      const { cells } = await transport.readRange({
+        sessionId: reopened.sessionId,
+        sheetId: reopened.sheets[0]!.id,
+        range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+      })
+      expect(cells[0]?.rich).toEqual(rich)
+    })
+
     it('a save with nothing to write (restored draft write-back, Save As) still writes the workbook', async () => {
       const { transport } = await engine()
       const source = new Uint8Array(await buildEditFixture())
@@ -774,6 +873,38 @@ describe.skipIf(!hasWasm)(
       // every formula exactly once (resumed passes skip the chunks they already flushed)
       expect(formulas.cells).toHaveLength(rows)
       expect(new Set(formulas.cells.map((c) => c.row)).size).toBe(rows)
+    })
+
+    it('pages filter values and returns a row mask when the worker finishes indexing', async () => {
+      const { host, transport } = await engine()
+      const rows = 6000
+      const wb = await transport.open({
+        name: 'Filter.xlsx',
+        data: toArrayBuffer(await syntheticWorkbook(rows)),
+        locale: 'en',
+      })
+      const scope = {
+        sessionId: wb.sessionId,
+        sheetId: wb.sheets[0]!.id,
+        startRow: 1,
+        endRow: rows - 1,
+        spans: [{ startRow: 1, endRow: rows - 1, fileStartRow: 1 }],
+      }
+      const column = { fileColumn: 0, overrides: [] }
+      const pageRequest = { ...scope, criteria: [], page: { column, query: '5999', offset: 0, limit: 1 } }
+      expect(await transport.filterRows(pageRequest)).toEqual({ ready: false })
+      while (host.indexStep()) { /* run the worker's scheduled passes */ }
+      const page = await transport.filterRows(pageRequest)
+      expect(page.page).toMatchObject({ total: 1, values: [{ text: '5999', count: 1 }] })
+      const mask = await transport.filterRows({
+        ...scope,
+        criteria: [{ ...column, predicate: { kind: 'values', values: ['5999'], blank: false } }],
+      })
+      expect(mask.ready).toBe(true)
+      const hidden = Buffer.from(mask.hidden!, 'base64')
+      const visible = Array.from({ length: rows - 1 }, (_, i) => i)
+        .filter(i => !(hidden[i >> 3]! & (1 << (i % 8))))
+      expect(visible).toEqual([5997]) // the scope starts at A2
     })
 
     it('a read far down the sheet indexes through it without the background steps', async () => {

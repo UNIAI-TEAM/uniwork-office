@@ -46,7 +46,9 @@ export function PrintDialog({
   onClose,
   setStatus,
   onSavePdf,
+  initialPage,
 }: {
+  initialPage?: () => number
   onClose: () => void
   setStatus: (s: string) => void
   /** Save as PDF fallback when printing is impossible; resolves true once a file was written */
@@ -73,13 +75,20 @@ export function PrintDialog({
   // .pv-page count is stable (and keep tracking it, e.g. re-slices on resize).
   useEffect(() => {
     let last = -1
+    let initialized = false
     const timer = window.setInterval(() => {
       const n = pvPages().length
-      if (n > 0 && n === last) setPageCount(n)
+      if (n > 0 && n === last) {
+        if (!initialized) {
+          initialized = true
+          setPage(Math.min(n - 1, Math.max(0, initialPage?.() ?? 0)))
+        }
+        setPageCount(n)
+      }
       last = n
     }, 250)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [initialPage])
 
   useEffect(() => {
     let alive = true

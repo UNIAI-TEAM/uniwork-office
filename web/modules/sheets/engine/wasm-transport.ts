@@ -25,6 +25,7 @@
 import {
   workbookFileSchema,
   workbookFindCellsResultSchema,
+  workbookFilterResultSchema,
   workbookFormulaCellsResultSchema,
   workbookMediaResultSchema,
   workbookPivotDefinitionSchema,
@@ -35,10 +36,11 @@ import {
   type WorkbookSaveRequest,
 } from '../../../../apps/sheets/src/shared/desktop-api'
 import { allowsAutomaticWorkbookRecovery } from '../../../../apps/sheets/src/main/recovery-policy'
+import { queriesFromManifest } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-connections'
 import { parsePivotDefinition } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-pivot'
-import { normalizeOoxmlPartPrefix } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
+import { decodeOoxmlPart } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
 import { parseSlicerState } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-slicer'
-import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-package-io'
+import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
 import type { EngineChannel, EngineResponse } from './channel'
 import { blankWorkbook } from './blank'
 import { WORK_DIR } from './host'
@@ -113,6 +115,7 @@ const IDEMPOTENT_READS = new Set([
   'read_range',
   'read_formula_cells',
   'find_cells',
+  'filter_rows',
   'read_row_outline',
   'read_media',
 ])
@@ -400,6 +403,10 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
       session(request.sessionId)
       return workbookFormulaCellsResultSchema.parse(await call('read_formula_cells', request))
     },
+    async filterRows(request) {
+      session(request.sessionId)
+      return workbookFilterResultSchema.parse(await call('filter_rows', request))
+    },
     async findCells(request) {
       session(request.sessionId)
       return workbookFindCellsResultSchema.parse(await call('find_cells', request))
@@ -411,6 +418,13 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
     async readMedia(request) {
       session(request.sessionId)
       return workbookMediaResultSchema.parse(await call('read_media', request))
+    },
+    async readWorkbookQueries(request) {
+      const s = session(request.sessionId)
+      const manifest = await archive.manifest(s.path)
+      const { bytesEntrySource } = await import('./save-plan')
+      const source = bytesEntrySource(s.bytes, manifest)
+      return queriesFromManifest(manifest, (path) => source.readText(path))
     },
     async readPivotDefinition(request) {
       const s = session(request.sessionId)
@@ -425,7 +439,7 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
         if (!entry) throw new Error(`Workbook is missing ${name}.`)
         const bytes = await archive.readFile(entry.path)
         await archive.remove(entry.path).catch(() => {})
-        return new TextDecoder().decode(bytes)
+        return decodeOoxmlPart(bytes)
       }
       const [pivotXml, cacheXml] = [await text(request.path), await text(request.cachePath)]
       return workbookPivotDefinitionSchema.parse(parsePivotDefinition(pivotXml, cacheXml))
@@ -456,13 +470,12 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
         outputDir,
       })) as { entries: { name: string; path: string }[] }
       const texts = new Map<string, string>()
-      const decoder = new TextDecoder()
       for (const [index, entry] of extracted.entries.entries()) {
         const name = entry.name ?? wanted[index]
         if (name === undefined || !entry.path) continue
         const bytes = await archive.readFile(entry.path)
         await archive.remove(entry.path).catch(() => {})
-        texts.set(name, normalizeOoxmlPartPrefix(decoder.decode(bytes)))
+        texts.set(name, decodeOoxmlPart(bytes))
       }
       await archive.remove(`${outputDir}/.dir`).catch(() => {})
       return workbookSlicerStateResultSchema.parse(

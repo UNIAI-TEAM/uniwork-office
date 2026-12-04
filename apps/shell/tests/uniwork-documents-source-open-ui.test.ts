@@ -161,7 +161,6 @@ describe('UNI-1993 Documents home: open a source file view only', () => {
             createElement(DocumentsHome, {
               workspaceId: 'ws-1',
               workspaces,
-              onWorkspaceChange: vi.fn(),
               onOpenDocument: vi.fn(),
               sidebarHost: sidebarSlot,
               // UNI-2047 F-14: the source files are listed on From elsewhere, not on the root

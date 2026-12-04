@@ -29,6 +29,7 @@ const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'ti
 
 /** The parts of the save path that live with slides-main's recent/drafts/recovery state. */
 export interface ElectronFileHooks {
+  mayReadDroppedFile(path: string): boolean
   recent(): Promise<string[]>
   untitledTarget(): string
   saveAsTarget(currentPath: string, defaultName: string): Promise<string | null>
@@ -82,7 +83,10 @@ export function createElectronHostIO(files: ElectronFileHooks): HostIO {
               },
       ),
 
-    readPath: async (path) => new Uint8Array(await readFile(path)),
+    readPath: async (path) => {
+      if (!files.mayReadDroppedFile(path)) throw new Error('File was not dropped on this view.')
+      return new Uint8Array(await readFile(path))
+    },
 
     imageSize: async (file) => {
       if (!file.path) return null

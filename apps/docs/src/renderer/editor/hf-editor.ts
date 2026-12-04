@@ -1,3 +1,4 @@
+import { newPictureBytes, embeddedPictureToken } from './persistable-image'
 /**
  * Rich header/footer editing: a nested TipTap editor (textbox sub-editor
  * schema + tab stops) hosts the part's text paragraphs, so ribbon formatting
@@ -6,12 +7,11 @@
  * stay display-only and are spliced back around the edited paragraphs.
  */
 import { Editor, Extension, Node } from '@tiptap/core'
-import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state'
 import type { ResolvedPos } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
-  NEW_PICTURE_TOKEN_PREFIX,
   PAGE_MARK,
   SECTION_PAGES_MARK,
   TOTAL_PAGES_MARK,
@@ -26,17 +26,12 @@ import { dropActiveSubEditor, notifySubEditorState, setActiveSubEditor } from '.
 import { inlineToRuns, runsToInline, type PmNode } from './convert'
 import { setDkBackground, setDkBackgroundImage, setDkBorder } from './dark-page'
 import { TextboxParagraph, textboxSubExtensions } from './extensions'
+import { TWIPS_PER_PX } from './anchor-geometry'
 import { hfCellGeometry, hfRowStyle } from './hf-dom'
-import { hfParasOf } from './hf-text'
+import { hfIsBlank, hfParasOf } from './hf-text'
 
-export type HfFieldKind = 'PAGE' | 'NUMPAGES' | 'SECTIONPAGES'
-
-interface HfFieldNumbers {
-  page: string
-  total: string
-  /** page count of the edited page's section (SECTIONPAGES) */
-  section: string
-}
+import { hfFieldNumbersKey, type HfFieldKind, type HfFieldNumbers } from './hf-field-lock'
+export type { HfFieldKind } from './hf-field-lock'
 
 const FIELD_MARKS: Record<HfFieldKind, string> = {
   PAGE: PAGE_MARK,
@@ -70,8 +65,6 @@ const HfFieldNode = Node.create({
     ]
   },
 })
-
-const hfFieldNumbersKey = new PluginKey<HfFieldNumbers>('hfFieldNumbers')
 
 /** live page / total numbers on the field atoms (set per mount through a transaction meta) */
 const HfFieldNumbersExtension = Extension.create({
@@ -130,6 +123,33 @@ const HF_PARA_KEYS = [
   'bidi',
 ] as const
 
+/**
+ * Word sets a segment at a stop past the right margin (the built-in Header
+ * style's right stop at 6.5" on a narrower column, probe 2026-11-20), as the
+ * strip draws it: the editor line reaches out to its farthest stop instead of
+ * the tab pinning the segment to the column edge. `tabStops` is the node's
+ * JSON attribute; null when nothing reaches past the column.
+ */
+export function hfStopReachCss(tabStops: unknown, indentRight: unknown): string | null {
+  if (typeof tabStops !== 'string' || indentRight) return null
+  let stops: unknown
+  try {
+    stops = JSON.parse(tabStops)
+  } catch {
+    return null
+  }
+  if (!Array.isArray(stops)) return null
+  let farthest = 0
+  for (const stop of stops) {
+    if (stop && !stop.rel && stop.val !== 'clear' && Number.isFinite(stop.pos)) {
+      farthest = Math.max(farthest, stop.pos)
+    }
+  }
+  if (!farthest) return null
+  const reach = farthest / TWIPS_PER_PX
+  return `margin-right:min(0px, calc(100% - ${reach.toFixed(1)}px))`
+}
+
 const HfParagraphNode = TextboxParagraph.extend({
   addAttributes() {
     return {
@@ -145,6 +165,8 @@ const HfParagraphNode = TextboxParagraph.extend({
     const attrs = spec[1]
     if (props.node.attrs.tabStops) attrs['data-tab-stops'] = String(props.node.attrs.tabStops)
     if (props.node.attrs.bidi) attrs.dir = 'rtl'
+    const reach = hfStopReachCss(props.node.attrs.tabStops, props.node.attrs.indentRight)
+    if (reach) attrs.style = attrs.style ? `${attrs.style};${reach}` : reach
     return spec
   },
 })
@@ -298,7 +320,7 @@ export const hfSubExtensions = [
 /** paragraphs and table rows the editor takes over; floating-box content and
  *  rows flattened out of nested tables stay display-only */
 export function hfEditablePara(para: HfParagraph): boolean {
-  if (para.box || para.boxAnchored) return false
+  if (para.box || para.boxAnchored || para.preserveXml) return false
   return !para.cells?.some((cell) => cell.locked)
 }
 
@@ -467,11 +489,10 @@ function newPicturesOf(paras: HfParagraph[], prev?: HeaderFooter['newPictures'])
   const runsOf = (p: HfParagraph) => [p.runs, ...(p.cells?.flatMap((c) => c.paras) ?? [])]
   for (const run of paras.flatMap(runsOf).flat()) {
     const xml = run.image?.xml ?? ''
-    if (!xml.includes(NEW_PICTURE_TOKEN_PREFIX)) continue
-    const token = new RegExp(`r:embed="(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)"`).exec(xml)?.[1]
+    const token = embeddedPictureToken(xml)
     if (!token) continue
-    const bytes = /^data:(image\/(?:png|jpeg|gif));base64,(.+)$/s.exec(run.image?.dataUrl ?? '')
-    if (bytes) out[token] = { base64: bytes[2], mime: bytes[1] as 'image/png' }
+    const bytes = newPictureBytes(run.image?.dataUrl ?? '')
+    if (bytes) out[token] = bytes
     else if (prev?.[token]) out[token] = prev[token]
   }
   return Object.keys(out).length > 0 ? out : undefined
@@ -597,12 +618,15 @@ export function insertHfInstrField(editor: Editor, instr: string, value: string)
 
 export const HF_COMMIT_EVENT = 'ai-docs-commit-tables'
 
+/** pause in typing after which an open strip commits what it holds (a re-pagination per pause) */
+export const HF_LIVE_COMMIT_MS = 250
+
 /** focus moving here keeps the header editor open (ribbon formatting acts on it, Word-style) */
 const KEEP_OPEN_SELECTOR = '.ribbon, [data-rb-panel], .modal, .modal-backdrop, .ctx-menu'
 
 export interface HfEditorHandle {
   editor: Editor
-  /** current content when it differs from the mounted value */
+  /** current content when it differs from the last committed value */
   changed(): HeaderFooter | null
   /** commit (when changed), destroy the editor and report the exit */
   exit(): void
@@ -619,14 +643,19 @@ export function mountHfEditor(
     /** the edited page's section page count (SECTIONPAGES); defaults to pageTotal */
     sectionPages?: string
     spellcheck: boolean
+    /** the paragraph a blank part starts with (Word: the Header / Footer style, hfBlankPara) */
+    blank?: HfParagraph
     onCommit: (next: HeaderFooter) => void
     onExit: () => void
   },
 ): HfEditorHandle {
+  const value =
+    opts.blank && hfIsBlank(opts.value) ? { ...opts.value, paras: [opts.blank] } : opts.value
+  let scheduleLive = () => {}
   const editor: Editor = new Editor({
     element: host,
     extensions: hfSubExtensions,
-    content: hfDocJson(opts.value),
+    content: hfDocJson(value),
     editorProps: {
       attributes: { class: 'page-hf-editor', spellcheck: opts.spellcheck ? 'true' : 'false' },
       handleKeyDown: (view, event) => {
@@ -654,7 +683,10 @@ export function mountHfEditor(
       },
     },
     onFocus: () => setActiveSubEditor(editor),
-    onTransaction: ({ transaction }) => notifySubEditorState(transaction.docChanged),
+    onTransaction: ({ transaction }) => {
+      notifySubEditorState(transaction.docChanged)
+      if (transaction.docChanged) scheduleLive()
+    },
   })
   editor.view.dispatch(
     editor.state.tr.setMeta(hfFieldNumbersKey, {
@@ -664,18 +696,30 @@ export function mountHfEditor(
     }),
   )
   // compared after schema normalization, so untouched null attrs never read as an edit
-  const initialDoc = editor.getJSON() as PmNode
-  const initialSig = JSON.stringify(initialDoc)
-
+  const initial = editor.state.doc
+  const initialDoc = initial.toJSON() as PmNode
+  let committed = initial
   const changed = (): HeaderFooter | null => {
-    const doc = editor.getJSON() as PmNode
-    return JSON.stringify(doc) === initialSig ? null : hfValueFromDoc(doc, opts.value, initialDoc)
+    const doc = editor.state.doc
+    if (doc.eq(committed)) return null
+    return doc.eq(initial) ? opts.value : hfValueFromDoc(doc.toJSON() as PmNode, value, initialDoc)
   }
   let exited = false
-  const onCommitEvent = () => {
+  // Word lays the page out again as the part grows: a pause in typing commits
+  // what is there, so the body moves below a taller header while it is open
+  let liveTimer: ReturnType<typeof setTimeout> | null = null
+  const commitLive = () => {
+    liveTimer = null
+    if (exited) return
     const next = changed()
-    if (next) opts.onCommit(next)
-    exit()
+    if (next) {
+      committed = editor.state.doc
+      opts.onCommit(next)
+    }
+  }
+  scheduleLive = () => {
+    if (liveTimer) clearTimeout(liveTimer)
+    liveTimer = setTimeout(commitLive, HF_LIVE_COMMIT_MS)
   }
   const onFocusOut = (e: FocusEvent) => {
     const next = e.relatedTarget as HTMLElement | null
@@ -694,8 +738,9 @@ export function mountHfEditor(
   const close = (commit: boolean) => {
     if (exited) return
     exited = true
+    if (liveTimer !== null) clearTimeout(liveTimer)
     host.removeEventListener('focusout', onFocusOut)
-    window.removeEventListener(HF_COMMIT_EVENT, onCommitEvent)
+    window.removeEventListener(HF_COMMIT_EVENT, exit)
     const next = commit ? changed() : null
     dropActiveSubEditor(editor)
     editor.destroy()
@@ -704,7 +749,7 @@ export function mountHfEditor(
   }
   const exit = () => close(true)
   host.addEventListener('focusout', onFocusOut)
-  window.addEventListener(HF_COMMIT_EVENT, onCommitEvent)
+  window.addEventListener(HF_COMMIT_EVENT, exit)
   editor.commands.focus('end')
   return { editor, changed, exit, discard: () => close(false) }
 }

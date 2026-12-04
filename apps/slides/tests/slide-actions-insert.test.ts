@@ -17,6 +17,7 @@ function makeCtx(): ActionCtx {
     current: 1,
     selectedSlides: [0, 1],
     setSlides: vi.fn(),
+    applySlideUpdate: vi.fn(),
     setCurrent: vi.fn(),
     setSelectedSlides: vi.fn(),
     setSelectedIds: vi.fn(),

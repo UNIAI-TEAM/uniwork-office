@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LANGS } from '@genoffice/i18n'
 import {
   TRANSLATE_LANGS,
   appLangKey,
@@ -36,8 +37,9 @@ describe('translate language keys', () => {
   })
 
   it('covers every language the UI itself ships', () => {
-    // 21 locales; the translate menu must be able to offer every one of them
-    expect(TRANSLATE_LANGS).toHaveLength(21)
+    expect(TRANSLATE_LANGS.map(({ code }) => code)).toEqual(
+      expect.arrayContaining([...LANGS, 'hu']),
+    )
   })
 
   it('names zh-TW explicitly, which no join-then-capitalise rule could express', () => {

@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const pt = {
+  setTabSleep: 'Suspender guias inativas',
+  setTabSleepDesc:
+    'As guias que você não acessa há algum tempo liberam memória e reabrem o arquivo quando você volta. Guias fixadas ou com alterações não salvas nunca são suspensas.',
+  tabSleeping: 'Suspenso',
+  setGeneralSub: 'Idioma, tema, documentos e preferências de inicialização.',
+  setAboutSub: 'Versão, atualizações e informações do aplicativo.',
+  setMeasureUnits: 'Mostrar medidas em',
+  setUnitAuto: 'Automático (segue a região)',
+  setUnitIn: 'Polegadas',
+  setUnitCm: 'Centímetros',
+  setUnitMm: 'Milímetros',
+  setUnitPt: 'Pontos',
+  setUnitPi: 'Paicas',
+  setExcludedFolders: 'Pastas excluídas',
+  setExcludedFoldersDesc:
+    'Os arquivos nessas pastas ficam fora de recentes, pesquisa e restauração de sessão.',
+  setExcludedFoldersAdd: 'Adicionar pasta…',
+  setExcludedFoldersEmpty: 'Nenhuma pasta excluída',
   setClose: 'Fechar',
   setRetry: 'Tentar novamente',
   setGrpAppearance: 'Aparência',
@@ -85,4 +103,7 @@ export const pt = {
     'Os chats e o histórico ficam no navegador ou no app instalado; o uso de IA é contabilizado no seu plano UniWork.',
   uaiStandalone2:
     'Você não precisa do UniWork Office para conversar. O Office só é necessário quando um comando do chat deve abrir uma aba da Bancada de trabalho neste computador.',
+  setLegacyImportPrompt: 'Perguntar antes de converter arquivos antigos',
+  setLegacyImportPromptDesc:
+    'Perguntar antes de converter arquivos locais antigos. Ativar novamente limpa as opções de ignorar a confirmação.',
 } satisfies Record<keyof typeof zh, string>

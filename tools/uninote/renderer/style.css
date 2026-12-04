@@ -1,0 +1,51 @@
+@import 'uniwork-page-styles';
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: system-ui, sans-serif;
+}
+.native-note > header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3rem;
+  padding-inline: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.native-note > header [role='status'] {
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+}
+.native-note button:focus-visible,
+.note-title:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.native-note > header button {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+}
+.native-note > header button:disabled {
+  opacity: 0.55;
+}
+.note-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--background);
+}
+.native-note > section {
+  margin-inline: auto;
+  width: min(100% - 2rem, 52rem);
+  padding-block: 2rem 5rem;
+}
+.note-title {
+  width: 100%;
+  margin-block-end: 1rem;
+  font: inherit;
+  font-size: 2rem;
+  font-weight: 650;
+  background: transparent;
+}

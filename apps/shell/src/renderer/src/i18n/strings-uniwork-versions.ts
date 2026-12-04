@@ -20,6 +20,7 @@ import { he } from './uniwork-versions/he'
 import { hi } from './uniwork-versions/hi'
 import { zhTW } from './uniwork-versions/zh-TW'
 import { vi } from './uniwork-versions/vi'
+import { hu } from './uniwork-versions/hu'
 
 /** Version history sheet copy (vi/en are the web's own strings); sharded per locale, zh defines the key set */
 export const uniworkVersionStrings = defineStrings({
@@ -44,4 +45,5 @@ export const uniworkVersionStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

@@ -1,11 +1,12 @@
 import { modelTextOf, redactJson, redactTextBetween } from '../editor/redact'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import type {
-  AgentToolCall,
-  AgentToolDef,
-  ImageUrlRegistry,
-  ToolExecution,
+import {
+  clarificationOptions,
+  type AgentToolCall,
+  type AgentToolDef,
+  type ImageUrlRegistry,
+  type ToolExecution,
 } from '@genoffice/agent-core'
 import {
   OP_SPECS,
@@ -21,7 +22,7 @@ import {
   type OpsContext,
 } from '../editor/ops'
 import { t } from '../i18n/locale'
-import { MIND_MAP_LIMITS, MIND_MAP_TOOL, parseMindMapTree } from './mind-map'
+import { MIND_MAP_LIMITS, MIND_MAP_TOOL, parseMindMapTree } from '@genoffice/agent-core/mind-map'
 import {
   DraftLanding,
   type AiDocWriter,
@@ -642,9 +643,7 @@ async function askClarification(
         id: String(q.id ?? `q${i + 1}`),
         label: String(q.label ?? '').trim(),
         description: q.description ? String(q.description) : undefined,
-        options: Array.isArray(q.options)
-          ? q.options.map((o: unknown) => String(o)).slice(0, 5)
-          : [],
+        options: clarificationOptions(q.options),
         multi: !!q.multi,
       }
     })

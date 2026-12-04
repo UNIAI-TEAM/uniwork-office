@@ -80,7 +80,8 @@ export function pruneMediaSources(session: Session): void {
   const snapshots = [
     ...session.undoStack,
     ...session.redoStack,
-    ...(session.previewRedo ?? []),
+    ...(session.transformPreview?.undo ?? []),
+    ...(session.transformPreview?.redo ?? []),
     ...(session.historyBatch ? [session.historyBatch.before] : []),
     ...(session.aiSnapshots?.values() ?? []),
   ]

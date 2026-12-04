@@ -20,6 +20,7 @@ import { he } from './cloud/he'
 import { hi } from './cloud/hi'
 import { zhTW } from './cloud/zh-TW'
 import { vi } from './cloud/vi'
+import { hu } from './cloud/hu'
 
 /** UniWork cloud AI: Settings → Account (sharded per locale; zh defines the key set) */
 export const cloudStrings = defineStrings({
@@ -44,4 +45,5 @@ export const cloudStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

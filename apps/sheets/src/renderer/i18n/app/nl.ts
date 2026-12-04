@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const nl = {
+  appRefreshQuery: 'Query vernieuwen',
+  appQueryRefreshing: '{name} wordt vernieuwd…',
+  appQueryRefreshed: '{name} vernieuwd ({rows} rijen)',
+  appQueryRefreshedClipped:
+    '{name} vernieuwd ({rows} rijen). Buiten het bereik: {droppedRows} rijen en {droppedColumns} kolommen.',
+  appQueryRefreshFailed: 'Kan {name} niet vernieuwen',
+  appQueriesConnections: 'Query’s en verbindingen',
+  appQueriesConnectionsTitle: 'De query’s en gegevensverbindingen van de werkmap weergeven',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Selectie verbergen voor de AI',
   redactDialogDesc:
@@ -316,6 +324,9 @@ export const nl = {
   appSavedTwoPhase: 'Opgeslagen.',
   appSaveSecondFailed:
     'De structuur is opgeslagen, maar de tweede fase (draaitabellen/tabellen/gedefinieerde namen) is mislukt: {reason}',
+  appLargeFilterApplying: 'Filter wordt op het bestand toegepast…',
+  appLargeFilterSelectValues:
+    'Wis de selectie en vink de waarden aan die u wilt behouden. De zoekfunctie doorzoekt de hele kolom.',
   appReadyInitial: 'Gereed voor een lokale, deterministische AI-opdracht.',
   appAiThinking: 'AI denkt na…',
   appAiDone: 'AI is klaar',
@@ -350,6 +361,9 @@ export const nl = {
     'Deze werkmap is te groot om volledig in het geheugen te laden; sorteren en filteren zijn niet beschikbaar voor dit bestand.',
   appSortValueModeFormulas:
     'Dit bereik bevat formules die in deze grote werkmap niet live worden berekend — sorteren of verplaatsen zou ze als gewone waarden opslaan. Kies een bereik zonder formules.',
+  appDropdownSearch: 'Kolommen zoeken…',
+  appNumfmtRangeTooLarge:
+    'Dit bereik is te groot om de opmaak in één keer op te slaan. Selecteer minder cellen.',
   appSortRangeTooLarge:
     'Dit bereik is te groot om in één keer te sorteren of te verplaatsen — selecteer minder cellen.',
   appDialogCancel: 'Annuleren',
@@ -416,6 +430,9 @@ export const nl = {
   appTableTooWide: 'Een tabel kan maximaal 1.000 kolommen beslaan.',
   appTableNameUsed: 'Tabelnaam "{name}" is in deze sessie al gebruikt.',
   appTableNameInFile: 'Tabelnaam "{name}" wordt al gebruikt door een tabel in het bestand.',
+  appTableOverlapsFile: 'Het bereik overlapt tabel "{name}" in het bestand.',
+  appTableAlreadyInTable:
+    'De selectie staat al in tabel "{name}" — wijzig de stijl via Tabelontwerp.',
   appTableOverlapsSession: 'Het bereik overlapt tabel "{name}" die in deze sessie is gemaakt.',
   appTablesNeedFile: 'Open eerst een XLSX-bestand — tabellen worden in het bestand geschreven.',
   appTableSelectRange: 'Selecteer eerst het gegevensbereik — veldnamen in de eerste rij.',
@@ -783,7 +800,6 @@ export const nl = {
   appLinkPlaceholder: 'https://example.com of Sheet1!A1',
   appRemoveLink: 'Koppeling verwijderen',
   appNotAvailableYet: 'Nog niet beschikbaar',
-  appComingSoon: 'Binnenkort beschikbaar',
   appGroupChartLayouts: 'Grafiekindelingen',
   appAddChartElement: 'Grafiekelement toevoegen',
   appAddChartElementTitle: 'Titels, gegevenslabels, legenda',
@@ -1199,6 +1215,20 @@ export const nl = {
   appWatchCell: 'Cel',
   appWatchValue: 'Waarde',
   appWatchFormula: 'Formule',
+  appLinksPanel: 'Externe koppelingen',
+  appLinksPanelDetail: 'Koppelingen naar andere werkmappen tonen, bijwerken en verbreken',
+  appLinksUpdate: 'Waarden bijwerken',
+  appLinksNone: 'Deze werkmap heeft geen koppelingen naar andere werkmappen.',
+  appLinksUnsaved: 'Sla deze werkmap op voordat u de externe koppelingen toont.',
+  appLinksSource: 'Bron',
+  appLinksStatus: 'Status',
+  appLinksSheets: 'Bladen',
+  appLinksLocate: 'Bronbestand tonen',
+  appLinksReachable: 'Beschikbaar',
+  appLinksBroken: 'Niet beschikbaar',
+  appLinksBreak: 'Koppeling verbreken',
+  appLinksBreakConfirm: 'Verbreken bevestigen',
+  appLinksChangeSource: 'Bron wijzigen',
   appGroupCalculation: 'Berekening',
   appCalculationOptions: 'Berekeningsopties',
   appCalculationOptionsTitle: 'Automatisch of handmatig herberekenen',

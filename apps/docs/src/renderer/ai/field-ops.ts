@@ -1,5 +1,10 @@
 import type { Mark, Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
+import { EditorState } from '@tiptap/pm/state'
+import { planStoryNumbering } from '../editor/story-fields'
+import { permRegionsAllow } from '../editor/perm-regions'
+import { fieldNumberText, isFieldNumberFormat } from '@genoffice/docx-engine'
+import { formatDatePicture } from '../editor/date-picture'
 import type { Op, OpDef, OpResult, RunEnv, Target, TopBlock } from './ops'
 import { posAfterText } from './after-text'
 
@@ -26,8 +31,9 @@ const BLOCKED: Record<string, string> = {
   INCLUDETEXT: 'use insert_content',
 }
 /**
- * The only field types the AI may insert, and the only existing fields
- * updateFields marks dirty. Anything else (DDE, DDEAUTO, LINK, IMPORT,
+ * The Word-managed fields the AI may insert, and the only existing fields
+ * updateFields marks dirty. Zotero citations are validated separately.
+ * Other keywords (DDE, DDEAUTO, LINK, IMPORT,
  * INCLUDE*, DATABASE, macro / prompt fields, unknown keywords) can fetch
  * external data, run code or prompt the user when Word refreshes it on open,
  * so an allowlist rather than a blocklist (spec 6.3 (a)).
@@ -73,6 +79,24 @@ const COUNTER_FIELDS = new Set([
   'PAGEREF',
 ])
 const DATE_FIELDS = new Set(['DATE', 'TIME', 'CREATEDATE', 'SAVEDATE', 'PRINTDATE'])
+
+function zoteroCitationProblem(op: Op): string | null {
+  const payload =
+    typeof op.args === 'string' &&
+    /^\s*ZOTERO_ITEM\s+CSL_CITATION\s+(\{[\s\S]*\})\s*$/.exec(op.args)
+  if (!payload) return 'ADDIN requires a Zotero citation: ZOTERO_ITEM CSL_CITATION {json}'
+  let citation: { citationItems?: unknown }
+  try {
+    citation = JSON.parse(payload[1]!)
+  } catch {
+    return 'the CSL_CITATION payload is not valid JSON'
+  }
+  if (!Array.isArray(citation.citationItems) || !citation.citationItems.length)
+    return 'the CSL_CITATION payload needs a non-empty citationItems array'
+  if (typeof op.result !== 'string' || !op.result.trim())
+    return 'a Zotero citation needs result, the formatted citation text'
+  return null
+}
 /** marks that never carry over onto an inserted field result */
 const NO_INHERIT = new Set([
   'instrField',
@@ -88,22 +112,6 @@ const NO_INHERIT = new Set([
 ])
 const BOOKMARK_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/
 const SCOPES = ['all', 'SEQ', 'REF', 'DATE'] as const
-
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 interface Resolved {
   instr: string
@@ -134,116 +142,15 @@ function switchOf(args: string, letter: string): string | undefined {
   return m ? (m[1] ?? m[2]) : undefined
 }
 
-function hasSwitch(args: string, letter: string): boolean {
-  return new RegExp(`\\\\${letter}(?=\\s|$)`).test(args)
+export function formatSeqNumber(n: number, format: string | undefined): string | null {
+  if (!Number.isFinite(n)) return null
+  if (!format || /^(?:MERGEFORMAT|CHARFORMAT)$/i.test(format)) return String(n)
+  return isFieldNumberFormat(format) ? fieldNumberText(n, format) : null
 }
 
-function toRoman(n: number): string {
-  const table: Array<[number, string]> = [
-    [1000, 'M'],
-    [900, 'CM'],
-    [500, 'D'],
-    [400, 'CD'],
-    [100, 'C'],
-    [90, 'XC'],
-    [50, 'L'],
-    [40, 'XL'],
-    [10, 'X'],
-    [9, 'IX'],
-    [5, 'V'],
-    [4, 'IV'],
-    [1, 'I'],
-  ]
-  let out = ''
-  for (const [value, glyph] of table) {
-    while (n >= value) {
-      out += glyph
-      n -= value
-    }
-  }
-  return out
-}
-
-function toAlpha(n: number): string {
-  let out = ''
-  while (n > 0) {
-    n--
-    out = String.fromCharCode(65 + (n % 26)) + out
-    n = Math.floor(n / 26)
-  }
-  return out
-}
-
-export function formatSeqNumber(n: number, format: string | undefined): string {
-  switch (format) {
-    case 'ROMAN':
-      return toRoman(n)
-    case 'roman':
-      return toRoman(n).toLowerCase()
-    case 'ALPHABETIC':
-      return toAlpha(n)
-    case 'alphabetic':
-      return toAlpha(n).toLowerCase()
-    default:
-      return String(n)
-  }
-}
-
-const pad = (n: number, width: number) => String(n).padStart(width, '0')
-
-/** Word date-time picture (yyyy, MMMM, dddd, HH, h, am/pm, 'literal') → text */
-export function formatFieldDate(date: Date, picture: string): string {
-  const h12 = date.getHours() % 12 || 12
-  return picture.replace(
-    /yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|am\/pm|AM\/PM|'[^']*'/g,
-    (tok) => {
-      switch (tok) {
-        case 'yyyy':
-          return String(date.getFullYear())
-        case 'yy':
-          return pad(date.getFullYear() % 100, 2)
-        case 'MMMM':
-          return MONTHS[date.getMonth()]!
-        case 'MMM':
-          return MONTHS[date.getMonth()]!.slice(0, 3)
-        case 'MM':
-          return pad(date.getMonth() + 1, 2)
-        case 'M':
-          return String(date.getMonth() + 1)
-        case 'dddd':
-          return DAYS[date.getDay()]!
-        case 'ddd':
-          return DAYS[date.getDay()]!.slice(0, 3)
-        case 'dd':
-          return pad(date.getDate(), 2)
-        case 'd':
-          return String(date.getDate())
-        case 'HH':
-          return pad(date.getHours(), 2)
-        case 'H':
-          return String(date.getHours())
-        case 'hh':
-          return pad(h12, 2)
-        case 'h':
-          return String(h12)
-        case 'mm':
-          return pad(date.getMinutes(), 2)
-        case 'm':
-          return String(date.getMinutes())
-        case 'ss':
-          return pad(date.getSeconds(), 2)
-        case 's':
-          return String(date.getSeconds())
-        case 'am/pm':
-          return date.getHours() < 12 ? 'am' : 'pm'
-        case 'AM/PM':
-          return date.getHours() < 12 ? 'AM' : 'PM'
-        default:
-          return tok.slice(1, -1)
-      }
-    },
-  )
-}
+/** Shared Word date-picture implementation, with English defaults for headless operations. */
+export const formatFieldDate = (date: Date, picture: string): string =>
+  formatDatePicture(date, picture, 'en')
 
 const DEFAULT_PICTURE: Record<string, string> = { TIME: 'h:mm am/pm' }
 
@@ -403,7 +310,7 @@ function resolveField(op: Op, doc: PmNode, pos: number, now = new Date()): Resol
     const number = restart !== undefined ? Number(restart) : seqCountBefore(doc, id, pos) + 1
     return {
       instr,
-      result: given ?? formatSeqNumber(number, switchOf(args, '*')),
+      result: given ?? formatSeqNumber(number, switchOf(args, '*')) ?? '',
       dirty: true,
     }
   }
@@ -443,6 +350,7 @@ function resolveField(op: Op, doc: PmNode, pos: number, now = new Date()): Resol
     if (value !== undefined && given === undefined) return { instr, result: value, dirty: false }
     return { instr, result: needsResult(), dirty: true }
   }
+  if (type === 'ADDIN') return { instr, result: needsResult(), dirty: false }
   if (COUNTER_FIELDS.has(type)) return { instr, result: given ?? '1', dirty: true }
   return { instr, result: needsResult(), dirty: true }
 }
@@ -558,11 +466,23 @@ function fieldRuns(doc: PmNode): FieldRun[] {
 function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date()): OpResult {
   const { tr, schema } = env
   const scope = (op.scope as (typeof SCOPES)[number] | undefined) ?? 'all'
+  let numbering = 0
+  if (!env.editor.isEditable || env.editor.isDestroyed)
+    return { op: 'updateFields', matched: 0, changed: 0, skippedProtected: 0 }
+  if (scope === 'SEQ' || scope === 'all')
+    planStoryNumbering(tr, env.editor, [], {
+      seqOnly: true,
+      keepDirty: true,
+      onComputed: () => {
+        numbering++
+      },
+    })
   const runs = fieldRuns(tr.doc)
-  const seq = new Map<string, number>()
-  let recomputed = 0
+  const startStep = tr.steps.length
+  let recomputed = numbering
   let dirtied = 0
   let missing = 0
+  let skippedProtected = 0
   const retag = (marks: readonly Mark[], dirty: boolean | null) =>
     marks.map((m) =>
       (m.type.name === 'instrField' || m.type.name === 'refField') && dirty !== null
@@ -571,8 +491,9 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
     )
   const rewrite = (run: FieldRun, value: string, dirty: boolean | null) => {
     const text = value || ' '
-    const from = tr.mapping.map(run.pos)
-    const to = tr.mapping.map(run.end)
+    const from = tr.mapping.slice(startStep).map(run.pos)
+    const to = tr.mapping.slice(startStep).map(run.end)
+    const candidate = EditorState.create({ doc: tr.doc, schema }).tr
     const wasDirty = (run.instr ?? run.ref)!.attrs.dirty === true
     if (text === run.text) {
       if (dirty === null || dirty === wasDirty) return
@@ -582,13 +503,30 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
         if (node.isText) nodes.push({ pos, node })
       })
       for (const { pos, node } of nodes)
-        tr.replaceWith(pos, pos + node.nodeSize, schema.text(node.text!, retag(node.marks, dirty)))
+        candidate.replaceWith(
+          pos,
+          pos + node.nodeSize,
+          schema.text(node.text!, retag(node.marks, dirty)),
+        )
     } else {
-      tr.replaceWith(from, to, schema.text(text, retag(run.marks, dirty)))
+      candidate.replaceWith(from, to, schema.text(text, retag(run.marks, dirty)))
     }
-    h.markChanged(tr, tr.doc.resolve(from).before(1), env.ctx)
+    if (env.editor.storage.permRegions?.enabled && !permRegionsAllow(candidate)) {
+      skippedProtected++
+      return
+    }
+    // The optional AI highlight changes paragraph attributes; only keep it if it fits
+    // the same permission grant as the field (an inline exception need not allow it).
+    const marker = EditorState.create({ doc: candidate.doc, schema }).tr
+    h.markChanged(marker, marker.doc.resolve(from).before(1), env.ctx)
+    if (!env.editor.storage.permRegions?.enabled || permRegionsAllow(marker))
+      for (const step of marker.steps) candidate.step(step)
+    for (const step of candidate.steps) tr.step(step)
   }
   for (const run of runs) {
+    const locked = (run.instr ?? run.ref)?.attrs.locked === true
+    if (locked || (run.instr ?? run.ref)?.attrs.beginXml || (run.instr ?? run.ref)?.attrs.fieldPart)
+      continue
     if (run.ref && !run.instr) {
       if (scope !== 'all' && scope !== 'REF') continue
       const name = String(run.ref.attrs.name)
@@ -613,21 +551,8 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
     const instr = String(run.instr!.attrs.instr)
     const keyword = keywordOf(instr)
     const args = argsOf(instr)
-    if (keyword === 'SEQ') {
-      const id = seqIdentifier(args)
-      if (!id) continue
-      const restart = switchOf(args, 'r')
-      const value =
-        restart !== undefined
-          ? Number(restart)
-          : hasSwitch(args, 'c')
-            ? (seq.get(id) ?? 1)
-            : (seq.get(id) ?? 0) + 1
-      seq.set(id, value)
-      if (scope !== 'all' && scope !== 'SEQ') continue
-      rewrite(run, formatSeqNumber(value, switchOf(args, '*')), true)
-      recomputed++
-    } else if (keyword === 'DATE' || keyword === 'TIME') {
+    if (keyword === 'SEQ') continue
+    if (keyword === 'DATE' || keyword === 'TIME') {
       if (scope !== 'all' && scope !== 'DATE') continue
       rewrite(run, dateResult(keyword, args, now), false)
       recomputed++
@@ -648,8 +573,8 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
   return {
     op: 'updateFields',
     matched: runs.length,
-    changed: recomputed + dirtied,
-    skippedProtected: 0,
+    changed: recomputed + dirtied - skippedProtected,
+    skippedProtected,
     detail: parts.join(', '),
   }
 }
@@ -658,7 +583,7 @@ export function fieldOpDefs(h: FieldOpHelpers): OpDef[] {
   const insertField: OpDef = {
     name: 'insertField',
     signature:
-      '{ op: "insertField", target, type: "SEQ"|"REF"|"PAGEREF"|"DATE"|"TIME"|"MERGEFIELD"|"IF"|"PAGE"|"NUMPAGES"|"AUTHOR"|"TITLE"|"DOCPROPERTY"|... (allowlist; no DDE, LINK, INCLUDE*, IMPORT, DATABASE), args?: string, result?: string, position?: "start"|"end", afterText?: string }  // insert a Word field into exactly one paragraph, at its end unless position or afterText says otherwise; args is the instruction after the keyword ({ SEQ Figure \\* ARABIC } = type "SEQ", args "Figure \\* ARABIC"). Computed here: SEQ (visible fields with that identifier so far + 1), REF/PAGEREF (the bookmarked paragraph; insertBookmark creates one), DATE/TIME (now, \\@ picture), MERGEFIELD («Name»), IF with literal operands; PAGE/NUMPAGES show "1"; anything else needs result, the text shown until Word updates it. Fields only Word can compute are marked dirty and refresh when the file opens in Word',
+      '{ op: "insertField", target, type: "SEQ"|"REF"|"PAGEREF"|"DATE"|"TIME"|"MERGEFIELD"|"IF"|"PAGE"|"NUMPAGES"|"AUTHOR"|"TITLE"|"DOCPROPERTY"|... (allowlist; no DDE, LINK, INCLUDE*, IMPORT, DATABASE), args?: string, result?: string, position?: "start"|"end", afterText?: string }  // insert a Word field into exactly one paragraph, at its end unless position or afterText says otherwise; args is the instruction after the keyword ({ SEQ Figure \\* ARABIC } = type "SEQ", args "Figure \\* ARABIC"). Computed here: SEQ (visible fields with that identifier so far + 1), REF/PAGEREF (the bookmarked paragraph; insertBookmark creates one), DATE/TIME (now, \\@ picture), MERGEFIELD («Name»), IF with literal operands; PAGE/NUMPAGES show "1"; anything else needs result, the text shown until Word updates it. Fields only Word can compute are marked dirty and refresh when the file opens in Word. For a Zotero citation use ADDIN with args ZOTERO_ITEM CSL_CITATION {json} (non-empty citationItems) and result set to the formatted citation. Only Zotero refreshes it',
     keys: ['type', 'args', 'result', 'position', 'afterText'],
     target: 'required',
     validate(op, where) {
@@ -669,7 +594,10 @@ export function fieldOpDefs(h: FieldOpHelpers): OpDef[] {
       const type = op.type.toUpperCase()
       const blocked = BLOCKED[type]
       if (blocked) return `${where}: ${type} fields cannot be inserted this way; ${blocked}`
-      if (!ALLOWED.has(type))
+      if (type === 'ADDIN') {
+        const problem = zoteroCitationProblem(op)
+        if (problem) return `${where}: ${problem}`
+      } else if (!ALLOWED.has(type))
         return `${where}: ${type} fields cannot be inserted; allowed types: ${[...ALLOWED].join(', ')}`
       if (op.args !== undefined && typeof op.args !== 'string')
         return `${where}: args must be a string`

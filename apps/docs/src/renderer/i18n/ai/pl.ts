@@ -158,6 +158,7 @@ export const pl = {
     'Dotarło {blocks} bloków, zanim pisanie zostało przerwane. Zachować tę część czy odrzucić?',
   aiPartialAdopt: 'Zachowaj',
   aiPartialDiscard: 'Odrzuć',
+  aiSumProtectedBlocked: 'Nie zastosowano: dokument jest chroniony poza obszarami edytowalnymi',
   aiSumInsertedBlocks: 'Wstawiono bloków: {count}',
   aiSumCreateDocument: 'Utwórz nowy dokument',
   aiSumCreatedDocument: 'Utworzono {name}',
@@ -224,6 +225,9 @@ export const pl = {
   aiMindMapReset: 'Resetuj widok',
   aiMindMapExpand: 'Rozwiń gałąź',
   aiMindMapCollapse: 'Zwiń gałąź',
+  aiMindMapToggleLayout: 'Zmień układ',
+  aiMindMapLayoutTopDown: 'Przełącz na układ od góry do dołu',
+  aiMindMapLayoutLeftRight: 'Przełącz na układ od lewej do prawej',
   aiMindMapExportSvg: 'Eksportuj SVG',
   aiMindMapInsert: 'Wstaw do dokumentu',
 } satisfies Record<keyof typeof zh, string>

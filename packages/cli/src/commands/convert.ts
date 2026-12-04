@@ -1,8 +1,12 @@
-import { realpathSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { PdfLoadError } from '@genoffice/pdf2docx'
 import { flagBool, flagString, type ParsedArgs } from '../args'
 import { csvToXlsx, sheetNameFromStem } from '../formats/csv'
+import { convertLegacyOffice } from '../formats/legacy-office'
+import { convertHwp } from '../formats/hwp'
+import { openSync, closeSync, fstatSync, readSync } from 'node:fs'
 import { convertOdp, convertOdt } from '../formats/odf'
 import { convertPdf, type PdfTarget } from '../formats/pdf'
 import { convertLegacyWorkbook, sheetToCsv } from '../formats/xlsx'
@@ -13,12 +17,19 @@ import { extension, readInput, resolveInput, resolveOutput, writeOutput } from '
 import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT } from '../result'
 
-/** Conversions that run in this process. */
+/** Headless conversions, including the local LibreOffice and spreadsheet helpers. */
 const NODE_ROUTES: Record<string, readonly string[]> = {
-  pdf: ['docx', 'pptx', 'xlsx'],
+  pdf: ['docx', 'pptx', 'xlsx', 'md'],
   csv: ['xlsx'],
+  doc: ['docx'],
+  hwp: ['docx'],
+  hwpx: ['docx'],
+  dot: ['docx'],
+  ppt: ['pptx'],
   xls: ['xlsx'],
   xlsb: ['xlsx'],
+  ods: ['xlsx'],
+  ots: ['xlsx'],
   odt: ['docx'],
   ott: ['docx'],
   odp: ['pptx'],
@@ -36,6 +47,7 @@ const NODE_ROUTES: Record<string, readonly string[]> = {
  * editor's HTML export, html2docx). Mirrors HEADLESS_TARGETS in the shell.
  */
 const APP_ROUTES: Record<string, readonly AppExportTarget[]> = {
+  pdf: ['html'],
   csv: ['pdf'],
   xls: ['pdf'],
   md: ['pdf'],
@@ -55,6 +67,14 @@ const ROUTES: Record<string, readonly string[]> = Object.fromEntries(
   ]),
 )
 
+function isLegacyOfficeRoute(from: string, to: string): boolean {
+  return (
+    ((from === 'doc' || from === 'dot') && to === 'docx') ||
+    (from === 'ppt' && to === 'pptx') ||
+    (from === 'xls' && to === 'xlsx')
+  )
+}
+
 function appTarget(from: string, to: string): AppExportTarget | null {
   const target = APP_ROUTES[from]?.find((t) => t === to)
   return target ?? null
@@ -70,6 +90,10 @@ export const convertCommand: CommandDef = {
     { name: 'force', description: 'overwrite an existing output file' },
     { name: 'password', value: 'pw', description: 'password for an encrypted PDF' },
     {
+      name: 'neutralize-formulas',
+      description: 'xlsx to CSV: export formula-like text with a leading apostrophe',
+    },
+    {
       name: 'sheet',
       value: 'name',
       description: 'xlsx→csv: worksheet to export (default: the active one)',
@@ -83,18 +107,6 @@ export const convertCommand: CommandDef = {
       throw new CliError(EXIT.usage, 'missing --to <format>', undefined, {
         reason: 'missing_argument',
       })
-    if (from === 'ods' || from === 'ots') {
-      throw new CliError(
-        EXIT.usage,
-        'converting OpenDocument spreadsheets in the CLI is not available yet',
-        { supported: describeRoutes() },
-        {
-          reason: 'unsupported',
-          suggestion:
-            'open the file in UniWork Office to convert it, or pick a route from detail.supported',
-        },
-      )
-    }
     const targets = ROUTES[from]
     if (!targets?.includes(to)) {
       throw new CliError(
@@ -106,7 +118,16 @@ export const convertCommand: CommandDef = {
     }
     const outFlag = flagString(args, 'out')
     if (
-      (from === 'odt' || from === 'ott' || from === 'odp' || from === 'otp') &&
+      ((from === 'pdf' && (to === 'md' || to === 'html')) ||
+        isLegacyOfficeRoute(from, to) ||
+        from === 'ods' ||
+        from === 'ots' ||
+        from === 'odt' ||
+        from === 'ott' ||
+        from === 'odp' ||
+        from === 'otp' ||
+        from === 'hwp' ||
+        from === 'hwpx') &&
       outFlag &&
       extension(outFlag) !== to
     ) {
@@ -172,25 +193,38 @@ async function run(
   ctx: CommandContext,
 ): Promise<Produced> {
   const password = flagString(args, 'password')
+  if (from === 'pdf' && (to === 'md' || to === 'html')) {
+    return convertPdfViaDocx(input, to, password, ctx)
+  }
+  if (from === 'hwp' || from === 'hwpx') {
+    const fd = openSync(input, 'r')
+    try {
+      const info = fstatSync(fd)
+      if (!info.isFile() || info.size > 200 * 1024 * 1024)
+        throw new CliError(
+          EXIT.conversion,
+          'Hancom input must be a regular file of at most 200 MiB.',
+          { reason: 'input-too-large' },
+        )
+      const bytes = Buffer.allocUnsafe(info.size)
+      for (let offset = 0; offset < bytes.length;) {
+        const n = readSync(fd, bytes, offset, bytes.length - offset, offset)
+        if (!n) throw new CliError(EXIT.file, 'Hancom file changed while reading.')
+        offset += n
+      }
+      return convertHwp(bytes)
+    } finally {
+      closeSync(fd)
+    }
+  }
   const viaApp = appTarget(from, to)
   if (viaApp) {
     const r = await exportViaApp(input, viaApp, output, { env: ctx.env, log: ctx.log })
     return { detail: { via: 'genoffice --headless-export', summary: r.summary } }
   }
   if (from === 'pdf') {
-    try {
-      const r = await convertPdf(readInput(input), to as PdfTarget, {
-        password,
-        onProgress: (page, total) => ctx.log(`page ${page}/${total}`),
-      })
-      return { bytes: r.bytes, detail: { pages: r.pages, warnings: r.warnings } }
-    } catch (err) {
-      if (err instanceof PdfLoadError) {
-        const code = err.code === 'password-required' ? EXIT.file : EXIT.conversion
-        throw new CliError(code, err.message, { reason: err.code })
-      }
-      throw err
-    }
+    const r = await convertPdfOrThrow(input, to as PdfTarget, password, ctx)
+    return { bytes: r.bytes, detail: { pages: r.pages, warnings: r.warnings } }
   }
   if (from === 'md' || from === 'markdown') {
     const text = Buffer.from(readInput(input)).toString('utf-8')
@@ -205,34 +239,14 @@ async function run(
     return { bytes: await csvToXlsx(readInput(input), sheet), detail: { sheet } }
   }
   if (to === 'csv') {
-    const { csv, ...detail } = await sheetToCsv(input, { sheet: flagString(args, 'sheet') })
+    const { csv, ...detail } = await sheetToCsv(input, {
+      sheet: flagString(args, 'sheet'),
+      neutralizeFormulas: flagBool(args, 'neutralize-formulas'),
+    })
     // UTF-8 BOM, as the app writes it, so Excel opens the file without a wizard
     return { bytes: Buffer.from('\ufeff' + csv, 'utf-8'), detail }
   }
-  if (to === 'md') {
-    const doc = await openDocument(readInput(input))
-    try {
-      const exported = documentHtml(doc)
-      const markdown = await htmlToMarkdown(exported.html)
-      if (exported.skipped.images > 0) {
-        ctx.warn({
-          code: 'images_dropped',
-          message: `${exported.skipped.images} image(s) have no Markdown form and were dropped`,
-          suggestion: 'use `genoffice docs read --html` when the images matter',
-        })
-      }
-      return {
-        bytes: Buffer.from(markdown.replace(/\n{3,}/g, '\n\n').trimEnd() + '\n', 'utf-8'),
-        detail: {
-          blocks: doc.editor.state.doc.childCount,
-          skipped: exported.skipped,
-          formulas_as_text: exported.formulasAsText,
-        },
-      }
-    } finally {
-      closeDocument(doc)
-    }
-  }
+  if (to === 'md') return docxToMarkdown(readInput(input), ctx)
   if (from === 'odt' || from === 'ott') {
     const r = await convertOdt(readInput(input))
     return { bytes: r.bytes, detail: r.detail }
@@ -241,6 +255,7 @@ async function run(
     const r = await convertOdp(readInput(input))
     return { bytes: r.bytes, detail: r.detail }
   }
+  if (isLegacyOfficeRoute(from, to)) return convertLegacyOffice(input, ctx.env)
   const r = await convertLegacyWorkbook(input, output)
   return { detail: { sheets: r.sheets, cells: r.cells } }
 }
@@ -249,4 +264,84 @@ function describeRoutes(): string {
   return Object.entries(ROUTES)
     .map(([from, tos]) => `${from}→${tos.join('/')}`)
     .join(', ')
+}
+
+async function docxToMarkdown(docx: Uint8Array, ctx: CommandContext): Promise<Produced> {
+  const doc = await openDocument(docx)
+  try {
+    const exported = documentHtml(doc)
+    const markdown = await htmlToMarkdown(exported.html)
+    if (exported.skipped.images > 0) {
+      ctx.warn({
+        code: 'images_dropped',
+        message: `${exported.skipped.images} image(s) have no Markdown form and were dropped`,
+        suggestion: 'use `genoffice docs read --html` when the images matter',
+      })
+    }
+    return {
+      bytes: Buffer.from(markdown.replace(/\n{3,}/g, '\n\n').trimEnd() + '\n', 'utf-8'),
+      detail: {
+        blocks: doc.editor.state.doc.childCount,
+        skipped: exported.skipped,
+        formulas_as_text: exported.formulasAsText,
+      },
+    }
+  } finally {
+    closeDocument(doc)
+  }
+}
+
+/** Reconstruct once with pdf2docx, then use the existing document exporters. */
+async function convertPdfViaDocx(
+  input: string,
+  to: 'md' | 'html',
+  password: string | undefined,
+  ctx: CommandContext,
+): Promise<Produced> {
+  const pdf = await convertPdfOrThrow(input, 'docx', password, ctx)
+  const via = { pages: pdf.pages, warnings: pdf.warnings, intermediate: 'docx' }
+  if (to === 'md') {
+    const md = await docxToMarkdown(pdf.bytes, ctx)
+    return { bytes: md.bytes, detail: { ...via, ...md.detail } }
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'uniwork-pdf-text-'))
+  try {
+    const stem = basename(input, extname(input))
+    const docxPath = join(dir, `${stem}.docx`)
+    const htmlPath = join(dir, `${stem}.html`)
+    writeFileSync(docxPath, pdf.bytes)
+    const result = await exportViaApp(docxPath, 'html', htmlPath, { env: ctx.env, log: ctx.log })
+    // The app writes only our staging file. The normal CLI output gate and
+    // writer own the selected destination, so a failed export leaves it intact.
+    return {
+      bytes: readFileSync(htmlPath),
+      detail: { ...via, via: 'genoffice --headless-export', summary: result.summary },
+    }
+  } finally {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+    } catch (err) {
+      ctx.log(`could not remove temp dir ${dir}: ${String(err)}`)
+    }
+  }
+}
+
+async function convertPdfOrThrow(
+  input: string,
+  target: PdfTarget,
+  password: string | undefined,
+  ctx: CommandContext,
+) {
+  try {
+    return await convertPdf(readInput(input), target, {
+      password,
+      onProgress: (page, total) => ctx.log(`page ${page}/${total}`),
+    })
+  } catch (err) {
+    if (err instanceof PdfLoadError) {
+      const code = err.code === 'password-required' ? EXIT.file : EXIT.conversion
+      throw new CliError(code, err.message, { reason: err.code })
+    }
+    throw err
+  }
 }

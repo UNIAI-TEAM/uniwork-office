@@ -1,0 +1,67 @@
+import type { zh } from './zh'
+
+export const hu = {
+  vhsMenuEntry: 'Verzióelőzmények',
+  vhsTitle: 'Verzióelőzmények',
+  vhsDescription:
+    'A kiszolgálón megőrzött verziók. Visszaállításkor új verzió készül, az előzmények megmaradnak.',
+  vhsLoading: 'Előzmények betöltése…',
+  vhsError: 'Nem sikerült betölteni a verzióelőzményeket.',
+  vhsRetry: 'Újra',
+  vhsEmpty: 'Még nincsenek verziók. Az első verziót a munkapéldányból hozhatja létre.',
+  vhsLoadMore: 'Továbbiak betöltése',
+  vhsRowVersion: '{no}. verzió',
+  vhsAuthorSystem: 'Rendszer',
+  vhsAuthorFormer: 'Korábbi tag',
+  vhsAuthorAgent: 'Ügynök',
+  vhsCurrentBadge: 'Aktuális',
+  vhsView: 'Tartalom megtekintése',
+  vhsPreviewTitle: 'A(z) {no}. verzió tartalma',
+  vhsPreviewError: 'Nem sikerült betölteni a verzió tartalmát.',
+  vhsPreviewEmpty: 'A verziónak nincs tartalma.',
+  vhsOpenUnsupported: 'Ez a verzió nem nyitható meg az alkalmazásban. Töltse le helyette.',
+  vhsDownload: 'Ennek a verziónak a letöltése',
+  vhsDownloadVersion: 'A(z) {no}. verzió letöltése',
+  vhsDownloadFailed: 'A fájl letöltése nem sikerült',
+  vhsNameLabel: 'Verzió neve',
+  vhsNamePlaceholder: 'pl. A véleményezés előtti állapot',
+  vhsNameHint: 'A verzió a munkapéldányt menti. A név megadása nem kötelező.',
+  vhsNameSubmit: 'Verzió létrehozása',
+  vhsNameSubmitting: 'Létrehozás…',
+  vhsNameDone: 'A(z) {no}. verzió létrejött',
+  vhsNameFailed: 'A verzió létrehozása nem sikerült. A beírt szöveg megmaradt.',
+  vhsNameUnchanged: 'A legutóbbi verzió óta nem történt módosítás, ezért nem jött létre új verzió.',
+  vhsRestore: 'A(z) {no}. verzió visszaállítása',
+  vhsRestoreConfirmTitle: 'Visszaállítja a(z) {no}. verziót?',
+  vhsRestoreConfirmDescription:
+    'A munkapéldány ennek a verziónak a tartalmát kapja, és a visszaállítás új verzióként kerül a listába. Az előzmények megmaradnak.',
+  vhsRestoreConfirmSubmit: 'Visszaállítás',
+  vhsRestoreSubmitting: 'Visszaállítás…',
+  vhsRestoreFailed: 'A visszaállítás nem sikerült. A munkapéldány változatlan.',
+  vhsRestoreConflict:
+    'A munkapéldány időközben megváltozott. Nyissa meg újra az előzményeket, és próbálja újra.',
+  vhsManageOnly: 'Verzió visszaállításához szerkesztési jog szükséges.',
+  vhsShelvedBlocked: 'Ez a dokumentum archiválva van, és csak olvasható.',
+  vhsLockedByOther:
+    'Valaki más szerkeszti ezt a dokumentumot. Várjon, amíg befejezi, vagy vegye át a szerkesztést, majd próbálja újra.',
+  vhsLockedByMe:
+    'Másik ablakban már szerkeszti a dokumentumot. Ott mentse vagy zárja be, majd próbálja újra.',
+  vhsReasonUpload: 'feltöltött',
+  vhsReasonManual: 'kézi',
+  vhsReasonAuto: 'automatikus',
+  vhsReasonRestore: 'visszaállítás',
+  vhsReasonAgent: 'ügynök',
+  vhsReasonUnknown: 'egyéb',
+  vhsCoalescedGroupOne: '{n} mentés ebben a munkamenetben',
+  vhsCoalescedGroupOther: '{n} mentés ebben a munkamenetben',
+  vhsCoalescedOrphanOne: '{n} mentés egyesült a szerkesztési munkamenet utolsó verziójával',
+  vhsCoalescedOrphanOther:
+    '{n} mentés egyesült a hozzá tartozó szerkesztési munkamenet utolsó verziójával',
+  vhsReleasedNoContent: 'A verziónak már nincs megnyitható vagy letölthető tartalma.',
+  vhsErrVersionCoalesced:
+    'Ez a verzió egyesült a szerkesztési munkamenet utolsó verziójával, ezért nincs külön tartalma. Nyissa meg az utolsó verziót.',
+  vhsErrFileChunkMissing:
+    'A fájl tárolt adatainak egy része hiányzik. Próbálja újra néhány perc múlva; ha a hiba továbbra is fennáll, értesítse a rendszergazdát.',
+  vhsClose: 'Bezárás',
+  vhsCancel: 'Mégse',
+} satisfies Record<keyof typeof zh, string>

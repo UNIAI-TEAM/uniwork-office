@@ -92,7 +92,7 @@ export interface LazyWorkbookState {
   /// conditional formatting / filters / validations were not yet available,
   /// so an already-loaded range must not satisfy the next load request.
   readonly decorationsPendingSheets: Set<string>
-  /// File-side worksheet protection, known once a sheet finishes indexing.
+  /// File-side worksheet protection, delivered at open by the current sidecar.
   readonly sheetProtections: Map<string, SheetProtectionInfo>
   /// File-side manual page breaks (0-based index of the row/column after the
   /// break, file coordinates), known once a sheet finishes indexing.
@@ -100,7 +100,7 @@ export interface LazyWorkbookState {
   /// File-side saved print settings (pageSetup / margins / headerFooter),
   /// known once a sheet finishes indexing.
   readonly sheetFilePageSetups: Map<string, WorkbookPagePrintSettings>
-  /// File-side allow-edit ranges, known once a sheet finishes indexing.
+  /// File-side allow-edit ranges, delivered at open by the current sidecar.
   readonly sheetProtectedRanges: Map<
     string,
     {
@@ -184,6 +184,15 @@ export interface LazyWorkbookState {
     engineOverBudget: boolean
     readonly formulaCells: Map<string, ReadonlySet<number>>
     readonly overlay: Map<string, Map<string, PinnedClosureCell>>
+    /// Sheets whose latest engine run had to keep at least one cached value
+    /// (the model lacks a function or reference, so every value derived from
+    /// the gap is suspect): the save must not refresh cached <v>s from such
+    /// an overlay — the file's own results are Excel's and stay authoritative.
+    readonly incompleteRuns: Set<string>
+    /// Values the external-links panel applied: a fresh sidecar computation,
+    /// not engine output. Kept out of `overlay` so an incomplete engine run
+    /// cannot release them, and a save counts them as pending work.
+    readonly externalOverlay: Map<string, Map<string, PinnedClosureCell>>
     /// per-sheet: viewport row the last SUCCESSFUL overlay window was
     /// anchored at and whether it covered every formula band; a partial
     /// window re-anchors when the user scrolls far from it. Written only

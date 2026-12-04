@@ -1,11 +1,4 @@
-/**
- * Excel-style status bar statistics preferences: which of the six aggregates
- * the footer shows. Univer's IStatusBarService has no visibility filter, so
- * the installed hook wraps its setState and drops unticked functions before
- * the React footer sees them (an item missing from the values list renders
- * as disabled, i.e. hidden). Click-to-copy and the streamed-file recompute
- * are untouched: both go through the same wrapped setState.
- */
+/** Excel-style selection statistics for the Sheets footer. */
 import { IStatusBarService } from '@univerjs/sheets-ui'
 
 import type { UniverRuntime } from './univer-state'
@@ -54,27 +47,6 @@ export function toggleStatusBarFunc(
   return STATUS_BAR_FUNCS.filter((item) => next.includes(item))
 }
 
-interface StatusBarValue {
-  func: string
-  value: number
-}
-
-interface StatusBarState {
-  values: StatusBarValue[]
-  pattern: string | null
-}
-
-export function filterStatusBarState(
-  state: StatusBarState | null,
-  enabled: readonly StatusBarFunc[],
-): StatusBarState | null {
-  if (!state) return null
-  return {
-    values: state.values.filter((item) => (enabled as readonly string[]).includes(item.func)),
-    pattern: state.pattern,
-  }
-}
-
 export interface StatusBarStatsFilter {
   /** Re-applies the last upstream state after the preference changes. */
   refresh(): void
@@ -85,21 +57,31 @@ export function installStatusBarStatsFilter(
   runtime: UniverRuntime,
   getEnabled: () => readonly StatusBarFunc[],
 ): StatusBarStatsFilter {
-  const service = runtime.univer.__getInjector().get(IStatusBarService) as {
-    setState(state: StatusBarState | null): void
-  }
-  const upstreamSetState = service.setState.bind(service)
-  let lastState: StatusBarState | null = null
+  const service = runtime.univer.__getInjector().get(IStatusBarService)
+  // SUM and AVERAGE need COUNT even when the user hides COUNT in the footer.
+  // Compose the preference with Univer's visibility rule so both see the full selection.
+  const restoreRules = service.getFunctions().map((entry) => {
+    const original = entry.filter
+    entry.filter = (state) =>
+      getEnabled().some((func) => func === entry.func) && (original?.(state) ?? true)
+    return () => {
+      if (original) entry.filter = original
+      else delete entry.filter
+    }
+  })
+  const setState = service.setState
+  let lastState: Parameters<typeof setState>[0] = null
   service.setState = (state) => {
     lastState = state
-    upstreamSetState(filterStatusBarState(state, getEnabled()))
+    setState.call(service, state)
   }
   return {
     refresh() {
-      upstreamSetState(filterStatusBarState(lastState, getEnabled()))
+      setState.call(service, lastState)
     },
     dispose() {
-      service.setState = upstreamSetState
+      service.setState = setState
+      for (const restore of restoreRules) restore()
     },
   }
 }

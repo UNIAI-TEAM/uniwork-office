@@ -103,7 +103,66 @@ async function waitForHealth(port: number, timeoutMs = 20_000): Promise<void> {
   }
 }
 
+async function connect(port: number) {
+  await waitForHealth(port)
+
+  const init = await postMcp(port, null, {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'e2e', version: '1.0' },
+    },
+  })
+  expect(init.status).toBe(200)
+  const sessionId = String(init.headers['mcp-session-id'] ?? '')
+  expect(sessionId).not.toBe('')
+  await postMcp(port, sessionId, { jsonrpc: '2.0', method: 'notifications/initialized' })
+
+  return async (name: string, args: Record<string, unknown>) => {
+    const res = await postMcp(port, sessionId, {
+      jsonrpc: '2.0',
+      id: Math.floor(Math.random() * 1e6),
+      method: 'tools/call',
+      params: { name, arguments: args },
+    })
+    const body = res.body as {
+      result?: { isError?: boolean; content?: Array<{ text?: string }> }
+    }
+    const text = body?.result?.content?.map((c) => c.text ?? '').join('') ?? ''
+    return { isError: body?.result?.isError === true, text }
+  }
+}
+
 test.describe('MCP open documents', () => {
+  test('closes a clean local PDF without changing its file', async () => {
+    const port = await freePort()
+    const path = join(APP_ROOT, 'apps/pdf/tests/fixtures/plain-sample.pdf')
+    const before = await readFile(path)
+    const launched = await launchShell({
+      videoDir: 'mcp-pdf-close',
+      onboardingSeen: true,
+      openFile: path,
+      settings: { mcpEnabled: true, mcpPort: port },
+    })
+    try {
+      await waitForPageWithUrl(launched.app, '://pdf/')
+      const call = await connect(port)
+      const listed = async () =>
+        JSON.parse((await call('open_documents', { action: 'list' })).text).documents
+      await expect
+        .poll(listed)
+        .toContainEqual(expect.objectContaining({ kind: 'pdf', path, dirty: false }))
+      const result = await call('open_documents', { action: 'close', target: path })
+      expect(result.isError, result.text).toBe(false)
+      await expect.poll(listed).toEqual([])
+      expect(await readFile(path)).toEqual(before)
+    } finally {
+      await closeAndSaveVideo(launched, 'mcp-pdf-close')
+    }
+  })
   test('lists, reads and closes a document the app opened', async () => {
     const port = await freePort()
     const outDir = await mkdtemp(join(tmpdir(), 'genoffice-open-docs-e2e-'))
@@ -118,36 +177,7 @@ test.describe('MCP open documents', () => {
     const launched = await launchShell({ videoDir: 'mcp-open-docs', userDataDir })
     const { page } = launched
     try {
-      await waitForHealth(port)
-
-      const init = await postMcp(port, null, {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
-        params: {
-          protocolVersion: '2024-11-05',
-          capabilities: {},
-          clientInfo: { name: 'e2e', version: '1.0' },
-        },
-      })
-      expect(init.status).toBe(200)
-      const sessionId = String(init.headers['mcp-session-id'] ?? '')
-      expect(sessionId).not.toBe('')
-      await postMcp(port, sessionId, { jsonrpc: '2.0', method: 'notifications/initialized' })
-
-      const call = async (name: string, args: Record<string, unknown>) => {
-        const res = await postMcp(port, sessionId, {
-          jsonrpc: '2.0',
-          id: Math.floor(Math.random() * 1e6),
-          method: 'tools/call',
-          params: { name, arguments: args },
-        })
-        const body = res.body as {
-          result?: { isError?: boolean; content?: Array<{ text?: string }> }
-        }
-        const text = body?.result?.content?.map((c) => c.text ?? '').join('') ?? ''
-        return { isError: body?.result?.isError === true, text }
-      }
+      const call = await connect(port)
 
       // an empty workspace lists as empty rather than erroring
       const empty = await call('open_documents', { action: 'list' })
@@ -234,32 +264,7 @@ test.describe('MCP open documents', () => {
     const launched = await launchShell({ videoDir: 'mcp-open-docs-docx', userDataDir })
     const { page } = launched
     try {
-      await waitForHealth(port)
-      const init = await postMcp(port, null, {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
-        params: {
-          protocolVersion: '2024-11-05',
-          capabilities: {},
-          clientInfo: { name: 'e2e', version: '1.0' },
-        },
-      })
-      const sessionId = String(init.headers['mcp-session-id'] ?? '')
-      await postMcp(port, sessionId, { jsonrpc: '2.0', method: 'notifications/initialized' })
-      const call = async (name: string, args: Record<string, unknown>) => {
-        const res = await postMcp(port, sessionId, {
-          jsonrpc: '2.0',
-          id: Math.floor(Math.random() * 1e6),
-          method: 'tools/call',
-          params: { name, arguments: args },
-        })
-        const body = res.body as {
-          result?: { isError?: boolean; content?: Array<{ text?: string }> }
-        }
-        const text = body?.result?.content?.map((c) => c.text ?? '').join('') ?? ''
-        return { isError: body?.result?.isError === true, text }
-      }
+      const call = await connect(port)
 
       const opened = await call('open_in_genoffice', { path: docxPath })
       expect(opened.isError, opened.text).toBeFalsy()
@@ -303,37 +308,11 @@ test.describe('MCP open documents', () => {
     const launched = await launchShell({ videoDir: 'mcp-open-docs-dirty', userDataDir })
     const { app, page } = launched
     try {
-      await waitForHealth(port)
-      const init = await postMcp(port, null, {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
-        params: {
-          protocolVersion: '2024-11-05',
-          capabilities: {},
-          clientInfo: { name: 'e2e', version: '1.0' },
-        },
-      })
-      const sessionId = String(init.headers['mcp-session-id'] ?? '')
-      await postMcp(port, sessionId, { jsonrpc: '2.0', method: 'notifications/initialized' })
-
-      const call = async (name: string, args: Record<string, unknown>) => {
-        const res = await postMcp(port, sessionId, {
-          jsonrpc: '2.0',
-          id: Math.floor(Math.random() * 1e6),
-          method: 'tools/call',
-          params: { name, arguments: args },
-        })
-        const body = res.body as {
-          result?: { isError?: boolean; content?: Array<{ text?: string }> }
-        }
-        const text = body?.result?.content?.map((c) => c.text ?? '').join('') ?? ''
-        return { isError: body?.result?.isError === true, text }
-      }
+      const call = await connect(port)
 
       const opened = await call('open_in_genoffice', { path: docPath })
       expect(opened.isError, opened.text).toBeFalsy()
-      const editorPage = await waitForPageWithUrl(app, 'genoffice-app://markdown')
+      const editorPage = await waitForPageWithUrl(app, '://markdown/')
       await expect(editorPage.locator('.doc-editor')).toBeVisible()
 
       // type into the live editor: the tab is now dirty, and the change exists
@@ -359,8 +338,23 @@ test.describe('MCP open documents', () => {
         'Added through the editor',
       )
 
-      // ask for the disk file to be untouched up to the moment of the close
+      // Save in place while the tab stays open. A later dirty close saves again.
       expect(await readFile(docPath, 'utf8')).not.toContain('Added through the editor')
+      const saved = await call('open_documents', { action: 'save', target: docPath })
+      expect(saved.isError, saved.text).toBe(false)
+      expect(JSON.parse(saved.text)).toMatchObject({ saved: true, savedTo: docPath })
+      await expect(editorTab).toHaveCount(1)
+      expect(await readFile(docPath, 'utf8')).toContain('Added through the editor')
+      await editorPage.locator('.doc-editor').click()
+      await editorPage.keyboard.press('ControlOrMeta+End')
+      await editorPage.keyboard.press('Enter')
+      await editorPage.keyboard.type('One more change.')
+      await expect
+        .poll(async () => {
+          const { text } = await call('open_documents', { action: 'list' })
+          return JSON.parse(text).documents[0]?.dirty
+        })
+        .toBe(true)
 
       // closing with the default action saves first, then closes
       const closed = await call('open_documents', { action: 'close', target: docPath })
@@ -371,7 +365,7 @@ test.describe('MCP open documents', () => {
       await expect(editorTab).toHaveCount(0)
 
       // the edit reached the file
-      expect(await readFile(docPath, 'utf8')).toContain('Added through the editor')
+      expect(await readFile(docPath, 'utf8')).toContain('One more change.')
     } finally {
       await closeAndSaveVideo(launched, 'mcp-open-docs-dirty')
     }

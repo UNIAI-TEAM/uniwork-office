@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const hi = {
+  appRefreshQuery: 'क्वेरी रीफ़्रेश करें',
+  appQueryRefreshing: '{name} रीफ़्रेश हो रहा है…',
+  appQueryRefreshed: '{name} रीफ़्रेश हो गया ({rows} पंक्तियाँ)',
+  appQueryRefreshedClipped:
+    '{name} रीफ़्रेश हुआ ({rows} पंक्तियाँ)। सीमा के बाहर: {droppedRows} पंक्तियाँ और {droppedColumns} स्तंभ।',
+  appQueryRefreshFailed: '{name} रीफ़्रेश नहीं हो सका',
+  appQueriesConnections: 'क्वेरी और कनेक्शन',
+  appQueriesConnectionsTitle: 'वर्कबुक की क्वेरी और डेटा कनेक्शन दिखाएँ',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'चयन को AI से छिपाएँ',
   redactDialogDesc:
@@ -304,6 +312,9 @@ export const hi = {
   appSavedTwoPhase: 'सहेजा गया।',
   appSaveSecondFailed:
     'संरचना सहेजी गई, लेकिन दूसरा चरण (पिवट टेबल/तालिकाएँ/परिभाषित नाम) विफल रहा: {reason}',
+  appLargeFilterApplying: 'फ़ाइल पर फ़िल्टर लागू किया जा रहा है…',
+  appLargeFilterSelectValues:
+    'पहले सभी मानों का चयन हटाएँ, फिर वे मान चुनें जिन्हें रखना है। खोज पूरे कॉलम में होती है।',
   appReadyInitial: 'स्थानीय, नियतात्मक AI कमांड के लिए तैयार।',
   appAiThinking: 'AI सोच रहा है…',
   appAiDone: 'AI पूर्ण हुआ',
@@ -337,6 +348,8 @@ export const hi = {
     'यह वर्कबुक मेमोरी में पूरी तरह लोड करने के लिए बहुत बड़ी है; इस फ़ाइल पर क्रमबद्ध करना और फ़िल्टर उपलब्ध नहीं हैं।',
   appSortValueModeFormulas:
     'इस श्रेणी में सूत्र हैं जो इस बड़ी वर्कबुक में लाइव गणना नहीं होते — इसे क्रमबद्ध या स्थानांतरित करने पर वे सादे मानों के रूप में सहेजे जाएँगे। बिना सूत्र वाली श्रेणी चुनें।',
+  appDropdownSearch: 'कॉलम खोजें…',
+  appNumfmtRangeTooLarge: 'इस रेंज की फ़ॉर्मैटिंग एक बार में सहेजना संभव नहीं है। कम सेल चुनें।',
   appSortRangeTooLarge:
     'यह श्रेणी एक बार में क्रमबद्ध या स्थानांतरित करने के लिए बहुत बड़ी है — कम सेल चुनें।',
   appDialogCancel: 'रद्द करें',
@@ -393,6 +406,9 @@ export const hi = {
   appTableTooWide: 'तालिका अधिकतम 1,000 स्तंभों तक फैल सकती है।',
   appTableNameUsed: 'तालिका नाम "{name}" इस सत्र में पहले से उपयोग हो चुका है।',
   appTableNameInFile: 'तालिका नाम "{name}" फ़ाइल की किसी तालिका द्वारा पहले से उपयोग में है।',
+  appTableOverlapsFile: 'यह श्रेणी फ़ाइल की तालिका "{name}" से अतिव्याप्त होती है।',
+  appTableAlreadyInTable:
+    'चयन पहले से तालिका "{name}" में है — शैली बदलने के लिए तालिका डिज़ाइन का उपयोग करें।',
   appTableOverlapsSession: 'यह श्रेणी इस सत्र में बनाई गई तालिका "{name}" से अतिव्याप्त होती है।',
   appTablesNeedFile: 'पहले एक XLSX फ़ाइल खोलें — तालिकाएँ फ़ाइल में लिखी जाती हैं।',
   appTableSelectRange: 'पहले डेटा श्रेणी चुनें — पहली पंक्ति में शीर्ष।',
@@ -744,7 +760,6 @@ export const hi = {
   appLinkPlaceholder: 'https://example.com या Sheet1!A1',
   appRemoveLink: 'लिंक निकालें',
   appNotAvailableYet: 'अभी उपलब्ध नहीं',
-  appComingSoon: 'जल्द आ रहा है',
   appGroupChartLayouts: 'चार्ट लेआउट',
   appAddChartElement: 'चार्ट तत्व जोड़ें',
   appAddChartElementTitle: 'शीर्षक, डेटा लेबल, लीजेंड',
@@ -1160,6 +1175,20 @@ export const hi = {
   appWatchCell: 'सेल',
   appWatchValue: 'मान',
   appWatchFormula: 'सूत्र',
+  appLinksPanel: 'बाहरी लिंक',
+  appLinksPanelDetail: 'अन्य कार्यपुस्तिकाओं के लिंक सूचीबद्ध, अपडेट और तोड़ें',
+  appLinksUpdate: 'मान अपडेट करें',
+  appLinksNone: 'इस कार्यपुस्तिका में अन्य कार्यपुस्तिकाओं के लिंक नहीं हैं।',
+  appLinksUnsaved: 'इसकी बाहरी लिंक सूचीबद्ध करने से पहले इस कार्यपुस्तिका को सहेजें।',
+  appLinksSource: 'स्रोत',
+  appLinksStatus: 'स्थिति',
+  appLinksSheets: 'शीट',
+  appLinksLocate: 'स्रोत फ़ाइल खोलें',
+  appLinksReachable: 'उपलब्ध',
+  appLinksBroken: 'अनुपलब्ध',
+  appLinksBreak: 'लिंक तोड़ें',
+  appLinksBreakConfirm: 'तोड़ने की पुष्टि करें',
+  appLinksChangeSource: 'स्रोत बदलें',
   appGroupCalculation: 'गणना',
   appCalculationOptions: 'गणना विकल्प',
   appCalculationOptionsTitle: 'स्वचालित या मैन्युअल पुनर्गणना',

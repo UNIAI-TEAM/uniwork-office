@@ -13,6 +13,11 @@ export interface McpLaunch {
   env?: Record<string, string>
 }
 
+/** Keep the same launcher and its platform environment, changing only tool schemas. */
+export function withCompactSchemas(launch: McpLaunch): McpLaunch {
+  return { ...launch, env: { ...launch.env, GENOFFICE_MCP_COMPACT_SCHEMAS: '1' } }
+}
+
 const isWindowsPath = (p: string) => p.includes('\\')
 
 /**

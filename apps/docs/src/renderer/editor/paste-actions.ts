@@ -5,6 +5,9 @@
  * the paste-mode handshake behave exactly as on a native Ctrl+V.
  */
 import type { Editor } from '@tiptap/core'
+import { currentDocGeneration } from '../file-actions'
+import { clipboardPicture } from './paste-picture'
+import { readImageDataUrl } from './persistable-image'
 import { insertImageFromDataUrl } from '../components/ribbon-tabs'
 import {
   beginForeignPaste,
@@ -17,7 +20,7 @@ import { isForeignPasteHtml } from './paste-web-html'
 
 export type ClipboardPayload = { html: string; text: string; image: Blob | null }
 
-/** A paste-special choice: one of the paste modes, or the bitmap flavor. */
+/** Paste Special can also freeze formatted content as a picture. */
 export type PasteChoice = PasteMode | 'picture'
 
 export async function readClipboardPayload(): Promise<ClipboardPayload> {
@@ -62,14 +65,8 @@ function htmlText(html: string): string {
   }
 }
 
-function insertBlobImage(editor: Editor, blob: Blob): void {
-  const reader = new FileReader()
-  reader.onload = () => {
-    if (typeof reader.result === 'string') {
-      void insertImageFromDataUrl(editor, reader.result, 'Image (pasted)')
-    }
-  }
-  reader.readAsDataURL(blob)
+function canPaste(editor: Editor, generation: number): boolean {
+  return !editor.isDestroyed && editor.isEditable && generation === currentDocGeneration()
 }
 
 /**
@@ -77,16 +74,22 @@ function insertBlobImage(editor: Editor, blob: Blob): void {
  * (plain Ctrl+V); a mode pastes like picking that entry on the paste-options
  * chip. Returns false when the payload has nothing the choice can paste.
  */
-export function pastePayload(
+export async function pastePayload(
   editor: Editor,
   payload: ClipboardPayload,
   mode?: PasteChoice,
-): boolean {
+  generation = currentDocGeneration(),
+): Promise<boolean> {
+  if (!canPaste(editor, generation)) return false
   const { html, text, image } = payload
-  if (mode === 'picture') {
-    if (!image) return false
-    insertBlobImage(editor, image)
-    return true
+  if (mode === 'picture' || (image && !html && !text.trim() && mode !== 'text')) {
+    if (!image && !html.trim() && !text.trim()) return false
+    const picture = image
+      ? { dataUrl: await readImageDataUrl(image), size: undefined }
+      : await clipboardPicture(html, text)
+    return picture?.dataUrl && canPaste(editor, generation)
+      ? insertImageFromDataUrl(editor, picture.dataUrl, 'Image (pasted)', picture.size)
+      : false
   }
   if (html) {
     // Only the document editor installs the transformPasted / handlePaste
@@ -115,23 +118,17 @@ export function pastePayload(
     }
     const plain = text || htmlText(html)
     if (!plain) return false
-    editor.view.pasteText(plain, clipboardEvent(null, plain))
+    editor.view.pasteText(plain)
     editor.commands.focus()
     return true
   }
-  // image priority mirrors Ctrl+V: a bitmap wins over missing or
-  // whitespace-only plain text (OS clipboards often advertise an empty
-  // text/plain beside image/png)
-  if (image && !text.trim() && mode !== 'text') {
-    insertBlobImage(editor, image)
-    return true
-  }
   if (!text) return false
-  editor.view.pasteText(text, clipboardEvent(null, text))
+  editor.view.pasteText(text, mode === 'text' ? undefined : clipboardEvent(null, text))
   editor.commands.focus()
   return true
 }
 
-export async function pasteFromClipboard(editor: Editor, mode?: PasteMode): Promise<boolean> {
-  return pastePayload(editor, await readClipboardPayload(), mode)
+export async function pasteFromClipboard(editor: Editor, mode?: PasteChoice): Promise<boolean> {
+  const generation = currentDocGeneration()
+  return pastePayload(editor, await readClipboardPayload(), mode, generation)
 }

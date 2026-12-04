@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const it = {
+  dlgQueriesTitle: 'Query e connessioni',
+  dlgQueriesEmpty: 'Questa cartella di lavoro non contiene query né connessioni dati.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Query web',
+  dlgQueriesKindText: 'Importazione testo/CSV',
+  dlgQueriesKindDatabase: 'Connessione a database',
+  dlgQueriesKindOther: 'Connessione dati',
+  dlgQueriesLoaded: '{rows} righe → {target}',
+  dlgQueriesConnectionOnly: 'Solo connessione',
+  dlgQueriesNote:
+    "L'aggiornamento delle query non è ancora supportato. Restano nel file, quindi Excel può ancora aggiornarle; le righe mostrate sono gli ultimi risultati salvati.",
+  dlgQueriesGoHint: 'Fai clic per selezionare le righe caricate',
+  dlgQueriesError: 'Impossibile leggere le connessioni della cartella di lavoro: {error}',
   dlgAllowEditRangesTitle: 'Consenti modifica intervalli',
   dlgAllowEditRangesHint:
     'Questi intervalli restano modificabili mentre il foglio è protetto. Scritti al salvataggio. Un intervallo che ha già una password non può essere modificato o rimosso qui.',
@@ -421,6 +434,10 @@ export const it = {
   dlgFnNoMatch: 'Nessuna funzione corrispondente.',
   dlgFnCatRecent: 'Usate più di recente',
   dlgFnArgsTitle: 'Argomenti funzione',
+  dlgFnArgsLinked: 'Cartelle di lavoro collegate',
+  dlgFnArgsPick: 'Scegli un intervallo',
+  dlgFnArgsPicking: 'Fai clic su un intervallo in quella cartella…',
+  dlgFnArgsInsert: 'Inserisci',
   dlgFnArgsResult: 'Risultato formula =',
   dlgFnArgsPickRange: 'Seleziona un intervallo nel foglio',
   dlgFnArgsExpand: 'Espandi finestra di dialogo',

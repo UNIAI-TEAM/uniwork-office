@@ -33,6 +33,13 @@ describe('mapProtectedRanges', () => {
     expect(mapped).toEqual([range('Data', 'A2 A5:A6')])
   })
 
+  it('preserves the gaps when a large editable area is split by a move', () => {
+    expect(mapProtectedRanges(
+      [range('Data', 'A2:B920001')],
+      [{ kind: 'move-rows', index: 1, count: 1, before: 930000 }],
+    )).toEqual([range('Data', 'A2:B920000 A930000:B930000')])
+  })
+
   it('returns the input unchanged without ops and keeps unparseable parts', () => {
     const untouched = [range('Data', 'B3:D6')]
     expect(mapProtectedRanges(untouched, [])).toEqual(untouched)

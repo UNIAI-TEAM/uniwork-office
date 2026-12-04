@@ -240,6 +240,17 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
     moveTitle: '拖曳調整順序（或 Alt+↑/↓）',
     queuePlaceholder: 'Enter 排隊 · Esc 停止',
   },
+  hu: {
+    queuedCount: (n) => `${n} vár a sorban`,
+    clearTitle: 'Várólistán lévő üzenetek törlése',
+    editTitle: 'Várólistán lévő üzenet szerkesztése',
+    removeTitle: 'Várólistán lévő üzenet eltávolítása',
+    pauseTitle: 'Várólista szüneteltetése',
+    resumeTitle: 'Várólista folytatása',
+    pausedHint: 'Szüneteltetve',
+    moveTitle: 'Átrendezés húzással (vagy Alt+↑/↓)',
+    queuePlaceholder: 'Enter: várólistára helyezés · Esc: leállítás',
+  },
   vi: {
     queuedCount: (n) => `${n} đang chờ`,
     clearTitle: 'Xoá các tin nhắn đang chờ',

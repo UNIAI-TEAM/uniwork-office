@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, get as httpGet, request as httpRequest } from 'node:http'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,22 +37,33 @@ const DEFAULT_NAMES = [
   'apply_ops',
   'apply_sheet_ops',
   'apply_slide_ops',
+  'check_document',
   'create_session',
   'get_app_info',
   'insert_content',
   'insert_picture',
   'open_documents',
   'open_in_genoffice',
+  'read_blocks',
   'read_deck',
   'read_document',
   'read_docx',
+  'read_docx_properties',
   'read_pdf',
   'read_sheet',
   'replace_blocks',
+  'sheet_links',
   'save_session',
 ].sort()
 
-const BACKGROUND_NAMES = [...DEFAULT_NAMES, 'create_docx', 'create_pptx', 'create_xlsx'].sort()
+const BACKGROUND_NAMES = [
+  ...DEFAULT_NAMES,
+  'convert_document',
+  'create_docx',
+  'create_pptx',
+  'create_xlsx',
+  'fill_template',
+].sort()
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -80,6 +91,8 @@ function docsControl(): { control: DocsControl; calls: Array<Record<string, unkn
       switch (command) {
         case 'read_document':
           return { blocks: [{ index: 0, text: 'Quarterly Report' }], text: 'Quarterly Report' }
+        case 'read_blocks':
+          return { text: '<h1>Quarterly Report</h1><p>Full body text.</p>' }
         case 'insert_content':
           return { summary: 'inserted', mutated: true }
         case 'replace_blocks':
@@ -202,6 +215,7 @@ beforeAll(async () => {
   port = await freePort()
   workDir = await mkdtemp(join(tmpdir(), 'genoffice-acceptance-'))
   logPath = join(workDir, 'mcp-log.txt')
+  await mkdir(join(workDir, 'profile'))
   configureMcpRuntime({
     version: '0.9.0-acceptance',
     defaultSaveDir: () => workDir,
@@ -214,6 +228,11 @@ beforeAll(async () => {
     docsControl: docs.control,
     slidesControl: slides.control,
     sheetsControl: sheets.control,
+    localFiles: {
+      profileDir: join(workDir, 'profile'),
+      isBound: (path) => path === join(workDir, 'managed.docx'),
+      isOpen: (path) => path === join(workDir, 'open.docx'),
+    },
     cliRunner: realCliRunner(workDir),
     logFilePath: logPath,
   })
@@ -282,11 +301,16 @@ describe('MCP surface over Streamable HTTP (/mcp)', () => {
       ])
       expect(infoJson.families.find((f) => f.family === 'docx')!.editor.open).toEqual([
         'docx',
+        'doc',
+        'dot',
         'odt',
         'ott',
+        'hwp',
+        'hwpx',
       ])
       expect(infoJson.families.find((f) => f.family === 'pptx')!.editor.open).toEqual([
         'pptx',
+        'ppt',
         'odp',
         'otp',
       ])
@@ -325,6 +349,15 @@ describe('MCP surface over Streamable HTTP (/mcp)', () => {
       const read = await call(client, 'read_document', {})
       expect(read.isError).toBe(false)
       expect((read.json as { text: string }).text).toContain('Quarterly Report')
+
+      const blocks = await call(client, 'read_blocks', {
+        startBlockIndex: 0,
+        endBlockIndex: 0,
+      })
+      expect(blocks.isError).toBe(false)
+      expect((blocks.json as { text: string }).text).toBe(
+        '<h1>Quarterly Report</h1><p>Full body text.</p>',
+      )
 
       // ── 5. cross-family refusal (schema-valid, host-level) ────────────────
       // a second session switches the family; the docx content tool now refuses
@@ -492,6 +525,77 @@ describe('MCP surface over Streamable HTTP (/mcp)', () => {
       })
       expect(clobber.isError).toBe(true)
       expect(clobber.text).toMatch(/file already exists/)
+    } finally {
+      await client.close()
+    }
+  })
+
+  it('fills a copy, checks its contents and refuses managed or open destinations', async () => {
+    await applyMcpSettings({ enabled: true, port, background: true, logging: true })
+    const client = await connect()
+    try {
+      const md = join(workDir, 'letter.md')
+      await writeFile(md, '# Notice\n\n### TODO\n\nHello {{name}}')
+      const template = join(workDir, 'letter.docx')
+      const converted = await call(client, 'convert_document', { path: md, to: 'docx' })
+      expect(converted.json).toMatchObject({ path: template })
+      const badRoute = await call(client, 'convert_document', { path: md, to: 'xlsx' })
+      expect(badRoute.isError).toBe(true)
+      expect(badRoute.text).toContain('md→docx/html')
+      const archive = await JSZip.loadAsync(await readFile(template))
+      archive.file(
+        'docProps/core.xml',
+        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Office letter</dc:title></cp:coreProperties>',
+      )
+      const original = await archive.generateAsync({ type: 'nodebuffer' })
+      await writeFile(template, original)
+      const props = await call(client, 'read_docx_properties', { path: template })
+      expect(props.json).toMatchObject({ properties: { core: { title: 'Office letter' } } })
+      const report = await call(client, 'check_document', { path: template })
+      expect(report.json).toMatchObject({
+        issues: expect.arrayContaining([expect.objectContaining({ code: 'heading_skip' })]),
+      })
+      const strictPath = join(workDir, 'unresolved.docx')
+      const strict = await call(client, 'fill_template', {
+        template,
+        data: {},
+        path: strictPath,
+        strict: true,
+      })
+      expect(strict.isError).toBe(true)
+      expect(strict.text).toMatch(/unresolved/)
+      expect(existsSync(strictPath)).toBe(false)
+      const filled = await call(client, 'fill_template', {
+        template,
+        data: { name: 'Mai' },
+        strict: true,
+      })
+      const out = join(workDir, 'letter-2.docx')
+      expect(filled.json).toMatchObject({ path: out, filled: 1 })
+      expect((await call(client, 'read_docx', { path: out })).text).toContain('Hello Mai')
+      const managed = join(workDir, 'managed.docx')
+      await writeFile(managed, original)
+      for (const tool of ['read_docx_properties', 'check_document']) {
+        expect((await call(client, tool, { path: managed })).text).toMatch(/UniWork editor/)
+      }
+      const profileOutput = join(workDir, 'profile', 'subdir', 'private.docx')
+      for (const [name, args] of [
+        ['convert_document', { path: md, to: 'docx', out: profileOutput }],
+        ['fill_template', { template: managed, data: {} }],
+        ['convert_document', { path: managed, to: 'md' }],
+        ['fill_template', { template, data: {}, path: managed, overwrite: true }],
+        ['convert_document', { path: md, to: 'docx', out: managed, overwrite: true }],
+        [
+          'convert_document',
+          { path: md, to: 'docx', out: join(workDir, 'open.docx'), overwrite: true },
+        ],
+        ['fill_template', { template, data: {}, path: template, overwrite: true }],
+      ] as const) {
+        expect((await call(client, name, args)).isError).toBe(true)
+      }
+      expect(existsSync(profileOutput)).toBe(false)
+      expect(await readFile(managed)).toEqual(original)
+      expect(await readFile(template)).toEqual(original)
     } finally {
       await client.close()
     }

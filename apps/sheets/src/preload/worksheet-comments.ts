@@ -79,11 +79,19 @@ export function parseWorksheetComment(comment: unknown): WorksheetComment {
   ) {
     throw new Error('Invalid worksheet comment.')
   }
+  let image: WorksheetComment['image']
+  if (comment.image !== undefined) {
+    if (!isRecord(comment.image) || typeof comment.image.id !== 'string') {
+      throw new Error('Invalid worksheet comment picture.')
+    }
+    image = { id: comment.image.id }
+  }
   return {
     row: comment.row,
     column: comment.column,
     author: comment.author,
     text: comment.text,
+    ...(image === undefined ? {} : { image }),
     ...(comment.thread === undefined || comment.thread === null
       ? {}
       : { thread: parseThread(comment.thread) }),

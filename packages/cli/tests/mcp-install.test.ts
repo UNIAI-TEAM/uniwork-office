@@ -4,6 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { run, tempDir } from './helpers'
 
 const LAUNCHER = resolve(__dirname, '..', 'bin', 'genoffice')
+// A Windows checkout starts its JS bundle with Node; POSIX executes its launcher.
+const launch =
+  process.platform === 'win32'
+    ? {
+        command: 'node',
+        args: [resolve(__dirname, '..', 'bin') + '\\..\\dist\\genoffice.cjs', 'mcp'],
+      }
+    : { command: LAUNCHER, args: ['mcp'] }
 
 function fakeMachine(agents: string[]) {
   const home = tempDir()
@@ -18,7 +26,7 @@ describe('genoffice mcp list', () => {
     const m = fakeMachine(['.cursor', '.gemini'])
     writeFileSync(
       join(m.home, '.gemini', 'settings.json'),
-      JSON.stringify({ mcpServers: { genoffice: { command: LAUNCHER, args: ['mcp'] } } }),
+      JSON.stringify({ mcpServers: { genoffice: launch } }),
     )
     const r = await run(['mcp', 'list', '--json'], { env: m.env })
     expect(r.code).toBe(0)
@@ -58,7 +66,7 @@ describe('genoffice mcp install', () => {
       agent: 'cursor',
       status: 'installed',
       registered: true,
-      command: LAUNCHER,
+      command: launch.command,
     })
     const text = readFileSync(file, 'utf-8')
     expect(text.endsWith('\n')).toBe(true)
@@ -66,7 +74,7 @@ describe('genoffice mcp install', () => {
     expect(JSON.parse(text)).toEqual({
       mcpServers: {
         other: { url: 'https://x.test/mcp' },
-        genoffice: { type: 'stdio', command: LAUNCHER, args: ['mcp'] },
+        genoffice: { type: 'stdio', ...launch },
       },
       theme: 'dark',
     })
@@ -77,12 +85,52 @@ describe('genoffice mcp install', () => {
     expect(readFileSync(file, 'utf-8')).toBe(text)
   })
 
+  it('records compact schemas with --compact-schemas and lists that entry as registered', async () => {
+    const m = fakeMachine(['.cursor'])
+    const file = join(m.home, '.cursor', 'mcp.json')
+    const compact = await run(['mcp', 'install', 'cursor', '--compact-schemas', '--json'], {
+      env: m.env,
+    })
+    expect(compact.code).toBe(0)
+    expect(compact.json().detail.agents[0]).toMatchObject({
+      status: 'installed',
+      registered: true,
+      compactSchemas: true,
+    })
+    expect(readJson(file).mcpServers.genoffice.env).toMatchObject({
+      GENOFFICE_MCP_COMPACT_SCHEMAS: '1',
+    })
+
+    const listed = await run(['mcp', 'list', '--json'], { env: m.env })
+    expect(listed.json().detail.agents.find((a: any) => a.agent === 'cursor')).toMatchObject({
+      status: 'registered',
+      registered: true,
+      compactSchemas: true,
+    })
+    expect(listed.json().summary).toContain('cursor registered (compact)')
+    const rejected = await run(['mcp', 'list', '--compact-schemas', '--json'], { env: m.env })
+    expect(rejected.code).toBe(1)
+    expect(rejected.json().message).toContain('does not combine with `mcp list`')
+
+    const again = await run(['mcp', 'install', 'cursor', '--compact-schemas', '--json'], {
+      env: m.env,
+    })
+    expect(again.json().detail.agents[0].status).toBe('unchanged')
+    // asking for the plain form writes it back
+    const plain = await run(['mcp', 'install', 'cursor', '--json'], { env: m.env })
+    expect(plain.json().detail.agents[0]).toMatchObject({
+      status: 'updated',
+      compactSchemas: false,
+    })
+    expect(readJson(file).mcpServers.genoffice.env?.GENOFFICE_MCP_COMPACT_SCHEMAS).toBeUndefined()
+  })
+
   it('creates the file when the agent has none', async () => {
     const m = fakeMachine(['.codeium/windsurf'])
     const r = await run(['mcp', 'install', 'windsurf', '--json'], { env: m.env })
     expect(r.code).toBe(0)
     expect(readJson(join(m.home, '.codeium', 'windsurf', 'mcp_config.json'))).toEqual({
-      mcpServers: { genoffice: { command: LAUNCHER, args: ['mcp'] } },
+      mcpServers: { genoffice: launch },
     })
   })
 
@@ -98,7 +146,7 @@ describe('genoffice mcp install', () => {
     expect(first.json().detail.agents[0].status).toBe('installed')
     expect(readFileSync(file, 'utf-8')).toBe(
       'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "npx"\nargs = ["-y", "x"]\n\n' +
-        `[mcp_servers.genoffice]\ncommand = ${JSON.stringify(LAUNCHER)}\nargs = ["mcp"]\n`,
+        `[mcp_servers.genoffice]\ncommand = ${JSON.stringify(launch.command)}\nargs = ${JSON.stringify(launch.args)}\n`,
     )
     expect(
       (await run(['mcp', 'install', 'codex', '--json'], { env: m.env })).json().detail.agents[0]
@@ -121,7 +169,7 @@ describe('genoffice mcp install', () => {
     expect(replaced.json().detail.agents[0].status).toBe('updated')
     expect(readFileSync(file, 'utf-8')).toBe(
       '[mcp_servers.other]\ncommand = "npx"\n\n[projects."/tmp/x"]\ntrust_level = "trusted"\n\n' +
-        `[mcp_servers.genoffice]\ncommand = ${JSON.stringify(LAUNCHER)}\nargs = ["mcp"]\n`,
+        `[mcp_servers.genoffice]\ncommand = ${JSON.stringify(launch.command)}\nargs = ${JSON.stringify(launch.args)}\n`,
     )
   })
 
@@ -160,7 +208,7 @@ describe('genoffice mcp install', () => {
     const forced = await run(['mcp', 'install', 'cursor', '--force', '--json'], { env: m.env })
     expect(forced.code).toBe(0)
     expect(forced.json().detail.agents[0].status).toBe('updated')
-    expect(readJson(file).mcpServers.genoffice.command).toBe(LAUNCHER)
+    expect(readJson(file).mcpServers.genoffice.command).toBe(launch.command)
   })
 
   it('install all writes only detected agents; an undetected agent needs --force', async () => {
@@ -177,13 +225,12 @@ describe('genoffice mcp install', () => {
     expect(rows.filter((a: any) => a.status === 'not_detected').length).toBe(4)
     expect(readJson(join(m.home, '.copilot', 'mcp-config.json')).mcpServers.genoffice).toEqual({
       type: 'local',
-      command: LAUNCHER,
-      args: ['mcp'],
+      ...launch,
       tools: ['*'],
     })
     expect(readJson(join(m.home, '.config', 'opencode', 'opencode.json')).mcp.genoffice).toEqual({
       type: 'local',
-      command: [LAUNCHER, 'mcp'],
+      command: [launch.command, ...launch.args],
       enabled: true,
     })
     expect(existsSync(join(m.home, '.cursor'))).toBe(false)
@@ -205,7 +252,7 @@ describe('genoffice mcp install', () => {
     expect(readJson(file)).toEqual({
       numStartups: 3,
       projects: { '/p': { mcpServers: {} } },
-      mcpServers: { genoffice: { type: 'stdio', command: LAUNCHER, args: ['mcp'] } },
+      mcpServers: { genoffice: { type: 'stdio', ...launch } },
     })
 
     const custom = join(m.home, 'cc-config')
@@ -213,7 +260,7 @@ describe('genoffice mcp install', () => {
     const env = { ...m.env, CLAUDE_CONFIG_DIR: custom }
     const r2 = await run(['mcp', 'install', 'claude-code', '--json'], { env })
     expect(r2.code).toBe(0)
-    expect(readJson(join(custom, '.claude.json')).mcpServers.genoffice.command).toBe(LAUNCHER)
+    expect(readJson(join(custom, '.claude.json')).mcpServers.genoffice.command).toBe(launch.command)
   })
 
   it('--dir points one agent at a custom config folder, resolved against the working directory', async () => {
@@ -228,9 +275,9 @@ describe('genoffice mcp install', () => {
       status: 'installed',
       config: join(m.home, 'cfg', 'settings.json'),
     })
-    expect(readJson(join(m.home, 'cfg', 'settings.json')).mcpServers.genoffice.args).toEqual([
-      'mcp',
-    ])
+    expect(readJson(join(m.home, 'cfg', 'settings.json')).mcpServers.genoffice.args).toEqual(
+      launch.args,
+    )
     const all = await run(['mcp', 'install', 'all', '--dir', 'cfg', '--json'], { env: m.env })
     expect(all.code).toBe(1)
   })
@@ -242,7 +289,7 @@ describe('genoffice mcp install', () => {
     const r = await run(['mcp', 'install', 'cursor', '--json'], { env: m.env })
     expect(r.code).toBe(2)
     expect(r.json().detail.status).toBe('manual')
-    expect(JSON.parse(r.json().detail.snippet).mcpServers.genoffice.command).toBe(LAUNCHER)
+    expect(JSON.parse(r.json().detail.snippet).mcpServers.genoffice.command).toBe(launch.command)
     expect(readFileSync(join(m.home, '.cursor', 'mcp.json'), 'utf-8')).toBe(
       '{ "mcpServers": { broken ',
     )
@@ -289,7 +336,7 @@ describe('genoffice mcp install summaries', () => {
     const r = await run(['mcp', 'install', 'cursor', '--json'], { env: m.env })
     expect(r.code).toBe(0)
     expect(r.json().detail.agents[0].status).toBe('installed')
-    expect(readJson(file).mcpServers.genoffice.command).toBe(LAUNCHER)
+    expect(readJson(file).mcpServers.genoffice.command).toBe(launch.command)
   })
 })
 
@@ -310,10 +357,10 @@ describe('genoffice mcp with a symlinked config', () => {
     expect(lstatSync(link).isSymbolicLink()).toBe(true)
     expect(readJson(target).mcpServers).toEqual({
       other: { command: 'x' },
-      genoffice: { type: 'stdio', command: LAUNCHER, args: ['mcp'] },
+      genoffice: { type: 'stdio', ...launch },
     })
     expect(lstatSync(join(m.home, '.claude.json')).isSymbolicLink()).toBe(true)
-    expect(readJson(claudeTarget).mcpServers.genoffice.command).toBe(LAUNCHER)
+    expect(readJson(claudeTarget).mcpServers.genoffice.command).toBe(launch.command)
 
     const u = await run(['mcp', 'uninstall', 'cursor', '--json'], { env: m.env })
     expect(u.json().detail.agents[0].status).toBe('removed')
@@ -336,7 +383,7 @@ describe('genoffice mcp with a symlinked config directory', () => {
     const r = await run(['mcp', 'install', 'cursor', '--json'], { env: m.env })
     expect(r.code).toBe(0)
     expect(r.json().detail.agents[0].status).toBe('installed')
-    expect(readJson(target).mcpServers.genoffice.command).toBe(LAUNCHER)
+    expect(readJson(target).mcpServers.genoffice.command).toBe(launch.command)
     expect(lstatSync(join(m.home, '.cursor')).isSymbolicLink()).toBe(true)
     expect(lstatSync(join(dotfiles, 'cursor', 'mcp.json')).isSymbolicLink()).toBe(true)
     expect(existsSync(join(m.home, 'store'))).toBe(false)
@@ -379,7 +426,7 @@ describe('genoffice mcp uninstall', () => {
       JSON.stringify({
         mcpServers: {
           other: { url: 'https://x.test/mcp' },
-          genoffice: { command: LAUNCHER, args: ['mcp'] },
+          genoffice: launch,
         },
         theme: 'dark',
       }),
@@ -387,7 +434,7 @@ describe('genoffice mcp uninstall', () => {
     const toml = join(m.home, '.codex', 'config.toml')
     writeFileSync(
       toml,
-      `model = "gpt-5"\n\n[mcp_servers.genoffice]\ncommand = ${JSON.stringify(LAUNCHER)}\nargs = ["mcp"]\n\n[mcp_servers.other]\ncommand = "npx"\n`,
+      `model = "gpt-5"\n\n[mcp_servers.genoffice]\ncommand = ${JSON.stringify(launch.command)}\nargs = ${JSON.stringify(launch.args)}\n\n[mcp_servers.other]\ncommand = "npx"\n`,
     )
     const r = await run(['mcp', 'uninstall', 'all', '--json'], { env: m.env })
     expect(r.code).toBe(0)

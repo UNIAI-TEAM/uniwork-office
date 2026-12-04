@@ -1,16 +1,17 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 
 use base64::Engine;
+use quick_xml::Writer;
+use quick_xml::events::Event;
 use roxmltree::{Document, Node};
 use serde::Serialize;
 use zip::ZipArchive;
 
 use crate::SidecarError;
 use crate::types::{ThreadInfo, ThreadReplyInfo};
-use crate::xml_util::copy_entry_bounded;
+use crate::xml_util::{copy_entry_bounded, xml_reader};
 
 mod charts;
 mod colors;
@@ -40,6 +41,10 @@ pub struct CellStyle {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// font <u val> beyond single: "double" | "singleAccounting" |
+    /// "doubleAccounting"; absent for single. A bare <u/> reads as single.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline_style: Option<String>,
     pub strikethrough: bool,
     /// font <vertAlign val>: "superscript" | "subscript"; absent for baseline.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -126,6 +131,7 @@ impl CellStyle {
             || self.bold != default.bold
             || self.italic != default.italic
             || self.underline != default.underline
+            || self.underline_style != default.underline_style
             || self.strikethrough != default.strikethrough
             || self.vert_align != default.vert_align
             || self.font_color != default.font_color
@@ -305,6 +311,9 @@ pub struct ShapeRun {
     pub italic: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub underline: bool,
+    /// a:rPr/@u beyond single ("dbl" in DrawingML); absent for single/none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline_style: Option<String>,
     /// Points (a:rPr/@sz / 100).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<f64>,
@@ -604,10 +613,10 @@ pub struct MediaResult {
     pub base64: String,
 }
 
-#[derive(Clone)]
 pub struct SheetVisualSource {
     pub sheet_id: String,
     pub worksheet_path: String,
+    pub(crate) ole_objects: Vec<OleObjectRecord>,
 }
 
 #[derive(Clone)]
@@ -623,6 +632,8 @@ pub(crate) struct FontStyle {
     bold: bool,
     italic: bool,
     underline: bool,
+    /// font <u val> beyond single ("double" et al.); absent for single.
+    underline_style: Option<String>,
     strikethrough: bool,
     vert_align: Option<String>,
     color: Option<String>,
@@ -820,7 +831,7 @@ fn is_chart_part(name: &str) -> bool {
 
 pub fn read_visual_objects(
     archive: &mut ZipArchive<File>,
-    sheets: &[SheetVisualSource],
+    sheets: Vec<SheetVisualSource>,
     colors: &ColorContext,
     formats: &mut SourceFormats,
 ) -> Result<Vec<VisualObject>, SidecarError> {
@@ -830,8 +841,9 @@ pub fn read_visual_objects(
     // worksheet dozens of times during the walk below.
     let chart_paths: Vec<String> = archive
         .file_names()
+        .filter_map(Result::ok)
         .filter(|name| is_chart_part(name))
-        .map(ToOwned::to_owned)
+        .map(std::borrow::Cow::into_owned)
         .collect();
     if !chart_paths.is_empty() {
         let references: Vec<String> = chart_paths
@@ -846,7 +858,7 @@ pub fn read_visual_objects(
     let mut ole_serial = 0usize;
     for sheet in sheets {
         let sheet_relationships = read_relationships(archive, &sheet.worksheet_path)?;
-        let ole_objects = read_ole_objects(archive, &sheet.worksheet_path, &sheet_relationships)?;
+        let ole_objects = sheet.ole_objects;
         let ole_shape_ids: HashSet<u32> = ole_objects.iter().map(|ole| ole.shape_id).collect();
         let slicer_captions =
             read_slicer_captions(archive, &sheet.worksheet_path, &sheet_relationships);
@@ -1029,14 +1041,14 @@ const EMU_PER_PIXEL: i64 = 9525;
 /// drawing supplies the anchor and preview picture.
 pub(crate) fn read_ole_objects(
     archive: &mut ZipArchive<File>,
+    xml: &str,
     worksheet_path: &str,
-    sheet_relationships: &HashMap<String, Relationship>,
 ) -> Result<Vec<OleObjectRecord>, SidecarError> {
-    let xml = read_xml(archive, worksheet_path)?;
     if !xml.contains("oleObject") {
         return Ok(Vec::new());
     }
-    let document = parse_document(&xml, worksheet_path)?;
+    let document = parse_document(xml, worksheet_path)?;
+    let sheet_relationships = read_relationships(archive, worksheet_path)?;
     let mut records: Vec<OleObjectRecord> = Vec::new();
     for node in document
         .descendants()
@@ -1932,6 +1944,32 @@ pub(crate) fn resolve_part_target(source_path: &str, target: &str) -> Result<Str
     crate::archive::resolve_relationship_target(source_path, target)
 }
 
+/// Keep the worksheet envelope and metadata on either side of the grid. OLE and
+/// sparkline readers share these bytes; cell contents are never held as a string.
+pub(crate) fn read_worksheet_without_cells(
+    archive: &mut ZipArchive<File>,
+    path: &str,
+) -> Result<String, SidecarError> {
+    let entry = crate::zip_entry(archive, path)?;
+    let mut reader = xml_reader(entry)?;
+    let mut writer = Writer::new(Vec::new());
+    let mut buffer = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buffer)? {
+            Event::Eof => break,
+            Event::Start(start) if start.local_name().as_ref() == "sheetData" => {
+                let end = start.to_end().into_owned();
+                reader.read_to_end_into(end.name(), &mut buffer)?;
+            }
+            Event::Empty(empty) if empty.local_name().as_ref() == "sheetData" => {}
+            event => writer.write_event(event)?,
+        }
+        buffer.clear();
+    }
+    String::from_utf8(writer.into_inner())
+        .map_err(|_| SidecarError::Workbook(format!("{path} is not valid UTF-8.")))
+}
+
 fn read_xml(archive: &mut ZipArchive<File>, path: &str) -> Result<String, SidecarError> {
     read_optional_xml(archive, path)?
         .ok_or_else(|| SidecarError::Workbook(format!("Workbook is missing {path}.")))
@@ -1941,12 +1979,11 @@ pub(crate) fn read_optional_xml(
     archive: &mut ZipArchive<File>,
     path: &str,
 ) -> Result<Option<String>, SidecarError> {
-    let Ok(mut entry) = crate::zip_entry(archive, path) else {
+    let Ok(entry) = crate::zip_entry(archive, path) else {
         return Ok(None);
     };
-    let mut xml = String::new();
-    entry.read_to_string(&mut xml)?;
-    Ok(Some(xml))
+    let size = entry.size();
+    crate::xml_util::read_xml_part(entry, size, path).map(Some)
 }
 
 pub(crate) fn parse_document<'a>(xml: &'a str, path: &str) -> Result<Document<'a>, SidecarError> {

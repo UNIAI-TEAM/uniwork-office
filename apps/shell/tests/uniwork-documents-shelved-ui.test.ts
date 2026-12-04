@@ -167,7 +167,6 @@ describe('UNI-1961 Documents home Lưu trữ (Archive) view', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
             ...(initialSubView ? { initialSubView } : {}),

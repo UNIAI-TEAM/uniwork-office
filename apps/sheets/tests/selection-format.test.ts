@@ -9,6 +9,15 @@ import {
 } from '../src/renderer/selection-format'
 
 describe('toSelectionFormat', () => {
+  it('refreshes the toolbar when a selection changes between single, double and no underline', () => {
+    const single = toSelectionFormat({ ul: { s: BooleanNumber.TRUE } }, 'General')
+    const double = toSelectionFormat({ ul: { s: BooleanNumber.TRUE, t: 10 } }, 'General')
+    const off = toSelectionFormat({ ul: { s: BooleanNumber.FALSE, t: 10 } }, 'General')
+    expect(selectionFormatEquals(single, double)).toBe(false)
+    expect(double).toMatchObject({ underline: true, doubleUnderline: true })
+    expect(off).toMatchObject({ underline: false, doubleUnderline: false })
+  })
+
   it('maps Univer style fields onto the ribbon echo', () => {
     const format = toSelectionFormat(
       {
@@ -30,6 +39,7 @@ describe('toSelectionFormat', () => {
       bold: true,
       italic: false,
       underline: true,
+      doubleUnderline: false,
       strike: false,
       vertAlign: null,
       wrap: true,
@@ -67,6 +77,7 @@ describe('toSelectionFormat', () => {
       bold: false,
       italic: false,
       underline: false,
+      doubleUnderline: false,
       strike: false,
       vertAlign: null,
       wrap: false,

@@ -1,4 +1,8 @@
+import { useSkillAttachments, SkillAttachmentMenu, type PreparedSkillMessage } from '@genoffice/ui'
+import { uiOp } from '../editor/ops'
+import { mindMapToMermaid } from '@genoffice/agent-core/mind-map'
 import {
+  MindMapCard,
   aiUniworkText,
   composerNoteFor,
   isUniworkRefusalErrorKey,
@@ -8,13 +12,17 @@ import {
   AiModelPicker,
   AI_SKILLS_LABELS,
   AiSkillChips,
-  AiSkillsMenu,
-  MAX_ATTACHED_SKILLS,
   useCloudSignedIn,
   useAiModelNeedHint,
   type AiModelPickerBridge,
   UniAiMark,
   useOverlayDock,
+} from '@genoffice/ui'
+import {
+  AI_PANEL_WIDTH_DEFAULT,
+  clampAiPanelWidth,
+  loadAiPanelWidth,
+  saveAiPanelWidth,
 } from '@genoffice/ui'
 import { useEffect, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
@@ -34,7 +42,6 @@ import {
   composeSkills,
   runHistoryEvents,
   streamText,
-  withAttachedSkills,
   type RunHistoryGroup,
 } from '@genoffice/agent-core'
 import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
@@ -89,7 +96,6 @@ import {
   type FenceRange,
 } from './edit-fence'
 import { createMarkdownSkill, MARKDOWN_RULES } from './markdown-skill'
-import { MindMapCard } from './MindMapCard'
 import {
   buildDocWriterRequest,
   countMarkdownBlocks,
@@ -127,16 +133,7 @@ function countWords(text: string): number {
   return (text.match(ASIAN_RE) ?? []).length + (text.match(NON_ASIAN_WORD_RE) ?? []).length
 }
 
-const UNIWORK_QUESTION_MAX_RUNES = 8000
-function runeCount(text: string): number {
-  let n = 0
-  for (const _ of text) n++
-  return n
-}
-
 const PANEL_WIDTH_KEY = 'markdown-ai-panel-width'
-const PANEL_WIDTH_DEFAULT = 360
-const PANEL_WIDTH_MIN = 280
 const MAX_SNAPSHOTS = 20
 
 /** `assets/pic%201.png` → `pic 1.png`: the owned-asset name the main process tracks */
@@ -151,22 +148,6 @@ function assetFileName(rel: string): string {
 const TOOL_OUTPUT_MAX_CHARS = 2000
 /** progress chip refresh while a write streams */
 const CHIP_UPDATE_MS = 400
-
-function clampPanelWidth(w: number): number {
-  // The viewport can be transiently tiny (a WebContentsView is 0×0 until the
-  // shell lays it out), so never let the ceiling drop below the minimum
-  const max = Math.max(PANEL_WIDTH_MIN, Math.min(720, Math.round(window.innerWidth * 0.6)))
-  return Math.min(Math.max(w, PANEL_WIDTH_MIN), max)
-}
-
-function loadPanelWidth(): number {
-  const saved = Number(localStorage.getItem(PANEL_WIDTH_KEY))
-  // static bounds only — clamping against the window here would bake a
-  // transiently small viewport into the restored preference
-  return Number.isFinite(saved) && saved > 0
-    ? Math.min(Math.max(saved, PANEL_WIDTH_MIN), 720)
-    : PANEL_WIDTH_DEFAULT
-}
 
 interface ToolActivity {
   name: string
@@ -327,10 +308,6 @@ export function AiPanel({
   const uniworkGate = useUniworkSendGate()
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
-  const [attachedSkills, setAttachedSkills] = useState<string[]>([])
-  const attachedSkillsRef = useRef(attachedSkills)
-  attachedSkillsRef.current = attachedSkills
-  const [skillsTooLong, setSkillsTooLong] = useState(false)
   const [chat, setChat] = useState<ChatEntry[]>([])
   /** a streamed write stopped early: the draft stays in the document until the user keeps or discards it */
   const [activePartial, setActivePartial] = useState<{ blocks: number } | null>(null)
@@ -356,7 +333,20 @@ export function AiPanel({
   /** bumped by New chat / unmount: a writer resuming after its abort must not open the keep card */
   const writerEpochRef = useRef(0)
   const [prompt, setPrompt] = useState('')
-  const [busy, setBusy] = useState(false)
+  const skillAttachments = useSkillAttachments({
+    api: () => window.markdownApi,
+    enabled: platform() !== 'web',
+    scopeKey: filePath,
+    canSend: () =>
+      !runBusy &&
+      needModelHint === null &&
+      !!loopRef.current &&
+      !loopRef.current.busy &&
+      !uniworkGate.refuse(),
+  })
+  const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
+  const [runBusy, setBusy] = useState(false)
+  const busy = runBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
   const msgQueue = useChatRunQueue<void>({
     busy,
@@ -382,8 +372,8 @@ export function AiPanel({
   // preferred = the user's chosen width (the only value persisted); panelWidth =
   // what fits the current window. Deriving the display width from the preference
   // means a transiently small window never permanently shrinks the panel.
-  const preferredWidthRef = useRef(loadPanelWidth())
-  const [panelWidth, setPanelWidth] = useState(() => clampPanelWidth(preferredWidthRef.current))
+  const preferredWidthRef = useRef(loadAiPanelWidth(PANEL_WIDTH_KEY) ?? AI_PANEL_WIDTH_DEFAULT)
+  const [panelWidth, setPanelWidth] = useState(() => clampAiPanelWidth(preferredWidthRef.current))
   const [resizing, setResizing] = useState(false)
   const asideRef = useRef<HTMLElement>(null)
   // under 900 px the dock overlays the document: modal dialog, composer focus, Esc, focus return
@@ -732,8 +722,10 @@ export function AiPanel({
         // transport notices (UniWork AI); langRef: the loop is created once, `lang` would go stale
         onNotice: (notice) => {
           // the question was not sent: it goes back into the composer for the user to send again
-          if (notice.kind === 'conversation-restarted')
+          if (notice.kind === 'conversation-restarted') {
+            runSkillsRef.current?.restore()
             setPrompt((current) => current || runDisplayRef.current)
+          }
           patchLast(
             (last) =>
               noticePatch(
@@ -836,7 +828,10 @@ export function AiPanel({
           // a refused question (too long, rejected) is no send failure to retry as is: it goes back
           // into the composer to be shortened or fixed, as the message says
           const refused = isUniworkRefusalErrorKey(errorKey)
-          if (refused) setPrompt((current) => current || runDisplayRef.current)
+          if (refused) {
+            runSkillsRef.current?.restore()
+            setPrompt((current) => current || runDisplayRef.current)
+          }
           const editor = depsRef.current.getEditor()
           if (editor) endRunFence(editor)
           setChat((prev) => {
@@ -970,121 +965,25 @@ export function AiPanel({
    * retryOf: the user entry being retried (its scope quote and fence); undefined = a new turn,
    * which captures the live selection. queueFence: the anchored ranges of a queue submission.
    */
-  /** the attached skills' full text in front of the request; a skill that vanished is skipped */
-  const withSkillBodies = async (instruction: string, names: readonly string[]) => {
-    if (names.length === 0) return instruction
-    const bodies = await Promise.all(
-      names.map(async (name) => {
-        try {
-          const body = await window.markdownApi?.skillText?.(name)
-          return typeof body === 'string' ? { name, body } : null
-        } catch {
-          return null
-        }
-      }),
-    )
-    return withAttachedSkills(
-      instruction,
-      bodies.filter((b): b is { name: string; body: string } => b !== null),
-    )
-  }
-
-  const listSkillsForMenu = async () =>
-    ((await window.markdownApi?.skillsList?.()) ?? []).map(({ name, description }) => ({
-      name,
-      description,
-    }))
-  const toggleSkill = (name: string) => {
-    setSkillsTooLong(false)
-    setAttachedSkills((prev) => {
-      if (prev.includes(name)) return prev.filter((n) => n !== name)
-      if (prev.length >= MAX_ATTACHED_SKILLS) return prev
-      return [...prev, name]
-    })
-  }
-
   const send = (
     text: string,
     displayText?: string,
     retryOf?: Pick<ChatEntry, 'scope' | 'fence'>,
     queueFence?: FenceRange[],
-    /** only the composer's own send takes the attached skills along */
-    attachSkills = false,
+    prepared?: PreparedSkillMessage,
   ): boolean => {
+    if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
-    setSkillsTooLong(false)
-    // skills ride with this one message only; a queue batch or retry carries none
-    const sentSkills = attachSkills ? attachedSkillsRef.current.slice(0, MAX_ATTACHED_SKILLS) : []
     const scope = retryOf
       ? retryOf.scope
       : displayText === undefined
         ? selectionScopeQuote()
         : undefined
-    if (sentSkills.length > 0) {
-      setBusy(true)
-      void (async () => {
-        try {
-          // a settings read failure keeps the last known settings, never the error path below,
-          // which would overwrite the previous reply
-          const s = await window.markdownApi?.getAiSettings?.().catch(() => undefined)
-          if (s) settingsRef.current = s
-          const withSkills = await withSkillBodies(instruction, sentSkills)
-          if (!mountedRef.current) return
-          if (runeCount(withSkills) > UNIWORK_QUESTION_MAX_RUNES) {
-            setSkillsTooLong(true)
-            setBusy(false)
-            return
-          }
-          setAttachedSkills([])
-          stickToBottomRef.current = true
-          runInstructionRef.current = instruction
-          runDisplayRef.current = displayText ?? instruction
-          runMutatedRef.current = false
-          setSaveOffer(null)
-          runAssetsRef.current = []
-          runToolsRef.current = []
-          runUsageRef.current = undefined
-          const ed = depsRef.current.getEditor()
-          const fence = retryOf
-            ? retryFence(retryOf.fence ?? { fenced: scope !== undefined })
-            : ed
-              ? turnFence(ed, { scoped: scope !== undefined, queueFence })
-              : null
-          if (ed) setEditFence(ed, fence)
-          if (scope) setInactiveSelectionShown(depsRef.current.getEditor(), true)
-          setChat((prev) => [
-            ...prev,
-            {
-              role: 'user',
-              text: displayText ?? instruction,
-              ...(displayText !== undefined && displayText !== instruction ? { instruction } : {}),
-              ...(scope ? { scope } : {}),
-              ...(fence ? { fence: { fenced: true, ranges: fence } } : {}),
-              skills: sentSkills,
-            },
-            { role: 'assistant', text: '', streaming: true },
-          ])
-          setPrompt('')
-          persistMessage('user', displayText ?? instruction, undefined, scope)
-          await loop.run(withSkills)
-        } catch (err) {
-          if (!mountedRef.current) return
-          const editor = depsRef.current.getEditor()
-          if (editor) endRunFence(editor)
-          patchLast({
-            streaming: false,
-            text: err instanceof Error ? err.message : String(err),
-            isError: true,
-          })
-          setBusy(false)
-        }
-      })()
-      return true
-    }
+    runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
     runInstructionRef.current = instruction
     runDisplayRef.current = displayText ?? instruction
@@ -1112,6 +1011,7 @@ export function AiPanel({
         text: displayText ?? instruction,
         ...(displayText !== undefined && displayText !== instruction ? { instruction } : {}),
         ...(scope ? { scope } : {}),
+        ...(prepared ? { skills: prepared.names } : {}),
         ...(fence ? { fence: { fenced: true, ranges: fence } } : {}),
       },
       { role: 'assistant', text: '', streaming: true },
@@ -1123,12 +1023,19 @@ export function AiPanel({
     persistMessage('user', displayText ?? instruction, undefined, scope)
     void (async () => {
       try {
-        const s = await window.markdownApi?.getAiSettings?.()
+        const s = await window.markdownApi?.getAiSettings?.().catch((err) => {
+          if (!prepared || String(err).includes('ipc_sender_refused')) throw err
+          return undefined
+        })
         if (s) settingsRef.current = s
-        if (!mountedRef.current) return
-        await loop.run(instruction)
+        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
+        await loop.run(prepared?.instruction ?? instruction)
       } catch (err) {
-        if (!mountedRef.current) return
+        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
+        if (prepared) {
+          prepared.restore()
+          setPrompt((current) => current || instruction)
+        }
         const editor = depsRef.current.getEditor()
         if (editor) endRunFence(editor)
         patchLast({
@@ -1143,6 +1050,18 @@ export function AiPanel({
   }
 
   const stop = (): void => {
+    if (
+      !loopRef.current?.busy &&
+      !skillAttachments.isPreparing() &&
+      runSkillsRef.current?.isCurrent()
+    ) {
+      runSkillsRef.current.restore()
+      setPrompt((current) => current || runDisplayRef.current)
+      patchLast({ streaming: false })
+    }
+    skillAttachments.cancel()
+    if (!loopRef.current?.busy) setBusy(false)
+    msgQueue.hold()
     dismissClarify()
     loopRef.current?.cancel()
     inputRef.current?.focus()
@@ -1295,7 +1214,7 @@ export function AiPanel({
   // Re-derive the display width on window resize (max is 60% of the window);
   // growing the window back restores the preferred width
   useEffect(() => {
-    const onResize = (): void => setPanelWidth(clampPanelWidth(preferredWidthRef.current))
+    const onResize = (): void => setPanelWidth(clampAiPanelWidth(preferredWidthRef.current))
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -1403,7 +1322,7 @@ export function AiPanel({
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     const onMove = (ev: PointerEvent): void => {
-      const w = clampPanelWidth(aiPanelWidthAtPointer(ev.clientX))
+      const w = clampAiPanelWidth(aiPanelWidthAtPointer(ev.clientX))
       preferredWidthRef.current = w
       setPanelWidth(w)
     }
@@ -1419,7 +1338,7 @@ export function AiPanel({
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       setResizing(false)
-      localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(preferredWidthRef.current)))
+      saveAiPanelWidth(PANEL_WIDTH_KEY, preferredWidthRef.current)
     }
     resizeCleanupRef.current = cleanup
     window.addEventListener('pointermove', onMove)
@@ -1431,7 +1350,7 @@ export function AiPanel({
 
   // The too-long skills notice is announced through the panel's one live region (the banner
   // below is visible only, so it is not announced twice); it clears with the notice.
-  const liveText = skillsTooLong
+  const liveText = skillAttachments.tooLong
     ? AI_SKILLS_LABELS[lang].uniworkTooLongNotice
     : panelLiveAnnouncement
   return (
@@ -1470,8 +1389,7 @@ export function AiPanel({
                 setBusy(false)
                 setSaveOffer(null)
                 setChat([])
-                setAttachedSkills([])
-                setSkillsTooLong(false)
+                skillAttachments.clear()
               }}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
@@ -1691,7 +1609,26 @@ export function AiPanel({
                 )}
                 {entry.mindmap && (
                   <MindMapCard
+                    t={t}
                     tree={entry.mindmap}
+                    onInsert={
+                      readOnly
+                        ? undefined
+                        : () => {
+                            const current = depsRef.current.getEditor()
+                            if (!current?.isEditable || readOnlyRef.current || !entry.mindmap)
+                              return
+                            uiOp(current, {
+                              op: 'insertContent',
+                              after: current.state.doc.childCount - 1,
+                              markdown: [
+                                '```' + 'mermaid',
+                                mindMapToMermaid(entry.mindmap),
+                                '```',
+                              ].join('\n'),
+                            })
+                          }
+                    }
                     onAsk={(label) => {
                       setPrompt(t('aiMindMapAskPrompt', { label }))
                       inputRef.current?.focus()
@@ -1814,7 +1751,12 @@ export function AiPanel({
               {t('aiRedoPictureLost')}
             </div>
           )}
-          {skillsTooLong && (
+          {skillAttachments.error && (
+            <div className="ai-attach-notice" role="alert">
+              {skillAttachments.error}
+            </div>
+          )}
+          {skillAttachments.tooLong && (
             <div className="ai-skills-too-long-notice">
               {AI_SKILLS_LABELS[lang].uniworkTooLongNotice}
             </div>
@@ -1890,9 +1832,13 @@ export function AiPanel({
               },
             }}
             header={
-              (hasScopeSelection || attachedSkills.length > 0) && (
+              (hasScopeSelection || skillAttachments.selected.length > 0) && (
                 <>
-                  <AiSkillChips lang={lang} names={attachedSkills} onRemove={toggleSkill} />
+                  <AiSkillChips
+                    lang={lang}
+                    names={skillAttachments.selected}
+                    onRemove={skillAttachments.toggle}
+                  />
                   {hasScopeSelection && (
                     <div className="ai-scope-row">
                       <span className="ai-scope-hint">
@@ -1943,13 +1889,7 @@ export function AiPanel({
               <>
                 <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
                 {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                <AiSkillsMenu
-                  lang={lang}
-                  listSkills={listSkillsForMenu}
-                  selected={attachedSkills}
-                  onToggle={toggleSkill}
-                  onManage={() => void window.markdownApi?.openSkillsSettings?.()}
-                />
+                <SkillAttachmentMenu state={skillAttachments} lang={lang} />
               </>
             }
             sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
@@ -1957,10 +1897,14 @@ export function AiPanel({
             stopIcon={<img src={sendStop} alt="" aria-hidden />}
             textareaRef={inputRef}
             onChange={(next) => {
-              setSkillsTooLong(false)
+              skillAttachments.clearNotice()
               setPrompt(next)
             }}
-            onSend={() => send(prompt, undefined, undefined, undefined, true)}
+            onSend={() =>
+              skillAttachments.send(prompt.trim(), (prepared) =>
+                send(prompt, undefined, undefined, undefined, prepared),
+              )
+            }
             onStop={stop}
           />
         </div>

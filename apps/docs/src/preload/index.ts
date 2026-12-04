@@ -1,3 +1,4 @@
+import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { VIEW_IMAGE_CHANNEL, type MarkdownImage, type PdfInternalLink } from '../shared/ipc'
@@ -56,6 +57,14 @@ const api: DesktopApi = {
     ipcRenderer.on('app:document-theme-changed', listener)
     return () => ipcRenderer.removeListener('app:document-theme-changed', listener)
   },
+  getMeasurementUnit: () => ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.get),
+  setMeasurementUnit: (unit, onlyIfUnset) =>
+    ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.set, unit, onlyIfUnset),
+  onMeasurementUnitChanged: (handler) => {
+    const listener = (_event: IpcRendererEvent, state: unknown) => handler(state)
+    ipcRenderer.on(MEASUREMENT_UNIT_CHANNELS.changed, listener)
+    return () => ipcRenderer.removeListener(MEASUREMENT_UNIT_CHANNELS.changed, listener)
+  },
   getAutoSaveDefault: () => ipcRenderer.invoke('app:get-auto-save-default'),
   onAutoSaveDefaultChanged: (handler) => {
     const listener = (_event: IpcRendererEvent, value: AutoSaveDefault) => handler(value)
@@ -90,6 +99,26 @@ const api: DesktopApi = {
   },
   respondToZotero: (response) => ipcRenderer.send('zotero:response', response),
   openDocx: () => ipcRenderer.invoke('docs:open'),
+  pickWordImport: (kind: 'combine' | 'theme') => ipcRenderer.invoke('docs:pick-word-import', kind),
+  listThemes: () => ipcRenderer.invoke('docs:list-themes'),
+  loadTheme: (name: string) => ipcRenderer.invoke('docs:load-theme', name),
+  saveTheme: (
+    name: string,
+    xml: string,
+    sourcePath: string | null,
+    resources?: import('@genoffice/docx-engine').ThemeResource[],
+  ) => ipcRenderer.invoke('docs:save-theme', name, xml, sourcePath, resources),
+  listTemplates: () => ipcRenderer.invoke('docs:list-templates'),
+  openTemplate: (name?: string) => ipcRenderer.invoke('docs:open-template', name),
+  openTemplateDecrypt: (password: string) =>
+    ipcRenderer.invoke('docs:open-template-decrypt', password),
+  saveTemplate: (
+    name: string,
+    data: ArrayBuffer,
+    sourcePath?: string | null,
+    preview?: import('../shared/ipc').TemplatePreviewRect | null,
+    printedPreview?: ArrayBuffer | null,
+  ) => ipcRenderer.invoke('docs:save-template', name, data, sourcePath, preview, printedPreview),
   openDocxPath: (path: string) => ipcRenderer.invoke('docs:open-path', path),
   confirmDocumentReplace: () => ipcRenderer.invoke('docs:confirm-document-replace'),
   convertAltChunkHtml: (html: string) => ipcRenderer.invoke('docs:altchunk-html-to-docx', html),
@@ -242,6 +271,9 @@ const api: DesktopApi = {
     ipcRenderer.on('ai:settings-changed', listener)
     return () => ipcRenderer.removeListener('ai:settings-changed', listener)
   },
+  skillsList: () => ipcRenderer.invoke('ai:skills-list'),
+  skillText: (name: string) => ipcRenderer.invoke('ai:skill-text', name),
+  openSkillsSettings: () => ipcRenderer.invoke('ai:open-skills-settings'),
   openAiModelSettings: () => ipcRenderer.invoke('ai:open-model-settings'),
   aiStream: (request: AiStreamRequest) => ipcRenderer.invoke('ai:stream', request),
   aiStreamCancel: (requestId: string) => ipcRenderer.invoke('ai:stream-cancel', requestId),
@@ -271,6 +303,14 @@ const api: DesktopApi = {
   openNewTab: (openPath?: string | null) => ipcRenderer.invoke('win:new', openPath ?? null),
   openSourcePath: (path: string) => ipcRenderer.invoke('home:open-path', path),
   listDocsTabs: () => ipcRenderer.invoke('win:list'),
+  arrangeAllWindows: () => ipcRenderer.invoke('win:arrange-all'),
+  gatherWindows: () => ipcRenderer.invoke('win:gather'),
+  detachedWindowCount: () => ipcRenderer.invoke('win:detached-count'),
+  onDetachedWindowsChanged: (handler: (count: number) => void) => {
+    const listener = (_event: IpcRendererEvent, count: number) => handler(count)
+    ipcRenderer.on('win:detached-changed', listener)
+    return () => ipcRenderer.removeListener('win:detached-changed', listener)
+  },
   focusDocsTab: (id: string) => ipcRenderer.invoke('win:focus', id),
   onAiStream: (handler: (chunk: AiStreamChunk) => void) => {
     const listener = (_event: IpcRendererEvent, chunk: AiStreamChunk) => handler(chunk)

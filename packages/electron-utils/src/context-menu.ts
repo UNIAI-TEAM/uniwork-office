@@ -194,6 +194,15 @@ const LABELS: Record<string, ContextMenuLabels> = {
     copyImage: 'छवि कॉपी करें',
     saveImageAs: 'छवि इस रूप में सहेजें…',
   },
+  hu: {
+    cut: 'Kivágás',
+    copy: 'Másolás',
+    paste: 'Beillesztés',
+    selectAll: 'Az összes kijelölése',
+    viewImage: 'Kép megtekintése',
+    copyImage: 'Kép másolása',
+    saveImageAs: 'Kép mentése másként…',
+  },
   vi: {
     cut: 'Cắt',
     copy: 'Sao chép',

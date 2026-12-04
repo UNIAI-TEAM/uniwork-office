@@ -183,6 +183,34 @@ describe('Windows / Linux desktop', () => {
   })
 })
 
+describe('copy-above and active-cell shortcuts', () => {
+  it('uses Control quote on Windows and Mac, with Shift selecting cached values', () => {
+    for (const guards of [GRID, MAC, WEB, WEB_MAC]) {
+      expect(resolveGlobalShortcut(keyEvent('Quote', ctrl), guards)).toEqual(
+        cmd('copy-above:formula'),
+      )
+      expect(resolveGlobalShortcut(keyEvent('Quote', ctrlShift), guards)).toEqual(
+        cmd('copy-above:value'),
+      )
+      expect(resolveGlobalShortcut(keyEvent('Backspace', ctrl), guards)).toEqual(
+        cmd('scroll-to-active'),
+      )
+      expect(resolveGlobalShortcut(keyEvent('ArrowDown', alt), guards)).toEqual(
+        cmd('dv-dropdown-open'),
+      )
+      for (const state of [{ modalOpen: true }, { cellEditing: true }, { gridTarget: false }]) {
+        expect(resolveGlobalShortcut(keyEvent('Quote', ctrl), { ...guards, ...state })).toBeNull()
+      }
+      expect(resolveGlobalShortcut({ ...keyEvent('Quote', ctrl), repeat: true }, guards)).toBeNull()
+      expect(
+        resolveGlobalShortcut({ ...keyEvent('Quote', ctrl), isComposing: true }, guards),
+      ).toBeNull()
+    }
+    expect(resolveGlobalShortcut(keyEvent('Quote', meta), MAC)).toBeNull()
+    expect(resolveGlobalShortcut(keyEvent('Backspace', meta), MAC)).toBeNull()
+  })
+})
+
 describe('Excel for Mac desktop', () => {
   it('routes the Excel for Mac column', () => {
     expectRoutes(MAC, [
@@ -268,8 +296,10 @@ describe('Excel for the web', () => {
   })
 
   it('has no application menu, so the primary redo chord is the renderer’s', () => {
-    expect(resolveGlobalShortcut(keyEvent('KeyY', ctrl), WEB)).toEqual(REDO)
-    expect(resolveGlobalShortcut(keyEvent('KeyY', meta), WEB_MAC)).toEqual(REDO)
+    expect(resolveGlobalShortcut(keyEvent('KeyY', ctrl), WEB)).toEqual(cmd('redo-or-repeat'))
+    expect(resolveGlobalShortcut(keyEvent('KeyY', meta), WEB_MAC)).toEqual(cmd('redo-or-repeat'))
+    expect(resolveGlobalShortcut(keyEvent('KeyZ', ctrlShift), WEB)).toEqual(REDO)
+    expect(resolveGlobalShortcut(keyEvent('KeyZ', metaShift), WEB_MAC)).toEqual(REDO)
   })
 
   it('creates a table with Ctrl+L (Ctrl+T / Cmd+T open a browser tab)', () => {

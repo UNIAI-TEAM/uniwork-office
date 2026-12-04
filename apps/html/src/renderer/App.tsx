@@ -90,6 +90,7 @@ import { applyPatches } from './document/patch'
 import { adoptImageRewrites } from './document/image-rewrites'
 import { deriveDocumentName } from './document/auto-name'
 import { runGuardedPrint } from './print-guard'
+import { createHtmlDiskChanges, type DiskNotice } from './disk-changes'
 import type { ExportFormat, SaveMode, UniworkViewState } from '../shared/ipc'
 
 type LoadStatus = 'loading' | 'ready' | 'error'
@@ -258,6 +259,8 @@ export default function App() {
   const envelopeRef = useRef<Envelope>(DEFAULT_ENVELOPE)
   const textRef = useRef('')
   const savedTextRef = useRef('')
+  const [diskNotice, setDiskNotice] = useState<DiskNotice>(null)
+  const reloadFromDiskRef = useRef<(raw: string) => void>(() => {})
   const savingRef = useRef(false)
   const statusRef = useRef<LoadStatus>('loading')
   const pushedTextRef = useRef<string | null>(null)
@@ -295,6 +298,27 @@ export default function App() {
   savedTextRef.current = savedText
   statusRef.current = status
   selectedSidRef.current = selectedSid
+  const diskChanges = useMemo(
+    () =>
+      createHtmlDiskChanges({
+        path: () => pathRef.current,
+        enabled: () =>
+          statusRef.current === 'ready' &&
+          !uniworkRef.current.bound &&
+          !uniworkRef.current.readOnly,
+        dirty: () =>
+          textRef.current !== savedTextRef.current ||
+          Object.keys(pendingStylesRef.current).length > 0,
+        saving: () => savingRef.current,
+        revision: () => `${versionRef.current}:${JSON.stringify(pendingStylesRef.current)}`,
+        read: (filePath) => window.htmlApi.readFile(filePath),
+        acknowledge: () => window.htmlApi.ackFileChangedOnDisk?.(),
+        reload: (raw) => reloadFromDiskRef.current(raw),
+        notice: setDiskNotice,
+        error: (error) => console.error('[html] reload from disk failed:', error),
+      }),
+    [],
+  )
   const dirty = text !== savedText
   // web frame (capabilities.ts): AI, autosave and visual edit off, view only without `save`
   const aiEnabled = cap('ai')
@@ -349,6 +373,7 @@ export default function App() {
         ])
         const raw = pending ? await window.htmlApi.readFile(pending) : ''
         if (cancelled) return
+        diskChanges.loaded(raw)
         const doc = parseDocText(raw)
         envelopeRef.current = doc.envelope
         textRef.current = doc.text
@@ -376,7 +401,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [getMap])
+  }, [getMap, diskChanges])
 
   // web bridge: the text a save would write now, read by the draft writer without saving.
   // Live style edits not yet committed (inspector / style panel) are applied to the copy only:
@@ -760,8 +785,9 @@ export default function App() {
     const src = textRef.current
     // one pin per element; several queued edits on the same element share it and list their ordinals
     const bySid = new Map<number, string[]>()
+    const proj = map && buildProjection(src, map)
     items.forEach((item, i) => {
-      const target = map && resolveQueueItem(buildProjection(src, map), map, item).target
+      const target = proj && resolveQueueItem(proj, map, item).target
       if (target) bySid.set(target.sid, [...(bySid.get(target.sid) ?? []), String(i + 1)])
     })
     const marks = [...bySid].map(([sid, ordinals]) => ({ sid, label: ordinals.join('·') }))
@@ -814,13 +840,10 @@ export default function App() {
         }
         case 'gx:markClick': {
           const map = getMap()
+          const proj = buildProjection(textRef.current, map)
           // a shared pin opens the most recent edit on that element; the others stay reachable from the queue card
           const item = editQueueRef.current
-            .filter(
-              (q) =>
-                resolveQueueItem(buildProjection(textRef.current, map), map, q).target?.sid ===
-                msg.sid,
-            )
+            .filter((q) => resolveQueueItem(proj, map, q).target?.sid === msg.sid)
             .at(-1)
           if (!item) return
           selectSid(item.sid, { reveal: true })
@@ -1382,6 +1405,10 @@ export default function App() {
       // a menu save or ⌘S during an autosave queues behind it instead of being dropped;
       // the main-process waiter is resolved by the save() call that follows
       while (savingRef.current) await new Promise((r) => setTimeout(r, 50))
+      if (!diskChanges.canSave(mode)) {
+        window.htmlApi.sendSaveRequestAck(false)
+        return false
+      }
       savingRef.current = true
       setSaveState('saving')
       try {
@@ -1393,10 +1420,14 @@ export default function App() {
           mode,
           suggestedName,
           defaultName: (!pathRef.current && deriveDocumentName(textAtSave)) || undefined,
+          overwrite: diskChanges.overwrite,
           ...(origin ? { origin } : {}),
         })
         if (result.ok && 'path' in result) {
           const adopted = adoptImageRewrites(textAtSave, textRef.current, result.imageRewrites)
+          diskChanges.loaded(
+            serializeDocText({ text: adopted.savedText, envelope: envelopeRef.current }),
+          )
           if (adopted.liveText !== textRef.current) {
             editorRef.current?.setDoc(adopted.liveText)
             commitText(adopted.liveText, false, true)
@@ -1415,6 +1446,7 @@ export default function App() {
           pushPreview(adopted.liveText)
           return true
         }
+        if (!result.ok && result.conflict) diskChanges.conflict()
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
@@ -1425,8 +1457,30 @@ export default function App() {
         savingRef.current = false
       }
     },
-    [commitText, flushPending, pushPreview],
+    [commitText, flushPending, pushPreview, diskChanges],
   )
+
+  reloadFromDiskRef.current = (raw) => {
+    const doc = parseDocText(raw)
+    envelopeRef.current = doc.envelope
+    editorRef.current?.setDoc(doc.text)
+    commitText(doc.text, true)
+    savedTextRef.current = doc.text
+    setSavedText(doc.text)
+    setSaveState('idle')
+    setEditQueue([])
+    setSelectedSid(null)
+    pushPreview(doc.text)
+  }
+  useEffect(() => {
+    const off = window.htmlApi.onFileChangedOnDisk?.((filePath) => {
+      void diskChanges.changed(filePath)
+    })
+    return () => {
+      off?.()
+      diskChanges.cancelRead()
+    }
+  }, [diskChanges])
 
   const zoomIn = useCallback(() => setZoom((z) => clampZoom(Math.round(z) + ZOOM_STEP)), [])
   const zoomOut = useCallback(() => setZoom((z) => clampZoom(Math.round(z) - ZOOM_STEP)), [])
@@ -1580,7 +1634,11 @@ export default function App() {
         window.htmlApi.sendCloseSaveResult(await doSave('save'))
       })()
     })
-    const offRenamed = window.htmlApi.onFileRenamed((next) => setPath(next))
+    const offRenamed = window.htmlApi.onFileRenamed((next) => {
+      diskChanges.cancelRead()
+      pathRef.current = next
+      setPath(next)
+    })
     const offExport = window.htmlApi.onExportRequest((format) => void runExport(format))
     // Shell menu Print / ⌘P. The menu owns the accelerator, so this subscription
     // is the only route the keystroke takes; without it ⌘P did nothing at all.
@@ -1646,7 +1704,7 @@ export default function App() {
       offTheme()
       window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [doSave, runExport, runPrint, cycleView, zoomIn, zoomOut, flushPending, openFind])
+  }, [doSave, runExport, runPrint, cycleView, zoomIn, zoomOut, flushPending, openFind, diskChanges])
 
   // pinch / ctrl+wheel over the stage chrome around the frame; wheel inside the frame arrives as gx:zoom
   useEffect(() => {
@@ -1909,6 +1967,28 @@ export default function App() {
           </div>
         )}
         <div className="app-content">
+          {diskNotice && (
+            <div className="disk-notice" role="status">
+              <span>{t(diskNotice === 'changed' ? 'diskChangedMsg' : 'diskConflictMsg')}</span>
+              <button
+                type="button"
+                disabled={saveState === 'saving'}
+                onClick={() => void diskChanges.reload()}
+              >
+                {t('diskReload')}
+              </button>
+              <button
+                type="button"
+                disabled={saveState === 'saving'}
+                onClick={() => {
+                  const saveNow = diskNotice === 'conflict'
+                  if (diskChanges.keepMine() && saveNow) void doSave('save')
+                }}
+              >
+                {t(diskNotice === 'changed' ? 'diskKeepMine' : 'diskOverwrite')}
+              </button>
+            </div>
+          )}
           {findTarget && (
             <FindPanel
               target={findTarget}

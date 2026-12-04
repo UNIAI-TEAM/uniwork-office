@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const it = {
+  appRefreshQuery: 'Aggiorna query',
+  appQueryRefreshing: 'Aggiornamento di {name}…',
+  appQueryRefreshed: '{name} aggiornato ({rows} righe)',
+  appQueryRefreshedClipped:
+    '{name} aggiornato ({rows} righe). Fuori intervallo: {droppedRows} righe e {droppedColumns} colonne.',
+  appQueryRefreshFailed: 'Impossibile aggiornare {name}',
+  appQueriesConnections: 'Query e connessioni',
+  appQueriesConnectionsTitle: 'Elenca le query e le connessioni dati della cartella di lavoro',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Nascondi la selezione all’IA',
   redactDialogDesc:
@@ -325,6 +333,9 @@ export const it = {
   appSavedTwoPhase: 'Salvato.',
   appSaveSecondFailed:
     'La struttura è salvata, ma la seconda fase (tabelle pivot/tabelle/nomi definiti) non è riuscita: {reason}',
+  appLargeFilterApplying: 'Applicazione del filtro sul file…',
+  appLargeFilterSelectValues:
+    'Deseleziona tutto, quindi seleziona i valori da mantenere. La ricerca interessa tutta la colonna.',
   appReadyInitial: 'Pronto per un comando IA locale e deterministico.',
   appAiThinking: "L'IA sta pensando…",
   appAiDone: "L'IA ha terminato",
@@ -360,6 +371,9 @@ export const it = {
     'Questa cartella di lavoro è troppo grande per essere caricata completamente in memoria; ordinamento e filtri non sono disponibili per questo file.',
   appSortValueModeFormulas:
     'Questo intervallo contiene formule che in questa cartella di grandi dimensioni non vengono calcolate in tempo reale: ordinarlo o spostarlo le salverebbe come semplici valori. Scegliere un intervallo senza formule.',
+  appDropdownSearch: 'Cerca colonne…',
+  appNumfmtRangeTooLarge:
+    'L’intervallo è troppo grande per salvare la formattazione in un’unica operazione. Seleziona meno celle.',
   appSortRangeTooLarge:
     'Questo intervallo è troppo grande per essere ordinato o spostato in una volta: selezionare meno celle.',
   appDialogCancel: 'Annulla',
@@ -420,6 +434,9 @@ export const it = {
   appTableTooWide: 'Una tabella può estendersi al massimo su 1.000 colonne.',
   appTableNameUsed: 'Il nome di tabella "{name}" è già stato usato in questa sessione.',
   appTableNameInFile: 'Il nome di tabella "{name}" è già usato da una tabella nel file.',
+  appTableOverlapsFile: 'L\'intervallo si sovrappone alla tabella "{name}" del file.',
+  appTableAlreadyInTable:
+    'La selezione è già nella tabella "{name}": cambia lo stile da Progettazione tabella.',
   appTableOverlapsSession:
     'L\'intervallo si sovrappone alla tabella "{name}" creata in questa sessione.',
   appTablesNeedFile: 'Apri prima un file XLSX — le tabelle vengono scritte nel file.',
@@ -785,7 +802,6 @@ export const it = {
   appLinkPlaceholder: 'https://example.com o Sheet1!A1',
   appRemoveLink: 'Rimuovi collegamento',
   appNotAvailableYet: 'Non ancora disponibile',
-  appComingSoon: 'Prossimamente',
   appGroupChartLayouts: 'Layout grafici',
   appAddChartElement: 'Aggiungi elemento grafico',
   appAddChartElementTitle: 'Titoli, etichette dati, legenda',
@@ -1202,6 +1218,20 @@ export const it = {
   appWatchCell: 'Cella',
   appWatchValue: 'Valore',
   appWatchFormula: 'Formula',
+  appLinksPanel: 'Collegamenti esterni',
+  appLinksPanelDetail: 'Elenca, aggiorna e interrompe i collegamenti ad altre cartelle di lavoro',
+  appLinksUpdate: 'Aggiorna valori',
+  appLinksNone: 'Questa cartella di lavoro non contiene collegamenti ad altre cartelle di lavoro.',
+  appLinksUnsaved: 'Salva questa cartella di lavoro prima di elencare i suoi collegamenti esterni.',
+  appLinksSource: 'Origine',
+  appLinksStatus: 'Stato',
+  appLinksSheets: 'Fogli',
+  appLinksLocate: 'Mostra file di origine',
+  appLinksReachable: 'Disponibile',
+  appLinksBroken: 'Non disponibile',
+  appLinksBreak: 'Interrompi collegamento',
+  appLinksBreakConfirm: 'Conferma interruzione',
+  appLinksChangeSource: 'Modifica origine',
   appGroupCalculation: 'Calcolo',
   appCalculationOptions: 'Opzioni di calcolo',
   appCalculationOptionsTitle: 'Ricalcolo automatico o manuale',

@@ -1,5 +1,7 @@
 # UniWork Office
 
+English · [Magyar](docs/i18n/README.hu.md)
+
 Documents, spreadsheets, slides and PDFs in one desktop app.
 
 UniWork Office is an independently branded fork of [GenOffice](https://github.com/genspark-ai/genoffice) (Apache-2.0). The document engines are unchanged.
@@ -21,6 +23,10 @@ Internal npm workspace names remain `@genoffice/*` so upstream merges stay possi
 ## File formats
 
 Native round-trip targets are **DOCX**, **XLSX**, **PPTX**, and **PDF**. See [`docs/go1/FILE_FORMAT_MATRIX.md`](docs/go1/FILE_FORMAT_MATRIX.md).
+
+Open a local Word 97–2003 document or template (`.doc`, `.dot`) or a PowerPoint presentation (`.ppt`) to edit a DOCX or PPTX copy. The first Save asks where to put the copy; the original stays unchanged. Both the desktop app and the [Office CLI](docs/user/command-line.en.md) use bundled LibreOffice for these formats. Managed workspace documents keep their existing version and permission checks.
+
+Open a Hancom `.hwp` or `.hwpx` file in the desktop app to edit a DOCX copy. The first Save asks where to put the copy; the original stays unchanged. Text, tables, pictures and headers/footers are converted. Equations, footnotes and embedded objects may be omitted. The same local conversion is available as `genoffice convert minutes.hwp --to docx`.
 
 ## Development prerequisites
 
@@ -72,6 +78,10 @@ npm run dist:mac      # macOS dmg + zip
 npm run dist:win      # Windows NSIS (from Windows or with a Windows sidecar)
 npm run dist:linux    # AppImage / deb / rpm
 ```
+
+Linux packages target x64 by default. To build an ARM64 package, set `GENOFFICE_LINUX_ARM64=1` and build the Sheets sidecar on ARM64 Linux or for the Cargo target `aarch64-unknown-linux-gnu` before running `npm run dist:linux`. The ARM64 build uses the matching LibreOffice pack; the published Linux download and update channels currently serve x64.
+
+On KDE Plasma, installing the DEB or RPM adds blank UniWork Document, Spreadsheet and Presentation files to Dolphin’s **Create New** menu.
 
 In-app auto-update reads the feed `UNIWORK_UPDATE_URL` names at packaging time: the release workflow points dev / beta builds at this repository's GitHub releases (Windows and the Linux AppImage; the unsigned mac app uses the download page at https://uniworkos.com/office). Without it auto-update stays disabled. The app has no usage-statistics component (see [PRIVACY.md](PRIVACY.md)).
 

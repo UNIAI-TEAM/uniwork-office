@@ -142,7 +142,6 @@ describe('Make a copy in the Documents home (UNI-2078)', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
           }),

@@ -243,6 +243,7 @@ for (const app of readdirSync(join(root, 'apps')))
   walk(join(root, 'apps', app, 'src/shared'), sharedFiles)
 // the Ask UNI v2 and editor channel tables live in the ai-provider package (shared with the editor preloads)
 walk(join(root, 'packages/ai-provider/src'), sharedFiles)
+sharedFiles.push(join(root, 'packages/ui/src/measurement.ts'))
 for (const full of sharedFiles) readConstants(readFileSync(full, 'utf8'))
 
 /** the channels an argument expression can name; empty when it is a runtime value */
@@ -384,6 +385,7 @@ const REGISTRARS = [
   'registerUniworkDrive',
   'registerAccountIpc',
   'registerAiRunIpc',
+  'registerLegacyImportSettings',
   'registerUniworkAiFlagIpc',
   'registerUniworkCloudStatusIpc',
   // UNI-2096: they take the guarded ipc object as their FIRST argument, before any deps
@@ -431,6 +433,9 @@ const REGISTRAR_FILES: Record<string, string> = {
     'registerUniworkCloudStatusIpc (in registerAccountIpc)',
   'apps/shell/src/main/uniwork-ai-flag.ts': 'registerUniworkAiFlagIpc',
   'apps/shell/src/main/ai-run-registry.ts': 'registerAiRunIpc',
+  'apps/shell/src/main/legacy-import-prefs.ts': 'registerLegacyImportSettings',
+  'packages/electron-utils/src/path-grants.ts':
+    'observeStandaloneUserFiles listens on an individual standalone editor view',
   'apps/shell/src/main/user-skills-ipc.ts': 'registerUserSkillsIpc',
   'apps/shell/src/main/integrations-ipc.ts': 'registerIntegrationsIpc',
   'apps/shell/src/main/update-window.ts': 'registerUpdateIpc',
@@ -1338,12 +1343,12 @@ function expectedPolicy(channel: string): ExpectedPolicy | null {
   // the markdown editor's wiki links open a path through the shell, so the editor side may call it too
   if (channel === 'home:open-path') return 'shell-or-editor'
   // the six editor preloads call the app-wide alias of home:set-ai-panel-prefs, so the editor side too
-  if (channel === 'app:set-ai-panel-prefs') return 'shell-or-editor'
+  if (channel === 'app:set-ai-panel-prefs' || channel === 'app:set-measurement-unit') return 'shell-or-editor'
   if (/^home:./.test(channel)) return 'shell'
   // UNI-2096: the remaining shell families. Every caller is in the shell renderer except where noted
   if (channel.startsWith('tabs:') || channel.startsWith('integrations:')) return 'shell'
   // the shell preload and the six editor preloads install the drop bridge
-  if (channel === 'app:open-dropped-files') return 'shell-or-editor'
+  if (channel === 'app:open-dropped-files' || channel === 'app:user-file-paths-seen') return 'shell-or-editor'
   // only the editor preloads call them; the shell never does
   if (
     channel === 'ai:open-model-settings' ||
@@ -1733,6 +1738,7 @@ const FAMILY_TABLES = {
 const FAMILY_VALUES: readonly string[] = [
   ...Object.values(FAMILY_TABLES).flatMap((table) => Object.values(table) as string[]),
   DROP_CHANNEL,
+  'app:user-file-paths-seen',
   MODEL_SETTINGS_CHANNEL,
 ]
 
@@ -1752,10 +1758,15 @@ function rawFamilyRegistrations(files: readonly Source[]): string[] {
 
 describe('every channel of the remaining shell families is accounted for and guarded', () => {
   const registered = new Map<string, number>()
+  const standalone: string[] = []
   for (const source of sources) {
     for (const reg of registrations(source)) {
       for (const channel of reg.channels) {
         if (FAMILY_VALUES.includes(channel)) {
+          if (source.file === 'packages/electron-utils/src/path-grants.ts') {
+            standalone.push(`${reg.receiver}.${reg.method}:${channel}`)
+            continue
+          }
           registered.set(channel, (registered.get(channel) ?? 0) + 1)
         }
       }
@@ -1767,13 +1778,15 @@ describe('every channel of the remaining shell families is accounted for and gua
       neither: FAMILY_VALUES.filter((c) => !registered.has(c) && !FAMILY_PUSH_ONLY.includes(c)),
       both: FAMILY_PUSH_ONLY.filter((c) => registered.has(c)),
     }).toEqual({ neither: [], both: [] })
-    // tabs 16, integrations 14, update 6, pdf-password 3, the drop and the model settings opener
-    expect(FAMILY_REGISTERED).toHaveLength(41)
-    expect(registered.size).toBe(41)
+    // tabs 16, integrations 14, update 6, pdf-password 3, the drop, its path receipt and the model settings opener
+    expect(FAMILY_REGISTERED).toHaveLength(42)
+    expect(registered.size).toBe(42)
   })
 
   it('is registered once', () => {
     expect([...registered].filter(([, count]) => count !== 1)).toEqual([])
+    // A standalone editor has no shell registrar. Assert its one view-local listener separately.
+    expect(standalone).toEqual(['ipc.on:app:user-file-paths-seen'])
   })
 
   it('has its intended policy on every registered channel', () => {
@@ -1789,7 +1802,7 @@ describe('every channel of the remaining shell families is accounted for and gua
     expect(wrong).toEqual([])
   })
 
-  it('is registered on no raw ipcMain: none of the 41 channels stays unguarded', () => {
+  it('is registered on no raw ipcMain: none of the 42 channels stays unguarded', () => {
     expect(rawFamilyRegistrations(sources)).toEqual([])
   })
 
@@ -1892,6 +1905,7 @@ describe('the scan catches a raw registration of the remaining shell families', 
     ['an aliased tabs constant', 'const bus = ipcMain\nbus.handle(TABS_CHANNELS.tearOff, f)'],
     ['an integrations constant', 'ipcMain.handle(INTEGRATIONS_CHANNELS.installSkill, f)'],
     ['an integrations literal', "ipcMain.handle('integrations:copy-text', f)"],
+    ['the file grant constant', 'ipcMain.on(USER_FILE_PATHS_SEEN_CHANNEL, f)'],
     ['the drop constant', 'ipcMain.on(DROP_OPEN_CHANNEL, f)'],
     ['the drop literal', "ipcMain.on('app:open-dropped-files', f)"],
     ['the model settings opener', "ipcMain.handle('ai:open-model-settings', f)"],

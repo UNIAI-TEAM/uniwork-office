@@ -2,6 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
 import { App } from './App'
+import { installCanvasKerning } from './canvas-kerning'
 import { AudienceView } from './components/AudienceView'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
 import type { UiTheme } from '../shared/ipc'
@@ -23,8 +24,10 @@ import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-dock-narrow.css'
 import { isWeb } from './capabilities'
 import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { connectMeasurementUnit } from './measurement-unit'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 
+installCanvasKerning()
 installScreenTips()
 // this renderer's model chip and Send guard follow the shell's UniWork AI availability flag
 mirrorUniworkAiFlag()
@@ -70,6 +73,12 @@ async function bootstrap(): Promise<void> {
   if (mode !== 'audience') {
     applyTheme(theme)
     window.slidesApi?.onThemeChanged(applyTheme)
+    const api = window.slidesApi
+    if (api?.getMeasurementUnit && api.onMeasurementUnitChanged)
+      connectMeasurementUnit({
+        get: api.getMeasurementUnit,
+        onChanged: api.onMeasurementUnitChanged,
+      })
     await window.slidesApi
       ?.getAiPanelPrefs?.()
       .then(applyAiPanelPrefs)

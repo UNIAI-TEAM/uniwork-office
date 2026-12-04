@@ -7,6 +7,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 export default defineConfig({
   resolve: {
     alias: {
+      '@genoffice/pptx-engine/group-geometry': resolve(here, '../pptx-engine/src/group-geometry.ts'),
       '@genoffice/pptx-engine/table-grid': resolve(here, '../pptx-engine/src/table-grid.ts'),
       '@genoffice/pptx-engine/identity': resolve(here, '../pptx-engine/src/identity.ts'),
       '@genoffice/pptx-engine/background-promote': resolve(

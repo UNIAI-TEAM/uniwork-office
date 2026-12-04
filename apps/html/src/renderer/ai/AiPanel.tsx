@@ -1,4 +1,11 @@
 import {
+  AiSkillChips,
+  useSkillAttachments,
+  SkillAttachmentDraft,
+  SkillAttachmentMenu,
+  type PreparedSkillMessage,
+} from '@genoffice/ui'
+import {
   aiUniworkText,
   isUniworkRefusalErrorKey,
   aiPanelWidthAtPointer,
@@ -10,6 +17,15 @@ import {
   UniAiMark,
   composerNoteFor,
   useOverlayDock,
+} from '@genoffice/ui'
+import {
+  AI_PANEL_WIDTH_DEFAULT,
+  clampAiPanelWidth,
+  formatAttachmentSize,
+  AttachmentCardIcon,
+  fileImageIcon,
+  loadAiPanelWidth,
+  saveAiPanelWidth,
 } from '@genoffice/ui'
 import { useEffect, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
@@ -34,7 +50,7 @@ import type {
   UniworkCloudStatusBridge,
   UniworkCloudStatusSnapshot,
 } from '@genoffice/electron-utils/uniwork-cloud-status'
-import { platform } from '../capabilities'
+import { cap, platform } from '../capabilities'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
 
@@ -72,13 +88,6 @@ import sendEnterOn from '../assets/send-enter-on.png'
 import sendEnterOff from '../assets/send-enter-off.png'
 import sendStop from '../assets/send-stop.png'
 import attachIcon from '../assets/attach-icon.png'
-import fileDocumentIcon from '../assets/file-document.png'
-import fileExcelIcon from '../assets/file-excel.png'
-import fileGeneralIcon from '../assets/file-general.png'
-import fileImageIcon from '../assets/file-image.png'
-import filePdfIcon from '../assets/file-pdf.png'
-import filePptIcon from '../assets/file-ppt.png'
-import fileWordIcon from '../assets/file-word.png'
 import { createDocumentSkill } from './html-skill'
 import { createFilesSkill } from './files-skill'
 import { createIntentSkill, type PageIntent } from './intent'
@@ -139,24 +148,7 @@ const PASTE_MIME_EXT: Record<string, string> = {
   'image/gif': 'gif',
   'image/webp': 'webp',
 }
-const ATTACHMENT_CARD_ICONS: Record<string, string> = Object.fromEntries(
-  (
-    [
-      [fileWordIcon, ['doc', 'docx']],
-      [fileExcelIcon, ['xls', 'xlsx', 'xlsm', 'csv', 'tsv']],
-      [filePptIcon, ['ppt', 'pptx']],
-      [filePdfIcon, ['pdf']],
-      [fileImageIcon, ['png', 'jpg', 'jpeg', 'gif', 'webp']],
-    ] as [string, string[]][]
-  ).flatMap(([icon, exts]) => exts.map((ext) => [ext, icon])),
-)
 const MAX_IMAGES_PER_MESSAGE = 20
-
-function formatAttachmentSize(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-    : `${(bytes / 1024).toFixed(2)} KB`
-}
 
 /** composer chips (removable) and the read-only echo on a sent message share one renderer */
 function AttachmentList({
@@ -204,11 +196,7 @@ function AttachmentList({
         ) : (
           <span key={a.path} className="ai-attachment-card" title={a.path}>
             <span className="ai-attachment-card-icon">
-              <img
-                src={ATTACHMENT_CARD_ICONS[a.ext] ?? fileDocumentIcon ?? fileGeneralIcon}
-                alt=""
-                aria-hidden
-              />
+              <AttachmentCardIcon ext={a.ext} />
             </span>
             <span className="ai-attachment-card-meta">
               <span className="ai-attachment-card-name">{a.name}</span>
@@ -223,26 +211,8 @@ function AttachmentList({
 }
 
 const PANEL_WIDTH_KEY = 'html-ai-panel-width'
-const PANEL_WIDTH_DEFAULT = 360
-const PANEL_WIDTH_MIN = 280
 const MAX_SNAPSHOTS = 20
 const TOOL_OUTPUT_MAX_CHARS = 2000
-
-function clampPanelWidth(w: number): number {
-  // The viewport can be transiently tiny (a WebContentsView is 0×0 until the
-  // shell lays it out), so never let the ceiling drop below the minimum
-  const max = Math.max(PANEL_WIDTH_MIN, Math.min(720, Math.round(window.innerWidth * 0.6)))
-  return Math.min(Math.max(w, PANEL_WIDTH_MIN), max)
-}
-
-function loadPanelWidth(): number {
-  const saved = Number(localStorage.getItem(PANEL_WIDTH_KEY))
-  // static bounds only — clamping against the window here would bake a
-  // transiently small viewport into the restored preference
-  return Number.isFinite(saved) && saved > 0
-    ? Math.min(Math.max(saved, PANEL_WIDTH_MIN), 720)
-    : PANEL_WIDTH_DEFAULT
-}
 
 interface ToolActivity {
   name: string
@@ -254,6 +224,7 @@ interface ToolActivity {
 }
 
 interface ChatEntry {
+  skills?: string[]
   role: 'user' | 'assistant'
   text: string
   streaming?: boolean
@@ -408,7 +379,20 @@ export function AiPanel({
   const uniworkGate = useUniworkSendGate()
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [prompt, setPrompt] = useState('')
-  const [busy, setBusy] = useState(false)
+  const skillAttachments = useSkillAttachments({
+    api: () => window.htmlApi,
+    enabled: platform() !== 'web',
+    scopeKey: filePath,
+    canSend: () =>
+      !runBusy &&
+      needModelHint === null &&
+      !!loopRef.current &&
+      !loopRef.current.busy &&
+      !uniworkGate.refuse(),
+  })
+  const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
+  const [runBusy, setBusy] = useState(false)
+  const busy = runBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
   const msgQueue = useChatRunQueue<AttachmentMeta[]>({
     busy,
@@ -591,8 +575,8 @@ export function AiPanel({
   // preferred = the user's chosen width (the only value persisted); panelWidth =
   // what fits the current window. Deriving the display width from the preference
   // means a transiently small window never permanently shrinks the panel.
-  const preferredWidthRef = useRef(loadPanelWidth())
-  const [panelWidth, setPanelWidth] = useState(() => clampPanelWidth(preferredWidthRef.current))
+  const preferredWidthRef = useRef(loadAiPanelWidth(PANEL_WIDTH_KEY) ?? AI_PANEL_WIDTH_DEFAULT)
+  const [panelWidth, setPanelWidth] = useState(() => clampAiPanelWidth(preferredWidthRef.current))
   const [resizing, setResizing] = useState(false)
   const asideRef = useRef<HTMLElement>(null)
   // under 900 px the dock overlays the document: modal dialog, composer focus, Esc, focus return
@@ -785,6 +769,7 @@ export function AiPanel({
   const runBriefWriterRef = useRef(runBriefWriter)
   runBriefWriterRef.current = runBriefWriter
 
+  const imageStatus = useRef<UniworkCloudStatusSnapshot | null>(null)
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
   const loopRef = useRef<AgentLoop<DocSnapshot> | null>(null)
@@ -821,6 +806,22 @@ export function AiPanel({
             getEditFence: () => fenceRef.current,
           },
           () => readOnlyRef.current,
+          (tool) => {
+            const search = tool === 'search_images'
+            if (
+              settingsRef.current?.gskToolsEnabled === false ||
+              !cap(search ? 'imageSearch' : 'imageGeneration')
+            )
+              return false
+            if (platform() === 'web') return true
+            const status = imageStatus.current
+            return (
+              status?.state === 'ready' &&
+              status.signedIn &&
+              status.enabled &&
+              status.imageTools?.[search ? 'search' : 'generate'] === true
+            )
+          },
         ),
         createSearchSkill(),
         createFilesSkill(availableAttachments),
@@ -844,8 +845,10 @@ export function AiPanel({
         // transport notices (UniWork AI); langRef: the loop is created once, `lang` would go stale
         onNotice: (notice) => {
           // the question was not sent: it goes back into the composer for the user to send again
-          if (notice.kind === 'conversation-restarted')
+          if (notice.kind === 'conversation-restarted') {
+            runSkillsRef.current?.restore()
             setPrompt((current) => current || runDisplayRef.current)
+          }
           patchLast(
             (last) =>
               noticePatch(
@@ -936,7 +939,10 @@ export function AiPanel({
           // a refused question (too long, rejected) is no send failure to retry as is: it goes back
           // into the composer to be shortened or fixed, as the message says
           const refused = isUniworkRefusalErrorKey(errorKey)
-          if (refused) setPrompt((current) => current || runDisplayRef.current)
+          if (refused) {
+            runSkillsRef.current?.restore()
+            setPrompt((current) => current || runDisplayRef.current)
+          }
           const undelivered = runToolsRef.current.length === 0 && !refused
           setChat((prev) => {
             const next = [...prev]
@@ -1083,7 +1089,9 @@ export function AiPanel({
     attachmentsOverride?: AttachmentMeta[],
     scope?: AiScopeQuoteData,
     fenceSids: readonly number[] | null = null,
+    prepared?: PreparedSkillMessage,
   ): boolean => {
+    if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
@@ -1099,6 +1107,7 @@ export function AiPanel({
       ]
       if (!attachmentsOverride) setAttachments([])
     }
+    runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
     queueRunRef.current = queueRun
     lastQueueRunRef.current = queueRun
@@ -1118,6 +1127,7 @@ export function AiPanel({
       {
         role: 'user',
         text: displayText ?? instruction,
+        ...(prepared ? { skills: prepared.names } : {}),
         instruction: displayText ? instruction : undefined,
         queueRun: queueRun || undefined,
         attachments: sentAtts.length > 0 ? sentAtts : undefined,
@@ -1138,11 +1148,25 @@ export function AiPanel({
         const s = await window.htmlApi.getAiSettings()
         settingsRef.current = s
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
-        if (!mountedRef.current || seq !== sendSeqRef.current) return
-        await loop.run(instruction, images.length > 0 ? images : undefined)
+        if (
+          !mountedRef.current ||
+          seq !== sendSeqRef.current ||
+          (prepared && !prepared.isCurrent())
+        )
+          return
+        await loop.run(prepared?.instruction ?? instruction, images.length > 0 ? images : undefined)
       } catch (err) {
         // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble
-        if (!mountedRef.current || seq !== sendSeqRef.current) return
+        if (
+          !mountedRef.current ||
+          seq !== sendSeqRef.current ||
+          (prepared && !prepared.isCurrent())
+        )
+          return
+        if (prepared) {
+          prepared.restore()
+          setPrompt((current) => current || (displayText ?? instruction))
+        }
         patchLast({
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
@@ -1221,6 +1245,8 @@ export function AiPanel({
   }
 
   const stop = (): void => {
+    skillAttachments.cancel()
+    msgQueue.hold()
     dismissCards()
     const loop = loopRef.current
     if (loop?.busy) loop.cancel()
@@ -1300,7 +1326,7 @@ export function AiPanel({
   // Re-derive the display width on window resize (max is 60% of the window);
   // growing the window back restores the preferred width
   useEffect(() => {
-    const onResize = (): void => setPanelWidth(clampPanelWidth(preferredWidthRef.current))
+    const onResize = (): void => setPanelWidth(clampAiPanelWidth(preferredWidthRef.current))
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -1316,7 +1342,7 @@ export function AiPanel({
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     const onMove = (ev: PointerEvent): void => {
-      const w = clampPanelWidth(aiPanelWidthAtPointer(ev.clientX))
+      const w = clampAiPanelWidth(aiPanelWidthAtPointer(ev.clientX))
       preferredWidthRef.current = w
       setPanelWidth(w)
     }
@@ -1332,7 +1358,7 @@ export function AiPanel({
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       setResizing(false)
-      localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(preferredWidthRef.current)))
+      saveAiPanelWidth(PANEL_WIDTH_KEY, preferredWidthRef.current)
     }
     resizeCleanupRef.current = cleanup
     window.addEventListener('pointermove', onMove)
@@ -1367,14 +1393,22 @@ export function AiPanel({
     const bridge = readUniworkCloudStatus()
     if (!bridge) return
     let cancelled = false
+    let sawChange = false
     void bridge
       .get()
       .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
+        if (!cancelled && !sawChange) {
+          imageStatus.current = snap
+          setCloudSnapshot(snap)
+        }
       })
       .catch(() => {})
     const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
+      sawChange = true
+      if (!cancelled) {
+        imageStatus.current = snap
+        setCloudSnapshot(snap)
+      }
     })
     return () => {
       cancelled = true
@@ -1476,6 +1510,7 @@ export function AiPanel({
                 loopRef.current?.reset()
                 setBusy(false)
                 setSaveOffer(null)
+                skillAttachments.clear()
                 setChat([])
                 setReceipts([])
                 setAttachments([])
@@ -1561,6 +1596,7 @@ export function AiPanel({
               const own = receipts.filter((r) => r.afterIdx === i)
               return (
                 <div key={i} className="ai-msg ai-msg-user">
+                  <AiSkillChips lang={lang} names={entry.skills ?? []} />
                   {entry.scope && <AiScopeQuote scope={entry.scope} />}
                   {entry.attachments && entry.attachments.length > 0 && (
                     <div className="ai-msg-attachments">
@@ -1951,6 +1987,7 @@ export function AiPanel({
             </div>
           )}
           {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+          <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
             queueStrip={
               <AiQueueStrip
@@ -1979,7 +2016,11 @@ export function AiPanel({
             stopIcon={<img src={sendStop} alt="" aria-hidden />}
             textareaRef={inputRef}
             onChange={setPrompt}
-            onSend={() => send(prompt)}
+            onSend={() =>
+              skillAttachments.send(prompt.trim(), (prepared) =>
+                send(prompt, undefined, false, undefined, undefined, null, prepared),
+              )
+            }
             onStop={stop}
             onPasteFiles={(files) => void onPasteFiles(files)}
             onPasteText={onPasteText}
@@ -2006,15 +2047,23 @@ export function AiPanel({
               <>
                 <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
                 {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                <button
-                  type="button"
-                  className="ai-attach-btn"
-                  onClick={() => void pickAttachments()}
-                  data-tip={t('aiAttachTitle')}
-                  aria-label={t('aiAttachTitle')}
-                >
-                  <img src={attachIcon} alt="" aria-hidden />
-                </button>
+                {skillAttachments.enabled ? (
+                  <SkillAttachmentMenu
+                    state={skillAttachments}
+                    lang={lang}
+                    onAddFile={() => void pickAttachments()}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="ai-attach-btn"
+                    onClick={() => void pickAttachments()}
+                    data-tip={t('aiAttachTitle')}
+                    aria-label={t('aiAttachTitle')}
+                  >
+                    <img src={attachIcon} alt="" aria-hidden />
+                  </button>
+                )}
               </>
             }
           />

@@ -145,6 +145,7 @@ export const zh = {
   aiPartialBody: '已收到 {blocks} 个内容块，生成中断了。采用这部分，还是放弃？',
   aiPartialAdopt: '采用',
   aiPartialDiscard: '放弃',
+  aiSumProtectedBlocked: '未应用：文档受保护，只能编辑可编辑区域',
   aiSumInsertedBlocks: '插入 {count} 个块',
   aiSumCreateDocument: '新建文档',
   aiSumCreatedDocument: '已创建 {name}',
@@ -208,6 +209,9 @@ export const zh = {
   aiMindMapReset: '重置视图',
   aiMindMapExpand: '展开分支',
   aiMindMapCollapse: '折叠分支',
+  aiMindMapToggleLayout: '切换布局',
+  aiMindMapLayoutTopDown: '切换为从上到下布局',
+  aiMindMapLayoutLeftRight: '切换为左右分栏布局',
   aiMindMapExportSvg: '导出 SVG',
   aiMindMapInsert: '插入文档',
 }

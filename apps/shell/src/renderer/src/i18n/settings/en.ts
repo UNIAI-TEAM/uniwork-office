@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const en = {
+  setTabSleep: 'Sleep inactive tabs',
+  setTabSleepDesc:
+    'Once many tabs are open, ones you have not looked at for a while release their memory and reopen their file when you return. Tabs with unsaved changes or pinned tabs never sleep.',
+  tabSleeping: 'Sleeping',
+  setGeneralSub: 'Language, theme, documents and startup preferences.',
+  setAboutSub: 'Version, updates and app information.',
+  setMeasureUnits: 'Show measurements in units of',
+  setUnitAuto: 'Automatic (follows region)',
+  setUnitIn: 'Inches',
+  setUnitCm: 'Centimeters',
+  setUnitMm: 'Millimeters',
+  setUnitPt: 'Points',
+  setUnitPi: 'Picas',
+  setExcludedFolders: 'Excluded folders',
+  setExcludedFoldersDesc:
+    'Files under these folders stay out of recents, search and session restore.',
+  setExcludedFoldersAdd: 'Add folder…',
+  setExcludedFoldersEmpty: 'Nothing excluded yet',
   setClose: 'Close',
   setRetry: 'Try again',
   setGrpAppearance: 'Appearance',
@@ -80,4 +98,7 @@ export const en = {
     'Chats and history stay in the browser or installed app; AI usage counts toward your UniWork plan.',
   uaiStandalone2:
     'You don’t need UniWork Office to chat. Office is only needed when a chat command should open a Workbench tab on this computer.',
+  setLegacyImportPrompt: 'Ask before converting legacy files',
+  setLegacyImportPromptDesc:
+    'Ask before converting local legacy files. Turning this back on clears choices to skip confirmation.',
 } satisfies Record<keyof typeof zh, string>

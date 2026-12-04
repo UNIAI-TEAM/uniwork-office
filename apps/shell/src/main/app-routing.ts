@@ -7,7 +7,7 @@ const PPTX_RE = /\.pptx$/i
 const PDF_RE = /\.pdf$/i
 const HTML_RE = /\.html?$/i
 // the legacy binaries and OpenDocument files open through the converter (legacy-open.ts), then in docs / sheets / slides
-const LEGACY_DOC_RE = /\.(doc|odt|ott)$/i
+const LEGACY_DOC_RE = /\.(doc|dot|odt|ott|hwp|hwpx)$/i
 const LEGACY_PPT_RE = /\.(ppt|odp|otp)$/i
 
 const TEXT_RE = /\.(md|markdown|txt|json)$/i
@@ -29,7 +29,7 @@ export function editorMayOpenPath(path: string): boolean {
   return appForPath(path) === 'markdown'
 }
 
-const LEGACY_EXT_RE = /\.(doc|xls|ppt|odt|ott|ods|ots|odp|otp)$/i
+const LEGACY_EXT_RE = /\.(doc|dot|xls|ppt|odt|ott|hwp|hwpx|ods|ots|odp|otp)$/i
 const legacyExtOf = (name: string): string | null =>
   LEGACY_EXT_RE.exec(name)?.[1]?.toLowerCase() ?? null
 

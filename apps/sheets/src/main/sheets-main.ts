@@ -1,3 +1,4 @@
+import { approvedLinkSources } from './external-link-sources'
 import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
@@ -35,6 +36,8 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises'
+import { parseCopyEmfRequest } from '../shared/copy-emf-request'
+import { runCopyEmfHelper } from './copy-emf-helper'
 import { refreshCsvDigest } from './csv-digest'
 import { ImportRegistry } from './import-registry'
 import { createServer } from 'node:http'
@@ -69,7 +72,11 @@ import {
   appMenuLabels,
   appMenuTemplate,
   buildPrintableHtml,
+  canReadAttachment,
+  rememberUserFiles,
+  viewHasFile,
   configuredDefaultSaveDir,
+  uniquePathIn,
   contextMenuLabels,
   installContextMenu,
   installNavigationGuard,
@@ -78,6 +85,7 @@ import {
   safeExternalUrl,
   showOpenDialogWithMemory,
   assertModernSaveTarget,
+  MAX_LEGACY_INPUT_BYTES,
   showSaveDialogWithMemory,
   helpMenuTemplate,
   viewMenuTemplate,
@@ -86,7 +94,7 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
-  newerCopyMtime,
+  observeStandaloneUserFiles,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -116,6 +124,7 @@ import {
   imageSearchTool,
   generateImageTool,
   localMediaRoots,
+  isLocalMediaPathAllowed,
 } from '@genoffice/ai-search'
 import { parseFileToText } from '@genoffice/file-parse'
 import type { CellEdit, SheetStructuralOps } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
@@ -126,6 +135,8 @@ import {
 } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
 import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
 import { parseSlicerState } from '@genoffice/xlsx-gateway/gateway/xlsx-slicer'
+import { fetchRemoteTable } from './remote-table'
+import { queriesFromManifest } from '@genoffice/xlsx-gateway/gateway/xlsx-connections'
 import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import { manifestNamesSchema, readWorkbookRedactionPart } from './workbook-redactions'
 import type {
@@ -147,11 +158,20 @@ import {
   workbookFindCellsResultSchema,
   workbookRecalcRequestSchema,
   workbookRecalcResultSchema,
+  workbookPickSelectionSchema,
+  externalLinksRequestSchema,
+  externalLinksResultSchema,
+  externalLinksUpdateResultSchema,
+  externalLinkRevealRequestSchema,
   workbookMediaRequestSchema,
   workbookMediaResultSchema,
   workbookPivotRequestSchema,
   workbookRedactionsRequestSchema,
   workbookRedactionsResultSchema,
+  workbookQueriesRequestSchema,
+  workbookRefreshRequestSchema,
+  workbookRefreshResultSchema,
+  workbookQueriesResultSchema,
   localImageRequestSchema,
   localImageResultSchema,
   screenCaptureRequestSchema,
@@ -163,6 +183,8 @@ import {
   workbookExportPdfRequestSchema,
   printerInfoSchema,
   workbookRangeRequestSchema,
+  workbookFilterRequestSchema,
+  workbookFilterResultSchema,
   workbookRangeResultSchema,
   workbookSaveEditsAbortSchema,
   workbookSaveEditsBeginSchema,
@@ -182,6 +204,7 @@ import { atomicWriteFile } from './atomic-write'
 import { closeGuardDecision, ShutdownLatch } from './close-guard'
 import { SaveEditsTransferStore } from './save-edits-transfer'
 import { exportPdf, printWorkbook } from './pdf-export'
+import { recoveryCopyInfo } from './recovery-copy'
 import {
   allowsAutomaticWorkbookRecovery,
   clearRecoveryFile,
@@ -230,6 +253,7 @@ const tMain = createI18n({
     errImgBadType: '该文件不是 PNG/JPEG/GIF 图片。',
     errDiskChanged: '工作簿在打开后被磁盘上的改动覆盖——请改用另存为。',
     autosaveFoundTitle: '发现自动恢复版本',
+    autosaveDiskNewer: "注意：此恢复副本保存后，磁盘上的文件又被修改过。恢复将替换这些较新的更改。",
     autosaveFoundBody:
       '上次会话有未保存的更改。要恢复自动保存的版本吗?恢复后,保存将直接覆盖原文件。',
     autosaveRestore: '恢复',
@@ -285,6 +309,7 @@ const tMain = createI18n({
     errImgBadType: 'The file is not a PNG/JPEG/GIF image.',
     errDiskChanged: 'The workbook changed on disk after it was opened — use Save As instead.',
     autosaveFoundTitle: 'Recovered version found',
+    autosaveDiskNewer: "Note: the file on disk is as new as or newer than this recovery copy. Saving after a restore replaces those changes.",
     autosaveFoundBody:
       'There are unsaved changes from your last session. Restore the autosaved version? Saving after a restore overwrites the original file.',
     autosaveRestore: 'Restore',
@@ -320,6 +345,68 @@ const tMain = createI18n({
     errSaveOriginalFormat:
       "Save it as a .{ext} file. This app can't save in the original file's format.",
   },
+  hu: {
+    filterSpreadsheets: 'Táblázatok',
+    filterXlsx: 'Excel-munkafüzetek',
+    filterXlsm: 'Makróbarát Excel-munkafüzetek',
+    dlgAddAttachment: 'Mellékletek hozzáadása',
+    filterSupported: 'Támogatott fájlok',
+    filterAll: 'Minden fájl',
+    errUnsupportedExt: 'Nem támogatott fájltípus: .{ext}',
+    errNotFile: 'nem fájl',
+    errTooLarge: 'túllépi a megengedett {mb} MB-os korlátot',
+    errImageTooLarge: 'a kép túllépi az 5 MB-os korlátot',
+    errUnreadable: 'nem olvasható',
+    errFileTooLarge: 'A fájl túllépi a méretkorlátot',
+    errParseFailed: 'Nem sikerült feldolgozni a fájlt',
+    errImageNoText:
+      'A képmellékletek nem tartalmaznak szöveget; a kép a felhasználó üzenetével együtt lesz elküldve',
+    errNotImage: 'nem támogatott képtípus',
+    errImgAbsPath: 'A kép elérési útjának abszolútnak kell lennie.',
+    errImgNotFound: 'A képfájl nem található: {path}',
+    errImgTooLarge20: 'A kép túllépi a 20 MB-os korlátot, ezért nem szúrható be.',
+    errImgBadType: 'A fájl nem PNG/JPEG/GIF kép.',
+    errDiskChanged:
+      'A munkafüzet a megnyitása után megváltozott a lemezen — ehelyett használd a Mentés másként parancsot.',
+    autosaveFoundTitle: 'Helyreállított verzió található',
+    autosaveDiskNewer: "Megjegyzés: a lemezen lévő fájlt a helyreállítási másolat mentése után módosították. A helyreállítás utáni mentés felülírja ezeket az újabb módosításokat.",
+    autosaveFoundBody:
+      'Az előző munkamenetből elmentetlen módosítások maradtak. Visszaállítod az automatikusan mentett verziót? A visszaállítás utáni mentés felülírja az eredeti fájlt.',
+    autosaveRestore: 'Visszaállítás',
+    autosaveDiscard: 'Elvetés',
+    menuFile: 'Fájl',
+    menuOpenWorkbook: 'Munkafüzet megnyitása…',
+    menuSave: 'Mentés',
+    menuSaveAs: 'Mentés másként…',
+    menuExportPdf: 'PDF exportálása…',
+    menuPrint: 'Nyomtatás…',
+    menuClose: 'Bezárás',
+    menuQuit: 'Kilépés',
+    menuEdit: 'Szerkesztés',
+    menuUndo: 'Visszavonás',
+    menuRedo: 'Újra',
+    closeUnsavedMsg: '{count} elmentetlen módosítás',
+    closeUnsavedDetail: 'Ha mentés nélkül zárod be, a módosítások elvesznek.',
+    btnDontSave: 'Mentés nélkül',
+    btnCancel: 'Mégse',
+    csvSaveAsNotice:
+      'A CSV-fájlok nem őrzik meg a formázást — .xlsx formátumban mentve minden módosításod megmarad.',
+    menuExportCsv: 'CSV exportálása…',
+    filterCsv: 'CSV (vesszővel tagolt)',
+    csvFormulaLossMsg:
+      'Ez a munkalap olyan képleteket tartalmaz, amelyeket a CSV nem tud megtartani.',
+    csvFormulaLossDetail:
+      'A CSV csak a sima értékeket őrzi meg — a képletek az aktuális eredményükre egyszerűsödnek, és a formázás elvész.',
+    csvKeepXlsxBtn: 'Mentés .xlsx formátumban',
+    csvContinueBtn: 'Folytatás CSV formátumban',
+    csvActiveSheetOnlyNotice:
+      'A CSV-fájlok egyetlen munkalapot tárolnak — csak az aktív munkalap („{name}”) lesz exportálva.',
+    csvKeepFormatMsg: 'Folytatod a mentést CSV formátumban?',
+    csvKeepFormatDetail:
+      'A CSV csak egyetlen munkalap sima értékeit tartja meg — a képletek, a formázás és az esetleges további munkalapok nem kerülnek elmentésre a .csv fájlba.',
+    errSaveOriginalFormat:
+      'Mentse .{ext} fájlként. Az eredeti fájlformátumba ez az alkalmazás nem tud menteni.',
+  },
   vi: {
     filterSpreadsheets: 'Bảng tính',
     filterXlsx: 'Sổ làm việc Excel',
@@ -343,6 +430,7 @@ const tMain = createI18n({
     errImgBadType: 'Tệp không phải là hình ảnh PNG/JPEG/GIF.',
     errDiskChanged: 'Sổ làm việc đã thay đổi trên đĩa sau khi mở — hãy sử dụng Lưu dưới dạng.',
     autosaveFoundTitle: 'Tìm thấy phiên bản khôi phục',
+    autosaveDiskNewer: "Lưu ý: tệp gốc có thời điểm sửa bằng hoặc mới hơn bản khôi phục này. Lưu sau khi khôi phục sẽ thay thế các thay đổi trên tệp gốc.",
     autosaveFoundBody:
       'Có những thay đổi chưa được lưu từ phiên làm việc trước của bạn. Khôi phục phiên bản đã lưu tự động? Việc lưu sau khi khôi phục sẽ ghi đè lên tệp gốc.',
     autosaveRestore: 'Khôi phục',
@@ -403,6 +491,7 @@ const tMain = createI18n({
     errDiskChanged:
       'ブックを開いた後にディスク上で変更されています — 名前を付けて保存を使用してください。',
     autosaveFoundTitle: '自動回復バージョンがあります',
+    autosaveDiskNewer: "注意: この回復コピーの保存後にディスク上のファイルが変更されています。復元するとその新しい変更は置き換えられます。",
     autosaveFoundBody:
       '前回のセッションに未保存の変更があります。自動保存版を復元しますか?復元後に保存すると、元のファイルは上書きされます。',
     autosaveRestore: '復元',
@@ -463,6 +552,7 @@ const tMain = createI18n({
     errDiskChanged:
       '통합 문서가 열린 후 디스크에서 변경되었습니다. 다른 이름으로 저장을 사용하세요.',
     autosaveFoundTitle: '자동 복구 버전 발견',
+    autosaveDiskNewer: "참고: 이 복구 사본이 저장된 후 디스크의 파일이 수정되었습니다. 복원하면 그 최신 변경 내용이 대체됩니다.",
     autosaveFoundBody:
       '마지막 세션에 저장되지 않은 변경 내용이 있습니다. 자동 저장 버전을 복원할까요? 복원 후 저장하면 원본 파일을 덮어씁니다.',
     autosaveRestore: '복원',
@@ -523,6 +613,7 @@ const tMain = createI18n({
     errDiskChanged:
       'Le classeur a été modifié sur le disque après son ouverture — utilisez Enregistrer sous.',
     autosaveFoundTitle: 'Version récupérée trouvée',
+    autosaveDiskNewer: "Remarque : le fichier sur le disque a été modifié après l’enregistrement de cette copie de récupération. La restauration remplacera ces modifications plus récentes.",
     autosaveFoundBody:
       "Des modifications non enregistrées existent. Restaurer la version auto-enregistrée ? Après restauration, l'enregistrement remplacera le fichier d'origine.",
     autosaveRestore: 'Restaurer',
@@ -584,6 +675,7 @@ const tMain = createI18n({
     errDiskChanged:
       'Die Arbeitsmappe wurde nach dem Öffnen auf dem Datenträger geändert — verwenden Sie stattdessen „Speichern unter“.',
     autosaveFoundTitle: 'Wiederhergestellte Version gefunden',
+    autosaveDiskNewer: "Hinweis: Die Datei auf dem Datenträger wurde nach dem Speichern dieser Wiederherstellungskopie geändert. Beim Wiederherstellen werden diese neueren Änderungen ersetzt.",
     autosaveFoundBody:
       'Es gibt ungespeicherte Änderungen. Automatisch gespeicherte Version wiederherstellen? Nach der Wiederherstellung überschreibt Speichern die Originaldatei.',
     autosaveRestore: 'Wiederherstellen',
@@ -643,6 +735,7 @@ const tMain = createI18n({
     errImgBadType: 'El archivo no es una imagen PNG/JPEG/GIF.',
     errDiskChanged: 'El libro cambió en el disco después de abrirse; usa Guardar como en su lugar.',
     autosaveFoundTitle: 'Se encontró una versión recuperada',
+    autosaveDiskNewer: "Nota: el archivo en disco se modificó después de guardar esta copia de recuperación. Restaurar reemplazará esos cambios más recientes.",
     autosaveFoundBody:
       'Hay cambios sin guardar de la última sesión. ¿Restaurar la versión autoguardada? Tras restaurar, guardar sobrescribirá el archivo original.',
     autosaveRestore: 'Restaurar',
@@ -702,6 +795,7 @@ const tMain = createI18n({
     errImgBadType: 'ไฟล์นี้ไม่ใช่รูปภาพ PNG/JPEG/GIF',
     errDiskChanged: 'เวิร์กบุ๊กถูกเปลี่ยนแปลงบนดิสก์หลังจากเปิด — โปรดใช้บันทึกเป็นแทน',
     autosaveFoundTitle: 'พบเวอร์ชันกู้คืนอัตโนมัติ',
+    autosaveDiskNewer: "หมายเหตุ: ไฟล์บนดิสก์ถูกแก้ไขหลังจากบันทึกสำเนากู้คืนนี้ การกู้คืนจะแทนที่การเปลี่ยนแปลงที่ใหม่กว่าเหล่านั้น",
     autosaveFoundBody:
       'มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึกจากครั้งก่อน ต้องการกู้คืนหรือไม่? หลังกู้คืน การบันทึกจะเขียนทับไฟล์ต้นฉบับ',
     autosaveRestore: 'กู้คืน',
@@ -760,6 +854,7 @@ const tMain = createI18n({
     errImgBadType: 'File ini bukan gambar PNG/JPEG/GIF.',
     errDiskChanged: 'Buku kerja berubah di disk setelah dibuka — gunakan Simpan Sebagai.',
     autosaveFoundTitle: 'Versi pemulihan ditemukan',
+    autosaveDiskNewer: "Catatan: file di disk diubah setelah salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baru tersebut.",
     autosaveFoundBody:
       'Ada perubahan yang belum disimpan dari sesi terakhir. Pulihkan versi tersimpan otomatis? Setelah dipulihkan, menyimpan akan menimpa file asli.',
     autosaveRestore: 'Pulihkan',
@@ -819,6 +914,7 @@ const tMain = createI18n({
     errImgBadType: 'Этот файл не является изображением PNG/JPEG/GIF.',
     errDiskChanged: 'Книга была изменена на диске после открытия — используйте «Сохранить как».',
     autosaveFoundTitle: 'Найдена восстановленная версия',
+    autosaveDiskNewer: "Внимание: файл на диске был изменён после сохранения этой копии восстановления. Восстановление заменит эти более новые изменения.",
     autosaveFoundBody:
       'Есть несохранённые изменения из прошлого сеанса. Восстановить автосохранённую версию? После восстановления сохранение перезапишет исходный файл.',
     autosaveRestore: 'Восстановить',
@@ -877,6 +973,7 @@ const tMain = createI18n({
     errImgBadType: 'هذا الملف ليس صورة PNG/JPEG/GIF.',
     errDiskChanged: 'تم تغيير المصنف على القرص بعد فتحه — استخدم «حفظ باسم» بدلاً من ذلك.',
     autosaveFoundTitle: 'تم العثور على نسخة مستردة',
+    autosaveDiskNewer: "ملاحظة: تم تعديل الملف على القرص بعد حفظ نسخة الاسترداد هذه. ستؤدي الاستعادة إلى استبدال تلك التغييرات الأحدث.",
     autosaveFoundBody:
       'توجد تغييرات غير محفوظة من الجلسة الأخيرة. هل تريد استعادة النسخة المحفوظة تلقائيًا؟ بعد الاستعادة، سيؤدي الحفظ إلى استبدال الملف الأصلي.',
     autosaveRestore: 'استعادة',
@@ -933,6 +1030,7 @@ const tMain = createI18n({
     errImgBadType: 'O arquivo não é uma imagem PNG/JPEG/GIF.',
     errDiskChanged: 'A pasta de trabalho foi alterada no disco após ser aberta — use Salvar Como.',
     autosaveFoundTitle: 'Versão recuperada encontrada',
+    autosaveDiskNewer: "Nota: o arquivo no disco foi modificado depois que esta cópia de recuperação foi salva. Restaurar substituirá essas alterações mais recentes.",
     autosaveFoundBody:
       'Há alterações não salvas da sua última sessão. Restaurar a versão salva automaticamente? Após restaurar, salvar sobrescreverá o arquivo original.',
     autosaveRestore: 'Restaurar',
@@ -993,6 +1091,7 @@ const tMain = createI18n({
     errDiskChanged:
       "La cartella di lavoro è stata modificata sul disco dopo l'apertura — usa Salva con nome.",
     autosaveFoundTitle: 'Trovata versione recuperata',
+    autosaveDiskNewer: "Nota: il file su disco è stato modificato dopo il salvataggio di questa copia di ripristino. Il ripristino sostituirà tali modifiche più recenti.",
     autosaveFoundBody:
       "Ci sono modifiche non salvate dall'ultima sessione. Ripristinare la versione salvata automaticamente? Dopo il ripristino, il salvataggio sovrascriverà il file originale.",
     autosaveRestore: 'Ripristina',
@@ -1052,6 +1151,7 @@ const tMain = createI18n({
     errImgBadType: 'Plik nie jest obrazem PNG/JPEG/GIF.',
     errDiskChanged: 'Skoroszyt został zmieniony na dysku po otwarciu — użyj polecenia Zapisz jako.',
     autosaveFoundTitle: 'Znaleziono odzyskaną wersję',
+    autosaveDiskNewer: "Uwaga: plik na dysku został zmodyfikowany po zapisaniu tej kopii odzyskiwania. Przywrócenie zastąpi te nowsze zmiany.",
     autosaveFoundBody:
       'Istnieją niezapisane zmiany z ostatniej sesji. Przywrócić wersję zapisaną automatycznie? Po przywróceniu zapisanie nadpisze oryginalny plik.',
     autosaveRestore: 'Przywróć',
@@ -1111,6 +1211,7 @@ const tMain = createI18n({
     errImgBadType: 'Soubor není obrázek PNG/JPEG/GIF.',
     errDiskChanged: 'Sešit byl po otevření změněn na disku — použijte místo toho Uložit jako.',
     autosaveFoundTitle: 'Nalezena obnovená verze',
+    autosaveDiskNewer: "Poznámka: soubor na disku byl změněn po uložení této kopie pro obnovení. Obnovení tyto novější změny nahradí.",
     autosaveFoundBody:
       'Z poslední relace existují neuložené změny. Obnovit automaticky uloženou verzi? Uložení po obnovení přepíše původní soubor.',
     autosaveRestore: 'Obnovit',
@@ -1171,6 +1272,7 @@ const tMain = createI18n({
     errDiskChanged:
       'De werkmap is op de schijf gewijzigd nadat deze was geopend — gebruik Opslaan als.',
     autosaveFoundTitle: 'Herstelde versie gevonden',
+    autosaveDiskNewer: "Let op: het bestand op schijf is gewijzigd nadat deze herstelkopie is opgeslagen. Herstellen vervangt die nieuwere wijzigingen.",
     autosaveFoundBody:
       'Er zijn niet-opgeslagen wijzigingen van uw laatste sessie. De automatisch opgeslagen versie herstellen? Na herstel overschrijft opslaan het originele bestand.',
     autosaveRestore: 'Herstellen',
@@ -1229,6 +1331,7 @@ const tMain = createI18n({
     errImgBadType: 'Fail ini bukan imej PNG/JPEG/GIF.',
     errDiskChanged: 'Buku kerja telah diubah pada cakera selepas dibuka — gunakan Simpan Sebagai.',
     autosaveFoundTitle: 'Versi pulihan ditemui',
+    autosaveDiskNewer: "Nota: fail pada cakera telah diubah suai selepas salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baharu itu.",
     autosaveFoundBody:
       'Terdapat perubahan yang belum disimpan daripada sesi terakhir anda. Pulihkan versi yang disimpan secara automatik? Selepas pemulihan, menyimpan akan menulis ganti fail asal.',
     autosaveRestore: 'Pulihkan',
@@ -1288,6 +1391,7 @@ const tMain = createI18n({
     errImgBadType: 'הקובץ אינו תמונת PNG/JPEG/GIF.',
     errDiskChanged: 'חוברת העבודה השתנתה בדיסק לאחר פתיחתה — השתמש בשמירה בשם.',
     autosaveFoundTitle: 'נמצאה גרסה משוחזרת',
+    autosaveDiskNewer: "שים לב: הקובץ בדיסק שונה לאחר שמירת עותק השחזור הזה. שחזור יחליף את השינויים החדשים יותר.",
     autosaveFoundBody:
       'קיימים שינויים שלא נשמרו מהפעלה הקודמת. לשחזר את הגרסה שנשמרה אוטומטית? לאחר השחזור, שמירה תדרוס את הקובץ המקורי.',
     autosaveRestore: 'שחזר',
@@ -1344,6 +1448,7 @@ const tMain = createI18n({
     errDiskChanged:
       'खोले जाने के बाद कार्यपुस्तिका डिस्क पर बदल गई — इसके बजाय इस रूप में सहेजें का उपयोग करें।',
     autosaveFoundTitle: 'पुनर्प्राप्त संस्करण मिला',
+    autosaveDiskNewer: "ध्यान दें: यह पुनर्प्राप्ति प्रति सहेजे जाने के बाद डिस्क पर फ़ाइल में बदलाव किया गया है। पुनर्स्थापित करने पर वे नए बदलाव बदल दिए जाएँगे।",
     autosaveFoundBody:
       'आपके पिछले सत्र से सहेजे नहीं गए परिवर्तन हैं। स्वतः सहेजा गया संस्करण पुनर्स्थापित करें? पुनर्स्थापना के बाद, सहेजने पर मूल फ़ाइल अधिलेखित हो जाएगी।',
     autosaveRestore: 'पुनर्स्थापित करें',
@@ -1402,6 +1507,7 @@ const tMain = createI18n({
     errImgBadType: '該檔案不是 PNG/JPEG/GIF 圖片。',
     errDiskChanged: '活頁簿在開啟後被磁碟上的變更覆蓋——請改用另存新檔。',
     autosaveFoundTitle: '發現自動復原版本',
+    autosaveDiskNewer: "注意：此復原副本儲存後，磁碟上的檔案又被修改過。復原將取代這些較新的變更。",
     autosaveFoundBody:
       '上次工作階段有未儲存的變更。要復原自動儲存的版本嗎?復原後,儲存將直接覆寫原檔案。',
     autosaveRestore: '復原',
@@ -1548,16 +1654,6 @@ export function sanitizeGeneratedFileBase(title: string): string {
   return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned : 'Untitled'
 }
 
-/** first free path for fileName inside dir: name.ext, name-2.ext, name-3.ext… */
-export function uniquePathIn(dir: string, fileName: string): string {
-  const dot = fileName.lastIndexOf('.')
-  const base = dot > 0 ? fileName.slice(0, dot) : fileName
-  const ext = dot > 0 ? fileName.slice(dot) : ''
-  let candidate = join(dir, fileName)
-  for (let i = 2; existsSync(candidate); i++) candidate = join(dir, `${base}-${i}${ext}`)
-  return candidate
-}
-
 /** Standalone-window fallback for AI docx/pdf/md/html creation (mirrors pdf-main's
  * createStandaloneDocument): pdf renders in a hidden sandboxed window, md/html
  * write the source as-is; docx needs the Docs app and is refused. */
@@ -1610,6 +1706,13 @@ export function setSheetsHostWindowHook(
   hostWindowHook = fn
 }
 
+/// The shell registers how to bring a tab (by webContents id) to the front —
+/// the cross-workbook picker re-activates the editing tab after a pick.
+let activateTabHook: ((wcId: number) => void) | null = null
+export function setSheetsActivateTabHook(fn: ((wcId: number) => void) | null): void {
+  activateTabHook = fn
+}
+
 function hostWindowFor(wc: WebContents): BrowserWindow | undefined {
   const own = hostWindowHook?.(wc) ?? BrowserWindow.fromWebContents(wc)
   if (own && !own.isDestroyed()) return own
@@ -1627,6 +1730,11 @@ interface SheetsTabSession {
   readonly aiStreams: Map<string, AbortController>
   /// Chunked uploads of large saves' cell edits, pending their save request.
   readonly saveTransfers: SaveEditsTransferStore
+  /** Local sources chosen for the displayed managed workbook; cleared on document changes. */
+  readonly pickedLinkSources: Set<string>
+  /** One Save As dialog result for the workbook being exported. */
+  csvSaveAs?: { sessionId: string; path: string }
+  pendingPasswordPath?: string
 }
 
 /** per-tab session state, keyed by webContents.id — replaces the old single-window closures
@@ -1686,7 +1794,10 @@ function tabHoldsLockedDocument(entry: SheetsTabSession): boolean {
  */
 function sheetsMediaRoots(wcId: number): string[] {
   const tab = sheetsTabs.get(wcId)
-  const workbookDirs = tab ? [...tab.sessions.values()].map((s) => dirname(s.path)) : []
+  const workbookDirs = tab ? [...tab.sessions.values()].flatMap((s) => {
+    const path = sessionDocumentPath(s)
+    return path && !uniworkIsBound(path) ? [dirname(path)] : []
+  }) : []
   return localMediaRoots(...workbookDirs, join(app.getPath('temp'), 'genoffice-pasted'))
 }
 
@@ -1759,6 +1870,7 @@ function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClie
     displayedSessionId: null,
     aiStreams: new Map(),
     saveTransfers: new SaveEditsTransferStore(),
+    pickedLinkSources: new Set(),
   })
   activeSheetsWebContents = webContents
   webContents.once('destroyed', () => {
@@ -1961,9 +2073,9 @@ const recoveryDir = () => userDataPath('sheets-autosave')
 const recoveryPathFor = (filePath: string) =>
   join(recoveryDir(), `${createHash('sha1').update(filePath).digest('hex').slice(0, 16)}.xlsx`)
 
-/** mtime of a crash copy newer than `filePath`, or null; read-only (the shell's Desk lists it, opening offers the restore) */
+/** mtime of a surviving crash copy, or null; read-only (Desk lists it, opening offers the restore). */
 export function recoveryCopyMtime(filePath: string): number | null {
-  return newerCopyMtime(recoveryPathFor(filePath), filePath)
+  return recoveryCopyInfo(recoveryPathFor(filePath), filePath)?.savedAtMs ?? null
 }
 
 export function clearWorkbookRecovery(filePath: string): void {
@@ -2039,6 +2151,7 @@ function promptRecoveryRestore(
   contents: WebContents,
   filePath: string,
   recoveryPath: string,
+  onDisk = true,
 ): Promise<RecoveryChoice> {
   return new Promise((resolve) => {
     let savedAtMs = Date.now()
@@ -2057,7 +2170,7 @@ function promptRecoveryRestore(
     contents.once('destroyed', onDestroyed)
     contents.send(IPC_CHANNELS.recoveryPrompt, {
       title: tm('autosaveFoundTitle'),
-      body: tm('autosaveFoundBody'),
+      body: recoveryPromptBody(filePath, recoveryPath, onDisk),
       restoreLabel: tm('autosaveRestore'),
       discardLabel: tm('autosaveDiscard'),
       fileName: basename(filePath),
@@ -2068,7 +2181,10 @@ function promptRecoveryRestore(
 
 /** Native message-box fallback for the rare open with no live renderer to draw the prompt. */
 async function promptRecoveryRestoreNative(
+  filePath: string,
+  recoveryPath: string,
   parent?: BrowserWindow | undefined,
+  onDisk = true,
 ): Promise<RecoveryChoice> {
   const options = {
     type: 'question' as const,
@@ -2076,7 +2192,7 @@ async function promptRecoveryRestoreNative(
     defaultId: 0,
     cancelId: 1,
     message: tm('autosaveFoundTitle'),
-    detail: tm('autosaveFoundBody'),
+    detail: recoveryPromptBody(filePath, recoveryPath, onDisk),
   }
   const answer = parent
     ? await dialog.showMessageBox(parent, options)
@@ -2084,19 +2200,18 @@ async function promptRecoveryRestoreNative(
   return answer.response === 0 ? 'restore' : 'discard'
 }
 
-/** Recovery copy newer than the file itself, i.e. unsaved work from a lost session. */
+/** A surviving copy remains a recovery choice even when the original is newer. */
 function pendingRecoveryFor(filePath: string): string | null {
   const copy = recoveryPathFor(filePath)
-  try {
-    if (!existsSync(copy)) return null
-    if (statSync(copy).mtimeMs <= statSync(filePath).mtimeMs) {
-      unlinkSync(copy)
-      return null
-    }
-    return copy
-  } catch {
-    return null
-  }
+  return recoveryCopyInfo(copy) ? copy : null
+}
+
+function recoveryPromptBody(filePath: string, recoveryPath: string, onDisk: boolean): string {
+  const body = tm('autosaveFoundBody')
+  // A new workbook's suggested filename is not an existing file it will overwrite.
+  return onDisk && recoveryCopyInfo(recoveryPath, filePath)?.diskNewer
+    ? `${body}\n\n${tm('autosaveDiskNewer')}`
+    : body
 }
 
 function readJson<T>(path: string, fallback: T): T {
@@ -2713,6 +2828,11 @@ export function registerSheetsIpc(): void {
   // shared with the other editor modules — last (identical) registration wins
   ipcMain.removeHandler('app:get-language')
   ipcMain.handle('app:get-language', () => getUiLang())
+  // Regional notation belongs to the UI; unattended exports stay canonical.
+  ipcMain.removeHandler('sheets:get-number-locale')
+  ipcMain.handle('sheets:get-number-locale', () =>
+    process.env.GENOFFICE_NUMBER_LOCALE ?? (isHeadlessMode() ? 'en-US' : app.getSystemLocale()),
+  )
 
   /** returns true once when shell opened this tab for a new blank workbook */
   ipcMain.handle('sheets:consume-new-blank', () => {
@@ -2776,6 +2896,7 @@ export function registerSheetsIpc(): void {
     password?: string,
   ) => {
     const entry = sessionFor(event)
+    if (password === undefined) delete entry.pendingPasswordPath
     let path = explicitPath ?? queuedWorkbookPaths.get(event.sender.id) ?? forcedWorkbookPath
     // consume immediately (before the slow session open) so the shell's
     // retry loop stops re-sending 'open' for the same file
@@ -2806,18 +2927,29 @@ export function registerSheetsIpc(): void {
     if (await isCfbWorkbookFile(path)) {
       const bytes = await readFile(path)
       if (isEncryptedOoxml(bytes)) {
-        if (password === undefined) return { passwordRequired: true as const, path }
+        if (password === undefined) {
+          entry.pendingPasswordPath = path
+          return { passwordRequired: true as const, path }
+        }
         await decryptOoxml(bytes, password)
       }
     }
     // A delimited import can take a while on a big file, so the renderer
     // watches its progress and can cancel it.
-    const importController = pendingImports.start(event.sender.id)
+    const owner = event.sender.id
+    // a superseded import may have left its bar standing; this open owns the
+    // tab now, whether or not it will report anything itself
+    const superseded = pendingImports.controllerFor(owner) !== undefined
+    const importController = pendingImports.start(owner)
+    if (superseded && !event.sender.isDestroyed())
+      event.sender.send(IPC_CHANNELS.importProgress, null)
     // only a delimited import reports progress; a plain .xlsx never does,
     // and there is no bar to take down for it
     let reported = false
     const reportProgress = (progress: CsvImportProgress | null): void => {
       if (event.sender.isDestroyed()) return
+      // an import that was replaced no longer owns the bar
+      if (pendingImports.controllerFor(owner) !== importController) return
       if (progress === null) {
         if (!reported) return
         reported = false
@@ -2848,10 +2980,11 @@ export function registerSheetsIpc(): void {
       if (pendingImports.wasCancelled(importController)) return null
       throw error
     } finally {
-      pendingImports.finish(event.sender.id, importController)
-      // the import is over (done, failed or cancelled): the bar belongs to it
-      // and must not stand into the next open
+      // the import is over (done, failed or cancelled): the bar must not
+      // stand into the next open; reportProgress drops this for a
+      // superseded import, so finish comes after
       reportProgress(null)
+      pendingImports.finish(owner, importController)
     }
     // G5-04g / declined import: a locked working copy or a declined .ods
     // conversion opens nothing
@@ -2881,6 +3014,7 @@ export function registerSheetsIpc(): void {
       await discardPreparedOpen(prepared)
       const message = error instanceof Error ? error.message : String(error)
       if (message.includes('PASSWORD_REQUIRED') && password === undefined) {
+        entry.pendingPasswordPath = path
         return { passwordRequired: true as const, path }
       }
       throw error
@@ -2903,6 +3037,8 @@ export function registerSheetsIpc(): void {
       }
       return null
     }
+    delete entry.pendingPasswordPath
+    entry.pickedLinkSources.clear()
     entry.displayedSessionId = result.sessionId
     // an unsaved new workbook's tab already shows the untitled name; its temp
     // backing path must not become a recent file
@@ -2936,6 +3072,7 @@ export function registerSheetsIpc(): void {
     const { path, password } = z
       .object({ path: z.string().min(1), password: z.string().min(1) })
       .parse(input)
+    if (sessionFor(event).pendingPasswordPath !== path) throw new Error('No password prompt for this file.')
     if (!existsSync(path)) throw new Error('Workbook file not found.')
     const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
@@ -2980,13 +3117,15 @@ export function registerSheetsIpc(): void {
     // A crash re-open targets the file the user already has open, so a
     // missing/deleted file is a real failure rather than a reason to pop the
     // picker at someone who did not ask to open anything.
+    const priorSession = displayedSession(sessionFor(event))
+    // a crash re-open reopens THIS view's own workbook — the path was issued
+    // by main at open time; anything else is an arbitrary open attempt
+    if (!priorSession || (priorSession.path !== validated && priorSession.restoreTarget !== validated))
+      throw new Error('Workbook is not open in this view.')
     if (!existsSync(validated)) throw new Error('Workbook file not found.')
     const ext = validated.slice(validated.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
-    const priorSession = [...sessionFor(event).sessions.values()].find(
-      (session) => session.path === validated || session.restoreTarget === validated,
-    )
-    return openSelectedWorkbook(event, validated, priorSession?.password)
+    return openSelectedWorkbook(event, validated, priorSession.password)
   })
 
   // Merge sources: same open pipeline as selectWorkbook, but multi-select,
@@ -3069,6 +3208,13 @@ export function registerSheetsIpc(): void {
   const MERGE_SOURCE_EXTS = WORKBOOK_EXTS
   ipcMain.handle(IPC_CHANNELS.openWorkbooksForMerge, async (event, input: unknown) => {
     const paths = z.array(z.string().min(1)).min(1).max(20).parse(input)
+    // merge sources arrive as this view's chat attachments (pick/drop/paste —
+    // all ledger-recorded); a path outside the ledger is not a merge source
+    // this view's user put in front of the app
+    for (const path of paths) {
+      if (!viewHasFile(event.sender, path))
+        throw new Error('Merge source is not attached to this view.')
+    }
     for (const path of paths) {
       const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
       if (!MERGE_SOURCE_EXTS.has(ext)) throw new Error(`Unsupported merge source: ${ext}`)
@@ -3091,6 +3237,13 @@ export function registerSheetsIpc(): void {
     if (!entry.sessions.has(request.sessionId)) throw new Error('Unknown workbook session.')
     const result = await entry.client.readFormulaCells(request)
     return workbookFormulaCellsResultSchema.parse(result)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.filterWorkbookRows, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const request = workbookFilterRequestSchema.parse(input)
+    if (!entry.sessions.has(request.sessionId)) throw new Error('Unknown workbook session.')
+    return workbookFilterResultSchema.parse(await entry.client.filterRows(request))
   })
 
   ipcMain.handle(IPC_CHANNELS.findWorkbookCells, async (event, input: unknown) => {
@@ -3122,6 +3275,7 @@ export function registerSheetsIpc(): void {
             column: z.number().int().nonnegative(),
             formatted: z.string(),
             number: z.number().optional(),
+            boolean: z.boolean().optional(),
             isError: z.boolean().optional(),
             isFormula: z.boolean(),
           })
@@ -3130,6 +3284,214 @@ export function registerSheetsIpc(): void {
       cached: z.boolean().optional(),
     })
     .strict()
+  // Resolve the renderer's session against the displayed workbook and its
+  // current policy, including after asynchronous query and external-link reads.
+  const activeWorkbookSession = (
+    entry: SheetsTabSession,
+    id: string,
+    write = false,
+  ): SessionInfo => {
+    const session = displayedSession(entry)
+    if (!session || entry.displayedSessionId !== id)
+      throw new Error('Workbook is no longer displayed.')
+    const path = sessionDocumentPath(session)
+    if (uniworkIsLocked(path) || (write && uniworkIsReadOnly(path)))
+      throw new Error('Workbook is not available for this operation.')
+    return session
+  }
+  const sourceAllowed = (entry: SheetsTabSession, session: SessionInfo, path: string): boolean =>
+    !uniworkIsBound(path) &&
+    !uniworkRefusesOpen(path) &&
+    (!uniworkIsBound(sessionDocumentPath(session)) ||
+      [...entry.pickedLinkSources].some((p) => uniworkSamePath(p, path)))
+  const pickPath = (entry?: SheetsTabSession): string | null => {
+    if (!entry || entry.webContents.isDestroyed()) return null
+    const session = displayedSession(entry)
+    const path = session && sessionDocumentPath(session)
+    return path && !uniworkIsBound(path) && !uniworkIsLocked(path) ? path : null
+  }
+  ipcMain.handle(IPC_CHANNELS.listExternalLinks, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const request = externalLinksRequestSchema.parse(input)
+    const session = activeWorkbookSession(entry, request.sessionId)
+    const result = await entry.client.listExternalLinks({ path: session.path })
+    return externalLinksResultSchema.parse(result)
+  })
+  ipcMain.handle(IPC_CHANNELS.updateExternalLinks, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const request = externalLinksRequestSchema.parse(input)
+    const session = activeWorkbookSession(entry, request.sessionId, true)
+    // The saved file is what the update must read: the panel saves before it
+    // asks, so the on-disk bytes match the grid the values are applied to.
+    const listing = await entry.client.listExternalLinks({ path: session.path })
+    const allowedSources = await approvedLinkSources(listing.links, (p) =>
+      sourceAllowed(entry, session, p),
+    )
+    activeWorkbookSession(entry, request.sessionId, true)
+    const result = await entry.client.updateExternalLinks({ path: session.path, allowedSources })
+    activeWorkbookSession(entry, request.sessionId, true)
+    return externalLinksUpdateResultSchema.parse(result)
+  })
+  // The formula cells referencing each [n] link, with the value a Break would
+  // freeze them at: the file-level usage scan, not the model's view.
+  ipcMain.handle(IPC_CHANNELS.readExternalLinkUsage, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const request = externalLinksRequestSchema.parse(input)
+    const session = activeWorkbookSession(entry, request.sessionId, true)
+    return entry.client.readExternalLinkUsage({ path: session.path })
+  })
+  // Change Source's file picker: the host picks the new source file itself, the
+  // renderer only names the link it belongs to.
+  ipcMain.handle(IPC_CHANNELS.selectExternalLinkSource, async (event) => {
+    const entry = sessionFor(event)
+    const id = entry.displayedSessionId
+    if (!id) return null
+    activeWorkbookSession(entry, id, true)
+    const selection = await openFileDialog(event, {
+      properties: ['openFile'],
+      filters: [{ name: tm('filterSpreadsheets'), extensions: WORKBOOK_FILTER_EXTENSIONS }],
+    })
+    if (selection.canceled || selection.filePaths.length === 0) return null
+    activeWorkbookSession(entry, id, true)
+    const picked = selection.filePaths[0]
+    if (!picked || uniworkIsBound(picked) || uniworkRefusesOpen(picked)) return null
+    entry.pickedLinkSources.add(picked)
+    return picked
+  })
+  // ── cross-workbook range picking (genoffice#2109) ──────────────────────
+  // One pick armed at a time: the tab editing a formula arms it, the user
+  // clicks a range in another workbook's tab, that tab reports the
+  // selection, and main relays it back and re-activates the editor.
+  let pendingWorkbookPick: {
+    pickId: string
+    sourceWcId: number
+    targetWcId: number
+    sourceSession: string
+    targetSession: string
+  } | null = null
+  const broadcastPickCancelled = (pickId: string, exceptWcId: number): void => {
+    for (const entry of sheetsTabs.values()) {
+      if (entry.webContents.id === exceptWcId || entry.webContents.isDestroyed()) continue
+      entry.webContents.send(IPC_CHANNELS.workbookPickCancelled, { pickId })
+    }
+  }
+  ipcMain.handle(IPC_CHANNELS.listWorkbookTabs, async (event) => {
+    const owner = sessionFor(event)
+    const session = displayedSession(owner)
+    if (!session || !pickPath(owner)) return { tabs: [] }
+    const { links } = await owner.client.listExternalLinks({ path: session.path })
+    if (displayedSession(owner) !== session || !pickPath(owner)) return { tabs: [] }
+    return {
+      tabs: [...sheetsTabs.values()].flatMap((entry) => {
+        const path = pickPath(entry)
+        return entry !== owner && path && links.some((link) => uniworkSamePath(link.source, path))
+          ? [{ wcId: entry.webContents.id, name: basename(path), path }]
+          : []
+      }),
+    }
+  })
+  ipcMain.handle(IPC_CHANNELS.armWorkbookPick, async (event, input: unknown) => {
+    const { wcId } = z.object({ wcId: z.number().int() }).strict().parse(input)
+    const owner = sessionFor(event)
+    const target = sheetsTabs.get(wcId)
+    const left = displayedSession(owner)
+    const right = target && displayedSession(target)
+    const path = pickPath(target)
+    if (!left || !right || !path || owner === target || !pickPath(owner))
+      throw new Error('Workbook tab unavailable.')
+    const { links } = await owner.client.listExternalLinks({ path: left.path })
+    if (
+      !links.some((link) => uniworkSamePath(link.source, path)) ||
+      displayedSession(owner) !== left ||
+      !target ||
+      displayedSession(target) !== right ||
+      !pickPath(owner) ||
+      !pickPath(target)
+    )
+      throw new Error('Linked workbook is no longer available.')
+    const pickId = 'pick-' + randomUUID()
+    if (pendingWorkbookPick) broadcastPickCancelled(pendingWorkbookPick.pickId, event.sender.id)
+    pendingWorkbookPick = {
+      pickId,
+      sourceWcId: event.sender.id,
+      targetWcId: wcId,
+      sourceSession: owner.displayedSessionId!,
+      targetSession: target.displayedSessionId!,
+    }
+    // only the tab holding the selected link's source workbook is armed
+    if (target && wcId !== event.sender.id && !target.webContents.isDestroyed()) {
+      target.webContents.send(IPC_CHANNELS.workbookPickArmed, { pickId })
+    }
+    return { pickId }
+  })
+  ipcMain.handle(IPC_CHANNELS.sendWorkbookPickSelection, (event, input: unknown) => {
+    const selection = workbookPickSelectionSchema.parse(input)
+    const pending = pendingWorkbookPick
+    // only the tab the pick was armed against answers
+    if (!pending || pending.pickId !== selection.pickId || event.sender.id !== pending.targetWcId)
+      return
+    pendingWorkbookPick = null
+    const source = sheetsTabs.get(pending.sourceWcId)
+    const target = sheetsTabs.get(pending.targetWcId)
+    if (
+      !pickPath(target) ||
+      target?.displayedSessionId !== pending.targetSession ||
+      !pickPath(source) ||
+      source?.displayedSessionId !== pending.sourceSession
+    ) {
+      broadcastPickCancelled(pending.pickId, -1)
+      return
+    }
+    if (source && !source.webContents.isDestroyed()) {
+      source.webContents.send(IPC_CHANNELS.workbookPickSelected, selection)
+    }
+    broadcastPickCancelled(pending.pickId, pending.sourceWcId)
+    activateTabHook?.(pending.sourceWcId)
+  })
+  ipcMain.handle(IPC_CHANNELS.cancelWorkbookPick, (event, input: unknown) => {
+    const { pickId } = z
+      .object({ pickId: z.string().min(1) })
+      .strict()
+      .parse(input)
+    if (
+      !pendingWorkbookPick ||
+      pendingWorkbookPick.pickId !== pickId ||
+      ![pendingWorkbookPick.sourceWcId, pendingWorkbookPick.targetWcId].includes(event.sender.id)
+    )
+      return
+    pendingWorkbookPick = null
+    broadcastPickCancelled(pickId, event.sender.id)
+  })
+  // The preload sends this one (fire-and-forget): handle() would make the
+  // renderer's send() a no-op. The renderer names a link index of its session,
+  // never a path, so Locate resolves the source from the session's own listing.
+  ipcMain.on(IPC_CHANNELS.revealLinkSource, (event, input: unknown) => {
+    void (async () => {
+      const request = externalLinkRevealRequestSchema.safeParse(input)
+      const entry = sheetsTabs.get(event.sender.id)
+      if (!request.success || !entry) return
+      const session = entry.sessions.get(request.data.sessionId)
+      if (!session) return
+      try {
+        const listing = await entry.client.listExternalLinks({ path: session.path })
+        const source = listing.links.find((link) => link.index === request.data.index)?.source
+        // Reveal only real files: a missing source is a silent no-op.
+        if (
+          !source ||
+          displayedSession(entry) !== session ||
+          uniworkIsLocked(sessionDocumentPath(session))
+        )
+          return
+        const allowed = await approvedLinkSources([{ source }], (p) =>
+          sourceAllowed(entry, session, p),
+        )
+        if (!allowed[source] || displayedSession(entry) !== session) return
+        shell.showItemInFolder(source)
+      } catch {
+        // Locate is best-effort: a sidecar failure changes nothing on disk
+      }
+    })()
+  })
   ipcMain.handle(IPC_CHANNELS.recalcWorkbook, async (event, input: unknown) => {
     const entry = sessionFor(event)
     const request = workbookRecalcRequestSchema.parse(input)
@@ -3170,6 +3532,7 @@ export function registerSheetsIpc(): void {
             column: cell.column,
             formatted: cell.formatted,
             ...(cell.number === undefined ? {} : { number: cell.number }),
+            ...(cell.boolean === undefined ? {} : { boolean: cell.boolean }),
             ...(cell.isError ? { isError: true } : {}),
             isFormula: cell.isFormula,
           },
@@ -3209,6 +3572,17 @@ export function registerSheetsIpc(): void {
       ? join(app.getPath('home'), request.path.slice(2))
       : request.path
     if (!isAbsolute(resolved)) throw new Error(tm('errImgAbsPath'))
+    if (uniworkIsBound(resolved)) throw new Error(tm('errImgNotFound', { path: request.path }))
+    // model-supplied add_image paths are bounded to this tab's own media
+    // roots (open workbook directories + the pasted-image store — the same
+    // roots the analyze/generate tools use) or to attachments the user
+    // actually attached; anything else is refused
+    if (
+      !isLocalMediaPathAllowed(resolved, sheetsMediaRoots(event.sender.id)) &&
+      !viewHasFile(event.sender, resolved)
+    ) {
+      throw new Error(tm('errImgNotFound', { path: request.path }))
+    }
     const info = await stat(resolved).catch(() => null)
     if (!info?.isFile()) throw new Error(tm('errImgNotFound', { path: request.path }))
     if (info.size > 20 * 1024 * 1024) throw new Error(tm('errImgTooLarge20'))
@@ -3360,6 +3734,41 @@ export function registerSheetsIpc(): void {
     )
   })
 
+  async function readSessionQueries(entry: SheetsTabSession, session: SessionInfo) {
+    const manifest = z
+      .object({
+        entries: z.array(
+          z.object({ name: z.string(), uncompressedSize: z.number().nonnegative() }),
+        ),
+      })
+      .parse(await entry.client.archiveManifest(session.snapshotPath))
+    return queriesFromManifest(manifest.entries, (path) =>
+      readArchiveEntryText(entry.client, session.snapshotPath, path),
+    )
+  }
+  ipcMain.handle(IPC_CHANNELS.readWorkbookQueries, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const { sessionId } = workbookQueriesRequestSchema.parse(input)
+    return workbookQueriesResultSchema.parse(
+      await readSessionQueries(entry, activeWorkbookSession(entry, sessionId)),
+    )
+  })
+  ipcMain.handle(IPC_CHANNELS.refreshWorkbookConnection, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const { sessionId, connectionId } = workbookRefreshRequestSchema.parse(input)
+    const session = activeWorkbookSession(entry, sessionId, true)
+    const connections = (await readSessionQueries(entry, session)).filter(
+      (q) => q.refreshId === connectionId,
+    )
+    const source = connections.length === 1 ? connections[0]?.source : undefined
+    if (!source || activeWorkbookSession(entry, sessionId, true) !== session)
+      throw new Error('Query is no longer available.')
+    const table = await fetchRemoteTable(source)
+    if (!table || activeWorkbookSession(entry, sessionId, true) !== session)
+      throw new Error('Query refresh failed.')
+    return workbookRefreshResultSchema.parse({ headers: table.headers, rows: table.rows })
+  })
+
   ipcMain.handle(IPC_CHANNELS.exportPdf, async (event, input: unknown) => {
     const entry = sessionFor(event)
     // G5-03a: a locked document exports nothing (cancel shape = no UI)
@@ -3393,6 +3802,13 @@ export function registerSheetsIpc(): void {
     // G5-03a: a locked document exports nothing
     if (tabHoldsLockedDocument(entry)) return { canceled: true }
     const request = workbookExportCsvRequestSchema.parse(input)
+    const sessionId = entry.displayedSessionId
+    const grant = entry.csvSaveAs
+    delete entry.csvSaveAs
+    let pickedPath =
+      grant && grant.sessionId === sessionId && grant.path === request.targetPath
+        ? grant.path
+        : undefined
     const parent = dialogParent(event)
     if (request.hasFormulas) {
       // Excel's CSV warning flow: offer keeping the formulas via .xlsx first.
@@ -3411,7 +3827,6 @@ export function registerSheetsIpc(): void {
       if (response === 0) return { canceled: true, saveAsXlsxInstead: true }
       if (response === 2) return { canceled: true }
     }
-    let pickedPath = request.targetPath
     if (pickedPath === undefined) {
       const selection = await saveFileDialog(event, {
         defaultPath: request.fileName,
@@ -3426,6 +3841,12 @@ export function registerSheetsIpc(): void {
       if (selection.canceled || !selection.filePath) return { canceled: true }
       pickedPath = selection.filePath
     }
+    if (
+      entry.displayedSessionId !== sessionId ||
+      tabHoldsLockedDocument(entry) ||
+      event.sender.isDestroyed()
+    )
+      return { canceled: true }
     const targetPath = pickedPath.toLowerCase().endsWith('.csv') ? pickedPath : `${pickedPath}.csv`
     // UTF-8 BOM so Excel decodes the reopened file correctly. Written beside
     // the destination and renamed into place: a plain writeFile creates the
@@ -3505,6 +3926,20 @@ export function registerSheetsIpc(): void {
       ? await dialog.showMessageBox(parent, options)
       : await dialog.showMessageBox(options)
     return response === 0 ? 'csv' : response === 1 ? 'xlsx' : 'cancel'
+  })
+
+  ipcMain.handle(IPC_CHANNELS.appendCopyEmf, (event, input: unknown) => {
+    if (tabHoldsLockedDocument(sessionFor(event))) return { ok: false }
+    return appendCopyEmfToClipboard(input)
+  })
+
+  // one cheap lookup per call: the renderer caches the answer and only then
+  // builds the O(cells) copy payload (an unanswered call would walk the
+  // selection and ship a multi-MB matrix for nothing off Windows)
+  ipcMain.handle(IPC_CHANNELS.copyEmfAvailable, (event) => {
+    sessionFor(event)
+    const helper = resolveClipboardHelperPath()
+    return !!helper && existsSync(helper)
   })
 
   ipcMain.handle(IPC_CHANNELS.saveWorkbook, async (event, input: unknown) => {
@@ -3596,6 +4031,9 @@ export function registerSheetsIpc(): void {
       // A CSV pick can't ride the xlsx pipeline: hand the path back so the
       // renderer serializes the active sheet through the CSV export channel.
       if (!macroEnabled && selection.filePath.toLowerCase().endsWith('.csv')) {
+        if (entry.displayedSessionId !== request.sessionId || tabHoldsLockedDocument(entry))
+          return { canceled: true }
+        entry.csvSaveAs = { sessionId: request.sessionId, path: selection.filePath }
         return { canceled: true, csvSaveAsPath: selection.filePath }
       }
       // a typed .xls/.doc/.ppt answer is refused, never retargeted to `<name>.xls.xlsx`: the
@@ -3709,6 +4147,9 @@ export function registerSheetsIpc(): void {
     // swapped over the bytes we just wrote.
     if (file === null) throw new Error('the saved workbook could not be reopened')
     if (entry.displayedSessionId === request.sessionId) entry.displayedSessionId = file.sessionId
+    // the swap retargets the tab: a Save As renames the file the picker
+    // matches links against
+    if (!uniworkSamePath(sessionDocumentPath(session), targetPath)) entry.pickedLinkSources.clear()
     if (quietUnsavedNew && session.suggestSaveAs !== undefined) {
       // the temp path must not reach the title or recents; the recovery copy
       // is what a crash restores from, so it tracks the saved bytes
@@ -3908,12 +4349,14 @@ export function registerSheetsIpc(): void {
       properties: ['openFile', 'multiSelections'],
     })
     if (selection.canceled || selection.filePaths.length === 0) return null
+    rememberUserFiles(event.sender, selection.filePaths)
     return collectAttachments(selection.filePaths)
   })
 
   ipcMain.handle(IPC_CHANNELS.filesAdd, (event, paths: unknown): AttachmentAddResult => {
     sessionFor(event)
-    return collectAttachments(z.array(z.string().min(1).max(1024)).max(50).parse(paths))
+    const validated = z.array(z.string().min(1).max(1024)).max(50).parse(paths)
+    return collectAttachments(validated)
   })
 
   ipcMain.handle(
@@ -3924,8 +4367,11 @@ export function registerSheetsIpc(): void {
       offset: unknown,
       maxChars: unknown,
     ): Promise<AttachmentReadResult> => {
-      sessionFor(event)
+      const entry = sessionFor(event)
       const validatedPath = z.string().min(1).max(1024).parse(filePath)
+      const shown = displayedSession(entry)
+      if (!canReadAttachment(event.sender, validatedPath, shown && sessionDocumentPath(shown), uniworkIsBound))
+        return { ok: false, error: 'sheets: path not granted to this view' }
       const name = basename(validatedPath)
       const ext = name.split('.').pop()?.toLowerCase() ?? ''
       if (!ATTACHMENT_EXTS.has(ext)) return { ok: false, error: tm('errUnsupportedExt', { ext }) }
@@ -3952,8 +4398,11 @@ export function registerSheetsIpc(): void {
   // Image attachments read raw bytes → base64; the renderer puts them into the
   // user message's images for multimodal input
   ipcMain.handle(IPC_CHANNELS.filesReadImage, (event, filePath: unknown): AttachmentImageResult => {
-    sessionFor(event)
+    const entry = sessionFor(event)
     const validatedPath = z.string().min(1).max(1024).parse(filePath)
+    const shown = displayedSession(entry)
+    if (!canReadAttachment(event.sender, validatedPath, shown && sessionDocumentPath(shown), uniworkIsBound))
+      return { ok: false, error: 'sheets: path not granted to this view' }
     const name = basename(validatedPath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''
     const mime = ATTACHMENT_IMAGE_MIME[ext]
@@ -3976,6 +4425,7 @@ export function registerSheetsIpc(): void {
     (event, data: unknown, ext: unknown): AttachmentAddResult => {
       sessionFor(event)
       const filePath = savePastedImage(data, ext)
+      if (filePath) rememberUserFiles(event.sender, [filePath])
       return filePath
         ? collectAttachments([filePath])
         : { accepted: [], rejected: [tm('errNotImage')] }
@@ -4526,6 +4976,7 @@ async function writeWorkbookTo(
             }),
       })),
       redactionStates,
+      externalLinkOps: request.externalLinkOps,
     })
     if (session.password) {
       const encryptedBytes = encryptOoxml(await readFile(plainTargetPath), session.password)
@@ -4834,8 +5285,8 @@ async function prepareWorkbookForOpen(
     if (recovery) {
       const choice =
         contents && !contents.isDestroyed()
-          ? await promptRecoveryRestore(contents, unsavedNew.suggestSaveAs, recovery)
-          : await promptRecoveryRestoreNative(parent)
+          ? await promptRecoveryRestore(contents, unsavedNew.suggestSaveAs, recovery, false)
+          : await promptRecoveryRestoreNative(unsavedNew.suggestSaveAs, recovery, parent, false)
       // the copy is what the recovery writer keeps overwriting, so the session
       // streams from the backing file, not from the copy
       if (choice === 'restore') {
@@ -4862,7 +5313,7 @@ async function prepareWorkbookForOpen(
       const choice =
         contents && !contents.isDestroyed()
           ? await promptRecoveryRestore(contents, path, recovery)
-          : await promptRecoveryRestoreNative(parent)
+          : await promptRecoveryRestoreNative(path, recovery, parent)
       if (choice === 'restore') return { openPath: recovery, restoreTarget: path }
       if (choice === 'discard') clearWorkbookRecovery(path)
     }
@@ -4900,6 +5351,10 @@ async function prepareWorkbookForOpen(
       await writeFile(openPath, converted.buffer)
       options?.import?.signal?.throwIfAborted()
     } else {
+      const file = await stat(path)
+      if (!file.isFile()) throw new Error(tm('errNotFile'))
+      if (file.size > MAX_LEGACY_INPUT_BYTES)
+        throw new Error(tm('errTooLarge', { mb: MAX_LEGACY_INPUT_BYTES / (1024 * 1024) }))
       await client.convertWorkbook({ path, targetPath: openPath })
     }
   } catch (error) {
@@ -5083,6 +5538,7 @@ async function applyMainProcessProxy(): Promise<void> {
 
 export function startSheetsStandalone(): void {
   // no shell here: answer the renderer's UniWork AI flag pull with "off" instead of an unregistered channel
+  observeStandaloneUserFiles(app, () => rendererUrl(runtime.rendererUrl, 'sheets'))
   answerUniworkAiFlagOff(ipcMain)
   answerUniworkCloudStatusOff(ipcMain)
   registerRendererScheme()
@@ -5121,6 +5577,27 @@ function resolveSidecarPath(): string {
   if (process.env.XLSX_SIDECAR_PATH) return process.env.XLSX_SIDECAR_PATH
   if (app.isPackaged) return join(process.resourcesPath, 'native', executable)
   return join(app.getAppPath(), 'native', 'xlsx-engine', 'target', 'release', executable)
+}
+
+function resolveClipboardHelperPath(): string | null {
+  if (process.platform !== 'win32') return null
+  const file = 'win-clipboard-helper.exe'
+  if (app.isPackaged) return join(process.resourcesPath, 'native', file)
+  // Both standalone Sheets and the Office shell host this module in development.
+  const appRoot = app.getAppPath()
+  const sheetsRoot = basename(appRoot) === 'shell' ? join(appRoot, '..', 'sheets') : appRoot
+  return join(sheetsRoot, 'native', 'win-clipboard-helper', 'target', 'release', file)
+}
+
+/// Spawns the clipboard helper with the copied range's description. The EMF
+/// it appends is an extra clipboard format beside the text the grid already
+/// wrote, so every failure here — missing helper, busy clipboard, a crash —
+/// degrades to the plain copy instead of surfacing an error.
+async function appendCopyEmfToClipboard(request: unknown): Promise<{ ok: boolean }> {
+  const helper = resolveClipboardHelperPath()
+  if (!helper || !existsSync(helper)) return { ok: false }
+  const payload = JSON.stringify(parseCopyEmfRequest(request))
+  return await runCopyEmfHelper(helper, payload)
 }
 
 async function sha256File(path: string): Promise<string> {

@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const de = {
+  appRefreshQuery: 'Abfrage aktualisieren',
+  appQueryRefreshing: '{name} wird aktualisiert…',
+  appQueryRefreshed: '{name} aktualisiert ({rows} Zeilen)',
+  appQueryRefreshedClipped:
+    '{name} aktualisiert ({rows} Zeilen). Außerhalb des Bereichs: {droppedRows} Zeilen, {droppedColumns} Spalten.',
+  appQueryRefreshFailed: '{name} konnte nicht aktualisiert werden',
+  appQueriesConnections: 'Abfragen und Verbindungen',
+  appQueriesConnectionsTitle: 'Abfragen und Datenverbindungen der Arbeitsmappe anzeigen',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Auswahl vor der KI verbergen',
   redactDialogDesc:
@@ -322,6 +330,9 @@ export const de = {
   appSavedTwoPhase: 'Gespeichert.',
   appSaveSecondFailed:
     'Die Struktur ist gespeichert, aber die zweite Phase (PivotTables/Tabellen/definierte Namen) ist fehlgeschlagen: {reason}',
+  appLargeFilterApplying: 'Filter wird auf die Datei angewendet …',
+  appLargeFilterSelectValues:
+    'Heben Sie die Auswahl auf und wählen Sie die gewünschten Werte. Die Suche umfasst die gesamte Spalte.',
   appReadyInitial: 'Bereit für einen lokalen, deterministischen KI-Befehl.',
   appAiThinking: 'KI denkt nach…',
   appAiDone: 'KI ist fertig',
@@ -358,6 +369,9 @@ export const de = {
     'Diese Arbeitsmappe ist zu groß, um vollständig geladen zu werden; Sortieren und Filtern sind für diese Datei nicht verfügbar.',
   appSortValueModeFormulas:
     'Dieser Bereich enthält Formeln, die in dieser großen Arbeitsmappe nicht live berechnet werden — Sortieren oder Verschieben würde sie als reine Werte speichern. Wählen Sie einen Bereich ohne Formeln.',
+  appDropdownSearch: 'Spalten durchsuchen…',
+  appNumfmtRangeTooLarge:
+    'Dieser Bereich ist zu groß, um die Formatierung in einem Schritt zu speichern. Wählen Sie weniger Zellen aus.',
   appSortRangeTooLarge:
     'Dieser Bereich ist zu groß, um in einem Schritt sortiert oder verschoben zu werden — wählen Sie weniger Zellen aus.',
   appDialogCancel: 'Abbrechen',
@@ -424,6 +438,9 @@ export const de = {
   appTableNameUsed: 'Der Tabellenname „{name}“ wurde in dieser Sitzung bereits verwendet.',
   appTableNameInFile:
     'Der Tabellenname "{name}" wird bereits von einer Tabelle in der Datei verwendet.',
+  appTableOverlapsFile: 'Der Bereich überschneidet sich mit der Tabelle „{name}“ in der Datei.',
+  appTableAlreadyInTable:
+    'Die Auswahl liegt bereits in der Tabelle „{name}“ – ändern Sie den Stil unter Tabellenentwurf.',
   appTableOverlapsSession:
     'Der Bereich überschneidet sich mit der in dieser Sitzung erstellten Tabelle „{name}“.',
   appTablesNeedFile:
@@ -801,7 +818,6 @@ export const de = {
   appLinkPlaceholder: 'https://example.com oder Sheet1!A1',
   appRemoveLink: 'Link entfernen',
   appNotAvailableYet: 'Noch nicht verfügbar',
-  appComingSoon: 'Demnächst verfügbar',
   appGroupChartLayouts: 'Diagrammlayouts',
   appAddChartElement: 'Diagrammelement hinzufügen',
   appAddChartElementTitle: 'Titel, Datenbeschriftungen, Legende',
@@ -1218,6 +1234,20 @@ export const de = {
   appWatchCell: 'Zelle',
   appWatchValue: 'Wert',
   appWatchFormula: 'Formel',
+  appLinksPanel: 'Externe Verknüpfungen',
+  appLinksPanelDetail: 'Verknüpfungen zu anderen Arbeitsmappen anzeigen, aktualisieren und trennen',
+  appLinksUpdate: 'Werte aktualisieren',
+  appLinksNone: 'Diese Arbeitsmappe hat keine Verknüpfungen zu anderen Arbeitsmappen.',
+  appLinksUnsaved: 'Speichern Sie diese Arbeitsmappe, bevor Sie ihre externen Links auflisten.',
+  appLinksSource: 'Quelle',
+  appLinksStatus: 'Status',
+  appLinksSheets: 'Blätter',
+  appLinksLocate: 'Quelldatei anzeigen',
+  appLinksReachable: 'Verfügbar',
+  appLinksBroken: 'Nicht verfügbar',
+  appLinksBreak: 'Link lösen',
+  appLinksBreakConfirm: 'Lösen bestätigen',
+  appLinksChangeSource: 'Quelle ändern',
   appGroupCalculation: 'Berechnung',
   appCalculationOptions: 'Berechnungsoptionen',
   appCalculationOptionsTitle: 'Automatische oder manuelle Neuberechnung',

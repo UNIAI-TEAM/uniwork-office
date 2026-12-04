@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const ms = {
+  dlgQueriesTitle: 'Pertanyaan & Sambungan',
+  dlgQueriesEmpty: 'Buku kerja ini tiada pertanyaan atau sambungan data.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Pertanyaan web',
+  dlgQueriesKindText: 'Import teks/CSV',
+  dlgQueriesKindDatabase: 'Sambungan pangkalan data',
+  dlgQueriesKindOther: 'Sambungan data',
+  dlgQueriesLoaded: '{rows} baris → {target}',
+  dlgQueriesConnectionOnly: 'Sambungan sahaja',
+  dlgQueriesNote:
+    'Penyegaran pertanyaan belum disokong. Ia kekal dalam fail, jadi Excel masih boleh menyegarkannya; baris yang ditunjukkan ialah hasil simpanan terakhir.',
+  dlgQueriesGoHint: 'Klik untuk memilih baris yang dimuatkan',
+  dlgQueriesError: 'Sambungan buku kerja tidak dapat dibaca: {error}',
   dlgAllowEditRangesTitle: 'Benarkan Edit Julat',
   dlgAllowEditRangesHint:
     'Julat ini kekal boleh diedit semasa helaian dilindungi. Ditulis semasa menyimpan. Julat yang sudah ada kata laluan tidak boleh diubah atau dibuang di sini.',
@@ -422,6 +435,10 @@ export const ms = {
   dlgFnArgsPickRange: 'Pilih julat dalam helaian',
   dlgFnArgsExpand: 'Kembangkan dialog',
   dlgFnArgsPickHint: 'Klik sel atau seret julat dalam helaian untuk mengisi argumen aktif.',
+  dlgFnArgsLinked: 'Buku kerja terpaut',
+  dlgFnArgsPick: 'Pilih julat',
+  dlgFnArgsPicking: 'Klik julat dalam buku kerja itu…',
+  dlgFnArgsInsert: 'Sisip',
   dlgFnCatAll: 'Semua',
   dlgFnCatMath: 'Matematik',
   dlgFnCatStatistical: 'Statistik',

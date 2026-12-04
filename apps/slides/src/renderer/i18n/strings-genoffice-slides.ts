@@ -19,6 +19,7 @@ import { ms } from './genoffice-slides/ms'
 import { he } from './genoffice-slides/he'
 import { hi } from './genoffice-slides/hi'
 import { vi } from './genoffice-slides/vi'
+import { hu } from './genoffice-slides/hu'
 import { zhTW } from './genoffice-slides/zh-TW'
 
 /**
@@ -49,5 +50,6 @@ export const genofficeSlidesStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })

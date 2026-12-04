@@ -158,6 +158,7 @@ export const ru = {
     'Получено {blocks} блоков, после чего написание прервалось. Оставить эту часть или отменить?',
   aiPartialAdopt: 'Оставить',
   aiPartialDiscard: 'Отменить',
+  aiSumProtectedBlocked: 'Не применено: документ защищён за пределами редактируемых областей',
   aiSumInsertedBlocks: 'Вставлено блоков: {count}',
   aiSumCreateDocument: 'Создание нового документа',
   aiSumCreatedDocument: 'Создан {name}',
@@ -223,6 +224,9 @@ export const ru = {
   aiMindMapReset: 'Сбросить вид',
   aiMindMapExpand: 'Развернуть ветку',
   aiMindMapCollapse: 'Свернуть ветку',
+  aiMindMapToggleLayout: 'Сменить макет',
+  aiMindMapLayoutTopDown: 'Переключиться на макет сверху вниз',
+  aiMindMapLayoutLeftRight: 'Переключиться на макет слева направо',
   aiMindMapExportSvg: 'Экспорт SVG',
   aiMindMapInsert: 'Вставить в документ',
 } satisfies Record<keyof typeof zh, string>

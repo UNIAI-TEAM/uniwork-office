@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const ms = {
+  appRefreshQuery: 'Muat semula pertanyaan',
+  appQueryRefreshing: 'Memuat semula {name}…',
+  appQueryRefreshed: '{name} disegarkan semula ({rows} baris)',
+  appQueryRefreshedClipped:
+    '{name} disegarkan semula ({rows} baris). Di luar julat: {droppedRows} baris dan {droppedColumns} lajur.',
+  appQueryRefreshFailed: 'Gagal memuat semula {name}',
+  appQueriesConnections: 'Pertanyaan & Sambungan',
+  appQueriesConnectionsTitle: 'Senaraikan pertanyaan dan sambungan data buku kerja',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Sembunyikan pilihan daripada AI',
   redactDialogDesc:
@@ -304,6 +312,9 @@ export const ms = {
   appSavedTwoPhase: 'Disimpan.',
   appSaveSecondFailed:
     'Struktur telah disimpan, tetapi fasa kedua (Jadual Pangsi/jadual/nama tertakrif) gagal: {reason}',
+  appLargeFilterApplying: 'Menggunakan penapis pada fail…',
+  appLargeFilterSelectValues:
+    'Kosongkan semua pilihan, kemudian tandakan nilai yang ingin dikekalkan. Carian meliputi seluruh lajur.',
   appReadyInitial: 'Sedia untuk perintah AI setempat yang berketentuan.',
   appAiThinking: 'AI sedang berfikir…',
   appAiDone: 'AI selesai',
@@ -336,6 +347,9 @@ export const ms = {
     'Buku kerja ini terlalu besar untuk dimuatkan sepenuhnya ke ingatan; pengisihan dan penapisan tidak tersedia untuk fail ini.',
   appSortValueModeFormulas:
     'Julat ini mengandungi formula yang tidak dikira secara langsung dalam buku kerja besar ini — mengisih atau mengalihkannya akan menyimpannya sebagai nilai biasa. Pilih julat tanpa formula.',
+  appDropdownSearch: 'Cari lajur…',
+  appNumfmtRangeTooLarge:
+    'Julat ini terlalu besar untuk menyimpan pemformatan sekali gus. Pilih lebih sedikit sel.',
   appSortRangeTooLarge:
     'Julat ini terlalu besar untuk diisih atau dialihkan sekali gus — pilih lebih sedikit sel.',
   appDialogCancel: 'Batal',
@@ -391,6 +405,9 @@ export const ms = {
   appTableTooWide: 'Jadual boleh merangkumi paling banyak 1,000 lajur.',
   appTableNameUsed: 'Nama jadual "{name}" telah digunakan dalam sesi ini.',
   appTableNameInFile: 'Nama jadual "{name}" sudah digunakan oleh jadual dalam fail.',
+  appTableOverlapsFile: 'Julat bertindih dengan jadual "{name}" dalam fail.',
+  appTableAlreadyInTable:
+    'Pilihan sudah berada dalam jadual "{name}" — tukar gaya daripada Reka Bentuk Jadual.',
   appTableOverlapsSession: 'Julat bertindih dengan jadual "{name}" yang dicipta dalam sesi ini.',
   appTablesNeedFile: 'Buka fail XLSX dahulu — jadual ditulis ke dalam fail.',
   appTableSelectRange: 'Pilih julat data dahulu — pengepala pada baris pertamanya.',
@@ -745,7 +762,6 @@ export const ms = {
   appLinkPlaceholder: 'https://example.com atau Sheet1!A1',
   appRemoveLink: 'Alih Keluar Pautan',
   appNotAvailableYet: 'Belum tersedia',
-  appComingSoon: 'Akan datang',
   appGroupChartLayouts: 'Bentangan carta',
   appAddChartElement: 'Tambah Elemen Carta',
   appAddChartElementTitle: 'Tajuk, label data, petunjuk',
@@ -1162,6 +1178,20 @@ export const ms = {
   appWatchCell: 'Sel',
   appWatchValue: 'Nilai',
   appWatchFormula: 'Formula',
+  appLinksPanel: 'Pautan luaran',
+  appLinksPanelDetail: 'Senaraikan, kemas kini dan putuskan pautan ke buku kerja lain',
+  appLinksUpdate: 'Kemas kini nilai',
+  appLinksNone: 'Buku kerja ini tiada pautan ke buku kerja lain.',
+  appLinksUnsaved: 'Simpan buku kerja ini sebelum menyenaraikan pautan luarnya.',
+  appLinksSource: 'Sumber',
+  appLinksStatus: 'Status',
+  appLinksSheets: 'Helaian',
+  appLinksLocate: 'Buka lokasi fail sumber',
+  appLinksReachable: 'Tersedia',
+  appLinksBroken: 'Tiada',
+  appLinksBreak: 'Putuskan Pautan',
+  appLinksBreakConfirm: 'Sahkan pemutusan',
+  appLinksChangeSource: 'Tukar Sumber',
   appGroupCalculation: 'Pengiraan',
   appCalculationOptions: 'Opsyen Pengiraan',
   appCalculationOptionsTitle: 'Pengiraan semula automatik atau manual',

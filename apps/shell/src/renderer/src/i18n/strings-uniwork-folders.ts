@@ -20,6 +20,7 @@ import { he } from './uniwork-folders/he'
 import { hi } from './uniwork-folders/hi'
 import { zhTW } from './uniwork-folders/zh-TW'
 import { vi } from './uniwork-folders/vi'
+import { hu } from './uniwork-folders/hu'
 
 /** FD-11 UniWork folder tree (sharded per locale; zh defines the key set) */
 export const uniworkFolderStrings = defineStrings({
@@ -44,4 +45,5 @@ export const uniworkFolderStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

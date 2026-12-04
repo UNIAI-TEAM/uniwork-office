@@ -295,7 +295,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
   })
 
   it('renders the board sub-nav in sidebarHost (omitting Gắn sao; UNI-1961: Lưu trữ shown), toolbar controls, Tạo nhanh pills + My Folder link, 3-col folder grid, and 5-column Tài liệu table with zero Đồng bộ / Kích thước columns', async () => {
-    const onWorkspaceChange = vi.fn()
     const onOpenDocument = vi.fn()
 
     await act(async () => {
@@ -306,7 +305,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange,
             onOpenDocument,
             sidebarHost: sidebarSlot,
           }),
@@ -339,11 +337,10 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       'Thùng rác',
     ])
 
-    // 2. Top toolbar: h1 title, workspace switcher, search input, Tải lên, Tạo mới
+    // 2. Top toolbar: h1 title, search input, Tải lên, Tạo mới
     const h1 = host.querySelector<HTMLHeadingElement>('h1.dh-title')
     expect(h1?.textContent).toBe('Tài liệu của workspace')
-    const wsSelect = host.querySelector<HTMLSelectElement>('select.home-uw-ws.dh-ws-select')
-    expect(wsSelect).not.toBeNull()
+    expect(host.querySelector('select.home-uw-ws')).toBeNull()
     expect(host.querySelector<HTMLInputElement>('input.uwf-own-search')?.placeholder).toBe(
       'Tìm thư mục và tài liệu',
     )
@@ -424,7 +421,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
         ),
@@ -626,7 +622,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
         ),
@@ -688,7 +683,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
         ),
@@ -790,7 +784,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
         ),
@@ -838,7 +831,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
         ),
@@ -924,7 +916,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-2',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
         ),
@@ -974,7 +965,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
         ),
@@ -1371,7 +1361,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
@@ -1530,7 +1519,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
             createElement(DocumentsHome, {
               workspaceId: 'ws-1',
               workspaces,
-              onWorkspaceChange: vi.fn(),
               onOpenDocument: vi.fn(),
               sidebarHost: sidebarSlot,
             }),
@@ -1591,7 +1579,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialFolderId: 'f-legal',
@@ -1657,7 +1644,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
@@ -1730,7 +1716,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
           }),
@@ -1808,7 +1793,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
@@ -1915,7 +1899,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
           }),
@@ -2013,7 +1996,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
           }),
@@ -2083,7 +2065,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
           }),
@@ -2156,7 +2137,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
           }),
@@ -2227,7 +2207,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
@@ -2366,7 +2345,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
             createElement(DocumentsHome, {
               workspaceId: 'ws-1',
               workspaces,
-              onWorkspaceChange: vi.fn(),
               onOpenDocument: vi.fn(),
               sidebarHost: sidebarSlot,
             }),
@@ -2428,7 +2406,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
           }),
@@ -2460,10 +2437,9 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
 
   it('keeps the workspace select outside the title group so the h1 never shrinks to an ellipsis (VDH-2)', async () => {
     await mountHome()
-    expect(host.querySelector('.dh-title-group .dh-ws-select')).toBeNull()
     expect(host.querySelector('.dh-title-group > h1.dh-title')).not.toBeNull()
-    // the select is still in the toolbar, next to the title group
-    expect(host.querySelector('.dh-toolbar .dh-ws-select')).not.toBeNull()
+    // Only the sidebar owns the workspace switcher.
+    expect(host.querySelector('.dh-toolbar .home-uw-ws')).toBeNull()
     const css = docsHomeCss()
     expect(cssBlock(css, '.dh-title-group')).toMatch(/flex:\s*none|flex-shrink:\s*0/)
   })
@@ -2991,7 +2967,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
             createElement(DocumentsHome, {
               workspaceId,
               workspaces,
-              onWorkspaceChange: vi.fn(),
               onOpenDocument: vi.fn(),
               sidebarHost: sidebarSlot,
             }),
@@ -3407,7 +3382,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
               createElement(DocumentsHome, {
                 workspaceId,
                 workspaces,
-                onWorkspaceChange: vi.fn(),
                 onOpenDocument: vi.fn(),
                 sidebarHost: sidebarSlot,
               }),
@@ -4368,7 +4342,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
               createElement(DocumentsHome, {
                 workspaceId: 'ws-1',
                 workspaces,
-                onWorkspaceChange: vi.fn(),
                 onOpenDocument: vi.fn(),
                 sidebarHost: sidebarSlot,
                 initialSubView: 'google-drive',
@@ -4399,7 +4372,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
                 createElement(DocumentsHome, {
                   workspaceId: 'ws-1',
                   workspaces,
-                  onWorkspaceChange: vi.fn(),
                   onOpenDocument: vi.fn(),
                   sidebarHost: sidebarSlot,
                   ...(initialDriveView

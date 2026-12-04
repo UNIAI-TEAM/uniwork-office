@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const ja = {
+  dlgQueriesTitle: 'クエリと接続',
+  dlgQueriesEmpty: 'このブックにはクエリもデータ接続もありません。',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Web クエリ',
+  dlgQueriesKindText: 'テキスト/CSV インポート',
+  dlgQueriesKindDatabase: 'データベース接続',
+  dlgQueriesKindOther: 'データ接続',
+  dlgQueriesLoaded: '{rows} 行 → {target}',
+  dlgQueriesConnectionOnly: '接続専用',
+  dlgQueriesNote:
+    'クエリの更新にはまだ対応していません。クエリはファイルに保持されるため Excel で更新できます。表示される行は最後に保存された結果です。',
+  dlgQueriesGoHint: 'クリックすると読み込まれた行を選択します',
+  dlgQueriesError: 'ブックの接続を読み取れませんでした: {error}',
   dlgAllowEditRangesTitle: '範囲の編集の許可',
   dlgAllowEditRangesHint:
     'シート保護中もこれらの範囲は編集できます。保存時に書き込まれます。パスワードが設定済みの範囲はここでは変更・削除できません。',
@@ -417,6 +430,10 @@ export const ja = {
   dlgFnNoMatch: '一致する関数がありません。',
   dlgFnCatRecent: '最近使用した関数',
   dlgFnArgsTitle: '関数の引数',
+  dlgFnArgsLinked: 'リンクされたブック',
+  dlgFnArgsPick: '範囲を選択',
+  dlgFnArgsPicking: 'そのブックで範囲をクリック…',
+  dlgFnArgsInsert: '挿入',
   dlgFnArgsResult: '数式の結果 =',
   dlgFnArgsPickRange: 'シートで範囲を選択',
   dlgFnArgsExpand: 'ダイアログを展開',

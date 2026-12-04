@@ -20,6 +20,33 @@ const OFFICE_RELATIONSHIPS_NAMESPACE =
 /// (legal in XML) from ending the match early.
 const ROOT_START_TAG = /<(?![?!])(?:[^>"']|"[^"]*"|'[^']*')*?\/?>/
 
+const utf8 = new TextDecoder('utf-8', { fatal: true })
+const declaredEncoding = /^(<\?xml\s+[^?]*?\sencoding\s*=\s*["'])([A-Za-z][\w.-]*)(["'])/
+
+/** The planner writes changed strings as UTF-8. Keep their declaration in sync;
+ * entries the planner does not replace retain their original bytes. */
+export function decodeOoxmlPart(bytes: Uint8Array): string {
+  let encoding = 'utf-8'
+  const [a, b] = bytes
+  if ((a === 0xff && b === 0xfe) || (a === 0x3c && b === 0)) encoding = 'utf-16le'
+  else if ((a === 0xfe && b === 0xff) || (a === 0 && b === 0x3c)) encoding = 'utf-16be'
+  else if (a === 0x3c && b === 0x3f) {
+    const end = bytes.indexOf(0x3e)
+    if (end >= 0) {
+      // XML declaration bytes are ASCII in every supported single-byte encoding.
+      const declaration = new TextDecoder().decode(bytes.subarray(0, end))
+      encoding = declaredEncoding.exec(declaration)?.[2]?.toLowerCase() ?? encoding
+    }
+  }
+  const decoder = encoding === 'utf-8' ? utf8 : new TextDecoder(encoding, { fatal: true })
+  // Node 22's one-shot windows-1252 path reads 0x80 as U+0080 instead of €.
+  const xml =
+    decoder.encoding === 'windows-1252'
+      ? decoder.decode(bytes, { stream: true }) + decoder.decode()
+      : decoder.decode(bytes)
+  return normalizeOoxmlPartPrefix(xml.replace(declaredEncoding, '$1UTF-8$3'))
+}
+
 /// Elements the pipeline appends carry r:-prefixed attributes; some
 /// producers bind r on individual elements only, so the host root gets the
 /// conventional binding before such an element is inserted.

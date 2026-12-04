@@ -1,5 +1,6 @@
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { Command, EditorState, Transaction } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables'
 
 export const MIN_TABLE_COLUMN_PX = 40
@@ -112,13 +113,13 @@ function tableGridWidths(
   return widths
 }
 
-function writeGridWidths(
+function writeCellWidths(
   state: { doc: PmNode },
   tr: Transaction,
   target: GridTarget,
   widths: number[],
 ): Transaction {
-  const { map, table, tableStart } = target
+  const { map, tableStart } = target
   const seen = new Set<number>()
   for (let row = 0; row < map.height; row++) {
     for (let col = 0; col < map.width; col++) {
@@ -135,6 +136,17 @@ function writeGridWidths(
       })
     }
   }
+  return tr
+}
+
+function writeGridWidths(
+  state: { doc: PmNode },
+  tr: Transaction,
+  target: GridTarget,
+  widths: number[],
+): Transaction {
+  const { table, tableStart } = target
+  tr = writeCellWidths(state, tr, target, widths)
   const total = widths.reduce((sum, width) => sum + width, 0)
   // Word turns an AutoFit table into a fixed grid the moment a border is
   // dragged; leaving 'window' would keep rendering it at the full content width
@@ -261,4 +273,34 @@ export function setTableGridAtCell(cellPos: number, widths: number[]): Command {
     dispatch?.(writeGridWidths(state, state.tr, target, rounded))
     return true
   }
+}
+
+/**
+ * After AutoFit Contents: keep the columns the browser just sized to their
+ * content as the cells' own widths. Word saves its fitted widths as w:tcW the
+ * same way; without them the save wrote the old equal grid, and the reopened
+ * (or autosaved) table spread back over the whole column, past its margin.
+ */
+export function pinRenderedColumnWidths(view: EditorView): boolean {
+  const target = targetFromSelection(view.state)
+  if (!target) return false
+  const { map, tableStart, table } = target
+  if (table.attrs.tblAutoFit !== 'contents') return false
+  const widths: number[] = []
+  for (let col = 0; col < map.width; col++) {
+    let width = 0
+    // a single-column cell gives the column's width; offsetWidth ignores CSS zoom
+    for (let row = 0; row < map.height && !width; row++) {
+      const cellPos = map.map[row * map.width + col]
+      const rect = map.findCell(cellPos)
+      if (rect.right - rect.left !== 1) continue
+      const cell = view.nodeDOM(tableStart + cellPos)
+      if (cell instanceof HTMLElement) width = cell.offsetWidth
+    }
+    if (!(width > 0)) return false
+    widths.push(width)
+  }
+  const tr = writeCellWidths(view.state, view.state.tr, target, widths)
+  view.dispatch(tr)
+  return true
 }

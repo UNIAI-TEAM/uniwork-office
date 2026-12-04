@@ -16,6 +16,7 @@ describe('sheet protection command mapping', () => {
     expect(commandGuardKind('sheet.operation.set-cell-edit-visible')).toBe('edit')
     expect(commandGuardKind('sheet.command.paste')).toBe('edit')
     expect(commandGuardKind('sheet.command.set-range-bold')).toBe('formatCells')
+    expect(commandGuardKind('sheet.command.numfmt.set.numfmt')).toBe('formatCells')
     expect(commandGuardKind('sheet.command.set-worksheet-col-width')).toBe('formatColumns')
     expect(commandGuardKind('sheet.command.set-row-height')).toBe('formatRows')
     expect(commandGuardKind('sheet.command.insert-col-before')).toBe('insertColumns')

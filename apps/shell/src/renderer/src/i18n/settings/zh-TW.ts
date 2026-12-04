@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  setTabSleep: '休眠閒置的標籤頁',
+  setTabSleepDesc:
+    '開啟的標籤頁多到一定數量後，長時間未查看的會釋放記憶體；回到它時會重新開啟檔案。有未儲存變更或已釘選的標籤頁不會休眠。',
+  tabSleeping: '已休眠',
+  setGeneralSub: '語言、主題、文件和啟動偏好設定。',
+  setAboutSub: '版本、更新和應用程式資訊。',
+  setMeasureUnits: '度量單位',
+  setUnitAuto: '自動（依地區）',
+  setUnitIn: '英吋',
+  setUnitCm: '公分',
+  setUnitMm: '公釐',
+  setUnitPt: '點',
+  setUnitPi: 'Pica',
+  setExcludedFolders: '排除的資料夾',
+  setExcludedFoldersDesc: '這些資料夾下的檔案不會進入最近清單、搜尋與工作階段還原。',
+  setExcludedFoldersAdd: '新增資料夾…',
+  setExcludedFoldersEmpty: '尚未排除任何資料夾',
   setClose: '關閉',
   setRetry: '再試一次',
   setGrpAppearance: '外觀',
@@ -78,4 +95,6 @@ export const zhTW = {
     '聊天內容與記錄會保留在瀏覽器或已安裝的應用程式中；AI 用量會計入你的 UniWork 方案。',
   uaiStandalone2:
     '聊天不需要 UniWork Office。只有當聊天指令需要在這台電腦上開啟工作台分頁時，才需要 Office。',
+  setLegacyImportPrompt: '開啟舊格式前先提示',
+  setLegacyImportPromptDesc: '轉換本機舊格式檔案前先詢問。重新開啟會清除各格式的略過確認選項。',
 } satisfies Record<keyof typeof zh, string>

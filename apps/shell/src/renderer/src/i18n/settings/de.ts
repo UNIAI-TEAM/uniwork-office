@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const de = {
+  setTabSleep: 'Inaktive Tabs schlafen legen',
+  setTabSleepDesc:
+    'Sind viele Tabs offen, geben länger nicht angesehene ihren Speicher frei und öffnen ihre Datei bei der Rückkehr neu. Tabs mit ungespeicherten Änderungen oder angeheftete Tabs schlafen nie.',
+  tabSleeping: 'Schläft',
+  setGeneralSub: 'Sprache, Design, Dokumente und Starteinstellungen.',
+  setAboutSub: 'Version, Updates und App-Informationen.',
+  setMeasureUnits: 'Maßeinheit',
+  setUnitAuto: 'Automatisch (nach Region)',
+  setUnitIn: 'Zoll',
+  setUnitCm: 'Zentimeter',
+  setUnitMm: 'Millimeter',
+  setUnitPt: 'Punkt',
+  setUnitPi: 'Pica',
+  setExcludedFolders: 'Ausgeschlossene Ordner',
+  setExcludedFoldersDesc:
+    'Dateien in diesen Ordnern bleiben außerhalb von „Zuletzt verwendet“, der Suche und der Sitzungswiederherstellung.',
+  setExcludedFoldersAdd: 'Ordner hinzufügen…',
+  setExcludedFoldersEmpty: 'Keine Ordner ausgeschlossen',
   setClose: 'Schließen',
   setRetry: 'Erneut versuchen',
   setGrpAppearance: 'Darstellung',
@@ -86,4 +104,7 @@ export const de = {
     'Chats und Verlauf bleiben im Browser oder in der installierten App; die KI-Nutzung wird auf Ihren UniWork-Tarif angerechnet.',
   uaiStandalone2:
     'Zum Chatten benÃ¶tigen Sie UniWork Office nicht. Office ist nur nötig, wenn ein Chat-Befehl einen Arbeitsplatz-Tab auf diesem Computer öffnen soll.',
+  setLegacyImportPrompt: 'Vor dem Konvertieren alter Dateien nachfragen',
+  setLegacyImportPromptDesc:
+    'Vor dem Konvertieren lokaler Dateien in alten Formaten nachfragen. Erneutes Einschalten setzt die Auswahl zum Überspringen der Bestätigung zurück.',
 } satisfies Record<keyof typeof zh, string>

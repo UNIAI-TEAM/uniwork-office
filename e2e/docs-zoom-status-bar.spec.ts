@@ -5,9 +5,63 @@
  * toggles from the status bar.
  */
 import { test, expect } from '@playwright/test'
+import type { Editor } from '@tiptap/core'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 const POLL = { timeout: 15_000, intervals: [250, 500, 1000] }
+
+test('writing focus and the bundled font change only the view; Escape restores Web Layout', async () => {
+  const launched = await launchShell({ onboardingSeen: true })
+  try {
+    await launched.page.locator('.quick-card').first().click()
+    const page = await waitForPageWithUrl(launched.app, '://docs/')
+    const body = page.locator('.doc-page[contenteditable="true"]').first()
+    await body.click()
+    await page.keyboard.type('First thought. Second thought.')
+    const content = () =>
+      page.evaluate(() =>
+        (window as unknown as { __aidocs: { editor: Editor } }).__aidocs.editor.getJSON(),
+      )
+    const before = await content()
+    const views = page.locator('.status-view-btn')
+    await views.nth(1).click()
+    await expect(page.locator('.doc-zoom')).toHaveClass(/view-web/)
+    await views.nth(3).click()
+    const bar = page.locator('.story-bar')
+    await expect(bar).toBeVisible()
+    await expect(page.locator('.ribbon').first()).toBeHidden()
+    await bar.getByRole('button', { name: 'Focus', exact: true }).click()
+    await expect(body.locator('.story-dim').first()).toBeVisible()
+    const picker = bar.getByRole('button', { name: 'Writing font' })
+    await picker.click()
+    await page.keyboard.press('Escape')
+    await expect(picker).toHaveAttribute('aria-expanded', 'false')
+    await picker.click()
+    await page.getByRole('menuitem', { name: /IBM Plex Mono/ }).click()
+    await expect(bar.getByRole('button', { name: 'Aa IBM Plex Mono' })).toBeVisible()
+    await expect
+      .poll(() =>
+        body
+          .locator('p')
+          .first()
+          .evaluate((el) => getComputedStyle(el).fontFamily),
+      )
+      .toMatch(/^["']?IBM Plex Mono/)
+    expect(
+      await page.evaluate(async () =>
+        (await document.fonts.load('16px "IBM Plex Mono"')).some(
+          (face) => face.status === 'loaded',
+        ),
+      ),
+    ).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(bar).toHaveCount(0)
+    await expect(page.locator('.doc-zoom')).toHaveClass(/view-web/)
+    expect(await content()).toEqual(before)
+  } finally {
+    await closeAndSaveVideo(launched)
+  }
+})
 
 test('zoom 10–500, zoom dialog, page counter, view buttons and track changes', async () => {
   test.setTimeout(120_000)

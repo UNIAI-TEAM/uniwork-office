@@ -52,7 +52,7 @@ import { readActiveWorkspaceId, writeActiveWorkspaceId } from './active-workspac
 import { useOfflineToggle } from './OfflineToggle'
 import { BROWSER_HIDDEN_HINT_ID } from './uniwork-folders/BrowserContents'
 import { UniworkBrowser } from './uniwork-folders/UniworkBrowser'
-import { openPageOnWeb } from './uniwork-page-web'
+import { openNativePage } from './uniwork-page-web'
 import type { PathPart } from './uniwork-folders/uniwork-folders-model'
 import {
   archiveDocument,
@@ -342,7 +342,7 @@ export function UniworkOpenDialog({
 
   /** open a document by its id (a listed row, or the one just created / uploaded) */
   const openById = (doc: { id: string; title: string; workspaceId?: string; kind?: string }) => {
-    // UNI-1953: a UniNote has no file to open; it opens on the web (never to a picker's caller)
+    // A page opens in the native note window; a file picker never receives a page.
     if (doc.kind === 'page') {
       const workspaceId =
         doc.workspaceId ??
@@ -351,7 +351,7 @@ export function UniworkOpenDialog({
         setToast(t('uwDocActionFailed'))
         return
       }
-      void openPageOnWeb(stateRef.current.workspaces.items, workspaceId, doc.id).then((opened) => {
+      void openNativePage(workspaceId, doc.id).then((opened) => {
         if (!opened && mounted.current) setToast(t('uwDocActionFailed'))
       })
       return

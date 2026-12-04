@@ -19,6 +19,7 @@ import { ms } from './cert-sign/ms'
 import { he } from './cert-sign/he'
 import { hi } from './cert-sign/hi'
 import { vi } from './cert-sign/vi'
+import { hu } from './cert-sign/hu'
 import { zhTW } from './cert-sign/zh-TW'
 
 /**
@@ -49,5 +50,6 @@ export const certSignStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })

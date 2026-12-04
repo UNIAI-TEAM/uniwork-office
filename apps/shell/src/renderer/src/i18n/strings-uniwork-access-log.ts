@@ -20,6 +20,7 @@ import { he } from './uniwork-access-log/he'
 import { hi } from './uniwork-access-log/hi'
 import { zhTW } from './uniwork-access-log/zh-TW'
 import { vi } from './uniwork-access-log/vi'
+import { hu } from './uniwork-access-log/hu'
 
 /** Access log sheet copy (vi/en are the web's own strings); sharded per locale, zh defines the key set */
 export const uniworkAccessLogStrings = defineStrings({
@@ -44,4 +45,5 @@ export const uniworkAccessLogStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

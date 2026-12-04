@@ -18,9 +18,8 @@ import type {
   SheetStructuralOps,
 } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-gateway'
 import { planCellEditsToXlsx } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-gateway'
-import { assertManifestPreserved } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-package-io'
-import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-package-io'
-import { normalizeOoxmlPartPrefix } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
+import { assertManifestPreserved, manifestsEqual, type ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
+import { decodeOoxmlPart } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
 import type { SheetEditPlan } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-sheets'
 import { MAX_PATCH_ENTRY_BYTES } from '../../../../packages/xlsx-gateway/src/shared/edit-schemas'
 import type { WorkbookSaveRequest } from '../../../../apps/sheets/src/shared/desktop-api'
@@ -61,6 +60,7 @@ export interface ResolvedSave {
       cellImageAdditions: PlanArgs[27]
       redactionStates: PlanArgs[28]
       slicerState: PlanArgs[29]
+      externalLinkOps: PlanArgs[30]
     },
     never
   >
@@ -339,6 +339,7 @@ export function resolveSaveRequest(
       tabColorStates,
       redactionStates,
       slicerState,
+      externalLinkOps: request.externalLinkOps ?? null,
     },
   }
 }
@@ -373,7 +374,7 @@ export function bytesEntrySource(
     canPatch: async (path) => (byName.get(path)?.uncompressedSize ?? 0) <= MAX_PATCH_ENTRY_BYTES,
     containsText: async (path, needle) => {
       const file = (await load()).file(path)
-      return file ? (await file.async('text')).includes(needle) : false
+      return file ? decodeOoxmlPart(await file.async('uint8array')).includes(needle) : false
     },
     releaseText: (path) => {
       cache.delete(path)
@@ -384,19 +385,11 @@ export function bytesEntrySource(
       if (!byName.has(path)) throw new Error(`Workbook is missing ${path}.`)
       const file = (await load()).file(path)
       if (!file) throw new Error(`Workbook is missing ${path}.`)
-      const text = normalizeOoxmlPartPrefix(await file.async('text'))
+      const text = decodeOoxmlPart(await file.async('uint8array'))
       cache.set(path, text)
       return text
     },
   }
-}
-
-function manifestsEqual(left: readonly ArchiveEntry[], right: readonly ArchiveEntry[]): boolean {
-  if (left.length !== right.length) return false
-  const key = (e: ArchiveEntry) =>
-    `${e.name}\u0000${e.crc32}\u0000${e.compressedSize}\u0000${e.uncompressedSize}`
-  const keys = new Set(left.map(key))
-  return right.every((entry) => keys.has(key(entry)))
 }
 
 const textEncoder = new TextEncoder()
@@ -489,6 +482,7 @@ export async function saveWorkbookBytes(input: {
     a.cellImageAdditions,
     a.redactionStates,
     a.slicerState,
+    a.externalLinkOps,
   )
   const plan = input.cachedValues
     ? await rewriteCachedValues(planned, source, input.cachedValues)

@@ -11,14 +11,31 @@ const MENU_EDGE = 8
  * and flips upward when the room below is smaller than it is (and larger above).
  */
 export function placeMenu(button: HTMLElement, menu: HTMLElement) {
-  const anchor = button.getBoundingClientRect()
-  const { width, height } = menu.getBoundingClientRect()
-  const below = window.innerHeight - anchor.bottom - MENU_GAP - MENU_EDGE
-  const above = anchor.top - MENU_GAP - MENU_EDGE
+  placeMenuAt(buttonMenuAnchor(button), menu)
+}
+
+export function buttonMenuAnchor(button: HTMLElement) {
+  const rect = button.getBoundingClientRect()
+  return {
+    x: rect.right,
+    y: rect.bottom + MENU_GAP,
+    above: rect.top - MENU_GAP,
+    align: 'end' as const,
+  }
+}
+
+export type MenuAnchor = { x: number; y: number; above: number; align: 'start' | 'end' }
+
+export function placeMenuAt(anchor: MenuAnchor, menu: HTMLElement) {
+  const { clientWidth, clientHeight } = document.documentElement
+  const width = menu.offsetWidth
+  const height = menu.offsetHeight
+  const below = clientHeight - anchor.y - MENU_EDGE
+  const above = anchor.above - MENU_EDGE
   const up = height > below && above > below
-  const top = up ? anchor.top - MENU_GAP - height : anchor.bottom + MENU_GAP
-  const left = Math.max(MENU_EDGE, anchor.right - width)
-  menu.style.top = `${Math.max(MENU_EDGE, top)}px`
-  menu.style.left = `${left}px`
+  const top = up ? anchor.above - height : anchor.y
+  const left = anchor.align === 'end' ? anchor.x - width : anchor.x
+  menu.style.top = `${Math.max(MENU_EDGE, Math.min(top, clientHeight - height - MENU_EDGE))}px`
+  menu.style.left = `${Math.max(MENU_EDGE, Math.min(left, clientWidth - width - MENU_EDGE))}px`
   menu.dataset.placement = up ? 'up' : 'down'
 }

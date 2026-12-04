@@ -1,3 +1,10 @@
+import {
+  noteColumnWidth,
+  noteColumnsClass,
+  noteColumnsStyle,
+  type NoteColumns,
+} from '../note-columns'
+import type { CSSProperties } from 'react'
 import type { NoteInfo } from '@genoffice/docx-engine'
 import { noteMarkText } from '../note-format'
 import { useI18n } from '../i18n/locale'
@@ -45,12 +52,17 @@ function NoteRow({
 export function PageFootnotes({
   notes,
   skipIds,
+  layoutOf,
   numberOf,
   onEdit,
   onDelete,
 }: {
   notes: NoteInfo[]
   skipIds: ReadonlySet<string>
+  layoutOf?: (
+    note: NoteInfo,
+    index: number,
+  ) => { height: number; lineHeightPx: number; cols: NoteColumns | null; width: number } | null
   /** display number of a note (document reference order); default = list position */
   numberOf?: (note: NoteInfo, index: number) => number
   onEdit: (id: string) => void
@@ -59,19 +71,37 @@ export function PageFootnotes({
   const { t } = useI18n()
   const shown = notes.filter((n) => !skipIds.has(n.id))
   if (shown.length === 0) return null
+  const layout = layoutOf?.(shown[0], notes.indexOf(shown[0]))
+  const cols = layout?.cols
+  const items = shown.map((n) => layoutOf?.(n, notes.indexOf(n)) ?? { height: 0 })
   return (
-    <div className="page-notes">
-      {shown.map((n) => (
-        <NoteRow
-          key={`f${n.id}`}
-          marker={noteMarkText('footnote', numberOf?.(n, notes.indexOf(n)) ?? notes.indexOf(n) + 1)}
-          note={n}
-          editTip={t('appEditFootnote')}
-          deleteTip={t('appDeleteFootnote')}
-          onEdit={onEdit}
-          onDelete={onDelete}
-        />
-      ))}
+    <div
+      className="page-notes"
+      style={
+        cols && layout
+          ? ({ '--note-col-w': `${noteColumnWidth(layout.width, cols)}px` } as CSSProperties)
+          : undefined
+      }
+    >
+      <div
+        className={cols ? noteColumnsClass(cols) : undefined}
+        style={cols ? noteColumnsStyle(items, cols) : undefined}
+      >
+        {shown.map((n) => (
+          <NoteRow
+            key={`f${n.id}`}
+            marker={noteMarkText(
+              'footnote',
+              numberOf?.(n, notes.indexOf(n)) ?? notes.indexOf(n) + 1,
+            )}
+            note={n}
+            editTip={t('appEditFootnote')}
+            deleteTip={t('appDeleteFootnote')}
+            onEdit={onEdit}
+            onDelete={onDelete}
+          />
+        ))}
+      </div>
     </div>
   )
 }

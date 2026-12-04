@@ -235,9 +235,9 @@ describe('AiSkillChips', () => {
 })
 
 describe('AI_SKILLS_LABELS', () => {
-  it('covers all 21 UI locales with non-empty labels and no tr locale', () => {
+  it('covers all 22 UI locales with non-empty labels and no tr locale', () => {
     const langs = Object.keys(AI_SKILLS_LABELS)
-    expect(langs).toHaveLength(21)
+    expect(langs).toHaveLength(22)
     expect(langs).not.toContain('tr')
     for (const [lang, labels] of Object.entries(AI_SKILLS_LABELS)) {
       for (const [key, value] of Object.entries(labels)) {

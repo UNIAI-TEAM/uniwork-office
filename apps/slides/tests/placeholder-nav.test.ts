@@ -86,6 +86,7 @@ function makeCtx(editing: EditingState): ActionCtx {
     current: 0,
     applySlide: vi.fn(),
     setSlides: vi.fn(),
+    applySlideUpdate: vi.fn(),
     setCurrent: vi.fn(),
     setSelectedSlides: vi.fn(),
     setSelectedIds: vi.fn(),
@@ -124,7 +125,9 @@ describe('nextPlaceholder', () => {
       sourceIndex: 0,
       fitWidthPx: expect.any(Number),
     })
-    expect(ctx.setSlides).toHaveBeenCalledWith(expect.any(Function))
+    expect(ctx.applySlideUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ order: ['old', 'new'] }),
+    )
     expect(ctx.setCurrent).toHaveBeenCalledWith(1)
     expect(ctx.setSelectedSlides).toHaveBeenCalledWith([1])
     expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'n-title' })

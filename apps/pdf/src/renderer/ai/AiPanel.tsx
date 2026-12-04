@@ -1,3 +1,10 @@
+import {
+  AiSkillChips,
+  useSkillAttachments,
+  SkillAttachmentDraft,
+  SkillAttachmentMenu,
+  type PreparedSkillMessage,
+} from '@genoffice/ui'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import {
   aiUniworkText,
@@ -12,6 +19,12 @@ import {
   type AiModelPickerBridge,
   UniAiMark,
   useOverlayDock,
+} from '@genoffice/ui'
+import {
+  AI_PANEL_WIDTH_DEFAULT,
+  clampAiPanelWidth,
+  loadAiPanelWidth,
+  saveAiPanelWidth,
 } from '@genoffice/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
@@ -86,24 +99,6 @@ function countWords(text: string): number {
 }
 
 const PANEL_WIDTH_KEY = 'pdf-ai-panel-width'
-const PANEL_WIDTH_DEFAULT = 360
-const PANEL_WIDTH_MIN = 280
-
-function clampPanelWidth(w: number): number {
-  // The viewport can be transiently tiny (a WebContentsView is 0×0 until the
-  // shell lays it out), so never let the ceiling drop below the minimum
-  const max = Math.max(PANEL_WIDTH_MIN, Math.min(720, Math.round(window.innerWidth * 0.6)))
-  return Math.min(Math.max(w, PANEL_WIDTH_MIN), max)
-}
-
-function loadPanelWidth(): number {
-  const saved = Number(localStorage.getItem(PANEL_WIDTH_KEY))
-  // static bounds only — clamping against the window here would bake a
-  // transiently small viewport into the restored preference
-  return Number.isFinite(saved) && saved > 0
-    ? Math.min(Math.max(saved, PANEL_WIDTH_MIN), 720)
-    : PANEL_WIDTH_DEFAULT
-}
 
 interface ToolActivity {
   name: string
@@ -113,6 +108,7 @@ interface ToolActivity {
 }
 
 interface ChatEntry {
+  skills?: string[]
   role: 'user' | 'assistant'
   text: string
   /** a user bubble whose words (`text`) differ from what was sent: the sent text, for Retry */
@@ -223,7 +219,20 @@ export function AiPanel({
   const [prompt, setPrompt] = useState('')
   /** the question of the running turn: a restarted conversation puts it back in the composer */
   const runQuestionRef = useRef('')
-  const [busy, setBusy] = useState(false)
+  const skillAttachments = useSkillAttachments({
+    api: () => window.pdfApi,
+    enabled: platform() !== 'web',
+    scopeKey: filePath,
+    canSend: () =>
+      !runBusy &&
+      needModelHint === null &&
+      !!loopRef.current &&
+      !loopRef.current.busy &&
+      !uniworkGate.refuse(),
+  })
+  const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
+  const [runBusy, setBusy] = useState(false)
+  const busy = runBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
   const msgQueue = useChatRunQueue<void>({
     busy,
@@ -384,8 +393,8 @@ export function AiPanel({
   // preferred = the user's chosen width (the only value persisted); panelWidth =
   // what fits the current window. Deriving the display width from the preference
   // means a transiently small window never permanently shrinks the panel.
-  const preferredWidthRef = useRef(loadPanelWidth())
-  const [panelWidth, setPanelWidth] = useState(() => clampPanelWidth(preferredWidthRef.current))
+  const preferredWidthRef = useRef(loadAiPanelWidth(PANEL_WIDTH_KEY) ?? AI_PANEL_WIDTH_DEFAULT)
+  const [panelWidth, setPanelWidth] = useState(() => clampAiPanelWidth(preferredWidthRef.current))
   const [resizing, setResizing] = useState(false)
   const asideRef = useRef<HTMLElement>(null)
   // under 900 px the dock overlays the document: modal dialog, composer focus, Esc, focus return
@@ -531,6 +540,8 @@ export function AiPanel({
       moveTextBlock: (idx, block, d) => apiRef.current.moveTextBlock(idx, block, d),
       insertText: (input) => apiRef.current.insertText(input),
       addFormMark: (idx, kind, rect) => apiRef.current.addFormMark(idx, kind, rect),
+      formWidgets: (idx) => apiRef.current.formWidgets(idx),
+      pageBoxes: (idx) => apiRef.current.pageBoxes(idx),
       textInserts: () => apiRef.current.textInserts(),
       updateTextInsert: (id, edit) => apiRef.current.updateTextInsert(id, edit),
       moveTextInsert: (id, origin) => apiRef.current.moveTextInsert(id, origin),
@@ -580,8 +591,10 @@ export function AiPanel({
         // transport notices (UniWork AI); langRef: the loop is created once, `lang` would go stale
         onNotice: (notice) => {
           // the question was not sent: it goes back into the composer for the user to send again
-          if (notice.kind === 'conversation-restarted')
+          if (notice.kind === 'conversation-restarted') {
+            runSkillsRef.current?.restore()
             setPrompt((current) => current || runQuestionRef.current)
+          }
           patchLast(
             (last) =>
               noticePatch(
@@ -672,7 +685,10 @@ export function AiPanel({
           // a refused question (too long, rejected) is no send failure to retry as is: it goes back
           // into the composer to be shortened or fixed, as the message says
           const refused = isUniworkRefusalErrorKey(errorKey)
-          if (refused) setPrompt((current) => current || runQuestionRef.current)
+          if (refused) {
+            runSkillsRef.current?.restore()
+            setPrompt((current) => current || runQuestionRef.current)
+          }
           setChat((prev) => {
             const next = [...prev]
             // the loop rolled this run's user message out of the model context — surface that
@@ -723,12 +739,15 @@ export function AiPanel({
     text: string,
     retryScope?: AiScopeQuoteData | null,
     displayText?: string,
+    prepared?: PreparedSkillMessage,
   ): boolean => {
+    if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
     runQuestionRef.current = instruction
     offerEpochRef.current++
@@ -745,6 +764,7 @@ export function AiPanel({
       {
         role: 'user',
         text: shown,
+        ...(prepared ? { skills: prepared.names } : {}),
         ...(shown !== instruction ? { instruction } : {}),
         ...(scope ? { scope } : {}),
       },
@@ -758,8 +778,12 @@ export function AiPanel({
       try {
         const s = await window.pdfApi?.getAiSettings?.()
         if (s) settingsRef.current = s
-        await loop.run(instruction)
+        if (prepared && !prepared.isCurrent()) return
+        await loop.run(prepared?.instruction ?? instruction)
       } catch (err) {
+        if (prepared && !prepared.isCurrent()) return
+        prepared?.restore()
+        setPrompt((current) => current || instruction)
         patchLast({
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
@@ -772,6 +796,18 @@ export function AiPanel({
   }
 
   const stop = (): void => {
+    if (
+      !loopRef.current?.busy &&
+      !skillAttachments.isPreparing() &&
+      runSkillsRef.current?.isCurrent()
+    ) {
+      runSkillsRef.current.restore()
+      setPrompt((current) => current || runQuestionRef.current)
+      patchLast({ streaming: false })
+    }
+    skillAttachments.cancel()
+    if (!loopRef.current?.busy) setBusy(false)
+    msgQueue.hold()
     loopRef.current?.cancel()
     inputRef.current?.focus()
   }
@@ -813,7 +849,7 @@ export function AiPanel({
   // Re-derive the display width on window resize (max is 60% of the window);
   // growing the window back restores the preferred width
   useEffect(() => {
-    const onResize = (): void => setPanelWidth(clampPanelWidth(preferredWidthRef.current))
+    const onResize = (): void => setPanelWidth(clampAiPanelWidth(preferredWidthRef.current))
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -915,7 +951,7 @@ export function AiPanel({
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     const onMove = (ev: PointerEvent): void => {
-      const w = clampPanelWidth(aiPanelWidthAtPointer(ev.clientX))
+      const w = clampAiPanelWidth(aiPanelWidthAtPointer(ev.clientX))
       preferredWidthRef.current = w
       setPanelWidth(w)
     }
@@ -931,7 +967,7 @@ export function AiPanel({
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       setResizing(false)
-      localStorage.setItem(PANEL_WIDTH_KEY, String(Math.round(preferredWidthRef.current)))
+      saveAiPanelWidth(PANEL_WIDTH_KEY, preferredWidthRef.current)
     }
     resizeCleanupRef.current = cleanup
     window.addEventListener('pointermove', onMove)
@@ -1018,6 +1054,7 @@ export function AiPanel({
                 setBusy(false)
                 offerEpochRef.current++
                 setSaveOffer(null)
+                skillAttachments.clear()
                 setChat([])
               }}
               data-tip={t('aiNewChat')}
@@ -1083,6 +1120,7 @@ export function AiPanel({
                 next?.role === 'assistant' && Boolean(next.isError) && next.errorKey !== undefined
               return (
                 <div key={i} className="ai-msg ai-msg-user">
+                  <AiSkillChips lang={lang} names={entry.skills ?? []} />
                   {entry.scope && <AiScopeQuote scope={entry.scope} />}
                   <span dir="auto">{entry.text}</span>
                   {clarify.receipts
@@ -1288,6 +1326,7 @@ export function AiPanel({
           </div>
         )}
         <div className="ai-composer" style={clarify.active ? { display: 'none' } : undefined}>
+          <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
             textareaRef={inputRef}
             queueStrip={
@@ -1383,13 +1422,18 @@ export function AiPanel({
               <>
                 <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
                 {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
+                <SkillAttachmentMenu state={skillAttachments} lang={lang} />
               </>
             }
             sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
             sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
             stopIcon={<img src={sendStop} alt="" aria-hidden />}
             onChange={setPrompt}
-            onSend={() => send(prompt)}
+            onSend={() =>
+              skillAttachments.send(prompt.trim(), (prepared) =>
+                send(prompt, undefined, undefined, prepared),
+              )
+            }
             onStop={stop}
           />
         </div>

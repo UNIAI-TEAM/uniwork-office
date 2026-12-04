@@ -25,6 +25,8 @@ export const ARTIFACTS_DIR = resolve(__dirname, 'artifacts')
 const SHELL_MAIN = join(SHELL_DIR, 'out/main/index.js')
 
 interface LaunchOptions {
+  /** An isolated main-process entry for a development build. */
+  main?: string
   /** reuse a previous scratch dir to simulate a second launch */
   userDataDir?: string
   /** UI language override (GENOFFICE_LANG); defaults to English for stable assertions */
@@ -93,7 +95,7 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
   const args: string[] = []
   if (noSandbox) args.push('--no-sandbox')
   if (process.platform === 'linux') args.push('--disable-gpu')
-  if (!options.packagedApp) args.push(SHELL_DIR)
+  if (!options.packagedApp) args.push(options.main ?? SHELL_DIR)
   if (options.openFile) args.push(options.openFile)
   if (options.openUrl) args.push(options.openUrl)
   const app = await electron.launch({
@@ -108,11 +110,15 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
       ...(options.packagedApp ? { XDG_CONFIG_HOME: scratchDir } : {}),
       ...(noSandbox ? { ELECTRON_DISABLE_SANDBOX: '1' } : {}),
     },
-    // Playwright's Electron screencast wedges the page CDP session on Linux
-    // (page.url() stays empty, no lifecycle events, evaluate hangs) — record
-    // only where it works
+    // Playwright's Electron screencast wedges the page CDP session on Linux,
+    // and since Playwright 1.62 on macOS too (page.url() stays empty, no
+    // lifecycle events, evaluate hangs, so every spec times out at launch) —
+    // Windows runners can also stall at the first page.evaluate while screencasting;
+    // UNIWORK_E2E_VIDEO=0 keeps the real UI assertions and skips recording only.
     recordVideo:
-      process.platform === 'linux'
+      process.platform === 'linux' ||
+      process.platform === 'darwin' ||
+      process.env.UNIWORK_E2E_VIDEO === '0'
         ? undefined
         : {
             dir: join(ARTIFACTS_DIR, options.videoDir),

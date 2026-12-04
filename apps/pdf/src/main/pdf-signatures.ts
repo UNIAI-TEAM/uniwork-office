@@ -329,7 +329,8 @@ export function collectSignatureFields(pdf: PDFDocument): FieldWithValue[] {
     const name = partial ? (parentName ? `${parentName}.${partial}` : partial) : parentName
     const ft = dict.lookup(PDFName.of('FT'))
     const type = ft instanceof PDFName ? ft.decodeText() : inheritedType
-    const value = lookupDict(dict, 'V')
+    // Text, choice and checkbox fields have ordinary string/name values, not signature dictionaries.
+    const value = type === 'Sig' ? lookupDict(dict, 'V') : undefined
     if (type === 'Sig' && value && value.has(PDFName.of('ByteRange'))) {
       out.push({ name, value, widget: dict, widgetRef: node instanceof PDFRef ? node : undefined })
     }

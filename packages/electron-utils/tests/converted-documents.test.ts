@@ -62,6 +62,8 @@ describe('assertModernSaveTarget (R2-2)', () => {
       '/h/A.Ppt',
       '/h/A.odt',
       '/h/A.OTT',
+      '/h/A.HWP',
+      '/h/A.hWpX',
       '/h/A.ods',
       '/h/A.OTS',
       '/h/A.odp',

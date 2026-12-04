@@ -15,6 +15,9 @@ export const ms = {
   intgSkillsRemoveConfirm:
     'Buang kemahiran "{name}"? Foldernya akan dipadam daripada UniWork Office.',
   intgSkillsRemoved: '{name} dibuang',
+  skillDetailLoading: 'Memuatkan arahan…',
+  skillDetailEmpty: 'Kemahiran ini tiada arahan.',
+  skillDetailCopy: 'Salin arahan',
   intgSkillsRead: 'Detail',
   intgSkillsMine: 'Kemahiran saya',
   intgSkillsRecommended: 'Disyorkan',

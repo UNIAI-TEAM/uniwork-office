@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const it = {
   searchMatchCase: 'Maiuscole/minuscole',
   searchWholeWord: 'Parola intera',
+  ocrRecognize: 'Riconosci testo',
+  ocrRecognizeTip: 'Esegue OCR su tutte le pagine scansionate del documento (senza limite)',
+  ocrNothing: 'Nessuna pagina scansionata da riconoscere.',
+  texteditReveal:
+    'Mostra il testo sulla pagina dopo la modifica; spento resta nel livello di ricerca invisibile',
   commentsPanel: 'Commenti',
   commentsFilter: 'Filtra i commenti',
   commentsEmpty: 'Ancora nessun commento in questo documento',

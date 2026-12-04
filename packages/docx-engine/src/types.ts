@@ -1,4 +1,4 @@
-import type { RevisionResolution } from './revision-xml'
+import type { RevisionResolution, TrackedChangeRecord } from './revision-xml'
 import type { DocumentProperties } from './doc-properties'
 import type { EffectivePPr, EffectiveRPr } from './resolve-props'
 
@@ -58,8 +58,24 @@ export interface TextGlow {
   alpha?: number
 }
 
+/** Word 2010 OpenType features of a run (Font > Advanced > Advanced Typography) */
+export interface RunOpenType {
+  /** w14:ligatures: none, standard, standardContextual, historicalDiscretional, all… */
+  ligatures?: string
+  /** w14:numForm */
+  numForm?: 'default' | 'lining' | 'oldStyle'
+  /** w14:numSpacing */
+  numSpacing?: 'default' | 'proportional' | 'tabular'
+  /** w14:stylisticSets ids (1-20); [] is none */
+  stylisticSets?: number[]
+  /** w14:cntxtAlts */
+  cntxtAlts?: boolean
+}
+
 export interface Run {
   text: string
+  /** Position of a paragraph-local editing exception. It survives even when its text is erased. */
+  permBoundary?: { id: string; side: 'start' | 'end' }
   /**
    * Original <w:rPr> slice (serialized from the parse tree). Written back via
    * mergeRPrModel when the run is rebuilt: unmodeled properties (bdr/double
@@ -72,6 +88,8 @@ export interface Run {
   bold?: boolean
   italic?: boolean
   underline?: boolean
+  underlineStyle?: string
+  underlineColor?: string
   strike?: boolean
   /** hex color without '#', e.g. "FF0000"; 'auto' = explicit w:color auto (Word's automatic
    * colour, overrides an inherited style colour; rendered as the default ink) */
@@ -114,6 +132,9 @@ export interface Run {
   vanish?: boolean
   /** the run's own w:vanish (tri-state); this is what saves, `vanish` may be inherited */
   vanishOwn?: boolean
+  /** Resolved display value; the own flag below is what saves. */
+  offGrid?: boolean
+  snapToGridOwn?: boolean
   /** Horizontal character scale percent (w:w); displayed as approximated spacing */
   charScalePct?: number
   /** OOXML named highlight color (w:highlight), e.g. "yellow" */
@@ -145,10 +166,20 @@ export interface Run {
   /** superscript / subscript (w:vertAlign) */
   vertAlign?: 'superscript' | 'subscript'
   /** East Asian emphasis mark (w:em). Display only; saving is kept faithful by rawRPr */
-  em?: 'dot' | 'comma' | 'circle' | 'underDot'
+  em?: 'dot' | 'comma' | 'circle' | 'underDot' | 'none'
+  otf?: RunOpenType
   /** hyperlink info; rId references an existing relationship in the original docx.
    *  plain: unstyled run of a bookmark link (Word shows it in the paragraph's ink) */
-  link?: { href: string; rId?: string; tooltip?: string; plain?: boolean }
+  link?: {
+    href: string
+    rId?: string
+    anchor?: string
+    history?: string
+    targetFrame?: string
+    docLocation?: string
+    tooltip?: string
+    plain?: boolean
+  }
   /**
    * ids of comments whose range covers this run. Only set when the whole
    * commentRangeStart..End pair lives inside the same paragraph, so an edited
@@ -164,7 +195,7 @@ export interface Run {
    * w:endnoteReference). `text` holds the display number; the marker itself
    * is what saves (Word renumbers automatically).
    */
-  noteRef?: { kind: 'footnote' | 'endnote'; id: string }
+  noteRef?: { kind: 'footnote' | 'endnote'; id: string; mark?: string }
   /**
    * An index entry (XE) field attached AFTER this run's text. Invisible in
    * Word; kept in the run model so marked paragraphs stay editable.
@@ -188,6 +219,8 @@ export interface Run {
   fldBeginXml?: string
   /** the field's begin fldChar carries w:dirty="true": Word recomputes the result on open */
   fldDirty?: true
+  /** The field holds its saved result until explicitly unlocked. */
+  fldLock?: true
   /** w:sdtPr of a content-control checkbox (w14:checkbox) wrapping this run; the run text is the
    * box glyph, and write-back sets w14:checked from it */
   sdtCheckboxXml?: string
@@ -226,13 +259,22 @@ export interface Run {
   /**
    * The run is an atomic inline formula. `text` holds the flat OMML token
    * strip (previews / word count); `omml` is the exact <m:oMath> fragment,
-   * emitted verbatim when the paragraph regenerates.
+   * emitted verbatim when the paragraph regenerates. When decoded from a
+   * MathType OLE embed, `oleXml` / `oleRawRPr` carry the original <w:object>
+   * and <w:rPr> so untouched saves round-trip the OLE embed verbatim until the
+   * user explicitly converts/edits it into native OMML.
    */
   math?: {
     omml: string
     display?: boolean
     /** the fragment ends in a <w:br/> run: Word starts the next m:oMath on a new line */
     breakAfter?: boolean
+    /** original <w:object> fragment for a MathType OLE equation decoded to OMML */
+    oleXml?: string
+    /** original <w:rPr> XML of the OLE run, re-emitted verbatim with oleXml */
+    oleRawRPr?: string
+    /** original o:OLEObject ProgID (e.g. "Equation.DSMT4") */
+    oleProgId?: string
   }
   /**
    * The run is a single symbol-font glyph (w:sym). `text` holds the display
@@ -254,6 +296,7 @@ export interface Run {
    * (wp:anchor); absent = inline.
    */
   image?: {
+    linkTarget?: string
     dataUrl: string
     widthPx?: number
     heightPx?: number
@@ -780,6 +823,8 @@ export interface SectionSettings {
   /** text flow direction (sectPr w:textDirection), e.g. tbRl = vertical CJK; absent = horizontal lrTb */
   textDirection?: string
   /** this sectPr's own w:footnotePr (only the fields it declares) */
+  footnoteColumns?: number
+  colSep?: boolean
   footnotePr?: NoteProps
   /** this sectPr's own w:endnotePr (only the fields it declares) */
   endnotePr?: NoteProps
@@ -810,6 +855,13 @@ export interface SectionInfo {
 
 /** one rich paragraph of a header / footer part */
 export interface HfParagraph extends ParaFormat {
+  /** Content controls and unsupported/nested fields are display-only in this
+   * story editor. Saving keeps their original wrappers, locks and bytes. */
+  preserveXml?: true
+  /** w:pStyle (a style the document defines): written back on save, so Word keeps
+   *  the paragraph in its Header / Footer style. Its properties are already
+   *  resolved into this format; the reference only names the style. */
+  styleId?: string
   /** w:framePr w:xAlign — text frame floated at the margin edge; the line
    *  overlays the following paragraph's flow line instead of stacking (Word) */
   frameXAlign?: 'left' | 'center' | 'right'
@@ -1027,6 +1079,10 @@ export interface NumberingDef {
 
 /** Content for the default page header / footer. */
 export interface HeaderFooter {
+  /** Cached results of the first displayed page using this rewritten part. */
+  fieldResults?: { page: string; sectionPages: number }
+  /** Source document relationship for an isolated section edit; shared/inherited parts are copied before writing. */
+  sourceRef?: string
   text: string
   /** append an automatic page number (PAGE field), footer only */
   pageNumber?: boolean
@@ -1041,6 +1097,7 @@ export interface HeaderFooter {
    *  placeholder token their drawing XML carries (see SaveOptions.newPictures) */
   newPictures?: Record<string, { base64: string; mime: NewImage['mime'] }>
   /** floating pictures moved or resized in the strip, keyed by HfImage.drawing */
+  pictureLinks?: Record<number, HfPictureLink>
   pictureEdits?: Record<number, HfPictureEdit>
   /** only pictureEdits changed: the part's text paragraphs keep their bytes */
   pictureOnly?: boolean
@@ -1060,6 +1117,25 @@ export interface HfPictureEdit {
   posYPx?: number
   widthPx: number
   heightPx: number
+}
+
+/** a picture of a header/footer part that names an outside file (its blip's `r:link`) */
+export interface HfLinkedPicture {
+  /** ordinal of its <w:drawing> in the part XML */
+  drawing: number
+  /** the file it is linked to, as the relationship is written */
+  target: string
+  /** its wp:docPr id when no other drawing of the part has it: finds the picture again on a run */
+  docPr?: string
+}
+
+/** a linked picture of a header/footer part after Change Source, Update Now or Break Link */
+export interface HfPictureLink {
+  /** the file it names from now on; null: the link is gone, the picture keeps its bytes */
+  target: string | null
+  /** the bytes read from the file by Update Now, embedded in place of the old ones */
+  bytes?: { base64: string; mime: NewImage['mime'] }
+  docPr?: string
 }
 
 /** Placeholder for NUMPAGES (total pages) fields in headers/footers; the renderer substitutes the total page count and saving writes the field back (PAGE uses PAGE_MARK the same way) */
@@ -1120,12 +1196,14 @@ export interface HfImage {
   /** ordinal of its <w:drawing> in the part XML: set on single-picture anchors,
    *  the ones the strip can move and resize (HeaderFooter.pictureEdits keys) */
   drawing?: number
+  linkDrawing?: number
   /** wp:anchor distL/distR/distT/distB (px): text clearance of a wrapped drawing */
   wrapDistPx?: { l: number; r: number; t: number; b: number }
 }
 
 /** Parsed content of one header/footer part (any w:type variant). */
 export interface HfPartInfo {
+  linkedPictures?: HfLinkedPicture[]
   /** plain text, PAGE fields shown as PAGE_MARK, NUMPAGES as TOTAL_PAGES_MARK, SECTIONPAGES as SECTION_PAGES_MARK */
   text: string
   hasPageNumber: boolean
@@ -1164,6 +1242,8 @@ export interface NoteInfo {
   id: string
   /** plain text, paragraphs joined with \n */
   text: string
+  /** Created in this session: an old entry with this id is not this note's source. */
+  created?: true
   /** rich display runs (one group per paragraph); gone when an edit rebuilds the note as plain text */
   richParas?: NoteRun[][]
   /** no w:footnoteRef/w:endnoteRef run in the note body: Word renders the entry without a number mark */
@@ -1299,6 +1379,8 @@ export interface FormulaDisplay {
   indentRightTwips?: number
   indentFirstLineTwips?: number
   additiveSpacing?: boolean
+  /** true when decoded from a MathType OLE embed (originalXml is <w:object>, not <m:oMath>) */
+  oleMathType?: boolean
 }
 
 /** One axis of an embedded chart (c:catAx / c:valAx / c:dateAx) */
@@ -1334,6 +1416,9 @@ export interface ChartSeries {
   line?: boolean
 }
 
+export type ChartexLayout =
+  'waterfall' | 'funnel' | 'treemap' | 'sunburst' | 'boxWhisker' | 'histogram' | 'pareto'
+
 /**
  * Display/edit model of an embedded chart, extracted from its chart part
  * (word/charts/chartN.xml). Edits patch only cached texts/numbers in that
@@ -1343,7 +1428,13 @@ export interface ChartSeries {
 export interface ChartDisplay {
   /** zip path of the chart part this model was read from */
   partPath: string
-  kind: 'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'bubble' | 'radar' | 'other'
+  /** stock: the series are read per category as high / low / close (four: open first);
+   *  surface: the series are the rows of a grid over the categories, drawn from above */
+  kind:
+    'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'bubble' | 'radar' | 'stock' | 'surface' | 'other'
+  /** a chart of the 2014 extension (cx:): the shape it is drawn as. `kind` stays the nearest
+   *  classic kind, which the legend and the plot margins go by */
+  layout?: ChartexLayout
   /** bar charts: c:barDir="bar" (horizontal bars); default is column direction */
   horizontal?: boolean
   /** c:grouping: series stack per category (percentStacked normalizes each category to 100%) */
@@ -1434,7 +1525,14 @@ export interface DiagramDisplay {
 
 /** A new chart to embed at save time (becomes word/charts/chartN.xml + relationship). */
 export interface NewChart {
-  kind: 'bar' | 'line' | 'pie'
+  /** scatter reads `categories` as the x of each point (a category that is not a number
+   *  takes its 1-based position) */
+  kind: 'bar' | 'line' | 'pie' | 'area' | 'radar' | 'scatter' | 'stock' | 'surface'
+  /** a chart of the 2014 extension: saved as a chartEx part of this layout; `kind` is then
+   *  the nearest classic kind, as it reads back */
+  layout?: ChartexLayout
+  /** bar charts: horizontal bars (Word's Bar) instead of columns */
+  horizontal?: boolean
   title?: string
   categories: string[]
   series: Array<{ name: string; values: (number | null)[] }>
@@ -1442,9 +1540,15 @@ export interface NewChart {
 
 /** Editable interchange model of one table cell (type === 'table' blocks). */
 export interface TableParagraph extends ParaFormat {
+  /** A pending tracked paragraph-property change, serialized by the table writer. */
+  pPrChange?: string
   runs: Run[]
   /** w:pStyle of the cell paragraph (style CSS: fonts/spacing reach cell content) */
   styleId?: string
+  /** bookmark names whose w:bookmarkStart/End sit in the cell paragraph (REF/TOC anchors) */
+  bookmarks?: string[]
+  /** _-prefixed Word-internal bookmark names (_Ref/_Toc/_Hlk), re-emitted for the same reason */
+  hiddenBookmarks?: string[]
   /** list paragraph inside the cell (w:numPr) */
   list?: { kind: 'bullet' | 'ordered'; numId: string; ilvl: number }
 }
@@ -1488,6 +1592,8 @@ export interface CellMargins {
 export interface TableCell {
   /** paragraph texts inside the cell */
   paras: string[]
+  /** inside an editing permission range open to everyone (w:permStart w:edGrp="everyone"): editable in a read-only protected document */
+  permEditable?: boolean
   /** rich paragraph content; when present this is the formatting source of truth */
   richParas?: TableParagraph[]
   /** this cell's margin overrides (w:tcMar) */
@@ -1787,6 +1893,8 @@ export interface Block {
   docxIndex: number | null
   /** exact XML slice from the original document.xml (patch passthrough basis) */
   originalXml: string | null
+  /** top-level paragraph inside an editing permission range open to everyone: editable in a read-only protected document */
+  permEditable?: boolean
   /** expanded from a w:altChunk part: the chunk's own (modern) layout, not the host's compat mode */
   altChunk?: boolean
   /** heading level 1-9 (type === 'heading') */
@@ -1821,6 +1929,8 @@ export interface Block {
   label?: string
   /** plain-text preview for protected blocks */
   previewText?: string
+  /** tracked-change records inside a passthrough block's original bytes (deleted fields, unknown content): the editor lists and resolves them through this summary */
+  revisionRecords?: TrackedChangeRecord[]
   /** data URL for inline display (type === 'image', or the packaged OLE preview on passthrough) */
   imageDataUrl?: string
   /** OLE embed ProgID (o:OLEObject), e.g. "Excel.Sheet.12"; drives the friendly type caption */
@@ -2058,6 +2168,18 @@ export interface TextboxParaDisplay extends ParaFormat {
    *  their own borders / widths (display-only; the box turns readOnly) */
   cells?: HfTableCell[]
   row?: HfTableRow
+  /**
+   * Tracked paragraph-property change inside the box (w:pPrChange): the
+   * record's summary for the review list, and the pre-change formatting
+   * (modeled subset) a reject restores in the editor. The save-side revert
+   * swaps the whole pPr for the record's old one read from the original
+   * bytes, so unmodeled properties revert faithfully too (#2892).
+   */
+  pPrChangeInfo?: { id?: string; author?: string; date?: string }
+  /** the formatting the record's old w:pPr carries (undefined when it has none) */
+  pPrChangeOld?: ParaFormat
+  /** set by the editor's accept / reject; the save applies it to the block XML */
+  pPrResolved?: 'accept' | 'reject'
 }
 
 /**
@@ -2347,6 +2469,9 @@ export interface StyleDisplay {
   overflowPunct?: boolean
   /** style rPr w:lang w:eastAsia (BCP-47) */
   eastAsiaLang?: string
+  snapToGrid?: boolean
+  underlineStyle?: string
+  underlineColor?: string
   /** style-level w:vanish (hidden text, e.g. z-TopofForm/z-BottomofForm HTML form markers) */
   vanish?: boolean
 }
@@ -2559,6 +2684,8 @@ export interface SourceInfo {
 
 /** Font pair from word/theme/theme1.xml (latin typefaces + east-asian). */
 export interface ThemeFonts {
+  /** a:fontScheme name */
+  name?: string
   /** a:majorFont a:latin typeface (headings) */
   major: string
   /** a:minorFont a:latin typeface (body) */
@@ -2641,6 +2768,8 @@ export interface ThemeColors {
 }
 
 export interface ParsedDoc {
+  /** AutoText building blocks available in this document's glossary part. */
+  hasGlossary?: boolean
   blocks: Block[]
   /** Zotero document preferences stored in Word custom properties */
   zoteroDocumentData: string

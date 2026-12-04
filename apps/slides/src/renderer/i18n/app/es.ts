@@ -284,4 +284,16 @@ export const es = {
   appUseAppMessage: 'Ábrelo en la aplicación UniWork Office para usar esta función',
   appUseAppAction: 'Abrir en la aplicación',
   appUseAppClose: 'Cerrar',
+  appCtxRotate: 'Girar',
+  appExportVideoTitle: 'Exportar como video',
+  appExportVideoResolution: 'Resolución',
+  appExportVideoSeconds: 'Segundos de duración de cada diapositiva',
+  appExportVideoUseTimings: 'Usar intervalos y narraciones grabados si existen',
+  appExportVideoCreate: 'Crear video',
+  appExportVideoCancel: 'Cancelar',
+  appExportVideoProgress: 'Codificando video… {percent} %',
+  appExportVideoDone: 'Video exportado: {path}',
+  appExportVideoFailed: 'Error al exportar el video: {error}',
+  appExportVideoUnsupported:
+    'Este sistema no tiene un codificador de video H.264, no se puede exportar a MP4',
 } satisfies Record<keyof typeof zh, string>

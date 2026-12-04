@@ -116,9 +116,13 @@ describe('printPdfViaCups', () => {
       spawnFn as unknown as typeof spawn,
     )
     await vi.waitFor(() => expect(calls).toHaveLength(1))
-    calls[0]!.fake.stderr.write('lp: Invalid destination name.\n')
+    const message = 'lp: Máy in không tồn tại.'
+    const bytes = Buffer.from(message + '\n')
+    const split = bytes.indexOf(Buffer.from('á')) + 1
+    calls[0]!.fake.stderr.write(bytes.subarray(0, split))
+    calls[0]!.fake.stderr.write(bytes.subarray(split))
     calls[0]!.fake.close(1)
-    await expect(pending).resolves.toEqual({ ok: false, error: 'lp: Invalid destination name.' })
+    await expect(pending).resolves.toEqual({ ok: false, error: message })
   })
 
   it('reports a spawn failure (no lp binary) as an error, not a crash', async () => {

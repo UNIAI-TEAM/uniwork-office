@@ -1,17 +1,12 @@
 /**
- * Worker-thread entry for the pure-JS ODF -> OOXML fallback engine (UNI-2279).
- *
- * Runs `@genoffice/odf2ooxml` (`convertOdtToDocx` / `convertOdpToPptx`) off the
- * Electron main process in a short-lived `node:worker_threads` Worker started
- * per fallback job. A large presentation (e.g. a 105-slide deck) would
- * otherwise block the main event loop for ~0.9 s, and a small hostile archive
- * that amplifies XML/table allocations can hit a fatal V8 heap OOM and take the
- * entire shell (and every open document) down with it.
+ * Per-import worker for local ODF and Hancom conversions.
+ * The shell owns its deadline, memory limit and cancellation; converters only
+ * receive the source bytes and never choose or write the destination file.
  */
 import { parentPort } from 'node:worker_threads'
 import { convertOdpToPptx, convertOdtToDocx, OdfConvertError } from '@genoffice/odf2ooxml'
 
-export type OdfWorkerKind = 'odt' | 'odp'
+export type OdfWorkerKind = 'odt' | 'odp' | 'hwp'
 
 export interface OdfWorkerRequest {
   readonly kind: OdfWorkerKind
@@ -26,7 +21,7 @@ export interface OdfWorkerDroppedItem {
 export type OdfWorkerResponse =
   | {
       readonly ok: true
-      readonly kind: 'odt'
+      readonly kind: 'odt' | 'hwp'
       readonly bytes: Uint8Array
       readonly blocks: number
       readonly dropped: OdfWorkerDroppedItem[]
@@ -56,6 +51,17 @@ export async function runOdfWorkerRequest(req: OdfWorkerRequest): Promise<OdfWor
       req.bytes instanceof Uint8Array
         ? new Uint8Array(req.bytes.buffer, req.bytes.byteOffset, req.bytes.byteLength)
         : new Uint8Array(req.bytes)
+    if (req.kind === 'hwp') {
+      const { convertHwpToDocx } = await import('@genoffice/hwp2docx')
+      const converted = await convertHwpToDocx(input)
+      return {
+        ok: true,
+        kind: 'hwp',
+        bytes: converted.docx,
+        blocks: converted.blocks,
+        dropped: converted.dropped,
+      }
+    }
     if (req.kind === 'odt') {
       const converted = await convertOdtToDocx(input)
       return {
@@ -109,7 +115,8 @@ export function attachOdfFallbackWorker(port: OdfWorkerPort): void {
   let handled = false
   port.on('message', (req: OdfWorkerRequest) => {
     if (handled) return
-    if (!req || typeof req !== 'object' || (req.kind !== 'odt' && req.kind !== 'odp')) return
+    if (!req || typeof req !== 'object' || !['odt', 'odp', 'hwp'].includes(req.kind))
+      return
     handled = true
     void runOdfWorkerRequest(req).then((res) => {
       port.postMessage(res)

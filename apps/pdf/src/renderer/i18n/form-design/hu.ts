@@ -1,0 +1,76 @@
+import type { zh } from './zh'
+
+export const hu = {
+  ribbonTabFormDesign: 'Űrlaptervezés',
+  formDesignText: 'Szövegmező',
+  formDesignTextHint: 'Kattints vagy húzz az oldalon a kitölthető szövegmező hozzáadásához',
+  formDesignCheckbox: 'Jelölőnégyzet',
+  formDesignCheckboxHint: 'Kattints vagy húzz az oldalon a jelölőnégyzet hozzáadásához',
+  formDesignSignature: 'Aláírásmező',
+  formDesignSignatureHint: 'Kattints vagy húzz az oldalon az aláírásmező hozzáadásához',
+  formDesignDelete: 'Mező törlése',
+  formDesignDeleted: 'A mező törölve lett',
+  formDesignPending: '{count} új mező, mentéskor íródik a PDF-be',
+  formDesignEmptyHint: 'Válassz mezőtípust, majd kattints vagy húzz az oldalon',
+  formDesignRequired: 'Kötelező',
+  formDesignMultiLine: 'Többsoros',
+  formDesignDefaultValue: 'Alapértelmezett érték',
+  formDesignDefaultChecked: 'Alapértelmezésben bejelölve',
+  formDesignNameInvalid:
+    'A mezőneveknek egyedinek kell lenniük, és nem tartalmazhatnak „.”, „/” vagy „\\” karaktert',
+  formDesignExportValueTaken:
+    'A választógomb-csoport minden gombjának saját, nem üres opcióértékre van szüksége',
+  formDesignOptionsEmpty: 'A legördülő listához legalább egy opció szükséges',
+  formDesignRadio: 'Választógomb',
+  formDesignRadioHint:
+    'Kattints vagy húzz a választógomb hozzáadásához; az egymás utáni gombok egy csoportot alkotnak (azonos név)',
+  formDesignChoice: 'Legördülő lista',
+  formDesignChoiceHint: 'Kattints vagy húzz az oldalon a legördülő lista hozzáadásához',
+  formDesignDate: 'Dátummező',
+  formDesignDateHint:
+    'Kattints vagy húzz az oldalon a dátummező hozzáadásához (formátumellenőrzéssel)',
+  formDesignExportValue: 'Opció értéke',
+  formDesignRadioGroupHint: 'Az azonos mezőnevű gombok egy csoportot alkotnak',
+  formDesignOptions: 'Opciók (soronként egy)',
+  formDesignDateFormat: 'Dátumformátum',
+  formDesignDetect: 'Automatikus felismerés',
+  formDesignDetecting: 'Felismerés…',
+  formDesignDetectHint:
+    'Minden oldalon megkeresi az üres helyeket, a négyzeteket és a „Címke:” utáni hézagokat, és oda mezőket ad hozzá; nézd át, és töröld, ami nem kell',
+  formDesignDetected:
+    '{count} mező felismerve és hozzáadva; igazítsd vagy töröld őket szükség szerint',
+  formDesignDetectedNone: 'Nem található mezővé alakítható üres hely vagy négyzet',
+  formDesignArrange: 'Elrendezés',
+  formDesignArrangeHint:
+    'Igazítsd, oszd el vagy méretezd a kijelölt mezőket (több mezőt a Shift vagy húzással jelölhetsz ki)',
+  formDesignAlignLeft: 'Balra igazítás',
+  formDesignAlignCenterH: 'Vízszintes középre igazítás',
+  formDesignAlignRight: 'Jobbra igazítás',
+  formDesignAlignTop: 'Felülre igazítás',
+  formDesignAlignCenterV: 'Függőleges középre igazítás',
+  formDesignAlignBottom: 'Alulra igazítás',
+  formDesignDistributeH: 'Vízszintes elosztás',
+  formDesignDistributeV: 'Függőleges elosztás',
+  formDesignSameWidth: 'Azonos szélesség',
+  formDesignSameHeight: 'Azonos magasság',
+  formDesignSameSize: 'Azonos méret',
+  formDesignProperties: 'Tulajdonságok',
+  formDesignCopy: 'Másolás',
+  formDesignPaste: 'Beillesztés',
+  formDesignDuplicate: 'Duplikálás',
+  formDesignKeepTool: 'Hozzáadás folytatása',
+  formDesignKeepToolHint:
+    'A mezőeszköz minden elhelyezés után aktív marad (vagy tartsd nyomva a Ctrl/⌘ billentyűt)',
+  formDesignPreview: 'Előnézet',
+  formDesignPreviewHint:
+    'Próbáld ki az űrlap kitöltését, ahogy egy olvasó tenné; kapcsold újra a szerkesztés folytatásához',
+  formDesignPreviewOn:
+    'Előnézet: töltsd ki a mezőket a kipróbáláshoz, majd kapcsold ki az Előnézetet a szerkesztéshez',
+  formDesignPlaceHint: 'Kattints vagy húzz az oldalon a mező elhelyezéséhez; az Esc megszakítja',
+  formDesignDone: 'Kész',
+  formDateInvalid: 'Add meg a dátumot így: {format}',
+  formDatePick: 'Dátum kiválasztása',
+  formDesignCancel: 'Mégse',
+  formDesignExistingHint: 'Mentett mező: áthelyezés, átméretezés, kötelezőnek jelölés vagy törlés',
+  formDesignSignedLocked: 'Ez a mező alá van írva; mozgatás vagy törlés előtt töröld az aláírást',
+} satisfies Record<keyof typeof zh, string>

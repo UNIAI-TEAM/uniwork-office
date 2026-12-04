@@ -108,8 +108,8 @@ describe('collectWorkbookTextCells', () => {
 })
 
 describe('tokenizeCellText', () => {
-  it('splits on non-letters, lower-cases, and keeps first-seen order without repeats', () => {
-    expect(tokenizeCellText('The the THE qick, qick! brown')).toEqual(['the', 'qick', 'brown'])
+  it('splits on non-letters, keeps the first-seen casing and order without repeats', () => {
+    expect(tokenizeCellText('The the THE qick, qick! brown')).toEqual(['The', 'qick', 'brown'])
   })
 
   it('keeps apostrophes and dashes inside a word, drops single letters and digits', () => {
@@ -144,6 +144,29 @@ describe('white-list and replacement', () => {
 })
 
 describe('replaceInRichDoc', () => {
+  it('keeps document metadata and shifts paragraphs and hyperlinks after correction', () => {
+    const original = {
+      id: 'rich-cell',
+      documentStyle: { marginTop: 0 },
+      body: {
+        dataStream: 'qick fox\r\nLink\r\n',
+        paragraphs: [{ startIndex: 8, paragraphStyle: { spaceAbove: 2 } }, { startIndex: 14 }],
+        customRanges: [{ startIndex: 10, endIndex: 14, rangeId: 'link-1' }],
+      },
+    }
+    const corrected = replaceInRichDoc(original, 'qick', 'quick')
+    expect(corrected).toEqual({
+      ...original,
+      body: {
+        ...original.body,
+        dataStream: 'quick fox\r\nLink\r\n',
+        textRuns: [],
+        paragraphs: [{ startIndex: 9, paragraphStyle: { spaceAbove: 2 } }, { startIndex: 15 }],
+        customRanges: [{ startIndex: 11, endIndex: 15, rangeId: 'link-1' }],
+      },
+    })
+    expect(original.body.dataStream).toBe('qick fox\r\nLink\r\n')
+  })
   it('rewrites the dataStream and shifts the runs after the replacement', () => {
     const doc = replaceInRichDoc(
       {
@@ -284,13 +307,19 @@ describe('runSheetSpellCheck', () => {
   it('flags misspelled words per cell with as-written casing and capped suggestions', () => {
     const findings = runSheetSpellCheck(
       [ref('A1', 'the Qick fox'), ref('B1', 'all good')],
-      engineOf(['qick']),
+      engineOf(['Qick']),
       new Set(),
       new Set(),
     )
     expect(findings).toHaveLength(1)
     expect(findings[0]?.word).toBe('Qick')
-    expect(findings[0]?.suggestions).toEqual(['fix-qick', 'other'])
+    expect(findings[0]?.suggestions).toEqual(['fix-Qick', 'other'])
+  })
+
+  it('asks the engine with the spelling as written: a proper noun is not lower-cased', () => {
+    const calls: string[] = []
+    runSheetSpellCheck([ref('A1', 'to London')], engineOf(['london'], calls), new Set(), new Set())
+    expect(calls).toEqual(['to', 'London'])
   })
 
   it('asks the engine once per distinct word, not once per cell', () => {

@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const zhTW = {
+  appRefreshQuery: '重新整理查詢',
+  appQueryRefreshing: '正在重新整理 {name}…',
+  appQueryRefreshed: '{name} 已重新整理（{rows} 列）',
+  appQueryRefreshedClipped:
+    '{name} 已重新整理（{rows} 列）。超出範圍：{droppedRows} 列、{droppedColumns} 欄。',
+  appQueryRefreshFailed: '無法重新整理 {name}',
+  appQueriesConnections: '查詢與連線',
+  appQueriesConnectionsTitle: '檢視活頁簿中的查詢與資料連線',
   // ── Withholding cells from the model ──
   redactMenuLabel: '把選中的內容對 AI 隱藏',
   redactDialogDesc:
@@ -272,6 +280,9 @@ export const zhTW = {
   appSaveSecondCanceled: '第二段儲存被取消——結構已儲存，樞紐分析表/表格/已定義名稱尚未寫入。',
   appSavedTwoPhase: '已儲存。',
   appSaveSecondFailed: '結構已儲存，但第二段（樞紐分析表/表格/已定義名稱）失敗：{reason}',
+  appLargeFilterApplying: '正在對檔案套用篩選……',
+  appLargeFilterSelectValues:
+    '取消全選，然後勾選要保留的值。搜尋範圍為整欄。',
   appReadyInitial: '就緒——可使用本機確定性 AI 命令。',
   appAiThinking: 'AI 思考中…',
   appAiDone: 'AI 已完成',
@@ -298,6 +309,8 @@ export const zhTW = {
   appFullLoadTooLarge: '此活頁簿過大，無法完整載入記憶體，排序和篩選在此檔案上暫不可用。',
   appSortValueModeFormulas:
     '所選範圍含有公式，而此大型活頁簿中公式不是即時計算的——排序或移動會把它們儲存為純數值。請選擇不含公式的範圍。',
+  appDropdownSearch: '搜尋欄…',
+  appNumfmtRangeTooLarge: '選取的範圍太大，無法一次儲存格式。請減少選取的儲存格。',
   appSortRangeTooLarge: '所選範圍過大，無法一次排序或移動，請減少選取的儲存格。',
   appDialogCancel: '取消',
   appPivotSheetNoMove: '該工作表含樞紐分析表——暫不支援移動範圍。',
@@ -344,6 +357,8 @@ export const zhTW = {
   appTableTooWide: '表格最多 1,000 欄。',
   appTableNameUsed: '表格名稱 "{name}" 本次工作階段已使用過。',
   appTableNameInFile: '表格名稱 "{name}" 已被檔案中的表格使用。',
+  appTableOverlapsFile: '該範圍與檔案中的表格 "{name}" 重疊。',
+  appTableAlreadyInTable: '所選範圍已在表格 "{name}" 內——請到「表格設計」更改樣式。',
   appTableOverlapsSession: '該範圍與本次工作階段建立的表格 "{name}" 重疊。',
   appTablesNeedFile: '請先開啟 XLSX 檔案——表格會寫入檔案。',
   appTableSelectRange: '請先選取資料範圍——首列為標題。',
@@ -659,7 +674,6 @@ export const zhTW = {
   appLinkPlaceholder: '如 https://example.com 或 Sheet1!A1',
   appRemoveLink: '移除連結',
   appNotAvailableYet: '暫不可用',
-  appComingSoon: '即將推出',
   appGroupChartLayouts: '圖表版面配置',
   appAddChartElement: '新增圖表項目',
   appAddChartElementTitle: '標題、資料標籤、圖例',
@@ -1074,6 +1088,20 @@ export const zhTW = {
   appWatchCell: '儲存格',
   appWatchValue: '值',
   appWatchFormula: '公式',
+  appLinksPanel: '外部連結',
+  appLinksPanelDetail: '列出、更新和斷開到其他活頁簿的連結',
+  appLinksUpdate: '更新值',
+  appLinksNone: '此活頁簿沒有指向其他活頁簿的連結。',
+  appLinksUnsaved: '請先儲存此活頁簿，再列出它的外部連結。',
+  appLinksSource: '來源',
+  appLinksStatus: '狀態',
+  appLinksSheets: '工作表',
+  appLinksLocate: '定位來源檔案',
+  appLinksReachable: '可用',
+  appLinksBroken: '已斷開',
+  appLinksBreak: '中斷連結',
+  appLinksBreakConfirm: '確認中斷',
+  appLinksChangeSource: '變更來源',
   appGroupCalculation: '計算',
   appCalculationOptions: '計算選項',
   appCalculationOptionsTitle: '自動或手動重算',

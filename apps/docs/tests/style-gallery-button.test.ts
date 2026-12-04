@@ -53,6 +53,8 @@ function ribbonProps(editor: Editor) {
     onThemeFonts: noop,
     themeColors: null,
     onThemeColors: noop,
+    onDesignDefault: noop,
+    onPageDefault: noop,
     inkTool: 'select' as const,
     onInkTool: noop,
     inkPresets: [{ id: 'p1', kind: 'pen' as const, color: 'C00000', width: 2 }],

@@ -36,6 +36,14 @@ const tUpd = createI18n({
     updInstall: 'Restart & Install',
     updLater: 'Remind me later',
   },
+  hu: {
+    updTitle: 'Szoftverfrissítés',
+    updHeadline: 'Új verzió érhető el',
+    updDesc:
+      'Ez a frissítés teljesítményjavításokat és hibajavításokat tartalmaz. Javasoljuk, hogy most frissíts.',
+    updInstall: 'Újraindítás és telepítés',
+    updLater: 'Emlékeztess később',
+  },
   vi: {
     updTitle: 'Cập nhật phần mềm',
     updHeadline: 'Đã có phiên bản mới',

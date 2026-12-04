@@ -9,6 +9,7 @@ import {
   peekDefaultSaveDir,
   readDefaultSaveDirSetting,
   resolveDefaultSaveDir,
+  uniquePathIn,
 } from '../src/index'
 
 let root: string
@@ -19,6 +20,19 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true })
+})
+
+describe('uniquePathIn', () => {
+  it('uses only the final name and numbers collisions inside the destination', () => {
+    writeFileSync(join(root, 'Tổng hợp.docx'), '')
+    writeFileSync(join(root, 'Tổng hợp-2.docx'), '')
+    expect(uniquePathIn(root, 'other\\folder/Tổng hợp.docx')).toBe(join(root, 'Tổng hợp-3.docx'))
+  })
+
+  it.each(['', '.', '..', 'folder/', 'NUL.docx', 'draft:copy', 'notes.'])(
+    'rejects an unusable final name: %j',
+    (name) => expect(() => uniquePathIn(root, name)).toThrow(/file name/i),
+  )
 })
 
 describe('readDefaultSaveDirSetting', () => {

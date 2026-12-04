@@ -27,6 +27,8 @@ const LEGACY_ICONS: Record<string, string> = {
   rtf: iconDocx,
   odt: iconDocx,
   ott: iconDocx,
+  hwp: iconDocx,
+  hwpx: iconDocx,
   xls: iconXlsx,
   xlt: iconXlsx,
   ods: iconXlsx,

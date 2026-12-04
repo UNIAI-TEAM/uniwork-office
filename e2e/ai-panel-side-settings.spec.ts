@@ -3,6 +3,39 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
+test('the selection button preference survives restart without disabling the AI sidebar', async () => {
+  const launched = await launchShell({ onboardingSeen: true, videoDir: 'ask-selection' })
+  try {
+    const { page } = launched
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.locator('.set-nav-item').filter({ hasText: 'General' }).click()
+    const toggle = page.getByRole('switch', { name: 'Show Ask UNI on selection' })
+    await expect(toggle).toBeChecked()
+    await toggle.press('Space')
+    await expect(toggle).not.toBeChecked()
+    await expect
+      .poll(() => page.evaluate(() => window.aiOffice.getAiPanelPrefs()))
+      .toMatchObject({
+        showAiAskTrigger: false,
+        showAiSidebar: true,
+      })
+  } finally {
+    await closeAndSaveVideo(launched, 'ask-selection')
+  }
+  const restarted = await launchShell({
+    userDataDir: launched.userDataDir,
+    videoDir: 'ask-selection',
+  })
+  try {
+    expect(await restarted.page.evaluate(() => window.aiOffice.getAiPanelPrefs())).toMatchObject({
+      showAiAskTrigger: false,
+      showAiSidebar: true,
+    })
+  } finally {
+    await closeAndSaveVideo(restarted, 'ask-selection')
+  }
+})
+
 test('AI panel side persists across restart and updates an open Docs tab without losing the draft', async () => {
   const fixture = join(__dirname, 'assets/justify-pagegap-fr.docx')
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'ai-panel-side' })

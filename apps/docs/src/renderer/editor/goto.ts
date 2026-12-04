@@ -49,6 +49,8 @@ export interface GoToItem {
 }
 
 export interface PageLayout {
+  /** Body identity that produced these positions; reference evaluation never uses stale geometry. */
+  bodyDoc?: PmNode
   /** pass counter of this layout (a preview printing it reports the generation it saw) */
   passGen: number
   blocks: BlockBox[]

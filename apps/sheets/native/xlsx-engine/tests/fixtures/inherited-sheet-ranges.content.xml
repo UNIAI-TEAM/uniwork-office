@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">
+<office:body><office:spreadsheet>
+<table:table table:name="Summary"><table:table-row>
+<table:table-cell table:formula="of:=SUM([$Data.A1:.B2])" office:value-type="float" office:value="30"><text:p>30</text:p></table:table-cell>
+<table:table-cell table:formula="of:=SUM([$'Data Set'.$A$1:.$B$2])" office:value-type="float" office:value="50"><text:p>50</text:p></table:table-cell>
+<table:table-cell table:formula="of:=SUM([$Data.A1:$'Data Set'.B2])" office:value-type="float" office:value="80"><text:p>80</text:p></table:table-cell>
+<table:table-cell table:formula="of:=SUM([.A1:$Data.B2])" office:value-type="float" office:value="60"><text:p>60</text:p></table:table-cell>
+<table:table-cell table:formula="of:=SUM([$Data.A1:$Data.B2])" office:value-type="float" office:value="30"><text:p>30</text:p></table:table-cell>
+</table:table-row></table:table>
+<table:table table:name="Data"><table:table-row>
+<table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell>
+</table:table-row><table:table-row>
+<table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell>
+</table:table-row></table:table>
+<table:table table:name="Data Set"><table:table-row>
+<table:table-cell office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="15"><text:p>15</text:p></table:table-cell>
+</table:table-row><table:table-row>
+<table:table-cell office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="15"><text:p>15</text:p></table:table-cell>
+</table:table-row></table:table>
+</office:spreadsheet></office:body></office:document-content>

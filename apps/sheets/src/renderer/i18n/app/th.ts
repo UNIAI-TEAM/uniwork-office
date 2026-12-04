@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const th = {
+  appRefreshQuery: 'รีเฟรชคิวรี',
+  appQueryRefreshing: 'กำลังรีเฟรช {name}…',
+  appQueryRefreshed: 'รีเฟรช {name} แล้ว ({rows} แถว)',
+  appQueryRefreshedClipped:
+    'รีเฟรช {name} แล้ว ({rows} แถว) เกินช่วง: {droppedRows} แถว และ {droppedColumns} คอลัมน์',
+  appQueryRefreshFailed: 'ไม่สามารถรีเฟรช {name}',
+  appQueriesConnections: 'คิวรีและการเชื่อมต่อ',
+  appQueriesConnectionsTitle: 'แสดงคิวรีและการเชื่อมต่อข้อมูลของเวิร์กบุ๊ก',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'ซ่อนส่วนที่เลือกจาก AI',
   redactDialogDesc:
@@ -292,6 +300,9 @@ export const th = {
   appSavedTwoPhase: 'บันทึกแล้ว',
   appSaveSecondFailed:
     'โครงสร้างถูกบันทึกแล้ว แต่ช่วงที่สอง (PivotTable/ตาราง/ชื่อที่กำหนด) ล้มเหลว: {reason}',
+  appLargeFilterApplying: 'กำลังใช้ตัวกรองกับไฟล์…',
+  appLargeFilterSelectValues:
+    'ยกเลิกการเลือกทั้งหมด แล้วเลือกค่าที่ต้องการเก็บไว้ การค้นหาครอบคลุมทั้งคอลัมน์',
   appReadyInitial: 'พร้อมสำหรับคำสั่ง AI แบบระบุแน่นอนที่ทำงานในเครื่อง',
   appAiThinking: 'AI กำลังคิด…',
   appAiDone: 'AI เสร็จสิ้นแล้ว',
@@ -320,6 +331,9 @@ export const th = {
     'เวิร์กบุ๊กนี้ใหญ่เกินกว่าจะโหลดทั้งหมดลงหน่วยความจำ ไม่สามารถเรียงลำดับและกรองกับไฟล์นี้ได้',
   appSortValueModeFormulas:
     'ช่วงนี้มีสูตรซึ่งไม่ได้คำนวณแบบสดในเวิร์กบุ๊กขนาดใหญ่นี้ การเรียงลำดับหรือย้ายจะบันทึกสูตรเป็นค่าธรรมดา โปรดเลือกช่วงที่ไม่มีสูตร',
+  appDropdownSearch: 'ค้นหาคอลัมน์…',
+  appNumfmtRangeTooLarge:
+    'ช่วงนี้ใหญ่เกินกว่าจะบันทึกรูปแบบได้ในครั้งเดียว โปรดเลือกเซลล์ให้น้อยลง',
   appSortRangeTooLarge:
     'ช่วงนี้ใหญ่เกินกว่าจะเรียงลำดับหรือย้ายในครั้งเดียว โปรดเลือกเซลล์ให้น้อยลง',
   appDialogCancel: 'ยกเลิก',
@@ -372,6 +386,8 @@ export const th = {
   appTableTooWide: 'ตารางมีได้สูงสุด 1,000 คอลัมน์',
   appTableNameUsed: 'ชื่อตาราง "{name}" ถูกใช้ไปแล้วในเซสชันนี้',
   appTableNameInFile: 'ชื่อตาราง "{name}" ถูกใช้โดยตารางในไฟล์แล้ว',
+  appTableOverlapsFile: 'ช่วงนี้ทับซ้อนกับตาราง "{name}" ในไฟล์',
+  appTableAlreadyInTable: 'ส่วนที่เลือกอยู่ในตาราง "{name}" แล้ว — เปลี่ยนสไตล์ได้จากออกแบบตาราง',
   appTableOverlapsSession: 'ช่วงนี้ทับซ้อนกับตาราง "{name}" ที่สร้างในเซสชันนี้',
   appTablesNeedFile: 'เปิดไฟล์ XLSX ก่อน — ตารางจะถูกเขียนลงไฟล์',
   appTableSelectRange: 'เลือกช่วงข้อมูลก่อน — แถวแรกเป็นหัวเรื่อง',
@@ -709,7 +725,6 @@ export const th = {
   appLinkPlaceholder: 'เช่น https://example.com หรือ Sheet1!A1',
   appRemoveLink: 'ลบลิงก์',
   appNotAvailableYet: 'ยังใช้ไม่ได้',
-  appComingSoon: 'เร็ว ๆ นี้',
   appGroupChartLayouts: 'เค้าโครงแผนภูมิ',
   appAddChartElement: 'เพิ่มองค์ประกอบแผนภูมิ',
   appAddChartElementTitle: 'ชื่อเรื่อง ป้ายชื่อข้อมูล คำอธิบายแผนภูมิ',
@@ -1124,6 +1139,20 @@ export const th = {
   appWatchCell: 'เซลล์',
   appWatchValue: 'ค่า',
   appWatchFormula: 'สูตร',
+  appLinksPanel: 'ลิงก์ภายนอก',
+  appLinksPanelDetail: 'แสดงรายการ อัปเดต และตัดขาดลิงก์ไปยังสมุดงานอื่น',
+  appLinksUpdate: 'อัปเดตค่า',
+  appLinksNone: 'สมุดงานนี้ไม่มีลิงก์ไปยังสมุดงานอื่น',
+  appLinksUnsaved: 'บันทึกสมุดงานนี้ก่อนแสดงรายการลิงก์ภายนอก',
+  appLinksSource: 'ต้นทาง',
+  appLinksStatus: 'สถานะ',
+  appLinksSheets: 'แผ่นงาน',
+  appLinksLocate: 'เปิดตำแหน่งไฟล์ต้นทาง',
+  appLinksReachable: 'พร้อมใช้งาน',
+  appLinksBroken: 'ใช้งานไม่ได้',
+  appLinksBreak: 'ตัดการเชื่อมโยง',
+  appLinksBreakConfirm: 'ยืนยันการตัด',
+  appLinksChangeSource: 'เปลี่ยนแหล่งข้อมูล',
   appGroupCalculation: 'การคำนวณ',
   appCalculationOptions: 'ตัวเลือกการคำนวณ',
   appCalculationOptionsTitle: 'คำนวณใหม่อัตโนมัติหรือด้วยตนเอง',

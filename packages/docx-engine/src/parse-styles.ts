@@ -475,6 +475,9 @@ export async function parseStyles(
     'sizeCsHalfPoints',
     'rtl',
     'underline',
+    'underlineStyle',
+    'underlineColor',
+    'snapToGrid',
     'strike',
     'font',
     'fontAscii',
@@ -728,6 +731,10 @@ function styleDisplayOf(
     if (rtl !== undefined) display.rtl = rtl
     const u = attrsOf(findChild(rPr, 'w:u') ?? {})['w:val']
     if (u) display.underline = u !== 'none'
+    if (u && u !== 'none') {
+      display.underlineStyle = u
+      display.underlineColor = attrsOf(findChild(rPr, 'w:u') ?? {})['w:color'] ?? 'auto'
+    }
     const strike = onOffOf(rPr, 'w:strike')
     if (strike !== undefined) display.strike = strike
     const bdrNode = findChild(rPr, 'w:bdr')
@@ -758,6 +765,8 @@ function styleDisplayOf(
     // w:specVanish marks a style separator, not hidden text
     const vanish = onOffOf(rPr, 'w:vanish')
     if (vanish !== undefined && onOffOf(rPr, 'w:specVanish') !== true) display.vanish = vanish
+    const snap = onOffOf(rPr, 'w:snapToGrid')
+    if (snap !== undefined) display.snapToGrid = snap
   }
   const pPr = findChild(styleNode, 'w:pPr')
   if (pPr) {

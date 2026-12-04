@@ -552,6 +552,36 @@ export function IconComments(props: IconProps) {
   )
 }
 
+const INSERT_PAGE = <path d="M3.9 2.2h5.9l2.3 2.3v9.3h-8.2z" />
+
+export function IconCoverPage(props: IconProps) {
+  return (
+    <Svg {...props}>
+      {INSERT_PAGE}
+      <path d="M3.9 4.5h8.2v3.6h-8.2z" fill="currentColor" stroke="none" opacity="0.55" />
+      <path d="M5.6 10.2h4.8M5.6 11.9h3.2" />
+    </Svg>
+  )
+}
+
+export function IconBlankPage(props: IconProps) {
+  return (
+    <Svg {...props}>
+      {INSERT_PAGE}
+      <path d="M9.8 2.2v2.3h2.3" />
+    </Svg>
+  )
+}
+
+export function IconInsertPageBreak(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3.9 6.3V2.2h8.2v4.1M3.9 9.7v4.1h8.2V9.7" />
+      <path d="M2.4 8h1.8M5.4 8h1.8M8.4 8h1.8M11.4 8h2.2" />
+    </Svg>
+  )
+}
+
 export function IconPageBreak(props: IconProps) {
   return (
     <Svg {...props}>
@@ -1500,6 +1530,15 @@ export function IconArrangeAll(props: IconProps) {
     <Svg {...props}>
       <rect x="3" y="3.38" width="10.01" height="4" rx="0.62" />
       <rect x="3" y="8.62" width="10.01" height="4" rx="0.62" />
+    </Svg>
+  )
+}
+
+export function IconMergeWindows(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="3.38" width="10.01" height="9.24" rx="0.62" />
+      <path d="M 3 6.08 h 10.01 M 6.34 3.38 v 2.7 M 9.67 3.38 v 2.7" />
     </Svg>
   )
 }

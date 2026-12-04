@@ -23,7 +23,11 @@ export function withoutFileNoteWrites<T extends NotePayload>(payload: T, bound: 
     drawings: payload.drawings.filter((d) => d.kind !== 'note'),
     ...(payload.noteEdits !== undefined ? { noteEdits: [] } : {}),
     ...(payload.annotDeletes !== undefined
-      ? { annotDeletes: payload.annotDeletes.filter((d) => d.subtype !== 'note') }
+      ? {
+          annotDeletes: payload.annotDeletes.filter(
+            (d) => d.subtype !== 'note' && !d.contents?.trim(),
+          ),
+        }
       : {}),
   }
 }

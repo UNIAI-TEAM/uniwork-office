@@ -541,6 +541,13 @@ describe('tear-off', () => {
     detached.dragTornWindow(560, 340)
     expect(win.setPosition).toHaveBeenLastCalledWith(x0 + 60, y0 + 40)
 
+    // steered to the screen edge: a (-0.5, 0) offset must not reach Electron as -0
+    detached.dragTornWindow(500 - x0 - 0.25, 300 - y0 - 0.25)
+    const [ex, ey] = win.setPosition.mock.lastCall as [number, number]
+    expect(Object.is(ex, -0)).toBe(false)
+    expect(Object.is(ey, -0)).toBe(false)
+    expect([ex, ey]).toEqual([0, 0])
+
     detached.endTornDrag()
     expect(win.focus).toHaveBeenCalled()
     expect(view.webContents.focus).toHaveBeenCalled()
@@ -621,6 +628,35 @@ describe('docking a decorated window back', () => {
     const tab = detached.takeTornTab()
     expect(tab!.title).toBe('Q4 plan.docx')
     detached.setDetachedTitleDecorator((_p, title) => title)
+  })
+})
+
+describe('releaseDetachedOf', () => {
+  it('hands back every window of the kind with its live view and leaves the other kinds open', () => {
+    const views = [fakeView(21), fakeView(22), fakeView(23)]
+    const open = (view: (typeof views)[number], kind: 'docs' | 'pdf', title: string) =>
+      detached.createDetachedEditorWindow({
+        view: view as never,
+        kind,
+        title,
+        filePath: `/tmp/${title}`,
+        applyMenuFor: () => {},
+      })
+    open(views[0]!, 'docs', 'a.docx')
+    open(views[1]!, 'pdf', 'scan.pdf')
+    open(views[2]!, 'docs', 'b.docx')
+
+    const tabs = detached.releaseDetachedOf('docs')
+    expect(tabs.map((tab) => tab.title)).toEqual(['a.docx', 'b.docx'])
+    expect(tabs.map((tab) => tab.view)).toEqual([views[0], views[2]])
+    expect(tabs[0]).toMatchObject({ kind: 'docs', filePath: '/tmp/a.docx' })
+    expect(instances.map((win) => win.destroyed)).toEqual([true, false, true])
+    expect(instances[0]!.contentView.removeChildView).toHaveBeenCalledWith(views[0])
+    // the renderers stay alive: nothing was closed or asked to save
+    for (const view of views) expect(view.webContents.close).not.toHaveBeenCalled()
+    expect(detached.isDetachedTabId('detached:21')).toBe(false)
+    expect(detached.isDetachedTabId('detached:22')).toBe(true)
+    expect(detached.releaseDetachedOf('docs')).toEqual([])
   })
 })
 

@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import {
   closeSync,
-  constants,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -9,8 +8,9 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { chmod, copyFile, link, open, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { chmod, link, open, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { copyFileExclusive, copyFileFresh, copyFileInPlace } from './copy-file'
 
 /** Transient Windows codes: antivirus/indexer briefly locks the rename target. */
 const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
@@ -64,7 +64,7 @@ const rescuePathFor = (filePath: string) =>
 async function keepRescueCopy(filePath: string, tmp: string): Promise<void> {
   const rescue = rescuePathFor(filePath)
   try {
-    await copyFile(tmp, rescue)
+    await copyFileFresh(tmp, rescue)
     // The staging temp is already on disk; the copy must be too before it
     // becomes the only holder of the new bytes.
     await syncFileBestEffort(rescue)
@@ -163,16 +163,20 @@ async function renameWithRetry(tmp: string, filePath: string): Promise<void> {
   }
 }
 
-/** copyFile stays in the kernel, so a multi-hundred-MB file is never read into RAM */
-export async function atomicCopyFile(source: string, filePath: string): Promise<void> {
-  const tmp = tempPathBeside(filePath)
+/** Keep an independently flushed copy for either publication path. */
+async function stageCopy(source: string, tmp: string): Promise<void> {
+  await copyFileExclusive(source, tmp)
   try {
-    await copyFile(source, tmp)
     await syncFileBestEffort(tmp)
   } catch (error) {
     await unlink(tmp).catch(() => {})
     throw error
   }
+}
+
+export async function atomicCopyFile(source: string, filePath: string): Promise<void> {
+  const tmp = tempPathBeside(filePath)
+  await stageCopy(source, tmp)
   try {
     await renameWithRetry(tmp, filePath)
     await clearRescueCopy(filePath)
@@ -182,7 +186,7 @@ export async function atomicCopyFile(source: string, filePath: string): Promise<
   }
   // Keep the completed temp until the fallback lands, as atomicWriteFile does.
   try {
-    await copyFile(source, filePath)
+    await copyFileInPlace(tmp, filePath)
   } catch (error) {
     await keepRescueCopy(filePath, tmp)
     throw error
@@ -232,7 +236,7 @@ export async function atomicWriteVia(
   }
   // Keep the completed temp until the fallback lands, as atomicWriteFile does.
   try {
-    await copyFile(tmp, filePath)
+    await copyFileInPlace(tmp, filePath)
   } catch (error) {
     await keepRescueCopy(filePath, tmp)
     throw error
@@ -249,25 +253,18 @@ export async function atomicWriteVia(
  */
 export async function atomicCopyFileExclusive(source: string, filePath: string): Promise<void> {
   const tmp = tempPathBeside(filePath)
-  try {
-    await copyFile(source, tmp)
-    await syncFileBestEffort(tmp)
-  } catch (error) {
-    await unlink(tmp).catch(() => {})
-    throw error
-  }
+  await stageCopy(source, tmp)
   try {
     await link(tmp, filePath)
-    await unlink(tmp).catch(() => {})
-    return
   } catch (error) {
-    await unlink(tmp).catch(() => {})
     const code = errorCode(error)
     if (!HARDLINK_UNSUPPORTED_CODES[code] && !(process.platform === 'win32' && code === 'EISDIR')) {
       throw error
     }
+    await copyFileExclusive(tmp, filePath)
+  } finally {
+    await unlink(tmp).catch(() => {})
   }
-  await copyFile(source, filePath, constants.COPYFILE_EXCL)
 }
 
 /**

@@ -1,0 +1,63 @@
+/**
+ * The writing view's face, picked by the user (#2654 next cut). One face set
+ * by the view, never by the document — the bundled writing faces (Monaspace
+ * Neon, IBM Plex Mono, SIL OFL) come first, and any installed font can take
+ * over. The choice persists in localStorage and lands as one CSS rule that
+ * overrides --story-face (App injects it like the authorship inks).
+ */
+
+const KEY = 'docs.story.face'
+
+export interface StoryFaceChoice {
+  /** the CSS font-family value */
+  family: string
+  bundled?: boolean
+}
+
+/** the faces the picker offers by name; everything else goes through the
+ *  free-text field. The bundled faces come with the font bundling, the rest
+ *  are the writing faces a machine may have installed. */
+export const STORY_FACE_CHOICES: StoryFaceChoice[] = [
+  { family: 'Monaspace Neon', bundled: true },
+  { family: 'IBM Plex Mono', bundled: true },
+  { family: 'iA Writer Mono S' },
+  { family: 'iA Writer Quattro S' },
+  { family: 'Iosevka Etoile' },
+  { family: 'Recursive' },
+]
+
+/** the stored choice; '' = the view's own default stack */
+export function loadStoryFace(): string {
+  try {
+    return localStorage.getItem(KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveStoryFace(family: string): void {
+  try {
+    localStorage.setItem(KEY, family)
+  } catch {
+    // storage disabled: the choice lasts for the session
+  }
+}
+
+/** a font name is a CSS string value: quotes, backslashes and rule characters
+ *  never belong in one. Returns '' when nothing usable remains. */
+export function sanitizeFaceName(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/['"\\;{}]/g, '')
+    .trim()
+  return cleaned.length > 0 && cleaned.length <= 64 ? cleaned : ''
+}
+
+/** the rule a picked face injects: the face first — a missing one just falls
+ *  through the bundled stack below, exactly like the view's default does.
+ *  '' when the family is the empty default. */
+export function storyFaceRule(family: string): string {
+  const name = sanitizeFaceName(family)
+  if (!name || name === 'Monaspace Neon') return ''
+  return `.view-story{--story-face:'${name}', var(--story-default-face);}`
+}

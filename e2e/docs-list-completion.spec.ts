@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
+import { BLANK_ORDERED_NUM_ID, buildBlankDocx } from '../packages/docx-engine/src/blank'
 import { launchShell, closeAndSaveVideo, screenshotPath, waitForPageWithUrl } from './helpers'
 
 /**
@@ -38,6 +39,46 @@ async function part(path: string, name: string): Promise<string> {
   const zip = await JSZip.loadAsync(readFileSync(path))
   return (await zip.file(name)?.async('string')) ?? ''
 }
+
+test('numbered list labels count as words after editing, saving and reopening', async ({}, info) => {
+  const path = info.outputPath('count.docx')
+  const zip = await JSZip.loadAsync(await buildBlankDocx({ wordDefaults: true }))
+  const name = 'word/document.xml'
+  const xml = await zip.file(name)!.async('string')
+  const items = ['Alpha', 'Bravo'].map(
+    (word) =>
+      `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${BLANK_ORDERED_NUM_ID}"/></w:numPr></w:pPr><w:r><w:t>${word}</w:t></w:r></w:p>`,
+  )
+  zip.file(name, xml.replace('<w:p/>', items.join('')))
+  writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
+
+  for (const reopened of [false, true]) {
+    const launched = await launchShell({
+      openFile: path,
+      onboardingSeen: true,
+      videoDir: 'list-count',
+    })
+    try {
+      const editor = await waitForPageWithUrl(launched.app, '://docs/')
+      const count = editor.locator('.status-wordcount')
+      const last = editor.locator('.doc-page .doc-li').last()
+      await expect(last).toHaveText(reopened ? 'Bravo Charlie' : 'Bravo')
+      await expect(count).toHaveText(reopened ? '5 words' : '4 words')
+      if (!reopened) {
+        await last.click()
+        await editor.keyboard.press('End')
+        await editor.keyboard.type(' Charlie')
+        await expect(count).toHaveText('5 words')
+        expect(
+          await editor.evaluate(() => (window as unknown as AidocsWindow).__aidocs!.save!()),
+        ).toBe(true)
+        await expect.poll(() => part(path, name)).toContain('Charlie')
+      }
+    } finally {
+      await closeAndSaveVideo(launched, 'list-count')
+    }
+  }
+})
 
 test.describe('docs list completion', () => {
   let dir: string

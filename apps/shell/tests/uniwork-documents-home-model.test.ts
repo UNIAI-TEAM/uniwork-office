@@ -992,7 +992,7 @@ describe('UNI-2195 (D2) Google Drive sidebar visibility, loader, and i18n keys',
 
   it('ships all D2 Google Drive i18n keys across all 21 locales with required placeholders', () => {
     const langs = Object.keys(uniworkHomeStrings) as (keyof typeof uniworkHomeStrings)[]
-    expect(langs).toHaveLength(21)
+    expect(langs).toHaveLength(22)
     expect(viLocale.uhNavGoogleDrive).toBe('Google Drive')
     expect(en.uhNavGoogleDrive).toBe('Google Drive')
     expect(viLocale.uhNavDriveAccount).toBe('Drive: {email}')

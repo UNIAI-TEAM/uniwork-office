@@ -29,9 +29,13 @@ async function stubDialogs(
   csvPath: string,
 ): Promise<void> {
   await app.evaluate(({ dialog }, target) => {
-    const g = globalThis as unknown as { __boxes: { message: string }[] }
+    const g = globalThis as unknown as { __boxes: { message: string }[]; __picks: number }
     g.__boxes = []
-    dialog.showSaveDialog = async () => ({ canceled: false, filePath: target })
+    g.__picks = 0
+    dialog.showSaveDialog = async () => {
+      g.__picks++
+      return { canceled: false, filePath: target }
+    }
     dialog.showMessageBox = (async (...args: unknown[]) => {
       const options = (
         args.length === 1 ? args[0] : args[1]
@@ -154,14 +158,15 @@ test.describe('sheets: export the active sheet as CSV', () => {
       await waitForWorkbook(sheets, 'Data')
       await stubDialogs(launched.app, target)
 
-      await expect(async () => {
-        await launched.app.evaluate(({ webContents }) => {
-          const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://sheets/'))
-          wc?.send('menu:action', 'save-as')
-        })
-        expect(existsSync(target)).toBe(true)
-      }).toPass({ timeout: 30_000, intervals: [2_000] })
-
+      await launched.app.evaluate(({ webContents }) => {
+        const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://sheets/'))
+        wc?.send('menu:action', 'save-as')
+      })
+      await expect.poll(() => existsSync(target), { timeout: 30_000 }).toBe(true)
+      const picks = await launched.app.evaluate(
+        () => (globalThis as unknown as { __picks: number }).__picks,
+      )
+      expect(picks).toBe(1)
       const boxes = await shownBoxes(launched.app)
       expect(boxes.map((box) => box.message).join('\n')).toContain('formulas')
 

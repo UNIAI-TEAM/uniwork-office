@@ -1,15 +1,40 @@
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { SlideUpdate } from './ipc'
 
-/** Merge by stable part identity, including when a full broadcast arrived first. */
-export function mergeSlideUpdate(current: RenderSlide[], update: SlideUpdate): RenderSlide[] {
+/** Pure merge by stable part identity; an incomplete reply needs a full-deck refresh. */
+export function tryMergeSlideUpdate(
+  current: RenderSlide[],
+  update: SlideUpdate,
+): RenderSlide[] | null {
   const byPath = new Map(current.map((slide) => [slide.partPath, slide]))
   for (const slide of update.slides) byPath.set(slide.partPath, slide)
+  if (update.order.some((path) => !byPath.has(path))) return null
+  return update.order.map((path) => byPath.get(path)!)
+}
+
+/** Strict variant for callers that already have a complete deck. */
+export function mergeSlideUpdate(current: RenderSlide[], update: SlideUpdate): RenderSlide[] {
+  const merged = tryMergeSlideUpdate(current, update)
+  if (merged) return merged
+  const byPath = new Map([...current, ...update.slides].map((slide) => [slide.partPath, slide]))
   return update.order.map((path) => {
     const slide = byPath.get(path)
     if (!slide) throw new Error(`Missing slide in render update: ${path}`)
     return slide
   })
+}
+
+/** Apply a mutation reply outside React's updater, sharing broadcast recovery and stale-fetch protection. */
+export function mergeSlideReply(
+  current: RenderSlide[],
+  update: SlideUpdate,
+  recovery: BroadcastRecovery | null,
+): RenderSlide[] {
+  recovery?.onBroadcast(true)
+  const merged = tryMergeSlideUpdate(current, update)
+  if (merged) return merged
+  recovery?.requestRefresh()
+  return current
 }
 
 /** Merge a partial broadcast into `current`, or return `null` when its base deck is unavailable. */

@@ -288,4 +288,17 @@ export const nl = {
   appUseAppMessage: 'Open in de UniWork Office-app om deze functie te gebruiken',
   appUseAppAction: 'Openen in de app',
   appUseAppClose: 'Sluiten',
+  appCtxRotate: 'Draaien',
+  appExportVideoTitle: 'Exporteren als video',
+  appExportVideoResolution: 'Resolutie',
+  appExportVideoSeconds: 'Seconden per dia',
+  appExportVideoUseTimings:
+    'Opgenomen tijdsinstellingen en gesproken tekst gebruiken indien aanwezig',
+  appExportVideoCreate: 'Video maken',
+  appExportVideoCancel: 'Annuleren',
+  appExportVideoProgress: 'Video coderen… {percent}%',
+  appExportVideoDone: 'Video geëxporteerd: {path}',
+  appExportVideoFailed: 'Video-export mislukt: {error}',
+  appExportVideoUnsupported:
+    'Dit systeem heeft geen H.264-video-encoder, MP4-export is niet mogelijk',
 } satisfies Record<keyof typeof zh, string>

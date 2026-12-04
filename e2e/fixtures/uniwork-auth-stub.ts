@@ -100,6 +100,7 @@ export interface UniworkAuthStub {
   /** number of `POST /auth/desktop/logout` calls */
   logoutCalls(): number
   refreshCalls(): number
+  foregroundRefreshes(): number
   /** what refresh answers: a rotated session, or a 401 with that error code */
   setRefreshBehavior(mode: StubRefreshMode): void
   /** what the `/ai/cloud*` routes answer from now on (default `ready`) */
@@ -131,6 +132,7 @@ export async function startUniworkAuthStub(
   let deviceSessionId = ''
   let logouts = 0
   let refreshes = 0
+  let activityRefreshes = 0
   let refreshMode: StubRefreshMode = 'ok'
   let cloudMode: StubCloudMode = options.cloudMode ?? 'ready'
   const cloudLog: { method: string; route: string; authorized: boolean }[] = []
@@ -254,6 +256,8 @@ export async function startUniworkAuthStub(
     if (req.method === 'POST' && route === '/auth/desktop/refresh') {
       const body = await readJson(req)
       refreshes += 1
+      if (typeof body.activity_age_seconds === 'number' && body.activity_age_seconds >= 0)
+        activityRefreshes++
       if (refreshMode !== 'ok') return fail(res, 401, refreshMode)
       if (
         deviceRevoked ||
@@ -432,6 +436,7 @@ export async function startUniworkAuthStub(
     },
     logoutCalls: () => logouts,
     refreshCalls: () => refreshes,
+    foregroundRefreshes: () => activityRefreshes,
     setRefreshBehavior: (mode) => {
       refreshMode = mode
     },

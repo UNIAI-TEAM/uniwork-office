@@ -158,6 +158,7 @@ export const cs = {
     'Dorazilo {blocks} bloků, než se psaní přerušilo. Ponechat tuto část, nebo zahodit?',
   aiPartialAdopt: 'Ponechat',
   aiPartialDiscard: 'Zahodit',
+  aiSumProtectedBlocked: 'Nepoužito: dokument je mimo upravitelné oblasti chráněn',
   aiSumInsertedBlocks: 'Vloženo bloků: {count}',
   aiSumCreateDocument: 'Vytvořit nový dokument',
   aiSumCreatedDocument: 'Vytvořeno {name}',
@@ -223,6 +224,9 @@ export const cs = {
   aiMindMapReset: 'Obnovit zobrazení',
   aiMindMapExpand: 'Rozbalit větev',
   aiMindMapCollapse: 'Sbalit větev',
+  aiMindMapToggleLayout: 'Přepnout rozvržení',
+  aiMindMapLayoutTopDown: 'Přepnout na rozvržení shora dolů',
+  aiMindMapLayoutLeftRight: 'Přepnout na rozvržení zleva doprava',
   aiMindMapExportSvg: 'Exportovat SVG',
   aiMindMapInsert: 'Vložit do dokumentu',
 } satisfies Record<keyof typeof zh, string>

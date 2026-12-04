@@ -6,6 +6,14 @@ lệnh và trợ lý AI tạo, chuyển đổi và đọc tài liệu mà không
 đến khi bạn bấm nút. Lệnh có tên riêng là có chủ ý: trên Linux, `uniwork-office` là chính ứng dụng nên
 dòng lệnh không dùng tên đó.
 
+Lệnh `uniwork-office-cli convert` dùng LibreOffice đi kèm ứng dụng để chuyển `.doc` và `.dot` sang `.docx`, `.xls` sang `.xlsx`, và `.ppt` sang `.pptx`. Ví dụ: `uniwork-office-cli convert BaoCao.xls --to xlsx`. Tệp gốc được giữ nguyên. Khi chạy từ mã nguồn, có thể đặt `GENOFFICE_LO_DIR` trỏ tới thư mục LibreOffice chứa `program` (trên macOS là gói ứng dụng).
+
+Sau khi kết nối trợ lý trong **Cài đặt → Tích hợp**, bạn có thể yêu cầu:
+
+- “Chuyển ~/Downloads/report.md thành tài liệu Word.”
+- “Tạo bài trình chiếu sáu trang về kết quả quý III.”
+- “Chuyển budget.xlsx sang PDF rồi mở trong UniWork Office.”
+
 ## Ứng dụng tự làm gì
 
 - **Bản cài deb / rpm.** Gói cài đặt lệnh vào `PATH` là `/usr/bin/uniwork-office-cli`, đường dẫn này giữ

@@ -1,5 +1,22 @@
 /** Settings modal + sidebar dock (AI credits) strings; zh defines the key set for every sibling shard */
 export const zh = {
+  setTabSleep: '休眠不活跃的标签页',
+  setTabSleepDesc:
+    '标签页多到一定数量后，长时间没有查看的会释放内存；回到它时会重新打开文件。有未保存修改或已固定的标签页不会休眠。',
+  tabSleeping: '已休眠',
+  setGeneralSub: '语言、主题、文档和启动偏好。',
+  setAboutSub: '版本、更新和应用信息。',
+  setMeasureUnits: '度量单位',
+  setUnitAuto: '自动（跟随地区）',
+  setUnitIn: '英寸',
+  setUnitCm: '厘米',
+  setUnitMm: '毫米',
+  setUnitPt: '磅',
+  setUnitPi: '派卡',
+  setExcludedFolders: '排除的文件夹',
+  setExcludedFoldersDesc: '这些文件夹下的文件不会进入最近列表、搜索和会话恢复。',
+  setExcludedFoldersAdd: '添加文件夹…',
+  setExcludedFoldersEmpty: '尚未排除任何文件夹',
   setClose: '关闭',
   setRetry: '重试',
   setGrpAppearance: '外观',
@@ -74,4 +91,6 @@ export const zh = {
   uaiStandalone1: '聊天和历史记录保存在浏览器或已安装的应用中；AI 用量计入你的 UniWork 方案。',
   uaiStandalone2:
     '聊天无需 UniWork Office。只有当聊天命令需要在本机打开工作台标签页时才需要 Office。',
+  setLegacyImportPrompt: '打开旧格式前先提示',
+  setLegacyImportPromptDesc: '转换本地旧格式文件前先询问。重新开启会清除各格式的跳过确认选项。',
 }

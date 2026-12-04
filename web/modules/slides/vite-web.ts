@@ -7,10 +7,10 @@
  */
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Plugin } from 'vite'
+import { normalizePath, type Plugin } from 'vite'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const shim = (name: string): string => resolve(here, 'shims', name)
+const shim = (name: string): string => normalizePath(resolve(here, 'shims', name))
 
 /** node specifiers the engine closure imports -> browser shim */
 export const NODE_SHIMS: Readonly<Record<string, string>> = {

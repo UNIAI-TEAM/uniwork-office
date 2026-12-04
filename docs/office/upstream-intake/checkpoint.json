@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "checked_on": "2026-12-02",
+  "source": "https://github.com/genspark-ai/genoffice.git",
+  "source_ref": "refs/heads/main",
+  "last_scanned_sha": "2b3f39634cb834aa6d12bc97548af7b62a990d49",
+  "upstream_commit_time": "2026-12-01T19:42:39+08:00",
+  "range_start_exclusive": "b08e2ebf7204e28c94eb3fdcaf285891bab002a2",
+  "fork_repo": "https://github.com/UNIAI-TEAM/uniwork-office.git",
+  "fork_main_at_review": "cc1341e13c6c13d0f4acdd386e988332f52392c3",
+  "last_full_sync_sha": "b08e2ebf7204e28c94eb3fdcaf285891bab002a2",
+  "scan_is_not_sync": true,
+  "ledger_file": "2026-12-02.jsonl",
+  "ledger_sha256_at_scan": "9db1c35cda0449789a6afe0160cd8a5a2ea2e494c2f4a9df7908e2ebf347c8e5",
+  "reviewed_count": 688,
+  "open_at_scan": 358,
+  "decisions_at_scan": {
+    "Đã có": 275,
+    "Không lấy": 55,
+    "Rà phần dư": 23,
+    "Port riêng": 201,
+    "Lấy sau": 121,
+    "Lấy ngay": 13
+  },
+  "batch_order": "batch_order ascending; skip rows whose batch_result is not Ghép cộng dồn sạch",
+  "priority_tree_at_trial": "a4e78c26a32e242c798f547d51881bfa2a7a8cf9",
+  "combined_tree_at_trial": "1daa866d9dddc882656290181a7a2e24be29eb2e",
+  "pending_rule": "delivery == 'open'; deduplicate by full upstream SHA"
+}

@@ -94,6 +94,8 @@ export class SessionCore {
   protected lockedRetryFailed = false
   protected refreshInFlight: Promise<void> | null = null
   protected refreshTimer: ReturnType<typeof setTimeout> | null = null
+  private activityTimer: ReturnType<typeof setTimeout> | null = null
+  private lastActivityReport = -Infinity
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null
   private recoveryAttempts = 0
   private recoveryInFlight: Promise<void> | null = null
@@ -221,9 +223,9 @@ export class SessionCore {
   }
 
   /** single in-flight refresh; applies the failure state itself, then rethrows */
-  refresh(): Promise<void> {
+  refresh(quiet = false): Promise<void> {
     if (!this.refreshInFlight) {
-      const run = this.runRefresh().finally(() => {
+      const run = this.runRefresh(quiet).finally(() => {
         if (this.refreshInFlight === run) this.refreshInFlight = null
       })
       this.refreshInFlight = run
@@ -231,7 +233,38 @@ export class SessionCore {
     return this.refreshInFlight
   }
 
-  protected async runRefresh(): Promise<void> {
+  /** Called only for foreground input, never by the sync engine or token timers. */
+  noteForegroundActivity(): void {
+    const live = this.session
+    const now = this.now()
+    if (
+      !live ||
+      (this.state !== 'signed-in' &&
+        this.state !== 'refreshing' &&
+        this.state !== 'server-unreachable')
+    )
+      return
+    if (live.credential.refreshExpiresAt <= now) {
+      this.applyOutcome({ state: 'session-expired', error: 'unauthorized', clearCredentials: true })
+      return
+    }
+    live.credential.pendingActivityAt = now
+    if (this.activityTimer || this.state === 'server-unreachable') return
+    const delay = Math.max(
+      0,
+      Math.min(
+        this.lastActivityReport + 60_000 - now,
+        live.credential.refreshExpiresAt - now - ACCESS_TOKEN_SKEW_MS,
+      ),
+    )
+    this.activityTimer = setTimeout(() => {
+      this.activityTimer = null
+      if (this.session?.credential.pendingActivityAt !== undefined)
+        void this.refresh(true).catch(() => undefined)
+    }, delay)
+  }
+
+  protected async runRefresh(quiet = false): Promise<void> {
     const generation = this.generation
     const live = this.session
     if (!live || !this.transport) throw this.markHandled(new TransportError('unauthorized'))
@@ -241,19 +274,25 @@ export class SessionCore {
     }
     // only a refresh that showed `refreshing` itself flips it back: startup
     // restore keeps `refreshing` until the account reload has verified it
-    const showsRefreshing = this.state === 'signed-in'
+    const showsRefreshing = !quiet && this.state === 'signed-in'
     if (showsRefreshing) this.setState('refreshing')
     let next: DesktopSession
+    const activity = live.credential.pendingActivityAt
+    if (activity !== undefined) this.lastActivityReport = this.now()
     try {
       next = await this.transport.refresh({
         deviceSessionId: live.credential.deviceSessionId,
         refreshToken: live.credential.refreshToken,
+        ...(activity === undefined
+          ? {}
+          : { activityAgeSeconds: Math.max(0, Math.floor((this.now() - activity) / 1000)) }),
       })
     } catch (error) {
       if (generation === this.generation) this.applyFailure(error, 'session')
       throw this.markHandled(error)
     }
-    if (generation !== this.generation) throw this.markHandled(new TransportError('unauthorized'))
+    if (generation !== this.generation || this.session !== live)
+      throw this.markHandled(new TransportError('unauthorized'))
     // rotation: the old refresh token is dead server-side, persist the new one first
     const credential: StoredCredential = {
       ...live.credential,
@@ -262,6 +301,7 @@ export class SessionCore {
       refreshToken: next.refreshToken,
       refreshExpiresAt: this.now() + next.refreshExpiresIn * 1000,
     }
+    if (live.credential.pendingActivityAt === activity) delete credential.pendingActivityAt
     if (!this.persist(credential)) throw this.markHandled(new TransportError('unauthorized'))
     this.adoptSession(credential, next)
     if (showsRefreshing && this.state === 'refreshing') this.setState('signed-in')
@@ -323,11 +363,12 @@ export class SessionCore {
     this.session = {
       credential,
       accessToken: session.accessToken,
-      accessExpiresAt: this.now() + session.expiresIn * 1000,
+      accessExpiresAt: Math.min(credential.refreshExpiresAt, this.now() + session.expiresIn * 1000),
     }
     this.clearRefreshTimer()
     const delay = Math.min(
       MAX_TIMER_MS,
+      Math.max(1, credential.refreshExpiresAt - this.now()),
       Math.max(1000, session.expiresIn * 1000 * PROACTIVE_REFRESH_RATIO),
     )
     this.refreshTimer = setTimeout(() => void this.refresh().catch(() => undefined), delay)
@@ -472,6 +513,7 @@ export class SessionCore {
 
   /** drops in-memory tokens and account data (the disk credential is untouched) */
   protected resetSession(): void {
+    this.clearActivityTimer()
     this.clearRefreshTimer()
     this.clearRecoveryTimer()
     this.refreshInFlight = null
@@ -522,6 +564,12 @@ export class SessionCore {
 
   protected emitLogin(event: AccountLoginEvent): void {
     for (const listener of this.loginListeners) listener(event)
+  }
+
+  protected clearActivityTimer(): void {
+    if (this.activityTimer) clearTimeout(this.activityTimer)
+    this.activityTimer = null
+    this.lastActivityReport = -Infinity
   }
 
   protected clearRefreshTimer(): void {

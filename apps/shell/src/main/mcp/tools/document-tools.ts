@@ -1,7 +1,8 @@
-import { existsSync } from 'node:fs'
-import { basename, extname, isAbsolute, join } from 'node:path'
+import { uniquePathIn } from '@genoffice/electron-utils/default-save-dir'
+import { existsSync, realpathSync } from 'node:fs'
+import { basename, extname, isAbsolute } from 'node:path'
 import { z } from 'zod'
-import { createFileViaCli, readDocxTextViaCli } from '../headless-cli'
+import { createFileViaCli, readDocxTextViaCli, runFileCommand } from '../headless-cli'
 import type { McpToolDefinition } from '../mcp-server'
 import { capabilityReport, generateExtension } from './formats'
 import type { FamilyDriver, SessionHost, TargetResolver } from './session-tools'
@@ -34,6 +35,8 @@ export interface DocToolDeps {
   extraFormats?: string[]
   /** the bundled genoffice CLI, used by the headless tools */
   cli?: CliRunner
+  /** Shell bindings and open editors take precedence over headless file access. */
+  assertLocalDocumentPath?: (path: string, write: boolean) => void
   /**
    * Resolve a caller-supplied document reference (tab id or path) to the
    * webContents of that open tab, so the content tools can edit a document the
@@ -50,6 +53,7 @@ export type McpEditorCommandName =
   | 'apply_ops'
   | 'insert_picture'
   | 'read_document'
+  | 'read_blocks'
   | 'save_document'
 
 /**
@@ -78,15 +82,6 @@ export function sanitizeFileBase(title: string): string {
     .replace(/^\.+|\.+$/g, '')
     .trim()
   return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned : 'Untitled'
-}
-
-/** first free path for fileName inside dir: name.docx, name-2.docx, … */
-export function uniquePathIn(dir: string, fileName: string): string {
-  const ext = extname(fileName)
-  const base = fileName.slice(0, fileName.length - ext.length)
-  let candidate = join(dir, fileName)
-  for (let i = 2; existsSync(candidate); i++) candidate = join(dir, `${base}-${i}${ext}`)
-  return candidate
 }
 
 /**
@@ -174,6 +169,7 @@ function createHeadlessDocxTool(deps: DocToolDeps): McpToolDefinition {
         typeof args.path === 'string' ? args.path : undefined,
         args.overwrite === true,
       )
+      deps.assertLocalDocumentPath?.(targetPath, true)
       const { summary, outputPath } = await createFileViaCli(deps.cli, {
         type: 'docx',
         input: {
@@ -188,11 +184,151 @@ function createHeadlessDocxTool(deps: DocToolDeps): McpToolDefinition {
   }
 }
 
+function localInput(deps: DocToolDeps, raw: unknown, extensions?: string[]): string {
+  const path = String(raw ?? '')
+  if (!isAbsolute(path)) throw new Error('path must be absolute')
+  if (extensions && !extensions.includes(extname(path).toLowerCase()))
+    throw new Error(`path must point to a ${extensions.join(' or ')} file`)
+  deps.assertLocalDocumentPath?.(path, false)
+  if (!existsSync(path)) throw new Error(`file not found: ${path}`)
+  return path
+}
+
+function outputForCopy(
+  deps: DocToolDeps,
+  source: string,
+  ext: string,
+  requested: unknown,
+  overwrite: boolean,
+): string {
+  const path = resolveOutputPath({
+    defaultSaveDir: deps.defaultSaveDir,
+    title: basename(source, extname(source)),
+    ext,
+    requestedPath: typeof requested === 'string' ? requested : undefined,
+    overwrite,
+  })
+  deps.assertLocalDocumentPath?.(path, true)
+  if (existsSync(path) && realpathSync.native(path) === realpathSync.native(source))
+    throw new Error('Choose an output path different from the source file')
+  return path
+}
+
+function createFillTemplateTool(deps: DocToolDeps): McpToolDefinition {
+  return {
+    name: 'fill_template',
+    description:
+      'Fill {{key}} placeholders in a .docx, .pptx or .xlsx template with values and write the ' +
+      'result to disk without opening the app (a one-record mail merge; loop the tool for a ' +
+      'batch). Nested keys flatten to dotted paths (a.b); arrays are not expanded. Returns the ' +
+      'fill report: how many placeholders were filled, which had no value, and which data keys ' +
+      'went unused.',
+    inputSchema: {
+      template: z.string().describe('absolute path to the .docx, .pptx or .xlsx template'),
+      data: z
+        .record(z.string(), z.unknown())
+        .describe('the values: an object whose keys are the {{key}} names'),
+      path: z
+        .string()
+        .optional()
+        .describe(
+          'absolute output path; default is a new file named after the template in the default save folder',
+        ),
+      overwrite: z
+        .boolean()
+        .optional()
+        .describe('allow replacing an existing file at `path`; default false'),
+      strict: z
+        .boolean()
+        .optional()
+        .describe('fail instead of writing when a placeholder has no value; default false'),
+    },
+    handler: async (args) => {
+      const template = localInput(deps, args.template, ['.docx', '.xlsx', '.pptx'])
+      const overwrite = args.overwrite === true
+      const out = outputForCopy(
+        deps,
+        template,
+        extname(template).toLowerCase(),
+        args.path,
+        overwrite,
+      )
+      const json = await runFileCommand(
+        deps.cli,
+        [
+          'merge',
+          template,
+          '--data',
+          '-',
+          '--out',
+          out,
+          ...(overwrite ? ['--force'] : []),
+          ...(args.strict === true ? ['--strict'] : []),
+        ],
+        { input: JSON.stringify(args.data) },
+      )
+      return { ...json.detail, path: json.output_path ?? out, summary: json.summary }
+    },
+  }
+}
+
+function createConvertDocumentTool(deps: DocToolDeps): McpToolDefinition {
+  return {
+    name: 'convert_document',
+    description:
+      'Convert a local document using the UniWork Office engines, for example Markdown to Word or Excel to CSV. ' +
+      'An unsupported conversion reports the available routes.',
+    inputSchema: {
+      path: z.string().describe('absolute path to the source document'),
+      to: z.string().describe('target format extension such as docx, html, md or csv'),
+      out: z
+        .string()
+        .optional()
+        .describe(
+          'absolute output path; default is a new file named after the source in the default save folder',
+        ),
+      overwrite: z.boolean().optional().describe('allow replacing an existing file; default false'),
+      password: z.string().optional().describe('password when the source is an encrypted PDF'),
+      sheet: z
+        .string()
+        .optional()
+        .describe('xlsx → csv: the worksheet to export (default: the active one)'),
+    },
+    handler: async (args) => {
+      const path = localInput(deps, args.path)
+      const to = String(args.to ?? '')
+        .trim()
+        .toLowerCase()
+      if (!/^[a-z0-9]+$/.test(to)) throw new Error('to must be a format extension like "docx"')
+      const overwrite = args.overwrite === true
+      const out = outputForCopy(deps, path, '.' + to, args.out, overwrite)
+      const json = await runFileCommand(deps.cli, [
+        'convert',
+        path,
+        '--to',
+        to,
+        '--out',
+        out,
+        ...(overwrite ? ['--force'] : []),
+        ...(typeof args.password === 'string' ? ['--password=' + args.password] : []),
+        ...(typeof args.sheet === 'string' ? ['--sheet=' + args.sheet] : []),
+      ])
+      return { ...json.detail, summary: json.summary, path: json.output_path ?? out }
+    },
+  }
+}
+
 export function createDocumentTools(deps: DocToolDeps, host: SessionHost): McpToolDefinition[] {
   return [
     // headless generation is opt-in: when background is off (the default),
     // clients only see the visible document session
-    ...(deps.background === false ? [] : [createHeadlessDocxTool(deps)]),
+    ...(deps.background === false
+      ? []
+      : [
+          createHeadlessDocxTool(deps),
+          createFillTemplateTool(deps),
+          createConvertDocumentTool(deps),
+        ]),
     {
       name: 'read_docx',
       description: 'Read a Word .docx file and return its visible text (one paragraph per line).',
@@ -200,14 +336,35 @@ export function createDocumentTools(deps: DocToolDeps, host: SessionHost): McpTo
         path: z.string().describe('absolute path to a .docx file'),
       },
       handler: async (args) => {
-        const filePath = String(args.path ?? '')
-        if (!isAbsolute(filePath)) throw new Error('path must be absolute')
-        if (extname(filePath).toLowerCase() !== DOCX_EXT)
-          throw new Error('path must point to a .docx file')
-        if (!existsSync(filePath)) throw new Error(`file not found: ${filePath}`)
+        const filePath = localInput(deps, args.path, [DOCX_EXT])
         if (!deps.cli) throw new Error('reading .docx is not available in this build')
         const text = await readDocxTextViaCli(deps.cli, filePath)
         return { path: filePath, name: basename(filePath), text }
+      },
+    },
+    {
+      name: 'read_docx_properties',
+      description:
+        'Read the core, application and custom properties stored in a local Word document.',
+      inputSchema: { path: z.string().describe('absolute .docx file path') },
+      handler: async (args) => {
+        const path = localInput(deps, args.path, [DOCX_EXT])
+        const json = await runFileCommand(deps.cli, ['docs', 'read', path, '--properties'])
+        const properties = json.detail?.properties
+        if (!properties || typeof properties !== 'object')
+          throw new Error('docs read returned no properties')
+        return { path, name: basename(path), properties }
+      },
+    },
+    {
+      name: 'check_document',
+      description:
+        'Check a local Word document for broken references, missing images, heading skips, unresolved fields, placeholder text and other issues. Returns findings and locations.',
+      inputSchema: { path: z.string().describe('absolute .docx file path') },
+      handler: async (args) => {
+        const path = localInput(deps, args.path, [DOCX_EXT])
+        const json = await runFileCommand(deps.cli, ['docs', 'check', path])
+        return { ...json.detail, summary: json.summary }
       },
     },
     {
@@ -308,7 +465,8 @@ function createDocxContentTools(deps: DocToolDeps, host: SessionHost): McpToolDe
       name: 'replace_blocks',
       description:
         'Replace a range of blocks in the visible document with new HTML content. ' +
-        'Use read_document to learn block indexes.',
+        'Use read_document to learn block indexes, then read_blocks to read the full original ' +
+        'text before rewriting it.',
       inputSchema: {
         startBlockIndex: z.number().int().describe('first block index to replace (inclusive)'),
         endBlockIndex: z.number().int().describe('last block index to replace (inclusive)'),
@@ -410,11 +568,39 @@ function createDocxContentTools(deps: DocToolDeps, host: SessionHost): McpToolDe
       description:
         'Read the visible document as a block list: one "index|type|text" line per block, where the ' +
         'index is what apply_ops and insert_content address. Long blocks are clipped for reading; ' +
-        'the list is an overview, not a lossless copy (use read_docx for full text).',
+        'use read_blocks for the full text of a block range.',
       inputSchema: { document: documentField },
       handler: async (args) => {
         const wc = await target(args.document)
         return docs.runCommand(wc, 'read_document', {})
+      },
+    },
+    {
+      name: 'read_blocks',
+      description:
+        'Read the full text of a block range in the visible document as restricted HTML, without ' +
+        'the preview clipping of read_document. Use read_document first for block indexes, and read ' +
+        'a block with this before rewriting it. Long ranges are paged: a truncated result says ' +
+        'which offset to continue from; concatenate the slices in order to get the full HTML.',
+      inputSchema: {
+        startBlockIndex: z.number().int().describe('start block index (0-based, inclusive)'),
+        endBlockIndex: z.number().int().describe('end block index (inclusive)'),
+        offset: z
+          .number()
+          .int()
+          .optional()
+          .describe(
+            'character offset to continue a truncated read; default 0 (use the offset from the previous truncation notice)',
+          ),
+        document: documentField,
+      },
+      handler: async (args) => {
+        const wc = await target(args.document)
+        return docs.runCommand(wc, 'read_blocks', {
+          startBlockIndex: args.startBlockIndex,
+          endBlockIndex: args.endBlockIndex,
+          ...(args.offset === undefined ? {} : { offset: args.offset }),
+        })
       },
     },
   ]

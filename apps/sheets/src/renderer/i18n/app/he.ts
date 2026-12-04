@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const he = {
+  appRefreshQuery: 'רענן שאילתה',
+  appQueryRefreshing: 'מרענן {name}…',
+  appQueryRefreshed: '{name} רוענן ({rows} שורות)',
+  appQueryRefreshedClipped:
+    '{name} רוענן ({rows} שורות). מחוץ לטווח: {droppedRows} שורות ו־{droppedColumns} עמודות.',
+  appQueryRefreshFailed: 'לא ניתן לרענן {name}',
+  appQueriesConnections: 'שאילתות וחיבורים',
+  appQueriesConnectionsTitle: 'הצגת השאילתות וחיבורי הנתונים של חוברת העבודה',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'הסתרת הבחירה מה-AI',
   redactDialogDesc:
@@ -282,6 +290,9 @@ export const he = {
     'שלב השמירה השני בוטל — המבנה נשמר; טבלאות ציר/טבלאות/שמות מוגדרים טרם נכתבו.',
   appSavedTwoPhase: 'נשמר.',
   appSaveSecondFailed: 'המבנה נשמר, אך השלב השני (טבלאות ציר/טבלאות/שמות מוגדרים) נכשל: {reason}',
+  appLargeFilterApplying: 'מחיל את הסינון על הקובץ…',
+  appLargeFilterSelectValues:
+    'בטלו את הבחירה בכל הערכים ואז סמנו את הערכים שברצונכם לשמור. החיפוש מתבצע בכל העמודה.',
   appReadyInitial: 'מוכן לפקודת AI מקומית ודטרמיניסטית.',
   appAiThinking: 'ה-AI חושב…',
   appAiDone: 'ה-AI סיים',
@@ -310,6 +321,8 @@ export const he = {
     'חוברת העבודה גדולה מכדי להיטען במלואה לזיכרון; מיון וסינון אינם זמינים עבור קובץ זה.',
   appSortValueModeFormulas:
     'טווח זה מכיל נוסחאות שאינן מחושבות באופן חי בחוברת עבודה גדולה זו — מיון או הזזה ישמרו אותן כערכים רגילים. בחרו טווח ללא נוסחאות.',
+  appDropdownSearch: 'חיפוש עמודות…',
+  appNumfmtRangeTooLarge: 'הטווח גדול מדי לשמירת העיצוב בפעולה אחת. יש לבחור פחות תאים.',
   appSortRangeTooLarge: 'טווח זה גדול מכדי למיין או להזיז אותו בבת אחת — בחרו פחות תאים.',
   appDialogCancel: 'ביטול',
   appPivotSheetNoMove: 'גיליון זה מכיל טבלת ציר — הזזת טווחים אינה נתמכת עדיין.',
@@ -358,6 +371,8 @@ export const he = {
   appTableTooWide: 'טבלה יכולה להשתרע על 1,000 עמודות לכל היותר.',
   appTableNameUsed: 'שם הטבלה "{name}" כבר שימש בהפעלה זו.',
   appTableNameInFile: 'שם הטבלה "{name}" כבר בשימוש על ידי טבלה בקובץ.',
+  appTableOverlapsFile: 'הטווח חופף לטבלה "{name}" שבקובץ.',
+  appTableAlreadyInTable: 'הבחירה כבר נמצאת בטבלה "{name}" — שנו את הסגנון דרך עיצוב טבלה.',
   appTableOverlapsSession: 'הטווח חופף לטבלה "{name}" שנוצרה בהפעלה זו.',
   appTablesNeedFile: 'פתח תחילה קובץ XLSX — טבלאות נכתבות לקובץ.',
   appTableSelectRange: 'בחר תחילה את טווח הנתונים — כותרות בשורה הראשונה.',
@@ -689,7 +704,6 @@ export const he = {
   appLinkPlaceholder: 'https://example.com או Sheet1!A1',
   appRemoveLink: 'הסר קישור',
   appNotAvailableYet: 'לא זמין עדיין',
-  appComingSoon: 'בקרוב',
   appGroupChartLayouts: 'פריסות תרשים',
   appAddChartElement: 'הוסף רכיב תרשים',
   appAddChartElementTitle: 'כותרות, תוויות נתונים, מקרא',
@@ -1104,6 +1118,20 @@ export const he = {
   appWatchCell: 'תא',
   appWatchValue: 'ערך',
   appWatchFormula: 'נוסחה',
+  appLinksPanel: 'קישורים חיצוניים',
+  appLinksPanelDetail: 'רישום, עדכון וניתוק קישורים לחוברות עבודה אחרות',
+  appLinksUpdate: 'עדכון ערכים',
+  appLinksNone: 'לחוברת זו אין קישורים לחוברות עבודה אחרות.',
+  appLinksUnsaved: 'שמור את חוברת העבודה הזו לפני הצגת הקישורים החיצוניים שלה.',
+  appLinksSource: 'מקור',
+  appLinksStatus: 'מצב',
+  appLinksSheets: 'גיליונות',
+  appLinksLocate: 'הצגת קובץ המקור',
+  appLinksReachable: 'זמין',
+  appLinksBroken: 'לא זמין',
+  appLinksBreak: 'נתק את הקישור',
+  appLinksBreakConfirm: 'אשר את הניתוק',
+  appLinksChangeSource: 'שנה מקור',
   appGroupCalculation: 'חישוב',
   appCalculationOptions: 'אפשרויות חישוב',
   appCalculationOptionsTitle: 'חישוב מחדש אוטומטי או ידני',

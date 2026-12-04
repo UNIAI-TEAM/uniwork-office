@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { basename, join } from 'node:path'
 import { extractTags, wikiTags } from '../src/main/wiki-index'
 import type { VaultFs } from '../src/main/wiki-index'
 
@@ -17,27 +18,37 @@ describe('extractTags', () => {
   it('skips pure numbers after the hash (they are rarely tags)', () => {
     expect(extractTags('issue #123 fixed')).toEqual([])
   })
+  it('skips link fragments and URL hashes, which are anchors, not tags', () => {
+    const text = [
+      'see [intro](#heading) and [deep](Other.md#section) then #real\n',
+      'https://example.com/#top and <https://a.b/#frag> and www.x.y/#nope #also\n',
+    ].join('')
+    expect(extractTags(text)).toEqual(['real', 'also'])
+  })
 })
 
 const memFs = (files: Record<string, string>): VaultFs => ({
   list: async (_dir) => ({
-    files: Object.keys(files).map((f) => f.split('/').pop()!),
+    files: Object.keys(files).map((f) => basename(f)),
     dirs: [],
   }),
   read: async (path) => files[path] ?? '',
   mtimeMs: async () => 1,
-  statKind: async () => 'note',
+  isFile: async (path) => path in files,
 })
 
 describe('wikiTags', () => {
   it('collects tags across files with counts, most used first', async () => {
     const fs = memFs({
-      '/vault/A.md': 'has #work and #urgent',
-      '/vault/B.md': 'more #work',
-      '/vault/C.md': 'no tags here',
+      [join('/vault', 'A.md')]: 'has #work and #urgent',
+      [join('/vault', 'B.md')]: 'more #work',
+      [join('/vault', 'C.md')]: 'no tags here',
     })
     const tags = await wikiTags('/vault', fs)
-    expect(tags[0]).toEqual({ tag: 'work', files: ['/vault/A.md', '/vault/B.md'] })
+    expect(tags[0]).toEqual({
+      tag: 'work',
+      files: [join('/vault', 'A.md'), join('/vault', 'B.md')],
+    })
     expect(tags[1]!.tag).toBe('urgent')
   })
 })

@@ -202,9 +202,9 @@ describe('slides:save of a converted legacy deck', () => {
   it('opening a converted deck never records its staging path in recents (F2)', async () => {
     const recent = () => {
       try {
-        return readFileSync(join(env.dir, 'slides-recent.json'), 'utf8')
+        return JSON.parse(readFileSync(join(env.dir, 'slides-recent.json'), 'utf8')) as string[]
       } catch {
-        return ''
+        return []
       }
     }
     writeFileSync(deckPath, await createBlankPptx())

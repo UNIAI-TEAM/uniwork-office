@@ -128,6 +128,12 @@ export const AI_USAGE_LABELS: Record<Lang, AiUsageLabels> = {
     inputTokens: 'इनपुट टोकन',
     outputTokens: 'आउटपुट टोकन',
   },
+  hu: {
+    runTitle: 'A válasz tokenfelhasználása',
+    sessionTitle: 'A munkamenet tokenfelhasználása',
+    inputTokens: 'bemeneti tokenek',
+    outputTokens: 'kimeneti tokenek',
+  },
   vi: {
     runTitle: 'Token dùng cho câu trả lời này',
     sessionTitle: 'Token dùng trong phiên này',

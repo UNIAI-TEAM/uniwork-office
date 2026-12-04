@@ -254,7 +254,11 @@ export const textHandlers = {
         rendered = syncAutofitScale(session, op.slideIndex, id, rendered)
       }
     }
-    return rendered ? { slide: rendered } : null
+    const notes = (r.records ?? []).flatMap((rec) => {
+      const note = (rec.after as { note?: string } | undefined)?.note
+      return note ? [note] : []
+    })
+    return rendered ? { slide: rendered, ...(notes.length ? { notes } : {}) } : null
   },
 
   // AI batch surface: raw ops arrive as one transaction — the shared core in

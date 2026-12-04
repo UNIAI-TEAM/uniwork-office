@@ -94,6 +94,29 @@ const tUpd = createI18n({
     updNotifyDownload: 'Download Installer',
     updApt: 'Updates for this version arrive through apt. Run: sudo apt update && sudo apt upgrade',
   },
+  hu: {
+    updTitle: 'Szoftverfrissítés',
+    updHeadline: 'Új verzió érhető el',
+    updDesc:
+      'Ez a frissítés teljesítményjavításokat és hibajavításokat tartalmaz. Javasoljuk, hogy most frissíts.',
+    updDownload: 'Frissítés most',
+    updLater: 'Minimalizálás',
+    updInstall: 'Újraindítás és telepítés',
+    updDownloading: 'Frissítés letöltése…',
+    updFailed: 'Nem sikerült letölteni a frissítést. Ellenőrizd a hálózatot, és próbáld újra.',
+    updRetry: 'Újra',
+    updManual:
+      'Az automatikus frissítés nem sikerült. Töltsd le a legújabb verziót a letöltési oldalról, és telepítsd kézzel.',
+    updUpToDate: 'Naprakész vagy (verzió: {version}).',
+    updCheckFailed:
+      'Nem sikerült ellenőrizni a frissítéseket. Ellenőrizd a hálózatot, és próbáld újra.',
+    updOpenDownload: 'Letöltési oldal megnyitása',
+    updNoFeed: 'A verzió frissítései a letöltési oldalról telepíthetők.',
+    updNotify: 'Töltse le az új verziót, és telepítse a jelenlegi helyére.',
+    updNotifyDownload: 'Telepítő letöltése',
+    updApt:
+      'Ez a verzió az apt segítségével frissíthető. Futtassa: sudo apt update && sudo apt upgrade',
+  },
   vi: {
     updTitle: 'Cập nhật phần mềm',
     updHeadline: 'Đã có phiên bản mới',

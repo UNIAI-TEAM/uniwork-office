@@ -35,7 +35,8 @@ parses spread over background passes. The Worker runs `xlsx_sidecar_index_step` 
     file has **one line per platform** (`<sha256>  xlsx-sidecar.wasm  linux-arm64|linux-x64`): the same inputs build
     a byte-different module on arm64 and x64 (measured 2026-10-10), so each platform is pinned on its own and
     `--update-checksum` rewrites only the line of the machine it runs on. After an engine change update **both**
-    lines (the x64 one on the cloud runner or in CI, the arm64 one on the VPS).
+    lines on their respective build platforms. For an emulated build host, verify a known
+    release first as described below.
   - The hash of every file under `wasm/` (this script included, the `.sha256` file excluded) names the staging
     directory the crate is compiled in, and that name reaches the binary: **any edit under `wasm/` changes the
     module**, so it comes with `--update-checksum` for both platforms in the same commit.
@@ -51,3 +52,18 @@ parses spread over background passes. The Worker runs `xlsx_sidecar_index_step` 
    changes, run `npx vitest run --root web/modules` (the real-engine tests), then `--update-checksum` and commit.
 3. If upstream added a new sidecar command, it works on wasm without changes: `handle_request` is shared. If it starts
    threads or calls `canonicalize` / `temp_dir`, it needs a wasi branch like the ones above.
+
+### Recovering a stale platform checksum
+
+Find the commit that **recorded** the platform digest. A later commit may carry the same digest
+beside changed sources. In separate directories extract the original and current engine trees with
+`git archive <sha> apps/sheets/native/xlsx-engine`. Preserve all tracked inputs, including
+`wasm/.gitignore`, and leave `WEB_SHEETS_WASM` unset.
+
+Build the original tree with the pinned toolchain and `build-wasm.mjs --verify`. For example,
+the Linux ARM64 build at `cbb601117` produced 7,359,033 bytes with SHA-256
+`9b321caca0ba075e762c43aa39eb093603e8ae7828ca12011cd1d9f7247281f6`. An ARM64 Ubuntu
+environment under QEMU reproduced that exact file with ARM64 Node, Cargo and Rust 1.90.0.
+Only after the reference matches, build the current tree on the same platform, use
+`--update-checksum` and `--verify`, and open, edit, save and reopen a workbook with the resulting
+module. Retain the other platform's verified line.

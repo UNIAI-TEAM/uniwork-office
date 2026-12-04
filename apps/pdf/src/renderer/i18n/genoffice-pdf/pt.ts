@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const pt = {
   searchMatchCase: 'Diferenciar maiúsculas de minúsculas',
   searchWholeWord: 'Palavra inteira',
+  ocrRecognize: 'Reconhecer texto',
+  ocrRecognizeTip: 'Executa OCR em todas as páginas digitalizadas do documento (sem limite)',
+  ocrNothing: 'Não há páginas digitalizadas para reconhecer.',
+  texteditReveal:
+    'Mostra o texto na página depois de editar; desligado o mantém na camada de pesquisa invisível',
   commentsPanel: 'Comentários',
   commentsFilter: 'Filtrar comentários',
   commentsEmpty: 'Ainda sem comentários neste documento',
@@ -48,7 +53,7 @@ export const pt = {
   drawCaret: 'Inserção',
   compare: 'Comparar',
   comparePick: 'Comparar com outro PDF…',
-  compareNeedsSaved: 'Guarde o documento antes de comparar',
+  compareNeedsSaved: 'Salve o documento antes de comparar',
   compareSwap: 'Trocar antigo e novo',
   compareIdentical: 'Ambos os documentos têm o mesmo texto',
   compareDiffPages: '{count} páginas diferem',

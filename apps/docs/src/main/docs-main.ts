@@ -12,6 +12,8 @@ import {
 } from './uniwork-policy'
 import { createHash, randomUUID } from 'node:crypto'
 import { handOffBytes } from './byte-handoff'
+import { createWordImports } from './word-imports'
+import { createTemplateFiles } from './templates'
 import {
   appendFileSync,
   existsSync,
@@ -46,16 +48,23 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  screen,
   session,
   shell,
   webContents,
 } from 'electron'
 import {
+  isUnderExcludedFolder,
+  configuredExcludedFolders,
   abortOnDestroyed,
   appMenuLabels,
   appMenuTemplate,
   buildPrintableHtml,
+  canReadAttachment,
+  rememberUserFiles,
+  viewHasFile,
   configuredDefaultSaveDir,
+  uniquePathIn,
   contextMenuLabels,
   convertedDocumentFor,
   fetchRemoteImage,
@@ -75,6 +84,7 @@ import {
   checkUpdatesMenuItem,
   toggleDevToolsItem,
   settingsMenuItem,
+  tileWindows,
   windowMenuTemplate,
   type HeadlessExportFormat,
   type HeadlessExportTarget,
@@ -86,6 +96,7 @@ import {
   writeJsonAtomic,
   newerCopyMtime,
   RecoveryClearEpochs,
+  observeStandaloneUserFiles,
 } from '@genoffice/electron-utils'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
@@ -150,7 +161,7 @@ import { mergeOutputFileName, mergeOutputPath } from './merge-output'
 import { ClickClaims } from '../shared/context-menu-claims'
 import { docsMenuAccelerator, type DocsMenuShortcut } from '../shared/docs-shortcuts'
 import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-format'
-import { findDocxPath } from '../shared/open-file'
+import { DOC_OPEN_EXTENSIONS, findDocxPath } from '../shared/open-file'
 import { atomicWriteFile, looksLikeZip } from './atomic-write'
 import {
   adoptLazyMediaHashes,
@@ -221,6 +232,7 @@ const isDev = !!process.env.ELECTRON_RENDERER_URL
 
 const tMain = createI18n({
   zh: {
+    filterTheme: 'Office 主题',
     dlgOpenDoc: '打开文档',
     filterWord: 'Word 文档',
     dlgSaveAs: '另存为',
@@ -354,6 +366,7 @@ const tMain = createI18n({
   },
   // en and vi are ours (UniWork wording); the other locales keep upstream's wording.
   en: {
+    filterTheme: 'Office Themes',
     dlgOpenDoc: 'Open Document',
     filterWord: 'Word Documents',
     dlgSaveAs: 'Save As',
@@ -487,7 +500,145 @@ const tMain = createI18n({
     errSaveOriginalFormat:
       "Save it as a .{ext} file. This app can't save in the original file's format.",
   },
+  hu: {
+    filterTheme: 'Office-témák',
+    dlgOpenDoc: 'Dokumentum megnyitása',
+    filterWord: 'Word-dokumentumok',
+    dlgSaveAs: 'Mentés másként',
+    closeUnsavedMsg: 'A dokumentum nem mentett módosításokat tartalmaz.',
+    closeUnsavedDetail: 'Mented a módosításokat bezárás előtt?',
+    closeNoReplyMsg:
+      'A dokumentum nem válaszol, és lehet, hogy nem mentett módosításokat tartalmaz.',
+    closeNoReplyDetail: 'Mindenképp bezárod? A nem mentett módosítások elvesznek.',
+    btnCloseAnyway: 'Bezárás mindenképp',
+    autosaveFoundTitle: 'Helyreállított verzió található',
+    autosaveFoundBody:
+      'Nem mentett módosítások maradtak az előző munkamenetből. Visszaállítod az automatikusan mentett verziót?',
+    autosaveRestore: 'Visszaállítás',
+    autosaveDiscard: 'Elvetés',
+    btnDontSave: 'Ne mentsd',
+    btnCancel: 'Mégse',
+    extModifiedMsg: 'A fájlt egy másik program módosította.',
+    extModifiedDetail: 'Mindenképp mented, és felülírod a lemezen lévő módosításokat?',
+    btnOverwrite: 'Felülírás',
+    dlgInsertImage: 'Kép beszúrása',
+    filterImages: 'Képek',
+    dlgMergeDataSource: 'Címzettlista kiválasztása',
+    filterMergeDataSource: 'Excel vagy CSV',
+    dlgAddAttachment: 'Mellékletek hozzáadása',
+    filterSupported: 'Támogatott fájlok',
+    filterAll: 'Minden fájl',
+    dlgExportPdf: 'Exportálás PDF-ként',
+    dlgExportHtml: 'Exportálás HTML-ként',
+    dlgExportMarkdown: 'Exportálás Markdown-ként',
+    dlgPickExportDir: 'Exportmappa kiválasztása',
+    errUnsupportedExt: 'A .{ext} fájlok nem támogatottak',
+    errNotFile: 'nem fájl',
+    errTooLarge: 'túllépi a(z) {mb}MB-os korlátot',
+    errImageTooLarge: 'a kép túllépi az 5MB-os korlátot',
+    errUnreadable: 'nem olvasható',
+    errFileTooLarge: 'A fájl túllépi a méretkorlátot',
+    errParseFailed: 'Nem sikerült értelmezni a fájlt',
+    errImageNoText:
+      'A képmellékletek nem tartalmaznak szöveget; a kép a felhasználó üzenetével együtt lesz elküldve',
+    errNotImage: 'nem támogatott képtípus',
+    menuFile: 'Fájl',
+    menuNewDoc: 'Új dokumentum',
+    menuNewWindow: 'Új ablak',
+    menuOpen: 'Megnyitás…',
+    menuOpenRecent: 'Legutóbbiak megnyitása',
+    menuNoRecent: 'Nincsenek legutóbbi dokumentumok',
+    menuClose: 'Bezárás',
+    menuSave: 'Mentés',
+    menuSaveAs: 'Mentés másként…',
+    menuPageSetup: 'Oldalbeállítás…',
+    menuExportPdf: 'Exportálás PDF-ként…',
+    menuExportHtml: 'Exportálás HTML-ként…',
+    menuExportMarkdown: 'Exportálás Markdown-ként…',
+    menuExportImages: 'Exportálás képekként…',
+    menuPrint: 'Nyomtatás…',
+    menuEdit: 'Szerkesztés',
+    menuUndo: 'Visszavonás',
+    menuRedo: 'Újra',
+    menuCut: 'Kivágás',
+    menuCopy: 'Másolás',
+    menuPaste: 'Beillesztés',
+    menuPasteMatch: 'Beillesztés és stílus egyeztetése',
+    menuFindReplace: 'Keresés és csere…',
+    menuGoTo: 'Ugrás…',
+    menuSelectAll: 'Az összes kijelölése',
+    menuView: 'Nézet',
+    menuZoom: 'Nagyítás',
+    menuZoomIn: 'Nagyítás',
+    menuZoomOut: 'Kicsinyítés',
+    menuZoom100: 'Tényleges méret (100%)',
+    menuPageWidth: 'Oldalszélesség',
+    menuWholePage: 'Teljes oldal',
+    menuMultiPage: 'Több oldal',
+    menuAiSidebar: 'AI-oldalsáv',
+    menuDarkMode: 'Sötét mód',
+    menuFullscreen: 'Teljes képernyő',
+    menuInsert: 'Beszúrás',
+    menuInsertTable: 'Táblázat…',
+    menuInsertImage: 'Kép…',
+    menuInsertPageBreak: 'Oldaltörés',
+    menuInsertLink: 'Hivatkozás…',
+    menuInsertEquation: 'Egyenlet…',
+    menuComment: 'Megjegyzés',
+    menuFormat: 'Formázás',
+    menuBold: 'Félkövér',
+    menuItalic: 'Dőlt',
+    menuUnderline: 'Aláhúzott',
+    menuAlign: 'Igazítás',
+    menuAlignLeft: 'Balra igazítás',
+    menuAlignCenter: 'Középre igazítás',
+    menuAlignRight: 'Jobbra igazítás',
+    menuAlignJustify: 'Sorkizárt',
+    menuFont: 'Betűtípus…',
+    menuParagraph: 'Bekezdés…',
+    menuTools: 'Eszközök',
+    menuTable: 'Táblázat',
+    menuTableInsert: 'Beszúrás',
+    menuTableInsertTable: 'Táblázat…',
+    menuTableColsLeft: 'Oszlopok balra',
+    menuTableColsRight: 'Oszlopok jobbra',
+    menuTableRowsAbove: 'Sorok fölé',
+    menuTableRowsBelow: 'Sorok alá',
+    menuTableCells: 'Cellák…',
+    menuTableDelete: 'Törlés',
+    menuTableDeleteTable: 'Táblázat',
+    menuTableDeleteColumns: 'Oszlopok',
+    menuTableDeleteRows: 'Sorok',
+    menuTableSelect: 'Kijelölés',
+    menuTableSelectCell: 'Cella',
+    menuTableSelectColumn: 'Oszlop',
+    menuTableSelectRow: 'Sor',
+    menuTableSelectTable: 'Táblázat',
+    menuTableMergeCells: 'Cellák egyesítése',
+    menuTableSplitCells: 'Cellák felosztása…',
+    menuTableSplitTable: 'Táblázat felosztása',
+    menuTableAutoFit: 'Automatikus méretezés és elosztás',
+    menuTableAutoFitContents: 'Automatikus méretezés a tartalomhoz',
+    menuTableAutoFitWindow: 'Automatikus méretezés az ablakhoz',
+    menuTableFixedWidth: 'Rögzített oszlopszélesség',
+    menuTableDistributeRows: 'Sorok egyenletes elosztása',
+    menuTableDistributeColumns: 'Oszlopok egyenletes elosztása',
+    menuTableRepeatHeader: 'Fejlécsorok ismétlése',
+    menuTableGridlines: 'Rácsvonalak megjelenítése',
+    menuTableProperties: 'Táblázat tulajdonságai…',
+    menuWordCount: 'Szavak száma…',
+    menuAutoCorrect: 'Automatikus javítás beállításai…',
+    menuPreferences: 'Beállítások…',
+    menuAiProofread: 'AI nyelvi ellenőrzés',
+    menuWindow: 'Ablak',
+    menuHelp: 'Súgó',
+    menuShortcuts: 'Billentyűparancsok',
+    menuDocsHelp: 'Súgó a UniWork Docshoz',
+    errSaveOriginalFormat:
+      'Mentse .{ext} fájlként. Az eredeti fájlformátumba ez az alkalmazás nem tud menteni.',
+  },
   vi: {
+    filterTheme: 'Chủ đề Office',
     dlgOpenDoc: 'Mở tài liệu',
     filterWord: 'Tài liệu Word',
     dlgSaveAs: 'Lưu dưới dạng',
@@ -623,6 +774,7 @@ const tMain = createI18n({
       'Hãy lưu thành tệp .{ext}. Ứng dụng không lưu được ở định dạng của tệp gốc.',
   },
   ja: {
+    filterTheme: 'Office テーマ',
     dlgOpenDoc: '文書を開く',
     filterWord: 'Word 文書',
     dlgSaveAs: '名前を付けて保存',
@@ -757,6 +909,7 @@ const tMain = createI18n({
       '.{ext} ファイルとして保存してください。元のファイルの形式では保存できません。',
   },
   ko: {
+    filterTheme: 'Office 테마',
     dlgOpenDoc: '문서 열기',
     filterWord: 'Word 문서',
     dlgSaveAs: '다른 이름으로 저장',
@@ -892,6 +1045,7 @@ const tMain = createI18n({
       '.{ext} 파일로 저장하세요. 이 앱에서는 원본 파일 형식으로 저장할 수 없습니다.',
   },
   fr: {
+    filterTheme: 'Thèmes Office',
     dlgOpenDoc: 'Ouvrir un document',
     filterWord: 'Documents Word',
     dlgSaveAs: 'Enregistrer sous',
@@ -1028,6 +1182,7 @@ const tMain = createI18n({
       'Enregistrez-le en tant que fichier .{ext}. Cette application ne peut pas enregistrer dans le format du fichier d’origine.',
   },
   de: {
+    filterTheme: 'Office-Designs',
     dlgOpenDoc: 'Dokument öffnen',
     filterWord: 'Word-Dokumente',
     dlgSaveAs: 'Speichern unter',
@@ -1164,6 +1319,7 @@ const tMain = createI18n({
       'Speichern Sie die Datei als .{ext}-Datei. Diese App kann nicht im Format der Originaldatei speichern.',
   },
   es: {
+    filterTheme: 'Temas de Office',
     dlgOpenDoc: 'Abrir documento',
     filterWord: 'Documentos de Word',
     dlgSaveAs: 'Guardar como',
@@ -1299,6 +1455,7 @@ const tMain = createI18n({
       'Guárdelo como un archivo .{ext}. Esta aplicación no puede guardar en el formato del archivo original.',
   },
   th: {
+    filterTheme: 'ธีม Office',
     dlgOpenDoc: 'เปิดเอกสาร',
     filterWord: 'เอกสาร Word',
     dlgSaveAs: 'บันทึกเป็น',
@@ -1433,6 +1590,7 @@ const tMain = createI18n({
       'โปรดบันทึกเป็นไฟล์ .{ext} แอปนี้ไม่สามารถบันทึกในรูปแบบของไฟล์ต้นฉบับได้',
   },
   id: {
+    filterTheme: 'Tema Office',
     dlgOpenDoc: 'Buka Dokumen',
     filterWord: 'Dokumen Word',
     dlgSaveAs: 'Simpan Sebagai',
@@ -1568,6 +1726,7 @@ const tMain = createI18n({
       'Simpan sebagai file .{ext}. Aplikasi ini tidak dapat menyimpan dalam format file asli.',
   },
   ru: {
+    filterTheme: 'Темы Office',
     dlgOpenDoc: 'Открыть документ',
     filterWord: 'Документы Word',
     dlgSaveAs: 'Сохранить как',
@@ -1703,6 +1862,7 @@ const tMain = createI18n({
       'Сохраните файл в формате .{ext}. Это приложение не может сохранять в исходном формате файла.',
   },
   ar: {
+    filterTheme: 'نُسق Office',
     dlgOpenDoc: 'فتح مستند',
     filterWord: 'مستندات Word',
     dlgSaveAs: 'حفظ باسم',
@@ -1837,6 +1997,7 @@ const tMain = createI18n({
     errSaveOriginalFormat: 'احفظه كملف .{ext}. لا يمكن لهذا التطبيق الحفظ بتنسيق الملف الأصلي.',
   },
   pt: {
+    filterTheme: 'Temas do Office',
     dlgOpenDoc: 'Abrir Documento',
     filterWord: 'Documentos do Word',
     dlgSaveAs: 'Salvar Como',
@@ -1972,6 +2133,7 @@ const tMain = createI18n({
       'Salve como um arquivo .{ext}. Este aplicativo não pode salvar no formato do arquivo original.',
   },
   it: {
+    filterTheme: 'Temi di Office',
     dlgOpenDoc: 'Apri documento',
     filterWord: 'Documenti Word',
     dlgSaveAs: 'Salva con nome',
@@ -2107,6 +2269,7 @@ const tMain = createI18n({
       'Salvalo come file .{ext}. Questa app non può salvare nel formato del file originale.',
   },
   pl: {
+    filterTheme: 'Motywy pakietu Office',
     dlgOpenDoc: 'Otwórz dokument',
     filterWord: 'Dokumenty programu Word',
     dlgSaveAs: 'Zapisz jako',
@@ -2242,6 +2405,7 @@ const tMain = createI18n({
       'Zapisz go jako plik .{ext}. Ta aplikacja nie może zapisywać w formacie oryginalnego pliku.',
   },
   cs: {
+    filterTheme: 'Motivy Office',
     dlgOpenDoc: 'Otevřít dokument',
     filterWord: 'Dokumenty Wordu',
     dlgSaveAs: 'Uložit jako',
@@ -2377,6 +2541,7 @@ const tMain = createI18n({
       'Uložte jej jako soubor .{ext}. Tato aplikace neumí ukládat ve formátu původního souboru.',
   },
   nl: {
+    filterTheme: "Office-thema's",
     dlgOpenDoc: 'Document openen',
     filterWord: 'Word-documenten',
     dlgSaveAs: 'Opslaan als',
@@ -2512,6 +2677,7 @@ const tMain = createI18n({
       'Sla het op als een .{ext}-bestand. Deze app kan niet opslaan in de indeling van het oorspronkelijke bestand.',
   },
   ms: {
+    filterTheme: 'Tema Office',
     dlgOpenDoc: 'Buka Dokumen',
     filterWord: 'Dokumen Word',
     dlgSaveAs: 'Simpan Sebagai',
@@ -2647,6 +2813,7 @@ const tMain = createI18n({
       'Simpan sebagai fail .{ext}. Aplikasi ini tidak dapat menyimpan dalam format fail asal.',
   },
   he: {
+    filterTheme: 'ערכות נושא של Office',
     dlgOpenDoc: 'פתיחת מסמך',
     filterWord: 'מסמכי Word',
     dlgSaveAs: 'שמירה בשם',
@@ -2780,6 +2947,7 @@ const tMain = createI18n({
     errSaveOriginalFormat: 'שמרו אותו כקובץ .{ext}. יישום זה אינו יכול לשמור בפורמט של קובץ המקור.',
   },
   hi: {
+    filterTheme: 'Office थीम',
     dlgOpenDoc: 'दस्तावेज़ खोलें',
     filterWord: 'Word दस्तावेज़',
     dlgSaveAs: 'इस रूप में सहेजें',
@@ -2915,6 +3083,7 @@ const tMain = createI18n({
       'इसे .{ext} फ़ाइल के रूप में सहेजें। यह ऐप मूल फ़ाइल के प्रारूप में सहेज नहीं सकता।',
   },
   'zh-TW': {
+    filterTheme: 'Office 佈景主題',
     dlgOpenDoc: '開啟文件',
     filterWord: 'Word 文件',
     dlgSaveAs: '另存新檔',
@@ -3157,16 +3326,6 @@ export function defaultSaveDir(): string {
   return configuredDefaultSaveDir(app)
 }
 
-/** first free path for fileName inside dir: name.ext, name-2.ext, name-3.ext… */
-export function uniquePathIn(dir: string, fileName: string): string {
-  const dot = fileName.lastIndexOf('.')
-  const base = dot > 0 ? fileName.slice(0, dot) : fileName
-  const ext = dot > 0 ? fileName.slice(dot) : ''
-  let candidate = join(dir, fileName)
-  for (let i = 2; existsSync(candidate); i++) candidate = join(dir, `${base}-${i}${ext}`)
-  return candidate
-}
-
 /**
  * An encrypted file the window holds no password for does not become a
  * document yet: loadDocx hands back a password marker with no side effects and
@@ -3237,7 +3396,11 @@ function pushRecent(filePath: string): void {
   if (isDraftPreviewPath(app.getPath('userData'), filePath)) return
   // A converted legacy copy is a staging file swept when its tab closes: never a recent entry
   // (the original the user picked is recorded by the shell; a Save As records the real file).
-  if (convertedDocumentFor(filePath)) return
+  if (
+    convertedDocumentFor(filePath) ||
+    isUnderExcludedFolder(filePath, configuredExcludedFolders(app.getPath('userData')))
+  )
+    return
   const recent = readJson<string[]>(RECENT_PATH(), [])
   // Every save lands here (autosave = every 30s): skip the write and the menu
   // rebuild when the file is already at the head of the list
@@ -3256,7 +3419,10 @@ function pushRecent(filePath: string): void {
  *  No existence filter: a transiently unavailable path (disconnected drive,
  *  pending mount) must stay listed — the stat layer flags it instead (r158) */
 export function readRecentFiles(): string[] {
-  return readJson<string[]>(RECENT_PATH(), [])
+  // filtered on read, not purged: lift the exclusion and the older entries come back
+  const excluded = configuredExcludedFolders(app.getPath('userData'))
+  const recent = readJson<string[]>(RECENT_PATH(), [])
+  return excluded.length === 0 ? recent : recent.filter((p) => !isUnderExcludedFolder(p, excluded))
 }
 
 export function recordRecentFile(filePath: string): void {
@@ -3437,8 +3603,9 @@ const docWritablePaths = new Map<number, Set<string>>()
 const pdfWritablePaths = new Map<number, Set<string>>()
 const tornDownWcIds = new Set<number>()
 
-// per renderer, kept current on open/save/save-as/rename; only the local-media allowlist reads it
+// Current document used by the view-scoped file and media policies.
 const openDocByWc = new Map<number, string>()
+const pendingDecryptByWc = new Map<number, string>()
 
 function rememberOpenDoc(wcId: number, filePath: string): void {
   openDocByWc.set(wcId, filePath)
@@ -3522,6 +3689,8 @@ function dropDocWriter(wcId: number): void {
   docWritablePaths.delete(wcId)
   pdfWritablePaths.delete(wcId)
   openDocByWc.delete(wcId)
+  pendingDecryptByWc.delete(wcId)
+  templateFiles.release(wcId)
   for (const p of imageExportTemps.get(wcId) ?? []) void rm(p, { force: true })
   imageExportTemps.delete(wcId)
   imageExportDirs.delete(wcId)
@@ -3680,6 +3849,62 @@ async function maybeRecoverDocBytes(
 // Word's own .docx ceiling
 const MAX_OPEN_BYTES = 512 * 1024 * 1024
 
+const templateFiles = createTemplateFiles({
+  directory: () => join(app.getPath('userData'), 'Templates'),
+  chooseOpen: async (wcId) => {
+    const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
+    const options = {
+      title: tm('dlgOpenDoc'),
+      defaultPath: join(app.getPath('userData'), 'Templates'),
+      filters: [{ name: tm('filterWord'), extensions: ['dotx', 'docx'] }],
+      properties: ['openFile' as const],
+    }
+    const result =
+      parent && !parent.isDestroyed()
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  },
+  chooseSave: async (wcId, defaultPath) => {
+    await mkdir(dirname(defaultPath), { recursive: true })
+    const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
+    const options = {
+      title: tm('dlgSaveAs'),
+      defaultPath,
+      filters: [{ name: tm('filterWord'), extensions: ['dotx'] }],
+    }
+    const result =
+      parent && !parent.isDestroyed()
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options)
+    return result.canceled ? null : (result.filePath ?? null)
+  },
+  blocked: (wcId, sourcePath) =>
+    tornDownWcIds.has(wcId) ||
+    !webContents.fromId(wcId) ||
+    uniworkRefusesExport(wcId) ||
+    uniworkRefusesExport(wcId, sourcePath) ||
+    (!!sourcePath && uniworkRefusesOpen(sourcePath)),
+  targetAllowed: (_wcId, target) => uniworkSaveDecision('save-as', target).write,
+  openBytes: async (wcId, path) =>
+    (await openLazyDocx(path, wcId))?.bytes ?? new Uint8Array(await readFile(path)),
+  encrypted: (bytes) => isEncryptedDocx(Buffer.from(bytes)),
+  decrypt: (bytes, password) => decryptDocx(Buffer.from(bytes), password),
+  handOff: (bytes) => handOffBytes(Buffer.from(bytes)),
+  materialize: async (bytes) => (await materializeLazyDocx(Buffer.from(bytes))).bytes,
+  protectCopy: (wcId, sourcePath, bytes) => {
+    const password = snapshotDocPassword(wcId, sourcePath).password
+    return password ? encryptDocx(Buffer.from(bytes), password) : bytes
+  },
+  write: (path, bytes) => atomicWriteFile(path, Buffer.from(bytes)),
+  capturePreview: async (wcId, rect) => {
+    const contents = webContents.fromId(wcId)
+    if (!contents || contents.isDestroyed()) return null
+    const picture = await contents.capturePage(rect)
+    return picture.isEmpty() ? null : new Uint8Array(picture.resize({ width: 320 }).toJPEG(82))
+  },
+})
+
 async function showOpenError(wcId: number, detail: string): Promise<void> {
   const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
   const options = { type: 'error' as const, message: tm('dlgOpenDoc'), detail }
@@ -3692,6 +3917,7 @@ async function loadDocx(
   wcId: number,
   password?: string,
 ): Promise<OpenDocxResult> {
+  if (password === undefined) pendingDecryptByWc.delete(wcId)
   if (typeof filePath !== 'string' || !/\.docx$/i.test(filePath)) return null
   // G5-04g: a working copy whose folder declares a store this build does not
   // read is refused before any read of the file (the shell already pushed the
@@ -3713,7 +3939,10 @@ async function loadDocx(
   const encrypted = isEncryptedDocx(original)
   if (encrypted) {
     const pwd = password ?? docPasswordFor(wcId, filePath)
-    if (!pwd) return { needsPassword: true, path: filePath, name: basename(filePath) }
+    if (!pwd) {
+      pendingDecryptByWc.set(wcId, filePath)
+      return { needsPassword: true, path: filePath, name: basename(filePath) }
+    }
     plainBytes = await decryptDocx(original, pwd) // throws DocxDecryptError
     rememberDocPassword(wcId, filePath, pwd)
   } else {
@@ -4445,6 +4674,56 @@ const reissuedDoc = (
 
 /** document/attachment/window IPC (everything except the AI proxy above) */
 export function registerDocsIpc(): void {
+  ipcMain.handle('docs:list-templates', () => templateFiles.list())
+  ipcMain.handle('docs:open-template', async (event, name?: string) => {
+    try {
+      return await templateFiles.open(event.sender.id, name)
+    } catch {
+      await showOpenError(event.sender.id, tm('errUnreadable'))
+      return null
+    }
+  })
+  ipcMain.handle(
+    'docs:open-template-decrypt',
+    async (event, password: string): Promise<DecryptOpenResult> => {
+      try {
+        const result = await templateFiles.decrypt(event.sender.id, password)
+        return result && !('needsPassword' in result)
+          ? { ok: true, result }
+          : { ok: false, reason: 'error' }
+      } catch (error) {
+        return error instanceof DocxDecryptError
+          ? { ok: false, reason: error.reason, error: error.message }
+          : { ok: false, reason: 'error' }
+      }
+    },
+  )
+  ipcMain.handle(
+    'docs:save-template',
+    async (
+      event,
+      name: string,
+      data: ArrayBuffer,
+      sourcePath?: string | null,
+      preview?: unknown,
+      printedPreview?: unknown,
+    ) => {
+      if (!(data instanceof ArrayBuffer) || (sourcePath != null && typeof sourcePath !== 'string'))
+        return { ok: false }
+      try {
+        return await templateFiles.save(
+          event.sender.id,
+          name,
+          data,
+          sourcePath ?? null,
+          preview,
+          printedPreview,
+        )
+      } catch (error) {
+        return { ok: false, error: String(error) }
+      }
+    },
+  )
   registerZoteroIpc()
   void app.whenReady().then(registerLazyMediaProtocol)
   // shared with the other editor modules — last (identical) registration wins
@@ -4480,19 +4759,101 @@ export function registerDocsIpc(): void {
     return out
   })
 
+  const wordImports = createWordImports({
+    directory: () => join(app.getPath('userData'), 'Themes'),
+    chooseOpen: async (wcId, kind) => {
+      const contents = webContents.fromId(wcId)
+      if (!contents) return null
+      const parent = hostWindowFor(contents)
+      const options = {
+        title: tm('dlgOpenDoc'),
+        filters: [
+          {
+            name: kind === 'theme' ? tm('filterTheme') : tm('filterWord'),
+            extensions: kind === 'theme' ? ['thmx', 'docx', 'dotx'] : ['docx'],
+          },
+        ],
+        properties: ['openFile' as const],
+      }
+      const result = parent
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options)
+      return result.canceled ? null : (result.filePaths[0] ?? null)
+    },
+    chooseSave: async (wcId, defaultPath) => {
+      await mkdir(dirname(defaultPath), { recursive: true })
+      const parent = hostWindowFor(webContents.fromId(wcId))
+      const options = {
+        title: tm('dlgSaveAs'),
+        defaultPath,
+        filters: [{ name: tm('filterTheme'), extensions: ['thmx'] }],
+      }
+      const result = parent
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options)
+      return result.canceled ? null : (result.filePath ?? null)
+    },
+    blocked: (wcId, path) =>
+      tornDownWcIds.has(wcId) ||
+      !webContents.fromId(wcId) ||
+      uniworkRefusesExport(wcId) ||
+      uniworkRefusesExport(wcId, path) ||
+      (!!path && uniworkRefusesOpen(path)),
+    targetAllowed: (_wcId, target) => uniworkSaveDecision('save-as', target).write,
+    write: (path, bytes) => atomicWriteFile(path, Buffer.from(bytes)),
+  })
+  ipcMain.handle('docs:pick-word-import', async (event, kind: unknown) => {
+    if (kind !== 'combine' && kind !== 'theme') return null
+    try {
+      return await wordImports.pick(event.sender.id, kind)
+    } catch (error) {
+      return { name: '', error: String(error) }
+    }
+  })
+  ipcMain.handle('docs:list-themes', (event) => wordImports.list(event.sender.id))
+  ipcMain.handle('docs:load-theme', async (event, name: unknown) => {
+    try {
+      return await wordImports.load(event.sender.id, name)
+    } catch (error) {
+      return { name: typeof name === 'string' ? name : '', error: String(error) }
+    }
+  })
+  ipcMain.handle(
+    'docs:save-theme',
+    async (event, name: unknown, xml: unknown, path: unknown, resources: unknown) => {
+      if (typeof name !== 'string' || (path !== null && typeof path !== 'string'))
+        return { ok: false }
+      try {
+        return await wordImports.save(event.sender.id, name, xml, path, resources)
+      } catch (error) {
+        return { ok: false, error: String(error) }
+      }
+    },
+  )
+
   ipcMain.handle('docs:open', async (event) => {
     const result = await openDialog(event, {
       title: tm('dlgOpenDoc'),
-      filters: [{ name: tm('filterWord'), extensions: ['docx', 'odt', 'ott'] }],
+      filters: [
+        {
+          name: tm('filterWord'),
+          extensions: legacyOpenHook ? [...DOC_OPEN_EXTENSIONS] : ['docx'],
+        },
+      ],
       properties: ['openFile'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
-    if (/\.(odt|ott)$/i.test(result.filePaths[0]) && legacyOpenHook?.(result.filePaths[0]))
+    if (!/\.docx$/i.test(result.filePaths[0])) {
+      legacyOpenHook?.(result.filePaths[0])
       return null
+    }
     return loadDocx(result.filePaths[0], event.sender.id)
   })
 
-  ipcMain.handle('docs:open-path', (event, filePath: string) => loadDocx(filePath, event.sender.id))
+  ipcMain.handle('docs:open-path', (event, filePath: string) => {
+    if (!readRecentFiles().includes(filePath) && !viewHasFile(event.sender, filePath)) return null
+    return loadDocx(filePath, event.sender.id)
+  })
 
   // w:altChunk HTML: the same html2docx chain as the HTML app's export, in a
   // hidden window; the renderer parses the result and shows its blocks
@@ -4581,6 +4942,11 @@ export function registerDocsIpc(): void {
     async (event, filePath: string, password: string): Promise<DecryptOpenResult> => {
       if (typeof filePath !== 'string' || typeof password !== 'string' || password.length === 0) {
         return { ok: false, reason: 'error', error: 'invalid arguments' }
+      }
+      // the retry's path must be the one main itself flagged as needing a
+      // password for this view — not any path the renderer names
+      if (pendingDecryptByWc.get(event.sender.id) !== filePath) {
+        return { ok: false, reason: 'error', error: 'docs: path not pending decrypt' }
       }
       try {
         const result = await loadDocx(filePath, event.sender.id, password)
@@ -4998,6 +5364,7 @@ export function registerDocsIpc(): void {
       // into the default folder
       if (uniworkRefusesExport(event.sender.id)) return { ok: false }
       const filePath = uniquePathIn(defaultSaveDir(), defaultName)
+      if (!/\.docx$/i.test(filePath)) throw new Error('Expected a .docx file name')
       const passwordState = snapshotDocPassword(event.sender.id, null)
       const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
       const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
@@ -5113,7 +5480,7 @@ export function registerDocsIpc(): void {
     },
   )
 
-  ipcMain.handle('docs:recent', () => readJson<string[]>(RECENT_PATH(), []))
+  ipcMain.handle('docs:recent', () => readRecentFiles())
 
   ipcMain.handle('docs:pick-image', async (event) => {
     const result = await openDialog(event, {
@@ -5205,6 +5572,7 @@ export function registerDocsIpc(): void {
       properties: ['openFile', 'multiSelections'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
+    rememberUserFiles(event.sender, result.filePaths)
     return collectAttachments(result.filePaths)
   })
 
@@ -5213,11 +5581,15 @@ export function registerDocsIpc(): void {
   ipcMain.handle(
     'files:read',
     async (
-      _event,
+      event,
       filePath: string,
       offset: number,
       maxChars: number,
     ): Promise<AttachmentReadResult> => {
+      if (
+        !canReadAttachment(event.sender, filePath, openDocByWc.get(event.sender.id), uniworkIsBound)
+      )
+        return { ok: false, error: 'docs: path not granted to this view' }
       const name = basename(filePath)
       const ext = name.split('.').pop()?.toLowerCase() ?? ''
       if (!ATTACHMENT_EXTS.has(ext)) return { ok: false, error: tm('errUnsupportedExt', { ext }) }
@@ -5242,7 +5614,11 @@ export function registerDocsIpc(): void {
   )
 
   // image attachments read raw bytes → base64; AiPanel puts them into the user message's images for multimodal
-  ipcMain.handle('files:read-image', (_event, filePath: string): AttachmentImageResult => {
+  ipcMain.handle('files:read-image', (event, filePath: string): AttachmentImageResult => {
+    if (
+      !canReadAttachment(event.sender, filePath, openDocByWc.get(event.sender.id), uniworkIsBound)
+    )
+      return { ok: false, error: 'docs: path not granted to this view' }
     const name = basename(filePath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''
     const mime = ATTACHMENT_IMAGE_MIME[ext]
@@ -5261,8 +5637,9 @@ export function registerDocsIpc(): void {
   // clipboard-pasted images (screenshots and other bitmaps with no local path): saved to a temp file then use the regular attachment path
   ipcMain.handle(
     'files:add-pasted-image',
-    (_event, data: unknown, ext: unknown): AttachmentAddResult => {
+    (event, data: unknown, ext: unknown): AttachmentAddResult => {
       const filePath = savePastedImage(data, ext)
+      if (filePath) rememberUserFiles(event.sender, [filePath])
       return filePath
         ? collectAttachments([filePath])
         : { accepted: [], rejected: [tm('errNotImage')] }
@@ -5668,7 +6045,14 @@ export function registerDocsIpc(): void {
     },
   )
 
-  ipcMain.handle('win:new', (_event, openPath: string | null) => {
+  ipcMain.handle('win:new', (event, openPath: string | null) => {
+    // the only legitimate argument is this view's own open document
+    if (
+      openPath !== null &&
+      openPath !== undefined &&
+      openDocByWc.get(event.sender.id) !== openPath
+    )
+      return
     // A pathless new tab/window starts as a blank document, not the start screen
     const path = openPath ?? undefined
     if (shellHooks) shellHooks.openTab(path, path ? undefined : { newBlank: true })
@@ -5687,6 +6071,30 @@ export function registerDocsIpc(): void {
     }))
   })
 
+  ipcMain.handle('win:arrange-all', (event) => {
+    if (!isDocsWindowRequest(event)) return
+    if (shellHooks?.arrangeAll) {
+      shellHooks.arrangeAll(event.sender)
+      return
+    }
+    const from = BrowserWindow.fromWebContents(event.sender)
+    if (!from) return
+    const others = BrowserWindow.getAllWindows().filter(
+      (w) => w !== from && w.isVisible() && docsWindowClients.has(w.webContents),
+    )
+    if (!others.length) return
+    tileWindows([from, ...others], screen.getDisplayMatching(from.getBounds()).workArea)
+    from.focus()
+  })
+
+  // standalone windows have no tab strip to return to
+  ipcMain.handle('win:gather', (event) => {
+    if (isDocsWindowRequest(event)) shellHooks?.gatherWindows?.(event.sender)
+  })
+  ipcMain.handle('win:detached-count', (event) =>
+    isDocsWindowRequest(event) ? (shellHooks?.detachedWindowCount?.() ?? 0) : 0,
+  )
+
   ipcMain.handle('win:focus', (_event, id: string) => {
     if (shellHooks) {
       shellHooks.focusTab(id)
@@ -5700,6 +6108,18 @@ export function registerDocsIpc(): void {
   })
 }
 
+const docsWindowClients = new WeakSet<WebContents>()
+
+function isDocsWindowRequest(event: IpcMainInvokeEvent): boolean {
+  return event.senderFrame === event.sender.mainFrame && docsWindowClients.has(event.sender)
+}
+
+export function notifyDocsDetachedCount(count: number): void {
+  for (const wc of webContents.getAllWebContents()) {
+    if (!wc.isDestroyed() && docsWindowClients.has(wc)) wc.send('win:detached-changed', count)
+  }
+}
+
 /** hooks injected by the shell in tab mode; standalone mode leaves these unset
  * and falls back to real multi-BrowserWindow behavior. */
 interface DocsShellHooks {
@@ -5707,6 +6127,9 @@ interface DocsShellHooks {
   /** open a blank docs tab that consumes the queued AI content on boot (create_document) */
   openAiDocTab?(content: AiDocContent): void
   listTabs(): DocsTabInfo[]
+  arrangeAll?(from: WebContents): void
+  gatherWindows?(from: WebContents): void
+  detachedWindowCount?(): number
   focusTab(id: string): void
   /** closes the calling tab instead of the whole shell window (Cmd+W / role:'close') */
   closeActiveTab(): void
@@ -5868,7 +6291,7 @@ export function buildDocsMenu(): void {
   const isMac = process.platform === 'darwin'
   const acc = (item: DocsMenuShortcut) => docsMenuAccelerator(item, isMac ? 'mac' : 'win')
   // Opening a menu must not trigger an automount; validate when the user opens a file.
-  const recent = readJson<string[]>(RECENT_PATH(), []).slice(0, 10)
+  const recent = readRecentFiles().slice(0, 10)
 
   const recentSubmenu: MenuItemConstructorOptions[] =
     recent.length > 0
@@ -5948,9 +6371,18 @@ export function buildDocsMenu(): void {
         { role: 'copy', label: tm('menuCopy') },
         { role: 'paste', label: tm('menuPaste') },
         {
-          role: 'pasteAndMatchStyle',
           label: tm('menuPasteMatch'),
           accelerator: acc('pasteAndMatchStyle'),
+          click: () => {
+            const focused = webContents.getFocusedWebContents()
+            if (!focused) return
+            if (focused !== activeDocsWebContents()) {
+              focused.pasteAndMatchStyle()
+              return
+            }
+            const text = clipboard.readText()
+            if (text) focused.send('menu:command', 'paste-match-style', text)
+          },
         },
         { type: 'separator' },
         {
@@ -6296,6 +6728,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
     return { action: 'deny' }
   })
 
+  docsWindowClients.add(win.webContents)
   void win.loadURL(rendererUrl(runtime.rendererUrl, 'docs'))
   // close guard for standalone-window mode (tab mode goes through the same flow via the shell's tab-manager/window-close path)
   let closeConfirmed = false
@@ -6523,6 +6956,7 @@ export function createDocsView(openPath?: string): WebContentsView {
 
   // mode=tab: the shell's tab strip owns the traffic lights / caption buttons,
   // so the ribbon must not reserve space for them
+  docsWindowClients.add(view.webContents)
   void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'docs', { mode: 'tab' }))
   // view.webContents becomes undefined after destroy, so grab the id beforehand
   const wcId = view.webContents.id
@@ -6546,6 +6980,7 @@ export function hasDocsWindow(): boolean {
 
 export function startDocsStandalone(): void {
   // no shell here: answer the renderer's UniWork AI flag pull with "off" instead of an unregistered channel
+  observeStandaloneUserFiles(app, () => rendererUrl(runtime.rendererUrl, 'docs'))
   answerUniworkAiFlagOff(ipcMain)
   answerUniworkCloudStatusOff(ipcMain)
   registerRendererScheme()

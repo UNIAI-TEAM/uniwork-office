@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const pl = {
+  appRefreshQuery: 'Odśwież zapytanie',
+  appQueryRefreshing: 'Odświeżanie {name}…',
+  appQueryRefreshed: 'Odświeżono {name} ({rows} wierszy)',
+  appQueryRefreshedClipped:
+    'Odświeżono {name} (wiersze: {rows}). Poza zakresem: wiersze — {droppedRows}, kolumny — {droppedColumns}.',
+  appQueryRefreshFailed: 'Nie udało się odświeżyć {name}',
+  appQueriesConnections: 'Zapytania i połączenia',
+  appQueriesConnectionsTitle: 'Pokaż zapytania i połączenia danych skoroszytu',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Ukryj zaznaczenie przed AI',
   redactDialogDesc:
@@ -315,6 +323,9 @@ export const pl = {
   appSavedTwoPhase: 'Zapisano.',
   appSaveSecondFailed:
     'Struktura została zapisana, ale druga faza (tabele przestawne/tabele/zdefiniowane nazwy) nie powiodła się: {reason}',
+  appLargeFilterApplying: 'Stosowanie filtru do pliku…',
+  appLargeFilterSelectValues:
+    'Wyczyść zaznaczenie, a następnie zaznacz wartości, które chcesz zachować. Wyszukiwanie obejmuje całą kolumnę.',
   appReadyInitial: 'Gotowe na lokalne, deterministyczne polecenie AI.',
   appAiThinking: 'AI myśli…',
   appAiDone: 'AI zakończyła pracę',
@@ -350,6 +361,9 @@ export const pl = {
     'Ten skoroszyt jest zbyt duży, aby w pełni zmieścić się w pamięci; sortowanie i filtrowanie są niedostępne dla tego pliku.',
   appSortValueModeFormulas:
     'Ten zakres zawiera formuły, które w tym dużym skoroszycie nie są obliczane na żywo — sortowanie lub przeniesienie zapisałoby je jako zwykłe wartości. Wybierz zakres bez formuł.',
+  appDropdownSearch: 'Szukaj kolumn…',
+  appNumfmtRangeTooLarge:
+    'Zakres jest zbyt duży, aby zapisać formatowanie w jednym kroku. Zaznacz mniej komórek.',
   appSortRangeTooLarge:
     'Ten zakres jest zbyt duży, aby posortować lub przenieść go za jednym razem — zaznacz mniej komórek.',
   appDialogCancel: 'Anuluj',
@@ -407,6 +421,9 @@ export const pl = {
   appTableTooWide: 'Tabela może obejmować maksymalnie 1000 kolumn.',
   appTableNameUsed: 'Nazwa tabeli „{name}” została już użyta w tej sesji.',
   appTableNameInFile: 'Nazwa tabeli "{name}" jest już używana przez tabelę w pliku.',
+  appTableOverlapsFile: 'Zakres nakłada się na tabelę „{name}” w pliku.',
+  appTableAlreadyInTable:
+    'Zaznaczenie znajduje się już w tabeli „{name}” — zmień styl w Projektowaniu tabeli.',
   appTableOverlapsSession: 'Zakres nakłada się na tabelę „{name}” utworzoną w tej sesji.',
   appTablesNeedFile: 'Najpierw otwórz plik XLSX — tabele są zapisywane w pliku.',
   appTableSelectRange: 'Najpierw zaznacz zakres danych — nagłówki w pierwszym wierszu.',
@@ -771,7 +788,6 @@ export const pl = {
   appLinkPlaceholder: 'https://example.com lub Sheet1!A1',
   appRemoveLink: 'Usuń link',
   appNotAvailableYet: 'Jeszcze niedostępne',
-  appComingSoon: 'Wkrótce',
   appGroupChartLayouts: 'Układy wykresu',
   appAddChartElement: 'Dodaj element wykresu',
   appAddChartElementTitle: 'Tytuły, etykiety danych, legenda',
@@ -1188,6 +1204,20 @@ export const pl = {
   appWatchCell: 'Komórka',
   appWatchValue: 'Wartość',
   appWatchFormula: 'Formuła',
+  appLinksPanel: 'Łącza zewnętrzne',
+  appLinksPanelDetail: 'Wyświetlanie, aktualizowanie i zrywanie łączy do innych skoroszytów',
+  appLinksUpdate: 'Aktualizuj wartości',
+  appLinksNone: 'Ten skoroszyt nie ma łączy do innych skoroszytów.',
+  appLinksUnsaved: 'Zapisz ten skoroszyt, zanim wyświetlisz jego łącza zewnętrzne.',
+  appLinksSource: 'Źródło',
+  appLinksStatus: 'Stan',
+  appLinksSheets: 'Arkusze',
+  appLinksLocate: 'Pokaż plik źródłowy',
+  appLinksReachable: 'Dostępne',
+  appLinksBroken: 'Niedostępne',
+  appLinksBreak: 'Przerwij łącze',
+  appLinksBreakConfirm: 'Potwierdź przerwanie',
+  appLinksChangeSource: 'Zmień źródło',
   appGroupCalculation: 'Obliczanie',
   appCalculationOptions: 'Opcje obliczania',
   appCalculationOptionsTitle: 'Przeliczanie automatyczne lub ręczne',

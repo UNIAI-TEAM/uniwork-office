@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LANGS as LOCALES } from '@genoffice/i18n'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -12,30 +13,6 @@ import {
  * a missing `appLang*` entry does not fail a build — the button renders and
  * `t()` returns the raw key name. These read the shipped files to catch that.
  */
-
-const LOCALES = [
-  'ar',
-  'cs',
-  'de',
-  'en',
-  'es',
-  'fr',
-  'he',
-  'hi',
-  'id',
-  'it',
-  'ja',
-  'ko',
-  'ms',
-  'nl',
-  'pl',
-  'pt',
-  'ru',
-  'th',
-  'vi',
-  'zh',
-  'zh-TW',
-] as const
 
 const DOCS_APP = join(__dirname, '..', 'src', 'renderer', 'i18n', 'app')
 const DOCS_RIBBON = join(__dirname, '..', 'src', 'renderer', 'i18n', 'ribbon')
@@ -59,15 +36,15 @@ function expectComplete(dir: string, family: 'appLang' | 'ribbonLang', label: st
 }
 
 describe('translate target strings exist for every locale', () => {
-  it('docs: the right-click menu has a name for all 21 languages, in all 21 locales', () => {
+  it('docs: the right-click menu has a name for every target in every UI language', () => {
     expectComplete(DOCS_APP, 'appLang', 'docs app i18n')
   })
 
-  it('docs: the ribbon dropdown has a name for all 21 languages, in all 21 locales', () => {
+  it('docs: the ribbon dropdown has a name for every target in every UI language', () => {
     expectComplete(DOCS_RIBBON, 'ribbonLang', 'docs ribbon i18n')
   })
 
-  it('slides: the ribbon dropdown has a name for all 21 languages, in all 21 locales', () => {
+  it('slides: the ribbon dropdown has a name for every target in every UI language', () => {
     expectComplete(SLIDES_RIBBON, 'ribbonLang', 'slides ribbon i18n')
   })
 })

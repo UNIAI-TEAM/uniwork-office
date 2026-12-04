@@ -1,3 +1,4 @@
+import type { PreparedSkillMessage } from '@genoffice/ui'
 import type { IFunctionInfo } from '@univerjs/engine-formula'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import {
@@ -39,6 +40,7 @@ import { AllowEditRangesDialog } from './AllowEditRangesDialog'
 import { ProtectSheetDialog } from './ProtectSheetDialog'
 import type { SheetProtectionAllow } from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
 import { GoToDialog } from './GoToDialog'
+import { QueriesDialog } from './QueriesDialog'
 import { SheetTabContextMenu } from './SheetTabContextMenu'
 import type { SheetTabActions } from './sheet-tab-actions'
 import { PasteSpecialDialog } from './PasteSpecialDialog'
@@ -80,11 +82,12 @@ import {
   withKeyHint,
 } from './sheets-keymap'
 import { stepFontSize } from './font-size-ladder'
+import { installRibbonFit } from './ribbon-fit'
 import { scrollRibbonOnWheel } from './ribbon-wheel'
 
 import type { ChartSeriesVisualState } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
-import type { AttachmentMeta } from '../shared/desktop-api'
+import type { AttachmentMeta, WorkbookQueriesResult } from '../shared/desktop-api'
 import { AiChatPanel, type AiChatMessage } from './ai/AiChatPanel'
 import { copilotShellClass, resolveCopilotOpen } from './ai/copilot-open'
 import { AiSelectionAsk } from './ai/AiSelectionAsk'
@@ -298,6 +301,7 @@ interface ExcelShellProps {
     attachments?: readonly AttachmentMeta[],
     retryIndex?: number,
     displayText?: string,
+    prepared?: PreparedSkillMessage,
   ) => boolean | void
   readonly onStop: () => void
   readonly onNewChat: () => void
@@ -431,6 +435,10 @@ interface ExcelShellProps {
   /// Name Box / Go To jump; returns an error message, or null on success.
   readonly onGoToReference: (ref: string) => string | null
   readonly onListDefinedNames: () => readonly { name: string; ref: string }[]
+  /// Data › Queries & Connections: the open workbook's connections (read-only).
+  readonly onRefreshWorkbookQuery?:
+    ((query: WorkbookQueriesResult[number]) => Promise<string>) | undefined
+  readonly onReadWorkbookQueries: () => Promise<WorkbookQueriesResult>
   readonly onReadPasteSpecialSource: () => Promise<PasteSpecialSource>
   /// Resolves to an error message, or null on success.
   readonly onPasteSpecial: (
@@ -555,6 +563,8 @@ export function ExcelShell({
   activeCellA1,
   onGoToReference,
   onListDefinedNames,
+  onReadWorkbookQueries,
+  onRefreshWorkbookQuery,
   onReadPasteSpecialSource,
   onPasteSpecial,
   functionArguments,
@@ -664,6 +674,12 @@ export function ExcelShell({
     window.addEventListener('wheel', scrollRibbonOnWheel, { passive: false })
     return () => window.removeEventListener('wheel', scrollRibbonOnWheel)
   }, [])
+  // Tight metrics, then icon-only groups from the right, only when the band would scroll
+  const ribbonRoot = collapse.rootRef
+  useEffect(() => {
+    const header = ribbonRoot.current
+    return header ? installRibbonFit(header) : undefined
+  }, [ribbonRoot])
   useEffect(() => {
     if (aiClarify && !isCopilotOpen) setIsCopilotOpen(true)
   })
@@ -680,9 +696,17 @@ export function ExcelShell({
   // every AI entry of the shell (panel Send, retry, presets, ribbon runs, the selection ask) goes
   // through this one gate; the AI panel feeds it the UniWork disclosure state
   const uniworkSendGate = useUniworkSendGate()
-  const onSend: typeof onSendRaw = (instruction, attachments, retryIndex, displayText) => {
+  const onSend: typeof onSendRaw = (
+    instruction,
+    attachments,
+    retryIndex,
+    displayText,
+    prepared,
+  ) => {
     if (uniworkSendGate.refuse()) return false
-    return onSendRaw(instruction, attachments, retryIndex, displayText)
+    return prepared
+      ? onSendRaw(instruction, attachments, retryIndex, displayText, prepared)
+      : onSendRaw(instruction, attachments, retryIndex, displayText)
   }
   useEffect(() => {
     if (isCopilotOpen) onAiPanelOpenRef.current?.()
@@ -784,6 +808,7 @@ export function ExcelShell({
   const [showFillSeries, setShowFillSeries] = useState(false)
   const [showConsolidateDialog, setShowConsolidateDialog] = useState(false)
   const [showGoTo, setShowGoTo] = useState(false)
+  const [showQueries, setShowQueries] = useState(false)
   const [pasteSpecialSource, setPasteSpecialSource] = useState<PasteSpecialSource | null>(null)
   const [showZoomDialog, setShowZoomDialog] = useState(false)
   const [statsMenuAt, setStatsMenuAt] = useState<{ x: number; y: number } | null>(null)
@@ -838,6 +863,7 @@ export function ExcelShell({
     else if (command === 'subtotal-open') setShowSubtotalDialog(true)
     else if (command === 'consolidate-open') setShowConsolidateDialog(true)
     else if (command === 'goto-open') setShowGoTo(true)
+    else if (command === 'queries-open') setShowQueries(true)
     else if (command === PASTE_SPECIAL_OPEN_SHELL_COMMAND) {
       void onReadPasteSpecialSource().then((source) => setPasteSpecialSource(source))
     } else if (command === 'header-footer-open') setShowHeaderFooter(true)
@@ -1548,6 +1574,14 @@ export function ExcelShell({
           onClose={() => setPasteSpecialSource(null)}
         />
       )}
+      {showQueries && (
+        <QueriesDialog
+          load={onReadWorkbookQueries}
+          refresh={onRefreshWorkbookQuery}
+          onGo={onGoToReference}
+          onClose={() => setShowQueries(false)}
+        />
+      )}
       {showGoTo && (
         <GoToDialog
           names={onListDefinedNames()}
@@ -1675,6 +1709,7 @@ function SortDialog({
               <span>{t(index === 0 ? 'appSortBy' : 'appThenBy')}</span>
               <Dropdown
                 ariaLabel={t(index === 0 ? 'appSortBy' : 'appThenBy')}
+                searchPlaceholder={t('appDropdownSearch')}
                 value={String(level.colIndex)}
                 options={[
                   ...(index > 0 ? [{ value: String(NO_SORT_LEVEL), label: t('appSortNone') }] : []),
@@ -2211,7 +2246,7 @@ function Ribbon({
   readonly onRefreshPivot: () => string | null
   readonly onIsSelectionInPivot: () => boolean
 }): React.JSX.Element {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [fontColor, setFontColor] = useState('#C00000')
   const [fillColor, setFillColor] = useState('#FFF2CC')
   const [borderColor, setBorderColor] = useState('#000000')
@@ -3228,6 +3263,15 @@ function Ribbon({
             symbol="👓"
             onClick={() => onCommand('watch-window')}
           />
+          {typeof window.desktopApi?.listExternalLinks === 'function' && (
+            <RibbonButton
+              large
+              label={t('appLinksPanel')}
+              detail={t('appLinksPanelDetail')}
+              symbol="🔗"
+              onClick={() => onCommand('external-links-panel')}
+            />
+          )}
         </RibbonGroup>
         <RibbonGroup label={t('appGroupCalculation')}>
           {largeMenu(t('appCalculationOptions'), '🧮', t('appCalculationOptionsTitle'), [
@@ -3313,6 +3357,14 @@ function Ribbon({
                 {t('appRefreshAll')}
               </button>
             )}
+            <button
+              className="styles-row as-button"
+              data-tip={t('appQueriesConnectionsTitle')}
+              onClick={() => onCommand('queries-open')}
+            >
+              <ToolSymbol symbol="⇄" />
+              {t('appQueriesConnections')}
+            </button>
           </div>
         </RibbonGroup>
         <RibbonGroup label={t('appGroupSortFilter')}>
@@ -3720,7 +3772,8 @@ function Ribbon({
   const fontSizes = [9, 10, 11, 12, 14, 16, 18, 22, 26]
   const echoFamily = selectionFormat?.fontFamily ?? 'Aptos'
   const echoSize = selectionFormat?.fontSize ?? 11
-  const fontGroups = fontFamilyGroups(systemFontFamilies, echoFamily)
+  const fontGroups = fontFamilyGroups(lang, systemFontFamilies, echoFamily)
+  const singleUnderline = !!selectionFormat?.underline && !selectionFormat.doubleUnderline
   const familyOptions = [
     ...fontGroups.common.map((family) => ({ value: family, label: family })),
     ...fontGroups.system.map((family, index) => ({
@@ -3920,7 +3973,9 @@ function Ribbon({
             </button>
             <button
               data-tip={t('appUnderline')}
-              className={selectionFormat?.underline ? 'is-active' : ''}
+              aria-label={t('appUnderline')}
+              aria-pressed={singleUnderline}
+              className={singleUnderline ? 'is-active' : ''}
               aria-keyshortcuts={sheetsAria('sheets-65', SHORTCUT_TARGET) || undefined}
               onClick={() => onCommand('underline')}
             >
@@ -3928,6 +3983,9 @@ function Ribbon({
             </button>
             <button
               data-tip={t('appDoubleUnderline')}
+              aria-label={t('appDoubleUnderline')}
+              aria-pressed={!!selectionFormat?.doubleUnderline}
+              className={selectionFormat?.doubleUnderline ? 'is-active' : ''}
               onClick={() => onCommand('underline:double')}
             >
               <u style={{ textDecorationStyle: 'double' }}>D</u>

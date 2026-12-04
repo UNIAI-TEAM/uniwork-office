@@ -22,6 +22,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: '关闭其他标签页',
     menuTabCloseRight: '关闭右侧标签页',
     menuTabCloseAll: '关闭所有标签页',
+    menuTabPin: '固定标签页（不休眠）',
+    menuTabUnpin: '取消固定标签页',
     menuTabReopen: '重新打开关闭的标签页',
   },
   en: {
@@ -40,7 +42,29 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Close other tabs',
     menuTabCloseRight: 'Close tabs to the right',
     menuTabCloseAll: 'Close all tabs',
+    menuTabPin: 'Pin tab (keep loaded)',
+    menuTabUnpin: 'Unpin tab',
     menuTabReopen: 'Reopen closed tab',
+  },
+  hu: {
+    menuTabSave: 'Mentés',
+    menuTabSaveAs: 'Mentés másként…',
+    menuTabPrint: 'Nyomtatás…',
+    menuTabRename: 'Átnevezés',
+    menuTabDuplicate: 'Duplikálás (a mentett fájl másolása)',
+    menuTabSplitBeside: 'Felosztás egymás mellett',
+    menuTabCopyPath: 'Elérési út másolása',
+    menuTabCopyName: 'Fájlnév másolása',
+    menuTabReveal: 'Megjelenítés a mappában',
+    menuTabOpenDefault: 'Megnyitás az alapértelmezett alkalmazással',
+    menuTabMoveLeft: 'Mozgatás balra',
+    menuTabMoveRight: 'Mozgatás jobbra',
+    menuTabCloseOthers: 'Többi lap bezárása',
+    menuTabCloseRight: 'Jobbra lévő lapok bezárása',
+    menuTabCloseAll: 'Az összes lap bezárása',
+    menuTabPin: 'Lap rögzítése (betöltve marad)',
+    menuTabUnpin: 'Lap rögzítésének feloldása',
+    menuTabReopen: 'Bezárt lap újranyitása',
   },
   vi: {
     menuTabSave: 'Lưu',
@@ -58,6 +82,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Đóng các thẻ khác',
     menuTabCloseRight: 'Đóng các thẻ bên phải',
     menuTabCloseAll: 'Đóng tất cả các thẻ',
+    menuTabPin: 'Ghim thẻ (luôn tải)',
+    menuTabUnpin: 'Bỏ ghim thẻ',
     menuTabReopen: 'Mở lại thẻ vừa đóng',
   },
   ja: {
@@ -76,6 +102,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: '他のタブを閉じる',
     menuTabCloseRight: '右側のタブを閉じる',
     menuTabCloseAll: 'すべてのタブを閉じる',
+    menuTabPin: 'タブをピン留め（スリープしない）',
+    menuTabUnpin: 'タブのピン留めを解除',
     menuTabReopen: '閉じたタブを再度開く',
   },
   ko: {
@@ -94,6 +122,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: '다른 탭 닫기',
     menuTabCloseRight: '오른쪽 탭 닫기',
     menuTabCloseAll: '모든 탭 닫기',
+    menuTabPin: '탭 고정(절전 안 함)',
+    menuTabUnpin: '탭 고정 해제',
     menuTabReopen: '닫힌 탭 다시 열기',
   },
   fr: {
@@ -112,6 +142,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Fermer les autres onglets',
     menuTabCloseRight: 'Fermer les onglets à droite',
     menuTabCloseAll: 'Fermer tous les onglets',
+    menuTabPin: 'Épingler l’onglet (garder chargé)',
+    menuTabUnpin: 'Désépingler l’onglet',
     menuTabReopen: "Rouvrir l'onglet fermé",
   },
   de: {
@@ -130,6 +162,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Andere Tabs schließen',
     menuTabCloseRight: 'Rechts liegende Tabs schließen',
     menuTabCloseAll: 'Alle Tabs schließen',
+    menuTabPin: 'Tab anheften (geladen lassen)',
+    menuTabUnpin: 'Tab lösen',
     menuTabReopen: 'Geschlossenen Tab wieder öffnen',
   },
   es: {
@@ -148,6 +182,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Cerrar las demás pestañas',
     menuTabCloseRight: 'Cerrar pestañas a la derecha',
     menuTabCloseAll: 'Cerrar todas las pestañas',
+    menuTabPin: 'Fijar pestaña (mantener cargada)',
+    menuTabUnpin: 'Desfijar pestaña',
     menuTabReopen: 'Reabrir pestaña cerrada',
   },
   th: {
@@ -166,6 +202,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'ปิดแท็บอื่น',
     menuTabCloseRight: 'ปิดแท็บทางขวา',
     menuTabCloseAll: 'ปิดแท็บทั้งหมด',
+    menuTabPin: 'ปักหมุดแท็บ (ไม่พักการทำงาน)',
+    menuTabUnpin: 'เลิกปักหมุดแท็บ',
     menuTabReopen: 'เปิดแท็บที่ปิดไปอีกครั้ง',
   },
   id: {
@@ -184,6 +222,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Tutup tab lain',
     menuTabCloseRight: 'Tutup tab di kanan',
     menuTabCloseAll: 'Tutup semua tab',
+    menuTabPin: 'Sematkan tab (tetap dimuat)',
+    menuTabUnpin: 'Lepas sematan tab',
     menuTabReopen: 'Buka kembali tab tertutup',
   },
   ru: {
@@ -202,6 +242,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Закрыть другие вкладки',
     menuTabCloseRight: 'Закрыть вкладки справа',
     menuTabCloseAll: 'Закрыть все вкладки',
+    menuTabPin: 'Закрепить вкладку (не усыплять)',
+    menuTabUnpin: 'Открепить вкладку',
     menuTabReopen: 'Открыть закрытую вкладку',
   },
   ar: {
@@ -220,6 +262,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'إغلاق علامات التبويب الأخرى',
     menuTabCloseRight: 'إغلاق علامات التبويب على اليمين',
     menuTabCloseAll: 'إغلاق جميع علامات التبويب',
+    menuTabPin: 'تثبيت علامة التبويب (إبقاؤها محمّلة)',
+    menuTabUnpin: 'إلغاء تثبيت علامة التبويب',
     menuTabReopen: 'إعادة فتح علامة التبويب المغلقة',
   },
   pt: {
@@ -238,6 +282,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Fechar outras abas',
     menuTabCloseRight: 'Fechar abas à direita',
     menuTabCloseAll: 'Fechar todas as abas',
+    menuTabPin: 'Fixar guia (manter carregado)',
+    menuTabUnpin: 'Desafixar guia',
     menuTabReopen: 'Reabrir aba fechada',
   },
   it: {
@@ -256,6 +302,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Chiudi altre schede',
     menuTabCloseRight: 'Chiudi schede a destra',
     menuTabCloseAll: 'Chiudi tutte le schede',
+    menuTabPin: 'Fissa scheda (mantieni caricata)',
+    menuTabUnpin: 'Sblocca scheda',
     menuTabReopen: 'Riapri scheda chiusa',
   },
   pl: {
@@ -274,6 +322,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Zamknij inne karty',
     menuTabCloseRight: 'Zamknij karty po prawej',
     menuTabCloseAll: 'Zamknij wszystkie karty',
+    menuTabPin: 'Przypnij kartę (nie usypiaj)',
+    menuTabUnpin: 'Odepnij kartę',
     menuTabReopen: 'Otwórz ponownie zamkniętą kartę',
   },
   cs: {
@@ -292,6 +342,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Zavřít ostatní karty',
     menuTabCloseRight: 'Zavřít karty vpravo',
     menuTabCloseAll: 'Zavřít všechny karty',
+    menuTabPin: 'Připnout kartu (neuspávat)',
+    menuTabUnpin: 'Odepnout kartu',
     menuTabReopen: 'Znovu otevřít zavřenou kartu',
   },
   nl: {
@@ -310,6 +362,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Andere tabbladen sluiten',
     menuTabCloseRight: 'Tabbladen rechts sluiten',
     menuTabCloseAll: 'Alle tabbladen sluiten',
+    menuTabPin: 'Tabblad vastmaken (geladen houden)',
+    menuTabUnpin: 'Tabblad losmaken',
     menuTabReopen: 'Gesloten tabblad opnieuw openen',
   },
   ms: {
@@ -328,6 +382,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'Tutup tab lain',
     menuTabCloseRight: 'Tutup tab di sebelah kanan',
     menuTabCloseAll: 'Tutup semua tab',
+    menuTabPin: 'Semat tab (kekal dimuat)',
+    menuTabUnpin: 'Nyahsemat tab',
     menuTabReopen: 'Buka semula tab yang ditutup',
   },
   he: {
@@ -346,6 +402,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'סגירת הכרטיסיות האחרות',
     menuTabCloseRight: 'סגירת הכרטיסיות מימין',
     menuTabCloseAll: 'סגירת כל הכרטיסיות',
+    menuTabPin: 'הצמד כרטיסייה (השאר טעונה)',
+    menuTabUnpin: 'בטל הצמדת כרטיסייה',
     menuTabReopen: 'פתיחה מחדש של הכרטיסייה שנסגרה',
   },
   hi: {
@@ -364,6 +422,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: 'अन्य टैब बंद करें',
     menuTabCloseRight: 'दाईं ओर के टैब बंद करें',
     menuTabCloseAll: 'सभी टैब बंद करें',
+    menuTabPin: 'टैब पिन करें (लोड रखें)',
+    menuTabUnpin: 'टैब अनपिन करें',
     menuTabReopen: 'बंद किया गया टैब फिर से खोलें',
   },
   'zh-TW': {
@@ -382,6 +442,8 @@ const tabMenuStrings = defineStrings({
     menuTabCloseOthers: '關閉其他分頁',
     menuTabCloseRight: '關閉右側分頁',
     menuTabCloseAll: '關閉所有分頁',
+    menuTabPin: '釘選標籤頁（不休眠）',
+    menuTabUnpin: '取消釘選標籤頁',
     menuTabReopen: '重新開啟已關閉的分頁',
   },
 })

@@ -2,6 +2,21 @@
 export { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
 export * from './types'
 export {
+  listStylesXml,
+  readDocxStylesXml,
+  styleCopyUpserts,
+  STYLE_SET_IDS,
+  styleSetUpserts,
+  styleSetXmlOf,
+  customStyleSetUpserts,
+  styleRestoreUpserts,
+  writeDocxStyles,
+  type OrganizerStyle,
+  type StyleSetId,
+} from './style-organizer'
+export { dropStyleRefsXml, styleRemovalIds, upsertStyleXml } from './style-upsert'
+export { buildChartexPartXml } from './chartex-build'
+export {
   deobfuscateOdttf,
   isSfnt,
   parseFontTable,
@@ -83,8 +98,10 @@ export {
 } from './doc-properties'
 export {
   saveDocx,
+  retargetImageBlip,
   findChartWorkbookPath,
   missingHeadingLevels,
+  nextBookmarkIdAllocator,
   readDocxPartBase64,
   type SaveBlock,
   type SaveOptions,
@@ -137,6 +154,7 @@ export {
   patchTableCellTexts,
   patchTextboxHeights,
   patchTextboxParas,
+  textboxParaTexts,
   patchTextboxSizes,
   patchShapeStyles,
   type ShapeStylePatch,
@@ -159,6 +177,7 @@ export {
   type TocEntry,
 } from './generate'
 export {
+  scatterXValues,
   buildChartPartXml,
   buildChartWorkbookXlsxBase64,
   patchChartWorkbookXlsxBase64,
@@ -178,11 +197,14 @@ export {
   ommlToLatex,
   ommlToMathML,
 } from './math'
+export { extractEquationNativeStream, isMathTypeProgId, mtefToOmml, oleBytesToOmml } from './mtef'
 export { patchHfPicturesXml, patchRunPictureXml, type RunPictureGeometry } from './run-picture'
 export { scanBody, type BodyElement, type BodyScan } from './scan'
 export {
   BLANK_BULLET_NUM_ID,
   BLANK_ORDERED_NUM_ID,
+  BLANK_STYLES_BY_NAME,
+  BLANK_STYLE_ON_TOGGLES_BY_ID,
   buildBlankDocx,
   customLevelFromNumberingLevel,
   customLevelXml,
@@ -192,6 +214,7 @@ export {
   paperSizeForRegion,
   type BlankDocxOptions,
   type BlankPaperSize,
+  type BlankStyleToggles,
   type CustomNumberingLevel,
 } from './blank'
 export {
@@ -224,6 +247,7 @@ export {
   type WatermarkSpec,
 } from './watermark'
 export {
+  BUILT_IN_HF_TAB_STOPS,
   builtInHeadingStyleUpsert,
   mergeStyleXml,
   mergeDefaultFontsXml,
@@ -242,7 +266,7 @@ export {
 } from './ink'
 export { bibliographyLine, citationText, parseSourcesXml } from './sources'
 export { parseZoteroDocumentDataXml, patchZoteroDocumentDataXml } from './zotero-doc-props'
-export { readThemeColors, readThemeFonts } from './theme'
+export { readThemeColors, readThemeFonts, readThemeFormat, type ThemeFormat } from './theme'
 export {
   DEFAULT_SPIN_COUNT,
   MAX_SPIN_COUNT,
@@ -265,6 +289,10 @@ export {
   SEGOE_UI_SYMBOL_RE,
   computeListMarkerInfos,
   computeListMarkers,
+  computeListNumberSites,
+  paragraphNumberText,
+  type ListNumberSite,
+  type ParagraphNumberContext,
   computeListValues,
   customEnumItems,
   formatNumber,
@@ -273,13 +301,15 @@ export {
   type ListMarkerInfo,
 } from './list-markers'
 
-export { previewFontSettings } from './font-settings'
+export { previewFontSettings, readDocxThemeFormat } from './font-settings'
 export {
   applyRevisionResolutions,
   applyTrackedChangesXml,
   cleanMoveRangeMarkers,
   countTrackedChangesXml,
+  dropStoryOwnedRecords,
   readPropChangeXml,
+  readTrackedChangeRecords,
   resolvePropChangeXml,
   type PropChangeRecord,
   type RevisionResolution,
@@ -287,6 +317,7 @@ export {
   type RevisionXmlMode,
   type RevisionXmlResult,
   type RevisionXmlType,
+  type TrackedChangeRecord,
 } from './revision-xml'
 export {
   resolveParagraphProps,
@@ -303,6 +334,13 @@ export {
   type TableCond,
 } from './resolve-props'
 export {
+  alignTexts,
+  diffText,
+  diffTrackedText,
+  type TextAlignment,
+  type TextChunk,
+  type TextCompareIgnore,
+  type TrackedState,
   compareBlocks,
   compareDocuments,
   DEFAULT_COMPARE_AUTHOR,
@@ -326,3 +364,39 @@ export {
   type CharClass,
 } from './char-class'
 export * from './table-width-thresholds'
+
+export { withPictureLink, pictureLinkToken } from './link-fields'
+
+export {
+  docxAsTemplate,
+  templateAsDocx,
+  templateThumbnail,
+  withTemplateThumbnail,
+} from './template'
+export { docxAutoTextEntries, docxAutoTextBody, type GlossaryAutoText } from './glossary-autotext'
+export { fieldNumberText, isFieldNumberFormat } from './field-number-format'
+
+export {
+  themeOfXml,
+  themeXmlOf,
+  readThemeFileXml,
+  readThemeFile,
+  readDocxThemeXml,
+  readDocxThemeFile,
+  buildThmx,
+  type ThemeFileTheme,
+  type ThemeFileData,
+} from './theme-file'
+export { validateThemeResources, type ThemeResource } from './theme-resources'
+export { fieldBookmarksOfXml } from './field-bookmarks'
+
+export {
+  SeqCounter,
+  parseSeqInstruction,
+  parseStyleRefInstruction,
+  styleRefResult,
+  seqFieldsOfXml,
+  numberingEventsOfXml,
+  rewriteSeqResultsXml,
+  type StyledParagraph,
+} from './seq-fields'

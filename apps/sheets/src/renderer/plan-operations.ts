@@ -17,6 +17,9 @@ import {
 } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   CHART_EDIT_TYPES,
+  assembleChartGrid,
+  chartReadPlan,
+  chartCellLimitError,
   chartDataFromColumns,
   chartDataFromValues,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
@@ -143,7 +146,7 @@ export function proposeOperations(
       for (const operation of expandToPrimitiveOps(batch.operations, reader)) {
         if (operation.op === 'fill_range') {
           recordPendingWrite(operation.sheetId, parseRange(operation.target))
-        } else if (operation.op === 'copy_range') {
+        } else if (operation.op === 'copy_range' || operation.op === 'move_range') {
           recordPendingWrite(operation.sheetId, copyTargetBounds(operation))
         }
         // Every sheet-addressed op must reference an existing sheet BEFORE the
@@ -285,9 +288,8 @@ export function proposeOperations(
           }
           if (operation.op === 'add_chart') {
             const bounds = parseRange(operation.dataRange)
-            if (rangeCellCount(bounds) > 2000) {
-              return { ok: false, error: 'add_chart dataRange covers more than 2000 cells.' }
-            }
+            const limit = chartCellLimitError(bounds, operation.columns)
+            if (limit) return { ok: false, error: limit }
             // Named columns are geometry the plan can fully settle without
             // values: each letter must land inside the range (the schema
             // already guarantees ≥2 distinct letter shapes).
@@ -326,17 +328,23 @@ export function proposeOperations(
             if (rangeLoaded && !writtenThisBatch) {
               const maxRow = targetSheet.getMaxRows() - 1
               const maxCol = targetSheet.getMaxColumns() - 1
-              const values =
-                bounds.startRow <= maxRow && bounds.startColumn <= maxCol
-                  ? (targetSheet
-                      .getRange(
-                        bounds.startRow,
-                        bounds.startColumn,
-                        Math.min(bounds.endRow, maxRow) - bounds.startRow + 1,
-                        Math.min(bounds.endColumn, maxCol) - bounds.startColumn + 1,
-                      )
-                      .getRawValues() as (string | number | boolean | null | undefined)[][])
-                  : []
+              const reads = chartReadPlan(operation.dataRange, operation.columns)
+              const values = assembleChartGrid(
+                reads,
+                reads.map(({ range }) => {
+                  const r = parseRange(range)
+                  return r.startRow <= maxRow && r.startColumn <= maxCol
+                    ? (targetSheet
+                        .getRange(
+                          r.startRow,
+                          r.startColumn,
+                          Math.min(r.endRow, maxRow) - r.startRow + 1,
+                          Math.min(r.endColumn, maxCol) - r.startColumn + 1,
+                        )
+                        .getRawValues() as (string | number | boolean | null | undefined)[][])
+                    : []
+                }),
+              )
               if (operation.columns) {
                 // The named-columns probe refuses a named column with no
                 // numbers outright. Geometry errors cannot fire here — the
@@ -460,6 +468,7 @@ export function proposeOperations(
           operation.op === 'fill_range' ||
           operation.op === 'clear_range' ||
           operation.op === 'copy_range' ||
+          operation.op === 'move_range' ||
           operation.op === 'convert_to_values' ||
           operation.op === 'find_replace' ||
           operation.op === 'sort_range'
@@ -478,7 +487,7 @@ export function proposeOperations(
           const bounds =
             operation.op === 'fill_range'
               ? parseRange(operation.target)
-              : operation.op === 'copy_range'
+              : operation.op === 'copy_range' || operation.op === 'move_range'
                 ? copyTargetBounds(operation)
                 : parseRange(operation.range)
           // A filtered copy's height is only known once the source is read;
@@ -524,7 +533,7 @@ export function proposeOperations(
               return { ok: false, error: 'The sort range needs at least two data rows.' }
             }
           }
-          if (operation.op === 'copy_range') {
+          if (operation.op === 'copy_range' || operation.op === 'move_range') {
             // Source loadedness is NOT required: the executor reads it chunk
             // by chunk. No fill-style cost guard either — every copied
             // formula evaluates exactly once, the same load the originals
@@ -944,6 +953,7 @@ export function runDeterministicPlan(
         if (
           operation.op === 'fill_range' ||
           operation.op === 'copy_range' ||
+          operation.op === 'move_range' ||
           operation.op === 'convert_to_values' ||
           operation.op === 'clear_range' ||
           operation.op === 'find_replace' ||
@@ -1037,6 +1047,12 @@ export function lazyGateFailure(
   state: LazyWorkbookState,
   operation: WorkbookOperation | PrimitiveOperation,
 ): GateFailure | null {
+  if (operation.op === 'move_range' && (!state.formulaMode || !state.flags.preloadComplete)) {
+    return {
+      reason:
+        'Moving a range needs the fully loaded formula mode; the source must remain complete and editable.',
+    }
+  }
   const sheetId =
     'sheetId' in operation && typeof operation.sheetId === 'string' ? operation.sheetId : undefined
   if (sheetId === undefined) return null
@@ -1126,7 +1142,7 @@ export function lazyGateFailure(
 /// journaled structural ops by the same rule shiftTablePart applies at save
 /// (not fileRangeToScreenRange, which drops rows inserted inside the table);
 /// session-added tables are recorded in current coordinates already.
-function tableOverlapping(
+export function tableOverlapping(
   state: LazyWorkbookState,
   sheetId: string,
   bounds: RangeBounds,

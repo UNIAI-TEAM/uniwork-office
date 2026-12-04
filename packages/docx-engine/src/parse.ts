@@ -1,15 +1,18 @@
+import { pictureLinkTarget } from './link-fields'
 import JSZip from 'jszip'
 import { isEastAsianLangTag } from './char-class'
 import type { JSZipObject } from 'jszip'
 import { LAZY_MEDIA_PLACEHOLDER_BYTES, lazyMediaHashOf, lazyMediaUrl } from './lazy-media'
+import { hasPermRanges, paragraphPermBoundaries, permRangeMap } from './perm-ranges'
 import { parseCustGeom } from '@genoffice/pptx-engine/custgeom'
 import { parseChartPartXml } from './chart'
 import { findInkRuns, stripInkRuns } from './ink'
-import { isMetafileMime, metafileToDataUrl } from './metafile'
+import { isMetafileMime, MAX_METAFILE_RASTER_PX, metafileToDataUrl } from './metafile'
 import { isTiffMime, tiffToDataUrlAsync } from './tiff'
 import { ommlEndsWithBreak, ommlFragmentsOf, ommlToLatex, ommlToMathML } from './math'
+import { isMathTypeProgId, oleBytesToOmml } from './mtef'
 import { splitXmlChildren } from './generate'
-import { readPropChangeXml } from './revision-xml'
+import { dropStoryOwnedRecords, readPropChangeXml, readTrackedChangeRecords } from './revision-xml'
 import {
   NOTE_PART_PATH,
   parseNoteSeparator,
@@ -57,6 +60,7 @@ import type {
   HfTableFloat,
   HfTableRow,
   HfPartInfo,
+  HfLinkedPicture,
   NumberingDef,
   ParaAlign,
   ParaFormat,
@@ -70,6 +74,7 @@ import type {
   RevisionInfo,
   RuleOverlay,
   Run,
+  RunOpenType,
   SectionSettings,
   SourceInfo,
   StrayIndent,
@@ -169,6 +174,8 @@ import {
   JC_ALIGN,
   MERGEFIELD_INSTR_RE,
   SIMPLE_INLINE_FIELD_RE,
+  HF_REFERENCE_FIELD_RE,
+  hfFieldsEditable,
   ZOTERO_INLINE_FIELD_RE,
   activeCharIndents,
   autoSpaceFlagsOf,
@@ -439,6 +446,7 @@ export async function parseDocx(
 
   const scan = scanBody(documentXml)
   const mediaByRid = await tableBlipMedia(scan.elements, documentXml, zip, rels, docPath)
+  const oleMathByRid = await tableOleMath(scan.elements, documentXml, zip, rels, docPath)
   const externalTxbxByRid = await externalTxbxParts(documentXml, zip, rels, docPath)
   // sections end at their w:sectPr: the one governing an offset is the first
   // sectPr at or after it (page/margin-anchored drawing placement)
@@ -499,7 +507,12 @@ export async function parseDocx(
   )
   const { footnoteProps, endnoteProps } = await parseNoteProps(zip, documentXml)
   const noteNumbers = noteNumbersOf(documentXml, footnotes, endnotes, footnoteProps, endnoteProps)
+  // editing permission ranges, resolved once in document order (they cross blocks)
+  const permRanges = hasPermRanges(documentXml)
+    ? permRangeMap(documentXml, scan.elements)
+    : undefined
   const buildCtx: BuildContext = {
+    ...(permRanges ? { permRanges } : {}),
     zip,
     compat,
     resolver,
@@ -515,6 +528,7 @@ export async function parseDocx(
     themeColors: theme.colors,
     themeFonts: theme.fonts,
     mediaByRid,
+    oleMathByRid,
     externalTxbxByRid,
     referenceOnlyComments,
     sectionAt,
@@ -617,6 +631,20 @@ export async function parseDocx(
     elements.push(el)
     const block = await buildBlock(el, i, xml, buildCtx, zoteroFieldParagraphs.get(el.start))
     if (el.name === 'w:p') attachInlineContentControls(block, xml)
+    // a passthrough block's original bytes may carry tracked changes (a deleted
+    // field, records inside unknown content): the summary attr is what lets the
+    // editor list and resolve them (see readTrackedChangeRecords)
+    if (block.type === 'passthrough') {
+      const records = readTrackedChangeRecords(xml)
+      // records the block's own textbox display models list and resolve
+      // through the story path never ride the summary: once a decision
+      // leaves the display model (a reject), a summary copy would re-list as
+      // pending and Accept All could resolve it on the original bytes —
+      // saving the opposite of what the editor shows
+      const summary = dropStoryOwnedRecords(records, block.textboxes)
+      if (summary.length > 0) block.revisionRecords = summary
+    }
+    if (permRanges?.paragraphs.has(el.start)) block.permEditable = true
     blocks.push(block)
     buildCtx.floatTableAhead = floatTableColumnSpan(block, sectionAt(el.start))
   }
@@ -697,6 +725,9 @@ export async function parseDocx(
 
   return {
     blocks,
+    hasGlossary: [...rels.values()].some(
+      (rel) => /\/glossaryDocument$/.test(rel.type) && rel.targetMode !== 'External',
+    ),
     zoteroDocumentData,
     properties,
     comments,
@@ -765,7 +796,11 @@ export async function parseDocx(
 }
 
 interface BuildContext {
+  /** Keep flat header/footer reference instructions for explicit/page-context resolution. */
+  hfFields?: true
   zip: JSZip
+  /** editing permission ranges: per top-level table start offset, one editable flag per w:tc */
+  permRanges?: ReturnType<typeof permRangeMap>
   sourcePath?: string
   styles: Map<string, StyleInfo>
   rels: Map<string, RelInfo>
@@ -784,6 +819,8 @@ interface BuildContext {
   themeFonts?: ThemeFonts | null
   /** pre-resolved a:blip rId -> data/external URL for pictures inside w:tbl (extractCell is sync, media reads are async) */
   mediaByRid?: Map<string, string>
+  /** pre-decoded MathType OLE o:OLEObject rId -> <m:oMath> OMML (extractRuns is sync, zip reads are async) */
+  oleMathByRid?: Map<string, string>
   /** pre-fetched external textbox parts (wps:txbx r:txbx -> word/txbx*.xml content; extractTextboxes is sync) */
   externalTxbxByRid?: Map<string, string>
   /** comment ids anchored only by a bare w:commentReference (no range markers anywhere in document.xml, LibreOffice style) */
@@ -1255,8 +1292,11 @@ async function buildBlock(
   // ins/del) live in pPr and survive editing via Block.rawPPr passthrough.
   // moveFrom / moveTo are now parsed as editable with move-revision markers.
   // Only run-level revision constructs the run model cannot round-trip stay
-  // protected: run-property changes, deleted field instructions, table-cell ins/del.
-  if (/<w:(delInstrText|cellIns|cellDel)[ />]/.test(detect)) {
+  // protected: a partial or unsupported deleted field, or table-cell ins/del.
+  if (
+    /<w:(cellIns|cellDel)[ />]/.test(detect) ||
+    (detect.includes('<w:delInstrText') && !onlyXeFields(detect))
+  ) {
     return {
       ...base,
       type: 'passthrough',
@@ -1470,20 +1510,24 @@ async function buildBlock(
       (plainText(stripTextboxes(detect)).trim() !== '' || detect.includes('<w:drawing'))
     ) {
       await resolveBlipMedia(detect, ctx)
+      await resolveOleMath(detect, ctx)
       const objects = detect.match(/<w:object[\s\S]*?<\/w:object>/g) ?? []
       const displayable = objects.every((o) => {
+        const oleTarget = oleMathTargetOf(o)
+        if (oleTarget && ctx.oleMathByRid?.has(oleTarget.rId)) return true
         const rId = /<v:imagedata[^>]*r:id="([^"]+)"/.exec(o)?.[1]
         return rId !== undefined && ctx.mediaByRid?.has(rId)
       })
       if (displayable && objects.length > 0)
         return buildTextParagraph(base, xml, ctx, true, el.start)
     }
+    const ole = await oleDisplay(detect, ctx, xml)
     return {
       ...base,
       type: 'passthrough',
-      label: 'Embedded object',
-      previewText: plainText(detect),
-      ...(await oleDisplay(detect, ctx)),
+      label: ole.formulaDisplay ? 'Equation' : 'Embedded object',
+      previewText: ole.formulaDisplay ? ole.formulaDisplay.tokens.join('') : plainText(detect),
+      ...ole,
     }
   }
   if (detect.includes('<w:drawing')) {
@@ -1834,6 +1878,7 @@ interface ZoteroFieldParagraph {
   id: number
   instruction: string
   part: ZoteroFieldPart
+  locked?: true
 }
 
 /** Find complex Zotero fields whose cached result crosses top-level paragraphs. */
@@ -1843,7 +1888,8 @@ function crossParagraphZoteroFields(
 ): Map<number, ZoteroFieldParagraph> {
   const result = new Map<number, ZoteroFieldParagraph>()
   let nextId = 1
-  let active: { depth: number; instruction: string; paragraphStarts: number[] } | undefined
+  let active:
+    { depth: number; instruction: string; paragraphStarts: number[]; locked: boolean } | undefined
   const tokenRe = /<w:fldChar\b[^>]*>|<w:instrText\b[^>]*>[\s\S]*?<\/w:instrText>/g
 
   for (const el of bodyElements) {
@@ -1865,18 +1911,30 @@ function crossParagraphZoteroFields(
       const fieldType = /\bw:fldCharType\s*=\s*["'](begin|separate|end)["']/.exec(token)?.[1]
       if (fieldType === 'begin') {
         if (active) active.depth++
-        else active = { depth: 1, instruction: '', paragraphStarts: [el.start] }
+        else
+          active = {
+            depth: 1,
+            instruction: '',
+            paragraphStarts: [el.start],
+            locked: /\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(token),
+          }
       } else if (fieldType === 'end' && active) {
         active.depth--
         if (active.depth === 0) {
           const paragraphs = [...new Set(active.paragraphStarts)]
           const instruction = active.instruction.trim()
+          const locked = active.locked
           if (paragraphs.length > 1 && ZOTERO_INLINE_FIELD_RE.test(instruction)) {
             const id = nextId++
             paragraphs.forEach((start, index) => {
               const part: ZoteroFieldPart =
                 index === 0 ? 'begin' : index === paragraphs.length - 1 ? 'end' : 'inside'
-              result.set(start, { id, instruction, part })
+              result.set(start, {
+                id,
+                instruction,
+                part,
+                ...(locked ? { locked: true as const } : {}),
+              })
             })
           }
           active = undefined
@@ -2459,6 +2517,7 @@ function buildTextParagraph(
     withImages,
     zoteroField,
     { eff: eff0, rctx },
+    !!ctx.permRanges && docOffset !== undefined && !ctx.permRanges.paragraphs.has(docOffset),
   )
   shadowParaFormat(ctx, 'body', pPr, styleBidiOf(ctx, styleId, listRef), direct, runs)
   const spaceOnly = runs.length > 0 && spaceOnlyRuns(runs) && !hasLayoutRunContent(pNode)
@@ -2831,6 +2890,32 @@ function collectTxbxParas(
         ),
       )
       if (styleId) para.styleId = styleId
+      // tracked paragraph-property change: the record summary rides the display
+      // model so the review list can show it, and the old formatting (modeled
+      // subset) is what a reject restores in the editor — the save-side revert
+      // swaps the whole pPr from the record in the original bytes (#2892)
+      const pPrChange = pPr ? findChild(pPr, 'w:pPrChange') : undefined
+      if (pPrChange) {
+        const attrs = attrsOf(pPrChange)
+        para.pPrChangeInfo = {
+          ...(attrs['w:id'] ? { id: attrs['w:id'] } : {}),
+          ...(attrs['w:author'] ? { author: attrs['w:author'] } : {}),
+          ...(attrs['w:date'] ? { date: attrs['w:date'] } : {}),
+        }
+        const oldPpr = findChild(pPrChange, 'w:pPr')
+        if (oldPpr)
+          // an old pPr with no modeled keys still counts ({}): Word writes an
+          // empty <w:pPr/> for "no direct formatting before the change", and a
+          // reject must restore that state, not fall back to accept (#2892)
+          para.pPrChangeOld =
+            extractParaFormat(
+              oldPpr,
+              ctx.themeColors,
+              levelBidi ??
+                (styleId ? ctx.styles.get(styleId)?.display?.bidi : undefined) ??
+                ctx.docDefaults?.bidi,
+            ) ?? {}
+      }
       if (spaceOnlyRuns(para.runs) && !hasLayoutRunContent(child)) {
         const markSz = emptyParaSizeHalfPoints(child, pPr, true)
         if (markSz) para.emptyRunSizeHalfPoints = markSz
@@ -3011,8 +3096,13 @@ function extractTextboxes(
     shape: XNode,
     groupFill?: string,
     nested?: boolean,
-    grouped?: boolean,
+    ctm?: GroupCtm | null,
   ): TextboxDisplay | null => {
+    // a grouped shape's xfrm lives in the group's child space (chOff/chExt):
+    // sizes are measured in drawing EMU, before any rounding to px
+    const grouped = !!ctm
+    const scaleX = ctm?.sx ?? 1
+    const scaleY = ctm?.sy ?? 1
     const contents: XNode[] = []
     collectNodes(childrenOf(shape), 'w:txbxContent', contents)
     // only top-level contents of a top-level shape consume a save-path
@@ -3044,7 +3134,7 @@ function extractTextboxes(
     const custGeomNode = spPr ? findChild(spPr, 'a:custGeom') : undefined
     if (contents.length === 0) {
       if (prstOf && LINE_PRSTS.has(prstOf)) {
-        if (hasLineShapes) return lineBoxOf(shape, ctx.themeColors)
+        if (hasLineShapes) return lineBoxOf(shape, ctx.themeColors, ctm)
         if (!opts?.shapes) return null
         // anchored gallery connector: a real vertical extent, flips, or arrow
         // ends mark a drawn connector; plain near-flat lines stay on the
@@ -3058,8 +3148,8 @@ function extractTextboxes(
           const type = attrsOf(findChild(ln ?? {}, name) ?? {})['type']
           return !!type && type !== 'none'
         })
-        return (Number.isFinite(cy) && cy > 130000) || flipped || arrowed
-          ? lineBoxOf(shape, ctx.themeColors)
+        return (Number.isFinite(cy) && cy * scaleY > 130000) || flipped || arrowed
+          ? lineBoxOf(shape, ctx.themeColors, ctm)
           : null
       }
       if (hasLineShapes && !opts?.shapes) return null
@@ -3075,7 +3165,7 @@ function extractTextboxes(
         // and nothing else would paint it (the decorative-rule path only
         // takes a lone drawing paragraph)
         const filledSibling = (grouped || multiDrawing) && !!findChild(spPr ?? {}, 'a:solidFill')
-        if (!filledSibling && (!Number.isFinite(cy) || cy <= 130000)) return null
+        if (!filledSibling && (!Number.isFinite(cy) || cy * scaleY <= 130000)) return null
       }
     }
     const box: TextboxDisplay = { paras: [] }
@@ -3157,14 +3247,14 @@ function extractTextboxes(
       if (Number.isFinite(rot) && rot !== 0) box.rotDeg = Math.round(rot / 60000)
       const ext = findChild(xfrm ?? {}, 'a:ext')
       const cx = ext ? parseInt(attrsOf(ext)['cx'] ?? '', 10) : NaN
-      if (Number.isFinite(cx) && cx > 0) box.widthPx = Math.round(cx / EMU_PER_PX)
+      if (Number.isFinite(cx) && cx > 0) box.widthPx = Math.round((cx * scaleX) / EMU_PER_PX)
       // Word clips overflowing text unless the shape auto-fits its content;
       // carrying the fixed height keeps tall sparse boxes from exploding layout
       const bodyPrNode = findChild(shape, 'wps:bodyPr')
       const autoFit = bodyPrNode ? !!findChild(bodyPrNode, 'a:spAutoFit') : false
       const cy = ext ? parseInt(attrsOf(ext)['cy'] ?? '', 10) : NaN
       if (!autoFit && Number.isFinite(cy) && cy > 0) {
-        box.heightPx = Math.round(cy / EMU_PER_PX)
+        box.heightPx = Math.round((cy * scaleY) / EMU_PER_PX)
         box.minHeightPx = box.heightPx
       }
     }
@@ -3525,7 +3615,7 @@ function extractTextboxes(
       nested?: boolean,
     ): void => {
       wspCount++
-      const box = buildWpsBox(shape, groupFill, nested, ctm !== null)
+      const box = buildWpsBox(shape, groupFill, nested, ctm)
       if (!box) return
       if (ctm) {
         const xfrm = findChild(findChild(shape, 'wps:spPr') ?? {}, 'a:xfrm')
@@ -3534,11 +3624,6 @@ function extractTextboxes(
         const y = parseInt(off['y'] ?? '', 10)
         if (Number.isFinite(x)) box.offsetXEmu = Math.round(ctm.tx + x * ctm.sx)
         if (Number.isFinite(y)) box.offsetYEmu = Math.round(ctm.ty + y * ctm.sy)
-        if (ctm.sx !== 1 && box.widthPx) box.widthPx = Math.round(box.widthPx * ctm.sx)
-        if (ctm.sy !== 1) {
-          if (box.heightPx) box.heightPx = Math.round(box.heightPx * ctm.sy)
-          if (box.minHeightPx) box.minHeightPx = Math.round(box.minHeightPx * ctm.sy)
-        }
         // grouped shapes place absolutely at their mapped offset like Word
         box.floating = true
         if (inlineExtentPx > 0) box.inlineExtentPx = inlineExtentPx
@@ -4441,6 +4526,7 @@ const RESULT_FORMAT_SKIP = new Set([
   'instrField',
   'fldBeginXml',
   'fldDirty',
+  'fldLock',
   'sdtCheckboxXml',
   'commentIds',
   'ins',
@@ -4499,6 +4585,7 @@ function extractRuns(
   withImages = false,
   zoteroField?: ZoteroFieldParagraph,
   para?: ParaResolve,
+  inlinePerms = false,
 ): Run[] {
   const runs: Run[] = []
   let mathIndex = 0
@@ -4511,9 +4598,11 @@ function extractRuns(
   // span paragraphs are left untouched (their runs get no commentIds).
   const starts = new Set<string>()
   const ends = new Set<string>()
+  const permNodes: XNode[] = []
   const collectRangeIds = (nodes: XNode[]) => {
     for (const node of nodes) {
       const name = nameOf(node)
+      if (inlinePerms && (name === 'w:permStart' || name === 'w:permEnd')) permNodes.push(node)
       if (name === 'w:commentRangeStart' || name === 'w:commentRangeEnd') {
         const id = attrsOf(node)['w:id']
         if (id) (name === 'w:commentRangeStart' ? starts : ends).add(id)
@@ -4522,6 +4611,7 @@ function extractRuns(
     }
   }
   collectRangeIds(childrenOf(pNode))
+  const boundaries = paragraphPermBoundaries(pNode, permNodes)
   const complete = new Set([...starts].filter((id) => ends.has(id)))
   const activeComments = new Set<string>()
   type RevCtx = { ins?: RevisionInfo; del?: RevisionInfo }
@@ -4533,6 +4623,7 @@ function extractRuns(
   let fieldCachedRuns: Run[] = []
   let fieldBeginRun: XNode | null = null
   let fieldDirty = false
+  let fieldLock = zoteroField?.locked === true
   const eqField = (instr: string) => (/^\s*EQ\b/i.test(instr) ? eqFieldToOmml(instr) : null)
   // formatting of the field result: the first cached run, else the field code's rPr
   const resultFormat = (): Partial<Run> => {
@@ -4584,6 +4675,7 @@ function extractRuns(
           instrField: (zoteroField?.instruction ?? fieldInstr).trim(),
           zoteroFieldId: id,
           zoteroFieldPart: runPart,
+          ...(fieldLock ? { fldLock: true } : {}),
         },
         rev,
       )
@@ -4602,6 +4694,7 @@ function extractRuns(
           fieldCachedRuns = []
           fieldBeginRun = node
           fieldDirty = /^(?:true|1)$/.test(String(attrsOf(fldChar)['w:dirty'] ?? ''))
+          fieldLock = /^(?:true|1|on)$/i.test(String(attrsOf(fldChar)['w:fldLock'] ?? ''))
         }
       } else if (type === 'separate') {
         if (fieldDepth === 1) fieldSeparated = true
@@ -4621,6 +4714,7 @@ function extractRuns(
                 refField: name,
                 refInstr: fieldInstr,
                 ...(fieldDirty ? { fldDirty: true } : {}),
+                ...(fieldLock ? { fldLock: true } : {}),
               },
               rev,
             )
@@ -4675,11 +4769,15 @@ function extractRuns(
                 text: fieldCached || `«${merge[1] ?? merge[2]}»`,
                 instrField: fieldInstr.trim(),
                 ...(fieldDirty ? { fldDirty: true } : {}),
+                ...(fieldLock ? { fldLock: true } : {}),
                 ...(link ? { link } : {}),
               },
               rev,
             )
-          } else if (SIMPLE_INLINE_FIELD_RE.test(fieldInstr)) {
+          } else if (
+            SIMPLE_INLINE_FIELD_RE.test(fieldInstr) ||
+            (ctx.hfFields && HF_REFERENCE_FIELD_RE.test(fieldInstr))
+          ) {
             // an unformatted result run would drop to the paragraph default size
             pushRun(
               {
@@ -4687,6 +4785,7 @@ function extractRuns(
                 text: fieldCached || ' ',
                 instrField: fieldInstr.trim(),
                 ...(fieldDirty ? { fldDirty: true } : {}),
+                ...(fieldLock ? { fldLock: true } : {}),
                 ...(link ? { link } : {}),
               },
               rev,
@@ -4727,7 +4826,7 @@ function extractRuns(
     if (fieldDepth > 0) {
       // keep the fragment index aligned even for ruby inside a field cache
       if (findChild(node, 'w:ruby')) rubyIndex++
-      const instr = findChild(node, 'w:instrText')
+      const instr = findChild(node, 'w:instrText') ?? findChild(node, 'w:delInstrText')
       if (instr) fieldInstr += textOf(instr)
       else if (fieldSeparated && fieldDepth === 1) {
         // REF/HYPERLINK cached result is the display text; other fields' caches are dropped
@@ -4763,6 +4862,13 @@ function extractRuns(
       const id = attrsOf(noteRefNode)['w:id']
       if (id) {
         const num = ctx.noteNumbers.get(`${kind}:${id}`)
+        const custom = /^(?:1|true|on)$/.test(attrsOf(noteRefNode)['w:customMarkFollows'] ?? '')
+        const customMark = custom
+          ? childrenOf(node)
+              .filter((c) => nameOf(c) === 'w:t')
+              .map((c) => decodeNumericCharRefs(textOf(c)))
+              .join('')
+          : undefined
         // the marker's rPr rides along verbatim (rStyle FootnoteReference, the
         // fonts, the size): the run skips buildRun, so without this the
         // properties exist nowhere and any edit to the paragraph restyles the
@@ -4770,8 +4876,8 @@ function extractRuns(
         const markerRPr = findChild(node, 'w:rPr')
         pushRun(
           {
-            text: String(num ?? '*'),
-            noteRef: { kind, id },
+            text: customMark ?? String(num ?? '*'),
+            noteRef: { kind, id, ...(customMark !== undefined ? { mark: customMark } : {}) },
             ...(markerRPr ? { rawRPr: serializeXNode(markerRPr) } : {}),
           },
           rev,
@@ -4809,6 +4915,7 @@ function extractRuns(
         res,
         ctx.xmlSpacePreserve,
         ctx.vmlShapeTypes,
+        withImages ? ctx.oleMathByRid : undefined,
       )
       if (run) {
         // only a w:rtl run reads the cs slot, and it does so for all its text
@@ -4831,7 +4938,13 @@ function extractRuns(
     const xe = XE_INSTR_RE.exec(instr)
     const ref = REF_INSTR_RE.exec(instr)
     const merge = MERGEFIELD_INSTR_RE.exec(instr)
-    if (!xe && !ref && !merge && !SIMPLE_INLINE_FIELD_RE.test(instr)) {
+    if (
+      !xe &&
+      !ref &&
+      !merge &&
+      !SIMPLE_INLINE_FIELD_RE.test(instr) &&
+      !(ctx.hfFields && HF_REFERENCE_FIELD_RE.test(instr))
+    ) {
       walk(childrenOf(node), link, rev)
       return
     }
@@ -4843,6 +4956,7 @@ function extractRuns(
       ? Object.fromEntries(Object.entries(cached[0]).filter(([k]) => !RESULT_FORMAT_SKIP.has(k)))
       : {}
     const dirty = /^(?:true|1)$/.test(String(attrsOf(node)['w:dirty'] ?? ''))
+    const locked = /^(?:true|1|on)$/i.test(String(attrsOf(node)['w:fldLock'] ?? ''))
     if (xe) pushRun({ text: '', xeTerm: xe[1] ?? xe[2] }, rev)
     else if (ref) {
       const name = ref[1] ?? ref[2]
@@ -4853,6 +4967,7 @@ function extractRuns(
           refField: name,
           refInstr: ` ${instr.trim()} `,
           ...(dirty ? { fldDirty: true } : {}),
+          ...(locked ? { fldLock: true } : {}),
           ...(link ? { link } : {}),
         },
         rev,
@@ -4864,6 +4979,7 @@ function extractRuns(
           text: text || `«${merge[1] ?? merge[2]}»`,
           instrField: instr.trim(),
           ...(dirty ? { fldDirty: true } : {}),
+          ...(locked ? { fldLock: true } : {}),
           ...(link ? { link } : {}),
         },
         rev,
@@ -4875,6 +4991,7 @@ function extractRuns(
           text: text || ' ',
           instrField: instr.trim(),
           ...(dirty ? { fldDirty: true } : {}),
+          ...(locked ? { fldLock: true } : {}),
           ...(link ? { link } : {}),
         },
         rev,
@@ -4884,7 +5001,10 @@ function extractRuns(
   const walk = (nodes: XNode[], link?: Run['link'], rev?: RevCtx) => {
     for (const node of nodes) {
       const name = nameOf(node)
-      if (name === 'w:commentRangeStart' || name === 'w:commentRangeEnd') {
+      const permBoundary = boundaries?.get(node)
+      if (permBoundary) {
+        runs.push({ text: '', permBoundary })
+      } else if (name === 'w:commentRangeStart' || name === 'w:commentRangeEnd') {
         const id = attrsOf(node)['w:id']
         if (id && complete.has(id)) {
           if (name === 'w:commentRangeStart') activeComments.add(id)
@@ -4955,7 +5075,22 @@ function extractRuns(
             ? `#${anchor}`
             : ''
         const first = runs.length
-        walk(childrenOf(node), { href, rId, ...(tooltip ? { tooltip } : {}) }, rev)
+        const history = attrs['w:history']
+        const targetFrame = attrs['w:tgtFrame']
+        const docLocation = attrs['w:docLocation']
+        walk(
+          childrenOf(node),
+          {
+            href,
+            rId,
+            ...(rId && anchor !== undefined ? { anchor } : {}),
+            ...(rId && history !== undefined ? { history } : {}),
+            ...(targetFrame !== undefined ? { targetFrame } : {}),
+            ...(docLocation !== undefined ? { docLocation } : {}),
+            ...(tooltip ? { tooltip } : {}),
+          },
+          rev,
+        )
         // Word paints a bookmark link only through its character style: an
         // unstyled run (TOC entries under \h) keeps the paragraph's ink
         if (!rId && anchor) {
@@ -4974,6 +5109,7 @@ function extractRuns(
         pushRun({ ...(base ?? {}), text: control.glyph, sdtCheckboxXml: control.sdtPrXml }, rev)
       } else if (
         name === 'w:smartTag' ||
+        name === 'w:customXml' ||
         name === 'w:sdt' ||
         name === 'w:sdtContent' ||
         name === 'w:dir' ||
@@ -5031,6 +5167,7 @@ function buildRun(
   res: RunResolve,
   partPreserve?: boolean,
   vmlShapeTypes?: ReadonlyMap<string, Record<string, string>>,
+  oleMathByRid?: ReadonlyMap<string, string>,
 ): Run | null {
   let text = ''
   let sym: (Run['sym'] & { glyph: string }) | null | undefined
@@ -5058,16 +5195,20 @@ function buildRun(
     }
   }
   let image: Run['image']
+  let oleMath: { omml: string; oleXml: string; oleProgId: string } | undefined
   if (mediaByRid) {
     // Word wraps modern drawings in mc:AlternateContent (Choice + VML twin)
     const choice = findChild(findChild(rNode, 'mc:AlternateContent') ?? {}, 'mc:Choice')
     const drawing = findChild(rNode, 'w:drawing') ?? (choice && findChild(choice, 'w:drawing'))
     if (drawing) {
       const drawingXml = serializeXNode(drawing)
-      const rId = /<a:blip[^>]*r:(?:embed|link)\s*=\s*["']([^"']+)["']/.exec(drawingXml)?.[1]
+      const linkRId = /<a:blip[^>]*r:link\s*=\s*["']([^"']+)["']/.exec(drawingXml)?.[1]
+      const rId = /<a:blip[^>]*r:embed\s*=\s*["']([^"']+)["']/.exec(drawingXml)?.[1] ?? linkRId
       const dataUrl = rId ? mediaByRid.get(rId) : undefined
       if (dataUrl) {
         image = { dataUrl, xml: drawingXml }
+        const linkTarget = linkRId ? mediaByRid.get(linkRId) : undefined
+        if (linkTarget && !linkTarget.startsWith('data:')) image.linkTarget = linkTarget
         const layers = groupPictureLayers(drawing, mediaByRid)
         if (layers) image.layers = layers
         const extentTag = /<wp:extent[^>]*\/?>/.exec(drawingXml)?.[0] ?? ''
@@ -5099,6 +5240,17 @@ function buildRun(
       ].filter((n): n is XNode => n !== undefined)
       for (const pict of picts) {
         const pictXml = serializeXNode(pict)
+        // MathType / Equation Editor OLE embed whose MTEF stream decoded to OMML:
+        // render as native vector math while carrying the original <w:object> for
+        // byte-preserving round-trip on save.
+        if (nameOf(pict) === 'w:object' && oleMathByRid && text === '') {
+          const oleTarget = oleMathTargetOf(pictXml)
+          const omml = oleTarget ? oleMathByRid.get(oleTarget.rId) : undefined
+          if (omml) {
+            oleMath = { omml, oleXml: pictXml, oleProgId: oleTarget!.progId }
+            break
+          }
+        }
         const rId = /<v:imagedata[^>]*r:id="([^"]+)"/.exec(pictXml)?.[1]
         const dataUrl = rId ? mediaByRid.get(rId) : undefined
         if (dataUrl) {
@@ -5139,21 +5291,30 @@ function buildRun(
       }
     }
   }
-  if (text === '' && !image) return null
+  if (text === '' && !image && !oleMath) return null
 
   const rPr = findChild(rNode, 'w:rPr')
-  const run: Run = { text }
+  const run: Run = { text: oleMath ? mathTokens(oleMath.omml).join('') : text }
   // only a run that is nothing but one w:sym stays a symbol run
   if (sym && text === sym.glyph) run.sym = { font: sym.font, char: sym.char }
   if (image) run.image = image
   if (link) run.link = link
   if (rPr) run.rawRPr = serializeXNode(rPr)
+  if (oleMath) {
+    run.math = {
+      omml: oleMath.omml,
+      oleXml: oleMath.oleXml,
+      oleProgId: oleMath.oleProgId,
+      ...(run.rawRPr ? { oleRawRPr: run.rawRPr } : {}),
+    }
+  }
   // the chain-resolved view: rtl selection, inherited hidden text and borders
   // come from here, the direct fields below are what saves
   const eff = effectiveRunOf(res, rPr, run.rawRPr)
   run.effective = eff
   if (eff.cs) run.cs = true
   if (eff.vanish) run.vanish = true
+  if (eff.snapToGrid === false) run.offGrid = true
   if (eff.bdr) run.bdr = eff.bdr
   const cs = eff.cs
   if (rPr) {
@@ -5163,6 +5324,8 @@ function buildRun(
     // w:specVanish (style separator) keeps the run visible
     const vanishOwn = onOffOf(rPr, 'w:specVanish') === true ? undefined : onOffOf(rPr, 'w:vanish')
     if (vanishOwn !== undefined) run.vanishOwn = vanishOwn
+    const snapOwn = onOffOf(rPr, 'w:snapToGrid')
+    if (snapOwn !== undefined) run.snapToGridOwn = snapOwn
     const eaLang =
       attrsOf(findChild(rPr, 'w:lang') ?? {})['w:eastAsia'] ??
       (rStyle ? styles.get(rStyle)?.display?.eastAsiaLang : undefined)
@@ -5223,6 +5386,14 @@ function buildRun(
     if (position) run.positionHalfPoints = position
     const em = attrsOf(findChild(rPr, 'w:em') ?? {})['w:val']
     if (em && em !== 'none') run.em = em as NonNullable<Run['em']>
+    const u = attrsOf(findChild(rPr, 'w:u') ?? {})
+    if (u['w:val'] && u['w:val'] !== 'none') {
+      if (u['w:val'] !== 'single') run.underlineStyle = u['w:val']
+      if (u['w:color'] && u['w:color'] !== 'auto') run.underlineColor = stripHash(u['w:color'])
+    }
+    const otf = w14OpenTypeOf(rPr)
+    if (otf) run.otf = otf
+
     const rPrChange = findChild(rPr, 'w:rPrChange')
     if (rPrChange) {
       const a = attrsOf(rPrChange)
@@ -5304,6 +5475,33 @@ function buildRun(
     }
   }
   return run
+}
+
+/** the run's own w14 OpenType elements; a key is present only when its element is */
+function w14OpenTypeOf(rPr: XNode): RunOpenType | undefined {
+  const val = (tag: string) => {
+    const node = findChild(rPr, tag)
+    return node ? (attrsOf(node)['w14:val'] ?? '') : undefined
+  }
+  const off = (v: string) => v === '0' || v === 'false' || v === 'off'
+  const out: RunOpenType = {}
+  const ligatures = val('w14:ligatures')
+  if (ligatures) out.ligatures = ligatures
+  const numForm = val('w14:numForm')
+  if (numForm === 'default' || numForm === 'lining' || numForm === 'oldStyle') out.numForm = numForm
+  const numSpacing = val('w14:numSpacing')
+  if (numSpacing === 'default' || numSpacing === 'proportional' || numSpacing === 'tabular')
+    out.numSpacing = numSpacing
+  const sets = findChild(rPr, 'w14:stylisticSets')
+  if (sets) {
+    out.stylisticSets = childrenOf(sets)
+      .filter((n) => nameOf(n) === 'w14:styleSet' && !off(attrsOf(n)['w14:val'] ?? ''))
+      .map((n) => parseInt(attrsOf(n)['w14:id'] ?? '', 10))
+      .filter((id) => id >= 1 && id <= 20)
+  }
+  const alts = val('w14:cntxtAlts')
+  if (alts !== undefined) out.cntxtAlts = !off(alts)
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 /** shadow mode: extractRun's former direct rPr reader for the keys the resolver now owns */
@@ -5539,12 +5737,17 @@ function extractTableModel(
     const h = findChild(findChild(tc, 'w:tcPr') ?? {}, 'w:hMerge')
     return !!h && attrsOf(h)['w:val'] !== 'restart'
   }
+  // permission-range flags are resolved per w:tc in this same order (perm-ranges.ts)
+  const permFlags =
+    depth === 1 && docOffset !== undefined ? ctx.permRanges?.tables.get(docOffset) : undefined
+  let tcOrdinal = 0
   for (const [i, tr] of trs.entries()) {
     const cells: TableCell[] = []
     const tcws: Array<number | undefined> = []
     const tcs = trCells[i]
     let col = 0
     for (const [j, tc] of tcs.entries()) {
+      const permEditable = permFlags?.[tcOrdinal++] === true
       const span = spanOf(tc)
       // the conditions see the visual span: legacy w:hMerge continue cells fold into
       // this one below, so a restart reaching the last column still gets lastCol
@@ -5552,17 +5755,27 @@ function extractTableModel(
       for (let k = j + 1; k < tcs.length && hMergeContinues(tcs[k]); k++) visSpan += spanOf(tcs[k])
       const conds = cellConds(look, rows.length, rowCount, col, visSpan, totalCols)
       col += span
-      const cell = extractCell(tc, ctx, depth, docOffset, tableStyleId, conds)
+      const cell = extractCell(
+        tc,
+        ctx,
+        depth,
+        docOffset,
+        tableStyleId,
+        conds,
+        !!ctx.permRanges && depth === 1 && !permEditable,
+      )
       const tcw = cellTcwTwips(tc)
       const prev = cells[cells.length - 1]
       // Legacy horizontal merge: continue cells fold into the cell to their left (same effect
       // as gridSpan)
       if (cell.hMerge === 'continue' && prev) {
+        if (!permEditable) delete prev.permEditable
         prev.colSpan = (prev.colSpan ?? 1) + (cell.colSpan ?? 1)
         const prevW = tcws[tcws.length - 1]
         tcws[tcws.length - 1] = prevW !== undefined && tcw !== undefined ? prevW + tcw : undefined
         continue
       }
+      if (permEditable) cell.permEditable = true
       cells.push(cell)
       tcws.push(tcw)
     }
@@ -5911,6 +6124,39 @@ export function hfMovablePictureFrag(frag: string): boolean {
   )
 }
 
+/** a HF_DRAWING_RE match that is one picture and nothing else: the link of its blip is the picture's */
+export function hfSinglePictureFrag(frag: string): boolean {
+  return (
+    (frag.match(/<a:blip[\s>]/g) ?? []).length === 1 &&
+    (frag.match(/<pic:pic[\s>]/g) ?? []).length === 1 &&
+    !/<(?:wps:|wpg:|w:txbxContent[\s>])/.test(frag)
+  )
+}
+
+const drawingDocPr = (frag: string): string | undefined =>
+  /<wp:docPr\s[^>]*\bid="([^"]+)"/.exec(frag)?.[1]
+
+/** the pictures of a header/footer part that are linked to files, by the ordinal of their drawing */
+function hfLinkedPictures(
+  partXml: string,
+  rels: ReadonlyMap<string, { target: string; targetMode?: string }>,
+): HfLinkedPicture[] {
+  if (!/\br:link\s*=/.test(partXml)) return []
+  const frags = partXml.match(HF_DRAWING_RE) ?? []
+  const ids = frags.map(drawingDocPr)
+  const counts = new Map<string, number>()
+  for (const id of ids) if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1)
+  const out: HfLinkedPicture[] = []
+  frags.forEach((frag, drawing) => {
+    const target = hfSinglePictureFrag(frag) ? pictureLinkTarget(frag, rels) : null
+    if (target === null) return
+    const docPr = ids[drawing]
+    const unique = docPr !== undefined && counts.get(docPr) === 1
+    out.push({ drawing, target, ...(unique ? { docPr } : {}) })
+  })
+  return out
+}
+
 /** wp:docPr ids of the anchored drawings in a layout-table row / on a cell-run image (binds HfImage.anchorPara) */
 const hfRowAnchorIds = new WeakMap<HfParagraph, string[]>()
 const hfImageAnchorId = new WeakMap<HfImage, string>()
@@ -5962,6 +6208,7 @@ function extractCell(
   docOffset?: number,
   tableStyleId?: string,
   conds: TableCond[] = [],
+  inlinePerms = false,
 ): TableCell {
   const cell: TableCell = { paras: [] }
   const richParas: NonNullable<TableCell['richParas']> = []
@@ -6095,7 +6342,16 @@ function extractCell(
     const mathFragments = hasDeepChild(p, MATH_HOSTS)
       ? ommlFragmentsOf(mathSourceXmlOf(serializeXNode(p)))
       : []
-    const runs = extractRuns(p, ctx, mathFragments, [], true, undefined, { eff: eff0, rctx })
+    const runs = extractRuns(
+      p,
+      ctx,
+      mathFragments,
+      [],
+      true,
+      undefined,
+      { eff: eff0, rctx },
+      inlinePerms,
+    )
     const eff = eff0.indent.chars
       ? resolveParagraphProps(pPr, rctx, {
           charUnits: charUnitsOf(ctx, runs, p, pPr, cellStyleId, docOffset),
@@ -6114,9 +6370,19 @@ function extractCell(
       : undefined
     const emptyFont = markSized ? emptyParaMarkFont(p, pPr, ctx.themeFonts, spaceOnly) : undefined
     const markSz = cellRef ? markSizeOf(eff, pPr) : undefined
+    // bookmark anchors opening in the cell paragraph (REF/TOC targets): carried
+    // on the model like the body paragraphs' names so a cell rebuild re-emits
+    // them instead of silently dropping the anchor its REF fields point at
+    const cellBookmarkNames = hasDeepChild(p, new Set(['w:bookmarkStart']))
+      ? bookmarkNamesOf(serializeXNode(p))
+      : { bookmarks: undefined, hiddenBookmarks: undefined }
     richParas.push({
       ...format,
       ...(cellStyleId ? { styleId: cellStyleId } : {}),
+      ...(cellBookmarkNames.bookmarks ? { bookmarks: cellBookmarkNames.bookmarks } : {}),
+      ...(cellBookmarkNames.hiddenBookmarks
+        ? { hiddenBookmarks: cellBookmarkNames.hiddenBookmarks }
+        : {}),
       ...(emptySz ? { emptyRunSizeHalfPoints: emptySz } : {}),
       ...(emptyFont ? { emptyRunFontFamily: emptyFont } : {}),
       ...(markSz ? { markSizeHalfPoints: markSz } : {}),
@@ -6305,6 +6571,15 @@ async function hfImages(
       if (image.posXPx != null && image.posHRel === 'margin' && onCellRun(m.index!)) {
         image.posXPx += hfCellColumnLeftPx(partXml, m.index!)
       }
+      // With layoutInCell, page/margin offsets are relative to the header cell's corner.
+      if (onCellRun(m.index!) && !/\blayoutInCell="(?:0|false)"/.test(anchorTag)) {
+        if (image.posXPx != null && image.posHRel === 'page') {
+          image.posHRel = 'margin'
+          image.posXPx += hfCellColumnLeftPx(partXml, m.index!)
+        }
+        if (image.posYPx != null && (image.posVRel === 'page' || image.posVRel === 'margin'))
+          image.posVRel = 'paragraph'
+      }
       if (image.posVRel === 'paragraph' && image.posYPx != null && onCellRun(m.index!)) {
         const id = /<wp:docPr\s[^>]*\bid="([^"]+)"/.exec(frag)?.[1]
         if (id) hfImageAnchorId.set(image, id)
@@ -6313,6 +6588,8 @@ async function hfImages(
       const align = paraAlignAt(m.index!)
       if (align) image.align = align
     }
+    if (hfSinglePictureFrag(frag) && pictureLinkTarget(frag, rels) !== null)
+      image.linkDrawing = drawingOrdinal
     recordProduced(m.index!)
     out.push(image)
   }
@@ -6695,7 +6972,8 @@ async function hfTableMedia(
   for (const [start, end] of ranges) {
     const slice = partXml.slice(start, end)
     const refs = [
-      ...slice.matchAll(/<a:blip[^>]*r:(?:embed|link)\s*=\s*["']([^"']+)["']/g),
+      ...slice.matchAll(/<a:blip[^>]*r:embed\s*=\s*["']([^"']+)["']/g),
+      ...slice.matchAll(/<a:blip[^>]*r:link\s*=\s*["']([^"']+)["']/g),
       ...slice.matchAll(/<v:imagedata[^>]*r:id\s*=\s*["']([^"']+)["']/g),
     ]
     for (const m of refs) {
@@ -6958,6 +7236,18 @@ function renderFieldRegion(
  */
 function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: boolean }): string {
   const span = xml.slice(field.start, field.end)
+  // Retain the field's identity, switches and locks. Unsupported/nested fields
+  // make their paragraph display-only in hfParagraphs and keep its source bytes.
+  if (!/^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(field.instr) && hfFieldsEditable(span))
+    return span.replace(/<(\/?)w:fldChar\b/g, '<$1uw-kept-field-char')
+  const opaque = hfFieldsEditable(span) ? '' : '<uw-hf-opaque/>'
+  if (
+    /^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(field.instr) &&
+    field.children.length === 0 &&
+    field.separateEnd >= 0 &&
+    /\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(/^<w:fldChar\b[^>]*>/.exec(span)?.[0] ?? '')
+  )
+    return span.replace(/<(\/?)w:fldChar\b/g, '<$1uw-kept-field-char')
   const cached = field.separateEnd < 0 ? '' : xml.slice(field.separateEnd, field.end)
   // Word formats the number with the result run's rPr; the separate run's
   // rPr (first in the span) is only the field-code formatting
@@ -6970,7 +7260,7 @@ function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: bool
   // the span starts inside the begin run and ends inside the end run, so
   // the replacement closes/reopens the enclosing w:r to stay balanced
   // (the leftover edge runs end up empty and are dropped later)
-  const emit = (inner: string) => `</w:r>${inner}<w:r>`
+  const emit = (inner: string) => `</w:r>${opaque}${inner}<w:r>`
   // classify by the leading keyword: a nested child field's PAGE inside a
   // DOCPROPERTY instruction must not make the parent a PAGE field
   // (genoffice#2458 — the span is matched by nesting depth, so the parent's
@@ -6995,7 +7285,9 @@ function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: bool
     .replace(/<w:instrText[^>]*>[\s\S]*?<\/w:instrText>/g, '')
     .replace(/<w:fldChar[^>]*?(?:\/>|>[\s\S]*?<\/w:fldChar>)/g, '')
   const result = renderFieldRegion(xml, field.separateEnd, field.end, field.children, page)
-  return instruction + result.replace(/<w:fldChar[^>]*?(?:\/>|>[\s\S]*?<\/w:fldChar>)/g, '')
+  return (
+    opaque + instruction + result.replace(/<w:fldChar[^>]*?(?:\/>|>[\s\S]*?<\/w:fldChar>)/g, '')
+  )
 }
 
 /** header/footer part XML -> display content (PAGE fields shown as PAGE_MARK) */
@@ -7018,8 +7310,9 @@ function hfContentFromXml(
   // Rewrite each field span (begin..end) for display. PAGE and NUMPAGES become
   // private-use markers (the renderer substitutes real numbers; a literal '#'
   // in the part text must never be mistaken for the field), dropping their
-  // stale cached results; other fields (DATE, STYLEREF, ...) keep their cached
-  // result runs (Word refreshes them on open). fldChar attribute matching is
+  // stale cached results; supported flat fields keep their instruction and
+  // cached runs for explicit refresh. Opaque fields keep their display result
+  // and original source bytes. fldChar attribute matching is
   // tolerant (Pages writes w:fldLock="0" etc.; LibreOffice writes the begin
   // marker as an empty element pair, not self-closing).
   // hasPageNumber is set by the same match that emits PAGE_MARK, so the two
@@ -7051,6 +7344,8 @@ function hfContentFromXml(
   cleaned = cleaned.replace(
     /<w:fldSimple[^>]*w:instr\s*=\s*["']([^"']*)["'][^>]*(?:\/>|>([\s\S]*?)<\/w:fldSimple>)/g,
     (whole, instr: string, inner: string | undefined) => {
+      if (/\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(whole.slice(0, whole.indexOf('>') + 1)))
+        return whole
       const rPr = inner ? (/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(inner)?.[0] ?? '') : ''
       if (/^\s*SECTIONPAGES\b/.test(instr))
         return `<w:r>${rPr}<w:t>${SECTION_PAGES_MARK}</w:t></w:r>`
@@ -7059,7 +7354,7 @@ function hfContentFromXml(
         hasPageNumber = true
         return `<w:r>${rPr}<w:t>${PAGE_MARK}</w:t></w:r>`
       }
-      return inner ?? whole
+      return hfFieldsEditable(whole) ? whole : `<uw-hf-opaque/>${inner ?? whole}`
     },
   )
   // legacy <w:pgNum/> run element (pre-field page number) renders as a PAGE field
@@ -7072,9 +7367,10 @@ function hfContentFromXml(
     hasPageNumber,
     watermark: kind === 'header' ? readWatermarkText(xml) : null,
     watermarkPicture: kind === 'header' ? readPictureWatermark(xml) : null,
-    // strip leftover field chars so the page marker parses as plain text
+    // Restored flat fields retain their instructions. Malformed/unclosed
+    // fields remain visible to the conservative story editability check.
     paras: hfParagraphs(
-      cleaned.replace(/<w:fldChar[^>]*?(?:\/>|>\s*<\/w:fldChar>)/g, ''),
+      cleaned.replaceAll('uw-kept-field-char', 'w:fldChar'),
       theme,
       styles,
       tableMedia,
@@ -7162,7 +7458,8 @@ async function parseAllHfParts(
     if (!path) continue
     const file = zip.file(path)
     if (!file) continue
-    const xml = stripHfDeletions(await file.async('string'))
+    const raw = await file.async('string')
+    const xml = stripHfDeletions(raw)
     const content = hfContentFromXml(
       xml,
       kind,
@@ -7174,8 +7471,14 @@ async function parseAllHfParts(
       resolver,
     )
     const images = bindHfImageAnchors(await hfImages(zip, path, xml, content.paras), content.paras)
+    // a drawing dropped with a tracked deletion would shift the ordinals the save counts
+    const linked =
+      xml === raw && /\br:link\s*=/.test(xml)
+        ? hfLinkedPictures(xml, await parseRels(zip, path.replace(/([^/]+)$/, '_rels/$1.rels')))
+        : []
     out[rId] = {
       text: content.text,
+      ...(linked.length ? { linkedPictures: linked } : {}),
       hasPageNumber: content.hasPageNumber,
       paras: content.paras,
       ...(images.length > 0 ? { images } : {}),
@@ -7298,6 +7601,7 @@ function hfParagraphs(
   // header parts have their own rels; hyperlink targets are not resolved here
   const ctx = {
     rels: new Map(),
+    hfFields: true,
     noteNumbers: new Map(),
     themeColors: theme,
     themeFonts,
@@ -7319,8 +7623,35 @@ function hfParagraphs(
   }
   let tblIndex = 0
   // paragraphs may sit inside (nested) w:sdt content controls (OpenXML SDK footers)
+  const controlled = new Set<XNode>()
+  const contentLocked = new Set<XNode>()
+  const collectControlled = (node: XNode, inside = false, locked = false): void => {
+    const controlledHere = inside || nameOf(node) === 'w:sdt'
+    const lock =
+      nameOf(node) === 'w:sdt'
+        ? attrsOf(findChild(findChild(node, 'w:sdtPr') ?? {}, 'w:lock') ?? {})['w:val']
+        : undefined
+    const lockedHere = locked || lock === 'contentLocked' || lock === 'sdtContentLocked'
+    if (controlledHere) controlled.add(node)
+    if (lockedHere) contentLocked.add(node)
+    for (const child of childrenOf(node)) collectControlled(child, controlledHere, lockedHere)
+  }
+  collectControlled(root)
   for (const node of childrenThroughSdt(root, ['w:tbl', 'w:p'])) {
     const name = nameOf(node)
+    // The story editor does not model SDT wrappers. Keep their content out of
+    // its editable projection rather than losing locks or duplicating content
+    // alongside the verbatim wrapper on save (also covers inline/nested SDTs).
+    // Table-cell edits already patch within an unlocked enclosing SDT without
+    // removing its wrapper. Paragraph SDTs have no such round-trip model.
+    const preserveXml =
+      (name === 'w:tbl' ? contentLocked.has(node) : controlled.has(node)) ||
+      hasDeepChild(node, new Set(['w:sdt', 'uw-hf-opaque'])) ||
+      !hfFieldsEditable(serializeXNode(node))
+    const preserve = (para: HfParagraph): HfParagraph => {
+      if (preserveXml) para.preserveXml = true
+      return para
+    }
     if (name === 'w:tbl') {
       // layout tables (logo | title | date rows): one display paragraph per row
       const rows = hfTableRowParagraphs(
@@ -7330,8 +7661,8 @@ function hfParagraphs(
         tblIndex++,
       )
       const float = hfTableFloatOf(findChild(node, 'w:tblPr'))
-      if (float && (float.vertAnchor ?? 'text') === 'text') deferred.push(...rows)
-      else out.push(...rows)
+      if (float && (float.vertAnchor ?? 'text') === 'text') deferred.push(...rows.map(preserve))
+      else out.push(...rows.map(preserve))
       continue
     }
     if (name !== 'w:p') continue
@@ -7379,9 +7710,9 @@ function hfParagraphs(
         !hasDeepChildOutside(pNode, WP_INLINE, TXBX_CONTENT)
       ) {
         for (const p of boxed) p.box!.anchorPara = out.length
-        out.push({ ...hfStyledParaFormat(pNode, ctx), runs: [], lineOnly: true })
+        out.push(preserve({ ...hfStyledParaFormat(pNode, ctx), runs: [], lineOnly: true }))
       }
-      out.push(...boxed)
+      out.push(...boxed.map(preserve))
       flushDeferred()
       continue
     }
@@ -7435,14 +7766,16 @@ function hfParagraphs(
     const emptyFont = blank ? hfEmptyMarkFont(pPr, ctx) : undefined
     out.push({
       ...hfStyledParaFormat(pNode, ctx),
+      ...(preserveXml ? { preserveXml: true as const } : {}),
       ...(mergedStops ? { tabStops: mergedStops } : {}),
       ...(sawPtab ? { ptabAligns } : {}),
       ...(frameXAlign ? { frameXAlign } : {}),
       ...(emptySz ? { emptyRunSizeHalfPoints: emptySz } : {}),
       ...(emptyFont ? { emptyRunFont: emptyFont } : {}),
+      ...(styleId && styles?.has(styleId) ? { styleId } : {}),
       runs,
     })
-    out.push(...anchoredBoxes)
+    out.push(...anchoredBoxes.map(preserve))
     flushDeferred()
   }
   flushDeferred()
@@ -7690,7 +8023,8 @@ function hfCellContent(
   let fill = shd && shd !== 'auto' ? stripHash(shd) : undefined
   let sawNested = false
   const rctx = cellResolverOf(ctx, tableStyleId, [])
-  for (const node of childrenThroughSdt(tc, ['w:p', 'w:tbl'])) {
+  const nodes = childrenThroughSdt(tc, ['w:p', 'w:tbl'])
+  for (const node of nodes) {
     if (nameOf(node) === 'w:tbl') {
       sawNested = true
       const nestedStyle = attrsOf(findChild(findChild(node, 'w:tblPr') ?? {}, 'w:tblStyle') ?? {})[
@@ -7723,6 +8057,9 @@ function hfCellContent(
     const pPr = findChild(node, 'w:pPr')
     const eff = resolveParagraphProps(pPr, rctx)
     const sp = effectiveSpacingTwips(eff, rctx.compat)
+    // Word drops HTML auto spacing at the top/bottom edge, not literal spacing.
+    if (node === nodes[0] && eff.spacing.beforeAuto) sp.before = 0
+    if (node === nodes[nodes.length - 1] && eff.spacing.afterAuto) sp.after = 0
     // the paragraph / table style's run size: runs without their own w:sz
     // inherit it, docDefaults stay with the strip base size
     const styleSize =
@@ -8587,7 +8924,10 @@ async function readMediaPartDataUrl(zip: JSZip, partPath: string): Promise<strin
   if (!file) return null
   const mime = await imagePartMime(zip, partPath)
   if (!mime) return null
-  if (isMetafileMime(mime)) return metafileToDataUrl(await file.async('arraybuffer'), mime)
+  if (isMetafileMime(mime))
+    return metafileToDataUrl(await file.async('arraybuffer'), mime, {
+      maxSidePx: MAX_METAFILE_RASTER_PX,
+    })
   if (isTiffMime(mime)) return tiffToDataUrlAsync(await file.async('arraybuffer'))
   return mediaPartSrc(zip, file, partPath, mime)
 }
@@ -8701,6 +9041,74 @@ async function tableBlipMedia(
     if (dataUrl) out.set(rId, dataUrl)
   }
   return out
+}
+
+function oleMathTargetOf(frag: string): { rId: string; progId: string } | null {
+  const tag = /<o:OLEObject\b[^>]*>/.exec(frag)?.[0]
+  if (!tag) return null
+  const progId = /\bProgID\s*=\s*["']([^"']+)["']/.exec(tag)?.[1]
+  const rId = /\br:id\s*=\s*["']([^"']+)["']/.exec(tag)?.[1]
+  if (!rId || !isMathTypeProgId(progId)) return null
+  return { rId, progId: progId! }
+}
+
+async function decodeOleMathPart(
+  zip: JSZip,
+  rels: Map<string, RelInfo>,
+  rId: string,
+  sourcePath: string,
+): Promise<string | null> {
+  const rel = rels.get(rId)
+  if (!rel || rel.targetMode === 'External') return null
+  const path = resolveRelationshipTargetPath(sourcePath, rel.target)
+  const file = path ? zip.file(path) : null
+  if (!file) return null
+  const bytes = await file.async('uint8array')
+  return oleBytesToOmml(bytes)
+}
+
+/** pre-decode MathType OLE embeds inside tables (mirrors tableBlipMedia) */
+async function tableOleMath(
+  elements: BodyElement[],
+  documentXml: string,
+  zip: JSZip,
+  rels: Map<string, RelInfo>,
+  sourcePath: string,
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const rIds = new Set<string>()
+  for (const el of elements) {
+    if (el.name !== 'w:tbl' && el.name !== 'w:sdt') continue
+    let slice = documentXml.slice(el.start, el.end)
+    if (el.name === 'w:sdt') {
+      const from = slice.indexOf('<w:tbl')
+      if (from === -1) continue
+      slice = slice.slice(from, slice.lastIndexOf('</w:tbl>') + '</w:tbl>'.length)
+    }
+    if (!slice.includes('<o:OLEObject')) continue
+    for (const m of slice.matchAll(/<o:OLEObject\b[^>]*>/g)) {
+      const target = oleMathTargetOf(m[0])
+      if (target) rIds.add(target.rId)
+    }
+  }
+  for (const rId of rIds) {
+    const omml = await decodeOleMathPart(zip, rels, rId, sourcePath)
+    if (omml) out.set(rId, omml)
+  }
+  return out
+}
+
+/** resolve a paragraph's MathType OLE rIds into ctx.oleMathByRid so extractRuns (sync) can build math runs */
+async function resolveOleMath(xml: string, ctx: BuildContext): Promise<void> {
+  if (!xml.includes('<o:OLEObject')) return
+  const map = (ctx.oleMathByRid ??= new Map())
+  const sourcePath = ctx.sourcePath ?? 'word/document.xml'
+  for (const m of xml.matchAll(/<o:OLEObject\b[^>]*>/g)) {
+    const target = oleMathTargetOf(m[0])
+    if (!target || map.has(target.rId)) continue
+    const omml = await decodeOleMathPart(ctx.zip, ctx.rels, target.rId, sourcePath)
+    if (omml) map.set(target.rId, omml)
+  }
 }
 
 /** drawing kinds that need a display path of their own rather than a run image */
@@ -9030,7 +9438,10 @@ async function extractDiagramDrawing(
     if (!f) return null
     const mime = await imagePartMime(ctx.zip, path)
     if (!mime) return null
-    if (isMetafileMime(mime)) return metafileToDataUrl(await f.async('arraybuffer'), mime)
+    if (isMetafileMime(mime))
+      return metafileToDataUrl(await f.async('arraybuffer'), mime, {
+        maxSidePx: MAX_METAFILE_RASTER_PX,
+      })
     return mediaPartSrc(ctx.zip, f, path, mime)
   }
   const sps: XNode[] = []
@@ -9133,21 +9544,79 @@ async function extractDiagramDrawing(
 async function oleDisplay(
   xml: string,
   ctx: BuildContext,
+  fullParaXml = xml,
 ): Promise<
-  Pick<Block, 'imageDataUrl' | 'oleProgId' | 'imageWidthPx' | 'imageHeightPx' | 'imageAlign'>
+  Pick<
+    Block,
+    | 'imageDataUrl'
+    | 'oleProgId'
+    | 'imageWidthPx'
+    | 'imageHeightPx'
+    | 'imageAlign'
+    | 'formulaDisplay'
+    | 'styleId'
+  >
 > {
   const out: Pick<
     Block,
-    'imageDataUrl' | 'oleProgId' | 'imageWidthPx' | 'imageHeightPx' | 'imageAlign'
+    | 'imageDataUrl'
+    | 'oleProgId'
+    | 'imageWidthPx'
+    | 'imageHeightPx'
+    | 'imageAlign'
+    | 'formulaDisplay'
+    | 'styleId'
   > = {}
   const progId = /<o:OLEObject[^>]*ProgID="([^"]+)"/.exec(xml)?.[1]
   if (progId) out.oleProgId = progId
+  // MathType / Equation Editor OLE embed: decode MTEF binary to OMML -> MathML
+  // so it renders as crisp vector math while keeping the original <w:object>
+  // untouched on save. Falls through cleanly to the preview picture on null.
+  const oleTarget = oleMathTargetOf(xml)
+  if (oleTarget) {
+    const omml = await decodeOleMathPart(
+      ctx.zip,
+      ctx.rels,
+      oleTarget.rId,
+      ctx.sourcePath ?? 'word/document.xml',
+    )
+    if (omml) {
+      const tokens = mathTokens(omml)
+      const mathml = ommlToMathML(omml)
+      if (mathml) {
+        const latex = ommlToLatex(omml)
+        const pPr = /<w:pPr>[\s\S]*?<\/w:pPr>/.exec(fullParaXml)?.[0] ?? ''
+        const styleId = tagAttr(pPr, 'w:pStyle', 'w:val')
+        const eff = resolveParagraphPropsXml(fullParaXml, resolverOf(ctx))
+        const sz = parseInt(tagAttr(xml, 'w:sz', 'w:val') ?? '', 10)
+        const sizeHalfPoints = Number.isFinite(sz) ? Math.max(1, sz) : mathSizeHalfPoints(omml, eff)
+        const align =
+          eff.align === 'center' || eff.align === 'right' || eff.align === 'left'
+            ? eff.align
+            : 'left'
+        if (styleId) out.styleId = styleId
+        out.formulaDisplay = {
+          tokens,
+          mathml,
+          omml,
+          ...(latex ? { latex } : {}),
+          ...(sizeHalfPoints ? { sizeHalfPoints } : {}),
+          align,
+          oleMathType: true,
+          ...directParaGeometry(eff),
+          ...additiveSpacingOf(resolverOf(ctx)),
+        }
+      }
+    }
+  }
   const path = relPartPath(ctx, /<v:imagedata[^>]*r:id="([^"]+)"/.exec(xml)?.[1])
   const file = path ? ctx.zip.file(path) : null
   if (file && path) {
     const mime = await imagePartMime(ctx.zip, path)
     if (isMetafileMime(mime)) {
-      const converted = await metafileToDataUrl(await file.async('arraybuffer'), mime)
+      const converted = await metafileToDataUrl(await file.async('arraybuffer'), mime, {
+        maxSidePx: MAX_METAFILE_RASTER_PX,
+      })
       if (converted) out.imageDataUrl = converted
     } else if (mime) {
       out.imageDataUrl = await mediaPartSrc(ctx.zip, file, path, mime)

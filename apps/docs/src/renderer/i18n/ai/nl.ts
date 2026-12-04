@@ -159,6 +159,7 @@ export const nl = {
     '{blocks} blokken kwamen aan voordat het schrijven stopte. Dit deel behouden of weggooien?',
   aiPartialAdopt: 'Behouden',
   aiPartialDiscard: 'Weggooien',
+  aiSumProtectedBlocked: 'Niet toegepast: het document is buiten de bewerkbare gebieden beveiligd',
   aiSumInsertedBlocks: '{count} blok(ken) ingevoegd',
   aiSumCreateDocument: 'Nieuw document maken',
   aiSumCreatedDocument: '{name} aangemaakt',
@@ -225,6 +226,9 @@ export const nl = {
   aiMindMapReset: 'Weergave opnieuw instellen',
   aiMindMapExpand: 'Tak uitklappen',
   aiMindMapCollapse: 'Tak inklappen',
+  aiMindMapToggleLayout: 'Lay-out wisselen',
+  aiMindMapLayoutTopDown: 'Overschakelen naar de lay-out van boven naar beneden',
+  aiMindMapLayoutLeftRight: 'Overschakelen naar de lay-out van links naar rechts',
   aiMindMapExportSvg: 'SVG exporteren',
   aiMindMapInsert: 'In document invoegen',
 } satisfies Record<keyof typeof zh, string>

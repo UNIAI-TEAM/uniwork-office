@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import JSZip from 'jszip'
+import { INLINE_ANSWER, protectedForm } from '../packages/docx-engine/tests/helpers/protected-form'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { appendFile, copyFile, mkdtemp, readdir, readFile } from 'node:fs/promises'
@@ -32,6 +33,7 @@ import {
 import { STUB_ACCOUNT, STUB_DEPLOYMENT_ID } from './fixtures/uniwork-auth-stub'
 import {
   startUniworkDocumentsStub,
+  STUB_WORKSPACE,
   type StubCall,
   type StubDocumentState,
   type UniworkDocumentsStub,
@@ -297,6 +299,71 @@ async function sendToView(
 }
 
 // ── scenarios ───────────────────────────────────────────────────────────────
+
+test('the workspace picker follows the web layout and keyboard input renews an active session', async () => {
+  const second = { id: 'ws_other', name: 'Research', slug: 'research' }
+  const stub = await startUniworkDocumentsStub({ extraWorkspace: second })
+  const launched = await launchShell({
+    onboardingSeen: true,
+    videoDir: 'office-sidebar-workspace',
+    env: { ...shellEnv(stub), UNIWORK_AUTH_E2E_PLAIN_STORE: '1' },
+  })
+  try {
+    await signIn(launched, stub, {
+      inMemoryStore: true,
+      deliver: (url) =>
+        launched.app.evaluate(({ app }, callback) => {
+          app.emit('open-url', { preventDefault() {} }, callback)
+        }, url),
+    })
+    const shell = launched.page
+    const shellWindow = await launched.app.browserWindow(shell)
+    await shellWindow.evaluate((win) => win.setContentSize(1280, 800))
+    const picker = shell.getByRole('combobox', { name: 'Workspace', exact: true })
+    const inHeader = shell.locator('header select.home-uw-ws')
+    await expect(inHeader).toBeVisible()
+    await expect(picker).toHaveCount(1)
+    await expect(picker).toHaveValue(STUB_WORKSPACE.id)
+    const header = await inHeader.boundingBox()
+    const sidebar = await shell.locator('#home-sidebar').boundingBox()
+    expect(header!.y + header!.height).toBeLessThanOrEqual(sidebar!.y + 1)
+    await shellWindow.evaluate((win) => win.setContentSize(920, 800))
+    await expect(shell.locator('#home-sidebar select.home-uw-ws')).toBeVisible()
+    await expect(inHeader).toHaveCount(0)
+    await shell.getByRole('separator', { name: 'Resize panel' }).press('Home')
+    await expect
+      .poll(() =>
+        picker.evaluate((el) => {
+          const box = el.getBoundingClientRect()
+          const side = el.closest('aside')!.getBoundingClientRect()
+          return box.width > 0 && box.left >= side.left && box.right <= side.right
+        }),
+      )
+      .toBe(true)
+    await expect(shell.locator('.dh-toolbar select.home-uw-ws')).toHaveCount(0)
+    await picker.focus()
+    await picker.press('Space')
+    await expect.poll(() => picker.evaluate((el) => el.matches(':open'))).toBe(true)
+    await shell.screenshot({ path: screenshotPath('office-sidebar-workspace') })
+    await picker.press('Escape')
+    await expect(picker).toBeFocused()
+    await picker.selectOption(second.id)
+    await expect(picker).toHaveValue(second.id)
+    await expect
+      .poll(() => stub.calls().some((c) => c.route.startsWith('/workspaces/ws_other/')))
+      .toBe(true)
+    // Playwright can open the select via CDP without delivering a native
+    // before-input-event. Send the next Tab through the actual Electron window.
+    await shellWindow.evaluate((win) => {
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' })
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' })
+    })
+    await expect.poll(() => stub.foregroundRefreshes()).toBeGreaterThan(0)
+  } finally {
+    await closeAndSaveVideo(launched, 'office-sidebar-workspace')
+    await stub.close()
+  }
+})
 
 test.describe.serial('UniWork documents', () => {
   let stub: UniworkDocumentsStub
@@ -1215,7 +1282,13 @@ test.describe.serial('UniWork documents', () => {
   test('e. view-only: opens read-only, typing changes nothing, Ctrl+S sends nothing', async () => {
     test.setTimeout(150_000)
     const name = 'view-only.docx'
-    const doc = stub.addDocument({ filename: name, bytes: await docxBytes(), myLevel: 'view' })
+    // This Word template grants open regions locally. Only UniWork's binding
+    // must decide whether the user can edit this managed copy at all.
+    const doc = stub.addDocument({
+      filename: name,
+      bytes: Buffer.from(await protectedForm(INLINE_ANSWER)),
+      myLevel: 'view',
+    })
     await withApp('uniwork-docs-view-only', async ({ launched, shell }) => {
       await openFromPicker(shell, name)
       const editor = await docsEditor(launched.app)
@@ -1230,7 +1303,7 @@ test.describe.serial('UniWork documents', () => {
 
       const textBefore = await docsText(editor)
       const sent = stub.callCount()
-      await editor.locator('.doc-page').first().click()
+      await editor.locator('.doc-page p').filter({ hasText: 'Answer' }).first().click()
       await editor.keyboard.type(` ${MARKER}`, { delay: 20 })
       expect(await docsText(editor)).toBe(textBefore)
       await saveShortcut(editor)

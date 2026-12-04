@@ -1,0 +1,2 @@
+# The scan checksum covers the ledger bytes on every platform.
+*.jsonl text eol=lf

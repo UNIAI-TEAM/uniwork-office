@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const es = {
+  setTabSleep: 'Suspender pestañas inactivas',
+  setTabSleepDesc:
+    'Con muchas pestañas abiertas, las que no has mirado durante un tiempo liberan su memoria y vuelven a abrir el archivo al regresar. Las pestañas con cambios sin guardar o fijadas nunca se suspenden.',
+  tabSleeping: 'Suspendida',
+  setGeneralSub: 'Idioma, tema, documentos y preferencias de inicio.',
+  setAboutSub: 'Versión, actualizaciones e información de la aplicación.',
+  setMeasureUnits: 'Mostrar medidas en',
+  setUnitAuto: 'Automático (según la región)',
+  setUnitIn: 'Pulgadas',
+  setUnitCm: 'Centímetros',
+  setUnitMm: 'Milímetros',
+  setUnitPt: 'Puntos',
+  setUnitPi: 'Picas',
+  setExcludedFolders: 'Carpetas excluidas',
+  setExcludedFoldersDesc:
+    'Los archivos de estas carpetas quedan fuera de recientes, búsqueda y restauración de sesión.',
+  setExcludedFoldersAdd: 'Añadir carpeta…',
+  setExcludedFoldersEmpty: 'Ninguna carpeta excluida',
   setClose: 'Cerrar',
   setRetry: 'Reintentar',
   setGrpAppearance: 'Apariencia',
@@ -87,4 +105,7 @@ export const es = {
     'Los chats y el historial se quedan en el navegador o en la app instalada; el uso de IA cuenta para tu plan de UniWork.',
   uaiStandalone2:
     'No necesitas UniWork Office para chatear. Office solo hace falta cuando un comando del chat debe abrir una pestaña de la Mesa de trabajo en este ordenador.',
+  setLegacyImportPrompt: 'Preguntar antes de convertir archivos antiguos',
+  setLegacyImportPromptDesc:
+    'Preguntar antes de convertir archivos locales antiguos. Al volver a activarlo, se restablecen las opciones para omitir la confirmación.',
 } satisfies Record<keyof typeof zh, string>

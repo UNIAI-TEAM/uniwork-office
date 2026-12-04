@@ -43,20 +43,80 @@ import {
 import type { LocalMarkup, PageGeom } from './annotations'
 import { groupLineSpans } from './text-line'
 import { DRAW_COLORS, DrawLayer, cssRgb } from './DrawLayer'
+import {
+  STROKE_WIDTHS,
+  loadDrawColor,
+  loadDrawWidth,
+  saveDrawColor,
+  saveDrawWidth,
+  type DrawRgb,
+} from './draw-prefs'
+import { useHandPan } from './hand-pan'
 import { ColorPickerPopover } from './ColorPicker'
 import type { DrawTool, LocalDrawing, SavedNotePin } from './DrawLayer'
 import { followCommentAuthor } from './comment-author'
 import { NoteMarginColumn } from './NoteMargin'
 import type { NoteMarginDraft, NoteMarginThread } from './NoteMargin'
 import {
+  findThreadRoot,
   flattenThread,
   newNoteInput,
   pendingNoteKey,
+  savedNoteKey,
   threadSubtree,
   visibleNoteThreads,
 } from './note-threads'
 import type { NoteInput, NoteThreadItem, SavedNoteAnnot } from './note-threads'
+import { drawingOutline, outlineHit, type SavedShapeAnnot } from './shape-hit'
 import { FormLayer } from './FormLayer'
+import {
+  FormDesignLayer,
+  FormFieldProps,
+  NUDGE_PTS,
+  clampRectToPage,
+  designWidgetId,
+  widgetDesignId,
+} from './FormDesignLayer'
+import type { DesignField, FormDesignTool } from './FormDesignLayer'
+import { collectDetectInput, detectFormFields } from './form-detect'
+import { checkboxWidgetAt, markRectForBox, printedBoxAt } from './form-mark-target'
+
+type Arrange =
+  | 'left'
+  | 'right'
+  | 'top'
+  | 'bottom'
+  | 'centerH'
+  | 'centerV'
+  | 'distributeH'
+  | 'distributeV'
+  | 'sameWidth'
+  | 'sameHeight'
+  | 'sameSize'
+
+const PASTE_OFFSET_PTS = 12
+/** Auto-detect stops here so a long scanned form cannot flood the document with fields */
+const DETECT_FIELD_CAP = 300
+
+/** Field names still taken once pending widget removals are applied (a fully removed field frees its name) */
+function liveFieldNames(
+  catalog: FormCatalog | null,
+  edits: Map<string, FormWidgetEditInput>,
+): string[] {
+  if (!catalog) return []
+  const alive = new Set<string>()
+  for (const w of catalog.widgets) if (!edits.get(w.id)?.remove) alive.add(w.fieldName)
+  const names = [
+    ...[...catalog.fields.keys()].filter((name) => alive.has(name)),
+    ...catalog.otherFieldNames,
+  ]
+  // Every ancestor of a dotted name is a field group: generators and validation treat it as taken
+  const groups = names.flatMap((name) => {
+    const parts = name.split('.')
+    return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('.'))
+  })
+  return [...names, ...groups]
+}
 import {
   buildFormCatalog,
   documentFormFeatures,
@@ -121,22 +181,12 @@ import {
   remapOutlinePages,
   remapOutlineTree,
 } from './heading-outline'
-import { filterPageParity, maySpoolOriginal, printPdf, type PageParity } from './print'
+import { PrintDialog } from './PrintDialog'
+import { usePrintJob } from './usePrintJob'
 import { readFileBytes } from './file-bytes'
-import type {
-  PdfEncryptionInput,
-  PdfPermissions,
-  PrintDuplex,
-  PrinterInfo,
-  PrinterOption,
-} from '../shared/ipc'
+import type { PdfEncryptionInput, PdfPermissions } from '../shared/ipc'
 import { mayChangeProtection } from './protection-gate'
 import { encodeExportPage, MAX_REDACTION_REGIONS } from '../shared/ipc'
-/// Printer option that is not a device name (Electron: '' = OS default printer)
-const PRINT_SYSTEM_DIALOG = '\u0000system-dialog'
-// macOS's print sheet already carries copies/duplex, so it stays the default there
-const IS_MAC = navigator.platform.toLowerCase().includes('mac')
-const PRINT_DUPLEX_MODES: PrintDuplex[] = ['simplex', 'longEdge', 'shortEdge']
 import { PasswordDialog } from './PasswordDialog'
 import { StaticTextDialog } from './StaticTextDialog'
 import { PropertiesDialog } from './PropertiesDialog'
@@ -164,19 +214,16 @@ import { REDACT_PATTERNS } from './redact-patterns'
 import type { RedactPattern } from './redact-patterns'
 import type { SearchIndex, SearchMatch } from './search'
 import { mapDocFont, type DocFontStyle } from './doc-font'
-import { groupPageBlocks, reflowOverflows, type TextBlock } from './text-block'
+import { groupPageBlocks, type TextBlock } from './text-block'
 import {
   joinBlockLines,
   mapLineRangeToBlock,
-  measurePt,
   spliceBlockText,
   unifyRadicals,
   wrapText,
 } from './text-wrap'
 import {
-  colorRunsEqual,
   colorSegments,
-  colorsToRuns,
   decodeStyle,
   encodeStyle,
   mapCharColors,
@@ -222,10 +269,12 @@ import { FileNotesList, type FileNoteThread } from './server-comments/FileNotesL
 import type { PdfRect } from './server-comments/pdf-anchor'
 import { isUniworkRefusal } from '../shared/uniwork-refusal'
 import type {
-  AnnotDeleteInput,
   DrawingInput,
   FormValueInput,
   ImageEditFailure,
+  FormFieldInput,
+  FormFieldKind,
+  FormWidgetEditInput,
   ImageEditInput,
   ImageLayer,
   MarkupType,
@@ -255,7 +304,6 @@ import {
   clampSidebarW,
   loadSidebarW,
   PAPER_SIZES,
-  STROKE_WIDTH,
   NOTE_MARGIN_W,
   parsePageRanges,
 } from './view-config'
@@ -277,10 +325,10 @@ import {
   styleSegCss,
   boldCss,
   boldToken,
-  keyRunsToStyleRuns,
   blockRectKey,
   blockMoveInput,
   editCarriesBlock,
+  mergeTextDraft as mergeTextDraftImpl,
   isBlockEditOf,
   patchPendingEdits,
   resolveTextEdit,
@@ -303,14 +351,17 @@ import type { LocalTextEdit, LocalTextInsert, TextDraft } from './text-edit-prev
 import { buildOcrBakeInserts, ocrBakeForSave } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
-import { rectsNear } from './edit-state'
+import { annotDeleteInput, rectsNear } from './edit-state'
 import { EditHistory, sameEditSnapshot, type RunUndoDeps } from './ai/edit-history'
 import { EditsPausedNotice } from './ai/EditsPausedNotice'
 import { ConvertProgressToast, usePdfConvertProgress } from './convert-progress-toast'
 import type {
   StampConfig,
+  SavedAnnot,
   SavedMarkupAnnot,
   LocalAnnotDelete,
+  LocalBlankPage,
+  LocalFormField,
   LocalNoteEdit,
   EditSnapshot,
   PendingLists,
@@ -325,6 +376,7 @@ import {
   IconStrike,
   IconEditText,
   IconInk,
+  IconEraser,
   IconRect,
   IconEllipse,
   IconArrow,
@@ -341,6 +393,16 @@ import {
   IconNextField,
   IconCompleteForm,
   IconFormText,
+  IconFieldText,
+  IconFieldCheckbox,
+  IconFieldSignature,
+  IconFieldKeep,
+  IconFieldArrange,
+  IconFieldDetect,
+  IconFieldDate,
+  IconFieldRadio,
+  IconFieldChoice,
+  IconFieldPreview,
   IconFormCheck,
   IconFormCross,
   IconExportImg,
@@ -373,7 +435,10 @@ import {
   IconFitPage,
   IconOutline,
   IconComments,
+  IconEye,
   IconDrawColor,
+  IconHand,
+  IconLineWidth,
   RbCaret,
   IconSearch,
   IconPrint,
@@ -412,8 +477,12 @@ const REDACT_PATTERN_LABELS: Record<RedactPattern, StringKey> = {
   iban: 'redactPatternIban',
 }
 
+/** How close (display px) a click or the eraser must come to a drawn shape's stroke */
+const ERASE_REACH_PX = 8
+
 const DRAW_TOOLS = [
   { tool: 'ink' as const, icon: IconInk, key: 'drawInk' as const },
+  { tool: 'eraser' as const, icon: IconEraser, key: 'drawEraser' as const },
   { tool: 'measure' as const, icon: IconMeasure, key: 'drawMeasure' as const },
   { tool: 'rect' as const, icon: IconRect, key: 'drawRect' as const },
   { tool: 'ellipse' as const, icon: IconEllipse, key: 'drawEllipse' as const },
@@ -431,7 +500,7 @@ const RIBBON_TABS = [
   { id: 'page', labelKey: 'ribbonTabPage' },
   { id: 'view', labelKey: 'ribbonTabView' },
 ] as const
-type RibbonTab = (typeof RIBBON_TABS)[number]['id'] | 'fillForm'
+type RibbonTab = (typeof RIBBON_TABS)[number]['id'] | 'fillForm' | 'formDesign'
 
 /** The file's bytes before and after a change written to it at once */
 interface WrittenStep {
@@ -470,6 +539,29 @@ export default function App() {
   const [failedPages, setFailedPages] = useState<Set<number>>(new Set())
   /** the message of a failed open, shown with the placeholder's loadError line */
   const [openError, setOpenError] = useState<string | null>(null)
+  // Blank pages added this session live past the document's pages as virtual original
+  // indices (see BlankPageInput); allSizes is the page table every index lookup uses
+  const [blankPages, setBlankPages] = useState<LocalBlankPage[]>([])
+  const blankPagesRef = useRef(blankPages)
+  const commitBlankPages = (next: LocalBlankPage[]) => {
+    blankPagesRef.current = next
+    setBlankPages(next)
+  }
+  const allSizes = useMemo(() => {
+    if (blankPages.length === 0) return sizes
+    const table = [...sizes]
+    for (const b of blankPages)
+      table[b.input.pageIndex] = { width: b.input.width, height: b.input.height }
+    return table
+  }, [sizes, blankPages])
+  const isBlankPage = (origIdx: number) => origIdx >= sizes.length
+  // Ref-based views for code that runs before React re-renders (AI tool turns): a blank
+  // page committed a moment ago is already addressable
+  const blankSizeNow = (origIdx: number): PageSize | undefined => {
+    const b = blankPagesRef.current.find((x) => x.input.pageIndex === origIdx)
+    return b ? { width: b.input.width, height: b.input.height } : undefined
+  }
+  const pageCountNow = () => sizes.length + blankPagesRef.current.length
   const [pageOrigins, setPageOrigins] = useState<[number, number][]>([])
   const [pageUserUnits, setPageUserUnits] = useState<number[]>([])
   const [baseRots, setBaseRots] = useState<number[]>([])
@@ -589,6 +681,7 @@ export default function App() {
   const [savedMarkups, setSavedMarkups] = useState<Map<number, SavedMarkupAnnot[]>>(new Map())
   /** Saved note (Text) comments per original page index, loaded in the same pass */
   const [savedNotes, setSavedNotes] = useState<Map<number, SavedNoteAnnot[]>>(new Map())
+  const [savedShapes, setSavedShapes] = useState<Map<number, SavedShapeAnnot[]>>(new Map())
   /** Active comment thread: its margin card is expanded and linked to its pin */
   const [activeNote, setActiveNote] = useState<{ origIdx: number; rootKey: string } | null>(null)
   /** G8-02: author for new note comments — UniWork display name or "User", never the OS account */
@@ -615,6 +708,7 @@ export default function App() {
   const [convertBusy, setConvertBusy] = useState(false)
   const { progress: convertProgress, cancel: cancelConvert } = usePdfConvertProgress()
   const [drawings, setDrawings] = useState<LocalDrawing[]>([])
+  const eraseGestureRef = useRef(0)
   const drawingsRef = useRef(drawings)
   drawingsRef.current = drawings
   const [drawTool, setDrawTool] = useState<DrawTool | null>(null)
@@ -935,8 +1029,14 @@ export default function App() {
   const [draftColorOpen, setDraftColorOpen] = useState(false)
   /** Colored mirror behind the transparent-text textarea; scroll-synced to it */
   const draftGhostRef = useRef<HTMLDivElement | null>(null)
-  const [drawColor, setDrawColor] = useState<[number, number, number]>(DRAW_COLORS[0]!.rgb)
+  const [drawColor, setDrawColor] = useState<DrawRgb>(() => loadDrawColor(DRAW_COLORS[0]!.rgb))
   const [colorOpen, setColorOpen] = useState(false)
+  const [drawWidth, setDrawWidth] = useState(loadDrawWidth)
+  const [widthOpen, setWidthOpen] = useState(false)
+  useEffect(() => saveDrawColor(drawColor), [drawColor])
+  useEffect(() => saveDrawWidth(drawWidth), [drawWidth])
+  const [handTool, setHandTool] = useState(false)
+  const [pageMenu, setPageMenu] = useState<{ x: number; y: number } | null>(null)
   /** Note just placed with the note tool; its content is typed into a margin draft card */
   const [noteDraft, setNoteDraft] = useState<{ origIdx: number; at: [number, number] } | null>(null)
   /** What is typed into the margin draft card so far (the card reports it per keystroke) */
@@ -1024,6 +1124,38 @@ export default function App() {
   const [formEdits, setFormEdits] = useState<Map<string, FormValueInput>>(new Map())
   const formEditsRef = useRef(formEdits)
   formEditsRef.current = formEdits
+  const [formFields, setFormFields] = useState<LocalFormField[]>([])
+  // Written only through commitFormFields: re-syncing the ref from render state would let a
+  // high-priority render (a click) that skipped a queued post-save update reset it to the
+  // pre-save list, and the next placement would resurrect the saved fields as pending
+  const formFieldsRef = useRef(formFields)
+  const commitFormFields = (next: LocalFormField[]) => {
+    formFieldsRef.current = next
+    setFormFields(next)
+  }
+  const [formWidgetEdits, setFormWidgetEdits] = useState<Map<string, FormWidgetEditInput>>(
+    new Map(),
+  )
+  const formWidgetEditsRef = useRef(formWidgetEdits)
+  formWidgetEditsRef.current = formWidgetEdits
+  const [formDesignTool, setFormDesignTool] = useState<FormDesignTool | null>(null)
+  const [formDesignKeepTool, setFormDesignKeepTool] = useState(false)
+  const [formDesignPreview, setFormDesignPreview] = useState(false)
+  const [selectedFormFieldIds, setSelectedFormFieldIds] = useState<string[]>([])
+  const setSelectedFormFieldId = (id: string | null) => setSelectedFormFieldIds(id ? [id] : [])
+  const [formMenu, setFormMenu] = useState<{
+    x: number
+    y: number
+    fieldId: string | null
+    pageIndex: number
+  } | null>(null)
+  const formMenuRef = useRef<HTMLDivElement | null>(null)
+  const [arrangeOpen, setArrangeOpen] = useState(false)
+  const [detectingFields, setDetectingFields] = useState(false)
+  const arrangeWrapRef = useRef<HTMLDivElement | null>(null)
+  const formClipboardRef = useRef<FormFieldInput[]>([])
+  /** The field just placed: its card takes focus and offers Cancel */
+  const [freshFormFieldId, setFreshFormFieldId] = useState<string | null>(null)
   const [rotations, setRotations] = useState<Map<number, number>>(new Map())
   /** Latest rotations for same-turn AI geometry (an apply_ops rotation then an image bake) */
   const rotationsRef = useRef(rotations)
@@ -1115,7 +1247,6 @@ export default function App() {
   const [searchWholeWord, setSearchWholeWord] = useState(false)
   const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([])
   const [searchCur, setSearchCur] = useState(0)
-  const [printing, setPrinting] = useState(false)
   // The undo/redo stacks live in an external store (an AI run folds into one entry and has to
   // read them from async loop events); the tick re-renders the ribbon and the AI panel when they move
   const [, setHistoryTick] = useState(0)
@@ -1155,24 +1286,6 @@ export default function App() {
   const [replaceInvalid, setReplaceInvalid] = useState(false)
   const [pageSizeDlg, setPageSizeDlg] = useState(false)
   const [splitPagesDlg, setSplitPagesDlg] = useState(false)
-  const [printDlg, setPrintDlg] = useState(false)
-  const [printMode, setPrintMode] = useState<'all' | 'current' | 'custom'>('all')
-  const [printInput, setPrintInput] = useState('')
-  const [printInvalid, setPrintInvalid] = useState(false)
-  const [printParity, setPrintParity] = useState<PageParity>('all')
-  const [printers, setPrinters] = useState<PrinterInfo[]>([])
-  const [printDevice, setPrintDevice] = useState(IS_MAC ? PRINT_SYSTEM_DIALOG : '')
-  const [printCopies, setPrintCopies] = useState(1)
-  const [printCollate, setPrintCollate] = useState(true)
-  const [printDuplex, setPrintDuplex] = useState<PrintDuplex>('simplex')
-  // the chosen printer's driver option groups (quality, color, media type) and
-  // what the user picked from them; empty for the system dialog and on
-  // platforms where the CUPS route does not run
-  const [driverOptions, setDriverOptions] = useState<PrinterOption[]>([])
-  // bumped on every printer switch: a slow printerOptions() answer from an
-  // earlier queue must not overwrite the current queue's groups
-  const driverOptionsRequest = useRef(0)
-  const [driverChoices, setDriverChoices] = useState<Record<string, string>>({})
   /** Page-crop dialog: rendered page bitmap + which page it shows */
   const [pageCropDlg, setPageCropDlg] = useState<{ png: string; origIdx: number } | null>(null)
   const [cropAllPages, setCropAllPages] = useState(false)
@@ -1215,9 +1328,9 @@ export default function App() {
 
   /** Visible pages (with unsaved reorder, deleted pages hidden): position → original page index */
   const visList = useMemo(() => {
-    const base = order ?? sizes.map((_, i) => i)
+    const base = order ?? allSizes.map((_, i) => i)
     return base.filter((i) => !deleted.has(i))
-  }, [sizes, deleted, order])
+  }, [allSizes, deleted, order])
   const pageCount = visList.length
   // AI tool calls within one turn run before React re-renders, so the order and
   // deletions they read and write go through these refs instead of the closed-over state
@@ -1226,7 +1339,7 @@ export default function App() {
   const deletedRef = useRef(deleted)
   deletedRef.current = deleted
   const visListOf = (ord: number[] | null) =>
-    (ord ?? sizes.map((_, i) => i)).filter((i) => !deletedRef.current.has(i))
+    (ord ?? allSizes.map((_, i) => i)).filter((i) => !deletedRef.current.has(i))
 
   const rows = useMemo(() => spreadRows(visList, spread), [visList, spread])
 
@@ -1243,7 +1356,7 @@ export default function App() {
   /** Page geometry: unrotated size + total display rotation; the single entry point for overlay coord conversion */
   const pageGeom = useCallback(
     (origIdx: number): PageGeom => {
-      const s = sizes[origIdx]!
+      const s = allSizes[origIdx] ?? blankSizeNow(origIdx)!
       const [x0, y0] = pageOrigins[origIdx] ?? [0, 0]
       return {
         pw: s.width,
@@ -1254,7 +1367,7 @@ export default function App() {
         userUnit: pageUserUnits[origIdx] ?? 1,
       }
     },
-    [sizes, baseRots, pageOrigins, pageUserUnits, rotDelta],
+    [allSizes, baseRots, pageOrigins, pageUserUnits, rotDelta],
   )
   /** Latest geometry for async pipelines that must not rebind on rotation (OCR) */
   const pageGeomRef = useRef(pageGeom)
@@ -1350,6 +1463,13 @@ export default function App() {
         setSavedStaticFormFills([])
         setActiveFormWidgetId(null)
         formControlRefs.current.clear()
+        commitFormFields([])
+        commitBlankPages([])
+        setFormWidgetEdits(new Map())
+        setFormDesignTool(null)
+        setFormDesignPreview(false)
+        setSelectedFormFieldId(null)
+        setFreshFormFieldId(null)
       }
       const task = loadPdfForView(bytes, passwordRef.current)
       let loaded: PDFDocumentProxy
@@ -1447,7 +1567,12 @@ export default function App() {
       try {
         setFormCatalog(await buildFormCatalog(loaded))
       } catch {
-        setFormCatalog({ widgets: [], fields: new Map(), byPage: new Map() })
+        setFormCatalog({
+          widgets: [],
+          fields: new Map(),
+          byPage: new Map(),
+          otherFieldNames: new Set(),
+        })
       }
       try {
         setSavedStaticFormFills(await window.pdfApi.listStaticFormFills(path))
@@ -1537,11 +1662,22 @@ export default function App() {
         })
         setAddedAttachments([])
         setRemovedAttachments(new Set())
+        setFormWidgetEdits(new Map())
       } else {
         // Post-save reload: subtract exactly what the save wrote. Edits made while the
         // write was in flight stay pending, with page indices remapped through the
         // saved deletions/reorder (a page missing from pageMap is gone from the file).
-        const remap = saved.pageMap
+        const remap = new Map(saved.pageMap)
+        // Blank pages added while the write was in flight keep their edits: their virtual
+        // indices move past the reloaded document's pages and remap like any other page
+        const inFlightBlanks = blankPagesRef.current
+          .filter((b) => !saved.blankPageIds.has(b.id))
+          .sort((a, b) => a.input.pageIndex - b.input.pageIndex)
+          .map((b, k) => {
+            const pageIndex = loaded.numPages + k
+            remap.set(b.input.pageIndex, pageIndex)
+            return { ...b, input: { ...b.input, pageIndex } }
+          })
         setOutline((prev) => (prev ? remapOutlinePages(prev, remap) : prev))
         // Redaction marks are deliberately omitted from ordinary saves. Keep them
         // through the reload, remapping their original page indices if this save
@@ -1618,6 +1754,15 @@ export default function App() {
             ]
           }),
         )
+        commitBlankPages(inFlightBlanks)
+        commitFormFields(
+          formFieldsRef.current.flatMap((f) => {
+            if (saved.formFieldIds.has(f.id)) return []
+            const ni = remap.get(f.input.pageIndex)
+            if (ni === undefined) return []
+            return [ni === f.input.pageIndex ? f : { ...f, input: { ...f.input, pageIndex: ni } }]
+          }),
+        )
         updateImageEdits((prev) =>
           prev.flatMap((ie) => {
             if (saved.imageEditIds.has(ie.id)) return []
@@ -1661,6 +1806,15 @@ export default function App() {
           for (const [k, v] of prev) if (saved.formEdits.get(k) !== v) next.set(k, v)
           return next
         })
+        setFormWidgetEdits((prev) => {
+          const next = new Map<string, FormWidgetEditInput>()
+          for (const [k, v] of prev) if (saved.formWidgetEdits.get(k) !== v) next.set(k, v)
+          return next
+        })
+        // Pending fields written by this save are gone from the design list; a selection pointing at
+        // them would keep Delete/Arrange armed with nothing to act on
+        setSelectedFormFieldIds((prev) => prev.filter((id) => !saved.formFieldIds.has(id)))
+        setFreshFormFieldId((prev) => (prev && saved.formFieldIds.has(prev) ? null : prev))
         const nextRotations = new Map<number, number>()
         for (const [oldIdx, delta] of rotationsRef.current) {
           const residual = (((delta - (saved.rotations.get(oldIdx) ?? 0)) % 360) + 360) % 360
@@ -1865,12 +2019,12 @@ export default function App() {
   useEffect(() => {
     if (
       activeFormWidgetId &&
-      formCatalog &&
-      !formCatalog.widgets.some((widget) => widget.id === activeFormWidgetId)
+      ((formCatalog && !formCatalog.widgets.some((widget) => widget.id === activeFormWidgetId)) ||
+        formWidgetEdits.get(activeFormWidgetId)?.remove)
     ) {
       setActiveFormWidgetId(null)
     }
-  }, [activeFormWidgetId, formCatalog])
+  }, [activeFormWidgetId, formCatalog, formWidgetEdits])
 
   const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s))
 
@@ -2236,16 +2390,90 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- scrollToPage reads the same render's rows
   }, [visList])
 
-  const formWidgets = visibleFormWidgets(formCatalog, visList)
-  const signedFormWidgetIds = useMemo(
-    () =>
-      new Set(
-        drawings.flatMap((drawing) =>
-          drawing.formWidgetId === undefined ? [] : [drawing.formWidgetId],
-        ),
-      ),
-    [drawings],
+  /** The file's widgets with pending Form Design edits applied: moved, re-flagged, removed */
+  const liveFormCatalog = useMemo((): FormCatalog | null => {
+    if (!formCatalog || formWidgetEdits.size === 0) return formCatalog
+    const widgets = formCatalog.widgets.flatMap((w) => {
+      const e = formWidgetEdits.get(w.id)
+      if (!e) return [w]
+      if (e.remove) return []
+      return [{ ...w, rect: e.rect ?? w.rect, required: e.required ?? w.required }]
+    })
+    const byPage = new Map<number, FormWidget[]>()
+    for (const w of widgets) byPage.set(w.pageIndex, [...(byPage.get(w.pageIndex) ?? []), w])
+    return { ...formCatalog, widgets, byPage }
+  }, [formCatalog, formWidgetEdits])
+  const designFieldsByPage = useMemo(() => {
+    const out = new Map<number, DesignField[]>()
+    const push = (f: DesignField) => out.set(f.pageIndex, [...(out.get(f.pageIndex) ?? []), f])
+    for (const w of liveFormCatalog?.widgets ?? []) {
+      push({
+        id: widgetDesignId(w.id),
+        kind: w.kind,
+        name: w.fieldName,
+        pageIndex: w.pageIndex,
+        rect: w.rect,
+        required: w.required,
+        existing: true,
+      })
+    }
+    for (const f of formFields) {
+      push({
+        id: f.id,
+        kind: f.input.kind,
+        name: f.input.name,
+        pageIndex: f.input.pageIndex,
+        rect: f.input.rect,
+        required: !!f.input.required,
+        existing: false,
+        pending: f,
+      })
+    }
+    return out
+  }, [liveFormCatalog, formFields])
+  const selectedDesignFields = useMemo(() => {
+    const all = [...designFieldsByPage.values()].flat()
+    return selectedFormFieldIds.flatMap((id) => all.filter((f) => f.id === id))
+  }, [designFieldsByPage, selectedFormFieldIds])
+  const selectedDesignField = selectedDesignFields.length === 1 ? selectedDesignFields[0]! : null
+  // A pending field with its property card open is still being authored: saves leave it out
+  // until Done, or a save landing mid-edit writes the stale version and the post-save reload
+  // drops the edits made meanwhile
+  const heldFormFieldId =
+    selectedDesignField && !selectedDesignField.existing && !formDesignPreview
+      ? selectedDesignField.id
+      : null
+  const selectedFormFieldIdSet = useMemo(
+    () => new Set(selectedFormFieldIds),
+    [selectedFormFieldIds],
   )
+  const arrangeItems: [Arrange, string, number][] = [
+    ['left', t('formDesignAlignLeft'), 2],
+    ['centerH', t('formDesignAlignCenterH'), 2],
+    ['right', t('formDesignAlignRight'), 2],
+    ['top', t('formDesignAlignTop'), 2],
+    ['centerV', t('formDesignAlignCenterV'), 2],
+    ['bottom', t('formDesignAlignBottom'), 2],
+    ['distributeH', t('formDesignDistributeH'), 3],
+    ['distributeV', t('formDesignDistributeV'), 3],
+    ['sameWidth', t('formDesignSameWidth'), 2],
+    ['sameHeight', t('formDesignSameHeight'), 2],
+    ['sameSize', t('formDesignSameSize'), 2],
+  ]
+  const formWidgets = visibleFormWidgets(liveFormCatalog, visList)
+  const signedFormWidgetIds = useMemo(() => {
+    // PDF.js may omit a signature widget's value. The existing native signature
+    // catalog still identifies that field, so do not offer to sign it graphically again.
+    const signedNames = new Set(digitalSignatures.map((signature) => signature.fieldName))
+    return new Set([
+      ...drawings.flatMap((drawing) =>
+        drawing.formWidgetId === undefined ? [] : [drawing.formWidgetId],
+      ),
+      ...(liveFormCatalog?.widgets ?? [])
+        .filter((widget) => widget.kind === 'signature' && signedNames.has(widget.fieldName))
+        .map((widget) => widget.id),
+    ])
+  }, [drawings, digitalSignatures, liveFormCatalog])
   const hasFillableForm = formWidgets.length > 0
   const activeFormIndex = formWidgets.findIndex((widget) => widget.id === activeFormWidgetId)
 
@@ -2345,6 +2573,9 @@ export default function App() {
     pending.imageEdits.length > 0 ||
     stampCfg !== null ||
     formEdits.size > 0 ||
+    pending.formFields.length > 0 ||
+    pending.blankPages.length > 0 ||
+    formWidgetEdits.size > 0 ||
     rotations.size > 0 ||
     deleted.size > 0 ||
     order !== null ||
@@ -2367,6 +2598,8 @@ export default function App() {
     textEdits,
     textInserts,
     imageEdits,
+    formFields,
+    blankPages,
   })
   const dirty = redactions.length > 0 || ordinaryDirty
 
@@ -2405,6 +2638,9 @@ export default function App() {
     imageEdits: imageEditsRef.current,
     stampCfg: stampRef.current,
     formEdits: formEditsRef.current,
+    formFields: formFieldsRef.current,
+    blankPages: blankPagesRef.current,
+    formWidgetEdits: formWidgetEditsRef.current,
     rotations: rotationsRef.current,
     deleted: deletedRef.current,
     order: orderRef.current,
@@ -2423,7 +2659,7 @@ export default function App() {
 
   const editOpContext = (): OpContext => ({
     readOnly,
-    pageCount: sizes.length,
+    pageCount: pageCountNow(),
     deleted: deletedRef.current,
     claimedImages: new Set(
       imageEditsRef.current.flatMap((e) =>
@@ -2432,6 +2668,16 @@ export default function App() {
           : [`${e.input.pageIndex}:${imageRectKey(e.input.oldRect)}`],
       ),
     ),
+    fieldNames: new Set([
+      ...liveFieldNames(formCatalog, formWidgetEditsRef.current),
+      ...formFieldsRef.current.map((f) => f.input.name),
+    ]),
+    radioGroups: new Set([
+      ...[...(formCatalog?.fields.values() ?? [])]
+        .filter((f) => f.kind === 'radio')
+        .map((f) => f.name),
+      ...formFieldsRef.current.filter((f) => f.input.kind === 'radio').map((f) => f.input.name),
+    ]),
   })
 
   /**
@@ -2444,7 +2690,11 @@ export default function App() {
    */
   const applyEditOps = (ops: Op[], opts?: { coalesceKey?: string }): PlanResult => {
     const structuralIndex = ops.findIndex(
-      (op) => op.op === 'rotatePages' || op.op === 'deletePage' || op.op === 'setPageOrder',
+      (op) =>
+        op.op === 'rotatePages' ||
+        op.op === 'deletePage' ||
+        op.op === 'setPageOrder' ||
+        op.op === 'insertBlankPage',
     )
     if (redactions.length > 0 && structuralIndex >= 0) {
       return {
@@ -2464,6 +2714,17 @@ export default function App() {
         records: [],
         touched: new Set(),
         failures: ops.length > 0 ? [{ index: 0, op: ops[0]!, error: t('aiEditsPaused') }] : [],
+      }
+    }
+    // Form design has persistent identities after save. Pause these mutations while
+    // writing so a property edit cannot be subtracted as an already-saved field.
+    const formIndex = ops.findIndex((op) => /FormField$|^editFormWidget$/.test(op.op))
+    if (saveInFlightRef.current !== null && formIndex >= 0) {
+      return {
+        ops: [],
+        records: [],
+        touched: new Set(),
+        failures: [{ index: formIndex, op: ops[formIndex]!, error: t('saving') }],
       }
     }
     const plan = planEditOps(ops, editOpContext(), newId)
@@ -2499,6 +2760,12 @@ export default function App() {
     if (touched.has('formEdits')) {
       formEditsRef.current = reduce('formEdits', formEditsRef.current)
       setFormEdits(formEditsRef.current)
+    }
+    if (touched.has('formFields')) commitFormFields(reduce('formFields', formFieldsRef.current))
+    if (touched.has('blankPages')) commitBlankPages(reduce('blankPages', blankPagesRef.current))
+    if (touched.has('formWidgetEdits')) {
+      formWidgetEditsRef.current = reduce('formWidgetEdits', formWidgetEditsRef.current)
+      setFormWidgetEdits(formWidgetEditsRef.current)
     }
     if (touched.has('rotations')) {
       rotationsRef.current = reduce('rotations', rotationsRef.current)
@@ -2550,13 +2817,15 @@ export default function App() {
     applyEditOps([
       {
         op: 'setPageOrder',
-        order: [...vis, ...sizes.map((_, i) => i).filter((i) => !vis.includes(i))],
+        order: [...vis, ...allSizes.map((_, i) => i).filter((i) => !vis.includes(i))],
       },
     ])
 
   const applySnapshot = (s: EditSnapshot) => {
     markupsRef.current = s.markups
     formEditsRef.current = s.formEdits
+    formWidgetEditsRef.current = s.formWidgetEdits
+    setFormWidgetEdits(s.formWidgetEdits)
     annotDeletesRef.current = s.annotDeletes
     noteEditsRef.current = s.noteEdits
     drawingsRef.current = s.drawings
@@ -2570,6 +2839,12 @@ export default function App() {
     setDrawings(s.drawings)
     applyTextEdits(() => s.textEdits)
     commitTextInserts(s.textInserts)
+    commitFormFields(s.formFields)
+    commitBlankPages(s.blankPages)
+    setSelectedFormFieldIds((cur) =>
+      cur.filter((id) => designWidgetId(id) || s.formFields.some((f) => f.id === id)),
+    )
+    setFreshFormFieldId((cur) => (cur && s.formFields.some((f) => f.id === cur) ? cur : null))
     updateImageEdits(() => s.imageEdits)
     setTextDraft(null)
     // The comment being rewritten may not exist in the restored snapshot; confirming a
@@ -2647,16 +2922,12 @@ export default function App() {
       capped pass over the pages it left; `null` starts at the current page.
       `doneBefore` is what the passes already recognized, so a continued
       pass keeps reporting the count for the whole document and not just for
-      itself. A cap is a pause and not a cancel, so a continuation reuses the
-      finished pass's signal while that signal is still live, which is also what
-      keeps the toast's Stop working on the resumed pass. A signal torn down in
-      between (the document or its page count changed) is already aborted and
-      would cancel the pass on its first check, so a fresh one replaces it. */
+      itself. The controller also guards against overlapping manual requests. */
+  const nothingToRecognize = useRef<() => void>(() => undefined)
   const startOcrPass = useCallback(
-    (pending: number[] | null, doneBefore = 0) => {
-      if (!doc) return
-      const live = ocrAbortRef.current
-      const controller = live && !live.signal.aborted ? live : new AbortController()
+    (pending: number[] | null, doneBefore = 0, recognized?: ReadonlySet<number>) => {
+      if (!doc || !cap('ocr') || ocrAbortRef.current) return
+      const controller = new AbortController()
       ocrAbortRef.current = controller
       setOcrRun((prev) => ({
         done: doneBefore,
@@ -2672,11 +2943,15 @@ export default function App() {
             cache: searchIndexCache,
             fromPage: () => currentOrigIdxRef.current,
             ...(pending === null ? {} : { pending }),
+            ...(recognized ? { limit: Infinity, recognized } : {}),
             signal: controller.signal,
             geom: (origIdx) => pageGeomRef.current(origIdx),
             render: renderPageForOcr,
             ocrPage: (png) => window.pdfApi.ocrPage(png),
-            onPage: (origIdx, data) => setOcrPages((prev) => new Map(prev).set(origIdx, data)),
+            onPage: (origIdx, data) => {
+              if (ocrAbortRef.current === controller)
+                setOcrPages((prev) => new Map(prev).set(origIdx, data))
+            },
             onProgress: (done, total) =>
               setOcrRun({ done: doneBefore + done, total, stop: null, pending: null }),
           })
@@ -2684,8 +2959,13 @@ export default function App() {
           // the document is gone or unreadable: nothing left to recognize
         }
         if (ocrAbortRef.current !== controller) return // a newer pass took over
+        // A manual trigger over a document with nothing left to recognize says so;
+        // the state still unwinds below, or the disabled button and the toast
+        // would stick until the document reloads
+        if (recognized && result?.total === 0) nothingToRecognize.current()
         // A finished pass and a platform without an OCR engine are not worth a
         // toast; a cap or a user cancel is, and it says how far the pass got
+        ocrAbortRef.current = null
         setOcrRun(
           result && (result.stop === 'cap' || result.stop === 'cancelled')
             ? {
@@ -2784,6 +3064,7 @@ export default function App() {
   useEffect(() => {
     setSavedMarkups(new Map())
     setSavedNotes(new Map())
+    setSavedShapes(new Map())
     setActiveNote(null)
     setNoteDraft(null)
   }, [doc])
@@ -2802,14 +3083,17 @@ export default function App() {
     void (async () => {
       const markupEntries: [number, SavedMarkupAnnot[]][] = []
       const noteEntries: [number, SavedNoteAnnot[]][] = []
+      const shapeEntries: [number, SavedShapeAnnot[]][] = []
       for (const origIdx of missing) {
-        const { markups: markupList, notes: noteList } = await loadSavedAnnots(doc, origIdx)
-        markupEntries.push([origIdx, markupList])
-        noteEntries.push([origIdx, noteList])
+        const loaded = await loadSavedAnnots(doc, origIdx)
+        markupEntries.push([origIdx, loaded.markups])
+        noteEntries.push([origIdx, loaded.notes])
+        shapeEntries.push([origIdx, loaded.shapes])
       }
       if (!stale) {
         setSavedMarkups((prev) => new Map([...prev, ...markupEntries]))
         setSavedNotes((prev) => new Map([...prev, ...noteEntries]))
+        setSavedShapes((prev) => new Map([...prev, ...shapeEntries]))
       }
     })()
     return () => {
@@ -2991,6 +3275,15 @@ export default function App() {
       ([origIdx, quads]) => [origIdx, quads, markupMatching(origIdx, type, quads)] as const,
     )
     if (matches.every(([, , m]) => m !== null)) {
+      // A markup with text owns a comment thread. Its margin card handles the
+      // whole thread, including replies and the bound-document read-only gate.
+      for (const [origIdx, , m] of matches) {
+        if (m && 'saved' in m && m.saved.contents.trim()) {
+          const root = findThreadRoot(noteThreadsOn(origIdx), savedNoteKey(m.saved.objNum))
+          if (root) setActiveNote({ origIdx, rootKey: root.key })
+          return
+        }
+      }
       // Every page of the selection is already marked → the click removes
       applyEditOps(
         matches.flatMap(([, , m]): Op[] =>
@@ -3134,6 +3427,35 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textDraft])
 
+  /** Saved shapes under a PDF-space point, topmost first, skipping ones pending deletion */
+  const savedShapesAt = (origIdx: number, px: number, py: number): SavedShapeAnnot[] => {
+    if (!cap('pdfAnnotDelete')) return []
+    const pendingDeleted = new Set(annotDeletesRef.current.map((d) => d.annot.objNum))
+    return [...(savedShapes.get(origIdx) ?? [])]
+      .reverse()
+      .filter(
+        (a) =>
+          !pendingDeleted.has(a.objNum) && outlineHit(a.outline, px, py, ERASE_REACH_PX / scale),
+      )
+  }
+
+  /** Eraser: drop every stroke or shape under the point, pending or saved. One drag
+      is one undo step. */
+  const eraseAt = (origIdx: number, [px, py]: [number, number], start: boolean) => {
+    if (readOnly || redactionCopyInFlight) return
+    if (start) eraseGestureRef.current++
+    const reach = ERASE_REACH_PX / scale
+    const ops: Op[] = drawingsRef.current.flatMap((d): Op[] => {
+      if (d.input.pageIndex !== origIdx || d.formWidgetId) return []
+      const outline = drawingOutline(d.input)
+      return outline && outlineHit(outline, px, py, reach)
+        ? [{ op: 'removeDrawing', id: d.id }]
+        : []
+    })
+    for (const annot of savedShapesAt(origIdx, px, py)) ops.push({ op: 'deleteSavedAnnot', annot })
+    if (ops.length > 0) applyEditOps(ops, { coalesceKey: `erase:${eraseGestureRef.current}` })
+  }
+
   /** Markup overlays don't take pointer events (text under them must stay selectable),
    *  so a bare click on the page content hit-tests them here. Only a true click counts:
    *  a drag that produced a text selection goes to the markup bar instead. Pending
@@ -3158,19 +3480,29 @@ export default function App() {
       setSelected(selection)
     }
     const at = popupPos(e.clientX, e.clientY)
+    // Drawn shapes sit above the markups they cross, so they take the click first
+    const shape = readOnly ? undefined : savedShapesAt(origIdx, px, py)[0]
+    if (shape) return select({ kind: 'savedShape', annot: shape, ...at })
     const onPage = markups.filter((m) => m.pageIndex === origIdx)
     for (let i = onPage.length - 1; i >= 0; i--) {
       const m = onPage[i]!
       if (hitQuads(m.quads)) return select({ kind: 'markup', id: m.id, ...at })
     }
-    if (readOnly) return
     // Markup annotations already saved in the file (skipping ones pending deletion)
     const pendingDeleted = new Set(annotDeletes.map((d) => d.annot.objNum))
     const saved = savedMarkups.get(origIdx) ?? []
     for (let i = saved.length - 1; i >= 0; i--) {
       const a = saved[i]!
       if (pendingDeleted.has(a.objNum) || !hitQuads(a.quads)) continue
-      return select({ kind: 'savedMarkup', annot: a, ...at })
+      const root = findThreadRoot(noteThreadsOn(origIdx), savedNoteKey(a.objNum))
+      if (root) {
+        e.stopPropagation()
+        setSelected(null)
+        setNoteDraft(null)
+        setActiveNote({ origIdx, rootKey: root.key })
+        return
+      }
+      if (!readOnly) return select({ kind: 'savedMarkup', annot: a, ...at })
     }
   }
 
@@ -3221,7 +3553,14 @@ export default function App() {
     block: TextBlock,
     blockText: string,
     edits: LocalTextEdit[] = textEdits,
-  ): { value: string; editId: string; foldedIds: string[]; charStyles?: string[] } | null => {
+  ): {
+    value: string
+    editId: string
+    foldedIds: string[]
+    charStyles?: string[]
+    reveal?: true
+    invisible?: true
+  } | null => {
     const inside = edits.filter((e) => {
       if (e.input.pageIndex !== origIdx) return false
       const r = e.input.rect
@@ -3272,6 +3611,10 @@ export default function App() {
       editId: inside[0]!.id,
       foldedIds: inside.slice(1).map((e) => e.id),
       charStyles: styles?.some((k) => k) ? styles : undefined,
+      // The eye state of the folded edits: a revealed line edit keeps the eye on
+      // in the paragraph editor (and rides the commit), a bake-layer edit offers it
+      reveal: inside.some((e) => e.input.reveal) || undefined,
+      invisible: inside.some((e) => e.invisible) || undefined,
     }
   }
 
@@ -3281,7 +3624,7 @@ export default function App() {
   const resolveDocFont = async (origIdx: number, fontId: string): Promise<DocFontStyle | null> => {
     const cached = docFontsRef.current.get(fontId)
     if (cached) return cached
-    if (!doc) return null
+    if (!doc || isBlankPage(origIdx)) return null
     try {
       const page = await doc.getPage(origIdx + 1)
       const f = page.commonObjs.get(fontId) as { name?: string } | null
@@ -3381,6 +3724,11 @@ export default function App() {
       font: te.input.newFont,
       bold: te.input.newBold ? true : undefined,
       italic: te.input.newItalic ? true : undefined,
+      // A committed reveal rides the pending edit: the matched run still draws
+      // nothing until save, so the eye stays offered and stays on — reopening,
+      // fixing a typo and committing must not let the text go invisible again
+      reveal: te.input.reveal ? true : undefined,
+      invisible: te.invisible ?? (te.input.reveal ? true : undefined),
       editId: te.id,
       cover: te.cover,
       seedInk: te.baseInk,
@@ -3435,6 +3783,13 @@ export default function App() {
       foldedIds: fold && fold.foldedIds.length > 0 ? fold.foldedIds : undefined,
       foldBase: fold?.value,
       foldStyles: fold?.charStyles,
+      // The folded edits' eye state rides in: a revealed line keeps the paragraph
+      // editor's eye on (and rides the commit past a text edit), and an edit on
+      // the bake layer keeps offering the eye. foldReveal pins what the fold
+      // seeded so an untouched commit still keeps the folded edits.
+      reveal: fold?.reveal,
+      foldReveal: fold?.reveal,
+      invisible: fold?.invisible,
       block: {
         leftPt: block.rect[0],
         firstBaseline: block.lines[0]!.y,
@@ -3472,6 +3827,9 @@ export default function App() {
             if (!d || d.origIdx !== origIdx || d.rect !== rect) return d
             let next = d
             if (v.bounds) next = { ...next, cover: v.bounds }
+            // Same as the line probe: the matched run draws nothing (the OCR bake
+            // layer's invisible form), so the eye toggle follows the data here too
+            if (v.invisible) next = { ...next, invisible: true }
             next = seedDraftColors(next, v)
             return next
           })
@@ -3683,6 +4041,10 @@ export default function App() {
             if (!d || d.editId || d.origIdx !== origIdx || d.rect !== rect) return d
             let next = d
             if (v.bounds) next = { ...next, cover: v.bounds }
+            // The run draws nothing (the OCR bake layer): the reveal toggle
+            // follows the data, so a scan that was recognized, saved and
+            // reopened still offers it.
+            if (v.invisible) next = { ...next, invisible: true }
             next = seedDraftColors(next, v)
             return next
           })
@@ -3760,189 +4122,13 @@ export default function App() {
 
   /** Fold a floating-editor draft into the pending-edit list; null = nothing changed,
       'overflow' = a block reflow would spill onto occupied space below (not merged —
-      the caller notifies and keeps the draft) */
+      the caller notifies and keeps the draft). The merged logic lives in
+      text-edit-preview; pageBlocks carries the neighbors the overflow guard measures
+      against and newId mints pending-edit ids. */
   const mergeTextDraft = (
     edits: LocalTextEdit[],
     d: TextDraft,
-  ): LocalTextEdit[] | null | 'overflow' => {
-    const existing = d.editId ? edits.find((e) => e.id === d.editId) : undefined
-    // Block drafts commit their reflowed form: greedy-wrap each paragraph to the
-    // block width in the same face/size the editor previews with, and anchor the
-    // rebuilt lines at the block corner with the block's original leading
-    let newText = d.value
-    let origin: [number, number] | undefined
-    let lineLeading: number | undefined
-    let lineXOffsets: number[] | undefined
-    let overflowed = false
-    // An emptied box commits as a deletion: newText '' tells the save to remove the
-    // matched run instead of rebuilding it (Escape still discards the draft)
-    if (d.value.trim() === '') newText = ''
-    if (d.block && d.value.trim() !== '') {
-      const size = d.size ?? d.fontSize
-      // Measure the reflow in the document's look-alike face when the user
-      // didn't pick one — it tracks the save-time advances better than the app font
-      const seedF = d.font ? undefined : d.seedFont
-      const css =
-        (d.font ? EDIT_FONT_BY_ID.get(d.font)?.css : undefined) ??
-        seedF?.css ??
-        getComputedStyle(document.body).fontFamily
-      const cssStyle = `${d.italic || seedF?.italic ? 'italic ' : ''}${boldToken(
-        d.bold,
-        !!d.font,
-        seedF?.weight,
-      )}`.trim()
-      lineLeading = d.block.lineHeight * (size / d.fontSize)
-      const wrapped = d.value
-        .split('\n')
-        .flatMap((p) => (p.trim() ? wrapText(p, d.block!.widthPt, size, css, cssStyle) : []))
-      // Checked only after the no-op early returns below: a re-wrap in the
-      // fallback face can grow a tight block even when nothing was edited,
-      // and an untouched dismiss must never be refused
-      overflowed = reflowOverflows(
-        d.block,
-        wrapped.length,
-        lineLeading,
-        size,
-        pageBlocks.get(d.origIdx),
-        d.rect,
-      )
-      newText = wrapped.join('\n')
-      origin = [d.block.leftPt, d.block.firstBaseline]
-      if (d.block.align !== 'left') {
-        lineXOffsets = wrapped.map((l) => {
-          const slack = d.block!.widthPt - measurePt(l, size, css, cssStyle)
-          return Math.max(0, d.block!.align === 'center' ? slack / 2 : slack)
-        })
-      }
-    }
-    // Selection-level styles: draft-space per-char keys carried onto the committed
-    // newText (wrapping only rearranges whitespace, so non-ws chars align in order)
-    const draftStyles = d.charStyles?.some((c) => c) ? d.charStyles : undefined
-    const keyRuns = draftStyles
-      ? colorsToRuns(
-          newText === d.value ? draftStyles : mapCharColors(d.value, draftStyles, newText),
-        )
-      : []
-    const styleRuns = keyRuns.length ? keyRunsToStyleRuns(keyRuns) : undefined
-    const prevValue = existing ? existing.input.newText : d.oldText
-    const cmpValue = existing && d.block ? newText : d.value
-    const prevSize = existing?.input.newFontSize
-    const prevColor = existing?.input.newColor && rgb255ToHex(existing.input.newColor)
-    const prevFont = existing?.input.newFont
-    const prevBold = existing?.input.newBold ? true : undefined
-    const prevItalic = existing?.input.newItalic ? true : undefined
-    // Baseline for "did the styles change": the pending edit's committed runs
-    // (newText offsets, same space as keyRuns), or — for a fresh draft — the
-    // document's own colors the probe seeded (oldText offsets: compare in draft
-    // space, the wrap may shift words and move newText offsets without any
-    // style changing). Seeded colors alone are not a change — they only ride
-    // along so a rebuild repaints them.
-    const prevRuns = existing
-      ? styleRunsToKeyRuns(existing.input.styleRuns ?? existing.input.colorRuns ?? [])
-      : (d.seedStyleRuns ?? [])
-    const cmpRuns = existing ? keyRuns : draftStyles ? colorsToRuns(draftStyles) : []
-    // Folded paragraph draft committed untouched: keep the folded line edits as
-    // they are instead of converting them into a whole-paragraph rebuild (the
-    // fold-seeded styles of those edits are not a change either)
-    if (
-      d.foldBase !== undefined &&
-      d.value === d.foldBase &&
-      d.size === undefined &&
-      d.color === undefined &&
-      d.font === undefined &&
-      d.bold === undefined &&
-      d.italic === undefined &&
-      colorRunsEqual(
-        draftStyles ? colorsToRuns(draftStyles) : [],
-        d.foldStyles ? colorsToRuns(d.foldStyles) : [],
-      )
-    )
-      return null
-    if (
-      cmpValue === prevValue &&
-      d.size === prevSize &&
-      d.color === prevColor &&
-      d.font === prevFont &&
-      d.bold === prevBold &&
-      d.italic === prevItalic &&
-      colorRunsEqual(cmpRuns, prevRuns)
-    )
-      return null
-    const dropFolded = (list: LocalTextEdit[]) =>
-      d.foldedIds && d.foldedIds.length > 0
-        ? list.filter((e) => !d.foldedIds!.includes(e.id))
-        : list
-    // A pure move reopened and closed untouched must stay a pure move: its stored
-    // newText keeps the document's own line breaks (which a DOM re-wrap would not
-    // reproduce), and "unchanged text" must not read as "revert" below — that
-    // would silently delete the pending move
-    if (
-      existing?.input.translate &&
-      d.value === d.oldText &&
-      d.size === undefined &&
-      d.color === undefined &&
-      d.font === undefined &&
-      d.bold === undefined &&
-      d.italic === undefined &&
-      keyRuns.length === 0
-    )
-      return null
-    if (
-      d.value === d.oldText &&
-      d.size === undefined &&
-      d.color === undefined &&
-      d.font === undefined &&
-      d.bold === undefined &&
-      d.italic === undefined &&
-      keyRuns.length === 0
-    ) {
-      // Reverted back to the original — the pending edit(s) are moot
-      return dropFolded(edits.filter((e) => e.id !== d.editId))
-    }
-    if (overflowed) return 'overflow'
-    const input: TextEditInput = {
-      pageIndex: d.origIdx,
-      rect: d.rect,
-      oldText: d.oldText,
-      newText,
-      fontSize: d.fontSize,
-      newFontSize: d.size,
-      newColor: d.color === undefined ? undefined : hexTo255(d.color),
-      styleRuns,
-      newFont: d.font,
-      newBold: d.bold,
-      newItalic: d.italic,
-      origin,
-      lineLeading,
-      lineXOffsets,
-      align: d.block && d.block.align !== 'left' ? d.block.align : undefined,
-      blockSource: d.block ? d.value : undefined,
-    }
-    return d.editId
-      ? dropFolded(edits).map((e) =>
-          e.id === d.editId
-            ? {
-                ...e,
-                input,
-                cover: d.cover ?? e.cover,
-                baseInk: d.seedInk ?? e.baseInk,
-                baseFont: d.seedFont ?? e.baseFont,
-                paper: d.paper ?? e.paper,
-              }
-            : e,
-        )
-      : [
-          ...edits,
-          {
-            id: newId(),
-            input,
-            cover: d.cover,
-            baseInk: d.seedInk,
-            baseFont: d.seedFont,
-            paper: d.paper,
-          },
-        ]
-  }
+  ): LocalTextEdit[] | null | 'overflow' => mergeTextDraftImpl(edits, d, { pageBlocks, newId })
 
   /** Background dry-run of a just-committed edit against the file. A span that doesn't
       line up with the underlying text objects would otherwise surface only at save time;
@@ -4099,13 +4285,503 @@ export default function App() {
     return plan.te
   }
 
+  // ── Form Design: author new AcroForm fields (pending until saved) ──
+
+  const lastRadioGroupRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (ribbonTab !== 'formDesign') {
+      setFormDesignTool(null)
+      setFormDesignPreview(false)
+      setSelectedFormFieldId(null)
+      setFreshFormFieldId(null)
+      lastRadioGroupRef.current = null
+    }
+  }, [ribbonTab])
+
+  const startFormDesignTool = (kind: FormDesignTool) => {
+    if (formDesignTool === kind) {
+      setFormDesignTool(null)
+      return
+    }
+    setEditTextMode(false)
+    setTextDraft(null)
+    setPendingTextInsert(null)
+    setDrawTool(null)
+    setPendingSign(null)
+    setSignatureTarget(null)
+    setEditImageMode(false)
+    setImagePick(null)
+    setPendingStaticFill(null)
+    setSelected(null)
+    setSelectedFormFieldId(null)
+    setFreshFormFieldId(null)
+    setFormDesignPreview(false)
+    setFormDesignTool(kind)
+  }
+
+  const nextFieldName = (prefix: string): string => {
+    const taken = editOpContext().fieldNames ?? new Set<string>()
+    for (let n = 1; ; n++) {
+      const name = `${prefix}_${n}`
+      if (!taken.has(name)) return name
+    }
+  }
+
+  /** Consecutive radio buttons join the group placed last; the first one starts a new group.
+   *  Done saves the button, so the group is remembered by name rather than read off the pending list */
+  const nextRadio = (): Pick<FormFieldInput, 'name' | 'exportValue'> => {
+    const remembered = lastRadioGroupRef.current
+    const name =
+      remembered &&
+      (formCatalog?.fields.get(remembered)?.kind === 'radio' ||
+        formFieldsRef.current.some((f) => f.input.kind === 'radio' && f.input.name === remembered))
+        ? remembered
+        : nextFieldName('radio')
+    lastRadioGroupRef.current = name
+    const used = new Set([
+      ...formFieldsRef.current
+        .filter((f) => f.input.kind === 'radio' && f.input.name === name)
+        .map((f) => f.input.exportValue),
+      ...(formCatalog?.fields.get(name)?.options ?? []),
+    ])
+    for (let n = 1; ; n++) {
+      const exportValue = `option_${n}`
+      if (!used.has(exportValue)) return { name, exportValue }
+    }
+  }
+
+  const addFormField = (
+    tool: FormDesignTool,
+    pageIndex: number,
+    rect: FormFieldInput['rect'],
+    keepTool = false,
+  ) => {
+    const kind: FormFieldKind = tool === 'date' ? 'text' : tool
+    const field: FormFieldInput =
+      kind === 'radio'
+        ? { ...nextRadio(), kind, pageIndex, rect }
+        : {
+            name: nextFieldName(tool),
+            kind,
+            pageIndex,
+            rect,
+            ...(tool === 'date' ? { dateFormat: 'yyyy-mm-dd' } : {}),
+            ...(kind === 'choice' ? { options: ['Option 1', 'Option 2'] } : {}),
+          }
+    const plan = applyEditOps([{ op: 'addFormField', field }])
+    if (plan.failures.length > 0) {
+      showNotice(plan.failures[0]!.error)
+      return
+    }
+    const created = plan.records[0]?.created?.[0] ?? null
+    setSelectedFormFieldId(created)
+    setFreshFormFieldId(created)
+    // One placement per arming, like WPS/Acrobat; Ctrl/⌘ or the ribbon toggle keeps the tool
+    if (!keepTool && !formDesignKeepTool) setFormDesignTool(null)
+  }
+
+  const patchFormField = (id: string, input: Partial<FormFieldInput>, coalesceKey?: string) => {
+    const field = formFieldsRef.current.find((f) => f.id === id)
+    const kind = field?.input.kind
+    // Changing the value or moving the button into another group must keep values unique there
+    if (kind === 'radio' && ('exportValue' in input || 'name' in input)) {
+      const next = (input.exportValue ?? field!.input.exportValue ?? '').trim()
+      const group = (input.name ?? field!.input.name).trim()
+      const taken =
+        formFieldsRef.current.some(
+          (f) =>
+            f.id !== id &&
+            f.input.kind === 'radio' &&
+            f.input.name === group &&
+            f.input.exportValue === next,
+        ) || (formCatalog?.fields.get(group)?.options ?? []).includes(next)
+      if (!next || taken) {
+        showNotice(t('formDesignExportValueTaken'))
+        return false
+      }
+    }
+    const ops: Op[] = [{ op: 'patchFormField', id, kind, input }]
+    // A radio group has one default: checking this button unchecks its pending siblings
+    if (kind === 'radio' && input.checked) {
+      for (const f of formFieldsRef.current) {
+        if (
+          f.id !== id &&
+          f.input.kind === 'radio' &&
+          f.input.name === field!.input.name &&
+          f.input.checked
+        )
+          ops.push({ op: 'patchFormField', id: f.id, kind, input: { checked: false } })
+      }
+    }
+    const plan = applyEditOps(ops, { coalesceKey })
+    if (plan.failures.length > 0)
+      showNotice(
+        t(
+          'options' in input
+            ? 'formDesignOptionsEmpty'
+            : 'exportValue' in input
+              ? 'formDesignExportValueTaken'
+              : 'formDesignNameInvalid',
+        ),
+      )
+    return plan.failures.length === 0
+  }
+
+  /** Existing widgets edit through their own bucket; only rect and required apply to them */
+  const patchDesignField = (
+    field: DesignField,
+    input: Partial<FormFieldInput>,
+    coalesceKey?: string,
+  ) => {
+    const widgetId = designWidgetId(field.id)
+    if (!widgetId) return patchFormField(field.id, input, coalesceKey)
+    if (input.rect && isSignedWidget(widgetId)) {
+      showNotice(t('formDesignSignedLocked'))
+      return false
+    }
+    const patch: Partial<FormWidgetEditInput> = {}
+    if (input.rect) patch.rect = input.rect
+    if (input.required !== undefined) patch.required = input.required
+    if (Object.keys(patch).length === 0) return true
+    const plan = applyEditOps(
+      [{ op: 'editFormWidget', widgetId, fieldName: field.name, input: patch }],
+      { coalesceKey },
+    )
+    return plan.failures.length === 0
+  }
+
+  const deleteFormField = (id: string) => {
+    const widgetId = designWidgetId(id)
+    if (widgetId) {
+      const w = formCatalog?.widgets.find((x) => x.id === widgetId)
+      if (w && isSignedWidget(widgetId)) {
+        showNotice(t('formDesignSignedLocked'))
+        return
+      }
+      if (w) {
+        applyEditOps([
+          { op: 'editFormWidget', widgetId, fieldName: w.fieldName, input: { remove: true } },
+        ])
+        showNotice(t('formDesignDeleted'))
+      }
+    } else if (formFieldsRef.current.some((f) => f.id === id)) {
+      applyEditOps([{ op: 'removeFormField', id }])
+      showNotice(t('formDesignDeleted'))
+    }
+    setSelectedFormFieldIds((cur) => cur.filter((x) => x !== id))
+    setFreshFormFieldId((cur) => (cur === id ? null : cur))
+  }
+
+  /** One undo step for a group move/align; signed widgets are skipped with a notice */
+  const applyDesignRects = (
+    changes: { field: DesignField; rect: FormFieldInput['rect'] }[],
+    coalesceKey?: string,
+  ) => {
+    const ops: Op[] = []
+    let locked = false
+    for (const { field, rect } of changes) {
+      const widgetId = designWidgetId(field.id)
+      if (!widgetId) ops.push({ op: 'patchFormField', id: field.id, input: { rect } })
+      else if (isSignedWidget(widgetId)) locked = true
+      else ops.push({ op: 'editFormWidget', widgetId, fieldName: field.name, input: { rect } })
+    }
+    if (locked) showNotice(t('formDesignSignedLocked'))
+    if (ops.length > 0) applyEditOps(ops, { coalesceKey })
+  }
+
+  /** Align/distribute/size the selection in display space (what the user sees), per page */
+  const arrangeSelected = (how: Arrange) => {
+    const byPage = new Map<number, DesignField[]>()
+    for (const f of selectedDesignFields)
+      byPage.set(f.pageIndex, [...(byPage.get(f.pageIndex) ?? []), f])
+    const changes: { field: DesignField; rect: FormFieldInput['rect'] }[] = []
+    for (const [pageIndex, fields] of byPage) {
+      if (fields.length < 2) continue
+      const geom = pageGeom(pageIndex)
+      const boxes = fields.map((f) => ({ f, b: pdfRectToCss(geom, f.rect, 1) }))
+      const anchor = boxes[0]!.b
+      const minL = Math.min(...boxes.map((x) => x.b.left))
+      const maxR = Math.max(...boxes.map((x) => x.b.left + x.b.width))
+      const minT = Math.min(...boxes.map((x) => x.b.top))
+      const maxB = Math.max(...boxes.map((x) => x.b.top + x.b.height))
+      const next = boxes.map(({ b }) => ({ ...b }))
+      switch (how) {
+        case 'left':
+          next.forEach((b) => (b.left = minL))
+          break
+        case 'right':
+          next.forEach((b) => (b.left = maxR - b.width))
+          break
+        case 'top':
+          next.forEach((b) => (b.top = minT))
+          break
+        case 'bottom':
+          next.forEach((b) => (b.top = maxB - b.height))
+          break
+        case 'centerH':
+          next.forEach((b) => (b.left = (minL + maxR) / 2 - b.width / 2))
+          break
+        case 'centerV':
+          next.forEach((b) => (b.top = (minT + maxB) / 2 - b.height / 2))
+          break
+        case 'sameWidth':
+          next.forEach((b) => (b.width = anchor.width))
+          break
+        case 'sameHeight':
+          next.forEach((b) => (b.height = anchor.height))
+          break
+        case 'sameSize':
+          next.forEach((b) => {
+            b.width = anchor.width
+            b.height = anchor.height
+          })
+          break
+        case 'distributeH':
+        case 'distributeV': {
+          if (next.length < 3) break
+          const horizontal = how === 'distributeH'
+          const order = next
+            .map((_, i) => i)
+            .sort((i, j) =>
+              horizontal ? next[i]!.left - next[j]!.left : next[i]!.top - next[j]!.top,
+            )
+          const total = next.reduce((acc, b) => acc + (horizontal ? b.width : b.height), 0)
+          const span = horizontal ? maxR - minL : maxB - minT
+          const gap = (span - total) / (next.length - 1)
+          let cursor = horizontal ? minL : minT
+          for (const i of order) {
+            const b = next[i]!
+            if (horizontal) b.left = cursor
+            else b.top = cursor
+            cursor += (horizontal ? b.width : b.height) + gap
+          }
+          break
+        }
+      }
+      const size = dispSize(pageIndex)
+      next.forEach((b, i) => {
+        const [ax, ay] = viewToPdf(geom, b.left, b.top)
+        const [bx, by] = viewToPdf(geom, b.left + b.width, b.top + b.height)
+        changes.push({
+          field: boxes[i]!.f,
+          rect: clampRectToPage(
+            [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)],
+            geom,
+            size.width,
+            size.height,
+          ),
+        })
+      })
+    }
+    if (changes.length > 0) applyDesignRects(changes)
+  }
+
+  /** Copyable description of a design field; saved widgets are re-created as new fields on paste */
+  const designFieldInput = (f: DesignField): FormFieldInput | null => {
+    if (f.pending) return f.pending.input
+    const widgetId = designWidgetId(f.id)
+    const w = widgetId ? formCatalog?.widgets.find((x) => x.id === widgetId) : undefined
+    if (!w) return null
+    return {
+      name: w.fieldName,
+      kind: w.kind,
+      pageIndex: w.pageIndex,
+      rect: f.rect,
+      required: f.required,
+      ...(w.kind === 'text'
+        ? {
+            multiLine: w.multiLine,
+            maxLen: w.maxLen ?? undefined,
+            textAlignment: w.textAlignment,
+            ...(w.dateFormat ? { dateFormat: w.dateFormat } : {}),
+          }
+        : {}),
+      ...(w.kind === 'radio' ? { exportValue: w.buttonValue } : {}),
+      ...(w.kind === 'choice'
+        ? { options: w.options.map((o) => o.exportValue), value: w.value }
+        : {}),
+    }
+  }
+
+  const copySelectedFormFields = () => {
+    const inputs = selectedDesignFields.flatMap((f) => designFieldInput(f) ?? [])
+    if (inputs.length === 0) return false
+    formClipboardRef.current = inputs
+    return true
+  }
+
+  /** Paste as new fields (fresh unique names, radio groups renamed together), shifted by 12 pt */
+  const pasteFormFields = (pageIndex?: number) => {
+    const items = formClipboardRef.current
+    if (items.length === 0) return
+    const taken = new Set(editOpContext().fieldNames ?? [])
+    const fresh = (base: string) => {
+      const stem = base.replace(/_\d+$/, '')
+      for (let n = 1; ; n++) {
+        const name = `${stem}_${n}`
+        if (!taken.has(name)) {
+          taken.add(name)
+          return name
+        }
+      }
+    }
+    const radioNames = new Map<string, string>()
+    const ops: Op[] = items.map((input) => {
+      let name = radioNames.get(input.name)
+      if (!name) {
+        name = fresh(input.name)
+        if (input.kind === 'radio') radioNames.set(input.name, name)
+      }
+      const [x1, y1, x2, y2] = input.rect
+      const page = pageIndex ?? input.pageIndex
+      const size = dispSize(page)
+      const geom = pageGeom(page)
+      // Down-and-right on screen, whatever the page rotation
+      const [ox, oy] = viewToPdf(geom, 0, 0)
+      const [px, py] = viewToPdf(geom, PASTE_OFFSET_PTS, PASTE_OFFSET_PTS)
+      const [dx, dy] = [px - ox, py - oy]
+      const rect = clampRectToPage(
+        [x1 + dx, y1 + dy, x2 + dx, y2 + dy],
+        geom,
+        size.width,
+        size.height,
+      )
+      return { op: 'addFormField', field: { ...input, name, pageIndex: page, rect } }
+    })
+    const plan = applyEditOps(ops)
+    if (plan.failures.length > 0) {
+      showNotice(plan.failures[0]!.error)
+      return
+    }
+    setSelectedFormFieldIds(plan.records.flatMap((r) => r.created ?? []))
+    setFreshFormFieldId(null)
+  }
+
+  const duplicateSelectedFormFields = () => {
+    const before = formClipboardRef.current
+    if (copySelectedFormFields()) pasteFormFields()
+    formClipboardRef.current = before
+  }
+
+  /** One undo step for the whole selection; signed widgets stay and are reported once */
+  const deleteSelectedFormFields = () => {
+    const ops: Op[] = []
+    let locked = false
+    for (const id of selectedFormFieldIds) {
+      const widgetId = designWidgetId(id)
+      if (widgetId) {
+        const w = formCatalog?.widgets.find((x) => x.id === widgetId)
+        if (!w) continue
+        if (isSignedWidget(widgetId)) locked = true
+        else
+          ops.push({
+            op: 'editFormWidget',
+            widgetId,
+            fieldName: w.fieldName,
+            input: { remove: true },
+          })
+      } else if (formFieldsRef.current.some((f) => f.id === id)) {
+        ops.push({ op: 'removeFormField', id })
+      }
+    }
+    if (locked) showNotice(t('formDesignSignedLocked'))
+    if (ops.length === 0) return
+    applyEditOps(ops)
+    setSelectedFormFieldIds([])
+    setFreshFormFieldId(null)
+    showNotice(t('formDesignDeleted'))
+  }
+
+  /** Scan every page for blanks a reader would fill (underscores, boxes, "Label:" gaps) and add them as pending fields */
+  const detectFields = async () => {
+    if (!doc || detectingFields) return
+    setDetectingFields(true)
+    try {
+      const taken = new Set(editOpContext().fieldNames ?? [])
+      const found: FormFieldInput[] = []
+      for (const origIdx of visList) {
+        // Pending blank pages have no PDF.js page or printed fields to detect yet.
+        if (isBlankPage(origIdx)) continue
+        const page = await doc.getPage(origIdx + 1)
+        const { items, shapes } = await collectDetectInput(page)
+        const g = pageGeom(origIdx)
+        const unit = g.userUnit ?? 1
+        const x0 = g.x0 ?? 0
+        const y0 = g.y0 ?? 0
+        const occupied = [
+          ...(liveFormCatalog?.byPage.get(origIdx) ?? []).map((w) => w.rect),
+          ...formFieldsRef.current
+            .filter((f) => f.input.pageIndex === origIdx)
+            .map((f) => f.input.rect),
+        ]
+        const fields = detectFormFields({
+          pageIndex: origIdx,
+          pageBox: [x0, y0, x0 + g.pw / unit, y0 + g.ph / unit],
+          items,
+          shapes,
+          occupied,
+          taken,
+        })
+        for (const f of fields) taken.add(f.name)
+        found.push(...fields)
+        if (found.length >= DETECT_FIELD_CAP) break
+      }
+      if (found.length === 0) {
+        showNotice(t('formDesignDetectedNone'))
+        return
+      }
+      const plan = applyEditOps(
+        found.slice(0, DETECT_FIELD_CAP).map((field) => ({ op: 'addFormField', field })),
+      )
+      if (plan.failures.length > 0) {
+        showNotice(plan.failures[0]!.error)
+        return
+      }
+      setFormDesignTool(null)
+      setFreshFormFieldId(null)
+      setSelectedFormFieldIds(plan.records.flatMap((r) => r.created ?? []))
+      showNotice(t('formDesignDetected', { count: plan.records.length }))
+    } finally {
+      setDetectingFields(false)
+    }
+  }
+
+  /** A signed field (saved visual signature or a pending one) stays put, as in Acrobat */
+  const isSignedWidget = (widgetId: string) =>
+    signedFormWidgetIds.has(widgetId) ||
+    !!formCatalog?.widgets.find((x) => x.id === widgetId)?.signed
+
+  /** Arrow keys move on screen; the display delta goes through each page's rotation */
+  const nudgeSelectedFormFields = (vx: number, vy: number) => {
+    applyDesignRects(
+      selectedDesignFields.map((field) => {
+        const geom = pageGeom(field.pageIndex)
+        const size = dispSize(field.pageIndex)
+        const [ax, ay] = viewToPdf(geom, 0, 0)
+        const [bx, by] = viewToPdf(geom, vx, vy)
+        const [dx, dy] = [bx - ax, by - ay]
+        const [x1, y1, x2, y2] = field.rect
+        return {
+          field,
+          rect: clampRectToPage(
+            [x1 + dx, y1 + dy, x2 + dx, y2 + dy],
+            geom,
+            size.width,
+            size.height,
+          ),
+        }
+      }),
+      `formFields:nudge:${selectedFormFieldIds.join(',')}`,
+    )
+  }
+
   const deleteSelected = () => {
     const sel = selected
     if (!sel) return
     const op: Op =
       sel.kind === 'markup'
         ? { op: 'removeMarkup', id: sel.id }
-        : sel.kind === 'savedMarkup'
+        : sel.kind === 'savedMarkup' || sel.kind === 'savedShape'
           ? { op: 'deleteSavedAnnot', annot: sel.annot }
           : sel.kind === 'drawing'
             ? { op: 'removeDrawing', id: sel.id }
@@ -4243,6 +4919,7 @@ export default function App() {
     setNotice(msg)
     noticeTimerRef.current = window.setTimeout(() => setNotice(null), 8000)
   }
+  nothingToRecognize.current = () => showNotice(t('ocrNothing'))
 
   /** the "Open in app" action of the web "use the app" messages; the host owns every dialog and
       alert, so the result needs no handling here */
@@ -4314,7 +4991,10 @@ export default function App() {
     edits: LocalTextEdit[] = textEdits,
     noteFlush?: { drawings: LocalDrawing[]; noteEdits: LocalNoteEdit[] },
     extraDrawings: LocalDrawing[] = [],
-    pending?: Pick<PendingLists, 'markups' | 'annotDeletes' | 'textInserts' | 'imageEdits'>,
+    pending?: Pick<
+      PendingLists,
+      'markups' | 'annotDeletes' | 'textInserts' | 'imageEdits' | 'formFields' | 'blankPages'
+    >,
     bake: readonly LocalTextInsert[] = ocrBakeInserts,
   ) =>
     withoutFileNoteWrites(
@@ -4326,22 +5006,21 @@ export default function App() {
     noteFlush: { drawings: LocalDrawing[]; noteEdits: LocalNoteEdit[] } | undefined,
     extraDrawings: LocalDrawing[],
     pending:
-      Pick<PendingLists, 'markups' | 'annotDeletes' | 'textInserts' | 'imageEdits'> | undefined,
+      | Pick<
+          PendingLists,
+          'markups' | 'annotDeletes' | 'textInserts' | 'imageEdits' | 'formFields' | 'blankPages'
+        >
+      | undefined,
     bake: readonly LocalTextInsert[],
   ) => ({
     markups: (pending?.markups ?? markups).map(({ id: _id, ...rest }) => rest),
     ...(noteAuthor ? { annotationAuthor: noteAuthor } : {}),
-    annotDeletes: (pending?.annotDeletes ?? annotDeletes).map((d): AnnotDeleteInput => ({
-      pageIndex: d.annot.pageIndex,
-      objNum: d.annot.objNum,
-      subtype: d.annot.type,
-      rect: d.annot.rect,
-      // A note thread's comments all share the root's rect; contents disambiguates
-      ...(d.annot.type === 'note' ? { contents: d.annot.contents } : {}),
-    })),
+    annotDeletes: (pending?.annotDeletes ?? annotDeletes).map((d) => annotDeleteInput(d.annot)),
     noteEdits: (noteFlush?.noteEdits ?? noteEdits).map((e): NoteEditInput => ({
       pageIndex: e.annot.pageIndex,
       objNum: e.annot.objNum,
+      subtype: e.annot.type,
+      quadPoints: e.annot.quadPoints,
       rect: e.annot.rect,
       oldContents: e.annot.contents,
       contents: e.contents,
@@ -4356,6 +5035,9 @@ export default function App() {
     staticFormFills,
     stamps: stampCfg ? renderStamps(stampCfg, visList) : [],
     formValues: [...formEdits.values()],
+    formFields: (pending?.formFields ?? formFieldsRef.current).map((f) => f.input),
+    blankPages: (pending?.blankPages ?? blankPagesRef.current).map((b) => b.input),
+    formWidgetEdits: [...formWidgetEdits.values()],
     rotations: [...rotations].map(([pageIndex, delta]) => ({ pageIndex, delta })),
     deletedPages: [...deleted],
     ...(order ? { pageOrder: visList } : {}),
@@ -4460,7 +5142,15 @@ export default function App() {
     const noteFlush = commitNoteEdit()
     // A drained save (queued behind one that wrote) leaves out what that save already wrote
     const written = drained ? lastWrittenRef.current : null
+    // An automatic tick leaves the open property card pending; explicit/internal flushes include it.
+    const fields = formFieldsRef.current.filter(
+      (f) => origin !== 'auto' || f.id !== heldFormFieldId,
+    )
     const toWrite: PendingLists = {
+      formFields: written ? dropWrittenPending(fields, written.formFields) : fields,
+      blankPages: written
+        ? dropWrittenPending(blankPagesRef.current, written.blankPages)
+        : blankPagesRef.current,
       markups: written ? dropWrittenPending(markups, written.markups) : markups,
       annotDeletes: written ? dropWrittenPending(annotDeletes, written.annotDeletes) : annotDeletes,
       noteEdits: written
@@ -4478,7 +5168,7 @@ export default function App() {
       drainedAfterBake: written !== null && lastBakedRef.current,
     })
     const anythingToSave =
-      (written ? hasOrdinaryDirty(toWrite) : ordinaryDirty) ||
+      hasOrdinaryDirty(toWrite) ||
       edits !== textEdits ||
       noteFlush.drawings !== drawings ||
       noteFlush.noteEdits !== noteEdits ||
@@ -4522,6 +5212,9 @@ export default function App() {
       imageEditIds: new Set(imageEdits.map((ie) => ie.id)),
       stampCfg,
       formEdits,
+      formFieldIds: new Set(toWrite.formFields.map((f) => f.id)),
+      blankPageIds: new Set(toWrite.blankPages.map((b) => b.id)),
+      formWidgetEdits,
       rotations,
       metadata,
       outline: pendingOutline?.edited ? pendingOutline.tree : null,
@@ -4551,6 +5244,8 @@ export default function App() {
         return false
       }
       lastWrittenRef.current = {
+        formFields: toWrite.formFields,
+        blankPages: toWrite.blankPages,
         markups,
         annotDeletes,
         noteEdits: noteFlush.noteEdits,
@@ -4683,6 +5378,8 @@ export default function App() {
               {
                 pageIndex: ni,
                 objNum: e.annot.objNum,
+                subtype: e.annot.type,
+                quadPoints: e.annot.quadPoints,
                 rect: e.annot.rect,
                 oldContents: inFlightWrites.get(e.annot.objNum) ?? e.annot.contents,
                 contents: e.contents,
@@ -4841,6 +5538,9 @@ export default function App() {
       imageEdits.length > 0 ||
       stampCfg !== null ||
       formEdits.size > 0 ||
+      formFields.length > 0 ||
+      blankPages.length > 0 ||
+      formWidgetEdits.size > 0 ||
       rotations.size > 0 ||
       deleted.size > 0 ||
       order !== null ||
@@ -4964,14 +5664,14 @@ export default function App() {
       buildStamps(
         pages.map((origIdx, i) => ({
           origIdx,
-          pw: sizes[origIdx]!.width,
-          ph: sizes[origIdx]!.height,
+          pw: allSizes[origIdx]!.width,
+          ph: allSizes[origIdx]!.height,
           displayNo: i + 1,
         })),
         cfg.wm,
         cfg.hf,
       ),
-    [sizes],
+    [allSizes],
   )
 
   const applyStamps = (wm: WatermarkConfig | null, hf: HeaderFooterConfig | null) => {
@@ -5274,30 +5974,89 @@ export default function App() {
     setPendingStaticFill(null)
   }
 
+  const pdfRectFromView = (
+    geom: PageGeom,
+    left: number,
+    top: number,
+    w: number,
+    h: number,
+  ): [number, number, number, number] => {
+    const [ax, ay] = viewToPdf(geom, left, top)
+    const [bx, by] = viewToPdf(geom, left + w, top + h)
+    return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]
+  }
+
+  const pageBoxShapesRef = useRef(
+    new Map<number, readonly (readonly [number, number, number, number])[]>(),
+  )
+  useEffect(() => {
+    pageBoxShapesRef.current = new Map()
+  }, [doc])
+  const pageBoxShapes = async (origIdx: number) => {
+    const cached = pageBoxShapesRef.current.get(origIdx)
+    if (cached) return cached
+    if (!doc) return []
+    const shapes = await collectDetectInput(await doc.getPage(origIdx + 1))
+      .then((r) => r.shapes)
+      .catch(() => [])
+    pageBoxShapesRef.current.set(origIdx, shapes)
+    return shapes
+  }
+
+  /** A check/cross dropped on an interactive check box ticks that field; on a printed box it fills the box */
+  const placeFormMark = async (
+    kind: 'check' | 'cross',
+    pick: Extract<SignatureData, { kind: 'image' }>,
+    origIdx: number,
+    vx: number,
+    vy: number,
+  ) => {
+    const geom = pageGeom(origIdx)
+    const [px, py] = viewToPdf(geom, vx, vy)
+    const widget = checkboxWidgetAt(liveFormCatalog?.byPage.get(origIdx) ?? [], px, py)
+    if (widget) {
+      applyEditOps([
+        { op: 'setFormValue', value: { name: widget.fieldName, kind: 'checkbox', checked: true } },
+      ])
+      return
+    }
+    const box = printedBoxAt(await pageBoxShapes(origIdx), px, py)
+    if (box) {
+      const rect = markRectForBox(box)
+      const image = renderStaticFormMark(kind, rect[2] - rect[0])
+      if (image) commitPlacedImage(origIdx, image.image, rect, kind)
+      return
+    }
+    const disp = geomDispSize(geom)
+    const left = Math.min(Math.max(vx - pick.width / 2, 0), Math.max(disp.width - pick.width, 0))
+    const top = Math.min(Math.max(vy - pick.height / 2, 0), Math.max(disp.height - pick.height, 0))
+    commitPlacedImage(
+      origIdx,
+      pick.image,
+      pdfRectFromView(geom, left, top, pick.width, pick.height),
+      kind,
+    )
+  }
+
   /** Drop the picked image centered on the click point, into the text-below band by default */
   const placeImage = (origIdx: number, vx: number, vy: number) => {
     const pick = imagePick
     if (!pick) return
+    const fill = pendingStaticFill
+    setImagePick(null)
+    setPendingStaticFill(null)
+    if (fill === 'check' || fill === 'cross') {
+      void placeFormMark(fill, pick, origIdx, vx, vy)
+      return
+    }
     const geom = pageGeom(origIdx)
     const disp = geomDispSize(geom)
-    const k = pendingStaticFill
-      ? staticFormFillPlaceK()
-      : imagePlaceK(pick, disp.width, disp.height)
+    const k = fill ? staticFormFillPlaceK() : imagePlaceK(pick, disp.width, disp.height)
     const w = pick.width * k
     const h = pick.height * k
     const left = Math.min(Math.max(vx - w / 2, 0), Math.max(disp.width - w, 0))
     const top = Math.min(Math.max(vy - h / 2, 0), Math.max(disp.height - h, 0))
-    const [ax, ay] = viewToPdf(geom, left, top)
-    const [bx, by] = viewToPdf(geom, left + w, top + h)
-    const rect: [number, number, number, number] = [
-      Math.min(ax, bx),
-      Math.min(ay, by),
-      Math.max(ax, bx),
-      Math.max(ay, by),
-    ]
-    commitPlacedImage(origIdx, pick.image, rect, pendingStaticFill)
-    setImagePick(null)
-    setPendingStaticFill(null)
+    commitPlacedImage(origIdx, pick.image, pdfRectFromView(geom, left, top, w, h), fill)
   }
 
   /** Queue an insertImage op; fill != null tags it as a static form fill (text/check/cross) */
@@ -5885,7 +6644,7 @@ export default function App() {
       number,
       {
         rects: [number, number, number, number][]
-        annots: (SavedMarkupAnnot | SavedNoteAnnot)[]
+        annots: SavedAnnot[]
         text: { probe: TextEditInput; rect: [number, number, number, number] }[]
       }
     >()
@@ -5978,13 +6737,7 @@ export default function App() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       const pxWidth = Math.min(Math.ceil(clip.width * scale * dpr), 2800)
       const rotIdx = ((Math.round(rotDelta(pageIndex) / 90) % 4) + 4) % 4
-      const excludedAnnots = job.annots.map((a): AnnotDeleteInput => ({
-        pageIndex: a.pageIndex,
-        objNum: a.objNum,
-        subtype: a.type,
-        rect: a.rect,
-        ...(a.type === 'note' ? { contents: a.contents } : {}),
-      }))
+      const excludedAnnots = job.annots.map(annotDeleteInput)
       const annotKey = excludedAnnots
         .map((a) => `${a.objNum}:${a.subtype}:${imageRectKey(a.rect)}`)
         .join(',')
@@ -6028,42 +6781,56 @@ export default function App() {
   }, [livePreviewRects, scale, pageGeom, rotDelta, filePath])
 
   /** Export PNG or JPG: current page or all visible pages, 150dpi equivalent */
-  const exportImages = (allPages: boolean, format: 'png' | 'jpg' = 'png') =>
-    flushThen(async () => {
-      if (!doc || exporting) return
-      setExporting(true)
-      try {
-        const targets = allPages ? visList : [curOrigIdx].filter((i) => i >= 0)
-        const images: string[] = []
-        const pageNumbers: number[] = []
-        const canvas = document.createElement('canvas')
-        for (const origIdx of targets) {
-          const page = await doc.getPage(origIdx + 1)
-          const viewport = page.getViewport({
-            scale: 150 / 72,
-            rotation: (page.rotate + rotDelta(origIdx)) % 360,
-          })
-          canvas.width = Math.floor(viewport.width)
-          canvas.height = Math.floor(viewport.height)
-          await page.render({ canvas, viewport }).promise
-          images.push(encodeExportPage(canvas, format))
-          pageNumbers.push(visList.indexOf(origIdx) + 1)
-        }
-        canvas.width = 0
-        canvas.height = 0
-        const result = await window.pdfApi.exportImages({
-          images,
-          pageNumbers,
-          baseName: fileName.replace(/\.pdf$/i, ''),
-          format,
-        })
-        if (!result.ok) opFailed(result.error)
-      } catch (err) {
-        opFailed(err instanceof Error ? err.message : String(err))
-      } finally {
-        setExporting(false)
-      }
-    })
+  const exportImages = async (allPages: boolean, format: 'png' | 'jpg' = 'png') => {
+    if (!doc || !filePath || exporting || convertBusy) return
+    setExporting(true)
+    try {
+      await flushThen(async () => {
+        // Saving replaces and retires the displayed PDF. Like print, render a fresh
+        // document: its pages already include edits, rotations and inserted blanks.
+        const bytes = await readFileBytes(window.pdfApi, filePath)
+        await withLoadedPdf(
+          bytes,
+          diskPasswordRef.current ?? passwordRef.current,
+          async (saved) => {
+            const pageNumbers = allPages
+              ? Array.from({ length: saved.numPages }, (_, i) => i + 1)
+              : [Math.min(Math.max(1, currentPage), saved.numPages)]
+            const images: string[] = []
+            const canvas = document.createElement('canvas')
+            try {
+              for (const pageNo of pageNumbers) {
+                const page = await saved.getPage(pageNo)
+                try {
+                  const viewport = page.getViewport({ scale: 150 / 72 })
+                  canvas.width = Math.floor(viewport.width)
+                  canvas.height = Math.floor(viewport.height)
+                  await page.render({ canvas, viewport }).promise
+                  images.push(encodeExportPage(canvas, format))
+                } finally {
+                  page.cleanup()
+                }
+              }
+            } finally {
+              canvas.width = 0
+              canvas.height = 0
+            }
+            const result = await window.pdfApi.exportImages({
+              images,
+              pageNumbers,
+              baseName: fileName.replace(/\.pdf$/i, ''),
+              format,
+            })
+            if (!result.ok) opFailed(result.error)
+          },
+        )
+      })
+    } catch (err) {
+      opFailed(err instanceof Error ? err.message : String(err))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   /** Commit the margin draft card as a pending note; the new thread becomes active */
   const confirmNoteDraft = (text: string) => {
@@ -6183,6 +6950,8 @@ export default function App() {
             ? {
                 replyToSaved: {
                   objNum: root.saved.objNum,
+                  subtype: root.saved.type,
+                  quadPoints: root.saved.quadPoints,
                   rect: root.saved.rect,
                   contents: root.saved.contents,
                 },
@@ -6419,10 +7188,6 @@ export default function App() {
       }),
     )
   }
-  const insertBlankPageAt = (afterVisIdx: number) =>
-    rewriteInPlace(() =>
-      window.pdfApi.insertBlankPage({ path: filePath, afterPageIndex: afterVisIdx }),
-    )
   const splitPdfToFolder = (chunkSize: number) =>
     runFileOp(() => window.pdfApi.splitPdf({ path: filePath, chunkSize, baseName: baseName() }))
   const mergePagesToFile = (
@@ -6487,18 +7252,42 @@ export default function App() {
     showNotice(savedPct > 0 ? t('reduceDone', { pct: savedPct }) : t('reduceAlreadySmall'))
   }
 
-  const insertPdf = (afterOrigIdx: number) =>
-    flushThen(async () => {
+  const insertPdf = (afterOrigIdx: number) => {
+    // the flush bakes the visible order into the file, so the anchor becomes its visible position
+    const afterPageIndex = visListOf(orderRef.current).indexOf(afterOrigIdx)
+    return flushThen(async () => {
       const before = await readFileBytes(window.pdfApi, filePath)
-      const result = await window.pdfApi.insertPdf({ path: filePath, afterPageIndex: afterOrigIdx })
+      const result = await window.pdfApi.insertPdf({ path: filePath, afterPageIndex })
       if (!result.ok) {
         opFailed(result.error)
         return
       }
       if (!('canceled' in result)) await reloadWritten(before)
     })
+  }
 
-  const insertBlankPage = (afterOrigIdx: number) => insertBlankPageAt(visList.indexOf(afterOrigIdx))
+  /** Pending edit like a new slide in Slides: shows up at once, drags, undoes, lands in the file on save. -1 / null = first page */
+  const insertBlankPage = (
+    afterOrigIdx: number | null,
+  ): { ok: true; pageIndex: number } | { ok: false; error: string } => {
+    const after = afterOrigIdx !== null && afterOrigIdx >= 0 ? afterOrigIdx : null
+    const neighbor = after ?? visListOf(orderRef.current)[0]
+    const size =
+      neighbor !== undefined && (allSizes[neighbor] ?? blankSizeNow(neighbor))
+        ? geomDispSize(pageGeomRef.current(neighbor))
+        : { width: 595.28, height: 841.89 }
+    const pageIndex = sizes.length + blankPagesRef.current.length
+    const plan = applyEditOpsRef.current([
+      { op: 'insertBlankPage', after, pageIndex, width: size.width, height: size.height },
+    ])
+    if (plan.failures.length > 0) {
+      const error = plan.failures[0]!.error
+      opFailed(error)
+      return { ok: false, error }
+    }
+    scrollAfterReorderRef.current = pageIndex
+    return { ok: true, pageIndex }
+  }
 
   const openSplitDlg = () => {
     setSplitInput('1')
@@ -6577,7 +7366,7 @@ export default function App() {
 
   /** Render the page as displayed (rotation included) for the crop dialog */
   const openPageCrop = async (origIdx: number) => {
-    if (!doc) return
+    if (!doc || isBlankPage(origIdx)) return
     try {
       const page = await doc.getPage(origIdx + 1)
       const rotation = (((page.rotate + rotDelta(origIdx)) % 360) + 360) % 360
@@ -6610,90 +7399,16 @@ export default function App() {
     void cropPagesOnDisk(pages, crop)
   }
 
-  // currentPage only tracks scroll, so it can outlive a page deletion
-  const printCurrentPage = Math.max(1, Math.min(currentPage, pageCount))
-  const openPrintDlg = () => {
-    if (!cap('print')) return
-    setPrintMode('all')
-    setPrintInput(String(printCurrentPage))
-    setPrintInvalid(false)
-    setPrintParity('all')
-    setPrintDlg(true)
-    window.pdfApi
-      .listPrinters()
-      .then(setPrinters)
-      .catch(() => undefined)
-  }
-
-  /** Print: save first (markups/forms/page ops all into the file), then reload from the file to render, avoiding a destroyed old doc */
-  // Synchronous re-entry guard: the menu accelerator and the renderer's own ⌘P can both
-  // fire, and the `printing` state only updates after the async flush has started
-  const printBusyRef = useRef(false)
-  // `pages` are 1-based file pages; the flush compacts the file to the visible
-  // order first, so visible page v prints as file page v.
-  const printDoc = async (pages?: number[]) => {
-    if (printBusyRef.current) return
-    printBusyRef.current = true
-    const job =
-      printDevice === PRINT_SYSTEM_DIALOG
-        ? undefined
-        : {
-            deviceName: printDevice,
-            copies: printCopies,
-            collate: printCollate,
-            duplex: printDuplex,
-            driverOptions: driverOptions
-              .filter(
-                (g) =>
-                  driverChoices[g.name] !== undefined && driverChoices[g.name] !== g.defaultValue,
-              )
-              .map((g) => ({ name: g.name, value: driverChoices[g.name]! })),
-          }
-    try {
-      await flushThen(async () => {
-        setPrinting(true)
-        try {
-          if (job && IS_MAC && maySpoolOriginal(diskPasswordRef.current)) {
-            // macOS named printer: lp spools the flushed file itself — the
-            // vector original reaches the driver untouched, instead of a
-            // 150-200 DPI raster pass (genoffice#2347's route, quality half).
-            // An encrypted file stays encrypted on disk, which CUPS' pdftopdf
-            // cannot open, so those fall through to the raster path below.
-            const r = await window.pdfApi.printFile({ ...job, pages, path: filePath })
-            if (!r.ok && r.error) opFailed(r.error)
-            return
-          }
-          const data = await readFileBytes(window.pdfApi, filePath)
-          await withLoadedPdf(data, diskPasswordRef.current ?? passwordRef.current, (pdoc) =>
-            printPdf(pdoc, pages, job),
-          )
-        } catch (err) {
-          opFailed(err instanceof Error ? err.message : String(err))
-        } finally {
-          setPrinting(false)
-        }
-      })
-    } finally {
-      printBusyRef.current = false
-    }
-  }
-
-  /** Print dialog confirm: visible page numbers → 1-based file pages */
-  const confirmPrint = () => {
-    const pages =
-      printMode === 'all'
-        ? Array.from({ length: pageCount }, (_x, i) => i + 1)
-        : printMode === 'current'
-          ? [printCurrentPage]
-          : parsePageRanges(printInput, pageCount)
-    const subset = pages ? filterPageParity(pages, printParity) : []
-    if (subset.length === 0) {
-      setPrintInvalid(true)
-      return
-    }
-    setPrintDlg(false)
-    void printDoc(printMode === 'all' && printParity === 'all' ? undefined : subset)
-  }
+  const print = usePrintJob({
+    canPrint: cap('print'),
+    filePath,
+    pageCount,
+    currentPage,
+    flushThen,
+    opFailed,
+    diskPasswordRef,
+    passwordRef,
+  })
 
   /** Capability surface for AI tools; rebuilt each render (AiPanel mirrors it via refs to get the latest) */
   /** One context line about edits queued but unsaved — the model cannot see them in the file */
@@ -6710,6 +7425,9 @@ export default function App() {
     add(noteEdits.length, 'note edits')
     add(drawings.length, 'drawings')
     add(formEdits.size, 'form field changes')
+    add(formFields.length, 'new form fields (Form Design)')
+    add(blankPages.length, 'blank pages added')
+    add(formWidgetEdits.size, 'existing form field changes (Form Design)')
     add(rotations.size, 'page rotations')
     add(deleted.size, 'page deletions')
     if (order) parts.push('page order changed')
@@ -6736,9 +7454,10 @@ export default function App() {
     let deletedMarkups = 0
     for (const d of annotDeletes) {
       if (deleted.has(d.annot.pageIndex)) continue // its whole page is already excluded
-      if (d.annot.type === 'note') {
-        if (d.annot.inReplyTo === null) deletedThreads++
-      } else deletedMarkups++
+      if ('inReplyTo' in d.annot && d.annot.inReplyTo === null) deletedThreads++
+      // a commented markup is saved note-shaped: its quads are in quadPoints
+      if ('quads' in d.annot || ('quadPoints' in d.annot && d.annot.quadPoints?.length))
+        deletedMarkups++
     }
     // scan still running: "unknown" must not read as "none" — a run started right
     // after open would otherwise never hear the file carries review feedback
@@ -6769,7 +7488,7 @@ export default function App() {
     ...aiRunUndo,
     doc: () => doc,
     fileName: () => fileName,
-    pageCount: () => sizes.length,
+    pageCount: pageCountNow,
     currentPage: () => (visList[currentPage - 1] ?? 0) + 1,
     readOnly: () => readOnly,
     serverComments: () => serverComments,
@@ -6958,13 +7677,16 @@ export default function App() {
       const image = renderStaticFormMark(kind, Math.max(rect[2] - rect[0], rect[3] - rect[1]))
       if (image) commitPlacedImage(origIdx, image.image, rect, kind)
     },
+    formWidgets: (origIdx) => liveFormCatalog?.byPage.get(origIdx) ?? [],
+    pageBoxes: pageBoxShapes,
     editFonts: () => editFonts,
     formEdits: () => formEdits,
     applyOps: (ops, opts) =>
       opts?.dryRun ? planEditOps(ops, editOpContext(), newId) : applyEditOpsRef.current(ops),
     metadata: () => metadataRef.current ?? docInfo,
     pageOrder: () => visListOf(orderRef.current),
-    pageGeom: (origIdx) => (sizes[origIdx] ? pageGeom(origIdx) : null),
+    pageGeom: (origIdx) =>
+      (allSizes[origIdx] ?? blankSizeNow(origIdx)) ? pageGeom(origIdx) : null,
     listImages: () => (filePath ? window.pdfApi.listPageImages(filePath) : Promise.resolve([])),
     isImageClaimed: isImageClaimedNow,
     insertImage: (origIdx, png, rect, layer) => {
@@ -7016,7 +7738,7 @@ export default function App() {
       applyEditOpsRef.current([{ op: 'setStamps', cfg }])
     },
     createDocument: (request) => window.pdfApi.createDocument(request),
-    insertBlankPage: insertBlankPageAt,
+    insertBlankPage,
     setPageSize: resizePages,
     cropPages: cropPagesOnDisk,
     replacePages: replacePagesOnDisk,
@@ -7253,6 +7975,8 @@ export default function App() {
   /** Guard roots (popover panel + its trigger) for the dismissal hooks below */
   const thumbMenuRef = useRef<HTMLDivElement | null>(null)
   const drawColorWrapRef = useRef<HTMLDivElement | null>(null)
+  const drawWidthWrapRef = useRef<HTMLDivElement | null>(null)
+  const pageMenuRef = useRef<HTMLDivElement | null>(null)
   const draftColorWrapRef = useRef<HTMLSpanElement | null>(null)
   const highlightWrapRef = useRef<HTMLDivElement | null>(null)
   const opacityBtnRef = useRef<HTMLButtonElement | null>(null)
@@ -7267,6 +7991,21 @@ export default function App() {
   useDismissablePopover(redactFindOpen, () => setRedactFindOpen(false), {
     inside: () => [redactFindWrapRef.current],
   })
+  useDismissablePopover(formMenu != null, () => setFormMenu(null), {
+    inside: () => [formMenuRef.current],
+  })
+  // The field menu is tall; keep it inside the window when opened near the bottom/right edge
+  useLayoutEffect(() => {
+    const el = formMenuRef.current
+    if (!formMenu || !el) return
+    const r = el.getBoundingClientRect()
+    const left = Math.max(0, Math.min(formMenu.x, window.innerWidth - r.width - 4))
+    const top = Math.max(0, Math.min(formMenu.y, window.innerHeight - r.height - 4))
+    if (left !== formMenu.x || top !== formMenu.y) setFormMenu({ ...formMenu, x: left, y: top })
+  }, [formMenu])
+  useDismissablePopover(arrangeOpen, () => setArrangeOpen(false), {
+    inside: () => [arrangeWrapRef.current],
+  })
 
   // Draw-color palette (Annotate tab). Guarded by its own wrap ref — the
   // generic `.rb-drop-wrap` class is shared with the highlight split button,
@@ -7274,6 +8013,33 @@ export default function App() {
   useDismissablePopover(colorOpen, () => setColorOpen(false), {
     inside: () => [drawColorWrapRef.current],
   })
+  useDismissablePopover(widthOpen, () => setWidthOpen(false), {
+    inside: () => [drawWidthWrapRef.current],
+  })
+  useDismissablePopover(pageMenu != null, () => setPageMenu(null), {
+    inside: () => [pageMenuRef.current],
+  })
+  useLayoutEffect(() => {
+    const el = pageMenuRef.current
+    if (!pageMenu || !el) return
+    const r = el.getBoundingClientRect()
+    const x = Math.max(0, Math.min(pageMenu.x, window.innerWidth - r.width - 4))
+    const y = Math.max(0, Math.min(pageMenu.y, window.innerHeight - r.height - 4))
+    if (x !== pageMenu.x || y !== pageMenu.y) setPageMenu({ x, y })
+  }, [pageMenu])
+  // The hand is the resting pointer: an armed tool or placement takes the press back
+  const handActive =
+    handTool &&
+    status === 'ready' &&
+    !drawTool &&
+    !editTextMode &&
+    !editImageMode &&
+    !pendingSign &&
+    !imagePick &&
+    !pendingTextInsert &&
+    !pendingStaticFill &&
+    ribbonTab !== 'formDesign'
+  useHandPan(scrollRef, handActive)
 
   // Text-edit color popover follows its draft: closes with the draft
   useEffect(() => {
@@ -7333,7 +8099,7 @@ export default function App() {
 
   // Shell menu Print → same dialog as the ribbon button / ⌘P
   useEffect(() => {
-    return window.pdfApi.onPrintRequest(openPrintDlg)
+    return window.pdfApi.onPrintRequest(print.openPrintDlg)
   })
 
   // Shortcuts: the pdf table's chords (Save, Find, Print, zoom, fit, rotate, undo/redo) + page
@@ -7348,6 +8114,34 @@ export default function App() {
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable)
+      if ((e.metaKey || e.ctrlKey) && !e.defaultPrevented && !readOnly) {
+        const k = e.key.toLowerCase()
+        if (ribbonTab === 'formDesign' && !formDesignPreview && !inEditable) {
+          if (k === 'c' && selectedFormFieldIds.length > 0) {
+            e.preventDefault()
+            copySelectedFormFields()
+            return
+          }
+          if (k === 'v' && formClipboardRef.current.length > 0) {
+            e.preventDefault()
+            pasteFormFields()
+            return
+          }
+          if (k === 'd' && selectedFormFieldIds.length > 0) {
+            e.preventDefault()
+            duplicateSelectedFormFields()
+            return
+          }
+          if (k === 'a') {
+            e.preventDefault()
+            const page = selectedDesignFields[0]?.pageIndex ?? visList[currentPage - 1]
+            setSelectedFormFieldIds(
+              page === undefined ? [] : (designFieldsByPage.get(page) ?? []).map((f) => f.id),
+            )
+            return
+          }
+        }
+      }
       const effect = resolvePdfWindowKey(e, {
         inEditable,
         documentUndo: shouldHandleDocumentUndo(e.target, 'z', true),
@@ -7377,7 +8171,7 @@ export default function App() {
             else openSearch()
             break
           case 'pdf-07':
-            if (cap('print')) openPrintDlg()
+            print.openPrintDlg()
             break
           case 'pdf-08':
             zoomIn()
@@ -7447,6 +8241,15 @@ export default function App() {
         } else if (markupTool) {
           e.preventDefault()
           setMarkupTool(null)
+        } else if (formMenu) {
+          e.preventDefault()
+          setFormMenu(null)
+        } else if (formDesignTool) {
+          e.preventDefault()
+          setFormDesignTool(null)
+        } else if (selectedFormFieldIds.length > 0) {
+          e.preventDefault()
+          setSelectedFormFieldIds([])
         } else if (selected) {
           e.preventDefault()
           setSelected(null)
@@ -7457,6 +8260,29 @@ export default function App() {
         return
       }
       if (inEditable) return
+      if (matchPdfKey(e, 'selection') && selectedFormFieldIds.length > 0) {
+        e.preventDefault()
+        deleteSelectedFormFields()
+        return
+      }
+      if (
+        selectedDesignFields.length > 0 &&
+        ribbonTab === 'formDesign' &&
+        e.key.startsWith('Arrow')
+      ) {
+        const step = NUDGE_PTS * (e.shiftKey ? 10 : 1)
+        const [vx, vy] =
+          e.key === 'ArrowLeft'
+            ? [-step, 0]
+            : e.key === 'ArrowRight'
+              ? [step, 0]
+              : e.key === 'ArrowUp'
+                ? [0, -step]
+                : [0, step]
+        e.preventDefault()
+        nudgeSelectedFormFields(vx, vy)
+        return
+      }
       if (selected && matchPdfKey(e, 'selection')) {
         e.preventDefault()
         deleteSelected()
@@ -7604,6 +8430,8 @@ export default function App() {
   }
 
   const menuOrig = thumbMenu?.origIdx ?? -1
+  const menuInGap = thumbMenu != null && thumbMenu.origIdx === null
+  const menuInsertAfter = menuInGap ? (thumbMenu.afterOrigIdx ?? -1) : menuOrig
 
   /** Ribbon AI buttons: expand the dock and auto-run the prompt in the assistant */
   const runAiPreset = (text: string): void => {
@@ -7614,7 +8442,7 @@ export default function App() {
   /** Converter dropdown → the shell's local conversion flows (save dialog, password prompt) */
   const convertTo = async (format: PdfConvertFormat): Promise<void> => {
     setConvertOpen(false)
-    if (convertBusy) return
+    if (convertBusy || exporting) return
     setConvertBusy(true)
     try {
       await window.pdfApi?.convertOffice?.(format)
@@ -8034,6 +8862,17 @@ export default function App() {
           <span>{spread === 2 ? t('singlePage') : t('twoPage')}</span>
         </button>
         <button
+          className={`rb-big${handTool ? ' active' : ''}`}
+          data-tip={t('handTool')}
+          aria-pressed={handTool}
+          onClick={() => setHandTool((v) => !v)}
+        >
+          <span className="rb-big-icon">
+            <IconHand />
+          </span>
+          <span>{t('handTool')}</span>
+        </button>
+        <button
           className={`rb-big${nightMode ? ' active' : ''}`}
           data-tip={t('nightMode')}
           onClick={() => setNightMode((v) => !v)}
@@ -8111,6 +8950,18 @@ export default function App() {
                 }}
               >
                 {t('ribbonTabFillForm')}
+              </button>
+            )}
+            {!readOnly && (
+              <button
+                className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(ribbonTab === 'formDesign')}`}
+                data-tip={collapse.tabTip(ribbonTab === 'formDesign')}
+                onClick={() => {
+                  collapse.onTabPress(ribbonTab === 'formDesign')
+                  setRibbonTab('formDesign')
+                }}
+              >
+                {t('ribbonTabFormDesign')}
               </button>
             )}
           </RibbonTabScroller>
@@ -8215,7 +9066,7 @@ export default function App() {
                     <button
                       className={`rb-big${convertOpen ? ' active' : ''}`}
                       data-tip={cap('convertOffice') ? t('convertPdfTip') : t('webAppOnlyHint')}
-                      disabled={convertBusy}
+                      disabled={convertBusy || exporting}
                       onClick={() => setConvertOpen((v) => !v)}
                     >
                       <span className="rb-big-icon">
@@ -8235,6 +9086,12 @@ export default function App() {
                           </button>
                           <button onClick={() => void convertTo('pptx')}>
                             {t('convertToPpt')}
+                          </button>
+                          <button onClick={() => void convertTo('md')}>
+                            {t('convertToMarkdown')}
+                          </button>
+                          <button onClick={() => void convertTo('html')}>
+                            {t('convertToHtml')}
                           </button>
                         </div>
                       ) : (
@@ -8265,13 +9122,13 @@ export default function App() {
                     <button
                       className="rb-big"
                       {...pdfTipProps(t('print'), 'pdf-07')}
-                      disabled={printing}
-                      onClick={openPrintDlg}
+                      disabled={print.printing}
+                      onClick={print.openPrintDlg}
                     >
                       <span className="rb-big-icon">
                         <IconPrint />
                       </span>
-                      <span>{printing ? t('printPreparing') : t('print')}</span>
+                      <span>{print.printing ? t('printPreparing') : t('print')}</span>
                     </button>
                   )}
                   {cap('saveAs') && (
@@ -8279,7 +9136,7 @@ export default function App() {
                       <button
                         className="rb-big"
                         data-tip={t('exportImagesAll')}
-                        disabled={exporting}
+                        disabled={exporting || convertBusy}
                         onClick={() => void exportImages(true)}
                       >
                         <span className="rb-big-icon">
@@ -8290,7 +9147,7 @@ export default function App() {
                       <button
                         className="rb-big"
                         data-tip={t('exportImagesAllJpg')}
-                        disabled={exporting}
+                        disabled={exporting || convertBusy}
                         onClick={() => void exportImages(true, 'jpg')}
                       >
                         <span className="rb-big-icon">
@@ -8579,6 +9436,39 @@ export default function App() {
                       />
                     )}
                   </div>
+                  <div ref={drawWidthWrapRef} className="rb-drop-wrap">
+                    <button
+                      className={`rb-big${widthOpen ? ' active' : ''}`}
+                      disabled={readOnly}
+                      data-tip={t('drawWidth')}
+                      onClick={() => setWidthOpen((v) => !v)}
+                    >
+                      <span className="rb-big-icon">
+                        <IconLineWidth />
+                        <RbCaret />
+                      </span>
+                      <span>{t('drawWidth')}</span>
+                    </button>
+                    {widthOpen && (
+                      <div className="rb-drop rb-menu" role="menu">
+                        {STROKE_WIDTHS.map((w) => (
+                          <button
+                            key={w}
+                            role="menuitemradio"
+                            aria-checked={drawWidth === w}
+                            className={`rb-width-item${drawWidth === w ? ' active' : ''}`}
+                            onClick={() => {
+                              setDrawWidth(w)
+                              setWidthOpen(false)
+                            }}
+                          >
+                            <span className="rb-width-line" style={{ height: w }} />
+                            <span>{w} pt</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </>
@@ -8804,6 +9694,147 @@ export default function App() {
               </div>
             </>
           )}
+          {ribbonTab === 'formDesign' && (
+            <>
+              <div className="ribbon-group">
+                <div className="ribbon-group-items">
+                  {(
+                    [
+                      ['text', IconFieldText, 'formDesignText', 'formDesignTextHint'],
+                      ['date', IconFieldDate, 'formDesignDate', 'formDesignDateHint'],
+                      [
+                        'checkbox',
+                        IconFieldCheckbox,
+                        'formDesignCheckbox',
+                        'formDesignCheckboxHint',
+                      ],
+                      ['radio', IconFieldRadio, 'formDesignRadio', 'formDesignRadioHint'],
+                      ['choice', IconFieldChoice, 'formDesignChoice', 'formDesignChoiceHint'],
+                      [
+                        'signature',
+                        IconFieldSignature,
+                        'formDesignSignature',
+                        'formDesignSignatureHint',
+                      ],
+                    ] as const
+                  ).map(([kind, FieldIcon, labelKey, hintKey]) => (
+                    <button
+                      key={kind}
+                      className={`rb-big${formDesignTool === kind ? ' active' : ''}`}
+                      disabled={readOnly}
+                      data-tip={t(hintKey)}
+                      aria-pressed={formDesignTool === kind}
+                      onClick={() => startFormDesignTool(kind)}
+                    >
+                      <span className="rb-big-icon">
+                        <FieldIcon />
+                      </span>
+                      <span>{t(labelKey)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="ribbon-sep" />
+              <div className="ribbon-group">
+                <div className="ribbon-group-items">
+                  <button
+                    className={`rb-big${formDesignKeepTool ? ' active' : ''}`}
+                    disabled={readOnly}
+                    data-tip={t('formDesignKeepToolHint')}
+                    aria-pressed={formDesignKeepTool}
+                    onClick={() => setFormDesignKeepTool((v) => !v)}
+                  >
+                    <span className="rb-big-icon">
+                      <IconFieldKeep />
+                    </span>
+                    <span>{t('formDesignKeepTool')}</span>
+                  </button>
+                  <button
+                    className={`rb-big${formDesignPreview ? ' active' : ''}`}
+                    disabled={readOnly}
+                    data-tip={t('formDesignPreviewHint')}
+                    aria-pressed={formDesignPreview}
+                    onClick={() => {
+                      setFormDesignTool(null)
+                      setSelectedFormFieldId(null)
+                      setFreshFormFieldId(null)
+                      setFormDesignPreview((v) => !v)
+                    }}
+                  >
+                    <span className="rb-big-icon">
+                      <IconFieldPreview />
+                    </span>
+                    <span>{t('formDesignPreview')}</span>
+                  </button>
+                  <button
+                    className="rb-big"
+                    disabled={readOnly || detectingFields || !doc}
+                    data-tip={t('formDesignDetectHint')}
+                    onClick={() => void detectFields()}
+                  >
+                    <span className="rb-big-icon">
+                      <IconFieldDetect />
+                    </span>
+                    <span>
+                      {detectingFields ? t('formDesignDetecting') : t('formDesignDetect')}
+                    </span>
+                  </button>
+                  <div className="rb-drop-wrap" ref={arrangeWrapRef}>
+                    <button
+                      className={`rb-big${arrangeOpen ? ' active' : ''}`}
+                      disabled={selectedFormFieldIds.length < 2}
+                      data-tip={t('formDesignArrangeHint')}
+                      onClick={() => setArrangeOpen((v) => !v)}
+                    >
+                      <span className="rb-big-icon">
+                        <IconFieldArrange />
+                        <RbCaret />
+                      </span>
+                      <span>{t('formDesignArrange')}</span>
+                    </button>
+                    {arrangeOpen && (
+                      <div className="rb-drop rb-menu">
+                        {arrangeItems.map(([how, label, min]) => (
+                          <button
+                            key={how}
+                            disabled={selectedFormFieldIds.length < min}
+                            onClick={() => {
+                              setArrangeOpen(false)
+                              arrangeSelected(how)
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    className="rb-big"
+                    disabled={selectedFormFieldIds.length === 0}
+                    data-tip={t('formDesignDelete')}
+                    onClick={deleteSelectedFormFields}
+                  >
+                    <span className="rb-big-icon">
+                      <IconTrash />
+                    </span>
+                    <span>{t('formDesignDelete')}</span>
+                  </button>
+                  <span className="form-ribbon-progress">
+                    {formDesignPreview
+                      ? t('formDesignPreviewOn')
+                      : formDesignTool
+                        ? t('formDesignPlaceHint')
+                        : formFields.length + formWidgetEdits.size > 0
+                          ? t('formDesignPending', {
+                              count: formFields.length + formWidgetEdits.size,
+                            })
+                          : t('formDesignEmptyHint')}
+                  </span>
+                </div>
+              </div>
+            </>
+          )}
           {ribbonTab === 'page' && (
             <>
               <div className="ribbon-group">
@@ -8893,7 +9924,7 @@ export default function App() {
                   <button
                     className="rb-big"
                     disabled={readOnly}
-                    onClick={() => void insertBlankPage(curOrigIdx)}
+                    onClick={() => insertBlankPage(curOrigIdx)}
                   >
                     <span className="rb-big-icon">
                       <IconInsertBlank />
@@ -9017,6 +10048,26 @@ export default function App() {
           {ribbonTab === 'view' && (
             <>
               {viewNavGroup}
+              {cap('ocr') && (
+                <>
+                  <div className="ribbon-sep" />
+                  <div className="ribbon-group">
+                    <div className="ribbon-group-items">
+                      <button
+                        className="rb-big"
+                        disabled={status !== 'ready' || ocrRun?.stop === null}
+                        data-tip={t('ocrRecognizeTip')}
+                        onClick={() => startOcrPass(null, 0, new Set(ocrPages.keys()))}
+                      >
+                        <span className="rb-big-icon">
+                          <IconEye />
+                        </span>
+                        <span>{t('ocrRecognize')}</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
               <div className="ribbon-sep" />
               {pageZoomGroup}
             </>
@@ -9240,7 +10291,32 @@ export default function App() {
               </div>
             )}
             {sidebar === 'thumbs' && (
-              <div ref={thumbsRef} className="pdf-thumbs" style={{ width: sidebarW }}>
+              <div
+                ref={thumbsRef}
+                className="pdf-thumbs"
+                style={{ width: sidebarW }}
+                onContextMenu={(e) => {
+                  // .pdf-thumb's own padding-bottom is the inter-page gap; its handler lets that bubble up
+                  const target = e.target as HTMLElement
+                  if (
+                    readOnly ||
+                    (target !== e.currentTarget && !target.classList.contains('pdf-thumb'))
+                  )
+                    return
+                  e.preventDefault()
+                  // Gap click: insert after the page above the pointer (end of document below the last one)
+                  let above = -1
+                  for (const el of e.currentTarget.querySelectorAll<HTMLElement>('.pdf-thumb')) {
+                    if (el.getBoundingClientRect().top < e.clientY) above = Number(el.dataset.idx)
+                  }
+                  setThumbMenu({
+                    x: Math.min(e.clientX, window.innerWidth - 190),
+                    y: Math.min(e.clientY, window.innerHeight - 100),
+                    origIdx: null,
+                    afterOrigIdx: visList[above] ?? null,
+                  })
+                }}
+              >
                 {visList.map((origIdx, v) => {
                   const size = dispSize(origIdx)
                   return (
@@ -9280,6 +10356,7 @@ export default function App() {
                       }}
                       onClick={() => scrollToPage(v + 1)}
                       onContextMenu={(e) => {
+                        if (e.target === e.currentTarget) return
                         e.preventDefault()
                         setThumbMenu({
                           x: Math.min(e.clientX, window.innerWidth - 190),
@@ -9292,13 +10369,15 @@ export default function App() {
                         className="pdf-thumb-box"
                         style={{ aspectRatio: `${size.width} / ${size.height}` }}
                       >
-                        <PdfThumb
-                          doc={doc}
-                          pageNo={origIdx + 1}
-                          rotationDelta={rotDelta(origIdx)}
-                          visible={visibleThumbs.has(v)}
-                          rasterW={thumbRasterW}
-                        />
+                        {!isBlankPage(origIdx) && (
+                          <PdfThumb
+                            doc={doc}
+                            pageNo={origIdx + 1}
+                            rotationDelta={rotDelta(origIdx)}
+                            visible={visibleThumbs.has(v)}
+                            rasterW={thumbRasterW}
+                          />
+                        )}
                         {/* Pending erase ops patch the thumb too, so it tracks the canvas */}
                         {livePreview.has(origIdx) &&
                           (() => {
@@ -9364,7 +10443,15 @@ export default function App() {
             )}
             <div
               ref={scrollRef}
-              className={`pdf-scroll${drawTool ? ' pdf-drawing' : ''}${nightMode ? ' pdf-night' : ''}`}
+              className={`pdf-scroll${drawTool ? ' pdf-drawing' : ''}${handActive ? ' pdf-hand' : ''}${nightMode ? ' pdf-night' : ''}`}
+              onContextMenu={(e) => {
+                // a text selection or an editable keeps the native menu (Copy / Paste)
+                if (e.defaultPrevented || !window.getSelection()?.isCollapsed) return
+                if ((e.target as Element).closest?.('input, textarea, [contenteditable="true"]'))
+                  return
+                e.preventDefault()
+                setPageMenu({ x: e.clientX, y: e.clientY })
+              }}
               tabIndex={-1}
               onScroll={() => {
                 handleScroll()
@@ -9498,20 +10585,24 @@ export default function App() {
                             }
                           }}
                         >
-                          {failedPages.has(origIdx + 1) ? (
-                            <div className="pdf-page-broken">
-                              <span>{t('loadError')}</span>
-                              <span>#{origIdx + 1}</span>
-                            </div>
-                          ) : (
-                            <PdfPage
-                              doc={doc}
-                              pageNo={origIdx + 1}
-                              scale={scale}
-                              rotationDelta={rotDelta(origIdx)}
-                              visible={rowVisible}
-                              onRenderState={pageRenderState}
-                            />
+                          {!isBlankPage(origIdx) && (
+                            <>
+                              {failedPages.has(origIdx + 1) ? (
+                                <div className="pdf-page-broken">
+                                  <span>{t('loadError')}</span>
+                                  <span>#{origIdx + 1}</span>
+                                </div>
+                              ) : (
+                                <PdfPage
+                                  doc={doc}
+                                  pageNo={origIdx + 1}
+                                  scale={scale}
+                                  rotationDelta={rotDelta(origIdx)}
+                                  visible={rowVisible}
+                                  onRenderState={pageRenderState}
+                                />
+                              )}
+                            </>
                           )}
                           {livePreview.has(origIdx) &&
                             (() => {
@@ -10133,6 +11224,29 @@ export default function App() {
                                               />
                                             )}
                                           </span>
+                                          {(textDraft.invisible ||
+                                            ocrPages.has(textDraft.origIdx)) && (
+                                            <button
+                                              className={`pdf-textedit-toggle${
+                                                textDraft.reveal ? ' active' : ''
+                                              }`}
+                                              data-tip={t('texteditReveal')}
+                                              aria-label={t('texteditReveal')}
+                                              aria-pressed={!!textDraft.reveal}
+                                              onClick={() =>
+                                                applyDraftStyle(
+                                                  () => ({}),
+                                                  (d) => ({
+                                                    ...d,
+                                                    reveal: d.reveal ? undefined : true,
+                                                  }),
+                                                  true,
+                                                )
+                                              }
+                                            >
+                                              <IconEye />
+                                            </button>
+                                          )}
                                           <button
                                             className="pdf-textedit-toggle pdf-textedit-trash"
                                             data-tip={t('texteditDeleteRun')}
@@ -10405,6 +11519,13 @@ export default function App() {
                                     style={pdfRectToCss(geom, quadToRect(q), scale)}
                                   />
                                 ))}
+                              {selected?.kind === 'savedShape' &&
+                                selected.annot.pageIndex === origIdx && (
+                                  <div
+                                    className="pdf-markup pdf-markup-selected"
+                                    style={pdfRectToCss(geom, selected.annot.rect, scale)}
+                                  />
+                                )}
                               <DrawLayer
                                 geom={geom}
                                 scale={scale}
@@ -10417,11 +11538,12 @@ export default function App() {
                                 }
                                 tool={readOnly ? null : drawTool}
                                 color={drawColor}
-                                strokeWidth={STROKE_WIDTH}
+                                strokeWidth={drawWidth}
                                 selectedId={selected?.kind === 'drawing' ? selected.id : null}
                                 selectTitle={t('removeMarkup')}
                                 noteOpenTitle={t('noteOpen')}
                                 onCommit={(input) => commitDrawing(origIdx, input)}
+                                onErase={(at, start) => eraseAt(origIdx, at, start)}
                                 onNoteAt={(at) => {
                                   setActiveNote(null)
                                   if (serverComments) startServerComment(origIdx, at)
@@ -10459,6 +11581,101 @@ export default function App() {
                                 }
                                 onTooSmall={() => showNotice(t('redactHint'))}
                               />
+                              <FormDesignLayer
+                                designing={
+                                  ribbonTab === 'formDesign' &&
+                                  !readOnly &&
+                                  saveState !== 'saving' &&
+                                  !formDesignPreview
+                                }
+                                preview={ribbonTab === 'formDesign' && formDesignPreview}
+                                tool={
+                                  ribbonTab === 'formDesign' && !readOnly && saveState !== 'saving'
+                                    ? formDesignTool
+                                    : null
+                                }
+                                geom={geom}
+                                scale={scale}
+                                pageWidth={size.width}
+                                pageHeight={size.height}
+                                fields={designFieldsByPage.get(origIdx) ?? []}
+                                selectedIds={selectedFormFieldIdSet}
+                                onCreate={(kind, rect, keep) =>
+                                  addFormField(kind, origIdx, rect, keep)
+                                }
+                                onSelect={(ids, mode) => {
+                                  setSelectedFormFieldIds((cur) => {
+                                    if (mode === 'replace') return ids
+                                    const next = cur.filter((x) => !ids.includes(x))
+                                    for (const id of ids) if (!cur.includes(id)) next.push(id)
+                                    return next
+                                  })
+                                  setFreshFormFieldId((cur) =>
+                                    ids.length === 1 && cur === ids[0] ? cur : null,
+                                  )
+                                }}
+                                onRects={(changes) => {
+                                  const fields = designFieldsByPage.get(origIdx) ?? []
+                                  applyDesignRects(
+                                    changes.flatMap(({ id, rect }) => {
+                                      const field = fields.find((x) => x.id === id)
+                                      return field ? [{ field, rect }] : []
+                                    }),
+                                  )
+                                }}
+                                onContextMenu={(e, fieldId) =>
+                                  setFormMenu({
+                                    x: e.clientX,
+                                    y: e.clientY,
+                                    fieldId,
+                                    pageIndex: origIdx,
+                                  })
+                                }
+                              />
+                              {ribbonTab === 'formDesign' &&
+                                !readOnly &&
+                                saveState !== 'saving' &&
+                                !formDesignPreview &&
+                                selectedDesignField &&
+                                selectedDesignField.pageIndex === origIdx &&
+                                (() => {
+                                  const f = selectedDesignField
+                                  const box = pdfRectToCss(geom, f.rect, scale)
+                                  return (
+                                    <FormFieldProps
+                                      key={f.id}
+                                      field={f}
+                                      isNew={freshFormFieldId === f.id}
+                                      style={{ left: box.left, top: box.top + box.height + 6 }}
+                                      labels={{
+                                        required: t('formDesignRequired'),
+                                        multiLine: t('formDesignMultiLine'),
+                                        defaultValue: t('formDesignDefaultValue'),
+                                        defaultChecked: t('formDesignDefaultChecked'),
+                                        remove: t('formDesignDelete'),
+                                        done: t('formDesignDone'),
+                                        cancel: t('formDesignCancel'),
+                                        existingHint: t('formDesignExistingHint'),
+                                        exportValue: t('formDesignExportValue'),
+                                        radioGroupHint: t('formDesignRadioGroupHint'),
+                                        options: t('formDesignOptions'),
+                                        dateFormat: t('formDesignDateFormat'),
+                                      }}
+                                      onPatch={(input, key) => patchDesignField(f, input, key)}
+                                      onDelete={() => deleteFormField(f.id)}
+                                      onDone={() => {
+                                        setSelectedFormFieldId(null)
+                                        setFreshFormFieldId(null)
+                                      }}
+                                      onCancel={() => {
+                                        if (!f.existing)
+                                          applyEditOps([{ op: 'removeFormField', id: f.id }])
+                                        setSelectedFormFieldId(null)
+                                        setFreshFormFieldId(null)
+                                      }}
+                                    />
+                                  )
+                                })()}
                               {/* Ghost pin for the note being typed into the margin draft card */}
                               {noteDraft?.origIdx === origIdx &&
                                 (() => {
@@ -10506,15 +11723,17 @@ export default function App() {
                                       />
                                     ) : null,
                                 )}
-                              <LinkLayer
-                                doc={doc}
-                                pageNo={origIdx + 1}
-                                geom={geom}
-                                scale={scale}
-                                onGoToDest={(dest) => void goToDest(dest)}
-                              />
+                              {!isBlankPage(origIdx) && (
+                                <LinkLayer
+                                  doc={doc}
+                                  pageNo={origIdx + 1}
+                                  geom={geom}
+                                  scale={scale}
+                                  onGoToDest={(dest) => void goToDest(dest)}
+                                />
+                              )}
                               <FormLayer
-                                widgets={formCatalog?.byPage.get(origIdx) ?? []}
+                                widgets={liveFormCatalog?.byPage.get(origIdx) ?? []}
                                 geom={geom}
                                 scale={scale}
                                 readOnly={readOnly}
@@ -10522,10 +11741,13 @@ export default function App() {
                                 activeWidgetId={activeFormWidgetId}
                                 signedWidgetIds={signedFormWidgetIds}
                                 signatureLabel={t('formSignField')}
+                                dateInvalidLabel={(format) => t('formDateInvalid', { format })}
+                                datePickLabel={t('formDatePick')}
                                 registerControl={registerFormControl}
                                 onFocus={(widget) => {
                                   setActiveFormWidgetId(widget.id)
-                                  setRibbonTab('fillForm')
+                                  // Form Design preview fills in place; leaving the tab would end the preview
+                                  if (ribbonTab !== 'formDesign') setRibbonTab('fillForm')
                                 }}
                                 onSignature={(widget) => openSignatureDialog(widget)}
                                 onEdit={(v2) =>
@@ -10967,52 +12189,79 @@ export default function App() {
                 )}
               </div>
             )}
+            {pageMenu && (
+              <div
+                ref={pageMenuRef}
+                className="thumb-menu file-menu pdf-page-menu"
+                role="menu"
+                style={{ left: pageMenu.x, top: pageMenu.y }}
+              >
+                {[false, true].map((hand) => (
+                  <button
+                    key={String(hand)}
+                    role="menuitemradio"
+                    aria-checked={handTool === hand}
+                    onClick={() => {
+                      setHandTool(hand)
+                      setPageMenu(null)
+                    }}
+                  >
+                    <span className="pdf-page-menu-check">{handTool === hand ? '✓' : ''}</span>
+                    {t(hand ? 'handTool' : 'selectTextTool')}
+                  </button>
+                ))}
+              </div>
+            )}
             {thumbMenu && (
               <div
                 ref={thumbMenuRef}
                 className="thumb-menu file-menu"
                 style={{ left: thumbMenu.x, top: thumbMenu.y }}
               >
-                <button
-                  onClick={() => {
-                    rotatePage(menuOrig, -90)
-                    setThumbMenu(null)
-                  }}
-                >
-                  {t('rotateLeft')}
-                </button>
-                <button
-                  onClick={() => {
-                    rotatePage(menuOrig, 90)
-                    setThumbMenu(null)
-                  }}
-                >
-                  {t('rotateRight')}
-                </button>
-                <button
-                  disabled={pageCount <= 1}
-                  onClick={() => {
-                    deletePage(menuOrig)
-                    setThumbMenu(null)
-                  }}
-                >
-                  {t('deletePage')}
-                </button>
-                {cap('saveAs') && (
-                  <button
-                    onClick={() => {
-                      setThumbMenu(null)
-                      void extractPage(menuOrig)
-                    }}
-                  >
-                    {t('extractPage')}
-                  </button>
+                {!menuInGap && (
+                  <>
+                    <button
+                      onClick={() => {
+                        rotatePage(menuOrig, -90)
+                        setThumbMenu(null)
+                      }}
+                    >
+                      {t('rotateLeft')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        rotatePage(menuOrig, 90)
+                        setThumbMenu(null)
+                      }}
+                    >
+                      {t('rotateRight')}
+                    </button>
+                    <button
+                      disabled={pageCount <= 1}
+                      onClick={() => {
+                        deletePage(menuOrig)
+                        setThumbMenu(null)
+                      }}
+                    >
+                      {t('deletePage')}
+                    </button>
+                    {cap('saveAs') && (
+                      <button
+                        onClick={() => {
+                          setThumbMenu(null)
+                          void extractPage(menuOrig)
+                        }}
+                      >
+                        {t('extractPage')}
+                      </button>
+                    )}
+                  </>
                 )}
                 {cap('insertPages') && (
                   <button
                     onClick={() => {
                       setThumbMenu(null)
-                      void insertPdf(menuOrig)
+                      void insertPdf(menuInsertAfter)
                     }}
                   >
                     {t('insertPdf')}
@@ -11021,11 +12270,83 @@ export default function App() {
                 <button
                   onClick={() => {
                     setThumbMenu(null)
-                    void insertBlankPage(menuOrig)
+                    insertBlankPage(menuInsertAfter)
                   }}
                 >
                   {t('insertBlankPage')}
                 </button>
+              </div>
+            )}
+            {formMenu && (
+              <div
+                ref={formMenuRef}
+                className="thumb-menu file-menu"
+                style={{ left: formMenu.x, top: formMenu.y }}
+              >
+                {formMenu.fieldId && (
+                  <>
+                    <button
+                      disabled={selectedFormFieldIds.length !== 1}
+                      onClick={() => {
+                        setFormMenu(null)
+                        setSelectedFormFieldId(formMenu.fieldId)
+                      }}
+                    >
+                      {t('formDesignProperties')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setFormMenu(null)
+                        copySelectedFormFields()
+                      }}
+                    >
+                      {t('formDesignCopy')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setFormMenu(null)
+                        duplicateSelectedFormFields()
+                      }}
+                    >
+                      {t('formDesignDuplicate')}
+                    </button>
+                  </>
+                )}
+                <button
+                  disabled={formClipboardRef.current.length === 0}
+                  onClick={() => {
+                    setFormMenu(null)
+                    pasteFormFields(formMenu.pageIndex)
+                  }}
+                >
+                  {t('formDesignPaste')}
+                </button>
+                {formMenu.fieldId && (
+                  <>
+                    <div className="thumb-menu-sep" />
+                    {arrangeItems.map(([how, label, min]) => (
+                      <button
+                        key={how}
+                        disabled={selectedFormFieldIds.length < min}
+                        onClick={() => {
+                          setFormMenu(null)
+                          arrangeSelected(how)
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <div className="thumb-menu-sep" />
+                    <button
+                      onClick={() => {
+                        setFormMenu(null)
+                        deleteSelectedFormFields()
+                      }}
+                    >
+                      {t('formDesignDelete')}
+                    </button>
+                  </>
+                )}
               </div>
             )}
             {stampDlg && (
@@ -11280,191 +12601,7 @@ export default function App() {
                 </div>
               </div>
             )}
-            {printDlg && (
-              <div className="pdf-modal-mask" onClick={() => setPrintDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
-                  <div className="pdf-modal-title">{t('print')}</div>
-                  <label className="pdf-modal-row pdf-print-field">
-                    <span>{t('printPrinter')}</span>
-                    <select
-                      className="pdf-modal-input"
-                      value={printDevice}
-                      onChange={(e) => {
-                        const request = ++driverOptionsRequest.current
-                        setPrintDevice(e.target.value)
-                        setDriverChoices({})
-                        setDriverOptions([])
-                        if (e.target.value && IS_MAC)
-                          void window.pdfApi
-                            .printerOptions(e.target.value)
-                            .then((options) => {
-                              if (request === driverOptionsRequest.current)
-                                setDriverOptions(options)
-                            })
-                            .catch(() => {
-                              if (request === driverOptionsRequest.current) setDriverOptions([])
-                            })
-                      }}
-                    >
-                      <option value="">{t('printDefaultPrinter')}</option>
-                      {printers.map((p) => (
-                        <option key={p.name} value={p.name}>
-                          {p.displayName}
-                        </option>
-                      ))}
-                      <option value={PRINT_SYSTEM_DIALOG}>{t('printSystemDialog')}</option>
-                    </select>
-                  </label>
-                  <div className="pdf-modal-row pdf-print-field">
-                    <label className="pdf-print-copies">
-                      <span>{t('printCopies')}</span>
-                      <input
-                        className="pdf-modal-input"
-                        type="number"
-                        min={1}
-                        max={999}
-                        value={printCopies}
-                        disabled={printDevice === PRINT_SYSTEM_DIALOG}
-                        onChange={(e) =>
-                          setPrintCopies(
-                            Math.min(999, Math.max(1, Math.round(Number(e.target.value)) || 1)),
-                          )
-                        }
-                      />
-                    </label>
-                    <label className="pdf-modal-check">
-                      <input
-                        type="checkbox"
-                        checked={printCollate}
-                        disabled={printDevice === PRINT_SYSTEM_DIALOG || printCopies < 2}
-                        onChange={(e) => setPrintCollate(e.target.checked)}
-                      />
-                      {t('printCollate')}
-                    </label>
-                  </div>
-                  <label className="pdf-modal-row pdf-print-field">
-                    <span>{t('printDuplex')}</span>
-                    <select
-                      className="pdf-modal-input"
-                      value={printDuplex}
-                      disabled={printDevice === PRINT_SYSTEM_DIALOG}
-                      onChange={(e) => setPrintDuplex(e.target.value as PrintDuplex)}
-                    >
-                      {PRINT_DUPLEX_MODES.map((m) => (
-                        <option key={m} value={m}>
-                          {t(
-                            m === 'simplex'
-                              ? 'printDuplexOff'
-                              : m === 'longEdge'
-                                ? 'printDuplexLong'
-                                : 'printDuplexShort',
-                          )}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {driverOptions.map((group) => (
-                    <label key={group.name} className="pdf-modal-row pdf-print-field">
-                      <span>{group.translation}</span>
-                      <select
-                        className="pdf-modal-input"
-                        value={driverChoices[group.name] ?? group.defaultValue ?? group.values[0]}
-                        onChange={(e) =>
-                          setDriverChoices((c) => ({ ...c, [group.name]: e.target.value }))
-                        }
-                      >
-                        {group.values.map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ))}
-                  <div className="pdf-print-divider" />
-                  <label className="pdf-modal-row">
-                    <input
-                      type="radio"
-                      name="print-range"
-                      checked={printMode === 'all'}
-                      onChange={() => {
-                        setPrintMode('all')
-                        setPrintInvalid(false)
-                      }}
-                    />
-                    <span>{t('printRangeAll')}</span>
-                  </label>
-                  <label className="pdf-modal-row">
-                    <input
-                      type="radio"
-                      name="print-range"
-                      checked={printMode === 'current'}
-                      onChange={() => {
-                        setPrintMode('current')
-                        setPrintInvalid(false)
-                      }}
-                    />
-                    <span>
-                      {t('printRangeCurrent')} ({printCurrentPage})
-                    </span>
-                  </label>
-                  <label className="pdf-modal-row">
-                    <input
-                      type="radio"
-                      name="print-range"
-                      checked={printMode === 'custom'}
-                      onChange={() => setPrintMode('custom')}
-                    />
-                    <span>{t('printRangeCustom')}</span>
-                  </label>
-                  {printMode === 'custom' && (
-                    <input
-                      className={`pdf-modal-input${printInvalid ? ' invalid' : ''}`}
-                      value={printInput}
-                      placeholder={t('printRangeHint')}
-                      autoFocus
-                      onChange={(e) => {
-                        setPrintInput(e.target.value)
-                        setPrintInvalid(false)
-                      }}
-                      onKeyDown={(e) => {
-                        if (isConfirmKey(e)) confirmPrint()
-                        else if (isCancelKey(e)) {
-                          e.preventDefault()
-                          setPrintDlg(false)
-                        }
-                      }}
-                    />
-                  )}
-                  <label className="pdf-modal-row pdf-print-field">
-                    <span>{t('printSubset')}</span>
-                    <select
-                      className="pdf-modal-input"
-                      value={printParity}
-                      onChange={(e) => {
-                        setPrintParity(e.target.value as PageParity)
-                        setPrintInvalid(false)
-                      }}
-                    >
-                      <option value="all">{t('printSubsetAll')}</option>
-                      <option value="odd">{t('printSubsetOdd')}</option>
-                      <option value="even">{t('printSubsetEven')}</option>
-                    </select>
-                  </label>
-                  {printInvalid && printMode !== 'custom' && (
-                    <div className="pdf-modal-hint pdf-print-empty">{t('printSubsetEmpty')}</div>
-                  )}
-                  <div className="pdf-modal-actions">
-                    <button className="pdf-modal-btn" onClick={() => setPrintDlg(false)}>
-                      {t('cancel')}
-                    </button>
-                    <button className="pdf-modal-btn primary" onClick={confirmPrint}>
-                      {t('print')}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+            {print.printDlg && <PrintDialog print={print} />}
             {mergePagesDlg && (
               <div className="pdf-modal-mask" onClick={() => setMergePagesDlg(false)}>
                 <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>

@@ -93,7 +93,7 @@ export function applyTableValue(
   if (!isInTable(editor.state) || touched.size === 0) return
   const run = (command: Command) => {
     editor.view.focus()
-    command(editor.state, editor.view.dispatch)
+    command(editor.state, editor.view.dispatch, editor.view)
   }
   const tableAttrs = editor.getAttributes('docTable')
   if (touched.has('autoFit')) run(setTableAutoFit(value.autoFit, sectionContentWidthPx))

@@ -52,7 +52,10 @@ export function forgetConvertedDocument(path: string | null | undefined): void {
   if (path) table().delete(keyOf(path))
 }
 
-const LEGACY_EXTENSION_RE = /\.(doc|xls|ppt|odt|ott|ods|ots|odp|otp)$/i
+/** Desktop importers load a whole legacy input, including the standalone Sheets sidecar. */
+export const MAX_LEGACY_INPUT_BYTES = 200 * 1024 * 1024
+
+const LEGACY_EXTENSION_RE = /\.(doc|dot|xls|ppt|odt|ott|hwp|hwpx|ods|ots|odp|otp)$/i
 
 /**
  * Where a Save As chooser's answer may be written. The editors write OOXML, so an answer with

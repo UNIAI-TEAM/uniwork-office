@@ -19,6 +19,7 @@ import { ms } from './ai-web/ms'
 import { he } from './ai-web/he'
 import { hi } from './ai-web/hi'
 import { vi } from './ai-web/vi'
+import { hu } from './ai-web/hu'
 import { zhTW } from './ai-web/zh-TW'
 
 /**
@@ -48,6 +49,7 @@ export const aiWebStrings = defineStrings({
   he,
   hi,
   vi,
+  hu,
   'zh-TW': zhTW,
 })
 

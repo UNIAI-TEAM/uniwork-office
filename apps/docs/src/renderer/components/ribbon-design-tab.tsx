@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { themeOfXml, type ThemeFileTheme } from '@genoffice/docx-engine'
+import { currentDocGeneration } from '../file-actions'
+import { cap } from '../capabilities'
+import { useEffect, useState } from 'react'
 import {
   type HfImage,
   type PictureWatermarkSpec,
@@ -217,6 +220,10 @@ interface DesignTabProps extends TabProps {
   themeFonts: ThemeFonts | null
   onThemeFonts: (fonts: ThemeFonts) => void
   onThemeColors: (colors: ThemeColors) => void
+  onDesignDefault: () => void
+  onThemePick?: (theme: ThemeFileTheme) => void
+  onThemeSave?: () => void
+  onNotice?: (message: string) => void
 }
 
 export function DesignTab({
@@ -236,8 +243,45 @@ export function DesignTab({
   themeFonts,
   onThemeFonts,
   onThemeColors,
+  onDesignDefault,
+  onThemePick,
+  onThemeSave,
+  onNotice,
 }: DesignTabProps) {
   const { t, lang } = useI18n()
+  const [customThemes, setCustomThemes] = useState<Array<{ name: string }>>([])
+  useEffect(() => {
+    if (dropdown !== 'theme' || !window.desktop.listThemes) return
+    let live = true
+    void window.desktop
+      .listThemes()
+      .then((entries) => {
+        if (live) setCustomThemes(entries)
+      })
+      .catch(() => {
+        if (live) setCustomThemes([])
+      })
+    return () => {
+      live = false
+    }
+  }, [dropdown])
+  const browseTheme = async (libraryName?: string) => {
+    setDropdown(() => null)
+    if (!onThemePick || !window.desktop.pickWordImport || !cap('open')) return
+    const generation = currentDocGeneration()
+    try {
+      const picked = libraryName
+        ? await window.desktop.loadTheme?.(libraryName)
+        : await window.desktop.pickWordImport('theme')
+      if (!picked || generation !== currentDocGeneration()) return
+      if (picked.error) throw new Error(picked.error)
+      const theme = picked.xml ? themeOfXml(picked.xml, picked.resources) : null
+      if (theme) onThemePick(theme)
+      else onNotice?.(t('appThemeFileNoTheme', { name: picked.name }))
+    } catch (error) {
+      onNotice?.(t('appOpenFailed', { error: String(error) }))
+    }
+  }
   const [pageBorderDialog, setPageBorderDialog] = useState(false)
   const applyPageBorder = (
     props: SectionSettings['pageBorderProps'] | null,
@@ -293,6 +337,24 @@ export function DesignTab({
             </button>
             {dropdown === 'theme' && (
               <div data-rb-panel="" className="layout-menu">
+                {customThemes.map(({ name }) => (
+                  <button key={name} onClick={() => void browseTheme(name)}>
+                    {name.replace(/\.thmx$/i, '')}
+                  </button>
+                ))}
+                {onThemePick && window.desktop.pickWordImport && cap('open') && (
+                  <button onClick={() => void browseTheme()}>{t('ribbonThemeBrowse')}</button>
+                )}
+                {onThemeSave && window.desktop.saveTheme && cap('saveAs') && (
+                  <button
+                    onClick={() => {
+                      setDropdown(() => null)
+                      onThemeSave()
+                    }}
+                  >
+                    {t('ribbonThemeSave')}
+                  </button>
+                )}
                 {THEME_PRESETS.map((p) => (
                   <button key={p.nameKey} onClick={() => applyTheme(p)}>
                     <span className="theme-accent-row">
@@ -383,6 +445,14 @@ export function DesignTab({
             )}
           </div>
         </div>
+        <button
+          className="rb-small"
+          disabled={!hasDoc}
+          onClick={onDesignDefault}
+          data-tip={t('ribbonSetAsDefault')}
+        >
+          {t('ribbonSetAsDefault')}
+        </button>
         <div className="ribbon-group-label">{t('ribbonGroupDocFormatting')}</div>
       </div>
 

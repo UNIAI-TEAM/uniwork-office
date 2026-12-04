@@ -107,6 +107,9 @@ export function applySessionTxn(session: Session, req: ApplyTxnOp): ApplyTxnResu
         ? { target: `${rec.op.target.slide}${rec.op.target.el ? `/${rec.op.target.el}` : ''}` }
         : {}),
       ...(rec.created ? { created: rec.created } : {}),
+      ...((rec.after as { note?: string } | undefined)?.note
+        ? { note: (rec.after as { note: string }).note }
+        : {}),
     })),
     ...(r.failures?.length ? { failures: compact(r.failures) } : {}),
     slides: buildAllRenderSlides(session.opened, session.fitWidthPx),

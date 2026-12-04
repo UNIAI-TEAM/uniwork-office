@@ -15,6 +15,9 @@ export const de = {
   intgSkillsRemoveConfirm:
     'Skill „{name}“ entfernen? Sein Ordner wird aus UniWork Office gelöscht.',
   intgSkillsRemoved: '{name} entfernt',
+  skillDetailLoading: 'Anleitung wird geladen…',
+  skillDetailEmpty: 'Dieser Skill hat keine Anleitung.',
+  skillDetailCopy: 'Anleitung kopieren',
   intgSkillsRead: 'Details',
   intgSkillsMine: 'Meine Skills',
   intgSkillsRecommended: 'Empfohlen',

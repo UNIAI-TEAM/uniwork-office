@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const ko = {
+  dlgQueriesTitle: '쿼리 및 연결',
+  dlgQueriesEmpty: '이 통합 문서에는 쿼리나 데이터 연결이 없습니다.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: '웹 쿼리',
+  dlgQueriesKindText: '텍스트/CSV 가져오기',
+  dlgQueriesKindDatabase: '데이터베이스 연결',
+  dlgQueriesKindOther: '데이터 연결',
+  dlgQueriesLoaded: '{rows}행 → {target}',
+  dlgQueriesConnectionOnly: '연결만',
+  dlgQueriesNote:
+    '쿼리 새로 고침은 아직 지원되지 않습니다. 쿼리는 파일에 그대로 남아 Excel에서 새로 고칠 수 있으며, 표시되는 행은 마지막으로 저장된 결과입니다.',
+  dlgQueriesGoHint: '클릭하면 불러온 행을 선택합니다',
+  dlgQueriesError: '통합 문서의 연결을 읽을 수 없습니다: {error}',
   dlgAllowEditRangesTitle: '범위 편집 허용',
   dlgAllowEditRangesHint:
     '시트가 보호된 상태에서도 이 범위는 편집할 수 있습니다. 저장 시 기록됩니다. 암호가 이미 설정된 범위는 여기서 변경하거나 삭제할 수 없습니다.',
@@ -416,6 +429,10 @@ export const ko = {
   dlgFnArgsPickRange: '시트에서 범위 선택',
   dlgFnArgsExpand: '대화 상자 펼치기',
   dlgFnArgsPickHint: '시트에서 셀을 클릭하거나 범위를 드래그하면 현재 인수에 입력됩니다.',
+  dlgFnArgsLinked: '연결된 통합 문서',
+  dlgFnArgsPick: '범위 선택',
+  dlgFnArgsPicking: '해당 통합 문서에서 범위를 클릭…',
+  dlgFnArgsInsert: '삽입',
   dlgFnCatAll: '모두',
   dlgFnCatMath: '수학',
   dlgFnCatStatistical: '통계',

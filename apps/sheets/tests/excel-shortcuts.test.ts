@@ -5,11 +5,34 @@
  * registered as Univer keyCode bindings per platform and surface.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { ICommandService, Styles, Worksheet } from '@univerjs/core'
+import {
+  ICommandService,
+  EDITOR_ACTIVATED,
+  FOCUSING_EDITOR_INPUT_FORMULA,
+  FOCUSING_EDITOR_STANDALONE,
+  FOCUSING_SHEET,
+  FOCUSING_UNIVER_EDITOR,
+  IUniverInstanceService,
+  RANGE_TYPE,
+  Styles,
+  Worksheet,
+} from '@univerjs/core'
 import type { ICommand, IWorksheetData } from '@univerjs/core'
 import { IShortcutService, MetaKeys } from '@univerjs/ui'
 import type { IShortcutItem } from '@univerjs/ui'
-import { SheetCopyDownCommand, SheetCopyRightCommand } from '@univerjs/sheets-ui'
+import {
+  SheetCopyDownCommand,
+  SheetCopyRightCommand,
+  SetRangeBoldCommand,
+  SetRangeItalicCommand,
+  SetRangeUnderlineCommand,
+  SetCellEditVisibleOperation,
+} from '@univerjs/sheets-ui'
+import {
+  SheetsSelectionsService,
+  SetSelectionsOperation,
+  ScrollToCellOperation,
+} from '@univerjs/sheets'
 import { OpenReplaceDialogOperation } from '@univerjs/find-replace'
 import { _shortcutInternals, registerExcelShortcuts } from '../src/renderer/excel-shortcuts'
 import type { SheetsKeyTarget } from '../src/renderer/sheets-keymap'
@@ -17,9 +40,9 @@ import type { UniverRuntime } from '../src/renderer/univer-state'
 
 const {
   unfrozenOrigin,
-  KEY_HOME,
   ACTIVATE_ADJACENT_SHEET_ID,
   SELECT_SHEET_HOME_ID,
+  SELECT_ROW_HOME_ID,
   HIDE_SELECTED_ROWS_ID,
   UNHIDE_SELECTED_ROWS_ID,
   HIDE_SELECTED_COLS_ID,
@@ -28,6 +51,7 @@ const {
   DELETE_CELLS_ID,
   EXTEND_TO_SHEET_HOME_ID,
   EXTEND_TO_SHEET_END_ID,
+  EXTEND_TO_ROW_HOME_ID,
   RUN_APP_COMMAND_ID,
   RELEASED_SHORTCUT_ID,
 } = _shortcutInternals
@@ -234,11 +258,168 @@ describe('sheet navigation', () => {
   })
 
   it('keeps the bare Home key', () => {
-    expect(KEY_HOME).toBe(HOME)
+    expect(bindings(WIN, SELECT_ROW_HOME_ID)).toEqual([HOME])
+    expect(bindings(WIN, EXTEND_TO_ROW_HOME_ID)).toEqual([HOME | SHIFT])
+    expect(bindings(MAC, EXTEND_TO_ROW_HOME_ID)).toEqual([HOME | SHIFT])
+  })
+})
+
+describe('selection extension commands', () => {
+  const run = async (id: string, merged: boolean, accepted = true) => {
+    const sheet = new Worksheet(
+      'unit',
+      {
+        ...makeSheet().getConfig(),
+        cellData: { 30: { 8: { v: 1 } } },
+        mergeData: merged
+          ? [
+              { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+              { startRow: 30, endRow: 32, startColumn: 8, endColumn: 10 },
+            ]
+          : [],
+      },
+      new Styles(),
+    )
+    const primary = { actualRow: 2, actualColumn: 2 }
+    const selected = { range: { startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 }, primary }
+    const calls: { id: string; params: any }[] = []
+    const commands = {
+      executeCommand: async (id: string, params: unknown) => {
+        calls.push({ id, params })
+        return accepted
+      },
+      syncExecuteCommand: (id: string, params: unknown) => {
+        calls.push({ id, params })
+        return true
+      },
+    }
+    const workbook = { getActiveSheet: () => sheet, getUnitId: () => 'unit' }
+    const accessor = {
+      get: (token: unknown) => {
+        if (token === IUniverInstanceService) return { getCurrentUnitOfType: () => workbook }
+        if (token === SheetsSelectionsService) return { getCurrentLastSelection: () => selected }
+        if (token === ICommandService) return commands
+        throw new Error('unexpected token')
+      },
+    }
+    await WIN.commands.get(id)!.handler(accessor as never, undefined)
+    return { calls, primary }
+  }
+
+  it('keeps the row span and anchor for Shift+Home, revealing the moving column', async () => {
+    const { calls, primary } = await run(EXTEND_TO_ROW_HOME_ID, false)
+    expect(calls[0]).toMatchObject({
+      id: SetSelectionsOperation.id,
+      params: {
+        selections: [
+          {
+            range: {
+              startRow: 1,
+              endRow: 2,
+              startColumn: 0,
+              endColumn: 2,
+              rangeType: RANGE_TYPE.NORMAL,
+            },
+            primary,
+          },
+        ],
+        reveal: false,
+      },
+    })
+    expect(calls[1]).toMatchObject({
+      id: ScrollToCellOperation.id,
+      params: { range: { startRow: 2, endRow: 2, startColumn: 0, endColumn: 0 } },
+    })
+  })
+
+  it('includes merged cells and does not scroll a rejected selection', async () => {
+    const { calls } = await run(EXTEND_TO_ROW_HOME_ID, true)
+    expect(calls[0]!.params.selections[0].range).toMatchObject({
+      startRow: 0,
+      endRow: 3,
+      startColumn: 0,
+      endColumn: 2,
+    })
+    expect((await run(EXTEND_TO_SHEET_HOME_ID, false, false)).calls).toHaveLength(1)
+  })
+  it('reveals the far merged corner instead of the stationary active cell', async () => {
+    const { calls } = await run(EXTEND_TO_SHEET_END_ID, true)
+    expect(calls[0]!.params.selections[0].range).toMatchObject({ endRow: 32, endColumn: 10 })
+    expect(calls[1]!.params.range).toMatchObject({
+      startRow: 32,
+      endRow: 32,
+      startColumn: 10,
+      endColumn: 10,
+    })
+  })
+})
+
+describe('new bindings keep platform and command owners', () => {
+  it('adds desktop digit aliases without taking browser tab-number keys', () => {
+    for (const [digit, id] of [
+      [50, SetRangeBoldCommand.id],
+      [51, SetRangeItalicCommand.id],
+      [52, SetRangeUnderlineCommand.id],
+    ] as const) {
+      expect(bindings(WIN, id)).toEqual([digit | CTRL_COMMAND])
+      expect(bindings(MAC, id)).toEqual([digit | CTRL_COMMAND])
+      expect(bindings(WEB, id)).toEqual([])
+      expect(bindings(WEB_MAC, id)).toEqual([])
+    }
+  })
+  it('claims web Y before Univer redo but leaves desktop Y to the native menu', () => {
+    expect(bindings(WIN, RUN_APP_COMMAND_ID, { command: 'redo-or-repeat' })).toEqual([])
+    expect(bindings(MAC, RUN_APP_COMMAND_ID, { command: 'redo-or-repeat' })).toEqual([])
+    expect(bindings(WEB, RUN_APP_COMMAND_ID, { command: 'redo-or-repeat' })).toEqual([
+      89 | CTRL_COMMAND,
+    ])
   })
 })
 
 describe('fill, insert and delete', () => {
+  it('routes the upstream Shift+Ctrl/Cmd+Enter alias through the existing range commit', () => {
+    for (const reg of [WIN, MAC, WEB, WEB_MAC]) {
+      const alias = reg.items.filter(
+        (item) =>
+          item.id === SetCellEditVisibleOperation.id &&
+          item.binding === (13 | SHIFT | CTRL_COMMAND),
+      )
+      expect(alias).toHaveLength(1)
+      expect(alias[0]!.staticParameters).toMatchObject({
+        visible: false,
+        keycode: 13 | CTRL_COMMAND,
+      })
+    }
+    // Ordinary Windows Ctrl+Enter remains owned by Univer; there is no competing binding.
+    expect(bindings(WIN, SetCellEditVisibleOperation.id)).toEqual([13 | SHIFT | CTRL_COMMAND])
+    expect(bindings(MAC, SetCellEditVisibleOperation.id)).toEqual(
+      sorted(13 | CTRL_COMMAND, 13 | SHIFT | CTRL_COMMAND),
+    )
+  })
+
+  it('only commits from the active sheet cell editor, preserving formula-reference and standalone editing', () => {
+    const alias = WIN.items.find(
+      (item) =>
+        item.id === SetCellEditVisibleOperation.id && item.binding === (13 | SHIFT | CTRL_COMMAND),
+    )!
+    const flags: Record<string, boolean> = {
+      [FOCUSING_SHEET]: true,
+      [FOCUSING_UNIVER_EDITOR]: true,
+      [EDITOR_ACTIVATED]: true,
+      [FOCUSING_EDITOR_INPUT_FORMULA]: false,
+    }
+    flags[FOCUSING_EDITOR_STANDALONE] = false
+    const accepts = (overrides: Record<string, boolean> = {}) =>
+      alias.preconditions?.({
+        getContextValue: (key: string) => ({ ...flags, ...overrides })[key],
+      } as never)
+    expect(accepts()).toBe(true)
+    for (const key of [FOCUSING_SHEET, FOCUSING_UNIVER_EDITOR, EDITOR_ACTIVATED])
+      expect(accepts({ [key]: false })).toBe(false)
+    expect(accepts({ [FOCUSING_EDITOR_INPUT_FORMULA]: true })).toBe(false)
+    expect(accepts({ [FOCUSING_EDITOR_STANDALONE]: true })).toBe(false)
+  })
+
   it('leaves Ctrl+D / Ctrl+R to Univer and adds Excel for Mac’s Control+D / R', () => {
     expect(bindings(WIN, SheetCopyDownCommand.id)).toEqual([])
     expect(bindings(WIN, SheetCopyRightCommand.id)).toEqual([])
@@ -307,6 +488,16 @@ describe('IME / AltGr guard in front of Univer', () => {
     WIN.dispatched.mockClear()
     WIN.dispatch(plain)
     expect(WIN.dispatched).toHaveBeenCalledTimes(1)
+  })
+  it('does not fall through to a Univer default behind a modal', () => {
+    vi.stubGlobal('document', { querySelector: () => ({}) })
+    try {
+      WIN.dispatched.mockClear()
+      WIN.dispatch(plain)
+      expect(WIN.dispatched).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('swallows keys while an IME composes', () => {

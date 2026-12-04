@@ -68,6 +68,7 @@ export function defaultRegistry(): CommandRegistry {
 }
 
 export interface RunIo {
+  stdin?: string
   stdout: (text: string) => void
   stderr: (text: string) => void
 }
@@ -149,6 +150,7 @@ export async function runCli(argv: readonly string[], opts: RunOptions = {}): Pr
 
   const warnings: Warning[] = []
   const ctx: CommandContext = {
+    stdin: io.stdin,
     cwd: opts.cwd ?? process.cwd(),
     env: opts.env ?? process.env,
     log: (m) => io.stderr(m),

@@ -27,12 +27,33 @@
   ${EndIf}
 !macroend
 
+; TXT/JSON are candidates only: do not write the extension's default value or
+; Explorer's UserChoice. Unique ProgIDs avoid reusing another editor's labels.
+!macro UniWorkRegisterOpenWith EXT PROGID DESCRIPTION
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${PROGID}" "" "${DESCRIPTION}"
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${PROGID}\DefaultIcon" "" '"$INSTDIR\resources\${EXT}.ico"'
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${PROGID}\shell\open" "" "Open with UniWork Office"
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+  WriteRegNone SHELL_CONTEXT "Software\Classes\.${EXT}\OpenWithProgids" "${PROGID}"
+!macroend
+
+!macro UniWorkUnregisterOpenWith EXT PROGID
+  ; An older install must not remove candidates now owned by another location.
+  ReadRegStr $0 SHELL_CONTEXT "Software\Classes\${PROGID}\shell\open\command" ""
+  ${If} $0 == '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+    DeleteRegValue SHELL_CONTEXT "Software\Classes\.${EXT}\OpenWithProgids" "${PROGID}"
+    DeleteRegKey SHELL_CONTEXT "Software\Classes\${PROGID}"
+  ${EndIf}
+!macroend
+
 !macro customInstall
   Push "$INSTDIR\resources\cli"
   Call GenOfficeAddToUserPath
   !insertmacro GenOfficeRegisterShellNew "docx" "Word Document"
   !insertmacro GenOfficeRegisterShellNew "xlsx" "Excel Workbook"
   !insertmacro GenOfficeRegisterShellNew "pptx" "PowerPoint Presentation"
+  !insertmacro UniWorkRegisterOpenWith "txt" "UniWorkOffice.TextDocument" "Text Document"
+  !insertmacro UniWorkRegisterOpenWith "json" "UniWorkOffice.JSONDocument" "JSON Document"
   !insertmacro UPDATEFILEASSOC
 !macroend
 
@@ -43,6 +64,8 @@
   !insertmacro GenOfficeUnregisterShellNew "docx" "Word Document"
   !insertmacro GenOfficeUnregisterShellNew "xlsx" "Excel Workbook"
   !insertmacro GenOfficeUnregisterShellNew "pptx" "PowerPoint Presentation"
+  !insertmacro UniWorkUnregisterOpenWith "txt" "UniWorkOffice.TextDocument"
+  !insertmacro UniWorkUnregisterOpenWith "json" "UniWorkOffice.JSONDocument"
   Pop $0
   !insertmacro UPDATEFILEASSOC
 !macroend

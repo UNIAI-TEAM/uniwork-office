@@ -28,6 +28,8 @@ export interface StoredCredential {
   refreshToken: string
   /** epoch ms; past this the refresh token is dead and the session expired */
   refreshExpiresAt: number
+  /** Last local input not yet acknowledged by the server, retained across an app restart. */
+  pendingActivityAt?: number
   profile?: AccountProfile
   /** last known organization and plan (display while UniWork is unreachable) */
   org?: AccountOrg
@@ -113,7 +115,11 @@ function isStoredCredential(value: unknown): value is StoredCredential {
   return (
     strings.every((key) => typeof v[key] === 'string' && (v[key] as string).length > 0) &&
     typeof v.refreshExpiresAt === 'number' &&
-    Number.isFinite(v.refreshExpiresAt)
+    Number.isFinite(v.refreshExpiresAt) &&
+    (v.pendingActivityAt === undefined ||
+      (typeof v.pendingActivityAt === 'number' &&
+        Number.isSafeInteger(v.pendingActivityAt) &&
+        v.pendingActivityAt >= 0))
   )
 }
 

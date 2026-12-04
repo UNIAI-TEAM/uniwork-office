@@ -109,6 +109,8 @@ export const tMain = createI18n({
     menuZoomOut: '缩小',
     menuActualSize: '实际大小',
     errSaveOriginalFormat: '请另存为 .{ext} 文件。此应用无法按原文件的格式保存。',
+    dlgExportVideo: '导出为视频 (MP4)',
+    menuExportVideo: '导出为视频 (MP4)…',
   },
   // en and vi are ours (UniWork wording); the other locales keep upstream's wording.
   en: {
@@ -220,6 +222,126 @@ export const tMain = createI18n({
     menuActualSize: 'Actual Size',
     errSaveOriginalFormat:
       "Save it as a .{ext} file. This app can't save in the original file's format.",
+    dlgExportVideo: 'Export as Video (MP4)',
+    menuExportVideo: 'Export as Video (MP4)…',
+  },
+  hu: {
+    dlgInsertImage: 'Kép beszúrása',
+    dlgReplacePicture: 'Kép cseréje',
+    freezeTitle: 'Az oldal nem válaszol',
+    freezeBody:
+      'A bemutató oldala nem válaszol. Várakozhatsz tovább, vagy kényszeríthetsz újratöltést (az aktuális munkamenetből állít vissza; legfeljebb az utolsó 30 másodperc módosításai veszhetnek el). A diagnosztikai adatok rögzítésre kerültek.',
+    freezeWait: 'Várakozás',
+    freezeReload: 'Újratöltés kényszerítése',
+    filterImages: 'Képek',
+    dlgInsertVideo: 'Videó beszúrása',
+    dlgInsertAudio: 'Hang beszúrása',
+    filterVideo: 'Videók',
+    filterAudio: 'Hangok',
+    dlgInsert3d: '3D-modell beszúrása',
+    filter3d: '3D-modellek',
+    dlgPickExportDir: 'Exportmappa kiválasztása',
+    btnExport: 'Exportálás',
+    dlgExportPdf: 'Exportálás PDF-ként',
+    dlgSavePicture: 'Mentés képként',
+    dlgAddAttachment: 'Mellékletek hozzáadása',
+    filterSupported: 'Támogatott fájlok',
+    filterAll: 'Minden fájl',
+    untitledDeck: 'Névtelen bemutató',
+    autosaveFoundTitle: 'Helyreállított verzió található',
+    autosaveFoundBody:
+      'Nem mentett módosítások vannak az előző munkamenetből. Visszaállítod az automatikusan mentett verziót?',
+    autosaveRestore: 'Visszaállítás',
+    autosaveDiscard: 'Elvetés',
+    closeUnsavedMsg: 'Ez a bemutató nem mentett módosításokat tartalmaz.',
+    closeUnsavedDetail: 'Bezárás előtt mented őket?',
+    btnDontSave: 'Mentés nélkül',
+    btnCancel: 'Mégse',
+    mediaUnsupportedTitle: 'Előfordulhat, hogy ez a videó nem játszható le az alkalmazásban',
+    mediaNoAudioBody:
+      'A videó hangkodekje ({codec}) nem támogatott a beépített lejátszóban, ezért az alkalmazáson belüli lejátszás hang nélkül történik. A fájl változatlan formában ágyazódik be, és exportálás után a PowerPointban normálisan lejátszható.',
+    mediaAviBody:
+      'Az AVI formátumot nem támogatja a beépített lejátszó, ezért az alkalmazáson belül nem játszható le. A fájl változatlan formában ágyazódik be, és exportálás után a PowerPointban továbbra is lejátszható.',
+    legacyPptTitle: 'A régi .ppt nem nyitható meg',
+    legacyPptBody:
+      'Ez egy PowerPoint 97-2003 (.ppt) bináris fájl. Csak a .pptx támogatott. Nyisd meg PowerPointban/WPS-ben/Keynote-ban, és a „Mentés másként” paranccsal mentsd .pptx formátumban, majd próbáld újra.',
+    legacyPptOk: 'Rendben',
+    encryptedPptxTitle: 'A jelszóval védett fájl nem nyitható meg',
+    encryptedPptxBody:
+      'Ez a fájl titkosított Office-dokumentum. A jelszóval védett fájlok egyelőre nem támogatottak. Nyisd meg PowerPointban, távolítsd el a jelszót (Fájl → Információ → Bemutató védelme), mentsd el, majd próbáld újra.',
+    chartSimplifyTitle: 'A szerkesztés leegyszerűsíti ezt a diagramot',
+    chartSimplifyBody:
+      'Ez a diagram külső fájlból származik. A szerkesztés az alkalmazás saját modelljével építi újra; a részletes formázások, például a számformátumok, trendvonalak, hibakorlátok és pontonkénti stílusok elvesznek.',
+    chartSimplifyOk: 'Mégis szerkesztés',
+    untitledDraft: 'Névtelen bemutató',
+    labelTextBox: 'Szövegdoboz',
+    labelShape: 'Alakzat',
+    labelPicture: 'Kép',
+    labelGroup: 'Csoport',
+    labelTable: 'Táblázat',
+    labelChart: 'Diagram',
+    labelObject: 'Objektum',
+    schemeThemeDefault: 'Téma szerinti',
+    schemeColorful: 'Színes',
+    schemeColorful2: 'Színes 2',
+    schemeMono: 'Egyszínű {n}',
+    errUnsupportedExt: 'A .{ext} fájlok nem támogatottak',
+    errNotFile: 'nem fájl',
+    errTooLarge: 'túllépi a {mb} MB-os korlátot',
+    errImageTooLarge: 'a kép túllépi az 5 MB-os korlátot',
+    errUnreadable: 'nem olvasható',
+    errFileTooLarge: 'A fájl túllépi a méretkorlátot',
+    errParseFailed: 'Nem sikerült értelmezni a fájlt',
+    errImageNoText:
+      'A képmellékletek nem tartalmaznak szöveget; a kép a felhasználó üzenetével együtt kerül elküldésre',
+    errNotImage: 'nem támogatott képtípus',
+    errMediaNotConfigured:
+      'A felhőszolgáltatások ki vannak kapcsolva. A Beállítások Fiók részében kapcsolhatja be őket.',
+    errNoDeckAppend:
+      'Nincs bemutató, amihez hozzá lehetne adni (a munkamenet hiányzik). Az első oldalt a mode:"replace" móddal generáld, vagy adj hozzá oldalakat a natív eszközökkel.',
+    errAppendFailed: 'Hozzáadás sikertelen: {reason}',
+    errPartialAppend: 'Néhány oldal hozzáadása sikertelen: {reason}',
+    errMergeFailed:
+      'A dia egyesítése sikertelen (az egyoldalas forrás pptx nem tartalmaz érvényes diát)',
+    errNoDeckReplace:
+      'Nincs megnyitott bemutató (a munkamenet hiányzik); az oldalt nem lehet újragenerálni.',
+    errNoDeckInsert:
+      'Nincs megnyitott bemutató (a munkamenet hiányzik); az oldalt nem lehet beszúrni.',
+    errIndexRange: 'Az atIndex a tartományon kívül esik (0-{max})',
+    errReplaceNeedsOne: 'A replace_at mód pontosan egy HTML-oldalt igényel',
+    errInsertNeedsOne: 'Az insert_at mód pontosan egy HTML-oldalt igényel',
+    errReplaceFailed:
+      'Az oldal helyben cseréje nem sikerült (hiba a régi oldal áthelyezése/törlése során)',
+    errInsertFailed: 'Az oldal beszúrása nem sikerült (hiba az új oldal áthelyezése során)',
+    errUnknown: 'ismeretlen hiba',
+    errTplNameInvalid: 'Érvénytelen sablonnév',
+    errTplMissing: 'A „{name}” sablon nem létezik',
+    errTplNoSkill: 'A „{name}” sablon nem rendelkezik érvényes stílusképességgel',
+    menuFile: 'Fájl',
+    menuOpenNewWindow: 'Megnyitás új ablakban',
+    menuOpen: 'Megnyitás…',
+    menuSave: 'Mentés',
+    menuSaveAs: 'Mentés másként…',
+    menuExportPdf: 'Exportálás PDF-ként…',
+    menuExportImages: 'Exportálás PNG-ként…',
+    menuExportImagesJpg: 'Exportálás JPG-ként…',
+    menuPrint: 'Nyomtatás…',
+    menuClose: 'Bezárás',
+    menuQuit: 'Kilépés',
+    menuEdit: 'Szerkesztés',
+    menuUndo: 'Visszavonás',
+    menuRedo: 'Újra',
+    menuCut: 'Kivágás',
+    menuCopy: 'Másolás',
+    menuPaste: 'Beillesztés',
+    menuView: 'Nézet',
+    menuZoomIn: 'Nagyítás',
+    menuZoomOut: 'Kicsinyítés',
+    menuActualSize: 'Eredeti méret',
+    errSaveOriginalFormat:
+      'Mentse .{ext} fájlként. Az eredeti fájlformátumba ez az alkalmazás nem tud menteni.',
+    dlgExportVideo: 'Videó exportálása (MP4)',
+    menuExportVideo: 'Exportálás videóként (MP4)…',
   },
   vi: {
     dlgInsertImage: 'Chèn hình ảnh',
@@ -334,6 +456,8 @@ export const tMain = createI18n({
     menuActualSize: 'Kích thước thực tế',
     errSaveOriginalFormat:
       'Hãy lưu thành tệp .{ext}. Ứng dụng không lưu được ở định dạng của tệp gốc.',
+    dlgExportVideo: 'Xuất dưới dạng video (MP4)',
+    menuExportVideo: 'Xuất dưới dạng video (MP4)…',
   },
   ja: {
     dlgInsertImage: '画像の挿入',
@@ -447,6 +571,8 @@ export const tMain = createI18n({
     menuActualSize: '実際のサイズ',
     errSaveOriginalFormat:
       '.{ext} ファイルとして保存してください。元のファイルの形式では保存できません。',
+    dlgExportVideo: 'ビデオとしてエクスポート (MP4)',
+    menuExportVideo: 'ビデオとしてエクスポート (MP4)…',
   },
   ko: {
     dlgInsertImage: '그림 삽입',
@@ -558,6 +684,8 @@ export const tMain = createI18n({
     menuActualSize: '실제 크기',
     errSaveOriginalFormat:
       '.{ext} 파일로 저장하세요. 이 앱에서는 원본 파일 형식으로 저장할 수 없습니다.',
+    dlgExportVideo: '비디오로 내보내기 (MP4)',
+    menuExportVideo: '비디오로 내보내기 (MP4)…',
   },
   fr: {
     dlgInsertImage: 'Insérer une image',
@@ -675,6 +803,8 @@ export const tMain = createI18n({
     menuActualSize: 'Taille réelle',
     errSaveOriginalFormat:
       'Enregistrez-le en tant que fichier .{ext}. Cette application ne peut pas enregistrer dans le format du fichier d’origine.',
+    dlgExportVideo: 'Exporter en vidéo (MP4)',
+    menuExportVideo: 'Exporter en vidéo (MP4)…',
   },
   de: {
     dlgInsertImage: 'Bild einfügen',
@@ -791,6 +921,8 @@ export const tMain = createI18n({
     menuActualSize: 'Originalgröße',
     errSaveOriginalFormat:
       'Speichern Sie die Datei als .{ext}-Datei. Diese App kann nicht im Format der Originaldatei speichern.',
+    dlgExportVideo: 'Als Video exportieren (MP4)',
+    menuExportVideo: 'Als Video exportieren (MP4)…',
   },
   es: {
     dlgInsertImage: 'Insertar imagen',
@@ -907,6 +1039,8 @@ export const tMain = createI18n({
     menuActualSize: 'Tamaño real',
     errSaveOriginalFormat:
       'Guárdelo como un archivo .{ext}. Esta aplicación no puede guardar en el formato del archivo original.',
+    dlgExportVideo: 'Exportar como video (MP4)',
+    menuExportVideo: 'Exportar como video (MP4)…',
   },
   th: {
     dlgInsertImage: 'แทรกรูปภาพ',
@@ -1017,6 +1151,8 @@ export const tMain = createI18n({
     menuActualSize: 'ขนาดจริง',
     errSaveOriginalFormat:
       'โปรดบันทึกเป็นไฟล์ .{ext} แอปนี้ไม่สามารถบันทึกในรูปแบบของไฟล์ต้นฉบับได้',
+    dlgExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)',
+    menuExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)…',
   },
   id: {
     dlgInsertImage: 'Sisipkan Gambar',
@@ -1132,6 +1268,8 @@ export const tMain = createI18n({
     menuActualSize: 'Ukuran Sebenarnya',
     errSaveOriginalFormat:
       'Simpan sebagai file .{ext}. Aplikasi ini tidak dapat menyimpan dalam format file asli.',
+    dlgExportVideo: 'Ekspor sebagai video (MP4)',
+    menuExportVideo: 'Ekspor sebagai video (MP4)…',
   },
   ru: {
     dlgInsertImage: 'Вставка рисунка',
@@ -1247,6 +1385,8 @@ export const tMain = createI18n({
     menuActualSize: 'Реальный размер',
     errSaveOriginalFormat:
       'Сохраните файл в формате .{ext}. Это приложение не может сохранять в исходном формате файла.',
+    dlgExportVideo: 'Экспорт в видео (MP4)',
+    menuExportVideo: 'Экспорт в видео (MP4)…',
   },
   ar: {
     dlgInsertImage: 'إدراج صورة',
@@ -1357,6 +1497,8 @@ export const tMain = createI18n({
     menuZoomOut: 'تصغير',
     menuActualSize: 'الحجم الفعلي',
     errSaveOriginalFormat: 'احفظه كملف .{ext}. لا يمكن لهذا التطبيق الحفظ بتنسيق الملف الأصلي.',
+    dlgExportVideo: 'تصدير كفيديو (MP4)',
+    menuExportVideo: 'تصدير كفيديو (MP4)…',
   },
   pt: {
     dlgInsertImage: 'Inserir Imagem',
@@ -1473,6 +1615,8 @@ export const tMain = createI18n({
     menuActualSize: 'Tamanho Real',
     errSaveOriginalFormat:
       'Salve como um arquivo .{ext}. Este aplicativo não pode salvar no formato do arquivo original.',
+    dlgExportVideo: 'Exportar como vídeo (MP4)',
+    menuExportVideo: 'Exportar como vídeo (MP4)…',
   },
   it: {
     dlgInsertImage: 'Inserisci immagine',
@@ -1590,6 +1734,8 @@ export const tMain = createI18n({
     menuActualSize: 'Dimensioni effettive',
     errSaveOriginalFormat:
       'Salvalo come file .{ext}. Questa app non può salvare nel formato del file originale.',
+    dlgExportVideo: 'Esporta come video (MP4)',
+    menuExportVideo: 'Esporta come video (MP4)…',
   },
   pl: {
     dlgInsertImage: 'Wstaw obraz',
@@ -1704,6 +1850,8 @@ export const tMain = createI18n({
     menuActualSize: 'Rzeczywisty rozmiar',
     errSaveOriginalFormat:
       'Zapisz go jako plik .{ext}. Ta aplikacja nie może zapisywać w formacie oryginalnego pliku.',
+    dlgExportVideo: 'Eksportuj jako wideo (MP4)',
+    menuExportVideo: 'Eksportuj jako wideo (MP4)…',
   },
   cs: {
     dlgInsertImage: 'Vložit obrázek',
@@ -1817,6 +1965,8 @@ export const tMain = createI18n({
     menuActualSize: 'Skutečná velikost',
     errSaveOriginalFormat:
       'Uložte jej jako soubor .{ext}. Tato aplikace neumí ukládat ve formátu původního souboru.',
+    dlgExportVideo: 'Exportovat jako video (MP4)',
+    menuExportVideo: 'Exportovat jako video (MP4)…',
   },
   nl: {
     dlgInsertImage: 'Afbeelding invoegen',
@@ -1931,6 +2081,8 @@ export const tMain = createI18n({
     menuActualSize: 'Ware grootte',
     errSaveOriginalFormat:
       'Sla het op als een .{ext}-bestand. Deze app kan niet opslaan in de indeling van het oorspronkelijke bestand.',
+    dlgExportVideo: 'Exporteren als video (MP4)',
+    menuExportVideo: 'Exporteren als video (MP4)…',
   },
   ms: {
     dlgInsertImage: 'Sisipkan Imej',
@@ -2044,6 +2196,8 @@ export const tMain = createI18n({
     menuActualSize: 'Saiz Sebenar',
     errSaveOriginalFormat:
       'Simpan sebagai fail .{ext}. Aplikasi ini tidak dapat menyimpan dalam format fail asal.',
+    dlgExportVideo: 'Eksport sebagai video (MP4)',
+    menuExportVideo: 'Eksport sebagai video (MP4)…',
   },
   he: {
     dlgInsertImage: 'הוספת תמונה',
@@ -2152,6 +2306,8 @@ export const tMain = createI18n({
     menuZoomOut: 'התרחקות',
     menuActualSize: 'גודל אמיתי',
     errSaveOriginalFormat: 'שמרו אותו כקובץ .{ext}. יישום זה אינו יכול לשמור בפורמט של קובץ המקור.',
+    dlgExportVideo: 'ייצוא כווידאו (MP4)',
+    menuExportVideo: 'ייצוא כווידאו (MP4)…',
   },
   hi: {
     dlgInsertImage: 'छवि सम्मिलित करें',
@@ -2265,6 +2421,8 @@ export const tMain = createI18n({
     menuActualSize: 'वास्तविक आकार',
     errSaveOriginalFormat:
       'इसे .{ext} फ़ाइल के रूप में सहेजें। यह ऐप मूल फ़ाइल के प्रारूप में सहेज नहीं सकता।',
+    dlgExportVideo: 'वीडियो के रूप में निर्यात (MP4)',
+    menuExportVideo: 'वीडियो के रूप में निर्यात (MP4)…',
   },
   'zh-TW': {
     dlgInsertImage: '插入圖片',
@@ -2373,6 +2531,8 @@ export const tMain = createI18n({
     menuZoomOut: '縮小',
     menuActualSize: '實際大小',
     errSaveOriginalFormat: '請另存為 .{ext} 檔案。此應用程式無法以原始檔案的格式儲存。',
+    dlgExportVideo: '匯出為影片 (MP4)',
+    menuExportVideo: '匯出為影片 (MP4)…',
   },
 })
 

@@ -156,6 +156,7 @@ export class AccountManager extends SessionCore {
    */
   async adoptProfile(next: DeploymentProfile): Promise<AccountStatus> {
     this.generation++
+    this.clearActivityTimer()
     this.attempts.cancel()
     this.clearAttemptTimer()
     this.clearRefreshTimer()
@@ -522,6 +523,9 @@ export class AccountManager extends SessionCore {
   }
 
   dispose(): void {
+    this.clearActivityTimer()
+    if (this.session?.credential.pendingActivityAt !== undefined)
+      this.persist(this.session.credential, false)
     this.generation++
     this.clearAttemptTimer()
     this.clearRefreshTimer()

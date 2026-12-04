@@ -1,3 +1,5 @@
+import { escapeStrayQuotes, looksMisrepaired } from '@genoffice/agent-core/model-json'
+
 /**
  * Parses the LLM JSON output of generate_deck / planDeckOutline.
  * Models often put unescaped quotes, trailing commas and smart quotes inside brief/title,
@@ -32,50 +34,6 @@ function normalizeSmartQuotes(s: string): string {
     .replace(/[\u2018\u2019\u201A\u201B\u2032\u2035]/g, "'")
 }
 
-/**
- * Escape unescaped " inside string values, and write bare newlines/tabs as JSON escapes.
- * Heuristic: if the character after " (skipping whitespace) isn't , } ] : or the end, treat it
- * as an in-value quote.
- */
-export function escapeBrokenStringLiterals(json: string): string {
-  let out = ''
-  let i = 0
-  let inString = false
-  while (i < json.length) {
-    const c = json[i]!
-    if (!inString) {
-      out += c
-      if (c === '"') inString = true
-      i++
-      continue
-    }
-    if (c === '\\') {
-      out += c + (json[i + 1] ?? '')
-      i += 2
-      continue
-    }
-    if (c === '"') {
-      let j = i + 1
-      while (j < json.length && /\s/.test(json[j]!)) j++
-      const next = json[j]
-      if (next === undefined || next === ',' || next === '}' || next === ']' || next === ':') {
-        out += '"'
-        inString = false
-      } else {
-        out += '\\"'
-      }
-      i++
-      continue
-    }
-    if (c === '\n') { out += '\\n'; i++; continue }
-    if (c === '\r') { out += '\\r'; i++; continue }
-    if (c === '\t') { out += '\\t'; i++; continue }
-    out += c
-    i++
-  }
-  return out
-}
-
 function tryParse(s: string): OutlineJson | null {
   try {
     const obj = JSON.parse(s) as OutlineJson
@@ -92,23 +50,28 @@ function tryParse(s: string): OutlineJson | null {
 export function parseOutlineJson(text: string): OutlineJson | null {
   const raw = extractJsonObject(text)
   if (!raw) return null
+  const strict = tryParse(raw)
+  if (strict) return strict
 
-  const candidates = [
-    raw,
-    stripTrailingCommas(raw),
-    normalizeSmartQuotes(raw),
-    stripTrailingCommas(normalizeSmartQuotes(raw)),
-    escapeBrokenStringLiterals(raw),
-    escapeBrokenStringLiterals(normalizeSmartQuotes(raw)),
-    stripTrailingCommas(escapeBrokenStringLiterals(normalizeSmartQuotes(raw))),
-  ]
-
-  const seen = new Set<string>()
-  for (const c of candidates) {
+  const normalized = normalizeSmartQuotes(raw)
+  const seen = new Set([raw])
+  for (const c of [stripTrailingCommas(raw), normalized, stripTrailingCommas(normalized)]) {
     if (seen.has(c)) continue
     seen.add(c)
     const obj = tryParse(c)
     if (obj) return obj
+  }
+  const normalizedRepair = escapeStrayQuotes(normalized, true, true)
+  for (const c of [
+    escapeStrayQuotes(raw, true, true),
+    escapeStrayQuotes(raw, false, true),
+    normalizedRepair,
+    stripTrailingCommas(normalizedRepair),
+  ]) {
+    if (seen.has(c)) continue
+    seen.add(c)
+    const obj = tryParse(c)
+    if (obj && !looksMisrepaired(obj)) return obj
   }
   return null
 }

@@ -4,7 +4,8 @@ import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { MindMapTreeNode } from '@genoffice/agent-core'
-import { MindMapCard } from '../src/renderer/ai/MindMapCard'
+import { MindMapCard } from '@genoffice/ui'
+import { t } from '../src/renderer/i18n/locale'
 
 const tree: MindMapTreeNode = {
   label: 'Doc',
@@ -23,7 +24,7 @@ function renderCard(): { viewport: HTMLDivElement; canvas: HTMLDivElement } {
   const root = createRoot(container)
   roots.push(root)
   act(() => {
-    root.render(createElement(MindMapCard, { tree, onAsk: () => {}, onJumpBlock: () => {} }))
+    root.render(createElement(MindMapCard, { t, tree, onAsk: () => {}, onJumpBlock: () => {} }))
   })
   const viewport = container.querySelector('.ai-mindmap-viewport')
   const canvas = container.querySelector('.ai-mindmap-canvas')
@@ -119,7 +120,10 @@ describe('MindMapCard refit when first measured hidden (R3-4)', () => {
   })
 
   it('runs the first fit before paint (layout effect, not a passive effect)', () => {
-    const source = readFileSync(resolve(__dirname, '../src/renderer/ai/MindMapCard.tsx'), 'utf8')
+    const source = readFileSync(
+      resolve(__dirname, '../../../packages/ui/src/MindMapCard.tsx'),
+      'utf8',
+    )
     expect(source).toMatch(/useLayoutEffect\(/)
     expect(source).not.toMatch(/lastTreeRef[\s\S]{0,120}\n {2}useEffect\(/)
   })

@@ -147,6 +147,7 @@ export const zhTW = {
   aiPartialBody: '已收到 {blocks} 個內容區塊，產生中斷了。採用這部分，還是放棄？',
   aiPartialAdopt: '採用',
   aiPartialDiscard: '放棄',
+  aiSumProtectedBlocked: '未套用：文件受保護，只能編輯可編輯區域',
   aiSumInsertedBlocks: '插入 {count} 個區塊',
   aiSumCreateDocument: '建立新文件',
   aiSumCreatedDocument: '已建立 {name}',
@@ -210,6 +211,9 @@ export const zhTW = {
   aiMindMapReset: '重設檢視',
   aiMindMapExpand: '展開分支',
   aiMindMapCollapse: '收合分支',
+  aiMindMapToggleLayout: '切換版面',
+  aiMindMapLayoutTopDown: '切換為由上而下版面',
+  aiMindMapLayoutLeftRight: '切換為左右分欄版面',
   aiMindMapExportSvg: '匯出 SVG',
   aiMindMapInsert: '插入文件',
 } satisfies Record<keyof typeof zh, string>

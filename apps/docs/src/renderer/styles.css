@@ -124,6 +124,10 @@
   --docs-paper-mark: #2b7cd3;
   --docs-paper-grid: rgb(43 124 211 / 13%);
   --docs-paper-hf-line: #d0d0d0;
+  /* Word for Mac's header/footer boundary line and its "Header" tag */
+  --docs-paper-hf-edge: #9fbcfa;
+  --docs-paper-hf-tag-bg: #dbe7f4;
+  --docs-paper-hf-tag-ink: #224186;
   --docs-paper-crop-mark: #b4b4b4;
   --docs-paper-chip-bg: #fafafa;
   --docs-paper-select-bg: #e8f1fb;
@@ -181,6 +185,10 @@
   --docs-paper-comment-bg: rgb(179 247 95 / 25%);
   --docs-paper-comment-flash: rgb(130 171 81 / 45%);
   --docs-paper-comment-line: #82ab51;
+  /* editing permission regions of a read-only protected document (Word's
+     "Highlight the regions I can edit": a pale yellow behind the text, olive brackets) */
+  --docs-paper-perm-bg: rgb(255 240 120 / 30%);
+  --docs-paper-perm-bracket: #a8912b;
   /* UniWork (server) comment highlight: screen-only, apart from the green in-file comment tint */
   --docs-paper-server-comment-bg: rgb(112 92 214 / 16%);
   --docs-paper-server-comment-line: #6f5bd2;
@@ -2156,6 +2164,22 @@ html.genoffice-popover-open .ribbon-tabs {
   min-width: 460px;
 }
 
+.equation-mathtype-note {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.equation-tokens {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
 .equation-preview {
   min-height: 64px;
   display: flex;
@@ -3638,9 +3662,6 @@ th[data-rev-fmt] {
 }
 
 .page-hf-editing {
-  outline: 2px solid var(--word-blue);
-  outline-offset: 2px;
-  border-radius: 2px;
   background: var(--docs-paper);
   color: var(--docs-paper-ink);
   overflow: visible;
@@ -3657,10 +3678,6 @@ th[data-rev-fmt] {
   outline: none;
 }
 
-.page-hf-editor .doc-textbox-para {
-  min-height: 1.3em;
-}
-
 /* PAGE / NUMPAGES atoms show the live number (decoration attribute); a selected field takes the selection tint */
 .hf-field {
   border-radius: 2px;
@@ -3674,34 +3691,47 @@ th[data-rev-fmt] {
   background: var(--selection-soft, var(--hover));
 }
 
-/* Word's "Header -Section 2-" / "Same as Previous" tags hang off the strip edge while editing */
-.page-hf-tags {
+/* Word marks the part being edited with a line across the page where the body
+   starts (header) or ends (footer) and a tag on the body side of it: "Header",
+   "Header -Section 2-", "Same as Previous" at the far end (App.hfBoundary) */
+.hf-boundary {
   position: absolute;
   left: 0;
-  display: flex;
-  gap: 6px;
-  font-size: 9px;
-  line-height: 1;
+  right: 0;
+  height: 0;
+  border-top: 1px solid var(--docs-paper-hf-edge);
+  z-index: 2;
   pointer-events: none;
   user-select: none;
 }
 
-.page-hf-header .page-hf-tags {
-  top: 100%;
-  margin-top: 3px;
-}
-
-.page-hf-footer .page-hf-tags {
-  bottom: 100%;
-  margin-bottom: 3px;
-}
-
-.page-hf-tag {
-  padding: 2px 6px;
-  border-radius: 2px 2px 0 0;
-  background: var(--docs-accent-fill);
-  color: var(--docs-on-accent);
+.hf-boundary-tag {
+  position: absolute;
+  left: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--docs-paper-hf-edge);
+  border-radius: 3px;
+  background: var(--docs-paper-hf-tag-bg);
+  color: var(--docs-paper-hf-tag-ink);
+  font:
+    12px/1.2 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   white-space: nowrap;
+}
+
+.hf-boundary-header .hf-boundary-tag {
+  top: -1px;
+}
+
+.hf-boundary-footer .hf-boundary-tag {
+  bottom: 0;
+}
+
+.hf-boundary-tag-end {
+  left: auto;
+  right: 4px;
 }
 
 /* Word dims the body while a header/footer is being edited; the gap widgets (which host
@@ -3722,15 +3752,10 @@ th[data-rev-fmt] {
   padding-top: 2px;
 }
 
-/* Word's print layout: the header/footer boundary shows only while editing it,
-   and strips at rest are drawn washed out (per child: an opacity on the strip
-   itself would trap behindDoc boxes in its stacking context) */
-.page-hf-header.page-hf-editing,
-.page-hf-footer.page-hf-editing {
-  border-color: var(--docs-paper-hf-line);
-}
-
-.page-hf:not(.page-hf-editing) > :not(.page-hf-tags) {
+/* Word's print layout: strips at rest are drawn washed out (per child: an
+   opacity on the strip itself would trap behindDoc boxes in its stacking
+   context); the boundary while editing is the page-wide .hf-boundary */
+.page-hf:not(.page-hf-editing) > * {
   opacity: 0.5;
 }
 
@@ -3826,7 +3851,7 @@ th[data-rev-fmt] {
 }
 
 /* preview/export clones carry full ink (selector outranks the washout above) */
-.pv-page .page-hf:not(.page-hf-editing) > :not(.page-hf-tags) {
+.pv-page .page-hf:not(.page-hf-editing) > * {
   opacity: 1;
 }
 
@@ -5166,6 +5191,116 @@ th[data-rev-fmt] {
   z-index: 1000;
 }
 
+/* Rulers (View ▸ Ruler) are chrome around the document view, as in Word:
+   the horizontal bar sits above the scrolling pages and the vertical strip at
+   their left; only their scales follow the page (components/RulerBar.tsx,
+   VerticalRuler.tsx) */
+.ruler-bar {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.ruler-bar-host {
+  position: absolute;
+  top: 3px;
+}
+
+.ruler-bar .ruler {
+  margin: 0;
+}
+
+.editor-area.with-rulers {
+  position: relative;
+}
+
+.editor-area.with-rulers .editor-scroll {
+  padding-left: 40px;
+}
+
+.vruler-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  overflow: hidden;
+  z-index: 5;
+  background: var(--canvas);
+}
+
+.vruler-zoom {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  width: 20px;
+  height: 0;
+}
+
+.vruler {
+  position: absolute;
+  width: 20px;
+  box-sizing: border-box;
+  background: var(--docs-ruler-bg);
+  border: 1px solid var(--docs-ruler-border);
+  border-radius: 2px;
+  font-size: 9px;
+  color: var(--docs-ruler-ink);
+  user-select: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+.vruler-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--docs-ruler-zone);
+}
+
+.vruler-num {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  transform: translateY(-50%);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.vruler-tick {
+  position: absolute;
+  right: 0;
+  width: 3px;
+  height: 1px;
+  background: var(--docs-ruler-tick);
+  pointer-events: none;
+}
+
+.vruler-tick-mid {
+  width: 6px;
+}
+
+.vruler-margin-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 7px;
+  transform: translateY(-50%);
+  cursor: row-resize;
+  z-index: 2;
+}
+
+.vruler-margin-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ruler-drag-guide-h {
+  height: 0;
+  border-left: none;
+  border-top: 1px dotted var(--docs-ruler-ink);
+}
+
 /* contextual Header & Footer tab */
 .hf-ribbon-body {
   display: flex;
@@ -5308,6 +5443,32 @@ th[data-rev-fmt] {
   margin-inline-start: calc(var(--doc-autospace-pad, 0.125em) * var(--doc-autospace-pad-le, 2));
 }
 
+/* Inter-script seam fill (selection-highlight.ts): the native ::selection is
+   left alone, so extents, paragraph and cell shading, find results, tracked
+   changes, dark mode and print keep the platform colour. Only the autospace
+   gap column is painted, in the same system colour the browser uses for the
+   highlight, so the fill matches whatever the platform paints. */
+.go-selection-seams {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.go-selection-seam {
+  position: absolute;
+  background: Highlight;
+}
+/* unfocused selections use the system's inactive ink, like the native highlight */
+.go-selection-seams.is-inactive .go-selection-seam {
+  background: GrayText;
+  opacity: 0.45;
+}
+@media print {
+  .go-selection-seams {
+    display: none;
+  }
+}
+
 /* static-DOM word-joiner (protected-render padSegments): generated content keeps
    the U+2060 out of innerText, so cell / textbox edits never commit it */
 .doc-kr-wj:empty::before {
@@ -5359,6 +5520,9 @@ th[data-rev-fmt] {
     --docs-paper-mark: #468edb;
     --docs-paper-grid: rgb(70 142 219 / 13%);
     --docs-paper-hf-line: #474747;
+    --docs-paper-hf-edge: #2c467c;
+    --docs-paper-hf-tag-bg: #28323e;
+    --docs-paper-hf-tag-ink: #94afec;
     --docs-paper-crop-mark: #606060;
     --docs-paper-chip-bg: #222222;
     --docs-paper-select-bg: #222a32;
@@ -5414,6 +5578,8 @@ th[data-rev-fmt] {
     --docs-paper-comment-bg: rgb(106 166 32 / 25%);
     --docs-paper-comment-flash: rgb(145 181 102 / 45%);
     --docs-paper-comment-line: #91b566;
+    --docs-paper-perm-bg: rgb(118 105 30 / 30%);
+    --docs-paper-perm-bracket: #c2ad53;
     --docs-paper-server-comment-bg: rgb(108 90 198 / 16%);
     --docs-paper-server-comment-line: #6e5dc6;
     --docs-paper-ai-anchor-bg: rgb(74 116 197 / 14%);
@@ -5577,6 +5743,22 @@ th[data-rev-fmt] {
   z-index: 1;
 }
 
+/* in-cell gap of a split nested-table row that starts above the page turn
+   (the cell resumes a line early): see-through over that lift beside its own
+   column, where the other cells still show their last lines; paper in its own
+   column (its highlight must not show through) and below the lift */
+.page-gap-nested.page-gap-cell {
+  --gap-paper: var(--page-bg, var(--docs-paper));
+  background:
+    linear-gradient(var(--gap-paper), var(--gap-paper)) var(--gap-own-l, 0px) 0 /
+      calc(100% - var(--gap-own-l, 0px) - var(--gap-own-r, 0px)) var(--gap-lift, 0px) no-repeat,
+    linear-gradient(
+      to bottom,
+      transparent 0 var(--gap-lift, 0px),
+      var(--gap-paper) var(--gap-lift, 0px)
+    );
+}
+
 /* In-table gap at a row boundary. A real spanning cell isolates collapsed
    borders/backgrounds from the page gutter; the inner fill paints paper /
    canvas / paper bands without inheriting table-cell decoration. */
@@ -5667,7 +5849,7 @@ th[data-rev-fmt] {
 .page-gap-notes::before {
   content: '';
   display: block;
-  width: min(2in, 100%);
+  width: min(2in, var(--note-col-w, 100%));
   height: var(--note-sep-rule, 11px);
   border-bottom: 1px solid var(--docs-paper-ink-faint);
   margin-bottom: calc(var(--note-sep-h, 16px) - var(--note-sep-rule, 11px) - 1px);
@@ -5708,7 +5890,7 @@ th[data-rev-fmt] {
 .pv-footnotes::before {
   content: '';
   display: block;
-  width: min(2in, 100%);
+  width: min(2in, var(--note-col-w, 100%));
   height: var(--note-sep-rule, 11px);
   border-bottom: 1px solid var(--docs-paper-ink-faint);
   margin-bottom: calc(var(--note-sep-h, 16px) - var(--note-sep-rule, 11px) - 1px);
@@ -5749,10 +5931,6 @@ th[data-rev-fmt] {
 .page-gap-hf:hover:not(.page-hf-editing) {
   outline: 1px dashed var(--docs-paper-hf-line);
   outline-offset: 2px;
-}
-
-.page-gap-hf .page-hf-tags {
-  display: none;
 }
 
 /* floating textbox in a header/footer part: drawn at its anchor's page position
@@ -6698,6 +6876,18 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
      w:compat carries w:adjustLineHeightInTable — then docStyleCss restores the
      pitch in cells and they snap like body lines (Word probe 2026-09-02) */
   --doc-grid-pitch: 0.0001px;
+}
+
+/* a row split over pages and filled to its declared height (setRowFills): Word
+   aligns a cell within each fragment, and the fill is the last fragment's own
+   minimum. Centered or bottom-aligned across the whole tr, the fill's extra
+   would push every fragment's content down (a center-aligned form cell
+   spanning four pages started 29px low on each, and a page lost two
+   references). The fill goes below the content instead. Inline vAlign styles,
+   hence the override. */
+.doc-table tr[data-row-fill] > td,
+.doc-table tr[data-row-fill] > th {
+  vertical-align: top !important;
 }
 
 /* empty paragraph in a cell: LO sizes it near the Latin single line, so it must
@@ -8088,10 +8278,11 @@ body.docs-run-pic-dragging .doc-run-pic-frame {
   clear: both;
 }
 
-/* a column break ending a paragraph is one line in Word (the mark opens the
-   next column); the trailing-break phantom after it would add a second */
+/* Keep the trailing break as the browser's caret anchor: hiding it sends
+   native typing before the column break. It must not add another line. */
 .doc-page br.doc-col-br + br.ProseMirror-trailingBreak {
-  display: none;
+  font-size: 0;
+  line-height: 0;
 }
 
 /* a column break leading a paragraph with text (.doc-lead-col-br) has no
@@ -8788,9 +8979,102 @@ body.docs-run-pic-dragging .doc-run-pic-frame {
   color: var(--docs-on-accent);
 }
 
+/* Editing permission regions (editor/perm-regions.ts): the open cells and
+   paragraphs of a read-only protected document. Editor display only, never
+   printed or exported, as in Word. */
+.perm-region {
+  background: var(--docs-paper-perm-bg);
+}
+
+.perm-region-nested .doc-cell-para > span {
+  background: var(--docs-paper-perm-bg);
+}
+
+/* Word's region brackets sit over the text at the region's edges and take no
+   width: over a template's own "[" / "]" they show as one olive bracket */
+.perm-region-bracket {
+  display: inline-block;
+  width: 0;
+  white-space: nowrap;
+  color: var(--docs-paper-perm-bracket);
+  font-weight: 700;
+  font-style: normal;
+  text-decoration: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.perm-region-bracket > span {
+  display: inline-block;
+}
+
+.perm-region-bracket-close > span {
+  transform: translateX(-100%);
+}
+
+/* Word paints each paragraph's mark: a patch at the paragraph's end that
+   takes no room at all, so line breaks, line heights, the caret and the
+   alignment stay put. The mark is a zero-size box on the baseline (a box with
+   height would stretch the line wherever the font's content area is taller
+   than its line pitch: 1px a line under Avenir Next, a page over a long form);
+   the patch is painted from it. A picture line sets --perm-mark-h to the
+   picture's height, standing on the baseline like the picture. An empty cell
+   of a nested table (an atom, drawn without widgets) gets the same patch over
+   its one line. */
+.perm-region-mark {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+  pointer-events: none;
+  user-select: none;
+}
+
+.perm-region-mark::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: var(--perm-mark-drop, -0.25em);
+  width: 0.5em;
+  height: var(--perm-mark-h, 1em);
+  background: var(--docs-paper-perm-bg);
+}
+
+.perm-region-nested .doc-cell-para:not(:has(> span)) {
+  position: relative;
+}
+
+.perm-region-nested .doc-cell-para:not(:has(> span))::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0.5em;
+  background: var(--docs-paper-perm-bg);
+  pointer-events: none;
+}
+
+@media print {
+  .perm-region,
+  .perm-region-nested .doc-cell-para > span {
+    background: none;
+  }
+
+  .perm-region-mark,
+  .perm-region-bracket,
+  .perm-region-nested .doc-cell-para::before {
+    display: none;
+  }
+}
+
 /* data grid of the Insert Chart dialog */
 .modal-chart {
   min-width: 460px;
+}
+
+.modal-chart .modal-chart-types {
+  flex-wrap: wrap;
 }
 
 .chart-data-grid {
@@ -13079,12 +13363,22 @@ body.docs-crop-active
 /* ---- print / export PDF: only the document itself ---- */
 
 @media print {
+  /* paper-white behind the page boxes, and the light scheme: an A4 sheet is
+   * 841.92pt tall, so its last device row is only partly covered by the page
+   * box, and `none` let the canvas behind it show through — Chromium's
+   * dark-scheme color when the app theme was dark (#2837) */
+  html {
+    /* !important: the theme rules ([data-theme='dark'] and the system-mode
+     * :root fallback) are more specific than this @media print selector and
+     * would keep the scheme dark in print; the pin must beat them (#2837) */
+    color-scheme: light !important;
+  }
   html,
   body,
   #root {
     height: auto !important;
     overflow: visible !important;
-    background: none !important;
+    background: var(--docs-paper) !important;
   }
 
   .ribbon,
@@ -13094,6 +13388,8 @@ body.docs-crop-active
   .paste-chip,
   .ai-ask-pop,
   .ruler,
+  .ruler-bar,
+  .vruler-bar,
   .find-panel {
     display: none !important;
   }
@@ -13345,8 +13641,17 @@ body.docs-crop-active
 }
 
 .read-mode .editor-scroll {
-  background: var(--docs-pv-canvas);
+  background: var(--canvas);
   padding-top: 44px;
+}
+
+/* The crop marks are print furniture: an L at each text-boundary corner, drawn
+   against the page gaps' margins. A reading view has no paper to trim, and the
+   read-mode scroll offset leaves the marks sitting away from the text. */
+.read-mode .page-gap-paper::after,
+.read-mode .page-wrap:not(.paper-mixed)::before,
+.read-mode .page-wrap:not(.paper-mixed)::after {
+  content: none;
 }
 
 .read-exit {
@@ -13367,6 +13672,193 @@ body.docs-crop-active
 
 .read-exit:hover {
   background: var(--hover);
+}
+
+/* ---- Story view: the frame. The chrome leaves, the way read mode presents a
+   document — the words on a plain background, one bar along the bottom. The
+   bar's actions (bold, italic, link, list, track changes, focus) are the only
+   formatting the view offers; everything about how the document looks belongs
+   to the page view. ---- */
+
+.story-chrome .ribbon,
+.story-chrome .ai-dock,
+.story-chrome .nav-pane,
+.story-chrome .comments-pane,
+.story-chrome .split-pane {
+  display: none !important;
+}
+
+.story-chrome .editor-scroll {
+  background: var(--canvas);
+  padding-top: 24px;
+}
+
+/* the Word/WPS crop marks belong to the page: a writing view has no page */
+.view-story .page-wrap::before,
+.view-story .page-wrap::after,
+.view-story .page-gap-paper::after {
+  display: none;
+}
+
+/* the bar: one row of plain text labels, no icons (iA Writer's) */
+.story-bar {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  max-width: calc(100vw - 48px);
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: var(--docs-shadow-chip);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.story-bar-btn {
+  border: none;
+  background: none;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.story-bar-btn:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.story-bar-btn:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+/* a switch shows its state in place: the label itself carries it */
+.story-bar-btn.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.story-bar-gap {
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+  margin: 0 4px;
+}
+
+.story-bar-count {
+  padding: 0 8px;
+  color: var(--text-tertiary);
+  user-select: none;
+  white-space: nowrap;
+}
+
+/* the writing-font picker: one panel under the bar's button, the picked face
+   first in the stack (story-font.ts) */
+.story-font-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+.story-font-pop {
+  position: fixed;
+  z-index: 91;
+  min-width: 240px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--docs-shadow-chip);
+  padding: 6px;
+}
+
+.story-font-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.story-font-item:hover {
+  background: var(--hover);
+}
+
+.story-font-item.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.story-font-face {
+  font-family: var(--story-face);
+  white-space: nowrap;
+}
+
+.story-font-hint {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.story-font-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex: none;
+}
+
+.story-font-dot.has {
+  background: var(--accent);
+}
+
+.story-font-bundled {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.story-font-any {
+  display: flex;
+  gap: 6px;
+  padding: 6px 4px 2px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+
+.story-font-any input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--docs-paper);
+}
+
+/* Focus: everything but the caret's sentence dims (editor/story-view.ts paints
+   the .story-dim ranges) */
+.view-story .story-dim {
+  opacity: 0.25;
 }
 
 /* ---- Web Layout: document fills the window width, no page chrome ---- */
@@ -13426,6 +13918,39 @@ body.docs-crop-active
   margin-left: 130px;
 }
 
+/* Structural headings: a document without heading styles still shows its
+   sections through bold or all-caps lines and section numbers. The outline
+   view keeps those paragraphs visible and at their inferred depth, faded so
+   they read as a guess rather than a style in the file. */
+.view-outline .doc-page > .inferred-heading {
+  display: block;
+}
+
+.view-outline .doc-page .inferred-heading {
+  position: relative;
+  padding-left: 22px;
+  opacity: 0.62;
+}
+
+.view-outline .doc-page .inferred-heading.inferred-h1 {
+  margin-left: 0;
+}
+.view-outline .doc-page .inferred-heading.inferred-h2 {
+  margin-left: 26px;
+}
+.view-outline .doc-page .inferred-heading.inferred-h3 {
+  margin-left: 52px;
+}
+.view-outline .doc-page .inferred-heading.inferred-h4 {
+  margin-left: 78px;
+}
+.view-outline .doc-page .inferred-heading.inferred-h5 {
+  margin-left: 104px;
+}
+.view-outline .doc-page .inferred-heading.inferred-h6 {
+  margin-left: 130px;
+}
+
 /* Word outline view marks each heading with a collapse handle. The glyph is a
    real DOM widget (editor/outline-view.ts) — the old ::before had no click
    target — positioned into the indent gutter the heading padding reserves. */
@@ -13462,9 +13987,21 @@ body.docs-crop-active
 .view-story {
   --story-gutter: 3.25rem;
   --story-marker-ink: var(--docs-paper-ink-faint);
-  --story-face: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* one face set by the view, never by the document. The writing fonts first —
+     whichever is installed on the machine takes over, a missing one just
+     falls through — then the system stack. The bundled defaults (Monaspace
+     Neon, IBM Plex Mono) come with the font bundling itself. */
+  --story-face: var(--story-default-face);
+  --story-default-face:
+    'Monaspace Neon', 'iA Writer Mono S', 'iA Writer Quattro S', 'IBM Plex Mono', 'Iosevka Etoile',
+    'Recursive', system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --story-size: 16px;
   --story-leading: 1.7;
+  /* authorship inks (storyAuthorshipCss, revision-filters.ts): the own user's
+     suggestions take one colour, everyone else's a single shared one —
+     theme-aware through the revision palette. */
+  --story-suggest-own: var(--docs-paper-rev-ink-1);
+  --story-suggest-others: var(--docs-paper-rev-ink-2);
 }
 
 /* the canvas shrinks to the column: no page, no margins, no header/footer */
@@ -13525,6 +14062,13 @@ body.docs-crop-active
   font-style: inherit !important;
 }
 
+/* an inferred heading is a guess read from the paragraph's shape, not a style
+   in the file: it takes the same look, faded so the guess stays
+   distinguishable from a real style */
+.view-story .doc-page .story-heading-inferred {
+  opacity: 0.62;
+}
+
 /* the run's own formatting: the docTextStyle mark carries the font, the size,
    the colour, the highlight and the spacing. The bold, italic, underline and
    strike marks are separate elements, so they stay. */
@@ -13575,6 +14119,10 @@ body.docs-crop-active
   pointer-events: none;
 }
 
+.view-story .story-marker-inferred {
+  opacity: 0.62;
+}
+
 /* the list's own marker moves into the gutter, unchanged: a numbered list
    keeps its numbers, a bullet list keeps its bullet */
 .view-story .doc-li {
@@ -13593,6 +14141,103 @@ body.docs-crop-active
   font-size: inherit;
   font-weight: inherit;
   font-style: inherit;
+}
+
+/* Non-text content shows as a small empty box where it sits in the text,
+ * and expands back into itself while the pointer rests on it (#2654).
+ * Display-only: the DOM and the caret are untouched and everything stays
+ * editable in page view; the node's native title names the thing on hover.
+ * Floating and wrapped pictures come back into the flow as the box. */
+.view-story
+  .doc-page
+  :is(img.doc-inline-img[data-inline-image='1'], span.doc-inline-math, sup.doc-note-ref) {
+  display: inline-block;
+  width: 2.6em;
+  height: 1.15em;
+  vertical-align: baseline;
+  margin-inline: 0.15em;
+  border: 1px solid var(--story-marker-ink);
+  border-radius: 3px;
+  overflow: hidden;
+  position: static !important;
+  float: none !important;
+}
+
+.view-story .doc-page :is(img.doc-inline-img[data-inline-image='1'], span.doc-inline-math) {
+  color: transparent;
+  object-fit: fill;
+}
+
+/* collapsed the marker rides the box (0.7em); hovered it drops back to the
+   Word superscript scale the page view pins (note-separator-css.test.ts) */
+.view-story .doc-page sup.doc-note-ref:not(:hover) {
+  font-size: 0.7em;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.view-story
+  .doc-page
+  :is(img.doc-inline-img[data-inline-image='1'], span.doc-inline-math, sup.doc-note-ref):hover {
+  width: auto;
+  min-width: 2.6em;
+  height: auto;
+  overflow: visible;
+  color: inherit;
+}
+
+/* floating (wp:anchor) pictures: the zero-size anchor becomes the box */
+.view-story .doc-page .doc-inline-img-anchor {
+  display: inline-block;
+  position: static !important;
+  float: none !important;
+  width: 2.6em;
+  height: 1.15em;
+  margin-inline: 0.15em;
+  vertical-align: baseline;
+  border: 1px solid var(--story-marker-ink);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.view-story .doc-page .doc-inline-img-anchor > img {
+  position: static !important;
+  float: none !important;
+  opacity: 0;
+}
+
+.view-story .doc-page .doc-inline-img-anchor:hover {
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+
+.view-story .doc-page .doc-inline-img-anchor:hover > img {
+  opacity: 1;
+}
+
+/* text boxes, block pictures and charts collapse to one slim bar */
+.view-story .doc-page .doc-protected:not(.doc-protected-invisible) {
+  position: static !important;
+  float: none !important;
+  max-height: 2.4em;
+  overflow: hidden;
+  margin-block: 0.35em;
+  border: 1px solid var(--story-marker-ink);
+  border-radius: 3px;
+}
+
+.view-story .doc-page .doc-protected:not(.doc-protected-invisible):not(:hover) > * {
+  visibility: hidden;
+}
+
+.view-story .doc-page .doc-protected:not(.doc-protected-invisible):hover {
+  max-height: none;
+  overflow: visible;
+}
+
+.view-story .doc-page .doc-protected:not(.doc-protected-invisible):hover > * {
+  visibility: visible;
 }
 
 /* ---- Gridlines: alignment grid inside the text area (content-box = inside margins) ---- */
@@ -13846,7 +14491,7 @@ ruby.doc-ruby rt {
 .page-notes::before {
   content: '';
   display: block;
-  width: min(2in, 100%);
+  width: min(2in, var(--note-col-w, 100%));
   height: 11px;
   border-bottom: 1px solid var(--docs-paper-ink-faint);
   margin-bottom: 6px;
@@ -17566,4 +18211,247 @@ tr > .page-gap-cut {
   inset-inline-start: 0;
   text-align: end;
   white-space: pre;
+}
+
+.modal.icons-dialog {
+  width: min(600px, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+}
+.icons-dialog .dialog-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* AutoCorrect options, correction controls, and completion hints. */
+.modal.autocorrect-dialog {
+  width: 560px;
+}
+
+.modal.autocorrect-dialog.ac-exceptions {
+  width: 380px;
+}
+
+.autocorrect-dialog .dlg-tabs {
+  margin-top: 10px;
+}
+
+.autocorrect-dialog .ac-with-button {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.autocorrect-dialog .ac-entries {
+  margin: 6px 0 10px;
+}
+
+.autocorrect-dialog .ac-entry-fields {
+  display: flex;
+  gap: 10px;
+}
+
+.autocorrect-dialog .ac-entry-fields label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.autocorrect-dialog .ac-table {
+  height: 132px;
+  margin: 6px 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.autocorrect-dialog .ac-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.autocorrect-dialog .ac-row:hover {
+  background: var(--hover);
+}
+
+.autocorrect-dialog .ac-row.active {
+  background: var(--accent-soft);
+}
+
+.autocorrect-dialog .ac-row:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.autocorrect-dialog .ac-entry-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.autocorrect-dialog .ac-entry-kind {
+  display: flex;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.doc-ac-fix:hover {
+  box-shadow: 0 2px 0 0 var(--accent);
+}
+
+.ac-smart-button {
+  position: fixed;
+  z-index: 60;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ac-smart-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.ac-smart-menu button {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ac-smart-menu button:hover {
+  background: var(--hover);
+}
+
+.doc-autocomplete-tip {
+  position: absolute;
+  z-index: 5;
+  margin-top: -1.9em;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font:
+    normal 12px/1.3 system-ui,
+    sans-serif;
+  text-indent: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+.autocorrect-dialog .ac-preview {
+  min-height: 2.6em;
+  overflow-wrap: anywhere;
+}
+
+.autocorrect-dialog .ac-look-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.modal.template-gallery-dialog {
+  width: 560px;
+}
+.template-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.template-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 96px;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.template-tile[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.template-tile img {
+  max-width: 100%;
+  max-height: 150px;
+  object-fit: contain;
+}
+.field-options-dialog select {
+  width: 100%;
+  height: 132px;
+}
+.field-options-dialog select[name='specific'] {
+  height: 48px;
+}
+.field-options-dialog .field-options-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+/* A run may explicitly opt out of the character grid. */
+.doc-page .doc-off-grid { letter-spacing: calc(var(--doc-char-space) * 0); }
+.modal-actions .font-default-btn { margin-right: auto; }
+.style-organizer-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.style-organizer-columns { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.style-organizer-columns label { display: grid; gap: 6px; min-width: 0; }
+.style-organizer-columns select { width: 100%; }
+.style-organizer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.style-organizer-dialog select, .style-organizer-dialog input, .style-organizer-dialog button { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 6px; }
+.style-organizer-dialog fieldset { border: 1px solid var(--border); }
+
+.doc-field-code-open::before { content: '{'; }
+.doc-field-code-open::after { content: '}'; }
+
+/* Footnote columns share the pagination reservation and keep two lines on each side. */
+.note-columns {
+  column-fill: auto;
+  widows: 2;
+  orphans: 2;
+}
+.note-columns-rule {
+  column-rule: 1px solid currentColor;
+}
+.note-columns > .pv-footnote {
+  overflow: visible;
 }

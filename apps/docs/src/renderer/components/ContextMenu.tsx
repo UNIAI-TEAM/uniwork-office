@@ -51,7 +51,14 @@ import { spellcheckEnabled } from '../spellcheck-pref'
 import { applySpellingSuggestion } from '../editor/spell-replace'
 import { requestRespellKick } from '../editor/respell-kick-gate'
 import { linkRangeAt, linkTarget, removeLink } from '../editor/link-actions'
-import { fieldRangeAt, toggleFieldCodes, type FieldRange } from '../editor/field-codes'
+import {
+  fieldRangeAt,
+  toggleFieldCodes,
+  setFieldsLocked,
+  unlinkFields,
+  isFieldLocked,
+  type FieldRange,
+} from '../editor/field-codes'
 import { hasRedactionIn } from '../editor/redaction'
 import type { SpellLanguages } from '../../shared/ipc'
 import { TRANSLATE_LANGS, appLangKey } from './translate-langs'
@@ -68,6 +75,7 @@ export interface ContextMenuState {
   x: number
   y: number
   /** src of the picture under the pointer, when the click landed on one */
+  subPicture?: Editor | null
   imageSrc?: string | null
   /** claim sequence of the right-click this menu answers (pairs it with Chromium's data) */
   seq?: number
@@ -93,6 +101,7 @@ interface EditorContextMenuProps {
   onNewComment: () => void
   onViewImage: (src: string) => void
   onSaveImageAs: (src: string) => void
+  replacePicture?: (source: 'file' | 'icon' | 'clipboard') => void
   onAiPreset: (instruction: string) => void
   /** List items: restart numbering / continue numbering (shown when the cursor is on a docListItem) */
   onRestartNumbering?: () => void
@@ -198,6 +207,7 @@ export function EditorContextMenu({
   onNewComment,
   onViewImage,
   onSaveImageAs,
+  replacePicture,
   onAiPreset,
   onRestartNumbering,
   onContinueNumbering,
@@ -520,6 +530,31 @@ export function EditorContextMenu({
           <div className="ctx-sep" />
           {item(t('appViewImage'), { onClick: run(() => onViewImage(menu.imageSrc!)) })}
           {item(t('appSaveImageAs'), { onClick: run(() => onSaveImageAs(menu.imageSrc!)) })}
+          <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
+            {item(t('appChangePicture'), {
+              disabled: !canEdit || !replacePicture || !(menu.subPicture || runPicture || isImage),
+              submenuKey: 'changePicture',
+            })}
+            {submenu === 'changePicture' && replacePicture && canEdit && (
+              <CtxSubmenu>
+                {(
+                  [
+                    ['file', 'appChangePictureFromFile'],
+                    ['icon', 'appChangePictureFromIcons'],
+                    ['clipboard', 'appChangePictureFromClipboard'],
+                  ] as const
+                ).map(([source, key]) => (
+                  <button
+                    key={source}
+                    className="ctx-item"
+                    onClick={run(() => replacePicture(source))}
+                  >
+                    <span className="ctx-label">{t(key)}</span>
+                  </button>
+                ))}
+              </CtxSubmenu>
+            )}
+          </div>
         </>
       )}
       {!onPicture && (
@@ -740,6 +775,18 @@ export function EditorContextMenu({
               {item(t('appEditField'), {
                 disabled: !canEdit || !onEditField,
                 onClick: run(() => onEditField?.(field)),
+              })}
+              {item(t(isFieldLocked(field.mark) ? 'appScUnlockFields' : 'appScLockFields'), {
+                disabled: !canEdit || !!field.mark.attrs.beginXml,
+                onClick: run(() => {
+                  setFieldsLocked(editor, !isFieldLocked(field.mark), field)
+                }),
+              })}
+              {item(t('appScUnlinkFields'), {
+                disabled: !canEdit || !!field.mark.attrs.beginXml,
+                onClick: run(() => {
+                  unlinkFields(editor, field)
+                }),
               })}
             </>
           )}

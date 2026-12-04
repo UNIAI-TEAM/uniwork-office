@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
+import { elf64Header } from './fixtures/elf-header'
 
 const require = createRequire(import.meta.url)
 const shellRoot = resolve(import.meta.dirname, '..')
@@ -26,6 +27,7 @@ interface BuilderConfig {
   fileAssociations: { ext: string; name: string; description?: string; rank?: string }[]
   nsis: Record<string, unknown>
   mac: Record<string, unknown> & {
+    fileAssociations?: BuilderConfig['fileAssociations']
     target: { target: string; arch: string[] }[]
     extraResources: { from: string; to: string }[]
   }
@@ -33,6 +35,7 @@ interface BuilderConfig {
   win: { extraResources: { from: string; to: string }[] }
   linux: {
     target: { target: string; arch: string[] }[]
+    publish?: unknown
     maintainer: string
     vendor: string
     extraResources: { from: string; to: string }[]
@@ -78,6 +81,7 @@ function loadConfig(env: Record<string, string | undefined>, bakedCliVersion = '
           ...require(id),
           existsSync: () => true,
           readFileSync: (path: string, encoding: string) => {
+            if (String(path).endsWith('xlsx-sidecar')) return elf64Header()
             if (String(path).endsWith('genoffice.cjs')) {
               return `const __cliAppVersion = ${JSON.stringify(bakedCliVersion)};\n`
             }
@@ -113,7 +117,10 @@ describe('installer identity', () => {
   })
 
   it('registers file associations under neutral type names', () => {
-    for (const association of config.fileAssociations) {
+    for (const association of [
+      ...config.fileAssociations,
+      ...(config.mac.fileAssociations ?? []),
+    ]) {
       expect(association.name).not.toMatch(BRAND)
       expect(association.description ?? '').not.toMatch(BRAND)
     }
@@ -121,7 +128,10 @@ describe('installer identity', () => {
 
   it('offers every type as an alternate handler: macOS must not make the app the default silently', () => {
     expect(config.fileAssociations.length).toBeGreaterThan(0)
-    for (const association of config.fileAssociations) {
+    for (const association of [
+      ...config.fileAssociations,
+      ...(config.mac.fileAssociations ?? []),
+    ]) {
       expect(association.rank, association.ext).toBe('Alternate')
     }
   })
@@ -351,6 +361,23 @@ describe('dev / beta release builds', () => {
         /UNIWORK_UPDATE_URL/,
       )
     }
+  })
+
+  it('labels an opt-in ARM release without attaching the x64 apt source or binary feed', () => {
+    const cfg = loadConfig({
+      GENOFFICE_LINUX_ARM64: '1',
+      UNIWORK_RELEASE_CHANNEL: 'dev',
+      UNIWORK_APT_SOURCE: 'true',
+      UNIWORK_UPDATE_URL: 'https://github.com/UNIAI-TEAM/uniwork-office',
+    })
+    expect(cfg.deb.artifactName).toBe('UniWork-Office_${version}_linux_arm64.${ext}')
+    expect(cfg.appImage?.artifactName).toBe(cfg.deb.artifactName)
+    expect(cfg.linux.target).toEqual([
+      { target: 'AppImage', arch: ['arm64'] },
+      { target: 'deb', arch: ['arm64'] },
+    ])
+    expect(cfg.linux.extraResources.some((r) => r.to.endsWith('.sources'))).toBe(false)
+    expect(cfg.linux.publish).toBeNull()
   })
 
   it('require the <shell version>-<channel>.<n> version at packaging time', async () => {

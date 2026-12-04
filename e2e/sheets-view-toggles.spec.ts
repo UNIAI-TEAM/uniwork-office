@@ -1,0 +1,108 @@
+import { test, expect } from '@playwright/test'
+import { readFile, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import JSZip from 'jszip'
+import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+
+test('the formula indicator follows the active sheet after opening a workbook', async ({}, info) => {
+  const fixture = resolve(
+    __dirname,
+    '../apps/sheets/fixtures/generated/compatibility-structure.xlsx',
+  )
+  const zip = await JSZip.loadAsync(await readFile(fixture))
+  const part = 'xl/worksheets/sheet1.xml'
+  const xml = await zip.file(part)!.async('string')
+  zip.file(
+    part,
+    xml.replace(
+      /<worksheet\b[^>]*>/,
+      '$&<sheetViews><sheetView workbookViewId="0" showFormulas="1"/></sheetViews>',
+    ),
+  )
+  const file = info.outputPath('views.xlsx')
+  await writeFile(file, await zip.generateAsync({ type: 'nodebuffer' }))
+  const launched = await launchShell({
+    openFile: file,
+    onboardingSeen: true,
+    videoDir: 'sheet-formula-flag',
+  })
+  try {
+    const page = await waitForPageWithUrl(launched.app, '://sheets/')
+    const flag = page.locator('.status-flag').filter({ hasText: 'Showing formulas' })
+    await expect(flag).toBeVisible()
+    const other = page.getByText('Other', { exact: true })
+    await other.click()
+    await expect(flag).toHaveCount(0)
+    await page.getByText('Data', { exact: true }).filter({ visible: true }).last().click()
+    await expect(flag).toBeVisible()
+  } finally {
+    await closeAndSaveVideo(launched)
+  }
+})
+
+/**
+ * The View tab's Show group holds five toggles — gridlines, formula bar,
+ * headings, right-to-left and the cross-highlight one. Stacked in a single
+ * column they need 83px, and the ribbon band is 75px tall with
+ * `overflow-y: hidden`, so the last one was sliced off and the reader
+ * could not find it (genoffice#2081).
+ *
+ * The compact ribbon already lays this group out side by side; the normal
+ * density did not. jsdom cannot compute layout, so the measurement has to
+ * come from the real band.
+ */
+test('sheets: the View tab shows every display toggle', async () => {
+  test.setTimeout(240_000)
+  const launched = await launchShell({
+    onboardingSeen: true,
+    settings: { language: 'en' },
+    videoDir: 'sheets-view-toggles',
+  })
+  try {
+    const shellPage = launched.app.windows()[0]!
+    await shellPage.evaluate(() =>
+      (window as never as { aiOffice: { newSheet(): Promise<void> } }).aiOffice.newSheet(),
+    )
+    const page = await waitForPageWithUrl(launched.app, '://sheets/')
+    await page.waitForSelector('[data-ribbon-body]', { timeout: 30_000 })
+    await page.locator('.ribbon-tabs').getByRole('button', { name: 'View', exact: true }).click()
+    await expect(page.locator('.check-column-view:visible')).toBeVisible()
+
+    const measured = await page.evaluate(() => {
+      const bands = [...document.querySelectorAll('[data-ribbon-body]')] as HTMLElement[]
+      const body = bands.find((b) => b.offsetParent !== null) ?? bands[0]
+      if (!body) return null
+      const column = body.querySelector('.check-column-view') as HTMLElement | null
+      const items = column ? ([...column.querySelectorAll('.check-item')] as HTMLElement[]) : []
+      const band = body.getBoundingClientRect()
+      return {
+        avail: body.clientHeight,
+        scrollH: body.scrollHeight,
+        clipped: body.scrollHeight > body.clientHeight + 1,
+        count: items.length,
+        labels: items.map((i) => i.textContent?.trim() ?? ''),
+        // a toggle is only really there if it paints inside the band
+        hidden: items
+          .filter((i) => i.getBoundingClientRect().bottom > band.bottom + 1)
+          .map((i) => i.textContent?.trim() ?? ''),
+      }
+    })
+    expect(measured, 'no ribbon band on the View tab').not.toBeNull()
+    const m = measured!
+
+    expect(m.count, `the Show group holds ${m.count} toggles`).toBe(5)
+    expect(
+      m.labels[m.labels.length - 1],
+      'the cross-highlight toggle is the one that was cut off',
+    ).toContain('Highlight active row')
+    expect(m.hidden, `these toggles paint below the band: ${m.hidden.join(', ')}`).toEqual([])
+    expect(
+      m.clipped,
+      `the View band overflows: content needs ${m.scrollH}px, band has ${m.avail}px`,
+    ).toBe(false)
+
+    await page.screenshot({ path: screenshotPath('sheets-view-toggles') })
+  } finally {
+    await closeAndSaveVideo(launched, 'sheets-view-toggles')
+  }
+})

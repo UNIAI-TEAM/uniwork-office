@@ -14,18 +14,8 @@ export function formatTokenCount(n: number): string {
   return String(n)
 }
 
-/** Add one turn's reported usage into an accumulator; sides the provider never
- * reported stay absent instead of turning into fake zeros. */
-export function addTokenUsage(
-  prev: AgentTokenUsage | undefined,
-  delta: AgentTokenUsage,
-): AgentTokenUsage {
-  const out: AgentTokenUsage = { ...(prev ?? {}) }
-  if (delta.inputTokens !== undefined) out.inputTokens = (out.inputTokens ?? 0) + delta.inputTokens
-  if (delta.outputTokens !== undefined)
-    out.outputTokens = (out.outputTokens ?? 0) + delta.outputTokens
-  return out
-}
+// The loop and all panel/session accumulators must preserve the same reported fields.
+export { addTokenUsage } from '@genoffice/agent-core'
 
 function usageText(usage: AgentTokenUsage): string {
   const parts: string[] = []

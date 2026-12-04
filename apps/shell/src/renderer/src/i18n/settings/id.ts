@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const id = {
+  setTabSleep: 'Tidurkan tab tidak aktif',
+  setTabSleepDesc:
+    'Saat banyak tab terbuka, tab yang lama tidak dilihat melepaskan memorinya dan membuka kembali berkasnya saat Anda kembali. Tab dengan perubahan belum disimpan atau yang disematkan tidak pernah tidur.',
+  tabSleeping: 'Tidur',
+  setGeneralSub: 'Bahasa, tema, dokumen, dan preferensi saat mulai.',
+  setAboutSub: 'Versi, pembaruan, dan informasi aplikasi.',
+  setMeasureUnits: 'Tampilkan pengukuran dalam satuan',
+  setUnitAuto: 'Otomatis (mengikuti wilayah)',
+  setUnitIn: 'Inci',
+  setUnitCm: 'Sentimeter',
+  setUnitMm: 'Milimeter',
+  setUnitPt: 'Poin',
+  setUnitPi: 'Pika',
+  setExcludedFolders: 'Folder yang dikecualikan',
+  setExcludedFoldersDesc:
+    'Berkas di folder ini tidak masuk daftar terbaru, pencarian, dan pemulihan sesi.',
+  setExcludedFoldersAdd: 'Tambah folder…',
+  setExcludedFoldersEmpty: 'Belum ada folder yang dikecualikan',
   setClose: 'Tutup',
   setRetry: 'Coba lagi',
   setGrpAppearance: 'Tampilan',
@@ -83,4 +101,7 @@ export const id = {
     'Chat dan riwayat tetap tersimpan di browser atau aplikasi yang diinstal; penggunaan AI dihitung ke paket UniWork Anda.',
   uaiStandalone2:
     'Anda tidak memerlukan UniWork Office untuk chat. Office hanya diperlukan jika perintah chat harus membuka tab Meja kerja di komputer ini.',
+  setLegacyImportPrompt: 'Tanya sebelum mengonversi file lama',
+  setLegacyImportPromptDesc:
+    'Tanya sebelum mengonversi file lokal berformat lama. Mengaktifkannya kembali menghapus pilihan untuk melewati konfirmasi.',
 } satisfies Record<keyof typeof zh, string>

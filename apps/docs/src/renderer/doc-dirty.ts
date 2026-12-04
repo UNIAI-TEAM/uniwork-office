@@ -65,6 +65,7 @@ export interface DocDirtyState {
   zoteroDocumentDataDirty: boolean
   themeFontsDirty: boolean
   themeColorsDirty: boolean
+  themeFormatDirty?: boolean
   commentsDirty: boolean
   protectionDirty: boolean
   writeProtectionDirty: boolean
@@ -99,6 +100,7 @@ export function isDocDirty(s: DocDirtyState): boolean {
     s.zoteroDocumentDataDirty ||
     s.themeFontsDirty ||
     s.themeColorsDirty ||
+    !!s.themeFormatDirty ||
     s.commentsDirty ||
     s.protectionDirty ||
     s.writeProtectionDirty ||

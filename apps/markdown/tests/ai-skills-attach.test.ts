@@ -225,7 +225,7 @@ describe('markdown AI panel skills attach (X4)', () => {
     await mountPanel({
       bodies: {
         tables: 'First body.',
-        tone: new Error('vanished from disk'),
+        tone: new Error('no installed skill named "tone"'),
         citations: 'Third body.',
       },
     })
@@ -264,6 +264,53 @@ describe('markdown AI panel skills attach (X4)', () => {
     )
     expect(bubbleChips).toEqual(['tables', 'tone', 'citations'])
     expect(container!.querySelector('.ai-msg-user')?.textContent).not.toContain('First body.')
+  })
+
+  it('Stop during an installed-skill read keeps the draft and never starts the loop', async () => {
+    const { skillText } = await mountPanel()
+    let resolve!: (body: string) => void
+    skillText.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done
+        }),
+    )
+    click(container!.querySelector('.ai-plus-btn'))
+    await flush()
+    click(container!.querySelector('.ai-plus-skill'))
+    typeInComposer(container!, 'Draft the report')
+    pressEnterInComposer(container!)
+    await flush()
+    click(container!.querySelector('.ai-stop-btn'))
+    await act(async () => resolve('Use clear headings.'))
+    await flush()
+    expect(harness.runs).toEqual([])
+    expect(container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!.value).toBe(
+      'Draft the report',
+    )
+    expect(container!.querySelectorAll('.ai-composer .ai-skill-chip')).toHaveLength(1)
+  })
+
+  it('a catalog permission refusal retains the draft without replacing the previous reply', async () => {
+    const { skillText } = await mountPanel()
+    typeInComposer(container!, 'First')
+    pressEnterInComposer(container!)
+    await flush()
+    act(() => harness.finishRun?.())
+    await flush()
+    skillText.mockRejectedValue(new Error('ipc_sender_refused'))
+    click(container!.querySelector('.ai-plus-btn'))
+    await flush()
+    click(container!.querySelector('.ai-plus-skill'))
+    typeInComposer(container!, 'Draft the report')
+    pressEnterInComposer(container!)
+    await flush()
+    expect(harness.runs).toEqual(['First'])
+    expect(container!.querySelector('.ai-msg-assistant')?.textContent).toContain('reply')
+    expect(container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!.value).toBe(
+      'Draft the report',
+    )
+    expect(container!.querySelectorAll('.ai-composer .ai-skill-chip')).toHaveLength(1)
   })
 
   it('enforces the 3-skill cap in the panel state and menu', async () => {

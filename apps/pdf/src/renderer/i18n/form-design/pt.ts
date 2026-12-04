@@ -1,0 +1,76 @@
+import type { zh } from './zh'
+
+export const pt = {
+  ribbonTabFormDesign: 'Design de formulário',
+  formDesignText: 'Campo de texto',
+  formDesignTextHint: 'Clique ou arraste na página para adicionar um campo de texto preenchível',
+  formDesignCheckbox: 'Caixa de seleção',
+  formDesignCheckboxHint: 'Clique ou arraste na página para adicionar uma caixa de seleção',
+  formDesignSignature: 'Campo de assinatura',
+  formDesignSignatureHint: 'Clique ou arraste na página para adicionar um campo de assinatura',
+  formDesignDelete: 'Excluir campo',
+  formDesignDeleted: 'Campo excluído',
+  formDesignPending: '{count} novos campos, gravados no PDF ao salvar',
+  formDesignEmptyHint: 'Escolha um tipo de campo e clique ou arraste na página',
+  formDesignRequired: 'Obrigatório',
+  formDesignMultiLine: 'Várias linhas',
+  formDesignDefaultValue: 'Valor padrão',
+  formDesignDefaultChecked: 'Marcada por padrão',
+  formDesignNameInvalid: 'Os nomes dos campos devem ser únicos e não podem conter "." "/" ou "\\"',
+  formDesignExportValueTaken:
+    'Cada botão de um grupo de opções precisa de um valor de opção exclusivo e não vazio',
+  formDesignOptionsEmpty: 'Uma lista suspensa precisa de pelo menos uma opção',
+  formDesignRadio: 'Botão de opção',
+  formDesignRadioHint:
+    'Clique ou arraste para adicionar um botão de opção; botões consecutivos formam um grupo (mesmo nome)',
+  formDesignChoice: 'Lista suspensa',
+  formDesignChoiceHint: 'Clique ou arraste na página para adicionar uma lista suspensa',
+  formDesignDate: 'Campo de data',
+  formDesignDateHint:
+    'Clique ou arraste na página para adicionar um campo de data com verificação de formato',
+  formDesignExportValue: 'Valor da opção',
+  formDesignRadioGroupHint: 'Botões com o mesmo nome de campo formam um grupo',
+  formDesignOptions: 'Opções (uma por linha)',
+  formDesignDateFormat: 'Formato de data',
+  formDesignDetect: 'Detectar automaticamente',
+  formDesignDetecting: 'Detectando…',
+  formDesignDetectHint:
+    'Encontre espaços em branco, caixas e lacunas após "Rótulo:" em cada página e adicione campos; revise e exclua os que não precisar',
+  formDesignDetected:
+    '{count} campos detectados e adicionados; ajuste ou exclua conforme necessário',
+  formDesignDetectedNone: 'Nenhum espaço em branco ou caixa encontrado para converter em campo',
+  formDesignArrange: 'Organizar',
+  formDesignArrangeHint:
+    'Alinhe, distribua ou redimensione os campos selecionados (selecione vários com Shift ou arrastando)',
+  formDesignAlignLeft: 'Alinhar à Esquerda',
+  formDesignAlignCenterH: 'Centralizar na Horizontal',
+  formDesignAlignRight: 'Alinhar à Direita',
+  formDesignAlignTop: 'Alinhar Parte Superior',
+  formDesignAlignCenterV: 'Alinhar ao Meio',
+  formDesignAlignBottom: 'Alinhar Parte Inferior',
+  formDesignDistributeH: 'Distribuir Horizontalmente',
+  formDesignDistributeV: 'Distribuir Verticalmente',
+  formDesignSameWidth: 'Mesma largura',
+  formDesignSameHeight: 'Mesma altura',
+  formDesignSameSize: 'Mesmo tamanho',
+  formDesignProperties: 'Propriedades',
+  formDesignCopy: 'Copiar',
+  formDesignPaste: 'Colar',
+  formDesignDuplicate: 'Duplicar',
+  formDesignKeepTool: 'Continuar adicionando',
+  formDesignKeepToolHint:
+    'Mantenha a ferramenta de campo ativa após cada posicionamento (ou segure Ctrl/⌘)',
+  formDesignPreview: 'Pré-visualização',
+  formDesignPreviewHint:
+    'Experimente preencher o formulário como um leitor; clique novamente para continuar editando',
+  formDesignPreviewOn:
+    'Pré-visualização: preencha os campos para testá-los e desative a pré-visualização para editar',
+  formDesignPlaceHint: 'Clique ou arraste na página para posicionar o campo; Esc cancela',
+  formDesignDone: 'Concluído',
+  formDateInvalid: 'Insira uma data no formato {format}',
+  formDatePick: 'Escolher uma data',
+  formDesignCancel: 'Cancelar',
+  formDesignExistingHint: 'Campo salvo: mover, redimensionar, marcar como obrigatório ou excluir',
+  formDesignSignedLocked:
+    'Este campo está assinado; remova a assinatura antes de movê-lo ou excluí-lo',
+} satisfies Record<keyof typeof zh, string>

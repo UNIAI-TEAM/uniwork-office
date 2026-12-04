@@ -113,7 +113,6 @@ describe('folder / multi-file upload in the Documents home', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
           }),

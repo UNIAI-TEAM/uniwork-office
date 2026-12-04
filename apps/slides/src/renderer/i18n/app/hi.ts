@@ -282,4 +282,16 @@ export const hi = {
   appUseAppMessage: 'इस सुविधा का उपयोग करने के लिए UniWork Office ऐप में खोलें',
   appUseAppAction: 'ऐप में खोलें',
   appUseAppClose: 'बंद करें',
+  appCtxRotate: 'घुमाएँ',
+  appExportVideoTitle: 'वीडियो के रूप में निर्यात',
+  appExportVideoResolution: 'रिज़ॉल्यूशन',
+  appExportVideoSeconds: 'प्रत्येक स्लाइड पर बिताए सेकंड',
+  appExportVideoUseTimings: 'रिकॉर्ड किए गए समय और वर्णन उपलब्ध होने पर उपयोग करें',
+  appExportVideoCreate: 'वीडियो बनाएँ',
+  appExportVideoCancel: 'रद्द करें',
+  appExportVideoProgress: 'वीडियो एन्कोड हो रहा है… {percent}%',
+  appExportVideoDone: 'वीडियो निर्यात हुआ: {path}',
+  appExportVideoFailed: 'वीडियो निर्यात विफल: {error}',
+  appExportVideoUnsupported:
+    'इस सिस्टम पर H.264 वीडियो एन्कोडर उपलब्ध नहीं है, इसलिए MP4 निर्यात संभव नहीं है',
 } satisfies Record<keyof typeof zh, string>

@@ -175,6 +175,21 @@ describe('preload keeps passwordProtected on a workbook file', () => {
   })
 })
 
+it('keeps a false formula result distinct from the text FALSE across the preload', async () => {
+  const text = { sheetId: 'sheet-1', row: 0, column: 0, formatted: 'FALSE', isFormula: true }
+  const cells = [text, { ...text, column: 1, boolean: false }]
+  bridge.reply = { cells }
+  await expect(
+    call('recalcWorkbook', {
+      sessionId: SESSION,
+      edits: [],
+      reads: [
+        { sheetId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 } },
+      ],
+    }),
+  ).resolves.toStrictEqual({ cells })
+})
+
 describe('preload save request guard', () => {
   it('accepts a save whose only change is a picture embedded in a cell', async () => {
     bridge.reply = { canceled: false, touchedEntries: [], file: wireFile({}) }

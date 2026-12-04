@@ -4,7 +4,6 @@
  * Functions take the ActionCtx built fresh per call.
  */
 import type { ActionCtx } from './action-context'
-import { mergeSlideUpdate } from '../shared/slide-update'
 import { recordedSlides } from './narration/encode'
 import type { NarrationTake } from './narration/use-recording'
 import type { CustomShow } from './slideshow-utils'
@@ -123,7 +122,7 @@ export async function saveRecording(ctx: ActionCtx): Promise<void> {
     const slides = await recordedSlides(take.audio, take.marks, take.endMs)
     const update = slides.length > 0 ? await window.slidesApi.saveRecording({ slides }) : null
     if (!update) throw new Error('the recording was not saved')
-    ctx.setSlides((current) => mergeSlideUpdate(current, update))
+    ctx.applySlideUpdate(update)
     ctx.setDirty(true)
     ctx.setStatus(t(recordSavedStatusKey(slides.length), { count: slides.length }))
   } catch {
@@ -135,7 +134,7 @@ export async function clearNarration(ctx: ActionCtx, all: boolean): Promise<void
   const indexes = all ? ctx.slides.map((_, i) => i) : [ctx.current]
   const update = await window.slidesApi.clearNarration(indexes)
   if (!update) return
-  ctx.setSlides((current) => mergeSlideUpdate(current, update))
+  ctx.applySlideUpdate(update)
   ctx.setDirty(true)
   ctx.setStatus(t('appStatusNarrationCleared'))
 }
@@ -172,7 +171,7 @@ export async function setSlidesHidden(
   if (!sel.length) return
   const r = await window.slidesApi.setSlidesHidden({ slideIndexes: sel, hidden })
   if (!r) return
-  ctx.setSlides((current) => mergeSlideUpdate(current, r))
+  ctx.applySlideUpdate(r)
   ctx.setDirty(true)
   if (sel.length === 1) {
     const page = sel[0]! + 1

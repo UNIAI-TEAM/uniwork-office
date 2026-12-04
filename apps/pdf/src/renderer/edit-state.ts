@@ -2,9 +2,14 @@ import type { LocalMarkup } from './annotations'
 import type { LocalDrawing } from './DrawLayer'
 import type { LocalImageEdit } from './ImageEditLayer'
 import type { SavedNoteAnnot } from './note-threads'
+import type { SavedShapeAnnot } from './shape-hit'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
 import type { LocalTextEdit, LocalTextInsert } from './text-edit-preview'
 import type {
+  AnnotDeleteInput,
+  BlankPageInput,
+  FormFieldInput,
+  FormWidgetEditInput,
   FormValueInput,
   MarkupType,
   MetadataInput,
@@ -12,13 +17,8 @@ import type {
   PageImageRef,
 } from '../shared/ipc'
 
-/** pdf.js AnnotationType codes for the markup subtypes we can delete */
-export const MARKUP_TYPE_BY_ANNOT: Record<number, MarkupType> = {
-  9: 'highlight',
-  10: 'underline',
-  11: 'squiggly',
-  12: 'strikeout',
-}
+/** Shared pdf.js subtype mapping for saved markups and their comments. */
+export { PDFJS_MARKUP_TYPE_BY_ANNOT as MARKUP_TYPE_BY_ANNOT } from './note-threads'
 
 export const rectsNear = (a: readonly number[], b: readonly number[], tolerance = 2): boolean =>
   a.length === 4 &&
@@ -39,13 +39,26 @@ export interface SavedMarkupAnnot {
   objNum: number
   type: MarkupType
   quads: number[][]
+  contents: string
   rect: [number, number, number, number]
 }
 
-/** Pending deletion of a saved markup or note annotation */
+export type SavedAnnot = SavedMarkupAnnot | SavedNoteAnnot | SavedShapeAnnot
+
+/** File save and the live preview must identify the very same annotation. */
+export const annotDeleteInput = (a: SavedAnnot): AnnotDeleteInput => ({
+  pageIndex: a.pageIndex,
+  objNum: a.objNum,
+  subtype: a.type,
+  rect: a.rect,
+  contents: 'contents' in a ? a.contents : undefined,
+  quadPoints: 'quads' in a ? a.quads.flat() : 'quadPoints' in a ? a.quadPoints : undefined,
+})
+
+/** Pending deletion of a saved markup, note or drawn shape annotation */
 export interface LocalAnnotDelete {
   id: string
-  annot: SavedMarkupAnnot | SavedNoteAnnot
+  annot: SavedAnnot
 }
 
 /** Pending in-place content edit of a note comment saved in the file.
@@ -54,6 +67,18 @@ export interface LocalNoteEdit {
   id: string
   annot: SavedNoteAnnot
   contents: string
+}
+
+/** A form field authored in Form Design, pending until saved */
+export interface LocalFormField {
+  id: string
+  input: FormFieldInput
+}
+
+/** A blank page added in the session, pending until saved; `input.pageIndex` is its virtual original index */
+export interface LocalBlankPage {
+  id: string
+  input: BlankPageInput
 }
 
 export interface EditSnapshot {
@@ -66,6 +91,9 @@ export interface EditSnapshot {
   imageEdits: LocalImageEdit[]
   stampCfg: StampConfig | null
   formEdits: Map<string, FormValueInput>
+  formFields: LocalFormField[]
+  formWidgetEdits: Map<string, FormWidgetEditInput>
+  blankPages: LocalBlankPage[]
   rotations: Map<number, number>
   deleted: Set<number>
   order: number[] | null
@@ -75,7 +103,15 @@ export interface EditSnapshot {
 /** The id-carrying pending edit lists a save sends; what the last save wrote is kept in the same shape */
 export type PendingLists = Pick<
   EditSnapshot,
-  'markups' | 'annotDeletes' | 'noteEdits' | 'drawings' | 'textEdits' | 'textInserts' | 'imageEdits'
+  | 'markups'
+  | 'annotDeletes'
+  | 'noteEdits'
+  | 'drawings'
+  | 'textEdits'
+  | 'textInserts'
+  | 'imageEdits'
+  | 'formFields'
+  | 'blankPages'
 >
 
 /** What a running save wrote, captured when the save starts. The post-save reload
@@ -95,6 +131,9 @@ export interface SavedSnapshot {
   imageEditIds: Set<string>
   stampCfg: StampConfig | null
   formEdits: Map<string, FormValueInput>
+  formFieldIds: Set<string>
+  formWidgetEdits: Map<string, FormWidgetEditInput>
+  blankPageIds: Set<string>
   rotations: Map<number, number>
   metadata: MetadataInput | null
   /** The edited bookmark tree this save wrote (same object the pending edit holds), or null */
@@ -112,5 +151,6 @@ export type AnnotSelection =
       y: number
     }
   | { kind: 'savedMarkup'; annot: SavedMarkupAnnot; x: number; y: number }
+  | { kind: 'savedShape'; annot: SavedShapeAnnot; x: number; y: number }
   | { kind: 'pageImage'; ref: PageImageRef; x: number; y: number }
   | { kind: 'stamp'; x: number; y: number }

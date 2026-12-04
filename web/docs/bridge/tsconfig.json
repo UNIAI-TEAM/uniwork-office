@@ -7,6 +7,7 @@
     "jsx": "react-jsx"
   },
   "include": [
+    "../../../packages/ui/src/env.d.ts",
     "install.ts",
     "webapi.ts",
     "doc-handoff.ts",

@@ -1,3 +1,5 @@
+import { pictureLinkToken, resolvePictureLinkTokens, withPictureLink } from './link-fields'
+import { bindUnboundPrefixes, rootNamespaces } from './xml-namespaces'
 import JSZip from 'jszip'
 import {
   applyRevisionResolutions,
@@ -31,15 +33,25 @@ import {
   stripInkRuns,
 } from './ink'
 import { resolveRelationshipTargetPath } from './parse-package'
+import { installThemeResources } from './theme-resources'
+import { applyThemeFormat } from './theme'
+import { hfFieldsEditable } from './parse-props'
 import {
   applyRemoveParts,
   planRemoveParts,
   removePartsRefusalMessageFor,
   type RemovePartsOptions,
 } from './remove-parts'
-import { assertZipWithinLimits, resolveMainDocumentPath, type ParseExtras } from './parse'
+import {
+  assertZipWithinLimits,
+  HF_DRAWING_RE,
+  hfSinglePictureFrag,
+  resolveMainDocumentPath,
+  type ParseExtras,
+} from './parse'
 import { cleanupDocxOwnedResources, referencedRelationshipIds } from './resource-cleanup'
 import { loadDocxZip } from './zip-load'
+import { decodeEntities } from './parse-xml-text'
 import {
   BLANK_NUMBERING_XML,
   abstractNumXml,
@@ -51,12 +63,14 @@ import {
 import {
   applyPageNumType,
   applySectionSettings,
+  defaultSectPrXml,
   applySectionStartType,
   applyTitlePg,
   hfReferenceRId,
   hfReferenceTags,
   hfReferenceType,
   injectIntoSectPr,
+  readSections,
 } from './section'
 import {
   CUSTOM_XML_REL_TYPE,
@@ -68,11 +82,15 @@ import {
   THEME_CONTENT_TYPE,
   THEME_PART_PATH,
   THEME_REL_TYPE,
-  applyThemeColors,
-  applyThemeFonts,
-  buildThemeXml,
+  editedThemeXml,
+  type ThemeFormat,
 } from './theme'
-import { buildChartPartXml, buildChartWorkbookXlsxBase64, CHART_WORKBOOK_REL_TYPE } from './chart'
+import {
+  buildChartPartXml,
+  buildChartWorkbookXlsxBase64,
+  CHART_WORKBOOK_REL_TYPE,
+  scatterXValues,
+} from './chart'
 import type {
   CommentInfo,
   DocProtection,
@@ -83,6 +101,7 @@ import type {
   Run,
   NewChart,
   NewImage,
+  HfPictureLink,
   NewInkImage,
   NoteInfo,
   ParsedDoc,
@@ -99,7 +118,10 @@ import { patchParagraphTexts } from './text-patch'
 import { balanceFieldChars } from './field-balance'
 import {
   builtInHeadingStyleUpsert,
+  builtInHfStyleUpsert,
   mergeDefaultFontsXml,
+  dropStyleRefsXml,
+  styleRemovalIds,
   upsertStyleXml,
   type DefaultFonts,
   type StyleUpsert,
@@ -127,6 +149,11 @@ import {
 } from './zotero-doc-props'
 import { applyPropertyChanges, type PropertyChanges } from './doc-properties'
 import { patchHfPicturesXml } from './run-picture'
+import {
+  injectIntoParagraph,
+  paragraphPermMarkers,
+  restoreParagraphPermMarkers,
+} from './perm-ranges'
 
 /**
  * Relationship attributes are read quote-agnostically and with any spacing
@@ -370,6 +397,55 @@ function saveBlockDocxIndex(fb: SaveBlock): number | undefined {
   return undefined
 }
 
+/**
+ * Editing-permission markers of top-level paragraphs that are gone (joined
+ * into the paragraph above, or deleted) go to the nearest paragraph still
+ * there. An end moves back to the paragraph before the one that was removed,
+ * so a range whose last paragraph was merged into the one above still closes
+ * after the merged paragraph. Without it the start stayed, the end vanished,
+ * and on reopen the range ran to the end of the document, unlocking it all. A
+ * start moves forward to the next paragraph. Markers still in the body stay
+ * where they are; each one is written once.
+ */
+function rehomeLostPermMarkers(
+  parts: string[],
+  placed: ReadonlyArray<{ part: number; docxIndex: number | undefined }>,
+  elements: ReadonlyArray<{ name: string; start: number; end: number }>,
+  documentXml: string,
+): void {
+  const kept = new Set(placed.map((p) => p.docxIndex).filter((i) => i !== undefined))
+  const isParagraph = (part: number) =>
+    /^<w:p[\s>]/.test(parts[part]!) && parts[part]!.endsWith('</w:p>')
+  let body = parts.join('')
+  elements.forEach((el, index) => {
+    if (el.name !== 'w:p' || kept.has(index)) return
+    const { starts, ends } = paragraphPermMarkers(documentXml.slice(el.start, el.end))
+    const lostStarts = starts.filter((m) => !body.includes(m))
+    const lostEnds = ends.filter((m) => !body.includes(m))
+    if (lostStarts.length === 0 && lostEnds.length === 0) return
+    // the first block that came after the removed paragraph in the original
+    const next = placed.findIndex((p) => p.docxIndex !== undefined && p.docxIndex > index)
+    const before = (next === -1 ? placed : placed.slice(0, next)).filter((p) => isParagraph(p.part))
+    const after = (next === -1 ? [] : placed.slice(next)).filter((p) => isParagraph(p.part))
+    const endHome = before[before.length - 1] ?? after[0]
+    const startHome = after[0] ?? before[before.length - 1]
+    if (lostEnds.length > 0 && endHome) {
+      // a paragraph after the removed one takes the end at its start: nothing of it is covered
+      parts[endHome.part] =
+        endHome === before[before.length - 1]
+          ? injectIntoParagraph(parts[endHome.part]!, '', lostEnds.join(''))
+          : injectIntoParagraph(parts[endHome.part]!, lostEnds.join(''), '')
+    }
+    if (lostStarts.length > 0 && startHome) {
+      parts[startHome.part] =
+        startHome === after[0]
+          ? injectIntoParagraph(parts[startHome.part]!, lostStarts.join(''), '')
+          : injectIntoParagraph(parts[startHome.part]!, '', lostStarts.join(''))
+    }
+    body = parts.join('')
+  })
+}
+
 /** Body content in final editor order (hidden trailing elements are appended automatically). */
 export type SaveBlock = (
   | { kind: 'original'; docxIndex: number }
@@ -561,6 +637,8 @@ export interface SaveOptions {
   themeFonts?: ThemeFonts
   /** theme color scheme; patches (or creates) word/theme/theme1.xml */
   themeColors?: ThemeColors
+  /** Theme name and fill/line/effect scheme, kept with a saved design default. */
+  themeFormat?: ThemeFormat
   /**
    * Document properties to write into the docProps parts: a string sets a
    * property, null removes it, clear: "all" empties all three parts. undefined
@@ -594,6 +672,20 @@ const COMMENTS_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments'
 const SETTINGS_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings'
+import {
+  CHARTEX_CONTENT_TYPE,
+  CHARTEX_GRAPHIC_URI,
+  CHARTEX_MC_NS,
+  CHARTEX_REL_TYPE,
+  CHART_COLOR_STYLE_CONTENT_TYPE,
+  CHART_COLOR_STYLE_REL_TYPE,
+  CHART_STYLE_CONTENT_TYPE,
+  CHART_STYLE_REL_TYPE,
+  buildChartColorStylePartXml,
+  buildChartStylePartXml,
+  buildChartexPartXml,
+} from './chartex-build'
+
 const CHART_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart'
 const CHART_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml'
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -615,7 +707,7 @@ function replaceAbstractNumLevel(
   )
   let body = abs[0]
   const existing = lvlRe.exec(body)?.[0]
-  if (existing) body = body.replace(existing, mergeLevelXml(existing, level, ilvl))
+  if (existing) body = body.replace(existing, () => mergeLevelXml(existing, level, ilvl))
   else {
     const lvlXml = customLevelXml(level, ilvl)
     const later = new RegExp(`<w:lvl [^>]*w:ilvl="(\\d)"`, 'g')
@@ -628,7 +720,7 @@ function replaceAbstractNumLevel(
     }
     body = body.slice(0, insertAt) + lvlXml + body.slice(insertAt)
   }
-  return xml.replace(abs[0], body)
+  return xml.replace(abs[0], () => body)
 }
 
 const IMAGE_EXT: Record<NewImage['mime'], string> = {
@@ -716,6 +808,33 @@ function defaultParagraphStyleId(styles: ReadonlyMap<string, StyleInfo>): string
 }
 
 /**
+ * Word's built-in Header / Footer styles a saved header or footer paragraph
+ * names while the document defines neither them nor a pending upsert of them.
+ */
+export function missingHfStyles(
+  options: SaveOptions,
+  styles: ReadonlyMap<string, StyleInfo>,
+  pending: readonly StyleUpsert[] = [],
+): Array<'header' | 'footer'> {
+  const parts = [
+    options.header,
+    options.footer,
+    options.headerFirst,
+    options.footerFirst,
+    options.headerEven,
+    options.footerEven,
+    ...(options.sectionHf ?? []).map((e) => e.hf),
+  ]
+  const named = new Set<string>()
+  for (const hf of parts) for (const p of hf?.paras ?? []) if (p.styleId) named.add(p.styleId)
+  const defined = (id: string) => styles.has(id) || pending.some((u) => u.styleId === id)
+  return (['header', 'footer'] as const).filter((kind) => {
+    const id = kind === 'header' ? 'Header' : 'Footer'
+    return named.has(id) && !defined(id)
+  })
+}
+
+/**
  * Heading levels the generated body uses that the document has no heading
  * style for. An explicit styleId (a custom heading style) and an outline-only
  * heading (written as w:outlineLvl) carry themselves.
@@ -799,6 +918,7 @@ export async function saveDocx(
     options.sources === undefined &&
     options.themeFonts === undefined &&
     options.themeColors === undefined &&
+    options.themeFormat === undefined &&
     options.properties === undefined &&
     options.contentControls === undefined &&
     (options.partXml === undefined || Object.keys(options.partXml).length === 0) &&
@@ -884,13 +1004,25 @@ export async function saveDocx(
     headingUpserts.push(up)
     headingStyleIds.set(level, up.styleId)
   }
-  const styleUpserts = [...(options.styleUpserts ?? []), ...headingUpserts]
+  // a new header/footer paragraph names Word's built-in Header / Footer style:
+  // a document without it gets Word's definition, as Word adds it on first use
+  const hfUpserts = missingHfStyles(options, parsed.styles, options.styleUpserts).map((kind) =>
+    builtInHfStyleUpsert(kind, defaultParagraphStyleId(parsed.styles)),
+  )
+  const styleUpserts = [...(options.styleUpserts ?? []), ...headingUpserts, ...hfUpserts]
 
+  // Pre-rendered xml blocks (a rebuilt table's model xml) carry bookmark ids an
+  // editor-side allocator minted above the original document's: seed past those
+  // too, or a generated paragraph's bookmark would collide with one of them.
+  const preRenderedXml = finalBlocks
+    .filter((b) => b.kind === 'xml')
+    .map((b) => b.xml)
+    .join('')
   const genCtx = {
     headingStyleIds,
     listParagraphStyleId: parsed.listParagraphStyleId,
     allocateHyperlinkRel,
-    allocateBookmarkId: nextBookmarkIdAllocator(documentXml),
+    allocateBookmarkId: nextBookmarkIdAllocator(documentXml + preRenderedXml),
     allocateRevisionId: nextRevisionIdAllocator(
       [documentXml, ...(await storyPartsXml(zip))],
       options.revisionIdFloor,
@@ -1015,7 +1147,7 @@ export async function saveDocx(
   }
 
   // ---- new embedded charts: chart part + workbook + relationship + drawing paragraph ----
-  const newChartParts: Array<{ path: string; xml: string }> = []
+  const newChartParts: Array<{ path: string; xml: string; contentType: string }> = []
   const newChartWorkbooks: Array<{
     xlsxPath: string
     relsPath: string
@@ -1026,30 +1158,66 @@ export async function saveDocx(
     chart: NewChart,
     extentPx?: { w: number; h: number },
   ): Promise<string> => {
+    // a chart of the 2014 extension is a part of its own kind, with its own names
+    const ex = chart.layout
+    const stem = ex ? 'chartEx' : 'chart'
     let n = 1
     while (
-      zip.file(`word/charts/chart${n}.xml`) ||
-      newChartParts.some((p) => p.path === `word/charts/chart${n}.xml`)
+      zip.file(`word/charts/${stem}${n}.xml`) ||
+      newChartParts.some((p) => p.path === `word/charts/${stem}${n}.xml`)
     ) {
       n++
     }
-    const path = `word/charts/chart${n}.xml`
+    const path = `word/charts/${stem}${n}.xml`
     const rId = `rId${nextRelNum++}`
-    newRels.push({ rId, type: CHART_REL_TYPE, target: `charts/chart${n}.xml`, external: false })
+    newRels.push({
+      rId,
+      type: ex ? CHARTEX_REL_TYPE : CHART_REL_TYPE,
+      target: `charts/${stem}${n}.xml`,
+      external: false,
+    })
 
     // Build embedded workbook and create chart rels part
-    const wbBase64 = await buildChartWorkbookXlsxBase64(chart.categories, chart.series)
-    const xlsxPath = `word/charts/embeddings/workbook${n}.xlsx`
+    // a scatter chart's x column is numbers: the chart part's c:xVal cache points at it
+    const wbBase64 = await buildChartWorkbookXlsxBase64(
+      chart.categories,
+      chart.series,
+      chart.kind === 'scatter' ? scatterXValues(chart.categories) : undefined,
+    )
+    const xlsxPath = `word/charts/embeddings/${ex ? 'workbookEx' : 'workbook'}${n}.xlsx`
     const wbRId = 'rId1'
+    // Word refuses a chartEx part that has no chart style and colour style beside it
+    const styleRels = ex
+      ? `<Relationship Id="rId2" Type="${CHART_STYLE_REL_TYPE}" Target="styleEx${n}.xml"/>` +
+        `<Relationship Id="rId3" Type="${CHART_COLOR_STYLE_REL_TYPE}" Target="colorsEx${n}.xml"/>`
+      : ''
     const chartRelsXml =
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      `<Relationship Id="${wbRId}" Type="${CHART_WORKBOOK_REL_TYPE}" Target="embeddings/workbook${n}.xlsx"/>` +
+      `<Relationship Id="${wbRId}" Type="${CHART_WORKBOOK_REL_TYPE}" Target="embeddings/${ex ? 'workbookEx' : 'workbook'}${n}.xlsx"/>` +
+      styleRels +
       '</Relationships>'
-    newChartParts.push({ path, xml: buildChartPartXml(chart, wbRId) })
+    if (ex)
+      newChartParts.push(
+        {
+          path: `word/charts/styleEx${n}.xml`,
+          xml: buildChartStylePartXml(),
+          contentType: CHART_STYLE_CONTENT_TYPE,
+        },
+        {
+          path: `word/charts/colorsEx${n}.xml`,
+          xml: buildChartColorStylePartXml(),
+          contentType: CHART_COLOR_STYLE_CONTENT_TYPE,
+        },
+      )
+    newChartParts.push(
+      ex
+        ? { path, xml: buildChartexPartXml(chart, ex, wbRId), contentType: CHARTEX_CONTENT_TYPE }
+        : { path, xml: buildChartPartXml(chart, wbRId), contentType: CHART_CONTENT_TYPE },
+    )
     newChartWorkbooks.push({
       xlsxPath,
-      relsPath: `word/charts/_rels/chart${n}.xml.rels`,
+      relsPath: `word/charts/_rels/${stem}${n}.xml.rels`,
       relsXml: chartRelsXml,
       base64: wbBase64,
     })
@@ -1057,6 +1225,23 @@ export async function saveDocx(
     const docPrId = DOCPR_ID_BASE + ++docPrSeq
     const cx = extentPx ? Math.max(1, Math.round(extentPx.w * 9525)) : 5486400
     const cy = extentPx ? Math.max(1, Math.round(extentPx.h * 9525)) : 3200400
+    if (ex) {
+      // only a reader that knows the extension takes the drawing; the namespaces are declared
+      // here because the document's root may not carry them
+      return (
+        '<w:p><w:r><mc:AlternateContent ' +
+        'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
+        `<mc:Choice xmlns:cx1="${CHARTEX_MC_NS}" Requires="cx1">` +
+        '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
+        `<wp:extent cx="${cx}" cy="${cy}"/>` +
+        `<wp:docPr id="${docPrId}" name="Chart ${docPrId}"/>` +
+        '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+        `<a:graphicData uri="${CHARTEX_GRAPHIC_URI}">` +
+        `<cx:chart xmlns:cx="${CHARTEX_GRAPHIC_URI}" r:id="${rId}"/>` +
+        '</a:graphicData></a:graphic></wp:inline></w:drawing>' +
+        '</mc:Choice><mc:Fallback/></mc:AlternateContent></w:r></w:p>'
+      )
+    }
     return (
       '<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
       `<wp:extent cx="${cx}" cy="${cy}"/>` +
@@ -1102,7 +1287,7 @@ export async function saveDocx(
     for (const tag of relsXml.match(RELATIONSHIP_TAG) ?? []) {
       const id = RELATIONSHIP_ID.exec(tag)?.[2]
       const target = RELATIONSHIP_TARGET.exec(tag)?.[2]
-      if (id && target) relTargets.set(id, target)
+      if (id && target) relTargets.set(id, decodeEntities(target))
     }
   }
   const hfParts: Array<{ path: string; xml: string }> = []
@@ -1110,6 +1295,61 @@ export async function saveDocx(
   const hfOverrides: string[] = []
   /** header-part rels rewritten for a picture watermark (path -> xml) */
   const hfRelsOut = new Map<string, string>()
+  const sourcePathOf = (hf: HeaderFooter): string | null => {
+    const target = hf.sourceRef && relTargets.get(hf.sourceRef)
+    return target ? resolveRelationshipTargetPath(docPath, target) : null
+  }
+  // Opt-in for isolated CLI section edits. The interactive editor still writes through
+  // linked strips as before; inheriting sections without their own reference stay linked.
+  const sharedHfSource = (kind: 'header' | 'footer', hf: HeaderFooter): boolean => {
+    const path = sourcePathOf(hf)
+    if (!path) return false
+    return (
+      readSections(parsed)
+        .flatMap((s) => Object.values(kind === 'header' ? s.headerRefs : s.footerRefs))
+        .filter((id) => {
+          const target = relTargets.get(id)
+          return target && resolveRelationshipTargetPath(docPath, target) === path
+        }).length > 1
+    )
+  }
+  const copyHfSource = async (hf: HeaderFooter, destination: string): Promise<string | null> => {
+    const source = sourcePathOf(hf)
+    if (!source) return null
+    const file = zip.file(source)
+    if (!file) return null
+    const rels = await zip.file(source.replace(/([^/]+)$/, '_rels/$1.rels'))?.async('string')
+    if (rels) {
+      const rebased = rels.replace(RELATIONSHIP_TAG, (tag) => {
+        if (/\bTargetMode\s*=\s*(["'])External\1/.test(tag)) return tag
+        const match = RELATIONSHIP_TARGET.exec(tag)
+        if (!match) return tag
+        const target = resolveRelationshipTargetPath(source, decodeEntities(match[2]))
+        return target
+          ? tag.replace(
+              RELATIONSHIP_TARGET,
+              () => `Target=${match[1]}/${escapeXmlAttr(target)}${match[1]}`,
+            )
+          : tag
+      })
+      hfRelsOut.set(destination.replace(/([^/]+)$/, '_rels/$1.rels'), rebased)
+    }
+    return hfOriginalXml(hf, await file.async('string'))
+  }
+  const injectHfRefs = (xml: string, tags: string[]): string => {
+    const change = xml.indexOf('<w:sectPrChange')
+    const previous = change < 0 ? '' : xml.slice(change)
+    if (change >= 0) xml = xml.slice(0, change)
+    for (const tag of tags) {
+      const kind = tag.startsWith('<w:header') ? 'header' : 'footer'
+      xml = removeHfReference(
+        xml,
+        kind,
+        (hfReferenceType(tag) ?? 'default') as 'default' | 'first' | 'even',
+      )
+    }
+    return injectIntoSectPr(xml, tags.join('')) + previous
+  }
   // the page box the watermark is fitted to must be the one this save writes
   const savedSectPr = options.section
     ? applySectionSettings(options.trailingSectPr ?? trailingSectPr, options.section)
@@ -1136,6 +1376,11 @@ export async function saveDocx(
             20,
         }
       : null
+  // Media is stored under word/media even when the header itself is nested.
+  const mediaTarget = (partPath: string, mediaPath: string): string =>
+    partPath.slice(0, partPath.lastIndexOf('/')) === 'word'
+      ? mediaPath.slice('word/'.length)
+      : '/' + mediaPath
   /**
    * The watermark paragraph XML for a header part: undefined = keep the part's
    * own watermark, '' = remove it, otherwise the regenerated sdt. A picture
@@ -1148,7 +1393,7 @@ export async function saveDocx(
     originalXml: string | null,
   ): Promise<string | undefined> => {
     if (watermark === undefined) return undefined
-    const relsPath = partPath.replace(/^word\/([^/]+)$/, 'word/_rels/$1.rels')
+    const relsPath = partPath.replace(/([^/]+)$/, '_rels/$1.rels')
     const relsFile = zip.file(relsPath)
     let relsXml =
       (await relsFile?.async('string')) ??
@@ -1172,7 +1417,7 @@ export async function saveDocx(
       const rId = nextFreeRelId(relsXml)
       relsXml = relsXml.replace(
         '</Relationships>',
-        `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${mediaPath.replace(/^word\//, '')}"/></Relationships>`,
+        `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${mediaTarget(partPath, mediaPath)}"/></Relationships>`,
       )
       relsChanged = true
       xml = pictureWatermarkParagraphXml(watermark, rId, marginBoxPt)
@@ -1183,33 +1428,51 @@ export async function saveDocx(
   /** pictures the editor inserted into a header/footer part: land the bytes, add
    *  the image relationship to the part's own rels and swap in the real ids */
   const resolveHfNewPictures = async (partPath: string, xml: string, hf: HeaderFooter) => {
-    const pictures = hf.newPictures
-    if (!pictures || !xml.includes(NEW_PICTURE_TOKEN_PREFIX)) return xml
-    const relsPath = partPath.replace(/^word\/([^/]+)$/, 'word/_rels/$1.rels')
+    const pictures: NonNullable<HeaderFooter['newPictures']> = {
+      ...hf.newPictures,
+      ...hfPictureLinkBytes(hf),
+    }
+    const linked = xml.includes('r:link="aidocs-link:')
+    if (!linked && !xml.includes(NEW_PICTURE_TOKEN_PREFIX)) return xml
+    const relsPath = partPath.replace(/([^/]+)$/, '_rels/$1.rels')
     let relsXml =
       hfRelsOut.get(relsPath) ??
       (await zip.file(relsPath)?.async('string')) ??
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'
+    relsXml = relsXml.replace(/<Relationships\b([^>]*)\/>/, '<Relationships$1></Relationships>')
     const rIds = new Map<string, string>()
     const docPrIds = new Map<string, number>()
-    const out = xml.replace(
+    const relate = (key: string, mediaPath: string): string => {
+      let rId = rIds.get(key)
+      if (rId === undefined) {
+        rId = nextFreeRelId(relsXml)
+        relsXml = relsXml.replace(
+          '</Relationships>',
+          `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${mediaTarget(partPath, mediaPath)}"/></Relationships>`,
+        )
+        rIds.set(key, rId)
+      }
+      return rId
+    }
+    // a picture linked to a file names it through a relationship of this part
+    const withLinks = resolvePictureLinkTokens(xml, (target) => {
+      const key = `link:${target}`
+      let rId = rIds.get(key)
+      if (rId === undefined) {
+        rId = nextFreeRelId(relsXml)
+        const rel = `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${escapeXmlAttr(target)}" TargetMode="External"/></Relationships>`
+        relsXml = relsXml.replace('</Relationships>', () => rel)
+        rIds.set(key, rId)
+      }
+      return rId
+    })
+    const out = withLinks.replace(
       new RegExp(`(r:embed|id|name)="(Picture )?(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)"`, 'g'),
       (whole, attr: string, prefix: string | undefined, token: string) => {
         const picture = pictures[token]
         if (!picture) return whole
-        if (attr === 'r:embed') {
-          let rId = rIds.get(token)
-          if (rId === undefined) {
-            rId = nextFreeRelId(relsXml)
-            relsXml = relsXml.replace(
-              '</Relationships>',
-              `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${landMedia(picture).replace(/^word\//, '')}"/></Relationships>`,
-            )
-            rIds.set(token, rId)
-          }
-          return `r:embed="${rId}"`
-        }
+        if (attr === 'r:embed') return `r:embed="${relate(token, landMedia(picture))}"`
         let id = docPrIds.get(token)
         if (id === undefined) {
           id = DOCPR_ID_BASE + ++docPrSeq
@@ -1228,10 +1491,11 @@ export async function saveDocx(
     hf: HeaderFooter,
     originalXml: string | null,
   ): string => {
-    const base =
+    const moved =
       originalXml && hf.pictureEdits
         ? patchHfPicturesXml(originalXml, hf.pictureEdits)
         : originalXml
+    const base = moved && hf.pictureLinks ? patchHfPictureLinksXml(moved, hf.pictureLinks) : moved
     if (base && (hf.pictureOnly || hf.keepContent)) return base
     return headerFooterPartXml(kind, hf, undefined, base, options.pageCount)
   }
@@ -1251,7 +1515,7 @@ export async function saveDocx(
         : undefined)
     const rId = existing ? hfReferenceRId(existing) : undefined
     const target = rId ? relTargets.get(rId) : undefined
-    if (target) {
+    if (target && !sharedHfSource(kind, hf)) {
       const path = resolveRelationshipTargetPath(docPath, target)
       if (!path) return
       const file = zip.file(path)
@@ -1266,9 +1530,10 @@ export async function saveDocx(
       )
         n++
       const filename = `${kind}${n}.xml`
+      const originalXml = await copyHfSource(hf, `word/${filename}`)
       const partXml = await resolveHfNewPictures(
         `word/${filename}`,
-        headerFooterPartXml(kind, hf, undefined, null, options.pageCount),
+        editedHfPartXml(kind, hf, originalXml),
         hf,
       )
       const newRId = `rId${nextRelNum++}`
@@ -1315,7 +1580,7 @@ export async function saveDocx(
         : undefined)
     const rId = existing ? hfReferenceRId(existing) : undefined
     const target = rId ? relTargets.get(rId) : undefined
-    if (target) {
+    if (target && !sharedHfSource(edit.kind, edit.hf)) {
       const path = resolveRelationshipTargetPath(docPath, target)
       if (!path) continue
       const file = zip.file(path)
@@ -1336,9 +1601,10 @@ export async function saveDocx(
       )
         n++
       const filename = `${edit.kind}${n}.xml`
+      const originalXml = await copyHfSource(edit.hf, `word/${filename}`)
       const partXml = await resolveHfNewPictures(
         `word/${filename}`,
-        headerFooterPartXml(edit.kind, edit.hf, undefined, null, options.pageCount),
+        editedHfPartXml(edit.kind, edit.hf, originalXml),
         edit.hf,
       )
       const newRId = `rId${nextRelNum++}`
@@ -1447,6 +1713,7 @@ export async function saveDocx(
 
   // ---- styles: surgical upsert of word/styles.xml (create/modify styles) ----
   const stylesPath = 'word/styles.xml'
+  const removedStyleIds: string[] = []
   let stylesXmlOut: string | null = null
   if (styleUpserts.length > 0 || options.defaultFonts !== undefined) {
     const file = zip.file(stylesPath)
@@ -1454,7 +1721,10 @@ export async function saveDocx(
       ? await file.async('string')
       : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
         '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:styles>'
-    for (const up of styleUpserts) xml = upsertStyleXml(xml, up)
+    for (const up of styleUpserts) {
+      if (up.remove) removedStyleIds.push(...styleRemovalIds(xml, up.styleId))
+      xml = upsertStyleXml(xml, up)
+    }
     stylesXmlOut = options.defaultFonts ? mergeDefaultFontsXml(xml, options.defaultFonts) : xml
   }
 
@@ -1628,21 +1898,17 @@ export async function saveDocx(
 
   // ---- theme fonts / colors: patch or create word/theme/theme1.xml ----
   let themePart: { xml: string; isNew: boolean } | null = null
-  if (options.themeFonts || options.themeColors) {
+  if (options.themeFonts || options.themeColors || options.themeFormat) {
     const themeFile = zip.file(THEME_PART_PATH)
-    if (themeFile) {
-      let xml = await themeFile.async('string')
-      if (options.themeFonts) xml = applyThemeFonts(xml, options.themeFonts)
-      if (options.themeColors) xml = applyThemeColors(xml, options.themeColors)
-      themePart = { xml, isNew: false }
-    } else {
-      themePart = {
-        xml: buildThemeXml(
-          options.themeFonts ?? { major: 'Calibri Light', minor: 'Calibri', eastAsia: '' },
-          options.themeColors ?? {},
-        ),
-        isNew: true,
-      }
+    themePart = {
+      xml: editedThemeXml(await themeFile?.async('string'), {
+        fonts: options.themeFonts,
+        colors: options.themeColors,
+        format: options.themeFormat,
+      }),
+      isNew: !themeFile,
+    }
+    if (!themeFile) {
       newRels.push({
         rId: `rId${nextRelNum++}`,
         type: THEME_REL_TYPE,
@@ -1812,7 +2078,23 @@ export async function saveDocx(
     return { indexes, shell, first, last }
   })
 
+  // A rebuilt paragraph keeps its editing-permission markers. When one original
+  // paragraph became several blocks (a split), starts go to the first of them
+  // and ends to the last, so every marker id stays unique.
+  const permSpan = new Map<number, { first: number; last: number }>()
+  const hasPermissionMarkers = documentXml.includes('<w:perm')
+  if (hasPermissionMarkers) {
+    finalBlocks.forEach((fb, i) => {
+      if (fb.kind !== 'generated' || fb.docxIndex === undefined) return
+      const span = permSpan.get(fb.docxIndex)
+      if (span) span.last = i
+      else permSpan.set(fb.docxIndex, { first: i, last: i })
+    })
+  }
+
   const parts: string[] = [...detachedOpaque]
+  /** where each final block landed in `parts` (lost permission markers are re-homed by it) */
+  const placed: Array<{ part: number; docxIndex: number | undefined }> = []
   for (let i = 0; i < finalBlocks.length; i++) {
     const fb = finalBlocks[i]
     let xml: string
@@ -1826,6 +2108,14 @@ export async function saveDocx(
     } else if (fb.kind === 'generated') {
       if (fb.docxIndex !== undefined) fbDocxIndex = fb.docxIndex
       xml = generateParagraphXml(fb.block, genCtx)
+      const span = fb.docxIndex !== undefined ? permSpan.get(fb.docxIndex) : undefined
+      const sourceEl = span ? elements[fb.docxIndex!] : undefined
+      if (span && sourceEl?.name === 'w:p') {
+        xml = restoreParagraphPermMarkers(documentXml.slice(sourceEl.start, sourceEl.end), xml, {
+          starts: span.first === i,
+          ends: span.last === i,
+        })
+      }
       // If the original paragraph was inside a w:sdt shell, re-wrap it. The
       // chain is flattened here to the outermost shell (nested regenerated
       // paragraphs inside several controls are not re-wrapped; an untouched
@@ -1850,7 +2140,7 @@ export async function saveDocx(
     // (the reference must be the first sectPr child)
     const refTags = fbDocxIndex !== undefined ? sectionRefTags.get(fbDocxIndex) : undefined
     if (refTags && refTags.length > 0) {
-      xml = injectIntoSectPr(xml, refTags.join(''))
+      xml = injectHfRefs(xml, refTags)
     }
     if (fbDocxIndex !== undefined) xml = unlinkSectionHf(xml, fbDocxIndex)
     // The ink list is authoritative: old aidocs-ink runs go away, the desired
@@ -1897,8 +2187,29 @@ export async function saveDocx(
       if (wrap.first === i) xml = wrap.shell.openXml + xml
       if (wrap.last === i) xml = xml + wrap.shell.closeXml
     }
+    if (hasPermissionMarkers) placed.push({ part: parts.length, docxIndex: fbDocxIndex })
     parts.push(xml)
   }
+  // before regrouping: `placed` indexes `parts` as built above
+  if (hasPermissionMarkers) rehomeLostPermMarkers(parts, placed, elements, documentXml)
+  const withSectionEdits = (sectPr: string, docxIndex: number): string => {
+    let xml = sectPr
+    if (options.trailingSectPr) xml = options.trailingSectPr
+    if (options.trailingSectPrChange)
+      xml = resolvePropChangeXml(xml, 'w:sectPrChange', options.trailingSectPrChange)
+    if (options.section) xml = applySectionSettings(xml, options.section)
+    if (options.sectionStartType) xml = applySectionStartType(xml, options.sectionStartType)
+    if (options.pgNumType)
+      xml = applyPageNumType(xml, options.pgNumType.fmt, options.pgNumType.start)
+    if (options.titlePg !== undefined) xml = applyTitlePg(xml, options.titlePg)
+    // headerReference/footerReference must be the first sectPr children
+    if (hfRefTags.length > 0) {
+      xml = injectHfRefs(xml, hfRefTags)
+    }
+    xml = unlinkSectionHf(xml, docxIndex)
+    return xml
+  }
+  let closed = false
   // Trailing hidden elements (w:sectPr) always keep their original bytes and position,
   // unless the editor changed the page setup.
   for (const block of parsed.blocks) {
@@ -1906,19 +2217,8 @@ export async function saveDocx(
       const el = elements[block.docxIndex]
       let xml = documentXml.slice(el.start, el.end)
       if (xml.includes('<w:sectPr')) {
-        if (options.trailingSectPr) xml = options.trailingSectPr
-        if (options.trailingSectPrChange)
-          xml = resolvePropChangeXml(xml, 'w:sectPrChange', options.trailingSectPrChange)
-        if (options.section) xml = applySectionSettings(xml, options.section)
-        if (options.sectionStartType) xml = applySectionStartType(xml, options.sectionStartType)
-        if (options.pgNumType)
-          xml = applyPageNumType(xml, options.pgNumType.fmt, options.pgNumType.start)
-        if (options.titlePg !== undefined) xml = applyTitlePg(xml, options.titlePg)
-        // headerReference/footerReference must be the first sectPr children
-        if (hfRefTags.length > 0) {
-          xml = injectIntoSectPr(xml, hfRefTags.join(''))
-        }
-        xml = unlinkSectionHf(xml, block.docxIndex)
+        xml = withSectionEdits(xml, block.docxIndex)
+        closed = true
       }
       const index = block.docxIndex
       if (index !== null) {
@@ -1929,6 +2229,18 @@ export async function saveDocx(
       parts.push(xml)
     }
   }
+
+  // Section edits need an actual trailing element even in a minimal DOCX.
+  if (
+    !closed &&
+    (options.trailingSectPr ||
+      options.section ||
+      options.sectionStartType ||
+      options.pgNumType ||
+      options.titlePg !== undefined ||
+      hfRefTags.length > 0)
+  )
+    parts.push(withSectionEdits(defaultSectPrXml(), -1))
 
   let newDocumentXml =
     documentXml.slice(0, bodyContentStart) +
@@ -2110,6 +2422,7 @@ export async function saveDocx(
     newDocumentXml = applyPageColor(newDocumentXml, options.pageColor)
   }
   newDocumentXml = fillRevisionIds(newDocumentXml, genCtx.allocateRevisionId)
+  if (newDocumentXml !== documentXml) newDocumentXml = bindUnboundPrefixes(newDocumentXml)
 
   const settingsPath = 'word/settings.xml'
   let settingsXml: string | null = null
@@ -2184,7 +2497,7 @@ export async function saveDocx(
           `<Relationship Id="${escapeXmlAttr(r.rId)}" Type="${r.type}" Target="${escapeXmlAttr(r.target)}"${r.external ? ' TargetMode="External"' : ''}/>`,
       )
       .join('')
-    relsXml = relsXml.replace('</Relationships>', `${inserts}</Relationships>`)
+    relsXml = relsXml.replace('</Relationships>', () => `${inserts}</Relationships>`)
     relsChanged = true
   }
 
@@ -2254,7 +2567,7 @@ export async function saveDocx(
           'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml',
         )
       }
-      for (const part of newChartParts) addOverride(`/${part.path}`, CHART_CONTENT_TYPE)
+      for (const part of newChartParts) addOverride(`/${part.path}`, part.contentType)
       for (const wb of newChartWorkbooks) addOverride(`/${wb.xlsxPath}`, XLSX_CONTENT_TYPE)
       for (const part of notesParts) {
         if (part.isNew) addOverride(`/${part.path}`, NOTE_CONTENT_TYPE[part.kind])
@@ -2276,6 +2589,15 @@ export async function saveDocx(
   const coreXmlOut = coreEntry
     ? patchCoreProps(await coreEntry.async('string'), options.savedAt)
     : null
+
+  // A picture or field inserted into a different part may use prefixes declared only on the body.
+  const donors = rootNamespaces(documentXml)
+  const bindPart = (xml: string) => bindUnboundPrefixes(xml, donors)
+  for (const part of hfParts) part.xml = bindPart(part.xml)
+  for (const part of notesParts) part.xml = bindPart(part.xml)
+  if (commentsXml !== null) commentsXml = bindPart(commentsXml)
+  if (numberingXmlOut !== null) numberingXmlOut = bindPart(numberingXmlOut)
+  if (stylesXmlOut !== null) stylesXmlOut = bindPart(stylesXmlOut)
 
   const out = new JSZip()
   for (const [name, entry] of Object.entries(zip.files)) {
@@ -2389,6 +2711,11 @@ export async function saveDocx(
   if (themePart?.isNew) {
     out.file(THEME_PART_PATH, themePart.xml)
   }
+  if (themePart && options.themeFormat?.resources) {
+    const format = options.themeFormat
+    const xml = await installThemeResources(out, THEME_PART_PATH, format.xml, format.resources!)
+    out.file(THEME_PART_PATH, applyThemeFormat(themePart.xml, { ...format, xml }))
+  }
   if (customPropertiesIsNew && customPropertiesXml !== null) {
     out.file(CUSTOM_PROPERTIES_PATH, customPropertiesXml)
   }
@@ -2404,6 +2731,14 @@ export async function saveDocx(
       : undefined,
   )
   await cleanStoryMoveRanges(out, docPath)
+  if (removedStyleIds.length > 0) {
+    for (const [name, entry] of Object.entries(out.files)) {
+      if (entry.dir || (name !== docPath && !STORY_PART_RE.test(name))) continue
+      const xml = await entry.async('string')
+      const next = dropStyleRefsXml(xml, removedStyleIds)
+      if (next !== xml) out.file(name, next, { date: entry.date })
+    }
+  }
   if (scrubPersonalInfo) await scrubPersonalMetadata(out)
   // metadata scrubs come after every generated/copied part is in place, so a
   // customXml store the save itself created (bibliography sources) is covered too
@@ -2552,10 +2887,49 @@ function patchWatermarkInPart(originalXml: string, watermarkXml: string): string
   return `${prefix}${rootOpen}${watermarkXml}${kept.map((c) => c.xml).join('')}</w:hdr>`
 }
 
+const HF_LINK_BYTES_BASE = 2_000_000
+const hfLinkBytesToken = (drawing: number): string =>
+  `${NEW_PICTURE_TOKEN_PREFIX}${HF_LINK_BYTES_BASE + drawing}`
+
+/** the bytes Update Now read for the part's linked pictures, by the placeholder their drawing takes */
+function hfPictureLinkBytes(
+  hf: HeaderFooter,
+): Record<string, { base64: string; mime: NewImage['mime'] }> {
+  const out: Record<string, { base64: string; mime: NewImage['mime'] }> = {}
+  for (const [drawing, link] of Object.entries(hf.pictureLinks ?? {}))
+    if (link.bytes) out[hfLinkBytesToken(Number(drawing))] = link.bytes
+  return out
+}
+
+/**
+ * What Edit > Links did to the linked pictures of a header/footer part, written into
+ * the part: each <w:drawing> (by its ordinal) names the new file through a placeholder the
+ * save turns into a relationship of the part, loses its link, or takes new bytes the same
+ * way. Every other byte of the part is kept.
+ */
+function patchHfPictureLinksXml(partXml: string, links: Record<number, HfPictureLink>): string {
+  let ordinal = -1
+  return partXml.replace(HF_DRAWING_RE, (frag) => {
+    ordinal++
+    const link = links[ordinal]
+    if (!link || !hfSinglePictureFrag(frag)) return frag
+    // new bytes drop the old link with the old relationship; the file named now is put back
+    const out = link.bytes ? retargetImageBlip(frag, hfLinkBytesToken(ordinal)) : frag
+    return withPictureLink(out, link.target === null ? null : pictureLinkToken(link.target))
+  })
+}
+
 /** the part's bytes with the editor's accept / reject decisions replayed (the regeneration basis) */
 function hfOriginalXml(hf: HeaderFooter, originalXml: string | null): string | null {
   if (!originalXml || !hf.revisionsResolved?.length) return originalXml
   return applyRevisionResolutions(originalXml, hf.revisionsResolved)
+}
+
+/** a rebuilt pPr with the paragraph's style reference first (CT_PPr order) */
+function withPStyle(pPr: string, styleId: string | undefined): string {
+  if (!styleId) return pPr
+  const ref = `<w:pStyle w:val="${escapeXmlAttr(styleId)}"/>`
+  return pPr ? pPr.replace(/^<w:pPr>/, `<w:pPr>${ref}`) : `<w:pPr>${ref}</w:pPr>`
 }
 
 /** `watermarkXml`: undefined keeps the part's own watermark child, '' drops it, otherwise replaces it */
@@ -2567,13 +2941,15 @@ function headerFooterPartXml(
   pageCount = 1,
 ): string {
   const root = kind === 'header' ? 'w:hdr' : 'w:ftr'
+  if (!originalXml && hf.paras?.some((p) => p.preserveXml))
+    throw new Error('Original header/footer content controls are required to preserve this story')
   const textRun = (t: string) =>
     t ? `<w:r><w:t xml:space="preserve">${escapeXmlText(t)}</w:t></w:r>` : ''
   const pageField =
     '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
     '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' +
     '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-    '<w:r><w:t>1</w:t></w:r>' +
+    `<w:r><w:t>${escapeXmlText(hf.fieldResults?.page || '1')}</w:t></w:r>` +
     '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   const numPagesField =
     '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
@@ -2585,7 +2961,7 @@ function headerFooterPartXml(
     '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
     '<w:r><w:instrText xml:space="preserve"> SECTIONPAGES </w:instrText></w:r>' +
     '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-    '<w:r><w:t>1</w:t></w:r>' +
+    `<w:r><w:t>${Math.max(1, Math.round(hf.fieldResults?.sectionPages ?? 1))}</w:t></w:r>` +
     '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   const totalMarksRe = new RegExp(`([${TOTAL_PAGES_MARK}${SECTION_PAGES_MARK}])`)
   let content: string
@@ -2648,6 +3024,7 @@ function headerFooterPartXml(
         .map((runs) => `<w:p>${hfRunsXml(runs)}</w:p>`)
         .join('')
     content = hf.paras
+      .filter((para) => !para.preserveXml)
       // still-empty drawing-only lines are display-only: the part's original
       // drawing paragraph bytes are kept below. Text typed into such a line, or
       // a rebuild without the original part, is written out like any paragraph.
@@ -2656,7 +3033,7 @@ function headerFooterPartXml(
         if (para.cells) return originalXml ? '' : rowParas(para)
         // the parsed format, not just w:jc: hand-building it here dropped w:bidi and wrote
         // the visual align back as the logical one, flipping RTL headers to LTR
-        const pPr = mergePPrFormat('<w:pPr/>', para)
+        const pPr = withPStyle(mergePPrFormat('<w:pPr/>', para), para.styleId)
         return `<w:p>${pPr}${hfRunsXml(para.runs)}</w:p>`
       })
       .join('')
@@ -2665,6 +3042,7 @@ function headerFooterPartXml(
     cellPatches = (tblIndex) => {
       const grid: Array<Array<CellParaPatch[] | null> | null> = []
       for (const para of paras) {
+        if (para.preserveXml) continue
         const tr = para.row?.source?.tbl === tblIndex ? para.row.source.tr : undefined
         if (tr === undefined || !para.cells?.some((c) => c.rewrite)) continue
         grid[tr] = para.cells.map((cell) =>
@@ -2720,7 +3098,9 @@ function headerFooterPartXml(
           (d) => d.includes('<wp:inline') && d.includes('<a:blip'),
         )
       const isProtectedPara = (xml: string) =>
-        /<w:drawing[\s>]|<w:pict[\s>]|<w:object[\s>]/.test(xml) && !isModelledPictures(xml)
+        /<w:sdt[\s>]/.test(xml) ||
+        !hfFieldsEditable(xml) ||
+        (/<w:drawing[\s>]|<w:pict[\s>]|<w:object[\s>]/.test(xml) && !isModelledPictures(xml))
       const isTextPara = (c: { name: string; xml: string }) =>
         c.name === 'w:p' && !isWatermarkChild(c) && !isProtectedPara(c.xml)
       if (children.some((c) => !isTextPara(c))) {
@@ -3253,7 +3633,7 @@ function maxDocPrId(documentXml: string): number {
  * bookmark that reused an id already in use made Word pair the two bookmarks
  * wrongly and land a cross-reference on the wrong target.
  */
-function nextBookmarkIdAllocator(documentXml: string): (name: string) => number {
+export function nextBookmarkIdAllocator(documentXml: string): (name: string) => number {
   let next = maxBookmarkId(documentXml) + 1
   return () => next++
 }
@@ -3347,7 +3727,7 @@ function nextDocPrSeq(zip: JSZip, documentXml: string): number {
  * editor shows the full image, so a Word-authored crop window applied to the
  * swapped bytes would show an arbitrary region.
  */
-function retargetImageBlip(xml: string, rId: string): string {
+export function retargetImageBlip(xml: string, rId: string): string {
   const blip = /<a:blip\b[^>]*\/?>/.exec(xml)
   if (!blip) return xml
   let tag = blip[0]

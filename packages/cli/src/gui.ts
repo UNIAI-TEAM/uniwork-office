@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { realizedPath } from './fs'
 import { CliError, EXIT } from './result'
 
@@ -19,6 +19,17 @@ export function genofficeUserDataDir(env: NodeJS.ProcessEnv): string {
   return join(base, 'UniWork Office')
 }
 
+/** Search the packaged profile first, then the current and pre-migration shell dev profiles. */
+export function genofficeUserDataDirs(env: NodeJS.ProcessEnv): string[] {
+  if (env.GENOFFICE_USER_DATA) return [env.GENOFFICE_USER_DATA]
+  const packaged = genofficeUserDataDir(env)
+  return [
+    packaged,
+    join(dirname(packaged), 'UniWork-Office-Dev'),
+    join(dirname(packaged), 'UniWork Office Dev'),
+  ]
+}
+
 export interface GuiOpenDocuments {
   pid: number
   paths: string[]
@@ -31,9 +42,7 @@ export interface GuiOpenDocuments {
  */
 export function guiOpenDocuments(
   env: NodeJS.ProcessEnv,
-  dirs = env.GENOFFICE_USER_DATA
-    ? [env.GENOFFICE_USER_DATA]
-    : [genofficeUserDataDir(env), `${genofficeUserDataDir(env)} Dev`],
+  dirs = genofficeUserDataDirs(env),
 ): GuiOpenDocuments[] {
   const live: GuiOpenDocuments[] = []
   for (const dir of dirs) {

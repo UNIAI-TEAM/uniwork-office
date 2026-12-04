@@ -1,6 +1,24 @@
 import type { zh } from './zh'
 
 export const hi = {
+  setTabSleep: 'निष्क्रिय टैब को सुलाएँ',
+  setTabSleepDesc:
+    'कई टैब खुले होने पर, जिन्हें आपने कुछ समय से नहीं देखा वे मेमोरी छोड़ देते हैं और लौटने पर फ़ाइल फिर खोलते हैं। बिना सहेजे बदलाव वाले या पिन किए गए टैब कभी नहीं सोते।',
+  tabSleeping: 'सो रहा है',
+  setGeneralSub: 'भाषा, थीम, दस्तावेज़ और स्टार्टअप प्राथमिकताएँ।',
+  setAboutSub: 'संस्करण, अपडेट और ऐप जानकारी।',
+  setMeasureUnits: 'माप की इकाई',
+  setUnitAuto: 'स्वचालित (क्षेत्र के अनुसार)',
+  setUnitIn: 'इंच',
+  setUnitCm: 'सेंटीमीटर',
+  setUnitMm: 'मिलीमीटर',
+  setUnitPt: 'पॉइंट',
+  setUnitPi: 'पाइका',
+  setExcludedFolders: 'बहिष्कृत फ़ोल्डर',
+  setExcludedFoldersDesc:
+    'इन फ़ोल्डर की फ़ाइलें हाल की सूची, खोज और सत्र पुनर्स्थापना में नहीं आतीं।',
+  setExcludedFoldersAdd: 'फ़ोल्डर जोड़ें…',
+  setExcludedFoldersEmpty: 'अभी कोई फ़ोल्डर बहिष्कृत नहीं है',
   setClose: 'बंद करें',
   setRetry: 'फिर से कोशिश करें',
   setGrpAppearance: 'दिखावट',
@@ -82,4 +100,7 @@ export const hi = {
     'चैट और इतिहास ब्राउज़र या इंस्टॉल किए गए ऐप में रहते हैं; AI का इस्तेमाल आपके UniWork प्लान में गिना जाता है।',
   uaiStandalone2:
     'चैट करने के लिए आपको UniWork Office की ज़रूरत नहीं है। Office तभी ज़रूरी है जब किसी चैट कमांड को इस कंप्यूटर पर वर्कबेंच टैब खोलना हो।',
+  setLegacyImportPrompt: 'पुरानी फ़ाइलें बदलने से पहले पूछें',
+  setLegacyImportPromptDesc:
+    'स्थानीय पुराने प्रारूप की फ़ाइलें बदलने से पहले पूछें। दोबारा चालू करने पर पुष्टि छोड़ने के विकल्प रीसेट हो जाते हैं।',
 } satisfies Record<keyof typeof zh, string>

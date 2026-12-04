@@ -9,6 +9,7 @@ const markup = (pageIndex: number, objNum: number): SavedMarkupAnnot => ({
   pageIndex,
   objNum,
   type: 'highlight',
+  contents: '',
   quads: [],
   rect: [0, 0, 1, 1],
 })
@@ -26,7 +27,7 @@ const note = (pageIndex: number, objNum: number, inReplyTo: number | null): Save
 
 describe('createSavedAnnotCountsLoader', () => {
   it('does not inspect any page until its result is requested', async () => {
-    const loadPage = vi.fn(async () => ({ markups: [], notes: [] }))
+    const loadPage = vi.fn(async () => ({ markups: [], notes: [], shapes: [] }))
 
     const loadCounts = createSavedAnnotCountsLoader(doc, loadPage)
 
@@ -39,6 +40,7 @@ describe('createSavedAnnotCountsLoader', () => {
     const loadPage = vi.fn(async (_doc: PDFDocumentProxy, pageIndex: number) => ({
       markups: pageIndex === 0 ? [markup(0, 1)] : [markup(1, 2), markup(1, 3)],
       notes: pageIndex === 0 ? [note(0, 4, null), note(0, 5, 4)] : [note(1, 6, null)],
+      shapes: [],
     }))
     const loadCounts = createSavedAnnotCountsLoader(doc, loadPage)
 
@@ -54,7 +56,7 @@ describe('createSavedAnnotCountsLoader', () => {
     const controller = new AbortController()
     const loadPage = vi.fn(async () => {
       controller.abort()
-      return { markups: [], notes: [] }
+      return { markups: [], notes: [], shapes: [] }
     })
     const loadCounts = createSavedAnnotCountsLoader(doc, loadPage, controller.signal)
 

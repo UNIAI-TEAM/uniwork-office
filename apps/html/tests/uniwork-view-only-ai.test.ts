@@ -79,10 +79,16 @@ describe('view-only skill (UniWork copy the user may only read)', () => {
   })
 
   it('keeps the full catalogue on an editable document', () => {
-    const skill = createDocumentSkill(fakeAccess().access, () => false)
+    const skill = createDocumentSkill(
+      fakeAccess().access,
+      () => false,
+      () => true,
+    )
     expect(skill.tools.map((t) => t.name)).toEqual(AGENT_TOOLS.map((t) => t.name))
     expect(skill.systemPrompt).not.toContain('view-only')
-    expect(createDocumentSkill(fakeAccess().access).tools.length).toBe(AGENT_TOOLS.length)
+    expect(createDocumentSkill(fakeAccess().access, undefined, () => true).tools.length).toBe(
+      AGENT_TOOLS.length,
+    )
   })
 
   it('refuses every editing tool and leaves the document untouched', async () => {
@@ -106,7 +112,11 @@ describe('view-only skill (UniWork copy the user may only read)', () => {
 
   it('reads the predicate live: lifting view-only restores editing', () => {
     let readOnly = true
-    const skill = createDocumentSkill(fakeAccess().access, () => readOnly)
+    const skill = createDocumentSkill(
+      fakeAccess().access,
+      () => readOnly,
+      () => true,
+    )
     expect(skill.tools.length).toBe(READ_ONLY_TOOLS.size)
     readOnly = false
     expect(skill.tools.length).toBe(AGENT_TOOLS.length)

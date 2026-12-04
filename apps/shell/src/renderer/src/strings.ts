@@ -10,12 +10,9 @@ export const strings = {
     navWorkbench: '工作台',
     cloudSortRecent: '最近',
     cloudSortOldest: '最早',
-    navTrash: '回收站',
-    navTrashTip: '删除的文件在系统废纸篓中，可从那里还原',
     secQuickStart: '快速开始',
     secRecent: '最近使用',
     secStarred: '收藏',
-    secActivity: '项目动态',
     colName: '名称',
     colLocation: '位置',
     colModified: '修改时间',
@@ -117,11 +114,7 @@ export const strings = {
     deleteConfirmMany: '确定将以下 {n} 个文件移到废纸篓？',
     deleteMoreCount: '… 等共 {n} 个',
     delete: '删除',
-    timelineEmpty: '该项目还没有 AI 对话记录。',
-    timelineYou: '你',
-    timelineUserAria: '用户',
     untitled: '未命名',
-    noContent: '（无内容）',
     // Account
     account: '账号',
     loginOpenShort: '手动打开登录页',
@@ -170,6 +163,9 @@ export const strings = {
     setAiShowSidebar: '显示 AI 侧栏',
     setAiShowSidebarDesc:
       '关闭后，编辑器会隐藏 AI 侧栏和侧边按钮；功能区或菜单里的 AI 操作仍会打开面板，新文档也不会自动打开。',
+    setAiShowAskTrigger: '选中文字时显示「AI 修改」浮窗',
+    setAiShowAskTriggerDesc:
+      '关闭后，跟随文本选区出现的「AI 修改」快捷按钮将不再显示；AI 面板仍可正常使用。',
     setAiOpenInNewDocs: '新文档中打开 AI 面板',
     setAiOpenInNewDocsDesc: '关闭后，新打开的文档默认收起 AI 面板；需要时点一下即可展开。',
     settings: '设置',
@@ -181,7 +177,6 @@ export const strings = {
     setMcpPort: '端口',
     setMcpRunning: '运行中',
     setMcpStopped: '未运行',
-    setMcpConn: '连接信息',
     setMcpUrlHttp: 'Streamable HTTP（推荐）',
     setMcpUrlSse: 'SSE（旧客户端）',
     setMcpCopy: '复制',
@@ -246,11 +241,10 @@ export const strings = {
     intgCopy: '复制',
     intgStep2Title: '试一试',
     intgStep2Desc: '在助手里新开一个对话，用平常说话的方式提需求，例如：',
-    intgStep2DescBefore: '装好后，在助手里新开一个对话，用平常说话的方式提需求，例如：',
     intgExample1: '把 ~/Downloads/report.md 转成 Word 文档',
     intgExample2: '做一份 6 页的幻灯片，介绍我们第三季度的业绩',
     intgExample3: '把 budget.xlsx 转成 PDF，并在 UniWork Office 里打开',
-    intgStep2Note: '助手会自己调用 UniWork Office ({cmd}) 命令行，你不需要输入任何命令。',
+    intgStep2Note: '助手会自己调用 UniWork Office ({cmd})（命令行或 MCP），你不需要输入任何命令。',
     intgCliPartTitle: 'CLI · 命令行 + skill',
     intgCliPartDesc:
       '适合能运行终端命令的助手（Claude Code、Codex、Cursor 等）。安装 skill 后，助手会自己调用 UniWork Office ({cmd}) 命令行创建、转换、读取和编辑文件，你不需要输入任何命令。',
@@ -264,7 +258,6 @@ export const strings = {
     intgMcpHttpDesc:
       '在 UniWork Office 内运行，助手通过网址连接，可以看着它在 Word 编辑器里逐步生成。需要 UniWork Office 保持打开；目前只支持 Word。',
     intgMcpHttpAdvanced: '高级：其他地址与日志',
-    intgMcpTryNote: '助手会通过 MCP 调用 UniWork Office，你不需要输入任何命令。',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: '在终端运行一次：',
     intgMcpOtherTitle: 'Cursor、Claude Desktop 或其他支持 MCP 的助手',
@@ -307,7 +300,6 @@ export const strings = {
     // Dates
     today: '今天',
     yesterday: '昨天',
-    daysAgo: '{n}天前',
     // Language / tab strip
     language: '语言',
     closeTab: '关闭标签',
@@ -351,12 +343,9 @@ export const strings = {
     navWorkbench: 'Workbench',
     cloudSortRecent: 'Recent',
     cloudSortOldest: 'Oldest',
-    navTrash: 'Trash',
-    navTrashTip: 'Deleted files go to the system Trash and can be restored there',
     secQuickStart: 'Quick start',
     secRecent: 'Recent',
     secStarred: 'Starred',
-    secActivity: 'Activity',
     colName: 'Name',
     colLocation: 'Location',
     colModified: 'Modified',
@@ -455,11 +444,7 @@ export const strings = {
     deleteConfirmMany: 'Move these {n} files to the Trash?',
     deleteMoreCount: '… {n} in total',
     delete: 'Delete',
-    timelineEmpty: 'No AI conversations in this project yet.',
-    timelineYou: 'You',
-    timelineUserAria: 'User',
     untitled: 'Untitled',
-    noContent: '(empty)',
     account: 'Account',
     loginOpenShort: 'Open sign-in page manually',
     appVersion: 'Version {v}',
@@ -509,6 +494,9 @@ export const strings = {
     setAiShowSidebar: 'Show the AI sidebar',
     setAiShowSidebarDesc:
       'When off, the editors hide the AI sidebar and its side button; an AI action in the ribbon or a menu still opens the panel, and new documents never open it.',
+    setAiShowAskTrigger: 'Show Ask UNI on selection',
+    setAiShowAskTriggerDesc:
+      'Show an Ask UNI button beside selected text or cells. Turning it off leaves the AI sidebar available.',
     setAiOpenInNewDocs: 'Open the AI panel in new documents',
     setAiOpenInNewDocsDesc:
       'When off, newly opened documents start with the AI panel collapsed; it is one click away when needed.',
@@ -521,7 +509,6 @@ export const strings = {
     setMcpPort: 'Port',
     setMcpRunning: 'Running',
     setMcpStopped: 'Not running',
-    setMcpConn: 'Connection',
     setMcpUrlHttp: 'Streamable HTTP (recommended)',
     setMcpUrlSse: 'SSE (legacy clients)',
     setMcpCopy: 'Copy',
@@ -592,13 +579,11 @@ export const strings = {
     intgCopy: 'Copy',
     intgStep2Title: 'Try it',
     intgStep2Desc: 'Open a new chat in your assistant and ask in plain words, for example:',
-    intgStep2DescBefore:
-      'Once installed, open a new chat in your assistant and ask in plain words, for example:',
     intgExample1: 'Turn ~/Downloads/report.md into a Word document',
     intgExample2: 'Make a 6-slide deck about our Q3 results',
     intgExample3: 'Convert budget.xlsx to PDF and open it in UniWork Office',
     intgStep2Note:
-      'The assistant runs the UniWork Office ({cmd}) command line itself; you never have to type it.',
+      'The assistant uses the UniWork Office ({cmd}) command line or MCP. You can ask in plain words.',
     intgCliPartTitle: 'CLI · command line + skill',
     intgCliPartDesc:
       'For assistants that can run terminal commands (Claude Code, Codex, Cursor and others). Once the skill is installed, the assistant calls the UniWork Office ({cmd}) command line itself to create, convert, read and edit files; you never type a command.',
@@ -612,7 +597,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Runs inside UniWork Office; the assistant connects to a URL and you can watch it build the document step by step in the Word editor. UniWork Office must stay open; Word documents only for now.',
     intgMcpHttpAdvanced: 'Advanced: other endpoints and log',
-    intgMcpTryNote: 'The assistant calls UniWork Office through MCP; you never type a command.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Run this once in a terminal:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop or any other MCP-capable assistant',
@@ -655,7 +639,6 @@ export const strings = {
     setChange: 'Change',
     today: 'Today',
     yesterday: 'Yesterday',
-    daysAgo: '{n}d ago',
     language: 'Language',
     closeTab: 'Close tab',
     tabList: 'All tabs',
@@ -702,13 +685,10 @@ export const strings = {
     navWorkbench: 'ワークベンチ',
     cloudSortRecent: '新しい順',
     cloudSortOldest: '古い順',
-    navTrash: 'ゴミ箱',
-    navTrashTip: '削除したファイルはシステムのゴミ箱に移動され、そこから復元できます',
     // Section headings
     secQuickStart: 'クイックスタート',
     secRecent: '最近使用',
     secStarred: 'お気に入り',
-    secActivity: 'アクティビティ',
     colName: '名前',
     colLocation: '場所',
     colModified: '更新日時',
@@ -811,11 +791,7 @@ export const strings = {
     deleteConfirmMany: '次の {n} 個のファイルをゴミ箱に移動しますか？',
     deleteMoreCount: '… ほか、計 {n} 個',
     delete: '削除',
-    timelineEmpty: 'このプロジェクトにはまだ AI との会話履歴がありません。',
-    timelineYou: 'あなた',
-    timelineUserAria: 'ユーザー',
     untitled: '無題',
-    noContent: '（内容なし）',
     // Account
     account: 'アカウント',
     loginOpenShort: 'ログインページを手動で開く',
@@ -867,6 +843,9 @@ export const strings = {
     setAiShowSidebar: 'AI サイドバーを表示',
     setAiShowSidebarDesc:
       'オフにすると、エディターは AI サイドバーとサイドボタンを非表示にします。リボンやメニューの AI 操作ならパネルを開けますが、新規ドキュメントでは自動的に開きません。',
+    setAiShowAskTrigger: '選択時に「AI に修正依頼」チップを表示',
+    setAiShowAskTriggerDesc:
+      'オフにすると、テキスト選択に追従する「AI に修正依頼」ボタンが表示されなくなります。AI パネルは引き続き利用できます。',
     setAiOpenInNewDocs: '新しいドキュメントで AI パネルを開く',
     setAiOpenInNewDocsDesc:
       'オフにすると、新しく開いたドキュメントは AI パネルを折りたたんだ状態で始まります。必要なときはワンクリックで開けます。',
@@ -879,7 +858,6 @@ export const strings = {
     setMcpPort: 'ポート',
     setMcpRunning: '実行中',
     setMcpStopped: '停止中',
-    setMcpConn: '接続情報',
     setMcpUrlHttp: 'Streamable HTTP（推奨）',
     setMcpUrlSse: 'SSE（レガシークライアント）',
     setMcpCopy: 'コピー',
@@ -953,13 +931,11 @@ export const strings = {
     intgCopy: 'コピー',
     intgStep2Title: '試してみる',
     intgStep2Desc: 'アシスタントで新しいチャットを開き、普通の言葉で頼んでください。例：',
-    intgStep2DescBefore:
-      'インストール後、アシスタントで新しいチャットを開き、普通の言葉で頼んでください。例：',
     intgExample1: '~/Downloads/report.md を Word 文書にして',
     intgExample2: '第 3 四半期の業績について 6 枚のスライドを作って',
     intgExample3: 'budget.xlsx を PDF に変換して UniWork Office で開いて',
     intgStep2Note:
-      'UniWork Office ({cmd}) コマンドラインはアシスタントが自分で実行します。あなたが入力する必要はありません。',
+      'アシスタントがコマンドラインまたは MCP 経由で UniWork Office ({cmd}) を自分で呼び出します。あなたが入力する必要はありません。',
     intgCliPartTitle: 'CLI · コマンドライン + skill',
     intgCliPartDesc:
       'ターミナルコマンドを実行できるアシスタント（Claude Code、Codex、Cursor など）向け。skill をインストールすると、アシスタントが自分で UniWork Office ({cmd}) コマンドラインを呼び出してファイルを作成・変換・読み取り・編集します。コマンドを入力する必要はありません。',
@@ -973,8 +949,6 @@ export const strings = {
     intgMcpHttpDesc:
       'UniWork Office 内で動作し、アシスタントは URL で接続します。Word エディター上で文書が段階的に生成される様子を見られます。UniWork Office を開いたままにする必要があり、現時点では Word のみ対応です。',
     intgMcpHttpAdvanced: '詳細：その他のエンドポイントとログ',
-    intgMcpTryNote:
-      'アシスタントが MCP 経由で UniWork Office を呼び出します。コマンドを入力する必要はありません。',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'ターミナルで一度だけ実行します：',
     intgMcpOtherTitle: 'Cursor、Claude Desktop、その他 MCP 対応のアシスタント',
@@ -1020,7 +994,6 @@ export const strings = {
     // Dates
     today: '今日',
     yesterday: '昨日',
-    daysAgo: '{n}日前',
     // Language / tab strip
     language: '言語',
     closeTab: 'タブを閉じる',
@@ -1071,13 +1044,10 @@ export const strings = {
     navWorkbench: '워크벤치',
     cloudSortRecent: '최신순',
     cloudSortOldest: '오래된순',
-    navTrash: '휴지통',
-    navTrashTip: '삭제된 파일은 시스템 휴지통으로 이동되며 그곳에서 복원할 수 있습니다',
     // Section headings
     secQuickStart: '빠른 시작',
     secRecent: '최근 사용',
     secStarred: '즐겨찾기',
-    secActivity: '활동',
     colName: '이름',
     colLocation: '위치',
     colModified: '수정한 날짜',
@@ -1179,11 +1149,7 @@ export const strings = {
     deleteConfirmMany: '다음 {n}개 파일을 휴지통으로 이동하시겠습니까?',
     deleteMoreCount: '… 외 총 {n}개',
     delete: '삭제',
-    timelineEmpty: '이 프로젝트에는 아직 AI 대화 기록이 없습니다.',
-    timelineYou: '나',
-    timelineUserAria: '사용자',
     untitled: '제목 없음',
-    noContent: '(내용 없음)',
     // Account
     account: '계정',
     loginOpenShort: '로그인 페이지 직접 열기',
@@ -1233,6 +1199,9 @@ export const strings = {
     setAiShowSidebar: 'AI 사이드바 표시',
     setAiShowSidebarDesc:
       '끄면 편집기가 AI 사이드바와 측면 버튼을 숨깁니다. 리본이나 메뉴의 AI 작업으로는 패널을 열 수 있지만, 새 문서에서는 자동으로 열리지 않습니다.',
+    setAiShowAskTrigger: '선택 시 「AI 수정 요청」칩 표시',
+    setAiShowAskTriggerDesc:
+      '끄면 텍스트 선택을 따라가는 「AI 수정 요청」버튼이 더 이상 표시되지 않습니다. AI 패널은 계속 사용할 수 있습니다.',
     setAiOpenInNewDocs: '새 문서에서 AI 패널 열기',
     setAiOpenInNewDocsDesc:
       '끄면 새로 여는 문서는 AI 패널이 접힌 상태로 시작합니다. 필요할 때 한 번 클릭하면 열립니다.',
@@ -1245,7 +1214,6 @@ export const strings = {
     setMcpPort: '포트',
     setMcpRunning: '실행 중',
     setMcpStopped: '중지됨',
-    setMcpConn: '연결 정보',
     setMcpUrlHttp: 'Streamable HTTP(권장)',
     setMcpUrlSse: 'SSE(구버전 클라이언트)',
     setMcpCopy: '복사',
@@ -1316,12 +1284,11 @@ export const strings = {
     intgCopy: '복사',
     intgStep2Title: '사용해 보기',
     intgStep2Desc: '어시스턴트에서 새 대화를 열고 평소 말투로 요청하세요. 예:',
-    intgStep2DescBefore: '설치 후 어시스턴트에서 새 대화를 열고 평소 말투로 요청하세요. 예:',
     intgExample1: '~/Downloads/report.md를 Word 문서로 만들어 줘',
     intgExample2: '3분기 실적을 소개하는 6장짜리 슬라이드를 만들어 줘',
     intgExample3: 'budget.xlsx를 PDF로 변환해서 UniWork Office에서 열어 줘',
     intgStep2Note:
-      'UniWork Office ({cmd}) 명령줄은 어시스턴트가 직접 실행하므로 여러분이 입력할 필요가 없습니다.',
+      '어시스턴트가 명령줄 또는 MCP를 통해 UniWork Office ({cmd})를 직접 호출하므로 여러분이 입력할 필요가 없습니다.',
     intgCliPartTitle: 'CLI · 명령줄 + skill',
     intgCliPartDesc:
       '터미널 명령을 실행할 수 있는 어시스턴트(Claude Code, Codex, Cursor 등)용입니다. skill을 설치하면 어시스턴트가 스스로 UniWork Office ({cmd}) 명령줄을 호출해 파일을 만들고 변환하고 읽고 편집합니다. 명령을 직접 입력할 필요가 없습니다.',
@@ -1335,8 +1302,6 @@ export const strings = {
     intgMcpHttpDesc:
       'UniWork Office 안에서 실행되며 어시스턴트가 URL로 연결합니다. Word 편집기에서 문서가 단계별로 만들어지는 과정을 볼 수 있습니다. UniWork Office를 열어 두어야 하며 현재는 Word만 지원합니다.',
     intgMcpHttpAdvanced: '고급: 기타 주소와 로그',
-    intgMcpTryNote:
-      '어시스턴트가 MCP를 통해 UniWork Office를 호출합니다. 명령을 직접 입력할 필요가 없습니다.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: '터미널에서 한 번만 실행하세요:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop 또는 MCP를 지원하는 다른 어시스턴트',
@@ -1380,7 +1345,6 @@ export const strings = {
     // Dates
     today: '오늘',
     yesterday: '어제',
-    daysAgo: '{n}일 전',
     // Language / tab strip
     language: '언어',
     closeTab: '탭 닫기',
@@ -1430,14 +1394,10 @@ export const strings = {
     navWorkbench: 'Plan de travail',
     cloudSortRecent: 'Récents',
     cloudSortOldest: 'Plus anciens',
-    navTrash: 'Corbeille',
-    navTrashTip:
-      'Les fichiers supprimés sont placés dans la corbeille du système et peuvent y être restaurés',
     // Section headings
     secQuickStart: 'Démarrage rapide',
     secRecent: 'Récents',
     secStarred: 'Favoris',
-    secActivity: 'Activité',
     colName: 'Nom',
     colLocation: 'Emplacement',
     colModified: 'Modifié le',
@@ -1541,11 +1501,7 @@ export const strings = {
     deleteConfirmMany: 'Déplacer ces {n} fichiers vers la corbeille ?',
     deleteMoreCount: '… {n} au total',
     delete: 'Supprimer',
-    timelineEmpty: 'Aucune conversation IA dans ce projet pour le moment.',
-    timelineYou: 'Vous',
-    timelineUserAria: 'Utilisateur',
     untitled: 'Sans titre',
-    noContent: '(vide)',
     // Account
     account: 'Compte',
     loginOpenShort: 'Ouvrir la page de connexion',
@@ -1597,6 +1553,9 @@ export const strings = {
     setAiShowSidebar: 'Afficher le panneau IA',
     setAiShowSidebarDesc:
       'Désactivé, les éditeurs masquent le panneau IA et son bouton latéral ; une action IA dans le ruban ou un menu l’ouvre toujours, et les nouveaux documents ne l’ouvrent jamais.',
+    setAiShowAskTrigger: "Afficher la puce « Demander à l'IA » sur sélection",
+    setAiShowAskTriggerDesc:
+      "Désactivée, le bouton flottant « Demander à l'IA » qui suit la sélection n’apparaît plus. Le panneau IA reste disponible.",
     setAiOpenInNewDocs: 'Ouvrir le panneau IA dans les nouveaux documents',
     setAiOpenInNewDocsDesc:
       "Désactivé : les documents nouvellement ouverts démarrent avec le panneau IA replié ; un clic suffit pour l'afficher.",
@@ -1609,7 +1568,6 @@ export const strings = {
     setMcpPort: 'Port',
     setMcpRunning: 'En cours',
     setMcpStopped: 'À l’arrêt',
-    setMcpConn: 'Connexion',
     setMcpUrlHttp: 'Streamable HTTP (recommandé)',
     setMcpUrlSse: 'SSE (anciens clients)',
     setMcpCopy: 'Copier',
@@ -1685,13 +1643,11 @@ export const strings = {
     intgStep2Title: 'Essayez',
     intgStep2Desc:
       'Ouvrez une nouvelle discussion dans votre assistant et demandez simplement, par exemple :',
-    intgStep2DescBefore:
-      'Une fois installé, ouvrez une nouvelle discussion dans votre assistant et demandez simplement, par exemple :',
     intgExample1: 'Transforme ~/Downloads/report.md en document Word',
     intgExample2: 'Prépare une présentation de 6 diapositives sur nos résultats du T3',
     intgExample3: 'Convertis budget.xlsx en PDF et ouvre-le dans UniWork Office',
     intgStep2Note:
-      "L'assistant lance lui-même la ligne de commande UniWork Office ({cmd}) ; vous n'avez jamais à la saisir.",
+      "L'assistant appelle lui-même UniWork Office ({cmd}), par la ligne de commande ou MCP ; vous n'avez jamais à saisir de commande.",
     intgCliPartTitle: 'CLI · ligne de commande + skill',
     intgCliPartDesc:
       'Pour les assistants capables de lancer des commandes dans le terminal (Claude Code, Codex, Cursor, etc.). Une fois le skill installé, l’assistant appelle lui-même la ligne de commande UniWork Office ({cmd}) pour créer, convertir, lire et modifier les fichiers ; vous ne tapez jamais de commande.',
@@ -1705,8 +1661,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Tourne dans UniWork Office ; l’assistant se connecte à une URL et vous voyez le document se construire pas à pas dans l’éditeur Word. UniWork Office doit rester ouvert ; documents Word uniquement pour l’instant.',
     intgMcpHttpAdvanced: 'Avancé : autres adresses et journal',
-    intgMcpTryNote:
-      'L’assistant appelle UniWork Office via MCP ; vous ne tapez jamais de commande.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Exécutez ceci une fois dans un terminal :',
     intgMcpOtherTitle: 'Cursor, Claude Desktop ou tout autre assistant compatible MCP',
@@ -1752,7 +1706,6 @@ export const strings = {
     // Dates
     today: "Aujourd'hui",
     yesterday: 'Hier',
-    daysAgo: 'il y a {n} j',
     // Language / tab strip
     language: 'Langue',
     closeTab: "Fermer l'onglet",
@@ -1803,14 +1756,10 @@ export const strings = {
     navWorkbench: 'Arbeitsplatz',
     cloudSortRecent: 'Neueste',
     cloudSortOldest: 'Älteste',
-    navTrash: 'Papierkorb',
-    navTrashTip:
-      'Gelöschte Dateien werden in den System-Papierkorb verschoben und können dort wiederhergestellt werden',
     // Section headings
     secQuickStart: 'Schnellstart',
     secRecent: 'Zuletzt verwendet',
     secStarred: 'Favoriten',
-    secActivity: 'Aktivität',
     colName: 'Name',
     colLocation: 'Speicherort',
     colModified: 'Geändert',
@@ -1917,11 +1866,7 @@ export const strings = {
     deleteConfirmMany: 'Diese {n} Dateien in den Papierkorb verschieben?',
     deleteMoreCount: '… insgesamt {n}',
     delete: 'Löschen',
-    timelineEmpty: 'Noch keine KI-Unterhaltungen in diesem Projekt.',
-    timelineYou: 'Sie',
-    timelineUserAria: 'Benutzer',
     untitled: 'Unbenannt',
-    noContent: '(leer)',
     // Account
     account: 'Konto',
     loginOpenShort: 'Anmeldeseite manuell öffnen',
@@ -1973,6 +1918,9 @@ export const strings = {
     setAiShowSidebar: 'KI-Seitenleiste anzeigen',
     setAiShowSidebarDesc:
       'Wenn aus, blenden die Editoren die KI-Seitenleiste und ihre Seitenschaltfläche aus; eine KI-Aktion im Menüband oder im Menü öffnet das Panel weiterhin, und neue Dokumente öffnen es nie.',
+    setAiShowAskTrigger: '„KI fragen“-Chip bei Auswahl anzeigen',
+    setAiShowAskTriggerDesc:
+      'Ist die Option aus, erscheint der schwebende „KI fragen“-Knopf nicht mehr bei der Textauswahl. Das KI-Panel bleibt verfügbar.',
     setAiOpenInNewDocs: 'KI-Panel in neuen Dokumenten öffnen',
     setAiOpenInNewDocsDesc:
       'Wenn aus, starten neu geöffnete Dokumente mit eingeklapptem KI-Panel; ein Klick genügt, um es zu öffnen.',
@@ -1985,7 +1933,6 @@ export const strings = {
     setMcpPort: 'Port',
     setMcpRunning: 'Läuft',
     setMcpStopped: 'Gestoppt',
-    setMcpConn: 'Verbindung',
     setMcpUrlHttp: 'Streamable HTTP (empfohlen)',
     setMcpUrlSse: 'SSE (ältere Clients)',
     setMcpCopy: 'Kopieren',
@@ -2059,13 +2006,11 @@ export const strings = {
     intgStep2Title: 'Ausprobieren',
     intgStep2Desc:
       'Öffnen Sie einen neuen Chat in Ihrem Assistenten und fragen Sie in normalen Worten, zum Beispiel:',
-    intgStep2DescBefore:
-      'Öffnen Sie nach der Installation einen neuen Chat in Ihrem Assistenten und fragen Sie in normalen Worten, zum Beispiel:',
     intgExample1: 'Mach aus ~/Downloads/report.md ein Word-Dokument',
     intgExample2: 'Erstelle eine Präsentation mit 6 Folien zu unseren Q3-Ergebnissen',
     intgExample3: 'Wandle budget.xlsx in PDF um und öffne es in UniWork Office',
     intgStep2Note:
-      'Der Assistent ruft die UniWork Office-Befehlszeile ({cmd}) selbst auf; Sie müssen sie nie eintippen.',
+      'Der Assistent ruft UniWork Office ({cmd}) selbst auf – über die Befehlszeile oder MCP; Sie müssen nie einen Befehl eintippen.',
     intgCliPartTitle: 'CLI · Kommandozeile + Skill',
     intgCliPartDesc:
       'Für Assistenten, die Terminalbefehle ausführen können (Claude Code, Codex, Cursor u. a.). Nach der Installation des Skills ruft der Assistent die UniWork Office-Kommandozeile ({cmd}) selbst auf, um Dateien zu erstellen, zu konvertieren, zu lesen und zu bearbeiten; Sie tippen nie einen Befehl.',
@@ -2079,7 +2024,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Läuft in UniWork Office; der Assistent verbindet sich über eine URL, und Sie sehen im Word-Editor zu, wie das Dokument Schritt für Schritt entsteht. UniWork Office muss geöffnet bleiben; derzeit nur Word-Dokumente.',
     intgMcpHttpAdvanced: 'Erweitert: weitere Adressen und Protokoll',
-    intgMcpTryNote: 'Der Assistent ruft UniWork Office über MCP auf; Sie tippen nie einen Befehl.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Einmal im Terminal ausführen:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop oder ein anderer MCP-fähiger Assistent',
@@ -2125,7 +2069,6 @@ export const strings = {
     // Dates
     today: 'Heute',
     yesterday: 'Gestern',
-    daysAgo: 'vor {n} Tagen',
     // Language / tab strip
     language: 'Sprache',
     closeTab: 'Tab schließen',
@@ -2176,14 +2119,10 @@ export const strings = {
     navWorkbench: 'Mesa de trabajo',
     cloudSortRecent: 'Recientes',
     cloudSortOldest: 'Más antiguos',
-    navTrash: 'Papelera',
-    navTrashTip:
-      'Los archivos eliminados van a la papelera del sistema y pueden restaurarse desde allí',
     // Section headings
     secQuickStart: 'Inicio rápido',
     secRecent: 'Recientes',
     secStarred: 'Destacados',
-    secActivity: 'Actividad',
     colName: 'Nombre',
     colLocation: 'Ubicación',
     colModified: 'Modificado',
@@ -2288,11 +2227,7 @@ export const strings = {
     deleteConfirmMany: '¿Mover estos {n} archivos a la papelera?',
     deleteMoreCount: '… {n} en total',
     delete: 'Eliminar',
-    timelineEmpty: 'Aún no hay conversaciones de IA en este proyecto.',
-    timelineYou: 'Tú',
-    timelineUserAria: 'Usuario',
     untitled: 'Sin título',
-    noContent: '(vacío)',
     // Account
     account: 'Cuenta',
     loginOpenShort: 'Abrir página de inicio de sesión',
@@ -2345,6 +2280,9 @@ export const strings = {
     setAiShowSidebar: 'Mostrar el panel de IA',
     setAiShowSidebarDesc:
       'Desactivado, los editores ocultan el panel de IA y su botón lateral; una acción de IA en la cinta o en un menú sigue abriendo el panel, y los documentos nuevos no lo abren.',
+    setAiShowAskTrigger: 'Mostrar la ficha «Pedir a la IA» al seleccionar',
+    setAiShowAskTriggerDesc:
+      'Al desactivarla, el botón flotante «Pedir a la IA» que sigue la selección ya no aparece. El panel de IA sigue disponible.',
     setAiOpenInNewDocs: 'Abrir el panel de IA en documentos nuevos',
     setAiOpenInNewDocsDesc:
       'Si está desactivado, los documentos recién abiertos empiezan con el panel de IA plegado; se abre con un clic cuando lo necesites.',
@@ -2357,7 +2295,6 @@ export const strings = {
     setMcpPort: 'Puerto',
     setMcpRunning: 'En ejecución',
     setMcpStopped: 'Detenido',
-    setMcpConn: 'Conexión',
     setMcpUrlHttp: 'Streamable HTTP (recomendado)',
     setMcpUrlSse: 'SSE (clientes antiguos)',
     setMcpCopy: 'Copiar',
@@ -2430,13 +2367,11 @@ export const strings = {
     intgCopy: 'Copiar',
     intgStep2Title: 'Pruébalo',
     intgStep2Desc: 'Abre un chat nuevo en tu asistente y pídelo con tus palabras, por ejemplo:',
-    intgStep2DescBefore:
-      'Una vez instalado, abre un chat nuevo en tu asistente y pídelo con tus palabras, por ejemplo:',
     intgExample1: 'Convierte ~/Downloads/report.md en un documento de Word',
     intgExample2: 'Haz una presentación de 6 diapositivas sobre nuestros resultados del T3',
     intgExample3: 'Convierte budget.xlsx a PDF y ábrelo en UniWork Office',
     intgStep2Note:
-      'El asistente ejecuta la línea de comandos UniWork Office ({cmd}) por sí mismo; nunca tienes que escribirla.',
+      'El asistente llama a UniWork Office ({cmd}) por sí mismo, mediante la línea de comandos o MCP; nunca tienes que escribir un comando.',
     intgCliPartTitle: 'CLI · línea de comandos + skill',
     intgCliPartDesc:
       'Para asistentes que pueden ejecutar comandos de terminal (Claude Code, Codex, Cursor y otros). Con el skill instalado, el asistente llama por sí mismo a la línea de comandos UniWork Office ({cmd}) para crear, convertir, leer y editar archivos; nunca escribes un comando.',
@@ -2450,8 +2385,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Se ejecuta dentro de UniWork Office; el asistente se conecta a una URL y puedes ver cómo construye el documento paso a paso en el editor de Word. UniWork Office debe permanecer abierto; por ahora solo documentos Word.',
     intgMcpHttpAdvanced: 'Avanzado: otras direcciones y registro',
-    intgMcpTryNote:
-      'El asistente llama a UniWork Office a través de MCP; nunca escribes un comando.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Ejecuta esto una vez en una terminal:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop o cualquier otro asistente compatible con MCP',
@@ -2497,7 +2430,6 @@ export const strings = {
     // Dates
     today: 'Hoy',
     yesterday: 'Ayer',
-    daysAgo: 'hace {n} días',
     // Language / tab strip
     language: 'Idioma',
     closeTab: 'Cerrar pestaña',
@@ -2548,13 +2480,10 @@ export const strings = {
     navWorkbench: 'โต๊ะทำงาน',
     cloudSortRecent: 'ล่าสุด',
     cloudSortOldest: 'เก่าสุด',
-    navTrash: 'ถังขยะ',
-    navTrashTip: 'ไฟล์ที่ถูกลบจะถูกย้ายไปยังถังขยะของระบบ และสามารถกู้คืนได้จากที่นั่น',
     // Section headings
     secQuickStart: 'เริ่มต้นอย่างรวดเร็ว',
     secRecent: 'ใช้งานล่าสุด',
     secStarred: 'รายการโปรด',
-    secActivity: 'กิจกรรม',
     colName: 'ชื่อ',
     colLocation: 'ตำแหน่งที่ตั้ง',
     colModified: 'แก้ไขเมื่อ',
@@ -2656,11 +2585,7 @@ export const strings = {
     deleteConfirmMany: 'ย้ายไฟล์ {n} ไฟล์นี้ไปยังถังขยะหรือไม่',
     deleteMoreCount: '… รวมทั้งหมด {n} ไฟล์',
     delete: 'ลบ',
-    timelineEmpty: 'โปรเจ็กต์นี้ยังไม่มีประวัติการสนทนา AI',
-    timelineYou: 'คุณ',
-    timelineUserAria: 'ผู้ใช้',
     untitled: 'ไม่มีชื่อ',
-    noContent: '(ไม่มีเนื้อหา)',
     // Account
     account: 'บัญชี',
     loginOpenShort: 'เปิดหน้าเข้าสู่ระบบด้วยตนเอง',
@@ -2710,6 +2635,9 @@ export const strings = {
     setAiShowSidebar: 'แสดงแถบข้าง AI',
     setAiShowSidebarDesc:
       'เมื่อปิด ตัวแก้ไขจะซ่อนแถบข้าง AI และปุ่มด้านข้าง; คำสั่ง AI ในริบบิ้นหรือเมนูยังเปิดแผง AI ได้ และเอกสารใหม่จะไม่เปิดให้',
+    setAiShowAskTrigger: 'แสดงชิป «ถาม AI» เมื่อเลือกข้อความ',
+    setAiShowAskTriggerDesc:
+      'เมื่อปิด ปุ่มลอย «ถาม AI» ที่ตามการเลือกข้อความจะไม่แสดงอีกต่อไป แผง AI ยังใช้งานได้',
     setAiOpenInNewDocs: 'เปิดแผง AI ในเอกสารใหม่',
     setAiOpenInNewDocsDesc:
       'เมื่อปิด เอกสารที่เปิดใหม่จะเริ่มโดยพับแผง AI ไว้ คลิกครั้งเดียวเพื่อเปิดเมื่อต้องการ',
@@ -2722,7 +2650,6 @@ export const strings = {
     setMcpPort: 'พอร์ต',
     setMcpRunning: 'กำลังทำงาน',
     setMcpStopped: 'หยุดทำงานอยู่',
-    setMcpConn: 'การเชื่อมต่อ',
     setMcpUrlHttp: 'Streamable HTTP (แนะนำ)',
     setMcpUrlSse: 'SSE (ไคลเอ็นต์เดิม)',
     setMcpCopy: 'คัดลอก',
@@ -2791,12 +2718,11 @@ export const strings = {
     intgCopy: 'คัดลอก',
     intgStep2Title: 'ลองใช้ดู',
     intgStep2Desc: 'เปิดแชตใหม่ในผู้ช่วยแล้วสั่งด้วยภาษาธรรมดา เช่น:',
-    intgStep2DescBefore: 'เมื่อติดตั้งแล้ว เปิดแชตใหม่ในผู้ช่วยแล้วสั่งด้วยภาษาธรรมดา เช่น:',
     intgExample1: 'แปลง ~/Downloads/report.md เป็นเอกสาร Word',
     intgExample2: 'ทำสไลด์ 6 หน้าเกี่ยวกับผลประกอบการไตรมาส 3 ของเรา',
     intgExample3: 'แปลง budget.xlsx เป็น PDF แล้วเปิดใน UniWork Office',
     intgStep2Note:
-      'ผู้ช่วยจะเรียกใช้บรรทัดคำสั่ง UniWork Office ({cmd}) เอง คุณไม่ต้องพิมพ์คำสั่งใด ๆ',
+      'ผู้ช่วยจะเรียก UniWork Office ({cmd}) เองผ่านบรรทัดคำสั่งหรือ MCP คุณไม่ต้องพิมพ์คำสั่งใด ๆ',
     intgCliPartTitle: 'CLI · บรรทัดคำสั่ง + skill',
     intgCliPartDesc:
       'สำหรับผู้ช่วยที่รันคำสั่งเทอร์มินัลได้ (Claude Code, Codex, Cursor และอื่น ๆ) เมื่อติดตั้ง skill แล้ว ผู้ช่วยจะเรียกบรรทัดคำสั่ง UniWork Office ({cmd}) เองเพื่อสร้าง แปลง อ่าน และแก้ไขไฟล์ คุณไม่ต้องพิมพ์คำสั่งใด ๆ',
@@ -2810,7 +2736,6 @@ export const strings = {
     intgMcpHttpDesc:
       'ทำงานอยู่ใน UniWork Office ผู้ช่วยเชื่อมต่อผ่าน URL และคุณจะเห็นเอกสารค่อย ๆ ถูกสร้างขึ้นในตัวแก้ไข Word ต้องเปิด UniWork Office ไว้ตลอด ปัจจุบันรองรับเฉพาะ Word',
     intgMcpHttpAdvanced: 'ขั้นสูง: ที่อยู่อื่นและบันทึก',
-    intgMcpTryNote: 'ผู้ช่วยจะเรียก UniWork Office ผ่าน MCP คุณไม่ต้องพิมพ์คำสั่งใด ๆ',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'รันคำสั่งนี้ครั้งเดียวในเทอร์มินัล:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop หรือผู้ช่วยอื่นที่รองรับ MCP',
@@ -2854,7 +2779,6 @@ export const strings = {
     // Dates
     today: 'วันนี้',
     yesterday: 'เมื่อวาน',
-    daysAgo: '{n} วันที่แล้ว',
     // Language / tab strip
     language: 'ภาษา',
     closeTab: 'ปิดแท็บ',
@@ -2903,14 +2827,10 @@ export const strings = {
     navWorkbench: 'Meja kerja',
     cloudSortRecent: 'Terbaru',
     cloudSortOldest: 'Terlama',
-    navTrash: 'Sampah',
-    navTrashTip:
-      'File yang dihapus akan dipindahkan ke tempat sampah sistem dan dapat dipulihkan dari sana',
     // Section headings
     secQuickStart: 'Mulai cepat',
     secRecent: 'Terbaru',
     secStarred: 'Berbintang',
-    secActivity: 'Aktivitas',
     colName: 'Nama',
     colLocation: 'Lokasi',
     colModified: 'Diubah',
@@ -3014,11 +2934,7 @@ export const strings = {
     deleteConfirmMany: 'Pindahkan {n} file ini ke tempat sampah?',
     deleteMoreCount: '… total {n} file',
     delete: 'Hapus',
-    timelineEmpty: 'Belum ada percakapan AI di proyek ini.',
-    timelineYou: 'Anda',
-    timelineUserAria: 'Pengguna',
     untitled: 'Tanpa judul',
-    noContent: '(kosong)',
     // Account
     account: 'Akun',
     loginOpenShort: 'Buka halaman login secara manual',
@@ -3070,6 +2986,9 @@ export const strings = {
     setAiShowSidebar: 'Tampilkan bilah sisi AI',
     setAiShowSidebarDesc:
       'Saat nonaktif, editor menyembunyikan bilah sisi AI dan tombol sisinya; tindakan AI di pita atau menu tetap membuka panel, dan dokumen baru tidak membukanya.',
+    setAiShowAskTrigger: 'Tampilkan chip "Tanya AI" saat memilih',
+    setAiShowAskTriggerDesc:
+      'Jika dimatikan, tombol mengambang "Tanya AI" yang mengikuti pilihan tidak lagi muncul. Panel AI tetap tersedia.',
     setAiOpenInNewDocs: 'Buka panel AI di dokumen baru',
     setAiOpenInNewDocsDesc:
       'Jika nonaktif, dokumen yang baru dibuka dimulai dengan panel AI terlipat; cukup satu klik saat dibutuhkan.',
@@ -3082,7 +3001,6 @@ export const strings = {
     setMcpPort: 'Port',
     setMcpRunning: 'Berjalan',
     setMcpStopped: 'Tidak berjalan',
-    setMcpConn: 'Koneksi',
     setMcpUrlHttp: 'Streamable HTTP (disarankan)',
     setMcpUrlSse: 'SSE (klien lama)',
     setMcpCopy: 'Salin',
@@ -3153,13 +3071,11 @@ export const strings = {
     intgCopy: 'Salin',
     intgStep2Title: 'Coba sekarang',
     intgStep2Desc: 'Buka obrolan baru di asisten Anda dan minta dengan bahasa biasa, misalnya:',
-    intgStep2DescBefore:
-      'Setelah terpasang, buka obrolan baru di asisten Anda dan minta dengan bahasa biasa, misalnya:',
     intgExample1: 'Ubah ~/Downloads/report.md menjadi dokumen Word',
     intgExample2: 'Buat presentasi 6 slide tentang hasil Q3 kami',
     intgExample3: 'Konversi budget.xlsx ke PDF dan buka di UniWork Office',
     intgStep2Note:
-      'Asisten menjalankan baris perintah UniWork Office ({cmd}) sendiri; Anda tidak perlu mengetiknya.',
+      'Asisten memanggil UniWork Office ({cmd}) sendiri, melalui baris perintah atau MCP; Anda tidak perlu mengetik perintah apa pun.',
     intgCliPartTitle: 'CLI · baris perintah + skill',
     intgCliPartDesc:
       'Untuk asisten yang bisa menjalankan perintah terminal (Claude Code, Codex, Cursor, dan lainnya). Setelah skill terpasang, asisten memanggil baris perintah UniWork Office ({cmd}) sendiri untuk membuat, mengonversi, membaca, dan mengedit file; Anda tidak pernah mengetik perintah.',
@@ -3173,8 +3089,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Berjalan di dalam UniWork Office; asisten terhubung lewat URL dan Anda bisa melihat dokumen dibangun langkah demi langkah di editor Word. UniWork Office harus tetap terbuka; untuk saat ini hanya dokumen Word.',
     intgMcpHttpAdvanced: 'Lanjutan: alamat lain dan log',
-    intgMcpTryNote:
-      'Asisten memanggil UniWork Office melalui MCP; Anda tidak pernah mengetik perintah.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Jalankan ini sekali di terminal:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop, atau asisten lain yang mendukung MCP',
@@ -3219,7 +3133,6 @@ export const strings = {
     // Dates
     today: 'Hari ini',
     yesterday: 'Kemarin',
-    daysAgo: '{n} hari lalu',
     // Language / tab strip
     language: 'Bahasa',
     closeTab: 'Tutup tab',
@@ -3269,13 +3182,10 @@ export const strings = {
     navWorkbench: 'Рабочее место',
     cloudSortRecent: 'Сначала новые',
     cloudSortOldest: 'Сначала старые',
-    navTrash: 'Корзина',
-    navTrashTip: 'Удалённые файлы перемещаются в системную корзину, откуда их можно восстановить',
     // Section headings
     secQuickStart: 'Быстрый старт',
     secRecent: 'Недавние',
     secStarred: 'Избранное',
-    secActivity: 'Активность',
     colName: 'Имя',
     colLocation: 'Расположение',
     colModified: 'Изменён',
@@ -3378,11 +3288,7 @@ export const strings = {
     deleteConfirmMany: 'Переместить эти файлы ({n}) в корзину?',
     deleteMoreCount: '… всего {n}',
     delete: 'Удалить',
-    timelineEmpty: 'В этом проекте пока нет диалогов с ИИ.',
-    timelineYou: 'Вы',
-    timelineUserAria: 'Пользователь',
     untitled: 'Без названия',
-    noContent: '(пусто)',
     // Account
     account: 'Учётная запись',
     loginOpenShort: 'Открыть страницу входа вручную',
@@ -3433,6 +3339,9 @@ export const strings = {
     setAiShowSidebar: 'Показывать панель ИИ',
     setAiShowSidebarDesc:
       'Когда выключено, редакторы скрывают панель ИИ и боковую кнопку; команда ИИ на ленте или в меню по-прежнему открывает панель, а новые документы не открывают её.',
+    setAiShowAskTrigger: 'Показывать чип «Спросить ИИ» при выделении',
+    setAiShowAskTriggerDesc:
+      'При отключении плавающая кнопка «Спросить ИИ», следующая за выделением, больше не появляется. Панель ИИ остаётся доступной.',
     setAiOpenInNewDocs: 'Открывать панель ИИ в новых документах',
     setAiOpenInNewDocsDesc:
       'Если выключено, новые документы открываются со свёрнутой панелью ИИ; она доступна в один клик.',
@@ -3445,7 +3354,6 @@ export const strings = {
     setMcpPort: 'Порт',
     setMcpRunning: 'Работает',
     setMcpStopped: 'Остановлен',
-    setMcpConn: 'Подключение',
     setMcpUrlHttp: 'Streamable HTTP (рекомендуется)',
     setMcpUrlSse: 'SSE (устаревшие клиенты)',
     setMcpCopy: 'Копировать',
@@ -3516,13 +3424,11 @@ export const strings = {
     intgCopy: 'Копировать',
     intgStep2Title: 'Попробуйте',
     intgStep2Desc: 'Откройте новый чат в ассистенте и попросите обычными словами, например:',
-    intgStep2DescBefore:
-      'После установки откройте новый чат в ассистенте и попросите обычными словами, например:',
     intgExample1: 'Преврати ~/Downloads/report.md в документ Word',
     intgExample2: 'Сделай презентацию из 6 слайдов о наших результатах за 3-й квартал',
     intgExample3: 'Конвертируй budget.xlsx в PDF и открой в UniWork Office',
     intgStep2Note:
-      'Ассистент сам запускает командную строку UniWork Office ({cmd}); вводить её вам не придётся.',
+      'Ассистент сам вызывает UniWork Office ({cmd}) — через командную строку или MCP; вам не нужно вводить команды.',
     intgCliPartTitle: 'CLI · командная строка + skill',
     intgCliPartDesc:
       'Для ассистентов, умеющих выполнять команды терминала (Claude Code, Codex, Cursor и другие). После установки skill ассистент сам вызывает командную строку UniWork Office ({cmd}), чтобы создавать, конвертировать, читать и редактировать файлы; вам не нужно вводить команды.',
@@ -3536,8 +3442,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Работает внутри UniWork Office; ассистент подключается по URL, и вы видите, как документ шаг за шагом собирается в редакторе Word. UniWork Office должен оставаться открытым; пока только документы Word.',
     intgMcpHttpAdvanced: 'Дополнительно: другие адреса и журнал',
-    intgMcpTryNote:
-      'Ассистент обращается к UniWork Office через MCP; вам не нужно вводить команды.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Выполните один раз в терминале:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop или другой ассистент с поддержкой MCP',
@@ -3583,7 +3487,6 @@ export const strings = {
     // Dates
     today: 'Сегодня',
     yesterday: 'Вчера',
-    daysAgo: '{n} дн. назад',
     // Language / tab strip
     language: 'Язык',
     closeTab: 'Закрыть вкладку',
@@ -3634,13 +3537,10 @@ export const strings = {
     navWorkbench: 'مكتب العمل',
     cloudSortRecent: 'الأحدث',
     cloudSortOldest: 'الأقدم',
-    navTrash: 'سلة المهملات',
-    navTrashTip: 'تُنقل الملفات المحذوفة إلى سلة مهملات النظام ويمكن استعادتها من هناك',
     // Section headings
     secQuickStart: 'بدء سريع',
     secRecent: 'المستخدمة مؤخرًا',
     secStarred: 'المفضلة',
-    secActivity: 'النشاط',
     colName: 'الاسم',
     colLocation: 'الموقع',
     colModified: 'تاريخ التعديل',
@@ -3742,11 +3642,7 @@ export const strings = {
     deleteConfirmMany: 'هل تريد نقل هذه الملفات ({n}) إلى سلة المهملات؟',
     deleteMoreCount: '… الإجمالي {n}',
     delete: 'حذف',
-    timelineEmpty: 'لا توجد محادثات ذكاء اصطناعي في هذا المشروع بعد.',
-    timelineYou: 'أنت',
-    timelineUserAria: 'المستخدم',
     untitled: 'بدون عنوان',
-    noContent: '(فارغ)',
     // Account
     account: 'الحساب',
     loginOpenShort: 'فتح صفحة تسجيل الدخول يدويًا',
@@ -3798,6 +3694,9 @@ export const strings = {
     setAiShowSidebar: 'إظهار الشريط الجانبي للذكاء الاصطناعي',
     setAiShowSidebarDesc:
       'عند الإيقاف، تخفي المحررات الشريط الجانبي للذكاء الاصطناعي وزره الجانبي؛ ويظل إجراء الذكاء الاصطناعي في الشريط أو في القائمة يفتح اللوحة، ولا تفتح المستندات الجديدة اللوحة.',
+    setAiShowAskTrigger: 'إظهار شريحة «اسأل الذكاء الاصطناعي» عند التحديد',
+    setAiShowAskTriggerDesc:
+      'عند الإيقاف، لا يظهر الزر العائم «اسأل الذكاء الاصطناعي» الذي يتبع التحديد. تبقى لوحة الذكاء الاصطناعي متاحة.',
     setAiOpenInNewDocs: 'فتح لوحة الذكاء الاصطناعي في المستندات الجديدة',
     setAiOpenInNewDocsDesc:
       'عند الإيقاف، تبدأ المستندات المفتوحة حديثًا بلوحة الذكاء الاصطناعي مطوية؛ تكفي نقرة واحدة لفتحها عند الحاجة.',
@@ -3810,7 +3709,6 @@ export const strings = {
     setMcpPort: 'المنفذ',
     setMcpRunning: 'قيد التشغيل',
     setMcpStopped: 'متوقف',
-    setMcpConn: 'معلومات الاتصال',
     setMcpUrlHttp: 'Streamable HTTP (موصى به)',
     setMcpUrlSse: 'SSE (العملاء القدامى)',
     setMcpCopy: 'نسخ',
@@ -3880,12 +3778,11 @@ export const strings = {
     intgCopy: 'نسخ',
     intgStep2Title: 'جرّبها',
     intgStep2Desc: 'افتح محادثة جديدة في مساعدك واطلب بكلمات عادية، مثلاً:',
-    intgStep2DescBefore: 'بعد التثبيت، افتح محادثة جديدة في مساعدك واطلب بكلمات عادية، مثلاً:',
     intgExample1: 'حوّل ~/Downloads/report.md إلى مستند Word',
     intgExample2: 'أنشئ عرضاً من 6 شرائح عن نتائج الربع الثالث',
     intgExample3: 'حوّل budget.xlsx إلى PDF وافتحه في UniWork Office',
     intgStep2Note:
-      'المساعد يشغّل سطر أوامر UniWork Office ({cmd}) بنفسه؛ لن تحتاج إلى كتابته أبداً.',
+      'المساعد يستدعي UniWork Office ({cmd}) بنفسه، عبر سطر الأوامر أو MCP؛ لن تحتاج إلى كتابة أي أمر.',
     intgCliPartTitle: 'CLI · سطر الأوامر + skill',
     intgCliPartDesc:
       'للمساعدين الذين يستطيعون تنفيذ أوامر الطرفية (Claude Code وCodex وCursor وغيرها). بعد تثبيت skill، يستدعي المساعد سطر أوامر UniWork Office ({cmd}) بنفسه لإنشاء الملفات وتحويلها وقراءتها وتحريرها؛ لن تكتب أي أمر.',
@@ -3899,7 +3796,6 @@ export const strings = {
     intgMcpHttpDesc:
       'يعمل داخل UniWork Office؛ يتصل المساعد عبر عنوان URL ويمكنك مشاهدة المستند يُبنى خطوة بخطوة في محرر Word. يجب أن يبقى UniWork Office مفتوحًا؛ مستندات Word فقط حاليًا.',
     intgMcpHttpAdvanced: 'متقدم: عناوين أخرى والسجل',
-    intgMcpTryNote: 'يستدعي المساعد UniWork Office عبر MCP؛ لن تكتب أي أمر.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'شغّل هذا مرة واحدة في الطرفية:',
     intgMcpOtherTitle: 'Cursor أو Claude Desktop أو أي مساعد آخر يدعم MCP',
@@ -3943,7 +3839,6 @@ export const strings = {
     // Dates
     today: 'اليوم',
     yesterday: 'أمس',
-    daysAgo: 'قبل {n} أيام',
     // Language / tab strip
     language: 'اللغة',
     closeTab: 'إغلاق علامة التبويب',
@@ -3992,13 +3887,9 @@ export const strings = {
     navWorkbench: 'Bancada de trabalho',
     cloudSortRecent: 'Recentes',
     cloudSortOldest: 'Mais antigos',
-    navTrash: 'Lixeira',
-    navTrashTip:
-      'Os arquivos excluídos vão para a lixeira do sistema e podem ser restaurados de lá',
     secQuickStart: 'Início rápido',
     secRecent: 'Recentes',
     secStarred: 'Favoritos',
-    secActivity: 'Atividade',
     colName: 'Nome',
     colLocation: 'Local',
     colModified: 'Modificado',
@@ -4098,11 +3989,7 @@ export const strings = {
     deleteConfirmMany: 'Mover estes {n} arquivos para a lixeira?',
     deleteMoreCount: '… {n} no total',
     delete: 'Excluir',
-    timelineEmpty: 'Ainda não há conversas com a IA neste projeto.',
-    timelineYou: 'Você',
-    timelineUserAria: 'Usuário',
     untitled: 'Sem título',
-    noContent: '(vazio)',
     account: 'Conta',
     loginOpenShort: 'Abrir página de login manualmente',
     appVersion: 'Versão {v}',
@@ -4154,6 +4041,9 @@ export const strings = {
     setAiShowSidebar: 'Mostrar a barra lateral de IA',
     setAiShowSidebarDesc:
       'Desligada, os editores ocultam a barra lateral de IA e o botão lateral; uma ação de IA na faixa ou em um menu ainda abre o painel, e novos documentos não o abrem.',
+    setAiShowAskTrigger: 'Mostrar o chip «Perguntar à IA» na seleção',
+    setAiShowAskTriggerDesc:
+      'Quando desativado, o botão flutuante «Perguntar à IA» que segue a seleção não aparece mais. O painel de IA continua disponível.',
     setAiOpenInNewDocs: 'Abrir o painel de IA em novos documentos',
     setAiOpenInNewDocsDesc:
       'Quando desativado, os documentos recém-abertos começam com o painel de IA recolhido; basta um clique quando precisar.',
@@ -4166,7 +4056,6 @@ export const strings = {
     setMcpPort: 'Porta',
     setMcpRunning: 'Em execução',
     setMcpStopped: 'Parado',
-    setMcpConn: 'Conexão',
     setMcpUrlHttp: 'Streamable HTTP (recomendado)',
     setMcpUrlSse: 'SSE (clientes antigos)',
     setMcpCopy: 'Copiar',
@@ -4239,13 +4128,11 @@ export const strings = {
     intgCopy: 'Copiar',
     intgStep2Title: 'Experimente',
     intgStep2Desc: 'Abra um chat novo no seu assistente e peça com suas palavras, por exemplo:',
-    intgStep2DescBefore:
-      'Depois de instalar, abra um chat novo no seu assistente e peça com suas palavras, por exemplo:',
     intgExample1: 'Transforme ~/Downloads/report.md em um documento Word',
     intgExample2: 'Monte uma apresentação de 6 slides sobre nossos resultados do 3º trimestre',
     intgExample3: 'Converta budget.xlsx para PDF e abra no UniWork Office',
     intgStep2Note:
-      'O assistente executa a linha de comando UniWork Office ({cmd}) sozinho; você nunca precisa digitá-la.',
+      'O assistente chama o UniWork Office ({cmd}) sozinho, pela linha de comando ou MCP; você nunca precisa digitar um comando.',
     intgCliPartTitle: 'CLI · linha de comando + skill',
     intgCliPartDesc:
       'Para assistentes que executam comandos de terminal (Claude Code, Codex, Cursor e outros). Com o skill instalado, o assistente chama a linha de comando UniWork Office ({cmd}) sozinho para criar, converter, ler e editar arquivos; você nunca digita um comando.',
@@ -4259,7 +4146,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Roda dentro do UniWork Office; o assistente conecta por URL e você acompanha o documento sendo montado passo a passo no editor Word. O UniWork Office precisa ficar aberto; por enquanto só documentos Word.',
     intgMcpHttpAdvanced: 'Avançado: outros endereços e log',
-    intgMcpTryNote: 'O assistente chama o UniWork Office via MCP; você nunca digita um comando.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Execute isto uma vez no terminal:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop ou qualquer outro assistente compatível com MCP',
@@ -4304,7 +4190,6 @@ export const strings = {
     setChange: 'Alterar',
     today: 'Hoje',
     yesterday: 'Ontem',
-    daysAgo: 'há {n} dias',
     language: 'Idioma',
     closeTab: 'Fechar guia',
     tabList: 'Todas as guias',
@@ -4353,13 +4238,9 @@ export const strings = {
     navWorkbench: 'Banco di lavoro',
     cloudSortRecent: 'Recenti',
     cloudSortOldest: 'Meno recenti',
-    navTrash: 'Cestino',
-    navTrashTip:
-      'I file eliminati vengono spostati nel cestino di sistema e possono essere ripristinati da lì',
     secQuickStart: 'Avvio rapido',
     secRecent: 'Recenti',
     secStarred: 'Preferiti',
-    secActivity: 'Attività',
     colName: 'Nome',
     colLocation: 'Posizione',
     colModified: 'Modificato',
@@ -4459,11 +4340,7 @@ export const strings = {
     deleteConfirmMany: 'Spostare questi {n} file nel cestino?',
     deleteMoreCount: '… {n} in totale',
     delete: 'Elimina',
-    timelineEmpty: 'Non ci sono ancora conversazioni IA in questo progetto.',
-    timelineYou: 'Tu',
-    timelineUserAria: 'Utente',
     untitled: 'Senza titolo',
-    noContent: '(vuoto)',
     account: 'Account',
     loginOpenShort: 'Apri la pagina di accesso',
     appVersion: 'Versione {v}',
@@ -4513,6 +4390,9 @@ export const strings = {
     setAiShowSidebar: 'Mostra il pannello IA',
     setAiShowSidebarDesc:
       'Quando è spento, gli editor nascondono il pannello IA e il pulsante laterale; un’azione IA nella scheda o in un menu apre comunque il pannello, e i nuovi documenti non lo aprono.',
+    setAiShowAskTrigger: "Mostra la scheda «Chiedi all'IA» sulla selezione",
+    setAiShowAskTriggerDesc:
+      "Disattivata, il pulsante fluttuante «Chiedi all'IA» che segue la selezione non appare più. Il pannello IA resta disponibile.",
     setAiOpenInNewDocs: 'Apri il pannello IA nei nuovi documenti',
     setAiOpenInNewDocsDesc:
       'Se disattivato, i documenti appena aperti iniziano con il pannello IA ridotto; basta un clic quando serve.',
@@ -4525,7 +4405,6 @@ export const strings = {
     setMcpPort: 'Porta',
     setMcpRunning: 'In esecuzione',
     setMcpStopped: 'Non in esecuzione',
-    setMcpConn: 'Connessione',
     setMcpUrlHttp: 'Streamable HTTP (consigliato)',
     setMcpUrlSse: 'SSE (client legacy)',
     setMcpCopy: 'Copia',
@@ -4600,13 +4479,11 @@ export const strings = {
     intgStep2Title: 'Provalo',
     intgStep2Desc:
       'Apri una nuova chat nel tuo assistente e chiedi con parole semplici, ad esempio:',
-    intgStep2DescBefore:
-      "Dopo l'installazione, apri una nuova chat nel tuo assistente e chiedi con parole semplici, ad esempio:",
     intgExample1: 'Trasforma ~/Downloads/report.md in un documento Word',
     intgExample2: 'Prepara una presentazione di 6 slide sui nostri risultati del terzo trimestre',
     intgExample3: 'Converti budget.xlsx in PDF e aprilo in UniWork Office',
     intgStep2Note:
-      "L'assistente esegue da solo la riga di comando UniWork Office ({cmd}); non dovrai mai digitarla.",
+      "L'assistente richiama UniWork Office ({cmd}) da solo, tramite la riga di comando o MCP; non dovrai mai digitare un comando.",
     intgCliPartTitle: 'CLI · riga di comando + skill',
     intgCliPartDesc:
       'Per assistenti che possono eseguire comandi da terminale (Claude Code, Codex, Cursor e altri). Installato lo skill, l’assistente richiama da sé la riga di comando UniWork Office ({cmd}) per creare, convertire, leggere e modificare file; non digiti mai un comando.',
@@ -4620,7 +4497,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Gira dentro UniWork Office; l’assistente si collega a un URL e puoi vedere il documento prendere forma passo dopo passo nell’editor Word. UniWork Office deve restare aperto; per ora solo documenti Word.',
     intgMcpHttpAdvanced: 'Avanzato: altri indirizzi e registro',
-    intgMcpTryNote: 'L’assistente richiama UniWork Office tramite MCP; non digiti mai un comando.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Esegui questo una volta nel terminale:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop o qualsiasi altro assistente compatibile con MCP',
@@ -4664,7 +4540,6 @@ export const strings = {
     setChange: 'Cambia',
     today: 'Oggi',
     yesterday: 'Ieri',
-    daysAgo: '{n} giorni fa',
     language: 'Lingua',
     closeTab: 'Chiudi scheda',
     tabList: 'Tutte le schede',
@@ -4713,12 +4588,9 @@ export const strings = {
     navWorkbench: 'Stanowisko pracy',
     cloudSortRecent: 'Najnowsze',
     cloudSortOldest: 'Najstarsze',
-    navTrash: 'Kosz',
-    navTrashTip: 'Usunięte pliki trafiają do systemowego kosza i można je stamtąd przywrócić',
     secQuickStart: 'Szybki start',
     secRecent: 'Ostatnie',
     secStarred: 'Ulubione',
-    secActivity: 'Aktywność',
     colName: 'Nazwa',
     colLocation: 'Lokalizacja',
     colModified: 'Zmodyfikowano',
@@ -4818,11 +4690,7 @@ export const strings = {
     deleteConfirmMany: 'Przenieść te pliki ({n}) do kosza?',
     deleteMoreCount: '… łącznie {n}',
     delete: 'Usuń',
-    timelineEmpty: 'W tym projekcie nie ma jeszcze rozmów z AI.',
-    timelineYou: 'Ty',
-    timelineUserAria: 'Użytkownik',
     untitled: 'Bez tytułu',
-    noContent: '(pusto)',
     account: 'Konto',
     loginOpenShort: 'Otwórz stronę logowania ręcznie',
     appVersion: 'Wersja {v}',
@@ -4873,6 +4741,9 @@ export const strings = {
     setAiShowSidebar: 'Pokaż panel AI',
     setAiShowSidebarDesc:
       'Gdy wyłączone, edytory ukrywają panel AI i przycisk boczny; działanie AI na wstążce lub w menu nadal otwiera panel, a nowe dokumenty go nie otwierają.',
+    setAiShowAskTrigger: 'Pokaż chip „Zapytaj AI” przy zaznaczeniu',
+    setAiShowAskTriggerDesc:
+      'Po wyłączeniu pływający przycisk „Zapytaj AI” podążający za zaznaczeniem nie będzie się pojawiać. Panel AI pozostaje dostępny.',
     setAiOpenInNewDocs: 'Otwieraj panel AI w nowych dokumentach',
     setAiOpenInNewDocsDesc:
       'Gdy wyłączone, nowo otwarte dokumenty zaczynają ze zwiniętym panelem AI; wystarczy jedno kliknięcie, gdy jest potrzebny.',
@@ -4885,7 +4756,6 @@ export const strings = {
     setMcpPort: 'Port',
     setMcpRunning: 'Działa',
     setMcpStopped: 'Zatrzymany',
-    setMcpConn: 'Połączenie',
     setMcpUrlHttp: 'Streamable HTTP (zalecane)',
     setMcpUrlSse: 'SSE (starsze klienty)',
     setMcpCopy: 'Kopiuj',
@@ -4957,13 +4827,11 @@ export const strings = {
     intgCopy: 'Kopiuj',
     intgStep2Title: 'Wypróbuj',
     intgStep2Desc: 'Otwórz nowy czat w asystencie i poproś zwykłymi słowami, na przykład:',
-    intgStep2DescBefore:
-      'Po instalacji otwórz nowy czat w asystencie i poproś zwykłymi słowami, na przykład:',
     intgExample1: 'Zamień ~/Downloads/report.md na dokument Word',
     intgExample2: 'Zrób prezentację z 6 slajdów o naszych wynikach za III kwartał',
     intgExample3: 'Przekonwertuj budget.xlsx do PDF i otwórz w UniWork Office',
     intgStep2Note:
-      'Asystent sam uruchamia wiersz poleceń UniWork Office ({cmd}); nigdy nie musisz go wpisywać.',
+      'Asystent sam wywołuje UniWork Office ({cmd}) — przez wiersz poleceń lub MCP; nigdy nie musisz wpisywać polecenia.',
     intgCliPartTitle: 'CLI · wiersz poleceń + skill',
     intgCliPartDesc:
       'Dla asystentów, które potrafią uruchamiać polecenia terminala (Claude Code, Codex, Cursor i inne). Po zainstalowaniu skilla asystent sam wywołuje wiersz poleceń UniWork Office ({cmd}), aby tworzyć, konwertować, czytać i edytować pliki; nigdy nie wpisujesz polecenia.',
@@ -4977,7 +4845,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Działa wewnątrz UniWork Office; asystent łączy się przez URL, a Ty widzisz, jak dokument powstaje krok po kroku w edytorze Word. UniWork Office musi pozostać otwarty; na razie tylko dokumenty Word.',
     intgMcpHttpAdvanced: 'Zaawansowane: inne adresy i dziennik',
-    intgMcpTryNote: 'Asystent wywołuje UniWork Office przez MCP; nigdy nie wpisujesz polecenia.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Uruchom to raz w terminalu:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop lub inny asystent obsługujący MCP',
@@ -5021,7 +4888,6 @@ export const strings = {
     setChange: 'Zmień',
     today: 'Dzisiaj',
     yesterday: 'Wczoraj',
-    daysAgo: '{n} dni temu',
     language: 'Język',
     closeTab: 'Zamknij kartę',
     tabList: 'Wszystkie karty',
@@ -5070,12 +4936,9 @@ export const strings = {
     navWorkbench: 'Pracovní stůl',
     cloudSortRecent: 'Nejnovější',
     cloudSortOldest: 'Nejstarší',
-    navTrash: 'Koš',
-    navTrashTip: 'Odstraněné soubory se přesunou do systémového koše, odkud je lze obnovit',
     secQuickStart: 'Rychlý start',
     secRecent: 'Nedávné',
     secStarred: 'Oblíbené',
-    secActivity: 'Aktivita',
     colName: 'Název',
     colLocation: 'Umístění',
     colModified: 'Změněno',
@@ -5173,11 +5036,7 @@ export const strings = {
     deleteConfirmMany: 'Přesunout těchto {n} souborů do koše?',
     deleteMoreCount: '… celkem {n}',
     delete: 'Odstranit',
-    timelineEmpty: 'V tomto projektu zatím nejsou žádné konverzace s AI.',
-    timelineYou: 'Vy',
-    timelineUserAria: 'Uživatel',
     untitled: 'Bez názvu',
-    noContent: '(prázdné)',
     account: 'Účet',
     loginOpenShort: 'Otevřít přihlašovací stránku ručně',
     appVersion: 'Verze {v}',
@@ -5207,7 +5066,6 @@ export const strings = {
     setMcpPort: 'Port',
     setMcpRunning: 'Běží',
     setMcpStopped: 'Zastaveno',
-    setMcpConn: 'Připojení',
     setMcpUrlHttp: 'Streamable HTTP (doporučeno)',
     setMcpUrlSse: 'SSE (starší klienti)',
     setMcpCopy: 'Kopírovat',
@@ -5278,13 +5136,11 @@ export const strings = {
     intgCopy: 'Kopírovat',
     intgStep2Title: 'Vyzkoušejte',
     intgStep2Desc: 'Otevřete v asistentovi nový chat a požádejte běžnými slovy, například:',
-    intgStep2DescBefore:
-      'Po instalaci otevřete v asistentovi nový chat a požádejte běžnými slovy, například:',
     intgExample1: 'Převeď ~/Downloads/report.md na dokument Word',
     intgExample2: 'Udělej prezentaci o 6 snímcích o našich výsledcích za 3. čtvrtletí',
     intgExample3: 'Převeď budget.xlsx do PDF a otevři ho v UniWork Office',
     intgStep2Note:
-      'Asistent spouští příkazový řádek UniWork Office ({cmd}) sám; nikdy ho nemusíte psát.',
+      'Asistent volá UniWork Office ({cmd}) sám – přes příkazový řádek nebo MCP; nikdy nemusíte psát žádný příkaz.',
     intgCliPartTitle: 'CLI · příkazový řádek + skill',
     intgCliPartDesc:
       'Pro asistenty, kteří umí spouštět příkazy terminálu (Claude Code, Codex, Cursor a další). Po instalaci skillu asistent sám volá příkazový řádek UniWork Office ({cmd}) k vytváření, převodu, čtení a úpravám souborů; žádný příkaz nepíšete.',
@@ -5298,7 +5154,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Běží uvnitř UniWork Office; asistent se připojí přes URL a v editoru Word sledujete, jak dokument krok za krokem vzniká. UniWork Office musí zůstat otevřený; zatím jen dokumenty Word.',
     intgMcpHttpAdvanced: 'Pokročilé: další adresy a protokol',
-    intgMcpTryNote: 'Asistent volá UniWork Office přes MCP; žádný příkaz nepíšete.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Spusťte jednou v terminálu:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop nebo jiný asistent s podporou MCP',
@@ -5343,7 +5198,6 @@ export const strings = {
     setChange: 'Změnit',
     today: 'Dnes',
     yesterday: 'Včera',
-    daysAgo: 'před {n} dny',
     language: 'Jazyk',
     closeTab: 'Zavřít kartu',
     tabList: 'Všechny karty',
@@ -5395,6 +5249,9 @@ export const strings = {
     setAiShowSidebar: 'Zobrazit AI panel',
     setAiShowSidebarDesc:
       'Při vypnutí editory skryjí AI panel a boční tlačítko; akce AI na pásu karet nebo v nabídce panel stále otevře a nové dokumenty ho neotevřou.',
+    setAiShowAskTrigger: 'Zobrazit chip „Zeptat se AI” při výběru',
+    setAiShowAskTriggerDesc:
+      'Když je vypnuto, plovoucí tlačítko „Zeptat se AI” následující výběr se již nezobrazuje. Panel AI zůstává dostupný.',
     setAiOpenInNewDocs: 'Otevírat panel AI v nových dokumentech',
     setAiOpenInNewDocsDesc:
       'Když je vypnuto, nově otevřené dokumenty začínají se sbaleným panelem AI; v případě potřeby stačí jedno kliknutí.',
@@ -5424,13 +5281,9 @@ export const strings = {
     navWorkbench: 'Werkbank',
     cloudSortRecent: 'Recent',
     cloudSortOldest: 'Oudste',
-    navTrash: 'Prullenbak',
-    navTrashTip:
-      'Verwijderde bestanden gaan naar de systeemprullenbak en kunnen daar worden hersteld',
     secQuickStart: 'Snel starten',
     secRecent: 'Recent',
     secStarred: 'Favorieten',
-    secActivity: 'Activiteit',
     colName: 'Naam',
     colLocation: 'Locatie',
     colModified: 'Gewijzigd',
@@ -5529,11 +5382,7 @@ export const strings = {
     deleteConfirmMany: 'Deze {n} bestanden naar de prullenbak verplaatsen?',
     deleteMoreCount: '… {n} in totaal',
     delete: 'Verwijderen',
-    timelineEmpty: 'Nog geen AI-gesprekken in dit project.',
-    timelineYou: 'Jij',
-    timelineUserAria: 'Gebruiker',
     untitled: 'Naamloos',
-    noContent: '(leeg)',
     account: 'Account',
     loginOpenShort: 'Inlogpagina handmatig openen',
     appVersion: 'Versie {v}',
@@ -5585,6 +5434,9 @@ export const strings = {
     setAiShowSidebar: 'AI-zijbalk weergeven',
     setAiShowSidebarDesc:
       'Uitgeschakeld verbergen de editors de AI-zijbalk en de zijknop; een AI-actie in het lint of een menu opent het paneel wel, en nieuwe documenten openen het niet.',
+    setAiShowAskTrigger: 'Toon de «Vraag AI»-chip bij selectie',
+    setAiShowAskTriggerDesc:
+      'Als dit uit staat, verschijnt de zwevende «Vraag AI»-knop bij de selectie niet meer. Het AI-paneel blijft beschikbaar.',
     setAiOpenInNewDocs: 'AI-paneel openen in nieuwe documenten',
     setAiOpenInNewDocsDesc:
       'Indien uit, starten nieuw geopende documenten met een ingeklapt AI-paneel; één klik volstaat wanneer je het nodig hebt.',
@@ -5597,7 +5449,6 @@ export const strings = {
     setMcpPort: 'Poort',
     setMcpRunning: 'Actief',
     setMcpStopped: 'Gestopt',
-    setMcpConn: 'Verbinding',
     setMcpUrlHttp: 'Streamable HTTP (aanbevolen)',
     setMcpUrlSse: 'SSE (oudere clients)',
     setMcpCopy: 'Kopiëren',
@@ -5670,13 +5521,11 @@ export const strings = {
     intgStep2Title: 'Probeer het',
     intgStep2Desc:
       'Open een nieuwe chat in uw assistent en vraag het in gewone woorden, bijvoorbeeld:',
-    intgStep2DescBefore:
-      'Open na de installatie een nieuwe chat in uw assistent en vraag het in gewone woorden, bijvoorbeeld:',
     intgExample1: 'Maak van ~/Downloads/report.md een Word-document',
     intgExample2: 'Maak een presentatie van 6 dia’s over onze Q3-resultaten',
     intgExample3: 'Zet budget.xlsx om naar PDF en open het in UniWork Office',
     intgStep2Note:
-      'De assistent voert de UniWork Office-opdrachtregel ({cmd}) zelf uit; u hoeft die nooit te typen.',
+      'De assistent roept UniWork Office ({cmd}) zelf aan, via de opdrachtregel of MCP; u hoeft nooit een opdracht te typen.',
     intgCliPartTitle: 'CLI · opdrachtregel + skill',
     intgCliPartDesc:
       'Voor assistenten die terminalopdrachten kunnen uitvoeren (Claude Code, Codex, Cursor en andere). Na installatie van de skill roept de assistent zelf de UniWork Office-opdrachtregel ({cmd}) aan om bestanden te maken, converteren, lezen en bewerken; je typt nooit een opdracht.',
@@ -5690,7 +5539,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Draait in UniWork Office; de assistent verbindt via een URL en je ziet het document stap voor stap ontstaan in de Word-editor. UniWork Office moet open blijven; voorlopig alleen Word-documenten.',
     intgMcpHttpAdvanced: 'Geavanceerd: andere adressen en logboek',
-    intgMcpTryNote: 'De assistent roept UniWork Office aan via MCP; je typt nooit een opdracht.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Voer dit één keer uit in een terminal:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop of een andere assistent met MCP-ondersteuning',
@@ -5734,7 +5582,6 @@ export const strings = {
     setChange: 'Wijzigen',
     today: 'Vandaag',
     yesterday: 'Gisteren',
-    daysAgo: '{n} dagen geleden',
     language: 'Taal',
     closeTab: 'Tabblad sluiten',
     tabList: 'Alle tabbladen',
@@ -5783,13 +5630,9 @@ export const strings = {
     navWorkbench: 'Meja kerja',
     cloudSortRecent: 'Terbaru',
     cloudSortOldest: 'Terlama',
-    navTrash: 'Tong sampah',
-    navTrashTip:
-      'Fail yang dipadamkan akan dipindahkan ke tong sampah sistem dan boleh dipulihkan dari sana',
     secQuickStart: 'Mula pantas',
     secRecent: 'Terkini',
     secStarred: 'Berbintang',
-    secActivity: 'Aktiviti',
     colName: 'Nama',
     colLocation: 'Lokasi',
     colModified: 'Diubah suai',
@@ -5888,11 +5731,7 @@ export const strings = {
     deleteConfirmMany: 'Pindahkan {n} fail ini ke tong sampah?',
     deleteMoreCount: '… {n} kesemuanya',
     delete: 'Padam',
-    timelineEmpty: 'Belum ada perbualan AI dalam projek ini.',
-    timelineYou: 'Anda',
-    timelineUserAria: 'Pengguna',
     untitled: 'Tanpa tajuk',
-    noContent: '(kosong)',
     account: 'Akaun',
     loginOpenShort: 'Buka halaman log masuk secara manual',
     appVersion: 'Versi {v}',
@@ -5945,6 +5784,9 @@ export const strings = {
     setAiShowSidebar: 'Tunjuk bar sisi AI',
     setAiShowSidebarDesc:
       'Bila dimatikan, editor menyembunyikan bar sisi AI dan butang sisi; tindakan AI pada riben atau menu masih membuka panel, dan dokumen baru tidak membukanya.',
+    setAiShowAskTrigger: 'Papar cip "Tanya AI" semasa pilihan',
+    setAiShowAskTriggerDesc:
+      'Apabila dimatikan, butang terapung "Tanya AI" yang mengikut pilihan tidak lagi muncul. Panel AI masih tersedia.',
     setAiOpenInNewDocs: 'Buka panel AI dalam dokumen baharu',
     setAiOpenInNewDocsDesc:
       'Jika dimatikan, dokumen yang baru dibuka bermula dengan panel AI dilipat; cukup satu klik apabila diperlukan.',
@@ -5957,7 +5799,6 @@ export const strings = {
     setMcpPort: 'Port',
     setMcpRunning: 'Sedang berjalan',
     setMcpStopped: 'Tidak berjalan',
-    setMcpConn: 'Maklumat sambungan',
     setMcpUrlHttp: 'Streamable HTTP (disyorkan)',
     setMcpUrlSse: 'SSE (klien lama)',
     setMcpCopy: 'Salin',
@@ -6030,13 +5871,11 @@ export const strings = {
     intgStep2Title: 'Cuba sekarang',
     intgStep2Desc:
       'Buka sembang baharu dalam pembantu anda dan minta dengan bahasa biasa, contohnya:',
-    intgStep2DescBefore:
-      'Selepas dipasang, buka sembang baharu dalam pembantu anda dan minta dengan bahasa biasa, contohnya:',
     intgExample1: 'Tukar ~/Downloads/report.md kepada dokumen Word',
     intgExample2: 'Buat pembentangan 6 slaid tentang hasil S3 kami',
     intgExample3: 'Tukar budget.xlsx kepada PDF dan buka dalam UniWork Office',
     intgStep2Note:
-      'Pembantu menjalankan baris arahan UniWork Office ({cmd}) sendiri; anda tidak perlu menaipnya.',
+      'Pembantu memanggil UniWork Office ({cmd}) sendiri, melalui baris arahan atau MCP; anda tidak perlu menaip sebarang arahan.',
     intgCliPartTitle: 'CLI · baris arahan + skill',
     intgCliPartDesc:
       'Untuk pembantu yang boleh menjalankan arahan terminal (Claude Code, Codex, Cursor dan lain-lain). Setelah skill dipasang, pembantu memanggil baris arahan UniWork Office ({cmd}) sendiri untuk mencipta, menukar, membaca dan mengedit fail; anda tidak perlu menaip sebarang arahan.',
@@ -6050,8 +5889,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Berjalan di dalam UniWork Office; pembantu menyambung melalui URL dan anda boleh melihat dokumen dibina langkah demi langkah dalam editor Word. UniWork Office mesti kekal dibuka; buat masa ini dokumen Word sahaja.',
     intgMcpHttpAdvanced: 'Lanjutan: alamat lain dan log',
-    intgMcpTryNote:
-      'Pembantu memanggil UniWork Office melalui MCP; anda tidak perlu menaip sebarang arahan.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Jalankan ini sekali dalam terminal:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop atau pembantu lain yang menyokong MCP',
@@ -6095,7 +5932,6 @@ export const strings = {
     setChange: 'Tukar',
     today: 'Hari ini',
     yesterday: 'Semalam',
-    daysAgo: '{n} hari lalu',
     language: 'Bahasa',
     closeTab: 'Tutup tab',
     tabList: 'Semua tab',
@@ -6143,12 +5979,9 @@ export const strings = {
     navWorkbench: 'עמדת עבודה',
     cloudSortRecent: 'החדשים ביותר',
     cloudSortOldest: 'הישנים ביותר',
-    navTrash: 'אשפה',
-    navTrashTip: 'קבצים שנמחקו עוברים לאשפה של המערכת וניתן לשחזר אותם משם',
     secQuickStart: 'התחלה מהירה',
     secRecent: 'אחרונים',
     secStarred: 'מועדפים',
-    secActivity: 'פעילות',
     colName: 'שם',
     colLocation: 'מיקום',
     colModified: 'שונה',
@@ -6246,11 +6079,7 @@ export const strings = {
     deleteConfirmMany: 'להעביר את {n} הקבצים האלה לאשפה?',
     deleteMoreCount: '… {n} בסך הכול',
     delete: 'מחיקה',
-    timelineEmpty: 'אין עדיין שיחות AI בפרויקט הזה.',
-    timelineYou: 'את/ה',
-    timelineUserAria: 'משתמש',
     untitled: 'ללא שם',
-    noContent: '(ריק)',
     account: 'חשבון',
     loginOpenShort: 'פתיחת דף ההתחברות ידנית',
     appVersion: 'גרסה {v}',
@@ -6299,6 +6128,9 @@ export const strings = {
     setAiShowSidebar: 'הצג את סרגל ה-AI',
     setAiShowSidebarDesc:
       'כשכבוי, העורכים מסתירים את סרגל ה-AI ואת כפתור הצד; פעולת AI בסרגל הכלים או בתפריט עדיין פותחת את הלוח, ומסמכים חדשים אינם פותחים אותו.',
+    setAiShowAskTrigger: 'הצג את השבב «שאל את ה-AI» בעת בחירה',
+    setAiShowAskTriggerDesc:
+      'כשהאפשרות כבויה, הכפתור הצף «שאל את ה-AI» שעוקב אחר הבחירה לא יופיע עוד. לוח ה-AI נשאר זמין.',
     setAiOpenInNewDocs: 'פתיחת לוח ה-AI במסמכים חדשים',
     setAiOpenInNewDocsDesc:
       'כאשר כבוי, מסמכים שנפתחו זה עתה מתחילים עם לוח ה-AI מקופל; לחיצה אחת מספיקה כשצריך.',
@@ -6311,7 +6143,6 @@ export const strings = {
     setMcpPort: 'יציאה',
     setMcpRunning: 'פעיל',
     setMcpStopped: 'לא פעיל',
-    setMcpConn: 'פרטי חיבור',
     setMcpUrlHttp: 'Streamable HTTP (מומלץ)',
     setMcpUrlSse: 'SSE (לקוחות ישנים)',
     setMcpCopy: 'העתקה',
@@ -6381,12 +6212,11 @@ export const strings = {
     intgCopy: 'העתקה',
     intgStep2Title: 'נסו',
     intgStep2Desc: 'פתחו שיחה חדשה בעוזר ובקשו במילים פשוטות, למשל:',
-    intgStep2DescBefore: 'לאחר ההתקנה, פתחו שיחה חדשה בעוזר ובקשו במילים פשוטות, למשל:',
     intgExample1: 'הפוך את ~/Downloads/report.md למסמך Word',
     intgExample2: 'הכן מצגת של 6 שקופיות על תוצאות הרבעון השלישי שלנו',
     intgExample3: 'המר את budget.xlsx ל-PDF ופתח אותו ב-UniWork Office',
     intgStep2Note:
-      'העוזר מריץ בעצמו את שורת הפקודה UniWork Office ({cmd}); לעולם לא תצטרכו להקליד אותה.',
+      'העוזר קורא ל-UniWork Office ({cmd}) בעצמו, דרך שורת הפקודה או MCP; לעולם לא תצטרכו להקליד פקודה.',
     intgCliPartTitle: 'CLI · שורת פקודה + skill',
     intgCliPartDesc:
       'לעוזרים שיכולים להריץ פקודות טרמינל (Claude Code‏, Codex‏, Cursor ואחרים). לאחר התקנת ה‑skill העוזר קורא בעצמו לשורת הפקודה UniWork Office ({cmd}) כדי ליצור, להמיר, לקרוא ולערוך קבצים; אתם לא מקלידים שום פקודה.',
@@ -6400,7 +6230,6 @@ export const strings = {
     intgMcpHttpDesc:
       'פועל בתוך UniWork Office; העוזר מתחבר דרך כתובת URL ואפשר לראות את המסמך נבנה צעד אחר צעד בעורך Word. UniWork Office חייב להישאר פתוח; בשלב זה מסמכי Word בלבד.',
     intgMcpHttpAdvanced: 'מתקדם: כתובות נוספות ויומן',
-    intgMcpTryNote: 'העוזר קורא ל‑UniWork Office דרך MCP; אתם לא מקלידים שום פקודה.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'הריצו זאת פעם אחת בטרמינל:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop או כל עוזר אחר התומך ב-MCP',
@@ -6442,7 +6271,6 @@ export const strings = {
     setChange: 'שינוי',
     today: 'היום',
     yesterday: 'אתמול',
-    daysAgo: 'לפני {n} ימים',
     language: 'שפה',
     closeTab: 'סגירת כרטיסייה',
     tabList: 'כל הכרטיסיות',
@@ -6488,12 +6316,9 @@ export const strings = {
     navWorkbench: 'वर्कबेंच',
     cloudSortRecent: 'हाल के',
     cloudSortOldest: 'सबसे पुराने',
-    navTrash: 'ट्रैश',
-    navTrashTip: 'हटाई गई फ़ाइलें सिस्टम ट्रैश में जाती हैं और वहाँ से पुनर्स्थापित की जा सकती हैं',
     secQuickStart: 'त्वरित प्रारंभ',
     secRecent: 'हाल के',
     secStarred: 'तारांकित',
-    secActivity: 'गतिविधि',
     colName: 'नाम',
     colLocation: 'स्थान',
     colModified: 'संशोधित',
@@ -6593,11 +6418,7 @@ export const strings = {
     deleteConfirmMany: 'इन {n} फ़ाइलों को ट्रैश में ले जाएँ?',
     deleteMoreCount: '… कुल {n}',
     delete: 'हटाएँ',
-    timelineEmpty: 'इस प्रोजेक्ट में अभी तक कोई AI बातचीत नहीं है।',
-    timelineYou: 'आप',
-    timelineUserAria: 'उपयोगकर्ता',
     untitled: 'बिना शीर्षक',
-    noContent: '(खाली)',
     account: 'खाता',
     loginOpenShort: 'साइन इन पेज मैन्युअल रूप से खोलें',
     appVersion: 'संस्करण {v}',
@@ -6647,6 +6468,9 @@ export const strings = {
     setAiShowSidebar: 'AI साइडबार दिखाएँ',
     setAiShowSidebarDesc:
       'बंद होने पर संपादक AI साइडबार और उसका साइड बटन छिपा देते हैं; रिबन या मेन्यू में AI क्रिया से पैनल फिर भी खुलता है, और नए दस्तावेज़ इसे नहीं खोलते।',
+    setAiShowAskTrigger: 'चयन पर «AI से पूछें» चिप दिखाएँ',
+    setAiShowAskTriggerDesc:
+      'बंद करने पर, चयन का अनुसरण करने वाला «AI से पूछें» फ़्लोटिंग बटन अब नहीं दिखता। AI पैनल उपलब्ध रहता है।',
     setAiOpenInNewDocs: 'नए दस्तावेज़ों में AI पैनल खोलें',
     setAiOpenInNewDocsDesc:
       'बंद होने पर, नए खोले गए दस्तावेज़ AI पैनल संक्षिप्त अवस्था में शुरू होते हैं; ज़रूरत पड़ने पर एक क्लिक में खुल जाता है।',
@@ -6659,7 +6483,6 @@ export const strings = {
     setMcpPort: 'पोर्ट',
     setMcpRunning: 'चल रहा है',
     setMcpStopped: 'बंद है',
-    setMcpConn: 'कनेक्शन जानकारी',
     setMcpUrlHttp: 'Streamable HTTP (अनुशंसित)',
     setMcpUrlSse: 'SSE (पुराने क्लाइंट)',
     setMcpCopy: 'कॉपी करें',
@@ -6730,13 +6553,11 @@ export const strings = {
     intgCopy: 'कॉपी करें',
     intgStep2Title: 'आज़माएँ',
     intgStep2Desc: 'अपने असिस्टेंट में नई चैट खोलें और सादे शब्दों में कहें, जैसे:',
-    intgStep2DescBefore:
-      'इंस्टॉल होने के बाद अपने असिस्टेंट में नई चैट खोलें और सादे शब्दों में कहें, जैसे:',
     intgExample1: '~/Downloads/report.md को Word दस्तावेज़ बना दो',
     intgExample2: 'हमारे Q3 नतीजों पर 6 स्लाइड का प्रेज़ेंटेशन बनाओ',
     intgExample3: 'budget.xlsx को PDF में बदलो और UniWork Office में खोलो',
     intgStep2Note:
-      'UniWork Office ({cmd}) कमांड लाइन असिस्टेंट खुद चलाता है; आपको कभी टाइप नहीं करना पड़ता।',
+      'असिस्टेंट UniWork Office ({cmd}) को कमांड लाइन या MCP के ज़रिए खुद कॉल करता है; आपको कभी कोई कमांड टाइप नहीं करनी पड़ती।',
     intgCliPartTitle: 'CLI · कमांड लाइन + skill',
     intgCliPartDesc:
       'उन सहायकों के लिए जो टर्मिनल कमांड चला सकते हैं (Claude Code, Codex, Cursor आदि)। skill इंस्टॉल होने के बाद सहायक फ़ाइलें बनाने, बदलने, पढ़ने और संपादित करने के लिए खुद UniWork Office ({cmd}) कमांड लाइन चलाता है; आपको कोई कमांड टाइप नहीं करना पड़ता।',
@@ -6750,8 +6571,6 @@ export const strings = {
     intgMcpHttpDesc:
       'UniWork Office के अंदर चलता है; सहायक URL से जुड़ता है और आप Word संपादक में दस्तावेज़ को चरण-दर-चरण बनते देख सकते हैं। UniWork Office खुला रहना चाहिए; अभी केवल Word दस्तावेज़।',
     intgMcpHttpAdvanced: 'उन्नत: अन्य पते और लॉग',
-    intgMcpTryNote:
-      'सहायक MCP के ज़रिये UniWork Office को बुलाता है; आपको कोई कमांड टाइप नहीं करना पड़ता।',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'टर्मिनल में इसे एक बार चलाएँ:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop या कोई अन्य MCP-समर्थित असिस्टेंट',
@@ -6795,7 +6614,6 @@ export const strings = {
     setChange: 'बदलें',
     today: 'आज',
     yesterday: 'कल',
-    daysAgo: '{n} दिन पहले',
     language: 'भाषा',
     closeTab: 'टैब बंद करें',
     tabList: 'सभी टैब',
@@ -6835,19 +6653,367 @@ export const strings = {
     timelineCount: '{n} आइटम',
     timelineCountOne: '{n} आइटम',
   },
+  hu: {
+    addFolderRoot: 'Mappa hozzáadása…',
+    removeFolderRoot: 'Eltávolítás a listáról',
+    rootUnavailable: 'Nem érhető el',
+    navRecent: 'Legutóbbiak',
+    navStarred: 'Csillagozott',
+    navWorkbench: 'Munkapad',
+    cloudSortRecent: 'Legutóbbi',
+    cloudSortOldest: 'Legrégebbi',
+    secQuickStart: 'Gyorskezdés',
+    secRecent: 'Legutóbbiak',
+    secStarred: 'Csillagozott',
+    colName: 'Név',
+    colLocation: 'Hely',
+    colModified: 'Módosítva',
+    colSize: 'Méret',
+    newDoc: 'AI Docs',
+    newSheet: 'AI Sheets',
+    newSlide: 'AI Slides',
+    newMarkdown: 'AI Markdown',
+    newTxt: 'Egyszerű szöveg',
+    newHtml: 'AI HTML',
+    newPdf: 'AI PDF',
+    openLocal: 'Fájl megnyitása ezen az eszközön',
+    dropToOpenTitle: 'Húzd ide a megnyitáshoz',
+    greetMorning: 'Jó reggelt',
+    greetAfternoon: 'Jó délutánt',
+    greetEvening: 'Jó estét',
+    greetAsk1: 'Mit szeretnél ma létrehozni?',
+    greetAsk2: 'Készen állsz a kezdésre?',
+    greetAsk3: 'Min dolgozol?',
+    greetAsk4: 'Hol kezdjük ma?',
+    greetAsk5: 'Kreatív hangulatban vagy?',
+    greetAsk6: 'Mi következik?',
+    filterAll: 'Összes',
+    filterDocs: 'Dokumentumok',
+    filterSheets: 'Táblázatok',
+    filterSlides: 'Bemutatók',
+    filterPdf: 'PDF',
+    filterMd: 'Markdown',
+    filterHtml: 'HTML',
+    filterTxt: 'TXT',
+    filterAria: 'Szűrés típus szerint',
+    fileCount: '{n} fájl',
+    fileCountOne: '{n} fájl',
+    selectedCount: '{n} kijelölve',
+    selectAll: 'Az összes kijelölése',
+    selectFile: 'Kijelölés: {name}',
+    removeFromList: 'Eltávolítás a listából',
+    missingFileTitle: 'A fájl nem érhető el',
+    missingFileBody:
+      '„{name}” nem található. Lehet, hogy egy nem csatlakoztatott meghajtón van, esetleg áthelyezték vagy törölték. Eltávolítod a listából?',
+    deleteFiles: 'Fájlok törlése',
+    cancel: 'Mégse',
+    star: 'Csillagozás',
+    unstar: 'Csillag eltávolítása',
+    moreActions: 'További műveletek',
+    open: 'Megnyitás',
+    revealInFolder: 'Megjelenítés a mappában',
+    copyPath: 'Elérési út másolása',
+    rename: 'Átnevezés',
+    duplicate: 'Duplikálás',
+    renameFailed: 'Az átnevezés nem sikerült',
+    emptyStarred:
+      'Nincsenek csillagozott fájlok — vigyd az egeret egy sor fölé, és kattints a csillagra.',
+    emptyRecent: 'Nincsenek legutóbbi fájlok — a kezdéshez hozz létre vagy nyiss meg egy fájlt.',
+    emptyFiltered: 'Nincs ilyen típusú fájl.',
+    folders: 'Mappák',
+    newFolder: 'Új mappa',
+    newSubfolder: 'Új almappa',
+    untitledFolder: 'Névtelen mappa',
+    folderType: 'Mappa',
+    moveToFolder: 'Áthelyezés mappába…',
+    moveToFolderTitle: 'Áthelyezés mappába',
+    moveToGroup: 'Áthelyezés csoportba…',
+    moveToGroupTitle: 'Áthelyezés csoportba',
+    newGroup: 'Új csoport',
+    groupNamePlaceholder: 'Csoport neve',
+    removeFromGroup: 'Eltávolítás a csoportból',
+    groupFilterAria: 'Szűrés csoport szerint',
+    searchFolders: 'Keresés a mappákban',
+    searchFilesPlaceholder: 'Keresés a fájlnevekben és a tartalomban…',
+    searchIndexing: '{n} fájl indexelése…',
+    searchNoResults: 'Nincs találat a következő keresésre: „{q}”',
+    searchResultCount: '{n} találat',
+    searchResultCountOne: '{n} találat',
+    searchClear: 'Keresés törlése',
+    noMatchingFolders: 'Nincs egyező mappa.',
+    currentFolder: 'Aktuális',
+    moveCount: 'Áthelyezés: {n}',
+    itemCount: '{n} elem',
+    itemCountOne: '{n} elem',
+    emptyFolder: 'Ez a mappa üres. Hozz létre egy fájlt, vagy húzz ide fájlokat.',
+    deleteFolder: 'Mappa törlése…',
+    deleteFolderTitle: 'Mappa törlése?',
+    deleteFolderConfirm: '„{name}” és minden benne lévő elem a Kukába kerül.',
+    folderMoreActions: 'További műveletek: {name}',
+    conflictTitle: 'Már létezik ilyen nevű elem',
+    conflictBodyOne: 'A célmappa már tartalmaz egy „{name}” nevű elemet. Mit szeretnél tenni?',
+    conflictBodyMany: 'A célmappa már tartalmaz {n} azonos nevű elemet. Mit szeretnél tenni?',
+    conflictKeepBoth: 'Mindkettő megtartása',
+    conflictReplace: 'Lecserélés',
+    rootUnusable:
+      'Az alapértelmezett mentési hely nem érhető el, ezért a mappák nem jeleníthetők meg.',
+    pickSaveDir: 'Mentési hely kiválasztása',
+    deleteModalTitle: 'Fájlok törlése',
+    deleteConfirmOne: '„{name}” áthelyezése a Kukába?',
+    deleteConfirmMany: '{n} fájl áthelyezése a Kukába?',
+    deleteMoreCount: '… összesen {n}',
+    delete: 'Törlés',
+    untitled: 'Névtelen',
+    account: 'Fiók',
+    loginOpenShort: 'Bejelentkezési oldal kézi megnyitása',
+    appVersion: 'Verzió: {v}',
+    versionLabel: 'Verzió',
+    setUpdateAvailableLabel: 'Frissítés érhető el',
+    setUpdateTo: 'Frissítés erre: {version}',
+    setUpdateDownloading: 'Frissítés letöltése ({percent}%)',
+    setUpdateRestart: 'Újraindítás és telepítés',
+    updateChannel: 'Frissítési csatorna',
+    channelStable: 'Stabil',
+    channelBeta: 'Béta',
+    channelDev: 'Fejlesztői',
+    updateChannelPinnedNote:
+      'Ez a kiadás mindig a saját csatornájának legújabb verziójára frissül.',
+    theme: 'Téma',
+    themeLight: 'Világos',
+    themeDark: 'Sötét',
+    themeSystem: 'Rendszerbeállítás követése',
+    documentTheme: 'Dokumentumoldal témája',
+    docThemeFollowApp: 'Az alkalmazás témájának követése',
+    saveLocation: 'Mentés helye',
+    setAutoSave: 'Összes dokumentum automatikus mentése',
+    setAutoSaveDesc:
+      'Az automatikus mentés alapértelmezés szerint be van kapcsolva minden szerkesztőben. Egyetlen ablakra továbbra is kikapcsolhatod.',
+    setAiPanelSide: 'AI-oldalsáv pozíciója',
+    csvImportLimit: 'CSV-importálás korlátja',
+    aiPanelSideLeft: 'Bal',
+    aiPanelSideRight: 'Jobb',
+    setAiFontSize: 'AI-panel szövegmérete',
+    aiFontSizeDefault: 'Alapértelmezett',
+    aiFontSizeLarge: 'Nagy',
+    aiFontSizeXLarge: 'Nagyon nagy',
+    aiFontSizeCustom: 'Egyéni',
+    setAiSpellcheck: 'Helyesírás-ellenőrzés az AI-csevegésben',
+    setDefaultApp: 'Alapértelmezett alkalmazás Office-dokumentumokhoz',
+    setDefaultAppDesc:
+      'A .docx, .xlsx és .pptx fájlok dupla kattintáskor a UniWork Office-ban nyílnak meg.',
+    setDefaultAppIs: 'A UniWork Office már most az alapértelmezett.',
+    setDefaultAppOther: 'Aktuális alapértelmezett: {app}',
+    setDefaultAppSet: 'Beállítás alapértelmezettként',
+    setDefaultAppOpenSettings: 'Rendszerbeállítások megnyitása',
+    setDefaultAppFailed: 'Nem sikerült módosítani. Állítsd be a rendszerbeállításokban.',
+    setCliLink: 'Parancssori eszköz',
+    setCliLinkDesc:
+      'Hozzáadja a(z) {cmd} parancsot a terminálhoz, hogy a szkriptek és az AI-asszisztensek használhassák a UniWork Office-t.',
+    setCliLinkInstall: 'Hozzáadás a terminálhoz',
+    setCliLinkBlocked: 'Az automatikus hozzáadás sikertelen. Futtassa a terminálban: {cmd}',
+    setAiSpellcheckDesc:
+      'Az elírt szavak aláhúzása gépelés közben az AI-csevegés beviteli mezőjében.',
+    setAiShowSidebar: 'AI-oldalsáv megjelenítése',
+    setAiShowSidebarDesc:
+      'Kikapcsolva a szerkesztők elrejtik az AI-oldalsávot és annak oldalsó gombját; a menüszalagon vagy a menüben indított AI-művelet továbbra is megnyitja a panelt, az új dokumentumok viszont soha nem nyitják meg.',
+    setAiShowAskTrigger: 'Ask UNI megjelenítése kijelöléskor',
+    setAiShowAskTriggerDesc:
+      'Ask UNI gombot jelenít meg a kijelölt szöveg vagy cellák mellett. Kikapcsolásakor az AI oldalsáv továbbra is elérhető.',
+    setAiOpenInNewDocs: 'AI-panel megnyitása új dokumentumokban',
+    setAiOpenInNewDocsDesc:
+      'Kikapcsolva az újonnan megnyitott dokumentumok összecsukott AI-panellel indulnak; szükség esetén egy kattintással elérhető.',
+    settings: 'Beállítások',
+    setSecAccount: 'Fiók',
+    setSecGeneral: 'Általános',
+    setMcp: 'Helyi MCP-kiszolgáló',
+    setMcpDesc:
+      'Engedélyezd, hogy külső AI-ügynökök (Claude Desktop, Cursor…) Word-dokumentumokat hozzanak létre a futó alkalmazáson keresztül. Csak localhost.',
+    setMcpPort: 'Port',
+    setMcpRunning: 'Fut',
+    setMcpStopped: 'Nem fut',
+    setMcpUrlHttp: 'Streamable HTTP (ajánlott)',
+    setMcpUrlSse: 'SSE (régebbi kliensek)',
+    setMcpCopy: 'Másolás',
+    setMcpCopied: 'Másolva',
+    setMcpConfig: 'Példa kliensbeállításra',
+    setMcpConfigDesc:
+      'Add hozzá ezt egy kliens MCP-kiszolgáló-konfigurációjához (a Claude Desktop mcp.json fájlja, a Cursor MCP-beállításai, …).',
+    setMcpBg: 'Generálás a háttérben',
+    setMcpBgDesc:
+      'Dokumentumok írása közvetlenül egy elérési útra, a felület megnyitása nélkül; kikapcsolva a generálás láthatóan, az alkalmazásban történik.',
+    setMcpLog: 'Naplózás',
+    setMcpLogDesc: 'Az MCP-kiszolgáló és az eszközök tevékenységének rögzítése helyi naplófájlba',
+    setMcpLogFile: 'Naplófájl',
+    setMcpLogOpen: 'Megnyitás',
+    setMcpLogClear: 'Törlés',
+    setMcpHealth: 'Állapotellenőrzés',
+    setMcpLogRefresh: 'Frissítés',
+    setMcpLogEmpty: 'Még nincsenek naplóbejegyzések',
+    setSecAbout: 'Névjegy',
+    setAboutCopyright: '© {year} {company}',
+    setAboutAttribution:
+      'A(z) {product} a(z) {upstream} ({upstreamCopyright}) módosított változata, a(z) {license} licenc alapján.',
+    setAboutLegalNotices: 'Jogi tájékoztató',
+    setAboutThirdPartyLicenses: 'Harmadik féltől származó licencek',
+    setAboutLicense: 'Licenc',
+    setAboutLegalOpenFailed: 'A fájl nem nyitható meg.',
+    setSecIntegrations: 'Integrációk',
+    setSecBackup: 'Biztonsági mentés és tárhely',
+    setSecUniAi: 'UniAI',
+    intgHeroTitle: 'UniWork Office használata az AI-asszisztensedből',
+    intgHeroDesc:
+      'Csatlakozás után a Claude Code, a Codex, a Cursor, a Claude Desktop és hasonló asszisztensek Word-, Excel-, PowerPoint-, PDF- és Markdown-fájlokat hozhatnak létre, konvertálhatnak, olvashatnak és szerkeszthetnek helyetted. Minden ezen a számítógépen fut; semmi nem kerül feltöltésre.',
+    intgHeroStep1:
+      'Válassz módszert: CLI, ha az asszisztensed tud terminálparancsokat futtatni, MCP, ha nem',
+    intgHeroStep2: 'Kövesd lentebb a megfelelő szakaszt; általában egyetlen kattintás',
+    intgHeroStep3: 'Indíts új csevegést, és egyszerűen kérdezz',
+    intgStep1Title: 'Telepítsd a képességet az asszisztensedbe',
+    intgStep1Desc:
+      'Csak az ezen a számítógépen talált asszisztensek szerepelnek a listán. Telepítsd azt, amelyet valójában használsz; nem kell mindegyikbe.',
+    intgStep1Update:
+      'Ha egy UniWork Office-frissítés újabb képességet tartalmaz, egy Frissítés gomb jelenik meg az adott asszisztens mellett.',
+    intgSkillVersion: 'képesség {v}',
+    intgStateMissing: 'A képesség nincs telepítve',
+    intgStateInstalled: 'Képesség telepítve: {v} · a következő csevegésben már elérhető',
+    intgLegacyTitle: 'Régebbi képességmásolatok',
+    intgLegacyDesc:
+      'A UniWork Office korábban minden eszköz mappájába külön példányt írt. Megmaradt példányok: {n}. Az eszköz továbbra is ezeket olvassa a képesség legfrissebb változata helyett.',
+    intgLegacyClean: 'Régi másolatok eltávolítása',
+    intgLegacyCleaned:
+      'Eltávolított régi példányok: {n}. Kézzel módosított, megőrzött példányok: {k}.',
+    intgLegacyFailed: 'A régi példányokat nem sikerült eltávolítani.',
+    intgLegacyFailedNoSharedCopy:
+      'Először telepítse a képességet a közös .agents mappába, majd távolítsa el a régi példányokat.',
+    intgLegacyCleanedKept: 'Eltávolított régi példányok: {n}. Megőrizve: {k} ({reasons}).',
+    intgLegacyCleanedPartial:
+      'Eltávolított régi példányok: {n}. Megőrizve: {k}. Sikertelen eltávolítások: {f}.',
+    intgLegacyReasonEdited: 'kézzel módosítva',
+    intgLegacyReasonUnsafeLink: 'szimbolikus hivatkozáson keresztül',
+    intgLegacyReasonNoSharedCopy: 'hiányzik a közös .agents példány',
+    intgLegacyReasonError: 'nem olvasható',
+    intgOtherToggle: 'Az asszisztensem nincs a listán',
+    intgOtherDesc:
+      'Válassz e három módszer közül bármelyiket. Mindegyik ugyanazt a képességet telepíti, így egy is elég.',
+    intgOtherFolderTitle: 'Bármely asszisztens, amely SKILL.md mappákat olvas',
+    intgOtherFolderDesc: 'Válaszd ki a képességmappáját, és a UniWork Office oda írja a fájlt.',
+    intgOtherZipTitle: 'A fájl átadása az asszisztensnek',
+    intgOtherZipDesc:
+      'Mentsd a képességet zip-fájlként, majd kérd meg az asszisztenst a telepítésére.',
+    intgOtherNpxTitle: 'A skills paranccsal (Node.js szükséges)',
+    intgOtherNpxDesc: 'Futtasd ezt egy terminálban:',
+    intgCopy: 'Másolás',
+    intgStep2Title: 'Próbáld ki',
+    intgStep2Desc: 'Nyiss új csevegést az asszisztensedben, és kérdezz közérthetően, például:',
+    intgExample1: 'Alakítsd át a ~/Downloads/report.md fájlt Word-dokumentummá',
+    intgExample2: 'Készíts egy 6 diás bemutatót a Q3-as eredményeinkről',
+    intgExample3: 'Konvertáld a budget.xlsx fájlt PDF-be, és nyisd meg a UniWork Office-ban',
+    intgStep2Note:
+      'Az asszisztens a UniWork Office parancssorát ({cmd}) vagy az MCP-t használja. A kérést elég saját szavaival megfogalmaznia.',
+    intgCliPartTitle: 'CLI · parancssor + képesség',
+    intgCliPartDesc:
+      'Parancsokat futtatni képes asszisztensekhez (Claude Code, Codex, Cursor és mások). Telepítés után az asszisztens a UniWork Office parancssorával ({cmd}) készít, alakít át, olvas és szerkeszt fájlokat. Nem kell parancsot beírnia.',
+    intgMcpPartTitle: 'MCP',
+    intgMcpPartDesc:
+      'Az MCP az a közös protokoll, amellyel az AI-asszisztensek külső eszközöket hívnak meg. Akkor használd, ha az asszisztensed nem tud parancsokat futtatni (például a Claude Desktop), vagy ha azt szeretnéd, hogy közvetlenül irányítsa a UniWork Office ablakát. Az alábbi két mód közül válassz egyet.',
+    intgMcpStdioTitle: 'Az asszisztens indítja (ajánlott)',
+    intgMcpStdioDesc:
+      'Az asszisztens maga indítja el a UniWork Office-t ({cmd} mcp). Itt nincs mit bekapcsolni, és az alkalmazásnak sem kell nyitva lennie. Funkciói megegyeznek a parancssoréival.',
+    intgMcpHttpTitle: 'Helyi HTTP-kiszolgáló',
+    intgMcpHttpDesc:
+      'A UniWork Office-on belül fut; az asszisztens egy URL-hez csatlakozik, te pedig lépésről lépésre nézheted, ahogy elkészíti a dokumentumot a Word-szerkesztőben. A UniWork Office-nak nyitva kell maradnia; egyelőre csak Word-dokumentumokhoz működik.',
+    intgMcpHttpAdvanced: 'Speciális: egyéb végpontok és a napló',
+    intgMcpClaudeTitle: 'Claude Code',
+    intgMcpClaudeDesc: 'Futtasd egyszer egy terminálban:',
+    intgMcpOtherTitle: 'Cursor, Claude Desktop vagy bármely más, MCP-t támogató asszisztens',
+    intgMcpOtherDesc:
+      'Add hozzá ezt az asszisztens MCP-kiszolgáló beállításaihoz (JSON-fájlhoz, vagy a beállításaiban lévő „Add MCP server” lehetőséghez):',
+    intgMcpNote:
+      'A képesség és az MCP egymás mellett is beállítható; az asszisztens választ egyet közülük. Pontosan ugyanazt tudják.',
+    intgCliTitle: 'Speciális: UniWork Office parancssor',
+    intgCliReady: 'UniWork Office ({cmd}) {v} · elérhető a terminálban ({path})',
+    intgCliNotOnPath:
+      'UniWork Office ({cmd}) {v} · nincs a terminál PATH útvonalán. Az asszisztensek a ~/.genoffice/launcher segítségével megtalálják. A {cmd} kézi használatához futtassa egyszer:',
+    intgCliLauncher: 'Indítóprogram mappája',
+    intgStateOutdated: 'Telepítve: {v}, frissítés érhető el erre: {next}',
+    intgStateModified: 'Telepítve: {v} (módosítva)',
+    intgStateForeign: 'Telepítve: {v} (nem ez az alkalmazás telepítette)',
+    intgStateNewer: 'Telepítve: {v} (újabb, mint a mellékelt)',
+    intgStateOccupied: 'A mappa már használatban van',
+    intgInstall: 'Telepítés',
+    intgUpdate: 'Frissítés',
+    intgUninstall: 'Eltávolítás',
+    intgReinstall: 'Újratelepítés: {v}',
+    intgOverwrite: 'Felülírás',
+    intgConfirm: 'Megerősítés',
+    intgConfirmWrite: 'Ide íródik: {path}',
+    intgConfirmRemove: 'Ez törlődik: {path}',
+    intgConfirmOverwriteModified: 'Az adott fájlban végzett módosításaid felülíródnak.',
+    intgConfirmOverwriteOccupied: 'Az adott mappában lévő SKILL.md lecserélődik.',
+    intgInstalledHint: 'Telepítve. Új munkamenetben lép életbe.',
+    intgInstallElsewhere: 'Telepítés másik mappába…',
+    intgPickDirTitle: 'Képességmappa kiválasztása',
+    intgDownloadZip: 'Képesség letöltése (zip)',
+    intgSaveZipTitle: 'Képesség mentése',
+    intgSavedTo: 'Mentve ide: {path}',
+    intgCopied: 'Másolva',
+    intgCliEphemeral:
+      'Előbb húzd a UniWork Office-ot az Alkalmazások mappába, csak utána használd a parancssort.',
+    intgCopyPath: 'Elérési út másolása',
+    intgCliNeedsUpdate:
+      'Ez a képesség {v} vagy újabb parancssort igényel; frissítsd a UniWork Office-ot.',
+    intgLoading: 'Ellenőrzés…',
+    intgUpdateDue: 'Képességfrissítés érhető el',
+    setChange: 'Módosítás',
+    today: 'Ma',
+    yesterday: 'Tegnap',
+    language: 'Nyelv',
+    closeTab: 'Lap bezárása',
+    tabList: 'Összes lap',
+    appMenu: 'Menü',
+    newTab: 'Új lap',
+    onbTitle1: 'Üdvözlünk a UniWork Office-ban',
+    onbSubtitle1: 'Dokumentumok, táblázatok, diák és PDF-fájlok egy alkalmazásban',
+    onbBody1:
+      'Készítsen dokumentumokat, táblázatokat és diákat, vagy nézzen át PDF-fájlokat a saját számítógépén.',
+    onbTitle2: 'AI minden lépésnél',
+    onbBody2:
+      'Írjon, fogalmazzon át és kérjen magyarázatot a dokumentumon belül. Az AI a UniWork-fiókjával működik.',
+    onbSkip: 'Kihagyás',
+    onbNext: 'Következő',
+    onbStart: 'Első lépések',
+    onbStepAria: 'Oldal: {n}/{total}',
+    onbTitle3: 'Minden készen áll',
+    onbBody3: 'Kezdésként nyisson meg egy fájlt, vagy hozzon létre új dokumentumot.',
+    onbNote3:
+      'Az AI használata nem kötelező. A szerkesztés a saját gépén történik; a fájlok megnyitásához és mentéséhez nem kell fiók.',
+    onbBack: 'Vissza',
+    defaultProject: 'Alapértelmezett projekt',
+    deleteProject: 'Projekt törlése…',
+    deleteProjectConfirm:
+      'Törli a projektet?\nFájljai visszakerülnek az alapértelmezett projektbe, és nem vesznek el.',
+    moveToProject: 'Áthelyezés projektbe',
+    newProject: 'Új projekt',
+    projEmpty:
+      'Rendezze az összetartozó dokumentumokat egy projektbe. Az AI-beszélgetések előzményei projektenként tárolódnak.',
+    projEmptyHint:
+      'Hozzon létre egy fájlt, vagy kattintson jobb gombbal egy nemrég használt fájlra, és válassza az „Áthelyezés projektbe” lehetőséget.',
+    projMoreActions: 'További műveletek: {name}',
+    projectName: 'Projekt neve',
+    projects: 'Projektek',
+    secProjectFiles: 'Projektfájlok',
+    timelineCount: '{n} elem',
+    timelineCountOne: '{n} elem',
+  },
   vi: {
     navRecent: 'Gần đây',
     navStarred: 'Đã gắn sao',
     navWorkbench: 'Bàn làm việc',
     cloudSortRecent: 'Gần đây',
     cloudSortOldest: 'Cũ nhất',
-    navTrash: 'Thùng rác',
-    navTrashTip: 'Tệp đã xóa được chuyển vào Thùng rác hệ thống và có thể khôi phục từ đó',
     secQuickStart: 'Bắt đầu nhanh',
     secRecent: 'Gần đây',
     secStarred: 'Đã gắn sao',
     secProjectFiles: 'Tệp dự án',
-    secActivity: 'Hoạt động',
     colName: 'Tên',
     colLocation: 'Vị trí',
     colModified: 'Sửa đổi',
@@ -6920,11 +7086,7 @@ export const strings = {
     projEmptyHint: 'Tạo một tệp, hoặc nhấp chuột phải vào tệp gần đây và chọn "Chuyển sang dự án".',
     timelineCount: '{n} mục',
     timelineCountOne: '{n} mục',
-    timelineEmpty: 'Chưa có cuộc trò chuyện AI nào trong dự án này.',
-    timelineYou: 'Bạn',
-    timelineUserAria: 'Người dùng',
     untitled: 'Chưa đặt tên',
-    noContent: '(trống)',
     account: 'Tài khoản',
     loginOpenShort: 'Mở trang đăng nhập thủ công',
     appVersion: 'Phiên bản {v}',
@@ -7003,11 +7165,11 @@ export const strings = {
     intgCopy: 'Sao chép',
     intgStep2Title: 'Thử ngay',
     intgStep2Desc: 'Mở chat mới trong trợ lý và hỏi bằng lời thường, ví dụ:',
-    intgStep2DescBefore: 'Sau khi cài, mở chat mới trong trợ lý và hỏi bằng lời thường, ví dụ:',
     intgExample1: 'Chuyển ~/Downloads/report.md thành tài liệu Word',
     intgExample2: 'Tạo bài trình chiếu 6 slide về kết quả Q3 của chúng ta',
     intgExample3: 'Chuyển budget.xlsx sang PDF và mở trong UniWork Office',
-    intgStep2Note: 'Trợ lý tự chạy dòng lệnh UniWork Office ({cmd}); bạn không cần gõ gì.',
+    intgStep2Note:
+      'Trợ lý tự gọi dòng lệnh UniWork Office ({cmd}) hoặc MCP. Bạn chỉ cần mô tả việc muốn làm.',
     intgCliTitle: 'Nâng cao: dòng lệnh UniWork Office',
     intgCliReady: 'UniWork Office ({cmd}) {v} · sẵn sàng trong terminal ({path})',
     intgCliNotOnPath:
@@ -7043,7 +7205,6 @@ export const strings = {
     setChange: 'Thay đổi',
     today: 'Hôm nay',
     yesterday: 'Hôm qua',
-    daysAgo: '{n} ngày trước',
     language: 'Ngôn ngữ',
     closeTab: 'Đóng tab',
     tabList: 'Tất cả tab',
@@ -7129,6 +7290,9 @@ export const strings = {
     setAiShowSidebar: 'Hiện thanh bên AI',
     setAiShowSidebarDesc:
       'Khi tắt, trình soạn thảo ẩn thanh bên AI và nút bên; thao tác AI trong dải công cụ hoặc trình đơn vẫn mở bảng AI, và tài liệu mới sẽ không mở nó.',
+    setAiShowAskTrigger: 'Hiện nút Hỏi UNI khi chọn nội dung',
+    setAiShowAskTriggerDesc:
+      'Hiện nút Hỏi UNI bên cạnh văn bản hoặc ô đã chọn. Khi tắt, bạn vẫn dùng được thanh bên AI.',
     setAiOpenInNewDocs: 'Mở bảng AI trong tài liệu mới',
     setAiOpenInNewDocsDesc:
       'Khi tắt, tài liệu mới mở sẽ thu gọn bảng AI; chỉ cần một lần bấm để mở lại khi cần.',
@@ -7138,7 +7302,6 @@ export const strings = {
     setMcpPort: 'Cổng',
     setMcpRunning: 'Đang chạy',
     setMcpStopped: 'Không chạy',
-    setMcpConn: 'Kết nối',
     setMcpUrlHttp: 'HTTP truyền luồng (khuyến nghị)',
     setMcpUrlSse: 'SSE (máy khách cũ)',
     setMcpCopy: 'Sao chép',
@@ -7170,7 +7333,6 @@ export const strings = {
     intgMcpHttpDesc:
       'Chạy bên trong UniWork Office; trợ lý kết nối với một URL và bạn có thể theo dõi nó tạo tài liệu từng bước trong trình chỉnh sửa Word. UniWork Office phải luôn mở; hiện tại chỉ hỗ trợ tài liệu Word.',
     intgMcpHttpAdvanced: 'Nâng cao: các điểm cuối khác và nhật ký',
-    intgMcpTryNote: 'Trợ lý gọi UniWork Office thông qua MCP; bạn không bao giờ phải nhập lệnh.',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Chạy lệnh này một lần trong terminal:',
     intgMcpOtherTitle: 'Cursor, Claude Desktop hoặc bất kỳ trợ lý hỗ trợ MCP nào khác',
@@ -7188,12 +7350,9 @@ export const strings = {
     navWorkbench: '工作台',
     cloudSortRecent: '最近',
     cloudSortOldest: '最早',
-    navTrash: '垃圾桶',
-    navTrashTip: '刪除的檔案會移至系統垃圾桶，可從那裡還原',
     secQuickStart: '快速開始',
     secRecent: '最近使用',
     secStarred: '收藏',
-    secActivity: '專案動態',
     colName: '名稱',
     colLocation: '位置',
     colModified: '修改時間',
@@ -7291,11 +7450,7 @@ export const strings = {
     deleteConfirmMany: '確定將以下 {n} 個檔案移至垃圾桶？',
     deleteMoreCount: '… 等共 {n} 個',
     delete: '刪除',
-    timelineEmpty: '此專案還沒有 AI 對話紀錄。',
-    timelineYou: '你',
-    timelineUserAria: '使用者',
     untitled: '未命名',
-    noContent: '（無內容）',
     account: '帳號',
     loginOpenShort: '手動開啟登入頁',
     appVersion: '版本 {v}',
@@ -7343,6 +7498,9 @@ export const strings = {
     setAiShowSidebar: '顯示 AI 側欄',
     setAiShowSidebarDesc:
       '關閉後，編輯器會隱藏 AI 側欄和側邊按鈕；功能區或選單中的 AI 操作仍可開啟面板，新文件也不會自動開啟。',
+    setAiShowAskTrigger: '選取文字時顯示「AI 修改」浮窗',
+    setAiShowAskTriggerDesc:
+      '關閉後，跟隨文字選取範圍出現的「AI 修改」快捷按鈕將不再顯示；AI 面板仍可正常使用。',
     setAiOpenInNewDocs: '在新文件中開啟 AI 面板',
     setAiOpenInNewDocsDesc: '關閉後，新開啟的文件預設收合 AI 面板；需要時點一下即可展開。',
     settings: '設定',
@@ -7354,7 +7512,6 @@ export const strings = {
     setMcpPort: '連接埠',
     setMcpRunning: '執行中',
     setMcpStopped: '未執行',
-    setMcpConn: '連線資訊',
     setMcpUrlHttp: 'Streamable HTTP（建議）',
     setMcpUrlSse: 'SSE（舊版用戶端）',
     setMcpCopy: '複製',
@@ -7419,11 +7576,10 @@ export const strings = {
     intgCopy: '複製',
     intgStep2Title: '試試看',
     intgStep2Desc: '在助理中開一個新對話，用平常說話的方式提出需求，例如：',
-    intgStep2DescBefore: '安裝好後，在助理中開一個新對話，用平常說話的方式提出需求，例如：',
     intgExample1: '把 ~/Downloads/report.md 轉成 Word 文件',
     intgExample2: '做一份 6 頁的簡報，介紹我們第三季的業績',
     intgExample3: '把 budget.xlsx 轉成 PDF，並在 UniWork Office 中開啟',
-    intgStep2Note: '助理會自行呼叫 UniWork Office ({cmd}) 命令列，你不需要輸入任何指令。',
+    intgStep2Note: '助理會透過命令列或 MCP 自行呼叫 UniWork Office ({cmd})，你不需要輸入任何指令。',
     intgCliPartTitle: 'CLI · 命令列 + skill',
     intgCliPartDesc:
       '適合能執行終端機指令的助理（Claude Code、Codex、Cursor 等）。安裝 skill 後，助理會自己呼叫 UniWork Office ({cmd}) 命令列建立、轉換、讀取和編輯檔案，你不需要輸入任何指令。',
@@ -7437,7 +7593,6 @@ export const strings = {
     intgMcpHttpDesc:
       '在 UniWork Office 內執行，助理透過網址連線，可以看著它在 Word 編輯器裡逐步產生。需要 UniWork Office 保持開啟；目前只支援 Word。',
     intgMcpHttpAdvanced: '進階：其他位址與記錄',
-    intgMcpTryNote: '助理會透過 MCP 呼叫 UniWork Office，你不需要輸入任何指令。',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: '在終端機執行一次：',
     intgMcpOtherTitle: 'Cursor、Claude Desktop 或其他支援 MCP 的助理',
@@ -7479,7 +7634,6 @@ export const strings = {
     setChange: '變更',
     today: '今天',
     yesterday: '昨天',
-    daysAgo: '{n} 天前',
     language: '語言',
     closeTab: '關閉分頁',
     tabList: '全部分頁',

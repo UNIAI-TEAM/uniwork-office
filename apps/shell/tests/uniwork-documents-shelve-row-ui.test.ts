@@ -134,7 +134,6 @@ describe('UNI-1961 live-row Lưu trữ (shelve) in the Documents home', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
           }),

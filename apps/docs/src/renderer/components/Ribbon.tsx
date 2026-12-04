@@ -1,3 +1,6 @@
+import type { ThemeFileTheme } from '@genoffice/docx-engine'
+import { pictureReplacement } from '../editor/picture-bytes'
+import { imageSizeOf } from '../editor/persistable-image'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Lang } from '@genoffice/i18n'
@@ -62,7 +65,12 @@ import {
 } from '@genoffice/ui'
 import { HIGHLIGHT_CSS } from '../editor/extensions'
 import { applyCase, type CaseMode } from '../editor/case-transform'
-import { isRtlUiLang, setParagraphDirection, setSelectionAlign } from '../editor/direction'
+import {
+  alignSelectionOrTable,
+  isRtlUiLang,
+  setParagraphDirection,
+  setSelectionAlign,
+} from '../editor/direction'
 import {
   bringForward,
   bringToFront,
@@ -73,8 +81,7 @@ import {
 import { selectedBoxIndex } from '../editor/selected-box'
 import { setInactiveSelectionShown } from '../editor/inactive-selection'
 import { stepParagraphIndent } from '../editor/indent'
-import { pasteFromClipboard } from '../editor/paste-actions'
-import type { PasteMode } from '../editor/paste-options'
+import { pasteFromClipboard, type PasteChoice } from '../editor/paste-actions'
 import { formatNumber } from '../editor/numbering'
 import { getActiveSubEditor } from '../editor/active-editor'
 import {
@@ -169,7 +176,6 @@ import type { RevisionFilter, RevisionScope } from '../editor/revision-filters'
 import {
   DesignTab,
   DrawTab,
-  imageSizeOf,
   InsertTab,
   LayoutTab,
   MailingsTab,
@@ -230,6 +236,7 @@ import {
   IconPasteMerge,
   IconPasteSource,
   IconPasteText,
+  IconPicture,
   IconPilcrow,
   IconFlipH,
   IconFlipV,
@@ -306,6 +313,8 @@ interface RibbonProps {
   onOpen: () => void
   onSave: () => void
   onSaveAs: () => void
+  onNewFromTemplate?: () => void
+  onSaveAsTemplate?: () => void
   /** File ▸ Save as a copy: web bridge only — the locked-out tab's copy (UNI-1920); absent on desktop */
   onSaveCopy?: () => void
   onExportPdf?: () => void
@@ -340,6 +349,11 @@ interface RibbonProps {
   onThemeFonts: (fonts: ThemeFonts) => void
   themeColors: ThemeColors | null
   onThemeColors: (colors: ThemeColors) => void
+  onDesignDefault: () => void
+  onThemePick?: (theme: ThemeFileTheme) => void
+  onThemeSave?: () => void
+  onThemeNotice?: (message: string) => void
+  onPageDefault: (section: SectionSettings, mirror: boolean) => void
   /** Draw → pen / highlighter / eraser */
   inkTool: InkTool
   onInkTool: (tool: InkTool) => void
@@ -434,6 +448,7 @@ interface RibbonProps {
   protectActive: boolean
   onProtectDoc: () => void
   onCompare: () => void
+  onCombine?: () => void
   /** Mailings: the data source the user picked, null when there is none yet */
   mergeSource: MergeDataSource | null
   /** Mailings: open the file dialog and read the recipient list */
@@ -782,6 +797,8 @@ function RibbonInner({
   onOpen,
   onSave,
   onSaveAs,
+  onNewFromTemplate,
+  onSaveAsTemplate,
   onSaveCopy,
   onExportPdf,
   onPrint,
@@ -806,6 +823,11 @@ function RibbonInner({
   themeFonts,
   onThemeFonts,
   onThemeColors,
+  onDesignDefault,
+  onThemePick,
+  onThemeSave,
+  onThemeNotice,
+  onPageDefault,
   inkTool,
   onInkTool,
   inkPresets,
@@ -886,6 +908,7 @@ function RibbonInner({
   protectActive,
   onProtectDoc,
   onCompare,
+  onCombine,
   filePath,
   viewMode,
   onViewMode,
@@ -1324,51 +1347,15 @@ function RibbonInner({
     align: sub ? fs.align : fs.shapeTextAlign,
   }
 
-  /**
-   * Replace the selected image's bytes (shared by Replace Picture / remove background / crop).
-   * Original images (docxIndex set) swap bytes in place via the imageReplace patch: the
-   * drawing XML survives, so wrap/position/docxIndex — and with them the Position gallery —
-   * keep working. Images not yet saved (genImage) just update their pending payload.
-   * Display size keeps the current width; height adapts to the new image's aspect ratio.
-   */
-  const applyPictureBytes = async (dataUrl: string) => {
-    if (!canEdit) return
-    const m = /^data:(image\/(?:png|jpeg|gif));base64,(.*)$/s.exec(dataUrl)
-    if (!m) return
-    const attrs = editor.getAttributes('docProtected')
-    if (attrs?.blockType !== 'image') return
-    try {
-      const natural = await imageSizeOf(dataUrl)
-      const currentW = Number(attrs.imageWidthPx) || Math.min(natural.width, 620)
-      const w = Math.max(1, Math.round(currentW))
-      const h = Math.max(1, Math.round((currentW * natural.height) / natural.width))
-      const isOriginal = attrs.docxIndex !== null && attrs.docxIndex !== undefined
-      editor
-        .chain()
-        .focus()
-        .updateAttributes('docProtected', {
-          imageDataUrl: dataUrl,
-          imageWidthPx: w,
-          imageHeightPx: h,
-          // The new bytes are the full picture (crop/cutout bake destructively) and
-          // the replace pipeline strips a:srcRect on save — drop a Word-authored
-          // crop/fill window or it would keep clipping the new image until reload
-          imageCrop: null,
-          imageFillRect: null,
-          ...(isOriginal
-            ? { imageReplace: { base64: m[2], mime: m[1] } }
-            : { genImage: { base64: m[2], mime: m[1], widthPx: w, heightPx: h } }),
-        })
-        .run()
-    } catch {
-      /* image decode failed: keep the original untouched */
-    }
-  }
-
+  const pictureAllowed = useRef(false)
+  pictureAllowed.current = canEdit && !isProtected && !trackChangesForced
+  const selectedPicture = () => pictureReplacement(editor, ed, () => pictureAllowed.current)
+  const applyPictureBytes = (dataUrl: string) => selectedPicture()?.(dataUrl)
   const replacePicture = async () => {
+    const replace = selectedPicture()
+    if (!replace) return
     const picked = await window.desktop.pickImage()
-    if (!picked) return
-    await applyPictureBytes(`data:${picked.mime};base64,${picked.base64}`)
+    if (picked) await replace(`data:${picked.mime};base64,${picked.base64}`)
   }
 
   const rotatePicture = (deltaDeg: number) => {
@@ -1469,7 +1456,7 @@ function RibbonInner({
     if (!canEdit) return
     editor.view.focus()
     enterSelectedTable(editor.state, editor.view.dispatch)
-    command(editor.state, editor.view.dispatch)
+    command(editor.state, editor.view.dispatch, editor.view)
   }
 
   // ---- Table borders / vertical alignment / row height & column width ----
@@ -2238,7 +2225,7 @@ function RibbonInner({
   }
 
   const [pasteSpecial, setPasteSpecial] = useState(false)
-  const pasteAs = (mode?: PasteMode) => {
+  const pasteAs = (mode?: PasteChoice) => {
     setDropdown(null)
     if (canEdit) void pasteFromClipboard(ed, mode)
   }
@@ -2343,6 +2330,27 @@ function RibbonInner({
             </button>
             {dropdown === 'file' && (
               <div data-rb-panel="" className="file-menu" ref={fileMenuRef}>
+                {cap('open') && onNewFromTemplate && (
+                  <button
+                    onClick={() => {
+                      setDropdown(null)
+                      onNewFromTemplate()
+                    }}
+                  >
+                    {t('appTemplateGalleryTitle')}
+                  </button>
+                )}
+                {cap('saveAs') && onSaveAsTemplate && (
+                  <button
+                    disabled={!hasDoc}
+                    onClick={() => {
+                      setDropdown(null)
+                      onSaveAsTemplate()
+                    }}
+                  >
+                    {t('appTemplateSaveAction')}
+                  </button>
+                )}
                 {cap('open') && (
                   <button
                     onClick={() => {
@@ -3803,6 +3811,10 @@ function RibbonInner({
                         <IconPasteText size={16} />
                         {t('appPasteTextOnly')}
                       </button>
+                      <button role="menuitem" onClick={() => pasteAs('picture')}>
+                        <IconPicture size={16} />
+                        {t('ribbonPasteFormatPicture')}
+                      </button>
                       <div className="spacing-menu-sep" />
                       <button
                         role="menuitem"
@@ -4496,7 +4508,7 @@ function RibbonInner({
                       t('ribbonAlignLeftTip', { keys: shortcutHint('align-left') }),
                       'align-left',
                     )}
-                    onClick={() => setSelectionAlign(ed, 'left')}
+                    onClick={() => alignSelectionOrTable(ed, 'left')}
                   >
                     <IconAlignLeft />
                   </button>
@@ -4508,7 +4520,7 @@ function RibbonInner({
                       t('ribbonAlignCenterTip', { keys: shortcutHint('align-center') }),
                       'align-center',
                     )}
-                    onClick={() => setSelectionAlign(ed, 'center')}
+                    onClick={() => alignSelectionOrTable(ed, 'center')}
                   >
                     <IconAlignCenter />
                   </button>
@@ -4520,7 +4532,7 @@ function RibbonInner({
                       t('ribbonAlignRightTip', { keys: shortcutHint('align-right') }),
                       'align-right',
                     )}
-                    onClick={() => setSelectionAlign(ed, 'right')}
+                    onClick={() => alignSelectionOrTable(ed, 'right')}
                   >
                     <IconAlignRight />
                   </button>
@@ -4532,7 +4544,7 @@ function RibbonInner({
                       t('ribbonJustifyTip', { keys: shortcutHint('align-justify') }),
                       'align-justify',
                     )}
-                    onClick={() => setSelectionAlign(ed, 'justify')}
+                    onClick={() => alignSelectionOrTable(ed, 'justify')}
                   >
                     <IconAlignJustify />
                   </button>
@@ -4825,6 +4837,10 @@ function RibbonInner({
             themeFonts={themeFonts}
             onThemeFonts={onThemeFonts}
             onThemeColors={onThemeColors}
+            onDesignDefault={onDesignDefault}
+            onThemePick={onThemePick}
+            onThemeSave={onThemeSave}
+            onNotice={onThemeNotice}
           />
         ) : tab === 'layout' ? (
           <LayoutTab
@@ -4837,6 +4853,7 @@ function RibbonInner({
             activeSection={activeSection}
             onInsertSectionBreak={onInsertSectionBreak}
             onPaperSizeAll={onPaperSizeAll}
+            onPageDefault={onPageDefault}
             mirrorMargins={mirrorMargins}
             onMirrorMargins={onMirrorMargins}
           />
@@ -4906,6 +4923,7 @@ function RibbonInner({
             protectActive={protectActive}
             onProtectDoc={onProtectDoc}
             onCompare={onCompare}
+            onCombine={onCombine}
           />
         ) : (
           <ViewTab

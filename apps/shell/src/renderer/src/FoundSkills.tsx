@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Markdown } from '@genoffice/ui'
+import { useSlidingIndicator } from './settings-indicator'
+import '@genoffice/ui/markdown.css'
 import type { StringKey, TFunc } from './locale'
 import type { FoundSkill, RecommendedSkill } from '../../shared/found-skill'
 
@@ -57,6 +60,11 @@ export function FoundSkills({ t }: { t: TFunc }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [tab, setTab] = useState<Category | 'all' | null>(null)
   const [section, setSection] = useState<Section | null>(null)
+
+  const segment = useRef<HTMLDivElement>(null)
+  const filter = useRef<HTMLDivElement>(null)
+  const segmentIndicator = useSlidingIndicator(segment, '[aria-selected="true"]', section)
+  const filterIndicator = useSlidingIndicator(filter, '[aria-selected="true"]', section === 'recommended' ? tab : false)
 
   const load = useCallback(async () => {
     // the method itself is checked, not just the bridge: a preload from before
@@ -154,7 +162,8 @@ export function FoundSkills({ t }: { t: TFunc }) {
 
       <div className="set-intg-head">
         {categories.length > 0 ? (
-          <div className="set-intg-tabs set-intg-sections" role="tablist">
+          <div ref={segment} className="set-intg-tabs set-intg-sections" role="tablist">
+            <span ref={segmentIndicator} className="set-indicator" aria-hidden="true" />
             {sectionTab('mine', `${t('intgSkillsMine')} (${skills.length})`)}
             {sectionTab('recommended', t('intgSkillsRecommended'))}
           </div>
@@ -211,7 +220,7 @@ export function FoundSkills({ t }: { t: TFunc }) {
       )}
 
       {shown === 'mine' && skills.length > 0 && (
-        <div className="set-intg-list">
+        <div className="set-intg-list set-skill-grid">
           {skills.map((skill) => (
             <SkillRow
               key={skill.path}
@@ -229,7 +238,8 @@ export function FoundSkills({ t }: { t: TFunc }) {
 
       {shown === 'recommended' && categories.length > 0 && (
         <div className="set-intg-list">
-          <div className="set-intg-tabs" role="tablist" aria-label={t('intgSkillsRecommended')}>
+          <div ref={filter} className="set-intg-tabs" role="tablist" aria-label={t('intgSkillsRecommended')}>
+            <span ref={filterIndicator} className="set-indicator" aria-hidden="true" />
             {(['all', ...categories] as const).map((c) => (
               <button
                 key={c}
@@ -243,7 +253,7 @@ export function FoundSkills({ t }: { t: TFunc }) {
               </button>
             ))}
           </div>
-          <div role="tabpanel">
+          <div role="tabpanel" className="set-skill-grid">
             {(current === 'all'
               ? recommended
               : recommended.filter((s) => categoryOf(s) === current)
@@ -310,8 +320,10 @@ function categoryOf(s: RecommendedSkill): Category {
 function SkillRow({ t, skill, action }: { t: TFunc; skill: FoundSkill; action?: React.ReactNode }) {
   const [body, setBody] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
+  const [open, setOpen] = useState(false)
 
   const show = async () => {
+    setOpen(true)
     if (body !== null || reading) return
     setReading(true)
     try {
@@ -334,19 +346,92 @@ function SkillRow({ t, skill, action }: { t: TFunc; skill: FoundSkill; action?: 
         </div>
         {action && <div className="set-intg-actions">{action}</div>}
       </div>
-      <details
-        className="set-intg-details"
-        onToggle={(e) => {
-          if ((e.currentTarget as HTMLDetailsElement).open) void show()
-        }}
+      <button
+        type="button"
+        className="set-btn skill-read"
+        aria-haspopup="dialog"
+        onClick={() => void show()}
       >
-        <summary>{t('intgSkillsRead')}</summary>
-        {body === null ? null : (
-          <pre className="set-intg-code set-intg-code-block">
-            <code>{body}</code>
-          </pre>
-        )}
-      </details>
+        {t('intgSkillsRead')}
+      </button>
+      {open && (
+        <SkillDetail
+          skill={skill}
+          t={t}
+          body={body}
+          action={action}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </div>
+  )
+}
+
+function SkillDetail({
+  skill,
+  t,
+  body,
+  action,
+  onClose,
+}: {
+  skill: FoundSkill
+  t: TFunc
+  body: string | null
+  action?: React.ReactNode
+  onClose: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const [copied, setCopied] = useState(false)
+  useLayoutEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+  // The heading already shows the metadata; copy only the instructions.
+  const text = body?.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '').trim()
+  return (
+    <dialog
+      className="modal skill-detail"
+      ref={dialog}
+      {...{ closedby: 'any' }}
+      aria-labelledby={titleId}
+      onClose={onClose}
+    >
+      <header>
+        <h1 id={titleId}>{skill.name}</h1>
+        <button className="set-btn" autoFocus onClick={() => dialog.current?.close()}>
+          {t('setClose')}
+        </button>
+      </header>
+      {skill.description && <p className="set-field-desc">{skill.description}</p>}
+      <div
+        className="skill-instructions"
+        role="region"
+        aria-labelledby={titleId}
+        tabIndex={0}
+        aria-busy={body === null}
+      >
+        {text ? (
+          <Markdown text={text} />
+        ) : (
+          t(body === null ? 'skillDetailLoading' : 'skillDetailEmpty')
+        )}
+      </div>
+      <div className="modal-buttons">
+        <button
+          className="set-btn"
+          disabled={!text}
+          onClick={async () => {
+            const bridge = api()
+            if (text && bridge?.copyText) {
+              await bridge.copyText(text)
+              setCopied(true)
+            }
+          }}
+        >
+          {t(copied ? 'intgCopied' : 'skillDetailCopy')}
+        </button>
+        {action}
+      </div>
+    </dialog>
   )
 }

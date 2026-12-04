@@ -3,6 +3,10 @@ import type { zh } from './zh'
 export const ar = {
   searchMatchCase: 'مطابقة حالة الأحرف',
   searchWholeWord: 'كلمة كاملة',
+  ocrRecognize: 'التعرف على النص',
+  ocrRecognizeTip: 'تشغيل التعرف الضوئي على جميع الصفحات الممسوحة في هذا المستند (بلا حد)',
+  ocrNothing: 'لا توجد صفحات ممسوحة للتعرف عليها.',
+  texteditReveal: 'إظهار النص على الصفحة بعد التحرير؛ عند الإيقاف يبقى في طبقة البحث غير المرئية',
   commentsPanel: 'تعليقات',
   commentsFilter: 'تصفية التعليقات',
   commentsEmpty: 'لا توجد تعليقات في هذا المستند بعد',

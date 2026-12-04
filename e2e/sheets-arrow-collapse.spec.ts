@@ -1,9 +1,12 @@
 import { test, expect } from '@playwright/test'
-import { mkdtemp } from 'node:fs/promises'
+import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
+import type { UniverRuntime } from '../apps/sheets/src/renderer/univer-state'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+
+type DebugWindow = Window & { __genofficeDebug?: Pick<UniverRuntime, 'univerAPI'> }
 
 // the preload exposes window.__genofficeDebug only under this env var; the
 // spec needs it to read the selection through Univer's Facade
@@ -151,4 +154,95 @@ test.describe('sheets: arrow collapses a multi-cell selection to the active cell
       await closeAndSaveVideo(launched, 'sheets-arrow-collapse')
     }
   })
+})
+
+test('Sheets moves and extends the text selection by whole words inside an edited cell', async () => {
+  const scratch = await mkdtemp(join(tmpdir(), 'sheets-edit-word-'))
+  const file = join(scratch, 'edit.xlsx')
+  await copyFile(
+    resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx'),
+    file,
+  )
+  const launched = await launchShell({
+    onboardingSeen: true,
+    videoDir: 'sheets-edit-word',
+    openFile: file,
+  })
+  try {
+    const sheets = await waitForPageWithUrl(launched.app, '://sheets/')
+    await expect
+      .poll(() =>
+        sheets.evaluate(() =>
+          (window as DebugWindow).__genofficeDebug?.univerAPI
+            .getActiveWorkbook()
+            ?.getActiveSheet()
+            ?.getRange('B1')
+            .getValue(),
+        ),
+      )
+      .toBe(10)
+    await expect
+      .poll(() =>
+        sheets.evaluate(() =>
+          [...document.querySelectorAll('canvas')]
+            .map((c) => c.getBoundingClientRect())
+            .some((r) => r.width > 500 && r.height > 300),
+        ),
+      )
+      .toBe(true)
+    const point = await sheets.evaluate(async () => {
+      const sheet = (window as DebugWindow)
+        .__genofficeDebug!.univerAPI.getActiveWorkbook()!
+        .getActiveSheet()!
+      const cell = sheet.getRange('B2')
+      await cell.setValue('alpha beta gamma')
+      const canvas = [...document.querySelectorAll('canvas')]
+        .map((c) => c.getBoundingClientRect())
+        .find((r) => r.width > 500 && r.height > 300)!
+      const bounds = cell.getCellRect()
+      return {
+        x: canvas.x + bounds.x + bounds.width / 2,
+        y: canvas.y + bounds.y + bounds.height / 2,
+      }
+    })
+    await sheets.mouse.click(point.x, point.y)
+    await sheets.keyboard.press('F2')
+    await sheets.keyboard.press('End')
+    const word = process.platform === 'darwin' ? 'Alt' : 'Control'
+    await sheets.keyboard.press(word + '+Shift+ArrowLeft')
+    await sheets.keyboard.press(word + '+Shift+ArrowLeft')
+    await sheets.keyboard.press(word + '+Shift+ArrowRight')
+    await sheets.keyboard.type('X')
+    await sheets.keyboard.press('Enter')
+    await expect
+      .poll(() =>
+        sheets.evaluate(() =>
+          (window as DebugWindow)
+            .__genofficeDebug!.univerAPI.getActiveWorkbook()!
+            .getActiveSheet()!
+            .getRange('B2')
+            .getValue(),
+        ),
+      )
+      .toBe('alpha beta X')
+    // A ribbon action on a selected word must leave the surrounding text unformatted.
+    await sheets.mouse.click(point.x, point.y)
+    await sheets.keyboard.press('F2')
+    await sheets.keyboard.press('End')
+    await sheets.keyboard.press(word + '+Shift+ArrowLeft')
+    await sheets.locator('button[data-tip="Bold"]').click()
+    await sheets.keyboard.press('Enter')
+    const boldRuns = () =>
+      sheets.evaluate(() => {
+        const body = (window as DebugWindow)
+          .__genofficeDebug!.univerAPI.getActiveWorkbook()!
+          .getActiveSheet()!
+          .getRange('B2')
+          .getCellData()?.p?.body
+        return body?.textRuns?.filter((run) => run.ts?.bl === 1).map(({ st, ed }) => [st, ed])
+      })
+    await expect.poll(boldRuns).toEqual([[11, 12]])
+  } finally {
+    await closeAndSaveVideo(launched, 'sheets-edit-word')
+  }
 })

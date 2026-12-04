@@ -3,6 +3,11 @@ import type { zh } from './zh'
 export const nl = {
   searchMatchCase: 'Hoofdlettergevoelig',
   searchWholeWord: 'Alleen hele woorden',
+  ocrRecognize: 'Tekst herkennen',
+  ocrRecognizeTip: 'Voert OCR uit op alle gescannte pagina’s van dit document (zonder limiet)',
+  ocrNothing: 'Geen gescannte pagina’s om te herkennen.',
+  texteditReveal:
+    'Toont de tekst na bewerking op de pagina; uit blijft hij in de onzichtbare zoeklaag',
   commentsPanel: 'Opmerkingen',
   commentsFilter: 'Opmerkingen filteren',
   commentsEmpty: 'Nog geen opmerkingen in dit document',

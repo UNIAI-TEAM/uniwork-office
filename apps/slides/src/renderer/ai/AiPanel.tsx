@@ -1,4 +1,11 @@
 import {
+  AiSkillChips,
+  useSkillAttachments,
+  SkillAttachmentDraft,
+  SkillAttachmentMenu,
+  type PreparedSkillMessage,
+} from '@genoffice/ui'
+import {
   aiUniworkText,
   isUniworkRefusalErrorKey,
   aiPanelWidthAtPointer,
@@ -14,6 +21,7 @@ import {
   isComposerPopupOpen,
   useUniworkDisclosureAck,
   useOverlayDock,
+  useImeEnterGuard,
 } from '@genoffice/ui'
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
@@ -52,6 +60,15 @@ import {
 import { platform } from '../capabilities'
 import type { AiSettings, AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
+import {
+  AI_PANEL_WIDTH_DEFAULT,
+  AttachmentCardIcon,
+  clampAiPanelWidth,
+  fileImageIcon,
+  formatAttachmentSize,
+  SentAttachments,
+  truncateCardName,
+} from '@genoffice/ui'
 import {
   createSlidesSkill,
   type DeckAccess,
@@ -113,15 +130,6 @@ import sendEnterOn from '../assets/send-enter-on.png'
 import sendEnterOff from '../assets/send-enter-off.png'
 import sendStop from '../assets/send-stop.png'
 import attachIcon from '../assets/attach-icon.png'
-import filePdfIcon from '../assets/file-pdf.png'
-import fileWordIcon from '../assets/file-word.png'
-import fileExcelIcon from '../assets/file-excel.png'
-import filePptIcon from '../assets/file-ppt.png'
-import fileImageIcon from '../assets/file-image.png'
-import fileVideoIcon from '../assets/file-video.png'
-import fileVoiceIcon from '../assets/file-voice.png'
-import fileDocumentIcon from '../assets/file-document.png'
-import fileGeneralIcon from '../assets/file-general.png'
 import { IconNewChat, IconSidebarCollapseLeft } from '../components/icons'
 import { cap } from '../capabilities'
 
@@ -151,124 +159,6 @@ const PASTE_MIME_EXT: Record<string, string> = {
   'image/webp': 'webp',
 }
 
-/** File-type icons for attachment cards (Genspark attachment icon set); exts the
- *  attachment allowlist doesn't accept yet are mapped ahead so they light up when added */
-const ATTACHMENT_CARD_ICON_GROUPS: [icon: string, exts: string[]][] = [
-  [fileWordIcon, ['doc', 'docx']],
-  [fileExcelIcon, ['xls', 'xlsx', 'xlsm', 'csv', 'tsv']],
-  [filePptIcon, ['ppt', 'pptx']],
-  [filePdfIcon, ['pdf']],
-  [fileImageIcon, ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'tiff', 'heic']],
-  [fileVideoIcon, ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v']],
-  [fileVoiceIcon, ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus']],
-  [
-    fileDocumentIcon,
-    [
-      'txt',
-      'md',
-      'markdown',
-      'rtf',
-      'log',
-      'json',
-      'yaml',
-      'yml',
-      'xml',
-      'html',
-      'htm',
-      'js',
-      'ts',
-      'tsx',
-      'jsx',
-      'py',
-      'java',
-      'c',
-      'h',
-      'cpp',
-      'go',
-      'rs',
-      'rb',
-      'sh',
-      'sql',
-      'css',
-    ],
-  ],
-]
-
-const ATTACHMENT_CARD_ICONS: Record<string, string> = Object.fromEntries(
-  ATTACHMENT_CARD_ICON_GROUPS.flatMap(([icon, exts]) => exts.map((ext) => [ext, icon])),
-)
-
-function AttachmentCardIcon({ ext }: { ext: string }) {
-  return <img src={ATTACHMENT_CARD_ICONS[ext] ?? fileGeneralIcon} alt="" aria-hidden />
-}
-
-/** Card name slot width: 190 card - 2 border - 8/14 padding - 40 icon - 10 gap */
-const CARD_NAME_MAX_WIDTH = 116
-let cardNameCtx: CanvasRenderingContext2D | null = null
-
-/** Ellipsize like the design: cut at the limit, strip trailing -_./spaces so
- *  punctuation never sits against the …; CSS text-overflow stays as fallback */
-function truncateCardName(name: string): string {
-  cardNameCtx ??= document.createElement('canvas').getContext('2d')
-  if (!cardNameCtx) return name
-  // must match the stack the card name actually renders with (body font in styles.css)
-  cardNameCtx.font =
-    "500 13px 'Segoe UI', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif"
-  if (cardNameCtx.measureText(name).width <= CARD_NAME_MAX_WIDTH) return name
-  let lo = 1
-  let hi = name.length
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1
-    if (cardNameCtx.measureText(`${name.slice(0, mid)}…`).width <= CARD_NAME_MAX_WIDTH) lo = mid
-    else hi = mid - 1
-  }
-  return `${name.slice(0, lo).replace(/[-_.\s]+$/, '')}…`
-}
-
-/** Read-only echo of the attachments a user message consumed from the composer
- *  (image previews when the file is still readable; otherwise the placeholder icon) */
-function SentAttachments({
-  atts,
-  previews,
-}: {
-  atts: AttachmentMeta[]
-  previews: Record<string, string>
-}) {
-  return (
-    <div className="ai-msg-attachments">
-      {atts.map((a) =>
-        ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
-          <span key={a.path} className="ai-attachment-thumb" title={a.name}>
-            {previews[a.path] ? (
-              <img src={previews[a.path]} alt={a.name} />
-            ) : (
-              <span className="ai-attachment-thumb-pending" aria-hidden>
-                <img src={fileImageIcon} alt="" />
-              </span>
-            )}
-          </span>
-        ) : (
-          <span key={a.path} className="ai-attachment-card" title={a.name}>
-            <span className="ai-attachment-card-icon">
-              <AttachmentCardIcon ext={a.ext} />
-            </span>
-            <span className="ai-attachment-card-meta">
-              <span className="ai-attachment-card-name">{truncateCardName(a.name)}</span>
-              <span className="ai-attachment-card-size">{formatAttachmentSize(a.sizeBytes)}</span>
-            </span>
-          </span>
-        ),
-      )}
-    </div>
-  )
-}
-
-function formatAttachmentSize(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-    : `${(bytes / 1024).toFixed(2)} KB`
-}
-
 /** Cap on tool args/output persisted to the transcript (the store layer has another 16k truncation fallback) */
 const PERSIST_TOOL_FIELD_MAX = 16_000
 
@@ -283,6 +173,7 @@ function safeJsonInput(input: unknown): string | undefined {
 }
 
 interface ChatEntry {
+  skills?: string[]
   role: 'user' | 'assistant'
   text: string
   error?: string
@@ -412,21 +303,9 @@ function AiTypingIndicator({ label }: { readonly label: string }) {
   )
 }
 
-/** Resizable panel width: always opens at the default (drag-resize lasts for
- * the session only); min/max match the Excel panel */
-const PANEL_WIDTH_DEFAULT = 360
-const PANEL_WIDTH_MIN = 280
-
 // A persisted width used to be restored here; drop the stale key so old
 // (possibly bug-shrunken) values never come back
 localStorage.removeItem('slides-ai-panel-width')
-
-function clampPanelWidth(w: number): number {
-  // The viewport can be transiently tiny (a WebContentsView is 0×0 until the
-  // shell lays it out), so never let the ceiling drop below the minimum
-  const max = Math.max(PANEL_WIDTH_MIN, Math.min(720, Math.round(window.innerWidth * 0.6)))
-  return Math.min(Math.max(w, PANEL_WIDTH_MIN), max)
-}
 
 /** the model chip's "Details" (one function: the picker keys an effect on its identity) */
 const openDesktopModelSettings = () => window.slidesApi.openAiModelSettings().catch(() => {})
@@ -487,7 +366,20 @@ export function AiPanel({
   // through the function, which announces and focuses the disclosure as Send does
   const uniworkSendBlockedRef = useRef(false)
   const refuseUniworkSendRef = useRef<() => boolean>(() => false)
-  const [busy, setBusy] = useState(false)
+  const skillAttachments = useSkillAttachments({
+    api: () => window.slidesApi,
+    enabled: platform() !== 'web',
+    scopeKey: currentFilePath,
+    canSend: () =>
+      !runBusy &&
+      needModelHint === null &&
+      !!loopRef.current &&
+      !loopRef.current.busy &&
+      !refuseUniworkSendRef.current(),
+  })
+  const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
+  const [runBusy, setBusy] = useState(false)
+  const busy = runBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-runs them through runWith on settle */
   const msgQueue = useChatRunQueue<{
     attachments: AttachmentMeta[]
@@ -571,8 +463,8 @@ export function AiPanel({
   // preferred = the user's chosen width (session only); panelWidth = what fits
   // the current window. Deriving the display width from the preference means a
   // transiently small window never permanently shrinks the panel.
-  const preferredWidthRef = useRef(PANEL_WIDTH_DEFAULT)
-  const [panelWidth, setPanelWidth] = useState(() => clampPanelWidth(preferredWidthRef.current))
+  const preferredWidthRef = useRef(AI_PANEL_WIDTH_DEFAULT)
+  const [panelWidth, setPanelWidth] = useState(() => clampAiPanelWidth(preferredWidthRef.current))
   const asideRef = useRef<HTMLElement>(null)
   // under 900 px the dock overlays the document: modal dialog, composer focus, Esc, focus return
   useOverlayDock({
@@ -594,7 +486,7 @@ export function AiPanel({
   // Re-derive the display width on window resize (max is 60% of the window);
   // growing the window back restores the preferred width
   useEffect(() => {
-    const onResize = () => setPanelWidth(clampPanelWidth(preferredWidthRef.current))
+    const onResize = () => setPanelWidth(clampAiPanelWidth(preferredWidthRef.current))
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -604,6 +496,7 @@ export function AiPanel({
   >([])
   const logRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const ime = useImeEnterGuard()
   /** Stop following once the user scrolls up; re-attach when near the bottom */
   const stickToBottomRef = useRef(true)
   /** Current chat's projectId/chatId, set after resolve succeeds */
@@ -1493,8 +1386,10 @@ export function AiPanel({
         // module-level getLang: the loop is created once, the component's lang would go stale
         onNotice: (notice) => {
           // the question was not sent: it goes back into the composer for the user to send again
-          if (notice.kind === 'conversation-restarted')
+          if (notice.kind === 'conversation-restarted') {
+            runSkillsRef.current?.restore()
             setInput((current) => current || lastInstructionRef.current)
+          }
           patchLastAssistant(
             (last) =>
               noticePatch(
@@ -1618,8 +1513,10 @@ export function AiPanel({
           qcPagesRef.current = []
           // a refused question (too long, rejected) was not answered: it goes back into the composer
           // to be shortened or fixed, as the message says
-          if (isUniworkRefusalErrorKey(errorKey))
+          if (isUniworkRefusalErrorKey(errorKey)) {
+            runSkillsRef.current?.restore()
             setInput((current) => current || lastInstructionRef.current)
+          }
           setChat((prev) => {
             const next = [...prev]
             const last = next.at(-1)
@@ -1724,12 +1621,15 @@ export function AiPanel({
     if (deckEmpty && galleryTemplateId) {
       const msgs = buildGalleryGenerateMessages(galleryTemplateId, topic, lang)
       if (msgs) {
-        setGalleryTemplateId(null)
-        runWith(msgs.instruction, msgs.displayText)
+        skillAttachments.send(msgs.instruction, (prepared) => {
+          const sent = runWith(msgs.instruction, msgs.displayText, { prepared })
+          if (sent) setGalleryTemplateId(null)
+          return sent
+        })
         return
       }
     }
-    runWith(topic)
+    skillAttachments.send(topic, (prepared) => runWith(topic, undefined, { prepared }))
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -1793,8 +1693,10 @@ export function AiPanel({
       scope?: AiScopeQuoteData
       /** resend of the last message: quote what it quoted */
       retry?: boolean
+      prepared?: PreparedSkillMessage
     },
   ): boolean => {
+    if (skillAttachments.isPreparing()) return false
     // starters and retry too: nothing runs until a model is chosen (the hint beside Send says so)
     if (needModelHint !== null) return false
     // ... nor until the UniWork disclosure is acknowledged and the composer note is clear
@@ -1806,6 +1708,7 @@ export function AiPanel({
     // qcRunningRef: the post-generation QC pass edits the deck outside the main loop — no concurrent runs
     if (!instruction || !loop || loop.busy || runStartingRef.current || qcRunningRef.current)
       return false
+    runSkillsRef.current = opts?.prepared ?? null
     runStartingRef.current = true
     setInput('')
     // The message consumes the composer attachments: they ride along (echoed on the
@@ -1849,6 +1752,7 @@ export function AiPanel({
       {
         role: 'user',
         text: shown,
+        ...(opts?.prepared ? { skills: opts.prepared.names } : {}),
         ...(sentAtts.length > 0 ? { attachments: sentAtts } : {}),
         ...(scope ? { scope } : {}),
       },
@@ -1860,14 +1764,38 @@ export function AiPanel({
     persistMessage('user', shown, undefined, sentAtts, scope)
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
-        // Clear the flag before run: loop.run sets running synchronously, leaving no re-entry window
-        runStartingRef.current = false
+        if (opts?.prepared && !opts.prepared.isCurrent()) {
+          runStartingRef.current = false
+          setBusy(false)
+          return
+        }
         await onBeforeRunRef.current?.()
+        if (opts?.prepared && !opts.prepared.isCurrent()) {
+          runStartingRef.current = false
+          setBusy(false)
+          return
+        }
         if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
-        loop.run(instruction, images)
-      })
-      .catch(() => {
+        if (opts?.prepared && !opts.prepared.isCurrent()) {
+          await finishHistoryBatch()
+          runStartingRef.current = false
+          setBusy(false)
+          return
+        }
+        // Keep the starting guard through every awaited preparation stage.
         runStartingRef.current = false
+        loop.run(opts?.prepared?.instruction ?? instruction, images)
+      })
+      .catch((err) => {
+        runStartingRef.current = false
+        if (opts?.prepared?.isCurrent()) {
+          opts.prepared.restore()
+          setInput((current) => current || shown)
+          patchLastAssistant({
+            error: err instanceof Error ? err.message : String(err),
+            streaming: false,
+          })
+        }
         void finishHistoryBatch().finally(() => setBusy(false))
       })
     return true
@@ -2072,6 +2000,9 @@ export function AiPanel({
   }
 
   const cancel = () => {
+    skillAttachments.cancel()
+    if (!loopRef.current?.busy) setBusy(false)
+    msgQueue.hold()
     dismissClarify()
     qcAbortRef.current?.abort()
     loopRef.current?.cancel()
@@ -2088,6 +2019,7 @@ export function AiPanel({
     })
 
   const newChat = () => {
+    skillAttachments.clear()
     msgQueue.clear()
     dismissClarify()
     qcAbortRef.current?.abort()
@@ -2171,7 +2103,7 @@ export function AiPanel({
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     const onMove = (ev: PointerEvent) => {
-      const w = clampPanelWidth(aiPanelWidthAtPointer(ev.clientX))
+      const w = clampAiPanelWidth(aiPanelWidthAtPointer(ev.clientX))
       preferredWidthRef.current = w
       setPanelWidth(w)
     }
@@ -2378,6 +2310,7 @@ export function AiPanel({
             <>
               {historicChat.map((entry, i) => (
                 <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
+                  {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
                   {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                   {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                     <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
@@ -2515,6 +2448,7 @@ export function AiPanel({
                 key={i}
                 className={`ai-msg ai-msg-${entry.role}${entry.role === 'assistant' && entry.streaming ? ' ai-msg-streaming' : ''}`}
               >
+                {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                   <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
@@ -2721,6 +2655,7 @@ export function AiPanel({
               />
             )}
             {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+            <SkillAttachmentDraft state={skillAttachments} lang={lang} />
             <div className="ai-input-box">
               <UniworkComposerNote
                 note={composerNoteState}
@@ -2831,9 +2766,12 @@ export function AiPanel({
                   inputEditedSinceRunRef.current = true
                   setInput(e.target.value)
                 }}
+                onCompositionStart={ime.handleCompositionStart}
+                onCompositionEnd={ime.handleCompositionEnd}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault()
+                    if (ime.isImeConfirm(e.nativeEvent)) return
                     if (disclosureUnacked) {
                       setComposerAnnouncement(aiUniworkText(lang, 'aiUniworkSendNeedsAck'))
                       disclosureRegionRef.current?.focus()
@@ -2871,14 +2809,22 @@ export function AiPanel({
               <div className="ai-input-footer">
                 <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
                 {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                <button
-                  className="ai-attach-btn"
-                  onClick={pickAttachments}
-                  data-tip={t('aiAttachTitle')}
-                  aria-label={t('aiAttachTitle')}
-                >
-                  <img src={attachIcon} alt="" aria-hidden />
-                </button>
+                {skillAttachments.enabled ? (
+                  <SkillAttachmentMenu
+                    state={skillAttachments}
+                    lang={lang}
+                    onAddFile={() => void pickAttachments()}
+                  />
+                ) : (
+                  <button
+                    className="ai-attach-btn"
+                    onClick={pickAttachments}
+                    data-tip={t('aiAttachTitle')}
+                    aria-label={t('aiAttachTitle')}
+                  >
+                    <img src={attachIcon} alt="" aria-hidden />
+                  </button>
+                )}
                 {busy ? (
                   <button
                     className="ai-send-btn ai-stop-btn"

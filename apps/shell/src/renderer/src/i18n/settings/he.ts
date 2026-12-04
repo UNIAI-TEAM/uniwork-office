@@ -1,6 +1,23 @@
 import type { zh } from './zh'
 
 export const he = {
+  setTabSleep: 'השהה כרטיסיות לא פעילות',
+  setTabSleepDesc:
+    'כשפתוחות כרטיסיות רבות, כרטיסיות שלא נצפו זמן מה משחררות את הזיכרון ופותחות מחדש את הקובץ כשחוזרים אליהן. כרטיסיות עם שינויים שלא נשמרו או מוצמדות לעולם לא מושהות.',
+  tabSleeping: 'מושהית',
+  setGeneralSub: 'שפה, ערכת נושא, מסמכים והעדפות הפעלה.',
+  setAboutSub: 'גרסה, עדכונים ומידע על האפליקציה.',
+  setMeasureUnits: 'הצג מידות ביחידות',
+  setUnitAuto: 'אוטומטי (לפי אזור)',
+  setUnitIn: "אינצ'ים",
+  setUnitCm: 'סנטימטרים',
+  setUnitMm: 'מילימטרים',
+  setUnitPt: 'נקודות',
+  setUnitPi: 'פיקות',
+  setExcludedFolders: 'תיקיות שהוחרגו',
+  setExcludedFoldersDesc: 'קבצים בתיקיות אלה לא יופיעו באחרונים, בחיפוש ובשחזור ההפעלה.',
+  setExcludedFoldersAdd: 'הוסף תיקייה…',
+  setExcludedFoldersEmpty: 'אין תיקיות שהוחרגו',
   setClose: 'סגירה',
   setRetry: 'ניסיון חוזר',
   setGrpAppearance: 'מראה',
@@ -80,4 +97,7 @@ export const he = {
     'הצ׳אטים וההיסטוריה נשמרים בדפדפן או באפליקציה המותקנת; השימוש ב-AI נספר במסגרת תוכנית UniWork שלך.',
   uaiStandalone2:
     'אין צורך ב-UniWork Office כדי לשוחח. Office נדרש רק כשפקודת צ׳אט צריכה לפתוח כרטיסייה של עמדת העבודה במחשב הזה.',
+  setLegacyImportPrompt: 'לשאול לפני המרת קבצים ישנים',
+  setLegacyImportPromptDesc:
+    'לשאול לפני המרת קבצים מקומיים בפורמטים ישנים. הפעלה מחדש מאפסת את הבחירות לדלג על האישור.',
 } satisfies Record<keyof typeof zh, string>

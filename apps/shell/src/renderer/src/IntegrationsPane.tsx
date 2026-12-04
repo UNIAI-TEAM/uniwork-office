@@ -240,24 +240,10 @@ export function IntegrationsPane({
     status.skillNeedsCli &&
     status.cli.version &&
     compare(status.cli.version, status.skillNeedsCli) < 0
-  const anyInstalled = status.agents.some((a) => a.state.status !== 'missing')
   const launch = mcpLaunch(status.cli)
   // a link in ~/.local/bin that the shell does not search is not "ready": show the PATH line instead of the sudo command
   const cliOnPath = status.cli.status === 'present' && !status.cli.pathHint
   const cliFix = status.cli.pathHint ?? status.cli.manual
-
-  const examples = (
-    <div className="set-intg-examples">
-      {EXAMPLE_KEYS.map((key) => (
-        <div key={key} className="set-intg-example">
-          <span className="set-intg-example-text">“{t(key)}”</span>
-          <button className="set-btn" onClick={() => copy(t(key), key)}>
-            {copied === key ? t('intgCopied') : t('intgCopy')}
-          </button>
-        </div>
-      ))}
-    </div>
-  )
 
   return (
     <>
@@ -304,6 +290,7 @@ export function IntegrationsPane({
               data-state={state.status}
             >
               <div className="set-field">
+                <span className="set-intg-avatar" aria-hidden="true">{Array.from(row.label)[0]?.toUpperCase()}</span>
                 <div className="set-field-text">
                   <div className="set-field-stack">
                     <div className="set-field-label">{row.label}</div>
@@ -440,15 +427,6 @@ export function IntegrationsPane({
           )}
         </details>
 
-        <h5 className="set-intg-sub">{t('intgStep2Title')}</h5>
-        <div className="set-field-desc set-intg-lead">
-          {anyInstalled ? t('intgStep2Desc') : t('intgStep2DescBefore')}
-        </div>
-        {examples}
-        <div className="set-field-desc set-intg-lead">
-          {t('intgStep2Note', { cmd: status.cli.command })}
-        </div>
-
         <details className="set-intg-details set-intg-cli">
           <summary>{t('intgCliTitle')}</summary>
           <div className="set-field-desc set-intg-lead">
@@ -549,8 +527,19 @@ export function IntegrationsPane({
 
         <h5 className="set-intg-sub">{t('intgStep2Title')}</h5>
         <div className="set-field-desc set-intg-lead">{t('intgStep2Desc')}</div>
-        {examples}
-        <div className="set-field-desc set-intg-lead">{t('intgMcpTryNote')}</div>
+        <div className="set-intg-examples">
+          {EXAMPLE_KEYS.map((key) => (
+            <div key={key} className="set-intg-example">
+              <span className="set-intg-example-text">“{t(key)}”</span>
+              <button className="set-btn" onClick={() => copy(t(key), key)}>
+                {copied === key ? t('intgCopied') : t('intgCopy')}
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="set-field-desc set-intg-lead">
+          {t('intgStep2Note', { cmd: status.cli.command })}
+        </div>
       </section>
     </>
   )

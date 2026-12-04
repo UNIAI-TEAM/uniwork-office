@@ -20,6 +20,7 @@ import { he } from './inbox/he'
 import { hi } from './inbox/hi'
 import { zhTW } from './inbox/zh-TW'
 import { vi } from './inbox/vi'
+import { hu } from './inbox/hu'
 
 /** Notices Inbox pane chrome (sharded per locale; zh defines the key set) */
 export const inboxStrings = defineStrings({
@@ -44,4 +45,5 @@ export const inboxStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

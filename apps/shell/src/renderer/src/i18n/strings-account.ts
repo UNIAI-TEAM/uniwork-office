@@ -20,6 +20,7 @@ import { he } from './account/he'
 import { hi } from './account/hi'
 import { zhTW } from './account/zh-TW'
 import { vi } from './account/vi'
+import { hu } from './account/hu'
 
 /** UniWork account entry + Settings → Account (sharded per locale; zh defines the key set) */
 export const accountStrings = defineStrings({
@@ -44,4 +45,5 @@ export const accountStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

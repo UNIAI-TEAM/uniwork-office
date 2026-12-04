@@ -6,7 +6,7 @@ import {
   type Paragraph,
   type Slide,
 } from '@genoffice/pptx-engine'
-import type { Op, TxnResult } from '@genoffice/pptx-ops'
+import { runTxn, type Op } from '@genoffice/pptx-ops'
 import { EMU_PER_PX_96, buildRenderSlide, type RenderSlide } from '@genoffice/pptx-render'
 import type {
   MasterAddElementOp,
@@ -21,7 +21,13 @@ import { gradientFillTo, gradientPathKind, gradientStops } from '../fill'
 import type { HandlerContext } from '../host-io'
 import { getFontMetrics } from '../platform'
 import { buildAllRenderSlides, makeMediaResolver } from '../render'
-import { markMetaDirty, pushHistory, sessions, type Session } from '../state'
+import {
+  cancelTransformPreview,
+  markMetaDirty,
+  sessions,
+  withTransformHistory,
+  type Session,
+} from '../state'
 import { journaledTxn, sessionTxn } from '../txn'
 
 // Exception to the fidelity rule: only parts the user actively changed in master view are
@@ -110,38 +116,39 @@ export const masterHandlers = {
     const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
     const scale = op.fitWidthPx / baseWidthPx
     const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
-    if (op.preview) {
-      // Previews are not persisted: mutate the live master slide only (the final
-      // commit at drag end goes through the op executor against the entry bytes)
-      if (!session.transformPreview) {
-        pushHistory(session)
-        session.transformPreview = true
-      }
-      el.transform = {
-        ...el.transform,
-        offset: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
-        rot: Math.round(op.rotationDeg * 60000),
-      }
-      return buildMasterRenderSlide(session)
-    }
-    const payload = {
+    const box = { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) }
+    const payload: Op = {
       op: 'setTransform',
       target: { part: me.partPath, el: op.sourceId },
-      box: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
+      box,
       rotDeg: op.rotationDeg,
     }
-    const seed = new Map([[me.partPath, me.slide]])
-    let r: TxnResult | null
-    if (session.transformPreview) {
-      // The gesture's first preview frame already pushed the undo step
-      session.transformPreview = false
-      const applied = journaledTxn(session, 'edit', { ops: [payload], parts: seed })
-      r = applied.applied ? applied : null
-    } else {
-      r = sessionTxn(session, { ops: [payload], parts: seed })
-    }
-    if (!r) return null
+    const parts = new Map([[me.partPath, me.slide]])
+    if (runTxn(session.opened, { ops: [payload], parts, dryRun: true }).failures?.length)
+      return null
+    const result = withTransformHistory(
+      session,
+      ctx.clientId,
+      `master:${me.partPath}:${op.sourceId}`,
+      op.preview,
+      () => {
+        if (!op.preview) return journaledTxn(session, 'edit', { ops: [payload], parts })
+        // Master previews stay in the live part; only the final transaction persists it.
+        el.transform = { ...el.transform, offset: box, rot: Math.round(op.rotationDeg * 60000) }
+        return { applied: true }
+      },
+    )
+    if (!result.applied) return null
+    if (op.preview) return buildMasterRenderSlide(session)
     return masterEditDone(session)
+  },
+
+  'slides:master-cancel-transform-preview': (ctx: HandlerContext) => {
+    const session = sessions.get(ctx.clientId)
+    const part = session?.masterEdit?.partPath
+    if (!session || !part || !cancelTransformPreview(session, ctx.clientId, `master:${part}:`))
+      return null
+    return buildMasterRenderSlide(session)
   },
 
   'slides:master-edit-fill': (ctx: HandlerContext, op: MasterEditFillOp) => {

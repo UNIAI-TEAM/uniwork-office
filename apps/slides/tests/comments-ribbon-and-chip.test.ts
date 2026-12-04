@@ -108,7 +108,7 @@ describe('V14-03: the New Comment tooltip', () => {
   })
 
   it('the server tip exists in all 21 locales, translated, without internal codes or the old promise', () => {
-    expect(LANGS).toHaveLength(21)
+    expect(LANGS).toHaveLength(22)
     const en = ribbonStrings.en.ribbonNewCommentServerTip
     for (const lang of LANGS) {
       const tip = ribbonStrings[lang].ribbonNewCommentServerTip

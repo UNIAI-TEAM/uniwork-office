@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
+import { elf64Header } from './fixtures/elf-header'
 
 const require = createRequire(import.meta.url)
 const shellRoot = resolve(import.meta.dirname, '..')
@@ -41,8 +42,18 @@ function loadConfig(opts: {
   baked: string
   extraMetadataVersion?: string
   rebuildApplies?: boolean
+  linuxArch?: 'x64' | 'arm64'
+  hostArch?: 'x64' | 'arm64'
+  sidecarMachine?: number
+  sidecarFiles?: 'native' | 'none'
 }): {
-  config: { beforePack: (context: { electronPlatformName: string }) => Promise<void> }
+  config: {
+    beforePack: (context: { electronPlatformName: string; arch?: number }) => Promise<void>
+    linux: {
+      target: { target: string; arch: string[] }[]
+      extraResources: { from: string; to: string }[]
+    }
+  }
   rebuilds: Rebuild[]
   libreOfficeCalls: LibreOfficeCall[]
 } {
@@ -53,7 +64,12 @@ function loadConfig(opts: {
   runInNewContext(readFileSync(resolve(shellRoot, 'electron-builder.cjs'), 'utf8'), {
     module: configModule,
     __dirname: shellRoot,
-    process: { platform: 'linux', arch: 'x64', env: {}, execPath: '/usr/bin/node' },
+    process: {
+      platform: 'linux',
+      arch: opts.hostArch ?? 'x64',
+      env: { GENOFFICE_LINUX_ARM64: opts.linuxArch === 'arm64' ? '1' : '0' },
+      execPath: '/usr/bin/node',
+    },
     require: (id: string) => {
       if (id === './package.json') return shellPackage
       if (id === 'node:child_process') {
@@ -68,8 +84,19 @@ function loadConfig(opts: {
       if (id === 'node:fs') {
         return {
           ...require(id),
-          existsSync: () => true,
+          existsSync: (file: string) => {
+            const path = String(file).replaceAll('\\', '/')
+            return (
+              !path.endsWith('/xlsx-sidecar') ||
+              (opts.sidecarFiles !== 'none' &&
+                (opts.sidecarFiles !== 'native' || path.endsWith('target/release/xlsx-sidecar')))
+            )
+          },
           readFileSync: (path: string, encoding: string) => {
+            if (String(path).endsWith('xlsx-sidecar')) {
+              if (opts.sidecarFiles === 'none') throw new Error('missing xlsx-sidecar')
+              return elf64Header(opts.sidecarMachine)
+            }
             if (String(path).endsWith('genoffice.cjs')) {
               return `const __cliAppVersion = ${JSON.stringify(baked)};\n`
             }
@@ -96,8 +123,7 @@ function loadConfig(opts: {
       return require(id)
     },
   })
-  const config = configModule.exports as {
-    beforePack: (context: { electronPlatformName: string }) => Promise<void>
+  const config = configModule.exports as ReturnType<typeof loadConfig>['config'] & {
     extraMetadata?: { version?: string }
   }
   if (opts.extraMetadataVersion) {
@@ -151,5 +177,60 @@ describe('packaged CLI version agreement', () => {
     const shipped = (config as unknown as { extraResources: Array<{ from: string }> })
       .extraResources
     expect(shipped.some((entry) => entry.from === CLI_BUNDLE_REL)).toBe(true)
+  })
+})
+
+describe('Linux pack architecture', () => {
+  const input = { baked: shellPackage.version }
+  it.each(['x64', 'arm64'] as const)(
+    'pairs each %s target with its Sheets binary and LibreOffice pack',
+    async (arch) => {
+      const { config, libreOfficeCalls } = loadConfig({
+        ...input,
+        linuxArch: arch,
+        sidecarMachine: arch === 'arm64' ? 183 : 62,
+      })
+      const triple = arch === 'arm64' ? 'aarch64' : 'x86_64'
+      expect(config.linux.target.map((t) => [t.target, ...t.arch])).toEqual([
+        ['AppImage', arch],
+        ['deb', arch],
+        ['rpm', arch],
+      ])
+      expect(
+        config.linux.extraResources.find((r) => r.to === 'native/xlsx-sidecar')?.from,
+      ).toContain('/' + triple + '-unknown-linux-gnu/release/')
+      await config.beforePack({ electronPlatformName: 'linux', arch: arch === 'arm64' ? 3 : 1 })
+      expect(libreOfficeCalls).toEqual([{ target: 'linux-' + arch }])
+    },
+  )
+
+  it('uses native cargo output on an ARM Linux host and never borrows host x64 for ARM', () => {
+    const source = (hostArch: 'x64' | 'arm64') =>
+      loadConfig({
+        ...input,
+        linuxArch: 'arm64',
+        sidecarFiles: 'native',
+        hostArch,
+      }).config.linux.extraResources.find((r) => r.to === 'native/xlsx-sidecar')?.from
+    expect(source('arm64')).toContain('/target/release/xlsx-sidecar')
+    expect(source('x64')).toContain('/aarch64-unknown-linux-gnu/')
+  })
+
+  it('refuses a missing or mismatched Sheets binary before downloading a converter pack', async () => {
+    for (const opts of [
+      { linuxArch: 'arm64', sidecarMachine: 62 },
+      { linuxArch: 'x64', sidecarMachine: 183 },
+      { linuxArch: 'arm64', sidecarFiles: 'none' },
+    ] as const) {
+      const { config, libreOfficeCalls } = loadConfig({ ...input, ...opts })
+      await expect(config.beforePack({ electronPlatformName: 'linux' })).rejects.toThrow(
+        /xlsx-sidecar/,
+      )
+      expect(libreOfficeCalls).toEqual([])
+    }
+    const { config } = loadConfig({ ...input, linuxArch: 'arm64', sidecarMachine: 183 })
+    await expect(config.beforePack({ electronPlatformName: 'linux', arch: 1 })).rejects.toThrow(
+      /architecture/i,
+    )
   })
 })

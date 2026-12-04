@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const fr = {
+  dlgQueriesTitle: 'Requêtes et connexions',
+  dlgQueriesEmpty: 'Ce classeur ne contient aucune requête ni connexion de données.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Requête web',
+  dlgQueriesKindText: 'Import texte/CSV',
+  dlgQueriesKindDatabase: 'Connexion à une base de données',
+  dlgQueriesKindOther: 'Connexion de données',
+  dlgQueriesLoaded: '{rows} lignes → {target}',
+  dlgQueriesConnectionOnly: 'Connexion uniquement',
+  dlgQueriesNote:
+    "L'actualisation des requêtes n'est pas encore prise en charge. Elles restent dans le fichier, donc Excel peut toujours les actualiser ; les lignes affichées sont les derniers résultats enregistrés.",
+  dlgQueriesGoHint: 'Cliquer pour sélectionner les lignes chargées',
+  dlgQueriesError: 'Impossible de lire les connexions du classeur : {error}',
   dlgAllowEditRangesTitle: 'Permettre la modification des plages',
   dlgAllowEditRangesHint:
     "Ces plages restent modifiables quand la feuille est protégée. Écrites à l'enregistrement. Une plage qui possède déjà un mot de passe ne peut pas être modifiée ni supprimée ici.",
@@ -423,6 +436,10 @@ export const fr = {
   dlgFnNoMatch: 'Aucune fonction ne correspond.',
   dlgFnCatRecent: 'Dernières utilisées',
   dlgFnArgsTitle: 'Arguments de la fonction',
+  dlgFnArgsLinked: 'Classeurs liés',
+  dlgFnArgsPick: 'Choisir une plage',
+  dlgFnArgsPicking: 'Cliquez une plage dans ce classeur…',
+  dlgFnArgsInsert: 'Insérer',
   dlgFnArgsResult: 'Résultat =',
   dlgFnArgsPickRange: 'Sélectionner une plage dans la feuille',
   dlgFnArgsExpand: 'Développer la boîte de dialogue',

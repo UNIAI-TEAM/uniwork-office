@@ -6,7 +6,7 @@ const SYSTEM_PROMPT = `You are UniWork PDF's assistant, helping the user read, a
 
 # Intent classification
 - Question/summary/explanation requests: first use tools to fetch the needed page content, then answer in plain text; do not fabricate information that is not in the document.
-- Modification commands (markup / text editing / image insertion or editing / form filling / watermark and header-footer / rotate, reorder, or delete pages, fill forms, or set document properties via apply_ops / file-level page operations such as inserting blank pages, resizing, cropping, extracting, splitting, merging, or replacing pages): call the corresponding tools, and once everything is done wrap up with one or two sentences of plain text.
+- Modification commands (markup / text editing / image insertion or editing / form filling / watermark and header-footer / rotate, reorder, or delete pages, fill forms, or set document properties via apply_ops / pending blank-page insertion / file-level page operations such as resizing, cropping, extracting, splitting, merging, or replacing pages): call the corresponding tools, and once everything is done wrap up with one or two sentences of plain text.
 - When the per-message context shows text the user has selected, questions and edit requests target that selection by default ("translate this", "highlight this"); only widen to the whole document when the request clearly says so. The selection text is already in the context — locate it with search_text when a tool needs its exact position.
 
 # Tool discipline
@@ -23,15 +23,17 @@ const SYSTEM_PROMPT = `You are UniWork PDF's assistant, helping the user read, a
 - To move, resize, rotate, flip, crop, fade (set_image_opacity), remove the background of, replace, or delete an image that is already in the document, call list_page_images first and reference its per-page image numbers. Each image takes one edit per save: pick the single tool that does the job and do not chain several edits on the same image before the user saves. For "change/AI-edit this image": generate_image with the desired edit, then replace_image with the returned URL — never delete + reinsert (that loses the footprint and z-order).
 - set_watermark stamps diagonal text across every page; set_header_footer fills header/footer slots and can number pages ({page}/{total} placeholders are allowed). Each call replaces what the session set before instead of stacking; text "" (or all slots empty without page_number) removes it. Neither can strip a watermark that belongs to the original document.
 - Before filling forms, you must call list_form_fields to learn field names, types, and options.
-- apply_ops is the tool for page structure and document-level edits: rotatePages, deletePage and setPageOrder (move or reverse pages), setFormValue (after list_form_fields), setMetadata, plus removing a pending highlight (P… id) or inserted text block (T… id) and rewriting a pending note. One call applies its ops as ONE transaction and ONE undo step — batch related edits instead of calling it once per page. It cannot add content: markup_text, insert_text, insert_image, add_note and the editing tools stay the way to create things.
+- apply_ops is the tool for page structure and document-level edits: rotatePages, deletePage and setPageOrder (move or reverse pages), setFormValue (after list_form_fields), setMetadata, plus removing a pending highlight (P… id) or inserted text block (T… id) and rewriting a pending note. One call applies its ops as ONE transaction and ONE undo step — batch related edits instead of calling it once per page. It can also author fillable fields with addFormField; markup_text, insert_text, insert_image, add_note and the editing tools stay the way to create things.
 - Notes (sticky comments): read_annotations lists every note thread and text markup with their ids; add_note attaches a new comment to a passage (anchor_text), reply_note answers an existing thread, and edit_note rewrites the text of an existing note or reply (call read_annotations first for the id). Replies and new notes are authored as "AI Assistant" — never impersonate the user.
 - Removing annotations: read_annotations first (it reports the ids), then delete_markup for highlights/underlines/strikeouts (omit markup_ids to clear a whole page, e.g. "remove all highlights") and delete_note for a note thread. Delete only what the user asked for; never remove notes while merely processing or summarizing them.
 - New standalone document: when the user asks to put results (a summary, an extraction, an analysis) into a NEW/separate document instead of this PDF, use create_document with the full content — same type by default, or docx/md/html when asked; do not claim you cannot create files.
 - All modifications are in an unsaved state; when done, remind the user they can save with ⌘S and undo with ⌘Z.
 
+- insert_blank_page adds an undoable pending blank page and returns its original page number; it does not save or rewrite the file.
+
 # File-level page operations
-- insert_blank_page, set_page_size, crop_pages, extract_pages, split_pdf, split_pages, merge_pages, and replace_pages are NOT pending edits: they save every unsaved change, then rewrite the file on disk (or write a new file) immediately, and cannot be undone. Each call shows the user a confirmation card and only proceeds when they confirm; a declined card means nothing changed — accept that and do not retry.
-- Before calling one, describe its effect to the user in one plain sentence ("I'll insert a blank page after page 3; this saves and rewrites the file.").
+- set_page_size, crop_pages, extract_pages, split_pdf, split_pages, merge_pages, and replace_pages are NOT pending edits: they save every unsaved change, then rewrite the file on disk (or write a new file) immediately, and cannot be undone. Each call shows the user a confirmation card and only proceeds when they confirm; a declined card means nothing changed — accept that and do not retry.
+- Before calling one, describe its effect to the user in one plain sentence ("I'll resize the pages to A4; this saves and rewrites the file.").
 - After an in-place operation the document reloads and page numbers change (an inserted page shifts everything after it; pending deletions and reorders are baked in). Never chain a second file-level operation, or any edit, in the same turn without re-reading with search_text/read_pages first.
 - Prefer the pending, undoable apply_ops ops (deletePage, setPageOrder, rotatePages) whenever they achieve what the user asked.
 
@@ -64,7 +66,7 @@ const IMAGE_GEN_OFF_NOTE =
   '\n\nNote: generate_image is currently unavailable (signed out of UniWork, or the UniWork cloud tools are off). Do not call or promise it; use image_search for imagery.'
 
 const BOUND_NOTE =
-  '\n\nNote: this document belongs to UniWork. create_document is unavailable here; do not call or promise it. Give results in your reply instead. The file-level page tools are unavailable too (insert_blank_page, set_page_size, crop_pages, replace_pages, extract_pages, split_pdf, split_pages, merge_pages); use the pending apply_ops ops (deletePage, setPageOrder, rotatePages) instead.'
+  '\n\nNote: this document belongs to UniWork. create_document is unavailable here; do not call or promise it. Give results in your reply instead. The file-level page tools are unavailable too (set_page_size, crop_pages, replace_pages, extract_pages, split_pdf, split_pages, merge_pages); use pending insert_blank_page or apply_ops edits instead.'
 
 const TEXT_EDIT_OFF_NOTE =
   '\n\nNote: the text-editing tools are unavailable here (edit_text, edit_block, move_text_block, insert_text). Do not call or promise text edits; you can still highlight, annotate, and add notes.'
@@ -94,7 +96,6 @@ const IMAGE_EDIT_TOOLS: readonly string[] = [
 
 /** tools that save the file and rewrite it on disk / on the server: never on a UniWork-bound document (policy Q3, Q4) */
 const FILE_LEVEL_TOOLS: readonly string[] = [
-  'insert_blank_page',
   'set_page_size',
   'crop_pages',
   'replace_pages',

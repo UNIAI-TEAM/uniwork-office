@@ -3,6 +3,8 @@ import type { Command, EditorState, Transaction } from '@tiptap/pm/state'
 import { isInTable, selectedRect } from '@tiptap/pm/tables'
 import type { TableAutoFitMode, TableLook } from '@genoffice/docx-engine'
 
+import { pinRenderedColumnWidths } from './table-sizing'
+
 interface SelectedTable {
   node: PmNode
   pos: number
@@ -63,7 +65,7 @@ function fixedGridWidths(table: PmNode, columnCount: number, contentWidthPx: num
  * - fixed: fixed layout using the current grid
  */
 export function setTableAutoFit(mode: TableAutoFitMode, contentWidthPx: number): Command {
-  return (state, dispatch) => {
+  return (state, dispatch, view) => {
     const selected = selectedTable(state)
     if (!selected) return false
     let tr: Transaction = state.tr
@@ -86,6 +88,10 @@ export function setTableAutoFit(mode: TableAutoFitMode, contentWidthPx: number):
     } else if (mode === 'window') {
       tablePatch.widthPx = null
       tablePatch.widthPct = 100
+      // Word's AutoFit Window also drops w:tblInd: the table spans the text column
+      // from margin to margin, whatever indent it had (probe 2026-11-23, tblInd -108)
+      tablePatch.indentTwips = null
+      tablePatch.tblIndentEdited = true
     } else {
       const widths = fixedGridWidths(table, rect.map.width, contentWidthPx)
       const total = widths.reduce((sum, width) => sum + width, 0)
@@ -108,6 +114,7 @@ export function setTableAutoFit(mode: TableAutoFitMode, contentWidthPx: number):
 
     tr = tr.setNodeMarkup(selected.pos, undefined, { ...table.attrs, ...tablePatch })
     dispatch?.(tr)
+    if (mode === 'contents' && dispatch && view) pinRenderedColumnWidths(view)
     return true
   }
 }

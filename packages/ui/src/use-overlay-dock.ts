@@ -56,7 +56,7 @@ const isTextField = (el: Element | null): boolean =>
     el.tagName === 'INPUT' ||
     (el as HTMLElement).isContentEditable === true)
 
-function useMediaMatch(query: string): boolean {
+export function useMediaMatch(query: string): boolean {
   // stable per query: an inline function would resubscribe on every render (the panels re-render per streamed token)
   const subscribe = useCallback(
     (notify: () => void) => {

@@ -139,6 +139,13 @@ export const strings = {
     ...genofficeSlidesStrings.hi,
   },
 
+  hu: {
+    ...appStrings.hu,
+    ...ribbonStrings.hu,
+    ...paneStrings.hu,
+    ...aiStrings.hu,
+    ...genofficeSlidesStrings.hu,
+  },
   vi: {
     ...appStrings.vi,
     ...ribbonStrings.vi,

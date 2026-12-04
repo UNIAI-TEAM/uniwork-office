@@ -150,6 +150,7 @@ interface LayoutTabProps extends TabProps {
   ) => void
   mirrorMargins: boolean
   onMirrorMargins: (on: boolean) => void
+  onPageDefault: (section: SectionSettings, mirror: boolean) => void
 }
 
 export function LayoutTab({
@@ -164,6 +165,7 @@ export function LayoutTab({
   onPaperSizeAll,
   mirrorMargins,
   onMirrorMargins,
+  onPageDefault,
 }: LayoutTabProps) {
   const { t } = useI18n()
   const { format } = useMeasurement()
@@ -715,6 +717,18 @@ export function LayoutTab({
             applyMargins(m, mirror)
             localStorage.setItem(LAST_CUSTOM_MARGINS_KEY, JSON.stringify(m))
           }}
+          onDefault={(m, mirror) =>
+            onPageDefault(
+              {
+                ...section,
+                marginTop: m.top,
+                marginRight: m.right,
+                marginBottom: m.bottom,
+                marginLeft: m.left,
+              },
+              mirror,
+            )
+          }
           onClose={() => setMarginDialog(false)}
         />
       )}

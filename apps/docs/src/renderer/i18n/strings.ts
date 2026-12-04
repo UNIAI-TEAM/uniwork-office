@@ -158,6 +158,14 @@ export const strings = {
     ...aiStrings.hi,
     ...zoteroStrings.hi,
   },
+  hu: {
+    ...appStrings.hu,
+    ...ribbonStrings.hu,
+    ...tableStrings.hu,
+    ...editorStrings.hu,
+    ...aiStrings.hu,
+    ...zoteroStrings.hu,
+  },
   vi: {
     ...appStrings.vi,
     ...ribbonStrings.vi,

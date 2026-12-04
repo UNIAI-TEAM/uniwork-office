@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const ru = {
+  appRefreshQuery: 'Обновить запрос',
+  appQueryRefreshing: 'Обновление {name}…',
+  appQueryRefreshed: '{name} обновлён ({rows} строк)',
+  appQueryRefreshedClipped:
+    'Запрос {name} обновлён (строк: {rows}). За пределами диапазона: строк — {droppedRows}, столбцов — {droppedColumns}.',
+  appQueryRefreshFailed: 'Не удалось обновить {name}',
+  appQueriesConnections: 'Запросы и подключения',
+  appQueriesConnectionsTitle: 'Показать запросы и подключения к данным книги',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Скрыть выделение от ИИ',
   redactDialogDesc:
@@ -308,6 +316,9 @@ export const ru = {
   appSavedTwoPhase: 'Сохранено.',
   appSaveSecondFailed:
     'Структура сохранена, но вторая фаза (сводные таблицы/таблицы/определённые имена) не удалась: {reason}',
+  appLargeFilterApplying: 'Применение фильтра к файлу…',
+  appLargeFilterSelectValues:
+    'Снимите «Выбрать всё», затем отметьте нужные значения. Поиск работает по всему столбцу.',
   appReadyInitial: 'Готов к локальной детерминированной команде ИИ.',
   appAiThinking: 'ИИ думает…',
   appAiDone: 'ИИ завершил работу',
@@ -342,6 +353,9 @@ export const ru = {
     'Книга слишком велика для полной загрузки в память; сортировка и фильтрация для этого файла недоступны.',
   appSortValueModeFormulas:
     'Этот диапазон содержит формулы, которые в этой большой книге не вычисляются в реальном времени — сортировка или перемещение сохранит их как обычные значения. Выберите диапазон без формул.',
+  appDropdownSearch: 'Поиск по столбцам…',
+  appNumfmtRangeTooLarge:
+    'Диапазон слишком велик для сохранения форматирования за один раз. Выберите меньше ячеек.',
   appSortRangeTooLarge:
     'Этот диапазон слишком велик, чтобы отсортировать или переместить его за один раз — выделите меньше ячеек.',
   appDialogCancel: 'Отмена',
@@ -401,6 +415,9 @@ export const ru = {
   appTableTooWide: 'Таблица может занимать не более 1 000 столбцов.',
   appTableNameUsed: 'Имя таблицы «{name}» уже использовалось в этом сеансе.',
   appTableNameInFile: 'Имя таблицы "{name}" уже используется таблицей в файле.',
+  appTableOverlapsFile: 'Диапазон пересекается с таблицей «{name}» в файле.',
+  appTableAlreadyInTable:
+    'Выделение уже находится в таблице «{name}» — измените стиль в разделе «Конструктор таблиц».',
   appTableOverlapsSession: 'Диапазон пересекается с таблицей «{name}», созданной в этом сеансе.',
   appTablesNeedFile: 'Сначала откройте файл XLSX — таблицы записываются в файл.',
   appTableSelectRange: 'Сначала выделите диапазон данных — заголовки в его первой строке.',
@@ -761,7 +778,6 @@ export const ru = {
   appLinkPlaceholder: 'напр. https://example.com или Sheet1!A1',
   appRemoveLink: 'Удалить ссылку',
   appNotAvailableYet: 'Пока недоступно',
-  appComingSoon: 'Скоро будет',
   appGroupChartLayouts: 'Макеты диаграмм',
   appAddChartElement: 'Добавить элемент диаграммы',
   appAddChartElementTitle: 'Названия, подписи данных, легенда',
@@ -1178,6 +1194,20 @@ export const ru = {
   appWatchCell: 'Ячейка',
   appWatchValue: 'Значение',
   appWatchFormula: 'Формула',
+  appLinksPanel: 'Внешние связи',
+  appLinksPanelDetail: 'Просмотр, обновление и разрыв связей с другими книгами',
+  appLinksUpdate: 'Обновить значения',
+  appLinksNone: 'В этой книге нет связей с другими книгами.',
+  appLinksUnsaved: 'Сохраните эту книгу, прежде чем показывать её внешние ссылки.',
+  appLinksSource: 'Источник',
+  appLinksStatus: 'Состояние',
+  appLinksSheets: 'Листы',
+  appLinksLocate: 'Найти исходный файл',
+  appLinksReachable: 'Доступна',
+  appLinksBroken: 'Недоступна',
+  appLinksBreak: 'Разорвать связь',
+  appLinksBreakConfirm: 'Подтвердить разрыв',
+  appLinksChangeSource: 'Изменить источник',
   appGroupCalculation: 'Вычисление',
   appCalculationOptions: 'Параметры вычислений',
   appCalculationOptionsTitle: 'Автоматический или ручной пересчёт',

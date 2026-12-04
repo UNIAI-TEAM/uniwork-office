@@ -108,6 +108,52 @@ test.describe('docs header/footer rich editing', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  test('a growing header moves the body before closing and aligns with asymmetric margins', async () => {
+    const zip = await JSZip.loadAsync(readFileSync(docPath))
+    const document = 'word/document.xml'
+    const xml = await zip.file(document)!.async('string')
+    zip.file(document, xml.replaceAll('w:left="1440"', 'w:left="2160"'))
+    writeFileSync(docPath, await zip.generateAsync({ type: 'nodebuffer' }))
+    const launched = await launchShell({ onboardingSeen: true, openFile: docPath })
+    try {
+      const page = await waitForPageWithUrl(launched.app, '://docs/')
+      const header = page.locator('.page-wrap > .page-hf-header')
+      await expect(header).toContainText('Plain header')
+      const body = page.locator('.ProseMirror.doc-page').first()
+      const first = body.locator(':scope > p').first()
+      const firstTop = () =>
+        first.evaluate(
+          (el) => el.getBoundingClientRect().top - el.parentElement!.getBoundingClientRect().top,
+        )
+      const originalTop = await firstTop()
+      await expect
+        .poll(async () =>
+          Math.abs((await first.boundingBox())!.x - (await header.boundingBox())!.x),
+        )
+        .toBeLessThan(2)
+      await header.dblclick()
+      const strip = header.locator('.page-hf-editor')
+      await expect(strip).toBeVisible()
+      const edge = page.locator('.hf-boundary-header')
+      await expect(edge).toContainText('Header')
+      await strip.press('End')
+      for (let i = 0; i < 8; i++) {
+        await strip.press('Enter')
+        await page.keyboard.insertText('Header line ' + (i + 2))
+      }
+      await expect.poll(firstTop).toBeGreaterThan(originalTop + 45)
+      await expect(strip).toBeFocused()
+      await strip.press('Escape')
+      await expect(edge).toHaveCount(0)
+      expect(await page.evaluate(() => (window as unknown as AidocsWindow).__aidocs!.save!())).toBe(
+        true,
+      )
+      await expect.poll(() => part(docPath, 'word/header1.xml')).toContain('Header line 9')
+    } finally {
+      await closeAndSaveVideo(launched)
+    }
+  })
+
   test('bold header text, page field, unlinked section header and header distance save', async () => {
     test.setTimeout(180_000)
     const launched = await launchShell({

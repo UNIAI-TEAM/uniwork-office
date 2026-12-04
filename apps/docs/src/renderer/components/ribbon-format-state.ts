@@ -382,7 +382,11 @@ export function computeFormatState(
     listOrdered: sub
       ? paraAttrs.listMarker?.kind === 'ordered'
       : editor.isActive('docListItem', { kind: 'ordered' }),
-    align: str(paraAttrs.align),
+    align:
+      ed.state.selection instanceof NodeSelection &&
+      ed.state.selection.node.type.name === 'docTable'
+        ? (str(ed.state.selection.node.attrs.tblAlign) ?? 'left')
+        : str(paraAttrs.align),
     bidi: paraAttrs.bidi === true || paraAttrs.bidiInferred === true,
     selectionBidi: effectiveBidi(paraAttrs) || (!sub && selectionHasBidi(editor)),
     lineSpacing: typeof paraAttrs.lineSpacing === 'number' ? paraAttrs.lineSpacing : null,

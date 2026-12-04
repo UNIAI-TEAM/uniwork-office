@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const ar = {
+  appRefreshQuery: 'تحديث الاستعلام',
+  appQueryRefreshing: 'جارٍ تحديث {name}…',
+  appQueryRefreshed: 'تمت تحديث {name} ({rows} صف)',
+  appQueryRefreshedClipped:
+    'تم تحديث {name} ({rows} صف). خارج النطاق: {droppedRows} صف و{droppedColumns} عمود.',
+  appQueryRefreshFailed: 'تعذّر تحديث {name}',
+  appQueriesConnections: 'الاستعلامات والاتصالات',
+  appQueriesConnectionsTitle: 'عرض استعلامات المصنف واتصالات البيانات',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'إخفاء التحديد عن الذكاء الاصطناعي',
   redactDialogDesc:
@@ -294,6 +302,9 @@ export const ar = {
   appSavedTwoPhase: 'تم الحفظ.',
   appSaveSecondFailed:
     'حُفظت البنية لكن المرحلة الثانية (الجداول المحورية/الجداول/الأسماء المعرفة) فشلت: {reason}',
+  appLargeFilterApplying: 'جارٍ تطبيق التصفية على الملف…',
+  appLargeFilterSelectValues:
+    'ألغِ تحديد الكل، ثم حدد القيم التي تريد الاحتفاظ بها. يشمل البحث العمود بأكمله.',
   appReadyInitial: 'جاهز لأوامر الذكاء الاصطناعي المحلية الحتمية.',
   appAiThinking: 'الذكاء الاصطناعي يفكّر…',
   appAiDone: 'انتهى الذكاء الاصطناعي',
@@ -324,6 +335,9 @@ export const ar = {
     'هذا المصنف كبير جدًا بحيث لا يمكن تحميله بالكامل في الذاكرة؛ الفرز والتصفية غير متاحين لهذا الملف.',
   appSortValueModeFormulas:
     'يحتوي هذا النطاق على صيغ لا تُحسب مباشرةً في هذا المصنف الكبير — سيؤدي فرزه أو نقله إلى حفظها كقيم عادية. اختر نطاقًا بدون صيغ.',
+  appDropdownSearch: 'بحث في الأعمدة…',
+  appNumfmtRangeTooLarge:
+    'هذا النطاق أكبر من أن يُحفظ تنسيقه دفعة واحدة. حدد عددًا أقل من الخلايا.',
   appSortRangeTooLarge:
     'هذا النطاق كبير جدًا بحيث لا يمكن فرزه أو نقله دفعة واحدة — حدد عددًا أقل من الخلايا.',
   appDialogCancel: 'إلغاء',
@@ -375,6 +389,9 @@ export const ar = {
   appTableTooWide: 'يمكن أن يمتد الجدول على 1,000 عمود كحد أقصى.',
   appTableNameUsed: 'اسم الجدول «{name}» مستخدم بالفعل في هذه الجلسة.',
   appTableNameInFile: 'اسم الجدول "{name}" مستخدم بالفعل بواسطة جدول في الملف.',
+  appTableOverlapsFile: 'يتداخل النطاق مع الجدول «{name}» الموجود في الملف.',
+  appTableAlreadyInTable:
+    'التحديد موجود بالفعل داخل الجدول «{name}» — غيّر النمط من «تصميم الجدول».',
   appTableOverlapsSession: 'يتداخل النطاق مع الجدول «{name}» الذي أُنشئ في هذه الجلسة.',
   appTablesNeedFile: 'افتح ملف XLSX أولاً — تُكتب الجداول في الملف.',
   appTableSelectRange: 'حدد نطاق بيانات أولاً — الرؤوس في صفه الأول.',
@@ -710,7 +727,6 @@ export const ar = {
   appLinkPlaceholder: 'مثل https://example.com أو Sheet1!A1',
   appRemoveLink: 'إزالة الارتباط',
   appNotAvailableYet: 'غير متوفر بعد',
-  appComingSoon: 'قريبًا',
   appGroupChartLayouts: 'تخطيطات المخططات',
   appAddChartElement: 'إضافة عنصر مخطط',
   appAddChartElementTitle: 'العناوين وتسميات البيانات ووسيلة الإيضاح',
@@ -1125,6 +1141,20 @@ export const ar = {
   appWatchCell: 'خلية',
   appWatchValue: 'قيمة',
   appWatchFormula: 'صيغة',
+  appLinksPanel: 'الارتباطات الخارجية',
+  appLinksPanelDetail: 'سرد الروابط وتحديثها وفصلها من المصنفات الأخرى',
+  appLinksUpdate: 'تحديث القيم',
+  appLinksNone: 'لا توجد روابط لهذا المصنف بمصنفات أخرى.',
+  appLinksUnsaved: 'احفظ هذا المصنف قبل سرد ارتباطاته الخارجية.',
+  appLinksSource: 'المصدر',
+  appLinksStatus: 'الحالة',
+  appLinksSheets: 'أوراق العمل',
+  appLinksLocate: 'فتح موقع الملف المصدر',
+  appLinksReachable: 'متاح',
+  appLinksBroken: 'غير متاح',
+  appLinksBreak: 'قطع الارتباط',
+  appLinksBreakConfirm: 'تأكيد القطع',
+  appLinksChangeSource: 'تغيير المصدر',
   appGroupCalculation: 'حساب',
   appCalculationOptions: 'خيارات الحساب',
   appCalculationOptionsTitle: 'إعادة حساب تلقائية أو يدوية',

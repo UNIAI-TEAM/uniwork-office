@@ -59,18 +59,27 @@ export function ConvertProgressToast({
   }, [active])
   if (!progress || progress.done) return null
   const hasPageProgress = progress.page > 0 && progress.total > 0
+  const textFormat = progress.format === 'md' ? 'Markdown' : 'HTML'
   const text =
-    progress.format === 'xlsx'
+    progress.format === 'md' || progress.format === 'html'
       ? hasPageProgress
-        ? t('convertToExcelRunning', { page: progress.page, total: progress.total })
-        : t('convertToExcelPreparing')
-      : progress.format === 'pptx'
+        ? t('convertTextRunning', {
+            format: textFormat,
+            page: progress.page,
+            total: progress.total,
+          })
+        : t('convertTextPreparing', { format: textFormat })
+      : progress.format === 'xlsx'
         ? hasPageProgress
-          ? t('convertToPptRunning', { page: progress.page, total: progress.total })
-          : t('convertToPptPreparing')
-        : hasPageProgress
-          ? t('convertToWordRunning', { page: progress.page, total: progress.total })
-          : t('convertToWordPreparing')
+          ? t('convertToExcelRunning', { page: progress.page, total: progress.total })
+          : t('convertToExcelPreparing')
+        : progress.format === 'pptx'
+          ? hasPageProgress
+            ? t('convertToPptRunning', { page: progress.page, total: progress.total })
+            : t('convertToPptPreparing')
+          : hasPageProgress
+            ? t('convertToWordRunning', { page: progress.page, total: progress.total })
+            : t('convertToWordPreparing')
   return (
     <div className="pdf-toast pdf-toast-notice" role="status" data-testid="pdf-convert-toast">
       <span>{text}</span>

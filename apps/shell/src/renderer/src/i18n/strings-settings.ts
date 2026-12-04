@@ -20,6 +20,7 @@ import { he } from './settings/he'
 import { hi } from './settings/hi'
 import { zhTW } from './settings/zh-TW'
 import { vi } from './settings/vi'
+import { hu } from './settings/hu'
 
 /** Settings modal and the sidebar dock's AI credits (sharded per locale; zh defines the key set) */
 export const settingsStrings = defineStrings({
@@ -44,4 +45,5 @@ export const settingsStrings = defineStrings({
   hi,
   'zh-TW': zhTW,
   vi,
+  hu,
 })

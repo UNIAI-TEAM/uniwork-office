@@ -8,12 +8,27 @@
  */
 import { expect, type Page } from '@playwright/test'
 import type { LaunchedApp } from '../helpers'
-import { STUB_ORG, startUniworkAuthStub, type UniworkAuthStub } from './uniwork-auth-stub'
+import {
+  STUB_ORG,
+  startUniworkAuthStub,
+  type UniworkAuthStub,
+  type StubRouteContext,
+} from './uniwork-auth-stub'
 import { deliverUrl, shellEnv } from './uniwork-signin-steps'
 
-export async function startUniworkAiStub(): Promise<UniworkAuthStub> {
+export async function startUniworkAiStub(chatReply?: () => Response): Promise<UniworkAuthStub> {
   return startUniworkAuthStub({
-    extend: ({ req, route, send }) => {
+    extend: async ({ req, route, send, res }: StubRouteContext) => {
+      if (
+        chatReply &&
+        req.method === 'POST' &&
+        route === `/orgs/${STUB_ORG.id}/ai/uniwork/chat/completions`
+      ) {
+        const reply = chatReply()
+        res.writeHead(reply.status, Object.fromEntries(reply.headers))
+        res.end(Buffer.from(await reply.arrayBuffer()))
+        return true
+      }
       if (req.method !== 'GET' || route !== `/orgs/${STUB_ORG.id}/office/capabilities`) {
         return false
       }

@@ -49,6 +49,23 @@ const markedShape = () => load(run(MARKED, `Call ${SECRET}`))
 const shapeXml = (el: TextElement) => el.anchor.originalXml
 
 describe('a withheld run, through the real parser', () => {
+  it('aligned edits synchronize an existing redaction label without touching the words or foreign extensions', () => {
+    const foreign = '<a:ext uri="urn:review"><review:keep xmlns:review="urn:review"/></a:ext>'
+    const marked = MARKED.replace('</a:extLst>', `${foreign}</a:extLst>`)
+    const { shape } = load(run(marked, 'Confidential review'))
+    runs(shape)[0]!.redact = 'review & forecast'
+    const output = patchTextElementXml(shape, shapeXml(shape))
+    expect(output).toContain(foreign)
+    expect(output).toContain('<a:t>Confidential review</a:t>')
+    expect(output).not.toContain(`label="${LABEL}"`)
+    const reopened = parseSlide({
+      path: 'ppt/slides/slide1.xml',
+      slideXml: slideWith(output),
+      ctx: {},
+    })
+    expect(runs(reopened.elements[0] as TextElement)[0]!.redact).toBe('review & forecast')
+  })
+
   it('parse reads the label off the run and leaves the words alone', () => {
     const { shape } = markedShape()
     expect(runs(shape)[0]!.redact).toBe(LABEL)

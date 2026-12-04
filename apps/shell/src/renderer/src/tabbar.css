@@ -50,14 +50,14 @@ html.genoffice-popover-open .tab-bar {
 
 /* room for the macOS traffic lights (titleBarStyle: hiddenInset) */
 .tab-bar-drag-spacer {
-  width: 78px;
+  width: calc(78px / min(var(--ui-scale, 1), 1));
   flex-shrink: 0;
 }
 
 /* desktops that put the window controls on the leading edge (some Linux
    layouts) report them as titlebar-area-x; keep the menu button clear */
 body.overlay-title-bar .tab-bar-drag-spacer {
-  width: max(8px, env(titlebar-area-x, 0px));
+  width: calc(max(8px, env(titlebar-area-x, 0px)) / min(var(--ui-scale, 1), 1));
 }
 
 /* Windows/Linux caption buttons are drawn over the strip's right end
@@ -276,6 +276,10 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+}
+
+.tab-item.tab-dormant .tab-title {
+  font-style: italic;
 }
 
 .tab-title {

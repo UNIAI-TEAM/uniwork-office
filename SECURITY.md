@@ -19,8 +19,10 @@ All application windows run with the full Electron renderer lockdown:
   (`@genoffice/electron-utils` → `safeExternalUrl`) that parses the URL and
   enforces a protocol allowlist (http/https; pdf link annotations additionally
   allow mailto). `file:`, `javascript:`, and custom schemes are always rejected.
-- No API keys are hardcoded. AI requests are proxied through the signed-in
-  account by default; user-supplied keys stay in the OS-level settings store.
+- AI requests use the signed-in UniWork account. AI settings store only the
+  cloud-tools preference; startup removes legacy provider keys. On POSIX the
+  app creates these settings with mode 0600 and restricts older files on read.
+  Windows uses the user profile's access controls.
 
 ## Threat Model: AI-Generated Layout Scripts (slides)
 

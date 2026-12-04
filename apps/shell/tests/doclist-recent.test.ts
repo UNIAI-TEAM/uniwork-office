@@ -140,7 +140,6 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onWorkspaceChange: vi.fn(),
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,

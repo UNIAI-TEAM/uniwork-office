@@ -14,9 +14,9 @@ const table = (lang: (typeof LANGS)[number]) =>
   uniworkAccessLogStrings[lang] as Record<string, string>
 
 describe('uniwork access log string shard', () => {
-  it('covers every UI language (21)', () => {
+  it('covers every UI language (22)', () => {
     expect(Object.keys(uniworkAccessLogStrings).sort()).toEqual([...LANGS].sort())
-    expect(LANGS).toHaveLength(21)
+    expect(LANGS).toHaveLength(22)
   })
 
   it('keys are prefixed alg and never collide with another shard', () => {

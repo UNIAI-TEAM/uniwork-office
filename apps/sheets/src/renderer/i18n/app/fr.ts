@@ -1,6 +1,14 @@
 import type { zh } from './zh'
 
 export const fr = {
+  appRefreshQuery: 'Actualiser la requête',
+  appQueryRefreshing: 'Actualisation de {name}…',
+  appQueryRefreshed: '{name} actualisé ({rows} lignes)',
+  appQueryRefreshedClipped:
+    '{name} actualisé ({rows} lignes). Hors de la plage : {droppedRows} lignes, {droppedColumns} colonnes.',
+  appQueryRefreshFailed: 'Impossible d’actualiser {name}',
+  appQueriesConnections: 'Requêtes et connexions',
+  appQueriesConnectionsTitle: 'Lister les requêtes et connexions de données du classeur',
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Masquer la sélection à l’IA',
   redactDialogDesc:
@@ -333,6 +341,9 @@ export const fr = {
   appSavedTwoPhase: 'Enregistré.',
   appSaveSecondFailed:
     'La structure est enregistrée, mais la deuxième phase (tableaux croisés dynamiques/tableaux/noms définis) a échoué : {reason}',
+  appLargeFilterApplying: 'Application du filtre sur le fichier…',
+  appLargeFilterSelectValues:
+    'Désélectionnez tout, puis cochez les valeurs à conserver. La recherche porte sur toute la colonne.',
   appReadyInitial: 'Prêt pour une commande IA locale et déterministe.',
   appAiThinking: "L'IA réfléchit…",
   appAiDone: "L'IA a terminé",
@@ -368,6 +379,9 @@ export const fr = {
     'Ce classeur est trop volumineux pour être chargé entièrement en mémoire ; le tri et le filtrage sont indisponibles pour ce fichier.',
   appSortValueModeFormulas:
     'Cette plage contient des formules qui ne sont pas calculées en direct dans ce grand classeur — la trier ou la déplacer les enregistrerait comme simples valeurs. Choisissez une plage sans formules.',
+  appDropdownSearch: 'Rechercher des colonnes…',
+  appNumfmtRangeTooLarge:
+    'Cette plage est trop grande pour enregistrer sa mise en forme en une seule fois. Sélectionnez moins de cellules.',
   appSortRangeTooLarge:
     'Cette plage est trop grande pour être triée ou déplacée en une fois — sélectionnez moins de cellules.',
   appDialogCancel: 'Annuler',
@@ -431,6 +445,9 @@ export const fr = {
   appTableTooWide: 'Un tableau peut comporter au maximum 1 000 colonnes.',
   appTableNameUsed: 'Le nom de tableau « {name} » a déjà été utilisé pendant cette session.',
   appTableNameInFile: 'Le nom de tableau "{name}" est déjà utilisé par un tableau du fichier.',
+  appTableOverlapsFile: 'La plage chevauche le tableau « {name} » du fichier.',
+  appTableAlreadyInTable:
+    'La sélection se trouve déjà dans le tableau « {name} » — modifiez le style depuis Création de tableau.',
   appTableOverlapsSession: 'La plage chevauche le tableau « {name} » créé pendant cette session.',
   appTablesNeedFile: "Ouvrez d'abord un fichier XLSX — les tableaux sont écrits dans le fichier.",
   appTableSelectRange:
@@ -812,7 +829,6 @@ export const fr = {
   appLinkPlaceholder: 'https://example.com ou Sheet1!A1',
   appRemoveLink: 'Supprimer le lien',
   appNotAvailableYet: 'Pas encore disponible',
-  appComingSoon: 'Bientôt disponible',
   appGroupChartLayouts: 'Dispositions du graphique',
   appAddChartElement: 'Ajouter un élément de graphique',
   appAddChartElementTitle: 'Titres, étiquettes de données, légende',
@@ -1229,6 +1245,20 @@ export const fr = {
   appWatchCell: 'Cellule',
   appWatchValue: 'Valeur',
   appWatchFormula: 'Formule',
+  appLinksPanel: 'Liaisons externes',
+  appLinksPanelDetail: 'Lister, mettre à jour et rompre les liaisons vers d’autres classeurs',
+  appLinksUpdate: 'Mettre à jour les valeurs',
+  appLinksNone: 'Ce classeur ne contient aucune liaison vers un autre classeur.',
+  appLinksUnsaved: 'Enregistrez ce classeur avant de lister ses liens externes.',
+  appLinksSource: 'Source',
+  appLinksStatus: 'État',
+  appLinksSheets: 'Feuilles',
+  appLinksLocate: 'Localiser le fichier source',
+  appLinksReachable: 'Disponible',
+  appLinksBroken: 'Indisponible',
+  appLinksBreak: 'Rompre le lien',
+  appLinksBreakConfirm: 'Confirmer la rupture',
+  appLinksChangeSource: 'Modifier la source',
   appGroupCalculation: 'Calcul',
   appCalculationOptions: 'Options de calcul',
   appCalculationOptionsTitle: 'Recalcul automatique ou manuel',

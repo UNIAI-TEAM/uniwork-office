@@ -74,18 +74,27 @@ interface Unit {
   textual: boolean
 }
 
-type Aligned =
-  | { kind: 'pair'; left: Unit; right: Unit }
-  | { kind: 'removed'; left: Unit }
-  | { kind: 'added'; right: Unit }
+type Aligned<U = Unit> =
+  { kind: 'pair'; left: U; right: U } | { kind: 'removed'; left: U } | { kind: 'added'; right: U }
 
 /** a piece of the compared paragraph: text kept, deleted or inserted */
 interface Chunk {
+  carry?: boolean
   kind: 'keep' | 'del' | 'ins'
   /** char range in the original text */
   left?: [number, number]
   /** char range in the revised text */
   right?: [number, number]
+}
+
+export type TrackedState = '' | 'del' | 'ins'
+
+/** the tracked-change state of every character of each side */
+export interface TrackedFlags {
+  left: readonly TrackedState[]
+  right: readonly TrackedState[]
+  /** the side whose changes the other takes on where both have the text; default the original */
+  carryFrom?: 'left' | 'right'
 }
 
 interface Token {
@@ -97,6 +106,7 @@ interface Token {
 
 /** below this share of common words two paragraphs are unrelated, not an edit */
 const PAIR_THRESHOLD = 0.6
+const WORD_TOKENS = /\S+|\s+/g
 
 /** the author recorded when the caller names none */
 export const DEFAULT_COMPARE_AUTHOR = 'UniWork Office'
@@ -249,21 +259,21 @@ function contentSignature(block: Block): string {
  * so an edited paragraph reads as an edit and a paragraph that really was
  * deleted stays a deletion.
  */
-function alignUnits(left: Unit[], right: Unit[], rules: Rules): Aligned[] {
+function alignUnits<U extends { text: string }>(left: U[], right: U[], rules: Rules): Aligned<U>[] {
   const anchors = anchorPairs(
     left.map((u) => comparableText(u.text, rules)),
     right.map((u) => comparableText(u.text, rules)),
   )
-  const out: Aligned[] = []
+  const out: Aligned<U>[] = []
   let li = 0
   let ri = 0
   for (const [l, r] of anchors) {
-    out.push(...pairRegion(left.slice(li, l), right.slice(ri, r)))
+    out.push(...pairRegion(left.slice(li, l), right.slice(ri, r), rules))
     out.push({ kind: 'pair', left: left[l]!, right: right[r]! })
     li = l + 1
     ri = r + 1
   }
-  out.push(...pairRegion(left.slice(li), right.slice(ri)))
+  out.push(...pairRegion(left.slice(li), right.slice(ri), rules))
   return out
 }
 
@@ -302,7 +312,7 @@ function anchorPairs(left: string[], right: string[]): Array<[number, number]> {
     const n = lEnd - li
     const m = rEnd - ri
     if (n > 0 && m > 0 && n * m <= LCS_GAP_CELLS) {
-      for (const [l, r] of lcsPairs(left.slice(li, lEnd), right.slice(ri, rEnd), (a, b) => a === b))
+      for (const [l, r] of lcsPairs(left.slice(li, lEnd), right.slice(ri, rEnd)))
         out.push([li + l, ri + r])
     }
   }
@@ -347,7 +357,7 @@ function comparableText(text: string, rules: Rules): string {
 }
 
 /** the paragraphs between two anchors: pair the ones that resemble each other */
-function pairRegion(left: Unit[], right: Unit[]): Aligned[] {
+function pairRegion<U extends { text: string }>(left: U[], right: U[], rules: Rules): Aligned<U>[] {
   if (!left.length) return right.map((u) => ({ kind: 'added' as const, right: u }))
   if (!right.length) return left.map((u) => ({ kind: 'removed' as const, left: u }))
   const n = left.length
@@ -358,32 +368,41 @@ function pairRegion(left: Unit[], right: Unit[]): Aligned[] {
       ...right.map((u) => ({ kind: 'added' as const, right: u })),
     ]
   }
-  const score = (a: Unit, b: Unit): number => similarity(a.text, b.text)
-  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
-  const paired: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(-1))
+  const id = tokenIds()
+  const internWordTokens = (text: string): number[] =>
+    Array.from(comparableText(text, rules).matchAll(WORD_TOKENS), ([word]) => id(word))
+  const leftTokens = left.map((u) => internWordTokens(u.text))
+  const rightTokens = right.map((u) => internWordTokens(u.text))
+
+  const w = m + 1
+  const dp = new Float64Array((n + 1) * w)
+  const paired = new Int8Array((n + 1) * w).fill(-1)
   for (let i = 1; i <= n; i++) {
+    const lt = leftTokens[i - 1]!
+    const row = i * w
+    const prevRow = (i - 1) * w
     for (let j = 1; j <= m; j++) {
-      let best = dp[i - 1]![j]!
+      let best = dp[prevRow + j]!
       let from = -1
-      if (dp[i]![j - 1]! > best) {
-        best = dp[i]![j - 1]!
+      const leftVal = dp[row + j - 1]!
+      if (leftVal > best) {
+        best = leftVal
         from = -2
       }
-      const sim = score(left[i - 1]!, right[j - 1]!)
-      if (sim >= PAIR_THRESHOLD && dp[i - 1]![j - 1]! + sim > best) {
-        best = dp[i - 1]![j - 1]! + sim
+      const sim = tokenSimilarity(lt, rightTokens[j - 1]!)
+      if (sim >= PAIR_THRESHOLD && dp[prevRow + j - 1]! + sim > best) {
+        best = dp[prevRow + j - 1]! + sim
         from = -3
       }
-      dp[i]![j] = best
-      paired[i]![j] = from
+      dp[row + j] = best
+      paired[row + j] = from
     }
   }
-  const out: Aligned[] = []
   let i = n
   let j = m
-  const region: Aligned[] = []
+  const region: Aligned<U>[] = []
   while (i > 0 || j > 0) {
-    const from = i > 0 && j > 0 ? paired[i]![j]! : -1
+    const from = i > 0 && j > 0 ? paired[i * w + j]! : -1
     if (from === -3) {
       region.push({ kind: 'pair', left: left[i - 1]!, right: right[j - 1]! })
       i--
@@ -400,18 +419,65 @@ function pairRegion(left: Unit[], right: Unit[]): Aligned[] {
     }
   }
   region.reverse()
-  out.push(...region)
-  return out
+  return region
 }
 
-/** the share of words two texts have in common, 0 to 1 */
-function similarity(a: string, b: string): number {
-  const left = tokenize(a, 'word').map((t) => t.text)
-  const right = tokenize(b, 'word').map((t) => t.text)
-  if (!left.length && !right.length) return 1
-  if (!left.length || !right.length) return 0
-  const common = lcsPairs(left, right, (x, y) => x === y).length
-  return (2 * common) / (left.length + right.length)
+/** the share of words two token-id sequences have in common, 0 to 1 */
+function tokenSimilarity(left: readonly number[], right: readonly number[]): number {
+  const n = left.length
+  const m = right.length
+  if (!n && !m) return 1
+  if (!n || !m) return 0
+  const total = n + m
+  if ((2 * Math.min(n, m)) / total < PAIR_THRESHOLD) return 0
+  const common = lcsLength(left, right)
+  return (2 * common) / total
+}
+
+/** LCS length via common prefix/suffix trimming and two-row O(min(n, m)) DP */
+function lcsLength(a: readonly number[], b: readonly number[]): number {
+  let aStart = 0
+  let aEnd = a.length
+  let bStart = 0
+  let bEnd = b.length
+  while (aStart < aEnd && bStart < bEnd && a[aStart] === b[bStart]) {
+    aStart++
+    bStart++
+  }
+  while (aStart < aEnd && bStart < bEnd && a[aEnd - 1] === b[bEnd - 1]) {
+    aEnd--
+    bEnd--
+  }
+  const trimmed = aStart + (a.length - aEnd)
+  let longSeq = a
+  let longStart = aStart
+  let longEnd = aEnd
+  let shortSeq = b
+  let shortStart = bStart
+  let shortEnd = bEnd
+  if (longEnd - longStart < shortEnd - shortStart) {
+    longSeq = b
+    longStart = bStart
+    longEnd = bEnd
+    shortSeq = a
+    shortStart = aStart
+    shortEnd = aEnd
+  }
+  const shortLen = shortEnd - shortStart
+  if (shortLen === 0) return trimmed
+  let prev = new Int32Array(shortLen + 1)
+  let curr = new Int32Array(shortLen + 1)
+  for (let i = longStart; i < longEnd; i++) {
+    const av = longSeq[i]!
+    for (let j = 0; j < shortLen; j++) {
+      curr[j + 1] =
+        av === shortSeq[shortStart + j]! ? prev[j]! + 1 : Math.max(prev[j + 1]!, curr[j]!)
+    }
+    const tmp = prev
+    prev = curr
+    curr = tmp
+  }
+  return trimmed + prev[shortLen]!
 }
 
 /** the pieces of a changed paragraph: what stays, what was deleted, what was added */
@@ -420,28 +486,15 @@ function paragraphChunks(
   rightRuns: Run[],
   granularity: CompareGranularity,
   rules: Rules,
+  tracked?: TrackedFlags,
 ): Chunk[] {
   const leftText = leftRuns.map((r) => r.text).join('')
   const rightText = rightRuns.map((r) => r.text).join('')
-  const leftTokens = tokenize(leftText, granularity)
-  const rightTokens = tokenize(rightText, granularity)
-  const pairs = lcsPairs(leftTokens, rightTokens, (a, b) => tokenEqual(a.text, b.text, rules))
+  const ops = tracked
+    ? trackedTokenOps(leftText, rightText, granularity, tracked, rules)
+    : tokenOps(tokenize(leftText, granularity), tokenize(rightText, granularity), rules)
 
-  type Op =
-    { kind: 'eq'; l: Token; r: Token } | { kind: 'del'; l: Token } | { kind: 'ins'; r: Token }
-  const ops: Op[] = []
-  let li = 0
-  let ri = 0
-  for (const [l, r] of pairs) {
-    while (li < l) ops.push({ kind: 'del', l: leftTokens[li++]! })
-    while (ri < r) ops.push({ kind: 'ins', r: rightTokens[ri++]! })
-    ops.push({ kind: 'eq', l: leftTokens[l]!, r: rightTokens[r]! })
-    li = l + 1
-    ri = r + 1
-  }
-  while (li < leftTokens.length) ops.push({ kind: 'del', l: leftTokens[li++]! })
-  while (ri < rightTokens.length) ops.push({ kind: 'ins', r: rightTokens[ri++]! })
-
+  const styles = new Map<Run, string>()
   const leftStarts = runStarts(leftRuns)
   const rightStarts = runStarts(rightRuns)
   const chunks: Chunk[] = []
@@ -466,9 +519,26 @@ function paragraphChunks(
       chunks.push({ kind: 'ins', right: [op.r.start, op.r.end] })
       continue
     }
+    if (
+      tracked &&
+      op.l.end - op.l.start === op.r.end - op.r.start &&
+      (tracked.carryFrom === 'right'
+        ? tracked.right.slice(op.r.start, op.r.end)
+        : tracked.left.slice(op.l.start, op.l.end)
+      ).some((state) => state !== '')
+    ) {
+      flush()
+      chunks.push({
+        kind: 'keep',
+        left: [op.l.start, op.l.end],
+        right: [op.r.start, op.r.end],
+        carry: true,
+      })
+      continue
+    }
     const styled =
       !rules.ignoreFormatting &&
-      styleOf(leftRuns, leftStarts, op.l) !== styleOf(rightRuns, rightStarts, op.r)
+      styleOf(leftRuns, leftStarts, op.l, styles) !== styleOf(rightRuns, rightStarts, op.r, styles)
     if (styled) {
       flush()
       chunks.push({ kind: 'del', left: [op.l.start, op.l.end] })
@@ -485,6 +555,193 @@ function paragraphChunks(
   }
   flush()
   return mergeChunks(chunks)
+}
+
+type TokenOp =
+  { kind: 'eq'; l: Token; r: Token } | { kind: 'del'; l: Token } | { kind: 'ins'; r: Token }
+
+function tokenOps(leftTokens: Token[], rightTokens: Token[], rules: Rules): TokenOp[] {
+  const intern = new Map<string, number>()
+  const internList = (tokens: Token[]): number[] => {
+    const ids = new Array<number>(tokens.length)
+    const { ignoreWhitespace, ignoreCase } = rules
+    for (let i = 0; i < tokens.length; i++) {
+      let x = tokens[i]!.text
+      if (ignoreWhitespace) x = x.replace(/\s+/g, ' ')
+      if (ignoreCase) x = x.toLowerCase()
+      let id = intern.get(x)
+      if (id === undefined) {
+        id = intern.size
+        intern.set(x, id)
+      }
+      ids[i] = id
+    }
+    return ids
+  }
+  const pairs = lcsPairs(internList(leftTokens), internList(rightTokens))
+  const ops: TokenOp[] = []
+  let li = 0
+  let ri = 0
+  for (const [l, r] of pairs) {
+    while (li < l) ops.push({ kind: 'del', l: leftTokens[li++]! })
+    while (ri < r) ops.push({ kind: 'ins', r: rightTokens[ri++]! })
+    ops.push({ kind: 'eq', l: leftTokens[l]!, r: rightTokens[r]! })
+    li = l + 1
+    ri = r + 1
+  }
+  while (li < leftTokens.length) ops.push({ kind: 'del', l: leftTokens[li++]! })
+  while (ri < rightTokens.length) ops.push({ kind: 'ins', r: rightTokens[ri++]! })
+  return ops
+}
+
+type SideToken = Token & { fragment: boolean }
+
+/**
+ * The tokens of a text as it was before its pending insertions, placed in
+ * the text as it stands. A token ends where a pending change starts or ends,
+ * so each is one stretch of the text and wholly plain or wholly deleted.
+ */
+function baseTokens(
+  text: string,
+  states: readonly TrackedState[],
+  granularity: CompareGranularity,
+  from = 0,
+  to = text.length,
+): SideToken[] {
+  const at: number[] = []
+  let base = ''
+  for (let i = from; i < to; i++) {
+    if (states[i] === 'ins') continue
+    at.push(i)
+    base += text[i]
+  }
+  const word = (i: number) => i >= 0 && i < text.length && /\S/.test(text[i]!)
+  const out: SideToken[] = []
+  for (const token of tokenize(base, granularity)) {
+    let first = token.start
+    for (let k = token.start + 1; k <= token.end; k++) {
+      const cut =
+        k === token.end || at[k] !== at[k - 1]! + 1 || states[at[k]!] !== states[at[k - 1]!]
+      if (!cut) continue
+      const start = at[first]!
+      const end = at[k - 1]! + 1
+      out.push({
+        text: base.slice(first, k),
+        start,
+        end,
+        // a piece of a longer word: the word has no equal to be compared with
+        fragment: word(start) && (word(start - 1) || word(end)),
+      })
+      first = k
+    }
+  }
+  return out
+}
+
+/**
+ * The token differences of two texts that hold tracked changes. Each side is
+ * compared as it was before its pending insertions, so a change one side
+ * tracks is not a difference; the inserted text of each side then goes in
+ * where its own document has it (an insertion of the original as text only
+ * the original has, one of the revised document as text only it has).
+ * Rejecting every change of the result therefore gives the original as it
+ * was before its own.
+ */
+function trackedTokenOps(
+  leftText: string,
+  rightText: string,
+  granularity: CompareGranularity,
+  tracked: TrackedFlags,
+  rules: Rules,
+): TokenOp[] {
+  const words = tokenOps(
+    baseTokens(leftText, tracked.left, granularity),
+    baseTokens(rightText, tracked.right, granularity),
+    rules,
+  )
+  // a word one side tracks only a piece of has no equal: compare the stretch by character
+  const ops: TokenOp[] = []
+  for (const stretch of stretches(words)) {
+    const gone = stretch.flatMap((op) => (op.kind === 'del' ? [op.l as SideToken] : []))
+    const come = stretch.flatMap((op) => (op.kind === 'ins' ? [op.r as SideToken] : []))
+    if (gone.length && come.length && [...gone, ...come].some((t) => t.fragment)) {
+      ops.push(
+        ...tokenOps(
+          baseTokens(leftText, tracked.left, 'char', gone[0]!.start, gone[gone.length - 1]!.end),
+          baseTokens(rightText, tracked.right, 'char', come[0]!.start, come[come.length - 1]!.end),
+          rules,
+        ),
+      )
+    } else ops.push(...stretch)
+  }
+
+  // the pending insertions of each side, where its own text has them
+  const placed: TokenOp[] = []
+  let li = 0
+  let ri = 0
+  const leftUpTo = (to: number) => {
+    if (to > li)
+      placed.push({ kind: 'del', l: { text: leftText.slice(li, to), start: li, end: to } })
+  }
+  const rightUpTo = (to: number) => {
+    if (to > ri)
+      placed.push({ kind: 'ins', r: { text: rightText.slice(ri, to), start: ri, end: to } })
+  }
+  for (const op of ops) {
+    if (op.kind !== 'ins') {
+      leftUpTo(op.l.start)
+      li = op.l.end
+    }
+    if (op.kind !== 'del') {
+      rightUpTo(op.r.start)
+      ri = op.r.end
+    }
+    placed.push(op)
+  }
+  leftUpTo(leftText.length)
+  rightUpTo(rightText.length)
+
+  // text one side inserts as a change and the other simply has is the same text, not two
+  const out: TokenOp[] = []
+  for (const stretch of stretches(placed)) {
+    const gone = stretch.flatMap((op) => (op.kind === 'del' ? [op.l] : []))
+    const come = stretch.flatMap((op) => (op.kind === 'ins' ? [op.r] : []))
+    const whole = (tokens: Token[]) =>
+      tokens.every((t, i) => i === 0 || t.start === tokens[i - 1]!.end)
+    const pending =
+      gone.some((t) => tracked.left[t.start] === 'ins') ||
+      come.some((t) => tracked.right[t.start] === 'ins')
+    const text = (tokens: Token[]) => tokens.map((t) => t.text).join('')
+    if (
+      pending &&
+      gone.length &&
+      come.length &&
+      whole(gone) &&
+      whole(come) &&
+      text(gone) === text(come)
+    ) {
+      out.push({
+        kind: 'eq',
+        l: { text: text(gone), start: gone[0]!.start, end: gone[gone.length - 1]!.end },
+        r: { text: text(come), start: come[0]!.start, end: come[come.length - 1]!.end },
+      })
+    } else out.push(...stretch)
+  }
+  return out
+}
+
+/** the ops cut into runs of differences and single equal tokens */
+function stretches(ops: TokenOp[]): TokenOp[][] {
+  const out: TokenOp[][] = []
+  let open: TokenOp[] | null = null
+  for (const op of ops) {
+    if (op.kind === 'eq') {
+      open = null
+      out.push([op])
+    } else if (open) open.push(op)
+    else out.push((open = [op]))
+  }
+  return out
 }
 
 /** neighbouring deletions (or insertions) become one revision region */
@@ -511,7 +768,7 @@ function hasRevision(chunks: Chunk[]): boolean {
 
 /** words (or characters) and the whitespace between them */
 function tokenize(text: string, granularity: CompareGranularity): Token[] {
-  const re = granularity === 'char' ? /[^\s]|\s+/g : /\S+|\s+/g
+  const re = granularity === 'char' ? /[^\s]|\s+/g : WORD_TOKENS
   const out: Token[] = []
   for (const m of text.matchAll(re)) {
     out.push({ text: m[0], start: m.index, end: m.index + m[0].length })
@@ -520,28 +777,39 @@ function tokenize(text: string, granularity: CompareGranularity): Token[] {
 }
 
 /** the longest common subsequence of two sequences, as index pairs */
-function lcsPairs<T>(
+function lcsPairs<T extends string | number>(
   a: readonly T[],
   b: readonly T[],
-  eq: (x: T, y: T) => boolean,
 ): Array<[number, number]> {
   const n = a.length
   const m = b.length
-  const w = m + 1
-  const lcs = new Int32Array((n + 1) * w)
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      lcs[i * w + j] = eq(a[i]!, b[j]!)
-        ? lcs[(i + 1) * w + j + 1]! + 1
-        : Math.max(lcs[(i + 1) * w + j]!, lcs[i * w + j + 1]!)
+  const out: Array<[number, number]> = []
+  let p = 0
+  while (p < n && p < m && a[p] === b[p]) {
+    out.push([p, p])
+    p++
+  }
+  const nr = n - p
+  const mr = m - p
+  if (nr === 0 || mr === 0) return out
+  const w = mr + 1
+  const lcs = new Int32Array((nr + 1) * w)
+  for (let i = nr - 1; i >= 0; i--) {
+    const ai = a[p + i]!
+    const row = i * w
+    const nextRow = (i + 1) * w
+    for (let j = mr - 1; j >= 0; j--) {
+      lcs[row + j] =
+        ai === b[p + j]!
+          ? lcs[nextRow + j + 1]! + 1
+          : Math.max(lcs[nextRow + j]!, lcs[row + j + 1]!)
     }
   }
-  const out: Array<[number, number]> = []
   let i = 0
   let j = 0
-  while (i < n && j < m) {
-    if (eq(a[i]!, b[j]!)) {
-      out.push([i, j])
+  while (i < nr && j < mr) {
+    if (a[p + i] === b[p + j]) {
+      out.push([p + i, p + j])
       i++
       j++
     } else if (lcs[(i + 1) * w + j]! >= lcs[i * w + j + 1]!) i++
@@ -550,19 +818,17 @@ function lcsPairs<T>(
   return out
 }
 
-/** two tokens are the same when the ignored differences are set aside */
-function tokenEqual(a: string, b: string, rules: Rules): boolean {
-  let x = a
-  let y = b
-  if (rules.ignoreWhitespace) {
-    x = x.replace(/\s+/g, ' ')
-    y = y.replace(/\s+/g, ' ')
+/** One shared vocabulary for the two sides of a comparison. */
+function tokenIds(): (word: string) => number {
+  const ids = new Map<string, number>()
+  return (word) => {
+    let id = ids.get(word)
+    if (id === undefined) {
+      id = ids.size
+      ids.set(word, id)
+    }
+    return id
   }
-  if (rules.ignoreCase) {
-    x = x.toLowerCase()
-    y = y.toLowerCase()
-  }
-  return x === y
 }
 
 /** the runs covering a char range of the paragraph text */
@@ -595,11 +861,13 @@ function runStarts(runs: Run[]): number[] {
 }
 
 /** the formatting of the run a token starts in */
-function styleOf(runs: Run[], starts: number[], token: Token): string {
+function styleOf(runs: Run[], starts: number[], token: Token, cache: Map<Run, string>): string {
   const index = runIndexAt(starts, token.start)
   const run = index >= 0 ? runs[index] : undefined
   if (!run) return ''
-  return JSON.stringify([
+  const previous = cache.get(run)
+  if (previous !== undefined) return previous
+  const key = JSON.stringify([
     run.styleId ?? null,
     run.bold ?? false,
     run.italic ?? false,
@@ -620,6 +888,8 @@ function styleOf(runs: Run[], starts: number[], token: Token): string {
     run.charScalePct ?? null,
     run.rtl ?? false,
   ])
+  cache.set(run, key)
+  return key
 }
 
 /** the run that holds a char offset */
@@ -795,4 +1065,95 @@ class RevisionIds {
   peek(): number {
     return this.next
   }
+}
+
+const alignmentOf = (aligned: Array<Aligned<{ index: number }>>): TextAlignment[] =>
+  aligned.map((entry) =>
+    entry.kind === 'pair'
+      ? { kind: 'pair', left: entry.left.index, right: entry.right.index }
+      : entry.kind === 'removed'
+        ? { kind: 'removed', left: entry.left.index }
+        : { kind: 'added', right: entry.right.index },
+  )
+
+/** how two lists of block texts line up: a block both have, or one only one side has */
+export type TextAlignment =
+  | { kind: 'pair'; left: number; right: number }
+  | { kind: 'removed'; left: number }
+  | { kind: 'added'; right: number }
+
+/**
+ * The paragraph alignment of a comparison, for a caller that holds the two
+ * documents in its own model: identical texts anchor the sequence and the
+ * texts between two anchors pair up when they share enough words.
+ */
+export function alignTexts(
+  left: readonly string[],
+  right: readonly string[],
+  ignore: TextCompareIgnore = {},
+): TextAlignment[] {
+  const rules = textRules(ignore)
+  const units = (texts: readonly string[]) => texts.map((text, index) => ({ index, text }))
+  return alignmentOf(alignUnits(units(left), units(right), rules))
+}
+
+/** a piece of a compared text: kept, deleted (a range of the original) or inserted (a range of the revised) */
+export interface TextChunk {
+  kind: 'keep' | 'del' | 'ins'
+  left?: [number, number]
+  right?: [number, number]
+}
+
+/** differences a text comparison sets aside */
+export interface TextCompareIgnore {
+  case?: boolean
+  whitespace?: boolean
+}
+
+const textRules = (ignore: TextCompareIgnore): Rules => ({
+  ignoreCase: ignore.case ?? false,
+  ignoreWhitespace: ignore.whitespace ?? false,
+  ignoreFormatting: true,
+})
+
+/** the word-level (or character-level) differences of two paragraph texts, formatting set aside */
+export function diffText(
+  left: string,
+  right: string,
+  granularity: CompareGranularity = 'word',
+  ignore: TextCompareIgnore = {},
+): TextChunk[] {
+  return paragraphChunks([{ text: left }], [{ text: right }], granularity, textRules(ignore)).map(
+    ({ kind, left: l, right: r }) => ({
+      kind,
+      ...(l ? { left: l } : {}),
+      ...(r ? { right: r } : {}),
+    }),
+  )
+}
+
+/**
+ * The differences of two paragraph texts that hold tracked changes, both read
+ * with their markup: a `keep` chunk flagged `carry` is text one side tracks,
+ * character for character over the other side's range.
+ */
+export function diffTrackedText(
+  left: string,
+  right: string,
+  tracked: TrackedFlags,
+  granularity: CompareGranularity = 'word',
+  ignore: TextCompareIgnore = {},
+): Array<TextChunk & { carry?: boolean }> {
+  return paragraphChunks(
+    [{ text: left }],
+    [{ text: right }],
+    granularity,
+    textRules(ignore),
+    tracked,
+  ).map(({ kind, left: l, right: r, carry }) => ({
+    kind,
+    ...(l ? { left: l } : {}),
+    ...(r ? { right: r } : {}),
+    ...(carry ? { carry } : {}),
+  }))
 }

@@ -74,7 +74,14 @@ const api: PdfApi = {
       if (!payload || typeof payload !== 'object') return
       const p = payload as Record<string, unknown>
       const format = p.format
-      if (format !== 'docx' && format !== 'xlsx' && format !== 'pptx') return
+      if (
+        format !== 'docx' &&
+        format !== 'xlsx' &&
+        format !== 'pptx' &&
+        format !== 'md' &&
+        format !== 'html'
+      )
+        return
       const done = p.done === true
       const page = typeof p.page === 'number' && Number.isFinite(p.page) ? p.page : 0
       const total = typeof p.total === 'number' && Number.isFinite(p.total) ? p.total : 0
@@ -170,6 +177,9 @@ const api: PdfApi = {
     ipcRenderer.on(AI_CHANNELS.settingsChanged, listener)
     return () => ipcRenderer.removeListener(AI_CHANNELS.settingsChanged, listener)
   },
+  skillsList: () => ipcRenderer.invoke('ai:skills-list'),
+  skillText: (name: string) => ipcRenderer.invoke('ai:skill-text', name),
+  openSkillsSettings: () => ipcRenderer.invoke('ai:open-skills-settings'),
   openAiModelSettings: () => ipcRenderer.invoke(AI_CHANNELS.openModelSettings),
   gskStatus: () => ipcRenderer.invoke(AI_CHANNELS.gskStatus),
   aiStream: (request) => ipcRenderer.invoke(AI_CHANNELS.stream, request),

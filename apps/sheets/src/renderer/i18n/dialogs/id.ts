@@ -1,6 +1,19 @@
 import type { zh } from './zh'
 
 export const id = {
+  dlgQueriesTitle: 'Kueri & Koneksi',
+  dlgQueriesEmpty: 'Buku kerja ini tidak memiliki kueri atau koneksi data.',
+  dlgQueriesKindPowerQuery: 'Power Query',
+  dlgQueriesKindWeb: 'Kueri web',
+  dlgQueriesKindText: 'Impor teks/CSV',
+  dlgQueriesKindDatabase: 'Koneksi database',
+  dlgQueriesKindOther: 'Koneksi data',
+  dlgQueriesLoaded: '{rows} baris → {target}',
+  dlgQueriesConnectionOnly: 'Hanya koneksi',
+  dlgQueriesNote:
+    'Penyegaran kueri belum didukung. Kueri tetap tersimpan di file sehingga Excel masih bisa menyegarkannya; baris yang ditampilkan adalah hasil simpanan terakhir.',
+  dlgQueriesGoHint: 'Klik untuk memilih baris yang dimuat',
+  dlgQueriesError: 'Koneksi buku kerja tidak dapat dibaca: {error}',
   dlgAllowEditRangesTitle: 'Izinkan Edit Rentang',
   dlgAllowEditRangesHint:
     'Rentang ini tetap dapat diedit saat lembar dilindungi. Ditulis saat disimpan. Rentang yang sudah memiliki kata sandi tidak dapat diubah atau dihapus di sini.',
@@ -424,6 +437,10 @@ export const id = {
   dlgFnArgsPickRange: 'Pilih rentang di lembar',
   dlgFnArgsExpand: 'Perluas dialog',
   dlgFnArgsPickHint: 'Klik sel atau seret rentang di lembar untuk mengisi argumen aktif.',
+  dlgFnArgsLinked: 'Buku kerja tertaut',
+  dlgFnArgsPick: 'Pilih rentang',
+  dlgFnArgsPicking: 'Klik rentang di buku kerja itu…',
+  dlgFnArgsInsert: 'Sisipkan',
   dlgFnCatAll: 'Semua',
   dlgFnCatMath: 'Matematika',
   dlgFnCatStatistical: 'Statistik',

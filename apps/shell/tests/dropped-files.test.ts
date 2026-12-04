@@ -68,6 +68,7 @@ describe('handleDroppedFiles', () => {
     const deps = fakeDeps()
     const paths = [
       '/tmp/old.doc',
+      '/tmp/template.DOT',
       '/tmp/old.xls',
       '/tmp/old.ppt',
       '/tmp/doc.odt',

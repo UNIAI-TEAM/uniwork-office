@@ -1,3 +1,4 @@
+import { underlineDecls, emphasisDecls, otfFeatureSettings } from './run-typography'
 import {
   PAGE_MARK,
   SECTION_PAGES_MARK,
@@ -460,6 +461,12 @@ function applyRunStyle(span: HTMLElement, run: Run): void {
   else if (italic === false) span.style.fontStyle = 'normal'
   const deco = [run.underline && 'underline', run.strike && 'line-through'].filter(Boolean)
   if (deco.length > 0) span.style.textDecoration = deco.join(' ')
+  for (const decl of [...(run.underline && !run.strike ? underlineDecls(run.underlineStyle, run.underlineColor) : []), ...emphasisDecls(run.em)]) {
+    const at = decl.indexOf(':')
+    span.style.setProperty(decl.slice(0, at), decl.slice(at + 1))
+  }
+  const features = otfFeatureSettings(run.otf)
+  if (features) span.style.fontFeatureSettings = features
   if (run.color) {
     span.style.color = `#${run.color}`
     setDkColor(span, run.color) // dark-page twin; the authored color stays the declaration

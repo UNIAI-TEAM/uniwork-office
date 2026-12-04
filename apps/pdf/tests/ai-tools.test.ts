@@ -21,6 +21,7 @@ import type { LocalTextEdit, LocalTextInsert } from '../src/renderer/text-edit-p
 import type { TextBlock } from '../src/renderer/text-block'
 import type { TextEditInput } from '../src/shared/ipc'
 import { measurePt } from '../src/renderer/text-wrap'
+import { widgetsFromAnnotations } from '../src/renderer/form-catalog'
 
 /** Two pages: "Hello World" and "foo bar foo" */
 const INDEX: SearchIndex = [
@@ -109,6 +110,8 @@ function makeDeps(over: Partial<PdfAiDeps> = {}): PdfAiDeps {
     editText: vi.fn(async () => null),
     moveTextBlock: vi.fn(async (_idx, _block, d: [number, number]) => ({ moveBy: d })),
     addFormMark: vi.fn(),
+    formWidgets: () => [],
+    pageBoxes: async () => [],
     insertText: vi.fn(() => ({ id: 'i1' })),
     textInserts: () => [],
     updateTextInsert: vi.fn(),
@@ -142,7 +145,7 @@ function makeDeps(over: Partial<PdfAiDeps> = {}): PdfAiDeps {
     stamps: () => null,
     setStamps: vi.fn(),
     confirmFileOp: vi.fn(async () => true),
-    insertBlankPage: vi.fn(async () => ({ ok: true, pageCount: 3 })),
+    insertBlankPage: vi.fn(() => ({ ok: true, pageIndex: 2 })),
     setPageSize: vi.fn(async () => ({ ok: true, pageCount: 2 })),
     cropPages: vi.fn(async () => ({ ok: true, pageCount: 2 })),
     replacePages: vi.fn(async () => ({ ok: true, pageCount: 4 })),
@@ -2322,6 +2325,39 @@ describe('annotations tools', () => {
 })
 
 describe('add_form_mark', () => {
+  it('fills an interactive checkbox at the mark position without adding a static drawing', async () => {
+    const deps = makeDeps({
+      formWidgets: () =>
+        widgetsFromAnnotations([
+          {
+            subtype: 'Widget',
+            fieldType: 'Btn',
+            checkBox: true,
+            fieldName: 'agree',
+            rect: [100, 700, 116, 716],
+          },
+        ]),
+    })
+    const result = await executePdfTool(
+      deps,
+      call('add_form_mark', { page: 1, kind: 'check', x: 102, y: 84 }),
+    )
+    expect(result.mutated).toBe(true)
+    expect(deps.applyOps).toHaveBeenCalledWith([
+      { op: 'setFormValue', value: { name: 'agree', kind: 'checkbox', checked: true } },
+    ])
+    expect(deps.addFormMark).not.toHaveBeenCalled()
+  })
+
+  it('fits an ordinary static check mark inside the printed box', async () => {
+    const deps = makeDeps({ pageBoxes: async () => [[100, 700, 116, 716]] })
+    const result = await executePdfTool(
+      deps,
+      call('add_form_mark', { page: 1, kind: 'check', x: 102, y: 84 }),
+    )
+    expect(result.mutated).toBe(true)
+    expect(deps.addFormMark).toHaveBeenCalledWith(0, 'check', [100, 700, 116, 716])
+  })
   it('centers a check mark against the right side of the anchor', async () => {
     const deps = makeDeps()
     const result = await executePdfTool(
@@ -2331,8 +2367,8 @@ describe('add_form_mark', () => {
     expect(result.isError).toBeUndefined()
     expect(result.mutated).toBe(true)
     expect(result.output).toContain('unsaved')
-    // anchor box is [0,700,110,712]: mark (22 pt) starts 4 pt right of it, centered on its middle
-    expect(deps.addFormMark).toHaveBeenCalledWith(0, 'check', [114, 695, 136, 717])
+    // The 12pt mark starts 4pt right of the label and shares its vertical center.
+    expect(deps.addFormMark).toHaveBeenCalledWith(0, 'check', [114, 700, 126, 712])
     expect(deps.gotoPage).toHaveBeenCalledWith(1)
   })
 
@@ -2664,28 +2700,28 @@ describe('file-level page operations', () => {
   const fourPages = (over: Partial<PdfAiDeps> = {}) =>
     makeDeps({ pageCount: () => 4, pageOrder: () => [0, 1, 2, 3], ...over })
 
-  it('insert_blank_page runs after the user confirms and tells the model to re-read', async () => {
-    const deps = fourPages({ insertBlankPage: vi.fn(async () => ({ ok: true, pageCount: 5 })) })
+  it('insert_blank_page queues an undoable edit without a file-write confirmation', async () => {
+    const deps = fourPages({ insertBlankPage: vi.fn(() => ({ ok: true, pageIndex: 4 })) })
     const result = await executePdfTool(deps, call('insert_blank_page', { after_page: 2 }))
-    expect(deps.confirmFileOp).toHaveBeenCalledTimes(1)
+    expect(deps.confirmFileOp).not.toHaveBeenCalled()
     expect(deps.insertBlankPage).toHaveBeenCalledWith(1)
     expect(result.isError).toBeUndefined()
     expect(result.mutated).toBe(true)
     expect(result.output).toContain('page 3')
-    expect(result.output).toContain('5 pages')
-    expect(result.output).toContain('re-read')
+    expect(result.output).toContain('original page number, 5')
+    expect(result.output).toContain('pending until the user saves')
   })
 
   it('insert_blank_page 0 inserts at the front', async () => {
     const deps = fourPages()
     const result = await executePdfTool(deps, call('insert_blank_page', { after_page: 0 }))
-    expect(deps.insertBlankPage).toHaveBeenCalledWith(-1)
+    expect(deps.insertBlankPage).toHaveBeenCalledWith(null)
     expect(result.output).toContain('page 1')
   })
 
   it('a declined card is a plain non-error output and nothing runs', async () => {
     const deps = fourPages({ confirmFileOp: vi.fn(async () => false) })
-    const result = await executePdfTool(deps, call('insert_blank_page', { after_page: 1 }))
+    const result = await executePdfTool(deps, call('set_page_size', { preset: 'A4' }))
     expect(result.isError).toBeUndefined()
     expect(result.mutated).toBeUndefined()
     expect(result.output).toContain('declined')
@@ -2697,7 +2733,6 @@ describe('file-level page operations', () => {
   it('a declined file-op card fires no save path at all (nothing reaches UniWork)', async () => {
     const deps = fourPages({ confirmFileOp: vi.fn(async () => false) })
     const FILE_OP_DEPS: Array<keyof PdfAiDeps> = [
-      'insertBlankPage',
       'setPageSize',
       'cropPages',
       'replacePages',
@@ -2707,7 +2742,6 @@ describe('file-level page operations', () => {
       'mergePages',
     ]
     for (const c of [
-      call('insert_blank_page', { after_page: 2 }),
       call('set_page_size', { preset: 'A4' }),
       call('crop_pages', { pages: '1', left: 0.1, top: 0, right: 0.9, bottom: 1 }),
       call('replace_pages', { pages: '1' }),
@@ -2750,7 +2784,6 @@ describe('file-level page operations', () => {
       }),
     })
     for (const c of [
-      call('insert_blank_page', { after_page: 2 }),
       call('crop_pages', { pages: '2', left: 0.1, top: 0, right: 0.9, bottom: 1 }),
       call('extract_pages', { pages: '2-3' }),
       call('replace_pages', { pages: '2' }),
@@ -2785,7 +2818,7 @@ describe('file-level page operations', () => {
   it('translates original page numbers through the visible order', async () => {
     const deps = fourPages({ pageOrder: () => [2, 0, 1, 3] })
     await executePdfTool(deps, call('insert_blank_page', { after_page: 1 }))
-    expect(deps.insertBlankPage).toHaveBeenCalledWith(1)
+    expect(deps.insertBlankPage).toHaveBeenCalledWith(0)
     await executePdfTool(
       deps,
       call('crop_pages', { pages: '1,3', left: 0.1, top: 0, right: 0.9, bottom: 1 }),

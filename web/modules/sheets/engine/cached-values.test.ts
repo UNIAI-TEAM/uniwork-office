@@ -61,6 +61,7 @@ interface Answer {
   column: number
   formatted: string
   number?: number
+  boolean?: boolean
   isError?: boolean
   isFormula?: boolean
 }
@@ -210,14 +211,18 @@ describe('an untouched formula (UNI-1989)', () => {
       { sheet: 'Tổng hợp', row: 0, column: 0, original: true },
       { sheet: 'Tổng hợp', row: 1, column: 0, original: true },
       { sheet: 'Tổng hợp', row: 2, column: 0, original: false },
+      { sheet: 'Tổng hợp', row: 3, column: 0, original: true },
+      { sheet: 'Tổng hợp', row: 4, column: 0, original: 'FALSE' },
     ]
     expect(
       valuesOf(formulas, [
-        answer('Tổng hợp', 0, 0, { formatted: 'TRUE' }),
-        answer('Tổng hợp', 1, 0, { formatted: 'FALSE' }),
-        answer('Tổng hợp', 2, 0, { formatted: 'TRUE' }),
+        answer('Tổng hợp', 0, 0, { formatted: 'TRUE', boolean: true }),
+        answer('Tổng hợp', 1, 0, { formatted: 'FALSE', boolean: false }),
+        answer('Tổng hợp', 2, 0, { formatted: 'TRUE', boolean: true }),
+        answer('Tổng hợp', 3, 0, { formatted: 'TRUE' }),
+        answer('Tổng hợp', 4, 0, { formatted: 'FALSE', boolean: false }),
       ]),
-    ).toEqual([KEEP, false, true])
+    ).toEqual([KEEP, false, true, 'TRUE', false])
   })
 
   it('keeps unchanged text and writes changed text', () => {

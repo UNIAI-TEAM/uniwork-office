@@ -1,3 +1,4 @@
+import { isUnderExcludedFolder } from '@genoffice/electron-utils/excluded-folders'
 import { statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
@@ -12,11 +13,13 @@ import { isInsideRoot } from './folder-tree'
  */
 export const RESTORE_LAST_SESSION_KEY = 'restoreLastSession'
 export const LAST_SESSION_DOCUMENTS_KEY = 'lastSessionDocuments'
+export const LAST_SESSION_ATTEMPTS_KEY = 'lastSessionRestoreAttempts'
 
 /** a hand-edited settings file must not open hundreds of tabs at launch */
 const MAX_RESTORED_DOCUMENTS = 50
 
 export interface LastSessionFilterDeps {
+  excludedFolders?: readonly string[]
   /** path lies inside the UniWork working-copy store (reopening as a plain file would bypass the bound open flow and edit lock) */
   inUniworkStore?: (path: string) => boolean
   /** path lies under a revoked or unreachable folder root */
@@ -24,6 +27,7 @@ export interface LastSessionFilterDeps {
 }
 
 export interface LastSessionFilterEnv {
+  excludedFolders?: readonly string[]
   userDataDir: string
   extraRoots: readonly string[]
   inStore: (path: string) => boolean
@@ -33,6 +37,7 @@ export interface LastSessionFilterEnv {
 export function createLastSessionFilterDeps(env: LastSessionFilterEnv): LastSessionFilterDeps {
   const unreachableRoots = env.extraRoots.filter((root) => !describeExtraRoot(root).readable)
   return {
+    excludedFolders: env.excludedFolders ?? [],
     inUniworkStore: (path) =>
       env.inStore(path) || env.inSourceViews(path) || isDraftPreviewPath(env.userDataDir, path),
     inUnreachableRoot: (path) => unreachableRoots.some((root) => isInsideRoot(root, path)),
@@ -57,7 +62,11 @@ export function filterLastSessionDocuments(
   const { inUniworkStore, inUnreachableRoot } = deps
   const paths = raw.filter(
     (p): p is string =>
-      typeof p === 'string' && isAbsolute(p) && !inUniworkStore?.(p) && !inUnreachableRoot?.(p),
+      typeof p === 'string' &&
+      isAbsolute(p) &&
+      !inUniworkStore?.(p) &&
+      !inUnreachableRoot?.(p) &&
+      !isUnderExcludedFolder(p, deps.excludedFolders ?? []),
   )
   return [...new Set(paths)].slice(0, MAX_RESTORED_DOCUMENTS)
 }
@@ -96,10 +105,80 @@ export function launchPathsWithLastSession(
   return [...restored, ...launchPaths]
 }
 
+/**
+ * Record an attempt before opening any saved tabs. A successful launch clears the counter,
+ * so a single crash can retry the same list; two interrupted restores discard that list only.
+ */
+export function beginLastSessionRestore(
+  settings: Record<string, unknown>,
+  launch: readonly string[],
+  filters: LastSessionFilterDeps,
+  write: (update: Record<string, unknown>) => boolean,
+  exists: (path: string) => boolean = isFile,
+): { targets: string[]; restored: string[] } {
+  const explicit = { targets: [...launch], restored: [] }
+  if (!restoreLastSessionEnabled(settings)) return explicit
+  const raw = settings[LAST_SESSION_ATTEMPTS_KEY]
+  const attempts = typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? raw : 0
+  if (attempts >= 2) {
+    write({ [LAST_SESSION_DOCUMENTS_KEY]: undefined, [LAST_SESSION_ATTEMPTS_KEY]: undefined })
+    return explicit
+  }
+  const targets = launchPathsWithLastSession(settings, launch, exists, filters)
+  const restored = targets.slice(0, targets.length - launch.length)
+  if (!restored.length) {
+    if (attempts) write({ [LAST_SESSION_ATTEMPTS_KEY]: undefined })
+    return explicit
+  }
+  return write({ [LAST_SESSION_ATTEMPTS_KEY]: attempts + 1 }) ? { targets, restored } : explicit
+}
+
+interface RestoreView {
+  once(event: string, listener: () => void): unknown
+  removeListener(event: string, listener: () => void): unknown
+}
+
+/** Electron loads the page before its editor parses the file. Allow five seconds after the
+ * last load, or ten seconds from opening for views which never report a page load. */
+export function releaseLastSessionAfterLoad(
+  views: readonly (RestoreView | undefined)[],
+  clear: () => void,
+): () => void {
+  const detach: Array<() => void> = []
+  let remaining = views.length
+  let done = false
+  const finish = () => {
+    if (done) return
+    done = true
+    clearTimeout(timer)
+    for (const off of detach) off()
+    clear()
+  }
+  let timer = setTimeout(finish, 10_000)
+  const events = ['did-finish-load', 'did-fail-load', 'render-process-gone']
+  for (const view of views) {
+    if (!view) continue // a deferred/converted tab has no view yet; the grace timer covers it
+    const off = () => {
+      for (const event of events) view.removeListener(event, loaded)
+    }
+    const loaded = () => {
+      off()
+      if (--remaining === 0 && !done) {
+        clearTimeout(timer)
+        timer = setTimeout(finish, 5_000)
+      }
+    }
+    for (const event of events) view.once(event, loaded)
+    detach.push(off)
+  }
+  return finish
+}
+
 export interface LaunchSequenceDeps {
   targets: readonly string[]
   launchUrl: string | null
   openPath: (path: string) => boolean
+  afterOpeningPaths?: () => void
   openUrl: (url: string) => Promise<boolean> | boolean
   openHomeTab: () => void
 }
@@ -116,6 +195,7 @@ export async function openLaunchSequence(deps: LaunchSequenceDeps): Promise<void
   for (const filePath of targets) {
     targetOpened = openPath(filePath) || targetOpened
   }
+  deps.afterOpeningPaths?.()
   let urlOpened = false
   if (launchUrl) {
     urlOpened = await openUrl(launchUrl)
