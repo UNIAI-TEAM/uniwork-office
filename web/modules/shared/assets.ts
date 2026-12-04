@@ -162,7 +162,7 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
   /** document path -> URL */
   const urls = new Map<string, string>()
   /** URL -> document path (copy/paste inside the editor must not bake URLs into the file) */
-  const paths = new Map<string, string>()
+  const paths = new Map<string, { authored: string; keys: Set<string> }>()
 
   /** the host has no `api.assets.resolve` (old host): keep the URLs we have, ask no more */
   let unsupported = false
@@ -188,10 +188,29 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
     }
   }
 
+  function bind(key: string, url: string, authored: string): void {
+    const previousUrl = urls.get(key)
+    if (previousUrl === url) return
+    const previous = previousUrl && paths.get(previousUrl)
+    if (previous) {
+      previous.keys.delete(key)
+      if (!previous.keys.size) {
+        former.set(previousUrl, previous.authored)
+        paths.delete(previousUrl)
+      } else if (previous.authored === key) {
+        previous.authored = previous.keys.values().next().value!
+      }
+    }
+    urls.set(key, url)
+    const asset = paths.get(url)
+    if (asset) asset.keys.add(key)
+    else paths.set(url, { authored, keys: new Set([key]) })
+  }
+
   function learn(path: string, url: string): void {
-    urls.set(path, url)
-    // the authored form wins: unresolve hands the editor back what the document says
-    if (!paths.has(url)) paths.set(url, path)
+    bind(path, url, path)
+    const alias = normalizeAssetPath(path)
+    if (!urls.has(alias)) bind(alias, url, path)
   }
 
   function find(src: string): { key: string; url: string } | null {
@@ -212,28 +231,21 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
     }
   }
 
-  /** every key (path as written, normalised alias) of a URL */
-  function keysOf(url: string): string[] {
-    return [...urls].filter(([, value]) => value === url).map(([key]) => key)
-  }
-
-  /** forget a URL the host no longer serves: the picture is missing from now on */
-  function drop(url: string): void {
-    const authored = paths.get(url)
-    if (authored) former.set(url, authored)
-    for (const key of keysOf(url)) urls.delete(key)
+  /** Unlink every spelling of a URL without scanning unrelated images. */
+  function drop(url: string) {
+    const asset = paths.get(url)
+    if (!asset) return
+    former.set(url, asset.authored)
+    for (const key of asset.keys) urls.delete(key)
     paths.delete(url)
     retried.delete(url)
+    return asset
   }
 
-  /** swap one URL for a fresh one under every key it is known by */
   function swap(oldUrl: string, newUrl: string): void {
-    const authored = paths.get(oldUrl)
-    if (authored) former.set(oldUrl, authored)
-    for (const key of keysOf(oldUrl)) urls.set(key, newUrl)
-    paths.delete(oldUrl)
-    retried.delete(oldUrl)
-    if (authored) paths.set(newUrl, authored)
+    const asset = drop(oldUrl)
+    if (!asset) return
+    for (const key of asset.keys) bind(key, newUrl, asset.authored)
   }
 
   /** one api.assets.resolve call; null = nothing came back (old host, a failure, a stale document) */
@@ -266,7 +278,6 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
     for (const [path, url] of Object.entries(got ?? {})) {
       if (!url || find(path)) continue
       learn(path, url)
-      if (!urls.has(normalizeAssetPath(path))) urls.set(normalizeAssetPath(path), url)
       any = true
     }
     if (any) changed()
@@ -293,7 +304,7 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
     refreshTimer = undefined
     if (unsupported) return
     const mine = epoch
-    const authored = [...new Set(paths.values())].filter(
+    const authored = [...new Set(Array.from(paths.values(), (asset) => asset.authored))].filter(
       (p) => new TextEncoder().encode(p).byteLength <= MAX_PATH_BYTES,
     )
     let failed = false
@@ -330,6 +341,7 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
   }
 
   async function upload(bytes: Uint8Array, ext: string): Promise<string | null> {
+    const mine = epoch
     const fileId = opts.fileId()
     const mimeType = MIME_BY_EXT[ext]
     if (!fileId || !mimeType || !UPLOAD_EXTS.has(ext) || !opts.canUpload()) return null
@@ -342,7 +354,7 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
         { fileId, name, mimeType, data },
         { timeoutMs: TIMEOUTS.transfer, transfer: [data] },
       )
-      if (!res?.url) return null
+      if (mine !== epoch || !res?.url) return null
       const path = `assets/${name}`
       learn(path, res.url)
       return path
@@ -369,7 +381,6 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
       for (const [path, url] of Object.entries(assets ?? {})) {
         // keys exactly as written, and the normalised form a differently written src may use
         learn(path, url)
-        if (!urls.has(normalizeAssetPath(path))) urls.set(normalizeAssetPath(path), url)
       }
       scheduleRefresh(opts.refreshAfterMs ?? REFRESH_AFTER_MS)
     },
@@ -384,12 +395,14 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
      * ask for a fresh one once; a second refusal, an absent answer or an old host makes it missing.
      */
     async imageFailed(src: string): Promise<void> {
-      const url = [...paths.keys()].find((u) => u === src || absoluteUrl(u) === absoluteUrl(src))
-      const authored = url ? paths.get(url) : undefined
+      const mine = epoch
+      const absolute = absoluteUrl(src)
+      const url = paths.has(src) ? src : [...paths.keys()].find((u) => absoluteUrl(u) === absolute)
+      const authored = url ? paths.get(url)?.authored : undefined
       if (!url || !authored || inflight.has(url)) return
       inflight.add(url)
       try {
-        if (await reachable(url)) return
+        if ((await reachable(url)) || mine !== epoch) return
         let fresh: string | undefined
         if (!retried.has(url)) {
           const got = await resolveRemote([authored])
@@ -397,14 +410,14 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
           if (!got) return
           fresh = got[authored]
         }
-        if (!paths.has(url)) return
+        if (mine !== epoch || !paths.has(url)) return
         if (fresh && fresh !== url) {
           swap(url, fresh)
           retried.add(fresh)
         } else drop(url)
         changed()
       } finally {
-        inflight.delete(url)
+        if (mine === epoch) inflight.delete(url)
       }
     },
 
@@ -414,20 +427,17 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
      * unreachable host keeps the rest of the map as is.
      */
     async verify(): Promise<string[]> {
+      const mine = epoch
+      const queue = [...paths.keys()]
       const dropped: string[] = []
-      // one probe per distinct URL (the exact and the normalised key share it)
-      const queue = [...new Set(urls.values())]
+      let next = 0
+      let active = true
       const probe = async (): Promise<void> => {
-        for (let url = queue.shift(); url; url = queue.shift()) {
-          if (await reachable(url)) continue
-          const authored = paths.get(url)
-          if (authored) former.set(url, authored)
-          for (const [key, value] of [...urls]) {
-            if (value !== url) continue
-            urls.delete(key)
-            dropped.push(key)
-          }
-          paths.delete(url)
+        while (active && mine === epoch && next < queue.length) {
+          const url = queue[next++]!
+          if ((await reachable(url)) || !active || mine !== epoch) continue
+          const asset = drop(url)
+          if (asset) for (const key of asset.keys) dropped.push(key)
         }
       }
       const run = Promise.all(
@@ -441,7 +451,7 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
         }),
       ])
       clearTimeout(timer)
-      queue.length = 0
+      active = false
       return dropped
     },
 
@@ -454,7 +464,7 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
 
     /** authored path of a display URL; null = not one of ours */
     unresolve(url: string): string | null {
-      return paths.get(url) ?? former.get(url) ?? null
+      return paths.get(url)?.authored ?? former.get(url) ?? null
     },
 
     /**
@@ -465,7 +475,10 @@ export function createAssetStore(port: Pick<FramePort, 'request'>, opts: AssetSt
       const clean = ext.toLowerCase().replace(/^\./, '')
       const mime = MIME_BY_EXT[clean]
       if (!mime || bytes.byteLength === 0) return null
-      return (await upload(bytes, clean)) ?? `data:${mime};base64,${bytesToBase64(bytes)}`
+      const mine = epoch
+      const path = await upload(bytes, clean)
+      if (mine !== epoch) return null
+      return path ?? `data:${mime};base64,${bytesToBase64(bytes)}`
     },
 
     async storeBase64(base64: string, ext: string): Promise<string | null> {

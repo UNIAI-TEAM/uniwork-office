@@ -35,6 +35,70 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('document replacement while images are loading', () => {
+  it('keeps a timed-out verification result stable if the host answers later', async () => {
+    vi.useFakeTimers()
+    try {
+      const { store: s } = store()
+      let reply!: (response: Response) => void
+      vi.stubGlobal(
+        'fetch',
+        () =>
+          new Promise<Response>((resolve) => {
+            reply = resolve
+          }),
+      )
+      s.reset({ 'figure.png': '/image' })
+      const pending = s.verify()
+      await vi.advanceTimersByTimeAsync(5000)
+      const dropped = await pending
+      reply(new Response(null, { status: 404 }))
+      await vi.advanceTimersByTimeAsync(1)
+      expect(dropped).toEqual([])
+      expect(s.resolve('figure.png')).toBe('/image')
+      s.reset({})
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not remove the replacement document image on an earlier verification result', async () => {
+    const { store: s } = store()
+    let reply!: (response: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      () =>
+        new Promise<Response>((resolve) => {
+          reply = resolve
+        }),
+    )
+    s.reset({ './figure.png': '/image' })
+    const first = s.verify()
+    s.reset({ './replacement.png': '/image' })
+    reply(new Response(null, { status: 404 }))
+    expect(await first).toEqual([])
+    expect(s.resolve('replacement.png')).toBe('/image')
+  })
+
+  it('does not publish an old upload into the next open document', async () => {
+    const { store: s, mock } = store()
+    let uploaded!: () => void
+    mock.override(
+      'api.images.upload',
+      () =>
+        new Promise((resolve) => {
+          uploaded = () => resolve({ url: '/finished-upload' })
+        }),
+    )
+    s.reset({})
+    const first = s.store(bytes(1, 2, 3), 'png')
+    s.reset({})
+    uploaded()
+    expect(await first).toBeNull()
+    expect(s.unresolve('/finished-upload')).toBeNull()
+  })
+})
+
 describe('resolver: keys exactly as written', () => {
   it('finds a path under the spelling the document uses, with or without ./, decoded, without ?query', () => {
     const { store: s } = store()
