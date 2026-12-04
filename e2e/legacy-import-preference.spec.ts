@@ -1,9 +1,9 @@
-import { _electron as electron, expect, test } from '@playwright/test'
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { expect, test } from '@playwright/test'
+import { copyFile, mkdir, readFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
-import { createRequire } from 'node:module'
 import JSZip from 'jszip'
-import { closeAndSaveVideo, launchShell, SHELL_DIR } from './helpers'
+import { closeAndSaveVideo, launchShell } from './helpers'
+import { hasLegacyOfficeRuntime } from './legacy-office-runtime'
 
 type DialogState = {
   answer: { response: number; checkboxChecked: boolean }
@@ -12,6 +12,7 @@ type DialogState = {
 const label = 'Ask before converting legacy files'
 
 test('legacy import preference: local defaults, cancel, per-format skip, reset and Save As', async () => {
+  test.skip(!hasLegacyOfficeRuntime, 'Requires the bundled LibreOffice or GENOFFICE_LO_DIR')
   test.setTimeout(180_000)
   const info = test.info()
   const scratch = info.outputPath('local')
@@ -24,39 +25,15 @@ test('legacy import preference: local defaults, cancel, per-format skip, reset a
     defaultSaveDir: scratch,
     autoUpdateCheck: false,
   }
-  const extraEnv = {
-    GENOFFICE_LO_DIR: join(scratch, 'missing-converter'),
-    UNIWORK_BRIDGE_SILENT: '1',
-  }
-  // An isolated shell build lets parallel lanes keep their shared out/ intact.
-  const isolatedMain = process.env.UNIWORK_LEGACY_TEST_MAIN
-  let launched
-  if (isolatedMain) {
-    await writeFile(join(userDataDir, 'app-settings.json'), JSON.stringify(settings))
-    const require = createRequire(join(SHELL_DIR, 'package.json'))
-    const { ELECTRON_RUN_AS_NODE: _runAsNode, ...hostEnv } = process.env
-    const app = await electron.launch({
-      executablePath: require('electron') as string,
-      args: [isolatedMain],
-      env: {
-        ...hostEnv,
-        ...extraEnv,
-        GENOFFICE_USER_DATA: userDataDir,
-        GENOFFICE_NO_SPARE_VIEW: '1',
-        GENOFFICE_LANG: 'en',
-        NODE_PATH: resolve(__dirname, '../node_modules'),
-      },
-    })
-    launched = { app, page: await app.firstWindow(), userDataDir }
-  } else {
-    launched = await launchShell({
-      onboardingSeen: true,
-      userDataDir,
-      settings,
-      videoDir: 'legacy-import-preference',
-      env: extraEnv,
-    })
-  }
+  const launched = await launchShell({
+    main: process.env.UNIWORK_LEGACY_TEST_MAIN,
+    onboardingSeen: true,
+    userDataDir,
+    settings,
+    videoDir: 'legacy-import-preference',
+    homeView: 'chat',
+    env: { UNIWORK_BRIDGE_SILENT: '1' },
+  })
   const { app, page } = launched
   try {
     await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible({
@@ -70,6 +47,7 @@ test('legacy import preference: local defaults, cancel, per-format skip, reset a
           message: string
           checkboxLabel?: string
           cancelId: number
+          signal?: AbortSignal
         }
         if (options.checkboxLabel) {
           state.prompts.push({
@@ -78,6 +56,13 @@ test('legacy import preference: local defaults, cancel, per-format skip, reset a
             cancelId: options.cancelId,
           })
           return state.answer
+        }
+        // The progress dialog's only button is Cancel. Leave it open until
+        // the converter finishes and the shell dismisses it.
+        if (options.signal && !options.signal.aborted) {
+          await new Promise<void>((done) =>
+            options.signal!.addEventListener('abort', () => done(), { once: true }),
+          )
         }
         return { response: 0, checkboxChecked: false }
       }) as typeof dialog.showMessageBox
@@ -103,7 +88,7 @@ test('legacy import preference: local defaults, cancel, per-format skip, reset a
     await expect(sw).toHaveAttribute('aria-checked', 'false')
     await expect(sw).toBeEnabled()
     await page.keyboard.press('Escape')
-    const fixture = resolve(__dirname, '../packages/doc2docx/tests/fixtures/text-basic.doc')
+    const fixture = resolve(__dirname, '../packages/cli/tests/fixtures/legacy.doc')
     const input = await readFile(fixture)
     const make = async (name: string) => {
       const path = join(scratch, name)
@@ -146,7 +131,7 @@ test('legacy import preference: local defaults, cancel, per-format skip, reset a
     await openFile(approved)
     const approvedEditor = await openingApproved
     const content = approvedEditor.locator('.ProseMirror[contenteditable=true]').first()
-    await expect(content).toContainText('English paragraph with punctuation', { timeout: 45_000 })
+    await expect(content).toContainText('Bullet A', { timeout: 45_000 })
     await expect.poll(() => findTab('Approved')).toBeTruthy()
     expect(await promptCount()).toBe(2)
     const approvedTab = (await findTab('Approved'))!
@@ -186,7 +171,7 @@ test('legacy import preference: local defaults, cancel, per-format skip, reset a
     await expect(async () => {
       const zip = await JSZip.loadAsync(await readFile(destination))
       expect(await zip.file('word/document.xml')!.async('string')).toContain(
-        'English paragraph with punctuation',
+        'Bullet A',
       )
     }).toPass({ timeout: 30_000 })
     expect(await readFile(ordinary)).toEqual(input)

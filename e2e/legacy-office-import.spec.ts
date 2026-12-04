@@ -4,29 +4,32 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import JSZip from 'jszip'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
+import { hasLegacyOfficeRuntime } from './legacy-office-runtime'
 
 for (const [filename, fixture, kind, target] of [
-  ['Report.doc', 'doc2docx/tests/fixtures/text-basic.doc', 'docs', 'docx'],
-  ['Template.DOT', 'doc2docx/tests/fixtures/text-basic.doc', 'docs', 'docx'],
+  ['Report.doc', 'cli/tests/fixtures/legacy.doc', 'docs', 'docx'],
+  ['Template.DOT', 'cli/tests/fixtures/legacy.doc', 'docs', 'docx'],
   ['Presentation.ppt', 'file-parse/tests/fixtures/legacy-sample.ppt', 'slides', 'pptx'],
 ] as const) {
-  test(`opens ${filename} as an editable ${target} copy without LibreOffice`, async () => {
+  test(`opens ${filename} as an editable ${target} copy with LibreOffice`, async () => {
+    test.skip(!hasLegacyOfficeRuntime, 'Requires the bundled LibreOffice or GENOFFICE_LO_DIR')
     const dir = await mkdtemp(join(tmpdir(), 'office-binary-copy-'))
     try {
       const path = join(dir, filename)
       const input = await readFile(resolve(__dirname, '../packages', fixture))
       await writeFile(path, input)
       const opened = await launchShell({
+        main: process.env.UNIWORK_LEGACY_TEST_MAIN,
         onboardingSeen: true,
         openFile: path,
         videoDir: 'legacy-office-import',
-        env: { GENOFFICE_LO_DIR: join(dir, 'missing-converter'), UNIWORK_BRIDGE_SILENT: '1' },
+        env: { UNIWORK_BRIDGE_SILENT: '1' },
       })
       try {
         const page = await waitForPageWithUrl(opened.app, `://${kind}/`)
         if (kind === 'docs') {
           const editor = page.locator('.ProseMirror[contenteditable=true]').first()
-          await expect(editor).toContainText('English paragraph with punctuation')
+          await expect(editor).toContainText('Bullet A')
           await editor.click()
           await page.keyboard.type('Edited copy')
           await expect(editor).toContainText('Edited copy')

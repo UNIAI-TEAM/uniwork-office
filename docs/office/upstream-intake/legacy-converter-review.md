@@ -1,5 +1,7 @@
 # Chín commit chuyển tệp DOC/PPT cũ
 
+**Quyết định sau đợt port:** UniWork Office dùng LibreOffice để chuyển DOC/DOT và PPT trên cả desktop và CLI. Hai bộ nhập GenOffice và thư viện đọc tệp chỉ dùng cho chúng đã được gỡ. Khi thiếu LibreOffice, desktop báo lỗi thay vì mở bản chuyển rút gọn. Chín SHA và hai bộ test nêu dưới đây là bằng chứng lịch sử của cách triển khai cũ; không khôi phục các gói đó để đạt đủ số test upstream. Bộ đọc XLS của Sheets được theo dõi riêng.
+
 **Kiểm qua CLI với tệp thật (04/12, commit `255fd1d1a`):** Bốn ca dưới đây ghi lại kết quả của bộ nhập tại thời điểm port. CLI hiện dùng LibreOffice; cùng bài kiểm thử trong `packages/cli/tests/legacy-import-roundtrip.test.ts` kiểm tra bản chuyển và dữ liệu sau khi lưu, còn lỗi chọn nhầm định dạng dùng mã `corrupt` của bộ chuyển dùng chung.
 
 - Chuyển DOC/PPT sang bản mới, sửa và lưu, rồi nhập lại vào cùng tên. CLI từ chối ghi đè khi thiếu `--force`; cả bản đã sửa và tệp nguồn đều giữ nguyên từng byte. Mở lại DOCX cho thấy nội dung mới trong danh sách, đúng kiểu đánh số và đích liên kết. Mở lại PPTX cho thấy tiêu đề mới, nguyên nội dung còn lại và đúng thứ tự hai slide.

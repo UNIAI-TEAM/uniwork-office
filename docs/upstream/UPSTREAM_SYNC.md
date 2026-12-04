@@ -93,6 +93,10 @@ What keeps them out:
   Anthropic, Gemini, DeepSeek, Qwen, xAI, Mistral, Zhipu, Volcengine, MiniMax, DuckDuckGo, Parallel, Serper, Serply,
   Tavily, Exa, Firecrawl, Perplexity).
 
+## Legacy Office file imports
+
+Desktop and CLI convert Word 97–2003 documents and templates and PowerPoint presentations with bundled LibreOffice. Keep the editable-copy and first-save behavior when taking upstream fixes. The old `doc2docx`, `ppt2pptx` and `compound-file` workspaces are retired; check a converter change against the actual LibreOffice path before bringing anything back. Sheets still needs its own XLS reader.
+
 ## How to avoid overwriting UniWork branding
 
 - Do not `git merge -X theirs upstream/main`

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { run, tempDir } from './helpers'
 import { hasLibreOffice } from './legacy-office-availability'
 
-// the in-repo real .ppt the ppt2pptx package's own regression test uses
+// A two-slide deck saved by a PowerPoint-compatible producer.
 const PPT_FIXTURE = join(__dirname, '../../file-parse/tests/fixtures/legacy-sample.ppt')
 
 describe('genoffice convert legacy .ppt → .pptx', () => {

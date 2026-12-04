@@ -420,8 +420,10 @@ import {
   renameStaysInApp,
 } from './app-routing'
 import { isSameFile, pdfSaveAsTarget, isValidRawRenameName } from './rename-validation'
+import { version as libreOfficeVersion } from '../../build/libreoffice-manifest.json'
 import {
   convertLegacyFile,
+  type ConvertLegacyOptions,
   disposeLegacyConverter,
   killAllActiveLegacyConversions,
   localImportFormatForPath,
@@ -4920,6 +4922,15 @@ const beginLegacyProgress = createLegacyProgress({
 })
 
 const importWorker = createWorkerOdfFallbackEngine()
+function convertDesktopLegacyFile(path: string, options: ConvertLegacyOptions) {
+  return convertLegacyFile(path, {
+    ...options,
+    loOptions: {
+      isPackaged: app.isPackaged,
+      devCacheRoot: join(app.getAppPath(), 'build', '.cache', `libreoffice-${libreOfficeVersion}`),
+    },
+  })
+}
 const legacyImportPrefs = createLegacyImportPrefs({
   settingsPath: APP_SETTINGS_PATH,
   showMessageBox: (options) => shellWindow && !shellWindow.isDestroyed()
@@ -4935,7 +4946,7 @@ const legacyImportPrefs = createLegacyImportPrefs({
 })
 const legacyOpener = createLegacyOpener({
   confirmImport: legacyImportPrefs.confirm,
-  convert: (path, options) => convertLegacyFile(path, { ...options, binaryFallback: importWorker.convertOfficeBinary }),
+  convert: convertDesktopLegacyFile,
   importRoot: () => join(app.getPath('temp'), 'genoffice-imports'),
   openConverted: (doc) => {
     if (!tabManager) throw new Error('the shell window is gone')
@@ -4988,7 +4999,7 @@ const legacyOpener = createLegacyOpener({
 
 /** UNI-2212: the same converter, progress box and typed notices for a cloud .doc/.xls/.ppt */
 const cloudLegacyConverter = createCloudLegacyConverter({
-  convert: (path, options) => convertLegacyFile(path, options),
+  convert: convertDesktopLegacyFile,
   beginProgress: beginLegacyProgress,
   notice: showAppWarning,
   t: (key, params) => tLegacyOpen(currentLang(), key, params),

@@ -857,15 +857,19 @@ describe('legacy-converter', () => {
   })
 
   describe('OOXML output validation, timeout, cancellation & converter_missing', () => {
-    it('throws converter_missing when no bundled LibreOffice is present', async () => {
-      const inputPath = join(FIXTURES_DIR, 'vn-budget.xls')
+    it.each([
+      ['g0-legacy-sample.doc', 'doc'],
+      ['vn-budget.xls', 'xls'],
+      ['poi-WithMaster.ppt', 'ppt'],
+    ])('returns converter_missing for %s when LibreOffice is absent', async (fixture, format) => {
+      const inputPath = join(FIXTURES_DIR, fixture)
       await expect(
         convertLegacyFile(inputPath, {
           loOptions: { envDir: '' },
         }),
       ).rejects.toMatchObject({
         code: 'converter_missing',
-        format: 'xls',
+        format,
       })
     })
 

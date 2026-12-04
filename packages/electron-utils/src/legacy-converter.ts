@@ -1302,12 +1302,6 @@ function killLegacyProcessTree(
 }
 
 export interface ConvertLegacyOptions {
-  /** Local copies only; a managed document must use the full conversion path. */
-  binaryFallback?: (
-    kind: 'doc' | 'ppt',
-    input: Uint8Array,
-    signal?: AbortSignal,
-  ) => Promise<Uint8Array>
   /** Override input format (defaults to extension of `inputPath`). */
   sourceFormat?: LegacySourceFormat
   /** Per-job timeout in ms (default 60_000). */
@@ -1327,7 +1321,6 @@ export interface ConvertLegacyOptions {
 export type ConvertLegacyResult =
   | {
       kind: 'converted'
-      simplified?: true
       sourceFormat: LegacySourceFormat
       targetFormat: LegacyTargetFormat
       bytes: Uint8Array
@@ -1777,24 +1770,6 @@ export async function convertLegacyFile(
 
   const loPaths = resolveLibreOfficePaths(options.loOptions)
   if (!loPaths) {
-    if ((sourceFormat === 'doc' || sourceFormat === 'ppt') && options.binaryFallback) {
-      const release = await defaultQueue.acquire(options.signal)
-      try {
-        const bytes = await options.binaryFallback(sourceFormat, inputBytes, options.signal)
-        if (options.signal?.aborted || defaultQueue.isClosed) throw cancelledError(sourceFormat)
-        validateOoxmlOutputBytes(bytes, preflight.targetFormat, sourceFormat)
-        return {
-          kind: 'converted',
-          simplified: true,
-          sourceFormat,
-          targetFormat: preflight.targetFormat,
-          bytes,
-          suggestedSaveAsPath: suggestedOoxmlPathForLegacy(resolvedPath),
-        }
-      } finally {
-        release()
-      }
-    }
     throw new LegacyConvertError(
       'converter_missing',
       'Bundled LibreOffice converter is not available',

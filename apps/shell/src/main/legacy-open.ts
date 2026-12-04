@@ -15,7 +15,6 @@ import {
   readLegacyInput,
   suggestedOoxmlPathForLegacy,
   type ConvertLegacyResult,
-  type ConvertLegacyOptions,
   type LegacyConvertErrorCode,
   type LegacySourceFormat,
   type LocalImportFormat,
@@ -126,9 +125,7 @@ export function defaultOdfFallbackWorkerPath(): string {
  */
 export function createWorkerOdfFallbackEngine(
   options: OdfFallbackWorkerOptions = {},
-): OdfFallbackEngine & {
-  convertOfficeBinary: NonNullable<ConvertLegacyOptions['binaryFallback']>
-} {
+): OdfFallbackEngine {
   const workerPath = options.workerPath ?? defaultOdfFallbackWorkerPath()
   const timeoutMs = options.timeoutMs ?? DEFAULT_ODF_FALLBACK_TIMEOUT_MS
   const maxOldGenerationSizeMb =
@@ -275,12 +272,6 @@ export function createWorkerOdfFallbackEngine(
   }
 
   return {
-    async convertOfficeBinary(kind, input, signal) {
-      const result = await runJob(kind, input, signal ? { signal } : undefined)
-      if (result.kind !== kind)
-        throw new LegacyConvertError('failed', 'Unexpected binary import response')
-      return result.bytes
-    },
     async convertHwpToDocx(bytes, callOptions) {
       const res = await runJob('hwp', bytes, callOptions)
       if (res.kind !== 'hwp')
@@ -697,9 +688,6 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
         result,
         signal: controller.signal,
         endProgress,
-        ...(result.kind === 'converted' && result.simplified
-          ? { afterOpenNotice: deps.t(source === 'ppt' ? 'legacyPptDetail' : 'legacyDocDetail') }
-          : {}),
       })
     } catch (caughtErr) {
       let err: unknown = caughtErr

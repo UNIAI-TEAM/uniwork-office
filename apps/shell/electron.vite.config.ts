@@ -13,8 +13,6 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         exclude: [
-          '@genoffice/doc2docx',
-          '@genoffice/ppt2pptx',
           '@genoffice/odf2ooxml',
           '@genoffice/hwp2docx',
           '@rhwp/core',
