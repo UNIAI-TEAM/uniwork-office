@@ -282,8 +282,8 @@ out = emit('geo-float-table-split-boxes.docx', body)
 add_media(out, png(144, 96, (180, 90, 40)))
 
 
-# 7. footnoted table ending exactly on the page cut (the empty paragraphs after it
-# do not fit above the notes): page 2 opens on its bottom edge, a tailTable seam
+# 7. Footnoted table ending on the page cut. Keep both spacers with the heading
+# so a shorter platform font cannot fit one spacer between the table and the cut.
 seam_rows = []
 for i in range(42):
     note = footnote_ref(1) if i == 2 else (footnote_ref(2) if i == 5 else '')
@@ -292,12 +292,12 @@ seam_notes = [
     para('First note text for the table.', ppr=SP, run_rpr=rpr('Calibri', 20)),
     para('Second note text for the table.', ppr=SP, run_rpr=rpr('Calibri', 20)),
 ]
-NORMAL_SP = spacing(after=160, line=259, rule='auto')
+SEAM_SPACER = '<w:keepNext/>' + spacing(after=160, line=259, rule='auto')
 body = (
     para('Intro paragraph before the table.', ppr=SP, run_rpr=C)
     + tbl(seam_rows, width=9360)
-    + para(None, ppr=NORMAL_SP)
-    + para(None, ppr=NORMAL_SP)
+    + para(None, ppr=SEAM_SPACER)
+    + para(None, ppr=SEAM_SPACER)
     + para('Table of Contents', ppr=spacing(before=0, after=0, line=276, rule='auto'), run_rpr=rpr('Cambria', 28))
 )
 emit('geo-footnoted-table-tail-seam.docx', body, footnotes=footnotes_xml(seam_notes))

@@ -290,6 +290,15 @@ test.describe('pagination invariants (rendered)', () => {
           const cuts = dbg.pageCutSig.split('|')
           expect(cuts.length, dbg.pageCutSig).toBe(2)
           expect(cuts[1].split(':').pop(), dbg.pageCutSig).toBe('T')
+          const edge = await page.locator('.doc-page > table + .page-gap').evaluate((gap) => {
+            return (
+              gap.getBoundingClientRect().top -
+              gap.previousElementSibling!.getBoundingClientRect().bottom
+            )
+          })
+          expect(Math.abs(edge), 'page gap meets the bottom of the footnoted table').toBeLessThan(
+            0.5,
+          )
         }
 
         // TOC leaders are sized against the title as wrapped at the section's
