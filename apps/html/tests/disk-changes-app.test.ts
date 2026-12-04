@@ -131,6 +131,30 @@ async function dirty(h: Harness) {
   })
   await settle()
 }
+it('keeps the tab open when typing lands during the requested close-save', async () => {
+  const h = await mount({ bound: false, readOnly: false })
+  open.push(h)
+  await dirty(h)
+  let finish!: () => void
+  h.api.save.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ ok: true, path: PATH })
+      }),
+  )
+  await act(async () => h.handlers.onCloseSaveRequest!())
+  expect(h.api.save.mock.lastCall?.[0].text).toBe(DRAFT)
+  await act(async () => {
+    editor(h).dispatch({ changes: { from: 0, insert: '<!--late-->' } })
+  })
+  await act(async () => finish())
+  expect(h.api.sendCloseSaveResult).toHaveBeenLastCalledWith(false)
+  h.api.save.mockResolvedValue({ ok: true, path: PATH })
+  await act(async () => h.handlers.onCloseSaveRequest!())
+  expect(h.api.save.mock.lastCall?.[0].text).toBe('<!--late-->' + DRAFT)
+  expect(h.api.sendCloseSaveResult).toHaveBeenLastCalledWith(true)
+})
+
 async function changed(h: Harness) {
   h.api.readFile.mockResolvedValue(UPDATED)
   await act(async () => {

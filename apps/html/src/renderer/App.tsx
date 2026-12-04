@@ -1631,7 +1631,9 @@ export default function App() {
           window.htmlApi.sendCloseSaveResult(true)
           return
         }
-        window.htmlApi.sendCloseSaveResult(await doSave('save'))
+        const ok = await doSave('save')
+        flushPending()
+        window.htmlApi.sendCloseSaveResult(ok && textRef.current === savedTextRef.current)
       })()
     })
     const offRenamed = window.htmlApi.onFileRenamed((next) => {
