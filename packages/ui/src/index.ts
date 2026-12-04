@@ -1,3 +1,4 @@
+export { useAttachmentPreviews } from './attachment-previews'
 export { shortFileError } from './file-error'
 export { svgToCanvas } from './svg-to-canvas'
 export { MindMapCard } from './MindMapCard'

@@ -1,6 +1,7 @@
 import {
   AiWorkGroup,
   AiSkillChips,
+  useAttachmentPreviews,
   useSkillAttachments,
   SkillAttachmentDraft,
   SkillAttachmentMenu,
@@ -80,6 +81,8 @@ import sendEnterOn from '../assets/send-enter-on.png'
 import sendEnterOff from '../assets/send-enter-off.png'
 import sendStop from '../assets/send-stop.png'
 import attachIcon from '../assets/attach-icon.png'
+
+const readAttachmentPreview = (path: string) => window.desktopApi.readAttachmentImage(path)
 
 /** Clipboard bitmap MIME → attachment extension (matches the main process's
  * ATTACHMENT_IMAGE_EXTS) */
@@ -330,52 +333,13 @@ export function AiChatPanel({
     maxWidthPx: NARROW_VIEWPORT_MAX_PX,
   })
   const [resizing, setResizing] = useState(false)
-  /** data-URL previews for image attachments, keyed by path (Genspark composer thumbnails) */
-  const [attachmentPreviews, setAttachmentPreviews] = useState<Record<string, string>>({})
-  /** image paths with a read already issued — one readAttachmentImage per attach, even while pending */
-  const previewRequestedRef = useRef(new Set<string>())
-  useEffect(() => {
-    // previews cover the composer plus every image echoed on a sent/history message
-    // (history chips re-read the file by its stored path; a deleted file keeps the placeholder)
-    const wanted = [
-      ...attachments,
-      ...chat.flatMap((m) => m.attachments ?? []),
-      ...historicChat.flatMap((m) => m.attachments ?? []),
-    ]
-    const alive = new Set(wanted.map((a) => a.path))
-    // drop previews (and request markers) of removed attachments, so memory is reclaimed and a re-attach re-reads
-    setAttachmentPreviews((prev) => {
-      const stale = Object.keys(prev).filter((p) => !alive.has(p))
-      if (stale.length === 0) return prev
-      const next = { ...prev }
-      for (const p of stale) delete next[p]
-      return next
-    })
-    for (const p of previewRequestedRef.current) {
-      if (!alive.has(p)) previewRequestedRef.current.delete(p)
-    }
-    for (const a of wanted) {
-      if (!ATTACHMENT_IMAGE_EXTS.has(a.ext) || previewRequestedRef.current.has(a.path)) continue
-      previewRequestedRef.current.add(a.path)
-      void window.desktopApi
-        .readAttachmentImage(a.path)
-        .then((r) => {
-          if (!previewRequestedRef.current.has(a.path)) return // removed while the read was in flight
-          if (r.ok && r.base64 && r.mime) {
-            setAttachmentPreviews((prev) => ({
-              ...prev,
-              [a.path]: `data:${r.mime};base64,${r.base64}`,
-            }))
-          }
-        })
-        .catch(() => {
-          // A rejected read (bridge error, teardown race) must not leave the
-          // path marked requested forever — that would permanently skip the
-          // thumbnail with no retry. Clear it so the next effect run retries.
-          previewRequestedRef.current.delete(a.path)
-        })
-    }
-  }, [attachments, chat, historicChat])
+  const attachmentPreviews = useAttachmentPreviews({
+    attachments,
+    chat,
+    history: historicChat,
+    imageExtensions: ATTACHMENT_IMAGE_EXTS,
+    readImage: readAttachmentPreview,
+  })
   /** paints the strip's scrollbar thumb while the user scrolls it (cleared 800ms after the last event) */
   const attachScrollFadeRef = useRef(0)
   const onAttachmentsScroll = (e: React.UIEvent<HTMLDivElement>): void => {

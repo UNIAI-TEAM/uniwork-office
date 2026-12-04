@@ -2,6 +2,7 @@ import {
   AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
+  useAttachmentPreviews,
   useSkillAttachments,
   SkillAttachmentDraft,
   SkillAttachmentMenu,
@@ -123,6 +124,8 @@ import {
   type EditQueueItem,
 } from './edit-queue'
 import { buildProjection } from './redact'
+
+const readAttachmentPreview = (path: string) => window.htmlApi.readAttachmentImage(path)
 
 /** [chip label, composer prefill]: blank page → design something new; page with content → rework it */
 const GENERATE_STARTERS = [
@@ -433,41 +436,14 @@ export function AiPanel({
   const sendSeqRef = useRef(0)
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
-  /** data-URL previews for image attachments, keyed by path */
-  const [attachmentPreviews, setAttachmentPreviews] = useState<Record<string, string>>({})
-  const previewRequestedRef = useRef(new Set<string>())
+  const attachmentPreviews = useAttachmentPreviews({
+    attachments,
+    chat,
+    imageExtensions: ATTACHMENT_IMAGE_EXTS,
+    readImage: readAttachmentPreview,
+  })
   /** attachments consumed by earlier sends: the files skill keeps reading them in follow-up turns */
   const sentAttachmentsRef = useRef<AttachmentMeta[]>([])
-  useEffect(() => {
-    const wanted = [...attachments, ...chat.flatMap((e) => e.attachments ?? [])]
-    const alive = new Set(wanted.map((a) => a.path))
-    setAttachmentPreviews((prev) => {
-      const stale = Object.keys(prev).filter((path) => !alive.has(path))
-      if (stale.length === 0) return prev
-      const next = { ...prev }
-      for (const path of stale) delete next[path]
-      return next
-    })
-    for (const path of previewRequestedRef.current) {
-      if (!alive.has(path)) previewRequestedRef.current.delete(path)
-    }
-    for (const a of wanted) {
-      if (!ATTACHMENT_IMAGE_EXTS.has(a.ext) || previewRequestedRef.current.has(a.path)) continue
-      previewRequestedRef.current.add(a.path)
-      void window.htmlApi
-        .readAttachmentImage(a.path)
-        .then((r) => {
-          if (!previewRequestedRef.current.has(a.path)) return
-          if (r.ok && r.base64 && r.mime) {
-            setAttachmentPreviews((prev) => ({
-              ...prev,
-              [a.path]: `data:${r.mime};base64,${r.base64}`,
-            }))
-          }
-        })
-        .catch(() => previewRequestedRef.current.delete(a.path))
-    }
-  }, [attachments, chat])
   const availableAttachments = (): AttachmentMeta[] => {
     const seen = new Set<string>()
     return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) => {
