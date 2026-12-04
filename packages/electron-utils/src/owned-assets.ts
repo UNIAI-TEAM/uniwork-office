@@ -1,0 +1,506 @@
+import { lstat, readFile, readdir, rm, stat } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
+import type { atomicWriteFile as writeAtomic } from './atomic-write'
+import { copyFileExclusive } from './copy-file'
+import {
+  extractMarkdownImageSources,
+  rewriteMarkdownImageSources,
+  siblingImageSources,
+} from './asset-markup'
+import {
+  assetsDirFor,
+  createManifestStore,
+  documentKey,
+  errorCode,
+  nameWithSuffix,
+  ownedNameForSource,
+  resolveSafeRelativeImagePath,
+  sanitizeAssetName,
+  sha256File,
+  withManifestLock,
+  type OwnedAssetRecord,
+  type OwnedAssetManifest,
+  type PreparedSaveAsAssets,
+  type ReconcileResult,
+} from './asset-manifest'
+export {
+  ASSET_MANIFEST_FILENAME,
+  documentKey,
+  errorCode,
+  isSafeAssetName,
+  isInDocDir,
+  manifestPathFor,
+  mergeOwnedRecord,
+  resolveSafeRelativeImagePath,
+  sha256File,
+  withManifestLock,
+  type OwnedAssetRecord,
+  type OwnedAssetManifest,
+  type AssetRewrite,
+  type PreparedSaveAsAssets,
+  type ReconcileResult,
+} from './asset-manifest'
+
+interface AssetOptions {
+  format: 'html' | 'markdown'
+  atomicWriteFile: typeof writeAtomic
+  onDiscard?: (documentPath: string, names: Iterable<string>) => void
+  onRename?: (oldDocumentPath: string, newDocumentPath: string) => void
+}
+
+function keepReferences(manifest: OwnedAssetManifest, keep: (name: string) => boolean): void {
+  for (const byDocument of [manifest.documents, manifest.pending]) {
+    for (const [document, names] of Object.entries(byDocument)) {
+      const remaining = names.filter(keep)
+      if (remaining.length) byDocument[document] = remaining
+      else delete byDocument[document]
+    }
+  }
+}
+
+async function siblingReferences(
+  documentPath: string,
+  ownedNames: ReadonlySet<string>,
+  includeCurrent = false,
+): Promise<Set<string>> {
+  const references = new Set<string>()
+  if (ownedNames.size === 0) return references
+  const documentDir = dirname(resolve(documentPath))
+  const currentKey = documentKey(documentPath)
+  try {
+    for (const entry of await readdir(documentDir, { withFileTypes: true })) {
+      if (
+        !entry.isFile() ||
+        (!includeCurrent && entry.name === currentKey) ||
+        !/\.(?:html?|md|markdown)$/i.test(entry.name)
+      ) {
+        continue
+      }
+      const path = join(documentDir, entry.name)
+      try {
+        const info = await stat(path)
+        // Refuse to load an unexpectedly huge sibling just for GC. Preserving
+        // all candidates is the safe fallback when its references are unknown.
+        if (info.size > 16 * 1024 * 1024) return new Set(ownedNames)
+        const text = await readFile(path, 'utf8')
+        const sources = siblingImageSources(text, /\.html?$/i.test(entry.name))
+        if (!sources) return new Set(ownedNames)
+        for (const source of sources) {
+          const name = ownedNameForSource(source)
+          if (name && ownedNames.has(name)) references.add(name)
+        }
+        if (references.size === ownedNames.size) return references
+      } catch {
+        return new Set(ownedNames)
+      }
+    }
+  } catch {
+    return new Set(ownedNames)
+  }
+  return references
+}
+
+export function createAssetLifecycle({
+  format,
+  atomicWriteFile,
+  onDiscard,
+  onRename,
+}: AssetOptions) {
+  const store = createManifestStore(format, atomicWriteFile)
+  const { ensureAssetsDir, existingAssetsDir, readManifestUnlocked, writeManifestUnlocked } = store
+  async function removeCreatedRecords(
+    documentPath: string,
+    created: readonly OwnedAssetRecord[],
+  ): Promise<void> {
+    if (created.length === 0) return
+    await withManifestLock(documentPath, async () => {
+      const manifest = await readManifestUnlocked(documentPath)
+      const createdNames = new Set(created.map((record) => record.name))
+      const key = documentKey(documentPath)
+      manifest.pending[key] = (manifest.pending[key] ?? []).filter(
+        (name) => !createdNames.has(name),
+      )
+      if (manifest.pending[key]!.length === 0) delete manifest.pending[key]
+      const referenced = new Set([
+        ...Object.values(manifest.documents).flat(),
+        ...Object.values(manifest.pending).flat(),
+      ])
+      for (const name of await siblingReferences(documentPath, createdNames, true)) {
+        referenced.add(name)
+      }
+      const ownedHashes = new Map(manifest.files.map(({ name, sha256 }) => [name, sha256]))
+      const removeNames = new Set<string>()
+      for (const record of created) {
+        if (referenced.has(record.name)) continue
+        if (ownedHashes.get(record.name) !== record.sha256) continue
+        const path = join(assetsDirFor(documentPath), record.name)
+        try {
+          const info = await lstat(path)
+          if (
+            !info.isFile() ||
+            info.isSymbolicLink() ||
+            (await sha256File(path)) !== record.sha256
+          ) {
+            continue
+          }
+          await rm(path)
+          removeNames.add(record.name)
+        } catch (error) {
+          if (errorCode(error) === 'ENOENT') removeNames.add(record.name)
+        }
+      }
+      manifest.files = manifest.files.filter((file) => !removeNames.has(file.name))
+      keepReferences(manifest, (name) => !removeNames.has(name))
+      await writeManifestUnlocked(documentPath, manifest)
+    })
+  }
+
+  async function prepareAssetsForSaveAs(
+    sourceDocumentPath: string,
+    targetDocumentPath: string,
+    text: string,
+    imageSources: readonly string[],
+  ): Promise<PreparedSaveAsAssets> {
+    const allImageSources = [...imageSources]
+    const knownSources = new Set(allImageSources)
+    for (const source of extractMarkdownImageSources(text)) {
+      if (knownSources.has(source)) continue
+      knownSources.add(source)
+      allImageSources.push(source)
+    }
+    if (resolve(dirname(sourceDocumentPath)) === resolve(dirname(targetDocumentPath))) {
+      return {
+        targetDocumentPath,
+        text,
+        imageSources: allImageSources,
+        rewrites: [],
+        created: [],
+      }
+    }
+
+    let rewritten = text
+    const created: OwnedAssetRecord[] = []
+    const rewrites = new Map<string, string>()
+    const targetAssetsDir = await ensureAssetsDir(targetDocumentPath)
+    try {
+      await withManifestLock(targetDocumentPath, async () => {
+        const manifest = await readManifestUnlocked(targetDocumentPath)
+        const reservedNames = new Set(manifest.files.map((file) => file.name))
+        const copiedByRealPath = new Map<string, string>()
+        for (const source of allImageSources) {
+          if (rewrites.has(source)) continue
+          const safeSource = await resolveSafeRelativeImagePath(sourceDocumentPath, source)
+          if (!safeSource) continue
+          const alreadyCopied = copiedByRealPath.get(safeSource)
+          if (alreadyCopied) {
+            rewrites.set(source, alreadyCopied)
+            continue
+          }
+
+          const base = sanitizeAssetName(basename(safeSource))
+          let copied: OwnedAssetRecord | null = null
+          for (let suffix = 0; suffix < 100_000; suffix++) {
+            const name = nameWithSuffix(base, suffix)
+            if (reservedNames.has(name)) continue
+            const target = join(targetAssetsDir, name)
+            try {
+              await copyFileExclusive(safeSource, target)
+              copied = { name, sha256: await sha256File(target) }
+              break
+            } catch (error) {
+              if (errorCode(error) === 'EEXIST') continue
+              throw error
+            }
+          }
+          if (!copied) throw new Error(`${format} asset name space exhausted`)
+          created.push(copied)
+          manifest.files.push(copied)
+          reservedNames.add(copied.name)
+          const authored = `assets/${copied.name}`
+          copiedByRealPath.set(safeSource, authored)
+          rewrites.set(source, authored)
+        }
+        if (created.length) {
+          const key = documentKey(targetDocumentPath)
+          manifest.pending[key] = [
+            ...new Set([...(manifest.pending[key] ?? []), ...created.map((file) => file.name)]),
+          ].sort()
+        }
+        rewritten = rewriteMarkdownImageSources(text, rewrites)
+        const rewrittenDestinations = new Set(extractMarkdownImageSources(rewritten))
+        for (const destination of rewrites.values()) {
+          if (!rewrittenDestinations.has(destination)) {
+            throw new Error('could not safely rewrite a Markdown image during Save As')
+          }
+        }
+        await writeManifestUnlocked(targetDocumentPath, manifest)
+      })
+    } catch (error) {
+      for (const record of created) {
+        await rm(join(targetAssetsDir, record.name), { force: true }).catch(() => {})
+      }
+      throw error
+    }
+
+    const rewriteList = [...rewrites].map(([from, to]) => ({ from, to }))
+    return {
+      targetDocumentPath,
+      text: rewritten,
+      imageSources: allImageSources.map((source) => rewrites.get(source) ?? source),
+      rewrites: rewriteList,
+      created,
+    }
+  }
+
+  async function rollbackPreparedSaveAsAssets(plan: PreparedSaveAsAssets): Promise<void> {
+    await removeCreatedRecords(plan.targetDocumentPath, plan.created)
+  }
+
+  async function pendingOwnedAssetsForDocument(documentPath: string): Promise<string[]> {
+    try {
+      return await withManifestLock(documentPath, async () => {
+        const manifest = await readManifestUnlocked(documentPath)
+        return [...(manifest.pending[documentKey(documentPath)] ?? [])]
+      })
+    } catch {
+      return []
+    }
+  }
+
+  async function resolvePendingOwnedAssets(
+    documentPath: string,
+    pendingAtOperationStart?: readonly string[],
+  ): Promise<ReconcileResult> {
+    const result: ReconcileResult = { deleted: [], preserved: [], errors: [] }
+    try {
+      return await withManifestLock(documentPath, async () => {
+        const manifest = await readManifestUnlocked(documentPath)
+        const key = documentKey(documentPath)
+        const currentPending = manifest.pending[key] ?? []
+        const requested = new Set(pendingAtOperationStart ?? currentPending)
+        const pendingNames = new Set(currentPending.filter((name) => requested.has(name)))
+        if (pendingNames.size === 0) return result
+        manifest.pending[key] = currentPending.filter((name) => !pendingNames.has(name))
+        if (manifest.pending[key]!.length === 0) delete manifest.pending[key]
+
+        const assetsDir = await existingAssetsDir(documentPath)
+        if (!assetsDir) return result
+        const recordsByName = new Map(manifest.files.map((record) => [record.name, record]))
+        const ownedNames = new Set(recordsByName.keys())
+        const referenced = new Set([
+          ...Object.values(manifest.documents).flat(),
+          ...Object.values(manifest.pending).flat(),
+        ])
+        for (const name of await siblingReferences(documentPath, ownedNames, true)) {
+          referenced.add(name)
+        }
+
+        const relinquished = new Set<string>()
+        for (const name of pendingNames) {
+          const record = recordsByName.get(name)
+          if (!record) continue
+          const path = join(assetsDir, name)
+          try {
+            const info = await lstat(path)
+            if (
+              !info.isFile() ||
+              info.isSymbolicLink() ||
+              (await sha256File(path)) !== record.sha256
+            ) {
+              relinquished.add(name)
+              result.preserved.push(name)
+              continue
+            }
+            if (referenced.has(name)) {
+              result.preserved.push(name)
+              continue
+            }
+            await rm(path)
+            relinquished.add(name)
+            result.deleted.push(name)
+          } catch (error) {
+            if (errorCode(error) === 'ENOENT') {
+              relinquished.add(name)
+            } else {
+              result.preserved.push(name)
+              result.errors.push(
+                `${name}: ${error instanceof Error ? error.message : String(error)}`,
+              )
+            }
+          }
+        }
+
+        manifest.files = manifest.files.filter((record) => !relinquished.has(record.name))
+        keepReferences(manifest, (name) => !relinquished.has(name))
+        onDiscard?.(documentPath, pendingNames)
+        await writeManifestUnlocked(documentPath, manifest)
+        return result
+      })
+    } catch (error) {
+      result.errors.push(error instanceof Error ? error.message : String(error))
+      return result
+    }
+  }
+
+  async function discardPendingOwnedAssets(documentPath: string): Promise<ReconcileResult> {
+    return resolvePendingOwnedAssets(documentPath)
+  }
+
+  async function resolveSourcePendingAfterSaveAs(
+    sourceDocumentPath: string,
+    pendingAtSaveStart: readonly string[],
+  ): Promise<ReconcileResult> {
+    return resolvePendingOwnedAssets(sourceDocumentPath, pendingAtSaveStart)
+  }
+
+  async function reconcileOwnedAssets(
+    documentPath: string,
+    imageSources: readonly string[],
+    options: { pendingNames?: readonly string[] } = {},
+  ): Promise<ReconcileResult> {
+    const result: ReconcileResult = { deleted: [], preserved: [], errors: [] }
+    try {
+      return await withManifestLock(documentPath, async () => {
+        const manifest = await readManifestUnlocked(documentPath)
+        const assetsDir = await existingAssetsDir(documentPath)
+        if (!assetsDir) return result
+
+        const validRecords: OwnedAssetRecord[] = []
+        const relinquished = new Set<string>()
+        for (const record of manifest.files) {
+          const path = join(assetsDir, record.name)
+          try {
+            const info = await lstat(path)
+            if (
+              !info.isFile() ||
+              info.isSymbolicLink() ||
+              (await sha256File(path)) !== record.sha256
+            ) {
+              relinquished.add(record.name)
+              result.preserved.push(record.name)
+            } else {
+              validRecords.push(record)
+            }
+          } catch (error) {
+            if (errorCode(error) !== 'ENOENT') {
+              relinquished.add(record.name)
+              result.preserved.push(record.name)
+              result.errors.push(
+                `${record.name}: ${error instanceof Error ? error.message : String(error)}`,
+              )
+            }
+          }
+        }
+        manifest.files = validRecords
+
+        const ownedNames = new Set(validRecords.map((record) => record.name))
+        keepReferences(manifest, (name) => ownedNames.has(name) && !relinquished.has(name))
+
+        const currentReferences = new Set<string>()
+        for (const source of imageSources) {
+          const name = ownedNameForSource(source)
+          if (name && ownedNames.has(name)) currentReferences.add(name)
+        }
+        const key = documentKey(documentPath)
+        if (currentReferences.size > 0) {
+          manifest.documents[key] = [...currentReferences].sort()
+        } else {
+          delete manifest.documents[key]
+        }
+        const pendingToResolve = new Set(options.pendingNames ?? manifest.pending[key] ?? [])
+        manifest.pending[key] = (manifest.pending[key] ?? []).filter(
+          (name) => !pendingToResolve.has(name),
+        )
+        if (manifest.pending[key]!.length === 0) delete manifest.pending[key]
+
+        const referenced = new Set([
+          ...Object.values(manifest.documents).flat(),
+          ...Object.values(manifest.pending).flat(),
+        ])
+        for (const name of await siblingReferences(documentPath, ownedNames)) {
+          referenced.add(name)
+        }
+        const deleted = new Set<string>()
+        for (const record of validRecords) {
+          if (referenced.has(record.name)) continue
+          const path = join(assetsDir, record.name)
+          try {
+            const info = await lstat(path)
+            if (
+              !info.isFile() ||
+              info.isSymbolicLink() ||
+              (await sha256File(path)) !== record.sha256
+            ) {
+              result.preserved.push(record.name)
+              continue
+            }
+            await rm(path)
+            deleted.add(record.name)
+            result.deleted.push(record.name)
+          } catch (error) {
+            if (errorCode(error) === 'ENOENT') {
+              deleted.add(record.name)
+            } else {
+              result.errors.push(
+                `${record.name}: ${error instanceof Error ? error.message : String(error)}`,
+              )
+            }
+          }
+        }
+        manifest.files = manifest.files.filter((record) => !deleted.has(record.name))
+        keepReferences(manifest, (name) => !deleted.has(name))
+        try {
+          await writeManifestUnlocked(documentPath, manifest)
+        } catch (error) {
+          result.errors.push(error instanceof Error ? error.message : String(error))
+        }
+        return result
+      })
+    } catch (error) {
+      result.errors.push(error instanceof Error ? error.message : String(error))
+      return result
+    }
+  }
+
+  async function renameOwnedAssetDocument(
+    oldDocumentPath: string,
+    newDocumentPath: string,
+  ): Promise<void> {
+    if (resolve(dirname(oldDocumentPath)) !== resolve(dirname(newDocumentPath))) return
+    const oldKey = documentKey(oldDocumentPath)
+    const newKey = documentKey(newDocumentPath)
+    // a redo after a rename still finds the names this document's discard dropped
+    if (oldKey !== newKey) onRename?.(oldDocumentPath, newDocumentPath)
+    await withManifestLock(newDocumentPath, async () => {
+      const manifest = await readManifestUnlocked(newDocumentPath)
+      const oldReferences = manifest.documents[oldKey]
+      const oldPending = manifest.pending[oldKey]
+      if ((!oldReferences && !oldPending) || oldKey === newKey) return
+      if (oldReferences) {
+        manifest.documents[newKey] = [
+          ...new Set([...(manifest.documents[newKey] ?? []), ...oldReferences]),
+        ].sort()
+        delete manifest.documents[oldKey]
+      }
+      if (oldPending) {
+        manifest.pending[newKey] = [
+          ...new Set([...(manifest.pending[newKey] ?? []), ...oldPending]),
+        ].sort()
+        delete manifest.pending[oldKey]
+      }
+      await writeManifestUnlocked(newDocumentPath, manifest)
+    })
+  }
+
+  return {
+    ...store,
+    prepareAssetsForSaveAs,
+    rollbackPreparedSaveAsAssets,
+    pendingOwnedAssetsForDocument,
+    resolvePendingOwnedAssets,
+    discardPendingOwnedAssets,
+    resolveSourcePendingAfterSaveAs,
+    reconcileOwnedAssets,
+    renameOwnedAssetDocument,
+  }
+}

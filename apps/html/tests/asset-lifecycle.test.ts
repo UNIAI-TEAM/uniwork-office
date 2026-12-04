@@ -30,6 +30,49 @@ afterEach(async () => {
 })
 
 describe('HTML owned asset lifecycle', () => {
+  it('records simultaneous HTML and Markdown insertions in one manifest', async () => {
+    const markdown = await import('../../markdown/src/main/asset-lifecycle')
+    const dir = await temporaryDirectory('shared-asset-writers-')
+    const htmlDoc = join(dir, 'page.html')
+    const mdDoc = join(dir, 'notes.md')
+    await Promise.all(
+      Array.from({ length: 8 }, (_, i) => {
+        const write = i % 2 ? markdown.writeImageIntoOwnedAssets : writeImageIntoOwnedAssets
+        return write(i % 2 ? mdDoc : htmlDoc, `image-${i}.png`, Buffer.from(String(i)))
+      }),
+    )
+    const manifest = await readOwnedAssetManifest(htmlDoc)
+    expect(manifest?.files).toHaveLength(8)
+    expect(manifest?.pending['page.html']).toEqual([0, 2, 4, 6].map((i) => `image-${i}.png`))
+    expect(manifest?.pending['notes.md']).toEqual([1, 3, 5, 7].map((i) => `image-${i}.png`))
+  })
+
+  it('keeps a prepared copy if a sibling uses it before Save As is rolled back', async () => {
+    const dir = await temporaryDirectory('shared-asset-rollback-')
+    const destination = join(dir, 'target')
+    await mkdir(destination)
+    await writeFile(join(dir, 'figure.png'), 'figure')
+    const plan = await prepareAssetsForSaveAs(
+      join(dir, 'draft.html'),
+      join(destination, 'copy.html'),
+      '<img src="figure.png">',
+      ['figure.png'],
+    )
+    await writeFile(join(destination, 'notes.md'), '![Figure](assets/figure.png)')
+    await rollbackPreparedSaveAsAssets(plan)
+    expect(await readFile(join(destination, 'assets/figure.png'), 'utf8')).toBe('figure')
+    expect((await readOwnedAssetManifest(plan.targetDocumentPath))?.pending).toEqual({})
+  })
+
+  it('keeps an image referenced by a Markdown sibling outside the manifest', async () => {
+    const dir = await temporaryDirectory('shared-asset-html-')
+    const documentPath = join(dir, 'draft.html')
+    const image = await writeImageIntoOwnedAssets(documentPath, 'figure.png', Buffer.from('figure'))
+    await writeFile(join(dir, 'notes.md'), `![Figure](${image})`)
+    expect((await discardPendingOwnedAssets(documentPath)).preserved).toContain('figure.png')
+    expect(await readFile(join(dir, image), 'utf8')).toBe('figure')
+  })
+
   it('keeps the stem of an asset name with a drive-like colon on Windows', async () => {
     // path.win32.basename reads a leading <letter>: as a drive prefix
     // and would strip it before the sanitizer sees the colon; the

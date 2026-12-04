@@ -29,6 +29,27 @@ afterEach(async () => {
 })
 
 describe('Markdown owned asset lifecycle', () => {
+  it('keeps images used by a formatted HTML sibling in markup and CSS', async () => {
+    const dir = await temporaryDirectory('shared-asset-md-')
+    const documentPath = join(dir, 'draft.md')
+    const figure = await writeImageIntoOwnedAssets(
+      documentPath,
+      'figure.png',
+      Buffer.from('figure'),
+    )
+    const bg = await writeImageIntoOwnedAssets(documentPath, 'bg.png', Buffer.from('background'))
+    await writeFile(
+      join(dir, 'page.html'),
+      `<style>body{background:url('${bg}')}</style>\n    <img src="${figure}">`,
+    )
+    expect((await discardPendingOwnedAssets(documentPath)).preserved.sort()).toEqual([
+      'bg.png',
+      'figure.png',
+    ])
+    expect(await readFile(join(dir, figure), 'utf8')).toBe('figure')
+    expect(await readFile(join(dir, bg), 'utf8')).toBe('background')
+  })
+
   it('keeps the stem of an asset name with a drive-like colon on Windows', async () => {
     // path.win32.basename reads a leading <letter>: as a drive prefix
     // and would strip it before the sanitizer sees the colon; the
