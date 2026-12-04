@@ -773,10 +773,12 @@ test('docs-web: replacing the document dismisses its unapplied protection settin
 }) => {
   const ed = await openDoc(page, DOCS[0].url, DOCS[0].expectText, '&lang=en')
   const show = async () => {
-    await ed.getByRole('button', { name: 'Review', exact: true }).click()
-    await ed
-      .getByTitle('Protect document: open/modify passwords, editing restrictions and privacy')
-      .click()
+    const protect = ed.getByTitle(
+      'Protect document: open/modify passwords, editing restrictions and privacy',
+    )
+    if (!(await protect.isVisible()))
+      await ed.getByRole('button', { name: 'Review', exact: true }).click()
+    await protect.click({ timeout: 15000 })
   }
   await show()
   const dialog = ed.locator('.protect-dialog')
