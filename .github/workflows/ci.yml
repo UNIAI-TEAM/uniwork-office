@@ -182,10 +182,22 @@ jobs:
       - name: Test rebrand tooling
         run: npm run test:rebrand
 
+      # The release mirror tests skip without apt-ftparchive and the signing tools.
+      # xmllint is used later by the OOXML schema tests.
+      - name: Install release test tools and xmllint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils dpkg gpg gpgv xz-utils libxml2-utils
+
       # Release helpers (installer URL map, packaged-output brand check); the
       # release workflow only runs on tags, so regressions surface here first.
       - name: Test release tooling
         run: node --test tools/release/*.test.mjs
+
+      - name: Test Linux packaging launchers
+        run: |
+          python3 -B packaging/flatpak/test_apply_extra.py
+          bash packaging/docker/test-batch-convert.sh
 
       # Apache-2.0 attribution: NOTICE, MODIFICATIONS and package author /
       # homepage must match apps/shell/src/shared/legal.json (npm run legal).
@@ -271,10 +283,6 @@ jobs:
       - name: Check committed fixtures match the generator
         run: git diff --exit-code -- fixtures/generated
 
-      # pptx-engine's OOXML schema gate validates saved decks with xmllint
-      # (tools/ooxml-validate); the runner image is not guaranteed to have it.
-      - name: Install xmllint
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
 
       # `sheet apply`'s dependent-cache audit lives in the Rust xlsx-sidecar, and
       # the CLI suite skips its sidecar-backed tests (`it.skipIf(!sidecar)`) when
@@ -346,12 +354,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Web e2e
-        run: >
-          npx playwright test -c web/e2e
-          html-preview-security draft-recovery slides-presenter ai-web modules-smoke docs-web
-          docs-rename-save conflict-dialog-layout docs-conflict-diff ui-forced-colors-picker
-          size-gate open-refused sheets-too-large markdown-web docs-mobile-390 docs-readonly-narrow
-          docs-context-menu html-web ai-save-confirm ai-panel-phone frame-pages-only
+        run: npm run test:e2e:web
 
       - name: Upload web e2e artifacts on failure
         if: failure()
