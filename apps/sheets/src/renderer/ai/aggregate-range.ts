@@ -239,6 +239,25 @@ function filledAreaInRange(bands: readonly FillBand[], bounds: RangeBounds): num
   return area
 }
 
+/** The data that streamed readers can see includes writes beyond the original file. */
+export function aggregateExtent(
+  journal: LazyWorkbookState['editJournal'],
+  sheet: Pick<LazyWorkbookState['file']['sheets'][number], 'id' | 'rowCount' | 'columnCount'>,
+): { rows: number; columns: number } {
+  let rows = sheet.rowCount
+  let columns = sheet.columnCount
+  for (const entry of journal.cells.get(sheet.id)?.values() ?? []) {
+    if (!entry.hasValue) continue
+    rows = Math.max(rows, entry.row + 1)
+    columns = Math.max(columns, entry.column + 1)
+  }
+  for (const fill of journal.bulkConstantFills.get(sheet.id) ?? []) {
+    rows = Math.max(rows, fill.endRow + 1)
+    columns = Math.max(columns, fill.endColumn + 1)
+  }
+  return { rows, columns }
+}
+
 export interface PreparedLazyRange {
   readonly ok: true
   readonly sheetId: string
@@ -282,20 +301,8 @@ export function prepareLazyRange(
       error: `${toolName} is unavailable after row/column structural changes on this sheet in this session — save the file first, then retry.`,
     }
   }
-  // Cells and declarative fills written this session can sit below/right of
-  // the file extent.
-  let extentRows = sheetMeta.rowCount
-  let extentColumns = sheetMeta.columnCount
-  for (const entry of state.editJournal.cells.get(sheetId)?.values() ?? []) {
-    if (!entry.hasValue) continue
-    extentRows = Math.max(extentRows, entry.row + 1)
-    extentColumns = Math.max(extentColumns, entry.column + 1)
-  }
+  const { rows: extentRows, columns: extentColumns } = aggregateExtent(state.editJournal, sheetMeta)
   const bulkFills = state.editJournal.bulkConstantFills.get(sheetId) ?? []
-  for (const fill of bulkFills) {
-    extentRows = Math.max(extentRows, fill.endRow + 1)
-    extentColumns = Math.max(extentColumns, fill.endColumn + 1)
-  }
   const clamped = {
     startRow: bounds.startRow,
     endRow: Math.min(bounds.endRow, extentRows - 1),

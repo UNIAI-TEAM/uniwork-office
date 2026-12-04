@@ -2046,21 +2046,31 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           ctx.setMessage(t('appNoDuplicates'))
           return
         }
-        while (rows.length < values.length) {
-          rows.push(Array.from({ length: range.getWidth() }, () => null))
-        }
         const startRow = range.getRow()
         const startColumn = range.getColumn()
-        // Only rewrite rows that actually change, so formulas in rows that
-        // stay put survive; moved rows land as their computed values.
-        for (const [offset, row] of rows.entries()) {
-          const current = values[offset]
-          if (current && row.every((value, index) => value === current[index])) continue
-          worksheet
-            .getRange(startRow + offset, startColumn, 1, range.getWidth())
-            // null clears the cell (the facade type omits it, the runtime
-            // treats it as a full delete — same as Clear All).
-            .setValues([[...row]] as unknown as ICellData[][])
+        const width = range.getWidth()
+        const blank = Array<null>(width).fill(null)
+        const updates: Record<number, Record<number, string | number | boolean | null>> = {}
+        // Keep per-row permission checks on protected or not-yet-indexed sheets.
+        const perRow = state && effectiveSheetProtection(state, sheetId)?.protected !== false
+        for (const [offset, current] of values.entries()) {
+          const row = rows[offset] ?? blank
+          if (row.every((value, index) => value === current[index])) continue
+          if (perRow) {
+            worksheet
+              .getRange(startRow + offset, startColumn, 1, width)
+              .setValues([row] as unknown as ICellData[][])
+          } else {
+            updates[startRow + offset] = Object.fromEntries(
+              row.map((value, c) => [startColumn + c, value]),
+            )
+          }
+        }
+        // One ribbon action, one undo. Absolute matrix keys let unchanged rows
+        // keep their formulas; moved values and trailing clears use the same
+        // facade conversions as the per-row path (including null for a clear).
+        if (Object.keys(updates).length > 0) {
+          range.setValues(updates as unknown as Record<number, Record<number, ICellData>>)
         }
         ctx.setMessage(t('appDuplicatesRemoved', { count: removed }))
         return

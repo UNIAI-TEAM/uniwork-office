@@ -33,7 +33,16 @@ for (const { ext, url, channel } of KINDS) {
         }) as typeof dialog.showSaveDialog
       })
       const editor = await waitForPageWithUrl(app, url)
-      await editor.waitForTimeout(2000)
+      if (ext === 'xlsx') {
+        // A navigated Sheets view can still be loading its renderer. Its menu
+        // deliberately ignores Save until the initial workbook is mounted.
+        await expect(
+          editor.getByRole('button', { name: 'Save', exact: true }).first(),
+        ).toBeEnabled()
+        await expect(editor.locator('.workbook-opening-screen')).toHaveCount(0)
+      } else {
+        await editor.waitForTimeout(2000)
+      }
       await app.evaluate(
         ({ webContents }, [u, ch]) => {
           webContents
