@@ -1,12 +1,12 @@
 # Tiến độ tích hợp trên nhánh Office
 
-Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `22f5ff2b5`. Các commit cục bộ có thể chưa mở được trên GitHub.
+Đối chiếu 358 SHA đã chọn với main [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) và HEAD cục bộ `a0867f615`. Các commit cục bộ có thể chưa mở được trên GitHub.
 
 Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2b3f39634cb834aa6d12bc97548af7b62a990d49); đã fetch đến [8f3030834](https://github.com/genspark-ai/genoffice/commit/8f3030834e8363bcd59b6a94b1727f9b90c0a5d1). Mốc đã rà nằm trong [sổ quét bổ sung](reviewed-after-batch.json); mốc đồng bộ đầy đủ vẫn là [b08e2ebf7](https://github.com/genspark-ai/genoffice/commit/b08e2ebf7204e28c94eb3fdcaf285891bab002a2).
 
 | Nhóm | Có trên main | Đã port trên nhánh | Khớp cây mã | Đã làm một phần | Cần xử lý | Giữ hành vi UniWork | Tổng |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Snapshot đa module | 0 | 8 | 0 | 5 | 0 | 0 | 13 |
+| Snapshot đa module | 0 | 9 | 0 | 4 | 0 | 0 | 13 |
 | Đọc và chuyển tệp | 0 | 78 | 0 | 9 | 0 | 0 | 87 |
 | Excel / Sheets | 4 | 41 | 0 | 0 | 0 | 0 | 45 |
 | AI / MCP | 0 | 12 | 0 | 0 | 0 | 0 | 12 |
@@ -15,7 +15,9 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | PDF | 1 | 18 | 0 | 0 | 0 | 0 | 19 |
 | Word / DOCX | 23 | 91 | 0 | 0 | 0 | 1 | 115 |
 | PowerPoint / Slides | 1 | 12 | 0 | 0 | 0 | 0 | 13 |
-| Tổng | 31 | 306 | 0 | 14 | 0 | 7 | 358 |
+| Tổng | 31 | 307 | 0 | 13 | 0 | 7 | 358 |
+
+Đã có trên main hoặc port đủ trên nhánh: **338/358 SHA (94,4%)**. Còn 4 SHA cần đối chiếu tính năng hoặc bản dựng và 9 SHA chỉ thiếu test. 7 SHA giữ hành vi riêng của UniWork.
 
 “Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.
 
@@ -58,7 +60,7 @@ Lô 358 chốt ở [2b3f39634](https://github.com/genspark-ai/genoffice/commit/2
 | [c5baaf794](https://github.com/genspark-ai/genoffice/commit/c5baaf794fb2133c900866be003017a93005407e) | Desktop và dùng chung | Lấy sau | Đã port trên nhánh | `ef07b0b65` | fix(shell): the AI PDF menu icon shows up again at 100% DPI (#2133) (#2207) |
 | [7f58e4ab9](https://github.com/genspark-ai/genoffice/commit/7f58e4ab95624045efd9261ff7254e6939deaf1d) | Desktop và dùng chung | Port riêng | Đã port trên nhánh | `a761fd2f0` | shell: let the home sidebar be resized by dragging its edge (#2169) (#2186) |
 | [11051a910](https://github.com/genspark-ai/genoffice/commit/11051a910c314793185dbfb2df4fc26ffa19c8ee) | Excel / Sheets | Rà phần dư | Có trên main | [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) | feat(sheets): support encrypted workbooks and password changes (#2136) |
-| [c8bfff60a](https://github.com/genspark-ai/genoffice/commit/c8bfff60a3ba6c8e553c1f3e71f888ba24626c56) | Snapshot đa module | Rà phần dư | Đã làm một phần | `8a9617c34` | Sync snapshot (2026-10-26) (#2222) |
+| [c8bfff60a](https://github.com/genspark-ai/genoffice/commit/c8bfff60a3ba6c8e553c1f3e71f888ba24626c56) | Snapshot đa module | Rà phần dư | Đã port trên nhánh | `a0867f615` | Sync snapshot (2026-10-26) (#2222) |
 | [bac5878b2](https://github.com/genspark-ai/genoffice/commit/bac5878b21a7fcfeb11b0918788889def8efd65d) | Excel / Sheets | Rà phần dư | Có trên main | [583c869bf](https://github.com/UNIAI-TEAM/uniwork-office/commit/583c869bffd951f307c49ccae0e0e36d55d504f6) | feat(sheets): carry pictures, merges, widths and heights out of legacy .xls workbooks (#2302) |
 | [d3b29b1ad](https://github.com/genspark-ai/genoffice/commit/d3b29b1adcdbe6fca5c3ae18d39552335046821d) | PDF | Rà phần dư | Có trên main | [54b5afcaa](https://github.com/UNIAI-TEAM/uniwork-office/commit/54b5afcaa4ef594ccba1f38f98ee103c9da9f5ad) | chore: fix the lint and format items left by #2300, #2299 and #2288 (#2307) |
 | [ac8808101](https://github.com/genspark-ai/genoffice/commit/ac8808101666cade539aba508228a0061a23ea33) | Word / DOCX | Port riêng | Có trên main | [1639dce27](https://github.com/UNIAI-TEAM/uniwork-office/commit/1639dce2726ce9e69d4bbe2b02add490bafdbbfd) | feat(docs): the selection chrome turns with the shape, and header/footer boxes keep their transform and stroke (#2309) |

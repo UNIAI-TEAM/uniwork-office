@@ -142,6 +142,14 @@ lines=["# Tiến độ tích hợp trên nhánh Office","",
     "", "| Nhóm | "+" | ".join(labels)+" | Tổng |", "| --- |"+" ---: |"*(len(labels)+1)]
 for name,c in [*counts.items(),("Tổng",sum(counts.values(),Counter()))]:
     lines.append("| "+name+" | "+" | ".join(str(c[k]) for k in labels)+" | "+str(sum(c.values()))+" |")
+totals = Counter(i["status"] for i in items)
+confirmed = totals[labels[0]] + totals[labels[1]]
+test_only = sum(bool(i.get("remaining_tests")) for i in items)
+still_open = [i for i in items if i["status"] in labels[2:5] and not i.get("remaining_tests")]
+percent = f"{100*confirmed/len(items):.1f}".replace(".", ",")
+lines += ["", f"Đã có trên main hoặc port đủ trên nhánh: **{confirmed}/{len(items)} SHA ({percent}%)**. "
+          f"Còn {len(still_open)} SHA cần đối chiếu tính năng hoặc bản dựng và {test_only} SHA chỉ thiếu test. "
+          f"{totals[labels[5]]} SHA giữ hành vi riêng của UniWork."]
 lines+=["","“Đã port trên nhánh” xác nhận commit cục bộ. “Khớp cây mã” chỉ nói về nội dung các tệp. Cả hai không có nghĩa là đã merge hoặc đã kiểm hết luồng sản phẩm. “Giữ hành vi UniWork” là quyết định không nhập thay đổi xung đột và không được tính vào tỷ lệ đã port.",
     "","[Phần còn lại của từng snapshot](snapshot-remainders.md) · [Đối chiếu 9 SHA chuyển tệp cũ](legacy-converter-review.md). Mã chạy của các bộ chuyển đã khớp tại các mốc ghi trong báo cáo; phần còn thiếu là test và vẫn được tính là đã làm một phần.",
     "","## Commit mới ngoài lô",""]
