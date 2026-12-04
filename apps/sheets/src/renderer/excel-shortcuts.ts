@@ -669,8 +669,9 @@ export function registerExcelShortcuts(
       item: { id: BreakLineCommand.id, preconditions: whenSheetEditorActivated },
       univerOwns: { win: ['Alt+Enter'], mac: ['Alt+Enter'] },
     },
-    // Upstream's ⌃Enter precondition (whenEditorDidNotInputFormulaActivated)
-    // is not exported; same context checks.
+    // The table also supplies upstream's Ctrl/Cmd+Shift+Enter alias. It commits
+    // through the existing Ctrl+Enter range write and undo path; it is not a
+    // saved legacy array group. The upstream editor precondition is not exported.
     {
       row: 'sheets-16',
       item: {

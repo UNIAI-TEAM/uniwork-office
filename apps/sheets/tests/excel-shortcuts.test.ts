@@ -7,6 +7,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   ICommandService,
+  EDITOR_ACTIVATED,
+  FOCUSING_EDITOR_INPUT_FORMULA,
+  FOCUSING_EDITOR_STANDALONE,
+  FOCUSING_SHEET,
+  FOCUSING_UNIVER_EDITOR,
   IUniverInstanceService,
   RANGE_TYPE,
   Styles,
@@ -21,6 +26,7 @@ import {
   SetRangeBoldCommand,
   SetRangeItalicCommand,
   SetRangeUnderlineCommand,
+  SetCellEditVisibleOperation,
 } from '@univerjs/sheets-ui'
 import {
   SheetsSelectionsService,
@@ -371,6 +377,49 @@ describe('new bindings keep platform and command owners', () => {
 })
 
 describe('fill, insert and delete', () => {
+  it('routes the upstream Shift+Ctrl/Cmd+Enter alias through the existing range commit', () => {
+    for (const reg of [WIN, MAC, WEB, WEB_MAC]) {
+      const alias = reg.items.filter(
+        (item) =>
+          item.id === SetCellEditVisibleOperation.id &&
+          item.binding === (13 | SHIFT | CTRL_COMMAND),
+      )
+      expect(alias).toHaveLength(1)
+      expect(alias[0]!.staticParameters).toMatchObject({
+        visible: false,
+        keycode: 13 | CTRL_COMMAND,
+      })
+    }
+    // Ordinary Windows Ctrl+Enter remains owned by Univer; there is no competing binding.
+    expect(bindings(WIN, SetCellEditVisibleOperation.id)).toEqual([13 | SHIFT | CTRL_COMMAND])
+    expect(bindings(MAC, SetCellEditVisibleOperation.id)).toEqual(
+      sorted(13 | CTRL_COMMAND, 13 | SHIFT | CTRL_COMMAND),
+    )
+  })
+
+  it('only commits from the active sheet cell editor, preserving formula-reference and standalone editing', () => {
+    const alias = WIN.items.find(
+      (item) =>
+        item.id === SetCellEditVisibleOperation.id && item.binding === (13 | SHIFT | CTRL_COMMAND),
+    )!
+    const flags: Record<string, boolean> = {
+      [FOCUSING_SHEET]: true,
+      [FOCUSING_UNIVER_EDITOR]: true,
+      [EDITOR_ACTIVATED]: true,
+      [FOCUSING_EDITOR_INPUT_FORMULA]: false,
+    }
+    flags[FOCUSING_EDITOR_STANDALONE] = false
+    const accepts = (overrides: Record<string, boolean> = {}) =>
+      alias.preconditions?.({
+        getContextValue: (key: string) => ({ ...flags, ...overrides })[key],
+      } as never)
+    expect(accepts()).toBe(true)
+    for (const key of [FOCUSING_SHEET, FOCUSING_UNIVER_EDITOR, EDITOR_ACTIVATED])
+      expect(accepts({ [key]: false })).toBe(false)
+    expect(accepts({ [FOCUSING_EDITOR_INPUT_FORMULA]: true })).toBe(false)
+    expect(accepts({ [FOCUSING_EDITOR_STANDALONE]: true })).toBe(false)
+  })
+
   it('leaves Ctrl+D / Ctrl+R to Univer and adds Excel for Mac’s Control+D / R', () => {
     expect(bindings(WIN, SheetCopyDownCommand.id)).toEqual([])
     expect(bindings(WIN, SheetCopyRightCommand.id)).toEqual([])

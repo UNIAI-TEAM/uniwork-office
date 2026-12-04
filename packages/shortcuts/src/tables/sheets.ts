@@ -1197,6 +1197,17 @@ export const sheetsNotes: readonly ShortcutNote[] = [
  * Rows apps/sheets leaves unbound are listed in `sheetsManualUnmapped` below.
  */
 const manual: readonly ShortcutAction[] = [
+  // The Shift alias matches upstream's multi-cell commit; it does not create a
+  // legacy array master/extent. Keep it on the existing range-entry command.
+  {
+    id: 'sheets-16',
+    scope: 'sheets',
+    win: ['Ctrl+Enter', 'Ctrl+Shift+Enter'],
+    mac: ['Cmd+Enter', 'Ctrl+Enter', 'Shift+Cmd+Enter'],
+    web: { win: ['Ctrl+Enter', 'Ctrl+Shift+Enter'], mac: ['Cmd+Enter', 'Shift+Cmd+Enter'] },
+    match: 'key',
+    guard: { noRepeat: true },
+  },
   {
     id: 'sheets-98',
     scope: 'sheets',
