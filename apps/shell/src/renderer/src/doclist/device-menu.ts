@@ -53,23 +53,39 @@ export interface DeviceFolderHandlers {
 
 export type DeviceMenuHandlers = DeviceFileHandlers & DeviceFolderHandlers
 
-export function deviceFileMenu(
-  input: DeviceFileMenuInput,
-  on: DeviceFileHandlers,
+/** Opening, revealing and copying a path are all a local search result offers. */
+export function deviceOpenItems(
+  on: Pick<DeviceFileHandlers, 'open' | 'reveal' | 'copyPath'>,
   t: TFunc,
+  showLocation = true,
+  offline?: FolderMenuItem,
 ): FolderMenuItem[] {
   const items: FolderMenuItem[] = [
     { id: 'open', label: t('dlActOpen'), onSelect: on.open, group: 0 },
   ]
-  if (input.offlineLabel) {
-    items.push({ id: 'offline', label: input.offlineLabel, onSelect: on.toggleOffline, group: 0 })
-  }
-  if (input.showLocation) {
+  if (offline) items.push(offline)
+  if (showLocation) {
     items.push(
       { id: 'reveal', label: t('revealInFolder'), onSelect: on.reveal, group: 0 },
       { id: 'copy-path', label: t('copyPath'), onSelect: on.copyPath, group: 0 },
     )
   }
+  return items
+}
+
+export function deviceFileMenu(
+  input: DeviceFileMenuInput,
+  on: DeviceFileHandlers,
+  t: TFunc,
+): FolderMenuItem[] {
+  const items = deviceOpenItems(
+    on,
+    t,
+    input.showLocation,
+    input.offlineLabel
+      ? { id: 'offline', label: input.offlineLabel, onSelect: on.toggleOffline, group: 0 }
+      : undefined,
+  )
   if (input.canMove && input.editable && !input.missing) {
     items.push({ id: 'move', label: t('moveToFolder'), onSelect: on.move, group: 1 })
   }

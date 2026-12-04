@@ -38,6 +38,8 @@ export interface DocListProps {
   openingId?: string | null
   openMenuId: string | null
   onOpenMenuChange: (id: string | null) => void
+  /** Every device row can open its menu; permission-dependent lists decide per row. */
+  allRowsHaveMenus?: boolean
   menuFor: (doc: DocumentsHomeDoc) => FolderMenuItem[]
   /** a row's own buttons before its "…" menu */
   actionsFor?: (doc: DocumentsHomeDoc) => ReactNode
@@ -126,6 +128,7 @@ export function DocList({
   openMenuId,
   onOpenMenuChange,
   menuFor,
+  allRowsHaveMenus = false,
   actionsFor,
   onUnstar,
   onShare,
@@ -304,6 +307,7 @@ export function DocList({
       return renderSource ? renderSource(row.source, columns) : null
     }
     const doc = row.doc
+    const selectable = canSelect(doc)
     return (
       <DocRow
         key={row.id}
@@ -312,10 +316,10 @@ export function DocList({
         columns={columns}
         now={now}
         grouped={inGroup}
-        selectable={canSelect(doc)}
+        selectable={selectable}
         titleNode={titleFor?.(doc)}
         extra={rowPropsFor?.(doc)}
-        selected={selected.has(doc.id)}
+        selected={selectable && selected.has(doc.id)}
         onSelectedChange={(on) => toggleOne(doc.id, on)}
         opening={openingId === doc.id}
         subline={sublineFor?.(doc) ?? null}
@@ -323,7 +327,7 @@ export function DocList({
         actions={actionsFor?.(doc)}
         onUnstar={onUnstar}
         onShare={onShare}
-        menu={menuFor(doc)}
+        menu={allRowsHaveMenus ? () => menuFor(doc) : menuFor(doc)}
         menuOpen={openMenuId === doc.id}
         onMenuOpenChange={(open) => onOpenMenuChange(open ? doc.id : null)}
         onOpen={onOpen}

@@ -13,6 +13,9 @@ export interface FolderMenuItem {
   danger?: boolean
 }
 
+/** A factory is for menus known to have actions: build only the currently open one. */
+export type FolderMenuItems = FolderMenuItem[] | (() => FolderMenuItem[])
+
 /**
  * FD-11: the "…" menu of a tree row or a contents row (menu button pattern,
  * the same placement and keys as the library's RowMenu). Controlled, so the
@@ -28,7 +31,7 @@ export function FolderMenu({
 }: {
   /** accessible name of the button and the menu ("Actions for X") */
   label: string
-  items: FolderMenuItem[]
+  items: FolderMenuItems
   open: boolean
   onOpenChange: (open: boolean) => void
   /** marks the button so the host can give focus back to it */
@@ -98,7 +101,8 @@ export function FolderMenu({
     }
   }
 
-  if (items.length === 0) return null
+  const visible = typeof items === 'function' ? (open ? items() : null) : items
+  if (visible?.length === 0) return null
   return (
     <span className="uw-row-menu uwf-menu">
       <button
@@ -131,6 +135,7 @@ export function FolderMenu({
         </svg>
       </button>
       {open &&
+        visible &&
         createPortal(
           <div
             className="uw-row-menu-list"
@@ -141,11 +146,11 @@ export function FolderMenu({
             onKeyDown={onMenuKey}
             onClick={(e) => e.stopPropagation()}
           >
-            {items.map((item, index) => (
+            {visible.map((item, index) => (
               <Fragment key={item.id}>
                 {index > 0 &&
                   item.group !== undefined &&
-                  item.group !== items[index - 1]!.group && (
+                  item.group !== visible[index - 1]!.group && (
                     <div className="uw-row-menu-sep" role="separator" />
                   )}
                 <button

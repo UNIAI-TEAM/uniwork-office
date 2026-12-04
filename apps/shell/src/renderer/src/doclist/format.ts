@@ -5,6 +5,11 @@
 import { daysLeft } from './groups'
 import { DEFAULT_LIST_LOCALE, docListText, type DocListKey, type DocListT } from './text'
 
+let dateStamp: Date | undefined
+const dateFormats = new Map<boolean, Intl.DateTimeFormat>()
+let sizeLocale: string | undefined
+const sizeFormats = new Map<number, Intl.NumberFormat>()
+
 /** What an empty or unusable value reads as in a list cell. */
 export const EMPTY_CELL = '—'
 
@@ -55,11 +60,22 @@ export function formatListDate(
     const day = `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`
     return sameYear ? day : `${day}/${date.getFullYear()}`
   }
-  return new Intl.DateTimeFormat('en', {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  }).format(date)
+  // All rows in one render share its reference date. Do not retain a default
+  // time zone across renders (it may change while the application is open).
+  if (dateStamp !== now) {
+    dateStamp = now
+    dateFormats.clear()
+  }
+  let formatter = dateFormats.get(sameYear)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en', {
+      month: 'short',
+      day: 'numeric',
+      ...(sameYear ? {} : { year: 'numeric' }),
+    })
+    dateFormats.set(sameYear, formatter)
+  }
+  return formatter.format(date)
 }
 
 const UNITS = ['B', 'KB', 'MB', 'GB'] as const
@@ -87,7 +103,17 @@ export function formatBytes(bytes: number | null | undefined, locale?: string | 
     unit += 1
     digits = value >= 10 ? 0 : 1
   }
-  return `${new Intl.NumberFormat(locale || undefined, { maximumFractionDigits: digits }).format(value)} ${UNITS[unit]}`
+  const tag = locale || undefined
+  if (tag !== sizeLocale) {
+    sizeLocale = tag
+    sizeFormats.clear()
+  }
+  let formatter = sizeFormats.get(digits)
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(tag, { maximumFractionDigits: digits })
+    sizeFormats.set(digits, formatter)
+  }
+  return `${formatter.format(value)} ${UNITS[unit]}`
 }
 
 /** "Còn N ngày" / "N days left" for a trashed row; null without a usable `purge_after` (the caller hides the part) */

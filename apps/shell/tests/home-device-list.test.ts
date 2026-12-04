@@ -347,6 +347,53 @@ describe('Home local file list shares the list formats, sort and columns (UNI-20
     expect(formatBytes(row.sizeBytes, 'en')).toBe('—')
   })
 
+  it('does not let a late search reply revive the old query or its index polling', async () => {
+    await mountHome('en')
+    vi.useFakeTimers({ now: NOW })
+    type Page = Awaited<ReturnType<HomeApi['searchFiles']>>
+    let finishOld!: (page: Page) => void
+    const fresh = {
+      hits: [{ ...ENTRIES[2]!, snippet: null, needles: ['new'] }],
+      total: 1,
+      index: { indexed: 1, pending: 0, scanning: false },
+    }
+    const search = vi.fn<HomeApi['searchFiles']>(({ q }) =>
+      q === 'old'
+        ? new Promise((resolve) => {
+            finishOld = resolve
+          })
+        : Promise.resolve(fresh),
+    )
+    window.aiOffice.searchFiles = search
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!
+    const type = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input,
+          value,
+        )
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    await type('old')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150)
+    })
+    await type('new')
+    await act(async () => {
+      finishOld({
+        ...fresh,
+        hits: [{ ...ENTRIES[0]!, snippet: null, needles: ['old'] }],
+        index: { indexed: 0, pending: 1, scanning: true },
+      })
+    })
+    expect(host.querySelector('.search-results .dh-doc-open')).toBeNull()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(search.mock.calls.map(([req]) => req.q)).toEqual(['old', 'new'])
+    expect(host.querySelector('.search-results .dh-doc-open')?.textContent).toBe(ENTRIES[2]!.name)
+  })
+
   it('writes the dates of the search results with the same list format', async () => {
     await mountHome('en')
     const hit = (e: RecentEntry) => ({ ...e, snippet: null, needles: ['a'] })

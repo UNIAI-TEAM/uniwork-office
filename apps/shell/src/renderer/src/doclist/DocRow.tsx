@@ -9,7 +9,7 @@ import {
   renameParts,
   type DocNameError,
 } from '../uniwork-docs-model'
-import { FolderMenu, type FolderMenuItem } from '../uniwork-folders/FolderMenu'
+import { FolderMenu, type FolderMenuItems } from '../uniwork-folders/FolderMenu'
 import { FolderGlyph } from '../uniwork-folders/UniworkFolderTree'
 import { isFolderEntry } from '../uniwork-folders/uniwork-folders-model'
 import { rowSizeBytes, type DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
@@ -86,7 +86,7 @@ export interface DocRowProps {
   onUnstar?: (doc: DocumentsHomeDoc) => void
   /** the Access cell opens the Share dialog for this row (drawn as a button only on a row the gate lets share) */
   onShare?: (doc: DocumentsHomeDoc) => void
-  menu: FolderMenuItem[]
+  menu: FolderMenuItems
   menuOpen: boolean
   onMenuOpenChange: (open: boolean) => void
   onOpen: (doc: DocumentsHomeDoc) => void
@@ -265,7 +265,7 @@ export function DocRow({
               </button>
             )}
             {showsRowButton(screen, compact) && actions}
-            {menu.length > 0 && (
+            {(typeof menu === 'function' || menu.length > 0) && (
               <FolderMenu
                 label={t('ufActionsFor', { name: doc.title })}
                 items={menu}
