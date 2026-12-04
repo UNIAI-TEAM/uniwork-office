@@ -767,3 +767,43 @@ test('docs-web: Ctrl+P inside the frame runs the module print path once', async 
   await expect(ed.locator('.modal.print-dialog'), 'no print grant -> no dialog').toHaveCount(0)
   expect(await ctrlPDefaults(ed)).toEqual([false])
 })
+
+test('docs-web: replacing the document dismisses its unapplied protection settings', async ({
+  page,
+}) => {
+  const ed = await openDoc(page, DOCS[0].url, DOCS[0].expectText, '&lang=en')
+  const show = async () => {
+    await ed.getByRole('button', { name: 'Review', exact: true }).click()
+    await ed
+      .getByTitle('Protect document: open/modify passwords, editing restrictions and privacy')
+      .click()
+  }
+  await show()
+  const dialog = ed.locator('.protect-dialog')
+  const privacy = dialog.getByRole('checkbox').last()
+  await expect(privacy).not.toBeChecked()
+  await dialog.locator('label.protect-check').last().click({ timeout: 15000 })
+  await expect(privacy).toBeChecked()
+  const result = await page.evaluate(async (url) => {
+    const host = (
+      window as unknown as {
+        __host: {
+          addFile(
+            url: string,
+          ): Promise<{ fileId: string; versionId: string; name: string; etag: string }>
+          request(type: string, payload: unknown): Promise<unknown>
+        }
+      }
+    ).__host
+    const file = await host.addFile(url)
+    return host.request('open', {
+      file,
+      source: { kind: 'bytes', data: await (await fetch(url)).arrayBuffer() },
+    })
+  }, DOCS[1].url)
+  expect(result).toMatchObject({ opened: true })
+  await expect(ed.locator('.ProseMirror').first()).toContainText(DOCS[1].expectText)
+  await expect(dialog).toHaveCount(0)
+  await show()
+  await expect(privacy).not.toBeChecked()
+})

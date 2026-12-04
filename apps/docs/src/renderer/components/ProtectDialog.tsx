@@ -11,7 +11,7 @@
  * The dialog only computes a diff (ProtectDialogResult); applying it (IPC for
  * the open password, dirty-state for the rest) is the caller's job.
  */
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
   hashProtectionPassword,
   verifyProtectionPassword,
@@ -90,16 +90,31 @@ export function ProtectDialog({
   const [errorKey, setErrorKey] = useState<ErrorKey>('')
   const [busy, setBusy] = useState(false)
 
+  const pending = useRef<object | null>(null)
+  useLayoutEffect(
+    () => () => {
+      pending.current = null
+    },
+    [],
+  )
+  const cancel = () => {
+    pending.current = null
+    setBusy(false)
+    onCancel()
+  }
+
   const protectionChanged =
     protectOn !== wasEnforced ||
     (protectOn && (mode !== protection?.edit || protectPwd !== (locked ? KEEP : '')))
 
   const submit = async () => {
-    if (busy) return
+    if (pending.current) return
     if (openPwd !== openPwd2 || modifyPwd !== modifyPwd2) {
       setErrorKey('appEncMismatch')
       return
     }
+    const operation = {}
+    pending.current = operation
     setBusy(true)
     try {
       const result: ProtectDialogResult = {}
@@ -118,9 +133,10 @@ export function ProtectDialog({
             : { ...recommended, ...(await hashProtectionPassword(modifyPwd)) }
       }
 
+      if (pending.current !== operation) return
       if (protectionChanged) {
         if (locked && !(await verifyProtectionPassword(unlockPwd, protection!))) {
-          setErrorKey('appWrongPassword')
+          if (pending.current === operation) setErrorKey('appWrongPassword')
           return
         }
         if (!protectOn) {
@@ -145,9 +161,12 @@ export function ProtectDialog({
         result.removePersonalInfo = removePersonal
       }
 
-      onApply(result)
+      if (pending.current === operation) onApply(result)
     } finally {
-      setBusy(false)
+      if (pending.current === operation) {
+        pending.current = null
+        setBusy(false)
+      }
     }
   }
 
@@ -313,7 +332,7 @@ export function ProtectDialog({
 
         {errorKey && <FieldError>{t(errorKey)}</FieldError>}
         <div className="modal-actions">
-          <button onClick={onCancel}>{t('appCancel')}</button>
+          <button onClick={cancel}>{t('appCancel')}</button>
           <button className="btn-primary" disabled={busy} onClick={() => void submit()}>
             {t('appOk')}
           </button>

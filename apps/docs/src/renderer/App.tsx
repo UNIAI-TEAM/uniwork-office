@@ -1024,7 +1024,7 @@ export function App() {
   /** web: a password-protected package the frame cannot decrypt ("use the app" dialog) */
   const [appOnlyEncrypted, setAppOnlyEncrypted] = useState<{ name: string } | null>(null)
   /** Review > Protect: the combined Word-style Protect Document dialog */
-  const [showProtectDialog, setShowProtectDialog] = useState(false)
+  const [protectDialogOwner, setProtectDialogOwner] = useState<number | null>(null)
   /** prompt for a document with a password to modify (w:writeProtection): enter it or open read-only */
   const [modifyPwdPrompt, setModifyPwdPrompt] = useState<{
     value: string
@@ -3042,11 +3042,13 @@ export function App() {
 
   /** apply the diff the Protect Document dialog produced (undefined field = unchanged) */
   const applyProtectDialog = async (result: ProtectDialogResult) => {
-    setShowProtectDialog(false)
+    if (protectDialogOwner !== currentDocGeneration()) return
+    setProtectDialogOwner(null)
     let changed = false
     if (result.openPassword !== undefined) {
       const cur = fileCtxRef.current.doc
       const res = await window.desktop.setDocPassword(cur?.filePath ?? null, result.openPassword)
+      if (protectDialogOwner !== currentDocGeneration()) return
       if (res.ok) {
         setDoc((d) => (d ? { ...d, encrypted: !!result.openPassword } : d))
         // the on-disk file only changes on the next save
@@ -8900,7 +8902,7 @@ export function App() {
       }
       if (target) showRevision(target)
     },
-    onProtectDoc: () => setShowProtectDialog(true),
+    onProtectDoc: () => setProtectDialogOwner(currentDocGeneration()),
     onCompare: () => void compareWithFile(),
     onCombine: () =>
       void combineWithFile(
@@ -10821,13 +10823,13 @@ export function App() {
         />
       )}
 
-      {showProtectDialog && (
+      {protectDialogOwner !== null && protectDialogOwner === currentDocGeneration() && (
         <ProtectDialog
           encrypted={doc?.encrypted ?? false}
           writeProtection={writeProtection}
           protection={protection}
           removePersonalInfo={removePersonalInfo}
-          onCancel={() => setShowProtectDialog(false)}
+          onCancel={() => setProtectDialogOwner(null)}
           onApply={(result) => void applyProtectDialog(result)}
         />
       )}
