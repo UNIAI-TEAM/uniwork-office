@@ -1,5 +1,12 @@
 # Chín commit chuyển tệp DOC/PPT cũ
 
+**Kiểm qua CLI với tệp thật (04/12):** Trong repo Office, chạy `vitest run tests/legacy-import-roundtrip.test.ts` từ `packages/cli`. Bốn ca kiểm hai luồng:
+
+- Chuyển DOC/PPT sang bản mới, sửa và lưu, rồi nhập lại vào cùng tên. CLI từ chối ghi đè khi thiếu `--force`; cả bản đã sửa và tệp nguồn đều giữ nguyên từng byte. Mở lại DOCX cho thấy nội dung mới trong danh sách, đúng kiểu đánh số và đích liên kết. Mở lại PPTX cho thấy tiêu đề mới, nguyên nội dung còn lại và đúng thứ tự hai slide.
+- Khi có `--force` nhưng người dùng chọn nhầm tệp Word mang đuôi PPT hoặc ngược lại, CLI trả lỗi `missing_stream`. Tệp nguồn và bản chuyển thành công lần trước đều nguyên vẹn.
+
+Các ca trên dùng hai tệp hợp lệ, không thay đổi cấu trúc nhị phân của tệp. Chúng bổ sung bằng chứng về hành vi của CLI; trạng thái của hai bộ test upstream và chín SHA bên dưới không đổi.
+
 **Cập nhật 04/12 tại `22f5ff2b5`:** Hai cây mã chạy `packages/doc2docx/src` và `packages/ppt2pptx/src` khớp cả đầu lô `2b3f39634` lẫn `genoffice/main@8f3030834`. Bộ đọc compound dùng chung khớp đầu lô; phần đọc đối tượng nhúng mà upstream thêm sau lô không thuộc chín SHA này.
 
 Đã mở rộng bộ test hiện có cho tình huống người dùng tải dở tệp rồi nhập tiếp. Sau khi từ chối một DOC chưa tải xong, bộ chuyển tạo tám DOCX độc lập; kiểm trực tiếp phần XML và tài nguyên của bảng, ảnh, kiểu, đầu trang và danh sách. Sau một PPT rỗng, bộ chuyển đọc được cả hai slide của tệp thật với nguyên nội dung. Chữ trong hình có chiều rộng bằng 0 đã xoay và hình dùng mã kiểu không nhận dạng vẫn sửa được. Hai gói qua kiểm tra kiểu, các tệp thay đổi qua ESLint.
