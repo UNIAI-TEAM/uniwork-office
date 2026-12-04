@@ -1,6 +1,11 @@
 import { basename, join } from 'node:path'
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { buildThmx, readThemeFileXml, themeOfXml } from '@genoffice/docx-engine'
+import {
+  buildThmx,
+  readThemeFile,
+  themeOfXml,
+  validateThemeResources,
+} from '@genoffice/docx-engine'
 
 export interface WordImportHost {
   directory(): string
@@ -22,6 +27,12 @@ export function createWordImports(host: WordImportHost) {
       throw new Error('File is too large or unavailable')
     return new Uint8Array(await readFile(path))
   }
+  const readTheme = async (wcId: number, path: string) => {
+    if (host.blocked(wcId, path)) return null
+    const theme = await readThemeFile(await read(path))
+    if (host.blocked(wcId, path) || !theme || theme.xml.length > MAX_THEME_XML) return null
+    return { name: basename(path), ...theme }
+  }
   return {
     async pick(wcId: number, kind: 'combine' | 'theme') {
       if (host.blocked(wcId)) return null
@@ -32,42 +43,66 @@ export function createWordImports(host: WordImportHost) {
         !(kind === 'combine' ? /\.docx$/i : /\.(thmx|docx|dotx)$/i).test(path)
       )
         return null
+      if (kind === 'theme') return readTheme(wcId, path)
       const bytes = await read(path)
       if (host.blocked(wcId, path)) return null
-      if (kind === 'combine') return { name: basename(path), data: bytes.buffer as ArrayBuffer }
-      const xml = await readThemeFileXml(bytes)
-      return { name: basename(path), xml }
+      return { name: basename(path), data: bytes.buffer as ArrayBuffer }
     },
     async list(wcId: number) {
       if (host.blocked(wcId)) return []
-      let names: string[]
       try {
-        names = await readdir(host.directory())
+        const dir = host.directory()
+        const entries = await readdir(dir, { withFileTypes: true })
+        // Names only: opening the gallery neither inflates nor transfers media
+        // for every theme. A later valid theme is never hidden by a byte/count cap.
+        return entries
+          .filter(
+            (entry) =>
+              entry.isFile() &&
+              THEME.test(entry.name) &&
+              !entry.name.startsWith('.') &&
+              !entry.name.startsWith('~$') &&
+              !host.blocked(wcId, join(dir, entry.name)),
+          )
+          .map(({ name }) => ({ name }))
+          .sort((a, b) => a.name.localeCompare(b.name))
       } catch {
         return []
       }
-      const entries: Array<{ name: string; xml: string }> = []
-      for (const name of names
-        .filter((name) => THEME.test(name) && !name.startsWith('.') && !name.startsWith('~$'))
-        .sort()
-        .slice(0, 200)) {
-        try {
-          const path = join(host.directory(), name)
-          if (host.blocked(wcId, path)) continue
-          const xml = await readThemeFileXml(await read(path))
-          if (xml && xml.length <= MAX_THEME_XML && themeOfXml(xml) && !host.blocked(wcId, path))
-            entries.push({ name, xml })
-        } catch {
-          /* an unavailable theme does not hide the rest of the library */
-        }
-      }
-      return entries
     },
-    async save(wcId: number, defaultName: string, xml: unknown, sourcePath: string | null) {
+    async load(wcId: number, name: unknown) {
+      if (
+        host.blocked(wcId) ||
+        typeof name !== 'string' ||
+        basename(name) !== name ||
+        /[\\/:]/.test(name) ||
+        !THEME.test(name) ||
+        name.startsWith('.') ||
+        name.startsWith('~$')
+      )
+        return null
+      const dir = host.directory()
+      // The renderer can select only a current entry from the app-owned library.
+      if (
+        !(await readdir(dir, { withFileTypes: true })).some(
+          (entry) => entry.isFile() && entry.name === name,
+        )
+      )
+        return null
+      return readTheme(wcId, join(dir, name))
+    },
+    async save(
+      wcId: number,
+      defaultName: string,
+      xml: unknown,
+      sourcePath: string | null,
+      resources: unknown = [],
+    ) {
       if (
         host.blocked(wcId, sourcePath) ||
         typeof xml !== 'string' ||
         xml.length > MAX_THEME_XML ||
+        !validateThemeResources(resources) ||
         !themeOfXml(xml)
       )
         return { ok: false }
@@ -80,7 +115,7 @@ export function createWordImports(host: WordImportHost) {
         !host.targetAllowed(wcId, target)
       )
         return { ok: false }
-      const bytes = await buildThmx(xml, basename(target).replace(THEME, ''))
+      const bytes = await buildThmx(xml, basename(target).replace(THEME, ''), resources)
       if (host.blocked(wcId, sourcePath) || !host.targetAllowed(wcId, target)) return { ok: false }
       await host.write(target, bytes)
       return { ok: true, path: target }

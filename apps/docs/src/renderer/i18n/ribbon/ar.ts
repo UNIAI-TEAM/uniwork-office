@@ -1085,4 +1085,8 @@ export const ar = {
   ribbonCombineDocuments: 'دمج المستندات…',
   ribbonThemeBrowse: 'استعراض النُسق…',
   ribbonThemeSave: 'حفظ النسق الحالي…',
+
+  ribbonCrossRefAbove: 'أعلاه',
+  ribbonCrossRefBelow: 'أدناه',
+  ribbonCrossRefOnPage: 'في الصفحة {n}',
 } satisfies Record<keyof typeof zh, string>

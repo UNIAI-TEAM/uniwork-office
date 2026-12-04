@@ -4811,15 +4811,25 @@ export function registerDocsIpc(): void {
     }
   })
   ipcMain.handle('docs:list-themes', (event) => wordImports.list(event.sender.id))
-  ipcMain.handle('docs:save-theme', async (event, name: unknown, xml: unknown, path: unknown) => {
-    if (typeof name !== 'string' || (path !== null && typeof path !== 'string'))
-      return { ok: false }
+  ipcMain.handle('docs:load-theme', async (event, name: unknown) => {
     try {
-      return await wordImports.save(event.sender.id, name, xml, path)
+      return await wordImports.load(event.sender.id, name)
     } catch (error) {
-      return { ok: false, error: String(error) }
+      return { name: typeof name === 'string' ? name : '', error: String(error) }
     }
   })
+  ipcMain.handle(
+    'docs:save-theme',
+    async (event, name: unknown, xml: unknown, path: unknown, resources: unknown) => {
+      if (typeof name !== 'string' || (path !== null && typeof path !== 'string'))
+        return { ok: false }
+      try {
+        return await wordImports.save(event.sender.id, name, xml, path, resources)
+      } catch (error) {
+        return { ok: false, error: String(error) }
+      }
+    },
+  )
 
   ipcMain.handle('docs:open', async (event) => {
     const result = await openDialog(event, {

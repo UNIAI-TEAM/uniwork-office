@@ -1093,4 +1093,8 @@ export const id = {
   ribbonCombineDocuments: 'Gabungkan Dokumen…',
   ribbonThemeBrowse: 'Telusuri Tema…',
   ribbonThemeSave: 'Simpan Tema Saat Ini…',
+
+  ribbonCrossRefAbove: 'di atas',
+  ribbonCrossRefBelow: 'di bawah',
+  ribbonCrossRefOnPage: 'di halaman {n}',
 } satisfies Record<keyof typeof zh, string>

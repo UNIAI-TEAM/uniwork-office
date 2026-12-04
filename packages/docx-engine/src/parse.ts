@@ -174,6 +174,8 @@ import {
   JC_ALIGN,
   MERGEFIELD_INSTR_RE,
   SIMPLE_INLINE_FIELD_RE,
+  HF_REFERENCE_FIELD_RE,
+  hfFieldsEditable,
   ZOTERO_INLINE_FIELD_RE,
   activeCharIndents,
   autoSpaceFlagsOf,
@@ -794,6 +796,8 @@ export async function parseDocx(
 }
 
 interface BuildContext {
+  /** Keep flat header/footer reference instructions for explicit/page-context resolution. */
+  hfFields?: true
   zip: JSZip
   /** editing permission ranges: per top-level table start offset, one editable flag per w:tc */
   permRanges?: ReturnType<typeof permRangeMap>
@@ -4770,7 +4774,10 @@ function extractRuns(
               },
               rev,
             )
-          } else if (SIMPLE_INLINE_FIELD_RE.test(fieldInstr)) {
+          } else if (
+            SIMPLE_INLINE_FIELD_RE.test(fieldInstr) ||
+            (ctx.hfFields && HF_REFERENCE_FIELD_RE.test(fieldInstr))
+          ) {
             // an unformatted result run would drop to the paragraph default size
             pushRun(
               {
@@ -4931,7 +4938,13 @@ function extractRuns(
     const xe = XE_INSTR_RE.exec(instr)
     const ref = REF_INSTR_RE.exec(instr)
     const merge = MERGEFIELD_INSTR_RE.exec(instr)
-    if (!xe && !ref && !merge && !SIMPLE_INLINE_FIELD_RE.test(instr)) {
+    if (
+      !xe &&
+      !ref &&
+      !merge &&
+      !SIMPLE_INLINE_FIELD_RE.test(instr) &&
+      !(ctx.hfFields && HF_REFERENCE_FIELD_RE.test(instr))
+    ) {
       walk(childrenOf(node), link, rev)
       return
     }
@@ -7223,6 +7236,11 @@ function renderFieldRegion(
  */
 function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: boolean }): string {
   const span = xml.slice(field.start, field.end)
+  // Retain the field's identity, switches and locks. Unsupported/nested fields
+  // make their paragraph display-only in hfParagraphs and keep its source bytes.
+  if (!/^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(field.instr) && hfFieldsEditable(span))
+    return span.replace(/<(\/?)w:fldChar\b/g, '<$1uw-kept-field-char')
+  const opaque = hfFieldsEditable(span) ? '' : '<uw-hf-opaque/>'
   if (
     /^\s*(?:PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(field.instr) &&
     field.children.length === 0 &&
@@ -7242,7 +7260,7 @@ function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: bool
   // the span starts inside the begin run and ends inside the end run, so
   // the replacement closes/reopens the enclosing w:r to stay balanced
   // (the leftover edge runs end up empty and are dropped later)
-  const emit = (inner: string) => `</w:r>${inner}<w:r>`
+  const emit = (inner: string) => `</w:r>${opaque}${inner}<w:r>`
   // classify by the leading keyword: a nested child field's PAGE inside a
   // DOCPROPERTY instruction must not make the parent a PAGE field
   // (genoffice#2458 — the span is matched by nesting depth, so the parent's
@@ -7267,7 +7285,9 @@ function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: bool
     .replace(/<w:instrText[^>]*>[\s\S]*?<\/w:instrText>/g, '')
     .replace(/<w:fldChar[^>]*?(?:\/>|>[\s\S]*?<\/w:fldChar>)/g, '')
   const result = renderFieldRegion(xml, field.separateEnd, field.end, field.children, page)
-  return instruction + result.replace(/<w:fldChar[^>]*?(?:\/>|>[\s\S]*?<\/w:fldChar>)/g, '')
+  return (
+    opaque + instruction + result.replace(/<w:fldChar[^>]*?(?:\/>|>[\s\S]*?<\/w:fldChar>)/g, '')
+  )
 }
 
 /** header/footer part XML -> display content (PAGE fields shown as PAGE_MARK) */
@@ -7290,8 +7310,9 @@ function hfContentFromXml(
   // Rewrite each field span (begin..end) for display. PAGE and NUMPAGES become
   // private-use markers (the renderer substitutes real numbers; a literal '#'
   // in the part text must never be mistaken for the field), dropping their
-  // stale cached results; other fields (DATE, STYLEREF, ...) keep their cached
-  // result runs (Word refreshes them on open). fldChar attribute matching is
+  // stale cached results; supported flat fields keep their instruction and
+  // cached runs for explicit refresh. Opaque fields keep their display result
+  // and original source bytes. fldChar attribute matching is
   // tolerant (Pages writes w:fldLock="0" etc.; LibreOffice writes the begin
   // marker as an empty element pair, not self-closing).
   // hasPageNumber is set by the same match that emits PAGE_MARK, so the two
@@ -7333,7 +7354,7 @@ function hfContentFromXml(
         hasPageNumber = true
         return `<w:r>${rPr}<w:t>${PAGE_MARK}</w:t></w:r>`
       }
-      return inner ?? whole
+      return hfFieldsEditable(whole) ? whole : `<uw-hf-opaque/>${inner ?? whole}`
     },
   )
   // legacy <w:pgNum/> run element (pre-field page number) renders as a PAGE field
@@ -7346,11 +7367,10 @@ function hfContentFromXml(
     hasPageNumber,
     watermark: kind === 'header' ? readWatermarkText(xml) : null,
     watermarkPicture: kind === 'header' ? readPictureWatermark(xml) : null,
-    // strip leftover field chars so the page marker parses as plain text
+    // Restored flat fields retain their instructions. Malformed/unclosed
+    // fields remain visible to the conservative story editability check.
     paras: hfParagraphs(
-      cleaned
-        .replace(/<w:fldChar[^>]*?(?:\/>|>\s*<\/w:fldChar>)/g, '')
-        .replaceAll('uw-kept-field-char', 'w:fldChar'),
+      cleaned.replaceAll('uw-kept-field-char', 'w:fldChar'),
       theme,
       styles,
       tableMedia,
@@ -7581,6 +7601,7 @@ function hfParagraphs(
   // header parts have their own rels; hyperlink targets are not resolved here
   const ctx = {
     rels: new Map(),
+    hfFields: true,
     noteNumbers: new Map(),
     themeColors: theme,
     themeFonts,
@@ -7602,8 +7623,35 @@ function hfParagraphs(
   }
   let tblIndex = 0
   // paragraphs may sit inside (nested) w:sdt content controls (OpenXML SDK footers)
+  const controlled = new Set<XNode>()
+  const contentLocked = new Set<XNode>()
+  const collectControlled = (node: XNode, inside = false, locked = false): void => {
+    const controlledHere = inside || nameOf(node) === 'w:sdt'
+    const lock =
+      nameOf(node) === 'w:sdt'
+        ? attrsOf(findChild(findChild(node, 'w:sdtPr') ?? {}, 'w:lock') ?? {})['w:val']
+        : undefined
+    const lockedHere = locked || lock === 'contentLocked' || lock === 'sdtContentLocked'
+    if (controlledHere) controlled.add(node)
+    if (lockedHere) contentLocked.add(node)
+    for (const child of childrenOf(node)) collectControlled(child, controlledHere, lockedHere)
+  }
+  collectControlled(root)
   for (const node of childrenThroughSdt(root, ['w:tbl', 'w:p'])) {
     const name = nameOf(node)
+    // The story editor does not model SDT wrappers. Keep their content out of
+    // its editable projection rather than losing locks or duplicating content
+    // alongside the verbatim wrapper on save (also covers inline/nested SDTs).
+    // Table-cell edits already patch within an unlocked enclosing SDT without
+    // removing its wrapper. Paragraph SDTs have no such round-trip model.
+    const preserveXml =
+      (name === 'w:tbl' ? contentLocked.has(node) : controlled.has(node)) ||
+      hasDeepChild(node, new Set(['w:sdt', 'uw-hf-opaque'])) ||
+      !hfFieldsEditable(serializeXNode(node))
+    const preserve = (para: HfParagraph): HfParagraph => {
+      if (preserveXml) para.preserveXml = true
+      return para
+    }
     if (name === 'w:tbl') {
       // layout tables (logo | title | date rows): one display paragraph per row
       const rows = hfTableRowParagraphs(
@@ -7613,8 +7661,8 @@ function hfParagraphs(
         tblIndex++,
       )
       const float = hfTableFloatOf(findChild(node, 'w:tblPr'))
-      if (float && (float.vertAnchor ?? 'text') === 'text') deferred.push(...rows)
-      else out.push(...rows)
+      if (float && (float.vertAnchor ?? 'text') === 'text') deferred.push(...rows.map(preserve))
+      else out.push(...rows.map(preserve))
       continue
     }
     if (name !== 'w:p') continue
@@ -7662,9 +7710,9 @@ function hfParagraphs(
         !hasDeepChildOutside(pNode, WP_INLINE, TXBX_CONTENT)
       ) {
         for (const p of boxed) p.box!.anchorPara = out.length
-        out.push({ ...hfStyledParaFormat(pNode, ctx), runs: [], lineOnly: true })
+        out.push(preserve({ ...hfStyledParaFormat(pNode, ctx), runs: [], lineOnly: true }))
       }
-      out.push(...boxed)
+      out.push(...boxed.map(preserve))
       flushDeferred()
       continue
     }
@@ -7718,6 +7766,7 @@ function hfParagraphs(
     const emptyFont = blank ? hfEmptyMarkFont(pPr, ctx) : undefined
     out.push({
       ...hfStyledParaFormat(pNode, ctx),
+      ...(preserveXml ? { preserveXml: true as const } : {}),
       ...(mergedStops ? { tabStops: mergedStops } : {}),
       ...(sawPtab ? { ptabAligns } : {}),
       ...(frameXAlign ? { frameXAlign } : {}),
@@ -7726,7 +7775,7 @@ function hfParagraphs(
       ...(styleId && styles?.has(styleId) ? { styleId } : {}),
       runs,
     })
-    out.push(...anchoredBoxes)
+    out.push(...anchoredBoxes.map(preserve))
     flushDeferred()
   }
   flushDeferred()

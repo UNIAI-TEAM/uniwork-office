@@ -1104,4 +1104,8 @@ export const ko = {
   ribbonCombineDocuments: '문서 병합…',
   ribbonThemeBrowse: '테마 찾아보기…',
   ribbonThemeSave: '현재 테마 저장…',
+
+  ribbonCrossRefAbove: '위',
+  ribbonCrossRefBelow: '아래',
+  ribbonCrossRefOnPage: '{n}페이지',
 } satisfies Record<keyof typeof zh, string>

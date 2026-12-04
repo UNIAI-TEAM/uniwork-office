@@ -299,21 +299,35 @@ export function unlinkFields(editor: Editor, only?: FieldRange): number {
 export function updateInlineFields(
   editor: Editor,
   valueOf: (instr: string, field?: FieldRange) => string,
+  options: { references?: boolean; clean?: boolean } = {},
 ): number {
   if (editor.isDestroyed || !editor.isEditable) return 0
   const closed = closeFieldCodes(editor, valueOf)
   const { state } = editor
   const tr = state.tr
   let count = 0
-  for (const field of collectFields(state.doc).reverse()) {
+  const fields = [
+    ...collectFields(state.doc),
+    ...(options.references ? collectFields(state.doc, state.schema.marks.refField) : []),
+  ].sort((a, b) => b.from - a.from)
+  for (const field of fields) {
     if (isFieldLocked(field.mark) || field.mark.attrs.beginXml || field.mark.attrs.fieldPart)
       continue
     const value = valueOf(field.instr, field)
-    if (!value || value === state.doc.textBetween(field.from, field.to, '')) continue
-    const marks = state.doc.nodeAt(field.from)?.marks ?? [field.mark]
-    const candidate = state.tr.replaceWith(field.from, field.to, state.schema.text(value, marks))
+    if (!value) continue
+    const unchanged = value === state.doc.textBetween(field.from, field.to, '')
+    if (unchanged && !(options.clean && field.mark.attrs.dirty)) continue
+    const nextMark = options.clean
+      ? field.mark.type.create({ ...field.mark.attrs, dirty: false })
+      : field.mark
+    const marks = (state.doc.nodeAt(field.from)?.marks ?? [field.mark]).map((m) =>
+      m.eq(field.mark) ? nextMark : m,
+    )
+    const candidate = unchanged
+      ? state.tr.addMark(field.from, field.to, nextMark)
+      : state.tr.replaceWith(field.from, field.to, state.schema.text(value, marks))
     if (editor.storage.permRegions?.enabled && !permRegionsAllow(candidate)) continue
-    tr.replaceWith(field.from, field.to, state.schema.text(value, marks))
+    for (const step of candidate.steps) tr.step(step)
     count++
   }
   if (count) editor.view.dispatch(tr)

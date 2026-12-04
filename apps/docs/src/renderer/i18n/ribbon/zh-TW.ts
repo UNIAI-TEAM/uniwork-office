@@ -1067,4 +1067,8 @@ export const zhTW = {
   ribbonCombineDocuments: '合併文件…',
   ribbonThemeBrowse: '瀏覽佈景主題…',
   ribbonThemeSave: '儲存目前的佈景主題…',
+
+  ribbonCrossRefAbove: '如上',
+  ribbonCrossRefBelow: '如下',
+  ribbonCrossRefOnPage: '第 {n} 頁',
 } satisfies Record<keyof typeof zh, string>

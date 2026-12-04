@@ -855,6 +855,9 @@ export interface SectionInfo {
 
 /** one rich paragraph of a header / footer part */
 export interface HfParagraph extends ParaFormat {
+  /** Content controls and unsupported/nested fields are display-only in this
+   * story editor. Saving keeps their original wrappers, locks and bytes. */
+  preserveXml?: true
   /** w:pStyle (a style the document defines): written back on save, so Word keeps
    *  the paragraph in its Header / Footer style. Its properties are already
    *  resolved into this format; the reference only names the style. */

@@ -1103,4 +1103,8 @@ export const hu = {
   ribbonCombineDocuments: 'Dokumentumok egyesítése…',
   ribbonThemeBrowse: 'Témák tallózása…',
   ribbonThemeSave: 'Aktuális téma mentése…',
+
+  ribbonCrossRefAbove: 'fent',
+  ribbonCrossRefBelow: 'lent',
+  ribbonCrossRefOnPage: '{n}. oldal',
 } satisfies Record<keyof typeof zh, string>

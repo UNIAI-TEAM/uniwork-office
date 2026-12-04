@@ -13,6 +13,14 @@ import {
 } from './theme'
 import type { ThemeColors, ThemeFonts } from './types'
 import { loadDocxZip } from './zip-load'
+import { parseRels, resolveRelationshipTargetPath } from './parse-package'
+import { bindUnboundPrefixes, rootNamespaces } from './xml-namespaces'
+import {
+  installThemeResources,
+  readThemeResources,
+  themeRelsPath,
+  type ThemeResource,
+} from './theme-resources'
 
 /**
  * A theme as a file of its own. An Office theme file (.thmx) is a package whose
@@ -39,14 +47,13 @@ export interface ThemeFileTheme {
   format: ThemeFormat
 }
 
-const SOLID_FILL = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
-
-/** a picture fill names a picture of the package it came from: a plain fill stands in for it */
-const withoutPictureFills = (xml: string): string =>
-  xml.replace(/<a:blipFill\b[^>]*?(?:\/>|>[\s\S]*?<\/a:blipFill>)/g, SOLID_FILL)
+export interface ThemeFileData {
+  xml: string
+  resources: ThemeResource[]
+}
 
 /** the theme part as the values a pick carries; null when it is not a theme with colours and faces */
-export function themeOfXml(themeXml: string): ThemeFileTheme | null {
+export function themeOfXml(themeXml: string, resources?: ThemeResource[]): ThemeFileTheme | null {
   if (!/<a:theme[\s>]/.test(themeXml)) return null
   const xml = completeThemeElements(themeXml)
   const fonts = readThemeFonts(xml)
@@ -65,32 +72,30 @@ export function themeOfXml(themeXml: string): ThemeFileTheme | null {
       ...(fontsName ? { name: fontsName } : {}),
     },
     colors,
-    format: { name: format.name, xml: withoutPictureFills(format.xml) },
+    format: {
+      name: format.name,
+      xml: bindUnboundPrefixes(format.xml, rootNamespaces(themeXml)),
+      ...(resources ? { resources } : {}),
+    },
   }
 }
 
 /** the theme part a document of this theme would be saved with */
 export const themeXmlOf = (theme: ThemeEdit): string => editedThemeXml(undefined, theme)
 
-const targetsOf = (relsXml: string, type: string): string[] =>
-  [...relsXml.matchAll(/<Relationship\b[^>]*?\/?>/g)]
-    .filter((m) => m[0].includes(`Type="${type}"`) && !/TargetMode="External"/.test(m[0]))
-    .flatMap((m) => /Target="([^"]*)"/.exec(m[0])?.[1] ?? [])
-
-/** a relationship target as a part path, from the part that owns the relationship */
-function resolveTarget(owner: string, target: string): string {
-  if (target.startsWith('/')) return target.slice(1)
-  const out = owner.split('/').slice(0, -1)
-  for (const piece of target.split('/')) {
-    if (piece === '..') out.pop()
-    else if (piece !== '.' && piece !== '') out.push(piece)
+async function themePartOf(zip: JSZip): Promise<{ path: string; xml: string } | null> {
+  for (const main of (await parseRels(zip, ROOT_RELS)).values()) {
+    if (main.type !== OFFICE_DOCUMENT_REL || main.targetMode === 'External') continue
+    const mainPath = resolveRelationshipTargetPath('', main.target)
+    if (!mainPath) continue
+    for (const rel of (await parseRels(zip, themeRelsPath(mainPath))).values()) {
+      if (rel.type !== THEME_REL_TYPE || rel.targetMode === 'External') continue
+      const path = resolveRelationshipTargetPath(mainPath, rel.target)
+      const xml = path && (await zip.file(path)?.async('string'))
+      if (path && xml) return { path, xml }
+    }
   }
-  return out.join('/')
-}
-
-const relsOf = (part: string): string => {
-  const at = part.lastIndexOf('/')
-  return `${part.slice(0, at + 1)}_rels/${part.slice(at + 1)}.rels`
+  return null
 }
 
 /**
@@ -98,23 +103,39 @@ const relsOf = (part: string): string => {
  * part points at. null when the package has none.
  */
 export async function readThemeFileXml(bytes: Uint8Array): Promise<string | null> {
+  return (await themePartOf(await loadDocxZip(bytes)))?.xml ?? null
+}
+
+/** A transferable theme includes the bytes its format references. */
+export async function readThemeFile(bytes: Uint8Array): Promise<ThemeFileData | null> {
   const zip = await loadDocxZip(bytes)
-  const text = (part: string) => zip.file(part)?.async('string')
-  const rootRels = await text(ROOT_RELS)
-  for (const main of rootRels ? targetsOf(rootRels, OFFICE_DOCUMENT_REL) : []) {
-    const mainPart = resolveTarget('', main)
-    const rels = await text(relsOf(mainPart))
-    for (const target of rels ? targetsOf(rels, THEME_REL_TYPE) : []) {
-      const xml = await text(resolveTarget(mainPart, target))
-      if (xml !== undefined) return xml
-    }
-  }
-  return null
+  const part = await themePartOf(zip)
+  return part
+    ? { xml: part.xml, resources: await readThemeResources(zip, part.path, part.xml) }
+    : null
 }
 
 /** the document's theme part as a save of `edit` leaves it; one is made for a document without */
 export async function readDocxThemeXml(bytes: Uint8Array, edit: ThemeEdit = {}): Promise<string> {
   return editedThemeXml((await readThemeFileXml(bytes)) ?? undefined, edit)
+}
+
+/** Export the pending look, carrying original and newly imported embedded pictures. */
+export async function readDocxThemeFile(
+  bytes: Uint8Array,
+  edit: ThemeEdit = {},
+): Promise<ThemeFileData> {
+  const zip = await loadDocxZip(bytes)
+  const part = await themePartOf(zip)
+  const path = part?.path ?? 'word/theme/theme1.xml'
+  let format = edit.format
+  if (format?.resources)
+    format = {
+      ...format,
+      xml: await installThemeResources(zip, path, format.xml, format.resources),
+    }
+  const xml = editedThemeXml(part?.xml, { ...edit, format })
+  return { xml, resources: await readThemeResources(zip, path, xml) }
 }
 
 const relationships = (items: Array<[id: string, type: string, target: string]>): string =>
@@ -125,7 +146,11 @@ const relationships = (items: Array<[id: string, type: string, target: string]>)
   '</Relationships>'
 
 /** an Office theme file holding `themeXml`, under `name` when one is given */
-export function buildThmx(themeXml: string, name?: string): Promise<Uint8Array> {
+export async function buildThmx(
+  themeXml: string,
+  name?: string,
+  resources: ThemeResource[] = [],
+): Promise<Uint8Array> {
   const complete = completeThemeElements(themeXml)
   const format = readThemeFormat(complete)
   const theme = name && format ? applyThemeFormat(complete, { name, xml: format.xml }) : complete
@@ -145,6 +170,6 @@ export function buildThmx(themeXml: string, name?: string): Promise<Uint8Array> 
     `${XML_HEAD}<a:themeManager xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>`,
   )
   zip.file(MANAGER_RELS, relationships([['rId1', THEME_REL_TYPE, 'theme1.xml']]))
-  zip.file(THMX_THEME_PART, theme)
+  zip.file(THMX_THEME_PART, await installThemeResources(zip, THMX_THEME_PART, theme, resources))
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 }

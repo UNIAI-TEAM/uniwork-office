@@ -1102,4 +1102,8 @@ export const de = {
   ribbonCombineDocuments: 'Dokumente kombinieren…',
   ribbonThemeBrowse: 'Nach Designs suchen…',
   ribbonThemeSave: 'Aktuelles Design speichern…',
+
+  ribbonCrossRefAbove: 'oben',
+  ribbonCrossRefBelow: 'unten',
+  ribbonCrossRefOnPage: 'auf Seite {n}',
 } satisfies Record<keyof typeof zh, string>

@@ -1079,4 +1079,8 @@ export const th = {
   ribbonCombineDocuments: 'รวมเอกสาร…',
   ribbonThemeBrowse: 'เรียกดูธีม…',
   ribbonThemeSave: 'บันทึกธีมปัจจุบัน…',
+
+  ribbonCrossRefAbove: 'ข้างบน',
+  ribbonCrossRefBelow: 'ข้างล่าง',
+  ribbonCrossRefOnPage: 'ในหน้า {n}',
 } satisfies Record<keyof typeof zh, string>

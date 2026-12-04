@@ -1,3 +1,9 @@
+import {
+  fieldContextOf,
+  fieldPagesOf,
+  displayHfReferences,
+  hasHfReferences,
+} from './editor/field-context'
 import { updateStoryNumbering } from './editor/story-fields'
 import { noteAreaPx, noteColumnLayout, noteColumnWidth, noteLines } from './note-columns'
 import { NotePageSettle } from './note-page-settle'
@@ -73,7 +79,6 @@ import { inlineFieldValue } from './editor/field-value'
 import { linkTarget } from './editor/link-actions'
 import { saveFontDefault, saveDesignDefault, savePageDefault } from './design-default'
 import { FieldDialog } from './components/FieldDialog'
-import { executeOps } from './ai/ops'
 import { formatFieldText, formatSwitchOf, numericPictureOf } from './editor/field-switches'
 import { markdownPasteHtml } from './editor/markdown-paste'
 import { pasteTextSlice, singleCellPasteText } from './editor/paste-text'
@@ -143,7 +148,7 @@ import {
   type ThemeFonts,
   type ThemeFormat,
   type ThemeFileTheme,
-  readDocxThemeXml,
+  readDocxThemeFile,
   type PictureWatermarkSpec,
   type Watermark,
   type WatermarkSpec,
@@ -1905,6 +1910,52 @@ export function App() {
   const hfLinkedAt = (si: number, kind: 'header' | 'footer', variant: HfView) =>
     hfLinked(hfState, si, kind, variant)
   const lastSectionIdx = Math.max(0, hfSections.length - 1)
+  const referenceContextRef = useRef<{
+    body: unknown
+    layout: PageLayout | null
+    blocks: readonly Block[]
+    lang: string
+    value: ReturnType<typeof fieldContextOf>
+  } | null>(null)
+  const referenceContext = useCallback(() => {
+    if (!editor || !doc) return null
+    const layout = pageLayoutRef.current
+    const cached = referenceContextRef.current
+    const lang = getLang()
+    if (
+      cached?.body === editor.state.doc &&
+      cached.layout === layout &&
+      cached.blocks === doc.parsed.blocks &&
+      cached.lang === lang
+    )
+      return cached.value
+    const value = fieldContextOf(
+      editor,
+      doc.parsed.blocks,
+      fieldPagesOf(editor, layout, zoomLiveRef.current / 100),
+      {
+        above: t('ribbonCrossRefAbove'),
+        below: t('ribbonCrossRefBelow'),
+        onPage: (n) => t('ribbonCrossRefOnPage', { n }),
+      },
+    )
+    referenceContextRef.current = {
+      body: editor.state.doc,
+      layout,
+      blocks: doc.parsed.blocks,
+      lang,
+      value,
+    }
+    return value
+  }, [editor, doc])
+  const displayHfFields = useCallback(
+    (value: HeaderFooter | null, page: number, story: 'header' | 'footer') => {
+      if (!hasHfReferences(value)) return value
+      const context = referenceContext()
+      return context ? displayHfReferences(value, context, { page, story }) : value
+    },
+    [referenceContext],
+  )
   const shownHeader = hfValueAt(0, 'header', headerAreaView)
   const shownFooter = hfValueAt(lastSectionIdx, 'footer', footerAreaView)
   /** images of the strip an edge area shows (logos etc., display-only; floating shapes render separately) */
@@ -3552,55 +3603,68 @@ export function App() {
   const updateFields = useCallback(() => {
     if (!editor?.isEditable) return
     const target = getActiveSubEditor() ?? editor
-    // Header/footer STYLEREF searches the body's page, not the isolated sub-editor.
-    // Without that context its authored cache stays; local SEQ fields can still refresh.
+    const bodyContext = target === editor ? referenceContext() : null
     const numberingCount = updateStoryNumbering(
       target,
       target === editor ? doc?.parsed.blocks : [],
-      { seqOnly: target !== editor },
+      {
+        seqOnly: target !== editor,
+        ...(bodyContext
+          ? { referenceValue: (instr: string, pos: number) => bodyContext.value(instr, { pos }) }
+          : {}),
+      },
     )
-    const beforeReferences = target.state.doc
-    const references =
-      target === editor
-        ? executeOps(target, [{ op: 'updateFields', scope: 'REF' }], { source: 'ui' })
-        : null
-    const referenceCount =
-      references?.ok && target.state.doc !== beforeReferences
-        ? references.results.reduce((n, result) => n + result.changed, 0)
-        : 0
-    const layout = target === editor ? layoutNow() : null
+    const layout = layoutNow()
+    const context = referenceContext()
+    const editing = target === hfEditorRef.current?.editor ? hfEditingRef.current : null
     const wrap = editor.view.dom.closest<HTMLElement>('.page-wrap')
     const z = zoomLiveRef.current / 100
     const frames = wrap && layout ? pageFramesFromGaps(wrap, z, undefined, layout.cuts) : []
-    const changed = updateInlineFields(target, (instr, field) => {
-      if (!/^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(instr)) return fieldValue(instr)
-      // Only the current pagination can refresh a page field; keep its authored cache otherwise.
-      if (!layout?.slices.length || !wrap || !field || !frames.length) return ''
-      const y = (editor.view.coordsAtPos(field.from).top - wrap.getBoundingClientRect().top) / z
-      let i = 0
-      for (let n = 1; n < frames.length; n++) if (frames[n].top <= y + 0.5) i = n
-      const cut = layout.cuts[i]
-      if (!cut) return ''
-      const kind = instr.trim().split(/\s+/)[0].toUpperCase()
-      if (kind === 'PAGE' && !formatSwitchOf(instr) && numericPictureOf(instr) === null)
-        return cut.display
-      return inlineFieldValue(
-        kind === 'SECTIONPAGES' ? instr.replace(/SECTIONPAGES/i, 'NUMPAGES') : instr,
-        {
-          page: cut.pageNo,
-          total:
-            kind === 'SECTIONPAGES' ? sectionPageCounts(layout.slices)[i] : layout.slices.length,
-          fileName: doc?.fileName ?? '',
-          lang: getLang(),
-        },
-      )
-    })
-    if (changed === 0 && referenceCount === 0 && numberingCount === 0) {
+    const changed = updateInlineFields(
+      target,
+      (instr, field) => {
+        if (/^\s*(STYLEREF|REF|PAGEREF|NOTEREF)\b/i.test(instr)) {
+          const place = editing
+            ? { page: editing.pageIdx, story: editing.kind }
+            : target === editor && field
+              ? { pos: field.from }
+              : {}
+          const resolved = context?.value(instr, place)
+          return resolved == null ? '' : resolved || ' '
+        }
+        if (!/^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b/i.test(instr)) return fieldValue(instr)
+        // Only the current pagination can refresh a page field; keep its authored cache otherwise.
+        if (!layout?.slices.length || !wrap || !field || !frames.length) return ''
+        let i = editing?.pageIdx ?? 0
+        if (!editing) {
+          if (target !== editor) return ''
+          const y = (editor.view.coordsAtPos(field.from).top - wrap.getBoundingClientRect().top) / z
+          for (let n = 1; n < frames.length; n++) if (frames[n].top <= y + 0.5) i = n
+        }
+        const cut = layout.cuts[i]
+        if (!cut) return ''
+        const kind = instr.trim().split(/\s+/)[0].toUpperCase()
+        if (kind === 'PAGE' && !formatSwitchOf(instr) && numericPictureOf(instr) === null)
+          return cut.display
+        return inlineFieldValue(
+          kind === 'SECTIONPAGES' ? instr.replace(/SECTIONPAGES/i, 'NUMPAGES') : instr,
+          {
+            page: cut.pageNo,
+            total:
+              kind === 'SECTIONPAGES' ? sectionPageCounts(layout.slices)[i] : layout.slices.length,
+            fileName: doc?.fileName ?? '',
+            lang: getLang(),
+          },
+        )
+      },
+      { references: true, clean: true },
+    )
+    if (changed === 0 && numberingCount === 0) {
       setStatus(t('appNoFieldsToUpdate'))
       return
     }
-    setStatus(t('appFieldsUpdated', { n: changed + referenceCount + numberingCount }))
-  }, [editor, fieldValue, layoutNow, doc])
+    setStatus(t('appFieldsUpdated', { n: changed + numberingCount }))
+  }, [editor, fieldValue, layoutNow, doc, referenceContext])
 
   // editorRef: lets the handlePaste closure (the useEditor config exists before the instance) reach the instance
   useEffect(() => {
@@ -5076,6 +5140,18 @@ export function App() {
         return false
       }
       if (!editor || isPhasedContentPending() || lastBlocks.length === 0) return reject('state')
+      // A changed heading/bookmark can alter a page-specific strip (and its
+      // height), even when the edited body line keeps its geometry.
+      if (
+        hfSections.some((_, si) =>
+          (['default', 'first', 'even'] as const).some(
+            (variant) =>
+              hasHfReferences(hfValueAt(si, 'header', variant)) ||
+              hasHfReferences(hfValueAt(si, 'footer', variant)),
+          ),
+        )
+      )
+        return reject('reference-fields')
       // column/vAlign placement only translates blocks (heights compare as
       // measured); vertical-text blocks are shown as writing-mode boxes
       if (viewMode === 'print' && hasVertical) return reject('layout')
@@ -5144,6 +5220,9 @@ export function App() {
           }
         }
         if (fast) {
+          // This pass proved that the current document keeps the same slicing.
+          if (pageLayoutRef.current)
+            pageLayoutRef.current = { ...pageLayoutRef.current, bodyDoc: editor.state.doc }
           fastPasses++
           const dbg = (window as unknown as Record<string, Record<string, unknown>>).__pageDebug
           if (dbg) dbg.fastPasses = fastPasses
@@ -5342,6 +5421,7 @@ export function App() {
       passGen++
       const floatWatchRec = floatWatch.record(pm)
       pageLayoutRef.current = {
+        bodyDoc: editor?.state.doc,
         passGen,
         blocks,
         slices,
@@ -5468,7 +5548,7 @@ export function App() {
             const variant: HfView = cuts[pageIdx].hf.variant
             const resolved = resolveLive(si, kind, variant)
             return {
-              value: resolved.value,
+              value: displayHfFields(resolved.value, pageIdx, kind),
               ...split(resolved.images),
               section: si,
               variant,
@@ -6754,6 +6834,8 @@ export function App() {
     hfState,
     hfSections,
     hfResolveAt,
+    displayHfFields,
+    hfValueAt,
     legacyBands,
     comments,
     commentsUi.cards,
@@ -8664,14 +8746,19 @@ export function App() {
       const current = fileCtxRef.current.doc
       if (!current || !styleChangesAllowed.current || !cap('saveAs') || !window.desktop.saveTheme)
         return
-      void readDocxThemeXml(current.parsed.internal.originalBytes, {
+      void readDocxThemeFile(current.parsed.internal.originalBytes, {
         fonts: themeFonts,
         colors: themeColors,
         format: themeFormat,
       })
-        .then(async (xml) => {
+        .then(async ({ xml, resources }) => {
           if (fileCtxRef.current.doc !== current || !styleChangesAllowed.current) return
-          const result = await window.desktop.saveTheme!(current.fileName, xml, current.filePath)
+          const result = await window.desktop.saveTheme!(
+            current.fileName,
+            xml,
+            current.filePath,
+            resources,
+          )
           if (result.ok)
             setStatus(
               t('appThemeSaved', {
@@ -9753,6 +9840,7 @@ export function App() {
                           <HeaderFooterArea
                             kind="header"
                             value={shownHeader ?? { text: '' }}
+                            displayValue={displayHfFields(shownHeader, 0, 'header')}
                             blank={hfBlankPara('header', doc?.parsed.styles)}
                             images={hfImagesOf('header')}
                             readOnly={isProtected || readMode}
@@ -9849,6 +9937,7 @@ export function App() {
                           <HeaderFooterArea
                             kind="footer"
                             value={shownFooter ?? { text: '' }}
+                            displayValue={displayHfFields(shownFooter, lastPageIdx, 'footer')}
                             blank={hfBlankPara('footer', doc?.parsed.styles)}
                             images={hfImagesOf('footer')}
                             readOnly={isProtected || readMode}
@@ -10630,6 +10719,7 @@ export function App() {
           watermarkDirty={watermarkDirty}
           pendingWatermark={pendingWatermarkImage}
           blockMetaOf={blockMetaOf}
+          displayHfFields={displayHfFields}
           noteColumnsOf={hasNoteColumns ? noteColumnsOf : undefined}
           footnotesBeneathText={doc.parsed.footnoteProps?.pos === 'beneathText'}
           endnoteItems={endnoteItems}

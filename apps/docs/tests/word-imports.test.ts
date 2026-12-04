@@ -8,11 +8,14 @@ import {
   buildThmx,
   readDocxThemeXml,
   readThemeFileXml,
+  readThemeFile,
+  themeXmlOf,
   themeOfXml,
   parseDocx,
   saveDocx,
 } from '@genoffice/docx-engine'
 import { createWordImports, type WordImportHost } from '../src/main/word-imports'
+import { TINY_PNG_BASE64 } from '../../../packages/docx-engine/tests/helpers/build-docx'
 
 async function setup() {
   const dir = await mkdtemp(join(tmpdir(), 'word-imports-'))
@@ -36,6 +39,45 @@ async function setup() {
 }
 
 describe('ordinary combine and custom-theme file boundaries', () => {
+  it('lists names without transferring theme media and loads only a selected library theme, including entries after 200', async () => {
+    const { files, target, host } = await setup()
+    const directory = join(target, '..')
+    const picture = {
+      id: 'rId1',
+      extension: 'png',
+      contentType: 'image/png',
+      base64: TINY_PNG_BASE64,
+    }
+    const xml = themeXmlOf({}).replace(
+      '<a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill>',
+      '<a:fillStyleLst><a:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>',
+    )
+    // These entries must not be read/inflated by a gallery open, or hide a later valid file.
+    for (let i = 0; i < 201; i++)
+      await writeFile(join(directory, `A-${String(i).padStart(3, '0')}.thmx`), 'Unavailable')
+    for (const name of ['Ocean', 'Woodland'])
+      await writeFile(join(directory, `${name}.thmx`), await buildThmx(xml, name, [picture]))
+    const listed = await files.list(1)
+    expect(listed).toHaveLength(203)
+    expect(listed.at(-1)).toEqual({ name: 'Woodland.thmx' })
+    expect(listed.every((entry) => Object.keys(entry).join() === 'name')).toBe(true)
+    for (const name of ['Ocean', 'Woodland']) {
+      const selected = await files.load(1, `${name}.thmx`)
+      expect(selected?.resources).toEqual([picture])
+      expect(themeOfXml(selected!.xml, selected!.resources)?.name).toBe(name)
+      expect(
+        (await readThemeFile(new Uint8Array(await readFile(join(directory, `${name}.thmx`)))))
+          ?.resources,
+      ).toEqual([picture])
+    }
+    expect(await files.load(1, '../Report.docx')).toBeNull()
+    expect(await files.load(1, 'Missing.thmx')).toBeNull()
+    expect(host.chooseOpen).not.toHaveBeenCalled()
+    expect(host.write).not.toHaveBeenCalled()
+    vi.mocked(host.blocked).mockReturnValue(true)
+    expect(await files.load(1, 'Ocean.thmx')).toBeNull()
+    expect(await files.list(1)).toEqual([])
+  })
   it('reads an ordinary revision without changing source bytes', async () => {
     const { files, source, original, host } = await setup()
     const picked = await files.pick(1, 'combine')

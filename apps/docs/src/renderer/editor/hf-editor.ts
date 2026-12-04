@@ -320,7 +320,7 @@ export const hfSubExtensions = [
 /** paragraphs and table rows the editor takes over; floating-box content and
  *  rows flattened out of nested tables stay display-only */
 export function hfEditablePara(para: HfParagraph): boolean {
-  if (para.box || para.boxAnchored) return false
+  if (para.box || para.boxAnchored || para.preserveXml) return false
   return !para.cells?.some((cell) => cell.locked)
 }
 

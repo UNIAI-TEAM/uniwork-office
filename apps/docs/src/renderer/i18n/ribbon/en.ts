@@ -1087,4 +1087,8 @@ export const en = {
   ribbonCombineDocuments: 'Combine Documents…',
   ribbonThemeBrowse: 'Browse for Themes…',
   ribbonThemeSave: 'Save Current Theme…',
+
+  ribbonCrossRefAbove: 'above',
+  ribbonCrossRefBelow: 'below',
+  ribbonCrossRefOnPage: 'on page {n}',
 } satisfies Record<keyof typeof zh, string>

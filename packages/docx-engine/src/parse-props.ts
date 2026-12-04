@@ -381,7 +381,10 @@ export function ptabDisplayStops(pNode: XNode): import('./types').TabStop[] {
 /** paragraphs whose only fields are XE / REF stay editable (extractRuns round-trips them) */
 /** Simple instructions foldable into an editable inline-field run (the cached result is the display text) */
 export const SIMPLE_INLINE_FIELD_RE =
-  /^\s*(DATE|TIME|CREATEDATE|SAVEDATE|NUMPAGES|FILENAME|AUTHOR|PAGEREF|PAGE)\b/
+  /^\s*(DATE|TIME|CREATEDATE|SAVEDATE|NUMPAGES|FILENAME|AUTHOR|PAGEREF|NOTEREF|PAGE)\b/
+
+/** Header/footer references retain their instruction for page-aware display and F9. */
+export const HF_REFERENCE_FIELD_RE = /^\s*(STYLEREF|REF|PAGEREF|NOTEREF)\b/i
 
 /**
  * Mail-merge fields. Word resolves the result from a data source when the user
@@ -484,6 +487,54 @@ function deletedFieldsWhole(xml: string): boolean {
     if (!fieldCharsBalanced(del)) return false
   }
   return true
+}
+
+/** The header editor can regenerate only flat fields whose runs retain their identity.
+ * Unknown, nested and partial fields keep the whole original paragraph. */
+export function hfFieldsEditable(xml: string): boolean {
+  if (!/<w:(?:fldChar|fldSimple|instrText)\b/.test(xml)) return true
+  if (!fieldCharsBalanced(xml) || fieldsNested(xml) || !deletedFieldsWhole(xml)) return false
+  const simple: string[] = []
+  let depth = 0
+  let complex = 0
+  let separate = false
+  let complexCount = 0
+  for (const m of xml.matchAll(/<(\/?)w:(fldSimple|fldChar)\b([^>]*)>/g)) {
+    if (m[2] === 'fldChar') {
+      if (m[1]) continue
+      const kind = /\bw:fldCharType\s*=\s*["']([^"']+)["']/.exec(m[3])?.[1]
+      if (kind === 'begin') {
+        if (depth || complex) return false
+        complex = 1
+        separate = false
+        complexCount++
+      } else if (kind === 'separate') {
+        if (!complex || separate) return false
+        separate = true
+      } else if (kind === 'end') {
+        if (!complex || !separate) return false
+        complex = 0
+      } else return false
+      continue
+    }
+    if (m[1]) {
+      depth--
+      continue
+    }
+    if (depth > 0 || complex) return false
+    if (!m[3].endsWith('/')) depth++
+    const instr = /\bw:instr\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(m[3])
+    if (!instr) return false
+    simple.push(decodeEntities(instr[1] ?? instr[2]))
+  }
+  const instructions = fieldInstructions(xml)
+  if (depth !== 0 || complex || instructions.length !== complexCount) return false
+  return [...instructions, ...simple].every(
+    (instr) =>
+      SIMPLE_INLINE_FIELD_RE.test(instr) ||
+      HF_REFERENCE_FIELD_RE.test(instr) ||
+      MERGEFIELD_INSTR_RE.test(instr),
+  )
 }
 
 export function onlyXeFields(xml: string): boolean {

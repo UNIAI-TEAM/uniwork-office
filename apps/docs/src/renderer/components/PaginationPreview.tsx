@@ -340,6 +340,7 @@ export function PaginationPreview({
   blockMetaOf,
   layout,
   layoutRev,
+  displayHfFields,
   noteColumnsOf,
   footnotesBeneathText,
   endnoteItems,
@@ -385,6 +386,11 @@ export function PaginationPreview({
   layoutRev?: number
   /** Per-page footnote collection (referencing page → entry list), for page-bottom rendering */
   /** w:footnotePr w:pos="beneathText": the note area follows the last body line instead of sitting at the page bottom */
+  displayHfFields?: (
+    value: HeaderFooter | null,
+    page: number,
+    kind: 'header' | 'footer',
+  ) => HeaderFooter | null
   noteColumnsOf?: (section: SectionSettings) => NoteColumns | null
   footnotesBeneathText?: boolean
   /** Endnote entries (placed together at the document end, take part in slicing, may continue across pages) */
@@ -1020,7 +1026,14 @@ export function PaginationPreview({
           update queue on long documents and crashes the renderer */}
       <div className="pv-scroll" aria-hidden="true">
         {slices.map((slice, i) => {
-          const parts = hfFor(i)
+          const rawParts = hfFor(i)
+          const parts = displayHfFields
+            ? {
+                ...rawParts,
+                header: displayHfFields(rawParts.header, i, 'header'),
+                footer: displayHfFields(rawParts.footer, i, 'footer'),
+              }
+            : rawParts
           const s = settingsOf(slice)
           // this page's side margins: a mirrored document swaps them on even pages
           const sideMargins = pageMargins(s, nums[i], mirrorMargins)

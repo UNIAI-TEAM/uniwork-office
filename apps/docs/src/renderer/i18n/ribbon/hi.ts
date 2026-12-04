@@ -1092,4 +1092,8 @@ export const hi = {
   ribbonCombineDocuments: 'दस्तावेज़ संयोजित करें…',
   ribbonThemeBrowse: 'थीम ब्राउज़ करें…',
   ribbonThemeSave: 'वर्तमान थीम सहेजें…',
+
+  ribbonCrossRefAbove: 'ऊपर',
+  ribbonCrossRefBelow: 'नीचे',
+  ribbonCrossRefOnPage: 'पृष्ठ {n} पर',
 } satisfies Record<keyof typeof zh, string>

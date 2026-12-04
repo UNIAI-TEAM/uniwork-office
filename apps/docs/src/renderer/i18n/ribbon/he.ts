@@ -1077,4 +1077,8 @@ export const he = {
   ribbonCombineDocuments: 'שלב מסמכים…',
   ribbonThemeBrowse: 'עיון בערכות נושא…',
   ribbonThemeSave: 'שמירת ערכת הנושא הנוכחית…',
+
+  ribbonCrossRefAbove: 'למעלה',
+  ribbonCrossRefBelow: 'למטה',
+  ribbonCrossRefOnPage: 'בעמוד {n}',
 } satisfies Record<keyof typeof zh, string>

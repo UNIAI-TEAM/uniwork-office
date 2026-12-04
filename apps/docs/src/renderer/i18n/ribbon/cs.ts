@@ -1087,4 +1087,8 @@ export const cs = {
   ribbonCombineDocuments: 'Sloučit dokumenty…',
   ribbonThemeBrowse: 'Vyhledat motivy…',
   ribbonThemeSave: 'Uložit aktuální motiv…',
+
+  ribbonCrossRefAbove: 'výše',
+  ribbonCrossRefBelow: 'níže',
+  ribbonCrossRefOnPage: 'na straně {n}',
 } satisfies Record<keyof typeof zh, string>

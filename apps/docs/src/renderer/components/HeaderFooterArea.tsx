@@ -132,6 +132,7 @@ function paraBox(
 export function HeaderFooterArea({
   kind,
   value,
+  displayValue,
   images,
   readOnly,
   onCommit,
@@ -146,6 +147,8 @@ export function HeaderFooterArea({
 }: {
   kind: 'header' | 'footer'
   value: HfValue
+  /** Page-specific field results for paint; edits always start from the authored value. */
+  displayValue?: HfValue | null
   /** logo and other images in the part, display-only (text edits do not affect their saved bytes) */
   images?: HfImage[]
   readOnly?: boolean
@@ -171,7 +174,7 @@ export function HeaderFooterArea({
   const [editing, setEditing] = useState(false)
   const editRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
-  const paras = hfParasOf(value, images)
+  const paras = hfParasOf(displayValue ?? value, images)
 
   useEffect(() => {
     if (editRequest != null && !readOnly) setEditing(true)

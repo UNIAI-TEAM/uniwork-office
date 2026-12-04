@@ -271,6 +271,8 @@ export function numberingEventsOfXml(
 }
 
 export interface StyleRefInstruction {
+  /** Header/footer only: search the current page from its last matching paragraph. */
+  lastOnPage?: boolean
   /** `STYLEREF 2`: the built-in heading of that level */
   level: number | null
   /** the style's name, when it is not a heading level */
@@ -307,7 +309,9 @@ export function parseStyleRefInstruction(instr: string): StyleRefInstruction | n
     unsupported: false,
   }
   let stripped = false
+  if (body.slice(name[0].length).replace(SEQ_SWITCH, '').trim()) out.unsupported = true
   for (const m of body.slice(name[0].length).matchAll(SEQ_SWITCH)) {
+    if (m[1] !== '*' && (m[2] !== undefined || m[3] !== undefined)) out.unsupported = true
     switch (m[1]) {
       case 'n':
         if (out.show === 'text') out.show = 'number'
@@ -330,6 +334,7 @@ export function parseStyleRefInstruction(instr: string): StyleRefInstruction | n
       // the page is searched from its bottom only by a field in a header or footer: in the
       // text of the document the search runs back from the field either way
       case 'l':
+        out.lastOnPage = true
         break
       case '*': {
         const arg = m[2] ?? m[3] ?? ''

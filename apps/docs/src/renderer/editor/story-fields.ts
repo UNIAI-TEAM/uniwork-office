@@ -25,7 +25,13 @@ export interface SeqRenumber {
   results: Array<string | null>
   left: string | null
 }
-type Field = { instr: string; result: string; locked: boolean; write?: (value: string) => void }
+type Field = {
+  instr: string
+  result: string
+  locked: boolean
+  pos?: number
+  write?: (value: string) => void
+}
 type Event = { paragraph: StyledParagraph } | { field: Field; before: number }
 
 /** Unknown story wrappers and tracked/locked content are observed, never rewritten. */
@@ -42,7 +48,12 @@ export function planStoryNumbering(
   tr: Transaction,
   editor: Editor,
   blocks: readonly Block[] = [],
-  options: { seqOnly?: boolean; keepDirty?: boolean; onComputed?: () => void } = {},
+  options: {
+    seqOnly?: boolean
+    keepDirty?: boolean
+    onComputed?: () => void
+    referenceValue?: (instr: string, pos: number) => string | null
+  } = {},
 ): number {
   if (editor.isDestroyed || !editor.isEditable) return 0
   const doc = tr.doc
@@ -104,6 +115,7 @@ export function planStoryNumbering(
       before: paragraphs.length,
       field: {
         instr: range.instr,
+        pos: range.from,
         result: doc.textBetween(range.from, range.to, ''),
         locked: isFieldLocked(range.mark),
         write: (value) => {
@@ -196,6 +208,7 @@ export function planStoryNumbering(
           before: paragraphs.length,
           field: {
             instr: field.instr,
+            pos,
             result: field.result,
             locked: field.locked,
             write: (value) => {
@@ -294,8 +307,13 @@ export function planStoryNumbering(
     } else if (!seq && !options.seqOnly) {
       const ref = parseStyleRefInstruction(field.instr)
       if (ref) {
-        text = styleRefResult(ref, paragraphs, before)
-        if (text !== null && ref.textCase) text = formatFieldText(formatSwitch(ref.textCase), text)
+        if (options.referenceValue && field.pos !== undefined)
+          text = options.referenceValue(field.instr, field.pos)
+        else {
+          text = styleRefResult(ref, paragraphs, before)
+          if (text !== null && ref.textCase)
+            text = formatFieldText(formatSwitch(ref.textCase), text)
+        }
       }
     }
     if (text !== null && !field.locked) {
@@ -320,7 +338,10 @@ export function planStoryNumbering(
 export function updateStoryNumbering(
   editor: Editor,
   blocks: readonly Block[] = [],
-  options: { seqOnly?: boolean } = {},
+  options: {
+    seqOnly?: boolean
+    referenceValue?: (instr: string, pos: number) => string | null
+  } = {},
 ): number {
   const before = editor.state.doc
   const tr = editor.state.tr

@@ -1087,4 +1087,8 @@ export const vi = {
   ribbonCombineDocuments: 'Kết hợp Tài liệu…',
   ribbonThemeBrowse: 'Duyệt tìm chủ đề…',
   ribbonThemeSave: 'Lưu chủ đề hiện tại…',
+
+  ribbonCrossRefAbove: 'ở trên',
+  ribbonCrossRefBelow: 'ở dưới',
+  ribbonCrossRefOnPage: 'ở trang {n}',
 } satisfies Record<keyof typeof zh, string>

@@ -1090,4 +1090,8 @@ export const zh = {
   ribbonCombineDocuments: '合并文档…',
   ribbonThemeBrowse: '浏览主题…',
   ribbonThemeSave: '保存当前主题…',
+
+  ribbonCrossRefAbove: '见上方',
+  ribbonCrossRefBelow: '见下方',
+  ribbonCrossRefOnPage: '第 {n} 页',
 }

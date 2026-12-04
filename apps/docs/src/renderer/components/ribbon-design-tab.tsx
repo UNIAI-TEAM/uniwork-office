@@ -249,22 +249,14 @@ export function DesignTab({
   onNotice,
 }: DesignTabProps) {
   const { t, lang } = useI18n()
-  const [customThemes, setCustomThemes] = useState<Array<{ name: string; theme: ThemeFileTheme }>>(
-    [],
-  )
+  const [customThemes, setCustomThemes] = useState<Array<{ name: string }>>([])
   useEffect(() => {
     if (dropdown !== 'theme' || !window.desktop.listThemes) return
     let live = true
     void window.desktop
       .listThemes()
       .then((entries) => {
-        if (live)
-          setCustomThemes(
-            entries.flatMap(({ name, xml }) => {
-              const theme = themeOfXml(xml)
-              return theme ? [{ name: name.replace(/\.thmx$/i, ''), theme }] : []
-            }),
-          )
+        if (live) setCustomThemes(entries)
       })
       .catch(() => {
         if (live) setCustomThemes([])
@@ -273,15 +265,17 @@ export function DesignTab({
       live = false
     }
   }, [dropdown])
-  const browseTheme = async () => {
+  const browseTheme = async (libraryName?: string) => {
     setDropdown(() => null)
     if (!onThemePick || !window.desktop.pickWordImport || !cap('open')) return
     const generation = currentDocGeneration()
     try {
-      const picked = await window.desktop.pickWordImport('theme')
+      const picked = libraryName
+        ? await window.desktop.loadTheme?.(libraryName)
+        : await window.desktop.pickWordImport('theme')
       if (!picked || generation !== currentDocGeneration()) return
       if (picked.error) throw new Error(picked.error)
-      const theme = picked.xml ? themeOfXml(picked.xml) : null
+      const theme = picked.xml ? themeOfXml(picked.xml, picked.resources) : null
       if (theme) onThemePick(theme)
       else onNotice?.(t('appThemeFileNoTheme', { name: picked.name }))
     } catch (error) {
@@ -343,15 +337,9 @@ export function DesignTab({
             </button>
             {dropdown === 'theme' && (
               <div data-rb-panel="" className="layout-menu">
-                {customThemes.map(({ name, theme }) => (
-                  <button
-                    key={name}
-                    onClick={() => {
-                      onThemePick?.(theme)
-                      setDropdown(() => null)
-                    }}
-                  >
-                    {name}
+                {customThemes.map(({ name }) => (
+                  <button key={name} onClick={() => void browseTheme(name)}>
+                    {name.replace(/\.thmx$/i, '')}
                   </button>
                 ))}
                 {onThemePick && window.desktop.pickWordImport && cap('open') && (

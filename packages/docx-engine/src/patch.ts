@@ -33,6 +33,9 @@ import {
   stripInkRuns,
 } from './ink'
 import { resolveRelationshipTargetPath } from './parse-package'
+import { installThemeResources } from './theme-resources'
+import { applyThemeFormat } from './theme'
+import { hfFieldsEditable } from './parse-props'
 import {
   applyRemoveParts,
   planRemoveParts,
@@ -1899,7 +1902,9 @@ export async function saveDocx(
     const themeFile = zip.file(THEME_PART_PATH)
     themePart = {
       xml: editedThemeXml(await themeFile?.async('string'), {
-        fonts: options.themeFonts, colors: options.themeColors, format: options.themeFormat,
+        fonts: options.themeFonts,
+        colors: options.themeColors,
+        format: options.themeFormat,
       }),
       isNew: !themeFile,
     }
@@ -2706,6 +2711,11 @@ export async function saveDocx(
   if (themePart?.isNew) {
     out.file(THEME_PART_PATH, themePart.xml)
   }
+  if (themePart && options.themeFormat?.resources) {
+    const format = options.themeFormat
+    const xml = await installThemeResources(out, THEME_PART_PATH, format.xml, format.resources!)
+    out.file(THEME_PART_PATH, applyThemeFormat(themePart.xml, { ...format, xml }))
+  }
   if (customPropertiesIsNew && customPropertiesXml !== null) {
     out.file(CUSTOM_PROPERTIES_PATH, customPropertiesXml)
   }
@@ -2931,6 +2941,8 @@ function headerFooterPartXml(
   pageCount = 1,
 ): string {
   const root = kind === 'header' ? 'w:hdr' : 'w:ftr'
+  if (!originalXml && hf.paras?.some((p) => p.preserveXml))
+    throw new Error('Original header/footer content controls are required to preserve this story')
   const textRun = (t: string) =>
     t ? `<w:r><w:t xml:space="preserve">${escapeXmlText(t)}</w:t></w:r>` : ''
   const pageField =
@@ -3012,6 +3024,7 @@ function headerFooterPartXml(
         .map((runs) => `<w:p>${hfRunsXml(runs)}</w:p>`)
         .join('')
     content = hf.paras
+      .filter((para) => !para.preserveXml)
       // still-empty drawing-only lines are display-only: the part's original
       // drawing paragraph bytes are kept below. Text typed into such a line, or
       // a rebuild without the original part, is written out like any paragraph.
@@ -3029,6 +3042,7 @@ function headerFooterPartXml(
     cellPatches = (tblIndex) => {
       const grid: Array<Array<CellParaPatch[] | null> | null> = []
       for (const para of paras) {
+        if (para.preserveXml) continue
         const tr = para.row?.source?.tbl === tblIndex ? para.row.source.tr : undefined
         if (tr === undefined || !para.cells?.some((c) => c.rewrite)) continue
         grid[tr] = para.cells.map((cell) =>
@@ -3084,7 +3098,9 @@ function headerFooterPartXml(
           (d) => d.includes('<wp:inline') && d.includes('<a:blip'),
         )
       const isProtectedPara = (xml: string) =>
-        /<w:drawing[\s>]|<w:pict[\s>]|<w:object[\s>]/.test(xml) && !isModelledPictures(xml)
+        /<w:sdt[\s>]/.test(xml) ||
+        !hfFieldsEditable(xml) ||
+        (/<w:drawing[\s>]|<w:pict[\s>]|<w:object[\s>]/.test(xml) && !isModelledPictures(xml))
       const isTextPara = (c: { name: string; xml: string }) =>
         c.name === 'w:p' && !isWatermarkChild(c) && !isProtectedPara(c.xml)
       if (children.some((c) => !isTextPara(c))) {

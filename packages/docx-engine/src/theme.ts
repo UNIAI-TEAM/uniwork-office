@@ -291,6 +291,8 @@ export function applyThemeColors(themeXml: string, colors: ThemeColors): string 
 export interface ThemeFormat {
   name: string
   xml: string
+  /** Embedded pictures when this format was imported from another package. */
+  resources?: import('./theme-resources').ThemeResource[]
 }
 
 export function readThemeFormat(themeXml: string): ThemeFormat | null {

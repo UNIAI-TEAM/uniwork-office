@@ -1097,4 +1097,8 @@ export const ms = {
   ribbonCombineDocuments: 'Gabungkan Dokumen…',
   ribbonThemeBrowse: 'Semak Lalu Tema…',
   ribbonThemeSave: 'Simpan Tema Semasa…',
+
+  ribbonCrossRefAbove: 'di atas',
+  ribbonCrossRefBelow: 'di bawah',
+  ribbonCrossRefOnPage: 'pada halaman {n}',
 } satisfies Record<keyof typeof zh, string>

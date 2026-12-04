@@ -289,6 +289,10 @@ export {
   SEGOE_UI_SYMBOL_RE,
   computeListMarkerInfos,
   computeListMarkers,
+  computeListNumberSites,
+  paragraphNumberText,
+  type ListNumberSite,
+  type ParagraphNumberContext,
   computeListValues,
   customEnumItems,
   formatNumber,
@@ -376,10 +380,15 @@ export {
   themeOfXml,
   themeXmlOf,
   readThemeFileXml,
+  readThemeFile,
   readDocxThemeXml,
+  readDocxThemeFile,
   buildThmx,
   type ThemeFileTheme,
+  type ThemeFileData,
 } from './theme-file'
+export { validateThemeResources, type ThemeResource } from './theme-resources'
+export { fieldBookmarksOfXml } from './field-bookmarks'
 
 export {
   SeqCounter,

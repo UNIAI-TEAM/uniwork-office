@@ -1106,4 +1106,8 @@ export const ja = {
   ribbonCombineDocuments: '文書の組み込み…',
   ribbonThemeBrowse: 'テーマの参照…',
   ribbonThemeSave: '現在のテーマを保存…',
+
+  ribbonCrossRefAbove: '上',
+  ribbonCrossRefBelow: '下',
+  ribbonCrossRefOnPage: '{n} ページ',
 } satisfies Record<keyof typeof zh, string>

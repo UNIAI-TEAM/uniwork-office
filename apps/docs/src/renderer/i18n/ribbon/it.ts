@@ -1104,4 +1104,8 @@ export const it = {
   ribbonCombineDocuments: 'Combina documenti…',
   ribbonThemeBrowse: 'Cerca temi…',
   ribbonThemeSave: 'Salva tema corrente…',
+
+  ribbonCrossRefAbove: 'sopra',
+  ribbonCrossRefBelow: 'sotto',
+  ribbonCrossRefOnPage: 'a pagina {n}',
 } satisfies Record<keyof typeof zh, string>

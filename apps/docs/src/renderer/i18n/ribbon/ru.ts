@@ -1095,4 +1095,8 @@ export const ru = {
   ribbonCombineDocuments: 'Объединить документы…',
   ribbonThemeBrowse: 'Поиск тем…',
   ribbonThemeSave: 'Сохранить текущую тему…',
+
+  ribbonCrossRefAbove: 'выше',
+  ribbonCrossRefBelow: 'ниже',
+  ribbonCrossRefOnPage: 'на стр. {n}',
 } satisfies Record<keyof typeof zh, string>

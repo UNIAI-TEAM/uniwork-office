@@ -1097,4 +1097,8 @@ export const pl = {
   ribbonCombineDocuments: 'Połącz dokumenty…',
   ribbonThemeBrowse: 'Przeglądaj w poszukiwaniu motywów…',
   ribbonThemeSave: 'Zapisz bieżący motyw…',
+
+  ribbonCrossRefAbove: 'powyżej',
+  ribbonCrossRefBelow: 'poniżej',
+  ribbonCrossRefOnPage: 'na stronie {n}',
 } satisfies Record<keyof typeof zh, string>

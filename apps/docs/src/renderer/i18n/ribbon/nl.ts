@@ -1100,4 +1100,8 @@ export const nl = {
   ribbonCombineDocuments: 'Documenten combineren…',
   ribbonThemeBrowse: "Bladeren naar thema's…",
   ribbonThemeSave: 'Huidig thema opslaan…',
+
+  ribbonCrossRefAbove: 'boven',
+  ribbonCrossRefBelow: 'onder',
+  ribbonCrossRefOnPage: 'op pagina {n}',
 } satisfies Record<keyof typeof zh, string>
