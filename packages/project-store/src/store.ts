@@ -10,7 +10,7 @@
  *
  * Design principles:
  * - No Electron dependency; the userData path is injected by the caller
- * - All write failures warn silently, never throw (append path)
+ * - Failed transcript writes propagate; buffered opening messages stay available for retry
  * - JSONL parsing is line-by-line tolerant: bad lines are skipped, no crash
  * - seq is maintained by the store layer: auto-incremented on each appendChatMessage
  */
@@ -560,7 +560,10 @@ export class ProjectStore {
 
   /** Gets the chatId from the mapping; falls back to the path hash without registering. */
   chatIdForPath(filePath: string, projectId?: string): string {
-    const index = this.readIndex()
+    return this.chatIdFromIndex(this.readIndex(), filePath, projectId)
+  }
+
+  private chatIdFromIndex(index: ProjectIndex, filePath: string, projectId?: string): string {
     const key = this.findMapKey(index.chatIdByPath, filePath)
     if (key !== undefined) return index.chatIdByPath![key]!
     return this.fallbackChatId(projectId, filePath)
@@ -755,15 +758,13 @@ export class ProjectStore {
     assertSafeId(chatId, 'chatId')
     const key = this.seqKey(projectId, chatId)
     const buf = this.pendingFirstWrite.get(key)
+    if (!buf?.length) return
+    ensureDir(this.chatsDir(projectId))
+    appendJsonLines(
+      this.chatPath(projectId, chatId),
+      buf.map((r) => JSON.stringify(r) + '\n').join(''),
+    )
     this.pendingFirstWrite.delete(key)
-    if (!buf || buf.length === 0) return
-    try {
-      ensureDir(this.chatsDir(projectId))
-      const lines = buf.map((r) => JSON.stringify(r) + '\n').join('')
-      appendJsonLines(this.chatPath(projectId, chatId), lines)
-    } catch (err) {
-      console.warn('[project-store] flushPending failed:', err)
-    }
   }
 
   /**
@@ -921,17 +922,10 @@ export class ProjectStore {
     const oldPath = this.chatPath(fromProjectId, fromId)
     const newPath = this.chatPath(toProjectId, toId)
     let mergedMaxSeq: number | undefined
-    try {
-      if (existsSync(oldPath)) {
-        ensureDir(dirname(newPath))
-        if (!existsSync(newPath)) {
-          renameSync(oldPath, newPath)
-        } else {
-          mergedMaxSeq = mergeChatFiles(oldPath, newPath)
-        }
-      }
-    } catch (err) {
-      console.warn('[project-store] rebindChat rename failed:', err)
+    if (existsSync(oldPath)) {
+      ensureDir(dirname(newPath))
+      if (!existsSync(newPath)) renameSync(oldPath, newPath)
+      else mergedMaxSeq = mergeChatFiles(oldPath, newPath)
     }
 
     // Migrate the seq counter (when merged, the renumbered max seq wins)
@@ -1174,7 +1168,7 @@ export class ProjectStore {
     // 1. Migrate the chats first: the transcript has to be readable from the
     // default project before the directory it lives in is moved to the trash.
     for (const filePath of ownedFiles) {
-      const chatId = this.chatIdForPath(filePath, id)
+      const chatId = this.chatIdFromIndex(index, filePath, id)
       this.renameOrMergeChat(id, chatId, 'default', chatId)
     }
 
@@ -1191,21 +1185,24 @@ export class ProjectStore {
     }
 
     // 3. Reassign this project's files in fileMap back to default
-    const movedFiles: string[] = []
-    for (const [filePath, pid] of Object.entries(index.fileMap)) {
-      if (pid === id) {
-        index.fileMap[filePath] = 'default'
-        movedFiles.push(filePath)
-      }
-    }
-    // Update the default project.json, listing each file under the spelling the
-    // deleted project showed it as rather than under its canonical map key
-    if (movedFiles.length > 0) {
+    for (const key of ownedFiles) index.fileMap[key] = 'default'
+    if (ownedFiles.length > 0) {
       const defaultProj = this.readProject('default')
       if (defaultProj) {
-        for (const key of movedFiles) {
-          const f = proj.files.find((listed) => canonicalPathKey(listed) === key) ?? key
-          if (!ProjectStore.ownsFile(defaultProj.files, f)) defaultProj.files.push(f)
+        // Preserve the first displayed spelling, including legacy path aliases.
+        const displayed = new Map<string, string>()
+        for (const path of proj.files) {
+          const key = canonicalPathKey(path)
+          if (!displayed.has(key)) displayed.set(key, path)
+        }
+        const listed = new Set(defaultProj.files.map(canonicalPathKey))
+        for (const key of ownedFiles) {
+          const path = displayed.get(key) ?? key
+          const canonical = displayed.has(key) ? key : canonicalPathKey(key)
+          if (!listed.has(canonical)) {
+            defaultProj.files.push(path)
+            listed.add(canonical)
+          }
         }
         defaultProj.updatedAt = nowIso()
         this.writeProject(defaultProj)
@@ -1219,10 +1216,7 @@ export class ProjectStore {
 
   /**
    * Moves a file from its current project into a target project:
-   * 1. Update fileMap
-   * 2. Update the files lists in both project.json files
-   * 3. Relocate the corresponding chat's jsonl file to the new project directory
-   *    (merged into any transcript already there under the same chat id)
+   * Relocates/merges the transcript before updating fileMap and both file lists.
    */
   moveFileToProject(filePath: string, targetProjectId: string): void {
     this.ensureDefaultProject()
@@ -1237,6 +1231,11 @@ export class ProjectStore {
     const targetProj = this.readProject(targetProjectId)
     if (!targetProj) throw new Error(`Target project does not exist: ${targetProjectId}`)
 
+    // Move the transcript first: on a write failure the original project and
+    // its buffered opening messages must still be reachable for retry.
+    const chatId = this.chatIdFromIndex(index, filePath, fromProjectId)
+    this.renameOrMergeChat(fromProjectId, chatId, targetProjectId, chatId)
+
     // 1. Update fileMap
     if (existingKey !== undefined && existingKey !== newKey) delete index.fileMap[existingKey]
     index.fileMap[newKey] = targetProjectId
@@ -1245,9 +1244,7 @@ export class ProjectStore {
     // 2. Update fromProject.files
     const fromProj = this.readProject(fromProjectId)
     if (fromProj) {
-      fromProj.files = fromProj.files.filter(
-        (f) => canonicalPathKey(f) !== canonicalPathKey(filePath),
-      )
+      fromProj.files = fromProj.files.filter((f) => canonicalPathKey(f) !== newKey)
       fromProj.updatedAt = nowIso()
       this.writeProject(fromProj)
     }
@@ -1256,13 +1253,6 @@ export class ProjectStore {
     if (!ProjectStore.ownsFile(targetProj.files, filePath)) targetProj.files.push(filePath)
     targetProj.updatedAt = nowIso()
     this.writeProject(targetProj)
-
-    // 4. Relocate the corresponding chat's JSONL. The same chat id can already exist in the
-    // target project, so go through renameOrMergeChat: it renumbers and appends instead of
-    // clobbering the target transcript, and migrates the seq counter (materializing buffered
-    // opening messages first).
-    const chatId = this.chatIdForPath(filePath, fromProjectId)
-    this.renameOrMergeChat(fromProjectId, chatId, targetProjectId, chatId)
   }
 
   /**
@@ -1277,9 +1267,7 @@ export class ProjectStore {
     const chatToFile = new Map<string, string>()
     for (const [filePath, pid] of Object.entries(index.fileMap)) {
       if (pid === projectId) {
-        const chatId = this.fallbackChatId(projectId, filePath)
-        const chatKey = this.findMapKey(index.chatIdByPath, filePath)
-        chatToFile.set(chatKey !== undefined ? index.chatIdByPath![chatKey]! : chatId, filePath)
+        chatToFile.set(this.chatIdFromIndex(index, filePath, projectId), filePath)
       }
     }
 

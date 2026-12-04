@@ -128,3 +128,36 @@ describe('fileRenamed onto an already-mapped path', () => {
     expect(readdirSync(join(tmpDir, 'projects', '.trash'))).toHaveLength(1)
   })
 })
+
+it('keeps the opening message available for retry if binding to the file cannot flush it', () => {
+  store.appendChatMessage('default', 'draft', { role: 'user', text: 'Please review the bid.' })
+  mkdirSync(chatFile('draft'), { recursive: true })
+  expect(() => store.rebindChat('default', 'draft', 'saved-bid')).toThrow()
+  expect(store.loadChat('default', 'draft').map((m) => m.text)).toEqual(['Please review the bid.'])
+  rmSync(chatFile('draft'), { recursive: true })
+  store.rebindChat('default', 'draft', 'saved-bid')
+  store.appendChatMessage('default', 'saved-bid', { role: 'assistant', text: 'Reviewed.' })
+  expect(
+    new ProjectStore(tmpDir).loadChat('default', 'saved-bid').map((m) => [m.seq, m.text]),
+  ).toEqual([
+    [0, 'Please review the bid.'],
+    [1, 'Reviewed.'],
+  ])
+})
+
+it('does not switch project ownership when the destination cannot accept the transcript', () => {
+  const filePath = join(tmpDir, 'Tender.md')
+  writeFileSync(filePath, '# Tender')
+  const project = store.createProject('Bids')
+  const { chatId } = store.resolveChatForFile(filePath)
+  store.appendChatMessage('default', chatId, { role: 'assistant', text: 'Original terms' })
+  const target = join(tmpDir, 'projects', project.id, 'chats', chatId + '.jsonl')
+  mkdirSync(target, { recursive: true })
+  expect(() => store.moveFileToProject(filePath, project.id)).toThrow()
+  expect(store.resolveProjectForFile(filePath)).toBe('default')
+  expect(store.loadChat('default', chatId)[0]?.text).toBe('Original terms')
+  rmSync(target, { recursive: true })
+  store.moveFileToProject(filePath, project.id)
+  expect(store.resolveProjectForFile(filePath)).toBe(project.id)
+  expect(store.loadChat(project.id, chatId).map((m) => m.text)).toEqual(['Original terms'])
+})
