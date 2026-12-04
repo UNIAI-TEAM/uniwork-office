@@ -7,6 +7,7 @@ import {
   uniworkReadOnlySave,
   uniworkSaveAsDefault,
   uniworkSaveDecision,
+  uniworkSamePath,
 } from './uniwork-policy'
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -974,7 +975,7 @@ function registerMarkdownIpc(): void {
         if (target === 'canceled') return done({ ok: true, canceled: true })
         if (!target) return done({ ok: false, error: 'markdown: no save target' })
         const currentPath = pathAtRequest
-        const isNewPath = currentPath !== target
+        const isNewPath = !uniworkSamePath(currentPath, target)
         const uniwork = uniworkSaveDecision({
           origin: request.origin === 'auto' ? 'auto' : 'user',
           mode,

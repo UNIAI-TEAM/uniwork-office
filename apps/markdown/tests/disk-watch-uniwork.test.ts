@@ -188,6 +188,22 @@ afterEach(async () => {
 })
 
 describe('markdown disk watcher vs UniWork bound copies', () => {
+  it.skipIf(process.platform !== 'win32')(
+    'keeps the external edit when Save As selects the same filename in uppercase',
+    async () => {
+      const { path, dir, contents } = await openDocument()
+      await externalEdit(path, 'written by another editor')
+      showSaveDialogWithMemory.mockResolvedValue({
+        canceled: false,
+        filePath: join(dir, 'NOTE.MD'),
+      })
+      expect(await save(contents, { mode: 'saveAs', text: 'my draft' })).toMatchObject({
+        ok: false,
+        conflict: true,
+      })
+      expect(await readFile(path, 'utf8')).toBe('written by another editor')
+    },
+  )
   it('local unbound file changed outside: emits fileChangedOnDisk, refuses Save with conflict:true until overwrite:true or acknowledged', async () => {
     const { path, contents } = await openDocument()
     expect(watchListeners.get(path)?.size).toBe(1)
