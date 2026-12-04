@@ -61,6 +61,36 @@ describe('cellCutYs — forced page-break cuts', () => {
   })
 })
 
+describe('overlapping cut exclusions across cells', () => {
+  it('retains paragraph centres and boundaries in a long cell, except through a sibling picture', () => {
+    const paragraphs = Array.from({ length: 256 }, (_, i) =>
+      Array.from({ length: 4 }, (_, j): [number, number] => {
+        const top = (4 * i + j) * 16
+        return [top, top + 16]
+      }),
+    )
+    const height = paragraphs.length * 64
+    // The picture excludes both the centre of paragraph 2 and its lower
+    // boundary. An authored break inside the picture still takes precedence.
+    const expected = Array.from({ length: height / 32 - 1 }, (_, i) => (i + 1) * 32).filter(
+      (y) => y !== 96 && y !== 128,
+    )
+    expected.splice(2, 0, 110)
+    expect(cellCutYs([paragraphs.flat(), [[84, 142]]], height, paragraphs, [110])).toEqual(expected)
+  })
+
+  it('allows a border exactly two pixels into a line but not just past it', () => {
+    const text: Array<[number, number]> = [
+      [0, 20],
+      [20, 40],
+    ]
+    expect(cellCutYs([text, [[18, 36]]], 40)).toEqual([20])
+    expect(cellCutYs([text, [[17.99, 36]]], 40)).toEqual([])
+    expect(cellCutYs([text, [[4, 22]]], 40)).toEqual([20])
+    expect(cellCutYs([text, [[4, 22.01]]], 40)).toEqual([])
+  })
+})
+
 /** the DOM half, as a pure function over rects so jsdom's lack of layout is moot */
 describe('forcedCutYs — reads the break positions', () => {
   const EL_TOP = 1000
