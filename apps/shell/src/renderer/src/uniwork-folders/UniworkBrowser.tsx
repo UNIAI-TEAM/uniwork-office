@@ -22,6 +22,7 @@ import {
   MY_FOLDER_LABEL_KEY,
   ROOT_KEY,
   contentsView,
+  entryTitleOf,
   folderEditActionsOffered,
   isFolderEntry,
   isMyFolder,
@@ -234,7 +235,7 @@ export function UniworkBrowser({
       label: t('ufNewSubfolder'),
       onSelect: () => actions.openCreate(doc.id, true, { parentRow: doc }),
     }
-    const shareContents = folderContentsItems(doc.id, doc.title)
+    const shareContents = folderContentsItems(doc.id, entryTitleOf(doc, myFolderLabel))
     if (!canEdit) {
       return canCreateInsideFolder({ ...doc, canEdit }, browser.index, myRole)
         ? [...shareContents, newItem]

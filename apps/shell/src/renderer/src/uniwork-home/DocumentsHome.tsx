@@ -1906,11 +1906,13 @@ export function DocumentsHome({
   const shareAvailable = shareBridgeAvailable()
   // UNI-2244: the folder whose documents the "Share documents inside…" dialog writes to
   const [folderContents, setFolderContents] = useState<FolderContentsTarget | null>(null)
-  const openFolderContents = (folder: { id: string; workspaceId?: string; title: string }) =>
+  const openFolderContents = (
+    folder: Pick<DocumentsHomeDoc, 'id' | 'title' | 'systemKind'> & { workspaceId?: string },
+  ) =>
     setFolderContents({
       id: folder.id,
       workspaceId: folder.workspaceId || workspaceId,
-      title: folder.title,
+      title: isMyFolder(folder) || folder.id === resolvedMyFolderId ? myFolderLabel : folder.title,
     })
   /** the menu entry every reader of a folder gets; none when this shell has no Share bridge */
   const folderContentsItem = (folder: {

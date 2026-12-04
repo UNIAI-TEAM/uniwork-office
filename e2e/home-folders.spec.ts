@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   launchShell,
   closeAndSaveVideo,
@@ -52,7 +52,7 @@ test.describe('home folders panel', () => {
       const tree = page.locator('.folder-panel .tree')
       await expect(page.locator('.folder-panel-title')).toHaveText('Folders')
       const rootRow = tree.locator('.tree-row').first()
-      await expect(rootRow).toContainText(root.split('/').pop()!)
+      await expect(rootRow.locator('.tree-name')).toHaveText(basename(root))
       // root is expanded by default: its first-level folders are listed
       await expect(tree.locator('.tree-name', { hasText: 'Clients' })).toBeVisible()
       await expect(tree.locator('.tree-name', { hasText: 'Personal' })).toBeVisible()
@@ -91,6 +91,7 @@ test.describe('home folders panel', () => {
       await expect(picker).toHaveCount(0)
       await expect(homeRowName(page, 'deal.md')).toHaveCount(0)
       expect(existsSync(join(root, 'Personal', 'deal.md'))).toBe(true)
+      expect(readFileSync(join(root, 'Personal', 'deal.md'), 'utf8')).toBe('# deal')
       expect(existsSync(join(root, 'Clients', 'Contracts', 'deal.md'))).toBe(false)
 
       // rename Drafts → Final from the sub-folder row menu
@@ -101,6 +102,7 @@ test.describe('home folders panel', () => {
       await renameInput.press('Enter')
       await expect(homeRow(page, 'Final').locator('.dh-folder-icon')).toBeVisible()
       expect(existsSync(join(root, 'Clients', 'Contracts', 'Final'))).toBe(true)
+      expect(existsSync(join(root, 'Clients', 'Contracts', 'Drafts'))).toBe(false)
 
       // delete Final (confirm dialog → trash)
       await homeRow(page, 'Final').locator('[data-folder-menu-for]').click()
@@ -132,8 +134,8 @@ test.describe('home folders panel', () => {
       const tree = page.locator('.folder-panel .tree')
       const rootRows = tree.locator(':scope > .tree-item > .tree-row')
       await expect(rootRows).toHaveCount(2)
-      await expect(rootRows.nth(0)).toContainText(root.split('/').pop()!)
-      await expect(rootRows.nth(1)).toContainText(extra.split('/').pop()!)
+      await expect(rootRows.nth(0).locator('.tree-name')).toHaveText(basename(root))
+      await expect(rootRows.nth(1).locator('.tree-name')).toHaveText(basename(extra))
 
       // every root row opens on a fresh profile, so the added root shows its real contents
       await expect(rootRows.nth(1)).toHaveAttribute('aria-expanded', 'true')
