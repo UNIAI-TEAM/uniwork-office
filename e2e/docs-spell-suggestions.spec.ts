@@ -4,11 +4,17 @@
  * the word through Blink (one Undo step takes it back, and the other
  * misspellings of the paragraph keep their squiggles).
  */
+import { randomBytes } from 'node:crypto'
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 const POLL = { timeout: 15_000, intervals: [250, 500, 1000] }
+
+// Native checkers can ignore alphanumeric identifiers. Keep the two per-run
+// dictionary entries unique, but make them words the checker actually reads.
+const nonceWord = (prefix: string) =>
+  prefix + Array.from(randomBytes(6), (n) => String.fromCharCode(97 + (n % 26))).join('')
 
 /**
  * Squiggles are native markers invisible to the DOM, and under CI's xvfb
@@ -20,14 +26,23 @@ const POLL = { timeout: 15_000, intervals: [250, 500, 1000] }
  * of the pointer): after Add to Dictionary the respell kick shields
  * keystrokes for a moment, so an Escape could be swallowed.
  */
-async function markedViaMenu(page: Page, at: { x: number; y: number }): Promise<boolean> {
+async function markedViaMenu(
+  page: Page,
+  at: { x: number; y: number },
+  keepSuggestion?: string,
+): Promise<boolean> {
   await page.mouse.click(at.x, at.y, { button: 'right' })
   const menu = page.locator('.ctx-menu')
   await menu.waitFor()
   await page.waitForTimeout(400)
+  const choices = await menu.locator('.ctx-item-strong .ctx-label').allTextContents()
+  // Click the suggestion from the same menu that reported it. Closing a
+  // successful probe moves the caret and can invalidate Blink's marker.
+  if (keepSuggestion && choices[0] === keepSuggestion) return true
   const marked =
-    (await menu.locator('.ctx-item-strong').count()) > 0 ||
-    (await menu.locator('.ctx-item', { hasText: 'Add to Dictionary' }).count()) > 0
+    !keepSuggestion &&
+    (choices.length > 0 ||
+      (await menu.locator('.ctx-item', { hasText: 'Add to Dictionary' }).count()) > 0)
   const pageBox = (await page.locator('.doc-page').boundingBox())!
   await page.mouse.click(pageBox.x + 10, pageBox.y + 10)
   await expect(menu).toHaveCount(0)
@@ -90,9 +105,9 @@ test('context menu offers spelling suggestions and applies one', async () => {
     // a word no dictionary has, unique per run: Add to Dictionary writes to the
     // OS custom dictionary on some platforms, so a fixed word would stop being
     // flagged after the first run on a developer machine
-    const dictWord = `qzv${Date.now() % 100000}x`
+    const dictWord = nonceWord('qzv')
     await docPage.click()
-    await editor.keyboard.type(`The quick brown fox jumsp over the ${dictWord} lazyy dog `, {
+    await editor.keyboard.type(`${dictWord}: The quick brown fox jumsp over the lazyy dog. `, {
       delay: 20,
     })
     await expect.poll(() => pageText(editor), POLL).toContain('lazyy dog')
@@ -127,6 +142,8 @@ test('context menu offers spelling suggestions and applies one', async () => {
 
     // two right-clicks in quick succession: each click is matched to its own
     // context-menu event, so the first one must not fall through to the native menu
+    await editor.keyboard.press('Escape')
+    await expect(editor.locator('.ctx-menu')).toHaveCount(0)
     const otherRect = await wordRect(editor, dictWord)
     const other = center(otherRect!)
     await editor.mouse.click(target.x, target.y, { button: 'right' })
@@ -136,20 +153,11 @@ test('context menu offers spelling suggestions and applies one', async () => {
     expect(await nativePopups()).toBe(0)
     await expect(editor.locator('.ctx-menu')).toHaveCount(1)
     await editor.keyboard.press('Escape')
-    // positive control for the popup counter: a surface without a React menu
-    // (the AI pane input) still gets the native one
-    const aiInput = editor.locator('textarea').first()
-    await aiInput.click({ button: 'right' })
-    await expect.poll(nativePopups, POLL).toBe(1)
-    await editor.keyboard.press('Escape')
-
     // Add to Dictionary must clear the existing squiggle without the user
     // typing. Done before the replace/undo below: an undo re-renders the
     // paragraph DOM and Blink only re-marks on typing, so the typed word is
     // still marked here
     const blank = { x: other.x, y: other.y + 200 }
-    await editor.mouse.click(blank.x, blank.y)
-    await editor.waitForTimeout(500)
     const addToDict = editor.locator('.ctx-menu .ctx-item', { hasText: 'Add to Dictionary' })
     // Chromium reports the misspelling only once its marker is in place: retry the right-click
     for (let attempt = 0; attempt < 6 && !(await addToDict.count()); attempt++) {
@@ -172,15 +180,12 @@ test('context menu offers spelling suggestions and applies one', async () => {
     // the other misspelling keeps its marker: the dictionary changed, not the
     // checker (which re-walks the paragraph after the dictionary change)
     await expect
-      .poll(() => markedViaMenu(editor, target), {
+      .poll(() => markedViaMenu(editor, target, suggestion!), {
         ...POLL,
         message: 'marker kept on jumsp',
       })
       .toBe(true)
 
-    // "jumsp" was typed too and never re-rendered, so its marker is still there
-    await editor.mouse.click(target.x, target.y, { button: 'right' })
-    await editor.locator('.ctx-menu .ctx-item-strong').first().waitFor()
     await editor.locator('.ctx-menu .ctx-item-strong').first().click()
     await expect.poll(() => pageText(editor), POLL).toContain(`fox ${suggestion} over`)
     await expect.poll(() => pageText(editor), POLL).not.toContain('jumsp')
@@ -202,10 +207,10 @@ test('context menu offers spelling suggestions and applies one', async () => {
     // the suggestion must wait for the respell kick that Add starts and land
     // on its own word (it once produced "quickik"). Fresh typing, since the
     // undo above re-rendered the first paragraph and dropped its markers
-    const dictWord2 = `qzw${Date.now() % 100000}y`
+    const dictWord2 = nonceWord('qzw')
     await editor.keyboard.press('End')
     await editor.keyboard.press('Enter')
-    await editor.keyboard.type(`${dictWord2} quik end `, { delay: 20 })
+    await editor.keyboard.type(`${dictWord2} quik end. `, { delay: 20 })
     await expect.poll(() => pageText(editor), POLL).toContain(`${dictWord2} quik end`)
     await editor.waitForTimeout(1500)
     const addRect = await wordRect(editor, dictWord2)
@@ -234,6 +239,14 @@ test('context menu offers spelling suggestions and applies one', async () => {
     await editor.waitForTimeout(2500)
     expect(await pageText(editor)).toContain(`${dictWord2} ${picked} end`)
     expect(await pageText(editor)).not.toContain('quik ')
+
+    // positive control for the popup counter: a surface without a React menu
+    // (the AI pane input) still gets the native one. Do this last: focusing the pane changes which
+    // editing host the native checker is tracking
+    const aiInput = editor.locator('textarea').first()
+    await aiInput.click({ button: 'right' })
+    await expect.poll(nativePopups, POLL).toBe(1)
+    await editor.keyboard.press('Escape')
   } finally {
     await closeAndSaveVideo(launched)
   }

@@ -70,12 +70,9 @@ export function replaceMisspelledWord(
 const BLINK_REPLACE_GRACE_MS = 1500
 
 /**
- * Blink's replaceMisspelling first: a scripted ProseMirror replacement rewrites
- * the run's DOM text node and Chromium drops the spelling markers of the node's
- * other misspelled words until the user types again. Blink edits inside the
- * node (siblings keep their squiggles) and ProseMirror records the DOM change
- * as one undo step; the ProseMirror path stays as the fallback when Blink
- * finds no marker under the caret.
+ * Let Blink edit the clicked word in place so sibling spelling markers survive
+ * and ProseMirror records a single undo step. Prefer the located word's range;
+ * the native marker can still be used when the DOM range edit is unavailable.
  */
 export function applySpellingSuggestion(
   editor: Editor,
@@ -140,5 +137,29 @@ function applyNow(
     () => finish(editor.isDestroyed || editor.state.doc !== before),
     BLINK_REPLACE_GRACE_MS,
   )
+  // A dictionary refresh can move Blink's private spelling marker while the
+  // menu is open. Replace the verified selection with a browser edit: this
+  // keeps the sibling markers and undo, without relying on the old marker.
+  const view = editor.view
+  const doc = view.dom.ownerDocument
+  if (range && typeof doc.execCommand === 'function') {
+    const sel = doc.getSelection()
+    const active = sel?.rangeCount ? sel.getRangeAt(0) : null
+    try {
+      if (
+        active &&
+        view.dom.contains(active.commonAncestorContainer) &&
+        view.posAtDOM(active.startContainer, active.startOffset) === range.from &&
+        view.posAtDOM(active.endContainer, active.endOffset) === range.to &&
+        active.toString() === word &&
+        doc.execCommand('insertText', false, replacement)
+      )
+        return
+    } catch {
+      // The view or the selection can disappear; recheck the model in the fallback.
+    }
+    finish(false)
+    return
+  }
   void blinkReplace(replacement).catch(() => finish(false))
 }
