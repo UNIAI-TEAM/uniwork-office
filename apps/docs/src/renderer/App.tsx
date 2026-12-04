@@ -227,13 +227,12 @@ import { isNarrowViewport, widthFitZoom } from './narrow-viewport'
 import { EDIT_QUEUE_MAX, selectionForAnchor, type DocsEditQueueItem } from './ai/edit-queue'
 import { addQueueAnchor, clearQueueAnchors, removeQueueAnchors } from './editor/ai-queue-anchors'
 import {
-  asianCharCount,
   countWords,
   documentTextForWordCount,
   listLabelText,
-  nonAsianWordCount,
   selectedWordCount,
   textStats,
+  wordTotals,
 } from './word-count'
 import { CommentsPanel } from './components/CommentsPanel'
 import { ServerCommentsHost, type ServerCommentsHandle } from './server-comments/ServerCommentsHost'
@@ -7052,14 +7051,14 @@ export function App() {
       if (node.isTextblock && documentTextForWordCount(node).trim() !== '') paragraphs++
       return true
     })
-    const labels = listLabelText(editor.state.doc, editor.storage.listNumbering?.defs)
+    const labels = wordTotals(listLabelText(editor.state.doc, editor.storage.listNumbering?.defs))
     const stats = textStats(text)
     setStats({
       ...stats,
       pages: pageInfo.total,
-      words: stats.words + countWords(labels),
-      asianChars: stats.asianChars + asianCharCount(labels),
-      nonAsianWords: stats.nonAsianWords + nonAsianWordCount(labels),
+      words: stats.words + labels.words,
+      asianChars: stats.asianChars + labels.asianChars,
+      nonAsianWords: stats.nonAsianWords + labels.nonAsianWords,
       paragraphs,
       lines,
     })
