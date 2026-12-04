@@ -956,6 +956,12 @@ html.genoffice-popover-open .ribbon-tabs {
   padding: 0 3px;
 }
 
+/* The Design tab adds Set as Default below its pickers in the full band. */
+.ribbon-compact .design-formatting-group {
+  flex-direction: row;
+  align-items: center;
+}
+
 /* The table ribbon groups its tools in .table-tool-group (min-width 66px), not
  * .ribbon-group — without this they keep the full-band inset and the band ends
  * up wider than the content it holds. */

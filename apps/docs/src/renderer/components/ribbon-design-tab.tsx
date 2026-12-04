@@ -320,7 +320,7 @@ export function DesignTab({
   }
   return (
     <>
-      <div className="ribbon-group">
+      <div className="ribbon-group design-formatting-group">
         <div className="ribbon-group-items">
           <div className="rb-split-wrap">
             <button
