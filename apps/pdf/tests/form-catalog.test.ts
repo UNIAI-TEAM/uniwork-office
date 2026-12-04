@@ -24,6 +24,29 @@ function fakeDoc(
 }
 
 describe('form catalog', () => {
+  it('preserves good fields and their tab order around a page that cannot read annotations', async () => {
+    const field = (name: string) => ({
+      id: name,
+      fieldName: name,
+      subtype: 'Widget',
+      fieldType: 'Tx',
+      rect: [0, 0, 10, 10],
+    })
+    const doc = fakeDoc([[field('first')], [], [field('last')]], { missing: {} })
+    const readPage = doc.getPage
+    doc.getPage = async (n) => {
+      if (n === 2) throw new Error('page unavailable')
+      return readPage(n)
+    }
+    const result = await buildFormCatalog(doc)
+    expect(result.widgets.map((w) => [w.fieldName, w.pageIndex])).toEqual([
+      ['first', 0],
+      ['last', 2],
+    ])
+    expect(result.byPage.get(1)).toEqual([])
+    expect(result.otherFieldNames.has('missing')).toBe(true)
+  })
+
   it('keeps names of widget-less fields and push buttons as taken', async () => {
     const catalog = await buildFormCatalog(
       fakeDoc(
@@ -246,8 +269,15 @@ describe('form catalog', () => {
   it('uses document metadata for compressed XFA and encryption flags', () => {
     const bytes = new TextEncoder().encode('compressed catalog data')
     expect(
-      documentFormFeatures({ IsXFAPresent: true, EncryptFilterName: 'Standard' }, bytes),
+      documentFormFeatures(
+        { IsXFAPresent: true, EncryptFilterName: 'Standard' },
+        hasXfaMarker(bytes),
+      ),
     ).toEqual({ hasXfa: true, encrypted: true })
-    expect(documentFormFeatures({}, bytes)).toEqual({ hasXfa: false, encrypted: false })
+    expect(documentFormFeatures({}, hasXfaMarker(bytes))).toEqual({
+      hasXfa: false,
+      encrypted: false,
+    })
+    expect(documentFormFeatures({}, true)).toEqual({ hasXfa: true, encrypted: false })
   })
 })

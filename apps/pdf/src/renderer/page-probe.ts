@@ -1,3 +1,5 @@
+import { readPageBatches } from './page-batches'
+
 export interface PageGeometry {
   width: number
   height: number
@@ -40,9 +42,9 @@ export async function probePageGeometry(doc: {
   const pages: PageGeometry[] = []
   const failures: PageProbeFailure[] = []
   let lastGood = FALLBACK
-  for (let i = 1; i <= doc.numPages; i++) {
+  const results = readPageBatches(doc.numPages, async (index) => {
     try {
-      const page = await doc.getPage(i)
+      const page = await doc.getPage(index + 1)
       // Unrotated size; display size is derived by geom from the total rotation
       const vp = page.getViewport({ scale: 1, rotation: 0 })
       const geo: PageGeometry = {
@@ -52,12 +54,17 @@ export async function probePageGeometry(doc: {
         origin: [page.view[0] ?? 0, page.view[1] ?? 0],
         userUnit: page.userUnit ?? 1,
       }
-      pages.push(geo)
-      lastGood = geo
+      return { geo }
     } catch (err) {
-      failures.push({ page: i, message: err instanceof Error ? err.message : String(err) })
-      pages.push(lastGood)
+      return {
+        failure: { page: index + 1, message: err instanceof Error ? err.message : String(err) },
+      }
     }
+  })
+  for await (const result of results) {
+    if (result.geo) lastGood = result.geo
+    else failures.push(result.failure)
+    pages.push(lastGood)
   }
   return { pages, failures }
 }

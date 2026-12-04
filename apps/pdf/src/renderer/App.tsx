@@ -174,6 +174,7 @@ import {
   type PageText,
 } from './compare-text'
 import { AttachmentsPanel, type AttachmentRow } from './AttachmentsPanel'
+import { attachmentBase64, useAttachmentContent } from './attachment-content'
 import type { OutlineNode } from './OutlinePanel'
 import {
   buildHeadingOutline,
@@ -1178,10 +1179,7 @@ export default function App() {
   } | null>(null)
   /** Ask-AI popover opened from the markup bar; the anchor rect is captured at open */
   const [askPop, setAskPop] = useState<{ rect: AskAnchorRect; excerpt: string } | null>(null)
-  /** Embedded files currently in the document on disk (from pdf.js's getAttachments) */
-  const [savedAttachments, setSavedAttachments] = useState<{ name: string; bytes: Uint8Array }[]>(
-    [],
-  )
+  const attachmentContent = useAttachmentContent(doc, sidebar === 'attachments')
   /** Attachments added in this session, written by the next save */
   const [addedAttachments, setAddedAttachments] = useState<
     (PdfAttachmentAdd & { byteLength: number })[]
@@ -1457,7 +1455,8 @@ export default function App() {
       waitForPageNos: number[] = [],
     ) => {
       const bytes = await readFileBytes(window.pdfApi, path)
-      setFormHasXfa(hasXfaMarker(bytes))
+      const xfaMarker = hasXfaMarker(bytes)
+      setFormHasXfa(xfaMarker)
       if (!saved) {
         setFormCatalog(null)
         setSavedStaticFormFills([])
@@ -1501,7 +1500,7 @@ export default function App() {
           subject: documentInfo.Subject ?? '',
           keywords: documentInfo.Keywords ?? '',
         })
-        const formFeatures = documentFormFeatures(documentInfo, bytes)
+        const formFeatures = documentFormFeatures(documentInfo, xfaMarker)
         setFormHasXfa(formFeatures.hasXfa)
         setDocumentEncrypted(formFeatures.encrypted)
         if (formFeatures.encrypted) {
@@ -1578,29 +1577,6 @@ export default function App() {
         setSavedStaticFormFills(await window.pdfApi.listStaticFormFills(path))
       } catch {
         setSavedStaticFormFills([])
-      }
-      try {
-        const raw = (await loaded.getAttachments()) as Map<
-          string,
-          { filename?: string; content?: Uint8Array }
-        > | null
-        const list: { name: string; bytes: Uint8Array }[] = []
-        if (raw) {
-          for (const [id, entry] of raw) {
-            // id is the name-tree key (what applyAttachments keys on); pdf.js's
-            // getAttachmentContent takes that id, not /UF
-            const docWithAttachments: {
-              getAttachmentContent(key: string): Promise<Uint8Array | null>
-            } = loaded as unknown as {
-              getAttachmentContent(key: string): Promise<Uint8Array | null>
-            }
-            const content = entry.content ?? (await docWithAttachments.getAttachmentContent(id))
-            if (content) list.push({ name: id, bytes: new Uint8Array(content) })
-          }
-        }
-        setSavedAttachments(list)
-      } catch {
-        setSavedAttachments([])
       }
       setSizes(all)
       setPageOrigins(origins)
@@ -4855,17 +4831,17 @@ export default function App() {
     swapped ? compareDocuments(theirs, mine) : compareDocuments(mine, theirs)
 
   const attachmentRows = useMemo((): AttachmentRow[] => {
-    const rows: AttachmentRow[] = savedAttachments.map((a) => ({
-      name: a.name,
-      bytes: a.bytes.byteLength,
+    const rows: AttachmentRow[] = Array.from(attachmentContent?.files ?? [], ([name, bytes]) => ({
+      name,
+      bytes: bytes.byteLength,
       saved: true,
-      ...(removedAttachments.has(a.name) ? { removing: true } : {}),
+      ...(removedAttachments.has(name) ? { removing: true } : {}),
     }))
     for (const a of addedAttachments) {
       rows.push({ name: a.name, bytes: a.byteLength, saved: false })
     }
     return rows
-  }, [savedAttachments, addedAttachments, removedAttachments])
+  }, [attachmentContent, addedAttachments, removedAttachments])
 
   const addAttachmentFromDisk = async (): Promise<void> => {
     const picked = await window.pdfApi.pickAttachmentFile()
@@ -4874,7 +4850,7 @@ export default function App() {
       return
     }
     const occupied = new Set(
-      savedAttachments.filter((a) => !removedAttachments.has(a.name)).map((a) => a.name),
+      [...(attachmentContent?.files.keys() ?? [])].filter((name) => !removedAttachments.has(name)),
     )
     for (const a of addedAttachments) occupied.add(a.name)
     if (occupied.has(picked.name)) {
@@ -4888,11 +4864,12 @@ export default function App() {
   }
 
   const exportAttachmentToDisk = async (row: AttachmentRow): Promise<void> => {
-    const saved = savedAttachments.find((a) => a.name === row.name)
-    if (!saved) return
-    let bin = ''
-    for (let i = 0; i < saved.bytes.length; i++) bin += String.fromCharCode(saved.bytes[i]!)
-    const res = await window.pdfApi.exportAttachment({ name: saved.name, bytesBase64: btoa(bin) })
+    const bytes = attachmentContent?.files.get(row.name)
+    if (!bytes) return
+    const res = await window.pdfApi.exportAttachment({
+      name: row.name,
+      bytesBase64: attachmentBase64(bytes),
+    })
     if (!res.ok) {
       if (!('canceled' in res)) showNotice(res.reason)
       return
@@ -10282,13 +10259,19 @@ export default function App() {
                     ×
                   </button>
                 </div>
-                <AttachmentsPanel
-                  t={t}
-                  rows={attachmentRows}
-                  onAdd={() => void addAttachmentFromDisk()}
-                  onExport={(row) => void exportAttachmentToDisk(row)}
-                  onToggleRemove={toggleAttachmentRemove}
-                />
+                {attachmentContent?.error ? (
+                  <div role="alert">{attachmentContent.error}</div>
+                ) : attachmentContent ? (
+                  <AttachmentsPanel
+                    t={t}
+                    rows={attachmentRows}
+                    onAdd={() => void addAttachmentFromDisk()}
+                    onExport={(row) => void exportAttachmentToDisk(row)}
+                    onToggleRemove={toggleAttachmentRemove}
+                  />
+                ) : (
+                  <div role="status">{t('loading')}</div>
+                )}
               </div>
             )}
             {sidebar === 'thumbs' && (
