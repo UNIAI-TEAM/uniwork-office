@@ -1,5 +1,11 @@
 # Chín commit chuyển tệp DOC/PPT cũ
 
+**Cập nhật 04/12 tại `22f5ff2b5`:** Hai cây mã chạy `packages/doc2docx/src` và `packages/ppt2pptx/src` khớp cả đầu lô `2b3f39634` lẫn `genoffice/main@8f3030834`. Bộ đọc compound dùng chung khớp đầu lô; phần đọc đối tượng nhúng mà upstream thêm sau lô không thuộc chín SHA này.
+
+Đã mở rộng bộ test hiện có cho tình huống người dùng tải dở tệp rồi nhập tiếp. Sau khi từ chối một DOC chưa tải xong, bộ chuyển tạo tám DOCX độc lập; kiểm trực tiếp phần XML và tài nguyên của bảng, ảnh, kiểu, đầu trang và danh sách. Sau một PPT rỗng, bộ chuyển đọc được cả hai slide của tệp thật với nguyên nội dung. Chữ trong hình có chiều rộng bằng 0 đã xoay và hình dùng mã kiểu không nhận dạng vẫn sửa được. Hai gói qua kiểm tra kiểu, các tệp thay đổi qua ESLint.
+
+Các ca này kiểm việc phục hồi và tính tương thích của bộ chuyển. Chúng không thay cho các vòng đột biến dữ liệu nhị phân trong `mutation.test.ts` hay toàn bộ bộ đầu vào chuyên biệt trong `hostile-ppt.test.ts`. Chín SHA vẫn là **thiếu test**, không có chín tính năng sản phẩm bị thiếu. Phép đối chiếu ở thời điểm trước khi thêm các ca kiểm được giữ bên dưới.
+
 Đã so sánh nhánh UniWork tại `a8855565d` với GenOffice tại `f16908081`. Trong hai gói `packages/doc2docx` và `packages/ppt2pptx`, toàn bộ khác biệt ở hai mốc này là **hai tệp kiểm thử không được nhập**. Không có khác biệt trong mã chạy của hai gói. Giữ cả chín SHA ở trạng thái **đã làm một phần**.
 
 | SHA nguồn | Phần đã có | Phần chưa nhập |

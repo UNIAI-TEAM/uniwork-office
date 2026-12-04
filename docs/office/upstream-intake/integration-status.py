@@ -98,13 +98,13 @@ for line in (directory / "snapshot-remainders.md").read_text(encoding="utf8").sp
         closed = remaining.startswith("Đã đóng trong phạm vi chọn.")
         target = verified if closed else partial
         target[rev(snapshot)] = (latest, f"{done}. {remaining}")
-converter_audit_head=rev("a8855565d")
-converter_audit_upstream=rev("f16908081")
+converter_audit_head=rev("22f5ff2b5")
+converter_audit_upstream=rev("8f3030834")
 doc_audit_shas="70ef73eee d4820cb45 0599cce30 b43d24c69 97e9a596a 6c03d87c4 781c1d342 e624321db"
 converter_packages={rev(h): "doc2docx" for h in doc_audit_shas.split()}
 converter_packages[rev("fc3c52640")]="ppt2pptx"
-evidence(converter_audit_head,doc_audit_shas,"Mã chuyển DOC và các tệp kiểm thử thông thường khớp upstream f16908081. Còn thiếu phần test trong mutation.test.ts. Đã chạy 123 ca DOC và kiểm kiểu của gói.")
-evidence(converter_audit_head,"fc3c52640","Commit chỉ thay đổi test: helper đã khớp, hostile-ppt.test.ts chưa nhập. Mã chạy PPT khớp upstream f16908081; đã chạy 22 ca PPT thông thường và kiểm kiểu của gói.")
+evidence(converter_audit_head,doc_audit_shas,"Mã chạy DOC khớp đầu lô 2b3f39634 và 8f3030834. Đã kiểm một lượt nhập bị ngắt và tám lượt chuyển tệp kế tiếp với nội dung, kiểu, section, đầu trang, bảng, ảnh và danh sách độc lập. Các vòng đột biến của mutation.test.ts chưa nhập.")
+evidence(converter_audit_head,"fc3c52640","SHA chỉ sửa test. Đã kiểm tệp rỗng, mở lại PPT thực, hình có độ rộng bằng 0 đã xoay và loại hình không nhận dạng. Mã chạy PPT khớp 2b3f39634 và 8f3030834; chưa nhập toàn bộ hostile-ppt.test.ts.")
 def fork_link(h):
     return "["+h[:9]+"](https://github.com/UNIAI-TEAM/uniwork-office/commit/"+h+")"
 items=[]
