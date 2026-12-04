@@ -57,7 +57,7 @@ function utf16le(text: string): Uint8Array {
   return out
 }
 
-function concat(left: Uint8Array, right: Uint8Array): Uint8Array {
+function concat(left: Uint8Array, right: Uint8Array): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(left.length + right.length)
   out.set(left, 0)
   out.set(right, left.length)
@@ -78,14 +78,14 @@ async function iteratedHash(
   spinCount: number,
 ): Promise<Uint8Array> {
   const subtle = globalThis.crypto.subtle
-  const digest = async (bytes: Uint8Array) =>
-    new Uint8Array(await subtle.digest(algorithm, bytes as unknown as ArrayBuffer))
-  let hash = await digest(concat(salt, utf16le(password)))
-  const iteration = new Uint8Array(4)
-  const view = new DataView(iteration.buffer)
-  for (let index = 0; index < spinCount; index += 1) {
-    view.setUint32(0, index, true)
-    hash = await digest(concat(hash, iteration))
+  let hash = new Uint8Array(await subtle.digest(algorithm, concat(salt, utf16le(password))))
+  // Operation-local input; the next round starts only after the provider resolves.
+  const input = new Uint8Array(hash.length + 4)
+  const counter = new DataView(input.buffer, hash.length)
+  for (let index = 0; index < spinCount; index++) {
+    input.set(hash)
+    counter.setUint32(0, index, true)
+    hash = new Uint8Array(await subtle.digest(algorithm, input))
   }
   return hash
 }

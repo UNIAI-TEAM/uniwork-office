@@ -32,6 +32,28 @@ describe('legacy sheet password hash', () => {
 })
 
 describe('SHA-512 sheet password hash', () => {
+  it('verifies stored digests of different lengths concurrently', async () => {
+    // Python hashlib vectors; the counter starts after the actual digest, even at round 256.
+    const saved = [
+      {
+        algorithmName: 'SHA-256',
+        saltValue: 'BAQEBAQEBAQEBAQEBAQEBA==',
+        hashValue: 'aFRZCySXp9wTSdLEFlFH0AF1Td62YHny6cPNQaIaRfU=',
+      },
+      {
+        algorithmName: 'SHA-384',
+        saltValue: 'BwcHBwcHBwcHBwcHBwcHBw==',
+        hashValue: 'v1RyhkMx6EyITiZj13MkE0HSR/JUXUp7RLe6mR/5rxo36OokbxCCTjIh+rf9rWBy',
+      },
+    ]
+    const verified = await Promise.all(
+      saved.map((credential) =>
+        verifySheetPassword('Local sample Ω🔐', { ...credential, spinCount: 257 }),
+      ),
+    )
+    expect(verified).toEqual([true, true])
+  })
+
   it('falls back to the default spin count for a non-finite value', async () => {
     const salt = new Uint8Array(16).fill(7)
     const hashed = await hashSheetPassword('secret', NaN, salt)
