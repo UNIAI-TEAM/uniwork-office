@@ -273,7 +273,10 @@ test.describe('html editor', () => {
 
       const composer = editorPage.locator('.copilot textarea')
       // a pasted bitmap becomes an image attachment chip; sending echoes it on the bubble
-      await expect(editorPage.locator('.copilot .ai-attach-btn')).toBeVisible()
+      const add = editorPage.locator('.copilot').getByRole('button', { name: 'Add', exact: true })
+      await add.click()
+      await expect(editorPage.getByRole('menuitem', { name: 'Add file' })).toBeEnabled()
+      await add.click()
       await composer.evaluate((ta) => {
         const b64 =
           'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP4z8DwHwyBNAMDAB9dB/8dB8xVAAAAAElFTkSuQmCC'
@@ -416,8 +419,11 @@ test.describe('html editor', () => {
       await expect(editorPage.locator('.crumb.current')).toHaveText('p.note')
       await float.getByRole('button', { name: /Delete element/ }).click()
       await expect(editorPage.locator('.source-editor .cm-content')).not.toContainText(
-        'Second line.',
+        '<p class="note">',
       )
+      // The source updates first. Wait for this deletion in the replacement preview
+      // before targeting the heading; clicks on the outgoing frame can be lost.
+      await expect(frame.locator('p.note')).toHaveCount(0)
       await expect(editorPage.locator('.source-editor .cm-content')).toContainText(
         'Edited &amp; saved',
       )

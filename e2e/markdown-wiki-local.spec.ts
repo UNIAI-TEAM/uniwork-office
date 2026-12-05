@@ -69,8 +69,9 @@ test('markdown: local wiki suggestions, note creation, navigation and save prese
     await expect(editor.locator('p')).toHaveCount(paragraphCount + 1)
     await page.keyboard.type(' [[NewNote')
     await page.locator('.wiki-suggest-item[title="NewNote"]').click()
-    await expect.poll(() => readFile(join(vault, 'NewNote.md'), 'utf8')).toBe('')
+    // The completed link is inserted only after the note has been created on disk.
     await expect(editor).toContainText('[[NewNote]]')
+    expect(await readFile(join(vault, 'NewNote.md'), 'utf8')).toBe('')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect.poll(() => readFile(indexPath, 'utf8')).toContain('[[NewNote]]')
     const saved = await readFile(indexPath, 'utf8')
