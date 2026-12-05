@@ -3609,7 +3609,10 @@ async function loadRange(
           true,
           !waitForRequestedRange && !hasStructuralOps && mapped.screen.merges.length === 0,
         )
-        if (!state.flags.preloadRunning) state.loadedRanges.set(sheetId, availableRange)
+        // The edit guard needs the window actually installed, even while the
+        // background preload owns eviction. The containment check above keeps
+        // a sheet already promoted to full residency from shrinking again.
+        state.loadedRanges.set(sheetId, availableRange)
         patchedRange = availableRange
         // Partial recalc windows follow the user: far outside the anchored
         // window the grid would show raw (possibly poisoned) file cache —
@@ -6413,6 +6416,12 @@ async function preloadEntireWorkbookInner(
           inheritedWrapLookup(state.file.styles, screen.rows, sheet.columnWidths),
           hiddenRowsInfo(state, sheetId),
         )
+        // Publish an installed preload block just like a viewport patch. Do
+        // not shrink the current window or join disjoint regions across a gap.
+        const resident = state.loadedRanges.get(sheetId)
+        if (!resident || containsRange(installRange, resident)) {
+          state.loadedRanges.set(sheetId, installRange)
+        }
       }
       // Every mode needs formulaText for the formula bar (see loadRange):
       // value-mode cells install cached results with no `f` in the grid, and
