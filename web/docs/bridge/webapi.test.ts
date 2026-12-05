@@ -1316,6 +1316,54 @@ describe('dirty + title events', () => {
 })
 
 describe('projectApi (in-memory, AI-only)', () => {
+  it('keeps a saved transcript when it is rebound to the same file', async () => {
+    const p = api.projectApi
+    const filePath = 'uniwork://files/repeated-save.docx'
+    const saved = await p.resolveChat({ filePath })
+    await p.appendChat({ ...saved, role: 'assistant', text: 'keep me' })
+    expect(
+      await p.rebindChat({ ...saved, tempChatId: saved.chatId, newFilePath: filePath }),
+    ).toEqual(saved)
+    expect(await p.loadChat(saved)).toMatchObject([{ seq: 1, text: 'keep me', fileRef: filePath }])
+  })
+
+  it('appends a draft to an existing file in its owning project with unique sequence numbers', async () => {
+    const p = api.projectApi
+    const path = 'uniwork://files/merged-notes.docx'
+    const target = await p.resolveChat({ filePath: path })
+    await p.appendChat({ ...target, role: 'user', text: 'previous' })
+    const draft = { projectId: 'draft-project', chatId: 'draft-merge-test' }
+    await p.appendChat({
+      ...draft,
+      role: 'assistant',
+      text: 'draft',
+      scope: { label: 'Selection' },
+    })
+    const result = await p.rebindChat({
+      projectId: draft.projectId,
+      tempChatId: draft.chatId,
+      newFilePath: path,
+    })
+    expect(result).toEqual(target)
+    await p.appendChat({ ...target, role: 'user', text: 'next' })
+    expect(await p.loadChat(target)).toMatchObject([
+      { seq: 1, text: 'previous' },
+      { seq: 2, text: 'draft', scope: { label: 'Selection' } },
+      { seq: 3, text: 'next', fileRef: path },
+    ])
+    expect(await p.loadChat(draft)).toEqual([])
+  })
+
+  it('allocates separate histories for unnamed files opened in the same millisecond', async () => {
+    const p = api.projectApi
+    vi.spyOn(Date, 'now').mockReturnValueOnce(4321).mockReturnValueOnce(4321)
+    const [left, right] = await Promise.all([
+      p.resolveChat({ filePath: null }),
+      p.resolveChat({ filePath: null }),
+    ])
+    expect(left.chatId).not.toBe(right.chatId)
+  })
+
   it('keeps chats per file and rebinds temp chats', async () => {
     const p = api.projectApi
     const temp = await p.resolveChat({ filePath: null, tempChatId: 'unsaved-1' })
