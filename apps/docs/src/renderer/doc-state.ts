@@ -22,6 +22,8 @@ export interface DocState {
   filePath: string | null
   fileName: string
   hash: string
+  /** A zero-byte input can be explicitly saved before the first edit. */
+  emptyOnDisk?: boolean
   /** created from the built-in blank template (its numbering ids are known) */
   isBlank?: boolean
   /** desired open password is set for the next save; toggled via Review > Protect */

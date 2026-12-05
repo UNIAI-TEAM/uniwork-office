@@ -694,6 +694,7 @@ export async function loadFile(
       filePath: result.template ? null : result.path,
       fileName: result.template ? t('appUntitledDocx') : result.name,
       hash: result.hash,
+      emptyOnDisk: !result.template && loadedBytesLength === 0,
       encrypted: result.template ? false : result.encrypted,
       suggestSaveAs: result.suggestSaveAs,
     })
@@ -1673,6 +1674,7 @@ async function saveOnce(
         prev
           ? {
               ...prev,
+              emptyOnDisk: false,
               // S01B-V1 (UNI-1909): a rename landing mid-save moved prev's path;
               // the captured save path must not push it back. A Save As instead
               // adopts the new file's path (the rename then belongs to the copy's
@@ -1746,6 +1748,7 @@ async function saveOnce(
         ? {
             ...prev,
             parsed: reparsed,
+            emptyOnDisk: false,
             // same mid-save rename guard as the dirty-exit write-back above
             ...(saveAs || prev.filePath === doc.filePath
               ? {

@@ -35,6 +35,13 @@ function onSignal(channel: string, handler: () => void) {
   return listen(channel, () => handler())
 }
 
+// A native Save can arrive after navigation but before React subscribes. Only
+// remember Save, once, for this renderer's initial document.
+let earlySave = false
+const stopEarlySave = listen('menu:command', (_event, command: MenuCommand) => {
+  if (command === 'save') earlySave = true
+})
+
 const api: DesktopApi = {
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
   getSystemLocale: () => ipcRenderer.invoke('docs:system-locale'),
@@ -250,7 +257,13 @@ const api: DesktopApi = {
   onMenuCommand: (handler: (command: MenuCommand, payload?: string) => void) => {
     const listener = (_event: IpcRendererEvent, command: MenuCommand, payload?: string) =>
       handler(command, payload)
-    return listen('menu:command', listener)
+    const off = listen('menu:command', listener)
+    stopEarlySave()
+    if (earlySave) {
+      earlySave = false
+      handler('save')
+    }
+    return off
   },
   onCloseCheck: (handler) => onSignal('docs:close-check', handler),
   reportViewMenuState: (state: { aiSidebar: boolean; darkCanvas: boolean }) =>

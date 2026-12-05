@@ -1011,6 +1011,8 @@ export function App() {
     [OpenDocxResult, boolean, AiDocContent | null, AiPresetPayload | null]
   > | null>(null)
   const bootHandledRef = useRef(false)
+  // A plain Save during startup belongs only to the initial named file.
+  const openingSave = useRef<{ requested: boolean; path?: string } | null>({ requested: false })
   /** password prompt for an ECMA-376 encrypted docx; submit retries via openDocxDecrypt */
   const [docPwdPrompt, setDocPwdPrompt] = useState<{
     template?: boolean
@@ -2864,6 +2866,7 @@ export function App() {
   const commitOpenedFile = useCallback(
     async (result: OpenDocxResult) => {
       if (!result) return
+      openingSave.current = null // a different open must not inherit the startup request
       const outcome = await loadFile(result)
       // LAG-F1 (web frame): the document is mounted; the lag detector's settle stamp starts now
       if (outcome === 'ok') window.desktop.noteDocumentMounted?.()
@@ -2914,7 +2917,11 @@ export function App() {
         // otherwise the tab shows "Opening…" forever with only a status-bar
         // line explaining why (github.com/genspark-ai/genoffice issue #102).
         // 'password': the prompt is up; its cancel path lands on blank instead.
+        if (openingSave.current && pending && !('needsPassword' in pending) && !pending.template)
+          openingSave.current.path = pending.path
+        else openingSave.current = null
         const outcome = pending ? await loadFile(pending) : 'canceled'
+        if (outcome !== 'ok') openingSave.current = null
         if (outcome === 'ok') window.desktop.noteDocumentMounted?.()
         if (outcome === 'canceled') await resetFile()
         if (aiContent && !pending) {
@@ -2942,6 +2949,7 @@ export function App() {
       .catch(() => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
+        openingSave.current = null
         void resetFile().catch(() => {})
       })
     // subscribed in the same tick as the boot consume above: a preset in between is never lost.
@@ -3109,6 +3117,18 @@ export function App() {
     },
     [],
   )
+
+  const saveCurrentFile = useCallback(() => {
+    if (!fileCtxRef.current.doc && openingSave.current) openingSave.current.requested = true
+    else void save(false)
+  }, [save])
+
+  useEffect(() => {
+    if (!doc) return
+    const pending = openingSave.current
+    openingSave.current = null
+    if (pending?.requested && pending.path === doc.filePath) void save(false)
+  }, [doc, save])
 
   // ---- Mailings: the data source and the merge ----
 
@@ -7178,11 +7198,12 @@ export function App() {
       if (!command || (command === 'save-as' && !cap('saveAs'))) return
       event.preventDefault()
       event.stopPropagation()
-      if (cap(command === 'save-as' ? 'saveAs' : 'save')) void save(command === 'save-as')
+      if (command === 'save-as') void save(true)
+      else if (cap('save')) saveCurrentFile()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [save])
+  }, [save, saveCurrentFile])
 
   useEffect(() => {
     // editing shortcuts only fire when focus is in an editor surface (main
@@ -7400,7 +7421,7 @@ export function App() {
           if (payload) void openRecent(payload)
           break
         case 'save':
-          void save(false)
+          saveCurrentFile()
           break
         case 'save-in-place':
           void save(false, false, undefined, true)
@@ -7590,6 +7611,7 @@ export function App() {
     openFile,
     openRecent,
     save,
+    saveCurrentFile,
     exportPdf,
     exportHtml,
     exportMarkdown,
@@ -9071,7 +9093,11 @@ export function App() {
             aria-label={t('appSave')}
             aria-keyshortcuts={shortcutAria('save') || undefined}
             // a UniWork document saves even when clean (retry after a failed upload)
-            disabled={!hasDoc || uniwork.readOnly || (!hasUnsavedChanges && !uniwork.bound)}
+            disabled={
+              !hasDoc ||
+              uniwork.readOnly ||
+              (!hasUnsavedChanges && !doc?.emptyOnDisk && !uniwork.bound)
+            }
             onClick={() => void save(false)}
           >
             <IconSave size={16} />
@@ -9120,6 +9146,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       hasDoc,
+      doc?.emptyOnDisk,
       hasUnsavedChanges,
       autoSaveActive,
       autoSaveBlocked,
@@ -10261,7 +10288,7 @@ export function App() {
                     hasUnsavedChanges,
                     uniwork.readOnly,
                     uniwork.bound,
-                    !!doc.suggestSaveAs,
+                    !!doc.suggestSaveAs || !!doc.emptyOnDisk,
                     !cap('saveChrome'),
                   )
                   if (!saveState) return null
