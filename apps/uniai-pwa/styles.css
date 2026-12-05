@@ -764,15 +764,8 @@ textarea {
 }
 
 /* Settings modal */
-.settings-scrim {
-  position: fixed;
-  inset: 0;
+.settings-modal::backdrop {
   background: rgba(0, 0, 0, 0.55);
-  z-index: 50;
-}
-
-.settings-scrim[hidden] {
-  display: none;
 }
 
 .settings-modal {
@@ -782,6 +775,10 @@ textarea {
   width: min(720px, calc(100vw - 24px));
   max-height: 90vh;
   overflow: hidden;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  color: var(--text);
   display: flex;
   flex-direction: column;
   background: var(--bg-sidebar);
@@ -791,7 +788,7 @@ textarea {
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
 }
 
-.settings-modal[hidden] {
+.settings-modal:not([open]) {
   display: none;
 }
 
@@ -1008,6 +1005,10 @@ textarea {
 
 .thread.is-empty {
   justify-content: center;
+}
+
+.thread[hidden] {
+  display: none;
 }
 
 /* Empty / welcome */

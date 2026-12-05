@@ -192,8 +192,8 @@ function loadOfficeDocs() {
 }
 
 function persistOfficeDocs(docs) {
-  officeDocs = docs
   Office()?.saveDocs?.(docs)
+  officeDocs = docs
 }
 
 let chats = loadChats()
@@ -286,7 +286,6 @@ const el = {
   btnPluginClose: document.getElementById('btnPluginClose'),
   pluginSearch: document.getElementById('pluginSearch'),
   settingsModal: document.getElementById('settingsModal'),
-  settingsScrim: document.getElementById('settingsScrim'),
   settingsBody: document.getElementById('settingsBody'),
   btnSettingsClose: document.getElementById('btnSettingsClose'),
 }
@@ -307,10 +306,15 @@ function paintAvatar(node, size = 'md') {
   if (size === 'lg') node.classList.add('empty-mark')
 }
 
+const lightScheme = window.matchMedia('(prefers-color-scheme: light)')
+lightScheme.addEventListener('change', () => {
+  if (prefs.theme === 'system') applyPrefs()
+})
+
 function applyPrefs() {
   const theme =
     prefs.theme === 'system'
-      ? window.matchMedia('(prefers-color-scheme: light)').matches
+      ? lightScheme.matches
         ? 'light'
         : 'dark'
       : prefs.theme
@@ -611,6 +615,7 @@ function setNavView(view) {
   el.library.hidden = showChat
   if (!showChat) renderLibrary()
   else {
+    clearLibrary()
     renderThread()
     el.input.focus()
   }
@@ -641,6 +646,12 @@ function renderOfficeDocs() {
 /** @type {(() => void) | null} */
 let officePreviewCleanup = null
 
+function clearLibrary() {
+  officePreviewCleanup?.()
+  officePreviewCleanup = null
+  el.library.replaceChildren()
+}
+
 function renderLibrary() {
   const titles = {
     knowledge: ['Tri thức', 'Kho kiến thức, skill và ghi chú dùng lại trong UniAI.'],
@@ -653,11 +664,7 @@ function renderLibrary() {
     ],
   }
   const [title, desc] = titles[navView] || titles.documents
-  if (officePreviewCleanup) {
-    officePreviewCleanup()
-    officePreviewCleanup = null
-  }
-  el.library.innerHTML = ''
+  clearLibrary()
   const card = document.createElement('div')
   card.className = 'library-card'
   card.innerHTML = `<h2>${escapeHtml(title)}</h2><p>${escapeHtml(desc)}</p>`
@@ -744,7 +751,7 @@ function renderOfficeHub() {
   fileInput.hidden = true
   addBtn.addEventListener('click', () => fileInput.click())
   fileInput.addEventListener('change', () => {
-    void ingestOfficeFiles(fileInput.files)
+    void ingestOfficeFiles(fileInput)
     fileInput.value = ''
   })
   const cloudBtn = document.createElement('button')
@@ -923,6 +930,10 @@ function renderOfficeDocDetail(doc) {
     }
     try {
       const payload = await hub.loadPreview(doc)
+      if (!preview.isConnected) {
+        payload?.revoke?.()
+        return
+      }
       if (!payload) {
         preview.innerHTML = '<p class="office-hub-empty">Không đọc được bản local.</p>'
         return
@@ -966,34 +977,57 @@ function renderOfficeDocDetail(doc) {
   return wrap
 }
 
-async function ingestOfficeFiles(fileList) {
+async function ingestOfficeFiles(fileInput) {
   const hub = Office()
-  if (!hub || !fileList?.length) return
-  const next = [...officeDocs]
-  for (const file of Array.from(fileList)) {
+  const files = Array.from(fileInput.files || [])
+  if (!hub || !files.length) return
+  const added = []
+  const failed = []
+  for (const file of files) {
     try {
-      const doc = await hub.ingestLocalFile(file)
-      next.unshift(doc)
-      activeDocId = doc.id
+      added.unshift(await hub.ingestLocalFile(file))
     } catch {
-      /* skip */
+      failed.push(file.name)
     }
   }
-  persistOfficeDocs(next)
-  setNavView('office')
-  renderOfficeDocs()
+  if (added.length) {
+    try {
+      persistOfficeDocs([...added, ...officeDocs])
+    } catch {
+      failed.push(...added.map((doc) => doc.name))
+      await Promise.allSettled(added.map((doc) => hub.deleteBlob(doc.localBlobId)))
+      added.length = 0
+    }
+  }
+  if (!fileInput.isConnected) {
+    renderOfficeDocs()
+    return
+  }
+  if (failed.length) {
+    renderLibrary()
+    renderOfficeDocs()
+    const message = document.createElement('p')
+    message.setAttribute('role', 'alert')
+    message.textContent = `Không lưu được: ${failed.join(', ')}`
+    el.library.querySelector('.office-hub').prepend(message)
+  } else {
+    activeDocId = added[0].id
+    setNavView('office')
+    renderOfficeDocs()
+  }
 }
 
 function addCloudWorkProduct() {
   const id = window.prompt('Work Product / documentId trên UniWork (UUID):', '')?.trim()
   if (!id) return
-  const name = window.prompt('Tên hiển thị:', 'Tài liệu UniWork')?.trim() || 'Tài liệu UniWork'
+  const label = window.prompt('Tên hiển thị:', 'Tài liệu UniWork')?.trim() || 'Tài liệu UniWork'
+  const name = /\./.test(label) ? label : `${label}.docx`
   const kindGuess =
     Office()?.kindFromFileName?.(name) ||
     (/\.xlsx$/i.test(name) ? 'sheets' : /\.pptx$/i.test(name) ? 'slides' : 'docs')
   const doc = {
     id: Office()?.uid?.() || `c-${Date.now()}`,
-    name: /\./.test(name) ? name : `${name}.docx`,
+    name,
     kind: kindGuess,
     color: Office()?.KIND_COLOR?.[kindGuess] || '#2b579a',
     workProductId: id,
@@ -1051,7 +1085,7 @@ function renderTasksHub() {
   }
   addBtn.addEventListener('click', add)
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !composingKey(e)) {
       e.preventDefault()
       add()
     }
@@ -1133,7 +1167,7 @@ function renderProjectsHub() {
   }
   addBtn.addEventListener('click', add)
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !composingKey(e)) {
       e.preventDefault()
       add()
     }
@@ -1230,9 +1264,12 @@ function renderList() {
 }
 
 function setSettingsOpen(open) {
-  el.settingsModal.hidden = !open
-  el.settingsScrim.hidden = !open
-  if (open) renderSettings()
+  if (open) {
+    renderSettings()
+    if (!el.settingsModal.open) el.settingsModal.showModal()
+  } else if (el.settingsModal.open) {
+    el.settingsModal.close()
+  }
 }
 
 function renderSettings() {
@@ -1668,8 +1705,12 @@ el.input.addEventListener('input', () => {
   syncSendEnabled()
 })
 
+function composingKey(event) {
+  return event.isComposing || event.keyCode === 229
+}
+
 el.input.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey && prefs.enterToSend) {
+  if (e.key === 'Enter' && !composingKey(e) && !e.shiftKey && prefs.enterToSend) {
     e.preventDefault()
     send(el.input.value)
   }
@@ -1712,7 +1753,12 @@ document.querySelectorAll('.nav-item[data-nav]').forEach((btn) => {
 
 el.btnSettings?.addEventListener('click', () => setSettingsOpen(true))
 el.btnSettingsClose?.addEventListener('click', () => setSettingsOpen(false))
-el.settingsScrim?.addEventListener('click', () => setSettingsOpen(false))
+el.settingsModal.addEventListener('click', (event) => {
+  if (event.target !== el.settingsModal) return
+  const { left, right, top, bottom } = el.settingsModal.getBoundingClientRect()
+  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)
+    setSettingsOpen(false)
+})
 
 el.btnMenu.addEventListener('click', () => setSidebarOpen(true))
 el.scrim.addEventListener('click', () => setSidebarOpen(false))
@@ -1775,10 +1821,9 @@ document.addEventListener(
 )
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
+  if (e.key === 'Escape' && !composingKey(e)) {
     setAttachMenuOpen(false)
     setPluginOpen(false)
-    setSettingsOpen(false)
   }
 })
 
