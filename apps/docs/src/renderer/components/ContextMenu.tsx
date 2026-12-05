@@ -74,6 +74,8 @@ export { FontDialog } from './FontDialog'
 export interface ContextMenuState {
   x: number
   y: number
+  /** Keep a keyboard-invoked menu attached to its document position on reflow. */
+  atCaret?: boolean
   /** src of the picture under the pointer, when the click landed on one */
   subPicture?: Editor | null
   imageSrc?: string | null
@@ -148,6 +150,22 @@ interface EditorContextMenuProps {
 }
 
 const MENU_WIDTH = 240
+
+export function contextMenuCaret(editor: Editor): number {
+  const { view } = editor
+  const { selection } = view.state
+  if (!(selection instanceof TextSelection) || !view.hasFocus()) return selection.head
+  // A click moves the browser caret before selectionchange updates the editor.
+  // Use the focus end (also for backwards selections), but only in this editor.
+  const native = view.dom.ownerDocument.getSelection()
+  const node = native?.focusNode
+  const element = node?.nodeType === 1 ? (node as Element) : node?.parentElement
+  if (native && node && element?.closest('.ProseMirror') === view.dom) {
+    const pos = view.posAtDOM(node, native.focusOffset, 1)
+    if (pos >= 0) return pos
+  }
+  return selection.head
+}
 
 const CTX_CELL_ALIGN: Array<[CellVAlign, CellHAlign, StringKey]> = [
   ['top', 'left', 'ribbonAlignTopLeft'],
@@ -328,16 +346,31 @@ export function EditorContextMenu({
 
   // keep the menu inside the viewport (flip up / clamp left near the edges)
   const [pos, setPos] = useState({ left: menu.x, top: menu.y })
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const rect = el.getBoundingClientRect()
-    let left = menu.x
-    let top = menu.y
-    if (left + rect.width > window.innerWidth - 8) left = window.innerWidth - rect.width - 8
-    if (top + rect.height > window.innerHeight - 8) top = Math.max(8, menu.y - rect.height)
-    setPos({ left, top })
-  }, [menu])
+    const place = () => {
+      let { x, y } = menu
+      if (menu.atCaret && menu.pos != null && menu.pos <= editor.state.doc.content.size) {
+        const caret = editor.view.coordsAtPos(menu.pos)
+        x = caret.left
+        y = caret.bottom
+      }
+      const { width, height } = el.getBoundingClientRect()
+      const left = Math.max(0, Math.min(x, window.innerWidth - width - 8))
+      const maxTop = window.innerHeight - height - 8
+      const top = y > maxTop ? Math.max(8, Math.min(y - height, maxTop)) : Math.max(0, y)
+      setPos((last) => (last.left === left && last.top === top ? last : { left, top }))
+    }
+    place()
+    if (!menu.atCaret) return
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [editor, menu])
 
   useEffect(() => {
     const close = (e: MouseEvent) => {

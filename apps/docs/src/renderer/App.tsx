@@ -480,6 +480,7 @@ import {
 } from './components/ribbon-tabs'
 import { ComparePanel } from './components/ComparePanel'
 import {
+  contextMenuCaret,
   EditorContextMenu,
   FontDialog,
   ParagraphDialog,
@@ -7723,7 +7724,7 @@ export function App() {
       let y = e.clientY
       let pos: number | null = null
       if (fromKeyboard && editor) {
-        pos = editor.state.selection.head
+        pos = contextMenuCaret(editor)
         const c = editor.view.coordsAtPos(pos)
         x = c.left
         y = c.bottom
@@ -7821,7 +7822,7 @@ export function App() {
               tocTitle: tocLine.dataset.tocTitle ?? '',
             }
           : null
-      setCtxMenu({ x, y, seq, pos, imageSrc, link, subPicture })
+      setCtxMenu({ x, y, seq, pos, atCaret: fromKeyboard, imageSrc, link, subPicture })
     },
     [readMode, isProtected, commentsAllowed, editor],
   )
