@@ -9,11 +9,11 @@ import {
   type Lang,
   type Params,
 } from '@genoffice/i18n'
-import { strings } from './strings'
+import { readStrings } from './dictionary'
 
-const translate = createI18n(strings)
+const translate = createI18n<ReturnType<typeof readStrings>>(readStrings)
 
-export type StringKey = keyof typeof strings.zh
+export type StringKey = keyof ReturnType<typeof readStrings>
 export type TFunc = (key: StringKey, params?: Params) => string
 
 /** a status-bar line kept as key + params, translated when drawn so a live language switch rewrites it */
