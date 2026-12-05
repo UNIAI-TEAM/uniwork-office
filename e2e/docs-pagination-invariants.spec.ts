@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import { launchShell, withShellCleanup, waitForPageWithUrl } from './helpers'
 
 /**
  * Pagination invariants in the real editor, on documents that exercise tables,
@@ -215,7 +215,7 @@ test.describe('pagination invariants (rendered)', () => {
         videoDir: `docs-pagination-invariants-${d.name}`,
         openFile: d.file,
       })
-      try {
+      await withShellCleanup(launched, `docs-pagination-invariants-${d.name}`, async () => {
         const page = await waitForPageWithUrl(launched.app, '://docs/')
         // tall enough for width-fit to settle at 100%
         await launched.app.evaluate(({ BrowserWindow }) => {
@@ -463,9 +463,7 @@ test.describe('pagination invariants (rendered)', () => {
           'PDF export',
         ).toBe(true)
         expect(await pdfPageCount(pdfPath), 'exported PDF pages').toBe(dbg.slices.length)
-      } finally {
-        await closeAndSaveVideo(launched, `docs-pagination-invariants-${d.name}`)
-      }
+      })
     })
   }
 })
