@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { NodeSelection, TextSelection, type Selection } from '@tiptap/pm/state'
 import { queueAnchorRange } from '../editor/ai-queue-anchors'
-import { redactTextBetween } from './redact-view'
+import { redactDocRange } from './redact-view'
 
 /**
  * Selection-scoped AI edit queue: the user annotates passages with short
@@ -33,45 +33,22 @@ export function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
-/** top-level block index range covered by [from, to] */
-function blockRangeOfPositions(
-  editor: Editor,
-  from: number,
-  to: number,
-): { startIndex: number; endIndex: number } {
-  let startIndex = -1
-  let endIndex = -1
-  let index = 0
-  editor.state.doc.forEach((node, offset) => {
-    if (offset + node.nodeSize > from && offset < to) {
-      if (startIndex === -1) startIndex = index
-      endIndex = index
-    }
-    index++
-  })
-  if (startIndex === -1) {
-    startIndex = editor.state.doc.childCount - 1
-    endIndex = startIndex
-  }
-  return { startIndex, endIndex }
-}
-
 /** locate an item's anchor in the current document (block indexes + live excerpt) */
 export function resolveQueueItem(editor: Editor, item: DocsEditQueueItem): ResolvedQueueItem {
   const range = queueAnchorRange(editor.state, item.qid)
   if (!range) return { item, target: null }
-  const indexes = blockRangeOfPositions(editor, range.from, range.to)
+  const doc = editor.state.doc
+  const startIndex = doc.resolve(range.from).index(0)
+  const endIndex = doc.resolve(range.to - 1).index(0)
   // the excerpt labels a queued edit, and the label is shown to the model;
   // an anchor that covered a withheld span would carry the words along
-  const text = redactTextBetween(editor.getJSON(), range.from, range.to, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const text = redactDocRange(doc, range.from, range.to, ' ').replace(/\s+/g, ' ').trim()
   // a textless anchor (image/chart node selection) is still a live target —
   // label it by block type instead of declaring it orphaned
-  const node = editor.state.doc.child(indexes.startIndex)
+  const node = doc.child(startIndex)
   const kind = (node.attrs.blockType as string | null) || node.type.name
   const excerpt = text || `(${kind} block, no text)`
-  return { item, target: { ...indexes, excerpt } }
+  return { item, target: { startIndex, endIndex, excerpt } }
 }
 
 /**

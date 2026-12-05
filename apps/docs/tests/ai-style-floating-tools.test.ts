@@ -94,13 +94,14 @@ async function run(
   name: string,
   input: Record<string, unknown>,
   extras?: AiDocExtras,
+  signal?: AbortSignal,
 ) {
   return executeTool(
     editor,
     call(name, input),
     NUM_IDS,
     undefined,
-    undefined,
+    signal,
     null,
     undefined,
     undefined,
@@ -349,13 +350,17 @@ describe('set_watermark', () => {
   it('image sets a picture watermark from a data URL; image null removes; text and image together are rejected', async () => {
     // jsdom never decodes images: stand in for <img> with the fixture's size
     const RealImage = globalThis.Image
+    let cancelDuringDecode: AbortController | undefined
     class FakeImage {
       naturalWidth = 400
       naturalHeight = 200
       onload: (() => void) | null = null
       onerror: (() => void) | null = null
       set src(_v: string) {
-        queueMicrotask(() => this.onload?.())
+        queueMicrotask(() => {
+          cancelDuringDecode?.abort()
+          this.onload?.()
+        })
       }
     }
     globalThis.Image = FakeImage as unknown as typeof Image
@@ -391,6 +396,18 @@ describe('set_watermark', () => {
       const removed = await run(editor, 'set_watermark', { image: null }, extras)
       expect(removed.output).toBe('Watermark removed.')
       expect(seen[1]).toBeNull()
+
+      cancelDuringDecode = new AbortController()
+      const cancelled = await run(
+        editor,
+        'set_watermark',
+        { image: `data:image/png;base64,${PNG}` },
+        extras,
+        cancelDuringDecode.signal,
+      )
+      expect(cancelled.isError).toBe(true)
+      expect(cancelled.mutated).toBe(false)
+      expect(seen).toHaveLength(2)
     } finally {
       globalThis.Image = RealImage
     }

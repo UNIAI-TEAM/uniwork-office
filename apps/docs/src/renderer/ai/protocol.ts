@@ -27,7 +27,7 @@ import {
   modelTextOf,
   projectedNodeText,
   redactNode,
-  redactTextBetween,
+  redactDocRange,
   type RedactableNode,
 } from './redact-view'
 import { opSignatures } from './ops'
@@ -1003,9 +1003,7 @@ export function buildDocContext(
     : ''
   // `textBetween` would read the words; the context quotes the selection back
   // to the model, so it has to be the projected read
-  const selectedText = partial
-    ? redactTextBetween(editor.getJSON() as RedactableNode, partial.from, partial.to)
-    : ''
+  const selectedText = partial ? redactDocRange(editor.state.doc, partial.from, partial.to) : ''
   const selectionLines = partial
     ? [
         `Content selected by the user (blocks ${scope.startIndex}-${scope.endIndex}; ONLY the span inside <sel>…</sel> is selected, the rest of these blocks is shown for context):`,

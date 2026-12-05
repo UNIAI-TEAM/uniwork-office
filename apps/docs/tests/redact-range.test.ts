@@ -5,7 +5,11 @@ import { parseDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
-import { redactTextBetween, type RedactableNode } from '../src/renderer/ai/redact-view'
+import {
+  redactDocRange,
+  redactTextBetween,
+  type RedactableNode,
+} from '../src/renderer/ai/redact-view'
 import { buildDocContext, serializeRangeToHtml } from '../src/renderer/ai/protocol'
 import { listRevisionEntries } from '../src/renderer/ai/revision-ops'
 import { resolveQueueItem } from '../src/renderer/ai/edit-queue'
@@ -185,6 +189,19 @@ describe('a range with a withheld span in it', () => {
       // fragment the model would read as a typo to repair
       expect(text).not.toMatch(/\{\{[^}]*$/)
       expect(text).not.toMatch(/^[^{]*\}\}/)
+    }
+  })
+
+  it('projects the same characters and complete markers at every pair of range boundaries', async () => {
+    const editor = await open(true)
+    const doc = editor.state.doc
+    const full = json(editor)
+    for (let from = 0; from <= doc.content.size; from++) {
+      for (let to = from; to <= doc.content.size; to++) {
+        expect(redactDocRange(doc, from, to), `range ${from}..${to}`).toBe(
+          redactTextBetween(full, from, to),
+        )
+      }
     }
   })
 

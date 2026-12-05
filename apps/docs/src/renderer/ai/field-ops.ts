@@ -467,10 +467,11 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
   const { tr, schema } = env
   const scope = (op.scope as (typeof SCOPES)[number] | undefined) ?? 'all'
   let numbering = 0
+  let changed = 0
   if (!env.editor.isEditable || env.editor.isDestroyed)
     return { op: 'updateFields', matched: 0, changed: 0, skippedProtected: 0 }
   if (scope === 'SEQ' || scope === 'all')
-    planStoryNumbering(tr, env.editor, [], {
+    changed = planStoryNumbering(tr, env.editor, [], {
       seqOnly: true,
       keepDirty: true,
       onComputed: () => {
@@ -522,6 +523,7 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
     if (!env.editor.storage.permRegions?.enabled || permRegionsAllow(marker))
       for (const step of marker.steps) candidate.step(step)
     for (const step of candidate.steps) tr.step(step)
+    changed++
   }
   for (const run of runs) {
     const locked = (run.instr ?? run.ref)?.attrs.locked === true
@@ -573,7 +575,7 @@ function runUpdateFields(op: Op, env: RunEnv, h: FieldOpHelpers, now = new Date(
   return {
     op: 'updateFields',
     matched: runs.length,
-    changed: recomputed + dirtied - skippedProtected,
+    changed,
     skippedProtected,
     detail: parts.join(', '),
   }

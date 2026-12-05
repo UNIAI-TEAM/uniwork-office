@@ -63,7 +63,7 @@ import {
   type PanelNote,
   type MindMapTreeNode,
 } from '@genoffice/agent-core'
-import { redactTextBetween, type RedactableNode } from './redact-view'
+import { redactDocRange } from './redact-view'
 import {
   composerNoteFor,
   imageGenerationAvailable,
@@ -1127,12 +1127,7 @@ export function AiPanel({
   const liveSelection = editor.state.selection
   const selectionText = liveSelection.empty
     ? ''
-    : redactTextBetween(
-        editor.getJSON() as RedactableNode,
-        liveSelection.from,
-        liveSelection.to,
-        '\n',
-      )
+    : redactDocRange(editor.state.doc, liveSelection.from, liveSelection.to)
         .replace(/\s+/g, ' ')
         .trim()
   const hasScopeSelection = selectionText.length > 0
@@ -1145,9 +1140,7 @@ export function AiPanel({
   const selectionScopeQuote = (): AiScopeQuoteData | undefined => {
     const { from, to, empty } = editor.state.selection
     if (empty) return undefined
-    const text = redactTextBetween(editor.getJSON() as RedactableNode, from, to, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
+    const text = redactDocRange(editor.state.doc, from, to, ' ').replace(/\s+/g, ' ').trim()
     if (!text) return undefined
     return {
       label: t('aiScopeSelection', { words: countWords(text) }),
@@ -1340,8 +1333,7 @@ export function AiPanel({
     const display = buildQueueSummary(t('aiQueueSubmitted', { count: entries.length }), entries)
     // consumed at send: the run rewrites the anchored passages, which would
     // orphan the anchors anyway; a failed run is retried via the retry action
-    onQueueConsume?.(editQueue.map((item) => item.qid))
-    runWith(instruction, display)
+    if (runWith(instruction, display)) onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
   const retry = () =>

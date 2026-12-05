@@ -8,7 +8,7 @@ import {
   type RevisionRange,
 } from '../editor/revisions'
 import type { StoryKind, StoryRevision } from '../editor/story-revisions'
-import { redactTextBetween } from './redact-view'
+import { redactDocRange } from './redact-view'
 
 export type RevisionType = 'insertion' | 'deletion' | 'formatting' | 'move'
 
@@ -166,7 +166,7 @@ export function listRevisionEntries(doc: PmNode, stories: StoryRevision[] = []):
       text:
         r.preview !== undefined
           ? 'Protected content'
-          : redactTextBetween(doc.toJSON(), r.from, r.to, ' ').replace(/\s+/g, ' ').trim(),
+          : redactDocRange(doc, r.from, r.to, ' ').replace(/\s+/g, ' ').trim(),
       ...(change ? { change } : {}),
       ...(r.recordId ? { recordId: r.recordId } : {}),
       from: r.from,

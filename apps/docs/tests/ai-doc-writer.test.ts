@@ -296,6 +296,36 @@ describe('write_document tool', () => {
     expect(texts(editor)).toEqual(['draft', 'more', 'mine'])
   })
 
+  it('refuses a whole-document replacement if the user edited the original during the stream', async () => {
+    const editor = await createBlankEditor()
+    editor.commands.setContent('<p>Original</p>')
+    const writer: AiDocWriter = {
+      write: async (_spec, preview) => {
+        preview('<p>Replacement</p>')
+        await tick()
+        editor.view.dispatch(
+          editor.state.tr.insertText(' revised', editor.state.doc.content.size - 1),
+        )
+        return { ok: true, html: '<p>Replacement</p>' }
+      },
+    }
+    const exec = await executeTool(
+      editor,
+      { id: 't', name: 'write_document', input: { plan: 'rewrite', replaceDocument: true } },
+      NUM_IDS,
+      undefined,
+      undefined,
+      null,
+      undefined,
+      undefined,
+      writer,
+    )
+    expect(exec.isError).toBe(true)
+    expect(exec.mutated).toBe(false)
+    expect(exec.output).toContain('get_document_context')
+    expect(texts(editor)).toEqual(['Original revised'])
+  })
+
   it('a failed or discarded write leaves the document unchanged', async () => {
     const editor = await createBlankEditor()
     const writer: AiDocWriter = {

@@ -6,6 +6,7 @@
 import React, { useState } from 'react'
 import { useImeEnterGuard } from '@genoffice/ui'
 import type { Editor } from '@tiptap/core'
+import { queueAnchorRange } from '../editor/ai-queue-anchors'
 import { useI18n } from '../i18n/locale'
 import {
   EDIT_INSTRUCTION_MAX,
@@ -50,7 +51,7 @@ export function EditQueueCard({
 
   if (items.length === 0) return null
   const folded = manualFold ?? items.length >= AUTO_COLLAPSE_FROM
-  const liveCount = items.filter((item) => resolveQueueItem(editor, item).target !== null).length
+  const liveCount = items.filter((item) => queueAnchorRange(editor.state, item.qid)).length
 
   return (
     <div className="ai-queue">

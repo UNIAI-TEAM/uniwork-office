@@ -6,6 +6,7 @@ import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-doc
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { executeOps } from '../src/renderer/ai/ops'
+import { executeTool } from '../src/renderer/ai/tools'
 import { evaluateIf, formatFieldDate, formatSeqNumber } from '../src/renderer/ai/field-ops'
 
 interface JsonNode {
@@ -195,6 +196,17 @@ describe('insertField', () => {
     expect(both.error).toContain('not both')
   })
 
+  it('references the addressed block on a missing anchor without quoting document text', () => {
+    const editor = createEditor([para('Quarterly review')])
+    const outcome = executeOps(editor, [
+      { op: 'insertField', target: at(0), type: 'PAGE', afterText: 'Appendix' },
+    ])
+    expect(outcome.ok).toBe(false)
+    expect(outcome.error).toContain('does not occur in block 0')
+    expect(outcome.error).not.toContain('Quarterly review')
+    expect(editor.state.doc.textContent).toBe('Quarterly review')
+  })
+
   it('afterText never lands inside an existing field result', () => {
     const seq = { type: 'instrField', attrs: { instr: 'SEQ Figure \\* ARABIC', dirty: true } }
     const editor = createEditor([
@@ -334,7 +346,7 @@ describe('updateFields', () => {
     ])
   })
 
-  it('a REF inside its own bookmark reads the paragraph without itself and stays stable', () => {
+  it('a REF inside its own bookmark reads the paragraph without itself and stays stable', async () => {
     const editor = createEditor([para('Chapter one.', { bookmarks: ['Self'] })])
     let outcome = executeOps(editor, [
       { op: 'insertField', target: at(0), type: 'REF', args: 'Self' },
@@ -349,6 +361,21 @@ describe('updateFields', () => {
       expect(refs()).toEqual(['Chapter one.', 'Chapter one.'])
     }
     expect(editor.state.doc.textContent).toBe('Chapter one.Chapter one.Chapter one.')
+    expect(outcome.results[0]!.detail).toContain('2 recomputed')
+    // Rechecking an already current field is a read, not a saved change.
+    const before = editor.state.doc
+    const current = await executeTool(
+      editor,
+      {
+        id: 'check',
+        name: 'apply_ops',
+        input: { ops: [{ op: 'updateFields', scope: 'REF' }] },
+      },
+      { bullet: null, ordered: null },
+    )
+    expect(current.isError).toBeFalsy()
+    expect(current.mutated).toBe(false)
+    expect(editor.state.doc).toBe(before)
   })
 
   it('renumbers SEQ fields, refreshes REF and DATE, and marks the rest dirty', () => {
