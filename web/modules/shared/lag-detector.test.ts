@@ -50,6 +50,7 @@ vi.mock('../../../apps/slides/src/session', () => {
     resetFontMetricsCache: vi.fn(),
     sessionDirty: vi.fn(() => false),
     sessions,
+    viewerWcIds: new Set<number>(),
     SLIDE_MARKER: 'slides-slide',
   }
 })
