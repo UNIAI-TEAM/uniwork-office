@@ -519,19 +519,15 @@ export function CropDialog({
       const dx = (e.clientX - drag.startX) / view.w
       const dy = (e.clientY - drag.startY) / view.h
       const s = drag.start
-      let { l, t: top, r, b } = s
-      if (drag.handle === 'move') {
-        const w = s.r - s.l
-        const h = s.b - s.t
-        l = Math.min(Math.max(0, s.l + dx), 1 - w)
-        top = Math.min(Math.max(0, s.t + dy), 1 - h)
-        r = l + w
-        b = top + h
-      } else {
+      if (drag.handle !== 'move') {
         setCrop(nudgeCropEdge(s, drag.handle, dx, dy, minW, minH))
         return
       }
-      setCrop({ l, t: top, r, b })
+      const w = s.r - s.l
+      const h = s.b - s.t
+      const l = Math.min(Math.max(0, s.l + dx), 1 - w)
+      const t = Math.min(Math.max(0, s.t + dy), 1 - h)
+      setCrop({ l, t, r: l + w, b: t + h })
     }
     const onUp = () => {
       dragRef.current = null
