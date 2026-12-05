@@ -189,6 +189,21 @@ describe('downloadCatalogEntry', () => {
     expect(fetchBytes).not.toHaveBeenCalled()
   })
 
+  it('delivers the same family to both stores when their requests overlap', async () => {
+    const family = syntheticFamily()
+    serve(family)
+    const other = join(dir, '第二个目录')
+    await Promise.all([
+      downloadCatalogEntry(env, family),
+      downloadCatalogEntry({ ...env, dir: other }, family),
+    ])
+    for (const file of family.files) {
+      const left = readFileSync(join(dir, file.file))
+      expect(createHash('sha256').update(left).digest('hex')).toBe(file.sha256)
+      expect(readFileSync(join(other, file.file))).toEqual(left)
+    }
+  })
+
   it('a second caller joins the first rather than fetching again', async () => {
     const family = syntheticFamily()
     serve(family)

@@ -2,7 +2,8 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { constants as fsConstants, existsSync, type Stats } from 'node:fs'
 import { cp, mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import { MAX_LEGACY_INPUT_BYTES } from './converted-documents'
@@ -1241,7 +1242,10 @@ export function buildSofficeArgs(opts: {
   outDir: string
   inputPath: string
 }): string[] {
-  const userInstallUrl = pathToFileURL(resolve(opts.profileDir)).href
+  // On Windows LibreOffice can exit zero without starting a conversion when
+  // its private profile is passed as a file URL without the directory slash.
+  const profile = resolve(opts.profileDir)
+  const userInstallUrl = pathToFileURL(process.platform === 'win32' ? profile + sep : profile).href
   const infilter = LEGACY_INFILTER_FOR_SOURCE[opts.sourceFormat]
   return [
     `-env:UserInstallation=${userInstallUrl}`,
@@ -1550,12 +1554,24 @@ async function runSingleSofficeJob(opts: {
       }
 
       let stderr = ''
-      child.stderr?.on('data', (chunk: Buffer | string) => {
-        if (stderr.length < 16_384) stderr += chunk.toString()
-      })
-      child.stdout?.on('data', (chunk: Buffer | string) => {
-        if (stderr.length < 16_384) stderr += chunk.toString()
-      })
+      let remaining = 16_384
+      // Pipe chunks need not end on a UTF-8 character. Each pipe has its own
+      // decoder, while both draw from the same diagnostic byte budget.
+      const collect = (stream: typeof child.stderr) => {
+        const decoder = new StringDecoder('utf8')
+        stream?.on('data', (chunk: Buffer | string) => {
+          if (!remaining) return
+          const bytes = (typeof chunk === 'string' ? Buffer.from(chunk) : chunk).subarray(
+            0,
+            remaining,
+          )
+          remaining -= bytes.length
+          stderr += decoder.write(bytes)
+        })
+        return decoder
+      }
+      const errors = collect(child.stderr)
+      const output = collect(child.stdout)
 
       let settled = false
       let timedOut = false
@@ -1621,7 +1637,7 @@ async function runSingleSofficeJob(opts: {
         settled = true
         cleanupListeners()
         terminateChild(true)
-        resolveRun({ code, stderr: stderr.trim() })
+        resolveRun({ code, stderr: (stderr + errors.end() + output.end()).trim() })
       })
       return promise
     }
@@ -1672,6 +1688,7 @@ async function runSingleSofficeJob(opts: {
     }
 
     const outBytes = new Uint8Array(await readFile(expectedOutPath))
+    if (signal?.aborted || defaultQueue.isClosed) throw cancelledError(sourceFormat)
     validateOoxmlOutputBytes(outBytes, targetFormat, sourceFormat)
     return outBytes
   } finally {
@@ -1755,6 +1772,7 @@ export async function convertLegacyFile(
 
   const resolvedPath = resolve(inputPath)
   const inputBytes = await readLegacyInput(resolvedPath, sourceFormat)
+  if (options.signal?.aborted || defaultQueue.isClosed) throw cancelledError(sourceFormat)
 
   const preflight = preflightLegacyBytes(inputBytes, sourceFormat)
   if (preflight.kind === 'ooxml_misnamed') {

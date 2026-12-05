@@ -31,6 +31,78 @@ function fakeFs() {
 }
 
 describe('createDocumentDiskWatcher', () => {
+  it('keeps only the newest subscription when A is reopened while its first stat is pending', async () => {
+    const disk = fakeFs()
+    disk.set('/a.md', { size: 1 })
+    disk.set('/b.md', { size: 2 })
+    let resume!: () => void
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve
+    })
+    let first = true
+    const fs = {
+      ...disk.fs,
+      stat: async (path: string) => {
+        const s = disk.fs.stat(path)
+        if (first) {
+          first = false
+          await gate
+        }
+        return s
+      },
+    }
+    const w = createDocumentDiskWatcher(() => {}, { fs })
+    const a = w.watch('/a.md')
+    await w.watch('/b.md')
+    disk.set('/a.md', { size: 3 })
+    await w.watch('/a.md')
+    resume()
+    await a
+    expect(await w.isCurrent()).toBe(true)
+    expect(disk.watcherCount('/a.md')).toBe(1)
+    w.dispose()
+    expect(disk.watcherCount('/a.md')).toBe(0)
+  })
+
+  it.each(['acknowledge', 'endOwnWrite', 'isCurrent'] as const)(
+    'does not apply a late %s result to a new path',
+    async (operation) => {
+      const disk = fakeFs()
+      disk.set('/a.md', { size: 1 })
+      // Equal stamps do not make an earlier save check valid for a different file.
+      disk.set('/b.md', { size: operation === 'isCurrent' ? 1 : 2 })
+      const w = createDocumentDiskWatcher(() => {}, { fs: disk.fs })
+      await w.watch('/a.md')
+      let resume!: () => void
+      const gate = new Promise<void>((resolve) => {
+        resume = resolve
+      })
+      const stat = disk.fs.stat
+      disk.fs.stat = async (path) => {
+        const s = stat(path)
+        if (path === '/a.md') await gate
+        return s
+      }
+      if (operation === 'endOwnWrite') w.beginOwnWrite()
+      const pending = operation === 'endOwnWrite' ? w.endOwnWrite('/a.md') : w[operation]()
+      await w.watch('/b.md')
+      resume()
+      const result = await pending
+      if (operation === 'isCurrent') expect(result).toBe(false)
+      expect(await w.isCurrent()).toBe(true)
+      w.dispose()
+    },
+  )
+
+  it('does not start watching a Save As destination after disposal', async () => {
+    const disk = fakeFs()
+    const w = createDocumentDiskWatcher(() => {}, { fs: disk.fs })
+    await w.watch('/a.md')
+    w.beginOwnWrite()
+    w.dispose()
+    await w.endOwnWrite('/b.md')
+    expect(disk.watcherCount('/b.md')).toBe(0)
+  })
   it('reports an external edit once and re-baselines', async () => {
     const disk = fakeFs()
     disk.set('/a.md', { mtimeMs: 10, size: 5 })

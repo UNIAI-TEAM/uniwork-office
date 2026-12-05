@@ -97,20 +97,11 @@ async function syncFileBestEffort(path: string): Promise<void> {
   }
 }
 
-function syncFileBestEffortSync(path: string): void {
-  let descriptor: number
-  try {
-    descriptor = openSync(path, 'r+')
-  } catch (error) {
-    if (TOLERATED_SYNC_CODES.has(errorCode(error))) return
-    throw error
-  }
+function syncFileBestEffortSync(descriptor: number): void {
   try {
     fsyncSync(descriptor)
   } catch (error) {
     if (!TOLERATED_SYNC_CODES.has(errorCode(error))) throw error
-  } finally {
-    closeSync(descriptor)
   }
 }
 
@@ -277,32 +268,45 @@ export function writeJsonAtomic(filePath: string, value: unknown): void {
   mkdirSync(dirname(filePath), { recursive: true })
   const json = JSON.stringify(value, null, 2)
   const tmp = tempPathBeside(filePath)
-  const removeTemp = () => {
-    try {
-      unlinkSync(tmp)
-    } catch {
-      /* temp never created */
-    }
-  }
+  // Only a failed publication may fall back in place. If staging failed,
+  // the old settings must remain untouched. Never clean up a name we didn't create.
+  const descriptor = openSync(tmp, 'wx')
+  let removeTemp = true
   try {
-    writeFileSync(tmp, json, { encoding: 'utf8', flag: 'wx' })
-    syncFileBestEffortSync(tmp)
+    try {
+      writeFileSync(descriptor, json, 'utf8')
+      syncFileBestEffortSync(descriptor)
+    } finally {
+      closeSync(descriptor)
+    }
     for (let attempt = 0; ; attempt += 1) {
       try {
         renameSync(tmp, filePath)
+        removeTemp = false
         return
       } catch (error) {
-        if (!isRetryableRename(error) || attempt >= RENAME_RETRY_DELAYS_MS.length) throw error
+        if (!isRetryableRename(error)) throw error
+        if (attempt >= RENAME_RETRY_DELAYS_MS.length) break
         sleepSync(RENAME_RETRY_DELAYS_MS[attempt] ?? 0)
       }
     }
-  } catch (error) {
-    if (isRetryableRename(error)) {
-      writeFileSync(filePath, json, 'utf8')
-      removeTemp()
-      return
+    const destination = openSync(filePath, 'w')
+    // Opening for write truncated the target. If its write/close now fails,
+    // the complete staged JSON is the recoverable copy; leave it in place.
+    removeTemp = false
+    try {
+      writeFileSync(destination, json, 'utf8')
+    } finally {
+      closeSync(destination)
     }
-    removeTemp()
-    throw error
+    removeTemp = true
+  } finally {
+    if (removeTemp) {
+      try {
+        unlinkSync(tmp)
+      } catch {
+        /* best effort */
+      }
+    }
   }
 }
