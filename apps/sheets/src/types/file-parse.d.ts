@@ -16,4 +16,4 @@ export interface ParsedFile {
 }
 
 /** parse an attachment into plain text (or flag it as image / unsupported) */
-export function parseFileToText(filePath: string): Promise<ParsedFile>
+export function parseFileToText(filePath: string, opts?: { maxChars?: number }): Promise<ParsedFile>

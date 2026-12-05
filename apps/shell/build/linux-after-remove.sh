@@ -10,8 +10,14 @@ case "$1" in
   *) exit 0 ;;
 esac
 
-if ! { type update-alternatives >/dev/null 2>&1 && update-alternatives --remove '${executable}' '/opt/${sanitizedProductName}/${executable}'; }; then
-  rm -f '/usr/bin/${executable}'
+app_link='/usr/bin/${executable}'
+app_target='/opt/${sanitizedProductName}/${executable}'
+if ! { type update-alternatives >/dev/null 2>&1 && update-alternatives --remove '${executable}' "$app_target"; }; then
+  # The post-install fallback creates this exact link. A replacement file,
+  # another target or an alternatives-managed link is not ours to unlink.
+  if [ -L "$app_link" ] && [ "$(readlink "$app_link")" = "$app_target" ]; then
+    rm -f "$app_link"
+  fi
 fi
 
 apparmor_target='/etc/apparmor.d/${executable}'
@@ -49,7 +55,7 @@ done
 # stays next to an admin's own source file, which may point Signed-By at it.
 if [ "$1" = purge ]; then
   apt_list=/etc/apt/sources.list.d/uniwork-office.sources
-  if [ ! -e "$apt_list" ] || [ "$(head -n 1 "$apt_list" 2>/dev/null)" = '# managed by uniwork-office' ]; then
+  if { [ ! -e "$apt_list" ] && [ ! -L "$apt_list" ]; } || [ "$(head -n 1 "$apt_list" 2>/dev/null)" = '# managed by uniwork-office' ]; then
     rm -f "$apt_list" /usr/share/keyrings/uniwork-office-archive-keyring.gpg
   fi
 fi

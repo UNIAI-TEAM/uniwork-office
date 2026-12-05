@@ -201,12 +201,10 @@ fn render_and_append(request: &EmfRequest) -> Result<(i32, i32), String> {
         // Another copy (ours or another application's) owns the clipboard now:
         // drop the picture rather than putting a stale one beside it.
         unsafe { DeleteEnhMetaFile(metafile) };
-        return Ok((metrics.width_px, metrics.height_px));
+        return Err("clipboard changed".into());
     }
-    match append_to_clipboard(metafile, sequence) {
-        Ok(()) => Ok((metrics.width_px, metrics.height_px)),
-        Err(error) => Err(error),
-    }
+    append_to_clipboard(metafile, sequence)?;
+    Ok((metrics.width_px, metrics.height_px))
 }
 
 /// The clipboard's sequence number: it moves whenever the clipboard is
@@ -472,7 +470,7 @@ fn append_to_clipboard(metafile: *mut core::ffi::c_void, sequence: u32) -> Resul
             if clipboard_sequence() != sequence {
                 unsafe { CloseClipboard() };
                 unsafe { DeleteEnhMetaFile(metafile) };
-                return Ok(());
+                return Err("clipboard changed".into());
             }
             if unsafe { SetClipboardData(CF_ENHMETAFILE as u32, metafile) }.is_null() {
                 unsafe { CloseClipboard() };
