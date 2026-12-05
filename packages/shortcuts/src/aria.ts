@@ -78,7 +78,7 @@ const DISPLAY_CHORD_PATTERNS: readonly RegExp[] = [
   /[⌘⌥⌃]|⇧\s*\S/,
   // a bare key in a parenthesised hint: (F12), (Esc), (Del), and the translated key names
   // the locale strings use: (Échap), (Entrée), (Entrar), (Invio), (Eingabetaste), (Suppr), (Entf)
-  /\(\s*(?:F(?:[1-9]|1[0-9]|2[0-4])|Esc|Escape|Échap|Echap|Del|Delete|Suppr|Supr|Entf|Tab|Enter|Entrée|Entrar|Intro|Invio|Eingabetaste|Return|PgUp|PgDn)\s*\)/,
+  /[(（]\s*(?:F(?:[1-9]|1[0-9]|2[0-4])|Esc|Escape|Échap|Echap|Del|Delete|Suppr|Supr|Entf|Tab|Enter|Entrée|Entrar|Intro|Invio|Eingabetaste|Return|PgUp|PgDn)\s*[)）]/,
 ]
 
 /**
