@@ -1,5 +1,5 @@
 import type { PreparedSkillMessage } from '@genoffice/ui'
-import { focusWorksheet } from './sheet-focus'
+import { focusWorksheet, noteSheetNavigation } from './sheet-focus'
 import {
   activateFormulaClosure,
   applyDefinedNames,
@@ -4203,6 +4203,14 @@ export function App({
       window.desktopApi?.onCloseSaveRequest?.(() => void closeSaveRef.current()) ??
       (() => undefined)
     const gridHost = document.getElementById('univer-container')
+    const onSheetTabPointerDown = (event: PointerEvent): void => {
+      if (event.button !== 0 || !(event.target instanceof Element)) return
+      const tab = event.target.closest('[data-u-comp="slide-tab-item"]')
+      if (!tab || tab.getAttribute('aria-selected') === 'true') return
+      const workbook = runtime.univerAPI.getActiveWorkbook()
+      if (workbook) noteSheetNavigation(workbook.getWorkbook())
+    }
+    gridHost?.addEventListener('pointerdown', onSheetTabPointerDown, true)
     const disposePictureTransfer = gridHost
       ? installPictureTransfer(gridHost, {
           isCellEditing: () => editingCellRef.current,
@@ -4481,6 +4489,7 @@ export function App({
       disposeCellImagePreview()
       disposeWheelZoom()
       gridHost?.removeEventListener('pointerdown', onSelectionPointerDown, true)
+      gridHost?.removeEventListener('pointerdown', onSheetTabPointerDown, true)
       window.removeEventListener('pointermove', onSelectionPointerMove, true)
       window.removeEventListener('pointerup', finishSelectionPointer, true)
       window.removeEventListener('pointercancel', finishSelectionPointer, true)
