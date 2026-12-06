@@ -34,16 +34,9 @@ async function waitForWorkbook(page: Page): Promise<void> {
 }
 
 /** center of cell A1: right of the ~46px row header, below the ~24px column header */
-async function cellA1(page: Page): Promise<{ x: number; y: number }> {
-  const grid = await page.evaluate(() => {
-    for (const canvas of document.querySelectorAll('canvas')) {
-      const rect = canvas.getBoundingClientRect()
-      if (rect.width > 500 && rect.height > 300) return { x: rect.x, y: rect.y }
-    }
-    return null
-  })
-  if (!grid) throw new Error('worksheet canvas not found')
-  return { x: grid.x + 46 + 43, y: grid.y + 24 + 12 }
+async function clickCellA1(page: Page): Promise<void> {
+  const grid = page.locator('canvas[id^="univer-sheet-main-canvas_"]:visible').first()
+  await grid.click({ position: { x: 46 + 43, y: 24 + 12 } })
 }
 
 test('a local ODS opens without LibreOffice and saves edits only to an XLSX copy', async () => {
@@ -70,8 +63,7 @@ test('a local ODS opens without LibreOffice and saves edits only to an XLSX copy
     await openFixtureFromPicker(opened, input)
     const sheets = await waitForPageWithUrl(opened.app, '://sheets/')
     await expect(sheets.getByText('My Sheet', { exact: true }).first()).toBeVisible()
-    const cell = await cellA1(sheets)
-    await sheets.mouse.click(cell.x, cell.y)
+    await clickCellA1(sheets)
     await expect(sheets.locator('[data-u-comp="defined-name"] input')).toHaveValue('A1')
     await sheets.keyboard.type('4321')
     await sheets.keyboard.press('Enter')
@@ -122,8 +114,7 @@ test.describe('sheets: edit and save an external workbook', () => {
       await pass.fill(original)
       await pass.press('Enter')
       await waitForWorkbook(page)
-      const point = await cellA1(page)
-      await page.mouse.click(point.x, point.y)
+      await clickCellA1(page)
       await page.keyboard.type('Encrypted edit')
       await page.keyboard.press('Enter')
       await page.getByRole('button', { name: 'Review', exact: true }).click()
@@ -206,15 +197,14 @@ test.describe('sheets: edit and save an external workbook', () => {
       const sheets = await waitForPageWithUrl(first.app, '://sheets/')
       await waitForWorkbook(sheets)
 
-      const a1 = await cellA1(sheets)
-      await sheets.mouse.click(a1.x, a1.y)
+      await clickCellA1(sheets)
       await expect(sheets.locator('[data-u-comp="defined-name"] input')).toHaveValue('A1')
 
       await sheets.keyboard.type('Hello', { delay: 50 })
       await sheets.keyboard.press('Enter')
 
       if (canReadClipboard) {
-        await sheets.mouse.click(a1.x, a1.y)
+        await clickCellA1(sheets)
         expect(await copyActiveCell(sheets)).toBe('Hello')
       }
       await sheets.screenshot({ path: screenshotPath('sheets-edited') })
@@ -243,8 +233,7 @@ test.describe('sheets: edit and save an external workbook', () => {
       const sheets = await waitForPageWithUrl(second.app, '://sheets/')
       await waitForWorkbook(sheets)
 
-      const a1 = await cellA1(sheets)
-      await sheets.mouse.click(a1.x, a1.y)
+      await clickCellA1(sheets)
       await expect(sheets.locator('[data-u-comp="defined-name"] input')).toHaveValue('A1')
       if (canReadClipboard) {
         expect(await copyActiveCell(sheets)).toBe('Hello')
