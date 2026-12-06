@@ -351,7 +351,12 @@ export function pruneUnreferencedNumbering(
     node.content?.forEach(walk)
   }
   walk(doc)
-  const newDefs = pending.newDefs.filter((d) => used.has(d.numId))
+  const restartNums = pending.restartNums.filter((r) => used.has(r.numId))
+  // A restart can be the last reference to a not-yet-saved list definition.
+  const restartedAbstracts = new Set(restartNums.map((r) => r.abstractNumId))
+  const newDefs = pending.newDefs.filter(
+    (d) => used.has(d.numId) || restartedAbstracts.has(`pending-${d.numId}`),
+  )
   const picIds = new Set<number>()
   for (const d of newDefs)
     for (const l of d.levels ?? []) if (l.picBulletId !== undefined) picIds.add(l.picBulletId)
@@ -359,7 +364,7 @@ export function pruneUnreferencedNumbering(
     if (e.level.picBulletId !== undefined) picIds.add(e.level.picBulletId)
   return {
     newDefs,
-    restartNums: pending.restartNums.filter((r) => used.has(r.numId)),
+    restartNums,
     levelEdits: pending.levelEdits,
     picBullets: pending.picBullets.filter((p) => picIds.has(p.id)),
   }

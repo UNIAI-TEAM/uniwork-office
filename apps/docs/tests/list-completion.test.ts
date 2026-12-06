@@ -546,3 +546,19 @@ describe('Change List Level and paragraph spacing', () => {
     expect(doc).toMatch(/<w:spacing [^>]*w:after="240"/)
   })
 })
+
+it('keeps a new list format when a restart at the first item replaces every original numId', async () => {
+  const h = await harness()
+  const numId = createCustomListDef(h.ctx, numberPresetLevels('upperRoman', '%1)'))!
+  threeItems(h.editor, numId)
+  h.editor.commands.setTextSelection(1)
+  expect(setNumberingValue(h.ctx, { mode: 'restart', value: 4 })).toBe(true)
+  const restartId = h.editor.state.doc.firstChild!.attrs.numId
+  expect(restartId).not.toBe(numId)
+  const saved = await h.save()
+  expect(saved.numbering.get(restartId)?.levels[0]).toMatchObject({
+    numFmt: 'upperRoman',
+    lvlText: '%1)',
+  })
+  expect(saved.numbering.get(restartId)?.startOverrides[0]).toBe(4)
+})
