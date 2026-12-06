@@ -20,7 +20,14 @@ import { parsePlaceholderMap, parseMasterTextStyles, presentationTextDefaults } 
 import { isPresetShapeType } from './preset-shape-types'
 import { custGeomXml, parseCustGeom, validCustGeomPath, type CustGeomPath } from './custgeom'
 import { scaledChildSize } from './group-geometry'
-import { nextSlideId } from './slide-ids'
+import {
+  addContentTypeOverride,
+  addPartRelationship,
+  nextSlidePath,
+  registerSlideReference,
+  unregisterSlideReference,
+  SLIDE_CONTENT_TYPE,
+} from './package-registration'
 import {
   alternateContentBranches,
   generateParagraphXml,
@@ -55,7 +62,7 @@ import {
   type NewTableOptions,
 } from './insert'
 import { BLANK_SLIDE_XML } from './blank'
-import { escapeXmlAttr, hasContentTypeOverride, maxRelationshipIdNumber } from './xml-utils'
+import { escapeXmlAttr, maxRelationshipIdNumber } from './xml-utils'
 import { elementSpid } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
 import { ensureCreationId, matchesElementRef } from './identity'
@@ -1047,23 +1054,12 @@ function imageRelFor(archive: PackageArchive, slide: Slide, mediaPath: string): 
     if (rel.type.endsWith('/image') && resolveTarget(slide.path, rel.target) === mediaPath)
       return rel.id
   }
-  const relsPath = relsPathFor(slide.path)
-  const rels =
-    archive.readText(relsPath) ??
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'
-  const maxRid = maxRelationshipIdNumber(rels)
-  const rid = `rId${maxRid + 1}`
-  // slide parts live in ppt/slides/, media in ppt/media/
-  const target = mediaPath.replace(/^ppt\//, '../')
-  const relXml = `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${target}"/>`
-  archive.entries.set(
-    relsPath,
-    Buffer.from(
-      rels.replace('</Relationships>', () => `${relXml}</Relationships>`),
-      'utf8',
-    ),
+  return addPartRelationship(
+    archive,
+    slide.path,
+    IMAGE_REL_TYPE,
+    mediaPath.replace(/^ppt\//, '../'),
   )
-  return rid
 }
 
 /**
@@ -1936,19 +1932,6 @@ export function replacePictureBytes(
 
 // ── New slides (duplicate an existing slide / blank slide) ────────────
 
-const SLIDE_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml'
-const SLIDE_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide'
-
-/** New slide part path: number = existing max + 1. */
-function nextSlidePath(archive: PackageArchive): string {
-  let maxNum = 0
-  for (const path of archive.entries.keys()) {
-    const m = /^ppt\/slides\/slide(\d+)\.xml$/.exec(path)
-    if (m) maxNum = Math.max(maxNum, Number(m[1]))
-  }
-  return `ppt/slides/slide${maxNum + 1}.xml`
-}
-
 /**
  * Register a new slide part (already written into the archive) with the package
  * and insert it into the deck: add an Override to [Content_Types].xml, register a
@@ -1973,34 +1956,7 @@ function registerNewSlide(opened: OpenedPptx, sourceIndex: number, newPath: stri
     )
   }
 
-  const presRelsPath = 'ppt/_rels/presentation.xml.rels'
-  const presRels = archive.readText(presRelsPath)
-  const presPath = 'ppt/presentation.xml'
-  const pres = archive.readText(presPath)
-  if (!presRels || !pres) return null
-  const maxRid = maxRelationshipIdNumber(presRels)
-  const newRid = `rId${maxRid + 1}`
-  const relXml = `<Relationship Id="${newRid}" Type="${SLIDE_REL_TYPE}" Target="${newPath.slice('ppt/'.length)}"/>`
-  archive.entries.set(
-    presRelsPath,
-    Buffer.from(
-      presRels.replace('</Relationships>', () => `${relXml}</Relationships>`),
-      'utf8',
-    ),
-  )
-
-  const newSldId = `<p:sldId id="${nextSlideId(pres)}" r:id="${newRid}"/>`
-  // Insert after the source slide's sldId; append to the end of the list when not found
-  const srcRid = [...archive.readRels(presPath).values()].find(
-    (r) => resolveTarget(presPath, r.target) === src.path,
-  )?.id
-  const srcTag = srcRid
-    ? new RegExp(`<p:sldId\\s[^>]*r:id="${srcRid}"[^>]*/>`).exec(pres)?.[0]
-    : undefined
-  const nextPres = srcTag
-    ? pres.replace(srcTag, () => `${srcTag}${newSldId}`)
-    : pres.replace('</p:sldIdLst>', () => `${newSldId}</p:sldIdLst>`)
-  archive.entries.set(presPath, Buffer.from(nextPres, 'utf8'))
+  if (!registerSlideReference(archive, src.path, sourceIndex, newPath)) return null
 
   const slide = parseSlideFromArchive(archive, newPath)
   if (!slide) return null
@@ -2352,25 +2308,9 @@ export function deleteSlide(opened: OpenedPptx, index: number): boolean {
   const slide = deck.slides[index]
   if (!slide || deck.slides.length <= 1) return false
 
-  const presPath = 'ppt/presentation.xml'
-  const presRelsPath = 'ppt/_rels/presentation.xml.rels'
-  const pres = archive.readText(presPath)
-  const presRels = archive.readText(presRelsPath)
-  if (!pres || !presRels) return false
-  const rid = [...archive.readRels(presPath).values()].find(
-    (r) => resolveTarget(presPath, r.target) === slide.path,
-  )?.id
-  if (!rid) return false
-
-  const sldTag = new RegExp(`<p:sldId\\s[^>]*r:id=["']${rid}["'][^>]*/>`).exec(pres)?.[0]
-  if (!sldTag) return false
-  archive.entries.set(presPath, Buffer.from(pres.replace(sldTag, ''), 'utf8'))
-  const relTag = new RegExp(`<Relationship\\s[^>]*Id=["']${rid}["'][^>]*/>`).exec(presRels)?.[0]
-  if (relTag) {
-    archive.entries.set(presRelsPath, Buffer.from(presRels.replace(relTag, ''), 'utf8'))
-  }
-
-  removePartWithOwnedResources(archive, slide.path)
+  if (!unregisterSlideReference(archive, slide.path, index)) return false
+  if (!deck.slides.some((other, i) => i !== index && other.path === slide.path))
+    removePartWithOwnedResources(archive, slide.path)
   deck.slides.splice(index, 1)
   return true
 }
@@ -2905,28 +2845,20 @@ export function ensureTableStylePart(
   if (existing === next) return
   archive.entries.set(path, Buffer.from(next, 'utf8'))
   if (existing) return
-  const ctPath = '[Content_Types].xml'
-  const ct = archive.readText(ctPath)
-  if (ct && !hasContentTypeOverride(ct, path)) {
-    archive.entries.set(
-      ctPath,
-      Buffer.from(
-        ct.replace(
-          '</Types>',
-          `<Override PartName="/${path}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml"/></Types>`,
-        ),
-        'utf8',
-      ),
-    )
-  }
+  addContentTypeOverride(
+    archive,
+    path,
+    'application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml',
+  )
   const presRelsPath = 'ppt/_rels/presentation.xml.rels'
   const presRels = archive.readText(presRelsPath)
   if (presRels && !presRels.includes('/relationships/tableStyles"')) {
-    const maxRid = maxRelationshipIdNumber(presRels)
-    const rel = `<Relationship Id="rId${maxRid + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles" Target="tableStyles.xml"/>`
-    archive.entries.set(
-      presRelsPath,
-      Buffer.from(presRels.replace('</Relationships>', rel + '</Relationships>'), 'utf8'),
+    addPartRelationship(
+      archive,
+      'ppt/presentation.xml',
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles',
+      'tableStyles.xml',
+      presRels,
     )
   }
 }

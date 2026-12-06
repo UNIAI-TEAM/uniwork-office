@@ -48,7 +48,11 @@ const SHAPE_TAGS = new Set([
 /** Locate complete direct children without interpreting markup in comments or text.
  * Group fragments may be incomplete; a slide must have a complete shape tree.
  */
-export function scanChildren(xml: string, parent: 'p:grpSp' | 'p:spTree', include: (name: string) => boolean) {
+export function scanChildren(
+  xml: string,
+  parent: 'p:grpSp' | 'p:spTree' | 'p:sldIdLst' | 'Relationships',
+  include: (name: string) => boolean,
+) {
   const elements: SpElement[] = []
   let found = false
   let depth = 0

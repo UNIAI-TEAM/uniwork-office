@@ -10,7 +10,8 @@
  */
 import type { PackageArchive } from './zip'
 import { relsPathFor, resolveTarget } from './zip'
-import { hasContentTypeOverride, maxRelationshipIdNumber } from './xml-utils'
+import { addContentTypeOverride } from './package-registration'
+import { maxRelationshipIdNumber } from './xml-utils'
 import type { SlideSize } from './types'
 import {
   LAYOUT_REL_TYPE,
@@ -197,20 +198,7 @@ export function ensureBuiltinLayout(
     '</Relationships>'
   archive.entries.set(relsPathFor(layoutPath), Buffer.from(layoutRels, 'utf8'))
 
-  const ctPath = '[Content_Types].xml'
-  const ct = archive.readText(ctPath)
-  if (ct && !hasContentTypeOverride(ct, layoutPath)) {
-    archive.entries.set(
-      ctPath,
-      Buffer.from(
-        ct.replace(
-          '</Types>',
-          `<Override PartName="/${layoutPath}" ContentType="${LAYOUT_CONTENT_TYPE}"/></Types>`,
-        ),
-        'utf8',
-      ),
-    )
-  }
+  addContentTypeOverride(archive, layoutPath, LAYOUT_CONTENT_TYPE)
 
   const maxRid = maxRelationshipIdNumber(masterRels)
   const rid = `rId${maxRid + 1}`

@@ -21,7 +21,8 @@ import {
   type Model3dRotation,
 } from './model3d'
 import type { EmuRect, Slide } from './types'
-import { creationIdXml, escapeXmlAttr, hasDefaultFor, maxRelationshipIdNumber } from './xml-utils'
+import { addContentTypeDefault } from './package-registration'
+import { creationIdXml, escapeXmlAttr, maxRelationshipIdNumber } from './xml-utils'
 import { relsPathFor } from './zip'
 import { appendRawElements, replacePictureBytes, type OpenedPptx } from './index'
 import { nextCNvPrId } from './insert'
@@ -87,18 +88,7 @@ export function solidPng(w: number, h: number, rgb: [number, number, number]): B
 // ── Shared part / rels surgery ─────────────────────────────────────────
 
 export function ensureDefaultContentType(opened: OpenedPptx, ext: string, mime: string): void {
-  const ctPath = '[Content_Types].xml'
-  const ct = opened.archive.readText(ctPath)
-  if (ct && !hasDefaultFor(ct, ext)) {
-    const dflt = `<Default Extension="${ext}" ContentType="${mime}"/>`
-    opened.archive.entries.set(
-      ctPath,
-      Buffer.from(
-        ct.replace('</Types>', () => `${dflt}</Types>`),
-        'utf8',
-      ),
-    )
-  }
+  addContentTypeDefault(opened.archive, ext, mime)
 }
 
 /** New media part: ppt/media/{prefix}N.ext, numbered max + 1 across the whole media dir. */
