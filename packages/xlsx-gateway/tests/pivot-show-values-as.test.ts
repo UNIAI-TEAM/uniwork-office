@@ -460,6 +460,52 @@ async function writePivotPackage(
 }
 
 describe('OOXML round trip', () => {
+  it('keeps a blank column member separate from the grand total in running totals', async () => {
+    const grid: Cell[][] = [
+      ['Region', 'Channel', 'Amount'],
+      ['A', '', 2],
+      ['A', 'Retail', 3],
+      ['B', '', 7],
+      ['B', 'Retail', 11],
+    ]
+    const op: BakeOp = {
+      rowFields: ['Region'],
+      columnField: 'Channel',
+      values: [{ field: 'Amount', agg: 'sum', showDataAs: 'runTotal', baseField: 'Region' }],
+    }
+    const { matrix } = buildPivotLayout(grid, op)
+    expect(matrix[1]).toEqual(['A', 2, 3, 5])
+    expect(matrix[2]).toEqual(['B', 9, 14, 23])
+    const { table, cache } = await writePivotPackage(grid, op)
+    expect(recomputePivotData(parsePivotDefinition(table, cache), grid).data.slice(0, 2)).toEqual([
+      [2, 3, 5],
+      [9, 14, 23],
+    ])
+  })
+
+  it('keeps distinct outer member pairs separate after parsing a pivot with punctuation', async () => {
+    const grid: Cell[][] = [
+      ['Team', 'Desk', 'Period', 'Amount'],
+      ['Red;1=s:Blue', 'Green', 'Jan', 2],
+      ['Red;1=s:Blue', 'Green', 'Feb', 3],
+      ['Red', 'Blue;1=s:Green', 'Jan', 7],
+      ['Red', 'Blue;1=s:Green', 'Feb', 11],
+    ]
+    const op: BakeOp = {
+      rowFields: ['Team', 'Desk', 'Period'],
+      values: [{ field: 'Amount', agg: 'sum', showDataAs: 'runTotal', baseField: 'Period' }],
+    }
+    const { table, cache } = await writePivotPackage(grid, op)
+    const definition = parsePivotDefinition(table, cache)
+    const { data } = recomputePivotData(definition, grid)
+    expect(data.filter((_, index) => definition.rowLines[index]?.t === 'data')).toEqual([
+      [2],
+      [5],
+      [7],
+      [18],
+    ])
+  })
+
   it('writes difference with baseField/baseItem and parses it back', async () => {
     const { table, cache } = await writePivotPackage(GRID, {
       rowFields: ['Region'],

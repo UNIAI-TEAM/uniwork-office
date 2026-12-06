@@ -8,6 +8,7 @@ import type {
 import { allowedByValueFilter, matchesLabelFilter } from './pivot-filters'
 import { evaluatePivotFormula, parsePivotFormula, type PivotFormulaAst } from './pivot-formula'
 import { groupLabel } from './pivot-grouping'
+import { pivotRowLookup } from './pivot-row-index'
 import { showDataAsNeedsBaseField } from './pivot-value-modes'
 
 /// Recomputes a pivot table's DATA AREA from fresh source values, keeping the
@@ -232,15 +233,11 @@ export function recomputePivotData(
     return true
   })
 
+  const lookup = pivotRowLookup(visibleRows, (field, row) =>
+    sourceKey(definition, field, row[field]),
+  )
   const matchingValues = (predicates: readonly AxisPredicate[], field: number): SourceCell[] =>
-    visibleRows
-      .filter((row) =>
-        predicates.every(
-          (predicate) =>
-            sourceKey(definition, predicate.field, row[predicate.field]) === predicate.key,
-        ),
-      )
-      .map((row) => row[field])
+    lookup(predicates).map((row) => row[field])
 
   // Calculated fields: source fields referenced by the formula resolve by
   // name; each group first takes the SUM of every referenced field, then
@@ -336,7 +333,7 @@ export function recomputePivotData(
   const showAsRuns = new Map<string, { cum: number[]; values: (number | null)[] }>()
   /// Canonical cache key of a predicate set (order preserved, fields+keys).
   const predicateKey = (predicates: readonly AxisPredicate[]): string =>
-    predicates.map((predicate) => `${predicate.field}=${predicate.key}`).join(';')
+    JSON.stringify(predicates.map(({ field, key }) => [field, key]))
 
   const data: (number | null)[][] = []
   definition.rowLines.forEach((rowLine, rowIndex) => {

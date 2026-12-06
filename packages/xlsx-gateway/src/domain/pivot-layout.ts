@@ -1,6 +1,7 @@
 import { allowedByValueFilter, matchesLabelFilter, type PivotFilterDef } from './pivot-filters'
 import { evaluatePivotFormula, parsePivotFormula } from './pivot-formula'
 import { groupValue, type PivotFieldGrouping } from './pivot-grouping'
+import { pivotRowLookup } from './pivot-row-index'
 import {
   defaultDataFieldCaption,
   normalizePivotPageFields,
@@ -254,24 +255,11 @@ export function buildPivotLayout(
     throw new PivotLayoutError('calcFieldNameDuplicate')
   }
 
-  // one globally deduplicated member list per level (first-seen = sharedItems order)
-  const levelItems: string[][] = rowFieldIndices.map(() => [])
-  const comboKeys = new Set<string>()
-  const colLevelItems: string[][] = columnFieldIndices.map(() => [])
-  const colComboKeys = new Set<string>()
-  const levelSortKeys: Map<string, number | null>[] = rowFieldIndices.map(() => new Map())
-  const colLevelSortKeys: Map<string, number | null>[] = columnFieldIndices.map(() => new Map())
-  const joinPath = (path: readonly string[]): string => path.join('\u0000')
   const allDataRows = grid.slice(1)
   // Page (report filter) members come from every source row; a selected item
   // then narrows the rows the rest of the report sees, as in Excel.
   const pageLevelItems: string[][] = pageFieldIndices.map((fieldIdx) => {
-    const items: string[] = []
-    for (const row of allDataRows) {
-      const label = String(row[fieldIdx] ?? '')
-      if (!items.includes(label)) items.push(label)
-    }
-    return items
+    return [...new Set(allDataRows.map((row) => String(row[fieldIdx] ?? '')))]
   })
   const pageItems: (number | null)[] = pageSpecs.map((page, index) => {
     if (page.item === undefined) return null
@@ -287,44 +275,25 @@ export function buildPivotLayout(
         String(row[pageFieldIndices[index]!] ?? '') === pageLevelItems[index]![item],
     ),
   )
-  for (const row of allDataRows) {
-    rowFieldIndices.forEach((fieldIdx, level) => {
-      const { label: key, sort } = dimGroupValue(fieldIdx, row)
-      if (!levelItems[level]!.includes(key)) {
-        levelItems[level]!.push(key)
-        levelSortKeys[level]!.set(key, sort)
-      }
-    })
-    columnFieldIndices.forEach((fieldIdx, level) => {
-      const { label: key, sort } = dimGroupValue(fieldIdx, row)
-      if (!colLevelItems[level]!.includes(key)) {
-        colLevelItems[level]!.push(key)
-        colLevelSortKeys[level]!.set(key, sort)
-      }
-    })
+  // Cache lists include filtered members; grouped labels sort by bucket, with
+  // ungrouped members and equal sort keys retaining first appearance.
+  const membersOf = (field: number): string[] => {
+    const seen = new Map<string, number | null>()
+    for (const row of allDataRows) {
+      const { label, sort } = dimGroupValue(field, row)
+      if (!seen.has(label)) seen.set(label, sort)
+    }
+    const items = [...seen.keys()]
+    return groupingByField.has(field)
+      ? items.sort((a, b) => {
+          const x = seen.get(a) ?? null
+          const y = seen.get(b) ?? null
+          return x === null ? (y === null ? 0 : 1) : y === null ? -1 : x - y
+        })
+      : items
   }
-  // grouped levels sort by bucket; pass-through values keep first-seen order after them
-  const sortGroupedLevel = (
-    items: string[],
-    fieldIdx: number,
-    sortKeys: Map<string, number | null>,
-  ): void => {
-    if (!groupingByField.has(fieldIdx)) return
-    items.sort((a, b) => {
-      const sortA = sortKeys.get(a) ?? null
-      const sortB = sortKeys.get(b) ?? null
-      if (sortA !== null && sortB !== null) return sortA - sortB
-      if (sortA !== null) return -1
-      if (sortB !== null) return 1
-      return 0
-    })
-  }
-  rowFieldIndices.forEach((fieldIdx, level) =>
-    sortGroupedLevel(levelItems[level]!, fieldIdx, levelSortKeys[level]!),
-  )
-  columnFieldIndices.forEach((fieldIdx, level) =>
-    sortGroupedLevel(colLevelItems[level]!, fieldIdx, colLevelSortKeys[level]!),
-  )
+  const levelItems = rowFieldIndices.map(membersOf)
+  const colLevelItems = columnFieldIndices.map(membersOf)
   const rowItems = levelItems[0] ?? []
   if (levelItems.some((items) => items.length > 10_000)) {
     throw new PivotLayoutError('tooManyRowItems')
@@ -490,48 +459,52 @@ export function buildPivotLayout(
     }
   }
 
-  for (const row of visibleRows) {
-    const path: string[] = []
-    rowFieldIndices.forEach((fieldIdx) => {
-      path.push(dimValue(fieldIdx, row))
-      comboKeys.add(joinPath(path))
+  // Sort only observed tuples, by the cache's per-level member order.
+  // Emit subtotals when a prefix ends, without enumerating absent combinations.
+  const axisLines = (
+    fields: number[],
+    items: string[][],
+    limit: number,
+    error: PivotLayoutErrorCode,
+  ): PivotLayoutLine[] => {
+    if (!fields.length) return []
+    const ordinals = items.map((members) => new Map(members.map((label, i) => [label, i])))
+    const seen = new Map<string, number[]>()
+    for (const row of visibleRows) {
+      const tuple = fields.map((field, i) => ordinals[i]!.get(dimValue(field, row))!)
+      seen.set(tuple.join(','), tuple)
+    }
+    const tuples = [...seen.values()].sort((a, b) => {
+      for (let i = 0; i < fields.length; i++) {
+        if (a[i] !== b[i]) return a[i]! - b[i]!
+      }
+      return 0
     })
-    const colPath: string[] = []
-    columnFieldIndices.forEach((fieldIdx) => {
-      colPath.push(dimValue(fieldIdx, row))
-      colComboKeys.add(joinPath(colPath))
+    const lines: PivotLayoutLine[] = []
+    tuples.forEach((members, i) => {
+      lines.push({ t: 'data', members })
+      const next = tuples[i + 1]
+      let common = 0
+      while (next && common < members.length && next[common] === members[common]) common++
+      for (let n = members.length - 1; n > common; n--) {
+        lines.push({ t: 'default', members: members.slice(0, n) })
+      }
+      if (lines.length > limit) throw new PivotLayoutError(error)
     })
+    return lines
   }
+  const labelsOf = (line: PivotLayoutLine, items: string[][]) =>
+    line.members.map((member, i) => items[i]![member]!)
+  const colLines = axisLines(columnFieldIndices, colLevelItems, 1_000, 'tooManyColLines')
+  const colLinePaths = colLines.map((line) => labelsOf(line, colLevelItems))
+  const rowLines = axisLines(rowFieldIndices, levelItems, 20_000, 'tooManyRowLines')
 
-  // column lines (without the grand-total column): data columns on every level, a subtotal column after each non-leaf member
-  const colLines: PivotLayoutLine[] = []
-  const colLinePaths: string[][] = []
-  const emitColLevel = (path: string[], indices: number[], depth: number): void => {
-    colLevelItems[depth]!.forEach((member, memberIndex) => {
-      if (!colComboKeys.has(joinPath([...path, member]))) return
-      if (depth === colLevels - 1) {
-        colLines.push({ t: 'data', members: [...indices, memberIndex] })
-        colLinePaths.push([...path, member])
-      } else {
-        emitColLevel([...path, member], [...indices, memberIndex], depth + 1)
-        colLines.push({ t: 'default', members: [...indices, memberIndex] })
-        colLinePaths.push([...path, member])
-      }
-    })
-  }
-  if (colLevels > 0) emitColLevel([], [], 0)
-  if (colLines.length > 1_000) throw new PivotLayoutError('tooManyColLines')
-
-  const bucketRows = (prefix: readonly string[], colPrefix: readonly string[]): PivotScalar[][] =>
-    visibleRows.filter((row) => {
-      for (let level = 0; level < prefix.length; level += 1) {
-        if (dimValue(rowFieldIndices[level]!, row) !== prefix[level]) return false
-      }
-      for (let level = 0; level < colPrefix.length; level += 1) {
-        if (dimValue(columnFieldIndices[level]!, row) !== colPrefix[level]) return false
-      }
-      return true
-    }) as PivotScalar[][]
+  const lookup = pivotRowLookup(visibleRows, dimValue)
+  const bucketRows = (prefix: readonly string[], colPrefix: readonly string[]) =>
+    lookup([
+      ...prefix.map((key, level) => ({ field: rowFieldIndices[level]!, key })),
+      ...colPrefix.map((key, level) => ({ field: columnFieldIndices[level]!, key })),
+    ])
 
   // Running-total / rank accumulations per (value spec × group): the group is
   // every coordinate except the base-field level, so the cumulative restarts
@@ -613,9 +586,12 @@ export function buildPivotLayout(
         if (!base || !ownFixed) return null
         const ownIndex = base.items.indexOf(ownPrefix[base.level]!)
         if (ownIndex < 0) return null
-        const groupKey =
-          `${spec.caption}\u0000${otherPrefix.join('\u0000')}\u0000` +
-          [...ownPrefix.slice(0, base.level), ...ownPrefix.slice(base.level + 1)].join('\u0000')
+        const groupKey = JSON.stringify([
+          valueSpecs.indexOf(spec),
+          otherPrefix,
+          ownPrefix.slice(0, base.level),
+          ownPrefix.slice(base.level + 1),
+        ])
         let acc = showAsAccumulations.get(groupKey)
         if (acc === undefined) {
           // Values per visible base item (item display order), then cumulative.
@@ -703,30 +679,19 @@ export function buildPivotLayout(
     headers[0]![levels + colLines.length] = labels.grandTotal
     matrix.push(...headers)
   }
-  const rowLines: PivotLayoutLine[] = []
-  const pendingLabels: (string | null)[] = new Array(Math.max(0, levels - 1)).fill(null)
-  const emitLevel = (path: string[], indices: number[], depth: number): void => {
-    levelItems[depth]!.forEach((member, memberIndex) => {
-      if (!comboKeys.has(joinPath([...path, member]))) return
-      if (depth === levels - 1) {
-        const rowLabels: (string | null)[] = [...pendingLabels, member]
-        pendingLabels.fill(null)
-        matrix.push([...rowLabels, ...valueCells([...path, member])])
-        rowLines.push({ t: 'data', members: [...indices, memberIndex] })
-      } else {
-        pendingLabels[depth] = member
-        emitLevel([...path, member], [...indices, memberIndex], depth + 1)
-        const subtotalLabels: (string | null)[] = new Array(levels).fill(null)
-        for (let level = 0; level < depth; level += 1) subtotalLabels[level] = path[level]!
-        subtotalLabels[depth] = member
-        subtotalLabels[depth + 1] = labels.subtotal
-        matrix.push([...subtotalLabels, ...valueCells([...path, member])])
-        rowLines.push({ t: 'default', members: [...indices, memberIndex] })
-      }
+  let previous: number[] = []
+  for (const line of rowLines) {
+    const path = labelsOf(line, levelItems)
+    const rowLabels: (string | null)[] = new Array(levels).fill(null)
+    let repeated = line.t === 'data'
+    path.forEach((label, i) => {
+      repeated = repeated && previous[i] === line.members[i] && i < levels - 1
+      if (!repeated) rowLabels[i] = label
     })
+    if (line.t === 'default') rowLabels[path.length] = labels.subtotal
+    else previous = line.members
+    matrix.push([...rowLabels, ...valueCells(path)])
   }
-  emitLevel([], [], 0)
-  if (rowLines.length > 20_000) throw new PivotLayoutError('tooManyRowLines')
   matrix.push([
     ...rowFieldsArray.map((_, i) => (i === 0 ? labels.grandTotal : '')),
     ...valueCells([]),
