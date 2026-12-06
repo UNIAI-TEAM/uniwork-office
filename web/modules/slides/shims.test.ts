@@ -159,6 +159,13 @@ describe('frame byte writers', () => {
     expect(pageWidthIn(0, 0)).toBe(13.333)
   })
 
+  it('keeps images in page order when a large ZIP is sorted by filename', async () => {
+    const zip = await JSZip.loadAsync(await zipImages('Deck', Array(1001).fill('AQ==')))
+    const names = Object.keys(zip.files)
+    expect(names[0]).toBe('Deck-0001.png')
+    expect(names.slice().sort()).toEqual(names)
+  })
+
   it('zipImages names the pages <base>-NN.png', async () => {
     const png = Buffer.from(encodePng(new Uint8Array(4), 1, 1)).toString('base64')
     const zip = await JSZip.loadAsync(await zipImages('Deck', [png, png]))

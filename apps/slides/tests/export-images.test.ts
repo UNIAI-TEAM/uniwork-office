@@ -39,6 +39,12 @@ describe('buildExportImagePaths', () => {
     expect(paths[99]).toBe(join('/tmp/out', 'deck-100.png'))
   })
 
+  it('keeps filename sort order equal to page order after page 999', () => {
+    const paths = buildExportImagePaths('/out', 'Deck', 1001, 'jpg')
+    expect(paths[0]).toBe(join('/out', 'Deck-0001.jpg'))
+    expect(paths.slice().sort()).toEqual(paths)
+  })
+
   it('carries the chosen extension (png and jpg)', () => {
     expect(buildExportImagePaths('/tmp/out', 'deck', 1, 'png')).toEqual([
       join('/tmp/out', 'deck-01.png'),
