@@ -200,7 +200,11 @@ describe('importSkillDir', () => {
 
   it('refuses a skill directory that is itself a symlink', () => {
     const { save, src, cleanup } = scaffold({}, { real: SKILL('real', 'A docx thing') })
-    symlinkSync(join(src, 'real'), join(src, 'linked'))
+    symlinkSync(
+      join(src, 'real'),
+      join(src, 'linked'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    )
     expect(() => importSkillDir(join(src, 'linked'), save)).toThrow('skill-import:dir-symlink')
     expect(existsSync(join(save, 'skills', 'linked'))).toBe(false)
     cleanup()

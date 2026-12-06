@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { PdfLoadError } from '@genoffice/pdf2docx'
@@ -176,7 +176,12 @@ function samePath(a: string, b: string): boolean {
     }
   }
   const [x, y] = [real(a), real(b)]
-  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y
+  if (process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y) return true
+  // Different names can still refer to the same file through a hard link.
+  const target = statSync(b, { bigint: true, throwIfNoEntry: false })
+  if (!target?.ino) return false
+  const source = statSync(a, { bigint: true })
+  return source.dev === target.dev && source.ino === target.ino
 }
 
 interface Produced {

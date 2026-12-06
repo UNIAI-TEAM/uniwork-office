@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -102,7 +102,8 @@ describe('loadMediaReference with caller-supplied roots', () => {
   it('refuses a file reached through a symlinked directory', async () => {
     writePng(secret)
     const dirLink = join(inside, 'linked-dir')
-    symlinkSync(outside, dirLink, 'dir')
+    symlinkSync(outside, dirLink, process.platform === 'win32' ? 'junction' : 'dir')
+    expect(realpathSync(join(dirLink, 'private.png'))).toBe(realpathSync(secret))
     await expect(loadMediaReference(join(dirLink, 'private.png'), [inside])).rejects.toThrow(
       /allowed/i,
     )
