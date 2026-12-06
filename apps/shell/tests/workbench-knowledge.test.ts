@@ -524,6 +524,92 @@ describe('Knowledge follows the projects Home hands down', () => {
     expect(host.querySelector('.wb-kn-foot')?.textContent).toContain('Unsaved changes')
   })
 
+  it('a refreshed tag list does not replace an unsaved note', async () => {
+    const { setProjects } = await mountLive([PACK])
+    const notes = host.querySelector<HTMLTextAreaElement>('.wb-kn-section textarea')!
+    await type(notes, 'Bring the revised quote')
+    await act(async () =>
+      setProjects([{ ...PACK, practice: { ...PACK.practice!, tags: ['new'] } }]),
+    )
+    expect(byLabel('Remove tag new')).toBeTruthy()
+    expect(notes.value).toBe('Bring the revised quote')
+    await click(buttonByText('Save'))
+    expect(project.patchPracticeMeta).toHaveBeenCalledWith({
+      projectId: 'p1',
+      patch: { notes: 'Bring the revised quote', tags: ['new'] },
+    })
+  })
+
+  it('edits typed during Save survive its refresh and can be saved and reopened', async () => {
+    const { setProjects, onRefresh } = await mountLive([PACK, PACK2])
+    let stored = PACK
+    let finish!: () => void
+    const wait = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    project.patchPracticeMeta.mockImplementation(async ({ patch }) => {
+      await wait
+      stored = { ...stored, practice: { ...stored.practice!, ...patch } }
+    })
+    onRefresh.mockImplementation(() => setProjects([stored, PACK2]))
+    const notes = () => host.querySelector<HTMLTextAreaElement>('.wb-kn-section textarea')!
+    const tag = () => host.querySelector<HTMLInputElement>('.wb-kn-tags input')!
+    await type(notes(), 'First note')
+    await type(tag(), 'first')
+    await click(buttonByText('Save'))
+    await type(notes(), 'Second note')
+    await type(tag(), 'second')
+    await act(async () => finish())
+    expect(stored.practice).toMatchObject({ notes: 'First note', tags: ['q4', 'first'] })
+    expect(notes().value).toBe('Second note')
+    expect(tag().value).toBe('second')
+    await click(buttonByText('Save'))
+    expect(stored.practice).toMatchObject({ notes: 'Second note', tags: ['q4', 'second'] })
+    await mountLive([stored])
+    expect(notes().value).toBe('Second note')
+    expect(byLabel('Remove tag second')).toBeTruthy()
+    expect(tag().value).toBe('')
+  })
+
+  it('a later edit keeps Save-and-leave on the current pack', async () => {
+    await mountLive([PACK, PACK2])
+    const notes = host.querySelector<HTMLTextAreaElement>('.wb-kn-section textarea')!
+    const next = Array.from(host.querySelectorAll<HTMLElement>('.wb-pack-item')).find((row) =>
+      row.textContent?.includes('Beta lease'),
+    )!
+    let finish!: () => void
+    project.patchPracticeMeta.mockImplementation(
+      () =>
+        new Promise<void>((r) => {
+          finish = r
+        }),
+    )
+    await type(notes, 'First note')
+    await click(next)
+    await click(buttonByText('Save', host.querySelector('.wb-confirm')!))
+    await type(notes, 'Second note')
+    await act(async () => finish())
+    expect(host.querySelector<HTMLTextAreaElement>('.wb-kn-section textarea')!.value).toBe(
+      'Second note',
+    )
+    expect(host.querySelector('.wb-kn-foot')?.textContent).toContain('Unsaved changes')
+  })
+
+  it('saving an already present tag leaves clean chips following later refreshes', async () => {
+    const { setProjects } = await mountLive([PACK])
+    const notes = host.querySelector<HTMLTextAreaElement>('.wb-kn-section textarea')!
+    await type(notes, 'New note')
+    await type(host.querySelector<HTMLInputElement>('.wb-kn-tags input')!, 'q4')
+    await click(buttonByText('Save'))
+    await act(async () =>
+      setProjects([
+        { ...PACK, practice: { ...PACK.practice!, notes: 'New note', tags: ['later'] } },
+      ]),
+    )
+    expect(byLabel('Remove tag later')).toBeTruthy()
+    expect(host.querySelector('.wb-kn-foot')?.textContent).not.toContain('Unsaved changes')
+  })
+
   it('the Materials pack chip lists packs in the Knowledge order, latest active first', async () => {
     const older = { ...PACK2, lastActiveAt: '2026-10-01T00:00:00Z' } as ProjectSummaryEntry
     const newer = { ...PACK, lastActiveAt: '2026-10-14T00:00:00Z' } as ProjectSummaryEntry

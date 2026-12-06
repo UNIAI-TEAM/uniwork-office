@@ -336,9 +336,6 @@ export function PracticeHome({
   const [cmpNotes, setCmpNotes] = useState('')
   // Compose fields left empty on submit: a line under each, the first one focused (spec 4.10)
   const [cmpErrors, setCmpErrors] = useState<ReadonlySet<string>>(() => new Set())
-  const [noteDraft, setNoteDraft] = useState('')
-  const [tagList, setTagList] = useState<string[]>([])
-  const [tagInput, setTagInput] = useState('')
   // null while the pack's file list loads, 'error' when it could not be read (never shown as empty)
   const [packFiles, setPackFiles] = useState<string[] | 'error' | null>(null)
   const [filesTick, setFilesTick] = useState(0)
@@ -486,14 +483,34 @@ export function PracticeHome({
     setTab(id)
   }
 
-  // keyed on the stored values, not the array: a refresh hands over a new array with the same
-  // tags, and that must not throw away unsaved edits
-  const storedTags = (meta?.tags ?? []).join('\n')
+  // Only edited fields override the current pack. Clean fields follow refreshes independently.
+  const packId = selected?.id
+  const storedNote = meta?.notes ?? ''
+  const storedTags = JSON.stringify(meta?.tags ?? [])
+  type TagEdit = { list: string[]; input: string }
+  const [noteEdit, setNoteEdit] = useState<string | null>(null)
+  const [tagEdit, setTagEdit] = useState<TagEdit | null>(null)
+  const revision = useRef(0)
   useEffect(() => {
-    setNoteDraft(meta?.notes ?? '')
-    setTagList(storedTags ? storedTags.split('\n') : [])
-    setTagInput('')
-  }, [selected?.id, meta?.notes, storedTags])
+    ++revision.current
+    setNoteEdit(null)
+    setTagEdit(null)
+  }, [packId])
+  useEffect(() => {
+    setNoteEdit((cur) => (cur === storedNote ? null : cur))
+  }, [storedNote])
+  useEffect(() => {
+    setTagEdit((cur) => (cur && !cur.input && JSON.stringify(cur.list) === storedTags ? null : cur))
+  }, [storedTags])
+  const noteDraft = noteEdit ?? storedNote
+  const tagList = tagEdit?.list ?? meta?.tags ?? []
+  const tagInput = tagEdit?.input ?? ''
+  const editTags = (list: string[], input: string) => {
+    ++revision.current
+    setTagEdit(
+      !input && JSON.stringify(list) === storedTags && busy !== 'meta' ? null : { list, input },
+    )
+  }
 
   // a new pack shows its skeleton; a reload of the same pack keeps the list until it answers
   useEffect(() => setPackFiles(null), [selectedId])
@@ -523,13 +540,12 @@ export function PracticeHome({
     !!meta &&
     (noteDraft !== (meta.notes ?? '') || tagsNow.join('\n') !== (meta.tags ?? []).join('\n'))
   const addTags = () => {
-    setTagList(tagsNow)
-    setTagInput('')
+    editTags(tagsNow, '')
   }
   const discardMeta = () => {
-    setNoteDraft(meta?.notes ?? '')
-    setTagList(meta?.tags ?? [])
-    setTagInput('')
+    ++revision.current
+    setNoteEdit(null)
+    setTagEdit(null)
   }
   /** anything that moves off the pack (another pack, another role) asks before unsaved notes or
    *  tags go: Save, Don't save, or stay (E-M15); an open confirm keeps its question */
@@ -730,16 +746,26 @@ export function PracticeHome({
     if (!selected || !meta) return false
     setBusy('meta')
     try {
+      const submitted = revision.current
       const tags = tagsNow
       await window.aiOfficeProject!.patchPracticeMeta({
         projectId: selected.id,
         patch: { notes: noteDraft, tags },
       })
-      setTagList(tags)
-      setTagInput('')
       onRefresh()
+      if (selectedIdRef.current !== selected.id) return false
+      // Convert the submitted text into chips only if it is still the text on screen.
+      if (tagEdit?.input) {
+        setTagEdit((cur) =>
+          cur !== tagEdit
+            ? cur
+            : JSON.stringify(tags) === storedTags
+              ? null
+              : { list: tags, input: '' },
+        )
+      }
       setNotice({ key: 'wbKnSaved' })
-      return true
+      return submitted === revision.current
     } catch (err) {
       setError(toastError(err))
       return false
@@ -1296,7 +1322,12 @@ export function PracticeHome({
                                   className="wb-kn-tag-x"
                                   aria-label={t('wbKnRemoveTag', { tag })}
                                   title={t('wbKnRemoveTag', { tag })}
-                                  onClick={() => setTagList((l) => l.filter((x) => x !== tag))}
+                                  onClick={() =>
+                                    editTags(
+                                      tagList.filter((x) => x !== tag),
+                                      tagInput,
+                                    )
+                                  }
                                 >
                                   <WbGlyph id="close" size={12} />
                                 </button>
@@ -1304,7 +1335,7 @@ export function PracticeHome({
                             ))}
                             <input
                               value={tagInput}
-                              onChange={(e) => setTagInput(e.target.value)}
+                              onChange={(e) => editTags(tagList, e.target.value)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ',') {
                                   e.preventDefault()
@@ -1322,7 +1353,11 @@ export function PracticeHome({
                             className="wb-input"
                             rows={4}
                             value={noteDraft}
-                            onChange={(e) => setNoteDraft(e.target.value)}
+                            onChange={(e) => {
+                              ++revision.current
+                              const value = e.target.value
+                              setNoteEdit(value === storedNote && busy !== 'meta' ? null : value)
+                            }}
                           />
                         </label>
                         <div className="wb-kn-foot">

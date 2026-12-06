@@ -74,6 +74,7 @@ export function WorkTasksPane({
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
   const toasts = useWbToast()
   const [draft, setDraft] = useState('')
+  const draftRevision = useRef(0)
   const [adding, setAdding] = useState(false)
   // Enter on an empty name: the error sits at the field
   const [missing, setMissing] = useState(false)
@@ -123,20 +124,21 @@ export function WorkTasksPane({
       actions: [{ label: 'acctRetry', onClick: retry }],
     })
 
-  const create = async (input: WorkCreateTaskInput): Promise<void> => {
+  const create = async (input: WorkCreateTaskInput, submitted: number): Promise<void> => {
     toasts.dismiss(WRITE_TOAST)
     setAdding(true)
     const r = await settleWork(window.uniworkWork.createTask(input))
     setAdding(false)
     if (input.workspaceId !== wsRef.current) return
     if (r.ok) {
-      setDraft('')
+      // A retry belongs to its original draft, even if the next task has the same title.
+      if (draftRevision.current === submitted) setDraft('')
       list.update((rows) => [r.value, ...rows])
       onWritten?.()
       return
     }
     // Retry sends the same Idempotency-Key: a lost answer never creates a second task
-    failed('wbTasksAddFailed', () => void create(input))
+    failed('wbTasksAddFailed', () => void create(input, submitted))
   }
 
   const submit = (e: FormEvent) => {
@@ -145,7 +147,10 @@ export function WorkTasksPane({
     if (!wsId || adding) return
     // no Add button: Enter submits, and an empty name says so at the field
     if (!title) return setMissing(true)
-    void create({ workspaceId: wsId, title, idempotencyKey: crypto.randomUUID() })
+    void create(
+      { workspaceId: wsId, title, idempotencyKey: crypto.randomUUID() },
+      draftRevision.current,
+    )
   }
 
   const today = localIsoDate(new Date())
@@ -222,6 +227,7 @@ export function WorkTasksPane({
             <input
               value={draft}
               onChange={(e) => {
+                draftRevision.current++
                 setDraft(e.target.value)
                 setMissing(false)
               }}
