@@ -7,6 +7,15 @@ export function sequenceMatches<T extends string | number>(
   left: readonly T[],
   right: readonly T[],
 ): Array<[number, number]> {
+  return sequenceMatchesWithin(left, right, Infinity)!
+}
+
+/** The same alignment, or null if the next band exceeds the remaining cell allowance. */
+export function sequenceMatchesWithin<T extends string | number>(
+  left: readonly T[],
+  right: readonly T[],
+  remainingCells: number,
+): Array<[number, number]> | null {
   const pairs: Array<[number, number]> = []
   let start = 0
   while (start < left.length && start < right.length && left[start] === right[start]) {
@@ -22,6 +31,10 @@ export function sequenceMatches<T extends string | number>(
   // pre-match a common suffix, which could select a different repeated item.
   const full = Math.max(n, m)
   for (let k = Math.min(full, Math.max(4, Math.abs(n - m))); ; k = Math.min(full, k * 4)) {
+    // Include the boundary column and charge each widening before allocating its table.
+    const cells = n * Math.min(m + 1, 2 * k + 1)
+    if (cells > remainingCells) return null
+    remainingCells -= cells
     const width = Math.min(m, 2 * k + 1)
     const advanceRight = new Uint8Array(Math.ceil((n * width) / 8))
     const cost = new Uint32Array(m + 1)

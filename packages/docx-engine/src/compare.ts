@@ -16,7 +16,7 @@
  * formatting changed is reported as a deletion of the old run plus an
  * insertion of the new one, which is honest but more verbose than Word.
  */
-import { sequenceMatches } from './sequence-matches'
+import { sequenceMatches, sequenceMatchesWithin } from './sequence-matches'
 import { saveDocx, type ParsedDocFull, type SaveBlock } from './patch'
 import type { Block, GeneratedBlock, RevisionInfo, Run } from './types'
 
@@ -268,18 +268,23 @@ function alignUnits<U extends { text: string }>(left: U[], right: U[], rules: Ru
   const out: Aligned<U>[] = []
   let li = 0
   let ri = 0
+  const appendGap = (l: number, r: number): void => {
+    if (li === l && ri === r) return
+    for (const entry of pairRegion(left.slice(li, l), right.slice(ri, r), rules)) out.push(entry)
+  }
   for (const [l, r] of anchors) {
-    out.push(...pairRegion(left.slice(li, l), right.slice(ri, r), rules))
+    appendGap(l, r)
     out.push({ kind: 'pair', left: left[l]!, right: right[r]! })
     li = l + 1
     ri = r + 1
   }
-  out.push(...pairRegion(left.slice(li), right.slice(ri), rules))
+  appendGap(left.length, right.length)
   return out
 }
 
-/** cells of the LCS table a gap between two unique anchors may cost before it is left unanchored */
+/** cells of the LCS table a gap between two unique anchors may cost before only sparse alignment is attempted */
 const LCS_GAP_CELLS = 4_000_000
+const SPARSE_GAP_CELLS = 250_000
 
 /**
  * The unchanged paragraphs that anchor the alignment: paragraphs whose text
@@ -312,10 +317,32 @@ function anchorPairs(left: string[], right: string[]): Array<[number, number]> {
   const fillGap = (lEnd: number, rEnd: number): void => {
     const n = lEnd - li
     const m = rEnd - ri
-    if (n > 0 && m > 0 && n * m <= LCS_GAP_CELLS) {
+    if (!n || !m) return
+    if (n * m <= LCS_GAP_CELLS) {
       for (const [l, r] of sequenceMatches(left.slice(li, lEnd), right.slice(ri, rEnd)))
         out.push([li + l, ri + r])
+      return
     }
+
+    // Only the formerly coarse path fixes equal ends: small gaps keep their existing LCS ties.
+    while (li < lEnd && ri < rEnd && left[li] === right[ri]) out.push([li++, ri++])
+    let lTail = lEnd
+    let rTail = rEnd
+    while (li < lTail && ri < rTail && left[lTail - 1] === right[rTail - 1]) {
+      lTail--
+      rTail--
+    }
+    if (li < lTail && ri < rTail) {
+      const a = left.slice(li, lTail)
+      const b = right.slice(ri, rTail)
+      if (a.length === b.length && alignedReplacements(a, b)) {
+        for (let i = 0; i < a.length; i++) if (a[i] === b[i]) out.push([li + i, ri + i])
+      } else {
+        const pairs = subsequencePairs(a, b) ?? sequenceMatchesWithin(a, b, SPARSE_GAP_CELLS)
+        if (pairs) for (const [l, r] of pairs) out.push([li + l, ri + r])
+      }
+    }
+    while (lTail < lEnd) out.push([lTail++, rTail++])
   }
   for (const [l, r] of unique) {
     fillGap(l, r)
@@ -325,6 +352,42 @@ function anchorPairs(left: string[], right: string[]): Array<[number, number]> {
   }
   fillGap(left.length, right.length)
   return out
+}
+
+/** A pure insertion/deletion region can be very far from the diagonal. If the
+ * shorter side is a subsequence, greedy matching attains its full length. */
+function subsequencePairs(left: string[], right: string[]): Array<[number, number]> | null {
+  if (left.length === right.length) return null
+  const leftShorter = left.length < right.length
+  const shorter = leftShorter ? left : right
+  const longer = leftShorter ? right : left
+  const pairs: Array<[number, number]> = []
+  let i = 0
+  for (let j = 0; j < longer.length && i < shorter.length; j++) {
+    if (shorter[i] === longer[j]) {
+      pairs.push(leftShorter ? [i, j] : [j, i])
+      i++
+    }
+  }
+  return i === shorter.length ? pairs : null
+}
+
+/** When the mismatching values on opposite sides are disjoint, the equal positions
+ * already attain the multiset upper bound for LCS. Keep edits in place among repeats.
+ * Stop this shortcut early for thick changes; the bounded matcher may still find a shift. */
+function alignedReplacements(left: string[], right: string[]): boolean {
+  const removed = new Set<string>()
+  const added = new Set<string>()
+  let changes = 0
+  for (let i = 0; i < left.length; i++) {
+    const a = left[i]!
+    const b = right[i]!
+    if (a === b) continue
+    if (++changes > 32 || added.has(a) || removed.has(b)) return false
+    removed.add(a)
+    added.add(b)
+  }
+  return true
 }
 
 /** the longest run of candidate pairs whose right index rises with the left one (pairs come sorted by left) */
