@@ -166,6 +166,7 @@ export function resolveSaveRequest(
         sheetName: resolveSheetName(state.sheetId),
         filter: state.filter,
         hiddenRows: state.hiddenRows,
+        ...(state.hiddenRowMask ? { hiddenRowMask: state.hiddenRowMask } : {}),
         visibilityRange: state.visibilityRange,
       })),
       hyperlinkEdits: [...linksBySheet].map(([sheetName, links]) => ({ sheetName, edits: links })),

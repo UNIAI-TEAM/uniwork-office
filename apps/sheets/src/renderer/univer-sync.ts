@@ -1,3 +1,4 @@
+import { filterRowVisibility } from '@genoffice/xlsx-gateway/shared/filter-row-mask'
 import { keepActiveSheet } from './sheet-focus'
 /**
  * Univer runtime synchronization helpers for the sheets renderer.
@@ -4249,7 +4250,10 @@ export function applyRowProperties(
       if (row.hidden) {
         const span = state.restoredFilterSpans.get(sheetId)
         if (span && row.row >= span.startRow && row.row <= span.endRow) {
-          claimedFilterRows.push(row.row)
+          // After native evaluation, the live mask already owns this span.
+          // Replaying an old file hide can resurrect cleared criteria and replaces
+          // the mask identity underneath an in-flight sparse viewport read.
+          if (!largeFilterOwnsSpan(state, sheetId)) claimedFilterRows.push(row.row)
         } else {
           hiddenRows.push(row.row)
         }
@@ -7112,7 +7116,10 @@ export function collectFilterStates(
     filterStates.push({
       sheetId,
       filter: { range: toCellArea(range), columns },
-      hiddenRows: filter.getFilteredOutRows(),
+      ...filterRowVisibility(
+        largeFilterHiddenRows(state, sheetId) ?? filter.getFilteredOutRows(),
+        visibilityRange,
+      ),
       visibilityRange: toCellArea(visibilityRange),
     })
   }

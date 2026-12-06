@@ -1,3 +1,8 @@
+import {
+  MAX_FILTER_ROW_LIST,
+  MAX_FILTER_ROW_WORDS,
+  validFilterRowMask,
+} from '@genoffice/xlsx-gateway/shared/filter-row-mask'
 import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
 import { parseCopyEmfRequest } from '../shared/copy-emf-request'
 import type { AiPanelPrefs } from '@genoffice/ui'
@@ -2921,18 +2926,30 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       throw new Error('Invalid workbook hyperlink edit.')
     }
   }
+  let filterRowWords = 0
   for (const state of input.filterStates) {
     if (
       !isRecord(state) ||
       typeof state.sheetId !== 'string' ||
       state.sheetId.length === 0 ||
       !Array.isArray(state.hiddenRows) ||
-      state.hiddenRows.length > 100_000 ||
+      state.hiddenRows.length > MAX_FILTER_ROW_LIST ||
       state.hiddenRows.some((row) => !isNonnegativeInteger(row))
     ) {
       throw new Error('Invalid workbook filter state.')
     }
-    parseCellArea(state.visibilityRange)
+    const span = parseCellArea(state.visibilityRange)
+    if (state.hiddenRowMask !== undefined) {
+      if (
+        state.hiddenRows.length ||
+        state.filter === null ||
+        !validFilterRowMask(state.hiddenRowMask, span)
+      )
+        throw new Error('Invalid workbook filter row mask.')
+      filterRowWords += state.hiddenRowMask.length
+      if (filterRowWords > MAX_FILTER_ROW_WORDS)
+        throw new Error('Too much packed filter visibility in one save.')
+    }
     if (state.filter === null) continue
     if (
       !isRecord(state.filter) ||

@@ -1,3 +1,8 @@
+import {
+  MAX_FILTER_ROW_LIST,
+  MAX_FILTER_ROW_WORDS,
+  validFilterRowMask,
+} from '@genoffice/xlsx-gateway/shared/filter-row-mask'
 import type { CopyEmfRequest } from './copy-emf-request'
 import type {
   ExternalLinksResult,
@@ -1690,10 +1695,24 @@ export const workbookFilterStateSchema = z
       })
       .strict()
       .nullable(),
-    hiddenRows: z.array(z.number().int().nonnegative().max(1_048_575)).max(100_000),
+    hiddenRows: z.array(z.number().int().nonnegative().max(1_048_575)).max(MAX_FILTER_ROW_LIST),
+    hiddenRowMask: z
+      .array(z.number().int().min(0).max(0xffff_ffff))
+      .max(MAX_FILTER_ROW_WORDS)
+      .optional(),
     visibilityRange: cellAreaSchema,
   })
   .strict()
+  .refine(
+    (state) =>
+      state.hiddenRowMask === undefined ||
+      (state.hiddenRows.length === 0 &&
+        state.filter !== null &&
+        validFilterRowMask(state.hiddenRowMask, state.visibilityRange)),
+    {
+      message: 'Invalid workbook filter row mask.',
+    },
+  )
 
 /// 1-31 characters, none of \ / ? * [ ] :, no leading/trailing apostrophe.
 const sheetNameSchema = z
@@ -2307,7 +2326,14 @@ const workbookSavePayloadSchema = z
     sheetOps: z.array(workbookSheetOpSchema).max(100),
     /// Final tab order (Univer sheet ids); required with any sheet op.
     sheetOrder: z.array(z.string().min(1)).max(1_000),
-    filterStates: z.array(workbookFilterStateSchema).max(1_000),
+    filterStates: z
+      .array(workbookFilterStateSchema)
+      .max(1_000)
+      .refine(
+        (states) =>
+          states.reduce((n, s) => n + (s.hiddenRowMask?.length ?? 0), 0) <= MAX_FILTER_ROW_WORDS,
+        { message: 'Too much packed filter visibility in one save.' },
+      ),
     hyperlinkEdits: z.array(workbookHyperlinkEditSchema).max(1_000),
     cfStates: z.array(workbookCfStateSchema).max(1_000),
     dvStates: z.array(workbookDvStateSchema).max(1_000),
