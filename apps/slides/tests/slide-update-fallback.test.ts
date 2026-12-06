@@ -38,6 +38,26 @@ function deferred<T>() {
 }
 
 describe('partial broadcast fallback', () => {
+  it('recovers the newer partial update even if its predecessor refresh rejects', async () => {
+    const old = deferred<RenderSlide[]>()
+    const live = [slide('s1'), slide('s2')]
+    const fetch = vi.fn(() => Promise.resolve(live)).mockImplementationOnce(() => old.promise)
+    const apply = vi.fn()
+    const onError = vi.fn()
+    const recovery = createBroadcastRecovery(fetch, apply, onError)
+    recovery.requestRefresh()
+    await Promise.resolve()
+    recovery.onBroadcast(true)
+    recovery.requestRefresh()
+    await Promise.resolve()
+    const error = new Error('first read interrupted')
+    old.reject(error)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(onError).toHaveBeenCalledWith(error)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(apply.mock.calls).toEqual([[live]])
+  })
+
   it.each([null, [], [slide('other')]])('signals missing base by returning null: %s', (current) => {
     expect(
       mergeBroadcastUpdate(current, {
