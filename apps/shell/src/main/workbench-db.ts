@@ -11,10 +11,13 @@ import {
   mkdirSync,
   copyFileSync,
   renameSync,
-  unlinkSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
   appendFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { installStdioGuard } from './stdio-guard'
 
 const SCHEMA_VERSION = 1
@@ -88,20 +91,29 @@ export class WorkbenchDb {
     this.rootDir = rootDir
     this.dbPath = join(this.rootDir, 'workbench.sqlite')
     mkdirSync(this.rootDir, { recursive: true })
-    const DatabaseSync = loadDatabaseSync()
-    this.db = new DatabaseSync(this.dbPath)
-    this.db.exec('PRAGMA journal_mode = WAL;')
-    this.db.exec('PRAGMA foreign_keys = ON;')
-    this.migrate()
+    this.db = this.open(this.dbPath)
   }
 
-  private migrate(): void {
-    this.db.exec(SCHEMA_SQL)
-    const row = this.db.prepare('SELECT value FROM meta WHERE key = ?').get('schema_version') as
+  private open(path: string): DatabaseSyncInstance {
+    const Database = loadDatabaseSync()
+    const db = new Database(path)
+    try {
+      db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
+      this.migrate(db)
+      return db
+    } catch (error) {
+      db.close()
+      throw error
+    }
+  }
+
+  private migrate(db: DatabaseSyncInstance): void {
+    db.exec(SCHEMA_SQL)
+    const row = db.prepare('SELECT value FROM meta WHERE key = ?').get('schema_version') as
       { value: string } | undefined
     const current = row ? Number(row.value) : 0
     if (!Number.isFinite(current) || current < SCHEMA_VERSION) {
-      this.db
+      db
         .prepare(
           'INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
         )
@@ -187,7 +199,7 @@ export class WorkbenchDb {
     return n
   }
 
-  replaceAll(keys: WbKvMap): number {
+  replaceAll(keys: Record<string, unknown>): number {
     const now = new Date().toISOString()
     const stmt = this.db.prepare('INSERT INTO wb_kv(key, value, updated_at) VALUES(?, ?, ?)')
     let n = 0
@@ -217,34 +229,56 @@ export class WorkbenchDb {
     return Number(row?.n ?? 0)
   }
 
-  /** Hot-swap DB file after import (reopens connection). */
+  /** Produce a standalone snapshot including committed WAL pages. */
+  snapshotBytes(): Buffer {
+    const dir = mkdtempSync(join(tmpdir(), 'uw-wb-snapshot-'))
+    try {
+      const path = join(dir, 'workbench.sqlite')
+      this.db.prepare('VACUUM INTO ?').run(path)
+      return readFileSync(path)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  /** Validate the copy before touching the open database. Keep a recoverable preimage. */
   replaceDatabaseFile(incomingPath: string): void {
     if (!existsSync(incomingPath)) throw new Error('incoming-db-missing')
-    this.close()
-    const bak = `${this.dbPath}.bak-${Date.now()}`
-    if (existsSync(this.dbPath)) {
-      try {
-        copyFileSync(this.dbPath, bak)
-      } catch {
-        /* ignore */
-      }
-    }
-    const tmp = `${this.dbPath}.import-tmp`
-    copyFileSync(incomingPath, tmp)
+    const dir = mkdtempSync(join(this.rootDir, '.wb-import-'))
+    const staged = join(dir, 'workbench.sqlite')
     try {
-      renameSync(tmp, this.dbPath)
-    } catch {
-      copyFileSync(tmp, this.dbPath)
+      copyFileSync(incomingPath, staged)
+      const Database = loadDatabaseSync()
+      const probe = new Database(staged, { readOnly: true })
       try {
-        unlinkSync(tmp)
-      } catch {
-        /* ignore */
+        probe.prepare('SELECT key, value, updated_at FROM wb_kv LIMIT 0').all()
+        probe.prepare('SELECT key, value FROM meta LIMIT 0').all()
+        if (probe.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') {
+          throw new Error('invalid-database')
+        }
+      } finally {
+        probe.close()
       }
+      this.open(staged).close()
+      const bak = `${this.dbPath}.bak-${Date.now()}-${dir.slice(-6)}`
+      this.db.prepare('VACUUM INTO ?').run(bak)
+      this.db.close()
+      let installed = false
+      try {
+        renameSync(staged, this.dbPath)
+        installed = true
+        this.db = this.open(this.dbPath)
+      } catch (error) {
+        if (installed) {
+          copyFileSync(bak, staged)
+          renameSync(staged, this.dbPath)
+        }
+        this.db = this.open(this.dbPath)
+        throw error
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
-    const DatabaseSync = loadDatabaseSync()
-    this.db = new DatabaseSync(this.dbPath)
-    this.db.exec('PRAGMA journal_mode = WAL;')
-    this.migrate()
   }
 }
 

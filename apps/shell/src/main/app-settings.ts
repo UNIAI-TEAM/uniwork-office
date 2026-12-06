@@ -8,13 +8,21 @@ import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
  */
 
 export function readAppSettings(path: string): Record<string, unknown> {
+  return loadSettings(path, false)
+}
+
+function loadSettings(path: string, forUpdate: boolean): Record<string, unknown> {
   try {
     const raw: unknown = JSON.parse(readFileSync(path, 'utf8'))
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       return raw as Record<string, unknown>
     }
-  } catch {
-    // missing or corrupt file: treat as empty settings
+  } catch (err) {
+    // Missing or malformed JSON can be initialized. An I/O failure does not
+    // establish an empty preimage for a read-modify-write.
+    if (forUpdate && !(err instanceof SyntaxError) && (err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw err
+    }
   }
   return {}
 }
@@ -24,7 +32,7 @@ export function readAppSettings(path: string): Record<string, unknown> {
  * file lives beside the destination so rename never crosses filesystems.
  */
 export function writeAppSettings(path: string, updates: Record<string, unknown>): void {
-  replaceAppSettings(path, { ...readAppSettings(path), ...updates })
+  replaceAppSettings(path, { ...loadSettings(path, true), ...updates })
 }
 
 /** Atomically replace the whole file (the one way to drop a key). */

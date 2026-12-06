@@ -123,6 +123,8 @@ export class FileIndexer {
         // a root that sits inside an excluded folder is not a tree to walk
         if (excluded.length > 0 && isUnderExcludedFolder(root, excluded)) continue
         const res = await this.ask({ id: 0, type: 'scan', root, excludedFolders: excluded })
+        // The shell closes the index immediately after stop; never schedule another root.
+        if (this.stopped) return
         // a crashed worker answers with an extract error; dropping the index on that would empty search
         if (res.type === 'scan') {
           for (const f of res.files) seen.set(f.path, f)
@@ -192,6 +194,7 @@ export class FileIndexer {
           continue
         }
         const res = await this.ask({ id: 0, type: 'extract', path: st.path })
+        if (this.stopped) return
         if (res.type !== 'extract' || isUnderExcludedFolder(f.path, this.excluded)) continue
         this.apply(st, res.result)
       }
