@@ -6,7 +6,9 @@ import type {
   EditTransformMultiOp,
 } from '../src/shared/ipc'
 import {
+  alignSelected,
   eraseInk,
+  groupSelected,
   regroupCandidates,
   regroupSelected,
   rotateSelected,
@@ -39,6 +41,38 @@ function setup(selectedIds: string[], boxes: Record<string, Box>, groupOf: Recor
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('arranging a selection', () => {
+  const shape = (sourceId: string, x: number) => ({
+    type: 'shape',
+    sourceId,
+    box: { x, y: 3, w: 10, h: 7, rotationDeg: 15 },
+  })
+  const slide = { nodes: [shape('back', 20), shape('middle', 0), shape('front', 20)] }
+  const ctx = (selectedIds: string[]) => ({ slide, selectedIds, current: 0 }) as ActionCtx
+
+  it('groups in paint order even when the frontmost shape was selected first', async () => {
+    const groupElements = vi.fn(async () => null)
+    vi.stubGlobal('window', { slidesApi: { groupElements } })
+    await groupSelected(ctx(['front', 'back']))
+    expect(groupElements).toHaveBeenCalledWith({ slideIndex: 0, sourceIds: ['back', 'front'] })
+    await groupSelected(ctx(['front', 'missing', 'back']))
+    expect(groupElements).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps selection order for distribution, including spatial ties', async () => {
+    const batchEditTransform = vi.fn(async (_op: BatchEditTransformOp) => null)
+    vi.stubGlobal('window', { slidesApi: { batchEditTransform } })
+    await alignSelected(ctx(['front', 'back', 'middle']), 'distribute-h')
+    expect(batchEditTransform.mock.calls[0]![0].items).toEqual(
+      [
+        ['front', 10],
+        ['back', 20],
+        ['middle', 0],
+      ].map(([sourceId, xPx]) => ({ sourceId, xPx, yPx: 3, wPx: 10, hPx: 7, rotationDeg: 15 })),
+    )
+  })
 })
 
 describe('multi-selection rotate', () => {

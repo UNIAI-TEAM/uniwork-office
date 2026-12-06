@@ -308,12 +308,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
   const pictureIds = selectedIds.length ? selectedIds : [ctxMenu.targetId]
   const cell = ctxMenu.cell
   // Group: multi-select and all are text/shape/picture
-  const canGroup =
-    selectedIds.length >= 2 &&
-    selectedIds.every((id) => {
-      const n = slide?.nodes.find((nn) => nn.sourceId === id)
-      return n && (n.type === 'text' || n.type === 'shape' || n.type === 'picture')
-    })
+  const canGroup = !!slide && !!arrangeActions.groupableSelection(slide.nodes, selectedIds)
   // Ungroup: single selection and it's a group
   const canUngroup = single && node?.type === 'group'
   const canRegroup =
