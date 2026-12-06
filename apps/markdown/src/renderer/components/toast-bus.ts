@@ -10,8 +10,11 @@ export interface ToastData {
 let emit: ((toast: ToastData) => void) | null = null
 
 /** Registered by ToastHost on mount; null while unmounted. */
-export function setToastEmitter(fn: ((toast: ToastData) => void) | null): void {
+export function setToastEmitter(fn: ((toast: ToastData) => void) | null): () => void {
   emit = fn
+  return () => {
+    if (emit === fn) emit = null
+  }
 }
 
 export function showToast(text: string, kind: 'success' | 'error' = 'success'): void {

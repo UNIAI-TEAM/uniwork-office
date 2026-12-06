@@ -18,6 +18,7 @@
     "./color-picker.css": "./src/color-picker.css",
     "./dropdown.css": "./src/dropdown.css",
     "./find-panel.css": "./src/find-panel.css",
+    "./editor-toast": "./src/EditorToast.tsx",
     "./ribbon-tab-scroller": "./src/RibbonTabScroller.tsx",
     "./ribbon-collapse.css": "./src/ribbon-collapse.css",
     "./markdown.css": "./src/markdown.css",
