@@ -36,16 +36,23 @@ export function buildAllRenderSlides(opened: OpenedPptx, fitWidthPx: number): Re
   // Read presentation.xml + its rels ONCE for the whole deck: a per-slide slideIdOfPath
   // would re-parse them for every slide, making a full-deck rebuild O(N^2).
   const sldIds = slideIdsByPath(opened)
-  return opened.deck.slides.map((s, i) =>
-    buildRenderSlide(s, opened.deck.size, {
-      fitWidthPx,
-      media: makeMediaResolver(opened, s.path),
-      metrics: getFontMetrics(),
-      slideNo: i + 1,
-      // the PPTX slide id: what server comments anchor a slide by
-      sldId: sldIds.get(s.path),
-    }),
-  )
+  return opened.deck.slides.map((s, i) => renderPage(opened, fitWidthPx, s, i, sldIds.get(s.path)))
+}
+
+function renderPage(
+  opened: OpenedPptx,
+  fitWidthPx: number,
+  slide: Slide,
+  index: number,
+  sldId: string | undefined,
+) {
+  return buildRenderSlide(slide, opened.deck.size, {
+    fitWidthPx,
+    media: makeMediaResolver(opened, slide.path),
+    metrics: getFontMetrics(),
+    slideNo: index + 1,
+    sldId,
+  })
 }
 
 /** Insertions only change new pages and shifted slide-number fields. Order is cheap
@@ -56,6 +63,8 @@ export function buildSlideUpdate(
   changed: number[] = [],
 ): SlideUpdate {
   const previous = new Map(before.map((path, i) => [path, i]))
+  const changedIndices = new Set(changed)
+  let ids: Map<string, string> | undefined
   const hasNumber = (el: SlideElement): boolean =>
     el.type === 'group'
       ? el.children.some(hasNumber)
@@ -70,9 +79,9 @@ export function buildSlideUpdate(
         oldIndex !== undefined &&
         oldIndex !== i &&
         [...s.elements, ...(s.decorations ?? [])].some(hasNumber)
-      return oldIndex === undefined || changed.includes(i) || renumber
-        ? [rebuildSlide(session, i)!]
-        : []
+      if (oldIndex !== undefined && !changedIndices.has(i) && !renumber) return []
+      ids ??= slideIdsByPath(session.opened)
+      return [renderPage(session.opened, session.fitWidthPx, s, i, ids.get(s.path))]
     }),
   }
   // The transaction just queued this edit. Supply its partial state to other attached
@@ -172,13 +181,13 @@ export function makeMediaResolver(opened: OpenedPptx, slidePath?: string) {
 export function rebuildSlide(session: Session, slideIndex: number): RenderSlide | null {
   const slide = session.opened.deck.slides[slideIndex]
   if (!slide) return null
-  return buildRenderSlide(slide, session.opened.deck.size, {
-    fitWidthPx: session.fitWidthPx,
-    media: makeMediaResolver(session.opened, slide.path),
-    metrics: getFontMetrics(),
-    slideNo: slideIndex + 1,
-    sldId: slideIdOfPath(session.opened, slide.path),
-  })
+  return renderPage(
+    session.opened,
+    session.fitWidthPx,
+    slide,
+    slideIndex,
+    slideIdOfPath(session.opened, slide.path),
+  )
 }
 
 /**
@@ -189,13 +198,13 @@ export function rebuildSlide(session: Session, slideIndex: number): RenderSlide 
 export function rebuildSlideWithReparse(session: Session, slideIndex: number): RenderSlide | null {
   const fresh = materializeSlide(session.opened, slideIndex)
   if (!fresh) return null
-  return buildRenderSlide(fresh, session.opened.deck.size, {
-    fitWidthPx: session.fitWidthPx,
-    media: makeMediaResolver(session.opened, fresh.path),
-    metrics: getFontMetrics(),
-    slideNo: slideIndex + 1,
-    sldId: slideIdOfPath(session.opened, fresh.path),
-  })
+  return renderPage(
+    session.opened,
+    session.fitWidthPx,
+    fresh,
+    slideIndex,
+    slideIdOfPath(session.opened, fresh.path),
+  )
 }
 
 /** Theme body (minor) Latin font: fallback shown in the ribbon font box when the selection has no text element. */

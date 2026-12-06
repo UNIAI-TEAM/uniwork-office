@@ -21,11 +21,7 @@ import { ShowMediaLayer } from './ShowMediaLayer'
 import { useI18n } from '../i18n/locale'
 import { MorphStage } from './MorphStage'
 import { InkLayer, type InkStroke } from './ShowInk'
-import {
-  createBroadcastRecovery,
-  mergeBroadcastUpdate,
-  type BroadcastRecovery,
-} from '../../shared/slide-update'
+import { createBroadcastRecovery, mergeBroadcastUpdate } from '../../shared/slide-update'
 import { useSlideImages } from '../slide-images'
 import { isWeb } from '../capabilities'
 import { showNavKey } from '../show-keys'
@@ -65,60 +61,63 @@ export function AudienceView() {
   const [strokes, setStrokes] = useState<InkStroke[]>([])
   const [laser, setLaser] = useState<{ x: number; y: number } | null>(null)
 
-  const broadcastRecoveryRef = useRef<BroadcastRecovery | null>(null)
-  // Document load: session already shared; retry covers the occasional timing where the window beats the sharing
-  useEffect(() => {
-    let stop = false
-    const tryLoad = (attempt: number) => {
-      void window.slidesApi.getRenderSlides().then((r) => {
-        if (stop) return
-        if (r && r.length > 0) {
-          broadcastRecoveryRef.current?.invalidate()
-          slidesRef.current = r
-          setSlides(r)
-        } else if (attempt < 20) window.setTimeout(() => tryLoad(attempt + 1), 250)
-      })
-    }
-    tryLoad(0)
-    return () => {
-      stop = true
-    }
-  }, [])
-
   // Mid-show edits from the presenter window arrive as shared-session broadcasts.
   // The sync cursor doesn't change on a content edit, so clear it: once the
   // reloaded animation lists land, the seek effect re-aligns the player against
   // the fresh deck instead of keeping stale animation state.
   useEffect(() => {
+    let stopped = false
+    let revision = 0
+    let timer: number | undefined
+    const applyDeck = (next: RenderSlide[]) => {
+      slidesRef.current = next
+      setSlides(next)
+    }
     const recovery = createBroadcastRecovery(
       () => window.slidesApi.getRenderSlides(),
-      (next) => {
-        slidesRef.current = next
-        setSlides(next)
-      },
+      applyDeck,
       (error) => console.error('Failed to refresh audience deck:', error),
     )
-    broadcastRecoveryRef.current = recovery
+    // Sharing the session can finish after the audience opens. A startup read
+    // must not replace a broadcast, or cancel recovery of a newer partial update.
+    const load = async (attempt: number) => {
+      if (stopped || slidesRef.current?.length) return
+      const startedAt = revision
+      try {
+        const deck = await window.slidesApi.getRenderSlides()
+        if (stopped || slidesRef.current?.length) return
+        if (deck?.length && startedAt === revision) {
+          recovery.invalidate()
+          applyDeck(deck)
+          return
+        }
+      } catch (error) {
+        if (stopped || slidesRef.current?.length) return
+        if (attempt === 20) console.error('Failed to load audience deck:', error)
+      }
+      if (attempt < 20) timer = window.setTimeout(() => void load(attempt + 1), 250)
+    }
+    void load(0)
     const off = window.slidesApi.onDeckChanged?.(({ slides: all, order }) => {
       if ((order?.length ?? all.length) === 0) return
+      revision += 1
       cursorRef.current = ''
       recovery.onBroadcast(!!order)
       if (order) {
         const merged = mergeBroadcastUpdate(slidesRef.current, { slides: all, order })
         if (merged) {
-          slidesRef.current = merged
-          setSlides(merged)
+          applyDeck(merged)
         } else {
           recovery.requestRefresh()
         }
       } else {
-        slidesRef.current = all
-        setSlides(all)
+        applyDeck(all)
       }
     })
     return () => {
       recovery.invalidate()
-      broadcastRecoveryRef.current = null
+      stopped = true
+      window.clearTimeout(timer)
       off?.()
     }
   }, [])

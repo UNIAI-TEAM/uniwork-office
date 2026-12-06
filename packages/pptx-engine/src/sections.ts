@@ -65,6 +65,10 @@ function readSlideEntries(opened: OpenedPptx): SlideEntry[] {
   if (!pres) return []
   const inner = /<p:sldIdLst>([\s\S]*?)<\/p:sldIdLst>/.exec(pres)?.[1] ?? ''
   const rels = archive.readRels(PRES_PATH)
+  const indexByPath = new Map<string, number>()
+  deck.slides.forEach((slide, i) => {
+    if (!indexByPath.has(slide.path)) indexByPath.set(slide.path, i)
+  })
   const out: SlideEntry[] = []
   for (const m of inner.matchAll(/<p:sldId\b[^>]*\/>/g)) {
     const sldId = /\bid="(\d+)"/.exec(m[0])?.[1]
@@ -72,7 +76,7 @@ function readSlideEntries(opened: OpenedPptx): SlideEntry[] {
     if (!sldId || !rId) continue
     const rel = rels.get(rId)
     const path = rel ? resolveTarget(PRES_PATH, rel.target) : undefined
-    const deckIndex = path ? deck.slides.findIndex((s) => s.path === path) : -1
+    const deckIndex = path ? (indexByPath.get(path) ?? -1) : -1
     out.push({ sldId, rId, deckIndex, path })
   }
   return out
@@ -95,7 +99,8 @@ export function slideIdOfPath(opened: OpenedPptx, slidePath: string): string | u
 export function slideIdsByPath(opened: OpenedPptx): Map<string, string> {
   const out = new Map<string, string>()
   for (const e of readSlideEntries(opened)) {
-    if (e.path) out.set(e.path, e.sldId)
+    // Match slideIdOfPath even if two presentation entries target the same part.
+    if (e.path && !out.has(e.path)) out.set(e.path, e.sldId)
   }
   return out
 }
