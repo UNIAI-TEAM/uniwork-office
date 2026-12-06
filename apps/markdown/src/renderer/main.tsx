@@ -17,6 +17,7 @@ import '@genoffice/ui/ai-panel-prefs.css'
 import '@genoffice/ui/ai-scope-quote.css'
 import '@genoffice/ui/image-viewer.css'
 import 'katex/dist/katex.min.css'
+import '@genoffice/ui/mind-map-card.css'
 import './styles.css'
 import '@genoffice/ui/clarify-card.css'
 // after styles.css: the shared AI panel skin overrides the per-app panel look
