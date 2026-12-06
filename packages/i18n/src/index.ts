@@ -165,13 +165,13 @@ export const platformShortcuts: (text: string) => string = IS_MAC
 export type Params = Record<string, string | number>
 
 /** fill {name} placeholders; unknown or nullish ones are left as-is */
-export function format(template: string, params?: Params): string {
-  if (!params) return template
-  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-    // hasOwn guards inherited properties; the nullish check keeps an explicitly
-    // undefined param from rendering as the literal text "undefined"
-    Object.hasOwn(params, name) && params[name] != null ? String(params[name]) : match,
-  )
+export function format(template: string, params?: Params, defaults?: Params): string {
+  if ((!params && !defaults) || !template.includes('{')) return template
+  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+    const source = params && Object.hasOwn(params, name) ? params : defaults
+    const value = source && Object.hasOwn(source, name) ? source[name] : undefined
+    return value == null ? match : String(value)
+  })
 }
 
 /** per-language dictionaries; zh defines the key set, all others must match it */
@@ -217,13 +217,14 @@ export function onUiLangChange(listener: (lang: Lang) => void): () => void {
  */
 export function createI18n<D extends Record<string, string>>(
   dicts: LangDicts<D> | ((lang: Lang) => Partial<D> | undefined),
+  defaults?: Params,
 ) {
   const read = typeof dicts === 'function' ? dicts : (lang: Lang) => dicts[lang]
   return (lang: Lang, key: keyof D, params?: Params): string => {
     // A shard that predates a key must degrade (en, then zh, then the key)
     // instead of throwing inside format()
     const text = read(lang)?.[key] ?? read('en')?.[key] ?? read('zh')?.[key] ?? String(key)
-    return format(platformShortcuts(text), params)
+    return format(platformShortcuts(text), params, defaults)
   }
 }
 

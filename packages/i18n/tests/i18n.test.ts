@@ -205,6 +205,24 @@ describe('shortcut rewrite order', () => {
 })
 
 describe('createI18n', () => {
+  it('reads defaults only for placeholders without an explicit value', () => {
+    let reads = 0
+    const t = createI18n(() => ({ plain: 'Plain', keyed: '{key} / {n} / {unknown}' }), {
+      get key() {
+        reads++
+        return 'Ctrl+S'
+      },
+    })
+    expect(t('en', 'plain')).toBe('Plain')
+    expect(t('en', 'keyed', { key: '', n: 0 })).toBe(' / 0 / {unknown}')
+    expect(t('en', 'keyed', { key: undefined, n: 1 } as unknown as Params)).toBe(
+      '{key} / 1 / {unknown}',
+    )
+    expect(reads).toBe(0)
+    expect(t('en', 'keyed', { n: '{key}' })).toBe('Ctrl+S / {key} / {unknown}')
+    expect(reads).toBe(1)
+  })
+
   it('reads fallback dictionaries only when a translation is absent', () => {
     const reads: string[] = []
     type Dict = { primary: string; fallback: string; base: string; empty: string }

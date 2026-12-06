@@ -9,10 +9,8 @@ import {
   type Lang,
   type Params,
 } from '@genoffice/i18n'
-import { sheetsHint } from '../sheets-keymap'
+import { sheetsHint } from '../sheets-key-hints'
 import { strings } from './strings'
-
-const translateRaw = createI18n(strings)
 
 /**
  * Strings name the Save / Undo keys as `{saveKeys}` / `{undoKeys}` instead of a
@@ -20,12 +18,14 @@ const translateRaw = createI18n(strings)
  * sheets-07) for this platform and surface, so a notice never says ⌘S to a
  * Windows or web user. Explicit params win.
  */
-const translate = (lang: Lang, key: StringKey, params?: Params): string =>
-  translateRaw(lang, key, {
-    saveKeys: sheetsHint('sheets-03'),
-    undoKeys: sheetsHint('sheets-07'),
-    ...params,
-  })
+const translate = createI18n(strings, {
+  get saveKeys() {
+    return sheetsHint('sheets-03')
+  },
+  get undoKeys() {
+    return sheetsHint('sheets-07')
+  },
+})
 
 export type StringKey = keyof typeof strings.zh
 export type TFunc = (key: StringKey, params?: Params) => string
