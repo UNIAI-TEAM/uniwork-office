@@ -11,7 +11,7 @@ import type { DocProtection } from './types'
 // Word's default iteration count for newly generated hashes.
 export const DEFAULT_SPIN_COUNT = 100000
 // Upper bound for untrusted spinCount values read from document XML.
-// Each iteration costs one Subtle.digest call, so an unbounded value
+// Each iteration costs one SHA-512 digest, so an unbounded value
 // from a hostile file would stall the opener (CPU DoS). Both the pure
 // helper below and the verify path clamp to this limit before any
 // hashing starts, so there is exactly one policy for untrusted counts.
@@ -82,6 +82,14 @@ async function iteratedSha512(
   spinCount: number,
 ): Promise<Uint8Array> {
   const subtle = globalThis.crypto.subtle
+  // Node queues each WebCrypto digest on its thread pool. For these small dependent
+  // rounds use its one-shot SHA-512, retaining an async round every 256 to yield.
+  // Electron and browsers keep their renderer's WebCrypto provider.
+  const native =
+    typeof process !== 'undefined' && !process.versions?.electron
+      ? (process.getBuiltinModule?.('node:crypto') as typeof import('node:crypto') | undefined)
+      : undefined
+  const oneShot = native?.webcrypto.subtle === subtle ? native.hash : undefined
   let hash = new Uint8Array(await subtle.digest('SHA-512', concat(salt, utf16le(password))))
   // Operation-local input; the next round starts only after the provider resolves.
   const input = new Uint8Array(hash.length + 4)
@@ -89,7 +97,10 @@ async function iteratedSha512(
   for (let index = 0; index < spinCount; index++) {
     input.set(hash)
     counter.setUint32(0, index, true)
-    hash = new Uint8Array(await subtle.digest('SHA-512', input))
+    hash =
+      oneShot && (index + 1) % 256 !== 0
+        ? oneShot('sha512', input, 'buffer')
+        : new Uint8Array(await subtle.digest('SHA-512', input))
   }
   return hash
 }

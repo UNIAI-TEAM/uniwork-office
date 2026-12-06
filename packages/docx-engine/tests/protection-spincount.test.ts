@@ -124,3 +124,16 @@ it('verifies independently salted documents concurrently across the first counte
   )
   expect(verified).toEqual([true, true])
 })
+
+it('keeps all digest rounds on a host-supplied WebCrypto provider', async () => {
+  const creds = await hashProtectionPassword('local fixture', 2)
+  const subtle = globalThis.crypto.subtle
+  const digest = vi.fn(subtle.digest.bind(subtle))
+  vi.stubGlobal('crypto', { subtle: { digest } })
+  try {
+    await expect(verifyProtectionPassword('local fixture', creds)).resolves.toBe(true)
+    expect(digest).toHaveBeenCalledTimes(3)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
