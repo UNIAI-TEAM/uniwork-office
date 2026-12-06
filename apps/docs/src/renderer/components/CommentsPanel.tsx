@@ -13,7 +13,7 @@ import { isWebFrame } from '../capabilities'
 import { displayCommentAuthor } from '../comment-author'
 import { indexCommentReplies } from '../comment-threads'
 import { useI18n } from '../i18n/locale'
-import { absoluteDate, authorInitials, authorInk } from '../editor/comment-card'
+import { absoluteDate, authorInitials, authorInk, commentImageStyle } from '../editor/comment-card'
 import { revWhen } from '../editor/margin-annotations'
 import { commentImageFromFile } from '../review-actions'
 import { IconCheck, IconComment, IconPicture } from './icons'
@@ -372,7 +372,9 @@ export const CommentsPanel = memo(function CommentsPanel({
           ) : (
             <>
               <div className="comment-text">{c.text}</div>
-              {c.image && <img className="comment-image" src={commentImageSrc(c.image)} alt="" />}
+              {c.image && (
+                <img className="comment-image" src={commentImageSrc(c.image)} style={commentImageStyle(c.image)} alt="" />
+              )}
             </>
           )}
         </div>
@@ -389,7 +391,9 @@ export const CommentsPanel = memo(function CommentsPanel({
             ) : (
               <>
                 <div className="comment-text">{r.text}</div>
-                {r.image && <img className="comment-image" src={commentImageSrc(r.image)} alt="" />}
+                {r.image && (
+                  <img className="comment-image" src={commentImageSrc(r.image)} style={commentImageStyle(r.image)} alt="" />
+                )}
               </>
             )}
           </div>

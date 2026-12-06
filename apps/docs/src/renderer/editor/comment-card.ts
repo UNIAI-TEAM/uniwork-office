@@ -1,6 +1,11 @@
 /** Shared bits of the Word-style comment card: the Comments panel (React) and the margin bubbles (DOM) read the same identity helpers and class names */
-import type { CommentInfo } from '@genoffice/docx-engine'
+import type { CommentImage, CommentInfo } from '@genoffice/docx-engine'
 import { REVISION_INK_COUNT } from './revision-filters'
+
+/** Keep the saved drawing proportions when a narrow card caps its width. */
+export function commentImageStyle({ widthPx, heightPx }: CommentImage) {
+  return { width: `${widthPx}px`, aspectRatio: `${widthPx} / ${heightPx}` }
+}
 
 export const inkVar = (idx: number) =>
   idx === 0 ? 'var(--docs-paper-rev-ink)' : `var(--docs-paper-rev-ink-${idx})`

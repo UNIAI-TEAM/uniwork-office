@@ -32,7 +32,7 @@ import { displayCommentAuthor } from '../comment-author'
 import { indexCommentReplies } from '../comment-threads'
 import { getLang, t } from '../i18n/locale'
 import { collectRevisions } from './revisions'
-import { absoluteDate, authorInitials, authorInk } from './comment-card'
+import { absoluteDate, authorInitials, authorInk, commentImageStyle } from './comment-card'
 import { balloonRevKinds, currentBalloonMode } from './revision-view'
 import { trackChangesOptionsState } from './track-changes-options'
 
@@ -337,6 +337,7 @@ function makeBubble(
       img.className = 'comment-image'
       img.src = `data:${c.image.mime};base64,${c.image.base64}`
       img.alt = ''
+      Object.assign(img.style, commentImageStyle(c.image))
       entry.appendChild(img)
     }
     bubble.appendChild(entry)

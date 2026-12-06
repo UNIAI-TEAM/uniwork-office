@@ -5004,7 +5004,9 @@ th[data-rev-fmt] {
 
 .comment-image {
   display: block;
-  max-width: 100%;
+  /* The saved drawing extent is the picture itself; reserve room for its frame. */
+  box-sizing: content-box;
+  max-width: calc(100% - 2px);
   border: 1px solid var(--border);
   border-radius: 4px;
   margin-top: 6px;
