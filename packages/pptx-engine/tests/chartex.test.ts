@@ -23,6 +23,29 @@ const SUNBURST = `<?xml version="1.0"?><cx:chartSpace xmlns:cx="cx" xmlns:a="a" 
 <cx:dataId val="0"/></cx:series></cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>`
 
 describe('parseChartExXml', () => {
+  it('uses category and size dimensions when the source also has color dimensions', () => {
+    const withColor = SUNBURST.replace(
+      '<cx:strDim',
+      '<cx:strDim type="colorStr"><cx:lvl ptCount="1"><cx:pt idx="0">Tint</cx:pt></cx:lvl></cx:strDim><cx:strDim',
+    ).replace(
+      '<cx:numDim',
+      '<cx:numDim type="colorVal"><cx:lvl ptCount="1"><cx:pt idx="0">0.5</cx:pt></cx:lvl></cx:numDim><cx:numDim',
+    )
+    expect(parseChartExXml(withColor)).toEqual(parseChartExXml(SUNBURST))
+  })
+
+  it('never takes another dataset when a series explicitly names a missing one', () => {
+    expect(parseChartExXml(FUNNEL.replace('<cx:dataId val="0"', '<cx:dataId val="4"'))).toBeNull()
+  })
+
+  it('keeps the funnel category-axis gap when the value axis is also present', () => {
+    const withAxes = FUNNEL.replace(
+      '<cx:axis id="1">',
+      '<cx:axis id="2"><cx:valScaling/></cx:axis><cx:axis id="1">',
+    )
+    expect(parseChartExXml(withAxes)?.gapWidthPct).toBeCloseTo(6)
+  })
+
   it('funnel: categories + values + gap fraction + placeholder title', () => {
     const m = parseChartExXml(FUNNEL)!
     expect(m.kind).toBe('funnel')

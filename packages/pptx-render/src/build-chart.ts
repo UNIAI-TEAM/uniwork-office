@@ -3481,10 +3481,11 @@ function buildSunburstNode(
     label: string
     depth: number
     value: number
-    children: TNode[]
+    children?: Map<string, TNode>
     point?: number
   }
-  const root: TNode = { label: '', depth: 0, value: 0, children: [] }
+  const root: TNode = { label: '', depth: 0, value: 0 }
+  let rings = 0
   const depth = sb.levels.length
   const n = sb.sizes.length
   for (let i = 0; i < n; i++) {
@@ -3495,25 +3496,24 @@ function buildSunburstNode(
       const label = sb.levels[depth - 1 - d]?.[i] ?? ''
       if (!label) break
       // Merge by label: a row that ended at this ancestor earlier is the same node
-      let child = cur.children.find((c) => c.label === label)
+      const children = (cur.children ??= new Map())
+      let child = children.get(label)
       if (!child) {
-        child = { label, depth: d + 1, value: 0, children: [] }
-        cur.children.push(child)
+        child = { label, depth: d + 1, value: 0 }
+        children.set(label, child)
+        rings = Math.max(rings, d + 1)
       }
       child.value += size
       cur = child
     }
     cur.point ??= i
-    cur.value ||= size
   }
-  if (root.children.length === 0) return null
-  root.value = root.children.reduce((a, c) => a + c.value, 0)
-  // PowerPoint orders every node's children by value, largest first
-  const sortRec = (t: TNode) => {
-    t.children.sort((a, b) => b.value - a.value)
-    t.children.forEach(sortRec)
-  }
-  sortRec(root)
+  if (!root.children) return null
+  // Stable sort retains data order for equal sizes, independent of branch colors.
+  const bySize = (children: Map<string, TNode>) =>
+    [...children.values()].sort((a, b) => b.value - a.value)
+  const branches = bySize(root.children)
+  for (const child of root.children.values()) root.value += child.value
 
   const labelSizePx = ptToPx(chartTextPt(model), vp.scale) * 0.8
   const style: RunStyle = {
@@ -3536,8 +3536,6 @@ function buildSunburstNode(
   const R = Math.max(Math.min(box.w, box.h) / 2 - pad, 5)
   const cx = box.w / 2
   const cy = box.h / 2
-  const maxDepth = (t: TNode): number => Math.max(t.depth, ...t.children.map(maxDepth))
-  const rings = Math.max(maxDepth(root), 1)
   const holeR = R * 0.2
   const ringT = (R - holeR) / rings
 
@@ -3578,14 +3576,15 @@ function buildSunburstNode(
       }
     }
     let a = startDeg
-    for (const c of t.children) {
+    if (!t.children) return
+    for (const c of bySize(t.children)) {
       const s = (c.value / t.value) * sweepDeg
-      drawNode(c, a, s, t.depth === 0 ? (rootColors.get(c.label) ?? palette[0]!) : fill)
+      drawNode(c, a, s, fill)
       a += s
     }
   }
   let a = -90
-  for (const c of root.children) {
+  for (const c of branches) {
     const s = (c.value / root.value) * 360
     drawNode(c, a, s, rootColors.get(c.label) ?? palette[0]!)
     a += s
