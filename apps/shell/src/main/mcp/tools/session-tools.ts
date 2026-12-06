@@ -192,7 +192,8 @@ export function createSessionTools(
         // rebuilding the document from scratch.
         const failure = saveFailure(result)
         if (failure) throw new Error(failure)
-        host.end()
+        // An overlapping create_session may already have selected a different tab.
+        if (host.current() === session) host.end()
         // Normalize the success shape: drivers differ (docs returns `{ok,path}`,
         // slides just `{path}`), and an agent that checks `ok` on every family
         // would read the slides save as a failure. A driver that returned a
