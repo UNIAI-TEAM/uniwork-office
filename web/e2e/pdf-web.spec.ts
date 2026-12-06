@@ -196,6 +196,35 @@ async function waitVersion(page: Page, versionId: string): Promise<void> {
 test.describe('pdf module on the web', () => {
   test.skip(!built(), 'no dist-web/pdf build: npm run build:web -- --module pdf')
 
+  test('form widgets leave the surrounding page text selectable', async ({ page }) => {
+    const problems = await watch(page)
+    const frame = await openPdf(page, { fixture: 'pdf-form.pdf' })
+    const field = frame.locator('input.pdf-form-input[title="name"]')
+    await field.click()
+    await expect(field).toBeFocused()
+
+    const line = frame.locator('.textLayer span', { hasText: 'The quick brown fox' }).first()
+    await line.scrollIntoViewIfNeeded()
+    const bounds = await line.evaluate((span) => {
+      const text = span.firstChild!
+      const words = 'quick brown fox'
+      const start = text.textContent!.indexOf(words)
+      const range = document.createRange()
+      range.setStart(text, start)
+      range.setEnd(text, start + words.length)
+      const box = range.getBoundingClientRect()
+      return { left: box.left, right: box.right, y: box.top + box.height / 2 }
+    })
+    const off = await frameOffset(page)
+    const y = off.y + bounds.y
+    await page.mouse.move(off.x + bounds.left + 0.1, y)
+    await page.mouse.down()
+    await page.mouse.move(off.x + bounds.right - 0.1, y, { steps: 12 })
+    await page.mouse.up()
+    expect(await frame.evaluate(() => window.getSelection()?.toString())).toBe('quick brown fox')
+    await noProblems(page, frame, problems)
+  })
+
   test('edit round trip: annotate, fill, save, conflict, reopen, page ops, Save As, print', async ({
     page,
   }) => {
