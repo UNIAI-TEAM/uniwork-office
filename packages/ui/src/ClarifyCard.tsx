@@ -213,8 +213,8 @@ export function ClarifyCard({
               {t('aiClarifySubmit')}
             </button>
           ) : (
-            /* Multi-select waits for an explicit Next; single-select advances by picking. */
-            q.multi && (
+            /* Multi-select and typed answers need Next; picking a single preset advances automatically. */
+            (q.multi || !!other[q.id]?.trim()) && (
               <button
                 type="button"
                 className="ai-clarify-next"

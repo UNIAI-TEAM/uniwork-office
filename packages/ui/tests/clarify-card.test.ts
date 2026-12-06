@@ -61,3 +61,61 @@ it('cancels auto-advance while typing and submits the latest answers exactly onc
     vi.unstubAllGlobals()
   }
 })
+
+it('advances a single-choice question with only Other and keeps that answer on back', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.useFakeTimers()
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const submit = vi.fn()
+  const other = () => host.querySelector('input')!
+  const next = () => host.querySelector<HTMLButtonElement>('.ai-clarify-next')
+  const type = (value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        other(),
+        value,
+      )
+      other().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  try {
+    act(() =>
+      root.render(
+        createElement(ClarifyCard, {
+          t: (key) => key,
+          questions: [
+            { id: 'first', label: 'Where?', options: ['Intro'] },
+            { id: 'last', label: 'What?', options: ['Summary'] },
+          ],
+          onSubmit: submit,
+          onSkip: vi.fn(),
+        }),
+      ),
+    )
+    type('  ')
+    expect(next()).toBeNull()
+    type('  Appendix  ')
+    act(() => vi.advanceTimersByTime(300))
+    expect(host.querySelector('.ai-clarify-label')?.textContent).toBe('Where?')
+    expect(next()).not.toBeNull()
+    act(() => next()!.click())
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="aiClarifyPrev"]')!.click())
+    expect(other().value).toBe('  Appendix  ')
+    act(() => next()!.click())
+    act(() => host.querySelector<HTMLButtonElement>('.ai-clarify-opt')!.click())
+    act(() => vi.advanceTimersByTime(250))
+    expect(submit.mock.calls).toEqual([
+      [
+        'Where?: Appendix\nWhat?: Summary',
+        [
+          { q: 'Where?', a: 'Appendix' },
+          { q: 'What?', a: 'Summary' },
+        ],
+      ],
+    ])
+  } finally {
+    act(() => root.unmount())
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
