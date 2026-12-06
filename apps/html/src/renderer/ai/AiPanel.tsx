@@ -30,7 +30,7 @@ import {
   loadAiPanelWidth,
   saveAiPanelWidth,
 } from '@genoffice/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
@@ -1411,7 +1411,12 @@ export function AiPanel({
     if (open) uniworkGate.flushPendingRefusal()
   }, [open, uniworkGate])
 
-  const docEmpty = chat.length === 0 && isDocEmpty(deps.access.getText())
+  // The composer rerenders on each keystroke; only the page source changes its blank state.
+  const starterSource = chat.length === 0 ? deps.access.getText() : null
+  const docEmpty = useMemo(
+    () => starterSource !== null && isDocEmpty(starterSource),
+    [starterSource],
+  )
 
   const lastEntry = chat.at(-1)
   const panelLiveAnnouncement =

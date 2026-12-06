@@ -26,7 +26,7 @@ import {
   useOverlayDock,
   useImeEnterGuard,
 } from '@genoffice/ui'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import {
   AgentLoop,
@@ -2161,6 +2161,30 @@ export function AiPanel({
     if (!disclosureUnacked) setRefusalAnnouncement('')
   }, [disclosureUnacked])
 
+  // Restored entries are read-only. Draft keystrokes should not reparse their Markdown or
+  // rebuild their tool and attachment views. The live conversation is rendered separately.
+  const historicRows = useMemo(
+    () =>
+      open
+        ? historicChat.map((entry, i) => (
+            <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
+              {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
+              {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
+              {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
+                <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
+              )}
+              {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
+              {entry.text && (
+                <div dir="auto">
+                  <Markdown text={entry.text} />
+                </div>
+              )}
+            </div>
+          ))
+        : null,
+    [historicChat, attachmentPreviews, lang, open],
+  )
+
   // collapsed: rail only — after all hooks, so the instance and its state survive
   if (!open) {
     return (
@@ -2274,21 +2298,7 @@ export function AiPanel({
           {/* Past conversation (read-only transcript, not fed to the model), displayed continuously with the current turn */}
           {historicChat.length > 0 && (
             <>
-              {historicChat.map((entry, i) => (
-                <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
-                  {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
-                  {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
-                  {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
-                    <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
-                  )}
-                  {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
-                  {entry.text && (
-                    <div dir="auto">
-                      <Markdown text={entry.text} />
-                    </div>
-                  )}
-                </div>
-              ))}
+              {historicRows}
               <div className="ai-history-sep">{t('aiHistorySep')}</div>
             </>
           )}

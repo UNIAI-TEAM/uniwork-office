@@ -41,7 +41,7 @@ import {
   useUniworkSendGate,
   useOverlayDock,
 } from '@genoffice/ui'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { Editor } from '@tiptap/core'
 import type { Block } from '@genoffice/docx-engine'
@@ -1123,14 +1123,16 @@ export function AiPanel({
     }
   }, [editor, open])
 
-  // scope chip data, recomputed per render (the scope tick above keeps it fresh)
-  const liveSelection = editor.state.selection
-  const selectionText = liveSelection.empty
-    ? ''
-    : redactDocRange(editor.state.doc, liveSelection.from, liveSelection.to)
-        .replace(/\s+/g, ' ')
-        .trim()
-  const hasScopeSelection = selectionText.length > 0
+  // Cache the display summary for this immutable document and range; a send still reads live state.
+  const { doc: scopeDoc, selection } = editor.state
+  const { from, to, empty } = selection
+  const scope = useMemo(() => {
+    if (!open || empty) return null
+    const text = redactDocRange(scopeDoc, from, to).replace(/\s+/g, ' ').trim()
+    return text
+      ? { words: countWords(text), preview: text.length > 400 ? `${text.slice(0, 400)}…` : text }
+      : null
+  }, [scopeDoc, from, to, empty, open])
 
   /** the × on the scope chip: collapse the selection so the run targets the whole document */
   const clearScopeSelection = () => {
@@ -1161,13 +1163,16 @@ export function AiPanel({
   }, [editor])
 
   /** [label](docnav://block/N) links in replies select and scroll to that block */
-  const docNav = {
-    scheme: DOC_NAV_SCHEME,
-    onNavigate: (href: string) => {
-      const index = parseDocNavHref(href)
-      if (index !== null) navigateToBlock(editorRef.current, index)
-    },
-  }
+  const docNav = useMemo(
+    () => ({
+      scheme: DOC_NAV_SCHEME,
+      onNavigate: (href: string) => {
+        const index = parseDocNavHref(href)
+        if (index !== null) navigateToBlock(editorRef.current, index)
+      },
+    }),
+    [],
+  )
 
   // follow the stream, but stop yanking once the user scrolls up to read;
   // `open` dep: re-expanding lands on messages streamed while collapsed
@@ -1621,6 +1626,30 @@ export function AiPanel({
     }
   }
 
+  // Restored entries are read-only. Draft keystrokes should not reparse their Markdown or
+  // rebuild their tool and attachment views. The live conversation is rendered separately.
+  const historicRows = useMemo(
+    () =>
+      open
+        ? historicChat.map((entry, i) => (
+            <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
+              {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
+              {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
+              {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
+                <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
+              )}
+              {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
+              {entry.text && (
+                <div dir="auto">
+                  <Markdown text={entry.text} nav={docNav} />
+                </div>
+              )}
+            </div>
+          ))
+        : null,
+    [historicChat, attachmentPreviews, lang, open, docNav],
+  )
+
   // collapsed: rail only — after all hooks, so the instance and its state survive
   if (!open) {
     // the sidebar setting is off: nothing to show until an explicit AI action opens the panel
@@ -1746,21 +1775,7 @@ export function AiPanel({
           {/* past conversation (read-only transcript, not fed to the model), shown continuously with the current turn */}
           {historicChat.length > 0 && (
             <>
-              {historicChat.map((entry, i) => (
-                <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
-                  {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
-                  {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
-                  {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
-                    <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
-                  )}
-                  {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
-                  {entry.text && (
-                    <div dir="auto">
-                      <Markdown text={entry.text} nav={docNav} />
-                    </div>
-                  )}
-                </div>
-              ))}
+              {historicRows}
               <div className="ai-history-sep">{t('aiHistorySep')}</div>
             </>
           )}
@@ -2174,9 +2189,9 @@ export function AiPanel({
             onQueue={enqueueDraft}
             queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
             header={
-              (hasScopeSelection || attachments.length > 0) && (
+              (scope || attachments.length > 0) && (
                 <>
-                  {hasScopeSelection && (
+                  {scope && (
                     <div className="ai-scope-row">
                       <span className="ai-scope-hint">
                         <button
@@ -2186,7 +2201,7 @@ export function AiPanel({
                           aria-expanded={scopePreviewOpen}
                           data-tip={t('aiScopeSelectionTip')}
                         >
-                          {t('aiScopeSelection', { words: countWords(selectionText) })}
+                          {t('aiScopeSelection', { words: scope.words })}
                         </button>
                         <button
                           type="button"
@@ -2203,13 +2218,7 @@ export function AiPanel({
                           </svg>
                         </button>
                       </span>
-                      {scopePreviewOpen && (
-                        <div className="ai-scope-preview">
-                          {selectionText.length > 400
-                            ? `${selectionText.slice(0, 400)}…`
-                            : selectionText}
-                        </div>
-                      )}
+                      {scopePreviewOpen && <div className="ai-scope-preview">{scope.preview}</div>}
                     </div>
                   )}
                   {attachments.length > 0 && (
