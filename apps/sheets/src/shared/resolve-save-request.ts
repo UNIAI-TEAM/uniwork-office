@@ -234,6 +234,7 @@ export function resolveSaveRequest(
         pageFieldIndices: pivot.pageFieldIndices,
         pageLevelItems: pivot.pageLevelItems,
         pageItems: pivot.pageItems,
+        axisMembers: pivot.axisMembers,
         rowItems: pivot.rowItems,
         rowLevelItems: pivot.rowLevelItems,
         rowLines: pivot.rowLines,

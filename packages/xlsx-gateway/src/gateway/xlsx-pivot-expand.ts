@@ -5,6 +5,7 @@
 /// always consistent on disk — an unupdated ref would confuse Excel about
 /// which cells belong to the pivot.
 
+import { EXACT_MEMBER_EXTENSION } from './xlsx-pivot'
 import { columnIndex, columnLabel } from '../domain/cell-address'
 import {
   PIVOT_SHOW_DATA_AS_BASE_FIELD,
@@ -277,8 +278,14 @@ async function applyPivotRelayout(
   const cacheXml = await pkg.readText(update.cachePath)
   // Both parts are rebuilt from the model, so refuse before touching either when
   // the original carries content the builders cannot reproduce.
-  assertOnlyModelledContent(pivotTableXml, 'table')
-  assertOnlyModelledContent(cacheXml, 'cache')
+  const oldTyped = cacheXml.includes(EXACT_MEMBER_EXTENSION)
+  assertOnlyModelledContent(pivotTableXml, oldTyped ? 'typed table' : 'table')
+  if (oldTyped && !relayout.axisMembers)
+    throw new PivotExpandError('A typed pivot layout needs typed member tables.')
+  assertOnlyModelledContent(
+    oldTyped ? cacheXml.replace(EXACT_MEMBER_EXTENSION, '') : cacheXml,
+    oldTyped ? 'typed cache' : 'cache',
+  )
   const name = unescapeAttribute(
     /<pivotTableDefinition\b[^>]*?\bname="([^"]*)"/.exec(pivotTableXml)?.[1] ?? '',
   )
@@ -454,7 +461,17 @@ function assertOnlyModelledContent(xml: string, part: string): void {
         'Re-create the pivot after changing its layout.',
     )
   for (const tag of scanTags(xml)) {
-    const spec = MODELLED_ELEMENTS[tag.name]
+    const spec =
+      part === 'typed cache' && tag.name === 'sharedItems'
+        ? {
+            attrs:
+              'count containsMixedTypes containsSemiMixedTypes containsString containsNumber containsBlank containsInteger',
+          }
+        : part === 'typed cache' && ['n', 'b', 'm'].includes(tag.name)
+          ? { attrs: tag.name === 'm' ? '' : 'v' }
+          : part === 'typed table' && tag.name === 'item'
+            ? { attrs: MODELLED_ELEMENTS.item!.attrs + ' n' }
+            : MODELLED_ELEMENTS[tag.name]
     if (spec === undefined) throw unmodelled(`an unmodelled <${tag.name}> section`)
     for (const attribute of tag.attributes) {
       if (!spec.attrs.split(' ').includes(attribute)) {

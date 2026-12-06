@@ -542,3 +542,84 @@ describe('pivot layout edits (relayout)', () => {
     expect(table).toContain('<formats count="1">')
   })
 })
+
+describe('saved source cache reconciliation', () => {
+  const path = 'xl/pivotCache/pivotCacheRecords1.xml'
+  const cache = 'xl/pivotCache/pivotCacheDefinition1.xml'
+  it('refreshes actual records without changing stable member indexes', async () => {
+    const plan = await planWithRefreshUpdate(await buildPivotFixture(), [])
+    expect(plan.replaced.get(path)).toContain('<r><x v="0"/><s v="A"/><n v="100"/></r>')
+    expect(plan.replaced.get(cache)).toContain('<s v="East"/><s v="West"/>')
+  })
+  it.each(['quoted', 'qualified', 'paired'])(
+    'leaves a cache shared through %s XML unchanged',
+    async (style) => {
+      const zip = await JSZip.loadAsync(await buildPivotFixture())
+      const rels = 'xl/pivotTables/_rels/pivotTable1.xml.rels'
+      const xml = await zip.file(rels)!.async('string')
+      const alt =
+        style === 'quoted'
+          ? xml.replaceAll('"', "'")
+          : style === 'qualified'
+            ? xml
+                .replace('<Relationships ', '<r:Relationships ')
+                .replace('xmlns=', 'xmlns:r=')
+                .replace('</Relationships>', '</r:Relationships>')
+                .replace('<Relationship ', '<r:Relationship ')
+            : xml.replace(/(<Relationship [^>]*?)\s*\/>/, '$1></Relationship>')
+      expect(alt).not.toBe(xml)
+      zip.file(rels.replace('Table1', 'Table2'), alt)
+      const table = 'xl/pivotTables/pivotTable1.xml'
+      const second = table.replace('Table1', 'Table2')
+      zip.file(
+        second,
+        (await zip.file(table)!.async('string')).replace(/name="[^"]+"/, 'name="PivotTwo"'),
+      )
+      const manifest = '[Content_Types].xml'
+      zip.file(
+        manifest,
+        (await zip.file(manifest)!.async('string')).replace(
+          '</Types>',
+          '<Override PartName="/' +
+            second +
+            '" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/></Types>',
+        ),
+      )
+      const sheetRels = 'xl/worksheets/_rels/sheet1.xml.rels'
+      zip.file(
+        sheetRels,
+        (await zip.file(sheetRels)!.async('string')).replace(
+          '</Relationships>',
+          '<Relationship Id="rIdTwo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" Target="../pivotTables/pivotTable2.xml"/></Relationships>',
+        ),
+      )
+      const plan = await planWithRefreshUpdate(await zip.generateAsync({ type: 'nodebuffer' }), [])
+      expect(plan.replaced.has(path)).toBe(false)
+      expect(plan.replaced.get(cache)).toContain('refreshOnLoad="1"')
+    },
+  )
+  it.each(['shared', 'metadata', 'changed-after-refresh'])(
+    'retains original records for %s',
+    async (control) => {
+      const zip = await JSZip.loadAsync(await buildPivotFixture())
+      if (control === 'shared') {
+        const rels = 'xl/pivotTables/_rels/pivotTable1.xml.rels'
+        zip.file(rels.replace('Table1', 'Table2'), await zip.file(rels)!.async('string'))
+      } else if (control === 'metadata') {
+        zip.file(
+          path,
+          (await zip.file(path)!.async('string')).replace('<n v="100"/>', '<n v="100" c="keep"/>'),
+        )
+      } else {
+        const sheet = 'xl/worksheets/sheet1.xml'
+        zip.file(
+          sheet,
+          (await zip.file(sheet)!.async('string')).replace('<c r="C2"><v>100', '<c r="C2"><v>999'),
+        )
+      }
+      const plan = await planWithRefreshUpdate(await zip.generateAsync({ type: 'nodebuffer' }), [])
+      expect(plan.replaced.has(path)).toBe(false)
+      expect(plan.replaced.get(cache)).toContain('refreshOnLoad="1"')
+    },
+  )
+})

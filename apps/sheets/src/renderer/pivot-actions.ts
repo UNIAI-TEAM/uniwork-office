@@ -248,16 +248,27 @@ export function refreshPivotTables(ctx: PivotActionContext, sheetId: string): nu
     if (!sourceSheet) {
       throw new Error(t('appPivotSourceSheetMissing', { name: definition.sourceSheet }))
     }
+    const names = new Map<number, Map<number, string>>()
+    const rawNumeric = new Set(
+      definition.fields
+        .filter(
+          (f) =>
+            !f.grouping &&
+            (definition.exactMembers || f.sharedItems.some((v) => typeof v === 'number')),
+        )
+        .map((f) => f.name),
+    )
     const sourceValues = readPivotSourceGrid(
       sourceSheet.getRange(definition.sourceRef),
       ctx.lazyWorkbookRef.current?.file.date1904 === true,
       pivotSourceValueFields(definition),
+      { use: (field) => rawNumeric.has(field), names },
     )
     // (3) Automatic layout growth: when source data has new categories outside
     // the cache, first fold the new members into the layout (in memory), then
     // recompute; without new categories, take the existing data-area-only
     // write-back path.
-    const growth = growPivotDefinition(definition, sourceValues)
+    const growth = growPivotDefinition(definition, sourceValues, names)
     const grown = growth.definition
     const { data } = recomputePivotData(grown, sourceValues)
     const bounds = parseRange(definition.outputRef)
@@ -918,10 +929,21 @@ export function applySlicerSelection(
     .find((sheet) => sheet.getSheetName() === definition.sourceSheet)
   if (!sourceSheet) return t('appPivotSourceSheetMissing', { name: definition.sourceSheet })
   try {
+    const names = new Map<number, Map<number, string>>()
+    const rawNumeric = new Set(
+      definition.fields
+        .filter(
+          (f) =>
+            !f.grouping &&
+            (definition.exactMembers || f.sharedItems.some((v) => typeof v === 'number')),
+        )
+        .map((f) => f.name),
+    )
     const sourceValues = readPivotSourceGrid(
       sourceSheet.getRange(definition.sourceRef),
       ctx.lazyWorkbookRef.current?.file.date1904 === true,
       pivotSourceValueFields(definition),
+      { use: (field) => rawNumeric.has(field), names },
     )
     const next = applyPivotSlicer(definition, sourceValues, slicer.field, selectedMembers)
     if (next === definition) return null

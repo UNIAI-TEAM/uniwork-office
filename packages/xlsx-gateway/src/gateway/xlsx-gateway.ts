@@ -149,6 +149,7 @@ import {
   type SlicerStateWrite,
   type SlicerControlWrite,
 } from './xlsx-slicer'
+import { singleOwnerPivotCaches, syncSimplePivotCache } from './xlsx-pivot-cache-refresh'
 import { setPivotRefreshOnLoad } from './xlsx-pivot'
 import { applyPivotLayoutExpansions, type PivotRefreshUpdate } from './xlsx-pivot-expand'
 import {
@@ -967,6 +968,7 @@ export interface SheetPivotAddition {
   readonly pageItems?: readonly (number | null)[] | undefined
   /// Deduplicated members of the level-0 row field; with multiple levels this
   /// equals rowLevelItems[0].
+  readonly axisMembers?: readonly import('../domain/pivot-members').PivotAxisMembers[] | undefined
   readonly rowItems: readonly string[]
   /// Deduplicated member lists per row level (required for multi-level rows, see
   /// PivotAddition).
@@ -1777,9 +1779,12 @@ export async function planCellEditsToXlsx(
 
   // Recomputed pivots: their output cells were saved as ordinary edits above;
   // flag the caches so Excel rebuilds them from the same source on open.
+  const ownedCaches = pivotCacheRefreshPaths.length ? await singleOwnerPivotCaches(pkg) : undefined
   for (const cachePath of pivotCacheRefreshPaths) {
     const cacheXml = await pkg.readText(cachePath)
-    pkg.write(cachePath, setPivotRefreshOnLoad(cacheXml))
+    const parts = ownedCaches?.get(cachePath)
+    const refreshed = parts ? await syncSimplePivotCache(pkg, parts, cacheXml, touchedEntries) : cacheXml
+    pkg.write(cachePath, setPivotRefreshOnLoad(refreshed))
     touchedEntries.add(cachePath)
   }
 
@@ -1951,6 +1956,7 @@ export async function planCellEditsToXlsx(
         pageFieldIndices: addition.pageFieldIndices,
         pageLevelItems: addition.pageLevelItems,
         pageItems: addition.pageItems,
+        axisMembers: addition.axisMembers,
         rowItems: addition.rowItems,
         rowLevelItems: addition.rowLevelItems,
         rowLines: addition.rowLines,

@@ -1,3 +1,9 @@
+import {
+  pivotCaption,
+  pivotMemberKey,
+  uniqueCaptionIndex,
+  type PivotNumberCaptions,
+} from './pivot-members'
 import { allowedByValueFilter, matchesLabelFilter, type PivotFilterDef } from './pivot-filters'
 import { evaluatePivotFormula, parsePivotFormula } from './pivot-formula'
 import { groupValue, type PivotFieldGrouping } from './pivot-grouping'
@@ -104,6 +110,7 @@ export interface PivotLayoutLine {
 
 /** The sheet-independent part of a pivot addition: what the OOXML definition needs. Mutable so it feeds the app's journal as-is. */
 export interface PivotLayoutDefinition {
+  axisMembers: { field: number; values: PivotScalar[] }[]
   fieldNames: string[]
   rowFieldIndices: number[]
   columnFieldIndex?: number | undefined
@@ -166,6 +173,7 @@ export function buildPivotLayout(
   grid: readonly (readonly PivotScalar[])[],
   op: PivotLayoutSpec,
   labels: PivotLayoutLabels = { subtotal: 'Subtotal', grandTotal: 'Grand Total' },
+  numberCaptions?: PivotNumberCaptions,
 ): PivotLayout {
   if (grid.length < 2) throw new PivotLayoutError('sourceNeedsRows')
   if (grid.length > PIVOT_SOURCE_ROW_LIMIT) throw new PivotLayoutError('sourceRowLimit')
@@ -207,11 +215,22 @@ export function buildPivotLayout(
     row: readonly PivotScalar[],
   ): { label: string; sort: number | null } => {
     const grouping = groupingByField.get(fieldIdx)
-    if (!grouping) return { label: String(row[fieldIdx] ?? ''), sort: null }
-    return groupValue(grouping, row[fieldIdx])
+    if (!grouping) return { label: pivotMemberKey(row[fieldIdx]), sort: null }
+    const group = groupValue(grouping, row[fieldIdx])
+    return { ...group, label: pivotMemberKey(group.label) }
   }
   const dimValue = (fieldIdx: number, row: readonly PivotScalar[]): string =>
     dimGroupValue(fieldIdx, row).label
+
+  const caption = (field: number, key: string): string => {
+    const value: PivotScalar = JSON.parse(key)
+    return (
+      (typeof value === 'number' ? numberCaptions?.get(field)?.get(value) : undefined) ??
+      pivotCaption(value)
+    )
+  }
+  const captionsOf = (field: number, keys: readonly string[]): string[] =>
+    keys.map((key) => caption(field, key))
 
   const valueSpecs = op.values.map((value) => {
     const isCalc = value.formula !== undefined
@@ -259,11 +278,14 @@ export function buildPivotLayout(
   // Page (report filter) members come from every source row; a selected item
   // then narrows the rows the rest of the report sees, as in Excel.
   const pageLevelItems: string[][] = pageFieldIndices.map((fieldIdx) => {
-    return [...new Set(allDataRows.map((row) => String(row[fieldIdx] ?? '')))]
+    return [...new Set(allDataRows.map((row) => dimValue(fieldIdx, row)))]
   })
   const pageItems: (number | null)[] = pageSpecs.map((page, index) => {
     if (page.item === undefined) return null
-    const at = pageLevelItems[index]!.indexOf(page.item)
+    const at = uniqueCaptionIndex(
+      captionsOf(pageFieldIndices[index]!, pageLevelItems[index]!),
+      page.item,
+    )
     if (at < 0)
       throw new PivotLayoutError('pageItemMissing', { item: page.item, label: page.field })
     return at
@@ -271,8 +293,7 @@ export function buildPivotLayout(
   const dataRows = allDataRows.filter((row) =>
     pageItems.every(
       (item, index) =>
-        item === null ||
-        String(row[pageFieldIndices[index]!] ?? '') === pageLevelItems[index]![item],
+        item === null || dimValue(pageFieldIndices[index]!, row) === pageLevelItems[index]![item],
     ),
   )
   // Cache lists include filtered members; grouped labels sort by bucket, with
@@ -380,7 +401,7 @@ export function buildPivotLayout(
     if (filter.kind !== 'label') continue
     const hidden = hiddenByField.get(filter.field) ?? new Set<string>()
     for (const member of membersOfField(filter.field)) {
-      if (!matchesLabelFilter(filter, member)) hidden.add(member)
+      if (!matchesLabelFilter(filter, caption(filter.field, member))) hidden.add(member)
     }
     hiddenByField.set(filter.field, hidden)
   }
@@ -445,7 +466,7 @@ export function buildPivotLayout(
     let baseItemIndex: number | undefined
     if (showDataAsNeedsBaseItem(mode)) {
       const itemLabel = spec.baseItemLabel ?? ''
-      baseItemIndex = items.indexOf(itemLabel)
+      baseItemIndex = uniqueCaptionIndex(captionsOf(fieldIdx, items), itemLabel)
       if (baseItemIndex < 0) {
         throw new PivotLayoutError('baseItemMissing', { item: itemLabel, label })
       }
@@ -655,7 +676,7 @@ export function buildPivotLayout(
       const path = colLinePaths[index]!
       if (line.t === 'default') {
         path.forEach((member, level) => {
-          headers[level]![colOffset] = member
+          headers[level]![colOffset] = caption(columnFieldIndices[level]!, member)
         })
         if (path.length < colLevels) headers[path.length]![colOffset] = labels.subtotal
         previousColPath = null
@@ -671,7 +692,7 @@ export function buildPivotLayout(
             }
             if (samePrefix) return
           }
-          headers[level]![colOffset] = member
+          headers[level]![colOffset] = caption(columnFieldIndices[level]!, member)
         })
         previousColPath = path
       }
@@ -686,7 +707,7 @@ export function buildPivotLayout(
     let repeated = line.t === 'data'
     path.forEach((label, i) => {
       repeated = repeated && previous[i] === line.members[i] && i < levels - 1
-      if (!repeated) rowLabels[i] = label
+      if (!repeated) rowLabels[i] = caption(rowFieldIndices[i]!, label)
     })
     if (line.t === 'default') rowLabels[path.length] = labels.subtotal
     else previous = line.members
@@ -706,21 +727,49 @@ export function buildPivotLayout(
         )
       : []
 
+  const valuesOf = (keys: readonly string[]): PivotScalar[] => keys.map((key) => JSON.parse(key))
+  const axisMembers = new Map<number, PivotScalar[]>()
+  for (const [fields, levels] of [
+    [rowFieldIndices, levelItems],
+    [columnFieldIndices, colLevelItems],
+    [pageFieldIndices, pageLevelItems],
+  ] as const) {
+    fields.forEach((field, level) => axisMembers.set(field, valuesOf(levels[level]!)))
+  }
   return {
     matrix,
     width,
     height,
     numberFormats,
     definition: {
+      axisMembers: [...axisMembers].map(([field, values]) => ({ field, values })),
       fieldNames,
       rowFieldIndices,
       ...(colLevels === 1 ? { columnFieldIndex: columnFieldIndices[0]! } : {}),
-      ...(pageFieldIndices.length > 0 ? { pageFieldIndices, pageLevelItems, pageItems } : {}),
-      rowItems,
-      rowLevelItems: levelItems,
+      ...(pageFieldIndices.length > 0
+        ? {
+            pageFieldIndices,
+            pageLevelItems: pageLevelItems.map((items, i) =>
+              captionsOf(pageFieldIndices[i]!, items),
+            ),
+            pageItems,
+          }
+        : {}),
+      rowItems: captionsOf(rowFieldIndices[0]!, rowItems),
+      rowLevelItems: levelItems.map((items, i) => captionsOf(rowFieldIndices[i]!, items)),
       rowLines,
-      ...(colLevels === 1 ? { columnItems: colLevelItems[0]! } : {}),
-      ...(colLevels >= 2 ? { columnFieldIndices, colLevelItems, colLines } : {}),
+      ...(colLevels === 1
+        ? { columnItems: captionsOf(columnFieldIndices[0]!, colLevelItems[0]!) }
+        : {}),
+      ...(colLevels >= 2
+        ? {
+            columnFieldIndices,
+            colLevelItems: colLevelItems.map((items, i) =>
+              captionsOf(columnFieldIndices[i]!, items),
+            ),
+            colLines,
+          }
+        : {}),
       ...(groupings.length > 0 ? { groupings } : {}),
       ...(filterEntries.length > 0
         ? { filters: filterEntries, rowHiddenItems, colHiddenItems }

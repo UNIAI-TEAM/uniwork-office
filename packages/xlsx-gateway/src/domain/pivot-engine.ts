@@ -1,3 +1,4 @@
+import { pivotMemberKey, type PivotNumberCaptions } from './pivot-members'
 import type {
   PivotDataField,
   PivotDefinition,
@@ -40,7 +41,8 @@ function groupKey(value: PivotSharedItem | SourceCell): string {
 // different text spellings in one nonnumeric bucket, respect those recorded members.
 const ambiguousByItems = new WeakMap<readonly PivotSharedItem[], ReadonlySet<string>>()
 
-function memberKey(definition: PivotDefinition, field: number, value: SourceCell): string {
+export function memberKey(definition: PivotDefinition, field: number, value: SourceCell): string {
+  if (definition.exactMembers) return pivotMemberKey(value)
   const items = definition.fields[field]?.sharedItems
   if (!items) return groupKey(value)
   let ambiguous = ambiguousByItems.get(items)
@@ -48,9 +50,7 @@ function memberKey(definition: PivotDefinition, field: number, value: SourceCell
     const seen = new Set<string>()
     const collisions = new Set<string>()
     for (const item of new Set(items)) {
-      if (typeof item !== 'string') continue
       const key = groupKey(item)
-      if (!key.startsWith('s:')) continue
       if (seen.has(key)) collisions.add(key)
       seen.add(key)
     }
@@ -60,7 +60,7 @@ function memberKey(definition: PivotDefinition, field: number, value: SourceCell
   const member = value ?? null
   const key = groupKey(member)
   if (!ambiguous.has(key)) return key
-  return 'exact:' + String(member)
+  return 'exact:' + pivotMemberKey(member)
 }
 
 interface AxisPredicate {
@@ -582,6 +582,7 @@ export interface PivotGrowth {
 export function growPivotDefinition(
   definition: PivotDefinition,
   sourceValues: readonly (readonly SourceCell[])[],
+  numberCaptions?: PivotNumberCaptions,
 ): PivotGrowth {
   assertSourceMatchesCache(definition, sourceValues)
   const rows = sourceValues.slice(1)
@@ -592,7 +593,10 @@ export function growPivotDefinition(
   const additionsByField = new Map<number, PivotSharedItem[]>()
   for (const field of axisFields(definition)) {
     const grouping = definition.fields[field]?.grouping
-    const known = new Set(definition.fields[field]?.sharedItems.map((value) => memberKey(definition, field, value)) ?? [])
+    const known = new Set(
+      definition.fields[field]?.sharedItems.map((value) => memberKey(definition, field, value)) ??
+        [],
+    )
     const additions: PivotSharedItem[] = []
     for (const row of rows) {
       const value = grouping ? groupLabel(grouping, row[field]) : row[field]
@@ -600,7 +604,7 @@ export function growPivotDefinition(
       if (known.has(key)) continue
       known.add(key)
       // Blank cells are represented in the cache as <m/> (null).
-      additions.push(value === undefined || value === '' ? null : value)
+      additions.push(!definition.exactMembers && value === '' ? null : (value ?? null))
     }
     if (additions.length > 0) additionsByField.set(field, additions)
   }
@@ -616,7 +620,17 @@ export function growPivotDefinition(
       const additions = additionsByField.get(index)
       if (!additions) return items
       const base = definition.fields[index]!.sharedItems.length
-      return [...items, ...additions.map((_, offset) => ({ x: base + offset, hidden: false }))]
+      return [
+        ...items,
+        ...additions.map((v, offset) => {
+          const name = typeof v === 'number' ? numberCaptions?.get(index)?.get(v) : undefined
+          return {
+            x: base + offset,
+            hidden: false,
+            ...(name === undefined || name === String(v) ? {} : { caption: name }),
+          }
+        }),
+      ]
     })
     grownBase = { ...definition, fields, fieldItems }
   }
@@ -735,7 +749,7 @@ function reapplyPivotFilters(
   const itemsOf = (field: number): readonly PivotFieldItem[] => definition.fieldItems[field] ?? []
   const memberLabel = (field: number, item: PivotFieldItem): string => {
     const shared = item.x === null ? undefined : definition.fields[field]?.sharedItems[item.x]
-    return shared === null || shared === undefined ? '' : String(shared)
+    return item.caption ?? (shared === null || shared === undefined ? '' : String(shared))
   }
   // Candidate member sets (in fieldItems order), lazily initialized per field
   // to all real items.

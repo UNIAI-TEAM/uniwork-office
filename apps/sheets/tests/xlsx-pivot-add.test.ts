@@ -58,6 +58,42 @@ async function planWith(
 }
 
 describe('pivot additions', () => {
+  it('writes shared member types and indexes without guessing a numeric-looking or empty caption', async () => {
+    const zip = await JSZip.loadAsync(await buildEditFixture())
+    const cells = ['<is><t>1</t></is>', '<v>1</v>', '<v>1</v>', '', '<is><t></t></is>']
+    const types = ['inlineStr', 'n', 'b', 'n', 'inlineStr']
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<worksheet><sheetData>' +
+        cells
+          .map((body, i) => `<row r="${i + 2}"><c r="A${i + 2}" t="${types[i]}">${body}</c></row>`)
+          .join('') +
+        '</sheetData></worksheet>',
+    )
+    const members = ['1', 1, true, null, '']
+    const add = pivotAddition({
+      rowItems: ['1', '1', 'true', '', ''],
+      axisMembers: [{ field: 0, values: members }],
+      sourceArea: { startRow: 0, startColumn: 0, endRow: 5, endColumn: 2 },
+    })
+    const buf = await zip.generateAsync({ type: 'nodebuffer' })
+    const plan = await planWith([add], [], buf)
+    const table = plan.added.get('xl/pivotTables/pivotTable1.xml')!
+    const cache = plan.added.get('xl/pivotCache/pivotCacheDefinition1.xml')!
+    expect(parsePivotDefinition(table, cache).fields[0]?.sharedItems).toEqual(members)
+    expect(parsePivotDefinition(table, cache).exactMembers).toBe(true)
+    expect(plan.added.get('xl/pivotCache/pivotCacheRecords1.xml')).toContain(
+      members.map((_, i) => `<r><x v="${i}"/><m/><m/></r>`).join(''),
+    )
+    await expect(
+      planWith(
+        [{ ...add, axisMembers: [{ field: 0, values: ['1', '1', true, null, ''] }] }],
+        [],
+        buf,
+      ),
+    ).rejects.toThrow('Invalid typed')
+  })
+
   it('writes the cache pair, the definition, and every linkage', async () => {
     const plan = await planWith([pivotAddition()])
 

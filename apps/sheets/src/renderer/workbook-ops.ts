@@ -5,7 +5,13 @@
  * helpers applied against the live Univer runtime. Extracted from App.tsx;
  * every function receives its runtime and state explicitly.
  */
-import { isDefaultFormat, numfmt, type ICellData, type Nullable } from '@univerjs/core'
+import {
+  CellValueType,
+  isDefaultFormat,
+  numfmt,
+  type ICellData,
+  type Nullable,
+} from '@univerjs/core'
 import { DATE_1904_OFFSET, isCalendarDatePattern } from './numfmt-fix'
 import type {
   AddPivotOperation,
@@ -257,11 +263,13 @@ export function readPivotSourceGrid(
   },
   date1904: boolean,
   valueFields: readonly string[] = [],
+  capture?: { use: (field: string) => boolean; names: Map<number, Map<number, string>> },
 ): (string | number | boolean | null)[][] {
   const rawValues = range.getCellDatas().map((row) =>
     row.map((cell) => {
       const stream = cell?.p?.body?.dataStream
       if (typeof stream === 'string') return stream.replace(/\r\n$/, '').replace(/\r/g, '\n')
+      if (cell?.t === CellValueType.BOOLEAN && typeof cell.v === 'number') return cell.v !== 0
       return cell?.v ?? null
     }),
   )
@@ -289,7 +297,18 @@ export function readPivotSourceGrid(
           ? DATE_1904_OFFSET
           : 0
       try {
-        return numfmt.format(pattern, value + shift, { nbsp: true, throws: false })
+        const display = numfmt.format(pattern, value + shift, { nbsp: true, throws: false })
+        if (
+          rowOffset > 0 &&
+          capture?.use(String(rawValues[0]?.[columnOffset] ?? '').trim()) &&
+          !isCalendarDatePattern(pattern)
+        ) {
+          const names = capture.names.get(columnOffset) ?? new Map<number, string>()
+          if (!names.has(value)) names.set(value, display)
+          capture.names.set(columnOffset, names)
+          return value
+        }
+        return display
       } catch {
         return value
       }
@@ -367,17 +386,25 @@ export function applyAiPivotAdd(
   if (sourceRows > PIVOT_SOURCE_ROW_LIMIT) throw new Error(t('appPivotSourceRowLimit'))
   if (sourceColumns > PIVOT_SOURCE_COL_LIMIT) throw new Error(t('appPivotSourceColLimit'))
 
+  const excluded = new Set(op.groupings?.map((g) => g.field))
+  const names = new Map<number, Map<number, string>>()
   const grid = readPivotSourceGrid(
     sourceSheet.getRange(source.startRow, source.startColumn, sourceRows, sourceColumns),
     state.file.date1904 === true,
     op.values.filter((value) => value.formula === undefined).map((value) => value.field),
+    { use: (field) => !excluded.has(field), names },
   )
   let layout: PivotLayout
   try {
-    layout = buildPivotLayout(grid, op, {
-      subtotal: t('appPivotSubtotal'),
-      grandTotal: 'Grand Total',
-    })
+    layout = buildPivotLayout(
+      grid,
+      op,
+      {
+        subtotal: t('appPivotSubtotal'),
+        grandTotal: 'Grand Total',
+      },
+      names,
+    )
   } catch (err) {
     if (err instanceof PivotLayoutError) {
       throw new Error(t(LAYOUT_ERROR_KEYS[err.code], err.params), { cause: err })
@@ -722,7 +749,7 @@ export function pivotMemberCaption(
 ): string {
   const item = definition.fieldItems[field]?.[member]
   if (!item || item.x === null) return ''
-  return String(definition.fields[field]?.sharedItems[item.x] ?? '')
+  return item.caption ?? String(definition.fields[field]?.sharedItems[item.x] ?? '')
 }
 
 export function pivotColLineLabel(
