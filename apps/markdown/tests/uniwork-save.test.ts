@@ -174,7 +174,14 @@ describe('markdown UniWork user-save hook', () => {
     const hook = vi.fn()
     setMarkdownUserSaveHook(hook)
     const done = markdownSaveToPath(contents as never, path)
-    await save(contents, {})
+    const id = contents.send.mock.lastCall![2] as number
+    const res = await save(contents, { nativeSaveId: id })
+    expect(res).toMatchObject({ ok: true, path })
+    handlers.get(MARKDOWN_CHANNELS.saveRequestAck)!(
+      { sender: contents },
+      res.ok && !('canceled' in res),
+      id,
+    )
     await expect(done).resolves.toBeUndefined()
     expect(await readFile(path, 'utf8')).toBe('new')
     expect(hook).not.toHaveBeenCalled()
@@ -195,10 +202,14 @@ describe('markdown bound and view-only UniWork copies', () => {
   it('an explicit Save of a clean bound copy still asks the renderer to write', async () => {
     const { path, contents } = await openDocument()
     void requestMarkdownSave(contents as never, 'save')
-    expect(contents.send).not.toHaveBeenCalledWith(MARKDOWN_CHANNELS.saveRequest, 'save')
+    expect(contents.send).not.toHaveBeenCalled()
     bindPolicy(path)
     void requestMarkdownSave(contents as never, 'save')
-    expect(contents.send).toHaveBeenCalledWith(MARKDOWN_CHANNELS.saveRequest, 'save')
+    expect(contents.send).toHaveBeenCalledWith(
+      MARKDOWN_CHANNELS.saveRequest,
+      'save',
+      expect.any(Number),
+    )
   })
 
   it('refuses to write a view-only copy and does not fire the hook', async () => {
@@ -248,7 +259,11 @@ describe('markdown bound and view-only UniWork copies', () => {
     expect(hook).toHaveBeenCalledWith(path)
     // the shell's File > Save / Ctrl+S accelerator asks the renderer for a plain Save
     void requestMarkdownSave(contents as never, 'save')
-    expect(contents.send).toHaveBeenLastCalledWith(MARKDOWN_CHANNELS.saveRequest, 'save')
+    expect(contents.send).toHaveBeenLastCalledWith(
+      MARKDOWN_CHANNELS.saveRequest,
+      'save',
+      expect.any(Number),
+    )
   })
 
   it('Save As of a bound copy starts from the file name, not the hidden working-copy folder', async () => {

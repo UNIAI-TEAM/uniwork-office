@@ -181,17 +181,22 @@ describe('requestMarkdownClose asset cleanup', () => {
 
     const closing = requestMarkdownClose(contents as never)
     await vi.waitFor(() =>
-      expect(contents.send).toHaveBeenCalledWith(MARKDOWN_CHANNELS.closeSaveRequest),
+      expect(contents.send).toHaveBeenCalledWith(
+        MARKDOWN_CHANNELS.closeSaveRequest,
+        expect.any(Number),
+      ),
     )
+    const id = contents.send.mock.lastCall![1] as number
     const saveResult = await handlers.get(MARKDOWN_CHANNELS.save)?.(
       { sender: contents },
       {
         text: `![pending](${pending})`,
         imageSources: [pending],
         mode: 'save',
+        nativeSaveId: id,
       },
     )
-    handlers.get(MARKDOWN_CHANNELS.closeSaveResult)?.({ sender: contents }, true)
+    handlers.get(MARKDOWN_CHANNELS.closeSaveResult)?.({ sender: contents }, true, id)
 
     await expect(closing).resolves.toBe(true)
     expect(saveResult).toMatchObject({ ok: true, path: documentPath })

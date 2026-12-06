@@ -21,6 +21,8 @@
     "./owned-assets": "./src/owned-assets.ts",
     "./asset-markup": "./src/asset-markup.ts",
     "./atomic-write": "./src/atomic-write.ts",
+    "./text-save-requests": "./src/text-save-requests.ts",
+    "./editor-attachments": "./src/editor-attachments.ts",
     "./editor-policy": "./src/editor-policy.ts",
     "./excluded-folders": "./src/excluded-folders.ts",
     "./default-save-dir": "./src/default-save-dir.ts",

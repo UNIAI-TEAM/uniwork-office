@@ -41,12 +41,14 @@ const api: HtmlApi = {
   uniworkReadOnlySave: (path) => ipcRenderer.invoke(HTML_CHANNELS.uniworkReadOnlySave, path),
   setDirty: (dirty) => ipcRenderer.send(HTML_CHANNELS.dirtyChanged, dirty),
   onSaveRequest: (handler) => {
-    const listener = (_e: Electron.IpcRendererEvent, mode: SaveMode) => handler(mode)
+    const listener = (_e: Electron.IpcRendererEvent, mode: SaveMode, id: number) =>
+      handler(mode, { id, reply: (ok) => ipcRenderer.send(HTML_CHANNELS.saveRequestAck, ok, id) })
     ipcRenderer.on(HTML_CHANNELS.saveRequest, listener)
     return () => ipcRenderer.removeListener(HTML_CHANNELS.saveRequest, listener)
   },
   onCloseSaveRequest: (handler) => {
-    const listener = () => handler()
+    const listener = (_e: Electron.IpcRendererEvent, id: number) =>
+      handler({ id, reply: (ok) => ipcRenderer.send(HTML_CHANNELS.closeSaveResult, ok, id) })
     ipcRenderer.on(HTML_CHANNELS.closeSaveRequest, listener)
     return () => ipcRenderer.removeListener(HTML_CHANNELS.closeSaveRequest, listener)
   },

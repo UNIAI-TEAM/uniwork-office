@@ -309,7 +309,13 @@ describe('markdown disk watcher vs UniWork bound copies', () => {
 
     // markdownSaveToPath (MCP) is not blocked by unacknowledged disk change
     const mcpDone = markdownSaveToPath(contents as never, copyPath)
-    const mcpSaveRes = await save(contents, { text: 'mcp save text' })
+    const id = contents.send.mock.lastCall![2] as number
+    const mcpSaveRes = await save(contents, { text: 'mcp save text', nativeSaveId: id })
+    handlers.get(MARKDOWN_CHANNELS.saveRequestAck)!(
+      { sender: contents },
+      mcpSaveRes.ok && !('canceled' in mcpSaveRes),
+      id,
+    )
     expect(mcpSaveRes).toMatchObject({ ok: true, path: copyPath })
     await expect(mcpDone).resolves.toBeUndefined()
     expect(await readFile(copyPath, 'utf8')).toBe('mcp save text')

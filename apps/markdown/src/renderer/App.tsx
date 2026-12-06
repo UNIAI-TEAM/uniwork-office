@@ -646,61 +646,67 @@ export default function App() {
    * holds it, with the file's own BOM and line endings restored — no markdown
    * serialization, no image extraction, no trailing-newline fixups.
    */
-  const doSaveSource = useCallback(async (mode: SaveMode, origin?: 'auto'): Promise<boolean> => {
-    const allowed = mode === 'saveAs' ? cap('saveAs') : cap('save')
-    if (statusRef.current !== 'ready' || savingRef.current || !allowed) return false
-    if (mode === 'save' && !origin && uniworkRef.current.bound && uniworkRef.current.readOnly) {
-      void (window.markdownApi as MarkdownUniworkLockSeam).uniworkReadOnlySave?.()?.catch(() => {})
-      return false
-    }
-    if (diskNoticeRef.current && !overwriteRef.current) {
-      // the user has not chosen between the two versions yet; autosave must not pick for them
-      setDiskNotice('conflict')
-      return false
-    }
-    savingRef.current = true
-    setSaveState('saving')
-    const textAtSave = sourceTextRef.current
-    try {
-      const written = writeSourceText(textAtSave, sourceFormatRef.current)
-      const result = await window.markdownApi.save({
-        text: written,
-        imageSources: [],
-        mode,
-        overwrite: overwriteRef.current,
-        ...(origin ? { origin } : {}),
-      })
-      if (result.ok && 'path' in result) {
-        diskTextRef.current = written
-        overwriteRef.current = false
-        setDiskNotice(null)
-        // an edit that landed mid-write is still unsaved
-        const unchanged = sourceTextRef.current === textAtSave
-        setFilePath(result.path)
-        if (unchanged) {
-          dirtyRef.current = false
-          setDirty(false)
-          window.markdownApi.setDirty(false)
-          setSaveState('saved')
-        } else {
-          dirtyRef.current = true
-          setDirty(true)
-          window.markdownApi.setDirty(true)
-          setSaveState('idle')
-        }
-        return true
+  const doSaveSource = useCallback(
+    async (mode: SaveMode, origin?: 'auto', nativeSaveId?: number): Promise<boolean> => {
+      const allowed = mode === 'saveAs' ? cap('saveAs') : cap('save')
+      if (statusRef.current !== 'ready' || savingRef.current || !allowed) return false
+      if (mode === 'save' && !origin && uniworkRef.current.bound && uniworkRef.current.readOnly) {
+        void (window.markdownApi as MarkdownUniworkLockSeam)
+          .uniworkReadOnlySave?.()
+          ?.catch(() => {})
+        return false
       }
-      if (!result.ok && result.conflict) setDiskNotice('conflict')
-      setSaveState(result.ok ? 'idle' : 'failed')
-      return false
-    } catch (err) {
-      console.error('[markdown] save failed:', err)
-      setSaveState('failed')
-      return false
-    } finally {
-      savingRef.current = false
-    }
-  }, [])
+      if (diskNoticeRef.current && !overwriteRef.current) {
+        // the user has not chosen between the two versions yet; autosave must not pick for them
+        setDiskNotice('conflict')
+        return false
+      }
+      savingRef.current = true
+      setSaveState('saving')
+      const textAtSave = sourceTextRef.current
+      try {
+        const written = writeSourceText(textAtSave, sourceFormatRef.current)
+        const result = await window.markdownApi.save({
+          text: written,
+          imageSources: [],
+          mode,
+          overwrite: overwriteRef.current,
+          ...(origin ? { origin } : {}),
+          ...(nativeSaveId === undefined ? {} : { nativeSaveId }),
+        })
+        if (result.ok && 'path' in result) {
+          diskTextRef.current = written
+          overwriteRef.current = false
+          setDiskNotice(null)
+          // an edit that landed mid-write is still unsaved
+          const unchanged = sourceTextRef.current === textAtSave
+          setFilePath(result.path)
+          if (unchanged) {
+            dirtyRef.current = false
+            setDirty(false)
+            window.markdownApi.setDirty(false)
+            setSaveState('saved')
+          } else {
+            dirtyRef.current = true
+            setDirty(true)
+            window.markdownApi.setDirty(true)
+            setSaveState('idle')
+          }
+          return true
+        }
+        if (!result.ok && result.conflict) setDiskNotice('conflict')
+        setSaveState(result.ok ? 'idle' : 'failed')
+        return false
+      } catch (err) {
+        console.error('[markdown] save failed:', err)
+        setSaveState('failed')
+        return false
+      } finally {
+        savingRef.current = false
+      }
+    },
+    [],
+  )
 
   // Textareas normalize newlines to LF; retain the file's line endings when
   // taking a snapshot or applying it, rather than rewriting on every keystroke.
@@ -819,8 +825,13 @@ export default function App() {
 
   /** Serialize and write to disk; false when canceled/failed (caller keeps the tab open) */
   const doSave = useCallback(
-    async (mode: SaveMode, suggestedName?: string, origin?: 'auto'): Promise<boolean> => {
-      if (sourceMode) return doSaveSource(mode, origin)
+    async (
+      mode: SaveMode,
+      suggestedName?: string,
+      origin?: 'auto',
+      nativeSaveId?: number,
+    ): Promise<boolean> => {
+      if (sourceMode) return doSaveSource(mode, origin, nativeSaveId)
       flushSource()
       const current = editorRef.current
       const allowed = mode === 'saveAs' ? cap('saveAs') : cap('save')
@@ -861,6 +872,7 @@ export default function App() {
           suggestedName,
           overwrite: overwriteRef.current,
           ...(origin ? { origin } : {}),
+          ...(nativeSaveId === undefined ? {} : { nativeSaveId }),
         })
         if (result.ok && 'path' in result) {
           diskTextRef.current = result.writtenText ?? text
@@ -1211,15 +1223,16 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const offSave = window.markdownApi.onSaveRequest((mode) => {
+    const offSave = window.markdownApi.onSaveRequest((mode, request) => {
+      const reply = request?.reply ?? window.markdownApi.sendSaveRequestAck
       void (async () => {
         // same as the close-save path: wait out an in-flight autosave instead of
         // answering false, or an MCP save-and-close during a blur autosave fails
         while (savingRef.current) {
           await new Promise((resolve) => setTimeout(resolve, 50))
         }
-        window.markdownApi.sendSaveRequestAck(await doSave(mode))
-      })()
+        return doSave(mode, undefined, undefined, request?.id)
+      })().then(reply, () => reply(false))
     })
     // MCP read of this open document: hand back the same serialization a save
     // would write, so unsaved edits are included. Staying silent while the
@@ -1235,7 +1248,8 @@ export default function App() {
         })
       }
     })
-    const offClose = window.markdownApi.onCloseSaveRequest(() => {
+    const offClose = window.markdownApi.onCloseSaveRequest((request) => {
+      const reply = request?.reply ?? window.markdownApi.sendCloseSaveResult
       void (async () => {
         // A close-save arriving during an in-flight autosave must wait for it
         // instead of failing (the old immediate `false` from `savingRef` made
@@ -1246,12 +1260,11 @@ export default function App() {
         }
         // The in-flight save may have already persisted everything.
         if (!dirtyRef.current) {
-          window.markdownApi.sendCloseSaveResult(true)
-          return
+          return true
         }
-        const ok = await doSave('save')
-        window.markdownApi.sendCloseSaveResult(ok && !dirtyRef.current)
-      })()
+        const ok = await doSave('save', undefined, undefined, request?.id)
+        return ok && !dirtyRef.current
+      })().then(reply, () => reply(false))
     })
     const offDisk = window.markdownApi.onFileChangedOnDisk?.((changedPath) => {
       // the watcher keeps refusing saves until the change is acknowledged; a

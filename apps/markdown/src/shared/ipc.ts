@@ -1,3 +1,4 @@
+import type { NativeSaveRequest } from '@genoffice/electron-utils/text-save-requests'
 import type { AiPanelPrefs } from '@genoffice/ui'
 import type { Lang } from '@genoffice/i18n'
 import type {
@@ -255,6 +256,7 @@ export interface UniworkViewState {
 }
 
 export interface SaveMarkdownRequest {
+  nativeSaveId?: number
   /** full document text (frontmatter included) */
   text: string
   /** Authored image paths in document order; the main process validates every path. */
@@ -430,7 +432,7 @@ export interface MarkdownApi {
   /** Mirror unsaved-changes state to the main process; drives the save prompt before closing a tab/window */
   setDirty(dirty: boolean): void
   /** Shell menu Save / Save As → renderer serializes and calls save() with the given mode */
-  onSaveRequest(handler: (mode: SaveMode) => void): () => void
+  onSaveRequest(handler: (mode: SaveMode, request?: NativeSaveRequest) => void): () => void
   /** Resolves a menu-save waiter when doSave exits without ever invoking save() (busy/loading) */
   sendSaveRequestAck(ok: boolean): void
   /**
@@ -440,7 +442,7 @@ export interface MarkdownApi {
   onReadTextRequest(handler: () => void): () => void
   sendReadTextResult(result: { text: string } | { error: string }): void
   /** Main process picked "Save" in the close prompt → renderer saves and replies via sendCloseSaveResult */
-  onCloseSaveRequest(handler: () => void): () => void
+  onCloseSaveRequest(handler: (request?: NativeSaveRequest) => void): () => void
   sendCloseSaveResult(ok: boolean): void
   /** The file was renamed on disk (Home list rename) — renderer syncs its display path */
   onFileRenamed(handler: (newPath: string) => void): () => void

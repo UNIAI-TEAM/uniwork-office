@@ -175,7 +175,14 @@ describe('html UniWork user-save hook', () => {
     const hook = vi.fn()
     setHtmlUserSaveHook(hook)
     const done = htmlSaveToPath(contents as never, path)
-    await save(contents, {})
+    const id = contents.send.mock.lastCall![2] as number
+    const res = await save(contents, { nativeSaveId: id })
+    expect(res).toMatchObject({ ok: true, path })
+    handlers.get(HTML_CHANNELS.saveRequestAck)!(
+      { sender: contents },
+      res.ok && !('canceled' in res),
+      id,
+    )
     await expect(done).resolves.toBeUndefined()
     expect(await readFile(path, 'utf8')).toBe('new')
     expect(hook).not.toHaveBeenCalled()
@@ -196,10 +203,14 @@ describe('html bound and view-only UniWork copies', () => {
   it('an explicit Save of a clean bound copy still asks the renderer to write', async () => {
     const { path, contents } = await openDocument()
     void requestHtmlSave(contents as never, 'save')
-    expect(contents.send).not.toHaveBeenCalledWith(HTML_CHANNELS.saveRequest, 'save')
+    expect(contents.send).not.toHaveBeenCalled()
     bindPolicy(path)
     void requestHtmlSave(contents as never, 'save')
-    expect(contents.send).toHaveBeenCalledWith(HTML_CHANNELS.saveRequest, 'save')
+    expect(contents.send).toHaveBeenCalledWith(
+      HTML_CHANNELS.saveRequest,
+      'save',
+      expect.any(Number),
+    )
   })
 
   it('refuses to write a view-only copy and does not fire the hook', async () => {
