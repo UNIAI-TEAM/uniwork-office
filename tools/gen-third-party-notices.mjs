@@ -12,10 +12,11 @@
  * LICENSES.chromium.html separately, referenced from the body text.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs'
-import { join, dirname, relative } from 'node:path'
+import { join, dirname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { builtinModules, createRequire } from 'node:module'
+import { installedPackageClosure } from './npm-notice-packages.mjs'
 import { licenseText } from './license-text.mjs'
 
 const require = createRequire(import.meta.url)
@@ -55,13 +56,16 @@ function extraResourceSeeds() {
   // the electron-builder config lives in its own cjs module (not package.json
   // "build") so the publish URL can be injected from the environment
   const build = require(join(ROOT, 'apps/shell/electron-builder.cjs'))
-  const entries = [build.extraResources, build.mac?.extraResources, build.win?.extraResources]
-  const names = []
-  for (const e of entries.flat()) {
-    const m = e?.from && /node_modules\/((?:@[^/]+\/)?[^/]+)$/.exec(e.from)
-    if (m) names.push(m[1])
-  }
-  return names
+  const entries = [
+    build.extraResources,
+    build.mac?.extraResources,
+    build.win?.extraResources,
+    build.linux?.extraResources,
+  ]
+  return entries.flat().flatMap((entry) => {
+    const dir = entry?.from && explicitPackageDir(join(ROOT, 'apps/shell'), entry.from)
+    return dir ? [{ dir }] : []
+  })
 }
 
 /** license text is not published to npm; supply the notice by hand */
@@ -91,14 +95,15 @@ const walk = (dir, out = []) => {
 // the lookbehind keeps Array.from('x') / obj.import out of the results
 const SPECIFIER = /(?<![.\w])(?:from|import|require)\s*\(?\s*['"]([^'"\n]+)['"]/g
 
-const IN_NODE_MODULES = /node_modules\/((?:@[^/]+\/)?[^/?]+)/
+// Explicit resource paths can name a nested copy or a file inside it.
+function explicitPackageDir(from, spec) {
+  const through = /^((?:.*\/)?node_modules\/(?:@[^/]+\/)?[^/?]+)(?:[/?]|$)/.exec(spec)
+  return through ? resolve(from, through[1]) : null
+}
 
 /** 'foo/bar' -> 'foo'; '@a/b/c' -> '@a/b'; relative/builtin/workspace -> null */
 function bareName(spec) {
   if (!spec || spec.startsWith('node:')) return null
-  // a few deep imports reach into node_modules by relative path (harfbuzzjs wasm)
-  const viaPath = IN_NODE_MODULES.exec(spec)
-  if (viaPath) return viaPath[1]
   if (spec.startsWith('.') || spec.startsWith('/')) return null
   const parts = spec.split('/')
   const name = spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]
@@ -109,75 +114,23 @@ function bareName(spec) {
 
 const NPM_NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/
 
-function importedNames() {
-  const names = new Set([...IMPLICIT, ...extraResourceSeeds()])
+function importedPackages() {
+  const seeds = [...IMPLICIT.map((name) => ({ name, from: ROOT })), ...extraResourceSeeds()]
   for (const g of SRC_GLOBS) {
     for (const file of walk(join(ROOT, g))) {
+      const from = dirname(file)
       const text = readFileSync(file, 'utf8')
-      for (const m of text.matchAll(SPECIFIER)) {
-        const n = bareName(m[1])
-        if (n) names.add(n)
+      for (const [, spec] of text.matchAll(SPECIFIER)) {
+        const dir = explicitPackageDir(from, spec)
+        if (dir) seeds.push({ dir })
+        else {
+          const name = bareName(spec)
+          if (name) seeds.push({ name, from })
+        }
       }
     }
   }
-  return names
-}
-
-const WORKSPACE_MODULES = SRC_GLOBS.map((g) => join(ROOT, g.replace(/\/src$/, ''), 'node_modules'))
-
-/** installed package names, unscoped first so existing resolutions keep winning */
-function topLevelPackages() {
-  const dirs = (at) => readdirSync(at, { withFileTypes: true }).filter((e) => e.isDirectory())
-  const top = dirs(join(ROOT, 'node_modules')).map((e) => e.name)
-  const scoped = top.filter((n) => n.startsWith('@'))
-  return [
-    ...top.filter((n) => !n.startsWith('@')),
-    ...scoped.flatMap((s) => dirs(join(ROOT, 'node_modules', s)).map((e) => `${s}/${e.name}`)),
-  ]
-}
-
-/** npm hoists, so the root copy is the usual answer; fall back to a nested one */
-function pkgDir(name) {
-  const root = join(ROOT, 'node_modules', name)
-  if (existsSync(join(root, 'package.json'))) return root
-  for (const owner of topLevelPackages()) {
-    const nested = join(ROOT, 'node_modules', owner, 'node_modules', name)
-    if (existsSync(join(nested, 'package.json'))) return nested
-  }
-  for (const modules of WORKSPACE_MODULES) {
-    const own = join(modules, name)
-    if (existsSync(join(own, 'package.json'))) return own
-  }
-  return null
-}
-
-const manifest = (dir) => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-
-/** transitive closure over runtime deps (build-only devDependencies of a dep never ship) */
-function closure(seed) {
-  const seen = new Map()
-  const queue = [...seed].map((name) => ({ name, optional: false }))
-  const missing = new Set()
-  while (queue.length > 0) {
-    const { name, optional } = queue.shift()
-    if (seen.has(name)) continue
-    const dir = pkgDir(name)
-    if (dir === null) {
-      // an uninstalled optional dep is a platform variant for another host, not a gap
-      if (!optional) missing.add(name)
-      seen.set(name, null)
-      continue
-    }
-    const pkg = manifest(dir)
-    seen.set(name, { dir, pkg })
-    for (const dep of Object.keys(pkg.dependencies ?? {})) {
-      if (!seen.has(dep)) queue.push({ name: dep, optional: false })
-    }
-    for (const dep of Object.keys(pkg.optionalDependencies ?? {})) {
-      if (!seen.has(dep)) queue.push({ name: dep, optional: true })
-    }
-  }
-  return { resolved: [...seen].filter(([, v]) => v !== null), missing }
+  return seeds
 }
 
 function noticeText(dir, name) {
@@ -190,14 +143,6 @@ function noticeText(dir, name) {
       return [readFileSync(join(dir, f), 'utf8').trim(), extra].filter(Boolean).join('\n\n')
   }
   return extra || null
-}
-
-function spdxOf(name, pkg) {
-  if (SPDX_NOTE[name]) return SPDX_NOTE[name]
-  const raw = typeof pkg.license === 'string' ? pkg.license : pkg.license?.type
-  if (raw) return raw
-  // some packages ship the file but omit the field (e.g. @univerjs/telemetry)
-  return 'see license text below'
 }
 
 function repoOf(pkg) {
@@ -233,9 +178,17 @@ function rustCrates() {
 const hr = (title) => `\n${'='.repeat(72)}\n${title}\n${'='.repeat(72)}\n`
 const sub = (title) => `\n${'-'.repeat(72)}\n${title}\n${'-'.repeat(72)}\n`
 
-const seed = importedNames()
-const { resolved, missing } = closure(seed)
-resolved.sort(([a], [b]) => a.localeCompare(b))
+const { packages, missing } = installedPackageClosure(ROOT, importedPackages())
+// The original source-based inventory also credited hoisted copies. Keep their
+// distinct notices without presenting a hoisted copy as a nested import's target.
+const selected = new Set(packages.map(({ dir }) => dir))
+const rootAlternates = new Set(packages.map(({ pkg }) => join(ROOT, 'node_modules', pkg.name)))
+const { packages: additional } = installedPackageClosure(
+  ROOT,
+  [...rootAlternates]
+    .filter((dir) => !selected.has(dir) && existsSync(join(dir, 'package.json')))
+    .map((dir) => ({ dir })),
+)
 
 // product, company and upstream names come from the one legal identity file
 const legal = JSON.parse(readFileSync(join(ROOT, 'apps/shell/src/shared/legal.json'), 'utf8'))
@@ -253,20 +206,47 @@ Chromium (bundled via Electron) is licensed under BSD-style and other
 licenses — see LICENSES.chromium.html next to this file.
 `
 
-out += hr(`1. npm packages (${resolved.length})`)
-const noText = []
-for (const [name, { dir, pkg }] of resolved) {
-  out += sub(`${name} v${pkg.version} — ${spdxOf(name, pkg)}`)
+// Visit each installation (even identical versions may resolve different
+// dependencies), then coalesce only identical human-readable notice sections.
+const sections = new Set()
+const supplemental = new Set()
+const noText = new Set()
+const byName = new Intl.Collator('en', { numeric: true })
+const location = (entry) => relative(ROOT, entry.dir).split(sep).join('/')
+const compare = (a, b) =>
+  byName.compare(a.pkg.name, b.pkg.name) ||
+  byName.compare(a.pkg.version, b.pkg.version) ||
+  (location(a) < location(b) ? -1 : location(a) > location(b) ? 1 : 0)
+for (const { dir, pkg } of [
+  ...packages.sort(compare),
+  ...additional.filter(({ dir }) => !selected.has(dir)).sort(compare),
+]) {
+  const name = pkg.name
   const text = licenseText(name, dir) ?? NOTE[name]
+  const declared = typeof pkg.license === 'string' ? pkg.license : pkg.license?.type
+  const label =
+    SPDX_NOTE[name] ?? declared ?? (text ? 'see license text below' : 'license not declared')
+  let section = sub(`${name} v${pkg.version} — ${label}`)
   if (text) {
-    out += text + '\n'
+    section += text + '\n'
   } else {
-    noText.push(name)
+    noText.add(`${name}@${pkg.version}`)
+    section += 'No license text found in the installed package.\n'
+    if (declared) section += `Declared license: ${declared}.\n`
     const repo = repoOf(pkg)
-    out += `Licensed under ${spdxOf(name, pkg)}.${repo ? `\n${repo}` : ''}\n`
+    if (repo) section += repo + '\n'
   }
   const notice = noticeText(dir, name)
-  if (notice) out += `\nNOTICE:\n${notice}\n`
+  if (notice) section += `\nNOTICE:\n${notice}\n`
+  if (selected.has(dir)) sections.add(section)
+  else if (!sections.has(section)) supplemental.add(section)
+}
+const npmCount = sections.size + supplemental.size
+out += hr(`1. npm packages (${npmCount})`)
+for (const section of sections) out += section
+if (supplemental.size) {
+  out += '\nAdditional notices for hoisted alternatives in the installed dependency tree:\n'
+  for (const section of supplemental) out += section
 }
 
 const crates = rustCrates()
@@ -931,7 +911,7 @@ mkdirSync(dirname(dest), { recursive: true })
 writeFileSync(dest, out)
 console.log(
   `written: ${relative(ROOT, dest)} (${(out.length / 1024).toFixed(0)} KB) — ` +
-    `${resolved.length} npm packages, ${crates?.length ?? 0} crates`,
+    `${npmCount} npm packages, ${crates?.length ?? 0} crates`,
 )
-if (noText.length > 0) console.warn(`no license file published: ${noText.join(', ')}`)
-if (missing.size > 0) console.warn(`not installed, skipped: ${[...missing].join(', ')}`)
+if (noText.size > 0) console.warn(`no license file found: ${[...noText].join(', ')}`)
+if (missing.length > 0) console.warn(`not installed, skipped: ${[...missing].join(', ')}`)
