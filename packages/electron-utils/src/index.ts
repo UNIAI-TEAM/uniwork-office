@@ -192,3 +192,5 @@ export {
 } from './pdf-zoom-prefs'
 
 export { tileWindows } from './window-tiles'
+
+export { createEditorAttachments, ATTACHMENT_IMAGE_MAX_BYTES } from './editor-attachments'
