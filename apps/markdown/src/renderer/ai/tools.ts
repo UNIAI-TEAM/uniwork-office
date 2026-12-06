@@ -92,9 +92,7 @@ function blockLabel(node: PmNode): string {
  */
 function serializeBlocks(editor: Editor, from: number, to: number): string {
   const content: JSONContent[] = []
-  editor.state.doc.forEach((node, _offset, index) => {
-    if (index >= from && index <= to) content.push(node.toJSON() as JSONContent)
-  })
+  for (let i = from; i <= to; i++) content.push(editor.state.doc.child(i).toJSON() as JSONContent)
   return editor.markdown?.serialize(redactJson({ type: 'doc', content })) ?? ''
 }
 

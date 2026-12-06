@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
+import { GapCursor } from '@tiptap/pm/gapcursor'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { OP_META, runOps, uiOp, validateOps, type OpMeta } from '../src/renderer/editor/ops'
 
@@ -41,8 +42,57 @@ function blocks(editor: Editor): string[] {
   return out
 }
 
+it('finds real spaces after an inline break without including the break in a replacement', () => {
+  const editor = createEditor('')
+  editor.commands.setContent({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'a' },
+          { type: 'hardBreak' },
+          { type: 'text', text: '  b' },
+        ],
+      },
+    ],
+  })
+  const result = ai(editor, { op: 'replaceText', target: { start: 0 }, find: '  ', replace: '!' })
+  expect(result.applied).toBe(1)
+  expect(editor.state.doc.child(0).toJSON().content).toEqual([
+    { type: 'text', text: 'a' },
+    { type: 'hardBreak' },
+    { type: 'text', text: '!b' },
+  ])
+})
+
+it('rejects an out-of-range insertion after an earlier op leaves a blank document', () => {
+  const editor = createEditor('one')
+  const result = ai(
+    editor,
+    { op: 'deleteBlocks', target: { start: 0 } },
+    { op: 'insertContent', after: 7, markdown: 'two' },
+  )
+  expect(result.rolledBack).toBe(true)
+  expect(editor.getMarkdown()).toBe('one')
+})
+
 const ai = (editor: Editor, ...ops: Parameters<typeof runOps>[1]) =>
   runOps(editor, ops, { source: 'ai' })
+
+it('targets the next block at a gap between two rules, not the final paragraph', () => {
+  const editor = createEditor('---\n\n---\n\nlast')
+  const gap = editor.state.doc.resolve(editor.state.doc.child(0).nodeSize)
+  editor.view.dispatch(editor.state.tr.setSelection(new GapCursor(gap)))
+  const result = ai(editor, { op: 'duplicateBlocks', target: 'selection' })
+  expect(result.applied).toBe(1)
+  expect(blocks(editor)).toEqual([
+    'horizontalRule:',
+    'horizontalRule:',
+    'horizontalRule:',
+    'paragraph:last',
+  ])
+})
 
 describe('validateOps', () => {
   it('accepts the documented shapes and rejects the rest', () => {
