@@ -41,7 +41,13 @@ import {
   updateTableAdd,
 } from './edit-journal'
 import { planFileTableRegistrations } from './file-tables'
-import { areasIntersect, fileTableArea, liveFileTables, optionsOfTableAdd } from './table-design'
+import {
+  areasIntersect,
+  fileTableArea,
+  liveFileTables,
+  optionsOfTableAdd,
+  uniqueColumnNames,
+} from './table-design'
 import { DEFAULT_TABLE_STYLE, builtinTablePalette, tableThemeJson } from './table-styles'
 import { t } from './i18n/locale'
 import type { OoXmlPivotConfig, PivotField } from './PivotDialog'
@@ -86,23 +92,12 @@ export function applyAiTableAdd(
   }
   const headerValues =
     worksheet.getRange(bounds.startRow, bounds.startColumn, 1, width).getValues()[0] ?? []
-  const columnNames: string[] = []
-  const used = new Set<string>()
-  for (let index = 0; index < width; index += 1) {
-    const raw = String(headerValues[index] ?? '')
-      .trim()
-      .slice(0, 255)
-    const base = raw.length === 0 ? `Column${index + 1}` : raw
-    let candidate = base
-    for (let suffix = 2; used.has(candidate.toLowerCase()); suffix += 1) {
-      candidate = `${base}${suffix}`
+  const columnNames = uniqueColumnNames(headerValues, width)
+  columnNames.forEach((name, index) => {
+    if (name !== String(headerValues[index] ?? '')) {
+      worksheet.getRange(bounds.startRow, bounds.startColumn + index).setValue(name)
     }
-    used.add(candidate.toLowerCase())
-    columnNames.push(candidate)
-    if (candidate !== raw) {
-      worksheet.getRange(bounds.startRow, bounds.startColumn + index).setValue(candidate)
-    }
-  }
+  })
   const entry: WorkbookTableAdd = {
     sheetId: op.sheetId,
     area: {

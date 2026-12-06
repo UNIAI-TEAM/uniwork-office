@@ -108,13 +108,7 @@ export function optionsOfFileTable(
   }
 }
 
-/// Excel table names: start with a letter, underscore or backslash; letters,
-/// digits, periods and underscores after; never a cell reference; 255 max.
-export function isValidTableName(name: string): boolean {
-  if (name.length === 0 || name.length > 255) return false
-  if (!/^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u.test(name)) return false
-  return !/^(\$?[A-Za-z]{1,3}\$?[0-9]+|[rR]\d*[cC]\d*)$/.test(name)
-}
+export { isValidDefinedName as isValidTableName } from '@genoffice/xlsx-gateway/gateway/xlsx-defined-names'
 
 export function areaToA1(area: TableRegion): string {
   return (
@@ -162,22 +156,30 @@ export function resolveCreateTableRange(
 
 /// Header texts → unique column names: blanks become ColumnN, repeats take a
 /// numeric suffix (case-insensitive, like Excel).
-export function uniqueColumnNames(headers: readonly unknown[]): string[] {
-  const names: string[] = []
+export function uniqueColumnNames(headers: readonly unknown[], width = headers.length): string[] {
+  // A suffix also counts toward the header limit. Never end on half a surrogate pair.
+  const clip = (s: string, length: number) =>
+    s
+      .slice(0, length)
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .trimEnd()
   const used = new Set<string>()
-  headers.forEach((raw, index) => {
-    const text = String(raw ?? '')
-      .trim()
-      .slice(0, 255)
-    const base = text.length === 0 ? `Column${index + 1}` : text
-    let candidate = base
-    for (let suffix = 2; used.has(candidate.toLowerCase()); suffix += 1) {
-      candidate = `${base}${suffix}`
+  const next = new Map<string, number>()
+  return Array.from({ length: width }, (_, i) => {
+    const base = clip(String(headers[i] ?? '').trim(), 255) || `Column${i + 1}`
+    let name = base
+    const key = base.toLowerCase()
+    if (used.has(key)) {
+      let suffix = next.get(key) ?? 2
+      do {
+        const number = String(suffix++)
+        name = clip(base, 255 - number.length) + number
+      } while (used.has(name.toLowerCase()))
+      next.set(key, suffix)
     }
-    used.add(candidate.toLowerCase())
-    names.push(candidate)
+    used.add(name.toLowerCase())
+    return name
   })
-  return names
 }
 
 export type ResizeProblem = 'header-row-moved' | 'no-data-rows' | 'no-overlap'

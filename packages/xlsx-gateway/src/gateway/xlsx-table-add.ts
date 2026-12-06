@@ -1,3 +1,5 @@
+import { readAttribute } from './xlsx-sheets'
+import { decodeXmlText } from './xlsx-escapes'
 import { columnLabel } from '../domain/cell-address'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'
 import { isValidDefinedName } from './xlsx-defined-names'
@@ -52,6 +54,38 @@ export interface TableStyleOptions {
   readonly filterButton?: boolean | undefined
 }
 
+export interface LocatedTable {
+  readonly path: string
+  readonly relId: string
+  readonly xml: string
+}
+
+/// The table parts related from a worksheet, in relationship order. Shared
+/// with the filter save path, which routes table-overlapping filters into
+/// the table part instead of the worksheet.
+export async function sheetTableParts(
+  pkg: MutablePackage,
+  worksheetPath: string,
+): Promise<readonly LocatedTable[]> {
+  const relsPath = relsPathFor(worksheetPath)
+  if (!(await pkg.has(relsPath))) return []
+  const relsXml = await pkg.readText(relsPath)
+  const parts: LocatedTable[] = []
+  for (const match of relsXml.matchAll(/<Relationship\b[^>]*\/?>/g)) {
+    const tag = match[0]
+    if (!tag.includes(`Type="${TABLE_REL_TYPE}"`)) continue
+    const target = /\bTarget="([^"]+)"/.exec(tag)?.[1]
+    const relId = /\bId="([^"]+)"/.exec(tag)?.[1]
+    if (!target || !relId) {
+      throw new TableAddError(`Table relationship in "${relsPath}" has no target or id.`)
+    }
+    const path = resolveRelTarget(worksheetPath, target)
+    if (!(await pkg.has(path))) continue
+    parts.push({ path, relId, xml: await pkg.readText(path) })
+  }
+  return parts
+}
+
 export const TABLE_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/table'
 const TABLE_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml'
@@ -63,8 +97,9 @@ export async function applyTableAdditions(
   touchedEntries: Set<string>,
 ): Promise<void> {
   if (additions.length === 0) return
-  const reserved = await collectExistingTableNames(pkg)
-  let nextId = await maxExistingTableId(pkg)
+  const { names: reserved, maxId } = await tableInventory(pkg)
+  let nextId = maxId
+  const occupied = new Map<string, { ref: string; area: TableArea }[]>()
   for (const addition of additions) {
     validateAddition(addition)
     const lowerName = addition.name.toLowerCase()
@@ -73,7 +108,19 @@ export async function applyTableAdditions(
     }
     reserved.add(lowerName)
     await assertNameNotDefined(pkg, addition.name)
-    await assertNoTableOverlap(pkg, addition)
+    let onSheet = occupied.get(addition.worksheetPath)
+    if (!onSheet) {
+      onSheet = []
+      for (const part of await sheetTableParts(pkg, addition.worksheetPath)) {
+        const ref = /<table\b[^>]*\bref="([^"]+)"/.exec(part.xml)?.[1]
+        if (ref) onSheet.push({ ref, area: parseRef(ref) })
+      }
+      occupied.set(addition.worksheetPath, onSheet)
+    }
+    const clash = onSheet.find((table) => areasOverlap(table.area, addition.area))
+    if (clash)
+      throw new TableAddError(`Table "${addition.name}" overlaps an existing table (${clash.ref}).`)
+    onSheet.push({ ref: areaToRef(addition.area), area: addition.area })
     assertNoSheetConflicts(addition, await pkg.readText(addition.worksheetPath))
 
     nextId += 1
@@ -124,14 +171,22 @@ function validateAddition(addition: TableAddition): void {
       `Table "${addition.name}" spans ${width} columns but has ${columnNames.length} column names.`,
     )
   }
+  validateTableColumns(columnNames, addition.name)
+}
+
+export function validateTableColumns(
+  columnNames: readonly string[],
+  tableName: string,
+  ErrorType = TableAddError,
+): void {
   const seen = new Set<string>()
   for (const name of columnNames) {
     const normalized = name.trim().toLowerCase()
     if (normalized.length === 0) {
-      throw new TableAddError(`Table "${addition.name}" has a blank column name.`)
+      throw new ErrorType(`Table "${tableName}" has a blank column name.`)
     }
     if (seen.has(normalized)) {
-      throw new TableAddError(`Table "${addition.name}" has duplicate column name "${name}".`)
+      throw new ErrorType(`Table "${tableName}" has duplicate column name "${name}".`)
     }
     seen.add(normalized)
   }
@@ -139,25 +194,22 @@ function validateAddition(addition: TableAddition): void {
 
 /// name= and displayName= of every existing table part, lowercased.
 export async function collectExistingTableNames(pkg: MutablePackage): Promise<Set<string>> {
-  const names = new Set<string>()
-  for (const path of await tablePartPaths(pkg)) {
-    const xml = await pkg.readText(path)
-    for (const attribute of ['name', 'displayName']) {
-      const value = new RegExp(`<table\\b[^>]*\\b${attribute}="([^"]+)"`).exec(xml)?.[1]
-      if (value) names.add(value.toLowerCase())
-    }
-  }
-  return names
+  return (await tableInventory(pkg)).names
 }
 
-async function maxExistingTableId(pkg: MutablePackage): Promise<number> {
-  let max = 0
+async function tableInventory(pkg: MutablePackage): Promise<{ names: Set<string>; maxId: number }> {
+  const names = new Set<string>()
+  let maxId = 0
   for (const path of await tablePartPaths(pkg)) {
-    const xml = await pkg.readText(path)
-    const id = Number(/<table\b[^>]*\bid="(\d+)"/.exec(xml)?.[1] ?? 0)
-    if (Number.isFinite(id)) max = Math.max(max, id)
+    const open = /<table\b[^>]*>/.exec(await pkg.readText(path))?.[0] ?? ''
+    for (const attribute of ['name', 'displayName']) {
+      const value = readAttribute(open, attribute)
+      if (value) names.add(decodeXmlText(value).toLowerCase())
+    }
+    const id = Number(readAttribute(open, 'id'))
+    if (Number.isFinite(id)) maxId = Math.max(id, maxId)
   }
-  return max
+  return { names, maxId }
 }
 
 export async function tablePartPaths(pkg: MutablePackage): Promise<string[]> {
@@ -174,42 +226,36 @@ export async function assertNameNotDefined(pkg: MutablePackage, name: string): P
   }
 }
 
-/// The new table must not overlap any table already on the same worksheet.
-/// Additions earlier in this save already appended their relationships, so
-/// the rels scan covers unsaved tables too.
-async function assertNoTableOverlap(pkg: MutablePackage, addition: TableAddition): Promise<void> {
-  const relsPath = relsPathFor(addition.worksheetPath)
-  if (!(await pkg.has(relsPath))) return
-  const relsXml = await pkg.readText(relsPath)
-  for (const match of relsXml.matchAll(/<Relationship\b[^>]*\/?>/g)) {
-    const tag = match[0]
-    if (!tag.includes(`Type="${TABLE_REL_TYPE}"`)) continue
-    const target = /\bTarget="([^"]+)"/.exec(tag)?.[1]
-    if (!target) continue
-    const tablePath = resolveRelTarget(addition.worksheetPath, target)
-    if (!(await pkg.has(tablePath))) continue
-    const ref = /<table\b[^>]*\bref="([^"]+)"/.exec(await pkg.readText(tablePath))?.[1]
-    if (ref && areasOverlap(addition.area, parseRef(ref))) {
-      throw new TableAddError(`Table "${addition.name}" overlaps an existing table (${ref}).`)
-    }
-  }
-}
-
 /// Excel forbids a table overlapping the sheet auto-filter or merged cells.
 export function assertNoSheetConflicts(
   addition: Pick<TableAddition, 'name' | 'area'>,
   worksheetXml: string,
+  ErrorType = TableAddError,
+  previous?: TableArea,
 ): void {
   const autoFilterRef = /<autoFilter\b[^>]*\bref="([^"]+)"/.exec(worksheetXml)?.[1]
-  if (autoFilterRef && areasOverlap(addition.area, parseRef(autoFilterRef))) {
-    throw new TableAddError(
-      `Table "${addition.name}" overlaps the sheet auto-filter (${autoFilterRef}) — clear it first.`,
-    )
+  if (autoFilterRef) {
+    const filter = parseRef(autoFilterRef)
+    const area = addition.area
+    // Some workbooks repeat a table's filter on the worksheet. Allow edits
+    // that keep or shrink the existing intersection; refuse new overlap.
+    if (
+      areasOverlap(area, filter) &&
+      (!previous ||
+        Math.max(area.startRow, filter.startRow) < previous.startRow ||
+        Math.max(area.startColumn, filter.startColumn) < previous.startColumn ||
+        Math.min(area.endRow, filter.endRow) > previous.endRow ||
+        Math.min(area.endColumn, filter.endColumn) > previous.endColumn)
+    ) {
+      throw new ErrorType(
+        `Table "${addition.name}" overlaps the sheet auto-filter (${autoFilterRef}) — clear it first.`,
+      )
+    }
   }
   for (const match of worksheetXml.matchAll(/<mergeCell\b[^>]*\bref="([^"]+)"/g)) {
     const ref = match[1]
     if (ref && areasOverlap(addition.area, parseRef(ref))) {
-      throw new TableAddError(
+      throw new ErrorType(
         `Table "${addition.name}" overlaps merged cells (${ref}) — unmerge them first.`,
       )
     }

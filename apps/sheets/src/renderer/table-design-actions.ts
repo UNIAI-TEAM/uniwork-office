@@ -648,7 +648,7 @@ function toggleHeaderRow(
     return
   }
   const headerCells = worksheet.getRange(area.startRow, area.startColumn, 1, width)
-  const liveNames = uniqueColumnNames(headerCells.getValues()[0] ?? [])
+  const liveNames = uniqueColumnNames(headerCells.getValues()[0] ?? [], width)
   headerCells.clearContent()
   const id =
     ref.kind === 'session'
@@ -758,9 +758,9 @@ async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<str
   if (options.headerRow) {
     const headers =
       worksheet.getRange(next.startRow, next.startColumn, 1, width).getValues()[0] ?? []
-    columnNames = uniqueColumnNames(headers)
+    columnNames = uniqueColumnNames(headers, width)
     columnNames.forEach((name, index) => {
-      if (name !== String(headers[index] ?? '').trim()) {
+      if (name !== String(headers[index] ?? '')) {
         worksheet.getRange(next.startRow, next.startColumn + index, 1, 1).setValue(name)
       }
     })

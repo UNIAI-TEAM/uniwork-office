@@ -1,7 +1,14 @@
-import { relsPathFor, resolveRelTarget, type MutablePackage } from './xlsx-drawing-add'
+import { rootTail } from './xlsx-root-tail'
+import { isValidDefinedName } from './xlsx-defined-names'
+import { decodeXmlText } from './xlsx-escapes'
+export { sheetTableParts, type LocatedTable } from './xlsx-table-add'
+import { relsPathFor, type MutablePackage } from './xlsx-drawing-add'
 import { escapeRegExp, removeRelationshipById } from './xlsx-sheets'
 import {
-  TABLE_REL_TYPE,
+  assertNoSheetConflicts,
+  sheetTableParts,
+  validateTableColumns,
+  type LocatedTable,
   areaToRef,
   areasOverlap,
   assertNameNotDefined,
@@ -32,15 +39,6 @@ export interface TableEdit extends TableStyleOptions {
 }
 
 const CONTENT_TYPES_PATH = '[Content_Types].xml'
-const TABLE_NAME_RULE = /^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u
-const CELL_LIKE = /^(\$?[A-Za-z]{1,3}\$?[0-9]+|[rR]\d*[cC]\d*)$/
-
-export interface LocatedTable {
-  readonly path: string
-  readonly relId: string
-  readonly xml: string
-}
-
 export async function applyTableEdits(
   pkg: MutablePackage,
   edits: readonly TableEdit[],
@@ -59,36 +57,12 @@ export async function applyTableEdits(
   }
 }
 
-/// The table parts related from a worksheet, in relationship order. Shared
-/// with the filter save path, which routes table-overlapping filters into
-/// the table part instead of the worksheet.
-export async function sheetTableParts(
-  pkg: MutablePackage,
-  worksheetPath: string,
-): Promise<readonly LocatedTable[]> {
-  const relsPath = relsPathFor(worksheetPath)
-  if (!(await pkg.has(relsPath))) return []
-  const relsXml = await pkg.readText(relsPath)
-  const parts: LocatedTable[] = []
-  for (const match of relsXml.matchAll(/<Relationship\b[^>]*\/?>/g)) {
-    const tag = match[0]
-    if (!tag.includes(`Type="${TABLE_REL_TYPE}"`)) continue
-    const target = /\bTarget="([^"]+)"/.exec(tag)?.[1]
-    const relId = /\bId="([^"]+)"/.exec(tag)?.[1]
-    if (!target || !relId) continue
-    const path = resolveRelTarget(worksheetPath, target)
-    if (!(await pkg.has(path))) continue
-    parts.push({ path, relId, xml: await pkg.readText(path) })
-  }
-  return parts
-}
-
 function tableNames(xml: string): string[] {
   const open = /<table\b[^>]*>/.exec(xml)?.[0] ?? ''
   const names: string[] = []
   for (const attribute of ['displayName', 'name']) {
     const value = new RegExp(`\\b${attribute}="([^"]*)"`).exec(open)?.[1]
-    if (value) names.push(unescapeAttribute(value))
+    if (value) names.push(decodeXmlText(value))
   }
   return names
 }
@@ -176,14 +150,15 @@ async function rewriteTable(
       : edit.totalsRow
         ? 1
         : 0
-  const area = edit.area ?? parseRef(currentRef)
+  const previousArea = parseRef(currentRef)
+  const area = edit.area ?? previousArea
   if (area.endRow - area.startRow + 1 <= headerRows + totalsRows) {
     throw new TableEditError(
       `Table "${edit.tableName}" needs at least one data row beside its header and totals rows.`,
     )
   }
   if (edit.area) {
-    await assertAreaFree(pkg, edit, table, area)
+    await assertAreaFree(pkg, edit, table, area, previousArea)
     attributes.set('ref', areaToRef(area))
   }
   if (headerRows === 0) attributes.set('headerRowCount', '0')
@@ -195,9 +170,8 @@ async function rewriteTable(
     attributes.delete('totalsRowCount')
     if (edit.totalsRow === false) attributes.set('totalsRowShown', '0')
   }
-  xml = xml.replace(openMatch[0], `<table ${serializeAttributes(attributes)}>`)
+  xml = xml.replace(openMatch[0], () => `<table ${serializeAttributes(attributes)}>`)
 
-  const previousArea = parseRef(currentRef)
   xml = rewriteColumns(xml, edit, area, previousArea)
 
   const filterPattern = /<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/
@@ -217,8 +191,7 @@ async function rewriteTable(
     // a re-headed table would point them at the wrong cells, so they drop.
     xml = xml.replace(filterPattern, `<autoFilter ref="${filterRef}"/>`)
   } else {
-    xml = xml.replace(
-      existingFilter,
+    xml = xml.replace(existingFilter, () =>
       existingFilter.replace(/(<autoFilter\b[^>]*?\bref=")[^"]*(")/, `$1${filterRef}$2`),
     )
   }
@@ -232,12 +205,7 @@ async function assertRenameAllowed(
   table: LocatedTable,
 ): Promise<void> {
   const name = edit.name ?? ''
-  if (
-    name.length === 0 ||
-    name.length > 255 ||
-    !TABLE_NAME_RULE.test(name) ||
-    CELL_LIKE.test(name)
-  ) {
+  if (!isValidDefinedName(name)) {
     throw new TableEditError(`"${name}" is not a valid table name.`)
   }
   const own = new Set(tableNames(table.xml).map((value) => value.toLowerCase()))
@@ -254,6 +222,7 @@ async function assertAreaFree(
   edit: TableEdit,
   table: LocatedTable,
   area: TableArea,
+  previousArea: TableArea,
 ): Promise<void> {
   for (const part of await sheetTableParts(pkg, edit.worksheetPath)) {
     if (part.path === table.path) continue
@@ -262,15 +231,12 @@ async function assertAreaFree(
       throw new TableEditError(`Table "${edit.tableName}" would overlap table ${ref}.`)
     }
   }
-  const worksheetXml = await pkg.readText(edit.worksheetPath)
-  for (const match of worksheetXml.matchAll(/<mergeCell\b[^>]*\bref="([^"]+)"/g)) {
-    const ref = match[1]
-    if (ref && areasOverlap(area, parseRef(ref))) {
-      throw new TableEditError(
-        `Table "${edit.tableName}" would overlap merged cells (${ref}) — unmerge them first.`,
-      )
-    }
-  }
+  assertNoSheetConflicts(
+    { name: edit.tableName, area },
+    await pkg.readText(edit.worksheetPath),
+    TableEditError,
+    previousArea,
+  )
 }
 
 /// Existing <tableColumn> elements follow their sheet column, so a left-edge
@@ -300,16 +266,7 @@ function rewriteColumns(
       `Table "${edit.tableName}" spans ${width} columns but has ${edit.columnNames.length} column names.`,
     )
   }
-  const seen = new Set<string>()
-  for (const name of edit.columnNames) {
-    const key = name.trim().toLowerCase()
-    if (key.length === 0)
-      throw new TableEditError(`Table "${edit.tableName}" has a blank column name.`)
-    if (seen.has(key)) {
-      throw new TableEditError(`Table "${edit.tableName}" has duplicate column name "${name}".`)
-    }
-    seen.add(key)
-  }
+  validateTableColumns(edit.columnNames, edit.tableName, TableEditError)
   let nextId = existing.reduce(
     (max, element) => Math.max(max, Number(/\bid="(\d+)"/.exec(element)?.[1] ?? 0)),
     0,
@@ -323,12 +280,12 @@ function rewriteColumns(
       return `<tableColumn id="${nextId}" name="${escaped}"/>`
     }
     return /\bname="/.test(element)
-      ? element.replace(/\bname="[^"]*"/, `name="${escaped}"`)
-      : element.replace(/<tableColumn\b/, `<tableColumn name="${escaped}"`)
+      ? element.replace(/\bname="[^"]*"/, () => `name="${escaped}"`)
+      : element.replace(/<tableColumn\b/, () => `<tableColumn name="${escaped}"`)
   })
   return xml.replace(
     block[0],
-    `<tableColumns count="${columns.length}">${columns.join('')}</tableColumns>`,
+    () => `<tableColumns count="${columns.length}">${columns.join('')}</tableColumns>`,
   )
 }
 
@@ -355,10 +312,11 @@ function rewriteStyleInfo(xml: string, edit: TableEdit): string {
     if (typeof value === 'boolean') attributes.set(attribute, value ? '1' : '0')
   }
   const element = `<tableStyleInfo ${serializeAttributes(attributes)}/>`
-  if (existing) return xml.replace(existing[0], element)
-  const extLstAt = xml.search(/<extLst\b/)
-  if (extLstAt >= 0) return xml.slice(0, extLstAt) + element + xml.slice(extLstAt)
-  return xml.replace('</table>', `${element}</table>`)
+  if (existing) return xml.replace(existing[0], () => element)
+  const tail = rootTail(xml, 'table')
+  if (!tail) throw new TableEditError(`Table "${edit.tableName}" is malformed.`)
+  const at = tail.extLst?.open ?? tail.rootClose
+  return xml.slice(0, at) + element + xml.slice(at)
 }
 
 function parseAttributes(openTag: string): Map<string, string> {
@@ -372,12 +330,4 @@ function parseAttributes(openTag: string): Map<string, string> {
 
 function serializeAttributes(attributes: Map<string, string>): string {
   return [...attributes].map(([key, value]) => `${key}="${value}"`).join(' ')
-}
-
-function unescapeAttribute(input: string): string {
-  return input
-    .replace(/&quot;/g, '"')
-    .replace(/&gt;/g, '>')
-    .replace(/&lt;/g, '<')
-    .replace(/&amp;/g, '&')
 }
