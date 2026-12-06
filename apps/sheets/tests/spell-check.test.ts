@@ -34,6 +34,14 @@ const sheet = (cellData: Record<string, Record<string, ReturnType<typeof cell>>>
 })
 
 describe('collectWorkbookTextCells', () => {
+  it('skips the cached string of a shared-formula follower', () => {
+    const { cells } = collectWorkbookTextCells(
+      { sheets: { s: { cellData: { 0: { 0: { v: 'teh', si: 'shared-1' }, 1: { v: 'teh' } } } } } },
+      [{ sheetId: 's', sheetName: 'Invoices' }],
+    )
+    expect(cells.map((cell) => cell.address)).toEqual(['B1'])
+  })
+
   it('keeps plain string cells only: no formulas, numbers, empties or letterless text', () => {
     const { cells } = collectWorkbookTextCells(
       sheet({

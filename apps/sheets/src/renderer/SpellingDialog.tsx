@@ -157,15 +157,16 @@ export function SpellingDialog({
   }
 
   const replaceAll = (finding: SpellFinding, suggestion: string): void => {
-    const same = findings.filter((entry) => entry.word === finding.word)
-    let changed = 0
-    for (const entry of same) {
-      if (applySpellReplacement(getWorkbook(), entry, suggestion)) changed += 1
+    const changed = new Set<SpellFinding>()
+    for (const entry of findings) {
+      if (entry.word === finding.word && applySpellReplacement(getWorkbook(), entry, suggestion)) {
+        changed.add(entry)
+      }
     }
-    if (changed > 0) {
-      setFindings((previous) => previous.filter((entry) => entry.word !== finding.word))
-      setSelectedKey(null)
-      setMessage(t('appSpellChangedAll', { word: finding.word, count: String(changed) }))
+    if (changed.size > 0) {
+      setFindings((previous) => previous.filter((entry) => !changed.has(entry)))
+      setSelectedKey((current) => (changed.has(finding) ? null : current))
+      setMessage(t('appSpellChangedAll', { word: finding.word, count: String(changed.size) }))
     } else {
       setMessage(t('appSpellChangeFailed', { address: finding.cell.address }))
     }

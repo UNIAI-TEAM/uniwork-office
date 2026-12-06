@@ -53,6 +53,7 @@ export interface SpellFinding {
 export interface SpellSnapshotCell {
   readonly v?: unknown
   readonly f?: unknown
+  readonly si?: unknown
   readonly p?: unknown
 }
 
@@ -78,13 +79,14 @@ export const MAX_SUGGESTIONS = 5
 /** A word longer than this is a code fragment, not a typo. */
 const MAX_WORD_CHARS = 64
 
-function cellText(cell: SpellSnapshotCell | null | undefined): string | null {
+export function spellCellText(cell: SpellSnapshotCell | null | undefined): string | null {
   // formula cells are skipped: the cached result is not text the user retypes
-  if (!cell || (cell.f !== undefined && cell.f !== null && cell.f !== '')) return null
-  const value = cell.v
-  if (typeof value !== 'string') return null
-  if (value.trim().length === 0 || !HAS_LETTER.test(value)) return null
-  return value
+  if (!cell || (cell.f != null && cell.f !== '') || (cell.si != null && cell.si !== '')) return null
+  if (typeof cell.v === 'string') return cell.v
+  if (cell.v != null) return null
+  // Imported rich text can have only p; its final CRLF is the document terminator.
+  const stream = (cell.p as RichDoc | null | undefined)?.body?.dataStream
+  return typeof stream === 'string' ? stream.replace(/\r\n$/, '').replace(/\r/g, '\n') : null
 }
 
 /**
@@ -116,8 +118,8 @@ export function collectWorkbookTextCells(
         .filter((column) => Number.isInteger(column) && column >= 0)
         .sort((a, b) => a - b)
       for (const column of columns) {
-        const text = cellText(rowCells[String(column)])
-        if (text === null) continue
+        const text = spellCellText(rowCells[String(column)])
+        if (text === null || !HAS_LETTER.test(text)) continue
         if (isWithheld?.(sheet.sheetId, row, column)) continue
         if (cells.length >= maxCells) {
           truncated = true
@@ -182,14 +184,18 @@ export function isWhiteListed(
 export function replaceSuggestion(text: string, word: string, suggestion: string): string {
   const at = indexOfWordOf(text, word)
   if (at === -1) return text
-  // match the flagged word's casing shape when it is obvious (All Caps / Capitalized)
-  let replacement = suggestion
-  if (/^[\p{Lu}][\p{Ll}]*$/u.test(word) && /^[\p{Ll}]/u.test(suggestion)) {
-    replacement = suggestion[0]!.toUpperCase() + suggestion.slice(1)
-  } else if (/^[\p{Lu}\p{Lt}]+$/u.test(word) && /^[\p{Ll}]/u.test(suggestion)) {
-    replacement = suggestion.toUpperCase()
-  }
+  const replacement = matchWordCase(word, suggestion)
   return text.slice(0, at) + replacement + text.slice(at + word.length)
+}
+
+function matchWordCase(word: string, suggestion: string): string {
+  // match the flagged word's casing shape when it is obvious (All Caps / Capitalized)
+  if (/^[\p{Lu}][\p{Ll}]*$/u.test(word) && /^[\p{Ll}]/u.test(suggestion)) {
+    return suggestion[0]!.toUpperCase() + suggestion.slice(1)
+  } else if (/^[\p{Lu}\p{Lt}]+$/u.test(word) && /^[\p{Ll}]/u.test(suggestion)) {
+    return suggestion.toUpperCase()
+  }
+  return suggestion
 }
 
 /** The first standalone occurrence of `word`: a letter or digit must not touch it. */
@@ -211,6 +217,7 @@ export interface RichDoc {
   readonly body?: {
     readonly dataStream?: string | undefined
     readonly textRuns?: readonly { st: number; ed: number; readonly ts?: unknown }[] | undefined
+    readonly sectionBreaks?: readonly { startIndex: number }[] | undefined
     readonly paragraphs?: readonly { startIndex: number }[] | undefined
     readonly customRanges?: readonly { startIndex: number; endIndex: number }[] | undefined
   } | null
@@ -231,8 +238,9 @@ export function replaceInRichDoc(doc: RichDoc, word: string, suggestion: string)
   const at = indexOfWordOf(stream, word)
   if (at === -1) return null
   const end = at + word.length
-  const delta = suggestion.length - word.length
-  const nextStream = stream.slice(0, at) + suggestion + stream.slice(end)
+  const replacement = matchWordCase(word, suggestion)
+  const delta = replacement.length - word.length
+  const nextStream = stream.slice(0, at) + replacement + stream.slice(end)
   const runs: { st: number; ed: number; ts?: unknown }[] = []
   for (const run of doc.body?.textRuns ?? []) {
     let { st, ed } = run
@@ -246,6 +254,10 @@ export function replaceInRichDoc(doc: RichDoc, word: string, suggestion: string)
   const shift = (index: number): number => (index >= end ? index + delta : index)
   const body = doc.body ?? {}
   const paragraphs = body.paragraphs?.map((p) => ({ ...p, startIndex: shift(p.startIndex) }))
+  const sectionBreaks = body.sectionBreaks?.map((br) => ({
+    ...br,
+    startIndex: shift(br.startIndex),
+  }))
   const customRanges = body.customRanges?.map((r) => ({
     ...r,
     startIndex: shift(r.startIndex),
@@ -258,6 +270,7 @@ export function replaceInRichDoc(doc: RichDoc, word: string, suggestion: string)
       dataStream: nextStream,
       textRuns: runs,
       ...(paragraphs ? { paragraphs } : {}),
+      ...(sectionBreaks ? { sectionBreaks } : {}),
       ...(customRanges ? { customRanges } : {}),
     },
   }
