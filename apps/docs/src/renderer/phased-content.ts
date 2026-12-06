@@ -22,6 +22,8 @@ import type { PmNode } from './editor/convert'
 export interface PhasedContentHost {
   /** full replace (Tiptap setContent) */
   setContent(doc: PmNode): void
+  /** Commit native selection and input before an append snapshots the document and dirty flag. */
+  flushPendingInput?(): void
   /** append top-level nodes at the document end, outside undo history */
   appendNodes(nodes: PmNode[]): void
   isDestroyed(): boolean
@@ -128,6 +130,17 @@ export function setContentPhased(
       document.dispatchEvent(new Event(PHASED_CONTENT_SETTLED_EVENT))
   }
   const appendChunk = () => {
+    if (my !== token) return
+    if (host.isDestroyed()) return finish()
+    // Even an exception in an input listener must not strand the full-content
+    // save gate. Let it propagate after servicing the still-current document.
+    try {
+      host.flushPendingInput?.()
+    } finally {
+      appendReadyChunk()
+    }
+  }
+  const appendReadyChunk = () => {
     if (my !== token) return
     if (host.isDestroyed()) return finish()
     const chunk = content.slice(index, index + PHASE_CHUNK_BLOCKS)

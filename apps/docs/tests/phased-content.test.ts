@@ -63,6 +63,31 @@ function makeScheduler() {
 }
 
 describe('setContentPhased', () => {
+  it('does not strand the save gate when an input listener throws before the last chunk', async () => {
+    const { host, state } = makeHost()
+    const s = makeScheduler()
+    host.flushPendingInput = () => {
+      throw new Error('input listener failed')
+    }
+    setContentPhased(host, docOf(PHASED_MIN_BLOCKS + 1), s.schedule)
+    // The first chunk schedules the last one even when the listener reports an error.
+    while (s.pending()) expect(() => s.drain()).toThrow('input listener failed')
+    expect(state.mounted).toHaveLength(PHASED_MIN_BLOCKS + 1)
+    expect(isPhasedContentPending()).toBe(false)
+    await expect(waitForFullContent()).resolves.toBeUndefined()
+  })
+
+  it('discards an obsolete chunk if handling native input opens a different document', () => {
+    const { host, state } = makeHost()
+    const s = makeScheduler()
+    host.flushPendingInput = () => setContentPhased(host, docOf(2), s.schedule)
+    setContentPhased(host, docOf(PHASED_MIN_BLOCKS + 1), s.schedule)
+    s.drain()
+    expect(state.mounted).toHaveLength(2)
+    expect(s.pending()).toBe(0)
+    expect(isPhasedContentPending()).toBe(false)
+  })
+
   it('mounts small documents in one pass without the loading flag', () => {
     const { host, state } = makeHost()
     const s = makeScheduler()

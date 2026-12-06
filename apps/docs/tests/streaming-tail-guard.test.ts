@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { PHASED_APPEND, touchesStreamingTail } from '../src/renderer/editor/streaming-tail-guard'
-import { appendStreamedNodes } from '../src/renderer/file-actions'
+import { appendStreamedNodes, phasedHostFor } from '../src/renderer/file-actions'
 import {
   PHASED_MIN_BLOCKS,
   cancelPhasedContent,
@@ -66,6 +66,52 @@ describe('touchesStreamingTail', () => {
 })
 
 describe('editing while a phased open streams', () => {
+  it.each(['selection', 'typed text'] as const)(
+    'keeps pending native %s in the mounted paragraph when the next chunk lands',
+    (pending) => {
+      const editor = createEditor()
+      const container = editor.view.dom.parentElement!
+      document.body.appendChild(container)
+      try {
+        // jsdom has no range geometry; scrolling is exercised by the browser case.
+        editor.view.setProps({ handleScrollToSelection: () => true })
+        const dirtyRef = { current: false }
+        editor.on('update', () => {
+          dirtyRef.current = true
+        })
+        const chunks: Array<() => void> = []
+        const blocks = Array.from({ length: PHASED_MIN_BLOCKS + 2 }, (_, i) => para(`line ${i}`))
+        setContentPhased(
+          phasedHostFor({ editor, dirtyRef, setDocLoading: () => {} }),
+          { type: 'doc', content: blocks },
+          (cb) => chunks.push(cb),
+        )
+        dirtyRef.current = false
+        editor.commands.setTextSelection(1)
+        editor.view.focus()
+        const text = editor.view.dom.querySelectorAll('p')[1].firstChild as Text
+        if (pending === 'typed text') text.appendData('!')
+        // Browser state is ahead of cached editor state until selectionchange
+        // or the mutation observer runs. A scheduled append can arrive first.
+        document.getSelection()!.collapse(text, text.length)
+        while (chunks.length) chunks.shift()!()
+        if (pending === 'selection') {
+          expect(dirtyRef.current).toBe(false)
+          editor.commands.insertContent('!')
+        }
+        expect(editor.state.doc.child(0).textContent).toBe('line 0')
+        expect(editor.state.doc.child(1).textContent).toBe('line 1!')
+        expect(editor.state.doc.childCount).toBe(blocks.length)
+        expect(dirtyRef.current).toBe(true)
+        editor.commands.undo()
+        expect(editor.state.doc.child(1).textContent).toBe('line 1')
+        expect(editor.state.doc.childCount).toBe(blocks.length)
+      } finally {
+        container.remove()
+      }
+    },
+  )
+
   it('accepts edits in mounted blocks, refuses the tail, keeps the user undo stack', () => {
     const editor = createEditor()
     const chunks: Array<() => void> = []

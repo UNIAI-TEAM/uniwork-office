@@ -470,8 +470,16 @@ export function appendStreamedNodes(editor: Editor, nodes: PmNode[]): void {
 }
 
 /** binds the phased content streamer to the editor and App state behind ctx */
-function phasedHostFor(ctx: FileActionContext): PhasedContentHost {
+export function phasedHostFor(
+  ctx: Pick<FileActionContext, 'editor' | 'dirtyRef' | 'setDocLoading'>,
+): PhasedContentHost {
   return {
+    flushPendingInput: () => {
+      // The browser can move the caret or type before ProseMirror's observer
+      // runs. Appending with the old state would put the old caret back.
+      const view = ctx.editor?.view as unknown as { domObserver: { flush(): void } } | undefined
+      view?.domObserver.flush()
+    },
     // the remount after a refused chunk replaces the whole document: it must
     // pass the streaming tail guard like the appends do, and like them it is
     // not an edit to undo
