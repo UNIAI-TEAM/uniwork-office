@@ -8,7 +8,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { chmod, link, open, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { chmod, link, mkdtemp, open, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { copyFileExclusive, copyFileFresh, copyFileInPlace } from './copy-file'
 
@@ -255,6 +255,45 @@ export async function atomicCopyFileExclusive(source: string, filePath: string):
     await copyFileExclusive(tmp, filePath)
   } finally {
     await unlink(tmp).catch(() => {})
+  }
+}
+
+type ExclusiveWriter = (target: () => string, bytes: Buffer, retryName: boolean) => Promise<string>
+
+/** Run a set of new-file writes in one private destination-local staging directory. */
+export async function withExclusiveFileWriter<T>(
+  dir: string,
+  use: (write: ExclusiveWriter) => Promise<T>,
+): Promise<T> {
+  const work = await mkdtemp(join(dir, '.uniwork-save-'))
+  let sequence = 0
+  try {
+    return await use(async (target, bytes, retryName) => {
+      const staged = join(work, String(++sequence))
+      await writeFile(staged, bytes, { flag: 'wx' })
+      try {
+        await syncFileBestEffort(staged)
+        let lastCollision: string | undefined
+        for (;;) {
+          const path = target()
+          try {
+            await link(staged, path).catch((error: unknown) => {
+              if (!HARDLINK_UNSUPPORTED_CODES[errorCode(error)]) throw error
+              // A sibling stage may still link where a cross-directory link failed.
+              return atomicCopyFileExclusive(staged, path)
+            })
+            return path
+          } catch (error) {
+            if (!retryName || errorCode(error) !== 'EEXIST' || path === lastCollision) throw error
+            lastCollision = path
+          }
+        }
+      } finally {
+        await unlink(staged).catch(() => {})
+      }
+    })
+  } finally {
+    await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }
 

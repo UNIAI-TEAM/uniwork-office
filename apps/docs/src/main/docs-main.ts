@@ -158,7 +158,7 @@ import type {
 } from '../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS, MARKDOWN_MEDIA_DIR_TOKEN, type MarkdownImage } from '../shared/ipc'
 import { MERGE_DATA_SOURCE_EXTENSIONS, readMergeDataSource } from './merge-data-source'
-import { createMergeOutputWriter, mergeOutputFileName } from './merge-output'
+import { withMergeOutputWriter, mergeOutputFileName } from './merge-output'
 import { ClickClaims } from '../shared/context-menu-claims'
 import { docsMenuAccelerator, type DocsMenuShortcut } from '../shared/docs-shortcuts'
 import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-format'
@@ -5565,11 +5565,12 @@ export function registerDocsIpc(): void {
       })
       if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true }
       const folder = result.filePaths[0]!
-      const write = createMergeOutputWriter(folder)
-      for (const file of files) {
-        const { bytes } = await materializeLazyDocx(Buffer.from(file.data))
-        await write(file.name, bytes)
-      }
+      await withMergeOutputWriter(folder, async (write) => {
+        for (const file of files) {
+          const { bytes } = await materializeLazyDocx(Buffer.from(file.data))
+          await write(file.name, bytes)
+        }
+      })
       return { ok: true, folder, count: files.length }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
