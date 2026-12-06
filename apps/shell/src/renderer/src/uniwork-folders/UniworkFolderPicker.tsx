@@ -19,7 +19,7 @@ import {
   expandParentAndAncestorsFor,
   filterFolderTree,
   folderPath,
-  moveBlockOf,
+  prepareMoveBlock,
   movingItemsOf,
   withMyFolderLabel,
   type MovingItems,
@@ -52,29 +52,12 @@ type TreeLoad =
  * names the chosen folder. `rootBlocked` (default false) keeps the root out
  * for hosts that place into folders only.
  */
-export function UniworkFolderPicker({
-  title,
-  confirmLabel,
-  workspaceId,
-  loadTree,
-  nodes: givenNodes,
-  description,
-  moving = null,
-  initialFolderId,
-  onPick,
-  onCancel,
-  rootBlocked = false,
-  onBack,
-  backLabel,
-  headerAction,
-  searchLabel,
-  note,
-  confirmLabelFor,
-  tagOf,
-  checkLabel,
-  className,
-  revealChildrenOf,
-}: {
+export function UniworkFolderPicker(props: FolderPickerProps) {
+  // A destination, pending confirmation and fallback tree belong to one workspace.
+  return <WorkspaceFolderPicker key={props.workspaceId} {...props} />
+}
+
+interface FolderPickerProps {
   title: string
   confirmLabel: string
   workspaceId: string
@@ -106,12 +89,34 @@ export function UniworkFolderPicker({
   className?: string
   /** a folder just created inside this one (null = the root): its row is expanded */
   revealChildrenOf?: string | null
-}) {
+}
+
+function WorkspaceFolderPicker({
+  title,
+  confirmLabel,
+  workspaceId,
+  loadTree,
+  nodes: givenNodes,
+  description,
+  moving = null,
+  initialFolderId,
+  onPick,
+  onCancel,
+  rootBlocked = false,
+  onBack,
+  backLabel,
+  headerAction,
+  searchLabel,
+  note,
+  confirmLabelFor,
+  tagOf,
+  checkLabel,
+  className,
+  revealChildrenOf,
+}: FolderPickerProps) {
   const { t } = useI18n()
   const id = useId()
-  const [load, setLoad] = useState<TreeLoad>(
-    givenNodes ? { status: 'ready', nodes: givenNodes } : { status: 'loading' },
-  )
+  const [load, setLoad] = useState<TreeLoad>({ status: 'loading' })
   const [tick, setTick] = useState(0)
   const [chosen, setChosen] = useState<string | null>(initialFolderId)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([ROOT_KEY]))
@@ -128,7 +133,11 @@ export function UniworkFolderPicker({
   }, [workspaceId, givenNodes])
 
   useEffect(() => {
-    if (givenNodes) return
+    if (givenNodes) {
+      // Once the host takes ownership, its previous fallback must not resurface.
+      setLoad((prev) => (prev.status === 'loading' ? prev : { status: 'loading' }))
+      return
+    }
     let live = true
     setLoad((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     void loadTree(workspaceId)
@@ -175,8 +184,9 @@ export function UniworkFolderPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- per reveal and per re-read tree
   }, [revealChildrenOf, index])
 
+  const moveBlock = useMemo(() => prepareMoveBlock(index, moving), [index, moving])
   const blockOf = (folderId: string | null) =>
-    rootBlocked && folderId === null ? 'root' : moveBlockOf(index, moving, folderId)
+    rootBlocked && folderId === null ? 'root' : moveBlock(folderId)
   // a chosen folder that vanished from the tree falls back to the root
   const chosenId = chosen !== null && !index.has(chosen) && nodes ? null : chosen
   const blocked = nodes ? blockOf(chosenId) !== null : true
@@ -265,12 +275,12 @@ export function UniworkFolderPicker({
           </div>
         )}
         <div className="uwf-picker-body">
-          {load.status === 'loading' && (
+          {!givenNodes && load.status === 'loading' && (
             <p className="uwf-picker-state" role="status">
               {t('uwPickLoading')}
             </p>
           )}
-          {load.status === 'error' && (
+          {!givenNodes && load.status === 'error' && (
             <div className="uwf-picker-state" role="alert">
               <p>{t(UNIWORK_ERROR_KEYS[load.error])}</p>
               <button
