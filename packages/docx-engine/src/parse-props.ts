@@ -489,6 +489,15 @@ function deletedFieldsWhole(xml: string): boolean {
   return true
 }
 
+/** Read the instruction attribute without treating quotes in its value, or
+ * text inside another attribute, as markup. */
+function simpleInstruction(attrs: string): string | undefined {
+  for (const match of attrs.matchAll(/\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    if (match[1] === 'w:instr') return decodeEntities(match[2] ?? match[3])
+  }
+  return undefined
+}
+
 /** The header editor can regenerate only flat fields whose runs retain their identity.
  * Unknown, nested and partial fields keep the whole original paragraph. */
 export function hfFieldsEditable(xml: string): boolean {
@@ -523,9 +532,9 @@ export function hfFieldsEditable(xml: string): boolean {
     }
     if (depth > 0 || complex) return false
     if (!m[3].endsWith('/')) depth++
-    const instr = /\bw:instr\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(m[3])
-    if (!instr) return false
-    simple.push(decodeEntities(instr[1] ?? instr[2]))
+    const instr = simpleInstruction(m[3])
+    if (instr === undefined) return false
+    simple.push(instr)
   }
   const instructions = fieldInstructions(xml)
   if (depth !== 0 || complex || instructions.length !== complexCount) return false
@@ -540,10 +549,7 @@ export function hfFieldsEditable(xml: string): boolean {
 export function onlyXeFields(xml: string): boolean {
   // fldSimple instructions fold too (extractRuns turns XE / REF / simple
   // fields into the same runs as the fldChar form); one without w:instr can't
-  const simple = [...xml.matchAll(/<w:fldSimple\b([^>]*)>/g)].map(
-    (m) => /\bw:instr="([^"]*)"/.exec(m[1])?.[1],
-  )
-  if (simple.some((instr) => instr === undefined)) return false
+  const simple = [...xml.matchAll(/<w:fldSimple\b([^>]*)>/g)]
   const instrs = fieldInstructions(xml)
   if (instrs.length === 0 && simple.length === 0) return false
   if (!fieldCharsBalanced(xml)) return false
@@ -551,8 +557,9 @@ export function onlyXeFields(xml: string): boolean {
   // an instruction-less field stays editable unless it nests another field,
   // which the empty-instruction run could not carry through a save
   if (instrs.some((text) => text.trim() === '') && fieldsNested(xml)) return false
-  const simpleOk = simple.every((raw) => {
-    const text = decodeEntities(raw!)
+  const simpleOk = simple.every((match) => {
+    const text = simpleInstruction(match[1])
+    if (text === undefined) return false
     return (
       /^\s*XE[\s"]/.test(text) ||
       /^\s*REF\s/.test(text) ||
