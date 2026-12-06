@@ -1,3 +1,4 @@
+import { decodeXmlText } from './xml-attributes'
 import { sdtCheckboxGlyphs, sdtCheckboxIsChecked, syncSdtCheckbox } from './checkbox-control'
 import type {
   CellMargins,
@@ -396,27 +397,6 @@ interface XmlTextNode {
   open: string
   close: string
   text: string
-}
-
-function decodeXmlText(text: string): string {
-  return text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_m, dec: string) => {
-      const cp = Number(dec)
-      if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff))
-        return _m
-      return String.fromCodePoint(cp)
-    })
-    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => {
-      const cp = parseInt(hex, 16)
-      if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff))
-        return _m
-      return String.fromCodePoint(cp)
-    })
-    .replace(/&amp;/g, '&')
 }
 
 function textNodes(xml: string, tag: 'w:t' | 'm:t'): XmlTextNode[] {

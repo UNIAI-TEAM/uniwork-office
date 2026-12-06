@@ -1,3 +1,4 @@
+import { decodeXmlText as decodeXmlEntities, readXmlAttribute as xmlAttr } from './xml-attributes'
 import type JSZip from 'jszip'
 
 /**
@@ -31,31 +32,6 @@ interface Relationship {
 interface RelationshipEdge {
   source: string
   target: string
-}
-
-function xmlAttr(tag: string, name: string): string | undefined {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = new RegExp(`(?:^|\\s)${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag)
-  const value = match?.[1] ?? match?.[2]
-  return value === undefined ? undefined : decodeXmlEntities(value)
-}
-
-function decodeXmlEntities(value: string): string {
-  if (!value.includes('&')) return value
-  const codePoint = (match: string, raw: string, radix: number) => {
-    const value = parseInt(raw, radix)
-    return Number.isInteger(value) && value >= 0 && value <= 0x10ffff
-      ? String.fromCodePoint(value)
-      : match
-  }
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => codePoint(match, hex, 16))
-    .replace(/&#(\d+);/g, (match, decimal: string) => codePoint(match, decimal, 10))
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
 }
 
 function relationshipsOf(xml: string): Relationship[] {
