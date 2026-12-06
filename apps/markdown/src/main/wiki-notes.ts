@@ -31,43 +31,51 @@ const SUGGEST_EXTS = new Set([
   '.ico',
 ])
 
+/** Collect at most cap eligible paths, in breadth-first order, for both vault views. */
+export async function listWikiFiles(
+  root: string,
+  fs: WikiFs,
+  extensions: ReadonlySet<string>,
+  cap: number,
+): Promise<Set<string>> {
+  const paths = new Set<string>()
+  if (!root || cap <= 0) return paths
+  let queue = [root]
+  let budget = cap * 4
+  for (let depth = 0; depth <= MAX_DEPTH && queue.length; depth++) {
+    const next: string[] = []
+    for (const dir of queue) {
+      if (budget <= 0) return paths
+      let listing
+      try {
+        listing = await fs.list(dir)
+      } catch {
+        continue
+      }
+      budget -= listing.files.length + listing.dirs.length
+      for (const file of listing.files) {
+        if (!extensions.has(extname(file).toLowerCase())) continue
+        paths.add(join(dir, file))
+        if (paths.size >= cap) return paths
+      }
+      if (depth < MAX_DEPTH) {
+        for (const sub of listing.dirs) if (!SKIP_DIRS.has(sub)) next.push(join(dir, sub))
+      }
+    }
+    queue = next
+  }
+  return paths
+}
+
 export async function listWikiNotes(
   root: string,
   fs: WikiFs,
   cap = MAX_NOTES,
 ): Promise<WikiNoteEntry[]> {
-  const out: WikiNoteEntry[] = []
-  if (!root) return out
-  let queue: { dir: string; depth: number }[] = [{ dir: root, depth: 0 }]
-  let budget = cap * 4
-  while (queue.length > 0 && out.length < cap && budget > 0) {
-    const next: typeof queue = []
-    for (const { dir, depth } of queue) {
-      let listing: { files: string[]; dirs: string[] }
-      try {
-        listing = await fs.list(dir)
-      } catch {
-        continue // unreadable directory, same as an unplugged root
-      }
-      budget -= listing.files.length + listing.dirs.length
-      for (const file of listing.files) {
-        if (!SUGGEST_EXTS.has(extname(file).toLowerCase())) continue
-        const path = join(dir, file)
-        out.push({
-          path,
-          file,
-          name: basename(file, extname(file)),
-          relPath: relative(root, path),
-        })
-        if (out.length >= cap) break
-      }
-      if (out.length >= cap || depth + 1 > MAX_DEPTH) continue
-      for (const sub of listing.dirs) {
-        if (SKIP_DIRS.has(sub)) continue
-        next.push({ dir: join(dir, sub), depth: depth + 1 })
-      }
-    }
-    queue = next
-  }
-  return out
+  return Array.from(await listWikiFiles(root, fs, SUGGEST_EXTS, cap), (path) => ({
+    path,
+    file: basename(path),
+    name: basename(path, extname(path)),
+    relPath: relative(root, path),
+  }))
 }

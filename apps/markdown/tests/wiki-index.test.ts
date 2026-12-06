@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import {
   MAX_GRAPH_NODES,
+  MAX_INDEX_FILES,
   extractWikiTargets,
   nodeVaultFs,
   wikiBacklinks,
@@ -159,6 +160,27 @@ describe('wikiBacklinks', () => {
 })
 
 describe('wikiGraph', () => {
+  it('bounds file reads even when a single directory exceeds the index limit', async () => {
+    const files = Array.from({ length: MAX_INDEX_FILES + 10 }, (_, i) => 'Note' + i + '.md')
+    let reads = 0
+    const root = join(tmpdir(), 'wiki-wide-synthetic')
+    const fs: VaultFs = {
+      list: async () => ({ files, dirs: [] }),
+      read: async () => {
+        reads++
+        return '#tag'
+      },
+      mtimeMs: async () => 1,
+      isFile: async () => true,
+    }
+    const graph = await wikiGraph(root, fs)
+    expect(graph.totalNotes).toBe(MAX_INDEX_FILES)
+    expect(reads).toBe(MAX_INDEX_FILES)
+    expect(graph.truncated).toBe(true)
+    expect((await wikiTags(root, fs))[0]?.files).toHaveLength(MAX_INDEX_FILES)
+    expect(reads).toBe(MAX_INDEX_FILES)
+  })
+
   it('a vault inside the node cap is not reported as truncated', async () => {
     const graph = await wikiGraph(vault({ 'A.md': 'x', 'B.md': 'y' }), nodeVaultFs())
     expect(graph.truncated).toBe(false)

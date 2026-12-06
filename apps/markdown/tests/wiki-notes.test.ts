@@ -71,6 +71,28 @@ describe('listWikiNotes', () => {
     expect(notes).toHaveLength(MAX_NOTES)
   })
 
+  it('does not visit another sibling once the first suggestions fill the limit', async () => {
+    const visits: string[] = []
+    const base = fakeFs({
+      '/vault': ['a', 'b'],
+      '/vault/a': ['One.md', 'Two.md'],
+      '/vault/b': ['Three.md'],
+    })
+    const notes = await listWikiNotes(
+      ROOT,
+      {
+        ...base,
+        list: async (path) => {
+          visits.push(path)
+          return base.list(path)
+        },
+      },
+      2,
+    )
+    expect(notes.map((note) => note.file)).toEqual(['One.md', 'Two.md'])
+    expect(visits).toEqual([ROOT, join(ROOT, 'a')])
+  })
+
   it('returns nothing without a root and survives an unreadable directory', async () => {
     expect(await listWikiNotes('', fakeFs({ '/vault': ['A.md'] }))).toEqual([])
     const notes = await listWikiNotes(ROOT, {
