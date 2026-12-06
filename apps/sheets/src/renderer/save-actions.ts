@@ -737,6 +737,7 @@ export async function handleSave(
             state,
             false,
             cellPatternLookup(runtime, active.sheet.getSheetId(), state.file.date1904 === true),
+            true,
           )
     if (serialized === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))

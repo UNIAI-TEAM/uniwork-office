@@ -3,7 +3,7 @@
 /// quoting, CRLF rows. The main process runs the loss warning + save dialog
 /// and writes UTF-8 with a BOM so Excel reopens it correctly.
 
-import { isDefaultFormat, numfmt } from '@univerjs/core'
+import { isDefaultFormat, numfmt, type ICellData } from '@univerjs/core'
 import { INumfmtService } from '@univerjs/sheets'
 import { ConditionalFormattingService } from '@univerjs/preset-sheets-conditional-formatting'
 import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
@@ -43,6 +43,7 @@ export interface CsvWorksheet {
     numColumns: number,
   ): { getDisplayValues(): string[][]; getRawValues(): unknown[][] }
   getSheet(): {
+    getCellRaw?(row: number, column: number): ICellData | null | undefined
     getCellMatrix(): {
       forValue(
         callback: (row: number, column: number, cell: { f?: string | null } | null) => unknown,
@@ -137,6 +138,7 @@ export function serializeActiveSheetCsv(
   state: LazyWorkbookState | null,
   neutralizeFormulas = false,
   patternOf?: CellPatternLookup,
+  preserveStoredText = false,
 ): string | 'too-large' {
   const rowCount = Math.max(sheet.getLastRow(), 0) + 1
   const columnCount = Math.max(sheet.getLastColumn(), 0) + 1
@@ -147,15 +149,31 @@ export function serializeActiveSheetCsv(
       const blockRows = Math.min(EXPORT_ROW_BLOCK, rowCount - start)
       const range = sheet.getRange(start, 0, blockRows, columnCount)
       const displays = range.getDisplayValues()
-      if (patternOf) {
-        const raws = range.getRawValues()
+      if (patternOf || preserveStoredText) {
+        const raws = patternOf ? range.getRawValues() : undefined
+        const model = preserveStoredText ? sheet.getSheet() : undefined
         for (let offset = 0; offset < displays.length; offset += 1) {
           const row = displays[offset]
           if (!row) continue
           for (let column = 0; column < row.length; column += 1) {
-            const raw = raws[offset]?.[column]
-            if (typeof raw !== 'number' || !Number.isFinite(raw)) continue
             const display = row[column] ?? ''
+            // With wrapping off the rendered document joins manual breaks and ends in CRLF.
+            // In-place Save must retain the cell's literal text, not that display document.
+            if (model && display.endsWith('\r\n')) {
+              const cell = model.getCellRaw?.(start + offset, column)
+              if (
+                cell?.p &&
+                cell.f == null &&
+                cell.si == null &&
+                typeof cell.v === 'string' &&
+                /[\r\n]/.test(cell.v)
+              ) {
+                row[column] = cell.v
+                continue
+              }
+            }
+            const raw = raws?.[offset]?.[column]
+            if (!patternOf || typeof raw !== 'number' || !Number.isFinite(raw)) continue
             const full = String(raw)
             if (display === full) continue
             const format = patternOf(start + offset, column, raw)
