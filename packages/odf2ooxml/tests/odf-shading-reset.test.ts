@@ -33,3 +33,16 @@ it('allows transparent run backgrounds to override an inherited fill', async () 
     ),
   ).toContain('w:fill="FFCC00"')
 })
+
+it('clears inherited paragraph shading only on an explicit transparent style', async () => {
+  const styles =
+    '<style:style style:name="Tint" style:family="paragraph"><style:paragraph-properties fo:background-color="#FFCC00"/></style:style>' +
+    '<style:style style:name="Inherit" style:family="paragraph" style:parent-style-name="Tint"/>' +
+    '<style:style style:name="Clear" style:family="paragraph" style:parent-style-name="Tint"><style:paragraph-properties fo:background-color="transparent"/></style:style>'
+  const xml = await documentXml(
+    '<text:p text:style-name="Tint">Tint</text:p><text:p text:style-name="Inherit">Inherit</text:p><text:p text:style-name="Clear">Clear</text:p>',
+    styles,
+  )
+  const paragraphs = [...xml.matchAll(/<w:p>([\s\S]*?)<\/w:p>/g)].map((m) => m[1]!)
+  expect(paragraphs.map((p) => p.includes('w:fill="FFCC00"'))).toEqual([true, true, false])
+})

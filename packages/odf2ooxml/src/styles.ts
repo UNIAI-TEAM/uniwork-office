@@ -76,7 +76,7 @@ export class OdfStyles {
   private lists = new Map<string, Map<number, OdfListLevel>>()
   private columnWidths = new Map<string, number>()
   private cellFills = new Map<string, string | null>()
-  private tableAligns = new Map<string, 'center' | 'right'>()
+  private tableStyles = new Map<string, { parent?: string; align?: 'center' | 'right' | null }>()
   private cellAligns = new Map<string, 'center' | 'bottom' | null>()
   private defaults: { text?: OdfTextProps; para?: OdfParaProps } = {}
 
@@ -152,7 +152,11 @@ export class OdfStyles {
       // default full-width behaviour and has no w:jc of its own
       const properties = firstChild(node, 'style:table-properties')
       const align = properties ? attr(properties, 'table:align') : undefined
-      if (align === 'center' || align === 'right') this.tableAligns.set(name, align)
+      const parent = attr(node, 'style:parent-style-name')
+      this.tableStyles.set(name, {
+        ...(parent ? { parent } : {}),
+        ...(align ? { align: align === 'center' || align === 'right' ? align : null } : {}),
+      })
       return
     }
     const props = this.readProps(node)
@@ -193,8 +197,14 @@ export class OdfStyles {
 
   /** `table:align` of a table style, when the table is not flush with the margins */
   tableAlign(styleName: string | undefined): 'center' | 'right' | null {
-    if (!styleName) return null
-    return this.tableAligns.get(styleName) ?? null
+    const seen = new Set<string>()
+    while (styleName && !seen.has(styleName)) {
+      seen.add(styleName)
+      const style = this.tableStyles.get(styleName)
+      if (style?.align !== undefined) return style.align
+      styleName = style?.parent
+    }
+    return null
   }
 
   /** `style:vertical-align` of a table-cell style, in docx's vocabulary */
@@ -317,10 +327,9 @@ export class OdfStyles {
     if (first !== null) out.indentFirstLineTw = emuToTwips(first)
     if (a['fo:break-before'] === 'page' || a['fo:break-before'] === 'auto')
       out.pageBreakBefore = a['fo:break-before'] === 'page'
-    // "transparent" is ODF's default (the page shows through), so only a real
-    // colour asks for a fill
     const background = odfColorToHex(a['fo:background-color'])
     if (background) out.background = background
+    else if (a['fo:background-color'] === 'transparent') out.background = undefined
     // ODF spells both as auto/always; "auto" is the default, so it only has to
     // cancel a value an ancestor style set
     const keepNext = a['fo:keep-with-next']

@@ -572,6 +572,22 @@ function bitmap565(): Uint8Array {
 }
 
 describe('bmpToPng', () => {
+  it('expands uncompressed RGB555 across the full channel range', () => {
+    const bmp = tinyBmp().slice(0, 62)
+    const view = new DataView(bmp.buffer)
+    view.setUint32(2, bmp.length, true)
+    view.setUint16(28, 16, true)
+    // Two bottom-up rows: blue and white, then red and mid-green.
+    ;[0x001f, 0x7fff, 0x7c00, 16 << 5].forEach((pixel, i) =>
+      view.setUint16(54 + i * 2, pixel, true),
+    )
+    const raw = pngRaw(bmpToPng(bmp)!)
+    expect(pixelAt(raw, 0, 0)).toEqual([255, 0, 0])
+    expect(pixelAt(raw, 1, 0)).toEqual([0, 131, 0])
+    expect(pixelAt(raw, 0, 1)).toEqual([0, 0, 255])
+    expect(pixelAt(raw, 1, 1)).toEqual([255, 255, 255])
+  })
+
   it('decodes bottom-up 24-bit rows into an RGB PNG', () => {
     const png = bmpToPng(tinyBmp())!
     expect(png).not.toBeNull()

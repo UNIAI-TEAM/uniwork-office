@@ -128,6 +128,31 @@ describe('margin comment cards vs the Comments panel', () => {
     return { app, wrap, pm, comments, handlers, calls }
   }
 
+  it('shows attached pictures under the text of their own margin entries', () => {
+    const { app, wrap, pm, comments, handlers } = build({ cards: true })
+    try {
+      const image: NonNullable<CommentInfo['image']> = {
+        mime: 'image/png',
+        base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+        widthPx: 1,
+        heightPx: 1,
+      }
+      const replyImage = { ...image, base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC' }
+      const illustrated = comments.map((c) => ({ ...c, image: c.parentId ? replyImage : image }))
+      syncMarginAnnotations(wrap, pm, illustrated, 1, [], undefined, handlers)
+      for (const id of ['7', '8']) {
+        const entry = wrap.querySelector(`[data-entry-id="${id}"]`)!
+        const picture = entry.querySelector<HTMLImageElement>('.comment-text + img.comment-image')
+        const expected = id === '7' ? image : replyImage
+        expect(picture?.src).toBe(`data:${expected.mime};base64,${expected.base64}`)
+      }
+      syncMarginAnnotations(wrap, pm, comments, 1, [], undefined, handlers)
+      expect(wrap.querySelector('.comment-image')).toBeNull()
+    } finally {
+      app.remove()
+    }
+  })
+
   it('draws a Word-style card (avatar, author, reply, Reply box) in Contextual mode', () => {
     const { app, wrap } = build({ cards: true })
     const bubble = wrap.querySelector('.comment-bubble')!
