@@ -212,6 +212,7 @@ test.describe('pagination invariants (rendered)', () => {
       const outDir = mkdtempSync(join(tmpdir(), 'genoffice-pagination-invariants-'))
       const launched = await launchShell({
         onboardingSeen: true,
+        isolatedFiles: true,
         videoDir: `docs-pagination-invariants-${d.name}`,
         openFile: d.file,
       })
