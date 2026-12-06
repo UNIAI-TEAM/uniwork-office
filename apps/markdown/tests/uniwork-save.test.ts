@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { app } from 'electron'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (event: { sender: FakeWebContents }, ...args: unknown[]) => unknown
@@ -299,4 +300,31 @@ describe('markdown bound and view-only UniWork copies', () => {
       }),
     ).toEqual({ write: false, fireHook: false })
   })
+})
+
+it('can retry Convert and open after the cache directory becomes available', async () => {
+  const { path, contents } = await openDocument()
+  const root = dirname(path)
+  const cacheRoot = join(root, 'markdown-conversions')
+  const userData = vi.mocked(app.getPath).mockReturnValue(root)
+  const convert = () =>
+    handlers.get(MARKDOWN_CHANNELS.exportDocx)!(
+      { sender: contents },
+      {
+        mode: 'openInDocs',
+        suggestedName: 'Notes',
+        base64: Buffer.from('fixture bytes').toString('base64'),
+      },
+    ) as Promise<{ ok: boolean; path?: string }>
+  try {
+    await writeFile(cacheRoot, 'occupied')
+    expect((await convert()).ok).toBe(false)
+    await rm(cacheRoot)
+    const result = await convert()
+    expect(result.ok).toBe(true)
+    expect(await readFile(result.path!, 'utf8')).toBe('fixture bytes')
+    expect(await readFile(path, 'utf8')).toBe('old')
+  } finally {
+    userData.mockReturnValue(tmpdir())
+  }
 })

@@ -482,7 +482,10 @@ export function setMarkdownDocxExportedHook(hook: (path: string) => void): void 
 function markdownConversionSession(): Promise<string> {
   conversionSessionPromise ??= createMarkdownConversionSession(
     join(app.getPath('userData'), 'markdown-conversions'),
-  )
+  ).catch((err) => {
+    conversionSessionPromise = null
+    throw err
+  })
   return conversionSessionPromise
 }
 

@@ -33,6 +33,13 @@ function runText(value) {
   return value == null ? '' : String(value)
 }
 
+function linkedRun(run, source) {
+  if (source.anchor)
+    return new InternalHyperlink({ children: [run], anchor: bookmarkName(source.anchor) })
+  if (source.href) return new ExternalHyperlink({ children: [run], link: source.href })
+  return run
+}
+
 function makeRuns(context, runs, images: any = {}) {
   const out = []
   for (const r of runs) {
@@ -56,13 +63,12 @@ function makeRuns(context, runs, images: any = {}) {
     if (r.inlineImage) {
       const image = images[r.shotId]
       if (image) {
-        out.push(
-          new ImageRun({
-            type: 'png',
-            data: image,
-            transformation: { width: finitePx(r.width), height: finitePx(r.height) },
-          }),
-        )
+        const run = new ImageRun({
+          type: 'png',
+          data: image,
+          transformation: { width: finitePx(r.width), height: finitePx(r.height) },
+        })
+        out.push(linkedRun(run, r))
       }
       continue
     }
@@ -122,13 +128,7 @@ function makeRuns(context, runs, images: any = {}) {
         // standalone <br> produces an empty segment that must still emit the break
         if (!children.length && !needsBreak) return
         const run = new TextRun({ ...style, children, break: needsBreak ? 1 : undefined })
-        if (r.anchor) {
-          out.push(new InternalHyperlink({ children: [run], anchor: bookmarkName(r.anchor) }))
-        } else if (r.href) {
-          out.push(new ExternalHyperlink({ children: [run], link: r.href }))
-        } else {
-          out.push(run)
-        }
+        out.push(linkedRun(run, r))
       })
     })
   }
@@ -370,6 +370,7 @@ export {
   NO_BORDER,
   NO_BORDERS,
   NO_TABLE_BORDERS,
+  linkedRun,
   makeNodeRuns,
   makeRuns,
   paraOptions,

@@ -241,6 +241,7 @@ export async function convertHtmlToDocx(
   const progress = (stage: ConvertStage, pct: number) => options.onProgress?.({ stage, pct })
   const { url } = input
 
+  throwIfAborted(signal)
   progress('load', 0)
   await driver.setViewport(A4_VIEWPORT)
   if (traceSelector) {
@@ -658,6 +659,7 @@ export async function convertHtmlToDocx(
   const docx = new Uint8Array(
     await generateDocx(ir, images, { naturalTableWidth: options.naturalTableWidth }),
   )
+  throwIfAborted(signal)
   log(`[html2docx] generated ${docx.length} bytes`)
   progress('generate', 100)
   return {
