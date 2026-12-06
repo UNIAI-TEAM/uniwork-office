@@ -187,13 +187,11 @@ export async function resolveWikiLinks(
   //    else; a path with a directory is also tried from the root, the way
   //    Obsidian reads `[[folder/Note]]`
   const remaining: typeof pending = []
-  const bases = [options.fromPath ? dirname(options.fromPath) : '', options.root].filter(Boolean)
+  const fromDir = options.fromPath ? dirname(options.fromPath) : ''
   for (const item of pending) {
-    let hit: string | null = null
-    for (const base of bases) {
-      if (base === options.root && !hasDir(item.name)) continue
-      hit = await firstExisting(fs, base, item.name)
-      if (hit) break
+    let hit = fromDir ? await firstExisting(fs, fromDir, item.name) : null
+    if (!hit && options.root && options.root !== fromDir && hasDir(item.name)) {
+      hit = await firstExisting(fs, options.root, item.name)
     }
     if (hit) out.set(item.raw, { path: hit, fragment: item.fragment, found: true })
     else remaining.push(item)
@@ -204,14 +202,14 @@ export async function resolveWikiLinks(
   if (remaining.length > 0 && options.root) {
     const wanted = new Map<string, typeof remaining>()
     /** `[[dir/Note]]` keys match as a suffix of the root-relative path */
-    const wantedPaths: string[] = []
+    let hasPathTargets = false
     for (const item of remaining) {
       const key = hasDir(item.name) ? slashes(item.name) : item.name
       const list = wanted.get(key)
       if (list) list.push(item)
       else {
         wanted.set(key, [item])
-        if (hasDir(key)) wantedPaths.push(key)
+        if (hasDir(key)) hasPathTargets = true
       }
     }
     if (wanted.size > 0) {
@@ -226,34 +224,31 @@ export async function resolveWikiLinks(
         for (const [i, { dir, depth }] of queue.entries()) {
           const listing = listings[i]!
           budget -= listing.files.length + listing.dirs.length
-          const relDir = slashes(relative(options.root, dir))
+          // At most MAX_DEPTH directory suffixes can precede a name. Look those
+          // up instead of comparing every outstanding target with every file.
+          const prefixes = ['']
+          if (hasPathTargets) {
+            const parts = slashes(relative(options.root, dir)).split('/')
+            let prefix = ''
+            for (let j = parts.length - 1; j >= 0 && parts[j]; j--) {
+              prefix = parts[j] + '/' + prefix
+              prefixes.push(prefix)
+            }
+          }
           for (const file of listing.files) {
-            // indexed under both spellings: a bare `[[Name]]` matches the stem,
-            // an explicit `[[Figure 1.png]]` has to match the file as written
             const stem = basename(file, extname(file))
-            const names = new Set([file, stem])
-            if (wantedPaths.length > 0 && relDir) {
-              for (const key of wantedPaths) {
-                if (!wanted.has(key)) continue
-                const tail = `/${key}`
-                for (const spelled of [`${relDir}/${file}`, `${relDir}/${stem}`]) {
-                  if (spelled.endsWith(tail)) names.add(key)
+            for (const prefix of prefixes) {
+              for (const key of [prefix + file, prefix + stem]) {
+                const items = wanted.get(key)
+                if (!items) continue
+                const path = join(dir, file)
+                for (const item of items) {
+                  out.set(item.raw, { path, fragment: item.fragment, found: true })
                 }
+                wanted.delete(key)
               }
             }
-            const satisfied: string[] = []
-            for (const key of names) {
-              const items = wanted.get(key)
-              if (!items) continue
-              for (const item of items) {
-                if (out.get(item.raw)?.found) continue
-                out.set(item.raw, { path: join(dir, file), fragment: item.fragment, found: true })
-                if (!satisfied.includes(key)) satisfied.push(key)
-              }
-            }
-            if (satisfied.length === 0) continue
-            for (const key of satisfied) wanted.delete(key)
-            if (wanted.size === 0) break
+            if (!wanted.size) break
           }
           if (wanted.size === 0 || budget <= 0 || depth + 1 > MAX_DEPTH) continue
           for (const sub of listing.dirs) {

@@ -107,6 +107,30 @@ describe('resolveWikiLinks', () => {
     expect(map.get('Beta')?.path).toBe(join(root, 'Beta.md'))
   })
 
+  it('checks the current directory extension order when the document is at the vault root', async () => {
+    const fs = {
+      list: async () => ({ files: ['Alpha.txt', 'Alpha.md'], dirs: [] }),
+      isFile: async (path: string) =>
+        path === join(root, 'Alpha.md') || path === join(root, 'Alpha.txt'),
+    }
+    const map = await resolveWikiLinks(['Alpha'], { fromPath: join(root, 'Index.md'), root }, fs)
+    expect(map.get('Alpha')?.path).toBe(join(root, 'Alpha.md'))
+  })
+
+  it('resolves overlapping partial paths and fragments without matching part of a directory name', async () => {
+    const map = await resolve(
+      ['one/two/Gamma#A', 'two/Gamma#B', 'two/Gamma.md', 'wo/Gamma'],
+      join(root, 'note.md'),
+    )
+    const path = join(root, 'deep', 'one', 'two', 'Gamma.md')
+    expect([...map.values()]).toEqual([
+      { path, found: true, fragment: 'A' },
+      { path, found: true, fragment: 'B' },
+      { path, found: true, fragment: '' },
+      { path: '', found: false, fragment: '' },
+    ])
+  })
+
   it('an explicit extension is taken literally, spaces and all', async () => {
     const map = await resolve(['Figure 1.png'], join(root, 'note.md'))
     expect(map.get('Figure 1.png')).toEqual({
