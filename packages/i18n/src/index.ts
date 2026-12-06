@@ -229,6 +229,7 @@ export function createI18n<D extends Record<string, string>>(
 
 export * from './font-names'
 export * from './common-ribbon'
+export * from './shape-labels'
 
 export { aiReplyLanguage } from './ai-language'
 export { buildLanguageTable } from './build-language-table'
