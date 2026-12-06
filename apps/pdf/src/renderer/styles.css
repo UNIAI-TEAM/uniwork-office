@@ -241,6 +241,7 @@ button {
 }
 
 .ribbon-tab-scroll {
+  --ribbon-tab-mask: var(--pdf-mask-opaque);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -296,24 +297,6 @@ button {
 
 .ribbon-tab-cue:hover {
   color: var(--text);
-}
-
-.ribbon-tab-scroll[data-fade-end] {
-  mask-image: linear-gradient(to right, var(--pdf-mask-opaque) calc(100% - 28px), transparent);
-}
-
-.ribbon-tab-scroll[data-fade-start] {
-  mask-image: linear-gradient(to left, var(--pdf-mask-opaque) calc(100% - 28px), transparent);
-}
-
-.ribbon-tab-scroll[data-fade-start][data-fade-end] {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    var(--pdf-mask-opaque) 28px,
-    var(--pdf-mask-opaque) calc(100% - 28px),
-    transparent
-  );
 }
 
 /* phone width: the quick-access buttons and chips keep their size, the tabs reach the 44 px touch target */
