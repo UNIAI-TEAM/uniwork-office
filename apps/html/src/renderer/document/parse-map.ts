@@ -212,10 +212,58 @@ export function buildParseMap(
   }
 }
 
+const RANGE_BIN_WIDTH = 1024
+type RangeIndex = { bins: Map<number, ElementEntry[]>; wide: ElementEntry[] }
+// A ParseMap describes one buffer revision. The first lookup stays linear so edits
+// that immediately replace the map never pay to index it.
+const rangeIndexes = new WeakMap<ParseMap, RangeIndex | null>()
+
+function indexRanges(elements: ElementEntry[]): RangeIndex {
+  const bins = new Map<number, ElementEntry[]>()
+  const wide: ElementEntry[] = []
+  for (const entry of elements) {
+    const [from, to] = entry.range
+    if (to - from >= RANGE_BIN_WIDTH) {
+      wide.push(entry)
+    } else {
+      // At most two bins per short element. Include the end: an empty selection
+      // on a shared boundary can belong to either neighbour.
+      for (
+        let bin = Math.floor(from / RANGE_BIN_WIDTH);
+        bin <= Math.floor(to / RANGE_BIN_WIDTH);
+        bin++
+      ) {
+        const bucket = bins.get(bin)
+        if (bucket) bucket.push(entry)
+        else bins.set(bin, [entry])
+      }
+    }
+  }
+  return { bins, wide }
+}
+
 /** Smallest element whose range covers [from, to]; null when nothing does. */
 export function elementCovering(map: ParseMap, from: number, to: number): ElementEntry | null {
+  if (map.elements.length >= 1024 && from <= to) {
+    let index = rangeIndexes.get(map)
+    if (index === undefined) rangeIndexes.set(map, null)
+    else {
+      if (index === null) {
+        index = indexRanges(map.elements)
+        rangeIndexes.set(map, index)
+      }
+      // A matching short entry always wins over a wide one. Each group retains
+      // parse order, including the existing last-entry tie break.
+      const bin = index.bins.get(Math.floor(from / RANGE_BIN_WIDTH))
+      return (bin && smallestCovering(bin, from, to)) || smallestCovering(index.wide, from, to)
+    }
+  }
+  return smallestCovering(map.elements, from, to)
+}
+
+function smallestCovering(entries: ElementEntry[], from: number, to: number): ElementEntry | null {
   let best: ElementEntry | null = null
-  for (const e of map.elements) {
+  for (const e of entries) {
     if (e.range[0] <= from && e.range[1] >= to) {
       if (!best || e.range[1] - e.range[0] <= best.range[1] - best.range[0]) best = e
     }
