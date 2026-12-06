@@ -304,6 +304,11 @@ async function apply(
       reason: 'missing_argument',
     })
   if (opsSpec) return applyOps(path, opsSpec, args, ctx)
+  if (flagBool(args, 'dry-run')) {
+    throw new CliError(EXIT.usage, '--dry-run requires --ops; no cells were written', undefined, {
+      reason: 'invalid_argument',
+    })
+  }
   return applyCells(path, cellsSpec!, args, ctx)
 }
 

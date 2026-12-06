@@ -15,7 +15,8 @@ function solid(width: number, height: number, rgb: [number, number, number]): Bu
 
 describe('png helpers', () => {
   it('crops with padding and clamps to the image', () => {
-    const { png, rect } = cropPng(solid(100, 80, [10, 20, 30]), { x: 90, y: 5, w: 20, h: 10 }, 8)
+    const src = PNG.sync.read(solid(100, 80, [10, 20, 30]))
+    const { png, rect } = cropPng(src, { x: 90, y: 5, w: 20, h: 10 }, 8)
     expect(rect).toEqual({ x: 82, y: 0, w: 18, h: 23 })
     const out = PNG.sync.read(png)
     expect([out.width, out.height]).toEqual([18, 23])

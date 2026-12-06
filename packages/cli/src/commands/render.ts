@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
+import { PNG } from 'pngjs'
 import { flagBool, flagString } from '../args'
 import { readInput, resolveInput } from '../fs'
 import { contactSheet, cropPng } from '../formats/png'
@@ -95,6 +96,11 @@ export const renderCommand: CommandDef = {
       }
       only = [...slides][0]
     }
+    const pad = targets.length ? whole(flagString(args, 'pad'), DEFAULT_PAD_PX, 'pad', 0) : 0
+    const grid = flagBool(args, 'grid') && {
+      cols: positive(flagString(args, 'cols'), DEFAULT_GRID_COLS, 'cols'),
+      tile: positive(flagString(args, 'tile'), DEFAULT_TILE_PX, 'tile'),
+    }
     const files = await renderToPngs(path, ctx, {
       outDir,
       scale: parseScale(flagString(args, 'scale')),
@@ -106,8 +112,7 @@ export const renderCommand: CommandDef = {
     const crops: (RenderedFile & { el: string })[] = []
     if (targets.length) {
       const page = files[0]!
-      const png = readFileSync(page.path)
-      const pad = whole(flagString(args, 'pad'), DEFAULT_PAD_PX, 'pad', 0)
+      const png = PNG.sync.read(readFileSync(page.path))
       const pxPerEmu = page.width / deckSize!.cx
       for (const t of targets) {
         const { png: cropped, rect } = cropPng(
@@ -130,11 +135,11 @@ export const renderCommand: CommandDef = {
       formats: RENDERABLE,
       via: path.toLowerCase().endsWith('.pdf') ? 'pdfium' : 'genoffice --headless-export + pdfium',
     }
-    if (flagBool(args, 'grid')) {
+    if (grid) {
       const sheet = contactSheet(
         files.map((f) => ({ page: f.page + 1, png: readFileSync(f.path) })),
-        positive(flagString(args, 'cols'), DEFAULT_GRID_COLS, 'cols'),
-        positive(flagString(args, 'tile'), DEFAULT_TILE_PX, 'tile'),
+        grid.cols,
+        grid.tile,
       )
       const out = join(outDir, `${stem}-grid.png`)
       writeFileSync(out, sheet.png)
@@ -149,7 +154,7 @@ export const renderCommand: CommandDef = {
     }
     const extras = [
       crops.length ? `${crops.length} crop(s)` : '',
-      flagBool(args, 'grid') ? 'a contact sheet' : '',
+      grid ? 'a contact sheet' : '',
     ].filter(Boolean)
     const result: CommandResult = {
       summary: `rendered ${files.length} page(s) of ${basename(path)} to ${outDir}${extras.length ? ` plus ${extras.join(' and ')}` : ''}`,

@@ -31,6 +31,34 @@ describe('checkResult ids', () => {
 })
 
 describe('sheet check', () => {
+  it('honors column formatting to the end of a wide span and reports adjacent narrow columns', async () => {
+    const dir = tempDir()
+    const json = join(dir, 'book.json')
+    const out = join(dir, 'book.xlsx')
+    writeFileSync(json, JSON.stringify([['report']]))
+    expect((await run(['create', '--type', 'xlsx', '--from', json, '--out', out])).code).toBe(0)
+    await patchZip(out, {
+      'xl/worksheets/sheet1.xml': (xml) =>
+        xml
+          .replace(
+            '<sheetData',
+            '<cols><col min="2" max="16383" width="40" customWidth="1"/><col min="16384" max="16384" width="2" customWidth="1"/></cols><sheetData',
+          )
+          .replace(
+            '</sheetData>',
+            '<row r="2"><c r="XFC2"><v>123456789012</v></c><c r="XFD2"><v>123456789012</v></c></row></sheetData>',
+          ),
+    })
+    const report = await run(['sheet', 'check', out, '--json'])
+    expect(report.code).toBe(0)
+    expect(
+      report
+        .json()
+        .detail.issues.filter((i: { code: string }) => i.code === 'number_overflow')
+        .map((i: { cell: string }) => i.cell),
+    ).toEqual(['XFD2'])
+  })
+
   it('reports nothing on a plain table', async () => {
     const dir = tempDir()
     const table = join(dir, 't.json')

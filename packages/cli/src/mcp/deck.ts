@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -262,9 +263,9 @@ async function checkPending(
   ctx: McpContext,
 ): Promise<Outcome> {
   const file = pageFile(dir, index)
-  const pending = `${file}.pending`
-  writeFileSync(pending, JSON.stringify(page, null, 2))
+  const pending = `${file}.${randomUUID()}.pending`
   try {
+    writeFileSync(pending, JSON.stringify(page, null, 2))
     const check = await runJson(['slides', 'check', pending, '--page', String(index)], ctx)
     if (check.ok) renameSync(pending, file)
     return check
