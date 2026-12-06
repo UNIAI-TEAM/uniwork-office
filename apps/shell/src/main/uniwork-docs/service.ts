@@ -121,7 +121,6 @@ import {
 } from './formats'
 import {
   conversionFor,
-  convertedTitle,
   legacyTargetFormat,
   type LegacyConversion,
   type LegacyFrom,
@@ -2577,6 +2576,19 @@ export class UniworkDocsService {
           this.owns(bound)
         )
       },
+      persistReceipt: async (queued, record) => {
+        // Earlier status projections of this document must not overwrite its new base.
+        for (const [task, documentId] of [...this.pendingApplyRecords]) {
+          if (documentId === record.documentId) await task
+        }
+        const doc = this.store.lookup(queued.path)
+        const live = () =>
+          this.queueSession?.id === id && !this.deadQueueSessions.has(id) && !!doc && this.owns(doc)
+        if (!doc || doc.binding.documentId !== record.documentId || !live()) return false
+        const persisted = await this.settleFromRecord(doc, record, live)
+        if (persisted && live()) await this.redecideHeld(record.documentId, record).catch(() => undefined)
+        return persisted
+      },
       publish: (record) => {
         if (this.queueSession?.id !== id || this.deadQueueSessions.has(id)) return
         this.publishRecord(record)
@@ -2649,7 +2661,7 @@ export class UniworkDocsService {
   private readonly blockedProbeAt = new Map<string, number>()
   /** how many re-probes one blocked intent already spent (the backoff's exponent) */
   private readonly blockedProbeCount = new Map<string, number>()
-  private readonly pendingApplyRecords = new Set<Promise<void>>()
+  private readonly pendingApplyRecords = new Map<Promise<void>, string>()
 
   /**
    * The queue's status push: it lands on the document's binding too, so a
@@ -2661,7 +2673,7 @@ export class UniworkDocsService {
     const p = this.applyRecord(record).finally(() => {
       this.pendingApplyRecords.delete(p)
     })
-    this.pendingApplyRecords.add(p)
+    this.pendingApplyRecords.set(p, record.documentId)
   }
 
   /** resolve the live session's working copy of a document, or null */
@@ -2729,50 +2741,16 @@ export class UniworkDocsService {
    * the queue's own, so its checksum is what these bytes are; the file decides
    * only whether the copy is clean (`saved`) or has moved on (`dirty`).
    */
-  private async settleFromRecord(doc: BoundDocument, record: IntentRecordV2): Promise<void> {
-    if (!record.receipt) return
-    // G5-03a: this app's own commit, by its exact revision - a feed notice for
-    // it is an echo, never a newer version (its own base moves below; a notice
-    // that arrived earlier is still held and matched by this receipt)
+  private async settleFromRecord(
+    doc: BoundDocument,
+    record: IntentRecordV2,
+    mayWrite: () => boolean = () => true,
+  ): Promise<boolean> {
+    if (!record.receipt) return false
     this.rememberOwnEcho(record.documentId, record.receipt.revision)
-    let current: string | null
-    try {
-      current = sha256Hex(new Uint8Array(await readFile(doc.path)))
-    } catch {
-      current = null
-    }
-    const next: Binding = {
-      ...doc.binding,
-      baseRevision: record.receipt.revision,
-      baseVersion: record.receipt.version,
-      baseChecksum: record.checksum,
-      state: current === record.checksum ? 'saved' : 'dirty',
-      lastSavedAt: new Date().toISOString(),
-      // G8-12: the comments anchor base moves with the base version (the
-      // queue's receipt always names the produced version)
-      baseVersionId: record.receipt.versionId,
-    }
-    delete next.error
-    delete next.editLock
-    delete next.sizeBytes
-    delete next.maxBytes
-    delete next.serverRevision
-    delete next.serverVersion
-    // UNI-2212: the converted copy is now the live version: an ordinary OOXML document, whose
-    // title the server rewrote from the legacy suffix (the title notice would say the same)
-    if (next.legacyFrom) {
-      next.title = convertedTitle(next.title, next.legacyFrom)
-      delete next.legacyFrom
-    }
-    // the intent landed: nothing newer waits behind it (RBE6u-02)
-    this.coordinator.clearPendingNext(doc.path)
-    const done = await this.coordinator.commitState(doc, next)
-    // G8-12: a queue-settled Save (dispatched, or found committed by a lookup
-    // at rest) tells the editor's comment panel its new version, exactly as
-    // the inline settle does; a refused binding write pushes nothing
-    if (done.binding.baseVersionId === record.receipt.versionId) {
-      this.deps.notifySaved?.(done.path, record.receipt.versionId)
-    }
+    const { done, persisted } = await this.coordinator.persistReceipt(doc, record, record.receipt, mayWrite)
+    if (persisted && mayWrite()) this.deps.notifySaved?.(done.path, record.receipt.versionId)
+    return persisted
   }
 
   /**
@@ -3260,7 +3238,7 @@ export class UniworkDocsService {
     const drain = async (): Promise<void> => {
       await this.queuePass?.catch(() => undefined)
       if (this.pendingApplyRecords.size > 0) {
-        await Promise.all([...this.pendingApplyRecords])
+        await Promise.all(this.pendingApplyRecords.keys())
       }
       if (this.queueSession?.id === id) return
       this.stoppingQueueSessions.delete(id)
@@ -3288,7 +3266,7 @@ export class UniworkDocsService {
     await this.queuePass?.catch(() => undefined)
     this.stopQueue()
     if (this.pendingApplyRecords.size > 0) {
-      await Promise.all([...this.pendingApplyRecords])
+      await Promise.all(this.pendingApplyRecords.keys())
     }
     if (session && this.queueSession?.id !== session.id) {
       this.stoppingQueueSessions.delete(session.id)
@@ -3519,7 +3497,7 @@ export class UniworkDocsService {
       }
     }
     if (this.pendingApplyRecords.size > 0) {
-      await Promise.all([...this.pendingApplyRecords])
+      await Promise.all(this.pendingApplyRecords.keys())
     }
 
     // Mark the queue session dead so any late HTTP response writes nothing.

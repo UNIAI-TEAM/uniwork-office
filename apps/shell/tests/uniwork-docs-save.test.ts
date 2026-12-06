@@ -706,6 +706,56 @@ describe('save pipeline', () => {
     expect([a?.binding.state, b?.binding.state]).toContain('saved')
   })
 
+it.each(['throws', 'refuses'] as const)(
+    'retains the accepted queue intent when its binding write %s',
+    async (mode) => {
+      const server = fakeServer({ bytes: enc('previous version') })
+      const ctx = setup(server, { queueStores: true })
+      const path = await openDoc(ctx)
+      await ctx.service.pauseSending()
+      writeFileSync(path, 'queued version')
+      await ctx.service.save(path)
+      const original = (await intentOf(ctx, path))!.intent
+      expect(original.state).toBe('paused_user')
+      await ctx.service.resumeSending()
+      const write = BindingStore.prototype.write
+      const fault = vi.spyOn(BindingStore.prototype, 'write').mockImplementation(function (
+        this: BindingStore, dir, next,
+      ) {
+        if (next.baseRevision !== '42') return write.call(this, dir, next)
+        if (mode === 'throws') throw new Error('fixture: binding replacement failed')
+        return Promise.resolve(false)
+      })
+      try {
+        await ctx.service.pollSaveQueue()
+        await ctx.service.teardownSaveQueue()
+        expect(server.state.revision).toBe(42)
+        expect(binding(path).baseRevision).toBe('41')
+        expect(ctx.statuses.map((push) => push.state)).not.toContain('saved')
+        expect((await intentOf(ctx, path))?.intent).toMatchObject({
+          state: 'committing',
+          idempotencyKey: original.idempotencyKey,
+          generation: original.generation,
+        })
+      } finally {
+        fault.mockRestore()
+      }
+      // An edit made after the POST is unsaved work. Repair the base by lookup,
+      // leave those bytes on disk, and never replay the upload or commit.
+      writeFileSync(path, 'next version')
+      await ctx.service.pollSaveQueue()
+      expect(lookups(server).map((c) => c.headers['idempotency-key'])).toEqual([
+        original.idempotencyKey,
+      ])
+      expect(binding(path)).toMatchObject({ baseRevision: '42', state: 'dirty' })
+      expect(readFileSync(path, 'utf8')).toBe('next version')
+      expect(await intentOf(ctx, path)).toBeNull()
+      expect(uploads(server)).toHaveLength(1)
+      expect(commits(server)).toHaveLength(1)
+    },
+  )
+
+
   it('a lost commit answer reconciles: one lookup with the SAME key settles it, no second POST', async () => {
     const server = fakeServer({ bytes: enc('v3') })
     const ctx = setup(server, { queueStores: true })

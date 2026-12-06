@@ -965,6 +965,28 @@ export class SaveCoordinator {
     landed: { revision: string; version: number; versionId?: string },
     intents: IntentStore,
   ): Promise<BoundDocument> {
+    const { done, persisted } = await this.persistReceipt(doc, intent, landed)
+    if (!persisted) return done
+    // the same cleanup the dispatcher's committed transition performs: the
+    // record is removed, so a committed intent is never left dispatchable.
+    // Compare-then-delete: a newer intent (N+1) minted while this one settled
+    // is never erased by this generation's cleanup (G5-06 fix-C item 3).
+    await this.cleanupIntent(intents, doc, intent)
+    this.trace(intent, { type: 'settled', now: this.now() })
+    if (landed.versionId && done.binding.baseVersionId === landed.versionId) {
+      this.deps.onSaved?.(done, landed.versionId)
+    }
+    return done
+  }
+
+  /** Advance the base only after the verified receipt is on disk. Both save
+   * paths use this acknowledgement before retiring their recovery record. */
+  async persistReceipt(
+    doc: BoundDocument,
+    intent: IntentRecordV2,
+    landed: { revision: string; version: number; versionId?: string },
+    mayWrite: () => boolean = () => true,
+  ): Promise<{ done: BoundDocument; persisted: boolean }> {
     let current: string | null
     try {
       current = sha256Hex(await this.readBytes(doc.path))
@@ -980,6 +1002,7 @@ export class SaveCoordinator {
       state: current === intent.checksum ? 'saved' : 'dirty',
       lastSavedAt: this.now().toISOString(),
     })
+    delete settled.serverVersion
     delete settled.serverRevision
     // UNI-2212: the converted copy is now the live version: an ordinary OOXML document, whose
     // title the server rewrote from the legacy suffix
@@ -992,17 +1015,12 @@ export class SaveCoordinator {
     if (landed.versionId) settled.baseVersionId = landed.versionId
     else delete settled.baseVersionId
     this.pendingNext.delete(doc.path)
-    const done = await this.commitState(doc, settled)
-    // the same cleanup the dispatcher's committed transition performs: the
-    // record is removed, so a committed intent is never left dispatchable.
-    // Compare-then-delete: a newer intent (N+1) minted while this one settled
-    // is never erased by this generation's cleanup (G5-06 fix-C item 3).
-    await this.cleanupIntent(intents, doc, intent)
-    this.trace(intent, { type: 'settled', now: this.now() })
-    if (landed.versionId && done.binding.baseVersionId === landed.versionId) {
-      this.deps.onSaved?.(done, landed.versionId)
-    }
-    return done
+    // The server has these bytes, but after a restart only the binding and the
+    // original intent can prove it. Keep the intent until its base is durable.
+    const done = await this.serializeBinding(doc.key, () =>
+      mayWrite() ? this.writeBinding(doc, settled, { receipt: true }) : Promise.resolve(doc),
+    )
+    return { done, persisted: done.binding === settled }
   }
 
   /**
@@ -1877,12 +1895,23 @@ export class SaveCoordinator {
   }
 
   /** the binding write itself, always run inside the per-key chain */
-  private async writeBinding(doc: BoundDocument, binding: Binding): Promise<BoundDocument> {
+  private async writeBinding(
+    doc: BoundDocument,
+    binding: Binding,
+    options?: { receipt: true },
+  ): Promise<BoundDocument> {
     const next: BoundDocument = { ...doc, binding }
     let written: boolean
     try {
       written = await this.deps.store.write(doc.dir, binding)
     } catch {
+      if (options?.receipt) {
+        // The same key can recover the receipt. Do not publish the new version
+        // or tell the editor it was saved while the old base is still on disk.
+        const retry = { ...doc, binding: withoutError({ ...doc.binding, state: 'reconciling' }) }
+        this.publish(retry)
+        return retry
+      }
       // the in-memory state is still shown; the next Save writes again
       written = true
     }

@@ -555,18 +555,6 @@ export class BindingStore {
     await unlink(join(dir, basename(filename))).catch(() => undefined)
   }
 
-  async readIntentPayload(dir: string): Promise<Uint8Array | null> {
-    try {
-      return new Uint8Array(await readFile(join(dir, INTENT_PAYLOAD_FILE)))
-    } catch {
-      return null
-    }
-  }
-
-  async dropIntentPayload(dir: string): Promise<void> {
-    await unlink(join(dir, INTENT_PAYLOAD_FILE)).catch(() => undefined)
-  }
-
   /**
    * The account + deployment that last had a live session here. Their copies
    * stay editable (saved locally) while the session is gone or restoring; a

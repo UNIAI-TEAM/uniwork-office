@@ -184,6 +184,8 @@ export interface QueueDispatcherDeps {
    * of its own, so an account switch mid-upload never commits the copy.
    */
   canCommit?(doc: QueueDoc): boolean
+  /** A bound document must record its new base before its intent becomes terminal. */
+  persistReceipt?(doc: QueueDoc, record: IntentRecordV2): Promise<boolean>
   /** status push for every record change; the front maps a record to a chip */
   publish(record: IntentRecordV2): void
   uuid?(): string
@@ -1126,6 +1128,13 @@ export class QueueDispatcher {
       this.deps.publish(doc.record)
       return { record: doc.record, effects: [] }
     }
+    const settle = result.record.state === 'committed' && this.deps.persistReceipt
+    if (settle) {
+      // Keep the pre-terminal generation lookup-only if the local receipt cannot land.
+      if (!stored || !(await settle(doc, result.record)) || !(await this.driving(doc))) {
+        return { record: doc.record, effects: [] }
+      }
+    }
     // A poll can deliver the same event to an already parked document. The
     // machine returns the original record on a no-op; publishing it is enough.
     if (!stored || result.record !== doc.record || result.effects.length > 0) {
@@ -1137,7 +1146,7 @@ export class QueueDispatcher {
     }
     doc.record = result.record
     traceQueueTransition(from, result.record, event, now, cause)
-    this.deps.publish(doc.record)
+    if (!settle) this.deps.publish(doc.record)
     return result
   }
 
