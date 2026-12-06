@@ -46,29 +46,11 @@ export async function readMergeDataSource(path: string): Promise<MergeDataSource
         ? await readSheetRows(bytes)
         : null
   if (!rows) throw new Error(`unsupported data source: ${extension || path}`)
-  const data = mergeDataFromRows(namedHeaders(rows))
+  const data = mergeDataFromRows(rows)
   return {
     path,
     name: basename(path),
     fields: [...data.fields],
     records: [...data.records],
   }
-}
-
-/**
- * A header cell that is empty names no field, and two cells with the same
- * name would fight over one value: the second becomes "Name2", the way Word
- * names them.
- */
-function namedHeaders(rows: readonly (readonly string[])[]): readonly (readonly string[])[] {
-  const header = rows[0]
-  if (!header) return []
-  const seen = new Map<string, number>()
-  const names = header.map((raw, index) => {
-    const name = raw.trim() || `Column${index + 1}`
-    const count = seen.get(name) ?? 0
-    seen.set(name, count + 1)
-    return count === 0 ? name : `${name}${count + 1}`
-  })
-  return [names, ...rows.slice(1)]
 }

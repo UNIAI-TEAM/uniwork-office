@@ -158,7 +158,7 @@ import type {
 } from '../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS, MARKDOWN_MEDIA_DIR_TOKEN, type MarkdownImage } from '../shared/ipc'
 import { MERGE_DATA_SOURCE_EXTENSIONS, readMergeDataSource } from './merge-data-source'
-import { mergeOutputFileName, mergeOutputPath } from './merge-output'
+import { createMergeOutputWriter, mergeOutputFileName } from './merge-output'
 import { ClickClaims } from '../shared/context-menu-claims'
 import { docsMenuAccelerator, type DocsMenuShortcut } from '../shared/docs-shortcuts'
 import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-format'
@@ -5545,10 +5545,6 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:merge-output', async (event, request: MergeOutputRequest) => {
     const files = Array.isArray(request?.files) ? request.files : []
     if (files.length === 0) return { ok: false, error: 'nothing to write' }
-    const write = async (path: string, data: ArrayBuffer): Promise<void> => {
-      const { bytes } = await materializeLazyDocx(Buffer.from(data))
-      await writeFile(path, bytes)
-    }
     try {
       if (request.mode === 'single' || request.mode === 'labels') {
         const file = files[0]!
@@ -5559,7 +5555,8 @@ export function registerDocsIpc(): void {
           filters: [{ name: tm('filterWord'), extensions: ['docx'] }],
         })
         if (result.canceled || !result.filePath) return { ok: false, canceled: true }
-        await write(result.filePath, file.data)
+        const { bytes } = await materializeLazyDocx(Buffer.from(file.data))
+        await atomicWriteFile(result.filePath, bytes)
         return { ok: true, path: result.filePath, count: 1 }
       }
       const result = await openDialog(event, {
@@ -5568,8 +5565,10 @@ export function registerDocsIpc(): void {
       })
       if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true }
       const folder = result.filePaths[0]!
+      const write = createMergeOutputWriter(folder)
       for (const file of files) {
-        await write(mergeOutputPath(folder, file.name), file.data)
+        const { bytes } = await materializeLazyDocx(Buffer.from(file.data))
+        await write(file.name, bytes)
       }
       return { ok: true, folder, count: files.length }
     } catch (err) {
