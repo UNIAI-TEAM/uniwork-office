@@ -64,6 +64,25 @@ describe('renameSheetInFormula', () => {
 })
 
 describe('sheet visibility and order save', () => {
+  it('refuses an order that repeats a tab and keeps the active tab visible on hide', async () => {
+    const source = await buildSheetsFixture()
+    const plan = { renames: [], additions: [], removals: [], orderChanged: true }
+    await expect(
+      applyCellEditsToXlsx(source, [], [], [], {
+        ...plan,
+        order: ['Other', 'Other', 'My Sheet'],
+      }),
+    ).rejects.toThrow(/order/)
+    const hidden = await applyCellEditsToXlsx(source, [], [], [], {
+      ...plan,
+      order: ['Other', 'Data', 'My Sheet'],
+      hiddenChanges: [{ sheetName: 'My Sheet', hidden: true }],
+    })
+    const workbook = await entryText(hidden.buffer, 'xl/workbook.xml')
+    expect(workbook).toContain('activeTab="0"')
+    expect(workbook).toContain('name="LocalMy" localSheetId="2"')
+  })
+
   it('writes state="hidden", reorders tabs, and drops calcChain on reorder', async () => {
     const mutation = await applyCellEditsToXlsx(await buildSheetsFixture(), [], [], [], {
       renames: [],
@@ -99,6 +118,39 @@ describe('sheet visibility and order save', () => {
 })
 
 describe('sheet rename save', () => {
+  it('uses each original sheet identity once in a swap', async () => {
+    const source = await buildSheetsFixture()
+    const mutation = await applyCellEditsToXlsx(source, [], [], [], {
+      renames: [
+        { sheetName: 'Data', newName: 'My Sheet' },
+        { sheetName: 'My Sheet', newName: 'Data' },
+      ],
+      additions: [],
+      removals: [],
+      order: ['My Sheet', 'Other', 'Data'],
+    })
+    const other = await entryText(mutation.buffer, 'xl/worksheets/sheet2.xml')
+    expect(other).toContain("<f>'My Sheet'!A1+SUM(Data!A1:A2)</f>")
+    expect(other).toContain('location="&apos;My Sheet&apos;!A1"')
+    expect(await entryText(mutation.buffer, 'xl/charts/chart1.xml')).toContain(
+      "<c:f>'My Sheet'!$A$1:$A$2</c:f>",
+    )
+    expect(await entryText(mutation.buffer, 'xl/workbook.xml')).toContain(
+      '<definedName name="LocalMy" localSheetId="2">Data!$A$1</definedName>',
+    )
+  })
+
+  it('refuses case variants of another final name', async () => {
+    await expect(
+      applyCellEditsToXlsx(await buildSheetsFixture(), [], [], [], {
+        renames: [],
+        additions: [{ name: 'dAtA' }],
+        removals: [],
+        order: ['Data', 'Other', 'My Sheet', 'dAtA'],
+      }),
+    ).rejects.toThrow(/same name/)
+  })
+
   it('renames in workbook.xml and rewrites formulas, chart series, defined names, and hyperlink anchors', async () => {
     const mutation = await applyCellEditsToXlsx(await buildSheetsFixture(), [], [], [], {
       renames: [{ sheetName: 'Data', newName: 'Numbers' }],

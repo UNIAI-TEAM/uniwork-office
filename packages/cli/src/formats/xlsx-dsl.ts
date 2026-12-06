@@ -31,6 +31,7 @@ import {
 import {
   parseRelationships,
   parseSheetElements,
+  renameSheetInFormula,
   type SheetEditPlan,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import type { StructuralOp } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
@@ -281,11 +282,31 @@ export async function runWorkbookDsl(
   const formatChanges: { position: number; change: ChangePlan['formatChanges'][number] }[] = []
   const labels: string[] = []
   let live = idByName
+  // The file writer rewrites original sheet qualifiers at save time. Bind
+  // formulas typed after a rename to the sheet they mean at that operation.
+  let originalByLive = new Map<string, string>()
+  const originalFormula = (value: unknown): unknown =>
+    typeof value === 'string' && value.startsWith('=')
+      ? renameSheetInFormula(value, (name) => originalByLive.get(name.toLowerCase()))
+      : value
   for (const [index, raw] of rawOps.entries()) {
     // current tab names first, the file's names still accepted after a rename; the default
     // sheet is a name too, so it follows a sheet recreated under it
     const fallbackId = fallback ? (live.get(fallback) ?? idByName.get(fallback)) : undefined
     const normalized = normalizeOp(raw, index, new Map([...idByName, ...live]), fallbackId)
+    if (originalByLive.size && normalized.op === 'set_formula') {
+      normalized.formula = originalFormula(normalized.formula)
+      if (normalized.expectedFormula !== undefined)
+        normalized.expectedFormula = originalFormula(normalized.expectedFormula)
+    } else if (
+      originalByLive.size &&
+      normalized.op === 'set_range' &&
+      Array.isArray(normalized.values)
+    ) {
+      normalized.values = normalized.values.map((row: unknown) =>
+        Array.isArray(row) ? row.map(originalFormula) : row,
+      )
+    }
     // convert_to_values expands into several ops that all pin the caller's index
     const expanded =
       normalized.op === 'convert_to_values'
@@ -363,6 +384,12 @@ export async function runWorkbookDsl(
       )
       if (plan.structuralChanges.length || plan.sheetRenames.length) {
         live = new Map(adapter.getSnapshot().sheets.map((s) => [s.name, s.id]))
+        originalByLive = new Map(
+          [...live].flatMap(([name, id]) => {
+            const was = imported.sheetNamesById[id]
+            return was !== undefined && was !== name ? [[name.toLowerCase(), was] as const] : []
+          }),
+        )
       }
     }
   }

@@ -2085,7 +2085,7 @@ async function applySheetPlanToPackage(
       .map((name) => renameByOriginal.get(name) ?? name),
     ...additions.map((addition) => addition.name),
   ]
-  if (new Set(finalNames).size !== finalNames.length) {
+  if (new Set(finalNames.map((name) => name.toLowerCase())).size !== finalNames.length) {
     throw new SheetEditError('Two sheets would end up with the same name — aborted.')
   }
 
@@ -2146,7 +2146,7 @@ async function applySheetPlanToPackage(
     ...[...removedOwnedParts].filter((part) => part.endsWith('.rels')),
   ])
   const keepQueue: string[] = []
-  for (const relsPath of packagePaths) {
+  for (const relsPath of removedOwnedParts.size ? packagePaths : []) {
     if (!relsPath.endsWith('.rels') || dyingRelsParts.has(relsPath)) continue
     const owner = partPathForRels(relsPath)
     if (removedPathSet.has(owner)) continue
@@ -2250,47 +2250,43 @@ async function applySheetPlanToPackage(
   }
   for (const part of removedOwnedParts) pkg.remove(part)
 
-  // Renames rewrite every qualified reference in the surviving parts.
-  for (const rename of plan.renames) {
-    for (const path of survivingWorksheetPaths) {
-      if (!(await pkg.canPatch(path))) {
-        if (await pkg.containsText(path, rename.sheetName)) {
-          throw new SheetEditError(
-            `${path} references "${rename.sheetName}" but is too large to rewrite — ` +
-              'renaming this sheet cannot be saved.',
-          )
-        }
-        continue
-      }
+  // Resolve each reference against the original names. Sequential replacements
+  // would collapse A→B, B→A into two references to A.
+  if (plan.renames.length) {
+    const names = new Map(
+      plan.renames.map(({ sheetName, newName }) => [sheetName.toLowerCase(), newName]),
+    )
+    const lookup = (name: string) => names.get(name.toLowerCase())
+    const rewrite = async (
+      path: string,
+      transform: (xml: string, rename: typeof lookup) => string,
+    ) => {
       const xml = await pkg.readText(path)
-      const renamed = renameSheetReferencesInWorksheet(xml, rename.sheetName, rename.newName)
-      if (renamed !== xml) {
-        pkg.write(path, renamed)
+      const updated = transform(xml, lookup)
+      if (updated !== xml) {
+        pkg.write(path, updated)
         touchedEntries.add(path)
       }
     }
-    for (const chartPath of chartPaths) {
-      // Charts cascade-deleted with a removed sheet are already gone from the
-      // package by this point — reading them would throw.
-      if (removedOwnedParts.has(chartPath)) continue
-      const xml = await pkg.readText(chartPath)
-      const renamed = renameSheetReferencesInChart(xml, rename.sheetName, rename.newName)
-      if (renamed !== xml) {
-        pkg.write(chartPath, renamed)
-        touchedEntries.add(chartPath)
+    for (const path of survivingWorksheetPaths) {
+      if (await pkg.canPatch(path)) {
+        await rewrite(path, renameSheetReferencesInWorksheet)
+      } else {
+        for (const { sheetName } of plan.renames) {
+          if (await pkg.containsText(path, sheetName)) {
+            throw new SheetEditError(
+              `${path} references "${sheetName}" but is too large to rewrite — ` +
+                'renaming this sheet cannot be saved.',
+            )
+          }
+        }
       }
     }
-    // Pivot caches sourced from the renamed sheet keep working only if their
-    // worksheetSource@sheet follows the rename.
-    for (const cachePath of pivotCacheDefinitionPaths) {
-      const xml = await pkg.readText(cachePath)
-      const renamed = renameSheetInPivotCacheSource(xml, rename.sheetName, rename.newName)
-      if (renamed !== xml) {
-        pkg.write(cachePath, renamed)
-        touchedEntries.add(cachePath)
-      }
+    for (const path of chartPaths) {
+      if (!removedOwnedParts.has(path)) await rewrite(path, renameSheetReferencesInChart)
     }
-    workbookXml = renameSheetReferencesInDefinedNames(workbookXml, rename.sheetName, rename.newName)
+    for (const path of pivotCacheDefinitionPaths) await rewrite(path, renameSheetInPivotCacheSource)
+    workbookXml = renameSheetReferencesInDefinedNames(workbookXml, lookup)
   }
 
   const relationshipsPath = 'xl/_rels/workbook.xml.rels'

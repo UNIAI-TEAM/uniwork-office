@@ -37,7 +37,8 @@ describe('veryHidden sheet state', () => {
     )
     expect(result).toContain('<sheet name="B" sheetId="2" r:id="rId2"/>')
     expect(result).toContain('<sheet name="C" sheetId="3" state="veryHidden" r:id="rId3"/>')
-    expect(result).toContain('activeTab="2"')
+    // Index 2 still names veryHidden C. Point the view at visible A.
+    expect(result).toContain('activeTab="0"')
   })
 
   it('is not downgraded by a redundant hide of the sheet itself', () => {
@@ -56,5 +57,6 @@ describe('veryHidden sheet state', () => {
       [],
     )
     expect(result).toContain('<sheet name="C" sheetId="3" r:id="rId3"/>')
+    expect(result).toContain('activeTab="2"')
   })
 })
