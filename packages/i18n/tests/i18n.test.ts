@@ -175,6 +175,8 @@ describe('macShortcutsToWin', () => {
   it('keeps the Ctrl side of dual-platform listings', () => {
     expect(macShortcutsToWin('⌘/Ctrl+Enter 发送')).toBe('Ctrl+Enter 发送')
     expect(macShortcutsToWin('⌘/Strg+Eingabetaste')).toBe('Strg+Eingabetaste')
+    expect(macShortcutsToWin('Ctrl/⌘+Z')).toBe('Ctrl+Z')
+    expect(macShortcutsToWin('Strg/⌘+Z')).toBe('Strg+Z')
   })
 
   it('rewrites modifier+word combos and bare modifiers', () => {

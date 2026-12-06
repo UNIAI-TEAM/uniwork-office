@@ -140,6 +140,7 @@ function chordToWin(mods: string, key: string | undefined): string {
 export function macShortcutsToWin(text: string): string {
   if (!HAS_MAC_SYMBOL.test(text)) return text
   return text
+    .replace(/\b(Ctrl|Strg)\/⌘(?=\+)/g, '$1') // "Ctrl/⌘+Z": keep the authored Windows key name
     .replace(/⌘\/(?=\p{L}{2})/gu, '') // "⌘/Ctrl+Enter" dual-platform listings: keep the Ctrl side
     .replace(CHORD, (_m, mods: string, key: string | undefined) =>
       key === '+' ? `${chordToWin(mods, undefined)}+` : chordToWin(mods, key),
