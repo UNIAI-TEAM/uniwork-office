@@ -8296,7 +8296,7 @@ app.on('will-quit', (event) => {
   // The same for the legacy converter: its opener and queue cannot be reopened, and the converted
   // tabs read their backing files. The opener first: it aborts its own pending conversions and
   // refuses new staging, so nothing new starts after the running jobs are killed
-  void legacyOpener.dispose()
+  legacyOpener.dispose()
   cloudLegacyConverter.dispose()
   // Reject queued conversions and refuse new ones before the running soffice trees are killed
   disposeLegacyConverter()

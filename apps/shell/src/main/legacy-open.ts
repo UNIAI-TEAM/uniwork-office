@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -482,11 +482,15 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
    * (even after Save As) and removes that directory itself when it closes, so
    * its temp dir is never deleted from here.
    */
-  async function removeTempDir(doc: ConvertedDocument): Promise<void> {
+  function forgetTempDir(doc: ConvertedDocument): string | null {
     documents.delete(doc.tempPath)
     forgetConvertedDocument(doc.tempPath)
-    if (doc.kind === 'sheets') return
-    await rm(doc.tempDir, { recursive: true, force: true }).catch(() => undefined)
+    return doc.kind === 'sheets' ? null : doc.tempDir
+  }
+
+  async function removeTempDir(doc: ConvertedDocument): Promise<void> {
+    const dir = forgetTempDir(doc)
+    if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
 
   /** a cancel or a quit that lands during the staging awaits must not open the tab */
@@ -791,12 +795,22 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
       sweepTimer.unref?.()
     },
     /** app quit: pending conversions stop, no new staging starts, every temp copy goes */
-    async dispose(): Promise<void> {
+    dispose(): void {
       disposed = true
       if (sweepTimer) clearTimeout(sweepTimer)
       sweepTimer = null
       for (const controller of controllers) controller.abort()
-      await Promise.all([...documents.values()].map((doc) => removeTempDir(doc)))
+      // Electron does not wait for promises returned by will-quit.
+      for (const doc of documents.values()) {
+        const dir = forgetTempDir(doc)
+        if (dir) {
+          try {
+            rmSync(dir, { recursive: true, force: true })
+          } catch {
+            // A locked file must not prevent other imports from being cleaned up.
+          }
+        }
+      }
     },
   }
 }

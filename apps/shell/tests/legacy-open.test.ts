@@ -431,13 +431,13 @@ describe('createLegacyOpener', () => {
     expect(opener.documentForPath(doc.tempPath)).toBeUndefined()
   })
 
-  it('dispose removes every docs/slides temp copy', async () => {
+  it('dispose removes every docs/slides temp copy before the final Electron quit handler returns', async () => {
     const h = harness(async (p) => converted(p.endsWith('.ppt') ? 'pptx' : 'docx', p))
     const opener = createLegacyOpener(h.deps)
     opener.open('/w/a.doc')
     opener.open('/w/b.ppt')
     await vi.waitFor(() => expect(h.opened).toHaveLength(2))
-    await opener.dispose()
+    opener.dispose()
     expect(readDirCount(importRoot)).toBe(0)
   })
 })
