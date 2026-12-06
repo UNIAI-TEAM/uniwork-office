@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MindMapTreeNode } from '../src/types'
 import {
   countMindMapNodes,
+  fitMindMapView,
   labelUnits,
   layoutMindMap,
   MIND_MAP_TOOL,
@@ -530,4 +531,19 @@ describe('mindMapToMermaid', () => {
   it('falls back to Topic when a label is only delimiters', () => {
     expect(mindMapToMermaid({ label: '()' })).toBe('mindmap\n  Topic')
   })
+})
+
+it('centres the root of a wide map at the minimum zoom', () => {
+  const tree = {
+    label: 'Root',
+    children: Array.from({ length: 8 }, (_, i) => ({
+      label: `Section ${i}`,
+      children: Array.from({ length: 4 }, (_, j) => ({ label: `Topic ${j}` })),
+    })),
+  }
+  const layout = layoutMindMap(tree)
+  const root = layout.nodes.find((n) => n.id === '0')!
+  const view = fitMindMapView(layout, root, { width: 320, height: 300 })
+  expect(view.zoom).toBe(0.3)
+  expect(view.x + (root.x + MIND_MAP_METRICS.nodeWidth / 2) * view.zoom).toBeCloseTo(160)
 })

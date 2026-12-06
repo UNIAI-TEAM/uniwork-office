@@ -712,7 +712,7 @@ export function fitMindMapView(
   const place = (avail: number, content: number, rootStart: number, rootSize: number): number => {
     if (content <= avail) return FIT_MARGIN + (avail - content) / 2
     // overflowing axis: centre the root box, but never leave a gap before the map's edges
-    const centred = FIT_MARGIN + avail / 2 - (rootStart + rootSize / 2) * zoom
+    const centred = FIT_MARGIN + avail / 2 - (rootStart + rootSize / 2)
     return Math.min(FIT_MARGIN, Math.max(FIT_MARGIN + avail - content, centred))
   }
   return {

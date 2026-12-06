@@ -123,7 +123,8 @@ export function redactTextBetween(
   const out: string[] = []
   // a top-level block's position: 0, then the size of the one before it
   let blockPos = 0
-  blocks.forEach((block) => {
+  for (const block of blocks) {
+    if (blockPos >= to) break
     // one separator per block boundary the range strictly crosses — the rule
     // textBetween itself applies. Counting boundaries rather than
     // contributions keeps an empty paragraph between two selected ones
@@ -131,9 +132,12 @@ export function redactTextBetween(
     // (at `from` or at `to`) costing nothing.
     if (blockPos > from && blockPos < to) out.push(blockSeparator)
     // a block's inline content starts one past the block itself
-    if (blockPos + 1 < to) walkInline(block, blockPos + 1, from, to, out, resolved, size)
-    blockPos += size(block)
-  })
+    const blockEnd = blockPos + size(block)
+    if (blockEnd > from && blockPos + 1 < to) {
+      walkInline(block, blockPos + 1, from, to, out, resolved, size)
+    }
+    blockPos = blockEnd
+  }
   return out.join('')
 }
 
@@ -172,6 +176,7 @@ function walkInline(
   // first character, not one before it
   let pos = contentStart
   for (const child of children) {
+    if (pos >= to) break
     const start = pos
     if ((child.marks ?? []).some((m: WithheldMark) => markNameOf(m, markName))) {
       if (start < to && start + size(child) > from) out.push(marker(labelOf(child, markName)))
