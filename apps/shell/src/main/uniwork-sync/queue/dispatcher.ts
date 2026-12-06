@@ -1126,10 +1126,14 @@ export class QueueDispatcher {
       this.deps.publish(doc.record)
       return { record: doc.record, effects: [] }
     }
-    const written = await access.intents.put(doc.key, result.record, doc.payload)
-    if (written.kind !== 'ok') {
-      this.deps.publish(doc.record)
-      return { record: doc.record, effects: [] }
+    // A poll can deliver the same event to an already parked document. The
+    // machine returns the original record on a no-op; publishing it is enough.
+    if (!stored || result.record !== doc.record || result.effects.length > 0) {
+      const written = await access.intents.put(doc.key, result.record, doc.payload)
+      if (written.kind !== 'ok') {
+        this.deps.publish(doc.record)
+        return { record: doc.record, effects: [] }
+      }
     }
     doc.record = result.record
     traceQueueTransition(from, result.record, event, now, cause)

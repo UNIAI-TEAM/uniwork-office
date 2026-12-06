@@ -497,6 +497,37 @@ async function storedIntent(ctx: Ctx, path: string, account = 'acc_1') {
 }
 
 describe('G5-06 W4b save queue wiring', () => {
+  it('an offline poll keeps the parked bytes without rewriting the durable intent', async () => {
+    let writes = 0
+    const server = fakeServer({ bytes: enc('original') })
+    const ctx = setup(server, {
+      wrapRecords: (name, records) => ({
+        ...records,
+        write: async (key, bytes) => {
+          if (name === INTENT_STORE_REGISTRATION.name) writes++
+          return records.write(key, bytes)
+        },
+      }),
+    })
+    const path = await openDoc(ctx)
+    ctx.setCapabilityOffline(true)
+    writeFileSync(path, 'edited locally')
+    await ctx.service.save(path)
+    const before = await storedIntent(ctx, path)
+    expect(before?.intent).toMatchObject({ state: 'paused_offline' })
+    const count = writes
+    await ctx.service.pollSaveQueue()
+    const after = await storedIntent(ctx, path)
+    expect(after).toEqual(before)
+    expect(writes).toBe(count)
+    ctx.setCapabilityOffline(false)
+    await ctx.service.setQueueOnline(true)
+    await ctx.service.pollSaveQueue()
+    await vi.waitFor(async () => expect((await ctx.service.docStatus(path)).state).toBe('saved'))
+    expect(Buffer.from(server.state.bytes).toString()).toBe('edited locally')
+    expect(commits(server)).toHaveLength(1)
+  })
+
   it('the production wiring registers the 3 queue stores and dispatches on the poll', async () => {
     const server = fakeServer({ bytes: enc('v3') })
     const ctx = setup(server)
