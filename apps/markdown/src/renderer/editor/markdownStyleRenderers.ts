@@ -155,7 +155,7 @@ export const StyledListItem = ListItem.extend({
     let prefix = `${style.bullet} `
     if (ctx?.parentType === 'orderedList') {
       const attrs = ctx.meta?.parentAttrs as { start?: number; type?: string } | undefined
-      const start = attrs?.start || 1
+      const start = attrs?.start ?? 1
       const index = style.orderedRepeat ? 0 : ctx.index || 0
       prefix = getListMarker(attrs?.type, start - 1 + index, `${style.orderedDelimiter} `)
     }
