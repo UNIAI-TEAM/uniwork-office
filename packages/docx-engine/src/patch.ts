@@ -472,7 +472,7 @@ export type SaveBlock = (
   | { kind: 'chart'; chart: NewChart; extentPx?: { w: number; h: number } }
 ) & {
   /** Top-level tracked insertion/deletion wrapper. */
-  revision?: { kind: 'ins' | 'del' } & RevisionInfo
+  revision?: { kind: 'ins' | 'del'; paragraphMarkOnly?: boolean } & RevisionInfo
 }
 
 export interface SaveOptions {
@@ -2164,7 +2164,10 @@ export async function saveDocx(
       // resolves it as a tracked change on a paragraph. A paragraph without
       // run marks of its own (a deleted image paragraph has none to carry
       // the strikethrough) stays on the wrapper.
-      if (/^<w:p[\s/>]/.test(xml) && new RegExp(`<w:${revision.kind}[\\s>]`).test(xml)) {
+      if (
+        /^<w:p[\s/>]/.test(xml) &&
+        (revision.paragraphMarkOnly || new RegExp(`<w:${revision.kind}[\\s>]`).test(xml))
+      ) {
         xml = markParagraphRevision(xml, revision.kind, attrs)
       } else {
         xml = `<w:${revision.kind}${attrs}>${xml}</w:${revision.kind}>`
@@ -3630,9 +3633,11 @@ export function nextBookmarkIdAllocator(documentXml: string): (name: string) => 
  */
 function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs: string): string {
   const record = `<w:${kind}${attrs}/>`
-  const selfClosed = /^<w:p\/>/.test(paragraphXml)
-  const open = selfClosed ? '<w:p>' : paragraphXml.slice(0, paragraphXml.indexOf('>') + 1)
-  const rest = selfClosed ? paragraphXml.slice('<w:p/>'.length) : paragraphXml.slice(open.length)
+  // An authored blank may be a self-closing paragraph, including rsid attributes.
+  const empty = /^(<w:p(?:\s[^<>]*)?)\/>$/.exec(paragraphXml)
+  if (empty) return `${empty[1]}><w:pPr><w:rPr>${record}</w:rPr></w:pPr></w:p>`
+  const open = paragraphXml.slice(0, paragraphXml.indexOf('>') + 1)
+  const rest = paragraphXml.slice(open.length)
   const pPrAt = rest.search(/<w:pPr(?:\s|>)/)
   if (pPrAt !== -1) {
     // already marked: a redline saved again must not grow a second record

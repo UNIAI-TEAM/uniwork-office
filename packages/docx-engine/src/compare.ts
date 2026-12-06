@@ -221,7 +221,61 @@ export function compareBlocks(
     blocks.push(insertedBlock(entry.right.block, author, date, ids))
   }
 
+  placeTerminalBreaks(blocks, revised)
   return { blocks, summary, nextRevisionId: ids.peek() }
+}
+
+/** A final paragraph has no following break to delete. Put the comparison's
+ * boundary revisions between paragraphs while keeping each run on its own side. */
+function placeTerminalBreaks(blocks: SaveBlock[], revised: ParsedDocFull): void {
+  const last = blocks.at(-1)
+  if (last?.kind !== 'generated' || !last.revision || revised.extras.opaqueRegions.length) return
+  const revision = last.revision
+  let first = blocks.length - 1
+  while (first > 0 && blocks[first - 1]!.revision?.kind === revision.kind) first--
+  // A table, opaque part or section boundary cannot share a paragraph mark.
+  const tail = blocks.slice(first)
+  if (
+    tail.some(
+      (b) => b.kind !== 'generated' || b.block.sdtShell || b.block.rawPPr?.includes('w:sectPr'),
+    )
+  )
+    return
+  const before = blocks[first - 1]
+  if (!before) return
+
+  if (before.revision) {
+    const head = blocks[first]!
+    // This boundary exists in neither version. Put the two sides' run revisions
+    // in one paragraph only when neither has paragraph-level state to lose.
+    const plain = (b: SaveBlock) =>
+      b.kind === 'generated' &&
+      b.block.type === 'paragraph' &&
+      Object.keys(b.block).every((k) => ['type', 'runs', 'format'].includes(k)) &&
+      Object.keys(b.block.format ?? {}).every((k) => k === 'effective')
+    if (before.kind !== 'generated' || head.kind !== 'generated' || !plain(before) || !plain(head))
+      return
+    head.block.runs = before.block.runs.concat(head.block.runs)
+    blocks.splice(first - 1, 1)
+  } else {
+    if (before.kind !== 'original') return
+    const source = revised.blocks.find((b) => b.docxIndex === before.docxIndex)
+    if (
+      !source?.runs ||
+      source.sdtShell ||
+      !source.originalXml ||
+      !/^<w:p(?:\s[^<>]*)?\/?>/.test(source.originalXml) ||
+      /<w:(?:drawing|pict|sdt|sectPr|pPrChange|rPrChange|ins|del|moveFrom|moveTo)\b/.test(
+        source.originalXml,
+      ) ||
+      /<w:(?:pPr|rPr)\s*\/>/.test(source.originalXml)
+    )
+      return
+    before.revision = { ...revision, paragraphMarkOnly: true }
+  }
+  // Middle paragraphs still own their following break, even when their text is empty.
+  for (const b of tail) if (b !== last) b.revision = { ...b.revision!, paragraphMarkOnly: true }
+  delete last.revision
 }
 
 /** the comparable units of a document, in body order */
