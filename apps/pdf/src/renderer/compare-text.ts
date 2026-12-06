@@ -1,3 +1,5 @@
+import { sequenceMatches } from '@genoffice/docx-engine/sequence-matches'
+
 /**
  * Page-aligned text comparison between two documents. Pages pair up by index;
  * a document with more pages has its extras fully added (or removed). The
@@ -42,52 +44,14 @@ export function normalizePageText(text: string): string[] {
     .filter((line) => line !== '')
 }
 
-interface Keep {
-  text: string
-  aIndex: number
-  bIndex: number
-}
-
-/** longest common subsequence as kept-line triplets, monotonic in both sides */
-function lcs(a: string[], b: string[]): Keep[] {
-  const rows = a.length
-  const cols = b.length
-  const width = cols + 1
-  const table = new Int32Array((rows + 1) * width)
-  for (let i = rows - 1; i >= 0; i--) {
-    for (let j = cols - 1; j >= 0; j--) {
-      table[i * width + j] =
-        a[i] === b[j]
-          ? table[(i + 1) * width + j + 1]! + 1
-          : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
-    }
-  }
-  const out: Keep[] = []
-  let i = 0
-  let j = 0
-  while (i < rows && j < cols) {
-    if (a[i] === b[j]) {
-      out.push({ text: a[i]!, aIndex: i, bIndex: j })
-      i++
-      j++
-    } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
-      i++
-    } else {
-      j++
-    }
-  }
-  return out
-}
-
 export function diffLines(a: string[], b: string[]): { added: DiffLine[]; removed: DiffLine[] } {
-  const kept = lcs(a, b)
   const added: DiffLine[] = []
   const removed: DiffLine[] = []
   let ai = 0
   let bi = 0
-  for (const keep of kept) {
-    while (ai < keep.aIndex) removed.push({ line: a[ai++]!, index: ai - 1 })
-    while (bi < keep.bIndex) added.push({ line: b[bi++]!, index: bi - 1 })
+  for (const [left, right] of sequenceMatches(a, b)) {
+    while (ai < left) removed.push({ line: a[ai++]!, index: ai - 1 })
+    while (bi < right) added.push({ line: b[bi++]!, index: bi - 1 })
     ai++
     bi++
   }
@@ -103,31 +67,13 @@ export function compareDocuments(left: PageText[], right: PageText[]): CompareRe
   for (let i = 0; i < count; i++) {
     const a = left[i]
     const b = right[i]
-    if (!a) {
-      const lines = normalizePageText(b!.text)
-      pages.push({
-        pageIndex: i,
-        added: lines.map((line, index) => ({ line, index })),
-        removed: [],
-        addedCount: lines.length,
-        removedCount: 0,
-      })
+    if (a && b && a.text === b.text) {
+      pages.push({ pageIndex: i, added: [], removed: [], addedCount: 0, removedCount: 0 })
       continue
     }
-    if (!b) {
-      const lines = normalizePageText(a.text)
-      pages.push({
-        pageIndex: i,
-        added: [],
-        removed: lines.map((line, index) => ({ line, index })),
-        addedCount: 0,
-        removedCount: lines.length,
-      })
-      continue
-    }
-    const na = normalizePageText(a.text)
-    const nb = normalizePageText(b.text)
-    if (na.length > MAX_DIFF_LINES || nb.length > MAX_DIFF_LINES) {
+    const na = normalizePageText(a?.text ?? '')
+    const nb = normalizePageText(b?.text ?? '')
+    if (a && b && (na.length > MAX_DIFF_LINES || nb.length > MAX_DIFF_LINES)) {
       const identical = na.length === nb.length && na.every((line, k) => line === nb[k])
       if (identical) {
         pages.push({ pageIndex: i, added: [], removed: [], addedCount: 0, removedCount: 0 })

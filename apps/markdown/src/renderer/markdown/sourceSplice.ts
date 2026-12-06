@@ -1,3 +1,4 @@
+import { sequenceMatchesWithin } from '@genoffice/docx-engine/sequence-matches'
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import {
@@ -275,32 +276,15 @@ function matchNodes(oldKeys: string[], newKeys: string[]): Int32Array {
   }
   const rows = n - prefix - suffix
   const cols = m - prefix - suffix
-  if (rows === 0 || cols === 0 || rows * cols > MAX_LCS_CELLS) return match
-  // classic DP over the middle; the table is small after trimming
-  const width = cols + 1
-  const table = new Int32Array((rows + 1) * width)
-  for (let i = rows - 1; i >= 0; i--) {
-    const oldKey = oldKeys[prefix + i]
-    for (let j = cols - 1; j >= 0; j--) {
-      table[i * width + j] =
-        oldKey === newKeys[prefix + j]
-          ? table[(i + 1) * width + j + 1]! + 1
-          : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
-    }
-  }
-  let i = 0
-  let j = 0
-  while (i < rows && j < cols) {
-    if (oldKeys[prefix + i] === newKeys[prefix + j]) {
-      match[prefix + i] = prefix + j
-      i++
-      j++
-    } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
-      i++
-    } else {
-      j++
-    }
-  }
+  if (rows === 0 || cols === 0) return match
+  // Keep exact ties on the previously supported middle. For larger edits, recover
+  // unchanged source only when an exact alignment fits a bounded search.
+  const pairs = sequenceMatchesWithin(
+    oldKeys.slice(prefix, n - suffix),
+    newKeys.slice(prefix, m - suffix),
+    rows * cols <= MAX_LCS_CELLS ? Infinity : 250_000,
+  )
+  if (pairs) for (const [i, j] of pairs) match[prefix + i] = prefix + j
   return match
 }
 

@@ -106,6 +106,20 @@ const SAMPLE = [
 ].join('\n')
 
 describe('source splice', () => {
+  it('preserves the source between distant edits in a long note', () => {
+    const editor = createEditor()
+    const middle = [
+      'The source spells A as &#x41;.',
+      ...Array.from({ length: 2000 }, (_, i) => 'Row ' + i),
+    ]
+    const source = ['Start', ...middle, 'End'].join('\n\n') + '\n'
+    const map = load(editor, source)!
+    editor.commands.insertContentAt(endOfBlock(editor, editor.state.doc.childCount - 1), '!')
+    editor.commands.insertContentAt(endOfBlock(editor, 0), '!')
+    const saved = spliceMarkdown(editor, editor.state.doc, map)
+    expect(saved).toBe(source.replace('Start', 'Start!').replace('End\n', 'End!\n'))
+  })
+
   it('saves an unedited document byte for byte', () => {
     const editor = createEditor()
     expect(save(editor, SAMPLE)).toBe(SAMPLE)
