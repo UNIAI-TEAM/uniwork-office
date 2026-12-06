@@ -66,9 +66,14 @@ export function discussionPostCount(
   c: Pick<CollabController, 'state' | 'threads' | 'resolved'>,
 ): number {
   if (c.state !== 'ready') return -1
-  return [...c.threads, ...c.resolved]
-    .flatMap((t) => [t.root, ...t.replies])
-    .filter((post) => !post.deleted_at).length
+  let count = 0
+  for (const threads of [c.threads, c.resolved]) {
+    for (const { root, replies } of threads) {
+      if (!root.deleted_at) count++
+      for (const reply of replies) if (!reply.deleted_at) count++
+    }
+  }
+  return count
 }
 
 export function FrameDiscussion(p: FrameDiscussionProps) {

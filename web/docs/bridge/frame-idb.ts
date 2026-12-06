@@ -63,11 +63,20 @@ export async function withStore<T>(
     const done = new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve()
       tx.onabort = () => reject(tx.error ?? new Error('frame database transaction aborted'))
-      tx.onerror = () => reject(tx.error)
     })
-    const result = await run(tx.objectStore(storeName))
-    await done
-    return result
+    try {
+      // A request can fail before the transaction reports its abort. Observe both outcomes.
+      const [result] = await Promise.all([run(tx.objectStore(storeName)), done])
+      return result
+    } catch (error) {
+      try {
+        tx.abort()
+      } catch {
+        // The transaction may already have finished.
+      }
+      await done.catch(() => {})
+      throw error
+    }
   } finally {
     db.close()
   }

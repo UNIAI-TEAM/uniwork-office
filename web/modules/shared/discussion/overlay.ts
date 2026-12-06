@@ -19,11 +19,12 @@ export function createEditorShield(doc: Document, rootSelector = '#root'): Edito
   const media = doc.defaultView?.matchMedia?.(NARROW_QUERY)
   let open = false
   let shielded: HTMLElement | null = null
+  let hadInert = false
   let hadAriaHidden: string | null = null
 
   const release = () => {
     if (!shielded) return
-    shielded.removeAttribute('inert')
+    if (!hadInert) shielded.removeAttribute('inert')
     if (hadAriaHidden === null) shielded.removeAttribute('aria-hidden')
     else shielded.setAttribute('aria-hidden', hadAriaHidden)
     shielded = null
@@ -34,7 +35,8 @@ export function createEditorShield(doc: Document, rootSelector = '#root'): Edito
     if (!root || root === shielded) return
     release()
     hadAriaHidden = root.getAttribute('aria-hidden')
-    root.setAttribute('inert', '')
+    hadInert = root.hasAttribute('inert')
+    if (!hadInert) root.setAttribute('inert', '')
     root.setAttribute('aria-hidden', 'true')
     shielded = root
   }

@@ -121,10 +121,11 @@ function DiscussionRoot({ port, session, revealMissing, doc }: RootProps) {
     const offChanged = port.onCommentsChanged?.(() => void handle.current?.controller().reload())
     const onFocus = () => void handle.current?.controller().reload()
     doc.defaultView?.addEventListener('focus', onFocus)
-    const offReveal = frameRevealRouter(port).setDiscussion(async (commentId, { last }) => {
+    const offReveal = frameRevealRouter(port).setDiscussion(async (commentId, { last, signal }) => {
       const h = handle.current
       if (!h) return false
       const result = await h.controller().reveal(commentId)
+      if (signal?.aborted || handle.current !== h) return false
       if (result.revealed || (last && revealMissing === 'notice')) h.open()
       else h.controller().dismissNotice()
       return result.revealed

@@ -51,5 +51,6 @@ export function frameOpenVersionId(
   version: FrameDocVersion,
   session: Pick<PortSession, 'open'>,
 ): string | undefined {
-  return version.current().versionId ?? session.open?.file.versionId ?? undefined
+  const current = version.current()
+  return current.path === null ? session.open?.file.versionId : (current.versionId ?? undefined)
 }
