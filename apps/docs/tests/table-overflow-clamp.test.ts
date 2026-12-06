@@ -435,6 +435,30 @@ describe('display clamp wiring', () => {
     '<w:tr><w:tc><w:tcPr><w:tcW w:type="dxa" w:w="6236"/></w:tcPr><w:p><w:r><w:t>h1</w:t></w:r></w:p></w:tc>' +
     '<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="130620472"/></w:tcPr><w:p><w:r><w:t>h2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
 
+  it('keeps the first containing section on overlap and the last section in a gap, even after a rewind', async () => {
+    const parsed = await parseDocx(await buildDocx({ bodyXml: GARBAGE_TABLE }))
+    const original = readSections(parsed)[0]
+    const sections = [
+      [5, 8, 9000],
+      [1, 6, 12000],
+      [10, 12, 15000],
+    ].map(([firstBlockIndex, lastBlockIndex, pageWidth]) => ({
+      ...original,
+      firstBlockIndex,
+      lastBlockIndex,
+      settings: { ...original.settings, pageWidth },
+    }))
+    const ids = [2, 5, 9, 11, 6, 4]
+    const blocks = ids.map((docxIndex) => ({ ...parsed.blocks[0], docxIndex }))
+    const nodes = blocksToPmDoc(blocks, sections).content!
+    // The authored grid is much wider than all three papers; the cap is the
+    // containing paper's width (15 twips/px), subject to column rounding.
+    const paperWidthsPx = [800, 600, 1000, 1000, 600, 800]
+    nodes.forEach((n, i) => {
+      expect(Math.abs(Number(n.attrs!.widthPx) - paperWidthsPx[i])).toBeLessThanOrEqual(3)
+    })
+  })
+
   it('blocksToPmDoc clamps table attrs with section geometry, raw without', async () => {
     const parsed = await parseDocx(await buildDocx({ bodyXml: GARBAGE_TABLE }))
     const sections = readSections(parsed)

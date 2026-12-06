@@ -87,10 +87,10 @@ import {
   DEFAULT_CELL_MAR,
   gridFromEditorColumns,
   budgetAvail,
-  sectionWidthBudget,
+  tableLayoutAt,
   type RunDefaults,
 } from '../table-layout'
-import type { TableWidthBudget } from '../table-layout'
+import type { SectionTableLayout, TableWidthBudget } from '../table-layout'
 
 // column-width algorithm: apps/docs/src/renderer/table-layout/ (tests import the old names from here)
 export {
@@ -219,17 +219,11 @@ export function blocksToPmDoc(
   options: PmDocOptions = {},
 ): PmNode {
   const content: PmNode[] = []
+  const layoutAt = tableLayoutAt(sections)
   for (const [i, block] of blocks.entries()) {
     if (block.hidden) continue
-    content.push(
-      blockToPmNode(
-        block,
-        sectionRowCapTwips(sections, block.docxIndex),
-        sectionWidthBudget(sections, block.docxIndex),
-        options,
-        block.type === 'table' ? blocks.slice(i + 1) : [],
-      ),
-    )
+    const layout = block.type === 'table' || block.table ? layoutAt(block.docxIndex) : null
+    content.push(blockToPmNode(block, layout, options, blocks, i + 1))
   }
   // the trailing sectPr has no node of its own: its tracked change rides on the last
   // paragraph that carries no section record itself (none → the record stays pending)
@@ -339,24 +333,6 @@ function formatAttrs(format: ParaFormat | undefined, runs?: Run[]): Record<strin
   }
 }
 
-/** Effective row-height ceiling: one page of section content (Word truncates taller rows within the page) */
-function sectionRowCapTwips(
-  sections: SectionInfo[] | undefined,
-  docxIndex: number | null,
-): number | null {
-  if (!sections?.length || docxIndex == null) return null
-  const sec =
-    sections.find((s) => docxIndex >= s.firstBlockIndex && docxIndex <= s.lastBlockIndex) ??
-    sections[sections.length - 1]
-  const cap = sec.settings.pageHeight - sec.settings.marginTop - sec.settings.marginBottom
-  return cap > 0 ? cap : null
-}
-
-/** table width budget: Word fixed layout lets over-wide tables overflow the
- * text column — left-aligned ones spill right up to the paper edge (avail =
- * left page margin to the paper's right edge), centered ones spill both
- * margins symmetrically (paper = full page width, the hard compression cap);
- * fit = text column width, the target autofit growth is reclaimed back to */
 /** Cap declared row heights (incl. nested tables); returns the input model when nothing exceeds the cap */
 export function capTableRowHeights(model: TableModel, capTwips: number): TableModel {
   let changed = false
@@ -447,83 +423,48 @@ function displayTable(
 
 function blockToPmNode(
   block: Block,
-  rowCapTwips: number | null = null,
-  budget: TableWidthBudget | null = null,
-  options: PmDocOptions = {},
-  followers: Block[] = [],
+  layout: SectionTableLayout | null,
+  options: PmDocOptions,
+  blocks: Block[],
+  next: number,
 ): PmNode {
+  const rowCapTwips = layout?.rowCapTwips ?? null
+  const budget = layout?.budget ?? null
   if (block.altChunk && options.legacyTableIndent)
     options = { ...options, legacyTableIndent: false }
   switch (block.type) {
     case 'heading':
-      return {
-        type: 'docHeading',
-        attrs: {
-          docxIndex: block.docxIndex,
-          styleId: block.styleId ?? null,
-          aiChanged: false,
-          level: block.level ?? 1,
-          outlineOnly: block.outlineOnly ?? null,
-          bookmarks: block.bookmarks ?? null,
-          hiddenBookmarks: block.hiddenBookmarks ?? null,
-          permEditable: block.permEditable ?? false,
-          commentStarts: block.commentStarts ?? null,
-          commentEnds: block.commentEnds ?? null,
-          pPrChange: block.pPrChangeInfo ? JSON.stringify(block.pPrChangeInfo) : null,
-          paraMarkDel: block.paraMarkDel ? JSON.stringify(block.paraMarkDel) : null,
-          paraMarkIns: block.paraMarkIns ? JSON.stringify(block.paraMarkIns) : null,
-          paraMarkRPrChange: block.paraMarkRPrChange
-            ? JSON.stringify(block.paraMarkRPrChange)
-            : null,
-          numberingChange: block.numberingChange ? JSON.stringify(block.numberingChange) : null,
-          sectPrChange: block.sectPrChange ? JSON.stringify(block.sectPrChange) : null,
-          blockRevision: block.blockRevision ?? null,
-          ...formatAttrs(block.format, block.runs),
-        },
-        content: runsToInline(block.runs ?? []),
-      }
     case 'listItem':
-      return {
-        type: 'docListItem',
-        attrs: {
-          docxIndex: block.docxIndex,
-          styleId: block.styleId ?? null,
-          aiChanged: false,
-          kind: block.list?.kind ?? 'bullet',
-          numId: block.list?.numId ?? null,
-          ilvl: block.list?.ilvl ?? 0,
-          bookmarks: block.bookmarks ?? null,
-          hiddenBookmarks: block.hiddenBookmarks ?? null,
-          permEditable: block.permEditable ?? false,
-          commentStarts: block.commentStarts ?? null,
-          commentEnds: block.commentEnds ?? null,
-          pPrChange: block.pPrChangeInfo ? JSON.stringify(block.pPrChangeInfo) : null,
-          paraMarkDel: block.paraMarkDel ? JSON.stringify(block.paraMarkDel) : null,
-          paraMarkIns: block.paraMarkIns ? JSON.stringify(block.paraMarkIns) : null,
-          paraMarkRPrChange: block.paraMarkRPrChange
-            ? JSON.stringify(block.paraMarkRPrChange)
-            : null,
-          numberingChange: block.numberingChange ? JSON.stringify(block.numberingChange) : null,
-          sectPrChange: block.sectPrChange ? JSON.stringify(block.sectPrChange) : null,
-          blockRevision: block.blockRevision ?? null,
-          ...formatAttrs(block.format, block.runs),
-        },
-        content: runsToInline(block.runs ?? []),
-      }
     case 'paragraph':
       return {
-        type: 'docParagraph',
+        type:
+          block.type === 'heading'
+            ? 'docHeading'
+            : block.type === 'listItem'
+              ? 'docListItem'
+              : 'docParagraph',
         attrs: {
           docxIndex: block.docxIndex,
           styleId: block.styleId ?? null,
           aiChanged: false,
+          ...(block.type === 'heading' && {
+            level: block.level ?? 1,
+            outlineOnly: block.outlineOnly ?? null,
+          }),
+          ...(block.type === 'listItem' && {
+            kind: block.list?.kind ?? 'bullet',
+            numId: block.list?.numId ?? null,
+            ilvl: block.list?.ilvl ?? 0,
+          }),
           bookmarks: block.bookmarks ?? null,
           hiddenBookmarks: block.hiddenBookmarks ?? null,
           permEditable: block.permEditable ?? false,
           commentStarts: block.commentStarts ?? null,
           commentEnds: block.commentEnds ?? null,
-          sdtShell: block.sdtShell ? JSON.stringify(block.sdtShell) : null,
-          moveRevision: block.moveRevision ?? null,
+          ...(block.type === 'paragraph' && {
+            sdtShell: block.sdtShell ? JSON.stringify(block.sdtShell) : null,
+            moveRevision: block.moveRevision ?? null,
+          }),
           pPrChange: block.pPrChangeInfo ? JSON.stringify(block.pPrChangeInfo) : null,
           paraMarkDel: block.paraMarkDel ? JSON.stringify(block.paraMarkDel) : null,
           paraMarkIns: block.paraMarkIns ? JSON.stringify(block.paraMarkIns) : null,
@@ -533,7 +474,7 @@ function blockToPmNode(
           numberingChange: block.numberingChange ? JSON.stringify(block.numberingChange) : null,
           sectPrChange: block.sectPrChange ? JSON.stringify(block.sectPrChange) : null,
           blockRevision: block.blockRevision ?? null,
-          ruleOverlays: block.ruleOverlays ?? null,
+          ...(block.type === 'paragraph' && { ruleOverlays: block.ruleOverlays ?? null }),
           ...formatAttrs(block.format, block.runs),
         },
         content: runsToInline(block.runs ?? []),
@@ -550,7 +491,8 @@ function blockToPmNode(
         budget?.paper ?? null,
         options.legacyTableIndent ?? false,
         options.defaultRun,
-        followers,
+        blocks,
+        next,
       )
       // content-control member tables need the shell for chrome hit-testing
       if (block.sdtShell) node.attrs = { ...node.attrs, sdtShell: JSON.stringify(block.sdtShell) }
@@ -709,10 +651,11 @@ const FLOAT_SIDE_MIN_TWIPS = 1440
  *  keeps wrapping them; the 1in minimum only approximates the word test.
  *  Blank lines alone do not qualify: nothing visible sits beside the float and
  *  the inline flow places the next table where Word does (corpus gate) */
-function floatSideWordless(followers: Block[], roomTwips: number): boolean {
+function floatSideWordless(blocks: Block[], start: number, roomTwips: number): boolean {
   const fits = (widthPx: number | undefined) => (widthPx ?? Infinity) * 15 <= roomTwips
   let picture = false
-  for (const b of followers) {
+  for (let i = start; i < blocks.length; i++) {
+    const b = blocks[i]
     if (b.hidden) continue
     if (b.type === 'table') {
       // a floating table is no flow stop: the paragraphs after it still wrap
@@ -747,6 +690,7 @@ export function tableModelToPmNode(
   legacyIndent = false,
   defaults?: RunDefaults,
   followers: Block[] = [],
+  firstFollower = 0,
 ): PmNode {
   if (rowCapTwips != null) model = capTableRowHeights(model, rowCapTwips)
   const resolved = resolveTableWidth(
@@ -830,12 +774,13 @@ export function tableModelToPmNode(
   // (shape-outside inset) reproduces
   const bandFloat = (model.floatPos?.yTwips ?? 0) > 0 && minHeightTwips <= 6480
   const floatNoSideRoom =
+    tblFloatSource !== null &&
     (model.floatPos?.vertAnchor ?? 'text') === 'text' &&
     sideRoom != null &&
     sideRoom.leftEdge &&
     sideRoom.roomTwips < FLOAT_SIDE_MIN_TWIPS &&
     !bandFloat &&
-    !floatSideWordless(followers, sideRoom.roomTwips)
+    !floatSideWordless(followers, firstFollower, sideRoom.roomTwips)
   const tblFloatSuppressed = tblFloatSource !== null && (minHeightTwips > 12960 || floatNoSideRoom)
   const tblFloat = tblFloatSuppressed ? null : tblFloatSource
   const table: PmNode = {

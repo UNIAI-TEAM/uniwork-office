@@ -11,10 +11,34 @@ export function sectionWidthBudget(
   sections: SectionInfo[] | undefined,
   docxIndex: number | null,
 ): TableWidthBudget | null {
-  if (!sections?.length || docxIndex == null) return null
-  const sec =
-    sections.find((s) => docxIndex >= s.firstBlockIndex && docxIndex <= s.lastBlockIndex) ??
-    sections[sections.length - 1]
+  return tableLayoutAt(sections)(docxIndex)?.budget ?? null
+}
+
+export interface SectionTableLayout {
+  rowCapTwips: number | null
+  budget: TableWidthBudget | null
+}
+
+/** Blocks normally arrive in section order. A rewind starts a new search; on gaps
+ * or unusual section ordering keep the first-containing, final-section fallback. */
+export function tableLayoutAt(sections: SectionInfo[] | undefined) {
+  let first = 0
+  let previous = -Infinity
+  return (index: number | null): SectionTableLayout | null => {
+    if (!sections?.length || index == null) return null
+    if (!(previous <= index)) first = 0
+    previous = index
+    while (first < sections.length && sections[first].lastBlockIndex < index) first++
+    let sec: SectionInfo | undefined = sections[first]
+    if (sec && !(sec.firstBlockIndex <= index && index <= sec.lastBlockIndex))
+      sec = sections.find((s) => s.firstBlockIndex <= index && index <= s.lastBlockIndex)
+    sec ??= sections[sections.length - 1]
+    const cap = sec.settings.pageHeight - sec.settings.marginTop - sec.settings.marginBottom
+    return { rowCapTwips: cap > 0 ? cap : null, budget: widthBudget(sec) }
+  }
+}
+
+function widthBudget(sec: SectionInfo): TableWidthBudget | null {
   const paper = sec.settings.pageWidth
   const avail = paper - sec.settings.marginLeft
   if (avail <= 0) return null

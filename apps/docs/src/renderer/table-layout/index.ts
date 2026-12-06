@@ -43,4 +43,10 @@ export {
   type TextMeasure,
 } from './measure'
 export { maxLineWidthPx, maxWordWidthPx, middleDotGlue, type MiddleDotGlue } from './tokenize'
-export { budgetAvail, sectionWidthBudget, type TableWidthBudget } from './section-budget'
+export {
+  budgetAvail,
+  sectionWidthBudget,
+  tableLayoutAt,
+  type SectionTableLayout,
+  type TableWidthBudget,
+} from './section-budget'
