@@ -213,6 +213,31 @@ describe('markdown App disk-watch behavior', () => {
     expect(h.api.ackFileChangedOnDisk).toHaveBeenCalledTimes(2)
   })
 
+  it('does not discard edits made while an explicit reload is reading', async () => {
+    const h = await mount()
+    open.push(h)
+    const fm = h.container.querySelector<HTMLTextAreaElement>('.fm-textarea')!
+    await typeInto(fm, 'title: Earlier local edit')
+    h.setDiskFile('---\ntitle: Outside\n---\n\nOutside body\n')
+    await h.emitDiskChanged()
+    let finish!: (text: string) => void
+    h.api.readFile.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve
+        }),
+    )
+    await act(async () =>
+      h.container.querySelector<HTMLButtonElement>('.disk-notice button')!.click(),
+    )
+    await typeInto(fm, 'title: Typed after clicking Reload')
+    await act(async () => finish('---\ntitle: Outside\n---\n\nOutside body\n'))
+    expect(fm.value).toBe('title: Typed after clicking Reload')
+    expect(h.container.querySelector('.disk-notice')).not.toBeNull()
+    expect(h.api.setDirty).toHaveBeenLastCalledWith(true)
+    expect(h.api.ackFileChangedOnDisk).not.toHaveBeenCalled()
+  })
+
   it('dirty document + external change: shows changed notice bar, does not reload, blocks save/autosave with conflict, and resolves on Keep mine or Reload', async () => {
     const h = await mount()
     open.push(h)

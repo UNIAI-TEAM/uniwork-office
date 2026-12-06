@@ -11,7 +11,7 @@ import type { ParseMap } from '../document/parse-map'
 import {
   EDIT_INSTRUCTION_MAX,
   EDIT_QUEUE_MAX,
-  resolveQueueItem,
+  resolveQueue,
   truncate,
   type EditQueueItem,
 } from './edit-queue'
@@ -54,7 +54,7 @@ export function EditQueueCard({
 
   if (items.length === 0) return null
   const folded = manualFold ?? items.length >= AUTO_COLLAPSE_FROM
-  const resolved = items.map((item) => resolveQueueItem(buildProjection(text, map), map, item))
+  const resolved = resolveQueue(buildProjection(text, map), map, items)
   const liveCount = resolved.filter((r) => r.target !== null).length
 
   return (

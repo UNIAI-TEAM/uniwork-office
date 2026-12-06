@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Compartment, EditorState, type Extension } from '@codemirror/state'
+import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import type { RunHistoryGroup } from '@genoffice/agent-core'
@@ -208,7 +208,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(function Sourc
       if (!view || view.state.doc.toString() === text) return
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: text },
-        annotations: [External.of(true)],
+        annotations: [External.of(true), Transaction.addToHistory.of(false)],
       })
     },
     replaceDoc(text, highlight) {

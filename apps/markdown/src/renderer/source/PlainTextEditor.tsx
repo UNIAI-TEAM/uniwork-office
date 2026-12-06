@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, Prec, Transaction } from '@codemirror/state'
 import {
   EditorView,
   keymap,
@@ -173,10 +173,11 @@ export const PlainTextEditor = forwardRef<PlainTextEditorHandle, Props>(function
           spellCompartment.of(EditorView.contentAttributes.of({ spellcheck: String(spellcheck) })),
           readOnlyCompartment.of(readOnlyExtensions(readOnlyNow.current)),
           EditorView.updateListener.of((update) => {
-            // the load dispatch must not read back as a user edit
-            if (update.transactions.some((tr) => tr.annotation(Loaded))) return
             if (!update.docChanged) return
-            onChangeRef.current(view.state.doc.toString())
+            // Find follows every document change, including a clean disk reload.
+            if (update.transactions.some((tr) => tr.docChanged && !tr.annotation(Loaded))) {
+              onChangeRef.current(view.state.doc.toString())
+            }
             for (const listener of listeners) listener()
           }),
         ],
@@ -224,7 +225,7 @@ export const PlainTextEditor = forwardRef<PlainTextEditorHandle, Props>(function
       if (!view || view.state.doc.toString() === text) return
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: text },
-        annotations: Loaded.of(true),
+        annotations: [Loaded.of(true), Transaction.addToHistory.of(false)],
       })
     },
     focus: () => viewRef.current?.focus(),

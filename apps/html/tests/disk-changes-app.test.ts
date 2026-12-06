@@ -1,5 +1,6 @@
 /** English functional checks against the real HTML App and CodeMirror editor. */
 import { EditorView } from '@codemirror/view'
+import { undo, undoDepth } from '@codemirror/commands'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -182,6 +183,8 @@ describe('HTML local-file conflict choices in the rendered App', () => {
     expect(h.api.updatePreview.mock.lastCall?.[0]).toContain('Edited outside')
     expect(h.container.querySelector('.disk-notice')).toBeNull()
     expect(h.api.ackFileChangedOnDisk).toHaveBeenCalledOnce()
+    expect(undoDepth(editor(h).state)).toBe(0)
+    expect(undo(editor(h))).toBe(false)
     expect(h.api.save).not.toHaveBeenCalled()
   })
   it('keeps dirty text, refuses Save promptly, and explicitly reloads on request', async () => {

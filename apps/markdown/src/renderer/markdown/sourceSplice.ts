@@ -333,15 +333,16 @@ function serializeRun(
       manager.serialize({ type: 'doc', content: group.map((n) => n.toJSON()) }),
     )
   const replacedCount = replaced.reduce((sum, unit) => sum + unit.count, 0)
+  let firstNode = 0
   const aligned =
     replaced.length >= 2 &&
     replacedCount === nodes.length &&
-    replaced.every((unit, u) => {
-      const before = replaced.slice(0, u).reduce((sum, r) => sum + r.count, 0)
+    replaced.every((unit) => {
       for (let k = 0; k < unit.count; k++) {
         const oldType = (JSON.parse(oldKeys[unit.first + k]!) as { type: string }).type
-        if (nodes[before + k]!.type.name !== oldType) return false
+        if (nodes[firstNode + k]!.type.name !== oldType) return false
       }
+      firstNode += unit.count
       return true
     })
   if (!aligned) {
