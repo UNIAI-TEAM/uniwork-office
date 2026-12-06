@@ -232,15 +232,14 @@ describe('importSkillDir', () => {
   })
 
   it('refuses a folder whose name cannot be used as a skill name', () => {
-    const { save, src, cleanup } = scaffold(
-      {},
-      { '.hidden-skill': SKILL('hidden', 'A docx thing'), 'draft:v2': SKILL('draft', 'docx') },
-    )
+    const { save, src, cleanup } = scaffold({}, { '.hidden-skill': SKILL('hidden', 'A docx thing') })
     expect(() => importSkillDir(join(src, '.hidden-skill'), save)).toThrow(
       'skill-import:invalid-folder-name',
     )
     expect(existsSync(join(save, 'skills', '.hidden-skill'))).toBe(false)
     if (process.platform !== 'win32') {
+      mkdirSync(join(src, 'draft:v2'))
+      writeFileSync(join(src, 'draft:v2', 'SKILL.md'), SKILL('draft', 'docx'))
       expect(() => importSkillDir(join(src, 'draft:v2'), save)).toThrow(
         'skill-import:invalid-folder-name',
       )
