@@ -4,6 +4,8 @@ import type { Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import type { MarkdownManager } from '@tiptap/markdown'
 import { t } from '../i18n/locale'
+import { decodeEntities } from './inlineTokens'
+import { REDACT_MARK } from './redact'
 
 /**
  * Byte-faithful raw HTML in the markdown body (comments, <div> wrappers,
@@ -212,11 +214,28 @@ export const RawHtmlInline = Mark.create({
     name: RAW_HTML_INLINE,
     level: 'inline',
     start: (src: string) => src.indexOf('<'),
-    tokenize: (src: string) => {
+    tokenize: (src, _tokens, lexer) => {
       const length = matchInlineHtml(src)
       if (!length) return undefined
       const raw = src.slice(0, length)
       if (mapsToSchema(raw)) return undefined
+      // Our own saved span represents an editor mark. Opaque HTML would keep
+      // its bytes but turn the marked words into ordinary text on reopen.
+      if (/^<span\s/i.test(raw) && /<\/span\s*>$/i.test(raw)) {
+        const open = OPEN_TAG_RE.exec(raw)![0]
+        const attrs = open.slice(5).match(ATTR_NAME_RE) ?? []
+        if (attrs.some((a) => /^\s*data-redaction(?:\s*=|$)/i.test(a))) {
+          const value = attrs.find((a) => /^\s*data-label\s*=/i.test(a))?.replace(/^[^=]*=\s*/, '')
+          const label = value?.replace(/^(['"])([\s\S]*)\1$/, '$2') ?? ''
+          const inner = raw.slice(open.length, raw.lastIndexOf('</'))
+          return {
+            type: REDACT_MARK,
+            raw,
+            attrs: { label: decodeEntities(label) || 'private' },
+            tokens: lexer.inlineTokens(inner),
+          }
+        }
+      }
       return { type: RAW_HTML_INLINE, raw }
     },
   },

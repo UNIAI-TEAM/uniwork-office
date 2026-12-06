@@ -119,7 +119,12 @@ export const Redaction = Mark.create({
     const label = String(node.attrs?.label ?? 'private')
     // a literal "</span>" inside the hidden words must not close the marker early
     const text = helpers.renderChildren(node).replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    return `<span class="redact-span" data-redaction="" data-label="${label.replace(/"/g, '&quot;')}">${text}</span>`
+    const attr = label
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+    return `<span class="redact-span" data-redaction="" data-label="${attr}">${text}</span>`
   },
 })
 
