@@ -1,3 +1,4 @@
+import { clarifyAr } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const ar = {
@@ -79,15 +80,8 @@ export const ar = {
   aiToolPropose: 'إنشاء معاينة التغييرات',
   aiToolCreateDocument: 'إنشاء ملف جديد',
   // ask_clarification card (C-ASK)
+  ...clarifyAr,
   aiClarifyTitle: 'تحقّق سريع قبل المتابعة',
-  aiClarifyDecide: 'قرِّر بالنيابة عني',
-  aiClarifyDecideAnswer: '(قرِّر بالنيابة عني)',
-  aiClarifyMulti: 'اختيار متعدد',
-  aiClarifyNext: 'التالي',
-  aiClarifyPrev: 'السابق',
-  aiClarifyOther: 'أخرى (يمكن الكتابة)',
-  aiClarifySelected: 'تم تحديد {n}',
-  aiClarifySkip: 'تخطٍّ',
   aiClarifySubmit: 'تأكيد',
   aiToolClarify: 'تمت الإجابة عن الاستيضاح',
   aiToolClarifySkipped: 'تم تخطي الاستيضاح',

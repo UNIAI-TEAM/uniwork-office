@@ -1,3 +1,5 @@
+import { clarifyKo } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const ko = {
@@ -128,15 +130,9 @@ export const ko = {
   aiProgressFailed: '생성 실패',
   aiPagesSuffix: '({n}페이지)',
   aiPageN: '{n}페이지',
+  ...clarifyInCatalogOrder(clarifyKo),
   aiClarifyTitle: '몇 가지 질문에 답하면 요구에 더 맞는 PPT를 만들 수 있습니다',
-  aiClarifyMulti: '복수 선택',
-  aiClarifySelected: '{n}개 선택',
-  aiClarifyDecide: '알아서 결정',
-  aiClarifyDecideAnswer: '(알아서 결정)',
-  aiClarifyOther: '기타(직접 입력)',
   aiClarifySkip: '설문 건너뛰기',
-  aiClarifyNext: '다음',
-  aiClarifyPrev: '이전',
   aiClarifySubmit: '생성하기',
   aiSumReadAttachment: '첨부 파일 읽기',
   aiSumReadAttachmentName: '첨부 파일 {name} 읽기',

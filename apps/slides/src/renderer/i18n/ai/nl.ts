@@ -1,3 +1,5 @@
+import { clarifyNl } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const nl = {
@@ -130,15 +132,9 @@ export const nl = {
   aiProgressFailed: 'Genereren mislukt',
   aiPagesSuffix: " ({n} pagina's)",
   aiPageN: 'Pagina {n}',
+  ...clarifyInCatalogOrder(clarifyNl),
   aiClarifyTitle: 'Een paar korte vragen om de presentatie op u af te stemmen',
-  aiClarifyMulti: 'Meerdere keuzes',
-  aiClarifySelected: '{n} geselecteerd',
-  aiClarifyDecide: 'Beslis voor mij',
-  aiClarifyDecideAnswer: '(beslis voor mij)',
-  aiClarifyOther: 'Anders (typ zelf)',
   aiClarifySkip: 'Enquête overslaan',
-  aiClarifyNext: 'Volgende',
-  aiClarifyPrev: 'Vorige',
   aiClarifySubmit: 'Genereren',
   aiSumReadAttachment: 'Bijlage gelezen',
   aiSumReadAttachmentName: 'Bijlage {name} gelezen',

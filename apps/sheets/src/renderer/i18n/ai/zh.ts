@@ -1,3 +1,4 @@
+import { clarifyZh } from '@genoffice/i18n'
 /** ai strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
   aiComposerPlaceholderBuild: '描述要生成的表格、数据或图表…',
@@ -75,15 +76,7 @@ export const zh = {
   aiToolPropose: '生成变更预览',
   aiToolCreateDocument: '新建文件',
   // ask_clarification card (C-ASK)
-  aiClarifyTitle: '继续之前先确认几个问题',
-  aiClarifyDecide: '帮我决定',
-  aiClarifyDecideAnswer: '（帮我决定）',
-  aiClarifyMulti: '可多选',
-  aiClarifyNext: '下一题',
-  aiClarifyPrev: '上一题',
-  aiClarifyOther: '其他(可填写)',
-  aiClarifySelected: '已选 {n} 项',
-  aiClarifySkip: '跳过',
+  ...clarifyZh,
   aiClarifySubmit: '确认',
   aiToolClarify: '已回答确认问题',
   aiToolClarifySkipped: '已跳过确认问题',

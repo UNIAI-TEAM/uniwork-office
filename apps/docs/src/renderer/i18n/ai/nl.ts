@@ -1,3 +1,4 @@
+import { clarifyNl } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const nl = {
@@ -201,16 +202,7 @@ export const nl = {
   aiCmdSkipped: ' ({count} beveiligde blok(ken) overgeslagen)',
   aiViewOnlyNotice:
     'Alleen-lezen document: AI kan het lezen en vragen beantwoorden, maar niet bewerken.',
-  aiClarifyTitle: 'Een paar vragen voordat ik verder ga',
-  aiClarifyDecide: 'Beslis voor mij',
-  aiClarifyDecideAnswer: '(beslis voor mij)',
-  aiClarifyMulti: 'Meerdere keuzes',
-  aiClarifyNext: 'Volgende',
-  aiClarifyPrev: 'Vorige',
-  aiClarifyOther: 'Anders (typ zelf)',
-  aiClarifySelected: '{n} geselecteerd',
-  aiClarifySkip: 'Overslaan',
-  aiClarifySubmit: 'Doorgaan',
+  ...clarifyNl,
   aiSumClarify: 'Verduidelijking beantwoord',
   aiSumClarifySkipped: 'Verduidelijking overgeslagen',
   aiStarterMindMap: 'Maak een mindmap van dit document',

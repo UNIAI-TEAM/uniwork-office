@@ -1,3 +1,5 @@
+import { clarifyFr } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const fr = {
@@ -130,15 +132,8 @@ export const fr = {
   aiProgressFailed: 'Échec de la génération',
   aiPagesSuffix: ' ({n} pages)',
   aiPageN: 'Page {n}',
+  ...clarifyInCatalogOrder(clarifyFr),
   aiClarifyTitle: 'Quelques questions rapides pour adapter la présentation à vos besoins',
-  aiClarifyMulti: 'Choix multiple',
-  aiClarifySelected: '{n} sélectionnés',
-  aiClarifyDecide: 'Décidez pour moi',
-  aiClarifyDecideAnswer: '(décidez pour moi)',
-  aiClarifyOther: 'Autre (à saisir)',
-  aiClarifySkip: 'Ignorer le questionnaire',
-  aiClarifyNext: 'Suivant',
-  aiClarifyPrev: 'Précédent',
   aiClarifySubmit: 'Générer',
   aiSumReadAttachment: 'Lecture de la pièce jointe',
   aiSumReadAttachmentName: 'Lecture de la pièce jointe {name}',

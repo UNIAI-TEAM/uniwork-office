@@ -1,3 +1,5 @@
+import { clarifyAr } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const ar = {
@@ -126,15 +128,9 @@ export const ar = {
   aiProgressFailed: 'فشل الإنشاء',
   aiPagesSuffix: ' ({n} صفحات)',
   aiPageN: 'الصفحة {n}',
+  ...clarifyInCatalogOrder(clarifyAr),
   aiClarifyTitle: 'بضعة أسئلة سريعة ليكون العرض أنسب لاحتياجاتك',
-  aiClarifyMulti: 'اختيار متعدد',
-  aiClarifySelected: 'تم تحديد {n}',
-  aiClarifyDecide: 'قرِّر بالنيابة عني',
-  aiClarifyDecideAnswer: '(قرِّر بالنيابة عني)',
-  aiClarifyOther: 'أخرى (يمكن الكتابة)',
   aiClarifySkip: 'تخطي الاستبيان',
-  aiClarifyNext: 'التالي',
-  aiClarifyPrev: 'السابق',
   aiClarifySubmit: 'إنشاء',
   aiSumReadAttachment: 'قراءة المرفق',
   aiSumReadAttachmentName: 'قراءة المرفق {name}',

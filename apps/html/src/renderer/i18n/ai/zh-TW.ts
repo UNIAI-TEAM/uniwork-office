@@ -1,3 +1,5 @@
+import { clarifyZhTW } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const zhTW = {
@@ -59,13 +61,7 @@ export const zhTW = {
   aiToolReadSource: '讀取原始碼',
   aiToolApplyOps: '套用了 {n} 處修改',
   aiToolApplyOpsFailed: '修改未套用',
-  aiClarifyDecide: '幫我決定',
-  aiClarifyDecideAnswer: '（幫我決定）',
-  aiClarifyMulti: '可複選',
-  aiClarifyNext: '下一題',
-  aiClarifyPrev: '上一題',
-  aiClarifyOther: '其他(可填寫)',
-  aiClarifySelected: '已選 {n} 項',
+  ...clarifyInCatalogOrder(clarifyZhTW),
   aiClarifySkip: '略過問卷',
   aiClarifySubmit: '開始產生',
   aiToolClarify: '需求問卷已回答',

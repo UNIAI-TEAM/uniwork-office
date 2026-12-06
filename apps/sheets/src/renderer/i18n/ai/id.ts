@@ -1,3 +1,4 @@
+import { clarifyId } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const id = {
@@ -79,15 +80,8 @@ export const id = {
   aiToolPropose: 'Buat pratinjau perubahan',
   aiToolCreateDocument: 'Buat file baru',
   // ask_clarification card (C-ASK)
+  ...clarifyId,
   aiClarifyTitle: 'Konfirmasi singkat sebelum melanjutkan',
-  aiClarifyDecide: 'Putuskan untuk saya',
-  aiClarifyDecideAnswer: '(putuskan untuk saya)',
-  aiClarifyMulti: 'Pilih beberapa',
-  aiClarifyNext: 'Berikutnya',
-  aiClarifyPrev: 'Sebelumnya',
-  aiClarifyOther: 'Lainnya (isi sendiri)',
-  aiClarifySelected: '{n} dipilih',
-  aiClarifySkip: 'Lewati',
   aiClarifySubmit: 'Konfirmasi',
   aiToolClarify: 'Klarifikasi dijawab',
   aiToolClarifySkipped: 'Klarifikasi dilewati',

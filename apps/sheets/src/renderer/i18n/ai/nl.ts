@@ -1,3 +1,4 @@
+import { clarifyNl } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const nl = {
@@ -81,15 +82,8 @@ export const nl = {
   aiToolPropose: 'Wijzigingsvoorbeeld maken',
   aiToolCreateDocument: 'Nieuw bestand maken',
   // ask_clarification card (C-ASK)
+  ...clarifyNl,
   aiClarifyTitle: 'Even checken voordat ik verder ga',
-  aiClarifyDecide: 'Beslis voor mij',
-  aiClarifyDecideAnswer: '(beslis voor mij)',
-  aiClarifyMulti: 'Meerdere keuzes',
-  aiClarifyNext: 'Volgende',
-  aiClarifyPrev: 'Vorige',
-  aiClarifyOther: 'Anders (typ zelf)',
-  aiClarifySelected: '{n} geselecteerd',
-  aiClarifySkip: 'Overslaan',
   aiClarifySubmit: 'Bevestigen',
   aiToolClarify: 'Vraag beantwoord',
   aiToolClarifySkipped: 'Vraag overgeslagen',

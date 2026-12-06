@@ -1,3 +1,5 @@
+import { clarifyRu } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const ru = {
@@ -65,13 +67,7 @@ export const ru = {
   aiToolReadSource: 'Чтение исходного кода',
   aiToolApplyOps: 'Применено правок: {n}',
   aiToolApplyOpsFailed: 'Правки не применены',
-  aiClarifyDecide: 'Решите за меня',
-  aiClarifyDecideAnswer: '(решите за меня)',
-  aiClarifyMulti: 'Несколько вариантов',
-  aiClarifyNext: 'Далее',
-  aiClarifyPrev: 'Назад',
-  aiClarifyOther: 'Другое (впишите свой вариант)',
-  aiClarifySelected: 'выбрано: {n}',
+  ...clarifyInCatalogOrder(clarifyRu),
   aiClarifySkip: 'Пропустить опрос',
   aiClarifySubmit: 'Сгенерировать',
   aiToolClarify: 'Ответы на вопросы получены',

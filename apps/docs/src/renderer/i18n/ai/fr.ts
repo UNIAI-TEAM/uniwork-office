@@ -1,3 +1,4 @@
+import { clarifyFr } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const fr = {
@@ -202,16 +203,8 @@ export const fr = {
   aiCmdSkipped: ' ({count} bloc(s) protégé(s) ignoré(s))',
   aiViewOnlyNotice:
     'Document en lecture seule : l’IA peut le lire et répondre à des questions, mais ne peut pas le modifier.',
-  aiClarifyTitle: 'Quelques questions avant de continuer',
-  aiClarifyDecide: 'Décidez pour moi',
-  aiClarifyDecideAnswer: '(décidez pour moi)',
-  aiClarifyMulti: 'Choix multiple',
-  aiClarifyNext: 'Suivant',
-  aiClarifyPrev: 'Précédent',
-  aiClarifyOther: 'Autre (à saisir)',
-  aiClarifySelected: '{n} sélectionnés',
+  ...clarifyFr,
   aiClarifySkip: 'Passer',
-  aiClarifySubmit: 'Continuer',
   aiSumClarify: 'Précisions apportées',
   aiSumClarifySkipped: 'Précisions ignorées',
   aiStarterMindMap: 'Générer une carte mentale de ce document',

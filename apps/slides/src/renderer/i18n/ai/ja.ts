@@ -1,3 +1,5 @@
+import { clarifyJa } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const ja = {
@@ -127,15 +129,9 @@ export const ja = {
   aiProgressFailed: '生成に失敗しました',
   aiPagesSuffix: '（{n}ページ）',
   aiPageN: '{n}ページ目',
+  ...clarifyInCatalogOrder(clarifyJa),
   aiClarifyTitle: 'ご要望に合ったスライドにするため、いくつか確認させてください',
-  aiClarifyMulti: '複数選択',
-  aiClarifySelected: '{n} 件選択',
-  aiClarifyDecide: 'おまかせ',
-  aiClarifyDecideAnswer: '（おまかせ）',
-  aiClarifyOther: 'その他（自由記入）',
   aiClarifySkip: 'アンケートをスキップ',
-  aiClarifyNext: '次へ',
-  aiClarifyPrev: '前へ',
   aiClarifySubmit: '生成する',
   aiSumReadAttachment: '添付ファイルを読み取り',
   aiSumReadAttachmentName: '添付ファイル {name} を読み取り',

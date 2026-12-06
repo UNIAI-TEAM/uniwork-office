@@ -1,3 +1,5 @@
+import { clarifyNl } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const nl = {
@@ -65,13 +67,7 @@ export const nl = {
   aiToolReadSource: 'Broncode lezen',
   aiToolApplyOps: '{n} bewerking(en) toegepast',
   aiToolApplyOpsFailed: 'Bewerkingen niet toegepast',
-  aiClarifyDecide: 'Beslis voor mij',
-  aiClarifyDecideAnswer: '(beslis voor mij)',
-  aiClarifyMulti: 'Meerdere keuzes',
-  aiClarifyNext: 'Volgende',
-  aiClarifyPrev: 'Vorige',
-  aiClarifyOther: 'Anders (typ zelf)',
-  aiClarifySelected: '{n} geselecteerd',
+  ...clarifyInCatalogOrder(clarifyNl),
   aiClarifySkip: 'Enquête overslaan',
   aiClarifySubmit: 'Genereren',
   aiToolClarify: 'Vragenlijst beantwoord',

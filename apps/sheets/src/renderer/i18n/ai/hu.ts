@@ -1,3 +1,4 @@
+import { clarifyHu } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const hu = {
@@ -80,15 +81,8 @@ export const hu = {
   aiToolReadCellsCount: '{count} cella beolvasása',
   aiToolPropose: 'Módosítási terv elkészítése',
   aiToolCreateDocument: 'Új fájl létrehozása',
+  ...clarifyHu,
   aiClarifyTitle: 'Egy gyors egyeztetés a folytatás előtt',
-  aiClarifyDecide: 'Dönts te helyettem',
-  aiClarifyDecideAnswer: '(dönts te helyettem)',
-  aiClarifyMulti: 'Több válasz is jelölhető',
-  aiClarifyNext: 'Következő',
-  aiClarifyPrev: 'Előző',
-  aiClarifyOther: 'Egyéb (írja be)',
-  aiClarifySelected: '{n} kijelölve',
-  aiClarifySkip: 'Kihagyás',
   aiClarifySubmit: 'Megerősítés',
   aiToolClarify: 'Pontosító kérdések megválaszolva',
   aiToolClarifySkipped: 'Pontosítás kihagyva',

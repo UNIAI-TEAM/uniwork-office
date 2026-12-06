@@ -1,3 +1,4 @@
+import { clarifyRu } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const ru = {
@@ -80,15 +81,8 @@ export const ru = {
   aiToolPropose: 'Создание предварительного просмотра изменений',
   aiToolCreateDocument: 'Создание нового файла',
   // ask_clarification card (C-ASK)
+  ...clarifyRu,
   aiClarifyTitle: 'Короткое уточнение перед продолжением',
-  aiClarifyDecide: 'Решите за меня',
-  aiClarifyDecideAnswer: '(решите за меня)',
-  aiClarifyMulti: 'Несколько вариантов',
-  aiClarifyNext: 'Далее',
-  aiClarifyPrev: 'Назад',
-  aiClarifyOther: 'Другое (впишите свой вариант)',
-  aiClarifySelected: 'выбрано: {n}',
-  aiClarifySkip: 'Пропустить',
   aiClarifySubmit: 'Подтвердить',
   aiToolClarify: 'Уточнение получено',
   aiToolClarifySkipped: 'Уточнение пропущено',

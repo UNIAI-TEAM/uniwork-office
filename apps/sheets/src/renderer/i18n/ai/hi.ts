@@ -1,3 +1,4 @@
+import { clarifyHi } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const hi = {
@@ -80,15 +81,8 @@ export const hi = {
   aiToolPropose: 'बदलाव पूर्वावलोकन बनाएं',
   aiToolCreateDocument: 'नई फ़ाइल बनाएँ',
   // ask_clarification card (C-ASK)
+  ...clarifyHi,
   aiClarifyTitle: 'आगे बढ़ने से पहले एक छोटी पुष्टि',
-  aiClarifyDecide: 'मेरे लिए तय करें',
-  aiClarifyDecideAnswer: '(मेरे लिए तय करें)',
-  aiClarifyMulti: 'एकाधिक चयन',
-  aiClarifyNext: 'अगला',
-  aiClarifyPrev: 'पिछला',
-  aiClarifyOther: 'अन्य (स्वयं लिखें)',
-  aiClarifySelected: '{n} चयनित',
-  aiClarifySkip: 'छोड़ें',
   aiClarifySubmit: 'पुष्टि करें',
   aiToolClarify: 'स्पष्टीकरण का उत्तर दिया गया',
   aiToolClarifySkipped: 'स्पष्टीकरण छोड़ा गया',

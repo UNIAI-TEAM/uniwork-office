@@ -1,3 +1,4 @@
+import { clarifyMs } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const ms = {
@@ -80,15 +81,8 @@ export const ms = {
   aiToolPropose: 'Jana pratonton perubahan',
   aiToolCreateDocument: 'Cipta fail baharu',
   // ask_clarification card (C-ASK)
+  ...clarifyMs,
   aiClarifyTitle: 'Semakan ringkas sebelum saya teruskan',
-  aiClarifyDecide: 'Putuskan untuk saya',
-  aiClarifyDecideAnswer: '(putuskan untuk saya)',
-  aiClarifyMulti: 'Pilihan berbilang',
-  aiClarifyNext: 'Seterusnya',
-  aiClarifyPrev: 'Sebelumnya',
-  aiClarifyOther: 'Lain-lain (taip sendiri)',
-  aiClarifySelected: '{n} dipilih',
-  aiClarifySkip: 'Langkau',
   aiClarifySubmit: 'Sahkan',
   aiToolClarify: 'Penjelasan dijawab',
   aiToolClarifySkipped: 'Penjelasan dilangkau',

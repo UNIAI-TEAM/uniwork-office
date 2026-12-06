@@ -1,3 +1,5 @@
+import { clarifyZh } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 /** ai strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
   aiInputPlaceholderGen: '描述要生成的演示文稿,或直接提问',
@@ -121,15 +123,9 @@ export const zh = {
   aiProgressFailed: '生成失败',
   aiPagesSuffix: '（{n}页）',
   aiPageN: '第{n}页',
+  ...clarifyInCatalogOrder(clarifyZh),
   aiClarifyTitle: '先确认几个问题，让 PPT 更贴合你的需求',
-  aiClarifyMulti: '可多选',
-  aiClarifySelected: '已选 {n} 项',
-  aiClarifyDecide: '帮我决定',
-  aiClarifyDecideAnswer: '（帮我决定）',
-  aiClarifyOther: '其他(可填写)',
   aiClarifySkip: '跳过调研',
-  aiClarifyNext: '下一题',
-  aiClarifyPrev: '上一题',
   aiClarifySubmit: '开始生成',
   aiSumReadAttachment: '读取附件',
   aiSumReadAttachmentName: '读取附件 {name}',

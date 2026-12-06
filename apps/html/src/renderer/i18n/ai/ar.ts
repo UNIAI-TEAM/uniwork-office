@@ -1,3 +1,5 @@
+import { clarifyAr } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const ar = {
@@ -65,13 +67,7 @@ export const ar = {
   aiToolReadSource: 'قراءة المصدر',
   aiToolApplyOps: 'تم تطبيق {n} تعديل',
   aiToolApplyOpsFailed: 'لم يتم تطبيق التعديلات',
-  aiClarifyDecide: 'قرِّر بالنيابة عني',
-  aiClarifyDecideAnswer: '(قرِّر بالنيابة عني)',
-  aiClarifyMulti: 'اختيار متعدد',
-  aiClarifyNext: 'التالي',
-  aiClarifyPrev: 'السابق',
-  aiClarifyOther: 'أخرى (يمكن الكتابة)',
-  aiClarifySelected: 'تم تحديد {n}',
+  ...clarifyInCatalogOrder(clarifyAr),
   aiClarifySkip: 'تخطي الاستبيان',
   aiClarifySubmit: 'إنشاء',
   aiToolClarify: 'تمت الإجابة على الاستبيان',

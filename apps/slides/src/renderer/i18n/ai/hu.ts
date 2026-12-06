@@ -1,3 +1,5 @@
+import { clarifyHu } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const hu = {
@@ -128,15 +130,9 @@ export const hu = {
   aiProgressFailed: 'A generálás sikertelen',
   aiPagesSuffix: ' ({n} oldal)',
   aiPageN: '{n}. oldal',
+  ...clarifyInCatalogOrder(clarifyHu),
   aiClarifyTitle: 'Néhány gyors kérdés, hogy a bemutatót rád szabjuk',
-  aiClarifyMulti: 'Több válasz is jelölhető',
-  aiClarifySelected: '{n} kijelölve',
-  aiClarifyDecide: 'Dönts te helyettem',
-  aiClarifyDecideAnswer: '(dönts te helyettem)',
-  aiClarifyOther: 'Egyéb (írja be)',
   aiClarifySkip: 'Kérdőív kihagyása',
-  aiClarifyNext: 'Következő',
-  aiClarifyPrev: 'Előző',
   aiClarifySubmit: 'Generálás',
   aiSumReadAttachment: 'Melléklet elolvasása',
   aiSumReadAttachmentName: 'Melléklet elolvasása: {name}',

@@ -1,3 +1,5 @@
+import { clarifyMs } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const ms = {
@@ -128,15 +130,9 @@ export const ms = {
   aiProgressFailed: 'Penjanaan gagal',
   aiPagesSuffix: ' ({n} halaman)',
   aiPageN: 'Halaman {n}',
+  ...clarifyInCatalogOrder(clarifyMs),
   aiClarifyTitle: 'Beberapa soalan ringkas untuk menyesuaikan persembahan dengan keperluan anda',
-  aiClarifyMulti: 'Pilihan berbilang',
-  aiClarifySelected: '{n} dipilih',
-  aiClarifyDecide: 'Putuskan untuk saya',
-  aiClarifyDecideAnswer: '(putuskan untuk saya)',
-  aiClarifyOther: 'Lain-lain (taip sendiri)',
   aiClarifySkip: 'Langkau tinjauan',
-  aiClarifyNext: 'Seterusnya',
-  aiClarifyPrev: 'Sebelumnya',
   aiClarifySubmit: 'Jana',
   aiSumReadAttachment: 'Baca lampiran',
   aiSumReadAttachmentName: 'Baca lampiran {name}',

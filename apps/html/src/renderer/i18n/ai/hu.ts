@@ -1,3 +1,5 @@
+import { clarifyHu } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const hu = {
@@ -65,13 +67,7 @@ export const hu = {
   aiToolReadSource: 'Forrás beolvasása',
   aiToolApplyOps: '{n} módosítás alkalmazva',
   aiToolApplyOpsFailed: 'A módosítások nem érvényesültek',
-  aiClarifyDecide: 'Dönts te helyettem',
-  aiClarifyDecideAnswer: '(dönts te helyettem)',
-  aiClarifyMulti: 'Több válasz is jelölhető',
-  aiClarifyNext: 'Következő',
-  aiClarifyPrev: 'Előző',
-  aiClarifyOther: 'Egyéb (írja be)',
-  aiClarifySelected: '{n} kijelölve',
+  ...clarifyInCatalogOrder(clarifyHu),
   aiClarifySkip: 'Kérdőív kihagyása',
   aiClarifySubmit: 'Generálás',
   aiToolClarify: 'Kérdőív kitöltve',

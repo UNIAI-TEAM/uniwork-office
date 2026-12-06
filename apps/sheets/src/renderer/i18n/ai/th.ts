@@ -1,3 +1,4 @@
+import { clarifyTh } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const th = {
@@ -79,15 +80,8 @@ export const th = {
   aiToolPropose: 'สร้างตัวอย่างการเปลี่ยนแปลง',
   aiToolCreateDocument: 'สร้างไฟล์ใหม่',
   // ask_clarification card (C-ASK)
+  ...clarifyTh,
   aiClarifyTitle: 'ขอยืนยันสักครู่ก่อนดำเนินการต่อ',
-  aiClarifyDecide: 'ตัดสินใจให้ฉัน',
-  aiClarifyDecideAnswer: '(ตัดสินใจให้ฉัน)',
-  aiClarifyMulti: 'เลือกได้หลายข้อ',
-  aiClarifyNext: 'ถัดไป',
-  aiClarifyPrev: 'ก่อนหน้า',
-  aiClarifyOther: 'อื่น ๆ (พิมพ์เอง)',
-  aiClarifySelected: 'เลือกแล้ว {n}',
-  aiClarifySkip: 'ข้าม',
   aiClarifySubmit: 'ยืนยัน',
   aiToolClarify: 'ตอบคำถามยืนยันแล้ว',
   aiToolClarifySkipped: 'ข้ามคำถามยืนยันแล้ว',

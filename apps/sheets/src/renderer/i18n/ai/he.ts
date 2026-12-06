@@ -1,3 +1,4 @@
+import { clarifyHe } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const he = {
@@ -76,15 +77,8 @@ export const he = {
   aiToolPropose: 'יצירת תצוגה מקדימה של שינויים',
   aiToolCreateDocument: 'יצירת קובץ חדש',
   // ask_clarification card (C-ASK)
+  ...clarifyHe,
   aiClarifyTitle: 'בדיקה קצרה לפני שאמשיך',
-  aiClarifyDecide: 'החלט בשבילי',
-  aiClarifyDecideAnswer: '(החלט בשבילי)',
-  aiClarifyMulti: 'בחירה מרובה',
-  aiClarifyNext: 'הבא',
-  aiClarifyPrev: 'הקודם',
-  aiClarifyOther: 'אחר (הקלד)',
-  aiClarifySelected: 'נבחרו {n}',
-  aiClarifySkip: 'דלג',
   aiClarifySubmit: 'אישור',
   aiToolClarify: 'ההבהרה נענתה',
   aiToolClarifySkipped: 'ההבהרה דולגה',

@@ -1,3 +1,5 @@
+import { clarifyTh } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const th = {
@@ -126,15 +128,9 @@ export const th = {
   aiProgressFailed: 'สร้างไม่สำเร็จ',
   aiPagesSuffix: ' ({n} หน้า)',
   aiPageN: 'หน้า {n}',
+  ...clarifyInCatalogOrder(clarifyTh),
   aiClarifyTitle: 'ขอถามคำถามสั้น ๆ เพื่อให้งานนำเสนอตรงกับความต้องการของคุณยิ่งขึ้น',
-  aiClarifyMulti: 'เลือกได้หลายข้อ',
-  aiClarifySelected: 'เลือกแล้ว {n}',
-  aiClarifyDecide: 'ตัดสินใจให้ฉัน',
-  aiClarifyDecideAnswer: '(ตัดสินใจให้ฉัน)',
-  aiClarifyOther: 'อื่น ๆ (พิมพ์เอง)',
   aiClarifySkip: 'ข้ามแบบสอบถาม',
-  aiClarifyNext: 'ถัดไป',
-  aiClarifyPrev: 'ก่อนหน้า',
   aiClarifySubmit: 'สร้าง',
   aiSumReadAttachment: 'อ่านสิ่งที่แนบ',
   aiSumReadAttachmentName: 'อ่านสิ่งที่แนบ {name}',

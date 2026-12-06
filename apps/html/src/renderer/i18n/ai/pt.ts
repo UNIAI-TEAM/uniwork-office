@@ -1,3 +1,5 @@
+import { clarifyPt } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const pt = {
@@ -66,14 +68,7 @@ export const pt = {
   aiToolReadSource: 'Ler código-fonte',
   aiToolApplyOps: '{n} edição(ões) aplicada(s)',
   aiToolApplyOpsFailed: 'Edições não aplicadas',
-  aiClarifyDecide: 'Decida por mim',
-  aiClarifyDecideAnswer: '(decida por mim)',
-  aiClarifyMulti: 'Seleção múltipla',
-  aiClarifyNext: 'Próxima',
-  aiClarifyPrev: 'Anterior',
-  aiClarifyOther: 'Outro (digite)',
-  aiClarifySelected: '{n} selecionados',
-  aiClarifySkip: 'Pular pesquisa',
+  ...clarifyInCatalogOrder(clarifyPt),
   aiClarifySubmit: 'Gerar',
   aiToolClarify: 'Questionário respondido',
   aiToolClarifySkipped: 'Questionário ignorado',

@@ -1,3 +1,5 @@
+import { clarifyCs } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const cs = {
@@ -65,13 +67,7 @@ export const cs = {
   aiToolReadSource: 'Čtení zdroje',
   aiToolApplyOps: 'Použito úprav: {n}',
   aiToolApplyOpsFailed: 'Úpravy nebyly použity',
-  aiClarifyDecide: 'Rozhodni za mě',
-  aiClarifyDecideAnswer: '(rozhodni za mě)',
-  aiClarifyMulti: 'Více možností',
-  aiClarifyNext: 'Další',
-  aiClarifyPrev: 'Předchozí',
-  aiClarifyOther: 'Jiné (napište)',
-  aiClarifySelected: 'Vybráno: {n}',
+  ...clarifyInCatalogOrder(clarifyCs),
   aiClarifySkip: 'Přeskočit dotazník',
   aiClarifySubmit: 'Generovat',
   aiToolClarify: 'Dotazník zodpovězen',

@@ -1,3 +1,5 @@
+import { clarifyVi } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const vi = {
@@ -65,13 +67,7 @@ export const vi = {
   aiToolReadSource: 'Đọc mã nguồn',
   aiToolApplyOps: 'Đã áp dụng {n} chỉnh sửa',
   aiToolApplyOpsFailed: 'Chưa áp dụng các chỉnh sửa',
-  aiClarifyDecide: 'Quyết định giúp tôi',
-  aiClarifyDecideAnswer: '(quyết định giúp tôi)',
-  aiClarifyMulti: 'Nhiều lựa chọn',
-  aiClarifyNext: 'Tiếp theo',
-  aiClarifyPrev: 'Quay lại',
-  aiClarifyOther: 'Khác (nhập vào)',
-  aiClarifySelected: 'Đã chọn {n}',
+  ...clarifyInCatalogOrder(clarifyVi),
   aiClarifySkip: 'Bỏ qua khảo sát',
   aiClarifySubmit: 'Bắt đầu tạo',
   aiToolClarify: 'Đã trả lời bảng câu hỏi',

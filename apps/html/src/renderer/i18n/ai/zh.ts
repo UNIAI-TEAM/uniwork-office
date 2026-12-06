@@ -1,3 +1,5 @@
+import { clarifyZh } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 /** ai strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
   aiCollapsePanel: '收起面板',
@@ -58,13 +60,7 @@ export const zh = {
   aiToolReadSource: '读取源码',
   aiToolApplyOps: '应用了 {n} 处修改',
   aiToolApplyOpsFailed: '修改未应用',
-  aiClarifyDecide: '帮我决定',
-  aiClarifyDecideAnswer: '（帮我决定）',
-  aiClarifyMulti: '可多选',
-  aiClarifyNext: '下一题',
-  aiClarifyPrev: '上一题',
-  aiClarifyOther: '其他(可填写)',
-  aiClarifySelected: '已选 {n} 项',
+  ...clarifyInCatalogOrder(clarifyZh),
   aiClarifySkip: '跳过调研',
   aiClarifySubmit: '开始生成',
   aiToolClarify: '收集需求问卷',
