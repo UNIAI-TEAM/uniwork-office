@@ -3465,10 +3465,12 @@ export function docsFileRenamed(wc: WebContents, oldPath: string, newPath: strin
 /** keep a renamed file at its old position in the recent/starred lists */
 export function replaceRecentFile(oldPath: string, newPath: string): void {
   const recent = readJson<string[]>(RECENT_PATH(), [])
-  writeJsonAtomic(
-    RECENT_PATH(),
-    recent.map((p) => (p === oldPath ? newPath : p)),
-  )
+  if (oldPath !== newPath && recent.includes(oldPath)) {
+    // Missing files stay in recents. A stale destination must not shadow the
+    // renamed file or change its position in the history.
+    const next = recent.filter((p) => p !== newPath).map((p) => (p === oldPath ? newPath : p))
+    writeJsonAtomic(RECENT_PATH(), [...new Set(next)])
+  }
   const renamed = renameStarredItem(readStarredItems(STARRED_PATH()), oldPath, newPath)
   if (renamed) writeStarredItems(STARRED_PATH(), renamed)
   buildDocsMenu()

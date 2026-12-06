@@ -45,6 +45,20 @@ describe('parseStarredItems (the migration boundary)', () => {
     ])
   })
 
+  it('recovers old duplicate rows without moving the path or losing its displayed group', () => {
+    const items = [
+      { path: '/a.docx', group: 'Old' },
+      { path: '/other.md' },
+      { path: '/a.docx', group: 'Current' },
+      { path: '/a.docx' },
+    ]
+    expect(parseStarredItems({ version: 1, items })).toEqual([
+      { path: '/a.docx', group: 'Current' },
+      { path: '/other.md' },
+    ])
+    expect(parseStarredItems(['/a.docx', '/a.docx'])).toEqual([{ path: '/a.docx' }])
+  })
+
   it('degrades corrupt or foreign payloads to an empty store', () => {
     expect(parseStarredItems(null)).toEqual([])
     expect(parseStarredItems(42)).toEqual([])
@@ -88,6 +102,17 @@ describe('toggle / drop / rename (path is the key)', () => {
   it('toggle stars an unstarred path and unstars a starred one (group goes with it)', () => {
     expect(toggleStarredItem(items, '/c/new.md')).toEqual([...items, { path: '/c/new.md' }])
     expect(toggleStarredItem(items, '/a.docx')).toEqual([{ path: '/b.xlsx' }])
+  })
+
+  it('keeps the moved star in its own group and position when the target was also starred', () => {
+    const stale = { path: '/moved/a.docx', group: 'Old' }
+    const other = { path: '/other.md' }
+    const source = { path: '/a.docx', group: 'Current' }
+    expect(renameStarredItem([stale, other, source], source.path, stale.path)).toEqual([
+      other,
+      { path: stale.path, group: 'Current' },
+    ])
+    expect(renameStarredItem([stale], source.path, stale.path)).toBeNull()
   })
 
   it('drop removes only the listed paths and reports nothing-to-do as null', () => {

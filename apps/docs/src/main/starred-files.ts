@@ -56,10 +56,14 @@ export function parseStarredItems(raw: unknown): StarredItem[] {
     entries = (raw as { items: unknown[] }).items
   }
   if (!entries) return []
-  return entries.flatMap((entry) => {
+  // Older renames could leave two rows for one path. Keep its first position
+  // and the last named group, as the home screen's path-to-group map did.
+  const items = new Map<string, StarredItem>()
+  for (const entry of entries) {
     const item = parseStarredItem(entry)
-    return item ? [item] : []
-  })
+    if (item && (item.group || !items.has(item.path))) items.set(item.path, item)
+  }
+  return [...items.values()]
 }
 
 export function readStarredItems(filePath: string): StarredItem[] {
@@ -111,8 +115,10 @@ export function renameStarredItem(
   oldPath: string,
   newPath: string,
 ): StarredItem[] | null {
-  if (!items.some((item) => item.path === oldPath)) return null
-  return items.map((item) => (item.path === oldPath ? { ...item, path: newPath } : item))
+  if (oldPath === newPath || !items.some((item) => item.path === oldPath)) return null
+  return items
+    .filter((item) => item.path !== newPath)
+    .map((item) => (item.path === oldPath ? { ...item, path: newPath } : item))
 }
 
 /** group names in first-seen order (drives the Starred view's filter pills) */
