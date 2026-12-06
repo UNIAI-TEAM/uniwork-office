@@ -28,6 +28,7 @@ import { connectMeasurementUnit } from '@genoffice/ui/use-measurement-unit'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
 import { separatorsForLocale, setNumberSeparators } from './number-separators'
 import type { DocTheme, UiTheme } from '../shared/desktop-api'
+import '@genoffice/ui/clarify-card-base.css'
 import './styles.css'
 // after styles.css: the shared AI panel skin overrides the per-app panel look
 import '@genoffice/ui/ai-panel.css'

@@ -24,6 +24,8 @@
     "./markdown.css": "./src/markdown.css",
     "./ai-panel-prefs.css": "./src/ai-panel-prefs.css",
     "./ai-scope-quote.css": "./src/ai-scope-quote.css",
+    "./clarify-card-base.css": "./src/clarify-card-base.css",
+    "./clarify-chip.css": "./src/clarify-chip.css",
     "./clarify-card.css": "./src/clarify-card.css",
     "./ai-panel.css": "./src/ai-panel.css",
     "./ai-dock-narrow.css": "./src/ai-dock-narrow.css",
