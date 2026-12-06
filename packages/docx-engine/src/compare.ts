@@ -16,6 +16,7 @@
  * formatting changed is reported as a deletion of the old run plus an
  * insertion of the new one, which is honest but more verbose than Word.
  */
+import { sequenceMatches } from './sequence-matches'
 import { saveDocx, type ParsedDocFull, type SaveBlock } from './patch'
 import type { Block, GeneratedBlock, RevisionInfo, Run } from './types'
 
@@ -312,7 +313,7 @@ function anchorPairs(left: string[], right: string[]): Array<[number, number]> {
     const n = lEnd - li
     const m = rEnd - ri
     if (n > 0 && m > 0 && n * m <= LCS_GAP_CELLS) {
-      for (const [l, r] of lcsPairs(left.slice(li, lEnd), right.slice(ri, rEnd)))
+      for (const [l, r] of sequenceMatches(left.slice(li, lEnd), right.slice(ri, rEnd)))
         out.push([li + l, ri + r])
     }
   }
@@ -578,7 +579,7 @@ function tokenOps(leftTokens: Token[], rightTokens: Token[], rules: Rules): Toke
     }
     return ids
   }
-  const pairs = lcsPairs(internList(leftTokens), internList(rightTokens))
+  const pairs = sequenceMatches(internList(leftTokens), internList(rightTokens))
   const ops: TokenOp[] = []
   let li = 0
   let ri = 0
@@ -772,48 +773,6 @@ function tokenize(text: string, granularity: CompareGranularity): Token[] {
   const out: Token[] = []
   for (const m of text.matchAll(re)) {
     out.push({ text: m[0], start: m.index, end: m.index + m[0].length })
-  }
-  return out
-}
-
-/** the longest common subsequence of two sequences, as index pairs */
-function lcsPairs<T extends string | number>(
-  a: readonly T[],
-  b: readonly T[],
-): Array<[number, number]> {
-  const n = a.length
-  const m = b.length
-  const out: Array<[number, number]> = []
-  let p = 0
-  while (p < n && p < m && a[p] === b[p]) {
-    out.push([p, p])
-    p++
-  }
-  const nr = n - p
-  const mr = m - p
-  if (nr === 0 || mr === 0) return out
-  const w = mr + 1
-  const lcs = new Int32Array((nr + 1) * w)
-  for (let i = nr - 1; i >= 0; i--) {
-    const ai = a[p + i]!
-    const row = i * w
-    const nextRow = (i + 1) * w
-    for (let j = mr - 1; j >= 0; j--) {
-      lcs[row + j] =
-        ai === b[p + j]!
-          ? lcs[nextRow + j + 1]! + 1
-          : Math.max(lcs[nextRow + j]!, lcs[row + j + 1]!)
-    }
-  }
-  let i = 0
-  let j = 0
-  while (i < nr && j < mr) {
-    if (a[p + i] === b[p + j]) {
-      out.push([p + i, p + j])
-      i++
-      j++
-    } else if (lcs[(i + 1) * w + j]! >= lcs[i * w + j + 1]!) i++
-    else j++
   }
   return out
 }
