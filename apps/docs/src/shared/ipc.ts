@@ -359,9 +359,8 @@ export interface ZoteroRendererResponse {
   error?: string
 }
 
-/** the document's own paper size in twips, read off the pagination preview's
- * first sheet: the CUPS print route bakes printToPDF pages at this size
- * instead of Chromium's Letter default. Optional — absent falls back. */
+/** Size in twips of the first selected preview sheet, used for the whole
+ * native print job. Omit to use the default paper. */
 export interface PrintPaper {
   widthTwips: number
   heightTwips: number

@@ -1,0 +1,11 @@
+@media print {
+  /* One native job has one paper size. Keep oversized sheets on one physical
+     page and leave the first selected sheet and any smaller sheets at 100%. */
+  .pv-fit-job-paper .pv-page {
+    zoom: min(
+      1,
+      calc(var(--pv-job-w) / var(--page-w)),
+      calc(var(--pv-job-h) / var(--page-h))
+    );
+  }
+}
