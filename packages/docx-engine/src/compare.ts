@@ -12,10 +12,12 @@
  * block (a table) keeps the block-level w:ins / w:del wrapper. A redline
  * written here therefore resolves through the same accept / reject path.
  *
- * Out of scope: w:rPrChange / w:pPrChange records and moved text. A run whose
+ * Except for direct properties on a terminal replacement, property revisions and
+ * moved text are out of scope. A run whose
  * formatting changed is reported as a deletion of the old run plus an
  * insertion of the new one, which is honest but more verbose than Word.
  */
+import { escapeXmlAttr } from './xml-utils'
 import { sequenceMatches, sequenceMatchesWithin } from './sequence-matches'
 import { saveDocx, type ParsedDocFull, type SaveBlock } from './patch'
 import type { Block, GeneratedBlock, RevisionInfo, Run } from './types'
@@ -221,8 +223,102 @@ export function compareBlocks(
     blocks.push(insertedBlock(entry.right.block, author, date, ids))
   }
 
+  const end = aligned.at(-1)
+  const penultimate = aligned.at(-2)
+  if (
+    !rules.ignoreFormatting &&
+    end &&
+    penultimate &&
+    (aligned.length === 2 || aligned.at(-3)?.kind === 'pair') &&
+    !original.extras.opaqueRegions.length &&
+    !revised.extras.opaqueRegions.length
+  ) {
+    const old = end.kind === 'removed' ? end : penultimate.kind === 'removed' ? penultimate : null
+    const next = end.kind === 'added' ? end : penultimate.kind === 'added' ? penultimate : null
+    if (old && next) {
+      const replacement = terminalPropertyChange(
+        old.left.block,
+        next.right.block,
+        author,
+        date,
+        ids,
+      )
+      if (replacement) blocks.splice(-2, 2, { kind: 'xml', xml: replacement })
+    }
+  }
   placeTerminalBreaks(blocks, revised)
   return { blocks, summary, nextRevisionId: ids.peek() }
+}
+
+/** Two opposing terminal paragraphs share one final mark. For simple direct formatting
+ * preserve both raw run streams and record the original paragraph properties on that
+ * mark's paragraph. Package references, structural markup, and attributed paragraph
+ * shells need correspondence we do not have: leave those on the existing path. */
+function terminalPropertyChange(
+  old: Block,
+  next: Block,
+  author: string,
+  date: string,
+  ids: RevisionIds,
+): string | undefined {
+  const parts = (p: Block) => {
+    const xml = p.originalXml
+    const pr = p.rawPPr
+    if (
+      !xml ||
+      !pr ||
+      p.sdtShell ||
+      p.type !== 'paragraph' ||
+      !xml.startsWith('<w:p>' + pr) ||
+      !xml.endsWith('</w:p>')
+    )
+      return
+    // Only direct scalar properties; never carry a style/numbering/relationship id
+    // or a second tracked change from the other file.
+    if (
+      !/^<w:pPr>(?:<w:(?:jc|keepNext|keepLines|widowControl|spacing|ind)(?: w:\w+="[^"<>]*")*\s*\/>)+<\/w:pPr>$/.test(
+        pr,
+      )
+    )
+      return
+    const runs = xml.slice(5 + pr.length, -6)
+    if (!runs.startsWith('<w:r>') || !runs.endsWith('</w:r>')) return
+    for (const [tag] of runs.matchAll(/<[^>]+>/g)) {
+      if (
+        !/^<(?:\/?w:(?:r|rPr|t)|w:t xml:space="preserve"|w:(?:b|i)(?: w:val="(?:0|1|true|false)")?\s*\/)>$/.test(
+          tag,
+        )
+      )
+        return
+    }
+    return { pr, runs }
+  }
+  if (old.rawPPr === next.rawPPr) return
+  const a = parts(old)
+  const b = parts(next)
+  if (!a || !b) return
+  const revision = (name: string, inner: string) =>
+    '<w:' +
+    name +
+    ' w:id="' +
+    ids.take() +
+    '" w:author="' +
+    escapeXmlAttr(author) +
+    '" w:date="' +
+    escapeXmlAttr(date) +
+    '">' +
+    inner +
+    '</w:' +
+    name +
+    '>'
+  const pr = b.pr.slice(0, -'</w:pPr>'.length) + revision('pPrChange', a.pr) + '</w:pPr>'
+  return (
+    '<w:p>' +
+    pr +
+    revision('del', a.runs.replace(/<(\/?)w:t(?=[\s>])/g, '<$1w:delText')) +
+    revision('ins', b.runs) +
+    '</w:p>'
+  )
 }
 
 /** A final paragraph has no following break to delete. Put the comparison's
