@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -73,6 +74,15 @@ async function installDom(): Promise<void> {
 
 async function loadJsdom(): Promise<typeof import('jsdom')> {
   const candidates: string[] = []
+  // Only a prepared executable has this sibling entry. Sources and older
+  // packages keep loading the ordinary jsdom module from their usual roots.
+  if (typeof __dirname === 'string') {
+    const adjacent = join(__dirname, 'node_modules', 'jsdom')
+    const prepared = join(adjacent, 'genoffice.cjs')
+    if (existsSync(prepared)) return createRequire(prepared)(prepared) as typeof import('jsdom')
+    const manifest = join(adjacent, 'package.json')
+    if (existsSync(manifest)) candidates.push(manifest)
+  }
   const packaged = packagedResourcesDir()
   if (packaged) candidates.push(join(packaged, 'cli', 'node_modules', 'jsdom', 'package.json'))
   const root = repoRoot()
