@@ -29,7 +29,7 @@ import {
   nextFreeRelationshipId,
   type SheetEditPlan,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
-import { EMPTY_PAYLOADS, type GatewayPayloads } from './xlsx-gateway-ops'
+import { EMPTY_PAYLOADS, parseGatewayOp, type GatewayPayloads } from './xlsx-gateway-ops'
 import type { WorkbookStyleEdit } from '@genoffice/xlsx-gateway/shared/edit-schemas'
 import {
   echoStyleColor,
@@ -1081,6 +1081,31 @@ export function csvTable(bytes: Uint8Array, name: string, opts: CsvTableOptions 
     }),
   )
   return Object.keys(formats).length ? { name, rows, formats } : { name, rows }
+}
+
+/** Headers of newly imported sheets can be saved with their cells, before publishing the file. */
+export function tableHeaders(tables: readonly TableInput[]): GatewayPayloads {
+  const headers: GatewayPayloads = { ...EMPTY_PAYLOADS, pageSetupStates: [], filterStates: [] }
+  for (const { name: sheetName, rows } of tables) {
+    const width = rows.reduce((max, row) => Math.max(max, row.length), 0)
+    if (!width) continue
+    const lastRow = Math.max(2, rows.length)
+    const address = `A1:${columnLabel(width - 1)}${lastRow}`
+    // Keep the same DSL validation and error index as the freeze/filter pair it replaces.
+    parseGatewayOp(
+      { op: 'set_filter', sheetId: sheetName, range: address },
+      headers.filterStates.length * 2 + 1,
+    )
+    const range = { startRow: 0, startColumn: 0, endRow: lastRow - 1, endColumn: width - 1 }
+    headers.pageSetupStates.push({ sheetName, frozenRows: 1, frozenColumns: 0 })
+    headers.filterStates.push({
+      sheetName,
+      filter: { range, columns: [] },
+      hiddenRows: [],
+      visibilityRange: range,
+    })
+  }
+  return headers
 }
 
 export function cellEditsFromTable(

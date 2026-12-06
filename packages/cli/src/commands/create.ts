@@ -6,7 +6,6 @@ import { assertAllowed, resolveInput, resolveOutput, writeOutput } from '../fs'
 import type { CsvTableOptions, TableInput } from '../formats/xlsx'
 import { exportViaApp } from '../formats/app-export'
 import { markdownToDocx } from '../formats/markdown'
-import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { readOpsInput } from '../ops-input'
 import type { CommandContext, CommandDef } from '../registry'
 import type { TxnResult } from '@genoffice/pptx-ops'
@@ -212,39 +211,20 @@ async function createXlsx(
       reason: 'invalid_argument',
     })
   }
-  const { additionPlan, blankWorkbook, cellEditsFromTable, writeWorkbook } =
+  const { additionPlan, blankWorkbook, cellEditsFromTable, tableHeaders, writeWorkbook } =
     await import('../formats/xlsx')
   const tables = await readTables(source, { decimal })
   const [first, ...rest] = tables
   if (!first)
     throw new CliError(EXIT.usage, `${from}: no sheets`, undefined, { reason: 'invalid_argument' })
   const edits = tables.flatMap((t) => cellEditsFromTable(t.name, t.rows, t.formats))
-  let r = await writeWorkbook(await blankWorkbook(first.name), edits, output, {
+  const r = await writeWorkbook(await blankWorkbook(first.name), edits, output, {
     plan: additionPlan(
       first.name,
       rest.map((t) => t.name),
     ),
+    gateway: flagBool(args, 'header') ? tableHeaders(tables) : undefined,
   })
-  if (flagBool(args, 'header')) {
-    const { runWorkbookDsl } = await import('../formats/xlsx-dsl')
-    const ops = tables.flatMap((t) => headerOps(t))
-    const dsl = await runWorkbookDsl(readFileSync(output), ops, first.name, ctx, {
-      sourcePath: output,
-    })
-    const w = await writeWorkbook(readFileSync(output), dsl.edits, output, {
-      plan: dsl.sheetPlan,
-      structuralOps: dsl.structuralOps,
-      renames: dsl.renames,
-      gateway: dsl.gateway,
-    })
-    r = {
-      ...r,
-      warning: r.warning ?? w.warning,
-      formulaError: r.formulaError ?? w.formulaError,
-      dependentsWarning: r.dependentsWarning ?? w.dependentsWarning,
-    }
-    for (const note of w.notes ?? []) ctx.warn(note)
-  }
 
   if (r.warning) ctx.warn({ code: 'formulas_not_cached', message: r.warning })
   if (r.formulaError) ctx.warn({ code: 'formula_errors', message: r.formulaError })
@@ -256,17 +236,6 @@ async function createXlsx(
     formulas: r.formulas,
     cached_values: r.cachedValues,
   }
-}
-
-/** Freeze row 1 and filter the used range: what Excel's own import wizard does for a header row. */
-function headerOps(table: TableInput): Record<string, unknown>[] {
-  const width = table.rows.reduce((max, row) => Math.max(max, row.length), 0)
-  if (table.rows.length < 1 || width < 1) return []
-  const range = `A1:${columnLabel(width - 1)}${Math.max(table.rows.length, 2)}`
-  return [
-    { op: 'set_freeze', sheet: table.name, rows: 1, columns: 0 },
-    { op: 'set_filter', sheet: table.name, range },
-  ]
 }
 
 async function readTables(source: string, opts: CsvTableOptions = {}): Promise<TableInput[]> {

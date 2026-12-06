@@ -16,6 +16,7 @@ import {
 import type { ChartVisualState } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import {
   matchableCellText,
+  workbookOperationSchema,
   type WorkbookOperation,
 } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import type {
@@ -200,6 +201,35 @@ export function hasGatewayPayloads(p: GatewayPayloads): boolean {
   )
 }
 
+function reject(index: number, op: string, message: string): never {
+  throw new CliError(
+    EXIT.usage,
+    `ops[${index}] (${op}) rejected: ${message}`,
+    { failures: [classifyOpError(index, op, message)] },
+    {
+      reason: 'op_rejected',
+      suggestion: 'fix the op against `genoffice guide sheets`, then resend the whole batch',
+    },
+  )
+}
+
+export function describeError(err: unknown): string {
+  if (err && typeof err === 'object' && 'issues' in err) {
+    const issues = (err as { issues: { path: (string | number)[]; message: string }[] }).issues
+    return issues.map((i) => `${i.path.join('.') || 'batch'}: ${i.message}`).join('; ')
+  }
+  return err instanceof Error ? err.message : String(err)
+}
+
+export function parseGatewayOp(
+  op: { op: string; [key: string]: unknown },
+  index: number,
+): WorkbookOperation {
+  const parsed = workbookOperationSchema.safeParse(op)
+  if (!parsed.success) return reject(index, op.op, describeError(parsed.error))
+  return parsed.data
+}
+
 export interface GatewayBuildInput {
   /** the batch, normalized (sheet names resolved to ids), in order; index = position in the batch */
   ops: readonly (WorkbookOperation & { readonly __index: number })[]
@@ -239,18 +269,6 @@ export async function buildGatewayPayloads(input: GatewayBuildInput): Promise<Ga
     }
   const sheetAfter = (sheetId: string): WorksheetState | undefined =>
     after.sheets.find((s) => s.id === sheetId)
-  const reject = (index: number, op: string, message: string): never => {
-    throw new CliError(
-      EXIT.usage,
-      `ops[${index}] (${op}) rejected: ${message}`,
-      { failures: [classifyOpError(index, op, message)] },
-      {
-        reason: 'op_rejected',
-        suggestion: 'fix the op against `genoffice guide sheets`, then resend the whole batch',
-      },
-    )
-  }
-
   const hyperlinks = new Map<string, SheetHyperlinkEdits['edits'][number][]>()
   const notes = new Map<string, SheetNote[]>()
   type PageSetupPatch = {

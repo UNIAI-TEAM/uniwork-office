@@ -122,6 +122,80 @@ describe('genoffice create --type xlsx / sheet', () => {
     expect(conv.json().detail.sheet).toBe('data_final__v2')
   })
 
+  it('leaves an existing output intact when a later header extends beyond XFD', async () => {
+    const dir = tempDir()
+    const table = join(dir, 'wide.json')
+    const out = join(dir, 'previous.xlsx')
+    writeFileSync(
+      table,
+      JSON.stringify({
+        sheets: [
+          { name: 'Valid', rows: [['keep']] },
+          { name: 'Too wide', rows: [['header', ...Array(16_384).fill(null)]] },
+        ],
+      }),
+    )
+    writeFileSync(out, 'previous contents')
+    const r = await run([
+      'create',
+      '--type',
+      'xlsx',
+      '--from',
+      table,
+      '--out',
+      out,
+      '--header',
+      '--force',
+      '--json',
+    ])
+    expect(r.json()).toMatchObject({
+      status: 'error',
+      error: 'op_rejected',
+      detail: { failures: [{ index: 3, op: 'set_filter', reason: 'op_rejected' }] },
+    })
+    expect(readFileSync(out, 'utf8')).toBe('previous contents')
+  })
+
+  it('freezes and filters each nonempty imported sheet using its own extent', async () => {
+    const dir = tempDir()
+    const table = join(dir, 'headers.json')
+    const out = join(dir, 'headers.xlsx')
+    writeFileSync(
+      table,
+      JSON.stringify({
+        sheets: [
+          { name: 'Empty', rows: [[], []] },
+          { name: 'Header', rows: [['one']] },
+          { name: 'Amounts', rows: [['qty'], [2, '=A2+1'], [4]] },
+        ],
+      }),
+    )
+    const r = await run([
+      'create',
+      '--type',
+      'xlsx',
+      '--from',
+      table,
+      '--out',
+      out,
+      '--header',
+      '--json',
+    ])
+    expect(r.code).toBe(0)
+    expect(await part(out, 'xl/worksheets/sheet1.xml')).not.toMatch(/<autoFilter|<pane /)
+    for (const [i, range] of [
+      [2, 'A1:A2'],
+      [3, 'A1:B3'],
+    ] as const) {
+      const xml = await part(out, `xl/worksheets/sheet${i}.xml`)
+      expect(xml).toContain(`<autoFilter ref="${range}"`)
+      expect(xml).toMatch(/<pane [^>]*ySplit="1"/)
+    }
+    const amounts = await part(out, 'xl/worksheets/sheet3.xml')
+    expect(amounts).toContain('<f>A2+1</f>')
+    if (sidecar) expect(amounts).toContain('<v>3</v>')
+  })
+
   it('types ISO dates, honours sep= and --decimal, and --header freezes and filters', async () => {
     const dir = tempDir()
     const csv = join(dir, 'orders.csv')

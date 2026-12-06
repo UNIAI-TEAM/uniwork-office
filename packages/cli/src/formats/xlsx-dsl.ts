@@ -89,6 +89,8 @@ import {
 } from './xlsx-batch-order'
 import {
   buildGatewayPayloads,
+  describeError,
+  parseGatewayOp,
   editedCells,
   GATEWAY_DSL_OPS,
   REFUSED_DSL_OPS,
@@ -303,18 +305,8 @@ export async function runWorkbookDsl(
       // the adapter's plan() rehearses every op on its snapshot, which has nowhere
       // to keep links, rules or visuals: gateway ops are validated by schema only
       if (ADAPTER_SKIPS.has(op.op)) {
-        const parsed = workbookOperationSchema.safeParse(op)
-        if (!parsed.success) {
-          const message = describeError(parsed.error)
-          throw new CliError(
-            EXIT.usage,
-            `ops[${index}] (${op.op}) rejected: ${message}`,
-            pinned(index, op.op, message),
-            OP_REJECTED,
-          )
-        }
-        Object.assign(op, parsed.data)
-        const typed = parsed.data
+        const typed = parseGatewayOp(op, index)
+        Object.assign(op, typed)
         if (typed.op === 'add_pivot') {
           try {
             expandToPrimitiveOps([typed])
@@ -1130,12 +1122,4 @@ function fillSpec(fill: FillPatch): FillSpec {
     fg: normalizeStyleColor(fill.fg),
     ...(fill.bg === undefined ? {} : { bg: normalizeStyleColor(fill.bg) }),
   }
-}
-
-function describeError(err: unknown): string {
-  if (err && typeof err === 'object' && 'issues' in err) {
-    const issues = (err as { issues: { path: (string | number)[]; message: string }[] }).issues
-    return issues.map((i) => `${i.path.join('.') || 'batch'}: ${i.message}`).join('; ')
-  }
-  return err instanceof Error ? err.message : String(err)
 }
