@@ -141,6 +141,7 @@ export {
   cropImageDataUrl,
   fitCropPreview,
   useCutoutPreview,
+  useCropPreview,
   DEFAULT_CUTOUT_TOLERANCE,
   nudgeCropEdge,
   CROP_EDGES,

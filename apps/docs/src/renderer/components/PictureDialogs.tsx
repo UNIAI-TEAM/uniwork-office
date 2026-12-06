@@ -9,14 +9,9 @@
  * region; applying bakes the selection into a new dataUrl at the original resolution
  * (png keeps transparency, jpeg stays jpeg). Reuses the .modal-backdrop/.modal styles.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  cropImageDataUrl,
-  fitCropPreview,
-  useCutoutPreview,
-  type CropFractions,
-} from '@genoffice/ui'
-import { useI18n, type StringKey } from '../i18n/locale'
+import React, { useEffect, useRef } from 'react'
+import { useCropPreview, fitCropPreview, useCutoutPreview } from '@genoffice/ui'
+import { useI18n } from '../i18n/locale'
 import { useModalKeys } from './modal-keys'
 
 /** Longest side of the preview canvas (px) */
@@ -132,9 +127,6 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
 
 type CropHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'move'
 
-/** Minimum crop-box side (preview px), prevents dragging to 0 */
-const MIN_CROP_PX = 16
-
 interface CropProps {
   dataUrl: string
   /** Apply: the cropped dataUrl (png/jpeg follows the original format) */
@@ -144,70 +136,17 @@ interface CropProps {
 
 export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
   const { t } = useI18n()
-  const [loaded, setLoaded] = useState(false)
-  const [error, setError] = useState<StringKey | null>(null)
-  const [crop, setCrop] = useState<CropFractions>({ l: 0, t: 0, r: 1, b: 1 })
-  /** Preview display size (CSS px) */
-  const [view, setView] = useState<{ w: number; h: number } | null>(null)
-  const imgRef = useRef<HTMLImageElement | null>(null)
+  const { loaded, error, crop, view, startDrag, apply } = useCropPreview(
+    dataUrl,
+    /^data:image\/jpeg/.test(dataUrl) ? 'image/jpeg' : 'image/png',
+    (url) => onApply(url),
+  )
   const boxRef = useRef<HTMLDivElement>(null)
-  const dragRef = useRef<{
-    handle: CropHandle
-    startX: number
-    startY: number
-    start: CropFractions
-  } | null>(null)
-
-  const updateView = useCallback(() => {
-    const img = imgRef.current
-    if (!img) return
-    const maxWidth = Math.max(80, Math.min(PREVIEW_MAX, window.innerWidth - 92))
-    const maxHeight = Math.max(80, Math.min(PREVIEW_MAX, window.innerHeight - 220))
-    setView(fitCropPreview(img.naturalWidth, img.naturalHeight, maxWidth, maxHeight))
-  }, [])
 
   useEffect(() => {
     document.body.classList.add('docs-crop-active')
     return () => document.body.classList.remove('docs-crop-active')
   }, [])
-
-  useEffect(() => {
-    window.addEventListener('resize', updateView)
-    return () => window.removeEventListener('resize', updateView)
-  }, [updateView])
-
-  useEffect(() => {
-    let cancelled = false
-    const img = new Image()
-    img.onload = () => {
-      if (cancelled) return
-      if (!img.naturalWidth || !img.naturalHeight) {
-        setError('ribbonImageLoadFail')
-        return
-      }
-      imgRef.current = img
-      updateView()
-      setLoaded(true)
-    }
-    img.onerror = () => {
-      if (!cancelled) setError('ribbonImageLoadFail')
-    }
-    img.src = dataUrl
-    return () => {
-      cancelled = true
-    }
-  }, [dataUrl, updateView])
-
-  const apply = useCallback(() => {
-    const img = imgRef.current
-    if (!img) return
-    try {
-      const mime = /^data:image\/jpeg/.test(dataUrl) ? 'image/jpeg' : 'image/png'
-      onApply(cropImageDataUrl(img, crop, mime))
-    } catch {
-      setError('ribbonImageProcessFail')
-    }
-  }, [crop, dataUrl, onApply])
 
   // Enter applies (Esc/Tab/focus come from useModalKeys on the backdrop).
   useEffect(() => {
@@ -222,49 +161,6 @@ export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
   }, [apply, loaded, error])
 
   const modalKeys = useModalKeys(onCancel)
-
-  const startDrag = (handle: CropHandle) => (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    dragRef.current = { handle, startX: e.clientX, startY: e.clientY, start: crop }
-  }
-
-  useEffect(() => {
-    if (!view) return
-    const minW = MIN_CROP_PX / view.w
-    const minH = MIN_CROP_PX / view.h
-    const onMove = (e: MouseEvent) => {
-      const drag = dragRef.current
-      if (!drag) return
-      const dx = (e.clientX - drag.startX) / view.w
-      const dy = (e.clientY - drag.startY) / view.h
-      const s = drag.start
-      let { l, t, r, b } = s
-      if (drag.handle === 'move') {
-        const w = s.r - s.l
-        const h = s.b - s.t
-        l = Math.min(Math.max(0, s.l + dx), 1 - w)
-        t = Math.min(Math.max(0, s.t + dy), 1 - h)
-        r = l + w
-        b = t + h
-      } else {
-        if (drag.handle.includes('w')) l = Math.min(Math.max(0, s.l + dx), s.r - minW)
-        if (drag.handle.includes('e')) r = Math.max(Math.min(1, s.r + dx), s.l + minW)
-        if (drag.handle.includes('n')) t = Math.min(Math.max(0, s.t + dy), s.b - minH)
-        if (drag.handle.includes('s')) b = Math.max(Math.min(1, s.b + dy), s.t + minH)
-      }
-      setCrop({ l, t, r, b })
-    }
-    const onUp = () => {
-      dragRef.current = null
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-    return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    }
-  }, [view])
 
   /** Shared handle style */
   const handleStyle = (pos: CropHandle): React.CSSProperties => {
@@ -350,7 +246,7 @@ export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
                 borderRadius: 4,
               }}
             >
-              {t(error)}
+              {t(error === 'loadFailed' ? 'ribbonImageLoadFail' : 'ribbonImageProcessFail')}
             </span>
           ) : loaded && view ? (
             <div

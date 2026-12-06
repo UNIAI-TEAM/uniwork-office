@@ -394,25 +394,12 @@ function handleStyle(pos: CropHandle): CSSProperties {
   return base
 }
 
-export function CropDialog({
-  labels,
-  image,
-  onApply,
-  onCancel,
-  extraFooter,
-  lang = 'en',
-}: {
-  labels: ImageDialogLabels
-  /** source picture as a data URL */
-  image: string
-  /** cropped PNG (base64, no data: prefix) plus the kept-region fractions */
-  onApply: (png: string, crop: CropFractions) => void
-  onCancel: () => void
-  /** extra controls between the hint and the action buttons */
-  extraFooter?: ReactNode
-  /** language of the edge handle names */
-  lang?: Lang
-}): ReactElement {
+/** Keep the decoded pixels, crop bounds and active drag together for one source image. */
+export function useCropPreview(
+  image: string,
+  mime: 'image/png' | 'image/jpeg',
+  onApply: (dataUrl: string, crop: CropFractions) => void,
+) {
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<ErrorKey | null>(null)
   const [crop, setCrop] = useState<CropFractions>({ l: 0, t: 0, r: 1, b: 1 })
@@ -461,47 +448,11 @@ export function CropDialog({
     const img = imgRef.current
     if (!img) return
     try {
-      onApply(cropImagePng(img, crop), crop)
+      onApply(cropImageDataUrl(img, crop, mime), crop)
     } catch {
       setError('processFailed')
     }
-  }, [crop, onApply])
-
-  // Esc / Tab / initial focus come from useModalKeys on the backdrop.
-  const modalKeys = useModalKeys(onCancel, { restoreFocus: true })
-  // useModalKeys lands on the first control, which is Cancel, so Enter would
-  // cancel while the hint promises "Enter to apply". Apply is disabled until
-  // the picture is in; once it is, hand that default focus to Apply unless the
-  // user already moved on to a handle.
-  const applyRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!loaded || error) return
-    const backdrop = modalKeys.ref.current
-    const active = document.activeElement
-    const first = backdrop?.querySelector('input, textarea, select, button')
-    if (!backdrop?.contains(active) || active === backdrop || active === first) {
-      applyRef.current?.focus()
-    }
-  }, [loaded, error, modalKeys.ref])
-
-  const minSide = useCallback(
-    () => ({
-      w: view ? MIN_CROP_PX / view.w : 0,
-      h: view ? MIN_CROP_PX / view.h : 0,
-    }),
-    [view],
-  )
-
-  const onHandleKeyDown = (e: ReactKeyboardEvent, handle: CropEdge) => {
-    const delta = cropEdgeArrowDelta(e.key, handle, e.shiftKey)
-    if (!delta) return
-    const min = minSide()
-    const next = nudgeCropEdge(crop, handle, delta.dx, delta.dy, min.w, min.h)
-    if (next.l === crop.l && next.t === crop.t && next.r === crop.r && next.b === crop.b) return
-    e.preventDefault()
-    e.stopPropagation()
-    setCrop(next)
-  }
+  }, [crop, mime, onApply])
 
   const startDrag = (handle: CropHandle) => (e: ReactMouseEvent) => {
     e.preventDefault()
@@ -539,6 +490,70 @@ export function CropDialog({
       window.removeEventListener('mouseup', onUp)
     }
   }, [view])
+
+  return { loaded, error, crop, setCrop, view, startDrag, apply }
+}
+
+export function CropDialog({
+  labels,
+  image,
+  onApply,
+  onCancel,
+  extraFooter,
+  lang = 'en',
+}: {
+  labels: ImageDialogLabels
+  /** source picture as a data URL */
+  image: string
+  /** cropped PNG (base64, no data: prefix) plus the kept-region fractions */
+  onApply: (png: string, crop: CropFractions) => void
+  onCancel: () => void
+  /** extra controls between the hint and the action buttons */
+  extraFooter?: ReactNode
+  /** language of the edge handle names */
+  lang?: Lang
+}): ReactElement {
+  const { loaded, error, crop, setCrop, view, startDrag, apply } = useCropPreview(
+    image,
+    'image/png',
+    (url, region) => onApply(toBase64(url), region),
+  )
+
+  // Esc / Tab / initial focus come from useModalKeys on the backdrop.
+  const modalKeys = useModalKeys(onCancel, { restoreFocus: true })
+  // useModalKeys lands on the first control, which is Cancel, so Enter would
+  // cancel while the hint promises "Enter to apply". Apply is disabled until
+  // the picture is in; once it is, hand that default focus to Apply unless the
+  // user already moved on to a handle.
+  const applyRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!loaded || error) return
+    const backdrop = modalKeys.ref.current
+    const active = document.activeElement
+    const first = backdrop?.querySelector('input, textarea, select, button')
+    if (!backdrop?.contains(active) || active === backdrop || active === first) {
+      applyRef.current?.focus()
+    }
+  }, [loaded, error, modalKeys.ref])
+
+  const minSide = useCallback(
+    () => ({
+      w: view ? MIN_CROP_PX / view.w : 0,
+      h: view ? MIN_CROP_PX / view.h : 0,
+    }),
+    [view],
+  )
+
+  const onHandleKeyDown = (e: ReactKeyboardEvent, handle: CropEdge) => {
+    const delta = cropEdgeArrowDelta(e.key, handle, e.shiftKey)
+    if (!delta) return
+    const min = minSide()
+    const next = nudgeCropEdge(crop, handle, delta.dx, delta.dy, min.w, min.h)
+    if (next.l === crop.l && next.t === crop.t && next.r === crop.r && next.b === crop.b) return
+    e.preventDefault()
+    e.stopPropagation()
+    setCrop(next)
+  }
 
   const px = (v: number, total: number) => Math.round(v * total)
 
