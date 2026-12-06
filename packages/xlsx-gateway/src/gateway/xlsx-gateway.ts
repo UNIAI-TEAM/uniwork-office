@@ -74,7 +74,7 @@ import {
 } from './xlsx-filter'
 import { decodeOoxmlPart } from './xlsx-namespace'
 import { resolvedStyleEntries } from './xlsx-style-entries'
-import { escapeRegExp } from './xlsx-sheets'
+import { escapeRegExp, readAttribute as readXmlAttribute } from './xlsx-sheets'
 import { cloneSheetParts, renameTablesInWorksheet } from './xlsx-sheet-clone'
 import type { SheetAllocation, SheetEditPlan, SheetElement } from './xlsx-sheets'
 import {
@@ -561,18 +561,25 @@ export async function readBasicWorkbook(buffer: Buffer): Promise<ImportedXlsx> {
   const sharedStrings = await readSharedStrings(zip)
   const sheets: WorksheetState[] = []
   const sheetNamesById: Record<string, string> = {}
-  const sheetPattern = /<sheet\b((?:"[^"]*"|'[^']*'|[^>"'])*?)\/?>/g
-  let match: RegExpExecArray | null
-  while ((match = sheetPattern.exec(workbookXml)) !== null) {
-    const attributes = match[1] ?? ''
-    const name = readXmlAttribute(attributes, 'name')
-    const sheetNumber = readXmlAttribute(attributes, 'sheetId')
-    if (!name || !sheetNumber) continue
-    const decodedName = decodeXmlText(name)
+  // Workbook metadata is shared by every sheet. Inflate and index it once.
+  const relsPath = 'xl/_rels/workbook.xml.rels'
+  const targets = new Map<string, string>()
+  if (await zip.has(relsPath)) {
+    for (const [id, target] of worksheetTargets(await zip.readText(relsPath))) {
+      if (!targets.has(id)) targets.set(id, target)
+    }
+  }
+  for (const sheet of parseSheetElements(workbookXml)) {
+    const sheetNumber = readXmlAttribute(sheet.xml, 'sheetId')
+    if (!sheet.name || !sheetNumber) continue
+    if (sheet.relationshipId === undefined)
+      throw new Error(`Sheet "${sheet.name}" was not found in workbook.xml.`)
+    const target = targets.get(sheet.relationshipId)
+    if (!target) continue
     const id = `sheet-${sheetNumber}`
     let worksheetXml: string
     try {
-      worksheetXml = await zip.readText(await resolveWorksheetPath(zip, decodedName))
+      worksheetXml = await zip.readText(worksheetPartPath(target))
     } catch (error) {
       // a dangling relationship or missing part drops only this sheet;
       // malformed/escaping targets are security rejections and still abort
@@ -581,10 +588,10 @@ export async function readBasicWorkbook(buffer: Buffer): Promise<ImportedXlsx> {
     }
     sheets.push({
       id,
-      name: decodedName,
+      name: sheet.name,
       cells: parseWorksheetCells(inferWorksheetAddresses(worksheetXml), sharedStrings),
     })
-    sheetNamesById[id] = decodedName
+    sheetNamesById[id] = sheet.name
   }
   if (sheets.length === 0) throw new Error('Workbook contains no readable worksheets.')
   return {
@@ -608,8 +615,10 @@ export async function readSheetRows(buffer: Buffer, sheetName?: string): Promise
   const zip = await createBufferEntrySource(buffer)
   const workbookXml = await zip.readText('xl/workbook.xml')
   const sharedStrings = await readSharedStrings(zip)
-  const name = sheetName ?? firstSheetName(workbookXml)
-  const worksheetXml = await zip.readText(await resolveWorksheetPath(zip, name))
+  const sheets = parseSheetElements(workbookXml)
+  const sheet = sheetName === undefined ? sheets[0] : sheets.find((entry) => entry.name === sheetName)
+  if (!sheet && sheetName === undefined) throw new Error('Workbook contains no readable worksheets.')
+  const worksheetXml = await zip.readText(await sheetPath(zip, sheet, sheetName))
   const dateStyles = (await zip.has('xl/styles.xml'))
     ? dateStyleIndexes(await zip.readText('xl/styles.xml'))
     : new Set<number>()
@@ -675,15 +684,6 @@ export function serialDateText(serial: number, date1904: boolean): string {
   return timePart === '00:00:00' ? dayPart : `${dayPart} ${timePart}`
 }
 
-/** the name of the first sheet in workbook.xml */
-function firstSheetName(workbookXml: string): string {
-  const sheetPattern = /<sheet\b((?:"[^"]*"|'[^']*'|[^>"'])*?)\/?>/g
-  const match = sheetPattern.exec(workbookXml)
-  const name = match ? readXmlAttribute(match[1] ?? '', 'name') : undefined
-  if (!name) throw new Error('Workbook contains no readable worksheets.')
-  return decodeXmlText(name)
-}
-
 /** the zero-based column an A1 address names */
 function columnIndexOf(address: string): number {
   const match = /^\$?([A-Z]+)\$?[0-9]+$/.exec(address)
@@ -702,9 +702,7 @@ function cellText(
   date1904 = false,
 ): string {
   if (type === 'inlineStr') {
-    return [...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
-      .map((textMatch) => decodeCellText(textMatch[1] ?? ''))
-      .join('')
+    return displayedString(body)
   }
   const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
   if (rawValue === undefined) return ''
@@ -2648,21 +2646,35 @@ export async function resolveWorksheetPath(
   sheetName: string,
 ): Promise<string> {
   const workbookXml = await reader.readText('xl/workbook.xml')
-  const relationshipId = findSheetElement(workbookXml, sheetName)?.relationshipId
+  return sheetPath(reader, findSheetElement(workbookXml, sheetName), sheetName)
+}
+
+function* worksheetTargets(rels: string): Generator<[string, string]> {
+  for (const [tag] of rels.matchAll(/<Relationship\b(?:"[^"]*"|'[^']*'|[^>"'])*>/g)) {
+    const id = readXmlAttribute(tag, 'Id')
+    const target = readXmlAttribute(tag, 'Target')
+    if (id && target) yield [id, target]
+  }
+}
+
+function worksheetPartPath(target: string): string {
+  return resolveRelTarget('xl/workbook.xml', decodeXmlText(target).replace(/^\/?xl\//, ''))
+}
+
+async function sheetPath(
+  reader: Pick<EntrySource, 'readText'>,
+  sheet: SheetElement | undefined,
+  sheetName?: string,
+): Promise<string> {
+  const relationshipId = sheet?.relationshipId
   if (relationshipId === undefined)
-    throw new Error(`Sheet "${sheetName}" was not found in workbook.xml.`)
+    throw new Error(`Sheet "${sheetName ?? sheet?.name}" was not found in workbook.xml.`)
 
   const relationshipsXml = await reader.readText('xl/_rels/workbook.xml.rels')
-  // Two-step lookup: attribute order varies by producer (openpyxl puts
-  // Target before Id), so never assume Id precedes Target.
-  const relationshipXml = new RegExp(
-    `<Relationship\\b[^>]*\\bId="${escapeRegExp(relationshipId)}"[^>]*/?>`,
-  ).exec(relationshipsXml)?.[0]
-  const targetMatch =
-    relationshipXml === undefined ? undefined : /\bTarget="([^"]+)"/.exec(relationshipXml)?.[1]
-  if (!targetMatch) throw new Error(`Relationship ${relationshipId} was not found.`)
-  const target = decodeXmlText(targetMatch).replace(/^\/?xl\//, '')
-  return resolveRelTarget('xl/workbook.xml', target)
+  for (const [id, target] of worksheetTargets(relationshipsXml)) {
+    if (id === relationshipId) return worksheetPartPath(target)
+  }
+  throw new Error(`Relationship ${relationshipId} was not found.`)
 }
 
 function replaceSheetName(workbookXml: string, before: string, after: string): string {
@@ -2699,9 +2711,7 @@ function readHeaderCellText(
   const type = readXmlAttribute(attributes, 't')
   if (type === 'e') return { kind: 'opaque' }
   if (type === 'inlineStr') {
-    const text = [...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
-      .map((textMatch) => decodeCellText(textMatch[1] ?? ''))
-      .join('')
+    const text = displayedString(body)
     return text === '' ? { kind: 'blank' } : { kind: 'text', text, plain: true }
   }
   const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
@@ -3475,9 +3485,7 @@ function cellState(
   if (type === 's' && !sharedStrings)
     throw new Error(`Shared-string cell ${address} is not writable in this PoC.`)
   if (type === 'inlineStr') {
-    const value = [...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
-      .map((run) => decodeCellText(run[1] ?? ''))
-      .join('')
+    const value = displayedString(body)
     return { value }
   }
   const raw = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
@@ -3514,11 +3522,18 @@ async function readSharedStrings(source: EntrySource): Promise<readonly string[]
 }
 
 export function parseSharedStringsXml(xml: string): string[] {
-  return [...xml.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map((itemMatch) =>
-    [...(itemMatch[1] ?? '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
-      .map((textMatch) => decodeCellText(textMatch[1] ?? ''))
-      .join(''),
+  return Array.from(xml.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g), (entry) =>
+    displayedString(entry[1] ?? ''),
   )
+}
+
+/** Plain and rich strings share visible text runs; rPh holds a separate pronunciation guide. */
+function displayedString(body: string): string {
+  let text = ''
+  for (const match of body.matchAll(/<rPh\b[^>]*?(?:\/>|>[\s\S]*?<\/rPh>)|<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g)) {
+    if (match[1]) text += decodeCellText(match[1])
+  }
+  return text
 }
 
 /** Cell addresses outside the Excel grid cannot exist in a valid file; skip them. Exported for tests. */
@@ -3555,8 +3570,4 @@ function decodeCellText(input: string): string {
 
 function escapeXmlAttribute(input: string): string {
   return escapeXmlText(input).replaceAll('"', '&quot;').replaceAll("'", '&apos;')
-}
-
-function readXmlAttribute(attributes: string, name: string): string | undefined {
-  return new RegExp(`(?:^|\\s)${escapeRegExp(name)}="([^"]*)"`).exec(attributes)?.[1]
 }
