@@ -6,7 +6,8 @@ import {
 } from '@genoffice/docx-engine'
 import type { Lang } from '@genoffice/i18n'
 import type { MergeOutputMode } from '../../shared/ipc'
-import { buildDocBytes, type FileActionContext } from '../file-actions'
+import { buildDocBytes, currentDocGeneration, type FileActionContext } from '../file-actions'
+import { waitForFullContent } from '../phased-content'
 import type { PmNode } from '../editor/convert'
 import type { TFunc } from '../i18n/locale'
 import { mergeAllRecords, substituteMergeFields } from './template'
@@ -114,41 +115,30 @@ export async function buildMailMergeFiles(
   ctx: FileActionContext,
   request: MailMergeRequest,
 ): Promise<MailMergeFile[]> {
-  const editor = ctx.editor
-  if (!editor || request.records.length === 0) return []
-  const template = editor.getJSON() as PmNode
+  if (!ctx.editor || !request.records.length) return []
+  const generation = currentDocGeneration()
+  await waitForFullContent()
+  if (generation !== currentDocGeneration()) return []
+  window.dispatchEvent(new Event('ai-docs-commit-tables'))
+  // Capture the settled settings once. Re-reading the editor context inside
+  // each save would also replace the envelope or label paper with the template's.
+  if (ctx.settleFontSettings) ctx = { ...(await ctx.settleFontSettings()), settleFontSettings: undefined }
+  if (generation !== currentDocGeneration() || !ctx.editor || !ctx.doc) return []
+  const template = ctx.editor.getJSON() as PmNode
   if (request.mode === 'labels' || request.mode === 'envelopes') {
     if (!request.layout) return []
     // the output prints on the layout's paper, not the template's
-    const layoutCtx: FileActionContext = {
+    ctx = {
       ...ctx,
       section: layoutSection(request.layout, ctx.section),
       sectionDirty: true,
     }
-    if (request.mode === 'labels') {
-      const cells = request.records.map((record) =>
-        cellContentOf(substituteMergeFields(template, record)),
-      )
-      const bytes = await buildDocBytes(layoutCtx, labelSheetDoc(cells, request.layout))
-      if (!bytes) return []
-      return [{ name: mergedDocumentName(ctx), bytes }]
-    }
-    const files: MailMergeFile[] = []
-    for (const record of request.records) {
-      const bytes = await buildDocBytes(layoutCtx, substituteMergeFields(template, record))
-      if (!bytes) continue
-      files.push({
-        name: `${mergeOutputFileName(request.namePattern, record, request.fields)}.docx`,
-        bytes,
-      })
-    }
-    return files
   }
-  if (request.mode === 'perRecord') {
+  if (request.mode === 'perRecord' || request.mode === 'envelopes') {
     const files: MailMergeFile[] = []
     for (const record of request.records) {
       const bytes = await buildDocBytes(ctx, substituteMergeFields(template, record))
-      if (!bytes) continue
+      if (!bytes || generation !== currentDocGeneration()) return []
       files.push({
         name: `${mergeOutputFileName(request.namePattern, record, request.fields)}.docx`,
         bytes,
@@ -156,8 +146,14 @@ export async function buildMailMergeFiles(
     }
     return files
   }
-  const bytes = await buildDocBytes(ctx, mergeAllRecords(template, request.records))
-  if (!bytes) return []
+  const merged = request.mode === 'labels'
+    ? labelSheetDoc(
+        request.records.map((row) => cellContentOf(substituteMergeFields(template, row))),
+        request.layout!,
+      )
+    : mergeAllRecords(template, request.records)
+  const bytes = await buildDocBytes(ctx, merged)
+  if (!bytes || generation !== currentDocGeneration()) return []
   return [{ name: mergedDocumentName(ctx), bytes }]
 }
 
