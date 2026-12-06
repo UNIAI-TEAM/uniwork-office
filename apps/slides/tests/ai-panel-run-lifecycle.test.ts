@@ -1,8 +1,10 @@
+import type { AgentSkill } from '@genoffice/agent-core'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const agentHarness = vi.hoisted(() => ({
+  skill: null as AgentSkill | null,
   events: null as null | {
     onToolExecuted?: (event: {
       call: { id: string; name: string; input: unknown }
@@ -24,7 +26,8 @@ vi.mock('@genoffice/agent-core', async () => {
     AgentLoop: class MockAgentLoop {
       busy = false
 
-      constructor(options: { events?: typeof agentHarness.events }) {
+      constructor(options: { skill: AgentSkill; events?: typeof agentHarness.events }) {
+        agentHarness.skill = options.skill
         agentHarness.events = options.events ?? null
       }
 
@@ -130,6 +133,7 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  agentHarness.skill = null
   agentHarness.events = null
   agentHarness.run.mockReset()
   agentHarness.cancel.mockReset()
@@ -230,5 +234,81 @@ describe('AiPanel agent run lifecycle (slides)', () => {
     expect(agentHarness.run).toHaveBeenCalledWith('Polish this slide', [
       { base64: 'AAAA', mime: 'image/png' },
     ])
+  })
+
+  it.each(['submit', 'skip'] as const)('preserves questionnaire answers on %s', async (action) => {
+    const { container } = mount(
+      createElement(
+        AiPanel,
+        panelProps({
+          currentFilePath: '/tmp/deck.pptx',
+          preset: { text: 'Plan the deck', nonce: 1, autoRun: true },
+        }),
+      ),
+    )
+    await flushEffects()
+    const click = (selector: string) =>
+      act(() => container.querySelector<HTMLButtonElement>(selector)!.click())
+    const questions = [
+      { id: 'topics', label: 'Topics?', options: ['Intro', 'Budget'], multi: true },
+      { id: 'tone', label: 'Tone?', options: ['Formal'] },
+    ]
+    const ask = () =>
+      agentHarness.skill!.executeTool({
+        id: 'q',
+        name: 'ask_clarification',
+        input: { questions },
+      })
+    let result!: ReturnType<typeof ask>
+    act(() => {
+      result = ask()
+    })
+    vi.useFakeTimers()
+    try {
+      click('.ai-clarify-opt:nth-child(1)')
+      click('.ai-clarify-opt:nth-child(2)')
+      act(() => vi.advanceTimersByTime(300))
+      expect(container.querySelector('.ai-clarify-label')?.textContent).toBe('Topics?')
+      click('.ai-clarify-next')
+      click('.ai-clarify-opt')
+      act(() => {
+        const input = container.querySelector<HTMLInputElement>('.ai-clarify-other')!
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input,
+          '  Plain  ',
+        )
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      act(() => vi.advanceTimersByTime(300))
+      expect(container.querySelector('.ai-clarify-label')?.textContent).toBe('Tone?')
+      click('.ai-clarify-head-arrow')
+      expect(container.querySelectorAll('[aria-checked="true"]')).toHaveLength(2)
+      click('.ai-clarify-next')
+      expect(container.querySelector<HTMLInputElement>('.ai-clarify-other')?.value).toBe(
+        '  Plain  ',
+      )
+      click('.ai-clarify-opt')
+      if (action === 'skip') click('.ai-clarify-skip')
+      act(() => vi.advanceTimersByTime(500))
+      expect(container.querySelector('.ai-clarify-card')).toBeNull()
+      const output = (await result).output
+      const receipt = Array.from(container.querySelectorAll('.ai-clarify-answered-row'), (row) => [
+        row.querySelector('.ai-clarify-answered-q')?.textContent,
+        row.querySelector('.ai-clarify-answered-a')?.textContent,
+      ])
+      if (action === 'skip') {
+        expect(output).toContain('The user skipped the questionnaire.')
+        expect(receipt).toEqual([])
+      } else {
+        expect(output).toContain('Topics?: Intro、Budget\nTone?: Formal、Plain')
+        expect(receipt).toEqual([
+          ['Topics?', 'Intro、Budget'],
+          ['Tone?', 'Formal、Plain'],
+        ])
+        expect(container.querySelectorAll('.ai-clarify-answered')).toHaveLength(1)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
