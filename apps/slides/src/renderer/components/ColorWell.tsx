@@ -18,16 +18,52 @@ export function ColorWell({
   value,
   label,
   onPick,
+  debounceCustom = false,
 }: {
   /** current color (#rrggbb), painted on the trigger */
   readonly value: string
   readonly label: string
   readonly onPick: (hex: string) => void
+  /** For expensive edits, coalesce native picker previews but commit its final choice immediately. */
+  readonly debounceCustom?: boolean
 }): React.JSX.Element {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   useEscOverlay(open)
   const wrapRef = useRef<HTMLSpanElement>(null)
+  const pickRef = useRef(onPick)
+  pickRef.current = onPick
+  useEffect(() => {
+    if (!open || !debounceCustom) return
+    const input = wrapRef.current?.querySelector<HTMLInputElement>('input[type="color"]')
+    if (!input) return
+    let timer: number | undefined
+    let previewed: string | undefined
+    const confirm = () => {
+      window.clearTimeout(timer)
+      const hex = input.value
+      if (previewed !== hex) pickRef.current(hex)
+      previewed = undefined
+    }
+    const preview = () => {
+      const hex = input.value
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (previewed !== hex) pickRef.current(hex)
+        previewed = hex
+      }, 200)
+    }
+    // Native change marks confirmation even when React has already consumed the
+    // same value through an input event. Keep that boundary separate from previews.
+    input.addEventListener('input', preview)
+    input.addEventListener('change', confirm)
+    return () => {
+      window.clearTimeout(timer)
+      input.removeEventListener('input', preview)
+      input.removeEventListener('change', confirm)
+    }
+  }, [open, debounceCustom])
+
   useEffect(() => {
     if (!open) return
     const onDown = (event: MouseEvent): void => {
@@ -84,11 +120,16 @@ export function ColorWell({
             setOpen(false)
           }}
           moreInputProps={{
+            // React must not restore the previous prop between a native preview and
+            // confirmation. This input keeps its own draft until the picker closes.
+            ...(debounceCustom ? { value: undefined, defaultValue: value } : {}),
             // re-fires change even when the confirmed color equals the shown one
             onPointerDown: (e) => armColorInput(e.currentTarget),
             // apply live without closing: unmounting the hidden input would
             // tear down the still-open native color dialog
-            onChange: (e) => onPick(e.currentTarget.value),
+            onChange: (e) => {
+              if (!debounceCustom) onPick(e.currentTarget.value)
+            },
           }}
         />
       )}

@@ -999,14 +999,11 @@ export function setSlideBackground(
 ): void {
   const previousXml = patchSlideXml(slide)
   slide.bodyPrefix = patchSlideBackgroundXml(slide.bodyPrefix, fill)
-  slide.background =
-    typeof fill === 'string'
-      ? { type: 'solid', color: fill }
-      : {
-          type: 'gradient',
-          stops: fill.stops.map((s) => ({ pos: s.pos, color: s.color })),
-          ...(fill.radial ? { path: 'circle' as const } : { angle: Math.round(fill.angle ?? 0) }),
-        }
+  // Read the small background fragment just written. This keeps live preview and
+  // reopen on the same color, stop precision and linear/path geometry.
+  const background = parseBackground(slide.bodyPrefix, {})
+  if (background) slide.background = background
+  else delete slide.background
   slide.bgOwn = true
   slide.structureDirty = true
   cleanupSupersededSlideResources(opened, slide, previousXml, patchSlideXml(slide))
