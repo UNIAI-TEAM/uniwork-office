@@ -29,6 +29,7 @@
     "./clarify-card.css": "./src/clarify-card.css",
     "./ai-panel.css": "./src/ai-panel.css",
     "./ai-dock-narrow.css": "./src/ai-dock-narrow.css",
+    "./edit-queue-card.css": "./src/edit-queue-card.css",
     "./ai-queue-strip.css": "./src/ai-queue-strip.css",
     "./ai-usage.css": "./src/ai-usage.css",
     "./image-dialogs.css": "./src/image-dialogs.css",
