@@ -1,3 +1,4 @@
+import { decodeCellText } from './xlsx-cell-text'
 /// PivotTable definition reader: parses a pivotTable part plus its
 /// pivotCacheDefinition into the layout/fields model the recompute engine
 /// consumes. Anything outside the supported envelope lands in `unsupported`
@@ -136,7 +137,7 @@ function parseSharedItems(cacheFieldXml: string): PivotSharedItem[] {
   for (const match of container.matchAll(pattern)) {
     const kind = match[1]
     const value = attr(match[0], 'v')
-    if (kind === 's') items.push(decodeEntities(value ?? ''))
+    if (kind === 's') items.push(decodeCellText(value ?? ''))
     else if (kind === 'n') items.push(Number(value ?? '0'))
     else if (kind === 'b') items.push(value === '1' || value === 'true')
     else if (kind === 'd') items.push(decodeEntities(value ?? ''))

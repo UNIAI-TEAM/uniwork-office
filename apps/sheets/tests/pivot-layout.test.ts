@@ -16,14 +16,25 @@ const GRID = [
 ]
 
 describe('buildPivotLayout', () => {
+  it('removes only the rich document terminator, retaining source spaces and line breaks', () => {
+    const stream = ' A\rB \r\r\n'
+    const cell = { p: { id: 'rich', documentStyle: {}, body: { dataStream: stream } } }
+    const grid = readPivotSourceGrid({
+      getCellDatas: () => [[{ v: 'Label' }], [cell], [{ v: 'literal\r\n' }]],
+      getNumberFormats: () => [[], [], []],
+      getFormulas: () => [[], [], []],
+    }, false)
+    expect(grid).toEqual([['Label'], [' A\nB \n'], ['literal\r\n']])
+  })
+
   it('sums currency-formatted source values while retaining formatted date labels', () => {
     const grid = readPivotSourceGrid(
       {
-        getRawValues: () => [
+        getCellDatas: () => [
           ['Date', 'Employee', 'Amount'],
           [45292, 'Anna', 40],
           [45293, 'Anna', 35],
-        ],
+        ].map((row) => row.map((v) => ({ v }))),
         getNumberFormats: () => [
           ['General', 'General', 'General'],
           ['m/d/yyyy', 'General', '$#,##0'],

@@ -1,4 +1,5 @@
-import { isTrueBooleanCell } from './xlsx-escapes'
+import { decodeCellText, displayedString, parseSharedStringsXml } from './xlsx-cell-text'
+import { decodeXmlText, encodeXlsxEscapes, isTrueBooleanCell } from './xlsx-escapes'
 import { ensureRelationshipNamespace } from './xlsx-namespace'
 import { columnLabel } from '../domain/cell-address'
 import { shortDateNumFmtId } from '../shared/short-date'
@@ -304,26 +305,13 @@ export async function applyPivotAdditions(
 
 /// One raw source row: element per cacheField, in fieldNames order.
 /// Strings are the decoded text; numbers are JS numbers; null = blank.
-type SourceValue = string | number | null
+type SourceValue = string | number | boolean | null
 
 /// Read the shared-string table from the package (returns [] when absent).
 async function readPivotSharedStrings(pkg: MutablePackage): Promise<readonly string[]> {
   if (!(await pkg.has('xl/sharedStrings.xml'))) return []
   const xml = await pkg.readText('xl/sharedStrings.xml')
-  return [...xml.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map((m) =>
-    [...(m[1] ?? '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
-      .map((tm) => decodePivotXmlEntities(tm[1] ?? ''))
-      .join(''),
-  )
-}
-
-function decodePivotXmlEntities(s: string): string {
-  return s
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
+  return parseSharedStringsXml(xml)
 }
 
 /// Resolve the worksheet path for a source sheet name. Attribute order and
@@ -400,7 +388,7 @@ function pivotCellValue(
   const type = /\bt="([^"]+)"/.exec(attributes)?.[1]
 
   if (type === 'inlineStr') {
-    return decodePivotXmlEntities(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/.exec(body)?.[1] ?? '')
+    return displayedString(body)
   }
   const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
   if (rawValue === undefined) return null
@@ -408,10 +396,10 @@ function pivotCellValue(
     const idx = Number(rawValue)
     return sharedStrings[idx] ?? null
   }
-  if (type === 'str') return decodePivotXmlEntities(rawValue)
-  if (type === 'b') return isTrueBooleanCell(rawValue) ? 1 : 0
+  if (type === 'str') return decodeCellText(rawValue)
+  if (type === 'b') return isTrueBooleanCell(rawValue)
   const n = Number(rawValue)
-  return Number.isFinite(n) ? n : decodePivotXmlEntities(rawValue)
+  return Number.isFinite(n) ? n : decodeXmlText(rawValue)
 }
 
 // ─── Cache records XML builder ───────────────────────────────────────────────
@@ -476,18 +464,20 @@ function buildCacheRecordsXml(
         if (dimensionFields.has(colOffset)) {
           const lookup = sharedItemsByField.get(colOffset)!
           const grouping = groupingByField.get(colOffset)
-          const key = grouping ? groupLabel(grouping, value) : value === null ? '' : String(value)
+          // Dimension lookups historically use 1/0 for booleans. Changing that convention
+          // requires typed axis members end to end; direct records have no such constraint.
+          const axisValue = typeof value === 'boolean' ? Number(value) : value
+          const key = grouping ? groupLabel(grouping, axisValue) : String(axisValue ?? '')
           const idx = lookup.get(key)
           if (idx === undefined) {
             return '<m/>'
           }
           return `<x v="${idx}"/>`
         }
-        if (value === null || value === '') return '<m/>'
+        if (value === null) return '<m/>'
         if (typeof value === 'number') return `<n v="${value}"/>`
-        const n = Number(value)
-        if (Number.isFinite(n)) return `<n v="${n}"/>`
-        return `<s v="${escapeAttribute(String(value))}"/>`
+        if (typeof value === 'boolean') return `<b v="${value ? 1 : 0}"/>`
+        return `<s v="${escapeCacheText(value)}"/>`
       })
       return `<r>${cells.join('')}</r>`
     })
@@ -727,7 +717,7 @@ export function buildCacheDefinitionXml(
         items.length === 0
           ? '<sharedItems/>'
           : `<sharedItems count="${items.length}">` +
-            items.map((item) => `<s v="${escapeAttribute(item)}"/>`).join('') +
+            items.map((item) => `<s v="${escapeCacheText(item)}"/>`).join('') +
             '</sharedItems>'
       return `<cacheField name="${escapeAttribute(name)}" numFmtId="0">${sharedItems}</cacheField>`
     })
@@ -1110,4 +1100,9 @@ function escapeAttribute(input: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+/** XML normalizes literal attribute whitespace; cache text is an OOXML xstring. */
+function escapeCacheText(text: string): string {
+  return escapeAttribute(encodeXlsxEscapes(text)).replaceAll('\n', '&#10;').replaceAll('\t', '&#9;')
 }

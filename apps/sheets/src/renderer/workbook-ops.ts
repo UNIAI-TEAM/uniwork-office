@@ -5,7 +5,7 @@
  * helpers applied against the live Univer runtime. Extracted from App.tsx;
  * every function receives its runtime and state explicitly.
  */
-import { isDefaultFormat, numfmt } from '@univerjs/core'
+import { isDefaultFormat, numfmt, type ICellData, type Nullable } from '@univerjs/core'
 import { DATE_1904_OFFSET, isCalendarDatePattern } from './numfmt-fix'
 import type {
   AddPivotOperation,
@@ -251,14 +251,20 @@ export function applyAiTableColumnAdd(
 /// numeric.
 export function readPivotSourceGrid(
   range: {
-    getRawValues(): unknown[][]
+    getCellDatas(): Nullable<ICellData>[][]
     getNumberFormats(): string[][]
     getFormulas(): string[][]
   },
   date1904: boolean,
   valueFields: readonly string[] = [],
 ): (string | number | boolean | null)[][] {
-  const rawValues = range.getRawValues() as (string | number | boolean | null)[][]
+  const rawValues = range.getCellDatas().map((row) =>
+    row.map((cell) => {
+      const stream = cell?.p?.body?.dataStream
+      if (typeof stream === 'string') return stream.replace(/\r\n$/, '').replace(/\r/g, '\n')
+      return cell?.v ?? null
+    }),
+  )
   const valueColumns = new Set(
     (rawValues[0] ?? []).flatMap((header, index) =>
       valueFields.includes(String(header ?? '').trim()) ? [index] : [],
