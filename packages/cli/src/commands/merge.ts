@@ -55,86 +55,61 @@ interface Merged {
   write(): Promise<void>
 }
 
-export const mergeCommand: CommandDef = {
-  name: 'merge',
-  summary:
-    'Fill {{key}} placeholders in a .docx, .pptx or .xlsx template with values from a JSON object.',
-  usage:
-    'merge <template.docx|pptx|xlsx> --data <json-file|inline-json|-> --out <path> [--force] [--strict]',
-  options: [
-    {
-      name: 'data',
-      value: 'json',
-      description:
-        'a JSON object of values: a file path, inline JSON, or "-" for stdin; nested objects flatten to dotted keys (a.b), arrays are not expanded',
-    },
-    { name: 'out', value: 'path', description: 'output file (required)' },
-    {
-      name: 'force',
-      description: 'overwrite an existing output file, or write while UniWork Office has the file open',
-    },
-    {
-      name: 'strict',
-      description:
-        'fail (exit 1, error unresolved_placeholder) instead of writing when a placeholder has no value',
-    },
-  ],
-  async run(args, ctx) {
-    const path = resolveInput(args.positionals[0], ctx)
-    const format = extension(path)
-    if (!(FORMATS as readonly string[]).includes(format)) {
-      throw new CliError(
-        EXIT.usage,
-        `cannot merge .${format} templates`,
-        { supported: [...FORMATS] },
-        { reason: 'unsupported', suggestion: 'pass a .docx, .pptx or .xlsx template' },
-      )
-    }
-    const { values, ignored } = readData(flagString(args, 'data'), ctx)
-    const output = resolveOutput(flagString(args, 'out'), ctx, {
-      force: flagBool(args, 'force'),
-      fresh: true,
-    })
-    const merged = await MERGE[format as Format](path, values, output, ctx)
-    const report = describe(merged, values)
-    if (flagBool(args, 'strict') && report.unresolved.length) {
-      throw new CliError(
-        EXIT.usage,
-        `${report.unresolved.length} unresolved placeholders in ${basename(path)}, nothing written`,
-        { unresolved_placeholders: report.unresolved, unused_keys: report.unused },
-        {
-          reason: 'unresolved_placeholder',
-          suggestion:
-            'add the keys listed in detail.unresolved_placeholders to --data, or drop --strict to write anyway',
-        },
-      )
-    }
-    await merged.write()
-    const result: CommandResult = {
-      summary: `${report.filled} placeholders filled, ${report.unresolved.length} unresolved`,
-      outputPath: output,
-      detail: {
-        format,
-        filled: report.filled,
-        used_keys: report.used,
-        unresolved_placeholders: report.unresolved,
-        unused_keys: report.unused,
-        ...(ignored.length ? { ignored_keys: ignored } : {}),
+export const execute: CommandDef['run'] = async (args, ctx) => {
+  const path = resolveInput(args.positionals[0], ctx)
+  const format = extension(path)
+  if (!(FORMATS as readonly string[]).includes(format)) {
+    throw new CliError(
+      EXIT.usage,
+      `cannot merge .${format} templates`,
+      { supported: [...FORMATS] },
+      { reason: 'unsupported', suggestion: 'pass a .docx, .pptx or .xlsx template' },
+    )
+  }
+  const { values, ignored } = readData(flagString(args, 'data'), ctx)
+  const output = resolveOutput(flagString(args, 'out'), ctx, {
+    force: flagBool(args, 'force'),
+    fresh: true,
+  })
+  const merged = await MERGE[format as Format](path, values, output, ctx)
+  const report = describe(merged, values)
+  if (flagBool(args, 'strict') && report.unresolved.length) {
+    throw new CliError(
+      EXIT.usage,
+      `${report.unresolved.length} unresolved placeholders in ${basename(path)}, nothing written`,
+      { unresolved_placeholders: report.unresolved, unused_keys: report.unused },
+      {
+        reason: 'unresolved_placeholder',
+        suggestion:
+          'add the keys listed in detail.unresolved_placeholders to --data, or drop --strict to write anyway',
       },
-    }
-    if (report.unresolved.length) {
-      const shown = report.unresolved.slice(0, 5).map((u) => `${u.placeholder} (${where(u)})`)
-      const nested = report.unresolved.some((u) => u.reason === 'unreachable_nested')
-      result.warnings = [
-        {
-          code: 'unresolved_placeholder',
-          message: `${report.unresolved.length} placeholders were left in place: ${shown.join(', ')}${report.unresolved.length > shown.length ? ', …' : ''}`,
-          suggestion: `add the missing keys to --data${nested ? ', ungroup the nested groups' : ''}, or pass --strict to fail instead`,
-        },
-      ]
-    }
-    return result
-  },
+    )
+  }
+  await merged.write()
+  const result: CommandResult = {
+    summary: `${report.filled} placeholders filled, ${report.unresolved.length} unresolved`,
+    outputPath: output,
+    detail: {
+      format,
+      filled: report.filled,
+      used_keys: report.used,
+      unresolved_placeholders: report.unresolved,
+      unused_keys: report.unused,
+      ...(ignored.length ? { ignored_keys: ignored } : {}),
+    },
+  }
+  if (report.unresolved.length) {
+    const shown = report.unresolved.slice(0, 5).map((u) => `${u.placeholder} (${where(u)})`)
+    const nested = report.unresolved.some((u) => u.reason === 'unreachable_nested')
+    result.warnings = [
+      {
+        code: 'unresolved_placeholder',
+        message: `${report.unresolved.length} placeholders were left in place: ${shown.join(', ')}${report.unresolved.length > shown.length ? ', …' : ''}`,
+        suggestion: `add the missing keys to --data${nested ? ', ungroup the nested groups' : ''}, or pass --strict to fail instead`,
+      },
+    ]
+  }
+  return result
 }
 
 function where(u: Unresolved): string {
@@ -503,3 +478,5 @@ async function mergeXlsx(
     },
   }
 }
+
+export { mergeCommand } from './document-commands'

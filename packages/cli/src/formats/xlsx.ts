@@ -1,3 +1,4 @@
+import type { ReadWhere } from '../document-options'
 import { approvedLinkSources } from '../../../../apps/sheets/src/main/external-link-sources'
 import { assertAllowed, assertLocalLinkPath, extension } from '../fs'
 import { assertPackageWithinLimits } from '../limits'
@@ -334,8 +335,7 @@ export type FillEcho =
         stops: { position: number; color: StyleColorEcho }[]
       }
     }
-export type ReadWhere = 'formula' | 'error' | 'empty' | 'number' | 'text'
-export const READ_WHERE: readonly ReadWhere[] = ['formula', 'error', 'empty', 'number', 'text']
+export { READ_WHERE, type ReadWhere } from '../document-options'
 
 const ERROR_VALUE = /^#(N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA)$/
 

@@ -1,7 +1,5 @@
 import { flagBool } from '../args'
 import type { CommandDef } from '../registry'
-import { docsCatalog } from '../formats/docx'
-import { sheetCatalog, sheetGuideText } from '../formats/xlsx-catalog'
 import {
   opLines,
   renderGroups,
@@ -20,69 +18,56 @@ const DOMAINS: readonly GuideDomain[] = ['slides', 'docs', 'sheets']
  * markdown, the sheets zod schema, the docs op registry and tool schemas), so the guide cannot
  * drift from what `apply` accepts; `--json` returns the same catalog with each op's schema.
  */
-export const guideCommand: CommandDef = {
-  name: 'guide',
-  summary: 'Print the op reference and design guides an agent needs before writing ops or specs.',
-  usage: 'guide <slides|docs|sheets> [group|op|design|spec] [--index] [--fingerprint]',
-  options: [
-    { name: 'index', description: 'one-line signature of every op instead of a group guide' },
-    {
-      name: 'fingerprint',
-      description:
-        'only the catalog fingerprint (changes with any op or field); no domain = all three',
-    },
-  ],
-  async run(args) {
-    const [domain, topic] = args.positionals
-    const json = flagBool(args, 'json')
-    if (flagBool(args, 'fingerprint') && (domain === undefined || isDomain(domain))) {
-      return fingerprints(domain, json)
+export const execute: CommandDef['run'] = async (args) => {
+  const [domain, topic] = args.positionals
+  const json = flagBool(args, 'json')
+  if (flagBool(args, 'fingerprint') && (domain === undefined || isDomain(domain))) {
+    return fingerprints(domain, json)
+  }
+  if (!isDomain(domain)) {
+    throw new CliError(
+      EXIT.usage,
+      'guides available for: slides, docs, sheets',
+      { usage: 'genoffice guide slides | genoffice guide docs | genoffice guide sheets' },
+      {
+        reason: domain === undefined ? 'missing_argument' : 'invalid_argument',
+        suggestion: 'run `genoffice guide slides|docs|sheets`',
+      },
+    )
+  }
+  if (domain === 'slides' && (topic === 'design' || topic === 'spec')) {
+    const { SLIDES_GUIDES } = await import('@genoffice/pipelines/slides')
+    return { summary: SLIDES_GUIDES[topic].content }
+  }
+  const { catalog, text } = await load(domain, topic, flagBool(args, 'index'))
+  if (!topic) return { summary: text(), ...(json ? { detail: { ...catalog } } : {}) }
+  const group = catalog.groups.find((g) => g.name === topic)
+  if (group) {
+    const entries = catalog.ops.filter((e) => e.group === topic)
+    return {
+      summary: text(topic),
+      ...(json
+        ? { detail: { domain, fingerprint: catalog.fingerprint, group, ops: entries } }
+        : {}),
     }
-    if (!isDomain(domain)) {
-      throw new CliError(
-        EXIT.usage,
-        'guides available for: slides, docs, sheets',
-        { usage: 'genoffice guide slides | genoffice guide docs | genoffice guide sheets' },
-        {
-          reason: domain === undefined ? 'missing_argument' : 'invalid_argument',
-          suggestion: 'run `genoffice guide slides|docs|sheets`',
-        },
-      )
-    }
-    if (domain === 'slides' && (topic === 'design' || topic === 'spec')) {
-      const { SLIDES_GUIDES } = await import('@genoffice/pipelines/slides')
-      return { summary: SLIDES_GUIDES[topic].content }
-    }
-    const { catalog, text } = await load(domain, topic, flagBool(args, 'index'))
-    if (!topic) return { summary: text(), ...(json ? { detail: { ...catalog } } : {}) }
-    const group = catalog.groups.find((g) => g.name === topic)
-    if (group) {
-      const entries = catalog.ops.filter((e) => e.group === topic)
-      return {
-        summary: text(topic),
-        ...(json
-          ? { detail: { domain, fingerprint: catalog.fingerprint, group, ops: entries } }
-          : {}),
-      }
-    }
-    const entry = catalog.ops.find((e) => e.op === topic)
-    if (!entry) {
-      const names = [...catalog.groups.map((g) => g.name), ...catalog.ops.map((e) => e.op)]
-      const guess = didYouMean(topic, names)
-      throw new CliError(
-        EXIT.usage,
-        `unknown group or op: ${topic}`,
-        { groups: catalog.groups.map((g) => g.name) },
-        {
-          reason: 'invalid_argument',
-          suggestion: guess
-            ? `did you mean ${guess}?`
-            : `run \`genoffice guide ${domain}\` for the groups and ops`,
-        },
-      )
-    }
-    return { summary: opText(entry), ...(json ? { detail: { ...entry } } : {}) }
-  },
+  }
+  const entry = catalog.ops.find((e) => e.op === topic)
+  if (!entry) {
+    const names = [...catalog.groups.map((g) => g.name), ...catalog.ops.map((e) => e.op)]
+    const guess = didYouMean(topic, names)
+    throw new CliError(
+      EXIT.usage,
+      `unknown group or op: ${topic}`,
+      { groups: catalog.groups.map((g) => g.name) },
+      {
+        reason: 'invalid_argument',
+        suggestion: guess
+          ? `did you mean ${guess}?`
+          : `run \`genoffice guide ${domain}\` for the groups and ops`,
+      },
+    )
+  }
+  return { summary: opText(entry), ...(json ? { detail: { ...entry } } : {}) }
 }
 
 function isDomain(value: string | undefined): value is GuideDomain {
@@ -104,8 +89,12 @@ async function load(
   topic: string | undefined,
   index: boolean,
 ): Promise<Loaded> {
-  if (domain === 'sheets') return { catalog: sheetCatalog(), text: sheetGuideText }
+  if (domain === 'sheets') {
+    const { sheetCatalog, sheetGuideText } = await import('../formats/xlsx-catalog')
+    return { catalog: sheetCatalog(), text: sheetGuideText }
+  }
   if (domain === 'docs') {
+    const { docsCatalog } = await import('../formats/docx')
     const { catalog, htmlRules } = await docsCatalog()
     return { catalog, text: (group) => docsGuideText(catalog, htmlRules, group) }
   }
@@ -178,3 +167,5 @@ async function fingerprints(
     ...(json ? { detail: { fingerprints: out } } : {}),
   }
 }
+
+export { guideCommand } from './document-commands'

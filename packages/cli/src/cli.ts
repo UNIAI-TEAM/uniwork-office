@@ -1,24 +1,26 @@
+import {
+  infoCommand,
+  convertCommand,
+  createCommand,
+  slidesCommand,
+  sheetCommand,
+  docsCommand,
+  mergeCommand,
+  pdfCommand,
+  renderCommand,
+  guideCommand,
+} from './commands/document-commands'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { flagBool, parseArgs } from './args'
 import { appendAudit } from './audit'
 import { capabilitiesCommand } from './commands/capabilities'
-import { convertCommand } from './commands/convert'
-import { docsCommand } from './commands/docs'
-import { createCommand } from './commands/create'
-import { guideCommand } from './commands/guide'
-import { mergeCommand } from './commands/merge'
 import { selectionCommand } from './commands/selection'
-import { infoCommand } from './commands/info'
 import { installCommand } from './commands/install'
 import { mcpCommand } from './commands/mcp'
 import { openCommand } from './commands/open'
-import { pdfCommand } from './commands/pdf'
-import { renderCommand } from './commands/render'
-import { sheetCommand } from './commands/sheet'
 import { skillCommand } from './commands/skill'
-import { slidesCommand } from './commands/slides'
 import { CommandRegistry, commandHelp, type CommandContext } from './registry'
 import {
   CliError,

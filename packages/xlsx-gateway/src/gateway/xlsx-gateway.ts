@@ -172,12 +172,8 @@ import {
 } from './xlsx-structure'
 import { StylesheetEditor, underlineXml } from './xlsx-styles'
 
-/** Shared with the CLI's pre-open check so both layers accept the same files. */
-export const XLSX_ZIP_LIMITS = {
-  maxParts: 10_000,
-  maxPartBytes: 256 * 1024 * 1024,
-  maxTotalBytes: 256 * 1024 * 1024,
-} as const
+import { XLSX_ZIP_LIMITS } from '@genoffice/zip-gate/limits'
+export { XLSX_ZIP_LIMITS }
 const MAX_ENTRY_COUNT = XLSX_ZIP_LIMITS.maxParts
 const MAX_UNCOMPRESSED_BYTES = XLSX_ZIP_LIMITS.maxTotalBytes
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'

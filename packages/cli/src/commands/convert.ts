@@ -1,71 +1,16 @@
+import type { PdfTarget } from '../formats/pdf'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
-import { PdfLoadError } from '@genoffice/pdf2docx'
 import { flagBool, flagString, type ParsedArgs } from '../args'
-import { csvToXlsx, sheetNameFromStem } from '../formats/csv'
-import { convertLegacyOffice } from '../formats/legacy-office'
 import { convertHwp } from '../formats/hwp'
 import { openSync, closeSync, fstatSync, readSync } from 'node:fs'
-import { convertOdp, convertOdt } from '../formats/odf'
-import { convertPdf, type PdfTarget } from '../formats/pdf'
-import { convertLegacyWorkbook, sheetToCsv } from '../formats/xlsx'
-import { exportViaApp, type AppExportTarget } from '../formats/app-export'
+import { exportViaApp } from '../formats/app-export'
 import { htmlToMarkdown, markdownToDocx, markdownToHtml } from '../formats/markdown'
-import { closeDocument, documentHtml, openDocument } from '../formats/docx'
+import { ROUTES, appTarget, describeRoutes } from '../document-options'
 import { extension, readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
 import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT } from '../result'
-
-/** Headless conversions, including the local LibreOffice and spreadsheet helpers. */
-const NODE_ROUTES: Record<string, readonly string[]> = {
-  pdf: ['docx', 'pptx', 'xlsx', 'md'],
-  csv: ['xlsx'],
-  doc: ['docx'],
-  hwp: ['docx'],
-  hwpx: ['docx'],
-  dot: ['docx'],
-  ppt: ['pptx'],
-  xls: ['xlsx'],
-  xlsb: ['xlsx'],
-  ods: ['xlsx'],
-  ots: ['xlsx'],
-  odt: ['docx'],
-  ott: ['docx'],
-  odp: ['pptx'],
-  otp: ['pptx'],
-  md: ['docx', 'html'],
-  markdown: ['docx', 'html'],
-  docx: ['md'],
-  xlsx: ['csv'],
-  xlsm: ['csv'],
-}
-
-/**
- * Conversions the GenOffice binary runs for us in its hidden headless-export
- * mode: anything that needs an app renderer (page layout for pdf, the Word
- * editor's HTML export, html2docx). Mirrors HEADLESS_TARGETS in the shell.
- */
-const APP_ROUTES: Record<string, readonly AppExportTarget[]> = {
-  pdf: ['html'],
-  csv: ['pdf'],
-  xls: ['pdf'],
-  md: ['pdf'],
-  markdown: ['pdf'],
-  docx: ['pdf', 'html'],
-  xlsx: ['pdf'],
-  xlsm: ['pdf'],
-  pptx: ['pdf'],
-  html: ['pdf', 'docx'],
-  htm: ['pdf', 'docx'],
-}
-
-const ROUTES: Record<string, readonly string[]> = Object.fromEntries(
-  [...new Set([...Object.keys(NODE_ROUTES), ...Object.keys(APP_ROUTES)])].map((from) => [
-    from,
-    [...(NODE_ROUTES[from] ?? []), ...(APP_ROUTES[from] ?? [])],
-  ]),
-)
 
 function isLegacyOfficeRoute(from: string, to: string): boolean {
   return (
@@ -75,96 +20,66 @@ function isLegacyOfficeRoute(from: string, to: string): boolean {
   )
 }
 
-function appTarget(from: string, to: string): AppExportTarget | null {
-  const target = APP_ROUTES[from]?.find((t) => t === to)
-  return target ?? null
-}
-
-export const convertCommand: CommandDef = {
-  name: 'convert',
-  summary: 'Convert a document to another format using the UniWork Office engines.',
-  usage: 'convert <file> --to <format> [--out <path>] [--force] [--password <pw>] [--sheet <name>]',
-  options: [
-    { name: 'to', value: 'format', description: 'target format: ' + describeRoutes() },
-    { name: 'out', value: 'path', description: 'output file (default: same name, new extension)' },
-    { name: 'force', description: 'overwrite an existing output file' },
-    { name: 'password', value: 'pw', description: 'password for an encrypted PDF' },
-    {
-      name: 'neutralize-formulas',
-      description: 'xlsx to CSV: export formula-like text with a leading apostrophe',
-    },
-    {
-      name: 'sheet',
-      value: 'name',
-      description: 'xlsx→csv: worksheet to export (default: the active one)',
-    },
-  ],
-  async run(args, ctx) {
-    const input = resolveInput(args.positionals[0], ctx)
-    const from = extension(input)
-    const to = flagString(args, 'to')?.toLowerCase()
-    if (!to)
-      throw new CliError(EXIT.usage, 'missing --to <format>', undefined, {
-        reason: 'missing_argument',
-      })
-    const targets = ROUTES[from]
-    if (!targets?.includes(to)) {
-      throw new CliError(
-        EXIT.usage,
-        `cannot convert .${from} to .${to}`,
-        { supported: describeRoutes() },
-        { reason: 'unsupported', suggestion: 'pick a route from detail.supported' },
-      )
-    }
-    const outFlag = flagString(args, 'out')
-    if (
-      ((from === 'pdf' && (to === 'md' || to === 'html')) ||
-        isLegacyOfficeRoute(from, to) ||
-        from === 'ods' ||
-        from === 'ots' ||
-        from === 'odt' ||
-        from === 'ott' ||
-        from === 'odp' ||
-        from === 'otp' ||
-        from === 'hwp' ||
-        from === 'hwpx') &&
-      outFlag &&
-      extension(outFlag) !== to
-    ) {
-      throw new CliError(
-        EXIT.usage,
-        `output file for .${from} conversion must end with .${to}: ${outFlag}`,
-        { expected_extension: `.${to}` },
-        {
-          reason: 'invalid_argument',
-          suggestion: `pass an --out path ending in .${to}`,
-        },
-      )
-    }
-    // before run(): the sidecar and app routes write the output themselves
-    const output = resolveOutput(outFlag, ctx, {
-      fallback: join(dirname(input), `${basename(input, extname(input))}.${to}`),
-      force: flagBool(args, 'force'),
-      fresh: true,
+export const execute: CommandDef['run'] = async (args, ctx) => {
+  const input = resolveInput(args.positionals[0], ctx)
+  const from = extension(input)
+  const to = flagString(args, 'to')?.toLowerCase()
+  if (!to)
+    throw new CliError(EXIT.usage, 'missing --to <format>', undefined, {
+      reason: 'missing_argument',
     })
-    if (samePath(input, output))
-      throw new CliError(
-        EXIT.usage,
-        `output path must differ from the input: ${output}`,
-        undefined,
-        {
-          reason: 'invalid_argument',
-          suggestion: 'pass a different --out',
-        },
-      )
-    const result = await run(input, from, to, output, args, ctx)
-    if (result.bytes) writeOutput(output, result.bytes)
-    return {
-      summary: `converted ${basename(input)} → ${basename(output)}`,
-      outputPath: output,
-      detail: result.detail,
-    }
-  },
+  const targets = ROUTES[from]
+  if (!targets?.includes(to)) {
+    throw new CliError(
+      EXIT.usage,
+      `cannot convert .${from} to .${to}`,
+      { supported: describeRoutes() },
+      { reason: 'unsupported', suggestion: 'pick a route from detail.supported' },
+    )
+  }
+  const outFlag = flagString(args, 'out')
+  if (
+    ((from === 'pdf' && (to === 'md' || to === 'html')) ||
+      isLegacyOfficeRoute(from, to) ||
+      from === 'ods' ||
+      from === 'ots' ||
+      from === 'odt' ||
+      from === 'ott' ||
+      from === 'odp' ||
+      from === 'otp' ||
+      from === 'hwp' ||
+      from === 'hwpx') &&
+    outFlag &&
+    extension(outFlag) !== to
+  ) {
+    throw new CliError(
+      EXIT.usage,
+      `output file for .${from} conversion must end with .${to}: ${outFlag}`,
+      { expected_extension: `.${to}` },
+      {
+        reason: 'invalid_argument',
+        suggestion: `pass an --out path ending in .${to}`,
+      },
+    )
+  }
+  // before run(): the sidecar and app routes write the output themselves
+  const output = resolveOutput(outFlag, ctx, {
+    fallback: join(dirname(input), `${basename(input, extname(input))}.${to}`),
+    force: flagBool(args, 'force'),
+    fresh: true,
+  })
+  if (samePath(input, output))
+    throw new CliError(EXIT.usage, `output path must differ from the input: ${output}`, undefined, {
+      reason: 'invalid_argument',
+      suggestion: 'pass a different --out',
+    })
+  const result = await run(input, from, to, output, args, ctx)
+  if (result.bytes) writeOutput(output, result.bytes)
+  return {
+    summary: `converted ${basename(input)} → ${basename(output)}`,
+    outputPath: output,
+    detail: result.detail,
+  }
 }
 
 function samePath(a: string, b: string): boolean {
@@ -240,10 +155,12 @@ async function run(
     return { bytes: await markdownToDocx(text, { file: input, ctx }), detail: { title } }
   }
   if (from === 'csv') {
+    const { csvToXlsx, sheetNameFromStem } = await import('../formats/csv')
     const sheet = sheetNameFromStem(basename(input, extname(input)))
     return { bytes: await csvToXlsx(readInput(input), sheet), detail: { sheet } }
   }
   if (to === 'csv') {
+    const { sheetToCsv } = await import('../formats/xlsx')
     const { csv, ...detail } = await sheetToCsv(input, {
       sheet: flagString(args, 'sheet'),
       neutralizeFormulas: flagBool(args, 'neutralize-formulas'),
@@ -253,25 +170,26 @@ async function run(
   }
   if (to === 'md') return docxToMarkdown(readInput(input), ctx)
   if (from === 'odt' || from === 'ott') {
+    const { convertOdt } = await import('../formats/odf')
     const r = await convertOdt(readInput(input))
     return { bytes: r.bytes, detail: r.detail }
   }
   if (from === 'odp' || from === 'otp') {
+    const { convertOdp } = await import('../formats/odf')
     const r = await convertOdp(readInput(input))
     return { bytes: r.bytes, detail: r.detail }
   }
-  if (isLegacyOfficeRoute(from, to)) return convertLegacyOffice(input, ctx.env)
+  if (isLegacyOfficeRoute(from, to)) {
+    const { convertLegacyOffice } = await import('../formats/legacy-office')
+    return convertLegacyOffice(input, ctx.env)
+  }
+  const { convertLegacyWorkbook } = await import('../formats/xlsx')
   const r = await convertLegacyWorkbook(input, output)
   return { detail: { sheets: r.sheets, cells: r.cells } }
 }
 
-function describeRoutes(): string {
-  return Object.entries(ROUTES)
-    .map(([from, tos]) => `${from}→${tos.join('/')}`)
-    .join(', ')
-}
-
 async function docxToMarkdown(docx: Uint8Array, ctx: CommandContext): Promise<Produced> {
+  const { closeDocument, documentHtml, openDocument } = await import('../formats/docx')
   const doc = await openDocument(docx)
   try {
     const exported = documentHtml(doc)
@@ -337,6 +255,10 @@ async function convertPdfOrThrow(
   password: string | undefined,
   ctx: CommandContext,
 ) {
+  const [{ PdfLoadError }, { convertPdf }] = await Promise.all([
+    import('@genoffice/pdf2docx'),
+    import('../formats/pdf'),
+  ])
   try {
     return await convertPdf(readInput(input), target, {
       password,
@@ -350,3 +272,5 @@ async function convertPdfOrThrow(
     throw err
   }
 }
+
+export { convertCommand } from './document-commands'
