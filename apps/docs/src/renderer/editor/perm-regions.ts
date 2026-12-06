@@ -1,6 +1,6 @@
 import { Extension, type Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { AddMarkStep, AttrStep, RemoveMarkStep, ReplaceStep, type Step } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
@@ -301,6 +301,38 @@ export const PermRegionsExtension = Extension.create<object, PermRegionsStorage>
         },
         props: {
           decorations: (state) => pluginKey.getState(state),
+          handleDOMEvents: {
+            beforeinput(view, event) {
+              if (
+                !storage.enabled ||
+                event.inputType !== 'insertText' ||
+                event.isComposing ||
+                view.composing
+              )
+                return false
+              // A click or End can move the browser caret before selectionchange
+              // reaches the model. A rejected letter would restore the old caret
+              // and send the remaining letters into the previous answer.
+              const native = view.dom.ownerDocument.getSelection()
+              const node = native?.focusNode
+              if (
+                !native?.isCollapsed ||
+                node?.nodeType !== 3 ||
+                node.parentElement?.closest('[contenteditable]') !== view.dom
+              )
+                return false
+              const at = view.posAtDOM(node, native.focusOffset)
+              const { state } = view
+              if (
+                at >= 0 &&
+                (at !== state.selection.head || !state.selection.empty) &&
+                state.doc.resolve(at).parent.inlineContent
+              ) {
+                view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, at)))
+              }
+              return false
+            },
+          },
         },
         filterTransaction: (tr) => {
           if (!storage.enabled || permRegionsAllow(tr)) return true
