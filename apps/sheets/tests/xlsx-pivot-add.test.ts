@@ -1,3 +1,4 @@
+import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -33,8 +34,9 @@ function pivotAddition(overrides: Partial<SheetPivotAddition> = {}): SheetPivotA
 async function planWith(
   pivots: SheetPivotAddition[],
   structuralOps: Parameters<typeof planCellEditsToXlsx>[2] = [],
+  workbook?: Buffer,
 ) {
-  const source = await createBufferEntrySource(await buildEditFixture())
+  const source = await createBufferEntrySource(workbook ?? (await buildEditFixture()))
   return planCellEditsToXlsx(
     source,
     [],
@@ -118,6 +120,35 @@ describe('pivot additions', () => {
     expect(contentTypes).toContain('PartName="/xl/pivotTables/pivotTable1.xml"')
     expect(contentTypes).toContain('pivotCacheDefinition+xml')
     expect(contentTypes).toContain('pivotCacheRecords+xml')
+  })
+
+  it('keeps cache coordinates and cell types across a sparse Z:AB source', async () => {
+    const zip = await JSZip.loadAsync(await buildEditFixture())
+    zip.file(
+      'xl/sharedStrings.xml',
+      '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>East &amp; West</t></si><si><t>South</t></si></sst>',
+    )
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+        '<row r="3"><c r="Z3" t="inlineStr"><is><t>Header</t></is></c></row>' +
+        '<row r="4"><c r="Y4"><v>99</v></c><c t="s" r="Z4"><v>0</v></c><c r="AA4" t="inlineStr"><is><t>A &amp; B</t></is></c><c r="AB4" t="b"><v>1</v></c><c r="AC4"><v>88</v></c></row>' +
+        '<row r="6"><c r="Z6" t="s"><v>1</v></c><c t="str" r="AA6"><f>"x"</f><v>x &amp; y</v></c><c r="AB6"><v>12.5</v></c></row>' +
+        '<row r="7"><c r="Z7"/><c r="AA7" t="b"><v>0</v></c><c r="AB7" t="e"><v>#DIV/0!</v></c></row>' +
+        '<row r="8"><c r="Z8" t="s"><v>1</v></c><c r="AB8" t="s"><v>19</v></c></row>' +
+        '</sheetData></worksheet>',
+    )
+    const pivot = pivotAddition({
+      sourceArea: { startRow: 2, startColumn: 25, endRow: 7, endColumn: 27 },
+      rowItems: ['East & West', 'South'],
+    })
+    const plan = await planWith([pivot], [], await zip.generateAsync({ type: 'nodebuffer' }))
+    expect(plan.added.get('xl/pivotCache/pivotCacheRecords1.xml')).toContain(
+      'count="5"><r><x v="0"/><s v="A &amp; B"/><n v="1"/></r>' +
+        '<r><m/><m/><m/></r>' +
+        '<r><x v="1"/><s v="x &amp; y"/><n v="12.5"/></r>' +
+        '<r><m/><n v="0"/><s v="#DIV/0!"/></r><r><x v="1"/><m/><m/></r></pivotCacheRecords>',
+    )
   })
 
   it('spreads a column field across the columns axis', async () => {

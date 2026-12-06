@@ -371,31 +371,32 @@ async function readSourceRows(
   const { startRow, startColumn, endRow, endColumn } = addition.sourceArea
   // Row 0-indexed in PivotArea; row 0 is the header → data starts at row 1
   const rows: SourceValue[][] = []
-  for (let r = startRow + 1; r <= endRow; r++) {
-    const row: SourceValue[] = []
-    for (let c = startColumn; c <= endColumn; c++) {
-      const address = `${columnLabel(c)}${r + 1}`
-      row.push(extractCellValue(worksheetXml, address, sharedStrings))
-    }
-    rows.push(row)
+  for (let r = startRow + 1; r <= endRow; r++) rows.push([])
+  if (!rows.length) return rows
+  const columns = new Map<string, number>()
+  for (let c = startColumn; c <= endColumn; c++) columns.set(columnLabel(c), c - startColumn)
+  let remaining = rows.length * columns.size
+  // Scan the worksheet once. Coordinates, not XML order, determine each
+  // cache record. An explicitly blank cell also wins over later duplicates.
+  const cells = /<c\s+([^>]*?)\br="([A-Z]+)([1-9][0-9]*)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g
+  for (const [, before, label, number, after, body] of worksheetXml.matchAll(cells)) {
+    const row = rows[Number(number) - startRow - 2]
+    const col = columns.get(label!)
+    if (!row || col === undefined || row[col] !== undefined) continue
+    row[col] = pivotCellValue(`${before}${after}`, body ?? '', sharedStrings)
+    if (--remaining === 0) break
+  }
+  for (const row of rows) {
+    for (let col = 0; col < columns.size; col++) row[col] ??= null
   }
   return rows
 }
 
-/// Extract the value from a single cell in worksheet XML.
-function extractCellValue(
-  worksheetXml: string,
-  address: string,
+function pivotCellValue(
+  attributes: string,
+  body: string,
   sharedStrings: readonly string[],
 ): SourceValue {
-  const cellPattern = new RegExp(
-    `<c\\b([^>]*)\\br="${address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`,
-  )
-  const match = cellPattern.exec(worksheetXml)
-  if (!match) return null
-
-  const attributes = `${match[1] ?? ''}${match[2] ?? ''}`
-  const body = match[3] ?? ''
   const type = /\bt="([^"]+)"/.exec(attributes)?.[1]
 
   if (type === 'inlineStr') {
