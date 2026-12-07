@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 
 import {
+  installedVisualCount,
   installedVisualFrames,
   installSparklines,
   installWorkbookVisuals,
@@ -12,7 +13,11 @@ function host(width: number) {
   const worksheet = {
     getSheetId: () => 'sheet-1',
     getSheetName: () => 'One',
-    getSheet: () => ({ getConfig: () => ({}) }),
+    getSheet: () => ({
+      getConfig: () => ({ defaultRowHeight: 20, defaultColumnWidth: width }),
+      getColVisible: (col: number) => col !== 3 && col !== 4,
+      getRowVisible: (row: number) => row !== 4 && row !== 5,
+    }),
     getMaxRows: () => 20,
     getMaxColumns: () => 10,
     getRowHeight: () => 20,
@@ -88,4 +93,85 @@ it('uses the named source worksheet already supplied by the workbook for qualifi
   ).forEach((entry) => entry.dispose())
   expect(worksheet.addFloatDomToRange).toHaveBeenCalledTimes(2)
   expect(byId).toHaveBeenCalledTimes(1)
+})
+
+it('uses visible spans only for drawings that move and size with cells', () => {
+  const base = {
+    ...visual('span'),
+    anchor: {
+      fromRow: 3,
+      fromColumn: 2,
+      fromRowOffset: 0,
+      fromColumnOffset: 0,
+      toRow: 6,
+      toColumn: 5,
+      toRowOffset: 12 * 9525,
+      toColumnOffset: 2 * 9525,
+      explicitTo: true,
+    },
+  }
+  const visuals: WorkbookVisualObject[] = [
+    { ...base, editAs: 'twoCell' },
+    { ...base, id: 'fixed', editAs: 'oneCell' },
+    { ...base, id: 'fixed-position', editAs: 'absolute' },
+    { ...base, id: 'added-shape-1', anchor: { ...base.anchor, explicitTo: false } },
+    {
+      ...base,
+      id: 'hidden-start',
+      editAs: 'twoCell',
+      anchor: {
+        ...base.anchor,
+        fromRow: 4,
+        fromColumn: 3,
+        fromRowOffset: 5 * 9525,
+        fromColumnOffset: 6 * 9525,
+      },
+    },
+    {
+      ...base,
+      id: 'hidden-end',
+      editAs: 'twoCell',
+      anchor: {
+        ...base.anchor,
+        toRow: 5,
+        toColumn: 4,
+      },
+    },
+    {
+      ...base,
+      id: 'wholly-hidden',
+      editAs: 'twoCell',
+      anchor: {
+        ...base.anchor,
+        fromRow: 4,
+        fromColumn: 3,
+        toRow: 5,
+        toColumn: 4,
+      },
+    },
+  ]
+  const { runtime, worksheet } = host(72)
+  const pool = installWorkbookVisuals(runtime, { sessionId: 'file', visuals }, 'sheet-1')
+  try {
+    expect(
+      installedVisualFrames('sheet-1').map((f) => [
+        f.visual.id,
+        f.marginX,
+        f.marginY,
+        f.width,
+        f.height,
+      ]),
+    ).toEqual([
+      ['span', 0, 0, 74, 32],
+      ['fixed', 0, 0, 218, 72],
+      ['fixed-position', 0, 0, 218, 72],
+      ['added-shape-1', 0, 0, 74, 32],
+      ['hidden-start', 0, 0, 2, 12],
+      ['hidden-end', 0, 0, 72, 20],
+    ])
+    expect(installedVisualCount('sheet-1')).toBe(7)
+    expect(worksheet.addFloatDomToRange).toHaveBeenCalledTimes(6)
+  } finally {
+    pool.forEach((entry) => entry.dispose())
+  }
 })

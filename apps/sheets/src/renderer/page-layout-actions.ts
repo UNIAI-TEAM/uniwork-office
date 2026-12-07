@@ -43,7 +43,11 @@ import {
   type HeaderFooterPictureSlot,
 } from './print-settings'
 import { settleVisualNodes, snapshotPrintVisuals } from './print-visuals'
-import { installedVisualFrames, type InstalledVisualFrame } from './WorkbookVisuals'
+import {
+  installedVisualCount,
+  installedVisualFrames,
+  type InstalledVisualFrame,
+} from './WorkbookVisuals'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 
 const PAPER_NAMES: Record<string, string> = {
@@ -728,8 +732,8 @@ export async function handleExportPdf(ctx: PageLayoutContext, outPath?: string):
 /// The floating visuals of the sheet with their float DOM laid out. Install
 /// runs on a timer after load and after viewport changes, so an export that
 /// follows the load closely (headless) asks for it and waits for the frames
-/// of every visual that is not deleted; visuals without a frame never
-/// install, hence the timeout.
+/// of the current install. Objects collapsed by hidden lines count as
+/// processed but have no visible frame or DOM node to wait for.
 async function settledVisualFrames(
   ctx: PageLayoutContext,
   state: LazyWorkbookState | null,
@@ -742,10 +746,10 @@ async function settledVisualFrames(
       ).length
     : 0
   if (expected === 0) return []
-  if (installedVisualFrames(sheetId).length < expected) {
+  if (installedVisualCount(sheetId) < expected) {
     ctx.requestVisualInstall?.()
     const deadline = Date.now() + 3000
-    while (Date.now() < deadline && installedVisualFrames(sheetId).length < expected) {
+    while (Date.now() < deadline && installedVisualCount(sheetId) < expected) {
       await new Promise((resolve) => setTimeout(resolve, 60))
     }
   }

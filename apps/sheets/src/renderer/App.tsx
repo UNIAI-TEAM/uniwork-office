@@ -631,6 +631,7 @@ import {
   clearVisualSelection,
   convertibleType,
   getChartElementSelection,
+  installedVisualCount,
   installWorkbookVisuals,
   isVisualDragActive,
   setChartDialogListener,
@@ -1419,6 +1420,20 @@ export function App({
     }
   }
 
+  function queueFileDrawingInstall(): void {
+    const runtime = univerRef.current
+    if (!runtime) return
+    queueVisualInstall(
+      runtime,
+      lazyWorkbookRef,
+      visualDisposablesRef,
+      visualInstallTimerRef,
+      chartEditRef,
+      chartVectorRef,
+      shapeEditRef,
+    )
+  }
+
   function pageLayoutContext(): PageLayoutContext {
     return {
       univerRef,
@@ -1426,19 +1441,7 @@ export function App({
       setMessage,
       setPendingEdits,
       refreshPageBreakPreview,
-      requestVisualInstall: () => {
-        const runtime = univerRef.current
-        if (!runtime) return
-        queueVisualInstall(
-          runtime,
-          lazyWorkbookRef,
-          visualDisposablesRef,
-          visualInstallTimerRef,
-          chartEditRef,
-          chartVectorRef,
-          shapeEditRef,
-        )
-      },
+      requestVisualInstall: queueFileDrawingInstall,
       runOps: runUiOps,
     }
   }
@@ -3488,6 +3491,8 @@ export function App({
               }
             }
           }
+          // Fixed float layouts do not follow cell visibility/size changes by themselves.
+          if (installedVisualCount(params.subUnitId) > 0) queueFileDrawingInstall()
           // Resizes and hidden lines move the automatic page boundaries.
           if (pageBreakLayersRef.current.has(params.subUnitId)) {
             installPageBreakLayers(params.subUnitId)
@@ -6180,15 +6185,7 @@ export function App({
     if (!runtime || lazyWorkbookRef.current !== state) return
     setPendingEdits(journalSize(state.editJournal))
     setVisualEditTick((tick) => tick + 1)
-    queueVisualInstall(
-      runtime,
-      lazyWorkbookRef,
-      visualDisposablesRef,
-      visualInstallTimerRef,
-      chartEditRef,
-      chartVectorRef,
-      shapeEditRef,
-    )
+    queueFileDrawingInstall()
   }
 
   function refreshDemoVisuals(): void {

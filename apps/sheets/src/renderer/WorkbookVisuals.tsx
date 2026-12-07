@@ -16,6 +16,7 @@ import {
   valueAxisScale,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { sheetMetrics, sizesWithCells } from './drawing-metrics'
 import { ColorDropdown } from './ColorDropdown'
 import { t } from './i18n/locale'
 import { oleCaption, oleFrameStyle, oleRenderKind } from './ole-visual'
@@ -199,10 +200,15 @@ export interface InstalledVisualFrame {
   readonly height: number
 }
 
-const installedFrames = new Map<string, InstalledVisualFrame[]>()
+const installedFrames = new Map<string, { frames: InstalledVisualFrame[]; count: number }>()
+
+/// Includes deliberately invisible drawings, so printing does not wait for their DOM.
+export function installedVisualCount(sheetId: string): number {
+  return installedFrames.get(sheetId)?.count ?? 0
+}
 
 export function installedVisualFrames(sheetId: string): readonly InstalledVisualFrame[] {
-  return installedFrames.get(sheetId) ?? []
+  return installedFrames.get(sheetId)?.frames ?? []
 }
 
 export function installWorkbookVisuals(
@@ -219,18 +225,19 @@ export function installWorkbookVisuals(
   const worksheet = workbook.getSheetBySheetId(sheetId)
   if (!worksheet) return []
   const frames: InstalledVisualFrame[] = []
-  installedFrames.set(sheetId, frames)
+  installedFrames.set(sheetId, { frames, count: visuals.length })
   const disposables: Disposable[] = [
     {
       dispose() {
-        if (installedFrames.get(sheetId) === frames) installedFrames.delete(sheetId)
+        if (installedFrames.get(sheetId)?.frames === frames) installedFrames.delete(sheetId)
       },
     },
   ]
-  const columnWidth = (index: number): number => Math.max(worksheet.getColumnWidth(index), 1)
-  const rowHeight = (index: number): number => Math.max(worksheet.getRowHeight(index), 1)
+  const nominal = sheetMetrics(worksheet, false)
+  const visible = sheetMetrics(worksheet, true)
   const rtl = worksheet.getSheet().getConfig().rightToLeft === BooleanNumber.TRUE
   for (const visual of visuals) {
+    const { columnWidth, rowHeight } = sizesWithCells(visual) ? visible : nominal
     const componentKey = `xlsx-${file.sessionId}-${visual.id}`
     const editable =
       isEditableShape(visual) ||
@@ -257,19 +264,35 @@ export function installWorkbookVisuals(
     // Pixel-exact frame (Excel twoCellAnchor semantics): each marker is a
     // cell plus an EMU offset inside it, so the box runs from the `from`
     // marker to the `to` marker — not across the whole cell range.
-    let marginX = Math.max(0, visual.anchor.fromColumnOffset / EMU_PER_PIXEL)
-    let marginY = Math.max(0, visual.anchor.fromRowOffset / EMU_PER_PIXEL)
+    let marginX =
+      columnWidth(fromColumn) === 0
+        ? 0
+        : Math.max(0, visual.anchor.fromColumnOffset / EMU_PER_PIXEL)
+    let marginY =
+      rowHeight(fromRow) === 0 ? 0 : Math.max(0, visual.anchor.fromRowOffset / EMU_PER_PIXEL)
     const explicitTo = visual.anchor.explicitTo === true
     let width = markerSpan(
       { index: fromColumn, offset: marginX },
-      clampExplicitTo(markerFrom(toColumn, visual.anchor.toColumnOffset), explicitTo, columnWidth),
+      clampExplicitTo(
+        gridMarker(toColumn, visual.anchor.toColumnOffset, columnWidth),
+        explicitTo,
+        columnWidth,
+      ),
       columnWidth,
     )
     let height = markerSpan(
       { index: fromRow, offset: marginY },
-      clampExplicitTo(markerFrom(toRow, visual.anchor.toRowOffset), explicitTo, rowHeight),
+      clampExplicitTo(
+        gridMarker(toRow, visual.anchor.toRowOffset, rowHeight),
+        explicitTo,
+        rowHeight,
+      ),
       rowHeight,
     )
+    // An object wholly inside hidden lines has no display box. It still
+    // exists in the file, and reappears when those lines are shown.
+    if ((width <= 0 && columnWidth(fromColumn) === 0) || (height <= 0 && rowHeight(fromRow) === 0))
+      continue
     // A rotated shape's anchor holds its rotated bounds while xfrm ext keeps
     // the true frame; both share the same center. The float container clips
     // (Univer overflow-hidden), so re-anchor it to the AABB of the rotated
@@ -849,10 +872,6 @@ export function floatDomLayout(frame: FloatDomLayout): FloatDomLayout {
 }
 /// Frames smaller than this collapse resize handles into each other.
 const MIN_FRAME_PIXELS = 24
-/// xlsx sheet limits: drags may leave the data-sized lazy grid (install
-/// grows it to the anchor), but never the real spreadsheet bounds.
-const XLSX_MAX_COLUMN = 16383
-const XLSX_MAX_ROW = 1048575
 
 /// One edge of a drawing anchor: a cell index plus a pixel offset inside
 /// that cell (the px equivalent of xlsx's `<xdr:col>` + `<xdr:colOff>`).
@@ -901,6 +920,16 @@ export function clampExplicitTo(
 ): AnchorMarker {
   if (!explicitTo || to.offset <= sizeOf(to.index)) return to
   return { index: to.index, offset: sizeOf(to.index) }
+}
+
+/// In the visible grid, both boundaries of a hidden cell coincide. Even a
+/// stored positive marker offset in that cell projects to the same edge.
+function gridMarker(
+  index: number,
+  offsetEmu: number,
+  sizeOf: (index: number) => number,
+): AnchorMarker {
+  return markerFrom(index, sizeOf(index) === 0 ? 0 : offsetEmu)
 }
 
 /// Pixel distance between two markers (negative when `to` sits before `from`).
@@ -991,31 +1020,27 @@ function EditableShapeVisual({
     // defaults — install grows the grid to the committed anchor, and Univer
     // gives the new rows/columns exactly these default sizes.
     const config = worksheet.getSheet().getConfig()
-    const gridColumns = worksheet.getMaxColumns()
-    const gridRows = worksheet.getMaxRows()
-    const columnWidth = (index: number): number =>
-      index < gridColumns
-        ? Math.max(worksheet.getColumnWidth(index), 1)
-        : Math.max(config.defaultColumnWidth, 1)
-    const rowHeight = (index: number): number =>
-      index < gridRows
-        ? Math.max(worksheet.getRowHeight(index), 1)
-        : Math.max(config.defaultRowHeight, 1)
-    const maxColumn = XLSX_MAX_COLUMN
-    const maxRow = XLSX_MAX_ROW
-    let fromX = markerFrom(anchor.fromColumn, anchor.fromColumnOffset)
-    let fromY = markerFrom(anchor.fromRow, anchor.fromRowOffset)
+    const { columnWidth, rowHeight, maxColumn, maxRow } = sheetMetrics(
+      worksheet,
+      sizesWithCells(visual),
+    )
+    let fromX = gridMarker(anchor.fromColumn, anchor.fromColumnOffset, columnWidth)
+    let fromY = gridMarker(anchor.fromRow, anchor.fromRowOffset, rowHeight)
     // Drag from the clamped geometry the user sees, not the raw overflowing
     // offsets — otherwise walkMarker re-expands an explicit-to anchor to its
     // walked size on commit. The rebuilt anchor is fully normalized, so it
     // rightly drops the explicitTo flag.
     const explicitTo = anchor.explicitTo === true
     let toX = clampExplicitTo(
-      markerFrom(anchor.toColumn, anchor.toColumnOffset),
+      gridMarker(anchor.toColumn, anchor.toColumnOffset, columnWidth),
       explicitTo,
       columnWidth,
     )
-    let toY = clampExplicitTo(markerFrom(anchor.toRow, anchor.toRowOffset), explicitTo, rowHeight)
+    let toY = clampExplicitTo(
+      gridMarker(anchor.toRow, anchor.toRowOffset, rowHeight),
+      explicitTo,
+      rowHeight,
+    )
     // RTL sheets render mirrored geometry from logical anchors, so a screen
     // drag maps to the opposite logical x-shift and the opposite logical edge.
     const rtl = config.rightToLeft === BooleanNumber.TRUE
