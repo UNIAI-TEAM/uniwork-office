@@ -168,18 +168,23 @@ export async function profileFromAddress(
       redirect: 'error',
       signal: AbortSignal.timeout(SERVER_PROBE_MS),
     })
-    const text = await readBounded(response, SERVER_PROBE_MAX_BYTES)
-    let body: unknown = null
-    try {
-      body = text === null ? null : JSON.parse(text)
-    } catch {
-      body = null
+    // A failed request, a login page, or a truncated config cannot confirm a
+    // switch that signs the user out. Older servers may omit the id in valid JSON.
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      return { ok: false, error: 'unreachable' }
     }
-    const id =
-      body && typeof body === 'object'
-        ? (body as Record<string, unknown>).office_deployment_id
-        : null
-    if (typeof id === 'string' && SERVER_ID.test(id)) deploymentId = id
+    const text = await readBounded(response, SERVER_PROBE_MAX_BYTES)
+    if (text === null) return { ok: false, error: 'unreachable' }
+    const body: unknown = JSON.parse(text)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return { ok: false, error: 'unreachable' }
+    }
+    const id = (body as Record<string, unknown>).office_deployment_id
+    if (id !== undefined) {
+      if (typeof id !== 'string' || !SERVER_ID.test(id)) return { ok: false, error: 'unreachable' }
+      deploymentId = id
+    }
   } catch {
     return { ok: false, error: 'unreachable' }
   }

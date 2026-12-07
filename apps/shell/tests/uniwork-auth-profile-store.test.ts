@@ -227,7 +227,20 @@ describe('profileFromAddress (the typed address)', () => {
     const huge = JSON.stringify({ office_deployment_id: 'big', pad: 'x'.repeat(70 * 1024) })
     const fetch = vi.fn(async () => new Response(huge, { status: 200 }))
     const result = await profileFromAddress('https://uniwork.example', 'stable', fetch)
-    expect(result).toMatchObject({ ok: true, profile: { deploymentId: 'default' } })
+    expect(result).toEqual({ ok: false, error: 'unreachable' })
+  })
+
+  it.each([
+    [503, '{"office_deployment_id":"not-ready"}'],
+    [200, '<html>login</html>'],
+    [200, 'null'],
+    [200, '[]'],
+    [200, '{"office_deployment_id":"not an id"}'],
+  ] as const)('keeps the current connection on an unusable config (%i, %s)', async (status, body) => {
+    const result = await profileFromAddress('https://uniwork.example', 'stable', async () =>
+      new Response(body, { status }),
+    )
+    expect(result).toEqual({ ok: false, error: 'unreachable' })
   })
 
   it('keeps the default id when the server answers without one', async () => {
