@@ -5113,10 +5113,17 @@ export class UniworkDocsService {
         parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
         idempotencyKey: this.newIdempotencyKey(),
       })
+      await this.followMetadataChange(
+        session,
+        documentId,
+        moved.summary,
+        moved.previousRevision,
+        moved.revision,
+      )
       // FD-11: the entry left one folder's rows and joined another's (both are
       // in the same workspace, which is all the push names)
       this.pushTreeChangedFor(session, moved.summary.workspaceId)
-      return moved
+      return { summary: moved.summary, renamedTo: moved.renamedTo }
     })
   }
 
@@ -6496,8 +6503,14 @@ export class UniworkDocsService {
         // FD-11: the row's title changed for every view of the tree (not for a
         // no-op rename, which returned above)
         this.pushTreeChangedFor(session, renamed.summary.workspaceId)
-        // a share-only PATCH keeps the title: the working copy has nothing to follow
-        if (title !== ref.title) await this.afterLocalRename(documentId, renamed.summary.title)
+        // Visibility-only PATCHes change the revision just like a rename.
+        await this.followMetadataChange(
+          session,
+          documentId,
+          renamed.summary,
+          ref.revision,
+          renamed.revision,
+        )
         return renamed.summary
       },
       { nameField: true },
@@ -7699,16 +7712,36 @@ export class UniworkDocsService {
     if (announce) this.deps.pushDocRenamed?.({ documentId: doc.documentId, title })
   }
 
-  /** a rename this service made: follow the binding, but do not re-announce it */
-  private async afterLocalRename(documentId: string, title: string): Promise<void> {
-    const identity = this.liveIdentity()
-    if (!identity) return
+  /** A metadata write creates a new revision without replacing the file bytes. Only
+   * advance a matching base: a rename or move must never adopt someone else's edit. */
+  private async followMetadataChange(
+    session: { identity: SessionIdentity; epoch: number; apiOrigin?: string | null },
+    documentId: string,
+    summary: UniworkDocSummary,
+    previousRevision: string,
+    revision: string,
+  ): Promise<void> {
+    if (!this.sessionLive(session) || summary.id !== documentId || summary.kind !== 'file') return
+    const { identity } = session
     const dir = this.store.dirFor(identity.deploymentId, identity.accountId, documentId)
     const existing = await this.store.readDir(dir)
-    if (!existing || existing.documentId !== documentId) return
+    if (
+      !this.sessionLive(session) ||
+      !existing ||
+      existing.documentId !== documentId ||
+      existing.workspaceId !== summary.workspaceId
+    )
+      return
     const local = join(dir, existing.filename)
-    if (!this.store.exists(local) || existing.title === title) return
-    await this.applyTitle(existing, title, local, false)
+    if (!this.store.exists(local)) return
+    const canAdvance =
+      existing.baseRevision === previousRevision &&
+      compareRevision(revision, previousRevision) > 0 &&
+      (existing.state === 'ready' || existing.state === 'saved' || existing.state === 'dirty') &&
+      !this.coordinator.isSaving(local)
+    const next = canAdvance ? { ...existing, baseRevision: revision } : existing
+    if (existing.title !== summary.title) await this.applyTitle(next, summary.title, local, false)
+    else if (canAdvance) await this.store.write(dir, next)
   }
 
   /**
