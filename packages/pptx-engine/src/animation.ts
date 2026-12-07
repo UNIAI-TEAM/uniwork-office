@@ -578,25 +578,13 @@ function groupParXml(gen: IdGen, g: { auto: boolean; items: Placed[] }): string 
  * bldP list for a full rebuild (shapes with paragraph animation get a single
  * summarizing build="p" bldP instead of one plain bldP per grpId).
  */
-function bldPsXml(all: SlideAnimation[]): string {
-  const anims = all.filter((a) => !isMediaEffect(a.effect))
-  const paraSpids = new Set(anims.filter((a) => a.paragraph != null).map((a) => a.spid))
-  const bldSeen = new Set<string>()
-  return anims
-    .map((a, i) => {
-      if (paraSpids.has(a.spid)) {
-        const key = `p:${a.spid}`
-        if (bldSeen.has(key)) return ''
-        bldSeen.add(key)
-        // grpId=0: on a full rebuild the spid's first animation always has grpId 0
-        return `<p:bldP spid="${a.spid}" grpId="0" uiExpand="1" build="p"/>`
-      }
-      // grpId matches effect generation: the nth animation of the same spid has grpId=n
-      const before = anims.slice(0, i).filter((x) => x.spid === a.spid).length
-      const key = `${a.spid}:${before}`
-      if (bldSeen.has(key)) return ''
-      bldSeen.add(key)
-      return `<p:bldP spid="${a.spid}" grpId="${before}"/>`
+function bldPsXml(groups: ReturnType<typeof placeAnims>): string {
+  const items = groups.flatMap((g) => g.items).filter(({ a }) => !isMediaEffect(a.effect))
+  const paragraphs = new Set(items.filter(({ a }) => a.paragraph != null).map(({ a }) => a.spid))
+  return items
+    .map(({ a, grpId }) => {
+      if (!paragraphs.has(a.spid)) return `<p:bldP spid="${a.spid}" grpId="${grpId}"/>`
+      return grpId === 0 ? `<p:bldP spid="${a.spid}" grpId="0" uiExpand="1" build="p"/>` : ''
     })
     .join('')
 }
@@ -637,11 +625,10 @@ export function buildTimingXml(anims: SlideAnimation[]): string {
   const rootId = gen.next() // 1 tmRoot
   const seqId = gen.next() // 2 mainSeq
 
-  const groupXml = placeAnims(anims)
-    .map((g) => groupParXml(gen, g))
-    .join('')
+  const groups = placeAnims(anims)
+  const groupXml = groups.map((g) => groupParXml(gen, g)).join('')
 
-  const bldPs = bldPsXml(anims)
+  const bldPs = bldPsXml(groups)
   const mediaNodes = missingMediaNodesXml(gen, anims, '')
 
   return (
@@ -680,8 +667,7 @@ function rootChildTnLstEmpty(timing: string): boolean {
 }
 
 /** Strip all <p:bldP> from bldLst and write ours; bldDgm/bldOleChart/bldGraphic etc. are kept. */
-function rebuildBldLst(timing: string, anims: SlideAnimation[]): string {
-  const ours = bldPsXml(anims)
+function rebuildBldLst(timing: string, ours: string): string {
   const bldOpen = /<p:bldLst\b[^>]*>/.exec(timing)
   if (!bldOpen) {
     if (!ours) return timing
@@ -710,20 +696,19 @@ function rebuildTimingPreservingXml(timing: string, anims: SlideAnimation[]): st
   const seqCtnM = /<p:cTn\b[^>]*\bnodeType="mainSeq"[^>]*>/.exec(timing)
   let newTiming: string
   if (anims.length === 0) {
-    if (!seqCtnM) return rebuildBldLst(timing, anims)
+    if (!seqCtnM) return rebuildBldLst(timing, '')
     const seqStart = timing.lastIndexOf('<p:seq', seqCtnM.index)
     if (seqStart < 0) return null
     const seqClose = findBalancedClose(timing, seqStart, 'p:seq')
     if (seqClose < 0) return null
     newTiming = timing.slice(0, seqStart) + timing.slice(seqClose + '</p:seq>'.length)
-    newTiming = rebuildBldLst(newTiming, anims)
+    newTiming = rebuildBldLst(newTiming, '')
     return rootChildTnLstEmpty(newTiming) ? '' : newTiming
   }
 
   const gen = makeGenAfterMaxId(timing)
-  const groupXml = placeAnims(anims)
-    .map((g) => groupParXml(gen, g))
-    .join('')
+  const groups = placeAnims(anims)
+  const groupXml = groups.map((g) => groupParXml(gen, g)).join('')
   if (seqCtnM) {
     const childOpen = timing.indexOf('<p:childTnLst>', seqCtnM.index + seqCtnM[0].length)
     if (childOpen < 0) return null
@@ -748,7 +733,7 @@ function rebuildTimingPreservingXml(timing: string, anims: SlideAnimation[]): st
     newTiming = timing.slice(0, childClose) + seqXml + timing.slice(childClose)
   }
   newTiming = appendMissingMediaNodes(newTiming, anims, gen)
-  return rebuildBldLst(newTiming, anims)
+  return rebuildBldLst(newTiming, bldPsXml(groups))
 }
 
 function appendMissingMediaNodes(timing: string, anims: SlideAnimation[], gen: IdGen): string {
@@ -818,7 +803,10 @@ function findCTnEnd(xml: string, openEnd: number): number {
  */
 export function readSlideTimingXml(bodySuffix: string): SlideAnimation[] {
   const timing = TIMING_RE.exec(bodySuffix)?.[0]
-  if (!timing) return []
+  return timing ? readMainSequence(timing) : []
+}
+
+function readMainSequence(timing: string, effectOffsets?: number[]): SlideAnimation[] {
   // Read only the main sequence: interactiveSeq trigger animations etc. are not modeled, avoiding mistakenly absorbing them as click animations on rewrite
   const seq = mainSeqSpan(timing)
   if (!seq) return []
@@ -829,6 +817,7 @@ export function readSlideTimingXml(bodySuffix: string): SlideAnimation[] {
   let prevStart = 0
   let prevEnd = 0
   while ((m = re.exec(timing)) !== null && m.index < seq.end) {
+    if (m[0].endsWith('/>')) continue
     const attrs = m[1]!
     const cls = /\bpresetClass="([^"]*)"/.exec(attrs)?.[1] ?? 'entr'
     const pid = Number(/\bpresetID="(\d+)"/.exec(attrs)?.[1] ?? '0')
@@ -862,8 +851,6 @@ export function readSlideTimingXml(bodySuffix: string): SlideAnimation[] {
       if (cmd.startsWith('playFrom') && cmd !== MEDIA_CMD.mediaPlay) modeled = false
     }
     if (effect === 'appear' || effect === 'disappear' || isMediaEffect(effect)) durationMs = 0
-    const parStart = timing.lastIndexOf('<p:par', m.index)
-    const parClose = parStart >= 0 ? findBalancedClose(timing, parStart, 'p:par') : -1
 
     if (trigger === 'onClick') {
       prevStart = 0
@@ -877,8 +864,9 @@ export function readSlideTimingXml(bodySuffix: string): SlideAnimation[] {
     const anim: SlideAnimation = { spid, effect, trigger, durationMs, delayMs }
     const direction = directionFromPreset(effect, psub)
     if (direction && psub !== PRESET[effect].sub) anim.direction = direction
-    if (!modeled && parStart >= 0 && parClose >= 0) {
-      anim.presetXml = timing.slice(parStart, parClose + '</p:par>'.length)
+    const span = !modeled && effectParSpan(timing, m.index)
+    if (span) {
+      anim.presetXml = timing.slice(span.start, span.end)
       anim.preset = { id: pid, cls, sub: psub }
     }
     const pgM = /<p:pgRg\s[^>]*\bst="(\d+)"/.exec(body)
@@ -888,6 +876,7 @@ export function readSlideTimingXml(bodySuffix: string): SlideAnimation[] {
       const path = /<p:animMotion\b[^>]*\bpath="([^"]*)"/.exec(body)?.[1]
       anim.motionPath = (path ?? DEFAULT_MOTION_PATH).replace(/\s*E$/, '').trim()
     }
+    effectOffsets?.push(m.index)
     out.push(anim)
   }
   return out
@@ -926,26 +915,12 @@ function findBalancedClose(xml: string, openStart: number, tag: string): number 
   return -1
 }
 
-/** Span in the timing of the nth effect <p:par> (cTn with presetClass inside the main sequence); order matches readSlideTimingXml. */
-function nthEffectParSpan(timing: string, n: number): { start: number; end: number } | null {
-  const seq = mainSeqSpan(timing)
-  if (!seq) return null
-  const re = /<p:cTn\b[^>]*\bpresetClass="[^"]*"[^>]*>/g
-  re.lastIndex = seq.start
-  let m: RegExpExecArray | null
-  let i = 0
-  while ((m = re.exec(timing)) !== null && m.index < seq.end) {
-    if (i++ < n) {
-      re.lastIndex = findCTnEnd(timing, re.lastIndex)
-      continue
-    }
-    const parStart = timing.lastIndexOf('<p:par', m.index)
-    if (parStart < 0) return null
-    const closeAt = findBalancedClose(timing, parStart, 'p:par')
-    if (closeAt < 0) return null
-    return { start: parStart, end: closeAt + '</p:par>'.length }
-  }
-  return null
+// Use the offset of the effect actually returned to the editor: imported timing can
+// also contain presets without a shape target, which have no row in its list.
+function effectParSpan(timing: string, offset: number): { start: number; end: number } | null {
+  const start = timing.lastIndexOf('<p:par', offset)
+  const close = start >= 0 ? findBalancedClose(timing, start, 'p:par') : -1
+  return close >= 0 ? { start, end: close + '</p:par>'.length } : null
 }
 
 /** Replay the grouping semantics to compute each animation's absolute in-group start (same as placeAnims). */
@@ -1027,7 +1002,8 @@ export function patchSlideTimingIncrementalXml(
   const timingM = TIMING_RE.exec(bodySuffix)
   if (!timingM) return null
   const timing = timingM[0]
-  const old = readSlideTimingXml(bodySuffix)
+  const effectOffsets: number[] = []
+  const old = readMainSequence(timing, effectOffsets)
   if (!old.length || !anims.length) return null
   const splice = (newTiming: string) =>
     bodySuffix.slice(0, timingM.index) + newTiming + bodySuffix.slice(timingM.index + timing.length)
@@ -1077,7 +1053,7 @@ export function patchSlideTimingIncrementalXml(
     if ((o.paragraph ?? null) !== (a.paragraph ?? null)) return null
     const next = anims[i + 1]
     if (next && next.trigger !== 'onClick') return null
-    const span = nthEffectParSpan(timing, i)
+    const span = effectParSpan(timing, effectOffsets[i]!)
     if (!span) return null
     const gen = makeGenAfterMaxId(timing)
     // Keep the original cTn's grpId (bldP is keyed on it); recompute from the list only when missing

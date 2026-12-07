@@ -26,6 +26,22 @@ const A2: SlideAnimation = {
   delayMs: 0,
 }
 
+it.each([
+  '<p:cTn id="700" presetID="10" presetClass="entr"><p:stCondLst><p:cond evt="onBegin" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:stCondLst></p:cTn>',
+  '<p:cTn id="700" presetID="10" presetClass="entr"/>',
+])('edits the selected shape effect past a non-shape timing node: %s', (node) => {
+  const hidden = `<p:par>${node}</p:par>`
+  const body = buildTimingXml([A1, A2]).replace(
+    'nodeType="mainSeq"><p:childTnLst>',
+    (open) => open + hidden,
+  )
+  expect(readSlideTimingXml(body)).toEqual([A1, A2])
+  const edited = [A1, { ...A2, durationMs: 870 }]
+  const result = patchSlideTimingIncrementalXml(body, edited)
+  expect(result).toContain(hidden)
+  expect(readSlideTimingXml(result!)).toEqual(edited)
+})
+
 /** Injects an unmodeled interactive sequence into our generated timing (skeleton of a PowerPoint trigger animation). */
 const EXOTIC =
   '<p:seq concurrent="1" nextAc="none"><p:cTn id="900" restart="whenNotActive" fill="hold" evtFilter="cancelBubble" nodeType="interactiveSeq">' +
