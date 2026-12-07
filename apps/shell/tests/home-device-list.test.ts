@@ -178,6 +178,29 @@ describe('Home local file list shares the list formats, sort and columns (UNI-20
     await flush()
   }
 
+  it('reads the fresh Recent list when a document tab returns to the mounted Home', async () => {
+    const render = async (active: boolean) => {
+      await act(async () => {
+        root.render(
+          createElement(LocaleProvider, { initial: 'en' }, createElement(Home, { active })),
+        )
+      })
+      await flush()
+    }
+
+    await render(true)
+    const reads = vi.mocked(window.aiOffice.recents).mock.calls.length
+    await render(false)
+    const added = entry('Fresh.md', NOW, 17)
+    recentEntries = [added, ...ENTRIES]
+    expect(vi.mocked(window.aiOffice.recents).mock.calls).toHaveLength(reads)
+    await render(true)
+    expect(rowCells()[0]?.name).toBe('Fresh.md')
+    expect(vi.mocked(window.aiOffice.recents).mock.calls).toHaveLength(reads + 1)
+    await render(true)
+    expect(vi.mocked(window.aiOffice.recents).mock.calls).toHaveLength(reads + 1)
+  })
+
   it('writes dates and sizes with the shared formats in English', async () => {
     await mountHome('en')
     expect(rowCells().map((r) => [r.time, r.size])).toEqual([

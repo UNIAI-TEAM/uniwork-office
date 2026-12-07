@@ -1230,7 +1230,7 @@ export function DropToOpenOverlay(): ReactElement | null {
 
 // ── Main component ──────────────────────────────────────
 
-export function Home() {
+export function Home({ active = true }: { active?: boolean } = {}) {
   const wide = useMediaMatch('(min-width: 1024px)')
   const i18n = useI18n()
   const { t, lang } = i18n
@@ -1713,6 +1713,13 @@ export function Home() {
   }
   const reloadRef = useRef(reload)
   reloadRef.current = reload
+
+  // Editor tabs cover the still-mounted Home without necessarily focusing the OS window.
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current) reloadRef.current(true)
+    wasActive.current = active
+  }, [active])
 
   /** everything on screen re-pulls: the paged list, the root and every loaded folder */
   const refresh = () => {
