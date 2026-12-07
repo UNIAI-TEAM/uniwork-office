@@ -11,6 +11,7 @@ import {
 import { UniworkDocError } from '../uniwork-docs/errors'
 import { createUniworkEditLockClient } from '../uniwork-edit-lock/client'
 import { EditLockSession, asEditLockTransport, newEditorId } from '../uniwork-edit-lock/session'
+import { createNoteActions } from './document-actions'
 import { createNativeNoteClient, type NoteRef } from './client'
 
 const origin = 'https://uninote.invalid'
@@ -28,7 +29,7 @@ const types: Record<string, string> = {
 const windows = new Map<string, BrowserWindow>()
 type Draft = Pick<
   Parameters<ReturnType<typeof createNativeNoteClient>['save']>[0],
-  'revision' | 'title' | 'content'
+  'revision' | 'title' | 'icon' | 'content'
 >
 // Session revocation must hide the old account's content immediately. Keep an unsaved
 // draft in memory only, recoverable by that account on that deployment for this page.
@@ -158,7 +159,7 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
     if (dirty && draft) recovery.set(draftKey, draft)
     win.destroy()
   })
-  const endpoint = <T, U>(name: string, fn: (input: T) => Promise<U>) => {
+  const endpoint = <T, U>(name: string, fn: (input: T) => Promise<U>, affectsEditLock = true) => {
     wc.ipc.handle('note:' + name, async (event, input: T) => {
       try {
         if (event.senderFrame !== wc.mainFrame || event.senderFrame?.url !== entry)
@@ -169,6 +170,7 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
         return { ok: true, value }
       } catch (e) {
         if (
+          affectsEditLock &&
           e instanceof UniworkDocError &&
           (e.serverCode === 'edit_lock_lost' ||
             ['edit_locked', 'forbidden', 'permission_revoked'].includes(e.code))
@@ -179,6 +181,9 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
         }
         return {
           ok: false,
+          ...(e instanceof UniworkDocError && e.code === 'conflict' && e.currentRevision
+            ? { currentRevision: e.currentRevision }
+            : {}),
           error:
             e instanceof UniworkDocError
               ? e.serverCode === 'edit_lock_lost'
@@ -189,6 +194,14 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
       }
     })
   }
+  const actions = createNoteActions(opts, ref, async () => (await client.get()).actions)
+  endpoint('actions:details', actions.details, false)
+  endpoint('actions:discussion', actions.discussion, false)
+  endpoint('actions:post', actions.post, false)
+  endpoint('actions:history', actions.history, false)
+  endpoint('actions:access', actions.access, false)
+  endpoint('actions:people', actions.people, false)
+  endpoint('actions:invite', actions.invite, false)
   endpoint('load', async () => {
     const note = await client.get()
     check()
@@ -210,10 +223,14 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
     if (!canWrite || !token) throw new UniworkDocError('edit_locked')
     return token
   }
+  // Reviewing a conflict reads the current copy without acquiring a new
+  // editing tenure, discarding a draft, or changing the renderer's state.
+  endpoint('latest', () => client.get())
   endpoint('save', async (input: Parameters<typeof client.save>[0]) =>
     client.save(input, requireLock()),
   )
   endpoint('asset', async (input: string) => client.asset(input))
+  endpoint('headerDetails', () => client.headerDetails())
   endpoint('membership', async () => client.membership())
   endpoint('mentions', async (input: { q: string; include: boolean }) =>
     client.mentions(input.q, input.include),

@@ -1,14 +1,14 @@
 // Real Electron main/preload, sandbox and production editor, with a deterministic
 // in-process document service. No live account, browser redirect or user data.
 import assert from 'node:assert/strict'
-import { cp, mkdir, mkdtemp } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { _electron as electron } from 'playwright'
-const dir = resolve('apps/shell/out')
-const cache=resolve('node_modules/.cache/uninote-smoke')
+const dir = resolve(process.env.UNINOTE_SMOKE_INPUT || 'apps/shell/out')
+const cache = resolve(process.env.UNINOTE_SMOKE_TMP || 'node_modules/.cache/uninote-smoke')
 await mkdir(cache, { recursive: true })
-const run = await mkdtemp(join(cache,'run-'))
+const run = await mkdtemp(join(cache, 'run-'))
 await cp(join(dir, 'main/uninote'), join(run, 'main/uninote'), { recursive: true })
 await cp(join(dir, 'preload/uninote.js'), join(run, 'preload/uninote.js'), { recursive: true })
 await build({
@@ -38,6 +38,7 @@ await build({
   ],
 })
 const env = { ...process.env }
+env.UNINOTE_SMOKE_RUN = run
 delete env.ELECTRON_RUN_AS_NODE
 const app = await electron.launch({
   args: ['--user-data-dir=' + join(run, 'profile'), join(run, 'main/start.cjs')],
@@ -60,32 +61,103 @@ try {
   page.on('pageerror', (e) => console.error(e.message))
   const editor = page.locator('.tiptap[contenteditable=true]')
   await editor.waitFor()
+  const windowHandle = await app.browserWindow(page)
+  await windowHandle.evaluate((w) => w.setContentSize(1280, 820))
+  await page.locator('[data-document-bar] [role=toolbar]').waitFor()
+  const title = page.getByRole('textbox', { name: 'Document title' })
+  const measurements = []
+  const measureTitle = async (width) => {
+    await page.waitForFunction((w) => window.innerWidth === w, width)
+    await page.evaluate(() => document.fonts.ready)
+    await page.waitForFunction(() => {
+      const el = document.querySelector('textarea')
+      return (
+        el &&
+        getComputedStyle(el).overflowY === 'hidden' &&
+        el.clientHeight >= el.scrollHeight &&
+        el.clientWidth >= el.scrollWidth
+      )
+    })
+    const geometry = await title.evaluate((el) => ({
+      width: window.innerWidth,
+      chars: el.value.length,
+      fieldWidth: el.clientWidth,
+      height: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+      overflowY: getComputedStyle(el).overflowY,
+      scrollTop: el.scrollTop,
+    }))
+    measurements.push(geometry)
+    if (process.env.UNINOTE_SMOKE_EVIDENCE)
+      await writeFile(
+        join(process.env.UNINOTE_SMOKE_EVIDENCE, 'title-readback.json'),
+        JSON.stringify(measurements, null, 2),
+      )
+    return geometry.height
+  }
+  const shortHeight = await measureTitle(1280)
+  await title.fill(
+    'Kế hoạch triển khai và bàn giao tài liệu cho các nhóm trong workspace. '.repeat(4),
+  )
+  const longHeight = await measureTitle(1280)
+  assert(longHeight > shortHeight)
+  await windowHandle.evaluate((w) => w.setContentSize(480, 650))
+  const narrowHeight = await measureTitle(480)
+  assert(narrowHeight > shortHeight)
+  await title.fill('New note')
+  await windowHandle.evaluate((w) => w.setContentSize(1280, 820))
+  const shortenedHeight = await measureTitle(1280)
+  // A webfont can finish loading between the two measurements. The restored
+  // title must fit one visible line again, with no clipped or scrollable text.
+  assert(
+    shortenedHeight < longHeight &&
+      shortenedHeight <
+        2 * (await title.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))),
+  )
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Details' }).waitFor()
+  await page.getByRole('dialog', { name: 'Details' }).getByRole('button', { name: 'Close' }).click()
+  await editor.click()
+  assert.equal(await editor.evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
+  if (process.env.UNINOTE_SMOKE_EVIDENCE) {
+    await page.screenshot({ path: join(process.env.UNINOTE_SMOKE_EVIDENCE, 'desktop-wide.png') })
+  }
+  await windowHandle.evaluate((w) => w.setContentSize(840, 650))
+  await page.waitForFunction(() => {
+    const bar = document.querySelector('[role=toolbar]')
+    return bar && !bar.closest('[data-document-bar]')
+  })
   assert.equal(page.url(), 'https://uninote.invalid/index.html')
-  await page.getByRole('textbox', { name: 'Note title' }).fill('Team note')
+  await title.fill('Team note')
+  await page.getByRole('button', { name: 'Add icon' }).click()
+  await page.getByRole('button', { name: 'Choose 📝', exact: true }).click()
   await editor.click()
   await page.keyboard.press('Control+b')
   await page.keyboard.type('Bold note')
   await page.keyboard.press('Control+b')
   await page.keyboard.press('Control+s')
   await page.waitForFunction(
-    () => globalThis.document.querySelector('header [role=status]')?.textContent === 'Saved',
+    () =>
+      globalThis.document.querySelector('header [role=status]')?.getAttribute('aria-label') ===
+      'Saved',
   )
   const stored = await app.evaluate(() => globalThis.fixture.doc)
+  assert.equal(stored.icon, '📝')
   assert.equal(stored.title, 'Team note')
   assert.ok(JSON.stringify(stored.content).includes('"type":"bold"'))
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'mark.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2CcAAAAASUVORK5CYII=',
-        'base64',
-      ),
-    })
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'mark.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2CcAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  })
   await page.locator('.tiptap img[src^="blob:"]').waitFor()
   await page.waitForFunction(
-    () => globalThis.document.querySelector('header [role=status]')?.textContent === 'Saved',
+    () =>
+      globalThis.document.querySelector('header [role=status]')?.getAttribute('aria-label') ===
+      'Saved',
   )
   for (let i = 0; i < 60; i++) {
     if (
@@ -115,6 +187,7 @@ try {
   ])
   assert.ok(await app.evaluate(() => globalThis.fixture.open()))
   const reopened = await note(page)
+  await reopened.getByRole('button', { name: 'Change icon' }).waitFor()
   await reopened.locator('.tiptap strong').filter({ hasText: 'Bold note' }).waitFor()
   await reopened.locator('.tiptap img[src^="blob:"]').waitFor()
   await reopened.locator('.tiptap').click()
@@ -126,19 +199,33 @@ try {
   await app.evaluate(() => {
     globalThis.fixture.mode = 'offline'
   })
-  await reopened.getByRole('textbox', { name: 'Note title' }).fill('Local draft')
+  await reopened.getByRole('textbox', { name: 'Document title' }).fill('Local draft')
   await reopened.keyboard.press('Control+s')
-  await reopened.getByText('Could not save. Your changes are still here.').waitFor()
+  await reopened.locator('[role=status]').getByRole('button').waitFor()
   await app.evaluate(() => {
     globalThis.fixture.mode = 'conflict'
   })
   await reopened.keyboard.press('Control+s')
-  await reopened.getByText('A newer version exists. Your changes are still here.').waitFor()
-  assert.equal(
-    await reopened.getByRole('textbox', { name: 'Note title' }).inputValue(),
-    'Local draft',
-  )
+  const conflict = reopened.getByRole('dialog', { name: 'Someone else just saved' })
+  await conflict.waitFor()
+  assert.equal(await reopened.locator('h1').textContent(), 'Local draft')
   assert.equal(await app.evaluate(() => globalThis.fixture.doc.title), 'Team note')
+  await app.evaluate(() => {
+    const fixture = globalThis.fixture
+    fixture.mode = 'edit'
+    fixture.doc = {
+      ...fixture.doc,
+      title: 'Server note',
+      revision: String(BigInt(fixture.doc.revision) + 1n),
+    }
+  })
+  await conflict.getByRole('button', { name: /Keep my copy/ }).click()
+  await conflict.getByText('The newest server copy').waitFor()
+  assert.match(await conflict.innerText(), /Server note/)
+  assert.equal(await app.evaluate(() => globalThis.fixture.doc.title), 'Server note')
+  await conflict.getByRole('button', { name: 'Save my copy on this one' }).click()
+  await reopened.locator('header [aria-label="Saved"]').waitFor()
+  assert.equal(await app.evaluate(() => globalThis.fixture.doc.title), 'Local draft')
   for (const mode of ['view', 'locked']) {
     await app.evaluate(async ({ BrowserWindow }, mode) => {
       BrowserWindow.getAllWindows()
@@ -148,12 +235,31 @@ try {
       await globalThis.fixture.open()
     }, mode)
     const next = await note()
-    await next.getByText('Read only', { exact: true }).waitFor()
+    await next.locator('.tiptap[contenteditable=false]').waitFor()
     assert.equal(await next.locator('.tiptap[contenteditable=true]').count(), 0)
   }
   console.log(
     'Native UniNote: create, edit rich text, upload/reopen image, mention lookup, failed save, stale revision, view-only and foreign lock passed.',
   )
+} catch (error) {
+  console.error(error)
+  for (const w of app.windows().filter((w) => w.url().startsWith('https://uninote.invalid/'))) {
+    console.error(
+      'Note at failure:',
+      await w
+        .locator('article')
+        .innerText({ timeout: 1500 })
+        .catch(() => w.url()),
+    )
+  }
+  throw error
 } finally {
+  // An assertion can leave a dirty synthetic note. Never block test teardown on
+  // its native discard dialog; normal window close is exercised above.
+  await app
+    .evaluate(({ BrowserWindow }) => {
+      for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy()
+    })
+    .catch(() => {})
   await app.close()
 }

@@ -1,0 +1,78 @@
+import { describe, it, expect, vi } from 'vitest'
+import { createNativeNoteClient } from '../src/main/uninote/client'
+import { createNoteActions } from '../src/main/uninote/document-actions'
+
+const ref = { workspaceId: 'ws', documentId: 'note' }
+function fixture(level: string, respond: (path: string) => unknown) {
+  const fetch = vi.fn(async (url: string) => {
+    const path = new URL(url).pathname
+    if (path === '/api/v1/documents/note')
+      return Response.json({
+        document: {
+          workspace_id: 'ws',
+          id: 'note',
+          kind: 'page',
+          title: 'Note',
+          revision: '1',
+          my_level: level,
+        },
+      })
+    return Response.json(respond(path))
+  })
+  const options = {
+    apiOrigin: 'https://example.invalid',
+    authorized: <T>(call: (t: string) => Promise<T>) => call('fake'),
+    isSignedIn: () => true,
+    fetch,
+  }
+  const client = createNativeNoteClient(options, ref)
+  return {
+    actions: createNoteActions(options, ref, async () => (await client.get()).actions),
+    fetch,
+  }
+}
+describe('bound note panels', () => {
+  it('rejects a discussion acknowledgement for another page or different body', async () => {
+    for (const [document_id, body] of [
+      ['other', 'hello'],
+      ['note', 'other body'],
+    ]) {
+      const { actions } = fixture('comment', () => ({
+        comment: { id: 'c', document_id, kind: 'discussion', body },
+      }))
+      await expect(actions.post('hello')).rejects.toMatchObject({ code: 'malformed_response' })
+    }
+  })
+  it('never treats a share preview or an unrelated result as a confirmed grant', async () => {
+    for (const ack of [
+      { dry_run: true, results: [{ index: 0, status: 'granted' }] },
+      { results: [{ index: 1, status: 'granted' }] },
+      { results: [{ index: 0, status: 'revoked' }] },
+    ]) {
+      const { actions } = fixture('manage', (p) =>
+        p.endsWith('/share-candidates')
+          ? { items: [{ principal_type: 'user', principal_id: 'person', name: 'Reader' }] }
+          : ack,
+      )
+      await expect(actions.invite({ query: 'Reader', person: 'person' })).rejects.toMatchObject({
+        code: 'malformed_response',
+      })
+    }
+  })
+  it('refuses a group or a stale candidate before sending a grant', async () => {
+    const { actions, fetch } = fixture('manage', () => ({
+      items: [{ principal_type: 'workspace', principal_id: 'group', name: 'Everybody' }],
+    }))
+    await expect(actions.invite({ query: 'Everybody', person: 'group' })).rejects.toMatchObject({
+      code: 'forbidden',
+    })
+    expect(fetch.mock.calls.some(([u]) => new URL(u).pathname.endsWith('/access'))).toBe(false)
+  })
+  it('does not return other principals or grant creation controls to a reader', async () => {
+    const { actions } = fixture('view', () => ({
+      my_level: 'manage',
+      shares: [{ id: 'g', principal_type: 'user', principal_id: 'secret', level: 'view' }],
+    }))
+    expect(await actions.access()).toMatchObject({ details: { invite: false }, grants: null })
+  })
+})

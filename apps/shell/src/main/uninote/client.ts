@@ -1,3 +1,5 @@
+import type { NativeHeaderDetails, NativeNoteHeader } from '../../shared/uninote-header'
+import { parseOrgMembers } from '../uniwork-docs/parse'
 import { isDeepStrictEqual } from 'node:util'
 import {
   createUniworkSend,
@@ -22,7 +24,9 @@ export interface NativeNote {
   revision: string
   title: string
   content: PageJson
+  actions: ReturnType<typeof noteActionDetails>
   editable: boolean
+  header: NativeNoteHeader
 }
 
 function validImageName(name: unknown): name is string {
@@ -48,6 +52,31 @@ function isPageJson(value: unknown): value is PageJson {
   )
 }
 
+function noteActionDetails(d: Record<string, unknown>) {
+  const level =
+    typeof d.my_level === 'string' && ['view', 'comment', 'edit', 'manage'].includes(d.my_level)
+      ? d.my_level
+      : null
+  const active = !d.shelved_at && !d.archived_at && d.via !== 'break_glass'
+  const crumbs = Array.isArray(d.breadcrumbs) ? d.breadcrumbs : []
+  const last = crumbs.at(-1)
+  return {
+    title: String(d.title),
+    revision: String(d.revision),
+    level,
+    visibility: typeof d.visibility === 'string' ? d.visibility : null,
+    folder: object(last) && typeof last.title === 'string' ? last.title : null,
+    created: typeof d.created_at === 'string' ? d.created_at : null,
+    version:
+      typeof d.current_version === 'number' && Number.isSafeInteger(d.current_version)
+        ? d.current_version
+        : null,
+    share: !!level && !d.owner_kind,
+    invite: level === 'manage' && active && !d.owner_kind,
+    post: active && (level === 'comment' || level === 'edit' || level === 'manage'),
+  }
+}
+
 function parseNote(value: unknown, ref: NoteRef): NativeNote {
   const d = object(value) ? value.document : null
   if (!object(d) || d.id !== ref.documentId || d.workspace_id !== ref.workspaceId)
@@ -70,7 +99,17 @@ function parseNote(value: unknown, ref: NoteRef): NativeNote {
     workspaceId: ref.workspaceId,
     revision: d.revision,
     title: d.title,
+    actions: noteActionDetails(d),
     content,
+    header: {
+      icon: typeof d.icon === 'string' && d.icon !== '' ? d.icon : null,
+      updatedBy: typeof d.updated_by === 'string' ? d.updated_by : '',
+      updatedAt: typeof d.updated_at === 'string' ? d.updated_at : '',
+      visibility:
+        d.visibility === 'restricted' || d.visibility === 'workspace' ? d.visibility : null,
+      viaGrant: d.via === 'share' || d.via === 'link',
+      shelved: Boolean(d.shelved_at),
+    },
     editable: (d.my_level === 'edit' || d.my_level === 'manage') && !d.shelved_at && !d.archived_at,
   }
 }
@@ -87,9 +126,65 @@ export function createNativeNoteClient(options: UniworkDocsClientOptions, refere
   const invalid = (): never => {
     throw new UniworkDocError('malformed_response')
   }
+  let currentHeader: NativeNoteHeader | undefined
   const read = async (response: Response) => parseNote(await response.json(), ref)
+  async function headerDetails(): Promise<NativeHeaderDetails> {
+    const meta = currentHeader
+    if (!meta) throw new UniworkDocError('not_found')
+    const author = meta.updatedBy
+      ? send({
+          method: 'GET',
+          route: '/workspaces/' + uniworkId(ref.workspaceId) + '/members',
+          timeoutMs,
+          read: async (res) =>
+            parseOrgMembers(await res.json()).members.find((m) => m.userId === meta.updatedBy)
+              ?.displayName ?? null,
+        }).catch(() => null)
+      : null
+    let access: NativeHeaderDetails['access'] = null
+    if (meta.visibility === 'workspace') access = 'workspace'
+    else if (meta.visibility === 'restricted') {
+      if (meta.viaGrant) access = 'shared'
+      else
+        access = await send({
+          method: 'GET',
+          route: route + '/shares',
+          timeoutMs,
+          read: async (res): Promise<'shared' | 'private' | null> => {
+            const raw: unknown = await res.json()
+            if (
+              !object(raw) ||
+              !['view', 'comment', 'edit', 'manage'].includes(String(raw.my_level))
+            )
+              return null
+            const shares = raw.shares ?? [],
+              links = raw.links ?? []
+            if (
+              !Array.isArray(shares) ||
+              !Array.isArray(links) ||
+              shares.some(
+                (s) => !object(s) || (s.active !== undefined && typeof s.active !== 'boolean'),
+              )
+            )
+              return null
+            return shares.some((s) => s.active !== false) ||
+              links.length > 0 ||
+              raw.via === 'share' ||
+              raw.via === 'link'
+              ? 'shared'
+              : 'private'
+          },
+        }).catch(() => null)
+    }
+    return { documentId: ref.documentId, updatedBy: meta.updatedBy, author: await author, access }
+  }
   return {
-    get: () => send({ method: 'GET', route, read, timeoutMs }),
+    async get() {
+      const note = await send({ method: 'GET', route, read, timeoutMs })
+      currentHeader = note.header
+      return note
+    },
+    headerDetails,
     membership: () =>
       send({
         method: 'GET',
@@ -186,7 +281,13 @@ export function createNativeNoteClient(options: UniworkDocsClientOptions, refere
     },
     // lockId comes from the main-process edit tenure, not a renderer claim.
     async save(
-      input: { revision: string; content: PageJson; title?: string; key: string },
+      input: {
+        revision: string
+        content: PageJson
+        title?: string
+        icon?: string | null
+        key: string
+      },
       lockId: string,
     ) {
       if (
@@ -194,6 +295,8 @@ export function createNativeNoteClient(options: UniworkDocsClientOptions, refere
         !isPageJson(input.content) ||
         typeof input.key !== 'string' ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(input.key) ||
+        (input.icon != null &&
+          (typeof input.icon !== 'string' || Array.from(input.icon).length > 8)) ||
         (input.title !== undefined && typeof input.title !== 'string')
       )
         throw new UniworkDocError('malformed_response')
@@ -213,15 +316,18 @@ export function createNativeNoteClient(options: UniworkDocsClientOptions, refere
           revision: input.revision,
           content: input.content,
           edit_lock_id: lockId,
+          ...(input.icon === undefined ? {} : { icon: input.icon ?? '' }),
           ...(input.title === undefined ? {} : { title: input.title }),
         },
       })
       if (
         BigInt(result.revision) <= BigInt(input.revision) ||
         !isDeepStrictEqual(input.content, result.content) ||
+        (input.icon !== undefined && result.header.icon !== (input.icon || null)) ||
         (input.title !== undefined && result.title !== input.title.trim())
       )
         throw new UniworkDocError('malformed_response')
+      currentHeader = result.header
       return result
     },
   }

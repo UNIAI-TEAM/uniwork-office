@@ -3,9 +3,38 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { initI18n, setLocale } from '@uniwork/core/i18n'
 import { DocumentEditor } from '@uniwork/views/documents/document-editor'
+import { NoteConflict } from './note-conflict'
+import { NativePageHeader } from './page-header'
+import { NoteDocumentActions } from './document-actions'
+import { HeaderActionsSlotProvider } from '@uniwork/views/layout/header-actions-slot'
+import { DocumentBar } from '@uniwork/views/documents/document-bar'
+import { useDocumentFullscreen } from '@uniwork/views/documents/document-fullscreen'
+import { DocumentSaveIndicator } from '@uniwork/views/documents/document-save-indicator'
+import { PageOutline } from '@uniwork/views/documents/page-outline'
+import { FloatingPageToolbarHost } from '@uniwork/views/documents/page-toolbar/floating-page-toolbar'
+import { usePageSaveRequest } from '@uniwork/views/documents/page-toolbar/use-page-save-request'
+import { NavigationProvider } from '@uniwork/views/navigation'
+import { useMediaQuery } from '@uniwork/ui/hooks/use-media-query'
+import { Button } from '@uniwork/ui/components/ui/button'
+import { useTranslation } from 'react-i18next'
+import '@uniwork/views/editor/styles/index.css'
 import './style.css'
 
 const bridge = window.uniNote
+// In a managed note the parent window already holds the originating library.
+// Use the normal close event: the main process still owns the unsaved-draft prompt.
+const libraryHref = '/documents'
+const backToLibrary = (path = libraryHref) => {
+  if (path === libraryHref) window.close()
+}
+const navigation = {
+  push: backToLibrary,
+  replace: backToLibrary,
+  back: backToLibrary,
+  pathname: '/documents/note',
+  searchParams: new URLSearchParams(),
+  getShareableUrl: (path: string) => path,
+}
 const en = {
   title: 'Note title',
   loading: 'Opening note…',
@@ -46,6 +75,19 @@ const qc = new QueryClient({
 })
 
 function Note({ initial, draft, editable: initialEditable, language, reload }) {
+  const { t } = useTranslation()
+  const editor = useRef(null)
+  const titleInput = useRef(null)
+  const [confirmedNote, setConfirmedNote] = useState(initial)
+  const [icon, setIcon] = useState(draft && 'icon' in draft ? draft.icon : initial.header.icon)
+  const [pageBody, setPageBody] = useState(null)
+  const [reviewConflict, setReviewConflict] = useState(
+    !!draft && draft.revision !== initial.revision,
+  )
+  const [serverRevision, setServerRevision] = useState(null)
+  const fullscreen = useDocumentFullscreen()
+  const inBar = useMediaQuery('(min-width: 1024px)')
+  const floats = useMediaQuery('(max-width: 639px)')
   const labels = language === 'vi' ? vi : en
   const stale = !!draft && draft.revision !== initial.revision
   const [title, setTitle] = useState(draft?.title ?? initial.title),
@@ -59,6 +101,7 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
     [dirty, setDirty] = useState(!!draft)
   const local = useRef({
     title,
+    icon,
     content: draft?.content ?? initial.content,
     revision: draft?.revision ?? initial.revision,
     sequence: draft ? 1 : 0,
@@ -66,10 +109,12 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
     writing: false,
     attempt: null as null | { sequence: number; key: string },
     allowed: initialEditable && !stale,
+    held: initialEditable,
     uploads: 0,
     blocked: stale,
   })
   const timer = useRef(0)
+  const saveHost = usePageSaveRequest(() => void flush())
   const enqueue = () => {
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => void flush(), 650)
@@ -79,7 +124,7 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
     Object.assign(s, patch)
     s.sequence++
     setDirty(true)
-    bridge.dirty(true, { title: s.title, content: s.content, revision: s.revision })
+    bridge.dirty(true, { title: s.title, icon: s.icon, content: s.content, revision: s.revision })
     if (!s.blocked) {
       setStatus('pending')
       enqueue()
@@ -95,11 +140,16 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
     try {
       const result = await bridge.save({
         title: s.title,
+        icon: s.icon,
         content: s.content,
         revision: s.revision,
         key: s.attempt.key,
       })
       if (!result.ok) {
+        if (result.error === 'conflict') {
+          setServerRevision(result.currentRevision ?? null)
+          setReviewConflict(true)
+        }
         s.blocked = [
           'conflict',
           'edit_lock_lost',
@@ -116,6 +166,7 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
         return
       }
       s.revision = result.note.revision
+      setConfirmedNote(result.note)
       s.saved = seq
       s.attempt = null
       if (s.sequence === seq) {
@@ -123,7 +174,12 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
         setDirty(false)
         bridge.dirty(s.uploads > 0)
       } else {
-        bridge.dirty(true, { title: s.title, content: s.content, revision: s.revision })
+        bridge.dirty(true, {
+          title: s.title,
+          icon: s.icon,
+          content: s.content,
+          revision: s.revision,
+        })
         setStatus('pending')
         enqueue()
       }
@@ -135,6 +191,7 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
   }
   useEffect(() => {
     const off = bridge.onLock((held: boolean) => {
+      local.current.held = held
       const allowed = held && !local.current.blocked
       local.current.allowed = allowed
       setEditable(allowed)
@@ -153,71 +210,181 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
       window.removeEventListener('keydown', keys)
     }
   }, [])
+  useEffect(() => {
+    document.title = title || t('documents.detail.untitled')
+  }, [title, t])
+  const phase = {
+    pending: 'debouncing',
+    saving: 'saving',
+    failure: 'error',
+    saved: local.current.saved ? 'saved' : 'idle',
+    conflict: 'conflict',
+    lock: 'error',
+  }[status]
+  const recovery = status === 'lock'
+  const indicator = (
+    <DocumentSaveIndicator
+      state={{ phase, dirty, acked: { updated_at: confirmedNote.header.updatedAt } }}
+      readonly={!editable && !dirty}
+      pendingUploads={uploads}
+      compact
+      onResolveConflict={() => setReviewConflict(true)}
+      canComment={confirmedNote.actions?.level === 'comment'}
+      onRetry={editable ? () => void flush() : undefined}
+    />
+  )
   return (
-    <article className="native-note">
-      <header>
-        <h1>UniNote</h1>
-        <span role="status">{!editable && !dirty ? labels.view : labels[status]}</span>
-        {status === 'conflict' || status === 'lock' ? (
-          <button
-            onClick={() => {
-              if (!dirty || window.confirm(labels.discard)) reload()
-            }}
-          >
-            {labels.reload}
-          </button>
-        ) : (
-          <button
-            onClick={() => void flush()}
-            disabled={!dirty || !editable || !!uploads || status === 'saving'}
-          >
-            {labels.save}
-          </button>
-        )}
-      </header>
-      <div className="note-toolbar" ref={setToolbar} />
-      <section>
-        <input
-          className="note-title"
-          aria-label={labels.title}
-          value={title}
-          readOnly={!editable}
-          onChange={(e) => {
-            setTitle(e.target.value)
-            edit({ title: e.target.value })
-          }}
-        />
-        {message && <p role="alert">{message}</p>}
-        <DocumentEditor
-          key={initial.id}
+    <HeaderActionsSlotProvider drawn={!fullscreen.on}>
+      <article className="flex h-dvh min-w-0 flex-col overflow-hidden bg-background text-foreground">
+        <DocumentBar
           wsId={initial.workspaceId}
-          documentId={initial.id}
-          initialContent={draft?.content ?? initial.content}
-          content={initial.content}
-          contentRevision={initial.revision}
-          dirty={dirty}
-          editable={editable}
-          toolbarHost={toolbar}
-          onChange={(content) => edit({ content })}
-          onAssetError={() => setMessage(labels.image)}
-          onContentError={() => {
-            local.current.allowed = false
-            setEditable(false)
-            setMessage(labels.loadFail)
-          }}
-          onPendingUploadsChange={(count) => {
-            const s = local.current
-            s.uploads = count
-            setUploads(count)
-            bridge.dirty(count > 0 || s.sequence !== s.saved)
-            if (!count) enqueue()
-          }}
-          onUploadAsset={async (file, id) =>
-            bridge.upload({ bytes: await file.arrayBuffer(), name: file.name, mime: file.type, id })
+          doc={{ ...initial, kind: 'page' }}
+          title={title}
+          libraryHref={libraryHref}
+          saveState={indicator}
+          canEdit={editable}
+          fullscreen={fullscreen}
+          menu={
+            <NoteDocumentActions
+              key={initial.id}
+              host={bridge.actions}
+              initialDetails={confirmedNote.actions}
+              language={language}
+            />
+          }
+          center={
+            editable && inBar && !fullscreen.on ? (
+              <div ref={setToolbar} className="flex min-w-0 flex-1 justify-center" />
+            ) : null
           }
         />
-      </section>
-    </article>
+        {recovery && (
+          <div role="alert" className="flex items-center gap-2 px-4 py-2 text-body text-warning">
+            {labels[status]}
+            <button
+              onClick={() => {
+                if (!dirty || window.confirm(labels.discard)) reload()
+              }}
+            >
+              {labels.reload}
+            </button>
+          </div>
+        )}
+        {editable &&
+          !fullscreen.on &&
+          !inBar &&
+          (floats ? (
+            <FloatingPageToolbarHost hostRef={setToolbar} editorRoot={pageBody} />
+          ) : (
+            <div ref={setToolbar} className="sticky top-0 z-10 shrink-0 empty:hidden" />
+          ))}
+        <div
+          role="region"
+          tabIndex={0}
+          aria-label={t('documents.page_ui.scroll_region')}
+          className="@container/page min-h-0 min-w-0 flex-1 overflow-y-auto bg-background px-4 pt-12 pb-32 md:pt-16"
+        >
+          <div className="sticky top-0 hidden h-0 xl:@min-[76rem]/page:block">
+            <div className="absolute top-24 left-0 w-48">
+              <PageOutline editorRoot={pageBody} />
+            </div>
+          </div>
+          <section ref={saveHost} className="mx-auto w-full min-w-0 max-w-3xl">
+            <NativePageHeader
+              note={confirmedNote}
+              titleRef={titleInput}
+              title={title}
+              icon={icon}
+              editable={editable}
+              onRequestSave={() => void flush()}
+              onFocusBody={() => editor.current?.focus('start')}
+              onChange={(patch) => {
+                if (patch.title !== undefined) setTitle(patch.title)
+                if (patch.icon !== undefined) setIcon(patch.icon)
+                edit(patch)
+              }}
+            />
+            {message && <p role="alert">{message}</p>}
+            <div ref={setPageBody}>
+              <DocumentEditor
+                ref={editor}
+                key={initial.id}
+                wsId={initial.workspaceId}
+                documentId={initial.id}
+                initialContent={draft?.content ?? initial.content}
+                content={initial.content}
+                contentRevision={initial.revision}
+                dirty={dirty}
+                editable={editable}
+                toolbarHost={toolbar}
+                onFocusTitle={() => {
+                  const el = titleInput.current
+                  if (el) {
+                    el.focus()
+                    el.setSelectionRange(el.value.length, el.value.length)
+                  }
+                }}
+                onChange={(content) => edit({ content })}
+                onAssetError={() => setMessage(labels.image)}
+                onContentError={() => {
+                  local.current.allowed = false
+                  setEditable(false)
+                  setMessage(labels.loadFail)
+                }}
+                onPendingUploadsChange={(count) => {
+                  const s = local.current
+                  s.uploads = count
+                  setUploads(count)
+                  bridge.dirty(count > 0 || s.sequence !== s.saved)
+                  if (!count) enqueue()
+                }}
+                onUploadAsset={async (file, id) =>
+                  bridge.upload({
+                    bytes: await file.arrayBuffer(),
+                    name: file.name,
+                    mime: file.type,
+                    id,
+                  })
+                }
+              />
+            </div>
+            {editable && (
+              <Button
+                type="button"
+                variant="ghost"
+                tabIndex={-1}
+                className="mt-4 h-32 w-full cursor-text hover:bg-transparent"
+                aria-label={t('documents.page_ui.focus_end')}
+                onClick={() => editor.current?.focus('end')}
+              />
+            )}
+          </section>
+        </div>
+        {reviewConflict && status === 'conflict' && (
+          <NoteConflict
+            mine={local.current.revision}
+            theirs={serverRevision}
+            close={() => setReviewConflict(false)}
+            reload={reload}
+            keep={(revision) => {
+              const s = local.current
+              setReviewConflict(false)
+              if (!s.held) {
+                setStatus('lock')
+                return
+              }
+              s.revision = revision
+              s.attempt = null
+              s.blocked = false
+              s.allowed = true
+              setEditable(true)
+              edit({})
+              void flush()
+            }}
+          />
+        )}
+      </article>
+    </HeaderActionsSlotProvider>
   )
 }
 function App() {
@@ -265,6 +432,8 @@ function App() {
 }
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={qc}>
-    <App />
+    <NavigationProvider value={navigation}>
+      <App />
+    </NavigationProvider>
   </QueryClientProvider>,
 )
