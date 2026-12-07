@@ -8,6 +8,7 @@
  */
 import { HF_PAGE_MARK, type FurnitureHf } from '../analyze/furniture'
 import type { Span, TableBlock, TableCellBlock, TextBlock, IrPage } from '../ir'
+import { measureTableGrid } from '../table-grid'
 import { blockRuns } from '../rebuild-pptx/text'
 import { parseCellValue } from './numbers'
 import { splitBandRows } from './rowsplit'
@@ -82,47 +83,6 @@ function fontOfSpan(span: Span): FontSpec {
   if (span.fontSize > 0) font.sizePt = Math.round(span.fontSize * 2) / 2
   if (span.fontFamily) font.name = span.fontFamily
   return font
-}
-
-// ── table grid helpers (same derivations as rebuild-pptx/table.ts) ──
-
-/** column start index of every cell in one IR row (gridSpan advances) */
-function colStarts(row: TableCellBlock[]): number[] {
-  const starts: number[] = []
-  let col = 0
-  for (const cell of row) {
-    starts.push(col)
-    col += Math.max(1, cell.gridSpan)
-  }
-  return starts
-}
-
-/** rows a vMerge-restart cell spans: 1 + following continue placeholders in its column */
-function rowSpanOf(block: TableBlock, rowIdx: number, colStart: number): number {
-  let span = 1
-  for (let r = rowIdx + 1; r < block.rows.length; r++) {
-    const row = block.rows[r]!
-    const starts = colStarts(row)
-    const idx = starts.indexOf(colStart)
-    if (idx < 0 || row[idx]!.vMerge !== 'continue') break
-    span++
-  }
-  return span
-}
-
-/** per-row heights from row-top boundaries (first non-continue cell's box top) */
-function tableRowHeightsPt(block: TableBlock): number[] {
-  const tops: number[] = []
-  for (const [r, row] of block.rows.entries()) {
-    const anchor = row.find((c) => c.vMerge !== 'continue') ?? row[0]
-    tops.push(anchor ? anchor.box.y1 : block.box.y1 - r)
-  }
-  const heights: number[] = []
-  for (let r = 0; r < tops.length; r++) {
-    const bottom = r + 1 < tops.length ? tops[r + 1]! : block.box.y0
-    heights.push(Math.max(1, tops[r]! - bottom))
-  }
-  return heights
 }
 
 const totalColumns = (block: TableBlock): number => block.colWidthsPt.length
@@ -300,7 +260,7 @@ function emitTable(
   boundsOverride?: number[],
 ): void {
   const startRow = sheet.row
-  const heights = tableRowHeightsPt(block)
+  const grid = measureTableGrid(block)
   // grid column k lives at page x boundary[k] → sheet column slot (P27);
   // continuation tables map through the run anchor's boundaries so pairwise
   // drift within RUN_GEOM_TOL_PT can never land rows one slot off (P39)
@@ -315,13 +275,10 @@ function emitTable(
   for (const [r, row] of block.rows.entries()) {
     if (r < skip) continue
     const sheetRow = startRow + r - skip
-    const height = heights[r]
-    if (height !== undefined) {
-      sheet.rowHeightsPt.set(sheetRow, Math.min(MAX_ROW_HEIGHT_PT, height))
-    }
-    const starts = colStarts(row)
+    const { heightPt, colStarts, rowSpans } = grid[r]!
+    sheet.rowHeightsPt.set(sheetRow, Math.min(MAX_ROW_HEIGHT_PT, heightPt))
     for (const [i, cell] of row.entries()) {
-      const colStart = starts[i]!
+      const colStart = colStarts[i]!
       const span = Math.max(1, cell.gridSpan)
       const border = cellBorder(block, colStart, span, cell.softEdges)
       const sheetCol = sheetColOf(colStart)
@@ -336,7 +293,7 @@ function emitTable(
         continue
       }
 
-      const rowSpan = cell.vMerge === 'restart' ? rowSpanOf(block, r, colStart) : 1
+      const rowSpan = rowSpans?.[i] ?? 1
       if (sheetSpan > 1 || rowSpan > 1) {
         sheet.merges.push(
           `${cellRef(sheetRow, sheetCol)}:${cellRef(sheetRow + rowSpan - 1, sheetColEnd)}`,

@@ -7,6 +7,7 @@
 import type { Rect } from '../geometry'
 import { rectUnion } from '../geometry'
 import type { TableBlock, TableCellBlock } from '../ir'
+import { measureTableGrid } from '../table-grid'
 import type { NewTableCellSpec, NewTableGridOptions } from '../../../pptx-engine/src/insert'
 import { textBlockParagraph } from './text'
 
@@ -22,52 +23,7 @@ export interface PageMapper {
   scale: number
 }
 
-/** column start index of every cell in one IR row (gridSpan advances) */
-function colStarts(row: TableCellBlock[]): number[] {
-  const starts: number[] = []
-  let col = 0
-  for (const cell of row) {
-    starts.push(col)
-    col += Math.max(1, cell.gridSpan)
-  }
-  return starts
-}
-
-/** rows a vMerge-restart cell spans: 1 + following continue placeholders in its column */
-function rowSpanOf(block: TableBlock, rowIdx: number, colStart: number): number {
-  let span = 1
-  for (let r = rowIdx + 1; r < block.rows.length; r++) {
-    const row = block.rows[r]!
-    const starts = colStarts(row)
-    const idx = starts.indexOf(colStart)
-    if (idx < 0 || row[idx]!.vMerge !== 'continue') break
-    span++
-  }
-  return span
-}
-
-/** per-row heights from row-top boundaries (first non-continue cell's box top) */
-function rowHeightsPt(block: TableBlock): number[] {
-  const tops: number[] = []
-  for (const [r, row] of block.rows.entries()) {
-    const anchor = row.find((c) => c.vMerge !== 'continue') ?? row[0]
-    tops.push(anchor ? anchor.box.y1 : block.box.y1 - r)
-  }
-  const heights: number[] = []
-  for (let r = 0; r < tops.length; r++) {
-    const bottom = r + 1 < tops.length ? tops[r + 1]! : block.box.y0
-    heights.push(Math.max(1, tops[r]! - bottom))
-  }
-  return heights
-}
-
-function cellSpec(
-  block: TableBlock,
-  rowIdx: number,
-  cell: TableCellBlock,
-  colStart: number,
-  m: PageMapper,
-): NewTableCellSpec[] {
+function cellSpec(cell: TableCellBlock, rowSpan: number, m: PageMapper): NewTableCellSpec[] {
   const span = Math.max(1, cell.gridSpan)
   if (cell.vMerge === 'continue') {
     // covered by the restart above; its trailing gridSpan columns are covered both ways
@@ -77,10 +33,7 @@ function cellSpec(
   }
   const spec: NewTableCellSpec = {}
   if (span > 1) spec.gridSpan = span
-  if (cell.vMerge === 'restart') {
-    const rows = rowSpanOf(block, rowIdx, colStart)
-    if (rows > 1) spec.rowSpan = rows
-  }
+  if (rowSpan > 1) spec.rowSpan = rowSpan
   if (cell.fill) spec.fillColor = `#${cell.fill}`
   if (cell.vAlign) spec.anchor = cell.vAlign === 'center' ? 'ctr' : 'b'
   if (cell.blocks.length > 0) {
@@ -105,14 +58,14 @@ function cellSpec(
 }
 
 export function tableGridOptions(block: TableBlock, m: PageMapper): NewTableGridOptions {
-  const cells: NewTableCellSpec[][] = block.rows.map((row, r) => {
-    const starts = colStarts(row)
-    return row.flatMap((cell, i) => cellSpec(block, r, cell, starts[i]!, m))
-  })
+  const grid = measureTableGrid(block)
+  const cells = block.rows.map((row, r) =>
+    row.flatMap((cell, i) => cellSpec(cell, grid[r]!.rowSpans?.[i] ?? 1, m)),
+  )
   const opts: NewTableGridOptions = {
     offset: m.rect(block.box),
     colWidthsEmu: block.colWidthsPt.map((w) => m.len(w)),
-    rowHeightsEmu: rowHeightsPt(block).map((h) => m.len(h)),
+    rowHeightsEmu: grid.map((row) => m.len(row.heightPt)),
     cells,
   }
   if (block.confidence === undefined) {
