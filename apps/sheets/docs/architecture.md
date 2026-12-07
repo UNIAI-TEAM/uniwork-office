@@ -10,15 +10,16 @@ Renderer (React spreadsheet shell + Univer)
   -> temporary row-chunk index
   -> copy-on-write OOXML gateway
 
-Renderer
-  -> context extractor
-  -> local privacy policy
-  -> cloud planner
+Renderer (workbook AI skill)
+  -> workbook context and available tools
+  -> configured model transport
   -> untrusted command DSL
   -> local validation and dry-run
   -> user approval
   -> atomic commit and audit
 ```
+
+The [workbook skill](../src/renderer/ai/workbook-skill.ts) builds its model context with [buildWorkbookContext](../src/renderer/ai/tools.ts). The [column privacy policy](../src/ai/privacy-policy.ts) can omit, redact, or summarize **explicitly labeled** columns. It is tested in isolation; the workbook skill does not call it when building context or handling tool results. Do not rely on this helper as an automatic filter for information sent to a model.
 
 The document core is the only workbook writer. The renderer cannot access disk, model credentials, or subprocesses. A cloud model cannot invoke native capabilities or commit files.
 
