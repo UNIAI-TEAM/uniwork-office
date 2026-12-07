@@ -544,6 +544,54 @@ describe('rebuildDocx: sections, spacing, floats (P3)', () => {
     expect(parsed.internal.documentXml).toContain('<w:br w:type="column"/>')
   })
 
+  it('fits a landscape section and its TOC tab to its own page after a portrait page', async () => {
+    const a = columnBlock('Sidebar', 72, 232, 520)
+    const entry = columnBlock('Landscape contents', 280, 720, 520)
+    entry.tocEntry = { level: 1, pageNumber: '8' }
+    const landscape = page([a, entry], {
+      index: 1,
+      widthPt: 792,
+      heightPt: 612,
+      sections: [
+        {
+          box: box(72, 508, 720, 520),
+          columns: [
+            { box: a.box, blocks: [a] },
+            { box: entry.box, blocks: [entry] },
+          ],
+          gutterWidthsPt: [48],
+          dir: 'ltr',
+        },
+      ],
+    })
+    const portrait = page([columnBlock('Portrait', 72, 540, 700)])
+    const parsed = await parseDocx(await rebuildDocx([portrait, landscape]))
+    const { readSections } = await import('@genoffice/docx-engine')
+    const sections = readSections(parsed)
+    expect(sections.map((s) => s.settings.pageWidth)).toEqual([12240, 15840])
+    expect(sections[1]!.settings.colWidths).toEqual([3200, 8800])
+    expect(sections[1]!.settings.colSpace).toBe(960)
+    expect(parsed.internal.documentXml).toContain('w:leader="dot" w:pos="8800"')
+  })
+
+  it('keeps a contents tab inside an equal-width Word column when source widths differ slightly', async () => {
+    const a = columnBlock('Sidebar', 72, 288, 700)
+    const entry = columnBlock('Contents', 316, 540, 700)
+    entry.tocEntry = { level: 1, pageNumber: '2' }
+    const section: PageSection = {
+      box: box(72, 688, 540, 700),
+      columns: [
+        { box: a.box, blocks: [a] },
+        { box: entry.box, blocks: [entry] },
+      ],
+      gutterWidthsPt: [28],
+      dir: 'ltr',
+    }
+    const parsed = await parseDocx(await rebuildDocx([page([a, entry], { sections: [section] })]))
+    // Word gets two equal 220pt columns, not the PDF's 216pt and 224pt columns.
+    expect(parsed.internal.documentXml).toContain('w:leader="dot" w:pos="4400"')
+  })
+
   it('unequal columns produce explicit w:col children', async () => {
     const a = columnBlock('narrow a', 72, 172, 700)
     const b = columnBlock('narrow b', 72, 172, 660)

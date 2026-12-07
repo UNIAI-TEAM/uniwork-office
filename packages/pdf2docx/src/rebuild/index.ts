@@ -133,15 +133,17 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return parts.join('')
 }
 
-interface PageGeometry {
+interface DocumentGeometry {
   section: SectionSettings
-  /** usable text column width in points */
-  contentWidthPt: number
   marginLeftPt: number
   marginRightPt: number
   marginTopPt: number
   /** the slack-reduced bottom margin actually written to the section (pt) */
   marginBottomPt: number
+}
+
+interface PageGeometry extends DocumentGeometry {
+  contentWidthPt: number
 }
 
 function clampMargin(pt: number, maxPt = MARGIN_MAX_PT): number {
@@ -153,7 +155,7 @@ function clampMargin(pt: number, maxPt = MARGIN_MAX_PT): number {
 }
 
 /** One section from page 1's geometry; margins hug the content across all pages. */
-function computeGeometry(pages: IrPage[]): PageGeometry {
+function computeGeometry(pages: IrPage[]): DocumentGeometry {
   const first = pages[0]
   const widthPt = first?.widthPt || 612
   const heightPt = first?.heightPt || 792
@@ -216,7 +218,6 @@ function computeGeometry(pages: IrPage[]): PageGeometry {
   }
   return {
     section,
-    contentWidthPt: Math.max(72, widthPt - marginLeftPt - marginRightPt),
     marginLeftPt,
     marginRightPt,
     marginTopPt: clampMargin(top),
@@ -1218,30 +1219,19 @@ const singleColumnSig = (page: IrPage): SectionSignature => ({
   pageHeightTwips: Math.round(page.heightPt * PT_TO_TWIPS),
 })
 
-/**
- * Output width of each READING-ORDER column (pt): the same content-width
- * scaling signatureOf writes into w:cols — the width a flow paragraph in
- * that column really gets (the preflight measures lines against it).
- */
-const columnWidthsMemo = new WeakMap<PageSection, number[]>()
-function columnWidthsPt(section: PageSection, geo: PageGeometry): number[] {
-  let widths = columnWidthsMemo.get(section)
-  if (widths) return widths
-  const n = section.columns.length
-  if (n <= 1) {
-    widths = [geo.contentWidthPt]
-  } else {
-    const raw = section.columns.map((c) => Math.max(rectWidth(c.box), 1))
-    const gutters =
-      section.gutterWidthsPt.length === n - 1
-        ? section.gutterWidthsPt
-        : Array.from({ length: n - 1 }, () => DEFAULT_GUTTER_PT)
-    const total = raw.reduce((a, b) => a + b, 0) + gutters.reduce((a, b) => a + b, 0)
-    const scale = geo.contentWidthPt / Math.max(total, 1)
-    widths = raw.map((w) => w * scale)
-  }
-  columnWidthsMemo.set(section, widths)
-  return widths
+/** Word places explicit widths in reading order; otherwise it divides the space equally. */
+function columnWidthPt(sig: SectionSignature, index: number, geo: DocumentGeometry): number {
+  const width = sig.colWidths?.[index]
+  if (width !== undefined) return width / PT_TO_TWIPS
+  const usable = contentWidthPt(sig.pageWidthTwips, geo)
+  return (usable - ((sig.columns - 1) * sig.spaceTwips) / PT_TO_TWIPS) / sig.columns
+}
+
+function contentWidthPt(pageWidthTwips: number, geo: DocumentGeometry): number {
+  return Math.max(
+    72,
+    (pageWidthTwips - geo.section.marginLeft - geo.section.marginRight) / PT_TO_TWIPS,
+  )
 }
 
 /** measured column geometry → docx signature, scaled into the content width */
@@ -1314,7 +1304,7 @@ function colsXml(sig: SectionSignature): string {
  */
 function sectionBreakParagraph(
   sig: SectionSignature,
-  geo: PageGeometry,
+  geo: DocumentGeometry,
   startType: 'nextPage' | 'continuous',
   titlePg = false,
 ): SaveBlock {
@@ -1353,7 +1343,7 @@ interface FurnitureHfSave {
   titlePg?: boolean
 }
 
-function hfParagraph(s: FurnitureHf, geo: PageGeometry, pageWidthPt: number): HfParagraph {
+function hfParagraph(s: FurnitureHf, geo: DocumentGeometry, pageWidthPt: number): HfParagraph {
   const run: Run = { text: s.text }
   const half = Math.round(s.fontSizePt * 2)
   if (half > 0) run.sizeHalfPoints = half
@@ -1384,7 +1374,7 @@ function hfParagraph(s: FurnitureHf, geo: PageGeometry, pageWidthPt: number): Hf
 }
 
 /** furniture slots → header/footer SaveOptions + pgMar distances (twips, set on geo.section) */
-function furnitureHfToSave(slots: readonly FurnitureHf[], geo: PageGeometry): FurnitureHfSave {
+function furnitureHfToSave(slots: readonly FurnitureHf[], geo: DocumentGeometry): FurnitureHfSave {
   const pageWidthPt = geo.section.pageWidth / PT_TO_TWIPS
   const bandOf = (band: 'top' | 'bottom') =>
     slots
@@ -1807,10 +1797,10 @@ export function pagesToSaveBlocks(
   /** re-emitted page furniture (P17): header/footer parts + first-page flags */
   hf?: FurnitureHfSave
 } {
-  const geo = computeGeometry(pages)
+  const documentGeo = computeGeometry(pages)
   // header/footer re-emission first: it sets pgMar header/footer distances on
   // geo.section, which every emitted sectPr copies
-  const hf = furnitureHf.length > 0 ? furnitureHfToSave(furnitureHf, geo) : undefined
+  const hf = furnitureHf.length > 0 ? furnitureHfToSave(furnitureHf, documentGeo) : undefined
   // multi-section docs put w:titlePg on the FIRST section's sectPr (the
   // SaveOptions flag only reaches the trailing one); consumed on first use
   let titlePgPending = hf?.titlePg === true
@@ -1837,11 +1827,11 @@ export function pagesToSaveBlocks(
   const curRange = (): { index: number; start: number; end: number } | undefined =>
     pageRanges[pageRanges.length - 1]
 
-  const openSection = (sig: SectionSignature, atPageStart: boolean): void => {
+  const openSection = (sig: SectionSignature, atPageStart: boolean): SectionSignature => {
     if (curSig === null) {
       curSig = sig
       forceClose = false
-      return
+      return sig
     }
     // a multi-column section never continues across a page boundary (P14 A):
     // when consecutive pages open with same-signature column layouts, the
@@ -1849,7 +1839,8 @@ export function pagesToSaveBlocks(
     // (Word/LibreOffice semantics) and the next page's content pours into
     // the previous page's columns. Close and reopen with a hard nextPage
     // start instead; single-column runs keep flowing (pageBreakBefore works).
-    if (!forceClose && sameSignature(curSig, sig) && !(atPageStart && sig.columns > 1)) return
+    if (!forceClose && sameSignature(curSig, sig) && !(atPageStart && sig.columns > 1))
+      return curSig
     forceClose = false
     // a continuous section MUST repeat the open section's exact page dims:
     // measured page sizes drift a fraction of a pt between source pages, and
@@ -1858,7 +1849,7 @@ export function pagesToSaveBlocks(
       sig.pageWidthTwips = curSig.pageWidthTwips
       sig.pageHeightTwips = curSig.pageHeightTwips
     }
-    blocks.push(sectionBreakParagraph(curSig, geo, curStart, titlePgPending))
+    blocks.push(sectionBreakParagraph(curSig, documentGeo, curStart, titlePgPending))
     // the break paragraph closes the PREVIOUS page; the new page starts after it
     if (atPageStart) {
       const cur = curRange()
@@ -1872,9 +1863,14 @@ export function pagesToSaveBlocks(
     curStart = atPageStart ? 'nextPage' : 'continuous'
     if (atPageStart) needBreak = false // the nextPage section break IS the page break
     curSig = sig
+    return sig
   }
 
   for (const page of pages) {
+    const geo: PageGeometry = {
+      ...documentGeo,
+      contentWidthPt: contentWidthPt(Math.round(page.widthPt * PT_TO_TWIPS), documentGeo),
+    }
     // a stitched cross-page paragraph flows naturally — no explicit break (P32)
     needBreak = page.index > 0 && page.flowsFromPrev !== true
     const pageStartBlockCount = blocks.length
@@ -2231,7 +2227,7 @@ export function pagesToSaveBlocks(
     const emittedCards = new Set<number>()
     let cardPadEmitPt = 0
     for (const [si, section] of sections.entries()) {
-      openSection(signatureOf(section, geo, page), si === 0 && needBreak)
+      const sig = openSection(signatureOf(section, geo, page), si === 0 && needBreak)
       if (si === 0) {
         // panels and floats stack by source paint order (P16 A): behindDoc
         // anchors tie on relativeHeight otherwise, and a full-page wallpaper
@@ -2258,6 +2254,7 @@ export function pagesToSaveBlocks(
       }
       let sectionTallestPt = 0
       for (const [ci, column] of section.columns.entries()) {
+        const widthPt = columnWidthPt(sig, ci, geo)
         if (ci > 0 && pinColumnSplits) {
           if (needBreak) {
             blocks.push(pageBreakParagraph())
@@ -2344,25 +2341,13 @@ export function pagesToSaveBlocks(
               // verse stacks (P22 E): every break is author-pinned, so a line
               // that re-wraps drops its tail (often a lone em-dash) onto its
               // own row — no wrap slack for them
-              preflightFitBlock(
-                block,
-                columnWidthsPt(section, geo)[ci] ?? geo.contentWidthPt,
-                undefined,
-                {
-                  strict: block.lines.some((l) => l.hardBreakBefore),
-                },
-              )
+              preflightFitBlock(block, widthPt, undefined, {
+                strict: block.lines.some((l) => l.hardBreakBefore),
+              })
             }
             blocks.push(
               block.tocEntry
-                ? tocToSave(
-                    block,
-                    colBasePt,
-                    columnWidthsPt(section, geo)[ci] ?? geo.contentWidthPt,
-                    needBreak,
-                    spacingPt,
-                    heightScale,
-                  )
+                ? tocToSave(block, colBasePt, widthPt, needBreak, spacingPt, heightScale)
                 : leader !== null
                   ? leaderToSave(block, leader, colBasePt, needBreak, spacingPt, heightScale)
                   : textBlockToSave(
@@ -2450,7 +2435,7 @@ export function pagesToSaveBlocks(
   const finalSig: SectionSignature =
     curSig ?? singleColumnSig(pages[0] ?? ({ widthPt: 612, heightPt: 792 } as IrPage))
   const section: SectionSettings = {
-    ...geo.section,
+    ...documentGeo.section,
     pageWidth: finalSig.pageWidthTwips,
     pageHeight: finalSig.pageHeightTwips,
     orientation: finalSig.pageWidthTwips > finalSig.pageHeightTwips ? 'landscape' : 'portrait',
