@@ -1,10 +1,12 @@
+import { readXmlAttribute } from './xml-attributes'
+import { escapeXmlAttr } from './xml-utils'
+import { styleElements, mapStyleElements, portableStyleAttributes } from './style-elements'
 import { loadDocxZip } from './zip-load'
 import { STYLE_SET_XML } from './style-sets-data'
 import {
   dropStyleRefsXml,
   mergeDefaultFontsXml,
-  styleRemovalIds,
-  upsertStyleXml,
+  applyStyleUpserts,
   withDefaultPropsXml,
   type StyleUpsert,
   type DefaultFonts,
@@ -30,43 +32,27 @@ export interface OrganizerStyle {
   xml: string
 }
 
-const attrOf = (tag: string, name: string): string | undefined =>
-  new RegExp(`\\b${name}=(["'])([^"']*)\\1`).exec(tag)?.[2]
-
-const childVal = (xml: string, child: string): string | undefined =>
-  new RegExp(`<${child}\\b[^>]*\\bw:val=(["'])([^"']*)\\1`).exec(xml)?.[2]
-
-const unescapeXml = (text: string): string =>
-  text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-
 export function listStylesXml(xml: string): OrganizerStyle[] {
   const out: OrganizerStyle[] = []
-  for (const m of xml.matchAll(/<w:style\b[^>]*(?:\/>|>[\s\S]*?<\/w:style>)/g)) {
-    const head = m[0].slice(0, m[0].indexOf('>') + 1)
-    const styleId = attrOf(head, 'w:styleId')
+  for (const { start, openEnd, end } of styleElements(xml, /^w:style$/, 1)) {
+    const head = xml.slice(start, openEnd)
+    const styleId = readXmlAttribute(head, 'w:styleId')
     if (styleId === undefined) continue
-    const type = attrOf(head, 'w:type')
-    const flag = (name: string) => /^(?:1|true|on)$/.test(attrOf(head, name) ?? '')
-    const ref = (child: string) => {
-      const v = childVal(m[0], child)
-      return v === undefined ? undefined : unescapeXml(v)
-    }
-    out.push({
-      styleId: unescapeXml(styleId),
-      name: ref('w:name') ?? unescapeXml(styleId),
+    const type = readXmlAttribute(head, 'w:type')
+    const flag = (name: string) => /^(?:1|true|on)$/.test(readXmlAttribute(head, name) ?? '')
+    const item: OrganizerStyle = {
+      styleId,
+      name: styleId,
       type: type === 'character' || type === 'table' || type === 'numbering' ? type : 'paragraph',
       custom: flag('w:customStyle'),
       isDefault: flag('w:default'),
-      ...(ref('w:basedOn') !== undefined ? { basedOn: ref('w:basedOn') } : {}),
-      ...(ref('w:next') !== undefined ? { next: ref('w:next') } : {}),
-      ...(ref('w:link') !== undefined ? { link: ref('w:link') } : {}),
-      xml: m[0],
-    })
+      xml: xml.slice(start, end),
+    }
+    for (const child of styleElements(item.xml, /^w:(name|basedOn|next|link)$/, 1)) {
+      const val = readXmlAttribute(item.xml.slice(child.start, child.openEnd), 'w:val')
+      if (val !== undefined) item[child.name.slice(2) as 'name' | 'basedOn' | 'next' | 'link'] = val
+    }
+    out.push(item)
   }
   return out
 }
@@ -79,7 +65,7 @@ export async function readDocxStylesXml(
 ): Promise<string> {
   const zip = await loadDocxZip(bytes)
   let xml = (await zip.file(STYLES_PATH)?.async('string')) ?? EMPTY_STYLES
-  for (const up of upserts) xml = upsertStyleXml(xml, up)
+  xml = applyStyleUpserts(xml, upserts)
   if (defaults) xml = mergeDefaultFontsXml(xml, defaults)
   return xml
 }
@@ -90,16 +76,9 @@ export async function readDocxStylesXml(
  * file it came from.
  */
 function portableStyleXml(xml: string): string {
-  return xml
-    .replace(/<w:numPr\b[^>]*(?:\/>|>[\s\S]*?<\/w:numPr>)/g, '')
-    .replace(/<w:rsid\b[^>]*\/>/g, '')
-    .replace(/<(?!w:|w14:)([A-Za-z0-9]+:[A-Za-z0-9]+)\b[^>]*(?:\/>|>[\s\S]*?<\/\1>)/g, '')
-    .replace(/\s(?!w:|w14:)[A-Za-z0-9]+:[A-Za-z0-9]+=(?:"[^"]*"|'[^']*')/g, '')
-    .replace(/\sw:default=(?:"[^"]*"|'[^']*')/, '')
+  const stripped = mapStyleElements(xml, /^w:(?:numPr|rsid)$|^(?!w:|w14:)/, undefined, () => '')
+  return portableStyleAttributes(stripped)
 }
-
-const sameStyle = (a: OrganizerStyle, b: OrganizerStyle): boolean =>
-  a.type === b.type && a.name.toLowerCase() === b.name.toLowerCase()
 
 /**
  * The definitions that carry styles from one styles part into another. A
@@ -117,12 +96,30 @@ function copyUpserts(sourceXml: string, styleId: string | null, targetXml: strin
   const taken = new Set(target.map((s) => s.styleId))
   const idMap = new Map<string, string>()
   const order: OrganizerStyle[] = []
-  const targetOf = (s: OrganizerStyle): OrganizerStyle | undefined =>
-    target.find((d) => sameStyle(d, s)) ??
-    (all && s.isDefault ? target.find((d) => d.isDefault && d.type === s.type) : undefined)
+  const key = (s: OrganizerStyle) => s.type + ':' + s.name.toLowerCase()
+  const named = new Map<string, OrganizerStyle>()
+  const defaults = new Map<OrganizerStyle['type'], OrganizerStyle>()
+  for (const s of target) {
+    if (!named.has(key(s))) named.set(key(s), s)
+    if (s.isDefault && !defaults.has(s.type)) defaults.set(s.type, s)
+  }
+  const sourceDefaults = new Set(source.filter((s) => s.isDefault).map((s) => s.type))
+  const targetOf = (s: OrganizerStyle): OrganizerStyle | undefined => {
+    const match = named.get(key(s))
+    if (!all) return match
+    if (s.isDefault) return defaults.get(s.type) ?? match
+    return match?.isDefault && sourceDefaults.has(s.type) ? undefined : match
+  }
+  const matched = new Map<string, OrganizerStyle>()
+  const claimed = new Set<string>()
   const plan = (s: OrganizerStyle, overwrite: boolean): void => {
     if (idMap.has(s.styleId)) return
-    const existing = targetOf(s)?.styleId
+    const target = targetOf(s)
+    if (target && !claimed.has(target.styleId)) {
+      claimed.add(target.styleId)
+      matched.set(s.styleId, target)
+    }
+    const existing = matched.get(s.styleId)?.styleId
     if (existing !== undefined && !overwrite) {
       idMap.set(s.styleId, existing)
       return
@@ -131,36 +128,37 @@ function copyUpserts(sourceXml: string, styleId: string | null, targetXml: strin
     for (let n = 1; existing === undefined && taken.has(id); n++) id = `${s.styleId}${n}`
     taken.add(id)
     idMap.set(s.styleId, id)
-    order.push(s)
     for (const dep of [s.basedOn, s.link]) {
       const d = dep === undefined ? undefined : byId.get(dep)
       if (d) plan(d, all)
     }
+    order.push(s)
   }
   const roots = all ? source : [byId.get(styleId)].filter((s) => s !== undefined)
   for (const root of roots) plan(root, true)
-  const attr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-  // parents first: a style is written after what it is based on
-  return order.reverse().map((s) => {
+  // Keep independent roots in source order, with newly copied dependencies first.
+  return order.map((s) => {
     const ref = (id: string | undefined): string | null => {
       const src = id === undefined ? undefined : byId.get(id)
       if (!src) return null
       return idMap.get(src.styleId) ?? targetOf(src)?.styleId ?? null
     }
     let xml = portableStyleXml(s.xml)
-    const refs = { 'w:basedOn': s.basedOn, 'w:next': s.next, 'w:link': s.link }
-    for (const [child, id] of Object.entries(refs)) {
-      const to = ref(id)
-      xml = xml.replace(new RegExp(`<${child}\\b[^>]*/>`), () =>
-        to === null ? '' : `<${child} w:val="${attr(to)}"/>`,
-      )
-    }
-    const over = targetOf(s)
-    if (all && over) {
-      xml = xml.replace(/<w:name\b[^>]*\/>/, () => `<w:name w:val="${attr(over.name)}"/>`)
-      if (over.isDefault) xml = xml.replace(/^<w:style\b/, '<w:style w:default="1"')
-    }
-    return { styleId: idMap.get(s.styleId)!, sourceXml: xml }
+    const over = matched.get(s.styleId)
+    let hasName = false
+    xml = mapStyleElements(xml, /^w:(?:basedOn|next|link|name)$/, 1, (child, head) => {
+      if (child === 'w:name') {
+        hasName = true
+        return all && over ? `<w:name w:val="${escapeXmlAttr(over.name)}"/>` : undefined
+      }
+      const to = ref(readXmlAttribute(head, 'w:val'))
+      return to === null ? '' : `<${child} w:val="${escapeXmlAttr(to)}"/>`
+    })
+    if (over?.isDefault || (all && s.isDefault && !defaults.has(s.type)))
+      xml = xml.replace(/^<w:style\b/, '<w:style w:default="1"')
+    const id = idMap.get(s.styleId)!
+    const name = all && over ? over.name : s.name
+    return { styleId: id, sourceXml: xml, ...(!hasName && name !== id ? { name } : {}) }
   })
 }
 
@@ -211,7 +209,7 @@ export function styleSetXmlOf(stylesXml: string): string {
 }
 
 const portableSetStyle = (xml: string): string =>
-  xml.replace(/<w:numPr\b[^>]*(?:\/>|>[\s\S]*?<\/w:numPr>)/g, '').replace(/<w:rsid\b[^>]*\/>/g, '')
+  mapStyleElements(xml, /^w:(?:numPr|rsid)$/, undefined, () => '')
 
 /** the definitions that give a document the look of a saved style set */
 export const customStyleSetUpserts = (setXml: string, targetXml: string): StyleUpsert[] =>
@@ -231,10 +229,7 @@ export async function writeDocxStyles(
   if (!file) throw new Error('the file has no styles part')
   let xml = await file.async('string')
   const removed: string[] = []
-  for (const up of upserts) {
-    if (up.remove) removed.push(...styleRemovalIds(xml, up.styleId))
-    xml = upsertStyleXml(xml, up)
-  }
+  xml = applyStyleUpserts(xml, upserts, removed)
   zip.file(STYLES_PATH, bindUnboundPrefixes(xml), { date: file.date })
   if (removed.length > 0) {
     for (const [name, entry] of Object.entries(zip.files)) {

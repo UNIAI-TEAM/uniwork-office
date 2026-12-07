@@ -123,8 +123,7 @@ import {
   builtInHfStyleUpsert,
   mergeDefaultFontsXml,
   dropStyleRefsXml,
-  styleRemovalIds,
-  upsertStyleXml,
+  applyStyleUpserts,
   type DefaultFonts,
   type StyleUpsert,
 } from './style-upsert'
@@ -1723,10 +1722,7 @@ export async function saveDocx(
       ? await file.async('string')
       : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
         '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:styles>'
-    for (const up of styleUpserts) {
-      if (up.remove) removedStyleIds.push(...styleRemovalIds(xml, up.styleId))
-      xml = upsertStyleXml(xml, up)
-    }
+    xml = applyStyleUpserts(xml, styleUpserts, removedStyleIds)
     stylesXmlOut = options.defaultFonts ? mergeDefaultFontsXml(xml, options.defaultFonts) : xml
   }
 

@@ -1,3 +1,6 @@
+import { readXmlAttribute } from './xml-attributes'
+import { xmlTagEnd } from './xml-boundaries'
+import { styleElements, mapStyleElements } from './style-elements'
 import { PPR_CHILD_ORDER, RPR_CHILD_ORDER, splitXmlChildren } from './generate'
 import { escapeXmlAttr } from './xml-utils'
 import type { TabStop } from './types'
@@ -247,7 +250,7 @@ function tag(name: string, attrs: Attrs, inner?: string): string {
 function innerOf(xml: string): string {
   const { selfClosing } = parseTag(xml)
   if (selfClosing) return ''
-  return xml.slice(xml.indexOf('>') + 1, xml.lastIndexOf('</'))
+  return xml.slice(xmlTagEnd(xml, 0), xml.lastIndexOf('</'))
 }
 
 /** ordered child list with single-instance replace/remove */
@@ -440,6 +443,26 @@ export function mergeStyleXml(existing: string | null, up: StyleUpsert): string 
         ...(up.builtIn ? [] : [['w:customStyle', '1'] as const]),
       ])
     : parseTag(existing).attrs
+  if (up.sourceXml !== undefined) {
+    attrs.set('w:styleId', escapeXmlAttr(up.styleId))
+    // A whole copied/restored definition keeps its original children, including markup
+    // unknown to this editor. Only a real property edit needs to rebuild that list.
+    if (
+      up.name === undefined &&
+      up.basedOn === undefined &&
+      up.next === undefined &&
+      up.quickFormat === undefined &&
+      !up.rPr &&
+      !up.pPr
+    ) {
+      const raw = up.sourceXml
+      if (readXmlAttribute(raw, 'w:styleId') === up.styleId) return raw
+      const end = xmlTagEnd(raw, 0)
+      return (
+        tag('w:style', attrs).slice(0, -2) + (raw[end - 2] === '/' ? '/>' : '>') + raw.slice(end)
+      )
+    }
+  }
   const children = new Children(
     creating ? [] : splitXmlChildren(innerOf(existing)),
     STYLE_CHILD_ORDER,
@@ -472,72 +495,124 @@ export function mergeStyleXml(existing: string | null, up: StyleUpsert): string 
   return tag('w:style', attrs, children.toXml())
 }
 
-const styleElementRe = (styleId: string): RegExp => {
-  const escapedId = styleId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(
-    `<w:style\\b[^>]*\\bw:styleId=(["'])${escapedId}\\1[^>]*(?:\\/>|>[\\s\\S]*?<\\/w:style>)`,
-  )
+const STYLE = /^w:style$/
+const REFS = /^w:(basedOn|next|link)$/
+
+function styleRefs(xml: string): Map<string, string> {
+  const refs = new Map<string, string>()
+  for (const { name, start, openEnd } of styleElements(xml, REFS, 1)) {
+    const id = readXmlAttribute(xml.slice(start, openEnd), 'w:val')
+    if (id !== undefined) refs.set(name, id)
+  }
+  return refs
 }
 
-const styleRefOf = (styleXml: string, child: string): string | undefined =>
-  new RegExp(`<${child}\\b[^>]*\\bw:val=(["'])([^"']*)\\1`).exec(styleXml)?.[2]
-
-/** styles.xml without the style: its children move to its parent, w:next / w:link to it go */
-function removeStyleXml(xml: string, styleId: string, seen: Set<string> = new Set()): string {
-  const match = styleElementRe(styleId).exec(xml)
-  if (!match || seen.has(styleId)) return xml
-  seen.add(styleId)
-  const parent = styleRefOf(match[0], 'w:basedOn')
-  const linked = styleRefOf(match[0], 'w:link')
-  const id = escapeXmlAttr(styleId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  let out = xml.replace(match[0], '')
-  out = out.replace(new RegExp(`<w:basedOn\\s+w:val=(["'])${id}\\1\\s*/>`, 'g'), () =>
-    parent ? `<w:basedOn w:val="${parent}"/>` : '',
-  )
-  out = out.replace(new RegExp(`<w:(?:next|link)\\s+w:val=(["'])${id}\\1\\s*/>`, 'g'), '')
-  // the character half of a linked pair has no life of its own
-  const twin = linked ? styleElementRe(linked).exec(out)?.[0] : undefined
-  if (linked && twin && /\bw:type=(["'])character\1/.test(twin))
-    out = removeStyleXml(out, linked, seen)
-  return out
-}
-
-/** the ids a removal takes out of styles.xml: the style and its linked character twin */
-export function styleRemovalIds(xml: string, styleId: string): string[] {
-  const own = styleElementRe(styleId).exec(xml)?.[0]
+function removalIds(styleId: string, get: (id: string) => string | undefined): string[] {
+  const own = get(styleId)
   if (!own) return []
-  const linked = styleRefOf(own, 'w:link')
-  const twin = linked ? styleElementRe(linked).exec(xml)?.[0] : undefined
-  return linked && twin && /\bw:type=(["'])character\1/.test(twin) ? [styleId, linked] : [styleId]
+  const linked = styleRefs(own).get('w:link')
+  const twin = linked === undefined ? undefined : get(linked)
+  if (
+    linked &&
+    twin &&
+    (readXmlAttribute(own, 'w:type') ?? 'paragraph') === 'paragraph' &&
+    readXmlAttribute(twin, 'w:type') === 'character' &&
+    styleRefs(twin).get('w:link') === styleId
+  ) {
+    return [styleId, linked]
+  }
+  return [styleId]
 }
 
-/** a story part without references to the removed styles: the text falls back to the default style */
+/** The definitions a removal takes out, including the character half of a linked pair. */
+export function styleRemovalIds(xml: string, styleId: string): string[] {
+  const styles = new Map<string, string>()
+  for (const { start, openEnd, end } of styleElements(xml, STYLE, 1)) {
+    const id = readXmlAttribute(xml.slice(start, openEnd), 'w:styleId')
+    if (id !== undefined) styles.set(id, xml.slice(start, end))
+  }
+  return removalIds(styleId, (id) => styles.get(id))
+}
+
 export function dropStyleRefsXml(xml: string, styleIds: readonly string[]): string {
-  if (styleIds.length === 0) return xml
-  const ids = styleIds.map((id) => escapeXmlAttr(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return xml.replace(
-    new RegExp(`<w:(?:pStyle|rStyle|tblStyle)\\s+w:val=(["'])(?:${ids.join('|')})\\1\\s*/>`, 'g'),
-    '',
+  if (!styleIds.length) return xml
+  const ids = new Set(styleIds)
+  return mapStyleElements(xml, /^w:(?:pStyle|rStyle|tblStyle)$/, undefined, (_, head) =>
+    ids.has(readXmlAttribute(head, 'w:val') ?? '') ? '' : undefined,
   )
+}
+
+/** Apply queued changes in order; scan the styles part once and join the edited slots once. */
+export function applyStyleUpserts(
+  xml: string,
+  upserts: readonly StyleUpsert[],
+  removed?: string[],
+): string {
+  if (!upserts.length) return xml
+  const pieces: string[] = []
+  const slots = new Map<string, number>()
+  let cursor = 0
+  for (const { start, openEnd, end } of styleElements(xml, STYLE, 1)) {
+    const id = readXmlAttribute(xml.slice(start, openEnd), 'w:styleId')
+    if (id === undefined) continue
+    pieces.push(xml.slice(cursor, start), xml.slice(start, end))
+    if (!slots.has(id)) slots.set(id, pieces.length - 1)
+    cursor = end
+  }
+  // An empty styles part may itself be self-closing.
+  if (!cursor) {
+    const root = styleElements(xml, /^w:styles$/, 0).next().value
+    if (!root) return xml
+    if (xml[root.openEnd - 2] === '/') {
+      if (upserts.every((up) => up.remove)) return xml
+      pieces.push(xml.slice(0, root.openEnd - 2) + '>')
+      xml = '</w:styles>' + xml.slice(root.end)
+    } else {
+      cursor = xml.lastIndexOf('</', root.end - 1)
+      pieces.push(xml.slice(0, cursor))
+    }
+  }
+  const deleted = new Set<string>()
+  const get = (id: string) => {
+    const at = slots.get(id)
+    return at === undefined ? undefined : pieces[at]
+  }
+  for (const up of upserts) {
+    const at = slots.get(up.styleId)
+    if (up.remove) {
+      const ids = removalIds(up.styleId, get)
+      if (!ids.length) continue
+      const parents = new Map(ids.map((id) => [id, styleRefs(get(id)!).get('w:basedOn')]))
+      for (const id of ids) {
+        pieces[slots.get(id)!] = ''
+        slots.delete(id)
+        deleted.add(id)
+      }
+      for (const slot of slots.values())
+        pieces[slot] = mapStyleElements(pieces[slot]!, REFS, 1, (name, head) => {
+          const id = readXmlAttribute(head, 'w:val')
+          if (id === undefined || !parents.has(id)) return undefined
+          const parent = parents.get(id)
+          return name === 'w:basedOn' && parent && !parents.has(parent)
+            ? `<w:basedOn w:val="${escapeXmlAttr(parent)}"/>`
+            : ''
+        })
+      continue
+    }
+    const base = up.sourceXml ?? (up.replace || at === undefined ? null : pieces[at]!)
+    const result = mergeStyleXml(base, up)
+    if (at === undefined) {
+      slots.set(up.styleId, pieces.length)
+      pieces.push(result)
+    } else pieces[at] = result
+    deleted.delete(up.styleId)
+  }
+  removed?.push(...deleted)
+  return pieces.join('') + xml.slice(cursor)
 }
 
 export function upsertStyleXml(xml: string, up: StyleUpsert): string {
-  if (up.remove) return removeStyleXml(xml, up.styleId)
-  const existing = styleElementRe(up.styleId)
-  const match = existing.exec(xml)
-  const base =
-    up.sourceXml !== undefined
-      ? up.sourceXml.replace(
-          /(<w:style\b[^>]*\bw:styleId=)(["'])[^"']*\2/,
-          (_, head: string) => `${head}"${escapeXmlAttr(up.styleId)}"`,
-        )
-      : up.replace
-        ? null
-        : (match?.[0] ?? null)
-  const styleXml = mergeStyleXml(base, up)
-  return match
-    ? xml.replace(existing, () => styleXml)
-    : xml.replace('</w:styles>', () => `${styleXml}</w:styles>`)
+  return applyStyleUpserts(xml, [up])
 }
 
 /** a w:style with the run and paragraph properties of `rPr` / `pPr` (inner XML) it does not state itself */
@@ -558,8 +633,9 @@ export function withDefaultPropsXml(styleXml: string, rPr: string, pPr: string):
 }
 
 export function hasStyleXml(xml: string, styleId: string): boolean {
-  const escapedId = styleId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`<w:style\\b[^>]*\\bw:styleId=(["'])${escapedId}\\1`).test(xml)
+  for (const { start, openEnd } of styleElements(xml, STYLE, 1))
+    if (readXmlAttribute(xml.slice(start, openEnd), 'w:styleId') === styleId) return true
+  return false
 }
 
 /** Patch only the requested default font slots, preserving all other defaults. */
