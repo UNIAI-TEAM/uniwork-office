@@ -91,7 +91,7 @@ describe('ZipDownloadBar (UNI-2068 ZB)', () => {
     expect(button('Cancel')).toBeTruthy()
     // no close mark and no Show in folder while it runs
     expect(button('Show in folder')).toBeUndefined()
-    expect(host.querySelector('.zd-bar-close')).toBeNull()
+    expect(host.querySelector('.transfer-bar-close')).toBeNull()
   })
 
   it('downloading with a total: percent; without one: the bytes so far', async () => {
@@ -156,7 +156,7 @@ describe('ZipDownloadBar (UNI-2068 ZB)', () => {
       resetFolderUploadStore()
     }
   }
-  const zipStyle = () => (host.querySelector('.zd-bars') as HTMLElement).style
+  const zipStyle = () => (host.querySelector('.transfer-bars[data-edge="right"]') as HTMLElement).style
 
   it('splits a narrow pane with the folder-upload bars while both are on screen (TVZ-1)', async () =>
     withPane(750, async () => {
@@ -209,7 +209,7 @@ describe('ZipDownloadBar (UNI-2068 ZB)', () => {
       vi.advanceTimersByTime(60_000)
     })
     expect(bars()).toHaveLength(1)
-    await act(async () => host.querySelector<HTMLElement>('.zd-bar-close')!.click())
+    await act(async () => host.querySelector<HTMLElement>('.transfer-bar-close')!.click())
     expect(bars()).toHaveLength(0)
   })
 
@@ -235,9 +235,9 @@ describe('ZipDownloadBar (UNI-2068 ZB)', () => {
       await push({ runId: zipRuns().at(-1)!.id, phase: 'failed', error })
       expect(bars().at(-1)!.textContent).toContain(message)
       expect(bars().at(-1)!.className).toContain(
-        error.code === 'zip_busy' ? 'zd-bar-warn' : 'zd-bar-error',
+        error.code === 'zip_busy' ? 'transfer-bar-warn' : 'transfer-bar-error',
       )
-      await act(async () => host.querySelector<HTMLElement>('.zd-bar-close')!.click())
+      await act(async () => host.querySelector<HTMLElement>('.transfer-bar-close')!.click())
     }
   })
 
@@ -265,7 +265,7 @@ describe('ZipDownloadBar (UNI-2068 ZB)', () => {
     try {
       await mount()
       await start(files(2))
-      const wrap = host.querySelector<HTMLElement>('.zd-bars')!
+      const wrap = host.querySelector<HTMLElement>('.transfer-bars[data-edge="right"]')!
       expect(wrap.style.right).toBe('auto')
       expect(wrap.style.left).not.toBe('')
       expect(wrap.style.width).not.toBe('')
