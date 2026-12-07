@@ -1,8 +1,9 @@
 /** Main-process i18n strings for GenOffice Slides (dialogs, native menus, export, autosave prompts). */
-import { createI18n, getUiLang, nativeFileLabels } from '@genoffice/i18n'
+import { createI18n, getUiLang, nativeAttachmentLabels, nativeFileLabels } from '@genoffice/i18n'
 
 export const tMain = createI18n({
   zh: {
+    ...nativeAttachmentLabels.zh,
     ...nativeFileLabels.zh,
     errDeckChanged: '演示文稿已在磁盘上更改。请使用“另存为”保留你的更改。',
     dlgInsertImage: '插入图片',
@@ -58,13 +59,6 @@ export const tMain = createI18n({
     schemeColorful: '彩色',
     schemeColorful2: '彩色 2',
     schemeMono: '单色 {n}',
-    errUnsupportedExt: '暂不支持 .{ext} 类型',
-    errNotFile: '不是文件',
-    errTooLarge: '超过 {mb}MB 上限',
-    errImageTooLarge: '图片超过 5MB 上限',
-    errUnreadable: '无法读取',
-    errFileTooLarge: '文件超过大小上限',
-    errParseFailed: '文件解析失败',
     errImageNoText: '图片附件不提供文本,已作为图像随用户消息发送,直接看图即可',
     errNotImage: '不是支持的图片类型',
     errMediaNotConfigured: '云端工具已关闭。请在「设置(账户)」中重新开启',
@@ -102,6 +96,7 @@ export const tMain = createI18n({
   },
   // en and vi are ours (UniWork wording); the other locales keep upstream's wording.
   en: {
+    ...nativeAttachmentLabels.en,
     ...nativeFileLabels.en,
     errDeckChanged: 'The presentation changed on disk. Use Save As to keep your edits.',
     dlgInsertImage: 'Insert Image',
@@ -158,13 +153,6 @@ export const tMain = createI18n({
     schemeColorful: 'Colorful',
     schemeColorful2: 'Colorful 2',
     schemeMono: 'Monochromatic {n}',
-    errUnsupportedExt: '.{ext} files are not supported',
-    errNotFile: 'not a file',
-    errTooLarge: 'exceeds the {mb}MB limit',
-    errImageTooLarge: 'image exceeds the 5MB limit',
-    errUnreadable: 'cannot be read',
-    errFileTooLarge: 'File exceeds the size limit',
-    errParseFailed: 'Failed to parse file',
     errImageNoText: 'Image attachments have no text; the image is sent along with the user message',
     errNotImage: 'not a supported image type',
     errMediaNotConfigured: 'Cloud tools are turned off. Turn them on under Settings (Account).',
@@ -201,6 +189,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Export as Video (MP4)…',
   },
   hu: {
+    ...nativeAttachmentLabels.hu,
     ...nativeFileLabels.hu,
     errDeckChanged:
       'A bemutató megváltozott a lemezen. A módosítások megőrzéséhez válassza a Mentés másként parancsot.',
@@ -259,13 +248,7 @@ export const tMain = createI18n({
     schemeColorful: 'Színes',
     schemeColorful2: 'Színes 2',
     schemeMono: 'Egyszínű {n}',
-    errUnsupportedExt: 'A .{ext} fájlok nem támogatottak',
-    errNotFile: 'nem fájl',
     errTooLarge: 'túllépi a {mb} MB-os korlátot',
-    errImageTooLarge: 'a kép túllépi az 5 MB-os korlátot',
-    errUnreadable: 'nem olvasható',
-    errFileTooLarge: 'A fájl túllépi a méretkorlátot',
-    errParseFailed: 'Nem sikerült értelmezni a fájlt',
     errImageNoText:
       'A képmellékletek nem tartalmaznak szöveget; a kép a felhasználó üzenetével együtt kerül elküldésre',
     errNotImage: 'nem támogatott képtípus',
@@ -308,6 +291,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Exportálás videóként (MP4)…',
   },
   vi: {
+    ...nativeAttachmentLabels.vi,
     ...nativeFileLabels.vi,
     errDeckChanged:
       'Bản trình bày trên đĩa đã thay đổi. Hãy dùng Lưu thành để giữ các chỉnh sửa của bạn.',
@@ -365,13 +349,6 @@ export const tMain = createI18n({
     schemeColorful: 'Nhiều màu sắc',
     schemeColorful2: 'Nhiều màu sắc 2',
     schemeMono: 'Đơn sắc {n}',
-    errUnsupportedExt: 'Tệp .{ext} không được hỗ trợ',
-    errNotFile: 'không phải là tệp',
-    errTooLarge: 'vượt quá giới hạn {mb}MB',
-    errImageTooLarge: 'hình ảnh vượt quá giới hạn 5MB',
-    errUnreadable: 'không thể đọc được',
-    errFileTooLarge: 'Tệp vượt quá giới hạn kích thước',
-    errParseFailed: 'Không thể phân tích tệp',
     errImageNoText:
       'Tệp đính kèm hình ảnh không có văn bản; hình ảnh được gửi cùng với tin nhắn của người dùng',
     errNotImage: 'loại hình ảnh không được hỗ trợ',
@@ -412,6 +389,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Xuất dưới dạng video (MP4)…',
   },
   ja: {
+    ...nativeAttachmentLabels.ja,
     ...nativeFileLabels.ja,
     errDeckChanged:
       'ディスク上のプレゼンテーションが変更されています。編集内容を残すには「名前を付けて保存」を使用してください。',
@@ -468,13 +446,6 @@ export const tMain = createI18n({
     schemeColorful: 'カラフル',
     schemeColorful2: 'カラフル 2',
     schemeMono: 'モノクロ {n}',
-    errUnsupportedExt: '.{ext} 形式には対応していません',
-    errNotFile: 'ファイルではありません',
-    errTooLarge: '{mb}MB の上限を超えています',
-    errImageTooLarge: '画像が 5MB の上限を超えています',
-    errUnreadable: '読み取れません',
-    errFileTooLarge: 'ファイルがサイズ上限を超えています',
-    errParseFailed: 'ファイルの解析に失敗しました',
     errImageNoText:
       '画像添付はテキストを提供しません。画像としてユーザー メッセージと一緒に送信済みのため、そのまま画像をご覧ください',
     errNotImage: 'サポートされていない画像形式です',
@@ -516,6 +487,7 @@ export const tMain = createI18n({
     menuExportVideo: 'ビデオとしてエクスポート (MP4)…',
   },
   ko: {
+    ...nativeAttachmentLabels.ko,
     ...nativeFileLabels.ko,
     errDeckChanged:
       '디스크의 프레젠테이션이 변경되었습니다. 편집 내용을 유지하려면 다른 이름으로 저장하세요.',
@@ -573,7 +545,6 @@ export const tMain = createI18n({
     schemeColorful: '색상형',
     schemeColorful2: '색상형 2',
     schemeMono: '단색 {n}',
-    errUnsupportedExt: '.{ext} 형식은 지원되지 않습니다',
     errNotFile: '파일이 아님',
     errTooLarge: '{mb}MB 한도 초과',
     errImageTooLarge: '이미지가 5MB 한도를 초과함',
@@ -617,6 +588,7 @@ export const tMain = createI18n({
     menuExportVideo: '비디오로 내보내기 (MP4)…',
   },
   fr: {
+    ...nativeAttachmentLabels.fr,
     ...nativeFileLabels.fr,
     errDeckChanged:
       'La présentation a été modifiée sur le disque. Utilisez « Enregistrer sous » pour conserver vos modifications.',
@@ -675,12 +647,7 @@ export const tMain = createI18n({
     schemeColorful2: 'Coloré 2',
     schemeMono: 'Monochrome {n}',
     errUnsupportedExt: 'Les fichiers .{ext} ne sont pas pris en charge',
-    errNotFile: "n'est pas un fichier",
-    errTooLarge: 'dépasse la limite de {mb} Mo',
-    errImageTooLarge: "l'image dépasse la limite de 5 Mo",
     errUnreadable: 'illisible',
-    errFileTooLarge: 'Le fichier dépasse la taille maximale',
-    errParseFailed: "Échec de l'analyse du fichier",
     errImageNoText:
       "Les pièces jointes image ne fournissent pas de texte ; l'image a été envoyée avec le message de l'utilisateur, consultez-la directement",
     errNotImage: "n'est pas un type d'image pris en charge",
@@ -724,6 +691,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Exporter en vidéo (MP4)…',
   },
   de: {
+    ...nativeAttachmentLabels.de,
     ...nativeFileLabels.de,
     errDeckChanged:
       'Die Präsentation wurde auf dem Datenträger geändert. Sichern Sie Ihre Änderungen mit „Speichern unter“.',
@@ -781,13 +749,7 @@ export const tMain = createI18n({
     schemeColorful: 'Farbig',
     schemeColorful2: 'Farbig 2',
     schemeMono: 'Einfarbig {n}',
-    errUnsupportedExt: '.{ext}-Dateien werden nicht unterstützt',
-    errNotFile: 'keine Datei',
-    errTooLarge: 'überschreitet das Limit von {mb} MB',
-    errImageTooLarge: 'Bild überschreitet das Limit von 5 MB',
-    errUnreadable: 'kann nicht gelesen werden',
     errFileTooLarge: 'Datei überschreitet die Größenbeschränkung',
-    errParseFailed: 'Datei konnte nicht analysiert werden',
     errImageNoText:
       'Bildanlagen liefern keinen Text; das Bild wurde mit der Benutzernachricht gesendet, bitte direkt ansehen',
     errNotImage: 'kein unterstütztes Bildformat',
@@ -830,6 +792,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Als Video exportieren (MP4)…',
   },
   es: {
+    ...nativeAttachmentLabels.es,
     ...nativeFileLabels.es,
     errDeckChanged:
       'La presentación ha cambiado en el disco. Usa Guardar como para conservar tus cambios.',
@@ -888,12 +851,7 @@ export const tMain = createI18n({
     schemeColorful2: 'Multicolor 2',
     schemeMono: 'Monocromático {n}',
     errUnsupportedExt: 'Los archivos .{ext} no son compatibles',
-    errNotFile: 'no es un archivo',
-    errTooLarge: 'supera el límite de {mb} MB',
-    errImageTooLarge: 'la imagen supera el límite de 5 MB',
-    errUnreadable: 'no se puede leer',
     errFileTooLarge: 'El archivo supera el límite de tamaño',
-    errParseFailed: 'No se pudo analizar el archivo',
     errImageNoText:
       'Las imágenes adjuntas no proporcionan texto; la imagen se envió junto con el mensaje del usuario, consúltala directamente',
     errNotImage: 'no es un tipo de imagen compatible',
@@ -936,6 +894,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Exportar como video (MP4)…',
   },
   th: {
+    ...nativeAttachmentLabels.th,
     ...nativeFileLabels.th,
     errDeckChanged: 'งานนำเสนอบนดิสก์มีการเปลี่ยนแปลง โปรดใช้ บันทึกเป็น เพื่อเก็บสิ่งที่คุณแก้ไข',
     dlgInsertImage: 'แทรกรูปภาพ',
@@ -992,12 +951,8 @@ export const tMain = createI18n({
     schemeColorful2: 'หลากสี 2',
     schemeMono: 'สีเดียว {n}',
     errUnsupportedExt: 'ยังไม่รองรับไฟล์ .{ext}',
-    errNotFile: 'ไม่ใช่ไฟล์',
-    errTooLarge: 'เกินขีดจำกัด {mb}MB',
-    errImageTooLarge: 'รูปภาพเกินขีดจำกัด 5MB',
     errUnreadable: 'อ่านไม่ได้',
     errFileTooLarge: 'ไฟล์เกินขีดจำกัดขนาด',
-    errParseFailed: 'แยกวิเคราะห์ไฟล์ไม่สำเร็จ',
     errImageNoText:
       'สิ่งที่แนบเป็นรูปภาพไม่มีข้อความ รูปถูกส่งไปพร้อมข้อความของผู้ใช้แล้ว โปรดดูรูปโดยตรง',
     errNotImage: 'ไม่ใช่ชนิดรูปภาพที่รองรับ',
@@ -1035,6 +990,7 @@ export const tMain = createI18n({
     menuExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)…',
   },
   id: {
+    ...nativeAttachmentLabels.id,
     ...nativeFileLabels.id,
     errDeckChanged:
       'Presentasi di disk telah berubah. Gunakan Simpan Sebagai untuk menyimpan hasil edit Anda.',
@@ -1093,12 +1049,6 @@ export const tMain = createI18n({
     schemeColorful2: 'Warna-warni 2',
     schemeMono: 'Monokromatik {n}',
     errUnsupportedExt: 'File .{ext} tidak didukung',
-    errNotFile: 'bukan file',
-    errTooLarge: 'melebihi batas {mb}MB',
-    errImageTooLarge: 'gambar melebihi batas 5MB',
-    errUnreadable: 'tidak dapat dibaca',
-    errFileTooLarge: 'File melebihi batas ukuran',
-    errParseFailed: 'Gagal mengurai file',
     errImageNoText:
       'Lampiran gambar tidak menyediakan teks; gambar telah dikirim bersama pesan pengguna, silakan lihat gambarnya langsung',
     errNotImage: 'bukan jenis gambar yang didukung',
@@ -1140,6 +1090,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Ekspor sebagai video (MP4)…',
   },
   ru: {
+    ...nativeAttachmentLabels.ru,
     ...nativeFileLabels.ru,
     errDeckChanged:
       'Файл презентации на диске изменён. Используйте «Сохранить как», чтобы сохранить свои изменения.',
@@ -1198,12 +1149,8 @@ export const tMain = createI18n({
     schemeColorful2: 'Цветная 2',
     schemeMono: 'Монохромная {n}',
     errUnsupportedExt: 'Файлы .{ext} не поддерживаются',
-    errNotFile: 'не является файлом',
-    errTooLarge: 'превышает лимит {mb} МБ',
-    errImageTooLarge: 'изображение превышает лимит 5 МБ',
     errUnreadable: 'не удаётся прочитать',
     errFileTooLarge: 'Файл превышает предельный размер',
-    errParseFailed: 'Не удалось разобрать файл',
     errImageNoText:
       'Вложения-изображения не содержат текста; изображение отправлено вместе с сообщением пользователя, просто посмотрите на него',
     errNotImage: 'неподдерживаемый тип изображения',
@@ -1245,6 +1192,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Экспорт в видео (MP4)…',
   },
   ar: {
+    ...nativeAttachmentLabels.ar,
     ...nativeFileLabels.ar,
     errDeckChanged: 'تغيّر ملف العرض التقديمي على القرص. استخدم «حفظ باسم» للاحتفاظ بتعديلاتك.',
     dlgInsertImage: 'إدراج صورة',
@@ -1302,12 +1250,9 @@ export const tMain = createI18n({
     schemeColorful2: 'ملون 2',
     schemeMono: 'أحادي اللون {n}',
     errUnsupportedExt: 'ملفات .{ext} غير مدعومة حاليًا',
-    errNotFile: 'ليس ملفًا',
     errTooLarge: 'يتجاوز الحد الأقصى {mb}MB',
     errImageTooLarge: 'الصورة تتجاوز الحد الأقصى 5MB',
     errUnreadable: 'تعذّرت القراءة',
-    errFileTooLarge: 'الملف يتجاوز الحد الأقصى للحجم',
-    errParseFailed: 'فشل تحليل الملف',
     errImageNoText:
       'المرفقات من نوع الصور لا توفر نصًا؛ وقد أُرسلت الصورة مع رسالة المستخدم، يكفي النظر إليها مباشرة',
     errNotImage: 'ليس نوع صورة مدعومًا',
@@ -1345,6 +1290,7 @@ export const tMain = createI18n({
     menuExportVideo: 'تصدير كفيديو (MP4)…',
   },
   pt: {
+    ...nativeAttachmentLabels.pt,
     ...nativeFileLabels.pt,
     errDeckChanged:
       'A apresentação foi alterada no disco. Use Salvar como para preservar suas alterações.',
@@ -1402,13 +1348,6 @@ export const tMain = createI18n({
     schemeColorful: 'Colorido',
     schemeColorful2: 'Colorido 2',
     schemeMono: 'Monocromático {n}',
-    errUnsupportedExt: 'arquivos .{ext} não são suportados',
-    errNotFile: 'não é um arquivo',
-    errTooLarge: 'excede o limite de {mb}MB',
-    errImageTooLarge: 'a imagem excede o limite de 5MB',
-    errUnreadable: 'não é possível ler',
-    errFileTooLarge: 'O arquivo excede o limite de tamanho',
-    errParseFailed: 'Falha ao analisar o arquivo',
     errImageNoText:
       'Anexos de imagem não têm texto; a imagem é enviada junto com a mensagem do usuário',
     errNotImage: 'não é um tipo de imagem suportado',
@@ -1451,6 +1390,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Exportar como vídeo (MP4)…',
   },
   it: {
+    ...nativeAttachmentLabels.it,
     ...nativeFileLabels.it,
     errDeckChanged:
       'La presentazione sul disco è stata modificata. Usa Salva con nome per conservare le tue modifiche.',
@@ -1508,13 +1448,6 @@ export const tMain = createI18n({
     schemeColorful: 'Colorato',
     schemeColorful2: 'Colorato 2',
     schemeMono: 'Monocromatico {n}',
-    errUnsupportedExt: 'i file .{ext} non sono supportati',
-    errNotFile: 'non è un file',
-    errTooLarge: 'supera il limite di {mb} MB',
-    errImageTooLarge: "l'immagine supera il limite di 5 MB",
-    errUnreadable: 'impossibile leggere',
-    errFileTooLarge: 'Il file supera il limite di dimensione',
-    errParseFailed: 'Impossibile analizzare il file',
     errImageNoText:
       "Gli allegati immagine non hanno testo; l'immagine viene inviata insieme al messaggio dell'utente",
     errNotImage: 'tipo di immagine non supportato',
@@ -1558,6 +1491,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Esporta come video (MP4)…',
   },
   pl: {
+    ...nativeAttachmentLabels.pl,
     ...nativeFileLabels.pl,
     errDeckChanged:
       'Prezentacja na dysku uległa zmianie. Użyj opcji Zapisz jako, aby zachować swoje zmiany.',
@@ -1615,13 +1549,6 @@ export const tMain = createI18n({
     schemeColorful: 'Kolorowy',
     schemeColorful2: 'Kolorowy 2',
     schemeMono: 'Monochromatyczny {n}',
-    errUnsupportedExt: 'pliki .{ext} nie są obsługiwane',
-    errNotFile: 'to nie jest plik',
-    errTooLarge: 'przekracza limit {mb} MB',
-    errImageTooLarge: 'obraz przekracza limit 5 MB',
-    errUnreadable: 'nie można odczytać',
-    errFileTooLarge: 'Plik przekracza limit rozmiaru',
-    errParseFailed: 'Nie udało się przeanalizować pliku',
     errImageNoText:
       'Załączniki graficzne nie zawierają tekstu; obraz jest wysyłany razem z wiadomością użytkownika',
     errNotImage: 'nieobsługiwany typ obrazu',
@@ -1662,6 +1589,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Eksportuj jako wideo (MP4)…',
   },
   cs: {
+    ...nativeAttachmentLabels.cs,
     ...nativeFileLabels.cs,
     errDeckChanged:
       'Prezentace na disku byla změněna. Své úpravy uchováte pomocí příkazu Uložit jako.',
@@ -1719,13 +1647,6 @@ export const tMain = createI18n({
     schemeColorful: 'Barevné',
     schemeColorful2: 'Barevné 2',
     schemeMono: 'Jednobarevné {n}',
-    errUnsupportedExt: 'soubory .{ext} nejsou podporovány',
-    errNotFile: 'není soubor',
-    errTooLarge: 'překračuje limit {mb} MB',
-    errImageTooLarge: 'obrázek překračuje limit 5 MB',
-    errUnreadable: 'nelze přečíst',
-    errFileTooLarge: 'Soubor překračuje limit velikosti',
-    errParseFailed: 'Soubor se nepodařilo zpracovat',
     errImageNoText:
       'Obrázkové přílohy neobsahují text; obrázek je odeslán spolu se zprávou uživatele',
     errNotImage: 'nepodporovaný typ obrázku',
@@ -1765,6 +1686,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Exportovat jako video (MP4)…',
   },
   nl: {
+    ...nativeAttachmentLabels.nl,
     ...nativeFileLabels.nl,
     errDeckChanged:
       'De presentatie op de schijf is gewijzigd. Gebruik Opslaan als om uw wijzigingen te behouden.',
@@ -1822,13 +1744,6 @@ export const tMain = createI18n({
     schemeColorful: 'Kleurrijk',
     schemeColorful2: 'Kleurrijk 2',
     schemeMono: 'Monochroom {n}',
-    errUnsupportedExt: '.{ext}-bestanden worden niet ondersteund',
-    errNotFile: 'geen bestand',
-    errTooLarge: 'overschrijdt de limiet van {mb} MB',
-    errImageTooLarge: 'afbeelding overschrijdt de limiet van 5 MB',
-    errUnreadable: 'kan niet worden gelezen',
-    errFileTooLarge: 'Bestand overschrijdt de maximale grootte',
-    errParseFailed: 'Kan bestand niet parseren',
     errImageNoText:
       'Afbeeldingsbijlagen bevatten geen tekst; de afbeelding wordt samen met het gebruikersbericht verzonden',
     errNotImage: 'geen ondersteund afbeeldingstype',
@@ -1869,6 +1784,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Exporteren als video (MP4)…',
   },
   ms: {
+    ...nativeAttachmentLabels.ms,
     ...nativeFileLabels.ms,
     errDeckChanged:
       'Pembentangan pada cakera telah berubah. Gunakan Simpan Sebagai untuk mengekalkan suntingan anda.',
@@ -1926,13 +1842,6 @@ export const tMain = createI18n({
     schemeColorful: 'Berwarna-warni',
     schemeColorful2: 'Berwarna-warni 2',
     schemeMono: 'Monokrom {n}',
-    errUnsupportedExt: 'fail .{ext} tidak disokong',
-    errNotFile: 'bukan fail',
-    errTooLarge: 'melebihi had {mb}MB',
-    errImageTooLarge: 'imej melebihi had 5MB',
-    errUnreadable: 'tidak dapat dibaca',
-    errFileTooLarge: 'Fail melebihi had saiz',
-    errParseFailed: 'Gagal menghurai fail',
     errImageNoText: 'Lampiran imej tiada teks; imej dihantar bersama mesej pengguna',
     errNotImage: 'bukan jenis imej yang disokong',
     errMediaNotConfigured: 'Alat awan dimatikan. Hidupkan semula di Tetapan (Akaun).',
@@ -1972,6 +1881,7 @@ export const tMain = createI18n({
     menuExportVideo: 'Eksport sebagai video (MP4)…',
   },
   he: {
+    ...nativeAttachmentLabels.he,
     ...nativeFileLabels.he,
     errDeckChanged: 'קובץ המצגת בדיסק השתנה. יש להשתמש בשמירה בשם כדי לשמור את השינויים שלך.',
     dlgInsertImage: 'הוספת תמונה',
@@ -2027,13 +1937,6 @@ export const tMain = createI18n({
     schemeColorful: 'צבעוני',
     schemeColorful2: 'צבעוני 2',
     schemeMono: 'חד-גוני {n}',
-    errUnsupportedExt: 'קובצי .{ext} אינם נתמכים',
-    errNotFile: 'אינו קובץ',
-    errTooLarge: 'חורג מהמגבלה של {mb}MB',
-    errImageTooLarge: 'התמונה חורגת מהמגבלה של 5MB',
-    errUnreadable: 'לא ניתן לקרוא',
-    errFileTooLarge: 'הקובץ חורג ממגבלת הגודל',
-    errParseFailed: 'ניתוח הקובץ נכשל',
     errImageNoText: 'קבצים מצורפים מסוג תמונה אינם מכילים טקסט; התמונה נשלחת יחד עם הודעת המשתמש',
     errNotImage: 'סוג תמונה שאינו נתמך',
     errMediaNotConfigured: 'כלי הענן כבויים. הפעל אותם מחדש בהגדרות (חשבון).',
@@ -2070,6 +1973,7 @@ export const tMain = createI18n({
     menuExportVideo: 'ייצוא כווידאו (MP4)…',
   },
   hi: {
+    ...nativeAttachmentLabels.hi,
     ...nativeFileLabels.hi,
     errDeckChanged:
       'डिस्क पर प्रस्तुति बदल गई है। अपने संपादन सुरक्षित रखने के लिए इस रूप में सहेजें का उपयोग करें।',
@@ -2127,13 +2031,6 @@ export const tMain = createI18n({
     schemeColorful: 'रंगीन',
     schemeColorful2: 'रंगीन 2',
     schemeMono: 'एकरंगी {n}',
-    errUnsupportedExt: '.{ext} फ़ाइलें समर्थित नहीं हैं',
-    errNotFile: 'फ़ाइल नहीं है',
-    errTooLarge: '{mb}MB की सीमा से अधिक है',
-    errImageTooLarge: 'छवि 5MB की सीमा से अधिक है',
-    errUnreadable: 'पढ़ा नहीं जा सकता',
-    errFileTooLarge: 'फ़ाइल आकार सीमा से अधिक है',
-    errParseFailed: 'फ़ाइल पार्स करने में विफल',
     errImageNoText: 'छवि अनुलग्नक में टेक्स्ट नहीं होता; छवि उपयोगकर्ता संदेश के साथ भेजी जाती है',
     errNotImage: 'समर्थित छवि प्रकार नहीं है',
     errMediaNotConfigured: 'क्लाउड टूल बंद हैं। उन्हें सेटिंग्स (खाता) में फिर से चालू करें।',
@@ -2173,6 +2070,7 @@ export const tMain = createI18n({
     menuExportVideo: 'वीडियो के रूप में निर्यात (MP4)…',
   },
   'zh-TW': {
+    ...nativeAttachmentLabels['zh-TW'],
     ...nativeFileLabels['zh-TW'],
     errDeckChanged: '磁碟上的簡報已變更。請使用「另存新檔」保留您的編輯內容。',
     dlgInsertImage: '插入圖片',
@@ -2228,13 +2126,6 @@ export const tMain = createI18n({
     schemeColorful: '彩色',
     schemeColorful2: '彩色 2',
     schemeMono: '單色 {n}',
-    errUnsupportedExt: '暫不支援 .{ext} 類型',
-    errNotFile: '不是檔案',
-    errTooLarge: '超過 {mb}MB 上限',
-    errImageTooLarge: '圖片超過 5MB 上限',
-    errUnreadable: '無法讀取',
-    errFileTooLarge: '檔案超過大小上限',
-    errParseFailed: '檔案解析失敗',
     errImageNoText: '圖片附件不提供文字,已作為影像隨使用者訊息傳送,直接看圖即可',
     errNotImage: '不是支援的圖片類型',
     errMediaNotConfigured: '雲端工具已關閉。請在「設定(帳戶)」中重新開啟',

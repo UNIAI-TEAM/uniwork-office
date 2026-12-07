@@ -238,3 +238,4 @@ export { buildLanguageTable } from './build-language-table'
 export * from './clarify-labels'
 
 export { nativeFileLabels } from './native-file-labels'
+export { nativeAttachmentLabels } from './native-attachment-labels'
