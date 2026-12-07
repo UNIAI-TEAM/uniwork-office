@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { detectCardRegions, type CardCandidate } from '../src/analyze'
 import type { ImageBlock, IrPage, Line, PageSection, Span, TableBlock, TextBlock } from '../src/ir'
 import { rebuildDocx } from '../src/rebuild'
+import { encodeRgbaPng } from '../src/extract/png'
 
 function span(text: string, over: Partial<Span> = {}): Span {
   return {
@@ -128,6 +129,17 @@ describe('detectCardRegions (P20)', () => {
     expect(candidates[0]!.img.cardId).toBe(0)
   })
 
+  it('ignores a float between members but rejects intervening body text', () => {
+    const { page, candidates, members } = cardPage()
+    page.blocks.splice(1, 0, plateImage())
+    detectCardRegions(page, candidates)
+    expect(members.map((m) => m.cardId)).toEqual([0, 0])
+    const interrupted = cardPage()
+    interrupted.page.blocks.splice(1, 0, blockAt('outside the plate', 50, 685, 100))
+    detectCardRegions(interrupted.page, interrupted.candidates)
+    expect(interrupted.page.cards).toBeUndefined()
+  })
+
   it('keeps the panel when a table overlaps the plate (form banner lesson)', () => {
     const { page, candidates } = cardPage()
     const table: TableBlock = {
@@ -216,6 +228,31 @@ describe('card rebuild (P20)', () => {
     expect(body).not.toContain('FINAL TAKEAWAY')
     // the plate's behindDoc pin is gone (the box paints it)
     expect(xml).not.toContain('behindDoc="1"')
+  })
+
+  it('saves distinct drawing ids across dense cards, page breaks, and a picture', async () => {
+    const dense = cardPage().page
+    const blocks: TextBlock[] = []
+    dense.cards = Array.from({ length: 9 }, (_, i) => {
+      const top = 700 - i * 55
+      blocks.push(blockAt('member ' + i, 84, top - 10, 200, 12, { cardId: i }))
+      return { box: { x0: 60, y0: top - 45, x1: 540, y1: top }, color: '1A1A2E' }
+    })
+    dense.blocks = blocks
+    delete dense.sections
+    delete dense.bgPanels
+    const next = detected()
+    next.index = 1
+    // Page index 250, card 2 used to receive the first picture's id (9002).
+    const late = cardPage({ index: 250 }).page
+    late.bgPanels![0]!.data = encodeRgbaPng(new Uint8Array(16).fill(255), 2, 2)
+    late.cards = dense.cards.slice(0, 3)
+    late.blocks = blocks.slice(0, 3)
+    delete late.sections
+    const xml = await docXml(await rebuildDocx([dense, next, late]))
+    const ids = [...xml.matchAll(/<wp:docPr id="(\d+)"/g)].map((m) => m[1])
+    expect(ids).toHaveLength(14) // 9 + 1 + 3 text boxes and one panel picture
+    expect(new Set(ids).size).toBe(ids.length)
   })
 
   it('writes measured insets (plate left edge 60 → text left 84 = 24pt)', async () => {

@@ -433,8 +433,9 @@ export function detectCardRegions(page: IrPage, candidates: readonly CardCandida
   for (const cand of [...candidates].sort((a, b) => rectArea(a.box) - rectArea(b.box))) {
     if (multiColBoxes.some((b) => overlapRatio(cand.box, b) >= 0.3)) continue
     const members: TextBlock[] = []
+    let firstMember = -1
     let poisoned = false
-    for (const b of flow) {
+    for (const [index, b] of flow.entries()) {
       const ratio = overlapRatio(b.box, cand.box)
       if (b.kind === 'text') {
         if (b.cardId === undefined && ratio >= CARD_MEMBER_COVER_MIN) {
@@ -447,6 +448,9 @@ export function detectCardRegions(page: IrPage, candidates: readonly CardCandida
           ) {
             poisoned = true
           }
+          // Section boundaries are fine; a stranger between two members is not.
+          if (firstMember === -1) firstMember = index
+          if (index !== firstMember + members.length) poisoned = true
           members.push(b)
         } else if (ratio > CARD_PARTIAL_COVER_LO) {
           poisoned = true
@@ -457,11 +461,6 @@ export function detectCardRegions(page: IrPage, candidates: readonly CardCandida
     }
     if (poisoned || members.length === 0) continue
     if (members.reduce((n, m) => n + m.lines.length, 0) < CARD_MIN_MEMBER_LINES) continue
-    // contiguous run in reading order: a stranger between two members would
-    // have to flow through the box (members may span a section boundary —
-    // detectSections cuts bands freely across a tall plate)
-    const idx = members.map((m) => flow.indexOf(m)).sort((a, b) => a - b)
-    if (idx[0]! < 0 || idx[idx.length - 1]! - idx[0]! !== idx.length - 1) continue
     if (hexLuminance(cand.color) > CARD_MAX_FILL_LUMA) continue
     const lightShare = memberLightShare(members)
     if (lightShare === undefined || lightShare < CARD_LIGHT_SHARE_MIN) continue

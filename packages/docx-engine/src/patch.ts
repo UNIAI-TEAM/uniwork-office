@@ -11,6 +11,8 @@ import {
 import { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
 import {
   applyImageWrap,
+  buildAnchoredTextboxParagraphXml,
+  type AnchoredTextboxOptions,
   generateParagraphXml,
   inlineRunsXml,
   mergePPrFormat,
@@ -467,6 +469,8 @@ export type SaveBlock = (
   /** several anchored pictures sharing one holder paragraph (page-pinned floats
    *  of a rebuilt page): one block instead of one empty paragraph per picture */
   | { kind: 'images'; images: NewImage[] }
+  /** A measured text box gets its drawing id at save time, in picture/shape order. */
+  | { kind: 'anchoredTextbox'; textbox: Omit<AnchoredTextboxOptions, 'id'> }
   /** a new embedded chart; data becomes word/charts/chartN.xml + relationship */
   | { kind: 'chart'; chart: NewChart; extentPx?: { w: number; h: number } }
 ) & {
@@ -2122,6 +2126,8 @@ export async function saveDocx(
       xml = unwrapSlicesByIndex.size > 0 ? stripUnwrappedShell(fb.xml, fb.docxIndex) : fb.xml
       fbDocxIndex = fb.docxIndex
       if (fb.replaceImage) xml = retargetImageBlip(xml, embedImageMedia(fb.replaceImage))
+    } else if (fb.kind === 'anchoredTextbox') {
+      xml = buildAnchoredTextboxParagraphXml({ ...fb.textbox, id: DOCPR_ID_BASE + ++docPrSeq })
     } else if (fb.kind === 'chart') {
       xml = await embedChart(fb.chart, fb.extentPx)
     } else if (fb.kind === 'images') {

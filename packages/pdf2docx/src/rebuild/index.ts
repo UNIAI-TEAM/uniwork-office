@@ -9,7 +9,6 @@
 // specifier would silently run ANOTHER checkout's docx-engine at runtime
 // (tsx/node); tsconfig paths + the vitest alias only cover types and tests
 import {
-  buildAnchoredTextboxParagraphXml,
   buildBlankDocx,
   generateTableModelXml,
   parseDocx,
@@ -38,7 +37,15 @@ import { rowBoundaries } from '../analyze/panels'
 import { detectCellHAlign } from '../analyze/table'
 import { preflightFitBlock } from './fit'
 import { applyOutputFontSubstitutions } from './fontmap'
-import { rectWidth, rectHeight, rectCenterX, rectUnionAll, approxEq } from '../geometry'
+import {
+  rectWidth,
+  rectHeight,
+  rectCenterX,
+  rectUnion,
+  rectUnionAll,
+  approxEq,
+  type Rect,
+} from '../geometry'
 import type {
   CardRegion,
   FloatPlacement,
@@ -1497,30 +1504,50 @@ function canvasTextToSave(block: TextBlock, page: IrPage): SaveBlock {
 const CARD_CORNER_RADIUS_PT = 6
 /** anchored text boxes stack above every behindDoc pin (they carry the text) */
 const CARD_Z_BASE = 2000
-/** docPr id base for card boxes (patch-time images mint from 9000 up) */
-const CARD_DOCPR_BASE = 7000
+interface CardGroup extends CardRegion {
+  id: number
+  members: TextBlock[]
+  textBox: Rect
+}
 
-/** the card a text block opens, when this page rebuilds it as a text box */
-const cardOf = (block: PageBlock, page: IrPage): CardRegion | undefined =>
-  block.kind === 'text' && block.cardId !== undefined && !page.canvas
-    ? page.cards?.[block.cardId]
-    : undefined
+/** Regions can span sections. Both budget and emission use page reading order. */
+function pageCardGroups(page: IrPage): CardGroup[] | undefined {
+  if (!page.cards?.length) return undefined
+  const groups: CardGroup[] = []
+  for (const block of page.blocks) {
+    if (block.kind !== 'text' || block.cardId === undefined) continue
+    const id = block.cardId
+    const region = page.cards[id]
+    if (!region) continue
+    const group = groups[id]
+    if (group) {
+      group.members.push(block)
+      group.textBox = rectUnion(group.textBox, block.box)
+    } else {
+      groups[id] = { ...region, id, members: [block], textBox: block.box }
+    }
+  }
+  return groups
+}
+
+const cardOf = (block: PageBlock, groups?: CardGroup[]): CardGroup | undefined =>
+  block.kind === 'text' && block.cardId !== undefined ? groups?.[block.cardId] : undefined
+
+const cardBottomInsetPt = (card: CardGroup): number => Math.max(0, card.textBox.y0 - card.box.y0)
 
 /** holder spacing for a card: the chain measured to the first TEXT ink, and
  * the box top sits one top-inset above it */
-const cardSpacingBeforePt = (first: TextBlock, card: CardRegion): number =>
+const cardSpacingBeforePt = (first: PageBlock, card: CardRegion): number =>
   Math.max(0, (first.spacingBeforePt ?? 0) - Math.max(0, card.box.y1 - first.box.y1))
 
 function cardToSave(
-  card: CardRegion,
-  cardId: number,
-  members: TextBlock[],
+  card: CardGroup,
   pageBreakBefore: boolean,
   spacingBeforePt: number,
   heightScale: number,
   page: IrPage,
 ): SaveBlock {
-  const textUnion = rectUnionAll(members.map((m) => m.box))
+  const { members, textBox: textUnion } = card
   const insLPt = Math.max(0, textUnion.x0 - card.box.x0)
   const insTPt = Math.max(0, card.box.y1 - textUnion.y1) * heightScale
   // wrap headroom (P19 frame lesson): substituted fonts render a hair wider,
@@ -1528,7 +1555,7 @@ function cardToSave(
   // right inset gives up the pad — the left edge keeps the measured anchor.
   const wrapPadPt = Math.max(FRAME_WRAP_PAD_MIN_PT, rectWidth(card.box) * FRAME_WRAP_PAD_RATIO)
   const insRPt = Math.max(0, card.box.x1 - textUnion.x1 - wrapPadPt)
-  const insBPt = Math.max(0, textUnion.y0 - card.box.y0) * heightScale
+  const insBPt = cardBottomInsetPt(card) * heightScale
   const contentLeftPt = card.box.x0 + insLPt
   const paragraphs: TextboxContentParagraph[] = members.map((m, i) => {
     const format = blockFormat(m, heightScale)
@@ -1559,8 +1586,8 @@ function cardToSave(
   // plate's height via the caller's budget bookkeeping, so a reflow above
   // shifts the neighbors, never the card.
   return {
-    kind: 'xml',
-    xml: buildAnchoredTextboxParagraphXml({
+    kind: 'anchoredTextbox',
+    textbox: {
       anchor: 'page',
       wrap: 'topAndBottom',
       xEmu: Math.round(card.box.x0 * EMU_PER_PT),
@@ -1581,15 +1608,14 @@ function cardToSave(
             ),
           }
         : {}),
-      zOrder: CARD_Z_BASE + cardId,
-      id: CARD_DOCPR_BASE + page.index * 8 + cardId,
+      zOrder: CARD_Z_BASE + card.id,
       paragraphs,
       holderLineTwips: TIGHT_LINE_TWIPS,
       ...(spacingBeforePt > 0
         ? { holderSpacingBeforeTwips: Math.round(spacingBeforePt * PT_TO_TWIPS) }
         : {}),
       ...(pageBreakBefore ? { holderPageBreakBefore: true } : {}),
-    }),
+    },
   }
 }
 
@@ -2019,6 +2045,7 @@ export function pagesToSaveBlocks(
     // into heightsPt, where it would trip whole-page height compression on
     // pages LibreOffice renders fine
     let bodyWrapRiskPt = 0
+    const groups = pageCardGroups(page)
     const prePassCards = new Set<number>()
     // bottom inset of an open card (P20): the next block's measured gap
     // starts at the last member's INK, but flow resumes at the plate edge.
@@ -2038,17 +2065,13 @@ export function pagesToSaveBlocks(
         for (const b of c.blocks) {
           if (isFloatImage(b)) continue
           // card group (P20): the whole group charges the plate's height once
-          const card = cardOf(b, page)
+          const card = cardOf(b, groups)
           if (card !== undefined) {
-            const tb = b as TextBlock
-            if (!prePassCards.has(tb.cardId!)) {
-              prePassCards.add(tb.cardId!)
+            if (!prePassCards.has(card.id)) {
+              prePassCards.add(card.id)
               col += rectHeight(card.box)
-              colWant += Math.max(0, cardSpacingBeforePt(tb, card) - cardPadPt)
-              const members = page.blocks.filter(
-                (x): x is TextBlock => x.kind === 'text' && x.cardId === tb.cardId,
-              )
-              cardPadPt = Math.max(0, Math.min(...members.map((m) => m.box.y0)) - card.box.y0)
+              colWant += Math.max(0, cardSpacingBeforePt(b, card) - cardPadPt)
+              cardPadPt = cardBottomInsetPt(card)
             }
             continue
           }
@@ -2197,13 +2220,12 @@ export function pagesToSaveBlocks(
         let colPt = 0
         for (const b of c.blocks) {
           if (isFloatImage(b)) continue
-          const card = cardOf(b, page)
+          const card = cardOf(b, groups)
           if (card !== undefined) {
-            const tb = b as TextBlock
-            if (!fitPassCards.has(tb.cardId!)) {
-              fitPassCards.add(tb.cardId!)
+            if (!fitPassCards.has(card.id)) {
+              fitPassCards.add(card.id)
               colPt +=
-                rectHeight(card.box) * heightScale + cardSpacingBeforePt(tb, card) * spacingScale
+                rectHeight(card.box) * heightScale + cardSpacingBeforePt(b, card) * spacingScale
             }
             continue
           }
@@ -2269,29 +2291,23 @@ export function pagesToSaveBlocks(
           if (isFloatImage(block)) continue // anchored at the page start above
           // card group (P20): first member emits the whole group as one
           // paragraph-anchored text box; the rest are already inside it
-          const card = cardOf(block, page)
+          const card = cardOf(block, groups)
           if (card !== undefined) {
-            const tb = block as TextBlock
-            if (emittedCards.has(tb.cardId!)) continue
-            emittedCards.add(tb.cardId!)
-            const members = page.blocks.filter(
-              (x): x is TextBlock => x.kind === 'text' && x.cardId === tb.cardId,
-            )
+            if (emittedCards.has(card.id)) continue
+            emittedCards.add(card.id)
             const cardHeightPt = rectHeight(card.box) * heightScale
             const sectionLeadC = section.box.y1 - card.box.y1
             const columnLeadC =
               atColumnTop && sectionLeadC >= COLUMN_LEAD_MIN_PT ? sectionLeadC * heightScale : 0
             atColumnTop = false
-            const measuredC = Math.max(0, cardSpacingBeforePt(tb, card) - cardPadEmitPt)
+            const measuredC = Math.max(0, cardSpacingBeforePt(block, card) - cardPadEmitPt)
             const wantC = measuredC * spacingScale + leadFundPt + columnLeadC
             const spacingC = Math.max(
               0,
               Math.min(wantC, spacingBudgetPt - pageConsumedPt - colConsumedPt - cardHeightPt),
             )
-            blocks.push(
-              cardToSave(card, tb.cardId!, members, needBreak, spacingC, heightScale, page),
-            )
-            cardPadEmitPt = Math.max(0, Math.min(...members.map((m) => m.box.y0)) - card.box.y0)
+            blocks.push(cardToSave(card, needBreak, spacingC, heightScale, page))
+            cardPadEmitPt = cardBottomInsetPt(card)
             lastWasTable = false
             needBreak = false
             leadFundPt = 0
