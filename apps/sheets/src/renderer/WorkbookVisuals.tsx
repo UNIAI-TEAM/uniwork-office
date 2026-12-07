@@ -214,12 +214,23 @@ export function installWorkbookVisuals(
 ): Disposable[] {
   const workbook = runtime.univerAPI.getActiveWorkbook()
   if (!workbook) return []
-  const disposables: Disposable[] = []
+  const visuals = file.visuals.filter((candidate) => candidate.sheetId === sheetId)
+  if (visuals.length === 0) return []
+  const worksheet = workbook.getSheetBySheetId(sheetId)
+  if (!worksheet) return []
   const frames: InstalledVisualFrame[] = []
   installedFrames.set(sheetId, frames)
-  for (const visual of file.visuals.filter((candidate) => candidate.sheetId === sheetId)) {
-    const worksheet = workbook.getSheetBySheetId(visual.sheetId)
-    if (!worksheet) continue
+  const disposables: Disposable[] = [
+    {
+      dispose() {
+        if (installedFrames.get(sheetId) === frames) installedFrames.delete(sheetId)
+      },
+    },
+  ]
+  const columnWidth = (index: number): number => Math.max(worksheet.getColumnWidth(index), 1)
+  const rowHeight = (index: number): number => Math.max(worksheet.getRowHeight(index), 1)
+  const rtl = worksheet.getSheet().getConfig().rightToLeft === BooleanNumber.TRUE
+  for (const visual of visuals) {
     const componentKey = `xlsx-${file.sessionId}-${visual.id}`
     const editable =
       isEditableShape(visual) ||
@@ -246,8 +257,6 @@ export function installWorkbookVisuals(
     // Pixel-exact frame (Excel twoCellAnchor semantics): each marker is a
     // cell plus an EMU offset inside it, so the box runs from the `from`
     // marker to the `to` marker — not across the whole cell range.
-    const columnWidth = (index: number): number => Math.max(worksheet.getColumnWidth(index), 1)
-    const rowHeight = (index: number): number => Math.max(worksheet.getRowHeight(index), 1)
     let marginX = Math.max(0, visual.anchor.fromColumnOffset / EMU_PER_PIXEL)
     let marginY = Math.max(0, visual.anchor.fromRowOffset / EMU_PER_PIXEL)
     const explicitTo = visual.anchor.explicitTo === true
@@ -326,7 +335,6 @@ export function installWorkbookVisuals(
     // lands mirrored). Univer positions the DOM from the anchor cell's
     // mirrored left edge, so restate the margin as "mirrored box left minus
     // that edge": colWidth(from) - marginX - width.
-    const rtl = worksheet.getSheet().getConfig().rightToLeft === BooleanNumber.TRUE
     const anchoredMarginX = rtl ? columnWidth(fromColumn) - marginX - frameWidth : marginX
     const layout = framed
       ? floatDomLayout({
@@ -397,9 +405,7 @@ export function installSparklines(
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const worksheet = workbook?.getSheetBySheetId(sheetId)
   if (!workbook || !worksheet) return []
-  const sheetIdByName = new Map(
-    workbook.getSheets().map((sheet) => [sheet.getSheetName(), sheet.getSheetId()] as const),
-  )
+  const sheetByName = new Map(workbook.getSheets().map((sheet) => [sheet.getSheetName(), sheet]))
   const disposables: Disposable[] = []
   let budget = MAX_SPARKLINES_PER_SHEET
   for (const [groupIndex, group] of groups.entries()) {
@@ -407,9 +413,7 @@ export function installSparklines(
       if (budget <= 0) return disposables
       budget -= 1
       const split = splitSheetRef(entry.sourceRef)
-      const source = split
-        ? workbook.getSheetBySheetId(sheetIdByName.get(split.sheetName) ?? '')
-        : worksheet
+      const source = split ? sheetByName.get(split.sheetName) : worksheet
       if (!source) continue
       let values: number[]
       let host: { row: number; column: number }

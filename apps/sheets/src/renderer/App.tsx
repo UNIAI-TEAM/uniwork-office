@@ -781,6 +781,16 @@ export function App({
   const visualViewportKeyRef = useRef('')
   const demoVisualDisposablesRef = useRef<{ dispose(): void }[]>([])
   const demoVisualInstallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  function disposeWorkbookOverlays(): void {
+    for (const timer of [visualInstallTimerRef, sparklineTimerRef, demoVisualInstallTimerRef]) {
+      if (timer.current !== null) clearTimeout(timer.current)
+      timer.current = null
+    }
+    for (const pool of [visualDisposablesRef, sparklineDisposablesRef, demoVisualDisposablesRef]) {
+      disposeVisuals(pool.current)
+    }
+  }
   const [prompt, setPrompt] = useState('')
   const [aiPreset, setAiPreset] = useState<{
     text: string
@@ -4496,10 +4506,7 @@ export function App({
       window.removeEventListener('blur', cancelSelectionPointer)
       if (selectionAskRaf !== null) cancelAnimationFrame(selectionAskRaf)
       if (selectionAskSettleRaf !== null) cancelAnimationFrame(selectionAskSettleRaf)
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- ref holds latest timer id
-      if (visualInstallTimerRef.current) clearTimeout(visualInstallTimerRef.current)
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- ref holds latest disposables array
-      disposeVisuals(visualDisposablesRef.current)
+      disposeWorkbookOverlays()
       visualViewportKeyRef.current = ''
       const lazyState = lazyWorkbookRef.current
       lazyWorkbookRef.current = null
@@ -5456,12 +5463,7 @@ export function App({
       clearLazyState(previous)
       void window.desktopApi.closeWorkbook(previous.file.sessionId).catch(() => undefined)
     }
-    if (demoVisualInstallTimerRef.current) {
-      clearTimeout(demoVisualInstallTimerRef.current)
-      demoVisualInstallTimerRef.current = null
-    }
-    disposeVisuals(demoVisualDisposablesRef.current)
-    demoVisualDisposablesRef.current = []
+    disposeWorkbookOverlays()
     // The preview's float layers belong to the closed workbook's sheets.
     for (const sheetId of [...pageBreakLayersRef.current.keys()]) disposePageBreakLayers(sheetId)
     setPageBreakPreviewSheets(new Set())
@@ -5677,7 +5679,6 @@ export function App({
     setTimelinePicker(null)
     slicersDirtyRef.current = false
     removedSlicerPartsRef.current = []
-    disposeVisuals(visualDisposablesRef.current)
     loadWorkbookSkeleton(univerRef.current, selected)
     applyWorkbookNotes(univerRef.current, selected)
     threadStore.load(selected)
