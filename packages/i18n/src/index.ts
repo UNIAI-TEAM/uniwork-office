@@ -236,3 +236,5 @@ export { aiReplyLanguage } from './ai-language'
 export { buildLanguageTable } from './build-language-table'
 
 export * from './clarify-labels'
+
+export { nativeFileLabels } from './native-file-labels'
