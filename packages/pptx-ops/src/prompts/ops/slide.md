@@ -176,10 +176,11 @@ Automatic advance after the given milliseconds; `null` returns to click-to-advan
 
 ### setAnimations (not-ai-callable)
 
-`{items:[{spid,effect,trigger,durationMs,delayMs,…}]} — spid-addressed (cNvPr id), no id translation yet`
+`{items:[{sourceId,effect,trigger,durationMs,delayMs,…}]} — replace one slide's animation timeline`
 
-Rewrites the page's animation timeline; addressed by raw shape ids, so the UI
-animation pane owns it for now.
+The animation pane identifies each target by its element ID. A durable GUID
+reference or numeric alias such as `"e_4"` also works. If any target is
+missing, the entire edit is rejected.
 
 ### addAnimation
 

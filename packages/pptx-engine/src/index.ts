@@ -65,7 +65,7 @@ import { BLANK_SLIDE_XML } from './blank'
 import { escapeXmlAttr, maxRelationshipIdNumber } from './xml-utils'
 import { elementSpid } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
-import { ensureCreationId, matchesElementRef } from './identity'
+import { ensureCreationId, resolveElementRefs } from './identity'
 import { listMasterParts, parseMasterPart } from './master-edit'
 import type {
   Paragraph,
@@ -223,6 +223,7 @@ export {
   ensureCreationId,
   groupChildDurableId,
   matchesElementRef,
+  resolveElementRefs,
   slideDurableId,
 } from './identity'
 export { promoteSlideBackground, isBackgroundLikeElement } from './background-promote'
@@ -418,7 +419,11 @@ interface DeckParse {
   defaultStyle: ReturnType<typeof presentationTextDefaults>
 }
 
-function parseSlideFromArchive(archive: PackageArchive, slidePath: string, deck?: DeckParse): Slide | null {
+function parseSlideFromArchive(
+  archive: PackageArchive,
+  slidePath: string,
+  deck?: DeckParse,
+): Slide | null {
   const slideXml = archive.readText(slidePath)
   if (slideXml == null) return null
   const rels = archive.readRels(slidePath)
@@ -4300,9 +4305,7 @@ export function groupElements(
   const GROUPABLE = new Set(['text', 'shape', 'picture'])
   const targets = [
     ...new Set(
-      sourceIds
-        .map((id) => slide.elements.find((e) => matchesElementRef(e, id)))
-        .filter(Boolean) as SlideElement[],
+      resolveElementRefs(slide.elements, sourceIds).filter((el): el is SlideElement => !!el),
     ),
   ]
   if (targets.length < 2) return null

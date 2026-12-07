@@ -69,6 +69,28 @@ export function matchesElementRef(el: SlideElement, id: string): boolean {
   return el.id === id || elementDurableId(el) === id || elementCNvPrId(el) === id
 }
 
+/** Resolve a batch as individual first-match lookups, without rescanning the slide
+ * per target. A creation ID and the original numeric ID can name the same shape. */
+export function resolveElementRefs(
+  elements: readonly SlideElement[],
+  ids: readonly string[],
+): Array<SlideElement | undefined> {
+  if (!ids.length) return []
+  const wanted = new Set(ids)
+  if (wanted.size === 1) {
+    const first = elements.find((el) => matchesElementRef(el, ids[0]!))
+    return ids.map(() => first)
+  }
+  const found = new Map<string, SlideElement>()
+  for (const el of elements) {
+    for (const id of [el.id, elementDurableId(el), elementCNvPrId(el)]) {
+      if (id != null && wanted.delete(id)) found.set(id, el)
+    }
+    if (!wanted.size) break
+  }
+  return ids.map((id) => found.get(id))
+}
+
 /**
  * Progressive identity hardening for foreign decks: mint an a16:creationId
  * into the element's OWN <p:cNvPr> when it lacks one. Mutates the anchor and
