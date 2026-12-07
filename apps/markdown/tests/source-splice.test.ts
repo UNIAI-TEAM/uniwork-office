@@ -196,6 +196,35 @@ describe('source splice', () => {
     expect(out).toBe('# A\n\n- one\n- two\n\ntail\n')
   })
 
+  it('maps simple blocks once while keeping contextual lists and references lossless', () => {
+    const editor = createEditor()
+    const source =
+      [
+        '# Week',
+        'Đoạn văn lặp lại.',
+        'Đoạn văn lặp lại.',
+        '| A | B |\n| - | - |\n| 1 | 2 |',
+        '- one\n- two',
+        'Read [the plan][p].',
+        '[p]: https://example.com/plan',
+      ].join('\n\n') + '\n'
+    editor.commands.setContent(source, { contentType: 'markdown' })
+    const parsed = vi.spyOn(editor.markdown!, 'parse')
+    const map = buildSourceMap(editor, editor.state.doc, source)!
+    const inputs = parsed.mock.calls.map(([input]) => input)
+    expect(inputs.some((input) => input.includes('Đoạn văn lặp lại.'))).toBe(false)
+    expect(inputs.some((input) => input.startsWith('- one'))).toBe(true)
+    expect(inputs.some((input) => input.includes('[the plan][p]') && input.includes('[p]:'))).toBe(
+      true,
+    )
+    expect(spliceMarkdown(editor, editor.state.doc, map)).toBe(source)
+    editor.commands.insertContentAt(endOfBlock(editor, 2), ' Changed.')
+    expect(spliceMarkdown(editor, editor.state.doc, map)).toBe(
+      source.replace('Đoạn văn lặp lại.\n\n|', 'Đoạn văn lặp lại. Changed.\n\n|'),
+    )
+    parsed.mockRestore()
+  })
+
   it('keeps a reference-style image and its definition verbatim', () => {
     for (const source of [
       'Para.\n\n![Alt text][id]\n\n[id]: https://x/a.jpg  "The Dojocat"\n',

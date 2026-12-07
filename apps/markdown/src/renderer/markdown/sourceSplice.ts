@@ -194,7 +194,6 @@ export function buildSourceMap(editor: Editor, doc: PmNode, source: string): Sou
       )
       space = true
     } else {
-      let parsed
       const core = token.raw.replace(TRAILING_BLANK_LINES, '')
       parseWork += core.length
       if (parseWork > parseBudget) return null
@@ -211,12 +210,23 @@ export function buildSourceMap(editor: Editor, doc: PmNode, source: string): Sou
           alone += addition
         }
       }
-      try {
-        parsed = manager.parse(alone).content ?? []
-      } catch {
-        return null
+      // These top-level tokens already have a single node in this editor's schema.
+      // Keep the type/count check against the live document below. Contextual blocks
+      // (including mixed lists and reference-dependent parses) still use the parser.
+      if (
+        alone === core &&
+        (token.type === 'table' ||
+          token.type === 'heading' ||
+          (token.type === 'paragraph' && /^\p{L}[^\n]*\n?$/u.test(core)))
+      ) {
+        produced = [token.type]
+      } else {
+        try {
+          produced = (manager.parse(alone).content ?? []).map((json) => String(json.type))
+        } catch {
+          return null
+        }
       }
-      produced = parsed.map((json) => String(json.type))
     }
     if (produced.length === 0) {
       units[units.length - 1]!.glue += token.raw
