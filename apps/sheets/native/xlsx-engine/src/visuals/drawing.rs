@@ -170,6 +170,14 @@ pub(crate) fn read_drawing(
             }
             continue;
         }
+        // The editable top-level object belongs to this anchor. Group children
+        // applied their own properties during expansion and have no such index.
+        let mut push = |mut visual: VisualObject| {
+            if visual.drawing_index.is_some() {
+                apply_anchor_properties(&mut visual, anchor_node, &relationships);
+            }
+            visuals.push(visual);
+        };
         if let Some(chart_node) = anchor_node
             .descendants()
             .find(|node| node.has_tag_name("chart"))
@@ -181,46 +189,13 @@ pub(crate) fn read_drawing(
                 continue;
             };
             let chart_path = resolve_part_target(drawing_path, &relationship.target)?;
-            visuals.push(VisualObject {
-                id: visual_id,
-                sheet_id: sheet_id.to_owned(),
-                kind: "chart".into(),
-                anchor,
+            push(VisualObject {
                 chart: Some(read_chart(archive, &chart_path, colors, formats)?),
-                chart_path: Some(chart_path.clone()),
-                media_path: None,
-                media_type: None,
-                opacity: None,
-                crop: None,
-                fill_media_path: None,
-                fill_media_type: None,
+                chart_path: Some(chart_path),
                 name: drawing_name(anchor_node),
-                shape_type: None,
-                custom_path: None,
-                fill_color: None,
-                fill_gradient: None,
-                line_color: None,
-                line_width: None,
-                line_dash: None,
-                line_cap: None,
-                flip_h: false,
-                flip_v: false,
-                text_color: None,
-                text_anchor: None,
-                text_vert_overflow: None,
-                text_horz_overflow: None,
-                paragraphs: None,
-                text: None,
-                prog_id: None,
-                rotation: None,
-                frame_width: None,
-                frame_height: None,
-                nv_id: None,
                 drawing_path: Some(drawing_path.to_owned()),
                 drawing_index: Some(index),
-                alt_text: None,
-                edit_as: None,
-                hyperlink: None,
+                ..VisualObject::new(visual_id, sheet_id, "chart", anchor)
             });
             continue;
         }
@@ -248,46 +223,15 @@ pub(crate) fn read_drawing(
                 continue;
             }
             let media_path = resolve_part_target(drawing_path, &relationship.target)?;
-            visuals.push(VisualObject {
-                id: visual_id,
-                sheet_id: sheet_id.to_owned(),
-                kind: "image".into(),
-                anchor,
-                chart: None,
-                chart_path: None,
+            push(VisualObject {
                 media_type: media_type_for_path(&media_path).map(ToOwned::to_owned),
                 media_path: Some(media_path),
                 opacity: blip_opacity(blip_node),
                 crop: blip_crop(pic_node),
-                fill_media_path: None,
-                fill_media_type: None,
                 name: drawing_name(anchor_node),
-                shape_type: None,
-                custom_path: None,
-                fill_color: None,
-                fill_gradient: None,
-                line_color: None,
-                line_width: None,
-                line_dash: None,
-                line_cap: None,
-                flip_h: false,
-                flip_v: false,
-                text_color: None,
-                text_anchor: None,
-                text_vert_overflow: None,
-                text_horz_overflow: None,
-                paragraphs: None,
-                text: None,
-                prog_id: None,
-                rotation: None,
-                frame_width: None,
-                frame_height: None,
-                nv_id: None,
                 drawing_path: Some(drawing_path.to_owned()),
                 drawing_index: Some(index),
-                alt_text: None,
-                edit_as: None,
-                hyperlink: None,
+                ..VisualObject::new(visual_id, sheet_id, "image", anchor)
             });
             continue;
         }
@@ -296,51 +240,15 @@ pub(crate) fn read_drawing(
         // slicer..."). Excel renders the Choice, so the fallback must never
         // surface; a read-only placeholder keeps the footprint instead.
         if let Some(slicer_name) = slicer_frame_name(anchor_node) {
-            visuals.push(VisualObject {
-                id: visual_id,
-                sheet_id: sheet_id.to_owned(),
-                kind: "slicer".into(),
-                anchor,
-                chart: None,
-                chart_path: None,
-                media_path: None,
-                media_type: None,
-                opacity: None,
-                crop: None,
-                fill_media_path: None,
-                fill_media_type: None,
+            push(VisualObject {
                 name: Some(slicer_name.to_owned()),
-                shape_type: None,
-                custom_path: None,
-                fill_color: None,
-                fill_gradient: None,
-                line_color: None,
-                line_width: None,
-                line_dash: None,
-                line_cap: None,
-                flip_h: false,
-                flip_v: false,
-                text_color: None,
-                text_anchor: None,
-                text_vert_overflow: None,
-                text_horz_overflow: None,
-                paragraphs: None,
                 text: Some(
                     slicer_captions
                         .get(slicer_name)
                         .cloned()
                         .unwrap_or_else(|| slicer_name.to_owned()),
                 ),
-                prog_id: None,
-                rotation: None,
-                frame_width: None,
-                frame_height: None,
-                nv_id: None,
-                drawing_path: None,
-                drawing_index: None,
-                alt_text: None,
-                edit_as: None,
-                hyperlink: None,
+                ..VisualObject::new(visual_id, sheet_id, "slicer", anchor)
             });
             continue;
         }
@@ -365,27 +273,14 @@ pub(crate) fn read_drawing(
             if !(hidden && is_ole_placeholder) {
                 shape.nv_id = None;
             }
-            visuals.push(shape);
-        }
-    }
-    let anchors: Vec<Node<'_, '_>> = document
-        .descendants()
-        .filter(|node| {
-            node.has_tag_name("twoCellAnchor")
-                || node.has_tag_name("oneCellAnchor")
-                || node.has_tag_name("absoluteAnchor")
-        })
-        .collect();
-    for visual in &mut visuals {
-        if let Some(anchor_node) = visual.drawing_index.and_then(|index| anchors.get(index)) {
-            apply_anchor_properties(visual, *anchor_node, &relationships);
+            push(shape);
         }
     }
     // Chart children of expanded groups carry only their part path.
     for visual in &mut visuals {
         if visual.kind == "chart" && visual.chart.is_none() {
-            if let Some(chart_path) = visual.chart_path.clone() {
-                visual.chart = Some(read_chart(archive, &chart_path, colors, formats)?);
+            if let Some(chart_path) = visual.chart_path.as_deref() {
+                visual.chart = Some(read_chart(archive, chart_path, colors, formats)?);
             }
         }
     }
@@ -631,16 +526,7 @@ pub(crate) fn shape_visual(
                 .and_then(|node| node.attribute("id"))
                 .and_then(|value| value.parse::<u32>().ok());
             VisualObject {
-                id: visual_id,
-                sheet_id: sheet_id.to_owned(),
-                kind: "shape".into(),
-                anchor,
-                chart: None,
-                chart_path: None,
-                media_path: None,
-                media_type: None,
                 opacity: fill_media_opacity,
-                crop: None,
                 fill_media_path,
                 fill_media_type,
                 name,
@@ -660,16 +546,13 @@ pub(crate) fn shape_visual(
                 text_horz_overflow,
                 paragraphs,
                 text,
-                prog_id: None,
                 rotation,
                 frame_width,
                 frame_height,
                 nv_id,
                 drawing_path: Some(drawing_path.to_owned()),
                 drawing_index,
-                alt_text: None,
-                edit_as: None,
-                hyperlink: None,
+                ..VisualObject::new(visual_id, sheet_id, "shape", anchor)
             }
         }
     }
@@ -940,45 +823,10 @@ pub(crate) fn expand_group(
                 continue;
             };
             visuals.push(VisualObject {
-                id: child_id,
-                sheet_id: sheet_id.to_owned(),
-                kind: "chart".into(),
-                anchor: child_anchor,
-                chart: None,
                 chart_path: Some(chart_path),
-                media_path: None,
-                media_type: None,
-                opacity: None,
-                crop: None,
-                fill_media_path: None,
-                fill_media_type: None,
                 name: child_name,
-                shape_type: None,
-                custom_path: None,
-                fill_color: None,
-                fill_gradient: None,
-                line_color: None,
-                line_width: None,
-                line_dash: None,
-                line_cap: None,
-                flip_h: false,
-                flip_v: false,
-                text_color: None,
-                text_anchor: None,
-                text_vert_overflow: None,
-                text_horz_overflow: None,
-                paragraphs: None,
-                text: None,
-                prog_id: None,
-                rotation: None,
-                frame_width: None,
-                frame_height: None,
-                nv_id: None,
                 drawing_path: Some(drawing_path.to_owned()),
-                drawing_index: None,
-                alt_text: None,
-                edit_as: None,
-                hyperlink: None,
+                ..VisualObject::new(child_id, sheet_id, "chart", child_anchor)
             });
             continue;
         }
@@ -996,45 +844,13 @@ pub(crate) fn expand_group(
         }
         let media_path = resolve_part_target(drawing_path, &relationship.target)?;
         let mut picture = VisualObject {
-            id: child_id,
-            sheet_id: sheet_id.to_owned(),
-            kind: "image".into(),
-            anchor: child_anchor,
-            chart: None,
-            chart_path: None,
             media_type: media_type_for_path(&media_path).map(ToOwned::to_owned),
             media_path: Some(media_path),
             opacity: blip_opacity(blip_node),
             crop: blip_crop(child),
-            fill_media_path: None,
-            fill_media_type: None,
             name: child_name,
-            shape_type: None,
-            custom_path: None,
-            fill_color: None,
-            fill_gradient: None,
-            line_color: None,
-            line_width: None,
-            line_dash: None,
-            line_cap: None,
-            flip_h: false,
-            flip_v: false,
-            text_color: None,
-            text_anchor: None,
-            text_vert_overflow: None,
-            text_horz_overflow: None,
-            paragraphs: None,
-            text: None,
-            prog_id: None,
-            rotation: None,
-            frame_width: None,
-            frame_height: None,
-            nv_id: None,
             drawing_path: Some(drawing_path.to_owned()),
-            drawing_index: None,
-            alt_text: None,
-            edit_as: None,
-            hyperlink: None,
+            ..VisualObject::new(child_id, sheet_id, "image", child_anchor)
         };
         // Group children have no anchor of their own: the pic element is the
         // scope, and its xfrm ext is in child space, so the frame rescales.
