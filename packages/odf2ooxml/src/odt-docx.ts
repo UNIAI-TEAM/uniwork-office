@@ -94,7 +94,8 @@ export async function convertOdtToDocx(odt: Uint8Array): Promise<OdtToDocxResult
   const ctx: WalkContext = {
     styles,
     repeatBudget: { slots: MAX_DOCUMENT_REPEAT_SLOTS },
-    families: ['text'],
+    paragraphFamilies: ['paragraph', 'text'],
+    spanFamilies: ['text'],
     drops,
     images: [],
   }

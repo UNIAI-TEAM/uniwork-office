@@ -67,7 +67,8 @@ export async function convertOdpToPptx(odp: Uint8Array): Promise<OdpToPptxResult
   const drops = new Drops()
   const ctx: WalkContext = {
     styles,
-    families: ['presentation', 'graphic', 'paragraph', 'text'],
+    paragraphFamilies: ['paragraph', 'presentation', 'graphic', 'text'],
+    spanFamilies: ['text', 'presentation', 'graphic', 'paragraph'],
     drops,
     images: [],
   }
@@ -204,7 +205,7 @@ function toParagraph(
     ctx.images.length = imagesBefore
   }
   const paragraph: Paragraph = { runs: runs.map((run) => toPptxRun(run)) }
-  const props = ctx.styles.paraProps(attr(node, 'text:style-name'), ctx.families)
+  const props = ctx.styles.paraProps(attr(node, 'text:style-name'), ctx.paragraphFamilies)
   if (props?.align) paragraph.align = props.align
   if (props?.spaceBeforeTw !== undefined) paragraph.spaceBefore = props.spaceBeforeTw / 20
   if (props?.spaceAfterTw !== undefined) paragraph.spaceAfter = props.spaceAfterTw / 20

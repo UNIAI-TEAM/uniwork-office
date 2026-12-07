@@ -61,7 +61,8 @@ export class Drops {
 export interface WalkContext {
   styles: OdfStyles
   /** namespace-qualified style families to try when resolving a style name */
-  families: readonly string[]
+  paragraphFamilies: readonly string[]
+  spanFamilies: readonly string[]
   drops: Drops
   images: InlineImageRef[]
   repeatBudget?: { slots: number }
@@ -73,7 +74,7 @@ export function runsFromParagraph(node: XNode, ctx: WalkContext): NeutralRun[] {
   const styleName = attr(node, 'text:style-name')
   // a paragraph style's own text-properties dress its direct text (the parts
   // not wrapped in a span), so the paragraph family is tried first
-  const inherited = ctx.styles.textProps(styleName, ['paragraph', ...ctx.families]) ?? undefined
+  const inherited = ctx.styles.textProps(styleName, ctx.paragraphFamilies) ?? undefined
   return runsFromChildren(nodeChildren(node), inherited, ctx)
 }
 
@@ -104,7 +105,7 @@ function runsFromChildren(
         case 'text:span': {
           const spanProps = mergeProps(
             props,
-            ctx.styles.textProps(attr(node, 'text:style-name'), ctx.families, false),
+            ctx.styles.textProps(attr(node, 'text:style-name'), ctx.spanFamilies, false),
           )
           walk(nodeChildren(node), spanProps, href)
           break

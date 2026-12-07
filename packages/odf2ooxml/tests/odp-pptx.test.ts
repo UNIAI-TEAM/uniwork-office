@@ -99,7 +99,7 @@ describe('convertOdpToPptx', () => {
         '1cm',
         '20cm',
         '10cm',
-        '<draw:text-box><text:p>plain <text:span text:style-name="P2">shout</text:span></text:p></draw:text-box>',
+        '<draw:text-box><text:p text:style-name="P2">plain <text:span text:style-name="P2">shout</text:span></text:p></draw:text-box>',
       ) +
       '</draw:page>'
     const zip = new JSZip()
@@ -107,7 +107,11 @@ describe('convertOdpToPptx', () => {
       'content.xml',
       contentXml(body).replace(
         '<office:body>',
-        '<office:automatic-styles><style:style style:name="P2" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body>',
+        '<office:automatic-styles>' +
+          '<style:style style:name="P2" style:family="graphic"><style:paragraph-properties fo:text-align="center"/></style:style>' +
+          '<style:style style:name="P2" style:family="paragraph"><style:paragraph-properties fo:text-align="right"/></style:style>' +
+          '<style:style style:name="P2" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>' +
+          '</office:automatic-styles><office:body>',
       ),
     )
     zip.file('styles.xml', stylesXml())
@@ -115,6 +119,7 @@ describe('convertOdpToPptx', () => {
     const slide1 = (await readPptxEntry(result.pptx, 'ppt/slides/slide1.xml')) ?? ''
     expect(slide1).toContain('plain')
     expect(slide1).toContain('shout')
+    expect(slide1).toContain('<a:pPr algn="r"')
     expect(slide1).toMatch(/b="1"/)
     // 1cm → 360000 EMU textbox offset
     expect(slide1).toContain('<a:off x="360000" y="360000"/>')
