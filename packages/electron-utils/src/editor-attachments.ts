@@ -70,7 +70,7 @@ export function createEditorAttachments(
     'xls',
     ...imageExts,
   ])
-  const attachmentTextCache = new Map<string, { stamp: string; text: string }>()
+  const attachmentTextCache = new Map<string, { stamp: string; text: Promise<string> }>()
 
   function statAttachment(filePath: string): { meta?: AttachmentMeta; error?: string } {
     const name = basename(filePath)
@@ -105,22 +105,30 @@ export function createEditorAttachments(
   }
 
   async function extractAttachmentText(filePath: string): Promise<string> {
-    const stat = statSync(filePath)
-    const stamp = `${stat.mtimeMs}:${stat.size}`
-    const cached = attachmentTextCache.get(filePath)
-    if (cached && cached.stamp === stamp) return cached.text
+    const stat = statSync(filePath, { bigint: true })
     if (stat.size > ATTACHMENT_MAX_BYTES) throw new Error(tm('errFileTooLarge'))
-    const parsed = await parseFileToText(filePath)
-    if (!parsed.ok || parsed.kind !== 'text' || parsed.text == null) {
-      throw new Error(parsed.error ?? tm('errParseFailed'))
-    }
-    attachmentTextCache.set(filePath, { stamp, text: parsed.text })
-    // keep the cache bounded (a handful of recent files is plenty)
+    // A replacement may deliberately preserve size and mtime (for example a restored copy).
+    const stamp = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+    const cached = attachmentTextCache.get(filePath)
+    if (cached?.stamp === stamp) return cached.text
+
+    const text = parseFileToText(filePath).then((parsed) => {
+      if (!parsed.ok || parsed.kind !== 'text' || parsed.text == null)
+        throw new Error(parsed.error ?? tm('errParseFailed'))
+      return parsed.text
+    })
+    attachmentTextCache.set(filePath, { stamp, text })
     if (attachmentTextCache.size > 8) {
       const oldest = attachmentTextCache.keys().next().value
-      if (oldest) attachmentTextCache.delete(oldest)
+      if (oldest !== undefined) attachmentTextCache.delete(oldest)
     }
-    return parsed.text
+    try {
+      return await text
+    } catch (error) {
+      // A newer file version may already be in the cache when this read fails.
+      if (attachmentTextCache.get(filePath)?.text === text) attachmentTextCache.delete(filePath)
+      throw error
+    }
   }
 
   return { extensions, collectAttachments, extractAttachmentText }
