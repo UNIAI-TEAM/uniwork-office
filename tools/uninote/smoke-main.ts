@@ -1,7 +1,28 @@
 import { app, BrowserWindow } from 'electron'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { createUniworkDocsClient } from '../../apps/shell/src/main/uniwork-docs/client'
 import { openNativeNote } from '../../apps/shell/src/main/uninote/window'
 const ref = { documentId: 'page1', workspaceId: 'ws1' }
+const run = process.env.UNINOTE_SMOKE_RUN
+if (!run) throw Error('Missing test profile directory')
+for (const key of [
+  'home',
+  'appData',
+  'userData',
+  'sessionData',
+  'temp',
+  'desktop',
+  'documents',
+  'downloads',
+  'logs',
+  'crashDumps',
+] as const) {
+  const dir = join(run, 'os', key)
+  mkdirSync(dir, { recursive: true })
+  app.setPath(key, dir)
+}
+app.setAppLogsPath(app.getPath('logs'))
 const state = {
   doc: {
     id: 'page1',
@@ -76,6 +97,7 @@ globalThis.fetch = async (url, init) => {
       state.doc = {
         ...state.doc,
         title: b.title,
+        ...(typeof b.icon === 'string' ? { icon: b.icon } : {}),
         content: b.content,
         revision: String(BigInt(state.doc.revision) + 1n),
       }
