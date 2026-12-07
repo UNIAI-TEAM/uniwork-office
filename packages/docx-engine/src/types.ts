@@ -801,10 +801,12 @@ export interface SectionSettings {
   colSpace?: number
   /**
    * explicit unequal column widths (w:cols w:equalWidth="0" > w:col w:w),
-   * twips, layout order; length must equal `columns`. Absent = equal columns.
+   * twips, flow order; length must equal `columns`. Absent = equal columns.
    * applySectionSettings only rebuilds w:cols children when this is provided.
    */
   colWidths?: number[]
+  /** Gap after each non-final explicit column in flow order (twips); null omits its attribute. */
+  colSpaces?: (number | null)[]
   /** line numbering (sectPr w:lnNumType): numbers beside body lines in the left margin */
   lineNumbers?: LineNumbering
   /**

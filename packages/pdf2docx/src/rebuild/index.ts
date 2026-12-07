@@ -1201,9 +1201,11 @@ const COLUMN_LEAD_MIN_PT = 24
 /** what one docx section looks like: enough to compare and to emit w:cols + pgSz */
 interface SectionSignature {
   columns: number
-  /** twips, LAYOUT order (left → right); present only for unequal columns */
+  /** twips, flow order; present when widths or gaps need explicit columns */
   colWidths?: number[]
-  /** column gap, twips */
+  /** Nonuniform gaps after each non-final column in flow order, twips. */
+  colSpaces?: number[]
+  /** mean column gap, twips */
   spaceTwips: number
   /** draw a rule between columns (w:cols w:sep, P14 C) */
   sep?: boolean
@@ -1264,7 +1266,10 @@ function signatureOf(section: PageSection, geo: PageGeometry, page: IrPage): Sec
     pageHeightTwips: Math.round(page.heightPt * PT_TO_TWIPS),
   }
   if (section.colSep) sig.sep = true
-  if (Math.max(...widths) > EQUAL_WIDTH_RATIO * Math.min(...widths)) {
+  const gaps = gutters.map((g) => Math.max(0, Math.round(g * scale * PT_TO_TWIPS)))
+  // Unlike the column boxes, the analyzer's gaps are ordered left to right.
+  if (gaps.some((g) => g !== gaps[0])) sig.colSpaces = sig.bidi ? gaps.reverse() : gaps
+  if (sig.colSpaces || Math.max(...widths) > EQUAL_WIDTH_RATIO * Math.min(...widths)) {
     sig.colWidths = widths.map((w) => Math.max(1, Math.round(w * scale * PT_TO_TWIPS)))
   }
   return sig
@@ -1282,6 +1287,8 @@ function sameSignature(a: SectionSignature, b: SectionSignature): boolean {
   if (a.columns === 1) return true
   if ((a.colWidths === undefined) !== (b.colWidths === undefined)) return false
   if (Math.abs(a.spaceTwips - b.spaceTwips) > SIG_TWIPS_TOL) return false
+  if ((a.colSpaces === undefined) !== (b.colSpaces === undefined)) return false
+  if (a.colSpaces?.some((gap, i) => gap !== b.colSpaces?.[i])) return false
   if (a.colWidths && b.colWidths) {
     return a.colWidths.every((w, i) => Math.abs(w - b.colWidths![i]!) <= SIG_TWIPS_TOL)
   }
@@ -1295,7 +1302,7 @@ function colsXml(sig: SectionSignature): string {
     const children = sig.colWidths
       .map((w, i) =>
         i < sig.colWidths!.length - 1
-          ? `<w:col w:w="${w}" w:space="${sig.spaceTwips}"/>`
+          ? `<w:col w:w="${w}" w:space="${sig.colSpaces?.[i] ?? sig.spaceTwips}"/>`
           : `<w:col w:w="${w}"/>`,
       )
       .join('')
@@ -2460,6 +2467,8 @@ export function pagesToSaveBlocks(
     section.columns = finalSig.columns
     section.colSpace = finalSig.spaceTwips
     if (finalSig.colWidths) section.colWidths = finalSig.colWidths
+    if (finalSig.colSpaces) section.colSpaces = finalSig.colSpaces
+    if (finalSig.sep) section.colSep = true
     if (finalSig.bidi) section.bidi = true
   }
   // footnotes lifted by the analysis layer → word/footnotes.xml entries.
