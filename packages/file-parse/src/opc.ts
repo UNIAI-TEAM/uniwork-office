@@ -11,20 +11,16 @@ export function officeXmlParser(options: ConstructorParameters<typeof XMLParser>
   })
 }
 
-function stripNamespacePrefix(name: string): string {
-  const separator = name.indexOf(':')
-  return separator < 0 ? name : name.slice(separator + 1)
-}
-
 // Text fidelity: no trim (xml:space="preserve" runs carry the spaces between words),
 // no numeric coercion of tag values (otherwise <t>02139</t> becomes a number and loses characters)
 export const manifestParser = officeXmlParser({
+  jPath: false, // No callback reads the path; avoid building a string for every XML node.
   ignoreAttributes: false,
   attributeNamePrefix: '@_',
   trimValues: false,
   parseTagValue: false,
   removeNSPrefix: false,
-  transformTagName: stripNamespacePrefix,
+  transformTagName: (name) => name.slice(name.indexOf(':') + 1),
   // trimValues also governs attributes. Preserve worksheet names, but trim relationship
   // IDs, targets and cell references: an untrimmed Target builds the wrong zip path,
   // which silently drops the whole sheet.
