@@ -548,25 +548,44 @@ function effectParXml(gen: IdGen, p: Placed): string {
  * start; the behaviors inside keep their original bytes.
  */
 function placePresetXml(gen: IdGen, p: Placed): string {
-  let xml = p.a.presetXml!.replace(
-    /(<p:cTn\b[^>]*?\bid=")\d+(")/g,
-    (_m, a, b) => `${a}${gen.next()}${b}`,
+  // Allocate the whole block first: a condition can refer to a later behavior.
+  const ids = new Map<number, number>()
+  let xml = p.a.presetXml!.replace(/(<p:cTn\b[^>]*?\sid=")(\d+)(")/g, (_, a, id, b) => {
+    const next = gen.next()
+    ids.set(Number(id), next)
+    return a + next + b
+  })
+  xml = xml.replace(
+    /(<p:tn\b[^>]*?\sval=")(\d+)(")/g,
+    (_, a, id, b) => a + (ids.get(Number(id)) ?? id) + b,
   )
+  return positionPresetXml(xml, p)
+}
+
+function positionPresetXml(xml: string, p: Placed): string {
   xml = xml.replace(/<p:cTn\b[^>]*>/, (open) => {
     let o = open.replace(/\s(?:grpId|nodeType)="[^"]*"/g, '')
     o = o.replace(/>$/, ` grpId="${p.grpId}" nodeType="${NODE_TYPE[p.a.trigger]}">`)
     return o
   })
-  return xml.replace(/(<p:stCondLst><p:cond delay=")[^"]*(")/, (_m, a, b) => `${a}${p.startMs}${b}`)
+  // Only replace the effect's own simple start, never a nested behavior's condition.
+  return xml.replace(
+    /^(<p:par\b[^>]*>\s*<p:cTn\b[^>]*>\s*<p:stCondLst><p:cond delay=")\d+(")/,
+    (_, a, b) => a + p.startMs + b,
+  )
 }
 
 /** The two-level <p:par> wrapper of one "click group". */
 function groupParXml(gen: IdGen, g: { auto: boolean; items: Placed[] }): string {
   const effects = g.items.map((p) => effectParXml(gen, p)).join('')
+  return wrapClickGroup(gen, g.auto, effects)
+}
+
+function wrapClickGroup(gen: IdGen, auto: boolean, effects: string): string {
   return (
     '<p:par>' +
     `<p:cTn id="${gen.next()}" fill="hold">` +
-    `<p:stCondLst><p:cond delay="${g.auto ? '0' : 'indefinite'}"/></p:stCondLst>` +
+    `<p:stCondLst><p:cond delay="${auto ? '0' : 'indefinite'}"/></p:stCondLst>` +
     '<p:childTnLst><p:par>' +
     `<p:cTn id="${gen.next()}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst>` +
     `<p:childTnLst>${effects}</p:childTnLst></p:cTn>` +
@@ -685,6 +704,64 @@ function rebuildBldLst(timing: string, ours: string): string {
 }
 
 /**
+ * A deletion or reorder of independent clicks need not regenerate their behaviors or
+ * discard invisible nodes before/after the editable groups. Reuse only contiguous,
+ * writer-shaped groups, each with one whole-shape effect and its own build.
+ */
+function reuseClickGroups(timing: string, items: SlideAnimation[]): string | null {
+  if (!items.length || items.some((a) => a.trigger !== 'onClick')) return null
+  const offsets: number[] = []
+  const old = readMainSequence(timing, offsets)
+  if (
+    !old.length ||
+    items.length > old.length ||
+    old.some((a) => a.trigger !== 'onClick' || a.paragraph != null || isMediaEffect(a.effect))
+  )
+    return null
+  const byShape = new Map(old.map((a, i) => [a.spid, i]))
+  if (byShape.size !== old.length || new Set(items.map((a) => a.spid)).size !== items.length)
+    return null
+  const order: number[] = []
+  for (const a of items) {
+    const i = byShape.get(a.spid)
+    if (i == null || !animEq(a, old[i]!)) return null
+    order.push(i)
+  }
+  if (order.length === old.length && order.every((i, j) => i === j)) return null
+  const builds = (a: SlideAnimation[]) => '<p:bldLst>' + bldPsXml(placeAnims(a)) + '</p:bldLst>'
+  const oldBuilds = builds(old)
+  if (!timing.includes(oldBuilds)) return null
+
+  const groups: string[] = []
+  let first = -1,
+    end = -1
+  for (const offset of offsets) {
+    const effect = effectParSpan(timing, offset)
+    if (!effect) return null
+    const inner = timing.lastIndexOf('<p:par>', effect.start - 1)
+    const start = timing.lastIndexOf('<p:par>', inner - 1)
+    if (inner < 0 || start < 0 || (end >= 0 && start !== end)) return null
+    const ids = [...timing.slice(start, effect.start).matchAll(/<p:cTn id="(\d+)"/g)]
+    if (ids.length !== 2) return null
+    let n = 0
+    const group = wrapClickGroup(
+      { next: () => Number(ids[n++]![1]) },
+      false,
+      timing.slice(effect.start, effect.end),
+    )
+    if (!timing.startsWith(group, start)) return null
+    if (first < 0) first = start
+    end = start + group.length
+    groups.push(group)
+  }
+  return (
+    timing.slice(0, first) +
+    order.map((i) => groups[i]).join('') +
+    timing.slice(end)
+  ).replace(oldBuilds, () => builds(items))
+}
+
+/**
  * Overwrite-style rebuild that only touches the main sequence: the mainSeq childTnLst
  * is replaced with new effect groups; unmodeled siblings (interactiveSeq, media
  * timelines, ...) keep their original bytes; bldP is rewritten, other bld* kept.
@@ -706,6 +783,8 @@ function rebuildTimingPreservingXml(timing: string, anims: SlideAnimation[]): st
     return rootChildTnLstEmpty(newTiming) ? '' : newTiming
   }
 
+  const retained = reuseClickGroups(timing, anims)
+  if (retained != null) return retained
   const gen = makeGenAfterMaxId(timing)
   const groups = placeAnims(anims)
   const groupXml = groups.map((g) => groupParXml(gen, g)).join('')
@@ -864,7 +943,9 @@ function readMainSequence(timing: string, effectOffsets?: number[]): SlideAnimat
     const anim: SlideAnimation = { spid, effect, trigger, durationMs, delayMs }
     const direction = directionFromPreset(effect, psub)
     if (direction && psub !== PRESET[effect].sub) anim.direction = direction
-    const span = !modeled && effectParSpan(timing, m.index)
+    // A known family can have a subtype we cannot write (for example a diagonal fly).
+    const exactPreset = modeled && PRESET[effect].id === pid && presetSubtypeOf(anim) === psub
+    const span = !exactPreset && effectParSpan(timing, m.index)
     if (span) {
       anim.presetXml = timing.slice(span.start, span.end)
       anim.preset = { id: pid, cls, sub: psub }
@@ -1044,6 +1125,12 @@ export function patchSlideTimingIncrementalXml(
   // B. Tail single-item edit
   if (anims.length === old.length) {
     const diffIdx = anims.flatMap((a, i) => (animEq(a, old[i]!) ? [] : [i]))
+    // Only nonempty lists reach here. An explicit [] still clears a hidden-only main sequence.
+    if (diffIdx.length === 0) {
+      return anims.some((a) => a.mediaKind && isMediaEffect(a.effect))
+        ? splice(appendMissingMediaNodes(timing, anims, makeGenAfterMaxId(timing)))
+        : bodySuffix
+    }
     if (diffIdx.length !== 1) return null
     const i = diffIdx[0]!
     const o = old[i]!
@@ -1062,8 +1149,23 @@ export function patchSlideTimingIncrementalXml(
       origGrpId != null
         ? Number(origGrpId)
         : anims.slice(0, i).filter((x) => x.spid === a.spid && !isMediaEffect(x.effect)).length
-    const par = effectParXml(gen, { a, startMs: absStarts(anims)[i]!, grpId })
-    return splice(timing.slice(0, span.start) + par + timing.slice(span.end))
+    const placed = { a, startMs: absStarts(anims)[i]!, grpId }
+    const prior = timing.slice(span.start, span.end)
+    const spliceEffect = (par: string) =>
+      splice(timing.slice(0, span.start) + par + timing.slice(span.end))
+    // This is still the same imported block in the same slot. Keep incoming references.
+    if (a.presetXml === prior) return spliceEffect(positionPresetXml(prior, placed))
+    const par = effectParXml(gen, placed)
+    if (o.presetXml || a.presetXml || a.effect !== o.effect) return spliceEffect(par)
+    // A modeled effect with unchanged structure can reuse its node IDs. A condition
+    // elsewhere on the slide may refer to the effect or to one of its behaviors.
+    const nodeId = /(<p:cTn\b[^>]*?\sid=")(\d+)(")/g
+    const ids = [...prior.matchAll(nodeId)].map((m) => m[2]!)
+    let n = 0
+    const withIds = par.replace(nodeId, (_, a, id, b) => a + (ids[n++] ?? id) + b)
+    const maskTimes = (xml: string) => xml.replace(/(\s(?:dur|delay)=")\d+"/g, '$1#"')
+    const replacement = n === ids.length && maskTimes(withIds) === maskTimes(prior) ? withIds : par
+    return spliceEffect(replacement)
   }
 
   return null
@@ -1076,9 +1178,11 @@ export function patchSlideTimingIncrementalXml(
  * whole-slide rebuild on save).
  */
 export function setSlideAnimations(slide: Slide, anims: SlideAnimation[]): void {
-  slide.bodySuffix =
+  const suffix =
     patchSlideTimingIncrementalXml(slide.bodySuffix, anims) ??
     patchSlideTimingXml(slide.bodySuffix, anims)
+  if (suffix === slide.bodySuffix) return
+  slide.bodySuffix = suffix
   slide.structureDirty = true
 }
 

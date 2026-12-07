@@ -119,7 +119,11 @@ export function AnimationPane({
               {TRIGGER_GLYPH[it.trigger]}
             </span>
             <span className="anim-row-main">
-              <span className="anim-row-effect">{t(EFFECT_KEY[animGalleryKind(it)])}</span>
+              <span className="anim-row-effect">
+                {it.preset
+                  ? `PowerPoint · ${t('ribbonGroupAnimation')} #${it.preset.id}`
+                  : t(EFFECT_KEY[animGalleryKind(it)])}
+              </span>
               <span className="anim-row-target">
                 {it.targetName}
                 {it.paragraph != null && ` · ${t('paneAnimParaN', { n: it.paragraph + 1 })}`}

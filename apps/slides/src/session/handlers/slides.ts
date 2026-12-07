@@ -363,6 +363,7 @@ export const slideHandlers = {
         trigger: a.trigger,
         durationMs: a.durationMs,
         delayMs: a.delayMs,
+        ...(a.presetXml ? { presetXml: a.presetXml, preset: a.preset } : {}),
         // a modelled directional effect carries its own direction; a top wipe must not
         // come back to the player as a bare 'wipe' and play bottom-up
         ...(a.direction != null ? { direction: a.direction } : {}),
