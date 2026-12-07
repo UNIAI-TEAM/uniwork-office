@@ -1,3 +1,4 @@
+import { formatRangeRef } from '../domain/cell-address'
 import { rowsFromFilterMask, validFilterRowMask } from '../shared/filter-row-mask'
 
 /// Writes a declarative filter snapshot into worksheet XML: the
@@ -114,7 +115,10 @@ export function applyTableFilterState(
   if (route.headerRowCount === 0) {
     return tableXml.replace(filterPattern, '')
   }
-  const ref = toRef({ ...route.area, endRow: route.area.endRow - route.totalsRowCount })
+  const ref = formatRangeRef(
+    { ...route.area, endRow: route.area.endRow - route.totalsRowCount },
+    'explicit',
+  )
   let element = `<autoFilter ref="${ref}"/>`
   if (filter !== null) {
     const offset = filter.range.startColumn - route.area.startColumn
@@ -138,7 +142,7 @@ export function applyTableFilterState(
 }
 
 function serializeAutoFilter(filter: NonNullable<SheetFilterState['filter']>): string {
-  const ref = toRef(filter.range)
+  const ref = formatRangeRef(filter.range, 'explicit')
   const columns = [...filter.columns]
     .sort((left, right) => left.colId - right.colId)
     .map((column) => serializeFilterColumn(column, 0))
@@ -247,24 +251,6 @@ function applyRowVisibility(
   )
   if (!next.done) throw new FilterEditError('Worksheet has no sheetData element.')
   return xml
-}
-
-function toRef(range: CellArea): string {
-  return (
-    `${columnToLetters(range.startColumn)}${range.startRow + 1}` +
-    `:${columnToLetters(range.endColumn)}${range.endRow + 1}`
-  )
-}
-
-function columnToLetters(column: number): string {
-  let letters = ''
-  let remaining = column + 1
-  while (remaining > 0) {
-    remaining -= 1
-    letters = String.fromCharCode(65 + (remaining % 26)) + letters
-    remaining = Math.floor(remaining / 26)
-  }
-  return letters
 }
 
 function escapeXmlAttribute(input: string): string {

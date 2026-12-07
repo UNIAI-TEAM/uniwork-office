@@ -13,6 +13,8 @@
 /// It deliberately does not touch the package: the caller writes the values
 /// through the app's normal grid edits, and the save path stores them.
 
+import { columnIndex } from '../domain/cell-address'
+
 interface RefreshTarget {
   readonly sheetName: string
   /// 0-based, as the cell-edit API uses.
@@ -55,13 +57,6 @@ interface TableRefreshPlan {
   readonly droppedColumns: number
 }
 
-/** `A1` → column 0, `B14` → row 13. */
-function columnOf(letters: string): number {
-  let index = 0
-  for (const ch of letters) index = index * 26 + (ch.charCodeAt(0) - 64)
-  return index - 1
-}
-
 const A1_CELL = /^([A-Za-z]{1,3})([1-9][0-9]{0,6})$/
 /// Excel's grid: 1,048,576 rows by 16,384 columns.
 const MAX_GRID_ROWS = 1_048_576
@@ -82,9 +77,9 @@ export function a1RangeToTarget(range: string, sheetName: string): RefreshTarget
   const last = parts.length > 1 ? A1_CELL.exec(parts[1]?.trim() ?? '') : null
   if (parts.length === 2 && !last) return null
   const startRow = Number(first[2]) - 1
-  const startColumn = columnOf(first[1]!.toUpperCase())
+  const startColumn = columnIndex(first[1]!)
   const endRow = last ? Number(last[2]) - 1 : startRow
-  const endColumn = last ? columnOf(last[1]!.toUpperCase()) : startColumn
+  const endColumn = last ? columnIndex(last[1]!) : startColumn
   if (startRow < 0 || startColumn < 0) return null
   if (endRow < startRow || endColumn < startColumn) return null
   if (endRow >= MAX_GRID_ROWS || endColumn >= MAX_GRID_COLUMNS) return null

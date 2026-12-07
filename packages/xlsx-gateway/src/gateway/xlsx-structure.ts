@@ -4,6 +4,7 @@
 /// validations, conditional formatting). Anything that cannot be shifted
 /// safely throws — the save must fail closed rather than corrupt references.
 
+import { columnToLetters, formatRangeRef, lettersToColumn } from '../domain/cell-address'
 import type { WorkbookStyleEdit } from '../shared/edit-schemas'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'
 import { decodeXmlText } from './xlsx-escapes'
@@ -350,15 +351,8 @@ function syncOutlineSummaryLevels(xml: string): string {
   )
 }
 
-function toRef(range: CellArea): string {
-  return (
-    `${columnToLetters(range.startColumn)}${range.startRow + 1}` +
-    `:${columnToLetters(range.endColumn)}${range.endRow + 1}`
-  )
-}
-
 function applyMergeOp(xml: string, op: Extract<StructuralOp, { range: CellArea }>): string {
-  const ref = toRef(op.range)
+  const ref = formatRangeRef(op.range, 'explicit')
   if (op.kind === 'unmerge-cells') {
     const without = xml.replace(new RegExp(`<mergeCell\\b[^>]*\\bref="${ref}"[^>]*/>`), '')
     return refreshMergeCount(without)
@@ -1809,7 +1803,7 @@ function moveRefRange(ref: string, shift: Shift, axis: Axis): string | null {
     axis,
   )
   if (moved === null) return null
-  return `${columnToLetters(moved.startColumn)}${moved.startRow + 1}:${columnToLetters(moved.endColumn)}${moved.endRow + 1}`
+  return formatRangeRef(moved, 'explicit')
 }
 
 function moveArea(area: CellArea, shift: Shift, axis: Axis): CellArea | null {
@@ -2043,25 +2037,6 @@ function parseA1(ref: string): { row: number; column: number } | null {
   const match = /^\$?([A-Z]{1,3})\$?([0-9]+)$/.exec(ref)
   if (!match?.[1] || !match[2]) return null
   return { row: Number(match[2]) - 1, column: lettersToColumn(match[1]) }
-}
-
-function lettersToColumn(letters: string): number {
-  let column = 0
-  for (const character of letters) {
-    column = column * 26 + character.charCodeAt(0) - 64
-  }
-  return column - 1
-}
-
-function columnToLetters(column: number): string {
-  let letters = ''
-  let remaining = column + 1
-  while (remaining > 0) {
-    remaining -= 1
-    letters = String.fromCharCode(65 + (remaining % 26)) + letters
-    remaining = Math.floor(remaining / 26)
-  }
-  return letters
 }
 
 function decodeEntities(input: string): string {

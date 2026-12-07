@@ -13,7 +13,7 @@ import type {
   WorkbookSnapshot,
   WorksheetState,
 } from '../domain/workbook.types'
-import { parseAddress } from '../domain/cell-address'
+import { formatAddress, lettersToColumn, parseAddress } from '../domain/cell-address'
 import type {
   WorkbookChartEdit,
   WorkbookRichRun,
@@ -685,10 +685,7 @@ export function serialDateText(serial: number, date1904: boolean): string {
 /** the zero-based column an A1 address names */
 function columnIndexOf(address: string): number {
   const match = /^\$?([A-Z]+)\$?[0-9]+$/.exec(address)
-  if (!match) return -1
-  let column = 0
-  for (const character of match[1]!) column = column * 26 + character.charCodeAt(0) - 64
-  return column - 1
+  return match ? lettersToColumn(match[1]!) : -1
 }
 
 /** the text of one cell, whatever the file stored it as */
@@ -2372,14 +2369,7 @@ export function toA1Address(row: number, column: number): string {
   if (!Number.isInteger(row) || row < 0 || !Number.isInteger(column) || column < 0) {
     throw new Error(`Invalid cell coordinates: ${row},${column}`)
   }
-  let letters = ''
-  let remaining = column + 1
-  while (remaining > 0) {
-    remaining -= 1
-    letters = String.fromCharCode(65 + (remaining % 26)) + letters
-    remaining = Math.floor(remaining / 26)
-  }
-  return `${letters}${row + 1}`
+  return formatAddress(row, column)
 }
 
 /**
@@ -3436,14 +3426,6 @@ function parseA1Column(address: string): number {
   return lettersToColumn(letters)
 }
 
-function lettersToColumn(letters: string): number {
-  let column = 0
-  for (const character of letters) {
-    column = column * 26 + character.charCodeAt(0) - 64
-  }
-  return column - 1
-}
-
 /// The `ref` of an existing `<f t="array" ref="…">` master, or undefined when
 /// the cell holds no array formula. `spillsDynamicArray` only recognises modern
 /// spilling functions, so a legacy CSE master such as `=SUM(A1:C1*A2:C2)` has
@@ -3528,11 +3510,7 @@ export function isGridCellAddress(address: string): boolean {
   if (!match) return false
   const row = Number(match[2])
   if (row > MAX_GRID_ROWS) return false
-  let column = 0
-  for (const character of match[1]!) {
-    column = column * 26 + character.charCodeAt(0) - 64
-  }
-  return column <= MAX_GRID_COLUMNS
+  return lettersToColumn(match[1]!) < MAX_GRID_COLUMNS
 }
 
 function cellsEqual(left: CellState, right: CellState): boolean {

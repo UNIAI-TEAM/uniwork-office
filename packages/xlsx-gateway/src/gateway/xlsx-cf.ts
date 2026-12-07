@@ -3,6 +3,8 @@
 /// `<conditionalFormatting>` section from it (mirroring the filter recipe).
 /// Highlight styles intern as new dxf entries in the stylesheet.
 
+import { columnToLetters, formatRangeRef } from '../domain/cell-address'
+
 export class CfEditError extends Error {}
 
 export interface CfCellArea {
@@ -124,7 +126,7 @@ export function applyCfRules(
 
   const sections: string[] = []
   for (const rule of rules) {
-    const sqref = rule.ranges.map(toRef).join(' ')
+    const sqref = rule.ranges.map((range) => formatRangeRef(range, 'compact')).join(' ')
     const linked = preserved.find(
       (block) => !block.matched && normalizeSqref(block.sqref) === normalizeSqref(sqref),
     )
@@ -313,7 +315,7 @@ function serializeRule(wireRule: CfWireRule, priority: number, dxfs: DxfSink): s
   if (wireRule.ranges.length === 0) {
     throw new CfEditError('A conditional-formatting rule has no ranges.')
   }
-  const sqref = wireRule.ranges.map(toRef).join(' ')
+  const sqref = wireRule.ranges.map((range) => formatRangeRef(range, 'compact')).join(' ')
   const anchor = `${columnToLetters(wireRule.ranges[0]?.startColumn ?? 0)}${(wireRule.ranges[0]?.startRow ?? 0) + 1}`
   const cfRule = serializeCfRule(wireRule.rule, priority, wireRule.stopIfTrue, anchor, dxfs)
   return `<conditionalFormatting sqref="${sqref}">${cfRule}</conditionalFormatting>`
@@ -618,13 +620,6 @@ function requireColor(input: unknown, what: string): string {
   return parsed
 }
 
-function toRef(range: CfCellArea): string {
-  return range.startRow === range.endRow && range.startColumn === range.endColumn
-    ? `${columnToLetters(range.startColumn)}${range.startRow + 1}`
-    : `${columnToLetters(range.startColumn)}${range.startRow + 1}` +
-        `:${columnToLetters(range.endColumn)}${range.endRow + 1}`
-}
-
 function normalizeSqref(sqref: string): string {
   return sqref
     .split(/\s+/)
@@ -635,17 +630,6 @@ function normalizeSqref(sqref: string): string {
     })
     .sort()
     .join(' ')
-}
-
-function columnToLetters(column: number): string {
-  let letters = ''
-  let remaining = column + 1
-  while (remaining > 0) {
-    remaining -= 1
-    letters = String.fromCharCode(65 + (remaining % 26)) + letters
-    remaining = Math.floor(remaining / 26)
-  }
-  return letters
 }
 
 function toArgb(hexColor: string): string {

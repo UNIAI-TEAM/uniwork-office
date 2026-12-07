@@ -7,6 +7,7 @@
 /// instead, paired with nothing in the legacy section — the fallback shape
 /// Excel itself writes for those rules.
 
+import { columnToLetters, formatRangeRef } from '../domain/cell-address'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'
 
 export class DvEditError extends Error {}
@@ -576,21 +577,7 @@ function toRef(range: DvCellArea): string {
   ) {
     throw new DvEditError('A data-validation range lies outside the worksheet grid.')
   }
-  const start = `${columnToLetters(range.startColumn)}${range.startRow + 1}`
-  return range.startRow === range.endRow && range.startColumn === range.endColumn
-    ? start
-    : `${start}:${columnToLetters(range.endColumn)}${range.endRow + 1}`
-}
-
-function columnToLetters(column: number): string {
-  let letters = ''
-  let remaining = column + 1
-  while (remaining > 0) {
-    remaining -= 1
-    letters = String.fromCharCode(65 + (remaining % 26)) + letters
-    remaining = Math.floor(remaining / 26)
-  }
-  return letters
+  return formatRangeRef(range, 'compact')
 }
 
 function escapeXmlText(input: string): string {

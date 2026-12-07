@@ -2,6 +2,7 @@
 /// External targets live as TargetMode="External" relationships referenced by
 /// r:id; internal anchors use the `location` attribute and need no rel.
 
+import { columnToLetters } from '../domain/cell-address'
 import { escapeRegExp, nextFreeRelationshipId } from './xlsx-sheets'
 
 export { ensureRelationshipNamespace } from './xlsx-namespace'
@@ -127,14 +128,7 @@ function insertHyperlinkElement(xml: string, element: string): string {
 }
 
 function toA1(row: number, column: number): string {
-  let letters = ''
-  let remaining = column + 1
-  while (remaining > 0) {
-    remaining -= 1
-    letters = String.fromCharCode(65 + (remaining % 26)) + letters
-    remaining = Math.floor(remaining / 26)
-  }
-  return `${letters}${row + 1}`
+  return `${columnToLetters(column)}${row + 1}`
 }
 
 function escapeXmlAttribute(input: string): string {
