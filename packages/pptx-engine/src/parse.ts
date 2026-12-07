@@ -76,6 +76,8 @@ import { decodeNumericCharRefs, percentFraction, percentPoints } from './xml-uti
 import { readRedactLabel } from './redaction-xml'
 
 const parser = new XMLParser({
+  // The array callback below uses tag names only; skip constructing dotted paths.
+  jPath: false,
   ignoreAttributes: false,
   attributeNamePrefix: '@_',
   // Text fidelity: no trim (leading/trailing spaces in runs matter, e.g. "bold word " + following text),
