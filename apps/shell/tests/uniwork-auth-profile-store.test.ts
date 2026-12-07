@@ -236,12 +236,17 @@ describe('profileFromAddress (the typed address)', () => {
     [200, 'null'],
     [200, '[]'],
     [200, '{"office_deployment_id":"not an id"}'],
-  ] as const)('keeps the current connection on an unusable config (%i, %s)', async (status, body) => {
-    const result = await profileFromAddress('https://uniwork.example', 'stable', async () =>
-      new Response(body, { status }),
-    )
-    expect(result).toEqual({ ok: false, error: 'unreachable' })
-  })
+  ] as const)(
+    'keeps the current connection on an unusable config (%i, %s)',
+    async (status, body) => {
+      const result = await profileFromAddress(
+        'https://uniwork.example',
+        'stable',
+        async () => new Response(body, { status }),
+      )
+      expect(result).toEqual({ ok: false, error: 'unreachable' })
+    },
+  )
 
   it('keeps the default id when the server answers without one', async () => {
     const result = await profileFromAddress('https://uniwork.example', 'stable', answer({}))
