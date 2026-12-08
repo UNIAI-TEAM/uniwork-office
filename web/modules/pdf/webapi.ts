@@ -886,6 +886,8 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
         throw new Error(NOT_GRANTED)
       return (await core(true)).validateTextEdits(doc.bytes.slice(), request.edits)
     },
+    // the web frame has no system font index: only the bundled edit fonts are offered
+    listFontFamilies: async () => [],
     async listEditFonts() {
       return (await core(true)).listEditFonts()
     },

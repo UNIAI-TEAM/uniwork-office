@@ -33,6 +33,8 @@ export interface PdfCoreEnv {
   readFontFile(path: string): FontBytes | null
   /** An installed font by PostScript name / family (desktop font index); null when unknown */
   findSystemFont(psName: string, family: string): FontBytes | null
+  /** Every installed family, for the font menu; none in the web frame */
+  installedFamilies(): string[]
   /** Any installed font whose cmap covers `text`; null when none does */
   findFontCovering(text: string): FontBytes | null
   /** PNG/JPEG decode and PNG encode (Electron nativeImage on desktop, canvas on the web) */
@@ -63,6 +65,7 @@ export function pdfCoreEnv(): PdfCoreEnv {
     hbSubsetWasm: () => (env.hbSubsetWasm ?? missing('hbSubsetWasm'))(),
     readFontFile: (path) => (env.readFontFile ?? missing('readFontFile'))(path),
     findSystemFont: (ps, family) => (env.findSystemFont ?? missing('findSystemFont'))(ps, family),
+    installedFamilies: () => (env.installedFamilies ?? missing('installedFamilies'))(),
     findFontCovering: (text) => (env.findFontCovering ?? missing('findFontCovering'))(text),
     image: env.image,
   }
