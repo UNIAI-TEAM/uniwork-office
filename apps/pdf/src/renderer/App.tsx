@@ -12606,7 +12606,7 @@ export default function App() {
                 </div>
               </div>
             )}
-            {print.printDlg && <PrintDialog print={print} />}
+            {(print.printDlg || print.manualDuplexPrompt) && <PrintDialog print={print} />}
             {mergePagesDlg && (
               <div className="pdf-modal-mask" onClick={() => setMergePagesDlg(false)}>
                 <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>

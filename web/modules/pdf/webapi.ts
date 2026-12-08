@@ -1213,6 +1213,12 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
     printFile: async () => ({ ok: false, error: NOT_AVAILABLE }),
     listPrinters: async () => [],
     printerOptions: async () => [],
+    // sheet layouts are desktop-only (the `printLayouts` capability hides them): no papers, plain print
+    paperSizes: async () => ({ sizes: [] }),
+    printerDuplex: async () => null,
+    printImposed: async () => ({ ok: false, error: NOT_AVAILABLE }),
+    imposePrint: async () => ({ ok: false, error: NOT_AVAILABLE }),
+    saveImposedPdf: async () => ({ ok: false, error: NOT_AVAILABLE }),
     onFileRenamed: () => () => {},
     aiStream: ai.aiStream,
     aiStreamCancel: ai.aiStreamCancel,
