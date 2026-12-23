@@ -1156,8 +1156,11 @@ export function patchSlideTimingIncrementalXml(
     const prior = timing.slice(span.start, span.end)
     const spliceEffect = (par: string) =>
       splice(timing.slice(0, span.start) + par + timing.slice(span.end))
-    // This is still the same imported block in the same slot. Keep incoming references.
-    if (a.presetXml === prior) return spliceEffect(positionPresetXml(prior, placed))
+    const maskTimes = (xml: string) => xml.replace(/(\s(?:dur|delay)=")\d+"/g, '$1#"')
+    // This is still the same imported block in the same slot, at most with a new
+    // duration. Keep incoming references.
+    if (a.presetXml && maskTimes(a.presetXml) === maskTimes(prior))
+      return spliceEffect(positionPresetXml(a.presetXml, placed))
     const par = effectParXml(gen, placed)
     if (o.presetXml || a.presetXml || a.effect !== o.effect) return spliceEffect(par)
     // A modeled effect with unchanged structure can reuse its node IDs. A condition
@@ -1166,7 +1169,6 @@ export function patchSlideTimingIncrementalXml(
     const ids = [...prior.matchAll(nodeId)].map((m) => m[2]!)
     let n = 0
     const withIds = par.replace(nodeId, (_, a, id, b) => a + (ids[n++] ?? id) + b)
-    const maskTimes = (xml: string) => xml.replace(/(\s(?:dur|delay)=")\d+"/g, '$1#"')
     const replacement = n === ids.length && maskTimes(withIds) === maskTimes(prior) ? withIds : par
     return spliceEffect(replacement)
   }

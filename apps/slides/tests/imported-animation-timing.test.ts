@@ -23,7 +23,7 @@ vi.mock('../src/renderer/i18n/locale', async (original) => ({
 const TARGET = '<p:tgtEl><p:spTgt spid="7"/></p:tgtEl>'
 const block = (preset: string, behavior: string) =>
   '<p:par><p:cTn id="1" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="2" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>' +
-  `<p:par><p:cTn id="3" ${preset} fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${behavior}</p:childTnLst></p:cTn></p:par>` +
+  `<p:par><p:cTn id="3" ${preset} fill="hold" grpId="0" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${behavior}</p:childTnLst></p:cTn></p:par>` +
   '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>'
 /** PowerPoint's "Lines" motion path, easing and path points included. */
 const LINES = (dur: string) =>
@@ -40,6 +40,11 @@ const DIAGONAL = block(
   'presetID="2" presetClass="entr" presetSubtype="9"',
   `<p:set><p:cBhvr><p:cTn id="4" dur="1" fill="hold"/>${TARGET}<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>`,
 )
+/** Starts when the behavior with timing node id 4 ends. */
+const WAITING = DIAGONAL.replace(
+  / id="(\d)"/g,
+  (_, id: string) => ` id="${Number(id) + 4}"`,
+).replace('<p:cond delay="indefinite"/>', '<p:cond evt="onEnd" delay="0"><p:tn val="4"/></p:cond>')
 
 async function deckWith(group: string): Promise<OpenedPptx> {
   const opened = await openPptx(await createBlankPptx())
@@ -108,7 +113,8 @@ describe('animations imported from PowerPoint', () => {
     ['dur="2000"', 'dur="3500"'],
     ['dur="2000" autoRev="1"', 'dur="1750" autoRev="1"'],
   ])('changes only the duration of a motion path (%s)', async (before, after) => {
-    const opened = await deckWith(LINES(before))
+    const opened = await deckWith(LINES(before) + WAITING)
+    const original = opened.deck.slides[0]!.bodySuffix
     const setAnimations = vi.fn(async (op: { items: AnimationItem[] }) => {
       setSlideAnimations(
         opened.deck.slides[0]!,
@@ -130,7 +136,7 @@ describe('animations imported from PowerPoint', () => {
     await vi.waitFor(() => expect(setAnimations).toHaveBeenCalled())
     const saved = (await openPptx(await savePptx(opened))).deck.slides[0]!
     expect(getSlideAnimations(saved)[0]!.durationMs).toBe(3500)
-    const withoutIds = (xml: string) => xml.replace(/ (?:id|grpId)="\d+"/g, '')
-    expect(withoutIds(saved.bodySuffix)).toContain(withoutIds(LINES(after)))
+    // The timing node ids stay too: the second effect waits for one of them
+    expect(saved.bodySuffix).toBe(original.replace(LINES(before), LINES(after)))
   })
 })
