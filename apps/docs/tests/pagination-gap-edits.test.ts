@@ -91,6 +91,36 @@ describe('page layout when saving', () => {
     },
   )
 
+  // The editor holds a formatting choice on an empty cell that the file never has, so
+  // the first difference is inside an isolating table cell and the last one outside it.
+  it.each([
+    ['one empty cell and the text below the table', ['b', null]],
+    ['two empty cells', ['b', 'b']],
+  ])('keeps the table whole when a pending format differs in %s', (_name, caretMarks) => {
+    const cell = (text: string, marks: string | null = null): JsonNode => ({
+      type: 'docTableCell',
+      content: [{ ...para(text), attrs: { docxIndex: null, caretMarks: marks } }],
+    })
+    const doc = (marks: (string | null)[], docxIndex: number | null): JsonNode[] => [
+      para('Intro'),
+      {
+        type: 'docTable',
+        content: [
+          { type: 'docTableRow', content: [cell('Name'), cell('Total')] },
+          { type: 'docTableRow', content: [cell('', marks[0]), cell('', marks[1])] },
+        ],
+      },
+      { ...para('New line'), attrs: { docxIndex } },
+    ]
+    const editor = createEditor(doc(caretMarks, null))
+    const saved = editor.schema.nodeFromJSON({
+      type: 'doc',
+      content: doc([null, null], caretMarks[1] ? null : 2),
+    })
+    editor.view.dispatch(rebaseSavedContent(editor.state, saved))
+    expect(editor.state.doc.eq(saved)).toBe(true)
+  })
+
   it('preserves the neighbouring pages across insertion and deletion of repeated text', () => {
     const editor = createEditor([para('first'), para('next page'), para('aaaa')])
     setPageGaps(editor.view, [{ el: editor.view.dom.children[1] as HTMLElement, metrics: m }])
