@@ -394,6 +394,33 @@ describe('Home local file list shares the list formats, sort and columns (UNI-20
     expect(host.querySelector('.search-results .dh-doc-open')?.textContent).toBe(ENTRIES[2]!.name)
   })
 
+  it('shows no result count until the search has answered', async () => {
+    await mountHome('en')
+    vi.useFakeTimers({ now: NOW })
+    type Page = Awaited<ReturnType<HomeApi['searchFiles']>>
+    let finish!: (page: Page) => void
+    window.aiOffice.searchFiles = vi.fn<HomeApi['searchFiles']>(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setValue.call(input, 'plan')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150)
+    })
+    expect(host.querySelector('.file-count')).toBeNull()
+    await act(async () => {
+      finish({ hits: [], total: 0, index: { indexed: 1, pending: 0, scanning: false } })
+    })
+    expect(host.querySelector('.file-count')?.textContent).toBe('0 results')
+  })
+
   it('writes the dates of the search results with the same list format', async () => {
     await mountHome('en')
     const hit = (e: RecentEntry) => ({ ...e, snippet: null, needles: ['a'] })

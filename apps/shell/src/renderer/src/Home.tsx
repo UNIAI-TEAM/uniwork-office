@@ -3083,9 +3083,12 @@ export function Home() {
     const total = searchPage?.total ?? 0
     return (
       <div className="recents-heading">
-        <span className="file-count">
-          {t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
-        </span>
+        {/* no page yet means still searching, not zero results */}
+        {searchPage && (
+          <span className="file-count">
+            {t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
+          </span>
+        )}
       </div>
     )
   }
