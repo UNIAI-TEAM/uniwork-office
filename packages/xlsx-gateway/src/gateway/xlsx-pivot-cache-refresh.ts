@@ -198,6 +198,10 @@ export async function syncSimplePivotCache(
     !pivotLinks(await pkg.readText(sheetRels), sheetPath)?.pivotTable.includes(tablePath)
   )
     return cache
+  // A value column that declares its types or limits (Excel writes them for
+  // every numeric column) would contradict records rebuilt from new values.
+  const cacheFields = cache.match(/<cacheField\b[^>]*?(?:\/>|>[\s\S]*?<\/cacheField>)/g) ?? []
+  if (cacheFields.some((xml, i) => i !== field && /<sharedItems\s+[^\s/>]/.test(xml))) return cache
   const originalRecords = await pkg.readText(recordsPath)
   // Records with producer-specific attributes, error/date tokens, or children
   // are outside this writer's envelope. Leave the original package intact.
