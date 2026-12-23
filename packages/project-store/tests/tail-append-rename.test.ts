@@ -184,3 +184,24 @@ it('keeps later messages with the file when the draft conversation cannot be mov
   expect(messages.map((m) => m.text)).toEqual(['Draft a bid.', 'Shorten it.', 'Done.'])
   expect(messages.map((m) => m.seq)).toEqual([0, 1, 2])
 })
+
+it('shows a draft conversation already on disk with the file when it cannot be moved', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const saved = join(tmpDir, 'bid.docx')
+  writeFileSync(saved, '')
+  store.appendChatMessage('default', 'unsaved-1', { role: 'user', text: 'Draft a bid.' })
+  store.appendChatMessage('default', 'unsaved-1', { role: 'assistant', text: 'Here it is.' })
+  // The file's own transcript path is taken by a directory, so the merge fails
+  const { projectId, chatId } = store.resolveChatForFile(saved)
+  mkdirSync(chatFile(chatId), { recursive: true })
+
+  expect(store.rebindChatToFile('default', 'unsaved-1', saved)).toEqual({ projectId, chatId })
+
+  expect(warn).toHaveBeenCalled()
+  const texts = (s: ProjectStore) => s.loadChat(projectId, chatId).map((m) => m.text)
+  expect(texts(store)).toEqual(['Draft a bid.', 'Here it is.'])
+  // Once the path is free again the next reply writes everything
+  rmSync(chatFile(chatId), { recursive: true })
+  store.appendChatMessage(projectId, chatId, { role: 'assistant', text: 'Shortened.' })
+  expect(texts(new ProjectStore(tmpDir))).toEqual(['Draft a bid.', 'Here it is.', 'Shortened.'])
+})
