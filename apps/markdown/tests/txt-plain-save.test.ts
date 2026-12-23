@@ -101,6 +101,21 @@ describe('Save of a .txt file', () => {
       vi.useRealTimers()
     }
   })
+  it('turns the ribbon Undo off once a reload has replaced the text', async () => {
+    const path = '/notes.txt'
+    const { container, stubs } = await mountApp(path, 'first')
+    const view = EditorView.findFromDOM(container.querySelector('.cm-editor')!)!
+    const undo = () => container.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!
+    act(() => view.dispatch({ changes: { from: 5, insert: '!' }, userEvent: 'input.type' }))
+    expect(undo().disabled).toBe(false)
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button.qa-btn[aria-label="Save"]')!.click()
+    })
+    stubs.readFile!.mockResolvedValue('from outside')
+    await act(async () => stubs.onFileChangedOnDisk!.mock.calls.at(-1)![0](path))
+    expect(view.state.doc.toString()).toBe('from outside')
+    expect(undo().disabled).toBe(true)
+  })
   it.each(['.json', '.txt'])(
     'reads the live %s buffer with the same envelope as Save',
     async (ext) => {

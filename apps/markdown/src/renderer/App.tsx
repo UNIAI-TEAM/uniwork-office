@@ -967,7 +967,10 @@ export default function App() {
       statusRef.current = 'loading'
       try {
         loadFromPath(path, raw)
-        if (isSourceMode(textModeForPath(path))) sourceRef.current?.setDoc(readSourceText(raw).text)
+        if (isSourceMode(textModeForPath(path))) {
+          sourceRef.current?.setDoc(readSourceText(raw).text)
+          setSourceRev((n) => n + 1)
+        }
       } finally {
         statusRef.current = 'ready'
       }
