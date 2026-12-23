@@ -5,7 +5,6 @@ import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   discardPendingOwnedAssets,
-  extractHtmlAssetReferences,
   extractHtmlImageSources,
   prepareAssetsForSaveAs,
   readOwnedAssetManifest,
@@ -14,6 +13,7 @@ import {
   rollbackPreparedSaveAsAssets,
   writeImageIntoOwnedAssets,
 } from '../src/main/asset-lifecycle'
+import { inspectHtmlAssets } from '../src/shared/html-asset-references'
 
 const tempDirectories: string[] = []
 
@@ -250,13 +250,13 @@ describe('HTML owned asset lifecycle', () => {
     await writeFile(documentPath, html, 'utf8')
     // a DOM serializer writes the inline-style quotes as entities
     expect(
-      extractHtmlAssetReferences(
+      inspectHtmlAssets(
         `<div style="background: url(&quot;assets/e.png&quot;); mask: url(&#39;assets/f.png&#39;)"></div>`,
-      ),
+      ).sources,
     ).toEqual(['assets/e.png', 'assets/f.png'])
 
-    // What the save handler hands the GC: every source the document points at.
-    const result = await reconcileOwnedAssets(documentPath, extractHtmlAssetReferences(html))
+    // What the save handler hands the GC: the <img> sources it was given and the text itself.
+    const result = await reconcileOwnedAssets(documentPath, [], { text: html })
 
     // The GC still works: nothing in the document points at orphan.png.
     expect(result.errors).toEqual([])
@@ -282,12 +282,12 @@ describe('HTML owned asset lifecycle', () => {
     const assetPath = join(directory, hero)
     const referencing = '<style>.hero { background-image: url(assets/hero.png); }</style>'
     await writeFile(documentPath, referencing, 'utf8')
-    await reconcileOwnedAssets(documentPath, extractHtmlAssetReferences(referencing))
+    await reconcileOwnedAssets(documentPath, [], { text: referencing })
     expect(existsSync(assetPath)).toBe(true)
 
     const without = '<style>.hero { background-image: none; }</style>'
     await writeFile(documentPath, without, 'utf8')
-    const result = await reconcileOwnedAssets(documentPath, extractHtmlAssetReferences(without))
+    const result = await reconcileOwnedAssets(documentPath, [], { text: without })
     expect(result.deleted).toEqual(['hero.png'])
     expect(existsSync(assetPath)).toBe(false)
   })

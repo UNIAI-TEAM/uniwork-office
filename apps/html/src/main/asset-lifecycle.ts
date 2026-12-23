@@ -24,10 +24,6 @@ export {
   type CssUrlMatch,
 } from '@genoffice/electron-utils/asset-markup'
 
-export function extractHtmlAssetReferences(text: string): string[] {
-  return [...new Set(inspectHtmlAssets(text).sources)]
-}
-
 export function resolveSafeRelativeImagePath(documentPath: string, source: string) {
   return resolveImage(documentPath, source)
 }

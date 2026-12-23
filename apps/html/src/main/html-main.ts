@@ -82,7 +82,6 @@ import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/driver
 import {
   copyImageIntoOwnedAssets,
   discardPendingOwnedAssets,
-  extractHtmlAssetReferences,
   isInDocDir,
   pendingOwnedAssetsForDocument,
   prepareAssetsForSaveAs,
@@ -1256,9 +1255,7 @@ function registerHtmlIpc(): void {
             ? await prepareAssetsForSaveAs(currentPath, target, request.text, imageSources)
             : null
         const textToWrite = prepared?.text ?? request.text
-        const savedImageSources = prepared?.imageSources ?? [
-          ...new Set([...imageSources, ...extractHtmlAssetReferences(request.text)]),
-        ]
+        const savedImageSources = prepared?.imageSources ?? imageSources
         await diskWatchReadyByWc.get(e.sender.id)
         const watcher = diskWatcherByWc.get(e.sender.id)
         if (
