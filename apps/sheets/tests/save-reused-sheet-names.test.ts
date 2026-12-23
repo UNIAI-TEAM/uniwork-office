@@ -49,6 +49,9 @@ async function saved(renames: [string, string][], over: Partial<WorkbookSaveRequ
     themeState: null,
     workbookProtectionState: null,
     protectedRangeStates: [],
+    redactionStates: null,
+    slicerState: null,
+    externalLinkOps: null,
     ...over,
   }
   const { edits, args } = resolveSaveRequest(NAMES, request)

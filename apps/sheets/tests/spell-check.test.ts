@@ -62,8 +62,9 @@ describe('collectWorkbookTextCells', () => {
           's',
           new SharedFormulaLookup([
             {
-              masterRow: 1,
-              masterColumn: 0,
+              si: 0,
+              row: 1,
+              column: 0,
               formula: '=IF(TRUE,"teh")',
               range: { startRow: 1, startColumn: 0, endRow: 2, endColumn: 0 },
             },
