@@ -656,10 +656,14 @@ const closing = new WeakMap<WebContents, Promise<boolean>>()
 export function requestSlidesClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   const pending = closing.get(contents)
   if (pending) return pending
-  const decision = checkSlidesClose(contents, parent).finally(() => closing.delete(contents))
+  const decision = checkSlidesClose(contents, parent, onDiscard).finally(() =>
+    closing.delete(contents),
+  )
   closing.set(contents, decision)
   return decision
 }
@@ -667,13 +671,17 @@ export function requestSlidesClose(
 async function checkSlidesClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  onDiscard?: () => void,
 ): Promise<boolean> {
   if (!slidesIsDirty(contents.id) || contents.isDestroyed()) return true
   // A shared session stays alive in another EDITOR window; this window can leave
   // without a save prompt — the changes are not being discarded. View-only
   // attachments (presenter audience) don't count: they cannot save.
   const shared = sessions.get(contents.id)
-  if (shared && editorAttachedIds(shared).length > 1) return true
+  if (shared && editorAttachedIds(shared).length > 1) {
+    onDiscard?.()
+    return true
+  }
   const stillCurrent = () => !contents.isDestroyed() && sessions.get(contents.id) === shared
   // Autosave on and a path exists: save silently and proceed without bothering the user; only a failed save falls through to the dialog
   // (never for a UniWork document: it only takes explicit saves, so it gets the normal prompt)
@@ -700,6 +708,7 @@ async function checkSlidesClose(
   if (response === 1) {
     // User explicitly discarded changes: also delete the recovery copy, so the next open does not show a pointless recovery prompt
     discardSlidesRecovery(contents)
+    onDiscard?.()
     return true
   }
   return (await requestRendererSave(contents)) && stillCurrent() && !slidesIsDirty(contents.id)

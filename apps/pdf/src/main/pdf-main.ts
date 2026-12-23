@@ -1098,6 +1098,8 @@ export function movePdfFileNoClobber(
 export async function requestPdfClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   if (!dirtyByWc.has(contents.id) || contents.isDestroyed()) return true
   const options = {
@@ -1114,7 +1116,10 @@ export async function requestPdfClose(
       ? await dialog.showMessageBox(parent, options)
       : await dialog.showMessageBox(options)
   if (response === 2) return false
-  if (response === 1) return true
+  if (response === 1) {
+    onDiscard?.()
+    return true
+  }
   return await requestRendererSave(contents, 'user')
 }
 

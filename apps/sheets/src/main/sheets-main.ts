@@ -2205,6 +2205,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 export async function requestSheetsClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   // A quiet AutoSave leaves an unsaved new workbook's journal empty, but its
   // work still sits on no user-visible path: closing it is discarding it.
@@ -2236,7 +2238,10 @@ export async function requestSheetsClose(
       ? await dialog.showMessageBox(parent, options)
       : await dialog.showMessageBox(options)
   if (response === 2) return false
-  if (response === 1) return true
+  if (response === 1) {
+    onDiscard?.()
+    return true
+  }
   // The window went away (or a quit started) while the prompt was up: don't save
   if (shutdownLatch.active || contents.isDestroyed()) return true
   return await new Promise<boolean>((resolve) => {

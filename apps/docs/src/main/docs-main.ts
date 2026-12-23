@@ -6370,12 +6370,14 @@ function requestRendererSave(contents: WebContents): Promise<boolean> {
 export function requestDocsClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   // re-entry (close clicked again while the prompt is up) joins the same flow
   // instead of stacking dialogs / stranding the first waiter
   const pending = docsCloseRequests.get(contents.id)
   if (pending) return pending
-  const request = performDocsClose(contents, parent).finally(() =>
+  const request = performDocsClose(contents, parent, onDiscard).finally(() =>
     docsCloseRequests.delete(contents.id),
   )
   docsCloseRequests.set(contents.id, request)
@@ -6387,6 +6389,7 @@ const docsCloseRequests = new Map<number, Promise<boolean>>()
 async function performDocsClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  onDiscard?: () => void,
 ): Promise<boolean> {
   const state = await queryCloseState(contents)
   if (!state.dirty || contents.isDestroyed()) return true
@@ -6405,6 +6408,7 @@ async function performDocsClose(
       parent && !parent.isDestroyed()
         ? await dialog.showMessageBox(parent, options)
         : await dialog.showMessageBox(options)
+    if (response === 0) onDiscard?.()
     return response === 0
   }
   // autosave on (and has a path, already checked when the renderer reported): save silently and proceed; only prompt on failure
@@ -6428,6 +6432,7 @@ async function performDocsClose(
   if (response === 1) {
     // Explicitly discarded: also drop the recovery copy so the next open doesn't offer it
     if (state.filePath) clearRecoveryCopy(state.filePath)
+    onDiscard?.()
     return true
   }
   return requestRendererSave(contents)

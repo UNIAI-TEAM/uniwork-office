@@ -862,6 +862,8 @@ export function htmlFileRenamed(contents: WebContents, oldPath: string, newPath:
 export async function requestHtmlClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   if (!dirtyByWc.has(contents.id) || contents.isDestroyed()) return true
   const options = {
@@ -886,6 +888,7 @@ export async function requestHtmlClose(
         console.warn('[html] pending asset discard incomplete:', discarded.errors)
       }
     }
+    onDiscard?.()
     return true
   }
   return saves.save(contents, 'close')

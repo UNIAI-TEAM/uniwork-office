@@ -43,7 +43,7 @@ vi.mock('electron', () => ({
   clipboard: { writeBuffer: () => {} },
   ipcMain: {
     handle: (channel: string, fn: (...args: never[]) => unknown) => env.handlers.set(channel, fn),
-    on: () => {},
+    on: (channel: string, fn: (...args: never[]) => unknown) => env.handlers.set(channel, fn),
     removeHandler: () => {},
   },
   BrowserWindow: class {
@@ -244,6 +244,36 @@ describe('slides:save UniWork seam', () => {
     } finally {
       env.messageBox = undefined
     }
+  })
+  it("the close prompt tells Don't save apart from Save and Cancel", async () => {
+    const wc = {
+      id: WC,
+      isDestroyed: () => false,
+      // the renderer saves at once
+      send: () => {
+        session.metaDirty = false
+        env.handlers.get('slides:close-save-result')!(
+          { sender: { id: WC } } as never,
+          true as never,
+        )
+      },
+    } as unknown as Parameters<typeof requestSlidesClose>[0]
+    const answers = []
+    try {
+      for (const response of [0, 1, 2]) {
+        session.metaDirty = true
+        env.messageBox = async () => ({ response })
+        const discarded = vi.fn()
+        answers.push([await requestSlidesClose(wc, null, discarded), discarded.mock.calls.length])
+      }
+    } finally {
+      env.messageBox = undefined
+    }
+    expect(answers).toEqual([
+      [true, 0],
+      [true, 1],
+      [false, 0],
+    ])
   })
   it('null policy: an explicit save writes and fires the hook once', async () => {
     const r = (await call('slides:save')) as { ok: boolean; path?: string }
