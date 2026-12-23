@@ -6,6 +6,7 @@ import {
   type SheetEditPlan,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import type { WorkbookSaveRequest } from './desktop-api'
+import { renameLinkSheet } from './link-sheet'
 
 /** Translate renderer ids against the snapshot, including sheets created by this request. */
 export function resolveSaveRequest(
@@ -81,20 +82,19 @@ export function resolveSaveRequest(
   // A new sheet has no other name to hand over, so the writer would point its
   // references at the renamed sheet. Refuse, as the writer does for its cells.
   const added = new Set([...addedSheetNames.values()].map((name) => name.toLowerCase()))
+  const originalName = (name: string): string | undefined => {
+    const live = name.toLowerCase()
+    const taken = renames.find(({ sheetName }) => sheetName.toLowerCase() === live)
+    if (taken && added.has(live)) {
+      throw new SheetEditError(
+        `Sheet "${taken.sheetName}" is renamed while a new sheet takes its old name in the same save — ` +
+          'save with the new sheet under another name first, then rename it.',
+      )
+    }
+    return originalByLive.get(live)
+  }
   const originalReference = (reference: string): string =>
-    originalByLive.size === 0
-      ? reference
-      : renameSheetInFormula(reference, (name) => {
-          const live = name.toLowerCase()
-          const taken = renames.find(({ sheetName }) => sheetName.toLowerCase() === live)
-          if (taken && added.has(live)) {
-            throw new SheetEditError(
-              `Sheet "${taken.sheetName}" is renamed while a new sheet takes its old name in the same save — ` +
-                'save with the new sheet under another name first, then rename it.',
-            )
-          }
-          return originalByLive.get(live)
-        })
+    originalByLive.size === 0 ? reference : renameSheetInFormula(reference, originalName)
   const originalSeries = <
     T extends { valuesRef?: string | undefined; categoriesRef?: string | undefined },
   >(
@@ -168,7 +168,7 @@ export function resolveSaveRequest(
     sheetLinks.push({
       row: link.row,
       column: link.column,
-      target: link.target?.startsWith('#') ? originalReference(link.target) : link.target,
+      target: link.target === null ? null : renameLinkSheet(link.target, originalName),
     })
     linksBySheet.set(sheetName, sheetLinks)
   }

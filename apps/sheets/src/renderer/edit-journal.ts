@@ -20,9 +20,10 @@ import type {
 } from '../shared/desktop-api'
 import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { fillDisplayColor, resolveStyleColor } from '@genoffice/xlsx-gateway/domain/style-color'
-import { renameRefSheet, splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
+import { splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { CHART_CATEGORY_WIRE_MAX, CHART_TEXT_WIRE_MAX } from '../shared/desktop-api'
 import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
+import { renameLinkSheet } from '../shared/link-sheet'
 import { INDENT_STEP_PX } from './selection-format'
 import type { SharedFormulaResolver } from './shared-formula-journal'
 import type { SheetProtectionInfo } from './sheet-protection'
@@ -587,11 +588,10 @@ export function recordSheetRename(
 function renameLinkTargets(journal: EditJournal, oldName: string, newName: string): void {
   for (const links of journal.hyperlinks.values()) {
     for (const [key, target] of links) {
-      if (!target?.startsWith('#')) continue
-      const ref = target.slice(1)
-      const linked = splitSheetRef(ref)?.sheetName
-      if (linked?.toLowerCase() !== oldName.toLowerCase()) continue
-      links.set(key, `#${renameRefSheet(ref, linked, newName)}`)
+      if (target === null) continue
+      const follow = (name: string): string | undefined =>
+        name.toLowerCase() === oldName.toLowerCase() ? newName : undefined
+      links.set(key, renameLinkSheet(target, follow))
     }
   }
 }

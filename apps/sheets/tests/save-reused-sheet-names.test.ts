@@ -163,16 +163,30 @@ describe('references typed after sheet names moved between sheets', () => {
     await expect(
       withNewSheet({ hyperlinkEdits: [{ sheetId: OTHER, row: 0, column: 0, target: '#Data!B7' }] }),
     ).rejects.toThrow(refusal)
+    await expect(
+      withNewSheet({ hyperlinkEdits: [{ sheetId: OTHER, row: 0, column: 0, target: '#Data!b7' }] }),
+    ).rejects.toThrow(refusal)
     // the renamed sheet itself can still be referenced
     const { other } = await withNewSheet({ edits: typed('=Old!A1&"Data!A1"') })
     expect(other).toContain('<f>Old!A1&amp;"Data!A1"</f>')
+  })
+
+  it('a link keeps its sheet when typed without quotes or in lower case', async () => {
+    const { other } = await saved(SWAPPED, {
+      hyperlinkEdits: [
+        { sheetId: OTHER, row: 0, column: 0, target: '#My Sheet!B7' },
+        { sheetId: OTHER, row: 2, column: 0, target: '#Data!b7' },
+      ],
+    })
+    expect(other).toMatch(/ref="A1" location="(?:'|&apos;)My Sheet(?:'|&apos;)!B7"/)
+    expect(other).toContain('ref="A3" location="Data!b7"')
   })
 
   it('a link made before its sheet gave up its name follows that sheet', async () => {
     const journal = createEditJournal()
     recordHyperlinkEdit(journal, OTHER, 0, 0, '#data!$B$7')
     recordHyperlinkEdit(journal, OTHER, 1, 0, 'https://example.com/#Data!B7')
-    recordSheetRename(journal, DATA, 'Old one', 'Data')
+    recordSheetRename(journal, DATA, "It's old!", 'Data')
     recordSheetRename(journal, DATA, 'Old', 'Data')
     recordSheetRename(journal, MY, 'Data', 'My Sheet')
     recordHyperlinkEdit(journal, OTHER, 2, 0, '#Data!C1')
