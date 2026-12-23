@@ -64,11 +64,17 @@ async function fixture(name: string, pages: number) {
 }
 
 let captured: MetadataInput
-async function show(doc: PDFDocumentProxy, pending: MetadataInput | null = null, readOnly = false) {
+async function show(
+  doc: PDFDocumentProxy,
+  pending: MetadataInput | null = null,
+  readOnly = false,
+  filePath = String(doc.fingerprints[0]),
+) {
   await act(() =>
     root.render(
       createElement(PropertiesDialog, {
         doc,
+        filePath,
         fileName: 'report.pdf',
         fileSize: 1000,
         pageCount: 1,
@@ -126,6 +132,18 @@ it('applying during a replacement document read preserves the replacement metada
   expect(reopened.getTitle()).toBe('February')
   expect(reopened.getAuthor()).toBe('February author')
   expect(reopened.getSubject()).toBe('February subject')
+})
+it('keeps the typed title when an autosave reloads the same file', async () => {
+  const before = await fixture('Minutes', 1),
+    after = await fixture('Minutes', 2)
+  await before.release()
+  await after.release()
+  await show(before.doc, null, false, '/docs/minutes.pdf')
+  await typeTitle('Minutes, approved')
+  await show(after.doc, null, false, '/docs/minutes.pdf')
+  const reopened = await apply(after.bytes, 'reloaded')
+  expect(reopened.getTitle()).toBe('Minutes, approved')
+  expect(reopened.getAuthor()).toBe('Minutes author')
 })
 it('does not allow a view-only document to apply metadata', async () => {
   const a = await fixture('ReadOnly', 1)

@@ -12387,6 +12387,7 @@ export default function App() {
             {propsDlg && (
               <PropertiesDialog
                 doc={doc}
+                filePath={filePath}
                 fileName={fileName}
                 fileSize={fileSize}
                 pageCount={pageCount}

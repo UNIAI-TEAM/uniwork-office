@@ -33,6 +33,7 @@ const fmtSize = (bytes: number): string =>
 /** Document properties: first four fields are editable and become unsaved changes; the rest are read-only */
 export function PropertiesDialog({
   doc,
+  filePath,
   fileName,
   fileSize,
   pageCount,
@@ -43,6 +44,8 @@ export function PropertiesDialog({
   onApply,
 }: {
   doc: PDFDocumentProxy
+  /** A save reloads the same path as a new `doc`; typed text belongs to the path */
+  filePath: string
   fileName: string
   fileSize: number
   pageCount: number
@@ -53,13 +56,16 @@ export function PropertiesDialog({
   onCancel: () => void
   onApply: (meta: MetadataInput) => void
 }): ReactElement {
-  // Reset the draft on replacement without remounting the focused modal or its inputs.
+  // Re-read on replacement without remounting the focused modal or its inputs.
   const [draft, setDraft] = useState<{
     doc: PDFDocumentProxy
+    filePath: string
     info: RawInfo | null
     edits: MetadataInput
-  }>({ doc, info: null, edits: {} })
-  if (draft.doc !== doc) setDraft({ doc, info: null, edits: {} })
+  }>({ doc, filePath, info: null, edits: {} })
+  if (draft.doc !== doc) {
+    setDraft({ doc, filePath, info: null, edits: draft.filePath === filePath ? draft.edits : {} })
+  }
   const dialogRef = useModalDialog(onCancel)
 
   useEffect(() => {
