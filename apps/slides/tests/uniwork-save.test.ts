@@ -275,6 +275,27 @@ describe('slides:save UniWork seam', () => {
       [false, 0],
     ])
   })
+  it('a deck open in two editors that both close is asked about once, by the last of them', async () => {
+    const prompt = vi.fn(async () => ({ response: 2 }))
+    env.messageBox = prompt
+    const [first, second] = [WC, 2].map(
+      (id) => ({ id, isDestroyed: () => false }) as Parameters<typeof requestSlidesClose>[0],
+    )
+    session.metaDirty = true
+    sessions.set(2, session)
+    try {
+      expect(await requestSlidesClose(first!)).toBe(true)
+      // both views live until the window itself closes
+      expect(await requestSlidesClose(second!)).toBe(false)
+      expect(prompt).toHaveBeenCalledTimes(1)
+      // that Cancel kept both: either of them may leave the deck to the other again
+      expect(await requestSlidesClose(first!)).toBe(true)
+      expect(prompt).toHaveBeenCalledTimes(1)
+    } finally {
+      sessions.delete(2)
+      env.messageBox = undefined
+    }
+  })
   it('null policy: an explicit save writes and fires the hook once', async () => {
     const r = (await call('slides:save')) as { ok: boolean; path?: string }
     expect(r.ok).toBe(true)

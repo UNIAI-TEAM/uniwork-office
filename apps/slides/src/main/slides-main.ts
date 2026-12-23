@@ -652,6 +652,8 @@ export function slidesIsDirty(webContentsId: number): boolean {
  * awaits the result; on failure/timeout stay open.
  */
 const closing = new WeakMap<WebContents, Promise<boolean>>()
+/** editors told they may leave a shared deck to another one; their views can outlive that answer */
+const leaving = new Set<number>()
 
 export function requestSlidesClose(
   contents: WebContents,
@@ -673,12 +675,14 @@ async function checkSlidesClose(
   parent?: BrowserWindow | null,
   onDiscard?: () => void,
 ): Promise<boolean> {
+  leaving.delete(contents.id)
   if (!slidesIsDirty(contents.id) || contents.isDestroyed()) return true
   // A shared session stays alive in another EDITOR window; this window can leave
   // without a save prompt — the changes are not being discarded. View-only
   // attachments (presenter audience) don't count: they cannot save.
   const shared = sessions.get(contents.id)
-  if (shared && editorAttachedIds(shared).length > 1) {
+  if (shared && editorAttachedIds(shared).some((id) => id !== contents.id && !leaving.has(id))) {
+    leaving.add(contents.id)
     onDiscard?.()
     return true
   }
