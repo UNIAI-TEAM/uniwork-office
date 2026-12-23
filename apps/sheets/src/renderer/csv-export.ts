@@ -3,7 +3,7 @@
 /// quoting, CRLF rows. The main process runs the loss warning + save dialog
 /// and writes UTF-8 with a BOM so Excel reopens it correctly.
 
-import { isDefaultFormat, numfmt, type ICellData } from '@univerjs/core'
+import { CellValueType, isDefaultFormat, numfmt, type ICellData } from '@univerjs/core'
 import { INumfmtService } from '@univerjs/sheets'
 import { ConditionalFormattingService } from '@univerjs/preset-sheets-conditional-formatting'
 import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
@@ -170,6 +170,14 @@ export function serializeActiveSheetCsv(
           }
           const raw = raws?.[offset]?.[column]
           if (!patternOf || typeof raw !== 'number' || !Number.isFinite(raw)) continue
+          // The grid stores TRUE and FALSE as 1 and 0.
+          if (
+            (raw === 0 || raw === 1) &&
+            sheet.getSheet().getCellRaw?.(start + offset, column)?.t === CellValueType.BOOLEAN
+          ) {
+            row[column] = raw === 1 ? 'TRUE' : 'FALSE'
+            continue
+          }
           const full = String(raw)
           if (display === full) continue
           const format = patternOf(start + offset, column, raw)
