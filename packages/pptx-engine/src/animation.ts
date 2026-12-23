@@ -19,6 +19,7 @@
  * map to a similar effect in the same class).
  */
 import type { Slide, SlideElement } from './types'
+import { idAttributes } from './slide-ids'
 
 export type AnimEffectKind =
   // Entrance
@@ -126,8 +127,10 @@ export function animClassOf(effect: AnimEffectKind): AnimClass {
 
 /** Extract the element's own <p:cNvPr id> from its raw bytes (the first one is the element itself; group children follow). */
 export function elementSpid(el: SlideElement): number | null {
-  const m = /<p:cNvPr\s[^>]*\bid=["'](\d+)["']/.exec(el.anchor.originalXml)
-  return m ? Number(m[1]) : null
+  const tag = /<p:cNvPr(?=\s)/.exec(el.anchor.originalXml)
+  if (!tag) return null
+  const { id } = idAttributes(el.anchor.originalXml, tag.index + tag[0].length)
+  return id && /^\d+$/.test(id) ? Number(id) : null
 }
 
 // ── Write: SlideAnimation[] → <p:timing> ───────────────────────────────

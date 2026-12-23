@@ -299,6 +299,21 @@ describe('grouping keeps the rest of the slide as it was', () => {
     const again = await openPptx(await savePptx(opened))
     expect(getSlideAnimations(again.deck.slides[0]!).map((a) => a.spid)).toEqual([21])
   })
+
+  const fade = (spid: number) =>
+    ({ spid, effect: 'fade', trigger: 'onClick', durationMs: 500, delayMs: 0 }) as const
+
+  it('reads a group id written with spaces, not the id of the first shape inside', async () => {
+    const { opened, id } = await boxes('a', 'b')
+    const { slide, groupId } = groupElements(opened, 0, [id('a'), id('b')])!
+    const group = slide.elements.find((el) => el.id === groupId)!
+    group.anchor.originalXml = group.anchor.originalXml.replace('id="22"', 'id = "22"')
+    setSlideAnimations(slide, [fade(22), fade(20)])
+    expect(elementSpid(group)).toBe(22)
+    expect(ungroupElement(opened, 0, groupId)).not.toBeNull()
+    const again = await openPptx(await savePptx(opened))
+    expect(getSlideAnimations(again.deck.slides[0]!).map((a) => a.spid)).toEqual([20])
+  })
 })
 
 // ── mixed-type group children keep document order ────────────────────────────
