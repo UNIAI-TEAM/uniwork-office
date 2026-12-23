@@ -3,7 +3,11 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parseFragment } from 'parse5'
 import type { atomicWriteFile as writeAtomic } from './atomic-write'
 import { copyFileExclusive } from './copy-file'
-import { inspectMarkdownImages, siblingImageSources } from './asset-markup'
+import {
+  extractDocumentImageSources,
+  inspectMarkdownImages,
+  siblingImageSources,
+} from './asset-markup'
 import {
   assetsDirFor,
   createManifestStore,
@@ -85,6 +89,19 @@ function readableTexts(text: string): string[] {
     .replace(/\\/g, '')
     .replace(/\/(?:\.?\/)+/g, '/')
   return [plain(text), plain(decoded)]
+}
+
+const OUTSIDE_ADDRESS = /(?:[a-z][a-z\d+.-]*:)?\/\/[^\s"'<>()]+/gi
+
+/** The text points at this file of the document's own assets folder, or embeds it by name. */
+function showsFile(text: string, name: string): boolean {
+  if (text.includes(`[[${name}`)) return true
+  const address = `assets/${name}`
+  for (let at = text.indexOf(address); at >= 0; at = text.indexOf(address, at + 1)) {
+    const before = text.slice(Math.max(0, at - 3), at).replace(/\.\/$/, '')
+    if (!/[\p{L}\p{N}_./-]$/u.test(before)) return true
+  }
+  return false
 }
 
 /** The name stands by itself: "data.png" does not name "a.png". */
@@ -237,6 +254,12 @@ export function createAssetLifecycle({
     // A document from elsewhere has pictures beside it that no manifest lists.
     const beside = await readdir(assetsDirFor(sourceDocumentPath)).catch(() => [])
     const candidates = new Set([...ownedNames, ...beside.filter((name) => IMAGE_FILE.test(name))])
+    if (format === 'html') {
+      for (const source of extractDocumentImageSources(text)) {
+        const name = ownedNameForSource(source)
+        if (name) candidates.add(name)
+      }
+    }
     const created: OwnedAssetRecord[] = []
     const rewrites = new Map<string, string>()
     const targetAssetsDir = await ensureAssetsDir(targetDocumentPath)
@@ -290,12 +313,12 @@ export function createAssetLifecycle({
           }
         }
         // A srcset, link or script string keeps its text, so its picture needs the same name.
-        const written = readableTexts(rewritten)
-        for (const name of mentionedAssets(rewritten, candidates)) {
-          const addresses = [`assets/${plain(name)}`, `[[${plain(name)}`]
-          const shown = written.some((value) =>
-            addresses.some((address) => value.includes(address)),
-          )
+        const kept = doc
+          .rewrite(new Map([...rewrites.keys()].map((source) => [source, 'rewritten'])))
+          .replace(OUTSIDE_ADDRESS, '')
+        const written = readableTexts(kept)
+        for (const name of mentionedAssets(kept, candidates)) {
+          const shown = written.some((value) => showsFile(value, plain(name)))
           if (!shown && !ownedNames.has(name)) continue
           if (!shown && !written.some((value) => standsAlone(value, plain(name)))) {
             unresolved.push(name)

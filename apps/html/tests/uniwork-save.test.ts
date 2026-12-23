@@ -392,15 +392,48 @@ describe('html Save As with pictures it cannot rewrite', () => {
     ['a script picture', `<script>const s='<img src="assets/late.png">'</script>`],
     ['a script background', `<script>s.background='url(assets/late.png)'</script>`],
     ['a srcset', '<img srcset="assets/late.png 2x">'],
+    ['a picture without a file type', `<script>const s='<img src="assets/late">'</script>`],
   ])('carries %s of a page that was made elsewhere', async (_form, text) => {
     const { path, contents } = await openDocument()
+    const name = text.includes('late.png') ? 'late.png' : 'late'
     await mkdir(join(dirname(path), 'assets'))
-    await writeFile(join(dirname(path), 'assets', 'late.png'), 'late')
+    await writeFile(join(dirname(path), 'assets', name), 'late')
     const copy = join(dirname(path), 'elsewhere', 'copy.html')
     await mkdir(dirname(copy))
     showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
     expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
-    expect(await readFile(join(dirname(copy), 'assets', 'late.png'), 'utf8')).toBe('late')
+    expect(await readFile(join(dirname(copy), 'assets', name), 'utf8')).toBe('late')
+  })
+
+  it('leaves a picture alone that only shares its name with one on another site', async () => {
+    const { path, contents } = await openDocument()
+    await mkdir(join(dirname(path), 'assets'))
+    await writeFile(join(dirname(path), 'assets', 'logo.png'), 'another page')
+    const copy = join(dirname(path), 'elsewhere', 'copy.html')
+    await mkdir(join(dirname(copy), 'assets'), { recursive: true })
+    await writeFile(join(dirname(copy), 'assets', 'logo.png'), 'someone else')
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    const text = '<img src="https://cdn.example/assets/logo.png">'
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await readFile(join(dirname(copy), 'assets', 'logo.png'), 'utf8')).toBe('someone else')
+  })
+
+  it('renames a picture to a free name even when the page folder uses that name too', async () => {
+    const { path, contents } = await openDocument()
+    const from = join(dirname(path), 'assets')
+    await mkdir(from)
+    await writeFile(join(from, 'logo.png'), 'logo')
+    await writeFile(join(from, 'logo-1.png'), 'second logo')
+    const copy = join(dirname(path), 'elsewhere', 'copy.html')
+    const to = join(dirname(copy), 'assets')
+    await mkdir(to, { recursive: true })
+    await writeFile(join(to, 'logo.png'), 'someone else')
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    const text = '<img src="assets/logo.png"><img src="assets/logo-1.png">'
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    const shown = [...(await readFile(copy, 'utf8')).matchAll(/src="([^"]+)"/g)].map((m) => m[1]!)
+    const pictures = shown.map((source) => readFile(join(dirname(copy), source), 'utf8'))
+    expect(await Promise.all(pictures)).toEqual(['logo', 'second logo'])
   })
 
   it('does not follow a picture that was replaced by a link out of the folder', async ({
