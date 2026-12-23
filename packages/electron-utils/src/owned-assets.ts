@@ -3,11 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parseFragment } from 'parse5'
 import type { atomicWriteFile as writeAtomic } from './atomic-write'
 import { copyFileExclusive } from './copy-file'
-import {
-  extractDocumentImageSources,
-  inspectMarkdownImages,
-  siblingImageSources,
-} from './asset-markup'
+import { inspectMarkdownImages, siblingImageSources } from './asset-markup'
 import {
   assetsDirFor,
   createManifestStore,
@@ -61,17 +57,20 @@ function keepReferences(manifest: OwnedAssetManifest, keep: (name: string) => bo
   }
 }
 
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico|tiff?)$/i
+
 const plain = (value: string) => value.normalize('NFC').toLowerCase()
 
 /** A document's text as written and with its HTML, URL and script escapes decoded. */
 function readableTexts(text: string): string[] {
   const characters = new Map<string, string>()
   const decoded = text
-    .replace(/&(?:#x?[\da-f]+|[a-z][a-z\d]*);?/gi, (entity) => {
+    .replace(/&(?:#x?[\da-f]+|[a-z][a-z\d]*);?=?/gi, (entity) => {
       let character = characters.get(entity)
       if (character === undefined) {
-        const [node] = parseFragment(entity).childNodes
-        character = node && 'value' in node ? node.value : entity
+        // an attribute, where addresses stand, reads "&copycat" as plain text
+        const [node] = parseFragment(`<a href="${entity}">`).childNodes
+        character = (node && 'attrs' in node && node.attrs[0]?.value) || entity
         characters.set(entity, character)
       }
       return character
@@ -84,7 +83,17 @@ function readableTexts(text: string): string[] {
       }
     })
     .replace(/\\/g, '')
+    .replace(/\/(?:\.?\/)+/g, '/')
   return [plain(text), plain(decoded)]
+}
+
+/** The name stands by itself: "data.png" does not name "a.png". */
+function standsAlone(text: string, name: string): boolean {
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+    const around = [text[at - 1] ?? '', text[at + name.length] ?? '']
+    if (!around.some((character) => /[\p{L}\p{N}_-]/u.test(character))) return true
+  }
+  return false
 }
 
 /**
@@ -224,16 +233,10 @@ export function createAssetLifecycle({
     let rewritten = text
     const unresolved: string[] = []
     const sourceManifest = await store.readOwnedAssetManifest(sourceDocumentPath).catch(() => null)
-    const mentioned = new Set(
-      mentionedAssets(text, new Set(sourceManifest?.files.map((file) => file.name) ?? [])),
-    )
-    // A page from elsewhere has no manifest; a script's own <img> still shows its picture.
-    if (format === 'html') {
-      for (const source of extractDocumentImageSources(text)) {
-        const name = ownedNameForSource(source)
-        if (name) mentioned.add(name)
-      }
-    }
+    const ownedNames = new Set(sourceManifest?.files.map((file) => file.name) ?? [])
+    // A document from elsewhere has pictures beside it that no manifest lists.
+    const beside = await readdir(assetsDirFor(sourceDocumentPath)).catch(() => [])
+    const candidates = new Set([...ownedNames, ...beside.filter((name) => IMAGE_FILE.test(name))])
     const created: OwnedAssetRecord[] = []
     const rewrites = new Map<string, string>()
     const targetAssetsDir = await ensureAssetsDir(targetDocumentPath)
@@ -288,7 +291,16 @@ export function createAssetLifecycle({
         }
         // A srcset, link or script string keeps its text, so its picture needs the same name.
         const written = readableTexts(rewritten)
-        for (const name of mentionedAssets(rewritten, mentioned)) {
+        for (const name of mentionedAssets(rewritten, candidates)) {
+          const addresses = [`assets/${plain(name)}`, `[[${plain(name)}`]
+          const shown = written.some((value) =>
+            addresses.some((address) => value.includes(address)),
+          )
+          if (!shown && !ownedNames.has(name)) continue
+          if (!shown && !written.some((value) => standsAlone(value, plain(name)))) {
+            unresolved.push(name)
+            continue
+          }
           const source = await resolveSafeRelativeImagePath(sourceDocumentPath, `assets/${name}`, {
             decoded: true,
           })
@@ -299,8 +311,7 @@ export function createAssetLifecycle({
           } catch (error) {
             if (errorCode(error) !== 'EEXIST') throw error
             if ((await sha256File(source)) === (await sha256File(target))) continue
-            const shown = [`assets/${plain(name)}`, `[[${plain(name)}`]
-            if (written.some((value) => shown.some((address) => value.includes(address)))) {
+            if (shown) {
               throw new Error(
                 `the folder already has another picture named ${name}; save the copy in a different folder`,
               )
