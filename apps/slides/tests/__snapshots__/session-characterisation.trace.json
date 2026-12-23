@@ -483,7 +483,7 @@
    "groupId": "grp_21",
    "slide": "object"
   },
-  "digest": "972e1fa97a3b6f0d",
+  "digest": "13baafce04fc4e3a",
   "sent": [
    {
     "wc": 1,
@@ -504,7 +504,7 @@
    "sldId": "257",
    "widthPx": 1280
   },
-  "digest": "30145474ec3398a6",
+  "digest": "d82edb9f896bd349",
   "sent": [
    {
     "wc": 1,
@@ -517,7 +517,7 @@
   "wc": 1,
   "channel": "slides:get-render-slides",
   "result": "array(5)",
-  "digest": "7425b7f21e1fb094"
+  "digest": "a8eb6235471f3d15"
  },
  {
   "wc": 1,
@@ -552,7 +552,7 @@
    "slide": "object",
    "sourceIds": "array(2)"
   },
-  "digest": "f86ea0103467cae4",
+  "digest": "321fe311866f1693",
   "sent": [
    {
     "wc": 1,
@@ -568,7 +568,7 @@
    "slide": "object",
    "sourceIds": "array(2)"
   },
-  "digest": "2836f82bbc32de84",
+  "digest": "a3aea05e776752f7",
   "sent": [
    {
     "wc": 1,
@@ -584,7 +584,7 @@
    "slide": "object",
    "sourceIds": "array(1)"
   },
-  "digest": "c1948316b1d9aeb2",
+  "digest": "d5c382499299cd0b",
   "sent": [
    {
     "wc": 1,
@@ -605,7 +605,7 @@
    "sldId": "257",
    "widthPx": 1280
   },
-  "digest": "10645d2e78ce9adc",
+  "digest": "d72e779b2aeb71a9",
   "sent": [
    {
     "wc": 1,
@@ -618,7 +618,7 @@
   "wc": 1,
   "channel": "slides:get-render-slides",
   "result": "array(5)",
-  "digest": "c7edf181397e4272"
+  "digest": "3599a14e40781439"
  },
  {
   "wc": 1,
@@ -626,7 +626,7 @@
   "result": {
    "slide": "object"
   },
-  "digest": "c3f5a37c3e8004ac",
+  "digest": "110435856e70ffec",
   "sent": [
    {
     "wc": 1,
@@ -642,7 +642,7 @@
    "slide": "object",
    "sourceId": "tbl_48"
   },
-  "digest": "115bee1db9af094a",
+  "digest": "c08f9b5b60ab560a",
   "sent": [
    {
     "wc": 1,
@@ -663,7 +663,7 @@
    "sldId": "258",
    "widthPx": 1280
   },
-  "digest": "92d93ea0f07b0a89",
+  "digest": "a9ba06450679370c",
   "sent": [
    {
     "wc": 1,
@@ -679,7 +679,7 @@
    "slide": "object",
    "sourceId": "tbl_4p"
   },
-  "digest": "fed4192e2eb13492",
+  "digest": "00f1d8433372d4dd",
   "sent": [
    {
     "wc": 1,
@@ -695,7 +695,7 @@
    "slide": "object",
    "sourceId": "tbl_56"
   },
-  "digest": "61ef0a448fcef3fc",
+  "digest": "bc245f35ce3b3a84",
   "sent": [
    {
     "wc": 1,
@@ -742,7 +742,7 @@
    "sldId": "258",
    "widthPx": 1280
   },
-  "digest": "58378b82222288dd",
+  "digest": "df6ab33401e01773",
   "sent": [
    {
     "wc": 1,
@@ -758,7 +758,7 @@
    "slide": "object",
    "sourceId": "tbl_5n"
   },
-  "digest": "88512ab8b2723dbc",
+  "digest": "fe401cf7f8671c55",
   "sent": [
    {
     "wc": 1,
@@ -1046,7 +1046,7 @@
   "wc": 1,
   "channel": "slides:get-render-slides",
   "result": "array(5)",
-  "digest": "f4b45233429551f8"
+  "digest": "3053ee3efaf3df5b"
  },
  {
   "wc": 1,
@@ -1060,7 +1060,7 @@
    "sldId": "257",
    "widthPx": 1280
   },
-  "digest": "d76925ca28160b66",
+  "digest": "4c954d3245881391",
   "sent": [
    {
     "wc": 1,
@@ -1081,7 +1081,7 @@
    "sldId": "257",
    "widthPx": 1280
   },
-  "digest": "f633977780ab49a0",
+  "digest": "4eb9cca686c00855",
   "sent": [
    {
     "wc": 1,
@@ -1219,7 +1219,7 @@
    "order": "array(5)",
    "slides": "array(5)"
   },
-  "digest": "87dafcde021f8a32",
+  "digest": "0973976f5ec0dc32",
   "sent": [
    {
     "wc": 1,
@@ -1235,7 +1235,7 @@
    "order": "array(5)",
    "slides": "array(1)"
   },
-  "digest": "43c69427d1ba318f",
+  "digest": "0ea05ad2db8fe8f4",
   "sent": [
    {
     "wc": 1,
@@ -1277,7 +1277,7 @@
    "order": "array(5)",
    "slides": "array(5)"
   },
-  "digest": "543fc7bad1a85d23",
+  "digest": "dd2ec7802a0b5241",
   "sent": [
    {
     "wc": 1,
@@ -1322,7 +1322,7 @@
   "wc": 1,
   "channel": "slides:get-render-slides",
   "result": "array(5)",
-  "digest": "5f1d871054b2d34b"
+  "digest": "10e52b1cea8fa84e"
  },
  {
   "wc": 1,
@@ -1337,7 +1337,7 @@
    "sldId": "257",
    "widthPx": 1280
   },
-  "digest": "e7f1fd4120c12d91",
+  "digest": "857ecb06c6953ee9",
   "sent": [
    {
     "wc": 1,
@@ -1368,7 +1368,7 @@
   "wc": 1,
   "channel": "slides:apply-header-footer",
   "result": "array(5)",
-  "digest": "533dce0e7a1b47dd",
+  "digest": "84648a62fdef596f",
   "sent": [
    {
     "wc": 1,
@@ -1391,7 +1391,7 @@
   "wc": 1,
   "channel": "slides:apply-theme",
   "result": "array(5)",
-  "digest": "1d312878a2f7883b",
+  "digest": "e321d077ff931887",
   "sent": [
    {
     "wc": 1,
@@ -1408,7 +1408,7 @@
    "order": "array(6)",
    "slides": "array(5)"
   },
-  "digest": "7cda1e947a351fef",
+  "digest": "bd07baef54e9b284",
   "sent": [
    {
     "wc": 1,
@@ -1425,7 +1425,7 @@
    "order": "array(7)",
    "slides": "array(5)"
   },
-  "digest": "059616739076c478",
+  "digest": "3f68a49097f263f5",
   "sent": [
    {
     "wc": 1,
@@ -1442,7 +1442,7 @@
    "order": "array(8)",
    "slides": "array(5)"
   },
-  "digest": "d72471d41730b2d4",
+  "digest": "a21b79cb322a1333",
   "sent": [
    {
     "wc": 1,
@@ -1468,7 +1468,7 @@
    "order": "array(9)",
    "slides": "array(5)"
   },
-  "digest": "571ff1aa48469c61",
+  "digest": "7c02715c106a21f0",
   "sent": [
    {
     "wc": 1,
@@ -1526,7 +1526,7 @@
    "order": "array(8)",
    "slides": "array(3)"
   },
-  "digest": "b79473acdd498699",
+  "digest": "f2e61b4d9aa402bc",
   "sent": [
    {
     "wc": 1,
@@ -1611,7 +1611,7 @@
   "wc": 1,
   "channel": "slides:get-render-slides",
   "result": "array(8)",
-  "digest": "61883ffd7aeecac4"
+  "digest": "664710dcbc9d1270"
  },
  {
   "wc": 1,
@@ -1673,7 +1673,7 @@
    "order": "array(9)",
    "slides": "array(4)"
   },
-  "digest": "01da8d03f863e4e2",
+  "digest": "2c2263525c439dd1",
   "sent": [
    {
     "wc": 1,
@@ -1710,7 +1710,7 @@
    "slides": "array(4)",
    "sourceIds": "array(1)"
   },
-  "digest": "8c85eee7ec4faa4d",
+  "digest": "915276d174c270ef",
   "sent": [
    {
     "wc": 1,
@@ -1836,7 +1836,7 @@
    "sections": "array(2)",
    "slides": "array(5)"
   },
-  "digest": "0681f97c8bf2b57b",
+  "digest": "966b028e0614b9ca",
   "sent": [
    {
     "wc": 1,
@@ -1995,7 +1995,7 @@
   "wc": 1,
   "channel": "slides:master-close",
   "result": "array(8)",
-  "digest": "4b972ee382191144"
+  "digest": "4e02f515257b3f9d"
  },
  {
   "wc": 1,
@@ -2016,7 +2016,7 @@
    "records": "array(1)",
    "slides": "array(8)"
   },
-  "digest": "59a1612984bfbe02",
+  "digest": "74fbe1d2b05bcb18",
   "sent": [
    {
     "wc": 1,
@@ -2054,7 +2054,7 @@
    "sldId": "258",
    "widthPx": 1280
   },
-  "digest": "49164722d4c099bf",
+  "digest": "ff56892bbf680a73",
   "sent": [
    {
     "wc": 1,
@@ -2086,7 +2086,7 @@
   "wc": 1,
   "channel": "slides:set-slide-size",
   "result": "array(8)",
-  "digest": "133a42c0cc850ce2",
+  "digest": "02d6fab88eba68c5",
   "sent": [
    {
     "wc": 1,
@@ -2114,7 +2114,7 @@
   "wc": 1,
   "channel": "slides:undo",
   "result": "array(8)",
-  "digest": "442f693bdd6e5226",
+  "digest": "bb49adaab826b054",
   "sent": [
    {
     "wc": 1,
@@ -2127,7 +2127,7 @@
   "wc": 1,
   "channel": "slides:undo",
   "result": "array(8)",
-  "digest": "442f693bdd6e5226",
+  "digest": "bb49adaab826b054",
   "sent": [
    {
     "wc": 1,
@@ -2140,7 +2140,7 @@
   "wc": 1,
   "channel": "slides:undo",
   "result": "array(8)",
-  "digest": "4b972ee382191144",
+  "digest": "4e02f515257b3f9d",
   "sent": [
    {
     "wc": 1,
@@ -2153,7 +2153,7 @@
   "wc": 1,
   "channel": "slides:redo",
   "result": "array(8)",
-  "digest": "442f693bdd6e5226",
+  "digest": "bb49adaab826b054",
   "sent": [
    {
     "wc": 1,
@@ -2166,7 +2166,7 @@
   "wc": 1,
   "channel": "slides:redo",
   "result": "array(8)",
-  "digest": "442f693bdd6e5226",
+  "digest": "bb49adaab826b054",
   "sent": [
    {
     "wc": 1,
@@ -2190,7 +2190,7 @@
    "size": "object",
    "slides": "array(8)"
   },
-  "digest": "4fdeff7a4a5ab036",
+  "digest": "133fb5408057bf22",
   "sent": [
    {
     "wc": 1,
@@ -2231,12 +2231,12 @@
    {
     "wc": 1,
     "channel": "slides:deck-changed",
-    "digest": "9bb9335fc187600e"
+    "digest": "32d5521eb519858d"
    },
    {
     "wc": 2,
     "channel": "slides:deck-changed",
-    "digest": "9bb9335fc187600e"
+    "digest": "32d5521eb519858d"
    }
   ]
  },
@@ -2249,7 +2249,7 @@
    "size": "object",
    "slides": "array(8)"
   },
-  "digest": "f3ff1d76ff9d2486"
+  "digest": "9e3c982c362398e1"
  },
  {
   "wc": 1,
@@ -2259,11 +2259,11 @@
    "path": "<tmp>/in/business.pptx",
    "slides": "array(8)"
   },
-  "digest": "c2d98cd32f02fe5f"
+  "digest": "021234ca3ed436e4"
  },
  {
   "saved": "business after save",
-  "bytes": "#bytes:65577:18f44c7fec819d83f63e63093c2decc7acf12e36932707e96d273a98c527c793"
+  "bytes": "#bytes:65579:9bcdf6bb1274c8aa64ccace903555919be9e8abde8b0ac4924b3f0db12ee8f63"
  },
  {
   "wc": 1,
@@ -2290,12 +2290,12 @@
    {
     "wc": 1,
     "channel": "slides:deck-changed",
-    "digest": "9617635c479c68d5"
+    "digest": "26d8bd54fc2309a0"
    },
    {
     "wc": 2,
     "channel": "slides:deck-changed",
-    "digest": "9617635c479c68d5"
+    "digest": "26d8bd54fc2309a0"
    }
   ]
  },
@@ -2307,7 +2307,7 @@
    "path": "<tmp>/in/business-copy.pptx",
    "slides": "array(8)"
   },
-  "digest": "c58419c9ad3ad543",
+  "digest": "0548b69882233fdc",
   "sent": [
    {
     "wc": 1,
@@ -2341,6 +2341,9 @@
         ],
         "name": "PowerPoint"
        }
+      ],
+      "properties": [
+       "showOverwriteConfirmation"
       ]
      }
     }
@@ -2349,7 +2352,7 @@
  },
  {
   "saved": "business save-as",
-  "bytes": "#bytes:66600:e63ef6af98680db85be9c00fad4b8f4401bcc2900dbe53c67947377647548711"
+  "bytes": "#bytes:66602:a48e5dd44abf303f73424b5ebac82d901cfa5bc4718bbef124c136ea90cfc28e"
  },
  {
   "wc": 1,
@@ -2379,6 +2382,9 @@
         ],
         "name": "PowerPoint"
        }
+      ],
+      "properties": [
+       "showOverwriteConfirmation"
       ]
      }
     }
