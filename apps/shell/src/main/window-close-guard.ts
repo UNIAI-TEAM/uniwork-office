@@ -79,7 +79,7 @@ export function installShellCloseGuard(
     ...manager.uniworkGuardedTabs().map(({ id, path }) => ({
       key: 'bound:' + id + ':' + path,
       dirty: async () => true,
-      async confirm(onDiscard) {
+      async confirm(onDiscard: () => void) {
         if (!(await confirmUniworkClose(path, true))) {
           manager.activateTab(id)
           return false
