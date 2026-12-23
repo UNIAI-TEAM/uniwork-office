@@ -10,7 +10,7 @@ import {
 import { buildEditFixture } from './fixture-builder'
 
 describe('OOXML boolean values', () => {
-  it('keeps boolean values numeric when creating pivot cache records', async () => {
+  it('keeps boolean cells boolean when creating pivot cache records', async () => {
     const zip = await JSZip.loadAsync(await buildEditFixture())
     zip.file(
       'xl/worksheets/sheet1.xml',
@@ -52,7 +52,7 @@ describe('OOXML boolean values', () => {
       ],
     )
     expect(plan.added.get('xl/pivotCache/pivotCacheRecords1.xml')).toContain(
-      '<r><x v="0"/><n v="1"/></r><r><x v="1"/><n v="0"/></r>',
+      '<r><x v="0"/><b v="1"/></r><r><x v="1"/><b v="0"/></r>',
     )
   })
   it('reads true/false words and numeric forms and preserves them through an ordinary edit', async () => {
