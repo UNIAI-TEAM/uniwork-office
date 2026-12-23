@@ -485,7 +485,8 @@ describe('withExclusiveFileWriter', () => {
     const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
     try {
       Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-      vi.mocked(copyFile).mockReset()
+      // an earlier test leaves its failing writeFile in place
+      vi.mocked(writeFile).mockReset()
       vi.mocked(link).mockRejectedValue(errnoError('EISDIR'))
       expect(await save('first')).toBe(target)
       await expect(save('second')).rejects.toMatchObject({ code: 'EEXIST' })
