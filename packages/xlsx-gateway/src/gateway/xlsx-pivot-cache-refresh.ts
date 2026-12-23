@@ -13,6 +13,7 @@ import {
 } from './xlsx-pivot-add'
 import { decodeCellText } from './xlsx-cell-text'
 import { PivotParseError, parsePivotDefinition, type PivotLayoutLine } from './xlsx-pivot'
+import { appendSlicerCacheMembers } from './xlsx-slicer'
 
 const relNamespace = 'http://schemas.openxmlformats.org/package/2006/relationships'
 
@@ -302,6 +303,14 @@ export async function syncSimplePivotCache(
       .replace(pf, () => pf.replace(oldItems, () => newItems))
       .replace(oldLines, () => buildAxisItemsXml(lines, 1, 'rowItems'))
     nextCache = cache.replace(cf, () => cf.replace(oldShared, () => sharedMemberXml(values)))
+    await appendSlicerCacheMembers(
+      pkg,
+      cache,
+      definition.fields[field]!.name,
+      definition.fields[field]!.sharedItems.length,
+      values.length,
+      touched,
+    )
   }
   // Append-only member indices keep existing references meaningful.
   nextCache = nextCache.replace(

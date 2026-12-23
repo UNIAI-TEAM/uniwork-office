@@ -179,6 +179,43 @@ describe('refreshing a pivot whose value column declares its types', () => {
     )
   })
 
+  /// A slicer on Region, connected to the pivot through the cache's x14 id.
+  async function withSlicer(items: string): Promise<Buffer> {
+    const zip = await JSZip.loadAsync(await workbook(declared))
+    const cache = await zip.file(CACHE)!.async('string')
+    zip.file(
+      CACHE,
+      cache.replace(
+        '</pivotCacheDefinition>',
+        '<extLst><ext uri="{725AE2AE-9491-48be-B2B4-4EB974FC3084}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">' +
+          '<x14:pivotCacheDefinition pivotCacheId="77"/></ext></extLst></pivotCacheDefinition>',
+      ),
+    )
+    const slicer = (source: string, id: number, list: string) =>
+      `${HEAD}<slicerCacheDefinition xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" name="Slicer_${source}" sourceName="${source}">` +
+      '<pivotTables><pivotTable tabId="1" name="PivotTable1"/></pivotTables>' +
+      `<data><tabular pivotCacheId="${id}">${list}</tabular></data></slicerCacheDefinition>`
+    zip.file('xl/slicerCaches/slicerCache1.xml', slicer('Region', 77, items))
+    zip.file('xl/slicerCaches/slicerCache2.xml', slicer('Region', 78, items))
+    return zip.generateAsync({ type: 'nodebuffer' })
+  }
+
+  it('adds the new region to a slicer that filters nothing', async () => {
+    const items = '<items count="2"><i x="1" s="1"/><i x="0" s="1"/></items>'
+    const saved = await saveRefreshed(await withSlicer(items), newRegion(20), 'F1:G5')
+    expect(await saved.readText('xl/slicerCaches/slicerCache1.xml')).toContain(
+      '<items count="3"><i x="1" s="1"/><i x="0" s="1"/><i x="2" s="1"/></items>',
+    )
+    // another pivot cache's slicer has nothing to do with this refresh
+    expect(await saved.readText('xl/slicerCaches/slicerCache2.xml')).toContain(items)
+  })
+
+  it('leaves the slicer alone when the members stay as they were', async () => {
+    const items = '<items count="2"><i x="0" s="1"/><i x="1" s="1"/></items>'
+    const saved = await saveRefreshed(await withSlicer(items), newRegion(12.5), 'F1:G5')
+    expect(await saved.readText('xl/slicerCaches/slicerCache1.xml')).toContain(items)
+  })
+
   it('keeps members and records together when an amount changed as well', async () => {
     const saved = await saveRefreshed(await workbook(declared), newRegion(12.5), 'F1:G5')
     expect((await readPivot(saved)).fields[0]?.sharedItems).toEqual(['East', 'West'])
