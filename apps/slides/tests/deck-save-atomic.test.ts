@@ -1,10 +1,12 @@
 import * as nodeFs from 'node:fs'
+import type * as nodeFsPromises from 'node:fs/promises'
 import {
   copyFileSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -13,16 +15,22 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type FsMod = typeof nodeFs
+type FsPromisesMod = typeof nodeFsPromises
 type IpcHandler = (event: { sender: { id: number } }, ...args: unknown[]) => unknown
 
 const handlers = new Map<string, IpcHandler>()
 let failNextWriteStream = false
 let chosenSavePath = ''
+/** another program acting right after the app read a file to its end / renamed a file into place */
+let afterRead: ((path: string) => void) | null = null
+let afterRename: ((path: string) => void) | null = null
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<FsMod>()
-  return {
+  const mocked = {
     ...actual,
+    createReadStream: (path: string) =>
+      actual.createReadStream(path).on('end', () => afterRead?.(path)),
     createWriteStream: vi.fn((path: string, options?: unknown) => {
       const stream = actual.createWriteStream(
         path,
@@ -45,6 +53,20 @@ vi.mock('node:fs', async (importOriginal) => {
       return stream
     }),
   }
+  // named imports of a builtin are read from its default export here
+  return { ...mocked, default: mocked }
+})
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<FsPromisesMod>()
+  const mocked = {
+    ...actual,
+    rename: async (from: string, to: string) => {
+      await actual.rename(from, to)
+      afterRename?.(to)
+    },
+  }
+  return { ...mocked, default: mocked }
 })
 
 vi.mock('electron', () => ({
@@ -129,6 +151,8 @@ beforeAll(() => registerSlidesIpc())
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'slides-save-atomic-'))
   failNextWriteStream = false
+  afterRead = null
+  afterRename = null
   sessions.clear()
   session = {
     path: '',
@@ -242,6 +266,46 @@ describe('deck saves through Session / HostIO writeDeck and saveSessionDeckTo (R
     await expect(failing).rejects.toThrow('disk full')
     await next
     expect(readFileSync(target, 'utf8')).toBe('the next save')
+  })
+
+  it('refuses a file another program rewrote with the same size and modification time', async () => {
+    const target = join(dir, 'same-stat.pptx')
+    const time = new Date(2020, 0, 1)
+    writeFileSync(target, await createBlankPptx())
+    utimesSync(target, time, time)
+    session.path = target
+    await call('slides:open-path', target, 1280)
+    const before = statSync(target)
+    const outside = Buffer.alloc(before.size, 'x')
+    writeFileSync(target, outside)
+    utimesSync(target, time, time)
+    expect(statSync(target)).toMatchObject({ size: before.size, mtimeMs: before.mtimeMs })
+
+    expect(await call<Promise<{ ok: boolean }>>('slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(target)).toEqual(outside)
+  })
+
+  it('refuses a file another program replaced while the save was comparing it', async () => {
+    const target = join(dir, 'compared.pptx')
+    await saveSessionDeckTo(session, target)
+    // same bytes under a new time: only the content comparison can tell
+    utimesSync(target, new Date(2020, 0, 1), new Date(2020, 0, 1))
+    afterRead = (path) => {
+      if (path === target) writeFileSync(target, 'another program')
+    }
+    expect(await call<Promise<{ ok: boolean }>>('slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(target, 'utf8')).toBe('another program')
+  })
+
+  it('refuses the next save when another program replaced the file right after the last one', async () => {
+    const target = join(dir, 'just-saved.pptx')
+    afterRename = (path) => {
+      if (path === target) writeFileSync(target, 'another program')
+    }
+    await saveSessionDeckTo(session, target)
+    afterRename = null
+    expect(await call<Promise<{ ok: boolean }>>('slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(target, 'utf8')).toBe('another program')
   })
 
   it('writes the deck again when its file was renamed or deleted outside the app', async () => {

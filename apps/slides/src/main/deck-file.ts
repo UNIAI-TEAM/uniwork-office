@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, type BigIntStats } from 'node:fs'
 import { mkdtemp, open, rm, stat } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -8,7 +8,7 @@ import { atomicCopyFileExclusive, atomicWriteVia } from '@genoffice/electron-uti
 import type { Session } from '../session/state'
 import { tm } from './i18n-main'
 
-type Stamp = { size: number; mtimeMs: number; hash: string }
+type Stamp = { file: BigIntStats; hash: string }
 const versions = new WeakMap<Session, Stamp>()
 const publishing = new WeakMap<Session, Promise<void>>()
 
@@ -19,13 +19,25 @@ async function hashFile(path: string): Promise<string> {
   return hash.digest('hex')
 }
 
+const fileState = (path: string) => stat(path, { bigint: true })
+
+/**
+ * The change time counts because a program can put the size and modification time back. Where a
+ * volume keeps no stable file id, the states never match and the content decides.
+ */
+const sameFile = (a: BigIntStats, b: BigIntStats) => sameWrite(a, b) && a.ctimeNs === b.ctimeNs
+const sameWrite = (a: BigIntStats, b: BigIntStats) =>
+  a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs
+
 /** Another program wrote the file since `baseline`. A missing file is no conflict: Save recreates it. */
 async function changedOutside(path: string, baseline: Stamp): Promise<boolean> {
   try {
-    const { size, mtimeMs } = await stat(path)
-    if (size === baseline.size && mtimeMs === baseline.mtimeMs) return false
+    const before = await fileState(path)
+    if (sameFile(before, baseline.file)) return false
     // A first save to UniWork or a move to another volume leaves the same bytes in a new file.
-    return (await hashFile(path)) !== baseline.hash
+    if ((await hashFile(path)) !== baseline.hash) return true
+    // it can be replaced while it is read
+    return !sameFile(before, await fileState(path))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
     throw error
@@ -36,9 +48,9 @@ async function changedOutside(path: string, baseline: Stamp): Promise<boolean> {
 export async function readDeckFile(path: string) {
   const file = await open(path, 'r')
   try {
-    const { size, mtimeMs } = await file.stat()
+    const state = await file.stat({ bigint: true })
     const raw = await file.readFile()
-    const stamp: Stamp = { size, mtimeMs, hash: createHash('sha256').update(raw).digest('hex') }
+    const stamp: Stamp = { file: state, hash: createHash('sha256').update(raw).digest('hex') }
     return { bytes: new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength), stamp }
   } finally {
     await file.close()
@@ -100,24 +112,29 @@ async function publish(
     session.path &&
     relative(session.path, path) === '' &&
     versions.get(session)
-  let hash = ''
+  let written: Stamp | undefined
+  const stage = async (tmp: string) => {
+    await write(tmp)
+    written = { file: await fileState(tmp), hash: await hashFile(tmp) }
+  }
   if (!overwrite) {
     const dir = await mkdtemp(join(dirname(path), '.slides-save-'))
     const tmp = join(dir, 'deck.pptx')
     try {
-      await write(tmp)
-      hash = await hashFile(tmp)
+      await stage(tmp)
       await atomicCopyFileExclusive(tmp, path)
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
   } else {
     await atomicWriteVia(path, async (tmp) => {
-      await write(tmp)
-      hash = await hashFile(tmp)
+      await stage(tmp)
       if (baseline && (await changedOutside(path, baseline))) throw new Error(tm('errDeckChanged'))
     })
   }
-  const { size, mtimeMs } = await stat(path)
-  noteDeckVersion(session, { size, mtimeMs, hash })
+  const landed = await fileState(path)
+  // Only the change time moves with the rename. Anything else is already another program's file (or
+  // a copied one): keep the staged state, so the next save compares the content.
+  if (sameWrite(landed, written!.file)) written!.file = landed
+  noteDeckVersion(session, written!)
 }
