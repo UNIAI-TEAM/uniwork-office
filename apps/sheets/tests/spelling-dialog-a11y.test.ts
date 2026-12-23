@@ -95,6 +95,56 @@ describe('SpellingDialog keyboard contract', () => {
     opener.remove()
   })
 
+  it('leaves a cell alone when it can no longer be corrected at the moment of the change', async () => {
+    vi.stubGlobal('desktopApi', { onLanguageChanged: () => () => {} })
+    vi.stubGlobal('nativeSpell', {
+      isWordMisspelled: (word: string) => word === 'teh' || word === SPELL_PROBE_WORD,
+      getWordSuggestions: () => ['the'],
+    })
+    const setValues = vi.fn()
+    const live: SpellWorkbookLike = {
+      ...workbook,
+      getSheetBySheetId: () => ({
+        getSheet: () => ({ getCellRaw: () => ({ v: 'teh one' }) }),
+        getRange: () => ({ setValues }),
+      }),
+    }
+    let blocked = false
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root!.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'en', children: null },
+          createElement(SpellingDialog, {
+            onClose: () => {},
+            getWorkbook: () => live,
+            isWithheld: () => blocked,
+            onJumpTo: () => {},
+            lazyNote: '',
+            sessionIgnoredRef: { current: new Set<string>() },
+            setMessage: () => {},
+          }),
+        ),
+      )
+    })
+    // a formula index that finished loading after the scan, for example
+    blocked = true
+    const [replaceAll] = [
+      ...container.querySelectorAll<HTMLButtonElement>('.spell-actions button'),
+    ].slice(-1)
+    for (const button of [
+      container.querySelector<HTMLButtonElement>('.spell-suggestion')!,
+      replaceAll!,
+    ]) {
+      await act(async () => button.click())
+    }
+    expect(setValues).not.toHaveBeenCalled()
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1)
+  })
+
   it('keeps focus in the dialog when Ignore removes the focused button, so Escape still closes', async () => {
     vi.stubGlobal('desktopApi', { onLanguageChanged: () => () => {} })
     vi.stubGlobal('nativeSpell', {

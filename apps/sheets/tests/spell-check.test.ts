@@ -22,6 +22,14 @@ import {
   type SpellSnapshot,
 } from '../src/renderer/spell-check'
 import {
+  createEditJournal,
+  recordSetRangeValues,
+  recordStructuralOp,
+} from '../src/renderer/edit-journal'
+import { cellHoldsFileFormula } from '../src/renderer/formula-view'
+import { SharedFormulaLookup } from '../src/renderer/shared-formula-index'
+import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import {
   loadLearnedWords,
   saveLearnedWords,
   spellcheckEnabled,
@@ -40,6 +48,54 @@ describe('collectWorkbookTextCells', () => {
       [{ sheetId: 's', sheetName: 'Invoices' }],
     )
     expect(cells.map((cell) => cell.address)).toEqual(['B1'])
+  })
+
+  it('skips formulas a large workbook keeps out of the grid', () => {
+    const editJournal = createEditJournal()
+    // file: formula in A1, shared formula in A2:A3; A4 is plain text
+    const state = {
+      editJournal,
+      formulaText: new Map([['s', new Map([['0:0', '=IF(TRUE,"teh")']])]]),
+      formulaTextTruncated: new Set<string>(),
+      sharedFormulaGroups: new Map([
+        [
+          's',
+          new SharedFormulaLookup([
+            {
+              masterRow: 1,
+              masterColumn: 0,
+              formula: '=IF(TRUE,"teh")',
+              range: { startRow: 1, startColumn: 0, endRow: 2, endColumn: 0 },
+            },
+          ]),
+        ],
+      ]),
+    } as unknown as LazyWorkbookState
+    const checked = (rows: readonly number[]) =>
+      collectWorkbookTextCells(
+        {
+          sheets: {
+            s: { cellData: Object.fromEntries(rows.map((r) => [r, { 0: { v: 'teh' } }])) },
+          },
+        },
+        [{ sheetId: 's', sheetName: 'Data' }],
+        (sheetId, row, column) => cellHoldsFileFormula(state, sheetId, row, column),
+      ).cells.map((cell) => cell.address)
+
+    expect(checked([0, 1, 2, 3])).toEqual(['A4'])
+
+    // bold keeps the formula, typing over it does not
+    recordSetRangeValues(editJournal, 's', { 0: { 0: { s: { bl: 1 } } } })
+    recordSetRangeValues(editJournal, 's', { 1: { 0: { v: 'teh', f: null } } })
+    expect(checked([0, 1, 2, 3])).toEqual(['A2', 'A4'])
+
+    // two rows inserted on top move every formula down
+    recordStructuralOp(editJournal, 's', { kind: 'insert-rows', index: 0, count: 2 })
+    expect(checked([0, 1, 2, 4, 5])).toEqual(['A1', 'A2', 'A6'])
+
+    // an index that overflowed cannot prove a cell clean
+    state.formulaTextTruncated.add('s')
+    expect(checked([2, 4, 5])).toEqual([])
   })
 
   it('keeps plain string cells only: no formulas, numbers, empties or letterless text', () => {

@@ -44,7 +44,7 @@ export function SpellingDialog({
   readonly onClose: () => void
   /** active workbook getter, refreshed per run so a reopened file is picked up */
   readonly getWorkbook: () => SpellWorkbookLike | null
-  /** withheld-cell gate: a redacted cell is never checked */
+  /** a redacted cell, or one whose formula is not in the grid: never checked, never changed */
   readonly isWithheld: (sheetId: string, row: number, column: number) => boolean
   readonly onJumpTo: (sheetId: string, row: number, column: number) => void
   /** '' or the loaded-region-only note for streamed (lazy) workbooks */
@@ -147,8 +147,13 @@ export function SpellingDialog({
     setMessage(t('appSpellLearned', { word }))
   }
 
+  const applyTo = (finding: SpellFinding, suggestion: string): boolean =>
+    // the workbook may have changed or finished loading since the scan
+    !isWithheld(finding.cell.sheetId, finding.cell.row, finding.cell.column) &&
+    applySpellReplacement(getWorkbook(), finding, suggestion)
+
   const applySuggestion = (finding: SpellFinding, suggestion: string): void => {
-    if (applySpellReplacement(getWorkbook(), finding, suggestion)) {
+    if (applyTo(finding, suggestion)) {
       dropFinding(findingKey(finding))
       setMessage(t('appSpellChanged', { address: finding.cell.address }))
     } else {
@@ -159,7 +164,7 @@ export function SpellingDialog({
   const replaceAll = (finding: SpellFinding, suggestion: string): void => {
     const changed = new Set<SpellFinding>()
     for (const entry of findings) {
-      if (entry.word === finding.word && applySpellReplacement(getWorkbook(), entry, suggestion)) {
+      if (entry.word === finding.word && applyTo(entry, suggestion)) {
         changed.add(entry)
       }
     }

@@ -24,6 +24,7 @@ import { IEditorBridgeService } from '@univerjs/sheets-ui'
 
 import { formulaToLocal, getNumberSeparators } from './number-separators'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import { screenToFile } from './view-transform'
 
 /// Formula-view sheets for blank/demo workbooks (no LazyWorkbookState).
 const demoFormulaViewSheets = new Set<string>()
@@ -61,6 +62,29 @@ export function indexedFormulaText(
   return (
     state.formulaText.get(sheetId)?.get(`${row}:${column}`) ??
     state.sharedFormulaGroups.get(sheetId)?.textAt(row, column)
+  )
+}
+
+/// Whether the file has a formula in this cell that the grid does not carry:
+/// large workbooks stream cached results only. Unlike indexedFormulaText it
+/// follows row and column changes, and a style-only edit keeps the formula.
+export function cellHoldsFileFormula(
+  state: LazyWorkbookState | null,
+  sheetId: string,
+  row: number,
+  column: number,
+): boolean {
+  if (!state) return false
+  if (state.editJournal.cells.get(sheetId)?.get(`${row}:${column}`)?.hasValue) return false
+  const ops = state.editJournal.structuralOps.get(sheetId) ?? []
+  const fileRow = screenToFile(ops, 'row', row)
+  const fileColumn = screenToFile(ops, 'column', column)
+  if (fileRow === null || fileColumn === null) return false
+  return (
+    // an index that overflowed and was dropped cannot prove the cell clean
+    state.formulaTextTruncated.has(sheetId) ||
+    state.formulaText.get(sheetId)?.has(`${fileRow}:${fileColumn}`) === true ||
+    state.sharedFormulaGroups.get(sheetId)?.groupAt(fileRow, fileColumn) !== undefined
   )
 }
 

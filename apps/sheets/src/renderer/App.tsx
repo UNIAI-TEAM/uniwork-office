@@ -390,6 +390,7 @@ import {
 } from './function-arguments-runtime'
 import {
   applyShowFormulasView,
+  cellHoldsFileFormula,
   formulaViewSheets,
   installFormulaTextInterceptor,
   installFormulaViewInterceptor,
@@ -6729,7 +6730,8 @@ export function App({
           onClose={() => setSpellDialogOpen(false)}
           getWorkbook={() => univerRef.current?.univerAPI.getActiveWorkbook() ?? null}
           isWithheld={(sheetId, row, column) =>
-            (redactionIndexRef.current ?? NO_REDACTIONS).labelAt(sheetId, row, column) !== null
+            (redactionIndexRef.current ?? NO_REDACTIONS).labelAt(sheetId, row, column) !== null ||
+            cellHoldsFileFormula(lazyWorkbookRef.current, sheetId, row, column)
           }
           onJumpTo={(sheetId, row, column) => {
             void selectWorkbookRange(
