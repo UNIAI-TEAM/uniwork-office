@@ -98,7 +98,7 @@ export const tMain = createI18n({
   en: {
     ...nativeAttachmentLabels.en,
     ...nativeFileLabels.en,
-    errDeckChanged: 'The presentation changed on disk. Use Save As to keep your edits.',
+    errDeckChanged: 'The deck changed on disk. Use Save As to keep your edits.',
     dlgInsertImage: 'Insert Image',
     dlgReplacePicture: 'Replace Picture',
     freezeTitle: 'Page Unresponsive',
@@ -191,8 +191,7 @@ export const tMain = createI18n({
   hu: {
     ...nativeAttachmentLabels.hu,
     ...nativeFileLabels.hu,
-    errDeckChanged:
-      'A bemutató megváltozott a lemezen. A módosítások megőrzéséhez válassza a Mentés másként parancsot.',
+    errDeckChanged: 'A lemezen megváltozott. Válassza a Mentés másként parancsot.',
     dlgInsertImage: 'Kép beszúrása',
     dlgReplacePicture: 'Kép cseréje',
     freezeTitle: 'Az oldal nem válaszol',
@@ -293,8 +292,7 @@ export const tMain = createI18n({
   vi: {
     ...nativeAttachmentLabels.vi,
     ...nativeFileLabels.vi,
-    errDeckChanged:
-      'Bản trình bày trên đĩa đã thay đổi. Hãy dùng Lưu thành để giữ các chỉnh sửa của bạn.',
+    errDeckChanged: 'Tệp trên đĩa đã thay đổi. Dùng Lưu thành để giữ chỉnh sửa.',
     dlgInsertImage: 'Chèn hình ảnh',
     dlgReplacePicture: 'Thay thế hình ảnh',
     freezeTitle: 'Trang không phản hồi',
@@ -590,8 +588,7 @@ export const tMain = createI18n({
   fr: {
     ...nativeAttachmentLabels.fr,
     ...nativeFileLabels.fr,
-    errDeckChanged:
-      'La présentation a été modifiée sur le disque. Utilisez « Enregistrer sous » pour conserver vos modifications.',
+    errDeckChanged: 'Fichier modifié sur disque. Utilisez « Enregistrer sous ».',
     dlgInsertImage: 'Insérer une image',
     dlgReplacePicture: "Remplacer l'image",
     freezeTitle: 'Page bloquée',
@@ -693,8 +690,7 @@ export const tMain = createI18n({
   de: {
     ...nativeAttachmentLabels.de,
     ...nativeFileLabels.de,
-    errDeckChanged:
-      'Die Präsentation wurde auf dem Datenträger geändert. Sichern Sie Ihre Änderungen mit „Speichern unter“.',
+    errDeckChanged: 'Datei geändert. Änderungen mit „Speichern unter“ sichern.',
     dlgInsertImage: 'Bild einfügen',
     dlgReplacePicture: 'Bild ersetzen',
     freezeTitle: 'Seite reagiert nicht',
@@ -794,8 +790,7 @@ export const tMain = createI18n({
   es: {
     ...nativeAttachmentLabels.es,
     ...nativeFileLabels.es,
-    errDeckChanged:
-      'La presentación ha cambiado en el disco. Usa Guardar como para conservar tus cambios.',
+    errDeckChanged: 'El archivo cambió en el disco. Usa Guardar como.',
     dlgInsertImage: 'Insertar imagen',
     dlgReplacePicture: 'Reemplazar imagen',
     freezeTitle: 'La página no responde',
@@ -896,7 +891,7 @@ export const tMain = createI18n({
   th: {
     ...nativeAttachmentLabels.th,
     ...nativeFileLabels.th,
-    errDeckChanged: 'งานนำเสนอบนดิสก์มีการเปลี่ยนแปลง โปรดใช้ บันทึกเป็น เพื่อเก็บสิ่งที่คุณแก้ไข',
+    errDeckChanged: 'ไฟล์บนดิสก์เปลี่ยนไป ใช้ บันทึกเป็น เพื่อเก็บสิ่งที่แก้ไข',
     dlgInsertImage: 'แทรกรูปภาพ',
     dlgReplacePicture: 'แทนที่รูปภาพ',
     freezeTitle: 'หน้าไม่ตอบสนอง',
@@ -992,8 +987,7 @@ export const tMain = createI18n({
   id: {
     ...nativeAttachmentLabels.id,
     ...nativeFileLabels.id,
-    errDeckChanged:
-      'Presentasi di disk telah berubah. Gunakan Simpan Sebagai untuk menyimpan hasil edit Anda.',
+    errDeckChanged: 'File di disk telah berubah. Gunakan Simpan Sebagai.',
     dlgInsertImage: 'Sisipkan Gambar',
     dlgReplacePicture: 'Ganti Gambar',
     freezeTitle: 'Halaman Tidak Merespons',
@@ -1092,8 +1086,7 @@ export const tMain = createI18n({
   ru: {
     ...nativeAttachmentLabels.ru,
     ...nativeFileLabels.ru,
-    errDeckChanged:
-      'Файл презентации на диске изменён. Используйте «Сохранить как», чтобы сохранить свои изменения.',
+    errDeckChanged: 'Файл на диске изменён. Используйте «Сохранить как».',
     dlgInsertImage: 'Вставка рисунка',
     dlgReplacePicture: 'Заменить рисунок',
     freezeTitle: 'Страница не отвечает',
@@ -1194,7 +1187,7 @@ export const tMain = createI18n({
   ar: {
     ...nativeAttachmentLabels.ar,
     ...nativeFileLabels.ar,
-    errDeckChanged: 'تغيّر ملف العرض التقديمي على القرص. استخدم «حفظ باسم» للاحتفاظ بتعديلاتك.',
+    errDeckChanged: 'تغيّر الملف على القرص. استخدم «حفظ باسم» لحفظ تعديلاتك.',
     dlgInsertImage: 'إدراج صورة',
     dlgReplacePicture: 'استبدال الصورة',
     freezeTitle: 'الصفحة لا تستجيب',
@@ -1292,8 +1285,7 @@ export const tMain = createI18n({
   pt: {
     ...nativeAttachmentLabels.pt,
     ...nativeFileLabels.pt,
-    errDeckChanged:
-      'A apresentação foi alterada no disco. Use Salvar como para preservar suas alterações.',
+    errDeckChanged: 'O arquivo mudou no disco. Use Salvar como.',
     dlgInsertImage: 'Inserir Imagem',
     dlgReplacePicture: 'Substituir Imagem',
     freezeTitle: 'Página sem resposta',
@@ -1392,8 +1384,7 @@ export const tMain = createI18n({
   it: {
     ...nativeAttachmentLabels.it,
     ...nativeFileLabels.it,
-    errDeckChanged:
-      'La presentazione sul disco è stata modificata. Usa Salva con nome per conservare le tue modifiche.',
+    errDeckChanged: 'Il file sul disco è cambiato. Usa Salva con nome.',
     dlgInsertImage: 'Inserisci immagine',
     dlgReplacePicture: 'Sostituisci immagine',
     freezeTitle: 'Pagina non risponde',
@@ -1493,8 +1484,7 @@ export const tMain = createI18n({
   pl: {
     ...nativeAttachmentLabels.pl,
     ...nativeFileLabels.pl,
-    errDeckChanged:
-      'Prezentacja na dysku uległa zmianie. Użyj opcji Zapisz jako, aby zachować swoje zmiany.',
+    errDeckChanged: 'Plik na dysku uległ zmianie. Użyj opcji Zapisz jako.',
     dlgInsertImage: 'Wstaw obraz',
     dlgReplacePicture: 'Zamień obraz',
     freezeTitle: 'Strona nie odpowiada',
@@ -1591,8 +1581,7 @@ export const tMain = createI18n({
   cs: {
     ...nativeAttachmentLabels.cs,
     ...nativeFileLabels.cs,
-    errDeckChanged:
-      'Prezentace na disku byla změněna. Své úpravy uchováte pomocí příkazu Uložit jako.',
+    errDeckChanged: 'Soubor na disku byl změněn. Použijte Uložit jako.',
     dlgInsertImage: 'Vložit obrázek',
     dlgReplacePicture: 'Nahradit obrázek',
     freezeTitle: 'Stránka neodpovídá',
@@ -1688,8 +1677,7 @@ export const tMain = createI18n({
   nl: {
     ...nativeAttachmentLabels.nl,
     ...nativeFileLabels.nl,
-    errDeckChanged:
-      'De presentatie op de schijf is gewijzigd. Gebruik Opslaan als om uw wijzigingen te behouden.',
+    errDeckChanged: 'Bestand op schijf is gewijzigd. Gebruik Opslaan als.',
     dlgInsertImage: 'Afbeelding invoegen',
     dlgReplacePicture: 'Afbeelding vervangen',
     freezeTitle: 'Pagina reageert niet',
@@ -1786,8 +1774,7 @@ export const tMain = createI18n({
   ms: {
     ...nativeAttachmentLabels.ms,
     ...nativeFileLabels.ms,
-    errDeckChanged:
-      'Pembentangan pada cakera telah berubah. Gunakan Simpan Sebagai untuk mengekalkan suntingan anda.',
+    errDeckChanged: 'Fail pada cakera telah berubah. Gunakan Simpan Sebagai.',
     dlgInsertImage: 'Sisipkan Imej',
     dlgReplacePicture: 'Ganti Gambar',
     freezeTitle: 'Halaman Tidak Bertindak Balas',
@@ -1883,7 +1870,7 @@ export const tMain = createI18n({
   he: {
     ...nativeAttachmentLabels.he,
     ...nativeFileLabels.he,
-    errDeckChanged: 'קובץ המצגת בדיסק השתנה. יש להשתמש בשמירה בשם כדי לשמור את השינויים שלך.',
+    errDeckChanged: 'הקובץ בדיסק השתנה. יש להשתמש בשמירה בשם כדי לשמור שינויים.',
     dlgInsertImage: 'הוספת תמונה',
     dlgReplacePicture: 'החלפת תמונה',
     freezeTitle: 'הדף אינו מגיב',
@@ -1975,8 +1962,7 @@ export const tMain = createI18n({
   hi: {
     ...nativeAttachmentLabels.hi,
     ...nativeFileLabels.hi,
-    errDeckChanged:
-      'डिस्क पर प्रस्तुति बदल गई है। अपने संपादन सुरक्षित रखने के लिए इस रूप में सहेजें का उपयोग करें।',
+    errDeckChanged: 'डिस्क पर फ़ाइल बदल गई है। इस रूप में सहेजें का उपयोग करें।',
     dlgInsertImage: 'छवि सम्मिलित करें',
     dlgReplacePicture: 'चित्र बदलें',
     freezeTitle: 'पृष्ठ प्रतिक्रिया नहीं दे रहा',

@@ -57,8 +57,19 @@ export const writeDeckFile = (opened: OpenedPptx, path: string) =>
   atomicWriteVia(path, (tmp) => savePptxToFile(opened, tmp))
 
 /** Publish a complete package. Save As to another path does not inherit the source's stamp. */
-export async function writeSessionDeck(session: Session, path: string, overwrite = true) {
-  return publishSessionFile(session, path, overwrite, (tmp) => savePptxToFile(session.opened, tmp))
+export async function writeSessionDeck(
+  session: Session,
+  path: string,
+  overwrite = true,
+  replaceConfirmed = false,
+) {
+  return publishSessionFile(
+    session,
+    path,
+    overwrite,
+    (tmp) => savePptxToFile(session.opened, tmp),
+    replaceConfirmed,
+  )
 }
 
 /** Also used when the generated deck was already serialized to bytes. */
@@ -67,8 +78,14 @@ export async function publishSessionFile(
   path: string,
   overwrite: boolean,
   write: (tmp: string) => Promise<void>,
+  /** the user just agreed to replace whatever is at `path` */
+  replaceConfirmed = false,
 ) {
-  const baseline = session.path && relative(session.path, path) === '' && versions.get(session)
+  const baseline =
+    !replaceConfirmed &&
+    session.path &&
+    relative(session.path, path) === '' &&
+    versions.get(session)
   let hash = ''
   if (!overwrite) {
     const dir = await mkdtemp(join(dirname(path), '.slides-save-'))

@@ -721,6 +721,7 @@ export function discardSlidesRecovery(contents: WebContents): void {
 /** Electron HostIO for one calling webContents (save bookkeeping is per window). */
 function hostFor(wc: WebContents): HostIO {
   const owner = sessions.get(wc.id)
+  let saveAsPath: string | null = null
   const untitledTarget = () => {
     const dir = getDraftsDir()
     mkdirSync(dir, { recursive: true })
@@ -733,7 +734,7 @@ function hostFor(wc: WebContents): HostIO {
       let path = target
       for (;;) {
         try {
-          await writeSessionDeck(owner, path, !exclusive)
+          await writeSessionDeck(owner, path, !exclusive, path === saveAsPath)
           if (exclusive) owner.path = path
           return
         } catch (err) {
@@ -764,7 +765,9 @@ function hostFor(wc: WebContents): HostIO {
       const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
       if (r.canceled || !r.filePath) return null
       try {
-        return assertModernSaveTarget(r.filePath, 'pptx')
+        // the system dialog asked before it returned an existing file
+        saveAsPath = assertModernSaveTarget(r.filePath, 'pptx')
+        return saveAsPath
       } catch {
         throw new Error(tm('errSaveOriginalFormat', { ext: 'pptx' }))
       }

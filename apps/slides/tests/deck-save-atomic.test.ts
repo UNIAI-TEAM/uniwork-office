@@ -17,6 +17,7 @@ type IpcHandler = (event: { sender: { id: number } }, ...args: unknown[]) => unk
 
 const handlers = new Map<string, IpcHandler>()
 let failNextWriteStream = false
+let chosenSavePath = ''
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<FsMod>()
@@ -53,7 +54,9 @@ vi.mock('electron', () => ({
     getVersion: () => '0',
     whenReady: () => Promise.resolve(),
   },
-  dialog: {},
+  dialog: {
+    showSaveDialog: () => Promise.resolve({ canceled: false, filePath: chosenSavePath }),
+  },
   clipboard: {
     writeBuffer: () => {},
     readBuffer: () => Buffer.alloc(0),
@@ -66,7 +69,11 @@ vi.mock('electron', () => ({
     on: () => {},
     removeHandler: () => {},
   },
-  BrowserWindow: class {},
+  BrowserWindow: class {
+    static getFocusedWindow() {
+      return null
+    }
+  },
   webContents: {
     getAllWebContents: () => [],
     fromId: () => ({ send: () => {}, isDestroyed: () => false }),
@@ -103,6 +110,8 @@ import {
 } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { sessionDirty } from '../src/session'
+import { LANGS, setUiLang } from '@genoffice/i18n'
+import { shortFileError } from '@genoffice/ui'
 
 const WC = 1
 let dir = ''
@@ -165,6 +174,43 @@ describe('deck saves through Session / HostIO writeDeck and saveSessionDeckTo (R
     expect(sessionDirty(session)).toBe(true)
     await saveSessionDeckTo(session, join(dir, 'local-copy.pptx'))
     expect(sessionDirty(session)).toBe(false)
+  })
+
+  it('replaces an outside change only after the user confirmed Save As onto that same file', async () => {
+    const target = join(dir, 'synced.pptx')
+    await saveSessionDeckTo(session, target)
+    const overwriteOutside = () =>
+      writeFileSync(target, Buffer.concat([readFileSync(target), Buffer.from('sync client')]))
+    overwriteOutside()
+    expect(await call<Promise<{ ok: boolean }>>('slides:save')).toMatchObject({ ok: false })
+
+    chosenSavePath = target
+    expect(await call<Promise<{ ok: boolean }>>('slides:save-as', 'synced.pptx')).toMatchObject({
+      ok: true,
+      path: target,
+    })
+    expect(readFileSync(target).includes('sync client')).toBe(false)
+
+    // the confirmation covered that one write
+    overwriteOutside()
+    expect(await call<Promise<{ ok: boolean }>>('slides:save')).toMatchObject({ ok: false })
+  })
+
+  it('shows the whole advice of a refused save in every language', async () => {
+    const target = join(dir, 'synced.pptx')
+    await saveSessionDeckTo(session, target)
+    writeFileSync(target, 'another program')
+    const cut: string[] = []
+    try {
+      for (const lang of LANGS) {
+        setUiLang(lang)
+        const { error } = await call<Promise<{ error: string }>>('slides:save')
+        if (shortFileError(error).endsWith('…')) cut.push(lang)
+      }
+    } finally {
+      setUiLang('en')
+    }
+    expect(cut).toEqual([])
   })
 
   it('writes the deck again when its file was renamed or deleted outside the app', async () => {
