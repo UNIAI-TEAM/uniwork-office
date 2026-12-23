@@ -1052,6 +1052,8 @@ async function saveDraftAfterGenerate(
       '[slides] Failed to persist AI-generated draft to disk; the in-memory session still works:',
       err,
     )
+    // the pages are in the editor only: flag the deck so Save and the close guard see them
+    markMetaDirty(session)
     return false
   }
   return true
