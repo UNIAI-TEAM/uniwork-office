@@ -7,6 +7,7 @@ import {
   planCellEditsToXlsx,
   type CellEdit,
 } from '../src/gateway/xlsx-gateway'
+import { parsePivotDefinition } from '../src/gateway/xlsx-pivot'
 
 /// Excel declares the types and the limits of a value column on its cache
 /// field. A Refresh and Save that rewrites the records under an old
@@ -112,7 +113,8 @@ async function workbook(amountItems: string): Promise<Buffer> {
 /// the recomputed output cells, and the cache to refresh.
 async function saveRefreshed(
   source: Buffer,
-  cells: readonly (readonly [number, number, number | null])[],
+  cells: readonly (readonly [number, number, number | string | null])[],
+  newOutputRef?: string,
 ) {
   const edits = cells.map(([row, column, value]): CellEdit => ({
     sheetName: 'Data',
@@ -125,6 +127,7 @@ async function saveRefreshed(
   while (args.length < 16) args.push(args.length === 10 ? null : [])
   args[4] = undefined
   args.push([CACHE])
+  if (newOutputRef) args.push([{ cachePath: CACHE, sheetName: 'Data', newOutputRef }])
   const plan = await planCellEditsToXlsx(...(args as Parameters<typeof planCellEditsToXlsx>))
   return createBufferEntrySource((await assembleWithJsZip(source, plan)).buffer)
 }
@@ -146,6 +149,40 @@ describe('refreshing a pivot whose value column declares its types', () => {
     expect(await saved.readText(CACHE)).toContain(declared)
     expect(await saved.readText(RECORDS)).toBe(RECORDS_XML)
     // Excel rebuilds both halves together from the saved cells on open.
+    expect(await saved.readText(CACHE)).toContain('refreshOnLoad="1"')
+  })
+
+  /// A4 moves from East to a new region, so the pivot grows by one row.
+  const newRegion = (amount: number): [number, number, number | string | null][] => [
+    [3, 0, 'North'],
+    [3, 1, amount],
+    [1, 6, 10],
+    [3, 5, 'North'],
+    [3, 6, amount],
+    [4, 5, 'Grand Total'],
+    [4, 6, 50 + amount],
+  ]
+  const readPivot = async (saved: Awaited<ReturnType<typeof saveRefreshed>>) =>
+    parsePivotDefinition(
+      await saved.readText('xl/pivotTables/pivotTable1.xml'),
+      await saved.readText(CACHE),
+    )
+
+  it('adds a new region to the members when the declared amounts did not change', async () => {
+    const saved = await saveRefreshed(await workbook(declared), newRegion(20), 'F1:G5')
+    const pivot = await readPivot(saved)
+    expect(pivot.fields[0]?.sharedItems).toEqual(['East', 'West', 'North'])
+    expect(pivot.fieldItems[0]?.map((item) => item.x)).toEqual([0, 1, 2])
+    expect(await saved.readText(CACHE)).toContain(declared)
+    expect(await saved.readText(RECORDS)).toContain(
+      '<r><x v="0"/><n v="10"/></r><r><x v="1"/><n v="40"/></r><r><x v="2"/><n v="20"/></r>',
+    )
+  })
+
+  it('keeps members and records together when an amount changed as well', async () => {
+    const saved = await saveRefreshed(await workbook(declared), newRegion(12.5), 'F1:G5')
+    expect((await readPivot(saved)).fields[0]?.sharedItems).toEqual(['East', 'West'])
+    expect(await saved.readText(RECORDS)).toBe(RECORDS_XML)
     expect(await saved.readText(CACHE)).toContain('refreshOnLoad="1"')
   })
 

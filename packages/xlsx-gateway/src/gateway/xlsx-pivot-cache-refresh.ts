@@ -11,6 +11,7 @@ import {
   resolveSourcePath,
   sharedMemberXml,
 } from './xlsx-pivot-add'
+import { decodeCellText } from './xlsx-cell-text'
 import { PivotParseError, parsePivotDefinition, type PivotLayoutLine } from './xlsx-pivot'
 
 const relNamespace = 'http://schemas.openxmlformats.org/package/2006/relationships'
@@ -98,6 +99,30 @@ function simpleRecordDocument(xml: string, width: number): boolean {
     }
   }
   return false
+}
+
+/** Whether the records already hold the grid's values in these columns, so the
+ * types and limits declared for them still fit. Takes a simple record document. */
+function columnsUnchanged(
+  records: string,
+  rows: Awaited<ReturnType<typeof readSourceRows>>,
+  columns: readonly number[],
+): boolean {
+  const stored = records.match(/<r>[\s\S]*?<\/r>/g) ?? []
+  return (
+    stored.length === rows.length &&
+    stored.every((record, i) => {
+      const cells = [...record.matchAll(/<([snbxm])(?:\s+v="([^"]*)")?\s*\/>/g)]
+      return columns.every((k) => {
+        const [, kind, v = ''] = cells[k]!
+        const value = rows[i]![k]
+        if (kind === 'm') return value === null
+        if (kind === 'n') return value === Number(v)
+        if (kind === 'b') return value === (v === '1' || v === 'true')
+        return kind === 's' && value === decodeCellText(v)
+      })
+    })
+  )
 }
 
 interface CacheParts {
@@ -198,10 +223,6 @@ export async function syncSimplePivotCache(
     !pivotLinks(await pkg.readText(sheetRels), sheetPath)?.pivotTable.includes(tablePath)
   )
     return cache
-  // A value column that declares its types or limits (Excel writes them for
-  // every numeric column) would contradict records rebuilt from new values.
-  const cacheFields = cache.match(/<cacheField\b[^>]*?(?:\/>|>[\s\S]*?<\/cacheField>)/g) ?? []
-  if (cacheFields.some((xml, i) => i !== field && /<sharedItems\s+[^\s/>]/.test(xml))) return cache
   const originalRecords = await pkg.readText(recordsPath)
   // Records with producer-specific attributes, error/date tokens, or children
   // are outside this writer's envelope. Leave the original package intact.
@@ -214,6 +235,13 @@ export async function syncSimplePivotCache(
     grid[0]!.some((v, i) => String(v ?? '').trim() !== definition.fields[i]?.name)
   )
     return cache
+  // A value column that declares its types or limits (Excel writes them for
+  // every numeric column) would contradict records rebuilt from new values.
+  const cacheFields = cache.match(/<cacheField\b[^>]*?(?:\/>|>[\s\S]*?<\/cacheField>)/g) ?? []
+  const declared = cacheFields.flatMap((xml, i) =>
+    i !== field && /<sharedItems\s+[^\s/>]/.test(xml) ? [i] : [],
+  )
+  if (declared.length && !columnsUnchanged(originalRecords, grid.slice(1), declared)) return cache
   const growth = growPivotDefinition(definition, grid)
   const next = growth.definition
   const lines = dataLines(next.rowLines)
