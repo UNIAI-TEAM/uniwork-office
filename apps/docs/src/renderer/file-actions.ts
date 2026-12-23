@@ -1312,18 +1312,27 @@ function discardStalePasswordIntents(): void {
 }
 
 /**
- * Path assigned by the first save of a still-pathless document (silent save-new
- * or Save As). A queued save whose ctx snapshot predates that first save still
- * sees `doc.filePath === null`; without this it would re-run the save-new path
- * and create a duplicate file. Reset whenever a different document is loaded.
+ * Where the last save put the document, and the paths a ctx snapshot older than that save
+ * still gives it (null: never saved). Without it a queued pass whose snapshot predates a
+ * first save creates a duplicate file, and one that predates a Save As writes over the
+ * original and asks for the original's password. Reset when another document is loaded.
  */
-let pathlessDocSavedPath: string | null = null
+let landed: { from: Array<string | null>; to: string } | null = null
+
+const currentPath = (filePath: string | null): string | null =>
+  landed?.from.includes(filePath) ? landed.to : filePath
+
+/** the open document's file was renamed on disk */
+export function noteDocumentRenamed(oldPath: string, newPath: string): void {
+  if (landed?.to !== oldPath) return
+  landed = { from: [...landed.from.filter((p) => p !== newPath), oldPath], to: newPath }
+}
 
 /** bumps on every document replacement: a save that awaited across it belongs to the old document */
 let docGeneration = 0
 
 export function noteDocumentSwapped(): void {
-  pathlessDocSavedPath = null
+  landed = null
   docGeneration++
 }
 
@@ -1430,7 +1439,7 @@ export function save(
   // Reuse the finished pass only when it left nothing behind — judged by the
   // composite dirty check (header/section/theme edits do not set dirtyRef), plus
   // in-flight edit/password races. A pass that left anything runs its own pass;
-  // saveOnce resolves a stale pathless snapshot via pathlessDocSavedPath, so
+  // saveOnce resolves a snapshot with a stale path via currentPath, so
   // the retry can no longer create a duplicate file.
   const generation = docGeneration
   const exportRequest: SaveAsExportRequest = {}
@@ -1625,7 +1634,8 @@ async function saveOnce(
     ) as ArrayBuffer
     // a pathless snapshot may belong to a document that an earlier queued pass
     // already landed on disk — overwrite that file instead of creating another
-    let savedPath = doc.filePath ?? pathlessDocSavedPath
+    const source = currentPath(doc.filePath)
+    let savedPath = source
     let passwordIntentPending = false
     let fullBytes: Uint8Array | undefined
     if (explicitTarget) {
@@ -1635,7 +1645,7 @@ async function saveOnce(
         explicitTarget.path,
         buffer,
         explicitTarget.overwrite,
-        savedPath,
+        source,
       )
       if (docGeneration !== generation) return false
       if (!result.ok) {
@@ -1669,7 +1679,7 @@ async function saveOnce(
         ? await window.desktop.saveDocxAs(
             dialogNameFor(newDocName, autoName, doc.fileName),
             buffer,
-            doc.filePath,
+            source,
           )
         : await window.desktop.saveDocxNew(
             dialogNameFor(newDocName, autoName, doc.fileName),
@@ -1706,7 +1716,8 @@ async function saveOnce(
     }
     // The write can succeed after a replacement. Its path and receipt belong only to the old draft.
     if (docGeneration !== generation) return false
-    if (!doc.filePath) pathlessDocSavedPath = savedPath
+    if (savedPath && savedPath !== source)
+      landed = { from: [doc.filePath, source].filter((p) => p !== savedPath), to: savedPath }
     const reparsed = await parseDocxOffThread(fullBytes ?? bytes)
     const live = ctx.settleFontSettings ? await ctx.settleFontSettings() : written
     if (docGeneration !== generation) return false
@@ -1731,7 +1742,7 @@ async function saveOnce(
               // the captured save path must not push it back. A Save As instead
               // adopts the new file's path (the rename then belongs to the copy's
               // source, not to this document).
-              ...(saveAs || prev.filePath === doc.filePath
+              ...(saveAs || prev.filePath === source
                 ? {
                     filePath: savedPath,
                     fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
@@ -1802,7 +1813,7 @@ async function saveOnce(
             parsed: reparsed,
             emptyOnDisk: false,
             // same mid-save rename guard as the dirty-exit write-back above
-            ...(saveAs || prev.filePath === doc.filePath
+            ...(saveAs || prev.filePath === source
               ? {
                   filePath: savedPath,
                   fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,

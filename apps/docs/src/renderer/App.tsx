@@ -647,6 +647,7 @@ import {
   autoSavesDocument,
   autoSaveNeedsFirstSave,
   currentDocGeneration,
+  noteDocumentRenamed,
   exportPdf as exportPdfImpl,
   exportHtml as exportHtmlImpl,
   exportMarkdown as exportMarkdownImpl,
@@ -2879,6 +2880,7 @@ export function App() {
   useEffect(
     () =>
       window.desktop.onRenamedDocx(({ oldPath, newPath }) => {
+        noteDocumentRenamed(oldPath, newPath)
         setDoc((prev) =>
           prev && prev.filePath === oldPath
             ? {

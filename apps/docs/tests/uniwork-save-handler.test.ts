@@ -99,6 +99,8 @@ import JSZip from 'jszip'
 import { takeHandoff } from '../src/main/byte-handoff'
 import { decryptDocx, isEncryptedDocx } from '../src/main/docx-encryption'
 import { setUiLang } from '@genoffice/i18n'
+import { noteDocumentRenamed, save } from '../src/renderer/file-actions'
+import { openInRenderer } from './helpers/save-context'
 import {
   authorizeMcpDocWrite,
   clearRecoveryCopy,
@@ -221,7 +223,7 @@ describe('docs real handlers on a UniWork copy', () => {
     expect(takeHandoff(opened.dataUrl)).toEqual(Buffer.from(body))
     const target = join(dir, 'Copy.docx')
     authorizeMcpDocWrite(wc.id, target)
-    expect((await call('docs:save-to', wc, target, body.slice().buffer, false)).ok).toBe(true)
+    expect((await call('docs:save-to', wc, target, body.slice().buffer, false, path)).ok).toBe(true)
     const copy = readFileSync(target)
     expect(isEncryptedDocx(copy)).toBe(true)
     expect(await decryptDocx(copy, 'example-passphrase')).toEqual(Buffer.from(body))
@@ -246,9 +248,60 @@ describe('docs real handlers on a UniWork copy', () => {
     const secret = join(dir, 'Secret.docx')
     authorizeMcpDocWrite(wc.id, secret)
     expect((await call('docs:save-to', wc, secret, body.slice().buffer, false, null)).ok).toBe(true)
+    expect(isEncryptedDocx(readFileSync(secret))).toBe(true)
     expect(await decryptDocx(readFileSync(secret), 'new-file-passphrase')).toEqual(
       Buffer.from(body),
     )
+  })
+  it('an agent save queued behind Save As gets the password that went to the new file', async () => {
+    const { path: a, wc } = openDoc('A.docx')
+    const b = join(dir, 'B.docx')
+    const c = join(dir, 'C.docx')
+    const { ctx } = await openInRenderer(a)
+    // both passes run before React has drawn the new path
+    ctx.settleFontSettings = async () => ctx
+    window.desktop = {
+      saveDocxAs: (...args: unknown[]) => call('docs:save-as', wc, ...args),
+      saveDocxTo: (...args: unknown[]) => call('docs:save-to', wc, ...args),
+    } as unknown as typeof window.desktop
+    await call('docs:set-password', wc, a, 'example-passphrase')
+    showSaveDialog.mockResolvedValue({ canceled: false, filePath: b })
+    authorizeMcpDocWrite(wc.id, c)
+    const results = await Promise.all([
+      save(ctx, true),
+      save(ctx, false, false, undefined, { path: c, overwrite: false }),
+    ])
+    expect(results).toEqual([true, true])
+    for (const file of [b, c]) {
+      expect(isEncryptedDocx(readFileSync(file)), file).toBe(true)
+      const zip = await JSZip.loadAsync(await decryptDocx(readFileSync(file), 'example-passphrase'))
+      expect(zip.file('word/document.xml')).not.toBeNull()
+    }
+  })
+  it('a Save queued behind Save As goes to the new file, also after that one is renamed', async () => {
+    const { path: a, wc } = openDoc('A.docx')
+    const b = join(dir, 'B.docx')
+    const renamed = join(dir, 'Renamed.docx')
+    const { ctx } = await openInRenderer(a)
+    ctx.settleFontSettings = async () => ctx
+    const saved: unknown[] = []
+    window.desktop = {
+      saveDocxAs: (...args: unknown[]) => call('docs:save-as', wc, ...args),
+      saveDocx: (...args: unknown[]) => {
+        saved.push(args[0])
+        return call('docs:save', wc, ...args)
+      },
+    } as unknown as typeof window.desktop
+    showSaveDialog.mockResolvedValue({ canceled: false, filePath: b })
+    expect(await save(ctx, true)).toBe(true)
+    ctx.dirtyRef.current = true
+    expect(await save(ctx, false)).toBe(true)
+    docsFileRenamed(wc as never, b, renamed)
+    noteDocumentRenamed(b, renamed)
+    ctx.dirtyRef.current = true
+    expect(await save(ctx, false)).toBe(true)
+    expect(saved).toEqual([b, renamed])
+    expect(readFileSync(a, 'utf8')).toBe('old')
   })
   it('an agent save during a rename keeps the password that moved to the new name', async () => {
     const { path, wc } = openDoc()
