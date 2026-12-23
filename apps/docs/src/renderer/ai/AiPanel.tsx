@@ -1454,6 +1454,10 @@ export function AiPanel({
   // the cleared marker is part of what it compares against the reloaded file (history survives)
   useEffect(() => {
     const onSave = (e: Event) => {
+      const auto = (e as CustomEvent<{ auto?: boolean } | null>).detail?.auto
+      // a mail merge or a template copy settles open cells too, but writes another file: only
+      // saveOnce says whether it is an autosave
+      if (auto === undefined) return
       // what the run changed beside the text is written now: Roll back cannot take it back
       const side = sideStateRef.current
       if (side?.changedParts) {
@@ -1468,8 +1472,7 @@ export function AiPanel({
       }
       // only the user's own Save accepts the marker; an autosave leaves it on screen (the saved
       // bytes never carry it, and the post-save reload ignores it)
-      if ((e as CustomEvent<{ auto?: boolean } | undefined>).detail?.auto !== true)
-        clearAiHighlights()
+      if (!auto) clearAiHighlights()
     }
     window.addEventListener('ai-docs-commit-tables', onSave)
     return () => window.removeEventListener('ai-docs-commit-tables', onSave)

@@ -58,7 +58,7 @@ describe('docs AI change marker (track changes off)', () => {
     const depth = undoDepth(editor.state)
     // saveOnce fires this right before it snapshots the document for writing
     await act(async () => {
-      window.dispatchEvent(new Event('ai-docs-commit-tables'))
+      window.dispatchEvent(new CustomEvent('ai-docs-commit-tables', { detail: { auto: false } }))
     })
     expect(markedBlocks(editor)).toEqual([])
     expect(undoDepth(editor.state)).toBe(depth)
