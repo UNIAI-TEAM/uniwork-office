@@ -3211,6 +3211,9 @@ async function loadFrozenStrip(
     if (loading) await loading
     if (lazyWorkbookRef.current !== state || keys.get(cacheKey) !== stripKey) return
     if (state.formulaMode) recordCachedFormulaValues(state, sheetId, mapped.screen.cells)
+    // As in loadRange: the store stays in file coordinates.
+    const moved = (state.editJournal.structuralOps.get(sheetId)?.length ?? 0) > 0
+    storeFormulaText(state, sheetId, moved ? mapped.raw.cells : mapped.screen.cells)
     const stripPatchRange = { ...stripRange, endRow: availableEndRow }
     recordRowStyleKeys(state, sheetId, mapped.screen.rows)
     recordHiddenFileRows(state, sheetId, mapped.screen.rows, stripPatchRange)
