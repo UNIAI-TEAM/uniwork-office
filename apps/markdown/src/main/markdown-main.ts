@@ -972,9 +972,12 @@ function registerMarkdownIpc(): void {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
           throw error
         } finally {
-          const watchedPath = uniworkIsBound(target) ? '' : target
-          if (!isNewPath) await watcher?.endOwnWrite(watchedPath)
-          else if (written) await watcher?.watch(watchedPath)
+          // A closed tab must not be watched again when its write finishes.
+          if (watcher && diskWatcherByWc.get(e.sender.id) === watcher) {
+            const watchedPath = uniworkIsBound(target) ? '' : target
+            if (!isNewPath) await watcher.endOwnWrite(watchedPath)
+            else if (written) await watcher.watch(watchedPath)
+          }
         }
         savePathByWc.set(e.sender.id, target)
         // keep the reload path in sync — a stale openPathByWc would make a

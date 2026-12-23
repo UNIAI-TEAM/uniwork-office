@@ -82,6 +82,18 @@ vi.mock('@genoffice/electron-utils', () => ({
   showSaveDialogWithMemory: (...args: unknown[]) => showSaveDialogWithMemory(...args),
 }))
 
+const duringWrite = vi.hoisted(() => ({ run: null as (() => void) | null }))
+vi.mock('../src/main/atomic-write', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/main/atomic-write')>()
+  return {
+    ...actual,
+    atomicWriteFile: async (...args: Parameters<typeof actual.atomicWriteFile>) => {
+      duringWrite.run?.()
+      return actual.atomicWriteFile(...args)
+    },
+  }
+})
+
 vi.mock('@genoffice/electron-utils/disk-watch', async () => {
   const actual = (await vi.importActual('@genoffice/electron-utils/disk-watch')) as {
     createDocumentDiskWatcher: (
@@ -266,6 +278,19 @@ describe('markdown disk watcher vs UniWork bound copies', () => {
     await settleWatch()
     expect(await save(contents, { text: 'user text' })).toMatchObject({ conflict: true })
     expect(await readFile(path, 'utf8')).toBe('outside edit')
+  })
+
+  it('does not watch the new file when the tab closed during the write', async () => {
+    const { dir, contents } = await openDocument()
+    const copy = join(dir, 'copy.md')
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    duringWrite.run = () => contents.listeners.get('destroyed')?.()
+    try {
+      expect(await save(contents, { mode: 'saveAs' })).toMatchObject({ ok: true })
+    } finally {
+      duringWrite.run = null
+    }
+    expect(watchListeners.get(copy)?.size ?? 0).toBe(0)
   })
 
   it('answers a first save with the path the shell filed the note under', async () => {
