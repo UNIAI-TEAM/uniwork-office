@@ -1839,8 +1839,20 @@ test.describe.serial('UniWork documents', () => {
     })
   }
 
-  // the chip's Retry runs each module's own Save, not only the docs one
-  for (const [index, driver] of drivers.entries()) {
+  const docsDriver: FormatDriver = {
+    key: 'docx',
+    filename: 'report.docx',
+    bytes: docxBytes,
+    async edit({ launched }) {
+      const editor = await docsEditor(launched.app)
+      await typeInDocs(editor, MARKER)
+      return { save: () => saveShortcut(editor) }
+    },
+    carriesEdit: async (bytes) => (await zipEntry(bytes, 'word/document.xml')).includes(MARKER),
+  }
+
+  // the chip's Retry runs each module's own Save
+  for (const [index, driver] of [...drivers, docsDriver].entries()) {
     test(`i${index + 1}. ${driver.key}: offline, then Retry from the chip saves with the same key`, async () => {
       test.setTimeout(150_000)
       const filename = `retry-${driver.filename}`
