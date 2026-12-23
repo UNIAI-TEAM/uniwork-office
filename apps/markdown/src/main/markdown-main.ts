@@ -958,13 +958,17 @@ function registerMarkdownIpc(): void {
           return { ok: false, error: 'markdown: file changed on disk', conflict: true }
         }
         watcher?.beginOwnWrite()
+        let written = false
         try {
           await writeTextAtomic(target, textToWrite)
+          written = true
         } catch (error) {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
           throw error
         } finally {
-          await watcher?.endOwnWrite(uniworkIsBound(target) ? '' : target)
+          // A failed Save As leaves the note, and so its watcher, at its own path.
+          const watchedPath = written ? target : currentPath
+          await watcher?.endOwnWrite(watchedPath && !uniworkIsBound(watchedPath) ? watchedPath : '')
         }
         savePathByWc.set(e.sender.id, target)
         // keep the reload path in sync — a stale openPathByWc would make a

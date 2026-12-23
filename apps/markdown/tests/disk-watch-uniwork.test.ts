@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs'
-import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
@@ -237,6 +237,20 @@ describe('markdown disk watcher vs UniWork bound copies', () => {
     const afterAck = await save(contents, { text: 'saved after ack' })
     expect(afterAck).toMatchObject({ ok: true, path })
     expect(await readFile(path, 'utf8')).toBe('saved after ack')
+  })
+
+  it('keeps watching the open note after a Save As that could not be written', async () => {
+    const { path, dir, contents } = await openDocument()
+    const taken = join(dir, 'folder.md')
+    await mkdir(taken)
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: taken })
+    expect(await save(contents, { mode: 'saveAs' })).toMatchObject({ ok: false })
+    await settleWatch()
+
+    await externalEdit(path, 'outside edit')
+    expect(contents.send).toHaveBeenCalledWith(MARKDOWN_CHANNELS.fileChangedOnDisk, path)
+    expect(await save(contents, { text: 'user text' })).toMatchObject({ conflict: true })
+    expect(await readFile(path, 'utf8')).toBe('outside edit')
   })
 
   it('UniWork bound copy: does not watch at open, emits no fileChangedOnDisk, and never refuses Save with conflict', async () => {
