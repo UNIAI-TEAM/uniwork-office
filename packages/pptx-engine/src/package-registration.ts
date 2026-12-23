@@ -187,9 +187,13 @@ export function unregisterSlideReference(
     )
   }
   // The next new slide can get this id again and would join the section still listing it.
+  // Some writers list the relationship id there instead (see getSections).
   let next = (pres.slice(0, source.start) + pres.slice(source.end)).replace(
     /<p14:sldId\b[^>]*?(?:\/>|>\s*<\/p14:sldId\s*>)/g,
-    (tag) => (idAttributes(tag, '<p14:sldId'.length).id === source.sldId ? '' : tag),
+    (tag) => {
+      const { id } = idAttributes(tag, '<p14:sldId'.length)
+      return id === source.sldId || (lastUse && id === source.rId) ? '' : tag
+    },
   )
   if (lastUse) next = dropSlideReferences(next, new Set([source.rId]))
   archive.entries.set(path, Buffer.from(next, 'utf8'))

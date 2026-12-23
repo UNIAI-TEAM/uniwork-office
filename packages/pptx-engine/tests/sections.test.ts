@@ -80,6 +80,24 @@ describe('sections (p14:sectionLst)', () => {
     expect(sections.map((s) => s.slideIndices)).toEqual([[0, 1, 2, 3], [4]])
   })
 
+  it('does the same when the section list names slides by relationship id', async () => {
+    const opened = await open()
+    addSection(opened, 3, 'Second')
+    const byRid = presXml(opened).replace(
+      /<p14:sldId id="(\d+)"/g,
+      (_, id: string) => `<p14:sldId id="rId${Number(id) - 256 + 7}"`,
+    )
+    opened.archive.entries.set('ppt/presentation.xml', Buffer.from(byRid, 'utf8'))
+    expect(getSections(opened).map((s) => s.slideIndices)).toEqual([
+      [0, 1, 2],
+      [3, 4],
+    ])
+    expect(deleteSlide(opened, 4)).toBe(true)
+    expect(duplicateSlide(opened, 0)).not.toBeNull()
+    const { sections } = normalizeSections(getSections(opened), 5)
+    expect(sections.map((s) => s.slideIndices)).toEqual([[0, 1, 2, 3], [4]])
+  })
+
   it('addSection: sectionless document auto-gains a default section; then split an existing section', async () => {
     const opened = await open()
     const r1 = addSection(opened, 2, 'New Section')!
