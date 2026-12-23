@@ -117,4 +117,27 @@ describe('UniNote window', () => {
     expect(chip()).toBeUndefined()
     expect(ui.doc.querySelector('[data-author]')?.textContent).toBe('Mai')
   })
+
+  it('shows visibility as a label and dates in the reader language', async () => {
+    const created = '2026-03-05T08:30:00.000Z'
+    const actions = {
+      details: async () => ({ ...note.actions, visibility: 'restricted', created }),
+      history: async () => ({ items: [{ number: 1, label: null, created }], next: null }),
+    }
+    const { ui } = await start({ actions })
+    const shown = () => ui.doc.querySelector('dialog')?.textContent ?? ''
+    const local = new Date(created).toLocaleString('vi')
+
+    ui.press('Chi tiết')
+    await vi.waitFor(() => expect(shown()).toContain('documents.share.visibility_restricted'))
+    expect(shown()).toContain(local)
+    expect(shown()).not.toContain(created)
+
+    ui.press('Đóng')
+    ui.doc.querySelector('dialog')!.dispatchEvent(new ui.doc.defaultView!.Event('close'))
+    await vi.waitFor(() => expect(shown()).toBe(''))
+    ui.press('Lịch sử phiên bản')
+    await vi.waitFor(() => expect(shown()).toContain(local))
+    expect(shown()).not.toContain(created)
+  })
 })

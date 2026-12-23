@@ -218,6 +218,7 @@ function ActionPanel({
   onDetails: (d: Result<'details'>) => void
   onGranted?: () => void
 }) {
+  const { t, i18n } = useTranslation()
   const [details, detail] = useState<Result<'details'>>(),
     [access, acl] = useState<Result<'access'>>()
   const [posts, discussion] = useState<Result<'discussion'>['items']>(),
@@ -235,6 +236,12 @@ function ActionPanel({
     v && ['view', 'comment', 'edit', 'manage'].includes(v)
       ? l[v as 'view' | 'comment' | 'edit' | 'manage']
       : v
+  const date = (v: string | null) => {
+    const d = v ? new Date(v) : null
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleString(i18n.language) : v
+  }
+  const scope = (v: string | null) =>
+    v === 'workspace' || v === 'restricted' ? t(`documents.share.visibility_${v}`) : v
   async function run(fn: () => Promise<void>) {
     if (flight.current) return
     flight.current = true
@@ -280,9 +287,9 @@ function ActionPanel({
   const rows = details && [
     [l.revision, details.revision],
     [l.level, level(details.level)],
-    [l.scope, details.visibility],
+    [l.scope, scope(details.visibility)],
     [l.folder, details.folder],
-    [l.created, details.created],
+    [l.created, date(details.created)],
     [l.version, details.version],
   ]
   return (
@@ -312,7 +319,7 @@ function ActionPanel({
               {versions.items.map((v) => (
                 <li key={v.number}>
                   {l.version} {v.number}
-                  {v.label && ' · ' + v.label} <time>{v.created}</time>
+                  {v.label && ' · ' + v.label} <time dateTime={v.created}>{date(v.created)}</time>
                 </li>
               ))}
             </ol>
