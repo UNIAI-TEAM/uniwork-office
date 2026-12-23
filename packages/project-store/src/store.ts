@@ -961,11 +961,29 @@ export class ProjectStore {
     try {
       this.renameOrMergeChat(tempProjectId, tempChatId, projectId, chatId)
     } catch (err) {
-      // The earlier messages stay under the temp id, but the caller still needs the
+      // Messages already on disk stay under the temp id, but the caller still needs the
       // file's own ids: anything written to the temp id is not found on reopen.
       console.warn('[project-store] could not move the draft conversation to its file:', err)
+      this.adoptPending(this.seqKey(tempProjectId, tempChatId), projectId, chatId)
     }
     return { projectId, chatId }
+  }
+
+  /** Opening messages that never reached the draft's own file go straight to the target chat. */
+  private adoptPending(fromKey: string, projectId: string, chatId: string): void {
+    const opening = this.pendingFirstWrite.get(fromKey)
+    if (!opening?.length) return
+    const key = this.seqKey(projectId, chatId)
+    const records = opening.map((r) => ({ ...r, seq: this.nextSeq(projectId, chatId) }))
+    this.pendingFirstWrite.set(key, [...(this.pendingFirstWrite.get(key) ?? []), ...records])
+    this.pendingFirstWrite.delete(fromKey)
+    this.seqCounters.delete(fromKey)
+    try {
+      this.flushPending(projectId, chatId)
+    } catch (err) {
+      // still buffered there: the next reply writes them
+      console.warn('[project-store] could not write the opening messages:', err)
+    }
   }
 
   /**

@@ -173,13 +173,14 @@ it('keeps later messages with the file when the draft conversation cannot be mov
   const ids = store.rebindChatToFile('default', 'unsaved-1', saved)
 
   expect(warn).toHaveBeenCalled()
+  // the opening message was only in memory: a restart now must not lose it
+  const restarted = new ProjectStore(tmpDir).loadChat(ids.projectId, ids.chatId)
+  expect(restarted.map((m) => m.text)).toEqual(['Draft a bid.'])
   store.appendChatMessage(ids.projectId, ids.chatId, { role: 'user', text: 'Shorten it.' })
   store.appendChatMessage(ids.projectId, ids.chatId, { role: 'assistant', text: 'Done.' })
   const reopened = new ProjectStore(tmpDir)
   const again = reopened.resolveChatForFile(saved)
-  expect(reopened.loadChat(again.projectId, again.chatId).map((m) => m.text)).toEqual([
-    'Shorten it.',
-    'Done.',
-  ])
-  expect(store.loadChat('default', 'unsaved-1').map((m) => m.text)).toEqual(['Draft a bid.'])
+  const messages = reopened.loadChat(again.projectId, again.chatId)
+  expect(messages.map((m) => m.text)).toEqual(['Draft a bid.', 'Shorten it.', 'Done.'])
+  expect(messages.map((m) => m.seq)).toEqual([0, 1, 2])
 })
