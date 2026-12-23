@@ -90,6 +90,13 @@ export function optionsOfTableAdd(add: WorkbookTableAdd): TableStyleOptionFlags 
   }
 }
 
+/// The data rows of a table added this session: the first one's sheet row, 0-based.
+export function tableAddDataRows(add: WorkbookTableAdd): { start: number; count: number } {
+  const { headerRow, totalsRow } = optionsOfTableAdd(add)
+  const start = add.area.startRow + (headerRow ? 1 : 0)
+  return { start, count: add.area.endRow - (totalsRow ? 1 : 0) - start + 1 }
+}
+
 /// The file part only carries the band counts and stripe flags; the
 /// column emphasis and filter-button flags start at Excel's defaults and
 /// follow the session's pending edit afterwards.

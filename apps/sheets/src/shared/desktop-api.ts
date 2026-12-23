@@ -1490,6 +1490,8 @@ export const workbookStructuralOpSchema = z.union([
       kind: z.enum(['insert-rows', 'remove-rows', 'insert-cols', 'remove-cols']),
       index: z.number().int().nonnegative().max(1_048_575),
       count: z.number().int().positive().max(10_000),
+      /// The tables an undone row delete had shortened.
+      undo: z.array(z.number().int().nonnegative()).readonly().optional(),
     })
     .strict(),
   z
@@ -1500,6 +1502,9 @@ export const workbookStructuralOpSchema = z.union([
       count: z.number().int().positive().max(10_000),
       /// Pre-move insertion row; must lie outside the moved block.
       before: z.number().int().nonnegative().max(1_048_576),
+      undo: z
+        .union([z.literal(true), z.array(z.number().int().nonnegative()).readonly()])
+        .optional(),
     })
     .strict()
     .refine((op) => op.before < op.index || op.before > op.index + op.count, {

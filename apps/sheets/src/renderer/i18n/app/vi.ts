@@ -330,8 +330,6 @@ export const vi = {
   appFormulaTooExpensive:
     'Công thức này đánh giá một vùng lớn cho từng phần tử — phép tính sẽ làm đơ ứng dụng nên đã bị hủy. Hãy thu hẹp phạm vi tham chiếu và thử lại.',
   appPivotSheetNoStructural: 'Trang tính này chứa PivotTable — chưa hỗ trợ thay đổi cấu trúc.',
-  appDeleteSpanFormulas:
-    'Một công thức chỉ tham chiếu đến các hàng/cột bị xóa — trước tiên hãy cập nhật hoặc xóa công thức đó.',
   appIconSetUnsupported:
     'Tổ hợp biểu tượng này không thể lưu vào xlsx — vui lòng chọn bộ biểu tượng khác.',
   appFullLoadFilterTitle: 'Thao tác này cần toàn bộ sổ làm việc',
@@ -349,6 +347,22 @@ export const vi = {
     'Vùng này quá lớn để sắp xếp hoặc di chuyển trong một lần — hãy chọn ít ô hơn.',
   appDialogCancel: 'Hủy',
   appPivotSheetNoMove: 'Trang tính này chứa PivotTable — chưa hỗ trợ di chuyển vùng.',
+  appTableHeaderDelete:
+    'Bảng Excel luôn giữ dòng tiêu đề — hãy xóa cả bảng, hoặc bỏ dòng tiêu đề khỏi vùng chọn.',
+  appTableSideBySide:
+    'Các hàng này chứa hai bảng nằm cạnh nhau và một bảng sẽ mất hết dữ liệu — hãy xóa nội dung ô của bảng đó thay vì xóa hàng.',
+  appTableLastRow:
+    'Đây là dòng dữ liệu cuối cùng của bảng và đang trống — hãy xóa cả bảng nếu không cần nữa.',
+  appArrayMoveRows:
+    'Các hàng này chứa một phần của công thức mảng trải trên nhiều hàng — hãy di chuyển đủ các hàng của công thức, hoặc xóa công thức trước.',
+  appTableTooManyRuns:
+    'Bộ lọc chia các hàng đang chọn thành quá nhiều nhóm rời nhau — hãy xóa từng phần nhỏ hơn.',
+  appTableMoveRows:
+    'Trong bảng Excel, bạn có thể đổi chỗ các dòng dữ liệu hoặc dời cả bảng, nhưng không thể đưa dòng tiêu đề, dòng tổng hay một phần dữ liệu ra khỏi bảng.',
+  appTableFilterRange:
+    'Bộ lọc không thể vừa nằm trong vừa nằm ngoài bảng Excel — hãy chọn một ô trong bảng, hoặc một vùng nằm ngoài bảng.',
+  appDvMultiSelect:
+    'Danh sách trong Excel chỉ cho chọn một giá trị mỗi ô — không thể lưu danh sách chọn nhiều vào xlsx.',
   appMergeOverTable:
     'Vùng chọn chồng chéo với một bảng Excel — chưa hỗ trợ hợp nhất các ô bên trong bảng.',
   appFilterToggleFailed: 'Bộ lọc chưa được áp dụng — hãy chọn phạm vi chứa dữ liệu trước.',

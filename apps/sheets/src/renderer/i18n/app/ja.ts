@@ -348,8 +348,6 @@ export const ja = {
     'この数式は大きな範囲を要素ごとに評価するため、計算でアプリがフリーズします — キャンセルしました。参照範囲を狭めて再試行してください。',
   appPivotSheetNoStructural:
     'このシートにはピボットテーブルが含まれています — 構造の変更には未対応です。',
-  appDeleteSpanFormulas:
-    '削除対象の行/列のみを参照する数式があります — 先にその数式を更新または削除してください。',
   appIconSetUnsupported:
     'このアイコンの組み合わせは xlsx に保存できません。別のアイコンセットを選択してください。',
   appFullLoadFilterTitle: 'この操作には完全読み込みが必要です',
@@ -369,6 +367,22 @@ export const ja = {
   appDialogCancel: 'キャンセル',
   appPivotSheetNoMove:
     'このシートにはピボットテーブルが含まれています — 範囲の移動には未対応です。',
+  appTableHeaderDelete:
+    'Excel テーブルの見出し行は削除できません — テーブル全体を削除するか、見出し行を選択から外してください。',
+  appTableSideBySide:
+    'これらの行には横に並んだ 2 つのテーブルがあり、片方のデータがすべてなくなります — 代わりにそのテーブルのセルの内容を消去してください。',
+  appTableLastRow:
+    'これはテーブルの最後のデータ行で、すでに空です — 不要な場合はテーブル全体を削除してください。',
+  appArrayMoveRows:
+    'これらの行は、ほかの行にもまたがる配列数式の一部です。数式のすべての行を移動するか、先に数式を消去してください。',
+  appTableTooManyRuns:
+    'フィルターによって行が多数のグループに分かれています。少しずつ分けて削除してください。',
+  appTableMoveRows:
+    'テーブル内でのデータ行の移動やテーブル全体の移動はできますが、見出し行、集計行、一部のデータ行をテーブルの外へ移動することはできません。',
+  appTableFilterRange:
+    'フィルターは Excel テーブルの境界をまたげません — テーブル内のセルか、テーブル外の範囲を選択してください。',
+  appDvMultiSelect:
+    'Excel のリストで選べる値はセルごとに 1 つです — 複数選択リストは xlsx に保存できません。',
   appMergeOverTable:
     '選択範囲が Excel テーブルと重なっています — テーブル内のセル結合は現時点では対応していません。',
   appFilterToggleFailed:

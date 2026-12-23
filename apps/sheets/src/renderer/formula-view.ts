@@ -57,6 +57,8 @@ export function indexedFormulaText(
   column: number,
 ): string | undefined {
   if (!state) return undefined
+  const held = state.editJournal.cells.get(sheetId)?.get(`${row}:${column}`)?.heldFormula
+  if (held !== undefined) return held
   if ((state.editJournal.structuralOps.get(sheetId)?.length ?? 0) > 0) return undefined
   if (state.editJournal.cells.get(sheetId)?.has(`${row}:${column}`)) return undefined
   return (
@@ -75,7 +77,9 @@ export function cellHoldsFileFormula(
   column: number,
 ): boolean {
   if (!state) return false
-  if (state.editJournal.cells.get(sheetId)?.get(`${row}:${column}`)?.hasValue) return false
+  const edited = state.editJournal.cells.get(sheetId)?.get(`${row}:${column}`)
+  if (edited?.heldFormula !== undefined) return true
+  if (edited?.hasValue) return false
   const ops = state.editJournal.structuralOps.get(sheetId) ?? []
   const fileRow = screenToFile(ops, 'row', row)
   const fileColumn = screenToFile(ops, 'column', column)

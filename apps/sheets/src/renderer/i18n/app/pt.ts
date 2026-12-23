@@ -355,8 +355,6 @@ export const pt = {
     'Esta fórmula avalia um intervalo grande elemento por elemento — o cálculo congelaria o aplicativo, então foi cancelada. Reduza o intervalo referenciado e tente novamente.',
   appPivotSheetNoStructural:
     'Esta planilha contém uma Tabela Dinâmica — alterações estruturais ainda não são suportadas.',
-  appDeleteSpanFormulas:
-    'Uma fórmula referencia apenas as linhas/colunas excluídas — atualize-a ou remova-a primeiro.',
   appIconSetUnsupported:
     'Esta combinação de ícones não pode ser salva em xlsx — escolha outro conjunto de ícones.',
   appFullLoadFilterTitle: 'Esta ação requer a pasta de trabalho completa',
@@ -377,6 +375,22 @@ export const pt = {
   appDialogCancel: 'Cancelar',
   appPivotSheetNoMove:
     'Esta planilha contém uma Tabela Dinâmica — mover intervalos ainda não é suportado.',
+  appTableHeaderDelete:
+    'Uma tabela do Excel mantém a linha de cabeçalho — exclua a tabela inteira ou deixe o cabeçalho de fora.',
+  appTableSideBySide:
+    'Estas linhas contêm duas tabelas lado a lado e uma perderia todos os dados — limpe o conteúdo das células dessa tabela.',
+  appTableLastRow:
+    'Esta é a última linha de dados da tabela e já está vazia — exclua a tabela inteira.',
+  appArrayMoveRows:
+    'Estas linhas fazem parte de uma fórmula de matriz que abrange outras linhas — mova todas as linhas dela ou limpe a fórmula primeiro.',
+  appTableTooManyRuns:
+    'O filtro deixa grupos de linhas separados demais — exclua-os em partes menores.',
+  appTableMoveRows:
+    'As linhas podem ser movidas dentro de uma tabela do Excel, ou a tabela inteira, mas o cabeçalho, os totais e parte dos dados não podem sair dela.',
+  appTableFilterRange:
+    'Um filtro não pode ultrapassar a borda de uma tabela do Excel — selecione uma célula da tabela ou um intervalo fora dela.',
+  appDvMultiSelect:
+    'As listas do Excel permitem uma escolha por célula — uma lista de seleção múltipla não pode ser salva em xlsx.',
   appMergeOverTable:
     'A seleção sobrepõe uma tabela do Excel — mesclar células dentro de uma tabela ainda não é suportado.',
   appFilterToggleFailed:

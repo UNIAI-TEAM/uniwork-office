@@ -333,8 +333,6 @@ export const id = {
   appFormulaTooExpensive:
     'Rumus ini mengevaluasi rentang besar per elemen — perhitungannya akan membekukan aplikasi, jadi dibatalkan. Persempit rentang yang dirujuk lalu coba lagi.',
   appPivotSheetNoStructural: 'Lembar ini berisi PivotTable — perubahan struktur belum didukung.',
-  appDeleteSpanFormulas:
-    'Ada rumus yang hanya merujuk baris/kolom yang dihapus — perbarui atau hapus rumus itu dahulu.',
   appIconSetUnsupported: 'Kombinasi ikon ini tidak dapat disimpan ke xlsx — pilih set ikon lain.',
   appFullLoadFilterTitle: 'Tindakan ini memerlukan buku kerja lengkap',
   appFullLoadFilterBody:
@@ -352,6 +350,21 @@ export const id = {
     'Rentang ini terlalu besar untuk diurutkan atau dipindahkan sekaligus — pilih lebih sedikit sel.',
   appDialogCancel: 'Batal',
   appPivotSheetNoMove: 'Lembar ini berisi PivotTable — memindahkan rentang belum didukung.',
+  appTableHeaderDelete:
+    'Tabel Excel mempertahankan baris headernya — hapus seluruh tabel, atau jangan sertakan header.',
+  appTableSideBySide:
+    'Baris ini memuat dua tabel berdampingan dan salah satunya akan kehilangan semua data — hapus isi sel tabel itu saja.',
+  appTableLastRow: 'Ini baris data terakhir tabel dan sudah kosong — hapus seluruh tabel saja.',
+  appArrayMoveRows:
+    'Baris ini adalah bagian dari rumus array yang mencakup baris lain — pindahkan semua barisnya, atau hapus rumusnya terlebih dahulu.',
+  appTableTooManyRuns:
+    'Filter menyisakan terlalu banyak kelompok baris yang terpisah — hapus dalam bagian yang lebih kecil.',
+  appTableMoveRows:
+    'Baris dapat dipindahkan di dalam tabel Excel, begitu juga seluruh tabel, tetapi header, total, dan sebagian data tidak dapat keluar dari tabel.',
+  appTableFilterRange:
+    'Filter tidak dapat melewati tepi tabel Excel — pilih sel di dalam tabel, atau rentang di luarnya.',
+  appDvMultiSelect:
+    'Daftar Excel hanya mengizinkan satu pilihan per sel — daftar pilihan ganda tidak dapat disimpan ke xlsx.',
   appMergeOverTable:
     'Pilihan tumpang tindih dengan tabel Excel — menggabungkan sel di dalam tabel belum didukung.',
   appFilterToggleFailed: 'Filter tidak diterapkan — pilih dulu rentang yang berisi data Anda.',

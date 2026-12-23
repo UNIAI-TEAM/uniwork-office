@@ -40,8 +40,7 @@ import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import {
   qualifierMatches,
-  shiftCellArea,
-  shiftFormulaText,
+  shiftTableArea,
   StructuralShiftError,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import { MAX_PATCH_ENTRY_BYTES } from '../shared/desktop-api'
@@ -57,8 +56,8 @@ import {
   normalizeLinkTarget,
   protectSheetGuard,
 } from './univer-sync'
-import { SharedFormulaLookup, indexedFormulas, sharedFormulaText } from './shared-formula-index'
 import { CLOSURE_MAX_CELLS, type LazyWorkbookState, type UniverRuntime } from './univer-state'
+import { tableAddDataRows } from './table-design'
 import { convertibleType } from './WorkbookVisuals'
 
 /** App-scope state the plan builders need, threaded explicitly. */
@@ -689,7 +688,7 @@ export function proposeOperations(
                   'for tables that came with the file, save and reopen before modifying.',
               }
             }
-            const dataRows = tableEntry.area.endRow - tableEntry.area.startRow
+            const { count: dataRows } = tableAddDataRows(tableEntry)
             if (operation.op === 'add_table_row') {
               const insertRow = operation.row ?? dataRows + 1
               if (insertRow < 1 || insertRow > dataRows + 1) {
@@ -1157,7 +1156,14 @@ export function tableOverlapping(
   for (const table of sheetMeta?.tables ?? []) {
     let area: RangeBounds | null
     try {
-      area = shiftCellArea(table.range, ops)
+      area = shiftTableArea(
+        {
+          ...table.range,
+          headerRows: table.headerRowCount,
+          totalsRows: table.totalsRowCount ?? 0,
+        },
+        ops,
+      )
     } catch (error) {
       // a torn table already dooms the save; refusing here keeps the gate honest
       if (error instanceof StructuralShiftError) return table.name ?? '(unnamed)'
@@ -1324,223 +1330,6 @@ export function carryCopyFormulasPlan(
  * the referenced data, so the batch fails closed with alternatives instead
  * of letting the formulas display silently wrong results.
  */
-/**
- * The save rewrites every formula across a row/column deletion and fails
- * closed when a reference lands fully inside the deleted span (the rewrite
- * cannot produce #REF! yet) — which used to surface only at ⌘S, after the
- * apply had reported success and the canvas showed the deletion. Run the
- * exact same rewrite (shiftFormulaText) over the known formula texts at
- * apply time and fail the batch loud instead, workbook untouched.
- *
- * Best-effort by design: prior structural session ops shift the file texts'
- * coordinates (the save replays ops in sequence; this check does not), and a
- * truncated or still-indexing formula index leaves texts unknown — those
- * cases return null and keep today's save-time guard as the backstop.
- */
-type DeleteSpanOp =
-  | { op: 'delete_rows'; sheetId: string; row: number; count: number }
-  | { op: 'delete_cols'; sheetId: string; column: string; count: number }
-
-function deleteSpanSpec(
-  state: LazyWorkbookState,
-  sheetNameOf: (sheetId: string) => string | undefined,
-  operation: DeleteSpanOp,
-): {
-  axis: 'row' | 'column'
-  shift: { boundary: number; delta: number; deleted: { start: number; end: number } }
-  deletedSheetName: string
-} {
-  const axis = operation.op === 'delete_cols' ? ('column' as const) : ('row' as const)
-  const index = operation.op === 'delete_cols' ? columnIndex(operation.column) : operation.row - 1
-  return {
-    axis,
-    shift: {
-      boundary: index,
-      delta: -operation.count,
-      deleted: { start: index, end: index + operation.count - 1 },
-    },
-    deletedSheetName:
-      state.file.sheets.find((sheet) => sheet.id === operation.sheetId)?.name ??
-      sheetNameOf(operation.sheetId) ??
-      '',
-  }
-}
-
-/// A formula whose own cell is in the deleted span goes with it — the save
-/// drops those cells before it rewrites references — so it is no reason to
-/// refuse the deletion, whatever it references.
-function removedWithSpan(
-  spec: ReturnType<typeof deleteSpanSpec>,
-  row: number,
-  column: number,
-): boolean {
-  const index = spec.axis === 'column' ? column : row
-  return index >= spec.shift.deleted.start && index <= spec.shift.deleted.end
-}
-
-function deletedSpanTextError(
-  texts: readonly string[],
-  spec: ReturnType<typeof deleteSpanSpec>,
-  qualifiedOnly: boolean,
-): string | null {
-  for (const text of texts) {
-    try {
-      shiftFormulaText(text, spec.deletedSheetName, spec.shift, spec.axis, qualifiedOnly)
-    } catch (error) {
-      if (error instanceof StructuralShiftError) {
-        const span = spec.axis === 'column' ? 'columns' : 'rows'
-        return (
-          `A formula (${text.length > 80 ? `${text.slice(0, 80)}…` : text}) references only the ` +
-          `deleted ${span} — the save cannot rewrite it to #REF! yet, so the deletion would ` +
-          'fail there. Update or remove such formulas first (find_cells locates them), then retry.'
-        )
-      }
-      throw error
-    }
-  }
-  return null
-}
-
-export async function structuralDeleteFormulaError(
-  state: LazyWorkbookState,
-  workbook: { getSheets(): { getSheetId(): string; getSheetName(): string }[] },
-  operation: DeleteSpanOp,
-): Promise<string | null> {
-  if ([...state.editJournal.structuralOps.values()].some((ops) => ops.length > 0)) return null
-  const sheets = workbook.getSheets()
-  const spec = deleteSpanSpec(
-    state,
-    (id) => sheets.find((sheet) => sheet.getSheetId() === id)?.getSheetName(),
-    operation,
-  )
-  const fileSheetIds = new Set(state.file.sheets.map((sheet) => sheet.id))
-  for (const sheet of sheets) {
-    const sheetId = sheet.getSheetId()
-    if (isSheetRemoved(state.editJournal, sheetId)) continue
-    const targetSheet = sheetId === operation.sheetId
-    const removed = (row: number, column: number) =>
-      targetSheet && removedWithSpan(spec, row, column)
-    const journalCells = state.editJournal.cells.get(sheetId)
-    const texts: string[] = []
-    if (journalCells) {
-      for (const entry of journalCells.values()) {
-        if (entry.formula && !removed(entry.row, entry.column)) texts.push(entry.formula)
-      }
-    }
-    if (fileSheetIds.has(sheetId)) {
-      let result
-      try {
-        result = await window.desktopApi.readWorkbookFormulas({
-          sessionId: state.file.sessionId,
-          sheetId,
-        })
-      } catch {
-        return null
-      }
-      if (result.truncated || !result.indexingComplete) return null
-      for (const cell of indexedFormulas(
-        result.cells,
-        new SharedFormulaLookup(result.sharedGroups),
-      )) {
-        // Only a CONTENT overwrite supersedes the file's formula text — a
-        // style-only journal entry leaves the formula in force.
-        const entry = journalCells?.get(`${cell.row}:${cell.column}`)
-        if (entry && (entry.hasValue || entry.formula)) continue
-        if (removed(cell.row, cell.column)) continue
-        texts.push(cell.formula)
-      }
-    }
-    // Formulas on other sheets only shift through explicit qualifiers —
-    // the same split the save applies.
-    const error = deletedSpanTextError(texts, spec, !targetSheet)
-    if (error) return error
-  }
-  return null
-}
-
-/**
- * Synchronous variant for the UI's BeforeCommandExecute delete gate. In
- * full-load mode the model holds every live formula, so the scan is exact;
- * on streamed workbooks only the harvested formula index and the journal
- * are available synchronously — best-effort, with the save-time guard as
- * the backstop either way.
- */
-export function structuralDeleteFormulaErrorSync(
-  state: LazyWorkbookState,
-  workbook: {
-    getSheets(): {
-      getSheetId(): string
-      getSheetName(): string
-      getMaxRows(): number
-      getMaxColumns(): number
-      getRange(
-        row: number,
-        column: number,
-        rows: number,
-        columns: number,
-      ): { getFormulas(): string[][] }
-    }[]
-  },
-  operation: DeleteSpanOp,
-): string | null {
-  // Session structural ops only invalidate the STREAMED path's texts (the
-  // harvested index is in file coordinates); the full-load model already
-  // reflects them, so formulaMode keeps checking.
-  const structuralShifted = [...state.editJournal.structuralOps.values()].some(
-    (ops) => ops.length > 0,
-  )
-  if (!state.formulaMode && structuralShifted) return null
-  const sheets = workbook.getSheets()
-  const spec = deleteSpanSpec(
-    state,
-    (id) => sheets.find((sheet) => sheet.getSheetId() === id)?.getSheetName(),
-    operation,
-  )
-  for (const sheet of sheets) {
-    const sheetId = sheet.getSheetId()
-    if (isSheetRemoved(state.editJournal, sheetId)) continue
-    const targetSheet = sheetId === operation.sheetId
-    const removed = (row: number, column: number) =>
-      targetSheet && removedWithSpan(spec, row, column)
-    const texts: string[] = []
-    if (state.formulaMode) {
-      // the live model already reflects every session edit
-      const formulas = sheet.getRange(0, 0, sheet.getMaxRows(), sheet.getMaxColumns()).getFormulas()
-      formulas.forEach((cells, row) =>
-        cells.forEach((formula, column) => {
-          if (formula && !removed(row, column)) texts.push(formula)
-        }),
-      )
-    } else {
-      const journalCells = state.editJournal.cells.get(sheetId)
-      if (journalCells) {
-        for (const entry of journalCells.values()) {
-          if (entry.formula && !removed(entry.row, entry.column)) texts.push(entry.formula)
-        }
-      }
-      const harvested = state.formulaText.get(sheetId)
-      if (harvested) {
-        for (const [key, text] of harvested) {
-          const entry = journalCells?.get(key)
-          if (entry && (entry.hasValue || entry.formula)) continue
-          const [row, column] = key.split(':').map(Number)
-          if (removed(row ?? -1, column ?? -1)) continue
-          texts.push(text)
-        }
-      }
-      state.sharedFormulaGroups.get(sheetId)?.forEachFollower((row, column, group) => {
-        const entry = journalCells?.get(`${row}:${column}`)
-        if (entry && (entry.hasValue || entry.formula)) return
-        if (removed(row, column)) return
-        texts.push(sharedFormulaText(group, row, column))
-      })
-    }
-    const error = deletedSpanTextError(texts, spec, !targetSheet)
-    if (error) return error
-  }
-  return null
-}
-
 export function streamedPinBudgetError(
   state: LazyWorkbookState,
   needs: ReadonlyMap<string, ReadonlySet<number>>,

@@ -299,7 +299,6 @@ export const zhTW = {
   appFormulaTooExpensive:
     '該公式要對大範圍做逐元素統計，計算量過大會導致介面卡死——已取消。請縮小引用範圍後重試。',
   appPivotSheetNoStructural: '該工作表含樞紐分析表——暫不支援結構變更。',
-  appDeleteSpanFormulas: '有公式僅引用被刪除的列/欄——請先更新或刪除這些公式。',
   appIconSetUnsupported: '該圖示組合無法儲存為 xlsx 檔案，請改用其他圖示集。',
   appFullLoadFilterTitle: '此操作需要完整載入',
   appFullLoadFilterBody:
@@ -314,6 +313,18 @@ export const zhTW = {
   appSortRangeTooLarge: '所選範圍過大，無法一次排序或移動，請減少選取的儲存格。',
   appDialogCancel: '取消',
   appPivotSheetNoMove: '該工作表含樞紐分析表——暫不支援移動範圍。',
+  appTableHeaderDelete: 'Excel 表格必須保留標題列——請刪除整個表格，或不要選取標題列。',
+  appTableSideBySide:
+    '這些列包含兩個並排的表格，其中一個會失去全部資料——請改為清除該表格的儲存格內容。',
+  appTableLastRow: '這是表格的最後一列資料，且已是空白——如不再需要，請刪除整個表格。',
+  appArrayMoveRows:
+    '這些列屬於跨越其他列的陣列公式——請移動該公式的所有列，或先清除公式。',
+  appTableTooManyRuns:
+    '篩選後的列分成太多不相連的群組——請分成較小的部分刪除。',
+  appTableMoveRows:
+    '可以在 Excel 表格內移動資料列，或移動整個表格，但不能把標題列、合計列或部分資料列移出表格。',
+  appTableFilterRange: '篩選不能跨越 Excel 表格的邊界——請選取表格內的一個儲存格，或表格外的範圍。',
+  appDvMultiSelect: 'Excel 的下拉清單每個儲存格只能選一個值——多選清單無法儲存到 xlsx。',
   appMergeOverTable: '所選範圍位於 Excel 表格內——暫不支援合併表格中的儲存格。',
   appFilterToggleFailed: '篩選沒有套用——請先選取包含資料的範圍。',
   appAutofillStreaming: '暫不允許向仍在串流載入的範圍自動填入。',

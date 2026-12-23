@@ -338,8 +338,6 @@ export const hu = {
     'Ez a képlet egy nagy tartomány minden elemét külön kiértékeli — a számítás lefagyasztaná az alkalmazást, ezért megszakítottuk. Szűkítsd a hivatkozott tartományt, és próbáld újra.',
   appPivotSheetNoStructural:
     'Ez a munkalap kimutatást tartalmaz — a szerkezeti módosítások még nem támogatottak.',
-  appDeleteSpanFormulas:
-    'Egy képlet csak a törölt sorokra/oszlopokra hivatkozik — először frissítsd vagy távolítsd el.',
   appIconSetUnsupported:
     'Ez az ikonkombináció nem menthető xlsx-fájlba — válassz másik ikonkészletet.',
   appFullLoadFilterTitle: 'Ehhez a művelethez a teljes munkafüzet szükséges',
@@ -360,6 +358,22 @@ export const hu = {
   appDialogCancel: 'Mégse',
   appPivotSheetNoMove:
     'Ez a munkalap kimutatást tartalmaz — a tartományok mozgatása még nem támogatott.',
+  appTableHeaderDelete:
+    'Az Excel-táblázat megtartja a fejlécsorát — törölje a teljes táblázatot, vagy hagyja ki a fejlécet.',
+  appTableSideBySide:
+    'Ezekben a sorokban két táblázat van egymás mellett, és az egyik minden adatát elveszítené — inkább annak celláit ürítse ki.',
+  appTableLastRow:
+    'Ez a táblázat utolsó adatsora, és már üres — inkább törölje a teljes táblázatot.',
+  appArrayMoveRows:
+    'Ezek a sorok egy további sorokra is kiterjedő tömbképlet részei — helyezze át az összes sorát, vagy előbb törölje a képletet.',
+  appTableTooManyRuns:
+    'A szűrő túl sok különálló sorcsoportot hagy — törölje őket kisebb részletekben.',
+  appTableMoveRows:
+    'A sorok áthelyezhetők az Excel-táblázaton belül, és a teljes táblázat is, de a fejléc, az összegsor és az adatok egy része nem hagyhatja el.',
+  appTableFilterRange:
+    'A szűrő nem lóghat túl az Excel-táblázat szélén — jelöljön ki egy cellát a táblázatban vagy egy tartományt azon kívül.',
+  appDvMultiSelect:
+    'Az Excel listái cellánként egy választást engednek — a többszörös választású lista nem menthető xlsx-be.',
   appMergeOverTable:
     'A kijelölés átfed egy Excel-táblázattal — a cellák egyesítése táblázaton belül még nem támogatott.',
   appFilterToggleFailed:

@@ -170,6 +170,39 @@ export async function saveWorkbookBytes(input: {
   const plan = input.cachedValues
     ? await rewriteCachedValues(planned, source, input.cachedValues)
     : planned
+  return { data: await writePlan(engine, sourcePath, workDir, manifest, plan), plan }
+}
+
+/** the workbook at `sourcePath` with only its formula cells' cached values replaced by `cachedValues` */
+export async function writeCachedValues(input: {
+  engine: ArchiveEngine
+  sourcePath: string
+  sourceBytes: Uint8Array
+  workDir: string
+  cachedValues: ReadonlyMap<string, ReadonlyMap<string, CachedEntry>>
+}): Promise<{ data: Uint8Array; plan: MutationPlan }> {
+  const { engine, sourcePath, workDir } = input
+  const manifest = await engine.manifest(sourcePath)
+  const untouched: MutationPlan = {
+    replaced: new Map(),
+    added: new Map(),
+    addedBinary: new Map(),
+    removedEntries: [],
+    addedEntries: [],
+    touchedEntries: [],
+  }
+  const source = bytesEntrySource(input.sourceBytes, manifest)
+  const plan = await rewriteCachedValues(untouched, source, input.cachedValues)
+  return { data: await writePlan(engine, sourcePath, workDir, manifest, plan), plan }
+}
+
+async function writePlan(
+  engine: ArchiveEngine,
+  sourcePath: string,
+  workDir: string,
+  manifest: Awaited<ReturnType<ArchiveEngine['manifest']>>,
+  plan: MutationPlan,
+): Promise<Uint8Array> {
   const written: string[] = []
   const write = async (prefix: string, contents: ReadonlyMap<string, string | Uint8Array>) => {
     const out: { name: string; contentPath: string }[] = []
@@ -208,7 +241,7 @@ export async function saveWorkbookBytes(input: {
       throw new Error('The workbook changed while saving — aborted.')
     }
     assertManifestPreserved(plan, result.beforeEntries, result.afterEntries)
-    return { data: await engine.readFile(targetPath), plan }
+    return await engine.readFile(targetPath)
   } finally {
     for (const path of [...written, targetPath]) await engine.remove(path).catch(() => {})
   }

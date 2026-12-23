@@ -70,6 +70,7 @@ import { splitSheetRef, type CellBounds } from '@genoffice/xlsx-gateway/domain/c
 import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
 import { normalizeStyleColor, resolveStyleColor } from '@genoffice/xlsx-gateway/domain/style-color'
 import { WORST_FIRST_ICON_SETS } from '@genoffice/xlsx-gateway/gateway/xlsx-cf'
+import { shiftCellArea } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import type {
   CellFormatState,
   CellScalar,
@@ -139,6 +140,12 @@ import {
   TABLE_FILTER_COMMAND,
 } from './app-constants'
 import { planFileTableRegistrations } from './file-tables'
+import {
+  clipToTableData,
+  fileTablesOnScreen,
+  tablesOnScreen,
+  recordArrayRanges,
+} from './table-row-guard'
 import { tableFilterState } from './table-filter-state'
 import { excelRowPitchPx } from './autofit-line-pitch'
 import { batchWrapRowHeights, createUniverWrapMeasurer } from './wrap-row-height-batch'
@@ -1592,7 +1599,7 @@ async function loadFilteredViewport(
         state.formulaMode ? degradeCostlyFormulas(state, sheet.name, cells) : cells,
         state.file.styles,
         data?.hyperlinks ?? [],
-        sheet.tables,
+        fileTablesOnScreen(state, sheetId),
         sheet.pivotTables,
         sheet.freeze,
         state.formulaMode,
@@ -1871,7 +1878,7 @@ export async function activateFormulaClosure(
         wanted,
         state.file.styles,
         [],
-        sheetMeta.tables,
+        fileTablesOnScreen(state, sheetId),
         sheetMeta.pivotTables,
         sheetMeta.freeze,
         true,
@@ -2181,7 +2188,7 @@ export async function pinStreamedPrecedents(
         mapped.screen.cells,
         state.file.styles,
         mapped.screen.hyperlinks,
-        sheetMeta.tables,
+        fileTablesOnScreen(state, sheetId),
         sheetMeta.pivotTables,
         sheetMeta.freeze,
         false,
@@ -3190,6 +3197,8 @@ async function loadFrozenStrip(
   const cacheKey = axis === 'row' ? 'row:' + sheetId : sheetId
   const stripKey = [stripRange.startRow, stripRange.endRow, stripRange.startColumn, stripRange.endColumn].join(':')
   if (keys.get(cacheKey) === stripKey) return
+  const loaded = state.loadedRanges.get(sheetId)
+  if (loaded && containsRange(loaded, stripRange)) return
   keys.set(cacheKey, stripKey)
   try {
     const mapped = await readSheetRangeMapped(state, sheetId, stripRange, sheet)
@@ -3225,7 +3234,7 @@ async function loadFrozenStrip(
         : mapped.screen.cells,
       state.file.styles,
       mapped.screen.hyperlinks,
-      sheet.tables,
+      fileTablesOnScreen(state, sheetId),
       sheet.pivotTables,
       sheet.freeze,
       state.formulaMode,
@@ -3387,7 +3396,7 @@ async function remeasureWrapRowsAcrossSheet(
           ? degradeCostlyFormulas(state, sheet.name, mapped.screen.cells)
           : mapped.screen.cells,
         state.file.styles,
-        sheet.tables,
+        fileTablesOnScreen(state, sheetId),
         sheet.pivotTables,
         sheet.freeze,
         state.formulaMode,
@@ -3561,7 +3570,7 @@ async function loadRange(
         [],
         state.file.styles,
         [],
-        sheetMeta.tables,
+        fileTablesOnScreen(state, sheetId),
         sheetMeta.pivotTables,
         sheetMeta.freeze,
         state.formulaMode,
@@ -3600,7 +3609,7 @@ async function loadRange(
             : mapped.screen.cells,
           state.file.styles,
           mapped.screen.hyperlinks,
-          sheetMeta.tables,
+          fileTablesOnScreen(state, sheetId),
           sheetMeta.pivotTables,
           sheetMeta.freeze,
           state.formulaMode,
@@ -6382,6 +6391,7 @@ async function preloadEntireWorkbookInner(
       const installable = state.formulaMode
         ? degradeCostlyFormulas(state, sheet.name, screen.cells)
         : screen.cells
+      recordArrayRanges(state, sheetId, result.cells)
       if (state.formulaMode) collectArrayFollowers(arrayFollowers, installable, ops)
       recordRowStyleKeys(state, sheetId, screen.rows)
       recordHiddenFileRows(state, sheetId, screen.rows, screenRange)
@@ -6390,7 +6400,7 @@ async function preloadEntireWorkbookInner(
         installable,
         screen.hyperlinks,
         screen.merges,
-        sheet.tables,
+        fileTablesOnScreen(state, sheetId),
         sheet.pivotTables,
       )
       if (installRange) {
@@ -6410,7 +6420,7 @@ async function preloadEntireWorkbookInner(
           installable,
           state.file.styles,
           screen.hyperlinks,
-          sheet.tables,
+          fileTablesOnScreen(state, sheetId),
           sheet.pivotTables,
           sheet.freeze,
           state.formulaMode,
@@ -6627,7 +6637,13 @@ function applySheetFilter(
   const sheet = state.file.sheets.find((candidate) => candidate.id === sheetId)
   // Excel allows one filter per sheet: worksheet autoFilter wins, else the
   // first table's own filter range.
-  const area = autoFilter ?? sheet?.tables[0]?.range
+  const table = sheet?.tables[0]
+  const area =
+    autoFilter ??
+    (table && {
+      ...table.range,
+      endRow: Math.max(table.range.startRow, table.range.endRow - (table.totalsRowCount ?? 0)),
+    })
   if (!area) return
   state.appliedFilterSheets.add(sheetId)
   const range: IRange = {
@@ -7045,6 +7061,19 @@ export function advancedFilterColumnOptions(
   })
 }
 
+/// The filter the file came with, where this session's row and column edits
+/// left it: the save applies the filter after those edits.
+function filterOriginOnScreen(
+  state: LazyWorkbookState,
+  sheetId: string,
+): { origin: 'worksheet' | 'table'; range: IRange } | undefined {
+  const origin = state.filterOrigins.get(sheetId)
+  const ops = state.editJournal.structuralOps.get(sheetId)
+  if (!origin || !ops?.length) return origin
+  const range = shiftCellArea(origin.range, ops)
+  return range === null ? undefined : { ...origin, range }
+}
+
 export function collectFilterStates(
   runtime: UniverRuntime | null,
   state: LazyWorkbookState,
@@ -7056,7 +7085,7 @@ export function collectFilterStates(
     if (isSheetRemoved(state.editJournal, sheetId)) continue
     const worksheet = workbook.getSheetBySheetId(sheetId)
     if (!worksheet) continue
-    const origin = state.filterOrigins.get(sheetId)
+    const origin = filterOriginOnScreen(state, sheetId)
     // A table's header dropdown edits the table plugin's own model; for the
     // tables edited this session that model is the truth, not the sheet
     // filter model installed over the table range at open.
@@ -7076,12 +7105,12 @@ export function collectFilterStates(
       continue
     }
     const filterRange = filter.getRange()
-    const range: IRange = {
+    const range = clipToTableData(tablesOnScreen(state, sheetId), {
       startRow: filterRange.getRow(),
       startColumn: filterRange.getColumn(),
       endRow: filterRange.getRow() + filterRange.getHeight() - 1,
       endColumn: filterRange.getColumn() + filterRange.getWidth() - 1,
-    }
+    })
     const columns: NonNullable<WorkbookFilterState['filter']>['columns'] = []
     for (let column = range.startColumn; column <= range.endColumn; column += 1) {
       const criteria = filter.getColumnFilterCriteria(column)

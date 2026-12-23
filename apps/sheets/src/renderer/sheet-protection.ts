@@ -446,6 +446,10 @@ export function worksheetRangesTouchLockedCell(
   })
 }
 
+/// Set while formulas are only rewritten to follow cells that moved: Excel
+/// updates those on a protected sheet too.
+export const referenceRewrite = { active: false }
+
 /// Vetoes commands the active sheet's protection forbids. Loader writes run
 /// under journalSuppression and pass through.
 export function installSheetProtectionGuard(
@@ -455,7 +459,7 @@ export function installSheetProtectionGuard(
   const injector = runtime.univer.__getInjector()
   return runtime.univerAPI.addEvent(runtime.univerAPI.Event.BeforeCommandExecute, (event) => {
     const kind = commandGuardKind(event.id)
-    if (!kind || journalSuppression.active) return
+    if (!kind || journalSuppression.active || referenceRewrite.active) return
     const state = deps.getState()
     const workbook = runtime.univerAPI.getActiveWorkbook()
     const params = (event.params ?? {}) as Record<string, unknown>

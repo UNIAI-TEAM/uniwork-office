@@ -5,6 +5,13 @@
 /// safely throws — the save must fail closed rather than corrupt references.
 
 import { columnToLetters, formatRangeRef, lettersToColumn } from '../domain/cell-address'
+import {
+  deleteTableRows,
+  moveTableRows,
+  undoTableRowMove,
+  type TableRowOutcome,
+  type TableRowRefusal,
+} from './table-rows'
 import type { WorkbookStyleEdit } from '../shared/edit-schemas'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'
 import { decodeXmlText } from './xlsx-escapes'
@@ -14,6 +21,9 @@ export type StructuralOp =
       readonly kind: 'insert-rows' | 'remove-rows' | 'insert-cols' | 'remove-cols'
       readonly index: number
       readonly count: number
+      /// An undone row delete: the start columns of the tables it shortened,
+      /// which take the rows back in at their edge too.
+      readonly undo?: readonly number[]
     }
   /// Whole-row move: rows [index, index+count) relocate to sit before the
   /// pre-move row `before`. A bijection (nothing is deleted), so row
@@ -23,6 +33,9 @@ export type StructuralOp =
       readonly index: number
       readonly count: number
       readonly before: number
+      /// An undo, which takes rows back out of a table they had joined: the
+      /// start columns of those tables, or true when that is not known.
+      readonly undo?: true | readonly number[]
     }
   | { readonly kind: 'merge-cells' | 'unmerge-cells'; readonly range: CellArea }
   /// size: points for rows, character width for columns; null = sheet default.
@@ -197,7 +210,9 @@ export function applyStructuralOps(
     }
     const axis: Axis = axisOf(op)
     const shift = toShift(op)
-    if (!shift.swap) xml = materializeSharedGroupsTheShiftBreaks(xml, sheetName, shift, axis, true)
+    xml = shift.swap
+      ? materializeSharedGroupsTheMoveTouches(xml, sheetName, shift.swap, true)
+      : materializeSharedGroupsTheShiftBreaks(xml, sheetName, shift, axis, true)
     if (axis === 'column') {
       xml = transformColumnOperation(xml, sheetName, shift)
     } else {
@@ -254,7 +269,7 @@ function shiftVmlAnchorValues(values: readonly number[], ops: readonly RowColumn
     const from = axisOf(op) === 'row' ? 2 : 0
     const to = from + 4
     if (shift.swap) {
-      const moved = moveRange(next[from]!, next[to]!, shift)
+      const moved = moveObjectRange(next[from]!, next[to]!, shift)
       if (moved) {
         next[from] = moved.start
         next[to] = moved.end
@@ -603,9 +618,9 @@ export function shiftCrossSheetFormulas(
   for (const op of rowColumnOps(ops)) {
     const axis: Axis = axisOf(op)
     const shift = toShift(op)
-    if (!shift.swap) {
-      xml = materializeSharedGroupsTheShiftBreaks(xml, editedSheetName, shift, axis, false)
-    }
+    xml = shift.swap
+      ? materializeSharedGroupsTheMoveTouches(xml, editedSheetName, shift.swap, false)
+      : materializeSharedGroupsTheShiftBreaks(xml, editedSheetName, shift, axis, false)
     const rewrite = (body: string): string =>
       escapeXmlText(shiftFormulaText(decodeEntities(body), editedSheetName, shift, axis, true))
     // The attribute part must not end with '/': a self-closing shared
@@ -632,6 +647,25 @@ export function shiftCrossSheetFormulas(
   return xml
 }
 
+/// The same for the column formulas of a table on another sheet.
+export function shiftCrossSheetTableFormulas(
+  tableXml: string,
+  editedSheetName: string,
+  ops: readonly StructuralOp[],
+): string {
+  return tableXml.replace(
+    /(<(calculatedColumnFormula|totalsRowFormula)\b(?:[^>]*[^/>])?>)([\s\S]*?)(<\/\2>)/g,
+    (full, open: string, _tag: string, body: string, close: string) => {
+      const text = decodeEntities(body)
+      const shifted = rowColumnOps(ops).reduce(
+        (formula, op) => shiftFormulaText(formula, editedSheetName, toShift(op), axisOf(op), true),
+        text,
+      )
+      return shifted === text ? full : `${open}${escapeXmlText(shifted)}${close}`
+    },
+  )
+}
+
 /// Rewrites qualified references in workbook definedNames the same way.
 export function shiftDefinedNames(
   workbookXml: string,
@@ -644,13 +678,17 @@ export function shiftDefinedNames(
     const shift = toShift(op)
     xml = xml.replace(
       /(<definedName\b[^>]*>)([\s\S]*?)(<\/definedName>)/g,
-      (_full, open: string, body: string, close: string) =>
-        `${open}${escapeXmlText(
-          shiftFormulaText(decodeEntities(body), editedSheetName, shift, axis, true),
-        )}${close}`,
+      (full, open: string, body: string, close: string) => {
+        const text = decodeEntities(body)
+        const shifted = shiftFormulaText(text, editedSheetName, shift, axis, true)
+        if (shifted === text) return full
+        // A print area or title whose cells are gone goes with them.
+        if (/\sname="_xlnm\./.test(open) && shifted.includes('#REF!')) return ''
+        return `${open}${escapeXmlText(shifted)}${close}`
+      },
     )
   }
-  return xml
+  return xml.replace(/<definedNames\b[^>]*>\s*<\/definedNames>/, '')
 }
 
 /// Rewrites chart series references (`<c:f>` elements) to the edited sheet.
@@ -718,10 +756,9 @@ export function shiftDrawingAnchors(drawingXml: string, ops: readonly Structural
 }
 
 /// Swap-shift pass over a drawing part: from/to marks are judged as a PAIR
-/// (independent remapping could tear an anchor whose ends straddle a block
-/// boundary). moveRange supplies the three-way semantics: anchors outside or
-/// spanning the swapped blocks stay put, anchors inside one block move with
-/// it, partial contact fails closed. A worksheet `oleObjects` `<anchor>` is
+/// (independent remapping could turn an anchor whose ends straddle a block
+/// boundary inside out): anchors outside or spanning the swapped blocks stay
+/// put and anchors inside one block move with it. A worksheet `oleObjects` `<anchor>` is
 /// the same from/to pair under another name.
 function swapDrawingAnchors(xml: string, shift: BlockSwap, tag: string): string {
   const markPattern = (kind: string): RegExp =>
@@ -730,8 +767,8 @@ function swapDrawingAnchors(xml: string, shift: BlockSwap, tag: string): string 
     const from = markPattern('from').exec(block)
     const to = markPattern('to').exec(block)
     if (!from?.[2] || !to?.[2]) return block
-    const moved = moveRange(Number(from[2]), Number(to[2]), shift)
-    if (!moved || (moved.start === Number(from[2]) && moved.end === Number(to[2]))) return block
+    const moved = moveObjectRange(Number(from[2]), Number(to[2]), shift)
+    if (moved.start === Number(from[2]) && moved.end === Number(to[2])) return block
     return block
       .replace(
         markPattern('from'),
@@ -788,14 +825,17 @@ export interface TableColumnInsertion {
 /// Shifts a table part's ref/autoFilter/sortState ranges along the op stream.
 /// Column inserts and deletes inside the table reshape its tableColumns list
 /// the way Excel does; each insertion is reported through `insertions` so the
-/// caller can reconcile header cells. Fail-closed cases: deleting
-/// header/totals rows, deleting all data rows or all table columns, merging
-/// over the table.
+/// caller can reconcile header cells, each deleted column's name through
+/// `removedColumns` so it can drop references to it. Null when the operations delete the
+/// table with its rows or columns. Fail-closed cases are the ones Excel
+/// refuses too (see table-rows.ts), and merging over the table.
 export function shiftTablePart(
   tableXml: string,
   ops: readonly StructuralOp[],
   insertions?: TableColumnInsertion[],
-): string {
+  removedColumns?: string[],
+  sheetName = '',
+): string | null {
   let xml = tableXml
   const records: TableColumnInsertion[] = []
   for (const op of ops) {
@@ -809,9 +849,10 @@ export function shiftTablePart(
     }
     const axis: Axis = axisOf(op)
     const shift = toShift(op)
+    const shifted = shiftTableBands(table, op)
+    if (shifted === null) return null
     remapInsertionRecords(records, shift, axis)
-    if (axis === 'row') assertTableRowShiftSupported(table, shift)
-    else xml = reshapeTableColumns(xml, table, shift, records)
+    if (axis === 'column') xml = reshapeTableColumns(xml, table, shift, records, removedColumns)
     xml = xml.replace(
       /(<(?:table|autoFilter|sortState|sortCondition)\b[^>]*?\bref=")([^"]+)(")/g,
       (full, prefix: string, ref: string, suffix: string) => {
@@ -819,8 +860,122 @@ export function shiftTablePart(
         return moved === null ? full : `${prefix}${moved}${suffix}`
       },
     )
+    xml = shiftTableFormulas(xml, table, shifted, shift, axis, sheetName)
+    if (axis === 'row') xml = settleTableBands(xml, table, shifted)
   }
   insertions?.push(...records)
+  return xml
+}
+
+export interface TableBands extends CellArea {
+  readonly headerRows: number
+  readonly totalsRows: number
+}
+
+const TABLE_REFUSALS: Record<TableRowRefusal, (name: string) => string> = {
+  'header-deleted': (name) => `Deleting the header row of table "${name}" is not supported.`,
+  'no-data-rows': (name) =>
+    `Deleting these rows would leave table "${name}" without data rows — not supported.`,
+  'header-moved': (name) => `Moving the header row of table "${name}" is not supported.`,
+  'totals-moved': (name) => `Moving the totals row of table "${name}" is not supported.`,
+  'data-moved-out': (name) => `Moving rows out of table "${name}" is not supported.`,
+}
+
+/// One operation's effect on a table; null when it deletes the whole table.
+function shiftTableBands<T extends TableBands>(table: T, op: RowColumnOp): T | null {
+  if (axisOf(op) === 'column') {
+    const area = moveArea(table, toShift(op), 'column')
+    return area === null ? null : { ...table, ...area }
+  }
+  let outcome: TableRowOutcome
+  if (op.kind === 'move-rows') {
+    toShift(op) // rejects a target inside the moved block
+    // Rows that joined at the table's edge go back by what also is a legal
+    // move inside it, so only the undo can tell which tables they joined.
+    const joined = Array.isArray(op.undo) && op.undo.includes(table.startColumn)
+    outcome = (joined ? undoTableRowMove : moveTableRows)(table, op.index, op.count, op.before)
+    if ('refusal' in outcome && op.undo) {
+      outcome = undoTableRowMove(table, op.index, op.count, op.before)
+    }
+  } else if (op.kind === 'remove-rows') {
+    outcome = deleteTableRows(table, op.index, op.index + op.count - 1)
+  } else {
+    const { startRow, endRow, headerRows, startColumn } = table
+    const atEdge = op.index === endRow + 1 || (op.index === startRow && headerRows === 0)
+    if (atEdge && op.undo?.includes(startColumn)) return { ...table, endRow: endRow + op.count }
+    return { ...table, ...moveArea(table, toShift(op), 'row') }
+  }
+  if ('refusal' in outcome) {
+    const name = (table as { name?: string }).name ?? 'Table'
+    throw new StructuralShiftError(TABLE_REFUSALS[outcome.refusal](name))
+  }
+  return outcome.table === null ? null : { ...table, ...outcome.table }
+}
+
+/// Where a file table sits after the journaled ops, header and totals rows
+/// included, by the rule the save applies to its part; null when deleted.
+export function shiftTableArea(table: TableBands, ops: readonly StructuralOp[]): TableBands | null {
+  let current: TableBands | null = table
+  for (const op of rowColumnOps(ops)) {
+    if (current === null) return null
+    current = shiftTableBands(current, op)
+  }
+  return current
+}
+
+/// The formula new rows of a calculated column take is written for the first
+/// data row.
+function shiftTableFormulas(
+  tableXml: string,
+  before: TablePartArea,
+  after: TablePartArea,
+  shift: Shift,
+  axis: Axis,
+  sheetName: string,
+): string {
+  const oldFirst = before.startRow + before.headerRows
+  const first =
+    axis === 'row' && !shift.swap && shift.deleted && movePosition(oldFirst, shift) === null
+      ? shift.deleted.end + 1
+      : oldFirst
+  return tableXml.replace(
+    /(<(calculatedColumnFormula|totalsRowFormula)\b(?:[^>]*[^/>])?>)([\s\S]*?)(<\/\2>)/g,
+    (full, open: string, tag: string, body: string, close: string) => {
+      const text = decodeEntities(body)
+      const shifted =
+        axis === 'column' || tag === 'totalsRowFormula'
+          ? shiftFormulaText(text, sheetName, shift, axis)
+          : reanchorFormula(
+              translateSharedFormula(text, first - oldFirst, 0) ?? text,
+              sheetName,
+              shift,
+              first,
+              after.startRow + after.headerRows,
+            )
+      return shifted === text ? full : `${open}${escapeXmlText(shifted)}${close}`
+    },
+  )
+}
+
+/// The table's own ref follows the row rules; the filter ends above the
+/// totals row, and a deleted totals row turns the totals off.
+function settleTableBands(tableXml: string, before: TablePartArea, after: TablePartArea): string {
+  const refOf = (area: CellArea): string =>
+    `${columnToLetters(area.startColumn)}${area.startRow + 1}:` +
+    `${columnToLetters(area.endColumn)}${area.endRow + 1}`
+  let xml = tableXml.replace(/<table\b[^>]*>/, (open) => {
+    const placed = open.replace(/(\sref=")[^"]*(")/, `$1${refOf(after)}$2`)
+    if (after.totalsRows === before.totalsRows) return placed
+    if (after.totalsRows > 0) {
+      return placed.replace(/(\stotalsRowCount=")[^"]*(")/, `$1${after.totalsRows}$2`)
+    }
+    const cleared = placed.replace(/\stotalsRow(?:Count|Shown)="[^"]*"/g, '')
+    return cleared.replace(/\/?>$/, (close) => ` totalsRowShown="0"${close}`)
+  })
+  if (after.headerRows > 0) {
+    const filter = { ...after, endRow: after.endRow - after.totalsRows }
+    xml = xml.replace(/(<autoFilter\b[^>]*?\bref=")[^"]*(")/, `$1${refOf(filter)}$2`)
+  }
   return xml
 }
 
@@ -873,19 +1028,17 @@ function reshapeTableColumns(
   table: TablePartArea,
   shift: Shift,
   records: TableColumnInsertion[],
+  removedColumns: string[] | undefined,
 ): string {
   if (shift.swap) return tableXml
   const width = table.endColumn - table.startColumn + 1
   if (shift.deleted) {
     const { start, end } = shift.deleted
     if (!spansOverlap(start, end, table.startColumn, table.endColumn)) return tableXml
-    if (start <= table.startColumn && end >= table.endColumn) {
-      throw new StructuralShiftError(
-        `Deleting all columns of table "${table.name}" is not supported — delete the table first.`,
-      )
-    }
     const first = Math.max(start, table.startColumn) - table.startColumn
     const last = Math.min(end, table.endColumn) - table.startColumn
+    const gone = tableColumnsOrAbort(tableXml, table, width).slice(first, last + 1)
+    removedColumns?.push(...gone.map((column) => column.name))
     return removeTableColumns(tableXml, table, width, first, last)
   }
   if (shift.boundary <= table.startColumn || shift.boundary > table.endColumn) return tableXml
@@ -1029,64 +1182,6 @@ function areasOverlap(a: CellArea, b: CellArea): boolean {
   )
 }
 
-function assertTableRowShiftSupported(table: TablePartArea, shift: Shift): void {
-  if (shift.swap) {
-    assertTableRowMoveSupported(table, shift.swap)
-    return
-  }
-  if (!shift.deleted) return
-  const { start, end } = shift.deleted
-  if (
-    table.headerRows > 0 &&
-    spansOverlap(start, end, table.startRow, table.startRow + table.headerRows - 1)
-  ) {
-    throw new StructuralShiftError(
-      `Deleting the header row of table "${table.name}" is not supported.`,
-    )
-  }
-  if (
-    table.totalsRows > 0 &&
-    spansOverlap(start, end, table.endRow - table.totalsRows + 1, table.endRow)
-  ) {
-    throw new StructuralShiftError(
-      `Deleting the totals row of table "${table.name}" is not supported.`,
-    )
-  }
-  const moved = moveRange(table.startRow, table.endRow, shift)
-  const dataRows =
-    moved === null ? 0 : moved.end - moved.start + 1 - table.headerRows - table.totalsRows
-  if (dataRows < 1) {
-    throw new StructuralShiftError(
-      `Deleting these rows would leave table "${table.name}" without data rows — not supported.`,
-    )
-  }
-}
-
-/// Whole-table relocation (table fully inside one swapped block) and data-row
-/// reorders inside the table are fine; a move that would relocate the header
-/// or totals row relative to the data fails closed. Boundary tears are left
-/// to moveRange on the table ref.
-function assertTableRowMoveSupported(table: TablePartArea, swap: BlockSwap['swap']): void {
-  const within = (span: Span): boolean => table.startRow >= span.start && table.endRow <= span.end
-  if (within(swap.first) || within(swap.second)) return
-  const overlapsEnvelope = (start: number, end: number): boolean =>
-    spansOverlap(start, end, swap.first.start, swap.second.end)
-  if (!overlapsEnvelope(table.startRow, table.endRow)) return
-  if (
-    table.headerRows > 0 &&
-    overlapsEnvelope(table.startRow, table.startRow + table.headerRows - 1)
-  ) {
-    throw new StructuralShiftError(
-      `Moving the header row of table "${table.name}" is not supported.`,
-    )
-  }
-  if (table.totalsRows > 0 && overlapsEnvelope(table.endRow - table.totalsRows + 1, table.endRow)) {
-    throw new StructuralShiftError(
-      `Moving the totals row of table "${table.name}" is not supported.`,
-    )
-  }
-}
-
 type Axis = 'row' | 'column'
 
 interface Span {
@@ -1107,7 +1202,12 @@ interface LinearShift {
 /// A whole-row move expressed as two adjacent index blocks swapping places —
 /// a bijection over the axis, so positions never map to null.
 interface BlockSwap {
-  readonly swap: { readonly first: Span; readonly second: Span }
+  readonly swap: {
+    readonly first: Span
+    readonly second: Span
+    /// The block the user moved; the other one only makes room.
+    readonly moved: 'first' | 'second'
+  }
 }
 
 type Shift = LinearShift | BlockSwap
@@ -1126,12 +1226,14 @@ function toShift(op: RowColumnOp): Shift {
           swap: {
             first: { start: op.index, end: op.index + op.count - 1 },
             second: { start: op.index + op.count, end: op.before - 1 },
+            moved: 'first',
           },
         }
       : {
           swap: {
             first: { start: op.before, end: op.index - 1 },
             second: { start: op.index, end: op.index + op.count - 1 },
+            moved: 'second',
           },
         }
   }
@@ -1196,6 +1298,39 @@ function materializeSharedGroupsTheShiftBreaks(
   )
 }
 
+/// A row move reorders cells, so a shared formula whose cells or references
+/// meet the moved rows no longer reads the same from cell to cell: each cell
+/// gets its own text first.
+function materializeSharedGroupsTheMoveTouches(
+  xml: string,
+  movedSheetName: string,
+  swap: BlockSwap['swap'],
+  cellsMove: boolean,
+): string {
+  const meets = (start: number, end: number): boolean =>
+    spansOverlap(start, end, swap.first.start, swap.second.end)
+  return materializeSharedFormulaGroups(
+    xml,
+    ({ anchor, formula, followers }) => {
+      const cells = [anchor, ...followers]
+      const rows = cells.map((cell) => cell.row)
+      const top = rows.reduce((a, b) => Math.min(a, b), anchor.row)
+      const bottom = rows.reduce((a, b) => Math.max(a, b), anchor.row)
+      if (cellsMove && meets(top, bottom)) return true
+      return axisReferences(formula, movedSheetName, 'row', !cellsMove).some(
+        (reference) =>
+          reference.shifts &&
+          meets(
+            reference.start + (reference.startRelative ? top - anchor.row : 0),
+            reference.end + (reference.endRelative ? bottom - anchor.row : 0),
+          ),
+      )
+    },
+    () => false,
+    'throw',
+  )
+}
+
 interface AxisReference {
   readonly shifts: boolean
   readonly range: boolean
@@ -1212,8 +1347,7 @@ function axisReferences(
   qualifiedOnly: boolean,
 ): AxisReference[] {
   const references: AxisReference[] = []
-  formula.split('"').forEach((segment, index) => {
-    if (index % 2 === 1) return
+  mapReferenceText(formula, (segment) => {
     for (const match of segment.matchAll(FORMULA_REFERENCE_PATTERN)) {
       const qualifier = match[2]
       const parts = (match[3] ?? '').split(':').map((part) => axisOrdinal(part, axis))
@@ -1229,6 +1363,7 @@ function axisReferences(
         endRelative: last.relative,
       })
     }
+    return segment
   })
   return references
 }
@@ -1388,31 +1523,12 @@ function movePosition(position: number, shift: Shift): number | null {
 /// Shifts an inclusive 0-based range. Deleting part of it shrinks it (Excel
 /// semantics for merges, scoped ranges, and SUM-style range references);
 /// null only when the whole range is deleted. Inserting inside expands it.
-/// For swaps the mapping is three-way: ranges outside or containing the
-/// swapped blocks stay put, ranges inside one block move with it, and
-/// anything partially overlapping fails closed — there is no faithful
-/// single-range image of a torn range.
 function moveRange(
   start: number,
   end: number,
   shift: Shift,
 ): { start: number; end: number } | null {
-  if (shift.swap) {
-    const { first, second } = shift.swap
-    if (end < first.start || start > second.end) return { start, end }
-    if (start <= first.start && end >= second.end) return { start, end }
-    if (start >= first.start && end <= first.end) {
-      const delta = second.end - second.start + 1
-      return { start: start + delta, end: end + delta }
-    }
-    if (start >= second.start && end <= second.end) {
-      const delta = first.end - first.start + 1
-      return { start: start - delta, end: end - delta }
-    }
-    throw new StructuralShiftError(
-      'A range partially overlaps the moved rows — the move cannot be saved.',
-    )
-  }
+  if (shift.swap) return moveRangeAroundRows(start, end, shift.swap)
   if (shift.deleted) {
     const { start: ds, end: de } = shift.deleted
     if (start >= ds && end <= de) return null
@@ -1424,6 +1540,110 @@ function moveRange(
     start: start >= shift.boundary ? start + shift.delta : start,
     end: end >= shift.boundary ? end + shift.delta : end,
   }
+}
+
+/// Excel moves rows by opening a gap at the target, carrying the cells over and
+/// closing the old place, and a range follows its two edge cells: a carried edge
+/// takes the range along unless that would turn it inside out, and rows dropped
+/// inside a range join it.
+function moveRangeAroundRows(start: number, end: number, swap: BlockSwap['swap']): Span {
+  const block = swap[swap.moved]
+  const count = block.end - block.start + 1
+  const target = swap.moved === 'first' ? swap.second.end + 1 : swap.first.start
+  const open = (position: number): number => (position >= target ? position + count : position)
+  const from = { start: open(block.start), end: open(block.end) }
+  const carry = target - from.start
+  const carried = (position: number): boolean => position >= from.start && position <= from.end
+  let top = open(start)
+  let bottom = open(end)
+  if (carried(top) && carried(bottom)) {
+    top += carry
+    bottom += carry
+  } else if (carried(top)) {
+    const landed = top + carry
+    if (landed > bottom) top = from.end + 1
+    else if (landed < top || from.start < top) top = landed
+  } else if (carried(bottom)) {
+    const landed = bottom + carry
+    if (landed < top) bottom = from.start - 1
+    else if (landed > bottom || from.end > bottom) bottom = landed
+  }
+  return {
+    start: top > from.end ? top - count : Math.min(top, from.start),
+    end: bottom > from.end ? bottom - count : Math.min(bottom, from.start - 1),
+  }
+}
+
+/// Merges and objects are one piece: they move whole or stay, and rows dropped
+/// inside stretch them. Null when the move takes only part of one.
+function moveSolidRange(start: number, end: number, swap: BlockSwap['swap']): Span | null {
+  const { first, second } = swap
+  if (end < first.start || start > second.end) return { start, end }
+  if (start <= first.start && end >= second.end) return { start, end }
+  const block = swap[swap.moved]
+  const torn = start <= block.end && end >= block.start && (start < block.start || end > block.end)
+  return torn ? null : moveRangeAroundRows(start, end, swap)
+}
+
+/// An object the move cuts through keeps its size and goes with its top edge.
+function moveObjectRange(start: number, end: number, shift: BlockSwap): Span {
+  const moved = moveSolidRange(start, end, shift.swap)
+  if (moved !== null) return moved
+  const top = movePosition(start, shift) ?? start
+  return { start: top, end: top + end - start }
+}
+
+/// A validation or conditional format stays with its own rows, in as many
+/// pieces as the move leaves; rows from elsewhere dropped into it take it on.
+function moveRuleRef(ref: string, shift: Shift, axis: Axis): string[] {
+  const [from = '', to] = ref.split(':')
+  const start = parseA1(from)
+  const end = parseA1(to ?? '')
+  if (!shift.swap || axis !== 'row' || !start || !end) {
+    const moved = moveRefRange(ref, shift, axis)
+    return moved === null ? [] : [moved]
+  }
+  const { first, second } = shift.swap
+  const block = shift.swap[shift.swap.moved]
+  const target = shift.swap.moved === 'first' ? second.end + 1 : first.start
+  const joins =
+    (block.end < start.row || block.start > end.row) && target > start.row && target <= end.row + 1
+  const cuts = [first, second, { start: 0, end: first.start - 1 }]
+  cuts.push({ start: second.end + 1, end: Math.max(end.row, second.end) })
+  const pieces = cuts
+    .filter((cut) =>
+      joins && cut.start === block.start ? true : cut.start <= end.row && cut.end >= start.row,
+    )
+    .map((cut) => {
+      const whole = joins && cut.start === block.start
+      const top = whole ? cut.start : Math.max(cut.start, start.row)
+      const bottom = whole ? cut.end : Math.min(cut.end, end.row)
+      return { start: movePosition(top, shift) ?? top, end: movePosition(bottom, shift) ?? bottom }
+    })
+    .sort((a, b) => a.start - b.start)
+  const joined: { start: number; end: number }[] = []
+  for (const piece of pieces) {
+    const last = joined[joined.length - 1]
+    if (last && piece.start <= last.end + 1) last.end = Math.max(last.end, piece.end)
+    else joined.push({ ...piece })
+  }
+  const left = columnToLetters(start.column)
+  const right = columnToLetters(end.column)
+  return joined.map((piece) =>
+    left === right && piece.start === piece.end
+      ? `${left}${piece.start + 1}`
+      : `${left}${piece.start + 1}:${right}${piece.end + 1}`,
+  )
+}
+
+function hullOfRefs(refs: readonly string[]): string {
+  const cells = refs.flatMap((ref) => ref.split(':')).flatMap((ref) => parseA1(ref) ?? [])
+  const rows = cells.map((cell) => cell.row)
+  const columns = cells.map((cell) => cell.column)
+  return (
+    `${columnToLetters(Math.min(...columns))}${Math.min(...rows) + 1}:` +
+    `${columnToLetters(Math.max(...columns))}${Math.max(...rows) + 1}`
+  )
 }
 
 function transformSheetRows(xml: string, shift: Shift): string {
@@ -1617,7 +1837,7 @@ function transformColDefinitions(xml: string, shift: Shift): string {
   // than assuming min comes first: the old pattern only matched the schema
   // order, and a <col> written max-before-min was left unshifted, stranding
   // its width on the wrong columns after an insert or delete.
-  return xml.replace(/<col\b([^>]*?)\/>/g, (full, attributes: string) => {
+  const result = xml.replace(/<col\b([^>]*?)\/>/g, (full, attributes: string) => {
     const min = readPositiveInteger(readTagAttribute(attributes, 'min'))
     const max = readPositiveInteger(readTagAttribute(attributes, 'max'))
     if (min === undefined || max === undefined) return full
@@ -1629,6 +1849,8 @@ function transformColDefinitions(xml: string, shift: Shift): string {
       String(moved.end + 1),
     )
   })
+  // Excel calls a file with an empty <cols> damaged.
+  return result.replace(/<cols\b[^>]*>\s*<\/cols>/, '')
 }
 
 /// Rewrites `<f>` bodies plus shared/array formula `ref` attributes, and the
@@ -1636,7 +1858,7 @@ function transformColDefinitions(xml: string, shift: Shift): string {
 /// data validation rules.
 function transformFormulas(xml: string, sheetName: string, shift: Shift, axis: Axis): string {
   // Self-closing `<f .../>` must not match — see shiftCrossSheetFormulas.
-  let result = xml.replace(
+  const result = xml.replace(
     /<f\b([^>]*[^/>])?>([\s\S]*?)<\/f>/g,
     (_full, rawAttributes: string | undefined, body: string) => {
       const attributes = rawAttributes ?? ''
@@ -1662,19 +1884,54 @@ function transformFormulas(xml: string, sheetName: string, shift: Shift, axis: A
       return `<f${newAttributes}>${rewritten}</f>`
     },
   )
-  result = result.replace(
-    /<(formula[12]?)>([\s\S]*?)<\/\1>/g,
-    (_full, tag: string, body: string) =>
-      `<${tag}>${escapeXmlText(shiftFormulaText(decodeEntities(body), sheetName, shift, axis))}</${tag}>`,
+  const rewriteRule = (rule: string, rewrite: (text: string) => string): string =>
+    rule.replace(
+      /<(formula[12]?)>([\s\S]*?)<\/\1>/g,
+      (_full, tag: string, body: string) =>
+        `<${tag}>${escapeXmlText(rewrite(decodeEntities(body)))}</${tag}>`,
+    )
+  if (!shift.swap || axis !== 'row') {
+    return rewriteRule(result, (text) => shiftFormulaText(text, sheetName, shift, axis))
+  }
+  // A rule's formula is written for the top cell of its ranges, which a move
+  // may replace.
+  return result.replace(
+    /<(dataValidation|conditionalFormatting)\b[^>]*?\bsqref="([^"]+)"[^>]*>[\s\S]*?<\/\1>/g,
+    (rule, _tag: string, sqref: string) => {
+      const refs = sqref.split(' ')
+      const top = topRow(refs)
+      const newTop = topRow(refs.flatMap((ref) => moveRuleRef(ref, shift, axis)))
+      return rewriteRule(rule, (text) => reanchorFormula(text, sheetName, shift, top, newTop))
+    },
   )
-  return result
+}
+
+function topRow(refs: readonly string[]): number {
+  return refs.reduce(
+    (top, ref) => Math.min(top, parseA1(ref.split(':')[0] ?? '')?.row ?? top),
+    Number.MAX_SAFE_INTEGER,
+  )
+}
+
+/// A formula written for row `from`, after the rows shift, written for `to`.
+function reanchorFormula(
+  text: string,
+  sheetName: string,
+  shift: Shift,
+  from: number,
+  to: number,
+): string {
+  const shifted = shiftFormulaText(text, sheetName, shift, 'row')
+  const landed = movePosition(from, shift)
+  if (landed === null || landed === to) return shifted
+  return translateSharedFormula(shifted, to - landed, 0) ?? shifted
 }
 
 /// Shifts merges and range-scoped feature elements. Elements whose every
 /// range is deleted are removed outright.
 function transformRangedFeatures(xml: string, shift: Shift, axis: Axis): string {
   let result = xml.replace(/<mergeCell\b[^>]*\bref="([^"]+)"[^>]*\/>/g, (full, ref: string) => {
-    const moved = moveRefRange(ref, shift, axis)
+    const moved = shift.swap ? moveMergeRef(ref, shift.swap) : moveRefRange(ref, shift, axis)
     return moved === null ? '' : full.replace(/ref="[^"]+"/, () => `ref="${moved}"`)
   })
   result = result.replace(
@@ -1692,7 +1949,9 @@ function transformRangedFeatures(xml: string, shift: Shift, axis: Axis): string 
   result = result.replace(
     /(<dimension\b[^>]*?\bref=")([^"]+)(")/g,
     (full, prefix: string, ref: string, suffix: string) => {
-      const moved = moveRefRange(ref, shift, axis)
+      const moved = shift.swap
+        ? hullOfRefs(moveRuleRef(ref, shift, axis))
+        : moveRefRange(ref, shift, axis)
       return moved === null ? full : `${prefix}${moved}${suffix}`
     },
   )
@@ -1707,15 +1966,15 @@ function transformRangedFeatures(xml: string, shift: Shift, axis: Axis): string 
       (element) => {
         const refMatch = new RegExp(`\\b${attribute}="([^"]+)"`).exec(element)
         if (!refMatch?.[1]) return element
-        const moved = refMatch[1]
-          .split(' ')
-          .map((ref) => moveRefRange(ref, shift, axis))
-          .filter((ref): ref is string => ref !== null)
-        if (moved.length === 0) return ''
-        return element.replace(
-          new RegExp(`\\b${attribute}="[^"]+"`),
-          () => `${attribute}="${moved.join(' ')}"`,
-        )
+        const moved = refMatch[1].split(' ').flatMap((ref) => moveRuleRef(ref, shift, axis))
+        const placed = (refs: string): string =>
+          element.replace(new RegExp(`\\b${attribute}="[^"]+"`), () => `${attribute}="${refs}"`)
+        // A hyperlink covers one range; a rule may list several.
+        return tag === 'hyperlink'
+          ? moved.map(placed).join('')
+          : moved.length === 0
+            ? ''
+            : placed(moved.join(' '))
       },
     )
   }
@@ -1726,7 +1985,8 @@ function transformRangedFeatures(xml: string, shift: Shift, axis: Axis): string 
       return count === 0 ? '' : `${prefix}${count}${mid}${inner}${close}`
     },
   )
-  return result
+  // Excel calls a file with an empty list damaged.
+  return result.replace(/<(hyperlinks|dataValidations)\b[^>]*>\s*<\/\1>/g, '')
 }
 
 function shiftAutoFilterCriteria(element: string, shift: Shift, axis: Axis): string {
@@ -1782,6 +2042,20 @@ function assertSwapKeepsAnchorIntact(ref: string, swap: BlockSwap['swap']): void
   throw new StructuralShiftError(
     'A shared formula anchor overlaps the moved rows — the move cannot be saved.',
   )
+}
+
+function moveMergeRef(ref: string, swap: BlockSwap['swap']): string {
+  const [from = '', to = from] = ref.split(':')
+  const start = parseA1(from)
+  const end = parseA1(to)
+  if (!start || !end) return ref
+  const moved = moveSolidRange(start.row, end.row, swap)
+  if (moved === null) {
+    throw new StructuralShiftError(
+      'Merged cells partially overlap the moved rows — the move cannot be saved.',
+    )
+  }
+  return `${columnToLetters(start.column)}${moved.start + 1}:${columnToLetters(end.column)}${moved.end + 1}`
 }
 
 function moveRefRange(ref: string, shift: Shift, axis: Axis): string | null {
@@ -1845,9 +2119,40 @@ export const FORMULA_REFERENCE_PATTERN = new RegExp(
   'gu',
 )
 
+/// A formula's text after rows move, read off desktop Excel.
+export function moveFormulaRows(
+  formula: string,
+  sheetName: string,
+  move: Extract<RowColumnOp, { kind: 'move-rows' }>,
+  qualifiedOnly: boolean,
+): string {
+  return shiftFormulaText(formula, sheetName, toShift(move), 'row', qualifiedOnly)
+}
+
+/// A formula's text after one row or column op.
+export function shiftFormulaForOp(
+  formula: string,
+  sheetName: string,
+  op: RowColumnOp,
+  qualifiedOnly: boolean,
+): string {
+  return shiftFormulaText(formula, sheetName, toShift(op), axisOf(op), qualifiedOnly)
+}
+
+/// A table's column specifier: `[Amount]`, `[[#This Row],[Q2]]`.
+export const BRACKETS = "\\[(?:'.|[^\\[\\]']|\\[(?:'.|[^\\[\\]'])*\\])*\\]"
+/// A reference into another workbook, whole: `[1]Data!A3`, `[1]!Name`,
+/// `'C:\dir\[Book.xlsx]A b'!C3`. `(?!!)` keeps a quoted name's closing quote
+/// from opening a match.
+const EXTERNAL_REFERENCE =
+  "(?:'(?!!)(?:[^']|'')*\\[(?:[^']|'')*'" +
+  '|\\[[^\\[\\]]*\\](?:[\\p{L}\\p{N}_.]+(?::[\\p{L}\\p{N}_.]+)?)?)' +
+  '![$\\p{L}\\p{N}_.#]*(?::[$\\p{L}\\p{N}_.]+)*'
+const NOT_REFERENCES = new RegExp(`("[^"]*"|${EXTERNAL_REFERENCE}|${BRACKETS})`, 'u')
+
 /// Shifts A1 references in a formula, preserving `$` markers and other
-/// sheets' qualified references. String literals are left untouched. A
-/// reference fully inside a deleted range aborts (Excel would emit #REF!).
+/// sheets' qualified references. String literals and bracketed column names are
+/// left untouched. A reference fully inside a deleted range becomes #REF!.
 /// With qualifiedOnly, only references explicitly qualified with sheetName
 /// shift — the mode for rewriting OTHER sheets' formulas.
 export function shiftFormulaText(
@@ -1859,14 +2164,26 @@ export function shiftFormulaText(
 ): string {
   // Formula string literals use "" escaping, so splitting on `"` leaves
   // literal content in the odd-indexed segments.
+  return mapReferenceText(formula, (segment) =>
+    shiftFormulaSegment(segment, sheetName, shift, axis, qualifiedOnly),
+  )
+}
+
+/// Rewrites the parts of a formula that can hold cell references: not its
+/// string literals, references into other workbooks, nor the bracketed column
+/// names of a table (`Sales[Q2]`).
+function mapReferenceText(
+  formula: string,
+  rewrite: (text: string) => string,
+  rewriteExternal: (text: string) => string = (text) => text,
+): string {
   return formula
-    .split('"')
-    .map((segment, index) =>
-      index % 2 === 1
-        ? segment
-        : shiftFormulaSegment(segment, sheetName, shift, axis, qualifiedOnly),
-    )
-    .join('"')
+    .split(NOT_REFERENCES)
+    .map((segment, index) => {
+      if (index % 2 === 0) return rewrite(segment)
+      return /^"|\]$/.test(segment) ? segment : rewriteExternal(segment)
+    })
+    .join('')
 }
 
 function shiftFormulaSegment(
@@ -1881,12 +2198,7 @@ function shiftFormulaSegment(
     (full, lead: string, qualifier: string | undefined, token: string) => {
       if (qualifier === undefined && qualifiedOnly) return full
       if (qualifier !== undefined && !qualifierMatches(qualifier, sheetName)) return full
-      const shifted = shiftReferenceToken(token, shift, axis)
-      if (shifted === null) {
-        throw new StructuralShiftError(
-          `A formula references the deleted range (${token}) — deletion aborted.`,
-        )
-      }
+      const shifted = shiftReferenceToken(token, shift, axis) ?? '#REF!'
       return `${lead}${qualifier === undefined ? '' : `${qualifier}!`}${shifted}`
     },
   )
@@ -1956,24 +2268,24 @@ export function translateSharedFormula(
 ): string | null {
   if (rowDelta === 0 && columnDelta === 0) return formula
   let failed = false
-  const translated = formula
-    .split('"')
-    .map((segment, index) =>
-      index % 2 === 1
-        ? segment
-        : segment.replace(
-            FORMULA_REFERENCE_PATTERN,
-            (full, lead: string, qualifier: string | undefined, token: string) => {
-              const moved = translateSharedToken(token, rowDelta, columnDelta)
-              if (moved === null) {
-                failed = true
-                return full
-              }
-              return `${lead}${qualifier === undefined ? '' : `${qualifier}!`}${moved}`
-            },
-          ),
+  const translate = (segment: string): string =>
+    segment.replace(
+      FORMULA_REFERENCE_PATTERN,
+      (full, lead: string, qualifier: string | undefined, token: string) => {
+        const moved = translateSharedToken(token, rowDelta, columnDelta)
+        if (moved === null) {
+          failed = true
+          return full
+        }
+        return `${lead}${qualifier === undefined ? '' : `${qualifier}!`}${moved}`
+      },
     )
-    .join('"')
+  // Another workbook's cells do not move with this one's rows, but a copied
+  // formula reads its own cell there like anywhere else.
+  const translated = mapReferenceText(formula, translate, (reference) => {
+    const cells = reference.lastIndexOf('!') + 1
+    return reference.slice(0, cells) + translate(reference.slice(cells))
+  })
   return failed ? null : translated
 }
 

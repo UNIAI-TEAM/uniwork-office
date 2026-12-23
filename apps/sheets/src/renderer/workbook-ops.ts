@@ -19,7 +19,6 @@ import type {
   AddTableOperation,
   AddTableRowOperation,
   DeleteTableColumnOperation,
-  DeleteTableRowOperation,
 } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import { columnLabel, parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { renameRefSheet } from '@genoffice/xlsx-gateway/domain/chart-visual'
@@ -52,6 +51,7 @@ import {
   fileTableArea,
   liveFileTables,
   optionsOfTableAdd,
+  tableAddDataRows,
   uniqueColumnNames,
 } from './table-design'
 import { DEFAULT_TABLE_STYLE, builtinTablePalette, tableThemeJson } from './table-styles'
@@ -158,36 +158,13 @@ export function applyAiTableRowAdd(
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(op.sheetId)
   if (!worksheet) throw new Error(`Unknown sheet: ${op.sheetId}`)
   const count = op.count ?? 1
-  const dataRows = tableEntry.area.endRow - tableEntry.area.startRow
+  const data = tableAddDataRows(tableEntry)
   // row is 1-based within data region; default = append at end
-  const insertDataRow = op.row ?? dataRows + 1
-  // Absolute sheet row: header is tableEntry.area.startRow (0-based),
-  // data starts at startRow + 1.  Insert before this row in the sheet.
-  const sheetRow = tableEntry.area.startRow + insertDataRow
+  const sheetRow = data.start + (op.row ?? data.count + 1) - 1
   worksheet.insertRowsBefore(sheetRow, count)
   // Expand the journal entry's area
   updateTableAdd(state.editJournal, op.sheetId, op.tableName, {
     area: { ...tableEntry.area, endRow: tableEntry.area.endRow + count },
-  })
-}
-
-/// AI delete_table_row: removes one or more rows from a session-added table.
-export function applyAiTableRowDelete(
-  runtime: UniverRuntime,
-  state: LazyWorkbookState,
-  op: DeleteTableRowOperation,
-): void {
-  const tableEntry = state.editJournal.tableAdds.find(
-    (t) => t.sheetId === op.sheetId && t.name.toLowerCase() === op.tableName.toLowerCase(),
-  )
-  if (!tableEntry) throw new Error(`Table "${op.tableName}" not found in session journal.`)
-  const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(op.sheetId)
-  if (!worksheet) throw new Error(`Unknown sheet: ${op.sheetId}`)
-  const count = op.count ?? 1
-  const sheetRow = tableEntry.area.startRow + op.row // 1-based data row → absolute
-  worksheet.deleteRows(sheetRow, count)
-  updateTableAdd(state.editJournal, op.sheetId, op.tableName, {
-    area: { ...tableEntry.area, endRow: tableEntry.area.endRow - count },
   })
 }
 

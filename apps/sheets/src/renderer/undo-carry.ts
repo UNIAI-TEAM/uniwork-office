@@ -35,6 +35,7 @@
  */
 import { IUndoRedoService } from '@univerjs/core'
 
+import { settleHeldFormulas, type HeldFormulas } from './undo-restore'
 import type { UniverRuntime } from './univer-state'
 
 /// Custom mutation id used by pushVisualUndo (univer-sync.ts) for chart /
@@ -50,6 +51,8 @@ export interface CarriedUndoItem {
   unitID: string
   undoMutations: readonly CarriedMutation[]
   redoMutations: readonly CarriedMutation[]
+  /// See undo-restore: formulas the grid held only the results of.
+  heldFormulas?: HeldFormulas
 }
 
 export interface UndoCarry {
@@ -121,10 +124,27 @@ const DECORATION_MUTATIONS = new Set([
   'formula.mutation.remove-defined-name',
 ])
 
+/// The plain theme every file table is installed with (registerFileTables); a
+/// table style the user picks has another name.
+function mutesFileTable({ id, params }: CarriedMutation): boolean {
+  const { styleName, styleJSON } = (params ?? {}) as {
+    styleName?: string
+    styleJSON?: { name?: string }
+  }
+  const name =
+    id === 'sheet.mutation.add-range-theme'
+      ? styleJSON?.name
+      : id === 'sheet.mutation.remove-range-theme'
+        ? styleName
+        : undefined
+  return name?.startsWith('plain-file-table-') === true
+}
+
 export function isLoadArtifact(item: CarriedUndoItem): boolean {
   const mutations = [...item.undoMutations, ...item.redoMutations]
   return (
-    mutations.length > 0 && mutations.every((mutation) => DECORATION_MUTATIONS.has(mutation.id))
+    mutations.length > 0 &&
+    mutations.every((mutation) => DECORATION_MUTATIONS.has(mutation.id) || mutesFileTable(mutation))
   )
 }
 
@@ -153,6 +173,43 @@ export function undoStackDepth(runtime: UniverRuntime | null, pinnedUnitId?: str
   }
 }
 
+/// The redo params behind a mutation of the undo step now running. What was
+/// noted on them when the edit ran is still there after a save.
+export function redoParamsOf(runtime: UniverRuntime, unitId: string, undoParams: unknown): unknown {
+  const item = undoRedoService(runtime)._undoStacks?.get(unitId)?.at(-1)
+  const undone = item?.undoMutations.find((mutation) => mutation.params === undoParams)
+  if (!item || !undone) return undefined
+  const same = (mutation: CarriedMutation): boolean => mutation.id === undone.id
+  const at = item.undoMutations.filter(same).indexOf(undone)
+  return item.redoMutations.filter(same)[at]?.params
+}
+
+/// The params of the row delete that an insert of the undo step now running
+/// takes back.
+export function undoneDeleteParamsOf(
+  runtime: UniverRuntime,
+  unitId: string,
+  rows: { readonly startRow: number; readonly endRow: number },
+): unknown {
+  const item = undoRedoService(runtime)._undoStacks?.get(unitId)?.at(-1)
+  return item?.redoMutations.find(({ id, params }) => {
+    const { range } = (params ?? {}) as { range?: { startRow?: number; endRow?: number } }
+    return (
+      id === 'sheet.mutation.remove-rows' &&
+      range?.startRow === rows.startRow &&
+      range.endRow === rows.endRow
+    )
+  })?.params
+}
+
+/// The undo step now running.
+export function runningUndoStep(
+  runtime: UniverRuntime,
+  unitId: string,
+): CarriedUndoItem | undefined {
+  return undoRedoService(runtime)._undoStacks?.get(unitId)?.at(-1)
+}
+
 /// Snapshot the active unit's undo stack, rewritten against the saved file's
 /// unitId. Must run while the pre-save unit is still alive (style pool).
 /// Returns null when there is nothing carriable; never throws.
@@ -167,8 +224,10 @@ export function captureUndoCarry(runtime: UniverRuntime | null, newSha: string):
     const redoable = carriableSuffix(service._redoStacks?.get(oldUnitId) ?? [])
     if (undoable.length === 0 && redoable.length === 0) return null
     const styles = (workbook.getSnapshot().styles ?? {}) as Record<string, unknown>
-    const rewrite = (item: CarriedUndoItem): unknown =>
-      rewriteCarriedValue(item, oldUnitId, newUnitId, styles)
+    const rewrite = (item: CarriedUndoItem): unknown => {
+      settleHeldFormulas(item)
+      return rewriteCarriedValue(item, oldUnitId, newUnitId, styles)
+    }
     return {
       unitId: newUnitId,
       items: undoable.map(rewrite),

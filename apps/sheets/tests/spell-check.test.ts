@@ -132,6 +132,21 @@ describe('collectWorkbookTextCells', () => {
     expect(cellHoldsFileFormula(state, 'copy', 5, 0)).toBe(true)
   })
 
+  it('knows a formula the journal holds for a cell the grid shows as text', () => {
+    const editJournal = createEditJournal()
+    const state = {
+      editJournal,
+      formulaText: new Map(),
+      formulaTextTruncated: new Set<string>(),
+      sharedFormulaGroups: new Map(),
+    } as unknown as LazyWorkbookState
+    recordSetRangeValues(editJournal, 's', { 0: { 0: { v: 'teh' }, 1: { v: 'teh' } } })
+    const cells = editJournal.cells.get('s')!
+    cells.set('0:0', { ...cells.get('0:0')!, heldFormula: '="teh"' })
+    expect(cellHoldsFileFormula(state, 's', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 's', 0, 1)).toBe(false)
+  })
+
   it('knows the formulas of a sheet copied from a fully loaded workbook', () => {
     const editJournal = createEditJournal()
     const state = {

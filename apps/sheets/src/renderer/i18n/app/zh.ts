@@ -298,7 +298,6 @@ export const zh = {
   appFormulaTooExpensive:
     '该公式要对大区间做逐元素统计，计算量过大会导致界面卡死——已取消。请缩小引用区间后重试。',
   appPivotSheetNoStructural: '该工作表含数据透视表——暂不支持结构变更。',
-  appDeleteSpanFormulas: '有公式仅引用被删除的行/列——请先更新或删除这些公式。',
   appIconSetUnsupported: '该图标组合无法保存为 xlsx 文件，请换用其他图标集。',
   appFullLoadFilterTitle: '此操作需要完整加载',
   appFullLoadFilterBody:
@@ -313,6 +312,18 @@ export const zh = {
   appSortRangeTooLarge: '所选区域过大，无法一次排序或移动，请减少选中的单元格。',
   appDialogCancel: '取消',
   appPivotSheetNoMove: '该工作表含数据透视表——暂不支持移动区域。',
+  appTableHeaderDelete: 'Excel 表格必须保留标题行——请删除整个表格，或不要选中标题行。',
+  appTableSideBySide:
+    '这些行包含两个并排的表格，其中一个会失去全部数据——请改为清除该表格的单元格内容。',
+  appTableLastRow: '这是表格的最后一行数据，且已为空——如不再需要，请删除整个表格。',
+  appArrayMoveRows:
+    '这些行属于跨越其他行的数组公式——请移动该公式的所有行，或先清除公式。',
+  appTableTooManyRuns:
+    '筛选后的行分成了太多不相连的组——请分成较小的部分删除。',
+  appTableMoveRows:
+    '可以在 Excel 表格内移动数据行，或移动整个表格，但不能把标题行、汇总行或部分数据行移出表格。',
+  appTableFilterRange: '筛选不能跨越 Excel 表格的边界——请选中表格内的一个单元格，或表格外的区域。',
+  appDvMultiSelect: 'Excel 的下拉列表每个单元格只能选一个值——多选列表无法保存到 xlsx。',
   appMergeOverTable: '所选区域位于 Excel 表格内——暂不支持合并表格中的单元格。',
   appFilterToggleFailed: '筛选没有应用——请先选中包含数据的区域。',
   appAutofillStreaming: '暂不允许向仍在流式加载的区域自动填充。',
