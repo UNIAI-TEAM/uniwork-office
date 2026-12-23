@@ -1,5 +1,6 @@
 import {
   CellValueType,
+  ICommandService,
   LocaleType,
   LogLevel,
   Univer,
@@ -7,10 +8,11 @@ import {
   type Workbook,
 } from '@univerjs/core'
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula'
-import { UniverSheetsPlugin } from '@univerjs/sheets'
+import { SetRangeValuesMutation, UniverSheetsPlugin } from '@univerjs/sheets'
 import { FWorkbook } from '@univerjs/sheets/facade'
 import { expect, it, vi } from 'vitest'
 import { handleImportCsv, type DataToolsContext } from '../src/renderer/data-tools-actions'
+import { createEditJournal, recordSetRangeValues, toSaveEdits } from '../src/renderer/edit-journal'
 
 it.each([
   ['samples.TSV', 'id\tnote\n007\tNorth, South, East, West\n42\t"one\ttwo"'],
@@ -75,6 +77,14 @@ it('imports TRUE and FALSE as logical values that formulas count', async () => {
   const workbook = univer.__getInjector().createInstance(FWorkbook, unit as Workbook)
   const sheet = workbook.getActiveSheet()
   sheet.setActiveSelection(sheet.getRange(0, 0, 1, 1))
+  const journal = createEditJournal()
+  univer
+    .__getInjector()
+    .get(ICommandService)
+    .onCommandExecuted((command) => {
+      if (command.id !== SetRangeValuesMutation.id) return
+      recordSetRangeValues(journal, 's1', (command.params as { cellValue: unknown }).cellValue)
+    })
   const bytes = new TextEncoder().encode('flag\nTRUE\nfalse\ntrue story')
   const input = {
     files: [{ name: 'a.csv', size: bytes.byteLength, arrayBuffer: async () => bytes.buffer }],
@@ -99,6 +109,12 @@ it('imports TRUE and FALSE as logical values that formulas count', async () => {
       { v: 1, t: CellValueType.BOOLEAN },
       { v: 0, t: CellValueType.BOOLEAN },
       { v: 'true story', t: CellValueType.STRING },
+    ])
+    expect(toSaveEdits(journal).map((edit) => edit.value)).toEqual([
+      'flag',
+      true,
+      false,
+      'true story',
     ])
   } finally {
     vi.unstubAllGlobals()

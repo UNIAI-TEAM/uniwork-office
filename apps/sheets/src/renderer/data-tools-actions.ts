@@ -137,8 +137,11 @@ function importCsvText(ctx: DataToolsContext, text: string, delimiter?: string):
       const cell = row[index] ?? ''
       // setValues infers a number from e.g. "00001" unless the text type is explicit.
       if (isNumericCell(cell)) return { v: Number(cell) }
-      // Untyped, TRUE and FALSE become logical values, as in Excel's import.
-      if (cell === '' || /^(?:true|false)$/i.test(cell)) return { v: cell }
+      if (cell === '') return { v: cell }
+      // TRUE and FALSE become logical values, as in Excel's import.
+      if (/^(?:true|false)$/i.test(cell)) {
+        return { v: cell.toUpperCase() === 'TRUE' ? 1 : 0, t: CellValueType.BOOLEAN }
+      }
       return { v: cell, t: CellValueType.STRING }
     }),
   )
