@@ -6,15 +6,18 @@
 }
 .note-document-actions dialog {
   margin: auto;
-  color: inherit;
-  background: Canvas;
-  color: CanvasText;
+  background: var(--popover);
+  color: var(--popover-foreground);
   padding: 1rem;
-  border: 1px solid GrayText;
+  border: 1px solid var(--border);
   border-radius: 0.6rem;
   width: min(32rem, 92vw);
   max-height: 80vh;
   overflow: auto;
+}
+/* The browser draws the drop-down list and scrollbars; tell it the page is dark. */
+.dark .note-document-actions dialog {
+  color-scheme: dark;
 }
 .note-document-actions dialog:modal,
 .note-document-actions dialog::backdrop {
@@ -50,7 +53,7 @@
   margin-inline-start: 1rem;
 }
 .note-document-actions dialog :is(button, input, select, textarea) {
-  border: 1px solid GrayText;
+  border: 1px solid var(--border);
   padding: 0.3rem 0.5rem;
   border-radius: 0.25rem;
 }
