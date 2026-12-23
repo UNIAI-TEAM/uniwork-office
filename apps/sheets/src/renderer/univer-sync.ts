@@ -2206,6 +2206,7 @@ export async function pinStreamedPrecedents(
 export interface MappedRangeRead {
   /// Result arrays translated into screen coordinates.
   readonly screen: Pick<WorkbookRangeResult, 'cells' | 'rows' | 'merges' | 'hyperlinks'>
+  /// The last batch's result in file coordinates, with the cells of every batch.
   readonly raw: WorkbookRangeResult
   readonly indexedThroughScreen: number | null
   /// File-space end row actually requested; the indexing poll compares the
@@ -2365,7 +2366,7 @@ async function readSheetRangeMappedOnce(
     }
     return {
       screen: { ...raw, cells, rows, merges, hyperlinks },
-      raw,
+      raw: { ...raw, cells },
       indexedThroughScreen: raw.indexedThroughRow,
       fileEndRow: screenRange.endRow,
     }
@@ -2411,7 +2412,7 @@ async function readSheetRangeMappedOnce(
   if (!raw) return null
   return {
     screen: mapRangeResultToScreen(ops, { ...raw, cells, rows, merges, hyperlinks }),
-    raw,
+    raw: { ...raw, cells },
     indexedThroughScreen: indexedThroughScreenRow(ops, raw.indexedThroughRow),
     fileEndRow: fileRange.endRow,
   }
@@ -3211,9 +3212,7 @@ async function loadFrozenStrip(
     if (loading) await loading
     if (lazyWorkbookRef.current !== state || keys.get(cacheKey) !== stripKey) return
     if (state.formulaMode) recordCachedFormulaValues(state, sheetId, mapped.screen.cells)
-    // As in loadRange: the store stays in file coordinates.
-    const moved = (state.editJournal.structuralOps.get(sheetId)?.length ?? 0) > 0
-    storeFormulaText(state, sheetId, moved ? mapped.raw.cells : mapped.screen.cells)
+    storeFormulaText(state, sheetId, mapped.raw.cells)
     const stripPatchRange = { ...stripRange, endRow: availableEndRow }
     recordRowStyleKeys(state, sheetId, mapped.screen.rows)
     recordHiddenFileRows(state, sheetId, mapped.screen.rows, stripPatchRange)
@@ -3643,10 +3642,8 @@ async function loadRange(
     // Every mode needs formulaText for the formula bar: formulaMode for
     // cache-only (defined-name) cells, value mode because streamed cells
     // carry no `f` in the grid at all — without the harvest a formula cell
-    // shows only its cached value. Harvest from screen.cells — raw holds
-    // only the last batch of an over-cap read — except under structural
-    // ops, where the store must stay in file coordinates.
-    storeFormulaText(state, sheetId, hasStructuralOps ? result.cells : mapped.screen.cells)
+    // shows only its cached value. The store stays in file coordinates.
+    storeFormulaText(state, sheetId, result.cells)
     // Shared-formula followers are absent from the formula index, so their
     // file-cached results are only known once their chunk streams in.
     if (!hasStructuralOps) recordCachedFormulaValues(state, sheetId, mapped.screen.cells)
