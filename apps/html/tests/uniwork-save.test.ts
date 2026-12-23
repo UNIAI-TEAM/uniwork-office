@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -300,6 +300,7 @@ describe('html save picture cleanup', () => {
     ['a link', '<a href="assets/a.png">open</a>'],
     ['an escaped address', '<a href="assets&#47;%61.png">open</a>'],
     ['an address with a named character', '<a href="assets/a&period;png">open</a>'],
+    ['an address with a named slash', '<a href="assets&sol;a&period;png">open</a>'],
   ])('keeps an inserted picture that is only named in %s', async (_form, text) => {
     const { path, contents } = await openDocument()
     const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
@@ -335,16 +336,82 @@ describe('html Save As with pictures it cannot rewrite', () => {
     expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('picture')
   })
 
-  it('keeps the original when the new folder has another picture of that name', async () => {
+  it.each([
+    ['a link', '<a href="assets/a.png">open</a>'],
+    ['an image with a srcset', '<img src="assets/a.png" srcset="assets/a.png 2x">'],
+  ])('refuses a copy whose %s would show another picture of that name', async (_form, text) => {
     const { path, contents } = await openDocument()
     const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
     const copy = join(dirname(path), 'elsewhere', 'copy.html')
     await mkdir(join(dirname(copy), 'assets'), { recursive: true })
     await writeFile(join(dirname(copy), picture), 'someone else')
     showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
-    const text = '<a href="assets/a.png">open</a>'
-    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: false })
+    expect(existsSync(copy)).toBe(false)
+    expect(await readdir(join(dirname(copy), 'assets'))).toEqual(['a.png'])
     expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('someone else')
     expect(await readFile(join(dirname(path), picture), 'utf8')).toBe('picture')
+  })
+
+  it('keeps the original when the text only speaks of a name the new folder uses', async () => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    const copy = join(dirname(path), 'elsewhere', 'copy.html')
+    await mkdir(join(dirname(copy), 'assets'), { recursive: true })
+    await writeFile(join(dirname(copy), picture), 'someone else')
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    const text = '<p>See a.png</p>'
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await readFile(join(dirname(path), picture), 'utf8')).toBe('picture')
+  })
+
+  it('takes along only the pictures the page names', async () => {
+    const { path, contents } = await openDocument()
+    await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    await writeImageIntoOwnedAssets(path, 'private.png', Buffer.from('another page'))
+    const copy = join(dirname(path), 'elsewhere', 'copy.html')
+    await mkdir(dirname(copy))
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    const text = '<a href="assets/a&period;png">open</a>'
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    const names = await readdir(join(dirname(copy), 'assets'))
+    expect(names.filter((name) => name.endsWith('.png'))).toEqual(['a.png'])
+  })
+
+  it('carries a script picture of a page that was made elsewhere', async () => {
+    const { path, contents } = await openDocument()
+    await mkdir(join(dirname(path), 'assets'))
+    await writeFile(join(dirname(path), 'assets', 'late.png'), 'late')
+    const copy = join(dirname(path), 'elsewhere', 'copy.html')
+    await mkdir(dirname(copy))
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    const text = `<script>const s='<img src="assets/late.png">'</script>`
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await readFile(join(dirname(copy), 'assets', 'late.png'), 'utf8')).toBe('late')
+  })
+
+  it('does not follow a picture that was replaced by a link out of the folder', async ({
+    skip,
+  }) => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    const outside = await mkdtemp(join(tmpdir(), 'uniwork-html-outside-'))
+    try {
+      await writeFile(join(outside, 'secret.png'), 'secret')
+      await rm(join(dirname(path), picture))
+      try {
+        await symlink(join(outside, 'secret.png'), join(dirname(path), picture))
+      } catch {
+        skip('Windows without the right to make links')
+      }
+      const copy = join(dirname(path), 'elsewhere', 'copy.html')
+      await mkdir(dirname(copy))
+      showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+      const text = '<a href="assets/a.png">open</a>'
+      expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+      expect(existsSync(join(dirname(copy), picture))).toBe(false)
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
   })
 })

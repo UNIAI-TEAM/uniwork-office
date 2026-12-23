@@ -1,8 +1,13 @@
 import { lstat, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import { parseFragment } from 'parse5'
 import type { atomicWriteFile as writeAtomic } from './atomic-write'
 import { copyFileExclusive } from './copy-file'
-import { inspectMarkdownImages, siblingImageSources } from './asset-markup'
+import {
+  extractDocumentImageSources,
+  inspectMarkdownImages,
+  siblingImageSources,
+} from './asset-markup'
 import {
   assetsDirFor,
   createManifestStore,
@@ -56,21 +61,21 @@ function keepReferences(manifest: OwnedAssetManifest, keep: (name: string) => bo
   }
 }
 
-/**
- * Owned files whose name occurs anywhere in a document. Deleting a picture cannot be undone, so
- * cleanup keeps it for any mention: srcset, a link, a comment, a script string, a wiki embed.
- */
-function mentionedAssets(text: string, ownedNames: ReadonlySet<string>): string[] {
-  if (ownedNames.size === 0) return []
-  const plain = (value: string) => value.normalize('NFC').toLowerCase()
+const plain = (value: string) => value.normalize('NFC').toLowerCase()
+
+/** A document's text as written and with its HTML, URL and script escapes decoded. */
+function readableTexts(text: string): string[] {
+  const characters = new Map<string, string>()
   const decoded = text
-    .replace(/&#(?:x([0-9a-f]{1,6})|(\d{1,7}));?/gi, (entity, hex, decimal) => {
-      const code = hex ? parseInt(hex, 16) : Number(decimal)
-      return code <= 0x10ffff ? String.fromCodePoint(code) : entity
+    .replace(/&(?:#x?[\da-f]+|[a-z][a-z\d]*);?/gi, (entity) => {
+      let character = characters.get(entity)
+      if (character === undefined) {
+        const [node] = parseFragment(entity).childNodes
+        character = node && 'value' in node ? node.value : entity
+        characters.set(entity, character)
+      }
+      return character
     })
-    .replace(/&amp;/gi, '&')
-    .replace(/&apos;/gi, "'")
-    .replace(/&(?:quot|lt|gt);/gi, '"')
     .replace(/(?:%[0-9a-f]{2})+/gi, (escaped) => {
       try {
         return decodeURIComponent(escaped)
@@ -79,9 +84,16 @@ function mentionedAssets(text: string, ownedNames: ReadonlySet<string>): string[
       }
     })
     .replace(/\\/g, '')
-  // Any other named character could be part of a name: keep everything rather than guess.
-  if (/assets[/\\][^\s"'<>]*&[a-z][a-z\d]*;/i.test(decoded)) return [...ownedNames]
-  const written = [plain(text), plain(decoded)]
+  return [plain(text), plain(decoded)]
+}
+
+/**
+ * Owned files whose name occurs anywhere in a document. Deleting a picture cannot be undone, so
+ * cleanup keeps it for any mention: srcset, a link, a comment, a script string, a wiki embed.
+ */
+function mentionedAssets(text: string, ownedNames: ReadonlySet<string>): string[] {
+  if (ownedNames.size === 0) return []
+  const written = readableTexts(text)
   return [...ownedNames].filter((name) => written.some((value) => value.includes(plain(name))))
 }
 
@@ -212,10 +224,16 @@ export function createAssetLifecycle({
     let rewritten = text
     const unresolved: string[] = []
     const sourceManifest = await store.readOwnedAssetManifest(sourceDocumentPath).catch(() => null)
-    const mentioned = mentionedAssets(
-      text,
-      new Set(sourceManifest?.files.map((file) => file.name) ?? []),
+    const mentioned = new Set(
+      mentionedAssets(text, new Set(sourceManifest?.files.map((file) => file.name) ?? [])),
     )
+    // A page from elsewhere has no manifest; a script's own <img> still shows its picture.
+    if (format === 'html') {
+      for (const source of extractDocumentImageSources(text)) {
+        const name = ownedNameForSource(source)
+        if (name) mentioned.add(name)
+      }
+    }
     const created: OwnedAssetRecord[] = []
     const rewrites = new Map<string, string>()
     const targetAssetsDir = await ensureAssetsDir(targetDocumentPath)
@@ -257,18 +275,37 @@ export function createAssetLifecycle({
           copiedByRealPath.set(safeSource, authored)
           rewrites.set(source, authored)
         }
+        if (rewrites.size) {
+          rewritten = doc.rewrite(rewrites)
+          const rewrittenDestinations = new Set(inspect(rewritten).sources)
+          for (const destination of rewrites.values()) {
+            if (!rewrittenDestinations.has(destination)) {
+              throw new Error(
+                `could not safely rewrite a ${format === 'html' ? 'HTML' : 'Markdown'} image during Save As`,
+              )
+            }
+          }
+        }
         // A srcset, link or script string keeps its text, so its picture needs the same name.
-        const authoredNames = new Set(doc.sources.map(ownedNameForSource))
-        for (const name of mentioned) {
-          const source = join(assetsDirFor(sourceDocumentPath), name)
+        const written = readableTexts(rewritten)
+        for (const name of mentionedAssets(rewritten, mentioned)) {
+          const source = await resolveSafeRelativeImagePath(sourceDocumentPath, `assets/${name}`, {
+            decoded: true,
+          })
+          if (!source) continue
           const target = join(targetAssetsDir, name)
           try {
             await copyFileExclusive(source, target)
           } catch (error) {
-            if (errorCode(error) === 'ENOENT') continue
             if (errorCode(error) !== 'EEXIST') throw error
-            const same = (await sha256File(source)) === (await sha256File(target))
-            if (!same && !authoredNames.has(name)) unresolved.push(name)
+            if ((await sha256File(source)) === (await sha256File(target))) continue
+            const shown = [`assets/${plain(name)}`, `[[${plain(name)}`]
+            if (written.some((value) => shown.some((address) => value.includes(address)))) {
+              throw new Error(
+                `the folder already has another picture named ${name}; save the copy in a different folder`,
+              )
+            }
+            unresolved.push(name)
             continue
           }
           const record = { name, sha256: await sha256File(target) }
@@ -281,17 +318,6 @@ export function createAssetLifecycle({
           manifest.pending[key] = [
             ...new Set([...(manifest.pending[key] ?? []), ...created.map((file) => file.name)]),
           ].sort()
-        }
-        if (rewrites.size) {
-          rewritten = doc.rewrite(rewrites)
-          const rewrittenDestinations = new Set(inspect(rewritten).sources)
-          for (const destination of rewrites.values()) {
-            if (!rewrittenDestinations.has(destination)) {
-              throw new Error(
-                `could not safely rewrite a ${format === 'html' ? 'HTML' : 'Markdown'} image during Save As`,
-              )
-            }
-          }
         }
         await writeManifestUnlocked(targetDocumentPath, manifest)
       })

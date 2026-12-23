@@ -382,15 +382,18 @@ describe('markdown Save As with pictures it cannot rewrite', () => {
     expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('picture')
   })
 
-  it('keeps the original when the new folder has another picture of that name', async () => {
+  it.each([
+    ['link', '[open](assets/a.png)\n'],
+    ['wiki embed', '![[a.png]]\n'],
+  ])('refuses a copy whose %s would show another picture of that name', async (_form, text) => {
     const { path, contents } = await openDocument()
     const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
     const copy = join(dirname(path), 'elsewhere', 'copy.md')
     await mkdir(join(dirname(copy), 'assets'), { recursive: true })
     await writeFile(join(dirname(copy), picture), 'someone else')
     showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
-    const text = '[open](assets/a.png)\n'
-    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: false })
+    expect(existsSync(copy)).toBe(false)
     expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('someone else')
     expect(await readFile(join(dirname(path), picture), 'utf8')).toBe('picture')
   })
