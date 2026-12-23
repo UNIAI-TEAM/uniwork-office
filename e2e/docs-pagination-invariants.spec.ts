@@ -49,6 +49,10 @@ const DOCS: Array<{ name: string; file: string }> = [
     name: 'geo-footnoted-table-tail-seam',
     file: join(GEOMETRY, 'geo-footnoted-table-tail-seam.docx'),
   },
+  {
+    name: 'geo-footnoted-table-loose-spacers',
+    file: join(GEOMETRY, 'geo-footnoted-table-loose-spacers.docx'),
+  },
   { name: 'geo-toc-narrow-column', file: join(GEOMETRY, 'geo-toc-narrow-column.docx') },
   { name: 'ruled-header', file: join(TRUTHS, 'render-hf-side-wrap-flow/probe.docx') },
   { name: 'header-anchors', file: join(TRUTHS, 'render-hf-anchor-reserve/probe.docx') },

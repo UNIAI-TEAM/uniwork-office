@@ -302,6 +302,18 @@ body = (
 )
 emit('geo-footnoted-table-tail-seam.docx', body, footnotes=footnotes_xml(seam_notes))
 
+# 7b. The same table with loose spacers: they fit only when the reserve for the notes is a
+# line or two short, which the kept-together version above cannot show.
+NORMAL_SP = spacing(after=160, line=259, rule='auto')
+body = (
+    para('Intro paragraph before the table.', ppr=SP, run_rpr=C)
+    + tbl(seam_rows, width=9360)
+    + para(None, ppr=NORMAL_SP)
+    + para(None, ppr=NORMAL_SP)
+    + para('Table of Contents', ppr=spacing(before=0, after=0, line=276, rule='auto'), run_rpr=rpr('Cambria', 28))
+)
+emit('geo-footnoted-table-loose-spacers.docx', body, footnotes=footnotes_xml(seam_notes))
+
 
 # 8. TOC in a narrow text column (2160-twip side margins): the long entry title
 # fits one line at the editor's initial width and wraps once the section wrap
