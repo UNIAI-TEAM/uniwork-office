@@ -60,4 +60,24 @@ describe('UniNote window', () => {
     await vi.waitFor(() => expect(bridge.save).toHaveBeenCalled(), { timeout: 3000 })
     expect(bridge.save.mock.calls[0]![0].title).toBe('First line Second line')
   })
+
+  it('keeps the author under the title across an autosave made offline', async () => {
+    const headerDetails = vi
+      .fn()
+      .mockResolvedValueOnce({
+        documentId: 'page1',
+        updatedBy: 'member1',
+        author: 'Mai',
+        access: 'private',
+      })
+      // Main answers with unknowns when its member and share reads fail.
+      .mockResolvedValue({ documentId: 'page1', updatedBy: 'member1', author: null, access: null })
+    const { ui, bridge } = await start({ headerDetails })
+    await vi.waitFor(() => expect(ui.doc.querySelector('[data-author]')).toBeTruthy())
+    ui.type('[data-title]', 'New')
+    ui.saveShortcut()
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 100))
+    expect(ui.doc.querySelector('[data-author]')?.textContent).toBe('Mai')
+  })
 })

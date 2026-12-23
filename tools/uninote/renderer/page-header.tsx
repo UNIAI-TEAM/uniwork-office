@@ -9,14 +9,7 @@ export type { NativePageHeaderProps } from './page-header-context'
 export function NativePageHeader(props: NativePageHeaderProps) {
   const { note, title, icon, editable, onFocusBody } = props
   const h = note.header
-  const key = JSON.stringify([
-    note.id,
-    note.workspaceId,
-    note.revision,
-    h.updatedBy,
-    h.visibility,
-    h.viaGrant,
-  ])
+  const key = JSON.stringify([note.id, note.workspaceId, h.updatedBy, h.visibility, h.viaGrant])
   const [read, setRead] = useState<{ key: string; value: NativeHeaderDetails } | null>(null)
   useEffect(() => {
     let live = true
@@ -26,14 +19,20 @@ export function NativePageHeader(props: NativePageHeaderProps) {
     void bridge
       .headerDetails()
       .then((value) => {
-        if (live && value.documentId === note.id && value.updatedBy === h.updatedBy)
-          setRead({ key, value })
+        if (!live || value.documentId !== note.id || value.updatedBy !== h.updatedBy) return
+        // A part that could not be read keeps what was last known for the same page state.
+        setRead((last) => {
+          const known = last?.key === key ? last.value : null
+          const author = value.author ?? known?.author ?? null
+          const access = value.access ?? known?.access ?? null
+          return { key, value: { ...value, author, access } }
+        })
       })
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [key, note.id, h.updatedBy])
+  }, [key, note.id, note.revision, h.updatedBy])
   // Unknown access stays hidden by the web header's pending restricted branch.
   const visibility = h.visibility === 'workspace' ? 'workspace' : 'restricted'
   const fields = DocumentSchema.parse({
