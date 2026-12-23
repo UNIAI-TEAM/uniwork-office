@@ -24,6 +24,7 @@ import {
 import {
   createEditJournal,
   recordSetRangeValues,
+  recordSheetDuplicate,
   recordStructuralOp,
 } from '../src/renderer/edit-journal'
 import { cellHoldsFileFormula } from '../src/renderer/formula-view'
@@ -129,6 +130,23 @@ describe('collectWorkbookTextCells', () => {
 
     state.formulaTextTruncated.add('s')
     expect(cellHoldsFileFormula(state, 'copy', 5, 0)).toBe(true)
+  })
+
+  it('knows the formulas of a sheet copied from a fully loaded workbook', () => {
+    const editJournal = createEditJournal()
+    const state = {
+      editJournal,
+      // nothing is left to stream, so the copy has no alias
+      streamAliases: new Map(),
+      formulaText: new Map([['s', new Map([['0:0', '="teh "&DOLLAR(B1)']])]]),
+      formulaTextTruncated: new Set<string>(),
+      sharedFormulaGroups: new Map(),
+    } as unknown as LazyWorkbookState
+    recordSheetDuplicate(editJournal, 'copy', 'Data (2)', 's')
+    recordSheetDuplicate(editJournal, 'copy-of-copy', 'Data (3)', 'copy')
+    expect(cellHoldsFileFormula(state, 'copy', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'copy-of-copy', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'copy', 1, 0)).toBe(false)
   })
 
   it('keeps plain string cells only: no formulas, numbers, empties or letterless text', () => {

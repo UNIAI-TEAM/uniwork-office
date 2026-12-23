@@ -92,7 +92,8 @@ export function cellHoldsFileFormula(
     ) {
       return true
     }
-    id = state.streamAliases?.get(id)
+    // a copy made after everything had loaded streams nothing and has no alias
+    id = state.streamAliases?.get(id) ?? state.editJournal.sheets.added.get(id)?.sourceSheetId
   }
   return false
 }
