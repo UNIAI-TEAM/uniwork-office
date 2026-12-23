@@ -21,6 +21,28 @@ describe('an agent save to an explicit path', () => {
   })
 })
 
+describe('a Save As that was written but cannot be read back', () => {
+  it('shows the new file, which the next Save writes to', async () => {
+    const { ctx, render, state } = await openInRenderer('/in/A.docx')
+    const saveDocx = vi.fn(async (..._args: unknown[]) => ({ ok: true }))
+    window.desktop = {
+      saveDocxAs: async () => ({
+        ok: true,
+        path: '/out/B.docx',
+        dataUrl: 'data:application/octet-stream;base64,AAAA',
+      }),
+      saveDocx,
+    } as unknown as typeof window.desktop
+    ctx.dirtyRef.current = true
+    expect(await save(ctx, true)).toBe(false)
+    expect(state.doc).toMatchObject({ filePath: '/out/B.docx', fileName: 'B.docx' })
+    expect(isDocDirty(render())).toBe(true)
+
+    expect(await save(render(), false)).toBe(true)
+    expect(saveDocx).toHaveBeenCalledWith('/out/B.docx', expect.anything(), false)
+  })
+})
+
 describe('a change beside the body text while the file is being written', () => {
   const written: Uint8Array[] = []
   /** save once, running `during` while the main process writes */

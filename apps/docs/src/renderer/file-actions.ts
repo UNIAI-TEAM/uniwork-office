@@ -1637,7 +1637,7 @@ async function saveOnce(
     const source = currentPath(doc.filePath)
     let savedPath = source
     let passwordIntentPending = false
-    let fullBytes: Uint8Array | undefined
+    let readBack: string | undefined
     if (explicitTarget) {
       // MCP-driven explicit output: no dialog, no derived name — always write to
       // the caller's path (overwrite policy is enforced in the main process).
@@ -1655,7 +1655,7 @@ async function saveOnce(
       }
       savedPath = result.path!
       passwordIntentPending = result.passwordIntentPending === true
-      if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
+      readBack = result.dataUrl
     } else if (saveAs || !savedPath) {
       // A never-saved document still called "Untitled" gets a name derived from its
       // first heading. The model is not asked here: a name the reader never saw is
@@ -1697,7 +1697,7 @@ async function saveOnce(
       }
       savedPath = result.path!
       passwordIntentPending = result.passwordIntentPending === true
-      if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
+      readBack = result.dataUrl
     } else {
       const result = await window.desktop.saveDocx(savedPath, buffer, auto)
       if (docGeneration !== generation) return false
@@ -1712,12 +1712,31 @@ async function saveOnce(
         return false
       }
       passwordIntentPending = result.passwordIntentPending === true
-      if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
+      readBack = result.dataUrl
     }
     // The write can succeed after a replacement. Its path and receipt belong only to the old draft.
     if (docGeneration !== generation) return false
     if (savedPath && savedPath !== source)
       landed = { from: [doc.filePath, source].filter((p) => p !== savedPath), to: savedPath }
+    // The file is written: the document is that file from here on, also when reading it
+    // back fails below.
+    if (saveAs || savedPath !== source) {
+      ctx.setDoc((prev) =>
+        // S01B-V1 (UNI-1909): a rename landing mid-save moved prev's path; the captured save
+        // path must not push it back. A Save As instead adopts the new file's path (the
+        // rename then belongs to the copy's source, not to this document).
+        prev && (saveAs || prev.filePath === source)
+          ? {
+              ...prev,
+              filePath: savedPath,
+              fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
+              // the copy has its real home now
+              ...(saveAs ? { suggestSaveAs: undefined } : {}),
+            }
+          : prev,
+      )
+    }
+    const fullBytes = readBack ? await fetchDocBytes(readBack) : undefined
     const reparsed = await parseDocxOffThread(fullBytes ?? bytes)
     const live = ctx.settleFontSettings ? await ctx.settleFontSettings() : written
     if (docGeneration !== generation) return false
@@ -1733,26 +1752,7 @@ async function saveOnce(
       // consume the newer intent.
       if (passwordIntentPending) ctx.dirtyRef.current = true
       ctx.saveIncompleteRef.current = true
-      ctx.setDoc((prev) =>
-        prev
-          ? {
-              ...prev,
-              emptyOnDisk: false,
-              // S01B-V1 (UNI-1909): a rename landing mid-save moved prev's path;
-              // the captured save path must not push it back. A Save As instead
-              // adopts the new file's path (the rename then belongs to the copy's
-              // source, not to this document).
-              ...(saveAs || prev.filePath === source
-                ? {
-                    filePath: savedPath,
-                    fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
-                    // the copy has its real home now
-                    ...(saveAs ? { suggestSaveAs: undefined } : {}),
-                  }
-                : {}),
-            }
-          : prev,
-      )
+      ctx.setDoc((prev) => (prev ? { ...prev, emptyOnDisk: false } : prev))
       // a manual save leaves no message: the status bar's save state says it
       ctx.setStatus(
         auto ? { key: 'appAutoSavedAt', params: { time: new Date().toLocaleTimeString() } } : '',
@@ -1812,14 +1812,6 @@ async function saveOnce(
             ...prev,
             parsed: reparsed,
             emptyOnDisk: false,
-            // same mid-save rename guard as the dirty-exit write-back above
-            ...(saveAs || prev.filePath === source
-              ? {
-                  filePath: savedPath,
-                  fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
-                  ...(saveAs ? { suggestSaveAs: undefined } : {}),
-                }
-              : {}),
           }
         : prev,
     )
