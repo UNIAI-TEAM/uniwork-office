@@ -149,41 +149,36 @@ export function serializeActiveSheetCsv(
       const blockRows = Math.min(EXPORT_ROW_BLOCK, rowCount - start)
       const range = sheet.getRange(start, 0, blockRows, columnCount)
       const displays = range.getDisplayValues()
-      if (patternOf || preserveStoredText) {
-        const raws = patternOf ? range.getRawValues() : undefined
-        const model = preserveStoredText ? sheet.getSheet() : undefined
-        for (let offset = 0; offset < displays.length; offset += 1) {
-          const row = displays[offset]
-          if (!row) continue
-          for (let column = 0; column < row.length; column += 1) {
-            const display = row[column] ?? ''
-            // With wrapping off the rendered document joins manual breaks and ends in CRLF.
-            // In-place Save must retain the cell's literal text, not that display document.
-            if (model && display.endsWith('\r\n')) {
-              const cell = model.getCellRaw?.(start + offset, column)
-              if (
-                cell?.p &&
-                cell.f == null &&
-                cell.si == null &&
-                typeof cell.v === 'string' &&
-                /[\r\n]/.test(cell.v)
-              ) {
-                row[column] = cell.v
-                continue
-              }
+      const raws = patternOf ? range.getRawValues() : undefined
+      for (let offset = 0; offset < displays.length; offset += 1) {
+        const row = displays[offset]
+        if (!row) continue
+        for (let column = 0; column < row.length; column += 1) {
+          let display = row[column] ?? ''
+          // A cell shown as a document ends in the document's own CRLF, which is not cell text.
+          if (display.endsWith('\r\n')) {
+            const cell = sheet.getSheet().getCellRaw?.(start + offset, column)
+            // With wrapping off that document joins manual breaks too. In-place Save must
+            // retain the cell's literal text, not the display document.
+            const stored = preserveStoredText && cell?.f == null && cell?.si == null ? cell : null
+            if (stored?.p && typeof stored.v === 'string' && /[\r\n]/.test(stored.v)) {
+              display = stored.v
+            } else if (cell?.v !== display) {
+              display = (stored?.p?.body?.dataStream || display).replace(/\r\n$/, '')
             }
-            const raw = raws?.[offset]?.[column]
-            if (!patternOf || typeof raw !== 'number' || !Number.isFinite(raw)) continue
-            const full = String(raw)
-            if (display === full) continue
-            const format = patternOf(start + offset, column, raw)
-            if (format === null) row[column] = full
-            else if (/^#+$/.test(display) && format.renderValue !== null) {
-              try {
-                row[column] = numfmt.format(format.pattern, format.renderValue)
-              } catch {
-                row[column] = full
-              }
+            row[column] = display
+          }
+          const raw = raws?.[offset]?.[column]
+          if (!patternOf || typeof raw !== 'number' || !Number.isFinite(raw)) continue
+          const full = String(raw)
+          if (display === full) continue
+          const format = patternOf(start + offset, column, raw)
+          if (format === null) row[column] = full
+          else if (/^#+$/.test(display) && format.renderValue !== null) {
+            try {
+              row[column] = numfmt.format(format.pattern, format.renderValue)
+            } catch {
+              row[column] = full
             }
           }
         }
