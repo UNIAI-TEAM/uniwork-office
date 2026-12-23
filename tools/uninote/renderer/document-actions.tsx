@@ -89,10 +89,12 @@ export function NoteDocumentActions({
   host,
   language,
   initialDetails,
+  onGranted,
 }: {
   host: NoteActionsHost
   language: string
   initialDetails?: Result<'details'>
+  onGranted?: () => void
 }) {
   const l = language === 'vi' ? vi : en
   const { t } = useTranslation()
@@ -195,7 +197,7 @@ export function NoteDocumentActions({
                 <button autoFocus>{l.close}</button>
               </form>
             </header>
-            <ActionPanel key={p} p={p} host={host} l={l} onDetails={setD} />
+            <ActionPanel key={p} p={p} host={host} l={l} onDetails={setD} onGranted={onGranted} />
           </>
         )}
       </dialog>
@@ -208,11 +210,13 @@ function ActionPanel({
   host,
   l,
   onDetails,
+  onGranted,
 }: {
   p: Panel
   host: NoteActionsHost
   l: typeof en
   onDetails: (d: Result<'details'>) => void
+  onGranted?: () => void
 }) {
   const [details, detail] = useState<Result<'details'>>(),
     [access, acl] = useState<Result<'access'>>()
@@ -432,6 +436,7 @@ function ActionPanel({
                       e.preventDefault()
                       void run(async () => {
                         await host.invite(q, person)
+                        onGranted?.()
                         select('')
                         found(undefined)
                         tell(l.granted)

@@ -79,6 +79,7 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
   const editor = useRef(null)
   const titleInput = useRef(null)
   const [confirmedNote, setConfirmedNote] = useState(initial)
+  const [grants, setGrants] = useState(0)
   const [icon, setIcon] = useState(draft && 'icon' in draft ? draft.icon : initial.header.icon)
   const [pageBody, setPageBody] = useState(null)
   const [reviewConflict, setReviewConflict] = useState(
@@ -251,6 +252,7 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
               host={bridge.actions}
               initialDetails={confirmedNote.actions}
               language={language}
+              onGranted={() => setGrants((n) => n + 1)}
             />
           }
           center={
@@ -297,6 +299,7 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
               title={title}
               icon={icon}
               editable={editable}
+              accessEpoch={grants}
               onRequestSave={() => void flush()}
               onFocusBody={() => editor.current?.focus('start')}
               onChange={(patch) => {

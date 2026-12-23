@@ -21,6 +21,8 @@ export interface NativePageHeaderProps {
   onFocusBody: () => void
   /** Flush the existing body/title/icon queue on blur or Enter. */
   onRequestSave?: () => void
+  /** Counts grants made in this window; the access read before the latest one is out of date. */
+  accessEpoch?: number
 }
 
 export const HeaderContext = createContext<

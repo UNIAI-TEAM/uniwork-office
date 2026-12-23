@@ -7,10 +7,14 @@ import { HeaderContext, type NativePageHeaderProps } from './page-header-context
 export type { NativePageHeaderProps } from './page-header-context'
 
 export function NativePageHeader(props: NativePageHeaderProps) {
-  const { note, title, icon, editable, onFocusBody } = props
+  const { note, title, icon, editable, onFocusBody, accessEpoch = 0 } = props
   const h = note.header
   const key = JSON.stringify([note.id, note.workspaceId, h.updatedBy, h.visibility, h.viaGrant])
-  const [read, setRead] = useState<{ key: string; value: NativeHeaderDetails } | null>(null)
+  const [read, setRead] = useState<{
+    key: string
+    epoch: number
+    value: NativeHeaderDetails
+  } | null>(null)
   useEffect(() => {
     let live = true
     const bridge = (
@@ -22,17 +26,20 @@ export function NativePageHeader(props: NativePageHeaderProps) {
         if (!live || value.documentId !== note.id || value.updatedBy !== h.updatedBy) return
         // A part that could not be read keeps what was last known for the same page state.
         setRead((last) => {
-          const known = last?.key === key ? last.value : null
-          const author = value.author ?? known?.author ?? null
-          const access = value.access ?? known?.access ?? null
-          return { key, value: { ...value, author, access } }
+          const known = last?.key === key ? last : null
+          const author = value.author ?? known?.value.author ?? null
+          const access = value.access ?? (known?.epoch === accessEpoch ? known.value.access : null)
+          return { key, epoch: accessEpoch, value: { ...value, author, access } }
         })
       })
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [key, note.id, note.revision, h.updatedBy])
+  }, [key, note.id, note.revision, h.updatedBy, accessEpoch])
+  const known = read?.key === key ? read : null
+  const details =
+    known && known.epoch !== accessEpoch ? { ...known.value, access: null } : known?.value
   // Unknown access stays hidden by the web header's pending restricted branch.
   const visibility = h.visibility === 'workspace' ? 'workspace' : 'restricted'
   const fields = DocumentSchema.parse({
@@ -56,7 +63,7 @@ export function NativePageHeader(props: NativePageHeaderProps) {
     owner_kind: undefined,
   }
   return (
-    <HeaderContext.Provider value={{ ...props, details: read?.key === key ? read.value : null }}>
+    <HeaderContext.Provider value={{ ...props, details: details ?? null }}>
       <DocumentPageHeader
         titleRef={props.titleRef}
         wsId={note.workspaceId}

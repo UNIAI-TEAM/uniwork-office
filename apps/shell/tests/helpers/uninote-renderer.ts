@@ -25,14 +25,17 @@ const stubs: Record<string, string> = {
   // Makes the same hook calls as the web header, which the build redirects to page-header-context.
   '@uniwork/views/documents/document-page-header': `
     import React from 'react'
-    import { useDocumentPageMetadata, useMembers } from './page-header-context'
+    import { useDocumentPageMetadata, useDocumentShares, useMembers } from './page-header-context'
     export function DocumentPageHeader() {
       const m = useDocumentPageMetadata()
       const author = useMembers().data[0]?.display_name
+      const shares = useDocumentShares()
       return React.createElement(React.Fragment, null,
         React.createElement('textarea', {
           'data-title': true, value: m.title, onChange: (e) => m.changeTitle(e.target.value) }),
-        author ? React.createElement('span', { 'data-author': true }, author) : null)
+        author ? React.createElement('span', { 'data-author': true }, author) : null,
+        shares.isPending ? null : React.createElement('span', { 'data-access': true },
+          shares.data.shares.length ? 'shared' : 'private'))
     }`,
   '@uniwork/views/layout/header-actions-slot': `${pass.replace('$', 'HeaderActionsSlotProvider')}
     export const HeaderActionsMenuItems = () => null`,
@@ -105,6 +108,7 @@ export async function openUniNote(bridge: Record<string, unknown>) {
       const proto = Object.getPrototypeOf(el) as object
       Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value)
       el.dispatchEvent(new win.Event('input', { bubbles: true }))
+      el.dispatchEvent(new win.Event('change', { bubbles: true }))
     },
     press(label: string) {
       const button = [...doc.querySelectorAll('button')].find(

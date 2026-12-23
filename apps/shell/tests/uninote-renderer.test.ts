@@ -80,4 +80,41 @@ describe('UniNote window', () => {
     await new Promise((r) => setTimeout(r, 100))
     expect(ui.doc.querySelector('[data-author]')?.textContent).toBe('Mai')
   })
+
+  it('stops showing Private after a grant when the new share list cannot be read', async () => {
+    const headerDetails = vi
+      .fn()
+      .mockResolvedValueOnce({
+        documentId: 'page1',
+        updatedBy: 'member1',
+        author: 'Mai',
+        access: 'private',
+      })
+      .mockResolvedValue({ documentId: 'page1', updatedBy: 'member1', author: null, access: null })
+    const details = { ...note.actions, invite: true }
+    const actions = {
+      details: async () => details,
+      access: async () => ({ details, level: 'manage', grants: [] }),
+      people: async () => [{ id: 'person', name: 'Lan' }],
+      invite: vi.fn(async () => 'granted'),
+    }
+    const { ui } = await start({ actions, headerDetails })
+    const chip = () => ui.doc.querySelector('[data-access]')?.textContent
+    await vi.waitFor(() => expect(chip()).toBe('private'))
+
+    ui.press('Chia sẻ')
+    await vi.waitFor(() => expect(ui.doc.querySelector('dialog input')).toBeTruthy())
+    ui.type('dialog input', 'Lan')
+    await vi.waitFor(() => ui.press('Tìm người'))
+    await vi.waitFor(() => expect(ui.doc.querySelector('dialog select')).toBeTruthy())
+    ui.type('dialog select', 'person')
+    await new Promise((r) => setTimeout(r, 50))
+    ui.press('Cấp quyền xem')
+    await vi.waitFor(() => expect(headerDetails).toHaveBeenCalledTimes(2))
+    await new Promise((r) => setTimeout(r, 50))
+
+    expect(actions.invite).toHaveBeenCalledWith('Lan', 'person')
+    expect(chip()).toBeUndefined()
+    expect(ui.doc.querySelector('[data-author]')?.textContent).toBe('Mai')
+  })
 })
