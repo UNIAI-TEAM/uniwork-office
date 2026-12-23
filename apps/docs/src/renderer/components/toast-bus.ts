@@ -46,7 +46,7 @@ export function isNarrowStatusFrame(): boolean {
 
 /**
  * Status lines that are progress or housekeeping, not an outcome: they stay in the bar and never
- * toast (a toast per export image, an autosave clock every 30 s, "Savingâ€¦" before "Saved"). Only
+ * toast (a toast per export image, an autosave clock every 30 s, "Saving…" before "Saved"). Only
  * a keyed line (`{ key }`) can be recognised; ready text is always an outcome.
  */
 const QUIET_STATUS_KEYS: ReadonlySet<StringKey> = new Set<StringKey>([

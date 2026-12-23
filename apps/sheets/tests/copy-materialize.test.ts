@@ -161,7 +161,7 @@ describe('copy materialize screen extent', () => {
       expect([...filter!.excluded]).toEqual([2, 5])
       return [
         [
-          { v: 'AÃƒÂ±o', t: 1, s: null, f: null, fileFormula: null },
+          { v: 'Año', t: 1, s: null, f: null, fileFormula: null },
           { v: 1234.5, t: null, s: { n: { pattern: '#,##0.00' } }, f: null, fileFormula: null },
         ],
         [
@@ -187,7 +187,7 @@ describe('copy materialize screen extent', () => {
       endRow: 11999,
       endColumn: 119,
     })
-    expect(written).toEqual(['AÃƒÂ±o\t1,234.50\n\tTRUE'])
+    expect(written).toEqual(['Año\t1,234.50\n\tTRUE'])
     expect(h.messages.at(-1)).toMatch(
       new RegExp(`A1:DP12000.*240.*${COPY_MATERIALIZE_MAX_CELLS.toLocaleString('en-US')}`),
     )
