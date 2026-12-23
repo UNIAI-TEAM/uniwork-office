@@ -74,9 +74,10 @@ function walk(node: unknown, insideMarked: boolean): unknown {
     // text under a withheld span never leaves the machine
     if (typeof obj.text === 'string') return { ...obj, text: '' }
   }
-  if (marked && typeof obj.text === 'string') {
+  // a formula, picture or note embed keeps its content in attributes
+  if (marked && (typeof obj.text === 'string' || obj.attrs)) {
     const label = String(marks?.find((m) => m?.type === REDACT_MARK)?.attrs?.label ?? 'private')
-    return { ...obj, text: placeholderSource(label), marks: withoutRedact(marks) }
+    return { type: 'text', text: placeholderSource(label), marks: withoutContent(marks) }
   }
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(obj)) {
@@ -85,10 +86,10 @@ function walk(node: unknown, insideMarked: boolean): unknown {
   return out
 }
 
-/** the other marks on a span (bold, italic) are the reader's, not the model's */
-function withoutRedact(marks: Array<{ type?: string }> | undefined) {
+/** bold and italic say nothing about the withheld text; a link's address does */
+function withoutContent(marks: Array<{ type?: string; attrs?: unknown }> | undefined) {
   if (!marks) return undefined
-  const kept = marks.filter((m) => m?.type !== REDACT_MARK)
+  const kept = marks.filter((m) => m?.type !== REDACT_MARK && !m?.attrs)
   return kept.length ? kept : undefined
 }
 

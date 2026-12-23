@@ -30,6 +30,27 @@ describe('redactJson — what the model is shown', () => {
     expect(dump(out)).toContain('{{client phone}}')
   })
 
+  it('hides the address, formula, picture and note of withheld content', () => {
+    const redaction = { type: 'redaction', attrs: { label: 'deal' } }
+    const out = redactJson(
+      doc([
+        para([
+          text('Acme', [
+            { type: 'bold' },
+            { type: 'link', attrs: { href: 'https://acme.example/contract-123' } },
+            redaction,
+          ]),
+          { type: 'inlineMath', attrs: { latex: 'price = 500' }, marks: [redaction] },
+          { type: 'image', attrs: { src: 'assets/contract.png' }, marks: [redaction] },
+          { type: 'wikiEmbed', attrs: { target: 'Secret note' }, marks: [redaction] },
+        ]),
+      ]),
+    )
+    expect(dump(out)).not.toMatch(/acme|contract|500|Secret/i)
+    expect(dump(out).match(/{{deal}}/g)).toHaveLength(4)
+    expect(dump(out)).toContain('"bold"')
+  })
+
   it('keeps the prose around it', () => {
     const out = redactJson(
       doc([para([text('please call '), marked(SECRET, 'client phone'), text(' confirm')])]),
