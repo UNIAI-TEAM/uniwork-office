@@ -18,6 +18,19 @@ async function hashFile(path: string): Promise<string> {
   return hash.digest('hex')
 }
 
+/** Another program wrote the file since `baseline`. A missing file is no conflict: Save recreates it. */
+async function changedOutside(path: string, baseline: Stamp): Promise<boolean> {
+  try {
+    const { size, mtimeMs } = await stat(path)
+    if (size === baseline.size && mtimeMs === baseline.mtimeMs) return false
+    // A first save to UniWork or a move to another volume leaves the same bytes in a new file.
+    return (await hashFile(path)) !== baseline.hash
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
 /** Stamp the opened handle (not a later lookup of its potentially replaced path). */
 export async function readDeckFile(path: string) {
   const file = await open(path, 'r')
@@ -71,11 +84,7 @@ export async function publishSessionFile(
     await atomicWriteVia(path, async (tmp) => {
       await write(tmp)
       hash = await hashFile(tmp)
-      if (!baseline) return
-      const current = await stat(path)
-      if (current.size === baseline.size && current.mtimeMs === baseline.mtimeMs) return
-      // A first save to UniWork or a move to another volume leaves the same bytes in a new file.
-      if ((await hashFile(path)) !== baseline.hash) throw new Error(tm('errDeckChanged'))
+      if (baseline && (await changedOutside(path, baseline))) throw new Error(tm('errDeckChanged'))
     })
   }
   const { size, mtimeMs } = await stat(path)

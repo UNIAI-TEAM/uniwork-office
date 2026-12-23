@@ -166,6 +166,26 @@ describe('deck saves through Session / HostIO writeDeck and saveSessionDeckTo (R
     await saveSessionDeckTo(session, join(dir, 'local-copy.pptx'))
     expect(sessionDirty(session)).toBe(false)
   })
+
+  it('writes the deck again when its file was renamed or deleted outside the app', async () => {
+    const target = join(dir, 'gone.pptx')
+    await saveSessionDeckTo(session, target)
+    addElement(session.opened.deck.slides[0]!, {
+      kind: 'textbox',
+      offset: { x: 0, y: 0, cx: 914400, cy: 457200 },
+      paragraphs: [{ runs: [{ text: 'local change' }] }],
+    })
+    rmSync(target)
+    expect(await call<Promise<{ ok: boolean }>>('slides:save')).toMatchObject({
+      ok: true,
+      path: target,
+    })
+    expect((await openPptx(readFileSync(target))).deck.slides[0]!.elements).toHaveLength(
+      session.opened.deck.slides[0]!.elements.length,
+    )
+    expect(sessionDirty(session)).toBe(false)
+  })
+
   it('leaves the previous target bytes intact and the session dirty when the writer fails part-way, then replaces them on a successful save', async () => {
     const target = join(dir, 'deck.pptx')
     const initialBytes = await savePptx(session.opened)
