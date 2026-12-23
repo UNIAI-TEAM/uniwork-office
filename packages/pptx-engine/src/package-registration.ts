@@ -143,9 +143,11 @@ export function unregisterSlideReference(
       Buffer.from(rels.slice(0, row.start) + rels.slice(row.end), 'utf8'),
     )
   }
-  archive.entries.set(
-    path,
-    Buffer.from(pres.slice(0, source.start) + pres.slice(source.end), 'utf8'),
+  // The next new slide can get this id again and would join the section still listing it.
+  const next = (pres.slice(0, source.start) + pres.slice(source.end)).replace(
+    /<p14:sldId\b[^>]*?(?:\/>|>\s*<\/p14:sldId\s*>)/g,
+    (tag) => (idAttributes(tag, '<p14:sldId'.length).id === source.sldId ? '' : tag),
   )
+  archive.entries.set(path, Buffer.from(next, 'utf8'))
   return true
 }
