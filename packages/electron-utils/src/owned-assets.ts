@@ -337,6 +337,7 @@ export function createAssetLifecycle({
             if (shown) {
               throw new Error(
                 `the folder already has another picture named ${name}; save the copy in a different folder`,
+                { cause: error },
               )
             }
             unresolved.push(name)
