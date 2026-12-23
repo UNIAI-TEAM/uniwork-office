@@ -4377,13 +4377,17 @@ function createShellWindow(): void {
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
-    applyPendingProject(wc.id, applyPendingDir(wc.id, path))
+    const moved = applyPendingDir(wc.id, path)
+    applyPendingProject(wc.id, moved)
+    return moved
   })
   setHtmlFileSavedHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
-    applyPendingProject(wc.id, applyPendingDir(wc.id, path))
+    const moved = applyPendingDir(wc.id, path)
+    applyPendingProject(wc.id, moved)
+    return moved
   })
   setHtmlProvisionalTitleHook((wc, title) => {
     manager.setTabTitleFor(wc.id, title)

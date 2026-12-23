@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { renameSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -123,6 +123,7 @@ import {
   createMarkdownView,
   markdownFileRenamed,
   markdownSaveToPath,
+  setMarkdownFileSavedHook,
   setUniworkDocumentPolicy,
 } from '../src/main/markdown-main'
 import { MARKDOWN_CHANNELS } from '../src/shared/ipc'
@@ -251,6 +252,24 @@ describe('markdown disk watcher vs UniWork bound copies', () => {
     expect(contents.send).toHaveBeenCalledWith(MARKDOWN_CHANNELS.fileChangedOnDisk, path)
     expect(await save(contents, { text: 'user text' })).toMatchObject({ conflict: true })
     expect(await readFile(path, 'utf8')).toBe('outside edit')
+  })
+
+  it('answers a first save with the path the shell filed the note under', async () => {
+    const { path, dir, contents } = await openDocument()
+    const saved = join(dir, 'new.md')
+    const filed = join(dir, 'filed.md')
+    setMarkdownFileSavedHook((wc, from) => {
+      renameSync(from, filed)
+      markdownFileRenamed(wc, from, filed)
+      return filed
+    })
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: saved })
+    try {
+      expect(await save(contents, { mode: 'saveAs' })).toMatchObject({ ok: true, path: filed })
+    } finally {
+      setMarkdownFileSavedHook(() => {})
+    }
+    expect(await readFile(path, 'utf8')).toBe('initial')
   })
 
   it('UniWork bound copy: does not watch at open, emits no fileChangedOnDisk, and never refuses Save with conflict', async () => {

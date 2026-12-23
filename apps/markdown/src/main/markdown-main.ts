@@ -460,10 +460,15 @@ const readTextWaiters = new Map<number, (result: { text: string } | { error: str
 const readTextInFlight = new Map<number, Promise<string>>()
 const vaultFs = nodeFs()
 
-/** Fired after a save lands on a NEW path (untitled first save / Save As) — the shell syncs tab title, recents, projects */
-let fileSavedHook: ((wc: WebContents, path: string) => void) | null = null
+/**
+ * Fired after a save lands on a NEW path (untitled first save / Save As) — the shell syncs tab title, recents, projects.
+ * Returns the final path when the shell filed the new file into a Home folder.
+ */
+let fileSavedHook: ((wc: WebContents, path: string) => string | void) | null = null
 
-export function setMarkdownFileSavedHook(hook: (wc: WebContents, path: string) => void): void {
+export function setMarkdownFileSavedHook(
+  hook: (wc: WebContents, path: string) => string | void,
+): void {
   fileSavedHook = hook
 }
 
@@ -1003,11 +1008,11 @@ function registerMarkdownIpc(): void {
             )
           }
         }
-        if (isNewPath) fileSavedHook?.(e.sender, target)
+        const finalPath = (isNewPath && fileSavedHook?.(e.sender, target)) || target
         if (uniwork.fireHook) notifyUniworkUserSave(target)
         return {
           ok: true,
-          path: target,
+          path: finalPath,
           ...(prepared?.rewrites.length
             ? { imageRewrites: prepared.rewrites, writtenText: textToWrite }
             : {}),
