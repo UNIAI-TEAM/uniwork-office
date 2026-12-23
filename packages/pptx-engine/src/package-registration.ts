@@ -1,4 +1,5 @@
 import { scanChildren } from './scan'
+import { sourcePartForRels } from './resource-cleanup'
 import { slideIdList, nextSlideId, idAttributes } from './slide-ids'
 import { hasContentTypeOverride, hasDefaultFor, maxRelationshipIdNumber } from './xml-utils'
 import { relsPathFor, resolveTarget, type PackageArchive } from './zip'
@@ -119,6 +120,47 @@ export function registerSlideReference(
   return true
 }
 
+const ATTRS = `((?:\\s+[\\w:.-]+\\s*=\\s*(?:"[^"]*"|'[^']*'))*)\\s*`
+const LINK = 'a:hlink(?:Click|Hover|MouseOver)'
+/** Link elements, and the empty p:sld entries of custom shows and the outline view. */
+const SLIDE_REFERENCE = new RegExp(
+  `<(${LINK}|p:sld)${ATTRS}(?:/>|>\\s*</\\1\\s*>)|<(${LINK})${ATTRS}>[\\s\\S]*?</\\3\\s*>`,
+  'g',
+)
+
+/** Drop the links and slide-list entries that use one of these relationship ids. */
+export function dropSlideReferences(xml: string, ids: ReadonlySet<string>): string {
+  return xml.replace(SLIDE_REFERENCE, (tag, _name, attrs, _linkName, linkAttrs) => {
+    const id = /\s[\w.-]+:id\s*=\s*(["'])(.*?)\1/.exec(attrs ?? linkAttrs)?.[2]
+    return id && ids.has(id) ? '' : tag
+  })
+}
+
+/** Remove every relationship to a part, returning the removed ids per source part. */
+export function removeRelationshipsTo(
+  archive: PackageArchive,
+  target: string,
+): Map<string, Set<string>> {
+  const removed = new Map<string, Set<string>>()
+  for (const relsPath of [...archive.entries.keys()]) {
+    const source = sourcePartForRels(relsPath)
+    if (source == null) continue
+    const ids = new Set<string>()
+    for (const rel of archive.readRels(source).values())
+      if (rel.targetMode !== 'External' && resolveTarget(source, rel.target) === target)
+        ids.add(rel.id)
+    if (!ids.size) continue
+    let xml = archive.readText(relsPath)!
+    const rows = scanChildren(xml, 'Relationships', (name) => name === 'Relationship').elements
+    for (const row of rows.reverse())
+      if (ids.has(idAttributes(xml, row.start + '<Relationship'.length).Id ?? ''))
+        xml = xml.slice(0, row.start) + xml.slice(row.end)
+    archive.entries.set(relsPath, Buffer.from(xml, 'utf8'))
+    removed.set(source, ids)
+  }
+  return removed
+}
+
 export function unregisterSlideReference(
   archive: PackageArchive,
   sourcePath: string,
@@ -131,7 +173,8 @@ export function unregisterSlideReference(
   if (!pres || !rels) return false
   const { source, refs } = sourceReference(archive, pres, sourcePath, sourceIndex)
   if (!source) return false
-  if (!refs.some((ref) => ref !== source && ref.rId === source.rId)) {
+  const lastUse = !refs.some((ref) => ref !== source && ref.rId === source.rId)
+  if (lastUse) {
     const row = scanChildren(
       rels,
       'Relationships',
@@ -144,10 +187,11 @@ export function unregisterSlideReference(
     )
   }
   // The next new slide can get this id again and would join the section still listing it.
-  const next = (pres.slice(0, source.start) + pres.slice(source.end)).replace(
+  let next = (pres.slice(0, source.start) + pres.slice(source.end)).replace(
     /<p14:sldId\b[^>]*?(?:\/>|>\s*<\/p14:sldId\s*>)/g,
     (tag) => (idAttributes(tag, '<p14:sldId'.length).id === source.sldId ? '' : tag),
   )
+  if (lastUse) next = dropSlideReferences(next, new Set([source.rId]))
   archive.entries.set(path, Buffer.from(next, 'utf8'))
   return true
 }

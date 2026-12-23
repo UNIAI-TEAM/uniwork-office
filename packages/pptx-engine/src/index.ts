@@ -25,6 +25,8 @@ import {
   addPartRelationship,
   nextSlidePath,
   registerSlideReference,
+  dropSlideReferences,
+  removeRelationshipsTo,
   unregisterSlideReference,
   SLIDE_CONTENT_TYPE,
 } from './package-registration'
@@ -2302,8 +2304,8 @@ export function insertSlideWithLayout(
 
 /**
  * Delete a slide: the sldId in presentation.xml, the presentation rels, the
- * [Content_Types] Override, the slide part and its rels are all removed;
- * deck.slides synced. Refused when only one slide remains.
+ * [Content_Types] Override, the slide part and its rels are all removed, and so
+ * are links to it from other parts; deck.slides synced. Refused when only one slide remains.
  */
 export function deleteSlide(opened: OpenedPptx, index: number): boolean {
   const { deck, archive } = opened
@@ -2311,10 +2313,47 @@ export function deleteSlide(opened: OpenedPptx, index: number): boolean {
   if (!slide || deck.slides.length <= 1) return false
 
   if (!unregisterSlideReference(archive, slide.path, index)) return false
-  if (!deck.slides.some((other, i) => i !== index && other.path === slide.path))
-    removePartWithOwnedResources(archive, slide.path)
   deck.slides.splice(index, 1)
+  if (!deck.slides.some((other) => other.path === slide.path)) {
+    removePartWithOwnedResources(archive, slide.path)
+    dropLinksToRemovedSlide(opened, slide.path)
+  }
   return true
+}
+
+/**
+ * Remove what still points at a deleted slide. A link left behind makes the
+ * package invalid, and jumps to an unrelated slide once the part name is reused.
+ */
+function dropLinksToRemovedSlide(opened: OpenedPptx, removedPath: string): void {
+  const { archive, deck } = opened
+  const links = removeRelationshipsTo(archive, removedPath)
+  if (!links.size) return
+  const context = deckParseContext(archive, archive.readPresentation().slidePaths)
+  for (const [source, ids] of links) {
+    const slide = deck.slides.find((s) => s.path === source)
+    const xml = slide ? patchSlideXml(slide) : archive.readText(source)
+    if (xml == null) continue
+    archive.entries.set(source, Buffer.from(dropSlideReferences(xml, ids), 'utf8'))
+    deck.slides.forEach((old, i) => {
+      if (old.path !== source) return
+      const fresh = parseSlideFromArchive(archive, source, context)
+      if (!fresh) return
+      // The window still shows this slide under its current element ids
+      keepElementIds(old.elements, fresh.elements)
+      fresh.structureDirty = true
+      deck.slides[i] = fresh
+    })
+  }
+}
+
+function keepElementIds(from: readonly SlideElement[], to: readonly SlideElement[]): void {
+  for (const [i, el] of to.entries()) {
+    const old = from[i]
+    if (old?.type !== el.type) continue
+    el.id = old.id
+    if (old.type === 'group' && el.type === 'group') keepElementIds(old.children, el.children)
+  }
 }
 
 export type ReorderDirection = 'front' | 'back' | 'forward' | 'backward'
