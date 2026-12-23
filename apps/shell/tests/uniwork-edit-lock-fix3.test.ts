@@ -473,6 +473,17 @@ describe('EL1B-BE-A4+B5: close and sign-out release are capped at 1.5 s', () => 
     expect(Date.now() - started).toBeLessThan(2500)
   })
 
+  it('a window close that another document can still stop keeps the lock until the view is gone', async () => {
+    const h = setup({})
+    const opened = await h.service.openFromServer(DOC)
+    await drain()
+    expect(h.service.hasEditLocksToRelease()).toBe(true)
+    await expect(h.service.confirmClose(opened.path, true)).resolves.toBe(true)
+    expect(h.service.hasEditLocksToRelease()).toBe(true)
+    await h.service.notePathsDropped([opened.path])
+    expect(h.service.hasEditLocksToRelease()).toBe(false)
+  })
+
   it('sign-out / lockSession releases BEFORE the token goes and never stalls', async () => {
     let stopRuntime = 0
     const hanging = setup({

@@ -113,7 +113,8 @@ it('asks for a document that became dirty during the prompts, and Cancel there k
   const win = new FakeWindow()
   requestSheetsClose
     .mockImplementationOnce(async () => {
-      dirty.sheets.push({ id: 'two', webContents: { id: 2 } })
+      // the first one was saved
+      dirty.sheets.splice(0, 1, { id: 'two', webContents: { id: 2 } })
       return true
     })
     .mockResolvedValueOnce(false)
@@ -121,7 +122,7 @@ it('asks for a document that became dirty during the prompts, and Cancel there k
   win.requestClose()
   await flush()
   expect(requestSheetsClose).toHaveBeenCalledTimes(2)
-  expect(requestSheetsClose).toHaveBeenLastCalledWith({ id: 2 }, win)
+  expect(requestSheetsClose).toHaveBeenLastCalledWith({ id: 2 }, win, expect.any(Function))
   expect(win.destroyed).toBe(false)
 })
 
@@ -157,7 +158,8 @@ describe('a UniWork document saved from the close prompt', () => {
     expect(win.requestClose()).toBe(true)
     await flush()
     expect(confirm).toHaveBeenCalledTimes(1)
-    expect(confirm).toHaveBeenCalledWith(PATH)
+    // the edit lock stays: the close can still be stopped
+    expect(confirm).toHaveBeenCalledWith(PATH, true)
     expect(quit.clear).not.toHaveBeenCalled()
     expect(quit.resume).toHaveBeenCalledTimes(1)
     // the upload may still be running: the answer given covers the resumed quit
@@ -191,6 +193,12 @@ function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
   }
 }
 
+/** the answer of a user who picks "Don't save": the tab stays dirty and the close goes on */
+const dontSave = async (...[, , onDiscard]: unknown[]): Promise<boolean> => {
+  ;(onDiscard as () => void)()
+  return true
+}
+
 /** long enough for the guard to tell a saved document from one that was not saved */
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300))
 
@@ -208,7 +216,7 @@ beforeEach(async () => {
     requestMarkdownClose,
     requestHtmlClose,
   ]) {
-    ask.mockImplementation(() => Promise.resolve(true))
+    ask.mockImplementation(dontSave)
   }
   resetSheetsShuttingDown.mockReset()
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -269,6 +277,18 @@ describe('edits made while another question is open', () => {
     expect(win.destroyed).toBe(true)
   })
 
+  it('asks again when the typing went on with no clean moment after the Save', async () => {
+    docsQueryDirty.mockImplementation(async () => true)
+    requestDocsClose.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    const win = new FakeWindow()
+    const docs = [{ id: 'd', webContents: { id: 1 } }]
+    install(win as never, fakeManager({ docs }) as never)
+    win.requestClose()
+    await flush()
+    expect(requestDocsClose).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(false)
+  })
+
   it('does not ask twice about a document the user chose not to save', async () => {
     docsQueryDirty.mockImplementation(async () => true)
     const win = new FakeWindow()
@@ -280,6 +300,42 @@ describe('edits made while another question is open', () => {
     expect(win.destroyed).toBe(true)
   })
 
+  it('drops the quit for a workbook edited during the last look at the other tabs', async () => {
+    const sheets: TabStub[] = []
+    let looks = 0
+    docsQueryDirty.mockImplementation(async () => {
+      // the look after the prompts, not the one that opened them
+      if (++looks > 2 && !sheets.length) sheets.push({ id: 's', webContents: { id: 2 } })
+      return false
+    })
+    const quit = { inFlight: vi.fn(() => true), clear: vi.fn(), resume: vi.fn() }
+    const win = new FakeWindow()
+    const docs = [{ id: 'd', webContents: { id: 1 } }]
+    install(win as never, fakeManager({ docs, sheets }) as never, quit)
+    win.requestClose()
+    await flush()
+    expect(requestSheetsClose).not.toHaveBeenCalled()
+    expect(quit.clear).toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+  })
+
+  it('drops the quit for a workbook edited between its approval and the resumed close', async () => {
+    const sheets: TabStub[] = []
+    const quit = { inFlight: vi.fn(() => true), clear: vi.fn(), resume: vi.fn() }
+    const win = new FakeWindow()
+    const docs = [{ id: 'd', webContents: { id: 1 } }]
+    install(win as never, fakeManager({ docs, sheets }) as never, quit)
+    win.requestClose()
+    await flush()
+    expect(quit.resume).toHaveBeenCalledTimes(1)
+    sheets.push({ id: 's', webContents: { id: 2 } })
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(requestSheetsClose).not.toHaveBeenCalled()
+    expect(quit.clear).toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+  })
+
   it('drops the quit when a workbook was edited meanwhile: Sheets does not ask during a quit', async () => {
     // as sheets-main does it: from before-quit until the reset it says yes without a question
     let latched = true
@@ -287,9 +343,10 @@ describe('edits made while another question is open', () => {
     resetSheetsShuttingDown.mockImplementation(() => {
       latched = false
     })
-    requestSheetsClose.mockImplementation(async () => {
-      if (!latched) prompt()
-      return true
+    requestSheetsClose.mockImplementation(async (...args: unknown[]) => {
+      if (latched) return true
+      prompt()
+      return dontSave(...args)
     })
     const sheets: TabStub[] = []
     const { docs, uniworkGuardedTabs } = uniworkDoc(() => {
@@ -403,7 +460,7 @@ describe('dirty close', () => {
     install(win as never, manager as never)
     expect(win.requestClose()).toBe(true)
     await flush()
-    expect(requestSheetsClose).toHaveBeenCalledWith(tab.webContents, win)
+    expect(requestSheetsClose).toHaveBeenCalledWith(tab.webContents, win, expect.any(Function))
     // a denied close vetoes the quit that was in flight, so the sheets guard
     // has to prompt again on the next close
     expect(resetSheetsShuttingDown).toHaveBeenCalled()
@@ -427,7 +484,7 @@ describe('dirty close', () => {
       requestHtmlClose,
       requestSlidesClose,
     ]) {
-      expect(ask).toHaveBeenCalledWith(expect.anything(), win)
+      expect(ask).toHaveBeenCalledWith(expect.anything(), win, expect.any(Function))
     }
     expect(win.destroyed).toBe(true)
     expect(win.closeCalls).toBe(1)

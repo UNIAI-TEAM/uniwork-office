@@ -8313,9 +8313,9 @@ export class UniworkDocsService {
    * Save, only its reason. "Close anyway" closes (the copy stays on this
    * computer); "Cancel" keeps it open. True = may close.
    */
-  async confirmClose(path: string): Promise<boolean> {
+  async confirmClose(path: string, keepLock = false): Promise<boolean> {
     const release = async (): Promise<true> => {
-      await this.stopEditLock(path, true)
+      if (!keepLock) await this.stopEditLock(path, true)
       return true
     }
     for (;;) {
@@ -8345,14 +8345,12 @@ export class UniworkDocsService {
       }
       if (kind === 'unsent' && choice === 'save') {
         const ok = await this.saveForClose(path)
-        if (ok) await this.stopEditLock(path, true)
-        return ok
+        return ok ? release() : false
       }
       if (kind === 'conflict' && choice === 'resolve') {
         const outcome = await this.resolveForClose(path)
         if (outcome === 'again') continue
-        if (outcome === 'closed') await this.stopEditLock(path, true)
-        return outcome === 'closed'
+        return outcome === 'closed' ? release() : false
       }
       return false
     }

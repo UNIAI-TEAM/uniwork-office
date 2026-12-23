@@ -7,7 +7,7 @@ import { requestPdfClose } from '../../../pdf/src/main/pdf-main'
 import { requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
 import { requestHtmlClose } from '../../../html/src/main/html-main'
 import type { TabManager } from './tab-manager'
-import { confirmUniworkClose } from './uniwork-docs/close-guard'
+import { confirmUniworkClose, uniworkNeedsClosePrompt } from './uniwork-docs/close-guard'
 
 /**
  * The app-quit side of the guard. Cancelling a window's close event also
@@ -25,7 +25,7 @@ export interface QuitFlight {
   resume(): void
 }
 
-/** a saved editor reports itself clean at most this long after its "saved" answer */
+/** how long a saved editor may take to report itself clean before it counts as edited again */
 const SAVED_REPORT_MS = 200
 
 /**
@@ -50,7 +50,7 @@ export function installShellCloseGuard(
     key: string
     ask?: typeof requestSheetsClose
     dirty(): Promise<boolean>
-    confirm(): Promise<boolean>
+    confirm(onDiscard: () => void): Promise<boolean>
   }
   const editor = (
     tabs: Tab[],
@@ -61,10 +61,12 @@ export function installShellCloseGuard(
       key: id + ':' + webContents.id,
       ask,
       dirty: async () => !query || query(webContents),
-      async confirm() {
+      async confirm(onDiscard) {
+        // Sheets says yes without a question once a quit is on (it keeps a recovery copy)
+        if (ask === requestSheetsClose && quit?.inFlight()) onDiscard()
         if (query && !(await query(webContents))) return true
         manager.activateTab(id)
-        return ask(webContents, win)
+        return ask(webContents, win, onDiscard)
       },
     }))
   const checks = (): Check[] => [
@@ -77,24 +79,24 @@ export function installShellCloseGuard(
     ...manager.uniworkGuardedTabs().map(({ id, path }) => ({
       key: 'bound:' + id + ':' + path,
       dirty: async () => true,
-      async confirm() {
-        if (await confirmUniworkClose(path)) return true
-        manager.activateTab(id)
-        return false
+      async confirm(onDiscard) {
+        if (!(await confirmUniworkClose(path, true))) {
+          manager.activateTab(id)
+          return false
+        }
+        // closed anyway, or waiting in the save queue: its bytes are on this computer
+        if (uniworkNeedsClosePrompt(path)) onDiscard()
+        return true
       },
     })),
   ]
 
-  /**
-   * "Don't save" leaves the document unsaved and stays the answer for it. A saved one turns
-   * clean, so the answer is used up: what is typed after it has to be asked about again.
-   */
-  const staysUnsaved = async (key: string): Promise<boolean> => {
+  /** the "saved" answer can overtake the editor's own clean report */
+  const cleanReported = async (key: string): Promise<void> => {
     const until = Date.now() + SAVED_REPORT_MS
-    for (;;) {
+    while (Date.now() < until) {
       const now = checks().find((t) => t.key === key)
-      if (!now || !(await now.dirty())) return false
-      if (Date.now() >= until) return true
+      if (!now || !(await now.dirty())) return
       await new Promise((resolve) => setTimeout(resolve, 10))
     }
   }
@@ -126,38 +128,42 @@ export function installShellCloseGuard(
     pending = true
     void (async () => {
       try {
-        const answered = new Set<string>()
-        let keys = new Set<string>()
+        // only what the user gave up needs no other question: a saved document is
+        // asked about again when it is edited later
+        const discarded = new Set<string>()
+        let keys: Set<string>
         const unanswered = async (): Promise<Check[]> => {
-          const all = checks()
-          keys = new Set(all.map((t) => t.key))
-          const open = all.filter((t) => !answered.has(t.key))
-          const dirty = await Promise.all(open.map((t) => t.dirty()))
-          return open.filter((_, i) => dirty[i])
+          for (;;) {
+            const all = checks()
+            keys = new Set(all.map((t) => t.key))
+            const open = all.filter((t) => !discarded.has(t.key))
+            const dirty = await Promise.all(open.map((t) => t.dirty()))
+            // Docs answers take a moment, in which another tab can be edited
+            if (checks().every((t) => keys.has(t.key))) return open.filter((_, i) => dirty[i])
+          }
         }
         // Answering can bring up a new question: a UniWork document saved from its
         // prompt now waits for the upload, and anything can be edited during that wait.
         for (let open = targets; open.length; open = await unanswered()) {
-          // Sheets closes without a question once a quit is on, so an edit made since
-          // then could only be kept by dropping the quit
-          const late = open !== targets && open.some((t) => t.ask === requestSheetsClose)
+          // Sheets would not ask about an edit made since the quit began, so it can
+          // only be kept by dropping the quit
+          const late = open.some(
+            (t) =>
+              t.ask === requestSheetsClose &&
+              (open !== targets || (replay && !replay.keys.has(t.key))),
+          )
           if (late && quit?.inFlight()) return veto()
-          const settling: Promise<void>[] = []
+          const saved: Promise<void>[] = []
           for (const target of open) {
-            if (!(await target.confirm())) return veto()
-            settling.push(
-              staysUnsaved(target.key).then(
-                (unsaved) => void (unsaved && answered.add(target.key)),
-                () => undefined,
-              ),
-            )
+            if (!(await target.confirm(() => discarded.add(target.key)))) return veto()
+            if (!discarded.has(target.key)) saved.push(cleanReported(target.key).catch(() => {}))
           }
-          await Promise.all(settling)
+          await Promise.all(saved)
         }
         pending = false
         if (win.isDestroyed()) return
         const quitting = !!quit?.inFlight()
-        approval = { keys, quitting }
+        approval = { keys: keys!, quitting }
         if (quitting) quit!.resume()
         else win.close()
       } catch (err) {
