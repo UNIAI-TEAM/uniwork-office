@@ -271,6 +271,19 @@ describe('grouping keeps the rest of the slide as it was', () => {
     return { opened, id }
   }
 
+  it('puts the group at the level of its topmost member, below what covered it', async () => {
+    const { opened, id } = await boxes('back', 'between', 'front', 'text')
+    const result = groupElements(opened, 0, [id('front'), id('back')])!
+    expect(result.slide.elements.find((el) => el.id === result.groupId)!.type).toBe('group')
+    const { elements } = (await openPptx(await savePptx(opened))).deck.slides[0]!
+    expect(elements.slice(-3).map((el) => (el.type === 'group' ? 'group' : el.name))).toEqual([
+      'between',
+      'group',
+      'text',
+    ])
+    expect((elements.at(-2) as GroupElement).children.map((c) => c.name)).toEqual(['back', 'front'])
+  })
+
   it("drops the group's own animation on ungroup, so the next shape does not take it over", async () => {
     const { opened, id } = await boxes('a', 'b')
     const { slide, groupId } = groupElements(opened, 0, [id('a'), id('b')])!

@@ -4284,8 +4284,8 @@ export function reassembleSlideXml(slide: Slide): string {
 /**
  * Group multiple editable elements (text/shape/picture) into one p:grpSp.
  *
- * - Removes the selected elements from slide.elements, builds the p:grpSp XML and appends at the slide end
- * - Goes through the appendRawElements → materialize path (structureDirty=true, rebuilt on save)
+ * - Removes the selected elements from slide.elements, builds the p:grpSp XML and puts it at the level of the topmost one
+ * - Goes through the materialize path (structureDirty=true, rebuilt on save)
  * - Only accepts text/shape/picture; passthrough/table/chart/group are refused outright
  * - Requires at least 2 elements
  *
@@ -4303,11 +4303,9 @@ export function groupElements(
   // op (parse-time id, durable e_<guid8>, e_<cNvPr id>), deduplicated in case
   // two forms name the same element.
   const GROUPABLE = new Set(['text', 'shape', 'picture'])
-  const targets = [
-    ...new Set(
-      resolveElementRefs(slide.elements, sourceIds).filter((el): el is SlideElement => !!el),
-    ),
-  ]
+  const members = new Set(resolveElementRefs(slide.elements, sourceIds))
+  // Slide order, not request order: the members keep their stacking inside the group
+  const targets = slide.elements.filter((el) => members.has(el))
   if (targets.length < 2) return null
   if (targets.some((e) => !GROUPABLE.has(e.type))) return null
 
@@ -4320,15 +4318,20 @@ export function groupElements(
   // Build the grpSp XML
   const grpXml = buildGrpSpXml(slide, bbox, childrenXml)
 
-  // Remove the selected elements from the current slide
-  const grouped = new Set(targets)
-  slide.elements = slide.elements.filter((e) => !grouped.has(e))
-
-  // Append the grpSp and reparse
-  const result = appendRawElements(opened, slideIndex, [grpXml])
-  if (!result) return null
-
-  return { slide: result.slide, groupId: result.elementIds[result.elementIds.length - 1]! }
+  // The group takes the place of its topmost member, as in PowerPoint
+  const top = targets[targets.length - 1]!
+  slide.elements = slide.elements.filter((el) => el === top || !members.has(el))
+  const at = slide.elements.indexOf(top)
+  slide.elements[at] = {
+    id: top.id,
+    type: 'passthrough',
+    kind: 'unknown',
+    transform: top.transform,
+    anchor: { ...top.anchor, originalXml: grpXml },
+  }
+  slide.structureDirty = true
+  const fresh = materializeSlide(opened, slideIndex)
+  return fresh ? { slide: fresh, groupId: fresh.elements[at]!.id } : null
 }
 
 /**
