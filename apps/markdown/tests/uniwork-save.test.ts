@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { app } from 'electron'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -363,5 +363,35 @@ describe('markdown save picture cleanup', () => {
     await rm(join(dirname(path), 'other.md'))
     expect(await save(contents, { text: 'Still none\n' })).toMatchObject({ ok: true })
     expect(existsSync(join(dirname(path), picture))).toBe(false)
+  })
+})
+
+describe('markdown Save As with pictures it cannot rewrite', () => {
+  it.each([
+    ['a reference definition', '![pic][a]\n\n[a]: assets/a.png\n'],
+    ['a wiki embed', '![[assets/a.png]]\n'],
+    ['a link', '[open](assets/a.png)\n'],
+  ])('carries an inserted picture that is only named in %s', async (_form, text) => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    const copy = join(dirname(path), 'elsewhere', 'copy.md')
+    await mkdir(dirname(copy))
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await readFile(copy, 'utf8')).toBe(text)
+    expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('picture')
+  })
+
+  it('keeps the original when the new folder has another picture of that name', async () => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    const copy = join(dirname(path), 'elsewhere', 'copy.md')
+    await mkdir(join(dirname(copy), 'assets'), { recursive: true })
+    await writeFile(join(dirname(copy), picture), 'someone else')
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    const text = '[open](assets/a.png)\n'
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('someone else')
+    expect(await readFile(join(dirname(path), picture), 'utf8')).toBe('picture')
   })
 })

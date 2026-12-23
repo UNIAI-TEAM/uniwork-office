@@ -1308,9 +1308,10 @@ function registerHtmlIpc(): void {
           console.warn('[html] asset reconciliation incomplete:', reconciled.errors)
         }
         if (mode === 'saveAs' && currentPath && resolve(currentPath) !== resolve(target)) {
+          // An original the copy could not take along stays: it may be the only one.
           const sourceResolved = await resolveSourcePendingAfterSaveAs(
             currentPath,
-            pendingAtRequest,
+            pendingAtRequest.filter((name) => !prepared?.unresolved?.includes(name)),
           )
           if (sourceResolved.errors.length > 0) {
             console.warn('[html] source asset reconciliation incomplete:', sourceResolved.errors)

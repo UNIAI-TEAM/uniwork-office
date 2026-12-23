@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -299,6 +299,7 @@ describe('html save picture cleanup', () => {
     ['an SVG image', '<svg><image href="assets/a.png"/></svg>'],
     ['a link', '<a href="assets/a.png">open</a>'],
     ['an escaped address', '<a href="assets&#47;%61.png">open</a>'],
+    ['an address with a named character', '<a href="assets/a&period;png">open</a>'],
   ])('keeps an inserted picture that is only named in %s', async (_form, text) => {
     const { path, contents } = await openDocument()
     const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
@@ -314,5 +315,36 @@ describe('html save picture cleanup', () => {
     expect(await save(contents, { text: '<p>No picture</p>' })).toMatchObject({ ok: true })
     expect(existsSync(join(dirname(path), linked))).toBe(true)
     expect(existsSync(join(dirname(path), unused))).toBe(false)
+  })
+})
+
+describe('html Save As with pictures it cannot rewrite', () => {
+  it.each([
+    ['a srcset', '<picture><source srcset="assets/a.png 2x"></picture>'],
+    ['a video poster', '<video poster="assets/a.png"></video>'],
+    ['a script string', `<script>const s=['<img src="assets/a.png">']</script>`],
+    ['a link', '<a href="assets/a.png">open</a>'],
+  ])('carries an inserted picture that is only named in %s', async (_form, text) => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    const copy = join(dirname(path), 'elsewhere', 'copy.html')
+    await mkdir(dirname(copy))
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await readFile(copy, 'utf8')).toBe(text)
+    expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('picture')
+  })
+
+  it('keeps the original when the new folder has another picture of that name', async () => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    const copy = join(dirname(path), 'elsewhere', 'copy.html')
+    await mkdir(join(dirname(copy), 'assets'), { recursive: true })
+    await writeFile(join(dirname(copy), picture), 'someone else')
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    const text = '<a href="assets/a.png">open</a>'
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('someone else')
+    expect(await readFile(join(dirname(path), picture), 'utf8')).toBe('picture')
   })
 })

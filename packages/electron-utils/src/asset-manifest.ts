@@ -37,6 +37,8 @@ export interface PreparedSaveAsAssets {
   imageSources: string[]
   rewrites: AssetRewrite[]
   created: OwnedAssetRecord[]
+  /** named in the text, but the target folder already has another file of that name */
+  unresolved?: string[]
 }
 
 const SHA256_RE = /^[a-f0-9]{64}$/

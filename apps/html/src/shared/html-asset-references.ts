@@ -64,7 +64,8 @@ function attributeRange(
 /** Locate source values in the original HTML. Editing these ranges preserves the rest of the file. */
 function resourceRanges(html: string, legacy: boolean): ImageSourceRange[] {
   const ranges: ImageSourceRange[] = []
-  const document = parse(html, { sourceCodeLocationInfo: true })
+  // Without scripting, the pictures of a noscript fallback are elements too.
+  const document = parse(html, { sourceCodeLocationInfo: true, scriptingEnabled: false })
   const addCss = (start: number, end: number, attribute?: ImageSourceRange) => {
     for (const m of scanCssAssetValues(html.slice(start, end))) {
       const source = attribute

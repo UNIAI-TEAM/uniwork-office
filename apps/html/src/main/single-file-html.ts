@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { resolveSafeRelativeImagePath } from './asset-lifecycle'
+import { extractDocumentImageSources, resolveSafeRelativeImagePath } from './asset-lifecycle'
 import { inspectHtmlAssets } from '../shared/html-asset-references'
 import { ASSET_SNIFF_BYTES, sniffBinaryAssetMime } from './asset-mime'
 
@@ -66,6 +66,10 @@ export async function inlineImagesForSingleFile(
     const data = await readAsDataUrl(documentPath, source)
     if (data) dataBySource.set(source, data)
     else skipped.push(source)
+  }
+  // Pictures a script writes stay as they are; name them so the export says what is missing.
+  for (const source of new Set(extractDocumentImageSources(text))) {
+    if (source && !isExternalRef(source) && !candidates.has(source)) skipped.push(source)
   }
   if (dataBySource.size === 0) return { html: text, inlined: 0, skipped }
   return {

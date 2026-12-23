@@ -93,6 +93,16 @@ describe('inlineImagesForSingleFile', () => {
     )
   })
 
+  it('inlines a noscript fallback and names the pictures it leaves in scripts', async () => {
+    const r = await inlineImagesForSingleFile(
+      `<img data-src="x"><noscript><img src="assets/logo.png"></noscript><script>s='<img src="assets/late.png">'</script>`,
+      docPath,
+    )
+    expect(r.html).toContain('<noscript><img src="data:image/png;base64,')
+    expect(r.html).toContain(`s='<img src="assets/late.png">'`)
+    expect(r.skipped).toEqual(['assets/late.png'])
+  })
+
   it('inlines indented <img> tags: pretty-printed markup is not a Markdown code block', async () => {
     const html = [
       '<html>',

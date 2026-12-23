@@ -70,6 +70,7 @@ function mentionedAssets(text: string, ownedNames: ReadonlySet<string>): string[
     })
     .replace(/&amp;/gi, '&')
     .replace(/&apos;/gi, "'")
+    .replace(/&(?:quot|lt|gt);/gi, '"')
     .replace(/(?:%[0-9a-f]{2})+/gi, (escaped) => {
       try {
         return decodeURIComponent(escaped)
@@ -78,6 +79,8 @@ function mentionedAssets(text: string, ownedNames: ReadonlySet<string>): string[
       }
     })
     .replace(/\\/g, '')
+  // Any other named character could be part of a name: keep everything rather than guess.
+  if (/assets[/\\][^\s"'<>]*&[a-z][a-z\d]*;/i.test(decoded)) return [...ownedNames]
   const written = [plain(text), plain(decoded)]
   return [...ownedNames].filter((name) => written.some((value) => value.includes(plain(name))))
 }
@@ -207,6 +210,12 @@ export function createAssetLifecycle({
     }
 
     let rewritten = text
+    const unresolved: string[] = []
+    const sourceManifest = await store.readOwnedAssetManifest(sourceDocumentPath).catch(() => null)
+    const mentioned = mentionedAssets(
+      text,
+      new Set(sourceManifest?.files.map((file) => file.name) ?? []),
+    )
     const created: OwnedAssetRecord[] = []
     const rewrites = new Map<string, string>()
     const targetAssetsDir = await ensureAssetsDir(targetDocumentPath)
@@ -248,6 +257,25 @@ export function createAssetLifecycle({
           copiedByRealPath.set(safeSource, authored)
           rewrites.set(source, authored)
         }
+        // A srcset, link or script string keeps its text, so its picture needs the same name.
+        const authoredNames = new Set(doc.sources.map(ownedNameForSource))
+        for (const name of mentioned) {
+          const source = join(assetsDirFor(sourceDocumentPath), name)
+          const target = join(targetAssetsDir, name)
+          try {
+            await copyFileExclusive(source, target)
+          } catch (error) {
+            if (errorCode(error) === 'ENOENT') continue
+            if (errorCode(error) !== 'EEXIST') throw error
+            const same = (await sha256File(source)) === (await sha256File(target))
+            if (!same && !authoredNames.has(name)) unresolved.push(name)
+            continue
+          }
+          const record = { name, sha256: await sha256File(target) }
+          created.push(record)
+          manifest.files = manifest.files.filter((file) => file.name !== name)
+          manifest.files.push(record)
+        }
         if (created.length) {
           const key = documentKey(targetDocumentPath)
           manifest.pending[key] = [
@@ -281,6 +309,7 @@ export function createAssetLifecycle({
       imageSources: allImageSources.map((source) => rewrites.get(source) ?? source),
       rewrites: rewriteList,
       created,
+      ...(unresolved.length ? { unresolved } : {}),
     }
   }
 
