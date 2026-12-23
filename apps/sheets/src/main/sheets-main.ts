@@ -7,6 +7,7 @@ import {
   uniworkIsReadOnly,
   uniworkRefusesOpen,
   uniworkRequestOrigin,
+  uniworkResolveCapture,
   uniworkReadOnlySave,
   uniworkSamePath,
   uniworkSaveAsDefault,
@@ -24,16 +25,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import {
-  copyFile,
-  mkdir,
-  open,
-  readFile,
-  readdir,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises'
+import { copyFile, mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { parseCopyEmfRequest } from '../shared/copy-emf-request'
 import { runCopyEmfHelper } from './copy-emf-helper'
 import { refreshCsvDigest } from './csv-digest'
@@ -255,7 +247,7 @@ const tMain = createI18n({
     errImgTooLarge20: '图片超过 20MB,不支持插入。',
     errImgBadType: '该文件不是 PNG/JPEG/GIF 图片。',
     errDiskChanged: '工作簿在打开后被磁盘上的改动覆盖——请改用另存为。',
-    autosaveDiskNewer: "注意：此恢复副本保存后，磁盘上的文件又被修改过。恢复将替换这些较新的更改。",
+    autosaveDiskNewer: '注意：此恢复副本保存后，磁盘上的文件又被修改过。恢复将替换这些较新的更改。',
     autosaveFoundBody:
       '上次会话有未保存的更改。要恢复自动保存的版本吗?恢复后,保存将直接覆盖原文件。',
     menuOpenWorkbook: '打开工作簿…',
@@ -292,7 +284,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'Image exceeds 20MB and cannot be inserted.',
     errImgBadType: 'The file is not a PNG/JPEG/GIF image.',
     errDiskChanged: 'The workbook changed on disk after it was opened — use Save As instead.',
-    autosaveDiskNewer: "Note: the file on disk is as new as or newer than this recovery copy. Saving after a restore replaces those changes.",
+    autosaveDiskNewer:
+      'Note: the file on disk is as new as or newer than this recovery copy. Saving after a restore replaces those changes.',
     autosaveFoundBody:
       'There are unsaved changes from your last session. Restore the autosaved version? Saving after a restore overwrites the original file.',
     menuOpenWorkbook: 'Open Workbook…',
@@ -335,7 +328,8 @@ const tMain = createI18n({
     errImgBadType: 'A fájl nem PNG/JPEG/GIF kép.',
     errDiskChanged:
       'A munkafüzet a megnyitása után megváltozott a lemezen — ehelyett használd a Mentés másként parancsot.',
-    autosaveDiskNewer: "Megjegyzés: a lemezen lévő fájlt a helyreállítási másolat mentése után módosították. A helyreállítás utáni mentés felülírja ezeket az újabb módosításokat.",
+    autosaveDiskNewer:
+      'Megjegyzés: a lemezen lévő fájlt a helyreállítási másolat mentése után módosították. A helyreállítás utáni mentés felülírja ezeket az újabb módosításokat.',
     autosaveFoundBody:
       'Az előző munkamenetből elmentetlen módosítások maradtak. Visszaállítod az automatikusan mentett verziót? A visszaállítás utáni mentés felülírja az eredeti fájlt.',
     menuOpenWorkbook: 'Munkafüzet megnyitása…',
@@ -377,7 +371,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'Hình ảnh vượt quá 20MB và không thể chèn.',
     errImgBadType: 'Tệp không phải là hình ảnh PNG/JPEG/GIF.',
     errDiskChanged: 'Sổ làm việc đã thay đổi trên đĩa sau khi mở — hãy sử dụng Lưu dưới dạng.',
-    autosaveDiskNewer: "Lưu ý: tệp gốc có thời điểm sửa bằng hoặc mới hơn bản khôi phục này. Lưu sau khi khôi phục sẽ thay thế các thay đổi trên tệp gốc.",
+    autosaveDiskNewer:
+      'Lưu ý: tệp gốc có thời điểm sửa bằng hoặc mới hơn bản khôi phục này. Lưu sau khi khôi phục sẽ thay thế các thay đổi trên tệp gốc.',
     autosaveFoundBody:
       'Có những thay đổi chưa được lưu từ phiên làm việc trước của bạn. Khôi phục phiên bản đã lưu tự động? Việc lưu sau khi khôi phục sẽ ghi đè lên tệp gốc.',
     menuOpenWorkbook: 'Mở sổ làm việc…',
@@ -418,7 +413,8 @@ const tMain = createI18n({
     errImgBadType: 'このファイルは PNG/JPEG/GIF 画像ではありません。',
     errDiskChanged:
       'ブックを開いた後にディスク上で変更されています — 名前を付けて保存を使用してください。',
-    autosaveDiskNewer: "注意: この回復コピーの保存後にディスク上のファイルが変更されています。復元するとその新しい変更は置き換えられます。",
+    autosaveDiskNewer:
+      '注意: この回復コピーの保存後にディスク上のファイルが変更されています。復元するとその新しい変更は置き換えられます。',
     autosaveFoundBody:
       '前回のセッションに未保存の変更があります。自動保存版を復元しますか?復元後に保存すると、元のファイルは上書きされます。',
     menuOpenWorkbook: 'ブックを開く…',
@@ -461,7 +457,8 @@ const tMain = createI18n({
     errImgBadType: '이 파일은 PNG/JPEG/GIF 이미지가 아닙니다.',
     errDiskChanged:
       '통합 문서가 열린 후 디스크에서 변경되었습니다. 다른 이름으로 저장을 사용하세요.',
-    autosaveDiskNewer: "참고: 이 복구 사본이 저장된 후 디스크의 파일이 수정되었습니다. 복원하면 그 최신 변경 내용이 대체됩니다.",
+    autosaveDiskNewer:
+      '참고: 이 복구 사본이 저장된 후 디스크의 파일이 수정되었습니다. 복원하면 그 최신 변경 내용이 대체됩니다.',
     autosaveFoundBody:
       '마지막 세션에 저장되지 않은 변경 내용이 있습니다. 자동 저장 버전을 복원할까요? 복원 후 저장하면 원본 파일을 덮어씁니다.',
     menuOpenWorkbook: '통합 문서 열기…',
@@ -505,7 +502,8 @@ const tMain = createI18n({
     errImgBadType: "Ce fichier n'est pas une image PNG/JPEG/GIF.",
     errDiskChanged:
       'Le classeur a été modifié sur le disque après son ouverture — utilisez Enregistrer sous.',
-    autosaveDiskNewer: "Remarque : le fichier sur le disque a été modifié après l’enregistrement de cette copie de récupération. La restauration remplacera ces modifications plus récentes.",
+    autosaveDiskNewer:
+      'Remarque : le fichier sur le disque a été modifié après l’enregistrement de cette copie de récupération. La restauration remplacera ces modifications plus récentes.',
     autosaveFoundBody:
       "Des modifications non enregistrées existent. Restaurer la version auto-enregistrée ? Après restauration, l'enregistrement remplacera le fichier d'origine.",
     menuOpenWorkbook: 'Ouvrir un classeur…',
@@ -548,7 +546,8 @@ const tMain = createI18n({
     errImgBadType: 'Die Datei ist kein PNG/JPEG/GIF-Bild.',
     errDiskChanged:
       'Die Arbeitsmappe wurde nach dem Öffnen auf dem Datenträger geändert — verwenden Sie stattdessen „Speichern unter“.',
-    autosaveDiskNewer: "Hinweis: Die Datei auf dem Datenträger wurde nach dem Speichern dieser Wiederherstellungskopie geändert. Beim Wiederherstellen werden diese neueren Änderungen ersetzt.",
+    autosaveDiskNewer:
+      'Hinweis: Die Datei auf dem Datenträger wurde nach dem Speichern dieser Wiederherstellungskopie geändert. Beim Wiederherstellen werden diese neueren Änderungen ersetzt.',
     autosaveFoundBody:
       'Es gibt ungespeicherte Änderungen. Automatisch gespeicherte Version wiederherstellen? Nach der Wiederherstellung überschreibt Speichern die Originaldatei.',
     menuOpenWorkbook: 'Arbeitsmappe öffnen…',
@@ -590,7 +589,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'La imagen supera los 20 MB y no se puede insertar.',
     errImgBadType: 'El archivo no es una imagen PNG/JPEG/GIF.',
     errDiskChanged: 'El libro cambió en el disco después de abrirse; usa Guardar como en su lugar.',
-    autosaveDiskNewer: "Nota: el archivo en disco se modificó después de guardar esta copia de recuperación. Restaurar reemplazará esos cambios más recientes.",
+    autosaveDiskNewer:
+      'Nota: el archivo en disco se modificó después de guardar esta copia de recuperación. Restaurar reemplazará esos cambios más recientes.',
     autosaveFoundBody:
       'Hay cambios sin guardar de la última sesión. ¿Restaurar la versión autoguardada? Tras restaurar, guardar sobrescribirá el archivo original.',
     menuOpenWorkbook: 'Abrir libro…',
@@ -633,7 +633,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'รูปภาพเกิน 20MB ไม่สามารถแทรกได้',
     errImgBadType: 'ไฟล์นี้ไม่ใช่รูปภาพ PNG/JPEG/GIF',
     errDiskChanged: 'เวิร์กบุ๊กถูกเปลี่ยนแปลงบนดิสก์หลังจากเปิด — โปรดใช้บันทึกเป็นแทน',
-    autosaveDiskNewer: "หมายเหตุ: ไฟล์บนดิสก์ถูกแก้ไขหลังจากบันทึกสำเนากู้คืนนี้ การกู้คืนจะแทนที่การเปลี่ยนแปลงที่ใหม่กว่าเหล่านั้น",
+    autosaveDiskNewer:
+      'หมายเหตุ: ไฟล์บนดิสก์ถูกแก้ไขหลังจากบันทึกสำเนากู้คืนนี้ การกู้คืนจะแทนที่การเปลี่ยนแปลงที่ใหม่กว่าเหล่านั้น',
     autosaveFoundBody:
       'มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึกจากครั้งก่อน ต้องการกู้คืนหรือไม่? หลังกู้คืน การบันทึกจะเขียนทับไฟล์ต้นฉบับ',
     menuOpenWorkbook: 'เปิดเวิร์กบุ๊ก…',
@@ -673,7 +674,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'Gambar melebihi 20MB dan tidak dapat disisipkan.',
     errImgBadType: 'File ini bukan gambar PNG/JPEG/GIF.',
     errDiskChanged: 'Buku kerja berubah di disk setelah dibuka — gunakan Simpan Sebagai.',
-    autosaveDiskNewer: "Catatan: file di disk diubah setelah salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baru tersebut.",
+    autosaveDiskNewer:
+      'Catatan: file di disk diubah setelah salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baru tersebut.',
     autosaveFoundBody:
       'Ada perubahan yang belum disimpan dari sesi terakhir. Pulihkan versi tersimpan otomatis? Setelah dipulihkan, menyimpan akan menimpa file asli.',
     menuOpenWorkbook: 'Buka Buku Kerja…',
@@ -716,7 +718,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'Изображение превышает 20 МБ и не может быть вставлено.',
     errImgBadType: 'Этот файл не является изображением PNG/JPEG/GIF.',
     errDiskChanged: 'Книга была изменена на диске после открытия — используйте «Сохранить как».',
-    autosaveDiskNewer: "Внимание: файл на диске был изменён после сохранения этой копии восстановления. Восстановление заменит эти более новые изменения.",
+    autosaveDiskNewer:
+      'Внимание: файл на диске был изменён после сохранения этой копии восстановления. Восстановление заменит эти более новые изменения.',
     autosaveFoundBody:
       'Есть несохранённые изменения из прошлого сеанса. Восстановить автосохранённую версию? После восстановления сохранение перезапишет исходный файл.',
     menuOpenWorkbook: 'Открыть книгу…',
@@ -759,7 +762,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'الصورة تتجاوز 20 ميغابايت ولا يمكن إدراجها.',
     errImgBadType: 'هذا الملف ليس صورة PNG/JPEG/GIF.',
     errDiskChanged: 'تم تغيير المصنف على القرص بعد فتحه — استخدم «حفظ باسم» بدلاً من ذلك.',
-    autosaveDiskNewer: "ملاحظة: تم تعديل الملف على القرص بعد حفظ نسخة الاسترداد هذه. ستؤدي الاستعادة إلى استبدال تلك التغييرات الأحدث.",
+    autosaveDiskNewer:
+      'ملاحظة: تم تعديل الملف على القرص بعد حفظ نسخة الاسترداد هذه. ستؤدي الاستعادة إلى استبدال تلك التغييرات الأحدث.',
     autosaveFoundBody:
       'توجد تغييرات غير محفوظة من الجلسة الأخيرة. هل تريد استعادة النسخة المحفوظة تلقائيًا؟ بعد الاستعادة، سيؤدي الحفظ إلى استبدال الملف الأصلي.',
     menuOpenWorkbook: 'فتح مصنف…',
@@ -797,7 +801,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'A imagem excede 20MB e não pode ser inserida.',
     errImgBadType: 'O arquivo não é uma imagem PNG/JPEG/GIF.',
     errDiskChanged: 'A pasta de trabalho foi alterada no disco após ser aberta — use Salvar Como.',
-    autosaveDiskNewer: "Nota: o arquivo no disco foi modificado depois que esta cópia de recuperação foi salva. Restaurar substituirá essas alterações mais recentes.",
+    autosaveDiskNewer:
+      'Nota: o arquivo no disco foi modificado depois que esta cópia de recuperação foi salva. Restaurar substituirá essas alterações mais recentes.',
     autosaveFoundBody:
       'Há alterações não salvas da sua última sessão. Restaurar a versão salva automaticamente? Após restaurar, salvar sobrescreverá o arquivo original.',
     menuOpenWorkbook: 'Abrir Pasta de Trabalho…',
@@ -838,7 +843,8 @@ const tMain = createI18n({
     errImgBadType: "Il file non è un'immagine PNG/JPEG/GIF.",
     errDiskChanged:
       "La cartella di lavoro è stata modificata sul disco dopo l'apertura — usa Salva con nome.",
-    autosaveDiskNewer: "Nota: il file su disco è stato modificato dopo il salvataggio di questa copia di ripristino. Il ripristino sostituirà tali modifiche più recenti.",
+    autosaveDiskNewer:
+      'Nota: il file su disco è stato modificato dopo il salvataggio di questa copia di ripristino. Il ripristino sostituirà tali modifiche più recenti.',
     autosaveFoundBody:
       "Ci sono modifiche non salvate dall'ultima sessione. Ripristinare la versione salvata automaticamente? Dopo il ripristino, il salvataggio sovrascriverà il file originale.",
     menuOpenWorkbook: 'Apri cartella di lavoro…',
@@ -878,7 +884,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'Obraz przekracza 20 MB i nie może zostać wstawiony.',
     errImgBadType: 'Plik nie jest obrazem PNG/JPEG/GIF.',
     errDiskChanged: 'Skoroszyt został zmieniony na dysku po otwarciu — użyj polecenia Zapisz jako.',
-    autosaveDiskNewer: "Uwaga: plik na dysku został zmodyfikowany po zapisaniu tej kopii odzyskiwania. Przywrócenie zastąpi te nowsze zmiany.",
+    autosaveDiskNewer:
+      'Uwaga: plik na dysku został zmodyfikowany po zapisaniu tej kopii odzyskiwania. Przywrócenie zastąpi te nowsze zmiany.',
     autosaveFoundBody:
       'Istnieją niezapisane zmiany z ostatniej sesji. Przywrócić wersję zapisaną automatycznie? Po przywróceniu zapisanie nadpisze oryginalny plik.',
     menuOpenWorkbook: 'Otwórz skoroszyt…',
@@ -918,7 +925,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'Obrázek překračuje 20 MB a nelze ho vložit.',
     errImgBadType: 'Soubor není obrázek PNG/JPEG/GIF.',
     errDiskChanged: 'Sešit byl po otevření změněn na disku — použijte místo toho Uložit jako.',
-    autosaveDiskNewer: "Poznámka: soubor na disku byl změněn po uložení této kopie pro obnovení. Obnovení tyto novější změny nahradí.",
+    autosaveDiskNewer:
+      'Poznámka: soubor na disku byl změněn po uložení této kopie pro obnovení. Obnovení tyto novější změny nahradí.',
     autosaveFoundBody:
       'Z poslední relace existují neuložené změny. Obnovit automaticky uloženou verzi? Uložení po obnovení přepíše původní soubor.',
     menuOpenWorkbook: 'Otevřít sešit…',
@@ -959,7 +967,8 @@ const tMain = createI18n({
     errImgBadType: 'Het bestand is geen PNG/JPEG/GIF-afbeelding.',
     errDiskChanged:
       'De werkmap is op de schijf gewijzigd nadat deze was geopend — gebruik Opslaan als.',
-    autosaveDiskNewer: "Let op: het bestand op schijf is gewijzigd nadat deze herstelkopie is opgeslagen. Herstellen vervangt die nieuwere wijzigingen.",
+    autosaveDiskNewer:
+      'Let op: het bestand op schijf is gewijzigd nadat deze herstelkopie is opgeslagen. Herstellen vervangt die nieuwere wijzigingen.',
     autosaveFoundBody:
       'Er zijn niet-opgeslagen wijzigingen van uw laatste sessie. De automatisch opgeslagen versie herstellen? Na herstel overschrijft opslaan het originele bestand.',
     menuOpenWorkbook: 'Werkmap openen…',
@@ -998,7 +1007,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'Imej melebihi 20MB dan tidak boleh disisipkan.',
     errImgBadType: 'Fail ini bukan imej PNG/JPEG/GIF.',
     errDiskChanged: 'Buku kerja telah diubah pada cakera selepas dibuka — gunakan Simpan Sebagai.',
-    autosaveDiskNewer: "Nota: fail pada cakera telah diubah suai selepas salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baharu itu.",
+    autosaveDiskNewer:
+      'Nota: fail pada cakera telah diubah suai selepas salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baharu itu.',
     autosaveFoundBody:
       'Terdapat perubahan yang belum disimpan daripada sesi terakhir anda. Pulihkan versi yang disimpan secara automatik? Selepas pemulihan, menyimpan akan menulis ganti fail asal.',
     menuOpenWorkbook: 'Buka Buku Kerja…',
@@ -1038,7 +1048,8 @@ const tMain = createI18n({
     errImgTooLarge20: 'התמונה חורגת מ-20MB ולא ניתן להוסיף אותה.',
     errImgBadType: 'הקובץ אינו תמונת PNG/JPEG/GIF.',
     errDiskChanged: 'חוברת העבודה השתנתה בדיסק לאחר פתיחתה — השתמש בשמירה בשם.',
-    autosaveDiskNewer: "שים לב: הקובץ בדיסק שונה לאחר שמירת עותק השחזור הזה. שחזור יחליף את השינויים החדשים יותר.",
+    autosaveDiskNewer:
+      'שים לב: הקובץ בדיסק שונה לאחר שמירת עותק השחזור הזה. שחזור יחליף את השינויים החדשים יותר.',
     autosaveFoundBody:
       'קיימים שינויים שלא נשמרו מהפעלה הקודמת. לשחזר את הגרסה שנשמרה אוטומטית? לאחר השחזור, שמירה תדרוס את הקובץ המקורי.',
     menuOpenWorkbook: 'פתיחת חוברת עבודה…',
@@ -1076,7 +1087,8 @@ const tMain = createI18n({
     errImgBadType: 'यह फ़ाइल PNG/JPEG/GIF छवि नहीं है।',
     errDiskChanged:
       'खोले जाने के बाद कार्यपुस्तिका डिस्क पर बदल गई — इसके बजाय इस रूप में सहेजें का उपयोग करें।',
-    autosaveDiskNewer: "ध्यान दें: यह पुनर्प्राप्ति प्रति सहेजे जाने के बाद डिस्क पर फ़ाइल में बदलाव किया गया है। पुनर्स्थापित करने पर वे नए बदलाव बदल दिए जाएँगे।",
+    autosaveDiskNewer:
+      'ध्यान दें: यह पुनर्प्राप्ति प्रति सहेजे जाने के बाद डिस्क पर फ़ाइल में बदलाव किया गया है। पुनर्स्थापित करने पर वे नए बदलाव बदल दिए जाएँगे।',
     autosaveFoundBody:
       'आपके पिछले सत्र से सहेजे नहीं गए परिवर्तन हैं। स्वतः सहेजा गया संस्करण पुनर्स्थापित करें? पुनर्स्थापना के बाद, सहेजने पर मूल फ़ाइल अधिलेखित हो जाएगी।',
     menuOpenWorkbook: 'कार्यपुस्तिका खोलें…',
@@ -1115,7 +1127,7 @@ const tMain = createI18n({
     errImgTooLarge20: '圖片超過 20MB,不支援插入。',
     errImgBadType: '該檔案不是 PNG/JPEG/GIF 圖片。',
     errDiskChanged: '活頁簿在開啟後被磁碟上的變更覆蓋——請改用另存新檔。',
-    autosaveDiskNewer: "注意：此復原副本儲存後，磁碟上的檔案又被修改過。復原將取代這些較新的變更。",
+    autosaveDiskNewer: '注意：此復原副本儲存後，磁碟上的檔案又被修改過。復原將取代這些較新的變更。',
     autosaveFoundBody:
       '上次工作階段有未儲存的變更。要復原自動儲存的版本嗎?復原後,儲存將直接覆寫原檔案。',
     menuOpenWorkbook: '開啟活頁簿…',
@@ -1389,10 +1401,12 @@ function tabHoldsLockedDocument(entry: SheetsTabSession): boolean {
  */
 function sheetsMediaRoots(wcId: number): string[] {
   const tab = sheetsTabs.get(wcId)
-  const workbookDirs = tab ? [...tab.sessions.values()].flatMap((s) => {
-    const path = sessionDocumentPath(s)
-    return path && !uniworkIsBound(path) ? [dirname(path)] : []
-  }) : []
+  const workbookDirs = tab
+    ? [...tab.sessions.values()].flatMap((s) => {
+        const path = sessionDocumentPath(s)
+        return path && !uniworkIsBound(path) ? [dirname(path)] : []
+      })
+    : []
   return localMediaRoots(...workbookDirs, join(app.getPath('temp'), 'genoffice-pasted'))
 }
 
@@ -2106,8 +2120,11 @@ export function createSheetsView(
 // ---- Chat attachments: local files parsed and fed to the agent (copied from
 // the apps/docs docs-main attachment pipeline) ----
 
-const { extensions: ATTACHMENT_EXTS, collectAttachments, extractAttachmentText } =
-  createEditorAttachments(ATTACHMENT_IMAGE_EXTS, tm, parseFileToText)
+const {
+  extensions: ATTACHMENT_EXTS,
+  collectAttachments,
+  extractAttachmentText,
+} = createEditorAttachments(ATTACHMENT_IMAGE_EXTS, tm, parseFileToText)
 
 const ATTACHMENT_IMAGE_MIME: Record<string, string> = {
   png: 'image/png',
@@ -2325,8 +2342,10 @@ export function registerSheetsIpc(): void {
   ipcMain.handle('app:get-language', () => getUiLang())
   // Regional notation belongs to the UI; unattended exports stay canonical.
   ipcMain.removeHandler('sheets:get-number-locale')
-  ipcMain.handle('sheets:get-number-locale', () =>
-    process.env.GENOFFICE_NUMBER_LOCALE ?? (isHeadlessMode() ? 'en-US' : app.getSystemLocale()),
+  ipcMain.handle(
+    'sheets:get-number-locale',
+    () =>
+      process.env.GENOFFICE_NUMBER_LOCALE ?? (isHeadlessMode() ? 'en-US' : app.getSystemLocale()),
   )
 
   /** returns true once when shell opened this tab for a new blank workbook */
@@ -2567,7 +2586,8 @@ export function registerSheetsIpc(): void {
     const { path, password } = z
       .object({ path: z.string().min(1), password: z.string().min(1) })
       .parse(input)
-    if (sessionFor(event).pendingPasswordPath !== path) throw new Error('No password prompt for this file.')
+    if (sessionFor(event).pendingPasswordPath !== path)
+      throw new Error('No password prompt for this file.')
     if (!existsSync(path)) throw new Error('Workbook file not found.')
     const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
@@ -2615,7 +2635,10 @@ export function registerSheetsIpc(): void {
     const priorSession = displayedSession(sessionFor(event))
     // a crash re-open reopens THIS view's own workbook — the path was issued
     // by main at open time; anything else is an arbitrary open attempt
-    if (!priorSession || (priorSession.path !== validated && priorSession.restoreTarget !== validated))
+    if (
+      !priorSession ||
+      (priorSession.path !== validated && priorSession.restoreTarget !== validated)
+    )
       throw new Error('Workbook is not open in this view.')
     if (!existsSync(validated)) throw new Error('Workbook file not found.')
     const ext = validated.slice(validated.lastIndexOf('.') + 1).toLowerCase()
@@ -3453,7 +3476,15 @@ export function registerSheetsIpc(): void {
     // UniWork seam: the file the user knows this workbook as
     const documentPath = sessionDocumentPath(session)
     const mcpSave = request.targetPath !== undefined
-    const saveOrigin = uniworkRequestOrigin(request)
+    // resolved once: the save is judged twice below, and is reported at the end
+    const requestOrigin = uniworkRequestOrigin(request)
+    const saveOrigin =
+      request.mode === 'save' && !mcpSave
+        ? uniworkResolveCapture(
+            requestOrigin,
+            documentPath ?? (request.inPlace === true ? session.path : null),
+          )
+        : requestOrigin
     // A plain Save of a read-only document, or AutoSave of a bound one, stops
     // before any guard or dialog: nothing is written, nothing is reported.
     if (
@@ -3663,7 +3694,7 @@ export function registerSheetsIpc(): void {
       }
       // the flush the UniWork first save is waiting on: the session has no document
       // path yet, so the gate above never reports it - report the explicit Save here
-      if (request.inPlace === true) notifyUniworkUserSave(session.path)
+      if (request.inPlace === true && saveOrigin !== 'capture') notifyUniworkUserSave(session.path)
       return { canceled: false, file, touchedEntries: mutation.touchedEntries }
     }
     // Notify shell (if running) so it can update the tab title and record the
@@ -3871,7 +3902,14 @@ export function registerSheetsIpc(): void {
       const entry = sessionFor(event)
       const validatedPath = z.string().min(1).max(1024).parse(filePath)
       const shown = displayedSession(entry)
-      if (!canReadAttachment(event.sender, validatedPath, shown && sessionDocumentPath(shown), uniworkIsBound))
+      if (
+        !canReadAttachment(
+          event.sender,
+          validatedPath,
+          shown && sessionDocumentPath(shown),
+          uniworkIsBound,
+        )
+      )
         return { ok: false, error: 'sheets: path not granted to this view' }
       const name = basename(validatedPath)
       const ext = name.split('.').pop()?.toLowerCase() ?? ''
@@ -3902,7 +3940,14 @@ export function registerSheetsIpc(): void {
     const entry = sessionFor(event)
     const validatedPath = z.string().min(1).max(1024).parse(filePath)
     const shown = displayedSession(entry)
-    if (!canReadAttachment(event.sender, validatedPath, shown && sessionDocumentPath(shown), uniworkIsBound))
+    if (
+      !canReadAttachment(
+        event.sender,
+        validatedPath,
+        shown && sessionDocumentPath(shown),
+        uniworkIsBound,
+      )
+    )
       return { ok: false, error: 'sheets: path not granted to this view' }
     const name = basename(validatedPath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''

@@ -126,7 +126,12 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
 }))
 
 import { setUiLang } from '@genoffice/i18n'
-import { authorizeMcpSheetWrite, createSheetsView } from '../src/main/sheets-main'
+import {
+  authorizeMcpSheetWrite,
+  createSheetsView,
+  markSheetsUnsavedNew,
+} from '../src/main/sheets-main'
+import { setUniworkDocumentPolicy, setUniworkUserSaveHook } from '../src/main/uniwork-policy'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
 import { workbookSaveRequestSchema } from '../src/shared/desktop-api'
 
@@ -212,6 +217,70 @@ describe('in-place save admission', () => {
     rmSync(file, { recursive: true })
     await expect(save()).resolves.toMatchObject({ canceled: false })
     expect(readFileSync(file, 'utf8')).toBe('workbook plaintext')
+  })
+})
+
+describe('sign-out flush of a UniWork workbook', () => {
+  const reported = vi.fn()
+  let armed = false
+  afterEach(() => {
+    setUniworkDocumentPolicy(null)
+    setUniworkUserSaveHook(null)
+    reported.mockReset()
+  })
+  // as the shell arms it: one shot, consumed by the save it was armed for
+  const install = () => {
+    setUniworkUserSaveHook(reported)
+    setUniworkDocumentPolicy({
+      isBound: () => true,
+      isReadOnly: () => false,
+      consumeCapture: () => {
+        const was = armed
+        armed = false
+        return was
+      },
+    })
+  }
+  const save = (event: unknown, extra: object = {}) =>
+    handlers.get(IPC_CHANNELS.saveWorkbook)!(event, {
+      ...saveAsRequest(),
+      mode: 'save',
+      origin: 'user',
+      forceWrite: true,
+      ...extra,
+    })
+
+  it('writes the file without reporting a user save; the next Save reports', async () => {
+    const event = await openedWorkbook()
+    install()
+    armed = true
+    await expect(save(event)).resolves.toMatchObject({ canceled: false })
+    expect(hooks.writes).toEqual([join(dir, 'Budget.xlsx')])
+    expect(reported).not.toHaveBeenCalled()
+
+    await save(event)
+    expect(reported).toHaveBeenCalledExactlyOnceWith(join(dir, 'Budget.xlsx'))
+  })
+
+  it('does the same for a converted copy that is written in place', async () => {
+    const path = join(tmpdir(), `sheets-converted-${process.pid}.xlsx`)
+    markSheetsUnsavedNew(path, 'Report.xlsx', tmpdir())
+    writeFileSync(path, 'PK\u0003\u0004')
+    try {
+      const event = await openedWorkbook('Budget.xlsx')
+      vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+      await handlers.get(IPC_CHANNELS.selectWorkbook)!(event)
+      install()
+      armed = true
+      await expect(save(event, { inPlace: true })).resolves.toMatchObject({ canceled: false })
+      expect(hooks.writes).toEqual([path])
+      expect(reported).not.toHaveBeenCalled()
+
+      await save(event, { inPlace: true })
+      expect(reported).toHaveBeenCalledExactlyOnceWith(path)
+    } finally {
+      rmSync(path, { force: true })
+    }
   })
 })
 

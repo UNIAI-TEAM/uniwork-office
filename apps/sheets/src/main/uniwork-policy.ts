@@ -100,6 +100,17 @@ export function uniworkRequestOrigin(request: {
 }
 
 /**
+ * The user's Save the shell armed as a sign-out flush is a capture. Asking uses
+ * the request up, so a handler that decides more than once resolves it here first.
+ */
+export function uniworkResolveCapture(
+  origin: UniworkSaveOrigin | undefined,
+  path: string | null,
+): UniworkSaveOrigin | undefined {
+  return origin === 'user' && consumeCaptureFor(path) ? 'capture' : origin
+}
+
+/**
  * Pure save gate for the workbook:save handler. A read-only target is never
  * written; AutoSave never writes a bound document; only an explicit user Save
  * that lands on the file the document already had reports to the shell, and
@@ -107,8 +118,7 @@ export function uniworkRequestOrigin(request: {
  */
 export function uniworkSaveDecision(input: UniworkSaveInput): UniworkSaveDecision {
   const { origin, documentPath, targetPath, mcp } = input
-  const effectiveOrigin: UniworkSaveOrigin | undefined =
-    origin === 'user' && consumeCaptureFor(targetPath) ? 'capture' : origin
+  const effectiveOrigin = uniworkResolveCapture(origin, targetPath)
   if (uniworkIsReadOnly(targetPath)) return { write: false, fireHook: false }
   if (effectiveOrigin === 'auto' && uniworkIsBound(documentPath))
     return { write: false, fireHook: false }
