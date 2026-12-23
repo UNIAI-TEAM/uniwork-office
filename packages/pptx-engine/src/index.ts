@@ -2332,10 +2332,10 @@ function dropLinksToRemovedSlide(opened: OpenedPptx, removedPath: string): void 
   if (!links.size) return
   const context = deckParseContext(archive, archive.readPresentation().slidePaths)
   for (const [source, ids] of links) {
-    // Two entries can show one part; saving writes the last edited one
-    const copies = deck.slides.filter((s) => s.path === source)
-    const slide = copies.filter(slideIsDirty).at(-1) ?? copies[0]
-    const xml = slide ? patchSlideXml(slide) : archive.readText(source)
+    // Two entries can show one part: saving writes the last edited copy, and once
+    // that is saved the other copy is out of date while the archive is not
+    const edited = deck.slides.filter((s) => s.path === source && slideIsDirty(s)).at(-1)
+    const xml = edited ? patchSlideXml(edited) : archive.readText(source)
     if (xml == null) continue
     archive.entries.set(
       source,
