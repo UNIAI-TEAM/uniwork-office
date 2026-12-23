@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { t } from '../src/renderer/i18n/locale'
-import { loadVisibleRange, preloadEntireWorkbook } from '../src/renderer/univer-sync'
+import {
+  loadVisibleRange,
+  preloadEntireWorkbook,
+  wrapMeasureGate,
+} from '../src/renderer/univer-sync'
 import { createEditJournal, recordStructuralOp } from '../src/renderer/edit-journal'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 import { cellHoldsFileFormula } from '../src/renderer/formula-view'
@@ -425,5 +429,43 @@ describe('formulas in frozen cells outside the viewport', () => {
     expect(readWorkbookRange.mock.calls.some(([call]) => call.range.startColumn === 0)).toBe(true)
     expect(cellHoldsFileFormula(state, 'sheet-1', 3 + inserted, 0)).toBe(true)
     expect(cellHoldsFileFormula(state, 'sheet-1', 4 + inserted, 0)).toBe(false)
+  })
+
+  it('are known when a wrapped header row is measured across the sheet', async () => {
+    const state = lazyState(9, 400)
+    Object.assign(state.file, { styles: [{ wrapText: true }] })
+    Object.assign(state.file.sheets[0]!, { freeze: { frozenRows: 1, frozenColumns: 0 } })
+    const cells = [
+      { row: 0, column: 0, value: 'header', styleIndex: 0 },
+      { row: 0, column: 390, value: 'teh', formula: '=IF(TRUE,"teh")', styleIndex: 0 },
+    ]
+    const readWorkbookRange = vi.fn(
+      async ({ range }: { range: { startColumn: number; endColumn: number } }) => ({
+        ...rangeResult(true),
+        cells: cells.filter(
+          ({ column }) => column >= range.startColumn && column <= range.endColumn,
+        ),
+      }),
+    )
+    vi.stubGlobal('window', { desktopApi: { readWorkbookRange } })
+    const worksheet = {
+      ...makeWorksheet(),
+      setRowAutoHeight: () => undefined,
+      getSheet: () => ({ getRowManager: () => ({ getRow: () => undefined }) }),
+    }
+    wrapMeasureGate.ready = true
+    try {
+      await loadVisibleRange(
+        makeRuntime(worksheet as never) as never,
+        { current: state },
+        worksheet as never,
+        () => {},
+      )
+    } finally {
+      wrapMeasureGate.ready = false
+      wrapMeasureGate.pending.length = 0
+    }
+    expect(readWorkbookRange.mock.calls.some(([call]) => call.range.endColumn === 399)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'sheet-1', 0, 390)).toBe(true)
   })
 })

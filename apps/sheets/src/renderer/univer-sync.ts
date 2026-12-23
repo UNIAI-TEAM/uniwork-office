@@ -3353,7 +3353,9 @@ async function remeasureWrapRowsAcrossSheet(
       ) {
         return
       }
-      if (mapped) reads.push({ range, mapped })
+      if (!mapped) continue
+      reads.push({ range, mapped })
+      storeFormulaText(state, sheetId, mapped.raw.cells)
     }
   }
   if (reads.length === 0) return
