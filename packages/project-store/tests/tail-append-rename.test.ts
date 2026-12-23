@@ -161,3 +161,25 @@ it('does not switch project ownership when the destination cannot accept the tra
   expect(store.resolveProjectForFile(filePath)).toBe(project.id)
   expect(store.loadChat(project.id, chatId).map((m) => m.text)).toEqual(['Original terms'])
 })
+
+it('keeps later messages with the file when the draft conversation cannot be moved to it', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const saved = join(tmpDir, 'bid.docx')
+  writeFileSync(saved, '')
+  store.appendChatMessage('default', 'unsaved-1', { role: 'user', text: 'Draft a bid.' })
+  // A directory at the draft's transcript path makes the move fail
+  mkdirSync(chatFile('unsaved-1'), { recursive: true })
+
+  const ids = store.rebindChatToFile('default', 'unsaved-1', saved)
+
+  expect(warn).toHaveBeenCalled()
+  store.appendChatMessage(ids.projectId, ids.chatId, { role: 'user', text: 'Shorten it.' })
+  store.appendChatMessage(ids.projectId, ids.chatId, { role: 'assistant', text: 'Done.' })
+  const reopened = new ProjectStore(tmpDir)
+  const again = reopened.resolveChatForFile(saved)
+  expect(reopened.loadChat(again.projectId, again.chatId).map((m) => m.text)).toEqual([
+    'Shorten it.',
+    'Done.',
+  ])
+  expect(store.loadChat('default', 'unsaved-1').map((m) => m.text)).toEqual(['Draft a bid.'])
+})

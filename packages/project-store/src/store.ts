@@ -958,7 +958,13 @@ export class ProjectStore {
     filePath: string,
   ): { projectId: string; chatId: string } {
     const { projectId, chatId } = this.resolveChatForFile(filePath)
-    this.renameOrMergeChat(tempProjectId, tempChatId, projectId, chatId)
+    try {
+      this.renameOrMergeChat(tempProjectId, tempChatId, projectId, chatId)
+    } catch (err) {
+      // The earlier messages stay under the temp id, but the caller still needs the
+      // file's own ids: anything written to the temp id is not found on reopen.
+      console.warn('[project-store] could not move the draft conversation to its file:', err)
+    }
     return { projectId, chatId }
   }
 
