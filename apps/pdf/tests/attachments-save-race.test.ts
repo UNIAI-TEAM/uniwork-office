@@ -1,8 +1,9 @@
-/** An attachment added while a save is still running must stay pending, not vanish. */
+/** Attachment changes made while a save is still writing must not be lost or undone. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { PDFDocument } from 'pdf-lib'
+import { applySaveRequest } from '../src/main/save-pdf'
 import App from '../src/renderer/App'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 
@@ -49,12 +50,27 @@ HTMLCanvasElement.prototype.getContext = () => null
 window.matchMedia ??= () =>
   ({ matches: false, addEventListener() {}, removeEventListener() {} }) as never
 
-it('keeps an attachment added while the save was still writing', async () => {
+/** Opens the app on a file whose saves stay running until `finishSave` writes them */
+async function openAttachments(attached: string[] = []) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  const write = async (from: Uint8Array, request: object) =>
+    (await applySaveRequest(from, request as Parameters<typeof applySaveRequest>[1])).bytes
   const pdf = await PDFDocument.create()
   pdf.addPage([300, 300])
-  const bytes = await pdf.save()
-  let finishSave!: () => void
+  let bytes = await pdf.save()
+  if (attached.length) {
+    const add = attached.map((name) => ({ name, bytesBase64: 'eA==' }))
+    bytes = await write(bytes, {
+      path: '/docs/a.pdf',
+      markups: [],
+      drawings: [],
+      formValues: [],
+      stamps: [],
+      attachments: { add },
+    })
+  }
+  let finish!: (ok: boolean) => Promise<void>
+  const picked = (name: string) => ({ ok: true, name, bytesBase64: 'eA==', size: 1 })
   const api: Record<string, unknown> = {
     consumePending: async () => '/docs/a.pdf',
     readFileChunk: async (_: string, start: number, end: number) => ({
@@ -68,9 +84,17 @@ it('keeps an attachment added while the save was still writing', async () => {
     provideSaveRequest: () => () => {},
     pickAttachmentFile: vi
       .fn()
-      .mockResolvedValueOnce({ ok: true, name: 'first.txt', bytesBase64: 'YQ==', size: 1 })
-      .mockResolvedValueOnce({ ok: true, name: 'second.txt', bytesBase64: 'Yg==', size: 1 }),
-    save: vi.fn(() => new Promise((done) => (finishSave = () => done({ ok: true })))),
+      .mockResolvedValueOnce(picked('first.txt'))
+      .mockResolvedValueOnce(picked('second.txt')),
+    save: vi.fn(
+      (request: object) =>
+        new Promise((done) => {
+          finish = async (ok) => {
+            if (ok) bytes = await write(bytes, request)
+            done(ok ? { ok } : { ok, error: 'disk full' })
+          }
+        }),
+    ),
   }
   Object.assign(window, {
     pdfApi: new Proxy(api, {
@@ -87,29 +111,71 @@ it('keeps an attachment added while the save was still writing', async () => {
   const button = (label: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)
   const click = async (label: string) => {
-    await vi.waitFor(() =>
-      expect(
-        button(label)?.disabled,
-        label + ' in: ' + [...host.querySelectorAll('button')].map((b) => b.textContent).join('|'),
-      ).toBe(false),
-    )
+    await vi.waitFor(() => expect(button(label)?.disabled).toBe(false))
     await act(async () => button(label)!.click())
   }
-  const panel = () => host.querySelector('.pdf-attachments')?.textContent ?? host.textContent!
+  const row = (name: string) =>
+    [...host.querySelectorAll('.pdf-attachment')].find(
+      (li) => li.querySelector('.pdf-attachment-name')?.textContent === name,
+    )
+  /** The remove / keep button of a row */
+  const toggle = (name: string) =>
+    [...row(name)!.querySelectorAll('button')].at(-1) as HTMLButtonElement
+  let saves = 0
+  const startSave = async () => {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+    })
+    await vi.waitFor(() => expect(api.save).toHaveBeenCalledTimes(++saves))
+  }
+  const finishSave = async (ok = true) => {
+    await act(() => finish(ok))
+    await new Promise((r) => setTimeout(r, 2500))
+  }
 
   await click('View')
   await click('Attachments')
-  await click('Add file')
-  await vi.waitFor(() => expect(panel()).toContain('first.txt'))
-  await act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
-  })
-  await vi.waitFor(() => expect(api.save).toHaveBeenCalled())
-  await click('Add file')
-  await vi.waitFor(() => expect(panel()).toContain('second.txt'))
-  await act(async () => finishSave())
-  await new Promise((r) => setTimeout(r, 2500))
+  await vi.waitFor(() => expect(button('Add file')).toBeTruthy())
+  for (const name of attached) await vi.waitFor(() => expect(row(name)).toBeTruthy())
+  return { click, row, toggle, startSave, finishSave }
+}
 
-  expect(panel()).toContain('second.txt')
-  expect(panel()).not.toContain('first.txt')
+const pendingAdd = (li: Element | undefined) => !!li?.textContent?.includes('Pending save')
+
+it('keeps an attachment added while the save was still writing', async () => {
+  const ui = await openAttachments()
+  await ui.click('Add file')
+  await ui.startSave()
+  await ui.click('Add file')
+  await ui.finishSave()
+
+  expect(pendingAdd(ui.row('second.txt'))).toBe(true)
+  expect(pendingAdd(ui.row('first.txt'))).toBe(false)
+})
+
+it('removes on the next save an attachment taken back while the save was writing it', async () => {
+  const ui = await openAttachments()
+  await ui.click('Add file')
+  await ui.startSave()
+  await act(async () => ui.toggle('first.txt').click())
+  await ui.finishSave()
+
+  await vi.waitFor(() => expect(ui.row('first.txt')?.className).toContain('removing'))
+  await ui.startSave()
+  await ui.finishSave()
+  expect(ui.row('first.txt')).toBeUndefined()
+})
+
+it('does not offer to keep an attachment whose removal is being written', async () => {
+  const ui = await openAttachments(['old.txt'])
+  await act(async () => ui.toggle('old.txt').click())
+  await ui.startSave()
+  expect(ui.toggle('old.txt').disabled).toBe(true)
+  await ui.finishSave(false)
+  expect(ui.toggle('old.txt').disabled).toBe(false)
+
+  await ui.startSave()
+  expect(ui.toggle('old.txt').disabled).toBe(true)
+  await ui.finishSave()
+  expect(ui.row('old.txt')).toBeUndefined()
 })

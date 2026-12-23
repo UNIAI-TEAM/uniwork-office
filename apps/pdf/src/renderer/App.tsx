@@ -1186,6 +1186,10 @@ export default function App() {
   >([])
   /** Names of saved attachments marked for removal on the next save */
   const [removedAttachments, setRemovedAttachments] = useState<Set<string>>(() => new Set())
+  // the post-save reload runs in the closure of the save: it reads the current adds here
+  const addedAttachmentsRef = useRef(addedAttachments)
+  addedAttachmentsRef.current = addedAttachments
+  const [writingRemovals, setWritingRemovals] = useState<Set<string>>(() => new Set())
   /** Whole-document saved-annotation counts per original page for the AI context.
       The scan starts on first AI use, not when the document opens. */
   const [aiAnnotCounts, setAiAnnotCounts] = useState<SavedAnnotCounts | null>(null)
@@ -1817,9 +1821,17 @@ export default function App() {
           return mapped.every((n, i) => n === i) ? null : mapped
         })
         // the reloaded file reflects what was written; later attachment changes stay pending
+        // An add taken back during the save is in the file now: it becomes a pending removal
+        const takenBack = [...saved.attachmentAdds]
+          .filter((a) => !(addedAttachmentsRef.current as { name: string }[]).includes(a))
+          .map((a) => a.name)
         setAddedAttachments((prev) => prev.filter((a) => !saved.attachmentAdds.has(a)))
         setRemovedAttachments(
-          (prev) => new Set([...prev].filter((name) => !saved.attachmentRemovals.has(name))),
+          (prev) =>
+            new Set([
+              ...[...prev].filter((name) => !saved.attachmentRemovals.has(name)),
+              ...takenBack,
+            ]),
         )
       }
       setFileSize(bytes.byteLength)
@@ -4837,13 +4849,15 @@ export default function App() {
       name,
       bytes: bytes.byteLength,
       saved: true,
-      ...(removedAttachments.has(name) ? { removing: true } : {}),
+      ...(removedAttachments.has(name)
+        ? { removing: true, locked: writingRemovals.has(name) }
+        : {}),
     }))
     for (const a of addedAttachments) {
       rows.push({ name: a.name, bytes: a.byteLength, saved: false })
     }
     return rows
-  }, [attachmentContent, addedAttachments, removedAttachments])
+  }, [attachmentContent, addedAttachments, removedAttachments, writingRemovals])
 
   const addAttachmentFromDisk = async (): Promise<void> => {
     const picked = await window.pdfApi.pickAttachmentFile()
@@ -5203,6 +5217,7 @@ export default function App() {
     }
     inFlightNoteWritesRef.current = snapshot.noteEditWritten
     inFlightPageMapRef.current = snapshot.pageMap
+    setWritingRemovals(snapshot.attachmentRemovals)
     const run = (async (): Promise<boolean> => {
       setSaveState('saving')
       const result = await window.pdfApi.save({
@@ -5300,6 +5315,7 @@ export default function App() {
         saveInFlightRef.current = null
         inFlightNoteWritesRef.current = new Map()
         inFlightPageMapRef.current = null
+        setWritingRemovals(new Set())
       }
       setSaveSettled((n) => n + 1)
     })

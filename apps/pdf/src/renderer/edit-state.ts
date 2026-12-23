@@ -137,7 +137,7 @@ export interface SavedSnapshot {
   rotations: Map<number, number>
   metadata: MetadataInput | null
   /** The attachment additions (by identity) and removals (by name) this save wrote */
-  attachmentAdds: Set<object>
+  attachmentAdds: Set<{ name: string }>
   attachmentRemovals: Set<string>
   /** The edited bookmark tree this save wrote (same object the pending edit holds), or null */
   outline: OutlineEntryInput[] | null

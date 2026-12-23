@@ -13,6 +13,8 @@ export interface AttachmentRow {
   saved: boolean
   /** pending removal from the file on disk */
   removing?: boolean
+  /** a running save carries this removal, so it can no longer be taken back */
+  locked?: boolean
 }
 
 export function humanBytes(n: number): string {
@@ -71,6 +73,7 @@ export function AttachmentsPanel({
               className="rb-icon"
               aria-label={row.removing ? t('attachmentsKeep') : t('attachmentsRemove')}
               data-tip={row.removing ? t('attachmentsKeep') : t('attachmentsRemove')}
+              disabled={row.locked}
               onClick={() => onToggleRemove(row)}
             >
               {row.removing ? '↺' : '×'}
