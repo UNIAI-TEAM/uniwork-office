@@ -129,7 +129,8 @@ describe('UniNote window', () => {
     const local = new Date(created).toLocaleString('vi')
 
     ui.press('Chi tiết')
-    await vi.waitFor(() => expect(shown()).toContain('documents.share.visibility_restricted'))
+    // "Private" would be wrong once somebody has been given access
+    await vi.waitFor(() => expect(shown()).toContain('Hạn chế'))
     expect(shown()).toContain(local)
     expect(shown()).not.toContain(created)
 

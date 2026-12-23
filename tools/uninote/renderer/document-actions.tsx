@@ -33,6 +33,7 @@ const en = {
   version: 'Version',
   level: 'Your access',
   scope: 'Visibility',
+  restricted: 'Restricted',
   empty: 'Nothing to show yet.',
   post: 'Post',
   body: 'Write a discussion post',
@@ -66,6 +67,7 @@ const vi: typeof en = {
   version: 'Phiên bản',
   level: 'Quyền của bạn',
   scope: 'Phạm vi',
+  restricted: 'Hạn chế',
   empty: 'Chưa có mục nào.',
   post: 'Đăng',
   body: 'Viết bài thảo luận',
@@ -241,7 +243,11 @@ function ActionPanel({
     return d && !Number.isNaN(d.getTime()) ? d.toLocaleString(i18n.language) : v
   }
   const scope = (v: string | null) =>
-    v === 'workspace' || v === 'restricted' ? t(`documents.share.visibility_${v}`) : v
+    v === 'restricted'
+      ? l.restricted
+      : v === 'workspace'
+        ? t('documents.share.visibility_workspace')
+        : v
   async function run(fn: () => Promise<void>) {
     if (flight.current) return
     flight.current = true

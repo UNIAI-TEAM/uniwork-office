@@ -25,7 +25,7 @@
 }
 .note-document-actions dialog::backdrop {
   overflow: hidden;
-  background: #0006;
+  background: var(--scrim);
 }
 .note-document-actions dialog header,
 .note-document-actions dialog form {
