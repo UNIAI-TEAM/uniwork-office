@@ -857,6 +857,7 @@ export default function App() {
         const docAtSave = current.state.doc
         const fmAtSave = envelopeRef.current.frontmatter
         const sourceAtSave = originalSourceRef.current
+        const mapAtSave = sourceMapRef.current
         let body: string | undefined
         const text = serializeMarkdown(
           envelopeRef.current,
@@ -893,11 +894,15 @@ export default function App() {
           // the next save splices against what is now on disk: after image
           // rewrites that is writtenText paired with the rewritten document
           if (result.writtenText === undefined) {
-            sourceMapRef.current = buildSourceMap(
-              current,
-              docAtSave,
-              body ?? stripLegacyFencedDivs(parseDocText(text).body),
-            )
+            // Source typed during the write already has a newer map, which alone holds
+            // its reference definitions.
+            if (sourceMapRef.current === mapAtSave) {
+              sourceMapRef.current = buildSourceMap(
+                current,
+                docAtSave,
+                body ?? stripLegacyFencedDivs(parseDocText(text).body),
+              )
+            }
           } else {
             sourceMapRef.current =
               unchanged && editorRef.current

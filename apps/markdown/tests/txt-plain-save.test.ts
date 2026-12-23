@@ -137,6 +137,35 @@ describe('Save of a .txt file', () => {
 })
 
 describe('live Markdown source text', () => {
+  it('keeps a reference definition typed while a slow save is running', async () => {
+    const { container, stubs } = await mountApp('/notes.md', 'See [plan].\n')
+    const click = (selector: string) =>
+      act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
+    const type = async (value: string) => {
+      const pane = container.querySelector<HTMLTextAreaElement>('.source-textarea')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+          pane,
+          value,
+        )
+        pane.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      // past the delay after which the pane is applied to the document
+      await act(async () => await new Promise((r) => setTimeout(r, 400)))
+    }
+    await click('.rb-btn[aria-label="Source"]')
+    await type('See the [plan].\n')
+    let finish!: () => void
+    stubs.save!.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({ ok: true, path: '/notes.md' }))),
+    )
+    await click('button.qa-btn[aria-label="Save"]')
+    const withDefinition = 'See the [plan].\n\n[plan]: https://example.com/plan\n'
+    await type(withDefinition)
+    await act(async () => finish())
+    await click('button.qa-btn[aria-label="Save"]')
+    expect(stubs.save!.mock.calls.at(-1)![0].text).toBe(withDefinition)
+  })
   it.each([false, true])(
     'preserves pending source spelling and CRLF through save (round trip: %s)',
     async (enabled) => {
