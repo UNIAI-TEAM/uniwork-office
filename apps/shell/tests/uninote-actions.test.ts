@@ -43,6 +43,16 @@ describe('bound note panels', () => {
       await expect(actions.post('hello')).rejects.toMatchObject({ code: 'malformed_response' })
     }
   })
+  it('confirms a post whose outer white space the server removes', async () => {
+    const { actions, fetch } = fixture('comment', () => ({
+      comment: { id: 'c', document_id: 'note', kind: 'discussion', body: 'hello\nthere' },
+    }))
+    expect(await actions.post('  hello\nthere\n')).toBe('c')
+    const sent = (fetch.mock.calls as unknown as [string, RequestInit?][]).find(
+      ([, init]) => init?.method === 'POST',
+    )
+    expect(JSON.parse(String(sent?.[1]?.body))).toMatchObject({ body: 'hello\nthere' })
+  })
   it('never treats a share preview or an unrelated result as a confirmed grant', async () => {
     for (const ack of [
       { dry_run: true, results: [{ index: 0, status: 'granted' }] },

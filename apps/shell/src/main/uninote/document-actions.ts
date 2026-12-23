@@ -99,18 +99,20 @@ export function createNoteActions(
       return { details: d, items }
     },
     async post(value: unknown) {
-      if (typeof value !== 'string' || !value.trim() || value.length > 4000) return invalid()
+      // The server stores the text trimmed; compare the receipt with the same text.
+      const body = typeof value === 'string' ? value.trim() : ''
+      if (!body || body.length > 4000) return invalid()
       if (!(await details()).post) return forbidden()
       const { comment: c } = await comments.create(binding, {
         path: '',
         kind: 'discussion',
-        body: value,
+        body,
       })
       if (
         c.document_id !== id ||
         (c.kind ?? c.type) !== 'discussion' ||
         c.parent_id ||
-        c.body !== value
+        c.body !== body
       )
         return invalid()
       return c.id
