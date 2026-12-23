@@ -15,6 +15,7 @@ import {
   autoFilterRef,
   collectExistingTableNames,
   escapeAttribute,
+  escapeColumnName,
   parseRef,
   type TableArea,
   type TableStyleOptions,
@@ -172,7 +173,7 @@ async function rewriteTable(
   }
   xml = xml.replace(openMatch[0], () => `<table ${serializeAttributes(attributes)}>`)
 
-  xml = rewriteColumns(xml, edit, area, previousArea)
+  xml = rewriteColumns(xml, edit, area, previousArea, headerRows)
 
   const filterPattern = /<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/
   const existingFilter = filterPattern.exec(xml)?.[0]
@@ -246,6 +247,7 @@ function rewriteColumns(
   edit: TableEdit,
   area: TableArea,
   previousArea: TableArea,
+  headerRows: number,
 ): string {
   const width = area.endColumn - area.startColumn + 1
   const block = /<tableColumns\b[^>]*>([\s\S]*?)<\/tableColumns>/.exec(xml)
@@ -274,7 +276,13 @@ function rewriteColumns(
   const columns = edit.columnNames.map((name, index) => {
     const previousIndex = area.startColumn + index - previousArea.startColumn
     const element = previousIndex >= 0 ? existing[previousIndex] : undefined
-    const escaped = escapeAttribute(name)
+    const stored = element && /\bname="([^"]*)"/.exec(element)?.[1]
+    // Without a header row the caller has no cells to read: it sends back the
+    // stored names with their escapes still in place.
+    const escaped =
+      headerRows === 0 && stored !== undefined && decodeXmlText(stored) === name
+        ? stored
+        : escapeColumnName(name)
     if (element === undefined) {
       nextId += 1
       return `<tableColumn id="${nextId}" name="${escaped}"/>`

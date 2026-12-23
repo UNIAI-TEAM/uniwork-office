@@ -1,5 +1,5 @@
 import { readAttribute } from './xlsx-sheets'
-import { decodeXmlText } from './xlsx-escapes'
+import { decodeXmlText, encodeXlsxEscapes } from './xlsx-escapes'
 import { columnLabel } from '../domain/cell-address'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'
 import { isValidDefinedName } from './xlsx-defined-names'
@@ -271,7 +271,7 @@ export function buildTableXml(id: number, addition: TableAddition): string {
   const columns = addition.columnNames
     .map(
       (columnName, index) =>
-        `<tableColumn id="${index + 1}" name="${escapeAttribute(columnName)}"/>`,
+        `<tableColumn id="${index + 1}" name="${escapeColumnName(columnName)}"/>`,
     )
     .join('')
   const style = escapeAttribute(addition.style ?? DEFAULT_TABLE_STYLE)
@@ -373,6 +373,14 @@ export function areasOverlap(a: TableArea, b: TableArea): boolean {
     a.startColumn <= b.endColumn &&
     b.startColumn <= a.endColumn
   )
+}
+
+/// tableColumn@name is an ST_Xstring and has to spell its header cell. An XML
+/// reader turns raw attribute whitespace into spaces, so it is escaped too.
+export function escapeColumnName(name: string): string {
+  return escapeAttribute(encodeXlsxEscapes(name))
+    .replaceAll('\n', '_x000a_')
+    .replaceAll('\t', '_x0009_')
 }
 
 export function escapeAttribute(input: string): string {

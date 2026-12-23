@@ -49,6 +49,7 @@ import {
   applyTableAdditions,
   areasOverlap,
   areaToRef,
+  escapeColumnName,
   parseRef,
   type TableArea,
   type TableStyleOptions,
@@ -1583,7 +1584,7 @@ export async function planCellEditsToXlsx(
       let tableXml = await pkg.readText(sync.partPath)
       const names = new Set<string>()
       for (const match of tableXml.matchAll(/<tableColumn\b[^>]*?\bname="([^"]*)"/g)) {
-        names.add(decodeXmlText(match[1] ?? '').toLowerCase())
+        names.add(decodeCellText(match[1] ?? '').toLowerCase())
       }
       for (const insertion of sync.insertions) {
         if (insertion.headerRow === null) continue
@@ -2736,7 +2737,7 @@ function uniqueTableColumnName(text: string, taken: Set<string>, ownName: string
 function renameTableColumn(tableXml: string, id: number, name: string): string {
   return tableXml.replace(
     new RegExp(`(<tableColumn\\b[^>]*?\\bid="${id}"[^>]*?\\bname=")[^"]*(")`),
-    (_m, prefix: string, suffix: string) => `${prefix}${escapeXmlAttribute(name)}${suffix}`,
+    (_m, prefix: string, suffix: string) => `${prefix}${escapeColumnName(name)}${suffix}`,
   )
 }
 
