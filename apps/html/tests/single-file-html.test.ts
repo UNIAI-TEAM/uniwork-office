@@ -103,6 +103,14 @@ describe('inlineImagesForSingleFile', () => {
     expect(r.skipped).toEqual(['assets/late.png'])
   })
 
+  it('names a picture that a click handler writes', async () => {
+    const r = await inlineImagesForSingleFile(
+      `<button onclick="this.innerHTML='&lt;img src=assets/logo.png&gt;'">Show</button>`,
+      docPath,
+    )
+    expect(r.skipped).toEqual(['assets/logo.png'])
+  })
+
   it('names a script picture that the page also shows, and one in script CSS', async () => {
     const r = await inlineImagesForSingleFile(
       `<img src="assets/logo.png"><script>s='<img src="assets/logo.png">';c='a{background:url(outside.png)}';go=url(handler)</script>`,

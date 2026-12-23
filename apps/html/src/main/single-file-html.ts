@@ -5,6 +5,7 @@ import {
   resolveSafeRelativeImagePath,
   scanCssUrls,
 } from './asset-lifecycle'
+import { decodeHtmlImageSource } from '@genoffice/electron-utils/asset-markup'
 import { inspectHtmlAssets } from '../shared/html-asset-references'
 import { ASSET_SNIFF_BYTES, sniffBinaryAssetMime } from './asset-mime'
 
@@ -72,7 +73,11 @@ export async function inlineImagesForSingleFile(
     else skipped.add(source)
   }
   // Pictures a script writes stay as they are; name them so the export says what is missing.
-  const scripts = (text.match(/<script\b[\s\S]*?<\/script/gi) ?? []).join('\n')
+  const handlers = text.match(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')/gi) ?? []
+  const scripts = [
+    ...(text.match(/<script\b[\s\S]*?<\/script/gi) ?? []),
+    ...handlers.map((handler) => decodeHtmlImageSource(handler).source),
+  ].join('\n')
   for (const source of extractDocumentImageSources(scripts)) {
     if (source && !isExternalRef(source)) skipped.add(source)
   }
