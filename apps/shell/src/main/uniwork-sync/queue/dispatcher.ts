@@ -186,6 +186,8 @@ export interface QueueDispatcherDeps {
   canCommit?(doc: QueueDoc): boolean
   /** A bound document must record its new base before its intent becomes terminal. */
   persistReceipt?(doc: QueueDoc, record: IntentRecordV2): Promise<boolean>
+  /** with `persistReceipt`, in place of `publish`: the stored intent is terminal now */
+  committed?(record: IntentRecordV2): void
   /** status push for every record change; the front maps a record to a chip */
   publish(record: IntentRecordV2): void
   uuid?(): string
@@ -1146,7 +1148,8 @@ export class QueueDispatcher {
     }
     doc.record = result.record
     traceQueueTransition(from, result.record, event, now, cause)
-    if (!settle) this.deps.publish(doc.record)
+    if (settle) this.deps.committed?.(doc.record)
+    else this.deps.publish(doc.record)
     return result
   }
 

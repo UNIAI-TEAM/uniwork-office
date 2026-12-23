@@ -2586,9 +2586,15 @@ export class UniworkDocsService {
         const live = () =>
           this.queueSession?.id === id && !this.deadQueueSessions.has(id) && !!doc && this.owns(doc)
         if (!doc || doc.binding.documentId !== record.documentId || !live()) return false
-        const persisted = await this.settleFromRecord(doc, record, live)
-        if (persisted && live()) await this.redecideHeld(record.documentId, record).catch(() => undefined)
-        return persisted
+        return this.settleFromRecord(doc, record, live)
+      },
+      // a notice held for this save is re-decided once the save no longer reads as in flight
+      committed: (record) => {
+        if (this.queueSession?.id !== id || this.deadQueueSessions.has(id)) return
+        this.trackApply(
+          record.documentId,
+          this.redecideHeld(record.documentId, record).catch(() => undefined),
+        )
       },
       publish: (record) => {
         if (this.queueSession?.id !== id || this.deadQueueSessions.has(id)) return
@@ -2671,10 +2677,14 @@ export class UniworkDocsService {
    * live binding (a version copy, or one of another account) is dropped.
    */
   private publishRecord(record: IntentRecordV2): void {
-    const p = this.applyRecord(record).finally(() => {
+    this.trackApply(record.documentId, this.applyRecord(record))
+  }
+
+  private trackApply(documentId: string, work: Promise<void>): void {
+    const p = work.finally(() => {
       this.pendingApplyRecords.delete(p)
     })
-    this.pendingApplyRecords.set(p, record.documentId)
+    this.pendingApplyRecords.set(p, documentId)
   }
 
   /** resolve the live session's working copy of a document, or null */
@@ -2749,7 +2759,12 @@ export class UniworkDocsService {
   ): Promise<boolean> {
     if (!record.receipt) return false
     this.rememberOwnEcho(record.documentId, record.receipt.revision)
-    const { done, persisted } = await this.coordinator.persistReceipt(doc, record, record.receipt, mayWrite)
+    const { done, persisted } = await this.coordinator.persistReceipt(
+      doc,
+      record,
+      record.receipt,
+      mayWrite,
+    )
     if (persisted && mayWrite()) this.deps.notifySaved?.(done.path, record.receipt.versionId)
     return persisted
   }
