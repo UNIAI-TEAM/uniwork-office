@@ -5,10 +5,15 @@ import { buildDocx } from './helpers/build-docx'
 
 const p = (text: string) => '<w:p><w:r><w:t>' + text + '</w:t></w:r></w:p>'
 const blank = '<w:p w:rsidR="00123456"/>'
+// Word writes the language or font of the paragraph mark on most paragraphs
+const marked =
+  '<w:p><w:pPr><w:rPr><w:lang w:val="en-US"/></w:rPr></w:pPr><w:r><w:t>Title</w:t></w:r></w:p>'
 
 for (const [name, prefix, left, right] of [
   ['append after authored blank', p('Title') + blank, [], ['New', 'Last']],
   ['remove final paragraphs', p('Title'), ['Old', 'Last'], []],
+  ['append after a formatted paragraph mark', marked, [], ['New', 'Last']],
+  ['remove after a formatted paragraph mark', marked, ['Old', 'Last'], []],
   ['replace plain final region', '', ['A', 'A', 'A'], ['B', 'B', 'B']],
   ['keep two authored blanks', blank + blank, [], ['B']],
 ] as const) {
