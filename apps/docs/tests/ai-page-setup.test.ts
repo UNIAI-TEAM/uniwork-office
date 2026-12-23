@@ -150,7 +150,8 @@ describe('resolvePageSetup', () => {
     )
     if ('error' in r) throw new Error(r.error)
     const xml = applyResolvedPageSetup(LETTER_SECT_PR, r)
-    expect(xml).toContain('<w:cols w:num="2" w:space="567"/>')
+    // The section already had a column tag, so it is edited in place and keeps its order.
+    expect(xml).toContain('<w:cols w:space="567" w:num="2"/>')
     expect(xml).toContain('<w:titlePg/>')
     expect(xml).toContain('<w:pgNumType w:fmt="lowerRoman" w:start="1"/>')
     const again = resolvePageSetup({ pageNumberStart: null }, sectionFromSectPr(xml, 0, 4))
