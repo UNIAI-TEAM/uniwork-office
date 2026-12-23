@@ -1,6 +1,16 @@
 /** What a save takes from, and leaves of, the document the user has on screen. */
 import { describe, expect, it, vi } from 'vitest'
-import { parseDocx, readSectionSettings } from '@genoffice/docx-engine'
+import { createElement, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import {
+  parseDocx,
+  readSectionSettings,
+  type HeaderFooter,
+  type SectionInfo,
+} from '@genoffice/docx-engine'
+import { HF_COMMIT_EVENT } from '../src/renderer/editor/hf-editor'
+import { editKey } from '../src/renderer/hf-sections'
 import { save } from '../src/renderer/file-actions'
 import { isDocDirty } from '../src/renderer/doc-dirty'
 import { openInRenderer } from './helpers/save-context'
@@ -115,5 +125,36 @@ describe('a change beside the body text while the file is being written', () => 
     await saveWhile(f, () => {})
     expect(await pictures()).toBeNull()
     expect(isDocDirty(f.render())).toBe(false)
+  })
+
+  it('a header still being typed is in the first file written', async () => {
+    const f = await openInRenderer('/in/A.docx')
+    const key = editKey(
+      (f.state.sections as SectionInfo[]).at(-1)!.lastBlockIndex,
+      'header',
+      'default',
+    )
+    // the App keeps the strips in React state and hands the save what it last rendered
+    const App = () => {
+      const [edits, setEdits] = useState<Record<string, HeaderFooter>>({})
+      f.state.sectionHfEdits = edits
+      f.state.setSectionHfEdits = setEdits
+      useEffect(() => {
+        const commit = () => setEdits({ [key]: { text: 'Typed', pageNumber: false } })
+        window.addEventListener(HF_COMMIT_EVENT, commit, { once: true })
+        return () => window.removeEventListener(HF_COMMIT_EVENT, commit)
+      }, [])
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    flushSync(() => root.render(createElement(App)))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    try {
+      await saveWhile(f, () => {})
+      expect((await parseDocx(written.at(-1)!)).headerText).toBe('Typed')
+      expect(f.ctx.saveIncompleteRef.current).toBe(false)
+    } finally {
+      root.unmount()
+    }
   })
 })

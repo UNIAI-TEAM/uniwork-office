@@ -57,6 +57,7 @@ import {
   type WatermarkSpec,
 } from '@genoffice/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
+import { flushSync } from 'react-dom'
 import type { AiDocContent, OpenDocxResult, PdfExportResult } from '../shared/ipc'
 import {
   hfVariantsFromParsed,
@@ -1614,7 +1615,11 @@ async function saveOnce(
     if (docGeneration !== generation) return false
     // flush pending in-place table cell / textbox edits into the PM doc first
     // `auto` tells the AI panel an autosave must not clear its change marker
-    window.dispatchEvent(new CustomEvent('ai-docs-commit-tables', { detail: { auto } }))
+    // flushSync: a header typed just now is React state, and must be drawn before the
+    // context is read for the bytes
+    flushSync(() =>
+      window.dispatchEvent(new CustomEvent('ai-docs-commit-tables', { detail: { auto } })),
+    )
     // identity snapshot: detects edits that arrive while the save is in flight
     const fontSettingsVersion = ctx.fontSettingsVersionRef?.current
     const docSnapshot = editor.state.doc
