@@ -21,6 +21,7 @@ type IpcHandler = (event: { sender: { id: number } }, ...args: unknown[]) => unk
 const handlers = new Map<string, IpcHandler>()
 let failNextWriteStream = false
 let chosenSavePath = ''
+let saveDialogOptions: { properties?: string[] } = {}
 /** another program acting right after the app read a file to its end / renamed a file into place */
 let afterRead: ((path: string) => void) | null = null
 let afterRename: ((path: string) => void) | null = null
@@ -87,7 +88,10 @@ vi.mock('electron', () => ({
     whenReady: () => Promise.resolve(),
   },
   dialog: {
-    showSaveDialog: () => Promise.resolve({ canceled: false, filePath: chosenSavePath }),
+    showSaveDialog: (options: typeof saveDialogOptions) => {
+      saveDialogOptions = options
+      return Promise.resolve({ canceled: false, filePath: chosenSavePath })
+    },
   },
   clipboard: {
     writeBuffer: () => {},
@@ -367,6 +371,14 @@ describe('deck saves through Session / HostIO writeDeck and saveSessionDeckTo (R
     expect(readFileSync(old, 'utf8')).toBe('another program')
     expect(session.path).toBe(moved)
     expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: true, path: moved })
+  })
+
+  it('has the Save As dialog ask before it returns an existing file on Linux too', async () => {
+    chosenSavePath = join(dir, 'chosen.pptx')
+    expect(await call<Promise<{ ok: boolean }>>('slides:save-as', 'deck.pptx')).toMatchObject({
+      ok: true,
+    })
+    expect(saveDialogOptions.properties).toContain('showOverwriteConfirmation')
   })
 
   it('leaves the previous target bytes intact and the session dirty when the writer fails part-way, then replaces them on a successful save', async () => {

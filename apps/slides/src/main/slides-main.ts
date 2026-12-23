@@ -761,6 +761,8 @@ function hostFor(wc: WebContents): HostIO {
           : (convertedDocumentFor(currentPath)?.suggestSaveAs ??
             saveAsSuggestion(currentPath, defaultName)),
         filters: [{ name: 'PowerPoint', extensions: ['pptx'] }],
+        // Linux asks before replacing a file only with this; elsewhere it always does
+        properties: ['showOverwriteConfirmation' as const],
       }
       const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
       if (r.canceled || !r.filePath) return null
