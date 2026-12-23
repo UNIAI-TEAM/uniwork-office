@@ -355,8 +355,6 @@ export const de = {
     'Diese Formel wertet einen großen Bereich pro Element aus — die Berechnung würde die App einfrieren, daher wurde sie abgebrochen. Verkleinern Sie den referenzierten Bereich und versuchen Sie es erneut.',
   appPivotSheetNoStructural:
     'Dieses Blatt enthält eine PivotTable — Strukturänderungen werden noch nicht unterstützt.',
-  appDeleteSpanFormulas:
-    'Eine Formel verweist nur auf die gelöschten Zeilen/Spalten — aktualisieren oder entfernen Sie sie zuerst.',
   appIconSetUnsupported:
     'Diese Symbolkombination kann nicht als xlsx gespeichert werden — bitte wählen Sie einen anderen Symbolsatz.',
   appFullLoadFilterTitle: 'Diese Aktion erfordert die vollständige Arbeitsmappe',
@@ -377,6 +375,22 @@ export const de = {
   appDialogCancel: 'Abbrechen',
   appPivotSheetNoMove:
     'Dieses Blatt enthält eine PivotTable — das Verschieben von Bereichen wird noch nicht unterstützt.',
+  appTableHeaderDelete:
+    'Eine Excel-Tabelle behält ihre Kopfzeile — löschen Sie die ganze Tabelle oder lassen Sie die Kopfzeile aus.',
+  appTableSideBySide:
+    'Diese Zeilen enthalten zwei Tabellen nebeneinander, und eine würde alle Daten verlieren — löschen Sie stattdessen deren Zellinhalte.',
+  appTableLastRow:
+    'Das ist die letzte Datenzeile der Tabelle, und sie ist bereits leer — löschen Sie stattdessen die ganze Tabelle.',
+  appArrayMoveRows:
+    'Diese Zeilen gehören zu einer Matrixformel, die weitere Zeilen umfasst — verschieben Sie alle ihre Zeilen oder löschen Sie zuerst die Formel.',
+  appTableTooManyRuns:
+    'Der Filter ergibt zu viele getrennte Zeilengruppen — löschen Sie sie in kleineren Teilen.',
+  appTableMoveRows:
+    'Zeilen lassen sich innerhalb einer Excel-Tabelle verschieben, ebenso die ganze Tabelle, aber Kopfzeile, Ergebniszeile und einzelne Datenzeilen können sie nicht verlassen.',
+  appTableFilterRange:
+    'Ein Filter kann nicht über den Rand einer Excel-Tabelle reichen — wählen Sie eine Zelle in der Tabelle oder einen Bereich außerhalb.',
+  appDvMultiSelect:
+    'Excel-Listen erlauben eine Auswahl pro Zelle — eine Liste mit Mehrfachauswahl kann nicht als xlsx gespeichert werden.',
   appMergeOverTable:
     'Die Auswahl überschneidet sich mit einer Excel-Tabelle — das Verbinden von Zellen in einer Tabelle wird noch nicht unterstützt.',
   appFilterToggleFailed:

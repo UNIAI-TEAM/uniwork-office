@@ -335,8 +335,6 @@ export const ko = {
   appFormulaTooExpensive:
     '이 수식은 큰 범위를 요소마다 평가하므로 계산으로 앱이 멈춥니다 — 취소되었습니다. 참조 범위를 줄인 뒤 다시 시도하세요.',
   appPivotSheetNoStructural: '이 시트에는 피벗 테이블이 있어 아직 구조 변경을 지원하지 않습니다.',
-  appDeleteSpanFormulas:
-    '삭제할 행/열만 참조하는 수식이 있습니다 — 먼저 해당 수식을 수정하거나 삭제하세요.',
   appIconSetUnsupported:
     '이 아이콘 조합은 xlsx로 저장할 수 없습니다. 다른 아이콘 집합을 선택하세요.',
   appFullLoadFilterTitle: '이 작업에는 전체 로드가 필요합니다',
@@ -356,6 +354,22 @@ export const ko = {
     '선택한 범위가 너무 커서 한 번에 정렬하거나 이동할 수 없습니다. 선택 셀 수를 줄이세요.',
   appDialogCancel: '취소',
   appPivotSheetNoMove: '이 시트에는 피벗 테이블이 있어 아직 범위 이동을 지원하지 않습니다.',
+  appTableHeaderDelete:
+    'Excel 표의 머리글 행은 삭제할 수 없습니다 — 표 전체를 삭제하거나 머리글 행을 선택에서 제외하세요.',
+  appTableSideBySide:
+    '이 행에는 나란히 있는 표가 두 개 있고 그중 하나의 데이터가 모두 사라집니다 — 대신 그 표의 셀 내용을 지우세요.',
+  appTableLastRow:
+    '표의 마지막 데이터 행이며 이미 비어 있습니다 — 필요 없으면 표 전체를 삭제하세요.',
+  appArrayMoveRows:
+    '이 행은 다른 행까지 걸친 배열 수식의 일부입니다. 수식의 모든 행을 옮기거나 먼저 수식을 지우세요.',
+  appTableTooManyRuns:
+    '필터로 인해 행이 너무 많은 그룹으로 나뉘어 있습니다. 더 작은 부분으로 나누어 삭제하세요.',
+  appTableMoveRows:
+    '표 안에서 데이터 행을 옮기거나 표 전체를 옮길 수는 있지만, 머리글 행, 요약 행 또는 일부 데이터 행을 표 밖으로 옮길 수는 없습니다.',
+  appTableFilterRange:
+    '필터는 Excel 표의 경계를 넘을 수 없습니다 — 표 안의 셀이나 표 밖의 범위를 선택하세요.',
+  appDvMultiSelect:
+    'Excel 목록은 셀마다 하나만 선택할 수 있습니다 — 다중 선택 목록은 xlsx로 저장할 수 없습니다.',
   appMergeOverTable: '선택 영역이 Excel 표와 겹칩니다 — 표 안의 셀 병합은 아직 지원되지 않습니다.',
   appFilterToggleFailed: '필터가 적용되지 않았습니다 — 먼저 데이터가 있는 범위를 선택하세요.',
   appAutofillStreaming: '아직 스트리밍 로드 중인 영역으로는 자동 채우기를 할 수 없습니다.',

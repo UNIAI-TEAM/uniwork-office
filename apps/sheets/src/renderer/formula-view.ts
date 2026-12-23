@@ -56,6 +56,8 @@ export function indexedFormulaText(
   column: number,
 ): string | undefined {
   if (!state) return undefined
+  const held = state.editJournal.cells.get(sheetId)?.get(`${row}:${column}`)?.heldFormula
+  if (held !== undefined) return held
   if ((state.editJournal.structuralOps.get(sheetId)?.length ?? 0) > 0) return undefined
   if (state.editJournal.cells.get(sheetId)?.has(`${row}:${column}`)) return undefined
   return (

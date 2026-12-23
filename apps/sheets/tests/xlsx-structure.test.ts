@@ -8,6 +8,7 @@ import {
 import {
   applyStructuralOps,
   shiftCellArea,
+  shiftTableArea,
   shiftCrossSheetFormulas,
   shiftDefinedNames,
   shiftDrawingAnchors,
@@ -72,15 +73,14 @@ describe('applyStructuralOps rows', () => {
     expect(xml).toContain('sqref="A1:A8"')
   })
 
-  it('aborts when a formula references only deleted cells', async () => {
-    expect(() =>
-      shiftFormulaText(
-        'A5*2',
-        SHEET,
-        { boundary: 4, delta: -2, deleted: { start: 4, end: 5 } },
-        'row',
-      ),
-    ).toThrow(StructuralShiftError)
+  it('turns a reference to deleted cells into #REF!, and leaves text and column names', () => {
+    const shifted = shiftFormulaText(
+      'A5*2+SUM(A5:A6)&"A5"&Sales[A5]&A9',
+      SHEET,
+      { boundary: 4, delta: -2, deleted: { start: 4, end: 5 } },
+      'row',
+    )
+    expect(shifted).toBe('#REF!*2+SUM(#REF!)&"A5"&Sales[A5]&A7')
   })
 
   it('clamps a range formula that straddles the deleted rows', () => {
@@ -249,10 +249,26 @@ describe('cross-sheet reference rewriting', () => {
     expect(shifted).not.toContain('&lt;v&gt;')
   })
 
-  it('fails closed when a qualified reference lands in a deleted range', () => {
-    expect(() =>
+  it('turns a qualified reference to a deleted range into #REF!', () => {
+    expect(
       shiftCrossSheetFormulas(otherSheet, SHEET, [{ kind: 'remove-rows', index: 7, count: 1 }]),
-    ).toThrow(StructuralShiftError)
+    ).toContain('#REF!')
+  })
+
+  it('drops a print area that lost every row, and keeps other names as #REF!', () => {
+    const names = (list: string) =>
+      `<workbook><sheets/><definedNames>${list}</definedNames></workbook>`
+    const area =
+      '<definedName name="_xlnm.Print_Area" localSheetId="0">Data!$A$8:$B$8</definedName>'
+    const ops = [{ kind: 'remove-rows', index: 7, count: 1 }] as const
+    const kept = shiftDefinedNames(
+      names(`${area}<definedName name="x">Data!$A$8</definedName>`),
+      SHEET,
+      ops,
+    )
+    expect(kept).toContain('<definedName name="x">Data!#REF!</definedName>')
+    expect(kept).not.toContain('Print_Area')
+    expect(shiftDefinedNames(names(area), SHEET, ops)).toBe('<workbook><sheets/></workbook>')
   })
 
   it('shifts defined names', () => {
@@ -493,23 +509,100 @@ describe('shiftTablePart', () => {
     expect(xml).toContain('ref="B2:D4"')
   })
 
-  it('fails closed on header-row deletion, whole-table deletion, and emptying deletions', () => {
+  it('fails closed on header-row deletion and emptying deletions', () => {
     expect(() => shiftTablePart(TABLE_XML, [{ kind: 'remove-rows', index: 1, count: 1 }])).toThrow(
       /header row/,
-    )
-    expect(() => shiftTablePart(TABLE_XML, [{ kind: 'remove-rows', index: 0, count: 10 }])).toThrow(
-      StructuralShiftError,
     )
     expect(() => shiftTablePart(TABLE_XML, [{ kind: 'remove-rows', index: 2, count: 3 }])).toThrow(
       /without data rows/,
     )
   })
 
-  it('fails closed when a totals row would be deleted', () => {
-    const withTotals = TABLE_XML.replace('totalsRowShown="0"', 'totalsRowCount="1"')
-    expect(() => shiftTablePart(withTotals, [{ kind: 'remove-rows', index: 4, count: 1 }])).toThrow(
-      /totals row/,
+  it('deleting every row or column of the table deletes the table', () => {
+    expect(shiftTablePart(TABLE_XML, [{ kind: 'remove-rows', index: 0, count: 10 }])).toBeNull()
+    expect(shiftTablePart(TABLE_XML, [{ kind: 'remove-rows', index: 1, count: 4 }])).toBeNull()
+    expect(shiftTablePart(TABLE_XML, [{ kind: 'remove-cols', index: 1, count: 3 }])).toBeNull()
+  })
+
+  const TOTALS_XML = TABLE_XML.replace('totalsRowShown="0"', 'totalsRowCount="1"').replace(
+    '<autoFilter ref="B2:D5"/>',
+    '<autoFilter ref="B2:D4"/>',
+  )
+
+  it('deleting the totals row turns the totals off', () => {
+    const xml = shiftTablePart(TOTALS_XML, [{ kind: 'remove-rows', index: 4, count: 1 }])
+    expect(xml).toContain('ref="B2:D4" totalsRowShown="0">')
+    expect(xml).not.toContain('totalsRowCount')
+    expect(xml).toContain('<autoFilter ref="B2:D4"/>')
+  })
+
+  it('a row inserted above the totals joins the data and its filter', () => {
+    const xml = shiftTablePart(TOTALS_XML, [{ kind: 'insert-rows', index: 4, count: 1 }])
+    expect(xml).toMatch(/<table [^>]*ref="B2:D6" totalsRowCount="1"/)
+    expect(xml).toContain('<autoFilter ref="B2:D5"/>')
+  })
+
+  it('an outside row moved among the data joins the table', () => {
+    const move = { kind: 'move-rows', count: 1 } as const
+    const below = shiftTablePart(TABLE_XML, [{ ...move, index: 9, before: 3 }])
+    expect(below).toMatch(/<table [^>]*ref="B2:D6"/)
+    expect(below).toContain('<autoFilter ref="B2:D6"/>')
+    const above = shiftTablePart(TABLE_XML, [{ ...move, index: 0, before: 3 }])
+    expect(above).toMatch(/<table [^>]*ref="B1:D5"/)
+    expect(shiftTablePart(TABLE_XML, [{ ...move, index: 2, before: 5 }])).toBe(TABLE_XML)
+    expect(() => shiftTablePart(TABLE_XML, [{ ...move, index: 2, before: 9 }])).toThrow(/out of/)
+    // an undo takes the row back out: B2:D5 loses one row
+    expect(shiftTablePart(TABLE_XML, [{ ...move, index: 2, before: 9, undo: true }])).toMatch(
+      /<table [^>]*ref="B2:D4"/,
     )
+  })
+
+  it('undoing a saved delete gives a table its last rows back', () => {
+    const undone = (undo?: number[]) =>
+      shiftTablePart(TABLE_XML, [
+        { kind: 'insert-rows', index: 5, count: 2, ...(undo ? { undo } : {}) },
+      ])
+    expect(undone([1])).toMatch(/<table [^>]*ref="B2:D7"/)
+    expect(undone([1])).toContain('<autoFilter ref="B2:D7"/>')
+    // A row inserted under a table, or taken back into another one, stays out.
+    expect(undone()).toBe(TABLE_XML)
+    expect(undone([6])).toBe(TABLE_XML)
+  })
+
+  it('undoing a saved move takes out only the rows that had joined', () => {
+    const undone = (xml: string, index: number, before: number, undo: true | number[]) =>
+      shiftTablePart(xml, [{ kind: 'move-rows', index, count: 1, before, undo }])
+    // Row 6 had joined B2:D4 above its last row; the table is column B's.
+    const plain = undone(TABLE_XML, 2, 5, [1])
+    expect(plain).toMatch(/<table [^>]*ref="B2:D4"/)
+    expect(plain).toContain('<autoFilter ref="B2:D4"/>')
+    const totals = undone(TOTALS_XML, 2, 5, [1])
+    expect(totals).toMatch(/<table [^>]*ref="B2:D4" totalsRowCount="1"/)
+    expect(totals).toContain('<autoFilter ref="B2:D3"/>')
+    // The last data row had moved up, or the row joined another table.
+    expect(undone(TABLE_XML, 2, 5, [])).toBe(TABLE_XML)
+    expect(undone(TABLE_XML, 2, 5, [6])).toBe(TABLE_XML)
+    expect(undone(TABLE_XML, 2, 5, true)).toBe(TABLE_XML)
+  })
+
+  it('shiftTableArea follows the saved part, header and totals included', () => {
+    const table = {
+      startRow: 1,
+      endRow: 4,
+      startColumn: 1,
+      endColumn: 3,
+      headerRows: 1,
+      totalsRows: 1,
+    }
+    const drop = { kind: 'remove-rows', index: 4, count: 1 } as const
+    expect(shiftTableArea(table, [drop])).toEqual({ ...table, endRow: 3, totalsRows: 0 })
+    expect(shiftTableArea(table, [{ kind: 'insert-cols', index: 2, count: 1 }, drop])).toEqual({
+      ...table,
+      endRow: 3,
+      endColumn: 4,
+      totalsRows: 0,
+    })
+    expect(shiftTableArea(table, [{ kind: 'remove-rows', index: 1, count: 4 }])).toBeNull()
   })
 
   it('column shifts outside the table move ref without touching the columns', () => {
@@ -563,15 +656,6 @@ describe('shiftTablePart', () => {
     expect(xml).toContain('ref="A2:B5"')
     expect(xml).toContain(
       '<tableColumns count="2"><tableColumn id="2" name="b"/><tableColumn id="3" name="c"/></tableColumns>',
-    )
-  })
-
-  it('fails closed when a deletion covers every table column', () => {
-    expect(() => shiftTablePart(TABLE_XML, [{ kind: 'remove-cols', index: 1, count: 3 }])).toThrow(
-      /Deleting all columns of table/,
-    )
-    expect(() => shiftTablePart(TABLE_XML, [{ kind: 'remove-cols', index: 0, count: 10 }])).toThrow(
-      /delete the table first/,
     )
   })
 
@@ -721,7 +805,7 @@ describe('structural save integration', () => {
     expect(other).toContain('<f>Data!A8</f>')
   })
 
-  it('still fails closed when a cross-sheet reference is deleted', async () => {
+  it('saves #REF! for a cross-sheet reference that is deleted', async () => {
     const zip = await JSZip.loadAsync(await buildStructureFixture())
     zip.file(
       'xl/worksheets/sheet2.xml',
@@ -729,13 +813,15 @@ describe('structural save integration', () => {
       { createFolders: false },
     )
     const buffer = await zip.generateAsync({ type: 'nodebuffer' })
-    await expect(
-      applyCellEditsToXlsx(
-        buffer,
-        [],
-        [{ sheetName: SHEET, ops: [{ kind: 'remove-rows', index: 0, count: 1 }] }],
-      ),
-    ).rejects.toThrow('deleted range')
+    const mutation = await applyCellEditsToXlsx(
+      buffer,
+      [],
+      [{ sheetName: SHEET, ops: [{ kind: 'remove-rows', index: 0, count: 1 }] }],
+    )
+    const saved = await JSZip.loadAsync(mutation.buffer)
+    expect(await saved.file('xl/worksheets/sheet2.xml')?.async('text')).toContain(
+      '<f>Data!#REF!</f>',
+    )
   })
 
   const anchoredTable =
@@ -1188,7 +1274,7 @@ describe('applyStructuralOps row moves', () => {
     )
   })
 
-  it('remaps references into the moved rows and leaves spanning references alone', () => {
+  it('remaps references into the moved rows and closes a range over the row that left it', () => {
     const xml =
       '<worksheet><sheetData>' +
       '<row r="1"><c r="A1"><f>A2+SUM(A1:A3)+SUM(B:B)</f></c></row>' +
@@ -1196,10 +1282,10 @@ describe('applyStructuralOps row moves', () => {
       '<row r="3"><c r="A3"><v>3</v></c></row>' +
       '</sheetData></worksheet>'
     const moved = applyStructuralOps(xml, [move(1, 1, 3)], SHEET)
-    expect(moved).toContain('<f>A3+SUM(A1:A3)+SUM(B:B)</f>')
+    expect(moved).toContain('<f>A3+SUM(A1:A2)+SUM(B:B)</f>')
   })
 
-  it('fails closed when a formula range is torn by the move', () => {
+  it('a formula range follows its edge cells through a move that cuts it', () => {
     const xml =
       '<worksheet><sheetData>' +
       '<row r="1"><c r="A1"><f>SUM(A2:A4)</f></c></row>' +
@@ -1208,7 +1294,7 @@ describe('applyStructuralOps row moves', () => {
       '<row r="4"><c r="A4"><v>4</v></c></row>' +
       '<row r="5"><c r="A5"><v>5</v></c></row>' +
       '</sheetData></worksheet>'
-    expect(() => applyStructuralOps(xml, [move(3, 2, 1)], SHEET)).toThrow(StructuralShiftError)
+    expect(applyStructuralOps(xml, [move(3, 2, 1)], SHEET)).toContain('<f>SUM(A4:A5)</f>')
   })
 
   it('moves merges inside the block, keeps spanning merges, tears fail closed', () => {
@@ -1227,7 +1313,7 @@ describe('applyStructuralOps row moves', () => {
     expect(() => applyStructuralOps(torn, [move(2, 2, 1)], SHEET)).toThrow(StructuralShiftError)
   })
 
-  it('fails closed when a shared formula anchor overlaps the moved rows', () => {
+  it('writes each cell its own formula when the moved rows meet a shared one', () => {
     const xml =
       '<worksheet><sheetData>' +
       '<row r="1"><c r="A1"><f t="shared" ref="A1:A4" si="0">B1*2</f></c></row>' +
@@ -1235,7 +1321,38 @@ describe('applyStructuralOps row moves', () => {
       '<row r="3"><c r="A3"><f t="shared" si="0"/></c></row>' +
       '<row r="4"><c r="A4"><f t="shared" si="0"/></c></row>' +
       '</sheetData></worksheet>'
-    expect(() => applyStructuralOps(xml, [move(1, 1, 4)], SHEET)).toThrow(/shared formula anchor/)
+    const moved = applyStructuralOps(xml, [move(1, 1, 4)], SHEET)
+    expect(moved).not.toContain('shared')
+    expect([...moved.matchAll(/<f>([^<]*)<\/f>/g)].map((match) => match[1])).toEqual([
+      'B1*2',
+      'B2*2',
+      'B3*2',
+      'B4*2',
+    ])
+  })
+
+  it('a range grows around rows dropped into it, like an insert', () => {
+    const xml =
+      '<worksheet><sheetData><row r="1"><c r="C1"><f>SUM(A2:A4)</f></c></row>' +
+      '<row r="9"><c r="A9"><v>9</v></c></row></sheetData>' +
+      '<dataValidations count="1"><dataValidation type="whole" sqref="A2:A4"><formula1>1</formula1></dataValidation></dataValidations>' +
+      '</worksheet>'
+    const moved = applyStructuralOps(xml, [move(8, 1, 2)], SHEET)
+    expect(moved).toContain('<f>SUM(A2:A5)</f>')
+    expect(moved).toContain('sqref="A2:A5"')
+  })
+
+  it('keeps a rule formula written for the first cell of its range', () => {
+    const xml =
+      '<worksheet><dimension ref="A1:B9"/><sheetData><row r="1"><c r="A1"/></row><row r="9"><c r="B9"/></row></sheetData>' +
+      '<conditionalFormatting sqref="B5:B8"><cfRule type="expression"><formula>A5&gt;1</formula></cfRule></conditionalFormatting>' +
+      '<hyperlinks><hyperlink ref="A5:A8" location="Data!A1"/></hyperlinks></worksheet>'
+    const moved = applyStructuralOps(xml, [move(4, 1, 7)], SHEET)
+    expect(moved).toMatch(/sqref="B5:B8"[^>]*>.*<formula>A5&gt;1<\/formula>/)
+    expect(moved).toContain('<dimension ref="A1:B9"/>')
+    const out = applyStructuralOps(xml, [move(5, 1, 20)], SHEET)
+    expect(out).toContain('<hyperlink ref="A5:A7" location="Data!A1"/>')
+    expect(out).toContain('<hyperlink ref="A20" location="Data!A1"/>')
   })
 
   it('rejects a move whose target sits inside the moved block', () => {
@@ -1253,7 +1370,7 @@ describe('applyStructuralOps row moves', () => {
     expect(shiftDefinedNames(names, SHEET, [move(1, 1, 4)])).toContain('Data!$A$4')
   })
 
-  it('moves drawing anchors as pairs and fails closed on straddles', () => {
+  it('moves drawing anchors as pairs and keeps the size of one the move cuts', () => {
     const drawing =
       '<xdr:wsDr><xdr:twoCellAnchor>' +
       '<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>5</xdr:rowOff></xdr:from>' +
@@ -1263,7 +1380,9 @@ describe('applyStructuralOps row moves', () => {
     expect(moved).toContain('<xdr:row>1</xdr:row>')
     expect(moved).toContain('<xdr:row>2</xdr:row>')
     expect(moved).toContain('<xdr:rowOff>5</xdr:rowOff>')
-    expect(() => shiftDrawingAnchors(drawing, [move(3, 2, 1)])).toThrow(StructuralShiftError)
+    const cut = shiftDrawingAnchors(drawing, [move(3, 2, 1)])
+    expect(cut).toContain('<xdr:row>4</xdr:row>')
+    expect(cut).toContain('<xdr:row>5</xdr:row>')
   })
 
   it('relocates a whole table inside the block and rejects header moves', () => {

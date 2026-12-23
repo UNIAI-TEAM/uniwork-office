@@ -4757,9 +4757,20 @@ async function writeWorkbookTo(
     } else if ('style' in op) {
       sheetOps.push({ kind: op.kind, start: op.start, end: op.end, style: op.style })
     } else if ('before' in op) {
-      sheetOps.push({ kind: op.kind, index: op.index, count: op.count, before: op.before })
+      sheetOps.push({
+        kind: op.kind,
+        index: op.index,
+        count: op.count,
+        before: op.before,
+        ...(op.undo ? { undo: op.undo } : {}),
+      })
     } else {
-      sheetOps.push({ kind: op.kind, index: op.index, count: op.count })
+      sheetOps.push({
+        kind: op.kind,
+        index: op.index,
+        count: op.count,
+        ...(op.undo ? { undo: op.undo } : {}),
+      })
     }
     opsBySheet.set(sheetName, sheetOps)
   }

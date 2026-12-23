@@ -1,6 +1,9 @@
 import type { LazyWorkbookState, UniverWorksheet } from './univer-state'
 import { inferContinuousRegion, type TableRegion } from './table-actions'
-import { shiftCellArea, StructuralShiftError } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import {
+  shiftTableArea,
+  StructuralShiftError,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 
 /// Infer only from a complete model: unloaded cells look like blank boundaries.
 /// Explicit selections are always authoritative, including single-row ranges.
@@ -29,12 +32,20 @@ export function resolvePivotSource(
   for (const table of state.file.sheets.find((sheet) => sheet.id === sheetId)?.tables ?? []) {
     try {
       // Match the save path, including rows inserted inside the table.
-      const range = shiftCellArea(table.range, ops)
+      const range = shiftTableArea(
+        {
+          ...table.range,
+          headerRows: table.headerRowCount,
+          totalsRows: table.totalsRowCount ?? 0,
+        },
+        ops,
+      )
       if (!range || !contains(range)) continue
       if (table.headerRowCount !== 1) return selection
       // Drop totals from the shifted bounds: a row inserted at the totals row is table data.
-      const source = { ...range, endRow: range.endRow - (table.totalsRowCount ?? 0) }
-      return source.endRow > source.startRow ? source : selection
+      const { startRow, startColumn, endColumn, totalsRows } = range
+      const endRow = range.endRow - totalsRows
+      return endRow > startRow ? { startRow, endRow, startColumn, endColumn } : selection
     } catch (error) {
       if (error instanceof StructuralShiftError) return selection
       throw error

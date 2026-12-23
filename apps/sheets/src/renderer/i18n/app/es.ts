@@ -353,8 +353,6 @@ export const es = {
     'Esta fórmula evalúa un rango grande elemento por elemento — el cálculo congelaría la aplicación, así que se canceló. Reduzca el rango referenciado y vuelva a intentarlo.',
   appPivotSheetNoStructural:
     'Esta hoja contiene una tabla dinámica — los cambios estructurales aún no se admiten.',
-  appDeleteSpanFormulas:
-    'Una fórmula solo hace referencia a las filas/columnas eliminadas: actualícela o elimínela primero.',
   appIconSetUnsupported:
     'Esta combinación de iconos no se puede guardar en xlsx — elige otro conjunto de iconos.',
   appFullLoadFilterTitle: 'Esta acción requiere el libro completo',
@@ -374,6 +372,22 @@ export const es = {
     'Este rango es demasiado grande para ordenarlo o moverlo de una vez: seleccione menos celdas.',
   appDialogCancel: 'Cancelar',
   appPivotSheetNoMove: 'Esta hoja contiene una tabla dinámica — mover rangos aún no se admite.',
+  appTableHeaderDelete:
+    'Una tabla de Excel conserva su fila de encabezado: elimine toda la tabla o deje fuera el encabezado.',
+  appTableSideBySide:
+    'Estas filas contienen dos tablas contiguas y una perdería todos sus datos: borre el contenido de sus celdas en su lugar.',
+  appTableLastRow:
+    'Es la última fila de datos de la tabla y ya está vacía: elimine toda la tabla en su lugar.',
+  appArrayMoveRows:
+    'Estas filas forman parte de una fórmula de matriz que abarca otras filas: mueva todas sus filas o borre antes la fórmula.',
+  appTableTooManyRuns:
+    'El filtro deja demasiados grupos de filas separados: elimínelos en partes más pequeñas.',
+  appTableMoveRows:
+    'Puede mover filas dentro de una tabla de Excel, o la tabla entera, pero el encabezado, los totales y parte de los datos no pueden salir de ella.',
+  appTableFilterRange:
+    'Un filtro no puede cruzar el borde de una tabla de Excel: seleccione una celda de la tabla o un rango fuera de ella.',
+  appDvMultiSelect:
+    'Las listas de Excel permiten una opción por celda: una lista de selección múltiple no se puede guardar en xlsx.',
   appMergeOverTable:
     'La selección se superpone con una tabla de Excel — combinar celdas dentro de una tabla aún no es compatible.',
   appFilterToggleFailed: 'No se aplicó el filtro: seleccione primero el rango con los datos.',

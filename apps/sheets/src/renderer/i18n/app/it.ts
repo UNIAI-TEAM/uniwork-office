@@ -357,8 +357,6 @@ export const it = {
     "Questa formula valuta un intervallo grande elemento per elemento — il calcolo bloccherebbe l'app, quindi è stata annullata. Riduci l'intervallo referenziato e riprova.",
   appPivotSheetNoStructural:
     'Questo foglio contiene una tabella pivot — le modifiche strutturali non sono ancora supportate.',
-  appDeleteSpanFormulas:
-    'Una formula fa riferimento solo alle righe/colonne eliminate — aggiornala o rimuovila prima.',
   appIconSetUnsupported:
     'Questa combinazione di icone non può essere salvata in xlsx — scegli un altro set di icone.',
   appFullLoadFilterTitle: 'Questa azione richiede la cartella di lavoro completa',
@@ -379,6 +377,22 @@ export const it = {
   appDialogCancel: 'Annulla',
   appPivotSheetNoMove:
     'Questo foglio contiene una tabella pivot — lo spostamento di intervalli non è ancora supportato.',
+  appTableHeaderDelete:
+    'Una tabella di Excel mantiene la riga di intestazione — elimina l’intera tabella o escludi l’intestazione.',
+  appTableSideBySide:
+    'Queste righe contengono due tabelle affiancate e una perderebbe tutti i dati — cancella invece il contenuto delle sue celle.',
+  appTableLastRow:
+    'È l’ultima riga di dati della tabella ed è già vuota — elimina invece l’intera tabella.',
+  appArrayMoveRows:
+    'Queste righe fanno parte di una formula di matrice che copre altre righe — sposta tutte le sue righe o cancella prima la formula.',
+  appTableTooManyRuns:
+    'Il filtro lascia troppi gruppi di righe separati — eliminali in parti più piccole.',
+  appTableMoveRows:
+    'Le righe possono spostarsi dentro una tabella di Excel, o l’intera tabella, ma intestazione, totali e parte dei dati non possono uscirne.',
+  appTableFilterRange:
+    'Un filtro non può superare il bordo di una tabella di Excel — seleziona una cella nella tabella o un intervallo esterno.',
+  appDvMultiSelect:
+    'Gli elenchi di Excel consentono una scelta per cella — un elenco a selezione multipla non può essere salvato in xlsx.',
   appMergeOverTable:
     'La selezione si sovrappone a una tabella di Excel — l’unione di celle in una tabella non è ancora supportata.',
   appFilterToggleFailed:

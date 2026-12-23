@@ -334,8 +334,6 @@ export const ms = {
     'Formula ini menilai julat besar bagi setiap elemen — pengiraan akan membekukan aplikasi, jadi ia dibatalkan. Kecilkan julat yang dirujuk dan cuba lagi.',
   appPivotSheetNoStructural:
     'Helaian ini mengandungi Jadual Pangsi — perubahan struktur belum disokong.',
-  appDeleteSpanFormulas:
-    'Ada formula yang hanya merujuk baris/lajur yang dipadam — kemas kini atau padam formula itu dahulu.',
   appIconSetUnsupported: 'Gabungan ikon ini tidak boleh disimpan ke xlsx — pilih set ikon lain.',
   appFullLoadFilterTitle: 'Tindakan ini memerlukan buku kerja penuh',
   appFullLoadFilterBody:
@@ -354,6 +352,22 @@ export const ms = {
     'Julat ini terlalu besar untuk diisih atau dialihkan sekali gus — pilih lebih sedikit sel.',
   appDialogCancel: 'Batal',
   appPivotSheetNoMove: 'Helaian ini mengandungi Jadual Pangsi — pengalihan julat belum disokong.',
+  appTableHeaderDelete:
+    'Jadual Excel mengekalkan baris pengepalanya — padam keseluruhan jadual, atau jangan sertakan pengepala.',
+  appTableSideBySide:
+    'Baris ini mengandungi dua jadual bersebelahan dan satu akan kehilangan semua data — kosongkan kandungan sel jadual itu sahaja.',
+  appTableLastRow:
+    'Ini baris data terakhir jadual dan sudah kosong — padam keseluruhan jadual sahaja.',
+  appArrayMoveRows:
+    'Baris ini sebahagian daripada formula tatasusunan yang meliputi baris lain — alihkan semua barisnya, atau kosongkan formula dahulu.',
+  appTableTooManyRuns:
+    'Penapis meninggalkan terlalu banyak kumpulan baris yang berasingan — padamkannya dalam bahagian yang lebih kecil.',
+  appTableMoveRows:
+    'Baris boleh dialihkan di dalam jadual Excel, begitu juga keseluruhan jadual, tetapi pengepala, jumlah dan sebahagian data tidak boleh keluar daripadanya.',
+  appTableFilterRange:
+    'Penapis tidak boleh merentasi tepi jadual Excel — pilih sel di dalam jadual, atau julat di luarnya.',
+  appDvMultiSelect:
+    'Senarai Excel membenarkan satu pilihan bagi setiap sel — senarai berbilang pilihan tidak boleh disimpan ke xlsx.',
   appMergeOverTable:
     'Pilihan bertindih dengan jadual Excel — mencantumkan sel di dalam jadual belum disokong.',
   appFilterToggleFailed: 'Penapis tidak digunakan — pilih dahulu julat yang mengandungi data anda.',

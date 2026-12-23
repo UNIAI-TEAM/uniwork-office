@@ -51,7 +51,9 @@ function makeFilterHarness(options: {
       current: {
         univerAPI: {
           executeCommand: () => Promise.resolve(options.ok),
-          getActiveWorkbook: () => ({ getActiveSheet: () => ({ getSheetId: () => sheetId }) }),
+          getActiveWorkbook: () => ({
+            getActiveSheet: () => ({ getSheetId: () => sheetId, getSelection: () => null }),
+          }),
           getActiveSheet: () => undefined,
         },
       },

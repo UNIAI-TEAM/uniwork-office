@@ -30,6 +30,9 @@ import type {
 } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { pushBulkFillUndo } from './bulk-fill-undo'
 import { moveRange } from './move-range'
+import { deletePlannedRows, planSheetRowDelete } from './table-row-actions'
+import { tableAddDataRows } from './table-design'
+import { filterCrossesTable, tablesOnScreen } from './table-row-guard'
 import type { RedactionIndex } from './ai/redact'
 import {
   journalCellContentAt,
@@ -57,7 +60,6 @@ import {
   collectStreamedFormulaPrecedents,
   lazyGateFailure,
   streamedRefSheetList,
-  structuralDeleteFormulaError,
   type StreamedRefSheet,
 } from './plan-operations'
 import { aiBulkUndoGate, journalSuppression, lazySheetScreenExtent } from './univer-state'
@@ -108,7 +110,6 @@ import {
   applyAiTableColumnAdd,
   applyAiTableColumnDelete,
   applyAiTableRowAdd,
-  applyAiTableRowDelete,
 } from './workbook-ops'
 import type { ChartEditData, ShapeEditChanges } from './WorkbookVisuals'
 
@@ -219,71 +220,6 @@ export async function prefetchOpImages(
     imageData.set(op.path, { dataUrl, mediaType, ...size })
   }
   return imageData
-}
-
-/**
- * Names the formula a batch's first row/column-shifting delete would strand,
- * so the caller rejects before ANY op runs (the save-time guard would otherwise abort at
- * ⌘S). Only the FIRST shifting op is checked: pre-batch formula texts are
- * exact for it, while any later delete sees coordinates an earlier shift
- * already moved (a stale check would false-reject); those keep the save-time
- * guard as the backstop. Table row/column deletes are whole-sheet deletes
- * underneath, so they translate to the same span check.
- */
-export async function precheckStructuralDeletes(
-  state: LazyWorkbookState,
-  workbook: ActiveWorkbook,
-  ops: readonly PlannedOp[],
-): Promise<string | null> {
-  const deleteSpanOf = (
-    op: PlannedOp,
-  ):
-    | { op: 'delete_rows'; sheetId: string; row: number; count: number }
-    | { op: 'delete_cols'; sheetId: string; column: string; count: number }
-    | 'shifts'
-    | null => {
-    if (op.op === 'delete_rows' || op.op === 'delete_cols') return op
-    if (op.op === 'delete_table_row' || op.op === 'delete_table_column') {
-      const entry = state.editJournal.tableAdds.find(
-        (table) =>
-          table.sheetId === op.sheetId && table.name.toLowerCase() === op.tableName.toLowerCase(),
-      )
-      if (!entry) return 'shifts'
-      // mirrors applyAiTableRowDelete/applyAiTableColumnDelete addressing
-      return op.op === 'delete_table_row'
-        ? {
-            op: 'delete_rows',
-            sheetId: op.sheetId,
-            row: entry.area.startRow + op.row + 1,
-            count: op.count ?? 1,
-          }
-        : {
-            op: 'delete_cols',
-            sheetId: op.sheetId,
-            column: columnLabel(entry.area.startColumn + op.column - 1),
-            count: op.count ?? 1,
-          }
-    }
-    if (
-      op.op === 'insert_rows' ||
-      op.op === 'insert_cols' ||
-      op.op === 'add_table_row' ||
-      op.op === 'add_table_column'
-    ) {
-      return 'shifts'
-    }
-    return null
-  }
-  for (const op of ops) {
-    const translated = deleteSpanOf(op)
-    if (translated === null) continue
-    if (translated !== 'shifts') {
-      const spanError = await structuralDeleteFormulaError(state, workbook, translated)
-      if (spanError) return spanError
-    }
-    break
-  }
-  return null
 }
 
 /**
@@ -411,8 +347,6 @@ async function applyChangePlanNow(
   let imageData: Map<string, LoadedImage>
   try {
     imageData = await prefetchOpImages(plannedOps)
-    const spanError = await precheckStructuralDeletes(state, workbook, plannedOps)
-    if (spanError) throw new Error(options.userFacing ? t('appDeleteSpanFormulas') : spanError)
     for (const sheetId of planTargetSheets(plan)) {
       if (!(await ensureSheetFileState(state, sheetId, lazyWorkbookRef))) {
         throw new Error(t('appProtectionNeedsIndexed'))
@@ -580,6 +514,20 @@ async function applyChangePlanNow(
   }
 }
 
+/** Sheet row, 0-based, of a data row of a table added this session. */
+function sessionTableRow(
+  state: LazyWorkbookState,
+  sheetId: string,
+  tableName: string,
+  row: number,
+): number {
+  const table = state.editJournal.tableAdds.find(
+    (add) => add.sheetId === sheetId && add.name.toLowerCase() === tableName.toLowerCase(),
+  )
+  if (!table) throw new Error(`Table "${tableName}" not found in session journal.`)
+  return tableAddDataRows(table).start + row - 1
+}
+
 /** One structural / layout / range-level op against the live workbook. */
 async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   const { ctx, workbook, sheetById, plannedCellContents, imageData, notices } = run
@@ -590,8 +538,21 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   if (gate) throw new Error(run.userFacing && gate.messageKey ? t(gate.messageKey) : gate.reason)
   growForPlannedOp(runtime, sheetById, op)
   if (op.op === 'insert_rows') sheetById(op.sheetId).insertRowsBefore(op.row - 1, op.count)
-  else if (op.op === 'delete_rows') sheetById(op.sheetId).deleteRows(op.row - 1, op.count)
-  else if (op.op === 'insert_cols')
+  else if (op.op === 'delete_rows' || op.op === 'delete_table_row') {
+    const sheet = sheetById(op.sheetId)
+    const start =
+      op.op === 'delete_rows'
+        ? op.row - 1
+        : sessionTableRow(state, op.sheetId, op.tableName, op.row)
+    const count = op.count ?? 1
+    const plan = planSheetRowDelete(state, sheet, { start, end: start + count - 1 })
+    if (plan.kind === 'plain') sheet.deleteRows(start, count)
+    else {
+      const refusal =
+        plan.kind === 'refuse' ? plan.messageKey : await deletePlannedRows(ctx, sheet, plan)
+      if (refusal !== null) throw new Error(t(refusal))
+    }
+  } else if (op.op === 'insert_cols')
     sheetById(op.sheetId).insertColumnsBefore(columnIndex(op.column), op.count)
   else if (op.op === 'delete_cols')
     sheetById(op.sheetId).deleteColumns(columnIndex(op.column), op.count)
@@ -706,8 +667,6 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     applyAiTableRowAdd(runtime, state, op)
   } else if (op.op === 'add_table_column') {
     applyAiTableColumnAdd(runtime, state, op)
-  } else if (op.op === 'delete_table_row') {
-    applyAiTableRowDelete(runtime, state, op)
   } else if (op.op === 'delete_table_column') {
     applyAiTableColumnDelete(runtime, state, op)
   } else if (op.op === 'add_pivot') {
@@ -747,6 +706,9 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     )
   } else if (op.op === 'set_filter') {
     const target = sheetById(op.sheetId)
+    if (filterCrossesTable(tablesOnScreen(state, op.sheetId), parseRange(op.range))) {
+      throw new Error(t('appTableFilterRange'))
+    }
     const existing = target.getFilter()
     if (existing) {
       existing.remove()

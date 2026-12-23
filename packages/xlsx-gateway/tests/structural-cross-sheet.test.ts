@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   shiftCrossSheetFormulas,
-  StructuralShiftError,
+  shiftCrossSheetTableFormulas,
+  translateSharedFormula,
   type StructuralOp,
 } from '../src/gateway/xlsx-structure'
 
@@ -54,12 +55,12 @@ describe('cross-sheet replay of qualified targets', () => {
     expect(xml).toContain('location="Report!$A$5"')
   })
 
-  it('fails closed when a target is deleted outright', () => {
-    expect(() =>
+  it('leaves #REF! when a target is deleted outright, as Excel does', () => {
+    expect(
       shiftCrossSheetFormulas(otherWorksheet('Data!$A$1'), EDITED, [
         { kind: 'remove-cols', index: 0, count: 1 },
       ]),
-    ).toThrow(StructuralShiftError)
+    ).toContain('Data!#REF!')
   })
 })
 
@@ -77,4 +78,38 @@ describe('hyperlink location attribute escaping', () => {
     expect(shifted).toContain(`location="'Re&quot;port'!$A$5"`)
     expect(shifted).not.toContain(`'Re"port'`)
   })
+})
+
+describe('table column formulas on another sheet', () => {
+  it('leaves a self-closing formula element alone', () => {
+    const xml =
+      '<table><tableColumns count="2">' +
+      '<tableColumn id="1" name="A"><calculatedColumnFormula/></tableColumn>' +
+      '<tableColumn id="2" name="B"><calculatedColumnFormula>Data!A3</calculatedColumnFormula></tableColumn>' +
+      '</tableColumns></table>'
+    expect(
+      shiftCrossSheetTableFormulas(xml, EDITED, [{ kind: 'remove-rows', index: 1, count: 1 }]),
+    ).toBe(xml.replace('Data!A3', 'Data!A2'))
+  })
+})
+
+describe('references into another workbook', () => {
+  it.each([
+    ['[1]Data!A2', '[1]Data!A3'],
+    ["'C:\\dir\\[Book.xlsx]A1 B'!A2:$C$3", "'C:\\dir\\[Book.xlsx]A1 B'!A3:$C$3"],
+    ['[1]!Name', '[1]!Name'],
+    ['"[1]Data!A2"&Sales[A2]', '"[1]Data!A2"&Sales[A2]'],
+  ])('%s follows its cell when a shared formula is written out', (master, follower) => {
+    expect(translateSharedFormula(master, 1, 0)).toBe(follower)
+  })
+
+  it.each(['[1]Data!$A$3', '[1]!Name', "'[1]My Sheet'!$A$3", "'C:\\dir\\[Book.xlsx]A1 B'!C3"])(
+    'leaves %s alone while a local reference shifts',
+    (external) => {
+      const tables = 'Sales[Q2]+Sales[[#This Row],[Q2]]'
+      const xml = (local: string): string =>
+        '<worksheet><f>' + [local, external, tables, local].join('+') + '</f></worksheet>'
+      expect(shiftCrossSheetFormulas(xml('Data!A3'), EDITED, ROW_INSERT)).toBe(xml('Data!A4'))
+    },
+  )
 })

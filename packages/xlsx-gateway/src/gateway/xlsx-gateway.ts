@@ -52,10 +52,18 @@ import {
 } from './xlsx-table-add'
 import {
   applyTableEdits,
+  removeTablePart,
   sheetTableParts,
+  tableNames,
+  unregisterTable,
   type LocatedTable,
   type TableEdit,
 } from './xlsx-table-edit'
+import {
+  dropTableReferences,
+  tableReferenceDropper,
+  type DeletedTableParts,
+} from './xlsx-table-refs'
 import type { PivotFilterDef } from '../domain/pivot-filters'
 import {
   applyPivotAdditions,
@@ -161,6 +169,7 @@ import {
   type SharedFormulaCell,
   shiftChartReferences,
   shiftCrossSheetFormulas,
+  shiftCrossSheetTableFormulas,
   shiftDefinedNames,
   shiftDrawingAnchors,
   shiftTablePart,
@@ -1336,6 +1345,7 @@ export async function planCellEditsToXlsx(
     partPath: string
     insertions: TableColumnInsertion[]
   }> = []
+  const deletedFromTables: DeletedTableParts[] = []
   // Only shifting ops desync a pivot cache's recorded source range; sizing,
   // visibility, and outline ops on the source sheet are safe to save.
   const pivotCacheDefinitionPaths = structuralOps.some(({ ops }) => ops.some(isShiftingOp))
@@ -1360,24 +1370,44 @@ export async function planCellEditsToXlsx(
     const editedPath = worksheetPaths.get(sheetName)
     if (editedPath !== undefined) {
       const tableInsertions: Array<{ partPath: string; insertions: TableColumnInsertion[] }> = []
-      await shiftAnchoredSheetParts(
+      const shiftedTables = await shiftAnchoredSheetParts(
         pkg,
         editedPath,
         worksheetXmls.get(sheetName) ?? '',
         ops,
         touchedEntries,
         tableInsertions,
+        sheetName,
       )
       for (const entry of tableInsertions) {
         pendingTableColumnSyncs.push({ sheetName, ...entry })
       }
+      for (const table of shiftedTables) {
+        for (const tableName of table.names) {
+          deletedFromTables.push({ tableName, columns: table.columns })
+          const renamed = tableEdits.find(
+            (edit) => edit.tableName.toLowerCase() === tableName.toLowerCase(),
+          )?.name
+          if (renamed) deletedFromTables.push({ tableName: renamed, columns: table.columns })
+        }
+        if (table.columns !== null) continue
+        const worksheetXml = worksheetXmls.get(sheetName) ?? ''
+        worksheetXmls.set(sheetName, removeTablePart(worksheetXml, table.relId))
+        await unregisterTable(pkg, editedPath, table, touchedEntries)
+      }
     }
     const nameByPath = new Map([...worksheetPaths].map(([name, path]) => [path, name]))
+    const ownTables = new Set(
+      editedPath === undefined
+        ? []
+        : (await sheetTableParts(pkg, editedPath)).map((table) => table.path),
+    )
     for (const path of await pkg.paths()) {
       const isOtherSheet =
         path.startsWith('xl/worksheets/') && path.endsWith('.xml') && path !== editedPath
       const isChart = path.startsWith('xl/charts/') && path.endsWith('.xml')
-      if (!isOtherSheet && !isChart) continue
+      const isTable = path.startsWith('xl/tables/') && path.endsWith('.xml')
+      if (!isOtherSheet && !isChart && !isTable) continue
       // A sheet with its own pending edits lives in worksheetXmls — shift that
       // copy, or the final write-back would overwrite this pass.
       const trackedName = nameByPath.get(path)
@@ -1398,6 +1428,10 @@ export async function planCellEditsToXlsx(
           : await pkg.readText(path)
       const shifted = isChart
         ? shiftChartReferences(xml, sheetName, ops)
+        : isTable
+          ? ownTables.has(path)
+            ? xml
+            : shiftCrossSheetTableFormulas(xml, sheetName, ops)
         : shiftCrossSheetFormulas(xml, sheetName, ops)
       if (shifted === xml) continue
       if (trackedName !== undefined) {
@@ -1410,6 +1444,48 @@ export async function planCellEditsToXlsx(
     const shiftedWorkbook = shiftDefinedNames(workbookXml, sheetName, ops)
     if (shiftedWorkbook !== workbookXml) {
       workbookXml = shiftedWorkbook
+      pkg.write(workbookPath, workbookXml)
+      touchedEntries.add(workbookPath)
+    }
+  }
+  if (deletedFromTables.length > 0) {
+    // Formulas typed before the delete still name the table.
+    const drop = tableReferenceDropper(deletedFromTables)
+    edits = edits.map((edit) =>
+      edit.cell.formula
+        ? { ...edit, cell: { ...edit.cell, formula: drop(edit.cell.formula) } }
+        : edit,
+    )
+    const nameByPath = new Map([...worksheetPaths].map(([name, path]) => [path, name]))
+    for (const path of await pkg.paths()) {
+      if (!/^xl\/(?:worksheets|charts|tables)\/[^/]+\.xml$/.test(path)) continue
+      const trackedName = nameByPath.get(path)
+      if (trackedName === undefined && !(await pkg.canPatch(path))) {
+        for (const { tableName } of deletedFromTables) {
+          if (!(await pkg.containsText(path, `${tableName}[`))) continue
+          throw new Error(
+            `${path} references table "${tableName}" but is too large to rewrite — ` +
+              'this structural change cannot be saved.',
+          )
+        }
+        continue
+      }
+      const xml =
+        trackedName === undefined
+          ? await pkg.readText(path)
+          : (worksheetXmls.get(trackedName) ?? '')
+      const rewritten = dropTableReferences(xml, deletedFromTables)
+      if (rewritten === xml) continue
+      if (trackedName !== undefined) {
+        worksheetXmls.set(trackedName, rewritten)
+      } else {
+        pkg.write(path, rewritten)
+        touchedEntries.add(path)
+      }
+    }
+    const rewritten = dropTableReferences(workbookXml, deletedFromTables)
+    if (rewritten !== workbookXml) {
+      workbookXml = rewritten
       pkg.write(workbookPath, workbookXml)
       touchedEntries.add(workbookPath)
     }
@@ -1748,6 +1824,12 @@ export async function planCellEditsToXlsx(
   if (tableEdits.length > 0) {
     const resolvedEdits: TableEdit[] = []
     for (const { sheetName, ...edit } of tableEdits) {
+      // Restyled or renamed, then deleted with its rows or columns.
+      const gone = deletedFromTables.some(
+        ({ tableName, columns }) =>
+          columns === null && tableName.toLowerCase() === edit.tableName.toLowerCase(),
+      )
+      if (gone) continue
       resolvedEdits.push({
         ...edit,
         worksheetPath: additionPaths.get(sheetName) ?? (await resolveWorksheetPath(pkg, sheetName)),
@@ -2449,6 +2531,8 @@ async function readTextEntry(zip: JSZip, path: string): Promise<string> {
 /// Drawing anchors, table ranges and OLE objects' legacy VML anchors live in
 /// sibling parts wired through the worksheet rels; they must shift with the
 /// same structural op batch or the sheet's visuals and tables would drift.
+/// Returns the tables that lost columns or were deleted whole; the caller
+/// drops the latter with the worksheet it holds.
 async function shiftAnchoredSheetParts(
   pkg: PackageEditor,
   worksheetPath: string,
@@ -2456,8 +2540,9 @@ async function shiftAnchoredSheetParts(
   ops: readonly StructuralOp[],
   touchedEntries: Set<string>,
   tableInsertions?: Array<{ partPath: string; insertions: TableColumnInsertion[] }>,
-): Promise<void> {
-  if (!ops.some(isShiftingOp)) return
+  sheetName?: string,
+): Promise<ReducedTable[]> {
+  if (!ops.some(isShiftingOp)) return []
   const parts: Array<{ relId: string; kind: 'drawing' | 'table' | 'vml' }> = []
   const drawingRelId = /<drawing\b[^>]*\br:id="([^"]+)"/.exec(worksheetXml)?.[1]
   if (drawingRelId !== undefined) parts.push({ relId: drawingRelId, kind: 'drawing' })
@@ -2470,7 +2555,8 @@ async function shiftAnchoredSheetParts(
   if (legacyRelId !== undefined && worksheetXml.includes('<oleObjects')) {
     parts.push({ relId: legacyRelId, kind: 'vml' })
   }
-  if (parts.length === 0) return
+  if (parts.length === 0) return []
+  const reducedTables: ReducedTable[] = []
   const relsPath = relsPathFor(worksheetPath)
   if (!(await pkg.has(relsPath))) {
     throw new StructuralShiftError(
@@ -2501,17 +2587,37 @@ async function shiftAnchoredSheetParts(
     }
     const xml = await pkg.readText(partPath)
     const insertions: TableColumnInsertion[] = []
+    const columns: string[] = []
     const shifted =
       kind === 'drawing'
         ? shiftDrawingAnchors(xml, ops)
         : kind === 'vml'
           ? shiftVmlObjectAnchors(xml, ops)
-          : shiftTablePart(xml, ops, insertions)
+          : shiftTablePart(xml, ops, insertions, columns, sheetName)
+    if (shifted === null || columns.length > 0) {
+      const names = [...new Set(tableNames(xml))]
+      reducedTables.push({
+        path: partPath,
+        relId,
+        names,
+        columns: shifted === null ? null : columns,
+      })
+    }
+    if (shifted === null) continue
     if (insertions.length > 0) tableInsertions?.push({ partPath, insertions })
     if (shifted === xml) continue
     pkg.write(partPath, shifted)
     touchedEntries.add(partPath)
   }
+  return reducedTables
+}
+
+/// A table that lost all of itself (`columns: null`) or some columns.
+interface ReducedTable {
+  readonly path: string
+  readonly relId: string
+  readonly names: readonly string[]
+  readonly columns: readonly string[] | null
 }
 
 /// Attribute order and entity encoding in <sheet> elements vary by producer,

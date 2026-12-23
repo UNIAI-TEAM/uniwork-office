@@ -334,8 +334,6 @@ export const cs = {
     'Tento vzorec vyhodnocuje velkou oblast jednou pro každý prvek — výpočet by aplikaci zamrazil, proto byl zrušen. Zúžte odkazovanou oblast a zkuste to znovu.',
   appPivotSheetNoStructural:
     'Tento list obsahuje kontingenční tabulku — strukturální změny zatím nejsou podporovány.',
-  appDeleteSpanFormulas:
-    'Některý vzorec odkazuje pouze na odstraňované řádky/sloupce — nejprve ho upravte nebo odeberte.',
   appIconSetUnsupported:
     'Tuto kombinaci ikon nelze uložit do xlsx — zvolte prosím jinou sadu ikon.',
   appFullLoadFilterTitle: 'Tato akce vyžaduje celý sešit',
@@ -355,6 +353,22 @@ export const cs = {
   appDialogCancel: 'Zrušit',
   appPivotSheetNoMove:
     'Tento list obsahuje kontingenční tabulku — přesouvání oblastí zatím není podporováno.',
+  appTableHeaderDelete:
+    'Tabulka Excelu si ponechává řádek záhlaví — odstraňte celou tabulku, nebo záhlaví vynechte.',
+  appTableSideBySide:
+    'Tyto řádky obsahují dvě tabulky vedle sebe a jedna by přišla o všechna data — raději vymažte obsah jejích buněk.',
+  appTableLastRow:
+    'Toto je poslední řádek dat tabulky a už je prázdný — raději odstraňte celou tabulku.',
+  appArrayMoveRows:
+    'Tyto řádky jsou součástí maticového vzorce, který zahrnuje i další řádky — přesuňte všechny jeho řádky, nebo vzorec nejprve vymažte.',
+  appTableTooManyRuns:
+    'Filtr rozděluje řádky na příliš mnoho samostatných skupin — odstraňte je po menších částech.',
+  appTableMoveRows:
+    'Řádky lze přesouvat uvnitř tabulky Excelu a přesunout lze i celou tabulku, ale záhlaví, souhrny a část dat ji opustit nemohou.',
+  appTableFilterRange:
+    'Filtr nemůže přesahovat okraj tabulky Excelu — vyberte buňku v tabulce nebo oblast mimo ni.',
+  appDvMultiSelect:
+    'Seznamy Excelu dovolují jednu volbu na buňku — seznam s vícenásobným výběrem nelze uložit do xlsx.',
   appMergeOverTable:
     'Výběr se překrývá s tabulkou Excelu — slučování buněk v tabulce zatím není podporováno.',
   appFilterToggleFailed: 'Filtr nebyl použit — nejprve vyberte oblast s daty.',

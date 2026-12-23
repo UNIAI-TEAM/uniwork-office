@@ -46,9 +46,19 @@ import { blankWorkbook } from './blank'
 import { WORK_DIR } from './host'
 // the save planner (the gateway, most of this module's weight) loads on the first save
 import type { ArchiveEngine } from './save-plan'
-import { planRefresh, refreshFormulaValues } from './cached-values'
+import {
+  RECALC_MAX_EDITS,
+  RECALC_MAX_FILE_BYTES,
+  planRefresh,
+  refreshFormulaValues,
+} from './cached-values'
 import {
   engineCanReplaySave,
+  engineFormula,
+  engineFormulas,
+  formulaShapes,
+  oneRowTables,
+  KEEP,
   type CachedEntry,
   formulaCellsWithValues,
   savedValuesMayChange,
@@ -341,52 +351,184 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
     if (!savedValuesMayChange(request)) return undefined
     if (s.recalcCrashed || !engineCanReplaySave(request)) return new Map()
     try {
-      const source = bytesEntrySource(s.bytes, await archive.manifest(s.path))
-      const parts = worksheetPartsByName(
-        await source.readText('xl/workbook.xml'),
-        await source.readText('xl/_rels/workbook.xml.rels'),
-      )
-      // the cached value the file holds for each formula: an untouched one is kept when it still stands
-      const fileFormulas = new Map<string, ReturnType<typeof formulaCellsWithValues>>()
-      for (const name of s.sheetNames.values()) {
-        const path = parts.get(name)
-        if (path === undefined) return new Map()
-        fileFormulas.set(name, formulaCellsWithValues(await source.readText(path)))
-        source.releaseText?.(path)
-      }
-      const planned = planRefresh(request, s.sheetNames, s.bytes.byteLength, fileFormulas)
-      if (!planned) return new Map()
-      const cells: Parameters<typeof refreshFormulaValues>[1][number][] = []
-      for (const reads of planned.batches) {
-        const result = (await call('recalc_cells', {
-          path: s.path,
-          edits: planned.edits,
-          reads,
-        })) as { cells: typeof cells }
-        cells.push(...result.cells)
-      }
-      // by worksheet part; a value the renderer sent for a cell wins (it comes later)
-      const keep = new Map<string, Map<string, CachedEntry>>()
-      const partOf = new Map<string, string>()
-      for (const [id, name] of s.sheetNames) {
-        const path = parts.get(name)!
-        partOf.set(id, path)
-        keep.set(path, new Map())
-      }
-      for (const value of [
-        ...refreshFormulaValues(planned, cells, s.sheetNames),
-        ...request.formulaValues,
-      ]) {
-        const path = partOf.get(value.sheetId)
-        if (path !== undefined) keep.get(path)!.set(`${value.row}:${value.column}`, value.value)
-      }
-      return keep
+      return await recalculate(request, s.sheetNames, s.path, s.bytes, bytesEntrySource)
     } catch (err) {
       // IronCalc's strict importer can panic on a workbook from a non-Excel producer, and a panic
       // aborts the wasm instance (no unwinding). `call` already reopened the sessions; the save
       // goes on without any cached value, and this session never asks the formula engine again
       if ((err as { code?: string }).code === 'engine_crashed') s.recalcCrashed = true
       return new Map()
+    }
+  }
+
+  /** every formula cell of the workbook at `path` with `request`'s edits; empty when the engine cannot */
+  async function recalculate(
+    request: WorkbookSaveRequest,
+    sheetNames: ReadonlyMap<string, string>,
+    path: string,
+    bytes: Uint8Array,
+    bytesEntrySource: typeof import('./save-plan').bytesEntrySource,
+  ): Promise<ReadonlyMap<string, ReadonlyMap<string, CachedEntry>>> {
+    const { translateSharedFormula } =
+      await import('../../../../packages/xlsx-gateway/src/gateway/xlsx-structure')
+    const source = bytesEntrySource(bytes, await archive.manifest(path))
+    const parts = worksheetPartsByName(
+      await source.readText('xl/workbook.xml'),
+      await source.readText('xl/_rels/workbook.xml.rels'),
+    )
+    // the cached value the file holds for each formula: an untouched one is kept when it still stands
+    const fileFormulas = new Map<string, ReturnType<typeof formulaCellsWithValues>>()
+    const tables = oneRowTables(
+      await Promise.all(
+        (await source.paths())
+          .filter((name) => /^xl\/tables\/[^/]+\.xml$/i.test(name))
+          .map((name) => source.readText(name)),
+      ),
+    )
+    const typed = new Set(
+      request.edits
+        .filter((edit) => edit.formula || edit.writeValue)
+        .map((edit) => `${sheetNames.get(edit.sheetId)}!${edit.row}:${edit.column}`),
+    )
+    const ranged: { sheet: string; row: number; column: number; input: string }[] = []
+    // cells the engine cannot be given in the text it needs: they are saved without a value
+    const unsent = new Set<string>()
+    for (const name of sheetNames.values()) {
+      const part = parts.get(name)
+      if (part === undefined) return new Map()
+      const xml = await source.readText(part)
+      fileFormulas.set(name, formulaCellsWithValues(xml))
+      for (const { row, column, input } of engineFormulas(xml, tables, translateSharedFormula)) {
+        const key = `${name}!${row}:${column}`
+        if (typed.has(key)) continue
+        if (input === null) unsent.add(key)
+        else ranged.push({ sheet: name, row, column, input })
+      }
+      source.releaseText?.(part)
+    }
+    const planned = planRefresh(request, sheetNames, bytes.byteLength, fileFormulas)
+    if (!planned) return new Map()
+    // one recalc takes RECALC_MAX_EDITS: the rewrites past it are left out, the save goes on
+    for (const cell of ranged.splice(RECALC_MAX_EDITS - planned.edits.length)) {
+      unsent.add(`${cell.sheet}!${cell.row}:${cell.column}`)
+    }
+    const edits = [
+      ...ranged,
+      ...planned.edits.map((edit) =>
+        edit.input.startsWith('=') ? { ...edit, input: engineFormula(edit.input, tables) } : edit,
+      ),
+    ]
+    const cells: Parameters<typeof refreshFormulaValues>[1][number][] = []
+    for (const reads of planned.batches) {
+      const result = (await call('recalc_cells', { path, edits, reads })) as {
+        cells: typeof cells
+      }
+      cells.push(...result.cells)
+    }
+    // by worksheet part; a value the renderer sent for a cell wins (it comes later)
+    const keep = new Map<string, Map<string, CachedEntry>>()
+    const partOf = new Map<string, string>()
+    for (const [id, name] of sheetNames) {
+      const part = parts.get(name)!
+      partOf.set(id, part)
+      keep.set(part, new Map())
+    }
+    // With a cell left out the engine holds a wrong result for it, so a new error in an untouched
+    // formula may only come from there: neither gets a value.
+    const refreshed = refreshFormulaValues(planned, cells, sheetNames).filter((value) => {
+      if (unsent.size === 0) return true
+      const key = `${sheetNames.get(value.sheetId)}!${value.row}:${value.column}`
+      const isError = typeof value.value === 'object' && value.value !== null
+      return !unsent.has(key) && (typed.has(key) || !isError)
+    })
+    for (const value of [...refreshed, ...request.formulaValues]) {
+      const part = partOf.get(value.sheetId)
+      if (part !== undefined) keep.get(part)!.set(`${value.row}:${value.column}`, value.value)
+    }
+    return keep
+  }
+
+  /**
+   * A save the engine could not replay (rows or columns moved...) went out without cached values;
+   * here the engine calculates the saved file itself. Excel does that on open, but the grid shows a
+   * formula it cannot run (`Table[Column]`) by its cached value only, so it would come back blank.
+   * Null: nothing to add, the file as saved stands.
+   */
+  async function withCalculatedValues(
+    request: WorkbookSaveRequest,
+    s: Session,
+    saved: Uint8Array,
+  ): Promise<{ data: Uint8Array; plan: { touchedEntries: readonly string[] } } | null> {
+    if (s.recalcCrashed || saved.byteLength > RECALC_MAX_FILE_BYTES) return null
+    const { bytesEntrySource, writeCachedValues } = await import('./save-plan')
+    const path = `${WORK_DIR}/${uid()}.xlsx`
+    const unedited: WorkbookSaveRequest = {
+      ...request,
+      edits: [],
+      structuralOps: [],
+      sheetOps: [],
+      bulkConstantFills: [],
+      pivotAdditions: [],
+      pivotRefreshUpdates: [],
+      pivotCacheRefreshPaths: [],
+      definedNamesState: null,
+      formulaValues: [],
+    }
+    const calculate = async (at: string, bytes: Uint8Array) => {
+      const source = bytesEntrySource(bytes, await archive.manifest(at))
+      const parts = worksheetPartsByName(
+        await source.readText('xl/workbook.xml'),
+        await source.readText('xl/_rels/workbook.xml.rels'),
+      )
+      const sheets = [...parts].filter(([, part]) => part.startsWith('xl/worksheets/'))
+      const names = new Map(sheets.map(([name]) => [name, name]))
+      const values = await recalculate(unedited, names, at, bytes, bytesEntrySource)
+      const shapes = new Map<string, Map<string, string>>()
+      const known = new Map<string, Set<string>>()
+      for (const [, part] of sheets) {
+        const xml = await source.readText(part)
+        shapes.set(part, formulaShapes(xml))
+        const held = formulaCellsWithValues(xml).filter((cell) => cell.original !== undefined)
+        known.set(part, new Set(held.map(({ row, column }) => `${row}:${column}`)))
+      }
+      return { values, shapes, known }
+    }
+    try {
+      // Where the engine disagrees with the results the opened file holds, it cannot run that
+      // formula right (`COUNTIF(A5,1)`): the like of it stays without a value.
+      const before = await calculate(s.path, s.bytes)
+      if (before.values.size === 0) return null
+      const wrong = new Set<string>()
+      for (const [part, cells] of before.values) {
+        for (const [cell, value] of cells) {
+          if (value === KEEP || !before.known.get(part)?.has(cell)) continue
+          const shape = before.shapes.get(part)?.get(cell)
+          if (shape !== undefined) wrong.add(shape)
+        }
+      }
+      await archive.writeFile(path, saved)
+      const after = await calculate(path, saved)
+      const cachedValues = new Map(
+        [...after.values].map(([part, cells]) => [
+          part,
+          new Map(
+            [...cells].filter(([cell]) => !wrong.has(after.shapes.get(part)?.get(cell) ?? '')),
+          ),
+        ]),
+      )
+      if (![...cachedValues.values()].some((cells) => cells.size > 0)) return null
+      return await writeCachedValues({
+        engine: archive,
+        sourcePath: path,
+        sourceBytes: saved,
+        workDir: `${WORK_DIR}/save-${uid()}`,
+        cachedValues,
+      })
+    } catch (err) {
+      if ((err as { code?: string }).code === 'engine_crashed') s.recalcCrashed = true
+      return null
+    } finally {
+      await archive.remove(path).catch(() => {})
     }
   }
 
@@ -495,7 +637,7 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
       const { resolveSaveRequest, saveWorkbookBytes, bytesEntrySource } =
         await import('./save-plan')
       const cachedValues = await cachedValuesFor(request, s, bytesEntrySource)
-      const { data, plan } = await saveWorkbookBytes({
+      const saved = await saveWorkbookBytes({
         engine: archive,
         sourcePath: s.path,
         sourceBytes: s.bytes,
@@ -503,9 +645,14 @@ export function createWasmTransport(options: WasmTransportOptions): SheetsEngine
         save: resolveSaveRequest(s.sheetNames, request),
         ...(cachedValues ? { cachedValues } : {}),
       })
+      const calculated =
+        cachedValues?.size === 0 ? await withCalculatedValues(request, s, saved.data) : null
+      const { data } = calculated ?? saved
       return {
         data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
-        touchedEntries: [...plan.touchedEntries],
+        touchedEntries: [
+          ...new Set([...saved.plan.touchedEntries, ...(calculated?.plan.touchedEntries ?? [])]),
+        ],
       }
     },
     async replaceSession(input) {

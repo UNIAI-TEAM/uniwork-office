@@ -365,8 +365,6 @@ export const fr = {
     "Cette formule évalue une grande plage élément par élément — le calcul figerait l'application, elle a donc été annulée. Réduisez la plage référencée et réessayez.",
   appPivotSheetNoStructural:
     'Cette feuille contient un tableau croisé dynamique — les modifications structurelles ne sont pas encore prises en charge.',
-  appDeleteSpanFormulas:
-    'Une formule ne référence que les lignes/colonnes supprimées — mettez-la à jour ou supprimez-la d’abord.',
   appIconSetUnsupported:
     "Cette combinaison d'icônes ne peut pas être enregistrée en xlsx — choisissez un autre jeu d'icônes.",
   appFullLoadFilterTitle: 'Cette action nécessite le classeur complet',
@@ -387,6 +385,22 @@ export const fr = {
   appDialogCancel: 'Annuler',
   appPivotSheetNoMove:
     "Cette feuille contient un tableau croisé dynamique — le déplacement de plages n'est pas encore pris en charge.",
+  appTableHeaderDelete:
+    'Un tableau Excel conserve sa ligne d’en-tête — supprimez tout le tableau ou excluez l’en-tête.',
+  appTableSideBySide:
+    'Ces lignes contiennent deux tableaux côte à côte et l’un perdrait toutes ses données — effacez plutôt le contenu de ses cellules.',
+  appTableLastRow:
+    'C’est la dernière ligne de données du tableau et elle est déjà vide — supprimez plutôt tout le tableau.',
+  appArrayMoveRows:
+    'Ces lignes font partie d’une formule matricielle qui couvre d’autres lignes — déplacez toutes ses lignes ou effacez d’abord la formule.',
+  appTableTooManyRuns:
+    'Le filtre laisse trop de groupes de lignes séparés — supprimez-les en plusieurs fois.',
+  appTableMoveRows:
+    'Des lignes peuvent être déplacées dans un tableau Excel, ou le tableau entier, mais l’en-tête, les totaux et une partie des données ne peuvent pas en sortir.',
+  appTableFilterRange:
+    'Un filtre ne peut pas dépasser le bord d’un tableau Excel — sélectionnez une cellule du tableau ou une plage hors du tableau.',
+  appDvMultiSelect:
+    'Les listes Excel n’acceptent qu’un choix par cellule — une liste à choix multiple ne peut pas être enregistrée en xlsx.',
   appMergeOverTable:
     'La sélection chevauche un tableau Excel — la fusion de cellules dans un tableau n’est pas encore prise en charge.',
   appFilterToggleFailed:

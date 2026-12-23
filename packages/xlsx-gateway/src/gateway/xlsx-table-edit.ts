@@ -50,7 +50,10 @@ export async function applyTableEdits(
   for (const edit of edits) {
     const located = await locateTable(pkg, edit)
     if (edit.remove) {
-      await removeTable(pkg, edit.worksheetPath, located, touchedEntries)
+      const worksheetXml = await pkg.readText(edit.worksheetPath)
+      pkg.write(edit.worksheetPath, removeTablePart(worksheetXml, located.relId))
+      touchedEntries.add(edit.worksheetPath)
+      await unregisterTable(pkg, edit.worksheetPath, located, touchedEntries)
       continue
     }
     const rewritten = await rewriteTable(pkg, edit, located)
@@ -83,7 +86,7 @@ export async function sheetTableParts(
   return parts
 }
 
-function tableNames(xml: string): string[] {
+export function tableNames(xml: string): string[] {
   const open = /<table\b[^>]*>/.exec(xml)?.[0] ?? ''
   const names: string[] = []
   for (const attribute of ['displayName', 'name']) {
@@ -101,19 +104,22 @@ async function locateTable(pkg: MutablePackage, edit: TableEdit): Promise<Locate
   throw new TableEditError(`Table "${edit.tableName}" was not found on its worksheet.`)
 }
 
-async function removeTable(
+/// Drops a table's part, relationship and content type; its <tablePart>
+/// element is the caller's (removeTablePart).
+export async function unregisterTable(
   pkg: MutablePackage,
   worksheetPath: string,
-  table: LocatedTable,
+  table: Pick<LocatedTable, 'path' | 'relId'>,
   touchedEntries: Set<string>,
 ): Promise<void> {
   const relsPath = relsPathFor(worksheetPath)
   pkg.write(relsPath, removeRelationshipById(await pkg.readText(relsPath), table.relId))
   touchedEntries.add(relsPath)
-  pkg.write(worksheetPath, removeTablePart(await pkg.readText(worksheetPath), table.relId))
-  touchedEntries.add(worksheetPath)
-  pkg.remove(table.path)
-  touchedEntries.add(table.path)
+  for (const path of [table.path, relsPathFor(table.path)]) {
+    if (!(await pkg.has(path))) continue
+    pkg.remove(path)
+    touchedEntries.add(path)
+  }
   const contentTypes = await pkg.readText(CONTENT_TYPES_PATH)
   const stripped = contentTypes.replace(
     new RegExp(`<Override\\b[^>]*PartName="/${escapeRegExp(table.path)}"[^>]*/>`),

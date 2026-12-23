@@ -202,6 +202,8 @@ export const SHEET_LIFECYCLE_MUTATIONS = new Set([
 // <row> elements, so heights and hidden flags travel for free); column moves
 // are still blocked pending the symmetric <c>/<col> treatment.
 export const BLOCKED_COMMAND_PATTERN = /^sheet\.command\.move-cols/
+export const UNDO_COMMAND = 'univer.command.undo'
+export const SET_FILTER_RANGE_COMMAND = 'sheet.command.set-filter-range'
 export const MOVE_ROWS_COMMAND = 'sheet.command.move-rows'
 // The mutation carries {sourceRange, targetRange} in pre-move coordinates.
 export const MOVE_ROWS_MUTATION = 'sheet.mutation.move-rows'

@@ -49,4 +49,10 @@ describe('column definition shifting', () => {
     const after = applyStructuralOps(before, [{ kind: 'remove-cols', index: 1, count: 1 }], SHEET)
     expect(colsAfter(after)).toBe('<col min="2" max="2" width="8"/>')
   })
+
+  it('drops the list with its last <col>, which Excel needs repaired otherwise', () => {
+    const before = sheet('<col min="2" max="2" width="20"/>')
+    const after = applyStructuralOps(before, [{ kind: 'remove-cols', index: 1, count: 1 }], SHEET)
+    expect(after).not.toContain('<cols>')
+  })
 })

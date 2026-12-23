@@ -21,6 +21,8 @@ import type {
 import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { fillDisplayColor, resolveStyleColor } from '@genoffice/xlsx-gateway/domain/style-color'
 import { splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
+import { shiftFormulaForOp, shiftTableArea } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { renameSheetInFormula } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import { CHART_CATEGORY_WIRE_MAX, CHART_TEXT_WIRE_MAX } from '../shared/desktop-api'
 import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
 import { INDENT_STEP_PX } from './selection-format'
@@ -37,6 +39,9 @@ export interface JournalEntry {
   readonly hasValue: boolean
   readonly value: string | number | boolean | null
   readonly formula?: string
+  /// The file's formula where the grid holds only its result (`value`): the
+  /// save writes it, the grid never sees it.
+  readonly heldFormula?: string
   readonly style?: WorkbookStyleEdit
   /// Per-run styling of a rich-text cell; value holds the concatenated text.
   readonly rich?: readonly WorkbookRichRun[]
@@ -65,6 +70,9 @@ export type StructuralJournalOp =
       readonly kind: 'insert-rows' | 'remove-rows' | 'insert-cols' | 'remove-cols'
       readonly index: number
       readonly count: number
+      /// An undone row delete: the start columns of the tables it shortened,
+      /// which take the rows back in at their edge too.
+      readonly undo?: readonly number[]
     }
   /// Whole-row move: rows [index, index+count) relocate before the pre-move
   /// row `before` — a bijection over the row axis (never deletes anything).
@@ -73,6 +81,9 @@ export type StructuralJournalOp =
       readonly index: number
       readonly count: number
       readonly before: number
+      /// An undo, which takes rows back out of a table they had joined: the
+      /// start columns of those tables, or true when that is not known.
+      readonly undo?: true | readonly number[]
     }
   | {
       readonly kind: 'merge-cells' | 'unmerge-cells'
@@ -575,6 +586,16 @@ export function recordSheetRename(
     // renames immediately, so the copied part silently lost all content).
     journal.sheets.added.set(sheetId, { ...added, name })
     return
+  }
+  const previousName = journal.sheets.renamed.get(sheetId) ?? originalName
+  if (previousName !== undefined && previousName !== name) {
+    for (const cells of journal.cells.values()) {
+      for (const [key, entry] of cells) {
+        if (entry.heldFormula === undefined) continue
+        const heldFormula = renameSheetInFormula(entry.heldFormula, previousName, name)
+        if (heldFormula !== entry.heldFormula) cells.set(key, { ...entry, heldFormula })
+      }
+    }
   }
   if (name === originalName) journal.sheets.renamed.delete(sheetId)
   else journal.sheets.renamed.set(sheetId, name)
@@ -1586,18 +1607,26 @@ export function removeStructuralOp(
   if (ops.length === 0) journal.structuralOps.delete(sheetId)
 }
 
+/// `undoing` marks an insert that is the grid's undo of a delete: the pair
+/// cancels, so the save keeps the file's own rows and the table around them.
+/// Returns false when the op cancelled the one before it.
 export function recordStructuralOp(
   journal: EditJournal,
   sheetId: string,
   op: StructuralJournalOp,
   sheetName?: string,
-): void {
+  undoing = false,
+): boolean {
   const ops = journal.structuralOps.get(sheetId) ?? []
   // Undo of a just-recorded insert arrives as its exact inverse remove: cancel the
   // pair instead of stacking two shifting ops. Otherwise a refused insert (e.g. the
   // structural-shift guard) could never be cleared from the journal and every later
   // save would keep hitting the same guard.
-  const last = ops[ops.length - 1]
+  // A deleted or moved row that crosses a merge also journals the merge's
+  // change; by the time the row edit is undone those are undone too.
+  let at = ops.length - 1
+  while (undoing && at >= 0 && /^(un)?merge-cells$/.test(ops[at]?.kind ?? '')) at -= 1
+  const last = ops[at]
   const cancels =
     'index' in op &&
     last !== undefined &&
@@ -1607,24 +1636,30 @@ export function recordStructuralOp(
     last.index === op.index &&
     last.count === op.count
       ? true
-      : // Undo of a move arrives as its exact inverse move.
-        op.kind === 'move-rows' &&
-        last.kind === 'move-rows' &&
-        op.count === last.count &&
-        op.index === (last.before > last.index ? last.before - last.count : last.before) &&
-        op.before === (last.before > last.index ? last.index : last.index + last.count))
+      : undoing &&
+          (op.kind === 'insert-rows' || op.kind === 'insert-cols') &&
+          last.kind === (op.kind === 'insert-rows' ? 'remove-rows' : 'remove-cols')
+        ? last.index === op.index && last.count === op.count
+        : // Undo of a move arrives as its exact inverse move.
+          op.kind === 'move-rows' &&
+          last.kind === 'move-rows' &&
+          op.count === last.count &&
+          op.index === (last.before > last.index ? last.before - last.count : last.before) &&
+          op.before === (last.before > last.index ? last.index : last.index + last.count))
   if (cancels) {
-    ops.pop()
+    restoreTableAdds(journal, sheetId, last)
+    ops.splice(at)
     if (ops.length === 0) journal.structuralOps.delete(sheetId)
     else journal.structuralOps.set(sheetId, ops)
   } else {
     ops.push(op)
     journal.structuralOps.set(sheetId, ops)
+    if ('index' in op) shiftTableAdds(journal, sheetId, op)
   }
 
   // Merges don't move cells; covered-cell clears arrive as value mutations.
   // (`in` narrowing: TS doesn't compose `||` checks on multi-literal kinds.)
-  if (!('index' in op)) return
+  if (!('index' in op)) return !cancels
   const rowColumnOp = op
   const axis = op.kind === 'insert-cols' || op.kind === 'remove-cols' ? 'column' : 'row'
   const removing = op.kind === 'remove-rows' || op.kind === 'remove-cols'
@@ -1638,13 +1673,42 @@ export function recordStructuralOp(
     }
     return position >= index ? position + count : position
   }
+  if (removing && !cancels) keepDeletedEdits(journal, sheetId, op, axis)
+  // The grid rewrites the references of its own formulas, not of these.
+  const shiftHeld = (entry: JournalEntry, moved: JournalEntry, own: boolean): JournalEntry => {
+    if (entry.heldFormula === undefined) return moved
+    const at = (heldShiftCount += 1)
+    const shift = heldShifts.get(entry)
+    if (cancels && shift?.op === last) {
+      const back = { ...shift.unshifted }
+      const older = heldShifts.get(shift.unshifted)
+      heldShifts.set(back, { ...(older ?? { op, unshifted: entry }), at, previous: entry })
+      return back
+    }
+    const next = {
+      ...moved,
+      heldFormula: shiftFormulaForOp(entry.heldFormula, sheetName ?? '', rowColumnOp, !own),
+    }
+    heldShifts.set(next, { op, unshifted: entry, at, previous: entry })
+    return next
+  }
+  for (const [otherId, entries] of journal.cells) {
+    if (otherId === sheetId) continue
+    for (const [key, entry] of entries) {
+      if (entry.heldFormula !== undefined) entries.set(key, shiftHeld(entry, entry, false))
+    }
+  }
   const sheetEntries = journal.cells.get(sheetId)
   if (sheetEntries && sheetEntries.size > 0) {
     const shifted = new Map<string, JournalEntry>()
     for (const entry of sheetEntries.values()) {
       const moved = movePosition(axis === 'row' ? entry.row : entry.column)
       if (moved === null) continue
-      const next = axis === 'row' ? { ...entry, row: moved } : { ...entry, column: moved }
+      const next = shiftHeld(
+        entry,
+        axis === 'row' ? { ...entry, row: moved } : { ...entry, column: moved },
+        true,
+      )
       shifted.set(`${next.row}:${next.column}`, next)
     }
     journal.cells.set(sheetId, shifted)
@@ -1702,6 +1766,7 @@ export function recordStructuralOp(
     }
     journal.hyperlinks.set(sheetId, shiftedLinks)
   }
+  if (cancels && !removing) restoreDeletedEdits(journal, sheetId, last)
   // Journaled manual page breaks are a screen-space replacement set; a break
   // sitting on a deleted line disappears with it.
   const pageSetup = journal.pageSetup.get(sheetId)
@@ -1749,6 +1814,213 @@ export function recordStructuralOp(
           : {
               seriesSet: edit.seriesSet.map((entry) => shiftSeriesEntry(entry, sheetName, shift)),
             }),
+      })
+    }
+  }
+  if (!cancels) nameInsertedTableColumns(journal, sheetId, rowColumnOp)
+  return !cancels
+}
+
+/// Where each shifted held formula came from: a reference an op deleted cannot
+/// be worked out again.
+const heldShifts = new WeakMap<
+  JournalEntry,
+  {
+    /// The op still journaled that shifted it, and the entry without that op.
+    readonly op: StructuralJournalOp
+    readonly unshifted: JournalEntry
+    /// When it last changed, and the entry until then.
+    readonly at: number
+    readonly previous: JournalEntry
+  }
+>()
+let heldShiftCount = 0
+
+export function heldShiftMark(): number {
+  return heldShiftCount
+}
+
+/// The entry as it was at an earlier mark.
+export function heldEntryAt(entry: JournalEntry, mark: number): JournalEntry {
+  let current = entry
+  for (;;) {
+    const shift = heldShifts.get(current)
+    if (shift === undefined || shift.at <= mark) return current
+    current = shift.previous
+  }
+}
+
+/// The edits a delete took with its rows or columns, for its undo.
+const deletedEdits = new WeakMap<
+  object,
+  {
+    readonly cells: readonly JournalEntry[]
+    readonly fills: readonly JournalBulkConstantFill[]
+    readonly links: ReadonlyMap<string, string | null>
+  }
+>()
+
+function keepDeletedEdits(
+  journal: EditJournal,
+  sheetId: string,
+  op: StructuralJournalOp & { readonly index: number; readonly count: number },
+  axis: 'row' | 'column',
+): void {
+  const last = op.index + op.count - 1
+  const inside = (row: number, column: number): boolean => {
+    const position = axis === 'row' ? row : column
+    return position >= op.index && position <= last
+  }
+  deletedEdits.set(op, {
+    cells: [...(journal.cells.get(sheetId)?.values() ?? [])].filter((entry) =>
+      inside(entry.row, entry.column),
+    ),
+    fills: (journal.bulkConstantFills.get(sheetId) ?? []).flatMap((fill) => {
+      const part =
+        axis === 'row'
+          ? {
+              ...fill,
+              startRow: Math.max(fill.startRow, op.index),
+              endRow: Math.min(fill.endRow, last),
+            }
+          : {
+              ...fill,
+              startColumn: Math.max(fill.startColumn, op.index),
+              endColumn: Math.min(fill.endColumn, last),
+            }
+      return part.startRow <= part.endRow && part.startColumn <= part.endColumn ? [part] : []
+    }),
+    links: new Map(
+      [...(journal.hyperlinks.get(sheetId) ?? [])].filter(([key]) => {
+        const [row, column] = key.split(':').map(Number)
+        return row !== undefined && column !== undefined && inside(row, column)
+      }),
+    ),
+  })
+}
+
+function restoreDeletedEdits(journal: EditJournal, sheetId: string, undone: object): void {
+  const kept = deletedEdits.get(undone)
+  if (kept === undefined) return
+  if (kept.cells.length > 0) {
+    const cells = journal.cells.get(sheetId) ?? new Map<string, JournalEntry>()
+    for (const entry of kept.cells) cells.set(`${entry.row}:${entry.column}`, entry)
+    journal.cells.set(sheetId, cells)
+  }
+  if (kept.fills.length > 0) {
+    journal.bulkConstantFills.set(sheetId, [
+      ...(journal.bulkConstantFills.get(sheetId) ?? []),
+      ...kept.fills,
+    ])
+  }
+  if (kept.links.size > 0) {
+    journal.hyperlinks.set(
+      sheetId,
+      new Map([...(journal.hyperlinks.get(sheetId) ?? []), ...kept.links]),
+    )
+  }
+}
+
+/// The sheet's new tables before each op, for its undo.
+const tableAddsBefore = new WeakMap<
+  object,
+  { readonly tables: readonly WorkbookTableAdd[]; readonly removed: ReadonlySet<string> }
+>()
+
+/// New tables are saved after the structural ops, so they are kept where they
+/// sit on screen; one that loses all its rows or columns is gone.
+function shiftTableAdds(
+  journal: EditJournal,
+  sheetId: string,
+  op: Extract<StructuralJournalOp, { index: number }>,
+): void {
+  const tables = journal.tableAdds.filter((table) => table.sheetId === sheetId)
+  if (tables.length === 0) return
+  const removed = new Set<string>()
+  for (const table of tables) {
+    const bands = {
+      ...table.area,
+      headerRows: (table.headerRow ?? true) ? 1 : 0,
+      totalsRows: table.totalsRow ? 1 : 0,
+    }
+    let shifted: ReturnType<typeof shiftTableArea>
+    try {
+      shifted = shiftTableArea(bands, [op])
+    } catch {
+      continue // the editor refuses these actions; keep the last good place
+    }
+    if (shifted === null) {
+      removed.add(table.name)
+      removeTableAdd(journal, sheetId, table.name)
+      continue
+    }
+    const { startRow, endRow, startColumn, endColumn } = shifted
+    updateTableAdd(journal, sheetId, table.name, {
+      area: { startRow, endRow, startColumn, endColumn },
+      columnNames: columnNamesAfter(table, op),
+      ...(shifted.totalsRows < bands.totalsRows ? { totalsRow: false } : {}),
+    })
+  }
+  tableAddsBefore.set(op, { tables, removed })
+}
+
+function columnNamesAfter(
+  table: WorkbookTableAdd,
+  op: Extract<StructuralJournalOp, { index: number }>,
+): string[] {
+  const names = [...table.columnNames]
+  if (op.kind === 'remove-cols') {
+    return names.filter((_name, index) => {
+      const column = table.area.startColumn + index
+      return column < op.index || column >= op.index + op.count
+    })
+  }
+  if (
+    op.kind === 'insert-cols' &&
+    op.index > table.area.startColumn &&
+    op.index <= table.area.endColumn
+  ) {
+    const taken = new Set(names.map((name) => name.toLowerCase()))
+    const added: string[] = []
+    for (let seed = 1; added.length < op.count; seed += 1) {
+      if (!taken.has(`column${seed}`)) added.push(`Column${seed}`)
+    }
+    names.splice(op.index - table.area.startColumn, 0, ...added)
+  }
+  return names
+}
+
+/// Excel names an inserted table column in its header cell; a header cell that
+/// disagrees with the table's column name makes Excel repair the file.
+function nameInsertedTableColumns(
+  journal: EditJournal,
+  sheetId: string,
+  op: Extract<StructuralJournalOp, { index: number }>,
+): void {
+  if (op.kind !== 'insert-cols') return
+  for (const table of journal.tableAdds) {
+    const { startRow, startColumn, endColumn } = table.area
+    if (table.sheetId !== sheetId || table.headerRow === false) continue
+    if (op.index <= startColumn || op.index + op.count - 1 >= endColumn) continue
+    const cells = journal.cells.get(sheetId) ?? new Map<string, JournalEntry>()
+    for (let column = op.index; column < op.index + op.count; column += 1) {
+      const value = table.columnNames[column - startColumn] ?? ''
+      cells.set(`${startRow}:${column}`, { row: startRow, column, hasValue: true, value })
+    }
+    journal.cells.set(sheetId, cells)
+  }
+}
+
+function restoreTableAdds(journal: EditJournal, sheetId: string, undone: object): void {
+  const before = tableAddsBefore.get(undone)
+  if (before === undefined) return
+  for (const table of before.tables) {
+    if (before.removed.has(table.name)) journal.tableAdds.push(table)
+    else {
+      updateTableAdd(journal, sheetId, table.name, {
+        area: table.area,
+        columnNames: table.columnNames,
+        totalsRow: table.totalsRow ?? false,
       })
     }
   }
@@ -2151,12 +2423,15 @@ function mergeCellIntoEntry(
   }
 
   if (!hasValue && !style && !styleReset) return null
+  const contentWritten = formulaText !== undefined || richText !== undefined || 'v' in data
+  const heldFormula = contentWritten ? undefined : previous?.heldFormula
   return {
     row,
     column,
     hasValue,
     value,
     ...(formula === undefined ? {} : { formula }),
+    ...(heldFormula === undefined ? {} : { heldFormula }),
     ...(style === undefined ? {} : { style }),
     ...(rich === undefined ? {} : { rich }),
     ...(styleReset ? { styleReset: true } : {}),
@@ -2659,7 +2934,8 @@ export function journalSize(journal: EditJournal): number {
 /// User input for the recalc engine: formulas verbatim, booleans
 /// as TRUE/FALSE, and text guarded against reinterpretation as a formula.
 export function toRecalcUserInput(entry: JournalEntry): string {
-  if (entry.formula) return entry.formula
+  const formula = entry.formula ?? entry.heldFormula
+  if (formula) return formula
   const { value } = entry
   if (value === null) return ''
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
@@ -2672,13 +2948,14 @@ export function toSaveEdits(journal: EditJournal): WorkbookCellEdit[] {
   for (const [sheetId, sheetEntries] of journal.cells) {
     if (isSheetRemoved(journal, sheetId)) continue
     for (const entry of sheetEntries.values()) {
+      const formula = entry.formula ?? entry.heldFormula
       edits.push({
         sheetId,
         row: entry.row,
         column: entry.column,
         writeValue: entry.hasValue,
         value: entry.value,
-        ...(entry.formula === undefined ? {} : { formula: entry.formula }),
+        ...(formula === undefined ? {} : { formula }),
         ...(entry.style === undefined ? {} : { style: entry.style }),
         ...(entry.rich === undefined ? {} : { rich: [...entry.rich] }),
         ...(entry.styleReset ? { styleReset: true } : {}),

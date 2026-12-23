@@ -347,8 +347,6 @@ export const pl = {
     'Ta formuła ocenia duży zakres element po elemencie — obliczenia zawiesiłyby aplikację, więc ją anulowano. Zawęź zakres odwołań i spróbuj ponownie.',
   appPivotSheetNoStructural:
     'Ten arkusz zawiera tabelę przestawną — zmiany strukturalne nie są jeszcze obsługiwane.',
-  appDeleteSpanFormulas:
-    'Formuła odwołuje się wyłącznie do usuwanych wierszy/kolumn — najpierw ją zaktualizuj lub usuń.',
   appIconSetUnsupported:
     'Tej kombinacji ikon nie można zapisać w pliku xlsx — wybierz inny zestaw ikon.',
   appFullLoadFilterTitle: 'Ta operacja wymaga pełnego skoroszytu',
@@ -369,6 +367,22 @@ export const pl = {
   appDialogCancel: 'Anuluj',
   appPivotSheetNoMove:
     'Ten arkusz zawiera tabelę przestawną — przenoszenie zakresów nie jest jeszcze obsługiwane.',
+  appTableHeaderDelete:
+    'Tabela programu Excel zachowuje wiersz nagłówka — usuń całą tabelę lub pomiń nagłówek.',
+  appTableSideBySide:
+    'Te wiersze zawierają dwie tabele obok siebie, a jedna straciłaby wszystkie dane — zamiast tego wyczyść zawartość jej komórek.',
+  appTableLastRow:
+    'To ostatni wiersz danych tabeli i jest już pusty — zamiast tego usuń całą tabelę.',
+  appArrayMoveRows:
+    'Te wiersze są częścią formuły tablicowej obejmującej także inne wiersze — przenieś wszystkie jej wiersze albo najpierw wyczyść formułę.',
+  appTableTooManyRuns:
+    'Filtr dzieli wiersze na zbyt wiele osobnych grup — usuń je mniejszymi partiami.',
+  appTableMoveRows:
+    'Wiersze można przenosić w obrębie tabeli programu Excel, można też przenieść całą tabelę, ale nagłówek, sumy i część danych nie mogą jej opuścić.',
+  appTableFilterRange:
+    'Filtr nie może przekraczać krawędzi tabeli programu Excel — zaznacz komórkę w tabeli lub zakres poza nią.',
+  appDvMultiSelect:
+    'Listy programu Excel pozwalają na jeden wybór w komórce — listy wielokrotnego wyboru nie można zapisać w xlsx.',
   appMergeOverTable:
     'Zaznaczenie nachodzi na tabelę programu Excel — scalanie komórek w tabeli nie jest jeszcze obsługiwane.',
   appFilterToggleFailed: 'Filtr nie został zastosowany — najpierw zaznacz zakres z danymi.',

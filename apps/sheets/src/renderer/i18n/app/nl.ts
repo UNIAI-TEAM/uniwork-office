@@ -347,8 +347,6 @@ export const nl = {
     'Deze formule evalueert een groot bereik per element — de berekening zou de app laten vastlopen, dus is deze geannuleerd. Verklein het bereik en probeer het opnieuw.',
   appPivotSheetNoStructural:
     'Dit werkblad bevat een draaitabel — structuurwijzigingen worden nog niet ondersteund.',
-  appDeleteSpanFormulas:
-    'Een formule verwijst alleen naar de verwijderde rijen/kolommen — werk deze eerst bij of verwijder deze.',
   appIconSetUnsupported:
     'Deze pictogramcombinatie kan niet worden opgeslagen als xlsx — kies een andere pictogramset.',
   appFullLoadFilterTitle: 'Deze actie vereist de volledige werkmap',
@@ -369,6 +367,22 @@ export const nl = {
   appDialogCancel: 'Annuleren',
   appPivotSheetNoMove:
     'Dit werkblad bevat een draaitabel — bereiken verplaatsen wordt nog niet ondersteund.',
+  appTableHeaderDelete:
+    'Een Excel-tabel behoudt de veldnamenrij — verwijder de hele tabel of laat die rij buiten de selectie.',
+  appTableSideBySide:
+    'Deze rijen bevatten twee tabellen naast elkaar en één zou alle gegevens verliezen — wis in plaats daarvan de celinhoud van die tabel.',
+  appTableLastRow:
+    'Dit is de laatste gegevensrij van de tabel en die is al leeg — verwijder in plaats daarvan de hele tabel.',
+  appArrayMoveRows:
+    'Deze rijen horen bij een matrixformule die ook andere rijen beslaat — verplaats alle rijen ervan of wis eerst de formule.',
+  appTableTooManyRuns:
+    'Het filter laat te veel losse groepen rijen over — verwijder ze in kleinere delen.',
+  appTableMoveRows:
+    'Rijen kunnen binnen een Excel-tabel worden verplaatst, net als de hele tabel, maar veldnamen, totalen en een deel van de gegevens kunnen de tabel niet verlaten.',
+  appTableFilterRange:
+    'Een filter kan niet over de rand van een Excel-tabel heen — selecteer een cel in de tabel of een bereik erbuiten.',
+  appDvMultiSelect:
+    'Excel-lijsten staan één keuze per cel toe — een lijst met meerkeuze kan niet als xlsx worden opgeslagen.',
   appMergeOverTable:
     'De selectie overlapt een Excel-tabel — cellen samenvoegen in een tabel wordt nog niet ondersteund.',
   appFilterToggleFailed:

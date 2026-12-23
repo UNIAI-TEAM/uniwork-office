@@ -7,6 +7,8 @@ import {
   consumePendingUndoCarry,
   hasPendingUndoCarry,
   isLoadArtifact,
+  redoParamsOf,
+  undoneDeleteParamsOf,
   rewriteCarriedValue,
   stashUndoCarry,
   type CarriedUndoItem,
@@ -47,6 +49,22 @@ function tableArtifact(unitID: string): CarriedUndoItem {
 describe('isLoadArtifact', () => {
   it('classifies decoration-only entries as artifacts', () => {
     expect(isLoadArtifact(tableArtifact(NEW_UNIT))).toBe(true)
+  })
+
+  it('counts the plain theme of a file table, not a table style the user picked', () => {
+    const themed = (name: string): CarriedUndoItem => ({
+      unitID: NEW_UNIT,
+      undoMutations: [
+        { id: 'sheet.mutation.set-sheet-table' },
+        { id: 'sheet.mutation.remove-range-theme', params: { styleName: name } },
+      ],
+      redoMutations: [
+        { id: 'sheet.mutation.add-range-theme', params: { styleJSON: { name } } },
+        { id: 'sheet.mutation.set-sheet-table' },
+      ],
+    })
+    expect(isLoadArtifact(themed('plain-file-table-sheet-1-0'))).toBe(true)
+    expect(isLoadArtifact(themed('TableStyleMedium2-table-1'))).toBe(false)
   })
 
   it('keeps cell edits and mixed entries as user history', () => {
@@ -205,6 +223,50 @@ describe('captureUndoCarry / consumePendingUndoCarry', () => {
     expect((first.undoMutations[0] as { params?: { unitId?: string } }).params?.unitId).toBe(
       NEW_UNIT,
     )
+  })
+
+  it('finds what was noted on a move when it is undone after the save', () => {
+    const id = 'sheet.mutation.move-rows'
+    const move = (startRow: number) => ({ unitId: OLD_UNIT, sourceRange: { startRow } })
+    const item: CarriedUndoItem = {
+      unitID: OLD_UNIT,
+      undoMutations: [{ id: 'other' }, { id, params: move(3) }],
+      redoMutations: [{ id, params: { ...move(6), joinedTables: [0] } }, { id: 'other' }],
+    }
+    const runtime = fakeRuntime(fakeService([item]))
+    const carried = captureUndoCarry(runtime, 'newsha')!.items[0] as CarriedUndoItem
+    const after = fakeRuntime(fakeService([]))
+    ;(after.univer.__getInjector().get(null as never) as FakeService)._undoStacks.set(NEW_UNIT, [
+      cellItem(NEW_UNIT, 1),
+      carried,
+    ])
+    const undoParams = carried.undoMutations[1]!.params
+    expect(redoParamsOf(after, NEW_UNIT, undoParams)).toMatchObject({ joinedTables: [0] })
+    expect(redoParamsOf(after, NEW_UNIT, move(3))).toBeUndefined()
+    expect(redoParamsOf(after, OLD_UNIT, undoParams)).toBeUndefined()
+  })
+
+  it('finds the row delete an undone insert takes back', () => {
+    const range = (startRow: number, endRow: number) => ({ range: { startRow, endRow } })
+    const remove = 'sheet.mutation.remove-rows'
+    const insert = 'sheet.mutation.insert-row'
+    const item: CarriedUndoItem = {
+      unitID: OLD_UNIT,
+      undoMutations: [
+        { id: insert, params: range(2, 3) },
+        { id: insert, params: range(5, 5) },
+      ],
+      redoMutations: [
+        { id: remove, params: { ...range(5, 5), shortenedTables: [0] } },
+        { id: remove, params: range(2, 3) },
+      ],
+    }
+    const runtime = fakeRuntime(fakeService([item]))
+    expect(undoneDeleteParamsOf(runtime, OLD_UNIT, { startRow: 5, endRow: 5 })).toEqual({
+      ...range(5, 5),
+      shortenedTables: [0],
+    })
+    expect(undoneDeleteParamsOf(runtime, OLD_UNIT, { startRow: 9, endRow: 9 })).toBeUndefined()
   })
 
   it('returns null when both stacks are empty or visual-only', () => {

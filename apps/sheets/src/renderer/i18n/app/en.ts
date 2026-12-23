@@ -324,8 +324,6 @@ export const en = {
     'This formula evaluates a large range once per element — the computation would freeze the app, so it was cancelled. Narrow the referenced range and try again.',
   appPivotSheetNoStructural:
     'This sheet contains a PivotTable — structural changes are not supported yet.',
-  appDeleteSpanFormulas:
-    'A formula references only the deleted rows/columns — update or remove it first.',
   appIconSetUnsupported:
     'This icon combination cannot be saved to xlsx — please choose a different icon set.',
   appFullLoadFilterTitle: 'This action needs the full workbook',
@@ -344,6 +342,22 @@ export const en = {
   appSortRangeTooLarge: 'This range is too large to sort or move in one step — select fewer cells.',
   appDialogCancel: 'Cancel',
   appPivotSheetNoMove: 'This sheet contains a PivotTable — moving ranges is not supported yet.',
+  appTableHeaderDelete:
+    'Excel tables keep their header row — delete the whole table, or leave the header out.',
+  appTableSideBySide:
+    'These rows hold two tables side by side, and one would lose all its data — delete the cells of that table instead.',
+  appTableLastRow:
+    'This is the table’s last data row and it is already empty — delete the whole table instead.',
+  appArrayMoveRows:
+    'These rows are part of an array formula that covers other rows too — move all of its rows, or clear the formula first.',
+  appTableTooManyRuns:
+    'The filter leaves too many separate groups of rows — delete them in smaller parts.',
+  appTableMoveRows:
+    'Rows can move within an Excel table, or a whole table can move — but its header, totals and single data rows cannot leave it.',
+  appTableFilterRange:
+    'A filter cannot cross the edge of an Excel table — select a cell inside the table, or a range outside it.',
+  appDvMultiSelect:
+    'Excel lists allow one choice per cell — a multi-select list cannot be saved to xlsx.',
   appMergeOverTable:
     'The selection overlaps an Excel table — merging cells inside a table is not supported yet.',
   appFilterToggleFailed: 'The filter was not applied — select the range with your data first.',
