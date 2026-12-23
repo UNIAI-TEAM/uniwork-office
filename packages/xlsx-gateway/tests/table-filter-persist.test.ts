@@ -6,6 +6,8 @@ import {
   createBufferEntrySource,
   planCellEditsToXlsx,
   type EntrySource,
+  type SheetTableAddition,
+  type SheetTableEdit,
 } from '../src/gateway/xlsx-gateway'
 import type { FilterColumnState, SheetFilterState } from '../src/gateway/xlsx-filter'
 
@@ -163,12 +165,8 @@ function tableFilterState(overrides: FilterOverrides = {}): SheetFilterState {
 async function planSave(
   source: EntrySource,
   filterStates: readonly SheetFilterState[],
-  tableEdits: readonly {
-    sheetName: string
-    tableName: string
-    name?: string
-    remove?: true
-  }[] = [],
+  tableEdits: readonly SheetTableEdit[] = [],
+  tableAdditions: readonly SheetTableAddition[] = [],
 ) {
   return planCellEditsToXlsx(
     source,
@@ -185,7 +183,7 @@ async function planSave(
     [],
     [],
     [],
-    [],
+    tableAdditions,
     [],
     [],
     [],
@@ -360,5 +358,92 @@ describe('table filter persistence', () => {
     const worksheetXml = plan.replaced.get('xl/worksheets/sheet1.xml')!
     expect(worksheetXml).toContain('<autoFilter ref="A1:C4">')
     expect(worksheetXml).toContain('<filterColumn colId="1">')
+  })
+})
+
+/// The sheet filter covers A1:B4 and hides row 3; Table1 sits beside it on C1:D4.
+describe('a table that takes the cells of the sheet filter', () => {
+  const oldFilter = { startRow: 0, startColumn: 0, endRow: 3, endColumn: 1 }
+  const removed: SheetFilterState = {
+    sheetName: SHEET,
+    filter: null,
+    hiddenRows: [],
+    visibilityRange: oldFilter,
+  }
+  const resizeTo = (startColumn: number): SheetTableEdit => ({
+    sheetName: SHEET,
+    tableName: 'Table1',
+    area: { startRow: 0, startColumn, endRow: 3, endColumn: 3 },
+    columnNames: Array.from({ length: 4 - startColumn }, (_, index) => `Name${index + 1}`),
+  })
+  const newTable: SheetTableAddition = {
+    sheetName: SHEET,
+    area: oldFilter,
+    name: 'Fresh',
+    columnNames: ['One', 'Two'],
+    bandedRows: true,
+  }
+
+  async function filteredSheet(): Promise<Buffer> {
+    const zip = await JSZip.loadAsync(
+      await fixture([{ path: 'xl/tables/table1.xml', name: 'Table1', ref: 'C1:D4' }]),
+    )
+    const path = 'xl/worksheets/sheet1.xml'
+    const xml = await zip.file(path)!.async('string')
+    zip.file(
+      path,
+      xml
+        .replace('<row r="3">', '<row r="3" hidden="1">')
+        .replace(
+          '</sheetData>',
+          '</sheetData><autoFilter ref="A1:B4"><filterColumn colId="0"><filters><filter val="2"/></filters></filterColumn></autoFilter>',
+        ),
+    )
+    return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+  }
+
+  async function save(
+    ...request: Parameters<typeof planSave> extends [unknown, ...infer R] ? R : never
+  ) {
+    const source = await filteredSheet()
+    const plan = await planSave(await createBufferEntrySource(source), ...request)
+    const saved = await createBufferEntrySource((await assembleWithJsZip(source, plan)).buffer)
+    const tables = (await saved.paths()).filter((path) => path.startsWith('xl/tables/'))
+    return {
+      sheet: await saved.readText('xl/worksheets/sheet1.xml'),
+      refs: await Promise.all(
+        tables.map(
+          async (path) => /<table\b[^>]*\bref="([^"]*)"/.exec(await saved.readText(path))?.[1],
+        ),
+      ),
+    }
+  }
+
+  it.each([
+    ['part', 1, 'B1:D4'],
+    ['all', 0, 'A1:D4'],
+  ])('saves a resize over %s of a filter removed in the same save', async (_, column, ref) => {
+    const saved = await save([removed], [resizeTo(column)])
+    expect(saved.refs).toEqual([ref])
+    expect(saved.sheet).not.toContain('<autoFilter')
+    expect(saved.sheet).not.toContain('hidden="1"')
+  })
+
+  it('saves a new table over a filter removed in the same save', async () => {
+    const saved = await save([removed], [], [newTable])
+    expect(saved.refs).toEqual(['C1:D4', 'A1:B4'])
+    expect(saved.sheet).not.toContain('<autoFilter')
+    expect(saved.sheet).not.toContain('hidden="1"')
+  })
+
+  it('refuses both while the filter is still there', async () => {
+    const kept: SheetFilterState = {
+      ...removed,
+      filter: { range: oldFilter, columns: [{ colId: 0, values: ['3'] }] },
+    }
+    for (const states of [[], [kept]]) {
+      await expect(save(states, [resizeTo(1)])).rejects.toThrow(/sheet auto-filter \(A1:B4\)/)
+      await expect(save(states, [], [newTable])).rejects.toThrow(/sheet auto-filter \(A1:B4\)/)
+    }
   })
 })

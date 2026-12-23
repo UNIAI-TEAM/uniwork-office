@@ -1786,6 +1786,24 @@ export async function planCellEditsToXlsx(
     touchedEntries.add(cachePath)
   }
 
+  // A sheet filter removed in this save goes before the table phases, so its
+  // old cells are free for a table. Tables' own filters stay with the phase below.
+  const removedFilters = new Set<SheetFilterState>()
+  for (const state of filterStates) {
+    if (state.filter !== null) continue
+    const worksheetPath =
+      additionPaths.get(state.sheetName) ?? (await resolveWorksheetPath(pkg, state.sheetName))
+    const tables = await sheetTableParts(pkg, worksheetPath)
+    const onTable = tables.some((table) => {
+      const area = tablePartArea(table)
+      return area !== null && areasOverlap(area, state.visibilityRange)
+    })
+    if (onTable) continue
+    pkg.write(worksheetPath, applyFilterState(await pkg.readText(worksheetPath), state))
+    touchedEntries.add(worksheetPath)
+    removedFilters.add(state)
+  }
+
   // File-table edits run first: a Convert to Range or rename must not
   // block a new table over the same cells or with the freed name.
   if (tableEdits.length > 0) {
@@ -1825,6 +1843,7 @@ export async function planCellEditsToXlsx(
   // never on the worksheet); every other range keeps the worksheet element.
   if (filterStates.length > 0) {
     for (const state of filterStates) {
+      if (removedFilters.has(state)) continue
       const worksheetPath =
         additionPaths.get(state.sheetName) ??
         worksheetPaths.get(state.sheetName) ??
