@@ -42,10 +42,10 @@ export async function listWikiFiles(
   if (!root || cap <= 0) return paths
   let queue = [root]
   let budget = cap * 4
-  for (let depth = 0; depth <= MAX_DEPTH && queue.length; depth++) {
+  // The budget ends the walk between levels: a large folder must not hide the ones beside it.
+  for (let depth = 0; depth <= MAX_DEPTH && queue.length && budget > 0; depth++) {
     const next: string[] = []
     for (const dir of queue) {
-      if (budget <= 0) return paths
       let listing
       try {
         listing = await fs.list(dir)

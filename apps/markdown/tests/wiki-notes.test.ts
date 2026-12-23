@@ -35,6 +35,20 @@ describe('listWikiNotes', () => {
     expect(notes.map((n) => n.relPath)).toEqual(['Top.md', 'cover.png', join('Deep', 'Buried.md')])
   })
 
+  it('still lists a folder that stands beside a very large one', async () => {
+    const attachments = Array.from({ length: 50 }, (_, i) => `scan${i}.pdf`)
+    const notes = await listWikiNotes(
+      ROOT,
+      fakeFs({
+        '/vault': ['Attachments', 'Notes'],
+        '/vault/Attachments': attachments,
+        '/vault/Notes': ['Plan.md'],
+      }),
+      10,
+    )
+    expect(notes.map((n) => n.file)).toEqual(['Plan.md'])
+  })
+
   it('names the stem and the file', async () => {
     const notes = await listWikiNotes(ROOT, fakeFs({ '/vault': ['My Note.md'] }))
     expect(notes[0]).toMatchObject({
