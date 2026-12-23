@@ -350,6 +350,25 @@ describe('deck saves through Session / HostIO writeDeck and saveSessionDeckTo (R
     expect(readdirSync(dir)).toEqual(['back-again.pptx'])
   })
 
+  it('refuses saves of the old file that were waiting when Save As moved the deck', async () => {
+    type SaveResult = Promise<{ ok: boolean }>
+    const old = join(dir, 'old.pptx')
+    const moved = join(dir, 'moved.pptx')
+    await saveSessionDeckTo(session, old)
+    writeFileSync(old, 'another program')
+    chosenSavePath = moved
+    const waiting: SaveResult[] = []
+    afterRename = (path) => {
+      if (path !== moved || waiting.length) return
+      waiting.push(call<SaveResult>('slides:save'), call<SaveResult>('slides:save'))
+    }
+    expect(await call<SaveResult>('slides:save-as', 'moved.pptx')).toMatchObject({ ok: true })
+    expect(await Promise.all(waiting)).toMatchObject([{ ok: false }, { ok: false }])
+    expect(readFileSync(old, 'utf8')).toBe('another program')
+    expect(session.path).toBe(moved)
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: true, path: moved })
+  })
+
   it('leaves the previous target bytes intact and the session dirty when the writer fails part-way, then replaces them on a successful save', async () => {
     const target = join(dir, 'deck.pptx')
     const initialBytes = await savePptx(session.opened)

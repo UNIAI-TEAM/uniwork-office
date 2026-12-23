@@ -92,9 +92,20 @@ export async function writeSessionDeck(
  * Also used when the generated deck was already serialized to bytes. One write per session at a
  * time: two windows or an agent can save the same deck, and neither is an outside change.
  */
-export function publishSessionFile(...args: Parameters<typeof publish>): Promise<void> {
-  const [session] = args
-  const turn = (publishing.get(session) ?? Promise.resolve()).then(() => publish(...args))
+export function publishSessionFile(
+  session: Session,
+  path: string,
+  overwrite: boolean,
+  write: (tmp: string) => Promise<void>,
+  /** the user just agreed to replace whatever is at `path` */
+  replaceConfirmed = false,
+): Promise<void> {
+  // decided now, not at its turn: a Save As ahead of it moves the session to another file
+  const inPlace =
+    !replaceConfirmed && !!session.path && relative(session.path, path) === '' ? session.path : null
+  const turn = (publishing.get(session) ?? Promise.resolve()).then(() =>
+    publish(session, path, overwrite, write, inPlace),
+  )
   publishing.set(
     session,
     turn.catch(() => {}),
@@ -107,14 +118,9 @@ async function publish(
   path: string,
   overwrite: boolean,
   write: (tmp: string) => Promise<void>,
-  /** the user just agreed to replace whatever is at `path` */
-  replaceConfirmed = false,
+  /** the session's own file, when that is what is being saved */
+  inPlace: string | null,
 ) {
-  const baseline =
-    !replaceConfirmed &&
-    session.path &&
-    relative(session.path, path) === '' &&
-    versions.get(session)
   let written: Stamp | undefined
   const stage = async (tmp: string) => {
     await write(tmp)
@@ -133,6 +139,9 @@ async function publish(
     let recreated = false
     await atomicWriteVia(path, async (tmp) => {
       await stage(tmp)
+      if (inPlace !== null && session.path !== inPlace)
+        throw new Error('Presentation moved to another file')
+      const baseline = inPlace !== null && versions.get(session)
       const change = baseline ? await outsideChange(path, baseline) : 'none'
       if (change === 'changed') throw new Error(tm('errDeckChanged'))
       if (change === 'none') return
