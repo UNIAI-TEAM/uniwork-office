@@ -61,8 +61,9 @@ interface DetachedRecord {
   filePath?: string
   /** tear the window down with no save prompt (agent/MCP close) */
   closeWithoutPrompt: () => void
+  /** the close questions now on screen: whoever else closes the window waits for the same answer */
+  closing: Promise<boolean> | null
   /** the view left for the shell strip: the pending destroy must not touch it */
-  promptInFlight: boolean
   released: boolean
   /** cursor currently inside the shell strip's dock band during a native drag */
   hovering: boolean
@@ -195,7 +196,7 @@ export function releaseDetachedOf(kind: TabKind): DetachedTab[] {
     if (
       rec.kind !== kind ||
       rec.released ||
-      rec.promptInFlight ||
+      rec.closing ||
       rec.window.isDestroyed() ||
       torn?.rec === rec
     )
@@ -341,16 +342,18 @@ async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
 
 /** run the family's save/don't-save/cancel prompt when the document is dirty;
  *  true when the window may close (same helpers as the tab close path) */
-async function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
-  return confirmDocumentClose(
-    {
-      kind: rec.kind,
-      path: () => rec.filePath,
-      dirty: () => detachedIsDirty(rec),
-      ask: (onDiscard) => askModuleClose(rec, onDiscard),
-    },
-    await detachedIsDirty(rec),
-  )
+function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
+  rec.closing ??= (async () =>
+    confirmDocumentClose(
+      {
+        kind: rec.kind,
+        path: () => rec.filePath,
+        dirty: () => detachedIsDirty(rec),
+        ask: (onDiscard) => askModuleClose(rec, onDiscard),
+      },
+      await detachedIsDirty(rec),
+    ))().finally(() => (rec.closing = null))
+  return rec.closing
 }
 
 async function askModuleClose(rec: DetachedRecord, onDiscard: () => void): Promise<boolean> {
@@ -644,7 +647,7 @@ export function createDetachedEditorWindow(options: {
     filePath,
     closeWithoutPrompt: tearDown,
     released: false,
-    promptInFlight: false,
+    closing: null,
     hovering: false,
     dockTimer: null,
   }
@@ -716,13 +719,9 @@ export function createDetachedEditorWindow(options: {
   }
 
   // Unsaved-changes guard, same helpers as the tab close path.
-  // a second close event while the prompt is open must not re-enter the
-  // prompt (the same double-trigger the main window guards against)
   win.on('close', (event) => {
     if (closeConfirmed || rec.released) return
     event.preventDefault()
-    if (rec.promptInFlight) return
-    rec.promptInFlight = true
     void (async () => {
       try {
         // a denied close vetoes any quit that was in flight: the sheets close
@@ -736,8 +735,6 @@ export function createDetachedEditorWindow(options: {
         console.error('[shell] detached window close prompt failed:', err)
         resetSheetsShuttingDown()
         onQuitVetoed()
-      } finally {
-        rec.promptInFlight = false
       }
     })()
   })

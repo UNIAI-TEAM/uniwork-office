@@ -524,6 +524,39 @@ describe('close by path in two steps (GOA9-r4-02)', () => {
     expect(detached.isDetachedTabId('detached:21')).toBe(false)
     vi.mocked(htmlIsDirty).mockReturnValue(false)
   })
+
+  it('asks once when the window and a close by path meet', async () => {
+    const { requestHtmlClose, htmlIsDirty } = await import('../../html/src/main/html-main')
+    for (const [id, first] of [
+      [22, 'window'],
+      [23, 'path'],
+    ] as const) {
+      detached.createDetachedEditorWindow({
+        view: fakeView(id) as never,
+        kind: 'html',
+        title: 'a.html',
+        filePath: '/w/a.html',
+        applyMenuFor: () => {},
+      })
+      const win = instances.at(-1)!
+      let answer!: (ok: boolean) => void
+      vi.mocked(htmlIsDirty).mockReturnValue(true)
+      vi.mocked(requestHtmlClose).mockClear()
+      vi.mocked(requestHtmlClose).mockImplementation(() => new Promise((r) => (answer = r)))
+      const closeWindow = () => void win.emit('close', { preventDefault: vi.fn() })
+      if (first === 'window') closeWindow()
+      const byPath = detached.closeDetachedByPath('/w/a.html')
+      if (first === 'path') closeWindow()
+      await flush()
+      expect(requestHtmlClose, first).toHaveBeenCalledTimes(1)
+      answer(true)
+      expect(await byPath, first).toBe(true)
+      await flush()
+      expect(detached.isDetachedTabId(`detached:${id}`), first).toBe(false)
+    }
+    vi.mocked(requestHtmlClose).mockReset().mockResolvedValue(true)
+    vi.mocked(htmlIsDirty).mockReturnValue(false)
+  })
 })
 
 describe('focused window as menu target', () => {
