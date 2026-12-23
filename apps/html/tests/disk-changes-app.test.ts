@@ -187,6 +187,27 @@ describe('HTML local-file conflict choices in the rendered App', () => {
     expect(undo(editor(h))).toBe(false)
     expect(h.api.save).not.toHaveBeenCalled()
   })
+  it('never puts text from before the reload back into the page on Undo', async () => {
+    const h = await mount({ bound: false, readOnly: false })
+    open.push(h)
+    h.api.save.mockResolvedValue({ ok: true, path: PATH })
+    const at = RAW.indexOf('Hello')
+    await act(async () => {
+      editor(h).dispatch({ changes: { from: at, to: at + 5, insert: 'Hi' } })
+    })
+    await act(async () => h.saveRequest()('save'))
+    await settle()
+    await changed(h)
+    expect(editor(h).state.doc.toString()).toBe(UPDATED)
+    await act(async () => void undo(editor(h)))
+    expect(editor(h).state.doc.toString()).toBe(UPDATED)
+    // edits after the reload are undoable as usual
+    await act(async () => {
+      editor(h).dispatch({ changes: { from: 0, insert: '<!--new-->' } })
+    })
+    await act(async () => void undo(editor(h)))
+    expect(editor(h).state.doc.toString()).toBe(UPDATED)
+  })
   it('keeps dirty text, refuses Save promptly, and explicitly reloads on request', async () => {
     const h = await mount({ bound: false, readOnly: false })
     open.push(h)

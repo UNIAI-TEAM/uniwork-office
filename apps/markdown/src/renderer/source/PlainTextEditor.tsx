@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { Annotation, Compartment, EditorState, Prec, Transaction } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state'
 import {
   EditorView,
   keymap,
@@ -116,12 +116,14 @@ const historyKeys = Prec.highest(
   }),
 )
 
+const historyCompartment = new Compartment()
+
 function extensionsFor(mode: Props['mode']) {
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
-    history(),
+    historyCompartment.of(history()),
     historyKeys,
     drawSelection(),
     dropCursor(),
@@ -225,8 +227,12 @@ export const PlainTextEditor = forwardRef<PlainTextEditorHandle, Props>(function
       if (!view || view.state.doc.toString() === text) return
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: text },
-        annotations: [Loaded.of(true), Transaction.addToHistory.of(false)],
+        annotations: Loaded.of(true),
+        // The older undo steps go: mapped through a full replacement, undoing one would
+        // insert its old text beside the new.
+        effects: historyCompartment.reconfigure([]),
       })
+      view.dispatch({ effects: historyCompartment.reconfigure(history()) })
     },
     focus: () => viewRef.current?.focus(),
     undo: () => (viewRef.current ? undo(viewRef.current) : false),

@@ -39,6 +39,10 @@ function mountEditor() {
   const text = () => view.state.doc.toString()
   const type = (insert: string) =>
     view.dispatch({ changes: { from: view.state.doc.length, insert }, userEvent: 'input.type' })
+  const replace = (find: string, insert: string) => {
+    const from = text().indexOf(find)
+    view.dispatch({ changes: { from, to: from + find.length, insert } })
+  }
   const press = (
     key: string,
     code: string,
@@ -59,7 +63,7 @@ function mountEditor() {
     })
     return event
   }
-  return { text, type, press, handle: () => ref.current! }
+  return { text, type, replace, press, handle: () => ref.current! }
 }
 
 describe('markdown plain-text editor: history keys', () => {
@@ -79,6 +83,19 @@ describe('markdown plain-text editor: history keys', () => {
     ed.press('z', 'KeyZ')
     ed.press('z', 'KeyZ', { shiftKey: true })
     expect(ed.text()).toBe('hello')
+  })
+
+  it('never puts text from before a file reload back on Undo', () => {
+    const ed = mountEditor()
+    ed.handle().setDoc('Hello world')
+    ed.replace('Hello', 'Hi')
+    ed.handle().setDoc('Edited outside')
+    ed.press('z', 'KeyZ')
+    expect(ed.text()).toBe('Edited outside')
+    expect(ed.handle().canUndo()).toBe(false)
+    ed.type('!')
+    ed.press('z', 'KeyZ')
+    expect(ed.text()).toBe('Edited outside')
   })
 
   it('leaves an IME composition alone (isComposing and keyCode 229)', () => {
