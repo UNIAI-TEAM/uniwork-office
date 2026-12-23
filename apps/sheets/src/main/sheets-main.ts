@@ -4868,12 +4868,21 @@ async function appendCopyEmfToClipboard(request: unknown): Promise<{ ok: boolean
 
 // A deleted original can be recreated. Other read errors do not establish
 // that the file is unchanged, and must stop an in-place write.
+// A sync client or scanner holds a file only for a moment: wait as long as the
+// save's own rename does, then give the error text the renderer translates.
 async function hashIfPresent(path: string): Promise<string | undefined> {
-  try {
-    return await sha256File(path)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-    throw error
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await sha256File(path)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? ''
+      if (code === 'ENOENT') return undefined
+      if (!['EBUSY', 'EPERM', 'EACCES'].includes(code)) throw error
+      if (attempt >= 4) {
+        throw new Error(`The save target is locked by another program: ${path}`, { cause: error })
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt))
+    }
   }
 }
 

@@ -15,6 +15,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { Readable } from 'node:stream'
 import { dialog } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -22,10 +23,35 @@ type IpcHandler = (event: unknown, ...args: unknown[]) => unknown
 const { handlers, views, hooks, userData, saveDialog } = vi.hoisted(() => ({
   handlers: new Map<string, IpcHandler>(),
   views: { nextId: 1, lastId: 0 },
-  hooks: { writes: [] as string[], duringWrite: undefined as (() => void) | undefined },
+  hooks: {
+    writes: [] as string[],
+    duringWrite: undefined as (() => void) | undefined,
+    lockedReads: 0,
+  },
   userData: { dir: '' },
   saveDialog: { answer: '' },
 }))
+
+// a sync client or scanner that holds the file for the next `lockedReads` reads
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...fs,
+    createReadStream: (path: string) => {
+      if (hooks.lockedReads <= 0) return fs.createReadStream(path)
+      hooks.lockedReads -= 1
+      return new Readable({
+        read() {
+          this.destroy(
+            Object.assign(new Error(`EBUSY: resource busy or locked, open '${path}'`), {
+              code: 'EBUSY',
+            }),
+          )
+        },
+      })
+    },
+  }
+})
 
 vi.mock('electron', () => {
   const webContentsStub = () => ({
@@ -141,6 +167,7 @@ let dir = ''
 afterEach(() => {
   hooks.writes.length = 0
   hooks.duringWrite = undefined
+  hooks.lockedReads = 0
   if (dir) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -217,6 +244,29 @@ describe('in-place save admission', () => {
     rmSync(file, { recursive: true })
     await expect(save()).resolves.toMatchObject({ canceled: false })
     expect(readFileSync(file, 'utf8')).toBe('workbook plaintext')
+  })
+})
+
+describe('saving while another program holds the file', () => {
+  const save = (event: unknown) =>
+    handlers.get(IPC_CHANNELS.saveWorkbook)!(event, {
+      ...saveAsRequest(),
+      mode: 'save',
+      edits: [{ sheetId: 'sheet-1', row: 0, column: 0, value: '', writeValue: true }],
+    })
+
+  it('waits out a short lock and saves', async () => {
+    const event = await openedWorkbook()
+    hooks.lockedReads = 2
+    await expect(save(event)).resolves.toMatchObject({ canceled: false })
+    expect(hooks.writes).toEqual([join(dir, 'Budget.xlsx')])
+  })
+
+  it('writes nothing and gives the reason the renderer translates when the lock stays', async () => {
+    const event = await openedWorkbook()
+    hooks.lockedReads = Infinity
+    await expect(save(event)).rejects.toThrow('The save target is locked by another program')
+    expect(hooks.writes).toEqual([])
   })
 })
 
