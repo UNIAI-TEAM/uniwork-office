@@ -1568,6 +1568,8 @@ const SAVED_BESIDE_BODY = [
   'trackChanges',
   'comments',
   'watermark',
+  // removing the picture the file came with changes nothing but this flag
+  'watermarkDirty',
   'watermarkStyle',
   'watermarkPicture',
   'inkAnnotations',

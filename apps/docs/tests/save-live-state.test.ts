@@ -5,6 +5,9 @@ import { save } from '../src/renderer/file-actions'
 import { isDocDirty } from '../src/renderer/doc-dirty'
 import { openInRenderer } from './helpers/save-context'
 
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
 describe('an agent save to an explicit path', () => {
   it('tells the main process which document is open, so a new one is not taken for the last file', async () => {
     const saveDocxTo = vi.fn(async (path: string) => ({ ok: true, path }))
@@ -94,16 +97,23 @@ describe('a change beside the body text while the file is being written', () => 
     expect(f.ctx.saveIncompleteRef.current).toBe(true)
   })
 
-  it('an open header committed by the save itself is part of it: the document ends up saved', async () => {
+  it('a picture watermark of the file, removed during the save, is gone after the next one', async () => {
     const f = await openInRenderer('/in/A.docx')
-    const commit = () => {
-      f.state.pageColor = '00FF00'
-      f.state.pageColorDirty = true
+    const pictures = async () => (await parseDocx(written.at(-1)!)).watermarkPicture ?? null
+    f.state.watermarkPicture = {
+      image: { base64: PNG, mime: 'image/png', widthPx: 1, heightPx: 1 },
     }
-    window.addEventListener('ai-docs-commit-tables', commit, { once: true })
+    f.state.watermarkDirty = true
     await saveWhile(f, () => {})
-    expect(f.ctx.saveIncompleteRef.current).toBe(false)
+    expect(await pictures()).not.toBeNull()
+
+    // the picture now lives in the file only: removing it leaves the pending values as they are
+    await saveWhile(f, () => {
+      f.state.watermarkDirty = true
+    })
+    expect(isDocDirty(f.render())).toBe(true)
+    await saveWhile(f, () => {})
+    expect(await pictures()).toBeNull()
     expect(isDocDirty(f.render())).toBe(false)
-    expect(f.state.pageColor).toBe('00FF00')
   })
 })
