@@ -67,7 +67,10 @@ export async function ungroupSelected(ctx: ActionCtx): Promise<void> {
     slideIndex: current,
     sourceId: id,
   })
-  if (updated) {
+  if (!updated) {
+    // Hidden shapes, ink and 3D models inside a group cannot be lifted out of it
+    ctx.setStatus(t('ribbonNotSupported', { name: t('appCtxUngroup') }))
+  } else {
     ctx.applySlide(current, updated)
     const survivors = new Set(updated.nodes.map((n) => n.sourceId))
     const newIds = childIds.filter((id) => survivors.has(id))

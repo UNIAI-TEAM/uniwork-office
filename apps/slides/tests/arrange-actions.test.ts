@@ -229,6 +229,18 @@ describe('regroup', () => {
     ])
   })
 
+  it('says so when a group cannot be ungrouped', async () => {
+    const setStatus = vi.fn()
+    vi.stubGlobal('window', { slidesApi: { ungroupElement: vi.fn(async () => null) } })
+    await ungroupSelected({
+      slide: { nodes: [{ type: 'group', sourceId: 'g', children: [] }] },
+      selectedIds: ['g'],
+      current: 0,
+      setStatus,
+    } as unknown as ActionCtx)
+    expect(setStatus).toHaveBeenCalledWith('ribbonNotSupported')
+  })
+
   it('ungroup on another slide keeps sets whose slide merely reuses the ids', async () => {
     const { ctx, stored } = ungroupCtx([{ slidePath: A, sourceIds: ['a', 'b'] }], B)
     await ungroupSelected(ctx)
