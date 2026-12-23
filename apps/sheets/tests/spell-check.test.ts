@@ -99,6 +99,33 @@ describe('collectWorkbookTextCells', () => {
     expect(checked([2, 4, 5])).toEqual([])
   })
 
+  it('knows the formulas a copied sheet still streams from its source', () => {
+    const editJournal = createEditJournal()
+    const state = {
+      editJournal,
+      streamAliases: new Map([
+        ['copy', 's'],
+        ['copy-of-copy', 'copy'],
+      ]),
+      formulaText: new Map([['s', new Map([['0:0', '=IF(TRUE,"teh")']])]]),
+      formulaTextTruncated: new Set<string>(),
+      sharedFormulaGroups: new Map(),
+    } as unknown as LazyWorkbookState
+    expect(cellHoldsFileFormula(state, 'copy', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'copy-of-copy', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'copy', 1, 0)).toBe(false)
+
+    // the copy's own row changes and edits count, not the source's
+    recordStructuralOp(editJournal, 'copy', { kind: 'insert-rows', index: 0, count: 1 })
+    expect(cellHoldsFileFormula(state, 'copy', 0, 0)).toBe(false)
+    expect(cellHoldsFileFormula(state, 'copy', 1, 0)).toBe(true)
+    recordSetRangeValues(editJournal, 'copy', { 1: { 0: { v: 'teh', f: null } } })
+    expect(cellHoldsFileFormula(state, 'copy', 1, 0)).toBe(false)
+
+    state.formulaTextTruncated.add('s')
+    expect(cellHoldsFileFormula(state, 'copy', 5, 0)).toBe(true)
+  })
+
   it('keeps plain string cells only: no formulas, numbers, empties or letterless text', () => {
     const { cells } = collectWorkbookTextCells(
       sheet({
