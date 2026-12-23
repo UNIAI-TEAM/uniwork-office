@@ -3603,8 +3603,11 @@ const IMAGE_MIME: Record<string, 'image/png' | 'image/jpeg' | 'image/gif'> = {
 
 // ---- chat attachments: local files parsed for the agent ----
 
-const { extensions: ATTACHMENT_EXTS, collectAttachments, extractAttachmentText } =
-  createEditorAttachments(ATTACHMENT_IMAGE_EXTS, tm, parseFileToText)
+const {
+  extensions: ATTACHMENT_EXTS,
+  collectAttachments,
+  extractAttachmentText,
+} = createEditorAttachments(ATTACHMENT_IMAGE_EXTS, tm, parseFileToText)
 
 const ATTACHMENT_IMAGE_MIME: Record<string, string> = {
   png: 'image/png',
@@ -4553,6 +4556,8 @@ export function registerDocsIpc(): void {
         // UniWork seam: a view-only document is never written, a bound one never
         // by autosave; only an explicit Save onto this path reports a user save
         const decision = () => uniworkSaveDecision(auto === true ? 'auto' : 'user', filePath)
+        // the first call consumes a sign-out capture, so only it knows the save's
+        // origin; later calls re-check nothing but the permission to write
         const initial = decision()
         if (!initial.write) return { ok: false, reason: initial.reason }
         if (await diskChangedExternally(event.sender.id, filePath)) {
@@ -4602,7 +4607,7 @@ export function registerDocsIpc(): void {
         const result = finishDocSave(event.sender.id, filePath, save)
         clearRecoveryCopy(filePath)
         pushRecent(filePath)
-        if (uniwork.fireHook) notifyUniworkUserSave(filePath)
+        if (initial.fireHook) notifyUniworkUserSave(filePath)
         return { ok: true, ...result }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -4823,15 +4828,15 @@ export function registerDocsIpc(): void {
       // user save; any other target is a plain local copy.
       const decision = () =>
         uniworkSaveDecision(uniworkSamePath(sourcePath, target) ? 'user' : 'save-as', target)
-      if (!decision().write) return { ok: false }
+      const initial = decision()
+      if (!initial.write) return { ok: false }
       try {
         const save = await prepareDocSave(
           event.sender.id,
           typeof sourcePath === 'string' && sourcePath ? sourcePath : null,
           data,
         )
-        const uniwork = decision()
-        if (!uniwork.write || uniworkRefusesExport(event.sender.id, sourcePath))
+        if (!decision().write || uniworkRefusesExport(event.sender.id, sourcePath))
           return { ok: false }
         await atomicWriteFile(target, save.bytes)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
@@ -4845,7 +4850,8 @@ export function registerDocsIpc(): void {
         if (typeof sourcePath === 'string' && sourcePath !== target) {
           forgetConvertedDocument(sourcePath)
         }
-        if (uniwork.fireHook) notifyUniworkUserSave(target)
+        // as in docs:save, only the first decision knows a sign-out capture
+        if (initial.fireHook) notifyUniworkUserSave(target)
         // the renderer has no path yet to match a rename notification against,
         // so the reply must carry the path it may save to next
         const savedPath = notifyFileSaved(event.sender, target)

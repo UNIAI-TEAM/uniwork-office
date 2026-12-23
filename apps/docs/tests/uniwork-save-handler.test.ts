@@ -398,6 +398,35 @@ describe('docs real handlers on a UniWork copy', () => {
     expect(hook).toHaveBeenCalledTimes(1)
   })
 
+  it('the sign-out flush writes the working copy without reporting a user save', async () => {
+    const { path, wc } = openDoc()
+    bound.add(path)
+    // as the shell arms it: one shot, consumed by the save it was armed for
+    let armed = false
+    setUniworkDocumentPolicy({
+      isBound: (p) => bound.has(p),
+      isReadOnly: () => false,
+      consumeCapture: () => {
+        const was = armed
+        armed = false
+        return was
+      },
+    })
+    armed = true
+    expect((await call('docs:save', wc, path, bytes('flushed'))).ok).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe('flushed')
+    expect(hook).not.toHaveBeenCalled()
+
+    armed = true
+    showSaveDialog.mockResolvedValue({ canceled: false, filePath: path })
+    expect((await call('docs:save-as', wc, 'report.docx', bytes('again'), path)).ok).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe('again')
+    expect(hook).not.toHaveBeenCalled()
+
+    expect((await call('docs:save', wc, path, bytes('mine'))).ok).toBe(true)
+    expect(hook).toHaveBeenCalledTimes(1)
+  })
+
   it('UWNM-BE-R4-1: a Save onto a file the shell rewrote is not asked as a change by another program once docs forgot its state', async () => {
     const prompt = vi.mocked(dialog.showMessageBox)
     prompt.mockReset()
