@@ -119,3 +119,16 @@ it('retains escaped default font names without exporting unrelated default fonts
   const fonts = out.getForm().acroForm.dict.lookup(n('DR'), PDFDict).lookup(n('Font'), PDFDict)
   expect(fonts.keys()).toEqual([n('Form Font')])
 })
+
+it('extracts a page object that the page tree also lists outside the selection', async () => {
+  const src = await PDFDocument.create()
+  const first = src.addPage([300, 300])
+  src.addPage([400, 400])
+  const tree = src.catalog.Pages()
+  tree.Kids().push(first.ref)
+  tree.set(n('Count'), src.context.obj(3))
+
+  const doc = await PDFDocument.load(await extractPagesBytes(await src.save(), [0]))
+
+  expect(doc.getPages().map((p) => p.getWidth())).toEqual([300])
+})

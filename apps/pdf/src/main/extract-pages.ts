@@ -189,7 +189,9 @@ export async function extractPagesBytes(bytes: Uint8Array, indices: number[]): P
   const out = await PDFDocument.create()
   const pages = src.getPages()
   const selected = new Set(indices.filter((i) => Number.isInteger(i) && i >= 0 && i < pages.length))
-  const omitted = new Set(pages.filter((_, i) => !selected.has(i)).map((p) => p.ref))
+  // A page tree can list one page object twice: omit only objects no selected page uses.
+  const omitted = new Set(pages.map((p) => p.ref))
+  for (const i of selected) omitted.delete(pages[i]!.ref)
   const onOmittedPage = (dest: PDFObject | undefined) => {
     const target = items(dest)[0]
     return target instanceof PDFRef && omitted.has(target)
@@ -199,7 +201,7 @@ export async function extractPagesBytes(bytes: Uint8Array, indices: number[]): P
     if (!selected.has(i)) {
       // Other annotations (e.g. an internal link destination) can also refer to
       // an excluded page. Never pull its content into the new physical file.
-      src.context.assign(page.ref, PDFNull)
+      if (omitted.has(page.ref)) src.context.assign(page.ref, PDFNull)
       continue
     }
     const annots = page.node.Annots()
