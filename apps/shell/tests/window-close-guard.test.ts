@@ -43,6 +43,8 @@ vi.mock('../../html/src/main/html-main', () => ({
   requestHtmlClose: (...args: unknown[]) => requestHtmlClose(...(args as [])),
 }))
 
+import { setUniworkCloseGuard } from '../src/main/uniwork-docs/close-guard'
+
 interface TabStub {
   id: string
   webContents: { id: number }
@@ -106,17 +108,72 @@ it('holds a retry while the original close answer is pending even if the dirty l
   expect(win.destroyed).toBe(false)
 })
 
-it('keeps a newly dirty document when it was not part of the close decision', async () => {
+it('asks for a document that became dirty during the prompts, and Cancel there keeps the window', async () => {
   const dirty = { sheets: [{ id: 'one', webContents: { id: 1 } }] }
   const win = new FakeWindow()
-  requestSheetsClose.mockImplementationOnce(async () => {
-    dirty.sheets.push({ id: 'two', webContents: { id: 2 } })
-    return true
-  })
+  requestSheetsClose
+    .mockImplementationOnce(async () => {
+      dirty.sheets.push({ id: 'two', webContents: { id: 2 } })
+      return true
+    })
+    .mockResolvedValueOnce(false)
   install(win as never, fakeManager(dirty) as never)
   win.requestClose()
   await flush()
+  expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+  expect(requestSheetsClose).toHaveBeenLastCalledWith({ id: 2 }, win)
   expect(win.destroyed).toBe(false)
+})
+
+describe('a UniWork document saved from the close prompt', () => {
+  const PATH = 'C:/uw/Plan.docx'
+  /** Save lands on disk; from then on the copy waits for its upload */
+  const setup = (confirmClose: () => Promise<boolean>) => {
+    let uploading = false
+    const confirm = vi.fn(confirmClose)
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => uploading,
+      confirmClose: confirm,
+    })
+    docsQueryDirty.mockResolvedValueOnce(true)
+    requestDocsClose.mockImplementationOnce(async () => {
+      uploading = true
+      return true
+    })
+    const manager = {
+      ...fakeManager({ docs: [{ id: 'd', webContents: { id: 1 } }] }),
+      uniworkGuardedTabs: () => (uploading ? [{ id: 'd', path: PATH }] : []),
+    }
+    const quit = { inFlight: vi.fn(() => true), clear: vi.fn(), resume: vi.fn() }
+    const win = new FakeWindow()
+    install(win as never, manager as never, quit)
+    return { win, quit, confirm }
+  }
+  afterEach(() => setUniworkCloseGuard(null))
+
+  it('goes on with the quit once the upload question is settled', async () => {
+    const { win, quit, confirm } = setup(async () => true)
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm).toHaveBeenCalledWith(PATH)
+    expect(quit.clear).not.toHaveBeenCalled()
+    expect(quit.resume).toHaveBeenCalledTimes(1)
+    // the upload may still be running: the answer given covers the resumed quit
+    expect(win.requestClose()).toBe(false)
+    expect(win.destroyed).toBe(true)
+  })
+
+  it('stays open and drops the quit when that question is cancelled', async () => {
+    const { win, quit, confirm } = setup(async () => false)
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(quit.clear).toHaveBeenCalled()
+    expect(quit.resume).not.toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+  })
 })
 
 type DirtyKinds = 'sheets' | 'pdf' | 'markdown' | 'html' | 'slides' | 'docs'

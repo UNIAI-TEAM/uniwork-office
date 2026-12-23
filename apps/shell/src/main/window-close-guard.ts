@@ -101,12 +101,15 @@ export function installShellCloseGuard(
     pending = true
     void (async () => {
       try {
-        for (const target of targets) {
-          if (!(await target.confirm())) return veto()
+        const keys = new Set<string>()
+        // Answering can bring up a new question: a UniWork document saved from its
+        // prompt now waits for the upload. Each document is asked once per question.
+        for (let open = targets; open.length; open = checks().filter((t) => !keys.has(t.key))) {
+          for (const target of open) {
+            keys.add(target.key)
+            if (!(await target.confirm())) return veto()
+          }
         }
-        const keys = new Set(targets.map((t) => t.key))
-        // A different editor or unsynced working copy may have appeared during a prompt.
-        if (checks().some((t) => !keys.has(t.key))) return veto()
         pending = false
         if (win.isDestroyed()) return
         const quitting = !!quit?.inFlight()
