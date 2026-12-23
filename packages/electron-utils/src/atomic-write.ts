@@ -31,6 +31,10 @@ const HARDLINK_UNSUPPORTED_CODES: Record<string, true> = {
   EINVAL: true,
 }
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? ''
+/** Windows reports a hard link on FAT/exFAT as EISDIR; elsewhere that code is a real error. */
+const isHardLinkUnsupported = (error: unknown) =>
+  !!HARDLINK_UNSUPPORTED_CODES[errorCode(error)] ||
+  (process.platform === 'win32' && errorCode(error) === 'EISDIR')
 const isRetryableRename = (error: unknown) => RETRYABLE_RENAME_CODES.has(errorCode(error))
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
@@ -248,10 +252,7 @@ export async function atomicCopyFileExclusive(source: string, filePath: string):
   try {
     await link(tmp, filePath)
   } catch (error) {
-    const code = errorCode(error)
-    if (!HARDLINK_UNSUPPORTED_CODES[code] && !(process.platform === 'win32' && code === 'EISDIR')) {
-      throw error
-    }
+    if (!isHardLinkUnsupported(error)) throw error
     await copyFileExclusive(tmp, filePath)
   } finally {
     await unlink(tmp).catch(() => {})
@@ -278,7 +279,7 @@ export async function withExclusiveFileWriter<T>(
           const path = target()
           try {
             await link(staged, path).catch((error: unknown) => {
-              if (!HARDLINK_UNSUPPORTED_CODES[errorCode(error)]) throw error
+              if (!isHardLinkUnsupported(error)) throw error
               // A sibling stage may still link where a cross-directory link failed.
               return atomicCopyFileExclusive(staged, path)
             })

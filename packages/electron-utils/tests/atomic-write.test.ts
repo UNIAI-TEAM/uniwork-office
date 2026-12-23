@@ -19,6 +19,7 @@ import {
   atomicCopyFileExclusive,
   atomicWriteFile,
   atomicWriteVia,
+  withExclusiveFileWriter,
   writeJsonAtomic,
 } from '../src/atomic-write'
 
@@ -470,6 +471,28 @@ describe('atomicCopyFileExclusive', () => {
       })
       expect(readdirSync(dir).sort()).toEqual(['a.pdf', 'b.pdf'])
     } finally {
+      if (origPlatform) Object.defineProperty(process, 'platform', origPlatform)
+    }
+  })
+})
+
+describe('withExclusiveFileWriter', () => {
+  it('writes a new file on a Windows drive without hard links and still refuses a taken name', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-efw-'))
+    const target = join(dir, 'new.docx')
+    const save = (text: string) =>
+      withExclusiveFileWriter(dir, (write) => write(() => target, Buffer.from(text), false))
+    const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+      vi.mocked(copyFile).mockReset()
+      vi.mocked(link).mockRejectedValue(errnoError('EISDIR'))
+      expect(await save('first')).toBe(target)
+      await expect(save('second')).rejects.toMatchObject({ code: 'EEXIST' })
+      expect(readFileSync(target, 'utf8')).toBe('first')
+      expect(readdirSync(dir)).toEqual(['new.docx'])
+    } finally {
+      vi.mocked(link).mockReset()
       if (origPlatform) Object.defineProperty(process, 'platform', origPlatform)
     }
   })
