@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { extractDocumentImageSources, resolveSafeRelativeImagePath } from './asset-lifecycle'
+import {
+  extractDocumentImageSources,
+  resolveSafeRelativeImagePath,
+  scanCssUrls,
+} from './asset-lifecycle'
 import { inspectHtmlAssets } from '../shared/html-asset-references'
 import { ASSET_SNIFF_BYTES, sniffBinaryAssetMime } from './asset-mime'
 
@@ -61,20 +65,25 @@ export async function inlineImagesForSingleFile(
   const document = inspectHtmlAssets(text, false)
   const candidates = new Set(document.sources.filter((source) => source && !isExternalRef(source)))
   const dataBySource = new Map<string, string>()
-  const skipped: string[] = []
+  const skipped = new Set<string>()
   for (const source of candidates) {
     const data = await readAsDataUrl(documentPath, source)
     if (data) dataBySource.set(source, data)
-    else skipped.push(source)
+    else skipped.add(source)
   }
   // Pictures a script writes stay as they are; name them so the export says what is missing.
-  for (const source of new Set(extractDocumentImageSources(text))) {
-    if (source && !isExternalRef(source) && !candidates.has(source)) skipped.push(source)
+  const scripts = (text.match(/<script\b[\s\S]*?<\/script/gi) ?? []).join('\n')
+  for (const source of extractDocumentImageSources(scripts)) {
+    if (source && !isExternalRef(source)) skipped.add(source)
   }
-  if (dataBySource.size === 0) return { html: text, inlined: 0, skipped }
+  for (const { source } of scanCssUrls(scripts)) {
+    // url(...) in a script can also be a plain function call: only a real file counts
+    if (await resolveSafeRelativeImagePath(documentPath, source)) skipped.add(source)
+  }
+  if (dataBySource.size === 0) return { html: text, inlined: 0, skipped: [...skipped] }
   return {
     html: document.rewrite(dataBySource),
     inlined: document.sources.filter((s) => dataBySource.has(s)).length,
-    skipped,
+    skipped: [...skipped],
   }
 }

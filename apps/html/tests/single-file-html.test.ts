@@ -103,6 +103,15 @@ describe('inlineImagesForSingleFile', () => {
     expect(r.skipped).toEqual(['assets/late.png'])
   })
 
+  it('names a script picture that the page also shows, and one in script CSS', async () => {
+    const r = await inlineImagesForSingleFile(
+      `<img src="assets/logo.png"><script>s='<img src="assets/logo.png">';c='a{background:url(outside.png)}';go=url(handler)</script>`,
+      docPath,
+    )
+    expect(r.inlined).toBe(1)
+    expect(r.skipped).toEqual(['assets/logo.png', 'outside.png'])
+  })
+
   it('inlines indented <img> tags: pretty-printed markup is not a Markdown code block', async () => {
     const html = [
       '<html>',
