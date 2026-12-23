@@ -1,5 +1,6 @@
 // Real Electron main/preload, sandbox and production editor, with a deterministic
 // in-process document service. No live account, browser redirect or user data.
+/* global document, window, getComputedStyle -- the page.evaluate callbacks run in the page */
 import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'

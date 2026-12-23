@@ -45,6 +45,20 @@ const tailwind = webLibs('@tailwindcss/postcss')
 const scratch = join(root, 'node_modules', '.cache', 'uninote-build')
 await mkdir(scratch, { recursive: true })
 const stage = await mkdtemp(join(scratch, 'stage-'))
+async function removeStage() {
+  const scratchRoot = await realpath(scratch)
+  if (dirname(await realpath(stage)) !== scratchRoot) throw Error('Unexpected UniNote build stage')
+  const dependencies = join(stage, 'node_modules')
+  const stat = await lstat(dependencies).catch((e) => {
+    if (e.code !== 'ENOENT') throw e
+  })
+  if (stat) {
+    if (!stat.isSymbolicLink()) throw Error('Unexpected staged dependencies')
+    if (process.platform === 'win32') await rmdir(dependencies)
+    else await unlink(dependencies)
+  }
+  await rm(stage, { recursive: true })
+}
 try {
   const output = join(stage, 'build')
   await cp(join(here, 'renderer'), stage, { recursive: true })
@@ -142,16 +156,5 @@ try {
     'compressed bytes',
   )
 } finally {
-  const scratchRoot = await realpath(scratch)
-  if (dirname(await realpath(stage)) !== scratchRoot) throw Error('Unexpected UniNote build stage')
-  const dependencies = join(stage, 'node_modules')
-  const stat = await lstat(dependencies).catch((e) => {
-    if (e.code !== 'ENOENT') throw e
-  })
-  if (stat) {
-    if (!stat.isSymbolicLink()) throw Error('Unexpected staged dependencies')
-    if (process.platform === 'win32') await rmdir(dependencies)
-    else await unlink(dependencies)
-  }
-  await rm(stage, { recursive: true })
+  await removeStage()
 }
