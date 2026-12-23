@@ -120,7 +120,7 @@ export function AnimationPane({
             </span>
             <span className="anim-row-main">
               <span className="anim-row-effect">
-                {it.preset
+                {it.preset && it.preset.cls !== 'path' && it.preset.cls !== 'mediacall'
                   ? `PowerPoint · ${t('ribbonGroupAnimation')} #${it.preset.id}`
                   : t(EFFECT_KEY[animGalleryKind(it)])}
               </span>
