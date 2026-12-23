@@ -1,4 +1,14 @@
-import { CellValueType } from '@univerjs/core'
+import {
+  CellValueType,
+  LocaleType,
+  LogLevel,
+  Univer,
+  UniverInstanceType,
+  type Workbook,
+} from '@univerjs/core'
+import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula'
+import { UniverSheetsPlugin } from '@univerjs/sheets'
+import { FWorkbook } from '@univerjs/sheets/facade'
 import { expect, it, vi } from 'vitest'
 import { handleImportCsv, type DataToolsContext } from '../src/renderer/data-tools-actions'
 
@@ -48,5 +58,50 @@ it.each([
     ])
   } finally {
     vi.unstubAllGlobals()
+  }
+})
+
+it('imports TRUE and FALSE as logical values that formulas count', async () => {
+  const univer = new Univer({ logLevel: LogLevel.ERROR, locale: LocaleType.EN_US, locales: {} })
+  univer.registerPlugin(UniverFormulaEnginePlugin)
+  univer.registerPlugin(UniverSheetsPlugin)
+  const unit = univer.createUnit(UniverInstanceType.UNIVER_SHEET, {
+    id: 'wb1',
+    sheetOrder: ['s1'],
+    name: 'wb',
+    styles: {},
+    sheets: { s1: { id: 's1', name: 'Data', rowCount: 10, columnCount: 5, cellData: {} } },
+  })
+  const workbook = univer.__getInjector().createInstance(FWorkbook, unit as Workbook)
+  const sheet = workbook.getActiveSheet()
+  sheet.setActiveSelection(sheet.getRange(0, 0, 1, 1))
+  const bytes = new TextEncoder().encode('flag\nTRUE\nfalse\ntrue story')
+  const input = {
+    files: [{ name: 'a.csv', size: bytes.byteLength, arrayBuffer: async () => bytes.buffer }],
+    onchange: null as (() => void) | null,
+    click() {
+      this.onchange?.()
+    },
+  }
+  vi.stubGlobal('document', { createElement: () => input })
+  vi.stubGlobal('window', { desktopApi: { getCsvImportLimit: async () => 64 } })
+  try {
+    handleImportCsv({
+      univerRef: { current: { univerAPI: { getActiveWorkbook: () => workbook } } },
+      setMessage: vi.fn(),
+    } as unknown as DataToolsContext)
+    const cell = (row: number) => {
+      const raw = sheet.getSheet().getCellRaw(row, 0)
+      return { v: raw?.v, t: raw?.t }
+    }
+    await vi.waitFor(() => expect(cell(0).v).toBe('flag'))
+    expect([cell(1), cell(2), cell(3)]).toEqual([
+      { v: 1, t: CellValueType.BOOLEAN },
+      { v: 0, t: CellValueType.BOOLEAN },
+      { v: 'true story', t: CellValueType.STRING },
+    ])
+  } finally {
+    vi.unstubAllGlobals()
+    univer.dispose()
   }
 })

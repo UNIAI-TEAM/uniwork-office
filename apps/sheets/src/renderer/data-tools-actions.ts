@@ -137,7 +137,9 @@ function importCsvText(ctx: DataToolsContext, text: string, delimiter?: string):
       const cell = row[index] ?? ''
       // setValues infers a number from e.g. "00001" unless the text type is explicit.
       if (isNumericCell(cell)) return { v: Number(cell) }
-      return cell === '' ? { v: cell } : { v: cell, t: CellValueType.STRING }
+      // Untyped, TRUE and FALSE become logical values, as in Excel's import.
+      if (cell === '' || /^(?:true|false)$/i.test(cell)) return { v: cell }
+      return { v: cell, t: CellValueType.STRING }
     }),
   )
   const row = range.getRow()
