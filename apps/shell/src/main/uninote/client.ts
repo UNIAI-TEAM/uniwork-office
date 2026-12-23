@@ -321,7 +321,7 @@ export function createNativeNoteClient(options: UniworkDocsClientOptions, refere
         },
       })
       if (
-        BigInt(result.revision) <= BigInt(input.revision) ||
+        BigInt(result.revision) < BigInt(input.revision) ||
         !isDeepStrictEqual(input.content, result.content) ||
         (input.icon !== undefined && result.header.icon !== (input.icon || null)) ||
         (input.title !== undefined && result.title !== input.title.trim())

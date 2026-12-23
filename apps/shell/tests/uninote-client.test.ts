@@ -84,7 +84,13 @@ describe('native UniNote transport', () => {
     await expect(client.save({ revision, content, key: 'another' }, '')).rejects.toThrow()
     expect(fetch).toHaveBeenCalledTimes(1)
     await expect(
-      client.save({ revision: row.revision, content, key: 'again' }, 'lock_1'),
+      client.save({ revision: '9007199254740995', content, key: 'older' }, 'lock_1'),
     ).rejects.toThrow()
+  })
+  it('accepts the unchanged revision the server returns when nothing differs', async () => {
+    const { client } = fixture()
+    await expect(
+      client.save({ revision: row.revision, content, key: 'undone' }, 'lock_1'),
+    ).resolves.toMatchObject({ revision: row.revision })
   })
 })
