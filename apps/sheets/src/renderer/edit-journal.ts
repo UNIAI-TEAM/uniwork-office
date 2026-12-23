@@ -20,7 +20,7 @@ import type {
 } from '../shared/desktop-api'
 import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { fillDisplayColor, resolveStyleColor } from '@genoffice/xlsx-gateway/domain/style-color'
-import { splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
+import { renameRefSheet, splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { CHART_CATEGORY_WIRE_MAX, CHART_TEXT_WIRE_MAX } from '../shared/desktop-api'
 import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
 import { INDENT_STEP_PX } from './selection-format'
@@ -569,6 +569,8 @@ export function recordSheetRename(
   originalName: string | undefined,
 ): void {
   const added = journal.sheets.added.get(sheetId)
+  const previousName = added?.name ?? journal.sheets.renamed.get(sheetId) ?? originalName
+  if (previousName !== undefined) renameLinkTargets(journal, previousName, name)
   if (added) {
     // Keep the duplicate provenance: dropping sourceSheetId here made a
     // renamed copy save as a BLANK added sheet (duplicate_sheet with a name
@@ -578,6 +580,20 @@ export function recordSheetRename(
   }
   if (name === originalName) journal.sheets.renamed.delete(sheetId)
   else journal.sheets.renamed.set(sheetId, name)
+}
+
+/// Links set this session follow the sheet they point at: once another sheet
+/// takes the old name, the text alone no longer tells the two apart.
+function renameLinkTargets(journal: EditJournal, oldName: string, newName: string): void {
+  for (const links of journal.hyperlinks.values()) {
+    for (const [key, target] of links) {
+      if (!target?.startsWith('#')) continue
+      const ref = target.slice(1)
+      const linked = splitSheetRef(ref)?.sheetName
+      if (linked?.toLowerCase() !== oldName.toLowerCase()) continue
+      links.set(key, `#${renameRefSheet(ref, linked, newName)}`)
+    }
+  }
 }
 
 export function isSheetRemoved(journal: EditJournal, sheetId: string): boolean {

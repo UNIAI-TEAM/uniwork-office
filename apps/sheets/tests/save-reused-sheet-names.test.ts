@@ -8,6 +8,13 @@ import { describe, expect, it } from 'vitest'
 
 import { applyCellEditsToXlsx } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import type { WorkbookSaveRequest } from '../src/shared/desktop-api'
+import {
+  createEditJournal,
+  recordHyperlinkEdit,
+  recordSheetRename,
+  toSaveHyperlinkEdits,
+  toSaveSheetOps,
+} from '../src/renderer/edit-journal'
 import { resolveSaveRequest } from '../src/shared/resolve-save-request'
 import { buildSheetsFixture } from './fixture-builder'
 
@@ -159,5 +166,22 @@ describe('references typed after sheet names moved between sheets', () => {
     // the renamed sheet itself can still be referenced
     const { other } = await withNewSheet({ edits: typed('=Old!A1&"Data!A1"') })
     expect(other).toContain('<f>Old!A1&amp;"Data!A1"</f>')
+  })
+
+  it('a link made before its sheet gave up its name follows that sheet', async () => {
+    const journal = createEditJournal()
+    recordHyperlinkEdit(journal, OTHER, 0, 0, '#data!$B$7')
+    recordHyperlinkEdit(journal, OTHER, 1, 0, 'https://example.com/#Data!B7')
+    recordSheetRename(journal, DATA, 'Old one', 'Data')
+    recordSheetRename(journal, DATA, 'Old', 'Data')
+    recordSheetRename(journal, MY, 'Data', 'My Sheet')
+    recordHyperlinkEdit(journal, OTHER, 2, 0, '#Data!C1')
+    const { other } = await saved([], {
+      sheetOps: toSaveSheetOps(journal),
+      hyperlinkEdits: toSaveHyperlinkEdits(journal),
+    })
+    expect(other).toMatch(/ref="A1" location="(?:'|&apos;)?Old(?:'|&apos;)?!\$B\$7"/)
+    expect(other).toContain('ref="A3" location="Data!C1"')
+    expect(toSaveHyperlinkEdits(journal)[1]?.target).toBe('https://example.com/#Data!B7')
   })
 })
