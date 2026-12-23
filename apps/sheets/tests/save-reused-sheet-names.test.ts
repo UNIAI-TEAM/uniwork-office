@@ -140,4 +140,24 @@ describe('references typed after sheet names moved between sheets', () => {
     expect(other).toContain('location="Data!B7"')
     expect(chart).toContain('<c:f>Data!$A$1:$A$1</c:f>')
   })
+
+  it('refuses a reference to a new sheet that took the old name of a renamed one', async () => {
+    const withNewSheet = (over: Partial<WorkbookSaveRequest>) =>
+      saved([], {
+        sheetOps: [
+          { kind: 'add-sheet', sheetId: 'id-new', name: 'Data' },
+          { kind: 'rename-sheet', sheetId: DATA, newName: 'Old' },
+        ],
+        sheetOrder: [DATA, OTHER, MY, 'id-new'],
+        ...over,
+      })
+    const refusal = 'Sheet "Data" is renamed while a new sheet takes its old name'
+    await expect(withNewSheet({ edits: typed('=data!A1') })).rejects.toThrow(refusal)
+    await expect(
+      withNewSheet({ hyperlinkEdits: [{ sheetId: OTHER, row: 0, column: 0, target: '#Data!B7' }] }),
+    ).rejects.toThrow(refusal)
+    // the renamed sheet itself can still be referenced
+    const { other } = await withNewSheet({ edits: typed('=Old!A1&"Data!A1"') })
+    expect(other).toContain('<f>Old!A1&amp;"Data!A1"</f>')
+  })
 })

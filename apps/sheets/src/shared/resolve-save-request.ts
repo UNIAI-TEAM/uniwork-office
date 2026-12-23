@@ -2,6 +2,7 @@ import type { CellEdit, SheetStructuralOps } from '@genoffice/xlsx-gateway/gatew
 import type { StreamingSaveRequest } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
 import {
   renameSheetInFormula,
+  SheetEditError,
   type SheetEditPlan,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import type { WorkbookSaveRequest } from './desktop-api'
@@ -77,10 +78,23 @@ export function resolveSaveRequest(
   const originalByLive = new Map(
     renames.map((rename) => [rename.newName.toLowerCase(), rename.sheetName]),
   )
+  // A new sheet has no other name to hand over, so the writer would point its
+  // references at the renamed sheet. Refuse, as the writer does for its cells.
+  const added = new Set([...addedSheetNames.values()].map((name) => name.toLowerCase()))
   const originalReference = (reference: string): string =>
     originalByLive.size === 0
       ? reference
-      : renameSheetInFormula(reference, (name) => originalByLive.get(name.toLowerCase()))
+      : renameSheetInFormula(reference, (name) => {
+          const live = name.toLowerCase()
+          const taken = renames.find(({ sheetName }) => sheetName.toLowerCase() === live)
+          if (taken && added.has(live)) {
+            throw new SheetEditError(
+              `Sheet "${taken.sheetName}" is renamed while a new sheet takes its old name in the same save — ` +
+                'save with the new sheet under another name first, then rename it.',
+            )
+          }
+          return originalByLive.get(live)
+        })
   const originalSeries = <
     T extends { valuesRef?: string | undefined; categoriesRef?: string | undefined },
   >(
