@@ -63,7 +63,7 @@ import {
 } from './insert'
 import { BLANK_SLIDE_XML } from './blank'
 import { escapeXmlAttr, maxRelationshipIdNumber } from './xml-utils'
-import { elementSpid } from './animation'
+import { elementSpid, pruneTimingForSpids } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
 import { ensureCreationId, resolveElementRefs } from './identity'
 import { listMasterParts, parseMasterPart } from './master-edit'
@@ -4442,6 +4442,9 @@ export function ungroupElement(
     transform: grp.transform,
     anchor: { ...grp.anchor, originalXml: parts.join('') },
   }
+  // The group's own effects have no target any more, and the next new shape would reuse its id.
+  const spid = elementSpid(grp)
+  if (spid != null) pruneTimingForSpids(slide, new Set([spid]))
   slide.structureDirty = true
   return materializeSlide(opened, slideIndex)
 }

@@ -8,7 +8,9 @@
  */
 import { describe, it, expect } from 'vitest'
 import { calcBoundingBox, buildGrpSpXml } from '../src/insert'
+import { elementSpid, getSlideAnimations, setSlideAnimations } from '../src/animation'
 import {
+  addElement,
   appendRawElements,
   createBlankPptx,
   groupElements,
@@ -249,6 +251,40 @@ describe('groupElements integration', () => {
       const b = await outZip.file(slide.path)!.async('uint8array')
       expect(Buffer.from(b).equals(Buffer.from(a))).toBe(true)
     }
+  })
+})
+
+describe('grouping keeps the rest of the slide as it was', () => {
+  const box = (id: number, name: string) =>
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
+    `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+    `<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody></p:sp>`
+  const boxes = async (...names: string[]) => {
+    const opened = await openPptx(await createBlankPptx())
+    appendRawElements(
+      opened,
+      0,
+      names.map((name, i) => box(i + 20, name)),
+    )
+    const id = (name: string) => opened.deck.slides[0]!.elements.find((el) => el.name === name)!.id
+    return { opened, id }
+  }
+
+  it("drops the group's own animation on ungroup, so the next shape does not take it over", async () => {
+    const { opened, id } = await boxes('a', 'b')
+    const { slide, groupId } = groupElements(opened, 0, [id('a'), id('b')])!
+    const effect = { effect: 'fade', trigger: 'onClick', durationMs: 500, delayMs: 0 } as const
+    setSlideAnimations(slide, [
+      { ...effect, spid: elementSpid(slide.elements.find((el) => el.id === groupId)!)! },
+      { ...effect, spid: 21 },
+    ])
+    const flat = ungroupElement(opened, 0, groupId)!
+    expect(
+      addElement(flat, { kind: 'textbox', offset: { x: 0, y: 0, cx: 9525, cy: 9525 } }),
+    ).toBeTruthy()
+    const again = await openPptx(await savePptx(opened))
+    expect(getSlideAnimations(again.deck.slides[0]!).map((a) => a.spid)).toEqual([21])
   })
 })
 
