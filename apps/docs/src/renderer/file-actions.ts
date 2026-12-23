@@ -1539,6 +1539,41 @@ export async function applyAiDocContent(
   await save(ctx, false, true, `${content.title}.docx`)
 }
 
+/** what a complete save puts back from the file, next to the body text */
+const SAVED_BESIDE_BODY = [
+  'section',
+  'sections',
+  'trailingStartType',
+  'pageColor',
+  'header',
+  'footer',
+  'hfVariants',
+  'sectionHfEdits',
+  'hfLinks',
+  'titlePg',
+  'evenOddHf',
+  'mirrorMargins',
+  'pgNumEdit',
+  'pendingNumbering',
+  'styleUpserts',
+  'trackChanges',
+  'comments',
+  'watermark',
+  'watermarkStyle',
+  'watermarkPicture',
+  'inkAnnotations',
+  'footnotes',
+  'endnotes',
+  'sources',
+  'zoteroDocumentData',
+  'themeFonts',
+  'themeFormat',
+  'themeColors',
+  'protection',
+  'writeProtection',
+  'removePersonalInfo',
+] as const satisfies ReadonlyArray<keyof FileActionContext>
+
 async function saveOnce(
   ctx: FileActionContext,
   saveAsRequested: boolean,
@@ -1572,7 +1607,13 @@ async function saveOnce(
     // identity snapshot: detects edits that arrive while the save is in flight
     const fontSettingsVersion = ctx.fontSettingsVersionRef?.current
     const docSnapshot = editor.state.doc
-    const bytes = await buildDocBytes(ctx)
+    // the very state the bytes are built from; `ctx` can be older (a font settle, or a
+    // header editor that the event above made commit)
+    const written = ctx.settleFontSettings
+      ? { ...(await ctx.settleFontSettings()), settleFontSettings: undefined }
+      : ctx
+    if (docGeneration !== generation) return false
+    const bytes = await buildDocBytes(written)
     if (docGeneration !== generation) return false
     if (!bytes) {
       dropProgress()
@@ -1667,13 +1708,15 @@ async function saveOnce(
     if (docGeneration !== generation) return false
     if (!doc.filePath) pathlessDocSavedPath = savedPath
     const reparsed = await parseDocxOffThread(fullBytes ?? bytes)
+    const live = ctx.settleFontSettings ? await ctx.settleFontSettings() : written
     if (docGeneration !== generation) return false
     if (
       editor.state.doc !== docSnapshot ||
       passwordIntentPending ||
-      ctx.fontSettingsVersionRef?.current !== fontSettingsVersion
+      ctx.fontSettingsVersionRef?.current !== fontSettingsVersion ||
+      SAVED_BESIDE_BODY.some((key) => live[key] !== written[key])
     ) {
-      // The user kept editing or chose another
+      // The user kept editing (the text or what is beside it) or chose another
       // password after the main process captured this save. Keep the live state
       // dirty; replacing it with the saved snapshot or marking it clean would
       // consume the newer intent.
