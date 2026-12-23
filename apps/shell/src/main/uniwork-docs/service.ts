@@ -366,11 +366,12 @@ export interface UniworkDocsServiceDeps {
    */
   requestModuleSave(path: string, onNotWritten?: () => void, mode?: 'save' | 'capture'): boolean
   /**
-   * The shell itself rewrote the file at `path` behind its module: a module
-   * that refuses to write over another program's change (docs) forgets what
-   * it recorded, so the next Save writes. Absent / a no-op for the others.
+   * The shell itself put `bytes` in the file at `path` behind its module: a
+   * module that refuses to write over another program's change (docs, slides)
+   * does not take them for one, so the next Save writes. Absent / a no-op for
+   * the others.
    */
-  noteShellRewrote?(path: string): void
+  noteShellRewrote?(path: string, bytes: Uint8Array): void
   /** remounts the tab showing the path so it re-reads the file */
   reloadPath(path: string): void
   activePath(): string | undefined
@@ -8182,7 +8183,7 @@ export class UniworkDocsService {
         // Save lands under the still-open naming op, and the verdict uploads it
         this.editorDirty.add(done.path)
         // UWNM-BE-R4-1: the restore was the shell's own write, not another program's
-        this.deps.noteShellRewrote?.(done.path)
+        this.deps.noteShellRewrote?.(done.path, previousBytes)
         this.deps.requestModuleSave(done.path)
       }
       const restored = this.store.lookup(path)

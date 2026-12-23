@@ -285,9 +285,9 @@ import {
   configureSlidesRuntime,
   discardSlidesRecovery,
   exportSlidesPdfHeadless,
-  forgetSlidesDiskState,
   installSlidesMenu,
   isSlidesAudienceWebContents,
+  noteSlidesRewrite,
   readSlidesRecentFiles,
   replaceSlidesRecentFile,
   setSlidesCloseTabHook,
@@ -4752,9 +4752,9 @@ function uniworkDocsWiring() {
     // the module's own Save (same path as the menu), which ends in the user-save hook
     requestModuleSave: requestUniworkModuleSave,
     // UWNM-BE-R4-1: the outside-change check of docs and slides; sheets keeps no such state
-    noteShellRewrote: (path: string) => {
+    noteShellRewrote: (path: string, bytes: Uint8Array) => {
       forgetDocsDiskState(path)
-      forgetSlidesDiskState(path)
+      noteSlidesRewrite(path, bytes)
     },
     reloadPath: (path: string) => {
       reloadPathTarget(webContentsForPath(path), path, (tabId) => tabManager?.reloadTab(tabId))

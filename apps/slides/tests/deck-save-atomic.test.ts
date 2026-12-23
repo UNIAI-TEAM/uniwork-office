@@ -68,7 +68,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       try {
         return await actual.stat(path, options)
       } catch (error) {
-        afterMissing?.(path)
+        // only the version check: elsewhere the writer looks the file mode up first
+        if (options?.bigint && (error as NodeJS.ErrnoException).code === 'ENOENT')
+          afterMissing?.(path)
         throw error
       }
     },
@@ -140,7 +142,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
 import { addElement, createBlankPptx, openPptx, savePptx } from '@genoffice/pptx-engine'
 import { publishSessionFile } from '../src/main/deck-file'
 import {
-  forgetSlidesDiskState,
+  noteSlidesRewrite,
   registerSlidesIpc,
   saveSessionDeckTo,
   slidesFileRenamed,
@@ -500,10 +502,23 @@ describe('an open deck whose file the app itself moves or rewrites', () => {
     expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: true })
     // a refused UniWork reload restores the copy from before that save
     writeFileSync(path, base)
-    forgetSlidesDiskState(path)
+    noteSlidesRewrite(path, base)
     expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: true })
     expect((await openPptx(readFileSync(path))).deck.slides[0]!.elements).toHaveLength(elements())
 
+    const outside = overwriteOutside(path)
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(path)).toEqual(outside)
+  })
+
+  it('refuses a change another program made after the shell put its bytes back', async () => {
+    const path = join(dir, 'bound.pptx')
+    await openDeckAt(path)
+    const base = readFileSync(path)
+    edit()
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: true })
+    writeFileSync(path, base)
+    noteSlidesRewrite(path, base)
     const outside = overwriteOutside(path)
     expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: false })
     expect(readFileSync(path)).toEqual(outside)

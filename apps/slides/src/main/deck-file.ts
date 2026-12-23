@@ -8,7 +8,8 @@ import { atomicCopyFileExclusive, atomicWriteVia } from '@genoffice/electron-uti
 import type { Session } from '../session/state'
 import { tm } from './i18n-main'
 
-type Stamp = { file: BigIntStats; hash: string }
+/** `file` is absent when only the content is known. */
+type Stamp = { file?: BigIntStats; hash: string }
 const versions = new WeakMap<Session, Stamp>()
 const publishing = new WeakMap<Session, Promise<void>>()
 
@@ -36,7 +37,7 @@ async function outsideChange(
 ): Promise<'none' | 'changed' | 'missing'> {
   try {
     const before = await fileState(path)
-    if (sameFile(before, baseline.file)) return 'none'
+    if (baseline.file && sameFile(before, baseline.file)) return 'none'
     // A first save to UniWork or a move to another volume leaves the same bytes in a new file.
     if ((await hashFile(path)) !== baseline.hash) return 'changed'
     // it can be replaced while it is read
@@ -64,9 +65,9 @@ export function noteDeckVersion(session: Session, stamp: Stamp): void {
   versions.set(session, stamp)
 }
 
-/** The next write is not checked; it records the file again. */
-export function forgetDeckVersion(session: Session): void {
-  versions.delete(session)
+/** The app itself put `bytes` in the session's file: anything else there is an outside change. */
+export function noteDeckContent(session: Session, bytes: Uint8Array): void {
+  versions.set(session, { hash: createHash('sha256').update(bytes).digest('hex') })
 }
 
 export const writeDeckFile = (opened: OpenedPptx, path: string) =>
@@ -121,7 +122,7 @@ async function publish(
   /** the session's own file, when that is what is being saved */
   inPlace: string | null,
 ) {
-  let written: Stamp | undefined
+  let written: Required<Stamp> | undefined
   const stage = async (tmp: string) => {
     await write(tmp)
     written = { file: await fileState(tmp), hash: await hashFile(tmp) }
