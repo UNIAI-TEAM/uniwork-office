@@ -25,7 +25,8 @@ import { htmlIsDirty, requestHtmlClose } from '../../../html/src/main/html-main'
 import { blankRetiredPage } from './retire-page'
 import { aiEpochOf, clearAiRun, isAiRunning, type EditorState } from './ai-run-registry'
 import { canonicalPath } from './tab-manager'
-import { confirmUniworkClose, notePathsDropped } from './uniwork-docs/close-guard'
+import { notePathsDropped } from './uniwork-docs/close-guard'
+import { confirmDocumentClose } from './window-close-guard'
 import type { DetachedTab } from './tab-manager'
 import type { OpenDocumentTab, TabKind } from '../shared/tabs-api'
 import {
@@ -341,28 +342,33 @@ async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
 /** run the family's save/don't-save/cancel prompt when the document is dirty;
  *  true when the window may close (same helpers as the tab close path) */
 async function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
-  if (!(await confirmModuleClose(rec))) return false
-  // then a UniWork document whose local changes are not in UniWork yet
-  return confirmUniworkClose(rec.filePath)
+  return confirmDocumentClose(
+    {
+      kind: rec.kind,
+      path: () => rec.filePath,
+      dirty: () => detachedIsDirty(rec),
+      ask: (onDiscard) => askModuleClose(rec, onDiscard),
+    },
+    await detachedIsDirty(rec),
+  )
 }
 
-async function confirmModuleClose(rec: DetachedRecord): Promise<boolean> {
-  if (!(await detachedIsDirty(rec))) return true
+async function askModuleClose(rec: DetachedRecord, onDiscard: () => void): Promise<boolean> {
   const wc = rec.view.webContents
   const win = rec.window
   switch (rec.kind) {
     case 'sheets':
-      return requestSheetsClose(wc, win)
+      return requestSheetsClose(wc, win, onDiscard)
     case 'docs':
-      return requestDocsClose(wc, win)
+      return requestDocsClose(wc, win, onDiscard)
     case 'slides':
-      return requestSlidesClose(wc, win)
+      return requestSlidesClose(wc, win, onDiscard)
     case 'pdf':
-      return requestPdfClose(wc, win)
+      return requestPdfClose(wc, win, onDiscard)
     case 'markdown':
-      return requestMarkdownClose(wc, win)
+      return requestMarkdownClose(wc, win, onDiscard)
     case 'html':
-      return requestHtmlClose(wc, win)
+      return requestHtmlClose(wc, win, onDiscard)
     default:
       return true
   }
@@ -619,7 +625,7 @@ export function createDetachedEditorWindow(options: {
     closeConfirmed = true
     clearDockHover(rec)
     if (torn?.rec === rec) torn = null
-    if (filePath) notePathsDropped([filePath])
+    if (rec.filePath) notePathsDropped([rec.filePath])
     win.contentView.removeChildView(view)
     detached.delete(wcId)
     // G5-03a: the window is closed mid AI turn — the document must not stay

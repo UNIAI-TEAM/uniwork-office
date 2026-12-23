@@ -361,7 +361,7 @@ describe('close guard', () => {
     const win = instances[0]!
     win.emit('close', { preventDefault: vi.fn() })
     await flush()
-    expect(requestHtmlClose).toHaveBeenCalledWith(view.webContents, win)
+    expect(requestHtmlClose).toHaveBeenCalledWith(view.webContents, win, expect.any(Function))
     expect(win.destroyed).toBe(false)
     expect(view.webContents.close).not.toHaveBeenCalled()
 
@@ -369,6 +369,53 @@ describe('close guard', () => {
     win.emit('close', { preventDefault: vi.fn() })
     await flush()
     expect(win.destroyed).toBe(true)
+  })
+
+  it('asks about text typed while UniWork uploads, and gives the lock back on the final path', async () => {
+    const { htmlIsDirty, requestHtmlClose } = await import('../../html/src/main/html-main')
+    const { setUniworkCloseGuard, setUniworkPathDropHook } =
+      await import('../src/main/uniwork-docs/close-guard')
+    let dirty = false
+    vi.mocked(htmlIsDirty).mockImplementation(() => dirty)
+    vi.mocked(requestHtmlClose).mockReset().mockResolvedValueOnce(false)
+    const confirmClose = vi.fn(async (..._args: unknown[]) => {
+      dirty = true
+      return true
+    })
+    const dropped = vi.fn()
+    setUniworkCloseGuard({ isCloseGuarded: () => true, needsClosePrompt: () => true, confirmClose })
+    setUniworkPathDropHook(dropped)
+    try {
+      const view = fakeView(6)
+      detached.createDetachedEditorWindow({
+        view: view as never,
+        kind: 'html',
+        title: 'page.html',
+        filePath: '/uw/page.html',
+        applyMenuFor: () => {},
+      })
+      detached.detachedSetFileFor(6, '/uw/renamed.html')
+      const win = instances[0]!
+      win.emit('close', { preventDefault: vi.fn() })
+      await vi.waitFor(() => expect(requestHtmlClose).toHaveBeenCalledTimes(1))
+      await flush()
+      expect(win.destroyed).toBe(false)
+      expect(confirmClose).toHaveBeenLastCalledWith('/uw/renamed.html', true)
+      expect(dropped).not.toHaveBeenCalled()
+
+      vi.mocked(requestHtmlClose).mockImplementation(async (_wc, _win, onDiscard) => {
+        onDiscard?.()
+        return true
+      })
+      win.emit('close', { preventDefault: vi.fn() })
+      await vi.waitFor(() => expect(win.destroyed).toBe(true))
+      expect(requestHtmlClose).toHaveBeenCalledTimes(2)
+      expect(dropped).toHaveBeenCalledWith(['/uw/renamed.html'])
+    } finally {
+      setUniworkCloseGuard(null)
+      setUniworkPathDropHook(null)
+      vi.mocked(requestHtmlClose).mockReset().mockResolvedValue(true)
+    }
   })
 
   it('routes a detached close denial or error through the quit-veto path and lets a recreated shell close write its list', async () => {

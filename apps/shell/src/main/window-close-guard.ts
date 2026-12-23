@@ -7,7 +7,12 @@ import { requestPdfClose } from '../../../pdf/src/main/pdf-main'
 import { requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
 import { requestHtmlClose } from '../../../html/src/main/html-main'
 import type { TabManager } from './tab-manager'
-import { confirmUniworkClose, uniworkNeedsClosePrompt } from './uniwork-docs/close-guard'
+import type { TabKind } from '../shared/tabs-api'
+import {
+  confirmUniworkClose,
+  isUniworkCloseGuarded,
+  uniworkNeedsClosePrompt,
+} from './uniwork-docs/close-guard'
 
 /**
  * The app-quit side of the guard. Cancelling a window's close event also
@@ -27,6 +32,43 @@ export interface QuitFlight {
 
 /** how long a saved editor may take to report itself clean before it counts as edited again */
 const SAVED_REPORT_MS = 200
+
+/** the "saved" answer can overtake the editor's own clean report: wait a moment for it */
+async function staysDirty(dirty: () => Promise<boolean>): Promise<boolean> {
+  const until = Date.now() + SAVED_REPORT_MS
+  while (await dirty()) {
+    if (Date.now() >= until) return true
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  return false
+}
+
+/**
+ * The questions before one document (a tab, a detached window) closes: its own save
+ * prompt when it is `dirty`, then UniWork's. UniWork's can last as long as an upload,
+ * and what is edited in that time gets the save prompt again.
+ */
+export async function confirmDocumentClose(
+  doc: {
+    kind: TabKind
+    path(): string | undefined
+    dirty(): Promise<boolean>
+    ask(onDiscard: () => void): Promise<boolean>
+  },
+  dirty: boolean,
+): Promise<boolean> {
+  let discarded = false
+  for (;;) {
+    if (dirty && !(await doc.ask(() => (discarded = true)))) return false
+    const path = doc.path()
+    if (!isUniworkCloseGuarded(path)) return true
+    if (!(await confirmUniworkClose(path, true))) return false
+    if (discarded || !(await staysDirty(doc.dirty))) return true
+    dirty = true
+    // Sheets says yes without a question once a quit is on, also about this new edit
+    if (doc.kind === 'sheets') resetSheetsShuttingDown()
+  }
+}
 
 /**
  * Unsaved-changes guard for the shell window: closing the whole window walks
@@ -91,15 +133,13 @@ export function installShellCloseGuard(
     })),
   ]
 
-  /** the "saved" answer can overtake the editor's own clean report */
-  const cleanReported = async (key: string): Promise<void> => {
-    const until = Date.now() + SAVED_REPORT_MS
-    while (Date.now() < until) {
-      const now = checks().find((t) => t.key === key)
-      if (!now || !(await now.dirty())) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-  }
+  const cleanReported = (key: string): Promise<boolean> =>
+    staysDirty(
+      async () =>
+        (await checks()
+          .find((t) => t.key === key)
+          ?.dirty()) ?? false,
+    )
 
   let pending = false
   let approval: { keys: Set<string>; quitting: boolean } | undefined
@@ -153,7 +193,7 @@ export function installShellCloseGuard(
               (open !== targets || (replay && !replay.keys.has(t.key))),
           )
           if (late && quit?.inFlight()) return veto()
-          const saved: Promise<void>[] = []
+          const saved: Promise<unknown>[] = []
           for (const target of open) {
             if (!(await target.confirm(() => discarded.add(target.key)))) return veto()
             if (!discarded.has(target.key)) saved.push(cleanReported(target.key).catch(() => {}))
