@@ -191,9 +191,8 @@ function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
   }
 }
 
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve, 0))
-}
+/** long enough for the guard to tell a saved document from one that was not saved */
+const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300))
 
 let install: typeof import('../src/main/window-close-guard').installShellCloseGuard
 let consoleError: ReturnType<typeof vi.spyOn>
@@ -211,12 +210,107 @@ beforeEach(async () => {
   ]) {
     ask.mockImplementation(() => Promise.resolve(true))
   }
+  resetSheetsShuttingDown.mockReset()
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
   install = (await import('../src/main/window-close-guard')).installShellCloseGuard
 })
 
 afterEach(() => {
   consoleError.mockRestore()
+})
+
+describe('edits made while another question is open', () => {
+  const PATH = 'C:/uw/Plan.docx'
+  afterEach(() => setUniworkCloseGuard(null))
+
+  /** a UniWork document whose Save starts an upload; `duringUpload` runs while the close waits for it */
+  const uniworkDoc = (duringUpload: (doc: { dirty: boolean }) => void) => {
+    const doc = { dirty: true }
+    let uploading = false
+    const confirm = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      duringUpload(doc)
+      uploading = false
+      return true
+    })
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => uploading,
+      confirmClose: confirm,
+    })
+    docsQueryDirty.mockImplementation(async () => doc.dirty)
+    requestDocsClose.mockImplementation(async () => {
+      uploading = true
+      // the editor's own clean report follows its "saved" answer a moment later
+      setTimeout(() => (doc.dirty = false), 5)
+      return true
+    })
+    return {
+      confirm,
+      docs: [{ id: 'd', webContents: { id: 1 } }],
+      uniworkGuardedTabs: () => (uploading ? [{ id: 'd', path: PATH }] : []),
+    }
+  }
+
+  it('asks again about a saved document typed into while its upload ran', async () => {
+    let typed = false
+    const { confirm, docs, uniworkGuardedTabs } = uniworkDoc((doc) => {
+      if (!typed) doc.dirty = true
+      typed = true
+    })
+    const win = new FakeWindow()
+    install(win as never, { ...fakeManager({ docs }), uniworkGuardedTabs } as never)
+    win.requestClose()
+    await flush()
+    await flush()
+    // Save, upload, the new text: Save again, its upload, then the close
+    expect(requestDocsClose).toHaveBeenCalledTimes(2)
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(true)
+  })
+
+  it('does not ask twice about a document the user chose not to save', async () => {
+    docsQueryDirty.mockImplementation(async () => true)
+    const win = new FakeWindow()
+    const docs = [{ id: 'd', webContents: { id: 1 } }]
+    install(win as never, fakeManager({ docs }) as never)
+    win.requestClose()
+    await flush()
+    expect(requestDocsClose).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(true)
+  })
+
+  it('drops the quit when a workbook was edited meanwhile: Sheets does not ask during a quit', async () => {
+    // as sheets-main does it: from before-quit until the reset it says yes without a question
+    let latched = true
+    const prompt = vi.fn()
+    resetSheetsShuttingDown.mockImplementation(() => {
+      latched = false
+    })
+    requestSheetsClose.mockImplementation(async () => {
+      if (!latched) prompt()
+      return true
+    })
+    const sheets: TabStub[] = []
+    const { docs, uniworkGuardedTabs } = uniworkDoc(() => {
+      sheets.push({ id: 's', webContents: { id: 2 } })
+    })
+    const quit = { inFlight: vi.fn(() => true), clear: vi.fn(), resume: vi.fn() }
+    const win = new FakeWindow()
+    install(win as never, { ...fakeManager({ docs, sheets }), uniworkGuardedTabs } as never, quit)
+    win.requestClose()
+    await flush()
+    expect(win.destroyed).toBe(false)
+    expect(quit.resume).not.toHaveBeenCalled()
+    expect(quit.clear).toHaveBeenCalled()
+
+    // the next close is an ordinary one: the workbook is asked about
+    quit.inFlight.mockReturnValue(false)
+    win.requestClose()
+    await flush()
+    expect(prompt).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(true)
+  })
 })
 
 describe('clean fast path', () => {

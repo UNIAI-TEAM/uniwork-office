@@ -25,6 +25,9 @@ export interface QuitFlight {
   resume(): void
 }
 
+/** a saved editor reports itself clean at most this long after its "saved" answer */
+const SAVED_REPORT_MS = 200
+
 /**
  * Unsaved-changes guard for the shell window: closing the whole window walks
  * every dirty sheets/pdf/slides/docs tab through the same
@@ -43,7 +46,12 @@ export function installShellCloseGuard(
   quit?: QuitFlight,
 ): void {
   type Tab = ReturnType<TabManager['docsTabs']>[number]
-  type Check = { key: string; confirm(): Promise<boolean> }
+  type Check = {
+    key: string
+    ask?: typeof requestSheetsClose
+    dirty(): Promise<boolean>
+    confirm(): Promise<boolean>
+  }
   const editor = (
     tabs: Tab[],
     ask: typeof requestSheetsClose,
@@ -51,6 +59,8 @@ export function installShellCloseGuard(
   ): Check[] =>
     tabs.map(({ id, webContents }) => ({
       key: id + ':' + webContents.id,
+      ask,
+      dirty: async () => !query || query(webContents),
       async confirm() {
         if (query && !(await query(webContents))) return true
         manager.activateTab(id)
@@ -66,6 +76,7 @@ export function installShellCloseGuard(
     ...editor(manager.docsTabs(), requestDocsClose, docsQueryDirty),
     ...manager.uniworkGuardedTabs().map(({ id, path }) => ({
       key: 'bound:' + id + ':' + path,
+      dirty: async () => true,
       async confirm() {
         if (await confirmUniworkClose(path)) return true
         manager.activateTab(id)
@@ -73,6 +84,20 @@ export function installShellCloseGuard(
       },
     })),
   ]
+
+  /**
+   * "Don't save" leaves the document unsaved and stays the answer for it. A saved one turns
+   * clean, so the answer is used up: what is typed after it has to be asked about again.
+   */
+  const staysUnsaved = async (key: string): Promise<boolean> => {
+    const until = Date.now() + SAVED_REPORT_MS
+    for (;;) {
+      const now = checks().find((t) => t.key === key)
+      if (!now || !(await now.dirty())) return false
+      if (Date.now() >= until) return true
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+  }
 
   let pending = false
   let approval: { keys: Set<string>; quitting: boolean } | undefined
@@ -101,14 +126,33 @@ export function installShellCloseGuard(
     pending = true
     void (async () => {
       try {
-        const keys = new Set<string>()
+        const answered = new Set<string>()
+        let keys = new Set<string>()
+        const unanswered = async (): Promise<Check[]> => {
+          const all = checks()
+          keys = new Set(all.map((t) => t.key))
+          const open = all.filter((t) => !answered.has(t.key))
+          const dirty = await Promise.all(open.map((t) => t.dirty()))
+          return open.filter((_, i) => dirty[i])
+        }
         // Answering can bring up a new question: a UniWork document saved from its
-        // prompt now waits for the upload. Each document is asked once per question.
-        for (let open = targets; open.length; open = checks().filter((t) => !keys.has(t.key))) {
+        // prompt now waits for the upload, and anything can be edited during that wait.
+        for (let open = targets; open.length; open = await unanswered()) {
+          // Sheets closes without a question once a quit is on, so an edit made since
+          // then could only be kept by dropping the quit
+          const late = open !== targets && open.some((t) => t.ask === requestSheetsClose)
+          if (late && quit?.inFlight()) return veto()
+          const settling: Promise<void>[] = []
           for (const target of open) {
-            keys.add(target.key)
             if (!(await target.confirm())) return veto()
+            settling.push(
+              staysUnsaved(target.key).then(
+                (unsaved) => void (unsaved && answered.add(target.key)),
+                () => undefined,
+              ),
+            )
           }
+          await Promise.all(settling)
         }
         pending = false
         if (win.isDestroyed()) return
