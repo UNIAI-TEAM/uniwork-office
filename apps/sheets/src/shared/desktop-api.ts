@@ -2041,10 +2041,19 @@ export const workbookPivotAddSchema = z
       .optional(),
     pageItems: z.array(z.number().int().nonnegative().nullable()).max(4).optional(),
     /// Distinct row/column item captions in baked (first-appearance) order.
-    axisMembers: z.array(z.object({
-      field: z.number().int().min(0).max(199),
-      values: z.array(z.union([z.string().max(32_767), z.number().finite(), z.boolean(), z.null()])).max(10_000),
-    }).strict()).max(20).optional(),
+    axisMembers: z
+      .array(
+        z
+          .object({
+            field: z.number().int().min(0).max(199),
+            values: z
+              .array(z.union([z.string().max(32_767), z.number().finite(), z.boolean(), z.null()]))
+              .max(10_000),
+          })
+          .strict(),
+      )
+      .max(20)
+      .optional(),
     rowItems: z.array(z.string().max(255)).min(1).max(10_000),
     /// Deduplicated member lists per row level (required for multi-level rows;
     /// omissible for single level = [rowItems]).
@@ -2832,7 +2841,7 @@ export const workbookPivotDefinitionSchema = z
               .object({
                 x: z.number().int().nullable(),
                 hidden: z.boolean(),
-                  caption: z.string().max(255).optional(),
+                caption: z.string().max(255).optional(),
               })
               .strict(),
           )

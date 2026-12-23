@@ -38,7 +38,9 @@ describe('mergeOutputFileName', () => {
   it('does not interpret braces in the contents of a field as another substitution', () => {
     const row = { Label: 'Invoice {Region}', Region: 'East' }
     expect(mergeOutputFileName('Label', row, Object.keys(row))).toBe('Invoice {Region}')
-    expect(mergeOutputFileName('Letter_{Label}', row, Object.keys(row))).toBe('Letter_Invoice {Region}')
+    expect(mergeOutputFileName('Letter_{Label}', row, Object.keys(row))).toBe(
+      'Letter_Invoice {Region}',
+    )
   })
   it('uses the first field when no pattern is given', () => {
     expect(mergeOutputFileName('', record, ['FirstName', 'Last Name'])).toBe('Ada')

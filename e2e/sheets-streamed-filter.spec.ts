@@ -9,11 +9,14 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 test('filter a streamed workbook by a value present only far below the viewport', async () => {
   const template = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
   const zip = await JSZip.loadAsync(await readFile(template))
-  zip.file('xl/worksheets/sheet1.xml', '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:AF920001"/><sheetData>' +
-    '<row r="1"><c r="A1" t="inlineStr"><is><t>Category</t></is></c></row>' +
-    '<row r="2"><c r="A2" t="inlineStr"><is><t>Other</t></is></c></row>' +
-    '<row r="920001"><c r="A920001" t="inlineStr"><is><t>Keep</t></is></c><c r="AF920001"><v>47</v></c></row>' +
-    '</sheetData><autoFilter ref="A1:AF920001"/></worksheet>')
+  zip.file(
+    'xl/worksheets/sheet1.xml',
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:AF920001"/><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Category</t></is></c></row>' +
+      '<row r="2"><c r="A2" t="inlineStr"><is><t>Other</t></is></c></row>' +
+      '<row r="920001"><c r="A920001" t="inlineStr"><is><t>Keep</t></is></c><c r="AF920001"><v>47</v></c></row>' +
+      '</sheetData><autoFilter ref="A1:AF920001"/></worksheet>',
+  )
   const path = join(await mkdtemp(join(tmpdir(), 'office-stream-filter-')), 'stream.xlsx')
   await writeFile(path, await zip.generateAsync({ type: 'nodebuffer' }))
   const launch = (videoDir: string) =>

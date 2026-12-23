@@ -64,15 +64,23 @@ describe('readSheetRows', () => {
     const guide = '<rPh sb="0" eb="2"><t>とうきょう</t></rPh>'
     const rich = '<r><t>東</t></r><r><t>京</t></r>' + guide
     zip.file('xl/sharedStrings.xml', '<sst><si/><si><t>Name</t></si><si>' + rich + '</si></sst>')
-    zip.file('xl/worksheets/sheet1.xml', '<worksheet><sheetData>' +
-      '<row r="1"><c r="A1" t="s"><v>1</v></c></row>' +
-      '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="inlineStr"><is>' +
-      rich + '</is></c><c r="C2" t="s"><v>0</v></c></row></sheetData></worksheet>')
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<worksheet><sheetData>' +
+        '<row r="1"><c r="A1" t="s"><v>1</v></c></row>' +
+        '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="inlineStr"><is>' +
+        rich +
+        '</is></c><c r="C2" t="s"><v>0</v></c></row></sheetData></worksheet>',
+    )
     const file = await zip.generateAsync({ type: 'nodebuffer' })
     expect(await readSheetRows(file)).toEqual([['Name'], ['東京', '東京', '']])
     const imported = (await readBasicWorkbook(file)).snapshot.sheets[0]!.cells
-    expect([imported.A1?.value, imported.A2?.value, imported.B2?.value, imported.C2?.value])
-      .toEqual(['Name', '東京', '東京', ''])
+    expect([
+      imported.A1?.value,
+      imported.A2?.value,
+      imported.B2?.value,
+      imported.C2?.value,
+    ]).toEqual(['Name', '東京', '東京', ''])
   })
   it('reads a date-styled number as a date and leaves other numbers alone', async () => {
     const rows = await readSheetRows(await datedWorkbook())

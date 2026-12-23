@@ -26,7 +26,9 @@ const run = async (argv: string[], cwd: string) => {
 }
 
 describe('convert refuses to write over its own input', () => {
-  it('preserves an existing hard link to the input even with --force', async ({ onTestFinished }) => {
+  it('preserves an existing hard link to the input even with --force', async ({
+    onTestFinished,
+  }) => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-convert-')))
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
     const input = join(dir, 'notes.md')

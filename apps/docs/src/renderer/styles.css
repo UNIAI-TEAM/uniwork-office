@@ -17617,18 +17617,56 @@ tr > .page-gap-cut {
 }
 
 /* A run may explicitly opt out of the character grid. */
-.doc-page .doc-off-grid { letter-spacing: calc(var(--doc-char-space) * 0); }
-.modal-actions .font-default-btn { margin-right: auto; }
-.style-organizer-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
-.style-organizer-columns { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; }
-.style-organizer-columns label { display: grid; gap: 6px; min-width: 0; }
-.style-organizer-columns select { width: 100%; }
-.style-organizer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
-.style-organizer-dialog select, .style-organizer-dialog input, .style-organizer-dialog button { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 6px; }
-.style-organizer-dialog fieldset { border: 1px solid var(--border); }
+.doc-page .doc-off-grid {
+  letter-spacing: calc(var(--doc-char-space) * 0);
+}
+.modal-actions .font-default-btn {
+  margin-right: auto;
+}
+.style-organizer-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+.style-organizer-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.style-organizer-columns label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.style-organizer-columns select {
+  width: 100%;
+}
+.style-organizer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+}
+.style-organizer-dialog select,
+.style-organizer-dialog input,
+.style-organizer-dialog button {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px;
+}
+.style-organizer-dialog fieldset {
+  border: 1px solid var(--border);
+}
 
-.doc-field-code-open::before { content: '{'; }
-.doc-field-code-open::after { content: '}'; }
+.doc-field-code-open::before {
+  content: '{';
+}
+.doc-field-code-open::after {
+  content: '}';
+}
 
 /* Footnote columns share the pagination reservation and keep two lines on each side. */
 .note-columns {

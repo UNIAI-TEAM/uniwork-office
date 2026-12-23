@@ -2770,7 +2770,8 @@ export async function saveDocx(
 function missingOpaqueMarkup(xml: string, regions: string[], shell?: SdtShell): string {
   if (!xml.includes('<!') && !xml.includes('<?')) return regions.join('')
   const start = shell && xml.startsWith(shell.openXml) ? shell.openXml.length : 0
-  const end = shell && xml.endsWith(shell.closeXml) ? xml.length - shell.closeXml.length : xml.length
+  const end =
+    shell && xml.endsWith(shell.closeXml) ? xml.length - shell.closeXml.length : xml.length
   const fragment = '<w:body>' + xml.slice(start, end) + '</w:body>'
   const present = new Map<string, number>()
   try {

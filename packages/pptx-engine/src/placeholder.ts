@@ -580,7 +580,9 @@ export function resolvePlaceholderAnchorCtr(
   type: string | undefined,
   idx: string | undefined,
 ): boolean | undefined {
-  return bodyProperty(layout, type, idx, 'anchorCtr') ?? bodyProperty(master, type, idx, 'anchorCtr')
+  return (
+    bodyProperty(layout, type, idx, 'anchorCtr') ?? bodyProperty(master, type, idx, 'anchorCtr')
+  )
 }
 
 /**

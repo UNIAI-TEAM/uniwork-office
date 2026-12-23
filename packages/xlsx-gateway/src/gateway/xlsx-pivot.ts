@@ -20,7 +20,6 @@ import {
 const MEMBER_EXTENSION_URI = 'urn:uniwork:pivot-members:v1'
 export const EXACT_MEMBER_EXTENSION = `<extLst><ext uri="${MEMBER_EXTENSION_URI}"><uw:exactMembers xmlns:uw="urn:uniwork:pivot-members:v1"/></ext></extLst>`
 
-
 export class PivotParseError extends Error {}
 
 export type { PivotFieldGrouping } from '../domain/pivot-grouping'

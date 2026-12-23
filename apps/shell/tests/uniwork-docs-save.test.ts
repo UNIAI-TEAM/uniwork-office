@@ -706,7 +706,7 @@ describe('save pipeline', () => {
     expect([a?.binding.state, b?.binding.state]).toContain('saved')
   })
 
-it.each(['throws', 'refuses'] as const)(
+  it.each(['throws', 'refuses'] as const)(
     'retains the accepted queue intent when its binding write %s',
     async (mode) => {
       const server = fakeServer({ bytes: enc('previous version') })
@@ -720,7 +720,9 @@ it.each(['throws', 'refuses'] as const)(
       await ctx.service.resumeSending()
       const write = BindingStore.prototype.write
       const fault = vi.spyOn(BindingStore.prototype, 'write').mockImplementation(function (
-        this: BindingStore, dir, next,
+        this: BindingStore,
+        dir,
+        next,
       ) {
         if (next.baseRevision !== '42') return write.call(this, dir, next)
         if (mode === 'throws') throw new Error('fixture: binding replacement failed')
@@ -754,7 +756,6 @@ it.each(['throws', 'refuses'] as const)(
       expect(commits(server)).toHaveLength(1)
     },
   )
-
 
   it('a lost commit answer reconciles: one lookup with the SAME key settles it, no second POST', async () => {
     const server = fakeServer({ bytes: enc('v3') })

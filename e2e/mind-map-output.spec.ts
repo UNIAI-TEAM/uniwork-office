@@ -95,7 +95,9 @@ for (const module of ['docs', 'markdown'] as const) {
           expect(await zip.file('word/document.xml')!.async('string')).toContain('<w:drawing>')
         }).toPass({ timeout: 15000 })
       } else {
-        await card.getByRole('button', { name: 'Insert as a Mermaid mind map', exact: true }).click()
+        await card
+          .getByRole('button', { name: 'Insert as a Mermaid mind map', exact: true })
+          .click()
         await page.locator('.ribbon-tabs .qa-btn').first().click()
         await expect.poll(() => readFile(path, 'utf8')).toContain('  Plan\n    Draft\n    Publish')
         expect(await readFile(path, 'utf8')).toContain('```mermaid')

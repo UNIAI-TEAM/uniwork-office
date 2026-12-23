@@ -28,7 +28,10 @@ describe('comparison gaps without unique anchors', () => {
   it('recognizes both directions of a sparse subsequence far from the diagonal', () => {
     const shorter = Array<string>(256).fill('Entry')
     const longer = ['New', ...shorter.flatMap((s) => [s, ...Array<string>(62).fill('Note')]), 'End']
-    for (const [a, b] of [[shorter, longer], [longer, shorter]] as const) {
+    for (const [a, b] of [
+      [shorter, longer],
+      [longer, shorter],
+    ] as const) {
       const alignment = alignTexts(a, b)
       const pairs = alignment.filter((p) => p.kind === 'pair')
       expect(alignment).toHaveLength(longer.length)

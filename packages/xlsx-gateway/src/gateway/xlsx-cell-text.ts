@@ -16,7 +16,9 @@ export function parseSharedStringsXml(xml: string): string[] {
 /** Plain and rich strings share visible text runs; rPh holds a separate pronunciation guide. */
 export function displayedString(body: string): string {
   let text = ''
-  for (const match of body.matchAll(/<rPh\b[^>]*?(?:\/>|>[\s\S]*?<\/rPh>)|<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g)) {
+  for (const match of body.matchAll(
+    /<rPh\b[^>]*?(?:\/>|>[\s\S]*?<\/rPh>)|<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g,
+  )) {
     if (match[1]) text += decodeCellText(match[1])
   }
   return text

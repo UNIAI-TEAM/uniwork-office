@@ -34,7 +34,11 @@ export function commentInitials(c: Pick<CommentInfo, 'author' | 'initials'>): st
 }
 
 /** Printed comment labels use the same author initials as inline tags. */
-export function commentBalloonLabel(comment: Pick<CommentInfo, 'author' | 'initials'> | undefined, no: number, prefix: string): string {
+export function commentBalloonLabel(
+  comment: Pick<CommentInfo, 'author' | 'initials'> | undefined,
+  no: number,
+  prefix: string,
+): string {
   return prefix + ' [' + (comment ? commentInitials(comment) : '') + no + ']: '
 }
 

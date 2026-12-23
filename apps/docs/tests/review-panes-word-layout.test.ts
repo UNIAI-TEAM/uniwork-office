@@ -133,11 +133,18 @@ describe('margin comment cards vs the Comments panel', () => {
     try {
       const image: NonNullable<CommentInfo['image']> = {
         mime: 'image/png',
-        base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+        base64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
         widthPx: 36,
         heightPx: 20,
       }
-      const replyImage = { ...image, widthPx: 360, heightPx: 144, base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC' }
+      const replyImage = {
+        ...image,
+        widthPx: 360,
+        heightPx: 144,
+        base64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC',
+      }
       const illustrated = comments.map((c) => ({ ...c, image: c.parentId ? replyImage : image }))
       syncMarginAnnotations(wrap, pm, illustrated, 1, [], undefined, handlers)
       for (const id of ['7', '8']) {

@@ -26,8 +26,11 @@ import { ATTACHMENT_IMAGE_EXTS } from '../shared/ipc'
 import { tm } from './i18n-main'
 import { dialogParent, sessions } from './session-state'
 
-const { extensions: ATTACHMENT_EXTS, collectAttachments, extractAttachmentText } =
-  createEditorAttachments(ATTACHMENT_IMAGE_EXTS, tm, parseFileToText)
+const {
+  extensions: ATTACHMENT_EXTS,
+  collectAttachments,
+  extractAttachmentText,
+} = createEditorAttachments(ATTACHMENT_IMAGE_EXTS, tm, parseFileToText)
 
 const ATTACHMENT_IMAGE_MIME: Record<string, string> = {
   png: 'image/png',

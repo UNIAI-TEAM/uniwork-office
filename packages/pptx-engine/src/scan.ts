@@ -31,7 +31,8 @@ export interface SlideScan {
 
 // Skip complete non-element tokens: comments, CDATA and processing instructions
 // may themselves contain any number of strings that look like element tags.
-export const MARKUP_TAG = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?(?:[^<>"']|"[^"]*"|'[^']*')*>/g
+export const MARKUP_TAG =
+  /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?(?:[^<>"']|"[^"]*"|'[^']*')*>/g
 export const TAG_NAME = /^<\/?\s*([A-Za-z_][\w:.-]*)/
 
 // mc:AlternateContent: scanned as an element so its Choice (e.g. a chartEx frame)

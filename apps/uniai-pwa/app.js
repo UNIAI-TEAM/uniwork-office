@@ -312,12 +312,7 @@ lightScheme.addEventListener('change', () => {
 })
 
 function applyPrefs() {
-  const theme =
-    prefs.theme === 'system'
-      ? lightScheme.matches
-        ? 'light'
-        : 'dark'
-      : prefs.theme
+  const theme = prefs.theme === 'system' ? (lightScheme.matches ? 'light' : 'dark') : prefs.theme
   document.documentElement.dataset.theme = theme
   const lang = prefs.lang === 'en' ? 'en' : 'vi'
   document.documentElement.lang = lang
@@ -1756,7 +1751,12 @@ el.btnSettingsClose?.addEventListener('click', () => setSettingsOpen(false))
 el.settingsModal.addEventListener('click', (event) => {
   if (event.target !== el.settingsModal) return
   const { left, right, top, bottom } = el.settingsModal.getBoundingClientRect()
-  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)
+  if (
+    event.clientX < left ||
+    event.clientX > right ||
+    event.clientY < top ||
+    event.clientY > bottom
+  )
     setSettingsOpen(false)
 })
 

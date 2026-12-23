@@ -31,17 +31,20 @@ const documentXmlOf = async (bytes: Uint8Array): Promise<string> =>
   (await JSZip.loadAsync(bytes)).file('word/document.xml')!.async('string')
 
 describe('MERGEFIELD', () => {
-  it.each([
-    'w:instr="MERGEFIELD &quot;Full Name&quot;"',
-    'w:instr = \'MERGEFIELD "Full Name"\'',
-  ])('keeps a simple merge instruction editable with either XML delimiter (%s)', async (attr) => {
-    const parsed = await parseDocx(await buildDocx({
-      bodyXml: `<w:p><w:r><w:t>Name:</w:t></w:r><w:fldSimple ${attr}><w:r><w:t>Ada</w:t></w:r></w:fldSimple></w:p>`,
-    }))
-    expect(parsed.blocks[0]?.runs?.map((run) => [run.text, run.instrField])).toEqual([
-      ['Name:', undefined], ['Ada', 'MERGEFIELD "Full Name"'],
-    ])
-  })
+  it.each(['w:instr="MERGEFIELD &quot;Full Name&quot;"', 'w:instr = \'MERGEFIELD "Full Name"\''])(
+    'keeps a simple merge instruction editable with either XML delimiter (%s)',
+    async (attr) => {
+      const parsed = await parseDocx(
+        await buildDocx({
+          bodyXml: `<w:p><w:r><w:t>Name:</w:t></w:r><w:fldSimple ${attr}><w:r><w:t>Ada</w:t></w:r></w:fldSimple></w:p>`,
+        }),
+      )
+      expect(parsed.blocks[0]?.runs?.map((run) => [run.text, run.instrField])).toEqual([
+        ['Name:', undefined],
+        ['Ada', 'MERGEFIELD "Full Name"'],
+      ])
+    },
+  )
   it('keeps the field in a body paragraph instead of falling back to passthrough', async () => {
     const doc = await parseDocx(
       await buildDocx({

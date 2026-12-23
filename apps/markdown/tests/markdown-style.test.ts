@@ -304,9 +304,9 @@ describe('edited blocks keep their conventions', () => {
 
   it('writes a zero start supplied by the editor schema', () => {
     const editor = createEditor()
-    expect(
-      replaceBlock(editor, '1. old\n', 0, '<ol start="0"><li><p>Setup</p></li></ol>'),
-    ).toBe('0. Setup\n')
+    expect(replaceBlock(editor, '1. old\n', 0, '<ol start="0"><li><p>Setup</p></li></ol>')).toBe(
+      '0. Setup\n',
+    )
   })
 
   it('lazy continuation lines are indented to the content column', () => {

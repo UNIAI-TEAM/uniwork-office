@@ -214,7 +214,10 @@ export function recomputePivotData(
   // first, then recompute.
   const axisFieldSet = axisFields(definition)
   for (const field of axisFieldSet) {
-    const known = new Set(definition.fields[field]?.sharedItems.map((value) => memberKey(definition, field, value)) ?? [])
+    const known = new Set(
+      definition.fields[field]?.sharedItems.map((value) => memberKey(definition, field, value)) ??
+        [],
+    )
     for (const row of rows) {
       if (!known.has(sourceKey(definition, field, row[field]))) {
         throw new PivotRefreshError(

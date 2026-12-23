@@ -236,7 +236,10 @@ describe('importSkillDir', () => {
   })
 
   it('refuses a folder whose name cannot be used as a skill name', () => {
-    const { save, src, cleanup } = scaffold({}, { '.hidden-skill': SKILL('hidden', 'A docx thing') })
+    const { save, src, cleanup } = scaffold(
+      {},
+      { '.hidden-skill': SKILL('hidden', 'A docx thing') },
+    )
     expect(() => importSkillDir(join(src, '.hidden-skill'), save)).toThrow(
       'skill-import:invalid-folder-name',
     )

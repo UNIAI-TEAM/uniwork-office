@@ -43,15 +43,19 @@ describe('withMergeOutputWriter', () => {
 
   it('keeps the file inside the folder the user chose', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-merge-out-'))
-    const path = await withMergeOutputWriter(dir, (write) => write('../escape', Buffer.from('letter')))
+    const path = await withMergeOutputWriter(dir, (write) =>
+      write('../escape', Buffer.from('letter')),
+    )
     expect(path.startsWith(dir)).toBe(true)
   })
 
   it('keeps the bytes from two batches with the same recipient name', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-merge-out-'))
-    const paths = await Promise.all(['one', 'two'].map((text) =>
-      withMergeOutputWriter(dir, (write) => write('Recipient', Buffer.from(text))),
-    ))
+    const paths = await Promise.all(
+      ['one', 'two'].map((text) =>
+        withMergeOutputWriter(dir, (write) => write('Recipient', Buffer.from(text))),
+      ),
+    )
     expect(new Set(paths).size).toBe(2)
     expect(await Promise.all(paths.map((path) => readFile(path, 'utf8')))).toEqual(['one', 'two'])
   })
@@ -59,11 +63,13 @@ describe('withMergeOutputWriter', () => {
   it('sweeps the private stage on abort without discarding published recipients', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-merge-out-'))
     try {
-      await expect(withMergeOutputWriter(dir, async (write) => {
-        await write('Ada', Buffer.from('first'))
-        await write('Ada', Buffer.from('second'))
-        throw new Error('later recipient failed')
-      })).rejects.toThrow('later recipient failed')
+      await expect(
+        withMergeOutputWriter(dir, async (write) => {
+          await write('Ada', Buffer.from('first'))
+          await write('Ada', Buffer.from('second'))
+          throw new Error('later recipient failed')
+        }),
+      ).rejects.toThrow('later recipient failed')
       expect((await readdir(dir)).sort()).toEqual(['Ada-2.docx', 'Ada.docx'])
       expect(await readFile(join(dir, 'Ada.docx'), 'utf8')).toBe('first')
       expect(await readFile(join(dir, 'Ada-2.docx'), 'utf8')).toBe('second')

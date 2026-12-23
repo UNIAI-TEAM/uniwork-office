@@ -56,7 +56,6 @@ describe('workbookSaveRequestSchema', () => {
   })
 })
 
-
 describe('dense worksheet filter visibility', () => {
   const range = { startRow: 6, endRow: 100_010, startColumn: 0, endColumn: 2 }
   const rows = Array.from({ length: 100_003 }, (_, i) => range.endRow - i)

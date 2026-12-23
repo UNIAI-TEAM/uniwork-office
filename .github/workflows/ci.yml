@@ -283,7 +283,6 @@ jobs:
       - name: Check committed fixtures match the generator
         run: git diff --exit-code -- fixtures/generated
 
-
       # `sheet apply`'s dependent-cache audit lives in the Rust xlsx-sidecar, and
       # the CLI suite skips its sidecar-backed tests (`it.skipIf(!sidecar)`) when
       # the binary is missing. Only the sheets package's test script builds it,

@@ -161,7 +161,7 @@ function recordAt(data: MergeData, index: number): MergeRecord {
 
 /** the value a record holds for `name`, or '' when the column is absent */
 export function valueOf(record: MergeRecord, name: string): string {
-  return Object.hasOwn(record, name) ? record[name] ?? '' : ''
+  return Object.hasOwn(record, name) ? (record[name] ?? '') : ''
 }
 
 /**

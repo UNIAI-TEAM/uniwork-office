@@ -20,7 +20,11 @@ function loadSettings(path: string, forUpdate: boolean): Record<string, unknown>
   } catch (err) {
     // Missing or malformed JSON can be initialized. An I/O failure does not
     // establish an empty preimage for a read-modify-write.
-    if (forUpdate && !(err instanceof SyntaxError) && (err as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (
+      forUpdate &&
+      !(err instanceof SyntaxError) &&
+      (err as NodeJS.ErrnoException).code !== 'ENOENT'
+    ) {
       throw err
     }
   }

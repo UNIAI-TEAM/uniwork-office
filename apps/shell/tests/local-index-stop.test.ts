@@ -16,16 +16,25 @@ it('stops a pending scan before it starts a worker on the next root', async () =
   const dbPath = join(dir, 'index.db')
   const db = new FileIndexStore(dbPath)
   db.upsert({ path: file, mtimeMs: 1, sizeBytes: 10 }, 'Local work', 'ok')
-  const index = new FileIndexer(db, worker, { roots: () => [dir, join(dir, 'remaining')], extraPaths: () => [] })
+  const index = new FileIndexer(db, worker, {
+    roots: () => [dir, join(dir, 'remaining')],
+    extraPaths: () => [],
+  })
   const post = vi.spyOn(Worker.prototype, 'postMessage')
   try {
     const pending = index.scan()
     index.stop()
     db.close() // Shell closes SQLite immediately after stop.
     await pending
-    expect(post.mock.calls.filter(([msg]) => msg.type === 'scan').map(([msg]) => msg.root)).toEqual([dir])
+    expect(post.mock.calls.filter(([msg]) => msg.type === 'scan').map(([msg]) => msg.root)).toEqual(
+      [dir],
+    )
     const reopened = new FileIndexStore(dbPath)
-    try { expect(reopened.search('Local').hits.map(h => h.path)).toEqual([file]) } finally { reopened.close() }
+    try {
+      expect(reopened.search('Local').hits.map((h) => h.path)).toEqual([file])
+    } finally {
+      reopened.close()
+    }
   } finally {
     index.stop()
     post.mockRestore()
@@ -49,13 +58,15 @@ it('does not replace a healthy index row with a worker-exit error at shutdown', 
     const exit = once(post.mock.contexts[0] as Worker, 'exit')
     index.stop()
     await exit
-    await new Promise<void>(resolve => setImmediate(resolve))
+    await new Promise<void>((resolve) => setImmediate(resolve))
     db.close()
     const reopened = new FileIndexStore(dbPath)
     try {
       expect(reopened.listAll().get(file)?.status).toBe('ok')
-      expect(reopened.search('previous').hits.map(h => h.path)).toEqual([file])
-    } finally { reopened.close() }
+      expect(reopened.search('previous').hits.map((h) => h.path)).toEqual([file])
+    } finally {
+      reopened.close()
+    }
   } finally {
     index.stop()
     post.mockRestore()

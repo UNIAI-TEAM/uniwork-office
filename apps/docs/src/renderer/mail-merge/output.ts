@@ -122,7 +122,8 @@ export async function buildMailMergeFiles(
   window.dispatchEvent(new Event('ai-docs-commit-tables'))
   // Capture the settled settings once. Re-reading the editor context inside
   // each save would also replace the envelope or label paper with the template's.
-  if (ctx.settleFontSettings) ctx = { ...(await ctx.settleFontSettings()), settleFontSettings: undefined }
+  if (ctx.settleFontSettings)
+    ctx = { ...(await ctx.settleFontSettings()), settleFontSettings: undefined }
   if (generation !== currentDocGeneration() || !ctx.editor || !ctx.doc) return []
   const template = ctx.editor.getJSON() as PmNode
   if (request.mode === 'labels' || request.mode === 'envelopes') {
@@ -146,12 +147,13 @@ export async function buildMailMergeFiles(
     }
     return files
   }
-  const merged = request.mode === 'labels'
-    ? labelSheetDoc(
-        request.records.map((row) => cellContentOf(substituteMergeFields(template, row))),
-        request.layout!,
-      )
-    : mergeAllRecords(template, request.records)
+  const merged =
+    request.mode === 'labels'
+      ? labelSheetDoc(
+          request.records.map((row) => cellContentOf(substituteMergeFields(template, row))),
+          request.layout!,
+        )
+      : mergeAllRecords(template, request.records)
   const bytes = await buildDocBytes(ctx, merged)
   if (!bytes || generation !== currentDocGeneration()) return []
   return [{ name: mergedDocumentName(ctx), bytes }]

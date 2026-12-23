@@ -863,7 +863,10 @@ export interface SheetCsv {
  * same shape the app's Export as CSV writes. Rows are produced band by band so
  * a wide, sparse used range never needs a dense grid of the whole sheet.
  */
-export async function sheetToCsv(path: string, opts: { sheet?: string; neutralizeFormulas?: boolean }): Promise<SheetCsv> {
+export async function sheetToCsv(
+  path: string,
+  opts: { sheet?: string; neutralizeFormulas?: boolean },
+): Promise<SheetCsv> {
   return withOpenWorkbook(path, async (client, wb) => {
     const meta = pickSheet(wb, opts.sheet) as SheetMeta
     const styles = wb.styles ?? []
@@ -903,7 +906,8 @@ export async function sheetToCsv(path: string, opts: { sheet?: string; neutraliz
           const styleIndex = c.styleIndex ?? rowStyles.get(c.row) ?? columnStyles.get(c.column)
           const format = styleIndex === undefined ? undefined : styles[styleIndex]?.numberFormat
           grid[c.row - band.startRow]![c.column] = csvField(
-            displayText(c.value, format, date1904), opts.neutralizeFormulas,
+            displayText(c.value, format, date1904),
+            opts.neutralizeFormulas,
           )
         }
         if (pending.length) {
@@ -959,7 +963,6 @@ function isCalendarDatePattern(pattern: string): boolean {
     return false
   }
 }
-
 
 // ── writing ────────────────────────────────────────────────────────────
 

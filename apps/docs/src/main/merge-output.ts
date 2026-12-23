@@ -31,11 +31,15 @@ export function withMergeOutputWriter<T>(
   return withExclusiveFileWriter(dir, (publish) =>
     run((name, bytes) => {
       const file = mergeOutputFileName(name)
-      return publish(() => {
-        const n = next.get(file) ?? 1
-        next.set(file, n + 1)
-        return join(dir, n === 1 ? file : `${file.slice(0, -5)}-${n}${file.slice(-5)}`)
-      }, bytes, true)
+      return publish(
+        () => {
+          const n = next.get(file) ?? 1
+          next.set(file, n + 1)
+          return join(dir, n === 1 ? file : `${file.slice(0, -5)}-${n}${file.slice(-5)}`)
+        },
+        bytes,
+        true,
+      )
     }),
   )
 }

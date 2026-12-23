@@ -49,7 +49,11 @@ const SOURCE = [
 
 it('respects recorded members while preserving unambiguous imported grouping', () => {
   const definition = parsePivotDefinition(PIVOT_XML, CACHE_XML.replace('v="West"', 'v="east"'))
-  const rows = [['Region', 'Product', 'Sales'], ['East', 'a', 4], ['east', 'A', 8]]
+  const rows = [
+    ['Region', 'Product', 'Sales'],
+    ['East', 'a', 4],
+    ['east', 'A', 8],
+  ]
   expect(recomputePivotData(definition, rows).data.map((r) => r[0])).toEqual([4, 8, 12])
   const edited = [...rows, ['EAST', 'A', 16]]
   expect(() => recomputePivotData(definition, edited)).toThrow(PivotRefreshError)

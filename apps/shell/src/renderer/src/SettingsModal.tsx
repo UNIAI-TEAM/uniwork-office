@@ -466,9 +466,14 @@ export function SettingsModal({
       if (alive) setDocTheme(th)
     })
     const api = window.aiOffice
-    const offUnit = typeof api.getMeasurementUnit === 'function' && typeof api.onMeasurementUnitChanged === 'function'
-      ? observeMeasurementUnit({ get: api.getMeasurementUnit, onChanged: api.onMeasurementUnitChanged }, setUnitState)
-      : undefined
+    const offUnit =
+      typeof api.getMeasurementUnit === 'function' &&
+      typeof api.onMeasurementUnitChanged === 'function'
+        ? observeMeasurementUnit(
+            { get: api.getMeasurementUnit, onChanged: api.onMeasurementUnitChanged },
+            setUnitState,
+          )
+        : undefined
     void window.aiOffice.getDefaultSaveDir?.().then((dir) => {
       if (alive && dir) setSaveDir(dir)
     })
@@ -579,9 +584,7 @@ export function SettingsModal({
   }
 
   const applyMeasurementUnit = (next: MeasurementUnit | null) => {
-    void window.aiOffice
-      .setMeasurementUnit?.(next)
-      .catch(() => undefined)
+    void window.aiOffice.setMeasurementUnit?.(next).catch(() => undefined)
   }
 
   const applyDocumentTheme = (next: DocTheme) => {
@@ -701,11 +704,18 @@ export function SettingsModal({
               >
                 {s.id === 'account' && loggedIn ? (
                   <>
-                    <span className="acct-card-avatar" aria-hidden="true">{initialsOf(account?.status?.profile, account?.status?.email)}</span>
-                    <span className="set-account-label">{displayNameOf(account?.status ?? null) || t(s.labelKey)}</span>
+                    <span className="acct-card-avatar" aria-hidden="true">
+                      {initialsOf(account?.status?.profile, account?.status?.email)}
+                    </span>
+                    <span className="set-account-label">
+                      {displayNameOf(account?.status ?? null) || t(s.labelKey)}
+                    </span>
                   </>
                 ) : (
-                  <><SectionIcon id={s.id} />{t(s.labelKey)}</>
+                  <>
+                    <SectionIcon id={s.id} />
+                    {t(s.labelKey)}
+                  </>
                 )}
                 {s.id === 'integrations' && updateDue && (
                   <span className="set-nav-dot" role="img" aria-label={t('intgUpdateDue')} />

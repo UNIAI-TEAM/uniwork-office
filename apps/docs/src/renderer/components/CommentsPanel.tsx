@@ -373,7 +373,12 @@ export const CommentsPanel = memo(function CommentsPanel({
             <>
               <div className="comment-text">{c.text}</div>
               {c.image && (
-                <img className="comment-image" src={commentImageSrc(c.image)} style={commentImageStyle(c.image)} alt="" />
+                <img
+                  className="comment-image"
+                  src={commentImageSrc(c.image)}
+                  style={commentImageStyle(c.image)}
+                  alt=""
+                />
               )}
             </>
           )}
@@ -392,7 +397,12 @@ export const CommentsPanel = memo(function CommentsPanel({
               <>
                 <div className="comment-text">{r.text}</div>
                 {r.image && (
-                  <img className="comment-image" src={commentImageSrc(r.image)} style={commentImageStyle(r.image)} alt="" />
+                  <img
+                    className="comment-image"
+                    src={commentImageSrc(r.image)}
+                    style={commentImageStyle(r.image)}
+                    alt=""
+                  />
                 )}
               </>
             )}

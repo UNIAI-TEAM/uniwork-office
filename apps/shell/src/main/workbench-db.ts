@@ -113,11 +113,9 @@ export class WorkbenchDb {
       { value: string } | undefined
     const current = row ? Number(row.value) : 0
     if (!Number.isFinite(current) || current < SCHEMA_VERSION) {
-      db
-        .prepare(
-          'INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-        )
-        .run('schema_version', String(SCHEMA_VERSION))
+      db.prepare(
+        'INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      ).run('schema_version', String(SCHEMA_VERSION))
     }
   }
 

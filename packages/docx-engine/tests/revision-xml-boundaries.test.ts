@@ -11,12 +11,18 @@ describe('revision XML boundaries', () => {
       const cell = (s: string, added = false, child = '') =>
         '<w:tc>' + (added ? mark : '') + '<w:p>' + run(s) + '</w:p>' + child + '</w:tc>'
       const row = (a: string, b: string) => '<w:tr>' + a + b + '</w:tr>'
-      return '<w:tbl>' + (restored
-        ? row(cell(name, false, nested), cell('kept'))
-        : row(cell('', true), cell('kept')) + row(cell(name, false, nested), cell('', true))) + '</w:tbl>'
+      return (
+        '<w:tbl>' +
+        (restored
+          ? row(cell(name, false, nested), cell('kept'))
+          : row(cell('', true), cell('kept')) + row(cell(name, false, nested), cell('', true))) +
+        '</w:tbl>'
+      )
     }
     const body = (restored: boolean) =>
-      table('first', restored) + table('outer', restored, table('inner', restored)) + table('last', restored)
+      table('first', restored) +
+      table('outer', restored, table('inner', restored)) +
+      table('last', restored)
     expect(applyTrackedChangesXml(body(false), 'reject')).toEqual({
       xml: body(true),
       applied: 8,

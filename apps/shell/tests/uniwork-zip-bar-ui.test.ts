@@ -156,7 +156,8 @@ describe('ZipDownloadBar (UNI-2068 ZB)', () => {
       resetFolderUploadStore()
     }
   }
-  const zipStyle = () => (host.querySelector('.transfer-bars[data-edge="right"]') as HTMLElement).style
+  const zipStyle = () =>
+    (host.querySelector('.transfer-bars[data-edge="right"]') as HTMLElement).style
 
   it('splits a narrow pane with the folder-upload bars while both are on screen (TVZ-1)', async () =>
     withPane(750, async () => {
