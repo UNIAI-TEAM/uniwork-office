@@ -43,6 +43,7 @@ export interface CsvWorksheet {
     numColumns: number,
   ): { getDisplayValues(): string[][]; getRawValues(): unknown[][] }
   getSheet(): {
+    getCell?(row: number, column: number): ICellData | null | undefined
     getCellRaw?(row: number, column: number): ICellData | null | undefined
     getCellMatrix(): {
       forValue(
@@ -156,16 +157,18 @@ export function serializeActiveSheetCsv(
         for (let column = 0; column < row.length; column += 1) {
           let display = row[column] ?? ''
           // A cell shown as a document ends in the document's own CRLF, which is not cell text.
-          if (display.endsWith('\r\n')) {
+          if (
+            display.endsWith('\r\n') &&
+            sheet.getSheet().getCell?.(start + offset, column)?.p?.body?.dataStream === display
+          ) {
             const cell = sheet.getSheet().getCellRaw?.(start + offset, column)
             // With wrapping off that document joins manual breaks too. In-place Save must
             // retain the cell's literal text, not the display document.
             const stored = preserveStoredText && cell?.f == null && cell?.si == null ? cell : null
-            if (stored?.p && typeof stored.v === 'string' && /[\r\n]/.test(stored.v)) {
-              display = stored.v
-            } else if (cell?.v !== display) {
-              display = (stored?.p?.body?.dataStream || display).replace(/\r\n$/, '')
-            }
+            display =
+              stored?.p && typeof stored.v === 'string' && /[\r\n]/.test(stored.v)
+                ? stored.v
+                : (stored?.p?.body?.dataStream || display).replace(/\r\n$/, '')
             row[column] = display
           }
           const raw = raws?.[offset]?.[column]
