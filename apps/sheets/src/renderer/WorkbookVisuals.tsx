@@ -1020,10 +1020,12 @@ function EditableShapeVisual({
     // defaults — install grows the grid to the committed anchor, and Univer
     // gives the new rows/columns exactly these default sizes.
     const config = worksheet.getSheet().getConfig()
-    const { columnWidth, rowHeight, maxColumn, maxRow } = sheetMetrics(
-      worksheet,
-      sizesWithCells(visual),
-    )
+    // The pointer moves over visible cells only. A drawing that does not size
+    // with cells still measures its frame over the hidden ones.
+    const visible = sheetMetrics(worksheet, true)
+    const { columnWidth, rowHeight, maxColumn, maxRow } = sizesWithCells(visual)
+      ? visible
+      : sheetMetrics(worksheet, false)
     let fromX = gridMarker(anchor.fromColumn, anchor.fromColumnOffset, columnWidth)
     let fromY = gridMarker(anchor.fromRow, anchor.fromRowOffset, rowHeight)
     // Drag from the clamped geometry the user sees, not the raw overflowing
@@ -1053,18 +1055,21 @@ function EditableShapeVisual({
       // actually covered to both markers, so a clamped drag cannot shrink
       // the frame.
       const effectiveShift = (
-        delta: number,
+        screenDelta: number,
         from: AnchorMarker,
         to: AnchorMarker,
+        visibleSizeOf: (index: number) => number,
         sizeOf: (index: number) => number,
         maxIndex: number,
       ): number => {
-        if (delta === 0) return 0
+        if (screenDelta === 0) return 0
+        const dropped = walkMarker(from, screenDelta, visibleSizeOf, maxIndex)
+        const delta = markerSpan(from, dropped, sizeOf)
         const leading = delta > 0 ? to : from
         return markerSpan(leading, walkMarker(leading, delta, sizeOf, maxIndex), sizeOf)
       }
-      const shiftX = effectiveShift(dx, fromX, toX, columnWidth, maxColumn)
-      const shiftY = effectiveShift(dy, fromY, toY, rowHeight, maxRow)
+      const shiftX = effectiveShift(dx, fromX, toX, visible.columnWidth, columnWidth, maxColumn)
+      const shiftY = effectiveShift(dy, fromY, toY, visible.rowHeight, rowHeight, maxRow)
       fromX = walkMarker(fromX, shiftX, columnWidth, maxColumn)
       fromY = walkMarker(fromY, shiftY, rowHeight, maxRow)
       toX = walkMarker(toX, shiftX, columnWidth, maxColumn)
@@ -1072,16 +1077,34 @@ function EditableShapeVisual({
     } else {
       // Resize handles: each edge moves its own anchor marker,
       // never past the opposite edge minus the minimum frame.
+      const moveLeadingEdge = (
+        delta: number,
+        from: AnchorMarker,
+        to: AnchorMarker,
+        visibleSizeOf: (index: number) => number,
+        sizeOf: (index: number) => number,
+        maxIndex: number,
+      ): [AnchorMarker, AnchorMarker] => {
+        const size = markerSpan(from, to, sizeOf)
+        const edge = walkMarker(
+          from,
+          Math.min(delta, size - MIN_FRAME_PIXELS),
+          visibleSizeOf,
+          maxIndex,
+        )
+        if (visibleSizeOf === sizeOf) return [edge, to]
+        // Hidden cells count in the frame but not on screen: walk the opposite
+        // edge again so that it stays where the user sees it.
+        const covered = markerSpan(from, edge, visibleSizeOf)
+        return [edge, walkMarker(edge, size - covered, sizeOf, maxIndex)]
+      }
       if (cornerEast(corner)) {
         toX = walkMarker(toX, dx, columnWidth, maxColumn)
         if (markerSpan(fromX, toX, columnWidth) < MIN_FRAME_PIXELS) {
           toX = walkMarker(fromX, MIN_FRAME_PIXELS, columnWidth, maxColumn)
         }
       } else if (cornerWest(corner)) {
-        fromX = walkMarker(fromX, dx, columnWidth, maxColumn)
-        if (markerSpan(fromX, toX, columnWidth) < MIN_FRAME_PIXELS) {
-          fromX = walkMarker(toX, -MIN_FRAME_PIXELS, columnWidth, maxColumn)
-        }
+        ;[fromX, toX] = moveLeadingEdge(dx, fromX, toX, visible.columnWidth, columnWidth, maxColumn)
       }
       if (cornerSouth(corner)) {
         toY = walkMarker(toY, dy, rowHeight, maxRow)
@@ -1089,10 +1112,7 @@ function EditableShapeVisual({
           toY = walkMarker(fromY, MIN_FRAME_PIXELS, rowHeight, maxRow)
         }
       } else if (cornerNorth(corner)) {
-        fromY = walkMarker(fromY, dy, rowHeight, maxRow)
-        if (markerSpan(fromY, toY, rowHeight) < MIN_FRAME_PIXELS) {
-          fromY = walkMarker(toY, -MIN_FRAME_PIXELS, rowHeight, maxRow)
-        }
+        ;[fromY, toY] = moveLeadingEdge(dy, fromY, toY, visible.rowHeight, rowHeight, maxRow)
       }
     }
     let frameSize: { width: number; height: number } | undefined

@@ -27,6 +27,7 @@ interface WorksheetLike {
     getConfig(): { defaultColumnWidth: number; defaultRowHeight: number }
     getColVisible(index: number): boolean
     getRowVisible(index: number): boolean
+    getRowManager(): { getRowHeight(index: number): number }
   }
 }
 
@@ -51,7 +52,8 @@ export function sheetMetrics(worksheet: WorksheetLike, visible: boolean): SheetM
       index < gridRows
         ? visible && !sheet.getRowVisible(index)
           ? 0
-          : Math.max(worksheet.getRowHeight(index), 1)
+          : // a filtered row answers 0 here; its own height is still in the row data
+            Math.max(worksheet.getRowHeight(index) || sheet.getRowManager().getRowHeight(index), 1)
         : Math.max(config.defaultRowHeight, 1),
     maxColumn: XLSX_MAX_COLUMN,
     maxRow: XLSX_MAX_ROW,
