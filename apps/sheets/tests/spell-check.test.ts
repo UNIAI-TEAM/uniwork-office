@@ -115,6 +115,11 @@ describe('collectWorkbookTextCells', () => {
     expect(cellHoldsFileFormula(state, 'copy-of-copy', 0, 0)).toBe(true)
     expect(cellHoldsFileFormula(state, 'copy', 1, 0)).toBe(false)
 
+    // an area only the first copy has scrolled to
+    state.formulaText.set('copy', new Map([['7:0', '=IF(TRUE,"teh")']]))
+    expect(cellHoldsFileFormula(state, 'copy-of-copy', 7, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 's', 7, 0)).toBe(false)
+
     // the copy's own row changes and edits count, not the source's
     recordStructuralOp(editJournal, 'copy', { kind: 'insert-rows', index: 0, count: 1 })
     expect(cellHoldsFileFormula(state, 'copy', 0, 0)).toBe(false)

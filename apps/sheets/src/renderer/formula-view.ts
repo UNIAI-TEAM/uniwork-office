@@ -23,7 +23,7 @@ import { BEFORE_CELL_EDIT, INTERCEPTOR_POINT, SheetInterceptorService } from '@u
 import { IEditorBridgeService } from '@univerjs/sheets-ui'
 
 import { formulaToLocal, getNumberSeparators } from './number-separators'
-import { lazyFileSheetId, type LazyWorkbookState, type UniverRuntime } from './univer-state'
+import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import { screenToFile } from './view-transform'
 
 /// Formula-view sheets for blank/demo workbooks (no LazyWorkbookState).
@@ -80,14 +80,21 @@ export function cellHoldsFileFormula(
   const fileRow = screenToFile(ops, 'row', row)
   const fileColumn = screenToFile(ops, 'column', column)
   if (fileRow === null || fileColumn === null) return false
-  // a copied sheet starts with its source's cells, indexed under the source
-  return [sheetId, lazyFileSheetId(state, sheetId)].some(
-    (id) =>
+  // a copied sheet starts with its source's cells, indexed under the source,
+  // which may itself be a copy
+  let id: string | undefined = sheetId
+  while (id !== undefined) {
+    if (
       // an index that overflowed and was dropped cannot prove the cell clean
       state.formulaTextTruncated.has(id) ||
       state.formulaText.get(id)?.has(`${fileRow}:${fileColumn}`) === true ||
-      state.sharedFormulaGroups.get(id)?.groupAt(fileRow, fileColumn) !== undefined,
-  )
+      state.sharedFormulaGroups.get(id)?.groupAt(fileRow, fileColumn) !== undefined
+    ) {
+      return true
+    }
+    id = state.streamAliases?.get(id)
+  }
+  return false
 }
 
 export function installFormulaViewInterceptor(
