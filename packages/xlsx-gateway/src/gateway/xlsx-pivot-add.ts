@@ -1121,13 +1121,25 @@ function axisPivotField(
   captions?: readonly string[],
   values?: readonly PivotMember[],
 ): string {
+  // A caption has to name one member. Numbers that a format rounds to the same
+  // text, or to the text of another member, keep their own value as the label.
+  const labels = new Map<string, number>()
+  captions?.forEach((caption, index) => {
+    const value = values?.[index]
+    const shown = new Set([caption.toLowerCase()])
+    if (typeof value === 'number') shown.add(String(value).toLowerCase())
+    for (const label of shown) labels.set(label, (labels.get(label) ?? 0) + 1)
+  })
   // Filtered-out members are written as hidden entries (h="1"), which is how
   // an applied filter is persisted in the file.
   const items = Array.from({ length: itemCount }, (_, index) => {
     const value = values?.[index]
     const caption = captions?.[index]
     const name =
-      typeof value === 'number' && caption !== undefined && caption !== String(value)
+      typeof value === 'number' &&
+      caption !== undefined &&
+      caption !== String(value) &&
+      labels.get(caption.toLowerCase()) === 1
         ? ` n="${escapeCacheText(caption)}"`
         : ''
     return `<item x="${index}"${name}${hidden?.has(index) ? ' h="1"' : ''}/>`
