@@ -317,10 +317,8 @@ export const zhTW = {
   appTableSideBySide:
     '這些列包含兩個並排的表格，其中一個會失去全部資料——請改為清除該表格的儲存格內容。',
   appTableLastRow: '這是表格的最後一列資料，且已是空白——如不再需要，請刪除整個表格。',
-  appArrayMoveRows:
-    '這些列屬於跨越其他列的陣列公式——請移動該公式的所有列，或先清除公式。',
-  appTableTooManyRuns:
-    '篩選後的列分成太多不相連的群組——請分成較小的部分刪除。',
+  appArrayMoveRows: '這些列屬於跨越其他列的陣列公式——請移動該公式的所有列，或先清除公式。',
+  appTableTooManyRuns: '篩選後的列分成太多不相連的群組——請分成較小的部分刪除。',
   appTableMoveRows:
     '可以在 Excel 表格內移動資料列，或移動整個表格，但不能把標題列、合計列或部分資料列移出表格。',
   appTableFilterRange: '篩選不能跨越 Excel 表格的邊界——請選取表格內的一個儲存格，或表格外的範圍。',

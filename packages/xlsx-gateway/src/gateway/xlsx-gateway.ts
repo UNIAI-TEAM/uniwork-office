@@ -624,8 +624,10 @@ export async function readSheetRows(buffer: Buffer, sheetName?: string): Promise
   const workbookXml = await zip.readText('xl/workbook.xml')
   const sharedStrings = await readSharedStrings(zip)
   const sheets = parseSheetElements(workbookXml)
-  const sheet = sheetName === undefined ? sheets[0] : sheets.find((entry) => entry.name === sheetName)
-  if (!sheet && sheetName === undefined) throw new Error('Workbook contains no readable worksheets.')
+  const sheet =
+    sheetName === undefined ? sheets[0] : sheets.find((entry) => entry.name === sheetName)
+  if (!sheet && sheetName === undefined)
+    throw new Error('Workbook contains no readable worksheets.')
   const worksheetXml = await zip.readText(await sheetPath(zip, sheet, sheetName))
   const dateStyles = (await zip.has('xl/styles.xml'))
     ? dateStyleIndexes(await zip.readText('xl/styles.xml'))
@@ -1473,7 +1475,7 @@ export async function planCellEditsToXlsx(
           ? ownTables.has(path)
             ? xml
             : shiftCrossSheetTableFormulas(xml, sheetName, ops)
-        : shiftCrossSheetFormulas(xml, sheetName, ops)
+          : shiftCrossSheetFormulas(xml, sheetName, ops)
       if (shifted === xml) continue
       if (trackedName !== undefined) {
         worksheetXmls.set(trackedName, shifted)
@@ -1551,9 +1553,12 @@ export async function planCellEditsToXlsx(
     sheetPlan?.additions.some((addition) => addition.sourceSheetName !== undefined)
   ) {
     const workbook = await pkg.readText('xl/workbook.xml')
-    const saved = await pkg.has(REDACTION_PART_PATH)
+    const saved = (await pkg.has(REDACTION_PART_PATH))
       ? parseRedactionPart(await pkg.readText(REDACTION_PART_PATH))
-      : parseRedactionNameMirror(workbook, parseSheetElements(workbook).map((sheet) => sheet.name))
+      : parseRedactionNameMirror(
+          workbook,
+          parseSheetElements(workbook).map((sheet) => sheet.name),
+        )
     if (saved.length > 0) knownRedactions = saved
   }
   const rekeyed =
@@ -1857,7 +1862,9 @@ export async function planCellEditsToXlsx(
   for (const cachePath of pivotCacheRefreshPaths) {
     const cacheXml = await pkg.readText(cachePath)
     const parts = ownedCaches?.get(cachePath)
-    const refreshed = parts ? await syncSimplePivotCache(pkg, parts, cacheXml, touchedEntries) : cacheXml
+    const refreshed = parts
+      ? await syncSimplePivotCache(pkg, parts, cacheXml, touchedEntries)
+      : cacheXml
     pkg.write(cachePath, setPivotRefreshOnLoad(refreshed))
     touchedEntries.add(cachePath)
   }
@@ -2835,7 +2842,8 @@ function readHeaderCellText(
     const text = sharedStrings[Number(rawValue)] ?? ''
     return text === '' ? { kind: 'blank' } : { kind: 'text', text, plain: true }
   }
-  if (type === 'b') return { kind: 'text', text: isTrueBooleanCell(rawValue) ? 'TRUE' : 'FALSE', plain: false }
+  if (type === 'b')
+    return { kind: 'text', text: isTrueBooleanCell(rawValue) ? 'TRUE' : 'FALSE', plain: false }
   const text = type === 'str' ? decodeCellText(rawValue) : decodeXmlText(rawValue)
   if (text === '') return { kind: 'blank' }
   return { kind: 'text', text, plain: type === 'str' }
