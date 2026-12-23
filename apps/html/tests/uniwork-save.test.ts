@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (event: { sender: FakeWebContents }, ...args: unknown[]) => unknown
@@ -86,6 +87,7 @@ import {
   setHtmlUserSaveHook,
   setUniworkDocumentPolicy,
 } from '../src/main/html-main'
+import { writeImageIntoOwnedAssets } from '../src/main/asset-lifecycle'
 import { HTML_CHANNELS } from '../src/shared/ipc'
 import type { SaveHtmlRequest, SaveHtmlResult } from '../src/shared/ipc'
 
@@ -282,5 +284,35 @@ describe('html bound and view-only UniWork copies', () => {
         mcp: false,
       }),
     ).toEqual({ write: false, fireHook: false })
+  })
+})
+
+describe('html save picture cleanup', () => {
+  it.each([
+    ['a commented-out CSS rule', '<style>/* .a{background:url(assets/a.png)} */</style>'],
+    ['a noscript fallback', '<noscript><img src="assets/a.png"></noscript>'],
+    ['a script string', `<script>const s=['<img src="assets/a.png">']</script>`],
+    ['a frame document', '<iframe srcdoc="<img src=&quot;assets/a.png&quot;>"></iframe>'],
+    ['a lazy-load attribute', '<img data-src="assets/a.png">'],
+    ['a srcset', '<picture><source srcset="assets/a.png 2x"></picture>'],
+    ['a video poster', '<video poster="assets/a.png"></video>'],
+    ['an SVG image', '<svg><image href="assets/a.png"/></svg>'],
+    ['a link', '<a href="assets/a.png">open</a>'],
+    ['an escaped address', '<a href="assets&#47;%61.png">open</a>'],
+  ])('keeps an inserted picture that is only named in %s', async (_form, text) => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    expect(await save(contents, { text })).toMatchObject({ ok: true })
+    expect(existsSync(join(dirname(path), picture))).toBe(true)
+  })
+
+  it('keeps a picture that only a sibling page links to, and removes an unused one', async () => {
+    const { path, contents } = await openDocument()
+    const linked = await writeImageIntoOwnedAssets(path, 'linked.png', Buffer.from('linked'))
+    const unused = await writeImageIntoOwnedAssets(path, 'unused.png', Buffer.from('unused'))
+    await writeFile(join(dirname(path), 'other.html'), `<a href="${linked}">open</a>`)
+    expect(await save(contents, { text: '<p>No picture</p>' })).toMatchObject({ ok: true })
+    expect(existsSync(join(dirname(path), linked))).toBe(true)
+    expect(existsSync(join(dirname(path), unused))).toBe(false)
   })
 })

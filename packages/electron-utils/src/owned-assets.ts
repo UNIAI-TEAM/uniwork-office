@@ -56,6 +56,32 @@ function keepReferences(manifest: OwnedAssetManifest, keep: (name: string) => bo
   }
 }
 
+/**
+ * Owned files whose name occurs anywhere in a document. Deleting a picture cannot be undone, so
+ * cleanup keeps it for any mention: srcset, a link, a comment, a script string, a wiki embed.
+ */
+function mentionedAssets(text: string, ownedNames: ReadonlySet<string>): string[] {
+  if (ownedNames.size === 0) return []
+  const plain = (value: string) => value.normalize('NFC').toLowerCase()
+  const decoded = text
+    .replace(/&#(?:x([0-9a-f]{1,6})|(\d{1,7}));?/gi, (entity, hex, decimal) => {
+      const code = hex ? parseInt(hex, 16) : Number(decimal)
+      return code <= 0x10ffff ? String.fromCodePoint(code) : entity
+    })
+    .replace(/&amp;/gi, '&')
+    .replace(/&apos;/gi, "'")
+    .replace(/(?:%[0-9a-f]{2})+/gi, (escaped) => {
+      try {
+        return decodeURIComponent(escaped)
+      } catch {
+        return escaped
+      }
+    })
+    .replace(/\\/g, '')
+  const written = [plain(text), plain(decoded)]
+  return [...ownedNames].filter((name) => written.some((value) => value.includes(plain(name))))
+}
+
 async function siblingReferences(
   documentPath: string,
   ownedNames: ReadonlySet<string>,
@@ -87,6 +113,7 @@ async function siblingReferences(
           const name = ownedNameForSource(source)
           if (name && ownedNames.has(name)) references.add(name)
         }
+        for (const name of mentionedAssets(text, ownedNames)) references.add(name)
         if (references.size === ownedNames.size) return references
       } catch {
         return new Set(ownedNames)
@@ -361,7 +388,7 @@ export function createAssetLifecycle({
   async function reconcileOwnedAssets(
     documentPath: string,
     imageSources: readonly string[],
-    options: { pendingNames?: readonly string[] } = {},
+    options: { pendingNames?: readonly string[]; text?: string } = {},
   ): Promise<ReconcileResult> {
     const result: ReconcileResult = { deleted: [], preserved: [], errors: [] }
     try {
@@ -405,6 +432,9 @@ export function createAssetLifecycle({
         for (const source of imageSources) {
           const name = ownedNameForSource(source)
           if (name && ownedNames.has(name)) currentReferences.add(name)
+        }
+        for (const name of mentionedAssets(options.text ?? '', ownedNames)) {
+          currentReferences.add(name)
         }
         const key = documentKey(documentPath)
         if (currentReferences.size > 0) {

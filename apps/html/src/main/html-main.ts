@@ -1300,7 +1300,10 @@ function registerHtmlIpc(): void {
           : currentPath && resolve(currentPath) === resolve(target)
             ? pendingAtRequest
             : []
-        const reconciled = await reconcileOwnedAssets(target, savedImageSources, { pendingNames })
+        const reconciled = await reconcileOwnedAssets(target, savedImageSources, {
+          pendingNames,
+          text: textToWrite,
+        })
         if (reconciled.errors.length > 0) {
           console.warn('[html] asset reconciliation incomplete:', reconciled.errors)
         }

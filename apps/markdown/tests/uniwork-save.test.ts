@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { app } from 'electron'
 import { tmpdir } from 'node:os'
@@ -85,6 +86,7 @@ import {
   setMarkdownUserSaveHook,
   setUniworkDocumentPolicy,
 } from '../src/main/markdown-main'
+import { writeImageIntoOwnedAssets } from '../src/main/asset-lifecycle'
 import { MARKDOWN_CHANNELS } from '../src/shared/ipc'
 import type { SaveMarkdownRequest, SaveMarkdownResult } from '../src/shared/ipc'
 
@@ -342,4 +344,24 @@ it('can retry Convert and open after the cache directory becomes available', asy
   } finally {
     userData.mockReturnValue(tmpdir())
   }
+})
+
+describe('markdown save picture cleanup', () => {
+  it.each([
+    ['a reference definition', '![pic][a]\n\n[a]: assets/a.png\n'],
+    ['a wiki embed', '![[assets/a.png]]\n'],
+    ['a link', '[open](assets/a.png)\n'],
+  ])('keeps an inserted picture that is only named in %s', async (_form, text) => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    expect(await save(contents, { text })).toMatchObject({ ok: true })
+    expect(existsSync(join(dirname(path), picture))).toBe(true)
+    // the same form in a neighbouring note protects the file too
+    await writeFile(join(dirname(path), 'other.md'), text)
+    expect(await save(contents, { text: 'No picture\n' })).toMatchObject({ ok: true })
+    expect(existsSync(join(dirname(path), picture))).toBe(true)
+    await rm(join(dirname(path), 'other.md'))
+    expect(await save(contents, { text: 'Still none\n' })).toMatchObject({ ok: true })
+    expect(existsSync(join(dirname(path), picture))).toBe(false)
+  })
 })
