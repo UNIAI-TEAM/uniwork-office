@@ -254,6 +254,20 @@ describe('markdown disk watcher vs UniWork bound copies', () => {
     expect(await readFile(path, 'utf8')).toBe('outside edit')
   })
 
+  it('still sees an outside edit that landed while a Save As was failing', async () => {
+    const { path, dir, contents } = await openDocument()
+    const taken = join(dir, 'folder.md')
+    await mkdir(taken)
+    showSaveDialogWithMemory.mockImplementation(async () => {
+      await writeFile(path, 'outside edit')
+      return { canceled: false, filePath: taken }
+    })
+    expect(await save(contents, { mode: 'saveAs' })).toMatchObject({ ok: false })
+    await settleWatch()
+    expect(await save(contents, { text: 'user text' })).toMatchObject({ conflict: true })
+    expect(await readFile(path, 'utf8')).toBe('outside edit')
+  })
+
   it('answers a first save with the path the shell filed the note under', async () => {
     const { path, dir, contents } = await openDocument()
     const saved = join(dir, 'new.md')
