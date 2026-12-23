@@ -29,17 +29,20 @@ const sameFile = (a: BigIntStats, b: BigIntStats) => sameWrite(a, b) && a.ctimeN
 const sameWrite = (a: BigIntStats, b: BigIntStats) =>
   a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs
 
-/** Another program wrote the file since `baseline`. A missing file is no conflict: Save recreates it. */
-async function changedOutside(path: string, baseline: Stamp): Promise<boolean> {
+/** What other programs did to the file since `baseline`. */
+async function outsideChange(
+  path: string,
+  baseline: Stamp,
+): Promise<'none' | 'changed' | 'missing'> {
   try {
     const before = await fileState(path)
-    if (sameFile(before, baseline.file)) return false
+    if (sameFile(before, baseline.file)) return 'none'
     // A first save to UniWork or a move to another volume leaves the same bytes in a new file.
-    if ((await hashFile(path)) !== baseline.hash) return true
+    if ((await hashFile(path)) !== baseline.hash) return 'changed'
     // it can be replaced while it is read
-    return !sameFile(before, await fileState(path))
+    return sameFile(before, await fileState(path)) ? 'none' : 'changed'
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing'
     throw error
   }
 }
@@ -127,9 +130,21 @@ async function publish(
       await rm(dir, { recursive: true, force: true })
     }
   } else {
+    let recreated = false
     await atomicWriteVia(path, async (tmp) => {
       await stage(tmp)
-      if (baseline && (await changedOutside(path, baseline))) throw new Error(tm('errDeckChanged'))
+      const change = baseline ? await outsideChange(path, baseline) : 'none'
+      if (change === 'changed') throw new Error(tm('errDeckChanged'))
+      if (change === 'none') return
+      // A missing file is no conflict: Save creates it again. It must only create, because another
+      // program can put its own file back meanwhile, so the replacing rename is called off.
+      await atomicCopyFileExclusive(tmp, path).catch((error: NodeJS.ErrnoException) => {
+        throw error.code === 'EEXIST' ? new Error(tm('errDeckChanged')) : error
+      })
+      recreated = true
+      throw new Error('already published')
+    }).catch((error: unknown) => {
+      if (!recreated) throw error
     })
   }
   const landed = await fileState(path)

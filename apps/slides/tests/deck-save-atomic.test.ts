@@ -24,6 +24,8 @@ let chosenSavePath = ''
 /** another program acting right after the app read a file to its end / renamed a file into place */
 let afterRead: ((path: string) => void) | null = null
 let afterRename: ((path: string) => void) | null = null
+/** ... right after the app found the file missing */
+let afterMissing: ((path: string) => void) | null = null
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<FsMod>()
@@ -61,6 +63,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<FsPromisesMod>()
   const mocked = {
     ...actual,
+    stat: async (path: string, options?: nodeFs.StatOptions) => {
+      try {
+        return await actual.stat(path, options)
+      } catch (error) {
+        afterMissing?.(path)
+        throw error
+      }
+    },
     rename: async (from: string, to: string) => {
       await actual.rename(from, to)
       afterRename?.(to)
@@ -153,6 +163,7 @@ beforeEach(async () => {
   failNextWriteStream = false
   afterRead = null
   afterRename = null
+  afterMissing = null
   sessions.clear()
   session = {
     path: '',
@@ -325,6 +336,18 @@ describe('deck saves through Session / HostIO writeDeck and saveSessionDeckTo (R
       session.opened.deck.slides[0]!.elements.length,
     )
     expect(sessionDirty(session)).toBe(false)
+  })
+
+  it('does not replace a missing file that another program puts back during the save', async () => {
+    const target = join(dir, 'back-again.pptx')
+    await saveSessionDeckTo(session, target)
+    rmSync(target)
+    afterMissing = (path) => {
+      if (path === target) writeFileSync(target, 'another program')
+    }
+    expect(await call<Promise<{ ok: boolean }>>('slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(target, 'utf8')).toBe('another program')
+    expect(readdirSync(dir)).toEqual(['back-again.pptx'])
   })
 
   it('leaves the previous target bytes intact and the session dirty when the writer fails part-way, then replaces them on a successful save', async () => {
