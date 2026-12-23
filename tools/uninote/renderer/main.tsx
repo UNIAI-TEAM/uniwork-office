@@ -139,7 +139,8 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
     setStatus('saving')
     try {
       const result = await bridge.save({
-        title: s.title,
+        // The server refuses an empty title, which would stop the body from saving too.
+        title: s.title.trim() || t('documents.detail.untitled'),
         icon: s.icon,
         content: s.content,
         revision: s.revision,
