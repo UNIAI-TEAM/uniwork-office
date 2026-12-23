@@ -1594,6 +1594,7 @@ async function saveOnce(
         explicitTarget.path,
         buffer,
         explicitTarget.overwrite,
+        savedPath,
       )
       if (docGeneration !== generation) return false
       if (!result.ok) {

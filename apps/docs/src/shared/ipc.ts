@@ -722,8 +722,14 @@ export interface DesktopApi {
     { ok: true; title: string } | { ok: false; error?: string; reason?: 'cancelled' }
   >
   /** MCP-driven output: write the current document to an explicit absolute path
-   *  with no dialog; refuses to replace an existing file unless overwrite is true */
-  saveDocxTo(path: string, data: ArrayBuffer, overwrite: boolean): Promise<McpSaveResult>
+   *  with no dialog; refuses to replace an existing file unless overwrite is true.
+   *  `sourcePath` is the open document's own path (null = never saved): its password applies */
+  saveDocxTo(
+    path: string,
+    data: ArrayBuffer,
+    overwrite: boolean,
+    sourcePath: string | null,
+  ): Promise<McpSaveResult>
   /** MCP bridge: receive an editor command pushed by the shell main process */
   onMcpCommand(handler: (message: McpCommandMessage) => void): () => void
   /** MCP bridge: report a command's outcome back to the shell main process */

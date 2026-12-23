@@ -159,8 +159,8 @@ const api: DesktopApi = {
     ipcRenderer.invoke('docs:save-as', defaultName, data, sourcePath ?? null),
   saveDocxNew: (defaultName: string, data: ArrayBuffer) =>
     ipcRenderer.invoke('docs:save-new', defaultName, data),
-  saveDocxTo: (path: string, data: ArrayBuffer, overwrite: boolean) =>
-    ipcRenderer.invoke('docs:save-to', path, data, overwrite === true),
+  saveDocxTo: (path: string, data: ArrayBuffer, overwrite: boolean, sourcePath: string | null) =>
+    ipcRenderer.invoke('docs:save-to', path, data, overwrite === true, sourcePath),
   onMcpCommand: (handler) => onValue('docs:mcp-command', handler),
   reportMcpResult: (result) => ipcRenderer.send('docs:mcp-result', result),
   signalMcpReady: () => ipcRenderer.send('docs:mcp-ready'),

@@ -102,6 +102,7 @@ import { setUiLang } from '@genoffice/i18n'
 import {
   authorizeMcpDocWrite,
   clearRecoveryCopy,
+  docsFileRenamed,
   markDocsNewBlank,
   queueDocsAiPreset,
   queueDocsForView,
@@ -224,6 +225,42 @@ describe('docs real handlers on a UniWork copy', () => {
     const copy = readFileSync(target)
     expect(isEncryptedDocx(copy)).toBe(true)
     expect(await decryptDocx(copy, 'example-passphrase')).toEqual(Buffer.from(body))
+  })
+  it('an agent save of a new document uses its own password, not that of the file opened before it', async () => {
+    const { path: before, wc } = openDoc()
+    const body = await buildBlankDocx()
+    await call('docs:set-password', wc, before, 'old-file-passphrase')
+    expect((await call('docs:save', wc, before, body.slice().buffer)).ok).toBe(true)
+    queueDocsForView(wc as never, before)
+    await call('docs:consume-pending-open', wc)
+
+    // File > New in the same tab: the document has no path any more
+    const plain = join(dir, 'Plain.docx')
+    authorizeMcpDocWrite(wc.id, plain)
+    expect((await call('docs:save-to', wc, plain, body.slice().buffer, false, null)).ok).toBe(true)
+    expect(readFileSync(plain)).toEqual(Buffer.from(body))
+
+    queueDocsForView(wc as never, before)
+    await call('docs:consume-pending-open', wc)
+    await call('docs:set-password', wc, null, 'new-file-passphrase')
+    const secret = join(dir, 'Secret.docx')
+    authorizeMcpDocWrite(wc.id, secret)
+    expect((await call('docs:save-to', wc, secret, body.slice().buffer, false, null)).ok).toBe(true)
+    expect(await decryptDocx(readFileSync(secret), 'new-file-passphrase')).toEqual(
+      Buffer.from(body),
+    )
+  })
+  it('an agent save during a rename keeps the password that moved to the new name', async () => {
+    const { path, wc } = openDoc()
+    const body = await buildBlankDocx()
+    await call('docs:set-password', wc, path, 'example-passphrase')
+    expect((await call('docs:save', wc, path, body.slice().buffer)).ok).toBe(true)
+    docsFileRenamed(wc as never, path, join(dir, 'Renamed.docx'))
+    const target = join(dir, 'Copy.docx')
+    authorizeMcpDocWrite(wc.id, target)
+    // the renderer sent this before it heard of the rename
+    expect((await call('docs:save-to', wc, target, body.slice().buffer, false, path)).ok).toBe(true)
+    expect(isEncryptedDocx(readFileSync(target))).toBe(true)
   })
   it('exclusive saves to the same explicit name never replace the winner', async () => {
     const path = join(dir, 'Export.docx')

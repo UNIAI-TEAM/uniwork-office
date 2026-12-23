@@ -4910,7 +4910,13 @@ export function registerDocsIpc(): void {
   // clobber an existing file unless the caller asked for overwrite.
   ipcMain.handle(
     'docs:save-to',
-    async (event, filePath: string, data: ArrayBuffer, overwrite: boolean) => {
+    async (
+      event,
+      filePath: string,
+      data: ArrayBuffer,
+      overwrite: boolean,
+      sourcePath?: string | null,
+    ) => {
       try {
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         // G5-03a: an agent copy-out of a locked working copy is refused too
@@ -4936,11 +4942,14 @@ export function registerDocsIpc(): void {
         }
         if (!overwrite && existed) return alreadyExists
         await mkdir(dirname(filePath), { recursive: true })
-        const save = await prepareDocSave(
-          event.sender.id,
-          openDocByWc.get(event.sender.id) ?? null,
-          data,
-        )
+        // The password comes from the document on screen. After File > New that is
+        // null while openDocByWc still names the last file. A path that lost its
+        // grant was renamed mid-save: openDocByWc has the new one.
+        const source =
+          sourcePath === null || (sourcePath && canDocWrite(event.sender.id, sourcePath))
+            ? sourcePath
+            : (openDocByWc.get(event.sender.id) ?? null)
+        const save = await prepareDocSave(event.sender.id, source, data)
         if (uniworkRefusesExport(event.sender.id)) return { ok: false }
         if (!canDocWrite(event.sender.id, filePath))
           return { ok: false, error: 'save target was not authorized' }
