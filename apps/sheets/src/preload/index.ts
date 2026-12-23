@@ -2865,12 +2865,25 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
           pivot.pageFieldIndices.length > 4 ||
           pivot.pageFieldIndices.some((i) => !isNonnegativeInteger(i)))) ||
       (pivot.axisMembers !== undefined &&
-        (!Array.isArray(pivot.axisMembers) || pivot.axisMembers.length > 20 ||
-         pivot.axisMembers.some((axis) => !isRecord(axis) || !isNonnegativeInteger(axis.field) ||
-           Number(axis.field) >= 200 || !Array.isArray(axis.values) || axis.values.length > 10_000 ||
-           axis.values.some((value) => !(value === null || typeof value === 'boolean' ||
-             (typeof value === 'string' && value.length <= 32_767) ||
-             (typeof value === 'number' && Number.isFinite(value))))))) ||
+        (!Array.isArray(pivot.axisMembers) ||
+          pivot.axisMembers.length > 20 ||
+          pivot.axisMembers.some(
+            (axis) =>
+              !isRecord(axis) ||
+              !isNonnegativeInteger(axis.field) ||
+              Number(axis.field) >= 200 ||
+              !Array.isArray(axis.values) ||
+              axis.values.length > 10_000 ||
+              axis.values.some(
+                (value) =>
+                  !(
+                    value === null ||
+                    typeof value === 'boolean' ||
+                    (typeof value === 'string' && value.length <= 32_767) ||
+                    (typeof value === 'number' && Number.isFinite(value))
+                  ),
+              ),
+          ))) ||
       !Array.isArray(pivot.rowItems) ||
       pivot.rowItems.length === 0 ||
       pivot.rowItems.length > 10_000 ||
@@ -2885,7 +2898,11 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       pivot.values.some(
         (value) =>
           !isRecord(value) ||
-          !isNonnegativeInteger(value.fieldIndex) ||
+          // a calculated field has no source field
+          !(
+            isNonnegativeInteger(value.fieldIndex) ||
+            (value.fieldIndex === -1 && typeof value.formula === 'string')
+          ) ||
           !PIVOT_AGGREGATION_NAMES.includes(String(value.agg)) ||
           (value.showDataAs !== undefined &&
             !PIVOT_SHOW_DATA_AS_NAMES.includes(String(value.showDataAs))),
