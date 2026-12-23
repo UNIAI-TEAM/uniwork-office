@@ -1812,83 +1812,87 @@ async function saveOnce(
       editor.commands.setTextSelection(range)
       restoreMarksAfterDocRewrite(editor, caretMarks)
     }
-    ctx.setDocCss(docStyleCss(reparsed))
-    ctx.setDoc((prev) =>
-      prev
-        ? {
-            ...prev,
-            parsed: reparsed,
-            emptyOnDisk: false,
-          }
-        : prev,
-    )
-    ctx.setSection(readSectionSettings(reparsed))
-    ctx.setSections(readSections(reparsed))
-    ctx.setSectionDirty(false)
-    ctx.setPageColor(readPageColor(reparsed))
-    ctx.setPageColorDirty(false)
-    ctx.setHeader(
-      reparsed.headerText || reparsed.headerHasPageNumber || reparsed.headerParas?.length
-        ? {
-            text: reparsed.headerText ?? '',
-            pageNumber: reparsed.headerHasPageNumber,
-            paras: reparsed.headerParas ?? undefined,
-          }
-        : null,
-    )
-    ctx.setHeaderDirty(false)
-    ctx.setFooter(
-      reparsed.footerText || reparsed.footerHasPageNumber || reparsed.footerParas?.length
-        ? {
-            text: reparsed.footerText ?? '',
-            pageNumber: reparsed.footerHasPageNumber,
-            paras: reparsed.footerParas ?? undefined,
-          }
-        : null,
-    )
-    ctx.setFooterDirty(false)
-    ctx.setHfVariants(hfVariantsFromParsed(reparsed))
-    resetCrossDocEditState(ctx)
-    ctx.setHfVariantsDirty([])
-    ctx.setTitlePg(reparsed.titlePg ?? false)
-    ctx.setTitlePgDirty(false)
-    ctx.setEvenOddHf(reparsed.evenAndOddHeaders ?? false)
-    ctx.setEvenOddHfDirty(false)
-    ctx.setMirrorMargins(reparsed.mirrorMargins ?? false)
-    ctx.setMirrorMarginsDirty(false)
-    ctx.setTrackRevisionsDirty(false)
-    ctx.setComments(reparsed.comments)
-    ctx.setCommentsDirty(false)
-    ctx.setWatermark(reparsed.watermarkText ?? null)
-    ctx.setWatermarkDirty(false)
-    ctx.setWatermarkStyle(null)
-    ctx.setWatermarkPicture(null)
-    ctx.setInkAnnotations(annotationsFromParsed(reparsed.inks))
-    ctx.setInksDirty(false)
-    ctx.setFootnotes(reparsed.footnotes)
-    ctx.setEndnotes(reparsed.endnotes)
-    ctx.setNotesDirty(false)
-    ctx.setSources(reparsed.sources)
-    ctx.setSourcesDirty(false)
-    ctx.setZoteroDocumentData(reparsed.zoteroDocumentData)
-    ctx.setZoteroDocumentDataDirty(false)
-    ctx.setThemeFonts(reparsed.themeFonts ?? null)
-    ctx.setThemeFontsDirty(false)
-    ctx.setThemeFormat(null)
-    ctx.setThemeFormatDirty(false)
-    ctx.setThemeColors(reparsed.themeColors ?? null)
-    ctx.setThemeColorsDirty(false)
-    ctx.setProtection(reparsed.protection)
-    ctx.setProtectionDirty(false)
-    // no onWriteProtectionLoaded here: saving must not re-lock the session
-    ctx.setWriteProtection(reparsed.writeProtection)
-    ctx.setWriteProtectionDirty(false)
-    ctx.setRemovePersonalInfo(reparsed.removePersonalInfo)
-    ctx.setRemovePersonalInfoDirty(false)
-    ctx.dirtyRef.current = false
-    ctx.setStatus(
-      auto ? { key: 'appAutoSavedAt', params: { time: new Date().toLocaleTimeString() } } : '',
-    )
+    // flushSync: the editor already has the new indexes, and the next queued save reads
+    // the parsed document they belong to from the last render
+    flushSync(() => {
+      ctx.setDocCss(docStyleCss(reparsed))
+      ctx.setDoc((prev) =>
+        prev
+          ? {
+              ...prev,
+              parsed: reparsed,
+              emptyOnDisk: false,
+            }
+          : prev,
+      )
+      ctx.setSection(readSectionSettings(reparsed))
+      ctx.setSections(readSections(reparsed))
+      ctx.setSectionDirty(false)
+      ctx.setPageColor(readPageColor(reparsed))
+      ctx.setPageColorDirty(false)
+      ctx.setHeader(
+        reparsed.headerText || reparsed.headerHasPageNumber || reparsed.headerParas?.length
+          ? {
+              text: reparsed.headerText ?? '',
+              pageNumber: reparsed.headerHasPageNumber,
+              paras: reparsed.headerParas ?? undefined,
+            }
+          : null,
+      )
+      ctx.setHeaderDirty(false)
+      ctx.setFooter(
+        reparsed.footerText || reparsed.footerHasPageNumber || reparsed.footerParas?.length
+          ? {
+              text: reparsed.footerText ?? '',
+              pageNumber: reparsed.footerHasPageNumber,
+              paras: reparsed.footerParas ?? undefined,
+            }
+          : null,
+      )
+      ctx.setFooterDirty(false)
+      ctx.setHfVariants(hfVariantsFromParsed(reparsed))
+      resetCrossDocEditState(ctx)
+      ctx.setHfVariantsDirty([])
+      ctx.setTitlePg(reparsed.titlePg ?? false)
+      ctx.setTitlePgDirty(false)
+      ctx.setEvenOddHf(reparsed.evenAndOddHeaders ?? false)
+      ctx.setEvenOddHfDirty(false)
+      ctx.setMirrorMargins(reparsed.mirrorMargins ?? false)
+      ctx.setMirrorMarginsDirty(false)
+      ctx.setTrackRevisionsDirty(false)
+      ctx.setComments(reparsed.comments)
+      ctx.setCommentsDirty(false)
+      ctx.setWatermark(reparsed.watermarkText ?? null)
+      ctx.setWatermarkDirty(false)
+      ctx.setWatermarkStyle(null)
+      ctx.setWatermarkPicture(null)
+      ctx.setInkAnnotations(annotationsFromParsed(reparsed.inks))
+      ctx.setInksDirty(false)
+      ctx.setFootnotes(reparsed.footnotes)
+      ctx.setEndnotes(reparsed.endnotes)
+      ctx.setNotesDirty(false)
+      ctx.setSources(reparsed.sources)
+      ctx.setSourcesDirty(false)
+      ctx.setZoteroDocumentData(reparsed.zoteroDocumentData)
+      ctx.setZoteroDocumentDataDirty(false)
+      ctx.setThemeFonts(reparsed.themeFonts ?? null)
+      ctx.setThemeFontsDirty(false)
+      ctx.setThemeFormat(null)
+      ctx.setThemeFormatDirty(false)
+      ctx.setThemeColors(reparsed.themeColors ?? null)
+      ctx.setThemeColorsDirty(false)
+      ctx.setProtection(reparsed.protection)
+      ctx.setProtectionDirty(false)
+      // no onWriteProtectionLoaded here: saving must not re-lock the session
+      ctx.setWriteProtection(reparsed.writeProtection)
+      ctx.setWriteProtectionDirty(false)
+      ctx.setRemovePersonalInfo(reparsed.removePersonalInfo)
+      ctx.setRemovePersonalInfoDirty(false)
+      ctx.dirtyRef.current = false
+      ctx.setStatus(
+        auto ? { key: 'appAutoSavedAt', params: { time: new Date().toLocaleTimeString() } } : '',
+      )
+    })
     if (!auto) showToast(t('appSaved'))
     return true
   } catch (err) {
