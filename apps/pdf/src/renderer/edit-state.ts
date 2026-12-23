@@ -136,6 +136,9 @@ export interface SavedSnapshot {
   blankPageIds: Set<string>
   rotations: Map<number, number>
   metadata: MetadataInput | null
+  /** The attachment additions (by identity) and removals (by name) this save wrote */
+  attachmentAdds: Set<object>
+  attachmentRemovals: Set<string>
   /** The edited bookmark tree this save wrote (same object the pending edit holds), or null */
   outline: OutlineEntryInput[] | null
   /** Old original page index → its index in the saved file (saved deletions/reorder applied) */

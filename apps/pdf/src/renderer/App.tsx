@@ -1816,9 +1816,11 @@ export default function App() {
           })
           return mapped.every((n, i) => n === i) ? null : mapped
         })
-        // the save wrote the pending attachment ops; the reloaded file reflects them
-        setAddedAttachments([])
-        setRemovedAttachments(new Set())
+        // the reloaded file reflects what was written; later attachment changes stay pending
+        setAddedAttachments((prev) => prev.filter((a) => !saved.attachmentAdds.has(a)))
+        setRemovedAttachments(
+          (prev) => new Set([...prev].filter((name) => !saved.attachmentRemovals.has(name))),
+        )
       }
       setFileSize(bytes.byteLength)
       setSelected(null)
@@ -5194,6 +5196,8 @@ export default function App() {
       formWidgetEdits,
       rotations,
       metadata,
+      attachmentAdds: new Set(addedAttachments),
+      attachmentRemovals: removedAttachments,
       outline: pendingOutline?.edited ? pendingOutline.tree : null,
       pageMap: new Map(visList.map((origIdx, i) => [origIdx, i])),
     }
