@@ -81,6 +81,7 @@ import {
 } from '@genoffice/electron-utils'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import {
+  forgetDeckVersion,
   noteDeckVersion,
   publishSessionFile,
   readDeckFile,
@@ -450,6 +451,13 @@ export function slidesFileRenamed(wc: WebContents, oldPath: string, newPath: str
   const session = sessions.get(wc.id)
   if (session && session.path === oldPath) session.path = newPath
   wc.send('slides:renamed', newPath)
+}
+
+/** Shell notification: the shell itself rewrote `filePath` (a UniWork reload's undo), so the next
+ *  Save onto it is not a change by another program. */
+export function forgetSlidesDiskState(filePath: string): void {
+  for (const session of sessions.values())
+    if (session.path && resolve(session.path) === resolve(filePath)) forgetDeckVersion(session)
 }
 
 // ── Autosave (crash recovery): dirty sessions write a recovery copy every 30s; a normal save cleans it up ──

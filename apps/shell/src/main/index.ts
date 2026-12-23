@@ -285,6 +285,7 @@ import {
   configureSlidesRuntime,
   discardSlidesRecovery,
   exportSlidesPdfHeadless,
+  forgetSlidesDiskState,
   installSlidesMenu,
   isSlidesAudienceWebContents,
   readSlidesRecentFiles,
@@ -4746,8 +4747,11 @@ function uniworkDocsWiring() {
     convertLegacy: (input: CloudLegacyConvertInput) => cloudLegacyConverter.convert(input),
     // the module's own Save (same path as the menu), which ends in the user-save hook
     requestModuleSave: requestUniworkModuleSave,
-    // UWNM-BE-R4-1: docs' outside-change check; slides / sheets keep no such state
-    noteShellRewrote: (path: string) => forgetDocsDiskState(path),
+    // UWNM-BE-R4-1: the outside-change check of docs and slides; sheets keeps no such state
+    noteShellRewrote: (path: string) => {
+      forgetDocsDiskState(path)
+      forgetSlidesDiskState(path)
+    },
     reloadPath: (path: string) => {
       reloadPathTarget(webContentsForPath(path), path, (tabId) => tabManager?.reloadTab(tabId))
     },

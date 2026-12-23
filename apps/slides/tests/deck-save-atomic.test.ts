@@ -1,5 +1,13 @@
 import * as nodeFs from 'node:fs'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -87,7 +95,12 @@ vi.mock('../src/main/shaped-metrics', () => ({
 }))
 
 import { addElement, createBlankPptx, openPptx, savePptx } from '@genoffice/pptx-engine'
-import { registerSlidesIpc, saveSessionDeckTo } from '../src/main/slides-main'
+import {
+  forgetSlidesDiskState,
+  registerSlidesIpc,
+  saveSessionDeckTo,
+  slidesFileRenamed,
+} from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { sessionDirty } from '../src/session'
 
@@ -202,5 +215,82 @@ describe('deck saves through Session / HostIO writeDeck and saveSessionDeckTo (R
     expect(Buffer.compare(readFileSync(target), savedDisk)).toBe(0)
     expect(readdirSync(dir)).toEqual(['deck.pptx'])
     expect(sessionDirty(session)).toBe(true)
+  })
+})
+
+describe('an open deck whose file the app itself moves or rewrites', () => {
+  type SaveResult = Promise<{ ok: boolean; error?: string }>
+  const elements = () => sessions.get(WC)!.opened.deck.slides[0]!.elements.length
+  const edit = () =>
+    addElement(sessions.get(WC)!.opened.deck.slides[0]!, {
+      kind: 'textbox',
+      offset: { x: 0, y: 0, cx: 914400, cy: 457200 },
+      paragraphs: [{ runs: [{ text: 'my edit' }] }],
+    })
+  const openDeckAt = async (path: string) => {
+    writeFileSync(path, await createBlankPptx())
+    session.path = path
+    await call('slides:open-path', path, 1280)
+    expect(sessions.get(WC)).not.toBe(session)
+  }
+  /** the store copy of a first save, or a move across volumes: same bytes, a file of its own */
+  const moveTo = (from: string, to: string) => {
+    copyFileSync(from, to)
+    utimesSync(to, new Date(2020, 0, 1), new Date(2020, 0, 1))
+    slidesFileRenamed({ id: WC, send: () => {} } as never, from, to)
+  }
+  const overwriteOutside = (path: string) => {
+    const bytes = Buffer.concat([readFileSync(path), Buffer.from('another program')])
+    writeFileSync(path, bytes)
+    return bytes
+  }
+
+  it('keeps saving after the file was copied to its new place, and still refuses a real outside change there', async () => {
+    const local = join(dir, 'local.pptx')
+    const stored = join(dir, 'stored.pptx')
+    await openDeckAt(local)
+    moveTo(local, stored)
+    edit()
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: true, path: stored })
+    expect((await openPptx(readFileSync(stored))).deck.slides[0]!.elements).toHaveLength(elements())
+
+    // the same after a save rather than an open recorded the file
+    const again = join(dir, 'again.pptx')
+    moveTo(stored, again)
+    edit()
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: true, path: again })
+
+    const outside = overwriteOutside(again)
+    edit()
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(again)).toEqual(outside)
+  })
+
+  it('refuses to overwrite an outside change that was made before the move', async () => {
+    const local = join(dir, 'local.pptx')
+    const stored = join(dir, 'stored.pptx')
+    await openDeckAt(local)
+    const outside = overwriteOutside(local)
+    moveTo(local, stored)
+    edit()
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(stored)).toEqual(outside)
+  })
+
+  it('saves over bytes the shell put back itself, then checks for outside changes again', async () => {
+    const path = join(dir, 'bound.pptx')
+    await openDeckAt(path)
+    const base = readFileSync(path)
+    edit()
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: true })
+    // a refused UniWork reload restores the copy from before that save
+    writeFileSync(path, base)
+    forgetSlidesDiskState(path)
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: true })
+    expect((await openPptx(readFileSync(path))).deck.slides[0]!.elements).toHaveLength(elements())
+
+    const outside = overwriteOutside(path)
+    expect(await call<SaveResult>('slides:save')).toMatchObject({ ok: false })
+    expect(readFileSync(path)).toEqual(outside)
   })
 })
