@@ -3,6 +3,7 @@ import {
   MAX_FILTER_ROW_WORDS,
   validFilterRowMask,
 } from '@genoffice/xlsx-gateway/shared/filter-row-mask'
+import { decodeXlsxEscapes } from '@genoffice/xlsx-gateway/gateway/xlsx-escapes'
 import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
 import { parseCopyEmfRequest } from '../shared/copy-emf-request'
 import type { AiPanelPrefs } from '@genoffice/ui'
@@ -1189,7 +1190,14 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
         showColumnStripes: table.showColumnStripes,
         ...(table.filterActive === undefined ? {} : { filterActive: table.filterActive }),
         ...(table.name === undefined ? {} : { name: table.name }),
-        ...(table.columns === undefined ? {} : { columns: table.columns }),
+        // The reader reports a name as stored; cells spell its line break as LF.
+        ...(table.columns === undefined
+          ? {}
+          : {
+              columns: table.columns.map((column: string) =>
+                decodeXlsxEscapes(column).replace(/\r\n?/g, '\n'),
+              ),
+            }),
         ...(table.styleName === undefined ? {} : { styleName: table.styleName }),
         ...(table.headerFill === undefined ? {} : { headerFill: table.headerFill }),
         ...(table.headerFontColor === undefined ? {} : { headerFontColor: table.headerFontColor }),

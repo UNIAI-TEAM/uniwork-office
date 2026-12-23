@@ -147,7 +147,6 @@ describe('table columns whose header has a line break', () => {
   })
 
   it('keeps the stored names of a table without a header row', async () => {
-    // The app reads these names from the part undecoded and sends them back.
     const saved = await save(
       await workbook({
         ref: 'A2:B3',
@@ -160,7 +159,7 @@ describe('table columns whose header has a line break', () => {
             sheetName: 'Data',
             tableName: 'Table1',
             area: { startRow: 1, startColumn: 0, endRow: 2, endColumn: 2 },
-            columnNames: ['Tên_x000a_hàng', 'Giá', 'Column3'],
+            columnNames: ['Tên\nhàng', 'Giá', 'Column3'],
           },
         ],
       },
