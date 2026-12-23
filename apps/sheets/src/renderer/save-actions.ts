@@ -931,6 +931,8 @@ export async function handleSave(
         // an unsaved new workbook's quiet save writes its backing file in
         // place; without the flag the second phase would open Save As
         ...(quiet ? { quiet: true } : {}),
+        // main refuses any write of a CSV session that lacks its text
+        ...(csvContent === undefined ? {} : { csvContent }),
         edits: [],
         bulkConstantFills: [],
         structuralOps: [],
