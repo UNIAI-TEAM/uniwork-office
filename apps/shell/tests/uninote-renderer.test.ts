@@ -53,4 +53,11 @@ describe('UniNote window', () => {
     await vi.waitFor(() => expect(bridge.save).toHaveBeenCalled(), { timeout: 3000 })
     expect(bridge.save.mock.calls[0]![0].title).toBe('documents.detail.untitled')
   })
+
+  it('turns pasted line breaks in the title into spaces', async () => {
+    const { ui, bridge } = await start()
+    ui.type('[data-title]', 'First line\r\n\nSecond line')
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalled(), { timeout: 3000 })
+    expect(bridge.save.mock.calls[0]![0].title).toBe('First line Second line')
+  })
 })

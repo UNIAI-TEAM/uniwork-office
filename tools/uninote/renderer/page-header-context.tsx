@@ -41,7 +41,7 @@ export function useDocumentPageMetadata() {
     icon: h.icon ?? '',
     pending: false,
     changeTitle: (title: string) => {
-      if (h.editable) h.onChange({ title })
+      if (h.editable) h.onChange({ title: title.replace(/[\r\n]+/g, ' ') })
     },
     changeIcon: (icon: string) => {
       if (h.editable) h.onChange({ icon: icon || null })
