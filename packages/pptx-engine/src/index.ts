@@ -117,6 +117,7 @@ export {
   syncRedactExt,
 } from './redaction-xml'
 export { cleanupSupersededSlideResources }
+export { dropDanglingLinks } from './package-registration'
 export type { ResourceCleanupStats } from './resource-cleanup'
 export {
   animClassOf,
@@ -2331,10 +2332,18 @@ function dropLinksToRemovedSlide(opened: OpenedPptx, removedPath: string): void 
   if (!links.size) return
   const context = deckParseContext(archive, archive.readPresentation().slidePaths)
   for (const [source, ids] of links) {
-    const slide = deck.slides.find((s) => s.path === source)
+    // Two entries can show one part; saving writes the last edited one
+    const copies = deck.slides.filter((s) => s.path === source)
+    const slide = copies.filter(slideIsDirty).at(-1) ?? copies[0]
     const xml = slide ? patchSlideXml(slide) : archive.readText(source)
     if (xml == null) continue
-    archive.entries.set(source, Buffer.from(dropSlideReferences(xml, ids), 'utf8'))
+    archive.entries.set(
+      source,
+      Buffer.from(
+        dropSlideReferences(xml, (id) => ids.has(id)),
+        'utf8',
+      ),
+    )
     deck.slides.forEach((old, i) => {
       if (old.path !== source) return
       const fresh = parseSlideFromArchive(archive, source, context)

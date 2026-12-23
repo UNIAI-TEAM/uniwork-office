@@ -128,12 +128,18 @@ const SLIDE_REFERENCE = new RegExp(
   'g',
 )
 
-/** Drop the links and slide-list entries that use one of these relationship ids. */
-export function dropSlideReferences(xml: string, ids: ReadonlySet<string>): string {
+/** Drop the links and slide-list entries whose relationship id is gone. */
+export function dropSlideReferences(xml: string, isGone: (id: string) => boolean): string {
   return xml.replace(SLIDE_REFERENCE, (tag, _name, attrs, _linkName, linkAttrs) => {
     const id = /\s[\w.-]+:id\s*=\s*(["'])(.*?)\1/.exec(attrs ?? linkAttrs)?.[2]
-    return id && ids.has(id) ? '' : tag
+    return id && isGone(id) ? '' : tag
   })
+}
+
+/** Links in a part's XML that was parsed before the slide they point at was deleted. */
+export function dropDanglingLinks(archive: PackageArchive, partPath: string, xml: string): string {
+  const rels = archive.readRels(partPath)
+  return dropSlideReferences(xml, (id) => !rels.has(id))
 }
 
 /** Remove every relationship to a part, returning the removed ids per source part. */
@@ -195,7 +201,7 @@ export function unregisterSlideReference(
       return id === source.sldId || (lastUse && id === source.rId) ? '' : tag
     },
   )
-  if (lastUse) next = dropSlideReferences(next, new Set([source.rId]))
+  if (lastUse) next = dropSlideReferences(next, (id) => id === source.rId)
   archive.entries.set(path, Buffer.from(next, 'utf8'))
   return true
 }

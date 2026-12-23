@@ -141,6 +141,27 @@ describe('deleting a slide other parts point at', () => {
     expect(dangling(again.archive)).toEqual([])
   })
 
+  it('keeps an unsaved edit made on the second copy of a linking slide shown twice', async () => {
+    const opened = await linkedDeck(async (zip) => {
+      zip.file(
+        PRES,
+        (await zip.file(PRES)!.async('string')).replace(
+          '</p:sldIdLst>',
+          '<p:sldId id="300" r:id="rId7"/></p:sldIdLst>',
+        ),
+      )
+    })
+    expect(opened.deck.slides[5]!.path).toBe(opened.deck.slides[0]!.path)
+    const title = opened.deck.slides[5]!.elements[0]!
+    const offset = { x: 12700, y: 25400, cx: 381000, cy: 508000 }
+    title.transform = { ...title.transform, offset }
+    title.dirtyTransform = true
+    expect(deleteSlide(opened, 4)).toBe(true)
+    const again = await reopen(opened)
+    expect(again.deck.slides[0]!.elements[0]!.transform.offset).toEqual(offset)
+    expect(dangling(again.archive)).toEqual([])
+  })
+
   it('keeps the links while another entry still shows the same slide part', async () => {
     const opened = await linkedDeck(async (zip) => {
       const rels = 'ppt/_rels/presentation.xml.rels'
