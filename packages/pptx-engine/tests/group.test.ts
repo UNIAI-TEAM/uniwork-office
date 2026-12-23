@@ -17,6 +17,7 @@ import {
   ungroupElement,
   openPptx,
   savePptx,
+  type OpenedPptx,
 } from '../src/index'
 import { parseSlide } from '../src/parse'
 import type { GroupElement, SlideElement } from '../src/types'
@@ -73,6 +74,7 @@ const MOCK_SLIDE: any = {
     },
   ],
   originalXml: '<p:sld><p:cSld><p:spTree><p:grpSpPr/></p:spTree></p:cSld></p:sld>',
+  bodySuffix: '</p:spTree></p:cSld></p:sld>',
 }
 
 describe('buildGrpSpXml', () => {
@@ -303,6 +305,14 @@ describe('grouping keeps the rest of the slide as it was', () => {
   const fade = (spid: number) =>
     ({ spid, effect: 'fade', trigger: 'onClick', durationMs: 500, delayMs: 0 }) as const
 
+  const addTextBox = (opened: OpenedPptx) =>
+    elementSpid(
+      addElement(opened.deck.slides[0]!, {
+        kind: 'textbox',
+        offset: { x: 0, y: 0, cx: 9525, cy: 9525 },
+      }),
+    )!
+
   it('reads a group id written with spaces, not the id of the first shape inside', async () => {
     const { opened, id } = await boxes('a', 'b')
     const { slide, groupId } = groupElements(opened, 0, [id('a'), id('b')])!
@@ -313,6 +323,20 @@ describe('grouping keeps the rest of the slide as it was', () => {
     expect(ungroupElement(opened, 0, groupId)).not.toBeNull()
     const again = await openPptx(await savePptx(opened))
     expect(getSlideAnimations(again.deck.slides[0]!).map((a) => a.spid)).toEqual([20])
+  })
+
+  it('gives a new shape an id that no effect left in the slide refers to', async () => {
+    const { opened, id } = await boxes('a', 'b')
+    const { slide, groupId } = groupElements(opened, 0, [id('a'), id('b')])!
+    setSlideAnimations(slide, [fade(22)])
+    // One effect block that drives the group and a shape inside it cannot be split
+    slide.bodySuffix = slide.bodySuffix.replace(
+      '<p:animEffect',
+      '<p:set><p:cBhvr><p:cTn id="90" dur="1"/><p:tgtEl><p:spTgt spid="20"/></p:tgtEl></p:cBhvr></p:set><p:animEffect',
+    )
+    expect(ungroupElement(opened, 0, groupId)).not.toBeNull()
+    expect(opened.deck.slides[0]!.bodySuffix).toContain('spid="22"')
+    expect(addTextBox(opened)).toBe(23)
   })
 })
 

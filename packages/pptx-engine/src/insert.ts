@@ -162,7 +162,7 @@ function buildCxnSpXml(
   )
 }
 
-/** Max cNvPr id used in the slide (including new elements); new elements take max+1 */
+/** Max shape id used in the slide (including new elements and its timing); new elements take max+1 */
 export function nextCNvPrId(slide: Slide): number {
   let max = 1
   const scan = (xml: string) => {
@@ -173,6 +173,10 @@ export function nextCNvPrId(slide: Slide): number {
   }
   scan(slide.originalXml)
   for (const el of slide.elements) scan(el.anchor.originalXml)
+  // An effect can outlive its shape (see pruneTimingForSpids); a new shape must not take it over
+  for (const m of slide.bodySuffix.matchAll(/\sspid\s*=\s*["'](\d+)["']/g)) {
+    max = Math.max(max, Number(m[1]))
+  }
   return max + 1
 }
 
