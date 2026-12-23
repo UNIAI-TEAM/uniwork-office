@@ -37,7 +37,11 @@ import { SheetSkeletonManagerService } from '@univerjs/sheets-ui'
 import { CFValueType, type IValueConfig } from '@univerjs/preset-sheets-conditional-formatting'
 
 import { CENTER_ACROSS_END_KEY } from './center-continuous'
-import { registerCellFontAliases, richRunFamilies, untilCellFontsLoaded } from './cell-font-fallback'
+import {
+  registerCellFontAliases,
+  richRunFamilies,
+  untilCellFontsLoaded,
+} from './cell-font-fallback'
 import { notifyCfStreamWindow } from './cf-formula-fold'
 import {
   THRESHOLD_RANGE_CELL_CAP,
@@ -3135,12 +3139,18 @@ async function loadFrozenStrip(
   if (!state || count === 0 || count > 8) return
   if ((axis === 'row' ? viewportRange.startRow : viewportRange.startColumn) < count) return
   const sheetId = worksheet.getSheetId()
-  const stripRange: IRange = axis === 'row'
-    ? { ...viewportRange, startRow: 0, endRow: count - 1 }
-    : { ...viewportRange, startColumn: 0, endColumn: count - 1 }
+  const stripRange: IRange =
+    axis === 'row'
+      ? { ...viewportRange, startRow: 0, endRow: count - 1 }
+      : { ...viewportRange, startColumn: 0, endColumn: count - 1 }
   const keys = state.frozenStripKeys
   const cacheKey = axis === 'row' ? 'row:' + sheetId : sheetId
-  const stripKey = [stripRange.startRow, stripRange.endRow, stripRange.startColumn, stripRange.endColumn].join(':')
+  const stripKey = [
+    stripRange.startRow,
+    stripRange.endRow,
+    stripRange.startColumn,
+    stripRange.endColumn,
+  ].join(':')
   if (keys.get(cacheKey) === stripKey) return
   const loaded = state.loadedRanges.get(sheetId)
   if (loaded && containsRange(loaded, stripRange)) return
@@ -3458,10 +3468,12 @@ async function loadRange(
         // this sheet, so background progress does not trigger grid work.
         if (lazyWorkbookRef.current !== state || !isActiveSheet(runtime, sheetId)) return
         if (state.flags.preloadComplete && !state.decorationsPendingSheets.has(sheetId)) return
-        void loadRange(runtime, lazyWorkbookRef, worksheet, range, setMessage, true).then(async () => {
-          await loadFrozenStrip(lazyWorkbookRef, worksheet, sheetMeta, range)
-          await loadFrozenStrip(lazyWorkbookRef, worksheet, sheetMeta, range, 'row')
-        })
+        void loadRange(runtime, lazyWorkbookRef, worksheet, range, setMessage, true).then(
+          async () => {
+            await loadFrozenStrip(lazyWorkbookRef, worksheet, sheetMeta, range)
+            await loadFrozenStrip(lazyWorkbookRef, worksheet, sheetMeta, range, 'row')
+          },
+        )
       }, delay)
       state.retryTimers.set(sheetId, timer)
     }
@@ -4485,7 +4497,8 @@ function patchWorksheetRange(
   const streamSheetId = (worksheet as { getSheet?: () => { getSheetId?: () => string } })
     .getSheet?.()
     ?.getSheetId?.()
-  if (isViewportWindow && streamSheetId) notifyCfStreamWindow(streamSheetId, range.startRow, range.endRow)
+  if (isViewportWindow && streamSheetId)
+    notifyCfStreamWindow(streamSheetId, range.startRow, range.endRow)
   journalSuppression.active = true
   // Installing file content must keep every row at its stored height — Excel
   // does not re-measure on open — while leaving rows in auto mode for edits.

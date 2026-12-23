@@ -279,8 +279,7 @@ export const zh = {
   appSaveSecondFailed: '结构已保存，但第二段（透视表/表格/命名区域）失败：{reason}',
   // AI session / status bar
   appLargeFilterApplying: '正在对文件应用筛选……',
-  appLargeFilterSelectValues:
-    '取消全选，然后勾选要保留的值。搜索范围为整列。',
+  appLargeFilterSelectValues: '取消全选，然后勾选要保留的值。搜索范围为整列。',
   appReadyInitial: '就绪——可使用本地确定性 AI 命令。',
   appAiThinking: 'AI 思考中…',
   appAiDone: 'AI 已完成',
@@ -316,10 +315,8 @@ export const zh = {
   appTableSideBySide:
     '这些行包含两个并排的表格，其中一个会失去全部数据——请改为清除该表格的单元格内容。',
   appTableLastRow: '这是表格的最后一行数据，且已为空——如不再需要，请删除整个表格。',
-  appArrayMoveRows:
-    '这些行属于跨越其他行的数组公式——请移动该公式的所有行，或先清除公式。',
-  appTableTooManyRuns:
-    '筛选后的行分成了太多不相连的组——请分成较小的部分删除。',
+  appArrayMoveRows: '这些行属于跨越其他行的数组公式——请移动该公式的所有行，或先清除公式。',
+  appTableTooManyRuns: '筛选后的行分成了太多不相连的组——请分成较小的部分删除。',
   appTableMoveRows:
     '可以在 Excel 表格内移动数据行，或移动整个表格，但不能把标题行、汇总行或部分数据行移出表格。',
   appTableFilterRange: '筛选不能跨越 Excel 表格的边界——请选中表格内的一个单元格，或表格外的区域。',

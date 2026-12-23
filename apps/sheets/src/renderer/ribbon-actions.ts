@@ -419,8 +419,10 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       const active = worksheet?.getSelection()?.getCurrentCell()
       if (workbook && worksheet && active) {
         void runtime.univerAPI.executeCommand('sheet.operation.show-data-validation-dropdown', {
-          unitId: workbook.getId(), subUnitId: worksheet.getSheetId(),
-          row: active.actualRow, column: active.actualColumn,
+          unitId: workbook.getId(),
+          subUnitId: worksheet.getSheetId(),
+          row: active.actualRow,
+          column: active.actualColumn,
         })
       }
       return

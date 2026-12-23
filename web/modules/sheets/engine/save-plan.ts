@@ -18,7 +18,11 @@ import type {
   SheetStructuralOps,
 } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-gateway'
 import { planCellEditsToXlsx } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-gateway'
-import { assertManifestPreserved, manifestsEqual, type ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
+import {
+  assertManifestPreserved,
+  manifestsEqual,
+  type ArchiveEntry,
+} from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
 import { decodeOoxmlPart } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
 import type { SheetEditPlan } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-sheets'
 import { MAX_PATCH_ENTRY_BYTES } from '../../../../packages/xlsx-gateway/src/shared/edit-schemas'
