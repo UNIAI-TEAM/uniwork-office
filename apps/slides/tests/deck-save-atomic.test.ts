@@ -102,6 +102,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
 }))
 
 import { addElement, createBlankPptx, openPptx, savePptx } from '@genoffice/pptx-engine'
+import { publishSessionFile } from '../src/main/deck-file'
 import {
   forgetSlidesDiskState,
   registerSlidesIpc,
@@ -211,6 +212,36 @@ describe('deck saves through Session / HostIO writeDeck and saveSessionDeckTo (R
       setUiLang('en')
     }
     expect(cut).toEqual([])
+  })
+
+  it('does not take an overlapping save of the same deck for an outside change', async () => {
+    const target = join(dir, 'shared.pptx')
+    await saveSessionDeckTo(session, target)
+    const first = publishSessionFile(session, target, true, async (tmp) =>
+      writeFileSync(tmp, 'the first save'),
+    )
+    // a slower save of another window (or an agent) that started before the first one landed
+    const second = publishSessionFile(session, target, true, async (tmp) => {
+      await first
+      writeFileSync(tmp, 'the second save')
+    })
+    await first
+    await second
+    expect(readFileSync(target, 'utf8')).toBe('the second save')
+  })
+
+  it('lets a save through after an overlapping one failed', async () => {
+    const target = join(dir, 'shared.pptx')
+    await saveSessionDeckTo(session, target)
+    const failing = publishSessionFile(session, target, true, async () => {
+      throw new Error('disk full')
+    })
+    const next = publishSessionFile(session, target, true, async (tmp) =>
+      writeFileSync(tmp, 'the next save'),
+    )
+    await expect(failing).rejects.toThrow('disk full')
+    await next
+    expect(readFileSync(target, 'utf8')).toBe('the next save')
   })
 
   it('writes the deck again when its file was renamed or deleted outside the app', async () => {

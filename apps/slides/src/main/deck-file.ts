@@ -10,6 +10,7 @@ import { tm } from './i18n-main'
 
 type Stamp = { size: number; mtimeMs: number; hash: string }
 const versions = new WeakMap<Session, Stamp>()
+const publishing = new WeakMap<Session, Promise<void>>()
 
 /** Streamed: a deck can be hundreds of megabytes. */
 async function hashFile(path: string): Promise<string> {
@@ -72,8 +73,21 @@ export async function writeSessionDeck(
   )
 }
 
-/** Also used when the generated deck was already serialized to bytes. */
-export async function publishSessionFile(
+/**
+ * Also used when the generated deck was already serialized to bytes. One write per session at a
+ * time: two windows or an agent can save the same deck, and neither is an outside change.
+ */
+export function publishSessionFile(...args: Parameters<typeof publish>): Promise<void> {
+  const [session] = args
+  const turn = (publishing.get(session) ?? Promise.resolve()).then(() => publish(...args))
+  publishing.set(
+    session,
+    turn.catch(() => {}),
+  )
+  return turn
+}
+
+async function publish(
   session: Session,
   path: string,
   overwrite: boolean,
