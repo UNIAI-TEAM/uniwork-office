@@ -1,7 +1,13 @@
 import { createUniworkShareClient } from '../uniwork-docs/share-client'
 import { createDocHistoryClient } from '../uniwork-docs/doc-history-client'
 import { createUniworkCommentsClient } from '../uniwork-docs/comments'
-import { uniworkId, type UniworkDocsClientOptions } from '../uniwork-docs/client'
+import {
+  createUniworkSend,
+  METADATA_TIMEOUT_MS,
+  uniworkId,
+  type UniworkDocsClientOptions,
+} from '../uniwork-docs/client'
+import { parseOrgMembers } from '../uniwork-docs/parse'
 import { UniworkDocError } from '../uniwork-docs/errors'
 import type { NoteRef, NativeNote } from './client'
 
@@ -24,6 +30,18 @@ export function createNoteActions(
   const share = createUniworkShareClient(opts),
     versions = createDocHistoryClient(opts)
   const comments = createUniworkCommentsClient(opts)
+  const send = createUniworkSend(opts)
+  // A grant names only the principal id. An unreadable member list leaves the ids.
+  const memberNames = () =>
+    send({
+      method: 'GET',
+      route: '/workspaces/' + uniworkId(ref.workspaceId) + '/members',
+      timeoutMs: opts.metadataTimeoutMs ?? METADATA_TIMEOUT_MS,
+      read: async (res) =>
+        new Map(
+          parseOrgMembers(await res.json()).members.map((m) => [m.userId, m.displayName] as const),
+        ),
+    }).catch(() => new Map<string, string>())
   const queryText = (q: unknown) =>
     typeof q === 'string' && q.trim().length > 0 && q.length <= 128 ? q.trim() : invalid()
   const find = async (q: string) =>
@@ -37,15 +55,22 @@ export function createNoteActions(
       if (!d.share) return forbidden()
       const a = await share.getDocumentShares(id)
       if (a.homeWorkspace && a.homeWorkspace.workspaceId !== ref.workspaceId) return invalid()
+      const grants =
+        (d.level === 'manage' && a.myLevel === 'manage' ? a.shares : undefined)?.filter(
+          (s) => s.active,
+        ) ?? null
+      const names = grants?.length ? await memberNames() : null
       return {
         details: d,
         level: a.myLevel,
         workspace: a.homeWorkspace?.workspaceName ?? null,
         workspaceLevel: a.homeWorkspace?.level ?? null,
         grants:
-          (d.level === 'manage' && a.myLevel === 'manage' ? a.shares : undefined)
-            ?.filter((s) => s.active)
-            .map((s) => ({ id: s.id, principal: s.principalId, level: s.level })) ?? null,
+          grants?.map((s) => ({
+            id: s.id,
+            principal: (s.principalType === 'user' && names?.get(s.principalId)) || s.principalId,
+            level: s.level,
+          })) ?? null,
       }
     },
     async people(input: unknown) {

@@ -85,4 +85,37 @@ describe('bound note panels', () => {
     }))
     expect(await actions.access()).toMatchObject({ details: { invite: false }, grants: null })
   })
+  it('names the people who hold a grant, keeping the id of an unknown principal', async () => {
+    const grant = (id: string, principal_type: string, principal_id: string) => ({
+      id,
+      principal_type,
+      principal_id,
+      level: 'edit',
+    })
+    const { actions } = fixture('manage', (p) =>
+      p === '/api/v1/workspaces/ws/members'
+        ? { members: [{ user_id: 'member1', display_name: 'Mai' }] }
+        : {
+            my_level: 'manage',
+            shares: [grant('g1', 'user', 'member1'), grant('g2', 'user', 'gone')],
+          },
+    )
+    expect((await actions.access()).grants).toEqual([
+      { id: 'g1', principal: 'Mai', level: 'edit' },
+      { id: 'g2', principal: 'gone', level: 'edit' },
+    ])
+  })
+  it('still lists the grants when the member names cannot be read', async () => {
+    const { actions } = fixture('manage', (p) =>
+      p.endsWith('/members')
+        ? { error: 'unavailable' }
+        : {
+            my_level: 'manage',
+            shares: [{ id: 'g', principal_type: 'user', principal_id: 'member1', level: 'view' }],
+          },
+    )
+    expect((await actions.access()).grants).toEqual([
+      { id: 'g', principal: 'member1', level: 'view' },
+    ])
+  })
 })
