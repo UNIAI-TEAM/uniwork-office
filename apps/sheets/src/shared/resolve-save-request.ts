@@ -1,6 +1,9 @@
 import type { CellEdit, SheetStructuralOps } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import type { StreamingSaveRequest } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
-import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+import {
+  renameSheetInFormula,
+  type SheetEditPlan,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import type { WorkbookSaveRequest } from './desktop-api'
 
 /** Translate renderer ids against the snapshot, including sheets created by this request. */
@@ -66,12 +69,39 @@ export function resolveSaveRequest(
     }
   }
 
+  // The writer renames every reference from the file's sheet names to the new
+  // ones after these edits land. The renderer already speaks the new names, so
+  // a name that moved to another sheet would be renamed twice: hand the writer
+  // the file's name instead. Validations and sparklines on another sheet live
+  // in x14 parts the writer does not rename, so they keep the new name.
+  const originalByLive = new Map(
+    renames.map((rename) => [rename.newName.toLowerCase(), rename.sheetName]),
+  )
+  const originalReference = (reference: string): string =>
+    originalByLive.size === 0
+      ? reference
+      : renameSheetInFormula(reference, (name) => originalByLive.get(name.toLowerCase()))
+  const originalSeries = <
+    T extends { valuesRef?: string | undefined; categoriesRef?: string | undefined },
+  >(
+    series: T,
+  ): T => ({
+    ...series,
+    ...(series.valuesRef === undefined ? {} : { valuesRef: originalReference(series.valuesRef) }),
+    ...(series.categoriesRef === undefined
+      ? {}
+      : { categoriesRef: originalReference(series.categoriesRef) }),
+  })
+
   const edits: CellEdit[] = request.edits.map((edit) => ({
     sheetName: resolveSheetName(edit.sheetId),
     row: edit.row,
     column: edit.column,
     writeValue: edit.writeValue,
-    cell: { value: edit.value, formula: edit.formula },
+    cell: {
+      value: edit.value,
+      formula: edit.formula === undefined ? undefined : originalReference(edit.formula),
+    },
     style: edit.style,
     rich: edit.rich,
     styleReset: edit.styleReset,
@@ -121,7 +151,11 @@ export function resolveSaveRequest(
   for (const link of request.hyperlinkEdits) {
     const sheetName = resolveSheetName(link.sheetId)
     const sheetLinks = linksBySheet.get(sheetName) ?? []
-    sheetLinks.push({ row: link.row, column: link.column, target: link.target })
+    sheetLinks.push({
+      row: link.row,
+      column: link.column,
+      target: link.target?.startsWith('#') ? originalReference(link.target) : link.target,
+    })
     linksBySheet.set(sheetName, sheetLinks)
   }
   const formulaValuesBySheet = new Map<
@@ -160,7 +194,11 @@ export function resolveSaveRequest(
     edits,
     args: {
       structuralOps,
-      chartEdits: request.chartEdits,
+      chartEdits: request.chartEdits.map((edit) => ({
+        ...edit,
+        ...(edit.series === undefined ? {} : { series: edit.series.map(originalSeries) }),
+        ...(edit.seriesSet === undefined ? {} : { seriesSet: edit.seriesSet.map(originalSeries) }),
+      })),
       sheetPlan,
       filterStates: request.filterStates.map((state) => ({
         sheetName: resolveSheetName(state.sheetId),
@@ -172,7 +210,11 @@ export function resolveSaveRequest(
       hyperlinkEdits: [...linksBySheet].map(([sheetName, links]) => ({ sheetName, edits: links })),
       cfStates: request.cfStates.map((state) => ({
         sheetName: resolveSheetName(state.sheetId),
-        rules: state.rules,
+        rules: state.rules.map((rule) =>
+          rule.rule.subType === 'formula' && typeof rule.rule.value === 'string'
+            ? { ...rule, rule: { ...rule.rule, value: originalReference(rule.rule.value) } }
+            : rule,
+        ),
       })),
       dvStates: request.dvStates.map((state) => ({
         sheetName: resolveSheetName(state.sheetId),
@@ -186,7 +228,10 @@ export function resolveSaveRequest(
       visualAdditions: request.visualAdditions.map((addition) => ({
         sheetName: resolveSheetName(addition.sheetId),
         anchor: addition.anchor,
-        chart: addition.chart,
+        chart: addition.chart && {
+          ...addition.chart,
+          series: addition.chart.series.map(originalSeries),
+        },
         shape: addition.shape,
         image: addition.image,
       })),
