@@ -4,9 +4,6 @@ name: CI
 # all workspaces, and the full unit-test suite (engine packages and app tests; the
 # sheets suite also runs the Rust xlsx-sidecar tests). Packaging/signing is handled
 # by separate release automation — this workflow never builds installers.
-#
-# Linux jobs use the organization self-hosted runner shared with this
-# repository (server-184: self-hosted, Linux, X64).
 
 on:
   push:
@@ -24,7 +21,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -317,7 +314,7 @@ jobs:
     # the web AI client, the all-module smoke and the Docs frame. WEB_E2E_REQUIRE_BUILD makes a
     # missing dist-web bundle or a skipped test a failure (web/e2e/require-builds.ts,
     # fail-on-skip-reporter.ts); a green run therefore means these specs really ran.
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       WEB_E2E_REQUIRE_BUILD: '1'
@@ -364,11 +361,9 @@ jobs:
           retention-days: 7
 
   e2e:
-    # Same organization runner as the other Linux jobs. Electron still needs
-    # xvfb-run (below) and a kernel that lets the renderer spawn. Ubuntu 24.04
-    # AppArmor can block that even after the userns sysctl in this job, which
-    # is why this used to be pinned to ubuntu-22.04.
-    runs-on: [self-hosted, Linux, X64]
+    # 22.04, not -latest: 24.04's AppArmor hardening blocks Electron renderer
+    # spawn under xvfb even with --no-sandbox and the userns sysctl lifted
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - name: Checkout
