@@ -484,7 +484,7 @@ jobs:
           GENOFFICE_WIN_SIGN_MODE: ${{ vars.UNIWORK_SIGNING_ENABLED == 'true' && vars.GENOFFICE_WIN_SIGN_MODE || '' }}
         run: |
           set -euo pipefail
-          next="${RELEASE_VERSION%.*}.$(( ${RELEASE_VERSION##*.} + 1 ))"
+          next="${RELEASE_VERSION%.*}.$(( 10#${RELEASE_VERSION##*.} + 1 ))"
           export BUILD_DIR="$GITHUB_WORKSPACE/release-next"
           npx electron-builder --win --x64 --publish never "-c.extraMetadata.version=$next"
           mkdir -p "$GITHUB_WORKSPACE/update-check"

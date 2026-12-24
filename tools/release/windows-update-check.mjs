@@ -24,7 +24,6 @@ import {
   createReadStream,
   createWriteStream,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -313,8 +312,9 @@ async function main() {
   if (existsSync(home)) throw new Error('UniWork Office is already installed here')
   const build = readOffer(values.build, values.channel)
   const newer = readOffer(values.newer, values.channel)
+  // the version to start from cannot update to itself (that release built again)
+  if (values.from === build.version) values.from = ''
   const work = mkdtempSync(join(tmpdir(), 'office-update-'))
-  mkdirSync(work, { recursive: true })
 
   if (values.from) await installPublished(values.from, values.channel, work)
   else
