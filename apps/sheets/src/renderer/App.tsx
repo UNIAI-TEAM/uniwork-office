@@ -437,6 +437,7 @@ import { installCellContextMenu } from './cell-context-menu'
 import { installClipboardAnchorTile } from './clipboard-anchor-tile'
 import { installSelectionWrapGuard } from './selection-wrap-fix'
 import { installTabRunFix } from './tab-run-fix'
+import { installTableColumnsFix } from './table-columns-fix'
 import { installTableFormulaCacheFix } from './table-formula-cache-fix'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import { installCellClipAnchorFix } from './cell-clip-anchor-fix'
@@ -5895,6 +5896,7 @@ export function App({
         // A web frame without the save grant is locked by the view-only command
         // guard instead (view-only-guard.ts: no Univer permission dialog, its own toast).
         viewOnlyLock.set(selected.readOnly && !isViewOnly() ? workbook : null)
+        installTableColumnsFix(runtime)
         const tableInstalls = registerFileTables(
           workbook,
           selected,

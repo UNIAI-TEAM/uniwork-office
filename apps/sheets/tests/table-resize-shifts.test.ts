@@ -65,7 +65,13 @@ function session() {
     setTableRange: vi.fn(async () => true),
     removeTable: vi.fn(async () => true),
   }
+  const undoRedo = {
+    __tempBatchingUndoRedo: () => ({ dispose: () => {} }),
+    pushUndoRedo: vi.fn(),
+    registerCommand: vi.fn(),
+  }
   const workbook = {
+    getId: () => 'wb',
     getActiveSheet: () => worksheet,
     getActiveRange: () => range(selection.row, selection.column),
   }
@@ -85,7 +91,12 @@ function session() {
     flags: { preloadComplete: true },
   } as unknown as LazyWorkbookState
   const ctx = {
-    univerRef: { current: { univerAPI: { getActiveWorkbook: () => workbook } } },
+    univerRef: {
+      current: {
+        univerAPI: { getActiveWorkbook: () => workbook },
+        univer: { __getInjector: () => ({ get: () => undoRedo }) },
+      },
+    },
     lazyWorkbookRef: { current: state },
     setMessage: (message: string) => messages.push(message),
     setPendingEdits: vi.fn(),

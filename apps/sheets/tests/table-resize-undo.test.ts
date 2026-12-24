@@ -57,6 +57,7 @@ function open(tables: unknown[]) {
 beforeEach(() => {
   open([fileTable(['Item', 'Qty'])])
   stack = []
+  let batch: 'none' | 'open' | 'filled' = 'none'
   const commands = new Map<string, (accessor: unknown, params: unknown) => boolean>()
   const services = new Map<unknown, unknown>([
     [
@@ -69,8 +70,20 @@ beforeEach(() => {
     [
       IUndoRedoService,
       {
-        pitchTopUndoElement: () => stack.at(-1) ?? null,
-        pushUndoRedo: (item: CarriedUndoItem) => stack.push(item),
+        _undoStacks: new Map([['wb', stack]]),
+        __tempBatchingUndoRedo: () => {
+          batch = 'open'
+          return { dispose: () => (batch = 'none') }
+        },
+        pushUndoRedo: ({ unitID, undoMutations, redoMutations }: CarriedUndoItem) => {
+          const last = batch === 'filled' ? stack.pop()! : { undoMutations: [], redoMutations: [] }
+          stack.push({
+            unitID,
+            undoMutations: [...undoMutations, ...last.undoMutations],
+            redoMutations: [...last.redoMutations, ...redoMutations],
+          })
+          if (batch === 'open') batch = 'filled'
+        },
       },
     ],
   ])
@@ -88,10 +101,13 @@ beforeEach(() => {
     getSheetId: () => 's1',
     getRange: range,
     // As the grid does: a command of its own with a step on the undo stack.
+    setTableName: async () => true,
     setTableRange: async (tableId: string) => {
       if (!grid.has(tableId)) return false
       const mutation = { id: SetSheetTableMutation.id, params: { tableId } }
-      stack.push({ unitID: 'wb', undoMutations: [mutation], redoMutations: [mutation] })
+      ;(
+        services.get(IUndoRedoService) as { pushUndoRedo(item: CarriedUndoItem): void }
+      ).pushUndoRedo({ unitID: 'wb', undoMutations: [mutation], redoMutations: [mutation] })
       return true
     },
   }
@@ -181,6 +197,17 @@ describe('undo of Resize Table', () => {
       area: area(3, 1),
       columnNames: ['Item', 'Qty'],
     })
+  })
+
+  it('finds a table of this session that has another name by now', async () => {
+    open([])
+    const add = { sheetId: 's1', name: 'Table1', area: area(3, 1), columnNames: ['Item', 'Qty'] }
+    state.editJournal.tableAdds.push(add as never)
+    await resize('A1:B6')
+    handleTableDesignCommand(ctx, 'table-rename:Sales')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    run('undo')
+    expect(state.editJournal.tableAdds[0]).toMatchObject({ name: 'Sales', area: area(3, 1) })
   })
 
   it('makes a step of its own for a table the grid does not know', async () => {

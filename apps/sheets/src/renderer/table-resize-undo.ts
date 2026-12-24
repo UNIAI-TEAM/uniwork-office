@@ -5,7 +5,6 @@
  * plain data only, so it is still there after a save (see undo-carry).
  */
 import { CommandType, ICommandService, IUndoRedoService } from '@univerjs/core'
-import { SetSheetTableMutation } from '@univerjs/sheets-table'
 
 import type { TableRegion } from './table-actions'
 import type { UniverRuntime } from './univer-state'
@@ -22,6 +21,8 @@ export interface TableResizeStep {
   readonly tableName: string
   /// Place in the file's own list, for a table renamed since.
   readonly tableIndex?: number
+  /// Where the table is before the step, for a renamed table of this session.
+  readonly from: TableRegion
   readonly size: TableSize
 }
 
@@ -29,12 +30,10 @@ type SizeHandler = (step: TableResizeStep) => void
 
 const handlers = new WeakMap<object, SizeHandler>()
 
-/// Adds the size to the undo step of the grid's own resize, or makes a step
-/// when the grid has no such table (one without a header row).
+/// Ends the open undo batch of a resize with the size.
 export function noteTableResizeUndo(
   runtime: UniverRuntime,
-  gridTableId: string | null,
-  table: Omit<TableResizeStep, 'size'>,
+  table: Omit<TableResizeStep, 'size' | 'from'>,
   before: TableSize,
   after: TableSize,
   handler: SizeHandler,
@@ -54,26 +53,13 @@ export function noteTableResizeUndo(
     })
   }
   handlers.set(runtime, handler)
-  const mutation = (size: TableSize) => ({
+  const mutation = (from: TableSize, size: TableSize) => ({
     id: TABLE_RESIZE_UNDO_COMMAND_ID,
-    params: { ...table, size },
+    params: { ...table, from: from.area, size },
   })
-  const undoRedo = injector.get(IUndoRedoService)
-  const top = undoRedo.pitchTopUndoElement()
-  const ownStep = top?.redoMutations.some(
-    ({ id, params }) =>
-      id === SetSheetTableMutation.id &&
-      gridTableId !== null &&
-      (params as { tableId?: string }).tableId === gridTableId,
-  )
-  if (top && top.unitID === unitID && ownStep) {
-    top.undoMutations.push(mutation(before))
-    top.redoMutations.push(mutation(after))
-    return
-  }
-  undoRedo.pushUndoRedo({
+  injector.get(IUndoRedoService).pushUndoRedo({
     unitID,
-    undoMutations: [mutation(before)],
-    redoMutations: [mutation(after)],
+    undoMutations: [mutation(after, before)],
+    redoMutations: [mutation(before, after)],
   })
 }
