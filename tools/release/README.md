@@ -6,15 +6,16 @@ signing is on (see "Mac signing"); Windows builds are **unsigned**, Linux update
 GPG-signed apt repository, and `stable` is refused until every platform signs. The apps update from the
 download server (see "Auto-update from the download server").
 
-| File                     | Role                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------- |
-| `installer-urls.mjs`     | Builds the `OFFICE_INSTALLER_<CHANNEL>_URLS` value for the UniWork server               |
-| `check-build-brand.mjs`  | Brand / update-feed gate on the packaged output (installer, exe, Info.plist, asar, deb) |
-| `apt-repo.sh`            | Copies a release to the download server and updates the apt repository there            |
-| `web-package.sh`         | Copies a web package to the download server (see "Web package")                         |
-| `bucket.sh`              | Bucket access shared by those two                                                       |
-| `linux-install-check.sh` | Installs a deb, checks launcher, URL handlers, deployment profile, uninstall            |
-| `*.test.mjs`             | Unit tests (`node --test tools/release/*.test.mjs`)                                     |
+| File                       | Role                                                                                    |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `installer-urls.mjs`       | Builds the `OFFICE_INSTALLER_<CHANNEL>_URLS` value for the UniWork server               |
+| `check-build-brand.mjs`    | Brand / update-feed gate on the packaged output (installer, exe, Info.plist, asar, deb) |
+| `apt-repo.sh`              | Copies a release to the download server and updates the apt repository there            |
+| `web-package.sh`           | Copies a web package to the download server (see "Web package")                         |
+| `bucket.sh`                | Bucket access shared by those two                                                       |
+| `linux-install-check.sh`   | Installs a deb, checks launcher, URL handlers, deployment profile, uninstall            |
+| `windows-update-check.mjs` | Updates installed apps on a clean Windows runner (see "Update check on Windows")        |
+| `*.test.mjs`               | Unit tests (`node --test tools/release/*.test.mjs`)                                     |
 
 The packaging config itself is `apps/shell/electron-builder.cjs` (release block near the
 end); `apps/shell/tests/release-config.test.ts` covers it.
@@ -181,6 +182,20 @@ apply to these builds.
 fails when the Windows or Linux `app-update.yml` is missing or names another address or channel,
 when the mac app carries any feed or reads another `releases.json`, and when a channel file lists a
 file that is not in the output.
+
+### Update check on Windows
+
+A build with a wrong update address would leave everybody who installs it without later updates.
+The `windows_update` job of every run therefore proves the way on a clean runner, and `publish`
+waits for it: `windows-update-check.mjs` installs the published beta named by
+`UPDATE_CHECK_FROM_BETA` (top of the workflow), lets it update itself to the build of the run, and
+lets that build update itself to the same app packaged one number higher. The apps are not changed:
+a copy of the feed on the runner answers for uniworkos.com and github.com. At the end the address
+built into the app must also answer for real. A dev run installs its own build fresh, since a beta
+never updates to a dev build.
+
+Raise `UPDATE_CHECK_FROM_BETA` when most people run a newer beta; it has to name a version the
+download server still keeps (the newest five).
 
 ### Apps up to v1.0.0-beta.14
 
