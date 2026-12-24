@@ -4714,13 +4714,18 @@ export function applyJournalOverlay(
         cellRange.setValues([[{ p: toRichTextDocument(entry.value, [], baseFont()) }]])
       } else cellRange.setValues([[{ v: entry.value }]])
     }
+    // The engine drops the formula of a cell that is written without it.
+    const paint = (patch: ICellData): void => {
+      const { f, si, v, t } = worksheet.getSheet().getCellRaw(entry.row, entry.column) ?? {}
+      cellRange.setValues([[f || si ? { f, si, v, t, ...patch } : patch]])
+    }
     // The set-range-values mutation merges style patches, so re-applying the
     // delta over the just-installed original reproduces the edited look.
     if (entry.styleReset) {
-      cellRange.setValues([[{ s: null } as unknown as ICellData]])
+      paint({ s: null })
     }
     if (entry.style) {
-      cellRange.setValues([[{ s: fromNeutralStyle(entry.style) as IStyleData }]])
+      paint({ s: fromNeutralStyle(entry.style) as IStyleData })
       const flags = {
         ...(entry.style.protectionLocked === undefined
           ? {}
@@ -4731,7 +4736,7 @@ export function applyJournalOverlay(
       }
       if (Object.keys(flags).length > 0) {
         const existing = worksheet.getSheet().getCellRaw(entry.row, entry.column)?.custom
-        cellRange.setValues([[{ custom: { ...existing, ...flags } }]])
+        paint({ custom: { ...existing, ...flags } })
       }
     }
   }

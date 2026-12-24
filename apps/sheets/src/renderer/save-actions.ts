@@ -249,8 +249,10 @@ export function liveFormulaCacheValues(
       journalCells.set(sheetId, owned)
     }
     for (const [key, entry] of cells) {
+      // A cell with a new style only still holds the file's formula.
+      if (!entry.hasValue && entry.formula === undefined) continue
       owned.add(key)
-      if (entry.hasValue || entry.formula !== undefined) hasEdits = true
+      hasEdits = true
       if (entry.formula !== undefined) {
         const formulas = journalFormulaCells.get(sheetId)
         if (formulas) formulas.push(key)
