@@ -10,7 +10,11 @@ import {
   shiftPinnedCells,
   type ClosureSheetInput,
 } from '../src/renderer/formula-closure'
-import { formulaKeepsCache, usesLocaleDependentFunction } from '../src/renderer/univer-sync'
+import {
+  formulaKeepsCache,
+  setEngineTables,
+  usesLocaleDependentFunction,
+} from '../src/renderer/univer-sync'
 
 const sheet = (
   id: string,
@@ -100,6 +104,32 @@ describe('containsUnresolvedNames', () => {
 })
 
 describe('formulaKeepsCache', () => {
+  it('gives the engine a formula that names only columns of known tables', () => {
+    const live = [
+      'SUM(BanHang[Số lượng])',
+      'BanHang[[#This Row],[Số lượng]]*BanHang[[#This Row],[Đơn giá]]',
+      'IF(A1>0,"Total [x]",SUM(BanHang[Đơn giá])/2)',
+    ]
+    for (const formula of live) expect(formulaKeepsCache(formula)).toBe(true)
+    setEngineTables(new Map([['BanHang', new Set(['Số lượng', 'Đơn giá'])]]))
+    try {
+      for (const formula of live) expect(formulaKeepsCache(formula)).toBe(false)
+      for (const formula of [
+        'SUM(BanHang[Khác])',
+        'SUM(Other[Số lượng])',
+        'SUM(BanHang[Số lượng])*TaxRate',
+        // the engine's table has no totals row
+        'BanHang[[#Totals],[Số lượng]]',
+        'ROWS(BanHang[#All])',
+        "SUM('[Book.xlsx]Sheet1'!BanHang[Số lượng])",
+      ]) {
+        expect(formulaKeepsCache(formula)).toBe(true)
+      }
+    } finally {
+      setEngineTables(new Map())
+    }
+  })
+
   it('keeps the cached value for Google Sheets __xludf exports (prod_016)', () => {
     // Recalculating turns the float-repr fallback literal (46235.0) into a
     // string the numfmt layer skips; the cached <v> is the computed value.

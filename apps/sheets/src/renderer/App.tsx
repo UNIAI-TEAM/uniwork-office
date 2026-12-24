@@ -437,6 +437,7 @@ import { installCellContextMenu } from './cell-context-menu'
 import { installClipboardAnchorTile } from './clipboard-anchor-tile'
 import { installSelectionWrapGuard } from './selection-wrap-fix'
 import { installTabRunFix } from './tab-run-fix'
+import { installTableFormulaCacheFix } from './table-formula-cache-fix'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import { installCellClipAnchorFix } from './cell-clip-anchor-fix'
 import { installBorderOverflowExclusionFix } from './border-overflow-exclusion'
@@ -2951,6 +2952,8 @@ export function App({
     const arrowCollapseDisposable = installArrowCollapse(runtime)
     // Enter goes back to the start of a Tab run only while the run lasts.
     const tabRunFixDisposable = installTabRunFix(runtime)
+    // Formulas that name a table read its new range after a resize.
+    const tableFormulaCacheDisposable = installTableFormulaCacheFix(runtime)
     const sheetProtectionDisposable = installSheetProtectionGuard(runtime, {
       getState: () => lazyWorkbookRef.current,
       notify: (message) => {
@@ -4641,6 +4644,7 @@ export function App({
       selectionWrapGuardDisposable.dispose()
       arrowCollapseDisposable.dispose()
       tabRunFixDisposable.dispose()
+      tableFormulaCacheDisposable.dispose()
       sheetProtectionDisposable.dispose()
       viewOnlyGuardDisposable.dispose()
       streamedColumnWidthDisposable.dispose()
