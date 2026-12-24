@@ -175,15 +175,16 @@ describe('Settings → Integrations', () => {
     expect(host.textContent).toContain("not on your terminal's PATH")
     expect(host.querySelector('.set-intg-cli code')?.textContent).toContain('sudo ln -sf')
     expect(host.textContent).toContain('skill 2.1.0')
-    // guidance: hero steps, one-of-three note, example prompts, npx command shown inline
+    // guidance: hero steps, one-of-two note, example prompts
     expect(host.querySelectorAll('.set-intg-hero-steps li')).toHaveLength(3)
-    expect(host.textContent).toContain('Pick any one of these three ways')
+    expect(host.textContent).toContain('Pick either of these two ways')
     // The two integration routes share one set of copyable examples.
     const examples = [...host.querySelectorAll('.set-intg-example')]
     expect(examples).toHaveLength(3)
     expect(examples.every((row) => row.querySelector('button'))).toBe(true)
     expect(host.textContent).toContain('command line or MCP')
-    expect(host.textContent).toContain('npx skills add UNIAI-TEAM/uniwork-office')
+    // no way that needs this repository to be readable by everyone
+    expect(host.textContent).not.toContain('npx skills add')
     // MCP block: the launcher itself while genoffice is not on the PATH, as a command and as JSON
     const mcp = [...host.querySelectorAll('.set-intg-mcp code')].map((c) => c.textContent)
     expect(mcp[0]).toBe(
