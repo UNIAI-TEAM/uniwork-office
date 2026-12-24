@@ -239,4 +239,29 @@ describe('a formula that names a table follows its new size', () => {
     expect(value('s1', 'G2')).toBe(100)
     expect(await size(0, 1)).toBe(13)
   })
+
+  it('reads the same column when a column before or in the table comes or goes', async () => {
+    sheet('s2').getRange('A2').setFormula('=COUNTA(Sales[Item])')
+    const totals: unknown[] = []
+    // the formula is in F2, then moves with the columns
+    const total = async (cell: string) => {
+      await settle()
+      expect(sheet('s1').getRange(cell).getFormula()).toBe('=SUM(Sales[Qty])')
+      totals.push(value('s1', cell))
+      expect(value('s2', 'A2')).toBe(3)
+    }
+    sheet('s1').insertColumnBefore(0)
+    await total('G2')
+    sheet('s1').getRange('C2').setValue(6)
+    await total('G2')
+    sheet('s1').insertColumnBefore(2)
+    await total('H2')
+    sheet('s1').deleteColumn(2)
+    await total('G2')
+    sheet('s1').deleteColumn(0)
+    await total('F2')
+    sheet('s1').getRange('B2').setValue(5)
+    await total('F2')
+    expect(totals).toEqual([13, 14, 14, 14, 14, 13])
+  })
 })
