@@ -2695,6 +2695,76 @@ describe('rename, archive and restore', () => {
     })
   })
 
+  it.each([
+    ['both were read before the first is written', true],
+    ['the second notice comes while the first is written', false],
+  ])('follows two renames from elsewhere: %s', async (_case, together) => {
+    const server = fakeServer()
+    const ctx = setup(server)
+    const opened = await ctx.service.openDocument(DOC)
+    if (!opened.ok) throw Error(opened.error)
+    const dir = join(opened.value.path, '..')
+    const api = ctx.service['api']()
+    const now = await api.getDocument(DOC)
+    const next = (title: string, by: number) => ({
+      ...now,
+      title,
+      revision: String(Number(now.revision) + by),
+    })
+    const reads = vi
+      .spyOn(api, 'getDocument')
+      .mockResolvedValueOnce(next('First.docx', 1))
+      .mockResolvedValueOnce(next('Second.docx', 2))
+    let land = () => {}
+    const slow = new Promise<void>((resolve) => {
+      land = resolve
+    })
+    const write = BindingStore.prototype.write
+    const writes = vi.spyOn(BindingStore.prototype, 'write').mockImplementationOnce(async function (
+      this: BindingStore,
+      ...args
+    ) {
+      await slow
+      return write.apply(this, args)
+    })
+    try {
+      const first = ctx.service.refreshMetadataFor(DOC)
+      if (!together) await vi.waitFor(() => expect(writes).toHaveBeenCalledTimes(1))
+      const second = ctx.service.refreshMetadataFor(DOC)
+      await vi.waitFor(() => expect(writes).toHaveBeenCalledTimes(1))
+      setTimeout(land, 50)
+      await Promise.all([first, second])
+      expect(reads).toHaveBeenCalledTimes(2)
+    } finally {
+      writes.mockRestore()
+    }
+    const path = join(dir, 'Second.docx')
+    expect(existsSync(path)).toBe(true)
+    expect(binding(path)).toMatchObject({ title: 'Second.docx', filename: 'Second.docx' })
+  })
+
+  it('does not put the old title back from a read that began before its own rename', async () => {
+    const server = fakeServer()
+    const ctx = setup(server, { pathOpen: true, syncStore: true, moduleSaveResult: false })
+    const opened = await ctx.service.openDocument(DOC)
+    if (!opened.ok) throw Error(opened.error)
+    const api = ctx.service['api']()
+    const old = await api.getDocument(DOC)
+    let answer = () => {}
+    const read = vi.spyOn(api, 'getDocument').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(old)
+        }),
+    )
+    const refreshed = ctx.service.refreshMetadataFor(DOC)
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    expect((await ctx.service.renameDocument(DOC, 'Mine.docx')).ok).toBe(true)
+    answer()
+    await refreshed
+    expect(binding(opened.value.path)).toMatchObject({ title: 'Mine.docx' })
+  })
+
   it('does not adopt an intervening remote revision just because a rename succeeded', async () => {
     const server = fakeServer()
     const ctx = setup(server, { pathOpen: true, syncStore: true, moduleSaveResult: false })

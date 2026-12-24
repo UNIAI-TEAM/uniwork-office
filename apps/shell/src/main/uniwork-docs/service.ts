@@ -7533,6 +7533,8 @@ export class UniworkDocsService {
     const identity = this.liveIdentity()
     if (!identity) return
     const dir = this.store.dirFor(identity.deploymentId, identity.accountId, documentId)
+    // a follow-up under way may have moved the file and not written its new name yet
+    await this.titleChains.get(documentId)
     const existing = await this.store.readDir(dir)
     if (!existing || existing.documentId !== documentId) return
     const local = join(dir, existing.filename)
@@ -7558,6 +7560,18 @@ export class UniworkDocsService {
     ) {
       return
     }
+    await this.inTitleOrder(documentId, () =>
+      this.applyMetadata(dir, documentId, detail, policyGen),
+    )
+  }
+
+  /** what a metadata read changes in the binding, as it is when its turn comes */
+  private async applyMetadata(
+    dir: string,
+    documentId: string,
+    detail: DocumentDetail,
+    policyGen: number,
+  ): Promise<void> {
     // the metadata read is async: a save may have started or settled, and an
     // editor may have made the copy dirty, while it was in flight. A shelved
     // server verdict downgrades the latest binding to read-only through the
@@ -7599,15 +7613,10 @@ export class UniworkDocsService {
     }
     if (!after || !this.store.exists(after.path)) return
     if (KEEP_LOCAL_STATES.has(after.binding.state) || this.coordinator.isSaving(after.path)) return
-    const { path } = after
-    await this.inTitleOrder(documentId, async () => {
-      // this app's own rename or move may have written the binding meanwhile
-      const now = this.store.lookup(path)
-      if (!now || now.binding.documentId !== documentId || !this.store.exists(path)) return
-      if (KEEP_LOCAL_STATES.has(now.binding.state) || this.coordinator.isSaving(path)) return
-      if (detail.title === now.binding.title) return
-      await this.applyTitle(now.binding, detail.title, path, true)
-    })
+    if (detail.title === after.binding.title) return
+    // read before this app's own rename or move: it still carries the old title
+    if (compareRevision(detail.revision, after.binding.baseRevision) < 0) return
+    await this.applyTitle(after.binding, detail.title, after.path, true)
   }
 
   /** runs the title follow-ups of one document one after the other */
