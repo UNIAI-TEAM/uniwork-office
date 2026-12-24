@@ -150,6 +150,14 @@ describe('Enter after a run of Tabs', () => {
     expect(at()).toEqual([12, 1])
   })
 
+  it('goes on when the sheet on screen is shown again', () => {
+    select(11, 0)
+    press('Tab')
+    showSheet('s1')
+    press('Enter')
+    expect(at()).toEqual([12, 0])
+  })
+
   it('keeps the run when the same cell is selected again', () => {
     select(11, 0)
     press('Tab')

@@ -11,6 +11,7 @@ import {
   SetWorksheetActiveOperation,
   SheetsSelectionsService,
   type ISetSelectionsOperationParams,
+  type ISetWorksheetActiveOperationParams,
 } from '@univerjs/sheets'
 import { MoveSelectionEnterAndTabCommand } from '@univerjs/sheets-ui'
 import { KeyCode } from '@univerjs/ui'
@@ -83,8 +84,13 @@ export function installTabRunFix(runtime: UniverRuntime): { dispose(): void } {
   const selectionChanges = runtime.univerAPI.addEvent(
     runtime.univerAPI.Event.CommandExecuted,
     (event) => {
-      if (event.id === SetWorksheetActiveOperation.id) reached = null
-      if (!reached || event.id !== SetSelectionsOperation.id) return
+      if (!reached) return
+      if (event.id === SetWorksheetActiveOperation.id) {
+        const shown = event.params as ISetWorksheetActiveOperationParams
+        if (shown.unitId === reached.unitId && shown.subUnitId !== reached.sheetId) reached = null
+        return
+      }
+      if (event.id !== SetSelectionsOperation.id) return
       const { unitId, subUnitId, selections } = event.params as ISetSelectionsOperationParams
       const cell = selections.at(-1)?.primary
       const same =
