@@ -49,7 +49,7 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
         <UniworkLockHost homeActive={homeActive}>
           {/* Home shows the signed-in account's My AI and workbench data only */}
           <WorkbenchAccountGate>
-            <Home />
+            <Home active={homeActive} />
           </WorkbenchAccountGate>
         </UniworkLockHost>
       </div>

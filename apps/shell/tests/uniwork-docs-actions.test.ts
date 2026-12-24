@@ -2616,6 +2616,52 @@ describe('folders', () => {
 })
 
 describe('rename, archive and restore', () => {
+  it.each([false, true])(
+    'saves edited bytes on the revision from its own metadata PATCH (share only: %s)',
+    async (shareOnly) => {
+      const server = fakeServer({ myLevel: 'manage', visibility: 'private' })
+      const ctx = setup(server, { pathOpen: true, syncStore: true, moduleSaveResult: false })
+      const opened = await ctx.service.openDocument(DOC)
+      if (!opened.ok) throw Error(opened.error)
+      const path = opened.value.path
+      writeFileSync(path, 'unsaved edits')
+      const changed = await ctx.service.renameDocument(
+        DOC,
+        shareOnly ? 'Q4 plan.docx' : 'Edited plan.docx',
+        { shareWithWorkspace: shareOnly },
+      )
+      expect(changed.ok).toBe(true)
+      const renamedRevision = String(server.state.revision)
+      expect(binding(path).baseRevision).toBe(renamedRevision)
+      expect((await ctx.service.moveDocument({ documentId: DOC, parentId: 'fold_1' })).ok).toBe(
+        true,
+      )
+      const movedRevision = String(server.state.revision)
+      const result = await ctx.service.save(path)
+      expect(result?.state).toBe('saved')
+      const commits = server.calls.filter(
+        (c) => c.method === 'POST' && c.path.endsWith('/versions/commit'),
+      )
+      expect(commits.map((c) => c.body)).toEqual([
+        expect.objectContaining({ base_revision: movedRevision }),
+      ])
+    },
+  )
+
+  it('does not adopt an intervening remote revision just because a rename succeeded', async () => {
+    const server = fakeServer()
+    const ctx = setup(server, { pathOpen: true, syncStore: true, moduleSaveResult: false })
+    const opened = await ctx.service.openDocument(DOC)
+    if (!opened.ok) throw Error(opened.error)
+    const path = opened.value.path
+    const base = binding(path).baseRevision
+    server.state.revision += 1
+    expect((await ctx.service.renameDocument(DOC, 'Edited plan.docx')).ok).toBe(true)
+    expect(binding(path).baseRevision).toBe(base)
+    writeFileSync(path, 'my edits')
+    expect((await ctx.service.save(path))?.state).toBe('conflict')
+  })
+
   it('renames with the current revision and follows the working copy on disk', async () => {
     const server = fakeServer()
     const ctx = setup(server)

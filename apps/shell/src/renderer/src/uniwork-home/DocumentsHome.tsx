@@ -478,6 +478,15 @@ type PageState = {
   moreError?: UniworkDocErrorCode
 }
 
+const EMPTY_PAGE: PageState = {
+  status: 'loading',
+  items: [],
+  nextCursor: null,
+  loadingMore: false,
+  loadedPages: 0,
+  seq: 0,
+}
+
 export function DocumentsHome({
   workspaceId,
   workspaces,
@@ -536,14 +545,17 @@ export function DocumentsHome({
   const [recentSegment, setRecentSegment] = useRecentSegment()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [searchDraft, setSearchDraft] = useState('')
-  const [page, setPage] = useState<PageState>({
-    status: 'loading',
-    items: [],
-    nextCursor: null,
-    loadingMore: false,
-    loadedPages: 0,
-    seq: 0,
-  })
+  const [page, setPage] = useState<PageState>(EMPTY_PAGE)
+  const [location, setLocation] = useState({ workspaceId, subView, folderId })
+  if (
+    workspaceId !== location.workspaceId ||
+    subView !== location.subView ||
+    folderId !== location.folderId
+  ) {
+    // A refresh may keep its rows. A new location must never offer the old rows under its breadcrumb.
+    setLocation({ workspaceId, subView, folderId })
+    setPage(EMPTY_PAGE)
+  }
   const [listTick, setListTick] = useState(0)
   // UNI-1961 / V-STATES F-14: the files of the other modules (the web's "other sources"), read and
   // paged on their own on the Từ nơi khác page only

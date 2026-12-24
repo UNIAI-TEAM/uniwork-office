@@ -276,7 +276,12 @@ export interface UniworkDocsClient {
     documentId: string
     parentId: string | null
     idempotencyKey: string
-  }): Promise<{ summary: UniworkDocSummary; renamedTo: string | null }>
+  }): Promise<{
+    summary: UniworkDocSummary
+    renamedTo: string | null
+    previousRevision: string
+    revision: string
+  }>
   /** create a blank document (S18); `format` must have a blank generator */
   createBlank(
     input: {
@@ -1292,7 +1297,12 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
           const summary = parseDocumentSummary(raw)
           // the server renamed it on a name collision ("Name (2)"): that is the
           // only case in which its title differs from the one read before
-          return { summary, renamedTo: summary.title === ref.title ? null : summary.title }
+          return {
+            summary,
+            renamedTo: summary.title === ref.title ? null : summary.title,
+            previousRevision: ref.revision,
+            revision: documentRevisionOf(raw),
+          }
         } catch (error) {
           // the head moved between our read and the move: re-read it once and
           // retry; a second conflict is the caller's to report
