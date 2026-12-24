@@ -622,7 +622,7 @@ export function shiftCrossSheetFormulas(
       ? materializeSharedGroupsTheMoveTouches(xml, editedSheetName, shift.swap, false)
       : materializeSharedGroupsTheShiftBreaks(xml, editedSheetName, shift, axis, false)
     const rewrite = (body: string): string =>
-      escapeXmlText(shiftFormulaText(decodeEntities(body), editedSheetName, shift, axis, true))
+      escapeXmlText(shiftFormulaText(decodeXmlText(body), editedSheetName, shift, axis, true))
     // The attribute part must not end with '/': a self-closing shared
     // formula (`<f t="shared" si="0"/>`) is not an opening tag, and matching
     // it would swallow real XML up to the next `</f>` as a "formula body".
@@ -640,7 +640,7 @@ export function shiftCrossSheetFormulas(
       /(<hyperlink\b[^>]*?\blocation=")([^"]+)(")/g,
       (_full, prefix: string, location: string, suffix: string) =>
         `${prefix}${escapeXmlAttribute(
-          shiftFormulaText(decodeEntities(location), editedSheetName, shift, axis, true),
+          shiftFormulaText(decodeXmlText(location), editedSheetName, shift, axis, true),
         )}${suffix}`,
     )
   }
@@ -656,7 +656,7 @@ export function shiftCrossSheetTableFormulas(
   return tableXml.replace(
     /(<(calculatedColumnFormula|totalsRowFormula)\b(?:[^>]*[^/>])?>)([\s\S]*?)(<\/\2>)/g,
     (full, open: string, _tag: string, body: string, close: string) => {
-      const text = decodeEntities(body)
+      const text = decodeXmlText(body)
       const shifted = rowColumnOps(ops).reduce(
         (formula, op) => shiftFormulaText(formula, editedSheetName, toShift(op), axisOf(op), true),
         text,
@@ -679,7 +679,7 @@ export function shiftDefinedNames(
     xml = xml.replace(
       /(<definedName\b[^>]*>)([\s\S]*?)(<\/definedName>)/g,
       (full, open: string, body: string, close: string) => {
-        const text = decodeEntities(body)
+        const text = decodeXmlText(body)
         const shifted = shiftFormulaText(text, editedSheetName, shift, axis, true)
         if (shifted === text) return full
         // A print area or title whose cells are gone goes with them.
@@ -705,7 +705,7 @@ export function shiftChartReferences(
       /(<c:f>)([\s\S]*?)(<\/c:f>)/g,
       (_full, open: string, body: string, close: string) =>
         `${open}${escapeXmlText(
-          shiftFormulaText(decodeEntities(body), editedSheetName, shift, axis, true),
+          shiftFormulaText(decodeXmlText(body), editedSheetName, shift, axis, true),
         )}${close}`,
     )
   }
@@ -941,7 +941,7 @@ function shiftTableFormulas(
   return tableXml.replace(
     /(<(calculatedColumnFormula|totalsRowFormula)\b(?:[^>]*[^/>])?>)([\s\S]*?)(<\/\2>)/g,
     (full, open: string, tag: string, body: string, close: string) => {
-      const text = decodeEntities(body)
+      const text = decodeXmlText(body)
       const shifted =
         axis === 'column' || tag === 'totalsRowFormula'
           ? shiftFormulaText(text, sheetName, shift, axis)
@@ -1012,7 +1012,7 @@ function listTableColumns(tableXml: string): TableColumnElement[] {
       start: match.index,
       end: match.index + match[0].length,
       id: Number(/\bid="([0-9]+)"/.exec(open)?.[1] ?? '0'),
-      name: decodeEntities(/\bname="([^"]*)"/.exec(open)?.[1] ?? ''),
+      name: decodeXmlText(/\bname="([^"]*)"/.exec(open)?.[1] ?? ''),
     })
   }
   return elements
@@ -1862,9 +1862,7 @@ function transformFormulas(xml: string, sheetName: string, shift: Shift, axis: A
     /<f\b([^>]*[^/>])?>([\s\S]*?)<\/f>/g,
     (_full, rawAttributes: string | undefined, body: string) => {
       const attributes = rawAttributes ?? ''
-      const rewritten = escapeXmlText(
-        shiftFormulaText(decodeEntities(body), sheetName, shift, axis),
-      )
+      const rewritten = escapeXmlText(shiftFormulaText(decodeXmlText(body), sheetName, shift, axis))
       const newAttributes = attributes.replace(
         /(\bref=")([^"]*)(")/,
         (_m, prefix: string, ref: string, suffix: string) => {
@@ -1888,7 +1886,7 @@ function transformFormulas(xml: string, sheetName: string, shift: Shift, axis: A
     rule.replace(
       /<(formula[12]?)>([\s\S]*?)<\/\1>/g,
       (_full, tag: string, body: string) =>
-        `<${tag}>${escapeXmlText(rewrite(decodeEntities(body)))}</${tag}>`,
+        `<${tag}>${escapeXmlText(rewrite(decodeXmlText(body)))}</${tag}>`,
     )
   if (!shift.swap || axis !== 'row') {
     return rewriteRule(result, (text) => shiftFormulaText(text, sheetName, shift, axis))
@@ -2349,15 +2347,6 @@ function parseA1(ref: string): { row: number; column: number } | null {
   const match = /^\$?([A-Z]{1,3})\$?([0-9]+)$/.exec(ref)
   if (!match?.[1] || !match[2]) return null
   return { row: Number(match[2]) - 1, column: lettersToColumn(match[1]) }
-}
-
-function decodeEntities(input: string): string {
-  return input
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&gt;', '>')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&amp;', '&')
 }
 
 function escapeXmlText(input: string): string {
