@@ -33,6 +33,28 @@ function stubModule(opts: {
 }
 
 describe('withPdfDocument load-failure classification (P22)', () => {
+  it('releases both owned input allocations if the native open throws', () => {
+    const m = stubModule({
+      onLoad: () => {
+        throw new Error('native open interrupted')
+      },
+    })
+    expect(() => withPdfDocument(m, new Uint8Array([1]), () => 0, 'test')).toThrow(
+      'native open interrupted',
+    )
+    expect(new Set(m.freed).size).toBe(2)
+  })
+
+  it('releases the PDF input if the password allocation fails', () => {
+    const m = stubModule({})
+    let calls = 0
+    m._malloc = () => (++calls === 1 ? 16 : 0)
+    expect(() => withPdfDocument(m, new Uint8Array([1]), () => 0, 'test')).toThrow(
+      'Cannot allocate PDF password',
+    )
+    expect(m.freed).toEqual([16])
+  })
+
   it('maps FPDF_ERR_PASSWORD to a password-required PdfLoadError', () => {
     const m = stubModule({ loadResult: 0, lastError: 4 })
     let caught: unknown

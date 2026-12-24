@@ -1,4 +1,4 @@
-import { modelTextOf, redactJson, redactTextBetween } from '../editor/redact'
+import { modelTextOf, redactJson, redactDocRange } from '../editor/redact'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import {
@@ -92,9 +92,7 @@ function blockLabel(node: PmNode): string {
  */
 function serializeBlocks(editor: Editor, from: number, to: number): string {
   const content: JSONContent[] = []
-  editor.state.doc.forEach((node, _offset, index) => {
-    if (index >= from && index <= to) content.push(node.toJSON() as JSONContent)
-  })
+  for (let i = from; i <= to; i++) content.push(editor.state.doc.child(i).toJSON() as JSONContent)
   return editor.markdown?.serialize(redactJson({ type: 'doc', content })) ?? ''
 }
 
@@ -104,7 +102,7 @@ function selectionMarkdown(editor: Editor): string {
   // same reason as blockPreview — the selection is document text going out —
   // and the offsets are ProseMirror's: a flat string sliced with them
   // misquotes every selection after the first block
-  const text = redactTextBetween(editor.getJSON() as never, from, to)
+  const text = redactDocRange(editor.state.doc, from, to)
   return text.length > SELECTION_MAX_CHARS ? `${text.slice(0, SELECTION_MAX_CHARS)}…` : text
 }
 

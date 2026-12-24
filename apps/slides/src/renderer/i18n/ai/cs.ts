@@ -1,3 +1,5 @@
+import { clarifyCs } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const cs = {
@@ -129,15 +131,10 @@ export const cs = {
   aiProgressFailed: 'Generování se nezdařilo',
   aiPagesSuffix: ' ({n} stránek)',
   aiPageN: 'Stránka {n}',
+  ...clarifyInCatalogOrder(clarifyCs),
   aiClarifyTitle: 'Několik rychlých otázek, aby prezentace odpovídala vašim potřebám',
-  aiClarifyMulti: 'Více možností',
-  aiClarifySelected: 'Vybráno: {n}',
-  aiClarifyDecide: 'Rozhodni za mě',
-  aiClarifyDecideAnswer: '(rozhodni za mě)',
   aiClarifyOther: 'Jiné (napsat)',
   aiClarifySkip: 'Přeskočit dotazník',
-  aiClarifyNext: 'Další',
-  aiClarifyPrev: 'Předchozí',
   aiClarifySubmit: 'Generovat',
   aiSumReadAttachment: 'Přečtena příloha',
   aiSumReadAttachmentName: 'Přečtena příloha {name}',

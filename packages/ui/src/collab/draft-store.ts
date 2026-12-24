@@ -22,13 +22,14 @@ export function draftStorageKey(key: CollabDraftKey): string {
 
 export function loadDraft(key: CollabDraftKey): string | null {
   const k = draftStorageKey(key)
+  // A failed write (e.g. quota exceeded) can leave an older, still-readable entry.
+  const newer = memory.get(k)
+  if (newer !== undefined) return newer
   try {
-    const v = sessionStorage.getItem(k)
-    if (v !== null) return v
+    return sessionStorage.getItem(k)
   } catch {
-    // blocked storage: fall through to memory
+    return null
   }
-  return memory.get(k) ?? null
 }
 
 /** An empty or whitespace-only text is not a draft: the entry is removed. */

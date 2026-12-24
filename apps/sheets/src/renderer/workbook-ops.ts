@@ -5,7 +5,13 @@
  * helpers applied against the live Univer runtime. Extracted from App.tsx;
  * every function receives its runtime and state explicitly.
  */
-import { isDefaultFormat, numfmt } from '@univerjs/core'
+import {
+  CellValueType,
+  isDefaultFormat,
+  numfmt,
+  type ICellData,
+  type Nullable,
+} from '@univerjs/core'
 import { DATE_1904_OFFSET, isCalendarDatePattern } from './numfmt-fix'
 import type {
   AddPivotOperation,
@@ -13,7 +19,6 @@ import type {
   AddTableOperation,
   AddTableRowOperation,
   DeleteTableColumnOperation,
-  DeleteTableRowOperation,
 } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import { columnLabel, parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { renameRefSheet } from '@genoffice/xlsx-gateway/domain/chart-visual'
@@ -41,7 +46,14 @@ import {
   updateTableAdd,
 } from './edit-journal'
 import { planFileTableRegistrations } from './file-tables'
-import { areasIntersect, fileTableArea, liveFileTables, optionsOfTableAdd } from './table-design'
+import {
+  areasIntersect,
+  fileTableArea,
+  liveFileTables,
+  optionsOfTableAdd,
+  tableAddDataRows,
+  uniqueColumnNames,
+} from './table-design'
 import { DEFAULT_TABLE_STYLE, builtinTablePalette, tableThemeJson } from './table-styles'
 import { t } from './i18n/locale'
 import type { OoXmlPivotConfig, PivotField } from './PivotDialog'
@@ -86,23 +98,12 @@ export function applyAiTableAdd(
   }
   const headerValues =
     worksheet.getRange(bounds.startRow, bounds.startColumn, 1, width).getValues()[0] ?? []
-  const columnNames: string[] = []
-  const used = new Set<string>()
-  for (let index = 0; index < width; index += 1) {
-    const raw = String(headerValues[index] ?? '')
-      .trim()
-      .slice(0, 255)
-    const base = raw.length === 0 ? `Column${index + 1}` : raw
-    let candidate = base
-    for (let suffix = 2; used.has(candidate.toLowerCase()); suffix += 1) {
-      candidate = `${base}${suffix}`
+  const columnNames = uniqueColumnNames(headerValues, width)
+  columnNames.forEach((name, index) => {
+    if (name !== String(headerValues[index] ?? '')) {
+      worksheet.getRange(bounds.startRow, bounds.startColumn + index).setValue(name)
     }
-    used.add(candidate.toLowerCase())
-    columnNames.push(candidate)
-    if (candidate !== raw) {
-      worksheet.getRange(bounds.startRow, bounds.startColumn + index).setValue(candidate)
-    }
-  }
+  })
   const entry: WorkbookTableAdd = {
     sheetId: op.sheetId,
     area: {
@@ -157,36 +158,13 @@ export function applyAiTableRowAdd(
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(op.sheetId)
   if (!worksheet) throw new Error(`Unknown sheet: ${op.sheetId}`)
   const count = op.count ?? 1
-  const dataRows = tableEntry.area.endRow - tableEntry.area.startRow
+  const data = tableAddDataRows(tableEntry)
   // row is 1-based within data region; default = append at end
-  const insertDataRow = op.row ?? dataRows + 1
-  // Absolute sheet row: header is tableEntry.area.startRow (0-based),
-  // data starts at startRow + 1.  Insert before this row in the sheet.
-  const sheetRow = tableEntry.area.startRow + insertDataRow
+  const sheetRow = data.start + (op.row ?? data.count + 1) - 1
   worksheet.insertRowsBefore(sheetRow, count)
   // Expand the journal entry's area
   updateTableAdd(state.editJournal, op.sheetId, op.tableName, {
     area: { ...tableEntry.area, endRow: tableEntry.area.endRow + count },
-  })
-}
-
-/// AI delete_table_row: removes one or more rows from a session-added table.
-export function applyAiTableRowDelete(
-  runtime: UniverRuntime,
-  state: LazyWorkbookState,
-  op: DeleteTableRowOperation,
-): void {
-  const tableEntry = state.editJournal.tableAdds.find(
-    (t) => t.sheetId === op.sheetId && t.name.toLowerCase() === op.tableName.toLowerCase(),
-  )
-  if (!tableEntry) throw new Error(`Table "${op.tableName}" not found in session journal.`)
-  const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(op.sheetId)
-  if (!worksheet) throw new Error(`Unknown sheet: ${op.sheetId}`)
-  const count = op.count ?? 1
-  const sheetRow = tableEntry.area.startRow + op.row // 1-based data row → absolute
-  worksheet.deleteRows(sheetRow, count)
-  updateTableAdd(state.editJournal, op.sheetId, op.tableName, {
-    area: { ...tableEntry.area, endRow: tableEntry.area.endRow - count },
   })
 }
 
@@ -256,14 +234,22 @@ export function applyAiTableColumnAdd(
 /// numeric.
 export function readPivotSourceGrid(
   range: {
-    getRawValues(): unknown[][]
+    getCellDatas(): Nullable<ICellData>[][]
     getNumberFormats(): string[][]
     getFormulas(): string[][]
   },
   date1904: boolean,
   valueFields: readonly string[] = [],
+  capture?: { use: (field: string) => boolean; names: Map<number, Map<number, string>> },
 ): (string | number | boolean | null)[][] {
-  const rawValues = range.getRawValues() as (string | number | boolean | null)[][]
+  const rawValues = range.getCellDatas().map((row) =>
+    row.map((cell) => {
+      const stream = cell?.p?.body?.dataStream
+      if (typeof stream === 'string') return stream.replace(/\r\n$/, '').replace(/\r/g, '\n')
+      if (cell?.t === CellValueType.BOOLEAN && typeof cell.v === 'number') return cell.v !== 0
+      return cell?.v ?? null
+    }),
+  )
   const valueColumns = new Set(
     (rawValues[0] ?? []).flatMap((header, index) =>
       valueFields.includes(String(header ?? '').trim()) ? [index] : [],
@@ -288,7 +274,18 @@ export function readPivotSourceGrid(
           ? DATE_1904_OFFSET
           : 0
       try {
-        return numfmt.format(pattern, value + shift, { nbsp: true, throws: false })
+        const display = numfmt.format(pattern, value + shift, { nbsp: true, throws: false })
+        if (
+          rowOffset > 0 &&
+          capture?.use(String(rawValues[0]?.[columnOffset] ?? '').trim()) &&
+          !isCalendarDatePattern(pattern)
+        ) {
+          const names = capture.names.get(columnOffset) ?? new Map<number, string>()
+          if (!names.has(value)) names.set(value, display)
+          capture.names.set(columnOffset, names)
+          return value
+        }
+        return display
       } catch {
         return value
       }
@@ -366,17 +363,25 @@ export function applyAiPivotAdd(
   if (sourceRows > PIVOT_SOURCE_ROW_LIMIT) throw new Error(t('appPivotSourceRowLimit'))
   if (sourceColumns > PIVOT_SOURCE_COL_LIMIT) throw new Error(t('appPivotSourceColLimit'))
 
+  const excluded = new Set(op.groupings?.map((g) => g.field))
+  const names = new Map<number, Map<number, string>>()
   const grid = readPivotSourceGrid(
     sourceSheet.getRange(source.startRow, source.startColumn, sourceRows, sourceColumns),
     state.file.date1904 === true,
     op.values.filter((value) => value.formula === undefined).map((value) => value.field),
+    { use: (field) => !excluded.has(field), names },
   )
   let layout: PivotLayout
   try {
-    layout = buildPivotLayout(grid, op, {
-      subtotal: t('appPivotSubtotal'),
-      grandTotal: 'Grand Total',
-    })
+    layout = buildPivotLayout(
+      grid,
+      op,
+      {
+        subtotal: t('appPivotSubtotal'),
+        grandTotal: 'Grand Total',
+      },
+      names,
+    )
   } catch (err) {
     if (err instanceof PivotLayoutError) {
       throw new Error(t(LAYOUT_ERROR_KEYS[err.code], err.params), { cause: err })
@@ -721,7 +726,7 @@ export function pivotMemberCaption(
 ): string {
   const item = definition.fieldItems[field]?.[member]
   if (!item || item.x === null) return ''
-  return String(definition.fields[field]?.sharedItems[item.x] ?? '')
+  return item.caption ?? String(definition.fields[field]?.sharedItems[item.x] ?? '')
 }
 
 export function pivotColLineLabel(

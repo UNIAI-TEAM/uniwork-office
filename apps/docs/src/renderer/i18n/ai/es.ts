@@ -1,3 +1,4 @@
+import { clarifyEs } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const es = {
@@ -202,16 +203,7 @@ export const es = {
   aiCmdSkipped: ' ({count} bloque(s) protegido(s) omitido(s))',
   aiViewOnlyNotice:
     'Documento de solo lectura: la IA puede leerlo y responder preguntas, pero no puede editarlo.',
-  aiClarifyTitle: 'Unas preguntas antes de continuar',
-  aiClarifyDecide: 'Decide por mí',
-  aiClarifyDecideAnswer: '(decide por mí)',
-  aiClarifyMulti: 'Selección múltiple',
-  aiClarifyNext: 'Siguiente',
-  aiClarifyPrev: 'Anterior',
-  aiClarifyOther: 'Otro (escríbelo)',
-  aiClarifySelected: '{n} seleccionados',
-  aiClarifySkip: 'Omitir',
-  aiClarifySubmit: 'Continuar',
+  ...clarifyEs,
   aiSumClarify: 'Aclaración respondida',
   aiSumClarifySkipped: 'Aclaración omitida',
   aiStarterMindMap: 'Generar un mapa mental de este documento',

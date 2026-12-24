@@ -178,6 +178,29 @@ describe('Home local file list shares the list formats, sort and columns (UNI-20
     await flush()
   }
 
+  it('reads the fresh Recent list when a document tab returns to the mounted Home', async () => {
+    const render = async (active: boolean) => {
+      await act(async () => {
+        root.render(
+          createElement(LocaleProvider, { initial: 'en' }, createElement(Home, { active })),
+        )
+      })
+      await flush()
+    }
+
+    await render(true)
+    const reads = vi.mocked(window.aiOffice.recents).mock.calls.length
+    await render(false)
+    const added = entry('Fresh.md', NOW, 17)
+    recentEntries = [added, ...ENTRIES]
+    expect(vi.mocked(window.aiOffice.recents).mock.calls).toHaveLength(reads)
+    await render(true)
+    expect(rowCells()[0]?.name).toBe('Fresh.md')
+    expect(vi.mocked(window.aiOffice.recents).mock.calls).toHaveLength(reads + 1)
+    await render(true)
+    expect(vi.mocked(window.aiOffice.recents).mock.calls).toHaveLength(reads + 1)
+  })
+
   it('writes dates and sizes with the shared formats in English', async () => {
     await mountHome('en')
     expect(rowCells().map((r) => [r.time, r.size])).toEqual([
@@ -345,6 +368,80 @@ describe('Home local file list shares the list formats, sort and columns (UNI-20
     expect(recentRowModifiedMs(row)).toBeNull()
     expect(formatListDate(recentRowModifiedMs(row), NOW, 'en')).toBe('—')
     expect(formatBytes(row.sizeBytes, 'en')).toBe('—')
+  })
+
+  it('does not let a late search reply revive the old query or its index polling', async () => {
+    await mountHome('en')
+    vi.useFakeTimers({ now: NOW })
+    type Page = Awaited<ReturnType<HomeApi['searchFiles']>>
+    let finishOld!: (page: Page) => void
+    const fresh = {
+      hits: [{ ...ENTRIES[2]!, snippet: null, needles: ['new'] }],
+      total: 1,
+      index: { indexed: 1, pending: 0, scanning: false },
+    }
+    const search = vi.fn<HomeApi['searchFiles']>(({ q }) =>
+      q === 'old'
+        ? new Promise((resolve) => {
+            finishOld = resolve
+          })
+        : Promise.resolve(fresh),
+    )
+    window.aiOffice.searchFiles = search
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!
+    const type = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input,
+          value,
+        )
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    await type('old')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150)
+    })
+    await type('new')
+    await act(async () => {
+      finishOld({
+        ...fresh,
+        hits: [{ ...ENTRIES[0]!, snippet: null, needles: ['old'] }],
+        index: { indexed: 0, pending: 1, scanning: true },
+      })
+    })
+    expect(host.querySelector('.search-results .dh-doc-open')).toBeNull()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(search.mock.calls.map(([req]) => req.q)).toEqual(['old', 'new'])
+    expect(host.querySelector('.search-results .dh-doc-open')?.textContent).toBe(ENTRIES[2]!.name)
+  })
+
+  it('shows no result count until the search has answered', async () => {
+    await mountHome('en')
+    vi.useFakeTimers({ now: NOW })
+    type Page = Awaited<ReturnType<HomeApi['searchFiles']>>
+    let finish!: (page: Page) => void
+    window.aiOffice.searchFiles = vi.fn<HomeApi['searchFiles']>(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setValue.call(input, 'plan')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150)
+    })
+    expect(host.querySelector('.file-count')).toBeNull()
+    await act(async () => {
+      finish({ hits: [], total: 0, index: { indexed: 1, pending: 0, scanning: false } })
+    })
+    expect(host.querySelector('.file-count')?.textContent).toBe('0 results')
   })
 
   it('writes the dates of the search results with the same list format', async () => {

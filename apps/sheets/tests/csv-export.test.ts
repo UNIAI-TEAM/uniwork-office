@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { CellValueType } from '@univerjs/core'
 import { INumfmtService } from '@univerjs/sheets'
 import { ConditionalFormattingService } from '@univerjs/preset-sheets-conditional-formatting'
 
@@ -126,6 +127,25 @@ describe('serializeActiveSheetCsv', () => {
       pattern: 'm/d/yyyy',
       renderValue: null,
     })
+  })
+
+  it('writes logical values as TRUE and FALSE, not as the numbers that store them', () => {
+    const cells = [
+      { v: 1, t: CellValueType.BOOLEAN },
+      { v: 0, t: CellValueType.BOOLEAN, f: '=A1=2' },
+      { v: 1, t: CellValueType.NUMBER },
+    ]
+    const sheet = {
+      ...fakeCsvSheet([['TRUE', 'FALSE', '1']]),
+      getRange: () => ({
+        getDisplayValues: () => [['TRUE', 'FALSE', '1']],
+        getRawValues: () => [cells.map((cell) => cell.v)],
+      }),
+      getSheet: () => ({ getCellRaw: (_row: number, column: number) => cells[column] }),
+    }
+    expect(serializeActiveSheetCsv(sheet as never, null, false, () => null)).toBe(
+      'TRUE,FALSE,1\r\n',
+    )
   })
 
   it('saves full General precision and untruncated formatted numbers', () => {

@@ -10,7 +10,6 @@ import {
   pasteSpecialAvailability,
   textCell,
   transformCell,
-  transposeGrid,
   type PasteSpecialOptions,
   type SourceCell,
   type SourceGridCell,
@@ -27,19 +26,36 @@ const base: PasteSpecialOptions = {
 }
 const noRelocate = (f: string) => f
 
-describe('transposeGrid', () => {
-  it('swaps rows and columns, padding ragged rows', () => {
-    expect(
-      transposeGrid([
-        [1, 2, 3],
-        [4, 5],
-      ]),
-    ).toEqual([
+describe('paste dimensions', () => {
+  const target = { startRow: 0, startColumn: 0, rows: 1, columns: 1, cellAt: () => null }
+  const entry = (n: number): SourceGridCell => ({ cell: num(n), row: null, column: null })
+  it('transposes a ragged source and leaves missing target cells untouched', () => {
+    const opts = { ...base, transpose: true }
+    const source = [
+      [1, 2, 3],
+      [4, 5],
+    ].map((row) => row.map(entry))
+    const grid = buildPasteGrid(source, opts, target, noRelocate, null)
+    expect(grid.cells.map((row) => row.map((cell) => cell?.v))).toEqual([
       [1, 4],
       [2, 5],
       [3, undefined],
     ])
-    expect(transposeGrid([])).toEqual([])
+    expect(grid.cells[2]?.[1]).toBeNull()
+    expect(buildPasteGrid([], opts, target, noRelocate, null)).toEqual({
+      rows: 0,
+      columns: 0,
+      cells: [],
+    })
+  })
+  it('pastes a tall single-column source without spreading row lengths into a function call', () => {
+    const rows = 200_000
+    const source = Array.from({ length: rows }, (_, i) => [entry(i)])
+    const pasted = buildPasteGrid(source, base, target, noRelocate, null)
+    expect(pasted.rows).toBe(rows)
+    expect(pasted.columns).toBe(1)
+    expect(pasted.cells[0]?.[0]?.v).toBe(0)
+    expect(pasted.cells.at(-1)?.[0]?.v).toBe(rows - 1)
   })
 })
 

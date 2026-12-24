@@ -1,3 +1,4 @@
+import { sheetXml } from './office-archive'
 import { test, expect } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -10,7 +11,13 @@ import {
   encryptOoxml,
   isEncryptedOoxml,
 } from '../packages/electron-utils/src/ooxml-encryption'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+import {
+  launchShell,
+  closeAndSaveVideo,
+  openFixtureFromPicker,
+  waitForPageWithUrl,
+  screenshotPath,
+} from './helpers'
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
 
@@ -27,16 +34,9 @@ async function waitForWorkbook(page: Page): Promise<void> {
 }
 
 /** center of cell A1: right of the ~46px row header, below the ~24px column header */
-async function cellA1(page: Page): Promise<{ x: number; y: number }> {
-  const grid = await page.evaluate(() => {
-    for (const canvas of document.querySelectorAll('canvas')) {
-      const rect = canvas.getBoundingClientRect()
-      if (rect.width > 500 && rect.height > 300) return { x: rect.x, y: rect.y }
-    }
-    return null
-  })
-  if (!grid) throw new Error('worksheet canvas not found')
-  return { x: grid.x + 46 + 43, y: grid.y + 24 + 12 }
+async function clickCellA1(page: Page): Promise<void> {
+  const grid = page.locator('canvas[id^="univer-sheet-main-canvas_"]:visible').first()
+  await grid.click({ position: { x: 46 + 43, y: 24 + 12 } })
 }
 
 test('a local ODS opens without LibreOffice and saves edits only to an XLSX copy', async () => {
@@ -60,17 +60,10 @@ test('a local ODS opens without LibreOffice and saves edits only to an XLSX copy
       dialog.showSaveDialog = async () => ({ canceled: false, filePath })
       dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
     }, output)
-    await opened.page.evaluate(
-      (path) =>
-        (
-          window as unknown as { aiOffice: { openPath(p: string): Promise<void> } }
-        ).aiOffice.openPath(path),
-      input,
-    )
+    await openFixtureFromPicker(opened, input)
     const sheets = await waitForPageWithUrl(opened.app, '://sheets/')
     await expect(sheets.getByText('My Sheet', { exact: true }).first()).toBeVisible()
-    const cell = await cellA1(sheets)
-    await sheets.mouse.click(cell.x, cell.y)
+    await clickCellA1(sheets)
     await expect(sheets.locator('[data-u-comp="defined-name"] input')).toHaveValue('A1')
     await sheets.keyboard.type('4321')
     await sheets.keyboard.press('Enter')
@@ -99,10 +92,6 @@ async function copyActiveCell(page: Page): Promise<string> {
   return execSync('pbpaste').toString()
 }
 
-function sheetXml(workbookPath: string): string {
-  return execSync(`unzip -p "${workbookPath}" xl/worksheets/sheet1.xml`).toString()
-}
-
 test.describe('sheets: edit and save an external workbook', () => {
   test('a local encrypted workbook keeps its edits when the password changes', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'sheets-password-'))
@@ -125,8 +114,7 @@ test.describe('sheets: edit and save an external workbook', () => {
       await pass.fill(original)
       await pass.press('Enter')
       await waitForWorkbook(page)
-      const point = await cellA1(page)
-      await page.mouse.click(point.x, point.y)
+      await clickCellA1(page)
       await page.keyboard.type('Encrypted edit')
       await page.keyboard.press('Enter')
       await page.getByRole('button', { name: 'Review', exact: true }).click()
@@ -209,15 +197,14 @@ test.describe('sheets: edit and save an external workbook', () => {
       const sheets = await waitForPageWithUrl(first.app, '://sheets/')
       await waitForWorkbook(sheets)
 
-      const a1 = await cellA1(sheets)
-      await sheets.mouse.click(a1.x, a1.y)
+      await clickCellA1(sheets)
       await expect(sheets.locator('[data-u-comp="defined-name"] input')).toHaveValue('A1')
 
       await sheets.keyboard.type('Hello', { delay: 50 })
       await sheets.keyboard.press('Enter')
 
       if (canReadClipboard) {
-        await sheets.mouse.click(a1.x, a1.y)
+        await clickCellA1(sheets)
         expect(await copyActiveCell(sheets)).toBe('Hello')
       }
       await sheets.screenshot({ path: screenshotPath('sheets-edited') })
@@ -227,11 +214,11 @@ test.describe('sheets: edit and save an external workbook', () => {
         const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://sheets/'))
         wc?.send('menu:action', 'save')
       })
-      await expect(() => {
-        expect(sheetXml(workbook)).toContain('Hello')
+      await expect(async () => {
+        expect(await sheetXml(workbook)).toContain('Hello')
       }).toPass({ timeout: 15_000 })
       // surgical save: the untouched sibling cell survives byte-identical
-      expect(sheetXml(workbook)).toContain('<v>10</v>')
+      expect(await sheetXml(workbook)).toContain('<v>10</v>')
     } finally {
       await closeAndSaveVideo(first, 'sheets-edit-save')
     }
@@ -246,8 +233,7 @@ test.describe('sheets: edit and save an external workbook', () => {
       const sheets = await waitForPageWithUrl(second.app, '://sheets/')
       await waitForWorkbook(sheets)
 
-      const a1 = await cellA1(sheets)
-      await sheets.mouse.click(a1.x, a1.y)
+      await clickCellA1(sheets)
       await expect(sheets.locator('[data-u-comp="defined-name"] input')).toHaveValue('A1')
       if (canReadClipboard) {
         expect(await copyActiveCell(sheets)).toBe('Hello')

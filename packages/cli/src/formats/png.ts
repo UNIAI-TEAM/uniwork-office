@@ -8,8 +8,7 @@ export interface PxRect {
 }
 
 /** Crop a PNG to `rect` grown by `pad` on each side, clamped to the image. */
-export function cropPng(png: Buffer, rect: PxRect, pad = 0): { png: Buffer; rect: PxRect } {
-  const src = PNG.sync.read(png)
+export function cropPng(src: PNG, rect: PxRect, pad = 0): { png: Buffer; rect: PxRect } {
   const x0 = clamp(Math.floor(rect.x - pad), 0, src.width - 1)
   const y0 = clamp(Math.floor(rect.y - pad), 0, src.height - 1)
   const x1 = clamp(Math.ceil(rect.x + rect.w + pad), x0 + 1, src.width)

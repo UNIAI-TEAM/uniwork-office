@@ -77,6 +77,53 @@ describe('reachable publication dialogs in English', () => {
     expect(cancelSubmit).not.toHaveBeenCalled()
   })
 
+  it('names the current document styles in the Organizer, and cancels only the naming step', async () => {
+    const blank = await buildBlankDocx()
+    const notice = vi.fn()
+    const close = vi.fn()
+    const upsert = vi.fn()
+    const host = render(
+      createElement(StyleOrganizerDialog, {
+        docName: 'Publication.docx',
+        docBytes: blank,
+        pending: {},
+        onUpsert: upsert,
+        onDelete: vi.fn(),
+        onNotice: notice,
+        onClose: close,
+      }),
+    )
+    const trigger = () => buttons(host, 'Save as a New Style Set…')
+    await vi.waitFor(() => expect(trigger().disabled).toBe(false))
+    act(() => trigger().click())
+    const name = host.querySelector<HTMLInputElement>('form input')!
+    expect(document.activeElement).toBe(name)
+    expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true)
+    act(() => name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(document.activeElement).toBe(trigger())
+    expect(close).not.toHaveBeenCalled()
+    act(() => trigger().click())
+    const input = host.querySelector<HTMLInputElement>('form input')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        input,
+        '  Editorial  ',
+      )
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    click(host, 'OK')
+    expect([...host.querySelectorAll('option')].find((o) => o.text === 'Editorial')?.value).toMatch(
+      /^custom:/,
+    )
+    expect(JSON.parse(localStorage.getItem('uniwork.docs.styleSets')!)[0]).toMatchObject({
+      name: 'Editorial',
+      xml: expect.stringContaining('w:style'),
+    })
+    expect(notice).toHaveBeenCalledOnce()
+    expect(upsert).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+  })
+
   it('copies a template style and its parent, saves the result, and leaves the selected template intact', async () => {
     const blank = await buildBlankDocx()
     const source = await writeDocxStyles(blank, [
@@ -104,16 +151,16 @@ describe('reachable publication dialogs in English', () => {
       })
     }
     const host = render(createElement(Harness))
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
+    await vi.waitFor(() => expect(buttons(host, 'Save as a New Style Set…').disabled).toBe(false))
     const file = new File([source.slice().buffer as ArrayBuffer], 'Source.docx')
     Object.defineProperty(file, 'arrayBuffer', { value: async () => source.slice().buffer })
     const input = host.querySelector<HTMLInputElement>('input[type="file"]')!
     await act(async () => {
       Object.defineProperty(input, 'files', { configurable: true, value: [file] })
       input.dispatchEvent(new Event('change', { bubbles: true }))
-      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+    await vi.waitFor(() => {
+      expect(host.querySelector('option[value="LetterTitle"]')).not.toBeNull()
     })
     const lists = host.querySelectorAll<HTMLSelectElement>('.style-organizer-columns select')
     select(lists[1], 'LetterTitle')

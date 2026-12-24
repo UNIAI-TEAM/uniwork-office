@@ -7,9 +7,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { en as syncEn } from '../apps/shell/src/renderer/src/i18n/sync/en'
 import { en as uniworkDocsEn } from '../apps/shell/src/renderer/src/i18n/uniwork-documents/en'
+import { en as docListEn } from '../apps/shell/src/renderer/src/i18n/uniwork-doclist/en'
 import { en as uniworkFoldersEn } from '../apps/shell/src/renderer/src/i18n/uniwork-folders/en'
 import { en as uniworkHomeEn } from '../apps/shell/src/renderer/src/i18n/uniwork-home/en'
 import { en as uniworkSaveEn } from '../apps/shell/src/renderer/src/i18n/uniwork-save/en'
+import { en as shareEn } from '../apps/shell/src/renderer/src/i18n/uniwork-share/en'
 import {
   closeAndSaveVideo,
   launchShell,
@@ -49,6 +51,8 @@ const MARKER = 'UNIWORK_FOLDER_E2E_EDIT'
 const docxBytes = () => readFile(join(ROOT, 'fixtures/generated/simple.docx'))
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+const locationIn = (folder: string) =>
+  `${uniworkFoldersEn.ufLocation}: ${uniworkFoldersEn.ufRoot} › ${folder}`
 
 async function zipEntry(bytes: Uint8Array, name: string): Promise<string> {
   const entry = (await JSZip.loadAsync(bytes)).file(name)
@@ -286,8 +290,26 @@ test.describe.serial('UniWork folders (FD-11)', () => {
         'page',
       )
 
-      // Create subfolder `Q4 Specs` inside `Projects`
+      // The sidebar's + creates at the workspace root, even inside Projects.
       await dialog.getByRole('button', { name: uniworkFoldersEn.ufNewFolder, exact: true }).click()
+      const rootCreate = shell.getByRole('dialog', { name: uniworkFoldersEn.ufNewFolderRoot })
+      await expect(rootCreate).toBeVisible()
+      await rootCreate.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await expect(rootCreate).toBeHidden()
+
+      // Use the current folder's menu to create (and retry) a child of Projects.
+      const newSubfolder = async () => {
+        await crumbs
+          .getByRole('button', {
+            name: uniworkFoldersEn.ufActionsFor.replace('{name}', 'Projects'),
+            exact: true,
+          })
+          .click()
+        await shell
+          .getByRole('menuitem', { name: uniworkFoldersEn.ufNewSubfolder, exact: true })
+          .click()
+      }
+      await newSubfolder()
       const nameDialog = shell.getByRole('dialog', { name: uniworkFoldersEn.ufNewSubfolder })
       await expect(nameDialog).toBeVisible()
       const nameInput = nameDialog.getByRole('textbox', { name: uniworkFoldersEn.ufFolderName })
@@ -310,7 +332,7 @@ test.describe.serial('UniWork folders (FD-11)', () => {
       })
 
       // Attempting to create another `Q4 Specs` in the same parent surfaces `folder_name_taken`
-      await dialog.getByRole('button', { name: uniworkFoldersEn.ufNewFolder, exact: true }).click()
+      await newSubfolder()
       await expect(nameDialog).toBeVisible()
       await nameInput.fill('Q4 Specs')
       await nameDialog.getByRole('button', { name: uniworkFoldersEn.ufCreate, exact: true }).click()
@@ -494,8 +516,8 @@ test.describe.serial('UniWork folders (FD-11)', () => {
         contents.locator('.dh-doc-open', { hasText: 'rfc-folder-tree.docx' }),
       ).toBeVisible()
 
-      // Breadcrumb trail has ancestor buttons UniWork › Platform › Storage and current page RFCs
-      await expect(crumbs.getByRole('button')).toHaveText([
+      // The leaf also has Rename and Actions buttons; assert the actual navigation trail.
+      await expect(crumbs.locator('button[data-crumb]')).toHaveText([
         uniworkFoldersEn.ufRoot,
         'Platform',
         'Storage',
@@ -637,9 +659,10 @@ test.describe.serial('UniWork folders (FD-11)', () => {
       await conflictDialog.getByRole('button', { name: 'Save as a copy…', exact: true }).click()
       await expect(conflictDialog.getByRole('heading', { name: 'Save as a copy?' })).toBeVisible()
 
-      // Default location is the source document's folder (`UniWork › Origin Folder`)
+      // Default location is the source document's folder.
       const locationBtn = conflictDialog.getByRole('button', {
-        name: `${uniworkFoldersEn.ufLocation}: UniWork › Origin Folder`,
+        name: locationIn('Origin Folder'),
+        exact: true,
       })
       await expect(locationBtn).toBeVisible()
       await locationBtn.click()
@@ -654,10 +677,11 @@ test.describe.serial('UniWork folders (FD-11)', () => {
       await picker.getByRole('button', { name: uniworkFoldersEn.ufChoose, exact: true }).click()
       await expect(picker).toBeHidden()
 
-      // Location button now reflects `UniWork › Archive Destination`
+      // Location button now reflects the chosen destination.
       await expect(
         conflictDialog.getByRole('button', {
-          name: `${uniworkFoldersEn.ufLocation}: UniWork › Archive Destination`,
+          name: locationIn('Archive Destination'),
+          exact: true,
         }),
       ).toBeVisible()
 
@@ -708,16 +732,28 @@ test.describe.serial('UniWork folders (FD-11)', () => {
         'page',
       )
 
-      await contents.locator('.dh-btn-create').click()
+      // Home's New menu quick-creates in the open folder. The Open from
+      // UniWork browser has the named document form with a Location picker.
+      await shell.locator('#home-area-tab-device').click()
+      await shell.locator('.uw-open-card').click()
+      const library = shell.getByRole('dialog', { name: uniworkDocsEn.uwPickTitle, exact: true })
+      await library.getByRole('treeitem', { name: 'Start Folder' }).click()
+      await expect(
+        library
+          .getByRole('navigation', { name: uniworkFoldersEn.ufBreadcrumb })
+          .getByText('Start Folder', { exact: true }),
+      ).toHaveAttribute('aria-current', 'page')
+      await library.getByRole('button', { name: uniworkDocsEn.uwDocNew, exact: true }).click()
       const newDialog = shell.getByRole('dialog', { name: uniworkDocsEn.uwDocNew })
       await expect(newDialog).toBeVisible()
       await newDialog
         .getByRole('textbox', { name: uniworkDocsEn.uwDocName })
         .fill('new-in-chosen-folder')
 
-      // Default Location is the open folder (`UniWork › Start Folder`)
+      // Default Location is the open folder.
       const newLocBtn = newDialog.getByRole('button', {
-        name: `${uniworkFoldersEn.ufLocation}: UniWork › Start Folder`,
+        name: locationIn('Start Folder'),
+        exact: true,
       })
       await expect(newLocBtn).toBeVisible()
       await newLocBtn.click()
@@ -734,7 +770,8 @@ test.describe.serial('UniWork folders (FD-11)', () => {
 
       await expect(
         newDialog.getByRole('button', {
-          name: `${uniworkFoldersEn.ufLocation}: UniWork › Chosen Target`,
+          name: locationIn('Chosen Target'),
+          exact: true,
         }),
       ).toBeVisible()
 
@@ -779,16 +816,15 @@ test.describe.serial('UniWork folders (FD-11)', () => {
       }, uploadFixturePath)
 
       await contents.locator('.dh-btn-upload').click()
+      if ((await contents.locator('.dh-btn-upload').getAttribute('aria-haspopup')) === 'menu') {
+        await shell.getByRole('menuitem', { name: uniworkHomeEn.fuMenuFiles, exact: true }).click()
+      }
       const uploadDialog = shell.getByRole('dialog', { name: uniworkDocsEn.uwDocUpload })
       await expect(uploadDialog).toBeVisible()
 
-      await uploadDialog
-        .getByRole('button', { name: uniworkDocsEn.uwDocUploadPick, exact: true })
-        .click()
-      await expect(uploadDialog.locator('.uw-act-file-name')).toHaveText('uploaded-handbook.docx')
-
       const uploadLocBtn = uploadDialog.getByRole('button', {
-        name: `${uniworkFoldersEn.ufLocation}: UniWork › Start Folder`,
+        name: locationIn('Start Folder'),
+        exact: true,
       })
       await expect(uploadLocBtn).toBeVisible()
       await uploadLocBtn.click()
@@ -803,18 +839,26 @@ test.describe.serial('UniWork folders (FD-11)', () => {
 
       await expect(
         uploadDialog.getByRole('button', {
-          name: `${uniworkFoldersEn.ufLocation}: UniWork › Chosen Target`,
+          name: locationIn('Chosen Target'),
+          exact: true,
         }),
       ).toBeVisible()
 
       await uploadDialog
-        .getByRole('button', { name: uniworkDocsEn.uwDocUpload, exact: true })
+        .getByRole('button', { name: uniworkDocsEn.uwDocUploadPick, exact: true })
         .click()
+      // With preflight, a single file starts immediately and does not open an editor.
+      const staged = await shell.evaluate(() => 'uniworkFolderUpload' in window)
+      if (!staged) {
+        await expect(uploadDialog.locator('.uw-act-file-name')).toHaveText('uploaded-handbook.docx')
+        await uploadDialog
+          .getByRole('button', { name: uniworkDocsEn.uwDocUpload, exact: true })
+          .click()
+      }
       await expect(uploadDialog).toBeHidden({ timeout: 30_000 })
       await expect
-        .poll(async () => (await activeStatus(shell))?.title, { timeout: 30_000 })
-        .toBe('uploaded-handbook.docx')
-
+        .poll(() => stub.documents().some((d) => d.title === 'uploaded-handbook.docx'))
+        .toBe(true)
       // Stub holds `uploaded-handbook.docx` with `parentId: chosenFolder.id` and matching checksum
       const uploadedDoc = stub.documents().find((d) => d.title === 'uploaded-handbook.docx')
       expect(uploadedDoc).toBeDefined()
@@ -839,6 +883,12 @@ test.describe.serial('UniWork folders (FD-11)', () => {
         contents.locator('.dh-doc-open', { hasText: 'uploaded-handbook.docx' }),
       ).toBeVisible()
       await shell.screenshot({ path: screenshotPath('uniwork-folders-new-upload') })
+      if (staged)
+        await contents.getByRole('button', { name: 'uploaded-handbook.docx', exact: true }).click()
+      else await shell.locator('.tab-item').filter({ hasText: 'uploaded-handbook.docx' }).click()
+      await expect
+        .poll(async () => (await activeStatus(shell))?.title)
+        .toBe('uploaded-handbook.docx')
     })
   })
 
@@ -1092,14 +1142,33 @@ test.describe.serial('UniWork folders (FD-11)', () => {
       await expect(dialog).not.toContainText('my-folder-raw')
 
       // Listed first in both the folder tree and the root contents list (before `Alpha Folder`)
-      const rootTreeChildren = await treeChildrenOf(tree, uniworkFoldersEn.ufRoot)
-      expect(rootTreeChildren[0]).toBe(uniworkSaveEn.usMyFolder)
-      expect(rootTreeChildren).toContain('Alpha Folder')
+      await expect(tree.locator('[role="treeitem"][aria-level="1"] .uwf-tree-title')).toHaveText([
+        uniworkSaveEn.usMyFolder,
+        uniworkFoldersEn.ufWorkspaceFolder,
+      ])
+      await expandTreeFolder(tree, uniworkFoldersEn.ufWorkspaceFolder)
+      expect(await treeChildrenOf(tree, uniworkFoldersEn.ufWorkspaceFolder)).toContain(
+        'Alpha Folder',
+      )
 
       const contentTitles = await contentTitlesOf(contents)
       expect(contentTitles[0]).toBe(uniworkSaveEn.usMyFolder)
       expect(contentTitles).toContain('Alpha Folder')
-      // Contents row menu for My Folder offers New subfolder only (no rename/move/archive/share)
+      // Open and Share contents do not mutate/share the system folder itself.
+      // Assert the whole menu and stable action IDs, not only the absence of Rename.
+      const expectMyFolderMenu = async (menu: Locator) => {
+        const items = menu.getByRole('menuitem')
+        await expect(items).toHaveText([
+          docListEn.dlActOpen,
+          shareEn.shrFcMenu,
+          uniworkFoldersEn.ufNewSubfolder,
+        ])
+        expect(
+          await items.evaluateAll((items) =>
+            items.map((item) => item.getAttribute('data-folder-action')),
+          ),
+        ).toEqual(['open', 'share-contents', 'new'])
+      }
       await contents
         .getByRole('button', {
           name: uniworkFoldersEn.ufActionsFor.replace('{name}', uniworkSaveEn.usMyFolder),
@@ -1108,18 +1177,29 @@ test.describe.serial('UniWork folders (FD-11)', () => {
         .click()
       const rowMenu = shell.getByRole('menu')
       await expect(rowMenu).toBeVisible()
-      await expect(rowMenu.getByRole('menuitem')).toHaveText([uniworkFoldersEn.ufNewSubfolder])
+      await expectMyFolderMenu(rowMenu)
+      const beforeShare = stub.callCount()
+      await rowMenu.locator('[data-folder-action="share-contents"]').click()
+      const contentsAccess = shell.getByRole('dialog', { name: shareEn.shrFcTitle, exact: true })
+      await expect(contentsAccess.locator('[data-fca-scope]')).toHaveText(
+        shareEn.shrFcScope.replace('{title}', uniworkSaveEn.usMyFolder),
+      )
       await shell.keyboard.press('Escape')
+      await expect(contentsAccess).toBeHidden()
       await expect(rowMenu).toBeHidden()
+      expect(
+        stub
+          .calls()
+          .slice(beforeShare)
+          .filter((call) => call.method !== 'GET'),
+      ).toEqual([])
 
-      // Tree context menu for My Folder offers New subfolder only (no rename/move/archive/share), and F2 does not open inline rename
+      // The tree enforces the same boundary; F2 cannot open inline rename.
       const myFolderTreeItem = tree.getByRole('treeitem', { name: uniworkSaveEn.usMyFolder })
       await myFolderTreeItem.click({ button: 'right' })
       const treeContextMenu = shell.getByRole('menu')
       await expect(treeContextMenu).toBeVisible()
-      await expect(treeContextMenu.getByRole('menuitem')).toHaveText([
-        uniworkFoldersEn.ufNewSubfolder,
-      ])
+      await expectMyFolderMenu(treeContextMenu)
       await shell.keyboard.press('Escape')
       await expect(treeContextMenu).toBeHidden()
 

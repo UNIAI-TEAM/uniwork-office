@@ -3,7 +3,12 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import {
+  launchShell,
+  closeAndSaveVideo,
+  openFixtureFromPicker,
+  waitForPageWithUrl,
+} from './helpers'
 
 for (const format of ['hwp', 'hwpx'] as const) {
   test(
@@ -32,13 +37,7 @@ for (const format of ['hwp', 'hwpx'] as const) {
             filePath: path,
           })) as typeof dialog.showSaveDialog
         }, output)
-        await launched.page.evaluate(
-          (path) =>
-            (
-              window as unknown as { aiOffice: { openPath(p: string): Promise<void> } }
-            ).aiOffice.openPath(path),
-          input,
-        )
+        await openFixtureFromPicker(launched, input)
         const page = await waitForPageWithUrl(launched.app, '://docs/')
         const body = page.locator('.ProseMirror[contenteditable=true]').first()
         await expect(body).toContainText('회의록 · Biên bản')

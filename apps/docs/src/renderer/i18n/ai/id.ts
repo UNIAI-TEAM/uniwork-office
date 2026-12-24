@@ -1,3 +1,4 @@
+import { clarifyId } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const id = {
@@ -197,16 +198,7 @@ export const id = {
   aiCmdSkipped: ' ({count} blok terlindungi dilewati)',
   aiViewOnlyNotice:
     'Dokumen hanya-lihat: AI dapat membaca dan menjawab pertanyaan, tetapi tidak dapat mengedit.',
-  aiClarifyTitle: 'Beberapa pertanyaan sebelum melanjutkan',
-  aiClarifyDecide: 'Putuskan untuk saya',
-  aiClarifyDecideAnswer: '(putuskan untuk saya)',
-  aiClarifyMulti: 'Pilih beberapa',
-  aiClarifyNext: 'Berikutnya',
-  aiClarifyPrev: 'Sebelumnya',
-  aiClarifyOther: 'Lainnya (isi sendiri)',
-  aiClarifySelected: '{n} dipilih',
-  aiClarifySkip: 'Lewati',
-  aiClarifySubmit: 'Lanjutkan',
+  ...clarifyId,
   aiSumClarify: 'Klarifikasi dijawab',
   aiSumClarifySkipped: 'Klarifikasi dilewati',
   aiStarterMindMap: 'Buat peta pikiran dari dokumen ini',

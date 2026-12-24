@@ -204,12 +204,13 @@ export function createOfflineLibraryApi(deps: OfflineLibraryApiDeps): OfflineLib
     documentId: string,
     pending: Promise<T>,
   ): Promise<{ kind: 'settled'; value: T | Failed } | { kind: 'started' }> => {
+    let wake!: () => void
     const started = new Promise<{ kind: 'started' }>((resolve) => {
-      const wake = () => resolve({ kind: 'started' })
-      const set = waiters.get(documentId) ?? new Set<() => void>()
-      set.add(wake)
-      waiters.set(documentId, set)
+      wake = () => resolve({ kind: 'started' })
     })
+    const set = waiters.get(documentId) ?? new Set<() => void>()
+    set.add(wake)
+    waiters.set(documentId, set)
     const answered = pending.then(
       (value): { kind: 'settled'; value: T | Failed } => ({ kind: 'settled', value }),
       (): { kind: 'settled'; value: T | Failed } => ({ kind: 'settled', value: FAILED }),
@@ -217,7 +218,8 @@ export function createOfflineLibraryApi(deps: OfflineLibraryApiDeps): OfflineLib
     try {
       return await Promise.race([answered, started])
     } finally {
-      waiters.delete(documentId)
+      set.delete(wake)
+      if (set.size === 0 && waiters.get(documentId) === set) waiters.delete(documentId)
     }
   }
 

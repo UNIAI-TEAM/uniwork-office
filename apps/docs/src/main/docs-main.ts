@@ -12,6 +12,7 @@ import {
 } from './uniwork-policy'
 import { createHash, randomUUID } from 'node:crypto'
 import { handOffBytes } from './byte-handoff'
+import { publishNewDocx } from './publish-docx'
 import { createWordImports } from './word-imports'
 import { createTemplateFiles } from './templates'
 import {
@@ -54,6 +55,8 @@ import {
   webContents,
 } from 'electron'
 import {
+  ATTACHMENT_IMAGE_MAX_BYTES,
+  createEditorAttachments,
   isUnderExcludedFolder,
   configuredExcludedFolders,
   abortOnDestroyed,
@@ -106,7 +109,14 @@ import {
   familyAliases,
   familyVerticalMetrics,
 } from '@genoffice/font-metrics'
-import { createI18n, getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
+import {
+  createI18n,
+  getUiLang,
+  nativeAttachmentLabels,
+  nativeFileLabels,
+  normalizeLang,
+  setUiLang,
+} from '@genoffice/i18n'
 import { ProjectStore, type PracticeId } from '@genoffice/project-store'
 import type {
   IpcMainInvokeEvent,
@@ -143,7 +153,6 @@ import type {
   AiPresetPayload,
   AttachmentAddResult,
   AttachmentImageResult,
-  AttachmentMeta,
   AttachmentReadResult,
   ContextMenuRequest,
   CreateDocumentRequest,
@@ -157,7 +166,7 @@ import type {
 } from '../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS, MARKDOWN_MEDIA_DIR_TOKEN, type MarkdownImage } from '../shared/ipc'
 import { MERGE_DATA_SOURCE_EXTENSIONS, readMergeDataSource } from './merge-data-source'
-import { mergeOutputFileName, mergeOutputPath } from './merge-output'
+import { withMergeOutputWriter, mergeOutputFileName } from './merge-output'
 import { ClickClaims } from '../shared/context-menu-claims'
 import { docsMenuAccelerator, type DocsMenuShortcut } from '../shared/docs-shortcuts'
 import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-format'
@@ -184,6 +193,7 @@ import {
   docPasswordFor,
   encryptDocx,
   forgetDocPasswords,
+  hasEncryptedDocxOnDisk,
   isEncryptedDocx,
   markDiskEncrypted,
   prepareRecoveryDocx,
@@ -232,6 +242,8 @@ const isDev = !!process.env.ELECTRON_RENDERER_URL
 
 const tMain = createI18n({
   zh: {
+    ...nativeAttachmentLabels.zh,
+    ...nativeFileLabels.zh,
     filterTheme: 'Office 主题',
     dlgOpenDoc: '打开文档',
     filterWord: 'Word 文档',
@@ -241,12 +253,7 @@ const tMain = createI18n({
     closeNoReplyMsg: '文档没有响应,可能有未保存的更改。',
     closeNoReplyDetail: '仍要关闭吗?未保存的更改将丢失。',
     btnCloseAnyway: '仍要关闭',
-    autosaveFoundTitle: '发现自动恢复版本',
     autosaveFoundBody: '上次会话有未保存的更改。要恢复自动保存的版本吗?',
-    autosaveRestore: '恢复',
-    autosaveDiscard: '放弃',
-    btnDontSave: '不保存',
-    btnCancel: '取消',
     extModifiedMsg: '文件已被其他程序修改。',
     extModifiedDetail: '仍要保存并覆盖磁盘上的更改吗?',
     btnOverwrite: '覆盖',
@@ -261,33 +268,18 @@ const tMain = createI18n({
     dlgExportHtml: '导出为 HTML',
     dlgExportMarkdown: '导出为 Markdown',
     dlgPickExportDir: '选择导出目录',
-    errUnsupportedExt: '暂不支持 .{ext} 类型',
-    errNotFile: '不是文件',
-    errTooLarge: '超过 {mb}MB 上限',
-    errImageTooLarge: '图片超过 5MB 上限',
-    errUnreadable: '无法读取',
-    errFileTooLarge: '文件超过大小上限',
-    errParseFailed: '文件解析失败',
     errImageNoText: '图片附件不提供文本,已作为图像随用户消息发送,直接看图即可',
     errNotImage: '不是支持的图片类型',
-    menuFile: '文件',
     menuNewDoc: '新建文档',
     menuNewWindow: '新建窗口',
     menuOpen: '打开…',
     menuOpenRecent: '打开最近的文档',
     menuNoRecent: '无最近文档',
-    menuClose: '关闭',
-    menuSave: '保存',
-    menuSaveAs: '另存为…',
     menuPageSetup: '页面设置…',
     menuExportPdf: '导出为 PDF…',
     menuExportHtml: '导出为 HTML…',
     menuExportMarkdown: '导出为 Markdown…',
     menuExportImages: '导出为图片…',
-    menuPrint: '打印…',
-    menuEdit: '编辑',
-    menuUndo: '撤销',
-    menuRedo: '重做',
     menuCut: '剪切',
     menuCopy: '复制',
     menuPaste: '粘贴',
@@ -362,10 +354,11 @@ const tMain = createI18n({
     menuHelp: '帮助',
     menuShortcuts: '键盘快捷键',
     menuDocsHelp: 'UniWork Docs 帮助',
-    errSaveOriginalFormat: '请另存为 .{ext} 文件。此应用无法按原文件的格式保存。',
   },
   // en and vi are ours (UniWork wording); the other locales keep upstream's wording.
   en: {
+    ...nativeAttachmentLabels.en,
+    ...nativeFileLabels.en,
     filterTheme: 'Office Themes',
     dlgOpenDoc: 'Open Document',
     filterWord: 'Word Documents',
@@ -375,13 +368,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'The document is not responding and may have unsaved changes.',
     closeNoReplyDetail: 'Close anyway? Unsaved changes will be lost.',
     btnCloseAnyway: 'Close Anyway',
-    autosaveFoundTitle: 'Recovered version found',
     autosaveFoundBody:
       'There are unsaved changes from your last session. Restore the autosaved version?',
-    autosaveRestore: 'Restore',
-    autosaveDiscard: 'Discard',
-    btnDontSave: "Don't Save",
-    btnCancel: 'Cancel',
     extModifiedMsg: 'The file has been modified by another program.',
     extModifiedDetail: 'Save anyway and overwrite the changes on disk?',
     btnOverwrite: 'Overwrite',
@@ -396,33 +384,18 @@ const tMain = createI18n({
     dlgExportHtml: 'Export as HTML',
     dlgExportMarkdown: 'Export as Markdown',
     dlgPickExportDir: 'Choose Export Folder',
-    errUnsupportedExt: '.{ext} files are not supported',
-    errNotFile: 'not a file',
-    errTooLarge: 'exceeds the {mb}MB limit',
-    errImageTooLarge: 'image exceeds the 5MB limit',
-    errUnreadable: 'cannot be read',
-    errFileTooLarge: 'File exceeds the size limit',
-    errParseFailed: 'Failed to parse file',
     errImageNoText: 'Image attachments have no text; the image is sent along with the user message',
     errNotImage: 'not a supported image type',
-    menuFile: 'File',
     menuNewDoc: 'New Document',
     menuNewWindow: 'New Window',
     menuOpen: 'Open…',
     menuOpenRecent: 'Open Recent',
     menuNoRecent: 'No Recent Documents',
-    menuClose: 'Close',
-    menuSave: 'Save',
-    menuSaveAs: 'Save As…',
     menuPageSetup: 'Page Setup…',
     menuExportPdf: 'Export as PDF…',
     menuExportHtml: 'Export as HTML…',
     menuExportMarkdown: 'Export as Markdown…',
     menuExportImages: 'Export as Images…',
-    menuPrint: 'Print…',
-    menuEdit: 'Edit',
-    menuUndo: 'Undo',
-    menuRedo: 'Redo',
     menuCut: 'Cut',
     menuCopy: 'Copy',
     menuPaste: 'Paste',
@@ -497,10 +470,10 @@ const tMain = createI18n({
     menuHelp: 'Help',
     menuShortcuts: 'Keyboard Shortcuts',
     menuDocsHelp: 'UniWork Docs Help',
-    errSaveOriginalFormat:
-      "Save it as a .{ext} file. This app can't save in the original file's format.",
   },
   hu: {
+    ...nativeAttachmentLabels.hu,
+    ...nativeFileLabels.hu,
     filterTheme: 'Office-témák',
     dlgOpenDoc: 'Dokumentum megnyitása',
     filterWord: 'Word-dokumentumok',
@@ -511,13 +484,8 @@ const tMain = createI18n({
       'A dokumentum nem válaszol, és lehet, hogy nem mentett módosításokat tartalmaz.',
     closeNoReplyDetail: 'Mindenképp bezárod? A nem mentett módosítások elvesznek.',
     btnCloseAnyway: 'Bezárás mindenképp',
-    autosaveFoundTitle: 'Helyreállított verzió található',
     autosaveFoundBody:
       'Nem mentett módosítások maradtak az előző munkamenetből. Visszaállítod az automatikusan mentett verziót?',
-    autosaveRestore: 'Visszaállítás',
-    autosaveDiscard: 'Elvetés',
-    btnDontSave: 'Ne mentsd',
-    btnCancel: 'Mégse',
     extModifiedMsg: 'A fájlt egy másik program módosította.',
     extModifiedDetail: 'Mindenképp mented, és felülírod a lemezen lévő módosításokat?',
     btnOverwrite: 'Felülírás',
@@ -532,34 +500,20 @@ const tMain = createI18n({
     dlgExportHtml: 'Exportálás HTML-ként',
     dlgExportMarkdown: 'Exportálás Markdown-ként',
     dlgPickExportDir: 'Exportmappa kiválasztása',
-    errUnsupportedExt: 'A .{ext} fájlok nem támogatottak',
-    errNotFile: 'nem fájl',
-    errTooLarge: 'túllépi a(z) {mb}MB-os korlátot',
     errImageTooLarge: 'a kép túllépi az 5MB-os korlátot',
-    errUnreadable: 'nem olvasható',
-    errFileTooLarge: 'A fájl túllépi a méretkorlátot',
-    errParseFailed: 'Nem sikerült értelmezni a fájlt',
     errImageNoText:
       'A képmellékletek nem tartalmaznak szöveget; a kép a felhasználó üzenetével együtt lesz elküldve',
     errNotImage: 'nem támogatott képtípus',
-    menuFile: 'Fájl',
     menuNewDoc: 'Új dokumentum',
     menuNewWindow: 'Új ablak',
     menuOpen: 'Megnyitás…',
     menuOpenRecent: 'Legutóbbiak megnyitása',
     menuNoRecent: 'Nincsenek legutóbbi dokumentumok',
-    menuClose: 'Bezárás',
-    menuSave: 'Mentés',
-    menuSaveAs: 'Mentés másként…',
     menuPageSetup: 'Oldalbeállítás…',
     menuExportPdf: 'Exportálás PDF-ként…',
     menuExportHtml: 'Exportálás HTML-ként…',
     menuExportMarkdown: 'Exportálás Markdown-ként…',
     menuExportImages: 'Exportálás képekként…',
-    menuPrint: 'Nyomtatás…',
-    menuEdit: 'Szerkesztés',
-    menuUndo: 'Visszavonás',
-    menuRedo: 'Újra',
     menuCut: 'Kivágás',
     menuCopy: 'Másolás',
     menuPaste: 'Beillesztés',
@@ -634,10 +588,10 @@ const tMain = createI18n({
     menuHelp: 'Súgó',
     menuShortcuts: 'Billentyűparancsok',
     menuDocsHelp: 'Súgó a UniWork Docshoz',
-    errSaveOriginalFormat:
-      'Mentse .{ext} fájlként. Az eredeti fájlformátumba ez az alkalmazás nem tud menteni.',
   },
   vi: {
+    ...nativeAttachmentLabels.vi,
+    ...nativeFileLabels.vi,
     filterTheme: 'Chủ đề Office',
     dlgOpenDoc: 'Mở tài liệu',
     filterWord: 'Tài liệu Word',
@@ -647,13 +601,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'Tài liệu không phản hồi và có thể có những thay đổi chưa được lưu.',
     closeNoReplyDetail: 'Vẫn đóng? Các thay đổi chưa lưu sẽ bị mất.',
     btnCloseAnyway: 'Vẫn đóng',
-    autosaveFoundTitle: 'Tìm thấy phiên bản khôi phục',
     autosaveFoundBody:
       'Có những thay đổi chưa được lưu từ phiên làm việc trước của bạn. Khôi phục phiên bản đã lưu tự động?',
-    autosaveRestore: 'Khôi phục',
-    autosaveDiscard: 'Bỏ qua',
-    btnDontSave: 'Không lưu',
-    btnCancel: 'Hủy',
     extModifiedMsg: 'Tệp đã được sửa đổi bởi một chương trình khác.',
     extModifiedDetail: 'Vẫn lưu và ghi đè các thay đổi trên ổ đĩa?',
     btnOverwrite: 'Ghi đè',
@@ -668,34 +617,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Xuất dưới dạng HTML',
     dlgExportMarkdown: 'Xuất dưới dạng Markdown',
     dlgPickExportDir: 'Chọn thư mục xuất',
-    errUnsupportedExt: 'Tệp .{ext} không được hỗ trợ',
-    errNotFile: 'không phải là tệp',
-    errTooLarge: 'vượt quá giới hạn {mb}MB',
-    errImageTooLarge: 'hình ảnh vượt quá giới hạn 5MB',
-    errUnreadable: 'không thể đọc được',
-    errFileTooLarge: 'Tệp vượt quá giới hạn kích thước',
-    errParseFailed: 'Không thể phân tích tệp',
     errImageNoText:
       'Tệp đính kèm hình ảnh không có văn bản; hình ảnh được gửi cùng với tin nhắn của người dùng',
     errNotImage: 'loại hình ảnh không được hỗ trợ',
-    menuFile: 'Tệp',
     menuNewDoc: 'Tài liệu mới',
     menuNewWindow: 'Cửa sổ mới',
     menuOpen: 'Mở…',
     menuOpenRecent: 'Mở gần đây',
     menuNoRecent: 'Không có tài liệu gần đây',
-    menuClose: 'Đóng',
-    menuSave: 'Lưu',
-    menuSaveAs: 'Lưu dưới dạng…',
     menuPageSetup: 'Thiết lập trang…',
     menuExportPdf: 'Xuất dưới dạng PDF…',
     menuExportHtml: 'Xuất dưới dạng HTML…',
     menuExportMarkdown: 'Xuất dưới dạng Markdown…',
     menuExportImages: 'Xuất dưới dạng hình ảnh…',
-    menuPrint: 'In…',
-    menuEdit: 'Chỉnh sửa',
-    menuUndo: 'Hoàn tác',
-    menuRedo: 'Làm lại',
     menuCut: 'Cắt',
     menuCopy: 'Sao chép',
     menuPaste: 'Dán',
@@ -770,10 +704,10 @@ const tMain = createI18n({
     menuHelp: 'Trợ giúp',
     menuShortcuts: 'Phím tắt bàn phím',
     menuDocsHelp: 'Trợ giúp UniWork Docs',
-    errSaveOriginalFormat:
-      'Hãy lưu thành tệp .{ext}. Ứng dụng không lưu được ở định dạng của tệp gốc.',
   },
   ja: {
+    ...nativeAttachmentLabels.ja,
+    ...nativeFileLabels.ja,
     filterTheme: 'Office テーマ',
     dlgOpenDoc: '文書を開く',
     filterWord: 'Word 文書',
@@ -783,12 +717,7 @@ const tMain = createI18n({
     closeNoReplyMsg: 'ドキュメントが応答していません。未保存の変更がある可能性があります。',
     closeNoReplyDetail: 'それでも閉じますか?未保存の変更は失われます。',
     btnCloseAnyway: '閉じる',
-    autosaveFoundTitle: '自動回復バージョンがあります',
     autosaveFoundBody: '前回のセッションに未保存の変更があります。自動保存版を復元しますか?',
-    autosaveRestore: '復元',
-    autosaveDiscard: '破棄',
-    btnDontSave: '保存しない',
-    btnCancel: 'キャンセル',
     extModifiedMsg: 'このファイルは別のプログラムによって変更されています。',
     extModifiedDetail: 'このまま保存してディスク上の変更を上書きしますか?',
     btnOverwrite: '上書き',
@@ -803,34 +732,19 @@ const tMain = createI18n({
     dlgExportHtml: 'HTML としてエクスポート',
     dlgExportMarkdown: 'Markdown としてエクスポート',
     dlgPickExportDir: 'エクスポート先フォルダーの選択',
-    errUnsupportedExt: '.{ext} 形式には対応していません',
-    errNotFile: 'ファイルではありません',
-    errTooLarge: '{mb}MB の上限を超えています',
-    errImageTooLarge: '画像が 5MB の上限を超えています',
-    errUnreadable: '読み取れません',
-    errFileTooLarge: 'ファイルがサイズ上限を超えています',
-    errParseFailed: 'ファイルの解析に失敗しました',
     errImageNoText:
       '画像の添付ファイルはテキストを提供しません。画像としてユーザーメッセージと一緒に送信されるため、そのまま画像をご確認ください',
     errNotImage: 'サポートされていない画像形式です',
-    menuFile: 'ファイル',
     menuNewDoc: '新規文書',
     menuNewWindow: '新規ウィンドウ',
     menuOpen: '開く…',
     menuOpenRecent: '最近使った文書を開く',
     menuNoRecent: '最近使った文書はありません',
-    menuClose: '閉じる',
-    menuSave: '保存',
-    menuSaveAs: '名前を付けて保存…',
     menuPageSetup: 'ページ設定…',
     menuExportPdf: 'PDF としてエクスポート…',
     menuExportHtml: 'HTML としてエクスポート…',
     menuExportMarkdown: 'Markdown としてエクスポート…',
     menuExportImages: '画像としてエクスポート…',
-    menuPrint: '印刷…',
-    menuEdit: '編集',
-    menuUndo: '元に戻す',
-    menuRedo: 'やり直す',
     menuCut: '切り取り',
     menuCopy: 'コピー',
     menuPaste: '貼り付け',
@@ -905,10 +819,10 @@ const tMain = createI18n({
     menuHelp: 'ヘルプ',
     menuShortcuts: 'キーボードショートカット',
     menuDocsHelp: 'UniWork Docs ヘルプ',
-    errSaveOriginalFormat:
-      '.{ext} ファイルとして保存してください。元のファイルの形式では保存できません。',
   },
   ko: {
+    ...nativeAttachmentLabels.ko,
+    ...nativeFileLabels.ko,
     filterTheme: 'Office 테마',
     dlgOpenDoc: '문서 열기',
     filterWord: 'Word 문서',
@@ -918,13 +832,8 @@ const tMain = createI18n({
     closeNoReplyMsg: '문서가 응답하지 않으며 저장하지 않은 변경 사항이 있을 수 있습니다.',
     closeNoReplyDetail: '그래도 닫을까요? 저장하지 않은 변경 사항은 사라집니다.',
     btnCloseAnyway: '닫기',
-    autosaveFoundTitle: '자동 복구 버전 발견',
     autosaveFoundBody:
       '마지막 세션에 저장되지 않은 변경 내용이 있습니다. 자동 저장 버전을 복원할까요?',
-    autosaveRestore: '복원',
-    autosaveDiscard: '취소',
-    btnDontSave: '저장 안 함',
-    btnCancel: '취소',
     extModifiedMsg: '이 파일이 다른 프로그램에서 수정되었습니다.',
     extModifiedDetail: '그래도 저장하여 디스크의 변경 사항을 덮어쓸까요?',
     btnOverwrite: '덮어쓰기',
@@ -939,34 +848,19 @@ const tMain = createI18n({
     dlgExportHtml: 'HTML로 내보내기',
     dlgExportMarkdown: 'Markdown로 내보내기',
     dlgPickExportDir: '내보낼 폴더 선택',
-    errUnsupportedExt: '.{ext} 형식은 지원되지 않습니다',
-    errNotFile: '파일이 아닙니다',
-    errTooLarge: '{mb}MB 제한을 초과했습니다',
-    errImageTooLarge: '이미지가 5MB 제한을 초과했습니다',
-    errUnreadable: '읽을 수 없습니다',
-    errFileTooLarge: '파일이 크기 제한을 초과했습니다',
-    errParseFailed: '파일을 분석하지 못했습니다',
     errImageNoText:
       '이미지 첨부 파일은 텍스트를 제공하지 않으며, 이미지 형태로 사용자 메시지와 함께 전송되므로 이미지를 직접 확인하면 됩니다',
     errNotImage: '지원되지 않는 이미지 형식입니다',
-    menuFile: '파일',
     menuNewDoc: '새 문서',
     menuNewWindow: '새 창',
     menuOpen: '열기…',
     menuOpenRecent: '최근 문서 열기',
     menuNoRecent: '최근 문서 없음',
-    menuClose: '닫기',
-    menuSave: '저장',
-    menuSaveAs: '다른 이름으로 저장…',
     menuPageSetup: '페이지 설정…',
     menuExportPdf: 'PDF로 내보내기…',
     menuExportHtml: 'HTML로 내보내기…',
     menuExportMarkdown: 'Markdown로 내보내기…',
     menuExportImages: '이미지로 내보내기…',
-    menuPrint: '인쇄…',
-    menuEdit: '편집',
-    menuUndo: '실행 취소',
-    menuRedo: '다시 실행',
     menuCut: '잘라내기',
     menuCopy: '복사',
     menuPaste: '붙여넣기',
@@ -1041,10 +935,10 @@ const tMain = createI18n({
     menuHelp: '도움말',
     menuShortcuts: '키보드 바로 가기',
     menuDocsHelp: 'UniWork Docs 도움말',
-    errSaveOriginalFormat:
-      '.{ext} 파일로 저장하세요. 이 앱에서는 원본 파일 형식으로 저장할 수 없습니다.',
   },
   fr: {
+    ...nativeAttachmentLabels.fr,
+    ...nativeFileLabels.fr,
     filterTheme: 'Thèmes Office',
     dlgOpenDoc: 'Ouvrir un document',
     filterWord: 'Documents Word',
@@ -1055,13 +949,8 @@ const tMain = createI18n({
       'Le document ne répond pas et peut contenir des modifications non enregistrées.',
     closeNoReplyDetail: 'Fermer quand même ? Les modifications non enregistrées seront perdues.',
     btnCloseAnyway: 'Fermer quand même',
-    autosaveFoundTitle: 'Version récupérée trouvée',
     autosaveFoundBody:
       'Des modifications non enregistrées existent. Restaurer la version auto-enregistrée ?',
-    autosaveRestore: 'Restaurer',
-    autosaveDiscard: 'Ignorer',
-    btnDontSave: 'Ne pas enregistrer',
-    btnCancel: 'Annuler',
     extModifiedMsg: 'Le fichier a été modifié par un autre programme.',
     extModifiedDetail: 'Enregistrer quand même et écraser les modifications sur le disque ?',
     btnOverwrite: 'Écraser',
@@ -1076,34 +965,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Exporter au format HTML',
     dlgExportMarkdown: 'Exporter au format Markdown',
     dlgPickExportDir: "Choisir le dossier d'exportation",
-    errUnsupportedExt: 'les fichiers .{ext} ne sont pas pris en charge',
-    errNotFile: "n'est pas un fichier",
-    errTooLarge: 'dépasse la limite de {mb} Mo',
-    errImageTooLarge: "l'image dépasse la limite de 5 Mo",
-    errUnreadable: 'lecture impossible',
-    errFileTooLarge: 'Le fichier dépasse la taille maximale',
-    errParseFailed: "Échec de l'analyse du fichier",
     errImageNoText:
       "Les pièces jointes image ne fournissent pas de texte ; l'image est envoyée avec le message de l'utilisateur, consultez-la directement",
     errNotImage: "type d'image non pris en charge",
-    menuFile: 'Fichier',
     menuNewDoc: 'Nouveau document',
     menuNewWindow: 'Nouvelle fenêtre',
     menuOpen: 'Ouvrir…',
     menuOpenRecent: 'Ouvrir un document récent',
     menuNoRecent: 'Aucun document récent',
-    menuClose: 'Fermer',
-    menuSave: 'Enregistrer',
-    menuSaveAs: 'Enregistrer sous…',
     menuPageSetup: 'Mise en page…',
     menuExportPdf: 'Exporter au format PDF…',
     menuExportHtml: 'Exporter au format HTML…',
     menuExportMarkdown: 'Exporter au format Markdown…',
     menuExportImages: 'Exporter en images…',
-    menuPrint: 'Imprimer…',
-    menuEdit: 'Édition',
-    menuUndo: 'Annuler',
-    menuRedo: 'Rétablir',
     menuCut: 'Couper',
     menuCopy: 'Copier',
     menuPaste: 'Coller',
@@ -1178,10 +1052,10 @@ const tMain = createI18n({
     menuHelp: 'Aide',
     menuShortcuts: 'Raccourcis clavier',
     menuDocsHelp: 'Aide UniWork Docs',
-    errSaveOriginalFormat:
-      'Enregistrez-le en tant que fichier .{ext}. Cette application ne peut pas enregistrer dans le format du fichier d’origine.',
   },
   de: {
+    ...nativeAttachmentLabels.de,
+    ...nativeFileLabels.de,
     filterTheme: 'Office-Designs',
     dlgOpenDoc: 'Dokument öffnen',
     filterWord: 'Word-Dokumente',
@@ -1192,13 +1066,8 @@ const tMain = createI18n({
       'Das Dokument reagiert nicht und enthält möglicherweise ungespeicherte Änderungen.',
     closeNoReplyDetail: 'Trotzdem schließen? Ungespeicherte Änderungen gehen verloren.',
     btnCloseAnyway: 'Trotzdem schließen',
-    autosaveFoundTitle: 'Wiederhergestellte Version gefunden',
     autosaveFoundBody:
       'Es gibt ungespeicherte Änderungen. Automatisch gespeicherte Version wiederherstellen?',
-    autosaveRestore: 'Wiederherstellen',
-    autosaveDiscard: 'Verwerfen',
-    btnDontSave: 'Nicht speichern',
-    btnCancel: 'Abbrechen',
     extModifiedMsg: 'Die Datei wurde von einem anderen Programm geändert.',
     extModifiedDetail: 'Trotzdem speichern und die Änderungen auf dem Datenträger überschreiben?',
     btnOverwrite: 'Überschreiben',
@@ -1213,34 +1082,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Als HTML exportieren',
     dlgExportMarkdown: 'Als Markdown exportieren',
     dlgPickExportDir: 'Exportordner auswählen',
-    errUnsupportedExt: '.{ext}-Dateien werden nicht unterstützt',
-    errNotFile: 'keine Datei',
-    errTooLarge: 'überschreitet das Limit von {mb} MB',
-    errImageTooLarge: 'Bild überschreitet das Limit von 5 MB',
-    errUnreadable: 'kann nicht gelesen werden',
-    errFileTooLarge: 'Datei überschreitet die maximale Größe',
-    errParseFailed: 'Datei konnte nicht analysiert werden',
     errImageNoText:
       'Bildanlagen liefern keinen Text; das Bild wird mit der Benutzernachricht gesendet und kann direkt betrachtet werden',
     errNotImage: 'kein unterstütztes Bildformat',
-    menuFile: 'Datei',
     menuNewDoc: 'Neues Dokument',
     menuNewWindow: 'Neues Fenster',
     menuOpen: 'Öffnen…',
     menuOpenRecent: 'Zuletzt verwendete Dokumente',
     menuNoRecent: 'Keine zuletzt verwendeten Dokumente',
-    menuClose: 'Schließen',
-    menuSave: 'Speichern',
-    menuSaveAs: 'Speichern unter…',
     menuPageSetup: 'Seite einrichten…',
     menuExportPdf: 'Als PDF exportieren…',
     menuExportHtml: 'Als HTML exportieren…',
     menuExportMarkdown: 'Als Markdown exportieren…',
     menuExportImages: 'Als Bilder exportieren…',
-    menuPrint: 'Drucken…',
-    menuEdit: 'Bearbeiten',
-    menuUndo: 'Rückgängig',
-    menuRedo: 'Wiederholen',
     menuCut: 'Ausschneiden',
     menuCopy: 'Kopieren',
     menuPaste: 'Einfügen',
@@ -1315,10 +1169,10 @@ const tMain = createI18n({
     menuHelp: 'Hilfe',
     menuShortcuts: 'Tastenkombinationen',
     menuDocsHelp: 'UniWork Docs-Hilfe',
-    errSaveOriginalFormat:
-      'Speichern Sie die Datei als .{ext}-Datei. Diese App kann nicht im Format der Originaldatei speichern.',
   },
   es: {
+    ...nativeAttachmentLabels.es,
+    ...nativeFileLabels.es,
     filterTheme: 'Temas de Office',
     dlgOpenDoc: 'Abrir documento',
     filterWord: 'Documentos de Word',
@@ -1328,13 +1182,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'El documento no responde y puede tener cambios sin guardar.',
     closeNoReplyDetail: '¿Cerrar de todos modos? Los cambios sin guardar se perderán.',
     btnCloseAnyway: 'Cerrar de todos modos',
-    autosaveFoundTitle: 'Se encontró una versión recuperada',
     autosaveFoundBody:
       'Hay cambios sin guardar de la última sesión. ¿Restaurar la versión autoguardada?',
-    autosaveRestore: 'Restaurar',
-    autosaveDiscard: 'Descartar',
-    btnDontSave: 'No guardar',
-    btnCancel: 'Cancelar',
     extModifiedMsg: 'El archivo ha sido modificado por otro programa.',
     extModifiedDetail: '¿Guardar de todos modos y sobrescribir los cambios en el disco?',
     btnOverwrite: 'Sobrescribir',
@@ -1349,34 +1198,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Exportar como HTML',
     dlgExportMarkdown: 'Exportar como Markdown',
     dlgPickExportDir: 'Elegir carpeta de exportación',
-    errUnsupportedExt: 'los archivos .{ext} no son compatibles',
-    errNotFile: 'no es un archivo',
-    errTooLarge: 'supera el límite de {mb} MB',
-    errImageTooLarge: 'la imagen supera el límite de 5 MB',
-    errUnreadable: 'no se puede leer',
-    errFileTooLarge: 'El archivo supera el tamaño máximo',
-    errParseFailed: 'No se pudo analizar el archivo',
     errImageNoText:
       'Las imágenes adjuntas no proporcionan texto; la imagen se envía junto con el mensaje del usuario, puedes verla directamente',
     errNotImage: 'no es un tipo de imagen compatible',
-    menuFile: 'Archivo',
     menuNewDoc: 'Nuevo documento',
     menuNewWindow: 'Nueva ventana',
     menuOpen: 'Abrir…',
     menuOpenRecent: 'Abrir recientes',
     menuNoRecent: 'No hay documentos recientes',
-    menuClose: 'Cerrar',
-    menuSave: 'Guardar',
-    menuSaveAs: 'Guardar como…',
     menuPageSetup: 'Configurar página…',
     menuExportPdf: 'Exportar como PDF…',
     menuExportHtml: 'Exportar como HTML…',
     menuExportMarkdown: 'Exportar como Markdown…',
     menuExportImages: 'Exportar como imágenes…',
-    menuPrint: 'Imprimir…',
-    menuEdit: 'Edición',
-    menuUndo: 'Deshacer',
-    menuRedo: 'Rehacer',
     menuCut: 'Cortar',
     menuCopy: 'Copiar',
     menuPaste: 'Pegar',
@@ -1451,10 +1285,10 @@ const tMain = createI18n({
     menuHelp: 'Ayuda',
     menuShortcuts: 'Atajos de teclado',
     menuDocsHelp: 'Ayuda de UniWork Docs',
-    errSaveOriginalFormat:
-      'Guárdelo como un archivo .{ext}. Esta aplicación no puede guardar en el formato del archivo original.',
   },
   th: {
+    ...nativeAttachmentLabels.th,
+    ...nativeFileLabels.th,
     filterTheme: 'ธีม Office',
     dlgOpenDoc: 'เปิดเอกสาร',
     filterWord: 'เอกสาร Word',
@@ -1464,12 +1298,7 @@ const tMain = createI18n({
     closeNoReplyMsg: 'เอกสารไม่ตอบสนองและอาจมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก',
     closeNoReplyDetail: 'ปิดต่อไปหรือไม่ การเปลี่ยนแปลงที่ยังไม่ได้บันทึกจะหายไป',
     btnCloseAnyway: 'ปิดต่อไป',
-    autosaveFoundTitle: 'พบเวอร์ชันกู้คืนอัตโนมัติ',
     autosaveFoundBody: 'มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึกจากครั้งก่อน ต้องการกู้คืนหรือไม่?',
-    autosaveRestore: 'กู้คืน',
-    autosaveDiscard: 'ละทิ้ง',
-    btnDontSave: 'ไม่บันทึก',
-    btnCancel: 'ยกเลิก',
     extModifiedMsg: 'ไฟล์ถูกแก้ไขโดยโปรแกรมอื่น',
     extModifiedDetail: 'บันทึกต่อไปและเขียนทับการเปลี่ยนแปลงบนดิสก์หรือไม่?',
     btnOverwrite: 'เขียนทับ',
@@ -1484,34 +1313,19 @@ const tMain = createI18n({
     dlgExportHtml: 'ส่งออกเป็น HTML',
     dlgExportMarkdown: 'ส่งออกเป็น Markdown',
     dlgPickExportDir: 'เลือกโฟลเดอร์ส่งออก',
-    errUnsupportedExt: 'ไม่รองรับไฟล์ .{ext}',
-    errNotFile: 'ไม่ใช่ไฟล์',
-    errTooLarge: 'เกินขีดจำกัด {mb}MB',
-    errImageTooLarge: 'รูปภาพเกินขีดจำกัด 5MB',
-    errUnreadable: 'ไม่สามารถอ่านได้',
-    errFileTooLarge: 'ไฟล์เกินขนาดสูงสุด',
-    errParseFailed: 'แยกวิเคราะห์ไฟล์ไม่สำเร็จ',
     errImageNoText:
       'สิ่งที่แนบเป็นรูปภาพไม่มีข้อความ รูปจะถูกส่งไปพร้อมข้อความของผู้ใช้ ดูรูปได้โดยตรง',
     errNotImage: 'ไม่ใช่ชนิดรูปภาพที่รองรับ',
-    menuFile: 'ไฟล์',
     menuNewDoc: 'เอกสารใหม่',
     menuNewWindow: 'หน้าต่างใหม่',
     menuOpen: 'เปิด…',
     menuOpenRecent: 'เปิดเอกสารล่าสุด',
     menuNoRecent: 'ไม่มีเอกสารล่าสุด',
-    menuClose: 'ปิด',
-    menuSave: 'บันทึก',
-    menuSaveAs: 'บันทึกเป็น…',
     menuPageSetup: 'ตั้งค่าหน้ากระดาษ…',
     menuExportPdf: 'ส่งออกเป็น PDF…',
     menuExportHtml: 'ส่งออกเป็น HTML…',
     menuExportMarkdown: 'ส่งออกเป็น Markdown…',
     menuExportImages: 'ส่งออกเป็นรูปภาพ…',
-    menuPrint: 'พิมพ์…',
-    menuEdit: 'แก้ไข',
-    menuUndo: 'เลิกทำ',
-    menuRedo: 'ทำซ้ำ',
     menuCut: 'ตัด',
     menuCopy: 'คัดลอก',
     menuPaste: 'วาง',
@@ -1586,10 +1400,10 @@ const tMain = createI18n({
     menuHelp: 'วิธีใช้',
     menuShortcuts: 'แป้นพิมพ์ลัด',
     menuDocsHelp: 'วิธีใช้ UniWork Docs',
-    errSaveOriginalFormat:
-      'โปรดบันทึกเป็นไฟล์ .{ext} แอปนี้ไม่สามารถบันทึกในรูปแบบของไฟล์ต้นฉบับได้',
   },
   id: {
+    ...nativeAttachmentLabels.id,
+    ...nativeFileLabels.id,
     filterTheme: 'Tema Office',
     dlgOpenDoc: 'Buka Dokumen',
     filterWord: 'Dokumen Word',
@@ -1599,13 +1413,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'Dokumen tidak merespons dan mungkin memiliki perubahan yang belum disimpan.',
     closeNoReplyDetail: 'Tetap tutup? Perubahan yang belum disimpan akan hilang.',
     btnCloseAnyway: 'Tetap Tutup',
-    autosaveFoundTitle: 'Versi pemulihan ditemukan',
     autosaveFoundBody:
       'Ada perubahan yang belum disimpan dari sesi terakhir. Pulihkan versi tersimpan otomatis?',
-    autosaveRestore: 'Pulihkan',
-    autosaveDiscard: 'Buang',
-    btnDontSave: 'Jangan Simpan',
-    btnCancel: 'Batal',
     extModifiedMsg: 'File telah diubah oleh program lain.',
     extModifiedDetail: 'Tetap simpan dan timpa perubahan di disk?',
     btnOverwrite: 'Timpa',
@@ -1620,34 +1429,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Ekspor sebagai HTML',
     dlgExportMarkdown: 'Ekspor sebagai Markdown',
     dlgPickExportDir: 'Pilih Folder Ekspor',
-    errUnsupportedExt: 'file .{ext} tidak didukung',
-    errNotFile: 'bukan file',
-    errTooLarge: 'melebihi batas {mb}MB',
-    errImageTooLarge: 'gambar melebihi batas 5MB',
-    errUnreadable: 'tidak dapat dibaca',
-    errFileTooLarge: 'File melebihi batas ukuran',
-    errParseFailed: 'Gagal mengurai file',
     errImageNoText:
       'Lampiran gambar tidak menyediakan teks; gambar dikirim bersama pesan pengguna dan dapat dilihat langsung',
     errNotImage: 'bukan jenis gambar yang didukung',
-    menuFile: 'File',
     menuNewDoc: 'Dokumen Baru',
     menuNewWindow: 'Jendela Baru',
     menuOpen: 'Buka…',
     menuOpenRecent: 'Buka Terbaru',
     menuNoRecent: 'Tidak Ada Dokumen Terbaru',
-    menuClose: 'Tutup',
-    menuSave: 'Simpan',
-    menuSaveAs: 'Simpan Sebagai…',
     menuPageSetup: 'Penyetelan Halaman…',
     menuExportPdf: 'Ekspor sebagai PDF…',
     menuExportHtml: 'Ekspor sebagai HTML…',
     menuExportMarkdown: 'Ekspor sebagai Markdown…',
     menuExportImages: 'Ekspor sebagai gambar…',
-    menuPrint: 'Cetak…',
-    menuEdit: 'Edit',
-    menuUndo: 'Urungkan',
-    menuRedo: 'Ulangi',
     menuCut: 'Potong',
     menuCopy: 'Salin',
     menuPaste: 'Tempel',
@@ -1722,10 +1516,10 @@ const tMain = createI18n({
     menuHelp: 'Bantuan',
     menuShortcuts: 'Pintasan Papan Ketik',
     menuDocsHelp: 'Bantuan UniWork Docs',
-    errSaveOriginalFormat:
-      'Simpan sebagai file .{ext}. Aplikasi ini tidak dapat menyimpan dalam format file asli.',
   },
   ru: {
+    ...nativeAttachmentLabels.ru,
+    ...nativeFileLabels.ru,
     filterTheme: 'Темы Office',
     dlgOpenDoc: 'Открыть документ',
     filterWord: 'Документы Word',
@@ -1735,13 +1529,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'Документ не отвечает; возможно, есть несохранённые изменения.',
     closeNoReplyDetail: 'Всё равно закрыть? Несохранённые изменения будут потеряны.',
     btnCloseAnyway: 'Закрыть всё равно',
-    autosaveFoundTitle: 'Найдена восстановленная версия',
     autosaveFoundBody:
       'Есть несохранённые изменения из прошлого сеанса. Восстановить автосохранённую версию?',
-    autosaveRestore: 'Восстановить',
-    autosaveDiscard: 'Отклонить',
-    btnDontSave: 'Не сохранять',
-    btnCancel: 'Отмена',
     extModifiedMsg: 'Файл был изменён другой программой.',
     extModifiedDetail: 'Всё равно сохранить и перезаписать изменения на диске?',
     btnOverwrite: 'Перезаписать',
@@ -1756,34 +1545,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Экспорт в HTML',
     dlgExportMarkdown: 'Экспорт в Markdown',
     dlgPickExportDir: 'Выбор папки для экспорта',
-    errUnsupportedExt: 'файлы .{ext} не поддерживаются',
-    errNotFile: 'не является файлом',
-    errTooLarge: 'превышает лимит {mb} МБ',
-    errImageTooLarge: 'изображение превышает лимит 5 МБ',
-    errUnreadable: 'не удается прочитать',
-    errFileTooLarge: 'Файл превышает максимальный размер',
-    errParseFailed: 'Не удалось разобрать файл',
     errImageNoText:
       'Вложенные изображения не содержат текста; изображение отправляется вместе с сообщением пользователя, смотрите его напрямую',
     errNotImage: 'неподдерживаемый тип изображения',
-    menuFile: 'Файл',
     menuNewDoc: 'Создать документ',
     menuNewWindow: 'Новое окно',
     menuOpen: 'Открыть…',
     menuOpenRecent: 'Открыть последние',
     menuNoRecent: 'Нет последних документов',
-    menuClose: 'Закрыть',
-    menuSave: 'Сохранить',
-    menuSaveAs: 'Сохранить как…',
     menuPageSetup: 'Параметры страницы…',
     menuExportPdf: 'Экспорт в PDF…',
     menuExportHtml: 'Экспорт в HTML…',
     menuExportMarkdown: 'Экспорт в Markdown…',
     menuExportImages: 'Экспорт в изображения…',
-    menuPrint: 'Печать…',
-    menuEdit: 'Правка',
-    menuUndo: 'Отменить',
-    menuRedo: 'Повторить',
     menuCut: 'Вырезать',
     menuCopy: 'Копировать',
     menuPaste: 'Вставить',
@@ -1858,10 +1632,10 @@ const tMain = createI18n({
     menuHelp: 'Справка',
     menuShortcuts: 'Сочетания клавиш',
     menuDocsHelp: 'Справка UniWork Docs',
-    errSaveOriginalFormat:
-      'Сохраните файл в формате .{ext}. Это приложение не может сохранять в исходном формате файла.',
   },
   ar: {
+    ...nativeAttachmentLabels.ar,
+    ...nativeFileLabels.ar,
     filterTheme: 'نُسق Office',
     dlgOpenDoc: 'فتح مستند',
     filterWord: 'مستندات Word',
@@ -1871,13 +1645,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'المستند لا يستجيب وقد يحتوي على تغييرات غير محفوظة.',
     closeNoReplyDetail: 'هل تريد الإغلاق رغم ذلك؟ ستفقد التغييرات غير المحفوظة.',
     btnCloseAnyway: 'إغلاق على أي حال',
-    autosaveFoundTitle: 'تم العثور على نسخة مستردة',
     autosaveFoundBody:
       'توجد تغييرات غير محفوظة من الجلسة الأخيرة. هل تريد استعادة النسخة المحفوظة تلقائيًا؟',
-    autosaveRestore: 'استعادة',
-    autosaveDiscard: 'تجاهل',
-    btnDontSave: 'عدم الحفظ',
-    btnCancel: 'إلغاء',
     extModifiedMsg: 'تم تعديل الملف بواسطة برنامج آخر.',
     extModifiedDetail: 'هل تريد الحفظ على أي حال والكتابة فوق التغييرات على القرص؟',
     btnOverwrite: 'استبدال',
@@ -1892,34 +1661,19 @@ const tMain = createI18n({
     dlgExportHtml: 'تصدير بتنسيق HTML',
     dlgExportMarkdown: 'تصدير بتنسيق Markdown',
     dlgPickExportDir: 'اختيار مجلد التصدير',
-    errUnsupportedExt: 'ملفات .{ext} غير مدعومة',
-    errNotFile: 'ليس ملفًا',
-    errTooLarge: 'يتجاوز الحد {mb}MB',
-    errImageTooLarge: 'الصورة تتجاوز حد 5MB',
-    errUnreadable: 'تعذرت القراءة',
-    errFileTooLarge: 'الملف يتجاوز الحد الأقصى للحجم',
-    errParseFailed: 'فشل تحليل الملف',
     errImageNoText:
       'مرفقات الصور لا توفر نصًا؛ تُرسل الصورة مع رسالة المستخدم ويمكن الاطلاع عليها مباشرة',
     errNotImage: 'ليس نوع صورة مدعومًا',
-    menuFile: 'ملف',
     menuNewDoc: 'مستند جديد',
     menuNewWindow: 'نافذة جديدة',
     menuOpen: 'فتح…',
     menuOpenRecent: 'فتح الأخيرة',
     menuNoRecent: 'لا توجد مستندات أخيرة',
-    menuClose: 'إغلاق',
-    menuSave: 'حفظ',
-    menuSaveAs: 'حفظ باسم…',
     menuPageSetup: 'إعداد الصفحة…',
     menuExportPdf: 'تصدير بتنسيق PDF…',
     menuExportHtml: 'تصدير بتنسيق HTML…',
     menuExportMarkdown: 'تصدير بتنسيق Markdown…',
     menuExportImages: 'تصدير كصور…',
-    menuPrint: 'طباعة…',
-    menuEdit: 'تحرير',
-    menuUndo: 'تراجع',
-    menuRedo: 'إعادة',
     menuCut: 'قص',
     menuCopy: 'نسخ',
     menuPaste: 'لصق',
@@ -1994,9 +1748,10 @@ const tMain = createI18n({
     menuHelp: 'تعليمات',
     menuShortcuts: 'اختصارات لوحة المفاتيح',
     menuDocsHelp: 'تعليمات UniWork Docs',
-    errSaveOriginalFormat: 'احفظه كملف .{ext}. لا يمكن لهذا التطبيق الحفظ بتنسيق الملف الأصلي.',
   },
   pt: {
+    ...nativeAttachmentLabels.pt,
+    ...nativeFileLabels.pt,
     filterTheme: 'Temas do Office',
     dlgOpenDoc: 'Abrir Documento',
     filterWord: 'Documentos do Word',
@@ -2006,13 +1761,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'O documento não está respondendo e pode ter alterações não salvas.',
     closeNoReplyDetail: 'Fechar mesmo assim? As alterações não salvas serão perdidas.',
     btnCloseAnyway: 'Fechar mesmo assim',
-    autosaveFoundTitle: 'Versão recuperada encontrada',
     autosaveFoundBody:
       'Há alterações não salvas da sua última sessão. Restaurar a versão salva automaticamente?',
-    autosaveRestore: 'Restaurar',
-    autosaveDiscard: 'Descartar',
-    btnDontSave: 'Não Salvar',
-    btnCancel: 'Cancelar',
     extModifiedMsg: 'O arquivo foi modificado por outro programa.',
     extModifiedDetail: 'Salvar mesmo assim e sobrescrever as alterações no disco?',
     btnOverwrite: 'Sobrescrever',
@@ -2027,34 +1777,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Exportar como HTML',
     dlgExportMarkdown: 'Exportar como Markdown',
     dlgPickExportDir: 'Escolher Pasta de Exportação',
-    errUnsupportedExt: 'arquivos .{ext} não são suportados',
-    errNotFile: 'não é um arquivo',
-    errTooLarge: 'excede o limite de {mb}MB',
-    errImageTooLarge: 'a imagem excede o limite de 5MB',
-    errUnreadable: 'não é possível ler',
-    errFileTooLarge: 'O arquivo excede o limite de tamanho',
-    errParseFailed: 'Falha ao analisar o arquivo',
     errImageNoText:
       'Anexos de imagem não fornecem texto; a imagem é enviada junto com a mensagem do usuário, basta vê-la diretamente',
     errNotImage: 'não é um tipo de imagem suportado',
-    menuFile: 'Arquivo',
     menuNewDoc: 'Novo Documento',
     menuNewWindow: 'Nova Janela',
     menuOpen: 'Abrir…',
     menuOpenRecent: 'Abrir Recente',
     menuNoRecent: 'Nenhum Documento Recente',
-    menuClose: 'Fechar',
-    menuSave: 'Salvar',
-    menuSaveAs: 'Salvar Como…',
     menuPageSetup: 'Configurar Página…',
     menuExportPdf: 'Exportar como PDF…',
     menuExportHtml: 'Exportar como HTML…',
     menuExportMarkdown: 'Exportar como Markdown…',
     menuExportImages: 'Exportar como imagens…',
-    menuPrint: 'Imprimir…',
-    menuEdit: 'Editar',
-    menuUndo: 'Desfazer',
-    menuRedo: 'Refazer',
     menuCut: 'Recortar',
     menuCopy: 'Copiar',
     menuPaste: 'Colar',
@@ -2129,10 +1864,10 @@ const tMain = createI18n({
     menuHelp: 'Ajuda',
     menuShortcuts: 'Atalhos de Teclado',
     menuDocsHelp: 'Ajuda do UniWork Docs',
-    errSaveOriginalFormat:
-      'Salve como um arquivo .{ext}. Este aplicativo não pode salvar no formato do arquivo original.',
   },
   it: {
+    ...nativeAttachmentLabels.it,
+    ...nativeFileLabels.it,
     filterTheme: 'Temi di Office',
     dlgOpenDoc: 'Apri documento',
     filterWord: 'Documenti Word',
@@ -2142,13 +1877,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'Il documento non risponde e potrebbe avere modifiche non salvate.',
     closeNoReplyDetail: 'Chiudere comunque? Le modifiche non salvate andranno perse.',
     btnCloseAnyway: 'Chiudi comunque',
-    autosaveFoundTitle: 'Trovata versione recuperata',
     autosaveFoundBody:
       "Ci sono modifiche non salvate dall'ultima sessione. Ripristinare la versione salvata automaticamente?",
-    autosaveRestore: 'Ripristina',
-    autosaveDiscard: 'Ignora',
-    btnDontSave: 'Non salvare',
-    btnCancel: 'Annulla',
     extModifiedMsg: 'Il file è stato modificato da un altro programma.',
     extModifiedDetail: 'Salvare comunque e sovrascrivere le modifiche sul disco?',
     btnOverwrite: 'Sovrascrivi',
@@ -2163,34 +1893,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Esporta come HTML',
     dlgExportMarkdown: 'Esporta come Markdown',
     dlgPickExportDir: 'Scegli la cartella di esportazione',
-    errUnsupportedExt: 'i file .{ext} non sono supportati',
-    errNotFile: 'non è un file',
-    errTooLarge: 'supera il limite di {mb} MB',
-    errImageTooLarge: "l'immagine supera il limite di 5 MB",
-    errUnreadable: 'impossibile leggere',
-    errFileTooLarge: 'Il file supera il limite di dimensione',
-    errParseFailed: 'Impossibile analizzare il file',
     errImageNoText:
       "Gli allegati immagine non forniscono testo; l'immagine viene inviata insieme al messaggio dell'utente, basta guardarla direttamente",
     errNotImage: 'tipo di immagine non supportato',
-    menuFile: 'File',
     menuNewDoc: 'Nuovo documento',
     menuNewWindow: 'Nuova finestra',
     menuOpen: 'Apri…',
     menuOpenRecent: 'Apri recenti',
     menuNoRecent: 'Nessun documento recente',
-    menuClose: 'Chiudi',
-    menuSave: 'Salva',
-    menuSaveAs: 'Salva con nome…',
     menuPageSetup: 'Imposta pagina…',
     menuExportPdf: 'Esporta come PDF…',
     menuExportHtml: 'Esporta come HTML…',
     menuExportMarkdown: 'Esporta come Markdown…',
     menuExportImages: 'Esporta come immagini…',
-    menuPrint: 'Stampa…',
-    menuEdit: 'Modifica',
-    menuUndo: 'Annulla',
-    menuRedo: 'Ripeti',
     menuCut: 'Taglia',
     menuCopy: 'Copia',
     menuPaste: 'Incolla',
@@ -2265,10 +1980,10 @@ const tMain = createI18n({
     menuHelp: 'Aiuto',
     menuShortcuts: 'Scelte rapide da tastiera',
     menuDocsHelp: 'Guida di UniWork Docs',
-    errSaveOriginalFormat:
-      'Salvalo come file .{ext}. Questa app non può salvare nel formato del file originale.',
   },
   pl: {
+    ...nativeAttachmentLabels.pl,
+    ...nativeFileLabels.pl,
     filterTheme: 'Motywy pakietu Office',
     dlgOpenDoc: 'Otwórz dokument',
     filterWord: 'Dokumenty programu Word',
@@ -2278,13 +1993,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'Dokument nie odpowiada i może zawierać niezapisane zmiany.',
     closeNoReplyDetail: 'Zamknąć mimo to? Niezapisane zmiany zostaną utracone.',
     btnCloseAnyway: 'Zamknij mimo to',
-    autosaveFoundTitle: 'Znaleziono odzyskaną wersję',
     autosaveFoundBody:
       'Istnieją niezapisane zmiany z ostatniej sesji. Przywrócić wersję zapisaną automatycznie?',
-    autosaveRestore: 'Przywróć',
-    autosaveDiscard: 'Odrzuć',
-    btnDontSave: 'Nie zapisuj',
-    btnCancel: 'Anuluj',
     extModifiedMsg: 'Plik został zmodyfikowany przez inny program.',
     extModifiedDetail: 'Zapisać mimo to i nadpisać zmiany na dysku?',
     btnOverwrite: 'Nadpisz',
@@ -2299,34 +2009,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Eksportuj jako HTML',
     dlgExportMarkdown: 'Eksportuj jako Markdown',
     dlgPickExportDir: 'Wybierz folder eksportu',
-    errUnsupportedExt: 'pliki .{ext} nie są obsługiwane',
-    errNotFile: 'to nie jest plik',
-    errTooLarge: 'przekracza limit {mb} MB',
-    errImageTooLarge: 'obraz przekracza limit 5 MB',
-    errUnreadable: 'nie można odczytać',
-    errFileTooLarge: 'Plik przekracza limit rozmiaru',
-    errParseFailed: 'Nie udało się przeanalizować pliku',
     errImageNoText:
       'Załączniki graficzne nie zawierają tekstu; obraz jest wysyłany razem z wiadomością użytkownika, wystarczy na niego spojrzeć',
     errNotImage: 'nieobsługiwany typ obrazu',
-    menuFile: 'Plik',
     menuNewDoc: 'Nowy dokument',
     menuNewWindow: 'Nowe okno',
     menuOpen: 'Otwórz…',
     menuOpenRecent: 'Otwórz ostatnie',
     menuNoRecent: 'Brak ostatnich dokumentów',
-    menuClose: 'Zamknij',
-    menuSave: 'Zapisz',
-    menuSaveAs: 'Zapisz jako…',
     menuPageSetup: 'Ustawienia strony…',
     menuExportPdf: 'Eksportuj jako PDF…',
     menuExportHtml: 'Eksportuj jako HTML…',
     menuExportMarkdown: 'Eksportuj jako Markdown…',
     menuExportImages: 'Eksportuj jako obrazy…',
-    menuPrint: 'Drukuj…',
-    menuEdit: 'Edycja',
-    menuUndo: 'Cofnij',
-    menuRedo: 'Ponów',
     menuCut: 'Wytnij',
     menuCopy: 'Kopiuj',
     menuPaste: 'Wklej',
@@ -2401,10 +2096,10 @@ const tMain = createI18n({
     menuHelp: 'Pomoc',
     menuShortcuts: 'Skróty klawiaturowe',
     menuDocsHelp: 'Pomoc UniWork Docs',
-    errSaveOriginalFormat:
-      'Zapisz go jako plik .{ext}. Ta aplikacja nie może zapisywać w formacie oryginalnego pliku.',
   },
   cs: {
+    ...nativeAttachmentLabels.cs,
+    ...nativeFileLabels.cs,
     filterTheme: 'Motivy Office',
     dlgOpenDoc: 'Otevřít dokument',
     filterWord: 'Dokumenty Wordu',
@@ -2414,13 +2109,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'Dokument neodpovídá a může obsahovat neuložené změny.',
     closeNoReplyDetail: 'Přesto zavřít? Neuložené změny budou ztraceny.',
     btnCloseAnyway: 'Přesto zavřít',
-    autosaveFoundTitle: 'Nalezena obnovená verze',
     autosaveFoundBody:
       'Z poslední relace existují neuložené změny. Obnovit automaticky uloženou verzi?',
-    autosaveRestore: 'Obnovit',
-    autosaveDiscard: 'Zahodit',
-    btnDontSave: 'Neukládat',
-    btnCancel: 'Zrušit',
     extModifiedMsg: 'Soubor byl změněn jiným programem.',
     extModifiedDetail: 'Přesto uložit a přepsat změny na disku?',
     btnOverwrite: 'Přepsat',
@@ -2435,34 +2125,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Exportovat jako HTML',
     dlgExportMarkdown: 'Exportovat jako Markdown',
     dlgPickExportDir: 'Zvolte složku pro export',
-    errUnsupportedExt: 'soubory .{ext} nejsou podporovány',
-    errNotFile: 'není soubor',
-    errTooLarge: 'překračuje limit {mb} MB',
-    errImageTooLarge: 'obrázek překračuje limit 5 MB',
-    errUnreadable: 'nelze přečíst',
-    errFileTooLarge: 'Soubor překračuje limit velikosti',
-    errParseFailed: 'Soubor se nepodařilo zpracovat',
     errImageNoText:
       'Obrázkové přílohy neobsahují text; obrázek se odesílá spolu se zprávou uživatele',
     errNotImage: 'nepodporovaný typ obrázku',
-    menuFile: 'Soubor',
     menuNewDoc: 'Nový dokument',
     menuNewWindow: 'Nové okno',
     menuOpen: 'Otevřít…',
     menuOpenRecent: 'Otevřít poslední',
     menuNoRecent: 'Žádné poslední dokumenty',
-    menuClose: 'Zavřít',
-    menuSave: 'Uložit',
-    menuSaveAs: 'Uložit jako…',
     menuPageSetup: 'Vzhled stránky…',
     menuExportPdf: 'Exportovat jako PDF…',
     menuExportHtml: 'Exportovat jako HTML…',
     menuExportMarkdown: 'Exportovat jako Markdown…',
     menuExportImages: 'Exportovat jako obrázky…',
-    menuPrint: 'Tisk…',
-    menuEdit: 'Úpravy',
-    menuUndo: 'Zpět',
-    menuRedo: 'Znovu',
     menuCut: 'Vyjmout',
     menuCopy: 'Kopírovat',
     menuPaste: 'Vložit',
@@ -2537,10 +2212,10 @@ const tMain = createI18n({
     menuHelp: 'Nápověda',
     menuShortcuts: 'Klávesové zkratky',
     menuDocsHelp: 'Nápověda UniWork Docs',
-    errSaveOriginalFormat:
-      'Uložte jej jako soubor .{ext}. Tato aplikace neumí ukládat ve formátu původního souboru.',
   },
   nl: {
+    ...nativeAttachmentLabels.nl,
+    ...nativeFileLabels.nl,
     filterTheme: "Office-thema's",
     dlgOpenDoc: 'Document openen',
     filterWord: 'Word-documenten',
@@ -2550,13 +2225,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'Het document reageert niet en heeft mogelijk niet-opgeslagen wijzigingen.',
     closeNoReplyDetail: 'Toch sluiten? Niet-opgeslagen wijzigingen gaan verloren.',
     btnCloseAnyway: 'Toch sluiten',
-    autosaveFoundTitle: 'Herstelde versie gevonden',
     autosaveFoundBody:
       'Er zijn niet-opgeslagen wijzigingen van uw laatste sessie. De automatisch opgeslagen versie herstellen?',
-    autosaveRestore: 'Herstellen',
-    autosaveDiscard: 'Negeren',
-    btnDontSave: 'Niet opslaan',
-    btnCancel: 'Annuleren',
     extModifiedMsg: 'Het bestand is door een ander programma gewijzigd.',
     extModifiedDetail: 'Toch opslaan en de wijzigingen op schijf overschrijven?',
     btnOverwrite: 'Overschrijven',
@@ -2571,34 +2241,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Exporteren als HTML',
     dlgExportMarkdown: 'Exporteren als Markdown',
     dlgPickExportDir: 'Exportmap kiezen',
-    errUnsupportedExt: '.{ext}-bestanden worden niet ondersteund',
-    errNotFile: 'geen bestand',
-    errTooLarge: 'overschrijdt de limiet van {mb} MB',
-    errImageTooLarge: 'afbeelding overschrijdt de limiet van 5 MB',
-    errUnreadable: 'kan niet worden gelezen',
-    errFileTooLarge: 'Bestand overschrijdt de maximale grootte',
-    errParseFailed: 'Kan bestand niet parseren',
     errImageNoText:
       'Afbeeldingsbijlagen bevatten geen tekst; de afbeelding wordt samen met het gebruikersbericht verzonden en kan direct worden bekeken',
     errNotImage: 'geen ondersteund afbeeldingstype',
-    menuFile: 'Bestand',
     menuNewDoc: 'Nieuw document',
     menuNewWindow: 'Nieuw venster',
     menuOpen: 'Openen…',
     menuOpenRecent: 'Recent geopend',
     menuNoRecent: 'Geen recente documenten',
-    menuClose: 'Sluiten',
-    menuSave: 'Opslaan',
-    menuSaveAs: 'Opslaan als…',
     menuPageSetup: 'Pagina-instelling…',
     menuExportPdf: 'Exporteren als PDF…',
     menuExportHtml: 'Exporteren als HTML…',
     menuExportMarkdown: 'Exporteren als Markdown…',
     menuExportImages: 'Exporteren als afbeeldingen…',
-    menuPrint: 'Afdrukken…',
-    menuEdit: 'Bewerken',
-    menuUndo: 'Ongedaan maken',
-    menuRedo: 'Opnieuw',
     menuCut: 'Knippen',
     menuCopy: 'Kopiëren',
     menuPaste: 'Plakken',
@@ -2673,10 +2328,10 @@ const tMain = createI18n({
     menuHelp: 'Help',
     menuShortcuts: 'Sneltoetsen',
     menuDocsHelp: 'UniWork Docs Help',
-    errSaveOriginalFormat:
-      'Sla het op als een .{ext}-bestand. Deze app kan niet opslaan in de indeling van het oorspronkelijke bestand.',
   },
   ms: {
+    ...nativeAttachmentLabels.ms,
+    ...nativeFileLabels.ms,
     filterTheme: 'Tema Office',
     dlgOpenDoc: 'Buka Dokumen',
     filterWord: 'Dokumen Word',
@@ -2686,13 +2341,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'Dokumen tidak bertindak balas dan mungkin ada perubahan yang belum disimpan.',
     closeNoReplyDetail: 'Tutup juga? Perubahan yang belum disimpan akan hilang.',
     btnCloseAnyway: 'Tutup Juga',
-    autosaveFoundTitle: 'Versi pulihan ditemui',
     autosaveFoundBody:
       'Terdapat perubahan yang belum disimpan daripada sesi terakhir anda. Pulihkan versi yang disimpan secara automatik?',
-    autosaveRestore: 'Pulihkan',
-    autosaveDiscard: 'Buang',
-    btnDontSave: 'Jangan Simpan',
-    btnCancel: 'Batal',
     extModifiedMsg: 'Fail telah diubah oleh program lain.',
     extModifiedDetail: 'Simpan juga dan tulis ganti perubahan pada cakera?',
     btnOverwrite: 'Tulis Ganti',
@@ -2707,34 +2357,19 @@ const tMain = createI18n({
     dlgExportHtml: 'Eksport sebagai HTML',
     dlgExportMarkdown: 'Eksport sebagai Markdown',
     dlgPickExportDir: 'Pilih Folder Eksport',
-    errUnsupportedExt: 'fail .{ext} tidak disokong',
-    errNotFile: 'bukan fail',
-    errTooLarge: 'melebihi had {mb}MB',
-    errImageTooLarge: 'imej melebihi had 5MB',
-    errUnreadable: 'tidak dapat dibaca',
-    errFileTooLarge: 'Fail melebihi had saiz',
-    errParseFailed: 'Gagal menghurai fail',
     errImageNoText:
       'Lampiran imej tidak menyediakan teks; imej dihantar bersama mesej pengguna dan boleh dilihat terus',
     errNotImage: 'bukan jenis imej yang disokong',
-    menuFile: 'Fail',
     menuNewDoc: 'Dokumen Baharu',
     menuNewWindow: 'Tetingkap Baharu',
     menuOpen: 'Buka…',
     menuOpenRecent: 'Buka Terkini',
     menuNoRecent: 'Tiada Dokumen Terkini',
-    menuClose: 'Tutup',
-    menuSave: 'Simpan',
-    menuSaveAs: 'Simpan Sebagai…',
     menuPageSetup: 'Persediaan Halaman…',
     menuExportPdf: 'Eksport sebagai PDF…',
     menuExportHtml: 'Eksport sebagai HTML…',
     menuExportMarkdown: 'Eksport sebagai Markdown…',
     menuExportImages: 'Eksport sebagai imej…',
-    menuPrint: 'Cetak…',
-    menuEdit: 'Edit',
-    menuUndo: 'Buat Asal',
-    menuRedo: 'Buat Semula',
     menuCut: 'Potong',
     menuCopy: 'Salin',
     menuPaste: 'Tampal',
@@ -2809,10 +2444,10 @@ const tMain = createI18n({
     menuHelp: 'Bantuan',
     menuShortcuts: 'Pintasan Papan Kekunci',
     menuDocsHelp: 'Bantuan UniWork Docs',
-    errSaveOriginalFormat:
-      'Simpan sebagai fail .{ext}. Aplikasi ini tidak dapat menyimpan dalam format fail asal.',
   },
   he: {
+    ...nativeAttachmentLabels.he,
+    ...nativeFileLabels.he,
     filterTheme: 'ערכות נושא של Office',
     dlgOpenDoc: 'פתיחת מסמך',
     filterWord: 'מסמכי Word',
@@ -2822,12 +2457,7 @@ const tMain = createI18n({
     closeNoReplyMsg: 'המסמך אינו מגיב וייתכן שיש בו שינויים שלא נשמרו.',
     closeNoReplyDetail: 'לסגור בכל זאת? שינויים שלא נשמרו יאבדו.',
     btnCloseAnyway: 'סגור בכל זאת',
-    autosaveFoundTitle: 'נמצאה גרסה משוחזרת',
     autosaveFoundBody: 'קיימים שינויים שלא נשמרו מהפעלה הקודמת. לשחזר את הגרסה שנשמרה אוטומטית?',
-    autosaveRestore: 'שחזר',
-    autosaveDiscard: 'התעלם',
-    btnDontSave: 'אל תשמור',
-    btnCancel: 'ביטול',
     extModifiedMsg: 'הקובץ שונה על ידי תוכנית אחרת.',
     extModifiedDetail: 'לשמור בכל זאת ולדרוס את השינויים בדיסק?',
     btnOverwrite: 'דרוס',
@@ -2842,34 +2472,19 @@ const tMain = createI18n({
     dlgExportHtml: 'ייצוא כ-HTML',
     dlgExportMarkdown: 'ייצוא כ-Markdown',
     dlgPickExportDir: 'בחירת תיקיית ייצוא',
-    errUnsupportedExt: 'קובצי .{ext} אינם נתמכים',
-    errNotFile: 'אינו קובץ',
-    errTooLarge: 'חורג מהמגבלה של {mb}MB',
-    errImageTooLarge: 'התמונה חורגת מהמגבלה של 5MB',
-    errUnreadable: 'לא ניתן לקרוא',
-    errFileTooLarge: 'הקובץ חורג ממגבלת הגודל',
-    errParseFailed: 'ניתוח הקובץ נכשל',
     errImageNoText:
       'קבצים מצורפים מסוג תמונה אינם מספקים טקסט; התמונה נשלחת יחד עם הודעת המשתמש וניתן לצפות בה ישירות',
     errNotImage: 'סוג תמונה שאינו נתמך',
-    menuFile: 'קובץ',
     menuNewDoc: 'מסמך חדש',
     menuNewWindow: 'חלון חדש',
     menuOpen: 'פתיחה…',
     menuOpenRecent: 'פתיחת מסמכים אחרונים',
     menuNoRecent: 'אין מסמכים אחרונים',
-    menuClose: 'סגירה',
-    menuSave: 'שמירה',
-    menuSaveAs: 'שמירה בשם…',
     menuPageSetup: 'הגדרת עמוד…',
     menuExportPdf: 'ייצוא כ-PDF…',
     menuExportHtml: 'ייצוא כ-HTML…',
     menuExportMarkdown: 'ייצוא כ-Markdown…',
     menuExportImages: 'ייצוא כתמונות…',
-    menuPrint: 'הדפסה…',
-    menuEdit: 'עריכה',
-    menuUndo: 'בטל',
-    menuRedo: 'בצע שוב',
     menuCut: 'גזור',
     menuCopy: 'העתק',
     menuPaste: 'הדבק',
@@ -2944,9 +2559,10 @@ const tMain = createI18n({
     menuHelp: 'עזרה',
     menuShortcuts: 'קיצורי מקלדת',
     menuDocsHelp: 'עזרה של UniWork Docs',
-    errSaveOriginalFormat: 'שמרו אותו כקובץ .{ext}. יישום זה אינו יכול לשמור בפורמט של קובץ המקור.',
   },
   hi: {
+    ...nativeAttachmentLabels.hi,
+    ...nativeFileLabels.hi,
     filterTheme: 'Office थीम',
     dlgOpenDoc: 'दस्तावेज़ खोलें',
     filterWord: 'Word दस्तावेज़',
@@ -2956,13 +2572,8 @@ const tMain = createI18n({
     closeNoReplyMsg: 'दस्तावेज़ प्रतिक्रिया नहीं दे रहा है और उसमें सहेजे न गए बदलाव हो सकते हैं।',
     closeNoReplyDetail: 'फिर भी बंद करें? सहेजे न गए बदलाव खो जाएँगे।',
     btnCloseAnyway: 'फिर भी बंद करें',
-    autosaveFoundTitle: 'पुनर्प्राप्त संस्करण मिला',
     autosaveFoundBody:
       'आपके पिछले सत्र से सहेजे नहीं गए परिवर्तन हैं। स्वतः सहेजा गया संस्करण पुनर्स्थापित करें?',
-    autosaveRestore: 'पुनर्स्थापित करें',
-    autosaveDiscard: 'छोड़ें',
-    btnDontSave: 'न सहेजें',
-    btnCancel: 'रद्द करें',
     extModifiedMsg: 'फ़ाइल को किसी अन्य प्रोग्राम ने बदल दिया है।',
     extModifiedDetail: 'फिर भी सहेजें और डिस्क पर मौजूद बदलावों को अधिलेखित करें?',
     btnOverwrite: 'अधिलेखित करें',
@@ -2977,34 +2588,19 @@ const tMain = createI18n({
     dlgExportHtml: 'HTML के रूप में निर्यात करें',
     dlgExportMarkdown: 'Markdown के रूप में निर्यात करें',
     dlgPickExportDir: 'निर्यात फ़ोल्डर चुनें',
-    errUnsupportedExt: '.{ext} फ़ाइलें समर्थित नहीं हैं',
-    errNotFile: 'फ़ाइल नहीं है',
-    errTooLarge: '{mb}MB की सीमा से अधिक है',
-    errImageTooLarge: 'छवि 5MB की सीमा से अधिक है',
-    errUnreadable: 'पढ़ा नहीं जा सकता',
-    errFileTooLarge: 'फ़ाइल आकार सीमा से अधिक है',
-    errParseFailed: 'फ़ाइल पार्स करने में विफल',
     errImageNoText:
       'छवि अनुलग्नक टेक्स्ट प्रदान नहीं करते; छवि उपयोगकर्ता संदेश के साथ भेजी जाती है, उसे सीधे देखें',
     errNotImage: 'समर्थित छवि प्रकार नहीं है',
-    menuFile: 'फ़ाइल',
     menuNewDoc: 'नया दस्तावेज़',
     menuNewWindow: 'नई विंडो',
     menuOpen: 'खोलें…',
     menuOpenRecent: 'हाल के दस्तावेज़ खोलें',
     menuNoRecent: 'कोई हालिया दस्तावेज़ नहीं',
-    menuClose: 'बंद करें',
-    menuSave: 'सहेजें',
-    menuSaveAs: 'इस रूप में सहेजें…',
     menuPageSetup: 'पृष्ठ सेटअप…',
     menuExportPdf: 'PDF के रूप में निर्यात करें…',
     menuExportHtml: 'HTML के रूप में निर्यात करें…',
     menuExportMarkdown: 'Markdown के रूप में निर्यात करें…',
     menuExportImages: 'छवियों के रूप में निर्यात…',
-    menuPrint: 'प्रिंट करें…',
-    menuEdit: 'संपादन',
-    menuUndo: 'पूर्ववत करें',
-    menuRedo: 'फिर से करें',
     menuCut: 'काटें',
     menuCopy: 'कॉपी करें',
     menuPaste: 'चिपकाएँ',
@@ -3079,10 +2675,10 @@ const tMain = createI18n({
     menuHelp: 'सहायता',
     menuShortcuts: 'कीबोर्ड शॉर्टकट',
     menuDocsHelp: 'UniWork Docs सहायता',
-    errSaveOriginalFormat:
-      'इसे .{ext} फ़ाइल के रूप में सहेजें। यह ऐप मूल फ़ाइल के प्रारूप में सहेज नहीं सकता।',
   },
   'zh-TW': {
+    ...nativeAttachmentLabels['zh-TW'],
+    ...nativeFileLabels['zh-TW'],
     filterTheme: 'Office 佈景主題',
     dlgOpenDoc: '開啟文件',
     filterWord: 'Word 文件',
@@ -3092,12 +2688,7 @@ const tMain = createI18n({
     closeNoReplyMsg: '文件沒有回應,可能有未儲存的變更。',
     closeNoReplyDetail: '仍要關閉嗎?未儲存的變更將遺失。',
     btnCloseAnyway: '仍要關閉',
-    autosaveFoundTitle: '發現自動復原版本',
     autosaveFoundBody: '上次工作階段有未儲存的變更。要復原自動儲存的版本嗎?',
-    autosaveRestore: '復原',
-    autosaveDiscard: '放棄',
-    btnDontSave: '不儲存',
-    btnCancel: '取消',
     extModifiedMsg: '檔案已被其他程式修改。',
     extModifiedDetail: '仍要儲存並覆寫磁碟上的變更嗎?',
     btnOverwrite: '覆寫',
@@ -3112,33 +2703,18 @@ const tMain = createI18n({
     dlgExportHtml: '匯出為 HTML',
     dlgExportMarkdown: '匯出為 Markdown',
     dlgPickExportDir: '選擇匯出目錄',
-    errUnsupportedExt: '暫不支援 .{ext} 類型',
-    errNotFile: '不是檔案',
-    errTooLarge: '超過 {mb}MB 上限',
-    errImageTooLarge: '圖片超過 5MB 上限',
-    errUnreadable: '無法讀取',
-    errFileTooLarge: '檔案超過大小上限',
-    errParseFailed: '檔案解析失敗',
     errImageNoText: '圖片附件不提供文字,已作為影像隨使用者訊息傳送,直接看圖即可',
     errNotImage: '不是支援的圖片類型',
-    menuFile: '檔案',
     menuNewDoc: '新增文件',
     menuNewWindow: '新增視窗',
     menuOpen: '開啟…',
     menuOpenRecent: '開啟最近的文件',
     menuNoRecent: '沒有最近的文件',
-    menuClose: '關閉',
-    menuSave: '儲存',
-    menuSaveAs: '另存新檔…',
     menuPageSetup: '版面設定…',
     menuExportPdf: '匯出為 PDF…',
     menuExportHtml: '匯出為 HTML…',
     menuExportMarkdown: '匯出為 Markdown…',
     menuExportImages: '匯出為圖片…',
-    menuPrint: '列印…',
-    menuEdit: '編輯',
-    menuUndo: '復原',
-    menuRedo: '重做',
     menuCut: '剪下',
     menuCopy: '複製',
     menuPaste: '貼上',
@@ -3213,7 +2789,6 @@ const tMain = createI18n({
     menuHelp: '說明',
     menuShortcuts: '鍵盤快速鍵',
     menuDocsHelp: 'UniWork Docs 說明',
-    errSaveOriginalFormat: '請另存為 .{ext} 檔案。此應用程式無法以原始檔案的格式儲存。',
   },
 })
 const tm = (key: Parameters<typeof tMain>[1], params?: Parameters<typeof tMain>[2]) =>
@@ -3336,7 +2911,7 @@ export function defaultSaveDir(): string {
 async function opensAsPasswordPrompt(filePath: string, wcId: number): Promise<boolean> {
   if (docPasswordFor(wcId, filePath)) return false
   try {
-    return isEncryptedDocx(await readFile(filePath))
+    return await hasEncryptedDocxOnDisk(filePath)
   } catch {
     return false
   }
@@ -3463,10 +3038,12 @@ export function docsFileRenamed(wc: WebContents, oldPath: string, newPath: strin
 /** keep a renamed file at its old position in the recent/starred lists */
 export function replaceRecentFile(oldPath: string, newPath: string): void {
   const recent = readJson<string[]>(RECENT_PATH(), [])
-  writeJsonAtomic(
-    RECENT_PATH(),
-    recent.map((p) => (p === oldPath ? newPath : p)),
-  )
+  if (oldPath !== newPath && recent.includes(oldPath)) {
+    // Missing files stay in recents. A stale destination must not shadow the
+    // renamed file or change its position in the history.
+    const next = recent.filter((p) => p !== newPath).map((p) => (p === oldPath ? newPath : p))
+    writeJsonAtomic(RECENT_PATH(), [...new Set(next)])
+  }
   const renamed = renameStarredItem(readStarredItems(STARRED_PATH()), oldPath, newPath)
   if (renamed) writeStarredItems(STARRED_PATH(), renamed)
   buildDocsMenu()
@@ -3617,7 +3194,7 @@ function rememberOpenDoc(wcId: number, filePath: string): void {
  * tab's open document is the source unless the caller names one (Save As).
  */
 function uniworkRefusesExport(wcId: number, sourcePath?: string | null): boolean {
-  return uniworkIsLocked(sourcePath ?? openDocByWc.get(wcId) ?? null)
+  return tornDownWcIds.has(wcId) || uniworkIsLocked(sourcePath ?? openDocByWc.get(wcId) ?? null)
 }
 
 function docsMediaRoots(wcId: number): string[] {
@@ -3685,13 +3262,18 @@ function releaseSpellIgnores(wcId: number): void {
 }
 
 function dropDocWriter(wcId: number): void {
+  pendingWindowOpens.delete(wcId)
+  pendingNewBlankIds.delete(wcId)
+  pendingAiDocContents.delete(wcId)
+  pendingAiPresets.delete(wcId)
+  forgetDocPasswords(wcId)
   releaseSpellIgnores(wcId)
   docWritablePaths.delete(wcId)
   pdfWritablePaths.delete(wcId)
   openDocByWc.delete(wcId)
   pendingDecryptByWc.delete(wcId)
   templateFiles.release(wcId)
-  for (const p of imageExportTemps.get(wcId) ?? []) void rm(p, { force: true })
+  for (const p of imageExportTemps.get(wcId) ?? []) void rm(p, { force: true }).catch(() => {})
   imageExportTemps.delete(wcId)
   imageExportDirs.delete(wcId)
   docDiskStates.delete(wcId)
@@ -3701,6 +3283,10 @@ function dropDocWriter(wcId: number): void {
   // destruction must still fail its re-check (wcIds are never reused, so the
   // set only accumulates a few integers per session).
   tornDownWcIds.add(wcId)
+  closeCheckWaiters.get(wcId)?.({ dirty: false, autoSave: false })
+  closeCheckWaiters.delete(wcId)
+  closeSaveWaiters.get(wcId)?.(false)
+  closeSaveWaiters.delete(wcId)
 }
 
 // ── External-modification detection: remember the disk state at every read/write
@@ -3712,6 +3298,7 @@ const sha256Hex = (bytes: Buffer) => createHash('sha256').update(bytes).digest('
 async function rememberDiskState(wcId: number, filePath: string, hash: string): Promise<void> {
   try {
     const s = await stat(filePath)
+    if (tornDownWcIds.has(wcId)) return
     const states = docDiskStates.get(wcId) ?? new Map<string, DiskFileState>()
     states.set(filePath, { mtimeMs: s.mtimeMs, size: s.size, hash })
     docDiskStates.set(wcId, states)
@@ -3748,19 +3335,13 @@ async function diskChangedExternally(wcId: number, filePath: string): Promise<bo
  * its 30s recovery loop resurrects content the user already discarded. */
 export function teardownDocsRenderer(contents: WebContents): void {
   teardownZoteroIpc(contents)
-  tornDownWcIds.add(contents.id)
-  releaseSpellIgnores(contents.id)
-  forgetLazyMediaOwner(contents.id)
   // Sweep recovery copies for this renderer's documents: every non-crash close
   // either saved (docs:save already cleared it) or explicitly discarded, so a
   // copy still on disk here is a leftover from an in-flight recovery write.
   for (const p of docWritablePaths.get(contents.id) ?? []) clearRecoveryCopy(p)
   // reclaim every per-wcId grant, not just doc saves — the orphaned renderer
   // must also lose its dialog-authorized PDF targets and disk-state cache
-  docWritablePaths.delete(contents.id)
-  pdfWritablePaths.delete(contents.id)
-  docDiskStates.delete(contents.id)
-  forgetDocPasswords(contents.id)
+  dropDocWriter(contents.id)
   if (!contents.isDestroyed()) contents.send('docs:teardown')
 }
 
@@ -3807,6 +3388,7 @@ interface MaybeRecoveredDocBytes {
 async function maybeRecoverDocBytes(
   filePath: string,
   original: Buffer,
+  wcId: number,
 ): Promise<MaybeRecoveredDocBytes> {
   const asPath = recoveryPathFor(filePath)
   try {
@@ -3830,7 +3412,7 @@ async function maybeRecoverDocBytes(
     message: tm('autosaveFoundTitle'),
     detail: tm('autosaveFoundBody'),
   }
-  const parent = BrowserWindow.getFocusedWindow() ?? mainWindow
+  const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
   const r =
     parent && !parent.isDestroyed()
       ? await dialog.showMessageBox(parent, options)
@@ -3917,6 +3499,24 @@ async function loadDocx(
   wcId: number,
   password?: string,
 ): Promise<OpenDocxResult> {
+  if (tornDownWcIds.has(wcId)) return null
+  try {
+    const result = await loadExistingDocx(filePath, wcId, password)
+    return tornDownWcIds.has(wcId) ? null : result
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT' && !existsSync(filePath)) return null
+    throw err
+  } finally {
+    // An async archive, decrypt or media registration can finish after detach.
+    if (tornDownWcIds.has(wcId)) dropDocWriter(wcId)
+  }
+}
+
+async function loadExistingDocx(
+  filePath: string,
+  wcId: number,
+  password?: string,
+): Promise<OpenDocxResult> {
   if (password === undefined) pendingDecryptByWc.delete(wcId)
   if (typeof filePath !== 'string' || !/\.docx$/i.test(filePath)) return null
   // G5-04g: a working copy whose folder declares a store this build does not
@@ -3932,6 +3532,7 @@ async function loadDocx(
     return null
   }
   const original = lazy?.bytes ?? (await readFile(filePath))
+  if (tornDownWcIds.has(wcId)) return null
   // Password-protected docx (ECMA-376 CFB container): without a password, hand
   // back a marker — the renderer prompts and retries via docs:open-decrypt.
   // No side effects (recents/write grant) until the password checks out.
@@ -3952,10 +3553,11 @@ async function loadDocx(
   // reopen with the user's password), so a bad save never loses the source file
   const hash = lazy?.hash ?? sha256Hex(original)
   await archiveOriginal(filePath, hash, size)
+  if (tornDownWcIds.has(wcId)) return null
   // an export window must never ask about, or discard, crash recovery (it exports the saved file)
   const recovery = headlessExportWaiters.has(wcId)
     ? { bytes: plainBytes, recovered: false }
-    : await maybeRecoverDocBytes(filePath, plainBytes)
+    : await maybeRecoverDocBytes(filePath, plainBytes, wcId)
   let bytes = recovery.bytes
   let recovered = recovery.recovered
   // recovery copies of a protected document are themselves encrypted (see
@@ -3969,13 +3571,15 @@ async function loadDocx(
     }
   }
   if (recovered) await adoptLazyMediaHashes(bytes, filePath, wcId)
+  // The renderer may have closed while a recovery prompt or a file read was pending.
+  // Record the disk file, not a restored draft, before publishing any open result.
+  await rememberDiskState(wcId, filePath, hash)
+  if (tornDownWcIds.has(wcId)) return null
   pushRecent(filePath)
   allowDocWrite(wcId, filePath)
   rememberOpenDoc(wcId, filePath)
   if (fileOpenedHook) fileOpenedHook(wcId, filePath)
   markDiskEncrypted(wcId, filePath, encrypted)
-  // record the on-disk file, not the recovery copy: what matters is what save would overwrite
-  await rememberDiskState(wcId, filePath, hash)
   return {
     path: filePath,
     name: basename(filePath),
@@ -3999,50 +3603,11 @@ const IMAGE_MIME: Record<string, 'image/png' | 'image/jpeg' | 'image/gif'> = {
 
 // ---- chat attachments: local files parsed for the agent ----
 
-const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
-/** plain-text extensions read as UTF-8 */
-const TEXT_EXTS = new Set([
-  'txt',
-  'md',
-  'markdown',
-  'csv',
-  'tsv',
-  'json',
-  'yaml',
-  'yml',
-  'xml',
-  'html',
-  'htm',
-  'log',
-  'js',
-  'ts',
-  'tsx',
-  'jsx',
-  'py',
-  'java',
-  'c',
-  'h',
-  'cpp',
-  'go',
-  'rs',
-  'rb',
-  'sh',
-  'sql',
-  'css',
-])
-/** office/pdf formats get text extracted via @genoffice/file-parse; images skip extraction and go multimodal (files:read-image) */
-const ATTACHMENT_EXTS = new Set([
-  ...TEXT_EXTS,
-  'doc',
-  'docx',
-  'pdf',
-  'pptx',
-  'ppt',
-  'xlsx',
-  'xlsm',
-  'xls',
-  ...ATTACHMENT_IMAGE_EXTS,
-])
+const {
+  extensions: ATTACHMENT_EXTS,
+  collectAttachments,
+  extractAttachmentText,
+} = createEditorAttachments(ATTACHMENT_IMAGE_EXTS, tm, parseFileToText)
 
 const ATTACHMENT_IMAGE_MIME: Record<string, string> = {
   png: 'image/png',
@@ -4050,43 +3615,6 @@ const ATTACHMENT_IMAGE_MIME: Record<string, string> = {
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
-}
-/** multimodal size cap per image attachment (keeps the context from blowing up) */
-const ATTACHMENT_IMAGE_MAX_BYTES = 5 * 1024 * 1024
-
-/** extracted text cache keyed by path; invalidated by mtime+size */
-const attachmentTextCache = new Map<string, { stamp: string; text: string }>()
-
-function statAttachment(filePath: string): { meta?: AttachmentMeta; error?: string } {
-  const name = basename(filePath)
-  const ext = name.split('.').pop()?.toLowerCase() ?? ''
-  if (!ATTACHMENT_EXTS.has(ext)) return { error: `${name}: ${tm('errUnsupportedExt', { ext })}` }
-  try {
-    const stat = statSync(filePath)
-    if (!stat.isFile()) return { error: `${name}: ${tm('errNotFile')}` }
-    if (stat.size > ATTACHMENT_MAX_BYTES) {
-      return {
-        error: `${name}: ${tm('errTooLarge', { mb: Math.round(ATTACHMENT_MAX_BYTES / 1024 / 1024) })}`,
-      }
-    }
-    if (ATTACHMENT_IMAGE_EXTS.has(ext) && stat.size > ATTACHMENT_IMAGE_MAX_BYTES) {
-      return { error: `${name}: ${tm('errImageTooLarge')}` }
-    }
-    return { meta: { path: filePath, name, ext, sizeBytes: stat.size } }
-  } catch {
-    return { error: `${name}: ${tm('errUnreadable')}` }
-  }
-}
-
-function collectAttachments(paths: string[]): AttachmentAddResult {
-  const accepted: AttachmentMeta[] = []
-  const rejected: string[] = []
-  for (const p of paths) {
-    const { meta, error } = statAttachment(p)
-    if (meta) accepted.push(meta)
-    else if (error) rejected.push(error)
-  }
-  return { accepted, rejected }
 }
 
 /** save clipboard-pasted image bytes to a temp file (screenshots/bitmaps with no local path); returns null for non-images or empty data */
@@ -4128,26 +3656,6 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
   const filePath = join(dir, `pasted-${stamp}-${++pastedImageSeq}.${cleanExt}`)
   writeFileSync(filePath, bytes)
   return filePath
-}
-
-/** parse an attachment to text via @genoffice/file-parse (docx/pdf/pptx/xlsx/plain text) */
-async function extractAttachmentText(filePath: string): Promise<string> {
-  const stat = statSync(filePath)
-  const stamp = `${stat.mtimeMs}:${stat.size}`
-  const cached = attachmentTextCache.get(filePath)
-  if (cached && cached.stamp === stamp) return cached.text
-  if (stat.size > ATTACHMENT_MAX_BYTES) throw new Error(tm('errFileTooLarge'))
-  const parsed = await parseFileToText(filePath)
-  if (!parsed.ok || parsed.kind !== 'text' || parsed.text == null) {
-    throw new Error(parsed.error ?? tm('errParseFailed'))
-  }
-  attachmentTextCache.set(filePath, { stamp, text: parsed.text })
-  // keep the cache bounded (a handful of recent files is plenty)
-  if (attachmentTextCache.size > 8) {
-    const oldest = attachmentTextCache.keys().next().value
-    if (oldest) attachmentTextCache.delete(oldest)
-  }
-  return parsed.text
 }
 
 // ---- print / export PDF ----
@@ -4664,13 +4172,31 @@ const ALT_CHUNK_HTML_MAX_CHARS = 64 * 1024 * 1024
 // conversion window; the slides export path uses the same shape.
 const ALT_CHUNK_TIMEOUT_MS = 120_000
 
-/** an encrypted save leaves no plain file to serve lazy pictures from: the
- *  renderer takes the materialized document back and leaves lazy mode */
-const reissuedDoc = (
-  encrypted: boolean,
-  hashes: Set<string>,
-  plain: Buffer,
-): { dataUrl?: string } => (encrypted && hashes.size > 0 ? { dataUrl: handOffBytes(plain) } : {})
+async function prepareDocSave(wcId: number, source: string | null, data: ArrayBuffer) {
+  const intent = snapshotDocPassword(wcId, source)
+  const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
+  return {
+    intent,
+    plain,
+    hashes,
+    bytes: intent.password ? encryptDocx(plain, intent.password) : plain,
+  }
+}
+
+/** No await after the final liveness check: keep newer password intents and do
+ * not reattach media or allocate handoff bytes for a closed renderer. */
+function finishDocSave(
+  wcId: number,
+  path: string,
+  save: Awaited<ReturnType<typeof prepareDocSave>>,
+) {
+  const { intent, plain, hashes } = save
+  pointLazyMediaAt(hashes, path, wcId, intent.password ? plain : undefined)
+  return {
+    passwordIntentPending: commitDocPasswordSave(wcId, intent, path),
+    ...(intent.password && hashes.size > 0 ? { dataUrl: handOffBytes(plain) } : {}),
+  }
+}
 
 /** document/attachment/window IPC (everything except the AI proxy above) */
 export function registerDocsIpc(): void {
@@ -4964,6 +4490,7 @@ export function registerDocsIpc(): void {
   )
 
   ipcMain.handle('docs:consume-pending-open', (event) => {
+    if (tornDownWcIds.has(event.sender.id)) return null
     rendererReady = true
     // a tab spawned via New Tab loads the document queued for it specifically
     const queued = pendingWindowOpens.get(event.sender.id)
@@ -5028,8 +4555,11 @@ export function registerDocsIpc(): void {
         }
         // UniWork seam: a view-only document is never written, a bound one never
         // by autosave; only an explicit Save onto this path reports a user save
-        const uniwork = uniworkSaveDecision(auto === true ? 'auto' : 'user', filePath)
-        if (!uniwork.write) return { ok: false, reason: uniwork.reason }
+        const decision = () => uniworkSaveDecision(auto === true ? 'auto' : 'user', filePath)
+        // the first call consumes a sign-out capture, so only it knows the save's
+        // origin; later calls re-check nothing but the permission to write
+        const initial = decision()
+        if (!initial.write) return { ok: false, reason: initial.reason }
         if (await diskChangedExternally(event.sender.id, filePath)) {
           // autosave must never clobber another program's edits silently; the
           // renderer stays dirty and the next manual save raises the dialog
@@ -5058,40 +4588,27 @@ export function registerDocsIpc(): void {
         }
         // Snapshot desired state: the disk password remains unchanged until the
         // atomic write succeeds, and a newer ribbon intent survives this save.
-        const passwordState = snapshotDocPassword(event.sender.id, filePath)
-        const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
-        const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(filePath, bytes)
+        const save = await prepareDocSave(event.sender.id, filePath, data)
+        if (tornDownWcIds.has(event.sender.id) || !canDocWrite(event.sender.id, filePath)) {
+          return { ok: false, error: 'save target is not an opened document' }
+        }
+        const uniwork = decision()
+        if (!uniwork.write) return { ok: false, reason: uniwork.reason }
+        await atomicWriteFile(filePath, save.bytes)
         // Teardown may have cleared all in-memory secrets while the atomic
         // write was pending. Never resurrect state for an orphaned renderer.
         if (tornDownWcIds.has(event.sender.id)) {
           return { ok: false, error: 'save target is not an opened document' }
         }
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
+        await rememberDiskState(event.sender.id, filePath, sha256Hex(save.bytes))
         if (tornDownWcIds.has(event.sender.id)) {
           return { ok: false, error: 'save target is not an opened document' }
         }
-        pointLazyMediaAt(
-          hashes,
-          filePath,
-          event.sender.id,
-          passwordState.password ? plain : undefined,
-        )
-        // Commit immediately after the final await: intents received during
-        // post-write bookkeeping are included, with no later async race.
-        const passwordIntentPending = commitDocPasswordSave(
-          event.sender.id,
-          passwordState,
-          filePath,
-        )
+        const result = finishDocSave(event.sender.id, filePath, save)
         clearRecoveryCopy(filePath)
         pushRecent(filePath)
-        if (uniwork.fireHook) notifyUniworkUserSave(filePath)
-        return {
-          ok: true,
-          passwordIntentPending,
-          ...reissuedDoc(!!passwordState.password, hashes, plain),
-        }
+        if (initial.fireHook) notifyUniworkUserSave(filePath)
+        return { ok: true, ...result }
       } catch (err) {
         return { ok: false, error: String(err) }
       }
@@ -5299,7 +4816,7 @@ export function registerDocsIpc(): void {
       }
       // the tab may have been closed while the dialog was open; checked before the
       // write because Save As may overwrite an existing file (no safe rollback)
-      if (tornDownWcIds.has(event.sender.id)) return { ok: false }
+      if (uniworkRefusesExport(event.sender.id, sourcePath)) return { ok: false }
       // another format is an exported copy: the renderer runs that export, the document stays where it is
       const exportAs = saveAsExportFormat(target)
       if (exportAs) {
@@ -5309,46 +4826,36 @@ export function registerDocsIpc(): void {
       // UniWork seam: Save As may not overwrite a view-only UniWork working copy.
       // Picking the document's own file is an explicit Save of it, so it reports a
       // user save; any other target is a plain local copy.
-      const uniwork = uniworkSaveDecision(
-        uniworkSamePath(sourcePath, target) ? 'user' : 'save-as',
-        target,
-      )
-      if (!uniwork.write) return { ok: false }
+      const decision = () =>
+        uniworkSaveDecision(uniworkSamePath(sourcePath, target) ? 'user' : 'save-as', target)
+      const initial = decision()
+      if (!initial.write) return { ok: false }
       try {
-        const passwordState = snapshotDocPassword(
+        const save = await prepareDocSave(
           event.sender.id,
           typeof sourcePath === 'string' && sourcePath ? sourcePath : null,
+          data,
         )
-        const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
-        const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(target, bytes)
+        if (!decision().write || uniworkRefusesExport(event.sender.id, sourcePath))
+          return { ok: false }
+        await atomicWriteFile(target, save.bytes)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         allowDocWrite(event.sender.id, target)
         rememberOpenDoc(event.sender.id, target)
-        await rememberDiskState(event.sender.id, target, sha256Hex(bytes))
-        pointLazyMediaAt(
-          hashes,
-          target,
-          event.sender.id,
-          passwordState.password ? plain : undefined,
-        )
+        await rememberDiskState(event.sender.id, target, sha256Hex(save.bytes))
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
-        const passwordIntentPending = commitDocPasswordSave(event.sender.id, passwordState, target)
+        const info = finishDocSave(event.sender.id, target, save)
         pushRecent(target)
         // the converted copy has its real home now
         if (typeof sourcePath === 'string' && sourcePath !== target) {
           forgetConvertedDocument(sourcePath)
         }
-        if (uniwork.fireHook) notifyUniworkUserSave(target)
+        // as in docs:save, only the first decision knows a sign-out capture
+        if (initial.fireHook) notifyUniworkUserSave(target)
         // the renderer has no path yet to match a rename notification against,
         // so the reply must carry the path it may save to next
         const savedPath = notifyFileSaved(event.sender, target)
-        return {
-          ok: true,
-          path: savedPath,
-          passwordIntentPending,
-          ...reissuedDoc(!!passwordState.password, hashes, plain),
-        }
+        return { ok: true, path: savedPath, ...info }
       } catch (err) {
         return { ok: false, error: String(err) }
       }
@@ -5363,12 +4870,12 @@ export function registerDocsIpc(): void {
       // G5-03a: a locked working copy exports nothing, not even a first save
       // into the default folder
       if (uniworkRefusesExport(event.sender.id)) return { ok: false }
-      const filePath = uniquePathIn(defaultSaveDir(), defaultName)
-      if (!/\.docx$/i.test(filePath)) throw new Error('Expected a .docx file name')
-      const passwordState = snapshotDocPassword(event.sender.id, null)
-      const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
-      const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-      await atomicWriteFile(filePath, bytes)
+      const dir = defaultSaveDir()
+      const nextPath = () => uniquePathIn(dir, defaultName)
+      if (!/\.docx$/i.test(nextPath())) throw new Error('Expected a .docx file name')
+      const save = await prepareDocSave(event.sender.id, null, data)
+      if (uniworkRefusesExport(event.sender.id)) return { ok: false }
+      const filePath = await publishNewDocx(dir, nextPath, save.bytes, true)
       // teardown may have happened while the write was in flight — the path is
       // freshly created, so rolling it back is safe (mirrors docs:write-recovery)
       if (tornDownWcIds.has(event.sender.id)) {
@@ -5377,26 +4884,15 @@ export function registerDocsIpc(): void {
       }
       allowDocWrite(event.sender.id, filePath)
       rememberOpenDoc(event.sender.id, filePath)
-      await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
-      pointLazyMediaAt(
-        hashes,
-        filePath,
-        event.sender.id,
-        passwordState.password ? plain : undefined,
-      )
+      await rememberDiskState(event.sender.id, filePath, sha256Hex(save.bytes))
       if (tornDownWcIds.has(event.sender.id)) {
         await unlink(filePath).catch(() => {})
         return { ok: false }
       }
-      const passwordIntentPending = commitDocPasswordSave(event.sender.id, passwordState, filePath)
+      const info = finishDocSave(event.sender.id, filePath, save)
       pushRecent(filePath)
       const savedPath = notifyFileSaved(event.sender, filePath)
-      return {
-        ok: true,
-        path: savedPath,
-        passwordIntentPending,
-        ...reissuedDoc(!!passwordState.password, hashes, plain),
-      }
+      return { ok: true, path: savedPath, ...info }
     } catch (err) {
       return { ok: false, error: String(err) }
     }
@@ -5414,7 +4910,13 @@ export function registerDocsIpc(): void {
   // clobber an existing file unless the caller asked for overwrite.
   ipcMain.handle(
     'docs:save-to',
-    async (event, filePath: string, data: ArrayBuffer, overwrite: boolean) => {
+    async (
+      event,
+      filePath: string,
+      data: ArrayBuffer,
+      overwrite: boolean,
+      sourcePath?: string | null,
+    ) => {
       try {
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         // G5-03a: an agent copy-out of a locked working copy is refused too
@@ -5434,17 +4936,34 @@ export function registerDocsIpc(): void {
           return { ok: false, error: 'this document is view-only' }
         }
         const existed = existsSync(filePath)
-        if (!overwrite && existed) {
-          return {
-            ok: false,
-            error: `file already exists: ${filePath} (pass overwrite:true to replace it)`,
+        const alreadyExists = {
+          ok: false,
+          error: `file already exists: ${filePath} (pass overwrite:true to replace it)`,
+        }
+        if (!overwrite && existed) return alreadyExists
+        await mkdir(dirname(filePath), { recursive: true })
+        // The password comes from the document on screen. After File > New that is
+        // null while openDocByWc still names the last file. A path that lost its
+        // grant was renamed mid-save: openDocByWc has the new one.
+        const source =
+          sourcePath === null || (sourcePath && canDocWrite(event.sender.id, sourcePath))
+            ? sourcePath
+            : (openDocByWc.get(event.sender.id) ?? null)
+        const save = await prepareDocSave(event.sender.id, source, data)
+        if (uniworkRefusesExport(event.sender.id)) return { ok: false }
+        if (!canDocWrite(event.sender.id, filePath))
+          return { ok: false, error: 'save target was not authorized' }
+        if (!uniworkSaveDecision('mcp', filePath).write)
+          return { ok: false, error: 'this document is view-only' }
+        if (overwrite) await atomicWriteFile(filePath, save.bytes)
+        else {
+          try {
+            await publishNewDocx(dirname(filePath), () => filePath, save.bytes, false)
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'EEXIST') return alreadyExists
+            throw err
           }
         }
-        await mkdir(dirname(filePath), { recursive: true })
-        const passwordState = snapshotDocPassword(event.sender.id, null)
-        const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
-        const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(filePath, bytes)
         // teardown may have happened while the write was in flight — only a file
         // this handler created is safe to roll back; an overwritten one stays
         const rollback = async (): Promise<{ ok: false }> => {
@@ -5452,28 +4971,13 @@ export function registerDocsIpc(): void {
           return { ok: false }
         }
         if (tornDownWcIds.has(event.sender.id)) return rollback()
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
-        pointLazyMediaAt(
-          hashes,
-          filePath,
-          event.sender.id,
-          passwordState.password ? plain : undefined,
-        )
+        await rememberDiskState(event.sender.id, filePath, sha256Hex(save.bytes))
         if (tornDownWcIds.has(event.sender.id)) return rollback()
-        const passwordIntentPending = commitDocPasswordSave(
-          event.sender.id,
-          passwordState,
-          filePath,
-        )
+        const info = finishDocSave(event.sender.id, filePath, save)
         pushRecent(filePath)
         rememberOpenDoc(event.sender.id, filePath)
         notifyFileSaved(event.sender, filePath)
-        return {
-          ok: true,
-          path: filePath,
-          passwordIntentPending,
-          ...reissuedDoc(!!passwordState.password, hashes, plain),
-        }
+        return { ok: true, path: filePath, ...info }
       } catch (err) {
         return { ok: false, error: String(err) }
       }
@@ -5530,10 +5034,6 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:merge-output', async (event, request: MergeOutputRequest) => {
     const files = Array.isArray(request?.files) ? request.files : []
     if (files.length === 0) return { ok: false, error: 'nothing to write' }
-    const write = async (path: string, data: ArrayBuffer): Promise<void> => {
-      const { bytes } = await materializeLazyDocx(Buffer.from(data))
-      await writeFile(path, bytes)
-    }
     try {
       if (request.mode === 'single' || request.mode === 'labels') {
         const file = files[0]!
@@ -5544,7 +5044,8 @@ export function registerDocsIpc(): void {
           filters: [{ name: tm('filterWord'), extensions: ['docx'] }],
         })
         if (result.canceled || !result.filePath) return { ok: false, canceled: true }
-        await write(result.filePath, file.data)
+        const { bytes } = await materializeLazyDocx(Buffer.from(file.data))
+        await atomicWriteFile(result.filePath, bytes)
         return { ok: true, path: result.filePath, count: 1 }
       }
       const result = await openDialog(event, {
@@ -5553,9 +5054,12 @@ export function registerDocsIpc(): void {
       })
       if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true }
       const folder = result.filePaths[0]!
-      for (const file of files) {
-        await write(mergeOutputPath(folder, file.name), file.data)
-      }
+      await withMergeOutputWriter(folder, async (write) => {
+        for (const file of files) {
+          const { bytes } = await materializeLazyDocx(Buffer.from(file.data))
+          await write(file.name, bytes)
+        }
+      })
       return { ok: true, folder, count: files.length }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -6743,13 +6247,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
     })
   })
   win.on('closed', () => {
-    pendingWindowOpens.delete(webContentsId)
     dropDocWriter(webContentsId)
-    // release any close-guard waiter still keyed on the gone webContents
-    closeCheckWaiters.get(webContentsId)?.({ dirty: false, autoSave: false })
-    closeCheckWaiters.delete(webContentsId)
-    closeSaveWaiters.get(webContentsId)?.(false)
-    closeSaveWaiters.delete(webContentsId)
     if (mainWindow === win) {
       mainWindow = BrowserWindow.getAllWindows().find((w) => w !== win) ?? null
       if (!mainWindow) rendererReady = false
@@ -6872,12 +6370,14 @@ function requestRendererSave(contents: WebContents): Promise<boolean> {
 export function requestDocsClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   // re-entry (close clicked again while the prompt is up) joins the same flow
   // instead of stacking dialogs / stranding the first waiter
   const pending = docsCloseRequests.get(contents.id)
   if (pending) return pending
-  const request = performDocsClose(contents, parent).finally(() =>
+  const request = performDocsClose(contents, parent, onDiscard).finally(() =>
     docsCloseRequests.delete(contents.id),
   )
   docsCloseRequests.set(contents.id, request)
@@ -6889,6 +6389,7 @@ const docsCloseRequests = new Map<number, Promise<boolean>>()
 async function performDocsClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  onDiscard?: () => void,
 ): Promise<boolean> {
   const state = await queryCloseState(contents)
   if (!state.dirty || contents.isDestroyed()) return true
@@ -6907,6 +6408,7 @@ async function performDocsClose(
       parent && !parent.isDestroyed()
         ? await dialog.showMessageBox(parent, options)
         : await dialog.showMessageBox(options)
+    if (response === 0) onDiscard?.()
     return response === 0
   }
   // autosave on (and has a path, already checked when the renderer reported): save silently and proceed; only prompt on failure
@@ -6930,6 +6432,7 @@ async function performDocsClose(
   if (response === 1) {
     // Explicitly discarded: also drop the recovery copy so the next open doesn't offer it
     if (state.filePath) clearRecoveryCopy(state.filePath)
+    onDiscard?.()
     return true
   }
   return requestRendererSave(contents)
@@ -6960,14 +6463,7 @@ export function createDocsView(openPath?: string): WebContentsView {
   void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'docs', { mode: 'tab' }))
   // view.webContents becomes undefined after destroy, so grab the id beforehand
   const wcId = view.webContents.id
-  view.webContents.once('destroyed', () => {
-    pendingWindowOpens.delete(wcId)
-    dropDocWriter(wcId)
-    closeCheckWaiters.get(wcId)?.({ dirty: false, autoSave: false })
-    closeCheckWaiters.delete(wcId)
-    closeSaveWaiters.get(wcId)?.(false)
-    closeSaveWaiters.delete(wcId)
-  })
+  view.webContents.once('destroyed', () => dropDocWriter(wcId))
   return view
 }
 

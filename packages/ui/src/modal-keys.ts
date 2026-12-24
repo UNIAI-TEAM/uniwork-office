@@ -7,7 +7,8 @@
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 
-const FOCUSABLE = 'a[href], button, input, textarea, select, [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE =
+  'a[href], button, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])'
 
 export function useModalKeys(onClose: () => void, options?: { restoreFocus?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -21,9 +22,9 @@ export function useModalKeys(onClose: () => void, options?: { restoreFocus?: boo
     if (!el.contains(document.activeElement)) {
       // skip disabled controls, the same way trapTab does: a modal whose only
       // early control is disabled would otherwise never take focus at all
-      const first = [...el.querySelectorAll<HTMLElement>('input, textarea, select, button')].find(
-        (c) => !c.hasAttribute('disabled'),
-      )
+      const items = focusableIn(el)
+      const first = items.find((c) => c.matches('input, textarea, select, button')) ?? items[0]
+      if (!first && !el.hasAttribute('tabindex')) el.tabIndex = -1
       ;(first ?? el).focus()
     }
     return () => {
@@ -47,7 +48,11 @@ export function useModalKeys(onClose: () => void, options?: { restoreFocus?: boo
 /** The controls of a container that Tab can reach, in DOM order. */
 export function focusableIn(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (el) => !el.hasAttribute('disabled') && el.tabIndex >= 0,
+    (el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, input[type="hidden"]') &&
+      !el.closest('[inert], [hidden]') &&
+      (el.checkVisibility?.({ visibilityProperty: true }) ?? true),
   )
 }
 

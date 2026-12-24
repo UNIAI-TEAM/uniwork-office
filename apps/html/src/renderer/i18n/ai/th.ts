@@ -1,3 +1,5 @@
+import { clarifyTh } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const th = {
@@ -65,13 +67,7 @@ export const th = {
   aiToolReadSource: 'อ่านซอร์ส',
   aiToolApplyOps: 'ใช้การแก้ไข {n} รายการ',
   aiToolApplyOpsFailed: 'ไม่ได้ใช้การแก้ไข',
-  aiClarifyDecide: 'ตัดสินใจให้ฉัน',
-  aiClarifyDecideAnswer: '(ตัดสินใจให้ฉัน)',
-  aiClarifyMulti: 'เลือกได้หลายข้อ',
-  aiClarifyNext: 'ถัดไป',
-  aiClarifyPrev: 'ก่อนหน้า',
-  aiClarifyOther: 'อื่น ๆ (พิมพ์เอง)',
-  aiClarifySelected: 'เลือกแล้ว {n}',
+  ...clarifyInCatalogOrder(clarifyTh),
   aiClarifySkip: 'ข้ามแบบสอบถาม',
   aiClarifySubmit: 'สร้าง',
   aiToolClarify: 'ตอบแบบสอบถามแล้ว',

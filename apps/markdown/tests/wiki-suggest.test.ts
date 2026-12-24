@@ -14,7 +14,7 @@ import {
   wikiQueryOpen,
   type WikiSuggestState,
 } from '../src/renderer/editor/wikiSuggest'
-import type { WikiNoteEntry } from '../src/shared/ipc'
+import type { WikiCreateNoteResult, WikiNoteEntry } from '../src/shared/ipc'
 
 ;(globalThis as { CSS?: unknown }).CSS ??= { escape: (v: string) => v }
 
@@ -194,6 +194,29 @@ describe('create new note', () => {
     expect(states.at(-1)!.items).toEqual([])
     expect(states.at(-1)!.createName).toBe('Zzz')
   })
+
+  it.each(['replace', 'type', 'move'] as const)(
+    'leaves the current edit and caret alone after a pending creation: %s',
+    async (action) => {
+      const { editor, states } = mountWithCreate()
+      let finish!: (value: WikiCreateNoteResult) => void
+      const create = vi
+        .spyOn(window.markdownApi, 'createWikiNote')
+        .mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+      editor.commands.insertContent('See [[Draft')
+      await vi.waitFor(() => expect(states.at(-1)?.createName).toBe('Draft'))
+      states.at(-1)!.create()
+      expect(create).toHaveBeenCalledOnce()
+      if (action === 'replace') editor.commands.setContent('<p>Replacement paragraph</p>')
+      if (action === 'type') editor.commands.insertContent(' notes')
+      if (action === 'move') editor.commands.setTextSelection(1)
+      const before = editor.state
+      finish({ ok: true, target: 'Draft', path: '/vault/Draft.md', fragment: '', created: true })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(editor.state.doc.toJSON()).toEqual(before.doc.toJSON())
+      expect(editor.state.selection.eq(before.selection)).toBe(true)
+    },
+  )
 
   it('creating completes the link with the created file, not the typed text', async () => {
     refreshWikiNotes()

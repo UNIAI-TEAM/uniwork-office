@@ -1,0 +1,30 @@
+.ribbon-tab-scroll:dir(rtl) {
+  --ribbon-tab-start: right;
+  --ribbon-tab-end: left;
+}
+
+.ribbon-tab-scroll[data-fade-end] {
+  mask-image: linear-gradient(
+    to var(--ribbon-tab-end, right),
+    var(--ribbon-tab-mask) calc(100% - 28px),
+    transparent
+  );
+}
+
+.ribbon-tab-scroll[data-fade-start] {
+  mask-image: linear-gradient(
+    to var(--ribbon-tab-start, left),
+    var(--ribbon-tab-mask) calc(100% - 28px),
+    transparent
+  );
+}
+
+.ribbon-tab-scroll[data-fade-start][data-fade-end] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--ribbon-tab-mask) 28px,
+    var(--ribbon-tab-mask) calc(100% - 28px),
+    transparent
+  );
+}

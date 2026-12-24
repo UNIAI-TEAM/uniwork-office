@@ -74,6 +74,9 @@ export default defineConfig({
       '@genoffice/electron-utils/drop-open': local(
         '../../packages/electron-utils/src/drop-open.ts',
       ),
+      '@genoffice/electron-utils/editor-policy': local(
+        '../../packages/electron-utils/src/editor-policy.ts',
+      ),
       '@genoffice/electron-utils': local('../../packages/electron-utils/src/index.ts'),
       '@genoffice/ai-provider/askuni': local('../../packages/ai-provider/src/askuni.ts'),
       '@genoffice/ai-provider/browser': local('../../packages/ai-provider/src/browser.ts'),
@@ -90,6 +93,7 @@ export default defineConfig({
       '@genoffice/ui/collab.css': local('../../packages/ui/src/collab/collab.css'),
       '@genoffice/ui/collab': local('../../packages/ui/src/collab/index.ts'),
       // subpath before the bare name (string aliases are prefix replacements)
+      '@genoffice/ui/editor-toast': local('../../packages/ui/src/EditorToast.tsx'),
       '@genoffice/ui/ink-presets': local('../../packages/ui/src/ink-presets.ts'),
       '@genoffice/ui/capabilities': local('../../packages/ui/src/capabilities.ts'),
       '@genoffice/ui/': `${local('../../packages/ui/src')}/`,

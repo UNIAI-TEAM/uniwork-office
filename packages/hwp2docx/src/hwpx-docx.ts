@@ -1025,36 +1025,45 @@ async function tableXml(tbl: XNode, ctx: Ctx, host: TableHost): Promise<string> 
   }
   ctx.tableDepth++
   try {
-    const rowCount = Math.min(MAX_TABLE_ROWS, Math.max(1, intAttr(tbl, 'rowCnt', 0)))
-    const colCount = Math.min(MAX_TABLE_COLS, Math.max(1, intAttr(tbl, 'colCnt', 0)))
-    const parsed: CellInfo[] = []
+    let rows = Math.min(MAX_TABLE_ROWS, Math.max(1, Math.trunc(intAttr(tbl, 'rowCnt'))))
+    let cols = Math.min(MAX_TABLE_COLS, Math.max(1, Math.trunc(intAttr(tbl, 'colCnt'))))
+    const cells: CellInfo[] = []
+    const byRow: CellInfo[][] = []
     let rowIndex = 0
-    const inMarginNode = firstChild(tbl, 'hp:inMargin')
+    const inMargin = firstChild(tbl, 'hp:inMargin')
     const tableMarginHwp = {
-      top: intAttr(inMarginNode, 'top'),
-      bottom: intAttr(inMarginNode, 'bottom'),
-      left: intAttr(inMarginNode, 'left'),
-      right: intAttr(inMarginNode, 'right'),
+      top: intAttr(inMargin, 'top'),
+      bottom: intAttr(inMargin, 'bottom'),
+      left: intAttr(inMargin, 'left'),
+      right: intAttr(inMargin, 'right'),
     }
     for (const { name, node: tr } of elements(tbl)) {
       if (name !== 'hp:tr') continue
       for (const { name: cellName, node: tc } of elements(tr)) {
         if (cellName !== 'hp:tc') continue
         ctx.tableMarginHwp = tableMarginHwp
-        parsed.push(await cellInfo(tc, rowIndex, ctx))
+        const addr = firstChild(tc, 'hp:cellAddr')
+        const row = intAttr(addr, 'rowAddr', rowIndex)
+        const col = intAttr(addr, 'colAddr')
+        if (
+          !Number.isInteger(row) ||
+          row < 0 ||
+          row >= MAX_TABLE_ROWS ||
+          !Number.isInteger(col) ||
+          col < 0 ||
+          col >= MAX_TABLE_COLS
+        ) {
+          ctx.drops.add('table-cells-out-of-range')
+          continue
+        }
+        const cell = await cellInfo(tc, row, col, ctx)
+        cells.push(cell)
+        ;(byRow[row] ??= []).push(cell)
+        rows = Math.max(rows, row + cell.rowSpan)
+        cols = Math.max(cols, col + cell.colSpan)
       }
       rowIndex++
     }
-    const cells = parsed.filter((cell) => cell.row < MAX_TABLE_ROWS && cell.col < MAX_TABLE_COLS)
-    if (cells.length < parsed.length) {
-      ctx.drops.add('table-cells-out-of-range', parsed.length - cells.length)
-    }
-    for (const cell of cells) {
-      cell.rowSpan = Math.min(cell.rowSpan, MAX_TABLE_ROWS - cell.row)
-      cell.colSpan = Math.min(cell.colSpan, MAX_TABLE_COLS - cell.col)
-    }
-    const rows = Math.max(rowCount, ...cells.map((cell) => cell.row + cell.rowSpan))
-    const cols = Math.max(colCount, ...cells.map((cell) => cell.col + cell.colSpan))
     const colHwp = columnWidths(cells, cols, intAttr(firstChild(tbl, 'hp:sz'), 'width', 0))
     const colTw = colHwp.map((width) => Math.max(1, hwpToTwips(width)))
 
@@ -1069,23 +1078,9 @@ async function tableXml(tbl: XNode, ctx: Ctx, host: TableHost): Promise<string> 
         }
       }
     }
-    // row heights: the smallest single-row cell height in each row
-    const rowHeights = Array.from({ length: rows }, (_, r) => {
-      const heights = cells
-        .filter((cell) => cell.row === r && cell.rowSpan === 1 && cell.heightHwp > 0)
-        .map((cell) => cell.heightHwp)
-      const declared = heights.length > 0 ? Math.min(...heights) : 0
-      // a picture set over a cell still stretches its row to the picture height
-      const over = cells
-        .filter((cell) => cell.row === r && cell.rowSpan === 1)
-        .reduce((max, cell) => Math.max(max, cell.overHwp), 0)
-      return Math.max(declared, over)
-    })
-
-    const inMargin = firstChild(tbl, 'hp:inMargin')
     const tableMargin = {
-      top: hwpToTwips(intAttr(inMargin, 'top')),
-      bottom: hwpToTwips(intAttr(inMargin, 'bottom')),
+      top: hwpToTwips(tableMarginHwp.top),
+      bottom: hwpToTwips(tableMarginHwp.bottom),
     }
     const defaultMar = inMargin
       ? `<w:tblCellMar><w:top w:w="${hwpToTwips(intAttr(inMargin, 'top'))}" w:type="dxa"/>` +
@@ -1113,7 +1108,7 @@ async function tableXml(tbl: XNode, ctx: Ctx, host: TableHost): Promise<string> 
       attr(firstChild(tbl, 'hp:pos'), 'treatAsChar') === '1' &&
       hwpToTwips(intAttr(firstChild(tbl, 'hp:sz'), 'height', 0)) <= bodyHeightTwips(ctx)
     for (let r = 0; r < rows; r++) {
-      let contentTw = rowContentHeight(r, rowHeights[r], cells, tableMargin)
+      let contentTw = rowContentHeight(byRow[r] ?? [], tableMargin)
       // a row Hangul split across pages declares the sum of its pieces; as a
       // Word floor it would pad the last page and spill onto a blank one
       if (contentTw > bodyHeightTwips(ctx)) contentTw = 0
@@ -1502,26 +1497,19 @@ const borderTwips = (side: BorderSide | null): number =>
  * the declared height drops those, or every form row grows by ~4pt and a
  * one-page form spills onto a second page.
  */
-function rowContentHeight(
-  r: number,
-  heightHwp: number,
-  cells: CellInfo[],
-  tableMargin: { top: number; bottom: number },
-): number {
-  if (heightHwp <= 0) return 0
-  // the row's own cells: a cell merged down from a row above sits in that
-  // row's w:tr (one rowspan cell in GenOffice), so its margins and rules do
-  // not add to this row (a press release's discount table lost 1.5pt a row to the
-  // double rule of the cell spanning it)
-  const starting = cells.filter((cell) => cell.row === r)
-  const inRow =
-    starting.length > 0
-      ? starting
-      : cells.filter((cell) => cell.row <= r && r < cell.row + cell.rowSpan)
+function rowContentHeight(cells: CellInfo[], tableMargin: { top: number; bottom: number }): number {
+  // Only cells starting here contribute margins/rules; a vertical merge
+  // from above cannot set this row's floor.
+  let declared = Infinity
+  let over = 0
   let top = 0
   let bottom = 0
   let gridline = 0
-  for (const cell of inRow) {
+  for (const cell of cells) {
+    if (cell.rowSpan === 1) {
+      if (cell.heightHwp > 0) declared = Math.min(declared, cell.heightHwp)
+      over = Math.max(over, cell.overHwp)
+    }
     top = Math.max(top, cell.margin?.top ?? tableMargin.top)
     bottom = Math.max(bottom, cell.margin?.bottom ?? tableMargin.bottom)
     gridline = Math.max(
@@ -1530,11 +1518,13 @@ function rowContentHeight(
       borderTwips(cell.border?.bottom ?? null),
     )
   }
-  return Math.max(1, Math.round(hwpToTwips(heightHwp) - top - bottom - gridline))
+  const heightHwp = Math.max(declared === Infinity ? 0 : declared, over)
+  return heightHwp > 0
+    ? Math.max(1, Math.round(hwpToTwips(heightHwp) - top - bottom - gridline))
+    : 0
 }
 
-async function cellInfo(tc: XNode, rowIndex: number, ctx: Ctx): Promise<CellInfo> {
-  const addr = firstChild(tc, 'hp:cellAddr')
+async function cellInfo(tc: XNode, row: number, col: number, ctx: Ctx): Promise<CellInfo> {
   const span = firstChild(tc, 'hp:cellSpan')
   const size = firstChild(tc, 'hp:cellSz')
   const subList = firstChild(tc, 'hp:subList')
@@ -1576,10 +1566,10 @@ async function cellInfo(tc: XNode, rowIndex: number, ctx: Ctx): Promise<CellInfo
     cellBlocks.push('<w:p/>')
   }
   return {
-    row: addr ? intAttr(addr, 'rowAddr', rowIndex) : rowIndex,
-    col: intAttr(addr, 'colAddr', 0),
-    rowSpan: Math.max(1, intAttr(span, 'rowSpan', 1)),
-    colSpan: Math.max(1, intAttr(span, 'colSpan', 1)),
+    row,
+    col,
+    rowSpan: Math.min(MAX_TABLE_ROWS - row, Math.max(1, Math.trunc(intAttr(span, 'rowSpan', 1)))),
+    colSpan: Math.min(MAX_TABLE_COLS - col, Math.max(1, Math.trunc(intAttr(span, 'colSpan', 1)))),
     widthHwp: intAttr(size, 'width', 0),
     heightHwp: intAttr(size, 'height', 0),
     border: ctx.header.borderFill(attr(tc, 'borderFillIDRef')),

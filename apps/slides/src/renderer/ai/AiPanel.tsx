@@ -1,6 +1,8 @@
 import {
-  StepIcon,
+  AiWorkGroup,
   AiSkillChips,
+  ClarifyCard,
+  useAttachmentPreviews,
   useSkillAttachments,
   SkillAttachmentDraft,
   SkillAttachmentMenu,
@@ -24,7 +26,7 @@ import {
   useOverlayDock,
   useImeEnterGuard,
 } from '@genoffice/ui'
-import React, { useEffect, useRef, useState, useCallback } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import {
   AgentLoop,
@@ -133,6 +135,8 @@ import sendStop from '../assets/send-stop.png'
 import attachIcon from '../assets/attach-icon.png'
 import { IconNewChat, IconSidebarCollapseLeft } from '../components/icons'
 import { cap } from '../capabilities'
+
+const readAttachmentPreview = (path: string) => window.desktop.readAttachmentImage(path)
 
 interface ToolActivity {
   name: string
@@ -402,56 +406,17 @@ export function AiPanel({
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
-  /** data-URL previews for image attachments, keyed by path (Genspark composer thumbnails) */
-  const [attachmentPreviews, setAttachmentPreviews] = useState<Record<string, string>>({})
-  /** image paths with a read already issued — one readAttachmentImage per attach, even while pending */
-  const previewRequestedRef = useRef(new Set<string>())
+  const attachmentPreviews = useAttachmentPreviews({
+    attachments,
+    chat,
+    history: historicChat,
+    imageExtensions: ATTACHMENT_IMAGE_EXTS,
+    readImage: readAttachmentPreview,
+  })
   /** Attachments consumed by earlier sends this session: sending clears the composer, but the
       files skill must keep reading them mid-run and in follow-up turns. Deduped by path
       against the live composer list. */
   const sentAttachmentsRef = useRef<AttachmentMeta[]>([])
-  useEffect(() => {
-    // previews cover the composer plus every image echoed on a sent/history message
-    // (history chips re-read the file by its stored path; a deleted file keeps the placeholder)
-    const wanted = [
-      ...attachments,
-      ...chat.flatMap((e) => e.attachments ?? []),
-      ...historicChat.flatMap((e) => e.attachments ?? []),
-    ]
-    const alive = new Set(wanted.map((a) => a.path))
-    // drop previews (and request markers) of removed attachments, so memory is reclaimed and a re-attach re-reads
-    setAttachmentPreviews((prev) => {
-      const stale = Object.keys(prev).filter((p) => !alive.has(p))
-      if (stale.length === 0) return prev
-      const next = { ...prev }
-      for (const p of stale) delete next[p]
-      return next
-    })
-    for (const p of previewRequestedRef.current) {
-      if (!alive.has(p)) previewRequestedRef.current.delete(p)
-    }
-    for (const a of wanted) {
-      if (!ATTACHMENT_IMAGE_EXTS.has(a.ext) || previewRequestedRef.current.has(a.path)) continue
-      previewRequestedRef.current.add(a.path)
-      void window.desktop
-        .readAttachmentImage(a.path)
-        .then((r) => {
-          if (!previewRequestedRef.current.has(a.path)) return // removed while the read was in flight
-          if (r.ok && r.base64 && r.mime) {
-            setAttachmentPreviews((prev) => ({
-              ...prev,
-              [a.path]: `data:${r.mime};base64,${r.base64}`,
-            }))
-          }
-        })
-        .catch(() => {
-          // A rejected read (bridge error, teardown race) must not leave the
-          // path marked requested forever — that would permanently skip the
-          // thumbnail with no retry. Clear it so the next effect run retries.
-          previewRequestedRef.current.delete(a.path)
-        })
-    }
-  }, [attachments, chat, historicChat])
   /** paints the strip's scrollbar thumb while the user scrolls it (cleared 800ms after the last event) */
   const attachScrollFadeRef = useRef(0)
   const onAttachmentsScroll = (e: React.UIEvent<HTMLDivElement>): void => {
@@ -2196,6 +2161,30 @@ export function AiPanel({
     if (!disclosureUnacked) setRefusalAnnouncement('')
   }, [disclosureUnacked])
 
+  // Restored entries are read-only. Draft keystrokes should not reparse their Markdown or
+  // rebuild their tool and attachment views. The live conversation is rendered separately.
+  const historicRows = useMemo(
+    () =>
+      open
+        ? historicChat.map((entry, i) => (
+            <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
+              {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
+              {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
+              {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
+                <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
+              )}
+              {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
+              {entry.text && (
+                <div dir="auto">
+                  <Markdown text={entry.text} />
+                </div>
+              )}
+            </div>
+          ))
+        : null,
+    [historicChat, attachmentPreviews, lang, open],
+  )
+
   // collapsed: rail only — after all hooks, so the instance and its state survive
   if (!open) {
     return (
@@ -2309,21 +2298,7 @@ export function AiPanel({
           {/* Past conversation (read-only transcript, not fed to the model), displayed continuously with the current turn */}
           {historicChat.length > 0 && (
             <>
-              {historicChat.map((entry, i) => (
-                <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
-                  {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
-                  {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
-                  {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
-                    <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
-                  )}
-                  {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
-                  {entry.text && (
-                    <div dir="auto">
-                      <Markdown text={entry.text} />
-                    </div>
-                  )}
-                </div>
-              ))}
+              {historicRows}
               <div className="ai-history-sep">{t('aiHistorySep')}</div>
             </>
           )}
@@ -2627,6 +2602,7 @@ export function AiPanel({
           /* Docked in the composer slot with the composer's own outer spacing */
           <div className="ai-composer">
             <ClarifyCard
+              t={t}
               questions={activeClarify}
               onSubmit={(answers, qa) => {
                 clarifyResolverRef.current?.({ answers })
@@ -3063,83 +3039,17 @@ function RollbackButton({ disabled, onClick }: { disabled: boolean; onClick: () 
  *  and a manual toggle that always wins. Rows inside are step rows with 1px connectors. */
 function ToolChipList({ tools }: { tools: ToolActivity[] }) {
   const { t: tr } = useI18n()
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  const [userOpen, setUserOpen] = useState<boolean | null>(null)
-
-  const toggle = useCallback((j: number) => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(j)) next.delete(j)
-      else next.add(j)
-      return next
-    })
-  }, [])
-
-  const anyRunning = tools.some((tool) => tool.running)
-  const open = userOpen ?? anyRunning
-  const label = anyRunning ? tr('aiGroupWorking') : tr('aiWorkedSteps', { n: tools.length })
-
   return (
-    <div className="ai-work-group">
-      <button
-        type="button"
-        className={`ai-work-group-summary${anyRunning ? ' running' : ''}`}
-        aria-expanded={open}
-        onClick={() => setUserOpen(!open)}
-      >
-        {anyRunning && !open && <span className="ai-tool-chip-spinner" aria-hidden />}
-        <span className="ai-work-group-label">{label}</span>
-        <span className={`ai-tool-chip-caret${open ? ' open' : ''}`} aria-hidden>
-          ›
-        </span>
-      </button>
-      <div className={`ai-work-group-body${open ? ' open' : ''}`}>
-        <div className="ai-work-group-body-inner">
-          {tools.map((tool, j) => {
-            const hasDisplayData = !!(
-              tool.display?.items?.length ||
-              (tool.display?.kind === 'text' && tool.display.text)
-            )
-            const hasOutput = !tool.running && (!!tool.output || hasDisplayData)
-            const isOpen = expanded.has(j)
-            const stepStatus = tool.running ? 'running' : tool.isError ? 'error' : 'done'
-            return (
-              <div key={j} className="ai-step-row">
-                <span className={`ai-step-icon ${stepStatus}`} aria-hidden>
-                  <StepIcon status={stepStatus} />
-                </span>
-                <div className="ai-step-content">
-                  {hasOutput ? (
-                    <button
-                      type="button"
-                      className="ai-step-title clickable"
-                      data-tip={tool.name}
-                      aria-expanded={isOpen}
-                      onClick={() => toggle(j)}
-                    >
-                      {tool.summary}
-                    </button>
-                  ) : (
-                    <span className="ai-step-title" data-tip={tool.name}>
-                      {tool.summary}
-                    </span>
-                  )}
-                  {hasOutput && isOpen && (
-                    <div className="ai-step-detail">
-                      <ToolOutputPanel
-                        name={tool.name}
-                        output={tool.output ?? ''}
-                        display={tool.display}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
+    <AiWorkGroup
+      tools={tools}
+      label={(running, n) => (running ? tr('aiGroupWorking') : tr('aiWorkedSteps', { n }))}
+      hasExtraDetail={(tool) =>
+        !!(tool.display?.items?.length || (tool.display?.kind === 'text' && tool.display.text))
+      }
+      renderDetail={(tool) => (
+        <ToolOutputPanel name={tool.name} output={tool.output ?? ''} display={tool.display} />
+      )}
+    />
   )
 }
 
@@ -3241,217 +3151,6 @@ function DeckProgressCard({ progress }: { progress: DeckProgressSnapshot }) {
             </div>
           )}
         </div>
-      </div>
-    </div>
-  )
-}
-
-/** Survey card: options clickable per question (single/multi), with "decide for me" and "Other (fill in)". */
-function ClarifyCard({
-  questions,
-  onSubmit,
-  onSkip,
-}: {
-  questions: ClarifyQuestion[]
-  onSubmit: (answers: string, qa: Array<{ q: string; a: string }>) => void
-  onSkip: () => void
-}) {
-  const { t } = useI18n()
-  const decideAnswer = t('aiClarifyDecideAnswer')
-  // Per question: set of selected options + the "Other" free text
-  const [picked, setPicked] = useState<Record<string, Set<string>>>({})
-  const [other, setOther] = useState<Record<string, string>>({})
-  // Latest selections for the delayed auto-submit (the timer closure would otherwise
-  // read the pre-click state and drop the final pick)
-  const pickedRef = useRef(picked)
-  pickedRef.current = picked
-  const otherRef = useRef(other)
-  otherRef.current = other
-  // Pager view-state (one question at a time): back-nav limited to visited range,
-  // single-select auto-advances after a beat, typing cancels the pending advance
-  const [qIdx, setQIdx] = useState(0)
-  const [furthest, setFurthest] = useState(0)
-  const [slideDir, setSlideDir] = useState<'next' | 'prev'>('next')
-  const advanceTimerRef = useRef<number | null>(null)
-
-  const cancelAdvance = () => {
-    if (advanceTimerRef.current) {
-      window.clearTimeout(advanceTimerRef.current)
-      advanceTimerRef.current = null
-    }
-  }
-
-  const goTo = (i: number) => {
-    cancelAdvance()
-    const clamped = Math.max(0, Math.min(i, questions.length - 1))
-    setSlideDir(clamped >= qIdx ? 'next' : 'prev')
-    setQIdx(clamped)
-    setFurthest((f) => Math.max(f, clamped))
-  }
-
-  // Single-select: picking advances; picking on the LAST question submits after the
-  // same beat (typing in "Other" or navigating cancels the pending action)
-  const scheduleAdvance = (from: number) => {
-    cancelAdvance()
-    const last = from >= questions.length - 1
-    advanceTimerRef.current = window.setTimeout(() => {
-      advanceTimerRef.current = null
-      if (last) submit()
-      else goTo(from + 1)
-    }, 250)
-  }
-
-  useEffect(() => cancelAdvance, [])
-
-  const toggle = (qid: string, opt: string, multi?: boolean, exclusive?: boolean) => {
-    setPicked((prev) => {
-      const cur = new Set(prev[qid] ?? [])
-      if (multi) {
-        if (exclusive) {
-          cur.clear()
-          cur.add(opt)
-        } else {
-          cur.delete(decideAnswer)
-          if (cur.has(opt)) cur.delete(opt)
-          else cur.add(opt)
-        }
-      } else {
-        cur.clear()
-        cur.add(opt)
-      }
-      return { ...prev, [qid]: cur }
-    })
-  }
-
-  const submit = () => {
-    const qa = questions.map((q) => {
-      const chosen = [...(pickedRef.current[q.id] ?? [])]
-      const ot = (otherRef.current[q.id] ?? '').trim()
-      if (ot) chosen.push(ot)
-      const ans = chosen.length ? chosen.join('、') : t('aiClarifyDecideAnswer')
-      return { q: q.label, a: ans }
-    })
-    onSubmit(qa.map(({ q, a }) => `${q}: ${a}`).join('\n'), qa)
-  }
-
-  const q = questions[qIdx]
-  const isLast = qIdx === questions.length - 1
-  const selCount = picked[q.id]?.size ?? 0
-  const hasAnswer = selCount > 0 || !!other[q.id]?.trim()
-
-  const renderOpt = (opt: string, label: string) => (
-    <button
-      key={opt}
-      className={`ai-clarify-opt${q.multi ? ' multi' : ''}${picked[q.id]?.has(opt) ? ' ai-clarify-opt-on' : ''}`}
-      role={q.multi ? 'checkbox' : 'radio'}
-      aria-checked={picked[q.id]?.has(opt) ?? false}
-      onClick={() => {
-        const isDecide = opt === decideAnswer
-        toggle(q.id, opt, q.multi, isDecide)
-        if (isDecide) {
-          setOther((prev) => ({ ...prev, [q.id]: '' }))
-          scheduleAdvance(qIdx)
-        } else if (q.multi) {
-          cancelAdvance()
-        } else {
-          scheduleAdvance(qIdx)
-        }
-      }}
-    >
-      <span className="ai-clarify-opt-box" aria-hidden />
-      <span className="ai-clarify-opt-label">{label}</span>
-      {!q.multi && (
-        <span className="ai-clarify-opt-arrow" aria-hidden>
-          ›
-        </span>
-      )}
-    </button>
-  )
-
-  return (
-    <div className="ai-clarify-card">
-      <div className="ai-clarify-head">
-        <span className="ai-clarify-head-label">{t('aiClarifyTitle')}</span>
-        <span className="ai-clarify-head-progress">{`${qIdx + 1} / ${questions.length}`}</span>
-        <span className="ai-clarify-head-arrows">
-          <button
-            type="button"
-            className="ai-clarify-head-arrow"
-            disabled={qIdx === 0}
-            onClick={() => goTo(qIdx - 1)}
-            aria-label={t('aiClarifyPrev')}
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="ai-clarify-head-arrow"
-            disabled={qIdx >= furthest || !hasAnswer}
-            onClick={() => goTo(qIdx + 1)}
-            aria-label={t('aiClarifyNext')}
-          >
-            ›
-          </button>
-        </span>
-      </div>
-      <div key={q.id} className={`ai-clarify-q slide-${slideDir}`}>
-        <div className="ai-clarify-question-head">
-          <div className="ai-clarify-label">{q.label}</div>
-          {q.multi && <span className="ai-clarify-multi-badge">{t('aiClarifyMulti')}</span>}
-        </div>
-        {q.description && <div className="ai-clarify-desc">{q.description}</div>}
-        <div className="ai-clarify-opts">
-          {q.options.map((opt) => renderOpt(opt, opt))}
-          {renderOpt(decideAnswer, t('aiClarifyDecide'))}
-        </div>
-        <input
-          className="ai-clarify-other"
-          placeholder={t('aiClarifyOther')}
-          value={other[q.id] ?? ''}
-          onChange={(e) => {
-            cancelAdvance()
-            const value = e.target.value
-            setOther((p) => ({ ...p, [q.id]: value }))
-            if (value.trim()) {
-              setPicked((prev) => {
-                const cur = new Set(prev[q.id] ?? [])
-                cur.delete(decideAnswer)
-                return { ...prev, [q.id]: cur }
-              })
-            }
-          }}
-        />
-      </div>
-      <div className={`ai-clarify-actions${q.multi ? ' multi' : ''}`}>
-        {q.multi && selCount > 0 && (
-          <span className="ai-clarify-count">{t('aiClarifySelected', { n: selCount })}</span>
-        )}
-        <span className="ai-clarify-actions-btns">
-          <button className="ai-clarify-skip" onClick={onSkip}>
-            {t('aiClarifySkip')}
-          </button>
-          {isLast ? (
-            <button className="ai-clarify-submit" onClick={submit} disabled={!hasAnswer}>
-              {t('aiClarifySubmit')}
-            </button>
-          ) : (
-            /* Multi-select waits for an explicit Next; single-select advances by picking. */
-            q.multi && (
-              <button
-                type="button"
-                className="ai-clarify-next"
-                onClick={() => goTo(qIdx + 1)}
-                disabled={!hasAnswer}
-                aria-label={t('aiClarifyNext')}
-              >
-                <span>{t('aiClarifyNext')}</span>
-                <span className="ai-clarify-next-arrow" aria-hidden>
-                  →
-                </span>
-              </button>
-            )
-          )}
-        </span>
       </div>
     </div>
   )

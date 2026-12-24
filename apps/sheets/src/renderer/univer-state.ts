@@ -293,14 +293,18 @@ export const AI_UNDO_CELL_BUDGET = 100_000
 export const aiBulkUndoGate = { active: false, dropped: false, cells: 0, pushed: 0 }
 
 /// Raised around writes that must leave no undo entry while still reaching
-/// the edit journal. A batched undo item replays its undo mutations in push
-/// order, so a cell written many times (a Data Table input) would come back
-/// as its LAST substituted value, not its original.
+/// the edit journal: a Data Table substitutes its input cell many times and
+/// puts the original back itself.
 export const undoSuppression = { active: false }
 
 export interface UndoRedoItemLike {
   readonly unitID: string
   readonly redoMutations?: readonly { params?: unknown }[]
+}
+
+interface UndoRedoBatch {
+  readonly redoMutations: unknown[]
+  readonly undoMutations: unknown[]
 }
 
 /// Bounded: stops counting past `cap` (the budget check needs no exact total).
@@ -333,6 +337,14 @@ export function installJournalSuppressionUndoFilter(): void {
   undoFilterInstalled = true
   const proto = LocalUndoRedoService.prototype as unknown as {
     pushUndoRedo(item: UndoRedoItemLike): void
+    _tryBatchingElements(item: UndoRedoBatch, next: UndoRedoBatch): void
+  }
+  // Univer appends a batched command's undo after the ones before it, which
+  // undoes the batch in the order it was done; steps that build on each other
+  // (rows deleted twice, a formula rewritten after a move) then come back wrong.
+  proto._tryBatchingElements = (item, next) => {
+    item.redoMutations.push(...next.redoMutations)
+    item.undoMutations.unshift(...next.undoMutations)
   }
   const originalPush = proto.pushUndoRedo
   proto.pushUndoRedo = function (this: unknown, item: UndoRedoItemLike) {

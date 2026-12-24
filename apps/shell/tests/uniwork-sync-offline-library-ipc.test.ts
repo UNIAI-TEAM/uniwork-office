@@ -101,6 +101,51 @@ const pin = (b: Bridge, documentId = 'doc_1') => b.api.pin({ documentId, workspa
 const flushTasks = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 describe('G5-05u B4 offlinePin', () => {
+  it('a failed retry does not detach the next retry waiting for the same row', async () => {
+    const b = wiredBridge()
+    const id = 'doc_1'
+    addDoc(b.h, id, 1)
+    expect((await b.h.manager.pin({ documentId: id, workspaceId: WS, orgId: ORG })).kind).toBe(
+      'pinned',
+    )
+    const revised = addDoc(b.h, id, 2)
+    const firstRead = Promise.withResolvers<void>()
+    const failFirst = Promise.withResolvers<void>()
+    const startNext = Promise.withResolvers<void>()
+    const detail = b.h.docs.getDocument.bind(b.h.docs)
+    vi.spyOn(b.h.docs, 'getDocument')
+      .mockImplementationOnce(async () => {
+        firstRead.resolve()
+        await failFirst.promise
+        throw new Error('offline')
+      })
+      .mockImplementationOnce(async (key) => {
+        await startNext.promise
+        return detail(key)
+      })
+    const slow = slowDownload(b.h, id, 0)
+    const first = b.api.downloadNow(id)
+    await firstRead.promise
+    const next = b.api.downloadNow(id)
+    await flushTasks()
+    failFirst.resolve()
+    expect(await first).toEqual({ ok: false, code: 'offline' })
+    startNext.resolve()
+    try {
+      await slow.waiting
+      expect(await Promise.race([next, flushTasks().then(() => 'still waiting')])).toEqual({
+        ok: true,
+      })
+    } finally {
+      slow.release()
+      await next
+      await flushTasks()
+    }
+    const cached = await b.h.manager.openCached(id)
+    expect(cached.kind).toBe('ok')
+    if (cached.kind === 'ok') expect(cached.bytes).toEqual(revised.bytes)
+  })
+
   it('returns before the download finishes, and the row arrives through the push', async () => {
     const b = wiredBridge()
     const h = b.h

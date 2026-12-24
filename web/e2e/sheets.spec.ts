@@ -10,6 +10,7 @@ import { test, expect, type Frame, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import JSZip from 'jszip'
+import type { UniverRuntime } from '../../apps/sheets/src/renderer/univer-state'
 import {
   buildEditFixture,
   buildKitchenSinkFixture,
@@ -192,16 +193,31 @@ const nameBoxOf = (frame: Frame) => frame.locator('[data-u-comp="defined-name"] 
 async function typeIntoGrid(
   page: Page,
   frame: Frame,
-  entries: Array<{ cell: string; text: string }>,
+  entries: Array<{ cell: string; text: string; original?: number }>,
 ) {
   for (const entry of entries) {
     const nameBox = nameBoxOf(frame)
     await nameBox.click()
     await nameBox.fill(entry.cell)
     await nameBox.press('Enter')
-    // the jump leaves the grid focused: typing starts the in-cell editor (a long jump scrolls
-    // first, so give the selection a moment to land before the keys arrive)
-    await page.waitForTimeout(500)
+    if (entry.original !== undefined) {
+      // A Name Box jump changes selection before the streamed file value is
+      // installed. Observe the grid, not the engine (which can read any row).
+      // This is a read-only test hook; every edit still uses the real keyboard.
+      await expect(nameBox).toHaveValue(entry.cell)
+      await expect
+        .poll(() =>
+          frame.evaluate(() => {
+            const { __genofficeDebug } = window as unknown as {
+              __genofficeDebug?: Pick<UniverRuntime, 'univerAPI'>
+            }
+            return __genofficeDebug?.univerAPI.getActiveWorkbook()?.getActiveRange()?.getValue()
+          }),
+        )
+        .toBe(entry.original)
+    } else {
+      await page.waitForTimeout(500)
+    }
     await page.keyboard.type(entry.text)
     await page.keyboard.press('Enter')
     await page.waitForTimeout(300)
@@ -286,6 +302,9 @@ test('20k x 22: open, scroll, edit a value + a formula, save, reopen shows the e
   test.skip(!built(), 'no dist-web/sheets build: npm run build:web -- --module sheets')
   const problems = await watch(page)
   const started = Date.now()
+  await page.addInitScript(() => {
+    Object.assign(window, { __genofficeDebugHooks: true })
+  })
   const frame = await openFrame(page, 'lang=en&theme=light&open=/fixtures/Synthetic-20k.xlsx')
   const wb = await shown(frame)
   const openMs = Date.now() - started
@@ -315,11 +334,9 @@ test('20k x 22: open, scroll, edit a value + a formula, save, reopen shows the e
 
   // back to the top (the Name Box jump scrolls there), edit A1 and B1 (= a formula), save with
   // Ctrl+S (the bridge's accelerator)
-  await typeIntoGrid(page, frame, [
-    { cell: 'A1', text: '4242' },
-    { cell: 'B1', text: '=A1*2' },
-  ])
-  await page.waitForTimeout(500)
+  await typeIntoGrid(page, frame, [{ cell: 'A1', text: '4242', original: 31 }])
+  await expect(frame.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+  await typeIntoGrid(page, frame, [{ cell: 'B1', text: '=A1*2', original: 38 }])
   await page.keyboard.press('Control+s')
   await expect.poll(() => lastSaved(page), { timeout: 60_000 }).not.toBeNull()
   const xml = await savedSheetXml(page)
@@ -340,6 +357,7 @@ test('20k x 22: open, scroll, edit a value + a formula, save, reopen shows the e
   })
   expect(top.cells.find((c) => c.column === 0)?.value).toBe(4242)
   expect(top.cells.find((c) => c.column === 1)?.formula).toBe('=A1*2')
+  expect(top.cells.find((c) => c.column === 1)?.value).toBe(8484)
   await page.screenshot({ path: resolve(shots, 'synthetic-20k-saved-en-light.png') })
 
   test

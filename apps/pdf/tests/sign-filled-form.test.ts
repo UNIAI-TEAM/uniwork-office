@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { PDFDocument, PDFTextField } from 'pdf-lib'
+import { PDFDocument, PDFSignature, PDFTextField } from 'pdf-lib'
 import forge from 'node-forge'
 import { beforeAll, expect, it } from 'vitest'
 import { signPdf } from '../src/main/pdf-sign'
+import { extractPagesBytes } from '../src/main/extract-pages'
 import { collectSignatureFields, readPdfSignatures } from '../src/main/pdf-signatures'
 
 const password = 'ordinary-test'
@@ -71,3 +72,20 @@ it.each([false, true])(
     expect(saved.getForm().getDropdown('department').getSelected()).toEqual(['Design'])
   },
 )
+
+it('retains the signature field but never asserts the original signature over extracted bytes', async () => {
+  const doc = await application()
+  doc.addPage()
+  const signed = await signPdf(await doc.save(), { p12: certificate, password })
+  expect((await readPdfSignatures(signed))[0]?.coversWholeDocument).toBe(true)
+  const extracted = await extractPagesBytes(signed, [0])
+  const reopened = await PDFDocument.load(extracted)
+  expect(
+    reopened
+      .getForm()
+      .getFields()
+      .some((f) => f instanceof PDFSignature),
+  ).toBe(true)
+  expect(await readPdfSignatures(extracted)).toEqual([])
+  expect(Buffer.from(extracted).includes(Buffer.from('/ByteRange'))).toBe(false)
+})

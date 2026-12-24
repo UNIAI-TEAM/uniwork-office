@@ -17,9 +17,14 @@ export const xmlParser = new XMLParser(parserOptions)
 /**
  * Table XML only: deep nesting is legitimate there (POI stress files nest 5000 table
  * levels, far past the default 100-tag cap). fxp parses iteratively, but callers must
- * cap their own recursion when walking the result.
+ * cap their own recursion when walking the result. Table and permission readers use the ordered
+ * nodes directly; building a dotted path for every nested tag is unnecessary.
  */
-export const deepXmlParser = new XMLParser({ ...parserOptions, maxNestedTags: 100_000 })
+export const deepXmlParser = new XMLParser({
+  ...parserOptions,
+  maxNestedTags: 100_000,
+  jPath: false,
+})
 
 export function nameOf(node: XNode): string | undefined {
   for (const k in node) {

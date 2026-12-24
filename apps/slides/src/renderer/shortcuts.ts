@@ -7,13 +7,11 @@
 import {
   ariaKeyshortcuts,
   formatHint,
-  matchShortcut,
-  slidesShortcuts,
   type ShortcutKeyEvent,
   type ShortcutPlatform,
   type ShortcutSurface,
 } from '@genoffice/shortcuts'
-import { slidesShortcut } from '../shared/slides-shortcuts'
+import { matchSlideShortcut, slidesShortcut } from '../shared/slides-shortcuts'
 import { isWeb } from './capabilities'
 
 /** `win` or `mac` from a `navigator.platform` string (tests pass their own). */
@@ -32,7 +30,7 @@ export function matchSlidesKey(
   platform: ShortcutPlatform = shortcutPlatform(),
   context?: string,
 ): string | null {
-  return matchShortcut(e, slidesShortcuts, platform, shortcutSurface(), context)?.id ?? null
+  return matchSlideShortcut(e, platform, shortcutSurface(), context)?.id ?? null
 }
 
 /** Tooltip / menu text for an action on this platform and surface ('' when it has no key). */

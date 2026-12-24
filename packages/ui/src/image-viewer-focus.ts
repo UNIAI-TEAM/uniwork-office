@@ -1,7 +1,6 @@
 /**
- * Modal focus handling for the shared ImageViewer. Deliberately viewer-local:
- * the editors' dialogs have their own shared modal helper, and the viewer
- * should not have to wait on (or inherit the crop behaviour of) it.
+ * The shared ImageViewer uses the modal Tab cycle and owns its initial focus,
+ * blur recovery and window-level Escape handling.
  *
  * Spread the returned `ref` / `onKeyDown` / `onBlur` onto the viewer backdrop
  * (which needs `tabIndex={-1}` so it can hold focus itself): Esc closes
@@ -12,8 +11,7 @@
  */
 import { useEffect, useRef } from 'react'
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
-
-const FOCUSABLE = 'a[href], button, input, textarea, select, [tabindex]:not([tabindex="-1"])'
+import { trapTab } from './modal-keys'
 
 export function useImageViewerFocus(onClose: () => void, initialFocus: string) {
   const ref = useRef<HTMLDivElement>(null)
@@ -79,29 +77,4 @@ export function useImageViewerFocus(onClose: () => void, initialFocus: string) {
 function focusOutsideViewer(container: HTMLElement | null): boolean {
   const active = document.activeElement
   return !active || active === document.body || !container?.contains(active)
-}
-
-/** Cycle Tab / Shift+Tab inside the backdrop so focus cannot walk out. */
-function trapTab(container: HTMLElement | null, e: ReactKeyboardEvent): void {
-  if (!container) return
-  const items = [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (el) => !el.hasAttribute('disabled') && el.tabIndex >= 0,
-  )
-  if (items.length === 0) {
-    e.preventDefault()
-    return
-  }
-  const first = items[0]!
-  const last = items[items.length - 1]!
-  const active = document.activeElement as HTMLElement | null
-  // The backdrop itself holds focus (tabIndex={-1}), and it counts as inside, so
-  // the wrap conditions below have to name it: otherwise Shift+Tab from there is
-  // left to the browser, which walks into the editor behind the overlay.
-  if (e.shiftKey && (active === first || active === container || !container.contains(active))) {
-    e.preventDefault()
-    last.focus()
-  } else if (!e.shiftKey && (active === last || active === container)) {
-    e.preventDefault()
-    first.focus()
-  }
 }

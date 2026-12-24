@@ -86,6 +86,24 @@ describe('sid reuse across a sequence of edits', () => {
   })
 })
 
+it('numbers actual siblings in templates and implied table groups before and after an edit', () => {
+  const html =
+    '<template><b>x</b> text <i></i><!-- c --><b>y</b></template>' +
+    '<table><tr><td>a</td></tr><tbody><tr><td>b</td></tr></tbody></table>'
+  const first = buildParseMap(html, 1)
+  const second = buildParseMap(html.replace('text', 'longer text'), 2, first)
+  expect(second.elements.map(({ sid, path }) => [sid, path])).toEqual(
+    first.elements.map(({ sid, path }) => [sid, path]),
+  )
+  expect(first.elements.filter((e) => e.tag === 'b').map((e) => e.path)).toEqual([
+    'template:nth-of-type(1) > b:nth-of-type(1)',
+    'template:nth-of-type(1) > b:nth-of-type(2)',
+  ])
+  expect(first.elements.find((e) => e.tag === 'tbody')?.path).toBe(
+    'table:nth-of-type(1) > tbody:nth-of-type(2)',
+  )
+})
+
 describe('rebuild cost', () => {
   const doc = (sections: number): string =>
     `<body>${Array.from({ length: sections }, (_, i) => `<section><h2>t${i}</h2><p>x</p></section>`).join('')}</body>`

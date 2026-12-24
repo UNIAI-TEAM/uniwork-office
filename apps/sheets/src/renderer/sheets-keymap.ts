@@ -20,10 +20,8 @@
 import {
   ariaKeyshortcuts,
   chordsFor,
-  currentShortcutPlatform,
   formatAriaChord,
   formatChord,
-  formatHint,
   isComposingEvent,
   matchChord,
   parseChord,
@@ -32,29 +30,17 @@ import {
   type ShortcutAction,
   type ShortcutKeyEvent,
   type ShortcutPlatform,
-  type ShortcutSurface,
 } from '@genoffice/shortcuts'
 import { MetaKeys } from '@univerjs/ui'
 import { sheetsShortcut } from '../shared/sheets-shortcuts'
-import { platform as capabilityPlatform } from './capabilities'
+import { sheetsKeyTarget, type SheetsKeyTarget } from './sheets-key-hints'
 
-export interface SheetsKeyTarget {
-  readonly platform: ShortcutPlatform
-  readonly surface: ShortcutSurface
-}
-
-export function shortcutSurface(): ShortcutSurface {
-  return capabilityPlatform() === 'web' ? 'web' : 'desktop'
-}
-
-export function sheetsKeyTarget(): SheetsKeyTarget {
-  return { platform: currentShortcutPlatform(), surface: shortcutSurface() }
-}
-
-/** Tooltip / menu text for a row on this platform and surface (`Ctrl+1`, `⌘1`). */
-export function sheetsHint(id: string, target: SheetsKeyTarget = sheetsKeyTarget()): string {
-  return formatHint(sheetsShortcut(id), target.platform, target.surface)
-}
+export {
+  sheetsHint,
+  sheetsKeyTarget,
+  shortcutSurface,
+  type SheetsKeyTarget,
+} from './sheets-key-hints'
 
 /** Cut / Copy / Paste tooltip key (`Ctrl+C`, `⌘C`): the sheets-10 chord of that letter. */
 export function clipboardHint(

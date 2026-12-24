@@ -580,6 +580,55 @@ pub struct VisualObject {
     pub hyperlink: Option<String>,
 }
 
+impl VisualObject {
+    /// A visual always has an identity, sheet, kind and anchor. Other fields
+    /// are absent unless that kind supplies them; in particular, group children
+    /// and read-only objects must not acquire a top-level edit locator.
+    fn new(id: String, sheet_id: &str, kind: &str, anchor: DrawingAnchor) -> Self {
+        Self {
+            id,
+            sheet_id: sheet_id.to_owned(),
+            kind: kind.to_owned(),
+            anchor,
+            chart: None,
+            chart_path: None,
+            media_path: None,
+            media_type: None,
+            opacity: None,
+            crop: None,
+            fill_media_path: None,
+            fill_media_type: None,
+            name: None,
+            shape_type: None,
+            custom_path: None,
+            fill_color: None,
+            fill_gradient: None,
+            line_color: None,
+            line_width: None,
+            line_dash: None,
+            line_cap: None,
+            flip_h: false,
+            flip_v: false,
+            text_color: None,
+            text_anchor: None,
+            text_vert_overflow: None,
+            text_horz_overflow: None,
+            paragraphs: None,
+            text: None,
+            prog_id: None,
+            rotation: None,
+            frame_width: None,
+            frame_height: None,
+            nv_id: None,
+            drawing_path: None,
+            drawing_index: None,
+            alt_text: None,
+            edit_as: None,
+            hyperlink: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CropRect {
@@ -918,53 +967,16 @@ pub fn read_visual_objects(
             }
             ole_serial += 1;
             let visual = VisualObject {
-                id: format!("ole-{ole_serial}"),
-                sheet_id: sheet.sheet_id.clone(),
-                kind: "ole".into(),
-                anchor,
-                chart: None,
-                chart_path: None,
                 media_type: ole
                     .preview_path
                     .as_deref()
                     .and_then(media_type_for_path)
                     .map(ToOwned::to_owned),
                 media_path: ole.preview_path,
-                opacity: None,
-                crop: None,
-                fill_media_path: None,
-                fill_media_type: None,
-                name: None,
-                shape_type: None,
-                custom_path: None,
                 fill_color: ole.fill_color,
-                fill_gradient: None,
                 line_color: ole.frame_color,
-                line_width: None,
-                line_dash: None,
-                line_cap: None,
-                flip_h: false,
-                flip_v: false,
-                text_color: None,
-                text_anchor: None,
-                text_vert_overflow: None,
-                text_horz_overflow: None,
-                paragraphs: None,
-                text: None,
                 prog_id: Some(ole.prog_id),
-                rotation: None,
-                frame_width: None,
-                frame_height: None,
-                nv_id: None,
-                // No edit locator on purpose: an OLE object lives in the
-                // worksheet's <oleObjects>, its embedding part and the legacy
-                // VML shape — none of which the drawing edit pipeline
-                // rewrites — so it stays read-only and round-trips untouched.
-                drawing_path: None,
-                drawing_index: None,
-                alt_text: None,
-                edit_as: None,
-                hyperlink: None,
+                ..VisualObject::new(format!("ole-{ole_serial}"), &sheet.sheet_id, "ole", anchor)
             };
             match slot {
                 Some(at) => visuals[at] = visual,

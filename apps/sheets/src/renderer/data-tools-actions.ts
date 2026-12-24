@@ -4,6 +4,7 @@
  * Extracted from App.tsx; the App component passes a DataToolsContext built
  * fresh per call so refs and state never go stale.
  */
+import { CellValueType } from '@univerjs/core'
 import { ILayoutService } from '@univerjs/preset-sheets-core'
 
 import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
@@ -104,13 +105,15 @@ export function handleImportCsv(ctx: DataToolsContext): void {
         return
       }
       const buffer = await file.arrayBuffer()
-      importCsvText(ctx, decodeCsvBuffer(new Uint8Array(buffer), CSV_CHARSET_BY_LANG[getLang()]))
+      const text = decodeCsvBuffer(new Uint8Array(buffer), CSV_CHARSET_BY_LANG[getLang()])
+      // As with File > Open, the .tsv extension declares tabs even in comma-heavy records.
+      importCsvText(ctx, text, /\.tsv$/i.test(file.name) ? '\t' : undefined)
     })().catch(() => ctx.setMessage(t('appCsvTooLarge')))
   }
   input.click()
 }
 
-function importCsvText(ctx: DataToolsContext, text: string): void {
+function importCsvText(ctx: DataToolsContext, text: string, delimiter?: string): void {
   const runtime = ctx.univerRef.current
   const workbook = runtime?.univerAPI.getActiveWorkbook()
   const worksheet = workbook?.getActiveSheet()
@@ -119,7 +122,7 @@ function importCsvText(ctx: DataToolsContext, text: string): void {
     ctx.setMessage(t('appSelectCellFirst'))
     return
   }
-  const rows = parseCsv(text)
+  const rows = parseCsv(text, delimiter)
   const columns = rows.reduce((width, row) => Math.max(width, row.length), 0)
   if (rows.length === 0 || columns === 0) {
     ctx.setMessage(t('appCsvEmpty'))
@@ -132,7 +135,14 @@ function importCsvText(ctx: DataToolsContext, text: string): void {
   const values = rows.map((row) =>
     Array.from({ length: columns }, (_, index) => {
       const cell = row[index] ?? ''
-      return isNumericCell(cell) ? { v: Number(cell) } : { v: cell }
+      // setValues infers a number from e.g. "00001" unless the text type is explicit.
+      if (isNumericCell(cell)) return { v: Number(cell) }
+      if (cell === '') return { v: cell }
+      // TRUE and FALSE become logical values, as in Excel's import.
+      if (/^(?:true|false)$/i.test(cell)) {
+        return { v: cell.toUpperCase() === 'TRUE' ? 1 : 0, t: CellValueType.BOOLEAN }
+      }
+      return { v: cell, t: CellValueType.STRING }
     }),
   )
   const row = range.getRow()

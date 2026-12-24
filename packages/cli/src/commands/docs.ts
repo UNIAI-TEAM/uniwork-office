@@ -29,133 +29,31 @@ import { readOpsInput } from '../ops-input'
 import type { CommandContext, CommandDef } from '../registry'
 import { checkResult } from '../check'
 import { CliError, EXIT, type CommandResult } from '../result'
-import { BATCH_OPTIONS, batchCounts, batchMode, batchResult, failedBatch } from '../batch'
+import { batchCounts, batchMode, batchResult, failedBatch } from '../batch'
 import { opSuggestion } from '../op-errors'
 
-export const docsCommand: CommandDef = {
-  name: 'docs',
-  summary: 'Read or edit a .docx with the same ops the in-app AI uses.',
-  usage:
-    'docs <read|apply|check> <file.docx> [options] | docs compare <original.docx> <revised.docx> --out <path>',
-  options: [
-    { name: 'range', value: 'a-b', description: 'read: block index range (default: all)' },
-    { name: 'html', description: 'read: also return the range as restricted HTML' },
-    { name: 'full', description: 'read: whole block text instead of a 200-character preview' },
-    {
-      name: 'max-chars',
-      value: 'n',
-      description: 'read: preview length per block (default 200); clipped text ends in …(+n chars)',
-    },
-    {
-      name: 'comments',
-      description:
-        'read: list every comment (id, author, date, parent id, anchored block and text, resolved state) for reply_comment / resolve_comment / delete_comment',
-    },
-    {
-      name: 'revisions',
-      description:
-        'read: list pending tracked changes (ids for accept_changes / reject_changes, type, author, block index, text)',
-    },
-    {
-      name: 'styles',
-      description:
-        'read: list the styles defined in the document (ids for applyStyle / define_style, type, parent, usage count)',
-    },
-    {
-      name: 'header-footer',
-      description: 'read: the header and footer text per variant ({PAGE} / {NUMPAGES} tokens)',
-    },
-    {
-      name: 'sections',
-      description:
-        'read: page setup per section (paper, orientation, margins, columns, block range) for set_page_setup',
-    },
-    {
-      name: 'fields',
-      description:
-        'read: list every field (SEQ, REF, DATE, PAGE, TOC …) with its block index, instruction, cached result and whether Word recomputes it on open',
-    },
-    {
-      name: 'notes',
-      description: 'read: list footnotes and endnotes (ids for delete_note, anchored block index)',
-    },
-    {
-      name: 'properties',
-      description:
-        'read: the document properties of the file (core, app, custom and customTypes — the vt type each custom value is stored as)',
-    },
-    {
-      name: 'ops',
-      value: 'file',
-      description:
-        'apply: JSON array of ops (apply_ops entries, plus insert_content / replace_blocks with an html field, insert_image / insert_picture / insert_text_box, insert_chart / edit_chart, set_header_footer, set_page_setup / insert_section_break, set_watermark, define_style, add_comment / reply_comment / resolve_comment / delete_comment, accept_changes / reject_changes, insert_footnote / insert_endnote / delete_note, wrap_content_control / unwrap_content_control, remove_parts (strip customXml / web-extension package parts for metadata scrubs)); "-" reads stdin. See `genoffice guide docs`.',
-    },
-    {
-      name: 'track',
-      description:
-        'apply: record content edits as tracked changes (author: --author, default "AI Assistant")',
-    },
-    {
-      name: 'author',
-      value: 'name',
-      description:
-        'apply --track / compare: author of the tracked changes (compare default: UniWork Office)',
-    },
-    {
-      name: 'date',
-      value: 'iso',
-      description: 'compare: timestamp recorded on every revision (default: now)',
-    },
-    {
-      name: 'granularity',
-      value: 'word|char',
-      description: 'compare: at what granularity a changed paragraph is diffed (default: word)',
-    },
-    {
-      name: 'ignore',
-      value: 'list',
-      description: 'compare: comma-separated list of what to ignore (formatting, case, whitespace)',
-    },
-    {
-      name: 'dry-run',
-      description: 'apply: run the batch in memory and report each step without writing',
-    },
-    ...BATCH_OPTIONS,
-    {
-      name: 'out',
-      value: 'path',
-      description:
-        'apply: write here instead of in place; compare: the redline to write (required)',
-    },
-    {
-      name: 'force',
-      description:
-        'apply / compare: overwrite an existing --out file, or write while UniWork Office has the file open',
-    },
-  ],
-  async run(args, ctx) {
-    const [verb, file, second] = args.positionals
-    switch (verb) {
-      case 'read':
-        return read(file, args, ctx)
-      case 'apply':
-        return apply(file, args, ctx)
-      case 'check':
-        return check(file, ctx)
-      case 'compare':
-        return compare(file, second, args, ctx)
-      default:
-        throw new CliError(
-          EXIT.usage,
-          'expected "docs read <file>", "docs apply <file>", "docs check <file>" or "docs compare <original> <revised>"',
-          undefined,
-          {
-            reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
-            suggestion: 'run `genoffice help docs`',
-          },
-        )
-    }
-  },
+export const execute: CommandDef['run'] = async (args, ctx) => {
+  const [verb, file, second] = args.positionals
+  switch (verb) {
+    case 'read':
+      return read(file, args, ctx)
+    case 'apply':
+      return apply(file, args, ctx)
+    case 'check':
+      return check(file, ctx)
+    case 'compare':
+      return compare(file, second, args, ctx)
+    default:
+      throw new CliError(
+        EXIT.usage,
+        'expected "docs read <file>", "docs apply <file>", "docs check <file>" or "docs compare <original> <revised>"',
+        undefined,
+        {
+          reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
+          suggestion: 'run `genoffice help docs`',
+        },
+      )
+  }
 }
 
 type Args = Parameters<CommandDef['run']>[0]
@@ -429,3 +327,5 @@ async function compare(
     },
   }
 }
+
+export { docsCommand } from './document-commands'

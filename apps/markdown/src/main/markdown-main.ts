@@ -1,3 +1,4 @@
+import { createTextSaveRequests } from '@genoffice/electron-utils/text-save-requests'
 import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
@@ -7,6 +8,7 @@ import {
   uniworkReadOnlySave,
   uniworkSaveAsDefault,
   uniworkSaveDecision,
+  uniworkSamePath,
 } from './uniwork-policy'
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -43,7 +45,7 @@ import {
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
-import { createI18n, getUiLang } from '@genoffice/i18n'
+import { createI18n, getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
 import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
 import { ImageExportSessions } from './image-export'
 import { printMarkdownPdf } from './print-pdf'
@@ -451,21 +453,22 @@ const savePathByWc = new Map<number, string>()
 const diskWatcherByWc = new Map<number, DocumentDiskWatcher>()
 /** Unsaved-changes flags mirrored from the renderer; drives the save prompt before closing a tab/window */
 const dirtyByWc = new Set<number>()
-const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
-/** Resolvers for menu-triggered saves, resolved when the renderer's save invoke completes */
-const saveWaiters = new Map<number, (ok: boolean) => void>()
-/** Views whose next save was started by markdownSaveToPath (agent/MCP), not by the user */
-const mcpSaveByWc = new Set<number>()
+const saves = createTextSaveRequests(MARKDOWN_CHANNELS)
 /** Resolvers for MCP reads of the live document text, resolved by the renderer's reply */
 const readTextWaiters = new Map<number, (result: { text: string } | { error: string }) => void>()
 /** one read per tab at a time: concurrent callers share this promise */
 const readTextInFlight = new Map<number, Promise<string>>()
 const vaultFs = nodeFs()
 
-/** Fired after a save lands on a NEW path (untitled first save / Save As) — the shell syncs tab title, recents, projects */
-let fileSavedHook: ((wc: WebContents, path: string) => void) | null = null
+/**
+ * Fired after a save lands on a NEW path (untitled first save / Save As) — the shell syncs tab title, recents, projects.
+ * Returns the final path when the shell filed the new file into a Home folder.
+ */
+let fileSavedHook: ((wc: WebContents, path: string) => string | void) | null = null
 
-export function setMarkdownFileSavedHook(hook: (wc: WebContents, path: string) => void): void {
+export function setMarkdownFileSavedHook(
+  hook: (wc: WebContents, path: string) => string | void,
+): void {
   fileSavedHook = hook
 }
 
@@ -481,7 +484,10 @@ export function setMarkdownDocxExportedHook(hook: (path: string) => void): void 
 function markdownConversionSession(): Promise<string> {
   conversionSessionPromise ??= createMarkdownConversionSession(
     join(app.getPath('userData'), 'markdown-conversions'),
-  )
+  ).catch((err) => {
+    conversionSessionPromise = null
+    throw err
+  })
   return conversionSessionPromise
 }
 
@@ -531,6 +537,8 @@ export function markdownFileRenamed(contents: WebContents, oldPath: string, newP
 export async function requestMarkdownClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   if (!dirtyByWc.has(contents.id) || contents.isDestroyed()) return true
   const options = {
@@ -555,19 +563,10 @@ export async function requestMarkdownClose(
         console.warn('[markdown] pending asset discard incomplete:', discarded.errors)
       }
     }
+    onDiscard?.()
     return true
   }
-  return new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => {
-      closeSaveWaiters.delete(contents.id)
-      resolve(false)
-    }, 120_000)
-    closeSaveWaiters.set(contents.id, (ok) => {
-      clearTimeout(timer)
-      resolve(ok)
-    })
-    contents.send(MARKDOWN_CHANNELS.closeSaveRequest)
-  })
+  return saves.save(contents, 'close')
 }
 
 /**
@@ -592,17 +591,7 @@ export function requestMarkdownSave(contents: WebContents, mode: SaveMode): Prom
   if (mode === 'save' && !dirtyByWc.has(contents.id) && path && !uniworkIsBound(path)) {
     return Promise.resolve(true)
   }
-  return new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => {
-      saveWaiters.delete(contents.id)
-      resolve(false)
-    }, 120_000)
-    saveWaiters.set(contents.id, (ok) => {
-      clearTimeout(timer)
-      resolve(ok)
-    })
-    contents.send(MARKDOWN_CHANNELS.saveRequest, mode)
-  })
+  return saves.save(contents, mode)
 }
 
 /**
@@ -658,47 +647,9 @@ export function markdownReadText(contents: WebContents): Promise<string> {
   return request
 }
 
-/**
- * Save the live document to `filePath` with no dialog — the MCP close path
- * ("save before closing") and any agent that needs a silent write. Pointing the
- * view's save target at `filePath` first keeps `resolveSaveTarget` from ever
- * opening the save dialog, so the renderer's normal save (assets, manifest and
- * rewrite handling included) runs unattended.
- */
+/** Save the live document to this file; other requests keep their own targets. */
 export function markdownSaveToPath(contents: WebContents, filePath: string): Promise<void> {
-  if (contents.isDestroyed()) return Promise.reject(new Error('the document is no longer open'))
-  const wcId = contents.id
-  const previousPath = savePathByWc.get(wcId)
-  const previousOpenPath = openPathByWc.get(wcId)
-  savePathByWc.set(wcId, filePath)
-  const allowed = allowedByWc.get(wcId) ?? new Set<string>()
-  allowed.add(filePath)
-  allowedByWc.set(wcId, allowed)
-  return new Promise<void>((resolve, reject) => {
-    const restore = (): void => {
-      if (previousPath === undefined) savePathByWc.delete(wcId)
-      else savePathByWc.set(wcId, previousPath)
-      if (previousOpenPath === undefined) openPathByWc.delete(wcId)
-      else openPathByWc.set(wcId, previousOpenPath)
-    }
-    const timer = setTimeout(() => {
-      saveWaiters.delete(wcId)
-      mcpSaveByWc.delete(wcId)
-      restore()
-      reject(new Error('timed out saving the document'))
-    }, 120_000)
-    mcpSaveByWc.add(wcId)
-    saveWaiters.set(wcId, (ok) => {
-      clearTimeout(timer)
-      mcpSaveByWc.delete(wcId)
-      if (ok) resolve()
-      else {
-        restore()
-        reject(new Error('could not save the document'))
-      }
-    })
-    contents.send(MARKDOWN_CHANNELS.saveRequest, 'save')
-  })
+  return saves.saveToPath(contents, filePath)
 }
 
 async function writeTextAtomic(path: string, text: string): Promise<void> {
@@ -941,28 +892,28 @@ function registerMarkdownIpc(): void {
   ipcMain.handle(
     MARKDOWN_CHANNELS.save,
     async (e, request: SaveMarkdownRequest): Promise<SaveMarkdownResult> => {
-      const waiter = saveWaiters.get(e.sender.id)
-      saveWaiters.delete(e.sender.id)
-      const mcp = mcpSaveByWc.delete(e.sender.id)
-      const done = (result: SaveMarkdownResult): SaveMarkdownResult => {
-        waiter?.(result.ok && !('canceled' in result))
-        return result
-      }
       if (typeof request?.text !== 'string') {
-        return done({ ok: false, error: 'markdown: bad save request' })
+        return { ok: false, error: 'markdown: bad save request' }
       }
       if (
         request.imageSources !== undefined &&
         (!Array.isArray(request.imageSources) ||
           request.imageSources.some((source) => typeof source !== 'string'))
       ) {
-        return done({ ok: false, error: 'markdown: bad image references' })
+        return { ok: false, error: 'markdown: bad image references' }
       }
       const mode: SaveMode = request.mode === 'saveAs' ? 'saveAs' : 'save'
+      const owned =
+        request.nativeSaveId === undefined
+          ? undefined
+          : saves.claim(e.sender.id, request.nativeSaveId, mode)
+      if (request.nativeSaveId !== undefined && !owned)
+        return { ok: false, error: 'save request is no longer pending' }
+      const mcp = owned?.path !== undefined
       const pathAtRequest = savePathByWc.get(e.sender.id)
       // G5-03a: a locked working copy leaves as nothing, not even a Save As copy
       if (mode === 'saveAs' && uniworkIsLocked(pathAtRequest)) {
-        return done({ ok: false, error: 'markdown: this document is view only' })
+        return { ok: false, error: 'markdown: this document is view only' }
       }
       const pendingAtRequest = pathAtRequest
         ? await pendingOwnedAssetsForDocument(pathAtRequest)
@@ -970,11 +921,11 @@ function registerMarkdownIpc(): void {
       try {
         const suggestedName =
           typeof request.suggestedName === 'string' ? request.suggestedName : undefined
-        const target = await resolveSaveTarget(e, mode, suggestedName)
-        if (target === 'canceled') return done({ ok: true, canceled: true })
-        if (!target) return done({ ok: false, error: 'markdown: no save target' })
+        const target = owned?.path ?? (await resolveSaveTarget(e, mode, suggestedName))
+        if (target === 'canceled') return { ok: true, canceled: true }
+        if (!target) return { ok: false, error: 'markdown: no save target' }
         const currentPath = pathAtRequest
-        const isNewPath = currentPath !== target
+        const isNewPath = !uniworkSamePath(currentPath, target)
         const uniwork = uniworkSaveDecision({
           origin: request.origin === 'auto' ? 'auto' : 'user',
           mode,
@@ -986,9 +937,8 @@ function registerMarkdownIpc(): void {
           // AutoSave never writes a UniWork copy; a view-only copy is never written.
           // An in-place Save of one ends quietly (the renderer lets main decide, so an
           // agent save to another path still works); a Save As onto it says why.
-          if (request.origin === 'auto' || mode === 'save')
-            return done({ ok: true, canceled: true })
-          return done({ ok: false, error: 'markdown: this document is view only' })
+          if (request.origin === 'auto' || mode === 'save') return { ok: true, canceled: true }
+          return { ok: false, error: 'markdown: this document is view only' }
         }
         const imageSources = [...(request.imageSources ?? [])]
         const knownImageSources = new Set(imageSources)
@@ -1013,16 +963,24 @@ function registerMarkdownIpc(): void {
           !(await watcher.isCurrent())
         ) {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
-          return done({ ok: false, error: 'markdown: file changed on disk', conflict: true })
+          return { ok: false, error: 'markdown: file changed on disk', conflict: true }
         }
-        watcher?.beginOwnWrite()
+        // A Save As leaves the watcher on the open note until the new file is written.
+        if (!isNewPath) watcher?.beginOwnWrite()
+        let written = false
         try {
           await writeTextAtomic(target, textToWrite)
+          written = true
         } catch (error) {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
           throw error
         } finally {
-          await watcher?.endOwnWrite(uniworkIsBound(target) ? '' : target)
+          // A closed tab must not be watched again when its write finishes.
+          if (watcher && diskWatcherByWc.get(e.sender.id) === watcher) {
+            const watchedPath = uniworkIsBound(target) ? '' : target
+            if (!isNewPath) await watcher.endOwnWrite(watchedPath)
+            else if (written) await watcher.watch(watchedPath)
+          }
         }
         savePathByWc.set(e.sender.id, target)
         // keep the reload path in sync — a stale openPathByWc would make a
@@ -1037,14 +995,18 @@ function registerMarkdownIpc(): void {
           : currentPath && resolve(currentPath) === resolve(target)
             ? pendingAtRequest
             : []
-        const reconciled = await reconcileOwnedAssets(target, savedImageSources, { pendingNames })
+        const reconciled = await reconcileOwnedAssets(target, savedImageSources, {
+          pendingNames,
+          text: textToWrite,
+        })
         if (reconciled.errors.length > 0) {
           console.warn('[markdown] asset reconciliation incomplete:', reconciled.errors)
         }
         if (mode === 'saveAs' && currentPath && resolve(currentPath) !== resolve(target)) {
+          // An original the copy could not take along stays: it may be the only one.
           const sourceResolved = await resolveSourcePendingAfterSaveAs(
             currentPath,
-            pendingAtRequest,
+            pendingAtRequest.filter((name) => !prepared?.unresolved?.includes(name)),
           )
           if (sourceResolved.errors.length > 0) {
             console.warn(
@@ -1053,17 +1015,17 @@ function registerMarkdownIpc(): void {
             )
           }
         }
-        if (isNewPath) fileSavedHook?.(e.sender, target)
+        const finalPath = (isNewPath && fileSavedHook?.(e.sender, target)) || target
         if (uniwork.fireHook) notifyUniworkUserSave(target)
-        return done({
+        return {
           ok: true,
-          path: target,
+          path: finalPath,
           ...(prepared?.rewrites.length
             ? { imageRewrites: prepared.rewrites, writtenText: textToWrite }
             : {}),
-        })
+        }
       } catch (err) {
-        return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }
     },
   )
@@ -1419,11 +1381,9 @@ function registerMarkdownIpc(): void {
     else dirtyByWc.delete(e.sender.id)
   })
 
-  ipcMain.on(MARKDOWN_CHANNELS.closeSaveResult, (e, ok: unknown) => {
-    const waiter = closeSaveWaiters.get(e.sender.id)
-    closeSaveWaiters.delete(e.sender.id)
-    waiter?.(ok === true)
-  })
+  ipcMain.on(MARKDOWN_CHANNELS.closeSaveResult, (e, ok: unknown, id: unknown) =>
+    saves.reply(e.sender.id, id, ok),
+  )
 
   ipcMain.on(MARKDOWN_CHANNELS.readTextResult, (e, result: unknown) => {
     const waiter = readTextWaiters.get(e.sender.id)
@@ -1436,13 +1396,9 @@ function registerMarkdownIpc(): void {
     }
   })
 
-  // safety net for menu saves the renderer declined without invoking save()
-  // (busy / still loading) — the save handler itself resolves the normal path
-  ipcMain.on(MARKDOWN_CHANNELS.saveRequestAck, (e, ok: unknown) => {
-    const waiter = saveWaiters.get(e.sender.id)
-    saveWaiters.delete(e.sender.id)
-    waiter?.(ok === true)
-  })
+  ipcMain.on(MARKDOWN_CHANNELS.saveRequestAck, (e, ok: unknown, id: unknown) =>
+    saves.reply(e.sender.id, id, ok),
+  )
 
   // Language channel shared with other modules; removeHandler tolerates duplicate registration
   ipcMain.removeHandler(MARKDOWN_CHANNELS.getLanguage)
@@ -1478,11 +1434,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     allowedByWc.delete(wcId)
     savePathByWc.delete(wcId)
     dirtyByWc.delete(wcId)
-    closeSaveWaiters.get(wcId)?.(false)
-    closeSaveWaiters.delete(wcId)
-    saveWaiters.get(wcId)?.(false)
-    saveWaiters.delete(wcId)
-    mcpSaveByWc.delete(wcId)
+    saves.destroy(wcId)
   })
 }
 
@@ -1573,6 +1525,7 @@ export function startMarkdownStandalone(): void {
     rendererFile: join(__dirname, '../renderer/index.html'),
   })
   void app.whenReady().then(() => {
+    setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
     installRendererProtocol({ markdown: join(__dirname, '../renderer') })
     registerMarkdownIpc()
     const win = new BrowserWindow({

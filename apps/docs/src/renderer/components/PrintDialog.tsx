@@ -14,6 +14,7 @@ import type { PrintDuplex, PrintPaper, PrinterInfo } from '../../shared/ipc'
 import { useI18n } from '../i18n/locale'
 import { parsePrintRange } from '../print-range'
 import { clearPrintZoom, setPrintZoom } from '../print-zoom'
+import './PrintDialog.css'
 
 type RangeMode = 'all' | 'current' | 'custom'
 
@@ -28,13 +29,9 @@ const pvPages = (): HTMLElement[] => [
   ...document.querySelectorAll<HTMLElement>('.pagination-preview .pv-page'),
 ]
 
-/** The document's own paper in twips, read off the first preview sheet: the
- * pagination slices pages at the section geometry (96 px per inch), so the
- * sheet's layout box maps back 1:1. `offsetWidth`/`offsetHeight` ignore the
- * preview's visual zoom. Null when no sheet exists yet — the CUPS route then
- * keeps Chromium's default paper rather than printing a wrong size. */
-function paperOfPreview(): PrintPaper | undefined {
-  const page = pvPages()[0]
+/** Each native job takes one paper size. Use its first selected sheet in
+ * document order, even for a mixed range. Layout dimensions ignore preview zoom. */
+function paperOfPage(page: HTMLElement | undefined): PrintPaper | undefined {
   if (!page) return undefined
   const w = page.offsetWidth
   const h = page.offsetHeight
@@ -177,13 +174,14 @@ export function PrintDialog({
     // pv-print-skip only takes effect in the print stylesheet: the on-screen
     // (hidden) preview keeps its layout while unselected sheets don't print.
     els.forEach((el, i) => el.classList.toggle('pv-print-skip', !sel.has(i)))
-    const scale = setPrintZoom('printer')
+    const firstSheet = els[selected[0]]
+    const scale = setPrintZoom('printer', selected.length > 1 ? firstSheet : undefined)
     setPrintProblem(null)
     try {
       const r = await window.desktop.print(
         scale,
         systemDialog ? { deviceName: null } : { deviceName, copies, collate, duplex },
-        paperOfPreview(),
+        paperOfPage(firstSheet),
       )
       if (r.ok) {
         onClose()

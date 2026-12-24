@@ -38,6 +38,26 @@ function deferred<T>() {
 }
 
 describe('partial broadcast fallback', () => {
+  it('recovers the newer partial update even if its predecessor refresh rejects', async () => {
+    const old = deferred<RenderSlide[]>()
+    const live = [slide('s1'), slide('s2')]
+    const fetch = vi.fn(() => Promise.resolve(live)).mockImplementationOnce(() => old.promise)
+    const apply = vi.fn()
+    const onError = vi.fn()
+    const recovery = createBroadcastRecovery(fetch, apply, onError)
+    recovery.requestRefresh()
+    await Promise.resolve()
+    recovery.onBroadcast(true)
+    recovery.requestRefresh()
+    await Promise.resolve()
+    const error = new Error('first read interrupted')
+    old.reject(error)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(onError).toHaveBeenCalledWith(error)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(apply.mock.calls).toEqual([[live]])
+  })
+
   it.each([null, [], [slide('other')]])('signals missing base by returning null: %s', (current) => {
     expect(
       mergeBroadcastUpdate(current, {
@@ -281,5 +301,110 @@ describe('partial broadcast fallback', () => {
       root.unmount()
     })
     container.remove()
+  })
+})
+
+describe('audience startup snapshots', () => {
+  const deck = (n: number) =>
+    Array.from(
+      { length: n },
+      (_, i) =>
+        ({
+          partPath: 'slide' + i,
+          widthPx: 960,
+          heightPx: 540,
+          background: { kind: 'solid', color: '#fff' },
+          nodes: [],
+        }) as unknown as RenderSlide,
+    )
+
+  async function mount(fetch: () => Promise<RenderSlide[] | null>) {
+    let broadcast!: (payload: { slides: RenderSlide[]; order?: string[] }) => void
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const previous = window.slidesApi
+    Object.assign(window, {
+      slidesApi: {
+        getRenderSlides: fetch,
+        onDeckChanged: (listener: typeof broadcast) => {
+          broadcast = listener
+          return () => {}
+        },
+        onShowSync: () => () => {},
+        onShowInk: () => () => {},
+        onLanguageChanged: () => () => {},
+        audienceReady: async () => ({
+          idx: 1,
+          played: 0,
+          playing: false,
+          fresh: false,
+          ended: false,
+          black: false,
+        }),
+        getTransition: async () => 'none',
+        getAnimations: async () => [],
+        getShapeKeys: async () => [],
+      },
+    })
+    await act(async () => root.render(createElement(AudienceView)))
+    return {
+      secondSlide: () => !!host.querySelector('.ss-stagebox'),
+      send: (slides: RenderSlide[], order?: string[]) =>
+        act(async () => broadcast({ slides, order })),
+      close: async () => {
+        await act(async () => root.unmount())
+        host.remove()
+        Object.assign(window, { slidesApi: previous })
+        vi.unstubAllGlobals()
+      },
+    }
+  }
+
+  it('keeps the second slide from a presenter broadcast when an older startup snapshot resolves', async () => {
+    const initial = deferred<RenderSlide[] | null>()
+    const view = await mount(() => initial.promise)
+    try {
+      await view.send(deck(2))
+      expect(view.secondSlide()).toBe(true)
+      await act(async () => initial.resolve(deck(1)))
+      expect(view.secondSlide()).toBe(true)
+    } finally {
+      await view.close()
+    }
+  })
+
+  it('lets recovery finish when the initial snapshot arrives after a partial broadcast', async () => {
+    const initial = deferred<RenderSlide[] | null>()
+    const recovered = deferred<RenderSlide[] | null>()
+    const fetch = vi.fn().mockReturnValueOnce(initial.promise).mockReturnValue(recovered.promise)
+    const view = await mount(fetch)
+    try {
+      await view.send([deck(2)[1]!], ['slide0', 'slide1'])
+      expect(fetch).toHaveBeenCalledTimes(2)
+      await act(async () => initial.resolve(deck(1)))
+      await act(async () => recovered.resolve(deck(2)))
+      expect(view.secondSlide()).toBe(true)
+    } finally {
+      await view.close()
+    }
+  })
+
+  it('does not contact the presenter after unmounting with a startup retry scheduled', async () => {
+    const initial = deferred<RenderSlide[] | null>()
+    const fetch = vi.fn(() => initial.promise)
+    const view = await mount(fetch)
+    const schedule = vi.spyOn(window, 'setTimeout')
+    try {
+      await act(async () => initial.resolve(null))
+      const retry = schedule.mock.calls.find(([, delay]) => delay === 250)?.[0]
+      expect(typeof retry).toBe('function')
+      await view.close()
+      if (typeof retry === 'function') await retry()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    } finally {
+      schedule.mockRestore()
+    }
   })
 })

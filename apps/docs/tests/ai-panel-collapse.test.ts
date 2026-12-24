@@ -101,6 +101,26 @@ describe('AiPanel collapse', () => {
     editor.destroy()
   })
 
+  it('refreshes the scope preview after edits without a change of selection range', () => {
+    const editor = createEditor()
+    editor.commands.setTextSelection({ from: 1, to: 4 })
+    const { container, root, cleanup } = mount(createElement(AiPanel, panelProps(editor)))
+    try {
+      act(() => container.querySelector<HTMLButtonElement>('.ai-scope-label')!.click())
+      const preview = () => container.querySelector('.ai-scope-preview')?.textContent
+      expect(preview()).toBe('EVs')
+      act(() => {
+        editor.view.dispatch(editor.state.tr.insertText('Q3s', 1, 4))
+        editor.commands.setTextSelection({ from: 1, to: 4 })
+        root.render(createElement(AiPanel, panelProps(editor)))
+      })
+      expect(preview()).toBe('Q3s')
+    } finally {
+      cleanup()
+      editor.destroy()
+    }
+  })
+
   it('expands back through the rail button', () => {
     const editor = createEditor()
     const onExpand = vi.fn()

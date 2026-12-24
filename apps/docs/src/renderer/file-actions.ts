@@ -14,7 +14,8 @@ import {
   previewPageEls,
   sectionContentWidthPx,
 } from './preview-canvas-snapshot'
-import type { Editor } from '@tiptap/core'
+import { createDocument, type Editor } from '@tiptap/core'
+import { rebaseSavedContent } from './editor/saved-content'
 import { history } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import {
@@ -56,6 +57,7 @@ import {
   type WatermarkSpec,
 } from '@genoffice/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
+import { flushSync } from 'react-dom'
 import type { AiDocContent, OpenDocxResult, PdfExportResult } from '../shared/ipc'
 import {
   hfVariantsFromParsed,
@@ -469,8 +471,16 @@ export function appendStreamedNodes(editor: Editor, nodes: PmNode[]): void {
 }
 
 /** binds the phased content streamer to the editor and App state behind ctx */
-function phasedHostFor(ctx: FileActionContext): PhasedContentHost {
+export function phasedHostFor(
+  ctx: Pick<FileActionContext, 'editor' | 'dirtyRef' | 'setDocLoading'>,
+): PhasedContentHost {
   return {
+    flushPendingInput: () => {
+      // The browser can move the caret or type before ProseMirror's observer
+      // runs. Appending with the old state would put the old caret back.
+      const view = ctx.editor?.view as unknown as { domObserver: { flush(): void } } | undefined
+      view?.domObserver.flush()
+    },
     // the remount after a refused chunk replaces the whole document: it must
     // pass the streaming tail guard like the appends do, and like them it is
     // not an edit to undo
@@ -693,6 +703,7 @@ export async function loadFile(
       filePath: result.template ? null : result.path,
       fileName: result.template ? t('appUntitledDocx') : result.name,
       hash: result.hash,
+      emptyOnDisk: !result.template && loadedBytesLength === 0,
       encrypted: result.template ? false : result.encrypted,
       suggestSaveAs: result.suggestSaveAs,
     })
@@ -1302,18 +1313,27 @@ function discardStalePasswordIntents(): void {
 }
 
 /**
- * Path assigned by the first save of a still-pathless document (silent save-new
- * or Save As). A queued save whose ctx snapshot predates that first save still
- * sees `doc.filePath === null`; without this it would re-run the save-new path
- * and create a duplicate file. Reset whenever a different document is loaded.
+ * Where the last save put the document, and the paths a ctx snapshot older than that save
+ * still gives it (null: never saved). Without it a queued pass whose snapshot predates a
+ * first save creates a duplicate file, and one that predates a Save As writes over the
+ * original and asks for the original's password. Reset when another document is loaded.
  */
-let pathlessDocSavedPath: string | null = null
+let landed: { from: Array<string | null>; to: string } | null = null
+
+const currentPath = (filePath: string | null): string | null =>
+  landed?.from.includes(filePath) ? landed.to : filePath
+
+/** the open document's file was renamed on disk */
+export function noteDocumentRenamed(oldPath: string, newPath: string): void {
+  if (landed?.to !== oldPath) return
+  landed = { from: [...landed.from.filter((p) => p !== newPath), oldPath], to: newPath }
+}
 
 /** bumps on every document replacement: a save that awaited across it belongs to the old document */
 let docGeneration = 0
 
 export function noteDocumentSwapped(): void {
-  pathlessDocSavedPath = null
+  landed = null
   docGeneration++
 }
 
@@ -1420,7 +1440,7 @@ export function save(
   // Reuse the finished pass only when it left nothing behind — judged by the
   // composite dirty check (header/section/theme edits do not set dirtyRef), plus
   // in-flight edit/password races. A pass that left anything runs its own pass;
-  // saveOnce resolves a stale pathless snapshot via pathlessDocSavedPath, so
+  // saveOnce resolves a snapshot with a stale path via currentPath, so
   // the retry can no longer create a duplicate file.
   const generation = docGeneration
   const exportRequest: SaveAsExportRequest = {}
@@ -1431,6 +1451,7 @@ export function save(
       return saveOnce(settled, saveAs, auto, newDocName, explicitTarget, inPlace, exportRequest)
     },
     () =>
+      docGeneration === generation &&
       canReuseSavePass({
         saveAs,
         inPlace,
@@ -1528,6 +1549,43 @@ export async function applyAiDocContent(
   await save(ctx, false, true, `${content.title}.docx`)
 }
 
+/** what a complete save puts back from the file, next to the body text */
+const SAVED_BESIDE_BODY = [
+  'section',
+  'sections',
+  'trailingStartType',
+  'pageColor',
+  'header',
+  'footer',
+  'hfVariants',
+  'sectionHfEdits',
+  'hfLinks',
+  'titlePg',
+  'evenOddHf',
+  'mirrorMargins',
+  'pgNumEdit',
+  'pendingNumbering',
+  'styleUpserts',
+  'trackChanges',
+  'comments',
+  'watermark',
+  // removing the picture the file came with changes nothing but this flag
+  'watermarkDirty',
+  'watermarkStyle',
+  'watermarkPicture',
+  'inkAnnotations',
+  'footnotes',
+  'endnotes',
+  'sources',
+  'zoteroDocumentData',
+  'themeFonts',
+  'themeFormat',
+  'themeColors',
+  'protection',
+  'writeProtection',
+  'removePersonalInfo',
+] as const satisfies ReadonlyArray<keyof FileActionContext>
+
 async function saveOnce(
   ctx: FileActionContext,
   saveAsRequested: boolean,
@@ -1549,22 +1607,30 @@ async function saveOnce(
   const dropProgress = () => {
     if (progress) ctx.setStatus('')
   }
+  const generation = docGeneration
   try {
     // a mid-stream save would serialize (and write) a truncated document
-    const generation = docGeneration
     await waitForFullContent()
     // the wait ended because another document replaced this one: nothing to write
-    if (docGeneration !== generation) {
-      dropProgress()
-      return false
-    }
+    if (docGeneration !== generation) return false
     // flush pending in-place table cell / textbox edits into the PM doc first
     // `auto` tells the AI panel an autosave must not clear its change marker
-    window.dispatchEvent(new CustomEvent('ai-docs-commit-tables', { detail: { auto } }))
+    // flushSync: a header typed just now is React state, and must be drawn before the
+    // context is read for the bytes
+    flushSync(() =>
+      window.dispatchEvent(new CustomEvent('ai-docs-commit-tables', { detail: { auto } })),
+    )
     // identity snapshot: detects edits that arrive while the save is in flight
     const fontSettingsVersion = ctx.fontSettingsVersionRef?.current
     const docSnapshot = editor.state.doc
-    const bytes = await buildDocBytes(ctx)
+    // the very state the bytes are built from; `ctx` can be older (a font settle, or a
+    // header editor that the event above made commit)
+    const written = ctx.settleFontSettings
+      ? { ...(await ctx.settleFontSettings()), settleFontSettings: undefined }
+      : ctx
+    if (docGeneration !== generation) return false
+    const bytes = await buildDocBytes(written)
+    if (docGeneration !== generation) return false
     if (!bytes) {
       dropProgress()
       return false
@@ -1575,9 +1641,10 @@ async function saveOnce(
     ) as ArrayBuffer
     // a pathless snapshot may belong to a document that an earlier queued pass
     // already landed on disk — overwrite that file instead of creating another
-    let savedPath = doc.filePath ?? pathlessDocSavedPath
+    const source = currentPath(doc.filePath)
+    let savedPath = source
     let passwordIntentPending = false
-    let fullBytes: Uint8Array | undefined
+    let readBack: string | undefined
     if (explicitTarget) {
       // MCP-driven explicit output: no dialog, no derived name — always write to
       // the caller's path (overwrite policy is enforced in the main process).
@@ -1585,7 +1652,9 @@ async function saveOnce(
         explicitTarget.path,
         buffer,
         explicitTarget.overwrite,
+        source,
       )
+      if (docGeneration !== generation) return false
       if (!result.ok) {
         reportFileFailure(ctx, 'appSaveFailed', result.error ?? '', true)
         explicitTarget.onError?.(result.error ?? '')
@@ -1593,8 +1662,7 @@ async function saveOnce(
       }
       savedPath = result.path!
       passwordIntentPending = result.passwordIntentPending === true
-      if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
-      if (!doc.filePath) pathlessDocSavedPath = savedPath
+      readBack = result.dataUrl
     } else if (saveAs || !savedPath) {
       // A never-saved document still called "Untitled" gets a name derived from its
       // first heading. The model is not asked here: a name the reader never saw is
@@ -1618,12 +1686,13 @@ async function saveOnce(
         ? await window.desktop.saveDocxAs(
             dialogNameFor(newDocName, autoName, doc.fileName),
             buffer,
-            doc.filePath,
+            source,
           )
         : await window.desktop.saveDocxNew(
             dialogNameFor(newDocName, autoName, doc.fileName),
             buffer,
           )
+      if (docGeneration !== generation) return false
       if (!result.ok) {
         const exportAs = (result as Awaited<ReturnType<typeof window.desktop.saveDocxAs>>).exportAs
         if (exportAs && result.path && exportRequest) {
@@ -1635,10 +1704,10 @@ async function saveOnce(
       }
       savedPath = result.path!
       passwordIntentPending = result.passwordIntentPending === true
-      if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
-      if (!doc.filePath) pathlessDocSavedPath = savedPath
+      readBack = result.dataUrl
     } else {
       const result = await window.desktop.saveDocx(savedPath, buffer, auto)
+      if (docGeneration !== generation) return false
       if (!result.ok) {
         // external-modified: the main process already prompted (or the autosave
         // deferred to a manual save) — stay dirty, no second dialog/error banner.
@@ -1650,40 +1719,47 @@ async function saveOnce(
         return false
       }
       passwordIntentPending = result.passwordIntentPending === true
-      if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
+      readBack = result.dataUrl
     }
-    // parse before the identity check: a document opened during this await must not be rewritten
+    // The write can succeed after a replacement. Its path and receipt belong only to the old draft.
+    if (docGeneration !== generation) return false
+    if (savedPath && savedPath !== source)
+      landed = { from: [doc.filePath, source].filter((p) => p !== savedPath), to: savedPath }
+    // The file is written: the document is that file from here on, also when reading it
+    // back fails below.
+    if (saveAs || savedPath !== source) {
+      ctx.setDoc((prev) =>
+        // S01B-V1 (UNI-1909): a rename landing mid-save moved prev's path; the captured save
+        // path must not push it back. A Save As instead adopts the new file's path (the
+        // rename then belongs to the copy's source, not to this document).
+        prev && (saveAs || prev.filePath === source)
+          ? {
+              ...prev,
+              filePath: savedPath,
+              fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
+              // the copy has its real home now
+              ...(saveAs ? { suggestSaveAs: undefined } : {}),
+            }
+          : prev,
+      )
+    }
+    const fullBytes = readBack ? await fetchDocBytes(readBack) : undefined
     const reparsed = await parseDocxOffThread(fullBytes ?? bytes)
+    const live = ctx.settleFontSettings ? await ctx.settleFontSettings() : written
+    if (docGeneration !== generation) return false
     if (
       editor.state.doc !== docSnapshot ||
       passwordIntentPending ||
-      ctx.fontSettingsVersionRef?.current !== fontSettingsVersion
+      ctx.fontSettingsVersionRef?.current !== fontSettingsVersion ||
+      SAVED_BESIDE_BODY.some((key) => live[key] !== written[key])
     ) {
-      // The user kept editing, opened another document or chose another
+      // The user kept editing (the text or what is beside it) or chose another
       // password after the main process captured this save. Keep the live state
       // dirty; replacing it with the saved snapshot or marking it clean would
       // consume the newer intent.
       if (passwordIntentPending) ctx.dirtyRef.current = true
       ctx.saveIncompleteRef.current = true
-      ctx.setDoc((prev) =>
-        prev
-          ? {
-              ...prev,
-              // S01B-V1 (UNI-1909): a rename landing mid-save moved prev's path;
-              // the captured save path must not push it back. A Save As instead
-              // adopts the new file's path (the rename then belongs to the copy's
-              // source, not to this document).
-              ...(saveAs || prev.filePath === doc.filePath
-                ? {
-                    filePath: savedPath,
-                    fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
-                    // the copy has its real home now
-                    ...(saveAs ? { suggestSaveAs: undefined } : {}),
-                  }
-                : {}),
-            }
-          : prev,
-      )
+      ctx.setDoc((prev) => (prev ? { ...prev, emptyOnDisk: false } : prev))
       // a manual save leaves no message: the status bar's save state says it
       ctx.setStatus(
         auto ? { key: 'appAutoSavedAt', params: { time: new Date().toLocaleTimeString() } } : '',
@@ -1701,13 +1777,16 @@ async function saveOnce(
     editor.storage.listNumbering.defs = reparsed.numbering
     applyDocLayoutSettings(editor, reparsed)
     const rebasedPm = blocksToPmDoc(reparsed.blocks, readSections(reparsed), pmDocOptions(reparsed))
-    let unchanged = false
-    try {
-      // the AI marker is not file content: a marked doc is still the saved doc
-      unchanged = sameDocIgnoringAiMarks(editor.state.doc, editor.schema.nodeFromJSON(rebasedPm))
-    } catch {
-      /* unrepresentable → rewrite */
-    }
+    const savedDoc = createDocument(
+      carryAiMarks(editor.state.doc, rebasedPm),
+      editor.schema,
+      {},
+      {
+        errorOnInvalidContent: editor.options.enableContentCheck,
+      },
+    )
+    // The AI marker is not file content: a marked doc is still the saved doc.
+    const unchanged = sameDocIgnoringAiMarks(editor.state.doc, savedDoc)
     // Equal doc: skip the rewrite so undo history, caret and scroll survive.
     if (!unchanged) {
       // The caret's marks — the ribbon's font/size live here as storedMarks and
@@ -1724,103 +1803,100 @@ async function saveOnce(
       const caretMarks =
         range.from === range.to || editor.state.storedMarks ? caretMarksSnapshot(editor) : null
       // Rebase saved anchors without recording the reload as a user edit.
-      editor
-        .chain()
-        .setMeta(TRACK_IGNORE, true)
-        .setMeta(PERM_REGIONS_LOAD, true)
-        .setContent(carryAiMarks(editor.state.doc, rebasedPm) as never)
-        .run()
+      editor.view.dispatch(
+        rebaseSavedContent(editor.state, savedDoc)
+          .setMeta(TRACK_IGNORE, true)
+          .setMeta(PERM_REGIONS_LOAD, true),
+      )
       resetEditorHistory(editor)
       editor.commands.setTextSelection(range)
       restoreMarksAfterDocRewrite(editor, caretMarks)
     }
-    ctx.setDocCss(docStyleCss(reparsed))
-    ctx.setDoc((prev) =>
-      prev
-        ? {
-            ...prev,
-            parsed: reparsed,
-            // same mid-save rename guard as the dirty-exit write-back above
-            ...(saveAs || prev.filePath === doc.filePath
-              ? {
-                  filePath: savedPath,
-                  fileName: savedPath?.split(/[\\/]/).pop() ?? prev.fileName,
-                  ...(saveAs ? { suggestSaveAs: undefined } : {}),
-                }
-              : {}),
-          }
-        : prev,
-    )
-    ctx.setSection(readSectionSettings(reparsed))
-    ctx.setSections(readSections(reparsed))
-    ctx.setSectionDirty(false)
-    ctx.setPageColor(readPageColor(reparsed))
-    ctx.setPageColorDirty(false)
-    ctx.setHeader(
-      reparsed.headerText || reparsed.headerHasPageNumber || reparsed.headerParas?.length
-        ? {
-            text: reparsed.headerText ?? '',
-            pageNumber: reparsed.headerHasPageNumber,
-            paras: reparsed.headerParas ?? undefined,
-          }
-        : null,
-    )
-    ctx.setHeaderDirty(false)
-    ctx.setFooter(
-      reparsed.footerText || reparsed.footerHasPageNumber || reparsed.footerParas?.length
-        ? {
-            text: reparsed.footerText ?? '',
-            pageNumber: reparsed.footerHasPageNumber,
-            paras: reparsed.footerParas ?? undefined,
-          }
-        : null,
-    )
-    ctx.setFooterDirty(false)
-    ctx.setHfVariants(hfVariantsFromParsed(reparsed))
-    resetCrossDocEditState(ctx)
-    ctx.setHfVariantsDirty([])
-    ctx.setTitlePg(reparsed.titlePg ?? false)
-    ctx.setTitlePgDirty(false)
-    ctx.setEvenOddHf(reparsed.evenAndOddHeaders ?? false)
-    ctx.setEvenOddHfDirty(false)
-    ctx.setMirrorMargins(reparsed.mirrorMargins ?? false)
-    ctx.setMirrorMarginsDirty(false)
-    ctx.setTrackRevisionsDirty(false)
-    ctx.setComments(reparsed.comments)
-    ctx.setCommentsDirty(false)
-    ctx.setWatermark(reparsed.watermarkText ?? null)
-    ctx.setWatermarkDirty(false)
-    ctx.setWatermarkStyle(null)
-    ctx.setWatermarkPicture(null)
-    ctx.setInkAnnotations(annotationsFromParsed(reparsed.inks))
-    ctx.setInksDirty(false)
-    ctx.setFootnotes(reparsed.footnotes)
-    ctx.setEndnotes(reparsed.endnotes)
-    ctx.setNotesDirty(false)
-    ctx.setSources(reparsed.sources)
-    ctx.setSourcesDirty(false)
-    ctx.setZoteroDocumentData(reparsed.zoteroDocumentData)
-    ctx.setZoteroDocumentDataDirty(false)
-    ctx.setThemeFonts(reparsed.themeFonts ?? null)
-    ctx.setThemeFontsDirty(false)
-    ctx.setThemeFormat(null)
-    ctx.setThemeFormatDirty(false)
-    ctx.setThemeColors(reparsed.themeColors ?? null)
-    ctx.setThemeColorsDirty(false)
-    ctx.setProtection(reparsed.protection)
-    ctx.setProtectionDirty(false)
-    // no onWriteProtectionLoaded here: saving must not re-lock the session
-    ctx.setWriteProtection(reparsed.writeProtection)
-    ctx.setWriteProtectionDirty(false)
-    ctx.setRemovePersonalInfo(reparsed.removePersonalInfo)
-    ctx.setRemovePersonalInfoDirty(false)
-    ctx.dirtyRef.current = false
-    ctx.setStatus(
-      auto ? { key: 'appAutoSavedAt', params: { time: new Date().toLocaleTimeString() } } : '',
-    )
+    // flushSync: the editor already has the new indexes, and the next queued save reads
+    // the parsed document they belong to from the last render
+    flushSync(() => {
+      ctx.setDocCss(docStyleCss(reparsed))
+      ctx.setDoc((prev) =>
+        prev
+          ? {
+              ...prev,
+              parsed: reparsed,
+              emptyOnDisk: false,
+            }
+          : prev,
+      )
+      ctx.setSection(readSectionSettings(reparsed))
+      ctx.setSections(readSections(reparsed))
+      ctx.setSectionDirty(false)
+      ctx.setPageColor(readPageColor(reparsed))
+      ctx.setPageColorDirty(false)
+      ctx.setHeader(
+        reparsed.headerText || reparsed.headerHasPageNumber || reparsed.headerParas?.length
+          ? {
+              text: reparsed.headerText ?? '',
+              pageNumber: reparsed.headerHasPageNumber,
+              paras: reparsed.headerParas ?? undefined,
+            }
+          : null,
+      )
+      ctx.setHeaderDirty(false)
+      ctx.setFooter(
+        reparsed.footerText || reparsed.footerHasPageNumber || reparsed.footerParas?.length
+          ? {
+              text: reparsed.footerText ?? '',
+              pageNumber: reparsed.footerHasPageNumber,
+              paras: reparsed.footerParas ?? undefined,
+            }
+          : null,
+      )
+      ctx.setFooterDirty(false)
+      ctx.setHfVariants(hfVariantsFromParsed(reparsed))
+      resetCrossDocEditState(ctx)
+      ctx.setHfVariantsDirty([])
+      ctx.setTitlePg(reparsed.titlePg ?? false)
+      ctx.setTitlePgDirty(false)
+      ctx.setEvenOddHf(reparsed.evenAndOddHeaders ?? false)
+      ctx.setEvenOddHfDirty(false)
+      ctx.setMirrorMargins(reparsed.mirrorMargins ?? false)
+      ctx.setMirrorMarginsDirty(false)
+      ctx.setTrackRevisionsDirty(false)
+      ctx.setComments(reparsed.comments)
+      ctx.setCommentsDirty(false)
+      ctx.setWatermark(reparsed.watermarkText ?? null)
+      ctx.setWatermarkDirty(false)
+      ctx.setWatermarkStyle(null)
+      ctx.setWatermarkPicture(null)
+      ctx.setInkAnnotations(annotationsFromParsed(reparsed.inks))
+      ctx.setInksDirty(false)
+      ctx.setFootnotes(reparsed.footnotes)
+      ctx.setEndnotes(reparsed.endnotes)
+      ctx.setNotesDirty(false)
+      ctx.setSources(reparsed.sources)
+      ctx.setSourcesDirty(false)
+      ctx.setZoteroDocumentData(reparsed.zoteroDocumentData)
+      ctx.setZoteroDocumentDataDirty(false)
+      ctx.setThemeFonts(reparsed.themeFonts ?? null)
+      ctx.setThemeFontsDirty(false)
+      ctx.setThemeFormat(null)
+      ctx.setThemeFormatDirty(false)
+      ctx.setThemeColors(reparsed.themeColors ?? null)
+      ctx.setThemeColorsDirty(false)
+      ctx.setProtection(reparsed.protection)
+      ctx.setProtectionDirty(false)
+      // no onWriteProtectionLoaded here: saving must not re-lock the session
+      ctx.setWriteProtection(reparsed.writeProtection)
+      ctx.setWriteProtectionDirty(false)
+      ctx.setRemovePersonalInfo(reparsed.removePersonalInfo)
+      ctx.setRemovePersonalInfoDirty(false)
+      ctx.dirtyRef.current = false
+      ctx.setStatus(
+        auto ? { key: 'appAutoSavedAt', params: { time: new Date().toLocaleTimeString() } } : '',
+      )
+    })
     if (!auto) showToast(t('appSaved'))
     return true
   } catch (err) {
+    if (docGeneration !== generation) return false
     reportFileFailure(ctx, 'appSaveFailed', err, !auto)
     return false
   } finally {

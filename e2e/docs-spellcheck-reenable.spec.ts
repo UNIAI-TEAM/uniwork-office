@@ -76,10 +76,12 @@ test('re-enabling spellcheck respells existing text without user input', async (
     await docPage.waitFor()
 
     await docPage.click()
-    await editor.keyboard.type('Je vais a la mison ce soir', { delay: 20 })
+    // Commit several alphabetic typos: a single short underline can be less
+    // than the required pixel delta on the Windows native checker.
+    await editor.keyboard.type('The misspeled shippment arived yesterdai. ', { delay: 20 })
     await editor.keyboard.press('Enter')
-    await editor.keyboard.type('encore la mison demain matin', { delay: 20 })
-    await expect.poll(() => pageText(editor), POLL).toContain('demain matin')
+    await editor.keyboard.type('We reviwed the invoise and reciept today. ', { delay: 20 })
+    await expect.poll(() => pageText(editor), POLL).toContain('reciept today.')
 
     // no squiggles at all (e.g. the dictionary could not be provisioned in
     // this environment): the pixel assertions below would be meaningless
@@ -92,6 +94,7 @@ test('re-enabling spellcheck respells existing text without user input', async (
     await spelling.waitFor()
 
     await spelling.click()
+    await expect(editor.locator('.doc-page')).toHaveAttribute('spellcheck', 'false')
     await expect
       .poll(() => redCount(editor), { ...POLL, message: 'markers clear once spellcheck is off' })
       .toBeLessThanOrEqual(baseline - SQUIGGLE_PIXELS)
@@ -99,6 +102,7 @@ test('re-enabling spellcheck respells existing text without user input', async (
 
     // re-enable via the ribbon only — no click into the text, no typing
     await spelling.click()
+    await expect(docPage).toBeVisible()
     await expect
       .poll(() => redCount(editor), {
         ...POLL,

@@ -1,7 +1,8 @@
 import {
-  StepIcon,
+  AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
+  useAttachmentPreviews,
   useSkillAttachments,
   SkillAttachmentDraft,
   SkillAttachmentMenu,
@@ -29,7 +30,7 @@ import {
   loadAiPanelWidth,
   saveAiPanelWidth,
 } from '@genoffice/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
@@ -123,6 +124,8 @@ import {
   type EditQueueItem,
 } from './edit-queue'
 import { buildProjection } from './redact'
+
+const readAttachmentPreview = (path: string) => window.htmlApi.readAttachmentImage(path)
 
 /** [chip label, composer prefill]: blank page → design something new; page with content → rework it */
 const GENERATE_STARTERS = [
@@ -433,41 +436,14 @@ export function AiPanel({
   const sendSeqRef = useRef(0)
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
-  /** data-URL previews for image attachments, keyed by path */
-  const [attachmentPreviews, setAttachmentPreviews] = useState<Record<string, string>>({})
-  const previewRequestedRef = useRef(new Set<string>())
+  const attachmentPreviews = useAttachmentPreviews({
+    attachments,
+    chat,
+    imageExtensions: ATTACHMENT_IMAGE_EXTS,
+    readImage: readAttachmentPreview,
+  })
   /** attachments consumed by earlier sends: the files skill keeps reading them in follow-up turns */
   const sentAttachmentsRef = useRef<AttachmentMeta[]>([])
-  useEffect(() => {
-    const wanted = [...attachments, ...chat.flatMap((e) => e.attachments ?? [])]
-    const alive = new Set(wanted.map((a) => a.path))
-    setAttachmentPreviews((prev) => {
-      const stale = Object.keys(prev).filter((path) => !alive.has(path))
-      if (stale.length === 0) return prev
-      const next = { ...prev }
-      for (const path of stale) delete next[path]
-      return next
-    })
-    for (const path of previewRequestedRef.current) {
-      if (!alive.has(path)) previewRequestedRef.current.delete(path)
-    }
-    for (const a of wanted) {
-      if (!ATTACHMENT_IMAGE_EXTS.has(a.ext) || previewRequestedRef.current.has(a.path)) continue
-      previewRequestedRef.current.add(a.path)
-      void window.htmlApi
-        .readAttachmentImage(a.path)
-        .then((r) => {
-          if (!previewRequestedRef.current.has(a.path)) return
-          if (r.ok && r.base64 && r.mime) {
-            setAttachmentPreviews((prev) => ({
-              ...prev,
-              [a.path]: `data:${r.mime};base64,${r.base64}`,
-            }))
-          }
-        })
-        .catch(() => previewRequestedRef.current.delete(a.path))
-    }
-  }, [attachments, chat])
   const availableAttachments = (): AttachmentMeta[] => {
     const seen = new Set<string>()
     return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) => {
@@ -1435,7 +1411,12 @@ export function AiPanel({
     if (open) uniworkGate.flushPendingRefusal()
   }, [open, uniworkGate])
 
-  const docEmpty = chat.length === 0 && isDocEmpty(deps.access.getText())
+  // The composer rerenders on each keystroke; only the page source changes its blank state.
+  const starterSource = chat.length === 0 ? deps.access.getText() : null
+  const docEmpty = useMemo(
+    () => starterSource !== null && isDocEmpty(starterSource),
+    [starterSource],
+  )
 
   const lastEntry = chat.at(-1)
   const panelLiveAnnouncement =
@@ -2079,77 +2060,11 @@ export function AiPanel({
  *  "Worked · N steps" when they finish; a manual toggle always wins */
 function ToolChipList({ tools }: { tools: ToolActivity[] }) {
   const { lang, t: tr } = useI18n()
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  const [userOpen, setUserOpen] = useState<boolean | null>(null)
-
-  const toggle = (j: number) => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(j)) next.delete(j)
-      else next.add(j)
-      return next
-    })
-  }
-
-  const anyRunning = tools.some((tool) => tool.running)
-  const open = userOpen ?? anyRunning
-  const label = anyRunning ? tr('aiGroupWorking') : workedStepsLabel(tr, lang, tools.length)
-
   return (
-    <div className="ai-work-group">
-      <button
-        type="button"
-        className={`ai-work-group-summary${anyRunning ? ' running' : ''}`}
-        aria-expanded={open}
-        onClick={() => setUserOpen(!open)}
-      >
-        {anyRunning && !open && <span className="ai-tool-chip-spinner" aria-hidden />}
-        <span className="ai-work-group-label">{label}</span>
-        <span className={`ai-tool-chip-caret${open ? ' open' : ''}`} aria-hidden>
-          ›
-        </span>
-      </button>
-      <div className={`ai-work-group-body${open ? ' open' : ''}`}>
-        <div className="ai-work-group-body-inner">
-          {tools.map((tool, j) => {
-            const hasOutput = !tool.running && !!tool.output
-            const isOpen = expanded.has(j)
-            const stepStatus = tool.running ? 'running' : tool.isError ? 'error' : 'done'
-            return (
-              <div key={j} className="ai-step-row">
-                <span className={`ai-step-icon ${stepStatus}`} aria-hidden>
-                  <StepIcon status={stepStatus} />
-                </span>
-                <div className="ai-step-content">
-                  {hasOutput ? (
-                    <button
-                      type="button"
-                      className="ai-step-title clickable"
-                      data-tip={tool.name}
-                      aria-expanded={isOpen}
-                      onClick={() => toggle(j)}
-                    >
-                      {tool.summary}
-                    </button>
-                  ) : (
-                    <span className="ai-step-title" data-tip={tool.name}>
-                      {tool.summary}
-                    </span>
-                  )}
-                  {hasOutput && isOpen && (
-                    <div className="ai-step-detail">
-                      <div className="ai-tool-output">
-                        <div className="ai-tool-output-pre">{tool.output}</div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
+    <AiWorkGroup
+      tools={tools}
+      label={(running, n) => (running ? tr('aiGroupWorking') : workedStepsLabel(tr, lang, n))}
+    />
   )
 }
 

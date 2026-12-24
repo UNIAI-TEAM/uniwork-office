@@ -16,6 +16,7 @@ import {
   patchPendingSectPr,
   pendingSectionAt,
   rewritePendingSectPrs,
+  sectionBlockRanges,
   sectionIndexAtBlock,
 } from '../src/renderer/ai/pending-sections'
 import { buildDocContext } from '../src/renderer/ai/protocol'
@@ -149,7 +150,8 @@ describe('resolvePageSetup', () => {
     )
     if ('error' in r) throw new Error(r.error)
     const xml = applyResolvedPageSetup(LETTER_SECT_PR, r)
-    expect(xml).toContain('<w:cols w:num="2" w:space="567"/>')
+    // The section already had a column tag, so it is edited in place and keeps its order.
+    expect(xml).toContain('<w:cols w:space="567" w:num="2"/>')
     expect(xml).toContain('<w:titlePg/>')
     expect(xml).toContain('<w:pgNumType w:fmt="lowerRoman" w:start="1"/>')
     const again = resolvePageSetup({ pageNumberStart: null }, sectionFromSectPr(xml, 0, 4))
@@ -302,6 +304,11 @@ describe('unsaved section breaks', () => {
       sectionIndexAtBlock(editor.state.doc, sections, i),
     )
     expect(owners).toEqual([0, 0, 0, 1, 1, 1, 2, 2])
+    expect(sectionBlockRanges(editor.state.doc, sections)).toEqual([
+      { first: 0, last: 2 },
+      { first: 3, last: 5 },
+      { first: 6, last: 7 },
+    ])
   })
 
   it('patches the break paragraph closing the addressed section, even when the copies are identical', () => {
@@ -321,6 +328,17 @@ describe('unsaved section breaks', () => {
     expect(genXmlAt(editor, 5)).toContain('w:orient="landscape"')
     expect(genXmlAt(editor, 5)).toContain('<w:type w:val="continuous"/>')
     expect(genXmlAt(editor, 2)).toBe(`<w:p><w:pPr>${LETTER_SECT_PR}</w:pPr></w:p>`)
+  })
+
+  it('keeps the earliest owning section for repeated and out-of-order saved boundaries', () => {
+    const editor = createEditor(['a', 'b', 'c', 'd', 'e'])
+    const sections = [1, 1, 0, 3].map((end) => sectionFromSectPr(LETTER_SECT_PR, 0, end))
+    expect(sectionBlockRanges(editor.state.doc, sections)).toEqual([
+      { first: 0, last: 1 },
+      { first: -1, last: -1 },
+      { first: -1, last: -1 },
+      { first: 2, last: 4 },
+    ])
   })
 
   it('reports a removed break paragraph and refuses saved sections', () => {

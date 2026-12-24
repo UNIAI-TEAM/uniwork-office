@@ -1,3 +1,4 @@
+import { clarifyZhTW } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const zhTW = {
@@ -187,16 +188,7 @@ export const zhTW = {
   aiCmdToc: '已插入目錄({count} 個項目)',
   aiCmdSkipped: '(略過 {count} 個受保護區塊)',
   aiViewOnlyNotice: '唯讀文件:AI 可以閱讀並回答問題,但無法編輯。',
-  aiClarifyTitle: '繼續之前先確認幾個問題',
-  aiClarifyDecide: '幫我決定',
-  aiClarifyDecideAnswer: '（幫我決定）',
-  aiClarifyMulti: '可複選',
-  aiClarifyNext: '下一題',
-  aiClarifyPrev: '上一題',
-  aiClarifyOther: '其他(可填寫)',
-  aiClarifySelected: '已選 {n} 項',
-  aiClarifySkip: '略過',
-  aiClarifySubmit: '繼續',
+  ...clarifyZhTW,
   aiSumClarify: '已回答釐清問題',
   aiSumClarifySkipped: '已略過釐清問題',
   aiStarterMindMap: '為這份文件產生心智圖',

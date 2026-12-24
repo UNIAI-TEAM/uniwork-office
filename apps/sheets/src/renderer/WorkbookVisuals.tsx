@@ -16,6 +16,7 @@ import {
   valueAxisScale,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { sheetMetrics, sizesWithCells } from './drawing-metrics'
 import { ColorDropdown } from './ColorDropdown'
 import { t } from './i18n/locale'
 import { oleCaption, oleFrameStyle, oleRenderKind } from './ole-visual'
@@ -199,10 +200,15 @@ export interface InstalledVisualFrame {
   readonly height: number
 }
 
-const installedFrames = new Map<string, InstalledVisualFrame[]>()
+const installedFrames = new Map<string, { frames: InstalledVisualFrame[]; count: number }>()
+
+/// Includes deliberately invisible drawings, so printing does not wait for their DOM.
+export function installedVisualCount(sheetId: string): number {
+  return installedFrames.get(sheetId)?.count ?? 0
+}
 
 export function installedVisualFrames(sheetId: string): readonly InstalledVisualFrame[] {
-  return installedFrames.get(sheetId) ?? []
+  return installedFrames.get(sheetId)?.frames ?? []
 }
 
 export function installWorkbookVisuals(
@@ -214,12 +220,24 @@ export function installWorkbookVisuals(
 ): Disposable[] {
   const workbook = runtime.univerAPI.getActiveWorkbook()
   if (!workbook) return []
-  const disposables: Disposable[] = []
+  const visuals = file.visuals.filter((candidate) => candidate.sheetId === sheetId)
+  if (visuals.length === 0) return []
+  const worksheet = workbook.getSheetBySheetId(sheetId)
+  if (!worksheet) return []
   const frames: InstalledVisualFrame[] = []
-  installedFrames.set(sheetId, frames)
-  for (const visual of file.visuals.filter((candidate) => candidate.sheetId === sheetId)) {
-    const worksheet = workbook.getSheetBySheetId(visual.sheetId)
-    if (!worksheet) continue
+  installedFrames.set(sheetId, { frames, count: visuals.length })
+  const disposables: Disposable[] = [
+    {
+      dispose() {
+        if (installedFrames.get(sheetId)?.frames === frames) installedFrames.delete(sheetId)
+      },
+    },
+  ]
+  const nominal = sheetMetrics(worksheet, false)
+  const visible = sheetMetrics(worksheet, true)
+  const rtl = worksheet.getSheet().getConfig().rightToLeft === BooleanNumber.TRUE
+  for (const visual of visuals) {
+    const { columnWidth, rowHeight } = sizesWithCells(visual) ? visible : nominal
     const componentKey = `xlsx-${file.sessionId}-${visual.id}`
     const editable =
       isEditableShape(visual) ||
@@ -246,21 +264,35 @@ export function installWorkbookVisuals(
     // Pixel-exact frame (Excel twoCellAnchor semantics): each marker is a
     // cell plus an EMU offset inside it, so the box runs from the `from`
     // marker to the `to` marker — not across the whole cell range.
-    const columnWidth = (index: number): number => Math.max(worksheet.getColumnWidth(index), 1)
-    const rowHeight = (index: number): number => Math.max(worksheet.getRowHeight(index), 1)
-    let marginX = Math.max(0, visual.anchor.fromColumnOffset / EMU_PER_PIXEL)
-    let marginY = Math.max(0, visual.anchor.fromRowOffset / EMU_PER_PIXEL)
+    let marginX =
+      columnWidth(fromColumn) === 0
+        ? 0
+        : Math.max(0, visual.anchor.fromColumnOffset / EMU_PER_PIXEL)
+    let marginY =
+      rowHeight(fromRow) === 0 ? 0 : Math.max(0, visual.anchor.fromRowOffset / EMU_PER_PIXEL)
     const explicitTo = visual.anchor.explicitTo === true
     let width = markerSpan(
       { index: fromColumn, offset: marginX },
-      clampExplicitTo(markerFrom(toColumn, visual.anchor.toColumnOffset), explicitTo, columnWidth),
+      clampExplicitTo(
+        gridMarker(toColumn, visual.anchor.toColumnOffset, columnWidth),
+        explicitTo,
+        columnWidth,
+      ),
       columnWidth,
     )
     let height = markerSpan(
       { index: fromRow, offset: marginY },
-      clampExplicitTo(markerFrom(toRow, visual.anchor.toRowOffset), explicitTo, rowHeight),
+      clampExplicitTo(
+        gridMarker(toRow, visual.anchor.toRowOffset, rowHeight),
+        explicitTo,
+        rowHeight,
+      ),
       rowHeight,
     )
+    // An object wholly inside hidden lines has no display box. It still
+    // exists in the file, and reappears when those lines are shown.
+    if ((width <= 0 && columnWidth(fromColumn) === 0) || (height <= 0 && rowHeight(fromRow) === 0))
+      continue
     // A rotated shape's anchor holds its rotated bounds while xfrm ext keeps
     // the true frame; both share the same center. The float container clips
     // (Univer overflow-hidden), so re-anchor it to the AABB of the rotated
@@ -326,7 +358,6 @@ export function installWorkbookVisuals(
     // lands mirrored). Univer positions the DOM from the anchor cell's
     // mirrored left edge, so restate the margin as "mirrored box left minus
     // that edge": colWidth(from) - marginX - width.
-    const rtl = worksheet.getSheet().getConfig().rightToLeft === BooleanNumber.TRUE
     const anchoredMarginX = rtl ? columnWidth(fromColumn) - marginX - frameWidth : marginX
     const layout = framed
       ? floatDomLayout({
@@ -397,9 +428,7 @@ export function installSparklines(
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const worksheet = workbook?.getSheetBySheetId(sheetId)
   if (!workbook || !worksheet) return []
-  const sheetIdByName = new Map(
-    workbook.getSheets().map((sheet) => [sheet.getSheetName(), sheet.getSheetId()] as const),
-  )
+  const sheetByName = new Map(workbook.getSheets().map((sheet) => [sheet.getSheetName(), sheet]))
   const disposables: Disposable[] = []
   let budget = MAX_SPARKLINES_PER_SHEET
   for (const [groupIndex, group] of groups.entries()) {
@@ -407,9 +436,7 @@ export function installSparklines(
       if (budget <= 0) return disposables
       budget -= 1
       const split = splitSheetRef(entry.sourceRef)
-      const source = split
-        ? workbook.getSheetBySheetId(sheetIdByName.get(split.sheetName) ?? '')
-        : worksheet
+      const source = split ? sheetByName.get(split.sheetName) : worksheet
       if (!source) continue
       let values: number[]
       let host: { row: number; column: number }
@@ -845,10 +872,6 @@ export function floatDomLayout(frame: FloatDomLayout): FloatDomLayout {
 }
 /// Frames smaller than this collapse resize handles into each other.
 const MIN_FRAME_PIXELS = 24
-/// xlsx sheet limits: drags may leave the data-sized lazy grid (install
-/// grows it to the anchor), but never the real spreadsheet bounds.
-const XLSX_MAX_COLUMN = 16383
-const XLSX_MAX_ROW = 1048575
 
 /// One edge of a drawing anchor: a cell index plus a pixel offset inside
 /// that cell (the px equivalent of xlsx's `<xdr:col>` + `<xdr:colOff>`).
@@ -897,6 +920,16 @@ export function clampExplicitTo(
 ): AnchorMarker {
   if (!explicitTo || to.offset <= sizeOf(to.index)) return to
   return { index: to.index, offset: sizeOf(to.index) }
+}
+
+/// In the visible grid, both boundaries of a hidden cell coincide. Even a
+/// stored positive marker offset in that cell projects to the same edge.
+function gridMarker(
+  index: number,
+  offsetEmu: number,
+  sizeOf: (index: number) => number,
+): AnchorMarker {
+  return markerFrom(index, sizeOf(index) === 0 ? 0 : offsetEmu)
 }
 
 /// Pixel distance between two markers (negative when `to` sits before `from`).
@@ -987,31 +1020,29 @@ function EditableShapeVisual({
     // defaults — install grows the grid to the committed anchor, and Univer
     // gives the new rows/columns exactly these default sizes.
     const config = worksheet.getSheet().getConfig()
-    const gridColumns = worksheet.getMaxColumns()
-    const gridRows = worksheet.getMaxRows()
-    const columnWidth = (index: number): number =>
-      index < gridColumns
-        ? Math.max(worksheet.getColumnWidth(index), 1)
-        : Math.max(config.defaultColumnWidth, 1)
-    const rowHeight = (index: number): number =>
-      index < gridRows
-        ? Math.max(worksheet.getRowHeight(index), 1)
-        : Math.max(config.defaultRowHeight, 1)
-    const maxColumn = XLSX_MAX_COLUMN
-    const maxRow = XLSX_MAX_ROW
-    let fromX = markerFrom(anchor.fromColumn, anchor.fromColumnOffset)
-    let fromY = markerFrom(anchor.fromRow, anchor.fromRowOffset)
+    // The pointer moves over visible cells only. A drawing that does not size
+    // with cells still measures its frame over the hidden ones.
+    const visible = sheetMetrics(worksheet, true)
+    const { columnWidth, rowHeight, maxColumn, maxRow } = sizesWithCells(visual)
+      ? visible
+      : sheetMetrics(worksheet, false)
+    let fromX = gridMarker(anchor.fromColumn, anchor.fromColumnOffset, columnWidth)
+    let fromY = gridMarker(anchor.fromRow, anchor.fromRowOffset, rowHeight)
     // Drag from the clamped geometry the user sees, not the raw overflowing
     // offsets — otherwise walkMarker re-expands an explicit-to anchor to its
     // walked size on commit. The rebuilt anchor is fully normalized, so it
     // rightly drops the explicitTo flag.
     const explicitTo = anchor.explicitTo === true
     let toX = clampExplicitTo(
-      markerFrom(anchor.toColumn, anchor.toColumnOffset),
+      gridMarker(anchor.toColumn, anchor.toColumnOffset, columnWidth),
       explicitTo,
       columnWidth,
     )
-    let toY = clampExplicitTo(markerFrom(anchor.toRow, anchor.toRowOffset), explicitTo, rowHeight)
+    let toY = clampExplicitTo(
+      gridMarker(anchor.toRow, anchor.toRowOffset, rowHeight),
+      explicitTo,
+      rowHeight,
+    )
     // RTL sheets render mirrored geometry from logical anchors, so a screen
     // drag maps to the opposite logical x-shift and the opposite logical edge.
     const rtl = config.rightToLeft === BooleanNumber.TRUE
@@ -1024,18 +1055,21 @@ function EditableShapeVisual({
       // actually covered to both markers, so a clamped drag cannot shrink
       // the frame.
       const effectiveShift = (
-        delta: number,
+        screenDelta: number,
         from: AnchorMarker,
         to: AnchorMarker,
+        visibleSizeOf: (index: number) => number,
         sizeOf: (index: number) => number,
         maxIndex: number,
       ): number => {
-        if (delta === 0) return 0
+        if (screenDelta === 0) return 0
+        const dropped = walkMarker(from, screenDelta, visibleSizeOf, maxIndex)
+        const delta = markerSpan(from, dropped, sizeOf)
         const leading = delta > 0 ? to : from
         return markerSpan(leading, walkMarker(leading, delta, sizeOf, maxIndex), sizeOf)
       }
-      const shiftX = effectiveShift(dx, fromX, toX, columnWidth, maxColumn)
-      const shiftY = effectiveShift(dy, fromY, toY, rowHeight, maxRow)
+      const shiftX = effectiveShift(dx, fromX, toX, visible.columnWidth, columnWidth, maxColumn)
+      const shiftY = effectiveShift(dy, fromY, toY, visible.rowHeight, rowHeight, maxRow)
       fromX = walkMarker(fromX, shiftX, columnWidth, maxColumn)
       fromY = walkMarker(fromY, shiftY, rowHeight, maxRow)
       toX = walkMarker(toX, shiftX, columnWidth, maxColumn)
@@ -1043,16 +1077,34 @@ function EditableShapeVisual({
     } else {
       // Resize handles: each edge moves its own anchor marker,
       // never past the opposite edge minus the minimum frame.
+      const moveLeadingEdge = (
+        delta: number,
+        from: AnchorMarker,
+        to: AnchorMarker,
+        visibleSizeOf: (index: number) => number,
+        sizeOf: (index: number) => number,
+        maxIndex: number,
+      ): [AnchorMarker, AnchorMarker] => {
+        const size = markerSpan(from, to, sizeOf)
+        const edge = walkMarker(
+          from,
+          Math.min(delta, size - MIN_FRAME_PIXELS),
+          visibleSizeOf,
+          maxIndex,
+        )
+        if (visibleSizeOf === sizeOf) return [edge, to]
+        // Hidden cells count in the frame but not on screen: walk the opposite
+        // edge again so that it stays where the user sees it.
+        const covered = markerSpan(from, edge, visibleSizeOf)
+        return [edge, walkMarker(edge, size - covered, sizeOf, maxIndex)]
+      }
       if (cornerEast(corner)) {
         toX = walkMarker(toX, dx, columnWidth, maxColumn)
         if (markerSpan(fromX, toX, columnWidth) < MIN_FRAME_PIXELS) {
           toX = walkMarker(fromX, MIN_FRAME_PIXELS, columnWidth, maxColumn)
         }
       } else if (cornerWest(corner)) {
-        fromX = walkMarker(fromX, dx, columnWidth, maxColumn)
-        if (markerSpan(fromX, toX, columnWidth) < MIN_FRAME_PIXELS) {
-          fromX = walkMarker(toX, -MIN_FRAME_PIXELS, columnWidth, maxColumn)
-        }
+        ;[fromX, toX] = moveLeadingEdge(dx, fromX, toX, visible.columnWidth, columnWidth, maxColumn)
       }
       if (cornerSouth(corner)) {
         toY = walkMarker(toY, dy, rowHeight, maxRow)
@@ -1060,10 +1112,7 @@ function EditableShapeVisual({
           toY = walkMarker(fromY, MIN_FRAME_PIXELS, rowHeight, maxRow)
         }
       } else if (cornerNorth(corner)) {
-        fromY = walkMarker(fromY, dy, rowHeight, maxRow)
-        if (markerSpan(fromY, toY, rowHeight) < MIN_FRAME_PIXELS) {
-          fromY = walkMarker(toY, -MIN_FRAME_PIXELS, rowHeight, maxRow)
-        }
+        ;[fromY, toY] = moveLeadingEdge(dy, fromY, toY, visible.rowHeight, rowHeight, maxRow)
       }
     }
     let frameSize: { width: number; height: number } | undefined

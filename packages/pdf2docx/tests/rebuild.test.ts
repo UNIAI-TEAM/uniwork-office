@@ -544,6 +544,54 @@ describe('rebuildDocx: sections, spacing, floats (P3)', () => {
     expect(parsed.internal.documentXml).toContain('<w:br w:type="column"/>')
   })
 
+  it('fits a landscape section and its TOC tab to its own page after a portrait page', async () => {
+    const a = columnBlock('Sidebar', 72, 232, 520)
+    const entry = columnBlock('Landscape contents', 280, 720, 520)
+    entry.tocEntry = { level: 1, pageNumber: '8' }
+    const landscape = page([a, entry], {
+      index: 1,
+      widthPt: 792,
+      heightPt: 612,
+      sections: [
+        {
+          box: box(72, 508, 720, 520),
+          columns: [
+            { box: a.box, blocks: [a] },
+            { box: entry.box, blocks: [entry] },
+          ],
+          gutterWidthsPt: [48],
+          dir: 'ltr',
+        },
+      ],
+    })
+    const portrait = page([columnBlock('Portrait', 72, 540, 700)])
+    const parsed = await parseDocx(await rebuildDocx([portrait, landscape]))
+    const { readSections } = await import('@genoffice/docx-engine')
+    const sections = readSections(parsed)
+    expect(sections.map((s) => s.settings.pageWidth)).toEqual([12240, 15840])
+    expect(sections[1]!.settings.colWidths).toEqual([3200, 8800])
+    expect(sections[1]!.settings.colSpace).toBe(960)
+    expect(parsed.internal.documentXml).toContain('w:leader="dot" w:pos="8800"')
+  })
+
+  it('keeps a contents tab inside an equal-width Word column when source widths differ slightly', async () => {
+    const a = columnBlock('Sidebar', 72, 288, 700)
+    const entry = columnBlock('Contents', 316, 540, 700)
+    entry.tocEntry = { level: 1, pageNumber: '2' }
+    const section: PageSection = {
+      box: box(72, 688, 540, 700),
+      columns: [
+        { box: a.box, blocks: [a] },
+        { box: entry.box, blocks: [entry] },
+      ],
+      gutterWidthsPt: [28],
+      dir: 'ltr',
+    }
+    const parsed = await parseDocx(await rebuildDocx([page([a, entry], { sections: [section] })]))
+    // Word gets two equal 220pt columns, not the PDF's 216pt and 224pt columns.
+    expect(parsed.internal.documentXml).toContain('w:leader="dot" w:pos="4400"')
+  })
+
   it('unequal columns produce explicit w:col children', async () => {
     const a = columnBlock('narrow a', 72, 172, 700)
     const b = columnBlock('narrow b', 72, 172, 660)
@@ -569,6 +617,40 @@ describe('rebuildDocx: sections, spacing, floats (P3)', () => {
     expect(settings.colWidths).toHaveLength(2)
     expect(settings.colWidths![1]!).toBeGreaterThan(2 * settings.colWidths![0]!)
   })
+
+  it.each(['ltr', 'rtl'] as const)(
+    'keeps distinct %s gaps and divider on intermediate and final sections',
+    async (dir) => {
+      // Same mean gap, widths, page and direction: only the individual gaps
+      // distinguish these adjacent sections.
+      const bands: PageSection[] = [30, 78].map((gap, band) => {
+        const y = 680 - band * 130
+        const columns = [72, 192 + gap, 420].map((x, i) => {
+          const block = columnBlock('Body ' + i, x, x + 120, y)
+          return { box: block.box, blocks: [block] }
+        })
+        return {
+          box: box(72, y - 12, 540, y),
+          columns: dir === 'rtl' ? columns.reverse() : columns,
+          gutterWidthsPt: [gap, 108 - gap],
+          dir,
+          colSep: true,
+        }
+      })
+      const blocks = bands.flatMap((b) => b.columns.flatMap((c) => c.blocks))
+      const parsed = await parseDocx(await rebuildDocx([page(blocks, { sections: bands })]))
+      const { readSections } = await import('@genoffice/docx-engine')
+      const sections = readSections(parsed)
+      expect(sections).toHaveLength(2)
+      for (const [i, s] of sections.entries()) {
+        expect(s.settings).toMatchObject({
+          colSep: true,
+          colWidths: [2400, 2400, 2400],
+          colSpaces: (dir === 'rtl') !== (i === 1) ? [1560, 600] : [600, 1560],
+        })
+      }
+    },
+  )
 
   it('RTL unequal columns keep w:col in flow order (first entry = right/wide column)', async () => {
     // Arabic textbook layout: wide body on the RIGHT, narrow sidebar on the

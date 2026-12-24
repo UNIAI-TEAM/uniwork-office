@@ -1,3 +1,5 @@
+import { clarifyEn } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const en = {
@@ -65,13 +67,7 @@ export const en = {
   aiToolReadSource: 'Read source',
   aiToolApplyOps: 'Applied {n} edit(s)',
   aiToolApplyOpsFailed: 'Edits not applied',
-  aiClarifyDecide: 'Decide for me',
-  aiClarifyDecideAnswer: '(decide for me)',
-  aiClarifyMulti: 'Multiple choice',
-  aiClarifyNext: 'Next',
-  aiClarifyPrev: 'Previous',
-  aiClarifyOther: 'Other (type in)',
-  aiClarifySelected: '{n} selected',
+  ...clarifyInCatalogOrder(clarifyEn),
   aiClarifySkip: 'Skip survey',
   aiClarifySubmit: 'Generate',
   aiToolClarify: 'Questionnaire answered',

@@ -1554,6 +1554,55 @@ describe('document size limits, size_warning, save_blocked, and doc.download (SI
     expect(session.downloadMaxBytes).toBe(4_000)
   })
 
+  it.each(['open', 'api.open'])(
+    'clears a document-derived download limit on %s when the next document has no limit',
+    async (direction) => {
+      const open = {
+        file: { fileId: 'next', name: 'B.docx' },
+        source: { kind: 'bytes' as const, data: new ArrayBuffer(2) },
+      }
+      const { client, host } = setup({ api: { 'api.open': async () => open } })
+      const session = await client.whenInitialized()
+      client.handleOpen(() => ({ opened: true }))
+      await host.open({ ...open, limits: { max_bytes: 6000, warn_ratio: 0.8 } })
+      expect(session.downloadMaxBytes).toBe(6000)
+      if (direction === 'open') await host.open(open)
+      else await client.request('api.open', { fileId: 'next' })
+      expect(session.limits).toEqual(DEFAULT_DOCUMENT_LIMITS)
+      expect(session.downloadMaxBytes).toBeUndefined()
+    },
+  )
+
+  it('keeps the current file limits while another host open is pending and after it is refused', async () => {
+    const { client, host } = setup({
+      getInit: async () => baseInit({ limits: { max_bytes: 9000, warn_ratio: 0.8 } }),
+    })
+    const session = await client.whenInitialized()
+    let refuse!: (reason: Error) => void
+    let started!: () => void
+    const opening = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    client.handleOpen(async () => {
+      started()
+      return new Promise<never>((_, reject) => {
+        refuse = reject
+      })
+    })
+    const result = host.open({
+      file: { fileId: 'next', name: 'B.docx' },
+      source: { kind: 'bytes', data: new ArrayBuffer(2) },
+      limits: { max_bytes: 5000, warn_ratio: 0.7 },
+    })
+    await opening
+    const pendingLimit = session.limits?.max_bytes
+    refuse(new Error('open a new frame for this file'))
+    await expect(result).rejects.toBeDefined()
+    expect([pendingLimit, session.limits?.max_bytes, session.downloadMaxBytes]).toEqual([
+      9000, 9000, 9000,
+    ])
+  })
+
   it('an api.open result without limits resets session.limits to the init limits (no leak of the previous document)', async () => {
     const { client, host } = setup({
       getInit: async () => baseInit({ limits: { max_bytes: 10_000, warn_ratio: 0.85 } }),

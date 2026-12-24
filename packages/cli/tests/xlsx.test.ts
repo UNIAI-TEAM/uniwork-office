@@ -14,6 +14,24 @@ async function part(path: string, name: string): Promise<string> {
 }
 
 describe('genoffice create --type xlsx / sheet', () => {
+  it('refuses --cells with the ops-only --dry-run option without editing the workbook', async () => {
+    const dir = tempDir()
+    const table = join(dir, 'input.json')
+    const book = join(dir, 'input.xlsx')
+    writeFileSync(table, '[["Budget"],[42]]')
+    expect((await run(['create', '--type', 'xlsx', '--from', table, '--out', book])).code).toBe(0)
+    const before = readFileSync(book)
+    const changes = join(dir, 'changes.json')
+    writeFileSync(changes, '[{"cell":"A2","value":24}]')
+    const r = await run(['sheet', 'apply', book, '--cells', changes, '--dry-run', '--json'])
+    expect(readFileSync(book).equals(before)).toBe(true)
+    expect(r.code).toBe(1)
+    expect(r.json()).toMatchObject({
+      error: 'invalid_argument',
+      message: expect.stringContaining('--ops'),
+    })
+  })
+
   it('builds a workbook from a JSON table with formulas', async () => {
     const dir = tempDir()
     const table = join(dir, 'table.json')
@@ -102,6 +120,80 @@ describe('genoffice create --type xlsx / sheet', () => {
     ])
     expect(conv.code).toBe(0)
     expect(conv.json().detail.sheet).toBe('data_final__v2')
+  })
+
+  it('leaves an existing output intact when a later header extends beyond XFD', async () => {
+    const dir = tempDir()
+    const table = join(dir, 'wide.json')
+    const out = join(dir, 'previous.xlsx')
+    writeFileSync(
+      table,
+      JSON.stringify({
+        sheets: [
+          { name: 'Valid', rows: [['keep']] },
+          { name: 'Too wide', rows: [['header', ...Array(16_384).fill(null)]] },
+        ],
+      }),
+    )
+    writeFileSync(out, 'previous contents')
+    const r = await run([
+      'create',
+      '--type',
+      'xlsx',
+      '--from',
+      table,
+      '--out',
+      out,
+      '--header',
+      '--force',
+      '--json',
+    ])
+    expect(r.json()).toMatchObject({
+      status: 'error',
+      error: 'op_rejected',
+      detail: { failures: [{ index: 3, op: 'set_filter', reason: 'op_rejected' }] },
+    })
+    expect(readFileSync(out, 'utf8')).toBe('previous contents')
+  })
+
+  it('freezes and filters each nonempty imported sheet using its own extent', async () => {
+    const dir = tempDir()
+    const table = join(dir, 'headers.json')
+    const out = join(dir, 'headers.xlsx')
+    writeFileSync(
+      table,
+      JSON.stringify({
+        sheets: [
+          { name: 'Empty', rows: [[], []] },
+          { name: 'Header', rows: [['one']] },
+          { name: 'Amounts', rows: [['qty'], [2, '=A2+1'], [4]] },
+        ],
+      }),
+    )
+    const r = await run([
+      'create',
+      '--type',
+      'xlsx',
+      '--from',
+      table,
+      '--out',
+      out,
+      '--header',
+      '--json',
+    ])
+    expect(r.code).toBe(0)
+    expect(await part(out, 'xl/worksheets/sheet1.xml')).not.toMatch(/<autoFilter|<pane /)
+    for (const [i, range] of [
+      [2, 'A1:A2'],
+      [3, 'A1:B3'],
+    ] as const) {
+      const xml = await part(out, `xl/worksheets/sheet${i}.xml`)
+      expect(xml).toContain(`<autoFilter ref="${range}"`)
+      expect(xml).toMatch(/<pane [^>]*ySplit="1"/)
+    }
+    const amounts = await part(out, 'xl/worksheets/sheet3.xml')
+    expect(amounts).toContain('<f>A2+1</f>')
+    if (sidecar) expect(amounts).toContain('<v>3</v>')
   })
 
   it('types ISO dates, honours sep= and --decimal, and --header freezes and filters', async () => {
@@ -502,6 +594,29 @@ describe('genoffice sheet read: --cols, --max-rows, --where, --stats', () => {
 })
 
 describe('genoffice convert xlsx → csv', () => {
+  it.skipIf(!sidecar)(
+    'retains blank rows, offsets and trailing delimiters in a sparse export',
+    async () => {
+      const dir = tempDir()
+      const table = join(dir, 'orders.json')
+      const xlsx = join(dir, 'orders.xlsx')
+      writeFileSync(
+        table,
+        JSON.stringify([
+          ['Order', null, null, 'Status'],
+          ['PO-9'],
+          [],
+          [null, null, null, 'Reviewed, "OK"'],
+        ]),
+      )
+      expect((await run(['create', '--type', 'xlsx', '--from', table, '--out', xlsx])).code).toBe(0)
+      expect((await run(['convert', xlsx, '--to', 'csv'])).code).toBe(0)
+      expect(readFileSync(join(dir, 'orders.csv'), 'utf8')).toBe(
+        '\uFEFFOrder,,,Status\r\nPO-9,,,\r\n,,,\r\n,,,"Reviewed, ""OK"""\r\n',
+      )
+    },
+  )
+
   it.skipIf(!sidecar)('writes the active sheet as displayed text with a BOM', async () => {
     const dir = tempDir()
     const table = join(dir, 'table.json')

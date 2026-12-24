@@ -7,38 +7,15 @@ import { previewChars } from '../preview'
 import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT, type CommandResult } from '../result'
 
-export const pdfCommand: CommandDef = {
-  name: 'pdf',
-  summary: 'Read the text layer of a PDF page by page, without any app process.',
-  usage: 'pdf read <file.pdf> [--page n | --range a-b] [--password <pw>] [--full | --max-chars n]',
-  options: [
-    { name: 'page', value: 'n', description: 'read: only this 1-based page' },
-    {
-      name: 'range',
-      value: 'a-b',
-      description: `read: 1-based page range (default: the first ${PDF_DEFAULT_PAGES} pages)`,
-    },
-    { name: 'password', value: 'pw', description: 'password for an encrypted PDF' },
-    {
-      name: 'full',
-      description: 'read: every page with its whole text instead of a clipped preview',
-    },
-    {
-      name: 'max-chars',
-      value: 'n',
-      description: `read: preview length per page (default ${PDF_PAGE_PREVIEW_CHARS}); clipped text ends in …(+n chars)`,
-    },
-  ],
-  async run(args, ctx) {
-    const [verb, file] = args.positionals
-    if (verb !== 'read') {
-      throw new CliError(EXIT.usage, 'expected "pdf read <file.pdf>"', undefined, {
-        reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
-        suggestion: 'run `genoffice help pdf`',
-      })
-    }
-    return read(file, args, ctx)
-  },
+export const execute: CommandDef['run'] = async (args, ctx) => {
+  const [verb, file] = args.positionals
+  if (verb !== 'read') {
+    throw new CliError(EXIT.usage, 'expected "pdf read <file.pdf>"', undefined, {
+      reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
+      suggestion: 'run `genoffice help pdf`',
+    })
+  }
+  return read(file, args, ctx)
 }
 
 type Args = Parameters<CommandDef['run']>[0]
@@ -127,3 +104,5 @@ function loadError(err: unknown, password: string | undefined): unknown {
     reason: 'unsupported',
   })
 }
+
+export { pdfCommand } from './document-commands'

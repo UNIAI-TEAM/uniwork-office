@@ -2,8 +2,7 @@
  * Save in the Sheets frame (UNI-1016): the renderer's WorkbookSaveRequest -> new xlsx bytes.
  *
  * Mirrors the desktop pipeline with the same gateway code:
- *   - `resolveSaveRequest` is apps/sheets/src/main/sheets-main.ts `writeWorkbookTo` (sheet-op
- *     resolution, sheetId -> file sheet name for every edit family). Keep the two in step.
+ *   - Apps and frames use the same pure sheet-id translator from apps/sheets/src/shared.
  *   - `saveWorkbookBytes` is packages/xlsx-gateway/src/gateway/xlsx-package-io.ts
  *     `saveWorkbookViaSidecar` with the session's bytes in memory instead of a snapshot file: the
  *     gateway planner (planCellEditsToXlsx) reads parts through a lazy JSZip entry source, the
@@ -12,337 +11,21 @@
  */
 import JSZip from 'jszip'
 import type {
-  CellEdit,
   EntrySource,
   MutationPlan,
-  SheetStructuralOps,
 } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-gateway'
 import { planCellEditsToXlsx } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-gateway'
-import { assertManifestPreserved, manifestsEqual, type ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
+import {
+  assertManifestPreserved,
+  manifestsEqual,
+  type ArchiveEntry,
+} from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
 import { decodeOoxmlPart } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
-import type { SheetEditPlan } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-sheets'
 import { MAX_PATCH_ENTRY_BYTES } from '../../../../packages/xlsx-gateway/src/shared/edit-schemas'
-import type { WorkbookSaveRequest } from '../../../../apps/sheets/src/shared/desktop-api'
 import { rewriteFormulaCachedValues, type CachedEntry } from './stale-values'
 
-type PlanArgs = Parameters<typeof planCellEditsToXlsx>
-
-/** the gateway arguments of one save, sheet ids resolved to the file's sheet names */
-export interface ResolvedSave {
-  edits: CellEdit[]
-  args: Omit<
-    {
-      structuralOps: PlanArgs[2]
-      chartEdits: PlanArgs[3]
-      sheetPlan: PlanArgs[4]
-      filterStates: PlanArgs[5]
-      hyperlinkEdits: PlanArgs[6]
-      cfStates: PlanArgs[7]
-      dvStates: PlanArgs[8]
-      sheetProtections: PlanArgs[9]
-      definedNamesState: PlanArgs[10]
-      visualAdditions: PlanArgs[11]
-      pageSetupStates: PlanArgs[12]
-      noteStates: PlanArgs[13]
-      tableAdditions: PlanArgs[14]
-      pivotAdditions: PlanArgs[15]
-      pivotCacheRefreshPaths: PlanArgs[16]
-      pivotRefreshUpdates: PlanArgs[17]
-      visualEdits: PlanArgs[18]
-      sparklineAdditions: PlanArgs[19]
-      formulaValues: PlanArgs[20]
-      themeState: PlanArgs[21]
-      workbookProtectionState: PlanArgs[22]
-      protectedRangeStates: PlanArgs[23]
-      bulkConstantFills: PlanArgs[24]
-      tabColorStates: PlanArgs[25]
-      tableEdits: PlanArgs[26]
-      cellImageAdditions: PlanArgs[27]
-      redactionStates: PlanArgs[28]
-      slicerState: PlanArgs[29]
-      externalLinkOps: PlanArgs[30]
-    },
-    never
-  >
-}
-
-/** sheets-main.ts writeWorkbookTo, minus the I/O */
-export function resolveSaveRequest(
-  sheetNames: ReadonlyMap<string, string>,
-  request: WorkbookSaveRequest,
-): ResolvedSave {
-  // Sheet ops resolve first: added sheets have Univer ids the session map
-  // doesn't know, so cell edits into them resolve through the op's name.
-  const addedSheetNames = new Map<string, string>()
-  const duplicateSources = new Map<string, string>()
-  const renames: { sheetName: string; newName: string }[] = []
-  const removals: string[] = []
-  const hiddenChanges: { sheetName: string; hidden: boolean }[] = []
-  const tabColorStates: { sheetName: string; color: string | null }[] = []
-  let orderChanged = false
-  for (const op of request.sheetOps) {
-    if (op.kind === 'add-sheet') {
-      addedSheetNames.set(op.sheetId, op.name)
-      continue
-    }
-    if (op.kind === 'duplicate-sheet') {
-      const sourceName = sheetNames.get(op.sourceSheetId)
-      if (!sourceName) throw new Error(`Unknown duplicate source ${op.sourceSheetId}.`)
-      addedSheetNames.set(op.sheetId, op.name)
-      duplicateSources.set(op.sheetId, sourceName)
-      continue
-    }
-    if (op.kind === 'reorder-sheets') {
-      orderChanged = true
-      continue
-    }
-    const sheetName = addedSheetNames.get(op.sheetId) ?? sheetNames.get(op.sheetId)
-    if (!sheetName) throw new Error(`Unknown worksheet ${op.sheetId}.`)
-    if (op.kind === 'rename-sheet') renames.push({ sheetName, newName: op.newName })
-    else if (op.kind === 'set-sheet-hidden') hiddenChanges.push({ sheetName, hidden: op.hidden })
-    else if (op.kind === 'set-sheet-tab-color') tabColorStates.push({ sheetName, color: op.color })
-    else removals.push(sheetName)
-  }
-  const renameByOriginal = new Map(renames.map((rename) => [rename.sheetName, rename.newName]))
-  const resolveSheetName = (sheetId: string): string => {
-    const sheetName = addedSheetNames.get(sheetId) ?? sheetNames.get(sheetId)
-    if (!sheetName) throw new Error(`Unknown worksheet ${sheetId}.`)
-    return sheetName
-  }
-  let sheetPlan: SheetEditPlan | undefined
-  if (request.sheetOps.some((op) => op.kind !== 'set-sheet-tab-color')) {
-    sheetPlan = {
-      renames,
-      additions: [...addedSheetNames].map(([sheetId, name]) => ({
-        name,
-        sourceSheetName: duplicateSources.get(sheetId),
-      })),
-      removals,
-      hiddenChanges,
-      orderChanged,
-      order: request.sheetOrder.map((sheetId) => {
-        const original = resolveSheetName(sheetId)
-        return addedSheetNames.has(sheetId)
-          ? original
-          : (renameByOriginal.get(original) ?? original)
-      }),
-    }
-  }
-
-  const edits: CellEdit[] = request.edits.map((edit) => ({
-    sheetName: resolveSheetName(edit.sheetId),
-    row: edit.row,
-    column: edit.column,
-    writeValue: edit.writeValue,
-    cell: { value: edit.value, formula: edit.formula },
-    style: edit.style,
-    rich: edit.rich,
-    styleReset: edit.styleReset,
-  }))
-  const bulkConstantFills = (request.bulkConstantFills ?? []).map(({ sheetId, ...fill }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...fill,
-  }))
-  const opsBySheet = new Map<string, SheetStructuralOps['ops'][number][]>()
-  for (const op of request.structuralOps) {
-    const sheetName = resolveSheetName(op.sheetId)
-    const sheetOps = opsBySheet.get(sheetName) ?? []
-    if ('range' in op) {
-      sheetOps.push({ kind: op.kind, range: op.range })
-    } else if ('size' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, size: op.size })
-    } else if ('level' in op) {
-      sheetOps.push({
-        kind: op.kind,
-        start: op.start,
-        end: op.end,
-        level: op.level,
-        ...(op.collapsed === undefined ? {} : { collapsed: op.collapsed }),
-      })
-    } else if ('summaryBelow' in op) {
-      sheetOps.push({
-        kind: op.kind,
-        summaryBelow: op.summaryBelow,
-        summaryRight: op.summaryRight,
-      })
-    } else if ('hidden' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, hidden: op.hidden })
-    } else if ('style' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, style: op.style })
-    } else if ('before' in op) {
-      sheetOps.push({ kind: op.kind, index: op.index, count: op.count, before: op.before })
-    } else {
-      sheetOps.push({ kind: op.kind, index: op.index, count: op.count })
-    }
-    opsBySheet.set(sheetName, sheetOps)
-  }
-  const structuralOps: SheetStructuralOps[] = [...opsBySheet].map(([sheetName, ops]) => ({
-    sheetName,
-    ops,
-  }))
-  const linksBySheet = new Map<string, { row: number; column: number; target: string | null }[]>()
-  for (const link of request.hyperlinkEdits) {
-    const sheetName = resolveSheetName(link.sheetId)
-    const sheetLinks = linksBySheet.get(sheetName) ?? []
-    sheetLinks.push({ row: link.row, column: link.column, target: link.target })
-    linksBySheet.set(sheetName, sheetLinks)
-  }
-  const formulaValuesBySheet = new Map<
-    string,
-    { row: number; column: number; value: string | number | boolean | null | { error: string } }[]
-  >()
-  for (const cell of request.formulaValues) {
-    const sheetName = resolveSheetName(cell.sheetId)
-    const list = formulaValuesBySheet.get(sheetName) ?? []
-    list.push({ row: cell.row, column: cell.column, value: cell.value })
-    formulaValuesBySheet.set(sheetName, list)
-  }
-  const redactionStates =
-    (request.redactionStates ?? null)?.map((state) => ({
-      sheetName: state.sheetName,
-      marks: state.marks.map((mark) => ({
-        startRow: mark.startRow,
-        endRow: mark.endRow,
-        startColumn: mark.startColumn,
-        endColumn: mark.endColumn,
-        label: mark.label,
-        ...('previousFill' in mark ? { previousFill: mark.previousFill ?? null } : {}),
-      })),
-    })) ?? null
-  const slicerState =
-    (request.slicerState ?? null) === null
-      ? null
-      : {
-          slicers: request.slicerState!.slicers.map(({ sheetId, ...slicer }) => ({
-            sheetName: resolveSheetName(sheetId),
-            ...slicer,
-          })),
-          removals: [...request.slicerState!.removals],
-        }
-  return {
-    edits,
-    args: {
-      structuralOps,
-      chartEdits: request.chartEdits,
-      sheetPlan,
-      filterStates: request.filterStates.map((state) => ({
-        sheetName: resolveSheetName(state.sheetId),
-        filter: state.filter,
-        hiddenRows: state.hiddenRows,
-        visibilityRange: state.visibilityRange,
-      })),
-      hyperlinkEdits: [...linksBySheet].map(([sheetName, links]) => ({ sheetName, edits: links })),
-      cfStates: request.cfStates.map((state) => ({
-        sheetName: resolveSheetName(state.sheetId),
-        rules: state.rules,
-      })),
-      dvStates: request.dvStates.map((state) => ({
-        sheetName: resolveSheetName(state.sheetId),
-        rules: state.rules,
-      })),
-      sheetProtections: request.sheetProtections.map(({ sheetId, ...state }) => ({
-        sheetName: resolveSheetName(sheetId),
-        ...state,
-      })),
-      definedNamesState: request.definedNamesState,
-      visualAdditions: request.visualAdditions.map((addition) => ({
-        sheetName: resolveSheetName(addition.sheetId),
-        anchor: addition.anchor,
-        chart: addition.chart,
-        shape: addition.shape,
-        image: addition.image,
-      })),
-      pageSetupStates: request.pageSetupStates.map(({ sheetId, ...state }) => ({
-        sheetName: resolveSheetName(sheetId),
-        ...state,
-      })),
-      noteStates: request.noteStates.map(({ sheetId, notes }) => ({
-        sheetName: resolveSheetName(sheetId),
-        notes,
-      })),
-      tableAdditions: request.tableAdditions.map((table) => ({
-        sheetName: resolveSheetName(table.sheetId),
-        area: table.area,
-        name: table.name,
-        columnNames: table.columnNames,
-        style: table.style,
-        bandedRows: table.bandedRows,
-        options: {
-          headerRow: table.headerRow,
-          totalsRow: table.totalsRow,
-          firstColumn: table.firstColumn,
-          lastColumn: table.lastColumn,
-          bandedColumns: table.bandedColumns,
-          filterButton: table.filterButton,
-        },
-      })),
-      tableEdits: (request.tableEdits ?? []).map(({ sheetId, ...edit }) => ({
-        ...edit,
-        sheetName: resolveSheetName(sheetId),
-      })),
-      cellImageAdditions: (request.cellImageAdditions ?? []).map(({ sheetId, ...addition }) => ({
-        sheetName: resolveSheetName(sheetId),
-        ...addition,
-      })),
-      pivotAdditions: request.pivotAdditions.map((pivot) => ({
-        sheetName: resolveSheetName(pivot.sheetId),
-        sourceSheetName: resolveSheetName(pivot.sourceSheetId),
-        sourceArea: pivot.sourceArea,
-        location: pivot.location,
-        name: pivot.name,
-        fieldNames: pivot.fieldNames,
-        rowFieldIndices: pivot.rowFieldIndices,
-        columnFieldIndex: pivot.columnFieldIndex,
-        pageFieldIndices: pivot.pageFieldIndices,
-        pageLevelItems: pivot.pageLevelItems,
-        pageItems: pivot.pageItems,
-        rowItems: pivot.rowItems,
-        rowLevelItems: pivot.rowLevelItems,
-        rowLines: pivot.rowLines,
-        columnItems: pivot.columnItems,
-        columnFieldIndices: pivot.columnFieldIndices,
-        colLevelItems: pivot.colLevelItems,
-        colLines: pivot.colLines,
-        groupings: pivot.groupings,
-        filters: pivot.filters,
-        rowHiddenItems: pivot.rowHiddenItems,
-        colHiddenItems: pivot.colHiddenItems,
-        values: pivot.values,
-      })),
-      pivotCacheRefreshPaths: request.pivotCacheRefreshPaths,
-      pivotRefreshUpdates: request.pivotRefreshUpdates.map((update) => ({
-        cachePath: update.cachePath,
-        sheetName: resolveSheetName(update.sheetId),
-        newOutputRef: update.newOutputRef,
-        ...(update.relayout === undefined
-          ? {}
-          : {
-              relayout: (({ sheetId: _sheetId, sourceSheetId, ...rest }) => ({
-                ...rest,
-                sourceSheetName: resolveSheetName(sourceSheetId),
-              }))(update.relayout),
-            }),
-      })),
-      visualEdits: request.visualEdits,
-      sparklineAdditions: request.sparklineAdditions.map(({ sheetId, ...group }) => ({
-        sheetName: resolveSheetName(sheetId),
-        ...group,
-      })),
-      formulaValues: [...formulaValuesBySheet].map(([sheetName, cells]) => ({ sheetName, cells })),
-      themeState: request.themeState,
-      workbookProtectionState: request.workbookProtectionState,
-      protectedRangeStates: request.protectedRangeStates.map((state) => ({
-        sheetName: resolveSheetName(state.sheetId),
-        ranges: state.ranges,
-      })),
-      bulkConstantFills,
-      tabColorStates,
-      redactionStates,
-      slicerState,
-      externalLinkOps: request.externalLinkOps ?? null,
-    },
-  }
-}
+export { resolveSaveRequest } from '../../../../apps/sheets/src/shared/resolve-save-request'
+import type { resolveSaveRequest } from '../../../../apps/sheets/src/shared/resolve-save-request'
 
 /** the engine operations a save needs (implemented by ./wasm-transport.ts over its channel) */
 export interface ArchiveEngine {
@@ -439,7 +122,7 @@ export async function saveWorkbookBytes(input: {
   sourceBytes: Uint8Array
   /** a scratch directory under /tmp for this save */
   workDir: string
-  save: ResolvedSave
+  save: ReturnType<typeof resolveSaveRequest>
   /**
    * stale-values.ts: the ONLY cached values the saved file may carry. Every formula cell of every
    * worksheet part gets its entry (worksheet part path -> "row:column", 0-based) or loses its `<v>`;
@@ -487,6 +170,39 @@ export async function saveWorkbookBytes(input: {
   const plan = input.cachedValues
     ? await rewriteCachedValues(planned, source, input.cachedValues)
     : planned
+  return { data: await writePlan(engine, sourcePath, workDir, manifest, plan), plan }
+}
+
+/** the workbook at `sourcePath` with only its formula cells' cached values replaced by `cachedValues` */
+export async function writeCachedValues(input: {
+  engine: ArchiveEngine
+  sourcePath: string
+  sourceBytes: Uint8Array
+  workDir: string
+  cachedValues: ReadonlyMap<string, ReadonlyMap<string, CachedEntry>>
+}): Promise<{ data: Uint8Array; plan: MutationPlan }> {
+  const { engine, sourcePath, workDir } = input
+  const manifest = await engine.manifest(sourcePath)
+  const untouched: MutationPlan = {
+    replaced: new Map(),
+    added: new Map(),
+    addedBinary: new Map(),
+    removedEntries: [],
+    addedEntries: [],
+    touchedEntries: [],
+  }
+  const source = bytesEntrySource(input.sourceBytes, manifest)
+  const plan = await rewriteCachedValues(untouched, source, input.cachedValues)
+  return { data: await writePlan(engine, sourcePath, workDir, manifest, plan), plan }
+}
+
+async function writePlan(
+  engine: ArchiveEngine,
+  sourcePath: string,
+  workDir: string,
+  manifest: Awaited<ReturnType<ArchiveEngine['manifest']>>,
+  plan: MutationPlan,
+): Promise<Uint8Array> {
   const written: string[] = []
   const write = async (prefix: string, contents: ReadonlyMap<string, string | Uint8Array>) => {
     const out: { name: string; contentPath: string }[] = []
@@ -525,7 +241,7 @@ export async function saveWorkbookBytes(input: {
       throw new Error('The workbook changed while saving — aborted.')
     }
     assertManifestPreserved(plan, result.beforeEntries, result.afterEntries)
-    return { data: await engine.readFile(targetPath), plan }
+    return await engine.readFile(targetPath)
   } finally {
     for (const path of [...written, targetPath]) await engine.remove(path).catch(() => {})
   }

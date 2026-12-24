@@ -18,41 +18,34 @@ const DEFAULT_PROJECT = 'default'
 const nowIso = () => new Date().toISOString()
 /** `${projectId}/${chatId}` -> messages */
 const chats = new Map<string, ChatMessage[]>()
-/** file path -> projectId */
-const fileMap = new Map<string, string>()
-/** file path -> stable chatId */
-const chatIdByPath = new Map<string, string>()
+const files = new Map<string, ResolveChatResult>()
+const pathByChat = new Map<string, string>()
 let chatCounter = 0
 
-const chatKey = (projectId: string, chatId: string) => `${projectId}/${chatId}`
+const chatKey = (projectId: string, chatId: string) => JSON.stringify([projectId, chatId])
 
-function chatIdFor(filePath: string): string {
-  let id = chatIdByPath.get(filePath)
-  if (!id) {
-    id = `chat-${++chatCounter}`
-    chatIdByPath.set(filePath, id)
+function chatForFile(filePath: string, projectId: string): ResolveChatResult {
+  let binding = files.get(filePath)
+  if (!binding) {
+    binding = { projectId, chatId: `chat-${++chatCounter}` }
+    files.set(filePath, binding)
+    pathByChat.set(chatKey(projectId, binding.chatId), filePath)
   }
-  return id
-}
-
-function filePathOfChat(chatId: string): string {
-  for (const [path, id] of chatIdByPath) if (id === chatId) return path
-  return ''
+  return { ...binding }
 }
 
 export const projectApi = {
   async resolveChat({ filePath, tempChatId }): Promise<ResolveChatResult> {
     if (!filePath) {
-      return { projectId: DEFAULT_PROJECT, chatId: tempChatId ?? `unsaved-${Date.now()}` }
+      return { projectId: DEFAULT_PROJECT, chatId: tempChatId ?? `unsaved-${crypto.randomUUID()}` }
     }
-    if (!fileMap.has(filePath)) fileMap.set(filePath, DEFAULT_PROJECT)
-    return { projectId: fileMap.get(filePath)!, chatId: chatIdFor(filePath) }
+    return chatForFile(filePath, DEFAULT_PROJECT)
   },
 
   async appendChat({ projectId, chatId, role, text, tools, attachments, scope }) {
     const key = chatKey(projectId, chatId)
     const list = chats.get(key) ?? []
-    const fileRef = filePathOfChat(chatId) || undefined
+    const fileRef = pathByChat.get(key)
     list.push({
       seq: (list[list.length - 1]?.seq ?? 0) + 1,
       ts: nowIso(),
@@ -72,20 +65,22 @@ export const projectApi = {
   },
 
   async rebindChat({ projectId, tempChatId, newChatId, newFilePath }) {
-    let chatId = newChatId
-    if (!chatId && newFilePath) {
-      chatId = chatIdFor(newFilePath)
-      if (!fileMap.has(newFilePath)) fileMap.set(newFilePath, projectId)
-    }
-    // sessionId (Sheets) has nothing to look up here: keep the temp chat
-    if (!chatId) return { projectId, chatId: tempChatId }
+    const target =
+      !newChatId && newFilePath
+        ? chatForFile(newFilePath, projectId)
+        : { projectId, chatId: newChatId || tempChatId }
     const from = chatKey(projectId, tempChatId)
+    const to = chatKey(target.projectId, target.chatId)
+    if (from === to) return target
     const moved = chats.get(from)
     if (moved) {
-      const to = chatKey(projectId, chatId)
-      chats.set(to, [...(chats.get(to) ?? []), ...moved])
+      const existing = chats.get(to)
+      if (existing) {
+        let seq = existing.at(-1)?.seq ?? 0
+        for (const message of moved) existing.push({ ...message, seq: ++seq })
+      } else chats.set(to, moved)
       chats.delete(from)
     }
-    return { projectId, chatId }
+    return target
   },
 } satisfies ProjectApi

@@ -1,3 +1,5 @@
+import { clarifyKo } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const ko = {
@@ -65,13 +67,7 @@ export const ko = {
   aiToolReadSource: '소스 읽기',
   aiToolApplyOps: '{n}개 수정 적용',
   aiToolApplyOpsFailed: '수정이 적용되지 않음',
-  aiClarifyDecide: '알아서 결정',
-  aiClarifyDecideAnswer: '(알아서 결정)',
-  aiClarifyMulti: '복수 선택',
-  aiClarifyNext: '다음',
-  aiClarifyPrev: '이전',
-  aiClarifyOther: '기타(직접 입력)',
-  aiClarifySelected: '{n}개 선택',
+  ...clarifyInCatalogOrder(clarifyKo),
   aiClarifySkip: '설문 건너뛰기',
   aiClarifySubmit: '생성하기',
   aiToolClarify: '설문 답변',

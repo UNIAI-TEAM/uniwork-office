@@ -461,19 +461,23 @@
     else if (s.verticalAlign === 'sub' || el.closest('sub')) style.subscript = true;
     if (s.textTransform === 'uppercase') style.uppercase = true;
     if (s.direction === 'rtl') style.rtl = true;
+    return withElementLink(el, style);
+  }
+
+  function withElementLink(el, target) {
     const a = el.closest('a[href]');
     if (a) {
       const href = a.getAttribute('href') || '';
       if (href.startsWith('#') && href.length > 1) {
         try {
-          style.anchor = decodeURIComponent(href.slice(1));
+          target.anchor = decodeURIComponent(href.slice(1));
         } catch {
-          style.anchor = href.slice(1);
+          target.anchor = href.slice(1);
         }
       } else if (href && !/^javascript:/i.test(href)) {
-        style.href = a.href;
+        target.href = a.href;
       }
     }
-    return style;
+    return target;
   }
 

@@ -16,6 +16,7 @@ import {
   SheetEditError,
   tableDisplayName,
 } from './xlsx-sheets'
+import { FORMULA_TEXT } from './xlsx-table-refs'
 
 /// Relationship kinds (last segment of the Type URI) whose target belongs to
 /// one owner and is copied for a duplicated sheet. Immutable dependencies
@@ -165,12 +166,8 @@ export function renameTablesInWorksheet(
   )
 }
 
-const TABLE_FORMULA = /(<(calculatedColumnFormula|totalsRowFormula)\b[^>]*>)([\s\S]*?)(<\/\2>)/g
-
-// string literals, quoted sheet names and bracketed column specifiers are text, not table names
-const FORMULA_TEXT =
-  '"[^"]*"|&quot;[\\s\\S]*?&quot;|\'[^\']*\'|&apos;[\\s\\S]*?&apos;' +
-  "|\\[(?:'.|[^\\[\\]']|\\[(?:'.|[^\\[\\]'])*\\])*\\]"
+const TABLE_FORMULA =
+  /(<(calculatedColumnFormula|totalsRowFormula)\b(?:[^>]*[^/>])?>)([\s\S]*?)(<\/\2>)/g
 
 function renameTablesInFormula(formula: string, tableNames: ReadonlyMap<string, string>): string {
   const copies = new Map([...tableNames].map(([from, to]) => [from.toLowerCase(), to]))

@@ -2,7 +2,7 @@ import { loadDocxZip } from './zip-load'
 import { parseStyles } from './parse-styles'
 import {
   mergeDefaultFontsXml,
-  upsertStyleXml,
+  applyStyleUpserts,
   type DefaultFonts,
   type StyleUpsert,
 } from './style-upsert'
@@ -19,7 +19,7 @@ export async function previewFontSettings(
   let xml =
     (await zip.file('word/styles.xml')?.async('string')) ??
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:styles>'
-  for (const up of upserts) xml = upsertStyleXml(xml, up)
+  xml = applyStyleUpserts(xml, upserts)
   if (defaults) xml = mergeDefaultFontsXml(xml, defaults)
   zip.file('word/styles.xml', xml)
   return parseStyles(zip, parsed.themeColors, parsed.themeFonts)

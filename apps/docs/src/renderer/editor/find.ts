@@ -52,77 +52,32 @@ export const LEAF_CHAR = '\u0000'
 export const BREAK_CHAR = '\n'
 /** wildcard `?`: any character that is not a leaf or a break */
 const ANY_CHAR = '[^\\u0000\\n]'
-const isWordChar = (ch: string | undefined) => !!ch && /[\p{L}\p{N}_]/u.test(ch)
+const wordBefore = /[\p{L}\p{N}_]$/u
+const wordAfter = /^[\p{L}\p{N}_]/u
 
 /** length-preserving lowercase: chars whose lowercase grows ('İ' → 'i̇') stay as-is so match offsets never shift */
 export function foldCase(s: string): string {
+  if (!/[^\p{ASCII}]/u.test(s)) return s.toLowerCase()
+  return s.replace(/\p{Changes_When_Lowercased}/gu, (ch) => {
+    const lower = ch.toLowerCase()
+    return lower.length === ch.length ? lower : ch
+  })
+}
+
+/** Retain contextual lowercase (e.g. Greek final sigma) for operations that
+ * historically use it, but never return offsets into an expanded character. */
+export function lowerForSourceOffsets(s: string): string {
+  const lower = s.toLowerCase()
+  if (lower.length === s.length) return lower
+  let offset = 0
   let out = ''
   for (const ch of s) {
-    const lower = ch.toLowerCase()
-    out += lower.length === ch.length ? lower : ch
+    const width = ch.toLowerCase().length
+    out += width === ch.length ? lower.slice(offset, offset + width) : ch
+    offset += width
   }
   return out
 }
-
-// half-width katakana U+FF66–FF9D → full-width code points, in order
-const HALF_KANA = String.fromCharCode(
-  0x30f2,
-  0x30a1,
-  0x30a3,
-  0x30a5,
-  0x30a7,
-  0x30a9,
-  0x30e3,
-  0x30e5,
-  0x30e7,
-  0x30c3,
-  0x30fc,
-  0x30a2,
-  0x30a4,
-  0x30a6,
-  0x30a8,
-  0x30aa,
-  0x30ab,
-  0x30ad,
-  0x30af,
-  0x30b1,
-  0x30b3,
-  0x30b5,
-  0x30b7,
-  0x30b9,
-  0x30bb,
-  0x30bd,
-  0x30bf,
-  0x30c1,
-  0x30c4,
-  0x30c6,
-  0x30c8,
-  0x30ca,
-  0x30cb,
-  0x30cc,
-  0x30cd,
-  0x30ce,
-  0x30cf,
-  0x30d2,
-  0x30d5,
-  0x30d8,
-  0x30db,
-  0x30de,
-  0x30df,
-  0x30e0,
-  0x30e1,
-  0x30e2,
-  0x30e4,
-  0x30e6,
-  0x30e8,
-  0x30e9,
-  0x30ea,
-  0x30eb,
-  0x30ec,
-  0x30ed,
-  0x30ef,
-  0x30f3,
-)
 
 /**
  * Length-preserving width folding (Word's "match byte" off): full-width ASCII
@@ -131,17 +86,13 @@ const HALF_KANA = String.fromCharCode(
  * offsets never shift (a half-width GA folds to KA + mark, not to one GA).
  */
 export function foldWidth(s: string): string {
-  let out = ''
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i)
-    if (c >= 0xff01 && c <= 0xff5e) out += String.fromCharCode(c - 0xfee0)
-    else if (c === 0x3000) out += ' '
-    else if (c >= 0xff66 && c <= 0xff9d) out += HALF_KANA[c - 0xff66]
-    else if (c === 0xff9e) out += String.fromCharCode(0x309b)
-    else if (c === 0xff9f) out += String.fromCharCode(0x309c)
-    else out += s[i]
-  }
-  return out
+  return s.replace(/[\u3000\uff01-\uff5e\uff66-\uff9f]/g, (ch) => {
+    const c = ch.charCodeAt(0)
+    if (c === 0x3000) return ' '
+    if (c <= 0xff5e) return String.fromCharCode(c - 0xfee0)
+    if (c >= 0xff9e) return String.fromCharCode(0x309b + c - 0xff9e)
+    return ch.normalize('NFKC')
+  })
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
@@ -372,24 +323,26 @@ export function foldPatternWidth(source: string, fold: (ch: string) => string): 
 
 interface FlatBlock {
   text: string
-  /** document position of each character of `text` */
-  posAt: number[]
+  base: number
+  /** Only needed if flattening hides content inside an inline object. */
+  posAt?: number[]
 }
 
-/** flatten a textblock's inline content so matches spanning marks are found */
 function flattenBlock(node: PmNode, pos: number): FlatBlock {
+  const base = pos + 1
+  if (node.childCount === 1 && node.firstChild?.isText) return { text: node.firstChild.text!, base }
   let text = ''
+  node.forEach((child) => {
+    text += child.isText ? child.text : child.type.name === 'hardBreak' ? BREAK_CHAR : LEAF_CHAR
+  })
+  // Text, marks and ordinary leaves all use the same UTF-16 offsets as ProseMirror.
+  if (text.length === node.content.size) return { text, base }
   const posAt: number[] = []
   node.forEach((child, offset) => {
-    if (child.isText && child.text) {
-      for (let k = 0; k < child.text.length; k++) posAt.push(pos + 1 + offset + k)
-      text += child.text
-    } else {
-      posAt.push(pos + 1 + offset)
-      text += child.type.name === 'hardBreak' ? BREAK_CHAR : LEAF_CHAR
-    }
+    const length = child.isText ? child.nodeSize : 1
+    for (let k = 0; k < length; k++) posAt.push(base + offset + k)
   })
-  return { text, posAt }
+  return { text, base, posAt }
 }
 
 function foldHaystack(text: string, opts: FindOptions, forRegex: boolean): string {
@@ -400,18 +353,27 @@ function foldHaystack(text: string, opts: FindOptions, forRegex: boolean): strin
   return h
 }
 
+// A Unicode regexp resumes at a code point boundary, including after an empty match.
+function nextCodePoint(text: string, at: number): number {
+  return at + ((text.codePointAt(at) ?? 0) > 0xffff ? 2 : 1)
+}
+
 function scanBlock(flat: FlatBlock, q: CompiledQuery, opts: FindOptions, out: FindMatch[]): void {
-  const { text, posAt } = flat
+  const { text, base, posAt } = flat
   /** records the hit; false when it is rejected so the caller can retry from the next char */
   const push = (start: number, len: number, groups: string[] | null): boolean => {
     if (len <= 0) return false
     // a regex `.` or `[^x]` can swallow an image / field stand-in; those are not characters
     if (text.slice(start, start + len).includes(LEAF_CHAR)) return false
-    if (opts.wholeWord && (isWordChar(text[start - 1]) || isWordChar(text[start + len])))
+    if (
+      opts.wholeWord &&
+      (wordBefore.test(text.slice(Math.max(0, start - 2), start)) ||
+        wordAfter.test(text.slice(start + len, start + len + 2)))
+    )
       return false
     out.push({
-      from: posAt[start],
-      to: posAt[start + len - 1] + 1,
+      from: posAt ? posAt[start] : base + start,
+      to: posAt ? posAt[start + len - 1] + 1 : base + start + len,
       text: text.slice(start, start + len),
       groups,
       blockText: text,
@@ -433,7 +395,7 @@ function scanBlock(flat: FlatBlock, q: CompiledQuery, opts: FindOptions, out: Fi
   let m: RegExpExecArray | null
   while ((m = q.re.exec(haystack)) !== null) {
     if (m[0].length === 0) {
-      q.re.lastIndex++
+      q.re.lastIndex = nextCodePoint(haystack, m.index)
       continue
     }
     // folding is one-to-one per char, so folded indices address the original text
@@ -441,7 +403,7 @@ function scanBlock(flat: FlatBlock, q: CompiledQuery, opts: FindOptions, out: Fi
     const groups =
       m.length > 1 ? spans.slice(1).map((sp) => (sp ? text.slice(sp[0], sp[1]) : '')) : null
     // a rejected span may hide a shorter valid hit inside it: rescan from its second char
-    if (!push(m.index, m[0].length, groups)) q.re.lastIndex = m.index + 1
+    if (!push(m.index, m[0].length, groups)) q.re.lastIndex = nextCodePoint(haystack, m.index)
   }
 }
 

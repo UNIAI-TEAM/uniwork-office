@@ -1,3 +1,4 @@
+import type { ReadWhere } from '../document-options'
 import { approvedLinkSources } from '../../../../apps/sheets/src/main/external-link-sources'
 import { assertAllowed, assertLocalLinkPath, extension } from '../fs'
 import { assertPackageWithinLimits } from '../limits'
@@ -28,7 +29,7 @@ import {
   nextFreeRelationshipId,
   type SheetEditPlan,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
-import { EMPTY_PAYLOADS, type GatewayPayloads } from './xlsx-gateway-ops'
+import { EMPTY_PAYLOADS, parseGatewayOp, type GatewayPayloads } from './xlsx-gateway-ops'
 import type { WorkbookStyleEdit } from '@genoffice/xlsx-gateway/shared/edit-schemas'
 import {
   echoStyleColor,
@@ -334,8 +335,7 @@ export type FillEcho =
         stops: { position: number; color: StyleColorEcho }[]
       }
     }
-export type ReadWhere = 'formula' | 'error' | 'empty' | 'number' | 'text'
-export const READ_WHERE: readonly ReadWhere[] = ['formula', 'error', 'empty', 'number', 'text']
+export { READ_WHERE, type ReadWhere } from '../document-options'
 
 const ERROR_VALUE = /^#(N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA)$/
 
@@ -863,7 +863,10 @@ export interface SheetCsv {
  * same shape the app's Export as CSV writes. Rows are produced band by band so
  * a wide, sparse used range never needs a dense grid of the whole sheet.
  */
-export async function sheetToCsv(path: string, opts: { sheet?: string; neutralizeFormulas?: boolean }): Promise<SheetCsv> {
+export async function sheetToCsv(
+  path: string,
+  opts: { sheet?: string; neutralizeFormulas?: boolean },
+): Promise<SheetCsv> {
   return withOpenWorkbook(path, async (client, wb) => {
     const meta = pickSheet(wb, opts.sheet) as SheetMeta
     const styles = wb.styles ?? []
@@ -888,9 +891,9 @@ export async function sheetToCsv(path: string, opts: { sheet?: string; neutraliz
       for (const band of recalcBands(whole, RANGE_CELL_CAP)) {
         const r = await readRangeIndexed(client, wb.sessionId, meta.id, band)
         const height = band.endRow - band.startRow + 1
-        const grid: string[][] = Array.from({ length: height }, () =>
-          Array<string>(meta.columnCount).fill(''),
-        )
+        // A ragged row retains its column indices. Escape only values that
+        // exist and emit missing trailing columns as separators below.
+        const grid = Array.from({ length: height }, (): string[] => [])
         // OOXML precedence: the cell's own xf, then the row default, then the column default
         const rowStyles = new Map((r.rows ?? []).map((row) => [row.row, row.styleIndex]))
         const pending: { row: number; column: number }[] = []
@@ -902,17 +905,23 @@ export async function sheetToCsv(path: string, opts: { sheet?: string; neutraliz
           }
           const styleIndex = c.styleIndex ?? rowStyles.get(c.row) ?? columnStyles.get(c.column)
           const format = styleIndex === undefined ? undefined : styles[styleIndex]?.numberFormat
-          grid[c.row - band.startRow]![c.column] = displayText(c.value, format, date1904)
+          grid[c.row - band.startRow]![c.column] = csvField(
+            displayText(c.value, format, date1904),
+            opts.neutralizeFormulas,
+          )
         }
         if (pending.length) {
           const evaluated = await recalcRange(client, path, meta.name, boundingBox(pending))
           for (const cell of evaluated.cells) {
             const row = grid[cell.row - band.startRow]
-            if (row && row[cell.column] === '') row[cell.column] = cell.formatted
+            if (row && !row[cell.column]) {
+              row[cell.column] = csvField(cell.formatted, opts.neutralizeFormulas)
+            }
           }
         }
         for (const row of grid) {
-          const line = row.map((cell) => csvField(cell, opts.neutralizeFormulas)).join(',') + '\r\n'
+          const padding = meta.columnCount - Math.max(row.length, 1)
+          const line = row.join(',') + ','.repeat(Math.max(padding, 0)) + '\r\n'
           chars += line.length
           if (chars > MAX_CSV_CHARS) {
             throw new CliError(EXIT.conversion, 'sheet is too large to export as CSV', {
@@ -954,7 +963,6 @@ function isCalendarDatePattern(pattern: string): boolean {
     return false
   }
 }
-
 
 // ── writing ────────────────────────────────────────────────────────────
 
@@ -1076,6 +1084,31 @@ export function csvTable(bytes: Uint8Array, name: string, opts: CsvTableOptions 
     }),
   )
   return Object.keys(formats).length ? { name, rows, formats } : { name, rows }
+}
+
+/** Headers of newly imported sheets can be saved with their cells, before publishing the file. */
+export function tableHeaders(tables: readonly TableInput[]): GatewayPayloads {
+  const headers: GatewayPayloads = { ...EMPTY_PAYLOADS, pageSetupStates: [], filterStates: [] }
+  for (const { name: sheetName, rows } of tables) {
+    const width = rows.reduce((max, row) => Math.max(max, row.length), 0)
+    if (!width) continue
+    const lastRow = Math.max(2, rows.length)
+    const address = `A1:${columnLabel(width - 1)}${lastRow}`
+    // Keep the same DSL validation and error index as the freeze/filter pair it replaces.
+    parseGatewayOp(
+      { op: 'set_filter', sheetId: sheetName, range: address },
+      headers.filterStates.length * 2 + 1,
+    )
+    const range = { startRow: 0, startColumn: 0, endRow: lastRow - 1, endColumn: width - 1 }
+    headers.pageSetupStates.push({ sheetName, frozenRows: 1, frozenColumns: 0 })
+    headers.filterStates.push({
+      sheetName,
+      filter: { range, columns: [] },
+      hiddenRows: [],
+      visibilityRange: range,
+    })
+  }
+  return headers
 }
 
 export function cellEditsFromTable(

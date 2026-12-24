@@ -2,9 +2,9 @@ import {
   replaceInRichDoc,
   replaceSuggestion,
   type RichDoc,
-  type SpellCellRef,
+  spellCellText,
+  type SpellSnapshotCell,
   type SpellFinding,
-  type SpellSnapshot,
 } from './spell-check'
 
 /**
@@ -18,19 +18,10 @@ export interface SpellWorkbookLike {
 }
 
 export interface SpellWorksheetLike {
+  getSheet(): {
+    getCellRaw(row: number, column: number): SpellSnapshotCell | null | undefined | void
+  }
   getRange(row: number, column: number): object
-}
-
-/** The live snapshot cell, as the replacement's starting point. */
-function liveCell(
-  snapshot: SpellSnapshot,
-  sheetId: string,
-  row: number,
-  column: number,
-): SpellCellRef | null {
-  const cell = snapshot.sheets[sheetId]?.cellData?.[String(row)]?.[String(column)]
-  if (!cell || typeof cell.v !== 'string') return null
-  return { sheetId, sheetName: '', address: '', row, column, text: cell.v }
 }
 
 /**
@@ -52,15 +43,13 @@ export function applySpellReplacement(
   const { sheetId, row, column } = finding.cell
   const worksheet = workbook?.getSheetBySheetId(sheetId)
   if (!workbook || !worksheet) return false
-  const snapshot = workbook.getSnapshot() as SpellSnapshot
-  const live = liveCell(snapshot, sheetId, row, column)
-  if (live === null) return false
-  const next = replaceSuggestion(live.text, finding.word, suggestion)
-  if (next === live.text) return false
-  const rich = (
-    snapshot.sheets[sheetId]?.cellData?.[String(row)]?.[String(column)] as
-      { p?: RichDoc | null } | undefined
-  )?.p
+  const sheet = worksheet.getSheet()
+  const cell = sheet.getCellRaw(row, column) ?? null
+  const text = spellCellText(cell)
+  if (text === null) return false
+  const next = replaceSuggestion(text, finding.word, suggestion)
+  if (next === text) return false
+  const rich = cell?.p as RichDoc | null | undefined
   let doc: RichDoc | null = null
   if (rich !== undefined && rich !== null) {
     doc = replaceInRichDoc(rich, finding.word, suggestion)
@@ -73,6 +62,5 @@ export function applySpellReplacement(
     setValues(values: { v: string; p: RichDoc | null; f: null }[][]): unknown
   }
   range.setValues([[{ v: next, p: doc, f: null }]])
-  const after = liveCell(workbook.getSnapshot() as SpellSnapshot, sheetId, row, column)
-  return after !== null && after.text === next
+  return spellCellText(sheet.getCellRaw(row, column) ?? null) === next
 }

@@ -35,42 +35,43 @@ function isElement(node: T.Node): node is T.Element {
   return 'tagName' in node && typeof (node as T.Element).tagName === 'string'
 }
 
-function nthOfType(node: T.Element): number {
-  const parent = node.parentNode
-  if (!parent || !('childNodes' in parent)) return 1
-  let n = 0
-  for (const sibling of parent.childNodes) {
-    if (isElement(sibling) && sibling.tagName === node.tagName) {
-      n++
-      if (sibling === node) return n
-    }
-  }
-  return n
+interface LocatedElement {
+  node: T.Element
+  parent: T.Element | null
+  depth: number
+  ordinal: number
 }
 
 /** Elements with a source location, in document order, deduped by start-tag offset
  * (the adoption agency re-creates formatting elements that share one start tag). */
-function collect(
-  root: T.Node,
-  out: Array<{ node: T.Element; parent: T.Element | null; depth: number }>,
-) {
+function collect(root: T.Node, out: LocatedElement[]) {
   const seen = new Set<number>()
-  const walk = (node: T.Node, parent: T.Element | null, depth: number) => {
+  const walk = (node: T.Node, parent: T.Element | null, depth: number, ordinal = 1) => {
     if (isElement(node)) {
       const loc = node.sourceCodeLocation
       if (loc?.startTag) {
         if (!seen.has(loc.startTag.startOffset)) {
           seen.add(loc.startTag.startOffset)
-          out.push({ node, parent, depth })
+          out.push({ node, parent, depth, ordinal })
           parent = node
           depth++
         }
       }
     }
-    if ('childNodes' in node) for (const child of node.childNodes) walk(child, parent, depth)
+    if ('childNodes' in node) {
+      // Count actual siblings, even when parse5 implied a tag or cloned its source location.
+      let counts: Map<string, number> | undefined
+      for (const child of node.childNodes) {
+        if (!isElement(child)) continue
+        counts ??= new Map()
+        const index = (counts.get(child.tagName) ?? 0) + 1
+        counts.set(child.tagName, index)
+        walk(child, parent, depth, index)
+      }
+    }
     if (isElement(node) && node.tagName === 'template') {
       const content = (node as T.Template).content
-      if (content) for (const child of content.childNodes) walk(child, node, depth)
+      if (content) walk(content, node, depth)
     }
   }
   walk(root, null, 0)
@@ -156,7 +157,7 @@ export function buildParseMap(
       errorCount++
     },
   })
-  const found: Array<{ node: T.Element; parent: T.Element | null; depth: number }> = []
+  const found: LocatedElement[] = []
   collect(doc, found)
 
   const state: BuildState = {
@@ -167,7 +168,7 @@ export function buildParseMap(
   const pathByNode = new Map<T.Element, string>()
   const elements: ElementEntry[] = []
 
-  for (const { node, parent, depth } of found) {
+  for (const { node, parent, depth, ordinal } of found) {
     const loc = node.sourceCodeLocation!
     const start: [number, number] = [loc.startTag!.startOffset, loc.startTag!.endOffset]
     const end: [number, number] | null = loc.endTag
@@ -179,7 +180,7 @@ export function buildParseMap(
     const segment =
       node.tagName === 'html' || node.tagName === 'head' || node.tagName === 'body'
         ? node.tagName
-        : `${node.tagName}:nth-of-type(${nthOfType(node)})`
+        : `${node.tagName}:nth-of-type(${ordinal})`
     const path = parentPath ? `${parentPath} > ${segment}` : segment
     pathByNode.set(node, path)
     const textNodes: Array<[number, number]> = []
@@ -211,10 +212,58 @@ export function buildParseMap(
   }
 }
 
+const RANGE_BIN_WIDTH = 1024
+type RangeIndex = { bins: Map<number, ElementEntry[]>; wide: ElementEntry[] }
+// A ParseMap describes one buffer revision. The first lookup stays linear so edits
+// that immediately replace the map never pay to index it.
+const rangeIndexes = new WeakMap<ParseMap, RangeIndex | null>()
+
+function indexRanges(elements: ElementEntry[]): RangeIndex {
+  const bins = new Map<number, ElementEntry[]>()
+  const wide: ElementEntry[] = []
+  for (const entry of elements) {
+    const [from, to] = entry.range
+    if (to - from >= RANGE_BIN_WIDTH) {
+      wide.push(entry)
+    } else {
+      // At most two bins per short element. Include the end: an empty selection
+      // on a shared boundary can belong to either neighbour.
+      for (
+        let bin = Math.floor(from / RANGE_BIN_WIDTH);
+        bin <= Math.floor(to / RANGE_BIN_WIDTH);
+        bin++
+      ) {
+        const bucket = bins.get(bin)
+        if (bucket) bucket.push(entry)
+        else bins.set(bin, [entry])
+      }
+    }
+  }
+  return { bins, wide }
+}
+
 /** Smallest element whose range covers [from, to]; null when nothing does. */
 export function elementCovering(map: ParseMap, from: number, to: number): ElementEntry | null {
+  if (map.elements.length >= 1024 && from <= to) {
+    let index = rangeIndexes.get(map)
+    if (index === undefined) rangeIndexes.set(map, null)
+    else {
+      if (index === null) {
+        index = indexRanges(map.elements)
+        rangeIndexes.set(map, index)
+      }
+      // A matching short entry always wins over a wide one. Each group retains
+      // parse order, including the existing last-entry tie break.
+      const bin = index.bins.get(Math.floor(from / RANGE_BIN_WIDTH))
+      return (bin && smallestCovering(bin, from, to)) || smallestCovering(index.wide, from, to)
+    }
+  }
+  return smallestCovering(map.elements, from, to)
+}
+
+function smallestCovering(entries: ElementEntry[], from: number, to: number): ElementEntry | null {
   let best: ElementEntry | null = null
-  for (const e of map.elements) {
+  for (const e of entries) {
     if (e.range[0] <= from && e.range[1] >= to) {
       if (!best || e.range[1] - e.range[0] <= best.range[1] - best.range[0]) best = e
     }

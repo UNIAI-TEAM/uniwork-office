@@ -1,10 +1,17 @@
-import { copyFileSync, existsSync, readFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { defaultRegistry } from '../src/cli'
-import { DECK_TOOLS } from '../src/mcp/deck'
+import { DECK_TOOLS, runDeckTool } from '../src/mcp/deck'
 import { loadCatalog } from '../src/commands/guide'
 import type { GuideDomain } from '../src/op-catalog'
 import { forbiddenConstructs } from '../src/mcp/op-schemas'
@@ -26,6 +33,47 @@ const DOCX = join(REPO, 'apps/docs/tests/pagination-corpus/docx/01-simple-englis
 const registry = defaultRegistry()
 
 describe('mcp tool table', () => {
+  it('stages simultaneous valid rewrites of the same deck page independently', async () => {
+    const dir = tempDir()
+    const ctx = createContext({ cwd: dir, env: { GENOFFICE_ALLOWED_ROOTS: dir }, log: () => {} })
+    try {
+      mkdirSync(join(dir, 'pages'))
+      const page = { title: 'Cover', type: 'cover', layout: 'cover_typography_hero' }
+      writeFileSync(
+        join(dir, 'outline.json'),
+        JSON.stringify({
+          core_hook: 'Local forecast',
+          pages: [{ ...page, brief: 'Local report for Q1', image_queries: [] }],
+        }),
+      )
+      writeFileSync(join(dir, 'style.md'), '# Style\nPalette: #112233 on white.')
+      const versions = ['First edit', 'Second edit'].map((text) => ({
+        ...page,
+        elements: [
+          {
+            type: 'text',
+            x: 80,
+            y: 80,
+            w: 800,
+            h: 80,
+            paragraphs: [{ runs: [{ text, sizePt: 28, bold: true, color: '#112233' }] }],
+          },
+        ],
+      }))
+      const tool = DECK_TOOLS.find((t) => t.name === 'deck_page')!
+      const results = await Promise.all(
+        versions.map((v) => runDeckTool(tool, { dir, index: 0, page: v }, ctx)),
+      )
+      expect(results.map((r) => r.error?.message)).toEqual([undefined, undefined])
+      expect(versions).toContainEqual(
+        JSON.parse(readFileSync(join(dir, 'pages', '01.json'), 'utf8')),
+      )
+      expect(readdirSync(join(dir, 'pages'))).toEqual(['01.json'])
+    } finally {
+      disposeContext(ctx)
+    }
+  })
+
   it('names every command option it exposes and builds a schema for each tool', () => {
     const tools = resolveTools(registry)
     expect(tools.length).toBe(TOOLS.length)

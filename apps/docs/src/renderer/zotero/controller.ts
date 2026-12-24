@@ -22,15 +22,31 @@ interface ZoteroFieldRange {
 interface ZoteroFieldSegment {
   from: number
   to: number
-  blockFrom: number
   mark: Mark
-  text: string
 }
 
 interface ZoteroFieldBlock {
   from: number
   to: number
   node: PmNode
+}
+
+/** Absolute run positions and their actual paragraphs, including paragraphs in cells. */
+function visitFieldRuns(
+  doc: PmNode,
+  visit: (node: PmNode, mark: Mark, from: number, block: PmNode, blockPos: number) => void,
+): void {
+  doc.descendants((block, pos) => {
+    if (!block.isTextblock) return
+    block.descendants((node, offset) => {
+      if (!node.isText) return
+      const mark = node.marks.find(
+        (m) => m.type.name === 'instrField' && ZOTERO_INSTR_RE.test(String(m.attrs.instr ?? '')),
+      )
+      if (mark) visit(node, mark, pos + 1 + offset, block, pos)
+    })
+    return false
+  })
 }
 
 export interface ZoteroDocumentDataAccess {
@@ -54,6 +70,7 @@ export function zoteroInstructionFromCode(code: string): string {
 
 export class ZoteroDocumentController {
   private nextFieldId = 1
+  private indexed = new WeakMap<PmNode, Map<number, ZoteroFieldRange>>()
 
   constructor(
     private readonly editor: Editor,
@@ -86,7 +103,7 @@ export class ZoteroDocumentController {
       case 'Document_insertField':
         return this.insertField(Number(args[2] ?? 0))
       case 'Document_getFields': {
-        const fields = this.fields()
+        const fields = [...this.fields().values()]
         return [
           fields.map((field) => field.id),
           fields.map((field) => zoteroCodeFromInstruction(String(field.mark.attrs.instr))),
@@ -154,43 +171,31 @@ export class ZoteroDocumentController {
       from: number
       to: number
       mark: Mark
-      blockIndex: number
       blockStart: number
       blockEnd: number
     }
     const lost: LostRun[] = []
     let maxId = 0
-    state.doc.forEach((block, blockOffset, blockIndex) => {
-      block.descendants((node, relativePos) => {
-        if (!node.isText) return
-        const mark = node.marks.find(
-          (candidate) =>
-            candidate.type === type && ZOTERO_INSTR_RE.test(String(candidate.attrs.instr ?? '')),
-        )
-        if (!mark) return
-        const id = Number(mark.attrs.fieldId)
-        if (Number.isSafeInteger(id) && id > 0) maxId = Math.max(maxId, id)
-        else {
-          const from = blockOffset + 1 + relativePos
-          lost.push({
-            from,
-            to: from + node.nodeSize,
-            mark,
-            blockIndex,
-            blockStart: blockOffset + 1,
-            blockEnd: blockOffset + block.nodeSize - 1,
-          })
-        }
-      })
+    visitFieldRuns(state.doc, (node, mark, from, block, blockPos) => {
+      const id = Number(mark.attrs.fieldId)
+      if (Number.isSafeInteger(id) && id > 0) maxId = Math.max(maxId, id)
+      else
+        lost.push({
+          from,
+          to: from + node.nodeSize,
+          mark,
+          blockStart: blockPos + 1,
+          blockEnd: blockPos + block.nodeSize - 1,
+        })
     })
     if (lost.length === 0) return
     this.nextFieldId = Math.max(this.nextFieldId, maxId + 1)
     // only runs that touch (or end one paragraph and open the next) rejoin: two
     // copies of a citation with text between them stay two fields
     const touches = (prev: LostRun, next: LostRun) =>
-      prev.blockIndex === next.blockIndex
+      prev.blockStart === next.blockStart
         ? prev.to === next.from
-        : next.blockIndex === prev.blockIndex + 1 &&
+        : next.blockStart === prev.blockEnd + 2 &&
           prev.to === prev.blockEnd &&
           next.from === next.blockStart
     const groups: LostRun[][] = []
@@ -221,86 +226,65 @@ export class ZoteroDocumentController {
     this.editor.view.dispatch(transaction)
   }
 
-  private fields(): ZoteroFieldRange[] {
+  private fields(): Map<number, ZoteroFieldRange> {
+    const cached = this.indexed.get(this.editor.state.doc)
+    if (cached) return cached
     this.assignMissingFieldIds()
+    // Assigning clipboard IDs can dispatch; all positions below belong to this snapshot.
+    const doc = this.editor.state.doc
     const ranges = new Map<number, ZoteroFieldRange>()
-    this.editor.state.doc.forEach((block, blockOffset) => {
-      block.descendants((node, relativePos) => {
-        if (!node.isText || !node.text) return
-        const mark = node.marks.find(
-          (candidate) =>
-            candidate.type.name === 'instrField' &&
-            ZOTERO_INSTR_RE.test(String(candidate.attrs.instr ?? '')),
-        )
-        if (!mark) return
-        let id = Number(mark.attrs.fieldId)
-        if (!Number.isSafeInteger(id) || id <= 0) id = this.nextFieldId++
-        else this.nextFieldId = Math.max(this.nextFieldId, id + 1)
-        const from = blockOffset + 1 + relativePos
-        const to = from + node.nodeSize
-        const segment: ZoteroFieldSegment = {
+    let stable = true
+    visitFieldRuns(doc, (node, mark, from, block, blockFrom) => {
+      let id = Number(mark.attrs.fieldId)
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        stable = false // a transaction filter may have refused the ID repair
+        id = this.nextFieldId++
+      } else this.nextFieldId = Math.max(this.nextFieldId, id + 1)
+      const to = from + node.nodeSize
+      const blockTo = blockFrom + block.nodeSize
+      const segment = { from, to, mark }
+      const existing = ranges.get(id)
+      if (!existing) {
+        ranges.set(id, {
+          id,
           from,
           to,
-          blockFrom: blockOffset,
+          blockFrom,
+          blockTo,
           mark,
-          text: node.text,
-        }
-        const existing = ranges.get(id)
-        if (existing) {
-          const previous = existing.segments[existing.segments.length - 1]
-          if (previous.blockFrom === blockOffset && previous.to === from) {
-            previous.to = to
-            previous.text += node.text
-          } else {
-            existing.segments.push(segment)
-          }
-          existing.to = to
-          existing.blockTo = blockOffset + block.nodeSize
-          if (!existing.blocks.some((entry) => entry.from === blockOffset)) {
-            existing.blocks.push({
-              from: blockOffset,
-              to: blockOffset + block.nodeSize,
-              node: block,
-            })
-          }
-        } else {
-          ranges.set(id, {
-            id,
-            from,
-            to,
-            blockFrom: blockOffset,
-            blockTo: blockOffset + block.nodeSize,
-            mark,
-            text: '',
-            segments: [segment],
-            blocks: [{ from: blockOffset, to: blockOffset + block.nodeSize, node: block }],
-          })
-        }
-      })
+          text: node.text!,
+          segments: [segment],
+          blocks: [{ from: blockFrom, to: blockTo, node: block }],
+        })
+        return
+      }
+      const newBlock = existing.blockTo !== blockTo
+      if (newBlock) existing.blocks.push({ from: blockFrom, to: blockTo, node: block })
+      existing.blockTo = blockTo
+      existing.to = to
+      existing.text += (newBlock ? '\n' : '') + node.text
+      const prev = existing.segments[existing.segments.length - 1]
+      if (prev.to === from && prev.mark.eq(mark)) prev.to = to
+      else existing.segments.push(segment)
     })
-    return [...ranges.values()]
-      .sort((a, b) => a.from - b.from)
-      .map((field) => {
-        const textByBlock = field.blocks.map((block) =>
-          field.segments
-            .filter((segment) => segment.blockFrom === block.from)
-            .map((segment) => segment.text)
-            .join(''),
-        )
-        return { ...field, text: textByBlock.join('\n') }
-      })
+    // Never retain old undo snapshots or a closed document solely for this index.
+    this.indexed = new WeakMap()
+    if (stable) this.indexed.set(doc, ranges)
+    return ranges
   }
 
   private fieldAtSelection(): ZoteroFieldRange | null {
     const { from, to } = this.editor.state.selection
     // the inline span from the first to the last field run: text typed inside a
     // bibliography counts, text sharing its first or last paragraph does not
-    return this.fields().find((field) => from >= field.from && to <= field.to) ?? null
+    for (const field of this.fields().values())
+      if (from >= field.from && to <= field.to) return field
+    return null
   }
 
   private requireField(value: unknown): ZoteroFieldRange {
     const id = Number(value)
-    const field = this.fields().find((candidate) => candidate.id === id)
+    const field = this.fields().get(id)
     if (!field) throw new Error(`Zotero field ${String(value)} no longer exists`)
     return field
   }

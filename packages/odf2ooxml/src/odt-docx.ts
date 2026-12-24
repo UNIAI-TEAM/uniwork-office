@@ -25,7 +25,7 @@ import {
   type SaveBlock,
   type SectionSettings,
 } from '../../docx-engine/src/index'
-import { intrinsicImageSize } from './images'
+import { intrinsicImageSize, readImage } from './images'
 import { OdfConvertError, childElements, loadOdfPackage, odfBody, type OdfPackage } from './odf'
 import { OdfStyles } from './styles'
 import {
@@ -37,7 +37,7 @@ import {
   type NeutralRun,
   type WalkContext,
 } from './text'
-import { emuToTwips, sniffImageMime } from './units'
+import { emuToTwips } from './units'
 import { XNode, attr, firstChild, nodeChildren, nodeName } from './xml'
 
 // The error class lives with the package loader, which both converters reach
@@ -94,7 +94,8 @@ export async function convertOdtToDocx(odt: Uint8Array): Promise<OdtToDocxResult
   const ctx: WalkContext = {
     styles,
     repeatBudget: { slots: MAX_DOCUMENT_REPEAT_SLOTS },
-    families: ['text'],
+    paragraphFamilies: ['paragraph', 'text'],
+    spanFamilies: ['text'],
     drops,
     images: [],
   }
@@ -1019,22 +1020,9 @@ function tableXml(
 const IMAGE_FALLBACK_PX = { width: 400, height: 300 }
 
 async function resolveImage(ref: InlineImageRef, pack: OdfPackage): Promise<NewImage | null> {
-  let bytes: Uint8Array | null = null
-  let path = ''
-  if (ref.base64) {
-    try {
-      bytes = Uint8Array.from(atob(ref.base64), (character) => character.charCodeAt(0))
-    } catch {
-      // a payload that is not valid base64 is unrepresentable, not fatal
-      return null
-    }
-  } else if (ref.href) {
-    path = ref.href
-    bytes = await pack.read(ref.href)
-  }
-  if (!bytes || bytes.length === 0) return null
-  const mime = sniffImageMime(bytes, path)
-  if (!mime) return null
+  const image = await readImage(ref, pack)
+  if (!image) return null
+  const { bytes, mime } = image
   let widthPx = ref.widthEmu !== undefined ? Math.max(1, Math.round(ref.widthEmu / 9525)) : 0
   let heightPx = ref.heightEmu !== undefined ? Math.max(1, Math.round(ref.heightEmu / 9525)) : 0
   if (!widthPx || !heightPx) {

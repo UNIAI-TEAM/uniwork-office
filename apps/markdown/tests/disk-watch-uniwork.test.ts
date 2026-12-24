@@ -1,5 +1,5 @@
-import { statSync } from 'node:fs'
-import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { renameSync, statSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
@@ -82,6 +82,18 @@ vi.mock('@genoffice/electron-utils', () => ({
   showSaveDialogWithMemory: (...args: unknown[]) => showSaveDialogWithMemory(...args),
 }))
 
+const duringWrite = vi.hoisted(() => ({ run: null as (() => void) | null }))
+vi.mock('../src/main/atomic-write', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/main/atomic-write')>()
+  return {
+    ...actual,
+    atomicWriteFile: async (...args: Parameters<typeof actual.atomicWriteFile>) => {
+      duringWrite.run?.()
+      return actual.atomicWriteFile(...args)
+    },
+  }
+})
+
 vi.mock('@genoffice/electron-utils/disk-watch', async () => {
   const actual = (await vi.importActual('@genoffice/electron-utils/disk-watch')) as {
     createDocumentDiskWatcher: (
@@ -123,6 +135,7 @@ import {
   createMarkdownView,
   markdownFileRenamed,
   markdownSaveToPath,
+  setMarkdownFileSavedHook,
   setUniworkDocumentPolicy,
 } from '../src/main/markdown-main'
 import { MARKDOWN_CHANNELS } from '../src/shared/ipc'
@@ -188,6 +201,22 @@ afterEach(async () => {
 })
 
 describe('markdown disk watcher vs UniWork bound copies', () => {
+  it.skipIf(process.platform !== 'win32')(
+    'keeps the external edit when Save As selects the same filename in uppercase',
+    async () => {
+      const { path, dir, contents } = await openDocument()
+      await externalEdit(path, 'written by another editor')
+      showSaveDialogWithMemory.mockResolvedValue({
+        canceled: false,
+        filePath: join(dir, 'NOTE.MD'),
+      })
+      expect(await save(contents, { mode: 'saveAs', text: 'my draft' })).toMatchObject({
+        ok: false,
+        conflict: true,
+      })
+      expect(await readFile(path, 'utf8')).toBe('written by another editor')
+    },
+  )
   it('local unbound file changed outside: emits fileChangedOnDisk, refuses Save with conflict:true until overwrite:true or acknowledged', async () => {
     const { path, contents } = await openDocument()
     expect(watchListeners.get(path)?.size).toBe(1)
@@ -221,6 +250,65 @@ describe('markdown disk watcher vs UniWork bound copies', () => {
     const afterAck = await save(contents, { text: 'saved after ack' })
     expect(afterAck).toMatchObject({ ok: true, path })
     expect(await readFile(path, 'utf8')).toBe('saved after ack')
+  })
+
+  it('keeps watching the open note after a Save As that could not be written', async () => {
+    const { path, dir, contents } = await openDocument()
+    const taken = join(dir, 'folder.md')
+    await mkdir(taken)
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: taken })
+    expect(await save(contents, { mode: 'saveAs' })).toMatchObject({ ok: false })
+    await settleWatch()
+
+    await externalEdit(path, 'outside edit')
+    expect(contents.send).toHaveBeenCalledWith(MARKDOWN_CHANNELS.fileChangedOnDisk, path)
+    expect(await save(contents, { text: 'user text' })).toMatchObject({ conflict: true })
+    expect(await readFile(path, 'utf8')).toBe('outside edit')
+  })
+
+  it('still sees an outside edit that landed while a Save As was failing', async () => {
+    const { path, dir, contents } = await openDocument()
+    const taken = join(dir, 'folder.md')
+    await mkdir(taken)
+    showSaveDialogWithMemory.mockImplementation(async () => {
+      await writeFile(path, 'outside edit')
+      return { canceled: false, filePath: taken }
+    })
+    expect(await save(contents, { mode: 'saveAs' })).toMatchObject({ ok: false })
+    await settleWatch()
+    expect(await save(contents, { text: 'user text' })).toMatchObject({ conflict: true })
+    expect(await readFile(path, 'utf8')).toBe('outside edit')
+  })
+
+  it('does not watch the new file when the tab closed during the write', async () => {
+    const { dir, contents } = await openDocument()
+    const copy = join(dir, 'copy.md')
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    duringWrite.run = () => contents.listeners.get('destroyed')?.()
+    try {
+      expect(await save(contents, { mode: 'saveAs' })).toMatchObject({ ok: true })
+    } finally {
+      duringWrite.run = null
+    }
+    expect(watchListeners.get(copy)?.size ?? 0).toBe(0)
+  })
+
+  it('answers a first save with the path the shell filed the note under', async () => {
+    const { path, dir, contents } = await openDocument()
+    const saved = join(dir, 'new.md')
+    const filed = join(dir, 'filed.md')
+    setMarkdownFileSavedHook((wc, from) => {
+      renameSync(from, filed)
+      markdownFileRenamed(wc, from, filed)
+      return filed
+    })
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: saved })
+    try {
+      expect(await save(contents, { mode: 'saveAs' })).toMatchObject({ ok: true, path: filed })
+    } finally {
+      setMarkdownFileSavedHook(() => {})
+    }
+    expect(await readFile(path, 'utf8')).toBe('initial')
   })
 
   it('UniWork bound copy: does not watch at open, emits no fileChangedOnDisk, and never refuses Save with conflict', async () => {
@@ -293,7 +381,13 @@ describe('markdown disk watcher vs UniWork bound copies', () => {
 
     // markdownSaveToPath (MCP) is not blocked by unacknowledged disk change
     const mcpDone = markdownSaveToPath(contents as never, copyPath)
-    const mcpSaveRes = await save(contents, { text: 'mcp save text' })
+    const id = contents.send.mock.lastCall![2] as number
+    const mcpSaveRes = await save(contents, { text: 'mcp save text', nativeSaveId: id })
+    handlers.get(MARKDOWN_CHANNELS.saveRequestAck)!(
+      { sender: contents },
+      mcpSaveRes.ok && !('canceled' in mcpSaveRes),
+      id,
+    )
     expect(mcpSaveRes).toMatchObject({ ok: true, path: copyPath })
     await expect(mcpDone).resolves.toBeUndefined()
     expect(await readFile(copyPath, 'utf8')).toBe('mcp save text')

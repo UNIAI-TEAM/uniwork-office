@@ -1,14 +1,6 @@
 import { createContext, useContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import {
-  createI18n,
-  htmlDir,
-  htmlLang,
-  LANGS,
-  type Lang,
-  type LangDicts,
-  type Params,
-} from '@genoffice/i18n'
+import { createI18n, htmlDir, htmlLang, LOCALE_TAGS, type Lang, type Params } from '@genoffice/i18n'
 import { strings } from './strings'
 import { accountStrings } from './i18n/strings-account'
 import { cloudStrings } from './i18n/strings-cloud'
@@ -29,31 +21,7 @@ import { inboxStrings } from './i18n/strings-inbox'
 import { shellPrefsStrings } from './i18n/strings-shell-prefs'
 import { skillsStrings } from './i18n/strings-skills'
 
-export type StringKey =
-  | keyof typeof strings.zh
-  | keyof typeof accountStrings.zh
-  | keyof typeof cloudStrings.zh
-  | keyof typeof uniworkDocumentStrings.zh
-  | keyof typeof uniworkDocListStrings.zh
-  | keyof typeof uniworkFolderStrings.zh
-  | keyof typeof uniworkHomeStrings.zh
-  | keyof typeof uniworkSaveStrings.zh
-  | keyof typeof uniworkAccessLogStrings.zh
-  | keyof typeof uniworkShareStrings.zh
-  | keyof typeof uniworkVersionStrings.zh
-  | keyof typeof syncStrings.zh
-  | keyof typeof workbenchStrings.zh
-  | keyof typeof discussionStrings.zh
-  | keyof typeof settingsStrings.zh
-  | keyof typeof askUniStrings.zh
-  | keyof typeof inboxStrings.zh
-  | keyof typeof shellPrefsStrings.zh
-  | keyof typeof skillsStrings.zh
-
-// the home table plus the sharded domains (each shard type-checks its own key set;
-// widening to Record<Lang, Record<string, string>> here avoids a 21 * 2^N union
-// explosion across chained object spreads)
-const shards: readonly Record<Lang, Record<string, string>>[] = [
+const shards = [
   strings,
   accountStrings,
   cloudStrings,
@@ -73,13 +41,16 @@ const shards: readonly Record<Lang, Record<string, string>>[] = [
   inboxStrings,
   shellPrefsStrings,
   skillsStrings,
-]
+] as const
 
-const dicts = Object.fromEntries(
-  LANGS.map((l) => [l, Object.assign({}, ...shards.map((s) => s[l]))]),
-) as unknown as LangDicts<Record<StringKey, string>>
-
-const translate = createI18n(dicts)
+type ShardKeys<T> = T extends { zh: infer D } ? keyof D : never
+export type StringKey = ShardKeys<(typeof shards)[number]>
+type Dictionary = Record<StringKey, string>
+const merged: Partial<Record<Lang, Dictionary>> = Object.create(null)
+const translate = createI18n<Dictionary>((lang) => {
+  if (!Object.hasOwn(strings, lang)) return undefined
+  return (merged[lang] ??= Object.assign({}, ...shards.map((shard) => shard[lang])))
+})
 export type TFunc = (key: StringKey, params?: Params) => string
 
 interface LocaleValue {
@@ -121,32 +92,6 @@ export interface I18n {
   dateLocale: string
 }
 
-/** BCP-47 locale per UI language, for date/number formatting */
-const DATE_LOCALES: Record<Lang, string> = {
-  zh: 'zh-CN',
-  en: 'en-US',
-  ja: 'ja-JP',
-  ko: 'ko-KR',
-  fr: 'fr-FR',
-  de: 'de-DE',
-  es: 'es-ES',
-  th: 'th-TH',
-  id: 'id-ID',
-  ru: 'ru-RU',
-  ar: 'ar-SA',
-  pt: 'pt-BR',
-  it: 'it-IT',
-  pl: 'pl-PL',
-  cs: 'cs-CZ',
-  nl: 'nl-NL',
-  ms: 'ms-MY',
-  he: 'he-IL',
-  hi: 'hi-IN',
-  'zh-TW': 'zh-TW',
-  hu: 'hu-HU',
-  vi: 'vi-VN',
-}
-
 export function useI18n(): I18n {
   const { lang, setLang } = useContext(LocaleContext)
   return {
@@ -154,6 +99,6 @@ export function useI18n(): I18n {
     setLang,
     t: (key, params) => translate(lang, key, params),
     // a host that mounts the provider without a language still gets the default's locale
-    dateLocale: DATE_LOCALES[lang] ?? DATE_LOCALES[DEFAULT_LANG],
+    dateLocale: LOCALE_TAGS[lang] ?? LOCALE_TAGS[DEFAULT_LANG],
   }
 }

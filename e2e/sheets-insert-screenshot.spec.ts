@@ -1,5 +1,5 @@
+import { archiveListing } from './office-archive'
 import { test, expect } from '@playwright/test'
-import { execSync } from 'node:child_process'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -68,8 +68,8 @@ test.describe('sheets: Insert → Screenshot', () => {
         const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://sheets/'))
         wc?.send('menu:action', 'save')
       })
-      await expect(() => {
-        const listing = execSync(`unzip -l "${workbook}"`).toString()
+      await expect(async () => {
+        const listing = await archiveListing(workbook)
         expect(listing).toContain('xl/media/')
       }).toPass({ timeout: 20_000 })
     } finally {

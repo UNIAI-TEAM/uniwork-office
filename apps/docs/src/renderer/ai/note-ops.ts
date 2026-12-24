@@ -4,6 +4,8 @@ import type { Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import type { NoteInfo, NoteRun } from '@genoffice/docx-engine'
 import { posAfterText } from './after-text'
+import { indexSectionEnds } from '../section-boundaries'
+import { lowerForSourceOffsets } from '../editor/find'
 
 export type NoteKind = 'footnote' | 'endnote'
 
@@ -26,8 +28,8 @@ export interface AiNotesAccess {
 
 /** every occurrence of `find` in `text`, honouring matchCase */
 function occurrences(text: string, find: string, matchCase: boolean): number[] {
-  const hay = matchCase ? text : text.toLowerCase()
-  const needle = matchCase ? find : find.toLowerCase()
+  const hay = matchCase ? text : lowerForSourceOffsets(text)
+  const needle = matchCase ? find : lowerForSourceOffsets(find)
   const out: number[] = []
   let at = hay.indexOf(needle)
   while (at !== -1) {
@@ -37,8 +39,7 @@ function occurrences(text: string, find: string, matchCase: boolean): number[] {
   return out
 }
 
-function replaceAll(text: string, find: string, replace: string, matchCase: boolean): string {
-  const hits = occurrences(text, find, matchCase)
+function replaceAt(text: string, hits: readonly number[], find: string, replace: string): string {
   let out = ''
   let cursor = 0
   for (const at of hits) {
@@ -55,25 +56,21 @@ function replaceAll(text: string, find: string, replace: string, matchCase: bool
 function replaceInRuns(runs: NoteRun[], find: string, replace: string, matchCase: boolean): number {
   const joined = runs.map((r) => r.text).join('')
   const hits = occurrences(joined, find, matchCase)
-  for (const at of [...hits].reverse()) {
-    const end = at + find.length
-    let offset = 0
-    let first = -1
-    for (let i = 0; i < runs.length; i++) {
-      const run = runs[i]!
-      const runStart = offset
-      const runEnd = offset + run.text.length
-      offset = runEnd
-      if (runEnd <= at || runStart >= end) continue
-      const head = run.text.slice(0, Math.max(0, at - runStart))
-      const tail = run.text.slice(Math.min(run.text.length, end - runStart))
-      if (first === -1) {
-        first = i
-        run.text = head + replace + tail
-      } else {
-        run.text = head + tail
-      }
+  let hit = 0
+  let offset = 0
+  let consumed = 0
+  for (const run of runs) {
+    const source = run.text
+    const end = offset + source.length
+    let cursor = Math.max(offset, consumed)
+    let result = ''
+    while (hit < hits.length && hits[hit] < end) {
+      const at = hits[hit++]
+      result += source.slice(cursor - offset, at - offset) + replace
+      cursor = consumed = at + find.length
     }
+    run.text = result + source.slice(cursor - offset)
+    offset = end
   }
   return hits.length
 }
@@ -89,9 +86,11 @@ export function editNoteText(
   replace: string,
   matchCase = true,
 ): { note: NoteInfo; count: number } {
-  const count = occurrences(note.text, find, matchCase).length
+  if (!find) return { note, count: 0 }
+  const hits = occurrences(note.text, find, matchCase)
+  const count = hits.length
   if (count === 0) return { note, count }
-  const next: NoteInfo = { ...note, text: replaceAll(note.text, find, replace, matchCase) }
+  const next: NoteInfo = { ...note, text: replaceAt(note.text, hits, find, replace) }
   // runs are per paragraph: a match or replacement crossing a paragraph break cannot be patched in them
   if (note.richParas && !find.includes('\n') && !replace.includes('\n')) {
     const richParas = note.richParas.map((runs) => runs.map((r) => ({ ...r })))
@@ -168,15 +167,16 @@ export function noteInsertPos(
   return posAfterText(block, start + 1, afterText, `block ${blockIndex}`)
 }
 
-/** Rewrite every reference mark of `kind` in `tr` to its 1-based document-order number. */
 /** Saved section boundaries also own newly inserted note references. */
 export function noteBlockSections(doc: PmNode, sections: readonly NoteSection[]): number[] {
+  if (sections.length <= 1) return new Array<number>(doc.childCount).fill(0)
+  const ownerOf = indexSectionEnds(sections)
   const out: number[] = []
   let current = 0
   doc.forEach((block) => {
     const index = block.attrs.docxIndex
     if (typeof index === 'number') {
-      const found = sections.findIndex((s) => index <= s.lastBlockIndex)
+      const found = ownerOf(index)
       if (found >= 0) current = found
     }
     out.push(current)
@@ -191,6 +191,7 @@ export function noteBlockSections(doc: PmNode, sections: readonly NoteSection[])
   return out
 }
 
+/** Rewrite every reference mark of `kind` in `tr` to its 1-based document-order number. */
 export function renumber(tr: Transaction, kind: NoteKind): void {
   const { sections, of, pageOf } = noteNumbering(kind)
   const sectionOf = noteBlockSections(tr.doc, sections)

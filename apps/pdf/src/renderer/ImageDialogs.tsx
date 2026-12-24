@@ -8,29 +8,16 @@
  * Crop: drag 8 handles (or drag inside the box to move); applying returns the cropped
  * pixels plus the kept-region fractions so App can shrink the page footprint to match.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactElement, ReactNode } from 'react'
-import { removeBackground, sampleBackgroundColors, type PixelImage, type RGB } from '@genoffice/ui'
-import { DEFAULT_CUTOUT_TOLERANCE, type CropFractions } from './image-bake'
-import type { StringKey, TFunc } from './i18n/locale'
+import { useEffect, useRef } from 'react'
+import type { CSSProperties, ReactElement, ReactNode } from 'react'
+import { useCropPreview, useCutoutPreview } from '@genoffice/ui'
+import type { CropFractions } from './image-bake'
+import type { TFunc } from './i18n/locale'
 import { isCancelKey, isConfirmKey } from './shortcuts'
 
 /** Longest side of the preview canvas (px) */
 const PREVIEW_MAX = 520
 const CROP_HANDLE_GUTTER = 6
-
-const fitPreview = (
-  naturalWidth: number,
-  naturalHeight: number,
-  maxWidth: number,
-  maxHeight: number,
-): { w: number; h: number } => {
-  const scale = Math.min(1, maxWidth / naturalWidth, maxHeight / naturalHeight)
-  return {
-    w: Math.max(1, Math.round(naturalWidth * scale)),
-    h: Math.max(1, Math.round(naturalHeight * scale)),
-  }
-}
 
 /** Checkerboard backdrop: visualizes transparent areas (theme-neutral, like docs/slides) */
 const CHECKERBOARD: CSSProperties = {
@@ -40,20 +27,7 @@ const CHECKERBOARD: CSSProperties = {
 const toDataUrl = (b64: string): string => `data:image/png;base64,${b64}`
 const toBase64 = (dataUrl: string): string => dataUrl.split(',')[1] ?? ''
 
-/** Kept region of a decoded image as a base64 PNG (throws on canvas failure) */
-export function cropImagePng(img: HTMLImageElement, crop: CropFractions): string {
-  const w = img.naturalWidth
-  const h = img.naturalHeight
-  const sx = Math.round(crop.l * w)
-  const sy = Math.round(crop.t * h)
-  const sw = Math.max(1, Math.round((crop.r - crop.l) * w))
-  const sh = Math.max(1, Math.round((crop.b - crop.t) * h))
-  const c = document.createElement('canvas')
-  c.width = sw
-  c.height = sh
-  c.getContext('2d')!.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh)
-  return toBase64(c.toDataURL('image/png'))
-}
+export { cropImagePng } from '@genoffice/ui'
 
 /* ================= Remove background ================= */
 
@@ -70,20 +44,8 @@ export function CutoutDialog({
   onApply: (png: string) => void
   onCancel: () => void
 }): ReactElement {
-  const [tolerance, setTolerance] = useState(DEFAULT_CUTOUT_TOLERANCE)
-  const [loaded, setLoaded] = useState(false)
-  const [error, setError] = useState<StringKey | null>(null)
-  const [removedPct, setRemovedPct] = useState(0)
-  const [applying, setApplying] = useState(false)
-
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  /** Source-resolution pixels (used on apply) */
-  const fullRef = useRef<PixelImage | null>(null)
-  /** Downsampled pixels (for the slider's live preview) */
-  const previewRef = useRef<PixelImage | null>(null)
-  /** Background representative colors (sampled once at source resolution, shared by preview/apply) */
-  const bgColorsRef = useRef<RGB[]>([])
-  const rafRef = useRef<number | null>(null)
+  const { tolerance, loaded, error, removedPct, applying, canvasRef, onTolerance, apply } =
+    useCutoutPreview(toDataUrl(image), (url) => onApply(toBase64(url)))
   const dialogRef = useRef<HTMLDivElement>(null)
   const previouslyFocused = useRef<HTMLElement | null>(null)
 
@@ -99,76 +61,6 @@ export function CutoutDialog({
     }
   }, [])
 
-  const renderPreview = useCallback((tol: number) => {
-    const pv = previewRef.current
-    const canvas = canvasRef.current
-    if (!pv || !canvas) return
-    const result = removeBackground(pv, tol, bgColorsRef.current)
-    canvas.getContext('2d')!.putImageData(new ImageData(result.data, pv.width, pv.height), 0, 0)
-    setRemovedPct(Math.round((result.removedCount / (pv.width * pv.height)) * 100))
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    const img = new Image()
-    img.onload = () => {
-      if (cancelled) return
-      const w = img.naturalWidth
-      const h = img.naturalHeight
-      if (!w || !h) {
-        setError('imageLoadFail')
-        return
-      }
-      const grab = (dw: number, dh: number): PixelImage => {
-        const c = document.createElement('canvas')
-        c.width = dw
-        c.height = dh
-        const ctx = c.getContext('2d')!
-        ctx.drawImage(img, 0, 0, dw, dh)
-        const d = ctx.getImageData(0, 0, dw, dh)
-        return { data: d.data, width: dw, height: dh }
-      }
-      const full = grab(w, h)
-      const scale = Math.min(1, PREVIEW_MAX / Math.max(w, h))
-      const preview =
-        scale < 1
-          ? grab(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)))
-          : full
-      fullRef.current = full
-      previewRef.current = preview
-      bgColorsRef.current = sampleBackgroundColors(full)
-      const canvas = canvasRef.current
-      if (canvas) {
-        canvas.width = preview.width
-        canvas.height = preview.height
-      }
-      setLoaded(true)
-      renderPreview(DEFAULT_CUTOUT_TOLERANCE)
-    }
-    img.onerror = () => {
-      if (!cancelled) setError('imageLoadFail')
-    }
-    img.src = toDataUrl(image)
-    return () => {
-      cancelled = true
-    }
-  }, [image, renderPreview])
-
-  const onTolerance = (v: number) => {
-    setTolerance(v)
-    if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = null
-      renderPreview(v)
-    })
-  }
-  useEffect(
-    () => () => {
-      if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
-    },
-    [],
-  )
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isCancelKey(e)) {
@@ -179,26 +71,6 @@ export function CutoutDialog({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onCancel])
-
-  const apply = () => {
-    const full = fullRef.current
-    if (!full || applying) return
-    setApplying(true)
-    // let the "processing…" state render before the heavy recompute
-    window.setTimeout(() => {
-      try {
-        const result = removeBackground(full, tolerance, bgColorsRef.current)
-        const c = document.createElement('canvas')
-        c.width = full.width
-        c.height = full.height
-        c.getContext('2d')!.putImageData(new ImageData(result.data, full.width, full.height), 0, 0)
-        onApply(toBase64(c.toDataURL('image/png')))
-      } catch {
-        setApplying(false)
-        setError('imageProcessFail')
-      }
-    }, 30)
-  }
 
   return (
     <div className="pdf-modal-mask" onClick={onCancel}>
@@ -234,7 +106,7 @@ export function CutoutDialog({
                 borderRadius: 4,
               }}
             >
-              {t(error)}
+              {t(error === 'loadFailed' ? 'imageLoadFail' : 'imageProcessFail')}
             </span>
           ) : (
             <canvas
@@ -288,9 +160,6 @@ export function CutoutDialog({
 
 type CropHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'move'
 
-/** Minimum crop-box side (preview px), prevents dragging to 0 */
-const MIN_CROP_PX = 16
-
 export function CropDialog({
   t,
   image,
@@ -310,18 +179,11 @@ export function CropDialog({
   /** Extra controls rendered between the hint and the action buttons (e.g. a scope checkbox) */
   extraFooter?: ReactNode
 }): ReactElement {
-  const [loaded, setLoaded] = useState(false)
-  const [error, setError] = useState<StringKey | null>(null)
-  const [crop, setCrop] = useState<CropFractions>({ l: 0, t: 0, r: 1, b: 1 })
-  /** Preview display size (CSS px) */
-  const [view, setView] = useState<{ w: number; h: number } | null>(null)
-  const imgRef = useRef<HTMLImageElement | null>(null)
-  const dragRef = useRef<{
-    handle: CropHandle
-    startX: number
-    startY: number
-    start: CropFractions
-  } | null>(null)
+  const { loaded, error, crop, view, startDrag, apply } = useCropPreview(
+    toDataUrl(image),
+    'image/png',
+    (url, region) => onApply(toBase64(url), region),
+  )
   const dialogRef = useRef<HTMLDivElement>(null)
   const previouslyFocused = useRef<HTMLElement | null>(null)
 
@@ -336,51 +198,6 @@ export function CropDialog({
       previouslyFocused.current?.focus?.()
     }
   }, [])
-
-  const updateView = useCallback(() => {
-    const img = imgRef.current
-    if (!img) return
-    const maxWidth = Math.max(80, Math.min(PREVIEW_MAX, window.innerWidth - 92))
-    const maxHeight = Math.max(80, Math.min(PREVIEW_MAX, window.innerHeight - 220))
-    setView(fitPreview(img.naturalWidth, img.naturalHeight, maxWidth, maxHeight))
-  }, [])
-
-  useEffect(() => {
-    window.addEventListener('resize', updateView)
-    return () => window.removeEventListener('resize', updateView)
-  }, [updateView])
-
-  useEffect(() => {
-    let cancelled = false
-    const img = new Image()
-    img.onload = () => {
-      if (cancelled) return
-      if (!img.naturalWidth || !img.naturalHeight) {
-        setError('imageLoadFail')
-        return
-      }
-      imgRef.current = img
-      updateView()
-      setLoaded(true)
-    }
-    img.onerror = () => {
-      if (!cancelled) setError('imageLoadFail')
-    }
-    img.src = toDataUrl(image)
-    return () => {
-      cancelled = true
-    }
-  }, [image, updateView])
-
-  const apply = useCallback(() => {
-    const img = imgRef.current
-    if (!img) return
-    try {
-      onApply(cropImagePng(img, crop), crop)
-    } catch {
-      setError('imageProcessFail')
-    }
-  }, [crop, onApply])
 
   // Esc cancels / Enter applies
   useEffect(() => {
@@ -401,49 +218,6 @@ export function CropDialog({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onCancel, apply, loaded, error])
-
-  const startDrag = (handle: CropHandle) => (e: ReactMouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    dragRef.current = { handle, startX: e.clientX, startY: e.clientY, start: crop }
-  }
-
-  useEffect(() => {
-    if (!view) return
-    const minW = MIN_CROP_PX / view.w
-    const minH = MIN_CROP_PX / view.h
-    const onMove = (e: MouseEvent) => {
-      const drag = dragRef.current
-      if (!drag) return
-      const dx = (e.clientX - drag.startX) / view.w
-      const dy = (e.clientY - drag.startY) / view.h
-      const s = drag.start
-      let { l, t: top, r, b } = s
-      if (drag.handle === 'move') {
-        const w = s.r - s.l
-        const h = s.b - s.t
-        l = Math.min(Math.max(0, s.l + dx), 1 - w)
-        top = Math.min(Math.max(0, s.t + dy), 1 - h)
-        r = l + w
-        b = top + h
-      } else {
-        if (drag.handle.includes('w')) l = Math.min(Math.max(0, s.l + dx), s.r - minW)
-        if (drag.handle.includes('e')) r = Math.max(Math.min(1, s.r + dx), s.l + minW)
-        if (drag.handle.includes('n')) top = Math.min(Math.max(0, s.t + dy), s.b - minH)
-        if (drag.handle.includes('s')) b = Math.max(Math.min(1, s.b + dy), s.t + minH)
-      }
-      setCrop({ l, t: top, r, b })
-    }
-    const onUp = () => {
-      dragRef.current = null
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-    return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    }
-  }, [view])
 
   const handleStyle = (pos: CropHandle): CSSProperties => {
     const base: CSSProperties = {
@@ -525,7 +299,7 @@ export function CropDialog({
                 borderRadius: 4,
               }}
             >
-              {t(error)}
+              {t(error === 'loadFailed' ? 'imageLoadFail' : 'imageProcessFail')}
             </span>
           ) : loaded && view ? (
             <div

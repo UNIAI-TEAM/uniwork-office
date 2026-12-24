@@ -12,8 +12,8 @@
  * Reuses SettingsModal's .modal-backdrop/.modal styles.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useEscOverlay } from '../esc-overlay'
-import { removeBackground, sampleBackgroundColors, type PixelImage, type RGB } from '../cutout'
+import { useModalDialog } from './modal-dialog'
+import { removeBackground, sampleBackgroundColors, type PixelImage, type RGB } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { setImageSource } from '../image-loader'
 
@@ -35,7 +35,7 @@ interface Props {
 }
 
 export function CutoutDialog({ dataUrl, onApply, onCancel }: Props) {
-  useEscOverlay(true)
+  const { titleId, dialogProps } = useModalDialog(onCancel)
   const { t } = useI18n()
   const [tolerance, setTolerance] = useState(DEFAULT_TOLERANCE)
   const [loaded, setLoaded] = useState(false)
@@ -51,6 +51,7 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: Props) {
   /** Representative background colors (sampled from the original-resolution border; shared by preview/apply for consistency) */
   const bgColorsRef = useRef<RGB[]>([])
   const rafRef = useRef<number | null>(null)
+  const applyTimer = useRef<number | undefined>(undefined)
 
   /** Recompute the preview at the current tolerance and draw it */
   const renderPreview = useCallback((tol: number) => {
@@ -121,21 +122,10 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: Props) {
   useEffect(
     () => () => {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
+      window.clearTimeout(applyTimer.current)
     },
     [],
   )
-
-  // Esc cancels
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onCancel()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel])
 
   /** Apply: recompute at original resolution → PNG dataUrl with alpha */
   const apply = () => {
@@ -143,7 +133,7 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: Props) {
     if (!full || applying) return
     setApplying(true)
     // Let "Processing…" render first, then do the recomputation
-    window.setTimeout(() => {
+    applyTimer.current = window.setTimeout(() => {
       try {
         const result = removeBackground(full, tolerance, bgColorsRef.current)
         const c = document.createElement('canvas')
@@ -162,10 +152,11 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: Props) {
     <div className="modal-backdrop" onClick={onCancel}>
       <div
         className="modal"
+        {...dialogProps}
         style={{ maxWidth: PREVIEW_MAX + 48 }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2>{t('paneCutoutTitle')}</h2>
+        <h2 id={titleId}>{t('paneCutoutTitle')}</h2>
         <div
           style={{
             ...CHECKERBOARD,

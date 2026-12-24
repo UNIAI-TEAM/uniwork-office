@@ -10,9 +10,10 @@
  * every target to a file) runs just for those.
  */
 import { readFile, stat } from 'node:fs/promises'
-import { basename, extname, join, relative } from 'node:path'
+import { basename, extname, relative } from 'node:path'
 
-import { MAX_DEPTH, SKIP_DIRS, nodeFs, resolveWikiLinks } from './wiki-resolve'
+import { listWikiFiles, MAX_NOTES } from './wiki-notes'
+import { nodeFs, resolveWikiLinks } from './wiki-resolve'
 import type { WikiFs } from './wiki-resolve'
 import { wikiTarget } from '../shared/wiki-target'
 
@@ -20,7 +21,7 @@ import { wikiTarget } from '../shared/wiki-target'
 const NOTE_EXTS = new Set(['.md', '.markdown', '.txt'])
 
 /** notes one build may walk, mirroring the suggester's cap */
-export const MAX_INDEX_FILES = 2000
+export const MAX_INDEX_FILES = MAX_NOTES
 
 /**
  * A filesystem the index walks; injectable so tests drive a real temp tree.
@@ -165,76 +166,38 @@ function indexFor(root: string): IndexState {
  * Same root walk as the resolver and the suggester, so the three surfaces
  * always see the same vault.
  */
-function refreshFiles(root: string, fs: VaultFs): Promise<IndexState> {
+async function refreshFiles(root: string, fs: VaultFs): Promise<IndexState> {
   const state = indexFor(root)
-  const seen = new Set<string>()
-  // taken BEFORE the walk: a note the walk is about to add is not in the set
-  // yet, which is the whole point — after the walk both sets look identical
-  const before = new Set(state.files.keys())
+  const seen = await listWikiFiles(root, fs, NOTE_EXTS, MAX_INDEX_FILES)
   let setMoved = false
-  let queue: { dir: string; depth: number }[] = [{ dir: root, depth: 0 }]
-  let budget = MAX_INDEX_FILES * 4
-  return (async () => {
-    while (queue.length > 0 && seen.size < MAX_INDEX_FILES && budget > 0) {
-      const next: typeof queue = []
-      for (const { dir, depth } of queue) {
-        let listing: { files: string[]; dirs: string[] }
-        try {
-          listing = await fs.list(dir)
-        } catch {
-          continue
-        }
-        budget -= listing.files.length + listing.dirs.length
-        for (const file of listing.files) {
-          if (!NOTE_EXTS.has(extname(file).toLowerCase())) continue
-          const path = join(dir, file)
-          if (seen.has(path)) continue
-          seen.add(path)
-          const mtimeMs = await fs.mtimeMs(path)
-          const known = state.files.get(path)
-          if (known && known.mtimeMs === mtimeMs) continue
-          let targets: string[]
-          let tags: string[]
-          try {
-            const text = await fs.read(path)
-            targets = extractWikiTargets(text)
-            tags = extractTags(text)
-          } catch {
-            continue // unreadable this round; the next one retries
-          }
-          state.files.set(path, { path, mtimeMs, targets, tags })
-          state.edges.delete(path)
-        }
-        if (seen.size >= MAX_INDEX_FILES || depth + 1 > MAX_DEPTH) continue
-        for (const sub of listing.dirs) {
-          if (SKIP_DIRS.has(sub)) continue
-          next.push({ dir: join(dir, sub), depth: depth + 1 })
-        }
-      }
-      queue = next
+  for (const path of seen) {
+    const known = state.files.get(path)
+    if (!known) setMoved = true
+    const mtimeMs = await fs.mtimeMs(path)
+    if (known && known.mtimeMs === mtimeMs) continue
+    let text
+    try {
+      text = await fs.read(path)
+    } catch {
+      continue // unreadable this round; the next one retries
     }
-    // A memoized edge answers "does this target exist?", so it is only valid
-    // while the file SET is what it was resolved against. Creating the target a
-    // link pointed at, or renaming it away, changes the answer without changing
-    // the source file at all — keyed on the source mtime alone, A keeps its dead
-    // path until A is re-saved. Drop every memo when the set moved.
-    for (const path of [...state.files.keys()]) {
-      if (!seen.has(path)) {
-        state.files.delete(path)
-        setMoved = true
-      }
+    state.files.set(path, {
+      path,
+      mtimeMs,
+      targets: extractWikiTargets(text),
+      tags: extractTags(text),
+    })
+    state.edges.delete(path)
+  }
+  for (const path of state.files.keys()) {
+    if (!seen.has(path)) {
+      state.files.delete(path)
+      setMoved = true
     }
-    // compare the paths, not the sizes: a walk that stops on the file cap can add
-    // a note while another falls out, leaving the count unchanged
-    for (const path of seen) {
-      if (!before.has(path)) {
-        setMoved = true
-        break
-      }
-    }
-    if (setMoved) state.edges.clear()
-    return state
-  })()
+  }
+  // Adding or removing a note changes links to it from otherwise unchanged notes.
+  if (setMoved) state.edges.clear()
+  return state
 }
 
 /**

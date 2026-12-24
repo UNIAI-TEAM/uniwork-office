@@ -1,3 +1,5 @@
+import { clarifyPl } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const pl = {
@@ -128,15 +130,9 @@ export const pl = {
   aiProgressFailed: 'Generowanie nie powiodło się',
   aiPagesSuffix: ' ({n} stron)',
   aiPageN: 'Strona {n}',
+  ...clarifyInCatalogOrder(clarifyPl),
   aiClarifyTitle: 'Kilka szybkich pytań, aby dopasować prezentację do twoich potrzeb',
-  aiClarifyMulti: 'Wielokrotny wybór',
-  aiClarifySelected: 'wybrano: {n}',
-  aiClarifyDecide: 'Zdecyduj za mnie',
-  aiClarifyDecideAnswer: '(zdecyduj za mnie)',
-  aiClarifyOther: 'Inne (wpisz)',
   aiClarifySkip: 'Pomiń ankietę',
-  aiClarifyNext: 'Dalej',
-  aiClarifyPrev: 'Wstecz',
   aiClarifySubmit: 'Generuj',
   aiSumReadAttachment: 'Odczyt załącznika',
   aiSumReadAttachmentName: 'Odczyt załącznika {name}',

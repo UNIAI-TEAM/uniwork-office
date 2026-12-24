@@ -5,90 +5,32 @@
  * `aria-keyshortcuts` and the visible tooltip. Found by reading the renderer sources, so a new
  * `aria-label` is covered without editing this test.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { accessibleNameKeys } from '../../../tools/test/accessible-name-keys'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { createI18n, LANGS } from '@genoffice/i18n'
 import { findDisplayChord, keyHintAfterName } from '@genoffice/shortcuts'
 import { strings } from '../src/renderer/i18n/strings'
 
 const RENDERER = fileURLToPath(new URL('../src/renderer', import.meta.url))
-const sharedCard = fileURLToPath(
-  new URL('../../../packages/ui/src/ClarifyCard.tsx', import.meta.url),
+const sharedFiles = ['ClarifyCard', 'SelectionAskPopover'].map((name) =>
+  fileURLToPath(new URL(`../../../packages/ui/src/${name}.tsx`, import.meta.url)),
 )
 const translate = createI18n(strings)
 type Key = keyof typeof strings.zh
-
-function sources(dir: string): string[] {
-  const out: string[] = []
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name)
-    if (statSync(path).isDirectory()) out.push(...sources(path))
-    else if (path.endsWith('.tsx')) out.push(path)
-  }
-  return out
-}
-
-/** The literal keys of every `t('key')` call inside `node` (ternaries and templates included). */
-function translatedKeys(node: ts.Node, into: Set<string>): void {
-  if (
-    ts.isCallExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    node.expression.text === 't' &&
-    node.arguments[0] &&
-    ts.isStringLiteralLike(node.arguments[0])
-  ) {
-    into.add(node.arguments[0].text)
-  }
-  ts.forEachChild(node, (child) => translatedKeys(child, into))
-}
-
-/** keys used as an accessible name: `aria-label` values and a button's own `{t('key')}` text */
-function nameKeys(): Map<string, string[]> {
-  const direct = new Map<string, string[]>()
-  for (const file of [...sources(RENDERER), sharedCard]) {
-    const text = readFileSync(file, 'utf8')
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-    const found = new Set<string>()
-    const visit = (node: ts.Node): void => {
-      if (
-        ts.isJsxAttribute(node) &&
-        node.name.getText(source) === 'aria-label' &&
-        node.initializer
-      ) {
-        translatedKeys(node.initializer, found)
-      }
-      if (
-        ts.isJsxElement(node) &&
-        node.openingElement.tagName.getText(source) === 'button' &&
-        // an aria-label names the button; its text is then only what a sighted user reads
-        !node.openingElement.attributes.properties.some(
-          (prop) => ts.isJsxAttribute(prop) && prop.name.getText(source) === 'aria-label',
-        )
-      ) {
-        for (const child of node.children) {
-          if (ts.isJsxExpression(child) && child.expression) {
-            translatedKeys(child.expression, found)
-          }
-        }
-      }
-      ts.forEachChild(node, visit)
-    }
-    visit(source)
-    const where = relative(RENDERER, file).replace(/\\/g, '/')
-    for (const key of found) direct.set(key, [...(direct.get(key) ?? []), where])
-  }
-  return direct
-}
 
 /** the detector knows modifier chords, glyphs and bare key names, in the locales' own spelling */
 const namesChord = (name: string): boolean => findDisplayChord(name) !== null
 
 describe('accessible-name strings carry no chord, in any locale', () => {
   it('every aria-label / button-text key is plain as it is', () => {
-    const direct = nameKeys()
+    const { direct, plain } = accessibleNameKeys(RENDERER, sharedFiles)
+    for (const [key, files] of plain) direct.set(key, [...(direct.get(key) ?? []), ...files])
+    // Close/delete labels come from the host instead of literal t() calls in shared JSX.
+    for (const key of ['appClose', 'ribbonGroupDelete']) direct.set(key, ['AiAskPopover adapter'])
+    expect(direct.get('aiAskBtn')?.some((file) => file.endsWith('SelectionAskPopover.tsx'))).toBe(
+      true,
+    )
     expect(direct.size).toBeGreaterThan(5)
     const offenders: string[] = []
     for (const [key, files] of direct) {

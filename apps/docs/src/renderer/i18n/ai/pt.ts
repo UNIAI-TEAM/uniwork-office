@@ -1,3 +1,4 @@
+import { clarifyPt } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const pt = {
@@ -202,16 +203,8 @@ export const pt = {
   aiCmdSkipped: ' ({count} bloco(s) protegido(s) ignorado(s))',
   aiViewOnlyNotice:
     'Documento somente leitura: a IA pode lê-lo e responder a perguntas, mas não pode editá-lo.',
-  aiClarifyTitle: 'Algumas perguntas antes de continuar',
-  aiClarifyDecide: 'Decida por mim',
-  aiClarifyDecideAnswer: '(decida por mim)',
-  aiClarifyMulti: 'Seleção múltipla',
-  aiClarifyNext: 'Próxima',
-  aiClarifyPrev: 'Anterior',
-  aiClarifyOther: 'Outro (digite)',
-  aiClarifySelected: '{n} selecionados',
+  ...clarifyPt,
   aiClarifySkip: 'Pular',
-  aiClarifySubmit: 'Continuar',
   aiSumClarify: 'Esclarecimento respondido',
   aiSumClarifySkipped: 'Esclarecimento ignorado',
   aiStarterMindMap: 'Gerar um mapa mental deste documento',

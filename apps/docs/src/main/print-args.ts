@@ -87,10 +87,8 @@ export function markdownExportPath(picked: string): string {
   return `${picked}.md`
 }
 
-/** the document's own paper size for the CUPS print route: the renderer reads
- * it off the pagination preview's first sheet (twips), and printToPDF bakes
- * the pages at that size instead of Chromium's Letter default. Absent or
- * malformed = no pageSize, never a wrong size. */
+/** Validate the selected job paper in twips for native printing and CUPS.
+ * Absent or malformed paper leaves the page size unspecified. */
 export function validPrintPaper(
   paper: unknown,
 ): { widthTwips: number; heightTwips: number } | null {

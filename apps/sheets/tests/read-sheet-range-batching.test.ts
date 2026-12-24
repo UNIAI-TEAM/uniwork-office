@@ -89,6 +89,28 @@ describe('readSheetRangeMapped: over-cap reads are row-batched', () => {
     expect(result?.indexedThroughScreen).toBe(1_499)
   })
 
+  it('keeps the file cells of every batch when rows were inserted', async () => {
+    readWorkbookRange.mockImplementation(async (call) => ({
+      cells: [{ row: call.range.startRow, column: 0, formula: '=A1' }] as never[],
+      rows: [],
+      merges: [],
+      hyperlinks: [],
+      conditionalRules: [],
+      dataValidations: [],
+      indexedThroughRow: call.range.endRow,
+    }))
+    const edited = state()
+    edited.editJournal.structuralOps.set('s1', [{ kind: 'insert-rows', index: 0, count: 2 }])
+    const result = await readSheetRangeMapped(
+      edited,
+      's1',
+      { startRow: 2, endRow: 901, startColumn: 0, endColumn: 199 },
+      sheetMeta,
+    )
+    expect(result?.raw.cells.map((cell) => cell.row)).toEqual([0, 450])
+    expect(result?.screen.cells.map((cell) => cell.row)).toEqual([2, 452])
+  })
+
   it('stops early when indexing lags behind a batch', async () => {
     readWorkbookRange.mockImplementationOnce(async () => ({
       cells: [],

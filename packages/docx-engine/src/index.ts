@@ -351,6 +351,7 @@ export {
   type CompareSummary,
 } from './compare'
 export { keepsHangulKanaSingle } from './parse-block-passes'
+export { sequenceMatches } from './sequence-matches'
 export {
   charClass,
   isCjkLetterChar,

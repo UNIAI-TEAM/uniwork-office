@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect } from '@playwright/test'
@@ -31,9 +31,28 @@ test.describe('html editor: insert, resize, drag', () => {
       await expect(content).toContainText(/<\/section>\s*<p>Type your text here\.<\/p>\s*<\/body>/)
       const fresh = frame.locator('body > p')
       await expect(fresh).toHaveText('Type your text here.')
-      await expect(fresh).toHaveAttribute('contenteditable', 'plaintext-only')
+      await expect(fresh).toBeFocused()
+      await expect(fresh).toBeEditable()
       await expect(editorPage.locator('.crumb.current')).toHaveText('p')
-      await frame.locator('body').press('Escape')
+      // Exercise the plain-text editing contract without writing the OS clipboard.
+      await fresh.press('ControlOrMeta+a')
+      await fresh.evaluate((el) => {
+        const data = new DataTransfer()
+        data.setData('text/html', '<b>New &amp; plain</b>')
+        data.setData('text/plain', 'New & plain')
+        el.dispatchEvent(
+          new InputEvent('beforeinput', {
+            inputType: 'insertFromPaste',
+            dataTransfer: data,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      })
+      await expect(fresh).toHaveText('New & plain')
+      await expect(fresh.locator('*')).toHaveCount(0)
+      await fresh.press('Escape')
+      await expect(content).toContainText('<p>New &amp; plain</p>')
       // the split view halves the stage: park the style panel so it does not sit over the page
       // (synthetic click: the panel itself may cover the toolbar toggle)
       const float = editorPage.locator('.hx-float')
@@ -87,6 +106,14 @@ test.describe('html editor: insert, resize, drag', () => {
       await expect(frame.locator('section.hero > p').first()).toHaveClass('note')
       await expect(editorPage.locator('.crumb.current')).toHaveText('p.note')
       await editorPage.screenshot({ path: screenshotPath('html-drag-reorder') })
+      await editorPage.getByRole('button', { name: 'Save', exact: true }).click()
+      const expected = source
+        .replace(
+          '  <p class="lead">First line.</p>\n  <p class="note">Second line.</p>',
+          `<hr>\n  <p class="note">Second line.</p>\n  <p class="lead" style="width: ${written}px">First line.</p>`,
+        )
+        .replace('</body>', '<p>New &amp; plain</p>\n</body>')
+      await expect.poll(() => readFile(htmlPath, 'utf8')).toBe(expected)
     } finally {
       await closeAndSaveVideo(launched, 'html-insert-drag')
     }

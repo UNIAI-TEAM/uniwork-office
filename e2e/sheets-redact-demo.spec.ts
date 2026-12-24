@@ -1,5 +1,5 @@
+import { archiveText, sheetXml, archiveListing } from './office-archive'
 import { test, expect } from '@playwright/test'
-import { execSync } from 'node:child_process'
 import { copyFile, mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -14,7 +14,7 @@ import type { ElectronApplication } from 'playwright'
  * holds the reader's real value (the workbook keeps working) and now carries
  * the mark, so the model's view of it is the placeholder and nothing else.
  *
- * The mark lives in a package part of our own, so the check is a `unzip -l`
+ * The mark lives in a package part of our own, so the check uses the ZIP directory
  * plus the part's own bytes rather than anything visible in the sheet — the
  * whole point is that the workbook is untouched apart from one extra entry.
  */
@@ -24,10 +24,6 @@ const MENU_LABEL = 'Hide the selection from AI'
 const REDACTION_PART = 'xl/gxRedactions.json'
 
 /** the workbook's first sheet, as XML — the values must survive untouched */
-function sheetXml(workbookPath: string): string {
-  return execSync(`unzip -p "${workbookPath}" xl/worksheets/sheet1.xml`).toString()
-}
-
 /** Every cell's text, keyed by address: the values, with formatting stripped. */
 function cellsOf(sheetXmlText: string): Record<string, string> {
   const out: Record<string, string> = {}
@@ -35,14 +31,6 @@ function cellsOf(sheetXmlText: string): Record<string, string> {
     out[m[1]!] = m[2]!.replace(/<[^>]*>/g, '')
   }
   return out
-}
-
-function partText(workbookPath: string): string {
-  return execSync(`unzip -p "${workbookPath}" "${REDACTION_PART}"`).toString()
-}
-
-function partListed(workbookPath: string): boolean {
-  return execSync(`unzip -l "${workbookPath}"`).toString().includes(REDACTION_PART)
 }
 
 async function waitForWorkbook(page: Page): Promise<void> {
@@ -76,7 +64,7 @@ async function saveViaMenu(app: ElectronApplication, workbook: string) {
     wc?.send('menu:action', 'save')
   })
   await expect
-    .poll(() => partListed(workbook), {
+    .poll(async () => (await archiveListing(workbook)).includes(REDACTION_PART), {
       timeout: 30_000,
       message: 'the part never reached the file',
     })
@@ -89,7 +77,7 @@ test.describe('sheets: withhold a cell from the model', () => {
     const scratch = await mkdtemp(join(tmpdir(), 'genoffice-sheets-redact-'))
     const workbook = join(scratch, 'redact.xlsx')
     await copyFile(FIXTURE, workbook)
-    const before = sheetXml(workbook)
+    const before = await sheetXml(workbook)
 
     const launched = await launchShell({
       onboardingSeen: true,
@@ -128,15 +116,16 @@ test.describe('sheets: withhold a cell from the model', () => {
       await page.screenshot({ path: screenshotPath('sheets-redact-4-saved') })
 
       // the mark is in the package…
-      expect(partListed(workbook), `${REDACTION_PART} is missing from the saved file`).toBe(true)
-      const part = partText(workbook)
+      expect(
+        (await archiveListing(workbook)).includes(REDACTION_PART),
+        `${REDACTION_PART} is missing from the saved file`,
+      ).toBe(true)
+      const part = await archiveText(workbook, REDACTION_PART)
       expect(part).toContain('client phone')
       // …and it is declared, so the part is really part of the package
       // The brackets are a glob to both the shell and unzip, so the part name
       // is escaped before it reaches either.
-      expect(execSync(`unzip -p "${workbook}" '\\[Content_Types\\].xml'`).toString()).toContain(
-        REDACTION_PART,
-      )
+      expect(await archiveText(workbook, '[Content_Types].xml')).toContain(REDACTION_PART)
 
       // The reader's own data is untouched: the mark is a label over the cell,
       // never a replacement for it.
@@ -146,7 +135,7 @@ test.describe('sheets: withhold a cell from the model', () => {
       // formatting change in the file. What must not change is the value and
       // the fill the reader had before, which the part records so clearing can
       // put it back.
-      const after = sheetXml(workbook)
+      const after = await sheetXml(workbook)
       expect(after).not.toContain('{{')
       expect(cellsOf(after)).toEqual(cellsOf(before))
       // the part remembers the fill the tint displaced

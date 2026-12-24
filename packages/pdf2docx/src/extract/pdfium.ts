@@ -325,25 +325,28 @@ export function withPdfDocument<T>(
   password?: string,
 ): T {
   const ptr = m._malloc(bytes.length)
-  m.HEAPU8.set(bytes, ptr)
+  if (bytes.length && !ptr) throw new RangeError('Cannot allocate PDF input')
   let pwPtr = 0
-  if (password !== undefined) {
-    const pw = new TextEncoder().encode(password + '\0')
-    pwPtr = m._malloc(pw.length)
-    m.HEAPU8.set(pw, pwPtr)
-  }
-  const doc = m._FPDF_LoadMemDocument(ptr, bytes.length, pwPtr)
-  if (!doc) {
-    if (pwPtr) m._free(pwPtr)
-    m._free(ptr)
-    const err = m._FPDF_GetLastError()
-    throw new PdfLoadError(classifyLoadError(err), err)
-  }
   try {
-    return fn(doc)
+    m.HEAPU8.set(bytes, ptr)
+    if (password !== undefined) {
+      const pw = new TextEncoder().encode(password + '\0')
+      pwPtr = m._malloc(pw.length)
+      if (!pwPtr) throw new RangeError('Cannot allocate PDF password')
+      m.HEAPU8.set(pw, pwPtr)
+    }
+    const doc = m._FPDF_LoadMemDocument(ptr, bytes.length, pwPtr)
+    if (!doc) {
+      const err = m._FPDF_GetLastError()
+      throw new PdfLoadError(classifyLoadError(err), err)
+    }
+    try {
+      return fn(doc)
+    } finally {
+      m._FPDF_CloseDocument(doc)
+    }
   } finally {
-    m._FPDF_CloseDocument(doc)
     if (pwPtr) m._free(pwPtr)
-    m._free(ptr)
+    if (ptr) m._free(ptr)
   }
 }

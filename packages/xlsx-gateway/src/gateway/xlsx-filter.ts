@@ -1,3 +1,6 @@
+import { formatRangeRef } from '../domain/cell-address'
+import { rowsFromFilterMask, validFilterRowMask } from '../shared/filter-row-mask'
+
 /// Writes a declarative filter snapshot into worksheet XML: the
 /// `<autoFilter>` element (with per-column value / custom criteria) plus row
 /// visibility inside the filter's row span. Unsupported criteria fail closed.
@@ -36,6 +39,7 @@ export interface SheetFilterState {
     readonly columns: readonly FilterColumnState[]
   } | null
   readonly hiddenRows: readonly number[]
+  readonly hiddenRowMask?: readonly number[] | undefined
   readonly visibilityRange: CellArea
 }
 
@@ -69,7 +73,20 @@ export function applyFilterState(worksheetXml: string, state: SheetFilterState):
 /// `<autoFilter>` element itself lives in the table part, and a worksheet
 /// element overlapping a table is invalid OOXML that Excel repairs away.
 export function applyRowVisibilityState(worksheetXml: string, state: SheetFilterState): string {
-  return applyRowVisibility(worksheetXml, state.visibilityRange, new Set(state.hiddenRows))
+  const range = state.visibilityRange
+  if (state.hiddenRowMask !== undefined) {
+    if (state.hiddenRows.length || !state.filter || !validFilterRowMask(state.hiddenRowMask, range))
+      throw new FilterEditError('Invalid workbook filter row mask.')
+    return applyRowVisibility(
+      worksheetXml,
+      range,
+      rowsFromFilterMask(state.hiddenRowMask, range.startRow),
+    )
+  }
+  const rows = [...new Set(state.hiddenRows)]
+    .filter((row) => row > range.startRow && row <= range.endRow)
+    .sort((a, b) => a - b)
+  return applyRowVisibility(worksheetXml, range, rows.values())
 }
 
 /// Geometry of the table part a filter routed into, in final (post-shift)
@@ -98,7 +115,10 @@ export function applyTableFilterState(
   if (route.headerRowCount === 0) {
     return tableXml.replace(filterPattern, '')
   }
-  const ref = toRef({ ...route.area, endRow: route.area.endRow - route.totalsRowCount })
+  const ref = formatRangeRef(
+    { ...route.area, endRow: route.area.endRow - route.totalsRowCount },
+    'explicit',
+  )
   let element = `<autoFilter ref="${ref}"/>`
   if (filter !== null) {
     const offset = filter.range.startColumn - route.area.startColumn
@@ -122,7 +142,7 @@ export function applyTableFilterState(
 }
 
 function serializeAutoFilter(filter: NonNullable<SheetFilterState['filter']>): string {
-  const ref = toRef(filter.range)
+  const ref = formatRangeRef(filter.range, 'explicit')
   const columns = [...filter.columns]
     .sort((left, right) => left.colId - right.colId)
     .map((column) => serializeFilterColumn(column, 0))
@@ -194,69 +214,43 @@ function insertAfterSheetData(worksheetXml: string, element: string): string {
 function applyRowVisibility(
   worksheetXml: string,
   range: CellArea,
-  hiddenRows: ReadonlySet<number>,
+  hiddenRows: Iterator<number>,
 ): string {
-  const firstDataRow = range.startRow + 1
-  const seen = new Set<number>()
-  let xml = worksheetXml.replace(
-    /<row\b([^>]*?)(\/>|>)/g,
-    (full, attributes: string, close: string) => {
-      const rowNumber = /(?:^|\s)r="([0-9]+)"/.exec(attributes)?.[1]
-      if (rowNumber === undefined) return full
-      const rowIndex = Number(rowNumber) - 1
-      if (rowIndex < firstDataRow || rowIndex > range.endRow) return full
-      seen.add(rowIndex)
-      const withoutHidden = attributes.replace(/\s*hidden="[^"]*"/, '')
-      const hidden = hiddenRows.has(rowIndex) ? ' hidden="1"' : ''
-      return `<row${withoutHidden}${hidden}${close}`
+  // Merge ordered hidden rows with sheetData once. Re-scanning the growing XML
+  // for every absent (blank) row makes saving a sparse filtered sheet quadratic.
+  let next = hiddenRows.next()
+  const before = (exclusive: number): string => {
+    let xml = ''
+    while (!next.done && next.value < exclusive) {
+      xml += `<row r="${next.value + 1}" hidden="1"/>`
+      next = hiddenRows.next()
+    }
+    return xml
+  }
+  const xml = worksheetXml.replace(
+    /<row\b([^>]*?)(\/>|>)|<\/sheetData>|<sheetData\s*\/>/g,
+    (full, attributes?: string, close?: string) => {
+      if (attributes === undefined) {
+        const tail = before(Infinity)
+        return full === '</sheetData>'
+          ? tail + full
+          : tail
+            ? `<sheetData>${tail}</sheetData>`
+            : full
+      }
+      const number = /(?:^|\s)r="([0-9]+)"/.exec(attributes)?.[1]
+      if (number === undefined) return full
+      const row = Number(number) - 1
+      const missing = before(row)
+      if (row <= range.startRow || row > range.endRow) return missing + full
+      const hidden = !next.done && next.value === row
+      if (hidden) next = hiddenRows.next()
+      const rest = attributes.replace(/\s*hidden="[^"]*"/, '')
+      return `${missing}<row${rest}${hidden ? ' hidden="1"' : ''}${close}`
     },
   )
-  const missing = [...hiddenRows]
-    .filter(
-      (rowIndex) => !seen.has(rowIndex) && rowIndex >= firstDataRow && rowIndex <= range.endRow,
-    )
-    .sort((left, right) => left - right)
-  for (const rowIndex of missing) {
-    xml = insertEmptyHiddenRow(xml, rowIndex + 1)
-  }
+  if (!next.done) throw new FilterEditError('Worksheet has no sheetData element.')
   return xml
-}
-
-function insertEmptyHiddenRow(worksheetXml: string, rowNumber: number): string {
-  const newRow = `<row r="${rowNumber}" hidden="1"/>`
-  const rowStartPattern = /<row\b[^>]*?\br="([1-9][0-9]*)"/g
-  let match: RegExpExecArray | null
-  while ((match = rowStartPattern.exec(worksheetXml)) !== null) {
-    if (Number(match[1]) > rowNumber) {
-      return worksheetXml.slice(0, match.index) + newRow + worksheetXml.slice(match.index)
-    }
-  }
-  if (worksheetXml.includes('</sheetData>')) {
-    return worksheetXml.replace('</sheetData>', () => `${newRow}</sheetData>`)
-  }
-  const emptySheetData = /<sheetData\s*\/>/
-  if (emptySheetData.test(worksheetXml)) {
-    return worksheetXml.replace(emptySheetData, () => `<sheetData>${newRow}</sheetData>`)
-  }
-  throw new FilterEditError('Worksheet has no sheetData element.')
-}
-
-function toRef(range: CellArea): string {
-  return (
-    `${columnToLetters(range.startColumn)}${range.startRow + 1}` +
-    `:${columnToLetters(range.endColumn)}${range.endRow + 1}`
-  )
-}
-
-function columnToLetters(column: number): string {
-  let letters = ''
-  let remaining = column + 1
-  while (remaining > 0) {
-    remaining -= 1
-    letters = String.fromCharCode(65 + (remaining % 26)) + letters
-    remaining = Math.floor(remaining / 26)
-  }
-  return letters
 }
 
 function escapeXmlAttribute(input: string): string {

@@ -6,11 +6,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
+import { buildBlankDocx, parseDocx, readSections } from '@genoffice/docx-engine'
 import type { Lang } from '@genoffice/i18n'
 import { createAiSideState, sidePartOf } from '../src/renderer/ai/run-snapshot'
+import type { FileActionContext } from '../src/renderer/file-actions'
 import { t } from '../src/renderer/i18n/locale'
+import { buildMailMergeFiles } from '../src/renderer/mail-merge/output'
 import { fixture } from './helpers/g6-12-side-fixture'
-import { mountDocsAiPanel, type DocsAiHarness } from './helpers/docs-ai-run-harness'
+import { markedBlocks, mountDocsAiPanel, type DocsAiHarness } from './helpers/docs-ai-run-harness'
 
 const BOLD = {
   name: 'apply_ops',
@@ -52,7 +55,7 @@ async function mountWired(lang?: Lang) {
 /** what a save does to the side state: the pre-save event, then every slice re-read from the file */
 async function save(f: ReturnType<typeof fixture>): Promise<void> {
   await act(async () => {
-    window.dispatchEvent(new Event('ai-docs-commit-tables'))
+    window.dispatchEvent(new CustomEvent('ai-docs-commit-tables', { detail: { auto: false } }))
   })
   f.docKey.current = {}
   f.header.value = { ...f.header.value }
@@ -145,6 +148,39 @@ describe('Roll back after a mid-run Save (docs)', () => {
     await h!.toolTurn([HEADER, BOLD])
     await h!.textTurn('Done.')
     await rollBack()
+    expect(f.header.value).toEqual({})
+    expect(notice()).toBeNull()
+  })
+
+  it('a mail merge is not a save: the marker stays and Roll back restores the header too', async () => {
+    const f = await mountWired()
+    await h!.send('add a header and bold the title')
+    await h!.toolTurn([HEADER, BOLD])
+    await h!.textTurn('Done.')
+    const parsed = await parseDocx(await buildBlankDocx())
+    const ctx = {
+      doc: { parsed, fileName: 'Letter.docx' },
+      editor: h!.editor,
+      sections: readSections(parsed),
+      sectionsDirty: [],
+      pgNumDirtySections: [],
+      inkAnnotations: [],
+      styleUpserts: {},
+      sectionHfEdits: {},
+      hfLinks: {},
+    } as unknown as FileActionContext
+    await act(async () => {
+      const files = await buildMailMergeFiles(ctx, {
+        mode: 'perRecord',
+        records: [{ Name: 'Ada' }],
+        fields: ['Name'],
+        namePattern: 'Name',
+      })
+      expect(files).toHaveLength(1)
+    })
+    expect(markedBlocks(h!.editor)).toEqual([0])
+    await rollBack()
+    expect(h!.editor.state.doc.child(0).firstChild?.marks ?? []).toEqual([])
     expect(f.header.value).toEqual({})
     expect(notice()).toBeNull()
   })

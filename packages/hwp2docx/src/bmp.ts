@@ -129,9 +129,9 @@ export function bmpToPng(bytes: Uint8Array): Uint8Array | null {
       } else if (bitCount === 16) {
         // BI_RGB 16-bit is 5-5-5
         const v = view.getUint16(srcRow + x * 2, true)
-        r = ((v >> 10) & 0x1f) << 3
-        g = ((v >> 5) & 0x1f) << 3
-        b = (v & 0x1f) << 3
+        r = Math.floor((((v >> 10) & 0x1f) * 255) / 31)
+        g = Math.floor((((v >> 5) & 0x1f) * 255) / 31)
+        b = Math.floor(((v & 0x1f) * 255) / 31)
       } else {
         const bitIndex = x * bitCount
         const byte = bytes[srcRow + (bitIndex >> 3)]

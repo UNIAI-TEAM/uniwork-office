@@ -22,6 +22,15 @@ import {
   type SpellSnapshot,
 } from '../src/renderer/spell-check'
 import {
+  createEditJournal,
+  recordSetRangeValues,
+  recordSheetDuplicate,
+  recordStructuralOp,
+} from '../src/renderer/edit-journal'
+import { cellHoldsFileFormula } from '../src/renderer/formula-view'
+import { SharedFormulaLookup } from '../src/renderer/shared-formula-index'
+import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import {
   loadLearnedWords,
   saveLearnedWords,
   spellcheckEnabled,
@@ -34,6 +43,127 @@ const sheet = (cellData: Record<string, Record<string, ReturnType<typeof cell>>>
 })
 
 describe('collectWorkbookTextCells', () => {
+  it('skips the cached string of a shared-formula follower', () => {
+    const { cells } = collectWorkbookTextCells(
+      { sheets: { s: { cellData: { 0: { 0: { v: 'teh', si: 'shared-1' }, 1: { v: 'teh' } } } } } },
+      [{ sheetId: 's', sheetName: 'Invoices' }],
+    )
+    expect(cells.map((cell) => cell.address)).toEqual(['B1'])
+  })
+
+  it('skips formulas a large workbook keeps out of the grid', () => {
+    const editJournal = createEditJournal()
+    // file: formula in A1, shared formula in A2:A3; A4 is plain text
+    const state = {
+      editJournal,
+      formulaText: new Map([['s', new Map([['0:0', '=IF(TRUE,"teh")']])]]),
+      formulaTextTruncated: new Set<string>(),
+      sharedFormulaGroups: new Map([
+        [
+          's',
+          new SharedFormulaLookup([
+            {
+              si: 0,
+              row: 1,
+              column: 0,
+              formula: '=IF(TRUE,"teh")',
+              range: { startRow: 1, startColumn: 0, endRow: 2, endColumn: 0 },
+            },
+          ]),
+        ],
+      ]),
+    } as unknown as LazyWorkbookState
+    const checked = (rows: readonly number[]) =>
+      collectWorkbookTextCells(
+        {
+          sheets: {
+            s: { cellData: Object.fromEntries(rows.map((r) => [r, { 0: { v: 'teh' } }])) },
+          },
+        },
+        [{ sheetId: 's', sheetName: 'Data' }],
+        (sheetId, row, column) => cellHoldsFileFormula(state, sheetId, row, column),
+      ).cells.map((cell) => cell.address)
+
+    expect(checked([0, 1, 2, 3])).toEqual(['A4'])
+
+    // bold keeps the formula, typing over it does not
+    recordSetRangeValues(editJournal, 's', { 0: { 0: { s: { bl: 1 } } } })
+    recordSetRangeValues(editJournal, 's', { 1: { 0: { v: 'teh', f: null } } })
+    expect(checked([0, 1, 2, 3])).toEqual(['A2', 'A4'])
+
+    // two rows inserted on top move every formula down
+    recordStructuralOp(editJournal, 's', { kind: 'insert-rows', index: 0, count: 2 })
+    expect(checked([0, 1, 2, 4, 5])).toEqual(['A1', 'A2', 'A6'])
+
+    // an index that overflowed cannot prove a cell clean
+    state.formulaTextTruncated.add('s')
+    expect(checked([2, 4, 5])).toEqual([])
+  })
+
+  it('knows the formulas a copied sheet still streams from its source', () => {
+    const editJournal = createEditJournal()
+    const state = {
+      editJournal,
+      streamAliases: new Map([
+        ['copy', 's'],
+        ['copy-of-copy', 'copy'],
+      ]),
+      formulaText: new Map([['s', new Map([['0:0', '=IF(TRUE,"teh")']])]]),
+      formulaTextTruncated: new Set<string>(),
+      sharedFormulaGroups: new Map(),
+    } as unknown as LazyWorkbookState
+    expect(cellHoldsFileFormula(state, 'copy', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'copy-of-copy', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'copy', 1, 0)).toBe(false)
+
+    // an area only the first copy has scrolled to
+    state.formulaText.set('copy', new Map([['7:0', '=IF(TRUE,"teh")']]))
+    expect(cellHoldsFileFormula(state, 'copy-of-copy', 7, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 's', 7, 0)).toBe(false)
+
+    // the copy's own row changes and edits count, not the source's
+    recordStructuralOp(editJournal, 'copy', { kind: 'insert-rows', index: 0, count: 1 })
+    expect(cellHoldsFileFormula(state, 'copy', 0, 0)).toBe(false)
+    expect(cellHoldsFileFormula(state, 'copy', 1, 0)).toBe(true)
+    recordSetRangeValues(editJournal, 'copy', { 1: { 0: { v: 'teh', f: null } } })
+    expect(cellHoldsFileFormula(state, 'copy', 1, 0)).toBe(false)
+
+    state.formulaTextTruncated.add('s')
+    expect(cellHoldsFileFormula(state, 'copy', 5, 0)).toBe(true)
+  })
+
+  it('knows a formula the journal holds for a cell the grid shows as text', () => {
+    const editJournal = createEditJournal()
+    const state = {
+      editJournal,
+      formulaText: new Map(),
+      formulaTextTruncated: new Set<string>(),
+      sharedFormulaGroups: new Map(),
+    } as unknown as LazyWorkbookState
+    recordSetRangeValues(editJournal, 's', { 0: { 0: { v: 'teh' }, 1: { v: 'teh' } } })
+    const cells = editJournal.cells.get('s')!
+    cells.set('0:0', { ...cells.get('0:0')!, heldFormula: '="teh"' })
+    expect(cellHoldsFileFormula(state, 's', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 's', 0, 1)).toBe(false)
+  })
+
+  it('knows the formulas of a sheet copied from a fully loaded workbook', () => {
+    const editJournal = createEditJournal()
+    const state = {
+      editJournal,
+      // nothing is left to stream, so the copy has no alias
+      streamAliases: new Map(),
+      formulaText: new Map([['s', new Map([['0:0', '="teh "&DOLLAR(B1)']])]]),
+      formulaTextTruncated: new Set<string>(),
+      sharedFormulaGroups: new Map(),
+    } as unknown as LazyWorkbookState
+    recordSheetDuplicate(editJournal, 'copy', 'Data (2)', 's')
+    recordSheetDuplicate(editJournal, 'copy-of-copy', 'Data (3)', 'copy')
+    expect(cellHoldsFileFormula(state, 'copy', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'copy-of-copy', 0, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'copy', 1, 0)).toBe(false)
+  })
+
   it('keeps plain string cells only: no formulas, numbers, empties or letterless text', () => {
     const { cells } = collectWorkbookTextCells(
       sheet({

@@ -84,7 +84,20 @@ describe('native UniNote transport', () => {
     await expect(client.save({ revision, content, key: 'another' }, '')).rejects.toThrow()
     expect(fetch).toHaveBeenCalledTimes(1)
     await expect(
-      client.save({ revision: row.revision, content, key: 'again' }, 'lock_1'),
+      client.save({ revision: '9007199254740995', content, key: 'older' }, 'lock_1'),
     ).rejects.toThrow()
+  })
+  it('confirms a decomposed title that the server stores composed', async () => {
+    const title = 'Biên bản họp'
+    const { client } = fixture({ ...row, title })
+    await expect(
+      client.save({ revision: '1', content, title: title.normalize('NFD'), key: 'nfd' }, 'lock_1'),
+    ).resolves.toMatchObject({ title })
+  })
+  it('accepts the unchanged revision the server returns when nothing differs', async () => {
+    const { client } = fixture()
+    await expect(
+      client.save({ revision: row.revision, content, key: 'undone' }, 'lock_1'),
+    ).resolves.toMatchObject({ revision: row.revision })
   })
 })

@@ -7,6 +7,8 @@ import {
   engineCanReplaySave,
   formulaCells,
   formulaCellsWithValues,
+  engineFormulas,
+  rangedSingleCells,
   rewriteFormulaCachedValues,
   savedValuesMayChange,
   worksheetPartsByName,
@@ -187,5 +189,45 @@ describe('rewriteFormulaCachedValues', () => {
     expect(out).toContain('<c r="J2"><f>A2*2</f><v>11</v></c>')
     expect(rewriteFormulaCachedValues(kept, () => KEEP)).toBe(kept)
     expect(rewriteFormulaCachedValues(xml, () => KEEP)).toBe(xml)
+  })
+})
+
+describe('rangedSingleCells', () => {
+  it.each([
+    ['COUNTIF(A3,3)', 'COUNTIF(A3:A3,3)'],
+    ['=countif( $A$3 ,B1)', '=countif( $A$3:$A$3 ,B1)'],
+    ["IFERROR(SUMIF('It''s, (x)'!A3,C1,D$4),0)", "IFERROR(SUMIF('It''s, (x)'!A3:A3,C1,D$4:D$4),0)"],
+    ['COUNTIFS(Data!A3,B1,C3,D1)', 'COUNTIFS(Data!A3:A3,B1,C3:C3,D1)'],
+    ['SUMIFS(A1,B1,C1)', 'SUMIFS(A1:A1,B1:B1,C1)'],
+    ['_xlfn.XLOOKUP(A1,B1,C1,D1)', '_xlfn.XLOOKUP(A1,B1:B1,C1:C1,D1)'],
+    ['INDEX(A3,MATCH(A1,INDEX(B3,1),0))', 'INDEX(A3:A3,MATCH(A1,INDEX(B3:B3,1),0))'],
+    ['VLOOKUP("a,)(A1",A3,1,FALSE)', 'VLOOKUP("a,)(A1",A3:A3,1,FALSE)'],
+    ['MATCH({1,2},T[[#Data],[a,b]],A1)', 'MATCH({1,2},T[[#Data],[a,b]],A1)'],
+  ])('%s', (formula, ranged) => expect(rangedSingleCells(formula)).toBe(ranged))
+
+  it.each([
+    'COUNTIF(A3:A3,3)',
+    'COUNTIF(A:A,A1)',
+    'SUM(A1,B1)',
+    'COUNTIF(OFFSET(A1,0,0),B1)',
+    'INDEX((A1,B1),1)',
+    '"COUNTIF(A3,3)"',
+    'LARGE(Data!A1:A9,B1)',
+  ])('leaves %s alone', (formula) => expect(rangedSingleCells(formula)).toBe(formula))
+})
+
+describe('engineFormulas', () => {
+  it('moves a shared formula to each follower; an array formula has no text to give', () => {
+    const xml =
+      '<c r="B1"><f t="shared" ref="B1:B2" si="0">COUNTIF(A1,"x")</f></c>' +
+      '<c r="B2"><f t="shared" si="0"/></c>' +
+      '<c r="C1"><f t="array" ref="C1">SUM(COUNTIF(A1,"x"))</f></c>' +
+      '<c r="D1"><f t="shared" ref="D1:D2" si="1">A1*2</f></c><c r="D2"><f t="shared" si="1"/></c>'
+    const translate = (formula: string, rows: number) => formula.replace('A1', `A${1 + rows}`)
+    expect(engineFormulas(xml, new Set(), translate)).toEqual([
+      { row: 0, column: 1, input: '=COUNTIF(A1:A1,"x")' },
+      { row: 1, column: 1, input: '=COUNTIF(A2:A2,"x")' },
+      { row: 0, column: 2, input: null },
+    ])
   })
 })

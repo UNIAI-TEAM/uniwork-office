@@ -29,6 +29,9 @@ export class ElectronBrowserDriver implements BrowserDriver {
       width: viewport.width,
       height: viewport.height,
       webPreferences: {
+        // A hidden native window on Windows may never submit a frame to
+        // Page.captureScreenshot. Offscreen rendering paints without showing it.
+        offscreen: process.platform === 'win32',
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,

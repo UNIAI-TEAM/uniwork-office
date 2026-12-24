@@ -21,7 +21,13 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useModalKeys } from '../modal-keys'
-import { clearDraft, loadDraft, saveDraft, type CollabDraftKey } from './draft-store'
+import {
+  clearDraft,
+  draftStorageKey,
+  loadDraft,
+  saveDraft,
+  type CollabDraftKey,
+} from './draft-store'
 import { announcePolite } from './live-region'
 import {
   MentionPicker,
@@ -129,7 +135,7 @@ export function CollabComposer(props: CollabComposerProps) {
   const listboxId = `${uid}-mentions`
   const taRef = useRef<HTMLTextAreaElement>(null)
   const mirrorRef = useRef<HTMLDivElement>(null)
-  const sendingRef = useRef(false)
+  const sending = useRef(new Set<string>())
   const pendingCaret = useRef<number | null>(null)
   const sharedUserIdsRef = useRef<Set<string>>(new Set())
   const skippedUserIdsRef = useRef<Set<string>>(new Set())
@@ -139,19 +145,18 @@ export function CollabComposer(props: CollabComposerProps) {
     () => ({ documentId: host.documentId, threadKey: draftKey }),
     [host.documentId, draftKey],
   )
-  const keyId = `${storeKey.documentId}\u0000${storeKey.threadKey}`
+  const keyId = draftStorageKey(storeKey)
+  const owner = useRef<CollabDraftKey | null>(null)
+  useLayoutEffect(() => {
+    owner.current = storeKey
+    return () => {
+      owner.current = null
+    }
+  }, [storeKey])
   const startBody = () => loadDraft(storeKey) ?? initialBody ?? ''
   const [doc, setDoc] = useState<MentionDoc>(() => mentionDocFromBody(startBody()))
   const text = doc.text
   const [loadedKey, setLoadedKey] = useState(keyId)
-  if (loadedKey !== keyId) {
-    // another thread's composer reusing this instance: show that thread's draft
-    setLoadedKey(keyId)
-    setDoc(mentionDocFromBody(startBody()))
-    sharedUserIdsRef.current.clear()
-    skippedUserIdsRef.current.clear()
-    sharedNamesRef.current = []
-  }
   const [aiActive, setAiActive] = useState(() => !!aiDraft && startBody() === initialBody)
   const [caret, setCaret] = useState(0)
   const [focused, setFocused] = useState(false)
@@ -162,6 +167,23 @@ export function CollabComposer(props: CollabComposerProps) {
   const [sendErrorText, setSendErrorText] = useState<string | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [warnState, setWarnState] = useState<MentionAccessState | null>(null)
+  if (loadedKey !== keyId) {
+    const body = startBody()
+    setLoadedKey(keyId)
+    setDoc(mentionDocFromBody(body))
+    setAiActive(!!aiDraft && body === initialBody)
+    setPending(sending.current.has(keyId))
+    setSendError(false)
+    setSendErrorText(null)
+    setConfirmOpen(false)
+    setWarnState(null)
+    setDismissedAt(null)
+    setCaret(0)
+    pendingCaret.current = null
+    sharedUserIdsRef.current.clear()
+    skippedUserIdsRef.current.clear()
+    sharedNamesRef.current = []
+  }
 
   const warnOpen = warnState !== null
   const found = findMentionTrigger(text, caret)
@@ -263,15 +285,17 @@ export function CollabComposer(props: CollabComposerProps) {
   }
 
   async function performSubmit(sharedNames: readonly string[] = sharedNamesRef.current) {
-    if (sendBlocked || sendingRef.current) return
-    sendingRef.current = true
+    if (sendBlocked || sending.current.has(keyId)) return
+    sending.current.add(keyId)
     setPending(true)
     setSendError(false)
     setSendErrorText(null)
     const sent = body.trim()
+    const ownsView = () => owner.current !== null && draftStorageKey(owner.current) === keyId
     try {
       await onSubmit(sent)
-      clearDraft(storeKey)
+      if (loadDraft(storeKey) === body) clearDraft(storeKey)
+      if (!ownsView()) return
       setAiActive(false)
       sharedUserIdsRef.current.clear()
       skippedUserIdsRef.current.clear()
@@ -281,6 +305,7 @@ export function CollabComposer(props: CollabComposerProps) {
         if (taRef.current?.isConnected) taRef.current.focus()
       }
     } catch (e) {
+      if (!ownsView()) return
       const err = toCollabError(e)
       // a deleted target is reported by the host next to the thread, not as a send failure
       if (!(err.code === 'conflict' && err.detailsCode === 'comment_deleted')) {
@@ -297,13 +322,13 @@ export function CollabComposer(props: CollabComposerProps) {
         refocusAfterFailRef.current = true
       }
     } finally {
-      sendingRef.current = false
-      setPending(false)
+      sending.current.delete(keyId)
+      if (ownsView()) setPending(false)
     }
   }
 
   async function send() {
-    if (sendBlocked || sendingRef.current) return
+    if (sendBlocked || sending.current.has(keyId)) return
     const unshared = collectUnsharedNoAccess()
     if (unshared.length > 0) {
       setWarnState({
@@ -323,6 +348,7 @@ export function CollabComposer(props: CollabComposerProps) {
     const newlyShared: string[] = []
     const failed: string[] = []
     for (const uid of targetIds) {
+      if (owner.current !== storeKey) return
       try {
         await source.shareView({ user_id: uid })
         newlyShared.push(uid)
@@ -330,6 +356,7 @@ export function CollabComposer(props: CollabComposerProps) {
         failed.push(uid)
       }
     }
+    if (owner.current !== storeKey) return
     const allSharedIds = [...new Set([...warnState.sharedIds, ...newlyShared])]
     if (newlyShared.length > 0) {
       for (const uid of newlyShared) sharedUserIdsRef.current.add(uid)

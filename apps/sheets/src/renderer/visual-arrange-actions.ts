@@ -37,13 +37,8 @@ import {
   type DistributeAxis,
   type ZOrderOp,
 } from './visual-arrange'
-import {
-  anchorForBox,
-  cellOrigin,
-  frameBox,
-  sheetMetrics,
-  type SheetMetrics,
-} from './visual-geometry'
+import { sheetMetrics, sizesWithCells } from './drawing-metrics'
+import { anchorForBox, cellOrigin, frameBox } from './visual-geometry'
 import { workbookMediaDataUrl } from './workbook-media'
 import {
   clearVisualSelection,
@@ -190,9 +185,11 @@ export function handleVisualCommand(
   }
 }
 
-function activeMetrics(runtime: UniverRuntime, sheetId: string): SheetMetrics | null {
+function activeMetrics(runtime: UniverRuntime, sheetId: string) {
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)
-  return worksheet ? sheetMetrics(worksheet) : null
+  return worksheet
+    ? { visible: sheetMetrics(worksheet, true), nominal: sheetMetrics(worksheet, false) }
+    : null
 }
 
 function reorder(
@@ -378,7 +375,7 @@ function arrangeSelection(
   const frames = installedVisualFrames(primary.sheetId).filter((frame) =>
     ids.includes(frame.visual.id),
   )
-  const boxes = frames.map((frame) => frameBox(frame, metrics))
+  const boxes = frames.map((frame) => frameBox(frame, metrics.visible))
   const moves = plan(boxes)
   if (moves.length === 0) return
   const snapshots = new Map(
@@ -386,7 +383,13 @@ function arrangeSelection(
   )
   for (const move of moves) {
     const box = boxes.find((candidate) => candidate.id === move.id)!
-    if (!journalAnchor(state, move.id, anchorForBox({ ...box, x: move.x, y: move.y }, metrics))) {
+    const visual = frames.find((frame) => frame.visual.id === move.id)!.visual
+    const anchor = anchorForBox(
+      { ...box, x: move.x, y: move.y },
+      metrics.visible,
+      sizesWithCells(visual) ? metrics.visible : metrics.nominal,
+    )
+    if (!journalAnchor(state, move.id, anchor)) {
       for (const [id, snapshot] of snapshots) restoreVisualJournal(state, id, undefined, snapshot)
       ctx.setMessage(t('appVisualNoMove'))
       return
@@ -423,7 +426,7 @@ export function frameChangeEdit(
   const frame = installedVisualFrames(visual.sheetId).find((entry) => entry.visual.id === visual.id)
   const metrics = activeMetrics(runtime, visual.sheetId)
   if (!frame || !metrics) return null
-  const box = frameBox(frame, metrics)
+  const box = frameBox(frame, metrics.visible)
   const rotation = normalizeDegrees(next.rotation)
   const aabb = rotatedAabb(next.width, next.height, rotation)
   const anchor = anchorForBox(
@@ -433,7 +436,8 @@ export function frameChangeEdit(
       width: aabb.width,
       height: aabb.height,
     },
-    metrics,
+    metrics.visible,
+    sizesWithCells(visual) ? metrics.visible : metrics.nominal,
   )
   return {
     anchor,
@@ -617,7 +621,7 @@ function pasteVisual(ctx: VisualArrangeContext): void {
     ctx.setMessage(t('appVisualNoCopy'))
     return
   }
-  const metrics = sheetMetrics(worksheet)
+  const metrics = sheetMetrics(worksheet, true)
   const origin = cellOrigin(range.getRow(), range.getColumn(), metrics)
   const width = (source.frameWidth ?? 96 * EMU_PER_PIXEL) / EMU_PER_PIXEL
   const height = (source.frameHeight ?? 96 * EMU_PER_PIXEL) / EMU_PER_PIXEL
@@ -637,7 +641,13 @@ function pasteVisual(ctx: VisualArrangeContext): void {
     ...rest,
     id: `added-${source.kind}-${stamp}`,
     sheetId,
-    anchor: anchorForBox({ ...origin, width: aabb.width, height: aabb.height }, metrics),
+    anchor: anchorForBox(
+      { ...origin, width: aabb.width, height: aabb.height },
+      metrics,
+      source.editAs === 'absolute' || source.editAs === 'oneCell'
+        ? sheetMetrics(worksheet, false)
+        : metrics,
+    ),
     ...(rotation
       ? {
           rotation,

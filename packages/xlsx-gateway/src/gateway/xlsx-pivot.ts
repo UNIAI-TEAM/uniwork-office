@@ -1,3 +1,4 @@
+import { decodeCellText } from './xlsx-cell-text'
 /// PivotTable definition reader: parses a pivotTable part plus its
 /// pivotCacheDefinition into the layout/fields model the recompute engine
 /// consumes. Anything outside the supported envelope lands in `unsupported`
@@ -16,6 +17,9 @@ import {
   type PivotShowDataAs,
 } from '../domain/pivot-value-modes'
 
+const MEMBER_EXTENSION_URI = 'urn:uniwork:pivot-members:v1'
+export const EXACT_MEMBER_EXTENSION = `<extLst><ext uri="${MEMBER_EXTENSION_URI}"><uw:exactMembers xmlns:uw="urn:uniwork:pivot-members:v1"/></ext></extLst>`
+
 export class PivotParseError extends Error {}
 
 export type { PivotFieldGrouping } from '../domain/pivot-grouping'
@@ -24,6 +28,7 @@ export type { PivotFilterDef, PivotLabelFilter, PivotValueFilter } from '../doma
 export type PivotSharedItem = string | number | boolean | null
 
 export interface PivotFieldItem {
+  readonly caption?: string | undefined
   /// sharedItems index; null for subtotal/function items.
   readonly x: number | null
   readonly hidden: boolean
@@ -76,6 +81,7 @@ export interface PivotDataField {
 }
 
 export interface PivotDefinition {
+  readonly exactMembers?: true | undefined
   readonly outputRef: string
   readonly firstDataRow: number
   readonly firstDataCol: number
@@ -136,7 +142,7 @@ function parseSharedItems(cacheFieldXml: string): PivotSharedItem[] {
   for (const match of container.matchAll(pattern)) {
     const kind = match[1]
     const value = attr(match[0], 'v')
-    if (kind === 's') items.push(decodeEntities(value ?? ''))
+    if (kind === 's') items.push(decodeCellText(value ?? ''))
     else if (kind === 'n') items.push(Number(value ?? '0'))
     else if (kind === 'b') items.push(value === '1' || value === 'true')
     else if (kind === 'd') items.push(decodeEntities(value ?? ''))
@@ -294,6 +300,7 @@ export function parsePivotDefinition(
       .map((item) => ({
         x: attr(item, 'x') === null ? null : Number(attr(item, 'x')),
         hidden: attr(item, 'h') === '1',
+        ...(attr(item, 'n') === null ? {} : { caption: decodeCellText(attr(item, 'n')!) }),
       }))
   })
 
@@ -466,6 +473,9 @@ export function parsePivotDefinition(
   }
 
   return {
+    ...(elements(cacheDefinitionXml, 'ext').some((ext) => attr(ext, 'uri') === MEMBER_EXTENSION_URI)
+      ? { exactMembers: true as const }
+      : {}),
     outputRef,
     firstDataRow,
     firstDataCol,

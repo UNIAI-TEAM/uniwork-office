@@ -5,12 +5,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -91,7 +92,7 @@ function runScript(args, env = {}) {
     encoding: 'utf8',
     input: '',
     env: {
-      PATH: `${stubs}:${process.env.PATH}`,
+      PATH: `${stubs}${delimiter}${process.env.PATH}`,
       HOME: root,
       TMPDIR: root,
       STUB_LOG: log,
@@ -104,8 +105,9 @@ function runScript(args, env = {}) {
 }
 
 function written() {
-  const out = spawnSync('find', [fakeRoot, '-type', 'f'], { encoding: 'utf8' }).stdout
-  return out.split('\n').filter(Boolean)
+  return readdirSync(fakeRoot, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
 }
 
 describe('install.sh', () => {

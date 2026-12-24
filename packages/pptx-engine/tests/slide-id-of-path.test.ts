@@ -42,6 +42,19 @@ describe('slideIdOfPath', () => {
 })
 
 describe('slideIdsByPath (deck-wide id lookup)', () => {
+  it('agrees with the single-slide lookup when two entries target the same part', async () => {
+    const opened = await open()
+    const pres = 'ppt/presentation.xml'
+    const xml = opened.archive.readText(pres)!
+    const first = xml.match(/<p:sldId\b[^>]*\/>/)![0]
+    opened.archive.entries.set(
+      pres,
+      Buffer.from(xml.replace(first, first + first.replace(/\bid="\d+"/, 'id="999"'))),
+    )
+    const path = opened.deck.slides[0]!.path
+    expect(slideIdsByPath(opened).get(path)).toBe(slideIdOfPath(opened, path))
+  })
+
   it('reads presentation.xml and its rels once for the whole deck, not once per slide', async () => {
     const opened = await open()
     const PRES = 'ppt/presentation.xml'

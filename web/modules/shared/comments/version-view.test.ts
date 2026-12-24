@@ -106,6 +106,8 @@ describe('frameOpenVersionId', () => {
       },
     }
     expect(frameOpenVersionId(version, session)).toBe('ver-init')
+    version.noteOpened({ path: 'uniwork://f/Copy.docx' })
+    expect(frameOpenVersionId(version, session)).toBeUndefined()
   })
 })
 

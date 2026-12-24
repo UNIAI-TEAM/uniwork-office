@@ -32,46 +32,76 @@ function savedBounds(userDataDir: string): Record<string, unknown> {
 
 test.describe('shell: window bounds across sessions', () => {
   test('a moved and resized window reopens at the same geometry', async () => {
-    // how far the platform moves a newly created window sideways off the
-    // requested x. macOS' window server does this even when the constructor
-    // asks for an exact position — reproduced with a hand-made Electron app,
-    // so it is a platform quirk, not app code; on Linux CI the exact
-    // rectangle comes back (dx 0). The same nudge applies to the restored
-    // window, so measure it here on a throwaway window at the same rectangle
-    // and require the restored window to repeat it.
     const first = await launchShell({ onboardingSeen: true, videoDir: 'window-bounds' })
-    let nudge: number
+    const windows = process.platform === 'win32'
+    let expected: { normal: Electron.Rectangle; client: number[]; nudge: number }
     try {
-      nudge = await first.app.evaluate(({ BrowserWindow }, bounds) => {
-        BrowserWindow.getAllWindows()[0]?.setBounds(bounds)
-        const probe = new BrowserWindow({ ...bounds, show: false })
-        probe.showInactive()
-        const placed = probe.getBounds()
-        probe.destroy()
-        return placed.x - bounds.x
+      expected = await first.app.evaluate(({ BrowserWindow }, bounds) => {
+        const win = BrowserWindow.getAllWindows()[0]!
+        win.setBounds(bounds)
+        const [minWidth, minHeight] = win.getMinimumSize()
+        const windows = process.platform === 'win32'
+        // On fractional-DPI Windows an overlay frame's normal DIP bounds can differ
+        // from the resize request. Obtain the exact native result independently.
+        const probe = new BrowserWindow({
+          ...bounds,
+          show: false,
+          ...(windows
+            ? {
+                minWidth,
+                minHeight,
+                titleBarStyle: 'hidden',
+                titleBarOverlay: { height: 40 },
+                autoHideMenuBar: true,
+              }
+            : {}),
+        })
+        try {
+          probe.showInactive()
+          if (windows) probe.setBounds(bounds)
+          return {
+            normal: windows ? probe.getNormalBounds() : bounds,
+            client: probe.getContentSize(),
+            // macOS can shift a newly constructed window sideways; keep the original
+            // native constructor probe for that offset.
+            nudge: probe.getBounds().x - bounds.x,
+          }
+        } finally {
+          probe.destroy()
+        }
       }, BOUNDS)
+      expect(expected.normal.x).toBe(BOUNDS.x)
+      expect(expected.normal.y).toBe(BOUNDS.y)
+      expect(Math.abs(expected.nudge)).toBeLessThan(200)
       await expect
         .poll(() => savedBounds(first.userDataDir))
-        .toMatchObject({ ...BOUNDS, maximized: false })
-      expect(Math.abs(nudge)).toBeLessThan(200)
+        .toMatchObject({
+          ...expected.normal,
+          maximized: false,
+          ...(windows ? { clientSize: expected.client } : {}),
+        })
     } finally {
       await closeAndSaveVideo(first, 'window-bounds-close')
     }
 
-    // ── session 2: the same profile reopens at the saved geometry ──
-    const second = await launchShell({ userDataDir: first.userDataDir, videoDir: 'window-bounds' })
-    try {
-      const restored = await second.app.evaluate(({ BrowserWindow }) => {
-        const win = BrowserWindow.getAllWindows()[0]
-        return { ...win.getNormalBounds(), maximized: win.isMaximized() }
-      })
-      expect(restored.width).toBe(BOUNDS.width)
-      expect(restored.height).toBe(BOUNDS.height)
-      expect(restored.y).toBe(BOUNDS.y)
-      expect(restored.maximized).toBe(false)
-      expect(restored.x).toBeCloseTo(BOUNDS.x + nudge, 1)
-    } finally {
-      await closeAndSaveVideo(second, 'window-bounds-restore')
+    // Repeating the Windows restore catches growth that appears only after closing again.
+    for (let i = 0; i < (windows ? 2 : 1); i++) {
+      const next = await launchShell({ userDataDir: first.userDataDir, videoDir: 'window-bounds' })
+      try {
+        const restored = await next.app.evaluate(({ BrowserWindow }) => {
+          const win = BrowserWindow.getAllWindows()[0]!
+          return {
+            normal: win.getNormalBounds(),
+            client: win.getContentSize(),
+            maximized: win.isMaximized(),
+          }
+        })
+        expect(restored.normal).toEqual({ ...expected.normal, x: BOUNDS.x + expected.nudge })
+        expect(restored.maximized).toBe(false)
+        if (windows) expect(restored.client).toEqual(expected.client)
+      } finally {
+        await closeAndSaveVideo(next, 'window-bounds-restore-' + i)
+      }
     }
   })
 

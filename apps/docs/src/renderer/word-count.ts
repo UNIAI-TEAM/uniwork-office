@@ -62,49 +62,45 @@ const ZERO_WIDTH = new Set(['\u200b', '\ufeff'])
  * is three non-Asian words and three Asian characters).
  */
 // explicit, not \s: JS counts the en/thin/hair spaces as whitespace, Word does not
-const WORD_SPACE_RE = /[ \t\n\r\f\v\u00a0\u3000\u2013\u2014\u2022\uf0b7]+/
-const OWN_WORD_RE = /([\u2010\u2190-\u21ff])/
+const WORD_SPACE_RE = /[ \t\n\r\f\v\u00a0\u3000\u2013\u2014\u2022\uf0b7]/
+const OWN_WORD_RE = /[\u2010\u2190-\u21ff]/
 
-/** one pass over the text: the Asian characters, and the rest with them blanked out */
-function splitAsian(text: string): { asian: number; rest: string } {
-  let asian = 0
-  let rest = ''
+/** Count both kinds of word in place; a zero-width character changes neither state. */
+export function wordTotals(text: string) {
+  let asianChars = 0
+  let nonAsianWords = 0
   let afterAsian = false
+  let inWord = false
   for (const ch of text) {
     if (ZERO_WIDTH.has(ch)) continue
-    if (ASIAN_RE.test(ch) || (afterAsian && AFTER_ASIAN.has(ch))) {
-      asian++
-      rest += ' '
-      afterAsian = true
+    afterAsian = ASIAN_RE.test(ch) || (afterAsian && AFTER_ASIAN.has(ch))
+    if (afterAsian) {
+      asianChars++
+      inWord = false
+    } else if (WORD_SPACE_RE.test(ch)) {
+      inWord = false
+    } else if (OWN_WORD_RE.test(ch)) {
+      nonAsianWords++
+      inWord = false
     } else {
-      rest += ch
-      afterAsian = false
+      if (!inWord) nonAsianWords++
+      inWord = true
     }
   }
-  return { asian, rest }
-}
-
-function wordsOf(rest: string): number {
-  let n = 0
-  for (const run of rest.split(WORD_SPACE_RE)) {
-    if (!run) continue
-    for (const part of run.split(OWN_WORD_RE)) if (part) n++
-  }
-  return n
+  return { words: asianChars + nonAsianWords, asianChars, nonAsianWords }
 }
 
 export function asianCharCount(text: string): number {
-  return splitAsian(text).asian
+  return wordTotals(text).asianChars
 }
 
 export function nonAsianWordCount(text: string): number {
-  return wordsOf(splitAsian(text).rest)
+  return wordTotals(text).nonAsianWords
 }
 
 /** Word's Words figure: asian chars + non-asian words */
 export function countWords(text: string): number {
-  const { asian, rest } = splitAsian(text)
-  return asian + wordsOf(rest)
+  return wordTotals(text).words
 }
 
 export interface TextStats {
@@ -119,9 +115,7 @@ export interface TextStats {
 /** the Word Count figures of plain text whose paragraphs are separated by \n */
 export function textStats(text: string): TextStats {
   return {
-    words: countWords(text),
-    asianChars: asianCharCount(text),
-    nonAsianWords: nonAsianWordCount(text),
+    ...wordTotals(text),
     charsNoSpace: text.replace(/\s/g, '').length,
     charsWithSpace: text.replace(/\n/g, '').length,
     paragraphs: text.split('\n').filter((line) => line.trim() !== '').length,

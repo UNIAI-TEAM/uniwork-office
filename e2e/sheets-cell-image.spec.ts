@@ -1,5 +1,5 @@
+import { sheetXml, archiveListing } from './office-archive'
 import { test, expect } from '@playwright/test'
-import { execSync } from 'node:child_process'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -25,10 +25,6 @@ async function gridOrigin(page: Page): Promise<{ x: number; y: number }> {
   })
   if (!grid) throw new Error('worksheet canvas not found')
   return { x: grid.x + 46, y: grid.y + 24 }
-}
-
-function sheetXml(workbook: string): string {
-  return execSync(`unzip -p "${workbook}" xl/worksheets/sheet1.xml`).toString()
 }
 
 function saveWorkbook(app: Awaited<ReturnType<typeof launchShell>>['app']): Promise<void> {
@@ -105,10 +101,10 @@ test.describe('sheets: picture in cell', () => {
 
       // Saving writes Excel's rich-value parts and the vm-marked host cell.
       await saveWorkbook(first.app)
-      await expect(() => {
-        expect(sheetXml(workbook)).toMatch(/r="A1"[^>]*t="e" vm="1"/)
+      await expect(async () => {
+        expect(await sheetXml(workbook)).toMatch(/r="A1"[^>]*t="e" vm="1"/)
       }).toPass({ timeout: 20_000 })
-      const listing = execSync(`unzip -l "${workbook}"`).toString()
+      const listing = await archiveListing(workbook)
       expect(listing).toContain('xl/metadata.xml')
       expect(listing).toContain('xl/richData/rdrichvalue.xml')
       expect(listing).toContain('xl/richData/rdrichvaluestructure.xml')
@@ -146,8 +142,8 @@ test.describe('sheets: picture in cell', () => {
       await expect(cellImage).toHaveCount(2)
 
       await saveWorkbook(second.app)
-      await expect(() => {
-        expect(sheetXml(workbook)).toMatch(/r="E5"[^>]*t="e" vm="2"/)
+      await expect(async () => {
+        expect(await sheetXml(workbook)).toMatch(/r="E5"[^>]*t="e" vm="2"/)
       }).toPass({ timeout: 20_000 })
     } finally {
       await closeAndSaveVideo(second, 'sheets-cell-image-reopen')

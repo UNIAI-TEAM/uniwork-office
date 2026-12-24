@@ -9,7 +9,12 @@ import type { AiPanelPrefs } from '@genoffice/ui'
  * them to the model and rebuilds the RenderSlide.
  */
 import type { RenderSlide } from '@genoffice/pptx-render'
-import type { CustGeomPathCmd, SlideComment, SectionInfo } from '@genoffice/pptx-engine'
+import type {
+  CustGeomPathCmd,
+  SlideAnimation,
+  SlideComment,
+  SectionInfo,
+} from '@genoffice/pptx-engine'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
 // the font catalog's shape is the store's to declare, not a copy kept in step by hand
 import type { CatalogEntry as FontCatalogEntry } from '@genoffice/electron-utils/font-store'
@@ -606,7 +611,7 @@ export type AnimEffectKind =
 export type AnimTrigger = 'onClick' | 'withPrev' | 'afterPrev'
 
 /** One animation (list order = play order); sourceId locates the target element. */
-export interface AnimationItem {
+export interface AnimationItem extends Pick<SlideAnimation, 'presetXml' | 'preset'> {
   sourceId: string
   /** Target element display name (shown in the animation pane, filled by the main process) */
   targetName: string

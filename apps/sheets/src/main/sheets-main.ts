@@ -7,6 +7,7 @@ import {
   uniworkIsReadOnly,
   uniworkRefusesOpen,
   uniworkRequestOrigin,
+  uniworkResolveCapture,
   uniworkReadOnlySave,
   uniworkSamePath,
   uniworkSaveAsDefault,
@@ -22,20 +23,9 @@ import {
   readFileSync,
   renameSync,
   statSync,
-  unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import {
-  copyFile,
-  mkdir,
-  mkdtemp,
-  open,
-  readFile,
-  readdir,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises'
+import { copyFile, mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { parseCopyEmfRequest } from '../shared/copy-emf-request'
 import { runCopyEmfHelper } from './copy-emf-helper'
 import { refreshCsvDigest } from './csv-digest'
@@ -65,6 +55,8 @@ import type {
 } from 'electron'
 import { z } from 'zod'
 import {
+  ATTACHMENT_IMAGE_MAX_BYTES,
+  createEditorAttachments,
   decryptOoxml,
   encryptOoxml,
   isCfbFile,
@@ -98,7 +90,15 @@ import {
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
-import { createI18n, getUiLang, type Lang, normalizeLang, setUiLang } from '@genoffice/i18n'
+import {
+  createI18n,
+  getUiLang,
+  nativeAttachmentLabels,
+  nativeFileLabels,
+  type Lang,
+  normalizeLang,
+  setUiLang,
+} from '@genoffice/i18n'
 import { ProjectStore } from '@genoffice/project-store'
 
 import {
@@ -127,7 +127,7 @@ import {
   isLocalMediaPathAllowed,
 } from '@genoffice/ai-search'
 import { parseFileToText } from '@genoffice/file-parse'
-import type { CellEdit, SheetStructuralOps } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { resolveSaveRequest } from '../shared/resolve-save-request'
 import {
   readArchiveEntriesText,
   readArchiveEntryText,
@@ -137,12 +137,10 @@ import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot
 import { parseSlicerState } from '@genoffice/xlsx-gateway/gateway/xlsx-slicer'
 import { fetchRemoteTable } from './remote-table'
 import { queriesFromManifest } from '@genoffice/xlsx-gateway/gateway/xlsx-connections'
-import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import { manifestNamesSchema, readWorkbookRedactionPart } from './workbook-redactions'
 import type {
   AttachmentAddResult,
   AttachmentImageResult,
-  AttachmentMeta,
   AttachmentReadResult,
   WorkbookFile,
 } from '../shared/desktop-api'
@@ -201,8 +199,9 @@ import { sheetsMenuAccelerator, type SheetsMenuShortcut } from '../shared/sheets
 import { createOpenRetryPaths } from './open-retry-paths'
 import { fetchAiImage } from './ai-fetch-image'
 import { atomicWriteFile } from './atomic-write'
+import { atomicCopyFileExclusive } from '@genoffice/electron-utils/atomic-write'
 import { closeGuardDecision, ShutdownLatch } from './close-guard'
-import { SaveEditsTransferStore } from './save-edits-transfer'
+import { SaveEditsTransferStore } from '../shared/save-edits-transfer'
 import { exportPdf, printWorkbook } from './pdf-export'
 import { recoveryCopyInfo } from './recovery-copy'
 import {
@@ -218,6 +217,7 @@ import {
   cleanupExpiredPastedFiles,
   cleanupImportTempDirectory,
   cleanupSessionResources,
+  createSaveDirectory,
 } from './temp-files'
 import { XlsxSidecarClient } from './xlsx-sidecar-client'
 import { sessionAfterRename, withoutUnsavedNew } from './session-rename'
@@ -232,19 +232,14 @@ import { sessionAfterRename, withoutUnsavedNew } from './session-rename'
 
 const tMain = createI18n({
   zh: {
+    ...nativeAttachmentLabels.zh,
+    ...nativeFileLabels.zh,
     filterSpreadsheets: '电子表格',
     filterXlsx: 'Excel 工作簿',
     filterXlsm: 'Excel 启用宏的工作簿',
     dlgAddAttachment: '添加附件',
     filterSupported: '支持的文件',
     filterAll: '所有文件',
-    errUnsupportedExt: '暂不支持 .{ext} 类型',
-    errNotFile: '不是文件',
-    errTooLarge: '超过 {mb}MB 上限',
-    errImageTooLarge: '图片超过 5MB 上限',
-    errUnreadable: '无法读取',
-    errFileTooLarge: '文件超过大小上限',
-    errParseFailed: '文件解析失败',
     errImageNoText: '图片附件不提供文本,已作为图像随用户消息发送,直接看图即可',
     errNotImage: '不是支持的图片类型',
     errImgAbsPath: '图片路径必须是绝对路径。',
@@ -252,27 +247,14 @@ const tMain = createI18n({
     errImgTooLarge20: '图片超过 20MB,不支持插入。',
     errImgBadType: '该文件不是 PNG/JPEG/GIF 图片。',
     errDiskChanged: '工作簿在打开后被磁盘上的改动覆盖——请改用另存为。',
-    autosaveFoundTitle: '发现自动恢复版本',
-    autosaveDiskNewer: "注意：此恢复副本保存后，磁盘上的文件又被修改过。恢复将替换这些较新的更改。",
+    autosaveDiskNewer: '注意：此恢复副本保存后，磁盘上的文件又被修改过。恢复将替换这些较新的更改。',
     autosaveFoundBody:
       '上次会话有未保存的更改。要恢复自动保存的版本吗?恢复后,保存将直接覆盖原文件。',
-    autosaveRestore: '恢复',
-    autosaveDiscard: '放弃',
-    menuFile: '文件',
     menuOpenWorkbook: '打开工作簿…',
-    menuSave: '保存',
-    menuSaveAs: '另存为…',
     menuExportPdf: '导出 PDF…',
-    menuPrint: '打印…',
-    menuClose: '关闭',
     menuQuit: '退出',
-    menuEdit: '编辑',
-    menuUndo: '撤销',
-    menuRedo: '重做',
     closeUnsavedMsg: '有 {count} 处未保存的修改',
     closeUnsavedDetail: '不保存直接关闭,这些修改将丢失。',
-    btnDontSave: '不保存',
-    btnCancel: '取消',
     csvSaveAsNotice: 'CSV 格式不保留样式等格式修改——另存为 .xlsx 可保留全部内容。',
     menuExportCsv: '导出 CSV…',
     filterCsv: 'CSV (逗号分隔)',
@@ -284,23 +266,17 @@ const tMain = createI18n({
     csvKeepFormatMsg: '继续以 CSV 格式保存吗?',
     csvKeepFormatDetail:
       'CSV 只保留单张工作表的纯文本值——公式、格式和其他工作表不会存入 .csv 文件。',
-    errSaveOriginalFormat: '请另存为 .{ext} 文件。此应用无法按原文件的格式保存。',
   },
   // en and vi are ours (UniWork wording); the other locales keep upstream's wording.
   en: {
+    ...nativeAttachmentLabels.en,
+    ...nativeFileLabels.en,
     filterSpreadsheets: 'Spreadsheets',
     filterXlsx: 'Excel Workbooks',
     filterXlsm: 'Excel Macro-Enabled Workbooks',
     dlgAddAttachment: 'Add Attachments',
     filterSupported: 'Supported Files',
     filterAll: 'All Files',
-    errUnsupportedExt: '.{ext} files are not supported',
-    errNotFile: 'not a file',
-    errTooLarge: 'exceeds the {mb}MB limit',
-    errImageTooLarge: 'image exceeds the 5MB limit',
-    errUnreadable: 'cannot be read',
-    errFileTooLarge: 'File exceeds the size limit',
-    errParseFailed: 'Failed to parse file',
     errImageNoText: 'Image attachments have no text; the image is sent along with the user message',
     errNotImage: 'not a supported image type',
     errImgAbsPath: 'Image path must be absolute.',
@@ -308,27 +284,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'Image exceeds 20MB and cannot be inserted.',
     errImgBadType: 'The file is not a PNG/JPEG/GIF image.',
     errDiskChanged: 'The workbook changed on disk after it was opened — use Save As instead.',
-    autosaveFoundTitle: 'Recovered version found',
-    autosaveDiskNewer: "Note: the file on disk is as new as or newer than this recovery copy. Saving after a restore replaces those changes.",
+    autosaveDiskNewer:
+      'Note: the file on disk is as new as or newer than this recovery copy. Saving after a restore replaces those changes.',
     autosaveFoundBody:
       'There are unsaved changes from your last session. Restore the autosaved version? Saving after a restore overwrites the original file.',
-    autosaveRestore: 'Restore',
-    autosaveDiscard: 'Discard',
-    menuFile: 'File',
     menuOpenWorkbook: 'Open Workbook…',
-    menuSave: 'Save',
-    menuSaveAs: 'Save As…',
     menuExportPdf: 'Export PDF…',
-    menuPrint: 'Print…',
-    menuClose: 'Close',
     menuQuit: 'Quit',
-    menuEdit: 'Edit',
-    menuUndo: 'Undo',
-    menuRedo: 'Redo',
     closeUnsavedMsg: '{count} unsaved change(s)',
     closeUnsavedDetail: 'Your changes will be lost if you close without saving.',
-    btnDontSave: "Don't Save",
-    btnCancel: 'Cancel',
     csvSaveAsNotice: "CSV files can't keep formatting — saving as .xlsx keeps all your changes.",
     menuExportCsv: 'Export CSV…',
     filterCsv: 'CSV (Comma delimited)',
@@ -342,10 +306,10 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Keep saving in CSV format?',
     csvKeepFormatDetail:
       'CSV keeps plain values of a single sheet only — formulas, formatting, and any additional sheets are not saved to the .csv file.',
-    errSaveOriginalFormat:
-      "Save it as a .{ext} file. This app can't save in the original file's format.",
   },
   hu: {
+    ...nativeAttachmentLabels.hu,
+    ...nativeFileLabels.hu,
     filterSpreadsheets: 'Táblázatok',
     filterXlsx: 'Excel-munkafüzetek',
     filterXlsm: 'Makróbarát Excel-munkafüzetek',
@@ -353,11 +317,7 @@ const tMain = createI18n({
     filterSupported: 'Támogatott fájlok',
     filterAll: 'Minden fájl',
     errUnsupportedExt: 'Nem támogatott fájltípus: .{ext}',
-    errNotFile: 'nem fájl',
     errTooLarge: 'túllépi a megengedett {mb} MB-os korlátot',
-    errImageTooLarge: 'a kép túllépi az 5 MB-os korlátot',
-    errUnreadable: 'nem olvasható',
-    errFileTooLarge: 'A fájl túllépi a méretkorlátot',
     errParseFailed: 'Nem sikerült feldolgozni a fájlt',
     errImageNoText:
       'A képmellékletek nem tartalmaznak szöveget; a kép a felhasználó üzenetével együtt lesz elküldve',
@@ -368,27 +328,16 @@ const tMain = createI18n({
     errImgBadType: 'A fájl nem PNG/JPEG/GIF kép.',
     errDiskChanged:
       'A munkafüzet a megnyitása után megváltozott a lemezen — ehelyett használd a Mentés másként parancsot.',
-    autosaveFoundTitle: 'Helyreállított verzió található',
-    autosaveDiskNewer: "Megjegyzés: a lemezen lévő fájlt a helyreállítási másolat mentése után módosították. A helyreállítás utáni mentés felülírja ezeket az újabb módosításokat.",
+    autosaveDiskNewer:
+      'Megjegyzés: a lemezen lévő fájlt a helyreállítási másolat mentése után módosították. A helyreállítás utáni mentés felülírja ezeket az újabb módosításokat.',
     autosaveFoundBody:
       'Az előző munkamenetből elmentetlen módosítások maradtak. Visszaállítod az automatikusan mentett verziót? A visszaállítás utáni mentés felülírja az eredeti fájlt.',
-    autosaveRestore: 'Visszaállítás',
-    autosaveDiscard: 'Elvetés',
-    menuFile: 'Fájl',
     menuOpenWorkbook: 'Munkafüzet megnyitása…',
-    menuSave: 'Mentés',
-    menuSaveAs: 'Mentés másként…',
     menuExportPdf: 'PDF exportálása…',
-    menuPrint: 'Nyomtatás…',
-    menuClose: 'Bezárás',
     menuQuit: 'Kilépés',
-    menuEdit: 'Szerkesztés',
-    menuUndo: 'Visszavonás',
-    menuRedo: 'Újra',
     closeUnsavedMsg: '{count} elmentetlen módosítás',
     closeUnsavedDetail: 'Ha mentés nélkül zárod be, a módosítások elvesznek.',
     btnDontSave: 'Mentés nélkül',
-    btnCancel: 'Mégse',
     csvSaveAsNotice:
       'A CSV-fájlok nem őrzik meg a formázást — .xlsx formátumban mentve minden módosításod megmarad.',
     menuExportCsv: 'CSV exportálása…',
@@ -404,23 +353,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Folytatod a mentést CSV formátumban?',
     csvKeepFormatDetail:
       'A CSV csak egyetlen munkalap sima értékeit tartja meg — a képletek, a formázás és az esetleges további munkalapok nem kerülnek elmentésre a .csv fájlba.',
-    errSaveOriginalFormat:
-      'Mentse .{ext} fájlként. Az eredeti fájlformátumba ez az alkalmazás nem tud menteni.',
   },
   vi: {
+    ...nativeAttachmentLabels.vi,
+    ...nativeFileLabels.vi,
     filterSpreadsheets: 'Bảng tính',
     filterXlsx: 'Sổ làm việc Excel',
     filterXlsm: 'Sổ làm việc Excel hỗ trợ Macro',
     dlgAddAttachment: 'Thêm tệp đính kèm',
     filterSupported: 'Các tệp được hỗ trợ',
     filterAll: 'Tất cả các tệp',
-    errUnsupportedExt: 'Tệp .{ext} không được hỗ trợ',
-    errNotFile: 'không phải là tệp',
-    errTooLarge: 'vượt quá giới hạn {mb}MB',
-    errImageTooLarge: 'hình ảnh vượt quá giới hạn 5MB',
-    errUnreadable: 'không thể đọc được',
-    errFileTooLarge: 'Tệp vượt quá giới hạn kích thước',
-    errParseFailed: 'Không thể phân tích tệp',
     errImageNoText:
       'Tệp đính kèm hình ảnh không có văn bản; hình ảnh được gửi cùng với tin nhắn của người dùng',
     errNotImage: 'loại hình ảnh không được hỗ trợ',
@@ -429,27 +371,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'Hình ảnh vượt quá 20MB và không thể chèn.',
     errImgBadType: 'Tệp không phải là hình ảnh PNG/JPEG/GIF.',
     errDiskChanged: 'Sổ làm việc đã thay đổi trên đĩa sau khi mở — hãy sử dụng Lưu dưới dạng.',
-    autosaveFoundTitle: 'Tìm thấy phiên bản khôi phục',
-    autosaveDiskNewer: "Lưu ý: tệp gốc có thời điểm sửa bằng hoặc mới hơn bản khôi phục này. Lưu sau khi khôi phục sẽ thay thế các thay đổi trên tệp gốc.",
+    autosaveDiskNewer:
+      'Lưu ý: tệp gốc có thời điểm sửa bằng hoặc mới hơn bản khôi phục này. Lưu sau khi khôi phục sẽ thay thế các thay đổi trên tệp gốc.',
     autosaveFoundBody:
       'Có những thay đổi chưa được lưu từ phiên làm việc trước của bạn. Khôi phục phiên bản đã lưu tự động? Việc lưu sau khi khôi phục sẽ ghi đè lên tệp gốc.',
-    autosaveRestore: 'Khôi phục',
-    autosaveDiscard: 'Bỏ qua',
-    menuFile: 'Tệp',
     menuOpenWorkbook: 'Mở sổ làm việc…',
-    menuSave: 'Lưu',
-    menuSaveAs: 'Lưu dưới dạng…',
     menuExportPdf: 'Xuất PDF…',
-    menuPrint: 'In…',
-    menuClose: 'Đóng',
     menuQuit: 'Thoát',
-    menuEdit: 'Chỉnh sửa',
-    menuUndo: 'Hoàn tác',
-    menuRedo: 'Làm lại',
     closeUnsavedMsg: '{count} thay đổi chưa lưu',
     closeUnsavedDetail: 'Các thay đổi của bạn sẽ bị mất nếu bạn đóng mà không lưu.',
-    btnDontSave: 'Không lưu',
-    btnCancel: 'Hủy',
     csvSaveAsNotice:
       'Tệp CSV không thể giữ lại định dạng — lưu dưới dạng .xlsx sẽ giữ lại tất cả các thay đổi của bạn.',
     menuExportCsv: 'Xuất CSV…',
@@ -464,23 +394,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Tiếp tục lưu ở định dạng CSV?',
     csvKeepFormatDetail:
       'CSV chỉ giữ các giá trị thuần của một trang tính duy nhất — các công thức, định dạng và mọi trang tính bổ sung sẽ không được lưu vào tệp .csv.',
-    errSaveOriginalFormat:
-      'Hãy lưu thành tệp .{ext}. Ứng dụng không lưu được ở định dạng của tệp gốc.',
   },
   ja: {
+    ...nativeAttachmentLabels.ja,
+    ...nativeFileLabels.ja,
     filterSpreadsheets: 'スプレッドシート',
     filterXlsx: 'Excel ブック',
     filterXlsm: 'Excel マクロ有効ブック',
     dlgAddAttachment: '添付ファイルを追加',
     filterSupported: 'サポートされているファイル',
     filterAll: 'すべてのファイル',
-    errUnsupportedExt: '.{ext} 形式には対応していません',
-    errNotFile: 'ファイルではありません',
-    errTooLarge: '{mb}MB の上限を超えています',
-    errImageTooLarge: '画像が 5MB の上限を超えています',
-    errUnreadable: '読み取れません',
-    errFileTooLarge: 'ファイルがサイズ上限を超えています',
-    errParseFailed: 'ファイルの解析に失敗しました',
     errImageNoText:
       '画像添付にはテキストがありません。画像はユーザー メッセージと一緒に送信されるため、そのまま画像をご確認ください',
     errNotImage: 'サポートされていない画像形式です',
@@ -490,27 +413,16 @@ const tMain = createI18n({
     errImgBadType: 'このファイルは PNG/JPEG/GIF 画像ではありません。',
     errDiskChanged:
       'ブックを開いた後にディスク上で変更されています — 名前を付けて保存を使用してください。',
-    autosaveFoundTitle: '自動回復バージョンがあります',
-    autosaveDiskNewer: "注意: この回復コピーの保存後にディスク上のファイルが変更されています。復元するとその新しい変更は置き換えられます。",
+    autosaveDiskNewer:
+      '注意: この回復コピーの保存後にディスク上のファイルが変更されています。復元するとその新しい変更は置き換えられます。',
     autosaveFoundBody:
       '前回のセッションに未保存の変更があります。自動保存版を復元しますか?復元後に保存すると、元のファイルは上書きされます。',
-    autosaveRestore: '復元',
-    autosaveDiscard: '破棄',
-    menuFile: 'ファイル',
     menuOpenWorkbook: 'ブックを開く…',
-    menuSave: '保存',
-    menuSaveAs: '名前を付けて保存…',
     menuExportPdf: 'PDF をエクスポート…',
-    menuPrint: '印刷…',
-    menuClose: '閉じる',
     menuQuit: '終了',
-    menuEdit: '編集',
-    menuUndo: '元に戻す',
     menuRedo: 'やり直し',
     closeUnsavedMsg: '未保存の変更が {count} 件あります',
     closeUnsavedDetail: '保存せずに閉じると、これらの変更は失われます。',
-    btnDontSave: '保存しない',
-    btnCancel: 'キャンセル',
     csvSaveAsNotice:
       'CSV 形式は書式を保持できません。.xlsx として保存すると変更をすべて保持できます。',
     menuExportCsv: 'CSV をエクスポート…',
@@ -525,22 +437,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'CSV 形式のまま保存しますか?',
     csvKeepFormatDetail:
       'CSV は 1 枚のシートの値のみを保持します。数式、書式、追加のシートは .csv ファイルには保存されません。',
-    errSaveOriginalFormat:
-      '.{ext} ファイルとして保存してください。元のファイルの形式では保存できません。',
   },
   ko: {
+    ...nativeAttachmentLabels.ko,
+    ...nativeFileLabels.ko,
     filterSpreadsheets: '스프레드시트',
     filterXlsx: 'Excel 통합 문서',
     filterXlsm: 'Excel 매크로 사용 통합 문서',
     dlgAddAttachment: '첨부 파일 추가',
     filterSupported: '지원되는 파일',
     filterAll: '모든 파일',
-    errUnsupportedExt: '.{ext} 형식은 지원되지 않습니다',
-    errNotFile: '파일이 아닙니다',
-    errTooLarge: '{mb}MB 제한을 초과했습니다',
-    errImageTooLarge: '이미지가 5MB 제한을 초과했습니다',
-    errUnreadable: '읽을 수 없습니다',
-    errFileTooLarge: '파일이 크기 제한을 초과했습니다',
     errParseFailed: '파일을 구문 분석하지 못했습니다',
     errImageNoText:
       '이미지 첨부에는 텍스트가 없습니다. 이미지는 사용자 메시지와 함께 전송되므로 이미지를 직접 확인하세요',
@@ -551,27 +457,15 @@ const tMain = createI18n({
     errImgBadType: '이 파일은 PNG/JPEG/GIF 이미지가 아닙니다.',
     errDiskChanged:
       '통합 문서가 열린 후 디스크에서 변경되었습니다. 다른 이름으로 저장을 사용하세요.',
-    autosaveFoundTitle: '자동 복구 버전 발견',
-    autosaveDiskNewer: "참고: 이 복구 사본이 저장된 후 디스크의 파일이 수정되었습니다. 복원하면 그 최신 변경 내용이 대체됩니다.",
+    autosaveDiskNewer:
+      '참고: 이 복구 사본이 저장된 후 디스크의 파일이 수정되었습니다. 복원하면 그 최신 변경 내용이 대체됩니다.',
     autosaveFoundBody:
       '마지막 세션에 저장되지 않은 변경 내용이 있습니다. 자동 저장 버전을 복원할까요? 복원 후 저장하면 원본 파일을 덮어씁니다.',
-    autosaveRestore: '복원',
-    autosaveDiscard: '취소',
-    menuFile: '파일',
     menuOpenWorkbook: '통합 문서 열기…',
-    menuSave: '저장',
-    menuSaveAs: '다른 이름으로 저장…',
     menuExportPdf: 'PDF 내보내기…',
-    menuPrint: '인쇄…',
-    menuClose: '닫기',
     menuQuit: '끝내기',
-    menuEdit: '편집',
-    menuUndo: '실행 취소',
-    menuRedo: '다시 실행',
     closeUnsavedMsg: '저장하지 않은 변경이 {count}건 있습니다',
     closeUnsavedDetail: '저장하지 않고 닫으면 변경 내용이 손실됩니다.',
-    btnDontSave: '저장 안 함',
-    btnCancel: '취소',
     csvSaveAsNotice:
       'CSV 형식은 서식을 저장할 수 없습니다. .xlsx로 저장하면 모든 변경 내용이 유지됩니다.',
     menuExportCsv: 'CSV 내보내기…',
@@ -586,10 +480,10 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'CSV 형식으로 계속 저장하시겠습니까?',
     csvKeepFormatDetail:
       'CSV는 시트 하나의 값만 유지합니다 — 수식, 서식, 추가 시트는 .csv 파일에 저장되지 않습니다.',
-    errSaveOriginalFormat:
-      '.{ext} 파일로 저장하세요. 이 앱에서는 원본 파일 형식으로 저장할 수 없습니다.',
   },
   fr: {
+    ...nativeAttachmentLabels.fr,
+    ...nativeFileLabels.fr,
     filterSpreadsheets: 'Feuilles de calcul',
     filterXlsx: 'Classeurs Excel',
     filterXlsm: 'Classeurs Excel prenant en charge les macros',
@@ -597,12 +491,8 @@ const tMain = createI18n({
     filterSupported: 'Fichiers pris en charge',
     filterAll: 'Tous les fichiers',
     errUnsupportedExt: 'Les fichiers .{ext} ne sont pas pris en charge',
-    errNotFile: "n'est pas un fichier",
-    errTooLarge: 'dépasse la limite de {mb} Mo',
-    errImageTooLarge: "l'image dépasse la limite de 5 Mo",
     errUnreadable: 'illisible',
     errFileTooLarge: 'Le fichier dépasse la taille limite',
-    errParseFailed: "Échec de l'analyse du fichier",
     errImageNoText:
       "Les images jointes n'ont pas de texte ; l'image est envoyée avec le message de l'utilisateur",
     errNotImage: "type d'image non pris en charge",
@@ -612,27 +502,15 @@ const tMain = createI18n({
     errImgBadType: "Ce fichier n'est pas une image PNG/JPEG/GIF.",
     errDiskChanged:
       'Le classeur a été modifié sur le disque après son ouverture — utilisez Enregistrer sous.',
-    autosaveFoundTitle: 'Version récupérée trouvée',
-    autosaveDiskNewer: "Remarque : le fichier sur le disque a été modifié après l’enregistrement de cette copie de récupération. La restauration remplacera ces modifications plus récentes.",
+    autosaveDiskNewer:
+      'Remarque : le fichier sur le disque a été modifié après l’enregistrement de cette copie de récupération. La restauration remplacera ces modifications plus récentes.',
     autosaveFoundBody:
       "Des modifications non enregistrées existent. Restaurer la version auto-enregistrée ? Après restauration, l'enregistrement remplacera le fichier d'origine.",
-    autosaveRestore: 'Restaurer',
-    autosaveDiscard: 'Ignorer',
-    menuFile: 'Fichier',
     menuOpenWorkbook: 'Ouvrir un classeur…',
-    menuSave: 'Enregistrer',
-    menuSaveAs: 'Enregistrer sous…',
     menuExportPdf: 'Exporter en PDF…',
-    menuPrint: 'Imprimer…',
-    menuClose: 'Fermer',
     menuQuit: 'Quitter',
-    menuEdit: 'Édition',
-    menuUndo: 'Annuler',
-    menuRedo: 'Rétablir',
     closeUnsavedMsg: '{count} modification(s) non enregistrée(s)',
     closeUnsavedDetail: 'Vos modifications seront perdues si vous fermez sans enregistrer.',
-    btnDontSave: 'Ne pas enregistrer',
-    btnCancel: 'Annuler',
     csvSaveAsNotice:
       'Le format CSV ne conserve pas la mise en forme — enregistrez en .xlsx pour conserver toutes vos modifications.',
     menuExportCsv: 'Exporter en CSV…',
@@ -648,23 +526,17 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Continuer à enregistrer au format CSV ?',
     csvKeepFormatDetail:
       "Le CSV ne conserve que les valeurs d'une seule feuille — les formules, la mise en forme et les feuilles supplémentaires ne sont pas enregistrées dans le fichier .csv.",
-    errSaveOriginalFormat:
-      'Enregistrez-le en tant que fichier .{ext}. Cette application ne peut pas enregistrer dans le format du fichier d’origine.',
   },
   de: {
+    ...nativeAttachmentLabels.de,
+    ...nativeFileLabels.de,
     filterSpreadsheets: 'Tabellenkalkulationen',
     filterXlsx: 'Excel-Arbeitsmappen',
     filterXlsm: 'Excel-Arbeitsmappen mit Makros',
     dlgAddAttachment: 'Anlagen hinzufügen',
     filterSupported: 'Unterstützte Dateien',
     filterAll: 'Alle Dateien',
-    errUnsupportedExt: '.{ext}-Dateien werden nicht unterstützt',
-    errNotFile: 'keine Datei',
-    errTooLarge: 'überschreitet das Limit von {mb} MB',
-    errImageTooLarge: 'Bild überschreitet das Limit von 5 MB',
-    errUnreadable: 'kann nicht gelesen werden',
     errFileTooLarge: 'Datei überschreitet die Größenbeschränkung',
-    errParseFailed: 'Datei konnte nicht analysiert werden',
     errImageNoText:
       'Bildanlagen enthalten keinen Text; das Bild wird zusammen mit der Benutzernachricht gesendet',
     errNotImage: 'kein unterstützter Bildtyp',
@@ -674,27 +546,15 @@ const tMain = createI18n({
     errImgBadType: 'Die Datei ist kein PNG/JPEG/GIF-Bild.',
     errDiskChanged:
       'Die Arbeitsmappe wurde nach dem Öffnen auf dem Datenträger geändert — verwenden Sie stattdessen „Speichern unter“.',
-    autosaveFoundTitle: 'Wiederhergestellte Version gefunden',
-    autosaveDiskNewer: "Hinweis: Die Datei auf dem Datenträger wurde nach dem Speichern dieser Wiederherstellungskopie geändert. Beim Wiederherstellen werden diese neueren Änderungen ersetzt.",
+    autosaveDiskNewer:
+      'Hinweis: Die Datei auf dem Datenträger wurde nach dem Speichern dieser Wiederherstellungskopie geändert. Beim Wiederherstellen werden diese neueren Änderungen ersetzt.',
     autosaveFoundBody:
       'Es gibt ungespeicherte Änderungen. Automatisch gespeicherte Version wiederherstellen? Nach der Wiederherstellung überschreibt Speichern die Originaldatei.',
-    autosaveRestore: 'Wiederherstellen',
-    autosaveDiscard: 'Verwerfen',
-    menuFile: 'Datei',
     menuOpenWorkbook: 'Arbeitsmappe öffnen…',
-    menuSave: 'Speichern',
-    menuSaveAs: 'Speichern unter…',
     menuExportPdf: 'PDF exportieren…',
-    menuPrint: 'Drucken…',
-    menuClose: 'Schließen',
     menuQuit: 'Beenden',
-    menuEdit: 'Bearbeiten',
-    menuUndo: 'Rückgängig',
-    menuRedo: 'Wiederholen',
     closeUnsavedMsg: '{count} nicht gespeicherte Änderung(en)',
     closeUnsavedDetail: 'Ihre Änderungen gehen verloren, wenn Sie ohne Speichern schließen.',
-    btnDontSave: 'Nicht speichern',
-    btnCancel: 'Abbrechen',
     csvSaveAsNotice:
       'CSV-Dateien können keine Formatierung speichern – als .xlsx speichern, um alle Änderungen zu behalten.',
     menuExportCsv: 'CSV exportieren…',
@@ -709,10 +569,10 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Weiter im CSV-Format speichern?',
     csvKeepFormatDetail:
       'CSV speichert nur die Werte eines einzelnen Blatts – Formeln, Formatierungen und weitere Blätter werden nicht in der .csv-Datei gespeichert.',
-    errSaveOriginalFormat:
-      'Speichern Sie die Datei als .{ext}-Datei. Diese App kann nicht im Format der Originaldatei speichern.',
   },
   es: {
+    ...nativeAttachmentLabels.es,
+    ...nativeFileLabels.es,
     filterSpreadsheets: 'Hojas de cálculo',
     filterXlsx: 'Libros de Excel',
     filterXlsm: 'Libros de Excel habilitados para macros',
@@ -720,12 +580,7 @@ const tMain = createI18n({
     filterSupported: 'Archivos compatibles',
     filterAll: 'Todos los archivos',
     errUnsupportedExt: 'Los archivos .{ext} no son compatibles',
-    errNotFile: 'no es un archivo',
-    errTooLarge: 'supera el límite de {mb} MB',
-    errImageTooLarge: 'la imagen supera el límite de 5 MB',
-    errUnreadable: 'no se puede leer',
     errFileTooLarge: 'El archivo supera el límite de tamaño',
-    errParseFailed: 'No se pudo analizar el archivo',
     errImageNoText:
       'Las imágenes adjuntas no tienen texto; la imagen se envía junto con el mensaje del usuario',
     errNotImage: 'no es un tipo de imagen compatible',
@@ -734,27 +589,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'La imagen supera los 20 MB y no se puede insertar.',
     errImgBadType: 'El archivo no es una imagen PNG/JPEG/GIF.',
     errDiskChanged: 'El libro cambió en el disco después de abrirse; usa Guardar como en su lugar.',
-    autosaveFoundTitle: 'Se encontró una versión recuperada',
-    autosaveDiskNewer: "Nota: el archivo en disco se modificó después de guardar esta copia de recuperación. Restaurar reemplazará esos cambios más recientes.",
+    autosaveDiskNewer:
+      'Nota: el archivo en disco se modificó después de guardar esta copia de recuperación. Restaurar reemplazará esos cambios más recientes.',
     autosaveFoundBody:
       'Hay cambios sin guardar de la última sesión. ¿Restaurar la versión autoguardada? Tras restaurar, guardar sobrescribirá el archivo original.',
-    autosaveRestore: 'Restaurar',
-    autosaveDiscard: 'Descartar',
-    menuFile: 'Archivo',
     menuOpenWorkbook: 'Abrir libro…',
-    menuSave: 'Guardar',
-    menuSaveAs: 'Guardar como…',
     menuExportPdf: 'Exportar a PDF…',
-    menuPrint: 'Imprimir…',
-    menuClose: 'Cerrar',
     menuQuit: 'Salir',
-    menuEdit: 'Edición',
-    menuUndo: 'Deshacer',
-    menuRedo: 'Rehacer',
     closeUnsavedMsg: '{count} cambio(s) sin guardar',
     closeUnsavedDetail: 'Los cambios se perderán si cierras sin guardar.',
-    btnDontSave: 'No guardar',
-    btnCancel: 'Cancelar',
     csvSaveAsNotice:
       'El formato CSV no conserva el formato: guarda como .xlsx para conservar todos tus cambios.',
     menuExportCsv: 'Exportar a CSV…',
@@ -769,10 +612,10 @@ const tMain = createI18n({
     csvKeepFormatMsg: '¿Seguir guardando en formato CSV?',
     csvKeepFormatDetail:
       'CSV solo conserva los valores de una única hoja: las fórmulas, el formato y las hojas adicionales no se guardan en el archivo .csv.',
-    errSaveOriginalFormat:
-      'Guárdelo como un archivo .{ext}. Esta aplicación no puede guardar en el formato del archivo original.',
   },
   th: {
+    ...nativeAttachmentLabels.th,
+    ...nativeFileLabels.th,
     filterSpreadsheets: 'สเปรดชีต',
     filterXlsx: 'เวิร์กบุ๊ก Excel',
     filterXlsm: 'เวิร์กบุ๊ก Excel ที่เปิดใช้งานแมโคร',
@@ -780,12 +623,8 @@ const tMain = createI18n({
     filterSupported: 'ไฟล์ที่รองรับ',
     filterAll: 'ไฟล์ทั้งหมด',
     errUnsupportedExt: 'ไม่รองรับไฟล์ชนิด .{ext}',
-    errNotFile: 'ไม่ใช่ไฟล์',
-    errTooLarge: 'เกินขีดจำกัด {mb}MB',
-    errImageTooLarge: 'รูปภาพเกินขีดจำกัด 5MB',
     errUnreadable: 'อ่านไม่ได้',
     errFileTooLarge: 'ไฟล์มีขนาดเกินขีดจำกัด',
-    errParseFailed: 'แยกวิเคราะห์ไฟล์ไม่สำเร็จ',
     errImageNoText:
       'รูปภาพแนบไม่มีข้อความ รูปภาพจะถูกส่งไปพร้อมข้อความของผู้ใช้ ให้ดูที่รูปภาพโดยตรง',
     errNotImage: 'ไม่ใช่ชนิดรูปภาพที่รองรับ',
@@ -794,27 +633,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'รูปภาพเกิน 20MB ไม่สามารถแทรกได้',
     errImgBadType: 'ไฟล์นี้ไม่ใช่รูปภาพ PNG/JPEG/GIF',
     errDiskChanged: 'เวิร์กบุ๊กถูกเปลี่ยนแปลงบนดิสก์หลังจากเปิด — โปรดใช้บันทึกเป็นแทน',
-    autosaveFoundTitle: 'พบเวอร์ชันกู้คืนอัตโนมัติ',
-    autosaveDiskNewer: "หมายเหตุ: ไฟล์บนดิสก์ถูกแก้ไขหลังจากบันทึกสำเนากู้คืนนี้ การกู้คืนจะแทนที่การเปลี่ยนแปลงที่ใหม่กว่าเหล่านั้น",
+    autosaveDiskNewer:
+      'หมายเหตุ: ไฟล์บนดิสก์ถูกแก้ไขหลังจากบันทึกสำเนากู้คืนนี้ การกู้คืนจะแทนที่การเปลี่ยนแปลงที่ใหม่กว่าเหล่านั้น',
     autosaveFoundBody:
       'มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึกจากครั้งก่อน ต้องการกู้คืนหรือไม่? หลังกู้คืน การบันทึกจะเขียนทับไฟล์ต้นฉบับ',
-    autosaveRestore: 'กู้คืน',
-    autosaveDiscard: 'ละทิ้ง',
-    menuFile: 'ไฟล์',
     menuOpenWorkbook: 'เปิดเวิร์กบุ๊ก…',
-    menuSave: 'บันทึก',
-    menuSaveAs: 'บันทึกเป็น…',
     menuExportPdf: 'ส่งออก PDF…',
-    menuPrint: 'พิมพ์…',
-    menuClose: 'ปิด',
     menuQuit: 'ออก',
-    menuEdit: 'แก้ไข',
-    menuUndo: 'เลิกทำ',
-    menuRedo: 'ทำซ้ำ',
     closeUnsavedMsg: 'มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก {count} รายการ',
     closeUnsavedDetail: 'หากปิดโดยไม่บันทึก การเปลี่ยนแปลงเหล่านี้จะหายไป',
-    btnDontSave: 'ไม่บันทึก',
-    btnCancel: 'ยกเลิก',
     csvSaveAsNotice:
       'ไฟล์ CSV ไม่สามารถเก็บการจัดรูปแบบได้ — บันทึกเป็น .xlsx เพื่อเก็บการเปลี่ยนแปลงทั้งหมดของคุณ',
     menuExportCsv: 'ส่งออก CSV…',
@@ -829,10 +656,10 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'บันทึกเป็นรูปแบบ CSV ต่อไปหรือไม่',
     csvKeepFormatDetail:
       'CSV เก็บเฉพาะค่าของชีตเดียวเท่านั้น — สูตร การจัดรูปแบบ และชีตอื่น ๆ จะไม่ถูกบันทึกลงในไฟล์ .csv',
-    errSaveOriginalFormat:
-      'โปรดบันทึกเป็นไฟล์ .{ext} แอปนี้ไม่สามารถบันทึกในรูปแบบของไฟล์ต้นฉบับได้',
   },
   id: {
+    ...nativeAttachmentLabels.id,
+    ...nativeFileLabels.id,
     filterSpreadsheets: 'Lembar bentang',
     filterXlsx: 'Buku kerja Excel',
     filterXlsm: 'Buku kerja Excel dengan makro aktif',
@@ -840,12 +667,6 @@ const tMain = createI18n({
     filterSupported: 'File yang didukung',
     filterAll: 'Semua file',
     errUnsupportedExt: 'File .{ext} tidak didukung',
-    errNotFile: 'bukan file',
-    errTooLarge: 'melebihi batas {mb}MB',
-    errImageTooLarge: 'gambar melebihi batas 5MB',
-    errUnreadable: 'tidak dapat dibaca',
-    errFileTooLarge: 'File melebihi batas ukuran',
-    errParseFailed: 'Gagal mengurai file',
     errImageNoText: 'Lampiran gambar tidak memiliki teks; gambar dikirim bersama pesan pengguna',
     errNotImage: 'bukan jenis gambar yang didukung',
     errImgAbsPath: 'Jalur gambar harus berupa jalur absolut.',
@@ -853,27 +674,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'Gambar melebihi 20MB dan tidak dapat disisipkan.',
     errImgBadType: 'File ini bukan gambar PNG/JPEG/GIF.',
     errDiskChanged: 'Buku kerja berubah di disk setelah dibuka — gunakan Simpan Sebagai.',
-    autosaveFoundTitle: 'Versi pemulihan ditemukan',
-    autosaveDiskNewer: "Catatan: file di disk diubah setelah salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baru tersebut.",
+    autosaveDiskNewer:
+      'Catatan: file di disk diubah setelah salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baru tersebut.',
     autosaveFoundBody:
       'Ada perubahan yang belum disimpan dari sesi terakhir. Pulihkan versi tersimpan otomatis? Setelah dipulihkan, menyimpan akan menimpa file asli.',
-    autosaveRestore: 'Pulihkan',
-    autosaveDiscard: 'Buang',
-    menuFile: 'File',
     menuOpenWorkbook: 'Buka Buku Kerja…',
-    menuSave: 'Simpan',
-    menuSaveAs: 'Simpan Sebagai…',
     menuExportPdf: 'Ekspor PDF…',
-    menuPrint: 'Cetak…',
-    menuClose: 'Tutup',
     menuQuit: 'Keluar',
-    menuEdit: 'Edit',
-    menuUndo: 'Urungkan',
-    menuRedo: 'Ulangi',
     closeUnsavedMsg: '{count} perubahan belum disimpan',
     closeUnsavedDetail: 'Perubahan Anda akan hilang jika menutup tanpa menyimpan.',
-    btnDontSave: 'Jangan Simpan',
-    btnCancel: 'Batal',
     csvSaveAsNotice:
       'File CSV tidak dapat menyimpan pemformatan — simpan sebagai .xlsx untuk mempertahankan semua perubahan Anda.',
     menuExportCsv: 'Ekspor CSV…',
@@ -888,10 +697,10 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Terus menyimpan dalam format CSV?',
     csvKeepFormatDetail:
       'CSV hanya menyimpan nilai dari satu lembar — rumus, pemformatan, dan lembar tambahan tidak disimpan ke file .csv.',
-    errSaveOriginalFormat:
-      'Simpan sebagai file .{ext}. Aplikasi ini tidak dapat menyimpan dalam format file asli.',
   },
   ru: {
+    ...nativeAttachmentLabels.ru,
+    ...nativeFileLabels.ru,
     filterSpreadsheets: 'Электронные таблицы',
     filterXlsx: 'Книги Excel',
     filterXlsm: 'Книги Excel с поддержкой макросов',
@@ -899,12 +708,8 @@ const tMain = createI18n({
     filterSupported: 'Поддерживаемые файлы',
     filterAll: 'Все файлы',
     errUnsupportedExt: 'Файлы .{ext} не поддерживаются',
-    errNotFile: 'не является файлом',
-    errTooLarge: 'превышает лимит {mb} МБ',
-    errImageTooLarge: 'изображение превышает лимит 5 МБ',
     errUnreadable: 'не удаётся прочитать',
     errFileTooLarge: 'Файл превышает предельный размер',
-    errParseFailed: 'Не удалось разобрать файл',
     errImageNoText:
       'Вложенные изображения не содержат текста; изображение отправляется вместе с сообщением пользователя',
     errNotImage: 'неподдерживаемый тип изображения',
@@ -913,27 +718,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'Изображение превышает 20 МБ и не может быть вставлено.',
     errImgBadType: 'Этот файл не является изображением PNG/JPEG/GIF.',
     errDiskChanged: 'Книга была изменена на диске после открытия — используйте «Сохранить как».',
-    autosaveFoundTitle: 'Найдена восстановленная версия',
-    autosaveDiskNewer: "Внимание: файл на диске был изменён после сохранения этой копии восстановления. Восстановление заменит эти более новые изменения.",
+    autosaveDiskNewer:
+      'Внимание: файл на диске был изменён после сохранения этой копии восстановления. Восстановление заменит эти более новые изменения.',
     autosaveFoundBody:
       'Есть несохранённые изменения из прошлого сеанса. Восстановить автосохранённую версию? После восстановления сохранение перезапишет исходный файл.',
-    autosaveRestore: 'Восстановить',
-    autosaveDiscard: 'Отклонить',
-    menuFile: 'Файл',
     menuOpenWorkbook: 'Открыть книгу…',
-    menuSave: 'Сохранить',
-    menuSaveAs: 'Сохранить как…',
     menuExportPdf: 'Экспорт в PDF…',
-    menuPrint: 'Печать…',
-    menuClose: 'Закрыть',
     menuQuit: 'Выход',
-    menuEdit: 'Правка',
-    menuUndo: 'Отменить',
-    menuRedo: 'Повторить',
     closeUnsavedMsg: 'Несохранённых изменений: {count}',
     closeUnsavedDetail: 'Если закрыть без сохранения, эти изменения будут потеряны.',
-    btnDontSave: 'Не сохранять',
-    btnCancel: 'Отмена',
     csvSaveAsNotice:
       'Формат CSV не сохраняет форматирование — сохраните в .xlsx, чтобы не потерять изменения.',
     menuExportCsv: 'Экспорт в CSV…',
@@ -948,23 +741,20 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Продолжить сохранение в формате CSV?',
     csvKeepFormatDetail:
       'CSV сохраняет только значения одного листа — формулы, форматирование и дополнительные листы не сохраняются в файле .csv.',
-    errSaveOriginalFormat:
-      'Сохраните файл в формате .{ext}. Это приложение не может сохранять в исходном формате файла.',
   },
   ar: {
+    ...nativeAttachmentLabels.ar,
+    ...nativeFileLabels.ar,
     filterSpreadsheets: 'جداول البيانات',
     filterXlsx: 'مصنفات Excel',
     filterXlsm: 'مصنفات Excel ممكّنة بوحدات الماكرو',
     dlgAddAttachment: 'إضافة مرفقات',
     filterSupported: 'الملفات المدعومة',
     filterAll: 'كل الملفات',
-    errUnsupportedExt: 'ملفات .{ext} غير مدعومة',
-    errNotFile: 'ليس ملفًا',
     errTooLarge: 'يتجاوز الحد البالغ {mb} ميغابايت',
     errImageTooLarge: 'الصورة تتجاوز الحد البالغ 5 ميغابايت',
     errUnreadable: 'تعذّرت قراءته',
     errFileTooLarge: 'الملف يتجاوز حد الحجم',
-    errParseFailed: 'فشل تحليل الملف',
     errImageNoText: 'مرفقات الصور لا تحتوي على نص؛ تُرسل الصورة مع رسالة المستخدم',
     errNotImage: 'نوع صورة غير مدعوم',
     errImgAbsPath: 'يجب أن يكون مسار الصورة مسارًا مطلقًا.',
@@ -972,27 +762,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'الصورة تتجاوز 20 ميغابايت ولا يمكن إدراجها.',
     errImgBadType: 'هذا الملف ليس صورة PNG/JPEG/GIF.',
     errDiskChanged: 'تم تغيير المصنف على القرص بعد فتحه — استخدم «حفظ باسم» بدلاً من ذلك.',
-    autosaveFoundTitle: 'تم العثور على نسخة مستردة',
-    autosaveDiskNewer: "ملاحظة: تم تعديل الملف على القرص بعد حفظ نسخة الاسترداد هذه. ستؤدي الاستعادة إلى استبدال تلك التغييرات الأحدث.",
+    autosaveDiskNewer:
+      'ملاحظة: تم تعديل الملف على القرص بعد حفظ نسخة الاسترداد هذه. ستؤدي الاستعادة إلى استبدال تلك التغييرات الأحدث.',
     autosaveFoundBody:
       'توجد تغييرات غير محفوظة من الجلسة الأخيرة. هل تريد استعادة النسخة المحفوظة تلقائيًا؟ بعد الاستعادة، سيؤدي الحفظ إلى استبدال الملف الأصلي.',
-    autosaveRestore: 'استعادة',
-    autosaveDiscard: 'تجاهل',
-    menuFile: 'ملف',
     menuOpenWorkbook: 'فتح مصنف…',
-    menuSave: 'حفظ',
-    menuSaveAs: 'حفظ باسم…',
     menuExportPdf: 'تصدير PDF…',
-    menuPrint: 'طباعة…',
-    menuClose: 'إغلاق',
     menuQuit: 'إنهاء',
-    menuEdit: 'تحرير',
-    menuUndo: 'تراجع',
-    menuRedo: 'إعادة',
     closeUnsavedMsg: 'يوجد {count} من التغييرات غير المحفوظة',
     closeUnsavedDetail: 'ستفقد هذه التغييرات إذا أغلقت دون حفظ.',
-    btnDontSave: 'عدم الحفظ',
-    btnCancel: 'إلغاء',
     csvSaveAsNotice: 'ملفات CSV لا تحتفظ بالتنسيق — احفظ بصيغة ‎.xlsx للاحتفاظ بجميع تغييراتك.',
     menuExportCsv: 'تصدير CSV…',
     filterCsv: 'CSV (محدد بفواصل)',
@@ -1005,22 +783,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'هل تريد متابعة الحفظ بتنسيق CSV؟',
     csvKeepFormatDetail:
       'يحتفظ CSV بقيم ورقة واحدة فقط — لا تُحفظ الصيغ والتنسيق والأوراق الإضافية في ملف .csv.',
-    errSaveOriginalFormat: 'احفظه كملف .{ext}. لا يمكن لهذا التطبيق الحفظ بتنسيق الملف الأصلي.',
   },
   pt: {
+    ...nativeAttachmentLabels.pt,
+    ...nativeFileLabels.pt,
     filterSpreadsheets: 'Planilhas',
     filterXlsx: 'Pastas de Trabalho do Excel',
     filterXlsm: 'Pastas de Trabalho Habilitadas para Macro do Excel',
     dlgAddAttachment: 'Adicionar Anexos',
     filterSupported: 'Arquivos Compatíveis',
     filterAll: 'Todos os Arquivos',
-    errUnsupportedExt: 'arquivos .{ext} não são suportados',
-    errNotFile: 'não é um arquivo',
-    errTooLarge: 'excede o limite de {mb}MB',
-    errImageTooLarge: 'a imagem excede o limite de 5MB',
-    errUnreadable: 'não é possível ler',
-    errFileTooLarge: 'O arquivo excede o limite de tamanho',
-    errParseFailed: 'Falha ao analisar o arquivo',
     errImageNoText:
       'Anexos de imagem não têm texto; a imagem é enviada junto com a mensagem do usuário',
     errNotImage: 'não é um tipo de imagem suportado',
@@ -1029,27 +801,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'A imagem excede 20MB e não pode ser inserida.',
     errImgBadType: 'O arquivo não é uma imagem PNG/JPEG/GIF.',
     errDiskChanged: 'A pasta de trabalho foi alterada no disco após ser aberta — use Salvar Como.',
-    autosaveFoundTitle: 'Versão recuperada encontrada',
-    autosaveDiskNewer: "Nota: o arquivo no disco foi modificado depois que esta cópia de recuperação foi salva. Restaurar substituirá essas alterações mais recentes.",
+    autosaveDiskNewer:
+      'Nota: o arquivo no disco foi modificado depois que esta cópia de recuperação foi salva. Restaurar substituirá essas alterações mais recentes.',
     autosaveFoundBody:
       'Há alterações não salvas da sua última sessão. Restaurar a versão salva automaticamente? Após restaurar, salvar sobrescreverá o arquivo original.',
-    autosaveRestore: 'Restaurar',
-    autosaveDiscard: 'Descartar',
-    menuFile: 'Arquivo',
     menuOpenWorkbook: 'Abrir Pasta de Trabalho…',
-    menuSave: 'Salvar',
-    menuSaveAs: 'Salvar Como…',
     menuExportPdf: 'Exportar PDF…',
-    menuPrint: 'Imprimir…',
-    menuClose: 'Fechar',
     menuQuit: 'Sair',
-    menuEdit: 'Editar',
-    menuUndo: 'Desfazer',
-    menuRedo: 'Refazer',
     closeUnsavedMsg: '{count} alteração(ões) não salva(s)',
     closeUnsavedDetail: 'Suas alterações serão perdidas se você fechar sem salvar.',
-    btnDontSave: 'Não Salvar',
-    btnCancel: 'Cancelar',
     csvSaveAsNotice:
       'Arquivos CSV não mantêm a formatação — salve como .xlsx para manter todas as suas alterações.',
     menuExportCsv: 'Exportar CSV…',
@@ -1064,23 +824,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Continuar salvando no formato CSV?',
     csvKeepFormatDetail:
       'O CSV mantém apenas os valores de uma única planilha — fórmulas, formatação e planilhas adicionais não são salvas no arquivo .csv.',
-    errSaveOriginalFormat:
-      'Salve como um arquivo .{ext}. Este aplicativo não pode salvar no formato do arquivo original.',
   },
   it: {
+    ...nativeAttachmentLabels.it,
+    ...nativeFileLabels.it,
     filterSpreadsheets: 'Fogli di calcolo',
     filterXlsx: 'Cartelle di lavoro di Excel',
     filterXlsm: 'Cartelle di lavoro di Excel con attivazione macro',
     dlgAddAttachment: 'Aggiungi allegati',
     filterSupported: 'File supportati',
     filterAll: 'Tutti i file',
-    errUnsupportedExt: 'i file .{ext} non sono supportati',
-    errNotFile: 'non è un file',
-    errTooLarge: 'supera il limite di {mb} MB',
-    errImageTooLarge: "l'immagine supera il limite di 5 MB",
-    errUnreadable: 'impossibile leggere',
-    errFileTooLarge: 'Il file supera il limite di dimensione',
-    errParseFailed: 'Impossibile analizzare il file',
     errImageNoText:
       "Gli allegati immagine non hanno testo; l'immagine viene inviata insieme al messaggio dell'utente",
     errNotImage: 'tipo di immagine non supportato',
@@ -1090,27 +843,15 @@ const tMain = createI18n({
     errImgBadType: "Il file non è un'immagine PNG/JPEG/GIF.",
     errDiskChanged:
       "La cartella di lavoro è stata modificata sul disco dopo l'apertura — usa Salva con nome.",
-    autosaveFoundTitle: 'Trovata versione recuperata',
-    autosaveDiskNewer: "Nota: il file su disco è stato modificato dopo il salvataggio di questa copia di ripristino. Il ripristino sostituirà tali modifiche più recenti.",
+    autosaveDiskNewer:
+      'Nota: il file su disco è stato modificato dopo il salvataggio di questa copia di ripristino. Il ripristino sostituirà tali modifiche più recenti.',
     autosaveFoundBody:
       "Ci sono modifiche non salvate dall'ultima sessione. Ripristinare la versione salvata automaticamente? Dopo il ripristino, il salvataggio sovrascriverà il file originale.",
-    autosaveRestore: 'Ripristina',
-    autosaveDiscard: 'Ignora',
-    menuFile: 'File',
     menuOpenWorkbook: 'Apri cartella di lavoro…',
-    menuSave: 'Salva',
-    menuSaveAs: 'Salva con nome…',
     menuExportPdf: 'Esporta PDF…',
-    menuPrint: 'Stampa…',
-    menuClose: 'Chiudi',
     menuQuit: 'Esci',
-    menuEdit: 'Modifica',
-    menuUndo: 'Annulla',
-    menuRedo: 'Ripeti',
     closeUnsavedMsg: '{count} modifica/e non salvata/e',
     closeUnsavedDetail: 'Le modifiche andranno perse se chiudi senza salvare.',
-    btnDontSave: 'Non salvare',
-    btnCancel: 'Annulla',
     csvSaveAsNotice:
       'I file CSV non conservano la formattazione: salva come .xlsx per mantenere tutte le modifiche.',
     menuExportCsv: 'Esporta CSV…',
@@ -1125,23 +866,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Continuare a salvare in formato CSV?',
     csvKeepFormatDetail:
       'Il CSV conserva solo i valori di un singolo foglio: formule, formattazione e fogli aggiuntivi non vengono salvati nel file .csv.',
-    errSaveOriginalFormat:
-      'Salvalo come file .{ext}. Questa app non può salvare nel formato del file originale.',
   },
   pl: {
+    ...nativeAttachmentLabels.pl,
+    ...nativeFileLabels.pl,
     filterSpreadsheets: 'Arkusze kalkulacyjne',
     filterXlsx: 'Skoroszyty programu Excel',
     filterXlsm: 'Skoroszyty programu Excel z obsługą makr',
     dlgAddAttachment: 'Dodaj załączniki',
     filterSupported: 'Obsługiwane pliki',
     filterAll: 'Wszystkie pliki',
-    errUnsupportedExt: 'pliki .{ext} nie są obsługiwane',
-    errNotFile: 'to nie jest plik',
-    errTooLarge: 'przekracza limit {mb} MB',
-    errImageTooLarge: 'obraz przekracza limit 5 MB',
-    errUnreadable: 'nie można odczytać',
-    errFileTooLarge: 'Plik przekracza limit rozmiaru',
-    errParseFailed: 'Nie udało się przeanalizować pliku',
     errImageNoText:
       'Załączniki graficzne nie zawierają tekstu; obraz jest wysyłany razem z wiadomością użytkownika',
     errNotImage: 'nieobsługiwany typ obrazu',
@@ -1150,27 +884,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'Obraz przekracza 20 MB i nie może zostać wstawiony.',
     errImgBadType: 'Plik nie jest obrazem PNG/JPEG/GIF.',
     errDiskChanged: 'Skoroszyt został zmieniony na dysku po otwarciu — użyj polecenia Zapisz jako.',
-    autosaveFoundTitle: 'Znaleziono odzyskaną wersję',
-    autosaveDiskNewer: "Uwaga: plik na dysku został zmodyfikowany po zapisaniu tej kopii odzyskiwania. Przywrócenie zastąpi te nowsze zmiany.",
+    autosaveDiskNewer:
+      'Uwaga: plik na dysku został zmodyfikowany po zapisaniu tej kopii odzyskiwania. Przywrócenie zastąpi te nowsze zmiany.',
     autosaveFoundBody:
       'Istnieją niezapisane zmiany z ostatniej sesji. Przywrócić wersję zapisaną automatycznie? Po przywróceniu zapisanie nadpisze oryginalny plik.',
-    autosaveRestore: 'Przywróć',
-    autosaveDiscard: 'Odrzuć',
-    menuFile: 'Plik',
     menuOpenWorkbook: 'Otwórz skoroszyt…',
-    menuSave: 'Zapisz',
-    menuSaveAs: 'Zapisz jako…',
     menuExportPdf: 'Eksportuj PDF…',
-    menuPrint: 'Drukuj…',
-    menuClose: 'Zamknij',
     menuQuit: 'Zakończ',
-    menuEdit: 'Edycja',
-    menuUndo: 'Cofnij',
-    menuRedo: 'Ponów',
     closeUnsavedMsg: 'Niezapisane zmiany: {count}',
     closeUnsavedDetail: 'Zmiany zostaną utracone, jeśli zamkniesz bez zapisywania.',
-    btnDontSave: 'Nie zapisuj',
-    btnCancel: 'Anuluj',
     csvSaveAsNotice:
       'Pliki CSV nie zachowują formatowania — zapisz jako .xlsx, aby zachować wszystkie zmiany.',
     menuExportCsv: 'Eksportuj CSV…',
@@ -1185,23 +907,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Kontynuować zapisywanie w formacie CSV?',
     csvKeepFormatDetail:
       'CSV zachowuje tylko wartości jednego arkusza — formuły, formatowanie i dodatkowe arkusze nie są zapisywane w pliku .csv.',
-    errSaveOriginalFormat:
-      'Zapisz go jako plik .{ext}. Ta aplikacja nie może zapisywać w formacie oryginalnego pliku.',
   },
   cs: {
+    ...nativeAttachmentLabels.cs,
+    ...nativeFileLabels.cs,
     filterSpreadsheets: 'Tabulky',
     filterXlsx: 'Sešity Excelu',
     filterXlsm: 'Sešity Excelu s podporou maker',
     dlgAddAttachment: 'Přidat přílohy',
     filterSupported: 'Podporované soubory',
     filterAll: 'Všechny soubory',
-    errUnsupportedExt: 'soubory .{ext} nejsou podporovány',
-    errNotFile: 'není soubor',
-    errTooLarge: 'překračuje limit {mb} MB',
-    errImageTooLarge: 'obrázek překračuje limit 5 MB',
-    errUnreadable: 'nelze přečíst',
-    errFileTooLarge: 'Soubor překračuje limit velikosti',
-    errParseFailed: 'Soubor se nepodařilo zpracovat',
     errImageNoText:
       'Obrázkové přílohy neobsahují text; obrázek se odesílá spolu se zprávou uživatele',
     errNotImage: 'nepodporovaný typ obrázku',
@@ -1210,27 +925,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'Obrázek překračuje 20 MB a nelze ho vložit.',
     errImgBadType: 'Soubor není obrázek PNG/JPEG/GIF.',
     errDiskChanged: 'Sešit byl po otevření změněn na disku — použijte místo toho Uložit jako.',
-    autosaveFoundTitle: 'Nalezena obnovená verze',
-    autosaveDiskNewer: "Poznámka: soubor na disku byl změněn po uložení této kopie pro obnovení. Obnovení tyto novější změny nahradí.",
+    autosaveDiskNewer:
+      'Poznámka: soubor na disku byl změněn po uložení této kopie pro obnovení. Obnovení tyto novější změny nahradí.',
     autosaveFoundBody:
       'Z poslední relace existují neuložené změny. Obnovit automaticky uloženou verzi? Uložení po obnovení přepíše původní soubor.',
-    autosaveRestore: 'Obnovit',
-    autosaveDiscard: 'Zahodit',
-    menuFile: 'Soubor',
     menuOpenWorkbook: 'Otevřít sešit…',
-    menuSave: 'Uložit',
-    menuSaveAs: 'Uložit jako…',
     menuExportPdf: 'Exportovat PDF…',
-    menuPrint: 'Tisk…',
-    menuClose: 'Zavřít',
     menuQuit: 'Ukončit',
-    menuEdit: 'Úpravy',
-    menuUndo: 'Zpět',
-    menuRedo: 'Znovu',
     closeUnsavedMsg: 'Neuložené změny: {count}',
     closeUnsavedDetail: 'Pokud zavřete bez uložení, změny budou ztraceny.',
-    btnDontSave: 'Neukládat',
-    btnCancel: 'Zrušit',
     csvSaveAsNotice:
       'Soubory CSV nezachovávají formátování — uložením jako .xlsx zachováte všechny změny.',
     menuExportCsv: 'Exportovat CSV…',
@@ -1245,23 +948,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Pokračovat v ukládání ve formátu CSV?',
     csvKeepFormatDetail:
       'CSV zachovává pouze hodnoty jednoho listu — vzorce, formátování a další listy se do souboru .csv neuloží.',
-    errSaveOriginalFormat:
-      'Uložte jej jako soubor .{ext}. Tato aplikace neumí ukládat ve formátu původního souboru.',
   },
   nl: {
+    ...nativeAttachmentLabels.nl,
+    ...nativeFileLabels.nl,
     filterSpreadsheets: 'Spreadsheets',
     filterXlsx: 'Excel-werkmappen',
     filterXlsm: "Excel-werkmappen met macro's",
     dlgAddAttachment: 'Bijlagen toevoegen',
     filterSupported: 'Ondersteunde bestanden',
     filterAll: 'Alle bestanden',
-    errUnsupportedExt: '.{ext}-bestanden worden niet ondersteund',
-    errNotFile: 'geen bestand',
-    errTooLarge: 'overschrijdt de limiet van {mb} MB',
-    errImageTooLarge: 'afbeelding overschrijdt de limiet van 5 MB',
-    errUnreadable: 'kan niet worden gelezen',
-    errFileTooLarge: 'Bestand overschrijdt de maximale grootte',
-    errParseFailed: 'Kan bestand niet parseren',
     errImageNoText:
       'Afbeeldingsbijlagen bevatten geen tekst; de afbeelding wordt samen met het gebruikersbericht verzonden',
     errNotImage: 'geen ondersteund afbeeldingstype',
@@ -1271,27 +967,15 @@ const tMain = createI18n({
     errImgBadType: 'Het bestand is geen PNG/JPEG/GIF-afbeelding.',
     errDiskChanged:
       'De werkmap is op de schijf gewijzigd nadat deze was geopend — gebruik Opslaan als.',
-    autosaveFoundTitle: 'Herstelde versie gevonden',
-    autosaveDiskNewer: "Let op: het bestand op schijf is gewijzigd nadat deze herstelkopie is opgeslagen. Herstellen vervangt die nieuwere wijzigingen.",
+    autosaveDiskNewer:
+      'Let op: het bestand op schijf is gewijzigd nadat deze herstelkopie is opgeslagen. Herstellen vervangt die nieuwere wijzigingen.',
     autosaveFoundBody:
       'Er zijn niet-opgeslagen wijzigingen van uw laatste sessie. De automatisch opgeslagen versie herstellen? Na herstel overschrijft opslaan het originele bestand.',
-    autosaveRestore: 'Herstellen',
-    autosaveDiscard: 'Negeren',
-    menuFile: 'Bestand',
     menuOpenWorkbook: 'Werkmap openen…',
-    menuSave: 'Opslaan',
-    menuSaveAs: 'Opslaan als…',
     menuExportPdf: 'PDF exporteren…',
-    menuPrint: 'Afdrukken…',
-    menuClose: 'Sluiten',
     menuQuit: 'Stoppen',
-    menuEdit: 'Bewerken',
-    menuUndo: 'Ongedaan maken',
-    menuRedo: 'Opnieuw',
     closeUnsavedMsg: '{count} niet-opgeslagen wijziging(en)',
     closeUnsavedDetail: 'Uw wijzigingen gaan verloren als u sluit zonder op te slaan.',
-    btnDontSave: 'Niet opslaan',
-    btnCancel: 'Annuleren',
     csvSaveAsNotice:
       'CSV-bestanden bewaren geen opmaak — sla op als .xlsx om al uw wijzigingen te behouden.',
     menuExportCsv: 'CSV exporteren…',
@@ -1306,23 +990,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Doorgaan met opslaan in CSV-indeling?',
     csvKeepFormatDetail:
       'CSV bewaart alleen de waarden van één blad — formules, opmaak en extra bladen worden niet in het .csv-bestand opgeslagen.',
-    errSaveOriginalFormat:
-      'Sla het op als een .{ext}-bestand. Deze app kan niet opslaan in de indeling van het oorspronkelijke bestand.',
   },
   ms: {
+    ...nativeAttachmentLabels.ms,
+    ...nativeFileLabels.ms,
     filterSpreadsheets: 'Hamparan',
     filterXlsx: 'Buku Kerja Excel',
     filterXlsm: 'Buku Kerja Excel Didayakan Makro',
     dlgAddAttachment: 'Tambah Lampiran',
     filterSupported: 'Fail yang Disokong',
     filterAll: 'Semua Fail',
-    errUnsupportedExt: 'fail .{ext} tidak disokong',
-    errNotFile: 'bukan fail',
-    errTooLarge: 'melebihi had {mb}MB',
-    errImageTooLarge: 'imej melebihi had 5MB',
-    errUnreadable: 'tidak dapat dibaca',
-    errFileTooLarge: 'Fail melebihi had saiz',
-    errParseFailed: 'Gagal menghurai fail',
     errImageNoText: 'Lampiran imej tiada teks; imej dihantar bersama mesej pengguna',
     errNotImage: 'bukan jenis imej yang disokong',
     errImgAbsPath: 'Laluan imej mestilah laluan mutlak.',
@@ -1330,27 +1007,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'Imej melebihi 20MB dan tidak boleh disisipkan.',
     errImgBadType: 'Fail ini bukan imej PNG/JPEG/GIF.',
     errDiskChanged: 'Buku kerja telah diubah pada cakera selepas dibuka — gunakan Simpan Sebagai.',
-    autosaveFoundTitle: 'Versi pulihan ditemui',
-    autosaveDiskNewer: "Nota: fail pada cakera telah diubah suai selepas salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baharu itu.",
+    autosaveDiskNewer:
+      'Nota: fail pada cakera telah diubah suai selepas salinan pemulihan ini disimpan. Memulihkan akan menggantikan perubahan yang lebih baharu itu.',
     autosaveFoundBody:
       'Terdapat perubahan yang belum disimpan daripada sesi terakhir anda. Pulihkan versi yang disimpan secara automatik? Selepas pemulihan, menyimpan akan menulis ganti fail asal.',
-    autosaveRestore: 'Pulihkan',
-    autosaveDiscard: 'Buang',
-    menuFile: 'Fail',
     menuOpenWorkbook: 'Buka Buku Kerja…',
-    menuSave: 'Simpan',
-    menuSaveAs: 'Simpan Sebagai…',
     menuExportPdf: 'Eksport PDF…',
-    menuPrint: 'Cetak…',
-    menuClose: 'Tutup',
     menuQuit: 'Keluar',
-    menuEdit: 'Edit',
-    menuUndo: 'Buat Asal',
-    menuRedo: 'Buat Semula',
     closeUnsavedMsg: '{count} perubahan belum disimpan',
     closeUnsavedDetail: 'Perubahan anda akan hilang jika anda menutup tanpa menyimpan.',
-    btnDontSave: 'Jangan Simpan',
-    btnCancel: 'Batal',
     csvSaveAsNotice:
       'Fail CSV tidak dapat menyimpan pemformatan — simpan sebagai .xlsx untuk mengekalkan semua perubahan anda.',
     menuExportCsv: 'Eksport CSV…',
@@ -1366,23 +1031,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'Terus simpan dalam format CSV?',
     csvKeepFormatDetail:
       'CSV hanya menyimpan nilai satu helaian — formula, pemformatan dan helaian tambahan tidak disimpan ke fail .csv.',
-    errSaveOriginalFormat:
-      'Simpan sebagai fail .{ext}. Aplikasi ini tidak dapat menyimpan dalam format fail asal.',
   },
   he: {
+    ...nativeAttachmentLabels.he,
+    ...nativeFileLabels.he,
     filterSpreadsheets: 'גיליונות אלקטרוניים',
     filterXlsx: 'חוברות עבודה של Excel',
     filterXlsm: 'חוברות עבודה של Excel מותאמות מאקרו',
     dlgAddAttachment: 'הוספת קבצים מצורפים',
     filterSupported: 'קבצים נתמכים',
     filterAll: 'כל הקבצים',
-    errUnsupportedExt: 'קובצי .{ext} אינם נתמכים',
-    errNotFile: 'אינו קובץ',
-    errTooLarge: 'חורג מהמגבלה של {mb}MB',
-    errImageTooLarge: 'התמונה חורגת מהמגבלה של 5MB',
-    errUnreadable: 'לא ניתן לקרוא',
-    errFileTooLarge: 'הקובץ חורג ממגבלת הגודל',
-    errParseFailed: 'ניתוח הקובץ נכשל',
     errImageNoText: 'קבצים מצורפים מסוג תמונה אינם מכילים טקסט; התמונה נשלחת יחד עם הודעת המשתמש',
     errNotImage: 'סוג תמונה שאינו נתמך',
     errImgAbsPath: 'נתיב התמונה חייב להיות מוחלט.',
@@ -1390,27 +1048,15 @@ const tMain = createI18n({
     errImgTooLarge20: 'התמונה חורגת מ-20MB ולא ניתן להוסיף אותה.',
     errImgBadType: 'הקובץ אינו תמונת PNG/JPEG/GIF.',
     errDiskChanged: 'חוברת העבודה השתנתה בדיסק לאחר פתיחתה — השתמש בשמירה בשם.',
-    autosaveFoundTitle: 'נמצאה גרסה משוחזרת',
-    autosaveDiskNewer: "שים לב: הקובץ בדיסק שונה לאחר שמירת עותק השחזור הזה. שחזור יחליף את השינויים החדשים יותר.",
+    autosaveDiskNewer:
+      'שים לב: הקובץ בדיסק שונה לאחר שמירת עותק השחזור הזה. שחזור יחליף את השינויים החדשים יותר.',
     autosaveFoundBody:
       'קיימים שינויים שלא נשמרו מהפעלה הקודמת. לשחזר את הגרסה שנשמרה אוטומטית? לאחר השחזור, שמירה תדרוס את הקובץ המקורי.',
-    autosaveRestore: 'שחזר',
-    autosaveDiscard: 'התעלם',
-    menuFile: 'קובץ',
     menuOpenWorkbook: 'פתיחת חוברת עבודה…',
-    menuSave: 'שמירה',
-    menuSaveAs: 'שמירה בשם…',
     menuExportPdf: 'ייצוא PDF…',
-    menuPrint: 'הדפסה…',
-    menuClose: 'סגירה',
     menuQuit: 'יציאה',
-    menuEdit: 'עריכה',
-    menuUndo: 'בטל',
-    menuRedo: 'בצע שוב',
     closeUnsavedMsg: '{count} שינויים שלא נשמרו',
     closeUnsavedDetail: 'השינויים שלך יאבדו אם תסגור בלי לשמור.',
-    btnDontSave: 'אל תשמור',
-    btnCancel: 'ביטול',
     csvSaveAsNotice: 'קובצי CSV אינם שומרים עיצוב — שמרו כ‑.xlsx כדי לשמור על כל השינויים.',
     menuExportCsv: 'ייצוא CSV…',
     filterCsv: 'CSV (מופרד באמצעות פסיקים)',
@@ -1423,22 +1069,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'להמשיך לשמור בתבנית CSV?',
     csvKeepFormatDetail:
       'CSV שומר רק את הערכים של גיליון אחד — נוסחאות, עיצוב וגיליונות נוספים אינם נשמרים בקובץ ה-.csv.',
-    errSaveOriginalFormat: 'שמרו אותו כקובץ .{ext}. יישום זה אינו יכול לשמור בפורמט של קובץ המקור.',
   },
   hi: {
+    ...nativeAttachmentLabels.hi,
+    ...nativeFileLabels.hi,
     filterSpreadsheets: 'स्प्रेडशीट',
     filterXlsx: 'Excel कार्यपुस्तिकाएँ',
     filterXlsm: 'Excel मैक्रो-सक्षम कार्यपुस्तिकाएँ',
     dlgAddAttachment: 'अनुलग्नक जोड़ें',
     filterSupported: 'समर्थित फ़ाइलें',
     filterAll: 'सभी फ़ाइलें',
-    errUnsupportedExt: '.{ext} फ़ाइलें समर्थित नहीं हैं',
-    errNotFile: 'फ़ाइल नहीं है',
-    errTooLarge: '{mb}MB की सीमा से अधिक है',
-    errImageTooLarge: 'छवि 5MB की सीमा से अधिक है',
-    errUnreadable: 'पढ़ा नहीं जा सकता',
-    errFileTooLarge: 'फ़ाइल आकार सीमा से अधिक है',
-    errParseFailed: 'फ़ाइल पार्स करने में विफल',
     errImageNoText: 'छवि अनुलग्नक में टेक्स्ट नहीं होता; छवि उपयोगकर्ता संदेश के साथ भेजी जाती है',
     errNotImage: 'समर्थित छवि प्रकार नहीं है',
     errImgAbsPath: 'छवि पथ निरपेक्ष होना चाहिए।',
@@ -1447,27 +1087,15 @@ const tMain = createI18n({
     errImgBadType: 'यह फ़ाइल PNG/JPEG/GIF छवि नहीं है।',
     errDiskChanged:
       'खोले जाने के बाद कार्यपुस्तिका डिस्क पर बदल गई — इसके बजाय इस रूप में सहेजें का उपयोग करें।',
-    autosaveFoundTitle: 'पुनर्प्राप्त संस्करण मिला',
-    autosaveDiskNewer: "ध्यान दें: यह पुनर्प्राप्ति प्रति सहेजे जाने के बाद डिस्क पर फ़ाइल में बदलाव किया गया है। पुनर्स्थापित करने पर वे नए बदलाव बदल दिए जाएँगे।",
+    autosaveDiskNewer:
+      'ध्यान दें: यह पुनर्प्राप्ति प्रति सहेजे जाने के बाद डिस्क पर फ़ाइल में बदलाव किया गया है। पुनर्स्थापित करने पर वे नए बदलाव बदल दिए जाएँगे।',
     autosaveFoundBody:
       'आपके पिछले सत्र से सहेजे नहीं गए परिवर्तन हैं। स्वतः सहेजा गया संस्करण पुनर्स्थापित करें? पुनर्स्थापना के बाद, सहेजने पर मूल फ़ाइल अधिलेखित हो जाएगी।',
-    autosaveRestore: 'पुनर्स्थापित करें',
-    autosaveDiscard: 'छोड़ें',
-    menuFile: 'फ़ाइल',
     menuOpenWorkbook: 'कार्यपुस्तिका खोलें…',
-    menuSave: 'सहेजें',
-    menuSaveAs: 'इस रूप में सहेजें…',
     menuExportPdf: 'PDF निर्यात करें…',
-    menuPrint: 'प्रिंट करें…',
-    menuClose: 'बंद करें',
     menuQuit: 'बाहर निकलें',
-    menuEdit: 'संपादन',
-    menuUndo: 'पूर्ववत करें',
-    menuRedo: 'फिर से करें',
     closeUnsavedMsg: '{count} सहेजे नहीं गए परिवर्तन',
     closeUnsavedDetail: 'यदि आप बिना सहेजे बंद करते हैं तो आपके परिवर्तन खो जाएँगे।',
-    btnDontSave: 'न सहेजें',
-    btnCancel: 'रद्द करें',
     csvSaveAsNotice:
       'CSV फ़ाइलें फ़ॉर्मेटिंग सहेज नहीं सकतीं — सभी बदलाव बनाए रखने के लिए .xlsx के रूप में सहेजें।',
     menuExportCsv: 'CSV निर्यात करें…',
@@ -1482,23 +1110,16 @@ const tMain = createI18n({
     csvKeepFormatMsg: 'CSV प्रारूप में सहेजना जारी रखें?',
     csvKeepFormatDetail:
       'CSV केवल एक शीट के मान रखता है — सूत्र, स्वरूपण और अतिरिक्त शीट .csv फ़ाइल में सहेजे नहीं जाते।',
-    errSaveOriginalFormat:
-      'इसे .{ext} फ़ाइल के रूप में सहेजें। यह ऐप मूल फ़ाइल के प्रारूप में सहेज नहीं सकता।',
   },
   'zh-TW': {
+    ...nativeAttachmentLabels['zh-TW'],
+    ...nativeFileLabels['zh-TW'],
     filterSpreadsheets: '電子試算表',
     filterXlsx: 'Excel 活頁簿',
     filterXlsm: 'Excel 啟用巨集的活頁簿',
     dlgAddAttachment: '新增附件',
     filterSupported: '支援的檔案',
     filterAll: '所有檔案',
-    errUnsupportedExt: '暫不支援 .{ext} 類型',
-    errNotFile: '不是檔案',
-    errTooLarge: '超過 {mb}MB 上限',
-    errImageTooLarge: '圖片超過 5MB 上限',
-    errUnreadable: '無法讀取',
-    errFileTooLarge: '檔案超過大小上限',
-    errParseFailed: '檔案解析失敗',
     errImageNoText: '圖片附件不提供文字,已作為影像隨使用者訊息傳送,直接看圖即可',
     errNotImage: '不是支援的圖片類型',
     errImgAbsPath: '圖片路徑必須是絕對路徑。',
@@ -1506,27 +1127,14 @@ const tMain = createI18n({
     errImgTooLarge20: '圖片超過 20MB,不支援插入。',
     errImgBadType: '該檔案不是 PNG/JPEG/GIF 圖片。',
     errDiskChanged: '活頁簿在開啟後被磁碟上的變更覆蓋——請改用另存新檔。',
-    autosaveFoundTitle: '發現自動復原版本',
-    autosaveDiskNewer: "注意：此復原副本儲存後，磁碟上的檔案又被修改過。復原將取代這些較新的變更。",
+    autosaveDiskNewer: '注意：此復原副本儲存後，磁碟上的檔案又被修改過。復原將取代這些較新的變更。',
     autosaveFoundBody:
       '上次工作階段有未儲存的變更。要復原自動儲存的版本嗎?復原後,儲存將直接覆寫原檔案。',
-    autosaveRestore: '復原',
-    autosaveDiscard: '放棄',
-    menuFile: '檔案',
     menuOpenWorkbook: '開啟活頁簿…',
-    menuSave: '儲存',
-    menuSaveAs: '另存新檔…',
     menuExportPdf: '匯出 PDF…',
-    menuPrint: '列印…',
-    menuClose: '關閉',
     menuQuit: '結束',
-    menuEdit: '編輯',
-    menuUndo: '復原',
-    menuRedo: '重做',
     closeUnsavedMsg: '有 {count} 處未儲存的修改',
     closeUnsavedDetail: '不儲存直接關閉,這些修改將遺失。',
-    btnDontSave: '不儲存',
-    btnCancel: '取消',
     csvSaveAsNotice: 'CSV 格式不保留樣式等格式修改——另存為 .xlsx 可保留全部內容。',
     menuExportCsv: '匯出 CSV…',
     filterCsv: 'CSV (逗號分隔)',
@@ -1537,7 +1145,6 @@ const tMain = createI18n({
     csvActiveSheetOnlyNotice: 'CSV 檔案只包含一張工作表——只會匯出目前工作表「{name}」。',
     csvKeepFormatMsg: '要繼續以 CSV 格式儲存嗎?',
     csvKeepFormatDetail: 'CSV 只保留單張工作表的純值——公式、格式和其他工作表不會存入 .csv 檔案。',
-    errSaveOriginalFormat: '請另存為 .{ext} 檔案。此應用程式無法以原始檔案的格式儲存。',
   },
 })
 const tm = (key: Parameters<typeof tMain>[1], params?: Parameters<typeof tMain>[2]) =>
@@ -1794,10 +1401,12 @@ function tabHoldsLockedDocument(entry: SheetsTabSession): boolean {
  */
 function sheetsMediaRoots(wcId: number): string[] {
   const tab = sheetsTabs.get(wcId)
-  const workbookDirs = tab ? [...tab.sessions.values()].flatMap((s) => {
-    const path = sessionDocumentPath(s)
-    return path && !uniworkIsBound(path) ? [dirname(path)] : []
-  }) : []
+  const workbookDirs = tab
+    ? [...tab.sessions.values()].flatMap((s) => {
+        const path = sessionDocumentPath(s)
+        return path && !uniworkIsBound(path) ? [dirname(path)] : []
+      })
+    : []
   return localMediaRoots(...workbookDirs, join(app.getPath('temp'), 'genoffice-pasted'))
 }
 
@@ -2511,51 +2120,11 @@ export function createSheetsView(
 // ---- Chat attachments: local files parsed and fed to the agent (copied from
 // the apps/docs docs-main attachment pipeline) ----
 
-const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
-/** Plain-text extensions, read as UTF-8 */
-const ATTACHMENT_TEXT_EXTS = new Set([
-  'txt',
-  'md',
-  'markdown',
-  'csv',
-  'tsv',
-  'json',
-  'yaml',
-  'yml',
-  'xml',
-  'html',
-  'htm',
-  'log',
-  'js',
-  'ts',
-  'tsx',
-  'jsx',
-  'py',
-  'java',
-  'c',
-  'h',
-  'cpp',
-  'go',
-  'rs',
-  'rb',
-  'sh',
-  'sql',
-  'css',
-])
-/** office/pdf formats extract text via @genoffice/file-parse; images skip text
- * extraction and go multimodal (sheets:files-read-image) */
-const ATTACHMENT_EXTS = new Set([
-  ...ATTACHMENT_TEXT_EXTS,
-  'doc',
-  'docx',
-  'pdf',
-  'pptx',
-  'ppt',
-  'xlsx',
-  'xlsm',
-  'xls',
-  ...ATTACHMENT_IMAGE_EXTS,
-])
+const {
+  extensions: ATTACHMENT_EXTS,
+  collectAttachments,
+  extractAttachmentText,
+} = createEditorAttachments(ATTACHMENT_IMAGE_EXTS, tm, parseFileToText)
 
 const ATTACHMENT_IMAGE_MIME: Record<string, string> = {
   png: 'image/png',
@@ -2563,43 +2132,6 @@ const ATTACHMENT_IMAGE_MIME: Record<string, string> = {
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
-}
-/** Multimodal cap per image attachment (protects the context window) */
-const ATTACHMENT_IMAGE_MAX_BYTES = 5 * 1024 * 1024
-
-/** Extracted-text cache keyed by path; invalidated when mtime+size change */
-const attachmentTextCache = new Map<string, { stamp: string; text: string }>()
-
-function statAttachment(filePath: string): { meta?: AttachmentMeta; error?: string } {
-  const name = basename(filePath)
-  const ext = name.split('.').pop()?.toLowerCase() ?? ''
-  if (!ATTACHMENT_EXTS.has(ext)) return { error: `${name}: ${tm('errUnsupportedExt', { ext })}` }
-  try {
-    const stat = statSync(filePath)
-    if (!stat.isFile()) return { error: `${name}: ${tm('errNotFile')}` }
-    if (stat.size > ATTACHMENT_MAX_BYTES) {
-      return {
-        error: `${name}: ${tm('errTooLarge', { mb: Math.round(ATTACHMENT_MAX_BYTES / 1024 / 1024) })}`,
-      }
-    }
-    if (ATTACHMENT_IMAGE_EXTS.has(ext) && stat.size > ATTACHMENT_IMAGE_MAX_BYTES) {
-      return { error: `${name}: ${tm('errImageTooLarge')}` }
-    }
-    return { meta: { path: filePath, name, ext, sizeBytes: stat.size } }
-  } catch {
-    return { error: `${name}: ${tm('errUnreadable')}` }
-  }
-}
-
-function collectAttachments(paths: string[]): AttachmentAddResult {
-  const accepted: AttachmentMeta[] = []
-  const rejected: string[] = []
-  for (const p of paths) {
-    const { meta, error } = statAttachment(p)
-    if (meta) accepted.push(meta)
-    else if (error) rejected.push(error)
-  }
-  return { accepted, rejected }
 }
 
 /** Persists clipboard-pasted image bytes to a temp file (screenshots/bitmaps
@@ -2621,26 +2153,6 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
   const filePath = join(dir, `pasted-${stamp}-${++pastedImageSeq}.${cleanExt}`)
   writeFileSync(filePath, bytes)
   return filePath
-}
-
-/** Attachment text extraction via @genoffice/file-parse (docx/pdf/pptx/xlsx/plain text) */
-async function extractAttachmentText(filePath: string): Promise<string> {
-  const stat = statSync(filePath)
-  const stamp = `${stat.mtimeMs}:${stat.size}`
-  const cached = attachmentTextCache.get(filePath)
-  if (cached && cached.stamp === stamp) return cached.text
-  if (stat.size > ATTACHMENT_MAX_BYTES) throw new Error(tm('errFileTooLarge'))
-  const parsed = await parseFileToText(filePath)
-  if (!parsed.ok || parsed.kind !== 'text' || parsed.text == null) {
-    throw new Error(parsed.error ?? tm('errParseFailed'))
-  }
-  attachmentTextCache.set(filePath, { stamp, text: parsed.text })
-  // The cache is bounded (keeping a few recent files is enough)
-  if (attachmentTextCache.size > 8) {
-    const oldest = attachmentTextCache.keys().next().value
-    if (oldest) attachmentTextCache.delete(oldest)
-  }
-  return parsed.text
 }
 
 // Close guard: the renderer mirrors its pending-save count here, used to show a
@@ -2693,6 +2205,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 export async function requestSheetsClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   // A quiet AutoSave leaves an unsaved new workbook's journal empty, but its
   // work still sits on no user-visible path: closing it is discarding it.
@@ -2724,7 +2238,10 @@ export async function requestSheetsClose(
       ? await dialog.showMessageBox(parent, options)
       : await dialog.showMessageBox(options)
   if (response === 2) return false
-  if (response === 1) return true
+  if (response === 1) {
+    onDiscard?.()
+    return true
+  }
   // The window went away (or a quit started) while the prompt was up: don't save
   if (shutdownLatch.active || contents.isDestroyed()) return true
   return await new Promise<boolean>((resolve) => {
@@ -2830,8 +2347,10 @@ export function registerSheetsIpc(): void {
   ipcMain.handle('app:get-language', () => getUiLang())
   // Regional notation belongs to the UI; unattended exports stay canonical.
   ipcMain.removeHandler('sheets:get-number-locale')
-  ipcMain.handle('sheets:get-number-locale', () =>
-    process.env.GENOFFICE_NUMBER_LOCALE ?? (isHeadlessMode() ? 'en-US' : app.getSystemLocale()),
+  ipcMain.handle(
+    'sheets:get-number-locale',
+    () =>
+      process.env.GENOFFICE_NUMBER_LOCALE ?? (isHeadlessMode() ? 'en-US' : app.getSystemLocale()),
   )
 
   /** returns true once when shell opened this tab for a new blank workbook */
@@ -3072,7 +2591,8 @@ export function registerSheetsIpc(): void {
     const { path, password } = z
       .object({ path: z.string().min(1), password: z.string().min(1) })
       .parse(input)
-    if (sessionFor(event).pendingPasswordPath !== path) throw new Error('No password prompt for this file.')
+    if (sessionFor(event).pendingPasswordPath !== path)
+      throw new Error('No password prompt for this file.')
     if (!existsSync(path)) throw new Error('Workbook file not found.')
     const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
@@ -3099,7 +2619,7 @@ export function registerSheetsIpc(): void {
     // session.path is the recovery copy here; the original would keep the old password
     if (session.restoreTarget !== undefined) throw new Error(PASSWORD_CHANGE_RESTORED_REFUSED)
 
-    const currentSha = await sha256File(session.path).catch(() => undefined)
+    const currentSha = await hashIfPresent(session.path)
     if (currentSha !== undefined && currentSha !== session.sha256) {
       throw new Error(tm('errDiskChanged'))
     }
@@ -3120,7 +2640,10 @@ export function registerSheetsIpc(): void {
     const priorSession = displayedSession(sessionFor(event))
     // a crash re-open reopens THIS view's own workbook — the path was issued
     // by main at open time; anything else is an arbitrary open attempt
-    if (!priorSession || (priorSession.path !== validated && priorSession.restoreTarget !== validated))
+    if (
+      !priorSession ||
+      (priorSession.path !== validated && priorSession.restoreTarget !== validated)
+    )
       throw new Error('Workbook is not open in this view.')
     if (!existsSync(validated)) throw new Error('Workbook file not found.')
     const ext = validated.slice(validated.lastIndexOf('.') + 1).toLowerCase()
@@ -3958,7 +3481,15 @@ export function registerSheetsIpc(): void {
     // UniWork seam: the file the user knows this workbook as
     const documentPath = sessionDocumentPath(session)
     const mcpSave = request.targetPath !== undefined
-    const saveOrigin = uniworkRequestOrigin(request)
+    // resolved once: the save is judged twice below, and is reported at the end
+    const requestOrigin = uniworkRequestOrigin(request)
+    const saveOrigin =
+      request.mode === 'save' && !mcpSave
+        ? uniworkResolveCapture(
+            requestOrigin,
+            documentPath ?? (request.inPlace === true ? session.path : null),
+          )
+        : requestOrigin
     // A plain Save of a read-only document, or AutoSave of a bound one, stops
     // before any guard or dialog: nothing is written, nothing is reported.
     if (
@@ -4050,7 +3581,7 @@ export function registerSheetsIpc(): void {
       // Restored crash-recovery copy: the restore prompt was the confirmation,
       // so Save writes straight back to the original — unless someone else
       // changed it since the restore.
-      const currentSha = await sha256File(session.restoreTarget).catch(() => undefined)
+      const currentSha = await hashIfPresent(session.restoreTarget)
       if (currentSha !== undefined && currentSha !== session.restoreTargetSha) {
         throw new Error(tm('errDiskChanged'))
       }
@@ -4062,7 +3593,7 @@ export function registerSheetsIpc(): void {
       // file, and writes to a path the user just confirmed, so it stays
       // usable as the escape hatch this error message points to. A file that
       // was deleted on disk is fine: saving recreates it.
-      const currentSha = await sha256File(session.path).catch(() => undefined)
+      const currentSha = await hashIfPresent(session.path)
       if (currentSha !== undefined && currentSha !== session.sha256) {
         throw new Error(tm('errDiskChanged'))
       }
@@ -4070,7 +3601,7 @@ export function registerSheetsIpc(): void {
     // The CSV write-back gets the same external-change guard as restoreTarget;
     // a deleted .csv is fine — the write recreates it.
     if (csvInPlace && session.csvSourcePath !== undefined) {
-      const csvSha = await sha256File(session.csvSourcePath).catch(() => undefined)
+      const csvSha = await hashIfPresent(session.csvSourcePath)
       if (csvSha !== undefined && csvSha !== session.csvSourceSha) {
         throw new Error(tm('errDiskChanged'))
       }
@@ -4095,7 +3626,13 @@ export function registerSheetsIpc(): void {
       throw new Error(ENCRYPTED_UNIWORK_SAVE_REFUSED)
     }
 
-    const mutation = await writeWorkbookTo(client, session, request, targetPath)
+    if (csvInPlace && request.csvContent === undefined) {
+      throw new Error('Cannot save the CSV without its serialized content.')
+    }
+    const mutation =
+      request.targetPath !== undefined && request.overwrite !== true
+        ? await writeExclusiveWorkbook(client, session, request, targetPath)
+        : await writeWorkbookTo(client, session, request, targetPath)
 
     if (csvInPlace && session.csvSourcePath !== undefined && request.csvContent !== undefined) {
       // The temp copy already holds the saved bytes: refresh the session's
@@ -4107,7 +3644,7 @@ export function registerSheetsIpc(): void {
         entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
       }
       // UTF-8 BOM so Excel decodes the reopened file correctly.
-      await writeFile(
+      await atomicWriteFile(
         session.csvSourcePath,
         Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(request.csvContent, 'utf8')]),
       )
@@ -4162,7 +3699,7 @@ export function registerSheetsIpc(): void {
       }
       // the flush the UniWork first save is waiting on: the session has no document
       // path yet, so the gate above never reports it - report the explicit Save here
-      if (request.inPlace === true) notifyUniworkUserSave(session.path)
+      if (request.inPlace === true && saveOrigin !== 'capture') notifyUniworkUserSave(session.path)
       return { canceled: false, file, touchedEntries: mutation.touchedEntries }
     }
     // Notify shell (if running) so it can update the tab title and record the
@@ -4370,7 +3907,14 @@ export function registerSheetsIpc(): void {
       const entry = sessionFor(event)
       const validatedPath = z.string().min(1).max(1024).parse(filePath)
       const shown = displayedSession(entry)
-      if (!canReadAttachment(event.sender, validatedPath, shown && sessionDocumentPath(shown), uniworkIsBound))
+      if (
+        !canReadAttachment(
+          event.sender,
+          validatedPath,
+          shown && sessionDocumentPath(shown),
+          uniworkIsBound,
+        )
+      )
         return { ok: false, error: 'sheets: path not granted to this view' }
       const name = basename(validatedPath)
       const ext = name.split('.').pop()?.toLowerCase() ?? ''
@@ -4401,7 +3945,14 @@ export function registerSheetsIpc(): void {
     const entry = sessionFor(event)
     const validatedPath = z.string().min(1).max(1024).parse(filePath)
     const shown = displayedSession(entry)
-    if (!canReadAttachment(event.sender, validatedPath, shown && sessionDocumentPath(shown), uniworkIsBound))
+    if (
+      !canReadAttachment(
+        event.sender,
+        validatedPath,
+        shown && sessionDocumentPath(shown),
+        uniworkIsBound,
+      )
+    )
       return { ok: false, error: 'sheets: path not granted to this view' }
     const name = basename(validatedPath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''
@@ -4653,272 +4204,9 @@ async function writeWorkbookTo(
   request: WorkbookSaveRequest,
   targetPath: string,
 ): Promise<Awaited<ReturnType<typeof saveWorkbookViaSidecar>>> {
-  // Sheet ops resolve first: added sheets have Univer ids the session map
-  // doesn't know, so cell edits into them resolve through the op's name.
-  const addedSheetNames = new Map<string, string>()
-  // Added sheet id → file name of the sheet whose part seeds the new part.
-  const duplicateSources = new Map<string, string>()
-  const renames: { sheetName: string; newName: string }[] = []
-  const removals: string[] = []
-  const hiddenChanges: { sheetName: string; hidden: boolean }[] = []
-  const tabColorStates: { sheetName: string; color: string | null }[] = []
-  let orderChanged = false
-  for (const op of request.sheetOps) {
-    if (op.kind === 'add-sheet') {
-      addedSheetNames.set(op.sheetId, op.name)
-      continue
-    }
-    if (op.kind === 'duplicate-sheet') {
-      // The renderer resolves duplicate chains to a sheet the file knows,
-      // so the source must be in the session map.
-      const sourceName = session.sheetNames.get(op.sourceSheetId)
-      if (!sourceName) throw new Error(`Unknown duplicate source ${op.sourceSheetId}.`)
-      addedSheetNames.set(op.sheetId, op.name)
-      duplicateSources.set(op.sheetId, sourceName)
-      continue
-    }
-    if (op.kind === 'reorder-sheets') {
-      orderChanged = true
-      continue
-    }
-    const sheetName = addedSheetNames.get(op.sheetId) ?? session.sheetNames.get(op.sheetId)
-    if (!sheetName) throw new Error(`Unknown worksheet ${op.sheetId}.`)
-    if (op.kind === 'rename-sheet') renames.push({ sheetName, newName: op.newName })
-    else if (op.kind === 'set-sheet-hidden') {
-      hiddenChanges.push({ sheetName, hidden: op.hidden })
-    } else if (op.kind === 'set-sheet-tab-color') {
-      tabColorStates.push({ sheetName, color: op.color })
-    } else removals.push(sheetName)
-  }
-  const renameByOriginal = new Map(renames.map((rename) => [rename.sheetName, rename.newName]))
-  const resolveSheetName = (sheetId: string): string => {
-    const sheetName = addedSheetNames.get(sheetId) ?? session.sheetNames.get(sheetId)
-    if (!sheetName) throw new Error(`Unknown worksheet ${sheetId}.`)
-    return sheetName
-  }
-  let sheetPlan: SheetEditPlan | undefined
-  if (request.sheetOps.some((op) => op.kind !== 'set-sheet-tab-color')) {
-    sheetPlan = {
-      renames,
-      additions: [...addedSheetNames].map(([sheetId, name]) => ({
-        name,
-        sourceSheetName: duplicateSources.get(sheetId),
-      })),
-      removals,
-      hiddenChanges,
-      orderChanged,
-      order: request.sheetOrder.map((sheetId) => {
-        const original = resolveSheetName(sheetId)
-        return addedSheetNames.has(sheetId)
-          ? original
-          : (renameByOriginal.get(original) ?? original)
-      }),
-    }
-  }
-
-  const edits: CellEdit[] = request.edits.map((edit) => ({
-    sheetName: resolveSheetName(edit.sheetId),
-    row: edit.row,
-    column: edit.column,
-    writeValue: edit.writeValue,
-    cell: { value: edit.value, formula: edit.formula },
-    style: edit.style,
-    rich: edit.rich,
-    styleReset: edit.styleReset,
-  }))
-  const bulkConstantFills = (request.bulkConstantFills ?? []).map(({ sheetId, ...fill }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...fill,
-  }))
-  const opsBySheet = new Map<string, SheetStructuralOps['ops'][number][]>()
-  for (const op of request.structuralOps) {
-    const sheetName = resolveSheetName(op.sheetId)
-    const sheetOps = opsBySheet.get(sheetName) ?? []
-    if ('range' in op) {
-      sheetOps.push({ kind: op.kind, range: op.range })
-    } else if ('size' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, size: op.size })
-    } else if ('level' in op) {
-      sheetOps.push({
-        kind: op.kind,
-        start: op.start,
-        end: op.end,
-        level: op.level,
-        ...(op.collapsed === undefined ? {} : { collapsed: op.collapsed }),
-      })
-    } else if ('summaryBelow' in op) {
-      sheetOps.push({
-        kind: op.kind,
-        summaryBelow: op.summaryBelow,
-        summaryRight: op.summaryRight,
-      })
-    } else if ('hidden' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, hidden: op.hidden })
-    } else if ('style' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, style: op.style })
-    } else if ('before' in op) {
-      sheetOps.push({ kind: op.kind, index: op.index, count: op.count, before: op.before })
-    } else {
-      sheetOps.push({ kind: op.kind, index: op.index, count: op.count })
-    }
-    opsBySheet.set(sheetName, sheetOps)
-  }
-  const structuralOps: SheetStructuralOps[] = [...opsBySheet].map(([sheetName, ops]) => ({
-    sheetName,
-    ops,
-  }))
-  const filterStates = request.filterStates.map((state) => ({
-    sheetName: resolveSheetName(state.sheetId),
-    filter: state.filter,
-    hiddenRows: state.hiddenRows,
-    visibilityRange: state.visibilityRange,
-  }))
-  const linksBySheet = new Map<string, { row: number; column: number; target: string | null }[]>()
-  for (const link of request.hyperlinkEdits) {
-    const sheetName = resolveSheetName(link.sheetId)
-    const sheetLinks = linksBySheet.get(sheetName) ?? []
-    sheetLinks.push({ row: link.row, column: link.column, target: link.target })
-    linksBySheet.set(sheetName, sheetLinks)
-  }
-  const hyperlinkEdits = [...linksBySheet].map(([sheetName, links]) => ({
-    sheetName,
-    edits: links,
-  }))
-  const cfStates = request.cfStates.map((state) => ({
-    sheetName: resolveSheetName(state.sheetId),
-    rules: state.rules,
-  }))
-  const dvStates = request.dvStates.map((state) => ({
-    sheetName: resolveSheetName(state.sheetId),
-    rules: state.rules,
-  }))
-  const sheetProtections = request.sheetProtections.map(({ sheetId, ...state }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...state,
-  }))
-  const protectedRangeStates = request.protectedRangeStates.map((state) => ({
-    sheetName: resolveSheetName(state.sheetId),
-    ranges: state.ranges,
-  }))
-  const pageSetupStates = request.pageSetupStates.map(({ sheetId, ...state }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...state,
-  }))
-  const noteStates = request.noteStates.map(({ sheetId, notes }) => ({
-    sheetName: resolveSheetName(sheetId),
-    notes,
-  }))
-  const visualAdditions = request.visualAdditions.map((addition) => ({
-    sheetName: resolveSheetName(addition.sheetId),
-    anchor: addition.anchor,
-    chart: addition.chart,
-    shape: addition.shape,
-    image: addition.image,
-  }))
-  const cellImageAdditions = (request.cellImageAdditions ?? []).map(({ sheetId, ...addition }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...addition,
-  }))
-  const tableAdditions = request.tableAdditions.map((table) => ({
-    sheetName: resolveSheetName(table.sheetId),
-    area: table.area,
-    name: table.name,
-    columnNames: table.columnNames,
-    style: table.style,
-    bandedRows: table.bandedRows,
-    options: {
-      headerRow: table.headerRow,
-      totalsRow: table.totalsRow,
-      firstColumn: table.firstColumn,
-      lastColumn: table.lastColumn,
-      bandedColumns: table.bandedColumns,
-      filterButton: table.filterButton,
-    },
-  }))
-  const tableEdits = (request.tableEdits ?? []).map(({ sheetId, ...edit }) => ({
-    ...edit,
-    sheetName: resolveSheetName(sheetId),
-  }))
-  const pivotAdditions = request.pivotAdditions.map((pivot) => ({
-    sheetName: resolveSheetName(pivot.sheetId),
-    sourceSheetName: resolveSheetName(pivot.sourceSheetId),
-    sourceArea: pivot.sourceArea,
-    location: pivot.location,
-    name: pivot.name,
-    fieldNames: pivot.fieldNames,
-    rowFieldIndices: pivot.rowFieldIndices,
-    columnFieldIndex: pivot.columnFieldIndex,
-    pageFieldIndices: pivot.pageFieldIndices,
-    pageLevelItems: pivot.pageLevelItems,
-    pageItems: pivot.pageItems,
-    rowItems: pivot.rowItems,
-    rowLevelItems: pivot.rowLevelItems,
-    rowLines: pivot.rowLines,
-    columnItems: pivot.columnItems,
-    columnFieldIndices: pivot.columnFieldIndices,
-    colLevelItems: pivot.colLevelItems,
-    colLines: pivot.colLines,
-    groupings: pivot.groupings,
-    filters: pivot.filters,
-    rowHiddenItems: pivot.rowHiddenItems,
-    colHiddenItems: pivot.colHiddenItems,
-    values: pivot.values,
-  }))
-  const sparklineAdditions = request.sparklineAdditions.map(({ sheetId, ...group }) => ({
-    sheetName: resolveSheetName(sheetId),
-    ...group,
-  }))
-  // Slicer panels: same sheetId → sheet name mapping as the other
-  // additions; part paths stay package-absolute.
-  const slicerState =
-    request.slicerState === null
-      ? null
-      : {
-          slicers: request.slicerState.slicers.map(({ sheetId, ...control }) => ({
-            ...control,
-            sheetName: resolveSheetName(sheetId),
-          })),
-          removals: [...request.slicerState.removals],
-        }
-  // Recalculated formula values: sheetId → file sheet name, the same
-  // resolution the cell edits use.
-  const formulaValuesBySheet = new Map<
-    string,
-    { row: number; column: number; value: string | number | boolean | null | { error: string } }[]
-  >()
-  for (const cell of request.formulaValues) {
-    const sheetName = resolveSheetName(cell.sheetId)
-    const list = formulaValuesBySheet.get(sheetName) ?? []
-    list.push({ row: cell.row, column: cell.column, value: cell.value })
-    formulaValuesBySheet.set(sheetName, list)
-  }
-  const formulaValues = [...formulaValuesBySheet].map(([sheetName, cells]) => ({
-    sheetName,
-    cells,
-  }))
-  // The redaction part is keyed by sheet NAME, so there is nothing to resolve
-  // here: the marks arrive under the names the session loaded, which is what
-  // the gateway's re-keying against this save's renames and removals expects.
-  const redactionStates =
-    (request.redactionStates ?? null)?.map((state) => ({
-      sheetName: state.sheetName,
-      marks: state.marks.map((mark) => ({
-        startRow: mark.startRow,
-        endRow: mark.endRow,
-        startColumn: mark.startColumn,
-        endColumn: mark.endColumn,
-        label: mark.label,
-        // Carried through, not rebuilt from the known fields: this mapping is
-        // the third place a mark passes through (the zod schema, the preload's
-        // hand-rolled check, and here), and only the zod one refuses an unknown
-        // key. The other two drop it silently, which is how a field added to the
-        // mark can vanish between the renderer and the file with nothing failing.
-        // Omitted when absent so an older part's bytes stay identical.
-        ...('previousFill' in mark ? { previousFill: mark.previousFill ?? null } : {}),
-      })),
-    })) ?? null
+  const save = resolveSaveRequest(session.sheetNames, request)
   const encryptedSaveTempDir = session.password
-    ? await mkdtemp(join(await getSessionSnapshotDirectory(), 'save-'))
+    ? await createSaveDirectory(await getSessionSnapshotDirectory())
     : undefined
   const plainTargetPath = encryptedSaveTempDir
     ? join(encryptedSaveTempDir, 'workbook.xlsx')
@@ -4932,51 +4220,8 @@ async function writeWorkbookTo(
       // programs did to the file since.
       sourcePath: session.snapshotPath,
       targetPath: plainTargetPath,
-      edits,
-      bulkConstantFills,
-      structuralOps,
-      chartEdits: request.chartEdits,
-      // Located by package-absolute drawingPath, so no sheet-name mapping.
-      visualEdits: request.visualEdits,
-      sheetPlan,
-      filterStates,
-      hyperlinkEdits,
-      cfStates,
-      dvStates,
-      sheetProtections,
-      tabColorStates,
-      definedNamesState: request.definedNamesState,
-      themeState: request.themeState,
-      workbookProtectionState: request.workbookProtectionState,
-      protectedRangeStates,
-      visualAdditions,
-      cellImageAdditions,
-      pageSetupStates,
-      noteStates,
-      tableAdditions,
-      tableEdits,
-      pivotAdditions,
-      sparklineAdditions,
-      slicerState,
-      formulaValues,
-      pivotCacheRefreshPaths: request.pivotCacheRefreshPaths,
-      // Output-area expansion from layout growth: sheetId → sheet name; the part
-      // path is resolved by the gateway.
-      pivotRefreshUpdates: request.pivotRefreshUpdates.map((update) => ({
-        cachePath: update.cachePath,
-        sheetName: resolveSheetName(update.sheetId),
-        newOutputRef: update.newOutputRef,
-        ...(update.relayout === undefined
-          ? {}
-          : {
-              relayout: (({ sheetId: _sheetId, sourceSheetId, ...rest }) => ({
-                ...rest,
-                sourceSheetName: resolveSheetName(sourceSheetId),
-              }))(update.relayout),
-            }),
-      })),
-      redactionStates,
-      externalLinkOps: request.externalLinkOps,
+      edits: save.edits,
+      ...save.args,
     })
     if (session.password) {
       const encryptedBytes = encryptOoxml(await readFile(plainTargetPath), session.password)
@@ -4988,6 +4233,31 @@ async function writeWorkbookTo(
     }
   }
   return mutation
+}
+
+// The target can appear while the sidecar packs a new workbook. Publish
+// exclusively after packaging; the initial existence check is only a fast path.
+async function writeExclusiveWorkbook(
+  client: XlsxSidecarClient,
+  session: SessionInfo,
+  request: WorkbookSaveRequest,
+  targetPath: string,
+) {
+  const dir = await createSaveDirectory(await getSessionSnapshotDirectory())
+  const staged = join(dir, 'workbook.xlsx')
+  try {
+    const mutation = await writeWorkbookTo(client, session, request, staged)
+    try {
+      await atomicCopyFileExclusive(staged, targetPath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+        throw new Error(`file already exists: ${targetPath}`, { cause: error })
+      throw error
+    }
+    return mutation
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
 }
 
 // UniWork seam (Q1): encrypted workbooks stay local. The server store keeps
@@ -5151,12 +4421,13 @@ async function openWorkbookSession(
         : sha256File(csvSourcePath).catch(() => undefined),
     ])
     const opened = sidecarOpenResultSchema.parse(rawOpened)
+    const automaticRecoveryDisabled = !allowsAutomaticWorkbookRecovery(opened.sheets)
     sessions.set(opened.sessionId, {
       path,
       snapshotPath,
       sha256: digest,
       sheetNames: new Map(opened.sheets.map((sheet) => [sheet.id, sheet.name])),
-      automaticRecoveryDisabled: !allowsAutomaticWorkbookRecovery(opened.sheets),
+      automaticRecoveryDisabled,
       ...(encrypted ? { password: password! } : {}),
       ...(suggestSaveAs === undefined ? {} : { suggestSaveAs }),
       ...(csvImport ? { csvImport } : {}),
@@ -5190,7 +4461,7 @@ async function openWorkbookSession(
       ...(csvSourcePath === undefined ? {} : { csvPath: csvSourcePath }),
       ...(emptyCsv ? { emptyCsv: true } : {}),
       restoredFromRecovery: restoreTarget !== undefined,
-      automaticRecoveryDisabled: !allowsAutomaticWorkbookRecovery(opened.sheets),
+      automaticRecoveryDisabled,
     })
   } catch (error) {
     await rm(snapshotPath, { force: true }).catch(() => undefined)
@@ -5598,6 +4869,26 @@ async function appendCopyEmfToClipboard(request: unknown): Promise<{ ok: boolean
   if (!helper || !existsSync(helper)) return { ok: false }
   const payload = JSON.stringify(parseCopyEmfRequest(request))
   return await runCopyEmfHelper(helper, payload)
+}
+
+// A deleted original can be recreated. Other read errors do not establish
+// that the file is unchanged, and must stop an in-place write.
+// A sync client or scanner holds a file only for a moment: wait as long as the
+// save's own rename does, then give the error text the renderer translates.
+async function hashIfPresent(path: string): Promise<string | undefined> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await sha256File(path)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? ''
+      if (code === 'ENOENT') return undefined
+      if (!['EBUSY', 'EPERM', 'EACCES'].includes(code)) throw error
+      if (attempt >= 4) {
+        throw new Error(`The save target is locked by another program: ${path}`, { cause: error })
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt))
+    }
+  }
 }
 
 async function sha256File(path: string): Promise<string> {

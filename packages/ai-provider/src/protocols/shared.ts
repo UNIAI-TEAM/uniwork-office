@@ -108,10 +108,16 @@ export async function* sseLines(
           )
         }
       }
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() ?? ''
-      for (const line of lines) yield line
+      // Inspect only the newly decoded text. A long event fragmented across
+      // reads must not rescan its entire unfinished line on each chunk.
+      const chunk = decoder.decode(value, { stream: true })
+      let start = 0
+      for (let end = chunk.indexOf('\n'); end !== -1; end = chunk.indexOf('\n', start)) {
+        yield buffer + chunk.slice(start, end)
+        buffer = ''
+        start = end + 1
+      }
+      buffer += chunk.slice(start)
     }
     // Flush the decoder: bytes of a multibyte char still buffered inside
     // TextDecoder under { stream: true } are discarded without a final

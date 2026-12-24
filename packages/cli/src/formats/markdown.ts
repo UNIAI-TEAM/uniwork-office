@@ -12,38 +12,36 @@ import { imageSize } from './image-size'
  * (path policy applies); remote ones fall back to their alt text, mermaid
  * diagrams to their source.
  */
-async function markdownModules() {
+/** Run the same parse and appended transactions without mounting React node views. */
+async function withMarkdownEditor<T>(
+  content: { markdown: string } | { html: string },
+  use: (editor: import('@tiptap/core').Editor) => T | Promise<T>,
+): Promise<T> {
   await ensureDom()
-  const [{ Editor }, extensions, ops, docxExport] = await Promise.all([
+  const [{ Editor }, { buildExtensions }] = await Promise.all([
     import('@tiptap/core'),
     import('../../../../apps/markdown/src/renderer/editor/extensions'),
-    import('../../../../apps/markdown/src/renderer/editor/ops'),
-    import('../../../../apps/markdown/src/renderer/export/docxExport'),
   ])
-  return { Editor, extensions, ops, docxExport }
-}
-
-const NO_SLASH_MENU = {
-  slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },
-  slashItems: () => [],
-}
-
-async function withMarkdownEditor<T>(
-  markdown: string,
-  fn: (
-    editor: import('@tiptap/core').Editor,
-    mods: Awaited<ReturnType<typeof markdownModules>>,
-  ) => Promise<T>,
-): Promise<T> {
-  const mods = await markdownModules()
-  const editor = new mods.Editor({
-    extensions: mods.extensions.buildExtensions(NO_SLASH_MENU as never),
-    content: '',
+  const editor = new Editor({
+    element: null,
+    extensions: buildExtensions({
+      slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },
+      slashItems: () => [],
+    }),
+    content: 'html' in content ? content.html : '',
+    contentType: 'html',
   })
   try {
-    const nodes = mods.ops.parseMarkdownToNodes(editor, markdown)
-    editor.commands.setContent({ type: 'doc', content: nodes.map((n) => n.toJSON()) })
-    return await fn(editor, mods)
+    if ('markdown' in content) {
+      const { parseMarkdownToNodes } =
+        await import('../../../../apps/markdown/src/renderer/editor/ops')
+      editor.view.updateState(
+        editor.state.reconfigure({ plugins: editor.extensionManager.plugins }),
+      )
+      const nodes = parseMarkdownToNodes(editor, content.markdown)
+      editor.commands.setContent({ type: 'doc', content: nodes.map((n) => n.toJSON()) })
+    }
+    return await use(editor)
   } finally {
     editor.destroy()
   }
@@ -60,14 +58,16 @@ export async function markdownToDocx(
   images?: MarkdownImageSource,
   blankOptions?: { omitGeneratorFields?: boolean },
 ): Promise<Uint8Array> {
-  return withMarkdownEditor(markdown, (editor, mods) =>
-    mods.docxExport.exportDocxBytes(
+  return withMarkdownEditor({ markdown }, async (editor) => {
+    const { exportDocxBytes } =
+      await import('../../../../apps/markdown/src/renderer/export/docxExport')
+    return exportDocxBytes(
       editor.getJSON(),
-      async (src) => loadLocalImage(src, images),
+      (src) => loadLocalImage(src, images),
       undefined,
       blankOptions,
-    ),
-  )
+    )
+  })
 }
 
 async function loadLocalImage(src: string, images?: MarkdownImageSource) {
@@ -100,21 +100,11 @@ async function loadLocalImage(src: string, images?: MarkdownImageSource) {
 
 /** HTML (the docs editor's restricted subset or a plain page body) → GFM through the markdown editor's serializer. */
 export async function htmlToMarkdown(html: string): Promise<string> {
-  const mods = await markdownModules()
-  const editor = new mods.Editor({
-    extensions: mods.extensions.buildExtensions(NO_SLASH_MENU as never),
-    content: html,
-    contentType: 'html',
-  })
-  try {
-    return editor.getMarkdown()
-  } finally {
-    editor.destroy()
-  }
+  return withMarkdownEditor({ html }, (editor) => editor.getMarkdown())
 }
 
 export async function markdownToHtml(markdown: string, title: string): Promise<string> {
-  return withMarkdownEditor(markdown, async (editor) => {
+  return withMarkdownEditor({ markdown }, (editor) => {
     const body = editor.getHTML()
     return (
       '<!doctype html>\n<html><head><meta charset="utf-8">' +

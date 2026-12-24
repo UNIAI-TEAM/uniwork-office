@@ -41,6 +41,6 @@ export function posAfterText(
     }
   }
   return {
-    error: `afterText "${afterText}" does not occur in ${blockLabel} ("${text.slice(0, 60)}")`,
+    error: `afterText "${afterText}" does not occur in ${blockLabel}; use read_blocks to check the current text`,
   }
 }

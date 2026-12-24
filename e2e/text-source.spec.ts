@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test, expect } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, homeRowName } from './helpers'
 
@@ -31,7 +31,7 @@ test.describe('source text files', () => {
     try {
       const tree = page.locator('.folder-panel .tree')
       const rootRow = tree.locator('.tree-row').first()
-      await expect(rootRow).toContainText(dir.split('/').pop()!)
+      await expect(rootRow.locator('.tree-name')).toHaveText(basename(dir))
       await rootRow.locator('.tree-name').click()
 
       const row = homeRowName(page, 'notes.txt')

@@ -214,6 +214,19 @@ describe('editNoteText', () => {
     expect(editNoteText(original, 'ibid.', 'id.', false).note.text).toBe('id. id.')
   })
 
+  it('preserves original offsets in plain and formatted notes after a length-changing lowercase', () => {
+    const original = {
+      id: '2',
+      text: 'İ ABC',
+      richParas: [[{ text: 'İ ' }, { text: 'ABC', bold: true }]],
+    }
+    const result = editNoteText(original, 'abc', 'x', false)
+    expect(result.note.text).toBe('İ x')
+    expect(result.note.richParas).toEqual([[{ text: 'İ ' }, { text: 'x', bold: true }]])
+    expect(editNoteText(original, '', 'x').note).toBe(original)
+    expect(editNoteText({ id: '3', text: 'İ ΟΣ' }, 'ος', 'x', false).note.text).toBe('İ x')
+  })
+
   it('patches display runs in place, keeping the formatting of the run the match starts in', () => {
     const { note } = editNoteText(
       {
@@ -250,6 +263,22 @@ describe('editNoteText', () => {
     )
     expect(note.text).toBe('one\ntwo')
     expect(note.richParas).toBeUndefined()
+  })
+
+  it('replaces adjacent split matches without moving text into a later run style', () => {
+    const original = {
+      id: '4',
+      text: 'xyxy!',
+      richParas: [
+        [{ text: 'x', bold: true }, { text: '' }, { text: 'yx', italic: true }, { text: 'y!' }],
+      ],
+    }
+    for (const replacement of ['', 'expanded']) {
+      const { count, note } = editNoteText(original, 'xy', replacement)
+      expect(count).toBe(2)
+      expect(note.richParas?.[0].map((r) => r.text)).toEqual([replacement, '', replacement, '!'])
+      expect(note.text).toBe(replacement + replacement + '!')
+    }
   })
 
   it('drops display runs that disagree with the text instead of showing stale formatting', () => {

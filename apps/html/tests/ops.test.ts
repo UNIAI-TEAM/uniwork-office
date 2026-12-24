@@ -362,6 +362,22 @@ describe('preview instrumentation', () => {
     )
   })
 
+  it.each([
+    '<body><!-- example: </body> --><p>Notes</p></body>',
+    '<textarea>example: </body></textarea><p>Notes</p>',
+  ])('places the inspector outside authored comments and literal text: %s', async (src) => {
+    const { instrumentForPreview } = await import('../src/renderer/preview/instrument')
+    const map = buildParseMap(src, 3)
+    const doc = new DOMParser().parseFromString(
+      instrumentForPreview(src, map, '__GX_VERSION__'),
+      'text/html',
+    )
+    expect(doc.querySelector('body > script[data-gx-inspector]')?.textContent).toBe('3')
+    expect(doc.querySelector('p')?.textContent).toBe('Notes')
+    const literal = doc.querySelector('textarea')
+    if (literal) expect(literal.value).toBe('example: </body>')
+  })
+
   it('keeps authored data-sid separate from instrumentation', async () => {
     const { instrumentForPreview } = await import('../src/renderer/preview/instrument')
     const src = '<p data-sid="999">x</p>'

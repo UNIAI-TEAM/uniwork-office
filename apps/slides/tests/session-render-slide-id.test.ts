@@ -7,12 +7,13 @@
  * full-deck rebuild, a single-slide rebuild and a reparse rebuild — and that a
  * reorder keeps each slide's own p:sldId.
  */
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { moveSlide, openPptx, slideIdOfPath, type OpenedPptx } from '@genoffice/pptx-engine'
 import type { RenderSlide } from '@genoffice/pptx-render'
+import { buildSlideUpdate } from '../src/session/render'
 import {
   buildAllRenderSlides,
   createSession,
@@ -68,6 +69,25 @@ describe('RenderSlide.sldId wiring in the session core', () => {
     const rebuilt = rebuildSlide(session, 2)
     expect(rebuilt).toBeTruthy()
     expect(rebuilt!.sldId).toBe(slideIdOfPath(session.opened, session.opened.deck.slides[2]!.path))
+  })
+
+  it('reads slide identities once for changed pages and skips the read for an unchanged deck', async () => {
+    const opened = await open()
+    const session = withSession(opened)
+    const paths = opened.deck.slides.map((slide) => slide.path)
+    const expected = buildAllRenderSlides(opened, FIT)
+    const reads = vi.spyOn(opened.archive, 'readText')
+    const identityReads = () => reads.mock.calls.filter(([path]) => path === 'ppt/presentation.xml')
+    try {
+      expect(buildSlideUpdate(session, paths)).toEqual({ order: paths, slides: [] })
+      expect(identityReads()).toHaveLength(0)
+      const update = buildSlideUpdate(session, paths, [2, 0, 2])
+      expect(update.order).toEqual(paths)
+      expect(update.slides).toEqual([expected[0], expected[2]])
+      expect(identityReads()).toHaveLength(1)
+    } finally {
+      reads.mockRestore()
+    }
   })
 
   it("rebuildSlideWithReparse (chart/table path) keeps the slide's p:sldId", async () => {

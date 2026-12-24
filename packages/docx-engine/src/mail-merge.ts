@@ -85,10 +85,9 @@ export function mergeOutputFileName(
   const trimmed = pattern.trim()
   const source = trimmed === '' ? (fields[0] ?? '') : trimmed
   // a pattern naming a column takes that column's value; anything else is literal
-  const literal = fields.includes(source) ? valueOf(record, source) : source
-  const filled = literal.replace(/\{([^{}]*)\}/g, (_match, name: string) =>
-    valueOf(record, name.trim()),
-  )
+  const filled = fields.includes(source)
+    ? valueOf(record, source)
+    : source.replace(/\{([^{}]*)\}/g, (_match, name: string) => valueOf(record, name.trim()))
   const cleaned = filled
     .replace(ILLEGAL_FILE_NAME_CHARS, '_')
     // control characters a pasted value can carry
@@ -148,9 +147,9 @@ function applyCaseFormat(value: string, format: string | null): string {
 export function mergeFieldText(instr: string, record: MergeRecord): string {
   const name = mergeFieldName(instr)
   if (!name) return ''
-  const value = applyCaseFormat(valueOf(record, name), mergeFieldSwitches(instr).caseFormat)
+  const { before, after, caseFormat } = mergeFieldSwitches(instr)
+  const value = applyCaseFormat(valueOf(record, name), caseFormat)
   if (value === '') return ''
-  const { before, after } = mergeFieldSwitches(instr)
   return before + value + after
 }
 
@@ -162,7 +161,7 @@ function recordAt(data: MergeData, index: number): MergeRecord {
 
 /** the value a record holds for `name`, or '' when the column is absent */
 export function valueOf(record: MergeRecord, name: string): string {
-  return record[name] ?? ''
+  return Object.hasOwn(record, name) ? (record[name] ?? '') : ''
 }
 
 /**
@@ -523,9 +522,26 @@ export function mergeBlockTree(blocks: readonly Block[], data: MergeData): Block
  */
 export function mergeDataFromRows(rows: readonly (readonly string[])[]): MergeData {
   if (rows.length === 0) return { fields: [], records: [] }
-  const header = (rows[0] ?? []).map((h) => h.trim())
+  const raw = (rows[0] ?? []).map((h) => h.trim())
+  // A generated suffix or a name for a blank column must not take the name
+  // of an explicit column later in the sheet.
+  const reserved = new Set(raw)
+  const used = new Set<string>()
+  const next = new Map<string, number>()
+  const header = raw.map((label, index) => {
+    const base = label || `Column${index + 1}`
+    let name = base
+    if (used.has(base) || (!label && reserved.has(base))) {
+      let suffix = next.get(base) ?? 2
+      do name = base + suffix++
+      while (used.has(name) || reserved.has(name))
+      next.set(base, suffix)
+    }
+    used.add(name)
+    return name
+  })
   const records = rows.slice(1).map((row) => {
-    const record: MergeRecord = {}
+    const record: MergeRecord = Object.create(null)
     header.forEach((name, i) => {
       record[name] = row[i] ?? ''
     })

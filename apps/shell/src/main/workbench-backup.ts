@@ -4,13 +4,13 @@
  * returns null once the account changed (see workbench-accounts.ts), and it
  * is asked again after the file dialog, so a backup never crosses accounts.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, dialog } from 'electron'
 import JSZip from 'jszip'
 import type { WorkbenchIdbMediaDump } from '../shared/home-api'
-import type { WbKvMap, WorkbenchDb } from './workbench-db'
+import { isAllowedWbKey, type WbKvMap, type WorkbenchDb } from './workbench-db'
 
 export interface WorkbenchBackupManifest {
   version: 1
@@ -26,6 +26,15 @@ function isMediaDump(value: unknown): value is WorkbenchIdbMediaDump {
   if (!value || typeof value !== 'object') return false
   const v = value as WorkbenchIdbMediaDump
   return v.version === 1 && typeof v.tasks === 'object' && v.tasks != null
+}
+
+function isKeyTable(value: unknown): value is Record<string, unknown> {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(([k, v]) => !isAllowedWbKey(k) || typeof v === 'string')
+  )
 }
 
 export async function exportWorkbenchBackup(
@@ -52,10 +61,8 @@ export async function exportWorkbenchBackup(
     if (hasMedia) {
       zip.file('idb_media.json', JSON.stringify(media))
     }
-    // Also embed a raw copy of the sqlite file for forensics / future restores
-    if (existsSync(db.dbPath)) {
-      zip.file('workbench.sqlite', readFileSync(db.dbPath))
-    }
+    // The raw fallback must contain the same committed rows as the JSON table.
+    zip.file('workbench.sqlite', db.snapshotBytes())
 
     const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
     const opts = {
@@ -109,9 +116,9 @@ export async function importWorkbenchBackup(
       const raw = JSON.parse(readFileSync(filePath, 'utf8')) as {
         kind?: string
         version?: number
-        keys?: WbKvMap
+        keys?: unknown
       }
-      if (raw?.kind !== 'uniwork-local-backup' || raw.version !== 1 || !raw.keys) {
+      if (raw?.kind !== 'uniwork-local-backup' || raw.version !== 1 || !isKeyTable(raw.keys)) {
         return { ok: false, error: 'invalid-legacy-format' }
       }
       const n = db.replaceAll(raw.keys)
@@ -142,7 +149,9 @@ export async function importWorkbenchBackup(
     }
 
     if (kvEntry) {
-      const keys = JSON.parse(await kvEntry.async('string')) as WbKvMap
+      const keys: unknown = JSON.parse(await kvEntry.async('string'))
+      if (!isKeyTable(keys)) return { ok: false, error: 'invalid-key-table' }
+      if (resolveDb() !== db) return { ok: false, error: 'account-changed' }
       const n = db.replaceAll(keys)
       db.setMeta('migrated_from_localstorage', '1')
       return { ok: true, keyCount: n, keys: db.loadAll(), ...(media ? { media } : {}) }
@@ -153,6 +162,7 @@ export async function importWorkbenchBackup(
       try {
         const incoming = join(dir, 'workbench.sqlite')
         writeFileSync(incoming, await sqliteEntry.async('nodebuffer'))
+        if (resolveDb() !== db) return { ok: false, error: 'account-changed' }
         db.replaceDatabaseFile(incoming)
         return {
           ok: true,

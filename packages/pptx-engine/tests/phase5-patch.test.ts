@@ -314,6 +314,31 @@ describe('setSlideBackground', () => {
     expect(reopened.deck.slides[0]!.background).toEqual({ type: 'solid', color: '#222222' })
   })
 
+  it.each([
+    {
+      stops: [
+        { pos: 0, color: '#123abc' },
+        { pos: 1, color: '#ff0000' },
+      ],
+      angle: 45 * 60000,
+    },
+    {
+      stops: [
+        { pos: 0, color: '#11223380' },
+        { pos: 1, color: '#445566' },
+      ],
+      path: 'rect' as const,
+      fillTo: { l: 0.2, t: 0.4, r: 0.1, b: 0.3 },
+    },
+  ])('keeps the live background identical after a save and fresh parse', async (fill) => {
+    const opened = await openPptx(await createBlankPptx())
+    const slide = opened.deck.slides[0]!
+    setSlideBackground(opened, slide, fill)
+    const reopened = await openPptx(await savePptx(opened))
+    expect(slide.background?.type).toBe('gradient')
+    expect(slide.background).toEqual(reopened.deck.slides[0]!.background)
+  })
+
   it('gradient background round-trips through save → reopen', async () => {
     const opened = await openPptx(await createBlankPptx())
     const slide = opened.deck.slides[0]!

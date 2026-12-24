@@ -6,43 +6,7 @@ import type { WorkbookVisualObject } from '../shared/desktop-api'
 import type { ArrangeBox } from './visual-arrange'
 import { EMU_PER_PIXEL, markerFrom, walkMarker, type InstalledVisualFrame } from './WorkbookVisuals'
 
-export interface SheetMetrics {
-  readonly columnWidth: (index: number) => number
-  readonly rowHeight: (index: number) => number
-  readonly maxColumn: number
-  readonly maxRow: number
-}
-
-interface WorksheetLike {
-  getColumnWidth(index: number): number
-  getRowHeight(index: number): number
-  getMaxColumns(): number
-  getMaxRows(): number
-  getSheet(): { getConfig(): { defaultColumnWidth: number; defaultRowHeight: number } }
-}
-
-const XLSX_MAX_COLUMN = 16383
-const XLSX_MAX_ROW = 1048575
-
-/// Past the data-sized grid the sheet defaults apply (install grows the
-/// grid to a committed anchor with exactly those sizes).
-export function sheetMetrics(worksheet: WorksheetLike): SheetMetrics {
-  const config = worksheet.getSheet().getConfig()
-  const gridColumns = worksheet.getMaxColumns()
-  const gridRows = worksheet.getMaxRows()
-  return {
-    columnWidth: (index) =>
-      index < gridColumns
-        ? Math.max(worksheet.getColumnWidth(index), 1)
-        : Math.max(config.defaultColumnWidth, 1),
-    rowHeight: (index) =>
-      index < gridRows
-        ? Math.max(worksheet.getRowHeight(index), 1)
-        : Math.max(config.defaultRowHeight, 1),
-    maxColumn: XLSX_MAX_COLUMN,
-    maxRow: XLSX_MAX_ROW,
-  }
-}
+import type { SheetMetrics } from './drawing-metrics'
 
 function originOf(index: number, sizeOf: (index: number) => number): number {
   let total = 0
@@ -73,6 +37,7 @@ export function cellOrigin(
 export function anchorForBox(
   box: { x: number; y: number; width: number; height: number },
   metrics: SheetMetrics,
+  spanMetrics = metrics,
 ): WorkbookVisualObject['anchor'] {
   const fromX = walkMarker(
     markerFrom(0, 0),
@@ -81,8 +46,8 @@ export function anchorForBox(
     metrics.maxColumn,
   )
   const fromY = walkMarker(markerFrom(0, 0), Math.max(0, box.y), metrics.rowHeight, metrics.maxRow)
-  const toX = walkMarker(fromX, Math.max(1, box.width), metrics.columnWidth, metrics.maxColumn)
-  const toY = walkMarker(fromY, Math.max(1, box.height), metrics.rowHeight, metrics.maxRow)
+  const toX = walkMarker(fromX, Math.max(1, box.width), spanMetrics.columnWidth, metrics.maxColumn)
+  const toY = walkMarker(fromY, Math.max(1, box.height), spanMetrics.rowHeight, metrics.maxRow)
   return {
     fromRow: fromY.index,
     fromColumn: fromX.index,

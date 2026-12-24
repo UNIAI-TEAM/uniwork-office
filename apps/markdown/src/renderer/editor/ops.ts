@@ -365,26 +365,17 @@ export function usesBlockIndexes(ops: MdOp[]): boolean {
   )
 }
 
-/** top-level block index range covered by [from, to] */
+/** Blocks intersecting [from, to); a gap cursor addresses the next block, or the last at EOF. */
 export function blockIndexRange(
   doc: PmNode,
   from: number,
   to: number,
 ): { startIndex: number; endIndex: number } {
-  let startIndex = -1
-  let endIndex = -1
-  let index = 0
-  doc.forEach((node, offset) => {
-    if (offset + node.nodeSize > from && offset < to) {
-      if (startIndex === -1) startIndex = index
-      endIndex = index
-    }
-    index++
-  })
-  if (startIndex === -1) {
-    startIndex = doc.childCount - 1
-    endIndex = startIndex
-  }
+  const size = doc.content.size
+  const first = Math.max(0, Math.min(from, size))
+  const startIndex = Math.min(doc.resolve(first).index(0), doc.childCount - 1)
+  const end = Math.min(to, size)
+  const endIndex = end > first ? doc.resolve(end - 1).index(0) : startIndex
   return { startIndex, endIndex }
 }
 
@@ -462,48 +453,36 @@ export function parseMarkdownToNodes(editor: Editor, markdown: string): PmNode[]
   return content.map((c) => editor.schema.nodeFromJSON(c))
 }
 
-/** flattened text of [from, to) with a PM position per character; -1 marks
- *  atom placeholders and block seams so a match can never cross them */
-function textIndexOf(doc: PmNode, from: number, to: number): { text: string; pos: number[] } {
-  let text = ''
-  const pos: number[] = []
-  doc.nodesBetween(from, to, (node, p) => {
-    if (node.isText && node.text) {
-      const start = Math.max(from, p)
-      const end = Math.min(to, p + node.text.length)
-      for (let i = start; i < end; i++) {
-        text += node.text[i - p]
-        pos.push(i)
-      }
-    } else if (node.isLeaf) {
-      text += ' '
-      pos.push(-1)
-    } else if (node.isBlock && text.length > 0 && !text.endsWith('\n')) {
-      text += '\n'
-      pos.push(-1)
-    }
-    return true
-  })
-  return { text, pos }
-}
-
 const MAX_MATCHES = 200
 
 /** non-overlapping PM ranges of every plain-text occurrence of `find` in the range */
 function findMatches(doc: PmNode, range: Range, find: string): Range[] {
-  const index = textIndexOf(doc, range.from, range.to)
   const ranges: Range[] = []
-  let at = index.text.indexOf(find)
-  while (at !== -1 && ranges.length < MAX_MATCHES) {
-    const first = index.pos[at]!
-    const last = index.pos[at + find.length - 1]!
-    let contiguous = first !== -1 && last - first === find.length - 1
-    for (let i = at; contiguous && i < at + find.length; i++) {
-      if (index.pos[i] === -1) contiguous = false
+  let text = ''
+  let start = 0
+  const collect = () => {
+    for (
+      let i = text.indexOf(find);
+      i !== -1 && ranges.length < MAX_MATCHES;
+      i = text.indexOf(find, i + find.length)
+    ) {
+      ranges.push({ from: start + i, to: start + i + find.length })
     }
-    if (contiguous) ranges.push({ from: first, to: last + 1 })
-    at = index.text.indexOf(find, at + find.length)
+    text = ''
   }
+  doc.nodesBetween(range.from, range.to, (node, pos) => {
+    if (ranges.length === MAX_MATCHES) return false
+    if (!node.isText) return
+    const from = Math.max(pos, range.from)
+    // Adjacent marked text shares one coordinate space. An atom or block
+    // boundary leaves a gap: search each side independently.
+    if (from !== start + text.length) {
+      collect()
+      start = from
+    }
+    text += node.text!.slice(from - pos, range.to - pos)
+  })
+  collect()
   return ranges
 }
 
@@ -548,6 +527,8 @@ function resolveTarget(exec: Exec, target: BlockTarget): Range {
 /** insertion point plus the empty paragraph to swallow, if any */
 function resolveAnchor(exec: Exec, after: InsertAnchor): { pos: number; replace?: Range } {
   const doc = exec.editor.state.doc
+  if (after !== 'selection' && after > exec.origDoc.childCount - 1)
+    fail(`after out of range; the document has ${exec.origDoc.childCount} blocks`)
   if (isBlankDoc(doc)) return { pos: 0, replace: { from: 0, to: doc.content.size } }
   if (after === 'selection') {
     // a caret inside a list item inserts after that item, not after the whole list
@@ -557,8 +538,6 @@ function resolveAnchor(exec: Exec, after: InsertAnchor): { pos: number; replace?
     const lone = block && range.to === range.from + block.nodeSize
     return lone && isEmptyParagraph(block) ? { pos: range.from, replace: range } : { pos: range.to }
   }
-  if (after > exec.origDoc.childCount - 1)
-    fail(`after out of range; the document has ${exec.origDoc.childCount} blocks`)
   const origPos = after === -1 ? 0 : blockRange(exec.origDoc, after, after).to
   return { pos: mapPos(exec, origPos, 1) }
 }

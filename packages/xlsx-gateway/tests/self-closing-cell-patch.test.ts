@@ -2,7 +2,12 @@ import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
 import type { ChangePlan } from '../src/domain/workbook.types'
-import { applyPlanToXlsx } from '../src/gateway/xlsx-gateway'
+import {
+  applyCellEditsToXlsx,
+  applyPlanToXlsx,
+  readBasicWorkbook,
+  readSheetRows,
+} from '../src/gateway/xlsx-gateway'
 
 const CONTENT_TYPES = `<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -55,6 +60,7 @@ async function fixture(worksheet = WORKSHEET): Promise<Buffer> {
   zip.file('xl/_rels/workbook.xml.rels', WORKBOOK_RELS)
   zip.file('xl/styles.xml', STYLES)
   zip.file('xl/worksheets/sheet1.xml', worksheet)
+  zip.file('customXml/opaque.bin', Uint8Array.of(0, 128, 255))
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
 }
 
@@ -103,4 +109,146 @@ describe('cell address guard at the plan boundary', () => {
       ).rejects.toThrow(/Invalid cell address/)
     }
   })
+})
+
+describe('checked edit plans', () => {
+  it('keeps every member byte-for-byte for an empty plan, including nonstandard parts', async () => {
+    const source = await fixture(WORKSHEET_EMPTY_ROW)
+    const result = await applyPlanToXlsx(source, { ...plan(), cellChanges: [] }, { '1': 'Data' })
+    expect(result.touchedEntries).toEqual([])
+    expect(result.afterEntries).toEqual(result.beforeEntries)
+    // A formatted empty row must not consume the next row's values.
+    expect(await readSheetRows(result.buffer, 'Data')).toEqual([[], ['7']])
+  })
+
+  it('checks all inline text runs against the preview', async () => {
+    const rich = '<c r="A1" t="inlineStr"><is><r><t>old</t></r><r><t> note</t></r></is></c>'
+    const source = await fixture(WORKSHEET.replace('<c r="A1" s="1"/>', rich))
+    const edit = (before: string) => ({
+      ...plan(),
+      cellChanges: [
+        { sheetId: '1', address: 'A1', before: { value: before }, after: { value: 3 } },
+      ],
+    })
+    await expect(applyPlanToXlsx(source, edit('old'), { '1': 'Data' })).rejects.toThrow(
+      'Data!A1 no longer has the expected content',
+    )
+    const result = await applyPlanToXlsx(source, edit('old note'), { '1': 'Data' })
+    expect((await readBasicWorkbook(result.buffer)).snapshot.sheets[0]?.cells.A1).toEqual({
+      value: 3,
+    })
+  })
+
+  it('resolves the previewed tab when a plan renames and edits it together', async () => {
+    const change = { ...plan(), sheetRenames: [{ sheetId: '1', before: 'Data', after: 'Orders' }] }
+    const result = await applyPlanToXlsx(await fixture(), change, { '1': 'Data' })
+    const reopened = await readBasicWorkbook(result.buffer)
+    expect(reopened.snapshot.sheets[0]?.name).toBe('Orders')
+    expect(reopened.snapshot.sheets[0]?.cells.A1).toEqual({ value: 'hi' })
+  })
+
+  it('validates each edit on the same cell in order and preserves its style and other parts', async () => {
+    const source = await fixture()
+    const changes = [
+      ...plan().cellChanges,
+      { sheetId: '1', address: 'A1', before: { value: 'hi' }, after: { value: '$&' } },
+    ]
+    const result = await applyPlanToXlsx(
+      source,
+      { ...plan(), cellChanges: changes },
+      { '1': 'Data' },
+    )
+    const zip = await JSZip.loadAsync(result.buffer)
+    expect(await zip.file('xl/worksheets/sheet1.xml')!.async('string')).toBe(
+      WORKSHEET.replace(
+        '<c r="A1" s="1"/>',
+        () => '<c r="A1" s="1" t="inlineStr"><is><t xml:space="preserve">$&amp;</t></is></c>',
+      ),
+    )
+    expect(await zip.file('customXml/opaque.bin')!.async('uint8array')).toEqual(
+      Uint8Array.of(0, 128, 255),
+    )
+    await expect(
+      applyPlanToXlsx(
+        source,
+        { ...plan(), cellChanges: [changes[0]!, changes[0]!] },
+        { '1': 'Data' },
+      ),
+    ).rejects.toThrow('Data!A1 no longer has the expected content')
+  })
+
+  it('keeps shared followers when a master is edited and places new cells in grid order', async () => {
+    const xml = WORKSHEET.replace(
+      /<sheetData>.*<\/sheetData>/,
+      '<dimension ref="A1:B2"/><sheetData><row><c><f t="shared" ref="A1:A2" si="0">B1+2</f><v>7</v></c><c r="C1"><v>9</v></c></row><row><c><f t="shared" si="0"/><v>8</v></c></row></sheetData>',
+    )
+    const changes = [
+      ...plan('B1').cellChanges,
+      {
+        sheetId: '1',
+        address: 'A1',
+        before: { value: null, formula: '=B1+2' },
+        after: { value: 5 },
+      },
+      { sheetId: '1', address: 'C4', before: { value: null }, after: { value: 4 } },
+    ]
+    const result = await applyPlanToXlsx(
+      await fixture(xml),
+      { ...plan(), cellChanges: changes },
+      { '1': 'Data' },
+    )
+    const out = await (
+      await JSZip.loadAsync(result.buffer)
+    )
+      .file('xl/worksheets/sheet1.xml')!
+      .async('string')
+    expect(out).toContain('<dimension ref="A1:C4"/>')
+    expect(out).toMatch(/<c r="A1".*<c r="B1".*<c r="C1"/)
+    expect(out).toContain('<c r="A2"><f>B2+2</f><v>8</v></c>')
+    expect((await readBasicWorkbook(result.buffer)).snapshot.sheets[0]?.cells.C4).toEqual({
+      value: 4,
+    })
+  })
+})
+
+it('distinguishes a cached empty string from no cache and keeps formula extensions last', async () => {
+  const formula = '<f ca="1">IF(B1&gt;0,"",B1)</f>'
+  const ext =
+    '<extLst><ext uri="example"><x:label xmlns:x="urn:local">kept</x:label></ext></extLst>'
+  const cell = '<c r="A1" s="1">' + formula + '<v>99</v>' + ext + '</c>'
+  const source = await fixture(WORKSHEET.replace('<c r="A1" s="1"/>', cell))
+  for (const value of ['', null] as const) {
+    const result = await applyCellEditsToXlsx(
+      source,
+      [],
+      [],
+      [],
+      undefined,
+      [],
+      [],
+      [],
+      [],
+      [],
+      null,
+      [],
+      [],
+      [
+        {
+          sheetName: 'Data',
+          cells: [
+            { row: 0, column: 0, value },
+            { row: 0, column: 1, value: 100 },
+          ],
+        },
+      ],
+    )
+    const out = await (
+      await JSZip.loadAsync(result.buffer)
+    )
+      .file('xl/worksheets/sheet1.xml')!
+      .async('string')
+    const expected =
+      value === '' ? '<c r="A1" s="1" t="str">' + formula + '<v></v>' : '<c r="A1" s="1">' + formula
+    expect(out).toBe(WORKSHEET.replace('<c r="A1" s="1"/>', expected + ext + '</c>'))
+  }
 })

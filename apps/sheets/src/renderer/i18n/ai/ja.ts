@@ -1,3 +1,4 @@
+import { clarifyJa } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const ja = {
@@ -79,15 +80,7 @@ export const ja = {
   aiToolPropose: '変更プレビューを生成',
   aiToolCreateDocument: '新規ファイルを作成',
   // ask_clarification card (C-ASK)
-  aiClarifyTitle: '続ける前にいくつか確認させてください',
-  aiClarifyDecide: 'おまかせ',
-  aiClarifyDecideAnswer: '（おまかせ）',
-  aiClarifyMulti: '複数選択',
-  aiClarifyNext: '次へ',
-  aiClarifyPrev: '前へ',
-  aiClarifyOther: 'その他（自由記入）',
-  aiClarifySelected: '{n} 件選択',
-  aiClarifySkip: 'スキップ',
+  ...clarifyJa,
   aiClarifySubmit: '確定',
   aiToolClarify: '確認の質問に回答済み',
   aiToolClarifySkipped: '確認の質問をスキップ',

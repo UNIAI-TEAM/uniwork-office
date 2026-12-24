@@ -42,14 +42,7 @@ export function mergeBroadcastUpdate(
   current: RenderSlide[] | null,
   update: SlideUpdate,
 ): RenderSlide[] | null {
-  const paths = new Set([
-    ...(current ?? []).map((slide) => slide.partPath),
-    ...update.slides.map((slide) => slide.partPath),
-  ])
-  if (!current?.length || update.order.some((path) => !paths.has(path))) {
-    return null
-  }
-  return mergeSlideUpdate(current, update)
+  return current?.length ? tryMergeSlideUpdate(current, update) : null
 }
 
 const MAX_RECOVERY_TRIES = 3
@@ -87,23 +80,21 @@ export function createBroadcastRecovery(
     retryOnStale = false
     tries += 1
     const startedEpoch = epoch
+    const finish = (slides: RenderSlide[] | null) => {
+      if (startedEpoch !== epoch) return
+      inFlight = false
+      if (stale && retryOnStale && tries < MAX_RECOVERY_TRIES) {
+        startFetch()
+      } else {
+        tries = 0
+        if (!stale && slides) applySlides(slides)
+      }
+    }
     fetchSlides()
-      .then((slides) => {
-        if (startedEpoch !== epoch) return
-        inFlight = false
-        if (!stale) {
-          tries = 0
-          if (slides) applySlides(slides)
-        } else if (retryOnStale && tries < MAX_RECOVERY_TRIES) {
-          startFetch()
-        } else {
-          tries = 0
-        }
-      })
+      .then(finish)
       .catch((error) => {
         if (startedEpoch !== epoch) return
-        inFlight = false
-        tries = 0
+        finish(null)
         onError?.(error)
       })
   }

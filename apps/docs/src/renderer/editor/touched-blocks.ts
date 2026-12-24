@@ -44,6 +44,17 @@ export function touchedTopLevelBlocks(tr: Transaction): Set<number> | null {
   const ranges = touchedRanges(tr)
   if (!ranges) return null
   const { doc } = tr
+  // A position inside a paragraph (including one in a table) already knows
+  // its top-level ancestor. ProseMirror caches resolved positions on the doc,
+  // so all decoration plugins asking about this edit can reuse the lookup.
+  if (ranges.length === 1) {
+    const [from, to] = ranges[0]
+    if (from >= 0 && from < doc.content.size && to >= from) {
+      const start = doc.resolve(from)
+      if (start.depth > 0 && to <= start.after(1))
+        return doc.childCount === 1 ? null : new Set([start.before(1)])
+    }
+  }
   const touched = new Set<number>()
   doc.forEach((node, offset) => {
     const end = offset + node.nodeSize

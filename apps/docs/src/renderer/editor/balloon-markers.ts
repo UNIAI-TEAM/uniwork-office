@@ -17,6 +17,7 @@ import type { CommentInfo } from '@genoffice/docx-engine'
 import { blockDecorationPlugin, containsNode } from './local-edit'
 import { revisionDisplayState } from './marks'
 import { commentAnchors } from './comments'
+import { indexCommentReplies } from '../comment-threads'
 
 export type InlineCommentTag = { initials: string; no: number; title: string }
 
@@ -33,17 +34,22 @@ export function commentInitials(c: Pick<CommentInfo, 'author' | 'initials'>): st
 }
 
 /** Printed comment labels use the same author initials as inline tags. */
-export function commentBalloonLabel(comment: Pick<CommentInfo, 'author' | 'initials'> | undefined, no: number, prefix: string): string {
+export function commentBalloonLabel(
+  comment: Pick<CommentInfo, 'author' | 'initials'> | undefined,
+  no: number,
+  prefix: string,
+): string {
   return prefix + ' [' + (comment ? commentInitials(comment) : '') + no + ']: '
 }
 
 export function setInlineComments(comments: CommentInfo[]): void {
   const tags = new Map<string, InlineCommentTag>()
+  const repliesOf = indexCommentReplies(comments)
   let no = 0
   for (const c of comments) {
     if (c.parentId || c.done) continue
     no += 1
-    const replies = comments.filter((r) => r.parentId === c.id)
+    const replies = repliesOf(c.id)
     const title = [`${c.author}: ${c.text}`, ...replies.map((r) => `${r.author}: ${r.text}`)].join(
       '\n',
     )

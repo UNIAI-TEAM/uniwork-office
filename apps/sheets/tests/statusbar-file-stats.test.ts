@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RANGE_TYPE } from '@univerjs/core'
 import { IStatusBarService, StatusBarController } from '@univerjs/sheets-ui'
 import { SheetsSelectionsService } from '@univerjs/sheets'
+import { createEditJournal, recordBulkConstantFill } from '../src/renderer/edit-journal'
 
 import { installStatusBarFileStats, visibleRowBands } from '../src/renderer/statusbar-file-stats'
 
@@ -75,7 +76,7 @@ function harness(
     flags: { preloadComplete: false },
     loadedRanges: new Map([['s1', bounds]]),
     file: { sheets: [{ id: 's1', rowCount: 10, columnCount: 1 }] },
-    editJournal: { structuralOps: new Map() },
+    editJournal: createEditJournal(),
   }
   const aggregate = vi.fn(async (_sheetId: string, b: typeof bounds) => ({
     ok: true as const,
@@ -99,6 +100,7 @@ function harness(
     installed,
     calculateSelection,
     controller,
+    journal: state.editJournal,
   }
 }
 
@@ -107,6 +109,63 @@ const upstream = { values: [{ func: 'COUNTA', value: 3 }], pattern: null }
 describe('installStatusBarFileStats', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
+
+  it('includes appended cells and fills, without requesting empty tail bands', async () => {
+    const h = harness({
+      rowCount: 250,
+      selections: [{ range: { ...bounds, startRow: 12, endRow: 249 } }],
+      hiddenRows: new Set([13, ...Array.from({ length: 100 }, (_, n) => 29 + n * 2)]),
+    })
+    h.journal.cells.set('s1', new Map([['12:0', { row: 12, column: 0, hasValue: true, value: 9 }]]))
+    recordBulkConstantFill(h.journal, {
+      ...bounds,
+      sheetId: 's1',
+      startRow: 14,
+      endRow: 16,
+      value: 2,
+    })
+    h.publish(upstream)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(h.aggregate.mock.calls).toEqual([
+      ['s1', { ...bounds, startRow: 12, endRow: 12 }],
+      ['s1', { ...bounds, startRow: 14, endRow: 16 }],
+    ])
+    h.installed.dispose()
+  })
+
+  it('skips a disjoint blank selection outside the file instead of losing the first total', async () => {
+    const h = harness({
+      selections: [{ range: bounds }, { range: { ...bounds, startRow: 20, endRow: 22 } }],
+    })
+    h.publish(upstream)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(h.aggregate.mock.calls).toEqual([['s1', bounds]])
+    expect(h.setState.mock.calls[0]?.[0].values).toContainEqual({ func: 'SUM', value: 10 })
+    h.installed.dispose()
+  })
+
+  it('stops an in-flight multi-band read when the workbook UI is disposed', async () => {
+    const h = harness({ hiddenRows: new Set([3, 6]) })
+    let release!: () => void
+    h.aggregate.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () =>
+            resolve({
+              ok: true,
+              aggregate: { nonEmpty: 3, numericCount: 3, sum: 3, min: 1, max: 1 },
+            })
+        }),
+    )
+    h.publish(upstream)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(h.aggregate).toHaveBeenCalledTimes(1)
+    h.installed.dispose()
+    release()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(h.aggregate).toHaveBeenCalledTimes(1)
+    expect(h.setState).not.toHaveBeenCalled()
+  })
 
   it('gives Univer only the resident part of a million-row column selection', () => {
     const h = harness({ rowCount: 1_000_001 })

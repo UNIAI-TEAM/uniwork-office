@@ -44,7 +44,16 @@ export function PasswordDialog({
 }) {
   return (
     <div className="modal-backdrop">
-      <div className="modal gs-form pwd-dialog" role="dialog" aria-modal="true">
+      <form
+        className="modal gs-form pwd-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!busy && value) onSubmit()
+        }}
+      >
         <h2>{title}</h2>
         <p className="modal-desc">{body}</p>
         <label className={`fld${error ? ' has-error' : ''}`}>
@@ -56,19 +65,18 @@ export function PasswordDialog({
             autoFocus
             disabled={busy}
             onChange={onChange}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') onSubmit()
-            }}
           />
           {error && <FieldError>{error}</FieldError>}
         </label>
         <div className="modal-actions">
-          <button onClick={onCancel}>{cancelLabel}</button>
-          <button className="btn-primary" disabled={busy || !value} onClick={onSubmit}>
+          <button type="button" onClick={onCancel}>
+            {cancelLabel}
+          </button>
+          <button type="submit" className="btn-primary" disabled={busy || !value}>
             {submitLabel}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   )
 }

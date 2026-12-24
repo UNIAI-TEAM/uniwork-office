@@ -5,7 +5,11 @@ import { parseDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
-import { redactTextBetween, type RedactableNode } from '../src/renderer/ai/redact-view'
+import {
+  redactDocRange,
+  redactTextBetween,
+  type RedactableNode,
+} from '../src/renderer/ai/redact-view'
 import { buildDocContext, serializeRangeToHtml } from '../src/renderer/ai/protocol'
 import { listRevisionEntries } from '../src/renderer/ai/revision-ops'
 import { resolveQueueItem } from '../src/renderer/ai/edit-queue'
@@ -188,6 +192,19 @@ describe('a range with a withheld span in it', () => {
     }
   })
 
+  it('projects the same characters and complete markers at every pair of range boundaries', async () => {
+    const editor = await open(true)
+    const doc = editor.state.doc
+    const full = json(editor)
+    for (let from = 0; from <= doc.content.size; from++) {
+      for (let to = from; to <= doc.content.size; to++) {
+        expect(redactDocRange(doc, from, to), `range ${from}..${to}`).toBe(
+          redactTextBetween(full, from, to),
+        )
+      }
+    }
+  })
+
   it('leaves the text beside the span alone', async () => {
     const editor = await open(true)
     const text = redactTextBetween(json(editor), 1, editor.state.doc.content.size)
@@ -233,6 +250,23 @@ describe('what a selection sends to the model', () => {
     const html = serializeRangeToHtml(editor, 0, 1)
     expect(html).not.toContain(SECRET)
     expect(html).toContain('{{client phone}}')
+  })
+
+  it('keeps the selection around visible text after a substituted marker', async () => {
+    const editor = await open(true)
+    const text = editor.state.doc.firstChild!.textContent
+    const from = 1 + text.indexOf('invoice')
+    expect(serializeRangeToHtml(editor, 0, 0, { from, to: from + 'invoice'.length })).toContain(
+      '<sel>invoice</sel>',
+    )
+  })
+
+  it('selects the whole marker when the original selection clips the hidden text', async () => {
+    const editor = await open(true)
+    const from = 1 + editor.state.doc.firstChild!.textContent.indexOf(SECRET) + 1
+    expect(serializeRangeToHtml(editor, 0, 0, { from, to: from + 1 })).toContain(
+      '<sel>{{client phone}}</sel>',
+    )
   })
 
   it('leaves an unmarked document exactly as it was', async () => {

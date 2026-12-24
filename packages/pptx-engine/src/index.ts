@@ -5,6 +5,7 @@
  * path (proving fidelity). Element-level patch regeneration is left for Phase 3.
  */
 import { stripRedactExt, syncRedactExt } from './redaction-xml'
+import { MARKUP_TAG } from './scan'
 import JSZip from 'jszip'
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
 import { parseClrMap, parseTheme, themeWithOverride, type Theme } from './theme'
@@ -12,19 +13,23 @@ import {
   parseSlide,
   parseDecorations,
   parseBackground,
-  sliceGroupChildXmls,
+  sliceGroupChildren,
   type ParseContext,
 } from './parse'
-import {
-  parsePlaceholderMap,
-  parseMasterTextStyles,
-  parseDefaultTextStyle,
-  type TextStyleLevels,
-} from './placeholder'
+import { parsePlaceholderMap, parseMasterTextStyles, presentationTextDefaults } from './placeholder'
 import { isPresetShapeType } from './preset-shape-types'
 import { custGeomXml, parseCustGeom, validCustGeomPath, type CustGeomPath } from './custgeom'
 import { scaledChildSize } from './group-geometry'
-import { nextSlideId } from './slide-ids'
+import {
+  addContentTypeOverride,
+  addPartRelationship,
+  nextSlidePath,
+  registerSlideReference,
+  dropSlideReferences,
+  removeRelationshipsTo,
+  unregisterSlideReference,
+  SLIDE_CONTENT_TYPE,
+} from './package-registration'
 import {
   alternateContentBranches,
   generateParagraphXml,
@@ -59,10 +64,10 @@ import {
   type NewTableOptions,
 } from './insert'
 import { BLANK_SLIDE_XML } from './blank'
-import { escapeXmlAttr, hasContentTypeOverride, maxRelationshipIdNumber } from './xml-utils'
-import { elementSpid } from './animation'
+import { escapeXmlAttr, maxRelationshipIdNumber } from './xml-utils'
+import { elementSpid, pruneTimingForSpids } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
-import { ensureCreationId, matchesElementRef } from './identity'
+import { ensureCreationId, resolveElementRefs } from './identity'
 import { listMasterParts, parseMasterPart } from './master-edit'
 import type {
   Paragraph,
@@ -112,6 +117,7 @@ export {
   syncRedactExt,
 } from './redaction-xml'
 export { cleanupSupersededSlideResources }
+export { dropDanglingLinks } from './package-registration'
 export type { ResourceCleanupStats } from './resource-cleanup'
 export {
   animClassOf,
@@ -220,6 +226,7 @@ export {
   ensureCreationId,
   groupChildDurableId,
   matchesElementRef,
+  resolveElementRefs,
   slideDurableId,
 } from './identity'
 export { promoteSlideBackground, isBackgroundLikeElement } from './background-promote'
@@ -392,8 +399,13 @@ export interface OpenedPptx {
  * theme's clrScheme/fontScheme for that slide: PowerPoint resolves every schemeClr on it,
  * background included, against the override.
  */
-function slideTheme(archive: PackageArchive, slidePath: string, theme: Theme): Theme {
-  for (const rel of archive.readRels(slidePath).values()) {
+function slideTheme(
+  archive: PackageArchive,
+  slidePath: string,
+  rels: Map<string, Relationship>,
+  theme: Theme,
+): Theme {
+  for (const rel of rels.values()) {
     if (rel.type.endsWith('/themeOverride') && rel.targetMode !== 'External') {
       const xml = archive.readText(resolveTarget(slidePath, rel.target))
       if (xml) return themeWithOverride(theme, xml)
@@ -402,41 +414,40 @@ function slideTheme(archive: PackageArchive, slidePath: string, theme: Theme): T
   return theme
 }
 
-/** Parse one slide from the archive (assembling the inheritance-chain ctx); shared by openPptx and duplicateSlide. */
-function parseSlideFromArchive(archive: PackageArchive, slidePath: string): Slide | null {
+// Lives for one synchronous deck traversal only. Master/layout edits and undo replace
+// archive entries; a later materialize or reparse must read the new parts.
+interface DeckParse {
+  positions: Map<string, number>
+  inheritance: Map<string, ReturnType<typeof slideInheritanceCtx>>
+  defaultStyle: ReturnType<typeof presentationTextDefaults>
+}
+
+function parseSlideFromArchive(
+  archive: PackageArchive,
+  slidePath: string,
+  deck?: DeckParse,
+): Slide | null {
   const slideXml = archive.readText(slidePath)
   if (slideXml == null) return null
-
-  const chain = archive.resolveSlideChain(slidePath)
-  const ctx: ParseContext = {}
-  // Placeholder geometry + text style inheritance + background inheritance: layout first, master fallback (read-only)
-  const layoutXml = (chain.layoutPath ? archive.readText(chain.layoutPath) : undefined) ?? undefined
-  const masterXml = (chain.masterPath ? archive.readText(chain.masterPath) : undefined) ?? undefined
-  if (chain.themePath) {
-    const themeXml = archive.readText(chain.themePath)
-    if (themeXml) {
-      ctx.theme = slideTheme(archive, slidePath, parseTheme(themeXml))
-      // Dark masters remap schemeClr names (bg1→dk1 …); must be in place before any color resolution below
-      ctx.theme.clrMap = parseClrMap(masterXml, layoutXml, slideXml)
-      ctx.themeMediaRels = partMediaRels(archive, chain.themePath)
-    }
-  }
-  if (layoutXml) {
-    if (chain.layoutPath) ctx.layoutMediaRels = partMediaRels(archive, chain.layoutPath)
-    ctx.layoutPlaceholders = parsePlaceholderMap(layoutXml, ctx.theme, ctx.layoutMediaRels)
-    ctx.layoutBg = layoutXml
-  }
-  if (masterXml) {
-    if (chain.masterPath) ctx.masterMediaRels = partMediaRels(archive, chain.masterPath)
-    ctx.masterPlaceholders = parsePlaceholderMap(masterXml, ctx.theme, ctx.masterMediaRels)
-    ctx.masterTextStyles = parseMasterTextStyles(masterXml, ctx.theme, ctx.masterMediaRels)
-    ctx.masterBg = masterXml
-  }
-  // presentation.xml <p:defaultTextStyle>: base text defaults for non-placeholder shapes
-  const presXml = archive.readText('ppt/presentation.xml')
-  if (presXml) ctx.defaultTextStyle = parseDefaultTextStyle(presXml, ctx.theme)
-  // Media rId → zip path; chart rId → chart part content
   const rels = archive.readRels(slidePath)
+  const chain = archive.resolveSlideChain(slidePath, rels)
+  // A slide-local mapping or override changes all inherited colors/fonts on that slide.
+  const layoutKey =
+    deck &&
+    !slideXml.includes('overrideClrMapping') &&
+    !Array.from(rels.values()).some((rel) => rel.type.endsWith('/themeOverride'))
+      ? chain.layoutPath
+      : undefined
+  const template = layoutKey && deck?.inheritance.get(layoutKey)
+  const inherited = template
+    ? structuredClone(template)
+    : slideInheritanceCtx(archive, slidePath, slideXml, rels, chain, deck?.defaultStyle)
+  if (!template && layoutKey && deck && deck.inheritance.size < 16) {
+    // Parsed elements can acquire placeholder geometry and run defaults by reference.
+    // Keep a private copy, and bound the number of retained layouts during import.
+    deck.inheritance.set(layoutKey, structuredClone(inherited))
+  }
+  const ctx: ParseContext = { ...inherited }
   const mediaRels = new Map<string, string>()
   const chartXmls = new Map<string, string>()
   const chartMediaRels = new Map<string, Map<string, string>>()
@@ -458,8 +469,10 @@ function parseSlideFromArchive(archive: PackageArchive, slidePath: string): Slid
       hlinkRels.set(rel.id, rel.target)
     } else if (rel.type.endsWith('/slide')) {
       // Run-level slide jump: resolve the target slide file to its deck index
-      slideOrder ??= archive.readPresentation().slidePaths
-      const idx = slideOrder.indexOf(resolveTarget(slidePath, rel.target))
+      const target = resolveTarget(slidePath, rel.target)
+      const idx = deck
+        ? (deck.positions.get(target) ?? -1)
+        : (slideOrder ??= archive.readPresentation().slidePaths).indexOf(target)
       if (idx >= 0) hlinkRels.set(rel.id, `slide:${idx}`)
     } else if (rel.type.endsWith('/image')) {
       mediaRels.set(rel.id, resolveTarget(slidePath, rel.target))
@@ -563,14 +576,12 @@ function parseSlideFromArchive(archive: PackageArchive, slidePath: string): Slid
   })
 
   // master/layout decoration layer (logos/color bars + enabled footer/slide number/date), read-only render
-  const decorations = buildDecorations(archive, slidePath, slideXml, slide, layoutXml, masterXml, {
-    layoutPath: chain.layoutPath,
-    masterPath: chain.masterPath,
-    theme: ctx.theme,
-    masterPlaceholders: ctx.masterPlaceholders,
-    masterTextStyles: ctx.masterTextStyles,
-    defaultTextStyle: ctx.defaultTextStyle,
-  })
+  const decorations = buildDecorations(
+    slideXml,
+    slide,
+    inherited,
+    deck ? deck.positions.get(slidePath) : currentSlideIndex(archive, slidePath),
+  )
   if (decorations.length) slide.decorations = decorations
 
   return slide
@@ -612,31 +623,14 @@ function hfState(xml: string | undefined, attr: 'ftr' | 'sldNum' | 'dt'): 'on' |
  * - The slide-number field is replaced with the slide's actual index.
  */
 function buildDecorations(
-  archive: PackageArchive,
-  slidePath: string,
   slideXml: string,
   slide: Slide,
-  layoutXml: string | undefined,
-  masterXml: string | undefined,
-  parts: {
-    layoutPath?: string
-    masterPath?: string
-    theme?: Theme
-    masterPlaceholders?: ReturnType<typeof parsePlaceholderMap>
-    masterTextStyles?: ReturnType<typeof parseMasterTextStyles>
-    defaultTextStyle?: TextStyleLevels
-  },
+  parts: ReturnType<typeof slideInheritanceCtx>,
+  index: number | undefined,
 ): SlideElement[] {
+  const { layoutBg: layoutXml, masterBg: masterXml } = parts
   const out: SlideElement[] = []
-  // Slide number: this slide's index in presentation.xml's sldIdLst
-  let slideNum: number | undefined
-  try {
-    const idx = archive.readPresentation().slidePaths.indexOf(slidePath)
-    if (idx >= 0) slideNum = idx + 1
-  } catch {
-    /* missing slide-number substitution is acceptable */
-  }
-
+  const slideNum = index !== undefined && index >= 0 ? index + 1 : undefined
   const HF_ALL = ['ftr', 'sldNum', 'dt'] as const
   const enabled = new Set(
     HF_ALL.filter((k) => {
@@ -670,7 +664,7 @@ function buildDecorations(
     if (masterShown || hfTypes.size) {
       const ctx: ParseContext = {
         theme: parts.theme,
-        mediaRels: partMediaRels(archive, parts.masterPath),
+        mediaRels: parts.masterMediaRels,
         defaultTextStyle: parts.defaultTextStyle,
       }
       out.push(
@@ -688,7 +682,7 @@ function buildDecorations(
       // Layout footer placeholders often omit xfrm/font size, inheriting from the master
       const ctx: ParseContext = {
         theme: parts.theme,
-        mediaRels: partMediaRels(archive, parts.layoutPath),
+        mediaRels: parts.layoutMediaRels,
         masterPlaceholders: parts.masterPlaceholders,
         masterTextStyles: parts.masterTextStyles,
         defaultTextStyle: parts.defaultTextStyle,
@@ -707,16 +701,7 @@ function buildDecorations(
 
 export async function openPptx(bytes: Uint8Array): Promise<OpenedPptx> {
   const archive = await PackageArchive.open(bytes)
-  const { size, slidePaths } = archive.readPresentation()
-
-  const slides: Slide[] = []
-  for (const slidePath of slidePaths) {
-    const slide = parseSlideFromArchive(archive, slidePath)
-    if (slide) slides.push(slide)
-  }
-
-  const deck: SlideDeck = { slides, size, originalHash: archive.originalHash }
-  return { deck, archive }
+  return parseDeck(archive)
 }
 
 /**
@@ -726,11 +711,35 @@ export async function openPptx(bytes: Uint8Array): Promise<OpenedPptx> {
  * into the entries (commitSaved).
  */
 export function reparseDeck(opened: OpenedPptx): OpenedPptx {
-  const { archive } = opened
+  return parseDeck(opened.archive)
+}
+
+function currentSlideIndex(archive: PackageArchive, path: string): number | undefined {
+  try {
+    return archive.readPresentation().slidePaths.indexOf(path)
+  } catch {
+    return undefined // missing footer numbering must not prevent a standalone slide edit
+  }
+}
+
+function deckParseContext(archive: PackageArchive, slidePaths: string[]): DeckParse {
+  const positions = new Map<string, number>()
+  slidePaths.forEach((path, i) => {
+    if (!positions.has(path)) positions.set(path, i)
+  })
+  return {
+    positions,
+    inheritance: new Map(),
+    defaultStyle: presentationTextDefaults(archive.readText('ppt/presentation.xml') ?? ''),
+  }
+}
+
+function parseDeck(archive: PackageArchive): OpenedPptx {
   const { size, slidePaths } = archive.readPresentation()
+  const deck = deckParseContext(archive, slidePaths)
   const slides: Slide[] = []
   for (const slidePath of slidePaths) {
-    const slide = parseSlideFromArchive(archive, slidePath)
+    const slide = parseSlideFromArchive(archive, slidePath, deck)
     if (slide) slides.push(slide)
   }
   return { deck: { slides, size, originalHash: archive.originalHash }, archive }
@@ -998,14 +1007,11 @@ export function setSlideBackground(
 ): void {
   const previousXml = patchSlideXml(slide)
   slide.bodyPrefix = patchSlideBackgroundXml(slide.bodyPrefix, fill)
-  slide.background =
-    typeof fill === 'string'
-      ? { type: 'solid', color: fill }
-      : {
-          type: 'gradient',
-          stops: fill.stops.map((s) => ({ pos: s.pos, color: s.color })),
-          ...(fill.radial ? { path: 'circle' as const } : { angle: Math.round(fill.angle ?? 0) }),
-        }
+  // Read the small background fragment just written. This keeps live preview and
+  // reopen on the same color, stop precision and linear/path geometry.
+  const background = parseBackground(slide.bodyPrefix, {})
+  if (background) slide.background = background
+  else delete slide.background
   slide.bgOwn = true
   slide.structureDirty = true
   cleanupSupersededSlideResources(opened, slide, previousXml, patchSlideXml(slide))
@@ -1053,23 +1059,12 @@ function imageRelFor(archive: PackageArchive, slide: Slide, mediaPath: string): 
     if (rel.type.endsWith('/image') && resolveTarget(slide.path, rel.target) === mediaPath)
       return rel.id
   }
-  const relsPath = relsPathFor(slide.path)
-  const rels =
-    archive.readText(relsPath) ??
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'
-  const maxRid = maxRelationshipIdNumber(rels)
-  const rid = `rId${maxRid + 1}`
-  // slide parts live in ppt/slides/, media in ppt/media/
-  const target = mediaPath.replace(/^ppt\//, '../')
-  const relXml = `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${target}"/>`
-  archive.entries.set(
-    relsPath,
-    Buffer.from(
-      rels.replace('</Relationships>', () => `${relXml}</Relationships>`),
-      'utf8',
-    ),
+  return addPartRelationship(
+    archive,
+    slide.path,
+    IMAGE_REL_TYPE,
+    mediaPath.replace(/^ppt\//, '../'),
   )
-  return rid
 }
 
 /**
@@ -1083,15 +1078,15 @@ export function resetSlideBackground(opened: OpenedPptx, slide: Slide): void {
   slide.structureDirty = true
   const inherit = slideInheritanceCtx(opened.archive, slide.path)
   const inherited =
-    (inherit.layoutXml
-      ? parseBackground(inherit.layoutXml, {
+    (inherit.layoutBg
+      ? parseBackground(inherit.layoutBg, {
           theme: inherit.theme,
           mediaRels: inherit.layoutMediaRels,
           themeMediaRels: inherit.themeMediaRels,
         })
       : undefined) ??
-    (inherit.masterXml
-      ? parseBackground(inherit.masterXml, {
+    (inherit.masterBg
+      ? parseBackground(inherit.masterBg, {
           theme: inherit.theme,
           mediaRels: inherit.masterMediaRels,
           themeMediaRels: inherit.themeMediaRels,
@@ -1113,54 +1108,53 @@ export function setSlideBgGraphicsHidden(opened: OpenedPptx, slide: Slide, hidde
   slide.structureDirty = true
   const inherit = slideInheritanceCtx(opened.archive, slide.path)
   const decorations = buildDecorations(
-    opened.archive,
-    slide.path,
-    slide.bodyPrefix, // carries the fresh showMasterSp attribute
+    slide.bodyPrefix,
     slide,
-    inherit.layoutXml,
-    inherit.masterXml,
-    {
-      layoutPath: inherit.layoutPath,
-      masterPath: inherit.masterPath,
-      theme: inherit.theme,
-      masterPlaceholders: inherit.masterPlaceholders,
-      masterTextStyles: inherit.masterTextStyles,
-      defaultTextStyle: inherit.defaultTextStyle,
-    },
+    inherit,
+    currentSlideIndex(opened.archive, slide.path),
   )
   if (decorations.length) slide.decorations = decorations
   else delete slide.decorations
 }
 
 /** Layout/master inheritance bundle for one slide (theme + placeholder maps + part media rels). */
-function slideInheritanceCtx(archive: PackageArchive, slidePath: string) {
-  const chain = archive.resolveSlideChain(slidePath)
+function slideInheritanceCtx(
+  archive: PackageArchive,
+  slidePath: string,
+  slideXml = archive.readText(slidePath) ?? undefined,
+  rels = archive.readRels(slidePath),
+  chain = archive.resolveSlideChain(slidePath, rels),
+  defaultStyle = presentationTextDefaults(archive.readText('ppt/presentation.xml') ?? ''),
+) {
   const layoutXml = (chain.layoutPath ? archive.readText(chain.layoutPath) : undefined) ?? undefined
   const masterXml = (chain.masterPath ? archive.readText(chain.masterPath) : undefined) ?? undefined
   let theme: Theme | undefined
   if (chain.themePath) {
     const themeXml = archive.readText(chain.themePath)
     if (themeXml) {
-      theme = slideTheme(archive, slidePath, parseTheme(themeXml))
-      theme.clrMap = parseClrMap(masterXml, layoutXml, archive.readText(slidePath) ?? undefined)
+      theme = slideTheme(archive, slidePath, rels, parseTheme(themeXml))
+      theme.clrMap = parseClrMap(masterXml, layoutXml, slideXml)
     }
   }
-  const presXml = archive.readText('ppt/presentation.xml')
   const masterMediaRels = chain.masterPath ? partMediaRels(archive, chain.masterPath) : undefined
+  const layoutMediaRels = chain.layoutPath ? partMediaRels(archive, chain.layoutPath) : undefined
   return {
     layoutPath: chain.layoutPath,
     masterPath: chain.masterPath,
-    layoutXml,
-    masterXml,
+    layoutBg: layoutXml,
+    masterBg: masterXml,
     theme,
+    layoutPlaceholders: layoutXml
+      ? parsePlaceholderMap(layoutXml, theme, layoutMediaRels)
+      : undefined,
     masterPlaceholders: masterXml
       ? parsePlaceholderMap(masterXml, theme, masterMediaRels)
       : undefined,
     masterTextStyles: masterXml
       ? parseMasterTextStyles(masterXml, theme, masterMediaRels)
       : undefined,
-    defaultTextStyle: presXml ? parseDefaultTextStyle(presXml, theme) : undefined,
-    layoutMediaRels: chain.layoutPath ? partMediaRels(archive, chain.layoutPath) : undefined,
+    defaultTextStyle: defaultStyle(theme),
+    layoutMediaRels,
     masterMediaRels,
     themeMediaRels: chain.themePath ? partMediaRels(archive, chain.themePath) : undefined,
   }
@@ -1943,19 +1937,6 @@ export function replacePictureBytes(
 
 // ── New slides (duplicate an existing slide / blank slide) ────────────
 
-const SLIDE_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml'
-const SLIDE_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide'
-
-/** New slide part path: number = existing max + 1. */
-function nextSlidePath(archive: PackageArchive): string {
-  let maxNum = 0
-  for (const path of archive.entries.keys()) {
-    const m = /^ppt\/slides\/slide(\d+)\.xml$/.exec(path)
-    if (m) maxNum = Math.max(maxNum, Number(m[1]))
-  }
-  return `ppt/slides/slide${maxNum + 1}.xml`
-}
-
 /**
  * Register a new slide part (already written into the archive) with the package
  * and insert it into the deck: add an Override to [Content_Types].xml, register a
@@ -1980,34 +1961,7 @@ function registerNewSlide(opened: OpenedPptx, sourceIndex: number, newPath: stri
     )
   }
 
-  const presRelsPath = 'ppt/_rels/presentation.xml.rels'
-  const presRels = archive.readText(presRelsPath)
-  const presPath = 'ppt/presentation.xml'
-  const pres = archive.readText(presPath)
-  if (!presRels || !pres) return null
-  const maxRid = maxRelationshipIdNumber(presRels)
-  const newRid = `rId${maxRid + 1}`
-  const relXml = `<Relationship Id="${newRid}" Type="${SLIDE_REL_TYPE}" Target="${newPath.slice('ppt/'.length)}"/>`
-  archive.entries.set(
-    presRelsPath,
-    Buffer.from(
-      presRels.replace('</Relationships>', () => `${relXml}</Relationships>`),
-      'utf8',
-    ),
-  )
-
-  const newSldId = `<p:sldId id="${nextSlideId(pres)}" r:id="${newRid}"/>`
-  // Insert after the source slide's sldId; append to the end of the list when not found
-  const srcRid = [...archive.readRels(presPath).values()].find(
-    (r) => resolveTarget(presPath, r.target) === src.path,
-  )?.id
-  const srcTag = srcRid
-    ? new RegExp(`<p:sldId\\s[^>]*r:id="${srcRid}"[^>]*/>`).exec(pres)?.[0]
-    : undefined
-  const nextPres = srcTag
-    ? pres.replace(srcTag, () => `${srcTag}${newSldId}`)
-    : pres.replace('</p:sldIdLst>', () => `${newSldId}</p:sldIdLst>`)
-  archive.entries.set(presPath, Buffer.from(nextPres, 'utf8'))
+  if (!registerSlideReference(archive, src.path, sourceIndex, newPath)) return null
 
   const slide = parseSlideFromArchive(archive, newPath)
   if (!slide) return null
@@ -2351,35 +2305,64 @@ export function insertSlideWithLayout(
 
 /**
  * Delete a slide: the sldId in presentation.xml, the presentation rels, the
- * [Content_Types] Override, the slide part and its rels are all removed;
- * deck.slides synced. Refused when only one slide remains.
+ * [Content_Types] Override, the slide part and its rels are all removed, and so
+ * are links to it from other parts; deck.slides synced. Refused when only one slide remains.
  */
 export function deleteSlide(opened: OpenedPptx, index: number): boolean {
   const { deck, archive } = opened
   const slide = deck.slides[index]
   if (!slide || deck.slides.length <= 1) return false
 
-  const presPath = 'ppt/presentation.xml'
-  const presRelsPath = 'ppt/_rels/presentation.xml.rels'
-  const pres = archive.readText(presPath)
-  const presRels = archive.readText(presRelsPath)
-  if (!pres || !presRels) return false
-  const rid = [...archive.readRels(presPath).values()].find(
-    (r) => resolveTarget(presPath, r.target) === slide.path,
-  )?.id
-  if (!rid) return false
-
-  const sldTag = new RegExp(`<p:sldId\\s[^>]*r:id=["']${rid}["'][^>]*/>`).exec(pres)?.[0]
-  if (!sldTag) return false
-  archive.entries.set(presPath, Buffer.from(pres.replace(sldTag, ''), 'utf8'))
-  const relTag = new RegExp(`<Relationship\\s[^>]*Id=["']${rid}["'][^>]*/>`).exec(presRels)?.[0]
-  if (relTag) {
-    archive.entries.set(presRelsPath, Buffer.from(presRels.replace(relTag, ''), 'utf8'))
-  }
-
-  removePartWithOwnedResources(archive, slide.path)
+  if (!unregisterSlideReference(archive, slide.path, index)) return false
   deck.slides.splice(index, 1)
+  if (!deck.slides.some((other) => other.path === slide.path)) {
+    removePartWithOwnedResources(archive, slide.path)
+    dropLinksToRemovedSlide(opened, slide.path)
+  }
   return true
+}
+
+/**
+ * Remove what still points at a deleted slide. A link left behind makes the
+ * package invalid, and jumps to an unrelated slide once the part name is reused.
+ */
+function dropLinksToRemovedSlide(opened: OpenedPptx, removedPath: string): void {
+  const { archive, deck } = opened
+  const links = removeRelationshipsTo(archive, removedPath)
+  if (!links.size) return
+  const context = deckParseContext(archive, archive.readPresentation().slidePaths)
+  for (const [source, ids] of links) {
+    // Two entries can show one part: saving writes the last edited copy, and once
+    // that is saved the other copy is out of date while the archive is not
+    const edited = deck.slides.filter((s) => s.path === source && slideIsDirty(s)).at(-1)
+    const xml = edited ? patchSlideXml(edited) : archive.readText(source)
+    if (xml == null) continue
+    archive.entries.set(
+      source,
+      Buffer.from(
+        dropSlideReferences(xml, (id) => ids.has(id)),
+        'utf8',
+      ),
+    )
+    deck.slides.forEach((old, i) => {
+      if (old.path !== source) return
+      const fresh = parseSlideFromArchive(archive, source, context)
+      if (!fresh) return
+      // The window still shows this slide under its current element ids
+      keepElementIds(old.elements, fresh.elements)
+      fresh.structureDirty = true
+      deck.slides[i] = fresh
+    })
+  }
+}
+
+function keepElementIds(from: readonly SlideElement[], to: readonly SlideElement[]): void {
+  for (const [i, el] of to.entries()) {
+    const old = from[i]
+    if (old?.type !== el.type) continue
+    el.id = old.id
+    if (old.type === 'group' && el.type === 'group') keepElementIds(old.children, el.children)
+  }
 }
 
 export type ReorderDirection = 'front' | 'back' | 'forward' | 'backward'
@@ -2413,11 +2396,26 @@ export function reorderElement(slide: Slide, elementId: string, dir: ReorderDire
  * the render tree for the whole slide.
  */
 export function materializeSlide(opened: OpenedPptx, slideIndex: number): Slide | null {
+  return materializeSlideAt(opened, slideIndex)
+}
+
+/** Re-resolve inheritance after a master/layout edit, keeping pending slide edits unsaved. */
+export function materializeAllSlides(opened: OpenedPptx): void {
+  const { archive, deck } = opened
+  const context = deckParseContext(archive, archive.readPresentation().slidePaths)
+  for (let i = 0; i < deck.slides.length; i++) materializeSlideAt(opened, i, context)
+}
+
+function materializeSlideAt(
+  opened: OpenedPptx,
+  slideIndex: number,
+  context?: DeckParse,
+): Slide | null {
   const { deck, archive } = opened
   const slide = deck.slides[slideIndex]
   if (!slide) return null
   archive.entries.set(slide.path, Buffer.from(patchSlideXml(slide), 'utf8'))
-  const fresh = parseSlideFromArchive(archive, slide.path)
+  const fresh = parseSlideFromArchive(archive, slide.path, context)
   if (!fresh) return null
   // a reparse is not a save: the edits it baked into the XML are still unsaved
   if (slideIsDirty(slide)) fresh.structureDirty = true
@@ -2897,28 +2895,20 @@ export function ensureTableStylePart(
   if (existing === next) return
   archive.entries.set(path, Buffer.from(next, 'utf8'))
   if (existing) return
-  const ctPath = '[Content_Types].xml'
-  const ct = archive.readText(ctPath)
-  if (ct && !hasContentTypeOverride(ct, path)) {
-    archive.entries.set(
-      ctPath,
-      Buffer.from(
-        ct.replace(
-          '</Types>',
-          `<Override PartName="/${path}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml"/></Types>`,
-        ),
-        'utf8',
-      ),
-    )
-  }
+  addContentTypeOverride(
+    archive,
+    path,
+    'application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml',
+  )
   const presRelsPath = 'ppt/_rels/presentation.xml.rels'
   const presRels = archive.readText(presRelsPath)
   if (presRels && !presRels.includes('/relationships/tableStyles"')) {
-    const maxRid = maxRelationshipIdNumber(presRels)
-    const rel = `<Relationship Id="rId${maxRid + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles" Target="tableStyles.xml"/>`
-    archive.entries.set(
-      presRelsPath,
-      Buffer.from(presRels.replace('</Relationships>', rel + '</Relationships>'), 'utf8'),
+    addPartRelationship(
+      archive,
+      'ppt/presentation.xml',
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles',
+      'tableStyles.xml',
+      presRels,
     )
   }
 }
@@ -4342,8 +4332,8 @@ export function reassembleSlideXml(slide: Slide): string {
 /**
  * Group multiple editable elements (text/shape/picture) into one p:grpSp.
  *
- * - Removes the selected elements from slide.elements, builds the p:grpSp XML and appends at the slide end
- * - Goes through the appendRawElements → materialize path (structureDirty=true, rebuilt on save)
+ * - Removes the selected elements from slide.elements, builds the p:grpSp XML and puts it at the level of the topmost one
+ * - Goes through the materialize path (structureDirty=true, rebuilt on save)
  * - Only accepts text/shape/picture; passthrough/table/chart/group are refused outright
  * - Requires at least 2 elements
  *
@@ -4361,13 +4351,9 @@ export function groupElements(
   // op (parse-time id, durable e_<guid8>, e_<cNvPr id>), deduplicated in case
   // two forms name the same element.
   const GROUPABLE = new Set(['text', 'shape', 'picture'])
-  const targets = [
-    ...new Set(
-      sourceIds
-        .map((id) => slide.elements.find((e) => matchesElementRef(e, id)))
-        .filter(Boolean) as SlideElement[],
-    ),
-  ]
+  const members = new Set(resolveElementRefs(slide.elements, sourceIds))
+  // Slide order, not request order: the members keep their stacking inside the group
+  const targets = slide.elements.filter((el) => members.has(el))
   if (targets.length < 2) return null
   if (targets.some((e) => !GROUPABLE.has(e.type))) return null
 
@@ -4380,15 +4366,20 @@ export function groupElements(
   // Build the grpSp XML
   const grpXml = buildGrpSpXml(slide, bbox, childrenXml)
 
-  // Remove the selected elements from the current slide
-  const grouped = new Set(targets)
-  slide.elements = slide.elements.filter((e) => !grouped.has(e))
-
-  // Append the grpSp and reparse
-  const result = appendRawElements(opened, slideIndex, [grpXml])
-  if (!result) return null
-
-  return { slide: result.slide, groupId: result.elementIds[result.elementIds.length - 1]! }
+  // The group takes the place of its topmost member, as in PowerPoint
+  const top = targets[targets.length - 1]!
+  slide.elements = slide.elements.filter((el) => el === top || !members.has(el))
+  const at = slide.elements.indexOf(top)
+  slide.elements[at] = {
+    id: top.id,
+    type: 'passthrough',
+    kind: 'unknown',
+    transform: top.transform,
+    anchor: { ...top.anchor, originalXml: grpXml },
+  }
+  slide.structureDirty = true
+  const fresh = materializeSlide(opened, slideIndex)
+  return fresh ? { slide: fresh, groupId: fresh.elements[at]!.id } : null
 }
 
 /**
@@ -4435,18 +4426,24 @@ export function ungroupElement(
 
   // Direct child fragments in document order — same order as grp.children (parseGroup
   // sorts by source offset), so index i on both sides refers to the same child
-  const childXmls = sliceGroupChildXmls(grp.anchor.originalXml)
+  const source = grp.anchor.originalXml
+  const open = source.matchAll(MARKUP_TAG).next().value?.[0]
+  const close = source.lastIndexOf('</p:grpSp>')
+  if (!open || !/^<p:grpSp[\s>]/.test(open) || close < open.length) return null
+  const slices = sliceGroupChildren(source, true)
+  const isContainerProperty = (name: string) => name === 'p:nvGrpSpPr' || name === 'p:grpSpPr'
+  const children = slices.filter((s) => !isContainerProperty(s.name))
+  // Unknown children (including AlternateContent) cannot be repositioned safely.
+  if (children.length !== grp.children.length) return null
+  const attributes = /\s+([\w:.-]+)\s*=\s*(?:"[^"]*"|'[^']*')/g
+  const bindings = [...open.matchAll(attributes)].filter(
+    (m) => m[1] === 'xmlns' || m[1]!.startsWith('xmlns:'),
+  )
 
   // Convert each child's coordinates into the slide coordinate system
   const liftedXmls: string[] = []
-  for (let i = 0; i < childXmls.length; i++) {
-    const childXml = childXmls[i]!
-    const child = grp.children[i]
-    if (!child) {
-      // No corresponding model (e.g. an unparsed child), keep as-is
-      liftedXmls.push(childXml)
-      continue
-    }
+  for (const [i, { xml: childXml }] of children.entries()) {
+    const child = grp.children[i]!
     const t = child.transform
     const co = t.offset
     const { w, h } = scaledChildSize(co.cx, co.cy, t.rot, scaleX, scaleY)
@@ -4465,20 +4462,42 @@ export function ungroupElement(
       flipH: flipH !== t.flipH,
       flipV: flipV !== t.flipV,
     }
-    liftedXmls.push(patchElementXfrm({ ...child, transform }, childXml))
+    let lifted = patchElementXfrm({ ...child, transform }, childXml)
+    if (bindings.length) {
+      const head = lifted.matchAll(MARKUP_TAG).next().value?.[0] ?? ''
+      const own = new Set([...head.matchAll(attributes)].map((m) => m[1]))
+      const missing = bindings
+        .filter((m) => !own.has(m[1]))
+        .map((m) => m[0])
+        .join('')
+      lifted = lifted.replace(/^<[\w:.-]+/, (tag) => tag + missing)
+    }
+    liftedXmls.push(lifted)
   }
 
-  // Remove the group from the slide
-  slide.elements = slide.elements.filter((e) => e.id !== sourceId)
-
-  if (liftedXmls.length === 0) {
-    // Empty group or extraction failed; just materialize
-    slide.structureDirty = true
-    return materializeSlide(opened, slideIndex)
+  // Replace at the group's stacking position. Keep the untouched XML between
+  // siblings, and the group's own trailing gap, until fresh anchors are scanned.
+  const parts: string[] = []
+  let cursor = open.length
+  let childIndex = 0
+  for (const slice of slices) {
+    parts.push(source.slice(cursor, slice.start))
+    if (!isContainerProperty(slice.name)) parts.push(liftedXmls[childIndex++]!)
+    cursor = slice.start + slice.xml.length
   }
-
-  const result = appendRawElements(opened, slideIndex, liftedXmls)
-  return result?.slide ?? null
+  parts.push(source.slice(cursor, close))
+  slide.elements[slide.elements.indexOf(grp)] = {
+    id: grp.id,
+    type: 'passthrough',
+    kind: 'unknown',
+    transform: grp.transform,
+    anchor: { ...grp.anchor, originalXml: parts.join('') },
+  }
+  // The group's own effects have no target any more, and the next new shape would reuse its id.
+  const spid = elementSpid(grp)
+  if (spid != null) pruneTimingForSpids(slide, new Set([spid]))
+  slide.structureDirty = true
+  return materializeSlide(opened, slideIndex)
 }
 
 // ── In-group editing (patching group children; no ungrouping) ────────────
@@ -4487,23 +4506,6 @@ export function ungroupElement(
 // byte anchors. In-group editing applies surgical patches to child slices inside
 // originalXml, with structureDirty=true triggering the save rebuild.
 // Slices match model children by <p:cNvPr id> (nvId) (document order ≠ children array order).
-
-/** End position of the <tag …> element at start (incl. closing tag; correct for self-closing and same-name nesting). */
-function elementEnd(xml: string, start: number, tag: string): number {
-  const re = new RegExp(`<${tag}(?=[\\s/>])[^>]*>|</${tag}>`, 'g')
-  re.lastIndex = start
-  let depth = 0
-  for (let m = re.exec(xml); m; m = re.exec(xml)) {
-    if (m[0].startsWith('</')) {
-      if (--depth === 0) return m.index + m[0].length
-    } else if (m[0].endsWith('/>')) {
-      if (depth === 0) return m.index + m[0].length
-    } else {
-      depth++
-    }
-  }
-  return -1
-}
 
 export interface GroupChildSlice {
   start: number
@@ -4514,29 +4516,10 @@ export interface GroupChildSlice {
 
 /** Direct child slices of the group XML (document order; a nested group's inner elements are not double-counted). */
 export function groupChildSlices(grpXml: string): GroupChildSlice[] {
-  // The content region starts after the group's own </p:grpSpPr> (preceded by the group's nv/grpSpPr)
-  const prM = /<p:grpSpPr\b[^>]*\/>|<\/p:grpSpPr>/.exec(grpXml)
-  let pos = prM ? prM.index + prM[0].length : 0
-  const openRe = /<(p:(?:sp|pic|grpSp|graphicFrame|cxnSp)|mc:AlternateContent)(?=[\s/>])/g
-  const slices: GroupChildSlice[] = []
-  for (;;) {
-    openRe.lastIndex = pos
-    const m = openRe.exec(grpXml)
-    if (!m) break
-    const end = elementEnd(grpXml, m.index, m[1]!)
-    if (end < 0) break
-    // a markup-compatibility block is one child modelled from one branch; never edit its
-    // branches as if they were two shapes
-    if (m[1] === 'mc:AlternateContent') {
-      pos = end
-      continue
-    }
-    const xml = grpXml.slice(m.index, end)
+  return sliceGroupChildren(grpXml).map(({ start, xml }) => {
     const nvId = /<p:cNvPr\b[^>]*\bid="([^"]+)"/.exec(xml)?.[1]
-    slices.push({ start: m.index, end, xml, ...(nvId != null ? { nvId } : {}) })
-    pos = end
-  }
-  return slices
+    return { start, end: start + xml.length, xml, ...(nvId != null ? { nvId } : {}) }
+  })
 }
 
 /** Patch the in-group slice matching child.nvId in place; returns true on success. */

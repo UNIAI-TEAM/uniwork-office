@@ -21,6 +21,7 @@ const env = vi.hoisted(() => {
     dir: '',
     handlers: new Map<string, (...args: never[]) => unknown>(),
     saveDialogPath: '' as string,
+    messageBox: undefined as (() => Promise<{ response: number }>) | undefined,
     saveDialogOptions: [] as Array<{ defaultPath?: string }>,
   }
 })
@@ -33,6 +34,7 @@ vi.mock('electron', () => ({
     whenReady: () => Promise.resolve(),
   },
   dialog: {
+    showMessageBox: () => env.messageBox?.(),
     showSaveDialog: async (...args: unknown[]) => {
       env.saveDialogOptions.push(args.at(-1) as { defaultPath?: string })
       return { canceled: false, filePath: env.saveDialogPath }
@@ -41,7 +43,7 @@ vi.mock('electron', () => ({
   clipboard: { writeBuffer: () => {} },
   ipcMain: {
     handle: (channel: string, fn: (...args: never[]) => unknown) => env.handlers.set(channel, fn),
-    on: () => {},
+    on: (channel: string, fn: (...args: never[]) => unknown) => env.handlers.set(channel, fn),
     removeHandler: () => {},
   },
   BrowserWindow: class {
@@ -72,10 +74,12 @@ vi.mock('../src/main/shaped-metrics', () => ({
 import { createBlankPptx, openPptx } from '@genoffice/pptx-engine'
 import {
   clearSlidesRecovery,
+  discardSlidesRecovery,
   queueSlidesForView,
   slidesRecoveryEpochEntries,
   recoveryCopyMtime,
   registerSlidesIpc,
+  requestSlidesClose,
   saveSessionDeckTo,
   setSlidesUserSaveHook,
   setUniworkDocumentPolicy,
@@ -211,6 +215,87 @@ describe('uniworkSaveDecision (pure gate)', () => {
 })
 
 describe('slides:save UniWork seam', () => {
+  it('saves two simultaneous new decks to distinct complete files', async () => {
+    session.path = ''
+    const second = { ...session, opened: await openPptx(await createBlankPptx()) }
+    sessions.set(WC + 1, second)
+    const save = env.handlers.get('slides:save')! as (
+      ...args: unknown[]
+    ) => Promise<{ ok: boolean; path: string }>
+    const results = await Promise.all([WC, WC + 1].map((id) => save({ sender: { id } })))
+    expect(results.map((r) => r.ok)).toEqual([true, true])
+    expect(session.path).not.toBe(second.path)
+    for (const r of results)
+      expect((await openPptx(readFileSync(r.path))).deck.slides).toHaveLength(1)
+  })
+  it('does not close a replacement deck on a discard answer meant for the former deck', async () => {
+    session.metaDirty = true
+    let answer!: (value: { response: number }) => void
+    env.messageBox = () =>
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    try {
+      const wc = { id: WC, isDestroyed: () => false } as Parameters<typeof requestSlidesClose>[0]
+      const closing = requestSlidesClose(wc)
+      sessions.set(WC, { ...session, path: join(env.dir, 'replacement.pptx') })
+      answer({ response: 1 })
+      expect(await closing).toBe(false)
+    } finally {
+      env.messageBox = undefined
+    }
+  })
+  it("the close prompt tells Don't save apart from Save and Cancel", async () => {
+    const wc = {
+      id: WC,
+      isDestroyed: () => false,
+      // the renderer saves at once
+      send: () => {
+        session.metaDirty = false
+        env.handlers.get('slides:close-save-result')!(
+          { sender: { id: WC } } as never,
+          true as never,
+        )
+      },
+    } as unknown as Parameters<typeof requestSlidesClose>[0]
+    const answers = []
+    try {
+      for (const response of [0, 1, 2]) {
+        session.metaDirty = true
+        env.messageBox = async () => ({ response })
+        const discarded = vi.fn()
+        answers.push([await requestSlidesClose(wc, null, discarded), discarded.mock.calls.length])
+      }
+    } finally {
+      env.messageBox = undefined
+    }
+    expect(answers).toEqual([
+      [true, 0],
+      [true, 1],
+      [false, 0],
+    ])
+  })
+  it('a deck open in two editors that both close is asked about once, by the last of them', async () => {
+    const prompt = vi.fn(async () => ({ response: 2 }))
+    env.messageBox = prompt
+    const [first, second] = [WC, 2].map(
+      (id) => ({ id, isDestroyed: () => false }) as Parameters<typeof requestSlidesClose>[0],
+    )
+    session.metaDirty = true
+    sessions.set(2, session)
+    try {
+      expect(await requestSlidesClose(first!)).toBe(true)
+      // both views live until the window itself closes
+      expect(await requestSlidesClose(second!)).toBe(false)
+      expect(prompt).toHaveBeenCalledTimes(1)
+      // that Cancel kept both: either of them may leave the deck to the other again
+      expect(await requestSlidesClose(first!)).toBe(true)
+      expect(prompt).toHaveBeenCalledTimes(1)
+    } finally {
+      sessions.delete(2)
+      env.messageBox = undefined
+    }
+  })
   it('null policy: an explicit save writes and fires the hook once', async () => {
     const r = (await call('slides:save')) as { ok: boolean; path?: string }
     expect(r.ok).toBe(true)
@@ -567,6 +652,22 @@ describe('reload window state tied to the webContents lifecycle', () => {
 })
 
 describe('recovery copy cleared while an autosave tick is in flight', () => {
+  it.each(['titled', 'untitled'])('does not resurrect a discarded %s draft', async (kind) => {
+    if (kind === 'untitled') session.path = ''
+    session.metaDirty = true
+    const files = () =>
+      readdirSync(env.dir, { recursive: true, encoding: 'utf8' })
+        .filter((name) => name.endsWith('.pptx'))
+        .sort()
+    const before = files()
+    vi.advanceTimersByTime(30_000)
+    expect(slidesRecoveryEpochEntries()).toBe(1)
+    discardSlidesRecovery({ id: WC } as never)
+    sessions.delete(WC)
+    await vi.waitFor(() => expect(slidesRecoveryEpochEntries()).toBe(0))
+    expect(files()).toEqual(before)
+  })
+
   it('removes the copy the tick wrote after queueSlidesForView cleared it (target gone)', async () => {
     session.metaDirty = true
     expect(recoveryCopyMtime(deckPath)).toBeNull()

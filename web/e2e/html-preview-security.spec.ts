@@ -326,14 +326,20 @@ test('html preview: a page that reloads itself still gets its copy and port', as
   await previewFrame(page)!.evaluate(() => {
     ;(window as unknown as { __first: boolean }).__first = true
   })
-  await previewFrame(page)!.evaluate(() => location.reload())
+  const preview = previewFrame(page)!
+  // location.reload() returns before the old execution context is replaced. Wait for this
+  // frame's navigation inside the existing readiness deadline before reading the new document.
+  const committed = page.waitForEvent('framenavigated', (frame) => frame === preview)
+  await preview.evaluate(() => location.reload())
   await expect
     .poll(
-      () =>
-        previewFrame(page)?.evaluate(() => {
+      async () => {
+        await committed
+        return preview.evaluate(() => {
           const w = window as unknown as { __first?: boolean; __loadedWithPort?: boolean }
           return document.title === 'Self reload' && w.__first !== true && w.__loadedWithPort
-        }),
+        })
+      },
       { timeout: 30_000 },
     )
     .toBe(true)

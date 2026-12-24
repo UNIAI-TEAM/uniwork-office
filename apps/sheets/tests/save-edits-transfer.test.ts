@@ -5,7 +5,7 @@
  * and must not leak abandoned uploads.
  */
 import { describe, expect, it } from 'vitest'
-import { SaveEditsTransferStore } from '../src/main/save-edits-transfer'
+import { SaveEditsTransferStore } from '../src/shared/save-edits-transfer'
 import type { WorkbookCellEdit } from '../src/shared/desktop-api'
 
 const SESSION = '5d4f6f7a-1c2b-4e3d-9a8f-0b1c2d3e4f5a'

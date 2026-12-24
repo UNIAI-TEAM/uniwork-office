@@ -68,20 +68,26 @@ export function buildFrontmatterRaw(inner: string): string {
  * The body content is kept; a toggle summary degrades to a bold paragraph.
  */
 export function stripLegacyFencedDivs(body: string): string {
+  if (!/^:::(?:callout|toggle)/m.test(body)) return body
   const lines = body.split('\n')
   const out: string[] = []
   let codeFence: string | null = null
   let openDivs = 0
   for (const line of lines) {
-    const fence = /^(`{3,}|~{3,})/.exec(line.trimStart())
+    const fence = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(line)
     if (codeFence) {
       out.push(line)
-      if (fence && fence[1][0] === codeFence[0] && fence[1].length >= codeFence.length) {
+      if (
+        fence &&
+        fence[1][0] === codeFence[0] &&
+        fence[1].length >= codeFence.length &&
+        /^[ \t]*$/.test(fence[2])
+      ) {
         codeFence = null
       }
       continue
     }
-    if (fence) {
+    if (fence && (fence[1][0] === '~' || !fence[2].includes('`'))) {
       codeFence = fence[1]
       out.push(line)
       continue

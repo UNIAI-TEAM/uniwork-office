@@ -386,6 +386,36 @@ describe('save', () => {
     expect(dec(t.mock.bytesOf(t.file.fileId))).toBe('v1|5:0=1,6:0=2')
   })
 
+  it.each(['incomplete', 'out of order'] as const)(
+    'never saves an %s batch of edits',
+    async (fault) => {
+      const t = setup()
+      const wb = await t.boot()
+      const transfer = {
+        sessionId: wb.sessionId,
+        transferId: '11111111-1111-4111-8111-111111111111',
+      }
+      await t.desktop.beginSaveEditsTransfer({ ...transfer, total: 2 })
+      const chunk = {
+        ...transfer,
+        editsJson: JSON.stringify(saveRequest(wb.sessionId, [[0, 0, 88]]).edits),
+      }
+      if (fault === 'out of order') {
+        await expect(t.desktop.sendSaveEditsChunk({ ...chunk, seq: 1 })).rejects.toThrow(/order/)
+      } else {
+        await t.desktop.sendSaveEditsChunk({ ...chunk, seq: 0 })
+      }
+      await expect(
+        t.desktop.saveWorkbookEdits({
+          ...saveRequest(wb.sessionId, []),
+          editsTransferId: transfer.transferId,
+        }),
+      ).rejects.toThrow(/transfer/i)
+      expect(t.fake.serialized).toEqual([])
+      expect(dec(t.mock.bytesOf(t.file.fileId))).toBe('v1')
+    },
+  )
+
   it('save as: api.saveAs with an .xlsx name and the source file; a cancelled dialog is a cancel', async () => {
     const t = setup()
     const wb = await t.boot()

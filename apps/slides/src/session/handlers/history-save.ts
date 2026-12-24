@@ -15,6 +15,7 @@ import {
   sessions,
   settleStaleHistoryBatch,
   takeSnapshot,
+  type Session,
 } from '../state'
 
 async function saveAs(ctx: HandlerContext, defaultName: string) {
@@ -29,7 +30,7 @@ async function saveAs(ctx: HandlerContext, defaultName: string) {
     // the host refused the chooser's answer (a legacy extension): nothing is written
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
-  if (!target) return { ok: false }
+  if (!target || sessions.get(ctx.clientId) !== session) return { ok: false }
   // A view-only UniWork path is refused (cancel shape); picking the deck's own
   // file is an explicit Save of it and reports a user save, any other target is
   // a plain local copy
@@ -40,23 +41,49 @@ async function saveAs(ctx: HandlerContext, defaultName: string) {
     targetPath: target,
   }) ?? { write: true, fireHook: false }
   if (!gate.write) return { ok: false }
+  return persistDeck(ctx, session, target, true, gate.fireHook)
+}
+
+/** Both save commands publish the host result before clearing the matching edit snapshot. */
+async function persistDeck(
+  ctx: HandlerContext,
+  session: Session,
+  target: string,
+  saveAs: boolean,
+  fireHook: boolean,
+) {
+  const previousPath = session.path
+  const first = !saveAs && !previousPath
+  const metaRev = session.metaRev
+  // The web writer exchanges a provisional untitled target for the server file id.
+  if (first) session.path = target
   try {
-    const metaRevAtSave = session.metaRev ?? 0
-    await ctx.host.writeDeck(session.opened, target)
-    const previousPath = session.path
-    session.path = target
+    await ctx.host.writeDeck(session.opened, target, first)
+  } catch (err) {
+    if (first && session.path === target) session.path = ''
+    return { ok: false, error: String(err) }
+  }
+  const current = () => sessions.get(ctx.clientId) === session
+  if (!current()) return { ok: false }
+  try {
+    if (saveAs) session.path = target
+    if (first) {
+      await ctx.host.saved({ kind: 'untitled', session, path: session.path })
+      if (!current()) return { ok: false }
+    }
     await ctx.host.saved({
-      kind: 'saveAs',
+      kind: saveAs ? 'saveAs' : 'save',
       session,
-      path: target,
-      ...(previousPath ? { previousPath } : {}),
+      path: session.path,
+      ...(saveAs && previousPath ? { previousPath } : {}),
     })
+    if (!current()) return { ok: false }
     commitSaved(session.opened)
-    if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
-    if (gate.fireHook) ctx.host.userSaved?.(target)
+    if (session.metaRev === metaRev) session.metaDirty = false
+    if (fireHook) ctx.host.userSaved?.(session.path)
     return {
       ok: true,
-      path: target,
+      path: session.path,
       slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
     }
   } catch (err) {
@@ -147,29 +174,13 @@ export const historySaveHandlers = {
     if (!gate.write) return { ok: false }
     // Untitled (new blank file): the first save goes to the host's untitled target
     // without a dialog (the desktop lands it in the drafts folder; Save As keeps its dialog)
-    if (!session.path) {
-      session.path = ctx.host.saveTarget.untitled()
-      await ctx.host.saved({ kind: 'untitled', session, path: session.path })
-    }
-    try {
-      const metaRevAtSave = session.metaRev ?? 0
-      await ctx.host.writeDeck(session.opened, session.path)
-      await ctx.host.saved({ kind: 'save', session, path: session.path })
-      // Bake the saved patches back into the in-memory model (clears dirty, syncs
-      // anchor.originalXml with disk) — a full reopen would re-read and unzip the
-      // whole package, doubling save latency on large decks. Element ids survive,
-      // but the renderer still expects the render tree in the response.
-      commitSaved(session.opened)
-      if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
-      if (gate.fireHook) ctx.host.userSaved?.(session.path)
-      return {
-        ok: true,
-        path: session.path,
-        slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
-      }
-    } catch (err) {
-      return { ok: false, error: String(err) }
-    }
+    return persistDeck(
+      ctx,
+      session,
+      pathBefore ?? ctx.host.saveTarget.untitled(),
+      false,
+      gate.fireHook,
+    )
   },
 
   'slides:save-as': saveAs,

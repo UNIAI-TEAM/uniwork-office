@@ -272,7 +272,7 @@ describe('AiPanel on a view-only copy', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
-    const item = { qid: 'q1', instruction: 'shorten', anchor: { from: 1, to: 5 } }
+    const item = { qid: 'q1', instruction: 'shorten', capturedText: 'Body' }
     await act(async () => {
       root.render(
         createElement(

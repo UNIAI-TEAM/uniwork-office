@@ -1,5 +1,5 @@
 import type { PreparedSkillMessage } from '@genoffice/ui'
-import { focusWorksheet } from './sheet-focus'
+import { focusWorksheet, noteSheetNavigation } from './sheet-focus'
 import {
   activateFormulaClosure,
   applyDefinedNames,
@@ -74,7 +74,6 @@ import { renameChartRefsForSheet } from './workbook-ops'
 import {
   proposeOperations as proposeOperationsImpl,
   runDeterministicPlan as runDeterministicPlanImpl,
-  structuralDeleteFormulaErrorSync,
   type PlanContext,
 } from './plan-operations'
 import {
@@ -83,7 +82,21 @@ import {
   workbookFontFamilies,
 } from './cell-font-fallback'
 import { isNumericIdentifierText } from './cell-warning'
-import { consumePendingUndoCarry, undoStackDepth } from './undo-carry'
+import {
+  consumePendingUndoCarry,
+  redoParamsOf,
+  runningUndoStep,
+  undoneDeleteParamsOf,
+  undoStackDepth,
+} from './undo-carry'
+import {
+  noteFormulaCellEdits,
+  noteStructuralEdit,
+  restoreHeldFormulas,
+  withoutFileCells,
+  type UndoneDelete,
+  type UndoStep,
+} from './undo-restore'
 import { createSaveGate, recoveryCopyBacksSession, shouldRunSaveTick } from './save-scheduler'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
@@ -279,6 +292,8 @@ import {
   MOVE_RANGE_COMMAND,
   RANGE_SHIFT_COMMAND_PATTERN,
   MOVE_ROWS_COMMAND,
+  SET_FILTER_RANGE_COMMAND,
+  UNDO_COMMAND,
   MOVE_ROWS_MUTATION,
   MOVE_RANGE_MUTATION,
   NOTE_MUTATIONS,
@@ -390,6 +405,7 @@ import {
 } from './function-arguments-runtime'
 import {
   applyShowFormulasView,
+  cellHoldsFileFormula,
   formulaViewSheets,
   installFormulaTextInterceptor,
   installFormulaViewInterceptor,
@@ -594,6 +610,24 @@ import { EncryptedWorkbookPasswordDialog } from './EncryptedWorkbookPasswordDial
 import { ChangeWorkbookPasswordDialog } from './ChangeWorkbookPasswordDialog'
 import { ToastHost } from './toast'
 import { showToast } from './toast-bus'
+import {
+  planSheetRowDelete,
+  rowMoveFixes,
+  refuseWith,
+  rowActionRunning,
+  rowMoveOf,
+  runRowDelete,
+  runRowMove,
+} from './table-row-actions'
+import { areasIntersect } from './table-design'
+import {
+  filterCrossesTable,
+  moveSplitsArray,
+  moveTables,
+  tablesJoinedByMove,
+  tablesShortenedByDelete,
+  tablesOnScreen,
+} from './table-row-guard'
 import { AdvancedFilterDialog, type AdvancedFilterColumn } from './AdvancedFilterDialog'
 import { EquationDialog } from './EquationDialog'
 import { IconsDialog } from './IconsDialog'
@@ -631,6 +665,7 @@ import {
   clearVisualSelection,
   convertibleType,
   getChartElementSelection,
+  installedVisualCount,
   installWorkbookVisuals,
   isVisualDragActive,
   setChartDialogListener,
@@ -781,6 +816,16 @@ export function App({
   const visualViewportKeyRef = useRef('')
   const demoVisualDisposablesRef = useRef<{ dispose(): void }[]>([])
   const demoVisualInstallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  function disposeWorkbookOverlays(): void {
+    for (const timer of [visualInstallTimerRef, sparklineTimerRef, demoVisualInstallTimerRef]) {
+      if (timer.current !== null) clearTimeout(timer.current)
+      timer.current = null
+    }
+    for (const pool of [visualDisposablesRef, sparklineDisposablesRef, demoVisualDisposablesRef]) {
+      disposeVisuals(pool.current)
+    }
+  }
   const [prompt, setPrompt] = useState('')
   const [aiPreset, setAiPreset] = useState<{
     text: string
@@ -1409,6 +1454,20 @@ export function App({
     }
   }
 
+  function queueFileDrawingInstall(): void {
+    const runtime = univerRef.current
+    if (!runtime) return
+    queueVisualInstall(
+      runtime,
+      lazyWorkbookRef,
+      visualDisposablesRef,
+      visualInstallTimerRef,
+      chartEditRef,
+      chartVectorRef,
+      shapeEditRef,
+    )
+  }
+
   function pageLayoutContext(): PageLayoutContext {
     return {
       univerRef,
@@ -1416,19 +1475,7 @@ export function App({
       setMessage,
       setPendingEdits,
       refreshPageBreakPreview,
-      requestVisualInstall: () => {
-        const runtime = univerRef.current
-        if (!runtime) return
-        queueVisualInstall(
-          runtime,
-          lazyWorkbookRef,
-          visualDisposablesRef,
-          visualInstallTimerRef,
-          chartEditRef,
-          chartVectorRef,
-          shapeEditRef,
-        )
-      },
+      requestVisualInstall: queueFileDrawingInstall,
       runOps: runUiOps,
     }
   }
@@ -3203,6 +3250,8 @@ export function App({
         flushPendingChartDataSync(visualSyncContext())
       }
     })
+    let undoneDelete: UndoneDelete | null = null
+    let undoneStep: UndoStep | undefined
     const journalDisposable = runtime.univerAPI.addEvent(
       runtime.univerAPI.Event.CommandExecuted,
       (event) => {
@@ -3478,6 +3527,8 @@ export function App({
               }
             }
           }
+          // Fixed float layouts do not follow cell visibility/size changes by themselves.
+          if (installedVisualCount(params.subUnitId) > 0) queueFileDrawingInstall()
           // Resizes and hidden lines move the automatic page boundaries.
           if (pageBreakLayersRef.current.has(params.subUnitId)) {
             installPageBreakLayers(params.subUnitId)
@@ -3605,14 +3656,47 @@ export function App({
                 : range.endColumn - range.startColumn + 1
             if (count <= 0) return
             structuralOp = { kind: rowColumn.kind, index, count }
+            const edit = event.params as { trigger?: string; shortenedTables?: number[] }
+            if (rowColumn.kind === 'insert-rows' && edit.trigger === UNDO_COMMAND) {
+              const done = undoneDeleteParamsOf(runtime, params.unitId, range) as
+                typeof edit | undefined
+              if (done?.shortenedTables?.length) {
+                structuralOp = { ...structuralOp, undo: done.shortenedTables }
+              }
+            } else if (rowColumn.kind === 'remove-rows' && edit.trigger !== UNDO_COMMAND) {
+              // Kept on the undo stack with the mutation, which a save carries.
+              edit.shortenedTables = tablesShortenedByDelete(
+                tablesOnScreen(state, params.subUnitId),
+                { start: range.startRow, end: range.endRow },
+              )
+            }
           } else {
-            const move = event.params as { sourceRange?: IRange; targetRange?: IRange } | undefined
+            const move = event.params as
+              | {
+                  sourceRange?: IRange
+                  targetRange?: IRange
+                  trigger?: string
+                  joinedTables?: number[] | undefined
+                }
+              | undefined
             if (!move?.sourceRange || !move.targetRange) return
             const index = move.sourceRange.startRow
             const count = move.sourceRange.endRow - move.sourceRange.startRow + 1
             const before = move.targetRange.startRow
             if (count <= 0 || (before >= index && before <= index + count)) return
             structuralOp = { kind: 'move-rows', index, count, before }
+            if (move.trigger === UNDO_COMMAND) {
+              // Undoing a move from before the last save takes its rows out of
+              // the tables they joined, noted when it ran.
+              const done = redoParamsOf(runtime, params.unitId, move) as typeof move | undefined
+              structuralOp = { ...structuralOp, undo: done?.joinedTables ?? true }
+            } else {
+              // Kept on the undo stack with the mutation, which a save carries.
+              move.joinedTables = tablesJoinedByMove(
+                tablesOnScreen(state, params.subUnitId),
+                structuralOp,
+              )
+            }
           }
           const structuralSheetId = params.subUnitId
           // Refs are matched by live sheet name (they follow renames).
@@ -3644,12 +3728,33 @@ export function App({
               ops.pop()
             }
           }
-          recordStructuralOp(
+          const undoing =
+            (event.params as { trigger?: string } | undefined)?.trigger === UNDO_COMMAND
+          if (undoing) undoneStep = runningUndoStep(runtime, params.unitId)
+          else noteStructuralEdit(state, structuralSheetId, structuralOp, event.params)
+          const recorded = recordStructuralOp(
             state.editJournal,
             structuralSheetId,
             structuralOp,
             structuralSheetName,
+            undoing,
           )
+          // The same undo then writes the rows' cells back, which the journal
+          // has already put back its own way.
+          undoneDelete =
+            undoing && !recorded && rowColumn?.kind.startsWith('insert') && 'index' in structuralOp
+              ? {
+                  sheetId: structuralSheetId,
+                  axis: rowColumn.axis,
+                  start: structuralOp.index,
+                  end: structuralOp.index + structuralOp.count - 1,
+                }
+              : null
+          if (undoneDelete) {
+            queueMicrotask(() => {
+              undoneDelete = null
+            })
+          }
           if (structuralOp.kind === 'move-rows') {
             const outline = sheetOutline(state, structuralSheetId)
             moveOutlineEntries(
@@ -3667,7 +3772,8 @@ export function App({
               structuralOp.index,
               rowColumn.kind.startsWith('insert') ? structuralOp.count : -structuralOp.count,
             )
-            if (filled > 0) {
+            // An undone delete brings the file's own outline back.
+            if (filled > 0 && recorded) {
               recordStructuralOp(state.editJournal, structuralSheetId, {
                 kind: rowColumn.axis === 'row' ? 'set-rows-outline' : 'set-cols-outline',
                 start: structuralOp.index,
@@ -3708,7 +3814,22 @@ export function App({
           // through the updated coordinate mapping. Moves are exempt: they
           // are gated to fully loaded sheets, and the refetch would re-install
           // cells through undoable commands, burying the move's undo entry.
-          if (structuralOp.kind !== 'move-rows') {
+          // A fully loaded sheet has nothing to fetch either: reading it again
+          // drops formulas an undo just restored and makes the sheet filter
+          // grow past its table.
+          const loadedRange = state.loadedRanges.get(params.subUnitId)
+          if (
+            loadedRange &&
+            state.flags.preloadComplete &&
+            !state.decorationsPendingSheets.has(params.subUnitId)
+          ) {
+            const { kind } = structuralOp
+            state.loadedRanges.set(params.subUnitId, {
+              ...loadedRange,
+              endRow: loadedRange.endRow + (kind === 'insert-rows' ? structuralOp.count : 0),
+              endColumn: loadedRange.endColumn + (kind === 'insert-cols' ? structuralOp.count : 0),
+            })
+          } else if (structuralOp.kind !== 'move-rows') {
             state.loadedRanges.delete(params.subUnitId)
             state.frozenStripKeys.delete(params.subUnitId)
             state.frozenStripKeys.delete('row:' + params.subUnitId)
@@ -3764,6 +3885,11 @@ export function App({
         ) {
           return
         }
+        const undoing = (event.params as { trigger?: string } | undefined)?.trigger === UNDO_COMMAND
+        if (undoing) undoneStep = runningUndoStep(runtime, params.unitId)
+        else if (event.id === SET_RANGE_VALUES_MUTATION) {
+          noteFormulaCellEdits(state, params.subUnitId, params.cellValue, event.params)
+        }
         const recorded =
           event.id === SET_NUMFMT_MUTATION
             ? recordSetNumfmt(state.editJournal, params.subUnitId, params)
@@ -3772,11 +3898,17 @@ export function App({
               : recordSetRangeValues(
                   state.editJournal,
                   params.subUnitId,
-                  params.cellValue,
+                  undoing
+                    ? withoutFileCells(state, params.subUnitId, params.cellValue, undoneDelete)
+                    : params.cellValue,
                   sharedFormulaResolverFor(runtime, params.subUnitId),
                 )
-        if (recorded.length === 0) return
         setPendingEdits(journalSize(state.editJournal))
+        if (recorded.length === 0) {
+          const bounds = cellValueBounds(params.cellValue)
+          if (bounds) queueChartDataSync(params.subUnitId, bounds)
+          return
+        }
         const contentEdited = recorded.some(
           (entry) => entry.hasValue || entry.formula !== undefined,
         )
@@ -3819,6 +3951,16 @@ export function App({
         }
       },
     )
+    const undoDisposable = runtime.univerAPI.addEvent(runtime.univerAPI.Event.Undo, () => {
+      const state = lazyWorkbookRef.current
+      if (state && undoneStep) {
+        restoreHeldFormulas(state, undoneStep)
+        setPendingEdits(journalSize(state.editJournal))
+      }
+      undoneStep = undefined
+    })
+    const refuse = refuseWith(setMessage, showToast)
+    const rowActionContext = { runtime, lazyWorkbookRef, setMessage, refuse }
     const structuralDisposable = runtime.univerAPI.addEvent(
       runtime.univerAPI.Event.BeforeCommandExecute,
       (event) => {
@@ -3898,40 +4040,48 @@ export function App({
           const subUnitId =
             (event.params as { subUnitId?: string } | undefined)?.subUnitId ??
             runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId()
+          if (rowActionRunning()) return
           const sheet = state.file.sheets.find((candidate) => candidate.id === subUnitId)
           if (sheet && sheet.pivotRanges.length > 0) {
             event.cancel = true
             setMessage(t('appPivotSheetNoStructural'))
             return
           }
-          // The save aborts when a formula references only the deleted span;
-          // reject the removal up front like the AI path does (#1134). The
-          // remove commands act on the selection unless a range is given.
-          if (sheet && /^sheet\.command\.remove-(row|col)/.test(event.id)) {
-            const uiWorkbook = runtime.univerAPI.getActiveWorkbook()
-            const range =
-              (event.params as { range?: IRange } | undefined)?.range ??
-              uiWorkbook?.getActiveRange()?.getRange()
-            if (range && uiWorkbook) {
-              const removeOp = event.id.includes('remove-row')
-                ? {
-                    op: 'delete_rows' as const,
-                    sheetId: sheet.id,
-                    row: range.startRow + 1,
-                    count: range.endRow - range.startRow + 1,
-                  }
-                : {
-                    op: 'delete_cols' as const,
-                    sheetId: sheet.id,
-                    column: columnLabel(range.startColumn),
-                    count: range.endColumn - range.startColumn + 1,
-                  }
-              if (structuralDeleteFormulaErrorSync(state, uiWorkbook, removeOp)) {
-                event.cancel = true
-                setMessage(t('appDeleteSpanFormulas'))
-                return
-              }
+          const gridWorkbook = runtime.univerAPI.getActiveWorkbook()
+          const gridSheet = subUnitId ? gridWorkbook?.getSheetBySheetId(subUnitId) : undefined
+          const commandRange =
+            (event.params as { range?: IRange } | undefined)?.range ??
+            gridWorkbook?.getActiveRange()?.getRange()
+          if (subUnitId && event.id.startsWith('sheet.command.add-worksheet-merge')) {
+            const merges =
+              (event.params as { selections?: IRange[] } | undefined)?.selections ??
+              (commandRange ? [commandRange] : [])
+            const tables = tablesOnScreen(state, subUnitId)
+            if (merges.some((area) => tables.some((table) => areasIntersect(table, area)))) {
+              event.cancel = true
+              refuse('appMergeOverTable')
+              return
             }
+          }
+          const rowDelete =
+            gridSheet && commandRange && event.id.startsWith('sheet.command.remove-row')
+              ? {
+                  sheet: gridSheet,
+                  plan: planSheetRowDelete(state, gridSheet, {
+                    start: commandRange.startRow,
+                    end: commandRange.endRow,
+                  }),
+                }
+              : null
+          if (rowDelete?.plan.kind === 'refuse') {
+            event.cancel = true
+            refuse(rowDelete.plan.messageKey)
+            return
+          }
+          // The confirm command only asks; the delete it runs comes back here.
+          if (rowDelete?.plan.kind === 'steps' && !event.id.endsWith('-confirm')) {
+            event.cancel = true
+            void runRowDelete(rowActionContext, rowDelete.sheet, rowDelete.plan)
           }
           return
         }
@@ -3950,6 +4100,14 @@ export function App({
             subUnitId !== undefined && state.editJournal.sheets.added.has(subUnitId)
           const isFilter =
             FILTER_COMMAND_PATTERN.test(event.id) || event.id === OPEN_FILTER_PANEL_OPERATION
+          if (event.id === SET_FILTER_RANGE_COMMAND && subUnitId !== undefined) {
+            const range = (event.params as { range?: IRange } | undefined)?.range
+            if (range && filterCrossesTable(tablesOnScreen(state, subUnitId), range)) {
+              event.cancel = true
+              refuse('appTableFilterRange')
+              return
+            }
+          }
           // Filtering only hides rows, so it is safe on the complete data
           // even without live formulas — after a full preload it unlocks.
           // The panel itself is also gated: opened mid-stream it builds its
@@ -4096,6 +4254,35 @@ export function App({
             setMessage(t('appPivotSheetNoMove'))
             return
           }
+          if (event.id === MOVE_ROWS_COMMAND && subUnitId !== undefined && !rowActionRunning()) {
+            const workbook = runtime.univerAPI.getActiveWorkbook()
+            const worksheet = workbook?.getSheetBySheetId(subUnitId)
+            const move = worksheet ? rowMoveOf(event.params, worksheet) : null
+            if (workbook && move) {
+              const outcome = moveTables(
+                tablesOnScreen(state, subUnitId),
+                move.index,
+                move.count,
+                move.before,
+              )
+              if ('refusal' in outcome) {
+                event.cancel = true
+                refuse(outcome.refusal)
+                return
+              }
+              if (moveSplitsArray(state, subUnitId, move)) {
+                event.cancel = true
+                refuse('appArrayMoveRows')
+                return
+              }
+              const fixes = rowMoveFixes(state, workbook, subUnitId, move)
+              if (fixes) {
+                event.cancel = true
+                void runRowMove(rowActionContext, workbook, event.params ?? {}, fixes)
+                return
+              }
+            }
+          }
           // Univer's Clear / Reapply only know the sheet filter model; a
           // table's own filter lives in the table plugin and follows them.
           if (subUnitId !== undefined && event.id === CLEAR_FILTER_COMMAND) {
@@ -4147,6 +4334,14 @@ export function App({
           if (!isAddedSheet && (subUnitId === undefined || !state.appliedDvSheets.has(subUnitId))) {
             event.cancel = true
             setMessage(t('appDvNeedsIndexed'))
+            return
+          }
+          // Excel's lists hold one choice per cell.
+          const edit = event.params as
+            { rule?: { type?: string }; setting?: { type?: string } } | undefined
+          if (edit?.rule?.type === 'listMultiple' || edit?.setting?.type === 'listMultiple') {
+            event.cancel = true
+            refuse('appDvMultiSelect')
           }
           return
         }
@@ -4203,6 +4398,14 @@ export function App({
       window.desktopApi?.onCloseSaveRequest?.(() => void closeSaveRef.current()) ??
       (() => undefined)
     const gridHost = document.getElementById('univer-container')
+    const onSheetTabPointerDown = (event: PointerEvent): void => {
+      if (event.button !== 0 || !(event.target instanceof Element)) return
+      const tab = event.target.closest('[data-u-comp="slide-tab-item"]')
+      if (!tab || tab.getAttribute('aria-selected') === 'true') return
+      const workbook = runtime.univerAPI.getActiveWorkbook()
+      if (workbook) noteSheetNavigation(workbook.getWorkbook())
+    }
+    gridHost?.addEventListener('pointerdown', onSheetTabPointerDown, true)
     const disposePictureTransfer = gridHost
       ? installPictureTransfer(gridHost, {
           isCellEditing: () => editingCellRef.current,
@@ -4471,6 +4674,7 @@ export function App({
       editDisposable.dispose()
       calcEndDisposable.dispose()
       journalDisposable.dispose()
+      undoDisposable.dispose()
       structuralDisposable.dispose()
       selectionDisposable.dispose()
       formatEchoDisposable.dispose()
@@ -4481,16 +4685,14 @@ export function App({
       disposeCellImagePreview()
       disposeWheelZoom()
       gridHost?.removeEventListener('pointerdown', onSelectionPointerDown, true)
+      gridHost?.removeEventListener('pointerdown', onSheetTabPointerDown, true)
       window.removeEventListener('pointermove', onSelectionPointerMove, true)
       window.removeEventListener('pointerup', finishSelectionPointer, true)
       window.removeEventListener('pointercancel', finishSelectionPointer, true)
       window.removeEventListener('blur', cancelSelectionPointer)
       if (selectionAskRaf !== null) cancelAnimationFrame(selectionAskRaf)
       if (selectionAskSettleRaf !== null) cancelAnimationFrame(selectionAskSettleRaf)
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- ref holds latest timer id
-      if (visualInstallTimerRef.current) clearTimeout(visualInstallTimerRef.current)
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- ref holds latest disposables array
-      disposeVisuals(visualDisposablesRef.current)
+      disposeWorkbookOverlays()
       visualViewportKeyRef.current = ''
       const lazyState = lazyWorkbookRef.current
       lazyWorkbookRef.current = null
@@ -5447,12 +5649,7 @@ export function App({
       clearLazyState(previous)
       void window.desktopApi.closeWorkbook(previous.file.sessionId).catch(() => undefined)
     }
-    if (demoVisualInstallTimerRef.current) {
-      clearTimeout(demoVisualInstallTimerRef.current)
-      demoVisualInstallTimerRef.current = null
-    }
-    disposeVisuals(demoVisualDisposablesRef.current)
-    demoVisualDisposablesRef.current = []
+    disposeWorkbookOverlays()
     // The preview's float layers belong to the closed workbook's sheets.
     for (const sheetId of [...pageBreakLayersRef.current.keys()]) disposePageBreakLayers(sheetId)
     setPageBreakPreviewSheets(new Set())
@@ -5668,7 +5865,6 @@ export function App({
     setTimelinePicker(null)
     slicersDirtyRef.current = false
     removedSlicerPartsRef.current = []
-    disposeVisuals(visualDisposablesRef.current)
     loadWorkbookSkeleton(univerRef.current, selected)
     applyWorkbookNotes(univerRef.current, selected)
     threadStore.load(selected)
@@ -6170,15 +6366,7 @@ export function App({
     if (!runtime || lazyWorkbookRef.current !== state) return
     setPendingEdits(journalSize(state.editJournal))
     setVisualEditTick((tick) => tick + 1)
-    queueVisualInstall(
-      runtime,
-      lazyWorkbookRef,
-      visualDisposablesRef,
-      visualInstallTimerRef,
-      chartEditRef,
-      chartVectorRef,
-      shapeEditRef,
-    )
+    queueFileDrawingInstall()
   }
 
   function refreshDemoVisuals(): void {
@@ -6722,7 +6910,8 @@ export function App({
           onClose={() => setSpellDialogOpen(false)}
           getWorkbook={() => univerRef.current?.univerAPI.getActiveWorkbook() ?? null}
           isWithheld={(sheetId, row, column) =>
-            (redactionIndexRef.current ?? NO_REDACTIONS).labelAt(sheetId, row, column) !== null
+            (redactionIndexRef.current ?? NO_REDACTIONS).labelAt(sheetId, row, column) !== null ||
+            cellHoldsFileFormula(lazyWorkbookRef.current, sheetId, row, column)
           }
           onJumpTo={(sheetId, row, column) => {
             void selectWorkbookRange(

@@ -10,7 +10,7 @@ import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import type { RunHistoryGroup } from '@genoffice/agent-core'
-import { External, buildExtensions } from './cm-setup'
+import { External, buildExtensions, replaceDocResettingHistory } from './cm-setup'
 import { addAiRanges, clearAiRanges } from './cm-highlight'
 import { beginRunEffect, endRunEffect, openRunId, runEditAnnotations } from './cm-run-history'
 import { cmFindTarget } from './find-target'
@@ -26,7 +26,7 @@ export interface SourceRange {
 }
 
 export interface SourceEditorHandle {
-  /** replace the whole document without touching the undo history (file load) */
+  /** replace the whole document and start a new undo history (file load) */
   setDoc(text: string): void
   /** replace the whole document as one undoable step (AI rewrite, rollback) */
   replaceDoc(text: string, highlight: boolean): void
@@ -206,10 +206,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(function Sourc
     setDoc(text) {
       const view = viewRef.current
       if (!view || view.state.doc.toString() === text) return
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: text },
-        annotations: [External.of(true)],
-      })
+      replaceDocResettingHistory(view, text)
     },
     replaceDoc(text, highlight) {
       const view = viewRef.current

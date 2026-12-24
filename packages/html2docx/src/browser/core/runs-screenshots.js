@@ -44,6 +44,10 @@
     return COLOR_EMOJI_RE.test(text) || /️/.test(text);
   }
 
+  function fitsInlineImage(rect) {
+    return rect.width <= 64 && rect.height <= 64;
+  }
+
   // Collect styled text runs from a list of DOM nodes (text + inline elements).
   // baseEl provides the coordinate frame for tab-stop measurement.
   function runsFromNodes(nodes, baseEl) {
@@ -56,19 +60,20 @@
         // and measure where the following content actually starts so the
         // generator can place an equivalent tab stop.
         const raw = node.textContent;
-        // newline-preserving white-space (pre-wrap message bodies): authored
-        // \n are real line/paragraph breaks, not collapsible spaces
-        if (raw.includes('\n') && node.parentElement) {
-          const ws = cs(node.parentElement).whiteSpace || '';
-          if (ws.startsWith('pre') || ws === 'break-spaces') {
-            const style = runStyleOf(node.parentElement);
-            raw.split('\n').forEach((line, i) => {
-              if (i) runs.push({ text: '\n', ...style });
-              const text = line.replace(/\s+/g, ' ');
-              if (text.trim()) runs.push({ text, ...style });
-            });
-            return;
-          }
+        const ws = cs(node.parentElement).whiteSpace;
+        if (ws === 'pre' || ws === 'pre-wrap' || ws === 'break-spaces') {
+          runs.push({ text: raw, ...runStyleOf(node.parentElement), preserveWhitespace: true });
+          return;
+        }
+        // pre-line preserves authored line breaks, but collapses spaces within each line.
+        if (ws === 'pre-line' && raw.includes('\n')) {
+          const style = runStyleOf(node.parentElement);
+          raw.split('\n').forEach((line, i) => {
+            if (i) runs.push({ text: '\n', ...style });
+            const text = line.replace(/\s+/g, ' ');
+            if (text.trim()) runs.push({ text, ...style });
+          });
+          return;
         }
         const parts = raw.split(/(\s{6,})/);
         let offset = 0;
@@ -187,15 +192,15 @@
       }
       if (node.tagName === 'SVG' || node.tagName === 'svg' || node.tagName === 'IMG') {
         const r = node.getBoundingClientRect();
-        if (r.width <= 64 && r.height <= 64) {
+        if (fitsInlineImage(r)) {
           const shot = markForScreenshot(node);
-          runs.push({
+          runs.push(withElementLink(node, {
             text: '',
             inlineImage: true,
             shotId: shot.shotId,
             width: shot.width,
             height: shot.height,
-          });
+          }));
           const style = cs(node);
           const parentStyle = node.parentElement ? cs(node.parentElement) : null;
           const gapPx = Math.max(

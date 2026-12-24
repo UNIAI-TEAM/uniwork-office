@@ -41,7 +41,7 @@ import {
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
-import { createI18n, getUiLang } from '@genoffice/i18n'
+import { createI18n, getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
 import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
 import { PDF_CHANNELS, PDF_READ_CHUNK_BYTES } from '../shared/ipc'
 import { printJobOptions, printOutcome } from '@genoffice/electron-utils/print-job'
@@ -1098,6 +1098,8 @@ export function movePdfFileNoClobber(
 export async function requestPdfClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   if (!dirtyByWc.has(contents.id) || contents.isDestroyed()) return true
   const options = {
@@ -1114,7 +1116,10 @@ export async function requestPdfClose(
       ? await dialog.showMessageBox(parent, options)
       : await dialog.showMessageBox(options)
   if (response === 2) return false
-  if (response === 1) return true
+  if (response === 1) {
+    onDiscard?.()
+    return true
+  }
   return await requestRendererSave(contents, 'user')
 }
 
@@ -2542,6 +2547,7 @@ export function startPdfStandalone(): void {
     createDocument: createStandaloneDocument,
   })
   void app.whenReady().then(() => {
+    setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
     installRendererProtocol({ pdf: join(__dirname, '../renderer') })
     registerPdfIpc()
     const win = new BrowserWindow({

@@ -389,6 +389,21 @@ function overlayFormulaValues(
   return values
 }
 
+/** The results the grid shows for journaled formulas it cannot run. */
+export function heldFormulaValues(
+  state: Pick<LazyWorkbookState, 'editJournal'>,
+): RecalculatedFormulaValue[] {
+  const values: RecalculatedFormulaValue[] = []
+  for (const [sheetId, cells] of state.editJournal.cells) {
+    if (isSheetRemoved(state.editJournal, sheetId)) continue
+    for (const { heldFormula, value, row, column } of cells.values()) {
+      if (heldFormula === undefined || value === null) continue
+      values.push({ sheetId, row, column, value: isErrorResult(value) ? { error: value } : value })
+    }
+  }
+  return values
+}
+
 export function saveFormulaCaches(
   state: LazyWorkbookState,
   live: RecalculatedFormulaValue[],
@@ -584,9 +599,11 @@ export async function handleSave(
   // overlay only covers the sidecar's streamed-mode windows, never the
   // engine-backed full-load path (genoffice#2466).
   const refreshedValues = ctx.readCells ? liveFormulaCacheValues(state, ctx.readCells) : []
+  // On the web the engine calculates the saved file instead.
+  const heldValues = platform() === 'web' ? [] : heldFormulaValues(state)
   const { values: formulaValues, pendingExternal } = saveFormulaCaches(
     state,
-    refreshedValues,
+    [...refreshedValues, ...heldValues],
     journaledValues,
   )
   // Withheld cells travel in a package part of their own, so they ride with
@@ -737,6 +754,7 @@ export async function handleSave(
             state,
             false,
             cellPatternLookup(runtime, active.sheet.getSheetId(), state.file.date1904 === true),
+            true,
           )
     if (serialized === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
@@ -930,6 +948,8 @@ export async function handleSave(
         // an unsaved new workbook's quiet save writes its backing file in
         // place; without the flag the second phase would open Save As
         ...(quiet ? { quiet: true } : {}),
+        // main refuses any write of a CSV session that lacks its text
+        ...(csvContent === undefined ? {} : { csvContent }),
         edits: [],
         bulkConstantFills: [],
         structuralOps: [],

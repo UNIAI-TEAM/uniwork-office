@@ -48,6 +48,31 @@ function fakeSheet(rows: number) {
 }
 
 describe('Create Table completion signal', () => {
+  it('keeps both range endpoints when claiming the free header row above the selection', async () => {
+    const { handleTableDesignCommand } = await import('../src/renderer/table-design-actions')
+    const { applyAiTableAdd } = await import('../src/renderer/workbook-ops')
+    const { runtime, state } = fakeSheet(12)
+    const created = vi.fn()
+    handleTableDesignCommand(
+      {
+        univerRef: { current: runtime },
+        lazyWorkbookRef: { current: state },
+        setMessage: () => undefined,
+        setPendingEdits: () => undefined,
+        refreshSelection: () => undefined,
+        onTableCreated: created,
+      },
+      'table-create:A4:B9:0',
+    )
+    await flush()
+    expect(applyAiTableAdd).toHaveBeenCalledWith(
+      runtime,
+      state,
+      expect.objectContaining({ range: 'A3:B9' }),
+    )
+    expect(created).toHaveBeenCalledOnce()
+  })
+
   it('fires onTableCreated after the asynchronous create succeeds', async () => {
     const { handleTableDesignCommand } = await import('../src/renderer/table-design-actions')
     const { runtime, state, activated } = fakeSheet(10)

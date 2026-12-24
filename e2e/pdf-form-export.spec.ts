@@ -3,7 +3,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { PDFDocument, PDFTextField } from 'pdf-lib'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
 
-test('PDF form fields and a blank page survive desktop Save, and the native menu exports Markdown', async ({}, info) => {
+test('PDF form fields and a blank page survive desktop Save, and the native menu exports Markdown', async () => {
+  const info = test.info()
   const file = info.outputPath('application.pdf')
   const output = info.outputPath('application.md')
   const doc = await PDFDocument.create()

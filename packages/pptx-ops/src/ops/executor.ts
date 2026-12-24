@@ -18,8 +18,9 @@
  * and testable in plain Node.
  */
 import {
+  dropDanglingLinks,
   ensureCreationId,
-  materializeSlide,
+  materializeAllSlides,
   patchSlideXml,
   type OpenedPptx,
   type Slide,
@@ -256,9 +257,11 @@ function flushTouchedParts(opened: OpenedPptx, ctx: OpContext): void {
   const entries = opened.archive.entries as Map<string, unknown>
   for (const part of ctx.touchedParts) {
     const slide = ctx.parts.get(part)
-    if (slide) entries.set(part, Buffer.from(patchSlideXml(slide), 'utf8'))
+    if (!slide) continue
+    const xml = dropDanglingLinks(opened.archive, part, patchSlideXml(slide))
+    entries.set(part, Buffer.from(xml, 'utf8'))
   }
-  for (let i = 0; i < opened.deck.slides.length; i++) materializeSlide(opened, i)
+  materializeAllSlides(opened)
 }
 
 export function runTxn(opened: OpenedPptx, req: TxnRequest): TxnResult {

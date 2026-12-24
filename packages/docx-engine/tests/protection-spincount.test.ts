@@ -100,3 +100,40 @@ describe('verifyProtectionPassword DoS guard', () => {
     )
   })
 })
+
+it('verifies independently salted documents concurrently across the first counter carry', async () => {
+  // Python hashlib reference: SHA-512(salt || UTF-16LE), then 257 SHA-512(hash || LE32(i)).
+  const saved = [
+    {
+      salt: 'BAQEBAQEBAQEBAQEBAQEBA==',
+      hash: 'aXEqDtI8kFG9lCba3j8bA0rwdniUIak29x9jDlJCAbUKwiysxNSz/i0G3D+7RXDbFt4JuAm8D8CX4PBmTC7KSg==',
+    },
+    {
+      salt: 'BwcHBwcHBwcHBwcHBwcHBw==',
+      hash: 'GoEE7AFCy0hEtXRK7a1myeyDtHwM9Yy+XatAtbNOGOoR04AZhxzbbkGq+Dhcqjv/rNUsBZ6RWwA+B0T3dHz7ng==',
+    },
+  ]
+  const verified = await Promise.all(
+    saved.map((credential) =>
+      verifyProtectionPassword('Local sample Ω🔐', {
+        ...credential,
+        spinCount: 257,
+        algorithmSid: 14,
+      }),
+    ),
+  )
+  expect(verified).toEqual([true, true])
+})
+
+it('keeps all digest rounds on a host-supplied WebCrypto provider', async () => {
+  const creds = await hashProtectionPassword('local fixture', 2)
+  const subtle = globalThis.crypto.subtle
+  const digest = vi.fn(subtle.digest.bind(subtle))
+  vi.stubGlobal('crypto', { subtle: { digest } })
+  try {
+    await expect(verifyProtectionPassword('local fixture', creds)).resolves.toBe(true)
+    expect(digest).toHaveBeenCalledTimes(3)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

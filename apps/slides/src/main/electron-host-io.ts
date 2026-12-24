@@ -7,9 +7,7 @@
  */
 import { clipboard, dialog, nativeImage, systemPreferences } from 'electron'
 import { readFile } from 'node:fs/promises'
-import { savePptxToFile } from '@genoffice/pptx-engine'
 import { convertedDocumentFor, showOpenDialogWithMemory } from '@genoffice/electron-utils'
-import { atomicWriteVia } from '@genoffice/electron-utils/atomic-write'
 import type {
   HostIO,
   HostMessageBox,
@@ -29,6 +27,7 @@ const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'ti
 
 /** The parts of the save path that live with slides-main's recent/drafts/recovery state. */
 export interface ElectronFileHooks {
+  writeDeck: HostIO['writeDeck']
   mayReadDroppedFile(path: string): boolean
   recent(): Promise<string[]>
   untitledTarget(): string
@@ -148,7 +147,7 @@ export function createElectronHostIO(files: ElectronFileHooks): HostIO {
       saveAs: (currentPath, defaultName) => files.saveAsTarget(currentPath, defaultName),
       convertedSaveAs: (currentPath) => convertedDocumentFor(currentPath)?.suggestSaveAs,
     },
-    writeDeck: (opened, target) => atomicWriteVia(target, (tmp) => savePptxToFile(opened, tmp)),
+    writeDeck: files.writeDeck,
     saved: (event) => files.saved(event),
     // G5-03a: the lock answer the environment-neutral session core asks for — the
     // same policy helper the module's own IPC guards use

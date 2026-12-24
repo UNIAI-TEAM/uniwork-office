@@ -35,6 +35,20 @@ describe('listWikiNotes', () => {
     expect(notes.map((n) => n.relPath)).toEqual(['Top.md', 'cover.png', join('Deep', 'Buried.md')])
   })
 
+  it('still lists a folder that stands beside a very large one', async () => {
+    const attachments = Array.from({ length: 50 }, (_, i) => `scan${i}.pdf`)
+    const notes = await listWikiNotes(
+      ROOT,
+      fakeFs({
+        '/vault': ['Attachments', 'Notes'],
+        '/vault/Attachments': attachments,
+        '/vault/Notes': ['Plan.md'],
+      }),
+      10,
+    )
+    expect(notes.map((n) => n.file)).toEqual(['Plan.md'])
+  })
+
   it('names the stem and the file', async () => {
     const notes = await listWikiNotes(ROOT, fakeFs({ '/vault': ['My Note.md'] }))
     expect(notes[0]).toMatchObject({
@@ -69,6 +83,28 @@ describe('listWikiNotes', () => {
     for (let i = 0; i < MAX_NOTES + 300; i++) tree['/vault'].push(`Note ${i}.md`)
     const notes = await listWikiNotes(ROOT, fakeFs(tree))
     expect(notes).toHaveLength(MAX_NOTES)
+  })
+
+  it('does not visit another sibling once the first suggestions fill the limit', async () => {
+    const visits: string[] = []
+    const base = fakeFs({
+      '/vault': ['a', 'b'],
+      '/vault/a': ['One.md', 'Two.md'],
+      '/vault/b': ['Three.md'],
+    })
+    const notes = await listWikiNotes(
+      ROOT,
+      {
+        ...base,
+        list: async (path) => {
+          visits.push(path)
+          return base.list(path)
+        },
+      },
+      2,
+    )
+    expect(notes.map((note) => note.file)).toEqual(['One.md', 'Two.md'])
+    expect(visits).toEqual([ROOT, join(ROOT, 'a')])
   })
 
   it('returns nothing without a root and survives an unreadable directory', async () => {

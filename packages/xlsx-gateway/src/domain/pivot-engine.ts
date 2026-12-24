@@ -1,3 +1,4 @@
+import { pivotMemberKey, type PivotNumberCaptions } from './pivot-members'
 import type {
   PivotDataField,
   PivotDefinition,
@@ -8,6 +9,7 @@ import type {
 import { allowedByValueFilter, matchesLabelFilter } from './pivot-filters'
 import { evaluatePivotFormula, parsePivotFormula, type PivotFormulaAst } from './pivot-formula'
 import { groupLabel } from './pivot-grouping'
+import { pivotRowLookup } from './pivot-row-index'
 import { showDataAsNeedsBaseField } from './pivot-value-modes'
 
 /// Recomputes a pivot table's DATA AREA from fresh source values, keeping the
@@ -35,6 +37,32 @@ function groupKey(value: PivotSharedItem | SourceCell): string {
   return `s:${String(value).trim().toLowerCase()}`
 }
 
+// Imported caches can intentionally coalesce spelling variants. If they list
+// different text spellings in one nonnumeric bucket, respect those recorded members.
+const ambiguousByItems = new WeakMap<readonly PivotSharedItem[], ReadonlySet<string>>()
+
+export function memberKey(definition: PivotDefinition, field: number, value: SourceCell): string {
+  if (definition.exactMembers) return pivotMemberKey(value)
+  const items = definition.fields[field]?.sharedItems
+  if (!items) return groupKey(value)
+  let ambiguous = ambiguousByItems.get(items)
+  if (!ambiguous) {
+    const seen = new Set<string>()
+    const collisions = new Set<string>()
+    for (const item of new Set(items)) {
+      const key = groupKey(item)
+      if (seen.has(key)) collisions.add(key)
+      seen.add(key)
+    }
+    ambiguous = collisions
+    ambiguousByItems.set(items, ambiguous)
+  }
+  const member = value ?? null
+  const key = groupKey(member)
+  if (!ambiguous.has(key)) return key
+  return 'exact:' + pivotMemberKey(member)
+}
+
 interface AxisPredicate {
   readonly field: number
   readonly key: string
@@ -45,7 +73,7 @@ interface AxisPredicate {
 /// semantics — the cache's sharedItems are the group labels, so both sides agree.
 function sourceKey(definition: PivotDefinition, field: number, value: SourceCell): string {
   const grouping = definition.fields[field]?.grouping
-  return groupKey(grouping ? groupLabel(grouping, value) : value)
+  return memberKey(definition, field, grouping ? groupLabel(grouping, value) : value)
 }
 
 /// Fixed members of a layout line as source-value predicates. The data-field
@@ -74,7 +102,7 @@ function linePredicates(
     if (shared === undefined) {
       throw new PivotRefreshError(`Shared item ${item.x} of field ${field} is missing.`)
     }
-    predicates.push({ field, key: groupKey(shared) })
+    predicates.push({ field, key: memberKey(definition, field, shared) })
   }
   return { predicates, dataField }
 }
@@ -186,7 +214,10 @@ export function recomputePivotData(
   // first, then recompute.
   const axisFieldSet = axisFields(definition)
   for (const field of axisFieldSet) {
-    const known = new Set(definition.fields[field]?.sharedItems.map(groupKey) ?? [])
+    const known = new Set(
+      definition.fields[field]?.sharedItems.map((value) => memberKey(definition, field, value)) ??
+        [],
+    )
     for (const row of rows) {
       if (!known.has(sourceKey(definition, field, row[field]))) {
         throw new PivotRefreshError(
@@ -204,7 +235,7 @@ export function recomputePivotData(
     for (const item of definition.fieldItems[field] ?? []) {
       if (!item.hidden || item.x === null) continue
       const shared = definition.fields[field]?.sharedItems[item.x]
-      if (shared !== undefined) hidden.add(groupKey(shared))
+      if (shared !== undefined) hidden.add(memberKey(definition, field, shared))
     }
     if (hidden.size > 0) hiddenKeys.set(field, hidden)
   }
@@ -219,7 +250,7 @@ export function recomputePivotData(
     if (shared === undefined) {
       throw new PivotRefreshError('The selected report filter item cannot be resolved.')
     }
-    pagePredicates.push({ field: page.field, key: groupKey(shared) })
+    pagePredicates.push({ field: page.field, key: memberKey(definition, page.field, shared) })
   }
 
   const visibleRows = rows.filter((row) => {
@@ -232,15 +263,11 @@ export function recomputePivotData(
     return true
   })
 
+  const lookup = pivotRowLookup(visibleRows, (field, row) =>
+    sourceKey(definition, field, row[field]),
+  )
   const matchingValues = (predicates: readonly AxisPredicate[], field: number): SourceCell[] =>
-    visibleRows
-      .filter((row) =>
-        predicates.every(
-          (predicate) =>
-            sourceKey(definition, predicate.field, row[predicate.field]) === predicate.key,
-        ),
-      )
-      .map((row) => row[field])
+    lookup(predicates).map((row) => row[field])
 
   // Calculated fields: source fields referenced by the formula resolve by
   // name; each group first takes the SUM of every referenced field, then
@@ -318,7 +345,7 @@ export function recomputePivotData(
       const shared = definition.fields[baseField]?.sharedItems[item.x]
       if (shared === undefined) return
       visible.push(member)
-      keys.set(member, groupKey(shared))
+      keys.set(member, memberKey(definition, baseField, shared))
     })
     return {
       field: baseField,
@@ -336,7 +363,7 @@ export function recomputePivotData(
   const showAsRuns = new Map<string, { cum: number[]; values: (number | null)[] }>()
   /// Canonical cache key of a predicate set (order preserved, fields+keys).
   const predicateKey = (predicates: readonly AxisPredicate[]): string =>
-    predicates.map((predicate) => `${predicate.field}=${predicate.key}`).join(';')
+    JSON.stringify(predicates.map(({ field, key }) => [field, key]))
 
   const data: (number | null)[][] = []
   definition.rowLines.forEach((rowLine, rowIndex) => {
@@ -558,6 +585,7 @@ export interface PivotGrowth {
 export function growPivotDefinition(
   definition: PivotDefinition,
   sourceValues: readonly (readonly SourceCell[])[],
+  numberCaptions?: PivotNumberCaptions,
 ): PivotGrowth {
   assertSourceMatchesCache(definition, sourceValues)
   const rows = sourceValues.slice(1)
@@ -568,15 +596,18 @@ export function growPivotDefinition(
   const additionsByField = new Map<number, PivotSharedItem[]>()
   for (const field of axisFields(definition)) {
     const grouping = definition.fields[field]?.grouping
-    const known = new Set(definition.fields[field]?.sharedItems.map(groupKey) ?? [])
+    const known = new Set(
+      definition.fields[field]?.sharedItems.map((value) => memberKey(definition, field, value)) ??
+        [],
+    )
     const additions: PivotSharedItem[] = []
     for (const row of rows) {
       const value = grouping ? groupLabel(grouping, row[field]) : row[field]
-      const key = groupKey(value)
+      const key = memberKey(definition, field, value)
       if (known.has(key)) continue
       known.add(key)
       // Blank cells are represented in the cache as <m/> (null).
-      additions.push(value === undefined || value === '' ? null : value)
+      additions.push(!definition.exactMembers && value === '' ? null : (value ?? null))
     }
     if (additions.length > 0) additionsByField.set(field, additions)
   }
@@ -592,7 +623,17 @@ export function growPivotDefinition(
       const additions = additionsByField.get(index)
       if (!additions) return items
       const base = definition.fields[index]!.sharedItems.length
-      return [...items, ...additions.map((_, offset) => ({ x: base + offset, hidden: false }))]
+      return [
+        ...items,
+        ...additions.map((v, offset) => {
+          const name = typeof v === 'number' ? numberCaptions?.get(index)?.get(v) : undefined
+          return {
+            x: base + offset,
+            hidden: false,
+            ...(name === undefined || name === String(v) ? {} : { caption: name }),
+          }
+        }),
+      ]
     })
     grownBase = { ...definition, fields, fieldItems }
   }
@@ -711,7 +752,7 @@ function reapplyPivotFilters(
   const itemsOf = (field: number): readonly PivotFieldItem[] => definition.fieldItems[field] ?? []
   const memberLabel = (field: number, item: PivotFieldItem): string => {
     const shared = item.x === null ? undefined : definition.fields[field]?.sharedItems[item.x]
-    return shared === null || shared === undefined ? '' : String(shared)
+    return item.caption ?? (shared === null || shared === undefined ? '' : String(shared))
   }
   // Candidate member sets (in fieldItems order), lazily initialized per field
   // to all real items.
@@ -750,7 +791,7 @@ function reapplyPivotFilters(
         : definition.fields[page.field]?.sharedItems[item.x]
     if (shared === undefined)
       throw new PivotRefreshError('The selected report filter item cannot be resolved.')
-    pagePredicates.push({ field: page.field, key: groupKey(shared) })
+    pagePredicates.push({ field: page.field, key: memberKey(definition, page.field, shared) })
   }
   // Member key → member index (within candidate sets), used to assign source
   // rows to members.
@@ -762,7 +803,7 @@ function reapplyPivotFilters(
       itemsOf(field).forEach((item, member) => {
         if (item.x === null) return
         const shared = definition.fields[field]?.sharedItems[item.x]
-        if (shared !== undefined) keys!.set(groupKey(shared), member)
+        if (shared !== undefined) keys!.set(memberKey(definition, field, shared), member)
       })
       memberKeys.set(field, keys)
     }
@@ -894,7 +935,7 @@ function rebuildAxisLines(
     definition.fieldItems[field]?.forEach((item, member) => {
       if (item.hidden || item.x === null) return
       const shared = definition.fields[field]?.sharedItems[item.x]
-      if (shared !== undefined) entries.push({ member, key: groupKey(shared) })
+      if (shared !== undefined) entries.push({ member, key: memberKey(definition, field, shared) })
     })
     return entries
   })

@@ -157,18 +157,22 @@ function patchOneParagraph(paraXml: string, newText: string, skipLeading: boolea
   let acc = 0
   let first = -1
   let last = -1
-  const bounds: Array<{ start: number; end: number }> = []
+  let firstStart = 0
+  let lastStart = 0
   for (let i = 0; i < slices.length; i++) {
     const start = acc
     const end = acc + slices[i].text.length
-    bounds.push({ start, end })
     const touches =
       changeStart === changeEnd
         ? start <= changeStart && changeStart <= end
         : start < changeEnd && end > changeStart
     if (touches) {
-      if (first === -1) first = i
+      if (first === -1) {
+        first = i
+        firstStart = start
+      }
       last = i
+      lastStart = start
     }
     acc = end
   }
@@ -180,26 +184,19 @@ function patchOneParagraph(paraXml: string, newText: string, skipLeading: boolea
 
   // Rewrite [first..last]: first takes the prefix remainder + replacement text + last's
   // suffix remainder; the rest are emptied
-  const newInner: string[] = []
+  const head = slices[first].text.slice(0, changeStart - firstStart)
+  const tail = slices[last].text.slice(changeEnd - lastStart)
+  const merged = escapeXmlText(head + replacement + tail)
+  const parts: string[] = []
+  let cursor = 0
   for (let i = first; i <= last; i++) {
-    if (i === first) {
-      const head = slices[i].text.slice(0, changeStart - bounds[i].start)
-      const tail = slices[last].text.slice(changeEnd - bounds[last].start)
-      newInner.push(escapeXmlText(head + replacement + tail))
-    } else {
-      newInner.push('')
-    }
-  }
-
-  // Replace back-to-front so offsets stay valid; changed w:t all get xml:space="preserve"
-  let out = paraXml
-  for (let i = last; i >= first; i--) {
     const s = slices[i]
-    const closeEnd = s.innerEnd + '</w:t>'.length
-    out =
-      out.slice(0, s.tagStart) +
-      `<w:t xml:space="preserve">${newInner[i - first]}</w:t>` +
-      out.slice(closeEnd)
+    parts.push(
+      paraXml.slice(cursor, s.tagStart),
+      `<w:t xml:space="preserve">${i === first ? merged : ''}</w:t>`,
+    )
+    cursor = s.innerEnd + '</w:t>'.length
   }
-  return out
+  parts.push(paraXml.slice(cursor))
+  return parts.join('')
 }

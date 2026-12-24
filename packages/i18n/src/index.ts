@@ -68,7 +68,7 @@ export function normalizeLang(raw: string | null | undefined): Lang {
   return 'en'
 }
 
-const HTML_LANGS: Record<Lang, string> = {
+export const LOCALE_TAGS: Readonly<Record<Lang, string>> = {
   zh: 'zh-CN',
   en: 'en-US',
   ja: 'ja-JP',
@@ -95,7 +95,7 @@ const HTML_LANGS: Record<Lang, string> = {
 
 /** BCP-47 tag for document.documentElement.lang (drives CSS :lang() and Chromium's per-language font fallback) */
 export function htmlLang(lang: Lang): string {
-  return HTML_LANGS[lang]
+  return LOCALE_TAGS[lang]
 }
 
 /** Languages whose script reads right-to-left: UI chrome flips direction for them */
@@ -140,6 +140,7 @@ function chordToWin(mods: string, key: string | undefined): string {
 export function macShortcutsToWin(text: string): string {
   if (!HAS_MAC_SYMBOL.test(text)) return text
   return text
+    .replace(/\b(Ctrl|Strg)\/⌘(?=\+)/g, '$1') // "Ctrl/⌘+Z": keep the authored Windows key name
     .replace(/⌘\/(?=\p{L}{2})/gu, '') // "⌘/Ctrl+Enter" dual-platform listings: keep the Ctrl side
     .replace(CHORD, (_m, mods: string, key: string | undefined) =>
       key === '+' ? `${chordToWin(mods, undefined)}+` : chordToWin(mods, key),
@@ -164,13 +165,13 @@ export const platformShortcuts: (text: string) => string = IS_MAC
 export type Params = Record<string, string | number>
 
 /** fill {name} placeholders; unknown or nullish ones are left as-is */
-export function format(template: string, params?: Params): string {
-  if (!params) return template
-  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-    // hasOwn guards inherited properties; the nullish check keeps an explicitly
-    // undefined param from rendering as the literal text "undefined"
-    Object.hasOwn(params, name) && params[name] != null ? String(params[name]) : match,
-  )
+export function format(template: string, params?: Params, defaults?: Params): string {
+  if ((!params && !defaults) || !template.includes('{')) return template
+  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+    const source = params && Object.hasOwn(params, name) ? params : defaults
+    const value = source && Object.hasOwn(source, name) ? source[name] : undefined
+    return value == null ? match : String(value)
+  })
 }
 
 /** per-language dictionaries; zh defines the key set, all others must match it */
@@ -214,14 +215,27 @@ export function onUiLangChange(listener: (lang: Lang) => void): () => void {
  * (compile-time checked), so a missing translation is a type error, not a
  * runtime fallback.
  */
-export function createI18n<D extends Record<string, string>>(dicts: LangDicts<D>) {
+export function createI18n<D extends Record<string, string>>(
+  dicts: LangDicts<D> | ((lang: Lang) => Partial<D> | undefined),
+  defaults?: Params,
+) {
+  const read = typeof dicts === 'function' ? dicts : (lang: Lang) => dicts[lang]
   return (lang: Lang, key: keyof D, params?: Params): string => {
     // A shard that predates a key must degrade (en, then zh, then the key)
     // instead of throwing inside format()
-    const text = dicts[lang]?.[key] ?? dicts.en[key] ?? dicts.zh[key] ?? String(key)
-    return format(platformShortcuts(text), params)
+    const text = read(lang)?.[key] ?? read('en')?.[key] ?? read('zh')?.[key] ?? String(key)
+    return format(platformShortcuts(text), params, defaults)
   }
 }
 
 export * from './font-names'
 export * from './common-ribbon'
+export * from './shape-labels'
+
+export { aiReplyLanguage } from './ai-language'
+export { buildLanguageTable } from './build-language-table'
+
+export * from './clarify-labels'
+
+export { nativeFileLabels } from './native-file-labels'
+export { nativeAttachmentLabels } from './native-attachment-labels'

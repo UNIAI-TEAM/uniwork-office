@@ -25,7 +25,8 @@ import { htmlIsDirty, requestHtmlClose } from '../../../html/src/main/html-main'
 import { blankRetiredPage } from './retire-page'
 import { aiEpochOf, clearAiRun, isAiRunning, type EditorState } from './ai-run-registry'
 import { canonicalPath } from './tab-manager'
-import { confirmUniworkClose, notePathsDropped } from './uniwork-docs/close-guard'
+import { notePathsDropped } from './uniwork-docs/close-guard'
+import { confirmDocumentClose } from './window-close-guard'
 import type { DetachedTab } from './tab-manager'
 import type { OpenDocumentTab, TabKind } from '../shared/tabs-api'
 import {
@@ -60,8 +61,9 @@ interface DetachedRecord {
   filePath?: string
   /** tear the window down with no save prompt (agent/MCP close) */
   closeWithoutPrompt: () => void
+  /** the close questions now on screen: whoever else closes the window waits for the same answer */
+  closing: Promise<boolean> | null
   /** the view left for the shell strip: the pending destroy must not touch it */
-  promptInFlight: boolean
   released: boolean
   /** cursor currently inside the shell strip's dock band during a native drag */
   hovering: boolean
@@ -194,7 +196,7 @@ export function releaseDetachedOf(kind: TabKind): DetachedTab[] {
     if (
       rec.kind !== kind ||
       rec.released ||
-      rec.promptInFlight ||
+      rec.closing ||
       rec.window.isDestroyed() ||
       torn?.rec === rec
     )
@@ -340,29 +342,36 @@ async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
 
 /** run the family's save/don't-save/cancel prompt when the document is dirty;
  *  true when the window may close (same helpers as the tab close path) */
-async function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
-  if (!(await confirmModuleClose(rec))) return false
-  // then a UniWork document whose local changes are not in UniWork yet
-  return confirmUniworkClose(rec.filePath)
+function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
+  rec.closing ??= (async () =>
+    confirmDocumentClose(
+      {
+        kind: rec.kind,
+        path: () => rec.filePath,
+        dirty: () => detachedIsDirty(rec),
+        ask: (onDiscard) => askModuleClose(rec, onDiscard),
+      },
+      await detachedIsDirty(rec),
+    ))().finally(() => (rec.closing = null))
+  return rec.closing
 }
 
-async function confirmModuleClose(rec: DetachedRecord): Promise<boolean> {
-  if (!(await detachedIsDirty(rec))) return true
+async function askModuleClose(rec: DetachedRecord, onDiscard: () => void): Promise<boolean> {
   const wc = rec.view.webContents
   const win = rec.window
   switch (rec.kind) {
     case 'sheets':
-      return requestSheetsClose(wc, win)
+      return requestSheetsClose(wc, win, onDiscard)
     case 'docs':
-      return requestDocsClose(wc, win)
+      return requestDocsClose(wc, win, onDiscard)
     case 'slides':
-      return requestSlidesClose(wc, win)
+      return requestSlidesClose(wc, win, onDiscard)
     case 'pdf':
-      return requestPdfClose(wc, win)
+      return requestPdfClose(wc, win, onDiscard)
     case 'markdown':
-      return requestMarkdownClose(wc, win)
+      return requestMarkdownClose(wc, win, onDiscard)
     case 'html':
-      return requestHtmlClose(wc, win)
+      return requestHtmlClose(wc, win, onDiscard)
     default:
       return true
   }
@@ -483,6 +492,12 @@ export function detachedFilePaths(): string[] {
   for (const rec of detached.values())
     if (rec.filePath && !rec.window.isDestroyed()) paths.push(rec.filePath)
   return paths
+}
+
+/** Keep the quit-time order, but read the final paths after the windows' Save As prompts settle. */
+export function captureDetachedQuitPaths(): () => string[] {
+  const editors = [...detached.values()].filter((rec) => !rec.window.isDestroyed())
+  return () => editors.flatMap((rec) => (rec.filePath ? [rec.filePath] : []))
 }
 
 function clearDockTimer(rec: DetachedRecord): void {
@@ -613,7 +628,7 @@ export function createDetachedEditorWindow(options: {
     closeConfirmed = true
     clearDockHover(rec)
     if (torn?.rec === rec) torn = null
-    if (filePath) notePathsDropped([filePath])
+    if (rec.filePath) notePathsDropped([rec.filePath])
     win.contentView.removeChildView(view)
     detached.delete(wcId)
     // G5-03a: the window is closed mid AI turn — the document must not stay
@@ -632,7 +647,7 @@ export function createDetachedEditorWindow(options: {
     filePath,
     closeWithoutPrompt: tearDown,
     released: false,
-    promptInFlight: false,
+    closing: null,
     hovering: false,
     dockTimer: null,
   }
@@ -704,13 +719,9 @@ export function createDetachedEditorWindow(options: {
   }
 
   // Unsaved-changes guard, same helpers as the tab close path.
-  // a second close event while the prompt is open must not re-enter the
-  // prompt (the same double-trigger the main window guards against)
   win.on('close', (event) => {
     if (closeConfirmed || rec.released) return
     event.preventDefault()
-    if (rec.promptInFlight) return
-    rec.promptInFlight = true
     void (async () => {
       try {
         // a denied close vetoes any quit that was in flight: the sheets close
@@ -724,8 +735,6 @@ export function createDetachedEditorWindow(options: {
         console.error('[shell] detached window close prompt failed:', err)
         resetSheetsShuttingDown()
         onQuitVetoed()
-      } finally {
-        rec.promptInFlight = false
       }
     })()
   })

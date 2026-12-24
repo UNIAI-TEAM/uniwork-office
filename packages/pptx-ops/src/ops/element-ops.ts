@@ -10,6 +10,7 @@ import {
   editPictureSrcRect,
   elementSpid,
   findGroupChild,
+  resolveElementRefs,
   groupElements,
   reorderElement,
   resizeTable,
@@ -249,13 +250,12 @@ register({
     const groupId = op.group ? resolveGroup(op, index, slide.elements) : undefined
     // Any element with an a:xfrm can flip (picture/shape/text/group) — a
     // text/shape filter would silently drop pictures
-    const targets = ids
-      .map((id) =>
-        groupId
-          ? findGroupChild(slide, groupId, resolveGroupChildId(slide, groupId, id))?.child
-          : slide.elements.find((x) => matchesElementRef(x, id)),
-      )
-      .filter((el): el is SlideElement => !!el && !!el.transform)
+    const resolved = groupId
+      ? ids.map(
+          (id) => findGroupChild(slide, groupId, resolveGroupChildId(slide, groupId, id))?.child,
+        )
+      : resolveElementRefs(slide.elements, ids)
+    const targets = resolved.filter((el): el is SlideElement => !!el && !!el.transform)
     if (targets.length === 0) {
       throw new GuidedError(
         `op "flipElements": none of [${ids.join(', ')}] are flippable on slide ${index}.`,

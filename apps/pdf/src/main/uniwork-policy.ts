@@ -5,8 +5,11 @@
  * app, or the shell before sign-in wiring) every path is a plain local file
  * and nothing here changes behaviour.
  */
-import { resolve } from 'node:path'
+import { createEditorPolicy, uniworkSamePath } from '@genoffice/electron-utils/editor-policy'
 import { PDF_UNIWORK_AUTOSAVE_OFF, PDF_UNIWORK_VIEW_ONLY } from '../shared/uniwork-refusal'
+
+export { uniworkSamePath }
+export { NEUTRAL_COMMENT_AUTHOR } from '@genoffice/electron-utils/editor-policy'
 
 export interface UniworkDocumentPolicy {
   isBound(path: string): boolean
@@ -35,101 +38,18 @@ export interface UniworkDocumentPolicy {
   readOnlySave?(path: string): void
 }
 
-let policy: UniworkDocumentPolicy | null = null
-let userSaveHook: ((path: string) => void) | null = null
-
-export function setUniworkDocumentPolicy(next: UniworkDocumentPolicy | null): void {
-  policy = next
-}
-
-export function setUniworkUserSaveHook(hook: ((path: string) => void) | null): void {
-  userSaveHook = hook
-}
-
-/** EL-1(b) fix6 (VEL-1): forward a read-only Save attempt to the installed policy. */
-export function uniworkReadOnlySave(path: string | null | undefined): void {
-  if (!path || !policy?.readOnlySave) return
-  try {
-    policy.readOnlySave(path)
-  } catch {
-    /* best-effort explain */
-  }
-}
-
-/** A policy that throws must never break a local save, so it reads as "not bound". */
-export function uniworkIsBound(path: string | null | undefined): boolean {
-  if (!path || !policy) return false
-  try {
-    return policy.isBound(path)
-  } catch {
-    return false
-  }
-}
-
-export function uniworkIsReadOnly(path: string | null | undefined): boolean {
-  if (!path || !policy) return false
-  try {
-    return policy.isReadOnly(path)
-  } catch {
-    return false
-  }
-}
-
-/**
- * G5-03a: true when the shell locked this working copy — the server revoked or
- * deleted a document that is still open. The lock gates export, Save As and
- * print in this module. A policy without isLocked, or one that throws, reads as
- * not locked, so a standalone app and a plain local file are unaffected.
- */
-export function uniworkIsLocked(path: string | null | undefined): boolean {
-  if (!path || !policy?.isLocked) return false
-  try {
-    return policy.isLocked(path)
-  } catch {
-    return false
-  }
-}
-
-/** G8-02: the author written into a comment when no UniWork account resolves. */
-export const NEUTRAL_COMMENT_AUTHOR = 'User'
-
-/**
- * G8-02: author name for a new comment on `path` — the installed source's
- * answer, or the neutral constant when no source is installed or it fails.
- * Never the OS account name: no author path reads the OS account any more.
- */
-export function uniworkCommentAuthor(path: string | null | undefined): string {
-  if (!path || !policy?.commentAuthor) return NEUTRAL_COMMENT_AUTHOR
-  try {
-    const name = policy.commentAuthor(path).trim()
-    return name.length > 0 ? name : NEUTRAL_COMMENT_AUTHOR
-  } catch {
-    return NEUTRAL_COMMENT_AUTHOR
-  }
-}
-
-/** Same file, ignoring separators and (on Windows) letter case, so a dialog pick of the open file matches. */
-export function uniworkSamePath(
-  a: string | null | undefined,
-  b: string | null | undefined,
-): boolean {
-  if (!a || !b) return false
-  const norm = (p: string): string => {
-    const r = resolve(p)
-    return process.platform === 'win32' ? r.toLowerCase() : r
-  }
-  return norm(a) === norm(b)
-}
-
-/** Called once after an explicit user Save wrote bytes to `path` (never autosave/save-as). */
-export function notifyUniworkUserSave(path: string): void {
-  if (!userSaveHook) return
-  try {
-    userSaveHook(path)
-  } catch (err) {
-    console.error('[uniwork] user-save hook failed', err)
-  }
-}
+const editorPolicy = createEditorPolicy<UniworkDocumentPolicy>()
+export const {
+  setUniworkDocumentPolicy,
+  setUniworkUserSaveHook,
+  uniworkReadOnlySave,
+  uniworkIsBound,
+  uniworkIsReadOnly,
+  uniworkIsLocked,
+  uniworkCommentAuthor,
+  notifyUniworkUserSave,
+} = editorPolicy
+const { consumeCaptureFor } = editorPolicy
 
 /**
  * Who asked for a pdf:save. `user` = an explicit Save (toolbar, ⌘S, menu Save,
@@ -160,15 +80,6 @@ export interface UniworkSaveDecision {
   forceWrite: boolean
   /** Readable reason when write is false */
   reason?: string
-}
-
-function consumeCaptureFor(path: string | null | undefined): boolean {
-  if (!path || !policy?.consumeCapture) return false
-  try {
-    return policy.consumeCapture(path) === true
-  } catch {
-    return false
-  }
 }
 
 /** Pure save policy for one pdf:save request; with no policy installed it is a pass-through. */

@@ -381,6 +381,38 @@ describe('the frame reveal router (one handler, exactly one panel reacts)', () =
   }
   const discussionPanel = () => document.querySelector<HTMLElement>('aside.collab-panel')
 
+  it('routes to the current editor when the pane changes during a discussion lookup', async () => {
+    const p = framePort()
+    const router = frameRevealRouter(p.port)
+    let finish!: (value: boolean) => void
+    router.setDiscussion(() => new Promise((resolve) => (finish = resolve)))
+    const previous = vi.fn(() => true)
+    const release = router.addEditor(previous)
+    const pending = p.reveal('anchor')
+    release()
+    const current = vi.fn(() => true)
+    router.addEditor(current)
+    finish(false)
+    await expect(pending).resolves.toEqual({ revealed: true })
+    expect(previous).not.toHaveBeenCalled()
+    expect(current).toHaveBeenCalledWith('anchor', { last: true })
+  })
+
+  it('does not call an editor after a pending discussion reveal is cancelled', async () => {
+    const p = framePort()
+    const router = frameRevealRouter(p.port)
+    let finish!: (value: boolean) => void
+    router.setDiscussion(() => new Promise((resolve) => (finish = resolve)))
+    const editor = vi.fn(() => true)
+    router.addEditor(editor)
+    const ctl = new AbortController()
+    const pending = p.handler()({ comment_id: 'anchor' }, { signal: ctl.signal })
+    ctl.abort()
+    finish(false)
+    await expect(pending).rejects.toMatchObject({ code: 'cancelled' })
+    expect(editor).not.toHaveBeenCalled()
+  })
+
   it('registers one port handler for the Discussion panel and the editor together', async () => {
     const p = framePort()
     await mountDiscussion(p)

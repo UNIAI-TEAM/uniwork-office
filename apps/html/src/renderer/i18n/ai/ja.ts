@@ -1,3 +1,5 @@
+import { clarifyJa } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const ja = {
@@ -65,13 +67,7 @@ export const ja = {
   aiToolReadSource: 'ソースを読み取り',
   aiToolApplyOps: '{n} 件の編集を適用',
   aiToolApplyOpsFailed: '編集は適用されませんでした',
-  aiClarifyDecide: 'おまかせ',
-  aiClarifyDecideAnswer: '（おまかせ）',
-  aiClarifyMulti: '複数選択',
-  aiClarifyNext: '次へ',
-  aiClarifyPrev: '前へ',
-  aiClarifyOther: 'その他（自由記入）',
-  aiClarifySelected: '{n} 件選択',
+  ...clarifyInCatalogOrder(clarifyJa),
   aiClarifySkip: 'アンケートをスキップ',
   aiClarifySubmit: '生成する',
   aiToolClarify: 'アンケート回答',

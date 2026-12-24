@@ -51,6 +51,7 @@ export function AiSkillsMenu({
   const btnRef = useRef<HTMLButtonElement | null>(null)
   const popRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
+  const listRequest = useRef(0)
   const atLimit = selected.length >= maxSkills
 
   const close = useCallback(() => setOpen(false), [])
@@ -60,9 +61,12 @@ export function AiSkillsMenu({
     setPage('skills')
     setQuery('')
     setSkills(null)
-    listSkills()
-      .then((list) => setSkills(list))
-      .catch(() => setSkills([]))
+    // Reopening refreshes the installed list; an earlier read may finish last.
+    const request = ++listRequest.current
+    const finish = (list: readonly AiSkillsMenuEntry[]) => {
+      if (request === listRequest.current) setSkills(list)
+    }
+    listSkills().then(finish, () => finish([]))
   }, [listSkills])
 
   const toggle = () => {

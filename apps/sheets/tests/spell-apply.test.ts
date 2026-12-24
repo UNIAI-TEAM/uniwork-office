@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { applySpellReplacement, type SpellWorkbookLike } from '../src/renderer/spell-apply'
 import type { SpellFinding } from '../src/renderer/spell-check'
 
-type Cell = { v?: unknown; f?: unknown; p?: unknown }
+type Cell = { v?: unknown; f?: unknown; si?: unknown; p?: unknown }
 
 /** A one-sheet workbook; `veto` models a guard cancelling the write. */
 function fakeWorkbook(cell: Cell, veto: boolean) {
@@ -18,6 +18,7 @@ function fakeWorkbook(cell: Cell, veto: boolean) {
     getSheets: () => [{ getSheetId: () => 's1', getSheetName: () => 'Data' }],
     getSnapshot: () => ({ sheets: { s1: { name: 'Data', cellData } } }),
     getSheetBySheetId: () => ({
+      getSheet: () => ({ getCellRaw: () => cellData['0']!['0'] }),
       getRange: () => ({
         setValues: (values: unknown[][]) => {
           writes.push(values)
@@ -59,6 +60,56 @@ describe('applySpellReplacement', () => {
     const { workbook, writes } = fakeWorkbook({ v: 'fine now' }, false)
     expect(applySpellReplacement(workbook, finding('teh total', 'teh'), 'the')).toBe(false)
     expect(writes).toHaveLength(0)
+  })
+
+  it.each([{ f: '="teh"' }, { si: 'shared-1' }])(
+    'preserves a formula whose cached text still matches an old finding: %o',
+    (formula) => {
+      const { workbook, writes } = fakeWorkbook({ ...formula, v: 'teh' }, false)
+      expect(applySpellReplacement(workbook, finding('teh', 'teh'), 'the')).toBe(false)
+      expect(writes).toHaveLength(0)
+    },
+  )
+
+  it('uses the same case-preserved replacement in the rich document and scalar value', () => {
+    const { workbook, cellData } = fakeWorkbook(
+      {
+        v: 'TEH total',
+        p: { body: { dataStream: 'TEH total', textRuns: [{ st: 0, ed: 3 }] } },
+      },
+      false,
+    )
+    expect(applySpellReplacement(workbook, finding('TEH total', 'TEH'), 'the')).toBe(true)
+    expect(cellData['0']!['0']).toMatchObject({
+      v: 'THE total',
+      p: { body: { dataStream: 'THE total' } },
+    })
+  })
+
+  it('corrects imported rich text even when the model has no scalar value', () => {
+    const { workbook, cellData } = fakeWorkbook(
+      {
+        p: {
+          body: {
+            dataStream: 'TEH total\r\n',
+            paragraphs: [{ startIndex: 9 }],
+            sectionBreaks: [{ startIndex: 10 }],
+          },
+        },
+      },
+      false,
+    )
+    expect(applySpellReplacement(workbook, finding('TEH total', 'TEH'), 'there')).toBe(true)
+    expect(cellData['0']!['0']).toMatchObject({
+      v: 'THERE total',
+      p: {
+        body: {
+          dataStream: 'THERE total\r\n',
+          paragraphs: [{ startIndex: 11 }],
+          sectionBreaks: [{ startIndex: 12 }],
+        },
+      },
+    })
   })
 
   it('counts only the real changes across a Replace All style loop', () => {

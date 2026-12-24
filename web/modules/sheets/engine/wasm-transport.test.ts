@@ -106,6 +106,44 @@ async function syntheticWorkbook(rows: number): Promise<Uint8Array> {
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 }
 
+/** Data!A1:B3 is the table Items (Qty, Double); Report!A1 sums its Qty */
+async function tableWorkbook(
+  report = '<row r="1"><c r="A1"><f>SUM(Items[Qty])</f><v>4</v></c></row>',
+): Promise<Uint8Array> {
+  const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+  const rels = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const text = (ref: string, value: string) =>
+    `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`
+  const row = (at: number, qty: number) =>
+    `<row r="${at}"><c r="A${at}"><v>${qty}</v></c>` +
+    `<c r="B${at}"><f>Items[[#This Row],[Qty]]*2</f><v>${qty * 2}</v></c></row>`
+  const zip = await JSZip.loadAsync(
+    await twoSheetWorkbook(
+      `<worksheet xmlns="${main}" xmlns:r="${rels}"><sheetData>` +
+        `<row r="1">${text('A1', 'Qty')}${text('B1', 'Double')}</row>${row(2, 1)}${row(3, 3)}` +
+        '</sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>',
+      `<worksheet xmlns="${main}"><sheetData>${report}</sheetData></worksheet>`,
+    ),
+  )
+  zip.file(
+    'xl/worksheets/_rels/sheet1.xml.rels',
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rels}/table" Target="../tables/table1.xml"/></Relationships>`,
+  )
+  zip.file(
+    'xl/tables/table1.xml',
+    `<table xmlns="${main}" id="1" name="Items" displayName="Items" ref="A1:B3"><autoFilter ref="A1:B3"/><tableColumns count="2"><tableColumn id="1" name="Qty"/><tableColumn id="2" name="Double"><calculatedColumnFormula>Items[[#This Row],[Qty]]*2</calculatedColumnFormula></tableColumn></tableColumns></table>`,
+  )
+  const types = await zip.file('[Content_Types].xml')!.async('text')
+  zip.file(
+    '[Content_Types].xml',
+    types.replace(
+      '</Types>',
+      '<Override PartName="/xl/tables/table1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/></Types>',
+    ),
+  )
+  return zip.generateAsync({ type: 'uint8array' })
+}
+
 /** a workbook of two sheets, Data (sheet1.xml) and Report (sheet2.xml), with the given worksheet XML */
 async function twoSheetWorkbook(sheet1Xml: string, sheet2Xml: string): Promise<Uint8Array> {
   const zip = new JSZip()
@@ -891,9 +929,15 @@ describe.skipIf(!hasWasm)(
         spans: [{ startRow: 1, endRow: rows - 1, fileStartRow: 1 }],
       }
       const column = { fileColumn: 0, overrides: [] }
-      const pageRequest = { ...scope, criteria: [], page: { column, query: '5999', offset: 0, limit: 1 } }
+      const pageRequest = {
+        ...scope,
+        criteria: [],
+        page: { column, query: '5999', offset: 0, limit: 1 },
+      }
       expect(await transport.filterRows(pageRequest)).toEqual({ ready: false })
-      while (host.indexStep()) { /* run the worker's scheduled passes */ }
+      while (host.indexStep()) {
+        /* run the worker's scheduled passes */
+      }
       const page = await transport.filterRows(pageRequest)
       expect(page.page).toMatchObject({ total: 1, values: [{ text: '5999', count: 1 }] })
       const mask = await transport.filterRows({
@@ -902,8 +946,9 @@ describe.skipIf(!hasWasm)(
       })
       expect(mask.ready).toBe(true)
       const hidden = Buffer.from(mask.hidden!, 'base64')
-      const visible = Array.from({ length: rows - 1 }, (_, i) => i)
-        .filter(i => !(hidden[i >> 3]! & (1 << (i % 8))))
+      const visible = Array.from({ length: rows - 1 }, (_, i) => i).filter(
+        (i) => !(hidden[i >> 3]! & (1 << (i % 8))),
+      )
       expect(visible).toEqual([5997]) // the scope starts at A2
     })
 
@@ -989,13 +1034,6 @@ describe.skipIf(!hasWasm)(
           workbook: await zip.file('xl/workbook.xml')!.async('text'),
         }
       }
-      /** every formula cell of the part: `<f>` still there, `<v>` gone */
-      const noCachedValues = (xml: string) => {
-        const cells = [...xml.matchAll(/<c\b[^>]*>(?:(?!<\/c>)[\s\S])*?<f[\s>][\s\S]*?<\/c>/g)]
-        expect(cells.length).toBeGreaterThan(0)
-        for (const cell of cells) expect(cell[0]).not.toMatch(/<v[\s>]/)
-      }
-
       it('a dependency chain: A1 edited, B1 = A1*2, Report!C1 = Data!B1+1 are saved with the new results', async () => {
         const { transport, wb, data } = await openChain()
         const saved = await transport.serialize(
@@ -1063,7 +1101,7 @@ describe.skipIf(!hasWasm)(
         })
       })
 
-      it('a structural change pending: no formula keeps a cached value (the engine cannot replay it)', async () => {
+      it('a structural change pending: every formula is saved with its new result', async () => {
         const { transport, wb, data } = await openChain()
         const request = {
           ...saveRequest(wb.sessionId, [{ sheetId: data, row: 0, column: 0, value: 10 }]),
@@ -1071,15 +1109,169 @@ describe.skipIf(!hasWasm)(
         }
         const saved = await transport.serialize(request as unknown as WorkbookSaveRequest)
         const parts = await sheetParts(saved.data)
-        noCachedValues(parts.data)
-        noCachedValues(parts.report)
-        // the formulas themselves and the edited constant survive
-        expect(parts.data).toContain('<f>A1*2</f>')
-        expect(parts.report).toContain('<f>Data!B1+1</f>')
         expect(parts.data).toMatch(/<c r="A1"[^>]*><v>10<\/v>/)
+        expect(parts.data).toMatch(/<c r="B1"[^>]*><f>A1\*2<\/f><v>20<\/v>/)
+        expect(parts.report).toMatch(/<c r="C1"[^>]*><f>Data!B1\+1<\/f><v>21<\/v>/)
       })
 
-      it('a sheet added this session: no formula keeps a cached value', async () => {
+      it('a row deleted from a table: formulas naming the table keep a value (UNI-3433)', async () => {
+        const { transport } = await engine()
+        const wb = await transport.open({
+          name: 'Table.xlsx',
+          data: toArrayBuffer(await tableWorkbook()),
+          locale: 'en',
+        })
+        const request = {
+          ...saveRequest(wb.sessionId, []),
+          structuralOps: [{ sheetId: wb.sheets[0]!.id, kind: 'remove-rows', index: 1, count: 1 }],
+        }
+        const saved = await transport.serialize(request as unknown as WorkbookSaveRequest)
+        const parts = await sheetParts(saved.data)
+        expect(parts.data).toMatch(/<c r="B2"[^>]*><f>[^<]*<\/f><v>6<\/v>/)
+        expect(parts.report).toMatch(/<c r="A1"[^>]*><f>SUM\(Items\[Qty\]\)<\/f><v>3<\/v>/)
+      })
+
+      it('the column of a table left with one row is still a range', async () => {
+        const { transport } = await engine()
+        const formulas = [
+          'COUNTIF(Items[Qty],3)',
+          'SUMIF(Items[[#Data],[Qty]],3)',
+          'INDEX(Items[Qty],1)*10',
+          'IFERROR(MATCH(3,Items[Qty],0),0)',
+          'Items[Qty]*2',
+        ]
+        const cells = formulas.map((f, i) => `<c r="${'ABCDE'[i]}1"><f>${f}</f></c>`).join('')
+        const wb = await transport.open({
+          name: 'Table.xlsx',
+          data: toArrayBuffer(await tableWorkbook(`<row r="1">${cells}</row>`)),
+          locale: 'en',
+        })
+        const request = {
+          ...saveRequest(wb.sessionId, []),
+          structuralOps: [{ sheetId: wb.sheets[0]!.id, kind: 'remove-rows', index: 1, count: 1 }],
+        }
+        const saved = await transport.serialize(request as unknown as WorkbookSaveRequest)
+        const { report } = await sheetParts(saved.data)
+        const found = [...report.matchAll(/<f>([^<]*)<\/f><v>([^<]*)<\/v>/g)]
+        expect(found.map((match) => match[1])).toEqual(formulas)
+        expect(found.map((match) => match[2])).toEqual(['1', '3', '30', '1', '6'])
+      })
+
+      it('a single cell where a function needs a range counts as one (no cached value)', async () => {
+        const { transport } = await engine()
+        const formulas = [
+          'IFERROR(COUNTIF(Data!A3,3),0)',
+          'SUMIF(Data!$A$3,"3")',
+          'IFERROR(MATCH(3,Data!A3,0),0)',
+          'COUNTIF(Data!A3,"*3*")',
+          'RANK(3,Data!A3)',
+        ]
+        const cells = formulas.map((f, i) => `<c r="${'ABCDE'[i]}1"><f>${f}</f></c>`).join('')
+        const wb = await transport.open({
+          name: 'Table.xlsx',
+          data: toArrayBuffer(await tableWorkbook(`<row r="1">${cells}</row>`)),
+          locale: 'en',
+        })
+        const request = {
+          ...saveRequest(wb.sessionId, []),
+          structuralOps: [{ sheetId: wb.sheets[0]!.id, kind: 'insert-rows', index: 9, count: 1 }],
+        }
+        const saved = await transport.serialize(request as unknown as WorkbookSaveRequest)
+        const { report } = await sheetParts(saved.data)
+        const found = [...report.matchAll(/<f>([^<]*)<\/f><v>([^<]*)<\/v>/g)]
+        expect(found.map((match) => match[1])).toEqual(formulas)
+        // the text criterion "*3*" does not match the number 3
+        expect(found.map((match) => match[2])).toEqual(['1', '3', '1', '0', '1'])
+      })
+
+      it('a filled-down shared formula over single cells is recalculated, its text kept', async () => {
+        const { transport } = await engine()
+        const text = (ref: string, value: string) =>
+          `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`
+        const master = '<f t="shared" ref="B1:B3" si="0">COUNTIF(A1,"*abc*")</f>'
+        const follower = '<f t="shared" si="0"/>'
+        const wb = await transport.open({
+          name: 'Shared.xlsx',
+          data: toArrayBuffer(
+            await twoSheetWorkbook(
+              sheetXml(
+                `<row r="1">${text('A1', 'xabc')}<c r="B1">${master}<v>1</v></c></row>` +
+                  `<row r="2">${text('A2', 'no')}<c r="B2">${follower}<v>0</v></c></row>` +
+                  `<row r="3">${text('A3', 'no')}<c r="B3">${follower}<v>0</v></c></row>`,
+              ),
+              sheetXml('<row r="1"><c r="A1"><f>SUM(Data!B1:B3)</f><v>1</v></c></row>'),
+            ),
+          ),
+          locale: 'en',
+        })
+        const data = wb.sheets.find((sheet) => sheet.name === 'Data')!.id
+        const saved = await transport.serialize(
+          saveRequest(wb.sessionId, [{ sheetId: data, row: 2, column: 0, value: 'abc!' }]),
+        )
+        const parts = await sheetParts(saved.data)
+        expect(parts.data).toContain(`<c r="B1">${master}<v>1</v></c>`)
+        expect(parts.data).toContain(`<c r="B2">${follower}<v>0</v></c>`)
+        expect(parts.data).toContain(`<c r="B3">${follower}<v>1</v></c>`)
+        expect(parts.report).toMatch(/<f>SUM\(Data!B1:B3\)<\/f><v>2<\/v>/)
+      })
+
+      it('more rewrites than one recalc takes: the rest and their errors go without a value', async () => {
+        const { transport } = await engine()
+        const rows = Array.from(
+          { length: 10_002 },
+          (_, i) =>
+            `<row r="${i + 1}"><c r="A${i + 1}"><v>1</v></c><c r="B${i + 1}"><f>COUNTIF(A${i + 1},1)</f><v>1</v></c></row>`,
+        ).join('')
+        const wb = await transport.open({
+          name: 'Many.xlsx',
+          data: toArrayBuffer(
+            await twoSheetWorkbook(
+              sheetXml(rows),
+              sheetXml('<row r="1"><c r="A1"><f>Data!B10002+1</f><v>2</v></c></row>'),
+            ),
+          ),
+          locale: 'en',
+        })
+        const data = wb.sheets.find((sheet) => sheet.name === 'Data')!.id
+        const saved = await transport.serialize(
+          saveRequest(wb.sessionId, [{ sheetId: data, row: 0, column: 0, value: 2 }]),
+        )
+        const parts = await sheetParts(saved.data)
+        expect(parts.data).toContain('<f>COUNTIF(A1,1)</f><v>0</v>')
+        // the typed cell is one of the 10 000 edits: the last three rewrites do not fit
+        expect(parts.data).toContain('<f>COUNTIF(A9999,1)</f><v>1</v>')
+        expect(parts.data).toContain('<c r="B10002"><f>COUNTIF(A10002,1)</f></c>')
+        expect(parts.report).toContain('<c r="A1"><f>Data!B10002+1</f></c>')
+        expect(parts.data).not.toContain('#VALUE!')
+      }, 60_000)
+
+      it('a formula the engine gets wrong stays without a value, and control characters are escaped', async () => {
+        const { transport } = await engine()
+        const wb = await transport.open({
+          name: 'Table.xlsx',
+          data: toArrayBuffer(
+            await tableWorkbook(
+              '<row r="1"><c r="A1"><f>COUNTIF((Data!A3),3)</f><v>1</v></c>' +
+                '<c r="B1"><f>IFERROR(COUNTIF((Data!A3),3),0)</f><v>1</v></c>' +
+                '<c r="C1" t="str"><f>CHAR(1)</f><v>_x0001_</v></c>' +
+                '<c r="D1"><f>SUM(Items[Qty])</f></c></row>',
+            ),
+          ),
+          locale: 'en',
+        })
+        const request = {
+          ...saveRequest(wb.sessionId, []),
+          structuralOps: [{ sheetId: wb.sheets[0]!.id, kind: 'remove-rows', index: 1, count: 1 }],
+        }
+        const saved = await transport.serialize(request as unknown as WorkbookSaveRequest)
+        const { report } = await sheetParts(saved.data)
+        for (const wrong of ['#VALUE!', '<v>0</v>', '<v>1</v>', '\u0001']) {
+          expect(report).not.toContain(wrong)
+        }
+        expect(report).toMatch(/<c r="D1"[^>]*><f>[^<]*<\/f><v>3<\/v>/)
+      })
+
+      it('a sheet added this session: every formula still has its value', async () => {
         const { transport, wb, data } = await openChain()
         const request = {
           ...saveRequest(wb.sessionId, [{ sheetId: 'added-1', row: 0, column: 0, value: 5 }]),
@@ -1089,11 +1281,11 @@ describe.skipIf(!hasWasm)(
         void data
         const saved = await transport.serialize(request as unknown as WorkbookSaveRequest)
         const parts = await sheetParts(saved.data)
-        noCachedValues(parts.data)
-        noCachedValues(parts.report)
+        expect(parts.data).toMatch(/<c r="B1"[^>]*><f>A1\*2<\/f><v>2<\/v>/)
+        expect(parts.report).toMatch(/<c r="C1"[^>]*><f>Data!B1\+1<\/f><v>3<\/v>/)
       })
 
-      it('more edits than one recalc takes (10 001): no formula keeps a cached value', async () => {
+      it('more edits than one recalc takes (10 001): every formula still has its value', async () => {
         const { transport, wb, data } = await openChain()
         const edits = Array.from({ length: 10_001 }, (_, i) => ({
           sheetId: data,
@@ -1103,8 +1295,8 @@ describe.skipIf(!hasWasm)(
         }))
         const saved = await transport.serialize(saveRequest(wb.sessionId, edits))
         const parts = await sheetParts(saved.data)
-        noCachedValues(parts.data)
-        noCachedValues(parts.report)
+        expect(parts.data).toMatch(/<c r="B1"[^>]*><f>A1\*2<\/f><v>2<\/v>/)
+        expect(parts.report).toMatch(/<c r="C1"[^>]*><f>Data!B1\+1<\/f><v>3<\/v>/)
       })
     })
 

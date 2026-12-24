@@ -289,6 +289,7 @@ test('saving from a later page keeps the viewport away from the selection on pag
       return (
         !!(window as unknown as AidocsWindow).__aidocs?.editor &&
         !!scroller &&
+        !!scroller.querySelector('.doc-page .page-gap') &&
         scroller.scrollHeight > 2400
       )
     })
@@ -301,14 +302,28 @@ test('saving from a later page keeps the viewport away from the selection on pag
       })
       editor.commands.setTextSelection({ from: 7, to: 2 })
       const scroller = document.querySelector<HTMLElement>('.editor-scroll')!
+      const firstVisibleParagraph = () => {
+        const viewport = scroller.getBoundingClientRect()
+        return [...scroller.querySelectorAll('.doc-page > p')].find((p) => {
+          const r = p.getBoundingClientRect()
+          return r.bottom > viewport.top && r.top < viewport.bottom
+        })?.textContent
+      }
       scroller.scrollTop = 1350
       const before = scroller.scrollTop
+      const reading = firstVisibleParagraph()
       const saved = await docs.save!()
+      const onSaved = scroller.scrollTop
+      const readingOnSaved = firstVisibleParagraph()
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       )
       return {
         before,
+        onSaved,
+        reading,
+        readingOnSaved,
+        readingAfter: firstVisibleParagraph(),
         after: scroller.scrollTop,
         saved,
         anchor: editor.state.selection.anchor,
@@ -317,6 +332,9 @@ test('saving from a later page keeps the viewport away from the selection on pag
     })
     expect(result).toMatchObject({ saved: true, anchor: 7, head: 2 })
     expect(result.before).toBeGreaterThan(1000)
+    expect(result.reading).toMatch(/^Paragraph \d+: reading position\.$/)
+    expect([result.readingOnSaved, result.readingAfter]).toEqual([result.reading, result.reading])
+    expect(Math.abs(result.onSaved - result.before)).toBeLessThanOrEqual(2)
     expect(Math.abs(result.after - result.before)).toBeLessThanOrEqual(2)
     expect(await documentXml(path)).toContain('Saved ending.')
   } finally {

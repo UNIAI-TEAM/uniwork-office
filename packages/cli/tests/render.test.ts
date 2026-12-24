@@ -15,6 +15,18 @@ function fakeApp(dir: string, pdf: string): string {
 }
 
 describe('genoffice render', () => {
+  it.each(['--cols', '--tile'])('preserves prior pages when %s is invalid', async (flag) => {
+    const dir = tempDir()
+    const pdf = writeMinimalPdf(join(dir, 'report.pdf'), ['First', 'Second'])
+    const first = join(dir, 'report-01.png')
+    writeFileSync(first, 'prior output')
+    const r = await run(['render', pdf, '--out', dir, '--grid', flag, '0', '--json'])
+    expect(r.json()).toMatchObject({ status: 'error', error: 'invalid_argument' })
+    expect(r.code).toBe(1)
+    expect(readFileSync(first, 'utf8')).toBe('prior output')
+    expect(existsSync(join(dir, 'report-02.png'))).toBe(false)
+  })
+
   it('rasterizes a PDF directly, one PNG per page, 1-based names and --page', async () => {
     const dir = tempDir()
     const pdf = writeMinimalPdf(join(dir, 'report.pdf'))

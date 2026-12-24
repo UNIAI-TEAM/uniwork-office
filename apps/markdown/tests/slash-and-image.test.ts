@@ -1,3 +1,5 @@
+import { Editor } from '@tiptap/core'
+import { buildExtensions } from '../src/renderer/editor/extensions'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildSlashItems, filterSlashItems } from '../src/renderer/editor/slashCommand'
 import { dirOf, resolveImageSrc, unresolveImageSrc } from '../src/renderer/editor/localImage'
@@ -5,7 +7,20 @@ import { moveSelectedBlocks, uiOp } from '../src/renderer/editor/ops'
 
 // Undestroyed views leave DOMObserver flush timers that fire after jsdom teardown
 // ("document is not defined" unhandled error) — destroy every editor we create.
-const editors: import('@tiptap/core').Editor[] = []
+const editors: Editor[] = []
+function editorWith(md: string) {
+  const editor = new Editor({
+    extensions: buildExtensions({
+      slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },
+      slashItems: () => [],
+    }),
+    content: '',
+  })
+  editor.commands.setContent(md, { contentType: 'markdown' })
+  editors.push(editor)
+  return editor
+}
+
 afterEach(() => {
   for (const e of editors.splice(0)) e.destroy()
   vi.restoreAllMocks()
@@ -61,23 +76,8 @@ describe('resolveImageSrc', () => {
 })
 
 describe('slash block commands inside a list (lift-first behavior)', () => {
-  async function editorWith(md: string) {
-    const { Editor } = await import('@tiptap/core')
-    const { buildExtensions } = await import('../src/renderer/editor/extensions')
-    const editor = new Editor({
-      extensions: buildExtensions({
-        slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },
-        slashItems: () => [],
-      }),
-      content: '',
-    })
-    editor.commands.setContent(md, { contentType: 'markdown' })
-    editors.push(editor)
-    return editor
-  }
-
   /** absolute position right after `needle`, mimicking a caret after typed "/" */
-  function caretAfter(editor: import('@tiptap/core').Editor, needle: string): number {
+  function caretAfter(editor: Editor, needle: string): number {
     let found = -1
     editor.state.doc.descendants((node, pos) => {
       if (found >= 0) return false
@@ -90,8 +90,8 @@ describe('slash block commands inside a list (lift-first behavior)', () => {
     return found
   }
 
-  it('code block from a list item lifts out of the list instead of silently failing', async () => {
-    const editor = await editorWith('- first\n- second x/')
+  it('code block from a list item lifts out of the list instead of silently failing', () => {
+    const editor = editorWith('- first\n- second x/')
     const caret = caretAfter(editor, 'x/')
     editor.commands.setTextSelection(caret)
     const code = buildSlashItems().find((i) => i.id === 'code')!
@@ -102,8 +102,8 @@ describe('slash block commands inside a list (lift-first behavior)', () => {
     expect(md).not.toContain('- second x')
   })
 
-  it('heading from a task item lifts out of the task list', async () => {
-    const editor = await editorWith('- [ ] todo x/')
+  it('heading from a task item lifts out of the task list', () => {
+    const editor = editorWith('- [ ] todo x/')
     const caret = caretAfter(editor, 'x/')
     editor.commands.setTextSelection(caret)
     const h2 = buildSlashItems().find((i) => i.id === 'h2')!
@@ -112,8 +112,8 @@ describe('slash block commands inside a list (lift-first behavior)', () => {
     expect(editor.getMarkdown()).toContain('## todo x')
   })
 
-  it('heading from a nested list item escapes every level', async () => {
-    const editor = await editorWith('- outer\n  - inner x/')
+  it('heading from a nested list item escapes every level', () => {
+    const editor = editorWith('- outer\n  - inner x/')
     const caret = caretAfter(editor, 'x/')
     editor.commands.setTextSelection(caret)
     const h3 = buildSlashItems().find((i) => i.id === 'h3')!
@@ -124,22 +124,7 @@ describe('slash block commands inside a list (lift-first behavior)', () => {
 })
 
 describe('block keymap commands (secondbrain parity)', () => {
-  async function editorWith(md: string) {
-    const { Editor } = await import('@tiptap/core')
-    const { buildExtensions } = await import('../src/renderer/editor/extensions')
-    const editor = new Editor({
-      extensions: buildExtensions({
-        slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },
-        slashItems: () => [],
-      }),
-      content: '',
-    })
-    editor.commands.setContent(md, { contentType: 'markdown' })
-    editors.push(editor)
-    return editor
-  }
-
-  function placeIn(editor: import('@tiptap/core').Editor, needle: string) {
+  function placeIn(editor: Editor, needle: string) {
     let found = -1
     editor.state.doc.descendants((node, pos) => {
       if (found >= 0) return false
@@ -149,8 +134,8 @@ describe('block keymap commands (secondbrain parity)', () => {
     editor.commands.setTextSelection(found)
   }
 
-  it('duplicateBlock copies the current top-level block below itself', async () => {
-    const editor = await editorWith('first\n\nsecond\n\nthird')
+  it('duplicateBlock copies the current top-level block below itself', () => {
+    const editor = editorWith('first\n\nsecond\n\nthird')
     placeIn(editor, 'second')
     expect(uiOp(editor, { op: 'duplicateBlocks', target: 'selection' })).toBe(true)
     const texts: string[] = []
@@ -158,16 +143,16 @@ describe('block keymap commands (secondbrain parity)', () => {
     expect(texts).toEqual(['first', 'second', 'second', 'third'])
   })
 
-  it('deleteBlock removes the block and keeps at least one paragraph', async () => {
-    const editor = await editorWith('only block')
+  it('deleteBlock removes the block and keeps at least one paragraph', () => {
+    const editor = editorWith('only block')
     placeIn(editor, 'only')
     expect(uiOp(editor, { op: 'deleteBlocks', target: 'selection' })).toBe(true)
     expect(editor.state.doc.childCount).toBe(1)
     expect(editor.state.doc.textContent).toBe('')
   })
 
-  it('moveBlockUp / moveBlockDown swap with the sibling and stop at edges', async () => {
-    const editor = await editorWith('alpha\n\nbeta\n\ngamma')
+  it('moveBlockUp / moveBlockDown swap with the sibling and stop at edges', () => {
+    const editor = editorWith('alpha\n\nbeta\n\ngamma')
     placeIn(editor, 'beta')
     expect(moveSelectedBlocks(editor, -1)).toBe(true)
     let texts: string[] = []

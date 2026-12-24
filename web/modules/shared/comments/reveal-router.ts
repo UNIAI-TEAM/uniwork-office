@@ -31,7 +31,10 @@ import {
 } from '../../../docs/protocol/types'
 
 /** the Discussion panel's owner; `last`: no editor owner follows, a miss shows the S15 line here */
-export type DiscussionRevealOwner = (commentId: string, ctx: { last: boolean }) => Promise<boolean>
+export type DiscussionRevealOwner = (
+  commentId: string,
+  ctx: { last: boolean; signal?: AbortSignal },
+) => Promise<boolean>
 
 /** an editor panel's owner (the `onReveal` handler); anything but `true` reads as "not mine" */
 /** `last`: no other owner is asked after this one, so a miss is shown by this panel (S15) */
@@ -80,13 +83,13 @@ export function frameRevealRouter(port: RevealPort): FrameRevealRouter {
     off: null,
   }
 
-  /** resolves with the registered editors once one exists (or none are expected any more) */
-  const whenEditor = (signal: AbortSignal): Promise<EditorRevealOwner[]> =>
+  /** resumes routing once an editor exists (or none are expected any more) */
+  const whenEditor = (signal: AbortSignal): Promise<void> =>
     new Promise((resolve, reject) => {
       const wake = (): void => {
         if (state.editors.length > 0 || state.expected === 0) {
           settle()
-          resolve([...state.editors])
+          resolve()
         }
       }
       const timer = setTimeout(() => {
@@ -118,21 +121,27 @@ export function frameRevealRouter(port: RevealPort): FrameRevealRouter {
   }
 
   const answer = async (commentId: string, signal: AbortSignal): Promise<CommentsRevealResult> => {
-    let editors = [...state.editors]
-    const waitForEditor = editors.length === 0 && state.expected > 0
-    const discussion = state.discussion
-    if (
-      discussion &&
-      (await discussion(commentId, { last: editors.length === 0 && !waitForEditor }))
-    ) {
-      return { revealed: true }
+    const checkActive = (): void => {
+      if (signal.aborted)
+        throw new DocsProtocolError({ code: 'cancelled', message: 'comments.reveal cancelled' })
     }
-    if (waitForEditor)
-      editors = state.editors.length > 0 ? [...state.editors] : await whenEditor(signal)
+    checkActive()
+    const discussion = state.discussion
+    if (discussion) {
+      const last = state.editors.length === 0 && state.expected === 0
+      const revealed = await discussion(commentId, { last, signal })
+      checkActive()
+      if (revealed && state.discussion === discussion) return { revealed: true }
+    }
+    // A pane may have registered, unmounted, or released its expectation during Discussion's lookup.
+    if (state.editors.length === 0 && state.expected > 0) await whenEditor(signal)
+    checkActive()
+    const editors = [...state.editors]
     for (const [i, editor] of editors.entries()) {
-      if ((await editor(commentId, { last: i === editors.length - 1 })) === true) {
-        return { revealed: true }
-      }
+      if (!state.editors.includes(editor)) continue
+      const revealed = await editor(commentId, { last: i === editors.length - 1 })
+      checkActive()
+      if (revealed === true && state.editors.includes(editor)) return { revealed: true }
     }
     return { revealed: false }
   }

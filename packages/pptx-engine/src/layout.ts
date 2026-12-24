@@ -7,10 +7,15 @@
  *  - insertBlankSlideWithLayout: insert a blank slide after a given position, with
  *    rels pointing at the chosen layout
  */
-import { nextSlideId } from './slide-ids'
+import {
+  addContentTypeOverride,
+  nextSlidePath,
+  registerSlideReference,
+  SLIDE_CONTENT_TYPE,
+} from './package-registration'
 import type { PackageArchive } from './zip'
-import { resolveTarget, relsPathFor } from './zip'
-import { escapeXmlAttr, hasContentTypeOverride, maxRelationshipIdNumber } from './xml-utils'
+import { relsPathFor } from './zip'
+import { escapeXmlAttr } from './xml-utils'
 import type { SlideDeck } from './types'
 
 // ── Layout placeholder summary ─────────────────────────────────────────────
@@ -126,20 +131,8 @@ export function listSlideLayouts(archive: PackageArchive): SlideLayoutInfo[] {
 
 // ── Blank slide insertion (with a given layout) ─────────────────────────
 
-const SLIDE_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml'
-const SLIDE_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide'
 export const LAYOUT_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout'
-
-/** Generate the next unused slide path (current max number + 1). */
-function nextSlidePath(archive: PackageArchive): string {
-  let max = 0
-  for (const path of archive.entries.keys()) {
-    const m = /^ppt\/slides\/slide(\d+)\.xml$/.exec(path)
-    if (m) max = Math.max(max, parseInt(m[1]!, 10))
-  }
-  return `ppt/slides/slide${max + 1}.xml`
-}
 
 export interface InsertLayoutSlideOptions {
   /** Insert after this slide index (0-based) */
@@ -235,53 +228,6 @@ export function prepareInsertSlideWithLayout(
     '</Relationships>'
   archive.entries.set(relsPathFor(newPath), Buffer.from(relsXml, 'utf8'))
 
-  // [Content_Types].xml
-  const ctPath = '[Content_Types].xml'
-  const ct = archive.readText(ctPath)
-  if (ct && !hasContentTypeOverride(ct, newPath)) {
-    archive.entries.set(
-      ctPath,
-      Buffer.from(
-        ct.replace(
-          '</Types>',
-          `<Override PartName="/${newPath}" ContentType="${SLIDE_CONTENT_TYPE}"/></Types>`,
-        ),
-        'utf8',
-      ),
-    )
-  }
-
-  // presentation.xml.rels + presentation.xml
-  const presRelsPath = 'ppt/_rels/presentation.xml.rels'
-  const presPath = 'ppt/presentation.xml'
-  const presRels = archive.readText(presRelsPath)
-  const pres = archive.readText(presPath)
-  if (!presRels || !pres) return null
-
-  const maxRid = maxRelationshipIdNumber(presRels)
-  const newRid = `rId${maxRid + 1}`
-  const relEntry = `<Relationship Id="${newRid}" Type="${SLIDE_REL_TYPE}" Target="${newPath.slice('ppt/'.length)}"/>`
-  archive.entries.set(
-    presRelsPath,
-    Buffer.from(
-      presRels.replace('</Relationships>', () => `${relEntry}</Relationships>`),
-      'utf8',
-    ),
-  )
-
-  const newSldTag = `<p:sldId id="${nextSlideId(pres)}" r:id="${newRid}"/>`
-
-  // Insert after the source slide's sldId
-  const srcRid = [...archive.readRels(presPath).values()].find(
-    (r) => resolveTarget(presPath, r.target) === src.path,
-  )?.id
-  const srcTag = srcRid
-    ? new RegExp(`<p:sldId\\s[^>]*r:id="${srcRid}"[^>]*/>`).exec(pres)?.[0]
-    : undefined
-  const nextPres = srcTag
-    ? pres.replace(srcTag, () => `${srcTag}${newSldTag}`)
-    : pres.replace('</p:sldIdLst>', () => `${newSldTag}</p:sldIdLst>`)
-  archive.entries.set(presPath, Buffer.from(nextPres, 'utf8'))
-
-  return newPath
+  addContentTypeOverride(archive, newPath, SLIDE_CONTENT_TYPE)
+  return registerSlideReference(archive, src.path, sourceIndex, newPath) ? newPath : null
 }

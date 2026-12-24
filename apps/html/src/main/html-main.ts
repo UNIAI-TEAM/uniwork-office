@@ -1,4 +1,9 @@
 import {
+  ATTACHMENT_IMAGE_MAX_BYTES,
+  createEditorAttachments,
+} from '@genoffice/electron-utils/editor-attachments'
+import { createTextSaveRequests } from '@genoffice/electron-utils/text-save-requests'
+import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
@@ -58,7 +63,13 @@ import {
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
-import { createI18n, getUiLang } from '@genoffice/i18n'
+import {
+  createI18n,
+  getUiLang,
+  nativeAttachmentLabels,
+  normalizeLang,
+  setUiLang,
+} from '@genoffice/i18n'
 import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
 import { parseFileToText } from '@genoffice/file-parse'
 import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
@@ -71,7 +82,6 @@ import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/driver
 import {
   copyImageIntoOwnedAssets,
   discardPendingOwnedAssets,
-  extractHtmlAssetReferences,
   isInDocDir,
   pendingOwnedAssetsForDocument,
   prepareAssetsForSaveAs,
@@ -102,7 +112,6 @@ import { ATTACHMENT_IMAGE_EXTS, HTML_CHANNELS } from '../shared/ipc'
 import type {
   AttachmentAddResult,
   AttachmentImageResult,
-  AttachmentMeta,
   AttachmentReadResult,
   ExportDocxRequest,
   ExportHtmlRequest,
@@ -120,6 +129,7 @@ import type {
 
 const tDlg = createI18n({
   zh: {
+    ...nativeAttachmentLabels.zh,
     dlgSaveTitle: '保存 HTML 文档',
     filterHtml: 'HTML 文档',
     dlgPickImage: '选择图片',
@@ -133,17 +143,11 @@ const tDlg = createI18n({
     dlgAddAttachment: '添加附件',
     filterSupported: '支持的文件',
     filterAll: '所有文件',
-    errUnsupportedExt: '暂不支持 .{ext} 类型',
-    errNotFile: '不是文件',
-    errTooLarge: '超过 {mb}MB 上限',
-    errImageTooLarge: '图片超过 5MB 上限',
-    errUnreadable: '无法读取',
-    errFileTooLarge: '文件超过大小上限',
-    errParseFailed: '文件解析失败',
     errImageNoText: '图片附件不提供文本,已作为图像随用户消息发送,直接看图即可',
     errNotImage: '不是支持的图片类型',
   },
   en: {
+    ...nativeAttachmentLabels.en,
     dlgSaveTitle: 'Save HTML Document',
     filterHtml: 'HTML Documents',
     dlgPickImage: 'Choose an Image',
@@ -157,17 +161,11 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Add Attachments',
     filterSupported: 'Supported Files',
     filterAll: 'All Files',
-    errUnsupportedExt: '.{ext} files are not supported',
-    errNotFile: 'not a file',
-    errTooLarge: 'exceeds the {mb}MB limit',
-    errImageTooLarge: 'image exceeds the 5MB limit',
-    errUnreadable: 'cannot be read',
-    errFileTooLarge: 'File exceeds the size limit',
-    errParseFailed: 'Failed to parse file',
     errImageNoText: 'Image attachments have no text; the image is sent along with the user message',
     errNotImage: 'not a supported image type',
   },
   hu: {
+    ...nativeAttachmentLabels.hu,
     dlgSaveTitle: 'HTML-dokumentum mentése',
     filterHtml: 'HTML-dokumentumok',
     dlgPickImage: 'Kép kiválasztása',
@@ -182,17 +180,15 @@ const tDlg = createI18n({
     filterSupported: 'Támogatott fájlok',
     filterAll: 'Minden fájl',
     errUnsupportedExt: 'A(z) .{ext} fájl nem támogatott',
-    errNotFile: 'nem fájl',
     errTooLarge: 'túllépi a(z) {mb} MB-os méretkorlátot',
     errImageTooLarge: 'a kép túllépi az 5 MB-os méretkorlátot',
-    errUnreadable: 'nem olvasható',
-    errFileTooLarge: 'A fájl túllépi a méretkorlátot',
     errParseFailed: 'Nem sikerült feldolgozni a fájlt',
     errImageNoText:
       'A képmellékletek nem tartalmaznak szöveget; a kép a felhasználó üzenetével együtt kerül elküldésre',
     errNotImage: 'nem támogatott képtípus',
   },
   vi: {
+    ...nativeAttachmentLabels.vi,
     dlgSaveTitle: 'Lưu tài liệu HTML',
     filterHtml: 'Tài liệu HTML',
     dlgPickImage: 'Chọn một hình ảnh',
@@ -206,18 +202,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Thêm tệp đính kèm',
     filterSupported: 'Các tệp được hỗ trợ',
     filterAll: 'Tất cả các tệp',
-    errUnsupportedExt: 'Tệp .{ext} không được hỗ trợ',
-    errNotFile: 'không phải là tệp',
-    errTooLarge: 'vượt quá giới hạn {mb}MB',
-    errImageTooLarge: 'hình ảnh vượt quá giới hạn 5MB',
-    errUnreadable: 'không thể đọc được',
-    errFileTooLarge: 'Tệp vượt quá giới hạn kích thước',
-    errParseFailed: 'Không thể phân tích tệp',
     errImageNoText:
       'Tệp đính kèm hình ảnh không có văn bản; hình ảnh được gửi cùng với tin nhắn của người dùng',
     errNotImage: 'loại hình ảnh không được hỗ trợ',
   },
   ja: {
+    ...nativeAttachmentLabels.ja,
     dlgSaveTitle: 'HTML ドキュメントを保存',
     filterHtml: 'HTML ドキュメント',
     dlgPickImage: '画像を選択',
@@ -231,18 +221,12 @@ const tDlg = createI18n({
     dlgAddAttachment: '添付ファイルの追加',
     filterSupported: 'サポートされているファイル',
     filterAll: 'すべてのファイル',
-    errUnsupportedExt: '.{ext} 形式には対応していません',
-    errNotFile: 'ファイルではありません',
-    errTooLarge: '{mb}MB の上限を超えています',
-    errImageTooLarge: '画像が 5MB の上限を超えています',
-    errUnreadable: '読み取れません',
-    errFileTooLarge: 'ファイルがサイズ上限を超えています',
-    errParseFailed: 'ファイルの解析に失敗しました',
     errImageNoText:
       '画像の添付ファイルはテキストを提供しません。画像としてユーザーメッセージと一緒に送信されるため、そのまま画像をご確認ください',
     errNotImage: 'サポートされていない画像形式です',
   },
   ko: {
+    ...nativeAttachmentLabels.ko,
     dlgSaveTitle: 'HTML 문서 저장',
     filterHtml: 'HTML 문서',
     dlgPickImage: '이미지 선택',
@@ -256,18 +240,12 @@ const tDlg = createI18n({
     dlgAddAttachment: '첨부 파일 추가',
     filterSupported: '지원되는 파일',
     filterAll: '모든 파일',
-    errUnsupportedExt: '.{ext} 형식은 지원되지 않습니다',
-    errNotFile: '파일이 아닙니다',
-    errTooLarge: '{mb}MB 제한을 초과했습니다',
-    errImageTooLarge: '이미지가 5MB 제한을 초과했습니다',
-    errUnreadable: '읽을 수 없습니다',
-    errFileTooLarge: '파일이 크기 제한을 초과했습니다',
-    errParseFailed: '파일을 분석하지 못했습니다',
     errImageNoText:
       '이미지 첨부 파일은 텍스트를 제공하지 않으며, 이미지 형태로 사용자 메시지와 함께 전송되므로 이미지를 직접 확인하면 됩니다',
     errNotImage: '지원되지 않는 이미지 형식입니다',
   },
   fr: {
+    ...nativeAttachmentLabels.fr,
     dlgSaveTitle: 'Enregistrer le document HTML',
     filterHtml: 'Documents HTML',
     dlgPickImage: 'Choisir une image',
@@ -281,18 +259,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Ajouter des pièces jointes',
     filterSupported: 'Fichiers pris en charge',
     filterAll: 'Tous les fichiers',
-    errUnsupportedExt: 'les fichiers .{ext} ne sont pas pris en charge',
-    errNotFile: "n'est pas un fichier",
-    errTooLarge: 'dépasse la limite de {mb} Mo',
-    errImageTooLarge: "l'image dépasse la limite de 5 Mo",
-    errUnreadable: 'lecture impossible',
-    errFileTooLarge: 'Le fichier dépasse la taille maximale',
-    errParseFailed: "Échec de l'analyse du fichier",
     errImageNoText:
       "Les pièces jointes image ne fournissent pas de texte ; l'image est envoyée avec le message de l'utilisateur, consultez-la directement",
     errNotImage: "type d'image non pris en charge",
   },
   de: {
+    ...nativeAttachmentLabels.de,
     dlgSaveTitle: 'HTML-Dokument speichern',
     filterHtml: 'HTML-Dokumente',
     dlgPickImage: 'Bild auswählen',
@@ -306,18 +278,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Anlagen hinzufügen',
     filterSupported: 'Unterstützte Dateien',
     filterAll: 'Alle Dateien',
-    errUnsupportedExt: '.{ext}-Dateien werden nicht unterstützt',
-    errNotFile: 'keine Datei',
-    errTooLarge: 'überschreitet das Limit von {mb} MB',
-    errImageTooLarge: 'Bild überschreitet das Limit von 5 MB',
-    errUnreadable: 'kann nicht gelesen werden',
-    errFileTooLarge: 'Datei überschreitet die maximale Größe',
-    errParseFailed: 'Datei konnte nicht analysiert werden',
     errImageNoText:
       'Bildanlagen liefern keinen Text; das Bild wird mit der Benutzernachricht gesendet und kann direkt betrachtet werden',
     errNotImage: 'kein unterstütztes Bildformat',
   },
   es: {
+    ...nativeAttachmentLabels.es,
     dlgSaveTitle: 'Guardar documento HTML',
     filterHtml: 'Documentos HTML',
     dlgPickImage: 'Elegir imagen',
@@ -331,18 +297,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Agregar datos adjuntos',
     filterSupported: 'Archivos compatibles',
     filterAll: 'Todos los archivos',
-    errUnsupportedExt: 'los archivos .{ext} no son compatibles',
-    errNotFile: 'no es un archivo',
-    errTooLarge: 'supera el límite de {mb} MB',
-    errImageTooLarge: 'la imagen supera el límite de 5 MB',
-    errUnreadable: 'no se puede leer',
-    errFileTooLarge: 'El archivo supera el tamaño máximo',
-    errParseFailed: 'No se pudo analizar el archivo',
     errImageNoText:
       'Las imágenes adjuntas no proporcionan texto; la imagen se envía junto con el mensaje del usuario, puedes verla directamente',
     errNotImage: 'no es un tipo de imagen compatible',
   },
   th: {
+    ...nativeAttachmentLabels.th,
     dlgSaveTitle: 'บันทึกเอกสาร HTML',
     filterHtml: 'เอกสาร HTML',
     dlgPickImage: 'เลือกรูปภาพ',
@@ -356,18 +316,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'เพิ่มสิ่งที่แนบ',
     filterSupported: 'ไฟล์ที่รองรับ',
     filterAll: 'ไฟล์ทั้งหมด',
-    errUnsupportedExt: 'ไม่รองรับไฟล์ .{ext}',
-    errNotFile: 'ไม่ใช่ไฟล์',
-    errTooLarge: 'เกินขีดจำกัด {mb}MB',
-    errImageTooLarge: 'รูปภาพเกินขีดจำกัด 5MB',
-    errUnreadable: 'ไม่สามารถอ่านได้',
-    errFileTooLarge: 'ไฟล์เกินขนาดสูงสุด',
-    errParseFailed: 'แยกวิเคราะห์ไฟล์ไม่สำเร็จ',
     errImageNoText:
       'สิ่งที่แนบเป็นรูปภาพไม่มีข้อความ รูปจะถูกส่งไปพร้อมข้อความของผู้ใช้ ดูรูปได้โดยตรง',
     errNotImage: 'ไม่ใช่ชนิดรูปภาพที่รองรับ',
   },
   id: {
+    ...nativeAttachmentLabels.id,
     dlgSaveTitle: 'Simpan dokumen HTML',
     filterHtml: 'Dokumen HTML',
     dlgPickImage: 'Pilih gambar',
@@ -381,18 +335,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Tambahkan Lampiran',
     filterSupported: 'File yang Didukung',
     filterAll: 'Semua File',
-    errUnsupportedExt: 'file .{ext} tidak didukung',
-    errNotFile: 'bukan file',
-    errTooLarge: 'melebihi batas {mb}MB',
-    errImageTooLarge: 'gambar melebihi batas 5MB',
-    errUnreadable: 'tidak dapat dibaca',
-    errFileTooLarge: 'File melebihi batas ukuran',
-    errParseFailed: 'Gagal mengurai file',
     errImageNoText:
       'Lampiran gambar tidak menyediakan teks; gambar dikirim bersama pesan pengguna dan dapat dilihat langsung',
     errNotImage: 'bukan jenis gambar yang didukung',
   },
   ru: {
+    ...nativeAttachmentLabels.ru,
     dlgSaveTitle: 'Сохранить документ HTML',
     filterHtml: 'Документы HTML',
     dlgPickImage: 'Выберите изображение',
@@ -406,18 +354,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Добавить вложения',
     filterSupported: 'Поддерживаемые файлы',
     filterAll: 'Все файлы',
-    errUnsupportedExt: 'файлы .{ext} не поддерживаются',
-    errNotFile: 'не является файлом',
-    errTooLarge: 'превышает лимит {mb} МБ',
-    errImageTooLarge: 'изображение превышает лимит 5 МБ',
-    errUnreadable: 'не удается прочитать',
-    errFileTooLarge: 'Файл превышает максимальный размер',
-    errParseFailed: 'Не удалось разобрать файл',
     errImageNoText:
       'Вложенные изображения не содержат текста; изображение отправляется вместе с сообщением пользователя, смотрите его напрямую',
     errNotImage: 'неподдерживаемый тип изображения',
   },
   ar: {
+    ...nativeAttachmentLabels.ar,
     dlgSaveTitle: 'حفظ مستند HTML',
     filterHtml: 'مستندات HTML',
     dlgPickImage: 'اختر صورة',
@@ -431,18 +373,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'إضافة مرفقات',
     filterSupported: 'الملفات المدعومة',
     filterAll: 'كل الملفات',
-    errUnsupportedExt: 'ملفات .{ext} غير مدعومة',
-    errNotFile: 'ليس ملفًا',
-    errTooLarge: 'يتجاوز الحد {mb}MB',
-    errImageTooLarge: 'الصورة تتجاوز حد 5MB',
-    errUnreadable: 'تعذرت القراءة',
-    errFileTooLarge: 'الملف يتجاوز الحد الأقصى للحجم',
-    errParseFailed: 'فشل تحليل الملف',
     errImageNoText:
       'مرفقات الصور لا توفر نصًا؛ تُرسل الصورة مع رسالة المستخدم ويمكن الاطلاع عليها مباشرة',
     errNotImage: 'ليس نوع صورة مدعومًا',
   },
   pt: {
+    ...nativeAttachmentLabels.pt,
     dlgSaveTitle: 'Salvar documento HTML',
     filterHtml: 'Documentos HTML',
     dlgPickImage: 'Escolher imagem',
@@ -456,18 +392,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Adicionar Anexos',
     filterSupported: 'Arquivos Compatíveis',
     filterAll: 'Todos os Arquivos',
-    errUnsupportedExt: 'arquivos .{ext} não são suportados',
-    errNotFile: 'não é um arquivo',
-    errTooLarge: 'excede o limite de {mb}MB',
-    errImageTooLarge: 'a imagem excede o limite de 5MB',
-    errUnreadable: 'não é possível ler',
-    errFileTooLarge: 'O arquivo excede o limite de tamanho',
-    errParseFailed: 'Falha ao analisar o arquivo',
     errImageNoText:
       'Anexos de imagem não fornecem texto; a imagem é enviada junto com a mensagem do usuário, basta vê-la diretamente',
     errNotImage: 'não é um tipo de imagem suportado',
   },
   it: {
+    ...nativeAttachmentLabels.it,
     dlgSaveTitle: 'Salva documento HTML',
     filterHtml: 'Documenti HTML',
     dlgPickImage: 'Scegli immagine',
@@ -481,18 +411,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Aggiungi allegati',
     filterSupported: 'File supportati',
     filterAll: 'Tutti i file',
-    errUnsupportedExt: 'i file .{ext} non sono supportati',
-    errNotFile: 'non è un file',
-    errTooLarge: 'supera il limite di {mb} MB',
-    errImageTooLarge: "l'immagine supera il limite di 5 MB",
-    errUnreadable: 'impossibile leggere',
-    errFileTooLarge: 'Il file supera il limite di dimensione',
-    errParseFailed: 'Impossibile analizzare il file',
     errImageNoText:
       "Gli allegati immagine non forniscono testo; l'immagine viene inviata insieme al messaggio dell'utente, basta guardarla direttamente",
     errNotImage: 'tipo di immagine non supportato',
   },
   pl: {
+    ...nativeAttachmentLabels.pl,
     dlgSaveTitle: 'Zapisz dokument HTML',
     filterHtml: 'Dokumenty HTML',
     dlgPickImage: 'Wybierz obraz',
@@ -506,18 +430,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Dodaj załączniki',
     filterSupported: 'Obsługiwane pliki',
     filterAll: 'Wszystkie pliki',
-    errUnsupportedExt: 'pliki .{ext} nie są obsługiwane',
-    errNotFile: 'to nie jest plik',
-    errTooLarge: 'przekracza limit {mb} MB',
-    errImageTooLarge: 'obraz przekracza limit 5 MB',
-    errUnreadable: 'nie można odczytać',
-    errFileTooLarge: 'Plik przekracza limit rozmiaru',
-    errParseFailed: 'Nie udało się przeanalizować pliku',
     errImageNoText:
       'Załączniki graficzne nie zawierają tekstu; obraz jest wysyłany razem z wiadomością użytkownika, wystarczy na niego spojrzeć',
     errNotImage: 'nieobsługiwany typ obrazu',
   },
   cs: {
+    ...nativeAttachmentLabels.cs,
     dlgSaveTitle: 'Uložit dokument HTML',
     filterHtml: 'Dokumenty HTML',
     dlgPickImage: 'Vyberte obrázek',
@@ -531,18 +449,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Přidat přílohy',
     filterSupported: 'Podporované soubory',
     filterAll: 'Všechny soubory',
-    errUnsupportedExt: 'soubory .{ext} nejsou podporovány',
-    errNotFile: 'není soubor',
-    errTooLarge: 'překračuje limit {mb} MB',
-    errImageTooLarge: 'obrázek překračuje limit 5 MB',
-    errUnreadable: 'nelze přečíst',
-    errFileTooLarge: 'Soubor překračuje limit velikosti',
-    errParseFailed: 'Soubor se nepodařilo zpracovat',
     errImageNoText:
       'Obrázkové přílohy neobsahují text; obrázek se odesílá spolu se zprávou uživatele',
     errNotImage: 'nepodporovaný typ obrázku',
   },
   nl: {
+    ...nativeAttachmentLabels.nl,
     dlgSaveTitle: 'HTML-document opslaan',
     filterHtml: 'HTML-documenten',
     dlgPickImage: 'Kies een afbeelding',
@@ -556,18 +468,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Bijlagen toevoegen',
     filterSupported: 'Ondersteunde bestanden',
     filterAll: 'Alle bestanden',
-    errUnsupportedExt: '.{ext}-bestanden worden niet ondersteund',
-    errNotFile: 'geen bestand',
-    errTooLarge: 'overschrijdt de limiet van {mb} MB',
-    errImageTooLarge: 'afbeelding overschrijdt de limiet van 5 MB',
-    errUnreadable: 'kan niet worden gelezen',
-    errFileTooLarge: 'Bestand overschrijdt de maximale grootte',
-    errParseFailed: 'Kan bestand niet parseren',
     errImageNoText:
       'Afbeeldingsbijlagen bevatten geen tekst; de afbeelding wordt samen met het gebruikersbericht verzonden en kan direct worden bekeken',
     errNotImage: 'geen ondersteund afbeeldingstype',
   },
   ms: {
+    ...nativeAttachmentLabels.ms,
     dlgSaveTitle: 'Simpan dokumen HTML',
     filterHtml: 'Dokumen HTML',
     dlgPickImage: 'Pilih imej',
@@ -581,18 +487,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'Tambah Lampiran',
     filterSupported: 'Fail yang Disokong',
     filterAll: 'Semua Fail',
-    errUnsupportedExt: 'fail .{ext} tidak disokong',
-    errNotFile: 'bukan fail',
-    errTooLarge: 'melebihi had {mb}MB',
-    errImageTooLarge: 'imej melebihi had 5MB',
-    errUnreadable: 'tidak dapat dibaca',
-    errFileTooLarge: 'Fail melebihi had saiz',
-    errParseFailed: 'Gagal menghurai fail',
     errImageNoText:
       'Lampiran imej tidak menyediakan teks; imej dihantar bersama mesej pengguna dan boleh dilihat terus',
     errNotImage: 'bukan jenis imej yang disokong',
   },
   he: {
+    ...nativeAttachmentLabels.he,
     dlgSaveTitle: 'שמירת מסמך HTML',
     filterHtml: 'מסמכי HTML',
     dlgPickImage: 'בחרו תמונה',
@@ -606,18 +506,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'הוספת קבצים מצורפים',
     filterSupported: 'קבצים נתמכים',
     filterAll: 'כל הקבצים',
-    errUnsupportedExt: 'קובצי .{ext} אינם נתמכים',
-    errNotFile: 'אינו קובץ',
-    errTooLarge: 'חורג מהמגבלה של {mb}MB',
-    errImageTooLarge: 'התמונה חורגת מהמגבלה של 5MB',
-    errUnreadable: 'לא ניתן לקרוא',
-    errFileTooLarge: 'הקובץ חורג ממגבלת הגודל',
-    errParseFailed: 'ניתוח הקובץ נכשל',
     errImageNoText:
       'קבצים מצורפים מסוג תמונה אינם מספקים טקסט; התמונה נשלחת יחד עם הודעת המשתמש וניתן לצפות בה ישירות',
     errNotImage: 'סוג תמונה שאינו נתמך',
   },
   hi: {
+    ...nativeAttachmentLabels.hi,
     dlgSaveTitle: 'HTML दस्तावेज़ सहेजें',
     filterHtml: 'HTML दस्तावेज़',
     dlgPickImage: 'छवि चुनें',
@@ -631,18 +525,12 @@ const tDlg = createI18n({
     dlgAddAttachment: 'अनुलग्नक जोड़ें',
     filterSupported: 'समर्थित फ़ाइलें',
     filterAll: 'सभी फ़ाइलें',
-    errUnsupportedExt: '.{ext} फ़ाइलें समर्थित नहीं हैं',
-    errNotFile: 'फ़ाइल नहीं है',
-    errTooLarge: '{mb}MB की सीमा से अधिक है',
-    errImageTooLarge: 'छवि 5MB की सीमा से अधिक है',
-    errUnreadable: 'पढ़ा नहीं जा सकता',
-    errFileTooLarge: 'फ़ाइल आकार सीमा से अधिक है',
-    errParseFailed: 'फ़ाइल पार्स करने में विफल',
     errImageNoText:
       'छवि अनुलग्नक टेक्स्ट प्रदान नहीं करते; छवि उपयोगकर्ता संदेश के साथ भेजी जाती है, उसे सीधे देखें',
     errNotImage: 'समर्थित छवि प्रकार नहीं है',
   },
   'zh-TW': {
+    ...nativeAttachmentLabels['zh-TW'],
     dlgSaveTitle: '儲存 HTML 文件',
     filterHtml: 'HTML 文件',
     dlgPickImage: '選擇圖片',
@@ -656,13 +544,6 @@ const tDlg = createI18n({
     dlgAddAttachment: '新增附件',
     filterSupported: '支援的檔案',
     filterAll: '所有檔案',
-    errUnsupportedExt: '暫不支援 .{ext} 類型',
-    errNotFile: '不是檔案',
-    errTooLarge: '超過 {mb}MB 上限',
-    errImageTooLarge: '圖片超過 5MB 上限',
-    errUnreadable: '無法讀取',
-    errFileTooLarge: '檔案超過大小上限',
-    errParseFailed: '檔案解析失敗',
     errImageNoText: '圖片附件不提供文字,已作為影像隨使用者訊息傳送,直接看圖即可',
     errNotImage: '不是支援的圖片類型',
   },
@@ -694,91 +575,18 @@ const tm = (key: DlgKey, vars?: Record<string, string | number>) => tDlg(getUiLa
 
 // ---- chat attachments: local files parsed for the agent (same contract as the docs panel) ----
 
-const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
-const TEXT_EXTS = new Set([
-  'txt',
-  'md',
-  'markdown',
-  'csv',
-  'tsv',
-  'json',
-  'yaml',
-  'yml',
-  'xml',
-  'html',
-  'htm',
-  'log',
-  'js',
-  'ts',
-  'tsx',
-  'jsx',
-  'py',
-  'java',
-  'c',
-  'h',
-  'cpp',
-  'go',
-  'rs',
-  'rb',
-  'sh',
-  'sql',
-  'css',
-])
-/** office/pdf formats get text extracted via @genoffice/file-parse; images skip extraction and go multimodal */
-const ATTACHMENT_EXTS = new Set([
-  ...TEXT_EXTS,
-  'doc',
-  'docx',
-  'pdf',
-  'pptx',
-  'ppt',
-  'xlsx',
-  'xlsm',
-  'xls',
-  ...ATTACHMENT_IMAGE_EXTS,
-])
+const {
+  extensions: ATTACHMENT_EXTS,
+  collectAttachments,
+  extractAttachmentText,
+} = createEditorAttachments(ATTACHMENT_IMAGE_EXTS, tm, parseFileToText)
+
 const ATTACHMENT_IMAGE_MIME: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
-}
-const ATTACHMENT_IMAGE_MAX_BYTES = 5 * 1024 * 1024
-
-/** extracted text cache keyed by path; invalidated by mtime+size */
-const attachmentTextCache = new Map<string, { stamp: string; text: string }>()
-
-function statAttachment(filePath: string): { meta?: AttachmentMeta; error?: string } {
-  const name = basename(filePath)
-  const ext = name.split('.').pop()?.toLowerCase() ?? ''
-  if (!ATTACHMENT_EXTS.has(ext)) return { error: `${name}: ${tm('errUnsupportedExt', { ext })}` }
-  try {
-    const stat = statSync(filePath)
-    if (!stat.isFile()) return { error: `${name}: ${tm('errNotFile')}` }
-    if (stat.size > ATTACHMENT_MAX_BYTES) {
-      return {
-        error: `${name}: ${tm('errTooLarge', { mb: Math.round(ATTACHMENT_MAX_BYTES / 1024 / 1024) })}`,
-      }
-    }
-    if (ATTACHMENT_IMAGE_EXTS.has(ext) && stat.size > ATTACHMENT_IMAGE_MAX_BYTES) {
-      return { error: `${name}: ${tm('errImageTooLarge')}` }
-    }
-    return { meta: { path: filePath, name, ext, sizeBytes: stat.size } }
-  } catch {
-    return { error: `${name}: ${tm('errUnreadable')}` }
-  }
-}
-
-function collectAttachments(paths: string[]): AttachmentAddResult {
-  const accepted: AttachmentMeta[] = []
-  const rejected: string[] = []
-  for (const p of paths) {
-    const { meta, error } = statAttachment(p)
-    if (meta) accepted.push(meta)
-    else if (error) rejected.push(error)
-  }
-  return { accepted, rejected }
 }
 
 let pastedImageSeq = 0
@@ -821,24 +629,6 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
   const filePath = join(dir, `pasted-${stamp}-${++pastedImageSeq}.${cleanExt}`)
   writeFileSync(filePath, bytes)
   return filePath
-}
-
-async function extractAttachmentText(filePath: string): Promise<string> {
-  const stat = statSync(filePath)
-  const stamp = `${stat.mtimeMs}:${stat.size}`
-  const cached = attachmentTextCache.get(filePath)
-  if (cached && cached.stamp === stamp) return cached.text
-  if (stat.size > ATTACHMENT_MAX_BYTES) throw new Error(tm('errFileTooLarge'))
-  const parsed = await parseFileToText(filePath)
-  if (!parsed.ok || parsed.kind !== 'text' || parsed.text == null) {
-    throw new Error(parsed.error ?? tm('errParseFailed'))
-  }
-  attachmentTextCache.set(filePath, { stamp, text: parsed.text })
-  if (attachmentTextCache.size > 8) {
-    const oldest = attachmentTextCache.keys().next().value
-    if (oldest) attachmentTextCache.delete(oldest)
-  }
-  return parsed.text
 }
 
 interface RuntimePaths {
@@ -889,20 +679,19 @@ function watchLocalFile(wcId: number, path: string | null): void {
 const dirtyByWc = new Set<number>()
 /** Latest buffer text pushed by each renderer; served by html-preview:// to the preview iframe */
 const previewTextByWc = new Map<number, string>()
-const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
-/** Resolvers for menu-triggered saves, resolved when the renderer's save invoke completes */
-const saveWaiters = new Map<number, (ok: boolean) => void>()
-/** Views whose next save was started by htmlSaveToPath (agent/MCP), not by the user */
-const mcpSaveByWc = new Set<number>()
+const saves = createTextSaveRequests(HTML_CHANNELS)
 /** Resolvers for MCP reads of the live document source, resolved by the renderer's reply */
 const readTextWaiters = new Map<number, (result: { text: string } | { error: string }) => void>()
 /** one read per tab at a time: concurrent callers share this promise */
 const readTextInFlight = new Map<number, Promise<string>>()
 
-/** Fired after a save lands on a NEW path (untitled first save / Save As) — the shell syncs tab title, recents, projects */
-let fileSavedHook: ((wc: WebContents, path: string) => void) | null = null
+/**
+ * Fired after a save lands on a NEW path (untitled first save / Save As) — the shell syncs tab title, recents, projects.
+ * Returns the final path when the shell filed the new file into a Home folder.
+ */
+let fileSavedHook: ((wc: WebContents, path: string) => string | void) | null = null
 
-export function setHtmlFileSavedHook(hook: (wc: WebContents, path: string) => void): void {
+export function setHtmlFileSavedHook(hook: (wc: WebContents, path: string) => string | void): void {
   fileSavedHook = hook
 }
 
@@ -1073,6 +862,8 @@ export function htmlFileRenamed(contents: WebContents, oldPath: string, newPath:
 export async function requestHtmlClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
+  /** called when the window may close with changes left unsaved */
+  onDiscard?: () => void,
 ): Promise<boolean> {
   if (!dirtyByWc.has(contents.id) || contents.isDestroyed()) return true
   const options = {
@@ -1097,19 +888,10 @@ export async function requestHtmlClose(
         console.warn('[html] pending asset discard incomplete:', discarded.errors)
       }
     }
+    onDiscard?.()
     return true
   }
-  return new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => {
-      closeSaveWaiters.delete(contents.id)
-      resolve(false)
-    }, 120_000)
-    closeSaveWaiters.set(contents.id, (ok) => {
-      clearTimeout(timer)
-      resolve(ok)
-    })
-    contents.send(HTML_CHANNELS.closeSaveRequest)
-  })
+  return saves.save(contents, 'close')
 }
 
 /**
@@ -1135,17 +917,7 @@ export function requestHtmlSave(contents: WebContents, mode: SaveMode): Promise<
   if (mode === 'save' && !dirtyByWc.has(contents.id) && path && !uniworkIsBound(path)) {
     return Promise.resolve(true)
   }
-  return new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => {
-      saveWaiters.delete(contents.id)
-      resolve(false)
-    }, 120_000)
-    saveWaiters.set(contents.id, (ok) => {
-      clearTimeout(timer)
-      resolve(ok)
-    })
-    contents.send(HTML_CHANNELS.saveRequest, mode)
-  })
+  return saves.save(contents, mode)
 }
 
 /**
@@ -1197,46 +969,9 @@ export function htmlReadText(contents: WebContents): Promise<string> {
   return request
 }
 
-/**
- * Save the live document to `filePath` with no dialog — the MCP close path
- * ("save before closing"). Pointing the view's save target at `filePath` first
- * keeps `resolveSaveTarget` from opening the save dialog, so the renderer's
- * normal save runs unattended.
- */
+/** Save the live document to this file; other requests keep their own targets. */
 export function htmlSaveToPath(contents: WebContents, filePath: string): Promise<void> {
-  if (contents.isDestroyed()) return Promise.reject(new Error('the document is no longer open'))
-  const wcId = contents.id
-  const previousPath = savePathByWc.get(wcId)
-  const previousOpenPath = openPathByWc.get(wcId)
-  savePathByWc.set(wcId, filePath)
-  const allowed = allowedByWc.get(wcId) ?? new Set<string>()
-  allowed.add(filePath)
-  allowedByWc.set(wcId, allowed)
-  return new Promise<void>((resolve, reject) => {
-    const restore = (): void => {
-      if (previousPath === undefined) savePathByWc.delete(wcId)
-      else savePathByWc.set(wcId, previousPath)
-      if (previousOpenPath === undefined) openPathByWc.delete(wcId)
-      else openPathByWc.set(wcId, previousOpenPath)
-    }
-    const timer = setTimeout(() => {
-      saveWaiters.delete(wcId)
-      mcpSaveByWc.delete(wcId)
-      restore()
-      reject(new Error('timed out saving the document'))
-    }, 120_000)
-    mcpSaveByWc.add(wcId)
-    saveWaiters.set(wcId, (ok) => {
-      clearTimeout(timer)
-      mcpSaveByWc.delete(wcId)
-      if (ok) resolve()
-      else {
-        restore()
-        reject(new Error('could not save the document'))
-      }
-    })
-    contents.send(HTML_CHANNELS.saveRequest, 'save')
-  })
+  return saves.saveToPath(contents, filePath)
 }
 
 async function writeTextAtomic(path: string, text: string): Promise<void> {
@@ -1467,28 +1202,28 @@ function registerHtmlIpc(): void {
   ipcMain.handle(
     HTML_CHANNELS.save,
     async (e, request: SaveHtmlRequest): Promise<SaveHtmlResult> => {
-      const waiter = saveWaiters.get(e.sender.id)
-      saveWaiters.delete(e.sender.id)
-      const mcp = mcpSaveByWc.delete(e.sender.id)
-      const done = (result: SaveHtmlResult): SaveHtmlResult => {
-        waiter?.(result.ok && !('canceled' in result))
-        return result
-      }
       if (typeof request?.text !== 'string') {
-        return done({ ok: false, error: 'html: bad save request' })
+        return { ok: false, error: 'html: bad save request' }
       }
       if (
         request.imageSources !== undefined &&
         (!Array.isArray(request.imageSources) ||
           request.imageSources.some((source) => typeof source !== 'string'))
       ) {
-        return done({ ok: false, error: 'html: bad image references' })
+        return { ok: false, error: 'html: bad image references' }
       }
       const mode: SaveMode = request.mode === 'saveAs' ? 'saveAs' : 'save'
+      const owned =
+        request.nativeSaveId === undefined
+          ? undefined
+          : saves.claim(e.sender.id, request.nativeSaveId, mode)
+      if (request.nativeSaveId !== undefined && !owned)
+        return { ok: false, error: 'save request is no longer pending' }
+      const mcp = owned?.path !== undefined
       const pathAtRequest = savePathByWc.get(e.sender.id)
       // G5-03a: a locked working copy leaves as nothing, not even a Save As copy
       if (mode === 'saveAs' && uniworkIsLocked(pathAtRequest)) {
-        return done({ ok: false, error: 'html: this document is view only' })
+        return { ok: false, error: 'html: this document is view only' }
       }
       const pendingAtRequest = pathAtRequest
         ? await pendingOwnedAssetsForDocument(pathAtRequest)
@@ -1498,9 +1233,9 @@ function registerHtmlIpc(): void {
           typeof request.suggestedName === 'string' ? request.suggestedName : undefined
         const defaultName =
           typeof request.defaultName === 'string' ? request.defaultName : undefined
-        const target = await resolveSaveTarget(e, mode, suggestedName, defaultName)
-        if (target === 'canceled') return done({ ok: true, canceled: true })
-        if (!target) return done({ ok: false, error: 'html: no save target' })
+        const target = owned?.path ?? (await resolveSaveTarget(e, mode, suggestedName, defaultName))
+        if (target === 'canceled') return { ok: true, canceled: true }
+        if (!target) return { ok: false, error: 'html: no save target' }
         const currentPath = pathAtRequest
         const isNewPath = !uniworkSamePath(currentPath, target)
         const uniwork = uniworkSaveDecision({
@@ -1514,17 +1249,10 @@ function registerHtmlIpc(): void {
           // AutoSave never writes a UniWork copy; a view-only copy is never written.
           // An in-place Save of one ends quietly (the renderer lets main decide, so an
           // agent save to another path still works); a Save As onto it says why.
-          if (request.origin === 'auto' || mode === 'save')
-            return done({ ok: true, canceled: true })
-          return done({ ok: false, error: 'html: this document is view only' })
+          if (request.origin === 'auto' || mode === 'save') return { ok: true, canceled: true }
+          return { ok: false, error: 'html: this document is view only' }
         }
-        const imageSources = [...(request.imageSources ?? [])]
-        const knownImageSources = new Set(imageSources)
-        for (const source of extractHtmlAssetReferences(request.text)) {
-          if (knownImageSources.has(source)) continue
-          knownImageSources.add(source)
-          imageSources.push(source)
-        }
+        const imageSources = request.imageSources ?? []
         const prepared =
           currentPath && resolve(dirname(currentPath)) !== resolve(dirname(target))
             ? await prepareAssetsForSaveAs(currentPath, target, request.text, imageSources)
@@ -1542,9 +1270,10 @@ function registerHtmlIpc(): void {
           !(await watcher.isCurrent())
         ) {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
-          return done({ ok: false, error: 'html: file changed on disk', conflict: true })
+          return { ok: false, error: 'html: file changed on disk', conflict: true }
         }
-        watcher?.beginOwnWrite()
+        // A Save As leaves the watcher on the open page until the new file is written.
+        if (!isNewPath) watcher?.beginOwnWrite()
         let written = false
         try {
           await writeTextAtomic(target, textToWrite)
@@ -1553,13 +1282,11 @@ function registerHtmlIpc(): void {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
           throw error
         } finally {
-          // A cancelled/failed Save As must not transfer the watcher to its target.
           // A released view must not be re-watched when an in-flight write finishes.
           if (watcher && diskWatcherByWc.get(e.sender.id) === watcher) {
-            const watchedPath = written ? target : currentPath
-            await watcher.endOwnWrite(
-              watchedPath && !uniworkIsBound(watchedPath) ? watchedPath : '',
-            )
+            const watchedPath = uniworkIsBound(target) ? '' : target
+            if (!isNewPath) await watcher.endOwnWrite(watchedPath)
+            else if (written) await watcher.watch(watchedPath)
           }
         }
         savePathByWc.set(e.sender.id, target)
@@ -1575,28 +1302,32 @@ function registerHtmlIpc(): void {
           : currentPath && resolve(currentPath) === resolve(target)
             ? pendingAtRequest
             : []
-        const reconciled = await reconcileOwnedAssets(target, savedImageSources, { pendingNames })
+        const reconciled = await reconcileOwnedAssets(target, savedImageSources, {
+          pendingNames,
+          text: textToWrite,
+        })
         if (reconciled.errors.length > 0) {
           console.warn('[html] asset reconciliation incomplete:', reconciled.errors)
         }
         if (mode === 'saveAs' && currentPath && resolve(currentPath) !== resolve(target)) {
+          // An original the copy could not take along stays: it may be the only one.
           const sourceResolved = await resolveSourcePendingAfterSaveAs(
             currentPath,
-            pendingAtRequest,
+            pendingAtRequest.filter((name) => !prepared?.unresolved?.includes(name)),
           )
           if (sourceResolved.errors.length > 0) {
             console.warn('[html] source asset reconciliation incomplete:', sourceResolved.errors)
           }
         }
-        if (isNewPath) fileSavedHook?.(e.sender, target)
+        const finalPath = (isNewPath && fileSavedHook?.(e.sender, target)) || target
         if (uniwork.fireHook) notifyUniworkUserSave(target)
-        return done({
+        return {
           ok: true,
-          path: target,
+          path: finalPath,
           ...(prepared?.rewrites.length ? { imageRewrites: prepared.rewrites } : {}),
-        })
+        }
       } catch (err) {
-        return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }
     },
   )
@@ -1980,11 +1711,9 @@ function registerHtmlIpc(): void {
     else dirtyByWc.delete(e.sender.id)
   })
 
-  ipcMain.on(HTML_CHANNELS.closeSaveResult, (e, ok: unknown) => {
-    const waiter = closeSaveWaiters.get(e.sender.id)
-    closeSaveWaiters.delete(e.sender.id)
-    waiter?.(ok === true)
-  })
+  ipcMain.on(HTML_CHANNELS.closeSaveResult, (e, ok: unknown, id: unknown) =>
+    saves.reply(e.sender.id, id, ok),
+  )
 
   ipcMain.on(HTML_CHANNELS.readTextResult, (e, result: unknown) => {
     const waiter = readTextWaiters.get(e.sender.id)
@@ -1997,13 +1726,9 @@ function registerHtmlIpc(): void {
     }
   })
 
-  // safety net for menu saves the renderer declined without invoking save()
-  // (busy / still loading) — the save handler itself resolves the normal path
-  ipcMain.on(HTML_CHANNELS.saveRequestAck, (e, ok: unknown) => {
-    const waiter = saveWaiters.get(e.sender.id)
-    saveWaiters.delete(e.sender.id)
-    waiter?.(ok === true)
-  })
+  ipcMain.on(HTML_CHANNELS.saveRequestAck, (e, ok: unknown, id: unknown) =>
+    saves.reply(e.sender.id, id, ok),
+  )
 
   // Language channel shared with other modules; removeHandler tolerates duplicate registration
   ipcMain.removeHandler(HTML_CHANNELS.getLanguage)
@@ -2034,11 +1759,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     savePathByWc.delete(wcId)
     dirtyByWc.delete(wcId)
     previewTextByWc.delete(wcId)
-    closeSaveWaiters.get(wcId)?.(false)
-    closeSaveWaiters.delete(wcId)
-    saveWaiters.get(wcId)?.(false)
-    saveWaiters.delete(wcId)
-    mcpSaveByWc.delete(wcId)
+    saves.destroy(wcId)
   })
 }
 
@@ -2180,6 +1901,7 @@ export function startHtmlStandalone(): void {
     rendererFile: join(__dirname, '../renderer/index.html'),
   })
   void app.whenReady().then(() => {
+    setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
     installRendererProtocol({ html: join(__dirname, '../renderer') })
     registerHtmlIpc()
     const win = new BrowserWindow({

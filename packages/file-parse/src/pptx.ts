@@ -1,13 +1,21 @@
 import JSZip from 'jszip'
 import { assertZipInflatesWithinLimits, assertZipWithinLimits } from '@genoffice/docx-engine'
-import { resolveTarget } from './opc'
-import { XMLParser } from 'fast-xml-parser'
+import {
+  asArray,
+  mainPartPath,
+  manifestParser,
+  officeXmlParser,
+  readRelationships,
+  relationshipId,
+  resolveTarget,
+  zipText,
+} from './opc'
 
 // Text fidelity: no trim (xml:space="preserve" runs carry the spaces between words),
 // no numeric coercion of tag values (otherwise <a:t>02139</a:t> becomes a number and loses characters).
 // preserveOrder keeps <a:br> and <a:fld> in sequence with the <a:r> runs around them; grouped by
 // tag name they lose that position, and a deck's soft breaks and field text land in the wrong place.
-const parser = new XMLParser({
+const parser = officeXmlParser({
   ignoreAttributes: true,
   trimValues: false,
   parseTagValue: false,
@@ -15,7 +23,7 @@ const parser = new XMLParser({
   removeNSPrefix: true,
 })
 
-const notesParser = new XMLParser({
+const notesParser = officeXmlParser({
   ignoreAttributes: false,
   trimValues: false,
   parseTagValue: false,
@@ -23,55 +31,13 @@ const notesParser = new XMLParser({
   removeNSPrefix: true,
 })
 
-function stripNamespacePrefix(name: string): string {
-  const separator = name.indexOf(':')
-  return separator < 0 ? name : name.slice(separator + 1)
-}
-
-const manifestParser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: '@_',
-  trimValues: false,
-  parseTagValue: false,
-  removeNSPrefix: false,
-  transformTagName: stripNamespacePrefix,
-  attributeValueProcessor: (_name, value) => value.trim(),
-})
-
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined || value === null) return []
-  return Array.isArray(value) ? value : [value]
-}
-
-function relationshipId(node: Record<string, unknown>): string {
-  const qualified = Object.entries(node).find(([key]) => /^@_[^:]+:id$/.test(key))
-  return String(qualified?.[1] ?? node['@_id'] ?? '')
-}
-
 function slideNumber(path: string): number {
   const m = /slide(\d+)\.xml$/.exec(path)
   return m ? Number(m[1]) : 0
 }
 
 async function presentationSlideEntries(zip: JSZip): Promise<(string | null)[] | null> {
-  let presentationPath = 'ppt/presentation.xml'
-  const packageRels = await zipText(zip, '_rels/.rels')
-  if (packageRels) {
-    const root = manifestParser.parse(packageRels)
-    for (const rel of asArray(root.Relationships?.Relationship) as Record<string, string>[]) {
-      if (
-        !String(rel['@_Type'] ?? '').endsWith('/officeDocument') ||
-        String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external'
-      )
-        continue
-      const target = String(rel['@_Target'] ?? '')
-      const resolved = target ? resolveTarget('', target) : ''
-      if (resolved) {
-        presentationPath = resolved
-        break
-      }
-    }
-  }
+  const presentationPath = await mainPartPath(zip, 'ppt/presentation.xml')
   const presXml = await zipText(zip, presentationPath)
   if (presXml === undefined) return null
   const pres = manifestParser.parse(presXml) as {
@@ -81,29 +47,20 @@ async function presentationSlideEntries(zip: JSZip): Promise<(string | null)[] |
   }
   const slideIds = asArray(pres.presentation?.sldIdLst?.sldId)
 
-  const rels = new Map<string, { target: string; type: string; external: boolean }>()
-  const relsXml = await zipText(zip, presentationPath.replace(/([^/]+)$/, '_rels/$1.rels'))
-  if (relsXml) {
-    const doc = manifestParser.parse(relsXml) as {
-      Relationships?: { Relationship?: Record<string, string> | Record<string, string>[] }
-    }
-    for (const rel of asArray(doc.Relationships?.Relationship)) {
-      const id = String(rel['@_Id'] ?? '')
-      if (!id) continue
-      rels.set(id, {
-        target: String(rel['@_Target'] ?? ''),
-        type: String(rel['@_Type'] ?? ''),
-        external: String(rel['@_TargetMode'] ?? '').toLowerCase() === 'external',
-      })
-    }
+  const rels = new Map<string, Record<string, string>>()
+  for (const rel of (await readRelationships(zip, presentationPath)) ?? []) {
+    if (rel['@_Id']) rels.set(rel['@_Id'], rel)
   }
 
   const entries: (string | null)[] = []
   for (const sldId of slideIds) {
     const rel = rels.get(relationshipId(sldId))
     entries.push(
-      rel && !rel.external && rel.target && rel.type.endsWith('/slide')
-        ? resolveTarget(presentationPath, rel.target)
+      rel &&
+        String(rel['@_TargetMode'] ?? '').toLowerCase() !== 'external' &&
+        rel['@_Target'] &&
+        rel['@_Type']?.endsWith('/slide')
+        ? resolveTarget(presentationPath, rel['@_Target'])
         : null,
     )
   }
@@ -116,22 +73,11 @@ function legacySlidePaths(zip: JSZip): string[] {
     .sort((a, b) => slideNumber(a) - slideNumber(b))
 }
 
-async function zipText(zip: JSZip, path: string): Promise<string | undefined> {
-  const file = zip.files[path]
-  return file ? file.async('text') : undefined
-}
-
 const NOTES_SLIDE_REL =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide'
 
 async function notesXmlForSlide(zip: JSZip, slidePath: string): Promise<string | undefined> {
-  const relsPath = slidePath.replace(/([^/]+)$/, '_rels/$1.rels')
-  const relsXml = await zipText(zip, relsPath)
-  if (!relsXml) return undefined
-  const doc = manifestParser.parse(relsXml) as {
-    Relationships?: { Relationship?: Record<string, string> | Record<string, string>[] }
-  }
-  for (const rel of asArray(doc.Relationships?.Relationship)) {
+  for (const rel of (await readRelationships(zip, slidePath)) ?? []) {
     const type = String(rel['@_Type'] ?? '')
     if (
       type !== NOTES_SLIDE_REL &&

@@ -5,7 +5,6 @@ import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   discardPendingOwnedAssets,
-  extractHtmlAssetReferences,
   extractHtmlImageSources,
   prepareAssetsForSaveAs,
   readOwnedAssetManifest,
@@ -14,6 +13,7 @@ import {
   rollbackPreparedSaveAsAssets,
   writeImageIntoOwnedAssets,
 } from '../src/main/asset-lifecycle'
+import { inspectHtmlAssets } from '../src/shared/html-asset-references'
 
 const tempDirectories: string[] = []
 
@@ -30,6 +30,74 @@ afterEach(async () => {
 })
 
 describe('HTML owned asset lifecycle', () => {
+  it('reopens a formatted HTML copy with its CSS backgrounds and images after a name collision', async () => {
+    const dir = await temporaryDirectory('html-formatted-save-as-')
+    const dst = join(dir, 'other')
+    await mkdir(join(dst, 'assets'), { recursive: true })
+    await writeFile(join(dst, 'assets', 'figure.png'), 'other image')
+    await writeFile(join(dir, 'figure.png'), 'original image')
+    const text =
+      '<style>body{background:url(figure.png)}</style>\n    <img src="figure.png">\n<p style="background:url(&quot;figure.png&quot;)">Keep url(figure.png) here.</p>'
+    const plan = await prepareAssetsForSaveAs(
+      join(dir, 'page.html'),
+      join(dst, 'copy.html'),
+      text,
+      [],
+    )
+    await writeFile(plan.targetDocumentPath, plan.text)
+    const saved = await readFile(plan.targetDocumentPath, 'utf8')
+    expect(saved).toEqual(
+      text
+        .replaceAll('figure.png', 'assets/figure-1.png')
+        .replace('Keep url(assets/figure-1.png)', 'Keep url(figure.png)'),
+    )
+    expect(await readFile(join(dst, 'assets/figure-1.png'), 'utf8')).toBe('original image')
+    expect(await readFile(join(dst, 'assets/figure.png'), 'utf8')).toBe('other image')
+  })
+
+  it('records simultaneous HTML and Markdown insertions in one manifest', async () => {
+    const markdown = await import('../../markdown/src/main/asset-lifecycle')
+    const dir = await temporaryDirectory('shared-asset-writers-')
+    const htmlDoc = join(dir, 'page.html')
+    const mdDoc = join(dir, 'notes.md')
+    await Promise.all(
+      Array.from({ length: 8 }, (_, i) => {
+        const write = i % 2 ? markdown.writeImageIntoOwnedAssets : writeImageIntoOwnedAssets
+        return write(i % 2 ? mdDoc : htmlDoc, `image-${i}.png`, Buffer.from(String(i)))
+      }),
+    )
+    const manifest = await readOwnedAssetManifest(htmlDoc)
+    expect(manifest?.files).toHaveLength(8)
+    expect(manifest?.pending['page.html']).toEqual([0, 2, 4, 6].map((i) => `image-${i}.png`))
+    expect(manifest?.pending['notes.md']).toEqual([1, 3, 5, 7].map((i) => `image-${i}.png`))
+  })
+
+  it('keeps a prepared copy if a sibling uses it before Save As is rolled back', async () => {
+    const dir = await temporaryDirectory('shared-asset-rollback-')
+    const destination = join(dir, 'target')
+    await mkdir(destination)
+    await writeFile(join(dir, 'figure.png'), 'figure')
+    const plan = await prepareAssetsForSaveAs(
+      join(dir, 'draft.html'),
+      join(destination, 'copy.html'),
+      '<img src="figure.png">',
+      ['figure.png'],
+    )
+    await writeFile(join(destination, 'notes.md'), '![Figure](assets/figure.png)')
+    await rollbackPreparedSaveAsAssets(plan)
+    expect(await readFile(join(destination, 'assets/figure.png'), 'utf8')).toBe('figure')
+    expect((await readOwnedAssetManifest(plan.targetDocumentPath))?.pending).toEqual({})
+  })
+
+  it('keeps an image referenced by a Markdown sibling outside the manifest', async () => {
+    const dir = await temporaryDirectory('shared-asset-html-')
+    const documentPath = join(dir, 'draft.html')
+    const image = await writeImageIntoOwnedAssets(documentPath, 'figure.png', Buffer.from('figure'))
+    await writeFile(join(dir, 'notes.md'), `![Figure](${image})`)
+    expect((await discardPendingOwnedAssets(documentPath)).preserved).toContain('figure.png')
+    expect(await readFile(join(dir, image), 'utf8')).toBe('figure')
+  })
+
   it('keeps the stem of an asset name with a drive-like colon on Windows', async () => {
     // path.win32.basename reads a leading <letter>: as a drive prefix
     // and would strip it before the sanitizer sees the colon; the
@@ -182,13 +250,13 @@ describe('HTML owned asset lifecycle', () => {
     await writeFile(documentPath, html, 'utf8')
     // a DOM serializer writes the inline-style quotes as entities
     expect(
-      extractHtmlAssetReferences(
+      inspectHtmlAssets(
         `<div style="background: url(&quot;assets/e.png&quot;); mask: url(&#39;assets/f.png&#39;)"></div>`,
-      ),
+      ).sources,
     ).toEqual(['assets/e.png', 'assets/f.png'])
 
-    // What the save handler hands the GC: every source the document points at.
-    const result = await reconcileOwnedAssets(documentPath, extractHtmlAssetReferences(html))
+    // What the save handler hands the GC: the <img> sources it was given and the text itself.
+    const result = await reconcileOwnedAssets(documentPath, [], { text: html })
 
     // The GC still works: nothing in the document points at orphan.png.
     expect(result.errors).toEqual([])
@@ -214,12 +282,12 @@ describe('HTML owned asset lifecycle', () => {
     const assetPath = join(directory, hero)
     const referencing = '<style>.hero { background-image: url(assets/hero.png); }</style>'
     await writeFile(documentPath, referencing, 'utf8')
-    await reconcileOwnedAssets(documentPath, extractHtmlAssetReferences(referencing))
+    await reconcileOwnedAssets(documentPath, [], { text: referencing })
     expect(existsSync(assetPath)).toBe(true)
 
     const without = '<style>.hero { background-image: none; }</style>'
     await writeFile(documentPath, without, 'utf8')
-    const result = await reconcileOwnedAssets(documentPath, extractHtmlAssetReferences(without))
+    const result = await reconcileOwnedAssets(documentPath, [], { text: without })
     expect(result.deleted).toEqual(['hero.png'])
     expect(existsSync(assetPath)).toBe(false)
   })

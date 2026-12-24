@@ -60,15 +60,19 @@ export function filterLastSessionDocuments(
 ): string[] {
   if (!Array.isArray(raw)) return []
   const { inUniworkStore, inUnreachableRoot } = deps
-  const paths = raw.filter(
-    (p): p is string =>
-      typeof p === 'string' &&
-      isAbsolute(p) &&
-      !inUniworkStore?.(p) &&
-      !inUnreachableRoot?.(p) &&
-      !isUnderExcludedFolder(p, deps.excludedFolders ?? []),
-  )
-  return [...new Set(paths)].slice(0, MAX_RESTORED_DOCUMENTS)
+  const paths = new Set<string>()
+  for (const p of raw) {
+    if (typeof p !== 'string' || paths.has(p) || !isAbsolute(p)) continue
+    if (
+      inUniworkStore?.(p) ||
+      inUnreachableRoot?.(p) ||
+      isUnderExcludedFolder(p, deps.excludedFolders ?? [])
+    )
+      continue
+    paths.add(p)
+    if (paths.size === MAX_RESTORED_DOCUMENTS) break
+  }
+  return [...paths]
 }
 
 /** the saved tab paths, once each, absolute only, in tab order */
@@ -112,7 +116,7 @@ export function launchPathsWithLastSession(
 export function beginLastSessionRestore(
   settings: Record<string, unknown>,
   launch: readonly string[],
-  filters: LastSessionFilterDeps,
+  filters: LastSessionFilterDeps | (() => LastSessionFilterDeps),
   write: (update: Record<string, unknown>) => boolean,
   exists: (path: string) => boolean = isFile,
 ): { targets: string[]; restored: string[] } {
@@ -124,7 +128,16 @@ export function beginLastSessionRestore(
     write({ [LAST_SESSION_DOCUMENTS_KEY]: undefined, [LAST_SESSION_ATTEMPTS_KEY]: undefined })
     return explicit
   }
-  const targets = launchPathsWithLastSession(settings, launch, exists, filters)
+  const stored = settings[LAST_SESSION_DOCUMENTS_KEY]
+  const targets =
+    Array.isArray(stored) && stored.length
+      ? launchPathsWithLastSession(
+          settings,
+          launch,
+          exists,
+          typeof filters === 'function' ? filters() : filters,
+        )
+      : explicit.targets
   const restored = targets.slice(0, targets.length - launch.length)
   if (!restored.length) {
     if (attempts) write({ [LAST_SESSION_ATTEMPTS_KEY]: undefined })
@@ -212,7 +225,12 @@ export interface SessionSnapshotRecorderDeps {
 }
 
 export interface SessionSnapshotRecorder {
-  onBeforeQuit: (shellPaths: readonly string[] | null, detachedPaths: readonly string[]) => void
+  onBeforeQuit: (
+    shellPaths: readonly string[] | null,
+    detachedPaths: readonly string[],
+    finalDetached?: () => readonly string[],
+  ) => void
+  onQuitCommitted: () => void
   onShellClosed: (droppedShellPaths: readonly string[], detachedPaths: readonly string[]) => void
   onShellCreated: () => void
   onQuitVetoed: () => void
@@ -222,38 +240,45 @@ export interface SessionSnapshotRecorder {
  * Process-wide session snapshot state:
  * - `onBeforeQuit` writes `[...shellPaths (or paths captured when the shell closed earlier), ...detachedPaths]`
  *   and marks quit in progress so the shell `closed` listener does not overwrite it with a smaller list.
- * - `onShellClosed` captures the shell's closed paths and writes `[...droppedShellPaths, ...detachedPaths]`
- *   when a quit is not already in progress.
+ * - `onShellClosed` captures the final shell paths, but never drops a detached window already closed.
+ * - `onQuitCommitted` corrects the fallback if any close prompt actually saved to another path.
  */
 export function createSessionSnapshotRecorder(
   deps: SessionSnapshotRecorderDeps,
 ): SessionSnapshotRecorder {
-  let quitInProgress = false
+  let quit: { first: string[]; detached: () => readonly string[] } | null = null
   let closedShellPaths: string[] = []
 
-  const persist = (raw: readonly string[]): void => {
-    if (!deps.enabled()) return
-    deps.write(filterLastSessionDocuments(raw, deps.filterDeps()))
+  const persist = (raw: readonly string[], previous?: readonly string[]): string[] => {
+    if (!deps.enabled()) return []
+    const paths = raw.length ? filterLastSessionDocuments(raw, deps.filterDeps()) : []
+    if (!previous || paths.length !== previous.length || paths.some((p, i) => p !== previous[i]))
+      deps.write(paths)
+    return paths
   }
 
   return {
-    onBeforeQuit(shellPaths, detachedPaths) {
-      if (quitInProgress) return
-      const activeShell = shellPaths ? [...shellPaths] : closedShellPaths
-      quitInProgress = true
-      persist([...activeShell, ...detachedPaths])
+    onBeforeQuit(shellPaths, detachedPaths, finalDetached = () => detachedPaths) {
+      if (quit) return
+      if (shellPaths) closedShellPaths = [...shellPaths]
+      quit = { first: persist([...closedShellPaths, ...detachedPaths]), detached: finalDetached }
+    },
+    onQuitCommitted() {
+      // A close prompt may have saved an untitled document or chosen another path.
+      if (quit) persist([...closedShellPaths, ...quit.detached()], quit.first)
+      quit = null
     },
     onShellClosed(droppedShellPaths, detachedPaths) {
       closedShellPaths = [...droppedShellPaths]
-      if (quitInProgress) return
+      if (quit) return
       persist([...droppedShellPaths, ...detachedPaths])
     },
     onShellCreated() {
       closedShellPaths = []
-      quitInProgress = false
+      quit = null
     },
     onQuitVetoed() {
-      quitInProgress = false
+      quit = null
     },
   }
 }

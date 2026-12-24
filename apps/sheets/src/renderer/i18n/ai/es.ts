@@ -1,3 +1,4 @@
+import { clarifyEs } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const es = {
@@ -82,15 +83,8 @@ export const es = {
   aiToolPropose: 'Generar vista previa de cambios',
   aiToolCreateDocument: 'Crear archivo nuevo',
   // ask_clarification card (C-ASK)
+  ...clarifyEs,
   aiClarifyTitle: 'Una comprobación rápida antes de continuar',
-  aiClarifyDecide: 'Decide por mí',
-  aiClarifyDecideAnswer: '(decide por mí)',
-  aiClarifyMulti: 'Selección múltiple',
-  aiClarifyNext: 'Siguiente',
-  aiClarifyPrev: 'Anterior',
-  aiClarifyOther: 'Otro (escríbelo)',
-  aiClarifySelected: '{n} seleccionados',
-  aiClarifySkip: 'Omitir',
   aiClarifySubmit: 'Confirmar',
   aiToolClarify: 'Aclaración respondida',
   aiToolClarifySkipped: 'Aclaración omitida',

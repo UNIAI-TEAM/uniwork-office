@@ -25,10 +25,7 @@ import {
   type PlaceholderSpec,
 } from '@genoffice/agent-core/redact-core'
 
-import {
-  redactTextBetween as sharedRedactTextBetween,
-  type WithheldNode,
-} from '@genoffice/agent-core/redact-range'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 /** The mark's node name, shared so the mark, the model view and the guard agree. */
 export const REDACT_MARK = 'redaction'
@@ -77,9 +74,10 @@ function walk(node: unknown, insideMarked: boolean): unknown {
     // text under a withheld span never leaves the machine
     if (typeof obj.text === 'string') return { ...obj, text: '' }
   }
-  if (marked && typeof obj.text === 'string') {
+  // a formula, picture or note embed keeps its content in attributes
+  if (marked && (typeof obj.text === 'string' || obj.attrs)) {
     const label = String(marks?.find((m) => m?.type === REDACT_MARK)?.attrs?.label ?? 'private')
-    return { ...obj, text: placeholderSource(label), marks: withoutRedact(marks) }
+    return { type: 'text', text: placeholderSource(label), marks: withoutContent(marks) }
   }
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(obj)) {
@@ -88,10 +86,10 @@ function walk(node: unknown, insideMarked: boolean): unknown {
   return out
 }
 
-/** the other marks on a span (bold, italic) are the reader's, not the model's */
-function withoutRedact(marks: Array<{ type?: string }> | undefined) {
+/** bold and italic say nothing about the withheld text; a link's address does */
+function withoutContent(marks: Array<{ type?: string; attrs?: unknown }> | undefined) {
   if (!marks) return undefined
-  const kept = marks.filter((m) => m?.type !== REDACT_MARK)
+  const kept = marks.filter((m) => m?.type !== REDACT_MARK && !m?.attrs)
   return kept.length ? kept : undefined
 }
 
@@ -147,23 +145,30 @@ export function modelTextOf(node: ProseNode): string {
 /**
  * The text of a range, as the model may read it.
  *
- * A thin wrapper over the shared walker, so the options are stated once here
- * rather than at every call site. Docs has the same wrapper over the same code,
- * which is the point of it living in a package rather than in five editors.
+ * Use the live schema's positions: an inline or block leaf occupies one token
+ * even when it has no output text. Top-level boundaries strictly inside the
+ * selection contribute a newline, including those around empty paragraphs.
  */
-export function redactTextBetween(node: ProseNode, from: number, to: number): string {
-  return sharedRedactTextBetween(node as unknown as WithheldNode, from, to, {
-    markName: REDACT_MARK,
-    marker: placeholderSource,
+export function redactDocRange(doc: ProseMirrorNode, from: number, to: number): string {
+  if (from >= to) return ''
+  const out: string[] = []
+  doc.nodesBetween(from, to, (node, pos, parent) => {
+    if (parent === doc && pos > from) out.push('\n')
+    const marker = redactionLabelOf(node)
+    if (marker !== null) {
+      out.push(marker)
+      return false
+    }
+    if (node.isText) out.push(node.text!.slice(Math.max(0, from - pos), to - pos))
   })
+  return out.join('')
 }
 
 /** The marker this node stands for, or null when it is not withheld. */
-export function redactionLabelOf(node: ProseNode): string | null {
-  if (!isWithheld(node)) return null
+export function redactionLabelOf(node: { marks?: readonly ProseMark[] }): string | null {
   const mark = (node.marks ?? []).find((m) => markName(m) === REDACT_MARK)
-  const label =
-    mark && 'attrs' in mark ? (mark.attrs as { label?: unknown } | undefined)?.label : undefined
+  if (!mark) return null
+  const label = mark.attrs?.label
   return placeholderSource(typeof label === 'string' ? label : 'private')
 }
 

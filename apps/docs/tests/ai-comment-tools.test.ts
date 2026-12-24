@@ -149,6 +149,25 @@ describe('comments context', () => {
     expect(full).toContain('[resolved]')
     expect(full).toContain('reply id 2 by AI Assistant: Done.')
   })
+
+  it('lists direct replies in file order even when a reply precedes its root', () => {
+    const { editor } = setup()
+    const card = (id: string, parentId?: string) => ({ id, parentId, text: id, author: 'A' })
+    const context = buildCommentsContext(
+      editor,
+      [
+        card('early', 'second'),
+        card('first'),
+        card('orphan', 'missing'),
+        card('second'),
+        card('late', 'second'),
+        card('only', 'first'),
+      ],
+      true,
+    )
+    const listed = [...context.matchAll(/- (?:reply )?id (\w+) by/g)].map((m) => m[1])
+    expect(listed).toEqual(['first', 'only', 'second', 'early', 'late'])
+  })
 })
 
 describe('comment tools', () => {

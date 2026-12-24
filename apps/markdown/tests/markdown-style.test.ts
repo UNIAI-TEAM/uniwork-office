@@ -272,6 +272,20 @@ describe('edited blocks keep their conventions', () => {
     )
   })
 
+  it.each([
+    ['0. Setup\n1. Work\n', '0. Setup!\n1. Work\n', 0],
+    ['0) Setup\n0) Work\n', '0) Setup!\n0) Work\n', 0],
+    ['9. Setup\n10. Work\n', '9. Setup!\n10. Work\n', 9],
+    ['1. Setup\n2. Work\n', '1. Setup!\n2. Work\n', 1],
+  ] as const)('keeps the ordered start when editing %s', (source, expected, start) => {
+    const editor = createEditor()
+    const saved = appendToFirstParagraph(editor, source, '!')
+    expect(editor.state.doc.firstChild?.attrs.start).toBe(start)
+    expect(saved).toBe(expected)
+    editor.commands.setContent(saved, { contentType: 'markdown' })
+    expect(editor.state.doc.firstChild?.attrs.start).toBe(start)
+  })
+
   it('ordered items indent their children by the marker width', () => {
     const editor = createEditor()
     expect(appendToFirstParagraph(editor, '1. a\n   - b\n2. c\n', '!')).toBe(
@@ -279,6 +293,19 @@ describe('edited blocks keep their conventions', () => {
     )
     expect(appendToFirstParagraph(editor, '9. a\n10. b\n    - c\n', '!')).toBe(
       '9. a!\n10. b\n    - c\n',
+    )
+  })
+
+  it('keeps zero-based nested items inside a changed outer list', () => {
+    const editor = createEditor()
+    const source = '1. Outer\n   0. Setup\n   1. Work\n2. Done\n'
+    expect(appendToFirstParagraph(editor, source, '!')).toBe(source.replace('Outer', 'Outer!'))
+  })
+
+  it('writes a zero start supplied by the editor schema', () => {
+    const editor = createEditor()
+    expect(replaceBlock(editor, '1. old\n', 0, '<ol start="0"><li><p>Setup</p></li></ol>')).toBe(
+      '0. Setup\n',
     )
   })
 

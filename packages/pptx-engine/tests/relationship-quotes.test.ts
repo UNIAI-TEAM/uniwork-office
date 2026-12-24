@@ -126,6 +126,21 @@ describe('quote-agnostic relationship and content-type lookup', () => {
     ).toBeTruthy()
     expect(DEFAULT_TAGS(opened.archive.readText(ctPath)!, 'gif')).toEqual([existing])
   })
+
+  it('addPicture does not declare an extension again when the deck spells it in capitals', async () => {
+    const opened = await openPptx(await createBlankPptx())
+    const ctPath = '[Content_Types].xml'
+    const ct = opened.archive
+      .readText(ctPath)!
+      .replace(/<Default\b[^>]*Extension="jpg"[^>]*>/, '')
+      .replace('</Types>', () => '<Default Extension="JPG" ContentType="image/jpeg"/></Types>')
+    opened.archive.entries.set(ctPath, Buffer.from(ct, 'utf8'))
+    const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
+    expect(
+      addPicture(opened, opened.deck.slides[0]!, { bytes: jpg, ext: 'jpg', offset: OFF }),
+    ).toBeTruthy()
+    expect(opened.archive.readText(ctPath)).toBe(ct)
+  })
 })
 
 describe('writers allocate unique ids and overrides on a single-quoted package', () => {

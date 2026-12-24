@@ -1,3 +1,5 @@
+import { clarifyHe } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const he = {
@@ -124,15 +126,9 @@ export const he = {
   aiProgressFailed: 'היצירה נכשלה',
   aiPagesSuffix: ' ({n} עמודים)',
   aiPageN: 'עמוד {n}',
+  ...clarifyInCatalogOrder(clarifyHe),
   aiClarifyTitle: 'כמה שאלות קצרות כדי להתאים את המצגת אליך',
-  aiClarifyMulti: 'בחירה מרובה',
-  aiClarifySelected: 'נבחרו {n}',
-  aiClarifyDecide: 'החלט בשבילי',
-  aiClarifyDecideAnswer: '(החלט בשבילי)',
-  aiClarifyOther: 'אחר (הקלד)',
   aiClarifySkip: 'דלג על השאלון',
-  aiClarifyNext: 'הבא',
-  aiClarifyPrev: 'הקודם',
   aiClarifySubmit: 'צור',
   aiSumReadAttachment: 'קריאת קובץ מצורף',
   aiSumReadAttachmentName: 'קריאת הקובץ המצורף {name}',

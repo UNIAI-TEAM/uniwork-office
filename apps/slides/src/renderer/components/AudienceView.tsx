@@ -14,76 +14,20 @@
  * advance) and a hint says so.
  */
 import React, { useEffect, useRef, useState } from 'react'
-import type { RenderFill, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@genoffice/pptx-render'
 import type { AnimationItem, ShapeKey, ShowSyncState, TransitionKind } from '../../shared/ipc'
 import { AnimatedSlideStage, useAnimPlayer } from './AnimatedSlide'
 import { ShowMediaLayer } from './ShowMediaLayer'
 import { useI18n } from '../i18n/locale'
 import { MorphStage } from './MorphStage'
 import { InkLayer, type InkStroke } from './ShowInk'
-import {
-  createBroadcastRecovery,
-  mergeBroadcastUpdate,
-  type BroadcastRecovery,
-} from '../../shared/slide-update'
-import { setImageSource } from '../image-loader'
+import { createBroadcastRecovery, mergeBroadcastUpdate } from '../../shared/slide-update'
+import { useSlideImages } from '../slide-images'
 import { isWeb } from '../capabilities'
 import { showNavKey } from '../show-keys'
 import { shortcutPlatform, shortcutSurface } from '../shortcuts'
 
 const ANIMATED = ['fade', 'push', 'wipe', 'split', 'circle'] as const
-
-/** dataUrl → HTMLImageElement (picture elements/picture fills/background images, recursing into groups and table cells) */
-function useSlideImages(slides: RenderSlide[] | null): Map<string, HTMLImageElement> {
-  const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map())
-  useEffect(() => {
-    if (!slides || slides.length === 0) return
-    const urls = new Set<string>()
-    const addFillUrl = (fill: RenderFill | undefined) => {
-      if (fill && fill.kind === 'image' && fill.dataUrl) urls.add(fill.dataUrl)
-    }
-    const walk = (nodes: readonly RenderNode[]) => {
-      for (const n of nodes) {
-        if (n.type === 'picture' && n.dataUrl) urls.add(n.dataUrl)
-        if ((n.type === 'shape' || n.type === 'text') && n.fill) addFillUrl(n.fill)
-        if (n.type === 'group' && Array.isArray(n.children)) walk(n.children)
-        if (n.type === 'table' && Array.isArray(n.cells)) {
-          for (const c of n.cells) if (c.fill) addFillUrl(c.fill)
-        }
-      }
-    }
-    for (const s of slides) {
-      addFillUrl(s.background)
-      walk(s.nodes)
-    }
-    let cancelled = false
-    const loaded = new Map<string, HTMLImageElement>()
-    let pending = 0
-    const done = () => {
-      if (--pending === 0 && !cancelled && loaded.size > 0) {
-        setImages((prev) => {
-          const m = new Map(prev)
-          for (const [k, v] of loaded) m.set(k, v)
-          return m
-        })
-      }
-    }
-    urls.forEach((u) => {
-      pending++
-      const img = new Image()
-      img.onload = () => {
-        loaded.set(u, img)
-        done()
-      }
-      img.onerror = done
-      setImageSource(img, u)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [slides])
-  return images
-}
 
 /** web: whether this window is fullscreen (the desktop window always is) */
 function useWebFullscreen(): boolean {
@@ -104,7 +48,7 @@ export function AudienceView() {
   const slidesRef = useRef<RenderSlide[] | null>(slides)
   slidesRef.current = slides
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight })
-  const images = useSlideImages(slides)
+  const { images } = useSlideImages(slides)
   const [sync, setSync] = useState<ShowSyncState | null>(null)
   const [allAnims, setAllAnims] = useState<AnimationItem[][] | null>(null)
   const transRef = useRef<TransitionKind[]>([])
@@ -117,60 +61,63 @@ export function AudienceView() {
   const [strokes, setStrokes] = useState<InkStroke[]>([])
   const [laser, setLaser] = useState<{ x: number; y: number } | null>(null)
 
-  const broadcastRecoveryRef = useRef<BroadcastRecovery | null>(null)
-  // Document load: session already shared; retry covers the occasional timing where the window beats the sharing
-  useEffect(() => {
-    let stop = false
-    const tryLoad = (attempt: number) => {
-      void window.slidesApi.getRenderSlides().then((r) => {
-        if (stop) return
-        if (r && r.length > 0) {
-          broadcastRecoveryRef.current?.invalidate()
-          slidesRef.current = r
-          setSlides(r)
-        } else if (attempt < 20) window.setTimeout(() => tryLoad(attempt + 1), 250)
-      })
-    }
-    tryLoad(0)
-    return () => {
-      stop = true
-    }
-  }, [])
-
   // Mid-show edits from the presenter window arrive as shared-session broadcasts.
   // The sync cursor doesn't change on a content edit, so clear it: once the
   // reloaded animation lists land, the seek effect re-aligns the player against
   // the fresh deck instead of keeping stale animation state.
   useEffect(() => {
+    let stopped = false
+    let revision = 0
+    let timer: number | undefined
+    const applyDeck = (next: RenderSlide[]) => {
+      slidesRef.current = next
+      setSlides(next)
+    }
     const recovery = createBroadcastRecovery(
       () => window.slidesApi.getRenderSlides(),
-      (next) => {
-        slidesRef.current = next
-        setSlides(next)
-      },
+      applyDeck,
       (error) => console.error('Failed to refresh audience deck:', error),
     )
-    broadcastRecoveryRef.current = recovery
+    // Sharing the session can finish after the audience opens. A startup read
+    // must not replace a broadcast, or cancel recovery of a newer partial update.
+    const load = async (attempt: number) => {
+      if (stopped || slidesRef.current?.length) return
+      const startedAt = revision
+      try {
+        const deck = await window.slidesApi.getRenderSlides()
+        if (stopped || slidesRef.current?.length) return
+        if (deck?.length && startedAt === revision) {
+          recovery.invalidate()
+          applyDeck(deck)
+          return
+        }
+      } catch (error) {
+        if (stopped || slidesRef.current?.length) return
+        if (attempt === 20) console.error('Failed to load audience deck:', error)
+      }
+      if (attempt < 20) timer = window.setTimeout(() => void load(attempt + 1), 250)
+    }
+    void load(0)
     const off = window.slidesApi.onDeckChanged?.(({ slides: all, order }) => {
       if ((order?.length ?? all.length) === 0) return
+      revision += 1
       cursorRef.current = ''
       recovery.onBroadcast(!!order)
       if (order) {
         const merged = mergeBroadcastUpdate(slidesRef.current, { slides: all, order })
         if (merged) {
-          slidesRef.current = merged
-          setSlides(merged)
+          applyDeck(merged)
         } else {
           recovery.requestRefresh()
         }
       } else {
-        slidesRef.current = all
-        setSlides(all)
+        applyDeck(all)
       }
     })
     return () => {
       recovery.invalidate()
-      broadcastRecoveryRef.current = null
+      stopped = true
+      window.clearTimeout(timer)
       off?.()
     }
   }, [])

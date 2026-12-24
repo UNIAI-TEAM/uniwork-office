@@ -5,6 +5,27 @@
  * its natural size.
  */
 
+import type { OdfPackage } from './odf'
+import type { InlineImageRef } from './text'
+import { sniffImageMime } from './units'
+
+/** Both filters accept embedded base64 or a package-local image path. */
+export async function readImage(ref: InlineImageRef, pack: OdfPackage) {
+  let bytes: Uint8Array | null = null
+  if (ref.base64) {
+    try {
+      bytes = Uint8Array.from(atob(ref.base64), (character) => character.charCodeAt(0))
+    } catch {
+      return null
+    }
+  } else if (ref.href) {
+    bytes = await pack.read(ref.href)
+  }
+  if (!bytes?.length) return null
+  const mime = sniffImageMime(bytes, ref.base64 ? '' : (ref.href ?? ''))
+  return mime ? { bytes, mime } : null
+}
+
 export function intrinsicImageSize(
   bytes: Uint8Array,
   mime: 'image/png' | 'image/jpeg' | 'image/gif',

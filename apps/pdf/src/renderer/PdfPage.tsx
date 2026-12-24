@@ -110,6 +110,7 @@ export function PdfPage({
     onRenderState(doc, pageNo, true)
     let cancelled = false
     let renderTask: RenderTask | null = null
+    let textLayer: TextLayer | null = null
     void (async () => {
       const page = await doc.getPage(pageNo)
       if (cancelled) return
@@ -138,9 +139,8 @@ export function PdfPage({
           transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
         })
         await renderTask.promise
-      } catch {
-        return // cancelled
       } finally {
+        renderTask = null
         restoreDrawImage?.()
       }
       if (cancelled) return
@@ -150,20 +150,24 @@ export function PdfPage({
       // Notify after the bitmap swap, but before the browser paints. A post-save
       // reload uses this to remove the matching edit previews in the same frame.
       onRenderState(doc, pageNo, false)
-      const textLayer = new TextLayer({
+      textLayer = new TextLayer({
         textContentSource: page.streamTextContent(),
         container: textDiv,
         viewport,
       })
       try {
         await textLayer.render()
-      } catch {
-        /* cancelled */
+      } finally {
+        textLayer = null
       }
-    })()
+    })().catch(() => {
+      // A destroyed document can reject getPage as well as the raster/text
+      // task. Only a real bitmap swap (or leaving the viewport) settles the barrier.
+    })
     return () => {
       cancelled = true
       renderTask?.cancel()
+      textLayer?.cancel()
     }
   }, [doc, pageNo, scale, rotationDelta, visible, onRenderState])
   return <div ref={holderRef} className="pdf-page-content" />

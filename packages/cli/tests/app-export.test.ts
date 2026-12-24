@@ -9,7 +9,7 @@ import { CliError } from '../src/result'
 import { run, tempDir } from './helpers'
 
 interface Script {
-  stdout?: string
+  stdout?: string | Buffer[]
   stderr?: string
   code?: number | null
   signal?: string
@@ -46,7 +46,9 @@ function fakeSpawn(script: Script, calls: { command: string; args: string[] }[])
         const out = args[args.indexOf('--out') + 1]!
         writeFileSync(out, 'pdf')
       }
-      if (script.stdout) child.stdout.write(script.stdout)
+      if (Array.isArray(script.stdout)) {
+        for (const chunk of script.stdout) child.stdout.write(chunk)
+      } else if (script.stdout) child.stdout.write(script.stdout)
       if (script.stderr) child.stderr.write(script.stderr)
       if (script.hang) return
       const code = script.signal ? null : (script.code ?? 0)
@@ -72,7 +74,7 @@ describe('exportViaApp', () => {
       env,
       spawn: fakeSpawn(
         {
-          stdout: `log line\n{"status":"ok","summary":"Exported /tmp/a.docx to ${out}","output_path":"${out}"}\n`,
+          stdout: `log line\n${JSON.stringify({ status: 'ok', summary: `Exported /tmp/a.docx to ${out}`, output_path: out })}\n`,
           writeOutput: true,
         },
         calls,
@@ -218,7 +220,22 @@ describe('exportViaApp', () => {
     expect(launch!.command).toMatch(
       process.platform === 'darwin' ? /MacOS\/Electron$/ : /electron/i,
     )
-    expect(launch!.args[0]).toMatch(/apps\/shell$/)
+    expect(launch!.args[0]!.endsWith(join('apps', 'shell'))).toBe(true)
+  })
+
+  it('preserves a localized export receipt split across two pipe reads', async () => {
+    const out = join(tempDir(), 'split.pdf')
+    const summary = 'Tài liệu đã lưu'
+    const receipt = Buffer.from(JSON.stringify({ status: 'ok', summary }) + '\n')
+    const cut = receipt.indexOf(Buffer.from('à')) + 1
+    const result = await exportViaApp('example.docx', 'pdf', out, {
+      env,
+      spawn: fakeSpawn(
+        { stdout: [receipt.subarray(0, cut), receipt.subarray(cut)], writeOutput: true },
+        [],
+      ),
+    })
+    expect(result.summary).toBe(summary)
   })
 
   it('parses the last JSON line of stdout', () => {

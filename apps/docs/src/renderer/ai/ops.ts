@@ -4,6 +4,7 @@ import type { Node as PmDocNode, Schema } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { generateTocFieldXml, type TabStop, type TocEntry } from '@genoffice/docx-engine'
 import { isEastAsianFontName } from '../font-list'
+import { foldCase, lowerForSourceOffsets } from '../editor/find'
 import { t } from '../i18n/locale'
 import { blockRangePositions, isTrackedDeleted, liveText } from './doc-utils'
 import { tabSpecsToStops, validateTabs, type TabSpec } from './tab-stops'
@@ -906,66 +907,24 @@ function redactionRangesOf(node: PmDocNode, base: number): Array<{ from: number;
   return out
 }
 
-/**
- * One character of a paragraph's flat text: where it sits in the document,
- * whether a tracked deletion owns it, whether a pending insertion owns it, and
- * the marks its run carries.
- */
-interface FlatChar {
-  from: number
-  struck: boolean
-  inserted: boolean
-  marks: PmDocNode['marks']
-}
-
-/**
- * A paragraph's text nodes concatenated, so a phrase the document splits across
- * runs still matches — font fallback, numbering, comments, revision data and
- * local formatting all split a visually continuous phrase into several `w:r`s,
- * and a per-node search silently finds none of it. A non-text child (a footnote
- * reference, an image, a break) interrupts the text: two passages a reader sees
- * as separate are not one phrase. Case folding happens per code unit and keeps
- * the original character whenever the fold is not exactly one code unit, so the
- * folded haystack indexes one-to-one into `chars` (a whole-string
- * `toLowerCase` can expand — `İ` folds to two — and would point matches at the
- * wrong characters).
- */
-function flatParagraphText(
-  p: { node: PmDocNode; pos: number },
-  paraDeleted: boolean,
-): Array<{ text: string; chars: FlatChar[] }> {
-  const segments: Array<{ text: string; chars: FlatChar[] }> = []
-  let text = ''
-  let chars: FlatChar[] = []
-  const flush = () => {
-    if (chars.length > 0) segments.push({ text, chars })
-    text = ''
-    chars = []
-  }
+/** Text is contiguous across formatting marks, but not across an inline object. */
+function textSegments(p: { node: PmDocNode; pos: number }) {
+  type Segment = { from: number; text: string; runs: PmDocNode[] }
+  const segments: Segment[] = []
+  let current: Segment | undefined
   p.node.forEach((child, offset) => {
-    if (!child.isText || !child.text) {
-      flush()
+    if (!child.isText) {
+      current = undefined
       return
     }
-    const struck = paraDeleted || child.marks.some((m) => m.type.name === 'del')
-    const inserted = child.marks.some((m) => m.type.name === 'ins')
-    for (let i = 0; i < child.text.length; i++) {
-      text += child.text[i]
-      chars.push({ from: p.pos + 1 + offset + i, struck, inserted, marks: child.marks })
+    if (!current) {
+      current = { from: p.pos + 1 + offset, text: '', runs: [] }
+      segments.push(current)
     }
+    current.text += child.text!
+    current.runs.push(child)
   })
-  flush()
   return segments
-}
-
-/** lower-case one code unit at a time; see flatParagraphText for the alignment */
-function foldPerUnit(text: string): string {
-  let out = ''
-  for (let i = 0; i < text.length; i++) {
-    const lo = text[i].toLowerCase()
-    out += lo.length === 1 ? lo : text[i]
-  }
-  return out
 }
 
 function runFindReplace(op: Op, env: RunEnv): OpResult {
@@ -973,7 +932,7 @@ function runFindReplace(op: Op, env: RunEnv): OpResult {
   const find = String(op.find)
   const replace = String(op.replace ?? '')
   const matchCase = op.matchCase !== false
-  const needle = matchCase ? find : foldPerUnit(find)
+  const needle = matchCase ? find : foldCase(find)
   const blocks = op.target ? matchTarget(tr.doc, targetOf(op), sel) : topLevelBlocks(tr.doc)
   const scoped = op.target ? scopedRange(targetOf(op), sel) : null
   const replacements: Array<{ from: number; to: number; marks: PmDocNode['marks'] }> = []
@@ -989,25 +948,33 @@ function runFindReplace(op: Op, env: RunEnv): OpResult {
     const blockDeleted = isTrackedDeleted(b.node)
     for (const p of scanParagraphs(b, scoped)) {
       const paraDeleted = blockDeleted || isTrackedDeleted(p.node)
-      for (const seg of flatParagraphText(p, paraDeleted)) {
-        const hay = matchCase ? seg.text : foldPerUnit(seg.text)
+      for (const seg of textSegments(p)) {
+        const hay = matchCase ? seg.text : foldCase(seg.text)
+        let firstRun = 0
+        let runEnd = seg.runs[0].nodeSize
         let at = hay.indexOf(needle)
         while (at !== -1) {
-          const span = seg.chars.slice(at, at + needle.length)
-          const first = span[0]!
-          const last = span[span.length - 1]!
-          // A span straddling a pending-insertion boundary is not one match:
-          // replacing it would either strip the insertion's revision (plain ->
-          // ins) or pull accepted text into a pending insertion (ins -> plain),
-          // so Reject would then delete words the edit never wrote. Left alone —
-          // the phrase is replaceable once the revision resolves.
-          const mixedInsertion = span.some((c) => c.inserted) && span.some((c) => !c.inserted)
-          if (span.some((c) => c.struck)) {
-            skippedDeleted++
-          } else if (!mixedInsertion && insideScope(b, scoped, first.from, last.from + 1)) {
-            // the replacement takes the matched text's formatting: the marks of
-            // the run the match starts in, the way Word reads a cross-run match
-            replacements.push({ from: first.from, to: last.from + 1, marks: first.marks })
+          while (runEnd <= at) runEnd += seg.runs[++firstRun].nodeSize
+          const first = seg.runs[firstRun]
+          const inserted = first.marks.some((m) => m.type.name === 'ins')
+          let mixedInsertion = false
+          let deleted = paraDeleted
+          let end = runEnd
+          for (let i = firstRun; ;) {
+            const run = seg.runs[i]
+            if (run.marks.some((m) => m.type.name === 'del')) deleted = true
+            if (i !== firstRun && run.marks.some((m) => m.type.name === 'ins') !== inserted)
+              mixedInsertion = true
+            if (end >= at + needle.length) break
+            end += seg.runs[++i].nodeSize
+          }
+          const from = seg.from + at
+          const to = from + needle.length
+          // Keep the first run's formatting. Never widen or erase a tracked
+          // insertion by replacing text spanning its boundary.
+          if (deleted) skippedDeleted++
+          else if (!mixedInsertion && insideScope(b, scoped, from, to)) {
+            replacements.push({ from, to, marks: first.marks })
             touchedIndexes.add(b.index)
           }
           at = hay.indexOf(needle, at + needle.length)
@@ -1118,7 +1085,7 @@ function runSetMatchedFont(op: Op, env: RunEnv): OpResult {
   const { tr, ctx, sel } = env
   const text = typeof op.text === 'string' ? op.text : null
   const matchCase = op.matchCase !== false
-  const needle = text === null ? null : matchCase ? text : text.toLowerCase()
+  const needle = text === null ? null : matchCase ? text : lowerForSourceOffsets(text)
   const blocks = op.target ? matchTarget(tr.doc, targetOf(op), sel) : topLevelBlocks(tr.doc)
   const scoped = op.target ? scopedRange(targetOf(op), sel) : null
   const boolKeys = present(op, Object.keys(BOOL_MARK_TYPES))
@@ -1146,7 +1113,7 @@ function runSetMatchedFont(op: Op, env: RunEnv): OpResult {
         if (needle === null) {
           ranges.push([0, child.text.length])
         } else {
-          const hay = matchCase ? child.text : child.text.toLowerCase()
+          const hay = matchCase ? child.text : lowerForSourceOffsets(child.text)
           let at = hay.indexOf(needle)
           while (at !== -1) {
             ranges.push([at, at + needle.length])

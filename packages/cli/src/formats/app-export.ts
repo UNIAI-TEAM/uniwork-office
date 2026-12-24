@@ -161,8 +161,8 @@ function waitFor(
     let stderr = ''
     let settled = false
     let timedOut = false
-    child.stdout?.on('data', (d) => (stdout += String(d)))
-    child.stderr?.on('data', (d) => (stderr += String(d)))
+    child.stdout?.setEncoding('utf8').on('data', (text) => (stdout += text))
+    child.stderr?.setEncoding('utf8').on('data', (text) => (stderr += text))
     const finish = (code: number | null, signal: NodeJS.Signals | null = null) => {
       if (settled) return
       settled = true
@@ -174,14 +174,13 @@ function waitFor(
     // On timeout: ask Electron to quit (it tears its children down), give it
     // a grace period, then kill; only report once the process is gone, so the
     // CLI never exits with a hung export still running.
-    const timer = setTimeout(() => {
+    let timer = setTimeout(() => {
       timedOut = true
-      child.kill('SIGTERM')
-      setTimeout(() => {
-        if (settled) return
+      timer = setTimeout(() => {
+        timer = setTimeout(() => finish(null), 1000)
         child.kill('SIGKILL')
-        setTimeout(() => finish(null), 1000)
       }, killGraceMs)
+      child.kill('SIGTERM')
     }, timeoutMs)
     child.once('error', (err) => {
       stderr += `\n${err.message}`
@@ -191,6 +190,10 @@ function waitFor(
     // `close` waits for every stdio handle to reach EOF, and Electron's renderer
     // and GPU helpers can hold the inherited pipes open after the main process
     // has printed the envelope and exited; settle shortly after `exit` instead.
-    child.once('exit', (code, signal) => setTimeout(() => finish(code, signal), STDIO_DRAIN_MS))
+    child.once('exit', (code, signal) => {
+      if (settled) return
+      clearTimeout(timer)
+      timer = setTimeout(() => finish(code, signal), STDIO_DRAIN_MS)
+    })
   })
 }

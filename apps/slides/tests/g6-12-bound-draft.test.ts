@@ -217,10 +217,10 @@ describe('generate_deck / regenerate_slide landing on a UniWork-bound deck', () 
   })
 })
 
-describe('explicit Save of a bound deck after an AI landing', () => {
-  const slideTexts = (opened: Awaited<ReturnType<typeof openPptx>>) =>
-    JSON.stringify(opened.deck.slides)
+const slideTexts = (opened: Awaited<ReturnType<typeof openPptx>>) =>
+  JSON.stringify(opened.deck.slides)
 
+describe('explicit Save of a bound deck after an AI landing', () => {
   it('writes the generated pages into the working copy (append)', async () => {
     bind(deckPath)
     const before = session.opened.deck.slides.length
@@ -263,6 +263,29 @@ describe('explicit Save of a bound deck after an AI landing', () => {
 })
 
 describe('local (unbound) deck keeps the draft auto-save', () => {
+  it.each(['nested', 'sibling'])(
+    'resolves a %s folder when appending a draft',
+    async (location) => {
+      const folder = location === 'nested' ? join(draftsDir(), 'Work') : draftsDir() + ' Archive'
+      mkdirSync(folder, { recursive: true })
+      const original = join(folder, 'Quarter.pptx')
+      writeFileSync(original, ORIGINAL)
+      session.path = original
+      const result = (await call(
+        'slides:land-generated-pages',
+        [await issuePage('quarter update')],
+        FIT,
+        'append',
+        undefined,
+        'Copy',
+      )) as Landed
+      const saved = location === 'nested' ? original : join(draftsDir(), 'Copy.pptx')
+      expect(result.path).toBe(saved)
+      expect(slideTexts(await openPptx(readFileSync(saved)))).toContain('quarter update')
+      if (location === 'sibling') expect(readFileSync(original, 'utf8')).toBe(ORIGINAL)
+    },
+  )
+
   it('append writes a named draft and re-points the session to it', async () => {
     const r = (await call(
       'slides:land-generated-pages',
@@ -320,6 +343,27 @@ describe('local deck whose draft write fails', () => {
     expect(r.path).toBe('')
     expect(sessions.get(WC)!.path).toBe(deckPath)
     expect(readFileSync(deckPath, 'utf8')).toBe(ORIGINAL)
+    // closing the tab must ask: the generated page is in the editor only
+    expect(sessionDirty(sessions.get(WC)!)).toBe(true)
+  })
+
+  it('append onto a deck another program rewrote leaves that file alone and the new page unsaved', async () => {
+    mkdirSync(draftsDir(), { recursive: true })
+    const path = join(draftsDir(), 'Quarter.pptx')
+    session.path = path
+    expect(await call('slides:save', 'user')).toMatchObject({ ok: true })
+    writeFileSync(path, 'another program')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r = (await call(
+      'slides:land-generated-pages',
+      [await issuePage('appended')],
+      FIT,
+      'append',
+    )) as Landed
+    warn.mockRestore()
+    expect(r).toMatchObject({ path: '' })
+    expect(readFileSync(path, 'utf8')).toBe('another program')
+    expect(sessionDirty(sessions.get(WC)!)).toBe(true)
   })
 
   it('replace reports no draft (empty path) for the new deck', async () => {
@@ -337,5 +381,6 @@ describe('local deck whose draft write fails', () => {
     expect(r.error).toBeUndefined()
     expect(r.path).toBe('')
     expect(sessions.get(WC)!.path).toBe('')
+    expect(sessionDirty(sessions.get(WC)!)).toBe(true)
   })
 })

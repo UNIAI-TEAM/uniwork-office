@@ -43,7 +43,8 @@ async function setClipboard(page: Page, html: string, text: string) {
 }
 
 test.describe('docs paste split button', () => {
-  test('Picture saves a formatted range and multiline text as PNGs at their layout sizes', async ({}, info) => {
+  test('Picture saves a formatted range and multiline text as PNGs at their layout sizes', async () => {
+    const info = test.info()
     const path = info.outputPath('clipboard.docx')
     writeFileSync(path, await buildDocx({ bodyXml: '<w:p/>' }))
     const launched = await launchShell({
@@ -71,6 +72,8 @@ test.describe('docs paste split button', () => {
       await expect(page.getByRole('radio', { name: 'Picture' })).toBeChecked()
       await page.getByRole('button', { name: 'OK', exact: true }).click()
       await expect(images).toHaveCount(2)
+      // the editor takes the focus back one frame after the picture is in
+      await expect(page.locator('.doc-page[contenteditable="true"]').first()).toBeFocused()
       await page.keyboard.type('after pictures')
       expect(await page.evaluate(() => (window as unknown as AidocsWindow).__aidocs!.save())).toBe(
         true,

@@ -13,8 +13,6 @@ name: Upstream sync
 #   publish  write token. Executes nothing from the tree: it fetches the bundle,
 #            pushes the branch, opens the pull request, closes superseded sync pull
 #            requests and dispatches CI.
-#
-# Both jobs run on the organization self-hosted runner (server-184: Linux, X64).
 
 on:
   schedule:
@@ -35,7 +33,7 @@ permissions:
 
 jobs:
   prepare:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
@@ -123,7 +121,7 @@ jobs:
   publish:
     needs: prepare
     if: needs.prepare.outputs.status != 'up-to-date' && needs.prepare.outputs.status != 'already-prepared'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write # push the sync branch

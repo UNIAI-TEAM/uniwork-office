@@ -263,6 +263,24 @@ describe('mergeGrid', () => {
 })
 
 describe('mergePagesBytes', () => {
+  it('imposes the visible crop of a rotated page including its origin and physical unit', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 400])
+    page.setMediaBox(20, 30, 300, 400)
+    page.setCropBox(50, 90, 120, 200)
+    page.setRotation(degrees(90))
+    page.node.set(PDFName.of('UserUnit'), doc.context.obj(2))
+    page.drawRectangle({ x: 65, y: 110, width: 50, height: 30 })
+    const out = await PDFDocument.load(await mergePagesBytes(await doc.save(), mergeOpts(2)))
+    const sheet = out.getPage(0)
+    expect(sheet.getSize()).toEqual({ width: 120, height: 200 })
+    expect(sheet.node.get(PDFName.of('UserUnit'))?.toString()).toBe('2')
+    const objects = sheet.node.Resources()!.lookup(PDFName.of('XObject'), PDFDict)
+    const form = out.context.lookup(objects.values()[0]!, PDFRawStream)
+    expect(form.dict.get(PDFName.of('BBox'))?.toString()).toBe('[ 50 90 170 290 ]')
+    expect(form.dict.get(PDFName.of('Matrix'))?.toString()).toBe('[ 1 0 0 1 -50 -90 ]')
+  })
+
   it('puts every perSheet pages onto one sheet sized like the first page', async () => {
     const bytes = await makePdf([
       [100, 200],

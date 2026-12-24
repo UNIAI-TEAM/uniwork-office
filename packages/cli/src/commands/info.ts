@@ -1,29 +1,18 @@
 import { statSync } from 'node:fs'
-import { parseDocx } from '@genoffice/docx-engine'
-import { openPptx } from '@genoffice/pptx-engine'
 import { flagString } from '../args'
-import { csvInfo } from '../formats/csv'
-import { pdfInfo } from '../formats/pdf'
-import { workbookSummary } from '../formats/xlsx'
 import { extension, readInput, resolveInput } from '../fs'
 import type { CommandDef } from '../registry'
 import { CliError, EXIT } from '../result'
 
 const EMU_PER_INCH = 914400
 
-export const infoCommand: CommandDef = {
-  name: 'info',
-  summary: 'Print metadata and a structure summary of a document.',
-  usage: 'info <file> [--password <pw>]',
-  options: [{ name: 'password', value: 'pw', description: 'password for an encrypted PDF' }],
-  async run(args, ctx) {
-    const path = resolveInput(args.positionals[0], ctx)
-    const ext = extension(path)
-    const stat = statSync(path)
-    const base = { path, format: ext, size_bytes: stat.size, modified: stat.mtime.toISOString() }
-    const detail = await describe(path, ext, flagString(args, 'password'))
-    return { summary: `${ext} · ${detail.headline}`, detail: { ...base, ...detail.fields } }
-  },
+export const execute: CommandDef['run'] = async (args, ctx) => {
+  const path = resolveInput(args.positionals[0], ctx)
+  const ext = extension(path)
+  const stat = statSync(path)
+  const base = { path, format: ext, size_bytes: stat.size, modified: stat.mtime.toISOString() }
+  const detail = await describe(path, ext, flagString(args, 'password'))
+  return { summary: `${ext} · ${detail.headline}`, detail: { ...base, ...detail.fields } }
 }
 
 interface Description {
@@ -61,6 +50,7 @@ async function describe(path: string, ext: string, password?: string): Promise<D
 }
 
 async function describeDocx(path: string): Promise<Description> {
+  const { parseDocx } = await import('@genoffice/docx-engine')
   const parsed = await parseDocx(readInput(path))
   const counts: Record<string, number> = {}
   for (const b of parsed.blocks) counts[b.type] = (counts[b.type] ?? 0) + 1
@@ -87,6 +77,7 @@ async function describeDocx(path: string): Promise<Description> {
 }
 
 async function describePptx(path: string): Promise<Description> {
+  const { openPptx } = await import('@genoffice/pptx-engine')
   const { deck } = await openPptx(readInput(path))
   const elements: Record<string, number> = {}
   for (const slide of deck.slides) {
@@ -106,6 +97,7 @@ async function describePptx(path: string): Promise<Description> {
 }
 
 async function describeWorkbook(path: string): Promise<Description> {
+  const { workbookSummary } = await import('../formats/xlsx')
   const wb = await workbookSummary(path)
   return {
     headline: `${wb.sheets.length} sheets`,
@@ -114,6 +106,7 @@ async function describeWorkbook(path: string): Promise<Description> {
 }
 
 async function describePdf(path: string, password?: string): Promise<Description> {
+  const { pdfInfo } = await import('../formats/pdf')
   const info = await pdfInfo(readInput(path), password)
   return {
     headline: info.pages === null ? 'encrypted (password required)' : `${info.pages} pages`,
@@ -121,7 +114,8 @@ async function describePdf(path: string, password?: string): Promise<Description
   }
 }
 
-function describeCsv(path: string): Description {
+async function describeCsv(path: string): Promise<Description> {
+  const { csvInfo } = await import('../formats/csv')
   const info = csvInfo(readInput(path))
   return {
     headline: `${info.rows} rows × ${info.columns} columns`,
@@ -142,3 +136,5 @@ function describeText(path: string, ext: string): Description {
 function round(n: number): number {
   return Math.round(n * 100) / 100
 }
+
+export { infoCommand } from './document-commands'

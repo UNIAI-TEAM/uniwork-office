@@ -3,7 +3,7 @@
 /// quoting, CRLF rows. The main process runs the loss warning + save dialog
 /// and writes UTF-8 with a BOM so Excel reopens it correctly.
 
-import { isDefaultFormat, numfmt } from '@univerjs/core'
+import { CellValueType, isDefaultFormat, numfmt, type ICellData } from '@univerjs/core'
 import { INumfmtService } from '@univerjs/sheets'
 import { ConditionalFormattingService } from '@univerjs/preset-sheets-conditional-formatting'
 import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
@@ -43,6 +43,8 @@ export interface CsvWorksheet {
     numColumns: number,
   ): { getDisplayValues(): string[][]; getRawValues(): unknown[][] }
   getSheet(): {
+    getCell?(row: number, column: number): ICellData | null | undefined
+    getCellRaw?(row: number, column: number): ICellData | null | undefined
     getCellMatrix(): {
       forValue(
         callback: (row: number, column: number, cell: { f?: string | null } | null) => unknown,
@@ -137,6 +139,7 @@ export function serializeActiveSheetCsv(
   state: LazyWorkbookState | null,
   neutralizeFormulas = false,
   patternOf?: CellPatternLookup,
+  preserveStoredText = false,
 ): string | 'too-large' {
   const rowCount = Math.max(sheet.getLastRow(), 0) + 1
   const columnCount = Math.max(sheet.getLastColumn(), 0) + 1
@@ -147,25 +150,46 @@ export function serializeActiveSheetCsv(
       const blockRows = Math.min(EXPORT_ROW_BLOCK, rowCount - start)
       const range = sheet.getRange(start, 0, blockRows, columnCount)
       const displays = range.getDisplayValues()
-      if (patternOf) {
-        const raws = range.getRawValues()
-        for (let offset = 0; offset < displays.length; offset += 1) {
-          const row = displays[offset]
-          if (!row) continue
-          for (let column = 0; column < row.length; column += 1) {
-            const raw = raws[offset]?.[column]
-            if (typeof raw !== 'number' || !Number.isFinite(raw)) continue
-            const display = row[column] ?? ''
-            const full = String(raw)
-            if (display === full) continue
-            const format = patternOf(start + offset, column, raw)
-            if (format === null) row[column] = full
-            else if (/^#+$/.test(display) && format.renderValue !== null) {
-              try {
-                row[column] = numfmt.format(format.pattern, format.renderValue)
-              } catch {
-                row[column] = full
-              }
+      const raws = patternOf ? range.getRawValues() : undefined
+      for (let offset = 0; offset < displays.length; offset += 1) {
+        const row = displays[offset]
+        if (!row) continue
+        for (let column = 0; column < row.length; column += 1) {
+          let display = row[column] ?? ''
+          // A cell shown as a document ends in the document's own CRLF, which is not cell text.
+          if (
+            display.endsWith('\r\n') &&
+            sheet.getSheet().getCell?.(start + offset, column)?.p?.body?.dataStream === display
+          ) {
+            const cell = sheet.getSheet().getCellRaw?.(start + offset, column)
+            // With wrapping off that document joins manual breaks too. In-place Save must
+            // retain the cell's literal text, not the display document.
+            const stored = preserveStoredText && cell?.f == null && cell?.si == null ? cell : null
+            display =
+              stored?.p && typeof stored.v === 'string' && /[\r\n]/.test(stored.v)
+                ? stored.v
+                : (stored?.p?.body?.dataStream || display).replace(/\r\n$/, '')
+            row[column] = display
+          }
+          const raw = raws?.[offset]?.[column]
+          if (!patternOf || typeof raw !== 'number' || !Number.isFinite(raw)) continue
+          // The grid stores TRUE and FALSE as 1 and 0.
+          if (
+            (raw === 0 || raw === 1) &&
+            sheet.getSheet().getCellRaw?.(start + offset, column)?.t === CellValueType.BOOLEAN
+          ) {
+            row[column] = raw === 1 ? 'TRUE' : 'FALSE'
+            continue
+          }
+          const full = String(raw)
+          if (display === full) continue
+          const format = patternOf(start + offset, column, raw)
+          if (format === null) row[column] = full
+          else if (/^#+$/.test(display) && format.renderValue !== null) {
+            try {
+              row[column] = numfmt.format(format.pattern, format.renderValue)
+            } catch {
+              row[column] = full
             }
           }
         }

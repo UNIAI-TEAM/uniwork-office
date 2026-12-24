@@ -1,0 +1,50 @@
+@import './clarify-card-base.css';
+
+/* Docs and Markdown questionnaire colors. */
+:root {
+  --clarify-focus-ring: rgb(35 36 37 / 20%);
+  --clarify-focus-ring-soft: rgb(35 36 37 / 18%);
+  --clarify-focus-ring-strong: rgb(35 36 37 / 35%);
+  --clarify-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2.5 6.5l2.5 2.5 4.5-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+}
+
+[data-theme='dark'] {
+  --clarify-focus-ring: rgb(255 255 255 / 22%);
+  --clarify-focus-ring-soft: rgb(228 228 228 / 22%);
+  --clarify-focus-ring-strong: rgb(228 228 228 / 40%);
+  --clarify-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2.5 6.5l2.5 2.5 4.5-5' fill='none' stroke='%231e1e1e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    --clarify-focus-ring: rgb(255 255 255 / 22%);
+    --clarify-focus-ring-soft: rgb(228 228 228 / 22%);
+    --clarify-focus-ring-strong: rgb(228 228 228 / 40%);
+    --clarify-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2.5 6.5l2.5 2.5 4.5-5' fill='none' stroke='%231e1e1e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  }
+}
+
+.ai-clarify-head-arrow:focus-visible {
+  box-shadow: 0 0 0 2px var(--clarify-focus-ring-soft);
+}
+
+.ai-clarify-opt:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--clarify-focus-ring-strong);
+}
+
+.ai-clarify-opt-on.multi .ai-clarify-opt-box {
+  background-image: var(--clarify-check);
+}
+
+.ai-clarify-other:focus {
+  box-shadow: 0 0 0 3px var(--clarify-focus-ring);
+}
+
+.ai-clarify-next:focus-visible {
+  box-shadow: 0 0 0 3px var(--clarify-focus-ring-soft);
+}
+
+.ai-clarify-skip:focus-visible,
+.ai-clarify-submit:focus-visible {
+  box-shadow: 0 0 0 3px var(--clarify-focus-ring);
+}

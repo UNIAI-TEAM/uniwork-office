@@ -3,12 +3,18 @@ import { writeFile, readFile } from 'node:fs/promises'
 import JSZip from 'jszip'
 import { buildBlankDocx } from '../packages/docx-engine/src/blank'
 import { oneChunk } from '../packages/ai-provider/tests/fixtures/uniwork-fake'
-import { launchShell, waitForPageWithUrl, closeAndSaveVideo } from './helpers'
+import {
+  launchShell,
+  openFixtureFromPicker,
+  waitForPageWithUrl,
+  closeAndSaveVideo,
+} from './helpers'
 import { startUniworkAiStub, uniworkAiEnv } from './fixtures/uniwork-ai-ready'
 import { signIn } from './fixtures/uniwork-signin-steps'
 
 for (const module of ['docs', 'markdown'] as const) {
-  test(`${module}: switch mind map layout, export SVG and insert it in the saved file`, async ({}, info) => {
+  test(`${module}: switch mind map layout, export SVG and insert it in the saved file`, async () => {
+    const info = test.info()
     const docs = module === 'docs'
     const path = info.outputPath(docs ? 'plan.docx' : 'plan.md')
     await writeFile(path, docs ? await buildBlankDocx() : '# Plan\n')
@@ -32,7 +38,7 @@ for (const module of ['docs', 'markdown'] as const) {
             app.emit('open-url', { preventDefault() {} }, callback)
           }, url),
       })
-      await launched.page.evaluate((p) => window.aiOffice.openPath(p), path)
+      await openFixtureFromPicker(launched, path)
       const page = await waitForPageWithUrl(launched.app, `://${module}/`)
       const input = page.locator('.ai-composer textarea')
       if (!(await input.isVisible())) {
@@ -70,8 +76,8 @@ for (const module of ['docs', 'markdown'] as const) {
         ),
       ).toBe('svg')
       expect(svg).toContain('Publish')
-      await card.getByRole('button', { name: 'Insert into document' }).click()
       if (docs) {
+        await card.getByRole('button', { name: 'Insert into document' }).click()
         await expect(page.locator('.doc-page img').first()).toBeVisible()
         await launched.app.evaluate(({ webContents }) =>
           webContents
@@ -89,6 +95,9 @@ for (const module of ['docs', 'markdown'] as const) {
           expect(await zip.file('word/document.xml')!.async('string')).toContain('<w:drawing>')
         }).toPass({ timeout: 15000 })
       } else {
+        await card
+          .getByRole('button', { name: 'Insert as a Mermaid mind map', exact: true })
+          .click()
         await page.locator('.ribbon-tabs .qa-btn').first().click()
         await expect.poll(() => readFile(path, 'utf8')).toContain('  Plan\n    Draft\n    Publish')
         expect(await readFile(path, 'utf8')).toContain('```mermaid')

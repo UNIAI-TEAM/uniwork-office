@@ -1,4 +1,4 @@
-import { Annotation, EditorState, Prec, type Extension } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, Prec, type Extension } from '@codemirror/state'
 import {
   EditorView,
   crosshairCursor,
@@ -107,12 +107,28 @@ const historyKeys = Prec.highest(
   }),
 )
 
+const historyCompartment = new Compartment()
+const freshHistory = () => history({ joinToEvent: joinRunEdits })
+
+/**
+ * Replace the whole document with a text the undo history knows nothing about. The older steps
+ * go: mapped through a full replacement, undoing one would insert its old text beside the new.
+ */
+export function replaceDocResettingHistory(view: EditorView, text: string): void {
+  view.dispatch({
+    changes: { from: 0, to: view.state.doc.length, insert: text },
+    annotations: External.of(true),
+    effects: historyCompartment.reconfigure([]),
+  })
+  view.dispatch({ effects: historyCompartment.reconfigure(freshHistory()) })
+}
+
 export function buildExtensions(onDocChanged: (view: EditorView) => void): Extension {
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
-    history({ joinToEvent: joinRunEdits }),
+    historyCompartment.of(freshHistory()),
     runHistoryExtension,
     historyKeys,
     foldGutter(),

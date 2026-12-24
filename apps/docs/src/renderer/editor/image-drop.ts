@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import type { Node as PmNode } from '@tiptap/pm/model'
+import { currentDocGeneration } from '../file-actions'
 import { insertImageFromDataUrl } from '../components/ribbon-tabs'
 import { readImageDataUrl } from './persistable-image'
 import { t } from '../i18n/locale'
@@ -43,6 +44,8 @@ export async function insertImageFilesAt(
   files: File[],
   pos: number,
 ): Promise<number> {
+  if (editor.isDestroyed || !editor.isEditable) return 0
+  const generation = currentDocGeneration()
   const sel = nearestTextSelection(editor.state.doc, pos)
   if (!sel) return 0
   editor.view.dispatch(editor.state.tr.setSelection(sel))
@@ -51,6 +54,7 @@ export async function insertImageFilesAt(
     const mime = droppedImageMime(file)
     if (!mime) continue
     const dataUrl = await readImageDataUrl(file, mime)
+    if (generation !== currentDocGeneration() || editor.isDestroyed || !editor.isEditable) break
     if (!dataUrl) continue
     if (await insertImageFromDataUrl(editor, dataUrl, t('ribbonPictureLabel', { name: file.name })))
       inserted++

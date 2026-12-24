@@ -5,6 +5,7 @@
 import { closeSync, openSync, readFileSync } from 'node:fs'
 
 import {
+  bestStyle,
   getFontIndex,
   norm,
   readTable,
@@ -62,11 +63,7 @@ export function findSystemFont(psName: string, family: string): Buffer | null {
   const index = getFontIndex()
   let face = psName ? index.byPs.get(norm(psName)) : undefined
   if (!face && family) {
-    const candidates = index.byFamily.get(norm(family))
-    if (candidates?.length) {
-      const want = styleTokens(psName)
-      face = [...candidates].sort((a, b) => styleScore(b, want) - styleScore(a, want))[0]
-    }
+    face = bestStyle(index.byFamily.get(norm(family)), styleTokens(psName))
   }
   return face ? faceBytes(face) : null
 }

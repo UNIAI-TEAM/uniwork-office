@@ -95,6 +95,17 @@ describe('resolved ordinary Word references', () => {
       reopened.blocks.flatMap((b) => seqFieldsOfXml(b.originalXml ?? '')).map((f) => f.result),
     ).toEqual(['Report heading'])
   })
+  it('uses the previous matching heading at its boundary and sees edits in the next context', () => {
+    const editor = make({ type: 'doc', content: [p('Cover'), heading('First'), heading('Second')] })
+    const doc = editor.state.doc
+    const second = doc.child(0).nodeSize + doc.child(1).nodeSize
+    const saved = fieldContextOf(editor)
+    const at = (pos: number) => saved.value('STYLEREF 1', { pos })
+    expect([at(0), at(second), at(second + 1)]).toEqual(['First', 'First', 'Second'])
+    editor.view.dispatch(editor.state.tr.insertText('New ', second + 1))
+    expect(fieldContextOf(editor).value('STYLEREF 1', { pos: second + 1 })).toBe('New Second')
+    expect(at(second + 1)).toBe('Second')
+  })
   it('selects first/last matching heading on a header page, with prior/future fallback and footer direction', () => {
     const editor = make({
       type: 'doc',

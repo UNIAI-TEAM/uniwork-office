@@ -1,3 +1,7 @@
+import {
+  filterRowVisibility,
+  rowsFromFilterMask,
+} from '@genoffice/xlsx-gateway/shared/filter-row-mask'
 /**
  * The main process parses every save through workbookSaveRequestSchema, so its
  * "at least one edit" refine must exempt explicit Save As — a clean workbook
@@ -49,5 +53,53 @@ describe('workbookSaveRequestSchema', () => {
       editsTransferId: '0f9e8d7c-6b5a-4c3d-8e2f-1a0b9c8d7e6f',
     }
     expect(() => workbookSaveRequestSchema.parse(request)).not.toThrow()
+  })
+})
+
+describe('dense worksheet filter visibility', () => {
+  const range = { startRow: 6, endRow: 100_010, startColumn: 0, endColumn: 2 }
+  const rows = Array.from({ length: 100_003 }, (_, i) => range.endRow - i)
+  const filter = { range, columns: [{ colId: 0, values: ['Keep'] }] }
+  const dense = {
+    sheetId: 'sheet1',
+    filter,
+    visibilityRange: range,
+    ...filterRowVisibility(rows, range),
+  }
+
+  it('keeps ordinary lists intact and packs a long list relative to its header', () => {
+    expect(filterRowVisibility([8, 18], range)).toEqual({ hiddenRows: [8, 18] })
+    expect(dense.hiddenRows).toEqual([])
+    expect(dense.hiddenRowMask).toHaveLength(Math.ceil((range.endRow - range.startRow) / 32))
+    const saved = workbookSaveRequestSchema.parse({
+      ...emptyRequest('save'),
+      filterStates: [dense],
+    })
+    expect([...rowsFromFilterMask(saved.filterStates[0]!.hiddenRowMask!, range.startRow)]).toEqual(
+      [...rows].reverse(),
+    )
+  })
+
+  it('still rejects an oversized list, mixed formats, wrong word counts and nonzero padding', () => {
+    for (const state of [
+      { ...dense, hiddenRowMask: undefined, hiddenRows: rows },
+      { ...dense, hiddenRows: [8] },
+      { ...dense, hiddenRowMask: [0] },
+      { ...dense, hiddenRowMask: [...dense.hiddenRowMask!.slice(0, -1), 0xffff_ffff] },
+      { ...dense, filter: null },
+    ]) {
+      expect(
+        workbookSaveRequestSchema.safeParse({ ...emptyRequest('save'), filterStates: [state] })
+          .success,
+      ).toBe(false)
+    }
+  })
+
+  it('caps total mask storage in a save at one physical sheet of bits', () => {
+    const states = Array.from({ length: 11 }, (_, i) => ({ ...dense, sheetId: String(i) }))
+    expect(
+      workbookSaveRequestSchema.safeParse({ ...emptyRequest('save'), filterStates: states })
+        .success,
+    ).toBe(false)
   })
 })

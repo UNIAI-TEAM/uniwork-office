@@ -593,6 +593,23 @@ describe('narrow overlay shields the editor (visual F2)', () => {
     }
   })
 
+  it('leaves an already inert editor inert when closing the narrow overlay', async () => {
+    const media = stubMedia(true)
+    try {
+      withEditor()
+      editor().setAttribute('inert', '')
+      editor().setAttribute('aria-hidden', 'false')
+      await mount(discussionPort())
+      await act(async () => toggle()!.click())
+      expect(editor().getAttribute('aria-hidden')).toBe('true')
+      await act(async () => toggle()!.click())
+      expect(editor().hasAttribute('inert')).toBe(true)
+      expect(editor().getAttribute('aria-hidden')).toBe('false')
+    } finally {
+      media.restore()
+    }
+  })
+
   it('follows a viewport resize while open, and the dispose restores the editor', async () => {
     const media = stubMedia(false)
     try {

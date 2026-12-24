@@ -4,9 +4,6 @@ name: CI
 # all workspaces, and the full unit-test suite (engine packages and app tests; the
 # sheets suite also runs the Rust xlsx-sidecar tests). Packaging/signing is handled
 # by separate release automation — this workflow never builds installers.
-#
-# Linux jobs use the organization self-hosted runner shared with this
-# repository (server-184: self-hosted, Linux, X64).
 
 on:
   push:
@@ -24,7 +21,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -182,10 +179,22 @@ jobs:
       - name: Test rebrand tooling
         run: npm run test:rebrand
 
+      # The release mirror tests skip without apt-ftparchive and the signing tools.
+      # xmllint is used later by the OOXML schema tests.
+      - name: Install release test tools and xmllint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils dpkg gpg gpgv xz-utils libxml2-utils
+
       # Release helpers (installer URL map, packaged-output brand check); the
       # release workflow only runs on tags, so regressions surface here first.
       - name: Test release tooling
         run: node --test tools/release/*.test.mjs
+
+      - name: Test Linux packaging launchers
+        run: |
+          python3 -B packaging/flatpak/test_apply_extra.py
+          bash packaging/docker/test-batch-convert.sh
 
       # Apache-2.0 attribution: NOTICE, MODIFICATIONS and package author /
       # homepage must match apps/shell/src/shared/legal.json (npm run legal).
@@ -271,11 +280,6 @@ jobs:
       - name: Check committed fixtures match the generator
         run: git diff --exit-code -- fixtures/generated
 
-      # pptx-engine's OOXML schema gate validates saved decks with xmllint
-      # (tools/ooxml-validate); the runner image is not guaranteed to have it.
-      - name: Install xmllint
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
-
       # `sheet apply`'s dependent-cache audit lives in the Rust xlsx-sidecar, and
       # the CLI suite skips its sidecar-backed tests (`it.skipIf(!sidecar)`) when
       # the binary is missing. Only the sheets package's test script builds it,
@@ -310,7 +314,7 @@ jobs:
     # the web AI client, the all-module smoke and the Docs frame. WEB_E2E_REQUIRE_BUILD makes a
     # missing dist-web bundle or a skipped test a failure (web/e2e/require-builds.ts,
     # fail-on-skip-reporter.ts); a green run therefore means these specs really ran.
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       WEB_E2E_REQUIRE_BUILD: '1'
@@ -346,12 +350,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Web e2e
-        run: >
-          npx playwright test -c web/e2e
-          html-preview-security draft-recovery slides-presenter ai-web modules-smoke docs-web
-          docs-rename-save conflict-dialog-layout docs-conflict-diff ui-forced-colors-picker
-          size-gate open-refused sheets-too-large markdown-web docs-mobile-390 docs-readonly-narrow
-          docs-context-menu html-web ai-save-confirm ai-panel-phone frame-pages-only
+        run: npm run test:e2e:web
 
       - name: Upload web e2e artifacts on failure
         if: failure()
@@ -362,11 +361,9 @@ jobs:
           retention-days: 7
 
   e2e:
-    # Same organization runner as the other Linux jobs. Electron still needs
-    # xvfb-run (below) and a kernel that lets the renderer spawn. Ubuntu 24.04
-    # AppArmor can block that even after the userns sysctl in this job, which
-    # is why this used to be pinned to ubuntu-22.04.
-    runs-on: [self-hosted, Linux, X64]
+    # 22.04, not -latest: 24.04's AppArmor hardening blocks Electron renderer
+    # spawn under xvfb even with --no-sandbox and the userns sysctl lifted
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -446,6 +443,15 @@ jobs:
       # required system libraries on this runner.
       - name: Install Chromium for layout tests
         run: npx playwright install chromium
+
+      # Slides exports video through an installed FFmpeg (libx264 and aac); the
+      # runner image has none. No recommended packages, so no fonts come along.
+      - name: Install FFmpeg (Slides video export)
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
+          ffmpeg -hide_banner -encoders | grep -E 'libx264 |aac '
 
       - name: Markdown browser tests
         run: npx playwright test --config apps/markdown/playwright.config.ts

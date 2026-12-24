@@ -8,6 +8,7 @@
  *   - print: a hidden `<iframe srcdoc>` with the desktop's print document
  *     (shared/print-html.ts) and `contentWindow.print()`; settles on `afterprint`.
  */
+import { exportImageName } from '../../../apps/slides/src/shared/export-image-name'
 import JSZip from 'jszip'
 import { buildPrintDocumentHtml } from '../../../apps/slides/src/shared/print-html'
 import type { ExportPdfPage, PrintSlidesOp } from '../../../apps/slides/src/shared/ipc'
@@ -25,17 +26,13 @@ export function pageWidthIn(widthPx: number, heightPx: number): number {
   return Math.round(safe * PDF_PAGE_HEIGHT_IN * 1000) / 1000
 }
 
-/** `<base>-01.png` ... (3 digits from 100 pages on, like the desktop) */
+/** Page names match the order of the desktop image export. */
 export function imageFileNames(
   baseName: string,
   count: number,
   ext: 'png' | 'jpg' = 'png',
 ): string[] {
-  const pad = count >= 100 ? 3 : 2
-  return Array.from(
-    { length: count },
-    (_, i) => `${baseName}-${String(i + 1).padStart(pad, '0')}.${ext}`,
-  )
+  return Array.from({ length: count }, (_, i) => exportImageName(baseName, i + 1, count, ext))
 }
 
 export async function zipImages(

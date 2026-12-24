@@ -1,3 +1,4 @@
+export { useAttachmentPreviews } from './attachment-previews'
 export { shortFileError } from './file-error'
 export { svgToCanvas } from './svg-to-canvas'
 export { MindMapCard } from './MindMapCard'
@@ -5,12 +6,14 @@ export { AiPanelSideButton } from './AiPanelSideButton'
 export { useCloudSignedIn } from './use-cloud-signed-in'
 export { useImageGenerationOffered } from './use-image-generation-offered'
 export { AiComposer } from './AiComposer'
+export { SelectionAskPopover, type SelectionAskProps } from './SelectionAskPopover'
 export {
   useSkillAttachments,
   SkillAttachmentDraft,
   SkillAttachmentMenu,
   type PreparedSkillMessage,
 } from './skill-attachments'
+export { EditQueueView, type EditQueueActions } from './EditQueueView'
 export { AiQueueStrip } from './AiQueueStrip'
 export { useChatRunQueue, type ChatRunQueue, type QueuedChatMessage } from './chat-run-queue'
 export { AI_QUEUE_LABELS, type AiQueueStripLabels } from './strings-ai-queue'
@@ -136,6 +139,10 @@ export {
   cropEdgeArrowDelta,
   cropEdgeValue,
   cropImagePng,
+  cropImageDataUrl,
+  fitCropPreview,
+  useCutoutPreview,
+  useCropPreview,
   DEFAULT_CUTOUT_TOLERANCE,
   nudgeCropEdge,
   CROP_EDGES,
@@ -249,4 +256,5 @@ export { useScrollWindow } from './scroll-window'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
 
 export { StepIcon } from './StepIcon'
+export { AiWorkGroup } from './AiWorkGroup'
 export { ClarifyCard } from './ClarifyCard'

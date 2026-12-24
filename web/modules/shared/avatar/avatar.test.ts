@@ -303,4 +303,20 @@ describe('createAvatarLoader', () => {
     expect(await loader.load(P1, signal)).toBe('blob:https://app.test/1')
     expect(calls).toHaveLength(1)
   })
+
+  it('does not start an avatar fetch when its panel was disposed during token acquisition', async () => {
+    let release!: (token: string) => void
+    const waiting = new Promise<string>((resolve) => (release = resolve))
+    const getToken = vi.fn().mockReturnValueOnce(waiting).mockResolvedValue('current')
+    const { loader } = loaderWith(() => png(), { getToken })
+    const old = loader.load(P1, signal)
+    await vi.waitFor(() => expect(getToken).toHaveBeenCalledTimes(1))
+    loader.dispose()
+    const current = await loader.load(P1, signal)
+    release('old')
+    expect(await old).toBeNull()
+    expect(await loader.load(P1, signal)).toBe(current)
+    expect(current).toMatch(/^blob:/)
+    expect(calls).toHaveLength(1)
+  })
 })

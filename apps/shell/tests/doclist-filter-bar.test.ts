@@ -1773,8 +1773,6 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
 // the local files (Thiết bị) filter: .txt is its own filter and md stops covering it
 describe('the local Home filter splits .md from .txt (UNI-2047 A3)', () => {
   const home = readFileSync(join(__dirname, '../src/renderer/src/Home.tsx'), 'utf8')
-  const main = readFileSync(join(__dirname, '../src/main/index.ts'), 'utf8')
-
   it('lists the filters in the shared order, .txt last', () => {
     const block = /const FILTERS:[^=]*=\s*\[([\s\S]*?)\n\]/.exec(home)?.[1] ?? ''
     expect([...block.matchAll(/key: '([a-z]+)'/g)].map((m) => m[1])).toEqual([

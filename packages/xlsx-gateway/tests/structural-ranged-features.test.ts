@@ -55,4 +55,14 @@ describe('ranged feature replay with adjacent self-closing and paired elements',
     expect(xml).toContain('<conditionalFormatting sqref="B1"/>')
     expect(xml).toContain('<conditionalFormatting sqref="C1:C2">')
   })
+
+  it('drops a hyperlink or validation list with its last entry', () => {
+    const xml = replay(
+      '<dataValidations><dataValidation type="list" sqref="A1:A2"/></dataValidations>' +
+        '<hyperlinks><hyperlink ref="A1" location="B1"/></hyperlinks>',
+      REMOVE_COLUMN,
+    )
+    expect(xml).not.toContain('hyperlinks')
+    expect(xml).not.toContain('dataValidations')
+  })
 })

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { lazyMediaPlaceholder } from '../src/lazy-media'
 import {
   bufferSource,
+  lazyMediaHashesIn,
   materializeDocx,
   readZipEntries,
   writeZip,
@@ -49,6 +50,20 @@ async function trackableZip(bytes: Buffer, onClose: () => void): Promise<ZipFile
 }
 
 describe('zip splice robustness', () => {
+  it('recognizes a deflated placeholder at the exact output limit and ignores ordinary equal-sized data', async () => {
+    const hash = 'e'.repeat(64)
+    const marker = Buffer.from(lazyMediaPlaceholder(hash))
+    const compressed = (name: string, plain: Buffer) => {
+      const data = deflateRawSync(plain)
+      const { meta } = storeEntry(name, plain)
+      return { meta: { ...meta, method: 8, csize: data.length }, data }
+    }
+    const ordinary = compressed('word/media/normal.png', Buffer.alloc(marker.length, 1))
+    expect(await lazyMediaHashesIn(writeZip([ordinary]))).toEqual(new Set())
+    const zip = writeZip([ordinary, compressed('word/media/lazy.png', marker)])
+    expect(await lazyMediaHashesIn(zip)).toEqual(new Set([hash]))
+  })
+
   it('rejects a truncated archive with a descriptive error', async () => {
     const valid = writeZip([
       storeEntry('word/document.xml', Buffer.from('<w:document/>')),

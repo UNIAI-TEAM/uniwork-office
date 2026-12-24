@@ -7,7 +7,12 @@ import { requestPdfClose } from '../../../pdf/src/main/pdf-main'
 import { requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
 import { requestHtmlClose } from '../../../html/src/main/html-main'
 import type { TabManager } from './tab-manager'
-import { confirmUniworkClose } from './uniwork-docs/close-guard'
+import type { TabKind } from '../shared/tabs-api'
+import {
+  confirmUniworkClose,
+  isUniworkCloseGuarded,
+  uniworkNeedsClosePrompt,
+} from './uniwork-docs/close-guard'
 
 /**
  * The app-quit side of the guard. Cancelling a window's close event also
@@ -23,6 +28,46 @@ export interface QuitFlight {
   clear(): void
   /** re-issue the quit once every prompt has been answered */
   resume(): void
+}
+
+/** how long a saved editor may take to report itself clean before it counts as edited again */
+const SAVED_REPORT_MS = 200
+
+/** the "saved" answer can overtake the editor's own clean report: wait a moment for it */
+async function staysDirty(dirty: () => Promise<boolean>): Promise<boolean> {
+  const until = Date.now() + SAVED_REPORT_MS
+  while (await dirty()) {
+    if (Date.now() >= until) return true
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  return false
+}
+
+/**
+ * The questions before one document (a tab, a detached window) closes: its own save
+ * prompt when it is `dirty`, then UniWork's. UniWork's can last as long as an upload,
+ * and what is edited in that time gets the save prompt again.
+ */
+export async function confirmDocumentClose(
+  doc: {
+    kind: TabKind
+    path(): string | undefined
+    dirty(): Promise<boolean>
+    ask(onDiscard: () => void): Promise<boolean>
+  },
+  dirty: boolean,
+): Promise<boolean> {
+  let discarded = false
+  for (;;) {
+    if (dirty && !(await doc.ask(() => (discarded = true)))) return false
+    const path = doc.path()
+    if (!isUniworkCloseGuarded(path)) return true
+    if (!(await confirmUniworkClose(path, true))) return false
+    if (discarded || !(await staysDirty(doc.dirty))) return true
+    dirty = true
+    // Sheets says yes without a question once a quit is on, also about this new edit
+    if (doc.kind === 'sheets') resetSheetsShuttingDown()
+  }
 }
 
 /**
@@ -42,99 +87,128 @@ export function installShellCloseGuard(
   manager: TabManager,
   quit?: QuitFlight,
 ): void {
-  let closeConfirmed = false
-  // a second close event while the save prompts are still open (double ⌘Q, an
-  // OS retry) must not re-enter the whole prompt chain
-  let closePromptInFlight = false
+  type Tab = ReturnType<TabManager['docsTabs']>[number]
+  type Check = {
+    key: string
+    ask?: typeof requestSheetsClose
+    dirty(): Promise<boolean>
+    confirm(onDiscard: () => void): Promise<boolean>
+  }
+  const editor = (
+    tabs: Tab[],
+    ask: typeof requestSheetsClose,
+    query?: typeof docsQueryDirty,
+  ): Check[] =>
+    tabs.map(({ id, webContents }) => ({
+      key: id + ':' + webContents.id,
+      ask,
+      dirty: async () => !query || query(webContents),
+      async confirm(onDiscard) {
+        // Sheets says yes without a question once a quit is on (it keeps a recovery copy)
+        if (ask === requestSheetsClose && quit?.inFlight()) onDiscard()
+        if (query && !(await query(webContents))) return true
+        manager.activateTab(id)
+        return ask(webContents, win, onDiscard)
+      },
+    }))
+  const checks = (): Check[] => [
+    ...editor(manager.dirtySheetsTabs(), requestSheetsClose),
+    ...editor(manager.dirtyPdfTabs(), requestPdfClose),
+    ...editor(manager.dirtyMarkdownTabs(), requestMarkdownClose),
+    ...editor(manager.dirtyHtmlTabs(), requestHtmlClose),
+    ...editor(manager.dirtySlidesTabs(), requestSlidesClose),
+    ...editor(manager.docsTabs(), requestDocsClose, docsQueryDirty),
+    ...manager.uniworkGuardedTabs().map(({ id, path }) => ({
+      key: 'bound:' + id + ':' + path,
+      dirty: async () => true,
+      async confirm(onDiscard: () => void) {
+        if (!(await confirmUniworkClose(path, true))) {
+          manager.activateTab(id)
+          return false
+        }
+        // closed anyway, or waiting in the save queue: its bytes are on this computer
+        if (uniworkNeedsClosePrompt(path)) onDiscard()
+        return true
+      },
+    })),
+  ]
 
+  const cleanReported = (key: string): Promise<boolean> =>
+    staysDirty(
+      async () =>
+        (await checks()
+          .find((t) => t.key === key)
+          ?.dirty()) ?? false,
+    )
+
+  let pending = false
+  let approval: { keys: Set<string>; quitting: boolean } | undefined
+  const veto = () => {
+    pending = false
+    approval = undefined
+    resetSheetsShuttingDown()
+    quit?.clear()
+  }
   win.on('close', (event) => {
-    if (closeConfirmed) return
-    const dirtySheets = manager.dirtySheetsTabs()
-    const dirtyPdf = manager.dirtyPdfTabs()
-    const dirtyMarkdown = manager.dirtyMarkdownTabs()
-    const dirtyHtml = manager.dirtyHtmlTabs()
-    const dirtySlides = manager.dirtySlidesTabs()
-    const docsTabs = manager.docsTabs()
-    const uniworkTabs = manager.uniworkGuardedTabs()
-    // Nothing to protect, so let this close event through untouched. Cancelling
-    // it and re-issuing win.close() would also cancel an in-flight app.quit();
-    // on macOS, where window-all-closed does not quit, ⌘Q with a clean
-    // document would then close the only window and leave the app running
-    // with none.
-    if (
-      dirtySheets.length === 0 &&
-      dirtyPdf.length === 0 &&
-      dirtyMarkdown.length === 0 &&
-      dirtyHtml.length === 0 &&
-      dirtySlides.length === 0 &&
-      docsTabs.length === 0 &&
-      uniworkTabs.length === 0
-    ) {
+    if (pending) {
+      event.preventDefault()
       return
     }
-    // Only the branch that is about to prompt cancels the close. The debounce
-    // below still needs that cancel before it returns, or a second close
-    // would land on top of the prompt that is already open.
+    const targets = checks()
+    const replay = approval
+    approval = undefined
+    if (
+      !targets.length ||
+      (replay &&
+        (!replay.quitting || quit?.inFlight()) &&
+        targets.every((t) => replay.keys.has(t.key)))
+    )
+      return
     event.preventDefault()
-    if (closePromptInFlight) return
-    closePromptInFlight = true
+    pending = true
     void (async () => {
       try {
-        const denied = await (async () => {
-          for (const tab of dirtySheets) {
-            manager.activateTab(tab.id)
-            if (!(await requestSheetsClose(tab.webContents, win))) return true
+        // only what the user gave up needs no other question: a saved document is
+        // asked about again when it is edited later
+        const discarded = new Set<string>()
+        let keys: Set<string>
+        const unanswered = async (): Promise<Check[]> => {
+          for (;;) {
+            const all = checks()
+            keys = new Set(all.map((t) => t.key))
+            const open = all.filter((t) => !discarded.has(t.key))
+            const dirty = await Promise.all(open.map((t) => t.dirty()))
+            // Docs answers take a moment, in which another tab can be edited
+            if (checks().every((t) => keys.has(t.key))) return open.filter((_, i) => dirty[i])
           }
-          for (const tab of dirtyPdf) {
-            manager.activateTab(tab.id)
-            if (!(await requestPdfClose(tab.webContents, win))) return true
-          }
-          for (const tab of dirtyMarkdown) {
-            manager.activateTab(tab.id)
-            if (!(await requestMarkdownClose(tab.webContents, win))) return true
-          }
-          for (const tab of dirtyHtml) {
-            manager.activateTab(tab.id)
-            if (!(await requestHtmlClose(tab.webContents, win))) return true
-          }
-          for (const tab of dirtySlides) {
-            manager.activateTab(tab.id)
-            if (!(await requestSlidesClose(tab.webContents, win))) return true
-          }
-          for (const tab of docsTabs) {
-            if (!(await docsQueryDirty(tab.webContents))) continue
-            manager.activateTab(tab.id)
-            if (!(await requestDocsClose(tab.webContents, win))) return true
-          }
-          // after the module prompts: local changes not in UniWork yet
-          for (const tab of uniworkTabs) {
-            if (!(await confirmUniworkClose(tab.path))) {
-              manager.activateTab(tab.id)
-              return true
-            }
-          }
-          return false
-        })()
-        // a denied close vetoes any quit that was in flight: the sheets close
-        // guard must prompt again on later closes instead of silently proceeding
-        if (denied) {
-          resetSheetsShuttingDown()
-          quit?.clear()
-        } else {
-          closeConfirmed = true
-          // the cancelled close took the in-flight quit down with it: ask for it
-          // again, or on macOS only the window goes and the app keeps running
-          if (quit?.inFlight()) quit.resume()
-          else if (!win.isDestroyed()) win.close()
         }
+        // Answering can bring up a new question: a UniWork document saved from its
+        // prompt now waits for the upload, and anything can be edited during that wait.
+        for (let open = targets; open.length; open = await unanswered()) {
+          // Sheets would not ask about an edit made since the quit began, so it can
+          // only be kept by dropping the quit
+          const late = open.some(
+            (t) =>
+              t.ask === requestSheetsClose &&
+              (open !== targets || (replay && !replay.keys.has(t.key))),
+          )
+          if (late && quit?.inFlight()) return veto()
+          const saved: Promise<unknown>[] = []
+          for (const target of open) {
+            if (!(await target.confirm(() => discarded.add(target.key)))) return veto()
+            if (!discarded.has(target.key)) saved.push(cleanReported(target.key).catch(() => {}))
+          }
+          await Promise.all(saved)
+        }
+        pending = false
+        if (win.isDestroyed()) return
+        const quitting = !!quit?.inFlight()
+        approval = { keys: keys!, quitting }
+        if (quitting) quit!.resume()
+        else win.close()
       } catch (err) {
-        // a throw aborts the close like a denial: the window stays open, so the
-        // quit that may have latched sheets as shutting down is vetoed too
         console.error('[shell] window close prompt failed:', err)
-        resetSheetsShuttingDown()
-        quit?.clear()
-      } finally {
-        closePromptInFlight = false
+        veto()
       }
     })()
   })

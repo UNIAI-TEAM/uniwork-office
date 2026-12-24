@@ -201,11 +201,17 @@ export function createDraftRecovery(opts: DraftRecoveryOptions): DraftRecovery {
     return run
   }
 
-  /** this frame load's records of the scope: nothing else is ever deleted behind the user's back */
-  async function deleteOwn(s: DraftStore, scope: string, keep?: string): Promise<void> {
-    for (const { key } of await s.list(`${scope}:`)) {
-      if (isOwn(key) && key !== keep) await s.delete(key)
-    }
+  function stillGranted(grant: InitRecovery): boolean {
+    const current = opts.recovery()
+    return !disposed && current?.scope === grant.scope && current.key === grant.key
+  }
+
+  function stillOpen(
+    grant: InitRecovery,
+    file: NonNullable<ReturnType<DraftHost['file']>>,
+  ): boolean {
+    const active = opts.host.file()
+    return stillGranted(grant) && active !== null && active.etag === file.etag
   }
 
   async function write(): Promise<void> {
@@ -214,9 +220,10 @@ export function createDraftRecovery(opts: DraftRecoveryOptions): DraftRecovery {
     const file = opts.host.file()
     if (disposed || !grant || !s || !file || !opts.host.isDirty()) return
     const bytes = await opts.host.bytes()
-    if (!bytes || !opts.host.isDirty()) return
+    if (!bytes || !opts.host.isDirty() || !stillOpen(grant, file)) return
     const key = keyOf(grant.scope, file.etag)
     const { iv, ciphertext } = await encryptDraft(grant.key, key, bytes)
+    if (!stillOpen(grant, file) || !opts.host.isDirty()) return
     await s.put(key, {
       iv,
       ciphertext,
@@ -240,7 +247,7 @@ export function createDraftRecovery(opts: DraftRecoveryOptions): DraftRecovery {
       if (!bytes) continue // another key or damaged: skipped, left for the sign-out cleanup
       if (!best || record.savedAt > best.record.savedAt) best = { key, record, bytes }
     }
-    if (!best) return
+    if (!best || !stillOpen(grant, file)) return
     const info: DraftInfo = {
       name: best.record.name,
       savedAt: best.record.savedAt,
@@ -248,18 +255,21 @@ export function createDraftRecovery(opts: DraftRecoveryOptions): DraftRecovery {
       older: best.record.baseEtag !== (file.etag ?? ''),
     }
     const choice = await opts.prompt(info)
+    if (!stillOpen(grant, file)) return
     if (choice === 'discard') {
       await s.delete(best.key)
       return
     }
     if (choice !== 'restore') return
     await opts.host.restore(best.bytes, info)
+    if (!stillOpen(grant, file)) return
     // the restored edits now belong to the version open now: keep a copy under this load's key
     // (a crash right after the restore must not lose them), then drop the record that was restored
     const own = keyOf(grant.scope, file.etag)
     const { iv, ciphertext } = await encryptDraft(grant.key, own, best.bytes)
+    if (!stillOpen(grant, file)) return
     await s.put(own, { ...best.record, iv, ciphertext, baseEtag: file.etag ?? '' })
-    await s.delete(best.key)
+    if (stillOpen(grant, file)) await s.delete(best.key)
   }
 
   const timer = setInterval(() => void enqueue(write), opts.intervalMs ?? DRAFT_INTERVAL_MS)
@@ -271,10 +281,15 @@ export function createDraftRecovery(opts: DraftRecoveryOptions): DraftRecovery {
       await enqueue(offer)
     },
     saved: async () => {
+      // The queue can outlive the document whose Save just landed.
+      const grant = opts.recovery()
+      if (!grant) return
       await enqueue(async () => {
-        const grant = opts.recovery()
         const s = getStore()
-        if (grant && s) await deleteOwn(s, grant.scope)
+        if (!s || !stillGranted(grant)) return
+        for (const { key } of await s.list(`${grant.scope}:`)) {
+          if (isOwn(key) && stillGranted(grant)) await s.delete(key)
+        }
       })
     },
     flush: async () => {

@@ -33,6 +33,7 @@ const fmtSize = (bytes: number): string =>
 /** Document properties: first four fields are editable and become unsaved changes; the rest are read-only */
 export function PropertiesDialog({
   doc,
+  filePath,
   fileName,
   fileSize,
   pageCount,
@@ -43,6 +44,8 @@ export function PropertiesDialog({
   onApply,
 }: {
   doc: PDFDocumentProxy
+  /** A save reloads the same path as a new `doc`; typed text belongs to the path */
+  filePath: string
   fileName: string
   fileSize: number
   pageCount: number
@@ -53,27 +56,42 @@ export function PropertiesDialog({
   onCancel: () => void
   onApply: (meta: MetadataInput) => void
 }): ReactElement {
-  const [info, setInfo] = useState<RawInfo | null>(null)
-  const [form, setForm] = useState<MetadataInput>({})
+  // Re-read on replacement without remounting the focused modal or its inputs.
+  const [draft, setDraft] = useState<{
+    doc: PDFDocumentProxy
+    filePath: string
+    info: RawInfo | null
+    edits: MetadataInput
+  }>({ doc, filePath, info: null, edits: {} })
+  if (draft.doc !== doc) {
+    setDraft({ doc, filePath, info: null, edits: draft.filePath === filePath ? draft.edits : {} })
+  }
   const dialogRef = useModalDialog(onCancel)
 
   useEffect(() => {
     let cancelled = false
     void doc.getMetadata().then(({ info: raw }) => {
       if (cancelled) return
-      const i = (raw ?? {}) as RawInfo
-      setInfo(i)
-      setForm({
-        title: pending?.title ?? i.Title ?? '',
-        author: pending?.author ?? i.Author ?? '',
-        subject: pending?.subject ?? i.Subject ?? '',
-        keywords: pending?.keywords ?? i.Keywords ?? '',
-      })
+      setDraft((prev) => (prev.doc === doc ? { ...prev, info: (raw ?? {}) as RawInfo } : prev))
     })
     return () => {
       cancelled = true
     }
-  }, [doc, pending])
+  }, [doc])
+
+  const { info, edits } = draft
+  const form: MetadataInput = {
+    ...(info
+      ? {
+          title: info.Title ?? '',
+          author: info.Author ?? '',
+          subject: info.Subject ?? '',
+          keywords: info.Keywords ?? '',
+        }
+      : {}),
+    ...pending,
+    ...edits,
+  }
 
   const edit = (key: keyof MetadataInput, label: string): ReactElement => (
     <label className="pdf-field">
@@ -82,7 +100,10 @@ export function PropertiesDialog({
         className="pdf-modal-input"
         value={form[key] ?? ''}
         disabled={readOnly}
-        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        onChange={(e) => {
+          const value = e.target.value
+          setDraft((prev) => ({ ...prev, edits: { ...prev.edits, [key]: value } }))
+        }}
       />
     </label>
   )

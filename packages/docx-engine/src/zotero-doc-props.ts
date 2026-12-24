@@ -1,3 +1,4 @@
+import { decodeXmlText, readXmlAttribute } from './xml-attributes'
 import JSZip from 'jszip'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
 
@@ -12,25 +13,9 @@ const ZOTERO_PREF_NAME = /^ZOTERO_PREF(?:_(\d+))?$/
 export const PROPERTY_RE =
   /<(?:[A-Za-z_][\w.-]*:)?property\b[^>]*>[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?property\s*>/g
 
-function codePointText(match: string, code: number): string {
-  return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
-}
-
-export function decodeXmlText(value: string): string {
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (match, hex) => codePointText(match, parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (match, decimal) => codePointText(match, parseInt(decimal, 10)))
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-}
-
-export function attrValue(xml: string, name: string): string | null {
-  const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(xml)
-  return match ? decodeXmlText(match[1] ?? match[2] ?? '') : null
-}
+export { decodeXmlText }
+export const attrValue = (xml: string, name: string): string | null =>
+  readXmlAttribute(xml, name) ?? null
 
 export function propertyText(xml: string): string {
   const match =

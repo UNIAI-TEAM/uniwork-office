@@ -478,6 +478,15 @@ type PageState = {
   moreError?: UniworkDocErrorCode
 }
 
+const EMPTY_PAGE: PageState = {
+  status: 'loading',
+  items: [],
+  nextCursor: null,
+  loadingMore: false,
+  loadedPages: 0,
+  seq: 0,
+}
+
 export function DocumentsHome({
   workspaceId,
   workspaces,
@@ -536,14 +545,17 @@ export function DocumentsHome({
   const [recentSegment, setRecentSegment] = useRecentSegment()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [searchDraft, setSearchDraft] = useState('')
-  const [page, setPage] = useState<PageState>({
-    status: 'loading',
-    items: [],
-    nextCursor: null,
-    loadingMore: false,
-    loadedPages: 0,
-    seq: 0,
-  })
+  const [page, setPage] = useState<PageState>(EMPTY_PAGE)
+  const [location, setLocation] = useState({ workspaceId, subView, folderId })
+  if (
+    workspaceId !== location.workspaceId ||
+    subView !== location.subView ||
+    folderId !== location.folderId
+  ) {
+    // A refresh may keep its rows. A new location must never offer the old rows under its breadcrumb.
+    setLocation({ workspaceId, subView, folderId })
+    setPage(EMPTY_PAGE)
+  }
   const [listTick, setListTick] = useState(0)
   // UNI-1961 / V-STATES F-14: the files of the other modules (the web's "other sources"), read and
   // paged on their own on the Từ nơi khác page only
@@ -1906,11 +1918,13 @@ export function DocumentsHome({
   const shareAvailable = shareBridgeAvailable()
   // UNI-2244: the folder whose documents the "Share documents inside…" dialog writes to
   const [folderContents, setFolderContents] = useState<FolderContentsTarget | null>(null)
-  const openFolderContents = (folder: { id: string; workspaceId?: string; title: string }) =>
+  const openFolderContents = (
+    folder: Pick<DocumentsHomeDoc, 'id' | 'title' | 'systemKind'> & { workspaceId?: string },
+  ) =>
     setFolderContents({
       id: folder.id,
       workspaceId: folder.workspaceId || workspaceId,
-      title: folder.title,
+      title: isMyFolder(folder) || folder.id === resolvedMyFolderId ? myFolderLabel : folder.title,
     })
   /** the menu entry every reader of a folder gets; none when this shell has no Share bridge */
   const folderContentsItem = (folder: {

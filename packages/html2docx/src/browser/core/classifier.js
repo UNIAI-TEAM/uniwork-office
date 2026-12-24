@@ -581,7 +581,7 @@
           style: paraStyleOf(parent),
         }]);
       }
-      return out.concat([markForScreenshot(el)]);
+      return out.concat([withElementLink(el, markForScreenshot(el))]);
     }
     if (tag === 'TEXTAREA' || tag === 'SELECT') {
       return out.concat([formFieldNode(el)]);

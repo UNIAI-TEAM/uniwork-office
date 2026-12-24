@@ -232,7 +232,7 @@ export function moveOnDisk(from: string, to: string): void {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err
     if (lstatSync(from).isDirectory() && isInsideRoot(from, to)) {
-      throw new Error('Cannot move a folder into itself.')
+      throw new Error('Cannot move a folder into itself.', { cause: err })
     }
     copyTreeExclusiveSync(from, to)
     rmSync(from, { recursive: true, force: true })

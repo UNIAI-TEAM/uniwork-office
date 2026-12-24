@@ -29,11 +29,11 @@ export interface SlideScan {
   bodySuffix: string
 }
 
-// Matches one XML comment or one XML tag, tolerating '>' inside attribute values.
-// The comment alternative must stay first: the tag class cannot cross a '<', so a
-// comment carrying markup (<!-- <p:sp> -->) would otherwise be scanned as real tags.
-const TAG_RE = /<!--[\s\S]*?-->|<\/?(?:[^<>"']|"[^"]*"|'[^']*')*>/g
-const NAME_RE = /^<\/?\s*([A-Za-z_][\w:.-]*)/
+// Skip complete non-element tokens: comments, CDATA and processing instructions
+// may themselves contain any number of strings that look like element tags.
+export const MARKUP_TAG =
+  /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?(?:[^<>"']|"[^"]*"|'[^']*')*>/g
+export const TAG_NAME = /^<\/?\s*([A-Za-z_][\w:.-]*)/
 
 // mc:AlternateContent: scanned as an element so its Choice (e.g. a chartEx frame)
 // can render; save replays the whole block's original bytes
@@ -46,42 +46,48 @@ const SHAPE_TAGS = new Set([
   'mc:AlternateContent',
 ])
 
-export function scanSlide(slideXml: string): SlideScan {
-  const spTreeOpen = /<p:spTree(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?>/.exec(slideXml)
-  if (!spTreeOpen) {
-    throw new Error('slide xml has no <p:spTree> element')
-  }
-  const scanFrom = spTreeOpen.index + spTreeOpen[0].length
-
+/** Locate complete direct children without interpreting markup in comments or text.
+ * Group fragments may be incomplete; a slide must have a complete shape tree.
+ */
+export function scanChildren(
+  xml: string,
+  parent: 'p:grpSp' | 'p:spTree' | 'p:sldIdLst' | 'Relationships',
+  include: (name: string) => boolean,
+) {
   const elements: SpElement[] = []
-  TAG_RE.lastIndex = scanFrom
+  let found = false
   let depth = 0
   let currentStart = -1
   let currentName = ''
-  let match: RegExpExecArray | null
-  let spTreeCloseAt = -1
+  let closeAt = -1
 
-  while ((match = TAG_RE.exec(slideXml)) !== null) {
+  for (const match of xml.matchAll(MARKUP_TAG)) {
     const tag = match[0]
     if (tag.startsWith('<!--') || tag.startsWith('<![') || tag.startsWith('<?')) continue
     const isClosing = tag.startsWith('</')
     const isSelfClosing = !isClosing && tag.endsWith('/>')
-    const name = NAME_RE.exec(tag)?.[1] ?? ''
+    const name = TAG_NAME.exec(tag)?.[1] ?? ''
+    if (!found) {
+      if (!isClosing && name === parent && !isSelfClosing) found = true
+      continue
+    }
 
     if (isClosing) {
       if (depth === 0) {
-        if (name === 'p:spTree') {
-          spTreeCloseAt = match.index
+        if (name === parent) {
+          closeAt = match.index
           break
         }
-        throw new Error(`unexpected closing tag </${name}> at spTree level`)
+        if (parent === 'p:spTree')
+          throw new Error(`unexpected closing tag </${name}> at spTree level`)
+        break
       }
       depth--
-      if (depth === 0 && SHAPE_TAGS.has(currentName)) {
+      if (depth === 0 && include(currentName)) {
         elements.push({ name: currentName, start: currentStart, end: match.index + tag.length })
       }
     } else if (isSelfClosing) {
-      if (depth === 0 && SHAPE_TAGS.has(name)) {
+      if (depth === 0 && include(name)) {
         elements.push({ name, start: match.index, end: match.index + tag.length })
       }
       // Self-closing top-level nvGrpSpPr / grpSpPr: not a shape, ignore (handled by prefix/suffix logic)
@@ -94,15 +100,22 @@ export function scanSlide(slideXml: string): SlideScan {
     }
   }
 
-  if (spTreeCloseAt < 0) throw new Error('slide xml: unterminated <p:spTree>')
+  if (parent === 'p:spTree') {
+    if (!found) throw new Error('slide xml has no <p:spTree> element')
+    if (closeAt < 0) throw new Error('slide xml: unterminated <p:spTree>')
+  }
+  return { elements, closeAt }
+}
 
+export function scanSlide(slideXml: string): SlideScan {
+  const { elements, closeAt } = scanChildren(slideXml, 'p:spTree', (name) => SHAPE_TAGS.has(name))
   for (let i = 0; i + 1 < elements.length; i++) {
     const gap = slideXml.slice(elements[i].end, elements[i + 1].start)
     if (gap) elements[i].gapAfter = gap
   }
 
-  const firstShapeStart = elements.length ? elements[0].start : spTreeCloseAt
-  const lastShapeEnd = elements.length ? elements[elements.length - 1].end : spTreeCloseAt
+  const firstShapeStart = elements.length ? elements[0].start : closeAt
+  const lastShapeEnd = elements.length ? elements[elements.length - 1].end : closeAt
 
   return {
     elements,

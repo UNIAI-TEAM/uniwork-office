@@ -99,8 +99,8 @@ function redactSpans(tokens: InlineToken[]): InlineToken[] {
     const open = REDACTION_OPEN_RE.exec(raw)
     if (open) {
       const found = REDACTION_LABEL_RE.exec(open[0])
-      label = (found?.[1] ?? found?.[2] ?? 'private').trim() || 'private'
-      out.push({ type: 'redaction', text: '', attrs: { label }, tokens: [] })
+      label = decodeEntities(found?.[1] ?? found?.[2] ?? 'private').trim() || 'private'
+      out.push({ type: 'redaction-open', text: '', attrs: { label }, tokens: [] })
       continue
     }
     if (label !== null && SPAN_CLOSE_RE.test(raw)) {
@@ -266,9 +266,9 @@ function markSpanTokens(tokens: InlineToken[]): InlineToken[] {
   const out: InlineToken[] = []
   let open: InlineToken | null = null
   for (const token of tokens) {
-    if (token.type === 'redaction') {
-      open = token
-      out.push(token)
+    if (token.type === 'redaction-open') {
+      open = { ...token, type: 'redaction' }
+      out.push(open)
       continue
     }
     if (token.type === 'redaction-close') {
@@ -276,11 +276,11 @@ function markSpanTokens(tokens: InlineToken[]): InlineToken[] {
       continue
     }
     if (open) {
-      const inner = open.tokens ?? []
-      open.tokens = [
-        ...inner,
-        { type: 'text', raw: token.raw ?? token.text ?? '', text: token.text ?? token.raw ?? '' },
-      ]
+      open.tokens!.push({
+        type: 'text',
+        raw: token.raw ?? token.text ?? '',
+        text: token.text ?? token.raw ?? '',
+      })
       continue
     }
     out.push(token)

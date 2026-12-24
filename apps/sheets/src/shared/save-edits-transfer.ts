@@ -1,5 +1,5 @@
-import type { WorkbookCellEdit, WorkbookSaveEditsBegin } from '../shared/desktop-api'
-import { MAX_SAVE_EDITS_TOTAL } from '../shared/ipc-channels'
+import type { WorkbookCellEdit, WorkbookSaveEditsBegin } from './desktop-api'
+import { MAX_SAVE_EDITS_TOTAL } from './ipc-channels'
 
 /// A tab keeps at most this many transfers open at once. A save consumes its
 /// transfer immediately, so anything beyond "one save plus one recovery tick

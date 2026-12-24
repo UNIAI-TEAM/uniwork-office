@@ -6,6 +6,7 @@ import {
   type NoteColumns,
 } from '../note-columns'
 import { commentBalloonLabel } from '../editor/balloon-markers'
+import { indexCommentReplies } from '../comment-threads'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   CommentInfo,
@@ -934,6 +935,7 @@ export function PaginationPreview({
 
   const multiSection = secs.length > 1
   const commentById = useMemo(() => new Map((comments ?? []).map((c) => [c.id, c])), [comments])
+  const repliesOf = useMemo(() => indexCommentReplies(comments ?? []), [comments])
   const effRefs = useMemo(() => effectiveHfRefs(secs), [secs])
   const nums = useMemo(() => slices.map((s) => s.pageNo), [slices])
   const sectionPages = useMemo(() => sectionPageCounts(slices), [slices])
@@ -1694,7 +1696,7 @@ export function PaginationPreview({
                     const anchorTop = inPageTopOf(sp)
                     if (anchorTop === null) continue
                     const root = commentById.get(sp.id)
-                    const replies = (comments ?? []).filter((r) => r.parentId === sp.id)
+                    const replies = repliesOf(sp.id)
                     const text = [root?.text ?? '', ...replies.map((r) => `${r.author}: ${r.text}`)]
                       .filter(Boolean)
                       .join('\n')

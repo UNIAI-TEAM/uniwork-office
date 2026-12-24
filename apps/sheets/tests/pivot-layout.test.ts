@@ -16,14 +16,83 @@ const GRID = [
 ]
 
 describe('buildPivotLayout', () => {
+  it('keeps equal displayed captions as independent row, column and report members', () => {
+    const values = ['001', '1', 1, true, 'true', false, 'false', null, '']
+    const grid = [['Key', 'Again', 'Amount'], ...values.map((v, i) => [v, v, 2 ** i])]
+    const spec = { rowFields: 'Key', values: [{ field: 'Amount', agg: 'sum' as const }] }
+    const flat = buildPivotLayout(grid, spec)
+    expect(flat.definition.rowItems).toEqual(values.map((v) => String(v ?? '')))
+    expect(flat.definition.axisMembers).toEqual([{ field: 0, values }])
+    expect(flat.matrix.slice(1, -1).map((row) => row[1])).toEqual(values.map((_, i) => 2 ** i))
+    const cross = buildPivotLayout(grid, { ...spec, columnField: 'Again' })
+    expect(cross.definition.columnItems).toEqual(flat.definition.rowItems)
+    cross.matrix.slice(1, -1).forEach((row, i) => {
+      expect(row[i + 1]).toBe(2 ** i)
+      expect(row.filter((v, j) => j > 0 && j < row.length - 1 && v !== null)).toEqual([2 ** i])
+    })
+    expect(() =>
+      buildPivotLayout(grid, { ...spec, pageFields: [{ field: 'Again', item: '1' }] }),
+    ).toThrow(PivotLayoutError)
+    const scoped = buildPivotLayout(grid, {
+      ...spec,
+      pageFields: [{ field: 'Again', item: '001' }],
+    })
+    expect(scoped.matrix.at(-1)?.[1]).toBe(1)
+  })
+
+  it('removes only the rich document terminator, retaining source spaces and line breaks', () => {
+    const stream = ' A\rB \r\r\n'
+    const cell = { p: { id: 'rich', documentStyle: {}, body: { dataStream: stream } } }
+    const grid = readPivotSourceGrid(
+      {
+        getCellDatas: () => [[{ v: 'Label' }], [cell], [{ v: 'literal\r\n' }]],
+        getNumberFormats: () => [[], [], []],
+        getFormulas: () => [[], [], []],
+      },
+      false,
+    )
+    expect(grid).toEqual([['Label'], [' A\nB \n'], ['literal\r\n']])
+  })
+
+  it('uses the raw numeric member when a number format matches a text caption', () => {
+    const names = new Map<number, Map<number, string>>()
+    const grid = readPivotSourceGrid(
+      {
+        getCellDatas: () => [
+          [{ v: 'Key' }, { v: 'Amount' }],
+          [{ v: '001' }, { v: 4 }],
+          [{ v: 1 }, { v: 8 }],
+        ],
+        getNumberFormats: () => [[], [], ['000', 'General']],
+        getFormulas: () => [[], [], []],
+      },
+      false,
+      ['Amount'],
+      { use: () => true, names },
+    )
+    const p = buildPivotLayout(
+      grid,
+      { rowFields: 'Key', values: [{ field: 'Amount', agg: 'sum' }] },
+      undefined,
+      names,
+    )
+    expect(p.definition.rowItems).toEqual(['001', '001'])
+    expect(p.definition.axisMembers).toEqual([{ field: 0, values: ['001', 1] }])
+    expect(p.matrix.slice(1)).toEqual([
+      ['001', 4],
+      ['001', 8],
+      ['Grand Total', 12],
+    ])
+  })
   it('sums currency-formatted source values while retaining formatted date labels', () => {
     const grid = readPivotSourceGrid(
       {
-        getRawValues: () => [
-          ['Date', 'Employee', 'Amount'],
-          [45292, 'Anna', 40],
-          [45293, 'Anna', 35],
-        ],
+        getCellDatas: () =>
+          [
+            ['Date', 'Employee', 'Amount'],
+            [45292, 'Anna', 40],
+            [45293, 'Anna', 35],
+          ].map((row) => row.map((v) => ({ v }))),
         getNumberFormats: () => [
           ['General', 'General', 'General'],
           ['m/d/yyyy', 'General', '$#,##0'],

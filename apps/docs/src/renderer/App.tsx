@@ -190,6 +190,7 @@ import {
   pendingSectionAt,
   rewritePendingSectPrs,
   sectionIndexAtBlock,
+  sectionBlockRanges,
 } from './ai/pending-sections'
 import { protectedNoteMarkBlock, type AiNotesAccess } from './ai/note-ops'
 import { applyHfText, hfBlankPara, hfEditText } from './editor/hf-text'
@@ -226,13 +227,12 @@ import { isNarrowViewport, widthFitZoom } from './narrow-viewport'
 import { EDIT_QUEUE_MAX, selectionForAnchor, type DocsEditQueueItem } from './ai/edit-queue'
 import { addQueueAnchor, clearQueueAnchors, removeQueueAnchors } from './editor/ai-queue-anchors'
 import {
-  asianCharCount,
   countWords,
   documentTextForWordCount,
   listLabelText,
-  nonAsianWordCount,
   selectedWordCount,
   textStats,
+  wordTotals,
 } from './word-count'
 import { CommentsPanel } from './components/CommentsPanel'
 import { ServerCommentsHost, type ServerCommentsHandle } from './server-comments/ServerCommentsHost'
@@ -480,6 +480,7 @@ import {
 } from './components/ribbon-tabs'
 import { ComparePanel } from './components/ComparePanel'
 import {
+  contextMenuCaret,
   EditorContextMenu,
   FontDialog,
   ParagraphDialog,
@@ -646,6 +647,7 @@ import {
   autoSavesDocument,
   autoSaveNeedsFirstSave,
   currentDocGeneration,
+  noteDocumentRenamed,
   exportPdf as exportPdfImpl,
   exportHtml as exportHtmlImpl,
   exportMarkdown as exportMarkdownImpl,
@@ -1011,6 +1013,8 @@ export function App() {
     [OpenDocxResult, boolean, AiDocContent | null, AiPresetPayload | null]
   > | null>(null)
   const bootHandledRef = useRef(false)
+  // A plain Save during startup belongs only to the initial named file.
+  const openingSave = useRef<{ requested: boolean; path?: string } | null>({ requested: false })
   /** password prompt for an ECMA-376 encrypted docx; submit retries via openDocxDecrypt */
   const [docPwdPrompt, setDocPwdPrompt] = useState<{
     template?: boolean
@@ -1024,7 +1028,7 @@ export function App() {
   /** web: a password-protected package the frame cannot decrypt ("use the app" dialog) */
   const [appOnlyEncrypted, setAppOnlyEncrypted] = useState<{ name: string } | null>(null)
   /** Review > Protect: the combined Word-style Protect Document dialog */
-  const [showProtectDialog, setShowProtectDialog] = useState(false)
+  const [protectDialogOwner, setProtectDialogOwner] = useState<number | null>(null)
   /** prompt for a document with a password to modify (w:writeProtection): enter it or open read-only */
   const [modifyPwdPrompt, setModifyPwdPrompt] = useState<{
     value: string
@@ -2864,6 +2868,7 @@ export function App() {
   const commitOpenedFile = useCallback(
     async (result: OpenDocxResult) => {
       if (!result) return
+      openingSave.current = null // a different open must not inherit the startup request
       const outcome = await loadFile(result)
       // LAG-F1 (web frame): the document is mounted; the lag detector's settle stamp starts now
       if (outcome === 'ok') window.desktop.noteDocumentMounted?.()
@@ -2875,6 +2880,7 @@ export function App() {
   useEffect(
     () =>
       window.desktop.onRenamedDocx(({ oldPath, newPath }) => {
+        noteDocumentRenamed(oldPath, newPath)
         setDoc((prev) =>
           prev && prev.filePath === oldPath
             ? {
@@ -2914,7 +2920,11 @@ export function App() {
         // otherwise the tab shows "Opening…" forever with only a status-bar
         // line explaining why (github.com/genspark-ai/genoffice issue #102).
         // 'password': the prompt is up; its cancel path lands on blank instead.
+        if (openingSave.current && pending && !('needsPassword' in pending) && !pending.template)
+          openingSave.current.path = pending.path
+        else openingSave.current = null
         const outcome = pending ? await loadFile(pending) : 'canceled'
+        if (outcome !== 'ok') openingSave.current = null
         if (outcome === 'ok') window.desktop.noteDocumentMounted?.()
         if (outcome === 'canceled') await resetFile()
         if (aiContent && !pending) {
@@ -2942,6 +2952,7 @@ export function App() {
       .catch(() => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
+        openingSave.current = null
         void resetFile().catch(() => {})
       })
     // subscribed in the same tick as the boot consume above: a preset in between is never lost.
@@ -3042,11 +3053,13 @@ export function App() {
 
   /** apply the diff the Protect Document dialog produced (undefined field = unchanged) */
   const applyProtectDialog = async (result: ProtectDialogResult) => {
-    setShowProtectDialog(false)
+    if (protectDialogOwner !== currentDocGeneration()) return
+    setProtectDialogOwner(null)
     let changed = false
     if (result.openPassword !== undefined) {
       const cur = fileCtxRef.current.doc
       const res = await window.desktop.setDocPassword(cur?.filePath ?? null, result.openPassword)
+      if (protectDialogOwner !== currentDocGeneration()) return
       if (res.ok) {
         setDoc((d) => (d ? { ...d, encrypted: !!result.openPassword } : d))
         // the on-disk file only changes on the next save
@@ -3107,6 +3120,18 @@ export function App() {
     },
     [],
   )
+
+  const saveCurrentFile = useCallback(() => {
+    if (!fileCtxRef.current.doc && openingSave.current) openingSave.current.requested = true
+    else void save(false)
+  }, [save])
+
+  useEffect(() => {
+    if (!doc) return
+    const pending = openingSave.current
+    openingSave.current = null
+    if (pending?.requested && pending.path === doc.filePath) void save(false)
+  }, [doc, save])
 
   // ---- Mailings: the data source and the merge ----
 
@@ -7051,14 +7076,14 @@ export function App() {
       if (node.isTextblock && documentTextForWordCount(node).trim() !== '') paragraphs++
       return true
     })
-    const labels = listLabelText(editor.state.doc, editor.storage.listNumbering?.defs)
+    const labels = wordTotals(listLabelText(editor.state.doc, editor.storage.listNumbering?.defs))
     const stats = textStats(text)
     setStats({
       ...stats,
       pages: pageInfo.total,
-      words: stats.words + countWords(labels),
-      asianChars: stats.asianChars + asianCharCount(labels),
-      nonAsianWords: stats.nonAsianWords + nonAsianWordCount(labels),
+      words: stats.words + labels.words,
+      asianChars: stats.asianChars + labels.asianChars,
+      nonAsianWords: stats.nonAsianWords + labels.nonAsianWords,
       paragraphs,
       lines,
     })
@@ -7176,11 +7201,12 @@ export function App() {
       if (!command || (command === 'save-as' && !cap('saveAs'))) return
       event.preventDefault()
       event.stopPropagation()
-      if (cap(command === 'save-as' ? 'saveAs' : 'save')) void save(command === 'save-as')
+      if (command === 'save-as') void save(true)
+      else if (cap('save')) saveCurrentFile()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [save])
+  }, [save, saveCurrentFile])
 
   useEffect(() => {
     // editing shortcuts only fire when focus is in an editor surface (main
@@ -7398,7 +7424,7 @@ export function App() {
           if (payload) void openRecent(payload)
           break
         case 'save':
-          void save(false)
+          saveCurrentFile()
           break
         case 'save-in-place':
           void save(false, false, undefined, true)
@@ -7588,6 +7614,7 @@ export function App() {
     openFile,
     openRecent,
     save,
+    saveCurrentFile,
     exportPdf,
     exportHtml,
     exportMarkdown,
@@ -7699,7 +7726,7 @@ export function App() {
       let y = e.clientY
       let pos: number | null = null
       if (fromKeyboard && editor) {
-        pos = editor.state.selection.head
+        pos = contextMenuCaret(editor)
         const c = editor.view.coordsAtPos(pos)
         x = c.left
         y = c.bottom
@@ -7797,7 +7824,7 @@ export function App() {
               tocTitle: tocLine.dataset.tocTitle ?? '',
             }
           : null
-      setCtxMenu({ x, y, seq, pos, imageSrc, link, subPicture })
+      setCtxMenu({ x, y, seq, pos, atCaret: fromKeyboard, imageSrc, link, subPicture })
     },
     [readMode, isProtected, commentsAllowed, editor],
   )
@@ -8554,12 +8581,7 @@ export function App() {
         const ctx = aiPageCtxRef.current
         if (!editor || ctx.isBlank || ctx.sections.length === 0) return []
         const pmDoc = editor.state.doc
-        const ranges = ctx.sections.map(() => ({ first: -1, last: -1 }))
-        for (let i = 0; i < pmDoc.childCount; i++) {
-          const r = ranges[sectionIndexAtBlock(pmDoc, ctx.sections, i)]!
-          if (r.first < 0) r.first = i
-          r.last = i
-        }
+        const ranges = sectionBlockRanges(pmDoc, ctx.sections)
         return ctx.sections.map((sec, i) =>
           describeSection(sec, i, Math.max(ranges[i]!.first, 0), Math.max(ranges[i]!.last, 0)),
         )
@@ -8905,7 +8927,7 @@ export function App() {
       }
       if (target) showRevision(target)
     },
-    onProtectDoc: () => setShowProtectDialog(true),
+    onProtectDoc: () => setProtectDialogOwner(currentDocGeneration()),
     onCompare: () => void compareWithFile(),
     onCombine: () =>
       void combineWithFile(
@@ -9074,7 +9096,11 @@ export function App() {
             aria-label={t('appSave')}
             aria-keyshortcuts={shortcutAria('save') || undefined}
             // a UniWork document saves even when clean (retry after a failed upload)
-            disabled={!hasDoc || uniwork.readOnly || (!hasUnsavedChanges && !uniwork.bound)}
+            disabled={
+              !hasDoc ||
+              uniwork.readOnly ||
+              (!hasUnsavedChanges && !doc?.emptyOnDisk && !uniwork.bound)
+            }
             onClick={() => void save(false)}
           >
             <IconSave size={16} />
@@ -9123,6 +9149,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       hasDoc,
+      doc?.emptyOnDisk,
       hasUnsavedChanges,
       autoSaveActive,
       autoSaveBlocked,
@@ -10264,7 +10291,7 @@ export function App() {
                     hasUnsavedChanges,
                     uniwork.readOnly,
                     uniwork.bound,
-                    !!doc.suggestSaveAs,
+                    !!doc.suggestSaveAs || !!doc.emptyOnDisk,
                     !cap('saveChrome'),
                   )
                   if (!saveState) return null
@@ -10826,13 +10853,13 @@ export function App() {
         />
       )}
 
-      {showProtectDialog && (
+      {protectDialogOwner !== null && protectDialogOwner === currentDocGeneration() && (
         <ProtectDialog
           encrypted={doc?.encrypted ?? false}
           writeProtection={writeProtection}
           protection={protection}
           removePersonalInfo={removePersonalInfo}
-          onCancel={() => setShowProtectDialog(false)}
+          onCancel={() => setProtectDialogOwner(null)}
           onApply={(result) => void applyProtectDialog(result)}
         />
       )}

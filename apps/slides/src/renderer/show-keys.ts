@@ -9,12 +9,11 @@
  */
 import {
   isComposingEvent,
-  matchShortcut,
-  slidesShortcuts,
   type ShortcutKeyEvent,
   type ShortcutPlatform,
   type ShortcutSurface,
 } from '@genoffice/shortcuts'
+import { matchSlideShortcut } from '../shared/slides-shortcuts'
 
 export type ShowScreen = 'none' | 'black' | 'white'
 
@@ -88,7 +87,7 @@ export function reduceShowKey(
   surface: ShortcutSurface = 'desktop',
 ): { state: ShowKeyState; action: ShowKeyAction } | null {
   if (isComposingEvent(e)) return null
-  const matched = matchShortcut(e, slidesShortcuts, platform, surface, SLIDESHOW_CONTEXT)
+  const matched = matchSlideShortcut(e, platform, surface, SLIDESHOW_CONTEXT)
   if (matched?.id === 'slides-32') return { state, action: { type: 'pointer' } }
   const show = matched ? showOf(matched.id, e) : null
   if (show === 'exit') {

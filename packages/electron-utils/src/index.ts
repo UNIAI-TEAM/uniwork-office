@@ -1,4 +1,10 @@
-export { EXCLUDED_FOLDERS_KEY, configuredExcludedFolders, isUnderExcludedFolder, normalizeExcludedFolders, readExcludedFolders } from './excluded-folders'
+export {
+  EXCLUDED_FOLDERS_KEY,
+  configuredExcludedFolders,
+  isUnderExcludedFolder,
+  normalizeExcludedFolders,
+  readExcludedFolders,
+} from './excluded-folders'
 export {
   buildContextMenuItems,
   contextMenuLabels,
@@ -56,7 +62,12 @@ export {
   OoxmlDecryptError,
   type OoxmlDecryptFailReason,
 } from './ooxml-encryption'
-export { rememberUserFiles, viewHasFile, canReadAttachment, observeStandaloneUserFiles } from './path-grants'
+export {
+  rememberUserFiles,
+  viewHasFile,
+  canReadAttachment,
+  observeStandaloneUserFiles,
+} from './path-grants'
 export { installNavigationGuard } from './navigation-guard'
 export {
   decodeChunks,
@@ -192,3 +203,5 @@ export {
 } from './pdf-zoom-prefs'
 
 export { tileWindows } from './window-tiles'
+
+export { createEditorAttachments, ATTACHMENT_IMAGE_MAX_BYTES } from './editor-attachments'

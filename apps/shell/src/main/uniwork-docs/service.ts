@@ -121,7 +121,6 @@ import {
 } from './formats'
 import {
   conversionFor,
-  convertedTitle,
   legacyTargetFormat,
   type LegacyConversion,
   type LegacyFrom,
@@ -367,11 +366,12 @@ export interface UniworkDocsServiceDeps {
    */
   requestModuleSave(path: string, onNotWritten?: () => void, mode?: 'save' | 'capture'): boolean
   /**
-   * The shell itself rewrote the file at `path` behind its module: a module
-   * that refuses to write over another program's change (docs) forgets what
-   * it recorded, so the next Save writes. Absent / a no-op for the others.
+   * The shell itself put `bytes` in the file at `path` behind its module: a
+   * module that refuses to write over another program's change (docs, slides)
+   * does not take them for one, so the next Save writes. Absent / a no-op for
+   * the others.
    */
-  noteShellRewrote?(path: string): void
+  noteShellRewrote?(path: string, bytes: Uint8Array): void
   /** remounts the tab showing the path so it re-reads the file */
   reloadPath(path: string): void
   activePath(): string | undefined
@@ -697,10 +697,11 @@ function sharedComparator(
           : left < right
             ? -1
             : 1
-      return ascending ? cmp : -cmp
+      if (cmp !== 0) return ascending ? cmp : -cmp
     }
-    // a stable tie-break: newest first
-    return a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0
+    // Workspace responses can finish in a different order between offset pages.
+    if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
   }
 }
 
@@ -1396,6 +1397,8 @@ export class UniworkDocsService {
    * set would swallow it) and is followed as usual.
    */
   private readonly selfRenamed = new Map<string, string>()
+  /** document id -> the last title follow-up: each reads the binding and writes it back whole */
+  private readonly titleChains = new Map<string, Promise<void>>()
   /**
    * UNI-1961 (R4-1): per-document generation advanced on each successful own
    * shelve/unshelve transition so a metadata GET begun beforehand cannot
@@ -2576,6 +2579,25 @@ export class UniworkDocsService {
           this.owns(bound)
         )
       },
+      persistReceipt: async (queued, record) => {
+        // Earlier status projections of this document must not overwrite its new base.
+        for (const [task, documentId] of [...this.pendingApplyRecords]) {
+          if (documentId === record.documentId) await task
+        }
+        const doc = this.store.lookup(queued.path)
+        const live = () =>
+          this.queueSession?.id === id && !this.deadQueueSessions.has(id) && !!doc && this.owns(doc)
+        if (!doc || doc.binding.documentId !== record.documentId || !live()) return false
+        return this.settleFromRecord(doc, record, live)
+      },
+      // a notice held for this save is re-decided once the save no longer reads as in flight
+      committed: (record) => {
+        if (this.queueSession?.id !== id || this.deadQueueSessions.has(id)) return
+        this.trackApply(
+          record.documentId,
+          this.redecideHeld(record.documentId, record).catch(() => undefined),
+        )
+      },
       publish: (record) => {
         if (this.queueSession?.id !== id || this.deadQueueSessions.has(id)) return
         this.publishRecord(record)
@@ -2648,7 +2670,7 @@ export class UniworkDocsService {
   private readonly blockedProbeAt = new Map<string, number>()
   /** how many re-probes one blocked intent already spent (the backoff's exponent) */
   private readonly blockedProbeCount = new Map<string, number>()
-  private readonly pendingApplyRecords = new Set<Promise<void>>()
+  private readonly pendingApplyRecords = new Map<Promise<void>, string>()
 
   /**
    * The queue's status push: it lands on the document's binding too, so a
@@ -2657,10 +2679,14 @@ export class UniworkDocsService {
    * live binding (a version copy, or one of another account) is dropped.
    */
   private publishRecord(record: IntentRecordV2): void {
-    const p = this.applyRecord(record).finally(() => {
+    this.trackApply(record.documentId, this.applyRecord(record))
+  }
+
+  private trackApply(documentId: string, work: Promise<void>): void {
+    const p = work.finally(() => {
       this.pendingApplyRecords.delete(p)
     })
-    this.pendingApplyRecords.add(p)
+    this.pendingApplyRecords.set(p, documentId)
   }
 
   /** resolve the live session's working copy of a document, or null */
@@ -2728,50 +2754,21 @@ export class UniworkDocsService {
    * the queue's own, so its checksum is what these bytes are; the file decides
    * only whether the copy is clean (`saved`) or has moved on (`dirty`).
    */
-  private async settleFromRecord(doc: BoundDocument, record: IntentRecordV2): Promise<void> {
-    if (!record.receipt) return
-    // G5-03a: this app's own commit, by its exact revision - a feed notice for
-    // it is an echo, never a newer version (its own base moves below; a notice
-    // that arrived earlier is still held and matched by this receipt)
+  private async settleFromRecord(
+    doc: BoundDocument,
+    record: IntentRecordV2,
+    mayWrite: () => boolean = () => true,
+  ): Promise<boolean> {
+    if (!record.receipt) return false
     this.rememberOwnEcho(record.documentId, record.receipt.revision)
-    let current: string | null
-    try {
-      current = sha256Hex(new Uint8Array(await readFile(doc.path)))
-    } catch {
-      current = null
-    }
-    const next: Binding = {
-      ...doc.binding,
-      baseRevision: record.receipt.revision,
-      baseVersion: record.receipt.version,
-      baseChecksum: record.checksum,
-      state: current === record.checksum ? 'saved' : 'dirty',
-      lastSavedAt: new Date().toISOString(),
-      // G8-12: the comments anchor base moves with the base version (the
-      // queue's receipt always names the produced version)
-      baseVersionId: record.receipt.versionId,
-    }
-    delete next.error
-    delete next.editLock
-    delete next.sizeBytes
-    delete next.maxBytes
-    delete next.serverRevision
-    delete next.serverVersion
-    // UNI-2212: the converted copy is now the live version: an ordinary OOXML document, whose
-    // title the server rewrote from the legacy suffix (the title notice would say the same)
-    if (next.legacyFrom) {
-      next.title = convertedTitle(next.title, next.legacyFrom)
-      delete next.legacyFrom
-    }
-    // the intent landed: nothing newer waits behind it (RBE6u-02)
-    this.coordinator.clearPendingNext(doc.path)
-    const done = await this.coordinator.commitState(doc, next)
-    // G8-12: a queue-settled Save (dispatched, or found committed by a lookup
-    // at rest) tells the editor's comment panel its new version, exactly as
-    // the inline settle does; a refused binding write pushes nothing
-    if (done.binding.baseVersionId === record.receipt.versionId) {
-      this.deps.notifySaved?.(done.path, record.receipt.versionId)
-    }
+    const { done, persisted } = await this.coordinator.persistReceipt(
+      doc,
+      record,
+      record.receipt,
+      mayWrite,
+    )
+    if (persisted && mayWrite()) this.deps.notifySaved?.(done.path, record.receipt.versionId)
+    return persisted
   }
 
   /**
@@ -3259,7 +3256,7 @@ export class UniworkDocsService {
     const drain = async (): Promise<void> => {
       await this.queuePass?.catch(() => undefined)
       if (this.pendingApplyRecords.size > 0) {
-        await Promise.all([...this.pendingApplyRecords])
+        await Promise.all(this.pendingApplyRecords.keys())
       }
       if (this.queueSession?.id === id) return
       this.stoppingQueueSessions.delete(id)
@@ -3287,7 +3284,7 @@ export class UniworkDocsService {
     await this.queuePass?.catch(() => undefined)
     this.stopQueue()
     if (this.pendingApplyRecords.size > 0) {
-      await Promise.all([...this.pendingApplyRecords])
+      await Promise.all(this.pendingApplyRecords.keys())
     }
     if (session && this.queueSession?.id !== session.id) {
       this.stoppingQueueSessions.delete(session.id)
@@ -3518,7 +3515,7 @@ export class UniworkDocsService {
       }
     }
     if (this.pendingApplyRecords.size > 0) {
-      await Promise.all([...this.pendingApplyRecords])
+      await Promise.all(this.pendingApplyRecords.keys())
     }
 
     // Mark the queue session dead so any late HTTP response writes nothing.
@@ -4827,7 +4824,8 @@ export class UniworkDocsService {
     return result(async () => {
       const session = this.captureActionSessionOrNull()
       if (!session) throw new UniworkDocError('not_signed_in')
-      this.noteLibraryReload()
+      const offset = parseOffsetCursor(query.cursor)
+      if (offset === 0) this.noteLibraryReload()
       const org = this.deps.selectedOrg()
       if (!org) return { documents: [], nextCursor: null }
       const api = this.api()
@@ -4846,8 +4844,13 @@ export class UniworkDocsService {
       await Promise.all(
         workspaces.map(async (ws) => {
           let cursor: string | undefined
+          const seen = new Set<string>()
           let pages = 0
           do {
+            if (cursor) {
+              if (seen.has(cursor)) break
+              seen.add(cursor)
+            }
             const page: Awaited<ReturnType<typeof api.listSharedWithMe>> =
               await api.listSharedWithMe({
                 workspaceId: ws.id,
@@ -4876,7 +4879,6 @@ export class UniworkDocsService {
         SHARED_PAGE_SIZE,
         Math.max(1, Math.floor(Number(query.limit) || SHARED_PAGE_SIZE)),
       )
-      const offset = parseOffsetCursor(query.cursor)
       const pageRows = all.slice(offset, offset + limit)
       const workspaceIds = [
         ...new Set([
@@ -5113,10 +5115,17 @@ export class UniworkDocsService {
         parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
         idempotencyKey: this.newIdempotencyKey(),
       })
+      await this.followMetadataChange(
+        session,
+        documentId,
+        moved.summary,
+        moved.previousRevision,
+        moved.revision,
+      )
       // FD-11: the entry left one folder's rows and joined another's (both are
       // in the same workspace, which is all the push names)
       this.pushTreeChangedFor(session, moved.summary.workspaceId)
-      return moved
+      return { summary: moved.summary, renamedTo: moved.renamedTo }
     })
   }
 
@@ -6496,8 +6505,14 @@ export class UniworkDocsService {
         // FD-11: the row's title changed for every view of the tree (not for a
         // no-op rename, which returned above)
         this.pushTreeChangedFor(session, renamed.summary.workspaceId)
-        // a share-only PATCH keeps the title: the working copy has nothing to follow
-        if (title !== ref.title) await this.afterLocalRename(documentId, renamed.summary.title)
+        // Visibility-only PATCHes change the revision just like a rename.
+        await this.followMetadataChange(
+          session,
+          documentId,
+          renamed.summary,
+          ref.revision,
+          renamed.revision,
+        )
         return renamed.summary
       },
       { nameField: true },
@@ -6943,78 +6958,54 @@ export class UniworkDocsService {
     this.workspaceMemberNames.clear()
   }
 
-  listDocuments(query: UniworkDocListQuery): Promise<UniworkResult<UniworkDocListPage>> {
+  private workspaceDocumentPage(
+    route: 'listDocuments' | 'listSharedByMe' | 'listTrash' | 'listFavorites' | 'listShelved',
+    q: UniworkDocListQuery,
+  ): Promise<UniworkResult<UniworkDocListPage>> {
     return result(async () => {
-      if (!query || typeof query.workspaceId !== 'string' || !query.workspaceId) {
+      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
         throw new UniworkDocError('not_found')
       }
       const session = this.captureActionSessionOrNull()
-      const page = await this.api().listDocuments({
-        workspaceId: query.workspaceId,
-        ...(typeof query.query === 'string' ? { query: query.query } : {}),
-        ...(typeof query.cursor === 'string' ? { cursor: query.cursor } : {}),
-        ...(typeof query.limit === 'number' ? { limit: query.limit } : {}),
-        ...(query.includePages === true ? { includePages: true } : {}),
-        ...this.listFiltersOf(query),
+      const filters = this.listFiltersOf(q)
+      const { types, sort, order } = filters
+      const scoped =
+        route === 'listFavorites' || route === 'listShelved'
+          ? { ...(types && { types }), ...(sort && { sort }), ...(order && { order }) }
+          : filters
+      const page = await this.api()[route]({
+        workspaceId: q.workspaceId,
+        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
+        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
+        ...(route === 'listDocuments' && typeof q.query === 'string' ? { query: q.query } : {}),
+        ...(route === 'listDocuments' && q.includePages === true ? { includePages: true } : {}),
+        ...scoped,
       })
-      const documents = await this.enrichWorkspaceRows(
-        query.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(query.cursor),
-      )
+      const notify = !isLoadMoreCursor(q.cursor)
+      const documents =
+        route === 'listShelved'
+          ? await this.enrichShelvedRows(q.workspaceId, page.documents, session, notify)
+          : await this.enrichWorkspaceRows(q.workspaceId, page.documents, session, notify)
       return { documents, nextCursor: page.nextCursor }
     })
+  }
+
+  listDocuments(query: UniworkDocListQuery): Promise<UniworkResult<UniworkDocListPage>> {
+    return this.workspaceDocumentPage('listDocuments', query)
   }
 
   /** DESKTOP-HOME: documents shared by the caller in one workspace (paged) */
   listSharedByMe(
     q: { workspaceId: string; cursor?: string; limit?: number } & UniworkListFilters,
   ): Promise<UniworkResult<UniworkDocListPage>> {
-    return result(async () => {
-      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
-        throw new UniworkDocError('not_found')
-      }
-      const session = this.captureActionSessionOrNull()
-      const page = await this.api().listSharedByMe({
-        workspaceId: q.workspaceId,
-        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
-        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
-        ...this.listFiltersOf(q),
-      })
-      const documents = await this.enrichWorkspaceRows(
-        q.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(q.cursor),
-      )
-      return { documents, nextCursor: page.nextCursor }
-    })
+    return this.workspaceDocumentPage('listSharedByMe', q)
   }
 
   /** DESKTOP-HOME: archived documents in the workspace's trash (`archived=1`, paged) */
   listTrash(
     q: { workspaceId: string; cursor?: string; limit?: number } & UniworkListFilters,
   ): Promise<UniworkResult<UniworkDocListPage>> {
-    return result(async () => {
-      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
-        throw new UniworkDocError('not_found')
-      }
-      const session = this.captureActionSessionOrNull()
-      const page = await this.api().listTrash({
-        workspaceId: q.workspaceId,
-        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
-        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
-        ...this.listFiltersOf(q),
-      })
-      const documents = await this.enrichWorkspaceRows(
-        q.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(q.cursor),
-      )
-      return { documents, nextCursor: page.nextCursor }
-    })
+    return this.workspaceDocumentPage('listTrash', q)
   }
 
   /**
@@ -7025,28 +7016,7 @@ export class UniworkDocsService {
   listFavorites(
     q: { workspaceId: string; cursor?: string; limit?: number } & UniworkListFilters,
   ): Promise<UniworkResult<UniworkDocListPage>> {
-    return result(async () => {
-      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
-        throw new UniworkDocError('not_found')
-      }
-      const session = this.captureActionSessionOrNull()
-      const { types, sort, order } = this.listFiltersOf(q)
-      const page = await this.api().listFavorites({
-        workspaceId: q.workspaceId,
-        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
-        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
-        ...(types ? { types } : {}),
-        ...(sort ? { sort } : {}),
-        ...(order ? { order } : {}),
-      })
-      const documents = await this.enrichWorkspaceRows(
-        q.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(q.cursor),
-      )
-      return { documents, nextCursor: page.nextCursor }
-    })
+    return this.workspaceDocumentPage('listFavorites', q)
   }
 
   /** UNI-2047 B6: Gắn sao - the server checks the view level and answers the same on a repeat */
@@ -7070,29 +7040,7 @@ export class UniworkDocsService {
 
   /** UNI-1961 (ARCHIVE-01): the workspace's Lưu trữ shelf (paged, shelved_at DESC) */
   listShelved(q: UniworkShelvedQuery): Promise<UniworkResult<UniworkDocListPage>> {
-    return result(async () => {
-      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
-        throw new UniworkDocError('not_found')
-      }
-      // UNI-2047: the shelf takes the type filter and the sort, nothing else
-      const session = this.captureActionSessionOrNull()
-      const { types, sort, order } = this.listFiltersOf(q)
-      const page = await this.api().listShelved({
-        workspaceId: q.workspaceId,
-        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
-        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
-        ...(types ? { types } : {}),
-        ...(sort ? { sort } : {}),
-        ...(order ? { order } : {}),
-      })
-      const documents = await this.enrichShelvedRows(
-        q.workspaceId,
-        page.documents,
-        session,
-        !isLoadMoreCursor(q.cursor),
-      )
-      return { documents, nextCursor: page.nextCursor }
-    })
+    return this.workspaceDocumentPage('listShelved', q)
   }
 
   /** UNI-1961: the Documents home's "other sources" files (owner names come from the server) */
@@ -7585,6 +7533,8 @@ export class UniworkDocsService {
     const identity = this.liveIdentity()
     if (!identity) return
     const dir = this.store.dirFor(identity.deploymentId, identity.accountId, documentId)
+    // a follow-up under way may have moved the file and not written its new name yet
+    await this.titleChains.get(documentId)
     const existing = await this.store.readDir(dir)
     if (!existing || existing.documentId !== documentId) return
     const local = join(dir, existing.filename)
@@ -7610,6 +7560,18 @@ export class UniworkDocsService {
     ) {
       return
     }
+    await this.inTitleOrder(documentId, () =>
+      this.applyMetadata(dir, documentId, detail, policyGen),
+    )
+  }
+
+  /** what a metadata read changes in the binding, as it is when its turn comes */
+  private async applyMetadata(
+    dir: string,
+    documentId: string,
+    detail: DocumentDetail,
+    policyGen: number,
+  ): Promise<void> {
     // the metadata read is async: a save may have started or settled, and an
     // editor may have made the copy dirty, while it was in flight. A shelved
     // server verdict downgrades the latest binding to read-only through the
@@ -7652,7 +7614,21 @@ export class UniworkDocsService {
     if (!after || !this.store.exists(after.path)) return
     if (KEEP_LOCAL_STATES.has(after.binding.state) || this.coordinator.isSaving(after.path)) return
     if (detail.title === after.binding.title) return
+    // read before this app's own rename or move: it still carries the old title
+    if (compareRevision(detail.revision, after.binding.baseRevision) < 0) return
     await this.applyTitle(after.binding, detail.title, after.path, true)
+  }
+
+  /** runs the title follow-ups of one document one after the other */
+  private inTitleOrder(documentId: string, run: () => Promise<void>): Promise<void> {
+    const result = (this.titleChains.get(documentId) ?? Promise.resolve()).then(run)
+    const settled = result
+      .catch(() => undefined)
+      .then(() => {
+        if (this.titleChains.get(documentId) === settled) this.titleChains.delete(documentId)
+      })
+    this.titleChains.set(documentId, settled)
+    return result
   }
 
   /** the binding rewrite that follows a title change, plus the pushes it owes */
@@ -7699,16 +7675,38 @@ export class UniworkDocsService {
     if (announce) this.deps.pushDocRenamed?.({ documentId: doc.documentId, title })
   }
 
-  /** a rename this service made: follow the binding, but do not re-announce it */
-  private async afterLocalRename(documentId: string, title: string): Promise<void> {
-    const identity = this.liveIdentity()
-    if (!identity) return
-    const dir = this.store.dirFor(identity.deploymentId, identity.accountId, documentId)
-    const existing = await this.store.readDir(dir)
-    if (!existing || existing.documentId !== documentId) return
-    const local = join(dir, existing.filename)
-    if (!this.store.exists(local) || existing.title === title) return
-    await this.applyTitle(existing, title, local, false)
+  /** A metadata write creates a new revision without replacing the file bytes. Only
+   * advance a matching base: a rename or move must never adopt someone else's edit. */
+  private async followMetadataChange(
+    session: { identity: SessionIdentity; epoch: number; apiOrigin?: string | null },
+    documentId: string,
+    summary: UniworkDocSummary,
+    previousRevision: string,
+    revision: string,
+  ): Promise<void> {
+    if (!this.sessionLive(session) || summary.id !== documentId || summary.kind !== 'file') return
+    await this.inTitleOrder(documentId, async () => {
+      const { identity } = session
+      const dir = this.store.dirFor(identity.deploymentId, identity.accountId, documentId)
+      const existing = await this.store.readDir(dir)
+      if (
+        !this.sessionLive(session) ||
+        !existing ||
+        existing.documentId !== documentId ||
+        existing.workspaceId !== summary.workspaceId
+      )
+        return
+      const local = join(dir, existing.filename)
+      if (!this.store.exists(local)) return
+      const canAdvance =
+        existing.baseRevision === previousRevision &&
+        compareRevision(revision, previousRevision) > 0 &&
+        (existing.state === 'ready' || existing.state === 'saved' || existing.state === 'dirty') &&
+        !this.coordinator.isSaving(local)
+      const next = canAdvance ? { ...existing, baseRevision: revision } : existing
+      if (existing.title !== summary.title) await this.applyTitle(next, summary.title, local, false)
+      else if (canAdvance) await this.store.write(dir, next)
+    })
   }
 
   /**
@@ -8265,7 +8263,7 @@ export class UniworkDocsService {
         // Save lands under the still-open naming op, and the verdict uploads it
         this.editorDirty.add(done.path)
         // UWNM-BE-R4-1: the restore was the shell's own write, not another program's
-        this.deps.noteShellRewrote?.(done.path)
+        this.deps.noteShellRewrote?.(done.path, previousBytes)
         this.deps.requestModuleSave(done.path)
       }
       const restored = this.store.lookup(path)
@@ -8395,9 +8393,9 @@ export class UniworkDocsService {
    * Save, only its reason. "Close anyway" closes (the copy stays on this
    * computer); "Cancel" keeps it open. True = may close.
    */
-  async confirmClose(path: string): Promise<boolean> {
+  async confirmClose(path: string, keepLock = false): Promise<boolean> {
     const release = async (): Promise<true> => {
-      await this.stopEditLock(path, true)
+      if (!keepLock) await this.stopEditLock(path, true)
       return true
     }
     for (;;) {
@@ -8427,14 +8425,12 @@ export class UniworkDocsService {
       }
       if (kind === 'unsent' && choice === 'save') {
         const ok = await this.saveForClose(path)
-        if (ok) await this.stopEditLock(path, true)
-        return ok
+        return ok ? release() : false
       }
       if (kind === 'conflict' && choice === 'resolve') {
         const outcome = await this.resolveForClose(path)
         if (outcome === 'again') continue
-        if (outcome === 'closed') await this.stopEditLock(path, true)
-        return outcome === 'closed'
+        return outcome === 'closed' ? release() : false
       }
       return false
     }

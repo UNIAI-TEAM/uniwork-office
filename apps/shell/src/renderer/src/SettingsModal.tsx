@@ -386,15 +386,45 @@ export function SettingsModal({
   const [saveDir, setSaveDir] = useState('')
   const [tabSleepOn, setTabSleepOn] = useState(true)
   const [autoSaveOn, setAutoSaveOn] = useState(false)
-  const [excludedFolders, setExcludedFoldersList] = useState<string[]>([])
-  const saveExcludedFolders = async (folders: string[]) => {
-    const saved = await window.aiOffice.setExcludedFolders(folders)
-    setExcludedFoldersList(saved)
-    notifyFilesChanged()
-  }
-  const addExcludedFolder = async () => {
-    const picked = await window.aiOffice.pickExcludedFolder()
-    if (picked) await saveExcludedFolders([...excludedFolders, picked])
+  const [excludedFolders, setExcludedFoldersList] = useState<string[] | null>(null)
+  const [editingExclusions, setEditingExclusions] = useState(false)
+  const [exclusionError, setExclusionError] = useState<'read' | 'write' | null>(null)
+  const [exclusionAttempt, setExclusionAttempt] = useState(0)
+  useEffect(() => {
+    let alive = true
+    void window.aiOffice.getExcludedFolders?.().then(
+      (list) => {
+        if (alive) setExcludedFoldersList(list)
+      },
+      () => {
+        if (alive) setExclusionError('read')
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [exclusionAttempt])
+
+  // Main replaces the entire list: edits must start from the last acknowledged list.
+  const changeExcludedFolder = async (remove?: string) => {
+    if (!excludedFolders || editingExclusions) return
+    setEditingExclusions(true)
+    setExclusionError(null)
+    try {
+      let next: string[]
+      if (remove !== undefined) next = excludedFolders.filter((p) => p !== remove)
+      else {
+        const picked = await window.aiOffice.pickExcludedFolder()
+        if (!picked) return
+        next = [...excludedFolders, picked]
+      }
+      setExcludedFoldersList(await window.aiOffice.setExcludedFolders(next))
+      notifyFilesChanged()
+    } catch {
+      setExclusionError('write')
+    } finally {
+      setEditingExclusions(false)
+    }
   }
   const [restoreSessionOn, setRestoreSessionOn] = useState(false)
   const [autoUpdateCheckOn, setAutoUpdateCheckOn] = useState(true)
@@ -436,9 +466,14 @@ export function SettingsModal({
       if (alive) setDocTheme(th)
     })
     const api = window.aiOffice
-    const offUnit = typeof api.getMeasurementUnit === 'function' && typeof api.onMeasurementUnitChanged === 'function'
-      ? observeMeasurementUnit({ get: api.getMeasurementUnit, onChanged: api.onMeasurementUnitChanged }, setUnitState)
-      : undefined
+    const offUnit =
+      typeof api.getMeasurementUnit === 'function' &&
+      typeof api.onMeasurementUnitChanged === 'function'
+        ? observeMeasurementUnit(
+            { get: api.getMeasurementUnit, onChanged: api.onMeasurementUnitChanged },
+            setUnitState,
+          )
+        : undefined
     void window.aiOffice.getDefaultSaveDir?.().then((dir) => {
       if (alive && dir) setSaveDir(dir)
     })
@@ -453,9 +488,6 @@ export function SettingsModal({
     })
     void window.aiOffice.getRestoreLastSession?.().then((on) => {
       if (alive) setRestoreSessionOn(on)
-    })
-    void window.aiOffice.getExcludedFolders?.().then((list) => {
-      if (alive) setExcludedFoldersList(list ?? [])
     })
     void window.aiOffice.getDefaultAppStatus?.().then((st) => {
       if (alive) setDefaultApp(st)
@@ -552,9 +584,7 @@ export function SettingsModal({
   }
 
   const applyMeasurementUnit = (next: MeasurementUnit | null) => {
-    void window.aiOffice
-      .setMeasurementUnit?.(next)
-      .catch(() => undefined)
+    void window.aiOffice.setMeasurementUnit?.(next).catch(() => undefined)
   }
 
   const applyDocumentTheme = (next: DocTheme) => {
@@ -674,11 +704,18 @@ export function SettingsModal({
               >
                 {s.id === 'account' && loggedIn ? (
                   <>
-                    <span className="acct-card-avatar" aria-hidden="true">{initialsOf(account?.status?.profile, account?.status?.email)}</span>
-                    <span className="set-account-label">{displayNameOf(account?.status ?? null) || t(s.labelKey)}</span>
+                    <span className="acct-card-avatar" aria-hidden="true">
+                      {initialsOf(account?.status?.profile, account?.status?.email)}
+                    </span>
+                    <span className="set-account-label">
+                      {displayNameOf(account?.status ?? null) || t(s.labelKey)}
+                    </span>
                   </>
                 ) : (
-                  <><SectionIcon id={s.id} />{t(s.labelKey)}</>
+                  <>
+                    <SectionIcon id={s.id} />
+                    {t(s.labelKey)}
+                  </>
                 )}
                 {s.id === 'integrations' && updateDue && (
                   <span className="set-nav-dot" role="img" aria-label={t('intgUpdateDue')} />
@@ -918,14 +955,34 @@ export function SettingsModal({
                       <div className="set-field-desc">{t('setExcludedFoldersDesc')}</div>
                     </div>
                   </div>
-                  <button className="set-btn" onClick={() => void addExcludedFolder()}>
+                  <button
+                    className="set-btn"
+                    disabled={excludedFolders === null || editingExclusions}
+                    onClick={() => void changeExcludedFolder()}
+                  >
                     {t('setExcludedFoldersAdd')}
                   </button>
                 </div>
-                {excludedFolders.length === 0 ? (
+                {exclusionError && (
+                  <div className="set-field-desc" role="alert">
+                    {t(exclusionError === 'read' ? 'wbLoadFailedTitle' : 'wbTasksSaveFailed')}
+                    {exclusionError === 'read' && (
+                      <button
+                        className="set-btn"
+                        onClick={() => {
+                          setExclusionError(null)
+                          setExclusionAttempt((n) => n + 1)
+                        }}
+                      >
+                        {t('setRetry')}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {excludedFolders?.length === 0 ? (
                   <div className="set-field-desc">{t('setExcludedFoldersEmpty')}</div>
                 ) : (
-                  excludedFolders.map((folder) => (
+                  excludedFolders?.map((folder) => (
                     <div key={folder} className="set-field">
                       <div className="set-field-text">
                         <div className="set-field-stack">
@@ -937,7 +994,8 @@ export function SettingsModal({
                       <button
                         className="set-btn"
                         aria-label={t('removeFolderRoot') + ': ' + folder}
-                        onClick={() => void saveExcludedFolders(excludedFolders.filter((p) => p !== folder))}
+                        disabled={editingExclusions}
+                        onClick={() => void changeExcludedFolder(folder)}
                       >
                         ✕
                       </button>

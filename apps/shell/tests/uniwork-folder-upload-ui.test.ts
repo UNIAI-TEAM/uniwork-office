@@ -602,7 +602,7 @@ describe('folder / multi-file upload screens', () => {
       document.body.appendChild(main)
       await mount()
       await start()
-      const region = document.querySelector<HTMLElement>('.fu-bars')!
+      const region = document.querySelector<HTMLElement>('.transfer-bars[data-edge="left"]')!
       expect(region.style.left).toBe('316px')
       expect(region.style.width).toBe('380px')
       // a narrow pane: the bar shrinks to the pane minus the two gutters
@@ -629,7 +629,7 @@ describe('folder / multi-file upload screens', () => {
       try {
         await mount()
         await start()
-        const region = document.querySelector<HTMLElement>('.fu-bars')!
+        const region = document.querySelector<HTMLElement>('.transfer-bars[data-edge="left"]')!
         expect(region.style.width).toBe('380px')
         await act(async () => {
           await runZipDownload({
@@ -790,7 +790,7 @@ describe('folder / multi-file upload screens', () => {
         vi.advanceTimersByTime(60_000)
       })
       expect(bars()).toHaveLength(1)
-      await click(bars()[0]!.querySelector('.fu-bar-close'))
+      await click(bars()[0]!.querySelector('.transfer-bar-close'))
       expect(bars()).toHaveLength(0)
       // nothing finished, so the server has nothing to dismiss either
       expect(bridge.dismiss).not.toHaveBeenCalled()
@@ -809,7 +809,7 @@ describe('folder / multi-file upload screens', () => {
           }),
         ),
       )
-      const close = bars()[0]!.querySelector('.fu-bar-close')!
+      const close = bars()[0]!.querySelector('.transfer-bar-close')!
       expect(close.getAttribute('aria-label')).toBe('Đóng')
       expect(document.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe('Tải lên')
     })
@@ -913,7 +913,7 @@ describe('folder / multi-file upload screens', () => {
 
     it('× on the bar of a run that ended with failures dismisses it too', async () => {
       await partial()
-      await click(bars()[0]!.querySelector('.fu-bar-close'))
+      await click(bars()[0]!.querySelector('.transfer-bar-close'))
       expect(bridge.dismiss).toHaveBeenCalledWith({ runId: 'run-1' })
       expect(bars()).toHaveLength(0)
     })

@@ -10,6 +10,7 @@ import {
   cleanupExpiredPastedFiles,
   cleanupImportTempDirectory,
   cleanupSessionResources,
+  createSaveDirectory,
   PASTED_FILE_TTL_MS,
 } from '../src/main/temp-files'
 
@@ -26,6 +27,15 @@ async function tempRoot(): Promise<string> {
 }
 
 describe('session temporary resources', () => {
+  it('stages concurrent saves independently even under a long snapshot path', async () => {
+    let parent = await tempRoot()
+    while (parent.length < 260) parent = join(parent, 'nested-profile-directory')
+    await mkdir(parent, { recursive: true })
+    const dirs = await Promise.all([createSaveDirectory(parent), createSaveDirectory(parent)])
+    expect(new Set(dirs).size).toBe(2)
+    for (const dir of dirs) await writeFile(join(dir, 'workbook.xlsx'), 'staged')
+  })
+
   it('closes the sidecar before removing the snapshot and converted import directory', async () => {
     const root = await tempRoot()
     // the per-process directory the real snapshot lives in: <pid>-<uuid>

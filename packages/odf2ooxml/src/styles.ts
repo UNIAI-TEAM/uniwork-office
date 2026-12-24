@@ -62,23 +62,31 @@ export interface OdfListLevel {
   hangingTw?: number
 }
 
-interface StyleDef {
+interface StyleProps {
+  text?: OdfTextProps
+  para?: OdfParaProps
+  table?: {
+    width?: number
+    fill?: string | null
+    align?: 'center' | 'right' | null
+    vertical?: 'center' | 'bottom' | null
+  }
+}
+
+interface StyleDef extends StyleProps {
   family: string
   fontSizePercent?: number
   parent?: string
-  text?: OdfTextProps
-  para?: OdfParaProps
 }
 
 export class OdfStyles {
   private defs = new Map<string, StyleDef>()
   private fonts = new Map<string, string>()
   private lists = new Map<string, Map<number, OdfListLevel>>()
-  private columnWidths = new Map<string, number>()
-  private cellFills = new Map<string, string | null>()
-  private tableAligns = new Map<string, 'center' | 'right'>()
-  private cellAligns = new Map<string, 'center' | 'bottom' | null>()
-  private defaults: { text?: OdfTextProps; para?: OdfParaProps } = {}
+  private common = new Map<string, StyleDef>()
+  private defaults: StyleProps = {}
+  private resolved = new WeakMap<StyleDef, StyleProps>()
+  private explicit = new WeakMap<StyleDef, StyleProps>()
 
   constructor(contentRoots: XNode[] | null, stylesRoots: XNode[] | null) {
     // named styles first, then automatic ones (later index wins on name clash —
@@ -91,10 +99,10 @@ export class OdfStyles {
     for (const root of roots) this.walkCollect(root)
   }
 
-  private walkCollect(node: XNode): void {
+  private walkCollect(node: XNode, common = false): void {
     const name = nodeName(node)
     if (name === 'style:style') {
-      this.addStyle(node)
+      this.addStyle(node, common)
     } else if (name === 'style:default-style') {
       const family = attr(node, 'style:family')
       if (family === 'paragraph' || family === 'text') {
@@ -115,97 +123,61 @@ export class OdfStyles {
         this.fonts.set(declName, family.replace(/^['"]|['"]$/g, ''))
       }
     }
-    for (const child of nodeChildren(node)) this.walkCollect(child)
+    for (const child of nodeChildren(node)) this.walkCollect(child, name === 'office:styles')
   }
 
-  private addStyle(node: XNode): void {
+  private addStyle(node: XNode, common: boolean): void {
     const name = attr(node, 'style:name')
     const family = attr(node, 'style:family')
     if (!name || !family) return
+    const key = `${family}:${name}`
+    const def: StyleDef = { family, parent: attr(node, 'style:parent-style-name') }
+    this.defs.set(key, def)
+    if (common) this.common.set(key, def)
     if (family === 'table-column') {
-      this.defs.set(`${family}:${name}`, { family, parent: attr(node, 'style:parent-style-name') })
       const properties =
         firstChild(node, 'style:table-column-properties') ??
         firstChild(node, 'style:column-properties')
-      const width = properties ? odfLengthToEmu(attr(properties, 'style:column-width')) : null
-      if (width !== null && width > 0) this.columnWidths.set(name, width)
-      return
-    }
-    if (family === 'table-cell') {
-      this.defs.set(`${family}:${name}`, { family, parent: attr(node, 'style:parent-style-name') })
+      const width = properties && odfLengthToEmu(attr(properties, 'style:column-width'))
+      if (width != null && width > 0) def.table = { width }
+    } else if (family === 'table-cell') {
       const properties = firstChild(node, 'style:table-cell-properties')
-      const fill = properties ? odfColorToHex(attr(properties, 'fo:background-color')) : null
-      if (fill) this.cellFills.set(name, fill)
-      else if (properties && attr(properties, 'fo:background-color') === 'transparent')
-        this.cellFills.set(name, null)
-      // ODF spells vertical alignment top/middle/bottom/automatic in
-      // style:vertical-align; Word has no value for "top" because it is the
-      // default, so only the other two travel
-      const vertical = properties ? attr(properties, 'style:vertical-align') : undefined
-      const align = vertical === 'middle' ? 'center' : vertical === 'bottom' ? 'bottom' : null
-      // an explicit top is recorded too, so it overrides an inherited value
-      if (vertical) this.cellAligns.set(name, align)
-      return
+      if (!properties) return
+      const background = attr(properties, 'fo:background-color')
+      const fill = odfColorToHex(background)
+      const vertical = attr(properties, 'style:vertical-align')
+      def.table = {}
+      if (fill || background === 'transparent') def.table.fill = fill
+      if (vertical)
+        def.table.vertical =
+          vertical === 'middle' ? 'center' : vertical === 'bottom' ? 'bottom' : null
+    } else if (family === 'table') {
+      const props = firstChild(node, 'style:table-properties')
+      const align = props && attr(props, 'table:align')
+      if (align) def.table = { align: align === 'center' || align === 'right' ? align : null }
+    } else {
+      Object.assign(def, this.readProps(node))
+      const props = firstChild(node, 'style:text-properties')
+      const size = props && attr(props, 'fo:font-size')
+      const percent = size && /^(\d+(?:\.\d+)?)%$/.exec(size.trim())
+      if (percent) def.fontSizePercent = Number(percent[1])
     }
-    if (family === 'table') {
-      // `table:align` places the table against the margins; "margins" is the
-      // default full-width behaviour and has no w:jc of its own
-      const properties = firstChild(node, 'style:table-properties')
-      const align = properties ? attr(properties, 'table:align') : undefined
-      if (align === 'center' || align === 'right') this.tableAligns.set(name, align)
-      return
-    }
-    const props = this.readProps(node)
-    const textProperties = firstChild(node, 'style:text-properties')
-    const fontSize = textProperties ? attr(textProperties, 'fo:font-size') : undefined
-    const percent = fontSize && /^(\d+(?:\.\d+)?)%$/.exec(fontSize.trim())
-    this.defs.set(`${family}:${name}`, {
-      family,
-      fontSizePercent: percent ? Number(percent[1]) : undefined,
-      parent: attr(node, 'style:parent-style-name'),
-      text: props.text,
-      para: props.para,
-    })
   }
 
-  /** width of a table-column style, EMU; null when undeclared */
-  columnWidthEmu(styleName: string | undefined): number | null {
-    const seen = new Set<string>()
-    while (styleName && !seen.has(styleName)) {
-      seen.add(styleName)
-      const width = this.columnWidths.get(styleName)
-      if (width !== undefined) return width
-      styleName = this.defs.get(`table-column:${styleName}`)?.parent
-    }
-    return null
+  columnWidthEmu(name: string | undefined): number | null {
+    return this.resolve(name, ['table-column'], false).table?.width ?? null
   }
 
-  /** fill of a table-cell style, hex without '#'; null otherwise */
-  cellFill(styleName: string | undefined): string | null {
-    const seen = new Set<string>()
-    while (styleName && !seen.has(styleName)) {
-      seen.add(styleName)
-      if (this.cellFills.has(styleName)) return this.cellFills.get(styleName) ?? null
-      styleName = this.defs.get(`table-cell:${styleName}`)?.parent
-    }
-    return null
+  cellFill(name: string | undefined): string | null {
+    return this.resolve(name, ['table-cell'], false).table?.fill ?? null
   }
 
-  /** `table:align` of a table style, when the table is not flush with the margins */
-  tableAlign(styleName: string | undefined): 'center' | 'right' | null {
-    if (!styleName) return null
-    return this.tableAligns.get(styleName) ?? null
+  tableAlign(name: string | undefined): 'center' | 'right' | null {
+    return this.resolve(name, ['table'], false).table?.align ?? null
   }
 
-  /** `style:vertical-align` of a table-cell style, in docx's vocabulary */
-  cellAlign(styleName: string | undefined): 'center' | 'bottom' | null {
-    const seen = new Set<string>()
-    while (styleName && !seen.has(styleName)) {
-      seen.add(styleName)
-      if (this.cellAligns.has(styleName)) return this.cellAligns.get(styleName) ?? null
-      styleName = this.defs.get(`table-cell:${styleName}`)?.parent
-    }
-    return null
+  cellAlign(name: string | undefined): 'center' | 'bottom' | null {
+    return this.resolve(name, ['table-cell'], false).table?.vertical ?? null
   }
 
   private readProps(node: XNode): { text?: OdfTextProps; para?: OdfParaProps } {
@@ -317,10 +289,9 @@ export class OdfStyles {
     if (first !== null) out.indentFirstLineTw = emuToTwips(first)
     if (a['fo:break-before'] === 'page' || a['fo:break-before'] === 'auto')
       out.pageBreakBefore = a['fo:break-before'] === 'page'
-    // "transparent" is ODF's default (the page shows through), so only a real
-    // colour asks for a fill
     const background = odfColorToHex(a['fo:background-color'])
     if (background) out.background = background
+    else if (a['fo:background-color'] === 'transparent') out.background = undefined
     // ODF spells both as auto/always; "auto" is the default, so it only has to
     // cancel a value an ancestor style set
     const keepNext = a['fo:keep-with-next']
@@ -370,45 +341,54 @@ export class OdfStyles {
     families: readonly string[],
     includeDefaults = true,
   ): OdfTextProps | null {
-    return this.resolve(styleName, families, includeDefaults).text
+    const props = this.resolve(styleName, families, includeDefaults).text
+    return props ? { ...props } : null
   }
 
   paraProps(styleName: string | undefined, families: readonly string[]): OdfParaProps | null {
-    return this.resolve(styleName, families).para
+    const props = this.resolve(styleName, families).para
+    return props ? { ...props } : null
   }
 
   private resolve(
     styleName: string | undefined,
     families: readonly string[],
     includeDefaults = true,
-  ): { text: OdfTextProps | null; para: OdfParaProps | null } {
-    const chain: StyleDef[] = []
-    const seen = new Set<string>()
-    let current = styleName
-    while (current && !seen.has(current)) {
-      seen.add(current)
-      const def = families.map((family) => this.defs.get(`${family}:${current}`)).find(Boolean)
-      if (!def) break
-      chain.push(def)
-      current = def.parent
+  ): StyleProps {
+    const base = includeDefaults ? this.defaults : {}
+    if (!styleName) return base
+    let first: StyleDef | undefined
+    for (const family of families) {
+      first = this.defs.get(`${family}:${styleName}`)
+      if (first) break
     }
-    let text: OdfTextProps = includeDefaults ? { ...(this.defaults.text ?? {}) } : {}
-    let para: OdfParaProps = { ...(this.defaults.para ?? {}) }
-    // parent first so the style itself wins
-    for (let index = chain.length - 1; index >= 0; index--) {
-      const inheritedSize = text.sizePt
-      if (chain[index].text) text = mergeTextProps(text, chain[index].text!)
-      const percent = chain[index].fontSizePercent
-      if (percent !== undefined && inheritedSize !== undefined) {
-        const size = (inheritedSize * percent) / 100
-        if (size > 0 && odfLengthToEmu(`${size}pt`) !== null) text.sizePt = size
+    if (!first) return base
+    const cache = includeDefaults ? this.resolved : this.explicit
+    const known = cache.get(first)
+    if (known) return known
+    const chain = new Set<StyleDef>()
+    let current: StyleDef | undefined = first
+    while (current && !chain.has(current)) {
+      chain.add(current)
+      // ODF parents are common styles of the same family. Some producers
+      // supply only automatic definitions: use those when the common parent is absent.
+      const key: string | undefined = current.parent && `${current.family}:${current.parent}`
+      current = key ? (this.common.get(key) ?? this.defs.get(key)) : undefined
+    }
+    const result: StyleProps = { ...base }
+    for (const def of [...chain].reverse()) {
+      const inheritedSize = result.text?.sizePt
+      if (def.text) result.text = mergeTextProps(result.text ?? {}, def.text)
+      if (def.fontSizePercent !== undefined && inheritedSize !== undefined) {
+        const size = (inheritedSize * def.fontSizePercent) / 100
+        if (size > 0 && odfLengthToEmu(`${size}pt`) !== null)
+          result.text = { ...result.text, sizePt: size }
       }
-      if (chain[index].para) para = { ...para, ...chain[index].para }
+      if (def.para) result.para = { ...result.para, ...def.para }
+      if (def.table) result.table = { ...result.table, ...def.table }
     }
-    return {
-      text: Object.keys(text).length > 0 ? text : null,
-      para: Object.keys(para).length > 0 ? para : null,
-    }
+    cache.set(first, result)
+    return result
   }
 
   /** Levels of a `text:list-style`; null when the style is unknown. */

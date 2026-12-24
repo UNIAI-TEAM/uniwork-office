@@ -98,7 +98,7 @@ function currentSlideXml(slide: Slide): string {
   return parts.join('')
 }
 
-function sourcePartForRels(path: string): string | null {
+export function sourcePartForRels(path: string): string | null {
   if (path === '_rels/.rels') return ''
   const marker = '/_rels/'
   const markerAt = path.lastIndexOf(marker)

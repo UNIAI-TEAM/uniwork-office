@@ -194,11 +194,16 @@ export const applyUniworkProfile = serializeProfileApplies(
   },
 )
 
+// A slow metadata probe must not commit after a later typed choice.
+let typedChoice = 0
+
 /** Settings / connect screen: a typed address becomes the profile (no second question). */
 export async function connectUniworkServer(
   address: string,
 ): Promise<{ ok: true } | { ok: false; error: ServerAddressError | 'refused' }> {
+  const choice = ++typedChoice
   const found = await profileFromAddress(address, uniworkAppChannel())
+  if (choice !== typedChoice) return { ok: false, error: 'refused' }
   if (!found.ok) return found
   const outcome = await applyUniworkProfile(found.profile, {
     confirm: () => Promise.resolve(true),

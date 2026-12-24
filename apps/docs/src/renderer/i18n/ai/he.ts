@@ -1,3 +1,4 @@
+import { clarifyHe } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const he = {
@@ -191,16 +192,7 @@ export const he = {
   aiCmdToc: 'הוסף תוכן עניינים ({count} ערכים)',
   aiCmdSkipped: ' (דולגו {count} בלוקים מוגנים)',
   aiViewOnlyNotice: 'מסמך לצפייה בלבד: ה-AI יכול לקרוא אותו ולענות על שאלות, אך לא לערוך אותו.',
-  aiClarifyTitle: 'כמה שאלות לפני שאמשיך',
-  aiClarifyDecide: 'החלט בשבילי',
-  aiClarifyDecideAnswer: '(החלט בשבילי)',
-  aiClarifyMulti: 'בחירה מרובה',
-  aiClarifyNext: 'הבא',
-  aiClarifyPrev: 'הקודם',
-  aiClarifyOther: 'אחר (הקלד)',
-  aiClarifySelected: 'נבחרו {n}',
-  aiClarifySkip: 'דלג',
-  aiClarifySubmit: 'המשך',
+  ...clarifyHe,
   aiSumClarify: 'שאלות ההבהרה נענו',
   aiSumClarifySkipped: 'שאלות ההבהרה דולגו',
   aiStarterMindMap: 'צור מפת חשיבה של המסמך הזה',

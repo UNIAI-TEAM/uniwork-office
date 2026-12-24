@@ -63,6 +63,7 @@ import {
   CHART_LEGEND_COMMANDS,
   CHART_PALETTES,
   CHART_TYPE_COMMANDS,
+  SET_FILTER_RANGE_COMMAND,
 } from './app-constants'
 import {
   handleApplyFormula,
@@ -78,6 +79,7 @@ import {
   selectedTableEcho,
   type TableDesignContext,
 } from './table-design-actions'
+import { filterCrossesTable, tableFilterRange, tablesOnScreen } from './table-row-guard'
 import { outlineSummarySettings, setOutlineSummary } from './outline-actions'
 import { handleVisualCommand, type VisualArrangeContext } from './visual-arrange-actions'
 import { dedupeRows } from './dedupe'
@@ -417,8 +419,10 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       const active = worksheet?.getSelection()?.getCurrentCell()
       if (workbook && worksheet && active) {
         void runtime.univerAPI.executeCommand('sheet.operation.show-data-validation-dropdown', {
-          unitId: workbook.getId(), subUnitId: worksheet.getSheetId(),
-          row: active.actualRow, column: active.actualColumn,
+          unitId: workbook.getId(),
+          subUnitId: worksheet.getSheetId(),
+          row: active.actualRow,
+          column: active.actualColumn,
         })
       }
       return
@@ -686,8 +690,23 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       // path's own progress), so this stays quiet rather than talking over it.
       const lazy = ctx.lazyWorkbookRef.current
       const stillLoading = lazy !== null && !lazy.flags.preloadComplete
-      void runtime.univerAPI.executeCommand('sheet.command.smart-toggle-filter').then((ok) => {
+      const selection = worksheet?.getSelection()?.getActiveRange()?.getRange()
+      const tables =
+        lazy && worksheet && selection && !worksheet.getFilter()
+          ? tablesOnScreen(lazy, worksheet.getSheetId())
+          : []
+      const tableRange = selection ? tableFilterRange(tables, selection) : null
+      const toggled = tableRange
+        ? runtime.univerAPI.executeCommand(SET_FILTER_RANGE_COMMAND, {
+            unitId: runtime.univerAPI.getActiveWorkbook()?.getId(),
+            subUnitId: worksheet?.getSheetId(),
+            range: tableRange,
+          })
+        : runtime.univerAPI.executeCommand('sheet.command.smart-toggle-filter')
+      void toggled.then((ok) => {
         if (ok !== false || stillLoading) return
+        // The gate already said that a filter cannot cross a table's edge.
+        if (selection && filterCrossesTable(tables, selection)) return
         // A canceling guard also answers `false`: when the sheet's protection
         // has already spoken — blocked outright, or unknown while still being
         // indexed — this notice would overwrite it with the wrong advice.
@@ -2046,21 +2065,31 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           ctx.setMessage(t('appNoDuplicates'))
           return
         }
-        while (rows.length < values.length) {
-          rows.push(Array.from({ length: range.getWidth() }, () => null))
-        }
         const startRow = range.getRow()
         const startColumn = range.getColumn()
-        // Only rewrite rows that actually change, so formulas in rows that
-        // stay put survive; moved rows land as their computed values.
-        for (const [offset, row] of rows.entries()) {
-          const current = values[offset]
-          if (current && row.every((value, index) => value === current[index])) continue
-          worksheet
-            .getRange(startRow + offset, startColumn, 1, range.getWidth())
-            // null clears the cell (the facade type omits it, the runtime
-            // treats it as a full delete — same as Clear All).
-            .setValues([[...row]] as unknown as ICellData[][])
+        const width = range.getWidth()
+        const blank = Array<null>(width).fill(null)
+        const updates: Record<number, Record<number, string | number | boolean | null>> = {}
+        // Keep per-row permission checks on protected or not-yet-indexed sheets.
+        const perRow = state && effectiveSheetProtection(state, sheetId)?.protected !== false
+        for (const [offset, current] of values.entries()) {
+          const row = rows[offset] ?? blank
+          if (row.every((value, index) => value === current[index])) continue
+          if (perRow) {
+            worksheet
+              .getRange(startRow + offset, startColumn, 1, width)
+              .setValues([row] as unknown as ICellData[][])
+          } else {
+            updates[startRow + offset] = Object.fromEntries(
+              row.map((value, c) => [startColumn + c, value]),
+            )
+          }
+        }
+        // One ribbon action, one undo. Absolute matrix keys let unchanged rows
+        // keep their formulas; moved values and trailing clears use the same
+        // facade conversions as the per-row path (including null for a clear).
+        if (Object.keys(updates).length > 0) {
+          range.setValues(updates as unknown as Record<number, Record<number, ICellData>>)
         }
         ctx.setMessage(t('appDuplicatesRemoved', { count: removed }))
         return

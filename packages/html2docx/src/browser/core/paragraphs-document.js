@@ -118,6 +118,13 @@
     if (node.tagName === 'TEXTAREA' || node.tagName === 'SELECT') return false;
     // checkbox inputs flow inline with their label; other inputs are blocks
     if (node.tagName === 'INPUT') return isCheckboxLike(node);
+    // Large pictures go through the block image renderer. An inline anchor must
+    // not hide its image inside a text run collector that only accepts icons.
+    if (
+      node.tagName === 'A' && node.childElementCount === 1 &&
+      node.firstElementChild.tagName === 'IMG' &&
+      !fitsInlineImage(node.firstElementChild.getBoundingClientRect())
+    ) return false;
     // Compact circular number badges (30×30 inline-flex chips) must go through
     // processElement for screenshot — otherwise they flatten to white bars.
     // Wider tag pills stay inline so wrap/flow is preserved.

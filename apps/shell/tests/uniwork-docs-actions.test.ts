@@ -26,7 +26,7 @@ import { createModuleSaveRequester } from '../src/main/uniwork-docs/module-save'
 import type { UniworkDocSummary, UniworkDocStatus } from '../src/shared/home-api'
 import type { DeploymentProfile } from '../src/main/uniwork-auth/deployment'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
-import { BINDING_FILE, LAST_OWNER_FILE } from '../src/main/uniwork-docs/binding-store'
+import { BINDING_FILE, BindingStore, LAST_OWNER_FILE } from '../src/main/uniwork-docs/binding-store'
 import type { FetchLike } from '../src/main/uniwork-docs/client'
 import type { SaveCoordinator } from '../src/main/uniwork-docs/save-coordinator'
 import { UPLOAD_EXTENSIONS } from '../src/main/uniwork-docs/formats'
@@ -239,6 +239,8 @@ function fakeServer(
      * the renderer is its own; no row is created.
      */
     createTooLarge?: boolean
+    /** holds the answer of a move the server already applied */
+    moveAnswerGate?: () => Promise<void> | undefined
     /** BIGUP-A1: the server's chunked threshold, answered by `GET /api/v1/config` */
     chunkedThreshold?: number
     /** BIGUP-A1: the session create refuses with 422 `upload_session_too_small` */
@@ -653,9 +655,11 @@ function fakeServer(
       const renamed = options.moveRenames ? `${title} (2)` : title
       if (id === DOC) state.title = renamed
       state.revision += 1
-      return json(200, {
+      const answer = json(200, {
         document: { ...docJson(id), title: renamed, parent_id: body.parent_id },
       })
+      await options.moveAnswerGate?.()
+      return answer
     }
     // detail: any document the server holds. D's decideDocumentAccess hides an
     // archived row from anyone below manage (404), while a manager still reads
@@ -2616,6 +2620,165 @@ describe('folders', () => {
 })
 
 describe('rename, archive and restore', () => {
+  it.each([false, true])(
+    'saves edited bytes on the revision from its own metadata PATCH (share only: %s)',
+    async (shareOnly) => {
+      const server = fakeServer({ myLevel: 'manage', visibility: 'private' })
+      const ctx = setup(server, { pathOpen: true, syncStore: true, moduleSaveResult: false })
+      const opened = await ctx.service.openDocument(DOC)
+      if (!opened.ok) throw Error(opened.error)
+      const path = opened.value.path
+      writeFileSync(path, 'unsaved edits')
+      const changed = await ctx.service.renameDocument(
+        DOC,
+        shareOnly ? 'Q4 plan.docx' : 'Edited plan.docx',
+        { shareWithWorkspace: shareOnly },
+      )
+      expect(changed.ok).toBe(true)
+      const renamedRevision = String(server.state.revision)
+      expect(binding(path).baseRevision).toBe(renamedRevision)
+      expect((await ctx.service.moveDocument({ documentId: DOC, parentId: 'fold_1' })).ok).toBe(
+        true,
+      )
+      const movedRevision = String(server.state.revision)
+      const result = await ctx.service.save(path)
+      expect(result?.state).toBe('saved')
+      const commits = server.calls.filter(
+        (c) => c.method === 'POST' && c.path.endsWith('/versions/commit'),
+      )
+      expect(commits.map((c) => c.body)).toEqual([
+        expect.objectContaining({ base_revision: movedRevision }),
+      ])
+    },
+  )
+
+  it('keeps the revision of a move while the feed follows the same new title', async () => {
+    let answerMove = () => {}
+    const answered = new Promise<void>((resolve) => {
+      answerMove = resolve
+    })
+    const server = fakeServer({ moveRenames: true, moveAnswerGate: () => answered })
+    const ctx = setup(server, { pathOpen: true, syncStore: true, moduleSaveResult: false })
+    const opened = await ctx.service.openDocument(DOC)
+    if (!opened.ok) throw Error(opened.error)
+    const path = opened.value.path
+
+    // the feed reports the move before its answer arrives; its binding write is slow
+    let landFeedWrite = () => {}
+    const slow = new Promise<void>((resolve) => {
+      landFeedWrite = resolve
+    })
+    const write = BindingStore.prototype.write
+    const writes = vi.spyOn(BindingStore.prototype, 'write').mockImplementationOnce(async function (
+      this: BindingStore,
+      ...args
+    ) {
+      await slow
+      return write.apply(this, args)
+    })
+    try {
+      const moving = ctx.service.moveDocument({ documentId: DOC, parentId: 'fold_1' })
+      await vi.waitFor(() => expect(server.calls.some((c) => c.path.endsWith('/move'))).toBe(true))
+      const followed = ctx.service.refreshMetadataFor(DOC)
+      await vi.waitFor(() => expect(writes).toHaveBeenCalledTimes(1))
+      answerMove()
+      await Promise.race([moving, new Promise((resolve) => setTimeout(resolve, 300))])
+      landFeedWrite()
+      expect((await moving).ok).toBe(true)
+      await followed
+    } finally {
+      writes.mockRestore()
+    }
+    expect(binding(path)).toMatchObject({
+      title: 'Q4 plan.docx (2)',
+      baseRevision: String(server.state.revision),
+    })
+  })
+
+  it.each([
+    ['both were read before the first is written', true],
+    ['the second notice comes while the first is written', false],
+  ])('follows two renames from elsewhere: %s', async (_case, together) => {
+    const server = fakeServer()
+    const ctx = setup(server)
+    const opened = await ctx.service.openDocument(DOC)
+    if (!opened.ok) throw Error(opened.error)
+    const dir = join(opened.value.path, '..')
+    const api = ctx.service['api']()
+    const now = await api.getDocument(DOC)
+    const next = (title: string, by: number) => ({
+      ...now,
+      title,
+      revision: String(Number(now.revision) + by),
+    })
+    const reads = vi
+      .spyOn(api, 'getDocument')
+      .mockResolvedValueOnce(next('First.docx', 1))
+      .mockResolvedValueOnce(next('Second.docx', 2))
+    let land = () => {}
+    const slow = new Promise<void>((resolve) => {
+      land = resolve
+    })
+    const write = BindingStore.prototype.write
+    const writes = vi.spyOn(BindingStore.prototype, 'write').mockImplementationOnce(async function (
+      this: BindingStore,
+      ...args
+    ) {
+      await slow
+      return write.apply(this, args)
+    })
+    try {
+      const first = ctx.service.refreshMetadataFor(DOC)
+      if (!together) await vi.waitFor(() => expect(writes).toHaveBeenCalledTimes(1))
+      const second = ctx.service.refreshMetadataFor(DOC)
+      await vi.waitFor(() => expect(writes).toHaveBeenCalledTimes(1))
+      setTimeout(land, 50)
+      await Promise.all([first, second])
+      expect(reads).toHaveBeenCalledTimes(2)
+    } finally {
+      writes.mockRestore()
+    }
+    const path = join(dir, 'Second.docx')
+    expect(existsSync(path)).toBe(true)
+    expect(binding(path)).toMatchObject({ title: 'Second.docx', filename: 'Second.docx' })
+  })
+
+  it('does not put the old title back from a read that began before its own rename', async () => {
+    const server = fakeServer()
+    const ctx = setup(server, { pathOpen: true, syncStore: true, moduleSaveResult: false })
+    const opened = await ctx.service.openDocument(DOC)
+    if (!opened.ok) throw Error(opened.error)
+    const api = ctx.service['api']()
+    const old = await api.getDocument(DOC)
+    let answer = () => {}
+    const read = vi.spyOn(api, 'getDocument').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(old)
+        }),
+    )
+    const refreshed = ctx.service.refreshMetadataFor(DOC)
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    expect((await ctx.service.renameDocument(DOC, 'Mine.docx')).ok).toBe(true)
+    answer()
+    await refreshed
+    expect(binding(opened.value.path)).toMatchObject({ title: 'Mine.docx' })
+  })
+
+  it('does not adopt an intervening remote revision just because a rename succeeded', async () => {
+    const server = fakeServer()
+    const ctx = setup(server, { pathOpen: true, syncStore: true, moduleSaveResult: false })
+    const opened = await ctx.service.openDocument(DOC)
+    if (!opened.ok) throw Error(opened.error)
+    const path = opened.value.path
+    const base = binding(path).baseRevision
+    server.state.revision += 1
+    expect((await ctx.service.renameDocument(DOC, 'Edited plan.docx')).ok).toBe(true)
+    expect(binding(path).baseRevision).toBe(base)
+    writeFileSync(path, 'my edits')
+    expect((await ctx.service.save(path))?.state).toBe('conflict')
+  })
+
   it('renames with the current revision and follows the working copy on disk', async () => {
     const server = fakeServer()
     const ctx = setup(server)

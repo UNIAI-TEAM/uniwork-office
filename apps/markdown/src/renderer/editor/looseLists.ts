@@ -31,7 +31,13 @@ function withLoose(list: Node): Node {
     parseMarkdown: (token: MarkdownToken, h: MarkdownParseHelpers) => {
       const out = base(token, h) as JSONContent | JSONContent[]
       if (Array.isArray(out)) return out
-      return { ...out, attrs: { ...out.attrs, loose: isLoose(token) } }
+      // The ordered-list tokenizer/parser defaults a numeric zero to one.
+      // Its raw first marker survives both steps, including for nested lists.
+      const startsAtZero = out.type === 'orderedList' && /^\s*0+[.)]\s/.test(token.raw ?? '')
+      return {
+        ...out,
+        attrs: { ...out.attrs, ...(startsAtZero ? { start: 0 } : {}), loose: isLoose(token) },
+      }
     },
     renderMarkdown: renderList,
   })

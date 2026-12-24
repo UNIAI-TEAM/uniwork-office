@@ -1,5 +1,5 @@
 import {
-  StepIcon,
+  AiWorkGroup,
   ClarifyCard,
   useSkillAttachments,
   SkillAttachmentMenu,
@@ -30,7 +30,7 @@ import {
   loadAiPanelWidth,
   saveAiPanelWidth,
 } from '@genoffice/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
@@ -1104,14 +1104,18 @@ export function AiPanel({
     }
   }, [])
 
-  // scope chip data, recomputed per render (the scope tick above keeps it fresh)
+  // Cache the display summary for this immutable document and range; a send still reads live state.
   const editor = depsRef.current.getEditor()
-  const liveSelection = editor?.state.selection
-  const selectionText =
-    !editor || !liveSelection || liveSelection.empty
-      ? ''
-      : editor.state.doc.textBetween(liveSelection.from, liveSelection.to, '\n', ' ').trim()
-  const hasScopeSelection = selectionText.length > 0
+  const state = editor?.state
+  const scopeDoc = state?.doc
+  const { from, to, empty } = state?.selection ?? {}
+  const scope = useMemo(() => {
+    if (!scopeDoc || empty || from === undefined || to === undefined) return null
+    const text = scopeDoc.textBetween(from, to, '\n', ' ').trim()
+    return text
+      ? { words: countWords(text), preview: text.length > 400 ? `${text.slice(0, 400)}…` : text }
+      : null
+  }, [scopeDoc, from, to, empty])
 
   /** the × on the scope chip: collapse the selection so the run targets the whole document */
   const clearScopeSelection = (): void => {
@@ -1838,14 +1842,14 @@ export function AiPanel({
               },
             }}
             header={
-              (hasScopeSelection || skillAttachments.selected.length > 0) && (
+              (scope || skillAttachments.selected.length > 0) && (
                 <>
                   <AiSkillChips
                     lang={lang}
                     names={skillAttachments.selected}
                     onRemove={skillAttachments.toggle}
                   />
-                  {hasScopeSelection && (
+                  {scope && (
                     <div className="ai-scope-row">
                       <span className="ai-scope-hint">
                         <button
@@ -1854,7 +1858,7 @@ export function AiPanel({
                           aria-expanded={scopePreviewOpen}
                           data-tip={t('aiScopeSelectionTip')}
                         >
-                          {t('aiScopeSelection', { words: countWords(selectionText) })}
+                          {t('aiScopeSelection', { words: scope.words })}
                         </button>
                         <button
                           className="ai-scope-clear"
@@ -1873,13 +1877,7 @@ export function AiPanel({
                           </svg>
                         </button>
                       </span>
-                      {scopePreviewOpen && (
-                        <div className="ai-scope-preview">
-                          {selectionText.length > 400
-                            ? `${selectionText.slice(0, 400)}…`
-                            : selectionText}
-                        </div>
-                      )}
+                      {scopePreviewOpen && <div className="ai-scope-preview">{scope.preview}</div>}
                     </div>
                   )}
                 </>
@@ -1923,77 +1921,11 @@ export function AiPanel({
  *  "Worked · N steps" when they finish; a manual toggle always wins */
 function ToolChipList({ tools }: { tools: ToolActivity[] }) {
   const { t: tr } = useI18n()
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  const [userOpen, setUserOpen] = useState<boolean | null>(null)
-
-  const toggle = (j: number) => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(j)) next.delete(j)
-      else next.add(j)
-      return next
-    })
-  }
-
-  const anyRunning = tools.some((tool) => tool.running)
-  const open = userOpen ?? anyRunning
-  const label = anyRunning ? tr('aiGroupWorking') : workedStepsLabel(tr, tools.length)
-
   return (
-    <div className="ai-work-group">
-      <button
-        type="button"
-        className={`ai-work-group-summary${anyRunning ? ' running' : ''}`}
-        aria-expanded={open}
-        onClick={() => setUserOpen(!open)}
-      >
-        {anyRunning && !open && <span className="ai-tool-chip-spinner" aria-hidden />}
-        <span className="ai-work-group-label">{label}</span>
-        <span className={`ai-tool-chip-caret${open ? ' open' : ''}`} aria-hidden>
-          ›
-        </span>
-      </button>
-      <div className={`ai-work-group-body${open ? ' open' : ''}`}>
-        <div className="ai-work-group-body-inner">
-          {tools.map((tool, j) => {
-            const hasOutput = !tool.running && !!tool.output
-            const isOpen = expanded.has(j)
-            const stepStatus = tool.running ? 'running' : tool.isError ? 'error' : 'done'
-            return (
-              <div key={j} className="ai-step-row">
-                <span className={`ai-step-icon ${stepStatus}`} aria-hidden>
-                  <StepIcon status={stepStatus} />
-                </span>
-                <div className="ai-step-content">
-                  {hasOutput ? (
-                    <button
-                      type="button"
-                      className="ai-step-title clickable"
-                      data-tip={tool.name}
-                      aria-expanded={isOpen}
-                      onClick={() => toggle(j)}
-                    >
-                      {tool.summary}
-                    </button>
-                  ) : (
-                    <span className="ai-step-title" data-tip={tool.name}>
-                      {tool.summary}
-                    </span>
-                  )}
-                  {hasOutput && isOpen && (
-                    <div className="ai-step-detail">
-                      <div className="ai-tool-output">
-                        <div className="ai-tool-output-pre">{tool.output}</div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
+    <AiWorkGroup
+      tools={tools}
+      label={(running, n) => (running ? tr('aiGroupWorking') : workedStepsLabel(tr, n))}
+    />
   )
 }
 

@@ -221,10 +221,14 @@ for (const { module, open } of MODULE_CASES) {
 
     const dlg = frameFallback.locator(BLOCK_DLG)
     await expect(dlg).toBeVisible({ timeout: 15_000 })
+    // The dialog is in the frame; its notification reaches the host via postMessage.
+    await expect
+      .poll(
+        async () =>
+          (await gateHostState(page)).events.filter((e) => e.type === 'save_blocked').length,
+      )
+      .toBe(1)
     expect((await gateHostState(page)).saveCalls).toBe(0)
-    expect(
-      (await gateHostState(page)).events.filter((e) => e.type === 'save_blocked'),
-    ).toHaveLength(1)
 
     await expect(frameFallback.locator('.app-toast, .pdf-notice')).toHaveCount(0)
     const fallbackStatusTexts = await frameFallback.evaluate(() =>

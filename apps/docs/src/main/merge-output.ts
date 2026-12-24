@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { withExclusiveFileWriter } from '@genoffice/electron-utils/atomic-write'
 
 /**
  * Where a merged document is written.
@@ -21,15 +21,25 @@ export function mergeOutputFileName(name: string): string {
   return safe.toLowerCase().endsWith('.docx') ? safe : `${safe}.docx`
 }
 
-/** a free path inside dir for that name: name.docx, name-2.docx, name-3.docx… */
-export function mergeOutputPath(dir: string, name: string): string {
-  const fileName = mergeOutputFileName(name)
-  const dot = fileName.lastIndexOf('.')
-  const base = dot > 0 ? fileName.slice(0, dot) : fileName
-  const ext = dot > 0 ? fileName.slice(dot) : ''
-  let candidate = join(dir, fileName)
-  for (let i = 2; existsSync(candidate); i += 1) {
-    candidate = join(dir, `${base}-${i}${ext}`)
-  }
-  return candidate
+/** Remember suffixes within one batch. Exclusive publication also handles a
+ * second batch writing into the same directory between name selection and save. */
+export function withMergeOutputWriter<T>(
+  dir: string,
+  run: (write: (name: string, bytes: Buffer) => Promise<string>) => Promise<T>,
+): Promise<T> {
+  const next = new Map<string, number>()
+  return withExclusiveFileWriter(dir, (publish) =>
+    run((name, bytes) => {
+      const file = mergeOutputFileName(name)
+      return publish(
+        () => {
+          const n = next.get(file) ?? 1
+          next.set(file, n + 1)
+          return join(dir, n === 1 ? file : `${file.slice(0, -5)}-${n}${file.slice(-5)}`)
+        },
+        bytes,
+        true,
+      )
+    }),
+  )
 }

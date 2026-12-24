@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('node:fs', () => {
   const realpathSync = ((path?: string) => {
@@ -115,6 +115,7 @@ const createSheetsView = vi.fn(() => makeFakeView())
 const nudgeQueuedWorkbook = vi.fn()
 const queueWorkbookForView = vi.fn()
 const requestSheetsClose = vi.fn(() => Promise.resolve(true))
+const resetSheetsShuttingDown = vi.fn()
 const setActiveSheetsWebContents = vi.fn()
 const setSheetsNewBlank = vi.fn()
 const sheetsPendingEditCount = vi.fn(() => 0)
@@ -124,6 +125,7 @@ vi.mock('../../sheets/src/main/sheets-main', () => ({
   nudgeQueuedWorkbook: (...args: unknown[]) => nudgeQueuedWorkbook(...args),
   queueWorkbookForView: (...args: unknown[]) => queueWorkbookForView(...args),
   requestSheetsClose: (...args: unknown[]) => requestSheetsClose(...(args as [])),
+  resetSheetsShuttingDown: () => resetSheetsShuttingDown(),
   setActiveSheetsWebContents: (...args: unknown[]) => setActiveSheetsWebContents(...args),
   setSheetsNewBlank: (...args: unknown[]) => setSheetsNewBlank(...args),
   sheetsPendingEditCount: (...args: unknown[]) => sheetsPendingEditCount(...(args as [])),
@@ -167,6 +169,7 @@ vi.mock('../../html/src/main/html-main', () => ({
 
 import { isAiRunning, noteAiRun, resetAiRunRegistry } from '../src/main/ai-run-registry'
 import { TabManager } from '../src/main/tab-manager'
+import { setUniworkCloseGuard } from '../src/main/uniwork-docs/close-guard'
 import type { TabKind } from '../src/shared/tabs-api'
 import { tabStripHeight } from '../src/shared/tab-drag-geometry'
 
@@ -925,6 +928,18 @@ describe('closing tabs', () => {
     expect(manager.list()).toHaveLength(1)
   })
 
+  it('does not close the new file when an older dirty query answers clean', async () => {
+    const id = manager.openDocsTab('/first.docx')
+    const wc = manager.webContentsForTab(id)!
+    docsQueryDirty.mockImplementationOnce(async () => {
+      manager.setTabFileFor(wc.id, '/next.docx')
+      return false
+    })
+    await manager.closeTab(id)
+    expect(manager.webContentsForTab(id)).toBe(wc)
+    expect(manager.activeFilePath()).toBe('/next.docx')
+  })
+
   it('keeps a dirty docs tab open when the user cancels the close guard', async () => {
     docsQueryDirty.mockImplementation(() => Promise.resolve(true))
     requestDocsClose.mockImplementation(() => Promise.resolve(false))
@@ -954,6 +969,83 @@ describe('closing tabs', () => {
     const docsId = manager.openDocsTab('/tmp/dirty.docx')
     expect(await manager.confirmCloseTabsShowing('/tmp/dirty.docx')).toBe(false)
     expect(manager.list().map((t) => t.id)).toEqual(['home', docsId])
+  })
+
+  describe('text typed while UniWork uploads the document being closed', () => {
+    afterEach(() => setUniworkCloseGuard(null))
+    /** the upload lasts one confirm; `typed` edits run during each of them in turn */
+    const uploading = (...typed: Array<() => void>) => {
+      const confirmClose = vi.fn(async (..._args: unknown[]) => {
+        typed.shift()?.()
+        return true
+      })
+      setUniworkCloseGuard({
+        isCloseGuarded: () => true,
+        needsClosePrompt: () => true,
+        confirmClose,
+      })
+      return confirmClose
+    }
+    let dirty = false
+    beforeEach(() => {
+      dirty = false
+      docsQueryDirty.mockImplementation(async () => dirty)
+    })
+    const edit = () => {
+      dirty = true
+    }
+
+    it('gets the save prompt, and closes once it is saved and uploaded', async () => {
+      requestDocsClose.mockImplementation(async () => {
+        dirty = false
+        return true
+      })
+      const confirmClose = uploading(edit, edit)
+      const id = manager.openDocsTab('/uw/a.docx')
+      await manager.closeTab(id)
+      expect(requestDocsClose).toHaveBeenCalledTimes(2)
+      expect(confirmClose).toHaveBeenCalledTimes(3)
+      // the lock stays until the tab is really gone: the prompt can still be cancelled
+      expect(confirmClose).toHaveBeenCalledWith('/uw/a.docx', true)
+      expect(manager.list().map((t) => t.id)).toEqual(['home'])
+    })
+
+    it('keeps the tab when that prompt is cancelled, also for a close by path', async () => {
+      requestDocsClose.mockImplementation(async () => false)
+      uploading(edit)
+      const id = manager.openDocsTab('/uw/a.docx')
+      expect(await manager.closeTabsShowing('/uw/a.docx')).toBe(false)
+      expect(manager.list().map((t) => t.id)).toEqual(['home', id])
+    })
+
+    it('is not asked about twice once the user chose not to save', async () => {
+      dirty = true
+      requestDocsClose.mockImplementation((async (...args: unknown[]) => {
+        ;(args[2] as () => void)()
+        return true
+      }) as never)
+      uploading(edit)
+      const id = manager.openDocsTab('/uw/a.docx')
+      await manager.closeTab(id)
+      expect(requestDocsClose).toHaveBeenCalledTimes(1)
+      expect(manager.list().map((t) => t.id)).toEqual(['home'])
+    })
+
+    it('asks about a workbook even when a quit had silenced its prompt', async () => {
+      let quitting = false
+      resetSheetsShuttingDown.mockImplementation(() => {
+        quitting = false
+      })
+      sheetsPendingEditCount.mockImplementation(() => (dirty ? 1 : 0))
+      requestSheetsClose.mockImplementation(async () => quitting)
+      uploading(() => {
+        dirty = true
+        quitting = true
+      })
+      const id = manager.openSheetsTab('/uw/a.xlsx')
+      await manager.closeTab(id)
+      expect(manager.list().map((t) => t.id)).toEqual(['home', id])
+    })
   })
 
   it('activates a dirty background tab before showing its close guard', async () => {

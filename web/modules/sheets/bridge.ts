@@ -88,6 +88,8 @@ import {
   type DesktopApi,
   type MenuAction,
   type WorkbookCellEdit,
+  workbookSaveEditsBeginSchema,
+  workbookSaveEditsChunkSchema,
   type WorkbookExportCsvResult,
   type WorkbookExportPdfResult,
   type WorkbookFile,
@@ -99,6 +101,8 @@ import {
   type WorkbookSaveRequest,
   type WorkbookSaveResult,
 } from '../../../apps/sheets/src/shared/desktop-api'
+import { SaveEditsTransferStore } from '../../../apps/sheets/src/shared/save-edits-transfer'
+import { SAVE_EDITS_CHUNK_MAX } from '../../../apps/sheets/src/shared/ipc-channels'
 import {
   REDACTION_PART_PATH,
   parseRedactionNameMirror,
@@ -355,6 +359,7 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
   /** fileId -> latest server metadata (etag = If-Match base of the next save) */
   const files = new Map<string, FileMeta>()
   const sessions = new Map<string, Session>()
+  const transfers = new SaveEditsTransferStore()
   let current: string | null = null
   let dirty = false
   /** the "new version on UniWork" bar and its reload / lock rules (G5-03w); created below the save plumbing */
@@ -546,6 +551,7 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
           refusedError = fatalError
           current = null
           sessions.clear()
+          transfers.dispose()
           shown = null
           latest = null
           restored = false
@@ -911,17 +917,13 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
 
   // ------------------------------------------------------------ chunked edit transfers
 
-  const transfers = new Map<string, { sessionId: string; edits: WorkbookCellEdit[] }>()
-
   function resolveTransfer(request: WorkbookSaveRequest): WorkbookSaveRequest {
     if (request.editsTransferId === undefined) return request
-    const transfer = transfers.get(request.editsTransferId)
-    transfers.delete(request.editsTransferId)
-    if (!transfer || transfer.sessionId !== request.sessionId) {
-      throw new Error('Unknown or expired save transfer.')
-    }
+    if (request.edits.length > 0)
+      throw new Error('Save request mixes inline and transferred edits.')
+    const edits = transfers.take(request.editsTransferId, request.sessionId)
     const { editsTransferId: _consumed, ...rest } = request
-    return { ...rest, edits: transfer.edits }
+    return { ...rest, edits }
   }
 
   // ------------------------------------------------------------ desktopApi
@@ -1040,7 +1042,7 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
         : transport.recalc(request),
     async closeWorkbook(sessionId: string): Promise<void> {
       sessions.delete(sessionId)
-      for (const [id, t] of transfers) if (t.sessionId === sessionId) transfers.delete(id)
+      transfers.discardSession(sessionId)
       await transport.close(sessionId)
     },
 
@@ -1112,24 +1114,26 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
           : new Error(text('appWebSavedReopenFailed'))
       }
       sessions.delete(request.sessionId)
+      transfers.discardSession(request.sessionId)
       sessions.set(swapped.sessionId, { fileId: meta.fileId, name: meta.name, redactions })
       return { canceled: false, file: decorate(swapped, meta), touchedEntries }
     },
 
     async beginSaveEditsTransfer(request: WorkbookSaveEditsBegin): Promise<void> {
       if (!sessions.has(request.sessionId)) throw new Error('Unknown workbook session.')
-      transfers.set(request.transferId, { sessionId: request.sessionId, edits: [] })
+      transfers.begin(workbookSaveEditsBeginSchema.parse(request))
     },
     async sendSaveEditsChunk(request: WorkbookSaveEditsChunk): Promise<void> {
-      const transfer = transfers.get(request.transferId)
-      if (!transfer || transfer.sessionId !== request.sessionId) {
-        throw new Error('Unknown save transfer.')
-      }
-      const edits = JSON.parse(request.editsJson) as WorkbookCellEdit[]
-      for (const edit of edits) transfer.edits.push(edit)
+      const { sessionId, transferId, seq, editsJson } = workbookSaveEditsChunkSchema.parse(request)
+      // Like inline edits, these cells came from the editor in this frame.
+      // Validate the transfer envelope without cloning each cell a second time.
+      const edits: WorkbookCellEdit[] = JSON.parse(editsJson)
+      if (!Array.isArray(edits) || edits.length === 0 || edits.length > SAVE_EDITS_CHUNK_MAX)
+        throw new Error('Invalid save transfer chunk size.')
+      transfers.addChunk({ sessionId, transferId, seq, edits })
     },
     async abortSaveEditsTransfer(request: WorkbookSaveEditsAbort): Promise<void> {
-      transfers.delete(request.transferId)
+      transfers.discard(request.transferId, request.sessionId)
     },
 
     /**

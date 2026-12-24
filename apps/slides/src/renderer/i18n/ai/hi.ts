@@ -1,3 +1,5 @@
+import { clarifyHi } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const hi = {
@@ -128,15 +130,9 @@ export const hi = {
   aiProgressFailed: 'जनरेशन विफल',
   aiPagesSuffix: ' ({n} पृष्ठ)',
   aiPageN: 'पृष्ठ {n}',
+  ...clarifyInCatalogOrder(clarifyHi),
   aiClarifyTitle: 'प्रेज़ेंटेशन को आपके अनुरूप बनाने के लिए कुछ छोटे प्रश्न',
-  aiClarifyMulti: 'एकाधिक चयन',
-  aiClarifySelected: '{n} चयनित',
-  aiClarifyDecide: 'मेरे लिए तय करें',
-  aiClarifyDecideAnswer: '(मेरे लिए तय करें)',
-  aiClarifyOther: 'अन्य (स्वयं लिखें)',
   aiClarifySkip: 'सर्वेक्षण छोड़ें',
-  aiClarifyNext: 'अगला',
-  aiClarifyPrev: 'पिछला',
   aiClarifySubmit: 'जनरेट करें',
   aiSumReadAttachment: 'अटैचमेंट पढ़ा गया',
   aiSumReadAttachmentName: 'अटैचमेंट {name} पढ़ा गया',

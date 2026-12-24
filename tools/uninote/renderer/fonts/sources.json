@@ -1,0 +1,17 @@
+{
+  "inter": {
+    "version": "5.3.1",
+    "archive": "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.1.tgz",
+    "integrity": "sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ=="
+  },
+  "plus-jakarta-sans": {
+    "version": "5.3.1",
+    "archive": "https://registry.npmjs.org/@fontsource-variable/plus-jakarta-sans/-/plus-jakarta-sans-5.3.1.tgz",
+    "integrity": "sha512-gAU0yNCltN+rvUKNdc5KkVfI8fli4yNd9LFvxQd+EQ7qArbV9CmcfrrDQMZvKYQat6XDqpQSOVZr0OKOJopqEg=="
+  },
+  "jetbrains-mono": {
+    "version": "5.3.1",
+    "archive": "https://registry.npmjs.org/@fontsource-variable/jetbrains-mono/-/jetbrains-mono-5.3.1.tgz",
+    "integrity": "sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg=="
+  }
+}

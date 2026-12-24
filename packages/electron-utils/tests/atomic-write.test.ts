@@ -2,6 +2,7 @@ import {
   chmodSync,
   fsyncSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -18,6 +19,7 @@ import {
   atomicCopyFileExclusive,
   atomicWriteFile,
   atomicWriteVia,
+  withExclusiveFileWriter,
   writeJsonAtomic,
 } from '../src/atomic-write'
 
@@ -38,6 +40,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return {
     ...actual,
     writeFileSync: vi.fn(actual.writeFileSync),
+    openSync: vi.fn(actual.openSync),
     renameSync: vi.fn(actual.renameSync),
     fsyncSync: vi.fn(actual.fsyncSync),
   }
@@ -473,6 +476,29 @@ describe('atomicCopyFileExclusive', () => {
   })
 })
 
+describe('withExclusiveFileWriter', () => {
+  it('writes a new file on a Windows drive without hard links and still refuses a taken name', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-efw-'))
+    const target = join(dir, 'new.docx')
+    const save = (text: string) =>
+      withExclusiveFileWriter(dir, (write) => write(() => target, Buffer.from(text), false))
+    const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+      // an earlier test leaves its failing writeFile in place
+      vi.mocked(writeFile).mockReset()
+      vi.mocked(link).mockRejectedValue(errnoError('EISDIR'))
+      expect(await save('first')).toBe(target)
+      await expect(save('second')).rejects.toMatchObject({ code: 'EEXIST' })
+      expect(readFileSync(target, 'utf8')).toBe('first')
+      expect(readdirSync(dir)).toEqual(['new.docx'])
+    } finally {
+      vi.mocked(link).mockReset()
+      if (origPlatform) Object.defineProperty(process, 'platform', origPlatform)
+    }
+  })
+})
+
 describe('writeJsonAtomic', () => {
   it('replaces the file and leaves no temp behind', () => {
     dir = mkdtempSync(join(tmpdir(), 'eu-json-'))
@@ -534,5 +560,58 @@ describe('writeJsonAtomic', () => {
     })
     writeJsonAtomic(target, { ok: true })
     expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ ok: true })
+  })
+
+  it('cleans up the staged bytes when both rename and the fallback are refused', () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-json-'))
+    const target = join(dir, 'ai-settings.json')
+    writeJsonAtomic(target, { ok: true })
+    for (let i = 0; i < 5; i++)
+      vi.mocked(renameSync).mockImplementationOnce(() => {
+        throw errnoError('EPERM')
+      })
+    const real = vi.mocked(openSync).getMockImplementation()!
+    vi.mocked(openSync)
+      .mockImplementationOnce(real)
+      .mockImplementationOnce(() => {
+        throw errnoError('EACCES')
+      })
+    expect(() => writeJsonAtomic(target, { ok: false })).toThrow('EACCES')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ ok: true })
+    expect(readdirSync(dir)).toEqual(['ai-settings.json'])
+  })
+
+  it('retains the complete new JSON if an in-place write failed after truncation', () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-json-'))
+    const target = join(dir, 'ai-settings.json')
+    writeJsonAtomic(target, { old: true })
+    const locked = () => {
+      throw errnoError('EPERM')
+    }
+    for (let i = 0; i < 5; i++) vi.mocked(renameSync).mockImplementationOnce(locked)
+    const write = vi.mocked(writeFileSync).getMockImplementation()!
+    vi.mocked(writeFileSync)
+      .mockImplementationOnce(write)
+      .mockImplementationOnce((fd) => {
+        write(fd, '{')
+        throw errnoError('EIO')
+      })
+    expect(() => writeJsonAtomic(target, { new: true })).toThrow('EIO')
+    expect(readFileSync(target, 'utf8')).toBe('{')
+    const staged = readdirSync(dir).filter((name) => name !== basename(target))
+    expect(staged).toHaveLength(1)
+    expect(JSON.parse(readFileSync(join(dir, staged[0]!), 'utf8'))).toEqual({ new: true })
+  })
+
+  it('does not overwrite the target when the staging write itself was refused', () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-json-'))
+    const target = join(dir, 'ai-settings.json')
+    writeJsonAtomic(target, { ok: true })
+    vi.mocked(writeFileSync).mockImplementationOnce(() => {
+      throw errnoError('EPERM')
+    })
+    expect(() => writeJsonAtomic(target, { ok: false })).toThrow('EPERM')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ ok: true })
+    expect(readdirSync(dir)).toEqual(['ai-settings.json'])
   })
 })

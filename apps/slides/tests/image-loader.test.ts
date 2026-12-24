@@ -86,6 +86,23 @@ describe('createImageLoader', () => {
     expect(apply).not.toHaveBeenCalled()
   })
 
+  it('forgets removed successes, failures and in-flight loads without reviving an old request', () => {
+    const apply = vi.fn()
+    const loader = createImageLoader(apply, 5)
+    loader.load(['gone', 'done', 'fail', 'kept'])
+    const old = img('gone')
+    img('done').onload!()
+    img('fail').onerror!()
+    expect(loader.retain(new Set(['kept']))).toEqual(['gone', 'done', 'fail'])
+    loader.load(['gone', 'done', 'fail', 'kept'])
+    old.onload!()
+    expect(loader.pending()).toBe(4)
+    for (const fresh of FakeImage.instances.slice(-3)) fresh.onload!()
+    img('kept').onload!()
+    expect(flushed(apply)).toEqual([['gone', 'done', 'fail', 'kept']])
+    expect(apply.mock.calls[0]![0][0][1]).not.toBe(old)
+  })
+
   it('never re-decodes a url whose decode failed', () => {
     const apply = vi.fn()
     const loader = createImageLoader(apply, 16, 100)

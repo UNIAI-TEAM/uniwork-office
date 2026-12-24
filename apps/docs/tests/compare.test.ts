@@ -11,6 +11,20 @@ import { compareWithFile, type ReviewContext } from '../src/renderer/review-acti
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('keeps the original removal-first position among repeated paragraphs', () => {
+  expect(compareParagraphs(['intro', 'A', 'A', 'end'], ['intro', 'B', 'A', 'end'])).toEqual([
+    { kind: 'same', left: 'intro', right: 'intro' },
+    { kind: 'changed', left: 'A', right: 'B' },
+    { kind: 'same', left: 'A', right: 'A' },
+    { kind: 'same', left: 'end', right: 'end' },
+  ])
+  expect(compareParagraphs(['A', 'B'], ['B', 'A'])).toEqual([
+    { kind: 'removed', left: 'A' },
+    { kind: 'same', left: 'B', right: 'B' },
+    { kind: 'added', right: 'A' },
+  ])
+})
+
 describe('editorBlockTexts', () => {
   it('includes an unsaved paragraph on the current-document side', () => {
     const saved: Block[] = [

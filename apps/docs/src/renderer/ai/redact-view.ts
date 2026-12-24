@@ -3,6 +3,7 @@ import {
   type WithheldMark,
   type WithheldNode,
 } from '@genoffice/agent-core/redact-range'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { REDACT_MARK, placeholderSource } from './redact'
 
 /**
@@ -133,6 +134,25 @@ export function redactTextBetween(
     // an empty container, so the set has to name every one the schema has
     isLeaf: (n) => ATOM_TYPES.has(nameOf(n as RedactableNode) ?? ''),
   })
+}
+
+/** Project a live selection without serializing the rest of the document. Keep whole
+ * intersecting blocks (including their marks) and rebase the range to the first one. */
+export function redactDocRange(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number,
+  separator = '\n',
+): string {
+  if (from >= to) return ''
+  const content: RedactableNode[] = []
+  let offset = 0
+  doc.nodesBetween(from, to, (block, pos) => {
+    if (!content.length) offset = pos
+    content.push(block.toJSON())
+    return false
+  })
+  return redactTextBetween({ content }, from - offset, to - offset, separator)
 }
 
 /** The same document with spans replaced, for callers that need the nodes. */

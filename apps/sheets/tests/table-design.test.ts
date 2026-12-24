@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { handleTableDesignCommand } from '../src/renderer/table-design-actions'
 
 import {
   createEditJournal,
@@ -63,7 +64,6 @@ describe('resolveCreateTableRange', () => {
 
 describe('handleTableDesignCommand parsing', () => {
   it('keeps the colon inside the Create Table range', async () => {
-    const { handleTableDesignCommand } = await import('../src/renderer/table-design-actions')
     const messages: string[] = []
     const ctx = {
       univerRef: { current: null },
@@ -79,6 +79,15 @@ describe('handleTableDesignCommand parsing', () => {
 })
 
 describe('table names and columns', () => {
+  it('keeps long duplicate headers distinct within 255 UTF-16 units without splitting an emoji', () => {
+    const stem = 'x'.repeat(253)
+    const a = stem + '😀b'
+    const [first, second, third] = uniqueColumnNames([a, a, a])
+    expect(first).toBe(stem + '😀')
+    expect(second).toBe(stem + '2')
+    expect(third).toBe(stem + '3')
+  })
+
   it('accepts Excel table names and rejects cell-like ones', () => {
     expect(isValidTableName('Sales_2024')).toBe(true)
     expect(isValidTableName('_tbl.v2')).toBe(true)

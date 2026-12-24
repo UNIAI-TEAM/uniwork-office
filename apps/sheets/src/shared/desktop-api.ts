@@ -1,3 +1,8 @@
+import {
+  MAX_FILTER_ROW_LIST,
+  MAX_FILTER_ROW_WORDS,
+  validFilterRowMask,
+} from '@genoffice/xlsx-gateway/shared/filter-row-mask'
 import type { CopyEmfRequest } from './copy-emf-request'
 import type {
   ExternalLinksResult,
@@ -1485,6 +1490,8 @@ export const workbookStructuralOpSchema = z.union([
       kind: z.enum(['insert-rows', 'remove-rows', 'insert-cols', 'remove-cols']),
       index: z.number().int().nonnegative().max(1_048_575),
       count: z.number().int().positive().max(10_000),
+      /// The tables an undone row delete had shortened.
+      undo: z.array(z.number().int().nonnegative()).readonly().optional(),
     })
     .strict(),
   z
@@ -1495,6 +1502,9 @@ export const workbookStructuralOpSchema = z.union([
       count: z.number().int().positive().max(10_000),
       /// Pre-move insertion row; must lie outside the moved block.
       before: z.number().int().nonnegative().max(1_048_576),
+      undo: z
+        .union([z.literal(true), z.array(z.number().int().nonnegative()).readonly()])
+        .optional(),
     })
     .strict()
     .refine((op) => op.before < op.index || op.before > op.index + op.count, {
@@ -1690,10 +1700,24 @@ export const workbookFilterStateSchema = z
       })
       .strict()
       .nullable(),
-    hiddenRows: z.array(z.number().int().nonnegative().max(1_048_575)).max(100_000),
+    hiddenRows: z.array(z.number().int().nonnegative().max(1_048_575)).max(MAX_FILTER_ROW_LIST),
+    hiddenRowMask: z
+      .array(z.number().int().min(0).max(0xffff_ffff))
+      .max(MAX_FILTER_ROW_WORDS)
+      .optional(),
     visibilityRange: cellAreaSchema,
   })
   .strict()
+  .refine(
+    (state) =>
+      state.hiddenRowMask === undefined ||
+      (state.hiddenRows.length === 0 &&
+        state.filter !== null &&
+        validFilterRowMask(state.hiddenRowMask, state.visibilityRange)),
+    {
+      message: 'Invalid workbook filter row mask.',
+    },
+  )
 
 /// 1-31 characters, none of \ / ? * [ ] :, no leading/trailing apostrophe.
 const sheetNameSchema = z
@@ -2017,6 +2041,19 @@ export const workbookPivotAddSchema = z
       .optional(),
     pageItems: z.array(z.number().int().nonnegative().nullable()).max(4).optional(),
     /// Distinct row/column item captions in baked (first-appearance) order.
+    axisMembers: z
+      .array(
+        z
+          .object({
+            field: z.number().int().min(0).max(199),
+            values: z
+              .array(z.union([z.string().max(32_767), z.number().finite(), z.boolean(), z.null()]))
+              .max(10_000),
+          })
+          .strict(),
+      )
+      .max(20)
+      .optional(),
     rowItems: z.array(z.string().max(255)).min(1).max(10_000),
     /// Deduplicated member lists per row level (required for multi-level rows;
     /// omissible for single level = [rowItems]).
@@ -2307,7 +2344,14 @@ const workbookSavePayloadSchema = z
     sheetOps: z.array(workbookSheetOpSchema).max(100),
     /// Final tab order (Univer sheet ids); required with any sheet op.
     sheetOrder: z.array(z.string().min(1)).max(1_000),
-    filterStates: z.array(workbookFilterStateSchema).max(1_000),
+    filterStates: z
+      .array(workbookFilterStateSchema)
+      .max(1_000)
+      .refine(
+        (states) =>
+          states.reduce((n, s) => n + (s.hiddenRowMask?.length ?? 0), 0) <= MAX_FILTER_ROW_WORDS,
+        { message: 'Too much packed filter visibility in one save.' },
+      ),
     hyperlinkEdits: z.array(workbookHyperlinkEditSchema).max(1_000),
     cfStates: z.array(workbookCfStateSchema).max(1_000),
     dvStates: z.array(workbookDvStateSchema).max(1_000),
@@ -2751,6 +2795,7 @@ const pivotLayoutLineSchema = z
 /// Mirror of the gateway parser's PivotDefinition (validated across IPC).
 export const workbookPivotDefinitionSchema = z
   .object({
+    exactMembers: z.literal(true).optional(),
     outputRef: z.string().min(1).max(64),
     firstDataRow: z.number().int().nonnegative().max(1_048_575),
     firstDataCol: z.number().int().nonnegative().max(16_383),
@@ -2796,6 +2841,7 @@ export const workbookPivotDefinitionSchema = z
               .object({
                 x: z.number().int().nullable(),
                 hidden: z.boolean(),
+                caption: z.string().max(255).optional(),
               })
               .strict(),
           )

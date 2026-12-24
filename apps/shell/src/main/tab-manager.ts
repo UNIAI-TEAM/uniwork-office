@@ -3,11 +3,11 @@ import { realpathSync } from 'node:fs'
 import { app, BrowserWindow } from 'electron'
 import type { Rectangle, WebContents, WebContentsView } from 'electron'
 import {
-  confirmUniworkClose,
   isUniworkCloseGuarded,
   notePathsDropped,
   uniworkNeedsClosePrompt,
 } from './uniwork-docs/close-guard'
+import { confirmDocumentClose } from './window-close-guard'
 
 import {
   createDocsView,
@@ -803,7 +803,10 @@ export class TabManager {
     const previous = this.tabs.find((t) => t.id === this.activeId)
     if (previous) previous.lastActiveAt = Date.now()
     target.lastActiveAt = Date.now()
-    for (const t of this.tabs) t.view?.setVisible(t.id === id)
+    // Newly attached and revived views start hidden. Only the departing and arriving
+    // views can change visibility; switching must not touch every background renderer.
+    if (previous !== target) previous?.view?.setVisible(false)
+    target.view?.setVisible(true)
     const bounds = this.contentBounds(id)
     // a bring-forward while the window is minimized or mid-restore must not
     // zero-size the view being activated (same guard as layout())
@@ -1012,49 +1015,46 @@ export class TabManager {
    * is already open on the tab) and the tab must stay.
    */
   private async confirmTabClose(tab: TabRecord): Promise<boolean> {
-    const id = tab.id
-    let closeGuard =
-      tab.view &&
-      (tab.kind === 'sheets' && sheetsPendingEditCount(tab.view.webContents.id) > 0
-        ? requestSheetsClose
-        : tab.kind === 'pdf' && pdfIsDirty(tab.view.webContents.id)
-          ? requestPdfClose
-          : tab.kind === 'markdown' && markdownIsDirty(tab.view.webContents.id)
-            ? requestMarkdownClose
-            : tab.kind === 'html' && htmlIsDirty(tab.view.webContents.id)
-              ? requestHtmlClose
-              : tab.kind === 'slides' && slidesIsDirty(tab.view.webContents.id)
-                ? requestSlidesClose
-                : null)
-    // docs dirty state lives in the renderer and needs an async query; skip the guard when clean (avoids a flash activation)
-    if (!closeGuard && tab.kind === 'docs' && tab.view) {
-      this.closingIds.add(id)
-      try {
-        if (await docsQueryDirty(tab.view.webContents)) closeGuard = requestDocsClose
-      } finally {
-        this.closingIds.delete(id)
-      }
+    if (!tab.view) return true
+    const { id, kind } = tab
+    const { webContents } = tab.view
+    const [isDirty, ask] =
+      kind === 'sheets'
+        ? [() => sheetsPendingEditCount(webContents.id) > 0, requestSheetsClose]
+        : kind === 'pdf'
+          ? [() => pdfIsDirty(webContents.id), requestPdfClose]
+          : kind === 'markdown'
+            ? [() => markdownIsDirty(webContents.id), requestMarkdownClose]
+            : kind === 'html'
+              ? [() => htmlIsDirty(webContents.id), requestHtmlClose]
+              : kind === 'slides'
+                ? [() => slidesIsDirty(webContents.id), requestSlidesClose]
+                : // docs dirty state lives in the renderer and needs an async query
+                  kind === 'docs'
+                  ? [() => docsQueryDirty(webContents), requestDocsClose]
+                  : [() => false, null]
+    this.closingIds.add(id)
+    try {
+      const path = tab.filePath
+      const answer = isDirty()
+      const dirty = typeof answer === 'boolean' ? answer : await answer
+      if (tab.filePath !== path) return false
+      return await confirmDocumentClose(
+        {
+          kind,
+          path: () => (tab.present ? undefined : tab.filePath),
+          dirty: async () => isDirty(),
+          ask: async (onDiscard) => {
+            // Bring the tab into view so the save prompt has visible context.
+            if (this.activeId !== id) this.activateTab(id)
+            return !ask || ask(webContents, this.shellWindow, onDiscard)
+          },
+        },
+        dirty,
+      )
+    } finally {
+      this.closingIds.delete(id)
     }
-    if (closeGuard && tab.view) {
-      // Bring the tab into view so the save prompt has visible context.
-      if (this.activeId !== id) this.activateTab(id)
-      this.closingIds.add(id)
-      try {
-        if (!(await closeGuard(tab.view.webContents, this.shellWindow))) return false
-      } finally {
-        this.closingIds.delete(id)
-      }
-    }
-    // a UniWork document whose local changes are not in UniWork yet
-    if (tab.view && !tab.present && isUniworkCloseGuarded(tab.filePath)) {
-      this.closingIds.add(id)
-      try {
-        if (!(await confirmUniworkClose(tab.filePath))) return false
-      } finally {
-        this.closingIds.delete(id)
-      }
-    }
-    return true
   }
 
   /**

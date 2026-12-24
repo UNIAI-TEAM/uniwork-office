@@ -87,7 +87,9 @@ const SEGMENTER: Intl.Segmenter | null =
  * to a line start and measure an emoji sequence as N character widths.
  */
 export function graphemes(text: string): string[] {
-  if (!SEGMENTER) return [...text]
+  // Printable ASCII is one cluster per code unit. Keep control characters
+  // (notably CRLF), combining marks, emoji and other scripts on the Unicode path.
+  if (!SEGMENTER || /^[\x20-\x7e]*$/.test(text)) return [...text]
   const out: string[] = []
   for (const s of SEGMENTER.segment(text)) out.push(s.segment)
   return out

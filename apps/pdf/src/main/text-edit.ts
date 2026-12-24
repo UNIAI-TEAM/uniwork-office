@@ -831,9 +831,9 @@ function xLayers(objs: PageTextObj[]): PageTextObj[][] {
 
 /** Subarray search over folded units (indexOf on joined strings would return UTF-16
     offsets, which drift from unit offsets on astral codepoints) */
-function indexOfUnits(hay: string[], needle: string[]): number {
+function indexOfUnits(hay: string[], needle: string[], from = 0): number {
   if (needle.length === 0) return -1
-  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+  outer: for (let i = from; i + needle.length <= hay.length; i++) {
     for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer
     return i
   }
@@ -915,8 +915,7 @@ function matchByText(objects: PageTextObj[], edit: TextEditInput): PlannedMatch 
     const b = matchBounds(set)
     const score = overlapArea(b, edit.rect) / Math.max((b[2] - b[0]) * (b[3] - b[1]), 1e-6)
     if (score > 0 && (!best || score > best.score)) best = { at, score }
-    const next = indexOfUnits(eng.units.slice(at + 1), target.units)
-    at = next < 0 ? -1 : at + 1 + next
+    at = indexOfUnits(eng.units, target.units, at + 1)
   }
   if (!best) return null
   const endU = best.at + target.units.length - 1
@@ -947,6 +946,12 @@ function matchByText(objects: PageTextObj[], edit: TextEditInput): PlannedMatch 
   // at the anchor and drag the edge objects' surrounding text into the block run.
   // Fail closed like before instead of degrading the layout silently.
   if (edit.origin !== undefined || edit.lineLeading !== undefined) return null
+  // Every occurrence wholly inside the same container has identical object bounds;
+  // scoring that rectangle cannot identify which occurrence the user selected.
+  if (set.length === 1) {
+    const next = indexOfUnits(eng.units, target.units, best.at + 1)
+    if (next >= 0 && objAt[next + target.units.length - 1] === objAt[best.at]) return null
+  }
   const fragment = spliceIntoEngine(joined.slice(rawStart, rawEnd), edit.oldText, edit.newText)
   return {
     matches: set,
@@ -1006,6 +1011,10 @@ function matchEdit(objects: PageTextObj[], edit: TextEditInput): PlannedMatch | 
     const target = foldMap(edit.oldText)
     const at = indexOfUnits(eng.units, target.units)
     if (at >= 0) {
+      // PDF.js can split a positioned TJ run into separate columns while PDFium
+      // gives us one container. Its rectangle cannot distinguish repeated text.
+      if (indexOfUnits(eng.units, target.units, at + 1) >= 0)
+        return { reason: 'the edited text occurs more than once in the same text object' }
       const rawStart = eng.idx[at]!
       // Slice to the END of the last matched unit, not the next unit's start: the gap
       // between them is boundary whitespace that belongs to the untouched suffix. Folding

@@ -195,6 +195,30 @@ describe('Tasks tab', () => {
     expect(host.textContent).toContain('Call the bank')
   })
 
+  it('retrying a failed quick add keeps the next draft available to submit', async () => {
+    api.createTask
+      .mockResolvedValueOnce({ ok: false, error: 'offline' })
+      .mockImplementation(async ({ title }) => ({ ok: true, value: { ...TASK, id: title, title } }))
+    await mount({ ...WS, id: 'retry-draft' })
+    const form = host.querySelector<HTMLFormElement>('form.wb-work-quick')!
+    const input = form.querySelector('input')!
+    await type(input, 'Call Linh')
+    await act(async () => form.requestSubmit())
+    await type(input, '  Send the minutes  ')
+    await click(buttonByText('Retry'))
+    expect(api.createTask.mock.calls[1]).toEqual(api.createTask.mock.calls[0])
+    expect(input.value).toBe('  Send the minutes  ')
+    await act(async () => form.requestSubmit())
+    expect(input.value).toBe('')
+    expect(api.createTask.mock.calls[2]![0].title).toBe('Send the minutes')
+    expect(api.createTask.mock.calls[2]![0].idempotencyKey).not.toBe(
+      api.createTask.mock.calls[0]![0].idempotencyKey,
+    )
+    const titles = Array.from(host.querySelectorAll('.wb-row-title'), (el) => el.textContent)
+    expect(titles.filter((t) => t === 'Call Linh')).toHaveLength(1)
+    expect(titles.filter((t) => t === 'Send the minutes')).toHaveLength(1)
+  })
+
   it('a late answer for the previous workspace never replaces the new one', async () => {
     let releaseOld: (r: UniworkWorkResult<WorkTask[]>) => void = () => undefined
     api.myTasks.mockImplementationOnce(

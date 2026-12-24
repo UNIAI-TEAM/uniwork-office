@@ -1,4 +1,13 @@
-import { mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  linkSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -17,6 +26,22 @@ const run = async (argv: string[], cwd: string) => {
 }
 
 describe('convert refuses to write over its own input', () => {
+  it('preserves an existing hard link to the input even with --force', async ({
+    onTestFinished,
+  }) => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-convert-')))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const input = join(dir, 'notes.md')
+    const alias = join(dir, 'report.html')
+    writeFileSync(input, '# Original note')
+    linkSync(input, alias)
+    const result = await run(['notes.md', '--to', 'html', '--out', 'report.html', '--force'], dir)
+    expect(result).toMatchObject({ code: EXIT.usage, reason: 'invalid_argument' })
+    expect(readFileSync(input, 'utf8')).toBe('# Original note')
+    expect(readFileSync(alias, 'utf8')).toBe('# Original note')
+    expect(statSync(alias, { bigint: true }).ino).toBe(statSync(input, { bigint: true }).ino)
+  })
+
   it('rejects --out equal to the input even with --force, also through a symlink', async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-convert-')))
     writeFileSync(join(dir, 'notes.md'), '# hi')

@@ -25,6 +25,7 @@ import { IStatusBarService, StatusBarController } from '@univerjs/sheets-ui'
 import { rangeCellCount, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import type { RangeAggregate } from './ai/aggregate'
+import { aggregateExtent } from './ai/aggregate-range'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 
 /** Same per-call budget as the aggregate_range AI tool (post-clamp cells). */
@@ -198,34 +199,30 @@ export function installStatusBarFileStats(deps: StatusBarFileStatsDeps): { dispo
     const maxRows = worksheet.getMaxRows()
     const maxColumns = worksheet.getMaxColumns()
     const sheet = worksheet.getSheet()
+    const extent = aggregateExtent(state.editJournal, sheetMeta)
     const boundsList: RangeBounds[] = []
     for (const selection of selections) {
-      const bands = visibleRowBands(selectionBounds(selection.range, maxRows, maxColumns), (row) =>
+      const bounds = selectionBounds(selection.range, maxRows, maxColumns)
+      const endRow = Math.min(bounds.endRow, extent.rows - 1)
+      const endColumn = Math.min(bounds.endColumn, extent.columns - 1)
+      if (endRow < bounds.startRow || endColumn < bounds.startColumn) continue
+      const bands = visibleRowBands({ ...bounds, endRow, endColumn }, (row) =>
         sheet.getRowVisible(row),
       )
       if (!bands) return
       boundsList.push(...bands)
     }
-    // Budget on file-extent cells (the aggregate clamps the same way): a
-    // whole-column pick on a 200k-row sheet passes; select-all on a very
-    // wide sheet keeps the upstream (loaded-window) numbers.
-    const clampedCells = boundsList.reduce((total, bounds) => {
-      const endRow = Math.min(bounds.endRow, sheetMeta.rowCount - 1)
-      const endColumn = Math.min(bounds.endColumn, sheetMeta.columnCount - 1)
-      if (endRow < bounds.startRow || endColumn < bounds.startColumn) return total
-      return total + (endRow - bounds.startRow + 1) * (endColumn - bounds.startColumn + 1)
-    }, 0)
+    const clampedCells = boundsList.reduce((total, bounds) => total + rangeCellCount(bounds), 0)
     if (clampedCells < 2 || clampedCells > MAX_STATUSBAR_AGGREGATE_CELLS) return
 
     const signature = selectionSignature()
     const parts: RangeAggregate[] = []
     for (const bounds of boundsList) {
       const outcome = await aggregate(sheetId, bounds)
-      if (!outcome.ok) return
+      if (!outcome.ok || token !== seq || lazyWorkbookRef.current !== state) return
       parts.push(outcome.aggregate)
     }
     // A newer selection/state event supersedes this run.
-    if (token !== seq || lazyWorkbookRef.current !== state) return
     if (runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId() !== sheetId) return
     if (selectionSignature() !== signature) return
 
@@ -269,6 +266,7 @@ export function installStatusBarFileStats(deps: StatusBarFileStatsDeps): { dispo
 
   return {
     dispose() {
+      seq += 1
       if (timer) clearTimeout(timer)
       subscription.unsubscribe()
       controller._calculateSelection = calculateSelection

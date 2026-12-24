@@ -70,7 +70,7 @@ export const SHIFTED_PUNCTUATION_KEYS: Readonly<Record<string, string>> = {
 export function keyKind(key: string): KeyKind | null {
   if (/^[A-Z]$/.test(key)) return 'letter'
   if (/^[0-9]$/.test(key)) return 'digit'
-  if (key in PUNCTUATION_KEYS) return 'punctuation'
+  if (Object.prototype.hasOwnProperty.call(PUNCTUATION_KEYS, key)) return 'punctuation'
   if (NAMED_KEYS.has(key) || /^F([1-9]|1[0-9]|2[0-4])$/.test(key)) return 'named'
   return null
 }

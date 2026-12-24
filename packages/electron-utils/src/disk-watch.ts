@@ -52,16 +52,18 @@ export function createDocumentDiskWatcher(
   let baseline: DiskStamp | null = null
   /** the stamp last reported to the renderer; repeated polls of the same change stay quiet */
   let reported: DiskStamp | null = null
-  let muted = false
+  let generation = 0
+  let writing: number | null = null
   let listener: ((curr: StatsLike) => void) | null = null
 
   const stop = () => {
+    generation++
     if (path && listener) fs.unwatchFile(path, listener)
     listener = null
   }
 
-  const onTick = (watched: string) => (curr: StatsLike) => {
-    if (muted || watched !== path || isGone(curr)) return
+  const onTick = (watched: string, owner: number) => (curr: StatsLike) => {
+    if (owner !== generation || writing === owner || isGone(curr)) return
     if (sameStamp(baseline, curr) || sameStamp(reported, curr)) return
     // the baseline stays put until the renderer acknowledges, so a save landing
     // in between is refused as a conflict instead of clobbering the file
@@ -77,36 +79,44 @@ export function createDocumentDiskWatcher(
       baseline = null
       reported = null
       if (!next) return
+      const owner = generation
       const s = await fs.stat(next)
-      if (path !== next) return
+      // A → B → A is a new subscription, even when the path string matches.
+      if (generation !== owner) return
       baseline = s && !isGone(s) ? { mtimeMs: s.mtimeMs, size: s.size } : null
-      listener = onTick(next)
+      listener = onTick(next, owner)
       fs.watchFile(next, intervalMs, listener)
     },
     beginOwnWrite() {
-      muted = true
+      writing = generation
     },
     async endOwnWrite(written) {
+      const owner = generation
+      if (writing !== owner) return
       if (written !== path) {
-        muted = false
+        writing = null
         await watcher.watch(written)
         return
       }
       const s = await fs.stat(written)
+      if (generation !== owner) return
       if (s && !isGone(s)) baseline = { mtimeMs: s.mtimeMs, size: s.size }
       reported = null
-      muted = false
+      writing = null
     },
     async acknowledge() {
       if (!path) return
+      const owner = generation
       const s = await fs.stat(path)
+      if (generation !== owner) return
       if (s && !isGone(s)) baseline = { mtimeMs: s.mtimeMs, size: s.size }
       reported = null
     },
     async isCurrent() {
       if (!path || !baseline) return true
+      const owner = generation
       const s = await fs.stat(path)
-      return !s || isGone(s) || sameStamp(baseline, s)
+      return generation === owner && (!s || isGone(s) || sameStamp(baseline, s))
     },
     dispose() {
       stop()

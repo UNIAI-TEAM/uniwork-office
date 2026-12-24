@@ -75,6 +75,42 @@ describe('sheet apply: structural and content ops in one batch', () => {
     expect(first.get('C1')).toEqual({ value: 'old name still works' })
   })
 
+  it('avoids occupied copy names regardless of case', async () => {
+    const dir = tempDir()
+    const out = await book(dir, [['copied']])
+    expect((await apply(out, dir, [{ op: 'add_sheet', name: 'TABLE (2)' }])).code).toBe(0)
+    const r = await apply(out, dir, [{ op: 'duplicate_sheet', sheet: 'table' }])
+    expect(r.code).toBe(0)
+    expect(await part(out, 'xl/workbook.xml')).toContain('name="table (3)"')
+    expect((await cells(out, 'xl/worksheets/sheet3.xml')).get('A1')).toEqual({ value: 'copied' })
+  })
+
+  it('binds formulas to the live tab when two names trade places', async () => {
+    const dir = tempDir()
+    const out = await book(dir, [[13]])
+    const r = await apply(out, dir, [
+      { op: 'add_sheet', name: 'Other' },
+      { op: 'set_cell', sheet: 'Other', address: 'A1', value: 23 },
+    ])
+    expect(r.code).toBe(0)
+    const swapped = await apply(out, dir, [
+      { op: 'set_formula', sheet: 'table', address: 'B1', formula: '=table!A1' },
+      { op: 'rename_sheet', sheet: 'table', name: 'Temp' },
+      { op: 'set_formula', sheet: 'Temp', address: 'B2', formula: '=Temp!A1' },
+      { op: 'rename_sheet', sheet: 'Other', name: 'table' },
+      { op: 'rename_sheet', sheet: 'Temp', name: 'Other' },
+      { op: 'set_range', sheet: 'Other', start: 'B3', values: [['=table!A1', '=Other!A1']] },
+    ])
+    expect(swapped.code).toBe(0)
+    const data = await cells(out, SHEET1)
+    expect(['B1', 'B2', 'B3', 'C3'].map((a) => data.get(a)?.formula)).toEqual([
+      'Other!A1',
+      'Other!A1',
+      'table!A1',
+      'Other!A1',
+    ])
+  })
+
   it('renames a sheet added in the same batch and collapses a chain of renames', async () => {
     const dir = tempDir()
     const out = await book(dir, [['a']])

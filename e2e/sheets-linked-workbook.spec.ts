@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import type { TabsApi } from '../apps/shell/src/shared/tabs-api'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import {
+  launchShell,
+  closeAndSaveVideo,
+  openFixtureFromPicker,
+  waitForPageWithUrl,
+} from './helpers'
 import { writeSource, writeDependent } from '../packages/cli/tests/fixtures/external-links'
 
 test('lists, updates and breaks links to another workbook through the Sheets panel', async () => {
@@ -23,13 +28,7 @@ test('lists, updates and breaks links to another workbook through the Sheets pan
   expect(await xml()).toContain('<f>[2]Sheet1!A1*2</f><v>84</v>')
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'sheets-links' })
   try {
-    await launched.page.evaluate(
-      (path) =>
-        (
-          window as unknown as { aiOffice: { openPath(p: string): Promise<void> } }
-        ).aiOffice.openPath(path),
-      book,
-    )
+    await openFixtureFromPicker(launched, book)
     const page = await waitForPageWithUrl(launched.app, '://sheets/')
     await page
       .locator('.ribbon-tabs')

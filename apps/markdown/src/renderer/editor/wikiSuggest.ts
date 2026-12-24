@@ -162,14 +162,20 @@ async function createNoteAndComplete(
   if (typeof window.markdownApi?.createWikiNote !== 'function') return
   const name = createNameOf(props)
   if (!name) return
+  const { doc, selection } = props.editor.state
   let result: WikiCreateNoteResult
   try {
     result = await window.markdownApi.createWikiNote({ target: name })
   } catch {
     return // an unavailable creator must not break typing
   }
-  if (!result.ok || props.editor.isDestroyed) return
+  if (!result.ok) return
   invalidateWikiNotes()
+  // The file was created, but the original range may now belong to a
+  // different edit (or even a different document after a reload).
+  if (props.editor.isDestroyed) return
+  const current = props.editor.state
+  if (current.doc !== doc || !current.selection.eq(selection)) return
   const open = embed ? '![[' : '[['
   const text = `${open}${result.target}${querySuffixPart(props.query)}]]`
   insertCompletion(props.editor, props.range, text, embed)

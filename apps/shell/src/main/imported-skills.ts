@@ -15,7 +15,7 @@ import {
 import { readFile, readdir } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import JSZip from 'jszip'
-import { classifySkill, parseSkillFrontmatter } from '@genoffice/agent-core'
+import { classifySkill, parseSkillFrontmatter, type SkillFrontmatter } from '@genoffice/agent-core'
 import { getUiLang } from '@genoffice/i18n'
 import type { FoundSkill, RecommendedSkill } from '../shared/found-skill'
 
@@ -40,9 +40,7 @@ export function skillsRoot(userDataDir: string): string {
   return join(userDataDir, 'skills')
 }
 
-function describe(name: string, path: string, text: string): FoundSkill | null {
-  const fm = parseSkillFrontmatter(text)
-  if (!fm) return null
+function describe(name: string, path: string, fm: SkillFrontmatter): FoundSkill {
   return {
     name,
     description: fm.description,
@@ -74,8 +72,8 @@ export async function usableSkills(userDataDir: string): Promise<FoundSkill[]> {
     } catch {
       continue
     }
-    const skill = describe(name, path, text)
-    if (skill) out.push(skill)
+    const fm = parseSkillFrontmatter(text)
+    if (fm) out.push(describe(name, path, fm))
   }
   return out
 }
@@ -137,13 +135,10 @@ function inspectSkillDir(dir: string): void {
 }
 
 function readBack(dest: string): FoundSkill {
-  const skill = describe(
-    basename(dest),
-    join(dest, 'SKILL.md'),
-    readFileSync(join(dest, 'SKILL.md'), 'utf8'),
-  )
-  if (!skill) throw new Error('skill-import:read-back-failed')
-  return skill
+  const path = join(dest, 'SKILL.md')
+  const fm = parseSkillFrontmatter(readFileSync(path, 'utf8'))
+  if (!fm) throw new Error('skill-import:read-back-failed')
+  return describe(basename(dest), path, fm)
 }
 
 function requireSkillMd(dir: string): void {
@@ -358,10 +353,13 @@ export function isKnownSkillPath(path: unknown, root: string): path is string {
 }
 
 /** `metadata:\n  version: x` in the frontmatter, the same shape skills/genoffice uses */
+function metadataVersion(fm: SkillFrontmatter | null): string {
+  return /^\s*version:\s*['"]?([^'"\n]+)/m.exec(fm?.extra.metadata ?? '')?.[1]?.trim() ?? ''
+}
+
 export function skillVersion(path: string): string {
   try {
-    const fm = parseSkillFrontmatter(readFileSync(path, 'utf8'))
-    return /^\s*version:\s*['"]?([^'"\n]+)/m.exec(fm?.extra.metadata ?? '')?.[1]?.trim() ?? ''
+    return metadataVersion(parseSkillFrontmatter(readFileSync(path, 'utf8')))
   } catch {
     return ''
   }
@@ -395,10 +393,11 @@ export async function recommendedSkills(
     } catch {
       continue
     }
-    const skill = describe(name, path, text)
-    if (!skill) continue
-    const category = parseSkillFrontmatter(text)?.extra.category?.trim() || 'other'
-    const version = skillVersion(path)
+    const fm = parseSkillFrontmatter(text)
+    if (!fm) continue
+    const skill = describe(name, path, fm)
+    const category = fm.extra.category?.trim() || 'other'
+    const version = metadataVersion(fm)
     const installedAt = join(skillsRoot(userDataDir), name, 'SKILL.md')
     let state: RecommendedSkill['state'] = 'missing'
     if (existsSync(installedAt)) {

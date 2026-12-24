@@ -2415,6 +2415,44 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     await flush()
   }
 
+  it('drops the previous folder rows on navigation but keeps rows during a same-folder refresh', async () => {
+    let refresh = () => {}
+    api.onUniworkTreeChanged.mockImplementation((cb: (ev: { workspaceId: string }) => void) => {
+      refresh = () => cb({ workspaceId: 'ws-1' })
+      return () => {}
+    })
+    await mountHome('en')
+    const rootRow = '[data-doc-id="doc-1"]'
+    const childRow = '[data-doc-id="child"]'
+    const child = { ...rootItems[2]!, id: 'child', title: 'Child.md', parentId: 'f-board' }
+    let release!: () => void
+    const hold = () =>
+      api.uniworkListChildren.mockImplementationOnce(
+        () =>
+          new Promise<UniworkResult<UniworkFolderChildren>>((resolve) => {
+            release = () => resolve(ok({ items: [child], nextCursor: null }))
+          }),
+      )
+
+    expect(host.querySelector(rootRow)).not.toBeNull()
+    hold()
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-folder-id="f-board"] .dh-folder-open')!.click()
+    })
+    expect(host.querySelector('.uwf-crumb-current')?.textContent).toContain(rootItems[0]!.title)
+    expect(host.querySelector(rootRow)).toBeNull()
+    expect(host.querySelector('[data-folder-menu-for="doc-1"]')).toBeNull()
+    expect(host.querySelector('.uw-pick-skeleton')).not.toBeNull()
+    await act(async () => release())
+    expect(host.querySelector(childRow)).not.toBeNull()
+
+    hold()
+    await act(async () => refresh())
+    expect(host.querySelector(childRow)).not.toBeNull()
+    await act(async () => release())
+    expect(host.querySelector(rootRow)).toBeNull()
+  })
+
   it('lays each document row on the table grid without the uw-pick-row flex class (VDH-1)', async () => {
     await mountHome()
     const rows = Array.from(host.querySelectorAll<HTMLElement>('.dh-doc-row'))

@@ -8,7 +8,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { chmod, link, open, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { chmod, link, mkdtemp, open, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { copyFileExclusive, copyFileFresh, copyFileInPlace } from './copy-file'
 
@@ -31,6 +31,10 @@ const HARDLINK_UNSUPPORTED_CODES: Record<string, true> = {
   EINVAL: true,
 }
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? ''
+/** Windows reports a hard link on FAT/exFAT as EISDIR; elsewhere that code is a real error. */
+const isHardLinkUnsupported = (error: unknown) =>
+  !!HARDLINK_UNSUPPORTED_CODES[errorCode(error)] ||
+  (process.platform === 'win32' && errorCode(error) === 'EISDIR')
 const isRetryableRename = (error: unknown) => RETRYABLE_RENAME_CODES.has(errorCode(error))
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
@@ -97,20 +101,11 @@ async function syncFileBestEffort(path: string): Promise<void> {
   }
 }
 
-function syncFileBestEffortSync(path: string): void {
-  let descriptor: number
-  try {
-    descriptor = openSync(path, 'r+')
-  } catch (error) {
-    if (TOLERATED_SYNC_CODES.has(errorCode(error))) return
-    throw error
-  }
+function syncFileBestEffortSync(descriptor: number): void {
   try {
     fsyncSync(descriptor)
   } catch (error) {
     if (!TOLERATED_SYNC_CODES.has(errorCode(error))) throw error
-  } finally {
-    closeSync(descriptor)
   }
 }
 
@@ -257,13 +252,49 @@ export async function atomicCopyFileExclusive(source: string, filePath: string):
   try {
     await link(tmp, filePath)
   } catch (error) {
-    const code = errorCode(error)
-    if (!HARDLINK_UNSUPPORTED_CODES[code] && !(process.platform === 'win32' && code === 'EISDIR')) {
-      throw error
-    }
+    if (!isHardLinkUnsupported(error)) throw error
     await copyFileExclusive(tmp, filePath)
   } finally {
     await unlink(tmp).catch(() => {})
+  }
+}
+
+type ExclusiveWriter = (target: () => string, bytes: Buffer, retryName: boolean) => Promise<string>
+
+/** Run a set of new-file writes in one private destination-local staging directory. */
+export async function withExclusiveFileWriter<T>(
+  dir: string,
+  use: (write: ExclusiveWriter) => Promise<T>,
+): Promise<T> {
+  const work = await mkdtemp(join(dir, '.uniwork-save-'))
+  let sequence = 0
+  try {
+    return await use(async (target, bytes, retryName) => {
+      const staged = join(work, String(++sequence))
+      await writeFile(staged, bytes, { flag: 'wx' })
+      try {
+        await syncFileBestEffort(staged)
+        let lastCollision: string | undefined
+        for (;;) {
+          const path = target()
+          try {
+            await link(staged, path).catch((error: unknown) => {
+              if (!isHardLinkUnsupported(error)) throw error
+              // A sibling stage may still link where a cross-directory link failed.
+              return atomicCopyFileExclusive(staged, path)
+            })
+            return path
+          } catch (error) {
+            if (!retryName || errorCode(error) !== 'EEXIST' || path === lastCollision) throw error
+            lastCollision = path
+          }
+        }
+      } finally {
+        await unlink(staged).catch(() => {})
+      }
+    })
+  } finally {
+    await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }
 
@@ -277,32 +308,45 @@ export function writeJsonAtomic(filePath: string, value: unknown): void {
   mkdirSync(dirname(filePath), { recursive: true })
   const json = JSON.stringify(value, null, 2)
   const tmp = tempPathBeside(filePath)
-  const removeTemp = () => {
-    try {
-      unlinkSync(tmp)
-    } catch {
-      /* temp never created */
-    }
-  }
+  // Only a failed publication may fall back in place. If staging failed,
+  // the old settings must remain untouched. Never clean up a name we didn't create.
+  const descriptor = openSync(tmp, 'wx')
+  let removeTemp = true
   try {
-    writeFileSync(tmp, json, { encoding: 'utf8', flag: 'wx' })
-    syncFileBestEffortSync(tmp)
+    try {
+      writeFileSync(descriptor, json, 'utf8')
+      syncFileBestEffortSync(descriptor)
+    } finally {
+      closeSync(descriptor)
+    }
     for (let attempt = 0; ; attempt += 1) {
       try {
         renameSync(tmp, filePath)
+        removeTemp = false
         return
       } catch (error) {
-        if (!isRetryableRename(error) || attempt >= RENAME_RETRY_DELAYS_MS.length) throw error
+        if (!isRetryableRename(error)) throw error
+        if (attempt >= RENAME_RETRY_DELAYS_MS.length) break
         sleepSync(RENAME_RETRY_DELAYS_MS[attempt] ?? 0)
       }
     }
-  } catch (error) {
-    if (isRetryableRename(error)) {
-      writeFileSync(filePath, json, 'utf8')
-      removeTemp()
-      return
+    const destination = openSync(filePath, 'w')
+    // Opening for write truncated the target. If its write/close now fails,
+    // the complete staged JSON is the recoverable copy; leave it in place.
+    removeTemp = false
+    try {
+      writeFileSync(destination, json, 'utf8')
+    } finally {
+      closeSync(destination)
     }
-    removeTemp()
-    throw error
+    removeTemp = true
+  } finally {
+    if (removeTemp) {
+      try {
+        unlinkSync(tmp)
+      } catch {
+        /* best effort */
+      }
+    }
   }
 }

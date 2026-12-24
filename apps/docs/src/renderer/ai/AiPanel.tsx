@@ -1,7 +1,8 @@
 import {
-  StepIcon,
+  AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
+  useAttachmentPreviews,
   useSkillAttachments,
   SkillAttachmentDraft,
   SkillAttachmentMenu,
@@ -40,7 +41,7 @@ import {
   useUniworkSendGate,
   useOverlayDock,
 } from '@genoffice/ui'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { Editor } from '@tiptap/core'
 import type { Block } from '@genoffice/docx-engine'
@@ -62,7 +63,7 @@ import {
   type PanelNote,
   type MindMapTreeNode,
 } from '@genoffice/agent-core'
-import { redactTextBetween, type RedactableNode } from './redact-view'
+import { redactDocRange } from './redact-view'
 import {
   composerNoteFor,
   imageGenerationAvailable,
@@ -146,6 +147,8 @@ import attachIcon from '../assets/attach-icon.png'
 import { IconNewChat, IconSidebarCollapse } from '../components/icons'
 import { isWebFrame } from '../capabilities'
 import { docsUniworkBoundForAi } from '../uniwork-doc-state'
+
+const readAttachmentPreview = (path: string) => window.desktop.readAttachmentImage(path)
 
 interface ToolActivity {
   name: string
@@ -482,56 +485,17 @@ export function AiPanel({
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
-  /** data-URL previews for image attachments, keyed by path (Genspark composer thumbnails) */
-  const [attachmentPreviews, setAttachmentPreviews] = useState<Record<string, string>>({})
-  /** image paths with a read already issued — one readAttachmentImage per attach, even while pending */
-  const previewRequestedRef = useRef(new Set<string>())
+  const attachmentPreviews = useAttachmentPreviews({
+    attachments,
+    chat,
+    history: historicChat,
+    imageExtensions: ATTACHMENT_IMAGE_EXTS,
+    readImage: readAttachmentPreview,
+  })
   /** Attachments consumed by earlier sends this session: sending clears the composer, but the
       files skill must keep reading them mid-run and in follow-up turns. Deduped by path
       against the live composer list. */
   const sentAttachmentsRef = useRef<AttachmentMeta[]>([])
-  useEffect(() => {
-    // previews cover the composer plus every image echoed on a sent/history message
-    // (history chips re-read the file by its stored path; a deleted file keeps the placeholder)
-    const wanted = [
-      ...attachments,
-      ...chat.flatMap((e) => e.attachments ?? []),
-      ...historicChat.flatMap((e) => e.attachments ?? []),
-    ]
-    const alive = new Set(wanted.map((a) => a.path))
-    // drop previews (and request markers) of removed attachments, so memory is reclaimed and a re-attach re-reads
-    setAttachmentPreviews((prev) => {
-      const stale = Object.keys(prev).filter((p) => !alive.has(p))
-      if (stale.length === 0) return prev
-      const next = { ...prev }
-      for (const p of stale) delete next[p]
-      return next
-    })
-    for (const p of previewRequestedRef.current) {
-      if (!alive.has(p)) previewRequestedRef.current.delete(p)
-    }
-    for (const a of wanted) {
-      if (!ATTACHMENT_IMAGE_EXTS.has(a.ext) || previewRequestedRef.current.has(a.path)) continue
-      previewRequestedRef.current.add(a.path)
-      void window.desktop
-        .readAttachmentImage(a.path)
-        .then((r) => {
-          if (!previewRequestedRef.current.has(a.path)) return // removed while the read was in flight
-          if (r.ok && r.base64 && r.mime) {
-            setAttachmentPreviews((prev) => ({
-              ...prev,
-              [a.path]: `data:${r.mime};base64,${r.base64}`,
-            }))
-          }
-        })
-        .catch(() => {
-          // A rejected read (bridge error, teardown race) must not leave the
-          // path marked requested forever — that would permanently skip the
-          // thumbnail with no retry. Clear it so the next effect run retries.
-          previewRequestedRef.current.delete(a.path)
-        })
-    }
-  }, [attachments, chat, historicChat])
   /** paints the strip's scrollbar thumb while the user scrolls it (cleared 800ms after the last event) */
   const attachScrollFadeRef = useRef(0)
   const onAttachmentsScroll = (e: React.UIEvent<HTMLDivElement>): void => {
@@ -1159,19 +1123,16 @@ export function AiPanel({
     }
   }, [editor, open])
 
-  // scope chip data, recomputed per render (the scope tick above keeps it fresh)
-  const liveSelection = editor.state.selection
-  const selectionText = liveSelection.empty
-    ? ''
-    : redactTextBetween(
-        editor.getJSON() as RedactableNode,
-        liveSelection.from,
-        liveSelection.to,
-        '\n',
-      )
-        .replace(/\s+/g, ' ')
-        .trim()
-  const hasScopeSelection = selectionText.length > 0
+  // Cache the display summary for this immutable document and range; a send still reads live state.
+  const { doc: scopeDoc, selection } = editor.state
+  const { from, to, empty } = selection
+  const scope = useMemo(() => {
+    if (!open || empty) return null
+    const text = redactDocRange(scopeDoc, from, to).replace(/\s+/g, ' ').trim()
+    return text
+      ? { words: countWords(text), preview: text.length > 400 ? `${text.slice(0, 400)}…` : text }
+      : null
+  }, [scopeDoc, from, to, empty, open])
 
   /** the × on the scope chip: collapse the selection so the run targets the whole document */
   const clearScopeSelection = () => {
@@ -1181,9 +1142,7 @@ export function AiPanel({
   const selectionScopeQuote = (): AiScopeQuoteData | undefined => {
     const { from, to, empty } = editor.state.selection
     if (empty) return undefined
-    const text = redactTextBetween(editor.getJSON() as RedactableNode, from, to, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
+    const text = redactDocRange(editor.state.doc, from, to, ' ').replace(/\s+/g, ' ').trim()
     if (!text) return undefined
     return {
       label: t('aiScopeSelection', { words: countWords(text) }),
@@ -1204,13 +1163,16 @@ export function AiPanel({
   }, [editor])
 
   /** [label](docnav://block/N) links in replies select and scroll to that block */
-  const docNav = {
-    scheme: DOC_NAV_SCHEME,
-    onNavigate: (href: string) => {
-      const index = parseDocNavHref(href)
-      if (index !== null) navigateToBlock(editorRef.current, index)
-    },
-  }
+  const docNav = useMemo(
+    () => ({
+      scheme: DOC_NAV_SCHEME,
+      onNavigate: (href: string) => {
+        const index = parseDocNavHref(href)
+        if (index !== null) navigateToBlock(editorRef.current, index)
+      },
+    }),
+    [],
+  )
 
   // follow the stream, but stop yanking once the user scrolls up to read;
   // `open` dep: re-expanding lands on messages streamed while collapsed
@@ -1376,8 +1338,7 @@ export function AiPanel({
     const display = buildQueueSummary(t('aiQueueSubmitted', { count: entries.length }), entries)
     // consumed at send: the run rewrites the anchored passages, which would
     // orphan the anchors anyway; a failed run is retried via the retry action
-    onQueueConsume?.(editQueue.map((item) => item.qid))
-    runWith(instruction, display)
+    if (runWith(instruction, display)) onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
   const retry = () =>
@@ -1493,6 +1454,10 @@ export function AiPanel({
   // the cleared marker is part of what it compares against the reloaded file (history survives)
   useEffect(() => {
     const onSave = (e: Event) => {
+      const auto = (e as CustomEvent<{ auto?: boolean } | null>).detail?.auto
+      // a mail merge or a template copy settles open cells too, but writes another file: only
+      // saveOnce says whether it is an autosave
+      if (auto === undefined) return
       // what the run changed beside the text is written now: Roll back cannot take it back
       const side = sideStateRef.current
       if (side?.changedParts) {
@@ -1507,8 +1472,7 @@ export function AiPanel({
       }
       // only the user's own Save accepts the marker; an autosave leaves it on screen (the saved
       // bytes never carry it, and the post-save reload ignores it)
-      if ((e as CustomEvent<{ auto?: boolean } | undefined>).detail?.auto !== true)
-        clearAiHighlights()
+      if (!auto) clearAiHighlights()
     }
     window.addEventListener('ai-docs-commit-tables', onSave)
     return () => window.removeEventListener('ai-docs-commit-tables', onSave)
@@ -1665,6 +1629,30 @@ export function AiPanel({
     }
   }
 
+  // Restored entries are read-only. Draft keystrokes should not reparse their Markdown or
+  // rebuild their tool and attachment views. The live conversation is rendered separately.
+  const historicRows = useMemo(
+    () =>
+      open
+        ? historicChat.map((entry, i) => (
+            <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
+              {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
+              {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
+              {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
+                <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
+              )}
+              {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
+              {entry.text && (
+                <div dir="auto">
+                  <Markdown text={entry.text} nav={docNav} />
+                </div>
+              )}
+            </div>
+          ))
+        : null,
+    [historicChat, attachmentPreviews, lang, open, docNav],
+  )
+
   // collapsed: rail only — after all hooks, so the instance and its state survive
   if (!open) {
     // the sidebar setting is off: nothing to show until an explicit AI action opens the panel
@@ -1790,21 +1778,7 @@ export function AiPanel({
           {/* past conversation (read-only transcript, not fed to the model), shown continuously with the current turn */}
           {historicChat.length > 0 && (
             <>
-              {historicChat.map((entry, i) => (
-                <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
-                  {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
-                  {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
-                  {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
-                    <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
-                  )}
-                  {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
-                  {entry.text && (
-                    <div dir="auto">
-                      <Markdown text={entry.text} nav={docNav} />
-                    </div>
-                  )}
-                </div>
-              ))}
+              {historicRows}
               <div className="ai-history-sep">{t('aiHistorySep')}</div>
             </>
           )}
@@ -2218,9 +2192,9 @@ export function AiPanel({
             onQueue={enqueueDraft}
             queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
             header={
-              (hasScopeSelection || attachments.length > 0) && (
+              (scope || attachments.length > 0) && (
                 <>
-                  {hasScopeSelection && (
+                  {scope && (
                     <div className="ai-scope-row">
                       <span className="ai-scope-hint">
                         <button
@@ -2230,7 +2204,7 @@ export function AiPanel({
                           aria-expanded={scopePreviewOpen}
                           data-tip={t('aiScopeSelectionTip')}
                         >
-                          {t('aiScopeSelection', { words: countWords(selectionText) })}
+                          {t('aiScopeSelection', { words: scope.words })}
                         </button>
                         <button
                           type="button"
@@ -2247,13 +2221,7 @@ export function AiPanel({
                           </svg>
                         </button>
                       </span>
-                      {scopePreviewOpen && (
-                        <div className="ai-scope-preview">
-                          {selectionText.length > 400
-                            ? `${selectionText.slice(0, 400)}…`
-                            : selectionText}
-                        </div>
-                      )}
+                      {scopePreviewOpen && <div className="ai-scope-preview">{scope.preview}</div>}
                     </div>
                   )}
                   {attachments.length > 0 && (
@@ -2477,76 +2445,10 @@ function RollbackButton({ disabled, onClick }: { disabled: boolean; onClick: () 
  *  and a manual toggle that always wins. Rows inside are step rows with 1px connectors. */
 function ToolChipList({ tools }: { tools: ToolActivity[] }) {
   const { t: tr, lang } = useI18n()
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  const [userOpen, setUserOpen] = useState<boolean | null>(null)
-
-  const toggle = (j: number) => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(j)) next.delete(j)
-      else next.add(j)
-      return next
-    })
-  }
-
-  const anyRunning = tools.some((tool) => tool.running)
-  const open = userOpen ?? anyRunning
-  const label = anyRunning ? tr('aiGroupWorking') : workedStepsLabel(tr, lang, tools.length)
-
   return (
-    <div className="ai-work-group">
-      <button
-        type="button"
-        className={`ai-work-group-summary${anyRunning ? ' running' : ''}`}
-        aria-expanded={open}
-        onClick={() => setUserOpen(!open)}
-      >
-        {anyRunning && !open && <span className="ai-tool-chip-spinner" aria-hidden />}
-        <span className="ai-work-group-label">{label}</span>
-        <span className={`ai-tool-chip-caret${open ? ' open' : ''}`} aria-hidden>
-          ›
-        </span>
-      </button>
-      <div className={`ai-work-group-body${open ? ' open' : ''}`}>
-        <div className="ai-work-group-body-inner">
-          {tools.map((tool, j) => {
-            const hasOutput = !tool.running && !!tool.output
-            const isOpen = expanded.has(j)
-            const stepStatus = tool.running ? 'running' : tool.isError ? 'error' : 'done'
-            return (
-              <div key={j} className="ai-step-row">
-                <span className={`ai-step-icon ${stepStatus}`} aria-hidden>
-                  <StepIcon status={stepStatus} />
-                </span>
-                <div className="ai-step-content">
-                  {hasOutput ? (
-                    <button
-                      type="button"
-                      className="ai-step-title clickable"
-                      data-tip={tool.name}
-                      aria-expanded={isOpen}
-                      onClick={() => toggle(j)}
-                    >
-                      {tool.summary}
-                    </button>
-                  ) : (
-                    <span className="ai-step-title" data-tip={tool.name}>
-                      {tool.summary}
-                    </span>
-                  )}
-                  {hasOutput && isOpen && (
-                    <div className="ai-step-detail">
-                      <div className="ai-tool-output">
-                        <div className="ai-tool-output-pre">{tool.output}</div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
+    <AiWorkGroup
+      tools={tools}
+      label={(running, n) => (running ? tr('aiGroupWorking') : workedStepsLabel(tr, lang, n))}
+    />
   )
 }

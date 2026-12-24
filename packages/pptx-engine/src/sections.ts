@@ -20,7 +20,8 @@
  * references.
  */
 import { randomUUID } from 'node:crypto'
-import { resolveTarget } from './zip'
+import { resolveTarget, type PackageArchive } from './zip'
+import { slideIdList } from './slide-ids'
 import { escapeXmlAttr } from './xml-utils'
 import { unescapeXml } from './notes'
 import type { OpenedPptx } from './index'
@@ -63,16 +64,17 @@ function readSlideEntries(opened: OpenedPptx): SlideEntry[] {
   const { archive, deck } = opened
   const pres = archive.readText(PRES_PATH)
   if (!pres) return []
-  const inner = /<p:sldIdLst>([\s\S]*?)<\/p:sldIdLst>/.exec(pres)?.[1] ?? ''
   const rels = archive.readRels(PRES_PATH)
+  const indexByPath = new Map<string, number>()
+  deck.slides.forEach((slide, i) => {
+    if (!indexByPath.has(slide.path)) indexByPath.set(slide.path, i)
+  })
   const out: SlideEntry[] = []
-  for (const m of inner.matchAll(/<p:sldId\b[^>]*\/>/g)) {
-    const sldId = /\bid="(\d+)"/.exec(m[0])?.[1]
-    const rId = /\br:id="([^"]+)"/.exec(m[0])?.[1]
-    if (!sldId || !rId) continue
+  for (const { sldId, rId } of slideIdList(pres).refs) {
+    if (!/^\d+$/.test(sldId) || !rId) continue
     const rel = rels.get(rId)
     const path = rel ? resolveTarget(PRES_PATH, rel.target) : undefined
-    const deckIndex = path ? deck.slides.findIndex((s) => s.path === path) : -1
+    const deckIndex = path ? (indexByPath.get(path) ?? -1) : -1
     out.push({ sldId, rId, deckIndex, path })
   }
   return out
@@ -95,7 +97,8 @@ export function slideIdOfPath(opened: OpenedPptx, slidePath: string): string | u
 export function slideIdsByPath(opened: OpenedPptx): Map<string, string> {
   const out = new Map<string, string>()
   for (const e of readSlideEntries(opened)) {
-    if (e.path) out.set(e.path, e.sldId)
+    // Match slideIdOfPath even if two presentation entries target the same part.
+    if (e.path && !out.has(e.path)) out.set(e.path, e.sldId)
   }
   return out
 }
@@ -139,7 +142,20 @@ export function setSections(opened: OpenedPptx, sections: SectionInfo[]): void {
   const pres = archive.readText(PRES_PATH)
   if (!pres) return
   const byIndex = new Map(readSlideEntries(opened).map((e) => [e.deckIndex, e.sldId]))
+  archive.entries.set(
+    PRES_PATH,
+    Buffer.from(
+      writeSectionList(pres, sections, (i) => byIndex.get(i)),
+      'utf8',
+    ),
+  )
+}
 
+function writeSectionList(
+  pres: string,
+  sections: SectionInfo[],
+  idAt: (i: number) => string | undefined,
+): string {
   // First remove the whole p:ext hosting the existing sectionLst; drop the extLst too if it becomes empty
   let next = pres.replace(
     /<p:ext\b[^>]*>\s*<p14:sectionLst[\s\S]*?<\/p14:sectionLst>\s*<\/p:ext>/,
@@ -150,7 +166,7 @@ export function setSections(opened: OpenedPptx, sections: SectionInfo[]): void {
   if (sections.length) {
     const secXml = sections
       .map((s) => {
-        const ids = s.slideIndices.map((i) => byIndex.get(i)).filter((v): v is string => v != null)
+        const ids = s.slideIndices.map(idAt).filter((v): v is string => v != null)
         const lst = ids.length
           ? `<p14:sldIdLst>${ids.map((id) => `<p14:sldId id="${id}"/>`).join('')}</p14:sldIdLst>`
           : '<p14:sldIdLst/>'
@@ -166,7 +182,7 @@ export function setSections(opened: OpenedPptx, sections: SectionInfo[]): void {
       next = next.replace('</p:presentation>', () => `<p:extLst>${ext}</p:extLst></p:presentation>`)
     }
   }
-  archive.entries.set(PRES_PATH, Buffer.from(next, 'utf8'))
+  return next
 }
 
 /**
@@ -285,6 +301,35 @@ export function removeSection(
   return getSections(opened)
 }
 
+/** Put whole references in the requested order without rewriting the bytes between them. */
+function writeSlideOrder(
+  archive: PackageArchive,
+  order: number[],
+  sections?: SectionInfo[],
+): boolean {
+  const pres = archive.readText(PRES_PATH)
+  if (!pres) return false
+  const { refs, closeAt } = slideIdList(pres)
+  if (closeAt < 0 || refs.length !== order.length) return false
+  const parts: string[] = []
+  let end = 0
+  for (const [i, ref] of refs.entries()) {
+    const source = refs[order[i]!]!
+    parts.push(pres.slice(end, ref.start), pres.slice(source.start, source.end))
+    end = ref.end
+  }
+  parts.push(pres.slice(end))
+  const ordered = parts.join('')
+  const xml = sections
+    ? writeSectionList(ordered, sections, (i) => {
+        const id = refs[order[i]!]!.sldId
+        return /^\d+$/.test(id) ? id : undefined
+      })
+    : ordered
+  archive.entries.set(PRES_PATH, Buffer.from(xml, 'utf8'))
+  return true
+}
+
 /**
  * Move slide fromIndex to toIndex (the insertion index after removal, i.e.
  * drag-drop semantics). Keeps presentation.xml's sldIdLst order and deck.slides
@@ -309,38 +354,24 @@ export function moveSlide(opened: OpenedPptx, fromIndex: number, toIndex: number
     })
   }
 
-  // presentation.xml sldIdLst: move the sldId tag wholesale (id/rId travel with it)
-  const pres = archive.readText(PRES_PATH)
-  if (!pres) return false
-  const m = /<p:sldIdLst>([\s\S]*?)<\/p:sldIdLst>/.exec(pres)
-  if (!m) return false
-  const tags = [...m[1]!.matchAll(/<p:sldId\b[^>]*\/>/g)].map((t) => t[0])
-  if (tags.length !== total) return false
-  const [tag] = tags.splice(fromIndex, 1)
-  tags.splice(to, 0, tag!)
-  archive.entries.set(
-    PRES_PATH,
-    Buffer.from(
-      pres.replace(m[0], () => `<p:sldIdLst>${tags.join('')}</p:sldIdLst>`),
-      'utf8',
-    ),
-  )
-
-  // Sync deck.slides
-  const [slide] = deck.slides.splice(fromIndex, 1)
-  deck.slides.splice(to, 0, slide!)
-
+  const order = range(0, total)
+  order.splice(fromIndex, 1)
+  order.splice(to, 0, fromIndex)
+  let rebuilt: SectionInfo[] | undefined
   // Section membership: the moved slide adopts the label of the slide it displaces at the drop point (keeping sections contiguous), written back in the new order
   if (labels) {
     labels.splice(fromIndex, 1)
     const adopt = to < labels.length ? labels[to]! : (labels[labels.length - 1] ?? -1)
     labels.splice(to, 0, adopt)
-    const rebuilt = cur.map((s, si) => ({
-      ...s,
-      slideIndices: labels!.flatMap((l, pos) => (l === si ? [pos] : [])),
-    }))
-    setSections(opened, rebuilt)
+    rebuilt = cur.map((s) => ({ ...s, slideIndices: [] as number[] }))
+    const groups = rebuilt
+    labels.forEach((section, pos) => groups[section]?.slideIndices.push(pos))
   }
+  if (!writeSlideOrder(archive, order, rebuilt)) return false
+
+  // Sync deck.slides
+  const [slide] = deck.slides.splice(fromIndex, 1)
+  deck.slides.splice(to, 0, slide!)
   return true
 }
 
@@ -368,25 +399,6 @@ export function moveSection(
   const newOldOrder = [...lead, ...order.flatMap((s) => s.slideIndices)]
   if (newOldOrder.length !== total) return null
 
-  // Sync presentation.xml sldIdLst order (sldId tags moved wholesale, id/rId travel with them)
-  const pres = archive.readText(PRES_PATH)
-  if (!pres) return null
-  const m = /<p:sldIdLst>([\s\S]*?)<\/p:sldIdLst>/.exec(pres)
-  if (!m) return null
-  const tags = [...m[1]!.matchAll(/<p:sldId\b[^>]*\/>/g)].map((t) => t[0])
-  if (tags.length !== total) return null
-  const newInner = newOldOrder.map((i) => tags[i]!).join('')
-  archive.entries.set(
-    PRES_PATH,
-    Buffer.from(
-      pres.replace(m[0], () => `<p:sldIdLst>${newInner}</p:sldIdLst>`),
-      'utf8',
-    ),
-  )
-
-  // Sync deck.slides order
-  deck.slides = newOldOrder.map((i) => deck.slides[i]!)
-
   // Recompute section indices for the new slide order and write back
   let pos = lead.length
   const rebuilt = order.map((s) => {
@@ -394,6 +406,9 @@ export function moveSection(
     pos += s.slideIndices.length
     return { ...s, slideIndices: indices }
   })
-  setSections(opened, rebuilt)
+  if (!writeSlideOrder(archive, newOldOrder, rebuilt)) return null
+
+  // Sync deck.slides order
+  deck.slides = newOldOrder.map((i) => deck.slides[i]!)
   return getSections(opened)
 }

@@ -18,6 +18,8 @@ import '@genoffice/ui/ribbon-collapse.css'
 import '@genoffice/ui/ai-panel-prefs.css'
 import '@genoffice/ui/ai-scope-quote.css'
 import '@genoffice/ui/image-dialogs.css'
+import '@genoffice/ui/clarify-card-base.css'
+import '@genoffice/ui/clarify-chip.css'
 import './styles.css'
 // after styles.css: the shared AI panel skin overrides the per-app panel look
 import '@genoffice/ui/ai-panel.css'

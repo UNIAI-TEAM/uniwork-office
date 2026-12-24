@@ -1,5 +1,5 @@
+import { sheetXml } from './office-archive'
 import { test, expect } from '@playwright/test'
-import { execSync } from 'node:child_process'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -25,10 +25,6 @@ async function waitForWorkbook(page: Page): Promise<void> {
     timeout: 30_000,
   })
   await page.waitForTimeout(1_500)
-}
-
-function sheetXml(workbookPath: string): string {
-  return execSync(`unzip -p "${workbookPath}" xl/worksheets/sheet1.xml`).toString()
 }
 
 test.describe('sheets: the grid grows ahead of the viewport', () => {
@@ -83,8 +79,8 @@ test.describe('sheets: the grid grows ahead of the viewport', () => {
       // The cursor reaching column 30 is not enough on its own: a grid that did
       // not grow would still let the selection wander past the edge, and the
       // write would land nowhere. Only the saved file proves the cell existed.
-      await expect(() => {
-        expect(sheetXml(workbook), 'the cell past Z was never written').toContain('PastZ')
+      await expect(async () => {
+        expect(await sheetXml(workbook), 'the cell past Z was never written').toContain('PastZ')
       }).toPass({ timeout: 20_000 })
     } finally {
       await closeAndSaveVideo(launched, 'sheets-grid-growth')

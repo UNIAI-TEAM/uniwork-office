@@ -12,6 +12,12 @@ interface SheetTarget extends Sheet {
 
 const focusVersions = new WeakMap<object, number>()
 
+/// Invalidate restores scheduled before the user chose a sheet. Native tab
+/// clicks activate it inside Univer, without going through focusWorksheet.
+export function noteSheetNavigation(workbook: object): void {
+  focusVersions.set(workbook, (focusVersions.get(workbook) ?? 0) + 1)
+}
+
 /// Row/col property commands and SetRangeValuesCommand tail a selection op
 /// onto the written sheet, and Univer's ActiveWorksheetController then
 /// asynchronously activates whichever sheet the selection landed on.
@@ -55,6 +61,6 @@ export function keepActiveSheet<T>(worksheet: Sheet, run: () => T): T {
 /** Give explicit navigation priority over previously queued background restores. */
 export function focusWorksheet(worksheet: Sheet, activate: () => void): void {
   const workbook = (worksheet as SheetTarget).getWorkbook?.()
-  if (workbook) focusVersions.set(workbook, (focusVersions.get(workbook) ?? 0) + 1)
+  if (workbook) noteSheetNavigation(workbook)
   activate()
 }

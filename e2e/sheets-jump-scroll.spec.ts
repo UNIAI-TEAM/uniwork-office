@@ -31,12 +31,13 @@ async function gridState(sheets: Page): Promise<GridState> {
       univerAPI: {
         getActiveWorkbook(): {
           getActiveRange(): { getRange(): { startRow: number; endRow: number } } | null
-          getActiveSheet(): { getVisibleRange(): { startRow: number; endRow: number } }
+          getActiveSheet(): { getVisibleRange(): { startRow: number; endRow: number } | undefined }
         }
       }
     }
     const workbook = debug.univerAPI.getActiveWorkbook()
-    const visible = workbook.getActiveSheet().getVisibleRange()
+    // no range until the grid has drawn once
+    const visible = workbook.getActiveSheet().getVisibleRange() ?? { startRow: -1, endRow: -1 }
     const selection = workbook.getActiveRange()?.getRange() ?? { startRow: -1, endRow: -1 }
     return {
       visible: { startRow: visible.startRow, endRow: visible.endRow },

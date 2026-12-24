@@ -6,6 +6,7 @@ import type {
   NoteProps,
   LineNumbering,
 } from './types'
+import { COLS_ELEMENT, columnSettings, editColumns } from './section-columns'
 import { onOffTagIn } from './parse-xml-text'
 
 /** US Letter, portrait, 1-inch margins */
@@ -147,6 +148,7 @@ export function sectionSettingsFromXml(
   xml: string,
   opts: { gutterAtTop?: boolean } = {},
 ): SectionSettings {
+  xml = liveSectPr(xml)
   const pgSz = /<w:pgSz[^>]*\/?>/.exec(xml)?.[0] ?? ''
   const pgMar = /<w:pgMar[^>]*\/?>/.exec(xml)?.[0] ?? ''
 
@@ -164,14 +166,6 @@ export function sectionSettingsFromXml(
       ...(Number.isFinite(charSpace) ? { charSpace } : {}),
     }
   }
-
-  // explicit unequal column widths (w:cols > w:col children). w:col is an empty
-  // element, so matching its start tag covers both the self-closing and the paired
-  // spelling, and either attribute quote style
-  const colsElement = /<w:cols[^>]*>[\s\S]*?<\/w:cols>/.exec(xml)?.[0]
-  const colWidths = (colsElement?.match(/<w:col [^>]*w:w=["'][\d.]+["'][^>]*>/g) ?? [])
-    .map((tag) => intAttr(tag, 'w:w', 0))
-    .filter((w) => w > 0)
 
   const pageBorderProps = pageBorderPropsOf(xml)
   const footnotePr = notePropsFromXml(xml, 'w:footnotePr')
@@ -201,16 +195,13 @@ export function sectionSettingsFromXml(
     ...(vAlignOf(xml) ? { vAlign: vAlignOf(xml) } : {}),
     pageBorder: hasVisiblePageBorder(xml),
     ...(pageBorderProps ? { pageBorderProps } : {}),
-    columns: intAttr(/<w:cols[^>]*\/?>/.exec(xml)?.[0] ?? '', 'w:num', 1),
-    colSpace: intAttr(/<w:cols[^>]*\/?>/.exec(xml)?.[0] ?? '', 'w:space', 720),
-    ...(colWidths.length >= 2 ? { colWidths } : {}),
+    ...columnSettings(COLS_ELEMENT.exec(xml)?.[0] ?? ''),
     ...(lineNumbers ? { lineNumbers } : {}),
     ...(onOffTagIn(xml, 'w:bidi') ? { bidi: true } : {}),
     ...(docGrid ? { docGrid } : {}),
     ...(textDirectionOf(xml) ? { textDirection: textDirectionOf(xml) } : {}),
     ...(footnotePr ? { footnotePr } : {}),
     ...(footnoteColumnsOf(xml) ? { footnoteColumns: footnoteColumnsOf(xml) } : {}),
-    ...(/<w:cols\b[^>]*\bw:sep=["'](?:1|true)["']/.test(xml) ? { colSep: true } : {}),
     ...(endnotePr ? { endnotePr } : {}),
   }
 }
@@ -272,7 +263,8 @@ export function readSectionSettings(parsed: ParsedDoc): SectionSettings {
   return sectionSettingsFromXml(sectBlock?.originalXml ?? '', { gutterAtTop: parsed.gutterAtTop })
 }
 
-const SECT_PR_RE = /<w:sectPr[^>]*\/>|<w:sectPr[\s\S]*?<\/w:sectPr>/
+const SECT_PR_RE =
+  /<w:sectPr(?=[\s/>])[^>]*(?:\/>|>[\s\S]*?(?:<w:sectPrChange\b[\s\S]*?<\/w:sectPrChange>\s*)?<\/w:sectPr>)/
 
 /** On/off flag element (w:titlePg, w:evenAndOddHeaders, …) present and not switched
  *  off: matches self-closing and paired forms, w:val="0|false|off" counts as off. */
@@ -430,18 +422,6 @@ export function readSections(parsed: ParsedDoc): SectionInfo[] {
 }
 
 /**
- * A kept w:cols element whose values were loaded fractional: round them in
- * place so the saved markup is schema-valid without touching its structure.
- */
-function roundColsInPlace(xml: string, cols: string): string {
-  const rounded = cols.replace(
-    / w:(num|space|w)="(\d+\.\d+)"/g,
-    (_m, name: string, v: string) => ` w:${name}="${Math.round(parseFloat(v))}"`,
-  )
-  return rounded === cols ? xml : xml.replace(cols, rounded)
-}
-
-/**
  * w:pgBorders for pageBorderProps. Without props the legacy single-line box
  * (½ pt, 24 pt from the page edge) is written; props with no sides yield ''.
  */
@@ -478,7 +458,9 @@ export function pageBordersXml(props: SectionSettings['pageBorderProps']): strin
 export function applySectionSettings(sectPrXml: string, settings: SectionSettings): string {
   const orient = settings.orientation === 'landscape' ? ' w:orient="landscape"' : ''
   const pgSz = `<w:pgSz w:w="${settings.pageWidth}" w:h="${settings.pageHeight}"${orient}/>`
-  let xml = sectPrXml
+  const live = liveSectPr(sectPrXml)
+  const history = sectPrXml.slice(live.length)
+  let xml = history ? live + '</w:sectPr>' : sectPrXml
   if (/<w:pgSz[^>]*\/?>/.test(xml)) {
     xml = xml.replace(/<w:pgSz[^>]*\/?>/, pgSz)
   } else {
@@ -530,64 +512,16 @@ export function applySectionSettings(sectPrXml: string, settings: SectionSetting
     if (pgBorders) xml = xml.replace(/(<w:pgMar[^>]*\/>)/, `$1${pgBorders}`)
   }
 
-  // columns (w:cols may be self-closing or carry explicit <w:col> children)
-  const colsMatch = /<w:cols[^>]*\/>|<w:cols[^>]*>[\s\S]*?<\/w:cols>/.exec(xml)
-  const numAttr = settings.columns > 1 ? ` w:num="${settings.columns}"` : ''
-  const colsAnchor = (tag: string): string => {
-    const anchor = /(<w:pgBorders[\s\S]*?<\/w:pgBorders>|<w:pgMar[^>]*\/>)/.exec(xml)
-    if (anchor) return xml.replace(anchor[0], `${anchor[0]}${tag}`)
-    return xml.replace(/<\/w:sectPr>/, `${tag}</w:sectPr>`)
-  }
-  if (
-    settings.colWidths !== undefined &&
-    settings.columns > 1 &&
-    settings.colWidths.length === settings.columns
-  ) {
-    // explicit unequal widths: rebuild the element (opt-in via colWidths) —
-    // unless the document already carries exactly these values (round-trip)
-    const currentWidths = (colsMatch?.[0].match(/<w:col [^>]*w:w=["'][\d.]+["'][^>]*>/g) ?? []).map(
-      (t) => intAttr(t, 'w:w', 0),
-    )
-    const unchanged =
-      colsMatch !== null &&
-      intAttr(colsMatch[0], 'w:num', 1) === settings.columns &&
-      currentWidths.length === settings.colWidths.length &&
-      currentWidths.every((w, i) => w === settings.colWidths![i])
-    if (!unchanged) {
-      const space = settings.colSpace ?? 720
-      const children = settings.colWidths
-        .map((w, i) =>
-          i < settings.colWidths!.length - 1
-            ? `<w:col w:w="${w}" w:space="${space}"/>`
-            : `<w:col w:w="${w}"/>`,
-        )
-        .join('')
-      const tag = `<w:cols${numAttr} w:space="${space}" w:equalWidth="0">${children}</w:cols>`
-      xml = colsMatch ? xml.replace(colsMatch[0], tag) : colsAnchor(tag)
-    } else if (colsMatch) {
-      xml = roundColsInPlace(xml, colsMatch[0])
-    }
-  } else if (colsMatch) {
-    const openTag = /^<w:cols[^>]*>/.exec(colsMatch[0])?.[0] ?? colsMatch[0]
-    const selfClosing = colsMatch[0].endsWith('/>')
-    const currentNum = String(intAttr(openTag, 'w:num', 1))
-    if (selfClosing || currentNum !== String(settings.columns)) {
-      // explicit per-column widths only stay valid while the count is unchanged
-      let tag = openTag.replace(/ w:num="[\d.]+"/, '').replace(/\/?>$/, '/>')
-      if (numAttr) tag = tag.replace(/^<w:cols/, `<w:cols${numAttr}`)
-      // honor an explicitly different column gap (720 = OOXML default); equal
-      // values leave the tag byte-identical for round-trip safety
-      if (settings.colSpace !== undefined && settings.colSpace !== intAttr(tag, 'w:space', 720)) {
-        tag = / w:space="[\d.]+"/.test(tag)
-          ? tag.replace(/ w:space="[\d.]+"/, ` w:space="${settings.colSpace}"`)
-          : tag.replace(/\/>$/, ` w:space="${settings.colSpace}"/>`)
-      }
-      xml = xml.replace(colsMatch[0], tag)
-    } else {
-      xml = roundColsInPlace(xml, colsMatch[0])
-    }
-  } else if (numAttr) {
-    xml = colsAnchor(`<w:cols${numAttr} w:space="${settings.colSpace ?? 425}"/>`)
+  const cols = COLS_ELEMENT.exec(xml)?.[0] ?? ''
+  const next = editColumns(cols, settings)
+  if (next !== cols) {
+    if (cols) xml = xml.replace(cols, () => next)
+    else
+      xml = insertBefore(
+        xml,
+        next,
+        /<w:(?:formProt|vAlign|noEndnote|titlePg|textDirection|bidi|rtlGutter|docGrid|printerSettings|sectPrChange)[\s/>]|<w15:footnoteColumns[\s/>]/,
+      )
   }
 
   // footnote columns (w15:footnoteColumns, where Word writes it: last, before a tracked
@@ -628,7 +562,7 @@ export function applySectionSettings(sectPrXml: string, settings: SectionSetting
       xml = xml.replace(BIDI_ELEMENT, '')
     }
   }
-  return xml
+  return history ? xml.slice(0, -'</w:sectPr>'.length) + history : xml
 }
 
 /**

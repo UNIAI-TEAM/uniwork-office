@@ -54,6 +54,11 @@ vi.mock('@genoffice/agent-core', async (orig) => {
 })
 
 import { AiPanel } from '../src/renderer/ai/AiPanel'
+import {
+  addQueueAnchor,
+  queueAnchorRange,
+  removeQueueAnchors,
+} from '../src/renderer/editor/ai-queue-anchors'
 
 const flush = async (): Promise<void> => {
   await act(async () => {
@@ -102,7 +107,7 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
    * mount (UniWork AI offered or not, its disclosure of the untitled document acknowledged or not),
    * let the picker publish its need, then fire an auto-run preset
    */
-  async function mountThenPreset(opts: { offered: boolean; acked: boolean }) {
+  async function mountThenPreset(opts: { offered: boolean; acked: boolean; queue?: boolean }) {
     setUniworkAiAvailable(opts.offered)
     if (opts.acked) ackUniworkDisclosureInFile('local')
     editor = new Editor({
@@ -122,6 +127,10 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
+    const editQueue = opts.queue
+      ? [{ qid: 'q1', instruction: 'Rephrase', capturedText: 'Saved' }]
+      : []
+    if (opts.queue) addQueueAnchor(editor, 'q1', 1, 6)
     const settings = defaultAiSettings()
     const expand = vi.fn()
     // the model chip (and so the need hint) reads the saved settings through the preload bridge
@@ -149,6 +158,8 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
             settings,
             open: opts2.open ?? true,
             onExpand: expand,
+            editQueue,
+            onQueueConsume: (ids: string[]) => removeQueueAnchors(editor!, ids),
             ...(opts2.filePath ? { filePath: opts2.filePath } : {}),
             ...(opts2.nonce === undefined
               ? {}
@@ -177,6 +188,21 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
       },
     }
   }
+
+  it('keeps an anchored edit when Send is refused and consumes it only after an accepted send', async () => {
+    await mountThenPreset({ offered: true, acked: false, queue: true })
+    act(() => setAiModelNeedHint(null))
+    const send = container!.querySelector<HTMLButtonElement>('.ai-queue-foot .ai-queue-send')!
+    act(() => send.click())
+    expect(harness.runs).toEqual([])
+    expect(queueAnchorRange(editor!.state, 'q1')).toEqual({ from: 1, to: 6 })
+    act(() => container!.querySelector<HTMLButtonElement>('[role="region"] button')!.click())
+    act(() => send.click())
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(harness.runs[0]).toContain('target text: "Saved"')
+    expect(queueAnchorRange(editor!.state, 'q1')).toBeNull()
+  })
 
   it('not offered: a preset starts no turn and leaves no bubble', async () => {
     await mountThenPreset({ offered: false, acked: true })

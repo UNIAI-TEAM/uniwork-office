@@ -108,6 +108,25 @@ describe('parse map', () => {
     expect(img.inner[0]).toBe(img.inner[1])
   })
 
+  it('keeps the nearest HTML element for repeated cursor moves, cross-element ranges and edited buffers', () => {
+    const rows = Array.from(
+      { length: 1400 },
+      (_, i) => '<article><b>item ' + i + '</b><i>detail</i></article>',
+    ).join('')
+    const check = (text: string, map: ReturnType<typeof buildParseMap>) => {
+      for (const n of [1100, 1, 71, 1361, 20, 1100]) {
+        const pos = text.indexOf('item ' + n + '</b>')
+        expect(elementCovering(map, pos, pos + 1)?.tag).toBe('b')
+        expect(elementCovering(map, pos, text.indexOf('detail', pos) + 2)?.tag).toBe('article')
+        expect(elementCovering(map, pos, pos)?.startTag[0]).toBe(pos - 3)
+      }
+    }
+    const original = buildParseMap(rows, 1)
+    check(rows, original)
+    const edited = '<p>new before selection</p>' + rows
+    check(edited, buildParseMap(edited, 2, original))
+  })
+
   it('skips implied elements and handles implied end tags without overlapping siblings', () => {
     const text = '<div id=a>\n<p>one\n<p>two <b>bold\n<ul><li>x<li>y</ul>\n</div>'
     const map = buildParseMap(text, 1)

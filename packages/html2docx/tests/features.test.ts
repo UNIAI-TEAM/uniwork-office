@@ -1664,3 +1664,105 @@ test('maps document meta, html lang, and footer page numbers to native Word part
   assert.match(footer, />NUMPAGES</)
   assert.match(footer, /社外秘/) // public-hygiene: fixture
 })
+
+test('keeps linked inline pictures clickable without changing their size', async () => {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="16"><rect width="24" height="16" fill="teal"/></svg>'
+  const icon =
+    '<img src="data:image/svg+xml,' + encodeURIComponent(svg) + '" width="24" height="16">'
+  const { xml } = await convertHtml(
+    '<h1 id="notes">Notes</h1><p>See <a href="#notes">' +
+      icon +
+      '</a> or <a href="https://example.invalid/guide">' +
+      icon +
+      '</a> today.</p>',
+    'linked-icons',
+  )
+  const doc = await xml('word/document.xml')
+  const rels = await xml('word/_rels/document.xml.rels')
+  const target = doc.match(/<w:bookmarkStart[^>]*w:name="([^"]+)"/)?.[1]
+  const pictures = (doc.match(/<w:hyperlink\b[^>]*>[\s\S]*?<\/w:hyperlink>/g) ?? []).filter(
+    (link) => link.includes('<w:drawing>'),
+  )
+  assert.equal(pictures.length, 2)
+  assert.ok(target && pictures[0].includes('w:anchor="' + target + '"'))
+  const id = pictures[1].match(/r:id="([^"]+)"/)?.[1]
+  assert.ok(
+    id &&
+      rels
+        .match(/<Relationship\b[^>]+\/>/g)
+        ?.some(
+          (rel) =>
+            rel.includes('Id="' + id + '"') &&
+            rel.includes('Target="https://example.invalid/guide"') &&
+            rel.includes('TargetMode="External"'),
+        ),
+  )
+  for (const picture of pictures) assert.match(picture, /<wp:extent cx="228600" cy="152400"/)
+})
+
+test('preserves spaces and tabs only where CSS preserves them', async () => {
+  const { ir } = await convertHtml(
+    '<p style="white-space:pre-wrap">  West   |   East\n    Gate  2\tB</p>' +
+      '<p style="white-space:break-spaces">  Building   Two</p>' +
+      '<p style="white-space:pre-line">Next   date\nSpring   fair</p>' +
+      '<p>Normal   spaces</p>',
+    'preserved-spacing',
+  )
+  const lines = ir
+    .filter((node) => node.type === 'para')
+    .map((node) => (node.runs as { text: string }[]).map((run) => run.text).join(''))
+  assert.deepEqual(lines, [
+    '  West   |   East\n    Gate  2\tB',
+    '  Building   Two',
+    'Next date\nSpring fair',
+    'Normal spaces',
+  ])
+})
+
+test.each(['before load', 'generate'])(
+  'honors ordinary conversion cancellation: %s',
+  async (stage) => {
+    const controller = new AbortController()
+    const driver = await PlaywrightDriver.create(browser, A4)
+    const stages: string[] = []
+    try {
+      if (stage === 'before load') controller.abort()
+      await assert.rejects(
+        convertHtmlToDocx({ url: 'data:text/html,<h1>Schedule</h1>' }, driver, {
+          signal: controller.signal,
+          onProgress: ({ stage: name, pct }) => {
+            stages.push(name + ':' + pct)
+            if (stage === 'generate' && name === 'generate' && pct === 0) {
+              queueMicrotask(() => controller.abort())
+            }
+          },
+        }),
+        { name: 'AbortError' },
+      )
+      if (stage === 'before load')
+        assert.equal(await driver.evaluate(() => location.href), 'about:blank')
+      else assert.ok(stages.includes('generate:0'))
+      assert.ok(!stages.includes('generate:100'))
+    } finally {
+      await driver.close()
+    }
+  },
+)
+
+test('keeps a linked map wider than an inline icon between its surrounding paragraphs', async () => {
+  const { xml } = await convertHtml(
+    '<h2 id="schedule">Schedule</h2><p>Start <a href="#schedule"><img width="80" height="40" alt="Map" ' +
+      'src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2280%22 height=%2240%22%3E%3Crect width=%2280%22 height=%2240%22 fill=%22teal%22/%3E%3C/svg%3E"></a> finish.</p>',
+    'linked-map',
+  )
+  const doc = await xml('word/document.xml')
+  const bookmark = doc.match(/<w:bookmarkStart[^>]*w:name="([^"]+)"/)?.[1]
+  const link = doc.match(/<w:hyperlink\b[^>]*>[\s\S]*?<\/w:hyperlink>/)?.[0]
+  assert.ok(bookmark && link?.includes('w:anchor="' + bookmark + '"'))
+  assert.ok(link.includes('<w:drawing>'))
+  const before = doc.indexOf('>Start<')
+  assert.ok(
+    before >= 0 && before < doc.indexOf(link) && doc.indexOf(link) < doc.indexOf('>finish.<'),
+  )
+})

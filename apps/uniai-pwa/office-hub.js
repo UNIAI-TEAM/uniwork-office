@@ -278,7 +278,8 @@
    * @returns {Promise<OfficeDoc>}
    */
   async function ingestLocalFile(file) {
-    const kind = kindFromFileName(file.name)
+    const namedKind = kindFromFileName(file.name)
+    const kind = namedKind === 'other' && file.type === 'application/pdf' ? 'pdf' : namedKind
     const localBlobId = uid()
     await putBlob(localBlobId, file)
     return {
@@ -299,6 +300,7 @@
     if (!doc.localBlobId) return false
     return (
       doc.kind === 'pdf' ||
+      doc.mime === 'application/pdf' ||
       doc.kind === 'markdown' ||
       doc.kind === 'html' ||
       (doc.mime && doc.mime.startsWith('image/')) ||

@@ -10,6 +10,7 @@ import { BooleanNumber } from '@univerjs/core'
 import { IRenderManagerService, SHEET_VIEWPORT_KEY } from '@univerjs/engine-render'
 import { shapeClipCss } from '@genoffice/ui'
 import type { UniverRuntime } from './univer-state'
+import { sheetMetrics } from './drawing-metrics'
 import { EMU_PER_PIXEL, walkMarker, type AnchorMarker } from './WorkbookVisuals'
 import type { WorkbookVisualObject } from '../shared/desktop-api'
 
@@ -140,16 +141,7 @@ export function rectToAnchor(
     return null
   }
   const config = worksheet.getSheet().getConfig()
-  const gridColumns = worksheet.getMaxColumns()
-  const gridRows = worksheet.getMaxRows()
-  const columnWidth = (index: number): number =>
-    index < gridColumns
-      ? Math.max(worksheet.getColumnWidth(index), 1)
-      : Math.max(config.defaultColumnWidth, 1)
-  const rowHeight = (index: number): number =>
-    index < gridRows
-      ? Math.max(worksheet.getRowHeight(index), 1)
-      : Math.max(config.defaultRowHeight, 1)
+  const { columnWidth, rowHeight } = sheetMetrics(worksheet, true)
   const rtl = config.rightToLeft === BooleanNumber.TRUE
   const originX: AnchorMarker = { index: visible.startColumn, offset: 0 }
   const originY: AnchorMarker = { index: visible.startRow, offset: 0 }

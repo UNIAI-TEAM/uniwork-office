@@ -27,6 +27,13 @@ function edit(overrides: Partial<SheetTableEdit> = {}): SheetTableEdit {
 }
 
 describe('table edits', () => {
+  it('writes the exact currency characters in resized column names', async () => {
+    const plan = await planWith([edit({ columnNames: ['Cost $$', 'Cost $& tax'] })])
+    expect(plan.replaced.get('xl/tables/table1.xml')).toContain(
+      '<tableColumns count="2"><tableColumn id="1" name="Cost $$"/><tableColumn id="2" name="Cost $&amp; tax"/></tableColumns>',
+    )
+  })
+
   it('renames the table part by displayName', async () => {
     const plan = await planWith([edit({ name: 'Sales' })])
     const xml = plan.replaced.get('xl/tables/table1.xml')

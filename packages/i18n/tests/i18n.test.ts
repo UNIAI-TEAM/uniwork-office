@@ -175,6 +175,8 @@ describe('macShortcutsToWin', () => {
   it('keeps the Ctrl side of dual-platform listings', () => {
     expect(macShortcutsToWin('⌘/Ctrl+Enter 发送')).toBe('Ctrl+Enter 发送')
     expect(macShortcutsToWin('⌘/Strg+Eingabetaste')).toBe('Strg+Eingabetaste')
+    expect(macShortcutsToWin('Ctrl/⌘+Z')).toBe('Ctrl+Z')
+    expect(macShortcutsToWin('Strg/⌘+Z')).toBe('Strg+Z')
   })
 
   it('rewrites modifier+word combos and bare modifiers', () => {
@@ -203,6 +205,42 @@ describe('shortcut rewrite order', () => {
 })
 
 describe('createI18n', () => {
+  it('reads defaults only for placeholders without an explicit value', () => {
+    let reads = 0
+    const t = createI18n(() => ({ plain: 'Plain', keyed: '{key} / {n} / {unknown}' }), {
+      get key() {
+        reads++
+        return 'Ctrl+S'
+      },
+    })
+    expect(t('en', 'plain')).toBe('Plain')
+    expect(t('en', 'keyed', { key: '', n: 0 })).toBe(' / 0 / {unknown}')
+    expect(t('en', 'keyed', { key: undefined, n: 1 } as unknown as Params)).toBe(
+      '{key} / 1 / {unknown}',
+    )
+    expect(reads).toBe(0)
+    expect(t('en', 'keyed', { n: '{key}' })).toBe('Ctrl+S / {key} / {unknown}')
+    expect(reads).toBe(1)
+  })
+
+  it('reads fallback dictionaries only when a translation is absent', () => {
+    const reads: string[] = []
+    type Dict = { primary: string; fallback: string; base: string; empty: string }
+    const t = createI18n<Dict>((lang) => {
+      reads.push(lang)
+      if (lang === 'fr') return { primary: 'Bonjour {name}', empty: '' }
+      if (lang === 'en') return { fallback: 'Fallback {name}' }
+      if (lang === 'zh') return { base: 'Base' }
+    })
+    expect(t('fr', 'primary', { name: 'Ada' })).toBe('Bonjour Ada')
+    expect(t('fr', 'empty')).toBe('')
+    expect(reads.splice(0)).toEqual(['fr', 'fr'])
+    expect(t('fr', 'fallback', { name: 'Ada' })).toBe('Fallback Ada')
+    expect(reads.splice(0)).toEqual(['fr', 'en'])
+    expect(t('fr', 'base')).toBe('Base')
+    expect(reads).toEqual(['fr', 'en', 'zh'])
+  })
+
   const t = createI18n({
     zh: { hello: '你好 {name}', plain: '文件' },
     en: { hello: 'Hello {name}', plain: 'Files' },

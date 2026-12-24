@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { PDFDocument } from 'pdf-lib'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
@@ -71,6 +71,14 @@ test('pdf: compact ribbon fits every tab without clipping', async () => {
       const measured = await page.evaluate(() => {
         const body = document.querySelector('.ribbon-body')
         if (!body) return null
+        const top = body.getBoundingClientRect().top + body.clientTop
+        const bottom = top + body.clientHeight
+        const clippedControls = [...body.querySelectorAll('button, input, select, [role="button"]')]
+          .filter((el) => {
+            const r = el.getBoundingClientRect()
+            return r.width && r.height && (r.top < top - 1 || r.bottom > bottom + 1)
+          })
+          .map((el) => el.getAttribute('aria-label') || el.textContent?.trim() || el.className)
         const tallest = [...body.querySelectorAll('*')]
           .map((el) => Math.round(el.getBoundingClientRect().height))
           .reduce((a, b) => Math.max(a, b), 0)
@@ -79,6 +87,7 @@ test('pdf: compact ribbon fits every tab without clipping', async () => {
           scrollH: body.scrollHeight,
           tallest,
           clipped: body.scrollHeight > body.clientHeight + 1,
+          clippedControls,
         }
       })
       expect(measured, `no ribbon on the "${tab}" tab`).not.toBeNull()
@@ -89,8 +98,19 @@ test('pdf: compact ribbon fits every tab without clipping', async () => {
           `${m.scrollH}px, band has ${m.avail}px`,
       ).toBe(false)
       expect(m.scrollH, `"${tab}" needs more than the band holds`).toBeLessThanOrEqual(m.avail)
+      expect(m.clippedControls, `"${tab}" clips a ribbon control`).toEqual([])
     }
-    await page.screenshot({ path: screenshotPath('pdf-ribbon-compact-all-tabs') })
+    // This tab is an Electron WebContentsView. Capture its own surface directly.
+    const png = await launched.app.evaluate(async ({ webContents }, url) => {
+      const tab = webContents.getAllWebContents().find((wc) => wc.getURL() === url)
+      if (!tab) throw new Error('PDF tab closed before capture')
+      const shot = await tab.capturePage()
+      if (shot.isEmpty()) throw new Error('Empty PDF tab capture')
+      return shot.toPNG().toString('base64')
+    }, page.url())
+    const path = screenshotPath('pdf-ribbon-compact-all-tabs')
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, Buffer.from(png, 'base64'))
   } finally {
     await closeAndSaveVideo(launched, 'pdf-ribbon-compact-clip')
   }

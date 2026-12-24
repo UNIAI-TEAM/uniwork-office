@@ -2227,3 +2227,50 @@ fn parse_font_underline_keeps_its_variant() {
     assert!(foreign.underline);
     assert_eq!(foreign.underline_style, None);
 }
+
+// A skipped hidden anchor and a read-only slicer must not shift the edit
+// locator or lend their properties to the following editable object.
+#[test]
+fn drawing_positions_survive_skips_and_read_only_frames() {
+    use std::io::Write;
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("drawing.zip");
+    let mut zip = zip::ZipWriter::new(File::create(&file).unwrap());
+    let part = "xl/drawings/drawing1.xml";
+    zip.start_file(part, zip::write::SimpleFileOptions::default())
+        .unwrap();
+    let marker = "<xdr:from><xdr:col>2</xdr:col><xdr:row>3</xdr:row></xdr:from>";
+    let xml = format!(
+        r#"<xdr:wsDr {XDR}>
+        <xdr:twoCellAnchor>{marker}<xdr:sp><xdr:cNvPr id="1" name="hidden" hidden="1"/></xdr:sp></xdr:twoCellAnchor>
+        <xdr:twoCellAnchor>{marker}<xdr:graphicFrame><a:graphic><a:graphicData uri="urn:fixture/slicer"><slicer name="Region"/></a:graphicData></a:graphic></xdr:graphicFrame></xdr:twoCellAnchor>
+        <xdr:twoCellAnchor editAs="oneCell">{marker}<xdr:sp><xdr:cNvPr id="3" name="box" descr="caption"/></xdr:sp></xdr:twoCellAnchor>
+        </xdr:wsDr>"#
+    );
+    zip.write_all(xml.as_bytes()).unwrap();
+    drop(zip.finish().unwrap());
+    let mut archive = ZipArchive::new(File::open(file).unwrap()).unwrap();
+    let objects = read_drawing(
+        &mut archive,
+        part,
+        "sheet",
+        0,
+        &ColorContext::default(),
+        &HashSet::new(),
+        &HashMap::new(),
+        &mut SourceFormats::new(Vec::new(), &[]),
+    )
+    .unwrap();
+    assert_eq!(objects.len(), 2);
+    let slicer = &objects[0];
+    assert_eq!(slicer.kind, "slicer");
+    assert_eq!(slicer.id, "visual-2");
+    assert_eq!(slicer.text.as_deref(), Some("Region"));
+    assert!(slicer.drawing_index.is_none() && slicer.edit_as.is_none());
+    let shape = &objects[1];
+    assert_eq!(shape.id, "visual-3");
+    assert_eq!(shape.drawing_index, Some(2));
+    assert_eq!(shape.alt_text.as_deref(), Some("caption"));
+    assert_eq!(shape.edit_as.as_deref(), Some("oneCell"));
+    assert_eq!((shape.anchor.from_column, shape.anchor.from_row), (2, 3));
+}

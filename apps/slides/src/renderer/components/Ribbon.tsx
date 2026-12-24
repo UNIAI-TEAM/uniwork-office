@@ -2391,7 +2391,9 @@ export function Ribbon({
                     type="number"
                     min={0}
                     step={0.1}
-                    disabled={!timingAnim}
+                    disabled={
+                      !timingAnim || (!!timingAnim.presetXml && timingAnim.effect !== 'motionPath')
+                    }
                     defaultValue={timingAnim ? (timingAnim.durationMs / 1000).toFixed(2) : ''}
                     onBlur={(e) => {
                       const v = parseFloat(e.target.value)

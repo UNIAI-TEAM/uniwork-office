@@ -26,8 +26,8 @@ import {
 } from './cell-font-fallback'
 import { connectMeasurementUnit } from '@genoffice/ui/use-measurement-unit'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
-import { separatorsForLocale, setNumberSeparators } from './number-separators'
 import type { DocTheme, UiTheme } from '../shared/desktop-api'
+import '@genoffice/ui/clarify-card-base.css'
 import './styles.css'
 // after styles.css: the shared AI panel skin overrides the per-app panel look
 import '@genoffice/ui/ai-panel.css'
@@ -91,7 +91,6 @@ async function bootstrap(): Promise<void> {
   } catch {
     /* dev renderer without the preload bridge */
   }
-  setNumberSeparators(separatorsForLocale(numberLocale))
   setModuleLang(lang)
   document.documentElement.lang = htmlLang(lang)
   document.documentElement.dir = htmlDir(lang)
@@ -110,12 +109,13 @@ async function bootstrap(): Promise<void> {
   }
   // The grid (App + Univer, most of the bundle) is its own chunk: it downloads
   // in parallel with the cell fonts, and the screen above never fetches it.
-  const appModule = import('./App')
+  const grid = Promise.all([import('./App'), import('./number-separators')])
   await loadCellFonts()
   // A spare view can receive a file while its renderer is still booting.
   // Check the queued path before the first React paint so it never looks Ready.
   const queuedWorkbookAtBoot = await window.desktopApi?.hasQueuedWorkbook?.().catch(() => false)
-  const { App } = await appModule
+  const [{ App }, { separatorsForLocale, setNumberSeparators }] = await grid
+  setNumberSeparators(separatorsForLocale(numberLocale))
   window.desktopApi?.onThemeChanged(applyTheme)
   window.desktopApi?.onDocumentThemeChanged?.(applyDocumentTheme)
   const api = window.desktopApi

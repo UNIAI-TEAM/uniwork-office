@@ -61,6 +61,7 @@ function setup(over: { key?: CryptoKey; scope?: string; store?: DraftStore } = {
   }
   const recovery = make('tabA')
   return {
+    host,
     fake,
     store,
     state,
@@ -194,6 +195,18 @@ describe('writer', () => {
     await t.recovery.flush()
     expect(t.records().size).toBe(0)
   })
+
+  it('does not write replacement bytes under the previous document when a read finishes late', async () => {
+    const t = setup()
+    t.state.dirty = true
+    t.state.grant = { key: await newKey(), scope: 'u1:old' }
+    t.host.bytes = async () => {
+      t.state.grant = { ...t.state.grant!, scope: 'u1:new' }
+      return enc('replacement')
+    }
+    await t.recovery.flush()
+    expect(t.records().size).toBe(0)
+  })
 })
 
 describe('offer on open', () => {
@@ -232,6 +245,34 @@ describe('offer on open', () => {
     await t.load().opened()
     expect(t.restored).toEqual([])
     expect(t.records().size).toBe(0)
+  })
+
+  it.each(['restore', 'discard'] as const)(
+    'ignores a stale %s choice and retains the offered draft',
+    async (choice) => {
+      const t = await withDraft('e1')
+      t.prompt.mockImplementationOnce(async () => {
+        t.state.file = null
+        return choice
+      })
+      await t.load().opened()
+      expect(t.restored).toEqual([])
+      expect([...t.records().keys()]).toEqual(['u1:d1:e1:tabA'])
+    },
+  )
+
+  it("does not remove the next document's draft when processing a queued save", async () => {
+    const t = await withDraft('e1')
+    const original = t.state.grant!
+    const next = { ...original, scope: 'u1:d2' }
+    t.state.grant = next
+    t.state.dirty = true
+    await t.recovery.flush()
+    t.state.grant = original
+    const save = t.recovery.saved()
+    t.state.grant = next
+    await save
+    expect(t.records().has('u1:d2:e1:tabA')).toBe(true)
   })
 
   it('Escape (dismiss) keeps the copy and restores nothing', async () => {

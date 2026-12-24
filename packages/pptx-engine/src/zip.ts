@@ -6,6 +6,7 @@
  * unmodified entries are written back byte-for-byte (handled by the patch layer).
  * This module only handles reading and metadata.
  */
+import { PPTX_ZIP_LIMITS } from '@genoffice/zip-gate/limits'
 import JSZip from 'jszip'
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import { createHash } from 'node:crypto'
@@ -26,12 +27,7 @@ export interface Relationship {
   targetMode?: string
 }
 
-/** Shared with the CLI's pre-open check so both layers accept the same files. */
-export const PPTX_ZIP_LIMITS = {
-  maxParts: 10000,
-  maxPartBytes: 512 * 1024 * 1024,
-  maxTotalBytes: 1.5 * 1024 * 1024 * 1024,
-} as const
+export { PPTX_ZIP_LIMITS }
 
 /** Declared sizes from the central directory, checked before any part is inflated. */
 export function assertZipWithinLimits(zip: JSZip): void {
@@ -173,12 +169,14 @@ export class PackageArchive {
   }
 
   /** Resolve a slide's layout / master part paths (via the rels chain). */
-  resolveSlideChain(slidePath: string): {
+  resolveSlideChain(
+    slidePath: string,
+    slideRels = this.readRels(slidePath),
+  ): {
     layoutPath?: string
     masterPath?: string
     themePath?: string
   } {
-    const slideRels = this.readRels(slidePath)
     let layoutPath: string | undefined
     for (const rel of slideRels.values()) {
       if (rel.type.endsWith('/slideLayout')) {

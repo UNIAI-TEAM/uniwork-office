@@ -57,9 +57,7 @@ test('docs-web: Shift+right-click keeps the browser menu and opens no app menu',
   await expect(ed.locator('.ctx-menu')).toHaveCount(0)
 })
 
-test('docs-web: Shift+F10 opens the app menu at the caret', async ({ page }) => {
-  const ed = await openDoc(page)
-  await ed.getByText(TEXT, { exact: false }).first().click()
+async function openKeyboardMenu(page: Page, ed: Frame) {
   await page.keyboard.press('Shift+F10')
   // Chromium turns Shift+F10 into a contextmenu at the caret's center (button -1, no
   // modifiers), but not on macOS; there, send a pointerless event to the caret's element.
@@ -72,6 +70,9 @@ test('docs-web: Shift+F10 opens the app menu at the caret', async ({ page }) => 
   const menu = ed.locator('.ctx-menu')
   await expect(menu).toBeVisible()
   expect(await verdicts(ed)).toEqual([true])
+}
+
+async function expectMenuAtCaret(page: Page, ed: Frame) {
   // the menu's top-left corner sits at the caret's bottom-left (the editor's own measure of the
   // selection head), not at Chromium's caret-center point
   const caret = await ed.evaluate(() => {
@@ -86,8 +87,43 @@ test('docs-web: Shift+F10 opens the app menu at the caret', async ({ page }) => 
   })
   // boundingBox() is in page coordinates, the caret in the frame's: add the frame's offset
   const frame = (await page.locator('#frame').boundingBox())!
-  const box = (await menu.boundingBox())!
+  const box = (await ed.locator('.ctx-menu').boundingBox())!
   expect(caret.y).toBeGreaterThan(0)
   expect(Math.abs(box.x - frame.x - caret.x)).toBeLessThanOrEqual(3)
   expect(Math.abs(box.y - frame.y - caret.y)).toBeLessThanOrEqual(3)
+}
+
+test('docs-web: Shift+F10 opens the app menu at the caret', async ({ page }) => {
+  const ed = await openDoc(page)
+  await ed.getByText(TEXT, { exact: false }).first().click()
+  await openKeyboardMenu(page, ed)
+  await expectMenuAtCaret(page, ed)
+})
+
+test('docs-web: the keyboard menu follows a new caret even before selectionchange', async ({
+  page,
+}) => {
+  const ed = await openDoc(page)
+  // A pointer can move the native caret before ProseMirror sees the queued notification.
+  const pending = await ed.evaluateHandle(() => {
+    const controller = new AbortController()
+    document.addEventListener('selectionchange', (e) => e.stopImmediatePropagation(), {
+      capture: true,
+      signal: controller.signal,
+    })
+    return controller
+  })
+  await ed.getByText(TEXT, { exact: false }).first().click()
+  await openKeyboardMenu(page, ed)
+  await pending.evaluate((controller) => {
+    controller.abort()
+    document.dispatchEvent(new Event('selectionchange'))
+  })
+  await expectMenuAtCaret(page, ed)
+
+  // The centered page moves inside the host; the same open menu must follow it.
+  const viewport = page.viewportSize()!
+  await page.setViewportSize({ ...viewport, width: viewport.width - 52 })
+  await ed.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+  await expectMenuAtCaret(page, ed)
 })

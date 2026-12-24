@@ -190,6 +190,19 @@ describe('findDisplayChord', () => {
     }
   })
 
+  it('detects full-width parenthesized key hints without flagging localized prose', () => {
+    const exit = action({ id: 'exit', win: ['Escape'] })
+    for (const name of ['退出演示（Esc）', 'スライドショーを終了（Esc）']) {
+      expect(findDisplayChord(name)).toBe('（Esc）')
+      expect(
+        accessibleShortcutProblems({ name, keyshortcuts: 'Escape' }, exit, 'win', 'web'),
+      ).toEqual([`exit: name "${name}" carries the chord "（Esc）"`])
+    }
+    for (const name of ['退出演示', '終了（確認）', 'Esc キー', '終了（Esc キー）']) {
+      expect(containsDisplayChord(name)).toBe(false)
+    }
+  })
+
   it('leaves plain command names alone', () => {
     for (const name of [
       'Source',

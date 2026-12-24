@@ -11,6 +11,7 @@ import {
   docPasswordFor,
   encryptDocx,
   forgetDocPasswords,
+  hasEncryptedDocxOnDisk,
   isDiskEncrypted,
   isEncryptedDocx,
   markDiskEncrypted,
@@ -24,6 +25,15 @@ import {
 const plainDocx = () => readFileSync(join(__dirname, 'pagination-corpus/docx/kitchen-sink.docx'))
 
 describe('isEncryptedDocx', () => {
+  it.each(['agile', 'standard'])(
+    'checks the external %s open without changing format detection',
+    async (format) => {
+      for (const kind of ['plain', 'password']) {
+        const file = join(__dirname, 'encrypted-fixtures', `office-${format}-${kind}.docx`)
+        expect(await hasEncryptedDocxOnDisk(file)).toBe(kind === 'password')
+      }
+    },
+  )
   it('is false for a plain docx (zip) and random bytes', () => {
     expect(isEncryptedDocx(plainDocx())).toBe(false)
     expect(isEncryptedDocx(Buffer.from('not a docx at all'))).toBe(false)

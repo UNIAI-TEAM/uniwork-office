@@ -1,204 +1,123 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { flagBool, flagString } from '../args'
+import { CREATE_TYPES } from '../document-options'
 import { assertAllowed, resolveInput, resolveOutput, writeOutput } from '../fs'
-import { applyOps, blankDeck, inlineLocalFiles, parseOps, saveDeck } from '../formats/pptx'
-import {
-  auditDeckBytes,
-  buildDeckFromDir,
-  buildDeckFromSpec,
-  deckAuditDetail,
-  stageContext,
-} from '../formats/slide-spec'
-import { outputDirectory, renderToPngs } from '../formats/render'
-import {
-  additionPlan,
-  blankWorkbook,
-  cellEditsFromTable,
-  csvTable,
-  writeWorkbook,
-  type CsvTableOptions,
-  type TableInput,
-} from '../formats/xlsx'
+import type { CsvTableOptions, TableInput } from '../formats/xlsx'
 import { exportViaApp } from '../formats/app-export'
-import { blankDocument, closeDocument, fillFromHtml, saveDocument } from '../formats/docx'
 import { markdownToDocx } from '../formats/markdown'
-import { runWorkbookDsl } from '../formats/xlsx-dsl'
-import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { sheetNameFromStem } from '../formats/csv'
 import { readOpsInput } from '../ops-input'
 import type { CommandContext, CommandDef } from '../registry'
 import type { TxnResult } from '@genoffice/pptx-ops'
 import { CliError, EXIT, type CommandResult } from '../result'
 import { txnFailure, txnDetail } from './txn'
 
-/** Document types that can be built here. */
-const TYPES = ['pptx', 'xlsx', 'docx', 'pdf'] as const
-
-export const createCommand: CommandDef = {
-  name: 'create',
-  summary: 'Create a new document from structured content.',
-  usage:
-    'create --type <pptx|xlsx|docx|pdf> (--ops <file|-> | --spec <file|dir|-> [--outline <file>] | --from <file>) --out <path> [--force]',
-  options: [
-    { name: 'type', value: 'type', description: `document type: ${TYPES.join(', ')}` },
-    {
-      name: 'ops',
-      value: 'file',
-      description:
-        'pptx: JSON array of ops (or {"ops":[...]}) applied one by one to a blank one-slide deck (later ops can target slides added earlier); "-" reads stdin. See `genoffice guide slides`.',
-    },
-    {
-      name: 'spec',
-      value: 'file',
-      description:
-        'pptx: a deck spec (pages of px-positioned text, shapes and images on a 1280x720 canvas) built into one slide per page, or a directory of one-page spec files taken in name order; "-" reads stdin. See `genoffice guide slides spec` and `genoffice guide slides design`.',
-    },
-    {
-      name: 'outline',
-      value: 'file',
-      description:
-        'pptx --spec <dir>: the deck outline the pages were written from (default: outline.json in or beside the directory); every page file is checked against its entry and the build refuses to run until every outline page has its file',
-    },
-    {
-      name: 'from',
-      value: 'file',
-      description:
-        'xlsx: a .csv, or a .json holding a 2-D array of cell values or { "sheets": [{ "name", "rows" }] }; strings starting with "=" are formulas. docx: a .md file, or a .html file holding a restricted-HTML fragment (see `genoffice guide docs`). pdf: any .md/.html/.docx/.xlsx/.pptx file, printed by the UniWork Office renderer',
-    },
-    {
-      name: 'header',
-      description:
-        'xlsx: treat row 1 of every sheet as a header — freeze it and put an AutoFilter on the used range',
-    },
-    {
-      name: 'decimal',
-      value: ', or .',
-      description:
-        'xlsx --from .csv: the decimal separator the file uses (default "."); with "," a "." is read as a thousands separator',
-    },
-    {
-      name: 'no-generator-fields',
-      description:
-        'docx: drop the Application / AppVersion generator fields from docProps/app.xml (the Word-default Template stays)',
-    },
-    { name: 'out', value: 'path', description: 'output file (required)' },
-    { name: 'force', description: 'overwrite an existing output file' },
-    {
-      name: 'render',
-      value: 'dir',
-      description:
-        'pptx: after writing, render one PNG per slide into <dir> (default: <output name>-previews beside the file) and list them in detail.previews; starts a hidden UniWork Office process for a few seconds',
-    },
-    {
-      name: 'audit',
-      description:
-        'pptx: run the geometry audit on the written deck and report it under detail.audit (advisory findings, with setTransform suggestions)',
-    },
-  ],
-  async run(args, ctx) {
-    const type = flagString(args, 'type')?.toLowerCase()
-    if (!type)
-      throw new CliError(EXIT.usage, 'missing --type <type>', undefined, {
+export const execute: CommandDef['run'] = async (args, ctx) => {
+  const type = flagString(args, 'type')?.toLowerCase()
+  if (!type)
+    throw new CliError(EXIT.usage, 'missing --type <type>', undefined, {
+      reason: 'missing_argument',
+    })
+  if (!(CREATE_TYPES as readonly string[]).includes(type)) {
+    throw new CliError(
+      EXIT.usage,
+      `cannot create .${type} yet`,
+      { supported: [...CREATE_TYPES] },
+      { reason: 'unsupported', suggestion: 'pick a type from detail.supported' },
+    )
+  }
+  if (type !== 'pptx' && (flagBool(args, 'audit') || args.flags['render'] !== undefined)) {
+    throw new CliError(
+      EXIT.usage,
+      '--render and --audit preview a built deck; they go with --type pptx',
+      undefined,
+      { reason: 'invalid_argument' },
+    )
+  }
+  const output = resolveOutput(flagString(args, 'out'), ctx, {
+    force: flagBool(args, 'force'),
+    fresh: true,
+  })
+  if (type === 'pdf') {
+    const from = flagString(args, 'from')
+    if (!from)
+      throw new CliError(EXIT.usage, 'pdf needs --from <document>', undefined, {
         reason: 'missing_argument',
       })
-    if (!(TYPES as readonly string[]).includes(type)) {
-      throw new CliError(
-        EXIT.usage,
-        `cannot create .${type} yet`,
-        { supported: [...TYPES] },
-        { reason: 'unsupported', suggestion: 'pick a type from detail.supported' },
-      )
-    }
-    if (type !== 'pptx' && (flagBool(args, 'audit') || args.flags['render'] !== undefined)) {
-      throw new CliError(
-        EXIT.usage,
-        '--render and --audit preview a built deck; they go with --type pptx',
-        undefined,
-        { reason: 'invalid_argument' },
-      )
-    }
-    const output = resolveOutput(flagString(args, 'out'), ctx, {
-      force: flagBool(args, 'force'),
-      fresh: true,
-    })
-    if (type === 'pdf') {
-      const from = flagString(args, 'from')
-      if (!from)
-        throw new CliError(EXIT.usage, 'pdf needs --from <document>', undefined, {
-          reason: 'missing_argument',
-        })
-      const source = resolveInput(from, ctx)
-      const r = await exportViaApp(source, 'pdf', output, { env: ctx.env, log: ctx.log })
-      return {
-        summary: `created ${basename(output)}`,
-        outputPath: output,
-        detail: { via: 'genoffice --headless-export', summary: r.summary },
-      }
-    }
-    if (type === 'docx') {
-      const r = await createDocx(args, ctx)
-      writeOutput(output, r.bytes)
-      return { summary: `created ${basename(output)}`, outputPath: output, detail: r.detail }
-    }
-    if (type === 'xlsx') {
-      const r = await createXlsx(args, ctx, output)
-      return {
-        summary: `created ${basename(output)} (${r.sheets} sheets)`,
-        outputPath: output,
-        detail: r,
-      }
-    }
-    const result =
-      flagString(args, 'spec') !== undefined
-        ? await createPptxFromSpec(args, ctx)
-        : await createPptx(args, ctx)
-    writeOutput(output, result.bytes)
-    const detail: Record<string, unknown> = { ...result.detail }
-    // The deck is already on disk: a preview or audit failure must not turn the
-    // command into an error that hides outputPath.
-    if (flagBool(args, 'audit')) {
-      try {
-        detail.audit = deckAuditDetail(await auditDeckBytes(result.bytes))
-      } catch (err) {
-        ctx.warn({
-          code: 'audit_failed',
-          message: `deck written; audit failed: ${errorMessage(err)}`,
-        })
-      }
-    }
-    const renderFlag = args.flags['render']
-    if (renderFlag !== undefined) {
-      try {
-        const dir =
-          typeof renderFlag === 'string'
-            ? outputDirectory(renderFlag, ctx)
-            : assertAllowed(
-                join(dirname(output), `${basename(output, extname(output))}-previews`),
-                ctx.env,
-                'write',
-              )
-        const files = await renderToPngs(output, ctx, { outDir: dir, scale: 1, log: ctx.log })
-        detail.previews = files.map(({ page, ...f }) => ({ slide: page, ...f }))
-      } catch (err) {
-        ctx.warn({
-          code: 'render_failed',
-          message: `deck written; preview render failed: ${errorMessage(err)}`,
-        })
-      }
-    }
+    const source = resolveInput(from, ctx)
+    const r = await exportViaApp(source, 'pdf', output, { env: ctx.env, log: ctx.log })
     return {
-      summary: `created ${basename(output)} (${result.slides} slides)`,
+      summary: `created ${basename(output)}`,
       outputPath: output,
-      detail,
+      detail: { via: 'genoffice --headless-export', summary: r.summary },
     }
-  },
+  }
+  if (type === 'docx') {
+    const r = await createDocx(args, ctx)
+    writeOutput(output, r.bytes)
+    return { summary: `created ${basename(output)}`, outputPath: output, detail: r.detail }
+  }
+  if (type === 'xlsx') {
+    const r = await createXlsx(args, ctx, output)
+    return {
+      summary: `created ${basename(output)} (${r.sheets} sheets)`,
+      outputPath: output,
+      detail: r,
+    }
+  }
+  const result =
+    flagString(args, 'spec') !== undefined
+      ? await createPptxFromSpec(args, ctx)
+      : await createPptx(args, ctx)
+  writeOutput(output, result.bytes)
+  const detail: Record<string, unknown> = { ...result.detail }
+  // The deck is already on disk: a preview or audit failure must not turn the
+  // command into an error that hides outputPath.
+  if (flagBool(args, 'audit')) {
+    try {
+      const { auditDeckBytes, deckAuditDetail } = await import('../formats/slide-spec')
+      detail.audit = deckAuditDetail(await auditDeckBytes(result.bytes))
+    } catch (err) {
+      ctx.warn({
+        code: 'audit_failed',
+        message: `deck written; audit failed: ${errorMessage(err)}`,
+      })
+    }
+  }
+  const renderFlag = args.flags['render']
+  if (renderFlag !== undefined) {
+    try {
+      const { outputDirectory, renderToPngs } = await import('../formats/render')
+      const dir =
+        typeof renderFlag === 'string'
+          ? outputDirectory(renderFlag, ctx)
+          : assertAllowed(
+              join(dirname(output), `${basename(output, extname(output))}-previews`),
+              ctx.env,
+              'write',
+            )
+      const files = await renderToPngs(output, ctx, { outDir: dir, scale: 1, log: ctx.log })
+      detail.previews = files.map(({ page, ...f }) => ({ slide: page, ...f }))
+    } catch (err) {
+      ctx.warn({
+        code: 'render_failed',
+        message: `deck written; preview render failed: ${errorMessage(err)}`,
+      })
+    }
+  }
+  return {
+    summary: `created ${basename(output)} (${result.slides} slides)`,
+    outputPath: output,
+    detail,
+  }
 }
 
 async function createPptx(
   args: Parameters<CommandDef['run']>[0],
   ctx: CommandContext,
 ): Promise<{ bytes: Uint8Array; slides: number; detail: CommandResult['detail'] }> {
+  const { applyOps, blankDeck, inlineLocalFiles, parseOps, saveDeck } =
+    await import('../formats/pptx')
   const { text, source } = readOpsInput(args, ctx)
   const ops = inlineLocalFiles(parseOps(text, source), ctx)
   const opened = await blankDeck()
@@ -222,6 +141,8 @@ async function createPptxFromSpec(
   args: Parameters<CommandDef['run']>[0],
   ctx: CommandContext,
 ): Promise<{ bytes: Uint8Array; slides: number; detail: CommandResult['detail'] }> {
+  const { buildDeckFromDir, buildDeckFromSpec, stageContext } =
+    await import('../formats/slide-spec')
   const spec = flagString(args, 'spec')!
   const next =
     'genoffice slides audit <file> for the geometry audit; genoffice slides render <file> --out <dir> for PNGs; genoffice slides replace <file> --slide n --spec <page.json> to rebuild one page'
@@ -290,36 +211,20 @@ async function createXlsx(
       reason: 'invalid_argument',
     })
   }
-  const tables = readTables(source, basename(source, extname(source)), { decimal })
+  const { additionPlan, blankWorkbook, cellEditsFromTable, tableHeaders, writeWorkbook } =
+    await import('../formats/xlsx')
+  const tables = await readTables(source, { decimal })
   const [first, ...rest] = tables
   if (!first)
     throw new CliError(EXIT.usage, `${from}: no sheets`, undefined, { reason: 'invalid_argument' })
   const edits = tables.flatMap((t) => cellEditsFromTable(t.name, t.rows, t.formats))
-  let r = await writeWorkbook(await blankWorkbook(first.name), edits, output, {
+  const r = await writeWorkbook(await blankWorkbook(first.name), edits, output, {
     plan: additionPlan(
       first.name,
       rest.map((t) => t.name),
     ),
+    gateway: flagBool(args, 'header') ? tableHeaders(tables) : undefined,
   })
-  if (flagBool(args, 'header')) {
-    const ops = tables.flatMap((t) => headerOps(t))
-    const dsl = await runWorkbookDsl(readFileSync(output), ops, first.name, ctx, {
-      sourcePath: output,
-    })
-    const w = await writeWorkbook(readFileSync(output), dsl.edits, output, {
-      plan: dsl.sheetPlan,
-      structuralOps: dsl.structuralOps,
-      renames: dsl.renames,
-      gateway: dsl.gateway,
-    })
-    r = {
-      ...r,
-      warning: r.warning ?? w.warning,
-      formulaError: r.formulaError ?? w.formulaError,
-      dependentsWarning: r.dependentsWarning ?? w.dependentsWarning,
-    }
-    for (const note of w.notes ?? []) ctx.warn(note)
-  }
 
   if (r.warning) ctx.warn({ code: 'formulas_not_cached', message: r.warning })
   if (r.formulaError) ctx.warn({ code: 'formula_errors', message: r.formulaError })
@@ -333,24 +238,11 @@ async function createXlsx(
   }
 }
 
-/** Freeze row 1 and filter the used range: what Excel's own import wizard does for a header row. */
-function headerOps(table: TableInput): Record<string, unknown>[] {
-  const width = table.rows.reduce((max, row) => Math.max(max, row.length), 0)
-  if (table.rows.length < 1 || width < 1) return []
-  const range = `A1:${columnLabel(width - 1)}${Math.max(table.rows.length, 2)}`
-  return [
-    { op: 'set_freeze', sheet: table.name, rows: 1, columns: 0 },
-    { op: 'set_filter', sheet: table.name, range },
-  ]
-}
-
-function readTables(
-  source: string,
-  fallbackName: string,
-  opts: CsvTableOptions = {},
-): TableInput[] {
-  const sheetName = sheetNameFromStem(fallbackName)
+async function readTables(source: string, opts: CsvTableOptions = {}): Promise<TableInput[]> {
+  const { sheetNameFromStem } = await import('../formats/csv')
+  const sheetName = sheetNameFromStem(basename(source, extname(source)))
   if (extname(source).toLowerCase() === '.csv') {
+    const { csvTable } = await import('../formats/xlsx')
     return [csvTable(readFileSync(source), sheetName, opts)]
   }
   let parsed: unknown
@@ -405,6 +297,8 @@ async function createDocx(
     }
   }
   if (ext === '.html' || ext === '.htm') {
+    const { blankDocument, closeDocument, fillFromHtml, saveDocument } =
+      await import('../formats/docx')
     const doc = await blankDocument(blankOptions)
     try {
       const blocks = fillFromHtml(doc, text)
@@ -424,3 +318,5 @@ async function createDocx(
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
+
+export { createCommand } from './document-commands'

@@ -28,102 +28,36 @@ import type { TxnResult } from '@genoffice/pptx-ops'
 import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT, type CommandResult } from '../result'
 import { txnDetail, txnFailure } from './txn'
-import { BATCH_OPTIONS, batchCounts, batchMode, batchResult, failedBatch } from '../batch'
+import { batchCounts, batchMode, batchResult, failedBatch } from '../batch'
 import type { OpFailure } from '../op-errors'
 import { emuPer, isReadUnit, READ_UNITS, type ReadUnit } from '../length-units'
 
-export const slidesCommand: CommandDef = {
-  name: 'slides',
-  summary:
-    'Read, edit, audit or render a .pptx with the ops and layout audit the in-app AI uses; check an outline or page spec; rebuild one slide from its spec.',
-  usage:
-    'slides <read|apply|audit|render|replace> <file.pptx> [options] | slides check <outline.json|page.json>',
-  options: [
-    {
-      name: 'slide',
-      value: 'n',
-      description: 'read/audit/render: only this 0-based slide; replace: the slide to rebuild',
-    },
-    {
-      name: 'full',
-      description: 'read: whole text and every table row instead of previews, plus speaker notes',
-    },
-    {
-      name: 'layouts',
-      description:
-        'read: also list the deck layouts (name, index, placeholders) for addSlideWithLayout',
-    },
-    {
-      name: 'max-chars',
-      value: 'n',
-      description:
-        'read: preview length per text element (default 300); clipped text ends in …(+n chars)',
-    },
-    {
-      name: 'units',
-      value: 'unit',
-      description: `read: report box and slide size lengths in ${READ_UNITS.join(', ')} (default emu; px at 96 dpi)`,
-    },
-    { name: 'ops', value: 'file', description: 'apply: JSON ops file, or "-" for stdin' },
-    { name: 'spec', value: 'file', description: 'replace: the one-page spec file to build' },
-    {
-      name: 'outline',
-      value: 'file',
-      description:
-        'check <page.json> / replace: the outline the page is checked against (default: outline.json beside the page file or one folder up)',
-    },
-    { name: 'dry-run', description: 'apply: validate and print the plan without writing' },
-    ...BATCH_OPTIONS,
-    {
-      name: 'isolation',
-      value: 'mode',
-      description: 'apply: atomic (default) or per_op (same as --best-effort)',
-    },
-    { name: 'out', value: 'path', description: 'apply: write here instead of in place' },
-    {
-      name: 'force',
-      description:
-        'apply: overwrite an existing --out file, or write while UniWork Office has the file open',
-    },
-    {
-      name: 'page',
-      value: 'n',
-      description:
-        "check <page.json>: the 0-based outline entry the page is checked against (default: the file's position among its folder's page files)",
-    },
-    {
-      name: 'scale',
-      value: 'n',
-      description: 'render: pixels per point (default 1 = 960x540 for a 16:9 deck; 2 doubles it)',
-    },
-  ],
-  async run(args, ctx) {
-    const [verb, file] = args.positionals
-    switch (verb) {
-      case 'read':
-        return read(file, args, ctx)
-      case 'apply':
-        return apply(file, args, ctx)
-      case 'audit':
-        return audit(file, args, ctx)
-      case 'render':
-        return render(file, args, ctx)
-      case 'check':
-        return check(file, args, ctx)
-      case 'replace':
-        return replace(file, args, ctx)
-      default:
-        throw new CliError(
-          EXIT.usage,
-          'expected "slides read|apply|audit|render|replace <file.pptx>" or "slides check <outline.json|page.json>"',
-          undefined,
-          {
-            reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
-            suggestion: 'run `genoffice help slides`',
-          },
-        )
-    }
-  },
+export const execute: CommandDef['run'] = async (args, ctx) => {
+  const [verb, file] = args.positionals
+  switch (verb) {
+    case 'read':
+      return read(file, args, ctx)
+    case 'apply':
+      return apply(file, args, ctx)
+    case 'audit':
+      return audit(file, args, ctx)
+    case 'render':
+      return render(file, args, ctx)
+    case 'check':
+      return check(file, args, ctx)
+    case 'replace':
+      return replace(file, args, ctx)
+    default:
+      throw new CliError(
+        EXIT.usage,
+        'expected "slides read|apply|audit|render|replace <file.pptx>" or "slides check <outline.json|page.json>"',
+        undefined,
+        {
+          reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
+          suggestion: 'run `genoffice help slides`',
+        },
+      )
+  }
 }
 
 function slideFlag(args: Parameters<CommandDef['run']>[0], count: number): number | undefined {
@@ -479,3 +413,5 @@ async function render(
     detail: { files: files.map(({ page, ...f }) => ({ slide: page, ...f })) },
   }
 }
+
+export { slidesCommand } from './document-commands'

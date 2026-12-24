@@ -1,4 +1,7 @@
-import { isTrueBooleanCell } from './xlsx-escapes'
+import { pivotCaption, pivotMemberKey, type PivotMember } from '../domain/pivot-members'
+import { EXACT_MEMBER_EXTENSION } from './xlsx-pivot'
+import { decodeCellText, displayedString, parseSharedStringsXml } from './xlsx-cell-text'
+import { decodeXmlText, encodeXlsxEscapes, isTrueBooleanCell } from './xlsx-escapes'
 import { ensureRelationshipNamespace } from './xlsx-namespace'
 import { columnLabel } from '../domain/cell-address'
 import { shortDateNumFmtId } from '../shared/short-date'
@@ -103,6 +106,7 @@ export interface PivotAddition {
   readonly pageItems?: readonly (number | null)[] | undefined
   /// Deduplicated members of the level-0 (outermost) row field; with multiple
   /// levels this equals rowLevelItems[0].
+  readonly axisMembers?: readonly import('../domain/pivot-members').PivotAxisMembers[] | undefined
   readonly rowItems: readonly string[]
   /// Deduplicated member lists per row level (i.e. each level's sharedItems
   /// order). When omitted, treated as single-level [rowItems]; required when
@@ -304,32 +308,19 @@ export async function applyPivotAdditions(
 
 /// One raw source row: element per cacheField, in fieldNames order.
 /// Strings are the decoded text; numbers are JS numbers; null = blank.
-type SourceValue = string | number | null
+type SourceValue = string | number | boolean | null
 
 /// Read the shared-string table from the package (returns [] when absent).
 async function readPivotSharedStrings(pkg: MutablePackage): Promise<readonly string[]> {
   if (!(await pkg.has('xl/sharedStrings.xml'))) return []
   const xml = await pkg.readText('xl/sharedStrings.xml')
-  return [...xml.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map((m) =>
-    [...(m[1] ?? '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
-      .map((tm) => decodePivotXmlEntities(tm[1] ?? ''))
-      .join(''),
-  )
-}
-
-function decodePivotXmlEntities(s: string): string {
-  return s
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
+  return parseSharedStringsXml(xml)
 }
 
 /// Resolve the worksheet path for a source sheet name. Attribute order and
 /// entity encoding vary by producer, so the sheet is found by decoded name
 /// rather than by pattern-matching serialized XML.
-async function resolveSourcePath(pkg: MutablePackage, sheetName: string): Promise<string> {
+export async function resolveSourcePath(pkg: MutablePackage, sheetName: string): Promise<string> {
   const workbookXml = await pkg.readText('xl/workbook.xml')
   const relationshipId = parseSheetElements(workbookXml).find(
     (element) => element.name === sheetName,
@@ -353,9 +344,11 @@ async function resolveSourcePath(pkg: MutablePackage, sheetName: string): Promis
 
 /// Extract data rows (skipping the header row) from the source area.
 /// Returns an array of SourceValue arrays, one per data row, in column order.
-async function readSourceRows(
+export async function readSourceRows(
   pkg: MutablePackage,
-  addition: PivotAddition,
+  addition: Pick<PivotAddition, 'sourceArea' | 'sourceSheetName'>,
+  includeHeader = false,
+  literalOnly = false,
 ): Promise<SourceValue[][]> {
   let worksheetXml: string
   try {
@@ -371,35 +364,39 @@ async function readSourceRows(
   const { startRow, startColumn, endRow, endColumn } = addition.sourceArea
   // Row 0-indexed in PivotArea; row 0 is the header → data starts at row 1
   const rows: SourceValue[][] = []
-  for (let r = startRow + 1; r <= endRow; r++) {
-    const row: SourceValue[] = []
-    for (let c = startColumn; c <= endColumn; c++) {
-      const address = `${columnLabel(c)}${r + 1}`
-      row.push(extractCellValue(worksheetXml, address, sharedStrings))
-    }
-    rows.push(row)
+  const firstRow = startRow + (includeHeader ? 0 : 1)
+  for (let r = firstRow; r <= endRow; r++) rows.push([])
+  if (!rows.length) return rows
+  const columns = new Map<string, number>()
+  for (let c = startColumn; c <= endColumn; c++) columns.set(columnLabel(c), c - startColumn)
+  let remaining = rows.length * columns.size
+  // Scan the worksheet once. Coordinates, not XML order, determine each
+  // cache record. An explicitly blank cell also wins over later duplicates.
+  const cells = /<c\s+([^>]*?)\br="([A-Z]+)([1-9][0-9]*)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g
+  for (const [, before, label, number, after, body] of worksheetXml.matchAll(cells)) {
+    const row = rows[Number(number) - firstRow - 1]
+    const col = columns.get(label!)
+    if (!row || col === undefined || row[col] !== undefined) continue
+    if (literalOnly && (/<f\b/.test(body ?? '') || /\bt="(?:d|e)"/.test(`${before}${after}`)))
+      return []
+    row[col] = pivotCellValue(`${before}${after}`, body ?? '', sharedStrings)
+    if (--remaining === 0) break
+  }
+  for (const row of rows) {
+    for (let col = 0; col < columns.size; col++) row[col] ??= null
   }
   return rows
 }
 
-/// Extract the value from a single cell in worksheet XML.
-function extractCellValue(
-  worksheetXml: string,
-  address: string,
+function pivotCellValue(
+  attributes: string,
+  body: string,
   sharedStrings: readonly string[],
 ): SourceValue {
-  const cellPattern = new RegExp(
-    `<c\\b([^>]*)\\br="${address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`,
-  )
-  const match = cellPattern.exec(worksheetXml)
-  if (!match) return null
-
-  const attributes = `${match[1] ?? ''}${match[2] ?? ''}`
-  const body = match[3] ?? ''
   const type = /\bt="([^"]+)"/.exec(attributes)?.[1]
 
   if (type === 'inlineStr') {
-    return decodePivotXmlEntities(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/.exec(body)?.[1] ?? '')
+    return displayedString(body)
   }
   const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
   if (rawValue === undefined) return null
@@ -407,10 +404,10 @@ function extractCellValue(
     const idx = Number(rawValue)
     return sharedStrings[idx] ?? null
   }
-  if (type === 'str') return decodePivotXmlEntities(rawValue)
-  if (type === 'b') return isTrueBooleanCell(rawValue) ? 1 : 0
+  if (type === 'str') return decodeCellText(rawValue)
+  if (type === 'b') return isTrueBooleanCell(rawValue)
   const n = Number(rawValue)
-  return Number.isFinite(n) ? n : decodePivotXmlEntities(rawValue)
+  return Number.isFinite(n) ? n : decodeXmlText(rawValue)
 }
 
 // ─── Cache records XML builder ───────────────────────────────────────────────
@@ -469,24 +466,31 @@ function buildCacheRecordsXml(
     groupingByField.set(fieldIndex, grouping)
   }
 
+  const typed = new Map(
+    addition.axisMembers?.map(({ field, values }) => [
+      field,
+      new Map(values.map((v, i) => [pivotMemberKey(v), i])),
+    ]),
+  )
   const records = sourceRows
     .map((row) => {
       const cells = row.map((value, colOffset) => {
         if (dimensionFields.has(colOffset)) {
           const lookup = sharedItemsByField.get(colOffset)!
           const grouping = groupingByField.get(colOffset)
-          const key = grouping ? groupLabel(grouping, value) : value === null ? '' : String(value)
-          const idx = lookup.get(key)
+          const exact = typed.get(colOffset)
+          const legacy = typeof value === 'boolean' ? Number(value) : value
+          const idx = exact
+            ? exact.get(pivotMemberKey(grouping ? groupLabel(grouping, value) : value))
+            : lookup.get(grouping ? groupLabel(grouping, legacy) : String(legacy ?? ''))
           if (idx === undefined) {
-            return '<m/>'
+            // A formatted dimension can have a display-only label. Preserve the raw
+            // scalar inline rather than inventing a member index or a missing value.
+            return exact ? cacheScalarXml(value) : '<m/>'
           }
           return `<x v="${idx}"/>`
         }
-        if (value === null || value === '') return '<m/>'
-        if (typeof value === 'number') return `<n v="${value}"/>`
-        const n = Number(value)
-        if (Number.isFinite(n)) return `<n v="${n}"/>`
-        return `<s v="${escapeAttribute(String(value))}"/>`
+        return cacheScalarXml(value)
       })
       return `<r>${cells.join('')}</r>`
     })
@@ -500,7 +504,64 @@ function buildCacheRecordsXml(
   )
 }
 
+export function cacheScalarXml(value: PivotMember): string {
+  if (value === null) return '<m/>'
+  if (typeof value === 'number') return `<n v="${value}"/>`
+  if (typeof value === 'boolean') return `<b v="${Number(value)}"/>`
+  return `<s v="${escapeCacheText(value)}"/>`
+}
+
+export function sharedMemberXml(values: readonly PivotMember[]): string {
+  const kinds = new Set(values.map((v) => (v === null ? 'missing' : typeof v)))
+  const numbers = values.filter((v): v is number => typeof v === 'number')
+  const flags = [
+    kinds.has('missing') ? 'containsBlank="1"' : '',
+    kinds.has('string') ? '' : 'containsString="0"',
+    kinds.size - Number(kinds.has('missing')) > 1 ? 'containsMixedTypes="1"' : '',
+    numbers.length ? 'containsNumber="1"' : '',
+    numbers.length && numbers.every(Number.isInteger) ? 'containsInteger="1"' : '',
+    kinds.size === 1 && numbers.length ? 'containsSemiMixedTypes="0"' : '',
+  ]
+    .filter(Boolean)
+    .map((a) => ' ' + a)
+    .join('')
+  return `<sharedItems count="${values.length}"${flags}>${values.map(cacheScalarXml).join('')}</sharedItems>`
+}
+
 function validateAddition(addition: PivotAddition): void {
+  if (addition.axisMembers) {
+    const captions = new Map<number, readonly string[]>(pageLevelItemsByField(addition))
+    addition.rowFieldIndices.forEach((f, i) => captions.set(f, rowLevelItemsOf(addition)[i] ?? []))
+    colFieldIndicesOf(addition).forEach((f, i) =>
+      captions.set(f, colLevelItemsOf(addition)[i] ?? []),
+    )
+    for (const { field, values } of addition.axisMembers) {
+      const labels = captions.get(field)
+      if (
+        !labels ||
+        values.length !== labels.length ||
+        new Set(values).size !== values.length ||
+        values.some(
+          (v, i) =>
+            !(
+              v === null ||
+              typeof v === 'boolean' ||
+              (typeof v === 'number' && Number.isFinite(v)) ||
+              (typeof v === 'string' && v.length <= 32_767)
+            ) ||
+            !(
+              typeof v === 'number' ||
+              pivotCaption(v) === labels[i] ||
+              pivotCaption(v).slice(0, 255) === labels[i]
+            ),
+        )
+      ) {
+        throw new PivotAddError('Invalid typed pivot member table.')
+      }
+      captions.delete(field)
+    }
+    if (captions.size) throw new PivotAddError('Missing typed pivot member table.')
+  }
   const fieldCount = addition.fieldNames.length
   const colFieldIndices = colFieldIndicesOf(addition)
   const inBounds = (index: number): boolean => index >= 0 && index < fieldCount
@@ -716,17 +777,20 @@ export function buildCacheDefinitionXml(
     levelItemsByField.set(fieldIdx, items)
   }
 
+  const typed = new Map(addition.axisMembers?.map(({ field, values }) => [field, values]))
   const fields = addition.fieldNames
     .map((name, index) => {
       if (!dimensionFieldSet.has(index)) {
         return `<cacheField name="${escapeAttribute(name)}" numFmtId="0"><sharedItems/></cacheField>`
       }
       const items: readonly string[] = levelItemsByField.get(index) ?? []
-      const sharedItems =
-        items.length === 0
+      const typedItems = typed.get(index)
+      const sharedItems = typedItems
+        ? sharedMemberXml(typedItems)
+        : items.length === 0
           ? '<sharedItems/>'
           : `<sharedItems count="${items.length}">` +
-            items.map((item) => `<s v="${escapeAttribute(item)}"/>`).join('') +
+            items.map((item) => `<s v="${escapeCacheText(item)}"/>`).join('') +
             '</sharedItems>'
       return `<cacheField name="${escapeAttribute(name)}" numFmtId="0">${sharedItems}</cacheField>`
     })
@@ -753,6 +817,7 @@ export function buildCacheDefinitionXml(
     `sheet="${escapeAttribute(addition.sourceSheetName)}"/>` +
     '</cacheSource>' +
     `<cacheFields count="${cacheFieldCount}">${fields}${calcFields}</cacheFields>` +
+    (addition.axisMembers ? EXACT_MEMBER_EXTENSION : '') +
     '</pivotCacheDefinition>'
   )
 }
@@ -776,6 +841,7 @@ export function buildPivotTableXml(cacheId: number, addition: PivotAddition): st
   const pageFieldSet = new Set(addition.pageFieldIndices ?? [])
   const pageItemsByField = pageLevelItemsByField(addition)
 
+  const memberValues = new Map(addition.axisMembers?.map((axis) => [axis.field, axis.values]))
   const pivotFields = addition.fieldNames
     .map((_, index) => {
       const level = levelByField.get(index)
@@ -785,6 +851,8 @@ export function buildPivotTableXml(cacheId: number, addition: PivotAddition): st
           (rowLevelItems[level] ?? []).length,
           tabular,
           new Set(addition.rowHiddenItems?.[level] ?? []),
+          rowLevelItems[level],
+          memberValues.get(index),
         )
       }
       const colLevel = colLevelByField.get(index)
@@ -794,13 +862,22 @@ export function buildPivotTableXml(cacheId: number, addition: PivotAddition): st
           (colLevelItems[colLevel] ?? []).length,
           tabular,
           new Set(addition.colHiddenItems?.[colLevel] ?? []),
+          colLevelItems[colLevel],
+          memberValues.get(index),
         )
       }
       if (addition.values.some((value) => value.fieldIndex === index)) {
         return `<pivotField dataField="1" showAll="0"${tabular ? ' compact="0" outline="0"' : ''}/>`
       }
       if (pageFieldSet.has(index)) {
-        return axisPivotField('axisPage', (pageItemsByField.get(index) ?? []).length, tabular)
+        return axisPivotField(
+          'axisPage',
+          (pageItemsByField.get(index) ?? []).length,
+          tabular,
+          undefined,
+          pageItemsByField.get(index),
+          memberValues.get(index),
+        )
       }
       return `<pivotField showAll="0"${tabular ? ' compact="0" outline="0"' : ''}/>`
     })
@@ -1041,13 +1118,32 @@ function axisPivotField(
   itemCount: number,
   tabular = false,
   hidden?: ReadonlySet<number>,
+  captions?: readonly string[],
+  values?: readonly PivotMember[],
 ): string {
+  // A caption has to name one member. Numbers that a format rounds to the same
+  // text, or to the text of another member, keep their own value as the label.
+  const labels = new Map<string, number>()
+  captions?.forEach((caption, index) => {
+    const value = values?.[index]
+    const shown = new Set([caption.toLowerCase()])
+    if (typeof value === 'number') shown.add(String(value).toLowerCase())
+    for (const label of shown) labels.set(label, (labels.get(label) ?? 0) + 1)
+  })
   // Filtered-out members are written as hidden entries (h="1"), which is how
   // an applied filter is persisted in the file.
-  const items = Array.from(
-    { length: itemCount },
-    (_, index) => `<item x="${index}"${hidden?.has(index) ? ' h="1"' : ''}/>`,
-  ).join('')
+  const items = Array.from({ length: itemCount }, (_, index) => {
+    const value = values?.[index]
+    const caption = captions?.[index]
+    const name =
+      typeof value === 'number' &&
+      caption !== undefined &&
+      caption !== String(value) &&
+      labels.get(caption.toLowerCase()) === 1
+        ? ` n="${escapeCacheText(caption)}"`
+        : ''
+    return `<item x="${index}"${name}${hidden?.has(index) ? ' h="1"' : ''}/>`
+  }).join('')
   return (
     `<pivotField axis="${axis}" showAll="0"${tabular ? ' compact="0" outline="0"' : ''}>` +
     `<items count="${itemCount + 1}">${items}<item t="default"/></items>` +
@@ -1060,7 +1156,7 @@ function axisPivotField(
 /// points at the level of this line's first explicit <x>; subtotal lines are
 /// written t="default". Mirrors the carry rules of parseLayoutLines on the
 /// parsing side.
-function buildAxisItemsXml(
+export function buildAxisItemsXml(
   lines: readonly PivotAddRowLine[],
   levels: number,
   tag: 'rowItems' | 'colItems',
@@ -1109,4 +1205,9 @@ function escapeAttribute(input: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+/** XML normalizes literal attribute whitespace; cache text is an OOXML xstring. */
+function escapeCacheText(text: string): string {
+  return escapeAttribute(encodeXlsxEscapes(text)).replaceAll('\n', '&#10;').replaceAll('\t', '&#9;')
 }

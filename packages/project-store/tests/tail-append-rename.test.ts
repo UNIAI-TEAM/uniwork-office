@@ -128,3 +128,80 @@ describe('fileRenamed onto an already-mapped path', () => {
     expect(readdirSync(join(tmpDir, 'projects', '.trash'))).toHaveLength(1)
   })
 })
+
+it('keeps the opening message available for retry if binding to the file cannot flush it', () => {
+  store.appendChatMessage('default', 'draft', { role: 'user', text: 'Please review the bid.' })
+  mkdirSync(chatFile('draft'), { recursive: true })
+  expect(() => store.rebindChat('default', 'draft', 'saved-bid')).toThrow()
+  expect(store.loadChat('default', 'draft').map((m) => m.text)).toEqual(['Please review the bid.'])
+  rmSync(chatFile('draft'), { recursive: true })
+  store.rebindChat('default', 'draft', 'saved-bid')
+  store.appendChatMessage('default', 'saved-bid', { role: 'assistant', text: 'Reviewed.' })
+  expect(
+    new ProjectStore(tmpDir).loadChat('default', 'saved-bid').map((m) => [m.seq, m.text]),
+  ).toEqual([
+    [0, 'Please review the bid.'],
+    [1, 'Reviewed.'],
+  ])
+})
+
+it('does not switch project ownership when the destination cannot accept the transcript', () => {
+  const filePath = join(tmpDir, 'Tender.md')
+  writeFileSync(filePath, '# Tender')
+  const project = store.createProject('Bids')
+  const { chatId } = store.resolveChatForFile(filePath)
+  store.appendChatMessage('default', chatId, { role: 'assistant', text: 'Original terms' })
+  const target = join(tmpDir, 'projects', project.id, 'chats', chatId + '.jsonl')
+  mkdirSync(target, { recursive: true })
+  expect(() => store.moveFileToProject(filePath, project.id)).toThrow()
+  expect(store.resolveProjectForFile(filePath)).toBe('default')
+  expect(store.loadChat('default', chatId)[0]?.text).toBe('Original terms')
+  rmSync(target, { recursive: true })
+  store.moveFileToProject(filePath, project.id)
+  expect(store.resolveProjectForFile(filePath)).toBe(project.id)
+  expect(store.loadChat(project.id, chatId).map((m) => m.text)).toEqual(['Original terms'])
+})
+
+it('keeps later messages with the file when the draft conversation cannot be moved to it', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const saved = join(tmpDir, 'bid.docx')
+  writeFileSync(saved, '')
+  store.appendChatMessage('default', 'unsaved-1', { role: 'user', text: 'Draft a bid.' })
+  // A directory at the draft's transcript path makes the move fail
+  mkdirSync(chatFile('unsaved-1'), { recursive: true })
+
+  const ids = store.rebindChatToFile('default', 'unsaved-1', saved)
+
+  expect(warn).toHaveBeenCalled()
+  // the opening message was only in memory: a restart now must not lose it
+  const restarted = new ProjectStore(tmpDir).loadChat(ids.projectId, ids.chatId)
+  expect(restarted.map((m) => m.text)).toEqual(['Draft a bid.'])
+  store.appendChatMessage(ids.projectId, ids.chatId, { role: 'user', text: 'Shorten it.' })
+  store.appendChatMessage(ids.projectId, ids.chatId, { role: 'assistant', text: 'Done.' })
+  const reopened = new ProjectStore(tmpDir)
+  const again = reopened.resolveChatForFile(saved)
+  const messages = reopened.loadChat(again.projectId, again.chatId)
+  expect(messages.map((m) => m.text)).toEqual(['Draft a bid.', 'Shorten it.', 'Done.'])
+  expect(messages.map((m) => m.seq)).toEqual([0, 1, 2])
+})
+
+it('shows a draft conversation already on disk with the file when it cannot be moved', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const saved = join(tmpDir, 'bid.docx')
+  writeFileSync(saved, '')
+  store.appendChatMessage('default', 'unsaved-1', { role: 'user', text: 'Draft a bid.' })
+  store.appendChatMessage('default', 'unsaved-1', { role: 'assistant', text: 'Here it is.' })
+  // The file's own transcript path is taken by a directory, so the merge fails
+  const { projectId, chatId } = store.resolveChatForFile(saved)
+  mkdirSync(chatFile(chatId), { recursive: true })
+
+  expect(store.rebindChatToFile('default', 'unsaved-1', saved)).toEqual({ projectId, chatId })
+
+  expect(warn).toHaveBeenCalled()
+  const texts = (s: ProjectStore) => s.loadChat(projectId, chatId).map((m) => m.text)
+  expect(texts(store)).toEqual(['Draft a bid.', 'Here it is.'])
+  // Once the path is free again the next reply writes everything
+  rmSync(chatFile(chatId), { recursive: true })
+  store.appendChatMessage(projectId, chatId, { role: 'assistant', text: 'Shortened.' })
+  expect(texts(new ProjectStore(tmpDir))).toEqual(['Draft a bid.', 'Here it is.', 'Shortened.'])
+})

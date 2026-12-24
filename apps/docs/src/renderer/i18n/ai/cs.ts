@@ -1,3 +1,4 @@
+import { clarifyCs } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const cs = {
@@ -199,16 +200,7 @@ export const cs = {
   aiCmdSkipped: ' (přeskočeno {count} chráněných bloků)',
   aiViewOnlyNotice:
     'Dokument jen pro čtení: AI jej může číst a odpovídat na otázky, ale nemůže jej upravovat.',
-  aiClarifyTitle: 'Pár otázek, než budu pokračovat',
-  aiClarifyDecide: 'Rozhodni za mě',
-  aiClarifyDecideAnswer: '(rozhodni za mě)',
-  aiClarifyMulti: 'Více možností',
-  aiClarifyNext: 'Další',
-  aiClarifyPrev: 'Předchozí',
-  aiClarifyOther: 'Jiné (napište)',
-  aiClarifySelected: 'Vybráno: {n}',
-  aiClarifySkip: 'Přeskočit',
-  aiClarifySubmit: 'Pokračovat',
+  ...clarifyCs,
   aiSumClarify: 'Upřesnění zodpovězeno',
   aiSumClarifySkipped: 'Upřesnění přeskočeno',
   aiStarterMindMap: 'Vytvořit myšlenkovou mapu tohoto dokumentu',

@@ -9,14 +9,12 @@
  * All changes land in archive.entries: savePptx persists automatically, and the
  * main process's snapshot-style undo (shallow copy of entries) covers them.
  */
+import { addContentTypeOverride } from './package-registration'
 import type { OpenedPptx } from './index'
 import { relsPathFor, resolveTarget, type PackageArchive } from './zip'
-import {
-  decodeNumericCharRefs,
-  escapeXmlText,
-  hasContentTypeOverride,
-  maxRelationshipIdNumber,
-} from './xml-utils'
+import { decodeNumericCharRefs, escapeXmlText, maxRelationshipIdNumber } from './xml-utils'
+
+export { addContentTypeOverride }
 
 const XMLDECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
 const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
@@ -142,25 +140,6 @@ export function setSlideNotes(opened: OpenedPptx, slideIndex: number, text: stri
   }
   setEntry(archive, notesPath, next)
   return true
-}
-
-/** Add an Override to [Content_Types].xml (skipped if already present). */
-export function addContentTypeOverride(
-  archive: PackageArchive,
-  partPath: string,
-  contentType: string,
-): void {
-  const ctPath = '[Content_Types].xml'
-  const ct = archive.readText(ctPath)
-  if (!ct || hasContentTypeOverride(ct, partPath)) return
-  setEntry(
-    archive,
-    ctPath,
-    ct.replace(
-      '</Types>',
-      () => `<Override PartName="/${partPath}" ContentType="${contentType}"/></Types>`,
-    ),
-  )
 }
 
 /** Append a relationship to a part's rels, creating the rels file if missing. Returns the new rId. */

@@ -1,7 +1,5 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
-import { DOCX_ZIP_LIMITS } from '@genoffice/docx-engine'
-import { PPTX_ZIP_LIMITS } from '@genoffice/pptx-engine'
-import { XLSX_ZIP_LIMITS } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { DEFAULT_ZIP_LIMITS, PPTX_ZIP_LIMITS, XLSX_ZIP_LIMITS } from '@genoffice/zip-gate/limits'
 import { CliError, EXIT } from './result'
 
 export interface ZipDirectoryEntry {
@@ -18,7 +16,7 @@ interface PackageLimits {
 
 /** Per-format ceilings are the engines' own, so the CLI never refuses what the engine would open. */
 const LIMITS: Record<string, PackageLimits> = {
-  docx: DOCX_ZIP_LIMITS,
+  docx: DEFAULT_ZIP_LIMITS,
   pptx: PPTX_ZIP_LIMITS,
   xlsx: { ...XLSX_ZIP_LIMITS, maxPartBytes: XLSX_ZIP_LIMITS.maxTotalBytes },
 }

@@ -3,9 +3,10 @@ import { extname } from 'node:path'
 import {
   extractDocumentImageSources,
   resolveSafeRelativeImagePath,
-  rewriteDocumentImageSources,
   scanCssUrls,
 } from './asset-lifecycle'
+import { decodeHtmlImageSource } from '@genoffice/electron-utils/asset-markup'
+import { inspectHtmlAssets } from '../shared/html-asset-references'
 import { ASSET_SNIFF_BYTES, sniffBinaryAssetMime } from './asset-mime'
 
 /**
@@ -56,46 +57,38 @@ async function readAsDataUrl(documentPath: string, source: string): Promise<stri
   return `data:${mime};base64,${bytes.toString('base64')}`
 }
 
-/** Base64 data URLs contain no spaces, quotes or parens, so the original quoting form stays valid. */
-function rewriteCssUrls(
-  text: string,
-  dataBySource: ReadonlyMap<string, string>,
-): { html: string; rewritten: number } {
-  let cursor = 0
-  let output = ''
-  let rewritten = 0
-  for (const match of scanCssUrls(text)) {
-    const data = dataBySource.get(match.source)
-    if (data === undefined) continue
-    output += text.slice(cursor, match.start) + `url(${match.quote}${data}${match.quote})`
-    cursor = match.end
-    rewritten += 1
-  }
-  return cursor === 0 ? { html: text, rewritten } : { html: output + text.slice(cursor), rewritten }
-}
-
 export async function inlineImagesForSingleFile(
   text: string,
   documentPath: string | null,
 ): Promise<SingleFileHtmlResult> {
   // an unsaved document has no assets/ to resolve against — its images are already data URLs
   if (!documentPath) return { html: text, inlined: 0, skipped: [] }
-  // HTML-only scan: the Markdown-aware scanners would skip every indented <img>
-  const imageSources = extractDocumentImageSources(text)
-  const cssMatches = scanCssUrls(text)
-  const candidates = new Set(
-    [...imageSources, ...cssMatches.map((m) => m.source)].filter((s) => s && !isExternalRef(s)),
-  )
+  const document = inspectHtmlAssets(text, false)
+  const candidates = new Set(document.sources.filter((source) => source && !isExternalRef(source)))
   const dataBySource = new Map<string, string>()
-  const skipped: string[] = []
+  const skipped = new Set<string>()
   for (const source of candidates) {
     const data = await readAsDataUrl(documentPath, source)
     if (data) dataBySource.set(source, data)
-    else skipped.push(source)
+    else skipped.add(source)
   }
-  if (dataBySource.size === 0) return { html: text, inlined: 0, skipped }
-  const inlinedImgs = imageSources.filter((s) => dataBySource.has(s)).length
-  const afterImgs = rewriteDocumentImageSources(text, dataBySource)
-  const css = rewriteCssUrls(afterImgs, dataBySource)
-  return { html: css.html, inlined: inlinedImgs + css.rewritten, skipped }
+  // Pictures a script writes stay as they are; name them so the export says what is missing.
+  const handlers = text.match(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')/gi) ?? []
+  const scripts = [
+    ...(text.match(/<script\b[\s\S]*?<\/script/gi) ?? []),
+    ...handlers.map((handler) => decodeHtmlImageSource(handler).source),
+  ].join('\n')
+  for (const source of extractDocumentImageSources(scripts)) {
+    if (source && !isExternalRef(source)) skipped.add(source)
+  }
+  for (const { source } of scanCssUrls(scripts)) {
+    // url(...) in a script can also be a plain function call: only a real file counts
+    if (await resolveSafeRelativeImagePath(documentPath, source)) skipped.add(source)
+  }
+  if (dataBySource.size === 0) return { html: text, inlined: 0, skipped: [...skipped] }
+  return {
+    html: document.rewrite(dataBySource),
+    inlined: document.sources.filter((s) => dataBySource.has(s)).length,
+    skipped: [...skipped],
+  }
 }

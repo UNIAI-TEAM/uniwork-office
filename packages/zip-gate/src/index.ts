@@ -25,19 +25,8 @@ import { decompressionStream, streamBytes } from './byte-stream'
 
 export { decompressionStream, streamBytes } from './byte-stream'
 
-/** What the gates enforce; `DEFAULT_ZIP_LIMITS` is the default policy. */
-export interface ZipLimits {
-  maxParts: number
-  maxPartBytes: number
-  maxTotalBytes: number
-}
-
-/** Part-count / per-part / total caps shared by the docx and pptx engines. */
-export const DEFAULT_ZIP_LIMITS = {
-  maxParts: 10000,
-  maxPartBytes: 512 * 1024 * 1024,
-  maxTotalBytes: 1.5 * 1024 * 1024 * 1024,
-} as const
+import { DEFAULT_ZIP_LIMITS, type ZipLimits } from './limits'
+export { DEFAULT_ZIP_LIMITS, type ZipLimits } from './limits'
 
 /** What the declared-size pass needs to know about one part. */
 export interface DeclaredPart {

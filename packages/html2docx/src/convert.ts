@@ -206,6 +206,31 @@ export function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Pro
   })
 }
 
+/** Each branch is walked once. Cells can carry runs directly or contain block children. */
+export function collectShots(ir: ValidatedIr[]): Map<string, any> {
+  const shots = new Map<string, any>()
+  const runShots = (runs: any[] | undefined) => {
+    for (const run of runs || []) {
+      if (!run.inlineImage || !run.shotId) continue
+      if (run.unwrap || run.clip) shots.set(run.shotId, run)
+      else if (!shots.has(run.shotId)) shots.set(run.shotId, null)
+    }
+  }
+  const walk = (nodes: any[]) => {
+    for (const node of nodes) {
+      if (node.shotId && ['image', 'floatimg', 'pagebg'].includes(node.type))
+        shots.set(node.shotId, node)
+      if (node.runs) runShots(node.runs)
+      for (const item of node.items || []) runShots(Array.isArray(item) ? item : item.runs)
+      if (Array.isArray(node.children)) walk(node.children)
+      if (Array.isArray(node.cells)) walk(node.cells)
+      for (const row of node.rows || []) walk(row.cells)
+    }
+  }
+  walk(ir)
+  return shots
+}
+
 export async function convertHtmlToDocx(
   input: { url: string },
   driver: BrowserDriver,
@@ -216,6 +241,7 @@ export async function convertHtmlToDocx(
   const progress = (stage: ConvertStage, pct: number) => options.onProgress?.({ stage, pct })
   const { url } = input
 
+  throwIfAborted(signal)
   progress('load', 0)
   await driver.setViewport(A4_VIEWPORT)
   if (traceSelector) {
@@ -381,53 +407,14 @@ export async function convertHtmlToDocx(
 
   // screenshot every element marked as image-like
   const images: Record<string, Uint8Array> = {}
-  const shotIds: string[] = []
-  const shotNodes = new Map<string, any>()
+  const shotNodes = collectShots(ir)
   const pageBgShotIds = new Set<string>(
     ir.flatMap((node) => (node.type === 'pagebg' && node.shotId ? [node.shotId] : [])),
   )
-  const collectRunShots = (runs: any[] | undefined) => {
-    for (const run of runs || []) {
-      if (run.inlineImage && run.shotId) {
-        shotIds.push(run.shotId)
-        if (run.unwrap || run.clip) shotNodes.set(run.shotId, run)
-      }
-    }
-  }
-  ;(function collectShots(nodes: any[]) {
-    for (const n of nodes) {
-      if (n.type === 'image' || n.type === 'floatimg' || (n.type === 'pagebg' && n.shotId)) {
-        shotIds.push(n.shotId)
-        shotNodes.set(n.shotId, n)
-      }
-      collectRunShots(n.runs)
-      for (const item of n.items || []) collectRunShots(item.runs)
-      for (const key of ['children', 'cells']) {
-        if (Array.isArray(n[key])) {
-          for (const sub of n[key]) {
-            collectRunShots(sub.runs)
-            if (sub.children) collectShots(sub.children)
-          }
-          if (key === 'children') collectShots(n[key])
-        }
-      }
-      if (n.rows) {
-        for (const row of n.rows) {
-          for (const cell of row.cells) {
-            collectRunShots(cell.runs)
-            if (cell.children) collectShots(cell.children)
-          }
-        }
-      }
-    }
-  })(ir)
-
-  const uniqueShotIds = [...new Set(shotIds)]
   let shotIndex = 0
-  for (const id of uniqueShotIds) {
+  for (const [id, shotNode] of shotNodes) {
     throwIfAborted(signal)
-    progress('screenshot', Math.round((shotIndex++ / Math.max(1, uniqueShotIds.length)) * 100))
-    const shotNode = shotNodes.get(id)
+    progress('screenshot', Math.round((shotIndex++ / shotNodes.size) * 100))
     const selector = `[data-h2d-id="${id}"]`
     const hasElement = shotNode?.clip ? false : await driver.elementExists(selector)
     if (!hasElement && !shotNode?.clip) continue
@@ -648,7 +635,7 @@ export async function convertHtmlToDocx(
   // Text living inside rasterized elements: it is present in the DOCX as
   // pixels, not as runs. Exported for evaluation so text-coverage checks
   // can distinguish "intentionally rasterized" from "actually lost".
-  const rasterizedDocumentText = [...shotNodes.values()].some((node) => node.capturesDocumentText)
+  const rasterizedDocumentText = [...shotNodes.values()].some((node) => node?.capturesDocumentText)
   const screenshotText = await driver.evaluate<string>((includeBodyText: boolean) => {
     const parts: string[] = []
     if (includeBodyText) {
@@ -672,6 +659,7 @@ export async function convertHtmlToDocx(
   const docx = new Uint8Array(
     await generateDocx(ir, images, { naturalTableWidth: options.naturalTableWidth }),
   )
+  throwIfAborted(signal)
   log(`[html2docx] generated ${docx.length} bytes`)
   progress('generate', 100)
   return {

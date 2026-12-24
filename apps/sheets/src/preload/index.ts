@@ -1,3 +1,9 @@
+import {
+  MAX_FILTER_ROW_LIST,
+  MAX_FILTER_ROW_WORDS,
+  validFilterRowMask,
+} from '@genoffice/xlsx-gateway/shared/filter-row-mask'
+import { decodeXlsxEscapes } from '@genoffice/xlsx-gateway/gateway/xlsx-escapes'
 import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
 import { parseCopyEmfRequest } from '../shared/copy-emf-request'
 import type { AiPanelPrefs } from '@genoffice/ui'
@@ -1184,7 +1190,14 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
         showColumnStripes: table.showColumnStripes,
         ...(table.filterActive === undefined ? {} : { filterActive: table.filterActive }),
         ...(table.name === undefined ? {} : { name: table.name }),
-        ...(table.columns === undefined ? {} : { columns: table.columns }),
+        // The reader reports a name as stored; cells spell its line break as LF.
+        ...(table.columns === undefined
+          ? {}
+          : {
+              columns: table.columns.map((column: string) =>
+                decodeXlsxEscapes(column).replace(/\r\n?/g, '\n'),
+              ),
+            }),
         ...(table.styleName === undefined ? {} : { styleName: table.styleName }),
         ...(table.headerFill === undefined ? {} : { headerFill: table.headerFill }),
         ...(table.headerFontColor === undefined ? {} : { headerFontColor: table.headerFontColor }),
@@ -2859,6 +2872,26 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
         (!Array.isArray(pivot.pageFieldIndices) ||
           pivot.pageFieldIndices.length > 4 ||
           pivot.pageFieldIndices.some((i) => !isNonnegativeInteger(i)))) ||
+      (pivot.axisMembers !== undefined &&
+        (!Array.isArray(pivot.axisMembers) ||
+          pivot.axisMembers.length > 20 ||
+          pivot.axisMembers.some(
+            (axis) =>
+              !isRecord(axis) ||
+              !isNonnegativeInteger(axis.field) ||
+              Number(axis.field) >= 200 ||
+              !Array.isArray(axis.values) ||
+              axis.values.length > 10_000 ||
+              axis.values.some(
+                (value) =>
+                  !(
+                    value === null ||
+                    typeof value === 'boolean' ||
+                    (typeof value === 'string' && value.length <= 32_767) ||
+                    (typeof value === 'number' && Number.isFinite(value))
+                  ),
+              ),
+          ))) ||
       !Array.isArray(pivot.rowItems) ||
       pivot.rowItems.length === 0 ||
       pivot.rowItems.length > 10_000 ||
@@ -2873,7 +2906,11 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       pivot.values.some(
         (value) =>
           !isRecord(value) ||
-          !isNonnegativeInteger(value.fieldIndex) ||
+          // a calculated field has no source field
+          !(
+            isNonnegativeInteger(value.fieldIndex) ||
+            (value.fieldIndex === -1 && typeof value.formula === 'string')
+          ) ||
           !PIVOT_AGGREGATION_NAMES.includes(String(value.agg)) ||
           (value.showDataAs !== undefined &&
             !PIVOT_SHOW_DATA_AS_NAMES.includes(String(value.showDataAs))),
@@ -2921,18 +2958,30 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       throw new Error('Invalid workbook hyperlink edit.')
     }
   }
+  let filterRowWords = 0
   for (const state of input.filterStates) {
     if (
       !isRecord(state) ||
       typeof state.sheetId !== 'string' ||
       state.sheetId.length === 0 ||
       !Array.isArray(state.hiddenRows) ||
-      state.hiddenRows.length > 100_000 ||
+      state.hiddenRows.length > MAX_FILTER_ROW_LIST ||
       state.hiddenRows.some((row) => !isNonnegativeInteger(row))
     ) {
       throw new Error('Invalid workbook filter state.')
     }
-    parseCellArea(state.visibilityRange)
+    const span = parseCellArea(state.visibilityRange)
+    if (state.hiddenRowMask !== undefined) {
+      if (
+        state.hiddenRows.length ||
+        state.filter === null ||
+        !validFilterRowMask(state.hiddenRowMask, span)
+      )
+        throw new Error('Invalid workbook filter row mask.')
+      filterRowWords += state.hiddenRowMask.length
+      if (filterRowWords > MAX_FILTER_ROW_WORDS)
+        throw new Error('Too much packed filter visibility in one save.')
+    }
     if (state.filter === null) continue
     if (
       !isRecord(state.filter) ||

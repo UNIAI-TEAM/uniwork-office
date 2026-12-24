@@ -5,7 +5,14 @@
  * the archive entry is re-serialized with the new shape at transaction end.
  */
 import { describe, it, expect } from 'vitest'
-import { createBlankPptx, openPptx, parseMasterPart } from '@genoffice/pptx-engine'
+import {
+  addElement,
+  createBlankPptx,
+  duplicateSlide,
+  openPptx,
+  parseMasterPart,
+  savePptx,
+} from '@genoffice/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 
@@ -13,6 +20,34 @@ const MASTER = 'ppt/slideMasters/slideMaster1.xml'
 const LAYOUT = 'ppt/slideLayouts/slideLayout1.xml'
 
 describe('addElement on master/layout parts', () => {
+  it('refreshes every slide after a master edit without committing or losing pending slide edits', async () => {
+    const opened = await openPptx(await createBlankPptx())
+    duplicateSlide(opened, 0)
+    const offset = { x: 1000, y: 2000, cx: 1000000, cy: 500000 }
+    addElement(opened.deck.slides[1]!, {
+      kind: 'textbox',
+      offset,
+      paragraphs: [{ runs: [{ text: 'pending slide text' }] }],
+    })
+    const result = runTxn(opened, {
+      ops: [
+        {
+          op: 'addElement',
+          target: { part: MASTER },
+          kind: 'textbox',
+          offset,
+          paragraphs: [{ runs: [{ text: 'master label' }] }],
+        },
+      ],
+    })
+    expect(result.applied).toBe(true)
+    expect(opened.deck.slides[1]!.structureDirty).toBe(true)
+    const reopened = await openPptx(await savePptx(opened))
+    for (const slide of reopened.deck.slides)
+      expect(JSON.stringify(slide.decorations)).toContain('master label')
+    expect(reopened.deck.slides[1]!.originalXml).toContain('pending slide text')
+  })
+
   it('inserts a text box onto the seeded master part and writes the entry back', async () => {
     const opened = await openPptx(await createBlankPptx())
     const master = parseMasterPart(opened.archive, MASTER)

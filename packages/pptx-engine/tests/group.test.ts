@@ -8,13 +8,16 @@
  */
 import { describe, it, expect } from 'vitest'
 import { calcBoundingBox, buildGrpSpXml } from '../src/insert'
+import { elementSpid, getSlideAnimations, setSlideAnimations } from '../src/animation'
 import {
+  addElement,
   appendRawElements,
   createBlankPptx,
   groupElements,
   ungroupElement,
   openPptx,
   savePptx,
+  type OpenedPptx,
 } from '../src/index'
 import { parseSlide } from '../src/parse'
 import type { GroupElement, SlideElement } from '../src/types'
@@ -71,6 +74,7 @@ const MOCK_SLIDE: any = {
     },
   ],
   originalXml: '<p:sld><p:cSld><p:spTree><p:grpSpPr/></p:spTree></p:cSld></p:sld>',
+  bodySuffix: '</p:spTree></p:cSld></p:sld>',
 }
 
 describe('buildGrpSpXml', () => {
@@ -249,6 +253,90 @@ describe('groupElements integration', () => {
       const b = await outZip.file(slide.path)!.async('uint8array')
       expect(Buffer.from(b).equals(Buffer.from(a))).toBe(true)
     }
+  })
+})
+
+describe('grouping keeps the rest of the slide as it was', () => {
+  const box = (id: number, name: string) =>
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
+    `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+    `<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody></p:sp>`
+  const boxes = async (...names: string[]) => {
+    const opened = await openPptx(await createBlankPptx())
+    appendRawElements(
+      opened,
+      0,
+      names.map((name, i) => box(i + 20, name)),
+    )
+    const id = (name: string) => opened.deck.slides[0]!.elements.find((el) => el.name === name)!.id
+    return { opened, id }
+  }
+
+  it('puts the group at the level of its topmost member, below what covered it', async () => {
+    const { opened, id } = await boxes('back', 'between', 'front', 'text')
+    const result = groupElements(opened, 0, [id('front'), id('back')])!
+    expect(result.slide.elements.find((el) => el.id === result.groupId)!.type).toBe('group')
+    const { elements } = (await openPptx(await savePptx(opened))).deck.slides[0]!
+    expect(elements.slice(-3).map((el) => (el.type === 'group' ? 'group' : el.name))).toEqual([
+      'between',
+      'group',
+      'text',
+    ])
+    expect((elements.at(-2) as GroupElement).children.map((c) => c.name)).toEqual(['back', 'front'])
+  })
+
+  it("drops the group's own animation on ungroup, so the next shape does not take it over", async () => {
+    const { opened, id } = await boxes('a', 'b')
+    const { slide, groupId } = groupElements(opened, 0, [id('a'), id('b')])!
+    const effect = { effect: 'fade', trigger: 'onClick', durationMs: 500, delayMs: 0 } as const
+    setSlideAnimations(slide, [
+      { ...effect, spid: elementSpid(slide.elements.find((el) => el.id === groupId)!)! },
+      { ...effect, spid: 21 },
+    ])
+    const flat = ungroupElement(opened, 0, groupId)!
+    expect(
+      addElement(flat, { kind: 'textbox', offset: { x: 0, y: 0, cx: 9525, cy: 9525 } }),
+    ).toBeTruthy()
+    const again = await openPptx(await savePptx(opened))
+    expect(getSlideAnimations(again.deck.slides[0]!).map((a) => a.spid)).toEqual([21])
+  })
+
+  const fade = (spid: number) =>
+    ({ spid, effect: 'fade', trigger: 'onClick', durationMs: 500, delayMs: 0 }) as const
+
+  const addTextBox = (opened: OpenedPptx) =>
+    elementSpid(
+      addElement(opened.deck.slides[0]!, {
+        kind: 'textbox',
+        offset: { x: 0, y: 0, cx: 9525, cy: 9525 },
+      }),
+    )!
+
+  it('reads a group id written with spaces, not the id of the first shape inside', async () => {
+    const { opened, id } = await boxes('a', 'b')
+    const { slide, groupId } = groupElements(opened, 0, [id('a'), id('b')])!
+    const group = slide.elements.find((el) => el.id === groupId)!
+    group.anchor.originalXml = group.anchor.originalXml.replace('id="22"', 'id = "22"')
+    setSlideAnimations(slide, [fade(22), fade(20)])
+    expect(elementSpid(group)).toBe(22)
+    expect(ungroupElement(opened, 0, groupId)).not.toBeNull()
+    const again = await openPptx(await savePptx(opened))
+    expect(getSlideAnimations(again.deck.slides[0]!).map((a) => a.spid)).toEqual([20])
+  })
+
+  it('gives a new shape an id that no effect left in the slide refers to', async () => {
+    const { opened, id } = await boxes('a', 'b')
+    const { slide, groupId } = groupElements(opened, 0, [id('a'), id('b')])!
+    setSlideAnimations(slide, [fade(22)])
+    // One effect block that drives the group and a shape inside it cannot be split
+    slide.bodySuffix = slide.bodySuffix.replace(
+      '<p:animEffect',
+      '<p:set><p:cBhvr><p:cTn id="90" dur="1"/><p:tgtEl><p:spTgt spid="20"/></p:tgtEl></p:cBhvr></p:set><p:animEffect',
+    )
+    expect(ungroupElement(opened, 0, groupId)).not.toBeNull()
+    expect(opened.deck.slides[0]!.bodySuffix).toContain('spid="22"')
+    expect(addTextBox(opened)).toBe(23)
   })
 })
 

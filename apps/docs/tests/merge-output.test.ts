@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { mergeOutputFileName, mergeOutputPath } from '../src/main/merge-output'
+import { withMergeOutputWriter, mergeOutputFileName } from '../src/main/merge-output'
 
 /**
  * Where a merged document is written: the name comes from the record, so the
@@ -32,17 +32,49 @@ describe('mergeOutputFileName', () => {
   })
 })
 
-describe('mergeOutputPath', () => {
+describe('withMergeOutputWriter', () => {
   it('gives two records of the same name two different files', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-merge-out-'))
     await writeFile(join(dir, 'Ada.docx'), 'first')
-    const second = mergeOutputPath(dir, 'Ada')
+    const second = await withMergeOutputWriter(dir, (write) => write('Ada', Buffer.from('second')))
     expect(basename(second)).toBe('Ada-2.docx')
+    expect(await readFile(join(dir, 'Ada.docx'), 'utf8')).toBe('first')
   })
 
   it('keeps the file inside the folder the user chose', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-merge-out-'))
-    const path = mergeOutputPath(dir, '../escape')
+    const path = await withMergeOutputWriter(dir, (write) =>
+      write('../escape', Buffer.from('letter')),
+    )
     expect(path.startsWith(dir)).toBe(true)
+  })
+
+  it('keeps the bytes from two batches with the same recipient name', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'genoffice-merge-out-'))
+    const paths = await Promise.all(
+      ['one', 'two'].map((text) =>
+        withMergeOutputWriter(dir, (write) => write('Recipient', Buffer.from(text))),
+      ),
+    )
+    expect(new Set(paths).size).toBe(2)
+    expect(await Promise.all(paths.map((path) => readFile(path, 'utf8')))).toEqual(['one', 'two'])
+  })
+
+  it('sweeps the private stage on abort without discarding published recipients', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'genoffice-merge-out-'))
+    try {
+      await expect(
+        withMergeOutputWriter(dir, async (write) => {
+          await write('Ada', Buffer.from('first'))
+          await write('Ada', Buffer.from('second'))
+          throw new Error('later recipient failed')
+        }),
+      ).rejects.toThrow('later recipient failed')
+      expect((await readdir(dir)).sort()).toEqual(['Ada-2.docx', 'Ada.docx'])
+      expect(await readFile(join(dir, 'Ada.docx'), 'utf8')).toBe('first')
+      expect(await readFile(join(dir, 'Ada-2.docx'), 'utf8')).toBe('second')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

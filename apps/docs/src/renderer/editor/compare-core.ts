@@ -4,7 +4,7 @@
  * Word builds a merged revision document; this lightweight version reports
  * per-paragraph additions / removals / edits for a side panel.
  */
-import type { Block } from '@genoffice/docx-engine'
+import { sequenceMatches, type Block } from '@genoffice/docx-engine'
 
 export interface CompareEntry {
   kind: 'same' | 'removed' | 'added' | 'changed'
@@ -26,45 +26,23 @@ export function blockTexts(blocks: Block[]): string[] {
 
 /** LCS-based paragraph diff; a removal directly followed by an addition merges into 'changed' */
 export function compareParagraphs(left: string[], right: string[]): CompareEntry[] {
-  const n = left.length
-  const m = right.length
-  // lcs[i][j] = LCS length of left[i:], right[j:]
-  const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      lcs[i][j] =
-        left[i] === right[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
-    }
-  }
-  const raw: CompareEntry[] = []
+  const out: CompareEntry[] = []
   let i = 0
   let j = 0
-  while (i < n && j < m) {
-    if (left[i] === right[j]) {
-      raw.push({ kind: 'same', left: left[i], right: right[j] })
-      i++
-      j++
-    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
-      raw.push({ kind: 'removed', left: left[i] })
-      i++
-    } else {
-      raw.push({ kind: 'added', right: right[j] })
-      j++
+  function gap(l: number, r: number): void {
+    while (i < l) out.push({ kind: 'removed', left: left[i++] })
+    if (j < r && out.at(-1)?.kind === 'removed') {
+      const last = out[out.length - 1]!
+      last.kind = 'changed'
+      last.right = right[j++]
     }
+    while (j < r) out.push({ kind: 'added', right: right[j++] })
   }
-  while (i < n) raw.push({ kind: 'removed', left: left[i++] })
-  while (j < m) raw.push({ kind: 'added', right: right[j++] })
-
-  const out: CompareEntry[] = []
-  for (const entry of raw) {
-    const prev = out[out.length - 1]
-    if (entry.kind === 'added' && prev?.kind === 'removed' && prev.right === undefined) {
-      prev.kind = 'changed'
-      prev.right = entry.right
-      continue
-    }
-    out.push(entry)
+  for (const [l, r] of sequenceMatches(left, right)) {
+    gap(l, r)
+    out.push({ kind: 'same', left: left[i++], right: right[j++] })
   }
+  gap(left.length, right.length)
   return out
 }
 

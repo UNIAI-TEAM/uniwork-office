@@ -1110,17 +1110,7 @@ export function applyFormWidgetEdits(pdfDoc: PDFDocument, edits: FormWidgetEditI
   }
 }
 
-/** Extract the given pages (original indices) into bytes of a new PDF */
-export async function extractPagesBytes(bytes: Uint8Array, pages: number[]): Promise<Uint8Array> {
-  const src = await PDFDocument.load(bytes, { updateMetadata: false })
-  const out = await PDFDocument.create()
-  // A repeated index is one page, not two: replacePagesBytes already dedupes,
-  // and copying the same source page twice would duplicate its content stream.
-  const valid = [...new Set(pages.filter((p) => p >= 0 && p < src.getPageCount()))]
-  const copied = await out.copyPages(src, valid)
-  for (const p of copied) out.addPage(p)
-  return out.save({ useObjectStreams: false })
-}
+export { extractPagesBytes } from './extract-pages'
 
 /** Insert all pages of another PDF after afterPageIndex (-1 = front); returns merged bytes and inserted page count */
 export async function insertPdfBytes(
@@ -1199,31 +1189,53 @@ export async function mergePagesBytes(
   const src = await PDFDocument.load(bytes, { updateMetadata: false })
   const out = await PDFDocument.create()
   const total = src.getPageCount()
-  const first = src.getPage(0)
+  const pages = src.getPages()
+  const first = pages[0]!
+  // Match the viewer's visible box. pdf-lib otherwise embeds from (0, 0) even
+  // for a shifted MediaBox and paints margins the reader cropped away.
+  const boxes = pages.map((page) => {
+    const media = page.getMediaBox()
+    const crop = page.getCropBox()
+    const left = Math.max(media.x, crop.x)
+    const bottom = Math.max(media.y, crop.y)
+    const right = Math.min(media.x + media.width, crop.x + crop.width)
+    const top = Math.min(media.y + media.height, crop.y + crop.height)
+    return left < right && bottom < top
+      ? { left, bottom, right, top }
+      : {
+          left: media.x,
+          bottom: media.y,
+          right: media.x + media.width,
+          top: media.y + media.height,
+        }
+  })
   const { cols, rows } = mergeGrid(perSheet)
   const normalizeRotation = (angle: number): number =>
     (((Math.round(angle / 90) * 90) % 360) + 360) % 360
   const firstRotation = normalizeRotation(first.getRotation().angle)
   const firstTurns = firstRotation === 90 || firstRotation === 270
-  const firstDisplayW = firstTurns ? first.getHeight() : first.getWidth()
-  const firstDisplayH = firstTurns ? first.getWidth() : first.getHeight()
+  const { left, bottom, right, top } = boxes[0]!
+  const firstDisplayW = firstTurns ? top - bottom : right - left
+  const firstDisplayH = firstTurns ? right - left : top - bottom
+  const unit = first.node.lookupMaybe(PDFName.of('UserUnit'), PDFNumber)
   const sheetW = perSheet === 2 ? firstDisplayH : firstDisplayW
   const sheetH = perSheet === 2 ? firstDisplayW : firstDisplayH
   // embedPages throws on pages without a content stream (e.g. our own inserted
   // blank pages) — give those an empty stream so they embed as empty cells
-  for (const p of src.getPages()) {
+  for (const p of pages) {
     if (!p.node.Contents()) {
       p.node.set(PDFName.of('Contents'), src.context.register(src.context.stream('')))
     }
   }
-  const embedded = await out.embedPages(src.getPages())
+  const embedded = await out.embedPages(pages, boxes)
   const cellW = sheetW / cols
   const cellH = sheetH / rows
   for (let start = 0; start < total; start += perSheet) {
     const sheet = out.addPage([sheetW, sheetH])
+    if (unit && unit.asNumber() > 0) sheet.node.set(PDFName.of('UserUnit'), unit)
     for (let i = 0; i < perSheet && start + i < total; i++) {
       const ep = embedded[start + i]!
-      const sourcePage = src.getPage(start + i)
+      const sourcePage = pages[start + i]!
       const rotation = normalizeRotation(sourcePage.getRotation().angle)
       const turns = rotation === 90 || rotation === 270
       const displayW = turns ? ep.height : ep.width

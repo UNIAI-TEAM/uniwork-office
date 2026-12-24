@@ -5,6 +5,7 @@
 /// free of node APIs: the half that writes the xlsx archive lives in
 /// csv-import-xlsx, which only the desktop path loads.
 
+import { columnToLetters } from '../domain/cell-address'
 import { encodeXlsxEscapes } from './xlsx-escapes'
 
 const DELIMITERS = [',', ';', '\t'] as const
@@ -309,17 +310,6 @@ export function escapeXml(value: string): string {
     .replaceAll('"', '&quot;')
 }
 
-function columnLabel(column: number): string {
-  let label = ''
-  let remaining = column + 1
-  while (remaining > 0) {
-    remaining -= 1
-    label = String.fromCharCode(65 + (remaining % 26)) + label
-    remaining = Math.floor(remaining / 26)
-  }
-  return label
-}
-
 /** How far the grid reaches: how many rows, and how many columns carry a value. */
 export interface CsvGridShape {
   readonly rows: number
@@ -409,7 +399,7 @@ export function* worksheetXmlChunks(
 ): Generator<string> {
   yield '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
   yield '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-  const lastColumn = columnLabel(Math.max(shape.columns, 1) - 1)
+  const lastColumn = columnToLetters(Math.max(shape.columns, 1) - 1)
   yield `<dimension ref="A1:${lastColumn}${Math.max(shape.rows, 1)}"/>`
   yield '<sheetData>'
   let rowIndex = 0
@@ -417,7 +407,7 @@ export function* worksheetXmlChunks(
     const cells: string[] = []
     row.forEach((value, columnIndex) => {
       if (value === '') return
-      const reference = `${columnLabel(columnIndex)}${rowIndex + 1}`
+      const reference = `${columnToLetters(columnIndex)}${rowIndex + 1}`
       cells.push(
         isNumericCell(value)
           ? `<c r="${reference}"><v>${Number(value)}</v></c>`

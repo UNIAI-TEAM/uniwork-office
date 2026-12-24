@@ -249,6 +249,49 @@ function x14PivotCacheIdOf(definitionXml: string): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null
 }
 
+/// Adds the members a pivot Refresh appended to the cache field to the slicers
+/// that show this field. A slicer that filtered nothing keeps showing all.
+export async function appendSlicerCacheMembers(
+  pkg: MutablePackage,
+  definitionXml: string,
+  fieldName: string,
+  firstNew: number,
+  memberCount: number,
+  touchedEntries: Set<string>,
+): Promise<void> {
+  const id = x14PivotCacheIdOf(definitionXml)
+  if (id === null) return
+  for (const path of await pkg.paths()) {
+    if (!/^xl\/slicerCaches\/[^/]+\.xml$/.test(path)) continue
+    const xml = await pkg.readText(path)
+    const root = /<slicerCacheDefinition\b[^>]*>/.exec(xml)?.[0] ?? ''
+    const tabular = /<tabular\b[^>]*>/.exec(xml)?.[0] ?? ''
+    if (
+      decodeAttribute(attr(root, 'sourceName') ?? '') !== fieldName ||
+      Number(attr(tabular, 'pivotCacheId')) !== id
+    )
+      continue
+    const block = /<items\b[^>]*>([\s\S]*?)<\/items>/.exec(xml)
+    if (!block) continue
+    const listed = block[1]!.match(/<i\b[^>]*>/g) ?? []
+    const known = new Set(listed.map((item) => Number(attr(item, 'x'))))
+    const selected = listed.every((item) => /^(?:1|true)$/.test(attr(item, 's') ?? ''))
+    let added = ''
+    let count = listed.length
+    for (let x = firstNew; x < memberCount; x++) {
+      if (known.has(x)) continue
+      added += `<i x="${x}"${selected ? ' s="1"' : ''}/>`
+      count++
+    }
+    if (!added) continue
+    pkg.write(
+      path,
+      xml.replace(block[0], () => `<items count="${count}">${block[1]}${added}</items>`),
+    )
+    touchedEntries.add(path)
+  }
+}
+
 /// Every pivotCacheDefinition part the workbook's pivotCaches list resolves to.
 async function pivotCacheDefinitionPaths(
   pkg: MutablePackage,

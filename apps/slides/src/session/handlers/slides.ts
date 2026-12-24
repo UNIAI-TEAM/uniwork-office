@@ -58,6 +58,12 @@ const resolveLayoutPath = (session: Session, layoutPath?: string): string | unde
   )
 }
 
+/** Deleting a slide also replaces the slides that linked to it; the window must redraw those. */
+const replacedSlides = (session: Session, previous: Session['opened']['deck']['slides']) => {
+  const kept = new Set(previous)
+  return session.opened.deck.slides.flatMap((s, i) => (kept.has(s) ? [] : [i]))
+}
+
 export const slideHandlers = {
   'slides:new-blank': async (
     ctx: HandlerContext,
@@ -207,11 +213,12 @@ export const slideHandlers = {
   'slides:delete-slide': (ctx: HandlerContext, slideIndex: number) => {
     const session = sessions.get(ctx.clientId)
     if (!session) return null
-    const before = session.opened.deck.slides.map((s) => s.path)
+    const previous = [...session.opened.deck.slides]
+    const before = previous.map((s) => s.path)
     const r = sessionTxn(session, { ops: [{ op: 'deleteSlide', target: { slide: slideIndex } }] })
     if (!r) return null
     markMetaDirty(session)
-    return buildSlideUpdate(session, before)
+    return buildSlideUpdate(session, before, replacedSlides(session, previous))
   },
 
   // Drag to reorder slides (sldIdLst + deck.slides + section membership)
@@ -363,6 +370,7 @@ export const slideHandlers = {
         trigger: a.trigger,
         durationMs: a.durationMs,
         delayMs: a.delayMs,
+        ...(a.presetXml ? { presetXml: a.presetXml, preset: a.preset } : {}),
         // a modelled directional effect carries its own direction; a top wipe must not
         // come back to the player as a bare 'wipe' and play bottom-up
         ...(a.direction != null ? { direction: a.direction } : {}),
@@ -398,7 +406,8 @@ export const slideHandlers = {
   'slides:delete-slides': (ctx: HandlerContext, op: DeleteSlidesOp) => {
     const session = sessions.get(ctx.clientId)
     if (!session) return null
-    const before = session.opened.deck.slides.map((s) => s.path)
+    const previous = [...session.opened.deck.slides]
+    const before = previous.map((s) => s.path)
     const indexes = [...new Set(op.slideIndexes)].sort((a, b) => b - a)
     if (!indexes.length || indexes.length >= session.opened.deck.slides.length) return null
     const r = sessionTxn(session, {
@@ -406,7 +415,7 @@ export const slideHandlers = {
     })
     if (!r) return null
     markMetaDirty(session)
-    return buildSlideUpdate(session, before)
+    return buildSlideUpdate(session, before, replacedSlides(session, previous))
   },
 
   'slides:duplicate-slides': (ctx: HandlerContext, op: DuplicateSlidesOp) => {
@@ -469,7 +478,8 @@ export const slideHandlers = {
   'slides:remove-section-slides': (ctx: HandlerContext, op: RemoveSectionSlidesOp) => {
     const session = sessions.get(ctx.clientId)
     if (!session) return null
-    const before = session.opened.deck.slides.map((s) => s.path)
+    const previous = [...session.opened.deck.slides]
+    const before = previous.map((s) => s.path)
     const total = session.opened.deck.slides.length
     const { lead, sections } = normalizeSections(getSections(session.opened), total)
     const indices = op.id == null ? lead : sections.find((s) => s.id === op.id)?.slideIndices
@@ -483,7 +493,7 @@ export const slideHandlers = {
     if (!r) return null
     markMetaDirty(session)
     return {
-      ...buildSlideUpdate(session, before),
+      ...buildSlideUpdate(session, before, replacedSlides(session, previous)),
       sections: getSections(session.opened),
     }
   },

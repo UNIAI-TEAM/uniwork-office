@@ -286,7 +286,9 @@ export async function slimDocx(
 
 function inflated(e: ZipEntry, raw: Buffer): Buffer {
   if (e.method === 0) return raw
-  if (e.method === 8) return inflateRawSync(raw)
+  // This path only reads a fixed-length placeholder. The central directory's
+  // declared size is a cheap filter, not a bound on the decompressor output.
+  if (e.method === 8) return inflateRawSync(raw, { maxOutputLength: LAZY_MEDIA_PLACEHOLDER_BYTES })
   throw new Error(`zip: unsupported compression method ${e.method} for ${e.name}`)
 }
 

@@ -1,3 +1,4 @@
+import { readPageBatches } from './page-batches'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { VISUAL_SIGNATURE_CONTENT_PREFIX } from '../shared/ipc'
 import { dateFormatFromActions } from './date-format'
@@ -206,9 +207,16 @@ export async function buildFormCatalog(doc: PDFDocumentProxy): Promise<FormCatal
   const fields = new Map<string, FormField>()
   const byPage = new Map<number, FormWidget[]>()
 
-  for (let pageIndex = 0; pageIndex < doc.numPages; pageIndex++) {
-    const page = await doc.getPage(pageIndex + 1)
-    const annotations = (await page.getAnnotations()) as RawFormAnnotation[]
+  const pages = readPageBatches(doc.numPages, async (pageIndex) => {
+    try {
+      const page = await doc.getPage(pageIndex + 1)
+      return { pageIndex, annotations: (await page.getAnnotations()) as RawFormAnnotation[] }
+    } catch {
+      // An unreadable page must not make valid controls elsewhere disappear.
+      return { pageIndex, annotations: [] }
+    }
+  })
+  for await (const { pageIndex, annotations } of pages) {
     const pageWidgets = widgetsFromAnnotations(annotations, pageIndex)
     const visualSignatures = annotations.filter(
       (annotation) =>
@@ -330,12 +338,12 @@ export function hasXfaMarker(bytes: Uint8Array): boolean {
 
 export function documentFormFeatures(
   info: { EncryptFilterName?: string | null; IsXFAPresent?: boolean },
-  bytes: Uint8Array,
+  xfaMarker: boolean,
 ): { encrypted: boolean; hasXfa: boolean } {
   return {
     encrypted: info.EncryptFilterName != null,
     // XFA entries are often compressed, so PDF.js metadata is authoritative.
     // The byte marker remains useful for malformed files with incomplete metadata.
-    hasXfa: info.IsXFAPresent === true || hasXfaMarker(bytes),
+    hasXfa: info.IsXFAPresent === true || xfaMarker,
   }
 }

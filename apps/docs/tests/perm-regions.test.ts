@@ -56,6 +56,32 @@ async function part(bytes: Uint8Array, path: string): Promise<string> {
 const count = (xml: string, re: RegExp) => [...xml.matchAll(re)].length
 
 describe('editing permission regions in the editor', () => {
+  it('keeps the visible caret when the first letter after moving it is rejected', async () => {
+    const { editor } = await open(true, INLINE_ANSWER)
+    document.body.append(editor.view.dom)
+    try {
+      editor.commands.setTextSelection(posOf(editor, 'Answer') + 2)
+      editor.view.focus()
+      const visible = posOf(editor, 'Right') + 5
+      const { node, offset } = editor.view.domAtPos(visible, -1)
+      document.getSelection()!.collapse(node, offset)
+      // End moved the browser caret; selectionchange hasn't reached the view yet.
+      const input = new InputEvent('beforeinput', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: 'b',
+      })
+      node.dispatchEvent(input)
+      editor.view.dispatch(editor.state.tr.insertText('b', visible))
+      expect(editor.state.selection.head).toBe(visible)
+      editor.commands.insertContent('c')
+      expect(editor.state.doc.textContent).toBe('LeftAnswerRight')
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it.each(['body', 'cell'])(
     'edits only the inline answer in a %s and preserves both boundaries on save',
     async (location) => {

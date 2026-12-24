@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { editorExtensions } from '../src/renderer/editor/extensions'
+import { noteDocumentSwapped } from '../src/renderer/file-actions'
 import {
   droppedImageMime,
   imageFilesFromDataTransfer,
@@ -133,6 +134,27 @@ describe('image file drops', () => {
       expect(inserted).toBe(0)
       expect(editor.state.doc.childCount).toBe(3)
       editor.destroy()
+    })
+
+    it('does not insert files from a previous document if it was replaced during the drop', async () => {
+      const editor = openDoc()
+      try {
+        const files = ['one', 'two'].map(
+          (name) => new File([PNG_BYTES], name + '.png', { type: 'image/png' }),
+        )
+        const dropped = insertImageFilesAt(editor, files, 3)
+        noteDocumentSwapped()
+        editor.commands.setContent({
+          type: 'doc',
+          content: [{ type: 'docParagraph', content: [{ type: 'text', text: 'Replacement' }] }],
+        })
+        const replacement = editor.state.doc
+        expect(await dropped).toBe(0)
+        expect(editor.state.doc).toBe(replacement)
+        expect(editor.view.dom.textContent).toContain('Replacement')
+      } finally {
+        editor.destroy()
+      }
     })
   })
 })

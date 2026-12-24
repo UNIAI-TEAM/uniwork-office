@@ -4,7 +4,6 @@
 import {
   AlignmentType,
   BorderStyle,
-  ExternalHyperlink,
   HeightRule,
   ImageRun,
   LineRuleType,
@@ -28,6 +27,7 @@ import {
   HEADING_LEVELS,
   NO_BORDERS,
   NO_TABLE_BORDERS,
+  linkedRun,
   makeNodeRuns,
   paraOptions,
   spacerParagraph,
@@ -578,9 +578,7 @@ class Generator {
       })
       return [
         new Paragraph({
-          children: node.href
-            ? [new ExternalHyperlink({ children: [fallbackRun], link: node.href })]
-            : [fallbackRun],
+          children: [linkedRun(fallbackRun, node)],
         }),
       ]
     }
@@ -619,9 +617,7 @@ class Generator {
     })
     output.push(
       new Paragraph({
-        children: node.href
-          ? [new ExternalHyperlink({ children: [imageRun], link: node.href })]
-          : [imageRun],
+        children: [linkedRun(imageRun, node)],
         // wide short strips are section banners — never strand one at a
         // page bottom with its section content on the next page
         keepNext:

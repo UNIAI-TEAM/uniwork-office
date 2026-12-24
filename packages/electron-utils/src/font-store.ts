@@ -1,7 +1,17 @@
 /** The downloadable font store, shared by every app that can fetch a family. */
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import {
+  closeSync,
+  constants,
+  copyFileSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  writeFileSync,
+} from 'node:fs'
+import { basename, join, resolve } from 'node:path'
 
 import { FONT_CATALOG, type CatalogFamily } from './font-catalog'
 
@@ -76,7 +86,8 @@ export function downloadFontFamily(env: FontStoreEnv, family: string): Promise<v
 /** Verifies every file against its pinned sha256 before writing, so a swapped artifact cannot be registered as a font. */
 export function downloadCatalogEntry(env: FontStoreEnv, entry: CatalogFamily): Promise<void> {
   if (!env.cdnBaseUrl) return Promise.reject(new Error('font downloads are unavailable'))
-  const existing = inFlight.get(entry.family)
+  const key = JSON.stringify([resolve(env.dir), entry.family])
+  const existing = inFlight.get(key)
   if (existing) return existing
   const run = (async () => {
     mkdirSync(env.dir, { recursive: true })
@@ -87,8 +98,8 @@ export function downloadCatalogEntry(env: FontStoreEnv, entry: CatalogFamily): P
       const bytes = await fetchVerified(env, url, file.sha256)
       writeFileSync(dest, bytes)
     }
-  })().finally(() => inFlight.delete(entry.family))
-  inFlight.set(entry.family, run)
+  })().finally(() => inFlight.delete(key))
+  inFlight.set(key, run)
   return run
 }
 
@@ -98,14 +109,23 @@ export function installLocalFontFiles(env: FontStoreEnv, paths: readonly string[
   if (!readFamilies) return []
   mkdirSync(env.dir, { recursive: true })
   const installed: string[] = []
+  const head = Buffer.alloc(4)
   for (const path of paths) {
-    let head: string
     try {
-      head = readFileSync(path).subarray(0, 4).toString('hex')
+      const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0))
+      try {
+        if (
+          !fstatSync(fd).isFile() ||
+          readSync(fd, head, 0, 4, 0) !== 4 ||
+          !SFNT_MAGIC.has(head.toString('hex'))
+        )
+          continue
+      } finally {
+        closeSync(fd)
+      }
     } catch {
       continue
     }
-    if (!SFNT_MAGIC.has(head)) continue
     const families = readFamilies(path)
     const primary = families[0]
     if (!primary) continue

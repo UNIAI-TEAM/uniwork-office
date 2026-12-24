@@ -1,3 +1,6 @@
+import { readXmlAttribute } from './xml-attributes'
+import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
+
 /**
  * Accept / reject tracked changes in a raw WordprocessingML part (headers,
  * footers, footnotes, endnotes): the parts the editor never loads as nodes.
@@ -39,6 +42,7 @@ export interface RevisionXmlResult {
 }
 
 interface El {
+  index: number
   name: string
   attrs: string
   start: number
@@ -49,18 +53,22 @@ interface El {
   parent: number
 }
 
-const TAG_RE =
-  /<(\/?)([A-Za-z][\w.-]*:?[\w.-]*)((?:\s+[^>]*?)?)(\/?)>|<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>/g
-
 function scan(xml: string): El[] {
   const out: El[] = []
   const stack: number[] = []
-  TAG_RE.lastIndex = 0
-  for (let m = TAG_RE.exec(xml); m; m = TAG_RE.exec(xml)) {
-    if (m[2] === undefined) continue
-    const [whole, close, name, attrs, self] = m
+  const tags = /<(\/?)([A-Za-z][\w.:-]*)(?=[\s/>])|<[!?]/g
+  for (let m = tags.exec(xml); m; m = tags.exec(xml)) {
     const start = m.index
-    const end = start + whole.length
+    if (!m[2]) {
+      tags.lastIndex = opaqueMarkupEnd(xml, start) ?? tags.lastIndex
+      continue
+    }
+    const [, close, name] = m
+    const attrStart = tags.lastIndex
+    const end = xmlTagEnd(xml, start)
+    tags.lastIndex = end
+    const self = xml[end - 2] === '/'
+    const attrs = xml.slice(attrStart, end - (self ? 2 : 1))
     if (close) {
       for (let i = stack.length - 1; i >= 0; i--) {
         const el = out[stack[i]!]!
@@ -74,8 +82,9 @@ function scan(xml: string): El[] {
       continue
     }
     const el: El = {
-      name,
-      attrs: attrs ?? '',
+      index: out.length,
+      name: name!,
+      attrs,
       start,
       end,
       innerStart: end,
@@ -89,8 +98,7 @@ function scan(xml: string): El[] {
   return out
 }
 
-const attrOf = (el: El, name: string): string | undefined =>
-  new RegExp(`\\s${name}="([^"]*)"`).exec(el.attrs)?.[1]
+const attrOf = (el: El, name: string) => readXmlAttribute(el.attrs, name)
 
 const PROP_CHANGE: Record<string, string> = {
   'w:rPrChange': 'w:rPr',
@@ -109,6 +117,9 @@ const RANGE_MARKERS = new Set([
   'w:moveToRangeStart',
   'w:moveToRangeEnd',
 ])
+
+const rangeKey = (el: El) =>
+  (el.name.startsWith('w:moveFrom') ? 'from:' : 'to:') + (attrOf(el, 'w:id') ?? '')
 
 /** what a revision element records; undefined = not a revision */
 function typeOf(el: El): RevisionXmlType | undefined {
@@ -140,7 +151,7 @@ function matches(el: El, filter: RevisionXmlFilter | undefined, type: RevisionXm
   }
   if (filter.before !== undefined) {
     const date = attrOf(el, 'w:date')
-    if (!date || Date.parse(date) >= Date.parse(filter.before)) return false
+    if (!date || !(Date.parse(date) < Date.parse(filter.before))) return false
   }
   if (filter.date !== undefined && (attrOf(el, 'w:date') ?? '') !== filter.date) return false
   if (filter.ids !== undefined && !filter.ids.includes(attrOf(el, 'w:id') ?? '')) return false
@@ -158,12 +169,10 @@ const parentOf = (els: El[], el: El): El | undefined =>
 
 /** `w:ins` / `w:del` carry the paragraph-mark and row-level records as empty elements */
 function markerSlot(els: El[], el: El): 'paraMark' | 'row' | 'other' | null {
-  if (!el.selfClosing) return null
   const parent = parentOf(els, el)
-  if (!parent) return 'other'
-  if (parent.name === 'w:trPr') return 'row'
-  if (parent.name === 'w:rPr' && parentOf(els, parent)?.name === 'w:pPr') return 'paraMark'
-  return 'other'
+  if (parent?.name === 'w:trPr') return 'row'
+  if (parent?.name === 'w:rPr' && parentOf(els, parent)?.name === 'w:pPr') return 'paraMark'
+  return el.selfClosing ? 'other' : null
 }
 
 const ancestor = (els: El[], el: El, name: string): El | undefined => {
@@ -171,18 +180,19 @@ const ancestor = (els: El[], el: El, name: string): El | undefined => {
   return undefined
 }
 
-const childOf = (els: El[], el: El, name: string): El | undefined =>
-  els.find((c) => c.parent === els.indexOf(el) && c.name === name)
-
 function children(els: El[], el: El): El[] {
-  const idx = els.indexOf(el)
-  return els.filter((c) => c.parent === idx)
+  const out: El[] = []
+  // Nodes are in preorder. Even for unclosed tags, the next sibling (or
+  // ancestor's sibling) has a parent index strictly before this node.
+  for (let i = el.index + 1; i < els.length && els[i].parent >= el.index; i++) {
+    if (els[i].parent === el.index) out.push(els[i])
+  }
+  return out
 }
 
 /** the paragraph right after `p` in the same parent (markers like bookmarkEnd may sit between) */
 function nextParagraph(els: El[], p: El): El | undefined {
-  const idx = els.indexOf(p)
-  for (let i = idx + 1; i < els.length; i++) {
+  for (let i = p.index + 1; i < els.length; i++) {
     const c = els[i]!
     if (c.start < p.end) continue
     if (c.parent !== p.parent) return undefined
@@ -195,8 +205,13 @@ function nextParagraph(els: El[], p: El): El | undefined {
 /** join `p` into the following paragraph: `p` keeps its properties, the next paragraph's open tag and pPr go */
 function mergeEdits(els: El[], p: El): Edit[] | null {
   const next = nextParagraph(els, p)
-  if (!next || next.selfClosing) return null
-  const nextPPr = childOf(els, next, 'w:pPr')
+  if (!next) return null
+  if (next.selfClosing)
+    return [
+      { start: p.innerEnd, end: p.end, text: '' },
+      { start: next.start, end: next.end, text: '</w:p>' },
+    ]
+  const nextPPr = children(els, next).find((c) => c.name === 'w:pPr')
   const closeStart = p.innerEnd
   return [
     { start: closeStart, end: p.end, text: '' },
@@ -298,8 +313,7 @@ function planEdits(
     edits.push(...unwrap(el))
     if (mode === 'reject') {
       // the deleted runs come back as live text
-      const idx = els.indexOf(el)
-      for (let i = idx + 1; i < els.length && els[i]!.start < el.innerEnd; i++) {
+      for (let i = el.index + 1; i < els.length && els[i]!.start < el.innerEnd; i++) {
         const c = els[i]!
         if (c.name !== 'w:delText' && c.name !== 'w:delInstrText') continue
         const live = c.name === 'w:delText' ? 'w:t' : 'w:instrText'
@@ -309,17 +323,18 @@ function planEdits(
       }
     }
   }
-  // the end marker of a move range carries no author / date: it goes with its start (same w:id)
-  const startIds = new Set<string>()
+  // Range ends have no reviewer metadata; pop the matching start of the same side and id.
+  const rangeStarts = new Map<string, boolean[]>()
   for (const el of els) {
     if (!RANGE_MARKERS.has(el.name)) continue
-    const id = attrOf(el, 'w:id') ?? ''
+    const key = rangeKey(el)
     if (el.name.endsWith('Start')) {
-      if (matches(el, filter, 'move')) {
-        startIds.add(id)
-        edits.push(remove(el))
-      }
-    } else if (startIds.has(id) || matches(el, filter, 'move')) edits.push(remove(el))
+      const selected = matches(el, filter, 'move')
+      const starts = rangeStarts.get(key)
+      if (starts) starts.push(selected)
+      else rangeStarts.set(key, [selected])
+      if (selected) edits.push(remove(el))
+    } else if (rangeStarts.get(key)?.pop() ?? matches(el, filter, 'move')) edits.push(remove(el))
   }
   const goneCells = new Set<El>()
   for (const el of els) {
@@ -382,16 +397,18 @@ function downShiftEdits(
   xml: string,
   at: number,
   filter: RevisionXmlFilter | undefined,
-): { edits: Edit[]; applied: number } | null {
+): { edits: Edit[]; applied: number; nested: boolean } | null {
   const table = els[at]!
   if (!xml.slice(table.start, table.end).includes('<w:cellIns')) return null
   const kids = new Map<number, El[]>()
+  let nested = false
   for (let i = at + 1; i < els.length && els[i]!.start < table.end; i++) {
+    if (els[i]!.name === 'w:tbl') nested = true
     const list = kids.get(els[i]!.parent)
     if (list) list.push(els[i]!)
     else kids.set(els[i]!.parent, [els[i]!])
   }
-  const under = (el: El) => kids.get(els.indexOf(el, at)) ?? []
+  const under = (el: El) => kids.get(el.index) ?? []
   const own = under(table)
   if (own.some((c) => c.name !== 'w:tr' && c.name !== 'w:tblPr' && c.name !== 'w:tblGrid'))
     return null
@@ -454,60 +471,62 @@ function downShiftEdits(
       edits.push({ start: to.start, end: to.end, text: xml.slice(from.start, from.end) })
     }
   for (let row = kept + 1; row <= bottom; row++) edits.push(remove(rows[row]!))
-  return { edits, applied: pending.length }
+  return { edits, applied: pending.length, nested }
 }
 
-/** rejecting cells that came in with Shift cells down: one table at a time, each on the text the last left */
+/** Independent tables share one edit pass. A shifted parent can move or drop a
+ * nested table, so visit its children only after their new offsets are known. */
 function undoDownShifts(
   xml: string,
   filter: RevisionXmlFilter | undefined,
-): { xml: string; applied: number } {
-  let out = xml
+  els: El[],
+): { xml: string; applied: number; els: El[] } {
   let applied = 0
-  let els = scan(out)
-  for (let i = 0; i < els.length; i++) {
-    if (els[i]!.name !== 'w:tbl') continue
-    const shift = downShiftEdits(els, out, i, filter)
-    if (!shift) continue
-    const from = els[i]!.start
-    out = applyEdits(out, shift.edits)
-    applied += shift.applied
-    els = scan(out)
-    i = els.findIndex((el) => el.start === from)
+  for (let start = 0; start < els.length;) {
+    const edits: Edit[] = []
+    let delta = 0
+    let parentStart: number | undefined
+    for (let i = start; i < els.length; i++) {
+      if (els[i]!.name !== 'w:tbl') continue
+      const shift = downShiftEdits(els, xml, i, filter)
+      if (!shift) continue
+      if (shift.nested) parentStart = els[i]!.start + delta
+      applied += shift.applied
+      for (const edit of shift.edits) {
+        edits.push(edit)
+        delta += edit.text.length - (edit.end - edit.start)
+      }
+      if (shift.nested) break
+    }
+    if (!edits.length) break
+    xml = applyEdits(xml, edits)
+    els = scan(xml)
+    if (parentStart === undefined) break
+    start = els.findIndex((el) => el.start === parentStart) + 1
   }
-  return { xml: out, applied }
+  return { xml, applied, els }
 }
 
 function applyEdits(xml: string, edits: Edit[]): string {
   const sorted = [...edits].sort((a, b) => a.start - b.start || b.end - a.end)
   // an edit inside a region another edit replaces is moot
-  const kept: Edit[] = []
-  let cutoff = -1
+  const pieces: string[] = []
+  let cursor = 0
   for (const e of sorted) {
-    if (e.start < cutoff) continue
-    kept.push(e)
-    cutoff = Math.max(cutoff, e.end)
+    if (e.start < cursor) continue
+    pieces.push(xml.slice(cursor, e.start), e.text)
+    cursor = e.end
   }
-  let out = xml
-  for (let i = kept.length - 1; i >= 0; i--) {
-    const e = kept[i]!
-    out = out.slice(0, e.start) + e.text + out.slice(e.end)
-  }
-  return out
+  pieces.push(xml.slice(cursor))
+  return pieces.join('')
 }
+
+const possibleRevision =
+  /<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|numberingChange|\w+Change)[\s/>]/
 
 /** pending tracked changes in a part (range markers not counted) */
 export function countTrackedChangesXml(xml: string): number {
-  if (
-    !/<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|numberingChange|\w+Change)[\s/>]/.test(
-      xml,
-    )
-  )
-    return 0
-  const els = scan(xml)
-  let n = 0
-  for (const el of els) if (typeOf(el)) n++
-  return n
+  return possibleRevision.test(xml) ? scan(xml).reduce((n, el) => n + Number(!!typeOf(el)), 0) : 0
 }
 
 export function applyTrackedChangesXml(
@@ -515,7 +534,8 @@ export function applyTrackedChangesXml(
   mode: RevisionXmlMode,
   filter?: RevisionXmlFilter,
 ): RevisionXmlResult {
-  if (countTrackedChangesXml(xml) === 0) {
+  const original = possibleRevision.test(xml) ? scan(xml) : []
+  if (!original.some(typeOf)) {
     // nothing countable is left, but a part whose move markup lost its partner
     // (the move was resolved earlier, e.g. in the body) still gets the orphan
     // markers back instead of shipping markup Word never resolves
@@ -523,9 +543,9 @@ export function applyTrackedChangesXml(
     return { xml: cleaned.xml, applied: 0, remaining: 0 }
   }
   const shifted =
-    mode === 'reject' && xml.includes('<w:cellIns') ? undoDownShifts(xml, filter) : null
+    mode === 'reject' && xml.includes('<w:cellIns') ? undoDownShifts(xml, filter, original) : null
   const source = shifted?.xml ?? xml
-  const els = scan(source)
+  const els = shifted?.els ?? original
   const { edits, applied } = planEdits(els, source, mode, filter)
   // a property holder emptied by independent edits (markers and record both resolved) goes
   const out = edits.length
@@ -631,18 +651,15 @@ export function cleanMoveRangeMarkers(xml: string): { xml: string; removed: numb
   const dropped: El[] = []
   for (const el of els) {
     if (!RANGE_MARKERS.has(el.name)) continue
-    const side = el.name.startsWith('w:moveFrom') ? 'moveFrom' : 'moveTo'
-    const idMatch = /\bw:id\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(el.attrs)
-    const id = idMatch?.[1] ?? idMatch?.[2] ?? ''
+    const key = rangeKey(el)
     if (el.name.endsWith('Start')) {
-      const key = side + '|' + id
       const stack = open.get(key)
       if (stack) stack.push(el)
       else open.set(key, [el])
     } else {
       // an end pairs with the nearest still-open start of the same side and
       // w:id; a shared id across moveFrom / moveTo is two independent ranges
-      const start = open.get(side + '|' + id)?.pop()
+      const start = open.get(key)?.pop()
       if (!start) dropped.push(el)
     }
   }
@@ -730,12 +747,7 @@ export function dropStoryOwnedRecords(
 }
 
 export function readTrackedChangeRecords(xml: string): TrackedChangeRecord[] {
-  if (
-    !/<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|numberingChange|\w+Change)[\s/>]/.test(
-      xml,
-    )
-  )
-    return []
+  if (!possibleRevision.test(xml)) return []
   const out: TrackedChangeRecord[] = []
   for (const el of scan(xml)) {
     const type = typeOf(el)

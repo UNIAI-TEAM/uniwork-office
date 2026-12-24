@@ -2,8 +2,7 @@ import type { Editor } from '@tiptap/core'
 import { NodeSelection, TextSelection, type Selection } from '@tiptap/pm/state'
 import { queueAnchorRange } from '../editor/aiQueueAnchors'
 import { blockIndexRange } from '../editor/ops'
-import { redactTextBetween } from '../editor/redact'
-import type { ProseNode } from '../editor/redact'
+import { redactDocRange } from '../editor/redact'
 
 /**
  * Selection-scoped AI edit queue (docs parity): the user annotates passages
@@ -42,17 +41,16 @@ export function resolveQueueItem(editor: Editor, item: EditQueueItem): ResolvedQ
   const indexes = blockIndexRange(editor.state.doc, range.from, range.to)
   // the excerpt labels a queued edit, and the label is shown to the model; an
   // anchor that covered a withheld span would carry the words along
-  const text = redactTextBetween(editor.getJSON() as ProseNode, range.from, range.to)
-    .replace(/\s+/g, ' ')
-    .trim()
+  const text = redactDocRange(editor.state.doc, range.from, range.to).replace(/\s+/g, ' ').trim()
   // a textless anchor (image/table node selection) is still a live target —
   // label it by block type and the atoms it holds instead of declaring it orphaned
+  if (text) return { item, target: { ...indexes, excerpt: text } }
   const atoms: string[] = []
   editor.state.doc.nodesBetween(range.from, range.to, (node) => {
     if (node.isAtom && !node.isText) atoms.push(node.type.name)
   })
   const block = editor.state.doc.child(indexes.startIndex).type.name
-  const excerpt = text || `(${block} block, no text${atoms.length ? `: ${atoms.join(', ')}` : ''})`
+  const excerpt = `(${block} block, no text${atoms.length ? `: ${atoms.join(', ')}` : ''})`
   return { item, target: { ...indexes, excerpt } }
 }
 

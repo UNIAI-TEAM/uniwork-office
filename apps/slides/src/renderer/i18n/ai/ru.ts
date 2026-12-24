@@ -1,3 +1,5 @@
+import { clarifyRu } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const ru = {
@@ -129,15 +131,9 @@ export const ru = {
   aiProgressFailed: 'Сбой генерации',
   aiPagesSuffix: ' ({n} стр.)',
   aiPageN: 'Страница {n}',
+  ...clarifyInCatalogOrder(clarifyRu),
   aiClarifyTitle: 'Несколько коротких вопросов, чтобы презентация лучше отвечала вашим задачам',
-  aiClarifyMulti: 'Несколько вариантов',
-  aiClarifySelected: 'выбрано: {n}',
-  aiClarifyDecide: 'Решите за меня',
-  aiClarifyDecideAnswer: '(решите за меня)',
-  aiClarifyOther: 'Другое (впишите свой вариант)',
   aiClarifySkip: 'Пропустить опрос',
-  aiClarifyNext: 'Далее',
-  aiClarifyPrev: 'Назад',
   aiClarifySubmit: 'Сгенерировать',
   aiSumReadAttachment: 'Чтение вложения',
   aiSumReadAttachmentName: 'Чтение вложения {name}',

@@ -32,7 +32,7 @@ import { HomeSidebar } from './HomeSidebar'
 import { fileCountLabel } from './counts'
 import { isDragClaimed } from './drag-claim'
 import type { SortSpec } from './doclist/columns'
-import { deviceFileMenu, deviceFolderMenu } from './doclist/device-menu'
+import { deviceFileMenu, deviceFolderMenu, deviceOpenItems } from './doclist/device-menu'
 import { deviceRows } from './doclist/device-model'
 import { DocList } from './doclist/DocList'
 import type { DocRowExtra, DocSubline } from './doclist/DocRow'
@@ -1230,7 +1230,7 @@ export function DropToOpenOverlay(): ReactElement | null {
 
 // ── Main component ──────────────────────────────────────
 
-export function Home() {
+export function Home({ active = true }: { active?: boolean } = {}) {
   const wide = useMediaMatch('(min-width: 1024px)')
   const i18n = useI18n()
   const { t, lang } = i18n
@@ -1325,7 +1325,6 @@ export function Home() {
   const searchInputRef = useRef<HTMLInputElement>(null)
   // IME composition: wait for the committed text instead of searching each keystroke
   const composingRef = useRef(false)
-  const searchSeq = useRef(0)
   const searchActive = searchQuery.trim().length > 0
   // header sort of the local file tables (shared rules: click a header, remembered per account);
   // null until the user sorts: the lists then keep the order the main process gives and show no sorted header
@@ -1714,6 +1713,13 @@ export function Home() {
   const reloadRef = useRef(reload)
   reloadRef.current = reload
 
+  // Editor tabs cover the still-mounted Home without necessarily focusing the OS window.
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current) reloadRef.current(true)
+    wasActive.current = active
+  }, [active])
+
   /** everything on screen re-pulls: the paged list, the root and every loaded folder */
   const refresh = () => {
     reloadRef.current(true)
@@ -1728,30 +1734,32 @@ export function Home() {
     reloadRef.current(false)
   }, [view, filter, groupFilter])
 
-  const q = searchQuery.trim()
+  // Device search is global across local folders, but the chat, project and
+  // workspace screens do not display it. Resume the same query on return.
+  const q =
+    area === 'device' && !selectedProjectId && !eduMode && !chatMode ? searchQuery.trim() : ''
   useEffect(() => {
-    if (!q) {
-      searchSeq.current++
-      setSearchPage(null)
-      return
-    }
+    setSearchPage(null)
+    if (!q) return
+    let current = true
     let timer = 0
     const run = () => {
       if (composingRef.current) {
         timer = window.setTimeout(run, 150)
         return
       }
-      const seq = ++searchSeq.current
       const ext = filter === 'all' ? undefined : filter
       void window.aiOffice.searchFiles({ q, ext, limit: 100 }).then((page) => {
-        if (seq !== searchSeq.current) return
+        if (!current) return
         setSearchPage(page)
-        // results grow while the background index catches up
         if (page.index.pending > 0 || page.index.scanning) timer = window.setTimeout(run, 1500)
       })
     }
     timer = window.setTimeout(run, 150)
-    return () => window.clearTimeout(timer)
+    return () => {
+      current = false
+      window.clearTimeout(timer)
+    }
   }, [q, filter])
 
   useEffect(() => {
@@ -1922,13 +1930,17 @@ export function Home() {
     }
   }, [fileSort, hasMore, loadingMore, areaEntries.length, lastPageLen])
 
-  const selectedPaths = areaEntries.filter((e) => selected.has(e.path)).map((e) => e.path)
+  const checkedPaths = (files: readonly RecentEntry[]) =>
+    selected.size
+      ? files.filter((entry) => selected.has(entry.path)).map((entry) => entry.path)
+      : []
+  const selectedPaths = checkedPaths(areaEntries)
 
   // folder view: files of the selected folder under the type filter; shares the same `selected` set
   const folderListing = selectedFolder ? listings.get(selectedFolder) : undefined
   const folderFiles = (folderListing?.files ?? []).filter((e) => matchesFilter(e, filter))
   const folderSubfolders = folderListing?.folders ?? []
-  const folderSelectedPaths = folderFiles.filter((e) => selected.has(e.path)).map((e) => e.path)
+  const folderSelectedPaths = checkedPaths(folderFiles)
 
   // project files of the selected project
   useEffect(() => {
@@ -1989,9 +2001,7 @@ export function Home() {
     }
   }
 
-  const projSelectedPaths = projectFileEntries
-    .filter((e) => selected.has(e.path))
-    .map((e) => e.path)
+  const projSelectedPaths = checkedPaths(projectFileEntries)
 
   const changeFilter = (key: string) => {
     setFilter(key)
@@ -2088,6 +2098,16 @@ export function Home() {
     const newName = entry.ext ? `${value}.${entry.ext}` : value
     void window.aiOffice.renameFile(entry.path, newName).then((result) => {
       if (!result.ok) window.alert(result.error ?? t('renameFailed'))
+      else if (result.path) {
+        const path = result.path
+        setSelected((prev) => {
+          if (!prev.has(entry.path)) return prev
+          const next = new Set(prev)
+          next.delete(entry.path)
+          next.add(path)
+          return next
+        })
+      }
       refresh()
     })
   }
@@ -2784,12 +2804,12 @@ export function Home() {
     files: readonly RecentEntry[]
     folders?: readonly FolderEntry[]
     context: 'global' | 'folder'
+    ticked: readonly string[]
     label: string
   }) {
-    const { files, folders = [], context, label } = opts
+    const { files, folders = [], context, ticked, label } = opts
     const fileByPath = new Map(files.map((entry) => [entry.path, entry] as const))
     const folderByPath = new Map(folders.map((entry) => [entry.path, entry] as const))
-    const ticked = files.filter((entry) => selected.has(entry.path)).map((entry) => entry.path)
 
     const openDoc = (doc: DocumentsHomeDoc) => {
       const folder = folderByPath.get(doc.id)
@@ -2876,6 +2896,7 @@ export function Home() {
     return (
       <DocList
         screen="device"
+        allRowsHaveMenus
         rows={deviceRows(folders, files)}
         sort={fileSort}
         onSortChange={(next) => {
@@ -2991,6 +3012,7 @@ export function Home() {
     return (
       <DocList
         screen="device"
+        allRowsHaveMenus
         rows={deviceRows([], hits, true)}
         sort={fileSort}
         onSortChange={(next) => {
@@ -3003,41 +3025,16 @@ export function Home() {
         label={t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
         openMenuId={rowMenu}
         onOpenMenuChange={setRowMenu}
-        menuFor={(doc) => {
-          const hit = hitByPath.get(doc.id)
-          return hit
-            ? deviceFileMenu(
-                {
-                  context: 'global',
-                  view: 'recent',
-                  starred: false,
-                  offlineLabel: null,
-                  showLocation: true,
-                  fileActions: false,
-                  canMove: false,
-                  editable: false,
-                  missing: false,
-                  otherProjects: [],
-                  canDelete: false,
-                },
-                {
-                  open: () => void window.aiOffice.openPath(hit.path),
-                  toggleOffline: () => {},
-                  reveal: () => void window.aiOffice.revealPath(hit.path),
-                  copyPath: () => void navigator.clipboard.writeText(hit.path),
-                  move: () => {},
-                  moveToProject: () => {},
-                  rename: () => {},
-                  duplicate: () => {},
-                  group: () => {},
-                  removeFromList: () => {},
-                  unstar: () => {},
-                  deleteFiles: () => {},
-                },
-                t,
-              )
-            : []
-        }}
+        menuFor={(doc) =>
+          deviceOpenItems(
+            {
+              open: () => void window.aiOffice.openPath(doc.id),
+              reveal: () => void window.aiOffice.revealPath(doc.id),
+              copyPath: () => void navigator.clipboard.writeText(doc.id),
+            },
+            t,
+          )
+        }
         onOpen={(doc) => void window.aiOffice.openPath(doc.id)}
         selectableFor={() => false}
         titleFor={(doc) => {
@@ -3093,9 +3090,39 @@ export function Home() {
     const total = searchPage?.total ?? 0
     return (
       <div className="recents-heading">
-        <span className="file-count">
-          {t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
-        </span>
+        {/* no page yet means still searching, not zero results */}
+        {searchPage && (
+          <span className="file-count">
+            {t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
+          </span>
+        )}
+      </div>
+    )
+  }
+
+  function renderQuickStart() {
+    return (
+      <section className="quick-start" aria-label={t('secQuickStart')}>
+        <div className="section-head">
+          <span className="section-label">{t('secQuickStart')}</span>
+        </div>
+        {renderQuickCards()}
+      </section>
+    )
+  }
+
+  function renderTypeFilters() {
+    return (
+      <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
+        {FILTERS.map((f) => (
+          <button
+            key={f.key}
+            className={`filter-pill${filter === f.key ? ' active' : ''}`}
+            onClick={() => changeFilter(f.key)}
+          >
+            {t(f.label)}
+          </button>
+        ))}
       </div>
     )
   }
@@ -3104,16 +3131,11 @@ export function Home() {
     const total = folderSubfolders.length + folderFiles.length
     return (
       <main className="content">
-        <section className="quick-start" aria-label={t('secQuickStart')}>
-          <div className="section-head">
-            <span className="section-label">{t('secQuickStart')}</span>
-          </div>
-          {renderQuickCards()}
-        </section>
+        {renderQuickStart()}
 
         <section className="recents" aria-label={t('folders')}>
           <div className="recents-toolbar">
-            {folderSelectedPaths.length > 0 ? (
+            {!searchActive && folderSelectedPaths.length > 0 ? (
               <div className="selection-bar">
                 <span className="selection-count">
                   {t('selectedCount', { n: folderSelectedPaths.length })}
@@ -3139,17 +3161,7 @@ export function Home() {
                 </button>
               </div>
             ) : (
-              <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                {FILTERS.map((f) => (
-                  <button
-                    key={f.key}
-                    className={`filter-pill${filter === f.key ? ' active' : ''}`}
-                    onClick={() => changeFilter(f.key)}
-                  >
-                    {t(f.label)}
-                  </button>
-                ))}
-              </div>
+              renderTypeFilters()
             )}
             <div className="file-search-group">{renderSearchBox()}</div>
             {searchActive ? (
@@ -3169,6 +3181,7 @@ export function Home() {
               ? renderEmpty(filter === 'all' ? t('emptyFolder') : t('emptyFiltered'))
               : renderDeviceList({
                   files: folderFiles,
+                  ticked: folderSelectedPaths,
                   folders: folderSubfolders,
                   context: 'folder',
                   label: t('folders'),
@@ -3220,7 +3233,7 @@ export function Home() {
           aria-label={view === 'recent' ? t('secRecent') : t('secStarred')}
         >
           <div className="recents-toolbar">
-            {selectedPaths.length > 0 ? (
+            {!searchActive && selectedPaths.length > 0 ? (
               <div className="selection-bar">
                 <span className="selection-count">
                   {t('selectedCount', { n: selectedPaths.length })}
@@ -3257,17 +3270,7 @@ export function Home() {
               </div>
             ) : (
               <div className="toolbar-filters">
-                <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                  {FILTERS.map((f) => (
-                    <button
-                      key={f.key}
-                      className={`filter-pill${filter === f.key ? ' active' : ''}`}
-                      onClick={() => changeFilter(f.key)}
-                    >
-                      {t(f.label)}
-                    </button>
-                  ))}
-                </div>
+                {renderTypeFilters()}
                 {view === 'starred' && starredGroups.length > 0 && (
                   // the group pills refine the Starred view further; the type
                   // pills above them keep working on the group-scoped list
@@ -3339,6 +3342,7 @@ export function Home() {
             <>
               {renderDeviceList({
                 files: areaEntries,
+                ticked: selectedPaths,
                 context: 'global',
                 label: view === 'recent' ? t('secRecent') : t('secStarred'),
               })}
@@ -3367,12 +3371,7 @@ export function Home() {
 
     return (
       <main className="content">
-        <section className="quick-start" aria-label={t('secQuickStart')}>
-          <div className="section-head">
-            <span className="section-label">{t('secQuickStart')}</span>
-          </div>
-          {renderQuickCards()}
-        </section>
+        {renderQuickStart()}
 
         <section className="recents" aria-label={t('secProjectFiles')}>
           <div className="recents-toolbar">
@@ -3431,6 +3430,7 @@ export function Home() {
           ) : (
             renderDeviceList({
               files: projectFileEntries,
+              ticked: projSelectedPaths,
               context: 'global',
               label: t('secProjectFiles'),
             })

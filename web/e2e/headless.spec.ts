@@ -5,7 +5,8 @@
 // 1. engine path: the same page shim dev-uniwork's office-engine injects
 //    (apps/office-engine/src/worker/docs-pdf.ts PAGE_SHIM, copied verbatim below) answers
 //    exportPdf / printPdfBuffer / saveMergedPdf with page.pdf() using the engine's printParams;
-//    the merged PDF must have the expected page count per fixture.
+//    the merged PDF must have the expected page count per fixture and keep its text inside the
+//    page margins on every page.
 // 2. no shim: the bridge's own readiness signal (data-docs-headless) goes opening -> opened -> done
 //    and the document is on screen.
 // 3. framed: the same URL inside a same-origin iframe is inert (no fetch of ?open=, no signal).
@@ -19,19 +20,32 @@ const repoRoot = resolve(__dirname, '../..')
 const OUT = resolve(repoRoot, 'web/e2e/.results/headless')
 mkdirSync(OUT, { recursive: true })
 
-const FIXTURES: Array<{ name: string; url: string; local?: string; text: string; pages: number }> =
-  [
-    { name: 'simple', url: '/fixtures/simple.docx', text: '第一段', pages: 1 },
-    { name: 'kitchen-sink', url: '/fixtures/kitchen-sink.docx', text: '普通段落', pages: 1 },
-    // not in fixtures/generated: served from web/fixtures like docs-web.spec.ts does
-    {
-      name: 'long',
-      url: '/fixtures/long.docx',
-      local: resolve(repoRoot, 'web/fixtures/long.docx'),
-      text: 'Chapter 1',
-      pages: 34,
-    },
-  ]
+const FIXTURES: Array<{
+  name: string
+  url: string
+  local?: string
+  text: string
+  last: string
+  pages: number
+}> = [
+  { name: 'simple', url: '/fixtures/simple.docx', text: '第一段', last: '第二段', pages: 1 },
+  {
+    name: 'kitchen-sink',
+    url: '/fixtures/kitchen-sink.docx',
+    text: '普通段落',
+    last: '尾段。',
+    pages: 1,
+  },
+  // not in fixtures/generated: served from web/fixtures like docs-web.spec.ts does
+  {
+    name: 'long',
+    url: '/fixtures/long.docx',
+    local: resolve(repoRoot, 'web/fixtures/long.docx'),
+    text: 'Chapter 1',
+    last: 'T5 R4C3',
+    pages: 40,
+  },
+]
 
 const headlessUrl = (doc: string) => `/index.html?headless=1&open=${encodeURIComponent(doc)}`
 
@@ -78,6 +92,47 @@ function pdfOptions(w: number, h: number, scale?: number) {
     printBackground: true,
     preferCSSPageSize: false,
     ...(scale && scale > 0 && scale !== 1 ? { scale } : {}),
+  }
+}
+
+/** every fixture sets w:pgMar to 1440 twips on all four sides and has no header or footer */
+const MARGIN_PT = 72
+
+// A visible editor can still produce a PDF with its body text missing, or with
+// the page margins missing from the second page on.
+async function checkPrintedText(bytes: Buffer, first: string, last: string): Promise<number> {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const task = getDocument({ data: new Uint8Array(bytes) })
+  const normalize = (s: string) => s.normalize('NFKC').replace(/\s+/g, '')
+  try {
+    const pdf = await task.promise
+    const texts: string[] = []
+    const outside: string[] = []
+    for (let number = 1; number <= pdf.numPages; number++) {
+      const page = await pdf.getPage(number)
+      const [x0, y0, x1, y1] = page.view as [number, number, number, number]
+      const content = await page.getTextContent()
+      const items = content.items.flatMap((item) => ('str' in item ? [item] : []))
+      texts.push(normalize(items.map((item) => item.str).join('')))
+      for (const item of items) {
+        if (!item.str.trim()) continue
+        // the baseline's start; 1 pt for the rounding of the page size
+        const [x, y] = [item.transform[4] as number, item.transform[5] as number]
+        const inside =
+          x >= x0 + MARGIN_PT - 1 &&
+          x + item.width <= x1 - MARGIN_PT + 1 &&
+          y >= y0 + MARGIN_PT - 1 &&
+          y + item.height <= y1 - MARGIN_PT + 1
+        if (!inside)
+          outside.push(`page ${number}: "${item.str}" at ${x.toFixed(1)}, ${y.toFixed(1)}`)
+      }
+    }
+    expect(texts[0], 'first printed page').toContain(normalize(first))
+    expect(texts.at(-1), 'last printed page').toContain(normalize(last))
+    expect(outside, 'text outside the page margins').toEqual([])
+    return pdf.numPages
+  } finally {
+    await task.destroy()
   }
 }
 
@@ -165,7 +220,7 @@ for (const fx of FIXTURES) {
     expect(result, 'renderer printed nothing').not.toBeNull()
 
     writeFileSync(resolve(OUT, `${fx.name}.pdf`), result!)
-    const pageCount = (await PDFDocument.load(result!)).getPageCount()
+    const pageCount = await checkPrintedText(result!, fx.text, fx.last)
     console.log(`headless ${fx.name}: ${pageCount} page(s), ${printCalls} print call(s)`)
     expect(pageCount).toBe(fx.pages)
     // the page is the read-only, light, top-level headless entry

@@ -19,6 +19,33 @@ const sjisName = Buffer.from([
 ])
 
 describe('decodeCommandOutput', () => {
+  it.each([437, 850, 858])(
+    'decodes Western OEM names without mistaking them for ANSI (CP%i)',
+    (codePage) => {
+      const bytes = Buffer.from([0x52, 0x82, 0x73, 0x75, 0x6d, 0x82, 0x20, 0x42, 0x81, 0x72, 0x6f])
+      expect(decodeCommandOutput(bytes, 'win32', { codePage })).toBe('Résumé Büro')
+    },
+  )
+
+  it('distinguishes the same byte in different OEM pages', () => {
+    const value = Buffer.from([0xd5])
+    expect(decodeCommandOutput(value, 'win32', { codePage: 850 })).toBe('ı')
+    expect(decodeCommandOutput(value, 'win32', { codePage: 858 })).toBe('€')
+  })
+
+  it.each([
+    [852, '9da264ab', 'Łódź'],
+    [855, 'e2d6e3e3b7de', 'Россия'],
+    [857, '987a6d6972', 'İzmir'],
+    [860, '41876f726573', 'Açores'],
+    [861, 'a5736c616e64', 'Ísland'],
+    [862, '928198899a', 'עברית'],
+    [863, '517582626563', 'Québec'],
+    [865, '4e6f726765209b', 'Norge ø'],
+    [869, 'a8e5e59bddd6', 'Ελλάδα'],
+  ] as const)('decodes CP%i names byte-for-byte', (codePage, hex, text) => {
+    expect(decodeCommandOutput(Buffer.from(hex, 'hex'), 'win32', { codePage })).toBe(text)
+  })
   it('recovers the configured OEM code page instead of replacement boxes', () => {
     expect(gbkName.toString('utf8')).toContain('\uFFFD')
     expect(decodeCommandOutput(gbkName, 'win32', { codePage: 936 })).toBe(

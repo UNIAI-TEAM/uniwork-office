@@ -25,7 +25,9 @@
   --on-accent: #ffffff;
   --font-size: 16px;
   /* UniAI Sans = Inter (EN/Latin) + Be Vietnam Pro (VI) via unicode-range in fonts.css */
-  font-family: "UniAI Sans", Inter, "Be Vietnam Pro", "Segoe UI", "SF Pro Text", "Noto Sans", system-ui, sans-serif;
+  font-family:
+    'UniAI Sans', Inter, 'Be Vietnam Pro', 'Segoe UI', 'SF Pro Text', 'Noto Sans', system-ui,
+    sans-serif;
   color-scheme: dark;
 }
 
@@ -278,7 +280,11 @@ textarea {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #1d4ed8));
+  background: linear-gradient(
+    145deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 55%, #1d4ed8)
+  );
   font-weight: 700;
   font-size: 11px;
   letter-spacing: 0.02em;
@@ -764,15 +770,8 @@ textarea {
 }
 
 /* Settings modal */
-.settings-scrim {
-  position: fixed;
-  inset: 0;
+.settings-modal::backdrop {
   background: rgba(0, 0, 0, 0.55);
-  z-index: 50;
-}
-
-.settings-scrim[hidden] {
-  display: none;
 }
 
 .settings-modal {
@@ -782,6 +781,10 @@ textarea {
   width: min(720px, calc(100vw - 24px));
   max-height: 90vh;
   overflow: hidden;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  color: var(--text);
   display: flex;
   flex-direction: column;
   background: var(--bg-sidebar);
@@ -791,7 +794,7 @@ textarea {
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
 }
 
-.settings-modal[hidden] {
+.settings-modal:not([open]) {
   display: none;
 }
 
@@ -1010,6 +1013,10 @@ textarea {
   justify-content: center;
 }
 
+.thread[hidden] {
+  display: none;
+}
+
 /* Empty / welcome */
 .empty {
   width: min(100%, var(--composer-max));
@@ -1031,7 +1038,9 @@ textarea {
   font-size: 18px;
   color: #fff;
   box-shadow: 0 14px 40px color-mix(in srgb, var(--accent) 40%, transparent);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .empty-mark.is-emoji {
@@ -1082,7 +1091,9 @@ textarea {
   cursor: pointer;
   display: grid;
   place-items: center;
-  transition: transform 0.12s ease, border-color 0.12s ease;
+  transition:
+    transform 0.12s ease,
+    border-color 0.12s ease;
 }
 
 .avatar-opt span {
@@ -1288,7 +1299,9 @@ textarea {
   cursor: pointer;
   font-size: 14px;
   line-height: 1.35;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .suggestions button:hover {
@@ -1372,7 +1385,9 @@ textarea {
   background: var(--surface);
   border: 1px solid transparent;
   box-shadow: var(--shadow-composer);
-  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  transition:
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
   padding: 8px 10px 8px 8px;
 }
 
@@ -1664,7 +1679,9 @@ textarea {
   cursor: pointer;
   scroll-snap-align: start;
   position: relative;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
 }
 
 .plugin-suite-app:hover {
@@ -1794,7 +1811,10 @@ textarea {
   place-items: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
 }
 
 .plugin-add:hover {
@@ -1823,7 +1843,10 @@ textarea {
   cursor: pointer;
   background: var(--send);
   color: var(--send-ink);
-  transition: opacity 0.12s ease, transform 0.12s ease, background 0.12s ease;
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease,
+    background 0.12s ease;
 }
 
 .btn-send:hover:not(:disabled) {

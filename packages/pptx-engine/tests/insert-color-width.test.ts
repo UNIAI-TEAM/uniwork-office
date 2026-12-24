@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addElement, buildSpXml } from '../src/insert'
 import type { Slide } from '../src/types'
 
-const slide = { originalXml: '<p:spTree/>', elements: [] } as unknown as Slide
+const slide = { originalXml: '<p:spTree/>', bodySuffix: '', elements: [] } as unknown as Slide
 
 const base = { kind: 'textbox', offset: { x: 0, y: 0, cx: 914400, cy: 914400 } }
 

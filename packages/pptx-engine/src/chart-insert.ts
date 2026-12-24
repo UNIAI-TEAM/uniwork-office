@@ -8,14 +8,9 @@
  * data for PowerPoint's "Edit Data".
  */
 import type { EmuRect, Slide } from './types'
-import {
-  creationIdXml,
-  escapeXmlAttr,
-  escapeXmlText,
-  hasContentTypeOverride,
-  maxRelationshipIdNumber,
-} from './xml-utils'
-import { relsPathFor, resolveTarget } from './zip'
+import { creationIdXml, escapeXmlAttr, escapeXmlText } from './xml-utils'
+import { addContentTypeOverride, addPartRelationship } from './package-registration'
+import { resolveTarget } from './zip'
 import { appendRawElements, type OpenedPptx } from './index'
 import { nextCNvPrId } from './insert'
 import {
@@ -404,33 +399,12 @@ export function addChart(
   archive.entries.set(chartPath, Buffer.from(buildChartSpaceXml(opts, workbookRId), 'utf8'))
 
   // 2) [Content_Types].xml Override
-  const ctPath = '[Content_Types].xml'
-  const ct = archive.readText(ctPath)
-  if (ct && !hasContentTypeOverride(ct, chartPath)) {
-    const override = `<Override PartName="/${chartPath}" ContentType="${CHART_CONTENT_TYPE}"/>`
-    archive.entries.set(
-      ctPath,
-      Buffer.from(
-        ct.replace('</Types>', () => `${override}</Types>`),
-        'utf8',
-      ),
-    )
-  }
-
-  // 3) slide rels
-  const relsPath = relsPathFor(slide.path)
-  const rels =
-    archive.readText(relsPath) ??
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'
-  const maxRid = maxRelationshipIdNumber(rels)
-  const rid = `rId${maxRid + 1}`
-  const relXml = `<Relationship Id="${rid}" Type="${CHART_REL_TYPE}" Target="../charts/chart${maxNum + 1}.xml"/>`
-  archive.entries.set(
-    relsPath,
-    Buffer.from(
-      rels.replace('</Relationships>', () => `${relXml}</Relationships>`),
-      'utf8',
-    ),
+  addContentTypeOverride(archive, chartPath, CHART_CONTENT_TYPE)
+  const rid = addPartRelationship(
+    archive,
+    slide.path,
+    CHART_REL_TYPE,
+    `../charts/chart${maxNum + 1}.xml`,
   )
 
   // 4) graphicFrame fragment + append reparse

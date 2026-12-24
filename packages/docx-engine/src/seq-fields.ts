@@ -1,3 +1,4 @@
+import { applyXmlEdits, type XmlEdit } from './xml-edits'
 import { fieldNumberText, isFieldNumberFormat } from './field-number-format'
 export type SeqNumberFormat = 'ARABIC' | 'alphabetic' | 'ALPHABETIC' | 'roman' | 'ROMAN'
 const SEQ_NUMBER_FORMATS: readonly SeqNumberFormat[] = [
@@ -424,19 +425,16 @@ export function styleRefResult(
 
 /** `results[i]` becomes the i-th field's result (null leaves it); a rewritten field loses its `w:dirty` */
 export function rewriteSeqResultsXml(xml: string, results: ReadonlyArray<string | null>): string {
-  const edits: Array<{ from: number; to: number; text: string }> = []
+  const edits: XmlEdit[] = []
   seqFieldsOfXml(xml).forEach((field, i) => {
     const text = results[i]
     if (text === null || text === undefined || field.spans.length === 0 || field.locked) return
-    field.spans.forEach(([from, to], n) =>
-      edits.push({ from, to, text: n === 0 ? escapeText(text) : '' }),
+    field.spans.forEach(([start, end], n) =>
+      edits.push({ start, end, xml: n === 0 ? escapeText(text) : '' }),
     )
-    if (field.dirtyAttr) edits.push({ from: field.dirtyAttr[0], to: field.dirtyAttr[1], text: '' })
+    if (field.dirtyAttr) edits.push({ start: field.dirtyAttr[0], end: field.dirtyAttr[1], xml: '' })
   })
-  let out = xml
-  for (const edit of edits.sort((a, b) => b.from - a.from))
-    out = out.slice(0, edit.from) + edit.text + out.slice(edit.to)
-  return out
+  return applyXmlEdits(xml, edits)
 }
 
 const escapeText = (text: string): string =>

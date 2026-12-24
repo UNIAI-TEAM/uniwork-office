@@ -12,6 +12,8 @@
  * Windows ignores `scaleFactor` outright (genoffice#1970), so it prints unzoomed.
  */
 
+import { isWebFrame } from './capabilities'
+
 export type PrintJob = 'pdf' | 'printer'
 
 // Chromium accepts printToPDF scales in 0.1..2
@@ -34,12 +36,26 @@ export function printZoom(
 const previewRoot = () => document.querySelector<HTMLElement>('.pagination-preview')
 
 /** Zooms the preview sheets for print (print media only) and returns the job's print scale. */
-export function setPrintZoom(job: PrintJob = 'pdf'): number {
+export function setPrintZoom(job: PrintJob = 'pdf', firstSheet?: HTMLElement): number {
   const zoom = printZoom(undefined, job)
-  if (zoom !== 1) previewRoot()?.style.setProperty('--pv-print-zoom', String(zoom))
+  const root = previewRoot()
+  if (zoom !== 1) root?.style.setProperty('--pv-print-zoom', String(zoom))
+  // Browser print dialogs choose their own paper; PDF export groups sheets by size.
+  if (root && job === 'printer' && firstSheet && !isWebFrame()) {
+    // Use the same dimensions as the fit rule's denominator. CSSOM rounds
+    // style.width/height, which can shrink even the selected sheet on A4.
+    root.style.setProperty('--pv-job-w', firstSheet.style.getPropertyValue('--page-w'))
+    root.style.setProperty('--pv-job-h', firstSheet.style.getPropertyValue('--page-h'))
+    root.classList.add('pv-fit-job-paper')
+  }
   return 1 / zoom
 }
 
 export function clearPrintZoom(): void {
-  previewRoot()?.style.removeProperty('--pv-print-zoom')
+  const root = previewRoot()
+  if (!root) return
+  root.classList.remove('pv-fit-job-paper')
+  root.style.removeProperty('--pv-print-zoom')
+  root.style.removeProperty('--pv-job-w')
+  root.style.removeProperty('--pv-job-h')
 }

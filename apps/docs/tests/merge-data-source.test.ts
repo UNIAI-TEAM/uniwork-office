@@ -15,6 +15,23 @@ async function tempDir(): Promise<string> {
 }
 
 describe('readMergeDataSource', () => {
+  it.each(['csv', 'xlsx'])(
+    'keeps explicit and generated header names distinct in %s',
+    async (ext) => {
+      const path = join(await tempDir(), 'recipients.' + ext)
+      const csv = 'Name,Name,Name2,,Column4\nAda,Second,Explicit,Blank,Named\n'
+      await writeFile(path, ext === 'csv' ? csv : await csvToXlsxBuffer(csv))
+      const source = await readMergeDataSource(path)
+      expect(source.fields).toEqual(['Name', 'Name3', 'Name2', 'Column42', 'Column4'])
+      expect(source.fields.map((field) => source.records[0]![field])).toEqual([
+        'Ada',
+        'Second',
+        'Explicit',
+        'Blank',
+        'Named',
+      ])
+    },
+  )
   it('reads a CSV with a UTF-8 BOM and quoted fields', async () => {
     const dir = await tempDir()
     const path = join(dir, 'recipients.csv')

@@ -1,3 +1,4 @@
+import { clarifyAr } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const ar = {
@@ -194,16 +195,7 @@ export const ar = {
   aiCmdSkipped: ' (تم تخطي {count} كتلة محمية)',
   aiViewOnlyNotice:
     'مستند للعرض فقط: يمكن للذكاء الاصطناعي قراءته والإجابة عن الأسئلة، لكنه لا يستطيع تعديله.',
-  aiClarifyTitle: 'بعض الأسئلة قبل المتابعة',
-  aiClarifyDecide: 'قرِّر بالنيابة عني',
-  aiClarifyDecideAnswer: '(قرِّر بالنيابة عني)',
-  aiClarifyMulti: 'اختيار متعدد',
-  aiClarifyNext: 'التالي',
-  aiClarifyPrev: 'السابق',
-  aiClarifyOther: 'أخرى (يمكن الكتابة)',
-  aiClarifySelected: 'تم تحديد {n}',
-  aiClarifySkip: 'تخطٍّ',
-  aiClarifySubmit: 'متابعة',
+  ...clarifyAr,
   aiSumClarify: 'تمت الإجابة عن أسئلة التوضيح',
   aiSumClarifySkipped: 'تم تخطي أسئلة التوضيح',
   aiStarterMindMap: 'إنشاء خريطة ذهنية لهذا المستند',

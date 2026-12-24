@@ -15,8 +15,11 @@ export interface UniworkCloseGuard {
    * copy of ours whose local bytes are not in UniWork); a clean copy is false
    */
   needsClosePrompt(path: string): boolean
-  /** true = the document may close */
-  confirmClose(path: string): Promise<boolean>
+  /**
+   * true = the document may close. `keepLock`: the caller may still be stopped by
+   * another question; the edit lock then goes when the view does (notePathsDropped)
+   */
+  confirmClose(path: string, keepLock?: boolean): Promise<boolean>
 }
 
 let guard: UniworkCloseGuard | null = null
@@ -47,7 +50,10 @@ export function uniworkNeedsClosePrompt(path: string | undefined): boolean {
 }
 
 /** true when the document may close (always for unbound paths) */
-export async function confirmUniworkClose(path: string | undefined): Promise<boolean> {
+export async function confirmUniworkClose(
+  path: string | undefined,
+  keepLock = false,
+): Promise<boolean> {
   if (!path || !guard || !guard.isCloseGuarded(path)) return true
-  return guard.confirmClose(path)
+  return guard.confirmClose(path, keepLock)
 }

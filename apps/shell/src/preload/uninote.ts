@@ -6,6 +6,7 @@ const value = async (name: string, input?: unknown) => {
   return r.value
 }
 contextBridge.exposeInMainWorld('uniNote', {
+  latest: () => value('latest'),
   load: async () => {
     const r = await invoke('load')
     return r.ok ? { ok: true, ...r.value } : r
@@ -14,12 +15,22 @@ contextBridge.exposeInMainWorld('uniNote', {
     const r = await invoke('save', input)
     return r.ok ? { ok: true, note: r.value } : r
   },
+  actions: {
+    details: () => value('actions:details'),
+    discussion: () => value('actions:discussion'),
+    post: (body: string) => value('actions:post', body),
+    history: (cursor?: string) => value('actions:history', cursor),
+    access: () => value('actions:access'),
+    people: (query: string) => value('actions:people', query),
+    invite: (query: string, person: string) => value('actions:invite', { query, person }),
+  },
   dirty: (v: boolean, draft?: unknown) => ipcRenderer.send('note:dirty', v === true, draft),
   onLock: (fn: (held: boolean) => void) => {
     const listen = (_: unknown, held: boolean) => fn(held === true)
     ipcRenderer.on('note:lock', listen)
     return () => ipcRenderer.off('note:lock', listen)
   },
+  headerDetails: () => value('headerDetails'),
   membership: () => value('membership'),
   mentions: (q: string, include: boolean) => value('mentions', { q, include }),
   asset: (id: string) => value('asset', id),

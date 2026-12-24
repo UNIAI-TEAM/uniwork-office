@@ -1,5 +1,8 @@
-/* UniAI PWA — offline shell cache (UI only; chat needs network). */
-const CACHE = 'uniai-shell-v16'
+/* UniAI PWA: only the public UI shell is available offline. */
+const scope = self.registration.scope
+const namespace = 'uniai-shell:' + encodeURIComponent(new URL(scope).pathname) + ':v'
+const version = 17
+const cacheName = namespace + version
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +12,8 @@ const ASSETS = [
   './office-hub.js',
   './app.js',
   './manifest.webmanifest',
+  './icons/icon-192.svg',
+  './icons/icon-512.svg',
   './fonts/inter-latin-400.woff2',
   './fonts/inter-latin-500.woff2',
   './fonts/inter-latin-600.woff2',
@@ -22,93 +27,96 @@ const ASSETS = [
   './fonts/be-vietnam-pro-vietnamese-600.woff2',
   './fonts/be-vietnam-pro-vietnamese-700.woff2',
 ]
+const assets = new Set(ASSETS.map((path) => new URL(path, scope).href))
+const indexAlias = new URL('index', scope).href
+const indexHtml = new URL('index.html', scope).href
+
+function mayStore(response) {
+  return (
+    response.status === 200 &&
+    !response.redirected &&
+    !/(?:^|,)\s*(?:private|no-store|no-cache)\s*(?:=|,|$)/i.test(
+      response.headers.get('Cache-Control') || '',
+    ) &&
+    !/(?:^|,)\s*(?:cookie|authorization|\*)\s*(?:,|$)/i.test(response.headers.get('Vary') || '')
+  )
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((c) => c.addAll(ASSETS))
-      .then(() => self.skipWaiting()),
+    (async () => {
+      const cache = await caches.open(cacheName)
+      await Promise.all(
+        [...assets].map(async (url) => {
+          const request = new Request(url, { credentials: 'omit', cache: 'reload' })
+          const response = await fetch(request)
+          if (!response.ok) throw new Error('Shell asset unavailable: ' + url)
+          if (mayStore(response)) await cache.put(request, response)
+        }),
+      )
+      await self.skipWaiting()
+    })(),
   )
 })
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
+    (async () => {
+      for (const key of await caches.keys()) {
+        // Versions 1 through 16 predate registration-scoped names.
+        const oldVersion = key.startsWith(namespace) ? key.slice(namespace.length) : ''
+        if (
+          (/^\d+$/.test(oldVersion) && Number(oldVersion) < version) ||
+          (new URL(scope).pathname === '/app/' && /^uniai-shell-v(?:[1-9]|1[0-6])$/.test(key))
+        )
+          await caches.delete(key)
+      }
+      await self.clients.claim()
+    })(),
   )
 })
 
-/** Shell UI must prefer network so light/dark CSS updates are not stuck behind cache-first. */
-function isShellUi(url) {
-  const path = url.pathname
-  return (
-    path.endsWith('/styles.css') ||
-    path.endsWith('/fonts.css') ||
-    path.endsWith('/app.js') ||
-    path.endsWith('/sw.js') ||
-    path.endsWith('/') ||
-    path.endsWith('/index.html') ||
-    path.endsWith('/index') ||
-    path.endsWith('/manifest.webmanifest')
-  )
-}
-
-function isFontAsset(url) {
-  return url.pathname.includes('/fonts/') && url.pathname.endsWith('.woff2')
-}
-
 self.addEventListener('fetch', (event) => {
-  const req = event.request
-  if (req.method !== 'GET') return
-  const url = new URL(req.url)
-  if (url.origin !== self.location.origin) return
-
-  if (isShellUi(url)) {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone()
-            void caches.open(CACHE).then((c) => c.put(req, copy))
-          }
-          return res
-        })
-        .catch(() => caches.match(req).then((cached) => cached || Response.error())),
-    )
+  const request = event.request
+  const alias = request.url === indexAlias
+  if (
+    (!assets.has(request.url) && !alias) ||
+    request.method !== 'GET' ||
+    request.cache === 'no-store' ||
+    /(?:^|,)\s*no-store\s*(?:,|$)/i.test(request.headers.get('Cache-Control') || '') ||
+    request.headers.has('Authorization') ||
+    request.headers.has('Range')
+  )
     return
-  }
 
-  if (isFontAsset(url)) {
-    event.respondWith(
-      caches.match(req).then((cached) => {
-        if (cached) return cached
-        return fetch(req).then((res) => {
-          if (res.ok) {
-            const copy = res.clone()
-            void caches.open(CACHE).then((c) => c.put(req, copy))
-          }
-          return res
-        })
-      }),
-    )
-    return
-  }
-
+  const key = alias ? indexHtml : request
+  const cached = () =>
+    caches
+      .open(cacheName)
+      .then((cache) => cache.match(key))
+      .catch(() => undefined)
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone()
-            void caches.open(CACHE).then((c) => c.put(req, copy))
-          }
-          return res
-        })
-        .catch(() => cached)
-      return cached || network
-    }),
+    (async () => {
+      const cacheFirst = /\/(?:fonts|icons)\/[^/]+$/.test(request.url)
+      if (cacheFirst && request.cache !== 'reload') {
+        const hit = await cached()
+        if (hit) return hit
+      }
+      try {
+        const response = await fetch(new Request(request, { credentials: 'omit' }))
+        if (!alias && mayStore(response)) {
+          const copy = response.clone()
+          event.waitUntil(
+            caches
+              .open(cacheName)
+              .then((cache) => cache.put(request, copy))
+              .catch(() => {}),
+          )
+        }
+        return response
+      } catch {
+        return (await cached()) || Response.error()
+      }
+    })(),
   )
 })

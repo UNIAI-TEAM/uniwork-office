@@ -70,17 +70,23 @@ function replaceAuthoredSid(tag: string, sid: number): string {
  * and the inspector script is appended. The saved text never sees either.
  */
 export function instrumentForPreview(text: string, map: ParseMap, inspectorSource: string): string {
-  const edits = map.elements
-    .map((entry) => ({
-      start: entry.startTag[0],
-      end: entry.startTag[1],
-      text: replaceAuthoredSid(text.slice(entry.startTag[0], entry.startTag[1]), entry.sid),
-    }))
-    .sort((a, b) => b.start - a.start)
-  let out = text
-  for (const edit of edits) out = out.slice(0, edit.start) + edit.text + out.slice(edit.end)
   // the frame reports this version with every message so the app can drop input from a stale reload
   const script = `<script data-gx-inspector>${inspectorSource.replace('__GX_VERSION__', String(map.version))}</script>`
-  const bodyClose = out.search(/<\/body\s*>/i)
-  return bodyClose >= 0 ? out.slice(0, bodyClose) + script + out.slice(bodyClose) : out + script
+  const bodyClose = map.elements.find((entry) => entry.tag === 'body')?.endTag?.[0] ?? text.length
+  // Tree order can differ from source order after an HTML table repair.
+  const edits = map.elements.map(({ startTag: [from, to], sid }) => ({
+    from,
+    to,
+    value: replaceAuthoredSid(text.slice(from, to), sid),
+  }))
+  edits.push({ from: bodyClose, to: bodyClose, value: script })
+  edits.sort((a, b) => a.from - b.from)
+  const parts: string[] = []
+  let cursor = 0
+  for (const { from, to, value } of edits) {
+    parts.push(text.slice(cursor, from), value)
+    cursor = to
+  }
+  parts.push(text.slice(cursor))
+  return parts.join('')
 }

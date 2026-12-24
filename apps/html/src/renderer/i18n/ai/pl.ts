@@ -1,3 +1,5 @@
+import { clarifyPl } from '@genoffice/i18n'
+import { clarifyInCatalogOrder } from '../clarify-order'
 import type { zh } from './zh'
 
 export const pl = {
@@ -65,13 +67,7 @@ export const pl = {
   aiToolReadSource: 'Odczyt źródła',
   aiToolApplyOps: 'Zastosowano zmian: {n}',
   aiToolApplyOpsFailed: 'Zmiany niezastosowane',
-  aiClarifyDecide: 'Zdecyduj za mnie',
-  aiClarifyDecideAnswer: '(zdecyduj za mnie)',
-  aiClarifyMulti: 'Wielokrotny wybór',
-  aiClarifyNext: 'Dalej',
-  aiClarifyPrev: 'Wstecz',
-  aiClarifyOther: 'Inne (wpisz)',
-  aiClarifySelected: 'wybrano: {n}',
+  ...clarifyInCatalogOrder(clarifyPl),
   aiClarifySkip: 'Pomiń ankietę',
   aiClarifySubmit: 'Generuj',
   aiToolClarify: 'Ankieta wypełniona',

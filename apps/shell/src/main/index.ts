@@ -287,6 +287,7 @@ import {
   exportSlidesPdfHeadless,
   installSlidesMenu,
   isSlidesAudienceWebContents,
+  noteSlidesRewrite,
   readSlidesRecentFiles,
   replaceSlidesRecentFile,
   setSlidesCloseTabHook,
@@ -486,6 +487,7 @@ import { runDeskTool } from './desk-tools'
 import {
   installShellWindowBoundsPersistence,
   readShellWindowState,
+  restoreWindowsNormalSize,
   SHELL_WINDOW_DEFAULT_HEIGHT,
   SHELL_WINDOW_DEFAULT_WIDTH,
   SHELL_WINDOW_MIN_HEIGHT,
@@ -514,6 +516,7 @@ import {
   detachedWebContentsFor,
   detachedRetitleFile,
   detachedFilePathFor,
+  captureDetachedQuitPaths,
   setDetachedTitleDecorator,
   detachedSetTitleFor,
   detachedWindowsOf,
@@ -4169,6 +4172,7 @@ function createShellWindow(): void {
   })
   // the stored rectangle is the normal-state one, so a maximized session
   // reopens maximized instead of as a screen-sized ordinary window
+  if (restored && process.platform === 'win32') restoreWindowsNormalSize(win, restored)
   if (restored?.maximized) win.maximize()
   shellWindow = win
   sessionSnapshot.onShellCreated()
@@ -4373,13 +4377,17 @@ function createShellWindow(): void {
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
-    applyPendingProject(wc.id, applyPendingDir(wc.id, path))
+    const moved = applyPendingDir(wc.id, path)
+    applyPendingProject(wc.id, moved)
+    return moved
   })
   setHtmlFileSavedHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
-    applyPendingProject(wc.id, applyPendingDir(wc.id, path))
+    const moved = applyPendingDir(wc.id, path)
+    applyPendingProject(wc.id, moved)
+    return moved
   })
   setHtmlProvisionalTitleHook((wc, title) => {
     manager.setTabTitleFor(wc.id, title)
@@ -4743,8 +4751,11 @@ function uniworkDocsWiring() {
     convertLegacy: (input: CloudLegacyConvertInput) => cloudLegacyConverter.convert(input),
     // the module's own Save (same path as the menu), which ends in the user-save hook
     requestModuleSave: requestUniworkModuleSave,
-    // UWNM-BE-R4-1: docs' outside-change check; slides / sheets keep no such state
-    noteShellRewrote: (path: string) => forgetDocsDiskState(path),
+    // UWNM-BE-R4-1: the outside-change check of docs and slides; sheets keeps no such state
+    noteShellRewrote: (path: string, bytes: Uint8Array) => {
+      forgetDocsDiskState(path)
+      noteSlidesRewrite(path, bytes)
+    },
     reloadPath: (path: string) => {
       reloadPathTarget(webContentsForPath(path), path, (tabId) => tabManager?.reloadTab(tabId))
     },
@@ -4933,9 +4944,10 @@ function convertDesktopLegacyFile(path: string, options: ConvertLegacyOptions) {
 }
 const legacyImportPrefs = createLegacyImportPrefs({
   settingsPath: APP_SETTINGS_PATH,
-  showMessageBox: (options) => shellWindow && !shellWindow.isDestroyed()
-    ? dialog.showMessageBox(shellWindow, options)
-    : dialog.showMessageBox(options),
+  showMessageBox: (options) =>
+    shellWindow && !shellWindow.isDestroyed()
+      ? dialog.showMessageBox(shellWindow, options)
+      : dialog.showMessageBox(options),
   labels: (path) => ({
     message: basename(path),
     detail: tLegacyOpen(currentLang(), legacyProgressDetailKey(path)),
@@ -4950,7 +4962,10 @@ const legacyOpener = createLegacyOpener({
   importRoot: () => join(app.getPath('temp'), 'genoffice-imports'),
   openConverted: (doc) => {
     if (!tabManager) throw new Error('the shell window is gone')
-    if (refuseLockedOpenPath(uniworkDocs?.service, doc.originalPath) || uniworkDocs?.service.isBound(doc.originalPath))
+    if (
+      refuseLockedOpenPath(uniworkDocs?.service, doc.originalPath) ||
+      uniworkDocs?.service.isBound(doc.originalPath)
+    )
       throw new Error('Original file is no longer available for local import.')
     if (doc.kind === 'sheets') {
       // the same unsaved-new workbook a "New spreadsheet" is: Save asks where to write it
@@ -5562,7 +5577,8 @@ function registerHomeIpc(): void {
   )
 
   guardedIpc.handle(HOME_CHANNELS.toggleStar, (_event, path: unknown) => {
-    if (typeof path === 'string' && isUserVisibleFile(path, fileTargetSources())) toggleStarredFile(path)
+    if (typeof path === 'string' && isUserVisibleFile(path, fileTargetSources()))
+      toggleStarredFile(path)
   })
 
   guardedIpc.handle(HOME_CHANNELS.openPath, (event, path: unknown) => {
@@ -5570,9 +5586,14 @@ function registerHomeIpc(): void {
     // an editor view (markdown wiki links) opens notes only; the shell keeps every document type
     if (!isAbsolute(path) || isUniworkBoundPath(path)) return
     if (event.sender !== shellWindow?.webContents && !editorMayOpenPath(path)) return
-    const ownDoc = tabManager?.describeWebContents(event.sender.id)?.filePath ?? detachedFilePathFor(event.sender.id)
-    if (!isUserVisibleFile(path, fileTargetSources()) &&
-        !canReadAttachment(event.sender, path, ownDoc, isUniworkBoundPath)) return
+    const ownDoc =
+      tabManager?.describeWebContents(event.sender.id)?.filePath ??
+      detachedFilePathFor(event.sender.id)
+    if (
+      !isUserVisibleFile(path, fileTargetSources()) &&
+      !canReadAttachment(event.sender, path, ownDoc, isUniworkBoundPath)
+    )
+      return
     openDocumentPath(path)
     fileIndexer?.refresh()
   })
@@ -5771,7 +5792,8 @@ function registerHomeIpc(): void {
   guardedIpc.handle(HOME_CHANNELS.revealPath, (event, path: unknown) => {
     if (typeof path !== 'string' || !isAbsolute(path) || isUniworkBoundPath(path)) return
     if (
-      (uniworkDocs?.mayRevealDownload(event.sender, path) || isUserVisibleFile(path, fileTargetSources())) &&
+      (uniworkDocs?.mayRevealDownload(event.sender, path) ||
+        isUserVisibleFile(path, fileTargetSources())) &&
       existsSync(path)
     )
       shell.showItemInFolder(path)
@@ -6010,16 +6032,23 @@ function registerHomeIpc(): void {
     return { unit, explicit: false }
   }
   ipcMain.handle(MEASUREMENT_UNIT_CHANNELS.get, (): MeasurementUnitState => measurementUnitState())
-  guardedIpc.handle(MEASUREMENT_UNIT_CHANNELS.set, (_event, unit: unknown, onlyIfUnset?: unknown): MeasurementUnitState => {
-    if (onlyIfUnset === true && Object.hasOwn(readAppSettings(APP_SETTINGS_PATH()), 'measurementUnit')) return measurementUnitState()
-    if (unit !== null && !isMeasurementUnit(unit)) return measurementUnitState()
-    writeAppSetting(APP_SETTINGS_PATH(), 'measurementUnit', unit)
-    const state = measurementUnitState()
-    for (const wc of webContents.getAllWebContents()) {
-      if (!wc.isDestroyed()) wc.send(MEASUREMENT_UNIT_CHANNELS.changed, state)
-    }
-    return state
-  })
+  guardedIpc.handle(
+    MEASUREMENT_UNIT_CHANNELS.set,
+    (_event, unit: unknown, onlyIfUnset?: unknown): MeasurementUnitState => {
+      if (
+        onlyIfUnset === true &&
+        Object.hasOwn(readAppSettings(APP_SETTINGS_PATH()), 'measurementUnit')
+      )
+        return measurementUnitState()
+      if (unit !== null && !isMeasurementUnit(unit)) return measurementUnitState()
+      writeAppSetting(APP_SETTINGS_PATH(), 'measurementUnit', unit)
+      const state = measurementUnitState()
+      for (const wc of webContents.getAllWebContents()) {
+        if (!wc.isDestroyed()) wc.send(MEASUREMENT_UNIT_CHANNELS.changed, state)
+      }
+      return state
+    },
+  )
 
   guardedIpc.handle(HOME_CHANNELS.setDocumentTheme, (_event, theme: unknown) => {
     if (theme !== 'light' && theme !== 'dark' && theme !== 'follow') return
@@ -6075,7 +6104,9 @@ function registerHomeIpc(): void {
     // turning it off forgets the stored paths instead of keeping them around
     writeAppSettings(APP_SETTINGS_PATH(), {
       [RESTORE_LAST_SESSION_KEY]: on,
-      ...(on ? {} : { [LAST_SESSION_DOCUMENTS_KEY]: undefined, [LAST_SESSION_ATTEMPTS_KEY]: undefined }),
+      ...(on
+        ? {}
+        : { [LAST_SESSION_DOCUMENTS_KEY]: undefined, [LAST_SESSION_ATTEMPTS_KEY]: undefined }),
     })
   })
 
@@ -7924,8 +7955,16 @@ app.whenReady().then(async () => {
           : pendingLaunchPaths.length > 0
             ? { launchPath: pendingLaunchPaths[0], launchPaths: pendingLaunchPaths }
             : {}
-  let hasLock = app.requestSingleInstanceLock(lockData())
-  if (!hasLock && !app.isPackaged) {
+  const handoff = lockData()
+  let hasLock = app.requestSingleInstanceLock(handoff)
+  // A second launch already delivered its request to the owner. Only a dev-server
+  // restart with no document or callback to deliver may try to replace that owner.
+  if (
+    !hasLock &&
+    !app.isPackaged &&
+    process.env.ELECTRON_RENDERER_URL &&
+    !Object.keys(handoff).length
+  ) {
     // Dev watch restart: electron-vite SIGTERMs the previous instance and spawns this
     // one immediately. Chromium turns that SIGTERM into a graceful quit (Node's
     // process.on('SIGTERM') never fires in the main process), and the quit can wedge
@@ -7945,7 +7984,7 @@ app.whenReady().then(async () => {
     }
     for (let i = 0; i < 20 && !hasLock; i++) {
       await new Promise((r) => setTimeout(r, 150))
-      hasLock = app.requestSingleInstanceLock(lockData())
+      hasLock = app.requestSingleInstanceLock(handoff)
     }
   }
   if (!hasLock) {
@@ -8022,7 +8061,9 @@ app.whenReady().then(async () => {
       isOpen: (path) => {
         const target = canonicalPath(path)
         return (
-          !!tabManager?.list().some((tab) => tab.filePath && canonicalPath(tab.filePath) === target) ||
+          !!tabManager
+            ?.list()
+            .some((tab) => tab.filePath && canonicalPath(tab.filePath) === target) ||
           !!findDetachedTabByPath(path)
         )
       },
@@ -8206,7 +8247,10 @@ app.whenReady().then(async () => {
 
 let finishRestore: (() => void) | null = null
 
-async function openWithLastSession(launch: readonly string[], launchUrl: string | null): Promise<void> {
+async function openWithLastSession(
+  launch: readonly string[],
+  launchUrl: string | null,
+): Promise<void> {
   const persist = (update: Record<string, unknown>): boolean => {
     try {
       writeAppSettings(APP_SETTINGS_PATH(), update)
@@ -8217,7 +8261,10 @@ async function openWithLastSession(launch: readonly string[], launchUrl: string 
     }
   }
   const { targets, restored } = beginLastSessionRestore(
-    readAppSettings(APP_SETTINGS_PATH()), launch, lastSessionFilterDeps(), persist,
+    readAppSettings(APP_SETTINGS_PATH()),
+    launch,
+    lastSessionFilterDeps,
+    persist,
   )
   await openLaunchSequence({
     targets,
@@ -8255,7 +8302,8 @@ setDetachedQuitVetoedListener(clearQuitInFlight)
 app.on('before-quit', () => {
   appQuitInFlight = true
   finishRestore?.()
-  sessionSnapshot.onBeforeQuit(tabManager ? tabManager.openFilePaths() : null, detachedFilePaths())
+  const detached = captureDetachedQuitPaths()
+  sessionSnapshot.onBeforeQuit(tabManager ? tabManager.openFilePaths() : null, detached(), detached)
   // No close prompt may fall through to "Save" during shutdown
   markSheetsShuttingDown()
   stopSheetsSidecar()
@@ -8276,6 +8324,7 @@ app.on('will-quit', (event) => {
     ).then(() => quitAgainAfterWillQuit(() => app.quit()))
     return
   }
+  sessionSnapshot.onQuitCommitted()
   // UNI-1993: the decrypted copies of the opened source files must not outlive the app. Here and
   // not in before-quit: a close prompt can still veto the quit, and the tabs would then
   // lose their files and read as plain local documents
@@ -8283,7 +8332,7 @@ app.on('will-quit', (event) => {
   // The same for the legacy converter: its opener and queue cannot be reopened, and the converted
   // tabs read their backing files. The opener first: it aborts its own pending conversions and
   // refuses new staging, so nothing new starts after the running jobs are killed
-  void legacyOpener.dispose()
+  legacyOpener.dispose()
   cloudLegacyConverter.dispose()
   // Reject queued conversions and refuse new ones before the running soffice trees are killed
   disposeLegacyConverter()

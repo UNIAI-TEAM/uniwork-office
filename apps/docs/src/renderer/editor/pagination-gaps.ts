@@ -333,6 +333,30 @@ export function setOversizeClips(
 
 const floatVKey = new PluginKey<DecorationSet>('paginationFloatVShifts')
 
+/** A save can renumber every top-level docxIndex without moving a single character. */
+export function keepLayoutOnAnchorRebase(state: EditorState, tr: Transaction): void {
+  const before = state.doc
+  const after = tr.doc
+  if (before.childCount !== after.childCount) return
+  for (let i = 0; i < before.childCount; i++) {
+    const a = before.child(i)
+    const b = after.child(i)
+    if (a.eq(b)) continue
+    if (
+      a.attrs.docxIndex === b.attrs.docxIndex ||
+      !a.hasMarkup(b.type, { ...b.attrs, docxIndex: a.attrs.docxIndex }, b.marks) ||
+      !a.content.eq(b.content)
+    )
+      return
+  }
+  // The replacement map would drop these widgets. Their positions and layout
+  // inputs are unchanged, so keep them until the normal pagination pass runs.
+  for (const layout of [key, rowFillKey, floatVKey]) {
+    const current = layout.getState(state)
+    if (current) tr.setMeta(layout, current)
+  }
+}
+
 /**
  * Page/margin-anchored floated tables (w:tblpPr vertAnchor page|margin): node
  * decorations carrying the engine's downward shift to the tblpY target as the

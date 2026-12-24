@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const css = readFileSync(
-  join(__dirname, '../src/renderer/src/uniwork-folder-upload/folder-upload.css'),
-  'utf8',
-)
+const css =
+  readFileSync(
+    join(__dirname, '../src/renderer/src/uniwork-folder-upload/folder-upload.css'),
+    'utf8',
+  ) + readFileSync(join(__dirname, '../src/renderer/src/transfer-bars.css'), 'utf8')
 
 /** the declarations of the first rule whose selector list has `selector` (comments dropped) */
 function rule(selector: string): string {
@@ -21,7 +22,7 @@ function rule(selector: string): string {
 describe('folder-upload.css', () => {
   it('FU-V4: a tinted bar keeps its own background under the action hover (dark contrast)', () => {
     for (const tone of ['ok', 'info', 'warn', 'error']) {
-      const body = rule(`.fu-bar-${tone} .fu-bar-action:hover`)
+      const body = rule(`.transfer-bar-${tone} .transfer-bar-action:hover`)
       expect(body, tone).toContain('background: transparent')
       expect(body, tone).not.toContain('bg-hover-strong')
     }
@@ -39,7 +40,7 @@ describe('folder-upload.css', () => {
   })
 
   it('FU-V3: the bars keep a fixed corner as the fallback until the pane is measured', () => {
-    expect(rule('.fu-bars')).toContain('position: fixed')
+    expect(rule('.transfer-bars')).toContain('position: fixed')
   })
 
   it('uses no raw colors (theming rules)', () => {

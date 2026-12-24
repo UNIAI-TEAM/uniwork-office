@@ -1,3 +1,4 @@
+import { filterRowVisibility } from '@genoffice/xlsx-gateway/shared/filter-row-mask'
 import { keepActiveSheet } from './sheet-focus'
 /**
  * Univer runtime synchronization helpers for the sheets renderer.
@@ -37,7 +38,11 @@ import { SheetSkeletonManagerService } from '@univerjs/sheets-ui'
 import { CFValueType, type IValueConfig } from '@univerjs/preset-sheets-conditional-formatting'
 
 import { CENTER_ACROSS_END_KEY } from './center-continuous'
-import { registerCellFontAliases, richRunFamilies, untilCellFontsLoaded } from './cell-font-fallback'
+import {
+  registerCellFontAliases,
+  richRunFamilies,
+  untilCellFontsLoaded,
+} from './cell-font-fallback'
 import { notifyCfStreamWindow } from './cf-formula-fold'
 import {
   THRESHOLD_RANGE_CELL_CAP,
@@ -69,6 +74,7 @@ import { splitSheetRef, type CellBounds } from '@genoffice/xlsx-gateway/domain/c
 import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
 import { normalizeStyleColor, resolveStyleColor } from '@genoffice/xlsx-gateway/domain/style-color'
 import { WORST_FIRST_ICON_SETS } from '@genoffice/xlsx-gateway/gateway/xlsx-cf'
+import { shiftCellArea } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import type {
   CellFormatState,
   CellScalar,
@@ -138,6 +144,12 @@ import {
   TABLE_FILTER_COMMAND,
 } from './app-constants'
 import { planFileTableRegistrations } from './file-tables'
+import {
+  clipToTableData,
+  fileTablesOnScreen,
+  tablesOnScreen,
+  recordArrayRanges,
+} from './table-row-guard'
 import { tableFilterState } from './table-filter-state'
 import { excelRowPitchPx } from './autofit-line-pitch'
 import { batchWrapRowHeights, createUniverWrapMeasurer } from './wrap-row-height-batch'
@@ -1591,7 +1603,7 @@ async function loadFilteredViewport(
         state.formulaMode ? degradeCostlyFormulas(state, sheet.name, cells) : cells,
         state.file.styles,
         data?.hyperlinks ?? [],
-        sheet.tables,
+        fileTablesOnScreen(state, sheetId),
         sheet.pivotTables,
         sheet.freeze,
         state.formulaMode,
@@ -1870,7 +1882,7 @@ export async function activateFormulaClosure(
         wanted,
         state.file.styles,
         [],
-        sheetMeta.tables,
+        fileTablesOnScreen(state, sheetId),
         sheetMeta.pivotTables,
         sheetMeta.freeze,
         true,
@@ -1939,27 +1951,51 @@ export async function readCopySourceDirect(
   bounds: IRange,
   setMessage: (message: string) => void,
 ): Promise<RawCopyCell[][] | null> {
+  return readCopySourceRows(lazyWorkbookRef, sheetId, bounds, setMessage, (cells, width) => {
+    const dense = cells ?? []
+    for (let column = 0; column < width; column++) dense[column] ??= emptyCopyCell()
+    return dense
+  })
+}
+
+function emptyCopyCell(): RawCopyCell {
+  return { v: null, t: null, s: null, f: null, fileFormula: null }
+}
+
+/** Keep only returned cells while indexing. Project visible rows after all reads
+ * so the latest journal values, including edits to earlier chunks, still win. */
+export async function readCopySourceRows<T>(
+  lazyWorkbookRef: { current: LazyWorkbookState | null },
+  sheetId: string,
+  bounds: IRange,
+  setMessage: (message: string) => void,
+  project: (cells: RawCopyCell[] | undefined, width: number) => T,
+  filter?: { excluded: Set<number>; fileRange?: IRange | null },
+): Promise<T[] | null> {
   const state = lazyWorkbookRef.current
   if (!state) return null
   const sheetMeta = lazySheetMeta(state, sheetId)
   if (!sheetMeta) return null
   const journal = state.editJournal
-  const journalCells = journal.cells.get(sheetId)
   // File formula text is file-space; structural edits shift coordinates, so
   // carrying it would offset the wrong references (same refusal as
   // indexedFormulaText — the copy degrades to values, like the grid path).
   const fileFormulasReliable = (journal.structuralOps.get(sheetId)?.length ?? 0) === 0
+  const discoverFilter =
+    filter?.fileRange === null &&
+    fileFormulasReliable &&
+    !state.appliedFilterSheets.has(sheetId) &&
+    !journal.filterDirty.has(sheetId)
+  const unseenHides = new Set<number>()
+  let fileFilter = filter?.fileRange
   const width = bounds.endColumn - bounds.startColumn + 1
   const rows = bounds.endRow - bounds.startRow + 1
-  const out: RawCopyCell[][] = Array.from({ length: rows }, () =>
-    Array.from({ length: width }, () => ({
-      v: null,
-      t: null,
-      s: null,
-      f: null,
-      fileFormula: null,
-    })),
-  )
+  const source = new Map<number, RawCopyCell[]>()
+  const cellAt = (row: number, column: number) => {
+    let cells = source.get(row)
+    if (!cells) source.set(row, (cells = []))
+    return (cells[column - bounds.startColumn] ??= emptyCopyCell())
+  }
   const chunkRows = Math.max(1, Math.floor(SIDECAR_RANGE_CELL_LIMIT / width))
   for (let startRow = bounds.startRow; startRow <= bounds.endRow; startRow += chunkRows) {
     if (lazyWorkbookRef.current !== state) return null
@@ -1968,6 +2004,11 @@ export async function readCopySourceDirect(
       endRow: Math.min(bounds.endRow, startRow + chunkRows - 1),
       startColumn: bounds.startColumn,
       endColumn: bounds.endColumn,
+    }
+    if (filter?.excluded.size) {
+      while (chunk.startRow <= chunk.endRow && filter.excluded.has(chunk.startRow)) chunk.startRow++
+      while (chunk.startRow <= chunk.endRow && filter.excluded.has(chunk.endRow)) chunk.endRow--
+      if (chunk.startRow > chunk.endRow) continue
     }
     if (rows > chunkRows) {
       setMessage(
@@ -2000,8 +2041,19 @@ export async function readCopySourceDirect(
     }
     // mapped === null: the chunk is entirely journal-owned (inserted this
     // session) — the journal overlay below is the whole content.
+    if ((fileFilter || discoverFilter) && mapped && !largeFilterOwnsSpan(state, sheetId)) {
+      // Sheet-wide filter metadata can arrive after rows have been indexed.
+      // Keep fresh file hides until the span is known; live hooks own rows
+      // whose file properties the grid already applied (and may have unhidden).
+      if (discoverFilter && mapped.raw.autoFilter) fileFilter = mapped.raw.autoFilter
+      const applied = state.appliedRowKeys.get(sheetId)
+      for (const row of mapped.screen.rows) {
+        if (row.hidden && !applied?.has(rowPropertyKey(row))) unseenHides.add(row.row)
+      }
+    }
     for (const cell of mapped?.screen.cells ?? []) {
       if (
+        filter?.excluded.has(cell.row) ||
         cell.row < chunk.startRow ||
         cell.row > chunk.endRow ||
         cell.column < chunk.startColumn ||
@@ -2009,8 +2061,7 @@ export async function readCopySourceDirect(
       ) {
         continue
       }
-      const target = out[cell.row - bounds.startRow]?.[cell.column - bounds.startColumn]
-      if (!target) continue
+      const target = cellAt(cell.row, cell.column)
       const style = cell.styleIndex === undefined ? undefined : state.file.styles[cell.styleIndex]
       if (style) target.s = toUniverStyle(style) as unknown as Record<string, unknown>
       if (cell.formula && fileFormulasReliable) target.fileFormula = cell.formula
@@ -2023,15 +2074,26 @@ export async function readCopySourceDirect(
       }
     }
   }
+  const span = fileFilter ?? (discoverFilter ? sheetMeta.tables[0]?.range : null)
+  if (filter && span) {
+    for (const row of unseenHides) {
+      if (row >= span.startRow && row <= span.endRow) filter.excluded.add(row)
+    }
+  }
   // The journal overlay wins over file content, exactly like the grid's
   // applyJournalOverlay: session values/formulas replace the record, and a
   // journaled style patches on top of the file style.
-  if (journalCells || journal.bulkConstantFills.get(sheetId)?.length) {
-    for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-      for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
+  const journalCells = journal.cells.get(sheetId)
+  const hasOverlay = journalCells?.size || journal.bulkConstantFills.get(sheetId)?.length
+  const out: T[] = []
+  for (let row = bounds.startRow; row <= bounds.endRow; row++) {
+    if (filter?.excluded.has(row)) continue
+    if (hasOverlay) {
+      for (let column = bounds.startColumn; column <= bounds.endColumn; column++) {
         const entry = journalCells?.get(`${row}:${column}`)
-        const target = out[row - bounds.startRow]?.[column - bounds.startColumn]
-        if (!target) continue
+        const content = journalCellContentAt(journal, sheetId, row, column)
+        if (!entry && !content.found) continue
+        const target = cellAt(row, column)
         if (entry?.styleReset) target.s = null
         if (entry?.style) {
           target.s = {
@@ -2039,7 +2101,6 @@ export async function readCopySourceDirect(
             ...(fromNeutralStyle(entry.style) as Record<string, unknown>),
           }
         }
-        const content = journalCellContentAt(journal, sheetId, row, column)
         if (!content.found) continue
         target.fileFormula = null
         if (content.formula) {
@@ -2059,6 +2120,10 @@ export async function readCopySourceDirect(
         }
       }
     }
+    const cells = source.get(row)
+    if (cells) cells.length = width
+    out.push(project(cells, width))
+    source.delete(row)
   }
   return out
 }
@@ -2127,7 +2192,7 @@ export async function pinStreamedPrecedents(
         mapped.screen.cells,
         state.file.styles,
         mapped.screen.hyperlinks,
-        sheetMeta.tables,
+        fileTablesOnScreen(state, sheetId),
         sheetMeta.pivotTables,
         sheetMeta.freeze,
         false,
@@ -2152,6 +2217,7 @@ export async function pinStreamedPrecedents(
 export interface MappedRangeRead {
   /// Result arrays translated into screen coordinates.
   readonly screen: Pick<WorkbookRangeResult, 'cells' | 'rows' | 'merges' | 'hyperlinks'>
+  /// The last batch's result in file coordinates, with the cells of every batch.
   readonly raw: WorkbookRangeResult
   readonly indexedThroughScreen: number | null
   /// File-space end row actually requested; the indexing poll compares the
@@ -2311,7 +2377,7 @@ async function readSheetRangeMappedOnce(
     }
     return {
       screen: { ...raw, cells, rows, merges, hyperlinks },
-      raw,
+      raw: { ...raw, cells },
       indexedThroughScreen: raw.indexedThroughRow,
       fileEndRow: screenRange.endRow,
     }
@@ -2357,7 +2423,7 @@ async function readSheetRangeMappedOnce(
   if (!raw) return null
   return {
     screen: mapRangeResultToScreen(ops, { ...raw, cells, rows, merges, hyperlinks }),
-    raw,
+    raw: { ...raw, cells },
     indexedThroughScreen: indexedThroughScreenRow(ops, raw.indexedThroughRow),
     fileEndRow: fileRange.endRow,
   }
@@ -3128,13 +3194,21 @@ async function loadFrozenStrip(
   if (!state || count === 0 || count > 8) return
   if ((axis === 'row' ? viewportRange.startRow : viewportRange.startColumn) < count) return
   const sheetId = worksheet.getSheetId()
-  const stripRange: IRange = axis === 'row'
-    ? { ...viewportRange, startRow: 0, endRow: count - 1 }
-    : { ...viewportRange, startColumn: 0, endColumn: count - 1 }
+  const stripRange: IRange =
+    axis === 'row'
+      ? { ...viewportRange, startRow: 0, endRow: count - 1 }
+      : { ...viewportRange, startColumn: 0, endColumn: count - 1 }
   const keys = state.frozenStripKeys
   const cacheKey = axis === 'row' ? 'row:' + sheetId : sheetId
-  const stripKey = [stripRange.startRow, stripRange.endRow, stripRange.startColumn, stripRange.endColumn].join(':')
+  const stripKey = [
+    stripRange.startRow,
+    stripRange.endRow,
+    stripRange.startColumn,
+    stripRange.endColumn,
+  ].join(':')
   if (keys.get(cacheKey) === stripKey) return
+  const loaded = state.loadedRanges.get(sheetId)
+  if (loaded && containsRange(loaded, stripRange)) return
   keys.set(cacheKey, stripKey)
   try {
     const mapped = await readSheetRangeMapped(state, sheetId, stripRange, sheet)
@@ -3157,6 +3231,7 @@ async function loadFrozenStrip(
     if (loading) await loading
     if (lazyWorkbookRef.current !== state || keys.get(cacheKey) !== stripKey) return
     if (state.formulaMode) recordCachedFormulaValues(state, sheetId, mapped.screen.cells)
+    storeFormulaText(state, sheetId, mapped.raw.cells)
     const stripPatchRange = { ...stripRange, endRow: availableEndRow }
     recordRowStyleKeys(state, sheetId, mapped.screen.rows)
     recordHiddenFileRows(state, sheetId, mapped.screen.rows, stripPatchRange)
@@ -3169,7 +3244,7 @@ async function loadFrozenStrip(
         : mapped.screen.cells,
       state.file.styles,
       mapped.screen.hyperlinks,
-      sheet.tables,
+      fileTablesOnScreen(state, sheetId),
       sheet.pivotTables,
       sheet.freeze,
       state.formulaMode,
@@ -3297,7 +3372,9 @@ async function remeasureWrapRowsAcrossSheet(
       ) {
         return
       }
-      if (mapped) reads.push({ range, mapped })
+      if (!mapped) continue
+      reads.push({ range, mapped })
+      storeFormulaText(state, sheetId, mapped.raw.cells)
     }
   }
   if (reads.length === 0) return
@@ -3329,7 +3406,7 @@ async function remeasureWrapRowsAcrossSheet(
           ? degradeCostlyFormulas(state, sheet.name, mapped.screen.cells)
           : mapped.screen.cells,
         state.file.styles,
-        sheet.tables,
+        fileTablesOnScreen(state, sheetId),
         sheet.pivotTables,
         sheet.freeze,
         state.formulaMode,
@@ -3449,10 +3526,12 @@ async function loadRange(
         // this sheet, so background progress does not trigger grid work.
         if (lazyWorkbookRef.current !== state || !isActiveSheet(runtime, sheetId)) return
         if (state.flags.preloadComplete && !state.decorationsPendingSheets.has(sheetId)) return
-        void loadRange(runtime, lazyWorkbookRef, worksheet, range, setMessage, true).then(async () => {
-          await loadFrozenStrip(lazyWorkbookRef, worksheet, sheetMeta, range)
-          await loadFrozenStrip(lazyWorkbookRef, worksheet, sheetMeta, range, 'row')
-        })
+        void loadRange(runtime, lazyWorkbookRef, worksheet, range, setMessage, true).then(
+          async () => {
+            await loadFrozenStrip(lazyWorkbookRef, worksheet, sheetMeta, range)
+            await loadFrozenStrip(lazyWorkbookRef, worksheet, sheetMeta, range, 'row')
+          },
+        )
       }, delay)
       state.retryTimers.set(sheetId, timer)
     }
@@ -3503,7 +3582,7 @@ async function loadRange(
         [],
         state.file.styles,
         [],
-        sheetMeta.tables,
+        fileTablesOnScreen(state, sheetId),
         sheetMeta.pivotTables,
         sheetMeta.freeze,
         state.formulaMode,
@@ -3542,7 +3621,7 @@ async function loadRange(
             : mapped.screen.cells,
           state.file.styles,
           mapped.screen.hyperlinks,
-          sheetMeta.tables,
+          fileTablesOnScreen(state, sheetId),
           sheetMeta.pivotTables,
           sheetMeta.freeze,
           state.formulaMode,
@@ -3556,7 +3635,10 @@ async function loadRange(
           true,
           !waitForRequestedRange && !hasStructuralOps && mapped.screen.merges.length === 0,
         )
-        if (!state.flags.preloadRunning) state.loadedRanges.set(sheetId, availableRange)
+        // The edit guard needs the window actually installed, even while the
+        // background preload owns eviction. The containment check above keeps
+        // a sheet already promoted to full residency from shrinking again.
+        state.loadedRanges.set(sheetId, availableRange)
         patchedRange = availableRange
         // Partial recalc windows follow the user: far outside the anchored
         // window the grid would show raw (possibly poisoned) file cache —
@@ -3583,10 +3665,8 @@ async function loadRange(
     // Every mode needs formulaText for the formula bar: formulaMode for
     // cache-only (defined-name) cells, value mode because streamed cells
     // carry no `f` in the grid at all — without the harvest a formula cell
-    // shows only its cached value. Harvest from screen.cells — raw holds
-    // only the last batch of an over-cap read — except under structural
-    // ops, where the store must stay in file coordinates.
-    storeFormulaText(state, sheetId, hasStructuralOps ? result.cells : mapped.screen.cells)
+    // shows only its cached value. The store stays in file coordinates.
+    storeFormulaText(state, sheetId, result.cells)
     // Shared-formula followers are absent from the formula index, so their
     // file-cached results are only known once their chunk streams in.
     if (!hasStructuralOps) recordCachedFormulaValues(state, sheetId, mapped.screen.cells)
@@ -4111,6 +4191,10 @@ export function withRowColOverrides(
   return style
 }
 
+function rowPropertyKey(row: WorkbookRangeResult['rows'][number]): string {
+  return `${row.row}:${row.height ?? ''}:${row.customHeight ?? false}:${row.hidden}:${row.styleIndex ?? ''}`
+}
+
 export function applyRowProperties(
   runtime: UniverRuntime,
   worksheet: UniverWorksheet,
@@ -4156,7 +4240,7 @@ export function applyRowProperties(
           }
         }
       }
-      const key = `${row.row}:${row.height ?? ''}:${row.customHeight ?? false}:${row.hidden}:${row.styleIndex ?? ''}`
+      const key = rowPropertyKey(row)
       if (applied.has(key)) continue
       applied.add(key)
       if (row.styleIndex !== undefined) {
@@ -4189,7 +4273,10 @@ export function applyRowProperties(
       if (row.hidden) {
         const span = state.restoredFilterSpans.get(sheetId)
         if (span && row.row >= span.startRow && row.row <= span.endRow) {
-          claimedFilterRows.push(row.row)
+          // After native evaluation, the live mask already owns this span.
+          // Replaying an old file hide can resurrect cleared criteria and replaces
+          // the mask identity underneath an in-flight sparse viewport read.
+          if (!largeFilterOwnsSpan(state, sheetId)) claimedFilterRows.push(row.row)
         } else {
           hiddenRows.push(row.row)
         }
@@ -4476,7 +4563,8 @@ function patchWorksheetRange(
   const streamSheetId = (worksheet as { getSheet?: () => { getSheetId?: () => string } })
     .getSheet?.()
     ?.getSheetId?.()
-  if (isViewportWindow && streamSheetId) notifyCfStreamWindow(streamSheetId, range.startRow, range.endRow)
+  if (isViewportWindow && streamSheetId)
+    notifyCfStreamWindow(streamSheetId, range.startRow, range.endRow)
   journalSuppression.active = true
   // Installing file content must keep every row at its stored height — Excel
   // does not re-measure on open — while leaving rows in auto mode for edits.
@@ -6316,6 +6404,7 @@ async function preloadEntireWorkbookInner(
       const installable = state.formulaMode
         ? degradeCostlyFormulas(state, sheet.name, screen.cells)
         : screen.cells
+      recordArrayRanges(state, sheetId, result.cells)
       if (state.formulaMode) collectArrayFollowers(arrayFollowers, installable, ops)
       recordRowStyleKeys(state, sheetId, screen.rows)
       recordHiddenFileRows(state, sheetId, screen.rows, screenRange)
@@ -6324,7 +6413,7 @@ async function preloadEntireWorkbookInner(
         installable,
         screen.hyperlinks,
         screen.merges,
-        sheet.tables,
+        fileTablesOnScreen(state, sheetId),
         sheet.pivotTables,
       )
       if (installRange) {
@@ -6344,7 +6433,7 @@ async function preloadEntireWorkbookInner(
           installable,
           state.file.styles,
           screen.hyperlinks,
-          sheet.tables,
+          fileTablesOnScreen(state, sheetId),
           sheet.pivotTables,
           sheet.freeze,
           state.formulaMode,
@@ -6356,6 +6445,12 @@ async function preloadEntireWorkbookInner(
           inheritedWrapLookup(state.file.styles, screen.rows, sheet.columnWidths),
           hiddenRowsInfo(state, sheetId),
         )
+        // Publish an installed preload block just like a viewport patch. Do
+        // not shrink the current window or join disjoint regions across a gap.
+        const resident = state.loadedRanges.get(sheetId)
+        if (!resident || containsRange(installRange, resident)) {
+          state.loadedRanges.set(sheetId, installRange)
+        }
       }
       // Every mode needs formulaText for the formula bar (see loadRange):
       // value-mode cells install cached results with no `f` in the grid, and
@@ -6555,7 +6650,13 @@ function applySheetFilter(
   const sheet = state.file.sheets.find((candidate) => candidate.id === sheetId)
   // Excel allows one filter per sheet: worksheet autoFilter wins, else the
   // first table's own filter range.
-  const area = autoFilter ?? sheet?.tables[0]?.range
+  const table = sheet?.tables[0]
+  const area =
+    autoFilter ??
+    (table && {
+      ...table.range,
+      endRow: Math.max(table.range.startRow, table.range.endRow - (table.totalsRowCount ?? 0)),
+    })
   if (!area) return
   state.appliedFilterSheets.add(sheetId)
   const range: IRange = {
@@ -6973,6 +7074,19 @@ export function advancedFilterColumnOptions(
   })
 }
 
+/// The filter the file came with, where this session's row and column edits
+/// left it: the save applies the filter after those edits.
+function filterOriginOnScreen(
+  state: LazyWorkbookState,
+  sheetId: string,
+): { origin: 'worksheet' | 'table'; range: IRange } | undefined {
+  const origin = state.filterOrigins.get(sheetId)
+  const ops = state.editJournal.structuralOps.get(sheetId)
+  if (!origin || !ops?.length) return origin
+  const range = shiftCellArea(origin.range, ops)
+  return range === null ? undefined : { ...origin, range }
+}
+
 export function collectFilterStates(
   runtime: UniverRuntime | null,
   state: LazyWorkbookState,
@@ -6984,7 +7098,7 @@ export function collectFilterStates(
     if (isSheetRemoved(state.editJournal, sheetId)) continue
     const worksheet = workbook.getSheetBySheetId(sheetId)
     if (!worksheet) continue
-    const origin = state.filterOrigins.get(sheetId)
+    const origin = filterOriginOnScreen(state, sheetId)
     // A table's header dropdown edits the table plugin's own model; for the
     // tables edited this session that model is the truth, not the sheet
     // filter model installed over the table range at open.
@@ -7004,12 +7118,12 @@ export function collectFilterStates(
       continue
     }
     const filterRange = filter.getRange()
-    const range: IRange = {
+    const range = clipToTableData(tablesOnScreen(state, sheetId), {
       startRow: filterRange.getRow(),
       startColumn: filterRange.getColumn(),
       endRow: filterRange.getRow() + filterRange.getHeight() - 1,
       endColumn: filterRange.getColumn() + filterRange.getWidth() - 1,
-    }
+    })
     const columns: NonNullable<WorkbookFilterState['filter']>['columns'] = []
     for (let column = range.startColumn; column <= range.endColumn; column += 1) {
       const criteria = filter.getColumnFilterCriteria(column)
@@ -7046,7 +7160,10 @@ export function collectFilterStates(
     filterStates.push({
       sheetId,
       filter: { range: toCellArea(range), columns },
-      hiddenRows: filter.getFilteredOutRows(),
+      ...filterRowVisibility(
+        largeFilterHiddenRows(state, sheetId) ?? filter.getFilteredOutRows(),
+        visibilityRange,
+      ),
       visibilityRange: toCellArea(visibilityRange),
     })
   }

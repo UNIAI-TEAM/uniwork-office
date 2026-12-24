@@ -231,6 +231,19 @@ function setup(
       if (client.downloadError) throw client.downloadError
       return { bytes: HEAD_BYTES }
     },
+    /** the save left `committing` landed as revision 10, version 4 */
+    async lookupCommit() {
+      return {
+        outcome: 'committed' as const,
+        receipt: {
+          documentId: DOC,
+          versionId: 'ver_4',
+          version: 4,
+          revision: '10',
+          checksumSha256: hex(BASE_BYTES),
+        },
+      }
+    },
     // a save's upload + commit: the server head is client.detail, so a commit
     // on an older base is the server's version conflict
     async upload(input: { bytes: Uint8Array }) {
@@ -834,6 +847,46 @@ describe('G5-03a S6 service: hold, later and the persisted rebuild', () => {
     await drain()
     expect(await barOf(h)).toBeUndefined()
     expect(h.client.calls.download).toBe(0)
+  })
+
+  it("a coworker's newer version held during committing is shown once the save settles", async () => {
+    seedCopy()
+    const h = setup()
+    // our commit reached the server, but its answer was never processed here
+    await (
+      await h.intents()
+    ).put(
+      DOC,
+      {
+        v: 2,
+        intentId: 'office-intent-1',
+        idempotencyKey: 'office-key-1',
+        documentId: DOC,
+        orgId: 'org_a',
+        workspaceId: 'ws_1',
+        baseRevision: '9',
+        baseVersion: 3,
+        checksum: hex(BASE_BYTES),
+        length: BASE_BYTES.byteLength,
+        generation: 1,
+        state: 'committing',
+        attempt: 0,
+        createdAt: '2026-10-14T00:00:00.000Z',
+        updatedAt: '2026-10-14T00:00:00.000Z',
+      },
+      BASE_BYTES,
+    )
+    // a coworker saved over it meanwhile
+    h.client.detail = detailOf('11', 5, HEAD_BYTES)
+    notice(h, '11', 5)
+    await drain()
+    expect(await barOf(h)).toBeUndefined()
+
+    await h.service.pollSaveQueue()
+    await waitForBar(h, { kind: 'updated', version: 5 })
+    expect(hex(copyBytes())).toBe(hex(HEAD_BYTES))
+    expect(bindingOf()).toMatchObject({ baseRevision: '11', state: 'saved' })
+    expect(await (await h.intents()).get(DOC)).toBeNull()
   })
 
   it('later keeps remote (pill stays), close clears it', async () => {
@@ -1557,6 +1610,7 @@ describe('UNI-1959 a pending first-save ask is local unsent work', () => {
 
   it('UWNM-BE-R4-1: the docs re-save over the restored base is never refused as a change by another program; continue meets the version conflict', async () => {
     const { h, asked, answer } = blankCopy()
+    const previous = new Uint8Array(copyBytes())
     const docs = docsModuleSaves(h, UNSENT)
     // PROBE-c with docs: the person's first Save lands after the reload read the
     // previous bytes, and the head's write lands over it
@@ -1577,7 +1631,8 @@ describe('UNI-1959 a pending first-save ask is local unsent work', () => {
     await vi.waitFor(() => expect(docs.landed).toHaveLength(1))
     // docs writes the person's bytes again: the shell told it the base on disk is its own
     expect(await docs.landed[0]).toBe(true)
-    expect(docs.noted).toHaveBeenCalledWith(docPath())
+    // with the bytes it put back, so a module can still tell a later change by another program
+    expect(docs.noted).toHaveBeenCalledWith(docPath(), previous)
     expect(asked).toHaveLength(1)
     expect(Buffer.from(copyBytes()).toString()).toBe('local saved edits awaiting naming')
     expect(bindingOf()).toMatchObject({ baseRevision: '9', baseVersion: 1 })

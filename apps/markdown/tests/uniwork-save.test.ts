@@ -1,6 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { app } from 'electron'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (event: { sender: FakeWebContents }, ...args: unknown[]) => unknown
@@ -84,6 +86,7 @@ import {
   setMarkdownUserSaveHook,
   setUniworkDocumentPolicy,
 } from '../src/main/markdown-main'
+import { writeImageIntoOwnedAssets } from '../src/main/asset-lifecycle'
 import { MARKDOWN_CHANNELS } from '../src/shared/ipc'
 import type { SaveMarkdownRequest, SaveMarkdownResult } from '../src/shared/ipc'
 
@@ -173,7 +176,14 @@ describe('markdown UniWork user-save hook', () => {
     const hook = vi.fn()
     setMarkdownUserSaveHook(hook)
     const done = markdownSaveToPath(contents as never, path)
-    await save(contents, {})
+    const id = contents.send.mock.lastCall![2] as number
+    const res = await save(contents, { nativeSaveId: id })
+    expect(res).toMatchObject({ ok: true, path })
+    handlers.get(MARKDOWN_CHANNELS.saveRequestAck)!(
+      { sender: contents },
+      res.ok && !('canceled' in res),
+      id,
+    )
     await expect(done).resolves.toBeUndefined()
     expect(await readFile(path, 'utf8')).toBe('new')
     expect(hook).not.toHaveBeenCalled()
@@ -194,10 +204,14 @@ describe('markdown bound and view-only UniWork copies', () => {
   it('an explicit Save of a clean bound copy still asks the renderer to write', async () => {
     const { path, contents } = await openDocument()
     void requestMarkdownSave(contents as never, 'save')
-    expect(contents.send).not.toHaveBeenCalledWith(MARKDOWN_CHANNELS.saveRequest, 'save')
+    expect(contents.send).not.toHaveBeenCalled()
     bindPolicy(path)
     void requestMarkdownSave(contents as never, 'save')
-    expect(contents.send).toHaveBeenCalledWith(MARKDOWN_CHANNELS.saveRequest, 'save')
+    expect(contents.send).toHaveBeenCalledWith(
+      MARKDOWN_CHANNELS.saveRequest,
+      'save',
+      expect.any(Number),
+    )
   })
 
   it('refuses to write a view-only copy and does not fire the hook', async () => {
@@ -247,7 +261,11 @@ describe('markdown bound and view-only UniWork copies', () => {
     expect(hook).toHaveBeenCalledWith(path)
     // the shell's File > Save / Ctrl+S accelerator asks the renderer for a plain Save
     void requestMarkdownSave(contents as never, 'save')
-    expect(contents.send).toHaveBeenLastCalledWith(MARKDOWN_CHANNELS.saveRequest, 'save')
+    expect(contents.send).toHaveBeenLastCalledWith(
+      MARKDOWN_CHANNELS.saveRequest,
+      'save',
+      expect.any(Number),
+    )
   })
 
   it('Save As of a bound copy starts from the file name, not the hidden working-copy folder', async () => {
@@ -298,5 +316,85 @@ describe('markdown bound and view-only UniWork copies', () => {
         mcp: false,
       }),
     ).toEqual({ write: false, fireHook: false })
+  })
+})
+
+it('can retry Convert and open after the cache directory becomes available', async () => {
+  const { path, contents } = await openDocument()
+  const root = dirname(path)
+  const cacheRoot = join(root, 'markdown-conversions')
+  const userData = vi.mocked(app.getPath).mockReturnValue(root)
+  const convert = () =>
+    handlers.get(MARKDOWN_CHANNELS.exportDocx)!(
+      { sender: contents },
+      {
+        mode: 'openInDocs',
+        suggestedName: 'Notes',
+        base64: Buffer.from('fixture bytes').toString('base64'),
+      },
+    ) as Promise<{ ok: boolean; path?: string }>
+  try {
+    await writeFile(cacheRoot, 'occupied')
+    expect((await convert()).ok).toBe(false)
+    await rm(cacheRoot)
+    const result = await convert()
+    expect(result.ok).toBe(true)
+    expect(await readFile(result.path!, 'utf8')).toBe('fixture bytes')
+    expect(await readFile(path, 'utf8')).toBe('old')
+  } finally {
+    userData.mockReturnValue(tmpdir())
+  }
+})
+
+describe('markdown save picture cleanup', () => {
+  it.each([
+    ['a reference definition', '![pic][a]\n\n[a]: assets/a.png\n'],
+    ['a wiki embed', '![[assets/a.png]]\n'],
+    ['a link', '[open](assets/a.png)\n'],
+  ])('keeps an inserted picture that is only named in %s', async (_form, text) => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    expect(await save(contents, { text })).toMatchObject({ ok: true })
+    expect(existsSync(join(dirname(path), picture))).toBe(true)
+    // the same form in a neighbouring note protects the file too
+    await writeFile(join(dirname(path), 'other.md'), text)
+    expect(await save(contents, { text: 'No picture\n' })).toMatchObject({ ok: true })
+    expect(existsSync(join(dirname(path), picture))).toBe(true)
+    await rm(join(dirname(path), 'other.md'))
+    expect(await save(contents, { text: 'Still none\n' })).toMatchObject({ ok: true })
+    expect(existsSync(join(dirname(path), picture))).toBe(false)
+  })
+})
+
+describe('markdown Save As with pictures it cannot rewrite', () => {
+  it.each([
+    ['a reference definition', '![pic][a]\n\n[a]: assets/a.png\n'],
+    ['a wiki embed', '![[assets/a.png]]\n'],
+    ['a link', '[open](assets/a.png)\n'],
+  ])('carries an inserted picture that is only named in %s', async (_form, text) => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    const copy = join(dirname(path), 'elsewhere', 'copy.md')
+    await mkdir(dirname(copy))
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: true })
+    expect(await readFile(copy, 'utf8')).toBe(text)
+    expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('picture')
+  })
+
+  it.each([
+    ['link', '[open](assets/a.png)\n'],
+    ['wiki embed', '![[a.png]]\n'],
+  ])('refuses a copy whose %s would show another picture of that name', async (_form, text) => {
+    const { path, contents } = await openDocument()
+    const picture = await writeImageIntoOwnedAssets(path, 'a.png', Buffer.from('picture'))
+    const copy = join(dirname(path), 'elsewhere', 'copy.md')
+    await mkdir(join(dirname(copy), 'assets'), { recursive: true })
+    await writeFile(join(dirname(copy), picture), 'someone else')
+    showSaveDialogWithMemory.mockResolvedValue({ canceled: false, filePath: copy })
+    expect(await save(contents, { mode: 'saveAs', text })).toMatchObject({ ok: false })
+    expect(existsSync(copy)).toBe(false)
+    expect(await readFile(join(dirname(copy), picture), 'utf8')).toBe('someone else')
+    expect(await readFile(join(dirname(path), picture), 'utf8')).toBe('picture')
   })
 })

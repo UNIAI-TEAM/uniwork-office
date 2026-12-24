@@ -1,5 +1,5 @@
+import { archiveText } from './office-archive'
 import { test, expect } from '@playwright/test'
-import { execSync } from 'node:child_process'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -15,10 +15,6 @@ interface AidocsWindow {
       state: { doc: { content: { size: number }; textContent: string } }
     }
   }
-}
-
-function documentXml(path: string): string {
-  return execSync(`unzip -p "${path}" word/document.xml`).toString()
 }
 
 test.describe('docs: edit and save an external document', () => {
@@ -52,8 +48,8 @@ test.describe('docs: edit and save an external document', () => {
         const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://docs/'))
         wc?.send('menu:command', 'save')
       })
-      await expect(() => {
-        expect(documentXml(docPath)).toContain(MARKER)
+      await expect(async () => {
+        expect(await archiveText(docPath, 'word/document.xml')).toContain(MARKER)
       }).toPass({ timeout: 20_000 })
       await editor.screenshot({ path: screenshotPath('docs-edited') })
     } finally {

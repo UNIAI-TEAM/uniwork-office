@@ -11,6 +11,7 @@ import {
   elementDurableId,
   elementSpid,
   matchesElementRef,
+  resolveElementRefs,
   setElementConnection,
   updateConnectorsForMoved,
   type AlignKind,
@@ -58,10 +59,10 @@ function resolveTopLevel(
   if (!Array.isArray(ids) || ids.length < min) {
     throw new GuidedError(`op "${op.op}" needs "els": at least ${min} element ids.`)
   }
-  const els = (ids as unknown[]).map((raw) => {
-    const id = String(raw)
-    const el = slide.elements.find((x) => matchesElementRef(x, id))
+  const refs = ids.map(String)
+  const els = resolveElementRefs(slide.elements, refs).map((el, i) => {
     if (!el) {
+      const id = refs[i]!
       const inGroup = slide.elements.some(
         (g) => g.type === 'group' && g.children.some((c) => matchesElementRef(c, id)),
       )

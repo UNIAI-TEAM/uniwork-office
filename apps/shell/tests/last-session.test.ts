@@ -166,6 +166,23 @@ describe('launchPathsWithLastSession', () => {
 })
 
 describe('session restore after an interrupted launch', () => {
+  it('does not touch folder roots for an opted-out, empty or suppressed restore', () => {
+    const filters = vi.fn(() => ({}))
+    for (const settings of [
+      { restoreLastSession: false, lastSessionDocuments: ['/saved.docx'] },
+      { restoreLastSession: true, lastSessionDocuments: [] },
+      {
+        restoreLastSession: true,
+        lastSessionRestoreAttempts: 2,
+        lastSessionDocuments: ['/saved.docx'],
+      },
+    ]) {
+      expect(
+        beginLastSessionRestore(settings, ['/explicit.docx'], filters, () => true, all),
+      ).toEqual({ targets: ['/explicit.docx'], restored: [] })
+    }
+    expect(filters).not.toHaveBeenCalled()
+  })
   it('retries only eligible tabs once, then drops the stale list without losing explicit launch files', () => {
     const settings: Record<string, unknown> = {
       restoreLastSession: true,
@@ -356,6 +373,23 @@ describe('openLaunchSequence', () => {
 })
 
 describe('createSessionSnapshotRecorder', () => {
+  it('restores final Save As paths after quit prompts, even for a detached window closed first', () => {
+    const writes: string[][] = []
+    const recorder = createSessionSnapshotRecorder({
+      enabled: () => true,
+      filterDeps: () => ({ excludedFolders: ['/private'] }),
+      write: (paths) => writes.push(paths),
+    })
+    let detached = ['/old-deck.pptx']
+    recorder.onBeforeQuit(['/old.docx'], detached, () => detached)
+    detached = ['/saved-deck.pptx']
+    recorder.onShellClosed(['/saved.docx', '/new-sheet.xlsx', '/private/hidden.docx'], [])
+    recorder.onQuitCommitted()
+    expect(writes).toEqual([
+      ['/old.docx', '/old-deck.pptx'],
+      ['/saved.docx', '/new-sheet.xlsx', '/saved-deck.pptx'],
+    ])
+  })
   it('writes shell paths on a shell-only quit and prevents the subsequent shell closed event from overwriting with a smaller list', () => {
     const writes: string[][] = []
     const shellOpen = ['/shell/a.docx', '/shell/b.xlsx']

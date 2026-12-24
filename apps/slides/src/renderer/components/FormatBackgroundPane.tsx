@@ -6,7 +6,7 @@
  * Fill edits apply live to the current slide (like PowerPoint); "apply to all"
  * re-applies the current slide's background to every slide.
  */
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import { useI18n } from '../i18n/locale'
 import { ColorWell } from './ColorWell'
@@ -54,13 +54,6 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
   const gradAngle = bg?.kind === 'gradient' ? Math.round(bg.angleDeg) : 0
   const gradRadial = bg?.kind === 'gradient' && !!bg.radial
   const imageMode = bg?.kind === 'image' ? (bg.mode ?? 'stretch') : 'stretch'
-
-  // The native color dialog fires change repeatedly while dragging; debounce before IPC
-  const timer = useRef<number | null>(null)
-  const debounced = (op: BgPaneOp) => {
-    if (timer.current) window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => onApply(op), 200)
-  }
 
   const gradientOp = (from: string, to: string, angleDeg: number, radial: boolean): BgPaneOp => ({
     kind: 'gradient',
@@ -136,9 +129,10 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
           {mode === 'solid' && (
             <div className="fp-row">
               <ColorWell
+                debounceCustom
                 value={solidColor}
                 label={t('paneFormatSolidFill')}
-                onPick={(hex) => debounced({ kind: 'solid', color: hex })}
+                onPick={(hex) => onApply({ kind: 'solid', color: hex })}
               />
             </div>
           )}
@@ -146,19 +140,21 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
           {mode === 'gradient' && (
             <div className="fp-row">
               <ColorWell
+                debounceCustom
                 value={gradFrom}
                 label={t('paneFormatGradientFrom')}
                 onPick={(hex) => {
                   setGradFrom(hex)
-                  debounced(gradientOp(hex, gradTo, gradAngle, gradRadial))
+                  onApply(gradientOp(hex, gradTo, gradAngle, gradRadial))
                 }}
               />
               <ColorWell
+                debounceCustom
                 value={gradTo}
                 label={t('paneFormatGradientTo')}
                 onPick={(hex) => {
                   setGradTo(hex)
-                  debounced(gradientOp(gradFrom, hex, gradAngle, gradRadial))
+                  onApply(gradientOp(gradFrom, hex, gradAngle, gradRadial))
                 }}
               />
               {GRADIENT_DIRECTIONS.map(([label, angleDeg, radial]) => (

@@ -18,11 +18,7 @@ export function parseAddress(address: string): CellCoordinates {
   const normalized = address.trim()
   const match = /^\$?([A-Z]+)\$?([1-9][0-9]*)$/.exec(normalized)
   if (!match?.[1] || !match[2]) throw new Error(`Invalid cell address: ${address}`)
-  let column = 0
-  for (const character of match[1]) {
-    column = column * 26 + character.charCodeAt(0) - 64
-  }
-  return { row: Number(match[2]) - 1, column: column - 1 }
+  return { row: Number(match[2]) - 1, column: lettersToColumn(match[1]) }
 }
 
 /// Inverse of parseAddress's column parsing: 0 → A, 25 → Z, 26 → AA.
@@ -30,6 +26,12 @@ export function columnLabel(column: number): string {
   if (!Number.isInteger(column) || column < 0) {
     throw new RangeError(`Invalid column index: ${column}`)
   }
+  return columnToLetters(column)
+}
+
+/// Zero-based conversion without validation. The wire writers retain their
+/// own range checks and errors. For input validation, use columnLabel.
+export function columnToLetters(column: number): string {
   let label = ''
   let remaining = column + 1
   while (remaining > 0) {
@@ -55,11 +57,30 @@ export function columnIndex(label: string): number {
   // Accept surrounding whitespace and lowercase labels.
   const normalized = label.trim().toUpperCase()
   if (!/^[A-Z]+$/.test(normalized)) throw new Error(`Invalid column label: ${label}`)
+  return lettersToColumn(normalized)
+}
+
+/// The caller has already matched the uppercase letters of its own grammar.
+export function lettersToColumn(letters: string): number {
   let column = 0
-  for (const character of normalized) {
+  for (const character of letters) {
     column = column * 26 + character.charCodeAt(0) - 64
   }
   return column - 1
+}
+
+/// Write endpoints in the supplied order. Filters and merges spell a single
+/// cell A1:A1; conditional formatting and validation spell it A1.
+export function formatRangeRef(range: RangeBounds, singleCell: 'compact' | 'explicit'): string {
+  const start = `${columnToLetters(range.startColumn)}${range.startRow + 1}`
+  if (
+    singleCell === 'compact' &&
+    range.startRow === range.endRow &&
+    range.startColumn === range.endColumn
+  ) {
+    return start
+  }
+  return `${start}:${columnToLetters(range.endColumn)}${range.endRow + 1}`
 }
 
 /// Accepts "A1:C10" or a single cell "B2"; normalizes so start ≤ end.

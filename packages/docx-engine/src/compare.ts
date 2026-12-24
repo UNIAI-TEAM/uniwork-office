@@ -12,10 +12,13 @@
  * block (a table) keeps the block-level w:ins / w:del wrapper. A redline
  * written here therefore resolves through the same accept / reject path.
  *
- * Out of scope: w:rPrChange / w:pPrChange records and moved text. A run whose
+ * Except for direct properties on a terminal replacement, property revisions and
+ * moved text are out of scope. A run whose
  * formatting changed is reported as a deletion of the old run plus an
  * insertion of the new one, which is honest but more verbose than Word.
  */
+import { escapeXmlAttr } from './xml-utils'
+import { sequenceMatches, sequenceMatchesWithin } from './sequence-matches'
 import { saveDocx, type ParsedDocFull, type SaveBlock } from './patch'
 import type { Block, GeneratedBlock, RevisionInfo, Run } from './types'
 
@@ -220,7 +223,155 @@ export function compareBlocks(
     blocks.push(insertedBlock(entry.right.block, author, date, ids))
   }
 
+  const end = aligned.at(-1)
+  const penultimate = aligned.at(-2)
+  if (
+    !rules.ignoreFormatting &&
+    end &&
+    penultimate &&
+    (aligned.length === 2 || aligned.at(-3)?.kind === 'pair') &&
+    !original.extras.opaqueRegions.length &&
+    !revised.extras.opaqueRegions.length
+  ) {
+    const old = end.kind === 'removed' ? end : penultimate.kind === 'removed' ? penultimate : null
+    const next = end.kind === 'added' ? end : penultimate.kind === 'added' ? penultimate : null
+    if (old && next) {
+      const replacement = terminalPropertyChange(
+        old.left.block,
+        next.right.block,
+        author,
+        date,
+        ids,
+      )
+      if (replacement) blocks.splice(-2, 2, { kind: 'xml', xml: replacement })
+    }
+  }
+  placeTerminalBreaks(blocks, revised)
   return { blocks, summary, nextRevisionId: ids.peek() }
+}
+
+/** Two opposing terminal paragraphs share one final mark. For simple direct formatting
+ * preserve both raw run streams and record the original paragraph properties on that
+ * mark's paragraph. Package references, structural markup, and attributed paragraph
+ * shells need correspondence we do not have: leave those on the existing path. */
+function terminalPropertyChange(
+  old: Block,
+  next: Block,
+  author: string,
+  date: string,
+  ids: RevisionIds,
+): string | undefined {
+  const parts = (p: Block) => {
+    const xml = p.originalXml
+    const pr = p.rawPPr
+    if (
+      !xml ||
+      !pr ||
+      p.sdtShell ||
+      p.type !== 'paragraph' ||
+      !xml.startsWith('<w:p>' + pr) ||
+      !xml.endsWith('</w:p>')
+    )
+      return
+    // Only direct scalar properties; never carry a style/numbering/relationship id
+    // or a second tracked change from the other file.
+    if (
+      !/^<w:pPr>(?:<w:(?:jc|keepNext|keepLines|widowControl|spacing|ind)(?: w:\w+="[^"<>]*")*\s*\/>)+<\/w:pPr>$/.test(
+        pr,
+      )
+    )
+      return
+    const runs = xml.slice(5 + pr.length, -6)
+    if (!runs.startsWith('<w:r>') || !runs.endsWith('</w:r>')) return
+    for (const [tag] of runs.matchAll(/<[^>]+>/g)) {
+      if (
+        !/^<(?:\/?w:(?:r|rPr|t)|w:t xml:space="preserve"|w:(?:b|i)(?: w:val="(?:0|1|true|false)")?\s*\/)>$/.test(
+          tag,
+        )
+      )
+        return
+    }
+    return { pr, runs }
+  }
+  if (old.rawPPr === next.rawPPr) return
+  const a = parts(old)
+  const b = parts(next)
+  if (!a || !b) return
+  const revision = (name: string, inner: string) =>
+    '<w:' +
+    name +
+    ' w:id="' +
+    ids.take() +
+    '" w:author="' +
+    escapeXmlAttr(author) +
+    '" w:date="' +
+    escapeXmlAttr(date) +
+    '">' +
+    inner +
+    '</w:' +
+    name +
+    '>'
+  const pr = b.pr.slice(0, -'</w:pPr>'.length) + revision('pPrChange', a.pr) + '</w:pPr>'
+  return (
+    '<w:p>' +
+    pr +
+    revision('del', a.runs.replace(/<(\/?)w:t(?=[\s>])/g, '<$1w:delText')) +
+    revision('ins', b.runs) +
+    '</w:p>'
+  )
+}
+
+/** A final paragraph has no following break to delete. Put the comparison's
+ * boundary revisions between paragraphs while keeping each run on its own side. */
+function placeTerminalBreaks(blocks: SaveBlock[], revised: ParsedDocFull): void {
+  const last = blocks.at(-1)
+  if (last?.kind !== 'generated' || !last.revision || revised.extras.opaqueRegions.length) return
+  const revision = last.revision
+  let first = blocks.length - 1
+  while (first > 0 && blocks[first - 1]!.revision?.kind === revision.kind) first--
+  // A table, opaque part or section boundary cannot share a paragraph mark.
+  const tail = blocks.slice(first)
+  if (
+    tail.some(
+      (b) => b.kind !== 'generated' || b.block.sdtShell || b.block.rawPPr?.includes('w:sectPr'),
+    )
+  )
+    return
+  const before = blocks[first - 1]
+  if (!before) return
+
+  if (before.revision) {
+    const head = blocks[first]!
+    // This boundary exists in neither version. Put the two sides' run revisions
+    // in one paragraph only when neither has paragraph-level state to lose.
+    const plain = (b: SaveBlock) =>
+      b.kind === 'generated' &&
+      b.block.type === 'paragraph' &&
+      Object.keys(b.block).every((k) => ['type', 'runs', 'format'].includes(k)) &&
+      Object.keys(b.block.format ?? {}).every((k) => k === 'effective')
+    if (before.kind !== 'generated' || head.kind !== 'generated' || !plain(before) || !plain(head))
+      return
+    head.block.runs = before.block.runs.concat(head.block.runs)
+    blocks.splice(first - 1, 1)
+  } else {
+    if (before.kind !== 'original') return
+    const source = revised.blocks.find((b) => b.docxIndex === before.docxIndex)
+    if (
+      !source?.runs ||
+      source.sdtShell ||
+      !source.originalXml ||
+      !/^<w:p(?:\s[^<>]*)?\/?>/.test(source.originalXml) ||
+      /<w:(?:drawing|pict|sdt|sectPr|pPrChange|rPrChange|ins|del|moveFrom|moveTo)\b/.test(
+        source.originalXml,
+      ) ||
+      /<w:(?:pPr|rPr)\s*\/>/.test(source.originalXml)
+    )
+      return
+    before.revision = { ...revision, paragraphMarkOnly: true }
+  }
+  // Middle paragraphs still own their following break, even when their text is empty.
+  for (const b of tail) if (b !== last) b.revision = { ...b.revision!, paragraphMarkOnly: true }
+  delete last.revision
 }
 
 /** the comparable units of a document, in body order */
@@ -267,18 +418,23 @@ function alignUnits<U extends { text: string }>(left: U[], right: U[], rules: Ru
   const out: Aligned<U>[] = []
   let li = 0
   let ri = 0
+  const appendGap = (l: number, r: number): void => {
+    if (li === l && ri === r) return
+    for (const entry of pairRegion(left.slice(li, l), right.slice(ri, r), rules)) out.push(entry)
+  }
   for (const [l, r] of anchors) {
-    out.push(...pairRegion(left.slice(li, l), right.slice(ri, r), rules))
+    appendGap(l, r)
     out.push({ kind: 'pair', left: left[l]!, right: right[r]! })
     li = l + 1
     ri = r + 1
   }
-  out.push(...pairRegion(left.slice(li), right.slice(ri), rules))
+  appendGap(left.length, right.length)
   return out
 }
 
-/** cells of the LCS table a gap between two unique anchors may cost before it is left unanchored */
+/** cells of the LCS table a gap between two unique anchors may cost before only sparse alignment is attempted */
 const LCS_GAP_CELLS = 4_000_000
+const SPARSE_GAP_CELLS = 250_000
 
 /**
  * The unchanged paragraphs that anchor the alignment: paragraphs whose text
@@ -311,10 +467,32 @@ function anchorPairs(left: string[], right: string[]): Array<[number, number]> {
   const fillGap = (lEnd: number, rEnd: number): void => {
     const n = lEnd - li
     const m = rEnd - ri
-    if (n > 0 && m > 0 && n * m <= LCS_GAP_CELLS) {
-      for (const [l, r] of lcsPairs(left.slice(li, lEnd), right.slice(ri, rEnd)))
+    if (!n || !m) return
+    if (n * m <= LCS_GAP_CELLS) {
+      for (const [l, r] of sequenceMatches(left.slice(li, lEnd), right.slice(ri, rEnd)))
         out.push([li + l, ri + r])
+      return
     }
+
+    // Only the formerly coarse path fixes equal ends: small gaps keep their existing LCS ties.
+    while (li < lEnd && ri < rEnd && left[li] === right[ri]) out.push([li++, ri++])
+    let lTail = lEnd
+    let rTail = rEnd
+    while (li < lTail && ri < rTail && left[lTail - 1] === right[rTail - 1]) {
+      lTail--
+      rTail--
+    }
+    if (li < lTail && ri < rTail) {
+      const a = left.slice(li, lTail)
+      const b = right.slice(ri, rTail)
+      if (a.length === b.length && alignedReplacements(a, b)) {
+        for (let i = 0; i < a.length; i++) if (a[i] === b[i]) out.push([li + i, ri + i])
+      } else {
+        const pairs = subsequencePairs(a, b) ?? sequenceMatchesWithin(a, b, SPARSE_GAP_CELLS)
+        if (pairs) for (const [l, r] of pairs) out.push([li + l, ri + r])
+      }
+    }
+    while (lTail < lEnd) out.push([lTail++, rTail++])
   }
   for (const [l, r] of unique) {
     fillGap(l, r)
@@ -324,6 +502,42 @@ function anchorPairs(left: string[], right: string[]): Array<[number, number]> {
   }
   fillGap(left.length, right.length)
   return out
+}
+
+/** A pure insertion/deletion region can be very far from the diagonal. If the
+ * shorter side is a subsequence, greedy matching attains its full length. */
+function subsequencePairs(left: string[], right: string[]): Array<[number, number]> | null {
+  if (left.length === right.length) return null
+  const leftShorter = left.length < right.length
+  const shorter = leftShorter ? left : right
+  const longer = leftShorter ? right : left
+  const pairs: Array<[number, number]> = []
+  let i = 0
+  for (let j = 0; j < longer.length && i < shorter.length; j++) {
+    if (shorter[i] === longer[j]) {
+      pairs.push(leftShorter ? [i, j] : [j, i])
+      i++
+    }
+  }
+  return i === shorter.length ? pairs : null
+}
+
+/** When the mismatching values on opposite sides are disjoint, the equal positions
+ * already attain the multiset upper bound for LCS. Keep edits in place among repeats.
+ * Stop this shortcut early for thick changes; the bounded matcher may still find a shift. */
+function alignedReplacements(left: string[], right: string[]): boolean {
+  const removed = new Set<string>()
+  const added = new Set<string>()
+  let changes = 0
+  for (let i = 0; i < left.length; i++) {
+    const a = left[i]!
+    const b = right[i]!
+    if (a === b) continue
+    if (++changes > 32 || added.has(a) || removed.has(b)) return false
+    removed.add(a)
+    added.add(b)
+  }
+  return true
 }
 
 /** the longest run of candidate pairs whose right index rises with the left one (pairs come sorted by left) */
@@ -578,7 +792,7 @@ function tokenOps(leftTokens: Token[], rightTokens: Token[], rules: Rules): Toke
     }
     return ids
   }
-  const pairs = lcsPairs(internList(leftTokens), internList(rightTokens))
+  const pairs = sequenceMatches(internList(leftTokens), internList(rightTokens))
   const ops: TokenOp[] = []
   let li = 0
   let ri = 0
@@ -772,48 +986,6 @@ function tokenize(text: string, granularity: CompareGranularity): Token[] {
   const out: Token[] = []
   for (const m of text.matchAll(re)) {
     out.push({ text: m[0], start: m.index, end: m.index + m[0].length })
-  }
-  return out
-}
-
-/** the longest common subsequence of two sequences, as index pairs */
-function lcsPairs<T extends string | number>(
-  a: readonly T[],
-  b: readonly T[],
-): Array<[number, number]> {
-  const n = a.length
-  const m = b.length
-  const out: Array<[number, number]> = []
-  let p = 0
-  while (p < n && p < m && a[p] === b[p]) {
-    out.push([p, p])
-    p++
-  }
-  const nr = n - p
-  const mr = m - p
-  if (nr === 0 || mr === 0) return out
-  const w = mr + 1
-  const lcs = new Int32Array((nr + 1) * w)
-  for (let i = nr - 1; i >= 0; i--) {
-    const ai = a[p + i]!
-    const row = i * w
-    const nextRow = (i + 1) * w
-    for (let j = mr - 1; j >= 0; j--) {
-      lcs[row + j] =
-        ai === b[p + j]!
-          ? lcs[nextRow + j + 1]! + 1
-          : Math.max(lcs[nextRow + j]!, lcs[row + j + 1]!)
-    }
-  }
-  let i = 0
-  let j = 0
-  while (i < nr && j < mr) {
-    if (a[p + i] === b[p + j]) {
-      out.push([p + i, p + j])
-      i++
-      j++
-    } else if (lcs[(i + 1) * w + j]! >= lcs[i * w + j + 1]!) i++
-    else j++
   }
   return out
 }

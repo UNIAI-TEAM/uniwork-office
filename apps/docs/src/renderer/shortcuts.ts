@@ -15,7 +15,7 @@ import {
   formatAriaChords,
   formatChord,
   formatHint,
-  matchShortcut,
+  createMatcher,
   type Chord,
   type PlatformChords,
   type ShortcutAction,
@@ -335,12 +335,13 @@ export function createShortcutMatcher(ids: readonly string[]) {
     rows.push(docsShortcut(action))
     commandOf.set(action, id)
   }
+  const match = createMatcher(rows)
   return (
     event: ShortcutKeyEvent,
     platform: ShortcutPlatform = SHORTCUT_PLATFORM,
     surface: ShortcutSurface = shortcutSurface(),
   ): string | null => {
-    const hit = matchShortcut(event, rows, platform, surface)
+    const hit = match(event, platform, surface)
     return hit ? (commandOf.get(hit.id) ?? null) : null
   }
 }

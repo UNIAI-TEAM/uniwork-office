@@ -1,4 +1,5 @@
 import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
+import { scanBody } from './scan'
 import { pictureLinkToken, resolvePictureLinkTokens, withPictureLink } from './link-fields'
 import { bindUnboundPrefixes, rootNamespaces } from './xml-namespaces'
 import JSZip from 'jszip'
@@ -10,6 +11,8 @@ import {
 import { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
 import {
   applyImageWrap,
+  buildAnchoredTextboxParagraphXml,
+  type AnchoredTextboxOptions,
   generateParagraphXml,
   inlineRunsXml,
   mergePPrFormat,
@@ -122,8 +125,7 @@ import {
   builtInHfStyleUpsert,
   mergeDefaultFontsXml,
   dropStyleRefsXml,
-  styleRemovalIds,
-  upsertStyleXml,
+  applyStyleUpserts,
   type DefaultFonts,
   type StyleUpsert,
 } from './style-upsert'
@@ -467,11 +469,13 @@ export type SaveBlock = (
   /** several anchored pictures sharing one holder paragraph (page-pinned floats
    *  of a rebuilt page): one block instead of one empty paragraph per picture */
   | { kind: 'images'; images: NewImage[] }
+  /** A measured text box gets its drawing id at save time, in picture/shape order. */
+  | { kind: 'anchoredTextbox'; textbox: Omit<AnchoredTextboxOptions, 'id'> }
   /** a new embedded chart; data becomes word/charts/chartN.xml + relationship */
   | { kind: 'chart'; chart: NewChart; extentPx?: { w: number; h: number } }
 ) & {
   /** Top-level tracked insertion/deletion wrapper. */
-  revision?: { kind: 'ins' | 'del' } & RevisionInfo
+  revision?: { kind: 'ins' | 'del'; paragraphMarkOnly?: boolean } & RevisionInfo
 }
 
 export interface SaveOptions {
@@ -1722,10 +1726,7 @@ export async function saveDocx(
       ? await file.async('string')
       : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
         '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:styles>'
-    for (const up of styleUpserts) {
-      if (up.remove) removedStyleIds.push(...styleRemovalIds(xml, up.styleId))
-      xml = upsertStyleXml(xml, up)
-    }
+    xml = applyStyleUpserts(xml, styleUpserts, removedStyleIds)
     stylesXmlOut = options.defaultFonts ? mergeDefaultFontsXml(xml, options.defaultFonts) : xml
   }
 
@@ -1952,37 +1953,33 @@ export async function saveDocx(
   const opaqueAfter = new Map<number, string[]>()
   const nestedOpaque = new Map<number, string[]>()
   const detachedOpaque: string[] = []
+  // scanBody returns both ranges in document order. Split controls partition
+  // their source range; expanded chunks can add empty anchors at its end.
+  let index = 0
   for (const region of opaqueRegions) {
     if (region.start < bodyContentStart || region.end > bodyContentEnd) continue
-    const containingIndex = elements.findIndex(
-      (element) => region.start >= element.start && region.end <= element.end,
-    )
+    while (index < elements.length && elements[index].end <= region.start) index++
+    const element = elements[index]
     const xml = documentXml.slice(region.start, region.end)
-    if (containingIndex !== -1) {
-      if (insideSdtShell(containingIndex, region)) continue
-      if (retainedIndexes.has(containingIndex)) {
-        const regions = nestedOpaque.get(containingIndex) ?? []
+    if (element && element.start <= region.start && region.end <= element.end) {
+      if (insideSdtShell(index, region)) continue
+      if (retainedIndexes.has(index)) {
+        const regions = nestedOpaque.get(index) ?? []
         regions.push(xml)
-        nestedOpaque.set(containingIndex, regions)
+        nestedOpaque.set(index, regions)
       } else {
         detachedOpaque.push(xml)
       }
       continue
     }
-    let afterIndex = -1
-    let beforeIndex = -1
-    for (let index = 0; index < elements.length; index++) {
-      if (elements[index].end <= region.start) afterIndex = index
-      if (elements[index].start >= region.end) {
-        beforeIndex = index
-        break
-      }
-    }
+    const afterIndex = index - 1
+    let beforeIndex = index
+    while (beforeIndex < elements.length && elements[beforeIndex].start < region.end) beforeIndex++
     if (afterIndex !== -1 && retainedIndexes.has(afterIndex)) {
       const regions = opaqueAfter.get(afterIndex) ?? []
       regions.push(xml)
       opaqueAfter.set(afterIndex, regions)
-    } else if (beforeIndex !== -1 && retainedIndexes.has(beforeIndex)) {
+    } else if (retainedIndexes.has(beforeIndex)) {
       const regions = opaqueBefore.get(beforeIndex) ?? []
       regions.push(xml)
       opaqueBefore.set(beforeIndex, regions)
@@ -2129,6 +2126,8 @@ export async function saveDocx(
       xml = unwrapSlicesByIndex.size > 0 ? stripUnwrappedShell(fb.xml, fb.docxIndex) : fb.xml
       fbDocxIndex = fb.docxIndex
       if (fb.replaceImage) xml = retargetImageBlip(xml, embedImageMedia(fb.replaceImage))
+    } else if (fb.kind === 'anchoredTextbox') {
+      xml = buildAnchoredTextboxParagraphXml({ ...fb.textbox, id: DOCPR_ID_BASE + ++docPrSeq })
     } else if (fb.kind === 'chart') {
       xml = await embedChart(fb.chart, fb.extentPx)
     } else if (fb.kind === 'images') {
@@ -2167,15 +2166,24 @@ export async function saveDocx(
       // resolves it as a tracked change on a paragraph. A paragraph without
       // run marks of its own (a deleted image paragraph has none to carry
       // the strikethrough) stays on the wrapper.
-      if (/^<w:p[\s/>]/.test(xml) && new RegExp(`<w:${revision.kind}[\\s>]`).test(xml)) {
+      if (
+        /^<w:p[\s/>]/.test(xml) &&
+        (revision.paragraphMarkOnly || new RegExp(`<w:${revision.kind}[\\s>]`).test(xml))
+      ) {
         xml = markParagraphRevision(xml, revision.kind, attrs)
       } else {
         xml = `<w:${revision.kind}${attrs}>${xml}</w:${revision.kind}>`
       }
     }
     if (fbDocxIndex !== undefined && fb.kind !== 'original') {
-      const nested = (nestedOpaque.get(fbDocxIndex) ?? []).join('')
-      if (nested) xml = insertBeforeClosingTag(xml, nested)
+      const regions = nestedOpaque.get(fbDocxIndex)
+      if (regions) {
+        const missing =
+          fb.kind === 'xml'
+            ? missingOpaqueMarkup(xml, regions, sdtShellByIndex.get(fbDocxIndex))
+            : regions.join('')
+        if (missing) xml = insertBeforeClosingTag(xml, missing)
+      }
     }
     if (fbDocxIndex !== undefined) {
       const leadingOpaque = (opaqueBefore.get(fbDocxIndex) ?? []).join('')
@@ -2755,6 +2763,34 @@ export async function saveDocx(
     compression: 'DEFLATE',
     compressionOptions: { level: 6 },
   })
+}
+
+/** A raw edit may already contain some of its original annotations. Count
+ * complete markup tokens, excluding the wrapper bytes the SDT already owns. */
+function missingOpaqueMarkup(xml: string, regions: string[], shell?: SdtShell): string {
+  if (!xml.includes('<!') && !xml.includes('<?')) return regions.join('')
+  const start = shell && xml.startsWith(shell.openXml) ? shell.openXml.length : 0
+  const end =
+    shell && xml.endsWith(shell.closeXml) ? xml.length - shell.closeXml.length : xml.length
+  const fragment = '<w:body>' + xml.slice(start, end) + '</w:body>'
+  const present = new Map<string, number>()
+  try {
+    for (const range of scanBody(fragment).opaqueRegions) {
+      const token = fragment.slice(range.start, range.end)
+      present.set(token, (present.get(token) ?? 0) + 1)
+    }
+  } catch {
+    // Partial or malformed raw XML: keep the original preservation behavior.
+    return regions.join('')
+  }
+  return regions
+    .filter((region) => {
+      const count = present.get(region) ?? 0
+      if (!count) return true
+      present.set(region, count - 1)
+      return false
+    })
+    .join('')
 }
 
 function insertBeforeClosingTag(xml: string, content: string): string {
@@ -3600,9 +3636,11 @@ export function nextBookmarkIdAllocator(documentXml: string): (name: string) => 
  */
 function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs: string): string {
   const record = `<w:${kind}${attrs}/>`
-  const selfClosed = /^<w:p\/>/.test(paragraphXml)
-  const open = selfClosed ? '<w:p>' : paragraphXml.slice(0, paragraphXml.indexOf('>') + 1)
-  const rest = selfClosed ? paragraphXml.slice('<w:p/>'.length) : paragraphXml.slice(open.length)
+  // An authored blank may be a self-closing paragraph, including rsid attributes.
+  const empty = /^(<w:p(?:\s[^<>]*)?)\/>$/.exec(paragraphXml)
+  if (empty) return `${empty[1]}><w:pPr><w:rPr>${record}</w:rPr></w:pPr></w:p>`
+  const open = paragraphXml.slice(0, paragraphXml.indexOf('>') + 1)
+  const rest = paragraphXml.slice(open.length)
   const pPrAt = rest.search(/<w:pPr(?:\s|>)/)
   if (pPrAt !== -1) {
     // already marked: a redline saved again must not grow a second record
@@ -3617,7 +3655,7 @@ function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs:
   if (rPrAt !== -1 && (pPrCloseAt === -1 || rPrAt < pPrCloseAt)) {
     // CT_ParaRPr order: w:ins/w:del come first
     const rPrOpenEnd = rest.indexOf('>', rPrAt) + 1
-    return rest.slice(0, rPrOpenEnd) + record + rest.slice(rPrOpenEnd)
+    return open + rest.slice(0, rPrOpenEnd) + record + rest.slice(rPrOpenEnd)
   }
   // no rPr yet: it goes before a pPrChange if one is there (CT_PPr order),
   // else right before the pPr closes

@@ -1390,7 +1390,12 @@ export default function App() {
   }
 
   const doSave = useCallback(
-    async (mode: SaveMode, suggestedName?: string, origin?: 'auto'): Promise<boolean> => {
+    async (
+      mode: SaveMode,
+      suggestedName?: string,
+      origin?: 'auto',
+      nativeSaveId?: number,
+    ): Promise<boolean> => {
       const allowed = mode === 'saveAs' ? cap('saveAs') : cap('save')
       if (statusRef.current !== 'ready' || !allowed) return false
       // EL-1(b) VEL-1: an explicit Save on a read-only bound copy asks main to
@@ -1403,10 +1408,10 @@ export default function App() {
       // uncommitted live style pokes belong to the document being saved
       flushPending()
       // a menu save or ⌘S during an autosave queues behind it instead of being dropped;
-      // the main-process waiter is resolved by the save() call that follows
+      // the native request receives its result after the renderer finishes this save
       while (savingRef.current) await new Promise((r) => setTimeout(r, 50))
       if (!diskChanges.canSave(mode)) {
-        window.htmlApi.sendSaveRequestAck(false)
+        if (nativeSaveId === undefined) window.htmlApi.sendSaveRequestAck(false)
         return false
       }
       savingRef.current = true
@@ -1422,6 +1427,7 @@ export default function App() {
           defaultName: (!pathRef.current && deriveDocumentName(textAtSave)) || undefined,
           overwrite: diskChanges.overwrite,
           ...(origin ? { origin } : {}),
+          ...(nativeSaveId === undefined ? {} : { nativeSaveId }),
         })
         if (result.ok && 'path' in result) {
           const adopted = adoptImageRewrites(textAtSave, textRef.current, result.imageRewrites)
@@ -1592,17 +1598,19 @@ export default function App() {
   }, [runExport])
 
   useEffect(() => {
-    const offSave = window.htmlApi.onSaveRequest((mode) => {
+    const offSave = window.htmlApi.onSaveRequest((mode, request) => {
+      const reply = request?.reply ?? window.htmlApi.sendSaveRequestAck
       if (statusRef.current !== 'ready') {
-        window.htmlApi.sendSaveRequestAck(false)
+        reply(false)
         return
       }
       if (mode === 'save' && uniworkRef.current.bound && uniworkRef.current.readOnly) {
         void doSave(mode)
-        window.htmlApi.sendSaveRequestAck(false)
+        reply(false)
         return
       }
-      void doSave(mode)
+      const saving = doSave(mode, undefined, undefined, request?.id)
+      if (request) void saving.then(reply, () => reply(false))
     })
     // MCP read of this open document: hand back the same serialization a save
     // would write, so uncommitted edits are included. Staying silent while the
@@ -1623,16 +1631,18 @@ export default function App() {
         })
       }
     })
-    const offClose = window.htmlApi.onCloseSaveRequest(() => {
+    const offClose = window.htmlApi.onCloseSaveRequest((request) => {
+      const reply = request?.reply ?? window.htmlApi.sendCloseSaveResult
       void (async () => {
         while (savingRef.current) await new Promise((r) => setTimeout(r, 50))
         flushPending()
         if (textRef.current === savedTextRef.current) {
-          window.htmlApi.sendCloseSaveResult(true)
-          return
+          return true
         }
-        window.htmlApi.sendCloseSaveResult(await doSave('save'))
-      })()
+        const ok = await doSave('save', undefined, undefined, request?.id)
+        flushPending()
+        return ok && textRef.current === savedTextRef.current
+      })().then(reply, () => reply(false))
     })
     const offRenamed = window.htmlApi.onFileRenamed((next) => {
       diskChanges.cancelRead()

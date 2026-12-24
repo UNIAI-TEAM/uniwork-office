@@ -4,9 +4,18 @@
  * renderer shows as the save-error toast. Driven through the registered `workbook:save` handler;
  * only the sidecar and its package writer are faked.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { Readable } from 'node:stream'
 import { dialog } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -14,10 +23,35 @@ type IpcHandler = (event: unknown, ...args: unknown[]) => unknown
 const { handlers, views, hooks, userData, saveDialog } = vi.hoisted(() => ({
   handlers: new Map<string, IpcHandler>(),
   views: { nextId: 1, lastId: 0 },
-  hooks: { writes: [] as string[] },
+  hooks: {
+    writes: [] as string[],
+    duringWrite: undefined as (() => void) | undefined,
+    lockedReads: 0,
+  },
   userData: { dir: '' },
   saveDialog: { answer: '' },
 }))
+
+// a sync client or scanner that holds the file for the next `lockedReads` reads
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...fs,
+    createReadStream: (path: string) => {
+      if (hooks.lockedReads <= 0) return fs.createReadStream(path)
+      hooks.lockedReads -= 1
+      return new Readable({
+        read() {
+          this.destroy(
+            Object.assign(new Error(`EBUSY: resource busy or locked, open '${path}'`), {
+              code: 'EBUSY',
+            }),
+          )
+        },
+      })
+    },
+  }
+})
 
 vi.mock('electron', () => {
   const webContentsStub = () => ({
@@ -110,6 +144,7 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
   ...(await importOriginal<object>()),
   saveWorkbookViaSidecar: vi.fn(async (input: { targetPath: string }) => {
     hooks.writes.push(input.targetPath)
+    hooks.duringWrite?.()
     mkdirSync(dirname(input.targetPath), { recursive: true })
     writeFileSync(input.targetPath, 'workbook plaintext')
     return { ok: true }
@@ -117,7 +152,12 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
 }))
 
 import { setUiLang } from '@genoffice/i18n'
-import { createSheetsView } from '../src/main/sheets-main'
+import {
+  authorizeMcpSheetWrite,
+  createSheetsView,
+  markSheetsUnsavedNew,
+} from '../src/main/sheets-main'
+import { setUniworkDocumentPolicy, setUniworkUserSaveHook } from '../src/main/uniwork-policy'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
 import { workbookSaveRequestSchema } from '../src/shared/desktop-api'
 
@@ -126,6 +166,8 @@ let dir = ''
 
 afterEach(() => {
   hooks.writes.length = 0
+  hooks.duringWrite = undefined
+  hooks.lockedReads = 0
   if (dir) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -158,11 +200,11 @@ function saveAsRequest() {
   })
 }
 
-async function openedWorkbook() {
+async function openedWorkbook(name = 'Budget.xlsx', contents = 'PK\u0003\u0004') {
   dir = mkdtempSync(join(tmpdir(), 'sheets-legacy-save-as-'))
   userData.dir = join(dir, 'userData')
-  const file = join(dir, 'Budget.xlsx')
-  writeFileSync(file, 'PK\u0003\u0004')
+  const file = join(dir, name)
+  writeFileSync(file, contents)
   const view = createSheetsView({ includeAiHandlers: false })
   const event = { sender: view.webContents }
   vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [file] })
@@ -170,7 +212,144 @@ async function openedWorkbook() {
   return event
 }
 
+describe('in-place save admission', () => {
+  const inPlace = () => ({
+    ...saveAsRequest(),
+    mode: 'save',
+    edits: [{ sheetId: 'sheet-1', row: 0, column: 0, value: '', writeValue: true }],
+  })
+  it('keeps the CSV session and its source unchanged when the serialized text is missing', async () => {
+    const event = await openedWorkbook('Ledger.csv', 'a,b\n1,2')
+    const save = (extra: { csvContent?: string }) =>
+      handlers.get(IPC_CHANNELS.saveWorkbook)!(event, { ...inPlace(), ...extra })
+
+    await expect(save({})).rejects.toThrow(/CSV/)
+    expect(hooks.writes).toEqual([])
+    expect(readFileSync(join(dir, 'Ledger.csv'), 'utf8')).toBe('a,b\n1,2')
+
+    // Empty is a valid serialization: clearing the last row still persists.
+    await expect(save({ csvContent: '' })).resolves.toMatchObject({ canceled: false })
+    expect(readFileSync(join(dir, 'Ledger.csv'))).toEqual(Buffer.from([0xef, 0xbb, 0xbf]))
+  })
+
+  it('distinguishes an unreadable original from a deleted original before writing', async () => {
+    const event = await openedWorkbook()
+    const file = join(dir, 'Budget.xlsx')
+    const save = () => handlers.get(IPC_CHANNELS.saveWorkbook)!(event, inPlace())
+    rmSync(file)
+    mkdirSync(file)
+    await expect(save()).rejects.toThrow()
+    expect(hooks.writes).toEqual([])
+
+    rmSync(file, { recursive: true })
+    await expect(save()).resolves.toMatchObject({ canceled: false })
+    expect(readFileSync(file, 'utf8')).toBe('workbook plaintext')
+  })
+})
+
+describe('saving while another program holds the file', () => {
+  const save = (event: unknown) =>
+    handlers.get(IPC_CHANNELS.saveWorkbook)!(event, {
+      ...saveAsRequest(),
+      mode: 'save',
+      edits: [{ sheetId: 'sheet-1', row: 0, column: 0, value: '', writeValue: true }],
+    })
+
+  it('waits out a short lock and saves', async () => {
+    const event = await openedWorkbook()
+    hooks.lockedReads = 2
+    await expect(save(event)).resolves.toMatchObject({ canceled: false })
+    expect(hooks.writes).toEqual([join(dir, 'Budget.xlsx')])
+  })
+
+  it('writes nothing and gives the reason the renderer translates when the lock stays', async () => {
+    const event = await openedWorkbook()
+    hooks.lockedReads = Infinity
+    await expect(save(event)).rejects.toThrow('The save target is locked by another program')
+    expect(hooks.writes).toEqual([])
+  })
+})
+
+describe('sign-out flush of a UniWork workbook', () => {
+  const reported = vi.fn()
+  let armed = false
+  afterEach(() => {
+    setUniworkDocumentPolicy(null)
+    setUniworkUserSaveHook(null)
+    reported.mockReset()
+  })
+  // as the shell arms it: one shot, consumed by the save it was armed for
+  const install = () => {
+    setUniworkUserSaveHook(reported)
+    setUniworkDocumentPolicy({
+      isBound: () => true,
+      isReadOnly: () => false,
+      consumeCapture: () => {
+        const was = armed
+        armed = false
+        return was
+      },
+    })
+  }
+  const save = (event: unknown, extra: object = {}) =>
+    handlers.get(IPC_CHANNELS.saveWorkbook)!(event, {
+      ...saveAsRequest(),
+      mode: 'save',
+      origin: 'user',
+      forceWrite: true,
+      ...extra,
+    })
+
+  it('writes the file without reporting a user save; the next Save reports', async () => {
+    const event = await openedWorkbook()
+    install()
+    armed = true
+    await expect(save(event)).resolves.toMatchObject({ canceled: false })
+    expect(hooks.writes).toEqual([join(dir, 'Budget.xlsx')])
+    expect(reported).not.toHaveBeenCalled()
+
+    await save(event)
+    expect(reported).toHaveBeenCalledExactlyOnceWith(join(dir, 'Budget.xlsx'))
+  })
+
+  it('does the same for a converted copy that is written in place', async () => {
+    const path = join(tmpdir(), `sheets-converted-${process.pid}.xlsx`)
+    markSheetsUnsavedNew(path, 'Report.xlsx', tmpdir())
+    writeFileSync(path, 'PK\u0003\u0004')
+    try {
+      const event = await openedWorkbook('Budget.xlsx')
+      vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+      await handlers.get(IPC_CHANNELS.selectWorkbook)!(event)
+      install()
+      armed = true
+      await expect(save(event, { inPlace: true })).resolves.toMatchObject({ canceled: false })
+      expect(hooks.writes).toEqual([path])
+      expect(reported).not.toHaveBeenCalled()
+
+      await save(event, { inPlace: true })
+      expect(reported).toHaveBeenCalledExactlyOnceWith(path)
+    } finally {
+      rmSync(path, { force: true })
+    }
+  })
+})
+
 describe('sheets Save As answered with a legacy name', () => {
+  it('keeps a newly created file when it appears while a non-overwrite Save As is packing', async () => {
+    const event = await openedWorkbook()
+    const targetPath = join(dir, 'New.xlsx')
+    authorizeMcpSheetWrite(event.sender.id, targetPath)
+    hooks.duringWrite = () => writeFileSync(targetPath, 'another workbook', { flag: 'wx' })
+    const save = () =>
+      handlers.get(IPC_CHANNELS.saveWorkbook)!(event, { ...saveAsRequest(), targetPath })
+    await expect(save()).rejects.toThrow(/already exists/i)
+    expect(readFileSync(targetPath, 'utf8')).toBe('another workbook')
+
+    hooks.duringWrite = undefined
+    rmSync(targetPath)
+    await expect(save()).resolves.toMatchObject({ canceled: false })
+    expect(readFileSync(targetPath, 'utf8')).toBe('workbook plaintext')
+  })
   it('refuses an oversized binary workbook before asking the sidecar to convert it', async () => {
     const event = await openedWorkbook()
     setUiLang('en')

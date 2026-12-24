@@ -24,6 +24,7 @@ import { IEditorBridgeService } from '@univerjs/sheets-ui'
 
 import { formulaToLocal, getNumberSeparators } from './number-separators'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import { screenToFile } from './view-transform'
 
 /// Formula-view sheets for blank/demo workbooks (no LazyWorkbookState).
 const demoFormulaViewSheets = new Set<string>()
@@ -56,12 +57,49 @@ export function indexedFormulaText(
   column: number,
 ): string | undefined {
   if (!state) return undefined
+  const held = state.editJournal.cells.get(sheetId)?.get(`${row}:${column}`)?.heldFormula
+  if (held !== undefined) return held
   if ((state.editJournal.structuralOps.get(sheetId)?.length ?? 0) > 0) return undefined
   if (state.editJournal.cells.get(sheetId)?.has(`${row}:${column}`)) return undefined
   return (
     state.formulaText.get(sheetId)?.get(`${row}:${column}`) ??
     state.sharedFormulaGroups.get(sheetId)?.textAt(row, column)
   )
+}
+
+/// Whether the file has a formula in this cell that the grid does not carry:
+/// large workbooks stream cached results only. Unlike indexedFormulaText it
+/// follows row and column changes, and a style-only edit keeps the formula.
+export function cellHoldsFileFormula(
+  state: LazyWorkbookState | null,
+  sheetId: string,
+  row: number,
+  column: number,
+): boolean {
+  if (!state) return false
+  const edited = state.editJournal.cells.get(sheetId)?.get(`${row}:${column}`)
+  if (edited?.heldFormula !== undefined) return true
+  if (edited?.hasValue) return false
+  const ops = state.editJournal.structuralOps.get(sheetId) ?? []
+  const fileRow = screenToFile(ops, 'row', row)
+  const fileColumn = screenToFile(ops, 'column', column)
+  if (fileRow === null || fileColumn === null) return false
+  // a copied sheet starts with its source's cells, indexed under the source,
+  // which may itself be a copy
+  let id: string | undefined = sheetId
+  while (id !== undefined) {
+    if (
+      // an index that overflowed and was dropped cannot prove the cell clean
+      state.formulaTextTruncated.has(id) ||
+      state.formulaText.get(id)?.has(`${fileRow}:${fileColumn}`) === true ||
+      state.sharedFormulaGroups.get(id)?.groupAt(fileRow, fileColumn) !== undefined
+    ) {
+      return true
+    }
+    // a copy made after everything had loaded streams nothing and has no alias
+    id = state.streamAliases?.get(id) ?? state.editJournal.sheets.added.get(id)?.sourceSheetId
+  }
+  return false
 }
 
 export function installFormulaViewInterceptor(

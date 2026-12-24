@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { t } from '../src/renderer/i18n/locale'
-import { loadVisibleRange, preloadEntireWorkbook } from '../src/renderer/univer-sync'
-import { createEditJournal } from '../src/renderer/edit-journal'
+import {
+  loadVisibleRange,
+  preloadEntireWorkbook,
+  wrapMeasureGate,
+} from '../src/renderer/univer-sync'
+import { createEditJournal, recordStructuralOp } from '../src/renderer/edit-journal'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import { cellHoldsFileFormula } from '../src/renderer/formula-view'
 import * as cfWindows from '../src/renderer/cf-formula-fold'
 
 vi.mock('../src/renderer/app-constants', async (importOriginal) => ({
@@ -385,5 +390,82 @@ describe('streaming status after the full preload', () => {
 
       expect(messages.at(-1)).toBe(t('redactRecoveredFromNames'))
     })
+  })
+})
+
+describe('formulas in frozen cells outside the viewport', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each([0, 2])('are known after a scroll with %i rows inserted on top', async (inserted) => {
+    const state = lazyState(9, 400)
+    Object.assign(state.file.sheets[0]!, { freeze: { frozenRows: 0, frozenColumns: 1 } })
+    if (inserted > 0) {
+      recordStructuralOp(state.editJournal, 'sheet-1', {
+        kind: 'insert-rows',
+        index: 0,
+        count: inserted,
+      })
+    }
+    const readWorkbookRange = vi.fn(async ({ range }: { range: { startColumn: number } }) => ({
+      ...rangeResult(true),
+      cells:
+        range.startColumn === 0
+          ? [{ row: 3, column: 0, value: 'teh', formula: '=IF(TRUE,"teh")' }]
+          : [],
+    }))
+    vi.stubGlobal('window', { desktopApi: { readWorkbookRange } })
+    const worksheet = {
+      ...makeWorksheet(),
+      getVisibleRange: () => ({ startRow: 0, endRow: 8, startColumn: 300, endColumn: 310 }),
+    }
+    await loadVisibleRange(
+      makeRuntime(worksheet as never) as never,
+      { current: state },
+      worksheet as never,
+      () => {},
+    )
+    expect(readWorkbookRange.mock.calls.some(([call]) => call.range.startColumn === 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'sheet-1', 3 + inserted, 0)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'sheet-1', 4 + inserted, 0)).toBe(false)
+  })
+
+  it('are known when a wrapped header row is measured across the sheet', async () => {
+    const state = lazyState(9, 400)
+    Object.assign(state.file, { styles: [{ wrapText: true }] })
+    Object.assign(state.file.sheets[0]!, { freeze: { frozenRows: 1, frozenColumns: 0 } })
+    const cells = [
+      { row: 0, column: 0, value: 'header', styleIndex: 0 },
+      { row: 0, column: 390, value: 'teh', formula: '=IF(TRUE,"teh")', styleIndex: 0 },
+    ]
+    const readWorkbookRange = vi.fn(
+      async ({ range }: { range: { startColumn: number; endColumn: number } }) => ({
+        ...rangeResult(true),
+        cells: cells.filter(
+          ({ column }) => column >= range.startColumn && column <= range.endColumn,
+        ),
+      }),
+    )
+    vi.stubGlobal('window', { desktopApi: { readWorkbookRange } })
+    const worksheet = {
+      ...makeWorksheet(),
+      setRowAutoHeight: () => undefined,
+      getSheet: () => ({ getRowManager: () => ({ getRow: () => undefined }) }),
+    }
+    wrapMeasureGate.ready = true
+    try {
+      await loadVisibleRange(
+        makeRuntime(worksheet as never) as never,
+        { current: state },
+        worksheet as never,
+        () => {},
+      )
+    } finally {
+      wrapMeasureGate.ready = false
+      wrapMeasureGate.pending.length = 0
+    }
+    expect(readWorkbookRange.mock.calls.some(([call]) => call.range.endColumn === 399)).toBe(true)
+    expect(cellHoldsFileFormula(state, 'sheet-1', 0, 390)).toBe(true)
   })
 })

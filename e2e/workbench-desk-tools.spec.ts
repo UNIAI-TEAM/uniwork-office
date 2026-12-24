@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import JSZip from 'jszip'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
-import { closeAndSaveVideo, launchShell } from './helpers'
+import { closeAndSaveVideo, launchShell, openFixtureFromPicker } from './helpers'
 
 /**
  * Desk tools run end to end in the real main process: native pickers are
@@ -186,13 +186,7 @@ test('Desk tools merge, split, convert and export PDFs', async () => {
             }
           ).aiOfficeTabs.list(),
         )
-      await page.evaluate(
-        (p) =>
-          (
-            window as unknown as { aiOffice: { openPath(p: string): Promise<void> } }
-          ).aiOffice.openPath(p),
-        target,
-      )
+      await openFixtureFromPicker(launched, target)
       await expect.poll(async () => (await tabs()).some((t) => t.filePath === target)).toBe(true)
       const tabId = (await tabs()).find((t) => t.filePath === target)!.id
       await page.evaluate(

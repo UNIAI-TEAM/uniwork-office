@@ -12,17 +12,41 @@ import { t } from './i18n/locale'
 
 const GROUPABLE = new Set(['text', 'shape', 'picture'])
 
+/** Select in paint order so grouping never restacks overlapping shapes by click order. */
+export function groupableSelection(nodes: RenderNode[], selectedIds: string[]): string[] | null {
+  if (selectedIds.length < 2) return null
+  const remaining = new Set(selectedIds)
+  const ordered: string[] = []
+  for (const node of nodes) {
+    if (!remaining.delete(node.sourceId)) continue
+    if (!GROUPABLE.has(node.type)) return null
+    ordered.push(node.sourceId)
+  }
+  return remaining.size === 0 && ordered.length >= 2 ? ordered : null
+}
+
+/** Resolve in selection order: distribution ties and the IPC batch use that order. */
+function selectedNodes(nodes: RenderNode[], ids: string[]): RenderNode[] {
+  if (ids.length === 1) {
+    const node = nodes.find((n) => n.sourceId === ids[0])
+    return node ? [node] : []
+  }
+  const byId = new Map<string, RenderNode>()
+  for (const node of nodes) if (!byId.has(node.sourceId)) byId.set(node.sourceId, node)
+  const result: RenderNode[] = []
+  for (const id of ids) {
+    const node = byId.get(id)
+    if (node) result.push(node)
+  }
+  return result
+}
+
 export async function groupSelected(ctx: ActionCtx): Promise<void> {
   const { slide, selectedIds, current } = ctx
-  if (!slide || selectedIds.length < 2) return
-  const nodes = selectedIds
-    .map((id) => slide.nodes.find((n) => n.sourceId === id))
-    .filter(Boolean) as RenderNode[]
-  if (nodes.some((n) => !GROUPABLE.has(n.type))) return
-  const result = await window.slidesApi.groupElements({
-    slideIndex: current,
-    sourceIds: selectedIds,
-  })
+  if (!slide) return
+  const sourceIds = groupableSelection(slide.nodes, selectedIds)
+  if (!sourceIds) return
+  const result = await window.slidesApi.groupElements({ slideIndex: current, sourceIds })
   if (result) {
     ctx.applySlide(current, result.slide)
     ctx.setSelectedIds([result.groupId])
@@ -43,15 +67,20 @@ export async function ungroupSelected(ctx: ActionCtx): Promise<void> {
     slideIndex: current,
     sourceId: id,
   })
-  if (updated) {
+  if (!updated) {
+    // Hidden shapes, ink and 3D models inside a group cannot be lifted out of it
+    ctx.setStatus(t('ribbonNotSupported', { name: t('appCtxUngroup') }))
+  } else {
     ctx.applySlide(current, updated)
-    const newIds = childIds.filter((cid) => updated.nodes.some((n) => n.sourceId === cid))
-    ctx.setSelectedIds(newIds.length > 0 ? newIds : [])
+    const survivors = new Set(updated.nodes.map((n) => n.sourceId))
+    const newIds = childIds.filter((id) => survivors.has(id))
+    ctx.setSelectedIds(newIds)
     const slidePath = updated.partPath
     if (slidePath && newIds.length >= 2) {
+      const restored = new Set(newIds)
       ctx.setUngroupedSets((sets) => [
         ...sets.filter(
-          (s) => s.slidePath !== slidePath || !s.sourceIds.some((id) => newIds.includes(id)),
+          (s) => s.slidePath !== slidePath || !s.sourceIds.some((id) => restored.has(id)),
         ),
         { slidePath, sourceIds: newIds },
       ])
@@ -71,15 +100,15 @@ export function regroupCandidates(
   slide: Pick<RenderSlide, 'partPath' | 'nodes'>,
   selectedIds: string[],
 ): string[] | null {
-  if (!slide.partPath) return null
+  if (!slide.partPath || !sets.length || !selectedIds.length) return null
+  const selected = new Set(selectedIds)
   const set = sets.find(
-    (s) => s.slidePath === slide.partPath && s.sourceIds.some((id) => selectedIds.includes(id)),
+    (s) => s.slidePath === slide.partPath && s.sourceIds.some((id) => selected.has(id)),
   )
   if (!set) return null
-  const memberIds = set.sourceIds.filter((id) => {
-    const n = slide.nodes.find((nn) => nn.sourceId === id)
-    return n && GROUPABLE.has(n.type)
-  })
+  const memberIds = selectedNodes(slide.nodes, set.sourceIds)
+    .filter((node) => GROUPABLE.has(node.type))
+    .map((node) => node.sourceId)
   return memberIds.length >= 2 ? memberIds : null
 }
 
@@ -114,87 +143,49 @@ export type AlignOp =
 export async function alignSelected(ctx: ActionCtx, op: AlignOp): Promise<void> {
   const { slide, selectedIds, current } = ctx
   if (!slide || selectedIds.length === 0) return
-  const nodes = selectedIds
-    .map((id) => slide.nodes.find((n) => n.sourceId === id))
-    .filter(Boolean) as RenderNode[]
-  if (nodes.length === 0) return
+  const nodes = selectedNodes(slide.nodes, selectedIds)
+  if (!nodes.length) return
+  const horizontal = op === 'left' || op === 'right' || op.endsWith('-h')
+  const axis = horizontal ? 'xPx' : 'yPx'
+  const size = horizontal ? 'wPx' : 'hPx'
+  const items = nodes.map(({ sourceId, box }) => ({
+    sourceId,
+    xPx: box.x,
+    yPx: box.y,
+    wPx: box.w,
+    hPx: box.h,
+    rotationDeg: box.rotationDeg,
+  }))
 
-  // Bounding box helpers
-  const bbox = (rs: Array<{ x: number; y: number; w: number; h: number }>) => {
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity
-    for (const r of rs) {
-      minX = Math.min(minX, r.x)
-      minY = Math.min(minY, r.y)
-      maxX = Math.max(maxX, r.x + r.w)
-      maxY = Math.max(maxY, r.y + r.h)
-    }
-    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
-  }
-
-  const rects = nodes.map((n) => ({ x: n.box.x, y: n.box.y, w: n.box.w, h: n.box.h }))
-  // Single selection aligns relative to the page
-  const container =
-    nodes.length === 1 ? { x: 0, y: 0, w: slide.widthPx, h: slide.heightPx } : bbox(rects)
-
-  let newPositions: Array<{ x: number; y: number }>
-
-  if (op === 'distribute-h' || op === 'distribute-v') {
-    if (nodes.length < 3) return
-    // Distribute
-    const kind = op === 'distribute-h' ? 'horizontal' : 'vertical'
-    if (kind === 'horizontal') {
-      const indexed = rects.map((r, i) => ({ r, i })).sort((a, b) => a.r.x - b.r.x)
-      const first = indexed[0]!,
-        last = indexed[indexed.length - 1]!
-      const totalSpan = last.r.x + last.r.w - first.r.x
-      const totalWidth = indexed.reduce((s, { r }) => s + r.w, 0)
-      const gap = (totalSpan - totalWidth) / (rects.length - 1)
-      newPositions = rects.map((r) => ({ x: r.x, y: r.y }))
-      let cursor = first.r.x
-      for (const { r, i } of indexed) {
-        newPositions[i] = { x: cursor, y: rects[i]!.y }
-        cursor += r.w + gap
-      }
-    } else {
-      const indexed = rects.map((r, i) => ({ r, i })).sort((a, b) => a.r.y - b.r.y)
-      const first = indexed[0]!,
-        last = indexed[indexed.length - 1]!
-      const totalSpan = last.r.y + last.r.h - first.r.y
-      const totalHeight = indexed.reduce((s, { r }) => s + r.h, 0)
-      const gap = (totalSpan - totalHeight) / (rects.length - 1)
-      newPositions = rects.map((r) => ({ x: r.x, y: r.y }))
-      let cursor = first.r.y
-      for (const { r, i } of indexed) {
-        newPositions[i] = { x: rects[i]!.x, y: cursor }
-        cursor += r.h + gap
-      }
+  if (op.startsWith('distribute-')) {
+    if (items.length < 3) return
+    const ordered = [...items].sort((a, b) => a[axis] - b[axis])
+    const last = ordered[ordered.length - 1]!
+    let cursor = ordered[0]![axis]
+    const span = last[axis] + last[size] - cursor
+    const gap = (span - ordered.reduce((sum, item) => sum + item[size], 0)) / (ordered.length - 1)
+    for (const item of ordered) {
+      item[axis] = cursor
+      cursor += item[size] + gap
     }
   } else {
-    // Align
-    newPositions = rects.map((r) => {
-      let x = r.x,
-        y = r.y
-      if (op === 'left') x = container.x
-      else if (op === 'center-h') x = container.x + (container.w - r.w) / 2
-      else if (op === 'right') x = container.x + container.w - r.w
-      else if (op === 'top') y = container.y
-      else if (op === 'center-v') y = container.y + (container.h - r.h) / 2
-      else if (op === 'bottom') y = container.y + container.h - r.h
-      return { x, y }
-    })
+    // One element aligns against the page; a selection aligns against its outer bounds.
+    let start = 0,
+      end = horizontal ? slide.widthPx : slide.heightPx
+    if (items.length > 1) {
+      start = Infinity
+      end = -Infinity
+      for (const item of items) {
+        start = Math.min(start, item[axis])
+        end = Math.max(end, item[axis] + item[size])
+      }
+    }
+    for (const item of items) {
+      if (op === 'left' || op === 'top') item[axis] = start
+      else if (op === 'right' || op === 'bottom') item[axis] = start + (end - start) - item[size]
+      else item[axis] = start + (end - start - item[size]) / 2
+    }
   }
-
-  const items = nodes.map((n, i) => ({
-    sourceId: n.sourceId,
-    xPx: newPositions[i]!.x,
-    yPx: newPositions[i]!.y,
-    wPx: n.box.w,
-    hPx: n.box.h,
-    rotationDeg: n.box.rotationDeg,
-  }))
 
   const updated = await window.slidesApi.batchEditTransform({
     slideIndex: current,

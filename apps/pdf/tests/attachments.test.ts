@@ -1,14 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createElement } from 'react'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PDFDocument, PDFName, PDFRawStream, PDFString } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { applyAttachments, attachmentLabels, AttachmentsError } from '../src/main/pdf-attachments'
 import { applySaveRequest } from '../src/main/save-pdf'
 import type { SavePdfRequest } from '../src/shared/ipc'
 import { AttachmentsPanel } from '../src/renderer/AttachmentsPanel'
+import {
+  attachmentBase64,
+  readAttachments,
+  useAttachmentContent,
+} from '../src/renderer/attachment-content'
 import type { TFunc } from '../src/renderer/i18n/locale'
 
 const b64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64')
@@ -34,6 +40,62 @@ async function attachmentsOf(bytes: Uint8Array): Promise<Map<string, number>> {
 }
 
 describe('embedded files through the save pipeline', () => {
+  it('loads bytes only when the panel opens and drops its result on close', async () => {
+    const src = await PDFDocument.create()
+    src.addPage()
+    await src.attach(new Uint8Array([1, 5, 9]), 'invoice.bin')
+    const task = getDocument({ data: new Uint8Array(await src.save()) })
+    const doc = await task.promise
+    const read = vi.spyOn(doc, 'getAttachments')
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const previous = env.IS_REACT_ACT_ENVIRONMENT
+    env.IS_REACT_ACT_ENVIRONMENT = true
+    function Panel({ visible }: { visible: boolean }) {
+      const content = useAttachmentContent(doc, visible)
+      return createElement('div', null, content ? [...content.files.keys()].join(',') : '')
+    }
+    const show = (visible: boolean) =>
+      act(async () => root.render(createElement(Panel, { visible })))
+    try {
+      await show(false)
+      expect(read).not.toHaveBeenCalled()
+      await show(true)
+      await act(async () => {
+        await read.mock.results[0]!.value
+        await doc.getAttachmentContent('invoice.bin')
+      })
+      expect(host.textContent).toBe('invoice.bin')
+      await show(false)
+      expect(host.textContent).toBe('')
+      await show(true)
+      expect(read).toHaveBeenCalledTimes(2)
+    } finally {
+      await act(async () => root.unmount())
+      env.IS_REACT_ACT_ENVIRONMENT = previous
+      await task.destroy()
+    }
+  })
+
+  it('reads the actual exported bytes, including partial base64 triples at chunk boundaries', async () => {
+    const source = await PDFDocument.create()
+    source.addPage([240, 320])
+    const bytes = Uint8Array.from({ length: 49153 }, (_, i) => i % 251)
+    await source.attach(bytes, 'receipts.bin')
+    const task = getDocument({ data: new Uint8Array(await source.save()) })
+    try {
+      const doc = await task.promise
+      const files = await readAttachments(doc, new AbortController().signal)
+      expect([...files.keys()]).toEqual(['receipts.bin'])
+      expect(attachmentBase64(files.get('receipts.bin')!)).toBe(
+        Buffer.from(bytes).toString('base64'),
+      )
+    } finally {
+      await task.destroy()
+    }
+  })
+
   it('adds two attachments in one save and pdf.js lists them with their sizes', async () => {
     const doc = await PDFDocument.create()
     doc.addPage([300, 300])

@@ -1,7 +1,16 @@
-import { lstat, readdir, rm, unlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { lstat, mkdir, readdir, rm, unlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 
 export const PASTED_FILE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+// Windows mkdtemp can reject a long temp root that ordinary file APIs support.
+// mkdir without recursive creates exclusively, even for concurrent saves.
+export async function createSaveDirectory(snapshotRoot: string): Promise<string> {
+  const dir = join(snapshotRoot, `save-${randomUUID()}`)
+  await mkdir(dir, { mode: 0o700 })
+  return dir
+}
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
 const SESSION_SNAPSHOT_NAME = new RegExp(`^${UUID}\\.xlsx$`, 'i')

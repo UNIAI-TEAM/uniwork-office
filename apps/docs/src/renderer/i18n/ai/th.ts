@@ -1,3 +1,4 @@
+import { clarifyTh } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const th = {
@@ -194,16 +195,7 @@ export const th = {
   aiCmdToc: 'แทรกสารบัญแล้ว ({count} รายการ)',
   aiCmdSkipped: ' (ข้ามบล็อกที่ได้รับการป้องกัน {count} บล็อก)',
   aiViewOnlyNotice: 'เอกสารแบบดูอย่างเดียว: AI อ่านและตอบคำถามได้ แต่แก้ไขไม่ได้',
-  aiClarifyTitle: 'ขอถามสักครู่ก่อนดำเนินการต่อ',
-  aiClarifyDecide: 'ตัดสินใจให้ฉัน',
-  aiClarifyDecideAnswer: '(ตัดสินใจให้ฉัน)',
-  aiClarifyMulti: 'เลือกได้หลายข้อ',
-  aiClarifyNext: 'ถัดไป',
-  aiClarifyPrev: 'ก่อนหน้า',
-  aiClarifyOther: 'อื่น ๆ (พิมพ์เอง)',
-  aiClarifySelected: 'เลือกแล้ว {n}',
-  aiClarifySkip: 'ข้าม',
-  aiClarifySubmit: 'ดำเนินการต่อ',
+  ...clarifyTh,
   aiSumClarify: 'ตอบคำถามเพื่อความชัดเจนแล้ว',
   aiSumClarifySkipped: 'ข้ามคำถามเพื่อความชัดเจน',
   aiStarterMindMap: 'สร้างแผนที่ความคิดของเอกสารนี้',

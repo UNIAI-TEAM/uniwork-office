@@ -9,7 +9,6 @@
 // specifier would silently run ANOTHER checkout's docx-engine at runtime
 // (tsx/node); tsconfig paths + the vitest alias only cover types and tests
 import {
-  buildAnchoredTextboxParagraphXml,
   buildBlankDocx,
   generateTableModelXml,
   parseDocx,
@@ -38,7 +37,15 @@ import { rowBoundaries } from '../analyze/panels'
 import { detectCellHAlign } from '../analyze/table'
 import { preflightFitBlock } from './fit'
 import { applyOutputFontSubstitutions } from './fontmap'
-import { rectWidth, rectHeight, rectCenterX, rectUnionAll, approxEq } from '../geometry'
+import {
+  rectWidth,
+  rectHeight,
+  rectCenterX,
+  rectUnion,
+  rectUnionAll,
+  approxEq,
+  type Rect,
+} from '../geometry'
 import type {
   CardRegion,
   FloatPlacement,
@@ -133,15 +140,17 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return parts.join('')
 }
 
-interface PageGeometry {
+interface DocumentGeometry {
   section: SectionSettings
-  /** usable text column width in points */
-  contentWidthPt: number
   marginLeftPt: number
   marginRightPt: number
   marginTopPt: number
   /** the slack-reduced bottom margin actually written to the section (pt) */
   marginBottomPt: number
+}
+
+interface PageGeometry extends DocumentGeometry {
+  contentWidthPt: number
 }
 
 function clampMargin(pt: number, maxPt = MARGIN_MAX_PT): number {
@@ -153,7 +162,7 @@ function clampMargin(pt: number, maxPt = MARGIN_MAX_PT): number {
 }
 
 /** One section from page 1's geometry; margins hug the content across all pages. */
-function computeGeometry(pages: IrPage[]): PageGeometry {
+function computeGeometry(pages: IrPage[]): DocumentGeometry {
   const first = pages[0]
   const widthPt = first?.widthPt || 612
   const heightPt = first?.heightPt || 792
@@ -216,7 +225,6 @@ function computeGeometry(pages: IrPage[]): PageGeometry {
   }
   return {
     section,
-    contentWidthPt: Math.max(72, widthPt - marginLeftPt - marginRightPt),
     marginLeftPt,
     marginRightPt,
     marginTopPt: clampMargin(top),
@@ -1193,9 +1201,11 @@ const COLUMN_LEAD_MIN_PT = 24
 /** what one docx section looks like: enough to compare and to emit w:cols + pgSz */
 interface SectionSignature {
   columns: number
-  /** twips, LAYOUT order (left → right); present only for unequal columns */
+  /** twips, flow order; present when widths or gaps need explicit columns */
   colWidths?: number[]
-  /** column gap, twips */
+  /** Nonuniform gaps after each non-final column in flow order, twips. */
+  colSpaces?: number[]
+  /** mean column gap, twips */
   spaceTwips: number
   /** draw a rule between columns (w:cols w:sep, P14 C) */
   sep?: boolean
@@ -1218,30 +1228,19 @@ const singleColumnSig = (page: IrPage): SectionSignature => ({
   pageHeightTwips: Math.round(page.heightPt * PT_TO_TWIPS),
 })
 
-/**
- * Output width of each READING-ORDER column (pt): the same content-width
- * scaling signatureOf writes into w:cols — the width a flow paragraph in
- * that column really gets (the preflight measures lines against it).
- */
-const columnWidthsMemo = new WeakMap<PageSection, number[]>()
-function columnWidthsPt(section: PageSection, geo: PageGeometry): number[] {
-  let widths = columnWidthsMemo.get(section)
-  if (widths) return widths
-  const n = section.columns.length
-  if (n <= 1) {
-    widths = [geo.contentWidthPt]
-  } else {
-    const raw = section.columns.map((c) => Math.max(rectWidth(c.box), 1))
-    const gutters =
-      section.gutterWidthsPt.length === n - 1
-        ? section.gutterWidthsPt
-        : Array.from({ length: n - 1 }, () => DEFAULT_GUTTER_PT)
-    const total = raw.reduce((a, b) => a + b, 0) + gutters.reduce((a, b) => a + b, 0)
-    const scale = geo.contentWidthPt / Math.max(total, 1)
-    widths = raw.map((w) => w * scale)
-  }
-  columnWidthsMemo.set(section, widths)
-  return widths
+/** Word places explicit widths in reading order; otherwise it divides the space equally. */
+function columnWidthPt(sig: SectionSignature, index: number, geo: DocumentGeometry): number {
+  const width = sig.colWidths?.[index]
+  if (width !== undefined) return width / PT_TO_TWIPS
+  const usable = contentWidthPt(sig.pageWidthTwips, geo)
+  return (usable - ((sig.columns - 1) * sig.spaceTwips) / PT_TO_TWIPS) / sig.columns
+}
+
+function contentWidthPt(pageWidthTwips: number, geo: DocumentGeometry): number {
+  return Math.max(
+    72,
+    (pageWidthTwips - geo.section.marginLeft - geo.section.marginRight) / PT_TO_TWIPS,
+  )
 }
 
 /** measured column geometry → docx signature, scaled into the content width */
@@ -1267,7 +1266,10 @@ function signatureOf(section: PageSection, geo: PageGeometry, page: IrPage): Sec
     pageHeightTwips: Math.round(page.heightPt * PT_TO_TWIPS),
   }
   if (section.colSep) sig.sep = true
-  if (Math.max(...widths) > EQUAL_WIDTH_RATIO * Math.min(...widths)) {
+  const gaps = gutters.map((g) => Math.max(0, Math.round(g * scale * PT_TO_TWIPS)))
+  // Unlike the column boxes, the analyzer's gaps are ordered left to right.
+  if (gaps.some((g) => g !== gaps[0])) sig.colSpaces = sig.bidi ? gaps.reverse() : gaps
+  if (sig.colSpaces || Math.max(...widths) > EQUAL_WIDTH_RATIO * Math.min(...widths)) {
     sig.colWidths = widths.map((w) => Math.max(1, Math.round(w * scale * PT_TO_TWIPS)))
   }
   return sig
@@ -1285,6 +1287,8 @@ function sameSignature(a: SectionSignature, b: SectionSignature): boolean {
   if (a.columns === 1) return true
   if ((a.colWidths === undefined) !== (b.colWidths === undefined)) return false
   if (Math.abs(a.spaceTwips - b.spaceTwips) > SIG_TWIPS_TOL) return false
+  if ((a.colSpaces === undefined) !== (b.colSpaces === undefined)) return false
+  if (a.colSpaces?.some((gap, i) => gap !== b.colSpaces?.[i])) return false
   if (a.colWidths && b.colWidths) {
     return a.colWidths.every((w, i) => Math.abs(w - b.colWidths![i]!) <= SIG_TWIPS_TOL)
   }
@@ -1298,7 +1302,7 @@ function colsXml(sig: SectionSignature): string {
     const children = sig.colWidths
       .map((w, i) =>
         i < sig.colWidths!.length - 1
-          ? `<w:col w:w="${w}" w:space="${sig.spaceTwips}"/>`
+          ? `<w:col w:w="${w}" w:space="${sig.colSpaces?.[i] ?? sig.spaceTwips}"/>`
           : `<w:col w:w="${w}"/>`,
       )
       .join('')
@@ -1314,7 +1318,7 @@ function colsXml(sig: SectionSignature): string {
  */
 function sectionBreakParagraph(
   sig: SectionSignature,
-  geo: PageGeometry,
+  geo: DocumentGeometry,
   startType: 'nextPage' | 'continuous',
   titlePg = false,
 ): SaveBlock {
@@ -1353,7 +1357,7 @@ interface FurnitureHfSave {
   titlePg?: boolean
 }
 
-function hfParagraph(s: FurnitureHf, geo: PageGeometry, pageWidthPt: number): HfParagraph {
+function hfParagraph(s: FurnitureHf, geo: DocumentGeometry, pageWidthPt: number): HfParagraph {
   const run: Run = { text: s.text }
   const half = Math.round(s.fontSizePt * 2)
   if (half > 0) run.sizeHalfPoints = half
@@ -1384,7 +1388,7 @@ function hfParagraph(s: FurnitureHf, geo: PageGeometry, pageWidthPt: number): Hf
 }
 
 /** furniture slots → header/footer SaveOptions + pgMar distances (twips, set on geo.section) */
-function furnitureHfToSave(slots: readonly FurnitureHf[], geo: PageGeometry): FurnitureHfSave {
+function furnitureHfToSave(slots: readonly FurnitureHf[], geo: DocumentGeometry): FurnitureHfSave {
   const pageWidthPt = geo.section.pageWidth / PT_TO_TWIPS
   const bandOf = (band: 'top' | 'bottom') =>
     slots
@@ -1507,30 +1511,50 @@ function canvasTextToSave(block: TextBlock, page: IrPage): SaveBlock {
 const CARD_CORNER_RADIUS_PT = 6
 /** anchored text boxes stack above every behindDoc pin (they carry the text) */
 const CARD_Z_BASE = 2000
-/** docPr id base for card boxes (patch-time images mint from 9000 up) */
-const CARD_DOCPR_BASE = 7000
+interface CardGroup extends CardRegion {
+  id: number
+  members: TextBlock[]
+  textBox: Rect
+}
 
-/** the card a text block opens, when this page rebuilds it as a text box */
-const cardOf = (block: PageBlock, page: IrPage): CardRegion | undefined =>
-  block.kind === 'text' && block.cardId !== undefined && !page.canvas
-    ? page.cards?.[block.cardId]
-    : undefined
+/** Regions can span sections. Both budget and emission use page reading order. */
+function pageCardGroups(page: IrPage): CardGroup[] | undefined {
+  if (!page.cards?.length) return undefined
+  const groups: CardGroup[] = []
+  for (const block of page.blocks) {
+    if (block.kind !== 'text' || block.cardId === undefined) continue
+    const id = block.cardId
+    const region = page.cards[id]
+    if (!region) continue
+    const group = groups[id]
+    if (group) {
+      group.members.push(block)
+      group.textBox = rectUnion(group.textBox, block.box)
+    } else {
+      groups[id] = { ...region, id, members: [block], textBox: block.box }
+    }
+  }
+  return groups
+}
+
+const cardOf = (block: PageBlock, groups?: CardGroup[]): CardGroup | undefined =>
+  block.kind === 'text' && block.cardId !== undefined ? groups?.[block.cardId] : undefined
+
+const cardBottomInsetPt = (card: CardGroup): number => Math.max(0, card.textBox.y0 - card.box.y0)
 
 /** holder spacing for a card: the chain measured to the first TEXT ink, and
  * the box top sits one top-inset above it */
-const cardSpacingBeforePt = (first: TextBlock, card: CardRegion): number =>
+const cardSpacingBeforePt = (first: PageBlock, card: CardRegion): number =>
   Math.max(0, (first.spacingBeforePt ?? 0) - Math.max(0, card.box.y1 - first.box.y1))
 
 function cardToSave(
-  card: CardRegion,
-  cardId: number,
-  members: TextBlock[],
+  card: CardGroup,
   pageBreakBefore: boolean,
   spacingBeforePt: number,
   heightScale: number,
   page: IrPage,
 ): SaveBlock {
-  const textUnion = rectUnionAll(members.map((m) => m.box))
+  const { members, textBox: textUnion } = card
   const insLPt = Math.max(0, textUnion.x0 - card.box.x0)
   const insTPt = Math.max(0, card.box.y1 - textUnion.y1) * heightScale
   // wrap headroom (P19 frame lesson): substituted fonts render a hair wider,
@@ -1538,7 +1562,7 @@ function cardToSave(
   // right inset gives up the pad — the left edge keeps the measured anchor.
   const wrapPadPt = Math.max(FRAME_WRAP_PAD_MIN_PT, rectWidth(card.box) * FRAME_WRAP_PAD_RATIO)
   const insRPt = Math.max(0, card.box.x1 - textUnion.x1 - wrapPadPt)
-  const insBPt = Math.max(0, textUnion.y0 - card.box.y0) * heightScale
+  const insBPt = cardBottomInsetPt(card) * heightScale
   const contentLeftPt = card.box.x0 + insLPt
   const paragraphs: TextboxContentParagraph[] = members.map((m, i) => {
     const format = blockFormat(m, heightScale)
@@ -1569,8 +1593,8 @@ function cardToSave(
   // plate's height via the caller's budget bookkeeping, so a reflow above
   // shifts the neighbors, never the card.
   return {
-    kind: 'xml',
-    xml: buildAnchoredTextboxParagraphXml({
+    kind: 'anchoredTextbox',
+    textbox: {
       anchor: 'page',
       wrap: 'topAndBottom',
       xEmu: Math.round(card.box.x0 * EMU_PER_PT),
@@ -1591,15 +1615,14 @@ function cardToSave(
             ),
           }
         : {}),
-      zOrder: CARD_Z_BASE + cardId,
-      id: CARD_DOCPR_BASE + page.index * 8 + cardId,
+      zOrder: CARD_Z_BASE + card.id,
       paragraphs,
       holderLineTwips: TIGHT_LINE_TWIPS,
       ...(spacingBeforePt > 0
         ? { holderSpacingBeforeTwips: Math.round(spacingBeforePt * PT_TO_TWIPS) }
         : {}),
       ...(pageBreakBefore ? { holderPageBreakBefore: true } : {}),
-    }),
+    },
   }
 }
 
@@ -1807,10 +1830,10 @@ export function pagesToSaveBlocks(
   /** re-emitted page furniture (P17): header/footer parts + first-page flags */
   hf?: FurnitureHfSave
 } {
-  const geo = computeGeometry(pages)
+  const documentGeo = computeGeometry(pages)
   // header/footer re-emission first: it sets pgMar header/footer distances on
   // geo.section, which every emitted sectPr copies
-  const hf = furnitureHf.length > 0 ? furnitureHfToSave(furnitureHf, geo) : undefined
+  const hf = furnitureHf.length > 0 ? furnitureHfToSave(furnitureHf, documentGeo) : undefined
   // multi-section docs put w:titlePg on the FIRST section's sectPr (the
   // SaveOptions flag only reaches the trailing one); consumed on first use
   let titlePgPending = hf?.titlePg === true
@@ -1837,11 +1860,11 @@ export function pagesToSaveBlocks(
   const curRange = (): { index: number; start: number; end: number } | undefined =>
     pageRanges[pageRanges.length - 1]
 
-  const openSection = (sig: SectionSignature, atPageStart: boolean): void => {
+  const openSection = (sig: SectionSignature, atPageStart: boolean): SectionSignature => {
     if (curSig === null) {
       curSig = sig
       forceClose = false
-      return
+      return sig
     }
     // a multi-column section never continues across a page boundary (P14 A):
     // when consecutive pages open with same-signature column layouts, the
@@ -1849,7 +1872,8 @@ export function pagesToSaveBlocks(
     // (Word/LibreOffice semantics) and the next page's content pours into
     // the previous page's columns. Close and reopen with a hard nextPage
     // start instead; single-column runs keep flowing (pageBreakBefore works).
-    if (!forceClose && sameSignature(curSig, sig) && !(atPageStart && sig.columns > 1)) return
+    if (!forceClose && sameSignature(curSig, sig) && !(atPageStart && sig.columns > 1))
+      return curSig
     forceClose = false
     // a continuous section MUST repeat the open section's exact page dims:
     // measured page sizes drift a fraction of a pt between source pages, and
@@ -1858,7 +1882,7 @@ export function pagesToSaveBlocks(
       sig.pageWidthTwips = curSig.pageWidthTwips
       sig.pageHeightTwips = curSig.pageHeightTwips
     }
-    blocks.push(sectionBreakParagraph(curSig, geo, curStart, titlePgPending))
+    blocks.push(sectionBreakParagraph(curSig, documentGeo, curStart, titlePgPending))
     // the break paragraph closes the PREVIOUS page; the new page starts after it
     if (atPageStart) {
       const cur = curRange()
@@ -1872,9 +1896,14 @@ export function pagesToSaveBlocks(
     curStart = atPageStart ? 'nextPage' : 'continuous'
     if (atPageStart) needBreak = false // the nextPage section break IS the page break
     curSig = sig
+    return sig
   }
 
   for (const page of pages) {
+    const geo: PageGeometry = {
+      ...documentGeo,
+      contentWidthPt: contentWidthPt(Math.round(page.widthPt * PT_TO_TWIPS), documentGeo),
+    }
     // a stitched cross-page paragraph flows naturally — no explicit break (P32)
     needBreak = page.index > 0 && page.flowsFromPrev !== true
     const pageStartBlockCount = blocks.length
@@ -2023,6 +2052,7 @@ export function pagesToSaveBlocks(
     // into heightsPt, where it would trip whole-page height compression on
     // pages LibreOffice renders fine
     let bodyWrapRiskPt = 0
+    const groups = pageCardGroups(page)
     const prePassCards = new Set<number>()
     // bottom inset of an open card (P20): the next block's measured gap
     // starts at the last member's INK, but flow resumes at the plate edge.
@@ -2042,17 +2072,13 @@ export function pagesToSaveBlocks(
         for (const b of c.blocks) {
           if (isFloatImage(b)) continue
           // card group (P20): the whole group charges the plate's height once
-          const card = cardOf(b, page)
+          const card = cardOf(b, groups)
           if (card !== undefined) {
-            const tb = b as TextBlock
-            if (!prePassCards.has(tb.cardId!)) {
-              prePassCards.add(tb.cardId!)
+            if (!prePassCards.has(card.id)) {
+              prePassCards.add(card.id)
               col += rectHeight(card.box)
-              colWant += Math.max(0, cardSpacingBeforePt(tb, card) - cardPadPt)
-              const members = page.blocks.filter(
-                (x): x is TextBlock => x.kind === 'text' && x.cardId === tb.cardId,
-              )
-              cardPadPt = Math.max(0, Math.min(...members.map((m) => m.box.y0)) - card.box.y0)
+              colWant += Math.max(0, cardSpacingBeforePt(b, card) - cardPadPt)
+              cardPadPt = cardBottomInsetPt(card)
             }
             continue
           }
@@ -2201,13 +2227,12 @@ export function pagesToSaveBlocks(
         let colPt = 0
         for (const b of c.blocks) {
           if (isFloatImage(b)) continue
-          const card = cardOf(b, page)
+          const card = cardOf(b, groups)
           if (card !== undefined) {
-            const tb = b as TextBlock
-            if (!fitPassCards.has(tb.cardId!)) {
-              fitPassCards.add(tb.cardId!)
+            if (!fitPassCards.has(card.id)) {
+              fitPassCards.add(card.id)
               colPt +=
-                rectHeight(card.box) * heightScale + cardSpacingBeforePt(tb, card) * spacingScale
+                rectHeight(card.box) * heightScale + cardSpacingBeforePt(b, card) * spacingScale
             }
             continue
           }
@@ -2231,7 +2256,7 @@ export function pagesToSaveBlocks(
     const emittedCards = new Set<number>()
     let cardPadEmitPt = 0
     for (const [si, section] of sections.entries()) {
-      openSection(signatureOf(section, geo, page), si === 0 && needBreak)
+      const sig = openSection(signatureOf(section, geo, page), si === 0 && needBreak)
       if (si === 0) {
         // panels and floats stack by source paint order (P16 A): behindDoc
         // anchors tie on relativeHeight otherwise, and a full-page wallpaper
@@ -2258,6 +2283,7 @@ export function pagesToSaveBlocks(
       }
       let sectionTallestPt = 0
       for (const [ci, column] of section.columns.entries()) {
+        const widthPt = columnWidthPt(sig, ci, geo)
         if (ci > 0 && pinColumnSplits) {
           if (needBreak) {
             blocks.push(pageBreakParagraph())
@@ -2272,29 +2298,23 @@ export function pagesToSaveBlocks(
           if (isFloatImage(block)) continue // anchored at the page start above
           // card group (P20): first member emits the whole group as one
           // paragraph-anchored text box; the rest are already inside it
-          const card = cardOf(block, page)
+          const card = cardOf(block, groups)
           if (card !== undefined) {
-            const tb = block as TextBlock
-            if (emittedCards.has(tb.cardId!)) continue
-            emittedCards.add(tb.cardId!)
-            const members = page.blocks.filter(
-              (x): x is TextBlock => x.kind === 'text' && x.cardId === tb.cardId,
-            )
+            if (emittedCards.has(card.id)) continue
+            emittedCards.add(card.id)
             const cardHeightPt = rectHeight(card.box) * heightScale
             const sectionLeadC = section.box.y1 - card.box.y1
             const columnLeadC =
               atColumnTop && sectionLeadC >= COLUMN_LEAD_MIN_PT ? sectionLeadC * heightScale : 0
             atColumnTop = false
-            const measuredC = Math.max(0, cardSpacingBeforePt(tb, card) - cardPadEmitPt)
+            const measuredC = Math.max(0, cardSpacingBeforePt(block, card) - cardPadEmitPt)
             const wantC = measuredC * spacingScale + leadFundPt + columnLeadC
             const spacingC = Math.max(
               0,
               Math.min(wantC, spacingBudgetPt - pageConsumedPt - colConsumedPt - cardHeightPt),
             )
-            blocks.push(
-              cardToSave(card, tb.cardId!, members, needBreak, spacingC, heightScale, page),
-            )
-            cardPadEmitPt = Math.max(0, Math.min(...members.map((m) => m.box.y0)) - card.box.y0)
+            blocks.push(cardToSave(card, needBreak, spacingC, heightScale, page))
+            cardPadEmitPt = cardBottomInsetPt(card)
             lastWasTable = false
             needBreak = false
             leadFundPt = 0
@@ -2344,25 +2364,13 @@ export function pagesToSaveBlocks(
               // verse stacks (P22 E): every break is author-pinned, so a line
               // that re-wraps drops its tail (often a lone em-dash) onto its
               // own row — no wrap slack for them
-              preflightFitBlock(
-                block,
-                columnWidthsPt(section, geo)[ci] ?? geo.contentWidthPt,
-                undefined,
-                {
-                  strict: block.lines.some((l) => l.hardBreakBefore),
-                },
-              )
+              preflightFitBlock(block, widthPt, undefined, {
+                strict: block.lines.some((l) => l.hardBreakBefore),
+              })
             }
             blocks.push(
               block.tocEntry
-                ? tocToSave(
-                    block,
-                    colBasePt,
-                    columnWidthsPt(section, geo)[ci] ?? geo.contentWidthPt,
-                    needBreak,
-                    spacingPt,
-                    heightScale,
-                  )
+                ? tocToSave(block, colBasePt, widthPt, needBreak, spacingPt, heightScale)
                 : leader !== null
                   ? leaderToSave(block, leader, colBasePt, needBreak, spacingPt, heightScale)
                   : textBlockToSave(
@@ -2450,7 +2458,7 @@ export function pagesToSaveBlocks(
   const finalSig: SectionSignature =
     curSig ?? singleColumnSig(pages[0] ?? ({ widthPt: 612, heightPt: 792 } as IrPage))
   const section: SectionSettings = {
-    ...geo.section,
+    ...documentGeo.section,
     pageWidth: finalSig.pageWidthTwips,
     pageHeight: finalSig.pageHeightTwips,
     orientation: finalSig.pageWidthTwips > finalSig.pageHeightTwips ? 'landscape' : 'portrait',
@@ -2459,6 +2467,8 @@ export function pagesToSaveBlocks(
     section.columns = finalSig.columns
     section.colSpace = finalSig.spaceTwips
     if (finalSig.colWidths) section.colWidths = finalSig.colWidths
+    if (finalSig.colSpaces) section.colSpaces = finalSig.colSpaces
+    if (finalSig.sep) section.colSep = true
     if (finalSig.bidi) section.bidi = true
   }
   // footnotes lifted by the analysis layer → word/footnotes.xml entries.

@@ -7,7 +7,12 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleSave, type SaveContext } from '../src/renderer/save-actions'
-import { createEditJournal, recordSetRangeValues } from '../src/renderer/edit-journal'
+import {
+  createEditJournal,
+  recordSetRangeValues,
+  recordStructuralOp,
+  recordTableAdd,
+} from '../src/renderer/edit-journal'
 
 const saveWorkbookEdits = vi.fn()
 const writeWorkbookRecovery = vi.fn()
@@ -98,5 +103,43 @@ describe('handleSave on a streamed CSV session', () => {
     await handleSave(ctx, 'save')
     await handleSave(ctx, 'save')
     expect(confirmCsvSave).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('handleSave on a CSV session whose save needs two phases', () => {
+  it('sends the CSV text with the held table, so the second phase is accepted', async () => {
+    confirmCsvSave.mockResolvedValue('csv')
+    const { ctx } = csvCtx({ preloadComplete: true })
+    const state = ctx.lazyWorkbookRef.current!
+    Object.assign(state, { showFormulaSheets: new Set() })
+    recordStructuralOp(state.editJournal, 'sheet-1', { kind: 'insert-cols', index: 1, count: 1 })
+    recordTableAdd(state.editJournal, {
+      sheetId: 'sheet-1',
+      area: { startRow: 0, startColumn: 0, endRow: 1, endColumn: 0 },
+      name: 'Table1',
+      columnNames: ['a'],
+      bandedRows: true,
+    })
+    const sheet = {
+      getSheetId: () => 'sheet-1',
+      getLastRow: () => 0,
+      getLastColumn: () => 0,
+      getRange: () => ({ getDisplayValues: () => [['edited']], getRawValues: () => [['edited']] }),
+      getSheet: () => ({}),
+    }
+    const workbook = { getActiveSheet: () => sheet, getSheets: () => [sheet] }
+    ctx.univerRef = { current: { univerAPI: { getActiveWorkbook: () => workbook } } } as never
+    ctx.openLazyWorkbook = vi.fn(async () => true) as never
+    const file = { sessionId: '22222222-2222-4222-8222-222222222222', path: '/tmp/a.xlsx' }
+    // main's rule for a CSV session: no write without the serialized text
+    saveWorkbookEdits.mockImplementation(async (request: { csvContent?: string }) => {
+      if (request.csvContent === undefined) throw new Error('missing CSV text')
+      return { canceled: false, file }
+    })
+
+    await expect(handleSave(ctx, 'save')).resolves.toMatchObject({ ok: true })
+    const second = saveWorkbookEdits.mock.calls[1]![0] as Record<string, unknown>
+    expect(second.tableAdditions).toHaveLength(1)
+    expect(second.csvContent).toBe('edited\r\n')
   })
 })

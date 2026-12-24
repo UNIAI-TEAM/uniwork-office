@@ -1,0 +1,67 @@
+.note-document-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.note-document-actions dialog {
+  margin: auto;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  width: min(32rem, 92vw);
+  max-height: 80vh;
+  overflow: auto;
+}
+/* The browser draws the drop-down list and scrollbars; tell it the page is dark. */
+.dark .note-document-actions dialog {
+  color-scheme: dark;
+}
+.note-document-actions dialog:modal,
+.note-document-actions dialog::backdrop {
+  overscroll-behavior: contain;
+}
+.note-document-actions dialog::backdrop {
+  overflow: hidden;
+  background: var(--scrim);
+}
+.note-document-actions dialog header,
+.note-document-actions dialog form {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.note-document-actions dialog header {
+  justify-content: space-between;
+}
+.note-document-actions dialog label {
+  flex: 1;
+  display: grid;
+  gap: 0.35rem;
+}
+.note-document-actions dialog section {
+  overflow-wrap: anywhere;
+}
+.note-document-actions dialog form,
+.note-document-actions dialog p {
+  margin-block: 0.6rem;
+}
+.note-document-actions dialog dd {
+  margin-inline-start: 1rem;
+}
+.note-document-actions dialog :is(button, input, select, textarea) {
+  border: 1px solid var(--border);
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.25rem;
+}
+.note-document-actions dialog button:disabled {
+  opacity: 0.55;
+}
+.note-document-actions dialog ul,
+.note-document-actions dialog ol {
+  padding-inline-start: 1.5rem;
+  list-style: revert;
+}

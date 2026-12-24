@@ -55,8 +55,6 @@ export function createAvatarLoader(options: AvatarLoaderOptions): AvatarLoader {
   const absent = new Map<string, number>()
   const queue: Array<() => void> = []
   let running = 0
-  // bumped by dispose: answers of earlier requests are dropped
-  let epoch = 0
   let ctl = new AbortController()
 
   function slot(): Promise<void> {
@@ -72,26 +70,29 @@ export function createAvatarLoader(options: AvatarLoaderOptions): AvatarLoader {
     else running--
   }
 
-  async function attempt(url: string, token: string): Promise<Response> {
+  async function attempt(url: string, token: string, signal: AbortSignal): Promise<Response> {
+    // The panel may have closed while its token was being obtained or refreshed.
+    signal.throwIfAborted()
     return doFetch(url, {
       headers: { Authorization: `Bearer ${token}` },
       credentials: 'omit',
       mode: 'same-origin',
       redirect: 'error',
-      signal: ctl.signal,
+      signal,
     })
   }
 
   /** the blob url of one path, null for "nothing to show"; never rejects */
-  async function fetchBlobUrl(path: string, mine: number): Promise<string | null> {
+  async function fetchBlobUrl(path: string, signal: AbortSignal): Promise<string | null> {
     await slot()
     try {
-      if (mine !== epoch) return null
+      if (signal.aborted) return null
       const url = `${origin}${path}`
-      let res = await attempt(url, await options.getToken())
-      if (res.status === 401) res = await attempt(url, await options.refreshToken('unauthorized'))
+      let res = await attempt(url, await options.getToken(), signal)
+      if (res.status === 401 && !signal.aborted)
+        res = await attempt(url, await options.refreshToken('unauthorized'), signal)
       const remember = (): null => {
-        if (mine === epoch) absent.set(path, Date.now() + AVATAR_NOT_FOUND_TTL_MS)
+        if (!signal.aborted) absent.set(path, Date.now() + AVATAR_NOT_FOUND_TTL_MS)
         return null
       }
       if (res.status === 404) return remember()
@@ -102,7 +103,7 @@ export function createAvatarLoader(options: AvatarLoaderOptions): AvatarLoader {
       if (Number(res.headers.get('content-length')) > AVATAR_MAX_BYTES) return remember()
       const blob = await res.blob()
       if (blob.size > AVATAR_MAX_BYTES) return remember()
-      if (mine !== epoch) return null
+      if (signal.aborted) return null
       const blobUrl = URL.createObjectURL(blob)
       cache.set(path, blobUrl)
       while (cache.size > AVATAR_CACHE_MAX) {
@@ -116,13 +117,6 @@ export function createAvatarLoader(options: AvatarLoaderOptions): AvatarLoader {
     } finally {
       release()
     }
-  }
-
-  function untilAborted(signal: AbortSignal): Promise<null> {
-    return new Promise((resolve) => {
-      if (signal.aborted) resolve(null)
-      else signal.addEventListener('abort', () => resolve(null), { once: true })
-    })
   }
 
   return {
@@ -141,17 +135,23 @@ export function createAvatarLoader(options: AvatarLoaderOptions): AvatarLoader {
       }
       let pending = inFlight.get(path)
       if (!pending) {
-        const request: Promise<string | null> = fetchBlobUrl(path, epoch).finally(() => {
+        const request: Promise<string | null> = fetchBlobUrl(path, ctl.signal).finally(() => {
           if (inFlight.get(path) === request) inFlight.delete(path)
         })
         pending = request
         inFlight.set(path, request)
       }
       // a caller that goes away gets null at once; the shared request still fills the cache
-      return Promise.race([pending, untilAborted(signal)])
+      return new Promise((resolve) => {
+        const cancel = () => resolve(null)
+        signal.addEventListener('abort', cancel, { once: true })
+        void pending.then((value) => {
+          signal.removeEventListener('abort', cancel)
+          resolve(value)
+        })
+      })
     },
     dispose() {
-      epoch++
       ctl.abort()
       ctl = new AbortController()
       for (const blobUrl of cache.values()) URL.revokeObjectURL(blobUrl)

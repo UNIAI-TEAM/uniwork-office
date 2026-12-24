@@ -1,4 +1,4 @@
-import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { columnIndex, columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { parseRelationships, parseSheetElements } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import {
@@ -389,42 +389,41 @@ function checkChart(path: string, xml: string, sheets: SheetXml[], issues: Issue
 
 interface ColumnWidths {
   defaultPx: number
-  byColumn: Map<number, { px: number; hidden: boolean }>
+  byColumn: ({ px: number; hidden: boolean } | undefined)[]
 }
 
-function parseColumnWidths(xml: string): ColumnWidths {
+function parseColumnWidths(xml: string, cells: Cell[]): ColumnWidths {
   const fmt = /<sheetFormatPr\b([^>]*)\/?>/.exec(xml)?.[1] ?? ''
   const defaultChars =
     Number(/\bdefaultColWidth="([\d.]+)"/.exec(fmt)?.[1]) ||
     (Number(/\bbaseColWidth="(\d+)"/.exec(fmt)?.[1]) || 8) + 0.43
-  const byColumn = new Map<number, { px: number; hidden: boolean }>()
+  const byColumn: ColumnWidths['byColumn'] = []
+  // Whole-sheet formatting is common, even when only the first few cells have values.
+  const maxColumns =
+    Math.min(
+      columnIndex('XFD'),
+      cells.reduce((last, c) => Math.max(last, c.column), -1),
+    ) + 1
   for (const m of xml.matchAll(/<col\b([^>]*)\/?>/g)) {
     const a = m[1]!
     const min = Number(/\bmin="(\d+)"/.exec(a)?.[1])
     const max = Number(/\bmax="(\d+)"/.exec(a)?.[1])
-    if (!min || !max) continue
+    const end = Math.min(max, maxColumns)
+    if (!min || !(min <= end)) continue
     const width = Number(/\bwidth="([\d.]+)"/.exec(a)?.[1])
     const hidden = /\bhidden="(?:1|true)"/.test(a)
-    for (let c = min; c <= Math.min(max, min + 2000); c++) {
-      byColumn.set(c - 1, {
-        px: charsToPx(Number.isFinite(width) && width > 0 ? width : defaultChars),
-        hidden,
-      })
-    }
+    if (byColumn.length < end) byColumn.length = end
+    byColumn.fill(
+      { px: charsToPx(Number.isFinite(width) && width > 0 ? width : defaultChars), hidden },
+      min - 1,
+      end,
+    )
   }
   return { defaultPx: charsToPx(defaultChars), byColumn }
 }
 
 function charsToPx(chars: number): number {
   return Math.round(chars * PX_PER_CHAR + CELL_PADDING_PX)
-}
-
-function columnLabel(index: number): string {
-  let label = ''
-  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
-    label = String.fromCharCode(64 + ((n - 1) % 26) + 1) + label
-  }
-  return label
 }
 
 function checkOverflow(
@@ -435,7 +434,7 @@ function checkOverflow(
   date1904: boolean,
   issues: IssueDraft[],
 ): void {
-  const widths = parseColumnWidths(sheet.xml)
+  const widths = parseColumnWidths(sheet.xml, cells)
   const hiddenRows = new Set<number>()
   for (const m of sheet.xml.matchAll(/<row\b([^>]*)>/g)) {
     if (!/\bhidden="(?:1|true)"/.test(m[1]!)) continue
@@ -458,7 +457,7 @@ function checkOverflow(
     if (!Number.isFinite(number)) continue
     const xf = styles.xfs[c.styleIndex] ?? styles.xfs[0]
     if (xf?.wrap) continue
-    const column = widths.byColumn.get(c.column)
+    const column = widths.byColumn[c.column]
     if (column?.hidden) continue
     const availablePx = (column?.px ?? widths.defaultPx) - CELL_PADDING_PX
     const numFmtId = xf?.numFmtId ?? 0
@@ -480,7 +479,7 @@ function checkOverflow(
   }
   for (const [col, entry] of worst) {
     const letter = columnLabel(col)
-    const widthPx = (widths.byColumn.get(col)?.px ?? widths.defaultPx) - CELL_PADDING_PX
+    const widthPx = (widths.byColumn[col]?.px ?? widths.defaultPx) - CELL_PADDING_PX
     const suggested = Math.ceil(entry.needPx) + PX_PER_CHAR
     issues.push({
       code: 'number_overflow',

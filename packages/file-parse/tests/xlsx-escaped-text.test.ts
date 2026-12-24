@@ -40,3 +40,16 @@ it('keeps formula expressions and incomplete escape-like text unchanged', async 
     '# Grades\n="_x000D_" | _xZZZZ_ _x00D_ 0042 & more',
   )
 })
+
+it('reads numeric XML references from Excel text without reinterpreting escaped examples', async () => {
+  const zip = await JSZip.loadAsync(await buildXlsxFixture())
+  zip.file(
+    'xl/worksheets/sheet1.xml',
+    '<worksheet><sheetData><row>' +
+      '<c r="A1" t="inlineStr"><is><t>Caf&#233; &#x1F4BC; &amp;#233; &amp;copy;</t></is></c>' +
+      '</row></sheetData></worksheet>',
+  )
+  expect(await xlsxToText(await zip.generateAsync({ type: 'uint8array' }))).toBe(
+    '# Grades\nCafé 💼 &#233; &copy;',
+  )
+})

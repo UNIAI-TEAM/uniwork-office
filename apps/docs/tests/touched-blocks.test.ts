@@ -48,6 +48,22 @@ describe('touchedTopLevelBlocks', () => {
     expect([...touched!]).toEqual([0])
   })
 
+  it('distinguishes an interior deletion from a deleted block at a top-level boundary', () => {
+    const state = stateOf(['alpha', 'beta', 'gamma', 'delta'])
+    const beta = blockOffset(state.doc, 1)
+    const within = state.tr.delete(beta + 1, beta + 3)
+    expect([...(touchedTopLevelBlocks(within) ?? [])]).toEqual([beta])
+    const remove = state.tr.delete(beta, blockOffset(state.doc, 2))
+    expect(touchedTopLevelBlocks(remove)).toEqual(new Set())
+  })
+
+  it('includes both surviving blocks when splitting inside a paragraph', () => {
+    const state = stateOf(['alpha', 'beta', 'gamma', 'delta'])
+    const beta = blockOffset(state.doc, 1)
+    const split = state.tr.split(beta + 3)
+    expect([...(touchedTopLevelBlocks(split) ?? [])]).toEqual([beta, beta + 4])
+  })
+
   it('carries early step ranges through later steps into the final doc', () => {
     // inserts run last-block-first so every position stays valid against the
     // original doc while early ranges must shift through the later maps

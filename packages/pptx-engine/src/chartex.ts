@@ -16,7 +16,17 @@ const cxParser = new XMLParser({
   attributeNamePrefix: '@_',
   trimValues: false,
   parseTagValue: false,
-  isArray: (name) => ['cx:data', 'cx:lvl', 'cx:pt', 'cx:series', 'cx:dataPt'].includes(name),
+  isArray: (name) =>
+    [
+      'cx:data',
+      'cx:lvl',
+      'cx:pt',
+      'cx:series',
+      'cx:dataPt',
+      'cx:strDim',
+      'cx:numDim',
+      'cx:axis',
+    ].includes(name),
 })
 
 /** One cx:lvl: ptCount + sparse idx→text points → dense array ('' for gaps). */
@@ -27,9 +37,7 @@ function readLvl(lvl: any): string[] {
   const parsed = parseInt(lvl?.['@_ptCount'], 10) || 0
   const n = Math.min(Math.max(0, parsed), MAX_CHARTEX_POINTS)
   const out: string[] = Array.from({ length: n }, () => '')
-  const ptsRaw = lvl?.['cx:pt']
-  const pts: any[] = Array.isArray(ptsRaw) ? ptsRaw : ptsRaw ? [ptsRaw] : []
-  for (const pt of pts) {
+  for (const pt of lvl?.['cx:pt'] ?? []) {
     const i = parseInt(pt?.['@_idx'], 10)
     // Negative or out-of-range idx would set expando props or grow the
     // array: only dense in-range entries are honored.
@@ -70,19 +78,24 @@ export function parseChartExXml(xml: string, theme?: Theme): ChartModel | null {
   }
   const space = doc['cx:chartSpace']
   const region = space?.['cx:chart']?.['cx:plotArea']?.['cx:plotAreaRegion']
-  const seriesRaw = region?.['cx:series']
-  const ser = Array.isArray(seriesRaw) ? seriesRaw[0] : seriesRaw
+  const ser = region?.['cx:series']?.[0]
   const layoutId = ser?.['@_layoutId']
   if (layoutId !== 'funnel' && layoutId !== 'sunburst') return null
 
-  const dataId = ser?.['cx:dataId']?.['@_val'] ?? '0'
+  const dataId = ser?.['cx:dataId']?.['@_val']
   const datas: any[] = space?.['cx:chartData']?.['cx:data'] ?? []
-  const data = datas.find((d) => String(d?.['@_id']) === String(dataId)) ?? datas[0]
+  const data =
+    datas.find((d) => d?.['@_id'] === (dataId ?? '0')) ?? (dataId == null ? datas[0] : undefined)
   if (!data) return null
-  const strLvlsRaw = data['cx:strDim']?.['cx:lvl'] ?? []
-  const strLvls: string[][] = (Array.isArray(strLvlsRaw) ? strLvlsRaw : [strLvlsRaw]).map(readLvl)
-  const numLvlRaw = data['cx:numDim']?.['cx:lvl']
-  const numLvl = Array.isArray(numLvlRaw) ? numLvlRaw[0] : numLvlRaw
+  const strDims: any[] = data['cx:strDim'] ?? []
+  const numDims: any[] = data['cx:numDim'] ?? []
+  const cat = strDims.find((d) => d['@_type'] === 'cat') ?? strDims.find((d) => !d['@_type'])
+  const num =
+    (layoutId === 'sunburst' ? numDims.find((d) => d['@_type'] === 'size') : undefined) ??
+    numDims.find((d) => d['@_type'] === 'val') ??
+    numDims.find((d) => !d['@_type'])
+  const strLvls: string[][] = (cat?.['cx:lvl'] ?? []).map(readLvl)
+  const numLvl = num?.['cx:lvl']?.[0]
   const values = readLvl(numLvl).map((v) => {
     const n = parseFloat(v)
     return Number.isFinite(n) ? n : null
@@ -101,20 +114,17 @@ export function parseChartExXml(xml: string, theme?: Theme): ChartModel | null {
   }
   if (layoutId === 'sunburst') {
     model.sunburst = { levels: strLvls, sizes: values }
-    const dPtsRaw = ser?.['cx:dataPt'] ?? []
-    const dPts: any[] = Array.isArray(dPtsRaw) ? dPtsRaw : [dPtsRaw]
     const pointColors: Array<string | undefined> = []
-    for (const dPt of dPts) {
+    for (const dPt of ser['cx:dataPt'] ?? []) {
       const i = parseInt(dPt?.['@_idx'], 10)
       const c = resolveColorNode(dPt?.['cx:spPr']?.['a:solidFill'], theme)
-      if (!Number.isNaN(i) && c != null) pointColors[i] = c
+      if (i >= 0 && i < values.length && c != null) pointColors[i] = c
     }
     if (pointColors.length) model.sunburst.pointColors = pointColors
   }
   if (layoutId === 'funnel') {
-    const gap = parseFloat(
-      space?.['cx:chart']?.['cx:plotArea']?.['cx:axis']?.['cx:catScaling']?.['@_gapWidth'],
-    )
+    const axes: any[] = space['cx:chart']['cx:plotArea']['cx:axis'] ?? []
+    const gap = parseFloat(axes.find((a) => a['cx:catScaling'])?.['cx:catScaling']?.['@_gapWidth'])
     if (Number.isFinite(gap) && gap >= 0) model.gapWidthPct = gap * 100
   }
   if (theme) {

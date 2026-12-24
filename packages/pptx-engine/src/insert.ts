@@ -11,8 +11,8 @@
 import { cNvPrIdsInXml, pruneTimingForSpids } from './animation'
 import type { EmuRect, Paragraph, PictureElement, Slide, SlideElement, TextElement } from './types'
 import { clampPosEmu, generateParagraphXml, generateXfrmXml, hex6 } from './generate'
-import { creationIdXml, escapeXmlAttr, hasDefaultFor, maxRelationshipIdNumber } from './xml-utils'
-import { relsPathFor } from './zip'
+import { creationIdXml, escapeXmlAttr } from './xml-utils'
+import { addContentTypeDefault, addPartRelationship } from './package-registration'
 import type { OpenedPptx } from './index'
 import { cleanupDeletedElementResources } from './resource-cleanup'
 
@@ -162,7 +162,7 @@ function buildCxnSpXml(
   )
 }
 
-/** Max cNvPr id used in the slide (including new elements); new elements take max+1 */
+/** Max shape id used in the slide (including new elements and its timing); new elements take max+1 */
 export function nextCNvPrId(slide: Slide): number {
   let max = 1
   const scan = (xml: string) => {
@@ -173,6 +173,10 @@ export function nextCNvPrId(slide: Slide): number {
   }
   scan(slide.originalXml)
   for (const el of slide.elements) scan(el.anchor.originalXml)
+  // An effect can outlive its shape (see pruneTimingForSpids); a new shape must not take it over
+  for (const m of slide.bodySuffix.matchAll(/\sspid\s*=\s*["'](\d+)["']/g)) {
+    max = Math.max(max, Number(m[1]))
+  }
   return max + 1
 }
 
@@ -565,34 +569,12 @@ export function addImageMediaAndRel(
     archive.entries.set(mediaPath, bytes)
   }
 
-  // 2) [Content_Types] Default (added the first time this extension appears)
-  const ctPath = '[Content_Types].xml'
-  const ct = archive.readText(ctPath)
-  if (ct && !hasDefaultFor(ct, ext)) {
-    const dflt = `<Default Extension="${ext}" ContentType="${mime}"/>`
-    archive.entries.set(
-      ctPath,
-      Buffer.from(
-        ct.replace('</Types>', () => `${dflt}</Types>`),
-        'utf8',
-      ),
-    )
-  }
-
-  // 3) slide rels: new rId (the rels file may not exist)
-  const relsPath = relsPathFor(slide.path)
-  const rels =
-    archive.readText(relsPath) ??
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'
-  const maxRid = maxRelationshipIdNumber(rels)
-  const rid = `rId${maxRid + 1}`
-  const relXml = `<Relationship Id="${rid}" Type="${IMAGE_REL_TYPE}" Target="../media/${mediaPath.slice('ppt/media/'.length)}"/>`
-  archive.entries.set(
-    relsPath,
-    Buffer.from(
-      rels.replace('</Relationships>', () => `${relXml}</Relationships>`),
-      'utf8',
-    ),
+  addContentTypeDefault(archive, ext, mime)
+  const rid = addPartRelationship(
+    archive,
+    slide.path,
+    IMAGE_REL_TYPE,
+    `../media/${mediaPath.slice('ppt/media/'.length)}`,
   )
   return { rid, mediaPath }
 }

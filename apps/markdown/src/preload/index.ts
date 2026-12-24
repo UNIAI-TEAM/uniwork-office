@@ -61,12 +61,17 @@ const api: MarkdownApi = {
   uniworkReadOnlySave: (path) => ipcRenderer.invoke(MARKDOWN_CHANNELS.uniworkReadOnlySave, path),
   setDirty: (dirty) => ipcRenderer.send(MARKDOWN_CHANNELS.dirtyChanged, dirty),
   onSaveRequest: (handler) => {
-    const listener = (_e: Electron.IpcRendererEvent, mode: SaveMode) => handler(mode)
+    const listener = (_e: Electron.IpcRendererEvent, mode: SaveMode, id: number) =>
+      handler(mode, {
+        id,
+        reply: (ok) => ipcRenderer.send(MARKDOWN_CHANNELS.saveRequestAck, ok, id),
+      })
     ipcRenderer.on(MARKDOWN_CHANNELS.saveRequest, listener)
     return () => ipcRenderer.removeListener(MARKDOWN_CHANNELS.saveRequest, listener)
   },
   onCloseSaveRequest: (handler) => {
-    const listener = () => handler()
+    const listener = (_e: Electron.IpcRendererEvent, id: number) =>
+      handler({ id, reply: (ok) => ipcRenderer.send(MARKDOWN_CHANNELS.closeSaveResult, ok, id) })
     ipcRenderer.on(MARKDOWN_CHANNELS.closeSaveRequest, listener)
     return () => ipcRenderer.removeListener(MARKDOWN_CHANNELS.closeSaveRequest, listener)
   },

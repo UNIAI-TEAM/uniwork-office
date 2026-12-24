@@ -138,12 +138,16 @@ export function creationIdXml(): string {
 const DEFAULT_TAG = /<Default\b[^>]*\/?>/g
 const EXTENSION_ATTR = /\bExtension\s*=\s*(["'])(.*?)\1/
 
-/** Any <Default> already declaring this extension, whatever its attribute order or quoting. */
+/**
+ * Any <Default> already declaring this extension, whatever its attribute order or quoting.
+ * Extensions compare without case (OPC), so JPG and jpg may not both be declared.
+ */
 export function hasDefaultFor(ct: string, ext: string): boolean {
   // The extension is typed data, not a regex: interpolating `a+b` into a RegExp
   // made a real `a+b` default invisible and matched `ab` by accident.
+  const wanted = ext.toLowerCase()
   for (const tag of ct.matchAll(DEFAULT_TAG)) {
-    if (EXTENSION_ATTR.exec(tag[0])?.[2] === ext) return true
+    if (EXTENSION_ATTR.exec(tag[0])?.[2]?.toLowerCase() === wanted) return true
   }
   return false
 }

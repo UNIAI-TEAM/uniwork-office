@@ -14,8 +14,8 @@ import { strings } from '../src/renderer/i18n/strings'
 import { markdownPlainLabel } from '../src/renderer/shortcuts'
 
 const RENDERER = fileURLToPath(new URL('../src/renderer', import.meta.url))
-const sharedCard = fileURLToPath(
-  new URL('../../../packages/ui/src/ClarifyCard.tsx', import.meta.url),
+const sharedFiles = ['ClarifyCard', 'SelectionAskPopover'].map((name) =>
+  fileURLToPath(new URL(`../../../packages/ui/src/${name}.tsx`, import.meta.url)),
 )
 const translate = createI18n(strings)
 type Key = keyof typeof strings.zh
@@ -25,7 +25,12 @@ const namesChord = (name: string): boolean => findDisplayChord(name) !== null
 
 describe('accessible-name strings carry no chord, in any locale', () => {
   it('every aria-label / button-text key is plain as it is', () => {
-    const { direct } = accessibleNameKeys(RENDERER, [sharedCard])
+    const { direct } = accessibleNameKeys(RENDERER, sharedFiles)
+    // Close/delete labels come from the host instead of literal t() calls in shared JSX.
+    for (const key of ['aiCancel', 'blockDelete']) direct.set(key, ['AiAskPopover adapter'])
+    expect(direct.get('aiAskBtn')?.some((file) => file.endsWith('SelectionAskPopover.tsx'))).toBe(
+      true,
+    )
     expect(direct.size).toBeGreaterThan(5)
     const offenders: string[] = []
     for (const [key, files] of direct) {
@@ -39,7 +44,7 @@ describe('accessible-name strings carry no chord, in any locale', () => {
   })
 
   it('keys wrapped in the plain-label helper are plain once it has run', () => {
-    const { plain } = accessibleNameKeys(RENDERER, [sharedCard])
+    const { plain } = accessibleNameKeys(RENDERER, sharedFiles)
     expect(plain.size).toBeGreaterThan(0)
     const offenders: string[] = []
     for (const [key, files] of plain) {

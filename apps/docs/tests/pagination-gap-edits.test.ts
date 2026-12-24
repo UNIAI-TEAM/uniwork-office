@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core'
 import type { DecorationSet } from '@tiptap/pm/view'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { setPageGaps } from '../src/renderer/editor/pagination-gaps'
+import { rebaseSavedContent } from '../src/renderer/editor/saved-content'
 
 interface JsonNode {
   type: string
@@ -52,6 +53,88 @@ function gapsOf(editor: Editor): { pos: number; kind: string; inline: boolean }[
 }
 
 const pageDomGaps = (editor: Editor) => editor.view.dom.querySelectorAll('.page-gap').length
+
+describe('page layout when saving', () => {
+  it('keeps the mounted page boundary when the saved file renumbers the surrounding blocks', () => {
+    const blocks = [para('page one'), para('page two'), para('last')]
+    const editor = createEditor(blocks)
+    setPageGaps(editor.view, [{ el: editor.view.dom.children[1] as HTMLElement, metrics: m }])
+    const gap = editor.view.dom.querySelector('.page-gap')
+    expect(gap).not.toBeNull()
+    const saved = editor.schema.nodeFromJSON({
+      type: 'doc',
+      content: blocks.map((b, i) => ({ ...b, attrs: { docxIndex: i } })),
+    })
+    editor.view.dispatch(rebaseSavedContent(editor.state, saved))
+    expect(editor.state.doc.eq(saved)).toBe(true)
+    expect(editor.view.dom.querySelector('.page-gap')).toBe(gap)
+  })
+
+  it.each(['text', 'indent'])(
+    'does not reuse an old boundary for changed %s at the same positions',
+    (change) => {
+      // Large replacements are deliberately outside the small local-edit gap retention rule.
+      const first = 'a'.repeat(250)
+      const second = 'b'.repeat(250)
+      const editor = createEditor([para(first), para(second)])
+      setPageGaps(editor.view, [{ el: editor.view.dom.children[1] as HTMLElement, metrics: m }])
+      const saved = editor.schema.nodeFromJSON({
+        type: 'doc',
+        content: (change === 'text' ? [second, first] : [first, second]).map((s, i) => ({
+          ...para(s),
+          attrs: { docxIndex: i, indentLeft: change === 'indent' ? 720 : null },
+        })),
+      })
+      editor.view.dispatch(rebaseSavedContent(editor.state, saved))
+      expect(editor.state.doc.eq(saved)).toBe(true)
+      expect(pageDomGaps(editor)).toBe(0)
+    },
+  )
+
+  // The editor holds a formatting choice on an empty cell that the file never has, so
+  // the first difference is inside an isolating table cell and the last one outside it.
+  it.each([
+    ['one empty cell and the text below the table', ['b', null]],
+    ['two empty cells', ['b', 'b']],
+  ])('keeps the table whole when a pending format differs in %s', (_name, caretMarks) => {
+    const cell = (text: string, marks: string | null = null): JsonNode => ({
+      type: 'docTableCell',
+      content: [{ ...para(text), attrs: { docxIndex: null, caretMarks: marks } }],
+    })
+    const doc = (marks: (string | null)[], docxIndex: number | null): JsonNode[] => [
+      para('Intro'),
+      {
+        type: 'docTable',
+        content: [
+          { type: 'docTableRow', content: [cell('Name'), cell('Total')] },
+          { type: 'docTableRow', content: [cell('', marks[0]), cell('', marks[1])] },
+        ],
+      },
+      { ...para('New line'), attrs: { docxIndex } },
+    ]
+    const editor = createEditor(doc(caretMarks, null))
+    const saved = editor.schema.nodeFromJSON({
+      type: 'doc',
+      content: doc([null, null], caretMarks[1] ? null : 2),
+    })
+    editor.view.dispatch(rebaseSavedContent(editor.state, saved))
+    expect(editor.state.doc.eq(saved)).toBe(true)
+  })
+
+  it('preserves the neighbouring pages across insertion and deletion of repeated text', () => {
+    const editor = createEditor([para('first'), para('next page'), para('aaaa')])
+    setPageGaps(editor.view, [{ el: editor.view.dom.children[1] as HTMLElement, metrics: m }])
+    for (const ending of ['aaaaaa', 'aaaa']) {
+      const saved = editor.schema.nodeFromJSON({
+        type: 'doc',
+        content: [para('first'), para('next page'), para(ending)],
+      })
+      editor.view.dispatch(rebaseSavedContent(editor.state, saved))
+      expect(editor.state.doc.eq(saved)).toBe(true)
+      expect(pageDomGaps(editor)).toBe(1)
+    }
+  })
+})
 
 describe('page gaps across edits next to them', () => {
   // "Hello world " ends page 1, "máxima de 25MB" opens page 2 (one paragraph)

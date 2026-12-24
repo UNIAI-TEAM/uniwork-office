@@ -1,0 +1,144 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openUniNote } from './helpers/uninote-renderer'
+
+const header = {
+  icon: null,
+  updatedBy: 'member1',
+  updatedAt: '2026-01-01T09:00:00Z',
+  visibility: 'restricted' as const,
+  viaGrant: false,
+  shelved: false,
+}
+const note = {
+  id: 'page1',
+  workspaceId: 'w1',
+  revision: '4',
+  title: 'Old',
+  content: { type: 'doc', content: [] },
+  header,
+  actions: { title: 'Old', revision: '4', level: 'edit', share: true },
+}
+
+let open: Awaited<ReturnType<typeof openUniNote>> | undefined
+afterEach(() => open?.close())
+
+async function start(extra: Record<string, unknown> = {}) {
+  let revision = 4
+  const bridge = {
+    load: vi.fn(async () => ({ ok: true, note, editable: true, language: 'vi', dark: false })),
+    save: vi.fn(async (input: { title: string }) => ({
+      ok: true,
+      note: { ...note, title: input.title, revision: String(++revision) },
+    })),
+    headerDetails: vi.fn(async () => ({
+      documentId: 'page1',
+      updatedBy: 'member1',
+      author: 'Mai',
+      access: 'private',
+    })),
+    dirty: vi.fn(),
+    onLock: () => () => {},
+    actions: {},
+    ...extra,
+  }
+  open = await openUniNote(bridge)
+  await vi.waitFor(() => expect(open!.doc.querySelector('[data-title]')).toBeTruthy())
+  return { ui: open, bridge }
+}
+
+describe('UniNote window', () => {
+  it('saves under the untitled name while the title is empty', async () => {
+    const { ui, bridge } = await start()
+    ui.type('[data-title]', '')
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalled(), { timeout: 3000 })
+    expect(bridge.save.mock.calls[0]![0].title).toBe('documents.detail.untitled')
+  })
+
+  it('turns pasted line breaks in the title into spaces', async () => {
+    const { ui, bridge } = await start()
+    ui.type('[data-title]', 'First line\r\n\nSecond line')
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalled(), { timeout: 3000 })
+    expect(bridge.save.mock.calls[0]![0].title).toBe('First line Second line')
+  })
+
+  it('keeps the author under the title across an autosave made offline', async () => {
+    const headerDetails = vi
+      .fn()
+      .mockResolvedValueOnce({
+        documentId: 'page1',
+        updatedBy: 'member1',
+        author: 'Mai',
+        access: 'private',
+      })
+      // Main answers with unknowns when its member and share reads fail.
+      .mockResolvedValue({ documentId: 'page1', updatedBy: 'member1', author: null, access: null })
+    const { ui, bridge } = await start({ headerDetails })
+    await vi.waitFor(() => expect(ui.doc.querySelector('[data-author]')).toBeTruthy())
+    ui.type('[data-title]', 'New')
+    ui.saveShortcut()
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 100))
+    expect(ui.doc.querySelector('[data-author]')?.textContent).toBe('Mai')
+  })
+
+  it('stops showing Private after a grant when the new share list cannot be read', async () => {
+    const headerDetails = vi
+      .fn()
+      .mockResolvedValueOnce({
+        documentId: 'page1',
+        updatedBy: 'member1',
+        author: 'Mai',
+        access: 'private',
+      })
+      .mockResolvedValue({ documentId: 'page1', updatedBy: 'member1', author: null, access: null })
+    const details = { ...note.actions, invite: true }
+    const actions = {
+      details: async () => details,
+      access: async () => ({ details, level: 'manage', grants: [] }),
+      people: async () => [{ id: 'person', name: 'Lan' }],
+      invite: vi.fn(async () => 'granted'),
+    }
+    const { ui } = await start({ actions, headerDetails })
+    const chip = () => ui.doc.querySelector('[data-access]')?.textContent
+    await vi.waitFor(() => expect(chip()).toBe('private'))
+
+    ui.press('Chia sẻ')
+    await vi.waitFor(() => expect(ui.doc.querySelector('dialog input')).toBeTruthy())
+    ui.type('dialog input', 'Lan')
+    await vi.waitFor(() => ui.press('Tìm người'))
+    await vi.waitFor(() => expect(ui.doc.querySelector('dialog select')).toBeTruthy())
+    ui.type('dialog select', 'person')
+    await new Promise((r) => setTimeout(r, 50))
+    ui.press('Cấp quyền xem')
+    await vi.waitFor(() => expect(headerDetails).toHaveBeenCalledTimes(2))
+    await new Promise((r) => setTimeout(r, 50))
+
+    expect(actions.invite).toHaveBeenCalledWith('Lan', 'person')
+    expect(chip()).toBeUndefined()
+    expect(ui.doc.querySelector('[data-author]')?.textContent).toBe('Mai')
+  })
+
+  it('shows visibility as a label and dates in the reader language', async () => {
+    const created = '2026-03-05T08:30:00.000Z'
+    const actions = {
+      details: async () => ({ ...note.actions, visibility: 'restricted', created }),
+      history: async () => ({ items: [{ number: 1, label: null, created }], next: null }),
+    }
+    const { ui } = await start({ actions })
+    const shown = () => ui.doc.querySelector('dialog')?.textContent ?? ''
+    const local = new Date(created).toLocaleString('vi')
+
+    ui.press('Chi tiết')
+    // "Private" would be wrong once somebody has been given access
+    await vi.waitFor(() => expect(shown()).toContain('Hạn chế'))
+    expect(shown()).toContain(local)
+    expect(shown()).not.toContain(created)
+
+    ui.press('Đóng')
+    ui.doc.querySelector('dialog')!.dispatchEvent(new ui.doc.defaultView!.Event('close'))
+    await vi.waitFor(() => expect(shown()).toBe(''))
+    ui.press('Lịch sử phiên bản')
+    await vi.waitFor(() => expect(shown()).toContain(local))
+    expect(shown()).not.toContain(created)
+  })
+})

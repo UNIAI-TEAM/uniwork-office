@@ -225,6 +225,24 @@ describe('matchChord: Mac vs Windows modifiers', () => {
 })
 
 describe('matchShortcut: surfaces and guards', () => {
+  it('rejects unknown key names inherited from Object', () => {
+    expect(
+      matchChord(
+        'Ctrl+constructor',
+        keyEvent({ key: 'Dead', code: 'constructor', ctrlKey: true }),
+        'win',
+      ),
+    ).toBe(false)
+  })
+  it('keeps physical digit priority over a typed punctuation chord in a bound web table', () => {
+    const symbol = action({ id: 'minus', win: ['Ctrl+Minus'] })
+    const digit = action({ id: 'six', win: ['Ctrl+6'] })
+    const match = createMatcher([symbol, digit])
+    const azerty = keyEvent({ key: '-', code: 'Digit6', ctrlKey: true })
+    expect(match(azerty, 'win', 'web')).toBe(digit)
+    expect(match({ ...azerty, code: 'Minus' }, 'win', 'web')).toBe(symbol)
+  })
+
   it('uses the web column and the web alternative on web only', () => {
     const ctrlN = keyEvent({ key: 'n', code: 'KeyN', ctrlKey: true })
     const altShiftN = keyEvent({ key: 'N', code: 'KeyN', altKey: true, shiftKey: true })

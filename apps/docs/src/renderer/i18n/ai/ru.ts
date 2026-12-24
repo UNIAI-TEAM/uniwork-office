@@ -1,3 +1,4 @@
+import { clarifyRu } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const ru = {
@@ -199,16 +200,7 @@ export const ru = {
   aiCmdSkipped: ' (пропущено защищенных блоков: {count})',
   aiViewOnlyNotice:
     'Документ только для просмотра: ИИ может читать его и отвечать на вопросы, но не может редактировать.',
-  aiClarifyTitle: 'Несколько вопросов, прежде чем продолжить',
-  aiClarifyDecide: 'Решите за меня',
-  aiClarifyDecideAnswer: '(решите за меня)',
-  aiClarifyMulti: 'Несколько вариантов',
-  aiClarifyNext: 'Далее',
-  aiClarifyPrev: 'Назад',
-  aiClarifyOther: 'Другое (впишите свой вариант)',
-  aiClarifySelected: 'выбрано: {n}',
-  aiClarifySkip: 'Пропустить',
-  aiClarifySubmit: 'Продолжить',
+  ...clarifyRu,
   aiSumClarify: 'Уточнения получены',
   aiSumClarifySkipped: 'Уточнения пропущены',
   aiStarterMindMap: 'Создать ментальную карту документа',

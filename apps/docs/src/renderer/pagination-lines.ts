@@ -1144,9 +1144,66 @@ function clusterLineBands(bands: Array<[number, number]>): Array<[number, number
   return lines
 }
 
+/** Count the exclusions starting/ending at each sorted candidate. A line or a
+ * paragraph excludes whole ranges of cuts; it need not visit every cut in a
+ * tall cell. The prefix sum is nonzero exactly at the forbidden cuts. */
+function rowCutExclusions(
+  candidates: number[],
+  cellLines: Array<Array<[number, number]>>,
+  paraBands: Array<Array<[number, number]>>,
+): Int32Array {
+  const delta = new Int32Array(candidates.length + 1)
+  if (!candidates.length) return delta
+  const first = (matches: (y: number) => boolean) => {
+    let lo = 0
+    let hi = candidates.length
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (matches(candidates[mid])) hi = mid
+      else lo = mid + 1
+    }
+    return lo
+  }
+  const exclude = (from: number, to: number) => {
+    if (from < to) {
+      delta[from]++
+      delta[to]--
+    }
+  }
+  for (const lines of cellLines)
+    for (const [top, bottom] of lines)
+      exclude(
+        first((y) => y > top + 2),
+        first((y) => y >= bottom - 2),
+      )
+
+  for (const bands of paraBands) {
+    const lines = clusterLineBands(bands)
+    if (!lines.length) continue
+    // The first two line ends determine when one, then two lines fit above a
+    // cut. Tops are sorted but bottoms need not be (overlapping small rects).
+    let end1 = Infinity
+    let end2 = Infinity
+    for (const [, end] of lines) {
+      if (end < end1) [end1, end2] = [end, end1]
+      else end2 = Math.min(end2, end)
+    }
+    const top1 = lines[lines.length - 1][0]
+    const top2 = lines[lines.length - 2]?.[0] ?? -Infinity
+    const insideFrom = first((y) => end1 <= y + 2)
+    const insideTo = first((y) => top1 < y - 2)
+    const twoAboveFrom = first((y) => end2 <= y + 2)
+    const twoBelowTo = first((y) => top2 < y - 2)
+    // Only a cut with text on BOTH sides can leave a widow or an orphan.
+    exclude(insideFrom, Math.min(insideTo, twoAboveFrom))
+    exclude(Math.max(insideFrom, twoBelowTo), insideTo)
+  }
+  return delta
+}
+
 /** Pure core of rowCutYs (testable without DOM): per-cell rect bands → safe cut ys.
  *  Candidates are midpoints between a cell's consecutive lines (a zero gap still
- *  counts); a candidate falling inside any cell's line box is unsafe (0.5px
+ *  counts); a candidate falling inside any cell's line box is unsafe (2px
  *  tolerance for sub-pixel jitter). paraBands (per-paragraph line bands across
  *  all cells) add Word's widow/orphan rule to in-row breaks: a cut through a
  *  paragraph must leave at least two of its lines on each side, else the whole
@@ -1166,7 +1223,6 @@ export function cellCutYs(
   forcedCuts: readonly number[] = [],
 ): number[] {
   const cellLines = cellBands.map(clusterLineBands)
-  const paraLines = (paraBands ?? []).map(clusterLineBands)
   const candidates: number[] = []
   for (const lines of cellLines) {
     for (let i = 0; i + 1 < lines.length; i++) {
@@ -1175,20 +1231,12 @@ export function cellCutYs(
   }
   candidates.sort((a, b) => a - b)
   const cuts: number[] = []
-  for (const y of candidates) {
-    if (y <= 2 || y >= rowHeight - 2) continue
-    // 2px tolerance: grazing line boxes of tight table rows overlap their row
-    // boundary by ~1px, and the between-rows midpoint must stay a legal cut
-    if (cellLines.some((lines) => lines.some(([t, b]) => y > t + 2 && y < b - 2))) continue
-    if (
-      paraLines.some((lines) => {
-        const above = lines.filter(([, b]) => b <= y + 2).length
-        const below = lines.filter(([t]) => t >= y - 2).length
-        // the cut is inside this paragraph only when lines exist on both sides
-        return above > 0 && below > 0 && (above < 2 || below < 2)
-      })
-    )
-      continue
+  const delta = rowCutExclusions(candidates, cellLines, paraBands ?? [])
+  let exclusions = 0
+  for (let i = 0; i < candidates.length; i++) {
+    exclusions += delta[i]
+    const y = candidates[i]
+    if (exclusions || y <= 2 || y >= rowHeight - 2) continue
     if (cuts.length > 0 && y - cuts[cuts.length - 1] < 1) continue
     cuts.push(y)
   }

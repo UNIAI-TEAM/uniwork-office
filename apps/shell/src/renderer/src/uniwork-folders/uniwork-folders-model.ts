@@ -246,28 +246,34 @@ export function moveBlockOf(
   targetId: string | null,
   maxDepth: number = FOLDER_MAX_DEPTH,
 ): MoveBlock {
+  return prepareMoveBlock(index, moving, maxDepth)(targetId)
+}
+
+/** Compile the shared selection once before checking every visible destination. */
+export function prepareMoveBlock(
+  index: FolderIndex,
+  moving: MovingItems,
+  maxDepth: number = FOLDER_MAX_DEPTH,
+): (targetId: string | null) => MoveBlock {
   const items = movingItemsOf(moving)
-  const folders = items.filter((item) => item.kind === 'folder')
-  if (targetId !== null) {
-    const path = folderPath(index, targetId)
-    if (folders.some((folder) => path.some((p) => p.id === folder.id))) return 'inside'
+  const parent = items[0]?.parentId
+  const sharedParent = items.every((item) => item.parentId === parent) ? parent : undefined
+  const folderIds = items.filter((item) => item.kind === 'folder').map((item) => item.id)
+  const movingFolders = new Set(folderIds)
+  const height = folderIds.reduce((h, id) => Math.max(h, index.get(id)?.height ?? 1), 1)
+  return (targetId) => {
+    const target = targetId === null ? undefined : index.get(targetId)
+    if (movingFolders.size) {
+      for (let at = target; at; at = at.parentId ? index.get(at.parentId) : undefined) {
+        if (movingFolders.has(at.id)) return 'inside'
+      }
+    }
+    if (targetId === sharedParent) return 'current'
+    if (folderIds.length && workspaceFolderIntoMyFolder(folderIds, targetId, index)) {
+      return 'my_folder'
+    }
+    return (target?.depth ?? 0) + height > maxDepth ? 'deep' : null
   }
-  if (items.length > 0 && items.every((item) => item.parentId === targetId)) return 'current'
-  // UNI-2066: a workspace folder never lands in My Folder or under it (the server answers 422)
-  if (
-    targetId !== null &&
-    folders.length > 0 &&
-    workspaceFolderIntoMyFolder(
-      folders.map((folder) => folder.id),
-      targetId,
-      index,
-    )
-  ) {
-    return 'my_folder'
-  }
-  const height = Math.max(1, ...folders.map((folder) => index.get(folder.id)?.height ?? 1))
-  const targetDepth = targetId === null ? 0 : (index.get(targetId)?.depth ?? 0)
-  return targetDepth + height > maxDepth ? 'deep' : null
 }
 
 // ── Breadcrumb ──────────────────────────────────────────

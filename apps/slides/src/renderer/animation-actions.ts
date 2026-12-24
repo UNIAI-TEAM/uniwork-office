@@ -136,12 +136,30 @@ export function applyMotionPath(ctx: ActionCtx, path: string): void {
   ctx.setStatus(t('appStatusMotionPathAdded'))
 }
 
+/** An imported motion path is saved from its own XML, so the new duration has to go in there. */
+function withMotionDuration(presetXml: string, durationMs: number): string {
+  // The list shows both directions of an auto-reversing path as one duration
+  const ms = /\bautoRev="1"/.test(presetXml) ? durationMs / 2 : durationMs
+  return presetXml.replace(
+    /(<p:animMotion\b[\s\S]*?\sdur=")\d+/,
+    (_, head: string) => head + Math.max(1, Math.round(ms)),
+  )
+}
+
 export function patchAnimTiming(
   ctx: ActionCtx,
   patch: { trigger?: AnimTrigger; durationMs?: number; delayMs?: number },
 ): void {
   if (ctx.timingIdx < 0) return
-  const next = ctx.animations.map((a, i) => (i === ctx.timingIdx ? { ...a, ...patch } : a))
+  const next = ctx.animations.map((a, i) => {
+    if (i !== ctx.timingIdx) return a
+    const { durationMs } = patch
+    const presetXml =
+      a.effect === 'motionPath' && durationMs != null && a.presetXml
+        ? { presetXml: withMotionDuration(a.presetXml, durationMs) }
+        : {}
+    return { ...a, ...patch, ...presetXml }
+  })
   void commitAnimations(ctx, next)
 }
 

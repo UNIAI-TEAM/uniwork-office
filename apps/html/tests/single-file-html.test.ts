@@ -84,6 +84,42 @@ describe('inlineImagesForSingleFile', () => {
     expect(r.html).not.toContain('assets/logo.png')
   })
 
+  it('does not inline CSS-looking prose, quoted CSS content, comments, or script strings', async () => {
+    const text = `<p>url(assets/logo.png)</p><script>const s = 'url(assets/logo.png)'</script><style>/* url(assets/logo.png) */p::after{content:'url(assets/logo.png)'} p{background:url(assets/logo.png)}</style>`
+    const result = await inlineImagesForSingleFile(text, docPath)
+    expect(result.inlined).toBe(1)
+    expect(result.html).toBe(
+      text.replace('background:url(assets/logo.png)', `background:url(${PNG_DATA_URL})`),
+    )
+  })
+
+  it('inlines a noscript fallback and names the pictures it leaves in scripts', async () => {
+    const r = await inlineImagesForSingleFile(
+      `<img data-src="x"><noscript><img src="assets/logo.png"></noscript><script>s='<img src="assets/late.png">'</script>`,
+      docPath,
+    )
+    expect(r.html).toContain('<noscript><img src="data:image/png;base64,')
+    expect(r.html).toContain(`s='<img src="assets/late.png">'`)
+    expect(r.skipped).toEqual(['assets/late.png'])
+  })
+
+  it('names a picture that a click handler writes', async () => {
+    const r = await inlineImagesForSingleFile(
+      `<button onclick="this.innerHTML='&lt;img src=assets/logo.png&gt;'">Show</button>`,
+      docPath,
+    )
+    expect(r.skipped).toEqual(['assets/logo.png'])
+  })
+
+  it('names a script picture that the page also shows, and one in script CSS', async () => {
+    const r = await inlineImagesForSingleFile(
+      `<img src="assets/logo.png"><script>s='<img src="assets/logo.png">';c='a{background:url(outside.png)}';go=url(handler)</script>`,
+      docPath,
+    )
+    expect(r.inlined).toBe(1)
+    expect(r.skipped).toEqual(['assets/logo.png', 'outside.png'])
+  })
+
   it('inlines indented <img> tags: pretty-printed markup is not a Markdown code block', async () => {
     const html = [
       '<html>',

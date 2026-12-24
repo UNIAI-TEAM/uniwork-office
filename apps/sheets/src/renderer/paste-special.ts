@@ -175,18 +175,6 @@ export function pasteSpecialAvailability(source: PasteSpecialSource): PasteSpeci
   }
 }
 
-export function transposeGrid<T>(grid: CellGrid<T>): T[][] {
-  const rows = grid.length
-  const cols = rows === 0 ? 0 : Math.max(...grid.map((row) => row.length))
-  const out: T[][] = []
-  for (let c = 0; c < cols; c++) {
-    const line: T[] = []
-    for (let r = 0; r < rows; r++) line.push(grid[r]![c] as T)
-    out.push(line)
-  }
-  return out
-}
-
 export function isBlankSourceCell(cell: SourceCell): boolean {
   if (!cell) return true
   const hasValue = cell.v !== null && cell.v !== undefined && cell.v !== ''
@@ -358,9 +346,10 @@ export function buildPasteGrid(
   relocate: RelocateFormula,
   linkSheetName: string | null,
 ): { rows: number; columns: number; cells: (ICellData | null)[][] } {
-  const grid = options.transpose && !options.link ? transposeGrid(source) : source
-  const srcRows = grid.length
-  const srcCols = srcRows === 0 ? 0 : Math.max(...grid.map((row) => row.length))
+  const transpose = options.transpose && !options.link
+  const width = source.reduce((max, row) => Math.max(max, row.length), 0)
+  const srcRows = transpose ? width : source.length
+  const srcCols = transpose ? source.length : width
   if (srcRows === 0 || srcCols === 0) return { rows: 0, columns: 0, cells: [] }
   const tile =
     target.rows % srcRows === 0 &&
@@ -372,7 +361,9 @@ export function buildPasteGrid(
   for (let r = 0; r < rows; r++) {
     const line: (ICellData | null)[] = []
     for (let c = 0; c < columns; c++) {
-      const entry = grid[r % srcRows]?.[c % srcCols] ?? null
+      const sr = r % srcRows
+      const sc = c % srcCols
+      const entry = transpose ? source[sc]?.[sr] : source[sr]?.[sc]
       const targetRow = target.startRow + r
       const targetColumn = target.startColumn + c
       if (!entry) {

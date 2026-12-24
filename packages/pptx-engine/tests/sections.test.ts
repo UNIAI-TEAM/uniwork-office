@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
   addSection,
+  deleteSlide,
+  duplicateSlide,
   getSections,
   moveSection,
   moveSlide,
@@ -66,6 +68,34 @@ describe('sections (p14:sectionLst)', () => {
     ])
     // The fixture's first slide has sldId 256
     expect(presXml(opened)).toContain('<p14:sldId id="256"/>')
+  })
+
+  it('keeps every slide in its section when one is added after the last slide was deleted', async () => {
+    const opened = await open()
+    addSection(opened, 3, 'Second')
+    expect(deleteSlide(opened, 4)).toBe(true)
+    expect(duplicateSlide(opened, 0)).not.toBeNull()
+    const again = await openPptx(await savePptx(opened))
+    const { sections } = normalizeSections(getSections(again), 5)
+    expect(sections.map((s) => s.slideIndices)).toEqual([[0, 1, 2, 3], [4]])
+  })
+
+  it('does the same when the section list names slides by relationship id', async () => {
+    const opened = await open()
+    addSection(opened, 3, 'Second')
+    const byRid = presXml(opened).replace(
+      /<p14:sldId id="(\d+)"/g,
+      (_, id: string) => `<p14:sldId id="rId${Number(id) - 256 + 7}"`,
+    )
+    opened.archive.entries.set('ppt/presentation.xml', Buffer.from(byRid, 'utf8'))
+    expect(getSections(opened).map((s) => s.slideIndices)).toEqual([
+      [0, 1, 2],
+      [3, 4],
+    ])
+    expect(deleteSlide(opened, 4)).toBe(true)
+    expect(duplicateSlide(opened, 0)).not.toBeNull()
+    const { sections } = normalizeSections(getSections(opened), 5)
+    expect(sections.map((s) => s.slideIndices)).toEqual([[0, 1, 2, 3], [4]])
   })
 
   it('addSection: sectionless document auto-gains a default section; then split an existing section', async () => {

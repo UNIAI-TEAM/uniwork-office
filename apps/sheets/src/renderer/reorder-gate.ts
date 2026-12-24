@@ -103,17 +103,21 @@ export function rangeHasStreamedFormulas(
   // An index that overflowed and was dropped cannot prove the range clean.
   if (state.formulaTextTruncated.has(sheetId)) return true
   const ops = state.editJournal.structuralOps.get(sheetId) ?? []
-  const inRanges = (fileRow: number, fileColumn: number): boolean => {
-    const row = ops.length === 0 ? fileRow : fileToScreen(ops, 'row', fileRow)
-    const column = ops.length === 0 ? fileColumn : fileToScreen(ops, 'column', fileColumn)
-    if (row === null || column === null) return false
-    return ranges.some(
+  const covered = (row: number, column: number): boolean =>
+    ranges.some(
       (range) =>
         row >= range.startRow &&
         row <= range.endRow &&
         column >= range.startColumn &&
         column <= range.endColumn,
     )
+  const inRanges = (fileRow: number, fileColumn: number): boolean => {
+    const row = ops.length === 0 ? fileRow : fileToScreen(ops, 'row', fileRow)
+    const column = ops.length === 0 ? fileColumn : fileToScreen(ops, 'column', fileColumn)
+    return row !== null && column !== null && covered(row, column)
+  }
+  for (const entry of state.editJournal.cells.get(sheetId)?.values() ?? []) {
+    if (entry.heldFormula !== undefined && covered(entry.row, entry.column)) return true
   }
   for (const key of state.formulaText.get(sheetId)?.keys() ?? []) {
     const separator = key.indexOf(':')

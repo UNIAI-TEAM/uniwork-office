@@ -2,19 +2,12 @@ import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { VIEW_IMAGE_CHANNEL, type MarkdownImage, type PdfInternalLink } from '../shared/ipc'
-import type { AiPanelPrefs } from '@genoffice/ui'
 import type {
-  AiStreamChunk,
   AiStreamRequest,
   DesktopApi,
   MenuCommand,
-  AutoSaveDefault,
   PrintJobOptions,
   PrintPaper,
-  ContextMenuRequest,
-  DocTheme,
-  UiTheme,
-  ZoteroRendererRequest,
   MergeOutputRequest,
 } from '../shared/ipc'
 import type { ProjectApi } from '@genoffice/project-store'
@@ -25,78 +18,62 @@ import { installUniworkCloudStatusBridge } from '@genoffice/electron-utils/uniwo
 import { installUniworkCommentsBridge } from '@genoffice/electron-utils/comments-bridge'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 
+// Keep subscriptions private to this preload: callers choose a named API, never a channel.
+function listen<T extends unknown[]>(
+  channel: string,
+  listener: (event: IpcRendererEvent, ...values: T) => void,
+) {
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
+
+function onValue<T>(channel: string, handler: (value: T) => void) {
+  return listen(channel, (_event, value: T) => handler(value))
+}
+
+function onSignal(channel: string, handler: () => void) {
+  return listen(channel, () => handler())
+}
+
+// A native Save can arrive after navigation but before React subscribes. Only
+// remember Save, once, for this renderer's initial document.
+let earlySave = false
+const stopEarlySave = listen('menu:command', (_event, command: MenuCommand) => {
+  if (command === 'save') earlySave = true
+})
+
 const api: DesktopApi = {
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
   getSystemLocale: () => ipcRenderer.invoke('docs:system-locale'),
   getCommentAuthor: (path) => ipcRenderer.invoke('docs:comment-author', path),
-  onCommentAuthorChanged: (handler) => {
-    const listener = () => handler()
-    ipcRenderer.on('uniwork:comment-author-changed', listener)
-    return () => ipcRenderer.removeListener('uniwork:comment-author-changed', listener)
-  },
-  onLanguageChanged: (handler) => {
-    const listener = (
-      _event: IpcRendererEvent,
-      lang: 'zh' | 'en' | 'ja' | 'ko' | 'fr' | 'de' | 'es' | 'th' | 'id' | 'ru' | 'ar',
-    ) => handler(lang)
-    ipcRenderer.on('app:language-changed', listener)
-    return () => ipcRenderer.removeListener('app:language-changed', listener)
-  },
+  onCommentAuthorChanged: (handler) => onSignal('uniwork:comment-author-changed', handler),
+  onLanguageChanged: (handler) => onValue('app:language-changed', handler),
   getTheme: () => ipcRenderer.invoke('app:get-theme'),
-  onThemeChanged: (handler) => {
-    const listener = (_event: IpcRendererEvent, theme: UiTheme) => handler(theme)
-    ipcRenderer.on('app:theme-changed', listener)
-    return () => ipcRenderer.removeListener('app:theme-changed', listener)
-  },
+  onThemeChanged: (handler) => onValue('app:theme-changed', handler),
   getDocumentTheme: async () => {
     const result: unknown = await ipcRenderer.invoke('app:get-document-theme')
     return result === 'dark' || result === 'light' ? result : 'follow'
   },
-  onDocumentThemeChanged: (handler) => {
-    const listener = (_event: IpcRendererEvent, theme: DocTheme) => handler(theme)
-    ipcRenderer.on('app:document-theme-changed', listener)
-    return () => ipcRenderer.removeListener('app:document-theme-changed', listener)
-  },
+  onDocumentThemeChanged: (handler) => onValue('app:document-theme-changed', handler),
   getMeasurementUnit: () => ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.get),
   setMeasurementUnit: (unit, onlyIfUnset) =>
     ipcRenderer.invoke(MEASUREMENT_UNIT_CHANNELS.set, unit, onlyIfUnset),
-  onMeasurementUnitChanged: (handler) => {
-    const listener = (_event: IpcRendererEvent, state: unknown) => handler(state)
-    ipcRenderer.on(MEASUREMENT_UNIT_CHANNELS.changed, listener)
-    return () => ipcRenderer.removeListener(MEASUREMENT_UNIT_CHANNELS.changed, listener)
-  },
+  onMeasurementUnitChanged: (handler) => onValue(MEASUREMENT_UNIT_CHANNELS.changed, handler),
   getAutoSaveDefault: () => ipcRenderer.invoke('app:get-auto-save-default'),
-  onAutoSaveDefaultChanged: (handler) => {
-    const listener = (_event: IpcRendererEvent, value: AutoSaveDefault) => handler(value)
-    ipcRenderer.on('app:auto-save-default-changed', listener)
-    return () => ipcRenderer.removeListener('app:auto-save-default-changed', listener)
-  },
+  onAutoSaveDefaultChanged: (handler) => onValue('app:auto-save-default-changed', handler),
   getAuthorName: () => ipcRenderer.invoke('app:get-author-name'),
   onAuthorNameChanged: (handler) => {
     const listener = (_event: IpcRendererEvent, name: unknown) => {
       if (typeof name === 'string') handler(name)
     }
-    ipcRenderer.on('app:author-name-changed', listener)
-    return () => ipcRenderer.removeListener('app:author-name-changed', listener)
+    return listen('app:author-name-changed', listener)
   },
   getAiPanelPrefs: () => ipcRenderer.invoke('app:get-ai-panel-prefs'),
   setAiPanelPrefs: (patch) => ipcRenderer.invoke('app:set-ai-panel-prefs', patch),
-  onAiPanelPrefsChanged: (handler) => {
-    const listener = (_event: IpcRendererEvent, prefs: AiPanelPrefs) => handler(prefs)
-    ipcRenderer.on('app:ai-panel-prefs-changed', listener)
-    return () => ipcRenderer.removeListener('app:ai-panel-prefs-changed', listener)
-  },
-  onChromePressed: (handler) => {
-    const listener = () => handler()
-    ipcRenderer.on('app:chrome-pressed', listener)
-    return () => ipcRenderer.removeListener('app:chrome-pressed', listener)
-  },
+  onAiPanelPrefsChanged: (handler) => onValue('app:ai-panel-prefs-changed', handler),
+  onChromePressed: (handler) => onSignal('app:chrome-pressed', handler),
   zoteroCommand: (command) => ipcRenderer.invoke('zotero:command', command),
-  onZoteroRequest: (handler) => {
-    const listener = (_event: IpcRendererEvent, request: ZoteroRendererRequest) => handler(request)
-    ipcRenderer.on('zotero:request', listener)
-    return () => ipcRenderer.removeListener('zotero:request', listener)
-  },
+  onZoteroRequest: (handler) => onValue('zotero:request', handler),
   respondToZotero: (response) => ipcRenderer.send('zotero:response', response),
   openDocx: () => ipcRenderer.invoke('docs:open'),
   pickWordImport: (kind: 'combine' | 'theme') => ipcRenderer.invoke('docs:pick-word-import', kind),
@@ -144,18 +121,8 @@ const api: DesktopApi = {
   headlessExportDone: (result: { ok: boolean; error?: string }) =>
     ipcRenderer.send('docs:headless-export-done', result),
   createDocument: (request) => ipcRenderer.invoke('docs:create-document', request),
-  onOpenDocx: (handler) => {
-    const listener = (_event: IpcRendererEvent, result: Parameters<typeof handler>[0]) =>
-      handler(result)
-    ipcRenderer.on('docs:opened', listener)
-    return () => ipcRenderer.removeListener('docs:opened', listener)
-  },
-  onRenamedDocx: (handler) => {
-    const listener = (_event: IpcRendererEvent, paths: Parameters<typeof handler>[0]) =>
-      handler(paths)
-    ipcRenderer.on('docs:renamed', listener)
-    return () => ipcRenderer.removeListener('docs:renamed', listener)
-  },
+  onOpenDocx: (handler) => onValue('docs:opened', handler),
+  onRenamedDocx: (handler) => onValue('docs:renamed', handler),
   saveDocx: (path: string, data: ArrayBuffer, auto?: boolean) =>
     ipcRenderer.invoke('docs:save', path, data, auto === true),
   writeRecoveryCopy: (path: string, data: ArrayBuffer) =>
@@ -172,26 +139,17 @@ const api: DesktopApi = {
         cb(payload.path)
       }
     }
-    ipcRenderer.on('uniwork:doc-state-changed', listener)
-    return () => ipcRenderer.removeListener('uniwork:doc-state-changed', listener)
+    return listen('uniwork:doc-state-changed', listener)
   },
   uniworkReadOnlySave: (path?: string) => ipcRenderer.invoke('docs:uniwork-read-only-save', path),
-  onTeardown: (handler) => {
-    const listener = () => handler()
-    ipcRenderer.on('docs:teardown', listener)
-    return () => ipcRenderer.removeListener('docs:teardown', listener)
-  },
+  onTeardown: (handler) => onSignal('docs:teardown', handler),
   respellKick: () => ipcRenderer.invoke('docs:respell-kick'),
   spellDiag: (line: string) => ipcRenderer.send('docs:spell-diag', line),
   armContextMenu: () => ipcRenderer.send('docs:context-menu-arm'),
   claimContextMenu: (seq: number) => {
     ipcRenderer.sendSync('docs:context-menu-claim', seq)
   },
-  onContextMenuRequest: (handler) => {
-    const listener = (_event: IpcRendererEvent, request: ContextMenuRequest) => handler(request)
-    ipcRenderer.on('docs:context-menu', listener)
-    return () => ipcRenderer.removeListener('docs:context-menu', listener)
-  },
+  onContextMenuRequest: (handler) => onValue('docs:context-menu', handler),
   spellAddWord: (word: string) => ipcRenderer.invoke('docs:spell-add-word', word),
   spellIgnoreWord: (word: string) => ipcRenderer.invoke('docs:spell-ignore-word', word),
   spellReplace: (word: string) => ipcRenderer.invoke('docs:spell-replace', word),
@@ -201,14 +159,9 @@ const api: DesktopApi = {
     ipcRenderer.invoke('docs:save-as', defaultName, data, sourcePath ?? null),
   saveDocxNew: (defaultName: string, data: ArrayBuffer) =>
     ipcRenderer.invoke('docs:save-new', defaultName, data),
-  saveDocxTo: (path: string, data: ArrayBuffer, overwrite: boolean) =>
-    ipcRenderer.invoke('docs:save-to', path, data, overwrite === true),
-  onMcpCommand: (handler) => {
-    const listener = (_event: IpcRendererEvent, message: Parameters<typeof handler>[0]) =>
-      handler(message)
-    ipcRenderer.on('docs:mcp-command', listener)
-    return () => ipcRenderer.removeListener('docs:mcp-command', listener)
-  },
+  saveDocxTo: (path: string, data: ArrayBuffer, overwrite: boolean, sourcePath: string | null) =>
+    ipcRenderer.invoke('docs:save-to', path, data, overwrite === true, sourcePath),
+  onMcpCommand: (handler) => onValue('docs:mcp-command', handler),
   reportMcpResult: (result) => ipcRenderer.send('docs:mcp-result', result),
   signalMcpReady: () => ipcRenderer.send('docs:mcp-ready'),
   getRecentFiles: () => ipcRenderer.invoke('docs:recent'),
@@ -259,18 +212,10 @@ const api: DesktopApi = {
   writeExportImage: (dir: string, fileName: string, pngBase64: string) =>
     ipcRenderer.invoke('docs:write-export-image', dir, fileName, pngBase64),
   saveImageAs: (src: string) => ipcRenderer.invoke('docs:save-image-as', src),
-  onViewImage: (handler) => {
-    const listener = (_event: IpcRendererEvent, src: string) => handler(src)
-    ipcRenderer.on(VIEW_IMAGE_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(VIEW_IMAGE_CHANNEL, listener)
-  },
+  onViewImage: (handler) => onValue(VIEW_IMAGE_CHANNEL, handler),
   getAiSettings: () => ipcRenderer.invoke('ai:get-settings'),
   setAiSettings: (settings) => ipcRenderer.invoke('ai:set-settings', settings),
-  onAiSettingsChanged: (handler) => {
-    const listener = () => handler()
-    ipcRenderer.on('ai:settings-changed', listener)
-    return () => ipcRenderer.removeListener('ai:settings-changed', listener)
-  },
+  onAiSettingsChanged: (handler) => onSignal('ai:settings-changed', handler),
   skillsList: () => ipcRenderer.invoke('ai:skills-list'),
   skillText: (name: string) => ipcRenderer.invoke('ai:skill-text', name),
   openSkillsSettings: () => ipcRenderer.invoke('ai:open-skills-settings'),
@@ -306,28 +251,21 @@ const api: DesktopApi = {
   arrangeAllWindows: () => ipcRenderer.invoke('win:arrange-all'),
   gatherWindows: () => ipcRenderer.invoke('win:gather'),
   detachedWindowCount: () => ipcRenderer.invoke('win:detached-count'),
-  onDetachedWindowsChanged: (handler: (count: number) => void) => {
-    const listener = (_event: IpcRendererEvent, count: number) => handler(count)
-    ipcRenderer.on('win:detached-changed', listener)
-    return () => ipcRenderer.removeListener('win:detached-changed', listener)
-  },
+  onDetachedWindowsChanged: (handler) => onValue('win:detached-changed', handler),
   focusDocsTab: (id: string) => ipcRenderer.invoke('win:focus', id),
-  onAiStream: (handler: (chunk: AiStreamChunk) => void) => {
-    const listener = (_event: IpcRendererEvent, chunk: AiStreamChunk) => handler(chunk)
-    ipcRenderer.on('ai:stream-chunk', listener)
-    return () => ipcRenderer.removeListener('ai:stream-chunk', listener)
-  },
+  onAiStream: (handler) => onValue('ai:stream-chunk', handler),
   onMenuCommand: (handler: (command: MenuCommand, payload?: string) => void) => {
     const listener = (_event: IpcRendererEvent, command: MenuCommand, payload?: string) =>
       handler(command, payload)
-    ipcRenderer.on('menu:command', listener)
-    return () => ipcRenderer.removeListener('menu:command', listener)
+    const off = listen('menu:command', listener)
+    stopEarlySave()
+    if (earlySave) {
+      earlySave = false
+      handler('save')
+    }
+    return off
   },
-  onCloseCheck: (handler: () => void) => {
-    const listener = () => handler()
-    ipcRenderer.on('docs:close-check', listener)
-    return () => ipcRenderer.removeListener('docs:close-check', listener)
-  },
+  onCloseCheck: (handler) => onSignal('docs:close-check', handler),
   reportViewMenuState: (state: { aiSidebar: boolean; darkCanvas: boolean }) =>
     ipcRenderer.send('docs:view-menu-state', {
       aiSidebar: state?.aiSidebar === true,
@@ -339,11 +277,7 @@ const api: DesktopApi = {
       autoSave: state?.autoSave === true,
       filePath: typeof state?.filePath === 'string' ? state.filePath : null,
     }),
-  onCloseSaveRequest: (handler: () => void) => {
-    const listener = () => handler()
-    ipcRenderer.on('docs:close-save-request', listener)
-    return () => ipcRenderer.removeListener('docs:close-save-request', listener)
-  },
+  onCloseSaveRequest: (handler) => onSignal('docs:close-save-request', handler),
   reportCloseSaveResult: (ok: boolean) => ipcRenderer.send('docs:close-save-result', ok === true),
 }
 

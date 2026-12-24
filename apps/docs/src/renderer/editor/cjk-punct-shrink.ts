@@ -1,12 +1,11 @@
 import { Extension } from '@tiptap/core'
 import { isEastAsianChar, isEastAsianLangTag, isHangulChar } from '@genoffice/docx-engine'
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
-import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { PluginKey } from '@tiptap/pm/state'
+import { Decoration, type DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { SettledParagraphCache, noteFloatTransaction } from './settled-measure'
+import { shrinkPlugin, shrinkView } from './shrink-view'
 import { sameLine } from './justify-shrink'
 import { rangeSlot } from '../dom-range'
-import { PHASED_CONTENT_SETTLED_EVENT, isPhasedContentPending } from '../phased-content'
 
 /**
  * Word's CJK line breaking (settings characterSpacingControl =
@@ -128,9 +127,6 @@ const NOISE = 0.25
 /** paragraphs beyond this many characters skip (per-char measurement cost) */
 const PARA_CHAR_BUDGET = 4000
 
-const MEASURE_RETRY_MAX = 10
-const MEASURE_SIGS_MAX = 12
-
 export interface CjkPunctShrinkStorage {
   /** settings.xml characterSpacingControl compresses punctuation */
   enabled: boolean
@@ -142,11 +138,7 @@ export interface CjkPunctShrinkStorage {
   docEastAsiaLang: string | null
 }
 
-/** dispatched on document after the doc-scoped <style> commits (App) */
-export const DOC_CSS_COMMITTED_EVENT = 'genoffice:doc-css'
-/** the paginator applied per-block wrap widths (section widths, columns,
- *  letter-spacing): the line breaks the shrink loops measured are stale */
-export const WRAP_WIDTHS_COMMITTED_EVENT = 'genoffice:wrap-widths'
+export { DOC_CSS_COMMITTED_EVENT, WRAP_WIDTHS_COMMITTED_EVENT } from './shrink-view'
 
 export function measuresAlignment(textAlign: string, legacyLayout: boolean): boolean {
   return textAlign === 'justify' || legacyLayout
@@ -403,196 +395,38 @@ function charAdvancePx(font: string, ch: string): number {
   return w
 }
 
-class CjkPunctShrinkView {
-  private lastSig = ''
-  private results = new SettledParagraphCache<MeasuredShrink[]>(shiftShrinks, (r) => r.length === 0)
-  private seenSigs = new Set<string>()
-  private frozen = false
-  private retryRaf = 0
-  private retries = 0
-  private resizeObserver?: ResizeObserver
-  private lastDomWidth = -1
-  private onFontsLoaded = () => {
-    // canvas advances measured before a @font-face finished loading are stale
-    advanceCache.clear()
-    this.invalidate()
-    this.measure()
-  }
-  // style-level w:jc arrives with the doc stylesheet after setContent measured
-  private onDocCss = () => {
-    this.invalidate()
-    this.measure()
-  }
-  private onPhasedSettled = () => {
-    this.invalidate()
-    this.measure()
-  }
-
-  // keep the document from construction: a deferred destroy can run after the global is gone
-  private readonly doc = document
-
-  constructor(
-    private view: EditorView,
-    private storage: CjkPunctShrinkStorage,
-  ) {
-    this.measure()
-    this.doc.fonts?.addEventListener('loadingdone', this.onFontsLoaded)
-    this.doc.addEventListener(DOC_CSS_COMMITTED_EVENT, this.onDocCss)
-    this.doc.addEventListener(WRAP_WIDTHS_COMMITTED_EVENT, this.onDocCss)
-    this.doc.addEventListener(PHASED_CONTENT_SETTLED_EVENT, this.onPhasedSettled)
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => {
-        const w = this.view.dom.offsetWidth
-        if (w === this.lastDomWidth) return
-        this.lastDomWidth = w
-        this.invalidate()
-        this.measure()
-      })
-      this.resizeObserver.observe(view.dom)
-    }
-  }
-
-  /** layout input changed (resize, fonts, stylesheet): every paragraph re-measures */
-  private invalidate() {
-    this.results.clear()
-    this.restartConvergence()
-  }
-
-  private restartConvergence() {
-    this.seenSigs.clear()
-    this.frozen = false
-    this.lastSig = ''
-  }
-
-  update(view: EditorView, prevState: EditorState) {
-    if (view.state.doc !== prevState.doc) {
-      // untouched paragraphs keep their settled results (keyed on node identity)
-      this.restartConvergence()
-    } else if (
-      cjkPunctShrinkPluginKey.getState(view.state) === cjkPunctShrinkPluginKey.getState(prevState)
-    ) {
-      return
-    }
-    this.measure()
-  }
-
-  destroy() {
-    this.doc.fonts?.removeEventListener('loadingdone', this.onFontsLoaded)
-    this.doc.removeEventListener(DOC_CSS_COMMITTED_EVENT, this.onDocCss)
-    this.doc.removeEventListener(WRAP_WIDTHS_COMMITTED_EVENT, this.onDocCss)
-    this.doc.removeEventListener(PHASED_CONTENT_SETTLED_EVENT, this.onPhasedSettled)
-    this.resizeObserver?.disconnect()
-    if (this.retryRaf) cancelAnimationFrame(this.retryRaf)
-  }
-
-  private scheduleRetry() {
-    if (this.retryRaf || this.retries >= MEASURE_RETRY_MAX) return
-    this.retries++
-    this.retryRaf = requestAnimationFrame(() => {
-      this.retryRaf = 0
-      this.measure()
-    })
-  }
-
-  private measure() {
-    if (this.retryRaf) {
-      cancelAnimationFrame(this.retryRaf)
-      this.retryRaf = 0
-    }
-    const { view } = this
-    // a streamed tail is still landing: measured once, when it has (settled event)
-    if (isPhasedContentPending()) return
-    // PDF export parks the editor subtree (.app.pv-exporting); any layout
-    // read here would force the parked document to re-lay out per print chunk
-    if (view.dom.closest('.app.pv-exporting')) {
-      this.retries = 0
-      this.scheduleRetry()
-      return
-    }
-    const old = cjkPunctShrinkPluginKey.getState(view.state)
-    if (!this.storage.enabled && !this.storage.hangPunct) {
-      if (old && old !== DecorationSet.empty)
-        view.dispatch(
-          view.state.tr.setMeta(cjkPunctShrinkPluginKey, []).setMeta('addToHistory', false),
-        )
-      return
-    }
-    if (!view.dom.isConnected) {
-      this.scheduleRetry()
-      return
-    }
-
-    const paras: Array<{ node: ProseMirrorNode; pos: number }> = []
-    view.state.doc.descendants((node, pos) => {
-      if (!node.isTextblock) return true
-      // justification usually comes from the paragraph style, not a direct
-      // attr: filter on the rendered alignment in measureParagraph instead
-      if (isCandidate(node)) paras.push({ node, pos })
-      return false
-    })
-
-    const shrinks: MeasuredShrink[] = []
-    let measurable = paras.length === 0
-    this.results.beginPass(view)
-    const topLevel = SettledParagraphCache.topLevelDom(view)
-    for (const para of paras) {
-      const measured = this.results.measure(
-        view,
-        para.node,
-        para.pos,
-        (el) => this.measureParagraph(para.node, para.pos, el),
-        topLevel.get(para.node),
-      )
-      if (!measured) continue
-      measurable = true
-      shrinks.push(...measured)
-    }
-    if (!measurable) {
-      this.scheduleRetry()
-      return
-    }
-    this.retries = 0
-
-    const sig = JSON.stringify(shrinks.map((s) => [s.from, s.perChar, s.baseLs]))
-    if (sig === this.lastSig) return
-    if (this.frozen) return
-    if (this.seenSigs.has(sig) || this.seenSigs.size >= MEASURE_SIGS_MAX) {
-      this.frozen = true
-      console.warn('[docs] cjk-punct-shrink layout did not converge; keeping current decorations')
-      return
-    }
-    this.seenSigs.add(sig)
-    this.lastSig = sig
-
-    if (shrinks.length === 0 && (!old || old === DecorationSet.empty)) return
-    const decos = shrinks.map((s) =>
+function createShrinkView(view: EditorView, storage: CjkPunctShrinkStorage) {
+  return shrinkView<MeasuredShrink>(view, cjkPunctShrinkPluginKey, {
+    name: 'cjk-punct-shrink',
+    enabled: () => storage.enabled || storage.hangPunct,
+    onFontLoad: () => advanceCache.clear(),
+    candidate: isCandidate,
+    shift: shiftShrinks,
+    signature: (s) => [s.from, s.perChar, s.baseLs],
+    decorate: (s) =>
       Decoration.inline(
         s.from,
         s.from + 1,
         { class: 'doc-cjkshrink', style: shrinkStyle(s.ch, s.perChar, s.baseLs) },
         { hang: s.hang === true },
       ),
-    )
-    view.dispatch(
-      view.state.tr.setMeta(cjkPunctShrinkPluginKey, decos).setMeta('addToHistory', false),
-    )
-  }
+    measureParagraph,
+  })
 
   /** null = not measurable right now (hidden / not mounted) → retry */
-  private measureParagraph(
+  function measureParagraph(
     node: ProseMirrorNode,
     pos: number,
     el: HTMLElement,
   ): MeasuredShrink[] | null {
-    const { view } = this
     if (el.offsetWidth === 0) return null
     const rect = el.getBoundingClientRect()
     if (rect.width === 0) return null
     const zoom = rect.width / el.offsetWidth
     const cs = window.getComputedStyle(el)
     if (cs.direction === 'rtl') return []
-    if (!measuresAlignment(cs.textAlign, this.storage.legacyLayout)) return []
-    if (!this.storage.enabled && node.attrs.overflowPunct === false) return []
+    if (!measuresAlignment(cs.textAlign, storage.legacyLayout)) return []
+    if (!storage.enabled && node.attrs.overflowPunct === false) return []
     const justified = cs.textAlign === 'justify'
     // docGrid charSpace letter-spacing (inherited): canvas advances don't see
     // it, so natural per-char advances add it back (Word compresses relative
@@ -604,7 +438,7 @@ class CjkPunctShrinkView {
     const contentW =
       el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
     const textIndent = parseFloat(cs.textIndent) || 0
-    const paraLang = (node.attrs.eaLang as string | null) ?? this.storage.docEastAsiaLang
+    const paraLang = (node.attrs.eaLang as string | null) ?? storage.docEastAsiaLang
 
     // per-character boxes: character rects give the line geometry (straight
     // off the DOM text when it maps cleanly, else via caret coords, both
@@ -807,7 +641,7 @@ class CjkPunctShrinkView {
     })
 
     const out: MeasuredShrink[] = []
-    if (!this.storage.enabled) {
+    if (!storage.enabled) {
       lines.forEach((line, k) => {
         const decision = decideCjkHang(hangModels[k])
         if (decision === null) return
@@ -877,26 +711,6 @@ export const CjkPunctShrinkExtension = Extension.create({
   },
   addProseMirrorPlugins() {
     const storage = this.storage as CjkPunctShrinkStorage
-    return [
-      new Plugin({
-        key: cjkPunctShrinkPluginKey,
-        state: {
-          init: () => DecorationSet.empty,
-          apply(tr, old) {
-            noteFloatTransaction(tr)
-            const meta = tr.getMeta(cjkPunctShrinkPluginKey) as Decoration[] | undefined
-            if (meta)
-              return meta.length > 0 ? DecorationSet.create(tr.doc, meta) : DecorationSet.empty
-            return old.map(tr.mapping, tr.doc)
-          },
-        },
-        props: {
-          decorations(state) {
-            return this.getState(state)
-          },
-        },
-        view: (editorView) => new CjkPunctShrinkView(editorView, storage),
-      }),
-    ]
+    return [shrinkPlugin(cjkPunctShrinkPluginKey, (view) => createShrinkView(view, storage))]
   },
 })

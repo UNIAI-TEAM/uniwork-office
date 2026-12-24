@@ -34,8 +34,5 @@ export function decodeText(bytes: ArrayBuffer | Uint8Array): DecodedText {
 
 /** UTF-8 bytes of `text` in a fresh buffer (transferable: nobody else holds a view on it) */
 export function encodeText(text: string): ArrayBuffer {
-  const bytes = new TextEncoder().encode(text)
-  const out = new ArrayBuffer(bytes.byteLength)
-  new Uint8Array(out).set(bytes)
-  return out
+  return new TextEncoder().encode(text).buffer
 }

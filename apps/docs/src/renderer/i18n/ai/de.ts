@@ -1,3 +1,4 @@
+import { clarifyDe } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const de = {
@@ -204,16 +205,7 @@ export const de = {
   aiCmdSkipped: ' ({count} geschützte Blöcke übersprungen)',
   aiViewOnlyNotice:
     'Schreibgeschütztes Dokument: Die KI kann es lesen und Fragen beantworten, aber nicht bearbeiten.',
-  aiClarifyTitle: 'Ein paar Fragen, bevor ich weitermache',
-  aiClarifyDecide: 'Entscheide für mich',
-  aiClarifyDecideAnswer: '(entscheide für mich)',
-  aiClarifyMulti: 'Mehrfachauswahl',
-  aiClarifyNext: 'Weiter',
-  aiClarifyPrev: 'Zurück',
-  aiClarifyOther: 'Sonstiges (eingeben)',
-  aiClarifySelected: '{n} ausgewählt',
-  aiClarifySkip: 'Überspringen',
-  aiClarifySubmit: 'Weiter',
+  ...clarifyDe,
   aiSumClarify: 'Rückfragen beantwortet',
   aiSumClarifySkipped: 'Rückfragen übersprungen',
   aiStarterMindMap: 'Mindmap zu diesem Dokument erstellen',

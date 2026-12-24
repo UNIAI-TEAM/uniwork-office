@@ -1,3 +1,4 @@
+import { clarifyVi } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const vi = {
@@ -79,15 +80,8 @@ export const vi = {
   aiToolPropose: 'Tạo kế hoạch thay đổi',
   aiToolCreateDocument: 'Tạo tệp mới',
   // ask_clarification card (C-ASK)
+  ...clarifyVi,
   aiClarifyTitle: 'Xác nhận nhanh trước khi tiếp tục',
-  aiClarifyDecide: 'Quyết định giúp tôi',
-  aiClarifyDecideAnswer: '(quyết định giúp tôi)',
-  aiClarifyMulti: 'Nhiều lựa chọn',
-  aiClarifyNext: 'Tiếp theo',
-  aiClarifyPrev: 'Quay lại',
-  aiClarifyOther: 'Khác (nhập vào)',
-  aiClarifySelected: 'Đã chọn {n}',
-  aiClarifySkip: 'Bỏ qua',
   aiClarifySubmit: 'Xác nhận',
   aiToolClarify: 'Đã trả lời câu hỏi xác nhận',
   aiToolClarifySkipped: 'Đã bỏ qua câu hỏi xác nhận',

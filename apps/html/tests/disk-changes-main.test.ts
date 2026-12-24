@@ -238,6 +238,19 @@ describe('HTML local-file disk conflict integration', () => {
     await externalEdit(path)
     await expect(save(contents, {})).resolves.toMatchObject({ ok: false, conflict: true })
   })
+  it('still sees an outside edit that landed while a Save As was failing', async () => {
+    const { path, contents } = await openDocument()
+    const copy = join(path, '..', 'copy.html')
+    showSaveDialogWithMemory.mockImplementation(async () => {
+      await writeFile(path, '<p>Written by another editor</p>')
+      return { canceled: false, filePath: copy }
+    })
+    diskCapture.failWrite = true
+    await expect(save(contents, { mode: 'saveAs' })).resolves.toMatchObject({ ok: false })
+    diskCapture.failWrite = false
+    await expect(save(contents, {})).resolves.toMatchObject({ ok: false, conflict: true })
+    expect(await readFile(path, 'utf8')).toBe('<p>Written by another editor</p>')
+  })
   it('follows a rename and releases the watcher with its view', async () => {
     const { path, contents } = await openDocument()
     const renamed = join(path, '..', 'renamed.html')

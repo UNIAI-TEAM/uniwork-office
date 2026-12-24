@@ -1,3 +1,4 @@
+import { readXmlAttribute } from './xml-attributes'
 /**
  * remove_parts: drop metadata-carrying package parts (customXml stores and
  * web-extension/add-in parts) from a saved .docx, with the package wiring that
@@ -84,32 +85,7 @@ export interface RemovePartsPlan {
   dataBindings: RemovedPartBinding[]
 }
 
-function decodeXmlEntities(value: string): string {
-  const codePoint = (match: string, raw: string, radix: number) => {
-    const value = parseInt(raw, radix)
-    return Number.isInteger(value) && value >= 0 && value <= 0x10ffff
-      ? String.fromCodePoint(value)
-      : match
-  }
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => codePoint(match, hex, 16))
-    .replace(/&#(\d+);/g, (match, decimal: string) => codePoint(match, decimal, 10))
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-}
-
-/** An attribute by local name, tolerating any namespace prefix (ds:itemID, w:val, ...) and both quote styles. */
-function attributeOf(tag: string, localName: string): string | undefined {
-  const escaped = localName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = new RegExp(
-    `(?:^|\\s)(?:[A-Za-z_][\\w.-]*:)?${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-  ).exec(tag)
-  const value = match?.[1] ?? match?.[2]
-  return value === undefined ? undefined : decodeXmlEntities(value)
-}
+const attributeOf = (tag: string, localName: string) => readXmlAttribute(tag, localName, true)
 
 function normalizePartPath(path: string): string | null {
   const parts: string[] = []

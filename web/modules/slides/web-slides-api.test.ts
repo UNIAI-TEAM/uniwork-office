@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
-import { appClipboard, sessions } from '../../../apps/slides/src/session'
+import { appClipboard, editorAttachedIds, sessions } from '../../../apps/slides/src/session'
 import {
   createDraftRecovery,
   createIdbDraftStore,
@@ -1384,9 +1384,11 @@ describe('FRAME-RO-01: capability flags and readOnly profile (UNI-1876)', () => 
 })
 
 describe('partial SlideUpdate channels and web data-URL media invariant (7d1ffc4cc)', () => {
-  it('returns SlideUpdate from all 15 slide channels (+ Record narration), keeps data: URLs in web render trees, and sends full slides to presenter', async () => {
+  it('returns partial slide updates, keeps data URLs and attaches a read-only audience for live edits', async () => {
     const png = encodePng(new Uint8Array(4 * 4), 2, 2)
+    const popup = { closed: false, close: vi.fn(), focus: vi.fn() }
     const { api, web } = await setup({
+      openWindow: () => popup as unknown as Window,
       pickFiles: async () => [
         new File([png as Uint8Array<ArrayBuffer>], 'pic.png', { type: 'image/png' }),
       ],
@@ -1502,15 +1504,24 @@ describe('partial SlideUpdate channels and web data-URL media invariant (7d1ffc4
     expect(JSON.stringify(allSlides)).not.toContain('genoffice-slide-media:')
     expect(JSON.stringify(allSlides)).toContain('data:image/png;base64,')
 
-    // Presenter window receives full RenderSlide[] even when a partial broadcast fires for >=2 attached clients
-    const presenterSpy = vi.spyOn(web.presenter, 'deckChanged')
-    sessions.set(99, sessions.get(1)!)
-    await api.setSlidesHidden({ slideIndexes: [0], hidden: false })
     await flush()
-    expect(presenterSpy).toHaveBeenCalled()
-    const forwarded = presenterSpy.mock.calls.at(-1)![0]
-    expect(forwarded).toHaveLength(removedSec.order.length)
-    sessions.delete(99)
+    await api.presenterStart()
+    expect(await api.presenterOpenAudience!()).toEqual({ audience: true })
+    try {
+      expect(editorAttachedIds(sessions.get(1)!)).toEqual([1])
+      const forwarded = vi.spyOn(web.presenter, 'deckChanged')
+      const changed = await api.setSlidesHidden({ slideIndexes: [0], hidden: false })
+      await flush()
+      expect(forwarded.mock.calls.at(-1)?.[0]).toMatchObject({
+        order: changed!.order,
+        slides: changed!.slides,
+      })
+      expect(changed!.slides).toHaveLength(1)
+    } finally {
+      await api.presenterEnd()
+    }
+    expect(popup.close).toHaveBeenCalledOnce()
+    expect(sessions.size).toBe(1)
 
     // View-only frame still blocks all 15 mutating channels while serving READ_ONLY_CHANNELS
     const ro = await setup({ capabilities: { ...SLIDES_WEB_CAPABILITIES } })

@@ -11,7 +11,7 @@
  */
 import { closeSync, openSync, readFileSync } from 'node:fs'
 
-import { getFontIndex, norm, readTable, readTableDir, styleScore } from './sfnt'
+import { bestStyle, getFontIndex, norm, readTable, readTableDir } from './sfnt'
 import type { FaceRef } from './sfnt'
 import { woff2ToSfnt } from './woff2'
 
@@ -236,11 +236,8 @@ export function advanceWidths(
   sizePt: number,
   style: AdvanceStyle = {},
 ): number[] | null {
-  const candidates = getFontIndex().byFamily.get(norm(family))
-  if (!candidates?.length) return null
-  const want = styleTokensOf(style)
-  const face = [...candidates].sort((a, b) => styleScore(b, want) - styleScore(a, want))[0]!
-  return faceAdvanceWidths(face, text, sizePt)
+  const face = bestStyle(getFontIndex().byFamily.get(norm(family)), styleTokensOf(style))
+  return face ? faceAdvanceWidths(face, text, sizePt) : null
 }
 
 /**

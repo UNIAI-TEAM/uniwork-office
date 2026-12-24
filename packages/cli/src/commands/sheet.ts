@@ -23,7 +23,6 @@ import { checkResult } from '../check'
 import { CliError, EXIT, type CommandResult, type Warning } from '../result'
 import { didYouMean, sheetNotFoundHints } from '../suggest'
 import {
-  BATCH_OPTIONS,
   batchCounts,
   batchMode,
   batchResult,
@@ -40,89 +39,28 @@ const DEPENDENTS_NOT_RECALCULATED = (message: string): Warning => ({
   message,
 })
 
-export const sheetCommand: CommandDef = {
-  name: 'sheet',
-  summary: 'Read or edit an .xlsx with the same write path the app uses.',
-  usage: 'sheet <read|apply|links|check> <file.xlsx> (--cells <file|-> | --ops <file|->) [options]',
-  options: [
-    { name: 'sheet', value: 'name', description: 'worksheet (default: the active one)' },
-    { name: 'range', value: 'A1:D20', description: 'read: cell range (default: up to 500×100)' },
-    { name: 'cols', value: 'A,C,E:G', description: 'read: only these columns of the range' },
-    {
-      name: 'max-rows',
-      value: 'n',
-      description: 'read: stop after n rows; the result says how many rows the range has',
-    },
-    {
-      name: 'where',
-      value: 'kind',
-      description: `read: only cells of one kind (${READ_WHERE.join(' | ')}) as { ref, value, formula }, no row grid`,
-    },
-    {
-      name: 'stats',
-      description:
-        'read: counts (non-empty, formulas, errors, numbers, text), used range and sheet list instead of the cells',
-    },
-    {
-      name: 'formats',
-      description:
-        'read: also return cell formats (bold, fill, number format, alignment) by address, column widths and row heights',
-    },
-    {
-      name: 'cells',
-      value: 'file',
-      description:
-        'apply: JSON array of { "cell": "B2", "sheet"?, "value"? | "formula"?, "style"? }; "-" reads stdin',
-    },
-    {
-      name: 'ops',
-      value: 'file',
-      description:
-        'apply: JSON array of workbook DSL ops (the in-app propose_operations vocabulary; `genoffice guide sheets`); "-" reads stdin',
-    },
-    { name: 'dry-run', description: 'apply --ops: validate and print the plan without writing' },
-    ...BATCH_OPTIONS,
-    { name: 'out', value: 'path', description: 'apply/links: write here instead of in place' },
-    {
-      name: 'force',
-      description:
-        'apply/links: overwrite an existing --out file; link maintenance requires a closed output',
-    },
-    {
-      name: 'update',
-      description:
-        "links: re-read reachable sources and write the computed values as the formulas' cached values (formulas untouched)",
-    },
-    {
-      name: 'break',
-      value: 'indices',
-      description:
-        "links: break these 1-based link indices (comma-separated) — formulas become their cached values, the links' parts are removed and surviving links renumber",
-    },
-  ],
-  async run(args, ctx) {
-    const [verb, file] = args.positionals
-    switch (verb) {
-      case 'read':
-        return read(file, args, ctx)
-      case 'apply':
-        return apply(file, args, ctx)
-      case 'check':
-        return check(file, ctx)
-      case 'links':
-        return links(file, args, ctx)
-      default:
-        throw new CliError(
-          EXIT.usage,
-          'expected "sheet read <file>", "sheet apply <file>", "sheet links <file>", or "sheet check <file>"',
-          undefined,
-          {
-            reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
-            suggestion: 'run `genoffice help sheet`',
-          },
-        )
-    }
-  },
+export const execute: CommandDef['run'] = async (args, ctx) => {
+  const [verb, file] = args.positionals
+  switch (verb) {
+    case 'read':
+      return read(file, args, ctx)
+    case 'apply':
+      return apply(file, args, ctx)
+    case 'check':
+      return check(file, ctx)
+    case 'links':
+      return links(file, args, ctx)
+    default:
+      throw new CliError(
+        EXIT.usage,
+        'expected "sheet read <file>", "sheet apply <file>", "sheet links <file>", or "sheet check <file>"',
+        undefined,
+        {
+          reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
+          suggestion: 'run `genoffice help sheet`',
+        },
+      )
+  }
 }
 
 type Args = Parameters<CommandDef['run']>[0]
@@ -304,6 +242,11 @@ async function apply(
       reason: 'missing_argument',
     })
   if (opsSpec) return applyOps(path, opsSpec, args, ctx)
+  if (flagBool(args, 'dry-run')) {
+    throw new CliError(EXIT.usage, '--dry-run requires --ops; no cells were written', undefined, {
+      reason: 'invalid_argument',
+    })
+  }
   return applyCells(path, cellsSpec!, args, ctx)
 }
 
@@ -540,3 +483,5 @@ function writeWarnings(w: {
 }
 
 export { SUPPORTED_DSL_OPS }
+
+export { sheetCommand } from './document-commands'

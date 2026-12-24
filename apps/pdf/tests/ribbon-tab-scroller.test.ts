@@ -105,4 +105,24 @@ describe('RibbonTabScroller', () => {
     await render('insert')
     expect(scrolled()).toBeGreaterThan(before)
   })
+
+  it('scrolls toward the hidden tabs in an RTL ribbon and reverses the cue at the end', async () => {
+    const { el, container } = await mount('home', { scrollWidth: 600, clientWidth: 300 })
+    el.style.direction = 'rtl'
+    let delta = 0
+    el.scrollBy = ((opts: ScrollToOptions) => {
+      delta = opts.left ?? 0
+    }) as typeof el.scrollBy
+    await act(async () => el.dispatchEvent(new Event('scroll')))
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-edge="end"]')!.click())
+    expect(delta).toBeLessThan(0)
+    el.scrollLeft = -300
+    await act(async () => el.dispatchEvent(new Event('scroll')))
+    expect(el.hasAttribute('data-fade-end')).toBe(false)
+    expect(el.hasAttribute('data-fade-start')).toBe(true)
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-edge="start"]')!.click(),
+    )
+    expect(delta).toBeGreaterThan(0)
+  })
 })

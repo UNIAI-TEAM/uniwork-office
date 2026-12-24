@@ -273,12 +273,15 @@ export default function App() {
     return map ? spliceMarkdown(current, current.state.doc, map) : current.getMarkdown()
   }
   const filePathRef = useRef<string | null>(null)
+  const renameRequest = useRef(0)
+  const reloadRevision = useRef(0)
   /** text last read from or written to disk; a watcher tick that reads the same text is a touch, not an edit */
   const diskTextRef = useRef<string | null>(null)
   const overwriteRef = useRef(false)
   const [diskNotice, setDiskNoticeState] = useState<'changed' | 'conflict' | null>(null)
   const diskNoticeRef = useRef<'changed' | 'conflict' | null>(null)
   const setDiskNotice = (next: 'changed' | 'conflict' | null) => {
+    reloadRevision.current++
     diskNoticeRef.current = next
     setDiskNoticeState(next)
   }
@@ -331,6 +334,7 @@ export default function App() {
 
   const markDirty = useCallback(() => {
     if (statusRef.current !== 'ready' || !cap('save')) return
+    reloadRevision.current++
     if (dirtyRef.current) {
       // already dirty: the host dedupes an unchanged flag, but a web host that last saw a failed
       // save needs this edit to move its header from "could not be confirmed" back to unsaved
@@ -642,87 +646,95 @@ export default function App() {
    * holds it, with the file's own BOM and line endings restored — no markdown
    * serialization, no image extraction, no trailing-newline fixups.
    */
-  const doSaveSource = useCallback(async (mode: SaveMode, origin?: 'auto'): Promise<boolean> => {
-    const allowed = mode === 'saveAs' ? cap('saveAs') : cap('save')
-    if (statusRef.current !== 'ready' || savingRef.current || !allowed) return false
-    if (mode === 'save' && !origin && uniworkRef.current.bound && uniworkRef.current.readOnly) {
-      void (window.markdownApi as MarkdownUniworkLockSeam).uniworkReadOnlySave?.()?.catch(() => {})
-      return false
-    }
-    if (diskNoticeRef.current && !overwriteRef.current) {
-      // the user has not chosen between the two versions yet; autosave must not pick for them
-      setDiskNotice('conflict')
-      return false
-    }
-    savingRef.current = true
-    setSaveState('saving')
-    const textAtSave = sourceTextRef.current
-    try {
-      const written = writeSourceText(textAtSave, sourceFormatRef.current)
-      const result = await window.markdownApi.save({
-        text: written,
-        imageSources: [],
-        mode,
-        overwrite: overwriteRef.current,
-        ...(origin ? { origin } : {}),
-      })
-      if (result.ok && 'path' in result) {
-        diskTextRef.current = written
-        overwriteRef.current = false
-        setDiskNotice(null)
-        // an edit that landed mid-write is still unsaved
-        const unchanged = sourceTextRef.current === textAtSave
-        setFilePath(result.path)
-        if (unchanged) {
-          dirtyRef.current = false
-          setDirty(false)
-          window.markdownApi.setDirty(false)
-          setSaveState('saved')
-        } else {
-          dirtyRef.current = true
-          setDirty(true)
-          window.markdownApi.setDirty(true)
-          setSaveState('idle')
-        }
-        return true
+  const doSaveSource = useCallback(
+    async (mode: SaveMode, origin?: 'auto', nativeSaveId?: number): Promise<boolean> => {
+      const allowed = mode === 'saveAs' ? cap('saveAs') : cap('save')
+      if (statusRef.current !== 'ready' || savingRef.current || !allowed) return false
+      if (mode === 'save' && !origin && uniworkRef.current.bound && uniworkRef.current.readOnly) {
+        void (window.markdownApi as MarkdownUniworkLockSeam)
+          .uniworkReadOnlySave?.()
+          ?.catch(() => {})
+        return false
       }
-      if (!result.ok && result.conflict) setDiskNotice('conflict')
-      setSaveState(result.ok ? 'idle' : 'failed')
-      return false
-    } catch (err) {
-      console.error('[markdown] save failed:', err)
-      setSaveState('failed')
-      return false
-    } finally {
-      savingRef.current = false
-    }
+      if (diskNoticeRef.current && !overwriteRef.current) {
+        // the user has not chosen between the two versions yet; autosave must not pick for them
+        setDiskNotice('conflict')
+        return false
+      }
+      savingRef.current = true
+      setSaveState('saving')
+      const textAtSave = sourceTextRef.current
+      try {
+        const written = writeSourceText(textAtSave, sourceFormatRef.current)
+        const result = await window.markdownApi.save({
+          text: written,
+          imageSources: [],
+          mode,
+          overwrite: overwriteRef.current,
+          ...(origin ? { origin } : {}),
+          ...(nativeSaveId === undefined ? {} : { nativeSaveId }),
+        })
+        if (result.ok && 'path' in result) {
+          diskTextRef.current = written
+          overwriteRef.current = false
+          setDiskNotice(null)
+          // an edit that landed mid-write is still unsaved
+          const unchanged = sourceTextRef.current === textAtSave
+          setFilePath(result.path)
+          if (unchanged) {
+            dirtyRef.current = false
+            setDirty(false)
+            window.markdownApi.setDirty(false)
+            setSaveState('saved')
+          } else {
+            dirtyRef.current = true
+            setDirty(true)
+            window.markdownApi.setDirty(true)
+            setSaveState('idle')
+          }
+          return true
+        }
+        if (!result.ok && result.conflict) setDiskNotice('conflict')
+        setSaveState(result.ok ? 'idle' : 'failed')
+        return false
+      } catch (err) {
+        console.error('[markdown] save failed:', err)
+        setSaveState('failed')
+        return false
+      } finally {
+        savingRef.current = false
+      }
+    },
+    [],
+  )
+
+  // Textareas normalize newlines to LF; retain the file's line endings when
+  // taking a snapshot or applying it, rather than rewriting on every keystroke.
+  const pendingFileText = useCallback(() => {
+    const value = pendingSourceRef.current
+    return value !== null && envelopeRef.current.eol === '\r\n'
+      ? value.replace(/\n/g, '\r\n')
+      : value
   }, [])
 
-  /** The exact text a save would write right now; null before the document is ready. */
+  /** Snapshot the active surface without committing an edit or moving the caret. */
   const currentFileText = useCallback((): string | null => {
+    if (statusRef.current !== 'ready') return null
+    if (sourceMode) return writeSourceText(sourceTextRef.current, sourceFormatRef.current)
+    const pending = pendingFileText()
+    if (pending !== null) return pending
     const current = editorRef.current
-    if (!current || statusRef.current !== 'ready') return null
+    if (!current) return null
     return serializeMarkdown(
       envelopeRef.current,
       current.state.doc,
       () => bodyMarkdown(current),
       originalSourceRef.current,
     )
-  }, [])
+  }, [pendingFileText, sourceMode])
 
   // web bridge: the text a save would write now, read by the draft writer without saving
-  const sourceModeRef = useRef(sourceMode)
-  sourceModeRef.current = sourceMode
-  useEffect(
-    () =>
-      window.markdownApi.provideText?.(() => {
-        if (statusRef.current !== 'ready') return null
-        if (sourceModeRef.current)
-          return writeSourceText(sourceTextRef.current, sourceFormatRef.current)
-        return currentFileText()
-      }),
-    [currentFileText],
-  )
+  useEffect(() => window.markdownApi.provideText?.(currentFileText), [currentFileText])
 
   const openSource = useCallback(() => {
     const text = currentFileText()
@@ -737,7 +749,7 @@ export default function App() {
   const flushSource = useCallback(() => {
     if (sourceApplyTimerRef.current) clearTimeout(sourceApplyTimerRef.current)
     sourceApplyTimerRef.current = null
-    const text = pendingSourceRef.current
+    const text = pendingFileText()
     if (text === null) return
     pendingSourceRef.current = null
     const current = editorRef.current
@@ -746,12 +758,15 @@ export default function App() {
     const applied = applySourceText(current, text)
     envelopeRef.current = applied.envelope
     sourceMapRef.current = applied.sourceMap
+    // Model equality cannot distinguish two spellings of the same Markdown.
+    // After editing the source, the new map owns its spelling, not the old disk snapshot.
+    originalSourceRef.current = undefined
     const inner = frontmatterInner(applied.envelope.frontmatter)
     setFmText(inner)
     // surface a frontmatter block that just appeared, but leave a panel the
     // user closed on purpose closed
     if (inner && !hadFrontmatter) setFmOpen(true)
-  }, [])
+  }, [pendingFileText])
 
   const closeSource = useCallback(() => {
     flushSource()
@@ -799,12 +814,24 @@ export default function App() {
     sourceViewOpenRef.current = sourceViewOpen
   }, [sourceViewOpen])
 
-  useEffect(() => () => clearTimeout(sourceApplyTimerRef.current ?? undefined), [])
+  useEffect(
+    () => () => {
+      renameRequest.current++
+      reloadRevision.current++
+      clearTimeout(sourceApplyTimerRef.current ?? undefined)
+    },
+    [],
+  )
 
   /** Serialize and write to disk; false when canceled/failed (caller keeps the tab open) */
   const doSave = useCallback(
-    async (mode: SaveMode, suggestedName?: string, origin?: 'auto'): Promise<boolean> => {
-      if (sourceMode) return doSaveSource(mode, origin)
+    async (
+      mode: SaveMode,
+      suggestedName?: string,
+      origin?: 'auto',
+      nativeSaveId?: number,
+    ): Promise<boolean> => {
+      if (sourceMode) return doSaveSource(mode, origin, nativeSaveId)
       flushSource()
       const current = editorRef.current
       const allowed = mode === 'saveAs' ? cap('saveAs') : cap('save')
@@ -830,6 +857,7 @@ export default function App() {
         const docAtSave = current.state.doc
         const fmAtSave = envelopeRef.current.frontmatter
         const sourceAtSave = originalSourceRef.current
+        const mapAtSave = sourceMapRef.current
         let body: string | undefined
         const text = serializeMarkdown(
           envelopeRef.current,
@@ -845,6 +873,7 @@ export default function App() {
           suggestedName,
           overwrite: overwriteRef.current,
           ...(origin ? { origin } : {}),
+          ...(nativeSaveId === undefined ? {} : { nativeSaveId }),
         })
         if (result.ok && 'path' in result) {
           diskTextRef.current = result.writtenText ?? text
@@ -853,6 +882,7 @@ export default function App() {
           // what this note offers `[[...#` has just changed on disk
           invalidateWikiHeads()
           const unchanged =
+            pendingSourceRef.current === null &&
             editorRef.current?.state.doc === docAtSave &&
             envelopeRef.current.frontmatter === fmAtSave
           // Save As can rewrite sources absent from the visual projection (e.g. HTML).
@@ -864,11 +894,15 @@ export default function App() {
           // the next save splices against what is now on disk: after image
           // rewrites that is writtenText paired with the rewritten document
           if (result.writtenText === undefined) {
-            sourceMapRef.current = buildSourceMap(
-              current,
-              docAtSave,
-              body ?? stripLegacyFencedDivs(parseDocText(text).body),
-            )
+            // Source typed during the write already has a newer map, which alone holds
+            // its reference definitions.
+            if (sourceMapRef.current === mapAtSave) {
+              sourceMapRef.current = buildSourceMap(
+                current,
+                docAtSave,
+                body ?? stripLegacyFencedDivs(parseDocText(text).body),
+              )
+            }
           } else {
             sourceMapRef.current =
               unchanged && editorRef.current
@@ -933,7 +967,10 @@ export default function App() {
       statusRef.current = 'loading'
       try {
         loadFromPath(path, raw)
-        if (isSourceMode(textModeForPath(path))) sourceRef.current?.setDoc(readSourceText(raw).text)
+        if (isSourceMode(textModeForPath(path))) {
+          sourceRef.current?.setDoc(readSourceText(raw).text)
+          setSourceRev((n) => n + 1)
+        }
       } finally {
         statusRef.current = 'ready'
       }
@@ -958,10 +995,15 @@ export default function App() {
 
   const reloadNow = useCallback(async () => {
     const path = filePathRef.current
-    if (!path) return
+    if (!path || savingRef.current) return
+    const revision = ++reloadRevision.current
     try {
+      const raw = await window.markdownApi.readFile(path)
+      // The decision discards only the version the user saw when they clicked Reload.
+      if (revision !== reloadRevision.current || path !== filePathRef.current || savingRef.current)
+        return
+      reloadFromDisk(path, raw)
       window.markdownApi.ackFileChangedOnDisk?.()
-      reloadFromDisk(path, await window.markdownApi.readFile(path))
     } catch (err) {
       console.error('[markdown] reload from disk failed:', err)
     }
@@ -1189,38 +1231,33 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const offSave = window.markdownApi.onSaveRequest((mode) => {
+    const offSave = window.markdownApi.onSaveRequest((mode, request) => {
+      const reply = request?.reply ?? window.markdownApi.sendSaveRequestAck
       void (async () => {
         // same as the close-save path: wait out an in-flight autosave instead of
         // answering false, or an MCP save-and-close during a blur autosave fails
         while (savingRef.current) {
           await new Promise((resolve) => setTimeout(resolve, 50))
         }
-        window.markdownApi.sendSaveRequestAck(await doSave(mode))
-      })()
+        return doSave(mode, undefined, undefined, request?.id)
+      })().then(reply, () => reply(false))
     })
     // MCP read of this open document: hand back the same serialization a save
     // would write, so unsaved edits are included. Staying silent while the
     // editor is still loading keeps the main process retrying its request
     // instead of failing on a document that is merely not ready yet.
     const offReadText = window.markdownApi.onReadTextRequest(() => {
-      const current = editorRef.current
-      if (!current || statusRef.current !== 'ready') return
       try {
-        const text = serializeMarkdown(
-          envelopeRef.current,
-          current.state.doc,
-          () => bodyMarkdown(current),
-          originalSourceRef.current,
-        )
-        window.markdownApi.sendReadTextResult({ text })
+        const text = currentFileText()
+        if (text !== null) window.markdownApi.sendReadTextResult({ text })
       } catch (err) {
         window.markdownApi.sendReadTextResult({
           error: err instanceof Error ? err.message : String(err),
         })
       }
     })
-    const offClose = window.markdownApi.onCloseSaveRequest(() => {
+    const offClose = window.markdownApi.onCloseSaveRequest((request) => {
+      const reply = request?.reply ?? window.markdownApi.sendCloseSaveResult
       void (async () => {
         // A close-save arriving during an in-flight autosave must wait for it
         // instead of failing (the old immediate `false` from `savingRef` made
@@ -1231,12 +1268,11 @@ export default function App() {
         }
         // The in-flight save may have already persisted everything.
         if (!dirtyRef.current) {
-          window.markdownApi.sendCloseSaveResult(true)
-          return
+          return true
         }
-        const ok = await doSave('save')
-        window.markdownApi.sendCloseSaveResult(ok)
-      })()
+        const ok = await doSave('save', undefined, undefined, request?.id)
+        return ok && !dirtyRef.current
+      })().then(reply, () => reply(false))
     })
     const offDisk = window.markdownApi.onFileChangedOnDisk?.((changedPath) => {
       // the watcher keeps refusing saves until the change is acknowledged; a
@@ -1265,11 +1301,15 @@ export default function App() {
       })()
     })
     const offRenamed = window.markdownApi.onFileRenamed((newPath) => {
+      reloadRevision.current++
       // A rename that changes the extension changes what the file is, so the
       // open document has to follow it onto the matching surface. Reloading
       // throws away unsaved edits, so a dirty document is refused instead —
       // the file on disk is untouched and the tab stays open.
-      const action = renameAction(filePathRef.current, newPath, dirtyRef.current)
+      const request = ++renameRequest.current
+      const from = filePathRef.current
+      const onDisk = diskTextRef.current
+      const action = renameAction(from, newPath, dirtyRef.current)
       if (action === 'keep') {
         setFilePath(newPath)
         return
@@ -1281,6 +1321,16 @@ export default function App() {
       void (async () => {
         try {
           const raw = await window.markdownApi.readFile(newPath)
+          if (request !== renameRequest.current || filePathRef.current !== from) return
+          // Edits and saves can overtake a slow read just as a second rename can.
+          if (
+            diskTextRef.current !== onDisk ||
+            savingRef.current ||
+            renameAction(from, newPath, dirtyRef.current) === 'block-dirty'
+          ) {
+            showToast(t('renameNeedsSave'), 'error')
+            return
+          }
           // loadFromPath replaces the content with addToHistory off, so the
           // old surface's undo stack cannot walk back into a document that
           // has a different shape now
@@ -1335,7 +1385,18 @@ export default function App() {
       offRenamed()
       window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [doSave, printDoc, zoomIn, zoomOut, openFind, toggleSource, loadFromPath, reloadFromDisk, t])
+  }, [
+    currentFileText,
+    doSave,
+    printDoc,
+    zoomIn,
+    zoomOut,
+    openFind,
+    toggleSource,
+    loadFromPath,
+    reloadFromDisk,
+    t,
+  ])
 
   // Chromium reports trackpad pinch as ctrl+wheel. Also support Cmd/Ctrl+scroll
   // while the pointer is over the document canvas.

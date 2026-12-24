@@ -1,3 +1,4 @@
+import { clarifyKo } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const ko = {
@@ -78,15 +79,7 @@ export const ko = {
   aiToolPropose: '변경 미리 보기 생성',
   aiToolCreateDocument: '새 파일 만들기',
   // ask_clarification card (C-ASK)
-  aiClarifyTitle: '계속하기 전에 몇 가지 확인할게요',
-  aiClarifyDecide: '알아서 결정',
-  aiClarifyDecideAnswer: '(알아서 결정)',
-  aiClarifyMulti: '복수 선택',
-  aiClarifyNext: '다음',
-  aiClarifyPrev: '이전',
-  aiClarifyOther: '기타(직접 입력)',
-  aiClarifySelected: '{n}개 선택',
-  aiClarifySkip: '건너뛰기',
+  ...clarifyKo,
   aiClarifySubmit: '확인',
   aiToolClarify: '확인 질문에 답변함',
   aiToolClarifySkipped: '확인 질문 건너뜀',

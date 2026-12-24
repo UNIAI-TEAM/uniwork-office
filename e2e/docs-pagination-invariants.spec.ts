@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import { launchShell, withShellCleanup, waitForPageWithUrl } from './helpers'
 
 /**
  * Pagination invariants in the real editor, on documents that exercise tables,
@@ -48,6 +48,10 @@ const DOCS: Array<{ name: string; file: string }> = [
   {
     name: 'geo-footnoted-table-tail-seam',
     file: join(GEOMETRY, 'geo-footnoted-table-tail-seam.docx'),
+  },
+  {
+    name: 'geo-footnoted-table-loose-spacers',
+    file: join(GEOMETRY, 'geo-footnoted-table-loose-spacers.docx'),
   },
   { name: 'geo-toc-narrow-column', file: join(GEOMETRY, 'geo-toc-narrow-column.docx') },
   { name: 'ruled-header', file: join(TRUTHS, 'render-hf-side-wrap-flow/probe.docx') },
@@ -212,10 +216,11 @@ test.describe('pagination invariants (rendered)', () => {
       const outDir = mkdtempSync(join(tmpdir(), 'genoffice-pagination-invariants-'))
       const launched = await launchShell({
         onboardingSeen: true,
+        isolatedFiles: true,
         videoDir: `docs-pagination-invariants-${d.name}`,
         openFile: d.file,
       })
-      try {
+      await withShellCleanup(launched, `docs-pagination-invariants-${d.name}`, async () => {
         const page = await waitForPageWithUrl(launched.app, '://docs/')
         // tall enough for width-fit to settle at 100%
         await launched.app.evaluate(({ BrowserWindow }) => {
@@ -290,6 +295,15 @@ test.describe('pagination invariants (rendered)', () => {
           const cuts = dbg.pageCutSig.split('|')
           expect(cuts.length, dbg.pageCutSig).toBe(2)
           expect(cuts[1].split(':').pop(), dbg.pageCutSig).toBe('T')
+          const edge = await page.locator('.doc-page > table + .page-gap').evaluate((gap) => {
+            return (
+              gap.getBoundingClientRect().top -
+              gap.previousElementSibling!.getBoundingClientRect().bottom
+            )
+          })
+          expect(Math.abs(edge), 'page gap meets the bottom of the footnoted table').toBeLessThan(
+            0.5,
+          )
         }
 
         // TOC leaders are sized against the title as wrapped at the section's
@@ -454,9 +468,7 @@ test.describe('pagination invariants (rendered)', () => {
           'PDF export',
         ).toBe(true)
         expect(await pdfPageCount(pdfPath), 'exported PDF pages').toBe(dbg.slices.length)
-      } finally {
-        await closeAndSaveVideo(launched, `docs-pagination-invariants-${d.name}`)
-      }
+      })
     })
   }
 })

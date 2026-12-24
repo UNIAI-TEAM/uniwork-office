@@ -11,8 +11,9 @@ import type { Node as PmNode } from '@tiptap/pm/model'
 import type { CommentImage, CommentInfo } from '@genoffice/docx-engine'
 import { isWebFrame } from '../capabilities'
 import { displayCommentAuthor } from '../comment-author'
+import { indexCommentReplies } from '../comment-threads'
 import { useI18n } from '../i18n/locale'
-import { absoluteDate, authorInitials, authorInk } from '../editor/comment-card'
+import { absoluteDate, authorInitials, authorInk, commentImageStyle } from '../editor/comment-card'
 import { revWhen } from '../editor/margin-annotations'
 import { commentImageFromFile } from '../review-actions'
 import { IconCheck, IconComment, IconPicture } from './icons'
@@ -137,7 +138,7 @@ export const CommentsPanel = memo(function CommentsPanel({
   const topLevel = comments.filter((c) => !c.parentId)
   const openThreads = topLevel.filter((c) => !c.done)
   const resolvedThreads = topLevel.filter((c) => c.done)
-  const repliesOf = (id: string) => comments.filter((c) => c.parentId === id)
+  const repliesOf = useMemo(() => indexCommentReplies(comments), [comments])
 
   const submitReply = (id: string) => {
     const text = (replyDrafts[id] ?? '').trim()
@@ -255,7 +256,7 @@ export const CommentsPanel = memo(function CommentsPanel({
     </div>
   )
 
-  const headActions = (c: CommentInfo, root: boolean, replies: CommentInfo[]) => {
+  const headActions = (c: CommentInfo, root: boolean, replies: readonly CommentInfo[]) => {
     // G8-12: a read-only pane (server-comment mode) carries no edit/delete/resolve controls
     if (readOnly) return null
     const deleteIds = [c.id, ...replies.map((r) => r.id)]
@@ -371,7 +372,14 @@ export const CommentsPanel = memo(function CommentsPanel({
           ) : (
             <>
               <div className="comment-text">{c.text}</div>
-              {c.image && <img className="comment-image" src={commentImageSrc(c.image)} alt="" />}
+              {c.image && (
+                <img
+                  className="comment-image"
+                  src={commentImageSrc(c.image)}
+                  style={commentImageStyle(c.image)}
+                  alt=""
+                />
+              )}
             </>
           )}
         </div>
@@ -388,7 +396,14 @@ export const CommentsPanel = memo(function CommentsPanel({
             ) : (
               <>
                 <div className="comment-text">{r.text}</div>
-                {r.image && <img className="comment-image" src={commentImageSrc(r.image)} alt="" />}
+                {r.image && (
+                  <img
+                    className="comment-image"
+                    src={commentImageSrc(r.image)}
+                    style={commentImageStyle(r.image)}
+                    alt=""
+                  />
+                )}
               </>
             )}
           </div>

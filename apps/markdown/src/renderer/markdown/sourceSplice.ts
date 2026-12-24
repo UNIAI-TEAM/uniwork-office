@@ -1,3 +1,4 @@
+import { sequenceMatchesWithin } from '@genoffice/docx-engine/sequence-matches'
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import {
@@ -168,7 +169,9 @@ export function buildSourceMap(editor: Editor, doc: PmNode, source: string): Sou
   if (offset !== source.length) return null
 
   const tokens = splitAbsorbedBlankLines(rawTokens)
-  const nonSpace = tokens.map((t) => t.type !== 'space')
+  const firstBlock = tokens.findIndex((t) => t.type !== 'space')
+  let lastBlock = tokens.length - 1
+  while (lastBlock >= 0 && tokens[lastBlock]!.type === 'space') lastBlock--
   const definitions = new Map<string, string>()
   for (const token of tokens) {
     if (token.type !== 'def') continue
@@ -184,14 +187,13 @@ export function buildSourceMap(editor: Editor, doc: PmNode, source: string): Sou
     let produced: string[]
     let space = false
     if (token.type === 'space') {
-      const hasPrevious = nonSpace.slice(0, i).some(Boolean)
-      const hasNext = nonSpace.slice(i + 1).some(Boolean)
+      const hasPrevious = firstBlock >= 0 && i > firstBlock
+      const hasNext = i < lastBlock
       produced = new Array<string>(implicitParagraphs(token.raw, hasPrevious, hasNext)).fill(
         'paragraph',
       )
       space = true
     } else {
-      let parsed
       const core = token.raw.replace(TRAILING_BLANK_LINES, '')
       parseWork += core.length
       if (parseWork > parseBudget) return null
@@ -208,12 +210,23 @@ export function buildSourceMap(editor: Editor, doc: PmNode, source: string): Sou
           alone += addition
         }
       }
-      try {
-        parsed = manager.parse(alone).content ?? []
-      } catch {
-        return null
+      // These top-level tokens already have a single node in this editor's schema.
+      // Keep the type/count check against the live document below. Contextual blocks
+      // (including mixed lists and reference-dependent parses) still use the parser.
+      if (
+        alone === core &&
+        (token.type === 'table' ||
+          token.type === 'heading' ||
+          (token.type === 'paragraph' && /^\p{L}[^\n]*\n?$/u.test(core)))
+      ) {
+        produced = [token.type]
+      } else {
+        try {
+          produced = (manager.parse(alone).content ?? []).map((json) => String(json.type))
+        } catch {
+          return null
+        }
       }
-      produced = parsed.map((json) => String(json.type))
     }
     if (produced.length === 0) {
       units[units.length - 1]!.glue += token.raw
@@ -273,32 +286,15 @@ function matchNodes(oldKeys: string[], newKeys: string[]): Int32Array {
   }
   const rows = n - prefix - suffix
   const cols = m - prefix - suffix
-  if (rows === 0 || cols === 0 || rows * cols > MAX_LCS_CELLS) return match
-  // classic DP over the middle; the table is small after trimming
-  const width = cols + 1
-  const table = new Int32Array((rows + 1) * width)
-  for (let i = rows - 1; i >= 0; i--) {
-    const oldKey = oldKeys[prefix + i]
-    for (let j = cols - 1; j >= 0; j--) {
-      table[i * width + j] =
-        oldKey === newKeys[prefix + j]
-          ? table[(i + 1) * width + j + 1]! + 1
-          : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
-    }
-  }
-  let i = 0
-  let j = 0
-  while (i < rows && j < cols) {
-    if (oldKeys[prefix + i] === newKeys[prefix + j]) {
-      match[prefix + i] = prefix + j
-      i++
-      j++
-    } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
-      i++
-    } else {
-      j++
-    }
-  }
+  if (rows === 0 || cols === 0) return match
+  // Keep exact ties on the previously supported middle. For larger edits, recover
+  // unchanged source only when an exact alignment fits a bounded search.
+  const pairs = sequenceMatchesWithin(
+    oldKeys.slice(prefix, n - suffix),
+    newKeys.slice(prefix, m - suffix),
+    rows * cols <= MAX_LCS_CELLS ? Infinity : 250_000,
+  )
+  if (pairs) for (const [i, j] of pairs) match[prefix + i] = prefix + j
   return match
 }
 
@@ -331,15 +327,16 @@ function serializeRun(
       manager.serialize({ type: 'doc', content: group.map((n) => n.toJSON()) }),
     )
   const replacedCount = replaced.reduce((sum, unit) => sum + unit.count, 0)
+  let firstNode = 0
   const aligned =
     replaced.length >= 2 &&
     replacedCount === nodes.length &&
-    replaced.every((unit, u) => {
-      const before = replaced.slice(0, u).reduce((sum, r) => sum + r.count, 0)
+    replaced.every((unit) => {
       for (let k = 0; k < unit.count; k++) {
         const oldType = (JSON.parse(oldKeys[unit.first + k]!) as { type: string }).type
-        if (nodes[before + k]!.type.name !== oldType) return false
+        if (nodes[firstNode + k]!.type.name !== oldType) return false
       }
+      firstNode += unit.count
       return true
     })
   if (!aligned) {

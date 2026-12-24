@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -30,6 +31,24 @@ describe('third-party license aggregation', () => {
     expect(text).toContain('@embedpdf/pdfium')
     expect(text).toContain('Copyright 2014 PDFium Authors')
     expect(text).toContain('Apache License')
+
+    // cssstyle can use a different version (and license) from the hoisted copy.
+    const fromRoot = createRequire(join(root, 'package.json'))
+    for (const owner of [fromRoot, createRequire(fromRoot.resolve('cssstyle'))]) {
+      const dir = owner.resolve
+        .paths('lru-cache')!
+        .map((path) => join(path, 'lru-cache'))
+        .find((path) => existsSync(join(path, 'package.json')))!
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+      const license = ['LICENSE', 'LICENSE.md'].find((file) => existsSync(join(dir, file)))!
+      const supplied = readFileSync(join(dir, license), 'utf8').trim()
+      const heading = `lru-cache v${pkg.version} — ${pkg.license}\n${'-'.repeat(72)}\n`
+      const index = text.indexOf(heading)
+      expect(index, heading.trim()).toBeGreaterThanOrEqual(0)
+      expect(text.slice(index + heading.length, index + heading.length + supplied.length)).toBe(
+        supplied,
+      )
+    }
 
     // the bundled OCR engine: tesseract.js-core / the model / Leptonica and the full
     // license text of every codec library linked into the WebAssembly engine

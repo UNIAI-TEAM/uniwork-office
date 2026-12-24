@@ -1,3 +1,4 @@
+import { clarifyHu } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const hu = {
@@ -202,16 +203,7 @@ export const hu = {
   aiCmdSkipped: ' ({count} védett blokk kihagyva)',
   aiViewOnlyNotice:
     'Csak olvasható dokumentum: az AI elolvashatja és válaszolhat a kérdésekre, de nem szerkesztheti.',
-  aiClarifyTitle: 'Néhány pontosító kérdés',
-  aiClarifyDecide: 'Dönts te helyettem',
-  aiClarifyDecideAnswer: '(dönts te helyettem)',
-  aiClarifyMulti: 'Több válasz is jelölhető',
-  aiClarifyNext: 'Következő',
-  aiClarifyPrev: 'Előző',
-  aiClarifyOther: 'Egyéb (írja be)',
-  aiClarifySelected: '{n} kijelölve',
-  aiClarifySkip: 'Kihagyás',
-  aiClarifySubmit: 'Folytatás',
+  ...clarifyHu,
   aiSumClarify: 'Pontosító kérdések megválaszolva',
   aiSumClarifySkipped: 'Pontosítás kihagyva',
   aiStarterMindMap: 'Készíts gondolattérképet a dokumentumról',

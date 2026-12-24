@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 interface ClarifyQuestion {
   id: string
   label: string
-  description?: string
+  description?: string | undefined
   options: readonly string[]
   multi?: boolean
 }
@@ -109,8 +109,8 @@ export function ClarifyCard({
     onSubmit(qa.map(({ q, a }) => `${q}: ${a}`).join('\n'), qa)
   }
 
-  // The tool validates a non-empty list; navigation clamps qIdx to that list.
-  const q = questions[qIdx]!
+  const q = questions[qIdx]
+  if (!q) return null
   const isLast = qIdx === questions.length - 1
   const selCount = picked[q.id]?.size ?? 0
   const hasAnswer = selCount > 0 || !!other[q.id]?.trim()
@@ -213,8 +213,8 @@ export function ClarifyCard({
               {t('aiClarifySubmit')}
             </button>
           ) : (
-            /* Multi-select waits for an explicit Next; single-select advances by picking. */
-            q.multi && (
+            /* Multi-select and typed answers need Next; picking a single preset advances automatically. */
+            (q.multi || !!other[q.id]?.trim()) && (
               <button
                 type="button"
                 className="ai-clarify-next"

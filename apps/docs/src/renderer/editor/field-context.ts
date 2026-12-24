@@ -130,7 +130,7 @@ export function fieldContextOf(
   const doc = editor.state.doc
   const storage = editor.storage.listNumbering
   const refs: ListItemRef[] = []
-  const listPositions: number[] = []
+  const listIndexByPos = new Map<number, number>()
   doc.descendants((node, pos) => {
     if (node.type.name !== 'docListItem') return true
     refs.push({
@@ -140,7 +140,7 @@ export function fieldContextOf(
         ? { deleted: true }
         : {}),
     })
-    listPositions.push(pos)
+    listIndexByPos.set(pos, refs.length - 1)
     return false
   })
   const sites = computeListNumberSites(refs, storage?.defs ?? new Map())
@@ -159,10 +159,11 @@ export function fieldContextOf(
   const record = (node: PmNode, pos: number, xml?: string, unmappedBookmarks = false) => {
     const styleId = node.attrs.styleId as string | null
     const style = styleId ? storage?.styles?.get(styleId) : undefined
-    const list = listPositions.indexOf(pos)
-    const site = sites[list]
+    const list = listIndexByPos.get(pos)
+    const site = list === undefined ? undefined : sites[list]
     const opaque = node.type.name === 'docProtected'
-    const source = xml ? fieldBookmarksOfXml(xml) : null
+    const source =
+      xml && (opaque || xml.includes('<w:bookmarkStart')) ? fieldBookmarksOfXml(xml) : null
     const paragraph: Paragraph = {
       pos,
       end: pos + node.nodeSize - 1,
@@ -176,7 +177,7 @@ export function fieldContextOf(
       text: opaque ? (source?.text ?? '') : textOf(node),
       marker: site?.text,
       number: site?.number,
-      ...(list >= 0 ? { list } : {}),
+      ...(list !== undefined ? { list } : {}),
       unknown: opaque || !!node.attrs.paraMarkDel || node.attrs.blockRevision?.kind === 'del',
     }
     paragraphs.push(paragraph)
@@ -240,6 +241,7 @@ export function fieldContextOf(
         ? words.above
         : words.below
   }
+  const paragraphsByStyle = new Map<number | string, Paragraph[]>()
   const value = (instr: string, place: FieldPlace = {}): string | null => {
     const style = parseStyleRefInstruction(instr)
     if (style) {
@@ -247,7 +249,13 @@ export function fieldContextOf(
         style.level !== null
           ? p.headingLevel === style.level
           : same(p.styleId, style.style) || same(p.styleName, style.style)
-      const choices = paragraphs.filter(matches)
+      const key = style.level ?? (style.style ?? '').toLowerCase()
+      let choices = paragraphsByStyle.get(key)
+      if (!choices) {
+        choices = paragraphs.filter(matches)
+        // Only styles actually present in this document occupy a cache entry.
+        if (choices.length) paragraphsByStyle.set(key, choices)
+      }
       let found: Paragraph | undefined
       if (place.story) {
         if (!pages || place.page === undefined) return null
@@ -264,10 +272,16 @@ export function fieldContextOf(
           ranges.filter((r) => r.last! < place.page!).at(-1)?.p ??
           ranges.find((r) => r.first! > place.page!)?.p
       } else {
-        if (place.pos === undefined) return null
-        found =
-          choices.filter((p) => p.pos < place.pos!).at(-1) ??
-          choices.find((p) => p.pos >= place.pos!)
+        if (place.pos === undefined || Number.isNaN(place.pos)) return null
+        // Field at a heading's own start still sees the preceding match.
+        let lo = 0
+        let hi = choices.length
+        while (lo < hi) {
+          const mid = lo + Math.floor((hi - lo) / 2)
+          if (choices[mid].pos < place.pos) lo = mid + 1
+          else hi = mid
+        }
+        found = choices[Math.max(0, lo - 1)]
       }
       if (!found || found.unknown) return null
       const where = location(found, place)

@@ -116,7 +116,6 @@ describe('UniWork close guard seam', () => {
     const win = new FakeWindow()
     installShellCloseGuard(win as never, fakeManager([{ id: 't1', path: '/uw/a.docx' }]) as never)
     win.requestClose()
-    await flush()
-    expect(win.destroyed).toBe(true)
+    await vi.waitFor(() => expect(win.destroyed).toBe(true))
   })
 })

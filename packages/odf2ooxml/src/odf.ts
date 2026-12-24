@@ -195,7 +195,14 @@ export async function loadOdfPackage(bytes: Uint8Array): Promise<OdfPackage | nu
     stylesRoots,
     read: async (path: string) => {
       const clean = path.replace(/^\.\//, '')
-      const entry = zip.file(clean) ?? zip.file(decodeURIComponent(clean))
+      let entry = zip.file(clean)
+      if (!entry) {
+        try {
+          entry = zip.file(decodeURIComponent(clean))
+        } catch {
+          return null // An invalid URI escape makes this reference unresolvable.
+        }
+      }
       if (!entry) return null
       if (exceedsCap(entry, budget)) {
         // Unlike a missing entry, which only costs the caller this one image, a

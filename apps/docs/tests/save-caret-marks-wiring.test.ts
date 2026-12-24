@@ -17,17 +17,17 @@ describe('saveOnce caret-mark wiring', () => {
     const src = fileActions()
     const rewrite = src.indexOf('if (!unchanged) {', src.indexOf('async function saveOnce('))
     const snapshot = src.indexOf('caretMarksSnapshot(editor)', rewrite)
-    const setContent = src.indexOf('.setContent(carryAiMarks(editor.state.doc, rebasedPm)', rewrite)
+    const setContent = src.indexOf('rebaseSavedContent(editor.state, savedDoc)', rewrite)
     expect(snapshot).toBeGreaterThan(rewrite)
     // taken after the save awaited, so a font picked during the save is the
     // one that comes back — and before the replacement that would drop it
     expect(snapshot).toBeLessThan(setContent)
   })
 
-  it('restores the marks after setContent, inside the rewrite branch only', () => {
+  it('restores the marks after the rebase, inside the rewrite branch only', () => {
     const src = fileActions()
     const rewrite = src.indexOf('if (!unchanged) {')
-    const setContent = src.indexOf('.setContent(carryAiMarks(', rewrite)
+    const setContent = src.indexOf('rebaseSavedContent(editor.state, savedDoc)', rewrite)
     const restore = src.indexOf('restoreMarksAfterDocRewrite(editor, caretMarks)', rewrite)
     expect(rewrite).toBeGreaterThan(-1)
     expect(setContent).toBeGreaterThan(rewrite)

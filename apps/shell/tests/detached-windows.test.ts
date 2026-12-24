@@ -157,6 +157,20 @@ afterEach(() => {
 })
 
 describe('detachedOpenDocuments', () => {
+  it('captures a formerly untitled detached editor at its final saved path after close', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(22) as never,
+      kind: 'sheets',
+      title: 'Untitled',
+      applyMenuFor: () => {},
+    })
+    const paths = detached.captureDetachedQuitPaths()
+    expect(paths()).toEqual([])
+    detached.detachedSetFileFor(22, '/saved.xlsx')
+    expect(detached.closeDetachedWithoutPrompt('detached:22')).toBe(true)
+    expect(detached.detachedFilePaths()).toEqual([])
+    expect(paths()).toEqual(['/saved.xlsx'])
+  })
   it('lists live windows', async () => {
     detached.createDetachedEditorWindow({
       view: fakeView(22) as never,
@@ -347,7 +361,7 @@ describe('close guard', () => {
     const win = instances[0]!
     win.emit('close', { preventDefault: vi.fn() })
     await flush()
-    expect(requestHtmlClose).toHaveBeenCalledWith(view.webContents, win)
+    expect(requestHtmlClose).toHaveBeenCalledWith(view.webContents, win, expect.any(Function))
     expect(win.destroyed).toBe(false)
     expect(view.webContents.close).not.toHaveBeenCalled()
 
@@ -355,6 +369,53 @@ describe('close guard', () => {
     win.emit('close', { preventDefault: vi.fn() })
     await flush()
     expect(win.destroyed).toBe(true)
+  })
+
+  it('asks about text typed while UniWork uploads, and gives the lock back on the final path', async () => {
+    const { htmlIsDirty, requestHtmlClose } = await import('../../html/src/main/html-main')
+    const { setUniworkCloseGuard, setUniworkPathDropHook } =
+      await import('../src/main/uniwork-docs/close-guard')
+    let dirty = false
+    vi.mocked(htmlIsDirty).mockImplementation(() => dirty)
+    vi.mocked(requestHtmlClose).mockReset().mockResolvedValueOnce(false)
+    const confirmClose = vi.fn(async (..._args: unknown[]) => {
+      dirty = true
+      return true
+    })
+    const dropped = vi.fn()
+    setUniworkCloseGuard({ isCloseGuarded: () => true, needsClosePrompt: () => true, confirmClose })
+    setUniworkPathDropHook(dropped)
+    try {
+      const view = fakeView(6)
+      detached.createDetachedEditorWindow({
+        view: view as never,
+        kind: 'html',
+        title: 'page.html',
+        filePath: '/uw/page.html',
+        applyMenuFor: () => {},
+      })
+      detached.detachedSetFileFor(6, '/uw/renamed.html')
+      const win = instances[0]!
+      win.emit('close', { preventDefault: vi.fn() })
+      await vi.waitFor(() => expect(requestHtmlClose).toHaveBeenCalledTimes(1))
+      await flush()
+      expect(win.destroyed).toBe(false)
+      expect(confirmClose).toHaveBeenLastCalledWith('/uw/renamed.html', true)
+      expect(dropped).not.toHaveBeenCalled()
+
+      vi.mocked(requestHtmlClose).mockImplementation(async (_wc, _win, onDiscard) => {
+        onDiscard?.()
+        return true
+      })
+      win.emit('close', { preventDefault: vi.fn() })
+      await vi.waitFor(() => expect(win.destroyed).toBe(true))
+      expect(requestHtmlClose).toHaveBeenCalledTimes(2)
+      expect(dropped).toHaveBeenCalledWith(['/uw/renamed.html'])
+    } finally {
+      setUniworkCloseGuard(null)
+      setUniworkPathDropHook(null)
+      vi.mocked(requestHtmlClose).mockReset().mockResolvedValue(true)
+    }
   })
 
   it('routes a detached close denial or error through the quit-veto path and lets a recreated shell close write its list', async () => {
@@ -461,6 +522,39 @@ describe('close by path in two steps (GOA9-r4-02)', () => {
     detached.closeDetachedByPathNow('/w/a.html')
     expect(requestHtmlClose).not.toHaveBeenCalled()
     expect(detached.isDetachedTabId('detached:21')).toBe(false)
+    vi.mocked(htmlIsDirty).mockReturnValue(false)
+  })
+
+  it('asks once when the window and a close by path meet', async () => {
+    const { requestHtmlClose, htmlIsDirty } = await import('../../html/src/main/html-main')
+    for (const [id, first] of [
+      [22, 'window'],
+      [23, 'path'],
+    ] as const) {
+      detached.createDetachedEditorWindow({
+        view: fakeView(id) as never,
+        kind: 'html',
+        title: 'a.html',
+        filePath: '/w/a.html',
+        applyMenuFor: () => {},
+      })
+      const win = instances.at(-1)!
+      let answer!: (ok: boolean) => void
+      vi.mocked(htmlIsDirty).mockReturnValue(true)
+      vi.mocked(requestHtmlClose).mockClear()
+      vi.mocked(requestHtmlClose).mockImplementation(() => new Promise((r) => (answer = r)))
+      const closeWindow = () => void win.emit('close', { preventDefault: vi.fn() })
+      if (first === 'window') closeWindow()
+      const byPath = detached.closeDetachedByPath('/w/a.html')
+      if (first === 'path') closeWindow()
+      await flush()
+      expect(requestHtmlClose, first).toHaveBeenCalledTimes(1)
+      answer(true)
+      expect(await byPath, first).toBe(true)
+      await flush()
+      expect(detached.isDetachedTabId(`detached:${id}`), first).toBe(false)
+    }
+    vi.mocked(requestHtmlClose).mockReset().mockResolvedValue(true)
     vi.mocked(htmlIsDirty).mockReturnValue(false)
   })
 })

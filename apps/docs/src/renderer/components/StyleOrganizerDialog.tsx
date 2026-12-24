@@ -53,7 +53,13 @@ export function StyleOrganizerDialog({
   const { t } = useI18n()
   const callbacks = useRef({ onNotice, t })
   callbacks.current = { onNotice, t }
-  const keys = useModalKeys(onClose)
+  const [setNameDraft, setSetNameDraft] = useState<string | null>(null)
+  const restoreSaveFocus = useRef(false)
+  const endNaming = () => {
+    restoreSaveFocus.current = true
+    setSetNameDraft(null)
+  }
+  const keys = useModalKeys(setNameDraft === null ? onClose : endNaming)
   const picker = useRef<HTMLInputElement>(null)
   const generation = useRef(0)
   const documentBytes = useRef(docBytes)
@@ -165,6 +171,44 @@ export function StyleOrganizerDialog({
       </select>
     </label>
   )
+  if (setNameDraft !== null) {
+    const title = t('ribbonStyleSetSave')
+    return (
+      <div className="modal-backdrop" {...keys}>
+        <form
+          className="modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          onSubmit={(e) => {
+            e.preventDefault()
+            const next = setNameDraft.trim()
+            if (next && saveCustomStyleSet(next, styleSetXmlOf(docXml))) {
+              setSets(customStyleSets())
+              onNotice(t('appStyleSetSaved', { name: next }))
+              endNaming()
+            }
+          }}
+        >
+          <h2>{title}</h2>
+          <input
+            autoFocus
+            aria-label={title}
+            value={setNameDraft}
+            onChange={(e) => setSetNameDraft(e.target.value)}
+          />
+          <div className="modal-actions">
+            <button type="button" onClick={endNaming}>
+              {t('appCancel')}
+            </button>
+            <button type="submit" className="btn-primary" disabled={!setNameDraft.trim()}>
+              {t('appOk')}
+            </button>
+          </div>
+        </form>
+      </div>
+    )
+  }
   return (
     <div className="modal-backdrop" ref={keys.ref} onKeyDown={keys.onKeyDown}>
       <div
@@ -278,13 +322,8 @@ export function StyleOrganizerDialog({
             </button>
             <button
               disabled={!docXml}
-              onClick={() => {
-                const title = window.prompt(t('ribbonStyleSetSave'))?.trim()
-                if (title && saveCustomStyleSet(title, styleSetXmlOf(docXml))) {
-                  setSets(customStyleSets())
-                  onNotice(t('appStyleSetSaved', { name: title }))
-                }
-              }}
+              autoFocus={restoreSaveFocus.current}
+              onClick={() => setSetNameDraft('')}
             >
               {t('ribbonStyleSetSave')}
             </button>

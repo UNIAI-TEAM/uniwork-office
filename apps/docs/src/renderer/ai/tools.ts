@@ -11,7 +11,7 @@ import { t } from '../i18n/locale'
 import { MIND_MAP_LIMITS, MIND_MAP_TOOL, parseMindMapTree } from '@genoffice/agent-core/mind-map'
 import { executeOps, opNames } from './ops'
 import { clipExcerpt, repliesOf, resolveCommentAnchor } from './comment-ops'
-import { redactTextBetween } from './redact-view'
+import { redactDocRange } from './redact-view'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import {
   PAGE_SETUP_TOOL,
@@ -1164,6 +1164,7 @@ async function setPictureWatermark(
   } catch {
     return fail(summary, 'the image could not be decoded')
   }
+  if (signal?.aborted) return fail(summary, 'stopped by the user; the watermark was not set')
   const resolved = resolvePictureWatermark(call.input, {
     base64: fetched.base64,
     mime,
@@ -1436,6 +1437,7 @@ async function writeDocument(
     )
   }
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
+  const original = editor.state.doc
   const draft = new DraftLanding(editor, numIds, position)
   let result: DocWriteResult
   let rendered: string | null
@@ -1460,6 +1462,14 @@ async function writeDocument(
       `The writer produced nothing (${result.error ?? 'no output'}); the document is unchanged. Tell the user briefly and offer to try again.`,
     )
   }
+  // The stream can outlast a user edit. After removing our preview, only replace
+  // the whole file if it still has the content the user asked us to rewrite.
+  if (
+    position.kind === 'whole' &&
+    call.input.replaceDocument === true &&
+    !original.eq(editor.state.doc)
+  )
+    return fail(summary, STALE_DOC_ERROR)
   let nodes: ReturnType<typeof parseHtmlFragment>
   try {
     nodes = parseHtmlFragment(result.html, numIds)
@@ -1697,7 +1707,7 @@ function executeSyncTool(
       const blockIndex = $from.index(0)
       // the echo quotes what was replaced back to the model, so a selection
       // covering a withheld span would undo the withholding right here
-      const oldText = redactTextBetween(editor.getJSON(), range.from, range.to, ' ')
+      const oldText = redactDocRange(doc, range.from, range.to, ' ')
       replaceInlineRange(editor, range.from, range.to, nodes, track)
       const newText = nodes.map((n) => n.textContent).join('')
       return {

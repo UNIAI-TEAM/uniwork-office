@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { buildExtensions } from '../src/renderer/editor/extensions'
-import { Redaction } from '../src/renderer/editor/Redaction'
 import { addQueueAnchor } from '../src/renderer/editor/aiQueueAnchors'
 import { resolveQueueItem } from '../src/renderer/ai/edit-queue'
 import { REDACT_MARK } from '../src/renderer/editor/redact'
+import { buildDocContext } from '../src/renderer/ai/tools'
 
 /**
  * A queued edit's anchor excerpt is shown to the model, so an anchor that
@@ -22,18 +22,15 @@ afterEach(() => {
 
 function markedEditor(): Editor {
   const editor = new Editor({
-    extensions: [
-      ...buildExtensions({
-        slashController: {
-          onOpen: () => {},
-          onUpdate: () => {},
-          onKeyDown: () => false,
-          onClose: () => {},
-        },
-        slashItems: () => [],
-      }),
-      Redaction,
-    ],
+    extensions: buildExtensions({
+      slashController: {
+        onOpen: () => {},
+        onUpdate: () => {},
+        onKeyDown: () => false,
+        onClose: () => {},
+      },
+      slashItems: () => [],
+    }),
     content: '',
   })
   editor.commands.setContent(`Call ${SECRET} about the invoice`, { contentType: 'markdown' })
@@ -72,6 +69,66 @@ function anchorOverTheMarkedRun(editor: Editor): void {
 }
 
 describe('a queued edit over a withheld span', () => {
+  it('keeps the label and the selected words after saving and reopening with the full editor', () => {
+    const editor = markedEditor()
+    withhold(editor)
+    const label = 'type "A" &lt; B'
+    editor.commands.setRedaction(label)
+    const saved = editor.getMarkdown()
+    const reopened = markedEditor()
+    reopened.commands.setContent(saved, { contentType: 'markdown' })
+    let start = -1
+    reopened.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === SECRET) {
+        expect(node.marks.find((mark) => mark.type.name === REDACT_MARK)?.attrs.label).toBe(label)
+        start = pos
+      }
+    })
+    expect(start).toBeGreaterThan(0)
+    addQueueAnchor(reopened, 'reopened', start + 1, start + 3)
+    const result = resolveQueueItem(reopened, {
+      qid: 'reopened',
+      capturedText: '',
+      instruction: 'shorten',
+    })
+    expect(result.target?.excerpt).toBe('{{type A &lt; B}}')
+    expect(reopened.getMarkdown()).toBe(saved)
+  })
+
+  it.each([
+    [
+      'an inline hard break',
+      { type: 'paragraph', content: [{ type: 'hardBreak' }, { type: 'text', text: 'orbit' }] },
+    ],
+    ['a preceding horizontal rule', { type: 'horizontalRule' }],
+  ] as const)(
+    'uses the selected characters after %s in the queue and the current selection',
+    (_, block) => {
+      const editor = markedEditor()
+      const paragraph = { type: 'paragraph', content: [{ type: 'text', text: 'orbit' }] }
+      editor.commands.setContent({
+        type: 'doc',
+        content:
+          block.type === 'paragraph'
+            ? [structuredClone(paragraph), { ...block, content: [...block.content] }]
+            : [block, paragraph],
+      })
+      const to = editor.state.doc.content.size - 1
+      const from = to - 4
+      editor.view.dispatch(
+        editor.state.tr.setSelection(TextSelection.create(editor.state.doc, from, to)),
+      )
+      addQueueAnchor(editor, 'selection', from, to)
+      const entry = resolveQueueItem(editor, {
+        qid: 'selection',
+        instruction: 'shorten',
+        capturedText: '',
+      })
+      expect(entry.target?.excerpt).toBe('rbit')
+      expect(buildDocContext(editor).split('## User selection (block 1)\n')[1]).toBe('rbit')
+    },
+  )
+
   it('labels its anchor with the marker, not the words', () => {
     const editor = markedEditor()
     withhold(editor)
