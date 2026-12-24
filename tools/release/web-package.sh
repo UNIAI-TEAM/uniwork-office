@@ -85,7 +85,12 @@ else
   put "$dir/$file" "$key" '' application/gzip
 fi
 # last: the hash file is there only when the package is
-put "$dir/$file.sha256" "$key.sha256" '' 'text/plain; charset=utf-8'
+if get "$key.sha256" "$work/published.sha256"; then
+  read -r published _ <"$work/published.sha256" || true
+  [ "$published" = "$hash" ] || die "$key.sha256 is already published with another hash ($published)"
+else
+  put "$dir/$file.sha256" "$key.sha256" '' 'text/plain; charset=utf-8'
+fi
 
 log "sha256 $hash"
 log "url $base_url/$key"

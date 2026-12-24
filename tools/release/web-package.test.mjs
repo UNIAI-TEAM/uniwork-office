@@ -65,6 +65,12 @@ describe('web-package.sh', { skip }, () => {
     assert.equal(same.status, 0, same.stderr)
     assert.match(same.stdout, /already published with the same bytes/)
 
+    // the hash file is published once too, also when the new one is only written differently
+    const published = readFileSync(join(target, 'web', VERSION, `${FILE}.sha256`), 'utf8')
+    writeFileSync(join(dir, `${FILE}.sha256`), published.replace('  ', ' *'))
+    assert.equal(run(dir, target).status, 0)
+    assert.equal(readFileSync(join(target, 'web', VERSION, `${FILE}.sha256`), 'utf8'), published)
+
     const other = run(source('two'), target)
     assert.equal(other.status, 1)
     assert.match(other.stderr, /already published with other bytes/)
