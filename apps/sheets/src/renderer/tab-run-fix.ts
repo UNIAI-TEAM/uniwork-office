@@ -3,11 +3,12 @@
  * Excel. Univer remembers the cell where the run started and forgets it only
  * on Enter or an arrow key, so after a click or a jump to another cell Enter
  * still went back to the old column. Forget it once the selection has left
- * the cell the last Tab went to.
+ * the cell the last Tab went to, or another sheet was shown.
  */
 import type { IAccessor } from '@univerjs/core'
 import {
   SetSelectionsOperation,
+  SetWorksheetActiveOperation,
   SheetsSelectionsService,
   type ISetSelectionsOperationParams,
 } from '@univerjs/sheets'
@@ -82,6 +83,7 @@ export function installTabRunFix(runtime: UniverRuntime): { dispose(): void } {
   const selectionChanges = runtime.univerAPI.addEvent(
     runtime.univerAPI.Event.CommandExecuted,
     (event) => {
+      if (event.id === SetWorksheetActiveOperation.id) reached = null
       if (!reached || event.id !== SetSelectionsOperation.id) return
       const { unitId, subUnitId, selections } = event.params as ISetSelectionsOperationParams
       const cell = selections.at(-1)?.primary

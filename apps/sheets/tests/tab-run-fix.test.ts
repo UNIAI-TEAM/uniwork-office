@@ -15,6 +15,7 @@ import { FUniver } from '@univerjs/core/facade'
 import { IRenderManagerService } from '@univerjs/engine-render'
 import {
   SetSelectionsOperation,
+  SetWorksheetActiveOperation,
   SheetsSelectionsService,
   UniverSheetsPlugin,
 } from '@univerjs/sheets'
@@ -30,6 +31,7 @@ let univer: Univer
 let fix: { dispose(): void }
 let press: (key: 'Tab' | 'Enter') => void
 let select: (row: number, column: number) => void
+let showSheet: (id: string) => void
 let at: () => [number, number]
 
 beforeEach(() => {
@@ -38,8 +40,11 @@ beforeEach(() => {
   const univerAPI = FUniver.newAPI(univer)
   univer.createUnit(UniverInstanceType.UNIVER_SHEET, {
     id: 'book',
-    sheetOrder: ['s1'],
-    sheets: { s1: { id: 's1', name: 's1', rowCount: 40, columnCount: 20, cellData: {} } },
+    sheetOrder: ['s1', 's2'],
+    sheets: {
+      s1: { id: 's1', name: 's1', rowCount: 40, columnCount: 20, cellData: {} },
+      s2: { id: 's2', name: 's2', rowCount: 40, columnCount: 20, cellData: {} },
+    },
   })
   const injector = univer.__getInjector()
   injector.get(IUniverInstanceService).focusUnit('book')
@@ -83,6 +88,10 @@ beforeEach(() => {
       ],
     })
   }
+  showSheet = (subUnitId) =>
+    void injector
+      .get(ICommandService)
+      .syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId: 'book', subUnitId })
   at = () => {
     const range = injector.get(SheetsSelectionsService).getCurrentLastSelection()!.range
     return [range.startRow, range.startColumn]
@@ -130,6 +139,15 @@ describe('Enter after a run of Tabs', () => {
     press('Tab')
     press('Enter')
     expect(at()).toEqual([6, 4])
+  })
+
+  it('ends when another sheet was shown', () => {
+    select(11, 0)
+    press('Tab')
+    showSheet('s2')
+    showSheet('s1')
+    press('Enter')
+    expect(at()).toEqual([12, 1])
   })
 
   it('keeps the run when the same cell is selected again', () => {
