@@ -1986,6 +1986,20 @@ export const workbookTableAddSchema = z
   })
   .strict()
 
+/// A new size (or Convert to Range) of a file table on a sheet whose rows or
+/// columns also change: `after` counts the inserts, deletes and moves of the
+/// sheet that came before it, `area` is the place it had then.
+const workbookTableResizeSchema = z
+  .object({
+    after: z.number().int().min(0).max(1_000),
+    area: cellAreaSchema.optional(),
+    columnNames: z.array(z.string().max(255)).min(1).max(1_000).optional(),
+    headerRow: z.boolean().optional(),
+    totalsRow: z.boolean().optional(),
+    remove: z.literal(true).optional(),
+  })
+  .strict()
+
 /// Table Design changes to a table that came with the file, located by its
 /// displayName at open time. The save rewrites the table part in place
 /// (or removes it for Convert to Range).
@@ -2010,6 +2024,7 @@ export const workbookTableEditSchema = z
     lastColumn: z.boolean().optional(),
     filterButton: z.boolean().optional(),
     remove: z.literal(true).optional(),
+    resizes: z.array(workbookTableResizeSchema).min(1).max(1_001).optional(),
   })
   .strict()
 

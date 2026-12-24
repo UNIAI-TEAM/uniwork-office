@@ -1,9 +1,7 @@
 import type { LazyWorkbookState, UniverWorksheet } from './univer-state'
 import { inferContinuousRegion, type TableRegion } from './table-actions'
-import {
-  shiftTableArea,
-  StructuralShiftError,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { placeFileTable } from './table-design'
+import { StructuralShiftError } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 
 /// Infer only from a complete model: unloaded cells look like blank boundaries.
 /// Explicit selections are always authoritative, including single-row ranges.
@@ -28,23 +26,16 @@ export function resolvePivotSource(
 
   // File tables are not necessarily installed in Univer's table service.
   // Map their bounds into the live grid and omit totals to avoid double counting.
-  const ops = state.editJournal.structuralOps.get(sheetId) ?? []
-  for (const table of state.file.sheets.find((sheet) => sheet.id === sheetId)?.tables ?? []) {
+  const fileTables = state.file.sheets.find((sheet) => sheet.id === sheetId)?.tables ?? []
+  for (const [index, table] of fileTables.entries()) {
     try {
       // Match the save path, including rows inserted inside the table.
-      const range = shiftTableArea(
-        {
-          ...table.range,
-          headerRows: table.headerRowCount,
-          totalsRows: table.totalsRowCount ?? 0,
-        },
-        ops,
-      )
-      if (!range || !contains(range)) continue
-      if (table.headerRowCount !== 1) return selection
+      const placed = placeFileTable(state, sheetId, index, table)
+      if (!placed || !contains(placed.range)) continue
+      if (placed.headerRowCount !== 1) return selection
       // Drop totals from the shifted bounds: a row inserted at the totals row is table data.
-      const { startRow, startColumn, endColumn, totalsRows } = range
-      const endRow = range.endRow - totalsRows
+      const { startRow, startColumn, endColumn } = placed.range
+      const endRow = placed.range.endRow - (placed.totalsRowCount ?? 0)
       return endRow > startRow ? { startRow, endRow, startColumn, endColumn } : selection
     } catch (error) {
       if (error instanceof StructuralShiftError) return selection

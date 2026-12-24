@@ -79,6 +79,7 @@ type TableRef =
       readonly sheetId: string
       readonly index: number
       readonly table: FileTable
+      readonly stored: FileTable
       readonly originalName: string
       readonly edit: WorkbookTableEdit | undefined
     }
@@ -459,16 +460,21 @@ function replaceFileTable(
   ref: Extract<TableRef, { kind: 'file' }>,
   patch: Partial<FileTable>,
 ): void {
-  const next = { ...ref.table, ...patch } as FileTable
-  for (const key of Object.keys(patch) as (keyof FileTable)[]) {
-    if (patch[key] === undefined) delete (next as Record<string, unknown>)[key]
+  const patched = (table: FileTable): FileTable => {
+    const next = { ...table, ...patch } as FileTable
+    for (const key of Object.keys(patch) as (keyof FileTable)[]) {
+      if (patch[key] === undefined) delete (next as Record<string, unknown>)[key]
+    }
+    return next
   }
-  ;(ref as { table: FileTable }).table = next
+  const own = ref as { table: FileTable; stored: FileTable }
+  own.table = patched(own.table)
+  own.stored = patched(own.stored)
 }
 
 function commitFileTable(state: LazyWorkbookState, ref: Extract<TableRef, { kind: 'file' }>): void {
   const sheet = state.file.sheets.find((candidate) => candidate.id === ref.sheetId)
-  if (sheet) (sheet.tables as FileTable[])[ref.index] = ref.table
+  if (sheet) (sheet.tables as FileTable[])[ref.index] = ref.stored
 }
 
 function repaintSheet(ctx: TableDesignContext, target: ActiveTarget): void {
@@ -690,7 +696,9 @@ function applyAreaChange(
     }
     return
   }
-  const fileTablePatch: Partial<FileTable> = { range: area }
+  // The new place is the stored one from here on, with what moved until now.
+  const { totalsRowCount, columns } = ref.table
+  const fileTablePatch: Partial<FileTable> = { range: area, totalsRowCount, columns }
   if (patch.totalsRow !== undefined) fileTablePatch.totalsRowCount = patch.totalsRow ? 1 : 0
   if (patch.headerRow !== undefined) fileTablePatch.headerRowCount = patch.headerRow ? 1 : 0
   if (patch.columnNames) fileTablePatch.columns = patch.columnNames

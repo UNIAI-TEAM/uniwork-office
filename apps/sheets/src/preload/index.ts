@@ -2825,6 +2825,30 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       throw new Error('Invalid workbook table edit.')
     }
     if (edit.area !== undefined) parseCellArea(edit.area)
+    if (edit.resizes === undefined) continue
+    if (!Array.isArray(edit.resizes) || edit.resizes.length === 0 || edit.resizes.length > 1_001) {
+      throw new Error('Invalid workbook table edit.')
+    }
+    for (const resize of edit.resizes) {
+      if (
+        !isRecord(resize) ||
+        !Number.isInteger(resize.after) ||
+        (resize.after as number) < 0 ||
+        (resize.columnNames !== undefined &&
+          (!Array.isArray(resize.columnNames) ||
+            resize.columnNames.length === 0 ||
+            resize.columnNames.length > 1_000 ||
+            resize.columnNames.some((name) => typeof name !== 'string' || name.length > 255))) ||
+        ['headerRow', 'totalsRow'].some((key) => {
+          const value = (resize as Record<string, unknown>)[key]
+          return value !== undefined && typeof value !== 'boolean'
+        }) ||
+        (resize.remove !== undefined && resize.remove !== true)
+      ) {
+        throw new Error('Invalid workbook table edit.')
+      }
+      if (resize.area !== undefined) parseCellArea(resize.area)
+    }
   }
   for (const pivot of input.pivotAdditions) {
     if (

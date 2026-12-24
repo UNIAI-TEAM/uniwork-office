@@ -37,6 +37,18 @@ export interface TableEdit extends TableStyleOptions {
   readonly style?: string | undefined
   readonly bandedRows?: boolean | undefined
   readonly remove?: true | undefined
+  /// Where the table was before `area`, when its part already sits there.
+  readonly previousArea?: TableArea | undefined
+}
+
+/// A new size, band or Convert to Range that rows or columns moved after.
+/// `area` is where the table sat then, `after` how many inserts, deletes and
+/// moves of its sheet came before.
+export interface TableResize extends Pick<
+  TableEdit,
+  'area' | 'columnNames' | 'headerRow' | 'totalsRow' | 'remove'
+> {
+  readonly after: number
 }
 
 const CONTENT_TYPES_PATH = '[Content_Types].xml'
@@ -132,15 +144,24 @@ async function rewriteTable(
   edit: TableEdit,
   table: LocatedTable,
 ): Promise<string> {
-  let xml = table.xml
+  if (edit.name !== undefined) await assertRenameAllowed(pkg, edit, table)
+  if (edit.area) await assertAreaFree(pkg, edit, table, edit.area)
+  return rewriteTableXml(table.xml, table.path, edit)
+}
+
+export function rewriteTableXml(
+  tableXml: string,
+  path: string,
+  edit: Omit<TableEdit, 'worksheetPath'>,
+): string {
+  let xml = tableXml
   const openMatch = /<table\b[^>]*>/.exec(xml)
-  if (!openMatch) throw new TableEditError(`Table part ${table.path} is malformed.`)
+  if (!openMatch) throw new TableEditError(`Table part ${path} is malformed.`)
   const attributes = parseAttributes(openMatch[0])
   const currentRef = attributes.get('ref')
-  if (!currentRef) throw new TableEditError(`Table part ${table.path} has no ref.`)
+  if (!currentRef) throw new TableEditError(`Table part ${path} has no ref.`)
 
   if (edit.name !== undefined) {
-    await assertRenameAllowed(pkg, edit, table)
     attributes.set('name', escapeAttribute(edit.name))
     attributes.set('displayName', escapeAttribute(edit.name))
   }
@@ -164,10 +185,7 @@ async function rewriteTable(
       `Table "${edit.tableName}" needs at least one data row beside its header and totals rows.`,
     )
   }
-  if (edit.area) {
-    await assertAreaFree(pkg, edit, table, area, previousArea)
-    attributes.set('ref', areaToRef(area))
-  }
+  if (edit.area) attributes.set('ref', areaToRef(area))
   if (headerRows === 0) attributes.set('headerRowCount', '0')
   else attributes.delete('headerRowCount')
   if (totalsRows > 0) {
@@ -206,6 +224,11 @@ async function rewriteTable(
   return rewriteStyleInfo(xml, edit)
 }
 
+function tableArea(tableXml: string): TableArea | undefined {
+  const ref = /<table\b[^>]*\bref="([^"]+)"/.exec(tableXml)?.[1]
+  return ref === undefined ? undefined : parseRef(ref)
+}
+
 async function assertRenameAllowed(
   pkg: MutablePackage,
   edit: TableEdit,
@@ -229,7 +252,6 @@ async function assertAreaFree(
   edit: TableEdit,
   table: LocatedTable,
   area: TableArea,
-  previousArea: TableArea,
 ): Promise<void> {
   for (const part of await sheetTableParts(pkg, edit.worksheetPath)) {
     if (part.path === table.path) continue
@@ -242,7 +264,7 @@ async function assertAreaFree(
     { name: edit.tableName, area },
     await pkg.readText(edit.worksheetPath),
     TableEditError,
-    previousArea,
+    edit.previousArea ?? tableArea(table.xml),
   )
 }
 
@@ -250,7 +272,7 @@ async function assertAreaFree(
 /// resize keeps ids, formulas and totals metadata with the right cells.
 function rewriteColumns(
   xml: string,
-  edit: TableEdit,
+  edit: Omit<TableEdit, 'worksheetPath'>,
   area: TableArea,
   previousArea: TableArea,
 ): string {
@@ -296,7 +318,7 @@ function rewriteColumns(
   )
 }
 
-function rewriteStyleInfo(xml: string, edit: TableEdit): string {
+function rewriteStyleInfo(xml: string, edit: Omit<TableEdit, 'worksheetPath'>): string {
   const existing =
     /<tableStyleInfo\b[^>]*\/>|<tableStyleInfo\b[^>]*>[\s\S]*?<\/tableStyleInfo>/.exec(xml)
   const attributes = existing
@@ -308,7 +330,7 @@ function rewriteStyleInfo(xml: string, edit: TableEdit): string {
         ['showColumnStripes', '0'],
       ])
   if (edit.style !== undefined) attributes.set('name', escapeAttribute(edit.style))
-  const flags: [keyof TableEdit, string][] = [
+  const flags: [keyof TableStyleOptions | 'bandedRows', string][] = [
     ['firstColumn', 'showFirstColumn'],
     ['lastColumn', 'showLastColumn'],
     ['bandedRows', 'showRowStripes'],

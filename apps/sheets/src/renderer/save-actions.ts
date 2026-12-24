@@ -631,26 +631,17 @@ export async function handleSave(
   const hasShifts = structuralOps.length > 0 || sheetStructureOps.length > 0
   const heldPivots = hasShifts ? pivotAdditions : []
   const heldTables = structuralOps.length > 0 ? tableAdditions : []
-  // Only resizes pin coordinates; renames and style flags ride phase one.
-  const heldTableEdits =
-    structuralOps.length > 0 ? tableEdits.filter((edit) => edit.area !== undefined) : []
-  const phaseOneTableEdits = tableEdits.filter((edit) => !heldTableEdits.includes(edit))
   const heldNames = hasShifts ? definedNamesState : null
   // Slicer parts address their host sheet by name; the same rename hazard as
   // pivots, so they ride phase two of a split save.
   const heldSlicerState = hasShifts ? slicerState : null
   const splitSave =
-    heldPivots.length > 0 ||
-    heldTables.length > 0 ||
-    heldTableEdits.length > 0 ||
-    heldNames !== null ||
-    heldSlicerState !== null
+    heldPivots.length > 0 || heldTables.length > 0 || heldNames !== null || heldSlicerState !== null
   if (splitSave) {
     const addedSheetIds = state.editJournal.sheets.added
     const strandedHeld = [
       ...heldPivots.flatMap((pivot) => [pivot.sheetId, pivot.sourceSheetId]),
       ...heldTables.map((table) => table.sheetId),
-      ...heldTableEdits.map((edit) => edit.sheetId),
     ].some((sheetId) => addedSheetIds.has(sheetId))
     if (strandedHeld) {
       if (mode !== 'recovery') {
@@ -873,7 +864,7 @@ export async function handleSave(
       visualAdditions,
       cellImageAdditions,
       tableAdditions: splitSave && heldTables.length > 0 ? [] : tableAdditions,
-      tableEdits: phaseOneTableEdits,
+      tableEdits,
       pivotAdditions: splitSave && heldPivots.length > 0 ? [] : pivotAdditions,
       sheetOps,
       sheetOrder,
@@ -958,7 +949,7 @@ export async function handleSave(
         visualAdditions: [],
         cellImageAdditions: [],
         tableAdditions: heldTables,
-        tableEdits: heldTableEdits,
+        tableEdits: [],
         pivotAdditions: heldPivots,
         sheetOps: [],
         sheetOrder: [],

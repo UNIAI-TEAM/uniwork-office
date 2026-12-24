@@ -822,7 +822,15 @@ export interface TableColumnInsertion {
   columns: InsertedTableColumn[]
 }
 
-/// Shifts a table part's ref/autoFilter/sortState ranges along the op stream.
+/// A Table Design change made after `after` inserts, deletes and moves of the
+/// sheet; `apply` gives the changed part, null once the table is a plain range.
+export interface TableResizeStep {
+  readonly after: number
+  readonly apply: (tableXml: string) => string | null
+}
+
+/// Shifts a table part's ref/autoFilter/sortState ranges along the op stream,
+/// with the resizes at their place in it.
 /// Column inserts and deletes inside the table reshape its tableColumns list
 /// the way Excel does; each insertion is reported through `insertions` so the
 /// caller can reconcile header cells, each deleted column's name through
@@ -835,11 +843,25 @@ export function shiftTablePart(
   insertions?: TableColumnInsertion[],
   removedColumns?: string[],
   sheetName = '',
+  resizes: readonly TableResizeStep[] = [],
 ): string | null {
   let xml = tableXml
   const records: TableColumnInsertion[] = []
+  const due = [...resizes]
+  let replayed = 0
+  /// Applies the resizes made at this point; false once the table is a range.
+  const resize = (): boolean => {
+    while (due[0] !== undefined && due[0].after <= replayed) {
+      const resized = due.shift()!.apply(xml)
+      if (resized === null) return false
+      xml = resized
+      followResizedColumns(records, xml)
+    }
+    return true
+  }
   for (const op of ops) {
     if ('start' in op || 'summaryBelow' in op) continue
+    if (!resize()) return xml
     const table = parseTablePart(xml)
     if ('range' in op) {
       if (op.kind === 'merge-cells' && areasOverlap(op.range, table)) {
@@ -862,7 +884,10 @@ export function shiftTablePart(
     )
     xml = shiftTableFormulas(xml, table, shifted, shift, axis, sheetName)
     if (axis === 'row') xml = settleTableBands(xml, table, shifted)
+    replayed += 1
   }
+  replayed = Infinity
+  if (!resize()) return xml
   insertions?.push(...records)
   return xml
 }
@@ -991,6 +1016,19 @@ function remapInsertionRecords(records: TableColumnInsertion[], shift: Shift, ax
     record.columns = record.columns.flatMap((column) => {
       const moved = movePosition(column.column, shift)
       return moved === null ? [] : [{ ...column, column: moved }]
+    })
+  }
+}
+
+/// A resize may drop, rename or re-head the columns inserted before it.
+function followResizedColumns(records: TableColumnInsertion[], tableXml: string): void {
+  const names = new Map(listTableColumns(tableXml).map((column) => [column.id, column.name]))
+  const table = parseTablePart(tableXml)
+  for (const record of records) {
+    record.headerRow = table.headerRows > 0 ? table.startRow : null
+    record.columns = record.columns.flatMap((column) => {
+      const name = names.get(column.id)
+      return name === undefined ? [] : [{ ...column, name }]
     })
   }
 }

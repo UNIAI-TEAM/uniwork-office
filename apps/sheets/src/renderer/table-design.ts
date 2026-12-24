@@ -1,7 +1,12 @@
 import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
+import {
+  shiftTableArea,
+  StructuralShiftError,
+  type TableBands,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 
 import type { WorkbookFile, WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
-import { tableEditFor } from './edit-journal'
+import { columnNamesAfter, tableEditFor, tableSinceResize } from './edit-journal'
 import { expandContiguousRegion, type TableRegion } from './table-actions'
 import type { LazyWorkbookState } from './univer-state'
 
@@ -9,9 +14,45 @@ import type { LazyWorkbookState } from './univer-state'
 
 type FileTable = WorkbookFile['sheets'][number]['tables'][number]
 
+/// Where a file table sits after the session's resizes and row and column
+/// changes; null once it is deleted. Throws for changes the save refuses too.
+export function placeFileTable(
+  state: LazyWorkbookState,
+  sheetId: string,
+  index: number,
+  table: FileTable,
+  opsSheetId = sheetId,
+): FileTable | null {
+  const name = originalFileTableName(state, sheetId, index, table)
+  const { area, ops } = tableSinceResize(state.editJournal, sheetId, name, opsSheetId)
+  if (ops.length === 0) return area === undefined ? table : { ...table, range: area }
+  let bands: TableBands = {
+    ...(area ?? table.range),
+    headerRows: table.headerRowCount,
+    totalsRows: table.totalsRowCount ?? 0,
+  }
+  let columns = table.columns
+  for (const op of ops) {
+    columns &&= columnNamesAfter(bands, columns, op)
+    const shifted = shiftTableArea(bands, [op])
+    if (shifted === null) return null
+    bands = shifted
+  }
+  const { startRow, endRow, startColumn, endColumn, totalsRows } = bands
+  return {
+    ...table,
+    range: { startRow, endRow, startColumn, endColumn },
+    totalsRowCount: totalsRows,
+    ...(columns === undefined ? {} : { columns }),
+  }
+}
+
 export interface LiveFileTable {
   readonly index: number
+  /// The table as it is on screen.
   readonly table: FileTable
+  /// The workbook's own entry, whose place is that of the last resize.
+  readonly stored: FileTable
   readonly originalName: string
   readonly edit: WorkbookTableEdit | undefined
 }
@@ -43,7 +84,8 @@ export function fileTableArea(table: FileTable): TableRegion {
   return table.range
 }
 
-/// File tables on a sheet that are still present after this session's removals.
+/// File tables on a sheet that are still present after this session's removals
+/// and deletes.
 export function liveFileTables(state: LazyWorkbookState, sheetId: string): LiveFileTable[] {
   const sheet = state.file.sheets.find((candidate) => candidate.id === sheetId)
   if (!sheet) return []
@@ -51,7 +93,15 @@ export function liveFileTables(state: LazyWorkbookState, sheetId: string): LiveF
   sheet.tables.forEach((table, index) => {
     const originalName = originalFileTableName(state, sheetId, index, table)
     const edit = tableEditFor(state.editJournal, sheetId, originalName)
-    if (!edit?.remove) live.push({ index, table, originalName, edit })
+    if (edit?.remove) return
+    let placed: FileTable | null
+    try {
+      placed = placeFileTable(state, sheetId, index, table)
+    } catch (error) {
+      if (!(error instanceof StructuralShiftError)) throw error
+      placed = table
+    }
+    if (placed) live.push({ index, table: placed, stored: table, originalName, edit })
   })
   return live
 }
