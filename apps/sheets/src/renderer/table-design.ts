@@ -15,16 +15,16 @@ import type { LazyWorkbookState } from './univer-state'
 type FileTable = WorkbookFile['sheets'][number]['tables'][number]
 
 /// Where a file table sits after the session's resizes and row and column
-/// changes; null once it is deleted. Throws for changes the save refuses too.
+/// changes; null once it is deleted. `onSheetId` is a copy of its sheet. Throws for changes the save refuses too.
 export function placeFileTable(
   state: LazyWorkbookState,
   sheetId: string,
   index: number,
   table: FileTable,
-  opsSheetId = sheetId,
+  onSheetId = sheetId,
 ): FileTable | null {
   const name = originalFileTableName(state, sheetId, index, table)
-  const { area, ops } = tableSinceResize(state.editJournal, sheetId, name, opsSheetId)
+  const { area, ops } = tableSinceResize(state.editJournal, onSheetId, name)
   if (ops.length === 0) return area === undefined ? table : { ...table, range: area }
   let bands: TableBands = {
     ...(area ?? table.range),

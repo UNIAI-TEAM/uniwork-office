@@ -566,6 +566,7 @@ export function recordSheetDuplicate(
   if (sourceOps && sourceOps.length > 0) {
     journal.structuralOps.set(sheetId, [...sourceOps])
   }
+  copyTableEdits(journal, sheetId, sourceSheetId)
   const sourceTabColor = journal.sheets.tabColor.get(sourceSheetId)
   if (sourceTabColor !== undefined) journal.sheets.tabColor.set(sheetId, sourceTabColor)
 }
@@ -815,6 +816,20 @@ export function recordTableEdit(journal: EditJournal, edit: WorkbookTableEdit): 
   journal.tableEdits.set(key, merged)
 }
 
+/// The save copies the tables as the file has them; the copy gets the changes
+/// made up to now. Its tables take names of their own, so a rename stays out.
+function copyTableEdits(journal: EditJournal, sheetId: string, sourceSheetId: string): void {
+  for (const [key, edit] of [...journal.tableEdits]) {
+    if (edit.sheetId !== sourceSheetId) continue
+    const { name: _name, ...rest } = edit
+    if (Object.keys(rest).length === 2) continue
+    const copyKey = tableEditKey(sheetId, edit.tableName)
+    journal.tableEdits.set(copyKey, { ...rest, sheetId })
+    const resizes = journal.tableResizes.get(key)
+    if (resizes) journal.tableResizes.set(copyKey, [...resizes])
+  }
+}
+
 function recordTableResize(journal: EditJournal, key: string, edit: WorkbookTableEdit): void {
   const after = rowColumnOpCount(journal.structuralOps.get(edit.sheetId) ?? [])
   const resizes = journal.tableResizes.get(key) ?? []
@@ -839,14 +854,13 @@ function rowColumnOpCount(ops: readonly StructuralJournalOp[]): number {
 }
 
 /// The size a file table was last given, if any, and the row and column
-/// changes it moved with since; `opsSheetId` is a copy of its sheet.
+/// changes it moved with since.
 export function tableSinceResize(
   journal: EditJournal,
   sheetId: string,
   tableName: string,
-  opsSheetId = sheetId,
 ): { readonly area: WorkbookTableEdit['area']; readonly ops: readonly RowColumnOp[] } {
-  const ops = (journal.structuralOps.get(opsSheetId) ?? []).filter((op) => 'index' in op)
+  const ops = (journal.structuralOps.get(sheetId) ?? []).filter((op) => 'index' in op)
   const resizes = journal.tableResizes.get(tableEditKey(sheetId, tableName)) ?? []
   const last = resizes.filter((resize) => resize.area !== undefined).at(-1)
   return last === undefined

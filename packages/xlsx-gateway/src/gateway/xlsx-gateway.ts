@@ -1308,6 +1308,9 @@ export async function planCellEditsToXlsx(
     )
     if (parts.droppedPrinterSettings) cloneXml = stripPageSetupRelIds(cloneXml)
     cloneXml = renameTablesInWorksheet(cloneXml, parts.tableNames)
+    tableEdits = tableEdits.map((edit) =>
+      edit.sheetName === addition.name ? editOfCopy(edit, parts.tableNames) : edit,
+    )
     if (parts.relsXml !== null) pkg.add(relsPathFor(addition.path), parts.relsXml)
     pkg.add(addition.path, cloneXml)
   }
@@ -2700,6 +2703,13 @@ async function shiftAnchoredSheetParts(
     touchedEntries.add(partPath)
   }
   return reducedTables
+}
+
+/// An edit of a copied sheet names the table as the source sheet has it.
+function editOfCopy(edit: SheetTableEdit, copies: ReadonlyMap<string, string>): SheetTableEdit {
+  const wanted = edit.tableName.toLowerCase()
+  const copy = [...copies].find(([source]) => source.toLowerCase() === wanted)?.[1]
+  return copy === undefined ? edit : { ...edit, tableName: copy }
 }
 
 function tableEditOf(

@@ -89,7 +89,7 @@ export function tablesOnScreen(state: LazyWorkbookState, sheetId: string): Table
   const tables: TableBands[] = []
   for (const { table, sheetId: fileSheetId, index } of placedFileTables(state, sheetId)) {
     const name = originalFileTableName(state, fileSheetId, index, table)
-    if (tableEditFor(state.editJournal, fileSheetId, name)?.remove) continue
+    if (tableEditFor(state.editJournal, sheetId, name)?.remove) continue
     tables.push(bandsOf(table))
   }
   for (const add of state.editJournal.tableAdds) {

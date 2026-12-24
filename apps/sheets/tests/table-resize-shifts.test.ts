@@ -249,6 +249,24 @@ describe('a file table resized around row and column changes', () => {
     expect(resolvePivotSource(worksheet, area(5, 3, 5, 3), s.state)).toEqual(area(5, 3))
   })
 
+  it('goes with a copy of its sheet, which later changes leave alone', async () => {
+    const s = session()
+    await s.command('table-rename:Orders')
+    await s.command('table-resize:A1:D5')
+    recordSheetDuplicate(s.journal, 'copy', 'Data (2)', 's1')
+    recordStructuralOp(s.journal, 'copy', { kind: 'insert-rows', index: 2, count: 1 })
+    await s.command('table-resize:A1:D8')
+    const [own, copy] = toSaveTableEdits(s.journal)
+    expect(own).toMatchObject({ sheetId: 's1', name: 'Orders', area: area(7, 3) })
+    expect(copy).toMatchObject({
+      sheetId: 'copy',
+      tableName: 'Sales',
+      resizes: [{ after: 0, area: area(4, 3) }],
+    })
+    expect(copy).not.toHaveProperty('name')
+    expect(tablesOnScreen(s.state, 'copy')[0]).toMatchObject(area(5, 3))
+  })
+
   it('needs no order when only sizes of columns change', async () => {
     const s = session()
     recordStructuralOp(s.journal, 's1', { kind: 'set-col-size', start: 0, end: 0, size: 20 })

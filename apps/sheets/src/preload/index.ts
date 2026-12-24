@@ -2834,6 +2834,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
         !isRecord(resize) ||
         !Number.isInteger(resize.after) ||
         (resize.after as number) < 0 ||
+        (resize.after as number) > 1_000 ||
         (resize.columnNames !== undefined &&
           (!Array.isArray(resize.columnNames) ||
             resize.columnNames.length === 0 ||

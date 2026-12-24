@@ -87,11 +87,19 @@ async function write(
   ops: StructuralOp[],
   tableEdits: SheetTableEdit[],
   filterStates: SheetFilterState[] = [],
+  copy = false,
 ): Promise<JSZip> {
   const args: unknown[] = [await createBufferEntrySource(source)]
   while (args.length < 27) args.push(args.length === 10 ? null : [])
-  args[2] = [{ sheetName: 'Data', ops }]
-  args[4] = undefined
+  args[2] = [{ sheetName: copy ? 'Copy' : 'Data', ops }]
+  args[4] = copy
+    ? {
+        renames: [],
+        additions: [{ name: 'Copy', sourceSheetName: 'Data' }],
+        removals: [],
+        order: ['Data', 'Copy'],
+      }
+    : undefined
   args[5] = filterStates
   args[21] = null
   args[22] = null
@@ -223,6 +231,20 @@ describe('a table resized before or between row and column changes', () => {
       save([insertRow], [to(0, 4, 3)], { sheet: '<autoFilter ref="D1:D4"/>' }),
     ).rejects.toThrow('auto-filter')
   })
+
+  it.each([
+    ['with rows inserted after it', [insertRow], { resizes: [to(0, 4, 3)] }, 'A1:D6'],
+    ['alone', [], { area: to(0, 4, 3).area, columnNames: NAMES }, 'A1:D5'],
+  ] as [string, StructuralOp[], Partial<SheetTableEdit>, string][])(
+    'is saved in a copied sheet %s',
+    async (_name, ops, edit, ref) => {
+      const edits = [{ sheetName: 'Copy', tableName: 'sales', ...edit }]
+      const zip = await write(await workbook(), ops, edits, [], true)
+      expect(await zip.file('xl/tables/table1.xml')!.async('text')).toContain('ref="A1:C4"')
+      const copy = await zip.file('xl/tables/table2.xml')!.async('text')
+      expect(copy).toContain(`displayName="Sales_2" ref="${ref}"`)
+    },
+  )
 
   it('is saved together with a new column width', async () => {
     const width = { kind: 'set-col-size', start: 0, end: 0, size: 20 } as const
