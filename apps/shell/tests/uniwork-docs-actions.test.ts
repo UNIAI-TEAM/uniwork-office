@@ -26,7 +26,7 @@ import { createModuleSaveRequester } from '../src/main/uniwork-docs/module-save'
 import type { UniworkDocSummary, UniworkDocStatus } from '../src/shared/home-api'
 import type { DeploymentProfile } from '../src/main/uniwork-auth/deployment'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
-import { BINDING_FILE, LAST_OWNER_FILE } from '../src/main/uniwork-docs/binding-store'
+import { BINDING_FILE, BindingStore, LAST_OWNER_FILE } from '../src/main/uniwork-docs/binding-store'
 import type { FetchLike } from '../src/main/uniwork-docs/client'
 import type { SaveCoordinator } from '../src/main/uniwork-docs/save-coordinator'
 import { UPLOAD_EXTENSIONS } from '../src/main/uniwork-docs/formats'
@@ -239,6 +239,8 @@ function fakeServer(
      * the renderer is its own; no row is created.
      */
     createTooLarge?: boolean
+    /** holds the answer of a move the server already applied */
+    moveAnswerGate?: () => Promise<void> | undefined
     /** BIGUP-A1: the server's chunked threshold, answered by `GET /api/v1/config` */
     chunkedThreshold?: number
     /** BIGUP-A1: the session create refuses with 422 `upload_session_too_small` */
@@ -653,9 +655,11 @@ function fakeServer(
       const renamed = options.moveRenames ? `${title} (2)` : title
       if (id === DOC) state.title = renamed
       state.revision += 1
-      return json(200, {
+      const answer = json(200, {
         document: { ...docJson(id), title: renamed, parent_id: body.parent_id },
       })
+      await options.moveAnswerGate?.()
+      return answer
     }
     // detail: any document the server holds. D's decideDocumentAccess hides an
     // archived row from anyone below manage (404), while a manager still reads
@@ -2647,6 +2651,49 @@ describe('rename, archive and restore', () => {
       ])
     },
   )
+
+  it('keeps the revision of a move while the feed follows the same new title', async () => {
+    let answerMove = () => {}
+    const answered = new Promise<void>((resolve) => {
+      answerMove = resolve
+    })
+    const server = fakeServer({ moveRenames: true, moveAnswerGate: () => answered })
+    const ctx = setup(server, { pathOpen: true, syncStore: true, moduleSaveResult: false })
+    const opened = await ctx.service.openDocument(DOC)
+    if (!opened.ok) throw Error(opened.error)
+    const path = opened.value.path
+
+    // the feed reports the move before its answer arrives; its binding write is slow
+    let landFeedWrite = () => {}
+    const slow = new Promise<void>((resolve) => {
+      landFeedWrite = resolve
+    })
+    const write = BindingStore.prototype.write
+    const writes = vi.spyOn(BindingStore.prototype, 'write').mockImplementationOnce(async function (
+      this: BindingStore,
+      ...args
+    ) {
+      await slow
+      return write.apply(this, args)
+    })
+    try {
+      const moving = ctx.service.moveDocument({ documentId: DOC, parentId: 'fold_1' })
+      await vi.waitFor(() => expect(server.calls.some((c) => c.path.endsWith('/move'))).toBe(true))
+      const followed = ctx.service.refreshMetadataFor(DOC)
+      await vi.waitFor(() => expect(writes).toHaveBeenCalledTimes(1))
+      answerMove()
+      await Promise.race([moving, new Promise((resolve) => setTimeout(resolve, 300))])
+      landFeedWrite()
+      expect((await moving).ok).toBe(true)
+      await followed
+    } finally {
+      writes.mockRestore()
+    }
+    expect(binding(path)).toMatchObject({
+      title: 'Q4 plan.docx (2)',
+      baseRevision: String(server.state.revision),
+    })
+  })
 
   it('does not adopt an intervening remote revision just because a rename succeeded', async () => {
     const server = fakeServer()

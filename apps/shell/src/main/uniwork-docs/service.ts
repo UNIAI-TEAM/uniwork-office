@@ -1397,6 +1397,8 @@ export class UniworkDocsService {
    * set would swallow it) and is followed as usual.
    */
   private readonly selfRenamed = new Map<string, string>()
+  /** document id -> the last title follow-up: each reads the binding and writes it back whole */
+  private readonly titleChains = new Map<string, Promise<void>>()
   /**
    * UNI-1961 (R4-1): per-document generation advanced on each successful own
    * shelve/unshelve transition so a metadata GET begun beforehand cannot
@@ -7597,8 +7599,27 @@ export class UniworkDocsService {
     }
     if (!after || !this.store.exists(after.path)) return
     if (KEEP_LOCAL_STATES.has(after.binding.state) || this.coordinator.isSaving(after.path)) return
-    if (detail.title === after.binding.title) return
-    await this.applyTitle(after.binding, detail.title, after.path, true)
+    const { path } = after
+    await this.inTitleOrder(documentId, async () => {
+      // this app's own rename or move may have written the binding meanwhile
+      const now = this.store.lookup(path)
+      if (!now || now.binding.documentId !== documentId || !this.store.exists(path)) return
+      if (KEEP_LOCAL_STATES.has(now.binding.state) || this.coordinator.isSaving(path)) return
+      if (detail.title === now.binding.title) return
+      await this.applyTitle(now.binding, detail.title, path, true)
+    })
+  }
+
+  /** runs the title follow-ups of one document one after the other */
+  private inTitleOrder(documentId: string, run: () => Promise<void>): Promise<void> {
+    const result = (this.titleChains.get(documentId) ?? Promise.resolve()).then(run)
+    const settled = result
+      .catch(() => undefined)
+      .then(() => {
+        if (this.titleChains.get(documentId) === settled) this.titleChains.delete(documentId)
+      })
+    this.titleChains.set(documentId, settled)
+    return result
   }
 
   /** the binding rewrite that follows a title change, plus the pushes it owes */
@@ -7655,26 +7676,28 @@ export class UniworkDocsService {
     revision: string,
   ): Promise<void> {
     if (!this.sessionLive(session) || summary.id !== documentId || summary.kind !== 'file') return
-    const { identity } = session
-    const dir = this.store.dirFor(identity.deploymentId, identity.accountId, documentId)
-    const existing = await this.store.readDir(dir)
-    if (
-      !this.sessionLive(session) ||
-      !existing ||
-      existing.documentId !== documentId ||
-      existing.workspaceId !== summary.workspaceId
-    )
-      return
-    const local = join(dir, existing.filename)
-    if (!this.store.exists(local)) return
-    const canAdvance =
-      existing.baseRevision === previousRevision &&
-      compareRevision(revision, previousRevision) > 0 &&
-      (existing.state === 'ready' || existing.state === 'saved' || existing.state === 'dirty') &&
-      !this.coordinator.isSaving(local)
-    const next = canAdvance ? { ...existing, baseRevision: revision } : existing
-    if (existing.title !== summary.title) await this.applyTitle(next, summary.title, local, false)
-    else if (canAdvance) await this.store.write(dir, next)
+    await this.inTitleOrder(documentId, async () => {
+      const { identity } = session
+      const dir = this.store.dirFor(identity.deploymentId, identity.accountId, documentId)
+      const existing = await this.store.readDir(dir)
+      if (
+        !this.sessionLive(session) ||
+        !existing ||
+        existing.documentId !== documentId ||
+        existing.workspaceId !== summary.workspaceId
+      )
+        return
+      const local = join(dir, existing.filename)
+      if (!this.store.exists(local)) return
+      const canAdvance =
+        existing.baseRevision === previousRevision &&
+        compareRevision(revision, previousRevision) > 0 &&
+        (existing.state === 'ready' || existing.state === 'saved' || existing.state === 'dirty') &&
+        !this.coordinator.isSaving(local)
+      const next = canAdvance ? { ...existing, baseRevision: revision } : existing
+      if (existing.title !== summary.title) await this.applyTitle(next, summary.title, local, false)
+      else if (canAdvance) await this.store.write(dir, next)
+    })
   }
 
   /**
