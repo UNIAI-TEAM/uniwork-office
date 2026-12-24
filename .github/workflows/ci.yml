@@ -444,6 +444,15 @@ jobs:
       - name: Install Chromium for layout tests
         run: npx playwright install chromium
 
+      # Slides exports video through an installed FFmpeg (libx264 and aac); the
+      # runner image has none. No recommended packages, so no fonts come along.
+      - name: Install FFmpeg (Slides video export)
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
+          ffmpeg -hide_banner -encoders | grep -E 'libx264 |aac '
+
       - name: Markdown browser tests
         run: npx playwright test --config apps/markdown/playwright.config.ts
 
