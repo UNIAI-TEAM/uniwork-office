@@ -22,7 +22,12 @@ interface BuilderConfig {
   publish?: unknown
   extraMetadata?: {
     version?: string
-    uniworkReleaseFeed?: { owner: string; repo: string; channel: string }
+    uniworkReleaseFeed?: {
+      owner?: string
+      repo?: string
+      manifest?: string
+      channel: string
+    }
   }
   fileAssociations: { ext: string; name: string; description?: string; rank?: string }[]
   nsis: Record<string, unknown>
@@ -305,8 +310,11 @@ describe('dev / beta release builds', () => {
         UNIWORK_UPDATE_URL: `${base}/`,
       })
       expect(config.publish).toEqual([{ provider: 'generic', url: `${base}/${channel}`, channel }])
-      // electron-updater's github-only mac notice has nothing to read from a generic feed
-      expect(config.extraMetadata?.uniworkReleaseFeed).toBeUndefined()
+      // the mac app reads the release list of the same server
+      expect(config.extraMetadata?.uniworkReleaseFeed).toEqual({
+        manifest: 'https://uniworkos.com/downloads/office/releases.json',
+        channel,
+      })
       expect(config.mac.publish).toBeNull()
     }
   })

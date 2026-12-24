@@ -28,10 +28,12 @@ import {
  * resources/app-update.yml, which electron-builder bakes in from the
  * `publish` config in apps/shell/electron-builder.cjs, chosen at build time
  * by the UNIWORK_UPDATE_URL env var:
- *   - dev / beta release builds: the github provider on the GitHub Releases
- *     of UNIAI-TEAM/uniwork-office. The feed channel is pinned to the build's
- *     own release channel (see pinnedReleaseChannel), so a dev build only
- *     installs newer dev builds and beta never picks a dev one.
+ *   - dev / beta release builds: the generic provider on the channel directory
+ *     of the download server (update/dev, update/beta), or the github provider
+ *     when the URL names a repository (the builds up to 1.0.0-beta.14). The
+ *     feed channel is pinned to the build's own release channel (see
+ *     pinnedReleaseChannel), so a dev build only installs newer dev builds and
+ *     beta never picks a dev one.
  *   - stable builds (none yet): a generic provider prefix (CDN) serving
  *     latest.yml / beta.yml, switchable in Settings.
  *
@@ -39,9 +41,9 @@ import {
  * dialog. Windows updates through the NSIS installer (latest.yml); macOS
  * through the zip target (latest-mac.yml); Linux through the AppImage
  * target (latest-linux.yml) — all published by the internal release
- * pipeline. The unsigned mac release app has no feed (Squirrel.Mac needs a
- * signed app): it checks its channel's GitHub releases itself and offers the
- * newer dmg to install by hand (release-notifier.ts). On Linux only
+ * pipeline. The mac release app ships dmgs only and has no feed: it reads the
+ * list of its channel's releases itself and offers the newer dmg to install by
+ * hand (release-notifier.ts). On Linux only
  * AppImage runs self-update (electron-updater replaces the .AppImage file in
  * place, no root needed); deb installs have no updater — a release deb
  * registers the signed apt repository (/etc/apt/sources.list.d/
@@ -548,21 +550,23 @@ export const DOWNLOAD_PAGE_URL = 'https://uniworkos.com/office'
 
 const RELEASE_CHANNELS = ['dev', 'beta']
 
-/// The release channel a dev / beta build is pinned to, or null. Only builds
-/// whose baked feed is the github provider qualify: their releases are tagged
-/// v<version>-<channel>.<n> and published as <channel>.yml, and electron-updater
-/// matches the tag's pre-release id against autoUpdater.channel. The Settings
-/// stable / beta choice maps to latest.yml / beta.yml feeds that such a
-/// repository does not carry, so it does not apply to these builds.
+/// The release channel a dev / beta build is pinned to, or null. Two baked
+/// feeds qualify: the github provider, whose releases are tagged
+/// v<version>-<channel>.<n> (electron-updater matches the tag's pre-release id
+/// against autoUpdater.channel), and the download server's directory of the
+/// build's own channel (.../update/<channel>). Both carry <channel>.yml only,
+/// so the Settings stable / beta choice (latest.yml / beta.yml) does not apply.
 function pinnedReleaseChannel(): string | null {
+  const channel = /^\d+\.\d+\.\d+-([a-z]+)\.\d+$/.exec(app.getVersion())?.[1]
+  if (!channel || !RELEASE_CHANNELS.includes(channel)) return null
   try {
     const yml = readFileSync(path.join(process.resourcesPath, 'app-update.yml'), 'utf8')
-    if (!/^provider:\s*['"]?github['"]?\s*$/m.test(yml)) return null
+    const github = /^provider:\s*['"]?github['"]?\s*$/m.test(yml)
+    const directory = /^url:\s*['"]?[^'"\s]*\/update\/([a-z]+)\/?['"]?\s*$/m.exec(yml)?.[1]
+    return github || directory === channel ? channel : null
   } catch {
     return null
   }
-  const channel = /^\d+\.\d+\.\d+-([a-z]+)\.\d+$/.exec(app.getVersion())?.[1]
-  return channel && RELEASE_CHANNELS.includes(channel) ? channel : null
 }
 
 /// Trusted HTTPS base URL baked into resources/app-update.yml. Manual download
@@ -639,12 +643,12 @@ const CHANNEL_FEED: Record<UpdateChannel, string> = { stable: 'latest', beta: 'b
 // true once the packaged-run updater is configured; channel switches before
 // that (or in dev runs) must not touch electron-updater
 let updaterActive = false
-// the dev / beta release channel the feed is pinned to (github feeds), which
+// the dev / beta release channel the feed is pinned to, which
 // the Settings stable / beta switch must not override
 let pinnedChannel: string | null = null
 
 /** The release channel this build is pinned to (dev / beta builds with a baked
- * GitHub feed), or null when the Settings stable / beta choice applies. */
+ * release feed), or null when the Settings stable / beta choice applies. */
 export function getPinnedUpdateChannel(): string | null {
   return pinnedChannel
 }
@@ -805,7 +809,7 @@ async function showUpToDate(lang: ReturnType<typeof getUiLang>): Promise<void> {
   })
 }
 
-/// The release feed baked into an unsigned mac release app's package.json, or
+/// The release feed baked into a mac release app's package.json, or
 /// null. Only a build whose version belongs to the feed's channel qualifies.
 function bakedMacReleaseFeed(): ReleaseFeed | null {
   try {
@@ -818,8 +822,8 @@ function bakedMacReleaseFeed(): ReleaseFeed | null {
   }
 }
 
-/// The unsigned mac app cannot install updates; it checks the GitHub releases
-/// of its channel and offers the newer dmg for its arch in the update window.
+/// The mac app does not install updates itself; it checks the releases of its
+/// channel and offers the newer dmg for its arch in the update window.
 function initMacReleaseNotifier(
   getWindow: () => BrowserWindow | null,
   feed: ReleaseFeed,
@@ -908,7 +912,7 @@ export function initAutoUpdater(
   // the channel setter unconditionally flips allowDowngrade to true; force it
   // back off since a beta user switching to stable must not downgrade
   autoUpdater.allowDowngrade = false
-  // every dev / beta release is a GitHub pre-release; without this the github
+  // every dev / beta version is a pre-release; without this the github
   // provider asks /releases/latest, which never resolves to one
   if (pinnedChannel !== null) autoUpdater.allowPrerelease = true
   autoUpdater.autoDownload = false

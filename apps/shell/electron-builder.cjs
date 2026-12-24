@@ -3,14 +3,13 @@
  * auto-update feed URL can be injected at build time instead of living in
  * the repo).
  *
- * UNIWORK_UPDATE_URL — where the packaged app looks for updates. A
- * https://github.com/<owner>/<repo> URL selects electron-updater's github
- * provider (the GitHub Releases of that repository, where the dev / beta
- * installers are published); any other HTTPS base URL is a generic provider
- * prefix that serves latest.yml / latest-mac.yml (a CDN); the self-hosted feed
- * https://uniworkos.com/downloads/office/update gets the channel directory
- * appended (update/dev, update/beta, update/stable). The release workflow
- * sets it; for local builds put it in apps/shell/electron-builder.env
+ * UNIWORK_UPDATE_URL — where the packaged app looks for updates. The release
+ * workflow sets the self-hosted feed https://uniworkos.com/downloads/office/update,
+ * which gets the channel directory appended (update/dev, update/beta,
+ * update/stable). A https://github.com/<owner>/<repo> URL selects
+ * electron-updater's github provider (the GitHub Releases of that repository);
+ * any other HTTPS base URL is a generic provider prefix that serves latest.yml /
+ * latest-mac.yml (a CDN); for local builds put it in apps/shell/electron-builder.env
  * (gitignored) — the electron-builder CLI loads that file automatically.
  *
  * When the variable is unset (forks, PR smoke builds, plain local packaging)
@@ -1135,9 +1134,8 @@ if (releaseChannel) {
   config.publish = null
   // The dmgs are the only mac downloads; the zips exist for the update feed,
   // and Squirrel.Mac installs an update only into a signed app. The mac build
-  // therefore carries no feed; with a github UNIWORK_UPDATE_URL it reads the
-  // repository's releases itself (uniworkReleaseFeed below) and offers the
-  // newer dmg. Signed mac builds could restore the zip and the feed; that is its own change.
+  // therefore carries no feed; it reads the list of releases itself
+  // (uniworkReleaseFeed below) and offers the newer dmg. Signed mac builds could restore the zip and the feed; that is its own change.
   config.mac.target = config.mac.target.filter((entry) => entry.target === 'dmg')
   config.mac.publish = null
   const macSigned = Boolean(process.env.CSC_LINK || process.env.CSC_NAME)
@@ -1233,6 +1231,7 @@ function assertReleaseVersion() {
 
 // The self-hosted update feed (object storage behind the uniworkos.com edge route).
 const OFFICE_UPDATE_FEED_URL = 'https://uniworkos.com/downloads/office/update'
+const OFFICE_RELEASES_URL = 'https://uniworkos.com/downloads/office/releases.json'
 const GITHUB_REPOSITORY_URL = /^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/
 
 /**
@@ -1270,15 +1269,20 @@ const extraMetadata = {
   homepage: legal.homepage,
 }
 if (fontCdnUrl) extraMetadata.genofficeFontCdn = { baseUrl: fontCdnUrl }
-// The unsigned mac release app's update notice (src/main/release-notifier.ts)
-// reads the releases of this repository and channel. Every platform's
-// package.json carries it; only the mac app, which has no app-update.yml, reads it.
-const releaseFeed = updateUrl && releaseChannel ? GITHUB_REPOSITORY_URL.exec(updateUrl) : null
-if (releaseFeed) {
-  extraMetadata.uniworkReleaseFeed = {
-    owner: releaseFeed[1],
-    repo: releaseFeed[2],
-    channel: releaseChannel,
+// The mac release app's update notice (src/main/release-notifier.ts) reads this
+// channel's releases: from releases.json on the download server, or from the
+// GitHub repository UNIWORK_UPDATE_URL names. Every platform's package.json
+// carries it; only the mac app, which has no app-update.yml, reads it.
+if (updateUrl && releaseChannel) {
+  const github = GITHUB_REPOSITORY_URL.exec(updateUrl)
+  if (updateUrl === OFFICE_UPDATE_FEED_URL) {
+    extraMetadata.uniworkReleaseFeed = { manifest: OFFICE_RELEASES_URL, channel: releaseChannel }
+  } else if (github) {
+    extraMetadata.uniworkReleaseFeed = {
+      owner: github[1],
+      repo: github[2],
+      channel: releaseChannel,
+    }
   }
 }
 config.extraMetadata = extraMetadata

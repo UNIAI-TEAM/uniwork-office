@@ -395,8 +395,17 @@ describe('checkBuildDir', () => {
     const installer = 'UniWork-Office_0.11.0-dev.0_unsigned_win32_x64-setup.exe'
     const channelYml = `version: 0.11.0-dev.0\nfiles:\n  - url: ${installer}\n    sha512: x\n    size: 1\npath: ${installer}\n`
 
+    const releaseFeed = {
+      manifest: 'https://uniworkos.com/downloads/office/releases.json',
+      channel: 'dev',
+    }
+
     it('parses the generic feed and drops a trailing slash', () => {
-      assert.deepEqual(feed, { provider: 'generic', url: feedUrl })
+      assert.deepEqual(feed, { provider: 'generic', url: feedUrl, ...releaseFeed })
+      assert.deepEqual(parseUpdateFeed('generic:https://cdn.example/office'), {
+        provider: 'generic',
+        url: 'https://cdn.example/office',
+      })
       assert.deepEqual(parseUpdateFeed(`generic:${feedUrl}/`), feed)
     })
 
@@ -432,6 +441,12 @@ describe('checkBuildDir', () => {
       }
     })
 
+    it('flags an app on the right url but another channel', async () => {
+      const updateFeed = genericYml().replace('channel: dev', 'channel: beta')
+      const result = checkBuildDir(await fakeWindowsOutput({ updateFeed }), { updateFeed: feed })
+      assert.ok(result.problems.some((p) => p.includes('on channel beta, expected dev')))
+    })
+
     it('flags a channel file listing a name that is not in the output', async () => {
       const root = await fakeWindowsOutput({ updateFeed: genericYml() })
       writeFileSync(join(root, 'dev.yml'), channelYml.replaceAll(installer, 'other-setup.exe'))
@@ -439,23 +454,26 @@ describe('checkBuildDir', () => {
       assert.ok(result.problems.some((p) => p.includes('which is not in the output')))
     })
 
-    it('expects no feed and no release feed in the mac app', async () => {
-      const clean = checkBuildDir(await fakeMacOutput({ arches: ['arm64'] }), { updateFeed: feed })
+    it('expects no feed in the mac app, and the release list of the same server and channel', async () => {
+      const clean = checkBuildDir(
+        await fakeMacOutput({ arches: ['arm64'], pkg: { uniworkReleaseFeed: releaseFeed } }),
+        { updateFeed: feed },
+      )
       assert.deepEqual(clean.problems, [])
       const withFeed = checkBuildDir(await fakeMacOutput({ arches: ['arm64'], updateFeed: true }), {
         updateFeed: feed,
       })
       assert.ok(withFeed.problems.some((p) => p.includes('auto-update must stay off')))
-      const withNotice = checkBuildDir(
-        await fakeMacOutput({
-          arches: ['arm64'],
-          pkg: {
-            uniworkReleaseFeed: { owner: 'UNIAI-TEAM', repo: 'uniwork-office', channel: 'dev' },
-          },
-        }),
-        { updateFeed: feed },
-      )
-      assert.ok(withNotice.problems.some((p) => p.includes('carries uniworkReleaseFeed')))
+      for (const pkg of [
+        {},
+        { uniworkReleaseFeed: { ...releaseFeed, channel: 'beta' } },
+        { uniworkReleaseFeed: { owner: 'UNIAI-TEAM', repo: 'uniwork-office', channel: 'dev' } },
+      ]) {
+        const wrong = checkBuildDir(await fakeMacOutput({ arches: ['arm64'], pkg }), {
+          updateFeed: feed,
+        })
+        assert.ok(wrong.problems.some((p) => p.includes(`expected ${releaseFeed.manifest} on dev`)))
+      }
     })
 
     it('refuses a generic feed that is not a plain https url', () => {
