@@ -18,6 +18,10 @@ name: Release installers
 #   workflow_dispatch (publish off)
 #       build every platform as version <version>-<channel>.<run number> and
 #       keep the installers as workflow artifacts only (no tag, no release).
+#   workflow_dispatch (web_release = web-<version>-<short sha>)
+#       from main only: build nothing; the mirror job copies the web package of
+#       that release to the download server (web/<version>/), where the UniWork
+#       build fetches it. channel and publish are ignored.
 #
 # The app learns which UniWork server to use from the web "open" link, from the
 # address the user types, or from a default baked in here: the inputs
@@ -28,13 +32,16 @@ name: Release installers
 # fails the meta job before anything is built.
 #
 # <version> must equal apps/shell/package.json. Stable is refused while builds
-# are unsigned. Auto-update reads the GitHub releases of this repository:
-# UNIWORK_UPDATE_URL bakes the github feed into the Windows and Linux apps
-# (pinned to the release channel), electron-builder writes <channel>.yml /
-# <channel>-linux.yml next to the installers and the release carries them, so an
-# installed dev build finds the next dev release. The unsigned mac app carries
-# no feed (Squirrel.Mac needs a signed app); it reads this repository's releases
-# itself (package.json uniworkReleaseFeed) and offers the newer dmg.
+# are unsigned. Auto-update reads the download server, not this repository, so
+# it keeps working when the repository is private: UNIWORK_UPDATE_URL bakes
+# https://uniworkos.com/downloads/office/update/<channel> into the Windows and
+# Linux apps, electron-builder writes <channel>.yml / <channel>-linux.yml next to
+# the installers and the mirror job copies both there. The mac app carries no
+# feed; it reads https://uniworkos.com/downloads/office/releases.json itself
+# (package.json uniworkReleaseFeed) and offers the newer dmg. A release is
+# therefore offered to users only after its mirror job is green.
+# The release keeps carrying the feed files as well: the apps up to
+# v1.0.0-beta.14 read the GitHub releases and find the next version there.
 # check-build-brand.mjs --update-feed checks all of it. A tag must point at a commit
 # on main. Only the publish job holds a write token, and it runs no repository
 # code: it downloads the built files and calls gh release. Everything else
@@ -58,8 +65,7 @@ name: Release installers
 # the release to the download bucket behind
 # https://uniworkos.com/downloads/office/ with tools/release/apt-repo.sh
 # (installers per channel and version, the GPG-signed apt repository, the
-# generic update feed, releases.json) and prints OFFICE_INSTALLER_<CHANNEL>_URLS
-# for those URLs. It uses the GitHub environment release-publish, which holds
+# update feed, releases.json). It uses the GitHub environment release-publish, which holds
 # the secrets (names only): OFFICE_S3_ENDPOINT, OFFICE_S3_BUCKET,
 # OFFICE_S3_ACCESS_KEY_ID, OFFICE_S3_SECRET_ACCESS_KEY, APT_GPG_PRIVATE_KEY,
 # APT_GPG_PASSPHRASE; the optional repository variable OFFICE_S3_REGION
@@ -88,6 +94,10 @@ on:
         description: Publish a pre-release as the next v<version>-<channel>.<n> (main only; off = workflow artifacts)
         type: boolean
         default: true
+      web_release:
+        description: Only copy the web package of this release (web-0.1.0-<sha>) to the download server; builds nothing (main only)
+        type: string
+        default: ''
       default_api_origin:
         description: Server origin baked in as the default, e.g. https://uniwork.example (empty = none)
         type: string
@@ -115,6 +125,7 @@ jobs:
       publish: ${{ steps.resolve.outputs.publish }}
       create_tag: ${{ steps.resolve.outputs.create_tag }}
       mac_signed: ${{ steps.resolve.outputs.mac_signed }}
+      web_version: ${{ steps.web.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,8 +139,40 @@ jobs:
         with:
           node-version: 22
 
+      # A web release is made by hand; only one built from a commit of main is copied.
+      - name: Check the web release
+        id: web
+        if: inputs.web_release != ''
+        env:
+          WEB_RELEASE: ${{ inputs.web_release }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$REF" != refs/heads/main ]; then
+            echo "::error::web_release runs from main only (got $REF)"
+            exit 1
+          fi
+          re='^web-([0-9]+\.[0-9]+\.[0-9]+-([0-9a-f]{7,40}))$'
+          if ! [[ "$WEB_RELEASE" =~ $re ]]; then
+            echo "::error::web_release must look like web-0.1.0-42a5254"
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          sha="${BASH_REMATCH[2]}"
+          if ! commit="$(git rev-parse --verify --quiet "refs/tags/$WEB_RELEASE^{commit}")"; then
+            echo "::error::there is no tag $WEB_RELEASE"
+            exit 1
+          fi
+          if [[ "$commit" != "$sha"* ]] || ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::tag $WEB_RELEASE points at $commit, which is not $sha on main"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Web package $version from $commit" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Resolve channel and version
         id: resolve
+        if: inputs.web_release == ''
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
@@ -222,6 +265,7 @@ jobs:
           echo "Release $version (channel $channel, publish $publish, mac signed $mac_signed)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check the baked default server
+        if: inputs.web_release == ''
         env:
           UNIWORK_DEFAULT_API_ORIGIN: ${{ inputs.default_api_origin || vars.UNIWORK_DEFAULT_API_ORIGIN }}
           UNIWORK_DEFAULT_DEPLOYMENT_ID: ${{ inputs.default_deployment_id || vars.UNIWORK_DEFAULT_DEPLOYMENT_ID }}
@@ -237,6 +281,7 @@ jobs:
 
   windows:
     needs: meta
+    if: needs.meta.outputs.web_version == ''
     runs-on: windows-latest
     timeout-minutes: 90
     permissions:
@@ -250,8 +295,8 @@ jobs:
       UNIWORK_DEFAULT_DEPLOYMENT_ID: ${{ inputs.default_deployment_id || vars.UNIWORK_DEFAULT_DEPLOYMENT_ID }}
       RELEASE_VERSION: ${{ needs.meta.outputs.version }}
       BUILD_DIR: ${{ github.workspace }}/release-out
-      # the update feed: this repository's GitHub releases (Windows, Linux AppImage)
-      UNIWORK_UPDATE_URL: https://github.com/${{ github.repository }}
+      # the update feed: the download server the mirror job fills (never this repository)
+      UNIWORK_UPDATE_URL: https://uniworkos.com/downloads/office/update
       # Built natively on the Windows runner with MSVC; the crate's
       # .cargo/config.toml links the CRT statically for this target.
       GENOFFICE_WIN_SIDECAR_TARGET: x86_64-pc-windows-msvc
@@ -368,7 +413,7 @@ jobs:
         run: npx electron-builder --win --x64 --publish never "-c.extraMetadata.version=$RELEASE_VERSION"
 
       - name: Check the build output brand
-        run: node tools/release/check-build-brand.mjs --dir "$BUILD_DIR" --expect win-unpacked --update-feed "github:$GITHUB_REPOSITORY"
+        run: node tools/release/check-build-brand.mjs --dir "$BUILD_DIR" --expect win-unpacked --update-feed "generic:$UNIWORK_UPDATE_URL/$UNIWORK_RELEASE_CHANNEL"
 
       - name: Convert legacy files with the packaged Windows CLI
         shell: pwsh
@@ -428,7 +473,7 @@ jobs:
   # live in mac-signing: it builds the ad-hoc signed app.
   macos:
     needs: meta
-    if: needs.meta.outputs.mac_signed != 'true'
+    if: needs.meta.outputs.mac_signed != 'true' && needs.meta.outputs.web_version == ''
     runs-on: macos-latest
     timeout-minutes: 120
     permissions:
@@ -439,8 +484,8 @@ jobs:
       UNIWORK_DEFAULT_DEPLOYMENT_ID: ${{ inputs.default_deployment_id || vars.UNIWORK_DEFAULT_DEPLOYMENT_ID }}
       RELEASE_VERSION: ${{ needs.meta.outputs.version }}
       BUILD_DIR: ${{ github.workspace }}/release-out
-      # the update feed: this repository's GitHub releases (Windows, Linux AppImage)
-      UNIWORK_UPDATE_URL: https://github.com/${{ github.repository }}
+      # the update feed: the download server the mirror job fills (never this repository)
+      UNIWORK_UPDATE_URL: https://uniworkos.com/downloads/office/update
       # both arches: arm64 + x64 dmg from one fat sidecar / OCR helper
       GENOFFICE_MAC_X64: '1'
     steps:
@@ -525,7 +570,7 @@ jobs:
           done
 
       - name: Check the build output brand
-        run: node tools/release/check-build-brand.mjs --dir "$BUILD_DIR" --expect mac-arm64,mac --update-feed "github:$GITHUB_REPOSITORY"
+        run: node tools/release/check-build-brand.mjs --dir "$BUILD_DIR" --expect mac-arm64,mac --update-feed "generic:$UNIWORK_UPDATE_URL/$UNIWORK_RELEASE_CHANNEL"
 
       - name: Collect the dmgs and their SHA-256 sums
         run: |
@@ -580,8 +625,8 @@ jobs:
       UNIWORK_DEFAULT_DEPLOYMENT_ID: ${{ inputs.default_deployment_id || vars.UNIWORK_DEFAULT_DEPLOYMENT_ID }}
       RELEASE_VERSION: ${{ needs.meta.outputs.version }}
       BUILD_DIR: ${{ github.workspace }}/release-out
-      # the update feed: this repository's GitHub releases (Windows, Linux AppImage)
-      UNIWORK_UPDATE_URL: https://github.com/${{ github.repository }}
+      # the update feed: the download server the mirror job fills (never this repository)
+      UNIWORK_UPDATE_URL: https://uniworkos.com/downloads/office/update
       # both arches: arm64 + x64 dmg from one fat sidecar / OCR helper
       GENOFFICE_MAC_X64: '1'
       # the company Developer ID team; the verify steps refuse any other signer
@@ -739,7 +784,7 @@ jobs:
           done
 
       - name: Check the build output brand
-        run: node tools/release/check-build-brand.mjs --dir "$BUILD_DIR" --expect mac-arm64,mac --update-feed "github:$GITHUB_REPOSITORY"
+        run: node tools/release/check-build-brand.mjs --dir "$BUILD_DIR" --expect mac-arm64,mac --update-feed "generic:$UNIWORK_UPDATE_URL/$UNIWORK_RELEASE_CHANNEL"
 
       - name: Collect the dmgs and their SHA-256 sums
         run: |
@@ -794,6 +839,7 @@ jobs:
 
   linux:
     needs: meta
+    if: needs.meta.outputs.web_version == ''
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -804,8 +850,8 @@ jobs:
       UNIWORK_DEFAULT_DEPLOYMENT_ID: ${{ inputs.default_deployment_id || vars.UNIWORK_DEFAULT_DEPLOYMENT_ID }}
       RELEASE_VERSION: ${{ needs.meta.outputs.version }}
       BUILD_DIR: ${{ github.workspace }}/release-out
-      # the update feed: this repository's GitHub releases (Windows, Linux AppImage)
-      UNIWORK_UPDATE_URL: https://github.com/${{ github.repository }}
+      # the update feed: the download server the mirror job fills (never this repository)
+      UNIWORK_UPDATE_URL: https://uniworkos.com/downloads/office/update
       # 'true' ships the apt source (deb822) in the deb; only once the apt
       # repository on uniworkos.com is live (repository variable, off by default)
       UNIWORK_APT_SOURCE: ${{ vars.UNIWORK_APT_REPO_ENABLED == 'true' && 'true' || '' }}
@@ -868,7 +914,7 @@ jobs:
 
       # dpkg-deb reads the deb's control fields and desktop entry
       - name: Check the build output brand
-        run: node tools/release/check-build-brand.mjs --dir "$BUILD_DIR" --expect linux-unpacked --update-feed "github:$GITHUB_REPOSITORY"
+        run: node tools/release/check-build-brand.mjs --dir "$BUILD_DIR" --expect linux-unpacked --update-feed "generic:$UNIWORK_UPDATE_URL/$UNIWORK_RELEASE_CHANNEL"
 
       # The post-install script replaces electron-builder's default one, so a
       # real install proves the launcher link, the URL handler registration,
@@ -929,7 +975,7 @@ jobs:
     permissions:
       contents: read
     env:
-      TAG: ${{ needs.meta.outputs.tag }}
+      VERSION: ${{ needs.meta.outputs.version }}
       CHANNEL: ${{ needs.meta.outputs.channel }}
     steps:
       - name: Checkout
@@ -950,19 +996,17 @@ jobs:
           merge-multiple: true
 
       - name: OFFICE_INSTALLER_*_URLS for this channel
-        env:
-          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           ls -l release-files
           urls="$(node tools/release/installer-urls.mjs --channel "$CHANNEL" \
-            --base-url "https://github.com/$REPOSITORY/releases/download/$TAG" --dir release-files)"
+            --base-url "https://uniworkos.com/downloads/office/$CHANNEL/$VERSION" --dir release-files)"
           name="OFFICE_INSTALLER_$(tr '[:lower:]' '[:upper:]' <<<"$CHANNEL")_URLS"
           echo "$urls" > "installer-urls-$CHANNEL.json"
           {
             echo "### $name"
             echo
-            echo "Set this on the UniWork server (tools/release/README.md); OFFICE_INSTALLER_STABLE_URLS stays empty."
+            echo "Set this on the UniWork server once the mirror job is green (tools/release/README.md); OFFICE_INSTALLER_STABLE_URLS stays empty."
             echo
             echo '```'
             echo "$name=$urls"
@@ -1043,7 +1087,7 @@ jobs:
           else
             # the body is the install note people read before the first launch
             NOTES="$(cat <<'NOTES_END'
-          BUILD_PLACEHOLDER of UniWork Office for Windows x64, macOS (Apple Silicon and Intel) and Linux x64 (deb, AppImage). The Windows app and the Linux AppImage update themselves from these releases; the macOS app tells you when a newer build is out and downloads its dmg to install by hand; with the deb, install the next build from https://uniworkos.com/office. SHA-256 sums are attached.
+          BUILD_PLACEHOLDER of UniWork Office for Windows x64, macOS (Apple Silicon and Intel) and Linux x64 (deb, AppImage). The Windows app and the Linux AppImage update themselves; the macOS app tells you when a newer build is out and downloads its dmg to install by hand; with the deb, install the next build from https://uniworkos.com/office. SHA-256 sums are attached.
 
           Install and first launch
 
@@ -1087,15 +1131,16 @@ jobs:
 
   # Copies the published release to the download bucket behind
   # https://uniworkos.com/downloads/office/ and updates the signed apt
-  # repository, the generic update feed and releases.json there. The only job
+  # repository, the update feed the apps read and releases.json there. With
+  # web_release set it copies that release's web package instead. The only job
   # with the bucket and apt signing secrets (environment release-publish); it
   # checks out tools/release only and runs nothing else of the repository.
   # All channels share one concurrency group, so two mirrors never interleave.
   mirror:
     needs: [meta, publish]
     if: >-
-      !cancelled() && needs.meta.outputs.publish == 'true'
-      && needs.publish.result == 'success'
+      !cancelled() && ((needs.meta.outputs.publish == 'true' && needs.publish.result == 'success')
+      || (needs.meta.result == 'success' && needs.meta.outputs.web_version != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release-publish
@@ -1108,6 +1153,7 @@ jobs:
       TAG: ${{ needs.meta.outputs.tag }}
       CHANNEL: ${{ needs.meta.outputs.channel }}
       VERSION: ${{ needs.meta.outputs.version }}
+      WEB_VERSION: ${{ needs.meta.outputs.web_version }}
     steps:
       - name: Checkout the release tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1117,11 +1163,13 @@ jobs:
           sparse-checkout: tools/release
 
       - name: Setup Node
+        if: env.WEB_VERSION == ''
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
 
       - name: Download the installers
+        if: env.WEB_VERSION == ''
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: installers-*
@@ -1129,6 +1177,7 @@ jobs:
           merge-multiple: true
 
       - name: Install apt-ftparchive
+        if: env.WEB_VERSION == ''
         run: |
           if ! command -v apt-ftparchive >/dev/null; then
             sudo apt-get update -q
@@ -1137,12 +1186,14 @@ jobs:
 
       # releases.json carries the release body as the version's notes
       - name: Read the release notes
+        if: env.WEB_VERSION == ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/release-notes.md"
 
       - name: Mirror to the download server
+        if: env.WEB_VERSION == ''
         env:
           OFFICE_S3_ENDPOINT: ${{ secrets.OFFICE_S3_ENDPOINT }}
           OFFICE_S3_BUCKET: ${{ secrets.OFFICE_S3_BUCKET }}
@@ -1155,18 +1206,24 @@ jobs:
           bash tools/release/apt-repo.sh --dir release-files --channel "$CHANNEL" --version "$VERSION" \
             --tag "$TAG" --git-sha "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/release-notes.md"
 
-      - name: OFFICE_INSTALLER_*_URLS for the download server
+      # the web release of this repository, copied for the UniWork build
+      - name: Download the web package
+        if: env.WEB_VERSION != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          set -euo pipefail
-          urls="$(node tools/release/installer-urls.mjs --channel "$CHANNEL" \
-            --base-url "https://uniworkos.com/downloads/office/$CHANNEL/$VERSION" --dir release-files)"
-          name="OFFICE_INSTALLER_$(tr '[:lower:]' '[:upper:]' <<<"$CHANNEL")_URLS"
-          {
-            echo "### $name (uniworkos.com)"
-            echo
-            echo "The same installers on the download server; use this value once /downloads/office answers (tools/release/README.md)."
-            echo
-            echo '```'
-            echo "$name=$urls"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          gh release download "web-$WEB_VERSION" --dir web-files \
+            --pattern "dist-web-$WEB_VERSION.tar.gz" --pattern "dist-web-$WEB_VERSION.tar.gz.sha256"
+
+      - name: Copy the web package to the download server
+        if: env.WEB_VERSION != ''
+        env:
+          OFFICE_S3_ENDPOINT: ${{ secrets.OFFICE_S3_ENDPOINT }}
+          OFFICE_S3_BUCKET: ${{ secrets.OFFICE_S3_BUCKET }}
+          OFFICE_S3_ACCESS_KEY_ID: ${{ secrets.OFFICE_S3_ACCESS_KEY_ID }}
+          OFFICE_S3_SECRET_ACCESS_KEY: ${{ secrets.OFFICE_S3_SECRET_ACCESS_KEY }}
+          OFFICE_S3_REGION: ${{ vars.OFFICE_S3_REGION }}
+        run: |
+          set -o pipefail
+          bash tools/release/web-package.sh --dir web-files --version "$WEB_VERSION" | tee -a "$GITHUB_STEP_SUMMARY"

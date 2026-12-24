@@ -357,6 +357,10 @@ describe('apt-repo.sh', { skip }, () => {
     const target = join(root, 'keep')
     const dev1 = `${POOL}/uniwork-office_0.11.0~dev.1_amd64.deb`
     const dev2 = `${POOL}/uniwork-office_0.11.0~dev.2_amd64.deb`
+    // a web package a UniWork build may still pin: no release run may remove it
+    const web = 'web/0.1.0-42a5254/dist-web-0.1.0-42a5254.tar.gz'
+    mkdirSync(join(target, 'web/0.1.0-42a5254'), { recursive: true })
+    writeFileSync(join(target, web), 'web')
     publish(target, '0.11.0-dev.1', 'dev', ['--keep', '2'])
     publish(target, '0.11.0-dev.2', 'dev', ['--keep', '2'])
     publish(target, '0.11.0-dev.10', 'dev', ['--keep', '2'])
@@ -383,6 +387,7 @@ describe('apt-repo.sh', { skip }, () => {
       'grace: dev.2 installers stay one run',
     )
     assert.ok(all.includes(dev2), 'grace: dev.2 stays one run')
+    assert.ok(all.includes(web), 'the web packages are never pruned')
     assert.ok(!all.includes('update/dev/UniWork-Office_0.11.0-dev.2_unsigned_win32_x64-setup.exe'))
     assert.ok(all.includes('update/dev/UniWork-Office_0.11.0-dev.10_unsigned_win32_x64-setup.exe'))
 
