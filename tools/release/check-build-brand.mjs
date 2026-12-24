@@ -39,8 +39,9 @@
 //     it, so the uploaded names match. With --update-feed generic:<url> (the
 //     self-hosted feed): the Windows and Linux resources hold an app-update.yml
 //     with provider generic and exactly that url (channel directory included),
-//     the mac app holds no feed and no uniworkReleaseFeed, and the channel
-//     files are checked the same way
+//     on the channel of a <base>/update/<channel> url; the mac app holds no feed
+//     but names <base>/releases.json and that channel in uniworkReleaseFeed
+//     (none for any other url); the channel files are checked the same way
 // The uninstall entry, shortcuts and file-association names come from the
 // packaging config, which apps/shell/tests/release-config.test.ts asserts.
 // Exit code 1 on any problem or when the directory holds nothing to check.
@@ -277,7 +278,8 @@ function checkAsar(where, asarPath, report) {
 /**
  * The mac app's update notice source, package.json uniworkReleaseFeed. feed
  * null: there must be none. Otherwise it must name exactly that repository and
- * a dev / beta channel.
+ * a dev / beta channel, or for <base>/update/<channel> the releases.json of the
+ * same server and that channel.
  */
 export function checkReleaseFeed(where, pkg, feed, report) {
   const baked = pkg.uniworkReleaseFeed
@@ -288,6 +290,15 @@ export function checkReleaseFeed(where, pkg, feed, report) {
     return
   }
   report.checked(`${where} uniworkReleaseFeed`)
+  if (feed.provider === 'generic') {
+    if (baked?.manifest !== feed.manifest || baked?.channel !== feed.channel) {
+      report.problem(
+        `${where}: package.json uniworkReleaseFeed is ${JSON.stringify(baked ?? null)}, ` +
+          `expected ${feed.manifest} on ${feed.channel}`,
+      )
+    }
+    return
+  }
   if (
     baked?.owner !== feed.owner ||
     baked?.repo !== feed.repo ||
@@ -304,13 +315,23 @@ const CHANNEL_FILE = /^(?:latest|alpha|beta|dev)(?:-[a-z0-9]+)?\.yml$/i
 
 /**
  * github:<owner>/<repo> -> { provider: 'github', owner, repo };
- * generic:<https url> -> { provider: 'generic', url }; throws on anything else.
+ * generic:<https url> -> { provider: 'generic', url }, with the channel and the
+ * manifest of the mac update notice for <base>/update/<dev|beta>; throws on
+ * anything else.
  */
 export function parseUpdateFeed(value) {
   const github = /^github:([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(value ?? '')
   if (github) return { provider: 'github', owner: github[1], repo: github[2] }
   const generic = /^generic:(https:\/\/[^\s?#@]+)$/.exec(value ?? '')
-  if (generic) return { provider: 'generic', url: generic[1].replace(/\/+$/, '') }
+  if (generic) {
+    const url = generic[1].replace(/\/+$/, '')
+    const own = /^(.+)\/update\/(dev|beta)$/.exec(url)
+    return {
+      provider: 'generic',
+      url,
+      ...(own && { channel: own[2], manifest: `${own[1]}/releases.json` }),
+    }
+  }
   throw new Error(
     `--update-feed ${value}: expected github:<owner>/<repo> or generic:<https url without credentials, query or fragment>`,
   )
@@ -351,6 +372,10 @@ function checkUpdateFeed(where, resourcesDir, report, feed) {
     if (fields.provider !== 'generic' || fields.url?.replace(/\/+$/, '') !== feed.url) {
       report.problem(
         `${where}: app-update.yml names ${fields.provider}:${fields.url}, expected generic:${feed.url}`,
+      )
+    } else if (feed.channel && fields.channel !== feed.channel) {
+      report.problem(
+        `${where}: app-update.yml is on channel ${fields.channel}, expected ${feed.channel}`,
       )
     }
     return
@@ -449,7 +474,8 @@ function checkMacApp(appDir, report, feed) {
   // unsigned app reads the release repository from package.json instead
   checkUpdateFeed(where, resources, report, null)
   // only a github feed gives the mac app its update notice; a generic feed has none
-  if (pkg) checkReleaseFeed(where, pkg, feed?.provider === 'github' ? feed : null, report)
+  const noticed = feed?.provider === 'github' || feed?.manifest
+  if (pkg) checkReleaseFeed(where, pkg, noticed ? feed : null, report)
 }
 
 function checkLinuxUnpacked(dir, report, feed) {

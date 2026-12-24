@@ -8,8 +8,6 @@ import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { moveTableRows, tableDataRows } from '@genoffice/xlsx-gateway/gateway/table-rows'
 import {
   StructuralShiftError,
-  shiftTableArea,
-  type StructuralOp,
   type TableBands,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 
@@ -17,7 +15,12 @@ import type { WorkbookFile } from '../shared/desktop-api'
 import { resolveDuplicateSource, tableEditFor, toSwapSpans } from './edit-journal'
 import { fileTableId } from './file-tables'
 import type { StringKey } from './i18n/locale'
-import { areasIntersect, originalFileTableName, optionsOfTableAdd } from './table-design'
+import {
+  areasIntersect,
+  originalFileTableName,
+  optionsOfTableAdd,
+  placeFileTable,
+} from './table-design'
 import { lazySheetMeta, type LazyWorkbookState } from './univer-state'
 import { fileRangeToScreenRanges } from './view-transform'
 
@@ -46,27 +49,15 @@ function placedFileTables(state: LazyWorkbookState, sheetId: string): PlacedTabl
     const copied = resolveDuplicateSource(state.editJournal, sheetId)
     meta = copied === undefined ? undefined : lazySheetMeta(state, copied)
   }
-  const ops = state.editJournal.structuralOps.get(sheetId) ?? []
   return (meta?.tables ?? []).flatMap((table, index) => {
-    const placed = ops.length === 0 ? table : shiftedTable(table, ops)
-    return placed && meta ? [{ table: placed, sheetId: meta.id, index }] : []
-  })
-}
-
-function shiftedTable(table: FileTable, ops: readonly StructuralOp[]): FileTable | null {
-  try {
-    const area = shiftTableArea(bandsOf(table), ops)
-    if (area === null) return null
-    const { startRow, endRow, startColumn, endColumn, totalsRows } = area
-    return {
-      ...table,
-      range: { startRow, endRow, startColumn, endColumn },
-      totalsRowCount: totalsRows,
+    try {
+      const placed = meta && placeFileTable(state, meta.id, index, table, sheetId)
+      return placed && meta ? [{ table: placed, sheetId: meta.id, index }] : []
+    } catch (error) {
+      if (error instanceof StructuralShiftError) return []
+      throw error
     }
-  } catch (error) {
-    if (error instanceof StructuralShiftError) return null
-    throw error
-  }
+  })
 }
 
 function bandsOf(table: FileTable): TableBands {
@@ -98,7 +89,7 @@ export function tablesOnScreen(state: LazyWorkbookState, sheetId: string): Table
   const tables: TableBands[] = []
   for (const { table, sheetId: fileSheetId, index } of placedFileTables(state, sheetId)) {
     const name = originalFileTableName(state, fileSheetId, index, table)
-    if (tableEditFor(state.editJournal, fileSheetId, name)?.remove) continue
+    if (tableEditFor(state.editJournal, sheetId, name)?.remove) continue
     tables.push(bandsOf(table))
   }
   for (const add of state.editJournal.tableAdds) {

@@ -266,6 +266,26 @@ describe('initAutoUpdater', () => {
     expect(updaterState.allowPrerelease).toBe(true)
   })
 
+  it.each([
+    ['1.0.0-beta.15', 'beta', 'beta'],
+    ['1.0.0-dev.2', 'dev', 'dev'],
+    // a build never follows the directory of another channel
+    ['1.0.0-beta.15', 'dev', null],
+    ['1.0.0', 'stable', null],
+  ])('on the download server, %s in update/%s is pinned to %s', async (version, dir, pinned) => {
+    appState.version = version
+    readFileSyncMock.mockReturnValue(
+      `provider: generic\nurl: https://uniworkos.com/downloads/office/update/${dir}\nchannel: ${dir}\n`,
+    )
+    const { initAutoUpdater, getPinnedUpdateChannel, applyUpdateChannel } = await loadUpdater()
+    initAutoUpdater(() => null, 'stable')
+    expect(getPinnedUpdateChannel()).toBe(pinned)
+    expect(updaterState.channel).toBe(pinned ?? 'latest')
+    applyUpdateChannel('beta')
+    expect(updaterState.channel).toBe(pinned ?? 'beta')
+    expect(updaterState.allowDowngrade).toBe(false)
+  })
+
   it('keeps the Settings channel for a generic feed even on a pre-release version', async () => {
     appState.version = '0.11.0-dev.12'
     readFileSyncMock.mockReturnValue('provider: generic\nurl: https://cdn.example.com/office\n')
@@ -1121,6 +1141,30 @@ describe('unsigned mac release app (release notice)', () => {
     expect(showUpdateWindow).not.toHaveBeenCalled()
     expect(lastDialogOpts().type).toBe('info')
     expect(lastDialogOpts().message).toContain('0.11.0-dev.1')
+  })
+
+  it.each([
+    ['is missing', { ok: false, status: 404 }],
+    ['is not JSON', { ok: true, json: () => Promise.reject(new SyntaxError('<html>')) }],
+    ['is no manifest', { ok: true, json: () => Promise.resolve({ schema: 7 }) }],
+  ])('says nothing by itself when releases.json %s, and never up to date', async (_name, reply) => {
+    bake({
+      uniworkReleaseFeed: {
+        manifest: 'https://uniworkos.com/downloads/office/releases.json',
+        channel: 'dev',
+      },
+    })
+    netFetch.mockImplementation(() => Promise.resolve(reply))
+    const { initAutoUpdater, checkForUpdatesNow, getPinnedUpdateChannel } = await loadUpdater()
+    initAutoUpdater(() => null)
+    expect(getPinnedUpdateChannel()).toBe('dev')
+    await vi.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
+    expect(netFetch.mock.calls[0][0]).toBe('https://uniworkos.com/downloads/office/releases.json')
+    expect(showMessageBox).not.toHaveBeenCalled()
+    expect(showUpdateWindow).not.toHaveBeenCalled()
+
+    await checkForUpdatesNow()
+    expect(lastDialogOpts().type).toBe('warning')
   })
 
   it('answers a manual check with the failure dialog when GitHub cannot be read', async () => {

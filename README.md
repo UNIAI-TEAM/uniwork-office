@@ -83,7 +83,7 @@ Linux packages target x64 by default. To build an ARM64 package, set `GENOFFICE_
 
 On KDE Plasma, installing the DEB or RPM adds blank UniWork Document, Spreadsheet and Presentation files to Dolphin’s **Create New** menu.
 
-In-app auto-update reads the feed `UNIWORK_UPDATE_URL` names at packaging time: the release workflow points dev / beta builds at this repository's GitHub releases (Windows and the Linux AppImage; the unsigned mac app uses the download page at https://uniworkos.com/office). Without it auto-update stays disabled. The app has no usage-statistics component (see [PRIVACY.md](PRIVACY.md)).
+In-app auto-update reads the feed `UNIWORK_UPDATE_URL` names at packaging time: the release workflow points dev / beta builds at the UniWork download server (Windows and the Linux AppImage; the mac app reads the release list there and offers the newer dmg). Without it auto-update stays disabled. The app has no usage-statistics component (see [PRIVACY.md](PRIVACY.md)).
 
 ## Scope notes
 

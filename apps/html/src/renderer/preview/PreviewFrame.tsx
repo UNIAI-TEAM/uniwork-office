@@ -84,7 +84,9 @@ export const PreviewFrame = forwardRef<PreviewFrameHandle, Props>(function Previ
   const [fallback, setFallback] = useState(false)
   const staticMode = !cap('htmlPreviewScripts') || fallback || (!!scriptsOff && !!connectPreview)
   const portMode = !staticMode && !!connectPreview
-  const [staticDoc, setStaticDoc] = useState('')
+  // no srcdoc before the first copy: an empty one filled at once is two racing loads, and the
+  // browser (seen in Edge and Chrome) then mostly paints nothing
+  const [staticDoc, setStaticDoc] = useState<string>()
   const channelRef = useRef<{ post(msg: unknown): void; close(): void } | null>(null)
   const connectedSrcRef = useRef<string | null>(null)
 

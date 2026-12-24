@@ -23,6 +23,8 @@
 #   <channel>/<version>/<release files> + SHA256SUMS
 #   update/<channel>/<files the feed yml name>, then the feed yml
 #   releases.json                                    public manifest, schema 1 (release-manifest.mjs)
+#   web/<version>/...                                the web packages, written by web-package.sh and never
+#                                                    touched here: UniWork builds pin them by URL and hash
 #
 # Stateless: the suite's current Packages is the manifest. The new deb's stanza
 # replaces one of the same version, the newest --keep versions stay. Uploads go
@@ -136,6 +138,7 @@ manifest_tool="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/release-manifest.mj
 [ -f "$manifest_tool" ] || die "release-manifest.mjs is missing next to the script"
 install_script="$(dirname "$manifest_tool")/install.sh"
 [ -f "$install_script" ] || die "install.sh is missing next to the script"
+[ -f "$(dirname "$manifest_tool")/bucket.sh" ] || die "bucket.sh is missing next to the script"
 
 work="$(mktemp -d)"
 cleanup() {
@@ -146,100 +149,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# --- storage backend ------------------------------------------------------
+# --- storage backend (put, get, remove, list) ------------------------------
 
-aws_config="$work/aws-config"
-printf '[default]\ns3 =\n    addressing_style = path\n' >"$aws_config"
-
-# The endpoint and the credentials go to the aws process only, as environment.
-aws_cli() {
-  AWS_ENDPOINT_URL="${OFFICE_S3_ENDPOINT:-}" \
-    AWS_ACCESS_KEY_ID="${OFFICE_S3_ACCESS_KEY_ID:-}" \
-    AWS_SECRET_ACCESS_KEY="${OFFICE_S3_SECRET_ACCESS_KEY:-}" \
-    AWS_DEFAULT_REGION="${OFFICE_S3_REGION:-hn-2}" \
-    AWS_CONFIG_FILE="$aws_config" \
-    AWS_SHARED_CREDENTIALS_FILE=/dev/null \
-    AWS_EC2_METADATA_DISABLED=true \
-    AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
-    AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
-    AWS_PAGER='' \
-    aws "$@"
-}
-
-# put <local file> <key> [cache-control] [content-type]
-put() {
-  local src="$1" key="$2" cache="${3:-}" type="${4:-}"
-  if $dry_run; then
-    echo "PUT $key${cache:+ (Cache-Control: $cache)}${type:+ (Content-Type: $type)}"
-    return
-  fi
-  case "$backend" in
-    dir)
-      mkdir -p "$(dirname "$target_dir/$key")"
-      cp "$src" "$target_dir/$key.part"
-      mv -f "$target_dir/$key.part" "$target_dir/$key"
-      ;;
-    s3)
-      local args=(--only-show-errors --no-progress)
-      if [ -n "$cache" ]; then args+=(--cache-control "$cache"); fi
-      if [ -n "$type" ]; then args+=(--content-type "$type"); fi
-      aws_cli s3 cp "${args[@]}" "$src" "s3://$OFFICE_S3_BUCKET/$key"
-      ;;
-  esac
-}
-
-# get <key> <local file>: 0 = downloaded, 1 = the object does not exist
-get() {
-  local key="$1" dest="$2"
-  case "$backend" in
-    none) return 1 ;;
-    dir)
-      [ -f "$target_dir/$key" ] || return 1
-      cp "$target_dir/$key" "$dest" || die "could not read $key"
-      ;;
-    s3)
-      if ! aws_cli s3 cp --only-show-errors --no-progress "s3://$OFFICE_S3_BUCKET/$key" "$dest" 2>"$work/get.err"; then
-        if grep -Eq '\(404\)|NoSuchKey|Not Found|does not exist' "$work/get.err"; then
-          return 1
-        fi
-        cat "$work/get.err" >&2
-        die "could not read $key"
-      fi
-      ;;
-  esac
-}
-
-remove() {
-  local key="$1"
-  if $dry_run; then
-    echo "DELETE $key"
-    return
-  fi
-  case "$backend" in
-    dir) rm -f "$target_dir/$key" ;;
-    s3) aws_cli s3 rm --only-show-errors "s3://$OFFICE_S3_BUCKET/$key" ;;
-  esac
-}
-
-# list <prefix ending in />: the keys below it, one per line
-list() {
-  local prefix="$1"
-  case "$backend" in
-    none) ;;
-    dir)
-      if [ -d "$target_dir/$prefix" ]; then
-        (cd "$target_dir" && find "$prefix" -type f ! -name '*.part' | sort)
-      fi
-      ;;
-    s3)
-      # a failed listing fails the run; an empty one prints "None" and is fine
-      local listing
-      listing="$(aws_cli s3api list-objects-v2 --bucket "$OFFICE_S3_BUCKET" --prefix "$prefix" \
-        --query 'Contents[].Key' --output text)" || die "could not list $prefix"
-      printf '%s\n' "$listing" | tr '\t' '\n' | { grep -v '^None$' || [ $? -eq 1 ]; } | sort
-      ;;
-  esac
-}
+# shellcheck source=tools/release/bucket.sh
+. "$(dirname "$manifest_tool")/bucket.sh"
 
 # --- version helpers ------------------------------------------------------
 

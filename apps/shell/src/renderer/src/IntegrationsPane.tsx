@@ -31,8 +31,6 @@ interface Pending {
   agentId?: AgentId
 }
 
-export const NPX_INSTALL_COMMAND = 'npx skills add UNIAI-TEAM/uniwork-office'
-
 /** some detected assistant holds an older copy of the skill than the bundled one */
 export const skillUpdateDue = (s: IntegrationsStatus): boolean =>
   s.agents.some((a) => a.state.older === true)
@@ -290,7 +288,9 @@ export function IntegrationsPane({
               data-state={state.status}
             >
               <div className="set-field">
-                <span className="set-intg-avatar" aria-hidden="true">{Array.from(row.label)[0]?.toUpperCase()}</span>
+                <span className="set-intg-avatar" aria-hidden="true">
+                  {Array.from(row.label)[0]?.toUpperCase()}
+                </span>
                 <div className="set-field-text">
                   <div className="set-field-stack">
                     <div className="set-field-label">{row.label}</div>
@@ -406,19 +406,6 @@ export function IntegrationsPane({
             <button className="set-btn" onClick={() => void downloadZip()}>
               {t('intgDownloadZip')}
             </button>
-          </div>
-
-          <div className="set-intg-option">
-            <div className="set-field-stack">
-              <div className="set-field-label">{t('intgOtherNpxTitle')}</div>
-              <div className="set-field-desc">{t('intgOtherNpxDesc')}</div>
-              <div className="set-intg-code">
-                <code>{NPX_INSTALL_COMMAND}</code>
-                <button className="set-btn" onClick={() => copy(NPX_INSTALL_COMMAND, 'npx')}>
-                  {copied === 'npx' ? t('intgCopied') : t('intgCopy')}
-                </button>
-              </div>
-            </div>
           </div>
 
           {pending && !pending.agentId && confirmBlock(pending)}

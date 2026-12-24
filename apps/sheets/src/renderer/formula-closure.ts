@@ -144,6 +144,31 @@ export function containsUnresolvedNames(formula: string): boolean {
   return false
 }
 
+const TABLE_COLUMN_PATTERN =
+  /(?<![\p{L}\p{N}_.!'\]])([\p{L}_][\p{L}\p{N}_.]*)\[(?:([^[\]#@'"]+)|\[#This Row\],\s*\[([^[\]#@'"]+)\])\]/gu
+
+/// Replaces each `Table[Column]` and `Table[[#This Row],[Column]]` outside
+/// quoted text: the forms the engine reads as Excel does, totals band left
+/// out. `text` answers null to keep one.
+export function replaceTableColumns(
+  formula: string,
+  text: (table: string, column: string, ownRow: boolean) => string | null,
+): string {
+  if (!formula.includes('[')) return formula
+  return formula
+    .split('"')
+    .map((segment, index) =>
+      index % 2 === 1
+        ? segment
+        : segment.replace(
+            TABLE_COLUMN_PATTERN,
+            (full, table: string, column?: string, ownColumn?: string) =>
+              text(table, column ?? ownColumn ?? '', column === undefined) ?? full,
+          ),
+    )
+    .join('"')
+}
+
 export function computeFormulaClosure(
   sheets: readonly ClosureSheetInput[],
   maxCells: number,

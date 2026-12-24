@@ -34,6 +34,7 @@ function lazyState(overrides: Record<string, unknown> = {}): LazyWorkbookState {
       sheets: { added: new Set(), removed: new Set() },
       visualAdds: [],
       tableAdds: [],
+      tableResizes: new Map(),
     },
     loadedRanges: new Map(),
     formulaMode: true,

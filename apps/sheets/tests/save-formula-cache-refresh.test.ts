@@ -139,6 +139,20 @@ describe('liveFormulaCacheValues', () => {
     expect(read.asked).toEqual([])
   })
 
+  it('refreshes a formula whose cell only got a new style', () => {
+    const read = reader(new Map([['sheet-1', { B2: cellOf(10, '=A2*2') }]]))
+    expect(
+      liveFormulaCacheValues(
+        state({
+          journal: new Map([['sheet-1', new Map([['1:1', { hasValue: false, value: null }]])]]),
+          formulas: new Map([['sheet-1', new Map([['1:1', '=A2*2']])]]),
+          cached: new Map([['sheet-1', new Map([['1:1', 6]])]]),
+        }),
+        read,
+      ),
+    ).toEqual([{ sheetId: 'sheet-1', row: 1, column: 1, value: 10 }])
+  })
+
   it('a journal constant still owns its cell: no comparison value rides over it', () => {
     const journal = new Map([['sheet-1', new Map([['1:1', { value: 5, hasValue: true }]])]])
     const read = reader(new Map([['sheet-1', { B2: cellOf(10, '=A2*2') }]]))

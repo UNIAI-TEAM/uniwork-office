@@ -3,14 +3,19 @@
 UniWork Office ships desktop installers on two channels, `dev` and `beta`, built by
 `.github/workflows/release-installers.yml`. The mac dmgs are signed and notarized when mac
 signing is on (see "Mac signing"); Windows builds are **unsigned**, Linux updates come through the
-GPG-signed apt repository, and `stable` is refused until every platform signs. Auto-update is off in these builds.
+GPG-signed apt repository, and `stable` is refused until every platform signs. The apps update from the
+download server (see "Auto-update from the download server").
 
-| File                     | Role                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------- |
-| `installer-urls.mjs`     | Builds the `OFFICE_INSTALLER_<CHANNEL>_URLS` value for the UniWork server               |
-| `check-build-brand.mjs`  | Brand / update-feed gate on the packaged output (installer, exe, Info.plist, asar, deb) |
-| `linux-install-check.sh` | Installs a deb, checks launcher, URL handlers, deployment profile, uninstall            |
-| `*.test.mjs`             | Unit tests (`node --test tools/release/*.test.mjs`)                                     |
+| File                       | Role                                                                                    |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `installer-urls.mjs`       | Builds the `OFFICE_INSTALLER_<CHANNEL>_URLS` value for the UniWork server               |
+| `check-build-brand.mjs`    | Brand / update-feed gate on the packaged output (installer, exe, Info.plist, asar, deb) |
+| `apt-repo.sh`              | Copies a release to the download server and updates the apt repository there            |
+| `web-package.sh`           | Copies a web package to the download server (see "Web package")                         |
+| `bucket.sh`                | Bucket access shared by those two                                                       |
+| `linux-install-check.sh`   | Installs a deb, checks launcher, URL handlers, deployment profile, uninstall            |
+| `windows-update-check.mjs` | Updates installed apps on a clean Windows runner (see "Update check on Windows")        |
+| `*.test.mjs`               | Unit tests (`node --test tools/release/*.test.mjs`)                                     |
 
 The packaging config itself is `apps/shell/electron-builder.cjs` (release block near the
 end); `apps/shell/tests/release-config.test.ts` covers it.
@@ -84,7 +89,7 @@ The `urls` job prints a line like this in the run summary and uploads it as the
 `installer-urls-<channel>` artifact:
 
 ```text
-OFFICE_INSTALLER_DEV_URLS={"win32-x64":"https://github.com/UNIAI-TEAM/uniwork-office/releases/download/v0.11.0-dev.1/UniWork-Office_0.11.0-dev.1_unsigned_win32_x64-setup.exe","darwin-arm64":"https://github.com/UNIAI-TEAM/uniwork-office/releases/download/v0.11.0-dev.1/UniWork-Office_0.11.0-dev.1_unsigned_darwin_arm64.dmg","darwin-x64":"https://github.com/UNIAI-TEAM/uniwork-office/releases/download/v0.11.0-dev.1/UniWork-Office_0.11.0-dev.1_unsigned_darwin_x64.dmg"}
+OFFICE_INSTALLER_DEV_URLS={"win32-x64":"https://uniworkos.com/downloads/office/dev/0.11.0-dev.1/UniWork-Office_0.11.0-dev.1_unsigned_win32_x64-setup.exe","darwin-arm64":"https://uniworkos.com/downloads/office/dev/0.11.0-dev.1/UniWork-Office_0.11.0-dev.1_unsigned_darwin_arm64.dmg","darwin-x64":"https://uniworkos.com/downloads/office/dev/0.11.0-dev.1/UniWork-Office_0.11.0-dev.1_unsigned_darwin_x64.dmg"}
 ```
 
 Everything after the `=` is the value: `dev` fills `OFFICE_INSTALLER_DEV_URLS`, `beta` fills
@@ -93,8 +98,8 @@ order are the server's (`win32-x64`, `win32-x64-zip`, `darwin-arm64`, `darwin-x6
 `linux-x64-deb`, `linux-x64-appimage`); this pipeline fills all of them except
 `win32-x64-zip`.
 
-Release download URLs answer with a redirect to the file host. If a server route refuses
-redirects, mirror the files to a host that serves them directly and regenerate the value:
+The URLs name the download server, so the value works once the `mirror` job is green. For another
+host, regenerate it:
 
 ```sh
 node tools/release/installer-urls.mjs --channel dev --base-url https://downloads.example/office/dev --dir <folder with the installers>
@@ -155,29 +160,57 @@ meta job runs it first, so an invalid value fails before any build. electron-bui
 file: an upgrade replaces it, an uninstall removes it, and the user's own choice in the user
 data folder is untouched by both.
 
-## Auto-update from the GitHub releases
+## Auto-update from the download server
 
-Dev / beta builds update from the GitHub releases of this repository. The workflow sets
-`UNIWORK_UPDATE_URL=https://github.com/<repository>`, which `apps/shell/electron-builder.cjs`
-turns into the github publish provider on the release channel: the Windows and Linux apps get a
-`resources/app-update.yml` for this repository, and electron-builder writes `<channel>.yml`
-(Windows) and `<channel>-linux.yml` (AppImage) next to the installers. Packaging still runs
-with `--publish never`; the collect steps add those two files to the uploads and the publish job
-attaches them to the release with the installers.
+Dev / beta builds update from `https://uniworkos.com/downloads/office/`, never from this
+repository, so updates keep working when the repository is private. The workflow sets
+`UNIWORK_UPDATE_URL=https://uniworkos.com/downloads/office/update`;
+`apps/shell/electron-builder.cjs` appends the channel directory (`update/dev`, `update/beta`,
+`update/stable`, the last one reading the default `latest.yml`) and bakes that address into
+`resources/app-update.yml` of the Windows and Linux apps. electron-builder writes `<channel>.yml`
+(Windows) and `<channel>-linux.yml` (AppImage) next to the installers; the mirror job copies them
+with the files they name to `update/<channel>/`, the yml last.
 
-The app pins its feed to its own channel and accepts pre-releases
-(`apps/shell/src/main/updater.ts`): electron-updater reads the repository's release feed,
-takes the newest release whose tag has the same pre-release id (`v<version>-dev.<n>` for a dev
-build) and downloads the installer `<channel>.yml` names. A beta build never takes a dev release,
-and the Settings stable / beta switch does not apply to these builds.
+**A release reaches the users when its mirror job is green, not when the GitHub release appears.**
+When that job fails, run it again ("Re-run failed jobs"): it is safe to repeat.
 
-`check-build-brand.mjs --update-feed github:<repository>` fails when the Windows or Linux
-`app-update.yml` is missing or names another feed, when the mac app carries any feed, and when a
-channel file lists a file that is not in the output (the uploaded names must be the ones the
-feed points at).
+The app stays on its own channel (`apps/shell/src/main/updater.ts`): a beta build reads only
+`update/beta/beta.yml`, never takes a dev release, and the Settings stable / beta switch does not
+apply to these builds.
 
-Not updated in place: the unsigned mac app (Squirrel.Mac installs updates only into a signed
-app, so the mac build has no feed and a manual check opens https://uniworkos.com/office) and the
+`check-build-brand.mjs --update-feed generic:https://uniworkos.com/downloads/office/update/<channel>`
+fails when the Windows or Linux `app-update.yml` is missing or names another address or channel,
+when the mac app carries any feed or reads another `releases.json`, and when a channel file lists a
+file that is not in the output.
+
+### Update check on Windows
+
+A build with a wrong update address would leave everybody who installs it without later updates.
+The `windows_update` job of every run therefore proves the way on a clean runner, and `publish`
+waits for it: `windows-update-check.mjs` installs the published beta named by
+`UPDATE_CHECK_FROM_BETA` (top of the workflow), lets it update itself to the build of the run, and
+lets that build update itself to the same app packaged one number higher. The apps are not changed:
+a copy of the feed on the runner answers for uniworkos.com and github.com. At the end the address
+built into the app must also answer for real. A dev run installs its own build fresh, since a beta
+never updates to a dev build.
+
+Raise `UPDATE_CHECK_FROM_BETA` when most people run a newer beta; it has to name a version the
+download server still keeps (the newest five).
+
+### Apps up to v1.0.0-beta.14
+
+They read the GitHub releases of this repository and cannot be changed any more. The `publish` job
+therefore keeps attaching `<channel>.yml` and `<channel>-linux.yml` to every release, and **the
+repository must stay public until most people run a newer version**: once it is private these apps
+find no update any more, and the user has to install once from https://uniworkos.com/office. `UNIWORK_UPDATE_URL=https://github.com/<repository>` still builds an
+app of the old kind; no job uses it.
+
+### Not updated in place
+
+Two builds: the mac app (it has no feed; it reads the newest version of its channel from
+`https://uniworkos.com/downloads/office/releases.json` and offers that dmg, only when the address is
+one of that server's own files and the file there has the size the list gives; with no answer or a
+broken one it says nothing by itself) and the
 deb, which updates through apt: every Linux build ships the repository key, and a release deb built
 with `UNIWORK_APT_SOURCE=true` also ships a deb822 source for its channel (`resources/apt/`). The flag
 is off until the repository is live (the workflow sets it from the repository variable
@@ -187,12 +220,8 @@ the user's machine, and a deb without the source file writes nothing. When the s
 `/etc/default/uniwork-office` opts out, an admin's own source file is left alone, `apt purge`
 removes both), and the manual check says `sudo apt update && sudo apt upgrade`.
 
-`UNIWORK_UPDATE_URL=https://uniworkos.com/downloads/office/update` is the self-hosted generic feed:
-`apps/shell/electron-builder.cjs` appends the channel directory (`update/dev`, `update/beta`,
-`update/stable`, the last one reading the default `latest.yml`), and
-`check-build-brand.mjs --update-feed generic:<that url>` requires exactly it in `app-update.yml`
-(the mac app still carries no feed). Any other HTTPS `UNIWORK_UPDATE_URL` is a generic feed
-prefix as given. The workflow still refuses stable.
+Any other HTTPS `UNIWORK_UPDATE_URL` is a generic feed prefix as given. The workflow still refuses
+stable.
 
 ## Mac signing
 
@@ -308,9 +337,7 @@ Every published release is also copied to `https://uniworkos.com/downloads/offic
 maps `/downloads/office/*` to a dedicated public-read bucket (object GET only, no listing; never
 the `uniwork` user-data bucket). The `mirror` job runs after `publish` and calls
 `tools/release/apt-repo.sh`, which uploads the installers, updates the signed apt repository and
-the generic update feed, and writes `releases.json`. The run summary then shows a second
-`OFFICE_INSTALLER_<CHANNEL>_URLS` value whose URLs point at this server; the server keeps the
-GitHub value until the route answers.
+the update feed, and writes `releases.json`.
 
 - **Environment `release-publish`** (deployment refs: `main` and `v*`), secrets (names only):
   `OFFICE_S3_ENDPOINT`, `OFFICE_S3_BUCKET`, `OFFICE_S3_ACCESS_KEY_ID`,
@@ -336,9 +363,28 @@ GitHub value until the route answers.
 | `install.sh`                             | the `curl \| sh` install script (`tools/release/install.sh`)    |
 | `update/<channel>/`                      | generic electron-updater feed: the feed yml and the files named |
 | `releases.json`                          | public manifest of every kept version (schema 1, below)         |
+| `web/<version>/`                         | web packages pinned by UniWork builds (never pruned, below)     |
 
 The suites are `dev`, `beta` and `stable` (component `main`, architecture `amd64`, `Origin:
 UniWork`, `Label: UniWork Office`, `Acquire-By-Hash: yes`, no `Valid-Until`).
+
+### Web package
+
+The UniWork build fetches the web package (`dist-web-<version>.tar.gz`, made and released by hand as
+`web-<version>`) from the download server, so it does not need this repository:
+
+```text
+https://uniworkos.com/downloads/office/web/<version>/dist-web-<version>.tar.gz
+https://uniworkos.com/downloads/office/web/<version>/dist-web-<version>.tar.gz.sha256
+```
+
+for example `web/0.1.0-42a5254/dist-web-0.1.0-42a5254.tar.gz`. After publishing a web release with
+its `.tar.gz` and `.tar.gz.sha256`, run the workflow on `main` with `web_release` =
+`web-<version>`. That run builds nothing: `meta` checks that the tag's commit is on `main` and
+starts with the short sha in the version, and the same `mirror` job (the only one with the bucket
+credentials) calls `web-package.sh`, which checks the hash and uploads both files. A published
+version never changes (other bytes for it are refused), and no release run removes anything below
+`web/`, because a UniWork build may pin any of them.
 
 ### Installing from the apt repository
 

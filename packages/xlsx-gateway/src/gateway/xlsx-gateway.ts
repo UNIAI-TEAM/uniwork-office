@@ -61,7 +61,9 @@ import {
   tableNames,
   unregisterTable,
   type LocatedTable,
+  rewriteTableXml,
   type TableEdit,
+  type TableResize,
 } from './xlsx-table-edit'
 import {
   dropTableReferences,
@@ -181,6 +183,7 @@ import {
   shiftVmlObjectAnchors,
   StructuralShiftError,
   type TableColumnInsertion,
+  type TableResizeStep,
 } from './xlsx-structure'
 import { StylesheetEditor, underlineXml } from './xlsx-styles'
 
@@ -955,8 +958,11 @@ export interface SheetTableAddition {
   readonly options?: TableStyleOptions | undefined
 }
 
-export interface SheetTableEdit extends Omit<TableEdit, 'worksheetPath'> {
+export interface SheetTableEdit extends Omit<TableEdit, 'worksheetPath' | 'previousArea'> {
   readonly sheetName: string
+  /// Resizes on a sheet whose rows or columns also change, in their order; the
+  /// edit then has no `area` of its own.
+  readonly resizes?: readonly TableResize[] | undefined
 }
 
 export interface SheetPivotAddition {
@@ -1207,13 +1213,16 @@ export async function planCellEditsToXlsx(
       )
     }
   }
-  // A resized file table pins final coordinates the same way.
+  // So does the bare area of a resized file table; `resizes` say where in the
+  // row and column changes they belong.
   const resizedTableSheets = new Set(
     tableEdits.filter((edit) => edit.area !== undefined).map((edit) => edit.sheetName),
   )
   if (
     resizedTableSheets.size > 0 &&
-    structuralOps.some((sheet) => sheet.ops.length > 0 && resizedTableSheets.has(sheet.sheetName))
+    structuralOps.some(
+      ({ sheetName, ops }) => resizedTableSheets.has(sheetName) && ops.some((op) => 'index' in op),
+    )
   ) {
     throw new Error(
       'A resized table cannot be saved together with row/column changes on its ' +
@@ -1299,6 +1308,9 @@ export async function planCellEditsToXlsx(
     )
     if (parts.droppedPrinterSettings) cloneXml = stripPageSetupRelIds(cloneXml)
     cloneXml = renameTablesInWorksheet(cloneXml, parts.tableNames)
+    tableEdits = tableEdits.map((edit) =>
+      edit.sheetName === addition.name ? editOfCopy(edit, parts.tableNames) : edit,
+    )
     if (parts.relsXml !== null) pkg.add(relsPathFor(addition.path), parts.relsXml)
     pkg.add(addition.path, cloneXml)
   }
@@ -1389,6 +1401,7 @@ export async function planCellEditsToXlsx(
     insertions: TableColumnInsertion[]
   }> = []
   const deletedFromTables: DeletedTableParts[] = []
+  const resizedFrom = new Map<SheetTableEdit, TableArea | undefined>()
   // Only shifting ops desync a pivot cache's recorded source range; sizing,
   // visibility, and outline ops on the source sheet are safe to save.
   const pivotCacheDefinitionPaths = structuralOps.some(({ ops }) => ops.some(isShiftingOp))
@@ -1421,6 +1434,8 @@ export async function planCellEditsToXlsx(
         touchedEntries,
         tableInsertions,
         sheetName,
+        tableEdits.filter((edit) => edit.sheetName === sheetName),
+        resizedFrom,
       )
       for (const entry of tableInsertions) {
         pendingTableColumnSyncs.push({ sheetName, ...entry })
@@ -1891,16 +1906,30 @@ export async function planCellEditsToXlsx(
   // block a new table over the same cells or with the freed name.
   if (tableEdits.length > 0) {
     const resolvedEdits: TableEdit[] = []
-    for (const { sheetName, ...edit } of tableEdits) {
+    for (const tableEdit of tableEdits) {
+      const { sheetName, resizes, ...edit } = tableEdit
       // Restyled or renamed, then deleted with its rows or columns.
       const gone = deletedFromTables.some(
         ({ tableName, columns }) =>
           columns === null && tableName.toLowerCase() === edit.tableName.toLowerCase(),
       )
       if (gone) continue
+      const worksheetPath =
+        additionPaths.get(sheetName) ?? (await resolveWorksheetPath(pkg, sheetName))
+      if (!resizes?.length || edit.remove) {
+        resolvedEdits.push({ ...edit, worksheetPath })
+        continue
+      }
+      // Its part has the final size by now; what it may not cover is checked
+      // against the finished sheet.
+      const part = (await sheetTableParts(pkg, worksheetPath)).find(
+        (table) => tableEditOf([tableEdit], table.xml) !== undefined,
+      )
       resolvedEdits.push({
         ...edit,
-        worksheetPath: additionPaths.get(sheetName) ?? (await resolveWorksheetPath(pkg, sheetName)),
+        worksheetPath,
+        area: (part && tablePartArea(part)) ?? undefined,
+        previousArea: resizedFrom.get(tableEdit),
       })
     }
     await applyTableEdits(pkg, resolvedEdits, touchedEntries)
@@ -2600,6 +2629,9 @@ async function shiftAnchoredSheetParts(
   touchedEntries: Set<string>,
   tableInsertions?: Array<{ partPath: string; insertions: TableColumnInsertion[] }>,
   sheetName?: string,
+  tableEdits: readonly SheetTableEdit[] = [],
+  /// Filled with the place each resized table would have without its resizes.
+  resizedFrom?: Map<SheetTableEdit, TableArea | undefined>,
 ): Promise<ReducedTable[]> {
   if (!ops.some(isShiftingOp)) return []
   const parts: Array<{ relId: string; kind: 'drawing' | 'table' | 'vml' }> = []
@@ -2647,12 +2679,14 @@ async function shiftAnchoredSheetParts(
     const xml = await pkg.readText(partPath)
     const insertions: TableColumnInsertion[] = []
     const columns: string[] = []
+    const edit = kind === 'table' ? tableEditOf(tableEdits, xml) : undefined
+    if (edit?.resizes?.length) resizedFrom?.set(edit, areaWithoutResizes(xml, ops))
     const shifted =
       kind === 'drawing'
         ? shiftDrawingAnchors(xml, ops)
         : kind === 'vml'
           ? shiftVmlObjectAnchors(xml, ops)
-          : shiftTablePart(xml, ops, insertions, columns, sheetName)
+          : shiftTablePart(xml, ops, insertions, columns, sheetName, resizeSteps(edit, partPath))
     if (shifted === null || columns.length > 0) {
       const names = [...new Set(tableNames(xml))]
       reducedTables.push({
@@ -2669,6 +2703,40 @@ async function shiftAnchoredSheetParts(
     touchedEntries.add(partPath)
   }
   return reducedTables
+}
+
+/// An edit of a copied sheet names the table as the source sheet has it.
+function editOfCopy(edit: SheetTableEdit, copies: ReadonlyMap<string, string>): SheetTableEdit {
+  const wanted = edit.tableName.toLowerCase()
+  const copy = [...copies].find(([source]) => source.toLowerCase() === wanted)?.[1]
+  return copy === undefined ? edit : { ...edit, tableName: copy }
+}
+
+function tableEditOf(
+  edits: readonly SheetTableEdit[],
+  tableXml: string,
+): SheetTableEdit | undefined {
+  const names = tableNames(tableXml).map((name) => name.toLowerCase())
+  return edits.find((edit) => names.includes(edit.tableName.toLowerCase()))
+}
+
+function resizeSteps(edit: SheetTableEdit | undefined, path: string): TableResizeStep[] {
+  return (edit?.resizes ?? []).map(({ after, ...resize }) => ({
+    after,
+    apply: (xml) =>
+      resize.remove
+        ? null
+        : rewriteTableXml(xml, path, { tableName: edit?.tableName ?? '', ...resize }),
+  }))
+}
+
+function areaWithoutResizes(tableXml: string, ops: readonly StructuralOp[]): TableArea | undefined {
+  try {
+    const shifted = shiftTablePart(tableXml, ops)
+    return shifted === null ? undefined : (tableAreaOf(shifted) ?? undefined)
+  } catch {
+    return undefined // only the resized table can take these changes
+  }
 }
 
 /// A table that lost all of itself (`columns: null`) or some columns.
@@ -2744,7 +2812,11 @@ async function applyRoutedFilterState(
 }
 
 function tablePartArea(table: LocatedTable): TableArea | null {
-  const ref = /<table\b[^>]*\bref="([^"]+)"/.exec(table.xml)?.[1]
+  return tableAreaOf(table.xml)
+}
+
+function tableAreaOf(tableXml: string): TableArea | null {
+  const ref = /<table\b[^>]*\bref="([^"]+)"/.exec(tableXml)?.[1]
   if (ref === undefined) return null
   try {
     return parseRef(ref)

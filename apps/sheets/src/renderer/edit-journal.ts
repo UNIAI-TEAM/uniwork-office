@@ -21,7 +21,12 @@ import type {
 import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { fillDisplayColor, resolveStyleColor } from '@genoffice/xlsx-gateway/domain/style-color'
 import { splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
-import { shiftFormulaForOp, shiftTableArea } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import {
+  shiftCellArea,
+  shiftFormulaForOp,
+  shiftTableArea,
+  type RowColumnOp,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import { renameSheetInFormula } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import { CHART_CATEGORY_WIRE_MAX, CHART_TEXT_WIRE_MAX } from '../shared/desktop-api'
 import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
@@ -205,6 +210,9 @@ export interface EditJournal {
   /// Table Design changes to file tables, keyed by sheet + open-time name;
   /// successive edits to one table merge.
   readonly tableEdits: Map<string, WorkbookTableEdit>
+  /// The size changes among the table edits, in order, by the same key. A
+  /// table keeps moving with the rows and columns changed after them.
+  readonly tableResizes: Map<string, TableResize[]>
   /// Pivots created this session; the baked cells ride the normal cell
   /// journal, the save additionally writes native pivot parts.
   readonly pivotAdds: WorkbookPivotAdd[]
@@ -337,6 +345,7 @@ export function createEditJournal(): EditJournal {
     cellImageAdds: [],
     tableAdds: [],
     tableEdits: new Map(),
+    tableResizes: new Map(),
     pivotAdds: [],
     sparklineAdds: [],
     sheets: {
@@ -557,6 +566,7 @@ export function recordSheetDuplicate(
   if (sourceOps && sourceOps.length > 0) {
     journal.structuralOps.set(sheetId, [...sourceOps])
   }
+  copyTableEdits(journal, sheetId, sourceSheetId)
   const sourceTabColor = journal.sheets.tabColor.get(sourceSheetId)
   if (sourceTabColor !== undefined) journal.sheets.tabColor.set(sheetId, sourceTabColor)
 }
@@ -786,6 +796,8 @@ export function updateTableAdd(
   return true
 }
 
+type TableResize = NonNullable<WorkbookTableEdit['resizes']>[number]
+
 function tableEditKey(sheetId: string, tableName: string): string {
   return `${sheetId}\u0000${tableName.toLowerCase()}`
 }
@@ -794,6 +806,7 @@ function tableEditKey(sheetId: string, tableName: string): string {
 /// removal collapses everything recorded before it.
 export function recordTableEdit(journal: EditJournal, edit: WorkbookTableEdit): void {
   const key = tableEditKey(edit.sheetId, edit.tableName)
+  if (edit.area || edit.remove) recordTableResize(journal, key, edit)
   if (edit.remove) {
     journal.tableEdits.set(key, { sheetId: edit.sheetId, tableName: edit.tableName, remove: true })
     return
@@ -801,6 +814,93 @@ export function recordTableEdit(journal: EditJournal, edit: WorkbookTableEdit): 
   const previous = journal.tableEdits.get(key)
   const merged: WorkbookTableEdit = { ...(previous ?? {}), ...edit }
   journal.tableEdits.set(key, merged)
+}
+
+/// The save copies the tables as the file has them; the copy gets the changes
+/// made up to now. Its tables take names of their own, so a rename stays out.
+function copyTableEdits(journal: EditJournal, sheetId: string, sourceSheetId: string): void {
+  for (const [key, edit] of [...journal.tableEdits]) {
+    if (edit.sheetId !== sourceSheetId) continue
+    const { name: _name, ...rest } = edit
+    if (Object.keys(rest).length === 2) continue
+    const copyKey = tableEditKey(sheetId, edit.tableName)
+    journal.tableEdits.set(copyKey, { ...rest, sheetId })
+    const resizes = journal.tableResizes.get(key)
+    if (resizes) journal.tableResizes.set(copyKey, [...resizes])
+  }
+}
+
+function recordTableResize(journal: EditJournal, key: string, edit: WorkbookTableEdit): void {
+  const after = rowColumnOpCount(journal.structuralOps.get(edit.sheetId) ?? [])
+  const resizes = journal.tableResizes.get(key) ?? []
+  const last = resizes.at(-1)
+  const { area, columnNames, headerRow, totalsRow, remove } = edit
+  const resize: TableResize = remove
+    ? { after, remove }
+    : {
+        ...(last?.after === after ? last : {}),
+        after,
+        area,
+        ...(columnNames === undefined ? {} : { columnNames }),
+        ...(headerRow === undefined ? {} : { headerRow }),
+        ...(totalsRow === undefined ? {} : { totalsRow }),
+      }
+  if (last?.after === after) resizes.pop()
+  journal.tableResizes.set(key, [...resizes, resize])
+}
+
+function rowColumnOpCount(ops: readonly StructuralJournalOp[]): number {
+  return ops.filter((op) => 'index' in op).length
+}
+
+/// The size a file table was last given, if any, and the row and column
+/// changes it moved with since.
+export function tableSinceResize(
+  journal: EditJournal,
+  sheetId: string,
+  tableName: string,
+): { readonly area: WorkbookTableEdit['area']; readonly ops: readonly RowColumnOp[] } {
+  const ops = (journal.structuralOps.get(sheetId) ?? []).filter((op) => 'index' in op)
+  const resizes = journal.tableResizes.get(tableEditKey(sheetId, tableName)) ?? []
+  const last = resizes.filter((resize) => resize.area !== undefined).at(-1)
+  return last === undefined
+    ? { area: undefined, ops }
+    : { area: last.area, ops: ops.slice(last.after) }
+}
+
+/// The sheet's resizes made after a row or column change that is now undone,
+/// as they are without it; null when one of them needs it.
+function resizesWithout(
+  journal: EditJournal,
+  sheetId: string,
+  opsBefore: number,
+  undo: RowColumnOp,
+): Map<string, TableResize[]> | null {
+  const kept = new Map<string, TableResize[]>()
+  for (const [key, resizes] of journal.tableResizes) {
+    if (!key.startsWith(tableEditKey(sheetId, ''))) continue
+    if (!resizes.some((resize) => resize.after > opsBefore)) continue
+    const moved: TableResize[] = []
+    for (const resize of resizes) {
+      if (resize.after <= opsBefore || !resize.area) {
+        moved.push({ ...resize, after: Math.min(resize.after, opsBefore) })
+        continue
+      }
+      const area = shiftCellArea(resize.area, [undo])
+      if (area === null || area.endRow === area.startRow) return null
+      const { startRow, endRow, startColumn, endColumn } = area
+      moved.push({
+        ...resize,
+        after: opsBefore,
+        area: { startRow, endRow, startColumn, endColumn },
+        ...(resize.columnNames === undefined
+          ? {}
+          : { columnNames: columnNamesAfter(resize.area, resize.columnNames, undo) }),
+      })
+    }
+    kept.set(key, moved)
+  }
+  return kept
 }
 
 export function tableEditFor(
@@ -812,7 +912,31 @@ export function tableEditFor(
 }
 
 export function toSaveTableEdits(journal: EditJournal): WorkbookTableEdit[] {
-  return [...journal.tableEdits.values()].filter((edit) => !isSheetRemoved(journal, edit.sheetId))
+  const edits: WorkbookTableEdit[] = []
+  for (const [key, edit] of journal.tableEdits) {
+    if (isSheetRemoved(journal, edit.sheetId)) continue
+    const resizes = journal.tableResizes.get(key)
+    const ops = journal.structuralOps.get(edit.sheetId) ?? []
+    if (resizes === undefined || edit.remove) {
+      edits.push(resizes && rowColumnOpCount(ops) > 0 ? { ...edit, resizes } : edit)
+      continue
+    }
+    if (rowColumnOpCount(ops) === 0) {
+      // An undone row or column change may have moved the last one.
+      const { area, columnNames } = resizes.at(-1)!
+      edits.push({ ...edit, area, ...(columnNames === undefined ? {} : { columnNames }) })
+      continue
+    }
+    const {
+      area: _area,
+      columnNames: _names,
+      headerRow: _header,
+      totalsRow: _totals,
+      ...rest
+    } = edit
+    edits.push({ ...rest, resizes })
+  }
+  return edits
 }
 
 export function recordPivotAdd(journal: EditJournal, pivot: WorkbookPivotAdd): void {
@@ -1642,7 +1766,7 @@ export function recordStructuralOp(
   let at = ops.length - 1
   while (undoing && at >= 0 && /^(un)?merge-cells$/.test(ops[at]?.kind ?? '')) at -= 1
   const last = ops[at]
-  const cancels =
+  const inverse =
     'index' in op &&
     last !== undefined &&
     'index' in last &&
@@ -1661,7 +1785,12 @@ export function recordStructuralOp(
           op.count === last.count &&
           op.index === (last.before > last.index ? last.before - last.count : last.before) &&
           op.before === (last.before > last.index ? last.index : last.index + last.count))
+  const resized = inverse
+    ? resizesWithout(journal, sheetId, rowColumnOpCount(ops.slice(0, at)), op)
+    : null
+  const cancels = inverse && resized !== null
   if (cancels) {
+    for (const [key, resizes] of resized) journal.tableResizes.set(key, resizes)
     restoreTableAdds(journal, sheetId, last)
     ops.splice(at)
     if (ops.length === 0) journal.structuralOps.delete(sheetId)
@@ -1972,35 +2101,32 @@ function shiftTableAdds(
     const { startRow, endRow, startColumn, endColumn } = shifted
     updateTableAdd(journal, sheetId, table.name, {
       area: { startRow, endRow, startColumn, endColumn },
-      columnNames: columnNamesAfter(table, op),
+      columnNames: columnNamesAfter(table.area, table.columnNames, op),
       ...(shifted.totalsRows < bands.totalsRows ? { totalsRow: false } : {}),
     })
   }
   tableAddsBefore.set(op, { tables, removed })
 }
 
-function columnNamesAfter(
-  table: WorkbookTableAdd,
-  op: Extract<StructuralJournalOp, { index: number }>,
+export function columnNamesAfter(
+  area: WorkbookTableAdd['area'],
+  columnNames: readonly string[],
+  op: RowColumnOp,
 ): string[] {
-  const names = [...table.columnNames]
+  const names = [...columnNames]
   if (op.kind === 'remove-cols') {
     return names.filter((_name, index) => {
-      const column = table.area.startColumn + index
+      const column = area.startColumn + index
       return column < op.index || column >= op.index + op.count
     })
   }
-  if (
-    op.kind === 'insert-cols' &&
-    op.index > table.area.startColumn &&
-    op.index <= table.area.endColumn
-  ) {
+  if (op.kind === 'insert-cols' && op.index > area.startColumn && op.index <= area.endColumn) {
     const taken = new Set(names.map((name) => name.toLowerCase()))
     const added: string[] = []
     for (let seed = 1; added.length < op.count; seed += 1) {
       if (!taken.has(`column${seed}`)) added.push(`Column${seed}`)
     }
-    names.splice(op.index - table.area.startColumn, 0, ...added)
+    names.splice(op.index - area.startColumn, 0, ...added)
   }
   return names
 }

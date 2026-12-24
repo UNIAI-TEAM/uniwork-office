@@ -4,14 +4,14 @@
 
 Dokumentumok, táblázatok, bemutatók és PDF-fájlok egy asztali alkalmazásban. A UniWork Office a [GenOffice](https://github.com/genspark-ai/genoffice) önálló márkanéven fejlesztett változata.
 
-| Alkalmazás | Formátumok és műveletek |
-| --- | --- |
-| UniWork Docs | DOCX megnyitása, szerkesztése és mentése |
-| UniWork Sheets | XLSX-munkafüzetek; az alkalmazáshoz XLSM-, XLS- és CSV-fájlok is társíthatók |
-| UniWork Slides | PPTX-bemutatók |
-| UniWork PDF | PDF-fájlok megtekintése és szerkesztése; a közvetlen átírás a támogatott tartalmaknál érhető el |
-| Markdown és HTML | Markdown- és HTML-fájlok szerkesztése |
-| UniWork Office Desktop | A szerkesztőket egy ablakban, külön lapokon nyitja meg |
+| Alkalmazás             | Formátumok és műveletek                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| UniWork Docs           | DOCX megnyitása, szerkesztése és mentése                                                        |
+| UniWork Sheets         | XLSX-munkafüzetek; az alkalmazáshoz XLSM-, XLS- és CSV-fájlok is társíthatók                    |
+| UniWork Slides         | PPTX-bemutatók                                                                                  |
+| UniWork PDF            | PDF-fájlok megtekintése és szerkesztése; a közvetlen átírás a támogatott tartalmaknál érhető el |
+| Markdown és HTML       | Markdown- és HTML-fájlok szerkesztése                                                           |
+| UniWork Office Desktop | A szerkesztőket egy ablakban, külön lapokon nyitja meg                                          |
 
 A helyi fájlok megnyitásához és mentéséhez nem kell fiók. A UniWork AI és a munkaterület dokumentumai UniWork-fiókkal érhetők el. A munkaterület dokumentumainál az alkalmazás ellenőrzi a hozzáférést és a verziót.
 
@@ -39,7 +39,7 @@ Helyi, aláírás nélküli csomagot a `npm run dist:mac` (DMG és ZIP), `npm ru
 
 A Linux-csomag alapértelmezés szerint x64-es. ARM64 esetén állítsa be a `GENOFFICE_LINUX_ARM64=1` változót, és a csomagolás előtt fordítsa le a Sheets segédprogramját ARM64 Linuxon vagy az `aarch64-unknown-linux-gnu` Cargo-célra. A közzétett Linux-letöltések és frissítések jelenleg x64-esek. KDE Plasma alatt a DEB- vagy RPM-csomag telepítésével a Dolphin **Új létrehozása** menüjéből üres dokumentumot, táblázatot vagy bemutatót is készíthet.
 
-Az alkalmazás a csomagoláskor megadott `UNIWORK_UPDATE_URL` címről keresi a frissítéseket. Ha nincs beállítva ilyen cím, nincs automatikus frissítés. Az aláírás nélküli Mac-alkalmazás a [UniWork letöltési oldalára](https://uniworkos.com/office) irányít. Az alkalmazás nem gyűjt használati statisztikát; lásd az [adatvédelmi tájékoztatót](../../PRIVACY.md).
+Az alkalmazás a csomagoláskor megadott `UNIWORK_UPDATE_URL` címről keresi a frissítéseket. Ha nincs beállítva ilyen cím, nincs automatikus frissítés. A Mac-alkalmazás az új verzió telepítőjét a UniWork letöltési kiszolgálójáról ajánlja fel. Az alkalmazás nem gyűjt használati statisztikát; lásd az [adatvédelmi tájékoztatót](../../PRIVACY.md).
 
 ## Eredet és licencek
 

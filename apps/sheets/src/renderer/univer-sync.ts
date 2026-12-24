@@ -130,6 +130,7 @@ import {
   keyColumn,
   keyRow,
   recalcReadRanges,
+  replaceTableColumns,
   type ClosureSheetInput,
 } from './formula-closure'
 import { isPlainArithmeticFormula } from './formula-cached-fallback'
@@ -4713,13 +4714,18 @@ export function applyJournalOverlay(
         cellRange.setValues([[{ p: toRichTextDocument(entry.value, [], baseFont()) }]])
       } else cellRange.setValues([[{ v: entry.value }]])
     }
+    // The engine drops the formula of a cell that is written without it.
+    const paint = (patch: ICellData): void => {
+      const { f, si, v, t } = worksheet.getSheet().getCellRaw(entry.row, entry.column) ?? {}
+      cellRange.setValues([[f || si ? { f, si, v, t, ...patch } : patch]])
+    }
     // The set-range-values mutation merges style patches, so re-applying the
     // delta over the just-installed original reproduces the edited look.
     if (entry.styleReset) {
-      cellRange.setValues([[{ s: null } as unknown as ICellData]])
+      paint({ s: null })
     }
     if (entry.style) {
-      cellRange.setValues([[{ s: fromNeutralStyle(entry.style) as IStyleData }]])
+      paint({ s: fromNeutralStyle(entry.style) as IStyleData })
       const flags = {
         ...(entry.style.protectionLocked === undefined
           ? {}
@@ -4730,7 +4736,7 @@ export function applyJournalOverlay(
       }
       if (Object.keys(flags).length > 0) {
         const existing = worksheet.getSheet().getCellRaw(entry.row, entry.column)?.custom
-        cellRange.setValues([[{ custom: { ...existing, ...flags } }]])
+        paint({ custom: { ...existing, ...flags } })
       }
     }
   }
@@ -4843,6 +4849,16 @@ export function setSupportedFunctionProbe(probe: SupportedFunctionProbe | null):
   keepsCacheMemo.clear()
 }
 
+/// Columns of the open file's tables as the engine knows them. A formula that
+/// names nothing else is calculated; held at its cache it would keep its old
+/// total, on screen and in the saved file, whatever happens to the table.
+let engineTables: ReadonlyMap<string, ReadonlySet<string>> = new Map()
+
+export function setEngineTables(tables: ReadonlyMap<string, ReadonlySet<string>>): void {
+  engineTables = tables
+  keepsCacheMemo.clear()
+}
+
 /// True when the formula calls a function the engine lacks. Recalculating
 /// such a formula yields #NAME? — or, when the author wrapped the call in
 /// IFERROR/ISERROR/IFNA/IFS/CHOOSE, the fallback literal (0, "") in place of
@@ -4871,7 +4887,11 @@ export function formulaKeepsCache(formula: string, hasCachedValue = true): boole
     const always =
       formula.includes('__xludf.') ||
       usesLocaleDependentFunction(formula) ||
-      containsUnresolvedNames(formula)
+      containsUnresolvedNames(
+        replaceTableColumns(formula, (table, column) =>
+          engineTables.get(table)?.has(column) ? '0' : null,
+        ),
+      )
     const probe = supportedFunctionProbe
     const registryReady = probe === null || probe.ready()
     verdict = {
@@ -7286,7 +7306,9 @@ export function registerFileTables(
   sessionNames: readonly string[],
 ): Promise<unknown>[] {
   const installs: Promise<unknown>[] = []
-  for (const entry of planFileTableRegistrations(file.sheets, sessionNames)) {
+  const plan = planFileTableRegistrations(file.sheets, sessionNames)
+  setEngineTables(new Map(plan.map((entry) => [entry.tableName, new Set(entry.columns)])))
+  for (const entry of plan) {
     const ws = workbook.getSheetBySheetId(entry.sheetId)
     if (!ws) continue
     const { tableId, tableName } = entry

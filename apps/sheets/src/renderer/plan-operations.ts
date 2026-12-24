@@ -40,7 +40,6 @@ import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import {
   qualifierMatches,
-  shiftTableArea,
   StructuralShiftError,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import { MAX_PATCH_ENTRY_BYTES } from '../shared/desktop-api'
@@ -57,7 +56,7 @@ import {
   protectSheetGuard,
 } from './univer-sync'
 import { CLOSURE_MAX_CELLS, type LazyWorkbookState, type UniverRuntime } from './univer-state'
-import { tableAddDataRows } from './table-design'
+import { placeFileTable, tableAddDataRows } from './table-design'
 import { convertibleType } from './WorkbookVisuals'
 
 /** App-scope state the plan builders need, threaded explicitly. */
@@ -1152,24 +1151,16 @@ export function tableOverlapping(
     bounds.startColumn <= area.endColumn &&
     bounds.endColumn >= area.startColumn
   const sheetMeta = state.file.sheets.find((sheet) => sheet.id === sheetId)
-  const ops = state.editJournal.structuralOps.get(sheetId) ?? []
-  for (const table of sheetMeta?.tables ?? []) {
-    let area: RangeBounds | null
+  for (const [index, table] of (sheetMeta?.tables ?? []).entries()) {
+    let area: RangeBounds | undefined
     try {
-      area = shiftTableArea(
-        {
-          ...table.range,
-          headerRows: table.headerRowCount,
-          totalsRows: table.totalsRowCount ?? 0,
-        },
-        ops,
-      )
+      area = placeFileTable(state, sheetId, index, table)?.range
     } catch (error) {
       // a torn table already dooms the save; refusing here keeps the gate honest
       if (error instanceof StructuralShiftError) return table.name ?? '(unnamed)'
       throw error
     }
-    if (area !== null && overlaps(area)) return table.name ?? '(unnamed)'
+    if (area !== undefined && overlaps(area)) return table.name ?? '(unnamed)'
   }
   for (const table of state.editJournal.tableAdds) {
     if (table.sheetId === sheetId && overlaps(table.area)) return table.name

@@ -3,6 +3,7 @@
  * tables (journal tableAdds, rendered by Univer's table plugin) and tables
  * that came with the file (banding baked at load time, journal tableEdits).
  */
+import { IUndoRedoService } from '@univerjs/core'
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookFile, WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
@@ -17,6 +18,8 @@ import {
 import { fileTableId, planFileTableRegistrations } from './file-tables'
 import { t } from './i18n/locale'
 import { inferContinuousRegion, type TableRegion } from './table-actions'
+import { noteTableResizeUndo, type TableResizeStep } from './table-resize-undo'
+import { pointFormulasAtCells } from './table-formula-cells'
 import {
   TABLE_OPTION_KEYS,
   areaToA1,
@@ -79,6 +82,7 @@ type TableRef =
       readonly sheetId: string
       readonly index: number
       readonly table: FileTable
+      readonly stored: FileTable
       readonly originalName: string
       readonly edit: WorkbookTableEdit | undefined
     }
@@ -394,6 +398,11 @@ function planHeaderRoom(
   return { area: { ...area, endRow: area.endRow + 1 }, shiftDown: true }
 }
 
+/// The grid hands out its own cells, which the next write changes.
+function cellCopies(range: unknown): unknown[][] {
+  return structuredClone((range as { getCellDatas(): unknown[][] }).getCellDatas())
+}
+
 /// A plain copy cannot re-point formulas, so blocks holding any are refused
 /// (the user leaves a free row instead).
 function shiftDataDown(worksheet: UniverWorksheet, area: TableRegion): void {
@@ -404,7 +413,7 @@ function shiftDataDown(worksheet: UniverWorksheet, area: TableRegion): void {
   if (formulas.some((row) => row.some((formula) => formula.length > 0))) {
     throw new Error(t('appTableNoRoomForHeader'))
   }
-  const cells = (source as unknown as { getCellDatas(): unknown[][] }).getCellDatas()
+  const cells = cellCopies(source)
   worksheet.getRange(area.startRow + 1, area.startColumn, rows, width).setValues(cells as never)
   worksheet.getRange(area.startRow, area.startColumn, 1, width).clearContent()
 }
@@ -459,16 +468,21 @@ function replaceFileTable(
   ref: Extract<TableRef, { kind: 'file' }>,
   patch: Partial<FileTable>,
 ): void {
-  const next = { ...ref.table, ...patch } as FileTable
-  for (const key of Object.keys(patch) as (keyof FileTable)[]) {
-    if (patch[key] === undefined) delete (next as Record<string, unknown>)[key]
+  const patched = (table: FileTable): FileTable => {
+    const next = { ...table, ...patch } as FileTable
+    for (const key of Object.keys(patch) as (keyof FileTable)[]) {
+      if (patch[key] === undefined) delete (next as Record<string, unknown>)[key]
+    }
+    return next
   }
-  ;(ref as { table: FileTable }).table = next
+  const own = ref as { table: FileTable; stored: FileTable }
+  own.table = patched(own.table)
+  own.stored = patched(own.stored)
 }
 
 function commitFileTable(state: LazyWorkbookState, ref: Extract<TableRef, { kind: 'file' }>): void {
   const sheet = state.file.sheets.find((candidate) => candidate.id === ref.sheetId)
-  if (sheet) (sheet.tables as FileTable[])[ref.index] = ref.table
+  if (sheet) (sheet.tables as FileTable[])[ref.index] = ref.stored
 }
 
 function repaintSheet(ctx: TableDesignContext, target: ActiveTarget): void {
@@ -654,10 +668,7 @@ function toggleHeaderRow(
     ref.kind === 'session'
       ? sessionTableId(runtime, ref.add.name)
       : fileTableId(ref.sheetId, ref.index)
-  if (id)
-    void tableApi(worksheet)
-      .removeTable(id)
-      .catch(() => undefined)
+  if (id) removeGridTable(selected, id)
   applyAreaChange(
     ctx,
     selected,
@@ -666,31 +677,48 @@ function toggleHeaderRow(
   )
 }
 
+/// The grid turns every formula that names a removed table into #REF!, so they
+/// name its cells from here on, as Excel does on Convert to Range.
+function removeGridTable({ runtime, worksheet }: ActiveTarget, id: string): void {
+  pointFormulasAtCells(runtime, id)
+  void tableApi(worksheet)
+    .removeTable(id)
+    .catch(() => undefined)
+}
+
 /// Univer's table range: the data block plus header, never the totals band
 /// (so `Table[Column]` sums the data only).
 function dataRange(area: TableRegion, totalsRow: boolean): TableRegion {
   return totalsRow ? { ...area, endRow: area.endRow - 1 } : area
 }
 
+type AreaPatch = { totalsRow?: boolean; headerRow?: boolean; columnNames?: string[] }
+
 function applyAreaChange(
   ctx: TableDesignContext,
   selected: ActiveTarget & { ref: TableRef },
   area: TableRegion,
-  patch: { totalsRow?: boolean; headerRow?: boolean; columnNames?: string[] },
+  patch: AreaPatch,
 ): void {
-  const { ref, state, worksheet, runtime } = selected
+  recordAreaChange(ctx, selected, area, patch)
+  if (patch.headerRow === undefined) void placeGridTable(selected).catch(() => undefined)
+}
+
+/// What the save writes and Table Design shows.
+function recordAreaChange(
+  ctx: TableDesignContext,
+  selected: ActiveTarget & { ref: TableRef },
+  area: TableRegion,
+  patch: AreaPatch,
+): void {
+  const { ref, state } = selected
   if (ref.kind === 'session') {
     updateTableAdd(state.editJournal, ref.sheetId, ref.add.name, { area, ...patch })
-    const updated = state.editJournal.tableAdds.find((add) => add.name === ref.add.name)
-    const id = sessionTableId(runtime, ref.add.name)
-    if (id && updated && patch.headerRow === undefined) {
-      void tableApi(worksheet)
-        .setTableRange(id, dataRange(area, optionsOfTableAdd(updated).totalsRow))
-        .catch(() => undefined)
-    }
     return
   }
-  const fileTablePatch: Partial<FileTable> = { range: area }
+  // The new place is the stored one from here on, with what moved until now.
+  const { totalsRowCount, columns } = ref.table
+  const fileTablePatch: Partial<FileTable> = { range: area, totalsRowCount, columns }
   if (patch.totalsRow !== undefined) fileTablePatch.totalsRowCount = patch.totalsRow ? 1 : 0
   if (patch.headerRow !== undefined) fileTablePatch.headerRowCount = patch.headerRow ? 1 : 0
   if (patch.columnNames) fileTablePatch.columns = patch.columnNames
@@ -704,15 +732,43 @@ function applyAreaChange(
     ...(patch.headerRow === undefined ? {} : { headerRow: patch.headerRow }),
     ...(patch.columnNames === undefined ? {} : { columnNames: patch.columnNames }),
   })
-  if (patch.headerRow === undefined && ref.table.headerRowCount > 0) {
-    void tableApi(worksheet)
-      .setTableRange(
-        fileTableId(ref.sheetId, ref.index),
-        dataRange(area, (ref.table.totalsRowCount ?? 0) > 0),
-      )
-      .catch(() => undefined)
-  }
   repaintSheet(ctx, selected)
+}
+
+/// Gives the grid's own table the recorded size, when it has one.
+async function placeGridTable(selected: ActiveTarget & { ref: TableRef }): Promise<void> {
+  const { ref, state, worksheet, runtime } = selected
+  if (ref.kind === 'session') {
+    const add = state.editJournal.tableAdds.find((entry) => entry.name === ref.add.name)
+    const id = sessionTableId(runtime, ref.add.name)
+    if (!id || !add) return
+    const range = dataRange(add.area, optionsOfTableAdd(add).totalsRow)
+    await tableApi(worksheet).setTableRange(id, range)
+    return
+  }
+  if (ref.table.headerRowCount === 0) return
+  const range = dataRange(ref.table.range, (ref.table.totalsRowCount ?? 0) > 0)
+  await tableApi(worksheet).setTableRange(fileTableId(ref.sheetId, ref.index), range)
+}
+
+/// A resize taken back or made again: the grid's table has moved already.
+function resizeAgain(ctx: TableDesignContext, step: TableResizeStep): void {
+  const runtime = ctx.univerRef.current
+  const state = ctx.lazyWorkbookRef.current
+  const worksheet = runtime?.univerAPI.getActiveWorkbook()?.getSheetBySheetId(step.sheetId)
+  if (!runtime || !state || !worksheet) return
+  const refs = tablesOnSheet(state, step.sheetId)
+  const ref =
+    refs.find((candidate) => refName(candidate) === step.tableName) ??
+    refs.find((candidate) => candidate.kind === 'file' && candidate.index === step.tableIndex) ??
+    refs.find((candidate) => areaToA1(refArea(candidate)) === areaToA1(step.from))
+  if (!ref) return
+  const { area, columnNames } = step.size
+  recordAreaChange(ctx, { runtime, state, worksheet, sheetId: step.sheetId, ref }, area, {
+    ...(columnNames === undefined ? {} : { columnNames: [...columnNames] }),
+  })
+  ctx.setPendingEdits(journalSize(state.editJournal))
+  ctx.refreshSelection()
 }
 
 async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<string | void> {
@@ -753,44 +809,53 @@ async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<str
   }
   // Every refusal happens before the first cell write.
   if (options.totalsRow) assertTotalsRowCanMove(worksheet, current, next)
-  const width = next.endColumn - next.startColumn + 1
-  let columnNames: string[]
-  if (options.headerRow) {
-    const headers =
-      worksheet.getRange(next.startRow, next.startColumn, 1, width).getValues()[0] ?? []
-    columnNames = uniqueColumnNames(headers, width)
-    columnNames.forEach((name, index) => {
-      if (name !== String(headers[index] ?? '')) {
-        worksheet.getRange(next.startRow, next.startColumn + index, 1, 1).setValue(name)
-      }
-    })
-  } else {
-    // No header cells to read: the stored names follow their sheet column,
-    // new columns take ColumnN.
-    const previous = ref.kind === 'session' ? ref.add.columnNames : (ref.table.columns ?? [])
-    columnNames = uniqueColumnNames(
-      Array.from({ length: width }, (_, index) => {
-        const previousIndex = next.startColumn + index - current.startColumn
-        return previousIndex >= 0 ? (previous[previousIndex] ?? '') : ''
-      }),
-    )
-  }
-  if (options.totalsRow) {
-    moveTotalsRow(worksheet, current, next)
-    refreshTotalsFormulas(worksheet, next, options.headerRow)
-  }
-  if (ref.kind === 'session') {
-    const totalsRow = optionsOfTableAdd(ref.add).totalsRow
-    updateTableAdd(state.editJournal, ref.sheetId, ref.add.name, { area: next, columnNames })
-    const id = sessionTableId(selected.runtime, ref.add.name)
-    if (id) {
-      void tableApi(worksheet)
-        .setTableRange(id, dataRange(next, totalsRow))
-        .catch(() => undefined)
+  // The headers, the totals row and the size are taken back in one undo.
+  const undoBatch = selected.runtime.univer
+    .__getInjector()
+    .get(IUndoRedoService)
+    .__tempBatchingUndoRedo(selected.runtime.univerAPI.getActiveWorkbook()!.getId())
+  try {
+    const width = next.endColumn - next.startColumn + 1
+    let columnNames: string[]
+    if (options.headerRow) {
+      const headers =
+        worksheet.getRange(next.startRow, next.startColumn, 1, width).getValues()[0] ?? []
+      columnNames = uniqueColumnNames(headers, width)
+      columnNames.forEach((name, index) => {
+        if (name !== String(headers[index] ?? '')) {
+          worksheet.getRange(next.startRow, next.startColumn + index, 1, 1).setValue(name)
+        }
+      })
+    } else {
+      // No header cells to read: the stored names follow their sheet column,
+      // new columns take ColumnN.
+      const previous = ref.kind === 'session' ? ref.add.columnNames : (ref.table.columns ?? [])
+      columnNames = uniqueColumnNames(
+        Array.from({ length: width }, (_, index) => {
+          const previousIndex = next.startColumn + index - current.startColumn
+          return previousIndex >= 0 ? (previous[previousIndex] ?? '') : ''
+        }),
+      )
     }
-    return t('appTableResized')
+    if (options.totalsRow) {
+      moveTotalsRow(worksheet, current, next)
+      refreshTotalsFormulas(worksheet, next, options.headerRow)
+    }
+    const names = ref.kind === 'session' ? ref.add.columnNames : ref.table.columns
+    const before = { area: current, ...(names === undefined ? {} : { columnNames: names }) }
+    const table = {
+      sheetId: ref.sheetId,
+      tableName: refName(ref),
+      ...(ref.kind === 'file' ? { tableIndex: ref.index } : {}),
+    }
+    recordAreaChange(ctx, selected, next, { columnNames })
+    await placeGridTable(selected).catch(() => undefined)
+    noteTableResizeUndo(selected.runtime, table, before, { area: next, columnNames }, (step) =>
+      resizeAgain(ctx, step),
+    )
+  } finally {
+    undoBatch.dispose()
   }
-  applyAreaChange(ctx, selected, next, { columnNames })
   return t('appTableResized')
 }
 
@@ -816,7 +881,7 @@ function moveTotalsRow(worksheet: UniverWorksheet, current: TableRegion, next: T
   if (!rowIsFree(worksheet, next.endRow, destination)) return
   const oldWidth = current.endColumn - current.startColumn + 1
   const source = worksheet.getRange(current.endRow, current.startColumn, 1, oldWidth)
-  const cells = (source as unknown as { getCellDatas(): unknown[][] }).getCellDatas()[0] ?? []
+  const cells = cellCopies(source)[0] ?? []
   source.clearContent()
   source.setFontWeight(null)
   const width = next.endColumn - next.startColumn + 1
@@ -858,14 +923,11 @@ function refreshTotalsFormulas(
 function convertToRange(ctx: TableDesignContext): string | void {
   const selected = selectedRef(ctx)
   if (!selected) return
-  const { ref, state, worksheet, runtime } = selected
+  const { ref, state, runtime } = selected
   if (ref.kind === 'session') {
     const id = sessionTableId(runtime, ref.add.name)
     removeTableAdd(state.editJournal, ref.sheetId, ref.add.name)
-    if (id)
-      void tableApi(worksheet)
-        .removeTable(id)
-        .catch(() => undefined)
+    if (id) removeGridTable(selected, id)
     return t('appTableConverted')
   }
   if (ref.originalName.length === 0) throw new Error(t('appTableFileUnnamed'))
@@ -888,11 +950,7 @@ function convertToRange(ctx: TableDesignContext): string | void {
     showColumnStripes: false,
   })
   commitFileTable(state, ref)
-  if (hadHeader) {
-    void tableApi(worksheet)
-      .removeTable(fileTableId(ref.sheetId, ref.index))
-      .catch(() => undefined)
-  }
+  if (hadHeader) removeGridTable(selected, fileTableId(ref.sheetId, ref.index))
   repaintSheet(ctx, selected)
   return t('appTableConverted')
 }
