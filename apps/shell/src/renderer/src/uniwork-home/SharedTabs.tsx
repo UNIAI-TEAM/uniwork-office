@@ -17,18 +17,20 @@ export interface SharedTabsProps {
   value: SharedSubView
   /** the open list's count as loaded; null while unknown */
   count: string | null
+  /** a filter or a search is on: the count is of what matches, not of the list */
+  narrowed: boolean
   onChange: (next: SharedSubView) => void
 }
 
 /**
  * Chia sẻ is one screen with two tabs (web SharedTabs): "Với tôi · n" and "Bởi tôi · n". The open
- * list's count comes from the screen; the other list's first page is read once for its count. While
- * a count reloads the last one known stays.
+ * list's count comes from the screen, filtered while it is filtered; the other list says its whole
+ * count, its first page read once if the screen never gave one.
  */
-export function SharedTabs({ workspaceId, value, count, onChange }: SharedTabsProps) {
+export function SharedTabs({ workspaceId, value, count, narrowed, onChange }: SharedTabsProps) {
   const { t } = useI18n()
   const [seen, setSeen] = useState<Partial<Record<SharedSubView, string>>>({})
-  if (count !== null && seen[value] !== count) setSeen({ ...seen, [value]: count })
+  if (count !== null && !narrowed && seen[value] !== count) setSeen({ ...seen, [value]: count })
   const other: SharedSubView = value === 'shared-with-me' ? 'shared-by-me' : 'shared-with-me'
   const otherKnown = seen[other] !== undefined
 
@@ -65,7 +67,7 @@ export function SharedTabs({ workspaceId, value, count, onChange }: SharedTabsPr
     <div className="dh-tabs" role="tablist" aria-label={t('uhNavShared')}>
       {TABS.map((tab) => {
         const on = tab.id === value
-        const n = tab.id === value ? (count ?? seen[tab.id]) : seen[tab.id]
+        const n = on ? (count ?? (narrowed ? null : seen[tab.id])) : seen[tab.id]
         const label = t(tab.labelKey)
         return (
           <button

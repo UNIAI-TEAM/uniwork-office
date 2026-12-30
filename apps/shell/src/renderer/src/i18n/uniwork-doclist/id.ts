@@ -5,6 +5,7 @@ export const id = {
   dlColName: 'Nama',
   dlColAccess: 'Akses',
   dlColEditor: 'Terakhir diubah oleh',
+  dlColLastEdit: 'Edit terakhir',
   dlLayoutLabel: 'Tampilkan sebagai',
   dlLayoutList: 'Daftar',
   dlLayoutGrid: 'Kisi',

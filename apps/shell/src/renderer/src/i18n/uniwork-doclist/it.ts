@@ -5,6 +5,7 @@ export const it = {
   dlColName: 'Nome',
   dlColAccess: 'Accesso',
   dlColEditor: 'Ultima modifica di',
+  dlColLastEdit: 'Ultima modifica',
   dlLayoutLabel: 'Visualizza come',
   dlLayoutList: 'Elenco',
   dlLayoutGrid: 'Griglia',

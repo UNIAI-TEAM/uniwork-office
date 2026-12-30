@@ -174,7 +174,7 @@ describe('DocPickerList: the compact picker variant (UNI-2047 B2)', () => {
     await mount()
     expect(headerCells()).toEqual(['name', 'editor', 'updated'])
     const head = host.querySelector<HTMLElement>('.dh-picker-head')!
-    expect(head.textContent).toBe('TênSửa gần nhấtCập nhật')
+    expect(head.textContent).toBe('TênNgười sửa gần nhấtCập nhật')
     // visual only: the rows already say it all to a screen reader, and a header is not a listbox child
     expect(head.getAttribute('aria-hidden')).toBe('true')
     expect(head.closest('[role="listbox"]')).toBeNull()

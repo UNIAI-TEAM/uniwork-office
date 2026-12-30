@@ -5,6 +5,7 @@ export const ja = {
   dlColName: '名前',
   dlColAccess: 'アクセス権',
   dlColEditor: '最終更新者',
+  dlColLastEdit: '最終更新',
   dlLayoutLabel: '表示形式',
   dlLayoutList: 'リスト',
   dlLayoutGrid: 'グリッド',

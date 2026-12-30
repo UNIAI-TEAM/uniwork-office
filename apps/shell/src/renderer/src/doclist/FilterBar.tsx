@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { FileBadge } from '../FileBadge'
 import { useI18n, type StringKey, type TFunc } from '../locale'
 import {
@@ -106,6 +115,7 @@ export function FilterBar({
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
   const popId = useId()
   const patch = (part: Partial<DocumentsHomeFilterState>) => onChange({ ...filters, ...part })
   const toggle = (pick: DocumentsHomeTypePick) =>
@@ -123,15 +133,30 @@ export function FilterBar({
     moreActive
   const moreLabel = active > 0 ? t('uhFilterMoreCount', { count: active }) : t('uhFilterMore')
 
-  // a press outside the popover closes it (focus stays where the person put it)
+  // a press outside closes it (focus stays where the person put it)
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+      const at = e.target as Node
+      if (!triggerRef.current?.contains(at) && !popRef.current?.contains(at)) setOpen(false)
     }
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
+
+  // inside = the trigger and the popover; the search beside them is outside
+  const closeWhenFocusLeaves = (e: FocusEvent) => {
+    const next = e.relatedTarget as Node | null
+    if (!next || triggerRef.current?.contains(next) || popRef.current?.contains(next)) return
+    setOpen(false)
+  }
+  const closeOnEscape = (e: KeyboardEvent) => {
+    if (!open || e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
 
   // the popover opens with focus on its first control
   useEffect(() => {
@@ -179,6 +204,8 @@ export function FilterBar({
           aria-expanded={open}
           aria-controls={open ? popId : undefined}
           onClick={() => setOpen((o) => !o)}
+          onBlur={closeWhenFocusLeaves}
+          onKeyDown={closeOnEscape}
         >
           <svg
             viewBox="0 0 24 24"
@@ -200,17 +227,13 @@ export function FilterBar({
         </button>
         {open && (
           <div
+            ref={popRef}
             id={popId}
             className="dh-filter-pop"
             role="dialog"
             aria-label={t('uhFilterMore')}
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape') return
-              e.preventDefault()
-              e.stopPropagation()
-              setOpen(false)
-              triggerRef.current?.focus()
-            }}
+            onBlur={closeWhenFocusLeaves}
+            onKeyDown={closeOnEscape}
           >
             <label className="dh-filter-chip">
               <span className="dh-filter-k">{t('uhFilterModifiedBy')}</span>
@@ -271,7 +294,11 @@ export function FilterBar({
               <button
                 type="button"
                 className="dh-filter-clear"
-                onClick={() => onChange(DEFAULT_DOCUMENTS_HOME_FILTERS)}
+                onClick={() => {
+                  // the button goes with the filters: focus moves before it does
+                  triggerRef.current?.focus()
+                  onChange(DEFAULT_DOCUMENTS_HOME_FILTERS)
+                }}
               >
                 {t('uhFilterClear')}
               </button>

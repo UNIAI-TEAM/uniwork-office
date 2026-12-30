@@ -5,6 +5,7 @@ export const zhTW = {
   dlColName: '名稱',
   dlColAccess: '存取',
   dlColEditor: '最近編輯者',
+  dlColLastEdit: '上次修改',
   dlLayoutLabel: '檢視方式',
   dlLayoutList: '清單',
   dlLayoutGrid: '格狀',

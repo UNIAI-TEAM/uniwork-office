@@ -5,6 +5,7 @@ export const ms = {
   dlColName: 'Nama',
   dlColAccess: 'Akses',
   dlColEditor: 'Terakhir diubah suai oleh',
+  dlColLastEdit: 'Suntingan terakhir',
   dlLayoutLabel: 'Lihat sebagai',
   dlLayoutList: 'Senarai',
   dlLayoutGrid: 'Grid',

@@ -5,6 +5,7 @@ export const he = {
   dlColName: 'שם',
   dlColAccess: 'גישה',
   dlColEditor: 'שונה לאחרונה על ידי',
+  dlColLastEdit: 'עריכה אחרונה',
   dlLayoutLabel: 'תצוגה',
   dlLayoutList: 'רשימה',
   dlLayoutGrid: 'רשת',

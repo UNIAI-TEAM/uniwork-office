@@ -271,7 +271,9 @@ export function DocList({
       )
     }
     // the merged column is named for who and when
-    const text = t(COLUMN_LABEL_KEY[col === 'updated' && mergesEdit(screen) ? 'editor' : col])
+    const text = t(
+      col === 'updated' && mergesEdit(screen) && face ? 'dlColLastEdit' : COLUMN_LABEL_KEY[col],
+    )
     const className = `dh-col-${col === 'editor' ? 'person' : col === 'updated' ? 'time' : col === special ? 'special' : col}`
     if (col === 'actions') {
       return (

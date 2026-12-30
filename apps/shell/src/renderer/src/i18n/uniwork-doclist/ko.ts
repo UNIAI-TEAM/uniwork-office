@@ -5,6 +5,7 @@ export const ko = {
   dlColName: '이름',
   dlColAccess: '액세스 권한',
   dlColEditor: '최근 수정자',
+  dlColLastEdit: '마지막 수정',
   dlLayoutLabel: '보기 방식',
   dlLayoutList: '목록',
   dlLayoutGrid: '그리드',

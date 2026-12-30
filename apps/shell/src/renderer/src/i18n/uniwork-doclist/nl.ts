@@ -5,6 +5,7 @@ export const nl = {
   dlColName: 'Naam',
   dlColAccess: 'Toegang',
   dlColEditor: 'Laatst gewijzigd door',
+  dlColLastEdit: 'Laatste wijziging',
   dlLayoutLabel: 'Weergeven als',
   dlLayoutList: 'Lijst',
   dlLayoutGrid: 'Raster',

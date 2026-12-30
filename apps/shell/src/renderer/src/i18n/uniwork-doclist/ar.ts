@@ -5,6 +5,7 @@ export const ar = {
   dlColName: 'الاسم',
   dlColAccess: 'الوصول',
   dlColEditor: 'آخر تعديل بواسطة',
+  dlColLastEdit: 'آخر تعديل',
   dlLayoutLabel: 'طريقة العرض',
   dlLayoutList: 'قائمة',
   dlLayoutGrid: 'شبكة',

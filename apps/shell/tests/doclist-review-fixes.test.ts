@@ -1,0 +1,317 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * UNI-3045: the findings of the first review of the Documents home.
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { UniworkResult, UniworkWorkspaceRef } from '../src/shared/home-api'
+import { LocaleProvider } from '../src/renderer/src/locale'
+import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
+import type {
+  DocumentsHomeDoc,
+  DocumentsHomeSubViewId,
+} from '../src/renderer/src/uniwork-home/documents-home-model'
+
+const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+
+const ok = <T>(value: T): UniworkResult<T> => ({ ok: true, value })
+
+const workspaces: UniworkWorkspaceRef[] = [{ id: 'ws-1', name: 'Công ty', slug: 'uniwork' }]
+
+let host: HTMLDivElement
+let sidebarSlot: HTMLDivElement
+let root: Root
+let api: Record<string, ReturnType<typeof vi.fn>>
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+}
+
+const page = (documents: DocumentsHomeDoc[] = []) => ok({ documents, nextCursor: null })
+
+const baseApi = (): Record<string, ReturnType<typeof vi.fn>> => ({
+  uniworkFolderTree: vi.fn(async () => ok([])),
+  uniworkListChildren: vi.fn(async () => ok({ items: [], nextCursor: null })),
+  uniworkListDocuments: vi.fn(async () => page()),
+  uniworkListFavorites: vi.fn(async () => page()),
+  uniworkListSharedWithMe: vi.fn(async () => page()),
+  uniworkListSharedByMe: vi.fn(async () => page()),
+  uniworkListTrash: vi.fn(async () => page()),
+  uniworkListShelved: vi.fn(async () => page()),
+  uniworkListSources: vi.fn(async () => ok({ items: [], nextCursor: null })),
+  uniworkSearchDocuments: vi.fn(async () => ok({ items: [], nextCursor: null })),
+  onUniworkTreeChanged: vi.fn(() => () => {}),
+  onUniworkDocRenamed: vi.fn(() => () => {}),
+  onUniworkUploadProgress: vi.fn(() => () => {}),
+})
+
+beforeEach(() => {
+  localStorage.clear()
+  localStorage.setItem('genoffice.lang', 'vi')
+  document.documentElement.lang = 'vi'
+  api = baseApi()
+  ;(window as unknown as { aiOffice: unknown; home: unknown }).aiOffice = api
+  ;(window as unknown as { aiOffice: unknown; home: unknown }).home = api
+  host = document.createElement('div')
+  sidebarSlot = document.createElement('div')
+  document.body.appendChild(sidebarSlot)
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  await act(async () => {
+    root.unmount()
+  })
+  host.remove()
+  sidebarSlot.remove()
+  vi.restoreAllMocks()
+})
+
+async function mount(
+  subView: DocumentsHomeSubViewId = 'workspace',
+  props: { viewerName?: string; viewerId?: string; initialFolderId?: string } = {},
+) {
+  await act(async () => {
+    root.render(
+      createElement(
+        LocaleProvider,
+        { initial: 'vi' },
+        createElement(DocumentsHome, {
+          workspaceId: 'ws-1',
+          workspaces,
+          onOpenDocument: vi.fn(),
+          sidebarHost: sidebarSlot,
+          initialSubView: subView,
+          ...props,
+        }),
+      ),
+    )
+  })
+  await flush()
+}
+
+const click = async (el: Element | null | undefined) => {
+  expect(el).toBeTruthy()
+  await act(async () => {
+    ;(el as HTMLElement).click()
+  })
+  await flush()
+}
+
+const file = (id: string, title = `${id}.docx`): DocumentsHomeDoc => ({
+  id,
+  workspaceId: 'ws-1',
+  title,
+  format: 'docx',
+  updatedAt: `2026-10-${id.replace(/\D/g, '').padStart(2, '0')}T01:00:00.000Z`,
+  kind: 'file',
+  parentId: null,
+  myLevel: 'manage',
+  canEdit: true,
+  canManage: true,
+})
+const files = (n: number) => Array.from({ length: n }, (_, i) => file(`d-${i + 1}`))
+const q = <T extends Element = HTMLElement>(sel: string) => host.querySelector<T>(sel)
+
+describe('Chia sẻ: a tab counts the request that gave its rows', () => {
+  const tab = (id: string) => q(`.dh-tab[data-tab="${id}"]`)!.textContent
+  const setup = async () => {
+    api.uniworkListSharedWithMe!.mockImplementation(async (p: { types?: string[] }) =>
+      page(files(p.types?.length ? 2 : 12)),
+    )
+    await mount('shared-with-me')
+  }
+
+  it('the open tab says the filtered count, and the total comes back on the other tab', async () => {
+    await setup()
+    expect(tab('shared-with-me')).toBe('Với tôi · 12')
+    await click(q('.dh-chip[data-type="docx"]'))
+    expect(tab('shared-with-me')).toBe('Với tôi · 2')
+    // clear and leave at once: the two filtered rows are not the list's total
+    await act(async () => {
+      q<HTMLButtonElement>('.dh-chip[data-type="all"]')!.click()
+    })
+    await click(q('.dh-tab[data-tab="shared-by-me"]'))
+    expect(tab('shared-with-me')).toBe('Với tôi · 12')
+  })
+})
+
+describe('Bộ lọc closes when focus leaves its trigger and popover', () => {
+  const trigger = () => q<HTMLButtonElement>('[data-filter="more"]')!
+  const pop = () => q('.dh-filter-pop')
+
+  it('closes when focus moves to another control, the search included', async () => {
+    await mount()
+    await click(trigger())
+    expect(pop()).not.toBeNull()
+    await act(async () => {
+      q<HTMLButtonElement>('.dh-filter-zone .dh-chip[data-type="pdf"]')!.focus()
+    })
+    expect(pop()).toBeNull()
+  })
+
+  it('stays open from the popover to its trigger, and Escape on the trigger closes it', async () => {
+    await mount()
+    await click(trigger())
+    await act(async () => {
+      trigger().focus()
+    })
+    expect(pop()).not.toBeNull()
+    await act(async () => {
+      trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(pop()).toBeNull()
+  })
+
+  it('gives focus back to the trigger when the clear button removes itself', async () => {
+    await mount()
+    await click(trigger())
+    await click(q('.dh-filter-pop .dh-chip'))
+    const clear = q<HTMLButtonElement>('.dh-filter-clear')!
+    await act(async () => {
+      clear.focus()
+    })
+    await click(clear)
+    expect(document.activeElement).toBe(trigger())
+    expect(pop()).not.toBeNull()
+  })
+})
+
+describe('Lưới: Shift picks the range as the cards stand', () => {
+  it('selects all ten from the first to the tenth', async () => {
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: files(12), nextCursor: null }),
+    )
+    await mount()
+    await click(q('.dh-layout [data-layout="grid"]'))
+    const boxes = () => [...host.querySelectorAll<HTMLInputElement>('.dh-grid-check')]
+    const checked = () => boxes().filter((b) => b.checked).length
+    await click(boxes()[0])
+    await act(async () => {
+      boxes()[9]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    })
+    await flush()
+    expect(checked()).toBe(10)
+    // a Shift-click back to the fourth takes the rest of the range out again
+    await act(async () => {
+      boxes()[4]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    })
+    await flush()
+    expect(checked()).toBe(4)
+  })
+
+  it('does not range from a card picked before the selection was cleared', async () => {
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: files(12), nextCursor: null }),
+    )
+    await mount()
+    await click(q('.dh-layout [data-layout="grid"]'))
+    const boxes = () => [...host.querySelectorAll<HTMLInputElement>('.dh-grid-check')]
+    await click(boxes()[0])
+    await click(q('[data-bulk-clear]'))
+    await act(async () => {
+      boxes()[5]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    })
+    await flush()
+    expect(boxes().filter((b) => b.checked)).toHaveLength(1)
+  })
+})
+
+describe('Tiếp tục follows a rename made in the list', () => {
+  it('the card takes the new title', async () => {
+    let title = 'Cũ.docx'
+    const doc = () => ({
+      ...file('d-1', title),
+      lastActivity: { kind: 'edited', at: '2026-10-01T01:00:00.000Z' },
+    })
+    api.uniworkListDocuments!.mockImplementation(async () => page([doc()]))
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: [doc()], nextCursor: null }),
+    )
+    api.uniworkRenameDocument = vi.fn(async () => {
+      title = 'Mới.docx'
+      return ok(doc())
+    })
+    await mount()
+    const card = () => q('.dh-continue-name')!.textContent
+    expect(card()).toBe('Cũ.docx')
+    await click(q('.dh-doc-row [data-folder-menu-for="d-1"]'))
+    await click(
+      [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent === 'Đổi tên'),
+    )
+    const input = q<HTMLInputElement>(
+      '.dh-doc-row input[type="text"], .dh-doc-row input:not([type])',
+    )!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Mới')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await flush()
+    expect(api.uniworkRenameDocument).toHaveBeenCalled()
+    expect(card()).toBe('Mới.docx')
+  })
+})
+
+describe('the drop row counts folders and files', () => {
+  it('a folder holding only subfolders still offers to drop', async () => {
+    api.uniworkFolderTree!.mockImplementation(async () =>
+      ok([{ id: 'plans', title: 'Giáo án', kind: 'folder', parentId: null, children: [] }]),
+    )
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({
+        items: [{ ...file('d-1', 'Khối 6'), kind: 'folder', format: null }],
+        nextCursor: null,
+      }),
+    )
+    await mount('workspace', { initialFolderId: 'plans' })
+    expect(q('.dh-drop-row')).not.toBeNull()
+  })
+})
+
+describe('Thử lại on the Trash keeps the focus on the screen', () => {
+  it('moves it to the title, which stays', async () => {
+    api.uniworkListTrash!.mockImplementation(async () => ({ ok: false, error: 'server_error' }))
+    await mount('trash')
+    api.uniworkListTrash!.mockImplementation(async () => page())
+    const retry = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Thử lại')!
+    await act(async () => {
+      retry.focus()
+    })
+    await click(retry)
+    expect(document.activeElement).toBe(q('h1.dh-title'))
+  })
+})
+
+describe('the merged column is named for what it shows', () => {
+  const at = async (width: number) => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return { width: this.classList.contains('dh-doc-table') ? width : 0 } as DOMRect
+    })
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: files(1), nextCursor: null }),
+    )
+    await mount()
+    return q('.dh-doc-head [data-col="updated"]')!.textContent
+  }
+
+  it('is Cập nhật when only the date fits', async () => {
+    expect(await at(500)).toBe('Cập nhật')
+  })
+
+  it('is Sửa gần nhất when the editor shows beside it', async () => {
+    expect(await at(1000)).toBe('Sửa gần nhất')
+  })
+})

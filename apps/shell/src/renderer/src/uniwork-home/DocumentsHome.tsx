@@ -609,6 +609,8 @@ export function DocumentsHome({
     setPage(EMPTY_PAGE)
   }
   const [listTick, setListTick] = useState(0)
+  // a rename patches the list in place; Tiếp tục reads its own page again
+  const [renameTick, setRenameTick] = useState(0)
   // UNI-1961 / V-STATES F-14: the files of the other modules (the web's "other sources"), read and
   // paged on their own on the Từ nơi khác page only
   const [sources, setSources] = useState<{
@@ -637,6 +639,7 @@ export function DocumentsHome({
   // the search box takes focus back when a control inside the list unmounts (Retry, Clear search, ×)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const focusSearch = () => searchInputRef.current?.focus()
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const [uploadModal, setUploadModal] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const uploadIdRef = useRef<string | null>(null)
@@ -891,6 +894,8 @@ export function DocumentsHome({
   const screenScopedQuery = subView === 'recent' || subView === 'shared-with-me'
   const serverQuery = screenScopedQuery ? '' : query
   const listSeqRef = useRef(0)
+  // what the last list request asked for: its rows are counted as that, whatever the controls say now
+  const countRequestRef = useRef({ seq: 0, of: '', filtered: false })
   // Người sửa / Cập nhật put Recent on the flat list, which has no activity filter and no
   // last-activity sort: the segment is off while they are on, and Cập nhật is the sort
   const recentFlat =
@@ -925,6 +930,11 @@ export function DocumentsHome({
   useEffect(() => {
     if (subView === 'google-drive') return
     const seq = ++listSeqRef.current
+    countRequestRef.current = {
+      seq,
+      of: `${workspaceId} ${subView}`,
+      filtered: serverQuery.length > 0 || Object.keys(wireFilters).length > 0,
+    }
     setPage((prev) => ({
       status: 'loading',
       items: prev.status === 'ready' ? prev.items : [],
@@ -1809,6 +1819,7 @@ export function DocumentsHome({
     const res = await renameDocument(doc.id, fullTitle)
     if (res.ok) {
       setDocRename(null)
+      setRenameTick((tick) => tick + 1)
       setPage((prev) => ({
         ...prev,
         items: prev.items.map((item) =>
@@ -2851,13 +2862,19 @@ export function DocumentsHome({
   const headEditors = latestEditorsOf(headCount === null ? [] : tableRows)
   // the web's line under a filled folder: a dashed row while it holds few items, else one sentence
   const dropNote =
-    !libraryEnabled || query.length > 0 || hasActiveFilters(filters) || tableRows.length === 0
+    !libraryEnabled ||
+    query.length > 0 ||
+    hasActiveFilters(filters) ||
+    folders.length + tableRows.length === 0 ||
+    (tableRows.length === 0 && page.status !== 'ready')
       ? null
       : emptyFolderId !== null &&
           page.nextCursor === null &&
           folders.length + tableRows.length <= DROP_ROW_MAX_ITEMS
         ? 'row'
-        : 'hint'
+        : tableRows.length > 0
+          ? 'hint'
+          : null
 
   const treeSelectedKey = useMemo(() => {
     if (sidebarIdle) return '\u0000none'
@@ -3282,7 +3299,13 @@ export function DocumentsHome({
             />
           ) : (
             <div className={`dh-title-group${subtitleKey ? ' dh-title-stack' : ''}`}>
-              <h1 className="dh-title" dir="auto" title={currentHeading}>
+              <h1
+                ref={titleRef}
+                className="dh-title"
+                dir="auto"
+                tabIndex={-1}
+                title={currentHeading}
+              >
                 {currentHeading}
               </h1>
               {subView === 'trash' && <TrashHelp />}
@@ -3302,9 +3325,14 @@ export function DocumentsHome({
               workspaceId={workspaceId}
               value={subView}
               count={
-                page.status === 'ready' && !query && !hasActiveFilters(filters)
-                  ? loadedCount(page.items.length, page.nextCursor !== null)
+                page.status === 'ready' &&
+                page.seq === countRequestRef.current.seq &&
+                countRequestRef.current.of === `${workspaceId} ${subView}`
+                  ? loadedCount(tableRows.length, page.nextCursor !== null)
                   : null
+              }
+              narrowed={
+                query.length > 0 || countRequestRef.current.filtered || hasActiveFilters(filters)
               }
               onChange={selectSubView}
             />
@@ -3467,7 +3495,7 @@ export function DocumentsHome({
               <HomeContinue
                 key={workspaceId}
                 workspaceId={workspaceId}
-                refreshKey={listTick}
+                refreshKey={listTick + renameTick}
                 openingId={openingId}
                 onOpen={(doc) => void openDoc(doc)}
                 onAll={() => selectSubView('recent')}
@@ -3536,7 +3564,8 @@ export function DocumentsHome({
               <ListState
                 kind="error"
                 glyph={unavailablePage === 'starred' ? 'star' : 'error'}
-                returnFocus={focusSearch}
+                // the Trash has no search box: its title is what stays
+                returnFocus={subView === 'trash' ? () => titleRef.current?.focus() : focusSearch}
                 title={
                   unavailableKeys ? t(unavailableKeys.title) : t(UNIWORK_ERROR_KEYS[listError])
                 }

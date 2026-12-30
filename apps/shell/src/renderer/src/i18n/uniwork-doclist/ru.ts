@@ -5,6 +5,7 @@ export const ru = {
   dlColName: 'Имя',
   dlColAccess: 'Доступ',
   dlColEditor: 'Кем изменено',
+  dlColLastEdit: 'Последнее изменение',
   dlLayoutLabel: 'Вид',
   dlLayoutList: 'Список',
   dlLayoutGrid: 'Сетка',

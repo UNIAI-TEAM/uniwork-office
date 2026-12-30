@@ -5,6 +5,7 @@ export const pt = {
   dlColName: 'Nome',
   dlColAccess: 'Acesso',
   dlColEditor: 'Última modificação por',
+  dlColLastEdit: 'Última edição',
   dlLayoutLabel: 'Ver como',
   dlLayoutList: 'Lista',
   dlLayoutGrid: 'Grade',

@@ -5,6 +5,7 @@ export const th = {
   dlColName: 'ชื่อ',
   dlColAccess: 'การเข้าถึง',
   dlColEditor: 'แก้ไขล่าสุดโดย',
+  dlColLastEdit: 'แก้ไขล่าสุด',
   dlLayoutLabel: 'มุมมอง',
   dlLayoutList: 'รายการ',
   dlLayoutGrid: 'ตาราง',

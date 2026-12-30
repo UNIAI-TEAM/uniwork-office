@@ -5,6 +5,7 @@ export const hi = {
   dlColName: 'नाम',
   dlColAccess: 'पहुँच',
   dlColEditor: 'अंतिम संशोधितकर्ता',
+  dlColLastEdit: 'आखिरी संपादन',
   dlLayoutLabel: 'इस रूप में देखें',
   dlLayoutList: 'सूची',
   dlLayoutGrid: 'ग्रिड',

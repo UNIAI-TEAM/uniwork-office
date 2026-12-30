@@ -5,6 +5,7 @@ export const hu = {
   dlColName: 'Név',
   dlColAccess: 'Hozzáférés',
   dlColEditor: 'Utoljára szerkesztette',
+  dlColLastEdit: 'Utolsó módosítás',
   dlLayoutLabel: 'Nézet',
   dlLayoutList: 'Lista',
   dlLayoutGrid: 'Rács',

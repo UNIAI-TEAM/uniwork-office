@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { FileBadge } from '../FileBadge'
 import { useI18n } from '../locale'
 import { RenameField } from '../UniworkDocActions'
@@ -123,10 +124,23 @@ export function DocGrid({
     row.type === 'doc' && !isFolderEntry(row.doc) ? [row.doc] : [],
   )
   const now = new Date()
-  const toggle = (id: string, on: boolean) => {
+  // the card a Shift-click measures from (web useDocListSelection)
+  const anchor = useRef<string | null>(null)
+  // the selection this grid last set: a change from elsewhere (Bỏ chọn, a new list) drops the anchor
+  const own = useRef(selected)
+  const toggle = (id: string, on: boolean, range: boolean) => {
     const next = new Set(selected)
-    if (on) next.add(id)
-    else next.delete(id)
+    const ids = docs.map((d) => d.id)
+    const kept = own.current === selected ? anchor.current : null
+    const from = range && kept ? ids.indexOf(kept) : -1
+    const to = ids.indexOf(id)
+    const picked = from < 0 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1)
+    for (const each of picked) {
+      if (on) next.add(each)
+      else next.delete(each)
+    }
+    anchor.current = id
+    own.current = next
     onSelectedChange(next)
   }
 
@@ -220,7 +234,9 @@ export function DocGrid({
               className="dh-check dh-grid-check"
               aria-label={`${t('dlColSelect')} ${doc.title}`}
               checked={selected.has(doc.id)}
-              onChange={(e) => toggle(doc.id, e.target.checked)}
+              onChange={(e) =>
+                toggle(doc.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey === true)
+              }
             />
             {menu.length > 0 && (
               <span className="dh-grid-menu">

@@ -5,6 +5,7 @@ export const cs = {
   dlColName: 'Název',
   dlColAccess: 'Přístup',
   dlColEditor: 'Naposledy upravil',
+  dlColLastEdit: 'Poslední úprava',
   dlLayoutLabel: 'Zobrazit jako',
   dlLayoutList: 'Seznam',
   dlLayoutGrid: 'Mřížka',

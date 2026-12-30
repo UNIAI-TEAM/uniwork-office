@@ -4,6 +4,7 @@ export const zh = {
   dlColName: '名称',
   dlColAccess: '访问',
   dlColEditor: '最近编辑者',
+  dlColLastEdit: '最后修改',
   dlLayoutLabel: '查看方式',
   dlLayoutList: '列表',
   dlLayoutGrid: '网格',
