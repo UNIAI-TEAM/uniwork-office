@@ -81,6 +81,8 @@ export interface FilterBarProps {
   moreActive?: number
   /** the search box at the right end of the row, before Bộ lọc */
   search?: ReactNode
+  /** a rule above the row: the home and a folder, where other parts stand above it */
+  divided?: boolean
 }
 
 /**
@@ -98,6 +100,7 @@ export function FilterBar({
   more,
   moreActive = 0,
   search,
+  divided,
 }: FilterBarProps) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -137,7 +140,7 @@ export function FilterBar({
   }, [open])
 
   return (
-    <div className="dh-filter-bar">
+    <div className={`dh-filter-bar${divided ? ' divided' : ''}`}>
       <div className="dh-filter-zone">
         {lead}
         <div className="dh-type-chips" role="group" aria-label={t('uhFilterTypesLabel')}>

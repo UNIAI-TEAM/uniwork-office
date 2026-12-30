@@ -55,6 +55,9 @@ export const ko = {
   dlElsewhereEmpty:
     '아직 파일이 없습니다. 볼 수 있는 채팅, 작업, 회의, 이메일의 파일이 여기에 표시됩니다.',
   dlContinueTitle: '이어서 하기',
+  dlContinueOpened: '열람함 · {when}',
+  dlContinueEdited: '편집함 · {when}',
+  dlContinueCommented: '댓글 남김 · {when}',
   dlGroupCountOne: '문서 {n}개',
   dlGroupCountOther: '문서 {n}개',
   dlActOpen: '열기',

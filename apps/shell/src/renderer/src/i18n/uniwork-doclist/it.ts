@@ -56,6 +56,9 @@ export const it = {
   dlElsewhereEmpty:
     'Ancora nessun file. Qui compaiono i file di chat, attività, riunioni ed e-mail che puoi vedere.',
   dlContinueTitle: 'Continua',
+  dlContinueOpened: 'Hai aperto · {when}',
+  dlContinueEdited: 'Hai modificato · {when}',
+  dlContinueCommented: 'Hai commentato · {when}',
   dlGroupCountOne: '{n} documento',
   dlGroupCountOther: '{n} documenti',
   dlActOpen: 'Apri',

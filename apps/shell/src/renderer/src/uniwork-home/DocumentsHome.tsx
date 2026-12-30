@@ -176,7 +176,7 @@ import {
 import { DocList } from '../doclist/DocList'
 import { defaultSort } from '../doclist/columns'
 import { copyDocLink } from '../doclist/copy-link'
-import { ContinueStrip, continueDocsOf } from '../doclist/ContinueStrip'
+import { ContinueStrip, continueDocsOf, HomeContinue } from '../doclist/ContinueStrip'
 import { FilterBar, useDocListFilters } from '../doclist/FilterBar'
 import { buildRowMenu } from '../doclist/row-menu'
 import type { DocSubline } from '../doclist/DocRow'
@@ -442,6 +442,8 @@ export interface DocumentsHomeProps {
   workspaces: UniworkWorkspaceRef[]
   /** the selected organization's name, for the Share dialog's "via organization" lines */
   organizationName?: string
+  /** the signed-in person's name, shown on the Tiếp tục cards */
+  viewerName?: string
   onOpenDocument: (doc: UniworkDocSummary) => void
   openingId?: string | null
   sidebarHost?: HTMLElement | null
@@ -491,6 +493,7 @@ export function DocumentsHome({
   workspaceId,
   workspaces,
   organizationName,
+  viewerName,
   onOpenDocument,
   openingId,
   sidebarHost,
@@ -3332,12 +3335,25 @@ export function DocumentsHome({
                 docs={continueDocs}
                 openingId={openingId}
                 onOpen={(doc) => void openDoc(doc)}
+                viewerName={viewerName}
+              />
+            )}
+            {subView === 'workspace' && folderId === null && !query && (
+              <HomeContinue
+                key={workspaceId}
+                workspaceId={workspaceId}
+                refreshKey={listTick}
+                openingId={openingId}
+                onOpen={(doc) => void openDoc(doc)}
+                onAll={() => selectSubView('recent')}
+                viewerName={viewerName}
               />
             )}
 
             {/* the web's Thùng rác has no filter row and no search */}
             {subView !== 'trash' && (
               <FilterBar
+                divided={subView === 'workspace' || subView === 'my-folder'}
                 filters={filters}
                 onChange={setFilters}
                 authors={

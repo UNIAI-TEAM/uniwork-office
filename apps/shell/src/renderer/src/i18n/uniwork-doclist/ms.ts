@@ -56,6 +56,9 @@ export const ms = {
   dlElsewhereEmpty:
     'Belum ada fail. Fail daripada sembang, tugasan, mesyuarat dan e-mel yang boleh anda lihat muncul di sini.',
   dlContinueTitle: 'Teruskan',
+  dlContinueOpened: 'Anda membuka · {when}',
+  dlContinueEdited: 'Anda mengedit · {when}',
+  dlContinueCommented: 'Anda mengulas · {when}',
   dlGroupCountOne: '{n} dokumen',
   dlGroupCountOther: '{n} dokumen',
   dlActOpen: 'Buka',

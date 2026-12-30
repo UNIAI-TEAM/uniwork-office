@@ -10,7 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UniworkResult, UniworkWorkspaceRef } from '../src/shared/home-api'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
-import type { DocumentsHomeSubViewId } from '../src/renderer/src/uniwork-home/documents-home-model'
+import type {
+  DocumentsHomeDoc,
+  DocumentsHomeSubViewId,
+} from '../src/renderer/src/uniwork-home/documents-home-model'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -198,5 +201,63 @@ describe('the filter row (web LibraryToolbar): type chips, then the search and B
     await click(nav('trash'))
     expect(bar()).toBeNull()
     expect(host.querySelector('.dh-search-box')).toBeNull()
+  })
+})
+
+describe('Tiếp tục on the workspace root (web HomeContinue)', () => {
+  const touched = (id: string, title: string, kind: string, at: string): DocumentsHomeDoc => ({
+    id,
+    workspaceId: 'ws-1',
+    title,
+    format: 'docx',
+    updatedAt: at,
+    kind: 'file',
+    parentId: null,
+    lastActivity: { kind, at },
+  })
+  const two = () => [
+    touched('d-1', 'Kế hoạch.docx', 'edited', '2026-10-01T01:00:00.000Z'),
+    touched('d-2', 'Biên bản.docx', 'opened', '2026-10-02T01:00:00.000Z'),
+  ]
+  const strip = () => host.querySelector<HTMLElement>('.dh-continue')
+
+  it('shows compact cards, newest first, above the filter row', async () => {
+    api.uniworkListDocuments!.mockImplementation(async () => page(two()))
+    await mount()
+    expect(strip()!.querySelector('h2')!.textContent).toBe('Tiếp tục')
+    const cards = [...strip()!.querySelectorAll('.dh-continue-card')]
+    expect(cards.map((c) => c.getAttribute('data-continue-id'))).toEqual(['d-2', 'd-1'])
+    expect(cards[0]!.querySelector('.dh-continue-preview')).toBeNull()
+    expect(cards[0]!.querySelector('.dh-continue-when')!.textContent).toMatch(/^Bạn mở · /)
+    expect(cards[1]!.querySelector('.dh-continue-when')!.textContent).toMatch(/^Bạn sửa · /)
+    const bar = host.querySelector('.dh-filter-bar')!
+    expect(strip()!.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('"Gần đây" opens the Recent screen', async () => {
+    api.uniworkListDocuments!.mockImplementation(async () => page(two()))
+    await mount()
+    await click(strip()!.querySelector('.dh-continue-all'))
+    expect(nav('recent')!.getAttribute('aria-current')).toBe('page')
+  })
+
+  it('draws nothing when there is nothing to continue, or the read fails', async () => {
+    await mount()
+    expect(strip()).toBeNull()
+    await act(async () => {
+      root.unmount()
+    })
+    root = createRoot(host)
+    api.uniworkListDocuments!.mockRejectedValue(new Error('offline'))
+    await mount()
+    expect(strip()).toBeNull()
+  })
+
+  it('is on the root only', async () => {
+    api.uniworkListDocuments!.mockImplementation(async () => page(two()))
+    await mount('my-folder')
+    expect(strip()).toBeNull()
+    await click(nav('starred'))
+    expect(strip()).toBeNull()
   })
 })

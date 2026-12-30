@@ -55,7 +55,10 @@ export const vi = {
     'Tệp được gửi trong Trò chuyện, Cuộc họp, Email và Công việc của workspace này',
   dlElsewhereEmpty:
     'Chưa có file nào. File trong trò chuyện, công việc, cuộc họp và email mà bạn xem được sẽ hiện ở đây.',
-  dlContinueTitle: 'Mở tiếp',
+  dlContinueTitle: 'Tiếp tục',
+  dlContinueOpened: 'Bạn mở · {when}',
+  dlContinueEdited: 'Bạn sửa · {when}',
+  dlContinueCommented: 'Bạn bình luận · {when}',
   dlGroupCountOne: '{n} tài liệu',
   dlGroupCountOther: '{n} tài liệu',
   dlActOpen: 'Mở',

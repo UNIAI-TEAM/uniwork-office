@@ -56,6 +56,9 @@ export const cs = {
   dlElsewhereEmpty:
     'Zatím žádné soubory. Zobrazí se tu soubory z chatu, úkolů, schůzek a e-mailu, které můžete číst.',
   dlContinueTitle: 'Pokračovat',
+  dlContinueOpened: 'Otevřeli jste · {when}',
+  dlContinueEdited: 'Upravili jste · {when}',
+  dlContinueCommented: 'Okomentovali jste · {when}',
   dlGroupCountOne: 'Dokumenty: {n}',
   dlGroupCountOther: 'Dokumenty: {n}',
   dlActOpen: 'Otevřít',

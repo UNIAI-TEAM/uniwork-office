@@ -212,11 +212,11 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
     })
   })
 
-  describe('Mở tiếp', () => {
+  describe('Tiếp tục', () => {
     it('lists the four newest touches as cards under an h2, newest first, with the activity and time', async () => {
       await mount('recent')
       const heading = strip()?.querySelector('h2')
-      expect(heading?.textContent).toBe('Mở tiếp')
+      expect(heading?.textContent).toBe('Tiếp tục')
       expect(strip()?.getAttribute('aria-labelledby')).toBe(heading?.id)
       expect(cards().map((c) => c.querySelector('.dh-continue-name')?.textContent)).toEqual([
         'r-today.docx',
@@ -224,12 +224,12 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
         'r-yest.docx',
         'r-week.docx',
       ])
-      expect(cards()[0]!.querySelector('.dh-continue-when')?.textContent).toBe('Bạn đã sửa · 08:00')
+      expect(cards()[0]!.querySelector('.dh-continue-when')?.textContent).toBe('Bạn sửa · 08:00')
       expect(cards()[2]!.querySelector('.dh-continue-when')?.textContent).toBe(
-        'Bạn đã mở · Hôm qua, 16:30',
+        'Bạn mở · Hôm qua, 16:30',
       )
       expect(cards()[3]!.querySelector('.dh-continue-when')?.textContent).toBe(
-        'Bạn đã bình luận · 19/10',
+        'Bạn bình luận · 19/10',
       )
     })
 

@@ -56,6 +56,9 @@ export const hu = {
   dlElsewhereEmpty:
     'Még nincsenek fájlok. Itt jelennek meg a csevegésekben, feladatokban, értekezleteken és e-mailekben megosztott fájlok, amelyekhez van olvasási jogosultsága.',
   dlContinueTitle: 'Folytatás',
+  dlContinueOpened: 'Ön nyitotta meg · {when}',
+  dlContinueEdited: 'Ön szerkesztette · {when}',
+  dlContinueCommented: 'Ön szólt hozzá · {when}',
   dlGroupCountOne: '{n} dokumentum',
   dlGroupCountOther: '{n} dokumentum',
   dlActOpen: 'Megnyitás',

@@ -56,6 +56,9 @@ export const pl = {
   dlElsewhereEmpty:
     'Nie ma jeszcze plików. Pojawią się tu pliki z czatu, zadań, spotkań i poczty, do których masz dostęp.',
   dlContinueTitle: 'Kontynuuj',
+  dlContinueOpened: 'Otwarto · {when}',
+  dlContinueEdited: 'Edytowano · {when}',
+  dlContinueCommented: 'Skomentowano · {when}',
   dlGroupCountOne: 'Dokumenty: {n}',
   dlGroupCountOther: 'Dokumenty: {n}',
   dlActOpen: 'Otwórz',

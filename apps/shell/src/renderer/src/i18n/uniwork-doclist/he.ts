@@ -55,6 +55,9 @@ export const he = {
   dlElsewhereEmpty:
     'עדיין אין קבצים. כאן יופיעו קבצים מצ\'אט, ממשימות, מפגישות ומדוא"ל שאפשר לראות.',
   dlContinueTitle: 'המשך',
+  dlContinueOpened: 'פתחת · {when}',
+  dlContinueEdited: 'ערכת · {when}',
+  dlContinueCommented: 'הגבת · {when}',
   dlGroupCountOne: 'מסמכים: {n}',
   dlGroupCountOther: 'מסמכים: {n}',
   dlActOpen: 'פתיחה',

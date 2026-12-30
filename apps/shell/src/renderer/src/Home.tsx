@@ -3755,6 +3755,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             workspaceId={activeUwWorkspaceId}
             workspaces={uwWsState.workspaces}
             organizationName={orgName}
+            viewerName={accountName || undefined}
             initialFolderId={activeUwFolderId}
             initialSubView={activeUwSubView}
             initialDriveView={uniworkDriveViewByWs[activeUwWorkspaceId]}

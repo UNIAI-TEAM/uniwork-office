@@ -55,6 +55,9 @@ export const hi = {
   dlElsewhereEmpty:
     'अभी कोई फ़ाइल नहीं है। चैट, कार्य, मीटिंग और ईमेल की जो फ़ाइलें आप देख सकते हैं, वे यहाँ दिखेंगी।',
   dlContinueTitle: 'जारी रखें',
+  dlContinueOpened: 'आपने खोला · {when}',
+  dlContinueEdited: 'आपने संपादित किया · {when}',
+  dlContinueCommented: 'आपने टिप्पणी की · {when}',
   dlGroupCountOne: '{n} दस्तावेज़',
   dlGroupCountOther: '{n} दस्तावेज़',
   dlActOpen: 'खोलें',

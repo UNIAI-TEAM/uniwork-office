@@ -56,6 +56,9 @@ export const pt = {
   dlElsewhereEmpty:
     'Ainda não há arquivos. Os arquivos de chat, tarefas, reuniões e e-mail que você pode ver aparecem aqui.',
   dlContinueTitle: 'Continuar',
+  dlContinueOpened: 'Você abriu · {when}',
+  dlContinueEdited: 'Você editou · {when}',
+  dlContinueCommented: 'Você comentou · {when}',
   dlGroupCountOne: '{n} documento',
   dlGroupCountOther: '{n} documentos',
   dlActOpen: 'Abrir',

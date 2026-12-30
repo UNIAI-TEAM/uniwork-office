@@ -55,6 +55,9 @@ export const en = {
   dlElsewhereEmpty:
     'No files yet. Files from chat, tasks, meetings and email that you can read show up here.',
   dlContinueTitle: 'Continue',
+  dlContinueOpened: 'You opened · {when}',
+  dlContinueEdited: 'You edited · {when}',
+  dlContinueCommented: 'You commented · {when}',
   dlGroupCountOne: '{n} document',
   dlGroupCountOther: '{n} documents',
   dlActOpen: 'Open',

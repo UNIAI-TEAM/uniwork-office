@@ -55,6 +55,9 @@ export const ja = {
   dlElsewhereEmpty:
     'ファイルはまだありません。閲覧できるチャット、タスク、会議、メールのファイルがここに表示されます。',
   dlContinueTitle: '続きから',
+  dlContinueOpened: '開きました · {when}',
+  dlContinueEdited: '編集しました · {when}',
+  dlContinueCommented: 'コメントしました · {when}',
   dlGroupCountOne: '{n} 件のドキュメント',
   dlGroupCountOther: '{n} 件のドキュメント',
   dlActOpen: '開く',

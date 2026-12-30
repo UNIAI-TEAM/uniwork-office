@@ -56,6 +56,9 @@ export const ar = {
   dlElsewhereEmpty:
     'لا توجد ملفات بعد. تظهر هنا ملفات الدردشة والمهام والاجتماعات والبريد الإلكتروني التي يمكنك الاطلاع عليها.',
   dlContinueTitle: 'المتابعة',
+  dlContinueOpened: 'فتحتَ · {when}',
+  dlContinueEdited: 'عدّلتَ · {when}',
+  dlContinueCommented: 'علّقتَ · {when}',
   dlGroupCountOne: 'المستندات: {n}',
   dlGroupCountOther: 'المستندات: {n}',
   dlActOpen: 'فتح',

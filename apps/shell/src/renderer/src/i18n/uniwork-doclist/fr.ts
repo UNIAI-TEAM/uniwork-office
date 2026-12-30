@@ -56,6 +56,9 @@ export const fr = {
   dlElsewhereEmpty:
     'Aucun fichier pour le moment. Les fichiers des discussions, tâches, réunions et e-mails que vous pouvez lire apparaissent ici.',
   dlContinueTitle: 'Reprendre',
+  dlContinueOpened: 'Vous avez ouvert · {when}',
+  dlContinueEdited: 'Vous avez modifié · {when}',
+  dlContinueCommented: 'Vous avez commenté · {when}',
   dlGroupCountOne: '{n} document',
   dlGroupCountOther: '{n} documents',
   dlActOpen: 'Ouvrir',

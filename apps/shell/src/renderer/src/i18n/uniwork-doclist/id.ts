@@ -55,6 +55,9 @@ export const id = {
   dlElsewhereEmpty:
     'Belum ada file. File dari obrolan, tugas, rapat, dan email yang dapat Anda lihat muncul di sini.',
   dlContinueTitle: 'Lanjutkan',
+  dlContinueOpened: 'Anda membuka · {when}',
+  dlContinueEdited: 'Anda mengedit · {when}',
+  dlContinueCommented: 'Anda mengomentari · {when}',
   dlGroupCountOne: '{n} dokumen',
   dlGroupCountOther: '{n} dokumen',
   dlActOpen: 'Buka',

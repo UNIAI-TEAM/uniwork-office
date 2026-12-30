@@ -56,6 +56,9 @@ export const nl = {
   dlElsewhereEmpty:
     'Nog geen bestanden. Bestanden uit chat, taken, vergaderingen en e-mail die je kunt zien, verschijnen hier.',
   dlContinueTitle: 'Verdergaan',
+  dlContinueOpened: 'Je hebt geopend · {when}',
+  dlContinueEdited: 'Je hebt bewerkt · {when}',
+  dlContinueCommented: 'Je hebt gereageerd · {when}',
   dlGroupCountOne: '{n} document',
   dlGroupCountOther: '{n} documenten',
   dlActOpen: 'Openen',

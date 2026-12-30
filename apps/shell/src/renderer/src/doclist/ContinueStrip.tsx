@@ -1,16 +1,28 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { FileBadge } from '../FileBadge'
-import { useI18n } from '../locale'
+import { useI18n, type StringKey } from '../locale'
 import { docExtension } from '../uniwork-docs-model'
 import { isFolderEntry } from '../uniwork-folders/uniwork-folders-model'
-import type { DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
-import { activityKey, formatListDate } from './format'
+import {
+  fetchDocumentsHomePage,
+  type DocumentsHomeApiAdapter,
+  type DocumentsHomeDoc,
+} from '../uniwork-home/documents-home-model'
+import { Person } from './cells'
+import { formatListDate } from './format'
 
 /** how many cards the strip holds (the recent-canvas row of four) */
 export const CONTINUE_CARD_COUNT = 4
 
 /** the types the card preview has a tint for; anything else reads as plain */
 const PREVIEW_TYPES = ['docx', 'xlsx', 'pptx', 'pdf', 'md', 'html', 'txt'] as const
+
+/** "Bạn mở · 08:00": what the person did last; a kind the app does not know keeps the time alone */
+const CONTINUE_BY: Record<string, StringKey> = {
+  opened: 'dlContinueOpened',
+  edited: 'dlContinueEdited',
+  commented: 'dlContinueCommented',
+}
 
 /** which tint a card's preview takes: UniNote pages have their own, an unknown extension none */
 export function previewTypeOf(doc: DocumentsHomeDoc): string {
@@ -39,18 +51,26 @@ export function continueDocsOf(docs: readonly DocumentsHomeDoc[]): DocumentsHome
 }
 
 /**
- * "Mở tiếp": cards for the last documents the person touched, above the Recent list (the
- * recent-canvas board). Each card is a button that opens the document; its preview is a
- * decorative sheet in the file type's tint.
+ * "Tiếp tục" (web RecentContinue): cards for the last documents the person touched. Each card is a
+ * button that opens the document. On the workspace root the cards are compact (names and times); on
+ * Gần đây each has a preview, a decorative tile in the file type's tint.
  */
 export function ContinueStrip({
   docs,
   openingId,
   onOpen,
+  compact = false,
+  onAll,
+  viewerName,
 }: {
   docs: readonly DocumentsHomeDoc[]
   openingId?: string | null
   onOpen: (doc: DocumentsHomeDoc) => void
+  compact?: boolean
+  /** "Gần đây ›" at the top right (the root); absent on Gần đây itself */
+  onAll?: () => void
+  /** the signed-in person, whose touches the cards tell */
+  viewerName?: string
 }) {
   const { t, dateLocale } = useI18n()
   const headingId = useId()
@@ -58,14 +78,23 @@ export function ContinueStrip({
   const now = new Date()
   return (
     <section className="dh-continue" aria-labelledby={headingId}>
-      <h2 id={headingId} className="dh-continue-title">
-        {t('dlContinueTitle')}
-      </h2>
+      <div className="dh-continue-head">
+        <h2 id={headingId} className="dh-continue-title">
+          {t('dlContinueTitle')}
+        </h2>
+        {onAll && (
+          <button type="button" className="dh-continue-all" onClick={onAll}>
+            {t('uhNavRecent')}
+            <span aria-hidden="true">›</span>
+          </button>
+        )}
+      </div>
       <div className="dh-continue-grid">
         {docs.map((doc) => {
           const activity = doc.lastActivity
-          const key = activity ? activityKey(activity.kind) : null
           const when = activity ? formatListDate(activity.at, now, dateLocale, t) : ''
+          const by = activity ? CONTINUE_BY[activity.kind] : undefined
+          const ext = doc.kind === 'page' ? 'page' : docExtension(doc)
           return (
             <button
               key={doc.id}
@@ -75,25 +104,25 @@ export function ContinueStrip({
               aria-busy={openingId === doc.id || undefined}
               onClick={() => onOpen(doc)}
             >
-              <span
-                className="dh-continue-preview"
-                data-type={previewTypeOf(doc)}
-                aria-hidden="true"
-              >
-                <span className="dh-continue-sheet">
-                  <span className="dh-continue-line accent" />
-                  <span className="dh-continue-line" />
-                  <span className="dh-continue-line short" />
-                  <span className="dh-continue-line mid" />
+              {!compact && (
+                <span
+                  className="dh-continue-preview"
+                  data-type={previewTypeOf(doc)}
+                  aria-hidden="true"
+                >
+                  <FileBadge ext={ext} size={48} />
                 </span>
-              </span>
+              )}
               <span className="dh-continue-meta">
-                <FileBadge ext={doc.kind === 'page' ? 'page' : docExtension(doc)} size={28} />
+                <FileBadge ext={ext} size={24} />
                 <span className="dh-continue-text">
                   <span className="dh-continue-name" title={doc.title}>
                     {doc.title}
                   </span>
-                  <span className="dh-continue-when">{key ? `${t(key)} · ${when}` : when}</span>
+                  <span className="dh-continue-when">
+                    {viewerName && <Person name={viewerName} />}
+                    <span className="dh-continue-by">{by ? t(by, { when }) : when}</span>
+                  </span>
                 </span>
               </span>
             </button>
@@ -102,4 +131,45 @@ export function ContinueStrip({
       </div>
     </section>
   )
+}
+
+/**
+ * Tiếp tục on the workspace root (web HomeContinue): the first page of the unfiltered Recent list,
+ * read again with the screen's list. Nothing while it loads, fails or holds nothing to continue.
+ */
+export function HomeContinue({
+  workspaceId,
+  refreshKey,
+  ...strip
+}: {
+  workspaceId: string
+  /** the screen's reload counter */
+  refreshKey: number
+  openingId?: string | null
+  onOpen: (doc: DocumentsHomeDoc) => void
+  onAll: () => void
+  viewerName?: string
+}) {
+  const [docs, setDocs] = useState<DocumentsHomeDoc[]>([])
+  useEffect(() => {
+    let live = true
+    const api = (window as unknown as { aiOffice?: DocumentsHomeApiAdapter }).aiOffice
+    if (!api) return
+    void fetchDocumentsHomePage(api, {
+      workspaceId,
+      subView: 'recent',
+      folderId: null,
+      filters: {},
+    })
+      .then(({ result }) => {
+        if (live) setDocs(result.ok ? continueDocsOf(result.value.items) : [])
+      })
+      .catch(() => {
+        if (live) setDocs([])
+      })
+    return () => {
+      live = false
+    }
+  }, [workspaceId, refreshKey])
+  return <ContinueStrip {...strip} docs={docs} compact />
 }

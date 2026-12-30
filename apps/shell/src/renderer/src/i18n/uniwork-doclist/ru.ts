@@ -56,6 +56,9 @@ export const ru = {
   dlElsewhereEmpty:
     'Файлов пока нет. Здесь появятся файлы из чатов, задач, встреч и почты, которые вам доступны.',
   dlContinueTitle: 'Продолжить',
+  dlContinueOpened: 'Вы открыли · {when}',
+  dlContinueEdited: 'Вы изменили · {when}',
+  dlContinueCommented: 'Вы прокомментировали · {when}',
   dlGroupCountOne: 'Документов: {n}',
   dlGroupCountOther: 'Документов: {n}',
   dlActOpen: 'Открыть',
