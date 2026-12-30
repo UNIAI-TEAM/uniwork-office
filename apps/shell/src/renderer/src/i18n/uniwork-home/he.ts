@@ -111,6 +111,7 @@ export const he = {
   uhStarFailed: 'לא ניתן לשנות את הכוכב של {title}',
   uhEmptyFiltered: 'אין מסמכים התואמים למסננים הנוכחיים.',
   uhTrashNote: 'ניתן לשחזר פריטים באשפה אם יש לך הרשאת ניהול.',
+  uhTrashHelp: 'איך האשפה עובדת',
   uhLoadMore: 'טען עוד',
   uhRowActions: 'פעולות נוספות',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

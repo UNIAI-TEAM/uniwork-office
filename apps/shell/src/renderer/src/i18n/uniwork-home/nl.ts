@@ -113,6 +113,7 @@ export const nl = {
   uhStarFailed: 'Kon de ster van {title} niet wijzigen',
   uhEmptyFiltered: 'Geen documenten komen overeen met de huidige filters.',
   uhTrashNote: 'Items in de prullenbak kunnen worden hersteld als je Beheer-toegang hebt.',
+  uhTrashHelp: 'Zo werkt de prullenbak',
   uhLoadMore: 'Meer laden',
   uhRowActions: 'Meer acties',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

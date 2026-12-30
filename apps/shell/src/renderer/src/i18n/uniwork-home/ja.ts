@@ -113,6 +113,7 @@ export const ja = {
   uhStarFailed: '{title} のスターを変更できませんでした',
   uhEmptyFiltered: '条件に一致するドキュメントがありません。',
   uhTrashNote: '管理権限がある場合、ごみ箱のアイテムを復元できます。',
+  uhTrashHelp: 'ごみ箱の仕組み',
   uhLoadMore: 'さらに読み込む',
   uhRowActions: 'その他の操作',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

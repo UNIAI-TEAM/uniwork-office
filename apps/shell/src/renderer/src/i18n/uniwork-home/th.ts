@@ -111,6 +111,7 @@ export const th = {
   uhStarFailed: 'ไม่สามารถเปลี่ยนการติดดาวของ {title} ได้',
   uhEmptyFiltered: 'ไม่มีเอกสารที่ตรงกับตัวกรอง',
   uhTrashNote: 'สามารถกู้คืนรายการในถังขยะได้หากคุณมีสิทธิ์จัดการ',
+  uhTrashHelp: 'ถังขยะทำงานอย่างไร',
   uhLoadMore: 'โหลดเพิ่มเติม',
   uhRowActions: 'การทำงานเพิ่มเติม',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

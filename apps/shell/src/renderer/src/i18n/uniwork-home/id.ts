@@ -112,6 +112,7 @@ export const id = {
   uhStarFailed: 'Tidak dapat mengubah bintang {title}',
   uhEmptyFiltered: 'Tidak ada dokumen yang cocok dengan filter.',
   uhTrashNote: 'Item di Sampah dapat dipulihkan jika Anda memiliki akses Kelola.',
+  uhTrashHelp: 'Cara kerja Sampah',
   uhLoadMore: 'Muat lainnya',
   uhRowActions: 'Tindakan lainnya',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

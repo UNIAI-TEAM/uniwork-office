@@ -113,6 +113,7 @@ export const cs = {
   uhStarFailed: 'Hvězdičku u {title} se nepodařilo změnit',
   uhEmptyFiltered: 'Žádné dokumenty neodpovídají aktuálním filtrům.',
   uhTrashNote: 'Položky v koši lze obnovit, pokud máte oprávnění Správa.',
+  uhTrashHelp: 'Jak funguje koš',
   uhLoadMore: 'Načíst další',
   uhRowActions: 'Další akce',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

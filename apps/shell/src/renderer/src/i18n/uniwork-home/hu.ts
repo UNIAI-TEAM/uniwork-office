@@ -114,6 +114,7 @@ export const hu = {
   uhStarFailed: 'Nem sikerült módosítani a csillagozást: {title}',
   uhEmptyFiltered: 'Egy dokumentum sem felel meg a jelenlegi szűrőknek.',
   uhTrashNote: 'Kezelési jogosultsággal visszaállíthatja a kukába helyezett elemeket.',
+  uhTrashHelp: 'Hogyan működik a kuka',
   uhLoadMore: 'Továbbiak betöltése',
   uhRowActions: 'További műveletek',
   uhShelvedIntro:

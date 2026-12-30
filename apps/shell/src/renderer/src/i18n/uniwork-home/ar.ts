@@ -111,6 +111,7 @@ export const ar = {
   uhStarFailed: 'تعذّر تغيير النجمة على {title}',
   uhEmptyFiltered: 'لا توجد مستندات تطابق عوامل التصفية الحالية.',
   uhTrashNote: 'يمكن استعادة العناصر في المهملات إذا كان لديك صلاحية الإدارة.',
+  uhTrashHelp: 'كيف تعمل سلة المهملات',
   uhLoadMore: 'تحميل المزيد',
   uhRowActions: 'مزيد من الإجراءات',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

@@ -113,6 +113,7 @@ export const es = {
   uhEmptyFiltered: 'Ningún documento coincide con los filtros actuales.',
   uhTrashNote:
     'Los elementos en la papelera se pueden restaurar si tienes acceso de Administración.',
+  uhTrashHelp: 'Cómo funciona la papelera',
   uhLoadMore: 'Cargar más',
   uhRowActions: 'Más acciones',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

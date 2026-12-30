@@ -113,6 +113,7 @@ export const pl = {
   uhStarFailed: 'Nie udało się zmienić gwiazdki dla: {title}',
   uhEmptyFiltered: 'Żaden dokument nie pasuje do bieżących filtrów.',
   uhTrashNote: 'Elementy w koszu można przywrócić, jeśli masz uprawnienia Zarządzanie.',
+  uhTrashHelp: 'Jak działa kosz',
   uhLoadMore: 'Załaduj więcej',
   uhRowActions: 'Więcej akcji',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

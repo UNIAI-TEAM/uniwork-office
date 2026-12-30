@@ -114,6 +114,7 @@ export const hi = {
   uhEmptyFiltered: 'कोई दस्तावेज़ वर्तमान फ़िल्टर से मेल नहीं खाता।',
   uhTrashNote:
     'यदि आपके पास प्रबंधन पहुँच है तो ट्रैश में मौजूद आइटम पुनर्स्थापित किए जा सकते हैं।',
+  uhTrashHelp: 'ट्रैश कैसे काम करता है',
   uhLoadMore: 'और लोड करें',
   uhRowActions: 'अधिक कार्रवाइयाँ',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

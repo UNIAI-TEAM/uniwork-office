@@ -340,17 +340,24 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
     expect(css).toMatch(/\.dh-doc-row\.grouped \.dh-cell-name\s*\{[^}]*--dh-group-indent/)
   })
 
-  it('shows the 30-day notice instead of the old note, and not on another screen', async () => {
+  it('keeps the 30-day rule behind "?" by the title, as the web, and only on the Trash', async () => {
     await mount()
-    const banners = host.querySelectorAll('.dh-subview-banner')
-    expect(banners).toHaveLength(1)
-    expect(banners[0]!.textContent).toBe(
+    expect(host.textContent).not.toContain('30 ngày rồi bị xóa vĩnh viễn')
+    const help = host.querySelector<HTMLButtonElement>('.dh-help-btn')!
+    expect(help.getAttribute('aria-label')).toBe('Thùng rác hoạt động thế nào')
+    await click(help)
+    const pop = host.querySelector('.dh-help-pop')!
+    expect(pop.textContent).toContain(
       'Các mục sẽ nằm trong thùng rác 30 ngày rồi bị xóa vĩnh viễn.',
     )
-    expect(host.textContent).not.toContain('có thể khôi phục nếu bạn có quyền Quản lý')
+    expect(pop.textContent).toContain('có thể khôi phục nếu bạn có quyền Quản lý')
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    expect(host.querySelector('.dh-help-pop')).toBeNull()
 
     await remount('archive')
-    expect(host.querySelector('.dh-subview-banner')).toBeNull()
+    expect(host.querySelector('.dh-help-btn')).toBeNull()
   })
 
   it('puts Khôi phục before the … on a row the person can manage, and runs it', async () => {

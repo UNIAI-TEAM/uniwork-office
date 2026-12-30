@@ -112,6 +112,7 @@ export const pt = {
   uhStarFailed: 'Não foi possível alterar a estrela de {title}',
   uhEmptyFiltered: 'Nenhum documento corresponde aos filtros atuais.',
   uhTrashNote: 'Os itens na lixeira podem ser restaurados se você tiver acesso de Gerenciamento.',
+  uhTrashHelp: 'Como funciona a lixeira',
   uhLoadMore: 'Carregar mais',
   uhRowActions: 'Mais ações',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

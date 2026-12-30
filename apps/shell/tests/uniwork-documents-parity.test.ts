@@ -265,7 +265,7 @@ describe('UNI-1957 Documents parity', () => {
     const TRASH_NOTE = 'Các mục sẽ nằm trong thùng rác 30 ngày rồi bị xóa vĩnh viễn.'
     const MY_FOLDER_NOTE = ['Riêng tư', 'chỉ bạn có quyền truy cập']
 
-    it('shows no banner and no private note in My Folder, while Trash keeps its 30-day note', async () => {
+    it('shows no banner and no private note in My Folder; Trash keeps its 30-day note behind "?"', async () => {
       await mount()
       await click(myFolderTitles()[0]!.closest<HTMLElement>('[role="treeitem"]')!)
       expect(host.querySelector('.dh-subview-banner')).toBeNull()
@@ -273,9 +273,10 @@ describe('UNI-1957 Documents parity', () => {
       expect(host.textContent).not.toContain(TRASH_NOTE)
 
       await click(sidebarSlot.querySelector('.home-area-nav .nav-item[data-nav="trash"]')!)
-      const banners = host.querySelectorAll('.dh-subview-banner')
-      expect(banners).toHaveLength(1)
-      expect(banners[0]!.textContent).toBe(TRASH_NOTE)
+      expect(host.querySelector('.dh-subview-banner')).toBeNull()
+      expect(host.textContent).not.toContain(TRASH_NOTE)
+      await click(host.querySelector('.dh-help-btn')!)
+      expect(host.querySelector('.dh-help-pop')!.textContent).toContain(TRASH_NOTE)
     })
   })
 

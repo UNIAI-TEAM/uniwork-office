@@ -111,6 +111,7 @@ export const ko = {
   uhStarFailed: '{title}의 별표를 변경하지 못했습니다',
   uhEmptyFiltered: '필터와 일치하는 문서가 없습니다.',
   uhTrashNote: '관리 권한이 있는 경우 휴지통의 항목을 복원할 수 있습니다.',
+  uhTrashHelp: '휴지통 작동 방식',
   uhLoadMore: '더 보기',
   uhRowActions: '추가 작업',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

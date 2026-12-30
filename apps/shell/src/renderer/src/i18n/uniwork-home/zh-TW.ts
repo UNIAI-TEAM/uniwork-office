@@ -110,6 +110,7 @@ export const zhTW = {
   uhStarFailed: '無法變更 {title} 的星號',
   uhEmptyFiltered: '沒有符合篩選條件的文件。',
   uhTrashNote: '如果你擁有管理權限，可以還原垃圾桶中的項目。',
+  uhTrashHelp: '垃圾桶的運作方式',
   uhLoadMore: '載入更多',
   uhRowActions: '更多操作',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

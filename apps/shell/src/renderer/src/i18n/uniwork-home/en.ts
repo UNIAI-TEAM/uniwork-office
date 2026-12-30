@@ -112,6 +112,7 @@ export const en = {
   uhStarFailed: 'Could not change the star on {title}',
   uhEmptyFiltered: 'No documents match the current filters.',
   uhTrashNote: 'Items in Trash can be restored if you have Manage access.',
+  uhTrashHelp: 'How the trash works',
   uhLoadMore: 'Load more',
   uhRowActions: 'More actions',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

@@ -114,6 +114,7 @@ export const fr = {
   uhStarFailed: 'Impossible de modifier le suivi de {title}',
   uhEmptyFiltered: 'Aucun document ne correspond aux filtres.',
   uhTrashNote: 'Les éléments de la corbeille peuvent être restaurés si vous avez l’accès Gérer.',
+  uhTrashHelp: 'Fonctionnement de la corbeille',
   uhLoadMore: 'Charger plus',
   uhRowActions: 'Plus d’actions',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

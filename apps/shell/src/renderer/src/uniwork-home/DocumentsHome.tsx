@@ -195,6 +195,7 @@ import {
 import { RecentSegmentControl, useRecentSegment } from '../doclist/RecentSegment'
 import { useDocListSort } from '../doclist/use-doc-list-sort'
 import { loadedCount, SharedTabs } from './SharedTabs'
+import { TrashHelp } from './TrashHelp'
 import { DocumentsSourceRow } from './DocumentsSourceRow'
 import { useDocCopy } from './use-doc-copy'
 import { useBulkMove } from './use-bulk-move'
@@ -241,7 +242,7 @@ function latestEditorsOf(rows: readonly DocumentsHomeTableRow[]) {
   for (const doc of docs) {
     const name = editorNameOf(doc)
     if (!name || out.some((e) => e.name === name)) continue
-    out.push({ name, userId: doc.updatedById, avatarUrl: editorAvatarUrlOf(doc) })
+    out.push({ name, userId: doc.updatedById ?? undefined, avatarUrl: editorAvatarUrlOf(doc) ?? undefined })
     if (out.length === 3) break
   }
   return out
@@ -3278,6 +3279,7 @@ export function DocumentsHome({
               <h1 className="dh-title" dir="auto" title={currentHeading}>
                 {currentHeading}
               </h1>
+              {subView === 'trash' && <TrashHelp />}
               {subtitleKey && (
                 <p className="dh-subtitle" title={t(subtitleKey)}>
                   {t(subtitleKey)}
@@ -3437,7 +3439,6 @@ export function DocumentsHome({
           />
         ) : (
           <>
-            {subView === 'trash' && <p className="dh-subview-banner">{t('dlTrashBanner30')}</p>}
             {folderNotice && (
               <p className="uwf-notice" role="status">
                 {t(folderNotice)}
@@ -3652,7 +3653,7 @@ export function DocumentsHome({
                   className={`dh-section dh-docs-section${shelfView ? ' dh-shelved-section' : ''} uwf-list`}
                   aria-label={shelfView ? t('uhNavArchive') : t('uhSectionDocuments')}
                 >
-                  {!shelfView && !recentView && !elsewhereView && (
+                  {!shelfView && !recentView && !elsewhereView && subView !== 'trash' && (
                     <div className="dh-section-head">
                       <span className="dh-section-title">{t('uhSectionDocuments')}</span>
                       <span className="dh-section-count">{tableRows.length}</span>

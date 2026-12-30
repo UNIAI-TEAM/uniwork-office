@@ -109,6 +109,7 @@ export const zh = {
   uhStarFailed: '无法更改 {title} 的星标',
   uhEmptyFiltered: '没有符合筛选条件的文档。',
   uhTrashNote: '如果你拥有管理权限，可以恢复回收站中的项目。',
+  uhTrashHelp: '回收站的工作方式',
   uhLoadMore: '加载更多',
   uhRowActions: '更多操作',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

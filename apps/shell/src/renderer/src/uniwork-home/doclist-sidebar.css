@@ -381,3 +381,12 @@
   font-size: 12px;
   color: var(--text-muted);
 }
+
+/* the open folder is marked in neutral, as the web's tree (accent stays with the nav rows) */
+.dh-sidebar-tree .uwf-tree-row.selected {
+  background: var(--hover);
+}
+
+.dh-sidebar-tree .uwf-tree-row.selected .uwf-glyph {
+  color: var(--text-primary);
+}

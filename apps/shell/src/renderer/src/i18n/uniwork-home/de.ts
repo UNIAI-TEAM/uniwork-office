@@ -115,6 +115,7 @@ export const de = {
   uhEmptyFiltered: 'Keine Dokumente entsprechen den aktuellen Filtern.',
   uhTrashNote:
     'Elemente im Papierkorb können wiederhergestellt werden, wenn Sie Verwaltungszugriff haben.',
+  uhTrashHelp: 'So funktioniert der Papierkorb',
   uhLoadMore: 'Mehr laden',
   uhRowActions: 'Weitere Aktionen',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

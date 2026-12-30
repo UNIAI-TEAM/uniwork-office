@@ -113,6 +113,7 @@ export const ms = {
   uhStarFailed: 'Tidak dapat menukar bintang {title}',
   uhEmptyFiltered: 'Tiada dokumen sepadan dengan penapis semasa.',
   uhTrashNote: 'Item dalam Sampah boleh dipulihkan jika anda mempunyai akses Urus.',
+  uhTrashHelp: 'Cara Sampah berfungsi',
   uhLoadMore: 'Muat lagi',
   uhRowActions: 'Tindakan lain',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

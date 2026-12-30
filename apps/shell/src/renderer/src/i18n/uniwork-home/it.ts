@@ -112,6 +112,7 @@ export const it = {
   uhStarFailed: 'Impossibile cambiare la stella di {title}',
   uhEmptyFiltered: 'Nessun documento corrisponde ai filtri attuali.',
   uhTrashNote: 'Gli elementi nel cestino possono essere ripristinati se hai accesso Gestisci.',
+  uhTrashHelp: 'Come funziona il cestino',
   uhLoadMore: 'Carica altro',
   uhRowActions: 'Altre azioni',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

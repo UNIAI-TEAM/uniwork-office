@@ -112,6 +112,7 @@ export const vi = {
   uhStarFailed: 'Không đổi được trạng thái gắn sao của {title}',
   uhEmptyFiltered: 'Không có tài liệu nào khớp bộ lọc.',
   uhTrashNote: 'Mục trong thùng rác có thể khôi phục nếu bạn có quyền Quản lý.',
+  uhTrashHelp: 'Thùng rác hoạt động thế nào',
   uhLoadMore: 'Tải thêm',
   uhRowActions: 'Thao tác khác',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy

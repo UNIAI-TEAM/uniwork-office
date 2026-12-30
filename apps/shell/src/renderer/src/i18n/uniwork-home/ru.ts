@@ -112,6 +112,7 @@ export const ru = {
   uhStarFailed: 'Не удалось изменить избранное для {title}',
   uhEmptyFiltered: 'Нет документов, соответствующих фильтрам.',
   uhTrashNote: 'Элементы в корзине можно восстановить при наличии прав управления.',
+  uhTrashHelp: 'Как работает корзина',
   uhLoadMore: 'Загрузить ещё',
   uhRowActions: 'Другие действия',
   // UNI-1961: the Lưu trữ (Archive) shelf, the web's documents.shelved_list copy
