@@ -190,11 +190,11 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       )
     })
 
-    it("keeps the app's own Tải lên / Tạo mới buttons and the quick-create row (the board draws none, UNI-1957 item 4 still holds)", async () => {
+    it('has no Tải lên / Tạo mới buttons, as the web screen head (UNI-3045)', async () => {
       await mount('recent')
-      expect(host.querySelector('.dh-btn-upload')).not.toBeNull()
-      expect(host.querySelector('.dh-toolbar-actions')).not.toBeNull()
-      expect(host.querySelector('.dh-quick-row')).not.toBeNull()
+      expect(host.querySelector('.dh-btn-upload')).toBeNull()
+      expect(host.querySelector('.dh-toolbar-actions')).toBeNull()
+      expect(host.querySelector('.dh-quick-row')).toBeNull()
       // the subtitle is Recent's alone
       await act(async () => {
         root.unmount()

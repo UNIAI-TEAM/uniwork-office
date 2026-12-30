@@ -485,7 +485,6 @@ describe('DH1-W2 documents-home-model', () => {
     expect(viLocale.uhNavSharedWithMe).toBe('Được chia sẻ với tôi')
     expect(viLocale.uhNavSharedByMe).toBe('Tôi đã chia sẻ')
     expect(viLocale.uhNavTrash).toBe('Thùng rác')
-    expect(viLocale.uhQuickCreate).toBe('Tạo nhanh')
     expect(viLocale.uhQuickDocx).toBe('Văn bản')
     expect(viLocale.uhQuickXlsx).toBe('Bảng tính')
     expect(viLocale.uhQuickPptx).toBe('Trình chiếu')

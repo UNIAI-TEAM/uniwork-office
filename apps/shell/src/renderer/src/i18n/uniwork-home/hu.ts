@@ -18,7 +18,6 @@ export const hu = {
   uhSearchPlaceholder: 'Mappák és dokumentumok keresése',
   uhUpload: 'Feltöltés',
   uhCreateNew: 'Új',
-  uhQuickCreate: 'Gyors létrehozás',
   uhQuickDocx: 'Dokumentum',
   uhQuickXlsx: 'Számolótábla',
   uhQuickPptx: 'Bemutató',

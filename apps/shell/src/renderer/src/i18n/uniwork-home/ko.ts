@@ -18,7 +18,6 @@ export const ko = {
   uhSearchPlaceholder: '폴더 및 문서 검색',
   uhUpload: '업로드',
   uhCreateNew: '새로 만들기',
-  uhQuickCreate: '빠른 만들기',
   uhQuickDocx: '문서',
   uhQuickXlsx: '스프레드시트',
   uhQuickPptx: '프레젠테이션',

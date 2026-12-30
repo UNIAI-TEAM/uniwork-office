@@ -345,16 +345,8 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(host.textContent).toContain('Tải lên')
     expect(host.textContent).toContain('Tạo mới')
 
-    // 3. Quick-create row ("Tạo nhanh"): Văn bản, Bảng tính, Trình chiếu; no My Folder notice (UNI-1957 item 4)
-    const quickBar = host.querySelector<HTMLElement>('.dh-quick-row')
-    expect(quickBar).not.toBeNull()
-    expect(quickBar!.textContent).toContain('Tạo nhanh')
-    expect(quickBar!.textContent).toContain('Văn bản')
-    expect(quickBar!.textContent).toContain('Bảng tính')
-    expect(quickBar!.textContent).toContain('Trình chiếu')
-    expect(quickBar!.querySelector('.dh-quick-hint, .dh-quick-hint-link')).toBeNull()
-    expect(quickBar!.textContent).not.toContain('chỉ bạn thấy')
-    expect(quickBar!.textContent).not.toContain('Thư mục của tôi')
+    // 3. no quick create row: the web has none (UNI-3045), the kinds are in Tạo mới
+    expect(host.querySelector('.dh-quick-row')).toBeNull()
 
     // 4. Folder cards section ("Thư mục" + count badge)
     const folderCards = host.querySelectorAll('.dh-folder-card')

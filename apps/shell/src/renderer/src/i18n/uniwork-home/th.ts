@@ -18,7 +18,6 @@ export const th = {
   uhSearchPlaceholder: 'ค้นหาโฟลเดอร์และเอกสาร',
   uhUpload: 'อัปโหลด',
   uhCreateNew: 'สร้างใหม่',
-  uhQuickCreate: 'สร้างด่วน',
   uhQuickDocx: 'เอกสาร',
   uhQuickXlsx: 'สเปรดชีต',
   uhQuickPptx: 'งานนำเสนอ',

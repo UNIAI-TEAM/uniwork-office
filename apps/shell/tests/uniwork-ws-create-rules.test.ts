@@ -870,13 +870,12 @@ describe('DocumentsHome: cards, header, New menu and drop for workspace folders'
   const toolbarOffers = () => ({
     create: host.querySelector('button.dh-btn-create') !== null,
     upload: host.querySelector('.dh-btn-upload') !== null,
-    quick: host.querySelector('.dh-quick-row') !== null,
   })
-  const OFFERED = { create: true, upload: true, quick: true }
-  const WITHHELD = { create: false, upload: false, quick: false }
+  const OFFERED = { create: true, upload: true }
+  const WITHHELD = { create: false, upload: false }
   const openCard = async (id: string) => click(card(id)!.querySelector('.dh-folder-open'))
 
-  it('WS-V2: a human member, admin and owner see New, Upload and Quick create in a view-level workspace folder', async () => {
+  it('WS-V2: a human member, admin and owner see New and Upload in a view-level workspace folder', async () => {
     for (const role of ['member', 'admin', 'owner']) {
       await mountHome(role)
       await openCard('f-ws')

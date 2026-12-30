@@ -11,12 +11,10 @@ import type {
   UniworkWorkspaceRef,
 } from '../../../shared/home-api'
 import type { WorkWebTarget } from '../../../shared/uniwork-work-api'
-import { FileBadge } from '../FileBadge'
 import { useI18n, type StringKey } from '../locale'
 import {
   ActionToast,
   ArchiveConfirm,
-  NEW_KIND_LABEL_KEY,
   UploadDocDialog,
   type ActionOutcome,
   type DocTarget,
@@ -24,7 +22,6 @@ import {
 } from '../UniworkDocActions'
 import {
   DOC_NAME_ERROR_KEYS,
-  QUICK_CREATE_KINDS,
   UNIWORK_ERROR_KEYS,
   checkDocName,
   errorActionOf,
@@ -195,7 +192,7 @@ import { useDocPurge } from './use-doc-purge'
 import { ListState } from '../doclist/ListState'
 import { sourceOpenExtension, sourceOpenFailureOf } from './source-open-model'
 import { NewMenu } from './NewMenu'
-import { CREATE_SPECIFIC_ERRORS, NEW_DEFAULT_NAME_KEY, NEW_KIND_EXT } from './new-menu-model'
+import { CREATE_SPECIFIC_ERRORS, NEW_DEFAULT_NAME_KEY } from './new-menu-model'
 import {
   DriveFolderCrumbs,
   DriveList,
@@ -3184,7 +3181,8 @@ export function DocumentsHome({
             </div>
           )}
           {/* the web hides New and Upload where the create rule says no (a viewer in a workspace folder) */}
-          {!driveView && openFolderCreatable && (
+          {/* as the web, only the home and a folder have them; a collection screen draws its title alone */}
+          {(subView === 'workspace' || subView === 'my-folder') && openFolderCreatable && (
             <div className="dh-toolbar-actions">
               {folderUpload.available && folderUpload.foldersAvailable ? (
                 <UploadMenu
@@ -3316,30 +3314,6 @@ export function DocumentsHome({
           />
         ) : (
           <>
-            {subView !== 'trash' &&
-              subView !== 'archive' &&
-              subView !== 'elsewhere' &&
-              openFolderCreatable && (
-                <div className="dh-quick-row">
-                  <span className="dh-quick-label">{t('uhQuickCreate')}</span>
-                  {QUICK_CREATE_KINDS.map((kind) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      className="dh-quick-pill"
-                      data-quick-format={kind}
-                      aria-disabled={creating || unavailableKinds.has(kind) || undefined}
-                      title={unavailableKinds.has(kind) ? t('uhCreateUnavailableHint') : undefined}
-                      onClick={() => void createNow(kind)}
-                    >
-                      <FileBadge ext={kind} size={18} />
-                      <span>{t(NEW_KIND_LABEL_KEY[kind])}</span>
-                      <span className="dh-quick-ext">{NEW_KIND_EXT[kind]}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
             {subView === 'trash' && <p className="dh-subview-banner">{t('dlTrashBanner30')}</p>}
             {folderNotice && (
               <p className="uwf-notice" role="status">

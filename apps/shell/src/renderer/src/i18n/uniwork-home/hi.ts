@@ -18,7 +18,6 @@ export const hi = {
   uhSearchPlaceholder: 'फ़ोल्डर और दस्तावेज़ खोजें',
   uhUpload: 'अपलोड करें',
   uhCreateNew: 'नया',
-  uhQuickCreate: 'त्वरित निर्माण',
   uhQuickDocx: 'दस्तावेज़',
   uhQuickXlsx: 'स्प्रेडशीट',
   uhQuickPptx: 'प्रस्तुति',

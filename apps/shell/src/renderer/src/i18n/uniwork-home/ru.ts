@@ -18,7 +18,6 @@ export const ru = {
   uhSearchPlaceholder: 'Поиск папок и документов',
   uhUpload: 'Загрузить',
   uhCreateNew: 'Создать',
-  uhQuickCreate: 'Быстрое создание',
   uhQuickDocx: 'Документ',
   uhQuickXlsx: 'Таблица',
   uhQuickPptx: 'Презентация',

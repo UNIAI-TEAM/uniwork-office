@@ -18,7 +18,6 @@ export const nl = {
   uhSearchPlaceholder: 'Mappen en documenten zoeken',
   uhUpload: 'Uploaden',
   uhCreateNew: 'Nieuw',
-  uhQuickCreate: 'Snel maken',
   uhQuickDocx: 'Document',
   uhQuickXlsx: 'Spreadsheet',
   uhQuickPptx: 'Presentatie',

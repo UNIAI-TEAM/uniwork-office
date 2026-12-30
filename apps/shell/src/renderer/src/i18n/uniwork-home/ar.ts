@@ -18,7 +18,6 @@ export const ar = {
   uhSearchPlaceholder: 'البحث في المجلدات والمستندات',
   uhUpload: 'رفع',
   uhCreateNew: 'جديد',
-  uhQuickCreate: 'إنشاء سريع',
   uhQuickDocx: 'مستند',
   uhQuickXlsx: 'جدول بيانات',
   uhQuickPptx: 'عرض تقديمي',

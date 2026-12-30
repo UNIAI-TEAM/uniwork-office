@@ -18,7 +18,6 @@ export const zhTW = {
   uhSearchPlaceholder: '搜尋資料夾和文件',
   uhUpload: '上傳',
   uhCreateNew: '新增',
-  uhQuickCreate: '快速新增',
   uhQuickDocx: '文件',
   uhQuickXlsx: '試算表',
   uhQuickPptx: '簡報',

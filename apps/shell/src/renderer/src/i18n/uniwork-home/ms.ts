@@ -18,7 +18,6 @@ export const ms = {
   uhSearchPlaceholder: 'Cari folder dan dokumen',
   uhUpload: 'Muat naik',
   uhCreateNew: 'Baharu',
-  uhQuickCreate: 'Cipta pantas',
   uhQuickDocx: 'Dokumen',
   uhQuickXlsx: 'Hamparan',
   uhQuickPptx: 'Pembentangan',

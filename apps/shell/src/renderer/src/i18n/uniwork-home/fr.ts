@@ -18,7 +18,6 @@ export const fr = {
   uhSearchPlaceholder: 'Rechercher des dossiers et des documents',
   uhUpload: 'Téléverser',
   uhCreateNew: 'Nouveau',
-  uhQuickCreate: 'Création rapide',
   uhQuickDocx: 'Document',
   uhQuickXlsx: 'Feuille de calcul',
   uhQuickPptx: 'Présentation',

@@ -18,7 +18,6 @@ export const cs = {
   uhSearchPlaceholder: 'Hledat složky a dokumenty',
   uhUpload: 'Nahrát',
   uhCreateNew: 'Nový',
-  uhQuickCreate: 'Rychlé vytvoření',
   uhQuickDocx: 'Dokument',
   uhQuickXlsx: 'Tabulka',
   uhQuickPptx: 'Prezentace',

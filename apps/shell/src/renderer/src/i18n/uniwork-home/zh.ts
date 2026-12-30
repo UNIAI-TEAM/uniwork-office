@@ -17,7 +17,6 @@ export const zh = {
   uhSearchPlaceholder: '搜索文件夹和文档',
   uhUpload: '上传',
   uhCreateNew: '新建',
-  uhQuickCreate: '快速新建',
   uhQuickDocx: '文档',
   uhQuickXlsx: '表格',
   uhQuickPptx: '演示',

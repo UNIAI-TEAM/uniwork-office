@@ -18,7 +18,6 @@ export const vi = {
   uhSearchPlaceholder: 'Tìm thư mục và tài liệu',
   uhUpload: 'Tải lên',
   uhCreateNew: 'Tạo mới',
-  uhQuickCreate: 'Tạo nhanh',
   uhQuickDocx: 'Văn bản',
   uhQuickXlsx: 'Bảng tính',
   uhQuickPptx: 'Trình chiếu',

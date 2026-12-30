@@ -18,7 +18,6 @@ export const pt = {
   uhSearchPlaceholder: 'Pesquisar pastas e documentos',
   uhUpload: 'Enviar',
   uhCreateNew: 'Novo',
-  uhQuickCreate: 'Criação rápida',
   uhQuickDocx: 'Documento',
   uhQuickXlsx: 'Planilha',
   uhQuickPptx: 'Apresentação',

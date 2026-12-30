@@ -18,7 +18,6 @@ export const he = {
   uhSearchPlaceholder: 'חיפוש תיקיות ומסמכים',
   uhUpload: 'העלאה',
   uhCreateNew: 'חדש',
-  uhQuickCreate: 'יצירה מהירה',
   uhQuickDocx: 'מסמך',
   uhQuickXlsx: 'גיליון אלקטרוני',
   uhQuickPptx: 'מצגת',

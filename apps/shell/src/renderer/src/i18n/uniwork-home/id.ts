@@ -18,7 +18,6 @@ export const id = {
   uhSearchPlaceholder: 'Cari folder dan dokumen',
   uhUpload: 'Unggah',
   uhCreateNew: 'Baru',
-  uhQuickCreate: 'Buat cepat',
   uhQuickDocx: 'Dokumen',
   uhQuickXlsx: 'Spreadsheet',
   uhQuickPptx: 'Presentasi',

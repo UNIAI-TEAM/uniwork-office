@@ -18,7 +18,6 @@ export const ja = {
   uhSearchPlaceholder: 'フォルダーとドキュメントを検索',
   uhUpload: 'アップロード',
   uhCreateNew: '新規作成',
-  uhQuickCreate: 'クイック作成',
   uhQuickDocx: '文書',
   uhQuickXlsx: 'スプレッドシート',
   uhQuickPptx: 'プレゼンテーション',
