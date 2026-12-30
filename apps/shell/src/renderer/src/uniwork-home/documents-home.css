@@ -1272,6 +1272,8 @@
 
 /* the table and folder cards line up with the heading above them, as on the web */
 .dh-docs-section.uwf-list {
+  /* the pane scrolls, and the drop line sits right under the list */
+  min-height: 0;
   padding: 0;
 }
 
@@ -1483,8 +1485,18 @@
   font-size: 14px;
 }
 
-.dh-empty-action {
+.dh-empty-state .dh-empty-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
   margin-top: 8px;
+  padding: 0 10px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  box-shadow: none;
+  font-size: 13px;
 }
 
 .dh-drop-hint {
@@ -1519,6 +1531,130 @@
 
 .dh-drop-row button:hover {
   text-decoration: underline;
+}
+
+/* Danh sách / Lưới, the web's two-button switch in the header */
+.dh-layout {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.dh-layout ~ .dh-toolbar-actions {
+  margin-left: 0;
+}
+
+.dh-layout-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.dh-layout-btn[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.dh-layout-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Lưới: one card per document, as the web's documents-grid */
+.dh-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dh-grid-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.dh-grid-card:hover {
+  background: var(--hover);
+}
+
+.dh-grid-card[data-selected] {
+  border-color: var(--accent);
+}
+
+.dh-grid-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dh-grid-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dh-grid-preview {
+  height: 128px;
+}
+
+.dh-grid-check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+
+.dh-grid-menu {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.dh-grid-menu .uw-row-menu.uwf-menu {
+  position: static;
+  width: auto;
+}
+
+.dh-grid-menu .uw-row-menu-btn {
+  position: static;
+  top: auto;
+  right: auto;
+  transform: none;
+}
+
+/* the box and the ⋯ show under the pointer, on keyboard focus, while open and when picked */
+@media (hover: hover) and (pointer: fine) {
+  .dh-grid-card:not(:hover, :focus-within, [data-selected], :has([aria-expanded='true']))
+    :is(.dh-grid-check, .dh-grid-menu) {
+    opacity: 0;
+  }
 }
 
 /* the web loads a list as 44px bars */

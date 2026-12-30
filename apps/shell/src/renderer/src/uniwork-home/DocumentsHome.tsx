@@ -173,7 +173,9 @@ import {
   type BulkActionId,
   type BulkWorkActionId,
 } from '../doclist/bulk'
+import { DocGrid, LayoutToggle } from '../doclist/DocGrid'
 import { DocList } from '../doclist/DocList'
+import { readLayout, writeLayout, type ListLayout } from '../doclist/persist'
 import { defaultSort } from '../doclist/columns'
 import { copyDocLink } from '../doclist/copy-link'
 import { ContinueStrip, continueDocsOf, HomeContinue } from '../doclist/ContinueStrip'
@@ -551,6 +553,20 @@ export function DocumentsHome({
   const screen = screenOfSubView(subView)
   const [filters, setFilters, resetFilters] = useDocListFilters(screen)
   const [docSort, setDocSort] = useDocListSort(screen)
+  // Danh sách or Lưới of this workspace (the home and its folders)
+  const [layoutPick, setLayoutPick] = useState(() => ({
+    workspaceId,
+    layout: readLayout(workspaceId),
+  }))
+  if (layoutPick.workspaceId !== workspaceId) {
+    setLayoutPick({ workspaceId, layout: readLayout(workspaceId) })
+  }
+  const setLayout = (layout: ListLayout) => {
+    writeLayout(workspaceId, layout)
+    setLayoutPick({ workspaceId, layout })
+  }
+  const layoutView = subView === 'workspace' || subView === 'my-folder'
+  const gridView = layoutView && layoutPick.layout === 'grid'
   const [recentSegment, setRecentSegment] = useRecentSegment()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [searchDraft, setSearchDraft] = useState('')
@@ -3232,7 +3248,8 @@ export function DocumentsHome({
           {driveView && drive.sidebarState.visible && searchBox}
           {/* the web hides New and Upload where the create rule says no (a viewer in a workspace folder) */}
           {/* as the web, only the home and a folder have them; a collection screen draws its title alone */}
-          {(subView === 'workspace' || subView === 'my-folder') && openFolderCreatable && (
+          {layoutView && <LayoutToggle value={layoutPick.layout} onChange={setLayout} />}
+          {layoutView && openFolderCreatable && (
             <div className="dh-toolbar-actions">
               {folderUpload.available && folderUpload.foldersAvailable ? (
                 <UploadMenu
@@ -3435,17 +3452,6 @@ export function DocumentsHome({
               />
             )}
             {shelfView && shelvedBy !== null && <ShelvedLoadedOnlyNote />}
-
-            {dropNote === 'row' && (
-              <div className="dh-drop-row">
-                <span>{t('uhDropRow')}</span>
-                <span aria-hidden="true">·</span>
-                <button type="button" onClick={() => setUploadModal(true)}>
-                  {t('uhDropRowPick')}
-                </button>
-              </div>
-            )}
-            {dropNote === 'hint' && <p className="dh-drop-hint">{t('uhDropHint')}</p>}
 
             {((page.status === 'loading' && page.items.length === 0) ||
               (autoLoadingSearchPages && shownCount === 0) ||
@@ -3650,6 +3656,19 @@ export function DocumentsHome({
                               className="btn btn-secondary dh-empty-action"
                               onClick={createFolderHere}
                             >
+                              <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M12 10v6M9 13h6M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+                              </svg>
                               {t('ufNewFolder')}
                             </button>
                           )}
@@ -3667,65 +3686,98 @@ export function DocumentsHome({
                         onAction={onBulkAction}
                         onClear={() => setSelected(new Set())}
                       />
-                      <DocList
-                        screen={screen}
-                        rows={tableRows}
-                        sort={flatActivitySort ? defaultSort('workspace') : docSort}
-                        onSortChange={setDocSort}
-                        moreToLoad={page.nextCursor !== null}
-                        selected={selected}
-                        onSelectedChange={setSelected}
-                        label={
-                          shelfView
-                            ? t('uhNavArchive')
-                            : elsewhereView
-                              ? currentHeading
-                              : t('uhSectionDocuments')
-                        }
-                        openingId={trashView ? null : openingId}
-                        openMenuId={openMenuId}
-                        onOpenMenuChange={setOpenMenuId}
-                        menuFor={rowMenuFor}
-                        onShare={shareAvailable ? openRowShare : undefined}
-                        actionsFor={
-                          shelfView ? shelfActionsFor : trashView ? trashActionsFor : undefined
-                        }
-                        // UNI-2047 B7: only Starred rows know their star state (the "Sao · ⋯" Sao button)
-                        onUnstar={
-                          starredView && canFavoriteDocuments()
-                            ? (doc) => void handleFavorite(doc, false)
-                            : undefined
-                        }
-                        onOpen={(doc) => void openDoc(doc)}
-                        sublineFor={trashView ? undefined : sublineFor}
-                        groups={subView !== 'trash' || trashView}
-                        rename={
-                          docRename
-                            ? {
-                                docId: docRename.doc.id,
-                                error: docRename.error,
-                                busy: docRename.busy,
-                                onSave: (value) => void handleSaveDocRename(docRename.doc, value),
-                                onCancel: () => setDocRename(null),
-                                onEdit: () =>
-                                  setDocRename((prev) => (prev ? { ...prev, error: null } : null)),
+                      {gridView ? (
+                        <DocGrid
+                          screen={screen}
+                          rows={tableRows}
+                          sort={docSort}
+                          selected={selected}
+                          onSelectedChange={setSelected}
+                          label={t('uhSectionDocuments')}
+                          openingId={openingId}
+                          openMenuId={openMenuId}
+                          onOpenMenuChange={setOpenMenuId}
+                          menuFor={rowMenuFor}
+                          onOpen={(doc) => void openDoc(doc)}
+                          rename={
+                            docRename
+                              ? {
+                                  docId: docRename.doc.id,
+                                  error: docRename.error,
+                                  busy: docRename.busy,
+                                  onSave: (value) => void handleSaveDocRename(docRename.doc, value),
+                                  onCancel: () => setDocRename(null),
+                                  onEdit: () =>
+                                    setDocRename((prev) =>
+                                      prev ? { ...prev, error: null } : null,
+                                    ),
+                                }
+                              : undefined
+                          }
+                        />
+                      ) : (
+                        <DocList
+                          screen={screen}
+                          rows={tableRows}
+                          sort={flatActivitySort ? defaultSort('workspace') : docSort}
+                          onSortChange={setDocSort}
+                          moreToLoad={page.nextCursor !== null}
+                          selected={selected}
+                          onSelectedChange={setSelected}
+                          label={
+                            shelfView
+                              ? t('uhNavArchive')
+                              : elsewhereView
+                                ? currentHeading
+                                : t('uhSectionDocuments')
+                          }
+                          openingId={trashView ? null : openingId}
+                          openMenuId={openMenuId}
+                          onOpenMenuChange={setOpenMenuId}
+                          menuFor={rowMenuFor}
+                          onShare={shareAvailable ? openRowShare : undefined}
+                          actionsFor={
+                            shelfView ? shelfActionsFor : trashView ? trashActionsFor : undefined
+                          }
+                          // UNI-2047 B7: only Starred rows know their star state (the "Sao · ⋯" Sao button)
+                          onUnstar={
+                            starredView && canFavoriteDocuments()
+                              ? (doc) => void handleFavorite(doc, false)
+                              : undefined
+                          }
+                          onOpen={(doc) => void openDoc(doc)}
+                          sublineFor={trashView ? undefined : sublineFor}
+                          groups={subView !== 'trash' || trashView}
+                          rename={
+                            docRename
+                              ? {
+                                  docId: docRename.doc.id,
+                                  error: docRename.error,
+                                  busy: docRename.busy,
+                                  onSave: (value) => void handleSaveDocRename(docRename.doc, value),
+                                  onCancel: () => setDocRename(null),
+                                  onEdit: () =>
+                                    setDocRename((prev) =>
+                                      prev ? { ...prev, error: null } : null,
+                                    ),
+                                }
+                              : undefined
+                          }
+                          renderSource={(source, columns) => (
+                            <DocumentsSourceRow
+                              key={`source:${source.id}`}
+                              source={source}
+                              columns={columns}
+                              menuOpen={openMenuId === `source:${source.id}`}
+                              onMenuOpenChange={(o) =>
+                                setOpenMenuId(o ? `source:${source.id}` : null)
                               }
-                            : undefined
-                        }
-                        renderSource={(source, columns) => (
-                          <DocumentsSourceRow
-                            key={`source:${source.id}`}
-                            source={source}
-                            columns={columns}
-                            menuOpen={openMenuId === `source:${source.id}`}
-                            onMenuOpenChange={(o) =>
-                              setOpenMenuId(o ? `source:${source.id}` : null)
-                            }
-                            onOpen={(src) => void openSourceFile(src)}
-                            onDownload={(src) => void downloadSourceFile(src)}
-                          />
-                        )}
-                      />
+                              onOpen={(src) => void openSourceFile(src)}
+                              onDownload={(src) => void downloadSourceFile(src)}
+                            />
+                          )}
+                        />
+                      )}
                     </>
                   )}
 
@@ -3750,6 +3802,17 @@ export function DocumentsHome({
                     </div>
                   )}
                 </section>
+
+                {dropNote === 'row' && (
+                  <div className="dh-drop-row">
+                    <span>{t('uhDropRow')}</span>
+                    <span aria-hidden="true">·</span>
+                    <button type="button" onClick={() => setUploadModal(true)}>
+                      {t('uhDropRowPick')}
+                    </button>
+                  </div>
+                )}
+                {dropNote === 'hint' && <p className="dh-drop-hint">{t('uhDropHint')}</p>}
               </>
             )}
           </>

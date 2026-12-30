@@ -488,3 +488,67 @@ describe('the empty, loading and drop states (web documents-empty-copy, document
     expect(host.querySelector('.dh-drop-hint')).toBeNull()
   })
 })
+
+describe('Danh sách or Lưới (web documents-grid, library-layout)', () => {
+  const file = (id: string, day = '03'): DocumentsHomeDoc => ({
+    id,
+    workspaceId: 'ws-1',
+    title: `${id}.docx`,
+    kind: 'file',
+    format: 'docx',
+    parentId: null,
+    updatedAt: `2026-10-${day}T01:00:00.000Z`,
+    updatedByName: 'Trần Hà',
+  })
+  const serve = () =>
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: [file('b', '02'), file('a', '05')], nextCursor: null }),
+    )
+  const layoutButton = (id: 'list' | 'grid') =>
+    host.querySelector<HTMLButtonElement>(`.dh-layout [data-layout="${id}"]`)
+  const cards = () => Array.from(host.querySelectorAll('.dh-grid-card'))
+
+  it('the home and folders have the switch, a collection screen has none, the list is first', async () => {
+    serve()
+    await mount()
+    expect(layoutButton('list')?.getAttribute('aria-pressed')).toBe('true')
+    expect(layoutButton('grid')?.getAttribute('aria-label')).toBe('Lưới')
+    expect(host.querySelector('.dh-doc-table')).not.toBeNull()
+    await click(nav('recent'))
+    expect(host.querySelector('.dh-layout')).toBeNull()
+  })
+
+  it("Lưới draws one card per document in the list's order, with its editor and date", async () => {
+    serve()
+    await mount()
+    await click(layoutButton('grid'))
+    expect(host.querySelector('.dh-doc-table')).toBeNull()
+    expect(cards().map((c) => c.getAttribute('data-doc-id'))).toEqual(['a', 'b'])
+    expect(cards()[0]!.querySelector('.dh-grid-name')?.textContent).toBe('a.docx')
+    expect(cards()[0]!.querySelector('.dh-continue-by')?.textContent).toMatch(/^Trần Hà · /)
+    expect(cards()[0]!.querySelector('button[aria-label="Thao tác cho a.docx"]')).not.toBeNull()
+  })
+
+  it('a card is selected from its box and the bulk bar counts it', async () => {
+    serve()
+    await mount()
+    await click(layoutButton('grid'))
+    await click(cards()[0]!.querySelector('input[type="checkbox"]'))
+    expect(cards()[0]!.getAttribute('data-selected')).toBe('true')
+    expect(host.querySelector('.dh-bulk-bar, [data-bulk-bar]')).not.toBeNull()
+  })
+
+  it('remembers the choice for this workspace', async () => {
+    serve()
+    await mount()
+    await click(layoutButton('grid'))
+    await act(async () => {
+      root.unmount()
+    })
+    root = createRoot(host)
+    await mount()
+    expect(cards()).toHaveLength(2)
+    await click(layoutButton('list'))
+    expect(host.querySelector('.dh-doc-table')).not.toBeNull()
+  })
+})
