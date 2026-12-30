@@ -54,6 +54,7 @@ export const en = {
   dlSegOpened: 'Opened',
   dlSegEdited: 'Edited',
   dlRecentSubtitle: 'Documents you opened or edited in the last 30 days',
+  dlStarredSubtitle: 'Documents you marked to open quickly',
   dlSearchIn: 'Search in {name}',
   dlNavElsewhere: 'From elsewhere',
   dlElsewhereSubtitle: 'Files sent in Chat, Meetings, Email and Tasks of this workspace',

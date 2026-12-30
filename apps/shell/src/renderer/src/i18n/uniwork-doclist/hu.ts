@@ -54,6 +54,7 @@ export const hu = {
   dlSegOpened: 'Megnyitott',
   dlSegEdited: 'Szerkesztett',
   dlRecentSubtitle: 'Az elmúlt 30 napban megnyitott vagy szerkesztett dokumentumok',
+  dlStarredSubtitle: 'A gyors megnyitáshoz megjelölt dokumentumok',
   dlSearchIn: 'Keresés itt: {name}',
   dlNavElsewhere: 'Más forrásokból',
   dlElsewhereSubtitle:

@@ -54,6 +54,7 @@ export const hi = {
   dlSegOpened: 'खोले गए',
   dlSegEdited: 'संपादित किए गए',
   dlRecentSubtitle: 'पिछले 30 दिनों में आपके खोले या संपादित किए गए दस्तावेज़',
+  dlStarredSubtitle: 'वे दस्तावेज़ जिन्हें आपने जल्दी खोलने के लिए चिह्नित किया है',
   dlSearchIn: '{name} में खोजें',
   dlNavElsewhere: 'अन्य जगहों से',
   dlElsewhereSubtitle: 'इस वर्कस्पेस की चैट, मीटिंग, ईमेल और कार्यों में भेजी गई फ़ाइलें',

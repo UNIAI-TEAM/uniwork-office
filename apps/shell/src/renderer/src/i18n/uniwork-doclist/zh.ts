@@ -53,6 +53,7 @@ export const zh = {
   dlSegOpened: '已打开',
   dlSegEdited: '已编辑',
   dlRecentSubtitle: '你在过去 30 天内打开或编辑过的文档',
+  dlStarredSubtitle: '你标记过、便于快速打开的文档',
   dlSearchIn: '在“{name}”中搜索',
   dlNavElsewhere: '来自其他位置',
   dlElsewhereSubtitle: '在此工作区的聊天、会议、邮件和任务中发送的文件',

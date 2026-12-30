@@ -54,6 +54,7 @@ export const vi = {
   dlSegOpened: 'Đã mở',
   dlSegEdited: 'Đã sửa',
   dlRecentSubtitle: 'Tài liệu bạn đã mở hoặc sửa trong 30 ngày qua',
+  dlStarredSubtitle: 'Tài liệu bạn đánh dấu để mở nhanh',
   dlSearchIn: 'Tìm trong {name}',
   dlNavElsewhere: 'Từ nơi khác',
   dlElsewhereSubtitle:

@@ -54,6 +54,7 @@ export const th = {
   dlSegOpened: 'เปิดแล้ว',
   dlSegEdited: 'แก้ไขแล้ว',
   dlRecentSubtitle: 'เอกสารที่คุณเปิดหรือแก้ไขในช่วง 30 วันที่ผ่านมา',
+  dlStarredSubtitle: 'เอกสารที่คุณทำเครื่องหมายไว้เพื่อเปิดอย่างรวดเร็ว',
   dlSearchIn: 'ค้นหาใน {name}',
   dlNavElsewhere: 'จากที่อื่น',
   dlElsewhereSubtitle: 'ไฟล์ที่ส่งในแชต การประชุม อีเมล และงานของเวิร์กสเปซนี้',

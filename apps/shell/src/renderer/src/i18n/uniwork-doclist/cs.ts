@@ -54,6 +54,7 @@ export const cs = {
   dlSegOpened: 'Otevřené',
   dlSegEdited: 'Upravené',
   dlRecentSubtitle: 'Dokumenty, které jste za posledních 30 dní otevřeli nebo upravili',
+  dlStarredSubtitle: 'Dokumenty, které jste si označili pro rychlé otevření',
   dlSearchIn: 'Hledat v: {name}',
   dlNavElsewhere: 'Odjinud',
   dlElsewhereSubtitle:

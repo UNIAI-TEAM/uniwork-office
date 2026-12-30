@@ -54,6 +54,7 @@ export const ru = {
   dlSegOpened: 'Открытые',
   dlSegEdited: 'Изменённые',
   dlRecentSubtitle: 'Документы, которые вы открывали или редактировали за последние 30 дней',
+  dlStarredSubtitle: 'Документы, отмеченные для быстрого открытия',
   dlSearchIn: 'Поиск в разделе «{name}»',
   dlNavElsewhere: 'Из других мест',
   dlElsewhereSubtitle:

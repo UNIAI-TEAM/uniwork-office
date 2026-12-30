@@ -242,7 +242,11 @@ function latestEditorsOf(rows: readonly DocumentsHomeTableRow[]) {
   for (const doc of docs) {
     const name = editorNameOf(doc)
     if (!name || out.some((e) => e.name === name)) continue
-    out.push({ name, userId: doc.updatedById ?? undefined, avatarUrl: editorAvatarUrlOf(doc) ?? undefined })
+    out.push({
+      name,
+      userId: doc.updatedById ?? undefined,
+      avatarUrl: editorAvatarUrlOf(doc) ?? undefined,
+    })
     if (out.length === 3) break
   }
   return out
@@ -3095,15 +3099,17 @@ export function DocumentsHome({
     recentView || driveView ? t('dlSearchIn', { name: currentHeading }) : t('uhSearchPlaceholder')
   const subtitleKey: StringKey | null = recentView
     ? 'dlRecentSubtitle'
-    : subView === 'elsewhere'
-      ? 'dlElsewhereSubtitle'
-      : driveView
-        ? drive.selectedConnection
-          ? drive.brokenAccount
-            ? 'uhDriveSubtitleBroken'
-            : 'uhDriveSubtitleAccount'
-          : 'uhDriveSubtitleAll'
-        : null
+    : subView === 'starred'
+      ? 'dlStarredSubtitle'
+      : subView === 'elsewhere'
+        ? 'dlElsewhereSubtitle'
+        : driveView
+          ? drive.selectedConnection
+            ? drive.brokenAccount
+              ? 'uhDriveSubtitleBroken'
+              : 'uhDriveSubtitleAccount'
+            : 'uhDriveSubtitleAll'
+          : null
   // Recent is on its default sort (Lần mở gần nhất, newest first)
   const recentDefaultSort = !docSort || (docSort.column === 'activity' && docSort.dir === 'desc')
   const continueDocs =
@@ -3653,7 +3659,8 @@ export function DocumentsHome({
                   className={`dh-section dh-docs-section${shelfView ? ' dh-shelved-section' : ''} uwf-list`}
                   aria-label={shelfView ? t('uhNavArchive') : t('uhSectionDocuments')}
                 >
-                  {!shelfView && !recentView && !elsewhereView && subView !== 'trash' && (
+                  {/* as the web, only the home and folders head the table; a collection screen has its title */}
+                  {layoutView && (
                     <div className="dh-section-head">
                       <span className="dh-section-title">{t('uhSectionDocuments')}</span>
                       <span className="dh-section-count">{tableRows.length}</span>

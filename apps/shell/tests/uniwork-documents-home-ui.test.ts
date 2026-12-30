@@ -2976,8 +2976,9 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       host.querySelector('[data-doc-id="f-shared-old"], [data-folder-id="f-shared-old"]'),
     ).toBeNull()
     expect(host.querySelector('.dh-folders-section')).toBeNull()
-    // the count says what the table shows
-    expect(host.querySelector('.dh-docs-section .dh-section-count')?.textContent).toBe('1')
+    expect(host.querySelectorAll('.dh-docs-section .dh-doc-row[data-doc-id]')).toHaveLength(1)
+    // as the web, a collection screen has its title alone: no "Tài liệu n" line
+    expect(host.querySelector('.dh-docs-section .dh-section-head')).toBeNull()
   })
 
   it('judges the create note from the open folder row when the tree failed to load (UNI-2066 ws-fix1 #2)', async () => {

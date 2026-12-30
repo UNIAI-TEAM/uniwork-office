@@ -54,6 +54,7 @@ export const ms = {
   dlSegOpened: 'Dibuka',
   dlSegEdited: 'Disunting',
   dlRecentSubtitle: 'Dokumen yang anda buka atau edit dalam 30 hari lepas',
+  dlStarredSubtitle: 'Dokumen yang anda tandakan untuk dibuka dengan cepat',
   dlSearchIn: 'Cari dalam {name}',
   dlNavElsewhere: 'Dari tempat lain',
   dlElsewhereSubtitle:

@@ -54,6 +54,7 @@ export const pl = {
   dlSegOpened: 'Otwarte',
   dlSegEdited: 'Edytowane',
   dlRecentSubtitle: 'Dokumenty otwarte lub edytowane przez Ciebie w ciągu ostatnich 30 dni',
+  dlStarredSubtitle: 'Dokumenty oznaczone do szybkiego otwierania',
   dlSearchIn: 'Szukaj w: {name}',
   dlNavElsewhere: 'Z innych miejsc',
   dlElsewhereSubtitle:

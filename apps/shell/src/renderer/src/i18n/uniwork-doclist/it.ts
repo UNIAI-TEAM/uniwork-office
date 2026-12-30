@@ -54,6 +54,7 @@ export const it = {
   dlSegOpened: 'Aperti',
   dlSegEdited: 'Modificati',
   dlRecentSubtitle: 'Documenti che hai aperto o modificato negli ultimi 30 giorni',
+  dlStarredSubtitle: 'Documenti che hai contrassegnato per aprirli rapidamente',
   dlSearchIn: 'Cerca in {name}',
   dlNavElsewhere: 'Da altrove',
   dlElsewhereSubtitle:

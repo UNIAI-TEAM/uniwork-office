@@ -54,6 +54,7 @@ export const ko = {
   dlSegOpened: '연 항목',
   dlSegEdited: '편집한 항목',
   dlRecentSubtitle: '지난 30일 동안 열거나 편집한 문서',
+  dlStarredSubtitle: '빠르게 열려고 표시한 문서',
   dlSearchIn: '{name}에서 검색',
   dlNavElsewhere: '다른 곳에서',
   dlElsewhereSubtitle: '이 워크스페이스의 채팅, 회의, 이메일, 작업에서 보낸 파일',

@@ -54,6 +54,7 @@ export const id = {
   dlSegOpened: 'Dibuka',
   dlSegEdited: 'Diedit',
   dlRecentSubtitle: 'Dokumen yang Anda buka atau edit dalam 30 hari terakhir',
+  dlStarredSubtitle: 'Dokumen yang Anda tandai agar cepat dibuka',
   dlSearchIn: 'Cari di {name}',
   dlNavElsewhere: 'Dari tempat lain',
   dlElsewhereSubtitle: 'File yang dikirim di Obrolan, Rapat, Email, dan Tugas workspace ini',

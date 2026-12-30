@@ -54,6 +54,7 @@ export const nl = {
   dlSegOpened: 'Geopend',
   dlSegEdited: 'Bewerkt',
   dlRecentSubtitle: 'Documenten die je de afgelopen 30 dagen hebt geopend of bewerkt',
+  dlStarredSubtitle: 'Documenten die je hebt gemarkeerd om snel te openen',
   dlSearchIn: 'Zoeken in {name}',
   dlNavElsewhere: 'Van elders',
   dlElsewhereSubtitle:

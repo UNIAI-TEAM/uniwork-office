@@ -54,6 +54,7 @@ export const zhTW = {
   dlSegOpened: '已開啟',
   dlSegEdited: '已編輯',
   dlRecentSubtitle: '你在過去 30 天內開啟或編輯過的文件',
+  dlStarredSubtitle: '你標記起來以便快速開啟的文件',
   dlSearchIn: '在「{name}」中搜尋',
   dlNavElsewhere: '來自其他位置',
   dlElsewhereSubtitle: '在此工作區的聊天、會議、郵件和任務中傳送的檔案',

@@ -54,6 +54,7 @@ export const ar = {
   dlSegOpened: 'مفتوح',
   dlSegEdited: 'معدّل',
   dlRecentSubtitle: 'المستندات التي فتحتها أو عدّلتها خلال آخر 30 يومًا',
+  dlStarredSubtitle: 'المستندات التي ميّزتها لفتحها بسرعة',
   dlSearchIn: 'البحث في {name}',
   dlNavElsewhere: 'من أماكن أخرى',
   dlElsewhereSubtitle:

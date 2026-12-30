@@ -54,6 +54,7 @@ export const he = {
   dlSegOpened: 'נפתחו',
   dlSegEdited: 'נערכו',
   dlRecentSubtitle: 'מסמכים שפתחת או ערכת ב-30 הימים האחרונים',
+  dlStarredSubtitle: 'מסמכים שסימנת לפתיחה מהירה',
   dlSearchIn: 'חיפוש ב{name}',
   dlNavElsewhere: 'ממקומות אחרים',
   dlElsewhereSubtitle: 'קבצים שנשלחו בצ\'אט, בפגישות, בדוא"ל ובמשימות של סביבת העבודה הזו',
