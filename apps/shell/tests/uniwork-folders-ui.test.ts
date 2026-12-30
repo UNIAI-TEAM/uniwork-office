@@ -259,7 +259,7 @@ describe('UniworkBrowser: tree and contents (S1)', () => {
       asFolder('b', 'Beta'),
     ]
     await render()
-    expect($('.dh-picker-head')?.textContent).toBe('NameLast edited byUpdated')
+    expect($('.dh-picker-head')?.textContent).toBe('NameLast editUpdated')
     const row = $$('[role="option"]').find((el) => el.textContent?.includes('Report.docx'))!
     expect(row.querySelector('[data-col="editor"] .dh-person-name')?.textContent).toBe('Linh Tran')
     expect(row.querySelector('[data-col="updated"]')?.textContent).toBe(

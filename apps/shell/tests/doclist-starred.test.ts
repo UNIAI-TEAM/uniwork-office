@@ -398,7 +398,7 @@ describe('DocumentsHome: the Starred screen', () => {
   it('an empty list says so in words', async () => {
     favorites = async () => ok({ documents: [], nextCursor: null })
     await mount('starred')
-    expect(host.textContent).toContain('Chưa có tài liệu nào được gắn sao.')
+    expect(host.textContent).toContain('Chưa gắn sao tài liệu nào')
     expect(host.textContent).not.toMatch(/undefined|NaN/)
   })
 

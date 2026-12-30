@@ -1100,9 +1100,8 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       expect(host.querySelector('[data-doc-id="rec-p2-edited"] .dh-doc-subpath')?.textContent).toBe(
         'Thư mục Hợp đồng',
       )
-      expect(host.querySelector('[data-doc-id="rec-p2-opened"] .dh-doc-subpath')?.textContent).toBe(
-        'Tài liệu (gốc)',
-      )
+      // as the web: a document of the root names no folder
+      expect(host.querySelector('[data-doc-id="rec-p2-opened"] .dh-doc-subpath')).toBeNull()
 
       // Đã sửa segment + query narrows to edited Recent matches
       await click(host.querySelector('[data-seg="edited"]'))

@@ -24,6 +24,7 @@ import {
   columnsFor,
   fitColumns,
   isCompact,
+  showsEditorFace,
   specialColumn,
   type ColumnId,
   type DocListScreen,
@@ -51,7 +52,9 @@ const tracksOf = (template: string): string[] =>
   template.match(/(?:minmax|var)\([^)]*\)|\S+/g) ?? []
 /** the least width (px) a row of these columns needs inside the table: the sum of the track floors */
 const rowFloor = (screen: DocListScreen, columns: readonly ColumnId[], width: number): number =>
-  tracksOf(trackOf(columns, screen, false, isCompact(screen, width)))
+  tracksOf(
+    trackOf(columns, screen, false, isCompact(screen, width), showsEditorFace(screen, width)),
+  )
     .map(floorOf)
     .reduce((a, b) => a + b, 0)
 
@@ -139,8 +142,9 @@ describe('F-01: every list fits the box it is in', () => {
 
 describe('F-06 / V7-1: the headers fit their label', () => {
   it('Người sửa gần nhất has 148px (Tên gives 18px back), and an idle sort arrow takes no room', () => {
-    const tracks = tracksOf(trackOf(columnsFor('recent', 2000), 'recent'))
-    const columns = columnsFor('recent', 2000)
+    // Từ nơi khác keeps its own editor column; the other screens merge it into Sửa gần nhất
+    const tracks = tracksOf(trackOf(columnsFor('elsewhere', 2000), 'elsewhere'))
+    const columns = columnsFor('elsewhere', 2000)
     expect(floorOf(tracks[columns.indexOf('editor')]!)).toBeGreaterThanOrEqual(148)
     const css = src('uniwork-home/documents-home.css')
     expect(ruleOf(css, '.dh-sort-head:not(.sorted) .dh-sort-arrow')).toMatch(/display:\s*none;/)
@@ -150,8 +154,8 @@ describe('F-06 / V7-1: the headers fit their label', () => {
   })
 
   it('Dung lượng has 92px (Tên gives 8px back), wider than its 72px label plus the 16px padding', () => {
-    const columns = columnsFor('recent', 2000)
-    const tracks = tracksOf(trackOf(columns, 'recent'))
+    const columns = columnsFor('elsewhere', 2000)
+    const tracks = tracksOf(trackOf(columns, 'elsewhere'))
     expect(tracks[columns.indexOf('size')]).toBe('92px')
     expect(floorOf(tracks[columns.indexOf('name')]!)).toBe(158)
   })
@@ -298,10 +302,14 @@ describe('UNI-3045: the filter row uses semantic tokens only', () => {
 describe('RV7-9: the coarse Starred actions track reaches the ladder', () => {
   // two 44px buttons: 108px against the 76px the ladder counts
   const EXTRA = COARSE_STAR_ACTIONS_EXTRA
+  // a merged screen has two rungs: the face and name join Sửa gần nhất, then Ai thấy joins
   const rungs = (screen: DocListScreen, extra: number): number[] =>
-    ['access', 'editor', 'size'].map((column) => {
+    [
+      (w: number) => showsEditorFace(screen, w, extra),
+      (w: number) => columnsFor(screen, w, extra).includes('access'),
+    ].map((joined) => {
       let w = 300
-      while (!columnsFor(screen, w, extra).includes(column as ColumnId)) w += 1
+      while (w < 2000 && !joined(w)) w += 1
       return w
     })
 
@@ -312,14 +320,22 @@ describe('RV7-9: the coarse Starred actions track reaches the ladder', () => {
   it('moves every rung of Starred out so Cập nhật + Sao + ⋯ fit (the web ladder is untouched at 0)', () => {
     const fine = rungs('starred', 0)
     const coarse = rungs('starred', EXTRA)
-    expect(fine).toEqual([672, 800, 880])
-    expect(coarse).toEqual([704, 832, 912])
+    expect(fine).toEqual([640, 784])
+    expect(coarse).toEqual([672, 816])
   })
 
   it('never draws a row wider than the table just above a rung', () => {
-    for (const w of [672, 704, 800, 832, 880, 912, 1000]) {
+    for (const w of [640, 672, 784, 816, 880, 1000]) {
       const columns = fitColumns('starred', columnsFor('starred', w, EXTRA), w, EXTRA)
-      const floors = tracksOf(trackOf(columns, 'starred', true, isCompact('starred', w, EXTRA)))
+      const floors = tracksOf(
+        trackOf(
+          columns,
+          'starred',
+          true,
+          isCompact('starred', w, EXTRA),
+          showsEditorFace('starred', w, EXTRA),
+        ),
+      )
         .map((track, i) => (columns[i] === 'actions' ? 108 : floorOf(track)))
         .reduce((a, b) => a + b, 0)
       expect(floors, `starred at ${w}`).toBeLessThanOrEqual(w - 2)
