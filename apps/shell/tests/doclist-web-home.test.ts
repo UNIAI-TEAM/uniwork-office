@@ -4,6 +4,8 @@
  * UNI-3045 (owner's order 31/12): the app's Documents home has the web's parts, in the web's order
  * and names (packages/views/documents). This file holds the header and the parts of the home.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -617,5 +619,18 @@ describe('the folder header (web folder-view-parts FolderMeta)', () => {
   it('is not on the workspace root', async () => {
     await mount()
     expect(host.querySelector('.dh-head-meta')).toBeNull()
+  })
+})
+
+// web documents-library-row.tsx: only Chia sẻ, the star and ⋯ wait for the pointer
+describe('a row under no pointer', () => {
+  it('hides its ⋯ alone, so Khôi phục and Bỏ lưu trữ stay', () => {
+    const css = readFileSync(
+      resolve(__dirname, '../src/renderer/src/uniwork-home/documents-home.css'),
+      'utf8',
+    )
+    const rules = [...css.matchAll(/([^{}]*dh-cell-actions[^{}]*)\{[^}]*opacity: 0;/g)]
+    expect(rules).toHaveLength(1)
+    expect(rules[0]![1]!.trim().endsWith('.uw-row-menu')).toBe(true)
   })
 })

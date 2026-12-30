@@ -1711,11 +1711,13 @@
   min-height: 44px;
 }
 
-/* a row's ⋯ and actions show under the pointer, on keyboard focus and while open, as the web */
+/* a row's ⋯ shows under the pointer, on keyboard focus and while open, as the web; Khôi phục,
+   Bỏ lưu trữ and a starred row's star stay */
 @media (hover: hover) and (pointer: fine) {
   .dh-doc-table
     .dh-doc-row:not(:hover, :focus-within, :has([aria-expanded='true']))
-    .dh-cell-actions {
+    .dh-cell-actions
+    .uw-row-menu {
     opacity: 0;
   }
 }
