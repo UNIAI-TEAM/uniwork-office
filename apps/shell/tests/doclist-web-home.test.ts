@@ -76,7 +76,10 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function mount(subView: DocumentsHomeSubViewId = 'workspace') {
+async function mount(
+  subView: DocumentsHomeSubViewId = 'workspace',
+  props: { viewerName?: string; viewerId?: string; initialFolderId?: string } = {},
+) {
   await act(async () => {
     root.render(
       createElement(
@@ -88,6 +91,7 @@ async function mount(subView: DocumentsHomeSubViewId = 'workspace') {
           onOpenDocument: vi.fn(),
           sidebarHost: sidebarSlot,
           initialSubView: subView,
+          ...props,
         }),
       ),
     )
@@ -259,5 +263,54 @@ describe('Tiếp tục on the workspace root (web HomeContinue)', () => {
     expect(strip()).toBeNull()
     await click(nav('starred'))
     expect(strip()).toBeNull()
+  })
+})
+
+describe('the faces and the path, as the web draws them', () => {
+  const row = (): DocumentsHomeDoc => ({
+    id: 'd-1',
+    workspaceId: 'ws-1',
+    title: 'Kế hoạch.docx',
+    format: 'docx',
+    updatedAt: '2026-10-01T01:00:00.000Z',
+    updatedById: 'u2',
+    updatedByName: 'Trần Hà',
+    kind: 'file',
+    parentId: null,
+    lastActivity: { kind: 'opened', at: '2026-10-01T01:00:00.000Z' },
+  })
+
+  it('an editor has two initials and the colour of their id (web PersonAvatar)', async () => {
+    api.uniworkListDocuments!.mockImplementation(async () => page([row()]))
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: [row()], nextCursor: null }),
+    )
+    await mount()
+    const face = host.querySelector('.dh-doc-row .dh-avatar')!
+    expect(face.textContent).toBe('TH')
+    expect(face.getAttribute('data-tint')).toBe('pink')
+  })
+
+  it('a Tiếp tục card says who by the face alone', async () => {
+    api.uniworkListDocuments!.mockImplementation(async () => page([row()]))
+    await mount('workspace', { viewerName: 'Lan', viewerId: 'u1' })
+    const when = host.querySelector('.dh-continue-when')!
+    expect(when.querySelector('.dh-avatar')!.getAttribute('data-tint')).toBe('blue')
+    expect(when.querySelector('.dh-person-name')).toBeNull()
+  })
+
+  it('Tạo mới carries the plus alone, no chevron', async () => {
+    await mount()
+    expect(host.querySelectorAll('.dh-btn-create svg')).toHaveLength(1)
+  })
+
+  it('a folder path starts at the home, by its title', async () => {
+    api.uniworkFolderTree!.mockImplementation(async () =>
+      ok([{ id: 'f-1', parentId: null, title: 'Giáo án', position: 0, children: [] }]),
+    )
+    await mount('workspace', { initialFolderId: 'f-1' })
+    expect(host.querySelector('.uwf-crumb-root')!.textContent).toContain('Tài liệu của workspace')
+    const glyph = sidebarSlot.querySelector('.uwf-tree .uwf-glyph:not(.uwf-glyph-my-folder)')!
+    expect(glyph.getAttribute('fill')).toBe('none')
   })
 })

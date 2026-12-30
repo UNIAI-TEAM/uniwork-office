@@ -440,11 +440,11 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       expect(cell('solo', 'access')?.querySelector('.dh-vis-badge')?.textContent).toBe('Private')
     })
 
-    it('shows the editor with avatar photo (data: URL) when avatarUrl is present, handles load/cached/error/rerender, and falls back to 1-letter initial', async () => {
+    it('shows the editor with avatar photo (data: URL) when avatarUrl is present, handles load/cached/error/rerender, and falls back to the initials', async () => {
       await mount('workspace')
       const person = cell('budget', 'editor')!
       const initials = person.querySelector('.dh-avatar-initials')!
-      expect(initials.textContent).toBe('M')
+      expect(initials.textContent).toBe('MT')
       expect(initials.classList.contains('is-hidden')).toBe(false)
       expect(person.querySelector('.dh-person-name')?.textContent).toBe('Minh Trần')
       const img = person.querySelector<HTMLImageElement>('img.dh-avatar-img')
@@ -467,7 +467,7 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       })
       expect(person.querySelector('img.dh-avatar-img')).toBeNull()
       expect(initials.classList.contains('is-hidden')).toBe(false)
-      expect(person.querySelector('.dh-avatar')?.textContent).toBe('M')
+      expect(person.querySelector('.dh-avatar')?.textContent).toBe('MT')
 
       // rerendering with a new avatarUrl after an error clears the error and renders the new image
       await mount('workspace', [
@@ -488,7 +488,7 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       const notePerson = cell('note', 'editor')!
       expect(notePerson.querySelector('.dh-person-name')?.textContent).toBe('Lan Nguyễn')
       expect(notePerson.querySelector('img.dh-avatar-img')).toBeNull()
-      expect(notePerson.querySelector('.dh-avatar')?.textContent).toBe('L')
+      expect(notePerson.querySelector('.dh-avatar')?.textContent).toBe('LN')
       expect(cell('report', 'editor')?.textContent).toBe('—')
     })
 

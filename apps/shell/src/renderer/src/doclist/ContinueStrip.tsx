@@ -62,6 +62,7 @@ export function ContinueStrip({
   compact = false,
   onAll,
   viewerName,
+  viewerId,
 }: {
   docs: readonly DocumentsHomeDoc[]
   openingId?: string | null
@@ -71,6 +72,7 @@ export function ContinueStrip({
   onAll?: () => void
   /** the signed-in person, whose touches the cards tell */
   viewerName?: string
+  viewerId?: string
 }) {
   const { t, dateLocale } = useI18n()
   const headingId = useId()
@@ -120,7 +122,7 @@ export function ContinueStrip({
                     {doc.title}
                   </span>
                   <span className="dh-continue-when">
-                    {viewerName && <Person name={viewerName} />}
+                    {viewerName && <Person name={viewerName} userId={viewerId} faceOnly />}
                     <span className="dh-continue-by">{by ? t(by, { when }) : when}</span>
                   </span>
                 </span>
@@ -149,6 +151,7 @@ export function HomeContinue({
   onOpen: (doc: DocumentsHomeDoc) => void
   onAll: () => void
   viewerName?: string
+  viewerId?: string
 }) {
   const [docs, setDocs] = useState<DocumentsHomeDoc[]>([])
   useEffect(() => {

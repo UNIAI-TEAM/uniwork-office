@@ -137,10 +137,21 @@ export function editorAvatarUrlOf(doc: DocumentsHomeDoc): string | null {
   return url || null
 }
 
-/** first letter for the avatar fallback, matching the web's CommentActorAvatar */
+/** letters for the avatar fallback (web initialsOf): the last two words, one letter each */
 export function editorInitials(name: string): string {
-  const first = Array.from(name.trim().normalize('NFC'))[0]
-  return first ? first.toLocaleUpperCase() : '?'
+  const words = name.trim().normalize('NFC').split(/\s+/).filter(Boolean)
+  const letters = words.slice(-2).map((word) => Array.from(word)[0])
+  return letters.join('').toLocaleUpperCase() || '?'
+}
+
+/** the web's identity tints (packages/core/chat/identity-tint.ts), same order: the same person has
+ *  the same colour on both */
+const IDENTITY_TINTS = ['violet', 'blue', 'pink', 'orange', 'green', 'yellow', 'teal'] as const
+
+export function identityTint(id: string): (typeof IDENTITY_TINTS)[number] {
+  let hash = 0
+  for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) >>> 0
+  return IDENTITY_TINTS[hash % IDENTITY_TINTS.length]!
 }
 
 const epoch = (iso: string | undefined): number | null => {

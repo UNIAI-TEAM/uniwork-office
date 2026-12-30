@@ -231,7 +231,11 @@ export function DocPickerList({
                     case 'editor':
                       return (
                         <span key={column} data-col={column} className={COLUMN_CLASS[column]}>
-                          <Person name={editor} avatarUrl={editorAvatarUrlOf(doc)} />
+                          <Person
+                            name={editor}
+                            avatarUrl={editorAvatarUrlOf(doc)}
+                            userId={doc.updatedById}
+                          />
                         </span>
                       )
                     case 'updated':

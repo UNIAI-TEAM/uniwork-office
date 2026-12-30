@@ -444,6 +444,8 @@ export interface DocumentsHomeProps {
   organizationName?: string
   /** the signed-in person's name, shown on the Tiếp tục cards */
   viewerName?: string
+  /** their account id, for the colour of their face */
+  viewerId?: string
   onOpenDocument: (doc: UniworkDocSummary) => void
   openingId?: string | null
   sidebarHost?: HTMLElement | null
@@ -494,6 +496,7 @@ export function DocumentsHome({
   workspaces,
   organizationName,
   viewerName,
+  viewerId,
   onOpenDocument,
   openingId,
   sidebarHost,
@@ -3112,6 +3115,7 @@ export function DocumentsHome({
           ) : folderHeader && folderId !== null ? (
             <BrowserCrumbs
               path={shownPath}
+              rootTitle={t('uhNavWorkspace')}
               onOpen={openFolderInWorkspace}
               leafActions={
                 <>
@@ -3336,6 +3340,7 @@ export function DocumentsHome({
                 openingId={openingId}
                 onOpen={(doc) => void openDoc(doc)}
                 viewerName={viewerName}
+                viewerId={viewerId}
               />
             )}
             {subView === 'workspace' && folderId === null && !query && (
@@ -3347,6 +3352,7 @@ export function DocumentsHome({
                 onOpen={(doc) => void openDoc(doc)}
                 onAll={() => selectSubView('recent')}
                 viewerName={viewerName}
+                viewerId={viewerId}
               />
             )}
 

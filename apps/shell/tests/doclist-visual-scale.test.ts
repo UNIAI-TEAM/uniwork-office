@@ -5,7 +5,7 @@
  * measurable parts are pinned here: the 32px file icon (one constant), the Sao button of the
  * "Sao · ⋯" actions only where a row knows its star state (the Starred screen, where it is
  * Bỏ gắn sao), the star colour as a theme token, and the board's numbers as CSS rule text
- * (jsdom cannot measure layout): page padding 24/32, title 24px, head 12px, cell padding 9/12,
+ * (jsdom cannot measure layout): page padding 24/32, title 18px (as the web), head 12px, cell padding 9/12,
  * group header 40px, the filled segment track with its thumb, and the chips.
  */
 import { readFileSync } from 'node:fs'
@@ -534,9 +534,9 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
   const css = src('uniwork-home/documents-home.css')
   const picker = src('doclist/doclist-picker.css')
 
-  it('page padding 24 / 32 (40 at the foot), title 24px', () => {
+  it('page padding 24 / 32 (40 at the foot), title 18px (as the web)', () => {
     expect(ruleOf(css, '.dh-main')).toMatch(/padding:\s*24px 32px 40px;/)
-    expect(ruleOf(css, '.dh-title')).toMatch(/font-size:\s*24px;/)
+    expect(ruleOf(css, '.dh-title')).toMatch(/font-size:\s*18px;/)
   })
 
   it('table head 12px, 38px high, cells 9px / 12px', () => {

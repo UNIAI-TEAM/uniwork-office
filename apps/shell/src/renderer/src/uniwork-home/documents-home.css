@@ -196,9 +196,9 @@
   margin: 0;
   overflow: hidden;
   color: var(--text);
-  font-size: 24px;
+  font-size: 18px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 24px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -667,18 +667,24 @@
 
 /* one control per line in Bộ lọc; a long member name ellipsises inside its select */
 .dh-filter-pop .dh-filter-chip {
+  align-self: flex-start;
+  max-width: 100%;
   min-width: 0;
+  height: 28px;
+  padding: 0 4px 0 12px;
 }
 
 .dh-filter-pop .dh-filter-select {
   flex: 1 1 auto;
   min-width: 0;
+  height: 24px;
+  font-weight: 400;
   text-overflow: ellipsis;
 }
 
 .dh-filter-clear {
   align-self: flex-start;
-  height: 34px;
+  height: 28px;
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -709,13 +715,14 @@
 
 .dh-section-title {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .dh-section-count {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 /* Folder cards */
@@ -1843,7 +1850,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2767,5 +2774,95 @@ p.dh-drive-panel-muted {
   .dh-drive-reconnect-link {
     gap: 2px;
     font-size: 10.5px;
+  }
+}
+
+/* UNI-3045: a face takes the colour of its person, as on the web (identityTint) */
+.dh-avatar[data-tint='violet'] {
+  background: var(--tint-violet);
+  color: var(--tint-violet-fg);
+}
+
+.dh-avatar[data-tint='blue'] {
+  background: var(--tint-blue);
+  color: var(--tint-blue-fg);
+}
+
+.dh-avatar[data-tint='pink'] {
+  background: var(--tint-pink);
+  color: var(--tint-pink-fg);
+}
+
+.dh-avatar[data-tint='orange'] {
+  background: var(--tint-orange);
+  color: var(--tint-orange-fg);
+}
+
+.dh-avatar[data-tint='green'] {
+  background: var(--tint-green);
+  color: var(--tint-green-fg);
+}
+
+.dh-avatar[data-tint='yellow'] {
+  background: var(--tint-yellow);
+  color: var(--tint-yellow-fg);
+}
+
+.dh-avatar[data-tint='teal'] {
+  background: var(--tint-teal);
+  color: var(--tint-teal-fg);
+}
+
+/* UNI-3045: the header's two actions, the web's small buttons (secondary and brand primary) */
+.dh-toolbar-actions .dh-toolbar-btn {
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dh-toolbar-actions .dh-toolbar-btn:hover:not(:disabled):not([aria-disabled='true']) {
+  box-shadow: none;
+  transform: none;
+}
+
+.dh-toolbar-actions .dh-toolbar-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.dh-toolbar-actions .dh-btn-upload {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.dh-toolbar-actions .dh-btn-upload:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--hover);
+}
+
+.dh-toolbar-actions .dh-btn-create {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.dh-toolbar-actions .dh-btn-create:hover:not(:disabled):not([aria-disabled='true']) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+.dh-filter-others > .dh-filter-k {
+  font-size: 12px;
+}
+
+.dh-filter-end .dh-search-icon {
+  color: var(--text-secondary);
+}
+
+@media (pointer: coarse) {
+  .dh-toolbar-actions .dh-toolbar-btn {
+    height: 44px;
   }
 }

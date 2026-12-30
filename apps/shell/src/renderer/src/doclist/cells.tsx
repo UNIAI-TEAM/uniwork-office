@@ -26,7 +26,7 @@ import {
 import { EMPTY_CELL, formatDaysLeft, formatListDate } from './format'
 import { DELETING_SOON_DAYS, daysLeft } from './groups'
 import { accessCellName, canShareRow } from './share-gate'
-import { editorAvatarUrlOf, editorInitials, editorNameOf } from './table-model'
+import { editorAvatarUrlOf, editorInitials, editorNameOf, identityTint } from './table-model'
 import './access-button.css'
 
 /** the file / folder icon box of a table row (doclist-canvas: 32px on every screen) */
@@ -249,7 +249,19 @@ export function AccessContent({
  * An avatar and a name: renders the photo from `avatar_url` when available,
  * falling back to the person's initials if absent or if the image fails to load.
  */
-export function Person({ name, avatarUrl }: { name: string | null; avatarUrl?: string | null }) {
+export function Person({
+  name,
+  avatarUrl,
+  userId,
+  faceOnly = false,
+}: {
+  name: string | null
+  avatarUrl?: string | null
+  /** picks the face's colour; without it the face stays gray */
+  userId?: string | null
+  /** the face without the name, where the words beside it already say who */
+  faceOnly?: boolean
+}) {
   const [imgError, setImgError] = useState(false)
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
   const imgRef = useRef<HTMLImageElement | null>(null)
@@ -267,7 +279,12 @@ export function Person({ name, avatarUrl }: { name: string | null; avatarUrl?: s
   const loaded = photo && loadedSrc === cleanUrl
   return (
     <>
-      <span className="dh-avatar" data-slot="avatar" aria-hidden="true">
+      <span
+        className="dh-avatar"
+        data-slot="avatar"
+        data-tint={userId ? identityTint(userId) : undefined}
+        aria-hidden="true"
+      >
         <span className={`dh-avatar-initials${loaded ? ' is-hidden' : ''}`}>
           {editorInitials(name)}
         </span>
@@ -284,15 +301,19 @@ export function Person({ name, avatarUrl }: { name: string | null; avatarUrl?: s
           />
         )}
       </span>
-      <span className="dh-person-name" title={name}>
-        {name}
-      </span>
+      {!faceOnly && (
+        <span className="dh-person-name" title={name}>
+          {name}
+        </span>
+      )}
     </>
   )
 }
 
 export function EditorContent({ doc }: { doc: DocumentsHomeDoc }) {
-  return <Person name={editorNameOf(doc)} avatarUrl={editorAvatarUrlOf(doc)} />
+  return (
+    <Person name={editorNameOf(doc)} avatarUrl={editorAvatarUrlOf(doc)} userId={doc.updatedById} />
+  )
 }
 
 /** two lines: the main text and a muted 12px line under it */
