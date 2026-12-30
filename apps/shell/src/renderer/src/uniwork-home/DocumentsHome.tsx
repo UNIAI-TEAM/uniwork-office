@@ -129,6 +129,7 @@ import {
   fetchDocumentsHomeSources,
   folderCardsUnderTypePick,
   getDocumentsHomeNavEntry,
+  type DocumentsHomeNavEntry,
   docMatchesQuery,
   docMatchesUpdated,
   hasActiveFilters,
@@ -186,6 +187,7 @@ import { pruneSelection, selectedDocsOf } from '../doclist/selection'
 import { screenOfSubView, specialPresent, wireSortOf } from '../doclist/table-model'
 import { RecentSegmentControl, useRecentSegment } from '../doclist/RecentSegment'
 import { useDocListSort } from '../doclist/use-doc-list-sort'
+import { loadedCount, SharedTabs } from './SharedTabs'
 import { DocumentsSourceRow } from './DocumentsSourceRow'
 import { useDocCopy } from './use-doc-copy'
 import { useBulkMove } from './use-bulk-move'
@@ -293,7 +295,8 @@ function SubNavIcon({ id }: { id: DocumentsHomeSubViewId }) {
           strokeLinejoin="round"
           aria-hidden="true"
         >
-          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <path d="M9 22V12h6v10" />
         </svg>
       )
     case 'my-folder':
@@ -2693,11 +2696,17 @@ export function DocumentsHome({
   }, [visibleDocs])
   const selectedDocs = useMemo(() => selectedDocsOf(visibleDocs, selected), [visibleDocs, selected])
 
-  // UNI-2047 sidebar: Từ nơi khác is its own section below the folders, as on the web
-  const navEntries = useMemo(
-    () => visibleDocumentsHomeNavEntries().filter((entry) => entry.id !== 'elsewhere'),
-    [],
-  )
+  // the web's sidebar order: the collections on top, Từ nơi khác as its own section below the
+  // folders (UNI-2047), Lưu trữ and Thùng rác in the footer dock; Chia sẻ is one row whose screen
+  // has the "Bởi tôi" list as a tab (UNI-3045)
+  const [navEntries, dockEntries] = useMemo(() => {
+    const entries = visibleDocumentsHomeNavEntries()
+    const dock = entries.filter((entry) => entry.id === 'archive' || entry.id === 'trash')
+    const nav = entries.filter(
+      (entry) => !['archive', 'trash', 'elsewhere', 'shared-by-me'].includes(entry.id),
+    )
+    return [nav, dock]
+  }, [])
 
   const currentHeadingSpec = useMemo<
     { kind: 'literal'; text: string } | { kind: 'key'; key: StringKey }
@@ -2712,6 +2721,10 @@ export function DocumentsHome({
       }
       const lastCrumb = shownPath[shownPath.length - 1]
       if (lastCrumb) return { kind: 'literal', text: lastCrumb.title }
+    }
+    // Chia sẻ is one screen with two tabs, so switching tabs never renames it (web)
+    if (subView === 'shared-with-me' || subView === 'shared-by-me') {
+      return { kind: 'key', key: 'uhNavShared' }
     }
     return { kind: 'key', key: getDocumentsHomeNavEntry(subView).labelKey }
   }, [subView, folderId, index, resolvedMyFolderId, myFolderLabel, shownPath])
@@ -2806,29 +2819,34 @@ export function DocumentsHome({
     folderActions.openCreate(null, false)
   }
 
-  const sidebarContent = (
+  const navRow = (entry: DocumentsHomeNavEntry, dock: boolean) => {
+    const shared = entry.id === 'shared-with-me'
+    const isActive =
+      !sidebarIdle &&
+      (subView === entry.id || (shared && subView === 'shared-by-me')) &&
+      (entry.id !== 'workspace' || folderId === null)
+    return (
+      <button
+        key={entry.id}
+        type="button"
+        className={`${dock ? 'dh-dock-item' : 'dh-nav-item'} nav-item${isActive ? ' active' : ''}`}
+        data-nav={entry.id}
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => {
+          onSidebarNavigate?.()
+          selectSubView(entry.id)
+        }}
+      >
+        <SubNavIcon id={entry.id} />
+        <span className="dh-nav-label">{t(shared ? 'uhNavShared' : entry.labelKey)}</span>
+      </button>
+    )
+  }
+
+  const sidebarScroll = (
     <div className="dh-sidebar-wrap">
       <nav className="dh-subnav home-area-nav" aria-label={t('ufAreaUniwork')}>
-        {navEntries.map((entry) => {
-          const isActive =
-            !sidebarIdle && subView === entry.id && (entry.id !== 'workspace' || folderId === null)
-          return (
-            <button
-              key={entry.id}
-              type="button"
-              className={`dh-nav-item nav-item${isActive ? ' active' : ''}`}
-              data-nav={entry.id}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => {
-                onSidebarNavigate?.()
-                selectSubView(entry.id)
-              }}
-            >
-              <SubNavIcon id={entry.id} />
-              <span className="dh-nav-label">{t(entry.labelKey)}</span>
-            </button>
-          )
-        })}
+        {navEntries.map((entry) => navRow(entry, false))}
       </nav>
       {/* RV-14 / VS-9: the wrap is the one scroller; nav, folders and sources scroll together (as the web) */}
       <div className="dh-sidebar-folders">
@@ -2933,34 +2951,46 @@ export function DocumentsHome({
               {t('dlNavElsewhere')}
             </span>
           </div>
-          {ELSEWHERE_SOURCES.map((row) => {
-            const current =
-              !sidebarIdle && subView === 'elsewhere' && elsewhereSource === row.source
-            return (
-              <button
-                key={row.source}
-                type="button"
-                className={`dh-nav-item nav-item${current ? ' active' : ''}`}
-                data-source={row.source}
-                aria-current={current ? 'page' : undefined}
-                onClick={() => {
-                  onSidebarNavigate?.()
-                  openElsewhere(row.source)
-                }}
-              >
-                <span
-                  className={`dl-side-tile tone-${row.tone}`}
-                  data-tone={row.tone}
-                  aria-hidden="true"
+          <div className="dl-side-tiles">
+            {ELSEWHERE_SOURCES.map((row) => {
+              const current =
+                !sidebarIdle && subView === 'elsewhere' && elsewhereSource === row.source
+              return (
+                <button
+                  key={row.source}
+                  type="button"
+                  className="dl-side-module"
+                  data-source={row.source}
+                  aria-label={t(row.labelKey)}
+                  title={t(row.labelKey)}
+                  aria-current={current ? 'page' : undefined}
+                  onClick={() => {
+                    onSidebarNavigate?.()
+                    openElsewhere(row.source)
+                  }}
                 >
-                  <SourceGlyph source={row.source} />
-                </span>
-                <span className="dl-side-label">{t(row.labelKey)}</span>
-              </button>
-            )
-          })}
+                  <span
+                    className={`dl-side-tile tone-${row.tone}`}
+                    data-tone={row.tone}
+                    aria-hidden="true"
+                  >
+                    <SourceGlyph source={row.source} />
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
+    </div>
+  )
+
+  const sidebarContent = (
+    <div className="dh-side">
+      {sidebarScroll}
+      <div className="dh-dock home-area-nav" role="group" aria-label={t('uhSidebarDock')}>
+        {dockEntries.map((entry) => navRow(entry, true))}
+      </div>
     </div>
   )
 
@@ -3090,6 +3120,19 @@ export function DocumentsHome({
           )}
           {!folderHeader && !(driveFolder && drive.selectedConnection) && (
             <div className="dh-toolbar-spacer" />
+          )}
+          {(subView === 'shared-with-me' || subView === 'shared-by-me') && (
+            <SharedTabs
+              key={workspaceId}
+              workspaceId={workspaceId}
+              value={subView}
+              count={
+                page.status === 'ready' && !query && !hasActiveFilters(filters)
+                  ? loadedCount(page.items.length, page.nextCursor !== null)
+                  : null
+              }
+              onChange={selectSubView}
+            />
           )}
           {(!driveView || drive.sidebarState.visible) && (
             <div className="dh-search-box" role="search">

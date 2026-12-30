@@ -12,6 +12,67 @@
   overflow-y: auto;
 }
 
+/* UNI-3045: the column that scrolls, and the footer dock under it (web documents-sidebar.tsx) */
+.dh-side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.dh-dock.home-area-nav {
+  flex: none;
+  flex-direction: row;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* the web's DockItem: the glyph over a short caption */
+.dh-dock .dh-dock-item {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: auto;
+  min-height: 48px;
+  padding: 4px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.dh-dock .dh-dock-item .dh-nav-label {
+  flex: none;
+  max-width: 100%;
+}
+
+.dh-dock .dh-dock-item.active {
+  background: var(--tint-blue);
+  color: var(--accent-text);
+}
+
+/* the web's NavItem rows: 36px, the current row on the brand tint */
+.dh-subnav .dh-nav-item.nav-item {
+  height: 36px;
+  gap: 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.dh-subnav .dh-nav-item.nav-item.active {
+  background: var(--tint-blue);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.dh-subnav .dh-nav-item.nav-item.active .dh-nav-icon {
+  color: var(--accent-text);
+}
+
 .dh-sidebar-wrap > .dh-subnav,
 .dh-sidebar-wrap > .dh-sidebar-folders {
   flex: none;
@@ -32,56 +93,81 @@
   border-top: 1px solid var(--border);
 }
 
-/* the web's IconTile size xs, variant solid: a 20px square, 5px corners, a 12px glyph on the
-   module's saturated fill. The app's tint tokens carry the saturated colour as `-fg`; the glyph
-   reads --surface on it (white in light, the dark surface on the lighter dark-theme fill). */
-.dl-side-tile {
-  display: inline-flex;
+/* the web's ModuleButton: the module's soft tile alone, 40px, a ring on the current one */
+.dl-side-tiles {
+  display: flex;
+  gap: 8px;
+  padding: 0 8px 4px;
+}
+
+.dl-side-module {
+  display: flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  color: var(--surface);
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    box-shadow 0.12s ease,
+    translate 0.12s ease;
+}
+
+.dl-side-module:hover {
+  translate: 0 -1px;
+}
+
+.dl-side-module[aria-current='page'] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.dl-side-module:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dl-side-module:hover {
+    translate: none;
+  }
+}
+
+.dl-side-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
 }
 
 .dl-side-tile svg {
-  width: 12px;
-  height: 12px;
-}
-
-/* RV-13: the rows are .nav-item rows, and home.css colours every svg inside one (.nav-item svg grey,
-   :hover --text, .active --accent). One rule per state, each more specific than its home.css
-   twin, keeps the glyph on its tile tone at rest, on hover and on the current row. */
-.nav-item .dl-side-tile svg,
-.nav-item:hover .dl-side-tile svg,
-.nav-item.active .dl-side-tile svg {
-  color: var(--surface);
+  width: 20px;
+  height: 20px;
 }
 
 .dl-side-tile.tone-blue {
-  background: var(--tint-blue-fg);
+  background: var(--tint-blue);
+  color: var(--tint-blue-fg);
 }
 
 .dl-side-tile.tone-violet {
-  background: var(--tint-violet-fg);
+  background: var(--tint-violet);
+  color: var(--tint-violet-fg);
 }
 
 .dl-side-tile.tone-orange {
-  background: var(--tint-orange-fg);
+  background: var(--tint-orange);
+  color: var(--tint-orange-fg);
 }
 
 .dl-side-tile.tone-green {
-  background: var(--tint-green-fg);
-}
-
-.dl-side-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  background: var(--tint-green);
+  color: var(--tint-green-fg);
 }
 
 /* VS-8: with the root row hidden the My Folder stand-in is a top-level row, not a child of the root.

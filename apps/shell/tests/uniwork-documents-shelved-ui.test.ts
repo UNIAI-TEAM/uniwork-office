@@ -202,7 +202,7 @@ describe('UNI-1961 Documents home Lưu trữ (Archive) view', () => {
     )
   }
 
-  it('lists Lưu trữ in the sub-nav between Tôi đã chia sẻ and Thùng rác', async () => {
+  it('lists Lưu trữ in the sidebar dock before Thùng rác', async () => {
     await mount()
     const nav = Array.from(
       sidebarSlot.querySelectorAll<HTMLButtonElement>('.home-area-nav .nav-item'),
@@ -212,11 +212,10 @@ describe('UNI-1961 Documents home Lưu trữ (Archive) view', () => {
       'recent',
       'starred',
       'shared-with-me',
-      'shared-by-me',
       'archive',
       'trash',
     ])
-    expect(nav[5]!.textContent?.trim()).toBe('Lưu trữ')
+    expect(nav[4]!.textContent?.trim()).toBe('Lưu trữ')
   })
 
   it('loads the shelf and draws the web heading, intro, toolbar and columns, in the server order', async () => {

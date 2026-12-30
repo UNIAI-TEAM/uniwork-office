@@ -405,10 +405,14 @@ describe('UNI-1957 Documents parity', () => {
       expectNoNotice()
       const nav = (id: string) =>
         sidebarSlot.querySelector<HTMLElement>(`.home-area-nav .nav-item[data-nav="${id}"]`)!
-      for (const id of ['recent', 'shared-with-me', 'shared-by-me', 'trash', 'workspace']) {
+      for (const id of ['recent', 'shared-with-me', 'trash', 'workspace']) {
         await click(nav(id))
         expectNoNotice()
       }
+      await click(nav('shared-with-me'))
+      await click(host.querySelector('[data-tab="shared-by-me"]')!)
+      expectNoNotice()
+      await click(nav('workspace'))
       // My Folder is the tree row now
       const treeRow = myFolderTitles()[0]!.closest<HTMLElement>('[role="treeitem"]')!
       await click(treeRow)

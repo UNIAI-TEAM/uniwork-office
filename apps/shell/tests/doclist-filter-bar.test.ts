@@ -420,7 +420,10 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
         expect(Array.from(toolbar.children).map((el) => el.className.split(' ')[0])).toEqual(
           expect.arrayContaining(['dh-title-group', 'dh-toolbar-spacer', 'dh-search-box']),
         )
-        expect(box!.previousElementSibling!.className).toBe('dh-toolbar-spacer')
+        // Chia sẻ keeps its two tabs between the spacer and the search box
+        expect(box!.previousElementSibling!.className).toBe(
+          toolbar.querySelector('.dh-tabs') ? 'dh-tabs' : 'dh-toolbar-spacer',
+        )
         // not inside the filter bar and not above the toolbar
         expect(host.querySelector('.dh-filter-bar .dh-search-box')).toBeNull()
         expect(host.querySelectorAll('.dh-search-box')).toHaveLength(1)

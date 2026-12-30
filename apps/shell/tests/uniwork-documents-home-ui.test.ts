@@ -322,7 +322,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       'recent',
       'starred',
       'shared-with-me',
-      'shared-by-me',
       'archive',
       'trash',
     ])
@@ -331,8 +330,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       'Tài liệu của workspace',
       'Gần đây',
       'Gắn sao',
-      'Được chia sẻ với tôi',
-      'Tôi đã chia sẻ',
+      'Chia sẻ',
       'Lưu trữ',
       'Thùng rác',
     ])
@@ -429,6 +427,15 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     await flush()
 
     const clickNav = async (id: string) => {
+      // Bởi tôi is a tab of the Chia sẻ screen, not a sidebar row (UNI-3045)
+      if (id === 'shared-by-me') {
+        await clickNav('shared-with-me')
+        await act(async () => {
+          host.querySelector<HTMLButtonElement>('[data-tab="shared-by-me"]')!.click()
+        })
+        await flush()
+        return
+      }
       const btn = sidebarSlot.querySelector<HTMLButtonElement>(`.nav-item[data-nav="${id}"]`)
       expect(btn).not.toBeNull()
       await act(async () => {
@@ -792,6 +799,15 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     await flush()
 
     const clickNav = async (id: string) => {
+      // Bởi tôi is a tab of the Chia sẻ screen, not a sidebar row (UNI-3045)
+      if (id === 'shared-by-me') {
+        await clickNav('shared-with-me')
+        await act(async () => {
+          host.querySelector<HTMLButtonElement>('[data-tab="shared-by-me"]')!.click()
+        })
+        await flush()
+        return
+      }
       const btn = sidebarSlot.querySelector<HTMLButtonElement>(`.nav-item[data-nav="${id}"]`)
       expect(btn).not.toBeNull()
       await act(async () => {
@@ -2696,6 +2712,15 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
   })
 
   async function clickNavItem(id: string) {
+    // Bởi tôi is a tab of the Chia sẻ screen, not a sidebar row (UNI-3045)
+    if (id === 'shared-by-me') {
+      await clickNavItem('shared-with-me')
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-tab="shared-by-me"]')!.click()
+      })
+      await flush()
+      return
+    }
     const btn = sidebarSlot.querySelector<HTMLButtonElement>(`.nav-item[data-nav="${id}"]`)
     expect(btn).not.toBeNull()
     await act(async () => {
