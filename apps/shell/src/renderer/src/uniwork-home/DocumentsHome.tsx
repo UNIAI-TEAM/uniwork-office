@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { DragEvent as ReactDragEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type {
@@ -181,7 +181,8 @@ import { FilterBar, useDocListFilters } from '../doclist/FilterBar'
 import { buildRowMenu } from '../doclist/row-menu'
 import type { DocSubline } from '../doclist/DocRow'
 import { pruneSelection, selectedDocsOf } from '../doclist/selection'
-import { screenOfSubView, specialPresent, wireSortOf } from '../doclist/table-model'
+import { formatListDate } from '../doclist/format'
+import { editorNameOf, screenOfSubView, specialPresent, wireSortOf } from '../doclist/table-model'
 import { RecentSegmentControl, useRecentSegment } from '../doclist/RecentSegment'
 import { useDocListSort } from '../doclist/use-doc-list-sort'
 import { loadedCount, SharedTabs } from './SharedTabs'
@@ -3447,6 +3448,19 @@ export function DocumentsHome({
                         const title = entryTitleOf(folder, myFolderLabel)
                         const menuItems = folderCardMenuFor(folder)
                         const mine = isMyFolder(folder)
+                        // the web's second line: Trống, who last changed it, when
+                        const meta = [
+                          // UNI-2066: `isEmpty` is computed for me by the server; only a real true says it
+                          folder.isEmpty === true ? (
+                            <span key="empty" className="dh-folder-empty">
+                              {t('ufCardEmpty')}
+                            </span>
+                          ) : null,
+                          editorNameOf(folder),
+                          folder.updatedAt
+                            ? formatListDate(folder.updatedAt, new Date(), dateLocale, t)
+                            : null,
+                        ].filter(Boolean)
                         const folderSearchPath =
                           query.length > 0 && folder.path
                             ? shortPath(
@@ -3468,15 +3482,11 @@ export function DocumentsHome({
                               <span className="dh-folder-icon" aria-hidden="true">
                                 {mine ? <MyFolderGlyph /> : <FolderGlyph />}
                               </span>
-                              {folderSearchPath ? (
-                                <span style={{ minWidth: 0, flex: 1 }}>
-                                  <span
-                                    className="dh-folder-name"
-                                    title={title}
-                                    style={{ display: 'block' }}
-                                  >
-                                    {title}
-                                  </span>
+                              <span className="dh-folder-text">
+                                <span className="dh-folder-name" title={title}>
+                                  {title}
+                                </span>
+                                {folderSearchPath && (
                                   <span
                                     className="dh-doc-subpath uwf-path"
                                     title={folderSearchPath.full}
@@ -3486,16 +3496,18 @@ export function DocumentsHome({
                                       {t('ufPathLabel', { path: folderSearchPath.full })}
                                     </span>
                                   </span>
-                                </span>
-                              ) : (
-                                <span className="dh-folder-name" title={title}>
-                                  {title}
-                                </span>
-                              )}
-                              {/* UNI-2066: `isEmpty` is computed for me by the server; only a real true says it */}
-                              {folder.isEmpty === true && (
-                                <span className="dh-folder-empty">{t('ufCardEmpty')}</span>
-                              )}
+                                )}
+                                {meta.length > 0 && (
+                                  <span className="dh-folder-meta">
+                                    {meta.map((part, i) => (
+                                      <Fragment key={i}>
+                                        {i > 0 && ' · '}
+                                        {part}
+                                      </Fragment>
+                                    ))}
+                                  </span>
+                                )}
+                              </span>
                             </button>
                             {menuItems.length > 0 && (
                               <span

@@ -264,12 +264,13 @@ describe('A1: a folder row has an empty Access cell', () => {
     }
   })
 
-  it('a file row keeps its pill and level line', async () => {
+  // the level moved to the name's tooltip, as the web (documents-table)
+  it('a file row keeps its pill, with no level line', async () => {
     await mount(createElement(AccessContent, { doc: file }), 'vi')
     expect(host.querySelector('.dh-vis-badge')?.textContent).toBe(
       uniworkDocListStrings.vi.dlAccessWorkspace,
     )
-    expect(host.querySelector('.dh-level-sub')).not.toBeNull()
+    expect(host.querySelector('.dh-level-sub')).toBeNull()
   })
 })
 

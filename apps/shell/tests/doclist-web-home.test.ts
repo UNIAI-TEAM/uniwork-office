@@ -381,3 +381,31 @@ describe('the table (web docListSpec): Tên, Ai thấy, Sửa gần nhất', () 
     expect(line.querySelector('.dh-level-sub')).toBeNull()
   })
 })
+
+describe('the folder cards (web documents-folders-grid)', () => {
+  const folder = (id: string, over: Partial<DocumentsHomeDoc> = {}): DocumentsHomeDoc => ({
+    id,
+    workspaceId: 'ws-1',
+    title: id,
+    kind: 'folder',
+    parentId: null,
+    updatedAt: '2026-10-03T01:00:00.000Z',
+    ...over,
+  })
+  const serve = (items: DocumentsHomeDoc[]) =>
+    api.uniworkListChildren!.mockImplementation(async () => ok({ items, nextCursor: null }))
+  const meta = (id: string) =>
+    host.querySelector(`.dh-folder-card[data-folder-id="${id}"] .dh-folder-meta`)?.textContent
+
+  it('says who last changed a folder and when, under its name', async () => {
+    serve([folder('plans', { updatedByName: 'Trần Hà' })])
+    await mount()
+    expect(meta('plans')).toMatch(/^Trần Hà · .*(03\/10|3\/10|3 thg 10)/)
+  })
+
+  it('puts Trống first, and says only what the server sent', async () => {
+    serve([folder('empty', { isEmpty: true, updatedByName: 'Lan', updatedAt: '' })])
+    await mount()
+    expect(meta('empty')).toBe('Trống · Lan')
+  })
+})
