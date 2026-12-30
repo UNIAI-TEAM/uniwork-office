@@ -94,6 +94,21 @@ export const fr = {
   uhEmptySharedByMe: 'Vous n’avez encore partagé aucun document.',
   uhEmptyTrash: 'La corbeille est vide.',
   uhEmptyStarred: 'Aucun document suivi pour l’instant.',
+  uhEmptyUploadHint: 'Cliquez sur Nouveau ci-dessus ou déposez des fichiers ici pour les importer.',
+  uhEmptyViewOnly: 'Vous pouvez seulement consulter ce dossier.',
+  uhEmptyOutsideTitle: 'Aucun document hors des dossiers',
+  uhEmptyOutsideHint:
+    'Regardez dans les dossiers ci-dessus, cliquez sur Nouveau ou déposez des fichiers ici pour les importer hors des dossiers.',
+  uhEmptyRecentHint: 'Les documents que vous ouvrez ou modifiez apparaissent ici.',
+  uhEmptyStarredHint:
+    "Ajoutez une étoile depuis le menu ⋯ d'une ligne pour retrouver vite un document.",
+  uhEmptySharedWithMeHint: "Les documents que d'autres partagent avec vous apparaissent ici.",
+  uhEmptySharedByMeHint:
+    "Vos documents et dossiers partagés avec d'autres ou avec l'espace de travail apparaissent ici.",
+  uhEmptyTrashHint: 'Les documents supprimés restent ici 30 jours.',
+  uhDropHint: 'Déposez des fichiers sur la liste pour les importer.',
+  uhDropRow: 'Déposez des fichiers ou des dossiers ici',
+  uhDropRowPick: 'Choisir des fichiers',
   uhStarDone: '{title} ajouté aux suivis',
   uhUnstarDone: '{title} retiré des suivis',
   uhStarFailed: 'Impossible de modifier le suivi de {title}',

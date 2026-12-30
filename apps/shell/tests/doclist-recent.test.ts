@@ -337,14 +337,14 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
   })
 
   describe('the groups', () => {
-    it('count their documents in the header: "· 2 tài liệu", "· 1 tài liệu"', async () => {
+    it('count their documents in the header: the number alone, as the web', async () => {
       await mount('recent')
       const header = (group: string) =>
         host.querySelector<HTMLElement>(`.dh-group-row[data-group="${group}"] button`)?.textContent
-      expect(header('today')).toBe('Hôm nay· 2 tài liệu')
-      expect(header('yesterday')).toBe('Hôm qua· 1 tài liệu')
-      expect(header('this_week')).toBe('Tuần này· 1 tài liệu')
-      expect(header('earlier')).toBe('Trước đó· 1 tài liệu')
+      expect(header('today')).toBe('Hôm nay2')
+      expect(header('yesterday')).toBe('Hôm qua1')
+      expect(header('this_week')).toBe('Tuần này1')
+      expect(header('earlier')).toBe('Trước đó1')
     })
 
     // R-FE3 L5: the last run of a paged list is partial until the next page lands
@@ -355,9 +355,9 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       await mount('recent')
       const header = (group: string) =>
         host.querySelector<HTMLElement>(`.dh-group-row[data-group="${group}"] button`)?.textContent
-      expect(header('today')).toBe('Hôm nay· 2 tài liệu')
-      expect(header('yesterday')).toBe('Hôm qua· 1 tài liệu')
-      expect(header('this_week')).toBe('Tuần này· 1 tài liệu')
+      expect(header('today')).toBe('Hôm nay2')
+      expect(header('yesterday')).toBe('Hôm qua1')
+      expect(header('this_week')).toBe('Tuần này1')
       // the last run may continue on the next page: the label stands alone
       expect(header('earlier')).toBe('Trước đó')
     })
@@ -366,8 +366,8 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       await mount('recent', 'en')
       const header = (group: string) =>
         host.querySelector<HTMLElement>(`.dh-group-row[data-group="${group}"] button`)?.textContent
-      expect(header('today')).toBe('Today· 2 documents')
-      expect(header('yesterday')).toBe('Yesterday· 1 document')
+      expect(header('today')).toBe('Today2')
+      expect(header('yesterday')).toBe('Yesterday1')
     })
   })
 
@@ -393,7 +393,8 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       const where = (id: string) =>
         host.querySelector(`[data-doc-id="${id}"] .dh-doc-subpath`)?.textContent ?? null
       expect(where('in-folder')).toBe('Hợp đồng')
-      expect(where('at-root')).toBe('Tài liệu (gốc)')
+      // as the web: a document of the root names no folder
+      expect(where('at-root')).toBeNull()
       // a folder the tree does not know is not guessed
       expect(where('lost')).toBeNull()
     })
@@ -412,7 +413,7 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
     it('keeps the plain message when nothing narrows the list', async () => {
       recentItems = []
       await mount('recent')
-      expect(host.querySelector('.dh-empty')?.textContent).toBe('Chưa có tài liệu gần đây.')
+      expect(host.querySelector('.dh-empty')?.textContent).toBe('Chưa có tài liệu nào gần đây')
     })
   })
 })

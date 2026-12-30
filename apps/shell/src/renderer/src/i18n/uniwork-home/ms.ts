@@ -93,6 +93,21 @@ export const ms = {
   uhEmptySharedByMe: 'Anda belum berkongsi sebarang dokumen lagi.',
   uhEmptyTrash: 'Sampah kosong.',
   uhEmptyStarred: 'Belum ada dokumen berbintang.',
+  uhEmptyUploadHint: 'Tekan Baharu di atas, atau lepaskan fail di sini untuk memuat naik.',
+  uhEmptyViewOnly: 'Anda hanya boleh melihat folder ini.',
+  uhEmptyOutsideTitle: 'Tiada dokumen di luar folder',
+  uhEmptyOutsideHint:
+    'Lihat dalam folder di atas, tekan Baharu, atau lepaskan fail di sini untuk memuat naik di luar folder.',
+  uhEmptyRecentHint: 'Dokumen yang anda buka atau edit dipaparkan di sini.',
+  uhEmptyStarredHint:
+    'Bintangkan dokumen daripada menu ⋯ pada baris untuk mencarinya semula dengan cepat.',
+  uhEmptySharedWithMeHint: 'Dokumen yang orang lain kongsi dengan anda dipaparkan di sini.',
+  uhEmptySharedByMeHint:
+    'Dokumen dan folder milik anda yang dikongsi dengan orang lain atau ruang kerja dipaparkan di sini.',
+  uhEmptyTrashHint: 'Dokumen yang dipadam kekal di sini selama 30 hari.',
+  uhDropHint: 'Lepaskan fail pada senarai untuk memuat naik.',
+  uhDropRow: 'Lepaskan fail atau folder di sini',
+  uhDropRowPick: 'Pilih fail',
   uhStarDone: '{title} diberi bintang',
   uhUnstarDone: 'Bintang {title} dialih keluar',
   uhStarFailed: 'Tidak dapat menukar bintang {title}',

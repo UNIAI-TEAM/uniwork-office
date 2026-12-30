@@ -563,7 +563,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     api.uniworkListSharedWithMe.mockResolvedValueOnce(ok({ documents: [], nextCursor: null }))
     await clickNav('shared-with-me')
     expect(host.querySelector('.dh-empty')?.textContent?.trim()).toBe(
-      'Chưa có tài liệu nào được chia sẻ với bạn.',
+      'Chưa có tài liệu nào được chia sẻ với bạn',
     )
 
     // Trash -> uniworkListTrash + restore action ("Khôi phục")
@@ -1001,9 +1001,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       host.querySelector<HTMLButtonElement>('.uw-pick-state button')!.click()
     })
     await flush()
-    expect(host.querySelector('.dh-empty')?.textContent?.trim()).toBe(
-      'Chưa có thư mục hoặc tài liệu nào trong workspace này.',
-    )
+    expect(host.querySelector('.dh-empty')?.textContent?.trim()).toBe('Workspace chưa có tài liệu')
 
     // 2. Recent loading -> rejected promise (DH1-R1-3) -> error -> empty
     let rejectRecent!: (err: Error) => void
@@ -1030,7 +1028,9 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       host.querySelector<HTMLButtonElement>('.uw-pick-state button')!.click()
     })
     await flush()
-    expect(host.querySelector('.dh-empty')?.textContent?.trim()).toBe('Chưa có tài liệu gần đây.')
+    expect(host.querySelector('.dh-empty')?.textContent?.trim()).toBe(
+      'Chưa có tài liệu nào gần đây',
+    )
 
     // 3. Trash loading -> error -> empty
     let resolveTrash!: (val: unknown) => void
@@ -1057,7 +1057,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       host.querySelector<HTMLButtonElement>('.uw-pick-state button')!.click()
     })
     await flush()
-    expect(host.querySelector('.dh-empty')?.textContent?.trim()).toBe('Thùng rác trống.')
+    expect(host.querySelector('.dh-empty')?.textContent?.trim()).toBe('Thùng rác đang trống')
 
     // 4. loadMore rejection on sub-view resets loadingMore: false so "Tải thêm" is usable again (DH1-R1-3)
     api.uniworkListDocuments.mockResolvedValueOnce(

@@ -220,6 +220,8 @@ export type ElsewhereSource = 'chat' | 'meeting' | 'email' | 'task'
  */
 /** the Google Drive node's key in the sidebar's expanded set (folder ids are uuids, so it cannot clash) */
 const DRIVE_NODE_KEY = 'drive:google'
+// web folder-view-parts.tsx: a folder with up to this many items shows the drop row
+const DROP_ROW_MAX_ITEMS = 8
 /** a Drive account row's key in that set (its folder nodes are shown); connection ids are uuids */
 const driveAccountKey = (connectionId: string) => `drive:account:${connectionId}`
 
@@ -2578,9 +2580,9 @@ export function DocumentsHome({
     const workspace = doc.workspaceName?.trim()
     if (subView === 'shared-with-me' && workspace) return { short: workspace, full: workspace }
     if (subView === 'recent') {
-      // the board's "where" line: the folder the document sits in (the root has its own name; a
-      // folder the loaded tree does not hold is not guessed)
-      const parent = doc.parentId ? index.get(doc.parentId)?.title : t('ufRoot')
+      // as the web: the folder the document sits in; nothing for the root, and a folder the
+      // loaded tree does not hold is not guessed
+      const parent = doc.parentId ? index.get(doc.parentId)?.title : undefined
       return parent ? { short: parent, full: parent } : null
     }
     return null
@@ -2768,8 +2770,45 @@ export function DocumentsHome({
         return folderId ? 'uhEmptyFolder' : 'uhEmptyWorkspace'
     }
   }, [query, filters, subView, folderId, recentSegment])
-  // a search has its own empty state (ListState); every other list says what it lacks
-  const emptyMessage = emptyMessageKey ? t(emptyMessageKey) : ''
+  // a search has its own empty state (ListState); every other list says what it lacks, as the
+  // web's documents-empty-copy.tsx: a title, a line under it, and in a folder a new folder
+  const emptyFolderId =
+    subView === 'workspace' ? folderId : subView === 'my-folder' ? resolvedMyFolderId : null
+  const emptyOutsideFolders =
+    emptyMessageKey === 'uhEmptyWorkspace' && folders.length > 0 && folderId === null
+  const emptyMessage = emptyOutsideFolders
+    ? t('uhEmptyOutsideTitle')
+    : emptyMessageKey
+      ? t(emptyMessageKey)
+      : ''
+  const emptyHintKey: StringKey | null = emptyOutsideFolders
+    ? 'uhEmptyOutsideHint'
+    : emptyMessageKey === 'uhEmptyWorkspace' ||
+        emptyMessageKey === 'uhEmptyFolder' ||
+        emptyMessageKey === 'uhEmptyMyFolder'
+      ? openFolderCreatable
+        ? 'uhEmptyUploadHint'
+        : 'uhEmptyViewOnly'
+      : emptyMessageKey === 'uhEmptyRecent'
+        ? 'uhEmptyRecentHint'
+        : emptyMessageKey === 'uhEmptyStarred'
+          ? 'uhEmptyStarredHint'
+          : emptyMessageKey === 'uhEmptySharedWithMe'
+            ? 'uhEmptySharedWithMeHint'
+            : emptyMessageKey === 'uhEmptySharedByMe'
+              ? 'uhEmptySharedByMeHint'
+              : emptyMessageKey === 'uhEmptyTrash'
+                ? 'uhEmptyTrashHint'
+                : null
+  // the web's line under a filled folder: a dashed row while it holds few items, else one sentence
+  const dropNote =
+    !libraryEnabled || query.length > 0 || hasActiveFilters(filters) || tableRows.length === 0
+      ? null
+      : emptyFolderId !== null &&
+          page.nextCursor === null &&
+          folders.length + tableRows.length <= DROP_ROW_MAX_ITEMS
+        ? 'row'
+        : 'hint'
 
   const treeSelectedKey = useMemo(() => {
     if (sidebarIdle) return '\u0000none'
@@ -3397,12 +3436,23 @@ export function DocumentsHome({
             )}
             {shelfView && shelvedBy !== null && <ShelvedLoadedOnlyNote />}
 
+            {dropNote === 'row' && (
+              <div className="dh-drop-row">
+                <span>{t('uhDropRow')}</span>
+                <span aria-hidden="true">·</span>
+                <button type="button" onClick={() => setUploadModal(true)}>
+                  {t('uhDropRowPick')}
+                </button>
+              </div>
+            )}
+            {dropNote === 'hint' && <p className="dh-drop-hint">{t('uhDropHint')}</p>}
+
             {((page.status === 'loading' && page.items.length === 0) ||
               (autoLoadingSearchPages && shownCount === 0) ||
               (elsewhereView && sources.status === 'loading')) && (
               <div className="uw-pick-skeleton" role="status" aria-busy="true">
                 <span className="uw-sr-only">{t('uwPickLoading')}</span>
-                {[0, 1, 2].map((i) => (
+                {[0, 1, 2, 3, 4, 5].map((i) => (
                   <div className="uw-pick-skel-row" key={i} aria-hidden="true">
                     <span className="uw-skel uw-skel-icon" />
                     <span className="uw-skel-lines">
@@ -3575,8 +3625,34 @@ export function DocumentsHome({
                         />
                       )
                     ) : (
-                      <div className="dh-empty" role="status">
-                        {emptyMessage}
+                      <div className="dh-empty-state" role="status">
+                        <span className="dh-empty-tile" aria-hidden="true">
+                          <svg
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2" />
+                          </svg>
+                        </span>
+                        <p className="dh-empty">{emptyMessage}</p>
+                        {emptyHintKey && <p className="dh-empty-desc">{t(emptyHintKey)}</p>}
+                        {emptyFolderId !== null &&
+                          openFolderCreatable &&
+                          emptyHintKey === 'uhEmptyUploadHint' && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary dh-empty-action"
+                              onClick={createFolderHere}
+                            >
+                              {t('ufNewFolder')}
+                            </button>
+                          )}
                       </div>
                     )
                   ) : (

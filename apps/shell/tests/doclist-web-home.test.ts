@@ -409,3 +409,82 @@ describe('the folder cards (web documents-folders-grid)', () => {
     expect(meta('empty')).toBe('Trống · Lan')
   })
 })
+
+describe('the empty, loading and drop states (web documents-empty-copy, documents-library-list)', () => {
+  const folderTree = [
+    { id: 'plans', title: 'Giáo án', kind: 'folder', parentId: null, children: [] },
+  ]
+  const title = () => host.querySelector('.dh-empty-state .dh-empty')?.textContent
+  const hint = () => host.querySelector('.dh-empty-state .dh-empty-desc')?.textContent
+  const folder = (id: string): DocumentsHomeDoc => ({
+    id,
+    workspaceId: 'ws-1',
+    title: id,
+    kind: 'folder',
+    parentId: null,
+    updatedAt: '2026-10-03T01:00:00.000Z',
+  })
+
+  it('an empty folder says so as the web does and offers a new folder', async () => {
+    api.uniworkFolderTree!.mockImplementation(async () => ok(folderTree))
+    await mount('workspace', { initialFolderId: 'plans' })
+    expect(title()).toBe('Thư mục này chưa có gì')
+    expect(hint()).toBe('Bấm Tạo mới phía trên, hoặc kéo thả tệp vào đây để tải lên.')
+    expect(host.querySelector('.dh-empty-state svg')).not.toBeNull()
+    expect(host.querySelector('.dh-empty-state button')?.textContent).toBe('Thư mục mới')
+  })
+
+  it('an empty workspace root says it has no documents, with no button', async () => {
+    await mount()
+    expect(title()).toBe('Workspace chưa có tài liệu')
+    expect(host.querySelector('.dh-empty-state button')).toBeNull()
+  })
+
+  it('a root with folders only says nothing sits outside them', async () => {
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: [folder('plans')], nextCursor: null }),
+    )
+    await mount()
+    expect(title()).toBe('Không có tài liệu nào ngoài thư mục')
+  })
+
+  it('a collection screen says its title and what will show there', async () => {
+    await mount('starred')
+    expect(title()).toBe('Chưa gắn sao tài liệu nào')
+    expect(hint()).toBe('Gắn sao từ menu ⋯ của một dòng để tìm lại nhanh.')
+  })
+
+  it('loads as six bars', async () => {
+    api.uniworkListChildren!.mockImplementation(() => new Promise(() => {}))
+    await mount()
+    expect(host.querySelectorAll('.uw-pick-skel-row')).toHaveLength(6)
+  })
+
+  it('says under the table that files can be dropped', async () => {
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({
+        items: [{ ...folder('a'), title: 'a.docx', kind: 'file', format: 'docx' }],
+        nextCursor: null,
+      }),
+    )
+    await mount()
+    expect(host.querySelector('.dh-drop-hint')?.textContent).toBe(
+      'Kéo thả tệp vào bảng để tải lên.',
+    )
+  })
+
+  it('offers to choose files under a folder with a few items', async () => {
+    api.uniworkFolderTree!.mockImplementation(async () => ok(folderTree))
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({
+        items: [{ ...folder('a'), title: 'a.docx', kind: 'file', format: 'docx' }],
+        nextCursor: null,
+      }),
+    )
+    await mount('workspace', { initialFolderId: 'plans' })
+    const row = host.querySelector('.dh-drop-row')!
+    expect(row.textContent).toBe('Thả tệp hoặc thư mục vào đây·Chọn tệp')
+    expect(row.querySelector('button')?.textContent).toBe('Chọn tệp')
+    expect(host.querySelector('.dh-drop-hint')).toBeNull()
+  })
+})

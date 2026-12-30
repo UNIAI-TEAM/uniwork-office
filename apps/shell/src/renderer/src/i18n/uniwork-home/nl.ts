@@ -93,6 +93,21 @@ export const nl = {
   uhEmptySharedByMe: 'Je hebt nog geen documenten gedeeld.',
   uhEmptyTrash: 'Prullenbak is leeg.',
   uhEmptyStarred: 'Nog geen documenten met ster.',
+  uhEmptyUploadHint: 'Klik hierboven op Nieuw of sleep bestanden hierheen om ze te uploaden.',
+  uhEmptyViewOnly: 'U kunt deze map alleen bekijken.',
+  uhEmptyOutsideTitle: 'Geen documenten buiten mappen',
+  uhEmptyOutsideHint:
+    'Kijk in de mappen hierboven, klik op Nieuw of sleep bestanden hierheen om ze buiten de mappen te uploaden.',
+  uhEmptyRecentHint: 'Documenten die u opent of bewerkt, verschijnen hier.',
+  uhEmptyStarredHint:
+    'Geef een document een ster via het ⋯-menu van een rij om het snel terug te vinden.',
+  uhEmptySharedWithMeHint: 'Documenten die anderen met u delen, verschijnen hier.',
+  uhEmptySharedByMeHint:
+    'Uw documenten en mappen die u met anderen of de workspace deelt, verschijnen hier.',
+  uhEmptyTrashHint: 'Verwijderde documenten blijven hier 30 dagen.',
+  uhDropHint: 'Sleep bestanden op de lijst om ze te uploaden.',
+  uhDropRow: 'Sleep bestanden of mappen hierheen',
+  uhDropRowPick: 'Bestanden kiezen',
   uhStarDone: '{title} met ster gemarkeerd',
   uhUnstarDone: 'Ster van {title} verwijderd',
   uhStarFailed: 'Kon de ster van {title} niet wijzigen',

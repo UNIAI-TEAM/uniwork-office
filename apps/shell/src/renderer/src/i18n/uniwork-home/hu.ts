@@ -94,6 +94,21 @@ export const hu = {
   uhEmptySharedByMe: 'Ön még nem osztott meg dokumentumot.',
   uhEmptyTrash: 'A kuka üres.',
   uhEmptyStarred: 'Még nincsenek csillagozott dokumentumok.',
+  uhEmptyUploadHint: 'Kattintson fent az Új gombra, vagy húzza ide a feltöltendő fájlokat.',
+  uhEmptyViewOnly: 'Ezt a mappát csak megtekintheti.',
+  uhEmptyOutsideTitle: 'Nincs dokumentum a mappákon kívül',
+  uhEmptyOutsideHint:
+    'Nézze meg a fenti mappákat, kattintson az Új gombra, vagy húzza ide a fájlokat a mappákon kívüli feltöltéshez.',
+  uhEmptyRecentHint: 'Itt jelennek meg a megnyitott vagy szerkesztett dokumentumok.',
+  uhEmptyStarredHint:
+    'Csillagozzon meg egy dokumentumot a sor ⋯ menüjéből, hogy gyorsan megtalálja.',
+  uhEmptySharedWithMeHint: 'Itt jelennek meg a mások által Önnel megosztott dokumentumok.',
+  uhEmptySharedByMeHint:
+    'Itt jelennek meg az Ön másokkal vagy a munkaterülettel megosztott dokumentumai és mappái.',
+  uhEmptyTrashHint: 'A törölt dokumentumok 30 napig maradnak itt.',
+  uhDropHint: 'Húzzon fájlokat a listára a feltöltéshez.',
+  uhDropRow: 'Húzzon ide fájlokat vagy mappákat',
+  uhDropRowPick: 'Fájlok választása',
   uhStarDone: 'Csillagozva: {title}',
   uhUnstarDone: 'Csillagozás eltávolítva: {title}',
   uhStarFailed: 'Nem sikerült módosítani a csillagozást: {title}',

@@ -94,6 +94,21 @@ export const de = {
   uhEmptySharedByMe: 'Sie haben noch keine Dokumente freigegeben.',
   uhEmptyTrash: 'Der Papierkorb ist leer.',
   uhEmptyStarred: 'Noch keine markierten Dokumente.',
+  uhEmptyUploadHint: 'Oben auf „Neu“ klicken oder Dateien zum Hochladen hier ablegen.',
+  uhEmptyViewOnly: 'Sie können diesen Ordner nur ansehen.',
+  uhEmptyOutsideTitle: 'Keine Dokumente außerhalb von Ordnern',
+  uhEmptyOutsideHint:
+    'In den Ordnern oben nachsehen, auf „Neu“ klicken oder Dateien hier ablegen, um sie außerhalb hochzuladen.',
+  uhEmptyRecentHint: 'Dokumente, die Sie öffnen oder bearbeiten, erscheinen hier.',
+  uhEmptyStarredHint:
+    'Markieren Sie ein Dokument über das Menü ⋯ einer Zeile, um es schnell wiederzufinden.',
+  uhEmptySharedWithMeHint: 'Dokumente, die andere für Sie freigeben, erscheinen hier.',
+  uhEmptySharedByMeHint:
+    'Ihre Dokumente und Ordner, die Sie mit anderen oder dem Workspace teilen, erscheinen hier.',
+  uhEmptyTrashHint: 'Gelöschte Dokumente bleiben hier 30 Tage.',
+  uhDropHint: 'Dateien auf die Liste ziehen, um sie hochzuladen.',
+  uhDropRow: 'Dateien oder Ordner hier ablegen',
+  uhDropRowPick: 'Dateien wählen',
   uhStarDone: '{title} markiert',
   uhUnstarDone: 'Markierung von {title} entfernt',
   uhStarFailed: 'Die Markierung von {title} konnte nicht geändert werden',

@@ -144,8 +144,8 @@ describe('DocList: the special cells and groups (UNI-2047 A2c)', () => {
       el.getAttribute('data-doc-id'),
     )
   const groupHeaders = () => Array.from(host.querySelectorAll<HTMLElement>('.dh-group-row'))
-  // a header reads "Hôm nay · 2 tài liệu" (A-REC): the label is what comes before the count
-  const labelOf = (el: Element) => (el.textContent ?? '').replace(/·.*$/, '').trim()
+  // a header reads "Hôm nay 2" (as the web): the label is what comes before the count
+  const labelOf = (el: Element) => (el.textContent ?? '').replace(/\d+$/, '').trim()
   const groupToggle = (label: string) =>
     groupHeaders()
       .map((row) => row.querySelector<HTMLButtonElement>('button'))
@@ -677,7 +677,7 @@ describe('DocumentsHome: the Recent segment sends activity (UNI-2047 A2c)', () =
     await mount('recent')
     expect(
       Array.from(host.querySelectorAll('.dh-group-row')).map((row) =>
-        (row.textContent ?? '').replace(/·.*$/, '').trim(),
+        (row.textContent ?? '').replace(/\d+$/, '').trim(),
       ),
     ).toEqual(['Hôm nay', 'Hôm qua', 'Tuần này', 'Trước đó'])
   })
