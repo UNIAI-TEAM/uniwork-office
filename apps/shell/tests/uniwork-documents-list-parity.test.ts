@@ -494,11 +494,11 @@ describe('DocumentsHome Size column and short dates (UNI-1961 item 2)', () => {
     host.querySelector<HTMLElement>(`${selector} .${name}`)?.textContent?.trim()
 
   it.each([
-    ['vi', 'vi-VN', 'Dung lượng', '318 KB'],
-    ['en', 'en-US', 'Size', '318 KB'],
+    ['vi', 'vi-VN', '318 KB'],
+    ['en', 'en-US', '318 KB'],
   ] as const)(
-    '%s: Chọn, Name, Access, editor, Updated, Size, then the actions (UNI-2047 shared rules)',
-    async (lang, locale, size, docSize) => {
+    '%s: Chọn, Name, Who sees, Last edit, then the actions (the web columns)',
+    async (lang, locale, docSize) => {
       await renderHome(lang)
       const heads = Array.from(
         host.querySelectorAll<HTMLElement>('.dh-doc-head > [role="columnheader"]'),
@@ -507,21 +507,26 @@ describe('DocumentsHome Size column and short dates (UNI-1961 item 2)', () => {
         'dh-col-select',
         'dh-col-name',
         'dh-col-access',
-        'dh-col-person',
         'dh-col-time',
-        'dh-col-size',
         'dh-col-actions',
       ])
-      expect(heads[5]?.textContent).toBe(size)
 
       // the dates are the shared list dates (clock today, "Hôm qua", dd/MM, dd/MM/yyyy), not Intl short
       const now = new Date()
       const when = (iso: string) => formatListDate(iso, now, locale)
-      expect(cell('[data-doc-id="doc-1"]', 'dh-cell-size')).toBe(docSize)
-      expect(cell('[data-doc-id="doc-1"]', 'dh-cell-time')).toBe(when('2026-10-17T08:00:00.000Z'))
-      // a page has no size: "—" (UNI-2047), like a folder or a missing file
-      expect(cell('[data-doc-id="page-1"]', 'dh-cell-size')).toBe('—')
-      expect(cell('[data-doc-id="page-1"]', 'dh-cell-time')).toBe(when('2026-10-16T08:00:00.000Z'))
+      // the size has no column: it is the name's tooltip, and a page has none
+      const tip = (id: string) =>
+        host
+          .querySelector(`[data-doc-id="${id}"] :is(.dh-doc-open, .dh-doc-title)`)!
+          .getAttribute('title')
+      expect(tip('doc-1')).toContain(docSize)
+      expect(cell('[data-doc-id="doc-1"]', 'dh-cell-time')).toContain(
+        when('2026-10-17T08:00:00.000Z'),
+      )
+      expect(tip('page-1')).not.toMatch(/KB|MB/)
+      expect(cell('[data-doc-id="page-1"]', 'dh-cell-time')).toContain(
+        when('2026-10-16T08:00:00.000Z'),
+      )
     },
   )
 

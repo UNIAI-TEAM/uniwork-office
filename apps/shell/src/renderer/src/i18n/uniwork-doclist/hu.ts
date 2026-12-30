@@ -18,6 +18,8 @@ export const hu = {
   dlAccessRestricted: 'Privát',
   dlAccessWorkspace: 'Munkaterület',
   dlAccessShared: 'Megosztva',
+  dlAccessPeopleOne: '{count} személy',
+  dlAccessPeopleOther: '{count} személy',
   dlAccessOwner: 'Tulajdonos',
   dlAccessYou: 'Az Ön jogosultsága: {level}',
   dlLevelView: 'Megtekintés',

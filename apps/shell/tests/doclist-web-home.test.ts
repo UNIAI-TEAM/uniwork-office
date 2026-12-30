@@ -314,3 +314,70 @@ describe('the faces and the path, as the web draws them', () => {
     expect(glyph.getAttribute('fill')).toBe('none')
   })
 })
+
+describe('the table (web docListSpec): Tên, Ai thấy, Sửa gần nhất', () => {
+  const row = (id: string, at: string): DocumentsHomeDoc => ({
+    id,
+    workspaceId: 'ws-1',
+    title: `${id}.docx`,
+    format: 'docx',
+    updatedAt: at,
+    updatedById: 'u2',
+    updatedByName: 'Trần Hà',
+    sizeBytes: 2048,
+    visibility: 'workspace',
+    myLevel: 'manage',
+    kind: 'file',
+    parentId: null,
+  })
+  const serve = () => {
+    api.uniworkListDocuments!.mockImplementation(async () =>
+      page([row('a', '2026-10-01T01:00:00.000Z'), row('b', '2026-10-03T01:00:00.000Z')]),
+    )
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({
+        items: [row('a', '2026-10-01T01:00:00.000Z'), row('b', '2026-10-03T01:00:00.000Z')],
+        nextCursor: null,
+      }),
+    )
+  }
+  const headers = () =>
+    [...host.querySelectorAll('.dh-doc-head [role="columnheader"]')].map((h) =>
+      h.getAttribute('data-col'),
+    )
+  const ids = () =>
+    [...host.querySelectorAll('.dh-doc-row')].map((r) => r.getAttribute('data-doc-id'))
+
+  it('has no Cập nhật or Dung lượng column: who and when share one, named Sửa gần nhất', async () => {
+    serve()
+    await mount()
+    expect(headers()).toEqual(['select', 'name', 'access', 'updated', 'actions'])
+    const head = host.querySelector('.dh-doc-head')!
+    expect(head.querySelector('[data-col="access"]')!.textContent).toBe('Ai thấy')
+    expect(head.querySelector('[data-col="updated"]')!.textContent).toBe('Sửa gần nhất')
+    const cell = host.querySelector('.dh-doc-row [data-col="updated"]')!
+    expect(cell.querySelector('.dh-person-name')!.textContent).toBe('Trần Hà')
+    expect(cell.querySelector('.dh-edit-when')!.textContent).toMatch(/03\/10|3 thg 10|3\/10/)
+  })
+
+  it('sorts by the time of the edit, newest first until the header is pressed', async () => {
+    serve()
+    await mount()
+    const header = () => host.querySelector('.dh-doc-head [data-col="updated"]')!
+    expect(header().getAttribute('aria-sort')).toBe('descending')
+    expect(ids()).toEqual(['b', 'a'])
+    await click(header().querySelector('button'))
+    expect(header().getAttribute('aria-sort')).toBe('ascending')
+    expect(ids()).toEqual(['a', 'b'])
+  })
+
+  it('keeps the size and my level on the row, not in a column', async () => {
+    serve()
+    await mount()
+    const line = host.querySelector('.dh-doc-row')!
+    const name = line.querySelector('.dh-doc-open')!
+    expect(name.getAttribute('title')).toContain('2 KB')
+    expect(name.getAttribute('title')).toContain('Quản lý')
+    expect(line.querySelector('.dh-level-sub')).toBeNull()
+  })
+})

@@ -13,11 +13,13 @@ import {
 } from 'react'
 import { useI18n } from '../locale'
 import { shelverLabelOf, type DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
-import { ACCESS_PILL_KEY, accessPill, levelLine, type AccessPill } from './access'
+import { ACCESS_PILL_KEY, accessPill, type AccessPill } from './access'
 import {
   BUTTON_ACTIONS_WIDTH,
   COMPACT_WIDTH,
+  EDIT_WIDTH,
   hasButtonActions,
+  mergesEdit,
   showsRowButton,
   type ColumnId,
   type DocListScreen,
@@ -29,8 +31,8 @@ import { accessCellName, canShareRow } from './share-gate'
 import { editorAvatarUrlOf, editorInitials, editorNameOf, identityTint } from './table-model'
 import './access-button.css'
 
-/** the file / folder icon box of a table row (doclist-canvas: 32px on every screen) */
-export const DOC_ICON_SIZE = 32
+/** the file / folder icon box of a table row (the web's 24px, on every screen) */
+export const DOC_ICON_SIZE = 24
 
 /**
  * Grid track of each column. The fixed widths are the ones `columns.ts` builds
@@ -74,17 +76,28 @@ const STAR_ACTIONS_TRACK = 'var(--dh-star-actions-track, 76px)'
 /** whether the table the rows are in is below the ladder (DocList provides it; rows read it for their grid) */
 export const CompactTableContext = createContext(false)
 export const useCompactTable = (): boolean => useContext(CompactTableContext)
+/**
+ * The merged "Sửa gần nhất" of the table the rows are in: whether it has room for the face and name,
+ * or null on a screen that keeps its own editor and date columns (DocList provides it).
+ */
+export const EditorFaceContext = createContext<boolean | null>(true)
+export const useEditorFace = (): boolean | null => useContext(EditorFaceContext)
 
 export function trackOf(
   columns: readonly ColumnId[],
   screen?: DocListScreen,
   star = false,
   compact = false,
+  face = true,
 ): string {
   return columns
     .map((column) => {
       if (compact && column === 'name') return `minmax(${COMPACT_WIDTH.name}px, 1fr)`
       if (compact && column === 'updated') return `${COMPACT_WIDTH.updated}px`
+      if (screen && mergesEdit(screen)) {
+        if (column === 'updated') return face ? `${EDIT_WIDTH}px` : TRACK.updated
+        if (column === 'access') return '136px'
+      }
       if (column !== 'actions') return TRACK[column]
       if (screen && hasButtonActions(screen)) {
         if (!compact) return BUTTON_ACTIONS_TRACK
@@ -142,17 +155,17 @@ export function Empty() {
   return <span className="dh-cell-empty">{EMPTY_CELL}</span>
 }
 
-function AccessPillIcon({ pill }: { pill: AccessPill }) {
+function AccessPillIcon({ pill }: { pill: AccessPill | 'people' }) {
   return (
     <svg
       className="dh-vis-icon"
       data-icon="inline-start"
-      width="12"
-      height="12"
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.75"
+      strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -161,6 +174,11 @@ function AccessPillIcon({ pill }: { pill: AccessPill }) {
         <>
           <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
           <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </>
+      ) : pill === 'people' ? (
+        <>
+          <circle cx="12" cy="8" r="5" />
+          <path d="M20 21a8 8 0 0 0-16 0" />
         </>
       ) : pill === 'workspace' ? (
         <>
@@ -183,9 +201,8 @@ function AccessPillIcon({ pill }: { pill: AccessPill }) {
 }
 
 /**
- * The Truy cập pill (Riêng tư / Workspace / Được chia sẻ) and the line under it (Chủ sở hữu / Bạn: Sửa);
- * nothing for a folder.
- * On a row that passes the Share gate (`onShare` given) the pill and the line are ONE button that
+ * "Ai thấy": an icon and Riêng tư / Workspace / Được chia sẻ / n người; nothing for a folder.
+ * On a row that passes the Share gate (`onShare` given) it is a button that
  * opens the Share dialog without opening the document; a manager reads "Quản lý quyền truy cập của …",
  * anyone else "Xem quyền truy cập của …". The name is the command plus the visible text (label in
  * name). Any other row stays text.
@@ -204,21 +221,17 @@ export function AccessContent({
   // member, the documents inside keep theirs), so its cell stays empty
   if (doc.kind === 'folder') return null
   const pill = accessPill(doc)
-  const level = levelLine(doc, t)
+  // "3 người", as the web counts the people a private document is shared with
+  const people = pill === 'workspace' ? 0 : (doc.shareScope?.users ?? 0)
   const content = (
-    <>
-      <span className={`dh-vis-badge dh-vis-${pill}`} data-access-kind={pill}>
-        <AccessPillIcon pill={pill} />
-        <span className="dh-vis-label">{t(ACCESS_PILL_KEY[pill])}</span>
+    <span className="dh-vis-badge" data-access-kind={pill}>
+      <AccessPillIcon pill={people ? 'people' : pill} />
+      <span className="dh-vis-label">
+        {people
+          ? t(people === 1 ? 'dlAccessPeopleOne' : 'dlAccessPeopleOther', { count: people })
+          : t(ACCESS_PILL_KEY[pill])}
       </span>
-      {level && (
-        <>
-          {/* the accessible name concatenates inline spans: keep the pill and the line apart */}
-          <span className="uw-sr-only">{', '}</span>
-          <span className="dh-level-sub">{level}</span>
-        </>
-      )}
-    </>
+    </span>
   )
   if (!onShare || !canShareRow(doc)) return content
   return (

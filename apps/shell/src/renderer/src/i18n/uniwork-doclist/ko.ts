@@ -18,6 +18,8 @@ export const ko = {
   dlAccessRestricted: '비공개',
   dlAccessWorkspace: '워크스페이스',
   dlAccessShared: '공유됨',
+  dlAccessPeopleOne: '{count}명',
+  dlAccessPeopleOther: '{count}명',
   dlAccessOwner: '소유자',
   dlAccessYou: '나: {level}',
   dlLevelView: '보기',

@@ -79,7 +79,7 @@ describe('uniwork doclist string shard', () => {
       'Sửa',
       'Quản lý',
     ])
-    expect(vi.dlColEditor).toBe('Người sửa gần nhất')
+    expect(vi.dlColEditor).toBe('Sửa gần nhất')
     expect(vi.dlDaysLeftOther).toBe('Còn {n} ngày')
     expect(en.dlDaysLeftOne).toBe('{n} day left')
     expect(en.dlDaysLeftOther).toBe('{n} days left')

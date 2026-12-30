@@ -34,14 +34,14 @@ export const ACCESS_PILL_KEY: Record<AccessPill, DocListKey> = {
 }
 
 /**
- * The pill: Workspace when the document is visible to its workspace; else
+ * The pill: Workspace when the document is visible to its workspace (or shared with it); else
  * Được chia sẻ when anyone beyond the owner can reach it (people, other
  * workspaces, the organization, or a live public link - a public link alone
  * counts); else Riêng tư. A missing `share_scope` is never guessed: a row
  * without one reads Riêng tư.
  */
 export function accessPill(doc: Pick<AccessInput, 'visibility' | 'shareScope'>): AccessPill {
-  if (doc.visibility === 'workspace') return 'workspace'
+  if (doc.visibility === 'workspace' || doc.shareScope?.homeWorkspace) return 'workspace'
   const s = doc.shareScope
   const reachable = Boolean(
     s && (s.users > 0 || s.workspaces > 0 || s.organization || s.publicLink),

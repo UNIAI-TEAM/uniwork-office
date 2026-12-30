@@ -18,6 +18,8 @@ export const pl = {
   dlAccessRestricted: 'Prywatny',
   dlAccessWorkspace: 'Obszar roboczy',
   dlAccessShared: 'Udostępniono',
+  dlAccessPeopleOne: '{count} osoba',
+  dlAccessPeopleOther: '{count} osób',
   dlAccessOwner: 'Właściciel',
   dlAccessYou: 'Ty: {level}',
   dlLevelView: 'Wyświetlanie',

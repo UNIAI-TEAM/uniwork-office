@@ -18,6 +18,8 @@ export const he = {
   dlAccessRestricted: 'פרטי',
   dlAccessWorkspace: 'סביבת עבודה',
   dlAccessShared: 'משותף',
+  dlAccessPeopleOne: '{count} איש',
+  dlAccessPeopleOther: '{count} אנשים',
   dlAccessOwner: 'בעלים',
   dlAccessYou: 'את/ה: {level}',
   dlLevelView: 'צפייה',

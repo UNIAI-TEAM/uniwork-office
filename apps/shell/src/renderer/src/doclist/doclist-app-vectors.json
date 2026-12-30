@@ -472,49 +472,24 @@
   "columns": {
     "cases": [
       {
-        "columns": ["select", "name", "access", "editor", "updated", "size", "actions"],
+        "columns": ["select", "name", "access", "updated", "actions"],
         "screen": "workspace",
         "width": 1400
       },
       {
-        "columns": ["select", "name", "access", "editor", "updated", "size", "actions"],
+        "columns": ["select", "name", "access", "updated", "actions"],
         "screen": "workspace",
         "width": 870
       },
       {
-        "columns": ["select", "name", "access", "editor", "updated", "size", "actions"],
-        "screen": "workspace",
-        "width": 768
-      },
-      {
-        "columns": ["select", "name", "access", "editor", "updated", "actions"],
-        "screen": "workspace",
-        "width": 767
-      },
-      {
-        "columns": ["select", "name", "access", "editor", "updated", "actions"],
-        "screen": "workspace",
-        "width": 710
-      },
-      {
-        "columns": ["select", "name", "access", "editor", "updated", "actions"],
-        "screen": "workspace",
-        "width": 672
-      },
-      {
         "columns": ["select", "name", "access", "updated", "actions"],
         "screen": "workspace",
-        "width": 671
-      },
-      {
-        "columns": ["select", "name", "access", "updated", "actions"],
-        "screen": "workspace",
-        "width": 544
+        "width": 656
       },
       {
         "columns": ["select", "name", "updated", "actions"],
         "screen": "workspace",
-        "width": 543
+        "width": 655
       },
       {
         "columns": ["select", "name", "updated", "actions"],
@@ -522,93 +497,64 @@
         "width": 300
       },
       {
-        "columns": ["select", "name", "activity", "access", "editor", "updated", "size", "actions"],
+        "columns": ["select", "name", "activity", "access", "updated", "actions"],
         "screen": "recent",
         "width": 1200
       },
       {
-        "columns": ["select", "name", "activity", "access", "editor", "updated", "size", "actions"],
-        "screen": "recent",
-        "width": 896
-      },
-      {
-        "columns": ["select", "name", "activity", "access", "editor", "updated", "size", "actions"],
-        "screen": "recent",
-        "width": 880
-      },
-      {
-        "columns": ["select", "name", "activity", "access", "editor", "updated", "actions"],
-        "screen": "recent",
-        "width": 879
-      },
-      {
-        "columns": ["select", "name", "activity", "access", "editor", "updated", "actions"],
-        "screen": "recent",
-        "width": 800
-      },
-      {
         "columns": ["select", "name", "activity", "access", "updated", "actions"],
         "screen": "recent",
-        "width": 799
-      },
-      {
-        "columns": ["select", "name", "activity", "access", "updated", "actions"],
-        "screen": "recent",
-        "width": 710
-      },
-      {
-        "columns": ["select", "name", "activity", "access", "updated", "actions"],
-        "screen": "recent",
-        "width": 672
+        "width": 784
       },
       {
         "columns": ["select", "name", "activity", "updated", "actions"],
         "screen": "recent",
-        "width": 671
+        "width": 783
       },
       {
-        "columns": ["select", "name", "deleted", "access", "editor", "updated", "size", "actions"],
+        "columns": ["select", "name", "starred", "updated", "actions"],
+        "screen": "starred",
+        "width": 700
+      },
+      {
+        "columns": ["select", "name", "shared", "access", "updated", "actions"],
+        "screen": "shared",
+        "width": 1200
+      },
+      {
+        "columns": ["select", "name", "shared_with", "access", "updated", "actions"],
+        "screen": "shared-by-me",
+        "width": 900
+      },
+      {
+        "columns": ["select", "name", "shelved", "access", "updated", "actions"],
+        "screen": "shelved",
+        "width": 1300
+      },
+      {
+        "columns": ["select", "name", "shelved", "access", "updated", "actions"],
+        "screen": "shelved",
+        "width": 880
+      },
+      {
+        "columns": ["select", "name", "shelved", "updated", "actions"],
+        "screen": "shelved",
+        "width": 879
+      },
+      {
+        "columns": ["select", "name", "deleted", "access", "updated", "actions"],
         "screen": "trash",
         "width": 1200
       },
       {
         "columns": ["select", "name", "deleted", "access", "updated", "actions"],
         "screen": "trash",
-        "width": 870
+        "width": 928
       },
       {
-        "columns": ["select", "name", "deleted", "access", "editor", "updated", "size", "actions"],
+        "columns": ["select", "name", "deleted", "updated", "actions"],
         "screen": "trash",
-        "width": 1024
-      },
-      {
-        "columns": [
-          "select",
-          "name",
-          "shared_with",
-          "access",
-          "editor",
-          "updated",
-          "size",
-          "actions"
-        ],
-        "screen": "shared-by-me",
-        "width": 900
-      },
-      {
-        "columns": ["select", "name", "shelved", "access", "editor", "updated", "size", "actions"],
-        "screen": "shelved",
-        "width": 1300
-      },
-      {
-        "columns": ["select", "name", "starred", "access", "updated", "actions"],
-        "screen": "starred",
-        "width": 700
-      },
-      {
-        "columns": ["select", "name", "shared", "access", "editor", "updated", "size", "actions"],
-        "screen": "shared",
-        "width": 1200
+        "width": 927
       },
       {
         "columns": ["name", "editor", "updated", "size", "actions"],
@@ -654,11 +600,6 @@
         "columns": ["select", "name", "updated", "actions"],
         "screen": "device",
         "width": 639
-      },
-      {
-        "columns": ["select", "name", "deleted", "access", "editor", "updated", "actions"],
-        "screen": "trash",
-        "width": 1023
       }
     ]
   },

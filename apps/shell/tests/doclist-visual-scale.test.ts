@@ -123,8 +123,8 @@ describe('the file icon is one 32px constant (A-REC row 16)', () => {
     })
   }
 
-  it('DOC_ICON_SIZE is 32', () => {
-    expect(DOC_ICON_SIZE).toBe(32)
+  it('DOC_ICON_SIZE is 24, as the web', () => {
+    expect(DOC_ICON_SIZE).toBe(24)
   })
 
   it('a file row and a UniNote row draw their badge at that size on every screen', async () => {
@@ -539,24 +539,24 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
     expect(ruleOf(css, '.dh-title')).toMatch(/font-size:\s*18px;/)
   })
 
-  it('table head 12px, 38px high, cells 9px / 12px', () => {
+  it('table head 12px, 33px high, cells 10px / 12px (the web rows)', () => {
     const head = ruleOf(css, '.dh-doc-head')
     expect(head).toMatch(/font-size:\s*12px;/)
     expect(head).toMatch(/font-weight:\s*500;/)
-    expect(head).toMatch(/height:\s*38px;/)
+    expect(head).toMatch(/height:\s*33px;/)
     expect(
       ruleOf(css, ".dh-doc-head > [role='columnheader'],\n.dh-doc-row > [role='cell']"),
     ).toMatch(/padding:\s*0 12px;/)
-    expect(ruleOf(css, ".dh-doc-row > [role='cell']")).toMatch(/padding-block:\s*9px;/)
-    // the board's row is 9px + the 32px icon + 9px = 50px (+ its 1px rule): no min-height may
+    expect(ruleOf(css, ".dh-doc-row > [role='cell']")).toMatch(/padding-block:\s*10px;/)
+    // the web's row is 10px + the 24px icon + 10px = 44px (+ its 1px rule): no min-height may
     // hold a row above that, and the pieces that make it up are the ones pinned here
     const cellPad = Number(
       /padding-block:\s*(\d+)px;/.exec(ruleOf(css, ".dh-doc-row > [role='cell']"))![1],
     )
-    expect(2 * cellPad + DOC_ICON_SIZE).toBe(50)
+    expect(2 * cellPad + DOC_ICON_SIZE).toBe(44)
     for (const selector of ['.dh-doc-row', ".dh-doc-row > [role='cell']"]) {
       const floor = /min-height:\s*(\d+)px/.exec(ruleOf(css, selector))
-      expect(Number(floor?.[1] ?? 0), selector).toBeLessThanOrEqual(50)
+      expect(Number(floor?.[1] ?? 0), selector).toBeLessThanOrEqual(44)
     }
   })
 
@@ -640,7 +640,7 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
     expect(imgSrc).not.toMatch(/https:|http:|\*/)
   })
 
-  it('access badge is a 999px pill with min-height 20px, updated/size use monospace + tabular-nums, and checkbox/bulk-bar rules match web', () => {
+  it('the Drive badge stays a pill, Ai thấy is plain, dates use tabular-nums, and checkbox/bulk-bar rules match web', () => {
     const badge = ruleOf(css, '.dh-vis-badge')
     expect(badge).toMatch(/border-radius:\s*999px;/)
     expect(badge).toMatch(/min-height:\s*20px;/)
@@ -651,8 +651,13 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
     expect(driveBadge).toMatch(/height:\s*auto;/)
     expect(driveBadge).toMatch(/border:\s*0;/)
 
+    const seen = ruleOf(css, '.dh-cell-access .dh-vis-badge')
+    expect(seen).toMatch(/padding:\s*0;/)
+    expect(seen).toMatch(/font-size:\s*14px;/)
+
+    // the web sets "Sửa gần nhất" in the sans face
     const time = ruleOf(css, '.dh-cell-time')
-    expect(time).toMatch(/font-family:\s*ui-monospace,/)
+    expect(time).not.toMatch(/font-family/)
     expect(time).toMatch(/font-size:\s*12px;/)
     expect(time).toMatch(/font-variant-numeric:\s*tabular-nums;/)
     const size = ruleOf(css, '.dh-cell-size')

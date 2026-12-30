@@ -18,6 +18,8 @@ export const ja = {
   dlAccessRestricted: '非公開',
   dlAccessWorkspace: 'ワークスペース',
   dlAccessShared: '共有',
+  dlAccessPeopleOne: '{count}人',
+  dlAccessPeopleOther: '{count}人',
   dlAccessOwner: 'オーナー',
   dlAccessYou: 'あなた: {level}',
   dlLevelView: '閲覧',

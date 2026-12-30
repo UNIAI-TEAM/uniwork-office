@@ -18,6 +18,8 @@ export const nl = {
   dlAccessRestricted: 'Privé',
   dlAccessWorkspace: 'Werkruimte',
   dlAccessShared: 'Gedeeld',
+  dlAccessPeopleOne: '{count} persoon',
+  dlAccessPeopleOther: '{count} personen',
   dlAccessOwner: 'Eigenaar',
   dlAccessYou: 'Jij: {level}',
   dlLevelView: 'Bekijken',

@@ -242,13 +242,11 @@ describe('UNI-1961 Documents home Lưu trữ (Archive) view', () => {
       '',
       'Tên',
       'Lưu trữ',
-      'Truy cập',
-      'Người sửa gần nhất',
-      'Cập nhật',
-      'Dung lượng',
+      'Ai thấy',
+      'Sửa gần nhất',
       '',
     ])
-    expect(heads[7]!.getAttribute('aria-label')).toBe('Thao tác')
+    expect(heads[5]!.getAttribute('aria-label')).toBe('Thao tác')
     // the shelf's own column is the sorted one, newest shelved first (folders are rows too)
     expect(heads[2]!.getAttribute('aria-sort')).toBe('descending')
     expect(
@@ -545,10 +543,8 @@ describe('UNI-1961 Documents home Lưu trữ (Archive) view', () => {
       '',
       'Name',
       'Archived',
-      'Access',
-      'Last edited by',
-      'Updated',
-      'Size',
+      'Who sees',
+      'Last edit',
       '',
     ])
     expect(row('doc-a')!.querySelector('button.dh-shelved-unshelve')?.textContent?.trim()).toBe(

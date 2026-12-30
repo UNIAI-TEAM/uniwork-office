@@ -858,9 +858,14 @@
   padding: 0 12px;
 }
 
-/* doclist-canvas cell: 9px over and under, so a row is 9 + the 32px icon + 9 */
+/* the web's 45px row: 10px over and under the 24px icon, and the border */
 .dh-doc-row > [role='cell'] {
-  padding-block: 9px;
+  padding-block: 10px;
+}
+
+/* the 28px "…" button must not make the row taller than the icon does */
+.dh-doc-row > [role='cell'][data-col='actions'] {
+  padding-block: 6px;
 }
 
 /* the fixed tracks (Chọn, Truy cập, Cập nhật, Dung lượng, Thao tác) keep 8px at the sides: their
@@ -887,7 +892,7 @@
 }
 
 .dh-doc-head {
-  height: 38px;
+  height: 33px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-subtle);
   color: var(--text-secondary);
@@ -1164,26 +1169,6 @@
   white-space: nowrap;
 }
 
-.dh-vis-restricted {
-  background: var(--tint-gray);
-  color: var(--tint-gray-fg);
-}
-
-.dh-vis-workspace {
-  background: var(--tint-blue);
-  color: var(--tint-blue-fg);
-}
-
-.dh-vis-shared {
-  background: var(--warning-bg);
-  color: var(--warning-text);
-}
-
-.dh-level-sub {
-  color: var(--text-secondary);
-  font-size: 11.5px;
-}
-
 .dh-cell-person {
   display: flex;
   align-items: center;
@@ -1236,12 +1221,55 @@
   white-space: nowrap;
 }
 
+/* "Sửa gần nhất": the face and name, then "· date", which never gives way */
 .dh-cell-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   color: var(--text-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.dh-cell-time > .dh-person-name {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.dh-edit-when {
+  flex: none;
+}
+
+/* "Ai thấy": a plain icon and words, not a pill (the pill stays the Drive list's) */
+.dh-cell-access .dh-vis-badge {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.dh-cell-access .dh-vis-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* the table and folder cards line up with the heading above them, as on the web */
+.dh-docs-section.uwf-list {
+  padding: 0;
+}
+
+/* a folder in a row is a plain outline, not the tinted tile of its card */
+.dh-cell-name .dh-folder-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
 }
 
 .dh-cell-empty {

@@ -242,16 +242,7 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       ['starred', ['starred']],
     ] as const)('puts the %s columns in the shared order', async (screen, special) => {
       await mount(screen, withSpecial(screen))
-      expect(columnIds()).toEqual([
-        'select',
-        'name',
-        ...special,
-        'access',
-        'editor',
-        'updated',
-        'size',
-        'actions',
-      ])
+      expect(columnIds()).toEqual(['select', 'name', ...special, 'access', 'updated', 'actions'])
     })
 
     it('words the headers in Vietnamese and English', async () => {
@@ -261,32 +252,16 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
           el.textContent?.trim(),
         )
       // Chọn and Thao tác are icon/checkbox columns: they carry an aria-label, no visible word
-      expect(words()).toEqual([
-        '',
-        'Tên',
-        'Truy cập',
-        'Người sửa gần nhất',
-        'Cập nhật',
-        'Dung lượng',
-        '',
-      ])
+      expect(words()).toEqual(['', 'Tên', 'Ai thấy', 'Sửa gần nhất', ''])
       expect(header('select')?.getAttribute('aria-label')).toBe('Chọn')
       expect(header('actions')?.getAttribute('aria-label')).toBe('Thao tác')
       await remountIn('en', 'workspace')
-      expect(words()).toEqual(['', 'Name', 'Access', 'Last edited by', 'Updated', 'Size', ''])
+      expect(words()).toEqual(['', 'Name', 'Who sees', 'Last edit', ''])
     })
 
     it('hides a screen column whose field is on no loaded row, and shows it once one row has it', async () => {
       await mount('recent', ROWS)
-      expect(columnIds()).toEqual([
-        'select',
-        'name',
-        'access',
-        'editor',
-        'updated',
-        'size',
-        'actions',
-      ])
+      expect(columnIds()).toEqual(['select', 'name', 'access', 'updated', 'actions'])
       await mount('recent', [
         ...ROWS,
         rowOf({
@@ -312,23 +287,17 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       expect(columnIds()).not.toContain(col)
     })
 
-    it('hides Dung lượng, then Người sửa, then Truy cập as the table narrows (no screen column)', async () => {
+    it('hides Ai thấy first, then the face of Sửa gần nhất, as the table narrows', async () => {
       await mountAtWidth(900)
-      expect(columnIds()).toEqual([
-        'select',
-        'name',
-        'access',
-        'editor',
-        'updated',
-        'size',
-        'actions',
-      ])
-      await mountAtWidth(700)
-      expect(columnIds()).toEqual(['select', 'name', 'access', 'editor', 'updated', 'actions'])
-      await mountAtWidth(600)
       expect(columnIds()).toEqual(['select', 'name', 'access', 'updated', 'actions'])
+      expect(cell('budget', 'updated')?.querySelector('.dh-person-name')).not.toBeNull()
+      await mountAtWidth(600)
+      expect(columnIds()).toEqual(['select', 'name', 'updated', 'actions'])
+      expect(cell('budget', 'updated')?.querySelector('.dh-person-name')).not.toBeNull()
       await mountAtWidth(500)
       expect(columnIds()).toEqual(['select', 'name', 'updated', 'actions'])
+      // the date alone: there is no room for the face and name
+      expect(cell('budget', 'updated')?.textContent).toBe('09:05')
     })
 
     it('measures the table, not the window: a resize of the table changes the columns', async () => {
@@ -346,7 +315,7 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       )
       try {
         await mountAtWidth(900)
-        expect(columnIds()).toContain('size')
+        expect(columnIds()).toContain('access')
         await act(async () => {
           notify?.([{ contentRect: { width: 500 } }])
         })
@@ -356,17 +325,17 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       }
     })
 
-    it('keeps the screen column and drops Người sửa sooner when it has one', async () => {
+    it('keeps the screen column and drops Ai thấy sooner when it has one', async () => {
       await mountAtWidth(710, 'recent', [
         rowOf({ ...BUDGET, lastActivity: { kind: 'edited', at: iso(2026, 10, 21, 8, 0) } }),
       ])
-      expect(columnIds()).toEqual(['select', 'name', 'activity', 'access', 'updated', 'actions'])
+      expect(columnIds()).toEqual(['select', 'name', 'activity', 'updated', 'actions'])
     })
 
     it('shows the whole table when it cannot be measured', async () => {
       await mount('workspace')
-      expect(columnIds()).toContain('size')
       expect(columnIds()).toContain('access')
+      expect(cell('budget', 'updated')?.querySelector('.dh-person-name')).not.toBeNull()
     })
 
     it('lays the row out on the same columns as the header', async () => {
@@ -382,53 +351,58 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
   })
 
   describe('cells', () => {
+    const dates = () =>
+      ROWS.map((r) => {
+        const updated = cell(r.id, 'updated')!
+        return (updated.querySelector('.dh-edit-when') ?? updated).textContent!.replace('· ', '')
+      })
+    // the size has no column: it is the name's tooltip
+    const tips = () =>
+      ROWS.map((r) =>
+        host
+          .querySelector(`[data-doc-id="${r.id}"] :is(.dh-doc-open, .dh-doc-title)`)!
+          .getAttribute('title'),
+      )
+
     it('writes dates and sizes with the shared formats in Vietnamese', async () => {
       await mount('workspace')
-      expect(ROWS.map((r) => cell(r.id, 'updated')?.textContent)).toEqual([
-        '09:05',
-        'Hôm qua, 16:30',
-        '02/03/2025',
-      ])
-      expect(ROWS.map((r) => cell(r.id, 'size')?.textContent)).toEqual(['2,9 KB', '—', '4,8 MB'])
+      expect(dates()).toEqual(['09:05', 'Hôm qua, 16:30', '02/03/2025'])
+      expect(tips()[0]).toContain('2,9 KB')
+      expect(tips()[1]).not.toMatch(/KB|MB/)
+      expect(tips()[2]).toContain('4,8 MB')
     })
 
     it('writes dates and sizes with the shared formats in English', async () => {
       await mount('workspace', ROWS, 'en')
-      expect(ROWS.map((r) => cell(r.id, 'updated')?.textContent)).toEqual([
-        '09:05',
-        'Yesterday, 16:30',
-        'Mar 2, 2025',
-      ])
-      expect(ROWS.map((r) => cell(r.id, 'size')?.textContent)).toEqual(['2.9 KB', '—', '4.8 MB'])
+      expect(dates()).toEqual(['09:05', 'Yesterday, 16:30', 'Mar 2, 2025'])
+      expect(tips()[0]).toContain('2.9 KB')
+      expect(tips()[2]).toContain('4.8 MB')
     })
 
-    it('draws the Truy cập pill with its scope icon and the level line from the shared rules', async () => {
+    it('draws Ai thấy with its scope icon, and keeps my level on the name', async () => {
       await mount('workspace')
       const pill = (id: string) => cell(id, 'access')?.querySelector('.dh-vis-badge')?.textContent
       const icon = (id: string) =>
         cell(id, 'access')?.querySelector('.dh-vis-badge svg[data-icon="inline-start"]')
       const kind = (id: string) =>
         cell(id, 'access')?.querySelector('.dh-vis-badge')?.getAttribute('data-access-kind')
-      const line = (id: string) => cell(id, 'access')?.querySelector('.dh-level-sub')?.textContent
-      expect([pill('budget'), kind('budget'), line('budget')]).toEqual([
-        'Workspace',
-        'workspace',
-        'Bạn: Sửa',
-      ])
+      const tip = (id: string) =>
+        host
+          .querySelector(`[data-doc-id="${id}"] :is(.dh-doc-open, .dh-doc-title)`)!
+          .getAttribute('title')!
+      expect([pill('budget'), kind('budget')]).toEqual(['Workspace', 'workspace'])
+      expect(tip('budget')).toContain('Bạn: Sửa')
       expect(icon('budget')).not.toBeNull()
-      expect([pill('note'), kind('note'), line('note')]).toEqual([
-        'Được chia sẻ',
-        'shared',
-        'Chủ sở hữu',
-      ])
+      // shared with people: how many, as the web counts them
+      expect(kind('note')).toBe('shared')
+      expect(pill('note')).toMatch(/^(Được chia sẻ|\d+ người)$/)
+      expect(tip('note')).toContain('Chủ sở hữu')
       expect(icon('note')).not.toBeNull()
-      // no share scope is never guessed: a private row, and no level line without a level
-      expect([pill('report'), kind('report'), line('report')]).toEqual([
-        'Riêng tư',
-        'restricted',
-        undefined,
-      ])
+      // no share scope is never guessed: a private row, and no level without one
+      expect([pill('report'), kind('report')]).toEqual(['Riêng tư', 'restricted'])
+      expect(tip('report')).not.toContain('Bạn:')
       expect(icon('report')).not.toBeNull()
+      expect(host.querySelector('.dh-level-sub')).toBeNull()
     })
 
     it('says Private for a restricted row with nobody else, in English', async () => {
@@ -442,7 +416,7 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
 
     it('shows the editor with avatar photo (data: URL) when avatarUrl is present, handles load/cached/error/rerender, and falls back to the initials', async () => {
       await mount('workspace')
-      const person = cell('budget', 'editor')!
+      const person = cell('budget', 'updated')!
       const initials = person.querySelector('.dh-avatar-initials')!
       expect(initials.textContent).toBe('MT')
       expect(initials.classList.contains('is-hidden')).toBe(false)
@@ -478,18 +452,18 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
         rowOf(NOTE),
         rowOf(REPORT),
       ])
-      const retryImg = cell('budget', 'editor')!.querySelector<HTMLImageElement>(
+      const retryImg = cell('budget', 'updated')!.querySelector<HTMLImageElement>(
         'img.dh-avatar-img',
       )
       expect(retryImg).not.toBeNull()
       expect(retryImg?.getAttribute('src')).toBe('data:image/png;base64,NEW_AVATAR==')
 
-      // the name the row already carries is the fallback; no name at all reads "—"
-      const notePerson = cell('note', 'editor')!
+      // the name the row already carries is the fallback; with no name the date stands alone
+      const notePerson = cell('note', 'updated')!
       expect(notePerson.querySelector('.dh-person-name')?.textContent).toBe('Lan Nguyễn')
       expect(notePerson.querySelector('img.dh-avatar-img')).toBeNull()
       expect(notePerson.querySelector('.dh-avatar')?.textContent).toBe('LN')
-      expect(cell('report', 'editor')?.textContent).toBe('—')
+      expect(cell('report', 'updated')?.textContent).toBe('02/03/2025')
     })
 
     it('marks a cached avatar (complete && naturalWidth > 0) as loaded on mount', async () => {
@@ -572,14 +546,14 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
   describe('sort', () => {
     it('shows the screen default as the sorted header: Cập nhật newest first', async () => {
       await mount('workspace')
-      expect(sortState()).toMatchObject({ name: 'none', updated: 'descending', size: 'none' })
+      expect(sortState()).toMatchObject({ name: 'none', updated: 'descending' })
       // newest first; the one from 2025 last
       expect(rowIds()).toEqual(['budget', 'note', 'report'])
     })
 
     it('makes only sortable headers buttons; Chọn, Truy cập and Thao tác have none and no aria-sort', async () => {
       await mount('workspace')
-      for (const col of ['name', 'editor', 'updated', 'size']) {
+      for (const col of ['name', 'updated']) {
         expect(header(col)?.querySelector('button')).not.toBeNull()
       }
       for (const col of ['select', 'access', 'actions']) {
@@ -601,21 +575,14 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       expect(sortSpy).toHaveBeenLastCalledWith({ column: 'name', dir: 'desc' })
       expect(rowIds()).toEqual(['budget', 'note', 'report'])
 
-      // a new column starts descending, except Tên and Người sửa
-      await click(header('size')!.querySelector('button'))
-      expect(sortState()).toMatchObject({ name: 'none', size: 'descending' })
-      expect(rowIds()).toEqual(['report', 'budget', 'note'])
-      await click(header('size')!.querySelector('button'))
-      expect(sortState()).toMatchObject({ size: 'ascending' })
-      // a page has no size: it counts as 0 and leads the ascending order
-      expect(rowIds()).toEqual(['note', 'budget', 'report'])
-
-      await click(header('editor')!.querySelector('button'))
-      expect(sortState()).toMatchObject({ editor: 'ascending' })
-      // Lan Nguyễn < Minh Trần; a row with no editor name sorts last in both directions
-      expect(rowIds()).toEqual(['note', 'budget', 'report'])
-      await click(header('editor')!.querySelector('button'))
+      // Sửa gần nhất starts descending
+      await click(header('updated')!.querySelector('button'))
+      expect(sortState()).toMatchObject({ name: 'none', updated: 'descending' })
+      expect(sortSpy).toHaveBeenLastCalledWith({ column: 'updated', dir: 'desc' })
       expect(rowIds()).toEqual(['budget', 'note', 'report'])
+      await click(header('updated')!.querySelector('button'))
+      expect(sortState()).toMatchObject({ updated: 'ascending' })
+      expect(rowIds()).toEqual(['report', 'note', 'budget'])
     })
 
     it('remembers the sort per screen and reads it back on the next mount', async () => {

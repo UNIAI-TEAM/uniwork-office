@@ -234,16 +234,7 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
 
   it('lists the rules columns, with Đã xóa (who · date · days left) after Tên', async () => {
     await mount()
-    expect(columnIds()).toEqual([
-      'select',
-      'name',
-      'deleted',
-      'access',
-      'editor',
-      'updated',
-      'size',
-      'actions',
-    ])
+    expect(columnIds()).toEqual(['select', 'name', 'deleted', 'access', 'updated', 'actions'])
     expect(host.querySelector('.dh-doc-table')?.getAttribute('role')).toBe('table')
     const deleted = cell('t-a', 'deleted')!
     expect(deleted.textContent).toContain('Hải Lê')
@@ -304,8 +295,8 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
     expect(groupIds()).toEqual(['more_than_7_days', 'deleting_soon'])
     expect(rowIds()).toEqual(['t-e', 't-d', 't-c', 't-b', 't-a'])
 
-    await click(header('size')!.querySelector('button'))
-    expect(lastCall('uniworkListTrash')).toMatchObject({ sort: 'size', order: 'desc' })
+    await click(header('name')!.querySelector('button'))
+    expect(lastCall('uniworkListTrash')).toMatchObject({ sort: 'name', order: 'asc' })
     expect(groupIds()).toEqual([])
     expect(host.querySelector('[data-group-body]')).toBeNull()
     expect(rowIds()).toHaveLength(5)

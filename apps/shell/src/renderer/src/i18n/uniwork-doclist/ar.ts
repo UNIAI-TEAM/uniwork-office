@@ -18,6 +18,8 @@ export const ar = {
   dlAccessRestricted: 'خاص',
   dlAccessWorkspace: 'مساحة العمل',
   dlAccessShared: 'مشترك',
+  dlAccessPeopleOne: '{count} شخص',
+  dlAccessPeopleOther: '{count} أشخاص',
   dlAccessOwner: 'المالك',
   dlAccessYou: 'أنت: {level}',
   dlLevelView: 'عرض',

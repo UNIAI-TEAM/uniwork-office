@@ -18,6 +18,8 @@ export const ru = {
   dlAccessRestricted: 'Личный',
   dlAccessWorkspace: 'Рабочее пространство',
   dlAccessShared: 'Общий',
+  dlAccessPeopleOne: '{count} чел.',
+  dlAccessPeopleOther: '{count} чел.',
   dlAccessOwner: 'Владелец',
   dlAccessYou: 'Вы: {level}',
   dlLevelView: 'Просмотр',

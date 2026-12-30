@@ -17,6 +17,8 @@ export const zh = {
   dlAccessRestricted: '私有',
   dlAccessWorkspace: '工作区',
   dlAccessShared: '已分享',
+  dlAccessPeopleOne: '{count} 人',
+  dlAccessPeopleOther: '{count} 人',
   dlAccessOwner: '所有者',
   dlAccessYou: '你：{level}',
   dlLevelView: '查看',

@@ -1,5 +1,6 @@
 import type { DragEvent, MouseEvent, ReactNode } from 'react'
 import { FileBadge } from '../FileBadge'
+import { useId } from 'react'
 import { useI18n } from '../locale'
 import { RenameField } from '../UniworkDocActions'
 import {
@@ -16,15 +17,25 @@ import { rowSizeBytes, type DocumentsHomeDoc } from '../uniwork-home/documents-h
 import {
   AccessContent,
   Cell,
+  Person,
   DeletedLine,
   DOC_ICON_SIZE,
   EditorContent,
   trackOf,
   useCompactTable,
+  useEditorFace,
 } from './cells'
-import { showsRowButton, specialColumn, type ColumnId, type DocListScreen } from './columns'
+import { levelLine } from './access'
+import {
+  mergesEdit,
+  showsRowButton,
+  specialColumn,
+  type ColumnId,
+  type DocListScreen,
+} from './columns'
 import { formatBytes, formatListDate } from './format'
 import { SpecialCell } from './special-cells'
+import { editorAvatarUrlOf, editorNameOf } from './table-model'
 
 /** the second line under a name: where the row sits (a path), or which workspace shared it */
 export interface DocSubline {
@@ -132,7 +143,19 @@ export function DocRow({
 }: DocRowProps) {
   const { t, dateLocale } = useI18n()
   const compact = useCompactTable()
+  const face = useEditorFace() === true
+  const merged = mergesEdit(screen)
+  const hintId = useId()
   const folder = isFolderEntry(doc)
+  // the reader's level and the size have no column of their own: they are the name's tooltip
+  const bytes = merged && !folder ? rowSizeBytes({ type: 'doc', id: doc.id, doc }) : null
+  const hint = merged
+    ? [folder ? null : levelLine(doc, t), bytes == null ? null : formatBytes(bytes, dateLocale)]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  const nameTip = hint ? `${doc.title}\n${hint}` : doc.title
+  const editor = editorNameOf(doc)
   // a folder never opens from its row (the device list enters it), and a trashed file has no Mở in its menu either
   const opens = (!folder || screen === 'device') && screen !== 'trash' && !doc.archived
   const special = specialColumn(screen)
@@ -181,14 +204,15 @@ export function DocRow({
             ) : (
               <div className="dh-name-stack">
                 {!opens ? (
-                  <span className="dh-doc-title" title={doc.title}>
+                  <span className="dh-doc-title" title={nameTip}>
                     {titleNode ?? doc.title}
                   </span>
                 ) : (
                   <button
                     type="button"
                     className="dh-doc-open"
-                    title={doc.title}
+                    title={nameTip}
+                    aria-describedby={hint ? hintId : undefined}
                     onClick={() => onOpen(doc)}
                   >
                     {titleNode ?? doc.title}
@@ -217,6 +241,11 @@ export function DocRow({
                   </span>
                 )}
                 {subline?.detail}
+                {hint && (
+                  <span id={hintId} className="uw-sr-only">
+                    {hint}
+                  </span>
+                )}
               </div>
             )}
           </Cell>
@@ -233,12 +262,21 @@ export function DocRow({
             <EditorContent doc={doc} />
           </Cell>
         )
-      case 'updated':
+      case 'updated': {
+        const date = formatListDate(doc.updatedAt, now, dateLocale, t)
         return (
           <Cell key={col} col={col}>
-            {formatListDate(doc.updatedAt, now, dateLocale, t)}
+            {merged && face && !compact && editor ? (
+              <>
+                <Person name={editor} avatarUrl={editorAvatarUrlOf(doc)} userId={doc.updatedById} />
+                <span className="dh-edit-when">· {date}</span>
+              </>
+            ) : (
+              date
+            )}
           </Cell>
         )
+      }
       case 'size':
         return (
           <Cell key={col} col={col}>
@@ -295,7 +333,13 @@ export function DocRow({
       aria-busy={opening || undefined}
       className={`dh-doc-row${grouped ? ' grouped' : ''}${opening ? ' opening' : ''}${selected ? ' selected' : ''}${extra?.className ? ` ${extra.className}` : ''}`}
       style={{
-        gridTemplateColumns: trackOf(columns, screen, screen === 'starred' && !!onUnstar, compact),
+        gridTemplateColumns: trackOf(
+          columns,
+          screen,
+          screen === 'starred' && !!onUnstar,
+          compact,
+          face,
+        ),
       }}
       draggable={extra?.draggable}
       onDragStart={extra?.onDragStart}

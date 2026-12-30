@@ -59,6 +59,14 @@ export const COLUMN_LABEL_KEY: Record<ColumnId, DocListKey> = {
   actions: 'dlColActions',
 }
 
+/**
+ * The screens whose rows say who and when in one column, "Sửa gần nhất", as the web does (it is
+ * the `updated` column, with the editor's face and name where there is room). Their size and the
+ * reader's level are the name's tooltip. The device list and Từ nơi khác keep their own columns.
+ */
+export const mergesEdit = (screen: DocListScreen): boolean =>
+  screen !== 'device' && screen !== 'elsewhere'
+
 /** the order columns hide in as the table narrows: Dung lượng, then Người sửa gần nhất, then Truy cập */
 export const NARROW_HIDING_ORDER = ['size', 'editor', 'access'] as const
 
@@ -76,7 +84,11 @@ const WIDTH = {
   access: 128,
   editor: 130,
   size: 84,
+  /** the merged "Sửa gần nhất" with a face, a name and the date; and "Ai thấy" (the web's numbers) */
+  edit: 224,
+  seen: 136,
 }
+export const EDIT_WIDTH = WIDTH.edit
 /** V-LAYOUT F-05: the Trash cell holds a name over "20 thg 10 · Còn 13 ngày", the countdown never cut */
 const DELETED_WIDTH = 160
 /** the shelf's row carries a Bỏ lưu trữ button and the trash row a Khôi phục button before its "…": their actions track is wider */
@@ -118,6 +130,12 @@ function rungsOf(
 ): Record<(typeof NARROW_HIDING_ORDER)[number], number> {
   const select = screen && !hasSelectColumn(screen) ? 0 : WIDTH.select
   const base = select + WIDTH.updated + actions + special + BORDER + NAME_FLOOR
+  if (screen && mergesEdit(screen)) {
+    // the face and name join before Ai thấy, which hides first (the web's order)
+    const face = base + WIDTH.edit - WIDTH.updated
+    // no size column: columnsFor never adds it to a merged screen
+    return { editor: rem(face), access: rem(face + WIDTH.seen), size: rem(face + WIDTH.seen) }
+  }
   const access = screen && !hasAccessColumn(screen) ? base : base + WIDTH.access
   const editor = access + WIDTH.editor
   return { access: rem(access), editor: rem(editor), size: rem(editor + WIDTH.size) }
@@ -133,10 +151,17 @@ function rungsFor(
   screen: DocListScreen,
   actionsExtra: number,
 ): Record<(typeof NARROW_HIDING_ORDER)[number], number> {
-  if (screen === 'trash') return rungsOf(DELETED_WIDTH, BUTTON_ACTIONS_WIDTH)
-  if (screen === 'shelved') return rungsOf(WIDTH.special, BUTTON_ACTIONS_WIDTH)
+  if (screen === 'trash') return rungsOf(DELETED_WIDTH, BUTTON_ACTIONS_WIDTH, screen)
+  if (screen === 'shelved') return rungsOf(WIDTH.special, BUTTON_ACTIONS_WIDTH, screen)
   return rungsOf(SPECIAL[screen] ? WIDTH.special : 0, WIDTH.actions + actionsExtra, screen)
 }
+/** whether a merged "Sửa gần nhất" has room for the editor's face and name beside the date */
+export function showsEditorFace(screen: DocListScreen, width?: number, actionsExtra = 0): boolean {
+  if (!mergesEdit(screen)) return false
+  if (typeof width !== 'number' || !Number.isFinite(width)) return true
+  return width >= rungsFor(screen, actionsExtra).editor
+}
+
 /** the device list has only Dung lượng to hide */
 const DEVICE_SIZE_RUNG = 40 * REM
 
@@ -164,9 +189,9 @@ export function columnsFor(screen: DocListScreen, width?: number, actionsExtra =
     'name',
     ...(special ? [special] : []),
     ...(hasAccessColumn(screen) && w >= rungs.access ? (['access'] as const) : []),
-    ...(w >= rungs.editor ? (['editor'] as const) : []),
+    ...(!mergesEdit(screen) && w >= rungs.editor ? (['editor'] as const) : []),
     'updated',
-    ...(w >= rungs.size ? (['size'] as const) : []),
+    ...(!mergesEdit(screen) && w >= rungs.size ? (['size'] as const) : []),
     'actions',
   ]
 }
@@ -231,15 +256,17 @@ export function defaultSort(screen: DocListScreen): SortSpec {
   return { column: special, dir: screen === 'trash' ? 'asc' : 'desc' }
 }
 
-/** Chọn, Truy cập and Thao tác never sort; the screen column sorts on its own screen only; the device list has no Người sửa */
+/** Chọn, Truy cập and Thao tác never sort; the screen column sorts on its own screen only; only a
+ *  screen with its own editor or size column sorts by it */
 export function isSortable(screen: DocListScreen, column: ColumnId): boolean {
   switch (column) {
     case 'name':
     case 'updated':
-    case 'size':
       return true
+    case 'size':
+      return !mergesEdit(screen)
     case 'editor':
-      return screen !== 'device'
+      return screen === 'elsewhere'
     case 'select':
     case 'access':
     case 'actions':

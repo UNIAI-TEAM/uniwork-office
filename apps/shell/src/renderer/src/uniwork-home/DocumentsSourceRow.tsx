@@ -2,7 +2,15 @@ import type { UniworkSourceFile } from '../../../shared/home-api'
 import { FileBadge } from '../FileBadge'
 import { useI18n } from '../locale'
 import { FolderMenu } from '../uniwork-folders/FolderMenu'
-import { Cell, DOC_ICON_SIZE, Empty, Person, trackOf, useCompactTable } from '../doclist/cells'
+import {
+  Cell,
+  DOC_ICON_SIZE,
+  Empty,
+  Person,
+  trackOf,
+  useCompactTable,
+  useEditorFace,
+} from '../doclist/cells'
 import type { ColumnId } from '../doclist/columns'
 import { formatBytes, formatListDate } from '../doclist/format'
 import { openable, sourceOriginLine, sourceOriginParts } from './source-open-model'
@@ -42,6 +50,8 @@ export function DocumentsSourceRow({
 }) {
   const { t, dateLocale } = useI18n()
   const compact = useCompactTable()
+  // null: the Từ nơi khác page, with its own editor, date and size columns
+  const face = useEditorFace()
   const owner = source.owner?.name.trim() ?? ''
   const origin = sourceOriginParts(source, t)
   const download = () => onDownload(source)
@@ -74,12 +84,21 @@ export function DocumentsSourceRow({
             <Person name={owner || null} />
           </Cell>
         )
-      case 'updated':
+      case 'updated': {
+        const date = formatListDate(source.updatedAt, new Date(), dateLocale, t)
         return (
           <Cell key={col} col={col}>
-            {formatListDate(source.updatedAt, new Date(), dateLocale, t)}
+            {face && !compact && owner ? (
+              <>
+                <Person name={owner} />
+                <span className="dh-edit-when">· {date}</span>
+              </>
+            ) : (
+              date
+            )}
           </Cell>
         )
+      }
       case 'size':
         return (
           <Cell key={col} col={col}>
@@ -125,7 +144,15 @@ export function DocumentsSourceRow({
       role="row"
       data-source-id={source.id}
       className="dh-doc-row dh-source-row"
-      style={{ gridTemplateColumns: trackOf(columns, undefined, false, compact) }}
+      style={{
+        gridTemplateColumns: trackOf(
+          columns,
+          face === null ? undefined : 'workspace',
+          false,
+          compact,
+          face === true,
+        ),
+      }}
       onDoubleClick={primary}
     >
       {columns.map(cellFor)}

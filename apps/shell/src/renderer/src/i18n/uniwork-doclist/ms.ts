@@ -18,6 +18,8 @@ export const ms = {
   dlAccessRestricted: 'Peribadi',
   dlAccessWorkspace: 'Ruang kerja',
   dlAccessShared: 'Dikongsi',
+  dlAccessPeopleOne: '{count} orang',
+  dlAccessPeopleOther: '{count} orang',
   dlAccessOwner: 'Pemilik',
   dlAccessYou: 'Anda: {level}',
   dlLevelView: 'Lihat',

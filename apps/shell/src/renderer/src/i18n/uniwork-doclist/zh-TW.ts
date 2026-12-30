@@ -18,6 +18,8 @@ export const zhTW = {
   dlAccessRestricted: '私人',
   dlAccessWorkspace: '工作區',
   dlAccessShared: '已分享',
+  dlAccessPeopleOne: '{count} 人',
+  dlAccessPeopleOther: '{count} 人',
   dlAccessOwner: '擁有者',
   dlAccessYou: '你：{level}',
   dlLevelView: '檢視',

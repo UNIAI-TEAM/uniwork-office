@@ -18,6 +18,8 @@ export const cs = {
   dlAccessRestricted: 'Soukromé',
   dlAccessWorkspace: 'Pracovní prostor',
   dlAccessShared: 'Sdíleno',
+  dlAccessPeopleOne: '{count} osoba',
+  dlAccessPeopleOther: '{count} osob',
   dlAccessOwner: 'Vlastník',
   dlAccessYou: 'Vy: {level}',
   dlLevelView: 'Zobrazení',

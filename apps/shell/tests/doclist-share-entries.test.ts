@@ -296,18 +296,19 @@ describe('Access cell: one button when the row passes the gate', () => {
     expect(name).toContain('Quản lý quyền truy cập của Hợp đồng.docx')
     expect(name).toContain('Workspace')
     expect(button.querySelector('.dh-vis-badge')?.textContent).toBe('Workspace')
-    expect(button.querySelector('.dh-level-sub')?.textContent).toBe('Bạn: Quản lý')
+    // my level has no line under it: it is the name's tooltip
+    expect(
+      host.querySelector('[data-doc-id="a"] [data-col="name"] [title]')!.getAttribute('title'),
+    ).toContain('Bạn: Quản lý')
   })
 
-  it('the name keeps the pill and the level line apart with a separator (SD-04)', async () => {
+  it('the button says who sees it and nothing else (SD-04)', async () => {
     await mount([doc({ id: 'a', title: 'Hợp đồng.docx' })])
     const b = cell('a').querySelector('button')!
     const content = document.getElementById(
       (b.getAttribute('aria-labelledby') ?? '').split(' ')[1],
     )!
-    // the accessible name joins inline spans without whitespace: the separator is in the text
-    expect(content.textContent).toBe('Workspace, Bạn: Quản lý')
-    expect(content.querySelector('.uw-sr-only')?.textContent).toBe(', ')
+    expect(content.textContent).toBe('Workspace')
   })
 
   it('a workspace admin without a level also reads manage; everyone else reads view', async () => {

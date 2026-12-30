@@ -18,6 +18,8 @@ export const hi = {
   dlAccessRestricted: 'निजी',
   dlAccessWorkspace: 'कार्यस्थान',
   dlAccessShared: 'साझा किया गया',
+  dlAccessPeopleOne: '{count} व्यक्ति',
+  dlAccessPeopleOther: '{count} लोग',
   dlAccessOwner: 'स्वामी',
   dlAccessYou: 'आप: {level}',
   dlLevelView: 'देखें',

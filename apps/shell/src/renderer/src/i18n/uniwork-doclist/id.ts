@@ -18,6 +18,8 @@ export const id = {
   dlAccessRestricted: 'Pribadi',
   dlAccessWorkspace: 'Ruang kerja',
   dlAccessShared: 'Dibagikan',
+  dlAccessPeopleOne: '{count} orang',
+  dlAccessPeopleOther: '{count} orang',
   dlAccessOwner: 'Pemilik',
   dlAccessYou: 'Anda: {level}',
   dlLevelView: 'Lihat',

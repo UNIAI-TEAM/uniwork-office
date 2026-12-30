@@ -354,11 +354,11 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(host.textContent).toContain('Báo cáo HĐQT Q4')
     expect(host.textContent).toContain('Hợp đồng & Pháp chế')
 
-    // 5. the shared Tài liệu table (UNI-2047): Chọn | Tên | Truy cập | Người sửa gần nhất | Cập nhật | Dung lượng | Thao tác
+    // 5. the shared Tài liệu table, the web's columns: Chọn | Tên | Ai thấy | Sửa gần nhất | Thao tác
     const colHeaders = Array.from(
       host.querySelectorAll('.dh-doc-head > [role="columnheader"]'),
     ).map((el) => el.textContent?.trim())
-    expect(colHeaders.slice(1, 5)).toEqual(['Tên', 'Truy cập', 'Người sửa gần nhất', 'Cập nhật'])
+    expect(colHeaders.slice(1, 4)).toEqual(['Tên', 'Ai thấy', 'Sửa gần nhất'])
     expect(host.querySelector('.dh-doc-head .dh-col-actions')?.getAttribute('aria-label')).toBe(
       'Thao tác',
     )
@@ -371,16 +371,19 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     )
     // a row with neither visibility nor share scope is never guessed shared: it reads Riêng tư
     expect(visBadges).toEqual(['Riêng tư', 'Workspace', 'Riêng tư'])
-    const levelSubs = Array.from(host.querySelectorAll('.dh-level-sub')).map((el) =>
-      el.textContent?.trim(),
+    // my level is not a line in the cell: it is on the name
+    const tips = Array.from(host.querySelectorAll('.dh-doc-row .dh-doc-open')).map((el) =>
+      el.getAttribute('title')!,
     )
-    expect(levelSubs).toEqual(['Bạn: Quản lý', 'Bạn: Sửa'])
+    expect(tips[0]).toContain('Bạn: Quản lý')
+    expect(tips[1]).toContain('Bạn: Sửa')
 
     const rows = Array.from(host.querySelectorAll('.dh-doc-row'))
     expect(rows).toHaveLength(3)
-    // Third document has neither visibility/myLevel nor updatedByName -> no level line, "—" for the editor
-    expect(rows[2]?.querySelector('.dh-level-sub')).toBeNull()
-    expect(rows[2]?.querySelector('.dh-cell-person')?.textContent?.trim()).toBe('—')
+    // Third document has neither visibility/myLevel nor updatedByName -> no level, the date alone
+    expect(rows[2]?.querySelector('.dh-doc-open')?.getAttribute('title')).not.toContain('Bạn:')
+    expect(rows[2]?.querySelector('.dh-cell-time .dh-person-name')).toBeNull()
+    expect(rows[2]?.querySelector('.dh-cell-time')?.textContent?.trim()).not.toBe('')
 
     // Double-clicking a document row invokes onOpenDocument
     await act(async () => {
@@ -510,8 +513,8 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(host.querySelector('.dh-cell-name .dh-doc-subpath')?.textContent?.trim()).toBe(
       'Phòng Tài chính',
     )
-    expect(host.querySelector('.dh-vis-badge')?.textContent?.trim()).toBe('Được chia sẻ')
-    expect(host.querySelector('.dh-level-sub')?.textContent?.trim()).toBe('Bạn: Sửa')
+    expect(host.querySelector('.dh-vis-badge')?.textContent?.trim()).toBe('2 người')
+    expect(host.querySelector('.dh-doc-open')?.getAttribute('title')).toContain('Bạn: Sửa')
 
     // Paging on shared-with-me forwards only { cursor } and appends documents
     api.uniworkListSharedWithMe.mockResolvedValueOnce(
@@ -553,8 +556,8 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(api.uniworkListSharedByMe.mock.calls.at(-1)![0]).not.toHaveProperty('types')
     expect(api.uniworkListSharedByMe.mock.calls.at(-1)![0]).not.toHaveProperty('updatedBy')
     expect(host.textContent).toContain('Bản thảo hợp đồng.docx')
-    expect(host.querySelector('.dh-vis-badge')?.textContent?.trim()).toBe('Được chia sẻ')
-    expect(host.querySelector('.dh-level-sub')?.textContent?.trim()).toBe('Bạn: Bình luận')
+    expect(host.querySelector('.dh-vis-badge')?.textContent?.trim()).toBe('3 người')
+    expect(host.querySelector('.dh-doc-open')?.getAttribute('title')).toContain('Bạn: Bình luận')
 
     // If shared-with-me is empty while filters are active from another sub-view, it shows uhEmptySharedWithMe (not uhEmptyFiltered)
     api.uniworkListSharedWithMe.mockResolvedValueOnce(ok({ documents: [], nextCursor: null }))
@@ -2284,12 +2287,13 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     ['users-link', { ...NO_SHARES, users: 2, publicLink: true }, {}],
   ]
 
-  it('UNI-2047: each share_scope shape reads as one of the three Access pills (vi)', async () => {
+  it('UNI-2047: each share_scope shape reads as who sees it (vi)', async () => {
     rootItems = SCOPE_CASES.map(([id, scope, extra]) => scopedDoc(id, scope, extra))
     await mountHome('vi')
     expect(Object.fromEntries(SCOPE_CASES.map(([id]) => [id, badgeOf(id)]))).toEqual({
-      'users-1': 'Được chia sẻ',
-      'users-2': 'Được chia sẻ',
+      // shared with people: how many, as the web counts them
+      'users-1': '1 người',
+      'users-2': '2 người',
       home: 'Workspace',
       'workspaces-1': 'Được chia sẻ',
       'workspaces-3': 'Được chia sẻ',
@@ -2297,48 +2301,49 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       // a live public link alone counts as shared (Advisor 2026-10-21)
       link: 'Được chia sẻ',
       none: 'Riêng tư',
-      'two-axes': 'Được chia sẻ',
+      'two-axes': '2 người',
       'home-users': 'Workspace',
-      'users-link': 'Được chia sẻ',
+      'users-link': '2 người',
     })
   })
 
-  it('UNI-2047: each share_scope shape reads as one of the three Access pills (en)', async () => {
+  it('UNI-2047: each share_scope shape reads as who sees it (en)', async () => {
     rootItems = SCOPE_CASES.map(([id, scope, extra]) => scopedDoc(id, scope, extra))
     await mountHome('en')
     expect(Object.fromEntries(SCOPE_CASES.map(([id]) => [id, badgeOf(id)]))).toEqual({
-      'users-1': 'Shared',
-      'users-2': 'Shared',
+      // shared with people: how many, as the web counts them
+      'users-1': '1 person',
+      'users-2': '2 people',
       home: 'Workspace',
       'workspaces-1': 'Shared',
       'workspaces-3': 'Shared',
       org: 'Shared',
       link: 'Shared',
       none: 'Private',
-      'two-axes': 'Shared',
+      'two-axes': '2 people',
       'home-users': 'Workspace',
-      'users-link': 'Shared',
+      'users-link': '2 people',
     })
   })
 
   it('UNI-2047: a row without share_scope reads Riêng tư (never guessed shared) and keeps the level (vi)', async () => {
     rootItems = [scopedDoc('no-scope', undefined)]
     await mountHome('vi')
-    const cell = host.querySelector('.dh-doc-row[data-doc-id="no-scope"] .dh-cell-access')!
-    expect(cell.querySelector('.dh-vis-badge')?.textContent?.trim()).toBe('Riêng tư')
-    expect(cell.querySelector('.dh-level-sub')?.textContent?.trim()).toBe('Bạn: Sửa')
+    const row = host.querySelector('.dh-doc-row[data-doc-id="no-scope"]')!
+    expect(row.querySelector('.dh-cell-access .dh-vis-badge')?.textContent?.trim()).toBe('Riêng tư')
+    expect(row.querySelector('.dh-doc-open')?.getAttribute('title')).toContain('Bạn: Sửa')
   })
 
-  it('UNI-2047: a restricted document shared with two people reads "Được chia sẻ" (vi) / "Shared" (en)', async () => {
+  it('UNI-2047: a restricted document shared with two people reads "2 người" (vi) / "2 people" (en)', async () => {
     rootItems = [restrictedDoc()]
     await mountHome('vi')
-    expect(badgeOf('doc-restricted')).toBe('Được chia sẻ')
+    expect(badgeOf('doc-restricted')).toBe('2 người')
     await act(async () => {
       root.unmount()
     })
     root = createRoot(host)
     await mountHome('en')
-    expect(badgeOf('doc-restricted')).toBe('Shared')
+    expect(badgeOf('doc-restricted')).toBe('2 people')
   })
 
   it('UNI-1958 row 5: the doc-row archive action is the web "Chuyển vào thùng rác" (menu, confirm, announce)', async () => {
@@ -2527,7 +2532,6 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     for (const sel of [
       '.dh-section-count',
       '.dh-doc-subpath',
-      '.dh-level-sub',
       '.dh-cell-empty',
       '.dh-sidebar-label',
     ]) {
@@ -2772,7 +2776,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(fileRow!.querySelector('.dh-cell-access .dh-vis-badge')?.textContent?.trim()).toBe(
       'Workspace',
     )
-    expect(fileRow!.querySelector('.dh-level-sub')?.textContent?.trim()).toBe('Bạn: Sửa')
+    expect(fileRow!.querySelector('.dh-doc-open')?.getAttribute('title')).toContain('Bạn: Sửa')
   })
 
   it('keeps a recipient row without parentId at the open folder: Move starts at the open folder in the workspace subView, at the root otherwise (UNI-1975 FS1-3)', async () => {

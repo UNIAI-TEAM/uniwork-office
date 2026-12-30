@@ -7,6 +7,7 @@ import {
   isCompact,
   isSortable,
   nextSort,
+  showsEditorFace,
   specialColumn,
   sortRows,
   type ColumnId,
@@ -16,7 +17,7 @@ import { docListText } from '../src/renderer/src/doclist/text'
 
 const WIDE = 2000
 
-describe('column order (Chọn · Tên · [đặc trưng] · Truy cập · Người sửa · Cập nhật · Dung lượng · Thao tác)', () => {
+describe('column order (Chọn · Tên · [đặc trưng] · Ai thấy · Sửa gần nhất · Thao tác), as the web', () => {
   const SPECIAL: Record<string, string | null> = {
     workspace: null,
     recent: 'activity',
@@ -28,14 +29,13 @@ describe('column order (Chọn · Tên · [đặc trưng] · Truy cập · Ngư�
   }
 
   it.each(Object.entries(SPECIAL))('%s', (screen, special) => {
+    // the merged "Sửa gần nhất" is the `updated` column: no editor or size column of their own
     const expected = [
       'select',
       'name',
       ...(special ? [special] : []),
       'access',
-      'editor',
       'updated',
-      'size',
       'actions',
     ]
     expect(columnsFor(screen as DocListScreen, WIDE)).toEqual(expected)
@@ -64,19 +64,17 @@ describe('column order (Chọn · Tên · [đặc trưng] · Truy cập · Ngư�
   // than the others, so every rung is 100px further out or the row overflows the table. V-LAYOUT F-05:
   // Trash's Deleted cell is 160px (a name over "date · countdown"), 42px more than the other screen columns
   it('narrows Trash and Lưu trữ with their wide actions track in mind', () => {
-    const rungs = { shelved: [768, 896, 976], trash: [800, 944, 1024] } as const
+    const rungs = { shelved: [736, 880], trash: [784, 928] } as const
     for (const screen of ['trash', 'shelved'] as const) {
-      const [access, editor, size] = rungs[screen]
+      const [face, access] = rungs[screen]
+      expect(showsEditorFace(screen, face - 1)).toBe(false)
+      expect(showsEditorFace(screen, face)).toBe(true)
       expect(columnsFor(screen, access - 1)).not.toContain('access')
       expect(columnsFor(screen, access)).toContain('access')
-      expect(columnsFor(screen, editor - 1)).not.toContain('editor')
-      expect(columnsFor(screen, editor)).toContain('editor')
-      expect(columnsFor(screen, size - 1)).not.toContain('size')
-      expect(columnsFor(screen, size)).toContain('size')
     }
     // a screen with the 76px actions track keeps its rungs
-    expect(columnsFor('recent', 671)).not.toContain('access')
-    expect(columnsFor('recent', 672)).toContain('access')
+    expect(columnsFor('recent', 783)).not.toContain('access')
+    expect(columnsFor('recent', 784)).toContain('access')
   })
 
   it('no width means the full table', () => {
@@ -91,18 +89,16 @@ describe('column order (Chọn · Tên · [đặc trưng] · Truy cập · Ngư�
   })
 })
 
-describe('the narrow ladder hides Dung lượng, then Người sửa, then Truy cập', () => {
-  it('walks the ladder on the workspace screen as the table narrows (34 / 42 / 48 rem)', () => {
-    const at = (w: number) => columnsFor('workspace', w)
-    expect(at(1400)).toContain('size')
-    expect(at(768)).toContain('size')
-    expect(at(767)).not.toContain('size')
-    expect(at(767)).toContain('editor')
-    expect(at(672)).toContain('editor')
-    expect(at(671)).not.toContain('editor')
-    expect(at(671)).toContain('access')
-    expect(at(544)).toContain('access')
-    expect(at(543)).not.toContain('access')
+describe('the narrow ladder hides Ai thấy first, then the face of Sửa gần nhất', () => {
+  it('walks the ladder on the workspace screen as the table narrows (33 / 41 rem)', () => {
+    expect(columnsFor('workspace', 656)).toContain('access')
+    expect(columnsFor('workspace', 655)).not.toContain('access')
+    expect(showsEditorFace('workspace', 528)).toBe(true)
+    expect(showsEditorFace('workspace', 527)).toBe(false)
+    expect(showsEditorFace('workspace')).toBe(true)
+    // the screens with their own editor and date columns have no merged face
+    expect(showsEditorFace('device', WIDE)).toBe(false)
+    expect(showsEditorFace('elsewhere', WIDE)).toBe(false)
   })
 
   // RV-3: Từ nơi khác draws neither Chọn nor Truy cập, so its rungs budget neither (32 + 128 px less than
@@ -141,18 +137,15 @@ describe('the narrow ladder hides Dung lượng, then Người sửa, then Truy 
     }
   })
 
-  it('a screen with a screen column needs a wider table for each column (42 / 50 / 55 rem)', () => {
-    expect(columnsFor('workspace', 768)).toContain('size')
-    expect(columnsFor('recent', 768)).not.toContain('size')
-    expect(columnsFor('recent', 880)).toContain('size')
-    expect(columnsFor('recent', 879)).not.toContain('size')
-    expect(columnsFor('recent', 800)).toContain('editor')
-    expect(columnsFor('recent', 799)).not.toContain('editor')
-    expect(columnsFor('recent', 672)).toContain('access')
-    expect(columnsFor('recent', 671)).not.toContain('access')
+  it('a screen with a screen column needs a wider table for each step (40 / 49 rem)', () => {
+    expect(columnsFor('workspace', 656)).toContain('access')
+    expect(columnsFor('recent', 656)).not.toContain('access')
+    expect(columnsFor('recent', 784)).toContain('access')
+    expect(showsEditorFace('recent', 640)).toBe(true)
+    expect(showsEditorFace('recent', 639)).toBe(false)
   })
 
-  // Trash and Lưu trữ have their own, 100px wider rungs (A-FIX4 m3, pinned above)
+  // Trash and Lưu trữ have their own, wider rungs (A-FIX4 m3, pinned above)
   const ON_76PX_ACTIONS = DOC_LIST_SCREENS.filter(
     (s) => s !== 'device' && s !== 'trash' && s !== 'shelved',
   )
@@ -163,12 +156,12 @@ describe('the narrow ladder hides Dung lượng, then Người sửa, then Truy 
     }
   })
 
-  // Từ nơi khác has its own, 160px narrower ladder (RV-3, pinned above): ~710 px hides nothing there
-  it('a ~710 px list hides at most Dung lượng, or Dung lượng + Người sửa with a screen column', () => {
+  // Từ nơi khác has its own ladder (RV-3, pinned above): ~710 px hides nothing there
+  it('a ~710 px list hides at most Ai thấy, and only with a screen column', () => {
     for (const screen of ON_76PX_ACTIONS.filter((s) => s !== 'elsewhere')) {
       const full = columnsFor(screen, WIDE)
       const hidden = full.filter((c) => !columnsFor(screen, 710).includes(c))
-      expect(hidden).toEqual(specialColumn(screen) ? ['editor', 'size'] : ['size'])
+      expect(hidden).toEqual(specialColumn(screen) ? ['access'] : [])
     }
   })
 
@@ -177,7 +170,7 @@ describe('the narrow ladder hides Dung lượng, then Người sửa, then Truy 
   })
 
   it('a bad width reads as the full table', () => {
-    expect(columnsFor('workspace', Number.NaN)).toContain('size')
+    expect(columnsFor('workspace', Number.NaN)).toContain('access')
   })
 })
 
@@ -202,17 +195,22 @@ describe('isSortable', () => {
     for (const c of ['select', 'access', 'actions'] as ColumnId[]) {
       expect(isSortable('workspace', c)).toBe(false)
     }
-    for (const c of ['name', 'editor', 'updated', 'size'] as ColumnId[]) {
+    for (const c of ['name', 'updated'] as ColumnId[]) {
       expect(isSortable('workspace', c)).toBe(true)
     }
+    // no editor or size column on a merged screen, so a sort kept from before drops
+    expect(isSortable('workspace', 'editor')).toBe(false)
+    expect(isSortable('workspace', 'size')).toBe(false)
     expect(isSortable('recent', 'activity')).toBe(true)
     expect(isSortable('workspace', 'activity')).toBe(false)
     expect(isSortable('trash', 'activity')).toBe(false)
   })
 
-  it('the device list sorts Tên, Cập nhật and Dung lượng', () => {
+  it('the device list sorts Tên, Cập nhật and Dung lượng; Từ nơi khác also the editor', () => {
     expect(isSortable('device', 'editor')).toBe(false)
     expect(isSortable('device', 'size')).toBe(true)
+    expect(isSortable('elsewhere', 'editor')).toBe(true)
+    expect(isSortable('elsewhere', 'size')).toBe(true)
   })
 })
 
@@ -222,11 +220,11 @@ describe('nextSort: a new column starts ascending for Tên/Người sửa, desce
       column: 'name',
       dir: 'asc',
     })
-    expect(nextSort('workspace', { column: 'updated', dir: 'desc' }, 'editor')).toEqual({
+    expect(nextSort('elsewhere', { column: 'updated', dir: 'desc' }, 'editor')).toEqual({
       column: 'editor',
       dir: 'asc',
     })
-    expect(nextSort('workspace', { column: 'name', dir: 'asc' }, 'size')).toEqual({
+    expect(nextSort('elsewhere', { column: 'name', dir: 'asc' }, 'size')).toEqual({
       column: 'size',
       dir: 'desc',
     })

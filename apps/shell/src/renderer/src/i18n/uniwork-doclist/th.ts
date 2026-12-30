@@ -18,6 +18,8 @@ export const th = {
   dlAccessRestricted: 'ส่วนตัว',
   dlAccessWorkspace: 'เวิร์กสเปซ',
   dlAccessShared: 'แชร์แล้ว',
+  dlAccessPeopleOne: '{count} คน',
+  dlAccessPeopleOther: '{count} คน',
   dlAccessOwner: 'เจ้าของ',
   dlAccessYou: 'คุณ: {level}',
   dlLevelView: 'ดู',
