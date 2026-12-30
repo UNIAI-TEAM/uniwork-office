@@ -76,4 +76,7 @@ export const en = {
   ufCardEmpty: 'Empty',
   ufCardFoldersOne: '{n} folder',
   ufCardFoldersOther: '{n} folders',
+  ufHeadItemsOne: '{n} item',
+  ufHeadItemsOther: '{n} items',
+  ufHeadEditors: 'Edited lately by {names}',
 } satisfies Record<keyof typeof zh, string>

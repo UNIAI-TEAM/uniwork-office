@@ -77,4 +77,7 @@ export const ms = {
   ufCardEmpty: 'Kosong',
   ufCardFoldersOne: '{n} folder',
   ufCardFoldersOther: '{n} folder',
+  ufHeadItemsOne: '{n} item',
+  ufHeadItemsOther: '{n} item',
+  ufHeadEditors: 'Diedit baru-baru ini oleh {names}',
 } satisfies Record<keyof typeof zh, string>

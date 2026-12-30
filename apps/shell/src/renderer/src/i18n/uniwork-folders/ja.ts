@@ -77,4 +77,7 @@ export const ja = {
   ufCardEmpty: '空',
   ufCardFoldersOne: 'フォルダー {n} 件',
   ufCardFoldersOther: 'フォルダー {n} 件',
+  ufHeadItemsOne: '{n} 件',
+  ufHeadItemsOther: '{n} 件',
+  ufHeadEditors: '最近の編集者: {names}',
 } satisfies Record<keyof typeof zh, string>

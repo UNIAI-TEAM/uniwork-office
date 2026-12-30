@@ -1499,6 +1499,22 @@
   font-size: 13px;
 }
 
+/* beside the open folder's name: faces, then the count */
+.dh-head-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dh-head-faces {
+  display: inline-flex;
+}
+
 .dh-drop-hint {
   margin: 0;
   color: var(--text-secondary);

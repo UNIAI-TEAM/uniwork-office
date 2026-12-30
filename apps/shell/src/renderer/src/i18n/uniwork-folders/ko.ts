@@ -76,4 +76,7 @@ export const ko = {
   ufCardEmpty: '비어 있음',
   ufCardFoldersOne: '폴더 {n}개',
   ufCardFoldersOther: '폴더 {n}개',
+  ufHeadItemsOne: '{n}개 항목',
+  ufHeadItemsOther: '{n}개 항목',
+  ufHeadEditors: '최근 편집: {names}',
 } satisfies Record<keyof typeof zh, string>

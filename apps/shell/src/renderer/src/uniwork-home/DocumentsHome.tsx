@@ -184,7 +184,14 @@ import { buildRowMenu } from '../doclist/row-menu'
 import type { DocSubline } from '../doclist/DocRow'
 import { pruneSelection, selectedDocsOf } from '../doclist/selection'
 import { formatListDate } from '../doclist/format'
-import { editorNameOf, screenOfSubView, specialPresent, wireSortOf } from '../doclist/table-model'
+import { Person } from '../doclist/cells'
+import {
+  editorAvatarUrlOf,
+  editorNameOf,
+  screenOfSubView,
+  specialPresent,
+  wireSortOf,
+} from '../doclist/table-model'
 import { RecentSegmentControl, useRecentSegment } from '../doclist/RecentSegment'
 import { useDocListSort } from '../doclist/use-doc-list-sort'
 import { loadedCount, SharedTabs } from './SharedTabs'
@@ -224,6 +231,21 @@ export type ElsewhereSource = 'chat' | 'meeting' | 'email' | 'task'
 const DRIVE_NODE_KEY = 'drive:google'
 // web folder-view-parts.tsx: a folder with up to this many items shows the drop row
 const DROP_ROW_MAX_ITEMS = 8
+
+/** web folderEditors: the last three people to change a document of the list, newest first */
+function latestEditorsOf(rows: readonly DocumentsHomeTableRow[]) {
+  const docs = rows
+    .flatMap((row) => (row.type === 'doc' ? [row.doc] : []))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const out: { name: string; userId?: string; avatarUrl?: string }[] = []
+  for (const doc of docs) {
+    const name = editorNameOf(doc)
+    if (!name || out.some((e) => e.name === name)) continue
+    out.push({ name, userId: doc.updatedById, avatarUrl: editorAvatarUrlOf(doc) })
+    if (out.length === 3) break
+  }
+  return out
+}
 /** a Drive account row's key in that set (its folder nodes are shown); connection ids are uuids */
 const driveAccountKey = (connectionId: string) => `drive:account:${connectionId}`
 
@@ -2816,6 +2838,12 @@ export function DocumentsHome({
               : emptyMessageKey === 'uhEmptyTrash'
                 ? 'uhEmptyTrashHint'
                 : null
+  // beside an open folder's name, as the web: its latest editors and how many items it holds
+  const headCount =
+    folderId !== null && page.status === 'ready' && query.length === 0
+      ? folders.length + tableRows.length
+      : null
+  const headEditors = latestEditorsOf(headCount === null ? [] : tableRows)
   // the web's line under a filled folder: a dashed row while it holds few items, else one sentence
   const dropNote =
     !libraryEnabled || query.length > 0 || hasActiveFilters(filters) || tableRows.length === 0
@@ -3213,6 +3241,34 @@ export function DocumentsHome({
                       open={openMenuId === 'open-folder'}
                       onOpenChange={(o) => setOpenMenuId(o ? 'open-folder' : null)}
                     />
+                  )}
+                  {headCount !== null && (
+                    <span className="dh-head-meta">
+                      {headEditors.length > 0 && (
+                        <span
+                          className="dh-head-faces"
+                          role="group"
+                          aria-label={t('ufHeadEditors', {
+                            names: headEditors.map((e) => e.name).join(', '),
+                          })}
+                        >
+                          {headEditors.map((e) => (
+                            <Person
+                              key={e.name}
+                              name={e.name}
+                              avatarUrl={e.avatarUrl}
+                              userId={e.userId}
+                              faceOnly
+                            />
+                          ))}
+                        </span>
+                      )}
+                      <span className="dh-head-count">
+                        {t(headCount === 1 ? 'ufHeadItemsOne' : 'ufHeadItemsOther', {
+                          n: headCount,
+                        })}
+                      </span>
+                    </span>
                   )}
                 </>
               }
@@ -3810,6 +3866,19 @@ export function DocumentsHome({
 
                 {dropNote === 'row' && (
                   <div className="dh-drop-row">
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 13v8M4 14.9A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.24M8 17l4-4 4 4" />
+                    </svg>
                     <span>{t('uhDropRow')}</span>
                     <span aria-hidden="true">·</span>
                     <button type="button" onClick={() => setUploadModal(true)}>

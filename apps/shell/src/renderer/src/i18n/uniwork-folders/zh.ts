@@ -71,4 +71,7 @@ export const zh = {
   ufCardEmpty: '空',
   ufCardFoldersOne: '{n} 个文件夹',
   ufCardFoldersOther: '{n} 个文件夹',
+  ufHeadItemsOne: '{n} 个项目',
+  ufHeadItemsOther: '{n} 个项目',
+  ufHeadEditors: '最近编辑者：{names}',
 }

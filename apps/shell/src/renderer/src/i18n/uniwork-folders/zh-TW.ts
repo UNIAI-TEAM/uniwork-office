@@ -72,4 +72,7 @@ export const zhTW = {
   ufCardEmpty: '空',
   ufCardFoldersOne: '{n} 個資料夾',
   ufCardFoldersOther: '{n} 個資料夾',
+  ufHeadItemsOne: '{n} 個項目',
+  ufHeadItemsOther: '{n} 個項目',
+  ufHeadEditors: '最近編輯者：{names}',
 } satisfies Record<keyof typeof zh, string>

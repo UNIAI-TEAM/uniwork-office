@@ -76,4 +76,7 @@ export const hu = {
   ufCardEmpty: 'Üres',
   ufCardFoldersOne: '{n} mappa',
   ufCardFoldersOther: '{n} mappa',
+  ufHeadItemsOne: '{n} elem',
+  ufHeadItemsOther: '{n} elem',
+  ufHeadEditors: 'Legutóbb szerkesztette: {names}',
 } satisfies Record<keyof typeof zh, string>

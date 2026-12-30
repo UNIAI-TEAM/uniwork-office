@@ -77,4 +77,7 @@ export const cs = {
   ufCardEmpty: 'Prázdná',
   ufCardFoldersOne: '{n} složka',
   ufCardFoldersOther: 'Složky: {n}',
+  ufHeadItemsOne: '{n} položka',
+  ufHeadItemsOther: 'Položky: {n}',
+  ufHeadEditors: 'Nedávno upravili: {names}',
 } satisfies Record<keyof typeof zh, string>

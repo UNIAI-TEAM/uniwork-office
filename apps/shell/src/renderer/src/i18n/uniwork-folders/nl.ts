@@ -78,4 +78,7 @@ export const nl = {
   ufCardEmpty: 'Leeg',
   ufCardFoldersOne: '{n} map',
   ufCardFoldersOther: '{n} mappen',
+  ufHeadItemsOne: '{n} item',
+  ufHeadItemsOther: '{n} items',
+  ufHeadEditors: 'Onlangs bewerkt door {names}',
 } satisfies Record<keyof typeof zh, string>

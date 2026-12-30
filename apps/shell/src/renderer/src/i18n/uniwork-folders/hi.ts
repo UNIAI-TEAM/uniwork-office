@@ -76,4 +76,7 @@ export const hi = {
   ufCardEmpty: 'खाली',
   ufCardFoldersOne: '{n} फ़ोल्डर',
   ufCardFoldersOther: '{n} फ़ोल्डर',
+  ufHeadItemsOne: '{n} आइटम',
+  ufHeadItemsOther: '{n} आइटम',
+  ufHeadEditors: 'हाल में संपादित: {names}',
 } satisfies Record<keyof typeof zh, string>

@@ -78,4 +78,7 @@ export const es = {
   ufCardEmpty: 'Vacía',
   ufCardFoldersOne: '{n} carpeta',
   ufCardFoldersOther: '{n} carpetas',
+  ufHeadItemsOne: '{n} elemento',
+  ufHeadItemsOther: '{n} elementos',
+  ufHeadEditors: 'Editado hace poco por {names}',
 } satisfies Record<keyof typeof zh, string>

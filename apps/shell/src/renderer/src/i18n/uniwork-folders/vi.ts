@@ -75,4 +75,7 @@ export const vi = {
   ufCardEmpty: 'Trống',
   ufCardFoldersOne: '{n} thư mục',
   ufCardFoldersOther: '{n} thư mục',
+  ufHeadItemsOne: '{n} mục',
+  ufHeadItemsOther: '{n} mục',
+  ufHeadEditors: 'Người sửa gần đây: {names}',
 } satisfies Record<keyof typeof zh, string>

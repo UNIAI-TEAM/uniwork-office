@@ -74,4 +74,7 @@ export const he = {
   ufCardEmpty: 'ריקה',
   ufCardFoldersOne: 'תיקייה {n}',
   ufCardFoldersOther: '{n} תיקיות',
+  ufHeadItemsOne: 'פריט {n}',
+  ufHeadItemsOther: '{n} פריטים',
+  ufHeadEditors: 'נערך לאחרונה על ידי {names}',
 } satisfies Record<keyof typeof zh, string>

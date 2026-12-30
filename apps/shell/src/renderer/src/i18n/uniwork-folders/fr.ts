@@ -77,4 +77,7 @@ export const fr = {
   ufCardEmpty: 'Vide',
   ufCardFoldersOne: '{n} dossier',
   ufCardFoldersOther: '{n} dossiers',
+  ufHeadItemsOne: '{n} élément',
+  ufHeadItemsOther: '{n} éléments',
+  ufHeadEditors: 'Modifié récemment par {names}',
 } satisfies Record<keyof typeof zh, string>

@@ -77,4 +77,7 @@ export const ru = {
   ufCardEmpty: 'Пусто',
   ufCardFoldersOne: '{n} папка',
   ufCardFoldersOther: 'Папки: {n}',
+  ufHeadItemsOne: '{n} элемент',
+  ufHeadItemsOther: 'Элементы: {n}',
+  ufHeadEditors: 'Недавно изменяли: {names}',
 } satisfies Record<keyof typeof zh, string>

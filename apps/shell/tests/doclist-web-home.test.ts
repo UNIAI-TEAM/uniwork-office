@@ -583,3 +583,39 @@ describe('Danh sách or Lưới (web documents-grid, library-layout)', () => {
     expect(host.querySelector('.dh-doc-table')).not.toBeNull()
   })
 })
+
+describe('the folder header (web folder-view-parts FolderMeta)', () => {
+  const tree = [{ id: 'plans', title: 'Giáo án', kind: 'folder', parentId: null, children: [] }]
+  const file = (id: string, day: string, by: string): DocumentsHomeDoc => ({
+    id,
+    workspaceId: 'ws-1',
+    title: `${id}.docx`,
+    kind: 'file',
+    format: 'docx',
+    parentId: 'plans',
+    updatedAt: `2026-10-${day}T01:00:00.000Z`,
+    updatedByName: by,
+    updatedById: by,
+  })
+
+  it('shows the latest editors once each and how many items the folder holds', async () => {
+    api.uniworkFolderTree!.mockImplementation(async () => ok(tree))
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({
+        items: [file('a', '01', 'Lan'), file('b', '05', 'Trần Hà'), file('c', '03', 'Lan')],
+        nextCursor: null,
+      }),
+    )
+    await mount('workspace', { initialFolderId: 'plans' })
+    const meta = host.querySelector('.dh-head-meta')!
+    expect(meta.querySelector('.dh-head-count')?.textContent).toBe('3 mục')
+    expect(meta.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe(
+      'Người sửa gần đây: Trần Hà, Lan',
+    )
+  })
+
+  it('is not on the workspace root', async () => {
+    await mount()
+    expect(host.querySelector('.dh-head-meta')).toBeNull()
+  })
+})

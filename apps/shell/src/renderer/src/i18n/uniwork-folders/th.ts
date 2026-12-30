@@ -76,4 +76,7 @@ export const th = {
   ufCardEmpty: 'ว่างเปล่า',
   ufCardFoldersOne: '{n} โฟลเดอร์',
   ufCardFoldersOther: '{n} โฟลเดอร์',
+  ufHeadItemsOne: '{n} รายการ',
+  ufHeadItemsOther: '{n} รายการ',
+  ufHeadEditors: 'แก้ไขล่าสุดโดย {names}',
 } satisfies Record<keyof typeof zh, string>
