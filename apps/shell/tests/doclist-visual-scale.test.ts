@@ -249,21 +249,18 @@ describe('the chips carry the type icon (doclist-canvas chip)', () => {
       )
     })
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('button[data-filter="type"]')!.click()
+      host.querySelector<HTMLButtonElement>('button[data-filter="more"]')!.click()
     })
-    const all = host.querySelector('[role="menuitemcheckbox"][data-type="all"]')!
-    expect(all.querySelector('img, svg:not(.dh-type-check)')).toBeNull()
-    expect(all.querySelector('.dh-type-spacer')).not.toBeNull()
+    const all = host.querySelector('.dh-chip[data-type="all"]')!
+    expect(all.querySelector('img, svg')).toBeNull()
     for (const type of ['page', 'docx', 'xlsx', 'pptx', 'pdf', 'md', 'html', 'txt']) {
-      const el = host.querySelector(`[role="menuitemcheckbox"][data-type="${type}"]`)!
-      const badge = el.querySelector('img, svg:not(.dh-type-check)')
+      const el = host.querySelector(`.dh-chip[data-type="${type}"]`)!
+      const badge = el.querySelector('img, svg')
       expect(badge, type).not.toBeNull()
       expect(badge!.getAttribute('width'), type).toBe('16')
     }
-    // the badge adds no text: an item reads its label only
-    expect(host.querySelector('[data-type="docx"]')!.textContent).toBe('.docx')
-    const chipBadge = host.querySelector('.dh-type-chip[data-chip="docx"] img, .dh-type-chip svg')
-    expect(chipBadge!.getAttribute('width')).toBe('16')
+    // the badge adds no text: a chip reads its label only
+    expect(host.querySelector('[data-type="md"]')!.textContent).toBe('.md')
   })
 })
 
@@ -619,17 +616,11 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
     expect(on).toMatch(/box-shadow:\s*var\(--/)
   })
 
-  it('the Type trigger 34px / 13px, its chips 28px / 12.5px; the selects 34px / 13px', () => {
-    const trigger = ruleOf(css, '.dh-type-trigger')
-    expect(trigger).toMatch(/height:\s*34px;/)
-    expect(trigger).toMatch(/font-size:\s*13px;/)
-    // the label is the quieter text token, the value returns to --text
-    expect(trigger).toMatch(/color:\s*var\(--text-secondary\);/)
-    expect(ruleOf(css, '.dh-type-value')).toMatch(/color:\s*var\(--text\);/)
-    const chip = ruleOf(css, '.dh-type-chip')
-    expect(chip).toMatch(/height:\s*28px;/)
-    expect(chip).toMatch(/border-radius:\s*14px;/)
-    expect(chip).toMatch(/font-size:\s*12\.5px;/)
+  it('the type chips 32px / 12px pills; the selects of Bộ lọc 34px / 13px', () => {
+    const chip = ruleOf(css, '.dh-chip')
+    expect(chip).toMatch(/height:\s*32px;/)
+    expect(chip).toMatch(/border-radius:\s*999px;/)
+    expect(chip).toMatch(/font-size:\s*12px;/)
     const select = ruleOf(css, '.dh-filter-chip')
     expect(select).toMatch(/height:\s*34px;/)
     expect(select).toMatch(/padding:\s*0 12px;/)

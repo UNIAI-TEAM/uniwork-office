@@ -27,6 +27,7 @@ vi.mock('../src/renderer/src/uniwork-home/documents-home-model', async (importOr
     },
   }
 })
+import { openMore, pickedTypes, pickType, typeChip } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -76,14 +77,14 @@ const SOURCE = {
   parent: { kind: 'chat_channel', title: 'Kế toán' },
 } as unknown as UniworkSourceFile
 
-// the menu items, in the one fixed order (DESIGN r2): All types first, then UniNote and the formats
+// the type chips in the one fixed order (web LibraryToolbar): the row, then the formats under Bộ lọc
 const OPTIONS = [
   ['all', 'Tất cả'],
   ['page', 'UniNote'],
-  ['docx', '.docx'],
-  ['xlsx', '.xlsx'],
-  ['pptx', '.pptx'],
-  ['pdf', '.pdf'],
+  ['docx', 'Văn bản'],
+  ['xlsx', 'Bảng tính'],
+  ['pptx', 'Trình chiếu'],
+  ['pdf', 'PDF'],
   ['md', '.md'],
   ['html', '.html'],
   ['txt', '.txt'],
@@ -230,34 +231,23 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
     await flush()
   }
   const goTo = (id: string) => click(sidebarSlot.querySelector(`.nav-item[data-nav="${id}"]`))
-  // the one Type control: a trigger button and, while open, its menu below it
-  const trigger = () =>
-    host.querySelector<HTMLButtonElement>('.dh-filter-bar button[data-filter="type"]')
-  const menu = () => host.querySelector<HTMLElement>('.dh-filter-bar [role="menu"]')
-  const menuItem = (key: string) =>
-    host.querySelector<HTMLButtonElement>(
-      `.dh-filter-bar [role="menuitemcheckbox"][data-type="${key}"]`,
-    )
-  const menuItems = () =>
-    Array.from(host.querySelectorAll('.dh-filter-bar [role="menuitemcheckbox"]')) as HTMLElement[]
+  // the type chips on the row, and Bộ lọc with the selects and the other formats
+  const moreButton = () =>
+    host.querySelector<HTMLButtonElement>('.dh-filter-bar [data-filter="more"]')
+  const popover = () => host.querySelector<HTMLElement>('.dh-filter-pop')
+  const openFilters = () => openMore(host)
+  const chipEls = () => Array.from(host.querySelectorAll<HTMLElement>('.dh-filter-bar .dh-chip'))
+  const chipOfType = (key: string) => typeChip(host, key)
+  // the pressed chips, Tất cả included
   const checked = () =>
-    menuItems()
-      .filter((el) => el.getAttribute('aria-checked') === 'true')
+    chipEls()
+      .filter((el) => el.getAttribute('aria-pressed') === 'true')
       .map((el) => el.getAttribute('data-type'))
   const squash = (el: Element | null | undefined) =>
     (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
-  const openMenu = async () => {
-    if (!menu()) await click(trigger())
-    expect(menu(), 'menu open').not.toBeNull()
-  }
-  // choose one menu item (opens the menu first)
-  const chip = async (key: string) => {
-    await openMenu()
-    await click(menuItem(key))
-  }
-  const chips = () =>
-    Array.from(host.querySelectorAll<HTMLElement>('.dh-filter-bar .dh-filter-chips [data-chip]'))
-  const chipKeys = () => chips().map((el) => el.getAttribute('data-chip'))
+  // press one type chip (opens Bộ lọc first for a format that lives there)
+  const chip = (key: string) => pickType(host, key)
+  const picked = () => pickedTypes(host)
   const key = async (el: Element | null | undefined, k: string) => {
     expect(el).toBeTruthy()
     await act(async () => {
@@ -267,7 +257,9 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
   }
   const select = (name: string) =>
     host.querySelector<HTMLSelectElement>(`.dh-filter-bar select[data-filter="${name}"]`)
-  const pick = async (el: HTMLSelectElement | null, value: string) => {
+  const pick = async (name: string, value: string) => {
+    await openFilters()
+    const el = select(name)
     expect(el).toBeTruthy()
     await act(async () => {
       el!.value = value
@@ -284,26 +276,22 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       el.getAttribute('data-doc-id'),
     )
 
-  describe('the Type control per screen', () => {
-    it.each(SCREENS)(
-      '%s shows ONE Type control, then Người sửa and Cập nhật, no chip yet',
+  describe('the filter row per screen', () => {
+    it.each(SCREENS.filter(([s]) => s !== 'trash'))(
+      '%s shows the type chips with Tất cả pressed, and keeps the selects under Bộ lọc',
       async (subView) => {
         await remount(subView)
         const bar = host.querySelector('.dh-filter-bar')
         expect(bar, 'filter bar').not.toBeNull()
-        const t = trigger()
-        expect(t, 'type trigger').not.toBeNull()
-        expect(t!.tagName).toBe('BUTTON')
-        expect(squash(t)).toBe('Loại: Tất cả')
-        // the old row of one-button-per-type chips is gone
-        expect(bar!.querySelectorAll('[aria-pressed]')).toHaveLength(0)
-        expect(bar!.querySelectorAll('.dh-filter-type')).toHaveLength(0)
-        expect(chips()).toHaveLength(0)
-        expect(menu(), 'closed until opened').toBeNull()
+        expect(checked()).toEqual(['all'])
+        // no menu, no removable chips, no select on the row itself
+        expect(bar!.querySelector('[data-filter="type"], [data-chip]')).toBeNull()
+        expect(bar!.querySelectorAll('select')).toHaveLength(0)
+        await openFilters()
         expect(
           Array.from(bar!.querySelectorAll('select')).map((el) => el.getAttribute('data-filter')),
         ).toEqual(
-          // the shelf's Lưu trữ bởi is one more chip of the same bar, after the pair
+          // the shelf's Lưu trữ bởi is one more select of the popover, after the pair
           subView === 'archive'
             ? ['updatedBy', 'updatedFrom', 'shelvedBy']
             : ['updatedBy', 'updatedFrom'],
@@ -315,64 +303,65 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       },
     )
 
-    it.each(SCREENS)(
-      '%s opens a menu with All types first, then UniNote and the formats',
+    it('Thùng rác has no filter row', async () => {
+      await mount('trash')
+      expect(host.querySelector('.dh-filter-bar')).toBeNull()
+    })
+
+    it.each(SCREENS.filter(([s]) => s !== 'trash'))(
+      '%s offers Tất cả first, then UniNote and the formats',
       async (subView) => {
         await remount(subView)
-        await openMenu()
-        expect(menuItems().map((el) => [el.getAttribute('data-type'), squash(el)])).toEqual(
+        await openFilters()
+        expect(chipEls().map((el) => [el.getAttribute('data-type'), squash(el)])).toEqual(
           OPTIONS.map(([k, label]) => [k, label]),
         )
         expect(checked()).toEqual(['all'])
       },
     )
 
-    it('puts the trigger, the two selects and then the chips in the bar, in that order', async () => {
+    it('puts the chips at the start, then the search and Bộ lọc at the end', async () => {
       await mount('workspace')
-      await chip('docx')
       const bar = host.querySelector('.dh-filter-bar')!
-      expect(Array.from(bar.children).map((el) => el.className.split(' ')[0])).toEqual([
-        'dh-type-filter',
-        'dh-filter-selects',
-        'dh-filter-chips',
-        'dh-filter-clear',
+      expect(Array.from(bar.children).map((el) => el.className)).toEqual([
+        'dh-filter-zone',
+        'dh-filter-end',
       ])
+      expect(
+        Array.from(bar.querySelector('.dh-filter-end')!.children).map(
+          (el) => el.className.split(' ')[0],
+        ),
+      ).toEqual(['dh-search-box', 'dh-filter-more'])
     })
 
-    it('has Người sửa and Cập nhật labelled in Vietnamese', async () => {
+    it('has Người sửa, Cập nhật and Loại khác labelled in Vietnamese', async () => {
       await mount('workspace')
+      await openFilters()
       const labels = Array.from(host.querySelectorAll('.dh-filter-bar .dh-filter-k')).map((el) =>
         el.textContent?.trim(),
       )
-      expect(labels).toEqual(['Loại:', 'Người sửa:', 'Cập nhật:'])
+      expect(labels).toEqual(['Người sửa:', 'Cập nhật:', 'Loại khác'])
     })
 
-    it('draws Lưu trữ bởi on the shelf as a chip of the shared bar, like Người sửa and Cập nhật', async () => {
+    it('draws Lưu trữ bởi on the shelf under Bộ lọc, like Người sửa and Cập nhật', async () => {
       await mount('archive')
+      await openFilters()
       const bar = host.querySelector('.dh-filter-bar')!
       const by = bar.querySelector<HTMLSelectElement>('select[data-filter="shelvedBy"]')
       expect(by).not.toBeNull()
       // no second row above the bar holds a select
       expect(host.querySelector('.dh-shelved-head, .dh-shelved-toolbar, .dh-shelved-by')).toBeNull()
-      // the same markup as Người sửa: a .dh-filter-chip label (key + select), a direct child of the bar
+      // the same markup as Người sửa: a .dh-filter-chip label (key + select) in the popover
       const chipOf = (name: string) =>
         bar.querySelector(`select[data-filter="${name}"]`)!.closest('label.dh-filter-chip')!
       const mine = chipOf('shelvedBy')
       const editor = chipOf('updatedBy')
-      expect(mine.parentElement).toBe(bar)
+      expect(mine.parentElement).toBe(popover())
       expect(mine.className).toBe(editor.className)
       expect(mine.firstElementChild!.className).toBe(editor.firstElementChild!.className)
       expect(by!.className).toBe(bar.querySelector('select[data-filter="updatedBy"]')!.className)
       expect(squash(mine)).toContain('Lưu trữ bởi:')
       expect(squash(mine)).toContain('Bất kỳ ai')
-      // the chips after the Type control, in the bar's order: Loại, Người sửa + Cập nhật, Lưu trữ bởi
-      expect(Array.from(bar.children).map((el) => el.className.split(' ')[0])).toEqual([
-        'dh-type-filter',
-        'dh-filter-selects',
-        'dh-filter-chip',
-      ])
-      // one type control only
-      expect(host.querySelectorAll('.dh-filter-bar button[data-filter="type"]')).toHaveLength(1)
     })
 
     it('keeps filtering the shelf by Lưu trữ bởi from the bar chip, on the loaded rows only', async () => {
@@ -398,10 +387,10 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       expect(rowIds()).toEqual(['doc-a', 'doc-b'])
       expect(host.querySelector('.dh-shelved-loaded-only')).toBeNull()
       const calls = api.uniworkListShelved!.mock.calls.length
-      await pick(select('shelvedBy'), 'u-hai')
+      await pick('shelvedBy', 'u-hai')
       expect(rowIds()).toEqual(['doc-b'])
       expect(host.querySelector('.dh-shelved-loaded-only')).not.toBeNull()
-      await pick(select('shelvedBy'), '')
+      await pick('shelvedBy', '')
       expect(rowIds()).toEqual(['doc-a', 'doc-b'])
       expect(host.querySelector('.dh-shelved-loaded-only')).toBeNull()
       // client-side only: no new request
@@ -409,23 +398,14 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
     })
 
     it.each(['recent', 'shared-with-me', 'archive'] as const)(
-      'puts the search box in the same slot of the same toolbar row on %s',
+      'puts the search box on the filter row, before Bộ lọc, on %s',
       async (subView) => {
         await remount(subView)
-        const toolbar = host.querySelector('.dh-toolbar')!
-        const box = toolbar.querySelector(':scope > .dh-search-box')
-        expect(box, 'search box is a direct child of the toolbar row').not.toBeNull()
+        const box = host.querySelector('.dh-filter-end > .dh-search-box')
+        expect(box, 'search box on the filter row').not.toBeNull()
         expect(box!.getAttribute('role')).toBe('search')
-        // title, then the spacer, then the search box: the order Recent and Shared with me draw
-        expect(Array.from(toolbar.children).map((el) => el.className.split(' ')[0])).toEqual(
-          expect.arrayContaining(['dh-title-group', 'dh-toolbar-spacer', 'dh-search-box']),
-        )
-        // Chia sẻ keeps its two tabs between the spacer and the search box
-        expect(box!.previousElementSibling!.className).toBe(
-          toolbar.querySelector('.dh-tabs') ? 'dh-tabs' : 'dh-toolbar-spacer',
-        )
-        // not inside the filter bar and not above the toolbar
-        expect(host.querySelector('.dh-filter-bar .dh-search-box')).toBeNull()
+        expect(box!.nextElementSibling).toBe(moreButton())
+        expect(host.querySelector('.dh-toolbar .dh-search-box')).toBeNull()
         expect(host.querySelectorAll('.dh-search-box')).toHaveLength(1)
       },
     )
@@ -454,11 +434,12 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
           el.textContent?.trim(),
         )
 
-      it('keeps the chips, the intro and the Archive columns, and asks the search for shelved=true', async () => {
+      it('keeps the filters, the intro and the Archive columns, and asks the search for shelved=true', async () => {
         api.uniworkSearchDocuments!.mockResolvedValue(
           ok({ items: [hit('hit-a', 'u-lan', 'Lan Nguyễn')], nextCursor: null }),
         )
         await mount('archive')
+        await openFilters()
         const labelsAtRest = barLabels()
         expect(labelsAtRest).toContain('Lưu trữ bởi:')
         await typeIntoSearch('plan')
@@ -466,6 +447,7 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
           expect.objectContaining({ workspaceId: 'ws-1', query: 'plan', shelved: true }),
         )
         expect(barLabels()).toEqual(labelsAtRest)
+        await openFilters()
         expect(select('shelvedBy')).not.toBeNull()
         expect(host.querySelector('.dh-shelved-intro')).not.toBeNull()
         expect(rowIds()).toEqual(['hit-a'])
@@ -488,7 +470,7 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
         expect(rowIds()).toEqual(['hit-a', 'hit-b'])
         expect(host.querySelector('.dh-shelved-loaded-only')).toBeNull()
         const calls = api.uniworkSearchDocuments!.mock.calls.length
-        await pick(select('shelvedBy'), 'u-hai')
+        await pick('shelvedBy', 'u-hai')
         expect(rowIds()).toEqual(['hit-b'])
         expect(host.querySelector('.dh-shelved-loaded-only')).not.toBeNull()
         expect(api.uniworkSearchDocuments!.mock.calls.length).toBe(calls)
@@ -533,6 +515,7 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
         const sent = lastCall('uniworkSearchDocuments')
         expect(sent).toEqual(expect.objectContaining({ query: 'plan' }))
         expect(sent).not.toHaveProperty('shelved')
+        await openFilters()
         expect(select('shelvedBy')).toBeNull()
         for (const subView of ['recent', 'shared-with-me'] as const) {
           await remount(subView)
@@ -540,128 +523,35 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
           await typeIntoSearch('plan')
           // Recent and Shared with me filter their own loaded rows: no search request at all
           expect(api.uniworkSearchDocuments!.mock.calls.length).toBe(before)
+          await openFilters()
           expect(select('shelvedBy')).toBeNull()
         }
       })
-
-      it('every screen renders its search box under the toolbar selector the 1280px wrap rule keys on', async () => {
-        const css = readFileSync(
-          join(__dirname, '../src/renderer/src/uniwork-home/documents-home.css'),
-          'utf8',
-        )
-        const boxRule = searchWrapBlock(css).match(
-          /([^{}]+>\s*\.dh-search-box)\s*\{[^}]*margin-inline-end:/,
-        )
-        expect(boxRule, 'search box wrap rule').not.toBeNull()
-        const boxSelector = boxRule![1]!.trim()
-        expect(boxSelector).toBe('.dh-toolbar:not(.dh-toolbar-folder) > .dh-search-box')
-        for (const subView of [
-          'archive',
-          'recent',
-          'shared-with-me',
-          'shared-by-me',
-          'trash',
-          'workspace',
-        ] as const) {
-          await remount(subView)
-          expect(
-            host.querySelector(boxSelector),
-            `${subView}: matched by the wrap rule`,
-          ).not.toBeNull()
-          expect(
-            host.querySelector('.dh-toolbar-shelf'),
-            `${subView}: no per-screen class`,
-          ).toBeNull()
-        }
-        api.uniworkListFavorites = vi.fn(async () => ok({ documents: items, nextCursor: null }))
-        await goTo('starred')
-        expect(host.querySelector(boxSelector), 'starred: matched by the wrap rule').not.toBeNull()
-      })
-
-      it('the wrap rule skips an open folder header and still reaches a folder with a query (KLF-24)', async () => {
-        const css = readFileSync(
-          join(__dirname, '../src/renderer/src/uniwork-home/documents-home.css'),
-          'utf8',
-        )
-        const boxSelector = searchWrapBlock(css)
-          .match(/([^{}]+>\s*\.dh-search-box)\s*\{[^}]*margin-inline-end:/)![1]!
-          .trim()
-        api.uniworkFolderTree = vi.fn(async () =>
-          ok([
-            { id: 'f-alpha', parentId: null, title: 'Alpha', position: 0, children: [] },
-          ] as never),
-        )
-        await act(async () => {
-          root.unmount()
-        })
-        root = createRoot(host)
-        await act(async () => {
-          root.render(
-            createElement(
-              LocaleProvider,
-              { initial: 'vi' },
-              createElement(DocumentsHome, {
-                workspaceId: 'ws-1',
-                workspaces,
-                onOpenDocument: vi.fn(),
-                sidebarHost: sidebarSlot,
-                initialFolderId: 'f-alpha',
-              }),
-            ),
-          )
-        })
-        await flush()
-        // an open folder, no query: the container-query header, not the box the rule wraps
-        expect(host.querySelector('.dh-toolbar.dh-toolbar-folder')).not.toBeNull()
-        expect(host.querySelector('.dh-search-box')).not.toBeNull()
-        expect(host.querySelector(boxSelector), 'open folder: not matched').toBeNull()
-        // the same folder with a query is the plain toolbar: matched like every other screen
-        await typeIntoSearch('plan')
-        expect(host.querySelector('.dh-toolbar-folder')).toBeNull()
-        expect(host.querySelector(boxSelector), 'folder + query: matched').not.toBeNull()
-      })
     })
 
-    it('says Type: All types / Type: 3 types in English', async () => {
+    it('names the chips and counts Bộ lọc in English', async () => {
       await remount('workspace')
       await act(async () => {
         root.unmount()
       })
       root = createRoot(host)
       await mount('workspace', 'en')
-      expect(squash(trigger())).toBe('Type: All types')
-      await chip('docx')
-      expect(squash(trigger())).toBe('Type: .docx')
-      await chip('pdf')
+      expect(chipEls().map(squash)).toEqual([
+        'All types',
+        'UniNote',
+        'Document',
+        'Spreadsheet',
+        'Presentation',
+        'PDF',
+      ])
+      expect(moreButton()!.getAttribute('aria-label')).toBe('Filters')
       await chip('txt')
-      expect(squash(trigger())).toBe('Type: 3 types')
-      expect(chips()[0]!.querySelector('button')!.getAttribute('aria-label')).toBe(
-        'Remove .docx filter',
-      )
-      expect(squash(menuItem('all'))).toBe('All types')
-    })
-  })
-
-  describe('the trigger text', () => {
-    it('reads Loại: Tất cả, Loại: .xlsx (with its badge), then Loại: N loại', async () => {
-      await mount('workspace')
-      expect(squash(trigger())).toBe('Loại: Tất cả')
-      await chip('xlsx')
-      expect(squash(trigger())).toBe('Loại: .xlsx')
-      expect(trigger()!.querySelector('img, svg')).not.toBeNull()
-      await chip('page')
-      expect(squash(trigger())).toBe('Loại: 2 loại')
-      await chip('txt')
-      expect(squash(trigger())).toBe('Loại: 3 loại')
-      // back to one pick: the badge and the label again
-      await chip('page')
-      await chip('txt')
-      expect(squash(trigger())).toBe('Loại: .xlsx')
+      expect(moreButton()!.getAttribute('aria-label')).toBe('Filters (1)')
     })
   })
 
   describe('parameters sent', () => {
-    it.each(SCREENS)(
+    it.each(SCREENS.filter(([s]) => s !== 'trash'))(
       '%s sends the picks as types, in menu order, no format / kind',
       async (subView, fn) => {
         await remount(subView)
@@ -696,14 +586,13 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       await chip('docx')
       expect(checked()).toEqual(['all'])
       expect(lastCall('uniworkListChildren').types).toBeUndefined()
-      expect(squash(trigger())).toBe('Loại: Tất cả')
     })
 
     it('forwards the types, editor and date filters to Shared with me', async () => {
       await mount('shared-with-me')
       await chip('pdf')
-      await pick(select('updatedBy'), 'u-minh')
-      await pick(select('updatedFrom'), '7d')
+      await pick('updatedBy', 'u-minh')
+      await pick('updatedFrom', '7d')
       expect(lastCall('uniworkListSharedWithMe')).toEqual(
         expect.objectContaining({
           includePages: true,
@@ -715,10 +604,10 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
     })
 
     it('sends Người sửa and Cập nhật as updatedBy / updatedFrom on the live screens', async () => {
-      for (const [subView, fn] of SCREENS.filter(([s]) => s !== 'archive')) {
+      for (const [subView, fn] of SCREENS.filter(([s]) => s !== 'archive' && s !== 'trash')) {
         await remount(subView)
-        await pick(select('updatedBy'), 'u-minh')
-        await pick(select('updatedFrom'), '30d')
+        await pick('updatedBy', 'u-minh')
+        await pick('updatedFrom', '30d')
         const q = lastCall(fn)
         expect(q.updatedBy, subView).toBe('u-minh')
         expect(typeof q.updatedFrom, subView).toBe('string')
@@ -752,9 +641,9 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       sources = [SOURCE]
       await mount('elsewhere')
       expect(host.textContent).toContain('Bảng giá.pdf')
-      await openMenu()
-      expect(menuItem('page')).toBeNull()
-      expect(menuItems().map((el) => el.getAttribute('data-type'))).toEqual([
+      await openFilters()
+      expect(chipOfType('page')).toBeNull()
+      expect(chipEls().map((el) => el.getAttribute('data-type'))).toEqual([
         'all',
         'docx',
         'xlsx',
@@ -764,10 +653,10 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
         'html',
         'txt',
       ])
-      await click(menuItem('pdf'))
+      await chip('pdf')
       expect(lastCall('uniworkListSources')).toEqual({ workspaceId: 'ws-1', types: ['pdf'] })
       expect(host.textContent).toContain('Bảng giá.pdf')
-      await click(menuItem('txt'))
+      await chip('txt')
       expect(lastCall('uniworkListSources')).toEqual({
         workspaceId: 'ws-1',
         types: ['pdf', 'txt'],
@@ -776,13 +665,13 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
 
     it('narrows the shelf by editor and date here: the server takes only the type there', async () => {
       await mount('archive')
-      await pick(select('updatedBy'), 'u-lan')
+      await pick('updatedBy', 'u-lan')
       expect(rowIds()).toEqual(['doc-b'])
       const q = lastCall('uniworkListShelved')
       expect(q.updatedBy).toBeUndefined()
       expect(q.updatedFrom).toBeUndefined()
-      await pick(select('updatedBy'), '')
-      await pick(select('updatedFrom'), '24h')
+      await pick('updatedBy', '')
+      await pick('updatedFrom', '24h')
       // only the rows touched in the last 24 hours (doc-a, page-c)
       expect(rowIds()).toEqual(expect.arrayContaining(['doc-a', 'page-c']))
       expect(rowIds()).not.toContain('doc-b')
@@ -803,183 +692,72 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
     })
   })
 
-  describe('the menu behaviour (keyboard, focus, a11y)', () => {
-    it('is a popover button with a menu of checkable items', async () => {
+  describe('Bộ lọc (keyboard, focus, a11y)', () => {
+    it('is a button that opens a dialog, with focus on its first control', async () => {
       await mount('workspace')
-      const t = trigger()!
-      expect(t.getAttribute('aria-haspopup')).toBe('menu')
-      expect(t.getAttribute('aria-expanded')).toBe('false')
-      await click(t)
-      expect(t.getAttribute('aria-expanded')).toBe('true')
-      const m = menu()!
-      expect(m.getAttribute('role')).toBe('menu')
-      expect(t.getAttribute('aria-controls')).toBe(m.id)
-      expect(m.getAttribute('aria-label')).toBe('Loại')
-      expect(menuItems().every((el) => el.getAttribute('aria-checked') !== null)).toBe(true)
-      // one tab stop: the items are reached by the arrow keys
-      expect(menuItems().every((el) => el.tabIndex === -1)).toBe(true)
-      // the menu sits right after the trigger, inside the one control (below it, by CSS)
-      expect(t.parentElement!.contains(m)).toBe(true)
+      const trigger = moreButton()!
+      expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+      await click(trigger)
+      expect(trigger.getAttribute('aria-expanded')).toBe('true')
+      expect(popover()!.getAttribute('role')).toBe('dialog')
+      expect(popover()!.getAttribute('aria-label')).toBe('Bộ lọc')
+      expect(trigger.getAttribute('aria-controls')).toBe(popover()!.id)
+      await openFilters()
+      expect(document.activeElement).toBe(select('updatedBy'))
     })
 
-    it('shows a badge for every type but All, which has a same-size spacer', async () => {
+    it('keeps the popover open while a format toggles, and does not rebuild its chip', async () => {
       await mount('workspace')
-      await openMenu()
-      for (const [k] of OPTIONS) {
-        const el = menuItem(k)!
-        if (k === 'all') {
-          expect(el.querySelector('.dh-type-spacer')).not.toBeNull()
-          expect(el.querySelector('img, svg:not(.dh-type-check)')).toBeNull()
-        } else {
-          expect(el.querySelector('img, svg:not(.dh-type-check)'), k).not.toBeNull()
-        }
-      }
+      await chip('md')
+      const html = chipOfType('html')!
+      html.focus()
+      await click(html)
+      expect(popover()).not.toBeNull()
+      expect(checked()).toEqual(['md', 'html'])
+      expect(chipOfType('html')).toBe(html)
+      expect(document.activeElement).toBe(html)
     })
 
-    it('keeps the menu open while items toggle, and does not rebuild the item under the cursor', async () => {
+    it('closes on Escape and returns focus to its button', async () => {
       await mount('workspace')
-      await chip('docx')
-      expect(menu()).not.toBeNull()
-      const pdf = menuItem('pdf')!
-      pdf.focus()
-      await click(pdf)
-      expect(menu()).not.toBeNull()
-      expect(checked()).toEqual(['docx', 'pdf'])
-      expect(menuItem('pdf')).toBe(pdf)
-      expect(document.activeElement).toBe(pdf)
+      await openFilters()
+      await key(select('updatedFrom'), 'Escape')
+      expect(popover()).toBeNull()
+      expect(moreButton()!.getAttribute('aria-expanded')).toBe('false')
+      expect(document.activeElement).toBe(moreButton())
     })
 
-    it('opens on ArrowDown and puts focus on the first item', async () => {
+    it('closes on a press outside the row end', async () => {
       await mount('workspace')
-      trigger()!.focus()
-      await key(trigger(), 'ArrowDown')
-      expect(menu()).not.toBeNull()
-      expect(document.activeElement).toBe(menuItem('all'))
-    })
-
-    it('moves with ArrowDown / ArrowUp / Home / End and wraps', async () => {
-      await mount('workspace')
-      await openMenu()
-      menuItem('all')!.focus()
-      await key(document.activeElement, 'ArrowDown')
-      expect(document.activeElement).toBe(menuItem('page'))
-      await key(document.activeElement, 'ArrowDown')
-      expect(document.activeElement).toBe(menuItem('docx'))
-      await key(document.activeElement, 'ArrowUp')
-      expect(document.activeElement).toBe(menuItem('page'))
-      await key(document.activeElement, 'End')
-      expect(document.activeElement).toBe(menuItem('txt'))
-      await key(document.activeElement, 'ArrowDown')
-      expect(document.activeElement).toBe(menuItem('all'))
-      await key(document.activeElement, 'ArrowUp')
-      expect(document.activeElement).toBe(menuItem('txt'))
-      await key(document.activeElement, 'Home')
-      expect(document.activeElement).toBe(menuItem('all'))
-    })
-
-    it('toggles an item through its button click (Enter and Space), keeping the menu open', async () => {
-      await mount('workspace')
-      await openMenu()
-      menuItem('docx')!.focus()
-      await act(async () => {
-        menuItem('docx')!.click()
-      })
-      await flush()
-      expect(checked()).toEqual(['docx'])
-      expect(menu()).not.toBeNull()
-      expect(lastCall('uniworkListChildren').types).toEqual(['docx'])
-    })
-
-    it('closes on Escape and returns focus to the trigger', async () => {
-      await mount('workspace')
-      await openMenu()
-      menuItem('docx')!.focus()
-      await key(document.activeElement, 'Escape')
-      expect(menu()).toBeNull()
-      expect(trigger()!.getAttribute('aria-expanded')).toBe('false')
-      expect(document.activeElement).toBe(trigger())
-    })
-
-    it('closes on a press outside the control', async () => {
-      await mount('workspace')
-      await openMenu()
+      await openFilters()
       await act(async () => {
         document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
       })
       await flush()
-      expect(menu()).toBeNull()
-    })
-
-    it('closes when Tab leaves the menu', async () => {
-      await mount('workspace')
-      await openMenu()
-      menuItem('docx')!.focus()
-      await key(document.activeElement, 'Tab')
-      expect(menu()).toBeNull()
+      expect(popover()).toBeNull()
     })
   })
 
-  describe('the chips', () => {
-    it('shows one chip per pick, after the other filters, in menu order', async () => {
-      await mount('workspace')
-      expect(chips()).toHaveLength(0)
-      await chip('xlsx')
-      await chip('docx')
-      await chip('page')
-      expect(chipKeys()).toEqual(['page', 'docx', 'xlsx'])
-      expect(chips().map((el) => squash(el))).toEqual(['UniNote', '.docx', '.xlsx'])
-      const bar = host.querySelector('.dh-filter-bar')!
-      const group = bar.querySelector(':scope > .dh-filter-selects')!
-      expect(group.nextElementSibling).toBe(bar.querySelector('.dh-filter-chips'))
-    })
-
-    it('gives each chip its badge and a real remove button named "Bỏ lọc .docx"', async () => {
-      await mount('workspace')
-      await chip('docx')
-      const c = chips()[0]!
-      expect(c.querySelector('img, svg')).not.toBeNull()
-      const x = c.querySelector('button')!
-      expect(x, 'remove button').not.toBeNull()
-      expect(x.type).toBe('button')
-      expect(x.getAttribute('aria-label')).toBe('Bỏ lọc .docx')
-      // the x icon is decorative
-      expect(x.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
-    })
-
-    it('names the UniNote chip button "Bỏ lọc UniNote"', async () => {
-      await mount('workspace')
-      await chip('page')
-      expect(chips()[0]!.querySelector('button')!.getAttribute('aria-label')).toBe('Bỏ lọc UniNote')
-    })
-
-    it('removes only its type and sends the rest', async () => {
+  describe('a pressed chip', () => {
+    it('drops only its own type when pressed again', async () => {
       await mount('workspace')
       await chip('docx')
       await chip('xlsx')
       await chip('pdf')
-      await click(chips()[1]!.querySelector('button'))
-      expect(chipKeys()).toEqual(['docx', 'pdf'])
+      await chip('xlsx')
+      expect(picked()).toEqual(['docx', 'pdf'])
       expect(lastCall('uniworkListChildren').types).toEqual(['docx', 'pdf'])
-      expect(checked()).toEqual(['docx', 'pdf'])
-      expect(squash(trigger())).toBe('Loại: 2 loại')
     })
 
-    it('puts focus on the Type trigger after a chip is removed', async () => {
+    it('carries the badge of its type; Tất cả has none', async () => {
       await mount('workspace')
-      await chip('docx')
-      await chip('xlsx')
-      await key(trigger(), 'Escape')
-      const x = chips()[0]!.querySelector('button')!
-      x.focus()
-      await click(x)
-      expect(chipKeys()).toEqual(['xlsx'])
-      expect(document.activeElement).toBe(trigger())
-      // also for the last chip: the focus must not fall to the body
-      const last = chips()[0]!.querySelector('button')!
-      last.focus()
-      await click(last)
-      expect(chips()).toHaveLength(0)
-      expect(document.activeElement).toBe(trigger())
+      await openFilters()
+      for (const [k] of OPTIONS) {
+        const badge = chipOfType(k)!.querySelector('img, svg')
+        if (k === 'all') expect(badge).toBeNull()
+        else expect(badge, k).not.toBeNull()
+      }
     })
   })
 
@@ -1073,7 +851,7 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       expect(rowIds()).toEqual(expect.arrayContaining(['hit-minh-today', 'hit-lan-old']))
 
       // query + Người sửa narrows folders and documents
-      await pick(select('updatedBy'), 'u-lan')
+      await pick('updatedBy', 'u-lan')
       expect(
         Array.from(host.querySelectorAll('.dh-folder-card[data-folder-id]')).map((el) =>
           el.getAttribute('data-folder-id'),
@@ -1082,7 +860,7 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       expect(rowIds()).toEqual(['hit-lan-old'])
 
       // query + Cập nhật narrows folders and documents (and shows search empty state when none match both)
-      await pick(select('updatedFrom'), '24h')
+      await pick('updatedFrom', '24h')
       expect(host.querySelectorAll('.dh-folder-card[data-folder-id]')).toHaveLength(0)
       expect(rowIds()).toEqual([])
       expect(host.querySelector('.dl-state-title')?.textContent).toBe(
@@ -1093,7 +871,7 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       )
 
       // relaxing Người sửa leaves only Cập nhật (24h) active on the search hits
-      await pick(select('updatedBy'), 'u-minh')
+      await pick('updatedBy', 'u-minh')
       expect(
         Array.from(host.querySelectorAll('.dh-folder-card[data-folder-id]')).map((el) =>
           el.getAttribute('data-folder-id'),
@@ -1103,7 +881,9 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       // clearing the query keeps the filters on the normal list
       await click(host.querySelector('.dh-search-clear'))
       expect(host.querySelector<HTMLInputElement>('.dh-search-input')!.value).toBe('')
+      await openFilters()
       expect(select('updatedBy')!.value).toBe('u-minh')
+      await openFilters()
       expect(select('updatedFrom')!.value).toBe('24h')
       expect(lastCall('uniworkListChildren')).toEqual(
         expect.objectContaining({
@@ -1139,7 +919,7 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
         )
       })
       await mount('workspace')
-      await pick(select('updatedBy'), 'u-lan')
+      await pick('updatedBy', 'u-lan')
 
       await typeIntoSearch('Hợp đồng')
       // Page 1 was filtered out while nextCursor is 'c2': auto-loads page 2 without showing the empty state
@@ -1177,6 +957,7 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       expect(host.querySelector('.dl-state-title')).toBeNull()
       expect(rowIds()).toEqual(['hit-lan-p2'])
       // Author seen only on search page 2 appears as a Người sửa option (KLF-4)
+      await openFilters()
       const authorValues = Array.from(select('updatedBy')!.querySelectorAll('option')).map(
         (o) => o.value,
       )
@@ -1560,13 +1341,14 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
         pendingSearchP1.push(resolve)
         return promise
       })
-      await pick(select('updatedBy'), 'u-lan')
+      await pick('updatedBy', 'u-lan')
       await typeIntoSearch('Hợp đồng')
       expect(rowIds()).toEqual(['ws-p1-lan'])
       expect(pendingSearchP2).toHaveLength(0)
 
       // Pick u-minh while search is active: wireFilters changes (triggers search refetch) and visible rows drop to 0 in the same commit
       await act(async () => {
+        await openFilters()
         const bySelect = select('updatedBy')!
         bySelect.value = 'u-minh'
         bySelect.dispatchEvent(new Event('change', { bubbles: true }))
@@ -1631,14 +1413,14 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
     })
 
     it('ships with the switch off: a pick keeps the folder cards of every list', async () => {
-      for (const subView of ['workspace', 'recent', 'trash'] as const) {
+      for (const subView of ['workspace', 'recent'] as const) {
         await remount(subView)
         await chip('docx')
         expect(cardIds(), subView).toEqual(['fold-x'])
       }
     })
 
-    it.each(['recent', 'shared-with-me', 'trash'] as const)(
+    it.each(['recent', 'shared-with-me'] as const)(
       'with the switch on, %s drops the folder cards under a pick and brings them back',
       async (subView) => {
         q0.hidesFolders = true
@@ -1660,7 +1442,7 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
     })
   })
 
-  describe('the Type control details (UNI-2113 fix1, T-R1-3 / T-R1-4a)', () => {
+  describe('the Tất cả chip (UNI-2113 fix1, T-R1-3 / T-R1-4a)', () => {
     it('choosing All types while nothing is picked reads the list again nowhere', async () => {
       await mount('workspace')
       const before = api.uniworkListChildren.mock.calls.length
@@ -1679,20 +1461,17 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
     })
 
     it.each([
-      ['vi', 'Loại'],
-      ['en', 'Type'],
-    ] as const)('the chip group is named from the Type label (%s)', async (lang, name) => {
+      ['vi', 'Lọc theo loại'],
+      ['en', 'Filter by type'],
+    ] as const)('the chip group has its own name (%s)', async (lang, name) => {
       await act(async () => {
         root.unmount()
       })
       root = createRoot(host)
       await mount('workspace', lang)
-      await chip('docx')
-      const group = host.querySelector('.dh-filter-bar .dh-filter-chips')!
+      const group = host.querySelector('.dh-filter-zone .dh-type-chips')!
       expect(group.getAttribute('role')).toBe('group')
       expect(group.getAttribute('aria-label')).toBe(name)
-      // the same name the menu carries
-      expect(menu()!.getAttribute('aria-label')).toBe(name)
     })
   })
 
@@ -1719,54 +1498,30 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       await mount('workspace')
       await chip('xlsx')
       await chip('docx')
-      await pick(select('updatedBy'), 'u-lan')
+      await pick('updatedBy', 'u-lan')
       await goTo('recent')
-      expect(squash(trigger())).toBe('Loại: Tất cả')
-      expect(chips()).toHaveLength(0)
+      expect(checked()).toEqual(['all'])
+      await openFilters()
       expect(select('updatedBy')!.value).toBe('')
       expect(lastCall('uniworkListDocuments')).not.toHaveProperty('types')
       await chip('pdf')
       await goTo('workspace')
-      expect(chipKeys()).toEqual(['docx', 'xlsx'])
+      expect(picked()).toEqual(['docx', 'xlsx'])
+      await openFilters()
       expect(select('updatedBy')!.value).toBe('u-lan')
       expect(lastCall('uniworkListChildren')).toEqual(
         expect.objectContaining({ types: ['docx', 'xlsx'], updatedBy: 'u-lan' }),
       )
       await goTo('recent')
-      expect(chipKeys()).toEqual(['pdf'])
-    })
-
-    it('holds Người sửa and Cập nhật in one group right after the Type control (N-04)', async () => {
-      await mount('workspace')
-      const bar = host.querySelector('.dh-filter-bar')!
-      const group = bar.querySelector(':scope > .dh-filter-selects')
-      expect(group, 'select pair group').not.toBeNull()
-      expect(Array.from(group!.children).map((el) => [el.tagName, el.className])).toEqual([
-        ['LABEL', 'dh-filter-chip'],
-        ['LABEL', 'dh-filter-chip'],
-      ])
-      expect(
-        Array.from(group!.querySelectorAll('select')).map((el) => el.getAttribute('data-filter')),
-      ).toEqual(['updatedBy', 'updatedFrom'])
-      // the pair never splits across the row: nothing else in the bar is a select chip
-      expect(bar.querySelectorAll(':scope > .dh-filter-chip')).toHaveLength(0)
-      expect(group!.previousElementSibling!.className).toContain('dh-type-filter')
-    })
-
-    it('keeps the clear button after the chips (N-04)', async () => {
-      await mount('workspace')
-      await chip('docx')
-      const bar = host.querySelector('.dh-filter-bar')!
-      const kids = Array.from(bar.children).map((el) => el.className.split(' ')[0])
-      expect(kids[kids.length - 1]).toBe('dh-filter-clear')
+      expect(picked()).toEqual(['pdf'])
     })
 
     it('clears a screen filters with the clear button', async () => {
       await mount('workspace')
       await chip('docx')
+      await openFilters()
       await click(host.querySelector('.dh-filter-clear'))
       expect(checked()).toEqual(['all'])
-      expect(chips()).toHaveLength(0)
       expect(lastCall('uniworkListChildren')).not.toHaveProperty('types')
       expect(host.querySelector('.dh-filter-clear')).toBeNull()
     })

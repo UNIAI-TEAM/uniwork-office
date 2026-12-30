@@ -17,6 +17,7 @@ import type {
   DocumentsHomeDoc,
   DocumentsHomeSubViewId,
 } from '../src/renderer/src/uniwork-home/documents-home-model'
+import { openMore } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -463,6 +464,7 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
     await click(host.querySelector('.dh-doc-head [data-col="select"] input[type="checkbox"]'))
     expect(bar()!.querySelector('[data-bulk-count]')?.textContent).toBe('3 đã chọn')
 
+    await openMore(host)
     const select = host.querySelector<HTMLSelectElement>('select[data-filter="shelvedBy"]')!
     await act(async () => {
       select.value = 'u-lan'
@@ -476,6 +478,10 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
     ).toEqual(['doc-a'])
     expect(bar()!.querySelector('[data-bulk-count]')?.textContent).toBe('1 đã chọn')
 
+    // a real press outside Bộ lọc closes it before the confirm opens
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    })
     await click(bulk('trash'))
     expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain(
       'Chuyển 1 tài liệu vào thùng rác?',

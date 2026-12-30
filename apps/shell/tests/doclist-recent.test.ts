@@ -18,7 +18,7 @@ import type {
   DocumentsHomeDoc,
   DocumentsHomeSubViewId,
 } from '../src/renderer/src/uniwork-home/documents-home-model'
-import { pickType } from './doclist-type-filter-fixture'
+import { openMore, pickType } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -157,6 +157,7 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
     await flush()
   }
   const pick = async (name: string, value: string) => {
+    await openMore(host)
     const el = host.querySelector<HTMLSelectElement>(`select[data-filter="${name}"]`)!
     await act(async () => {
       el.value = value
@@ -315,22 +316,22 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
   })
 
   describe('the filter row', () => {
-    it('puts the segment first in the same row as the Type control and the Người sửa / Cập nhật selects', async () => {
+    it('puts the segment first in the same row, before the type chips', async () => {
       await mount('recent')
-      const bar = host.querySelector<HTMLElement>('.dh-filter-bar')!
-      expect(bar.classList.contains('has-lead')).toBe(true)
-      const kids = Array.from(bar.children).map((el) => el.className.split(' ')[0])
-      // N-04: the two selects are one group, so they never split across the row
-      expect(kids.slice(0, 3)).toEqual(['dh-segment', 'dh-type-filter', 'dh-filter-selects'])
-      expect(bar.querySelectorAll('.dh-filter-selects > .dh-filter-chip')).toHaveLength(2)
+      const zone = host.querySelector<HTMLElement>('.dh-filter-bar > .dh-filter-zone')!
+      expect(Array.from(zone.children).map((el) => el.className.split(' ')[0])).toEqual([
+        'dh-segment',
+        'dh-type-chips',
+      ])
       // no second row of its own for the segment
       expect(host.querySelectorAll('.dh-segment').length).toBe(1)
-      expect(bar.contains(host.querySelector('.dh-segment'))).toBe(true)
     })
 
-    it('other screens have no lead and no segment', async () => {
+    it('other screens have no segment before the chips', async () => {
       await mount('shared-with-me')
-      expect(host.querySelector('.dh-filter-bar')?.classList.contains('has-lead')).toBe(false)
+      expect(host.querySelector('.dh-filter-zone')!.firstElementChild!.className).toBe(
+        'dh-type-chips',
+      )
       expect(host.querySelector('.dh-segment')).toBeNull()
     })
   })
@@ -421,18 +422,11 @@ describe('documents-home.css: the Recent layout (UNI-2047 A-REC)', () => {
     resolve(__dirname, '../src/renderer/src/uniwork-home/documents-home.css'),
     'utf8',
   )
-  it('styles the subtitle, the Mở tiếp cards and the filter row lead', () => {
+  it('styles the subtitle and the Mở tiếp cards', () => {
     expect(css).toMatch(/\.dh-subtitle\b/)
     expect(css).toMatch(/\.dh-continue-grid\b/)
     expect(css).toMatch(/\.dh-continue-card\b/)
     expect(css).toMatch(/\.dh-continue-preview\b/)
-    expect(css).toMatch(/\.dh-filter-bar\.has-lead\b/)
-  })
-  it('pushes the select pair (not a single select) to the far end of a lead row (N-04)', () => {
-    expect(css).toMatch(
-      /\.dh-filter-bar\.has-lead \.dh-filter-selects\s*\{[^}]*margin-inline-start:\s*auto;/,
-    )
-    expect(css).not.toMatch(/\.dh-filter-chips \+ \.dh-filter-chip/)
   })
   it('lays the cards out four across and two below 960px, like the folder grid', () => {
     expect(css).toMatch(/\.dh-continue-grid\s*\{[^}]*repeat\(4,/)

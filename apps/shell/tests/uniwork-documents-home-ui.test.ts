@@ -25,7 +25,7 @@ import { createFakeShareApi } from '../src/renderer/src/uniwork-share/fake-share
 import { onUniworkNotice } from '../src/renderer/src/uniwork-notice-bus'
 import { SaveDialog } from '../src/renderer/src/uniwork-folders/SaveDialog'
 import type { DocumentsHomeDoc } from '../src/renderer/src/uniwork-home/documents-home-model'
-import { pickType } from './doclist-type-filter-fixture'
+import { openMore, pickType } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -445,6 +445,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(host.textContent).toContain('Kế hoạch ngân sách 2027.xlsx')
 
     // Filter by type = .xlsx -> forwards types: ['xlsx'] to uniworkListDocuments
+    await openMore(host)
     const filterSelects = host.querySelectorAll<HTMLSelectElement>('.dh-filter-select')
     expect(filterSelects).toHaveLength(2)
     await pickType(host, 'xlsx')
@@ -502,6 +503,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     )
     await clickNav('shared-with-me')
     expect(api.uniworkListSharedWithMe).toHaveBeenLastCalledWith({ includePages: true })
+    await openMore(host)
     expect(host.querySelectorAll('.dh-filter-select')).toHaveLength(2)
     expect(host.querySelector('.dh-filter-clear')).toBeNull()
     expect(host.textContent).toContain('Đề xuất đối tác.docx')
@@ -543,6 +545,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
 
     // Shared by me -> uniworkListSharedByMe (its own filter bar: the Recent filters stay on Recent)
     await clickNav('shared-by-me')
+    await openMore(host)
     expect(host.querySelectorAll('.dh-filter-select')).toHaveLength(2)
     expect(api.uniworkListSharedByMe).toHaveBeenCalledWith(
       expect.objectContaining({ workspaceId: 'ws-1' }),
@@ -813,6 +816,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(host.textContent).toContain('Hải Lê')
 
     await clickNav('workspace')
+    await openMore(host)
     const authorSelect = host.querySelector<HTMLSelectElement>(
       'select.dh-filter-select[data-filter="updatedBy"]',
     )

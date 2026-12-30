@@ -125,3 +125,78 @@ describe('the header: Tải lên and Tạo mới, no Tạo nhanh row (web Docume
     expect(host.querySelector('.dh-btn-create')).not.toBeNull()
   })
 })
+
+describe('the filter row (web LibraryToolbar): type chips, then the search and Bộ lọc', () => {
+  const bar = () => host.querySelector<HTMLElement>('.dh-filter-bar')
+  const chip = (type: string) =>
+    host.querySelector<HTMLButtonElement>(`.dh-filter-zone .dh-chip[data-type="${type}"]`)
+  const more = () => host.querySelector<HTMLButtonElement>('.dh-filter-end [data-filter="more"]')
+  const pop = () => host.querySelector<HTMLElement>('.dh-filter-pop')
+
+  it('has one chip per kind in the web order, Tất cả pressed, and no Type menu', async () => {
+    await mount()
+    const chips = [...host.querySelectorAll('.dh-filter-zone .dh-chip')]
+    expect(chips.map((c) => c.textContent)).toEqual([
+      'Tất cả',
+      'UniNote',
+      'Văn bản',
+      'Bảng tính',
+      'Trình chiếu',
+      'PDF',
+    ])
+    expect(chips.map((c) => c.getAttribute('aria-pressed'))).toEqual([
+      'true',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+    ])
+    expect(bar()!.querySelector('[data-filter="type"]')).toBeNull()
+  })
+
+  it('picks several kinds and Tất cả clears them', async () => {
+    await mount()
+    await click(chip('docx'))
+    await click(chip('pdf'))
+    expect(chip('docx')!.getAttribute('aria-pressed')).toBe('true')
+    expect(chip('pdf')!.getAttribute('aria-pressed')).toBe('true')
+    expect(chip('all')!.getAttribute('aria-pressed')).toBe('false')
+    await click(chip('all'))
+    expect(chip('docx')!.getAttribute('aria-pressed')).toBe('false')
+    expect(chip('all')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('has the search box in the row, not in the header', async () => {
+    await mount()
+    expect(bar()!.querySelector('.dh-filter-end .dh-search-box input')).not.toBeNull()
+    expect(host.querySelector('.dh-toolbar .dh-search-box')).toBeNull()
+  })
+
+  it('keeps Người sửa, Cập nhật and the other formats under Bộ lọc, counted on the button', async () => {
+    await mount()
+    expect(pop()).toBeNull()
+    expect(more()!.getAttribute('aria-label')).toBe('Bộ lọc')
+    await click(more())
+    expect(pop()!.querySelector('select[data-filter="updatedBy"]')).not.toBeNull()
+    const others = pop()!.querySelector('[role="group"][aria-label="Loại khác"]')!
+    expect(
+      [...others.querySelectorAll('.dh-chip')].map((c) => c.getAttribute('data-type')),
+    ).toEqual(['md', 'html', 'txt'])
+    await click(others.querySelector('[data-type="md"]'))
+    expect(more()!.getAttribute('aria-label')).toBe('Bộ lọc (1)')
+    expect(more()!.querySelector('.dh-filter-badge')!.textContent).toBe('1')
+    await act(async () => {
+      pop()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(pop()).toBeNull()
+    expect(document.activeElement).toBe(more())
+  })
+
+  it('Thùng rác has neither the row nor the search (web DocumentsTrashView)', async () => {
+    await mount()
+    await click(nav('trash'))
+    expect(bar()).toBeNull()
+    expect(host.querySelector('.dh-search-box')).toBeNull()
+  })
+})

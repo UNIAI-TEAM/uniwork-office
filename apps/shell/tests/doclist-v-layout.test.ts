@@ -245,32 +245,23 @@ describe('F-02: the local Home type segment wraps', () => {
 })
 
 describe('F-07: one wrapping filter row', () => {
-  it('the chip group dissolves into the bar, so the selects follow the chips on the same line', () => {
-    expect(ruleOf(src('uniwork-home/documents-home.css'), '.dh-filter-chips')).toMatch(
-      /display:\s*contents;/,
-    )
+  const css = src('uniwork-home/documents-home.css')
+  it('wraps the row and the chips, and never scrolls them sideways', () => {
+    expect(ruleOf(css, '.dh-filter-bar')).toMatch(/flex-wrap:\s*wrap;/)
+    expect(ruleOf(css, '.dh-filter-zone')).toMatch(/flex-wrap:\s*wrap;/)
+    expect(ruleOf(css, '.dh-type-chips')).toMatch(/flex-wrap:\s*wrap;/)
+    expect(ruleOf(css, '.dh-type-chips')).not.toMatch(/overflow/)
   })
 })
 
-describe('N-04: the two filter selects are one equal-width pair', () => {
+describe('N-04: a long member name stays inside Bộ lọc', () => {
   const css = src('uniwork-home/documents-home.css')
-  it('never splits: one nowrap group of two equal tracks, never wider than the row', () => {
-    const rule = ruleOf(css, '.dh-filter-selects')
-    expect(rule).toMatch(/display:\s*inline-grid;/)
-    expect(rule).toMatch(/grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/)
-    expect(rule).toMatch(/gap:\s*8px;/)
-    expect(rule).toMatch(/max-width:\s*100%;/)
-  })
-  it('lets a long member name ellipsise inside its select instead of widening the pair', () => {
-    expect(ruleOf(css, '.dh-filter-selects .dh-filter-chip')).toMatch(/min-width:\s*0;/)
-    const select = ruleOf(css, '.dh-filter-selects .dh-filter-select')
+  it('ellipsises inside its select instead of widening the popover', () => {
+    expect(ruleOf(css, '.dh-filter-pop .dh-filter-chip')).toMatch(/min-width:\s*0;/)
+    const select = ruleOf(css, '.dh-filter-pop .dh-filter-select')
     expect(select).toMatch(/min-width:\s*0;/)
     expect(select).toMatch(/flex:\s*1 1 auto;/)
     expect(select).toMatch(/text-overflow:\s*ellipsis;/)
-  })
-  it('uses tokens only', () => {
-    const block = css.slice(css.indexOf('.dh-filter-selects {'), css.indexOf('.dh-filter-clear {'))
-    expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/)
   })
 })
 
@@ -284,20 +275,23 @@ describe('F-11: the search field keeps room for its placeholder', () => {
   })
 })
 
-describe('UNI-2113: the Type control and its chips use semantic tokens only', () => {
+describe('UNI-3045: the filter row uses semantic tokens only', () => {
   const css = src('uniwork-home/documents-home.css')
-  it('paints the trigger, the menu and the chips with tokens, in light and dark', () => {
-    expect(ruleOf(css, '.dh-type-trigger')).toMatch(/background:\s*var\(--surface\);/)
-    expect(ruleOf(css, '.dh-type-menu')).toMatch(/box-shadow:\s*var\(--shadow-menu\);/)
-    expect(ruleOf(css, '.dh-type-menu')).toMatch(/background:\s*var\(--surface\);/)
-    expect(ruleOf(css, '.dh-type-chip')).toMatch(/background:\s*var\(--surface-subtle\);/)
-    expect(ruleOf(css, '.dh-type-check')).toMatch(/color:\s*var\(--accent\);/)
-    const block = css.slice(css.indexOf('.dh-type-filter {'), css.indexOf('/* Sections */'))
+  it('paints the chips, Bộ lọc and its popover with tokens, in light and dark', () => {
+    expect(ruleOf(css, '.dh-chip')).toMatch(/background:\s*var\(--surface\);/)
+    expect(ruleOf(css, ".dh-chip[aria-pressed='true']")).toMatch(
+      /background:\s*var\(--accent-soft\);/,
+    )
+    expect(ruleOf(css, '.dh-filter-badge')).toMatch(/color:\s*var\(--on-accent\);/)
+    expect(ruleOf(css, '.dh-filter-pop')).toMatch(/box-shadow:\s*var\(--shadow-menu\);/)
+    const block = css.slice(css.indexOf('.dh-filter-bar {'), css.indexOf('/* Sections */'))
     expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/)
   })
-  it('opens the menu below the trigger and lets the bar wrap (no sideways scroll)', () => {
-    expect(ruleOf(css, '.dh-type-menu')).toMatch(/inset-block-start:\s*calc\(100% \+ 4px\);/)
-    expect(ruleOf(css, '.dh-filter-bar')).toMatch(/flex-wrap:\s*wrap;/)
+
+  it('opens Bộ lọc below its button, at the end of the row', () => {
+    const rule = ruleOf(css, '.dh-filter-pop')
+    expect(rule).toMatch(/inset-block-start:\s*calc\(100% \+ 4px\);/)
+    expect(rule).toMatch(/inset-inline-end:\s*0;/)
   })
 })
 

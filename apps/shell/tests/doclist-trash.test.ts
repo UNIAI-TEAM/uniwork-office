@@ -21,6 +21,7 @@ import {
   revealInTrash,
 } from '../src/renderer/src/documents-intent-bus'
 import { onUniworkNotice } from '../src/renderer/src/uniwork-notice-bus'
+import { openMore } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -874,6 +875,7 @@ describe('Lưu trữ on the shared table (UNI-2047 A2b)', () => {
     await mount()
     expect(host.querySelectorAll('.dh-doc-table')).toHaveLength(1)
     expect(host.querySelector('table')).toBeNull()
+    await openMore(host)
     expect(host.querySelector('.dh-filter-bar select[data-filter="format"]')).toBeNull()
     // Lưu trữ bởi is the only select the shelf adds to the shared bar's pair
     expect(host.querySelectorAll('.dh-filter-bar select[data-filter="shelvedBy"]')).toHaveLength(1)

@@ -29,7 +29,7 @@ import {
 import { columnsFor, defaultSort, isSortable } from '../src/renderer/src/doclist/columns'
 import { DOCLIST_SORT_KEY } from '../src/renderer/src/doclist/persist'
 import { screenOfSubView } from '../src/renderer/src/doclist/table-model'
-import { pickType, typeItem } from './doclist-type-filter-fixture'
+import { openMore, pickType, typeChip } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -238,6 +238,7 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
       el.getAttribute('data-col'),
     )
   const pick = async (name: string, value: string) => {
+    await openMore(host)
     const el = host.querySelector<HTMLSelectElement>(`select[data-filter="${name}"]`)!
     await act(async () => {
       el.value = value
@@ -305,10 +306,11 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
   it('a type pick goes to the server as `types`; UniNote is not offered here; Người sửa and Cập nhật narrow the loaded rows', async () => {
     await mount('elsewhere')
     await pickType(host, 'pdf')
-    expect(typeItem(host, 'page')).toBeNull()
-    expect(typeItem(host, 'docx')).not.toBeNull()
+    expect(typeChip(host, 'page')).toBeNull()
+    expect(typeChip(host, 'docx')).not.toBeNull()
     expect(lastCall('uniworkListSources')).toMatchObject({ workspaceId: 'ws-1', types: ['pdf'] })
     // the authors are the file owners
+    await openMore(host)
     const options = Array.from(
       host.querySelectorAll<HTMLOptionElement>('select[data-filter="updatedBy"] option'),
     ).map((o) => o.textContent)

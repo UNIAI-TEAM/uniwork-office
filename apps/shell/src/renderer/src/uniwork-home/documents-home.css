@@ -414,12 +414,202 @@
   font-size: 12.5px;
 }
 
-/* Filters + Sort + View mode */
+/* UNI-3045: the filter row, as the web's LibraryToolbar: the screen's segment and the type chips at
+   the start, the search box and Bộ lọc at the end. Both zones wrap; nothing scrolls sideways */
 .dh-filter-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+}
+
+.dh-filter-zone {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: min(20rem, 100%);
+}
+
+.dh-type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dh-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dh-chip:not([data-type='all']) {
+  padding-inline-start: 8px;
+}
+
+.dh-chip > :is(img, svg) {
+  flex: none;
+}
+
+.dh-chip:hover {
+  background: var(--hover);
+}
+
+.dh-chip[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.dh-chip:focus-visible,
+.dh-filter-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.dh-filter-end {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+/* at rest the search is a square with the magnifier; with focus or a query it opens into the box.
+   It stays one input, so a click or Tab lands in it and typing starts at once */
+.dh-filter-end .dh-search-box {
+  position: relative;
+  width: 32px;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  gap: 0;
+  border-color: transparent;
+  background: var(--surface-subtle);
+  transition: width 0.2s ease-out;
+}
+
+.dh-filter-end .dh-search-icon {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 7px;
+  pointer-events: none;
+}
+
+.dh-filter-end .dh-search-input {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  cursor: pointer;
+}
+
+.dh-filter-end .dh-search-input::placeholder {
+  color: transparent;
+}
+
+.dh-filter-end .dh-search-box:is(:focus-within, :has(input:not(:placeholder-shown))) {
+  width: 16rem;
+  border-color: var(--border);
+}
+
+.dh-filter-end .dh-search-box:focus-within {
+  border-color: var(--accent);
+}
+
+.dh-filter-end .dh-search-box:is(:focus-within, :has(input:not(:placeholder-shown))) input {
+  padding-inline: 30px 4px;
+  cursor: text;
+}
+
+.dh-filter-end .dh-search-input:focus::placeholder {
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dh-filter-end .dh-search-box {
+    transition: none;
+  }
+}
+
+.dh-filter-more {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dh-filter-more:hover,
+.dh-filter-more[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.dh-filter-more.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.dh-filter-badge {
+  position: absolute;
+  inset-block-start: -6px;
+  inset-inline-end: -6px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.dh-filter-pop {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(320px, 90vw);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+}
+
+.dh-filter-others {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .dh-filter-chip {
@@ -470,41 +660,19 @@
   color: var(--text);
 }
 
-/* N-04: Người sửa and Cập nhật are one pair: they wrap together, never one up and one down, and
-   share one width (two equal tracks sized by the wider of the two). A long member name
-   ellipsises inside its select; the pair never grows past the row */
-.dh-filter-selects {
-  display: inline-grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-}
-
-.dh-filter-selects .dh-filter-chip {
+/* one control per line in Bộ lọc; a long member name ellipsises inside its select */
+.dh-filter-pop .dh-filter-chip {
   min-width: 0;
 }
 
-.dh-filter-selects .dh-filter-select {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-overflow: ellipsis;
-}
-
-/* a screen's own chip (the shelf's Lưu trữ bởi) sits in the bar's row at the pair's size; a long
-   member name ellipsises inside its select and never widens the chip past the row */
-.dh-filter-bar > .dh-filter-chip {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.dh-filter-bar > .dh-filter-chip .dh-filter-select {
+.dh-filter-pop .dh-filter-select {
   flex: 1 1 auto;
   min-width: 0;
   text-overflow: ellipsis;
 }
 
 .dh-filter-clear {
+  align-self: flex-start;
   height: 34px;
   padding: 0 12px;
   border: 1px solid transparent;
@@ -519,155 +687,6 @@
 
 .dh-filter-clear:hover {
   background: var(--hover);
-}
-
-/* UNI-2113: the one Type control (doclist/TypeFilter) and one chip per picked type. The chip group
-   dissolves into the bar, so the control, the two selects and the chips are items of one wrapping
-   row: the controls never move when a chip appears (chips come last) and nothing scrolls sideways */
-.dh-filter-chips {
-  display: contents;
-}
-
-.dh-type-filter {
-  position: relative;
-}
-
-.dh-type-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.dh-type-trigger:hover {
-  background: var(--hover);
-}
-
-.dh-type-trigger[aria-expanded='true'] {
-  border-color: var(--accent);
-}
-
-.dh-type-trigger:focus-visible,
-.dh-type-item:focus-visible,
-.dh-type-chip-x:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.dh-type-value {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text);
-  font-weight: 600;
-}
-
-.dh-type-value > :is(img, svg),
-.dh-type-item > :is(img, svg),
-.dh-type-chip > :is(img, svg) {
-  flex: none;
-}
-
-.dh-type-chevron {
-  flex: none;
-  color: var(--text-secondary);
-}
-
-/* the menu opens BELOW the trigger: the picks and the live count behind the bar stay readable */
-.dh-type-menu {
-  position: absolute;
-  inset-block-start: calc(100% + 4px);
-  inset-inline-start: 0;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 180px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: var(--shadow-menu);
-}
-
-.dh-type-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  text-align: start;
-  cursor: pointer;
-}
-
-.dh-type-item:hover,
-.dh-type-item:focus-visible {
-  background: var(--hover);
-}
-
-/* All types has no badge: a same-size spacer keeps the labels on one line */
-.dh-type-spacer {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-
-.dh-type-item-label {
-  flex: 1 1 auto;
-  white-space: nowrap;
-}
-
-.dh-type-check {
-  flex: none;
-  color: var(--accent);
-}
-
-.dh-type-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 4px 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface-subtle);
-  color: var(--text);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.dh-type-chip-x {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.dh-type-chip-x:hover {
-  background: var(--hover);
-  color: var(--text);
 }
 
 /* Sections */
@@ -1452,15 +1471,12 @@
     padding-right: 60px;
   }
 
-  .dh-type-trigger {
+  .dh-chip {
     height: 44px;
   }
 
-  .dh-type-item {
-    min-height: 44px;
-  }
-
-  .dh-type-chip-x {
+  .dh-filter-more,
+  .dh-filter-end .dh-search-box {
     width: 44px;
     height: 44px;
   }
@@ -1831,13 +1847,6 @@
 .dh-main:has(.dh-drive-view) .dh-subtitle {
   white-space: normal;
   text-overflow: clip;
-}
-
-/* order: 1 keeps the DOM order but lets the Type chips and Clear filters (order 0) follow the Type
-   control, while the select pair stays pinned to the far end of the row */
-.dh-filter-bar.has-lead .dh-filter-selects {
-  order: 1;
-  margin-inline-start: auto;
 }
 
 .dh-continue {

@@ -8,7 +8,7 @@ import type { UniworkResult, UniworkWorkspaceRef } from '../src/shared/home-api'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
 import type { DocumentsHomeDoc } from '../src/renderer/src/uniwork-home/documents-home-model'
-import { pickType } from './doclist-type-filter-fixture'
+import { openMore, pickType } from './doclist-type-filter-fixture'
 
 /**
  * UNI-1961 slice B: the Lưu trữ / Archive view of the Documents home, as the
@@ -230,7 +230,7 @@ describe('UNI-1961 Documents home Lưu trữ (Archive) view', () => {
     )
     // the live views' quick-create row and folder cards are not on the shelf; the shared filter bar is
     expect(host.querySelector('.dh-quick-row')).toBeNull()
-    expect(host.querySelectorAll('.dh-filter-bar button[data-filter="type"]')).toHaveLength(1)
+    expect(host.querySelectorAll('.dh-filter-bar')).toHaveLength(1)
     expect(host.querySelector('.dh-folders-section')).toBeNull()
     // the fixed-sort label is gone: the headers sort (UNI-2047)
     expect(host.querySelector('.dh-shelved-sort')).toBeNull()
@@ -440,6 +440,7 @@ describe('UNI-1961 Documents home Lưu trữ (Archive) view', () => {
   it('filters by who archived it on the loaded rows only, says so, and shows the web no-match state', async () => {
     await mount()
     await openArchive()
+    await openMore(host)
     const select = host.querySelector<HTMLSelectElement>('select[data-filter="shelvedBy"]')
     expect(select).not.toBeNull()
     expect(Array.from(select!.options).map((o) => o.textContent)).toEqual([
@@ -486,6 +487,7 @@ describe('UNI-1961 Documents home Lưu trữ (Archive) view', () => {
   it('sends only the type filter to the shelf: its updater/date filters narrow the loaded rows here', async () => {
     await mount()
     await openArchive()
+    await openMore(host)
     const updated = host.querySelector<HTMLSelectElement>('select[data-filter="updatedFrom"]')!
     await act(async () => {
       updated.value = '7d'

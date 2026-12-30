@@ -22,7 +22,7 @@ import {
 } from '../src/renderer/src/uniwork-home/documents-home-model'
 import { buildRowMenu, type RowMenuActionId } from '../src/renderer/src/doclist/row-menu'
 import type { StringKey } from '../src/renderer/src/locale'
-import { pickType } from './doclist-type-filter-fixture'
+import { openMore, pickType } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -308,6 +308,7 @@ describe('DocumentsHome: the Starred screen', () => {
       el.textContent?.trim(),
     )
   const pick = async (name: string, value: string) => {
+    await openMore(host)
     const el = host.querySelector<HTMLSelectElement>(`select[data-filter="${name}"]`)!
     await act(async () => {
       el.value = value

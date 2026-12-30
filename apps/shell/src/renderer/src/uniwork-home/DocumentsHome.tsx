@@ -3024,6 +3024,57 @@ export function DocumentsHome({
       ? continueDocsOf(page.status === 'error' ? [] : page.items)
       : []
 
+  // as the web, the search stands at the right end of the filter row
+  const searchBox = (
+    <div className="dh-search-box" role="search">
+      <svg
+        className="dh-search-icon"
+        width="15"
+        height="15"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input
+        ref={searchInputRef}
+        className="dh-search-input uwf-own-search"
+        type="search"
+        aria-label={searchLabel}
+        placeholder={searchLabel}
+        value={searchDraft}
+        spellCheck={false}
+        onChange={(e) => setSearchDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && searchDraft) {
+            e.preventDefault()
+            e.stopPropagation()
+            setSearchDraft('')
+          }
+        }}
+      />
+      {searchDraft && (
+        <button
+          type="button"
+          className="dh-search-clear"
+          aria-label={t('searchClear')}
+          onClick={() => {
+            setSearchDraft('')
+            focusSearch()
+          }}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  )
+
   return (
     <div
       className={`dh-home uwf-browser uwf-pane${sidebarHost !== undefined ? ' has-sidebar-host' : ''}`}
@@ -3131,55 +3182,7 @@ export function DocumentsHome({
               onChange={selectSubView}
             />
           )}
-          {(!driveView || drive.sidebarState.visible) && (
-            <div className="dh-search-box" role="search">
-              <svg
-                className="dh-search-icon"
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              <input
-                ref={searchInputRef}
-                className="dh-search-input uwf-own-search"
-                type="search"
-                aria-label={searchLabel}
-                placeholder={searchLabel}
-                value={searchDraft}
-                spellCheck={false}
-                onChange={(e) => setSearchDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && searchDraft) {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setSearchDraft('')
-                  }
-                }}
-              />
-              {searchDraft && (
-                <button
-                  type="button"
-                  className="dh-search-clear"
-                  aria-label={t('searchClear')}
-                  onClick={() => {
-                    setSearchDraft('')
-                    focusSearch()
-                  }}
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          )}
+          {driveView && drive.sidebarState.visible && searchBox}
           {/* the web hides New and Upload where the create rule says no (a viewer in a workspace folder) */}
           {/* as the web, only the home and a folder have them; a collection screen draws its title alone */}
           {(subView === 'workspace' || subView === 'my-folder') && openFolderCreatable && (
@@ -3321,7 +3324,7 @@ export function DocumentsHome({
               </p>
             )}
 
-            {/* UNI-1961: the shelf's intro; its Lưu trữ bởi is a chip in the shared bar below */}
+            {/* UNI-1961: the shelf's intro; its Lưu trữ bởi is under Bộ lọc on the shared row */}
             {shelfView && <ShelvedIntro />}
 
             {continueDocs.length > 0 && (
@@ -3332,37 +3335,43 @@ export function DocumentsHome({
               />
             )}
 
-            <FilterBar
-              filters={filters}
-              onChange={setFilters}
-              authors={
-                subView === 'shared-with-me'
-                  ? collectUpdatedByOptions(page.items)
-                  : subView === 'elsewhere'
-                    ? sourceAuthorsOf(sources.items)
-                    : knownAuthors
-              }
-              hideTypes={subView === 'elsewhere' ? ['page'] : undefined}
-              lead={
-                // the segment needs the server's last_activity: without it (or an empty pick) it is not offered
-                recentView && (recentSegment !== 'all' || specialPresent('recent', page.items)) ? (
-                  <RecentSegmentControl
-                    value={recentFlat ? 'all' : recentSegment}
-                    disabled={recentFlat}
-                    onChange={setRecentSegment}
-                  />
-                ) : undefined
-              }
-              trail={
-                shelfView ? (
-                  <ShelvedByChip
-                    items={page.items}
-                    shelvedBy={shelvedBy}
-                    onShelvedBy={setShelvedBy}
-                  />
-                ) : undefined
-              }
-            />
+            {/* the web's Thùng rác has no filter row and no search */}
+            {subView !== 'trash' && (
+              <FilterBar
+                filters={filters}
+                onChange={setFilters}
+                authors={
+                  subView === 'shared-with-me'
+                    ? collectUpdatedByOptions(page.items)
+                    : subView === 'elsewhere'
+                      ? sourceAuthorsOf(sources.items)
+                      : knownAuthors
+                }
+                hideTypes={subView === 'elsewhere' ? ['page'] : undefined}
+                lead={
+                  // the segment needs the server's last_activity: without it (or an empty pick) it is not offered
+                  recentView &&
+                  (recentSegment !== 'all' || specialPresent('recent', page.items)) ? (
+                    <RecentSegmentControl
+                      value={recentFlat ? 'all' : recentSegment}
+                      disabled={recentFlat}
+                      onChange={setRecentSegment}
+                    />
+                  ) : undefined
+                }
+                search={searchBox}
+                moreActive={shelfView && shelvedBy !== null ? 1 : 0}
+                more={
+                  shelfView ? (
+                    <ShelvedByChip
+                      items={page.items}
+                      shelvedBy={shelvedBy}
+                      onShelvedBy={setShelvedBy}
+                    />
+                  ) : undefined
+                }
+              />
+            )}
             {shelfView && shelvedBy !== null && <ShelvedLoadedOnlyNote />}
 
             {((page.status === 'loading' && page.items.length === 0) ||
