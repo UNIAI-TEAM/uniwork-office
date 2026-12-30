@@ -77,4 +77,6 @@ export const it = {
   ufCreateWorkspaceNote:
     'Il nome della cartella sarà visibile a tutti nello spazio di lavoro. I documenti al suo interno restano visibili solo a te finché non li condividi.',
   ufCardEmpty: 'Vuota',
+  ufCardFoldersOne: '{n} cartella',
+  ufCardFoldersOther: '{n} cartelle',
 } satisfies Record<keyof typeof zh, string>

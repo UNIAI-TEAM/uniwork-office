@@ -3504,13 +3504,18 @@ export function DocumentsHome({
                         const title = entryTitleOf(folder, myFolderLabel)
                         const menuItems = folderCardMenuFor(folder)
                         const mine = isMyFolder(folder)
-                        // the web's second line: Trống, who last changed it, when
+                        // the web's second line: Trống or the folders inside, who last changed it, when
+                        const inside = index.get(folder.id)?.childIds.length ?? 0
                         const meta = [
                           // UNI-2066: `isEmpty` is computed for me by the server; only a real true says it
                           folder.isEmpty === true ? (
                             <span key="empty" className="dh-folder-empty">
                               {t('ufCardEmpty')}
                             </span>
+                          ) : inside > 0 ? (
+                            t(inside === 1 ? 'ufCardFoldersOne' : 'ufCardFoldersOther', {
+                              n: inside,
+                            })
                           ) : null,
                           editorNameOf(folder),
                           folder.updatedAt

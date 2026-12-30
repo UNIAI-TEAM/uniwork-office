@@ -72,4 +72,6 @@ export const he = {
   ufCreateWorkspaceNote:
     'שם התיקייה יוצג לכולם בסביבת העבודה. המסמכים שבתוכה יישארו גלויים רק לך עד שתשתף אותם.',
   ufCardEmpty: 'ריקה',
+  ufCardFoldersOne: 'תיקייה {n}',
+  ufCardFoldersOther: '{n} תיקיות',
 } satisfies Record<keyof typeof zh, string>

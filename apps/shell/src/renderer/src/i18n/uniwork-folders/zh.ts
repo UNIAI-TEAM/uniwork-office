@@ -69,4 +69,6 @@ export const zh = {
   ufCreateWorkspaceNote:
     '文件夹名称将对工作区中的所有人可见。其中的文档在你共享之前仍仅你自己可见。',
   ufCardEmpty: '空',
+  ufCardFoldersOne: '{n} 个文件夹',
+  ufCardFoldersOther: '{n} 个文件夹',
 }

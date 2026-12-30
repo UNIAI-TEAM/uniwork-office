@@ -75,4 +75,6 @@ export const ru = {
   ufCreateWorkspaceNote:
     'Название папки увидят все в рабочем пространстве. Документы внутри остаются видны только вам, пока вы ими не поделитесь.',
   ufCardEmpty: 'Пусто',
+  ufCardFoldersOne: '{n} папка',
+  ufCardFoldersOther: 'Папки: {n}',
 } satisfies Record<keyof typeof zh, string>

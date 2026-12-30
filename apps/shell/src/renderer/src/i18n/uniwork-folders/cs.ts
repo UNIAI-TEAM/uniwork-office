@@ -75,4 +75,6 @@ export const cs = {
   ufCreateWorkspaceNote:
     'Název složky uvidí všichni v pracovním prostoru. Dokumenty uvnitř zůstanou viditelné jen pro vás, dokud je nesdílíte.',
   ufCardEmpty: 'Prázdná',
+  ufCardFoldersOne: '{n} složka',
+  ufCardFoldersOther: 'Složky: {n}',
 } satisfies Record<keyof typeof zh, string>

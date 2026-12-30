@@ -403,6 +403,37 @@ describe('the folder cards (web documents-folders-grid)', () => {
     expect(meta('plans')).toMatch(/^Trần Hà · .*(03\/10|3\/10|3 thg 10)/)
   })
 
+  it('counts the folders inside, from the tree', async () => {
+    api.uniworkFolderTree!.mockImplementation(async () =>
+      ok(
+        ['one', 'two'].reduce(
+          (nodes, id) => {
+            nodes[0]!.children.push({
+              id,
+              title: id,
+              kind: 'folder',
+              parentId: 'plans',
+              children: [],
+            })
+            return nodes
+          },
+          [
+            {
+              id: 'plans',
+              title: 'plans',
+              kind: 'folder',
+              parentId: null,
+              children: [] as object[],
+            },
+          ],
+        ),
+      ),
+    )
+    serve([folder('plans', { updatedByName: 'Trần Hà' })])
+    await mount()
+    expect(meta('plans')).toMatch(/^2 thư mục · Trần Hà · /)
+  })
+
   it('puts Trống first, and says only what the server sent', async () => {
     serve([folder('empty', { isEmpty: true, updatedByName: 'Lan', updatedAt: '' })])
     await mount()
