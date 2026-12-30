@@ -23,6 +23,10 @@ const TARGET_DPI = 200
  * instead of pushing the renderer out of memory on long scanned PDFs.
  */
 const MAX_PRINT_PIXELS = 150_000_000
+/** Hardware margins common to Windows printers (~5mm per edge): a silent print
+ *  has no Chromium "Fit to printable area" control, so shrink the raster into
+ *  this safe box instead of letting 100%/100vh overrun the paper (#3437). */
+const PRINT_SAFE_INSET_PT = 18
 
 /** How long to wait for the dialog to report back before giving up. Chromium
     and Electron both fire `afterprint`, but a suppressed print (blocked popup,
@@ -200,11 +204,24 @@ export async function printPdf(
   canvas.width = 0
   canvas.height = 0
   document.body.appendChild(root)
-  const paper =
-    options.sheetPaper && !job && firstPageSizeIn ? document.createElement('style') : null
-  if (paper && firstPageSizeIn) {
-    paper.textContent = `@page { size: ${firstPageSizeIn.width}in ${firstPageSizeIn.height}in; margin: 0 }`
-    document.head.appendChild(paper)
+  // Silent named/default printer jobs (the Windows default) never show the
+  // preview's fit control, so state the exact @page size and fit the raster
+  // inside the printable area ourselves. A system-dialog print keeps the
+  // paper choice in the user's hands.
+  const fixedPaper = !!firstPageSizeIn && (!!job || !!options.sheetPaper)
+  const pageRule = fixedPaper ? document.createElement('style') : null
+  if (pageRule && firstPageSizeIn) {
+    pageRule.textContent = `@page { size: ${firstPageSizeIn.width}in ${firstPageSizeIn.height}in; margin: 0 }`
+    document.head.appendChild(pageRule)
+  }
+  if (job && firstPageSizeIn) {
+    const fitWidth = (firstPageSizeIn.width - (2 * PRINT_SAFE_INSET_PT) / 72).toFixed(3)
+    const fitHeight = (firstPageSizeIn.height - (2 * PRINT_SAFE_INSET_PT) / 72).toFixed(3)
+    for (const img of root.querySelectorAll<HTMLImageElement>('img')) {
+      img.style.width = `${fitWidth}in`
+      img.style.height = `${fitHeight}in`
+      img.style.margin = `${(PRINT_SAFE_INSET_PT / 72).toFixed(3)}in auto 0`
+    }
   }
   try {
     await Promise.all([...root.querySelectorAll('img')].map((img) => img.decode()))
@@ -219,6 +236,6 @@ export async function printPdf(
     }
   } finally {
     root.remove()
-    paper?.remove()
+    pageRule?.remove()
   }
 }
