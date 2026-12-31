@@ -89,3 +89,45 @@ describe('a replaced figure under Accept All / Reject All', () => {
     editor.destroy()
   })
 })
+
+describe('a deleted caption beside an inserted picture in one paragraph', () => {
+  const change = 'w:author="A" w:date="2026-11-26T00:00:00Z"'
+  const mixed =
+    `<w:p><w:pPr><w:rPr><w:ins w:id="8" ${change}/></w:rPr></w:pPr>` +
+    `<w:del w:id="6" ${change}><w:r><w:delText>old caption</w:delText></w:r></w:del>` +
+    `<w:ins w:id="7" ${change}>${DRAWING_RUN}</w:ins></w:p>`
+
+  async function resolve(decide: (editor: Editor) => void) {
+    const parsed = await parseDocx(
+      await buildDocx({
+        bodyXml: mixed + '<w:p><w:r><w:t>After</w:t></w:r></w:p>',
+        withImage: true,
+      }),
+    )
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions,
+      content: blocksToPmDoc(parsed.blocks) as never,
+    })
+    decide(editor)
+    const plan = pmDocToSavePlan(editor.getJSON() as PmNode, parsed.blocks)
+    const bytes = await saveDocx(parsed, plan.saveBlocks)
+    editor.destroy()
+    return (await JSZip.loadAsync(bytes)).file('word/document.xml')!.async('string')
+  }
+
+  it('Reject All brings the caption back and removes only the picture', async () => {
+    const xml = await resolve(rejectAllRevisions)
+    expect(xml).toContain('old caption')
+    expect(xml).toContain('After')
+    expect(xml).not.toContain('<w:drawing>')
+    expect(xml).not.toMatch(/<w:(?:ins|del|delText)\b/)
+  })
+
+  it('Accept All keeps the picture and removes the caption', async () => {
+    const xml = await resolve(acceptAllRevisions)
+    expect(xml).toContain('<w:drawing>')
+    expect(xml).not.toContain('old caption')
+    expect(xml).not.toMatch(/<w:(?:ins|del|delText)\b/)
+  })
+})

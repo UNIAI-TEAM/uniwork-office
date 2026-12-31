@@ -1048,6 +1048,13 @@ async function buildBlock(
   return block
 }
 
+/**
+ * Deleted text the picture paragraph's own revision does not cover (a deleted caption beside
+ * an inserted picture): only an editable paragraph lists and resolves it.
+ */
+const holdsOwnDeletedText = (xml: string, detect: string): boolean =>
+  /<w:delText(?:\s[^>]*)?>[^<]/.test(stripTextboxes(detect)) && !pictureParagraphRevision(xml)
+
 async function buildBlockOf(
   el: BodyElement,
   index: number,
@@ -1476,7 +1483,7 @@ async function buildBlockOf(
     // Word-2003-era inline images. Render as a real image instead of an opaque
     // "Embedded object" chip (which loses both the picture and any run text).
     if (!detect.includes('<w:object') && VML_PICT_RID_RE.test(detect)) {
-      if (plainText(stripTextboxes(detect)).trim() !== '') {
+      if (plainText(stripTextboxes(detect)).trim() !== '' || holdsOwnDeletedText(xml, detect)) {
         // picture shares the paragraph with real text: keep the text editable
         // with run-level images (the pict fragment round-trips verbatim)
         await resolveBlipMedia(detect, ctx)
@@ -1690,7 +1697,8 @@ async function buildBlockOf(
         // run-level images. Anchored (floating) pictures keep their wp:anchor
         // geometry on Run.image and float in the editor like Word.
         const multiPic = (detect.match(/<a:blip[ />]/g) ?? []).length > 1
-        const hasText = plainText(stripTextboxes(detect)).trim() !== ''
+        const hasText =
+          plainText(stripTextboxes(detect)).trim() !== '' || holdsOwnDeletedText(xml, detect)
         const drawings = topLevelDrawings(detect)
         const anchoredDrawings = drawings.filter((f) => f.includes('<wp:anchor')).length
         // logo row (one floating + inline pictures): the image block would keep only the floating blip

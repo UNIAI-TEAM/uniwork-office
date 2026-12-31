@@ -33,9 +33,10 @@ export function pictureParagraphRevision(xml: string): PictureParagraphRevision 
   const body = pPr ? xml.slice(pPr.index + pPr[0].length) : xml
   const wrappers = [...body.matchAll(new RegExp(`<w:${kind}\\b[^>]*>[\\s\\S]*?</w:${kind}>`, 'g'))]
   if (wrappers.length === 0) return null
-  // nothing drawn or written may stay outside the change
+  // nothing drawn, written or deleted may stay outside the change: a deletion beside an
+  // insertion has its own Accept / Reject, not the paragraph's
   const outside = wrappers.reduce((rest, w) => rest.replace(w[0], ''), body)
-  if (/<w:(?:drawing|pict|t|tab|br|sym)\b/.test(outside)) return null
+  if (/<w:(?:drawing|pict|t|delText|tab|br|sym)\b/.test(outside)) return null
   if (!wrappers.some((w) => /<w:drawing\b|<w:pict\b/.test(w[0]))) return null
   const open = /^<w:(?:ins|del)\b[^>]*>/.exec(wrappers[0][0])![0]
   const author = attr(open, 'w:author') ?? ''

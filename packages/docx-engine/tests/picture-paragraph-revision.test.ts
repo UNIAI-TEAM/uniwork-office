@@ -34,6 +34,15 @@ describe('pictureParagraphRevision', () => {
         pictureParagraph('del').replace('</w:p>', '<w:r><w:t>x</w:t></w:r></w:p>'),
       ),
     ).toBeNull()
+    // a deletion beside an inserted picture is its own change
+    expect(
+      pictureParagraphRevision(
+        pictureParagraph('ins').replace(
+          '</w:pPr>',
+          `</w:pPr><w:del ${A}><w:r><w:delText>old</w:delText></w:r></w:del>`,
+        ),
+      ),
+    ).toBeNull()
   })
 
   it('drops the markers and keeps the content', () => {
