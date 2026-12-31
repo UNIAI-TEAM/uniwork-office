@@ -212,6 +212,21 @@ describe('detectDecimalMark', () => {
     expect(read([...cells, '1.322'])).toEqual([...cells, 1.322])
   })
 
+  it('keeps IP addresses as text in a comma-decimal document', () => {
+    const addresses = ['192.168.100.200', '10.100.100.100', '255.255.255.255', '192.168.001.010']
+    expect(read(['1.234,56', ...addresses])).toEqual([1234.56, ...addresses])
+    const dotted = ['1.2.3', '01.02.2026', '31.12.2026', '0912.345.678', '1.800.555.0199']
+    expect(read(['1.234,56', ...dotted])).toEqual([1234.56, ...dotted])
+  })
+
+  it('still reads grouped amounts that fit the range of an IP address', () => {
+    expect(read(['1.234.567', '1.200.000.000', '2.050.150.000', '1.234.567.890'])).toEqual([
+      1234567, 1200000000, 2050150000, 1234567890,
+    ])
+    // such an amount is also evidence for the decimal mark
+    expect(read(['1.322'], ['The contract is worth 1.200.000.000.'])).toEqual([1322])
+  })
+
   it('keeps the decimals and the currency of the source in the format', () => {
     const fmt = (c: string) => {
       const v = parseCellValue(c, 'comma')

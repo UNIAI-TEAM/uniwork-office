@@ -59,9 +59,19 @@ const CURRENCY_FMT: Record<string, { int: string; dec: string }> = {
 /** which character a document uses as its decimal mark; 'unknown' when its figures disagree */
 export type DecimalMark = 'dot' | 'comma' | 'unknown'
 
-/** a dotted IPv4 address with three-digit octets has the shape of a grouped figure */
-const isIpv4 = (digits: string): boolean =>
-  /^[0-9]+(?:\.[0-9]+){3}$/.test(digits) && digits.split('.').every((p) => Number(p) <= 255)
+/**
+ * Whether a figure reads as an IPv4 address, which with three-digit octets has the shape
+ * of a grouped one. Round amounts ("1.200.000.000") fit the octet range too, so zeros
+ * decide: an address is written without leading zeros ("192.168.100.200"), or padded to
+ * three digits throughout and not ending in "000" ("192.168.001.010").
+ */
+function isIpv4(digits: string): boolean {
+  if (!/^[0-9]{1,3}(?:\.[0-9]{1,3}){3}$/.test(digits)) return false
+  const octets = digits.split('.')
+  if (octets.some((o) => Number(o) > 255)) return false
+  if (octets.every((o) => o === '0' || !o.startsWith('0'))) return true
+  return octets.every((o) => o.length === 3) && octets[3] !== '000'
+}
 
 /**
  * What one figure says about the decimal mark. It is `sure` when it can only be
@@ -119,6 +129,8 @@ export function detectDecimalMark(cells: Iterable<string>, prose: Iterable<strin
 function toDotDecimal(text: string, mark: DecimalMark): string | null {
   const digits = /^-?([0-9][0-9.,]*)$/.exec(text)?.[1]
   if (digits === undefined || !/[.,]/.test(digits)) return text
+  // swapping the marks of an address would turn it into a grouped figure
+  if (isIpv4(digits)) return null
   const hint = decimalHint(digits)
   // a figure that merely looks decimal does not override the document's mark
   const own = hint?.sure ? hint.mark : mark === 'unknown' ? hint?.mark : mark
