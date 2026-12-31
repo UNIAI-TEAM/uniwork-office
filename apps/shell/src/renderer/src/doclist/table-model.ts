@@ -78,13 +78,10 @@ export function visibleColumns(
   screen: DocListScreen,
   docs: readonly DocumentsHomeDoc[],
   width?: number,
-  actionsExtra = 0,
 ): ColumnId[] {
   const ladder =
     specialPresent(screen, docs) || specialColumn(screen) === null ? screen : 'workspace'
-  // a source file of another module has no access level: its page has no Truy cập column (V-STATES
-  // F-04), rather than "—" on every row; `columnsFor('elsewhere')` already leaves it out
-  return columnsFor(ladder, width, actionsExtra)
+  return columnsFor(ladder, width)
 }
 
 /**
@@ -137,10 +134,21 @@ export function editorAvatarUrlOf(doc: DocumentsHomeDoc): string | null {
   return url || null
 }
 
-/** first letter for the avatar fallback, matching the web's CommentActorAvatar */
+/** letters for the avatar fallback (web initialsOf): the last two words, one letter each */
 export function editorInitials(name: string): string {
-  const first = Array.from(name.trim().normalize('NFC'))[0]
-  return first ? first.toLocaleUpperCase() : '?'
+  const words = name.trim().normalize('NFC').split(/\s+/).filter(Boolean)
+  const letters = words.slice(-2).map((word) => Array.from(word)[0])
+  return letters.join('').toLocaleUpperCase() || '?'
+}
+
+/** the web's identity tints (packages/core/chat/identity-tint.ts), same order: the same person has
+ *  the same colour on both */
+const IDENTITY_TINTS = ['violet', 'blue', 'pink', 'orange', 'green', 'yellow', 'teal'] as const
+
+export function identityTint(id: string): (typeof IDENTITY_TINTS)[number] {
+  let hash = 0
+  for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) >>> 0
+  return IDENTITY_TINTS[hash % IDENTITY_TINTS.length]!
 }
 
 const epoch = (iso: string | undefined): number | null => {
@@ -194,4 +202,17 @@ export function sortTableRows(
   sort: SortSpec,
 ): DocumentsHomeTableRow[] {
   return sortRows(rows, sort, readColumn)
+}
+
+/**
+ * UNI-3045: two paged lists shown as one (web library-sort.ts mergeSorted): a row that sorts after
+ * `bound`, the other list's last loaded row, waits for that list's next page. No bound: all.
+ */
+export function rowsWithin(
+  rows: readonly DocumentsHomeTableRow[],
+  bound: DocumentsHomeTableRow | undefined,
+  sort: SortSpec,
+): DocumentsHomeTableRow[] {
+  if (!bound) return [...rows]
+  return rows.filter((row) => sortTableRows([bound, row], sort)[0] === row)
 }

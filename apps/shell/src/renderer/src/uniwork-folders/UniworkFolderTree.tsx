@@ -43,16 +43,24 @@ export function treeRowPadding(level: number): number {
   return Math.min(TREE_PAD + (level - 1) * TREE_STEP, TREE_MAX_PAD)
 }
 
-export function FolderGlyph({ open = false }: { open?: boolean }) {
+/** the web's folder mark (lucide Folder), outlined, open or closed alike */
+export function FolderGlyph() {
   return (
-    <svg className="uwf-glyph" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <svg
+      className="uwf-glyph"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path
-        d={
-          open
-            ? 'M1.75 4.25c0-.69.56-1.25 1.25-1.25h3l1.5 1.5h5.5c.69 0 1.25.56 1.25 1.25v.75H4.6c-.5 0-.95.3-1.14.77L1.75 11.5z M3.5 7.25h11l-1.6 5.25H1.9z'
-            : 'M1.75 4.25c0-.69.56-1.25 1.25-1.25h3l1.5 1.5h5.5c.69 0 1.25.56 1.25 1.25v6c0 .69-.56 1.25-1.25 1.25H3c-.69 0-1.25-.56-1.25-1.25z'
-        }
-        fill="currentColor"
+        d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+        vectorEffect="non-scaling-stroke"
       />
     </svg>
   )
@@ -337,7 +345,7 @@ export function UniworkFolderTree({
               ) : isMyFolder(row) ? (
                 <MyFolderGlyph />
               ) : (
-                <FolderGlyph open={!workspace && row.expanded} />
+                <FolderGlyph />
               )}
               {editing && onRenameSave ? (
                 <RenameField

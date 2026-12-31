@@ -705,7 +705,7 @@ export const pl = {
   appNameGone: 'Ta nazwa już nie istnieje.',
   appNameApplyFailed: 'Nie można zastosować nazwy.',
   appNameInvalid:
-    'Ta nazwa jest niedozwolona. Musi zaczynać się od litery lub podkreślenia, nie może zawierać spacji ani przypominać komórki, np. A1, R lub C.',
+    'Ta nazwa jest niedozwolona. Musi zaczynać się od litery, podkreślenia lub ukośnika odwrotnego, nie może zawierać spacji ani przypominać komórki, np. A1, R lub C, ani być słowem TRUE lub FALSE.',
   appNamesUpdated: 'Zaktualizowano zdefiniowane nazwy — zapisz za pomocą {saveKeys}.',
   appLinkInternal: 'Link wskazuje wnętrze skoroszytu: {location}',
   appLinkSheetNotFound: 'Nie znaleziono arkusza „{name}”.',

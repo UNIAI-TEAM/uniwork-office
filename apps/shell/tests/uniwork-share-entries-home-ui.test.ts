@@ -105,7 +105,9 @@ describe('DocumentsHome mounts the Share dialogs (UNI-2047 SD-C)', () => {
       onUniworkTreeChanged: vi.fn(() => () => {}),
       onUniworkDocRenamed: vi.fn(() => () => {}),
       onUniworkUploadProgress: vi.fn(() => () => {}),
-    }
+      // the desktop app downloads: what gives a viewer's row its checkbox
+      zipDownload: { start: vi.fn(), downloadFile: vi.fn() },
+    } as never
     ;(window as unknown as { aiOffice: unknown; home: unknown }).aiOffice = api
     ;(window as unknown as { aiOffice: unknown; home: unknown }).home = api
     host = document.createElement('div')
@@ -203,6 +205,24 @@ describe('DocumentsHome mounts the Share dialogs (UNI-2047 SD-C)', () => {
     expect(onOpenDocument).not.toHaveBeenCalled()
   })
 
+  it('a row and a grid card carry the Chia sẻ button the web shows under the pointer', async () => {
+    await mount()
+    const button = (scope: string) =>
+      host.querySelector<HTMLElement>(`${scope}[data-doc-id="doc-a"] button.dh-share-add`)
+    expect(button('.dh-doc-row')!.getAttribute('aria-label')).toBe('Chia sẻ Hợp đồng.docx')
+    expect(host.querySelector('[data-folder-id="fld"] .dh-share-add')).toBeNull()
+    await click(button('.dh-doc-row'))
+    expect(onOpenDocument).not.toHaveBeenCalled()
+    expect(dialog()!.textContent).toContain('Hợp đồng.docx')
+    await act(async () => {
+      dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await click(host.querySelector('.dh-layout-btn[data-layout="grid"]'))
+    await click(button('.dh-grid-card'))
+    expect(dialog()!.textContent).toContain('Hợp đồng.docx')
+    localStorage.clear()
+  })
+
   it("a folder row's Chia sẻ item opens the contents access dialog, never the document share dialog", async () => {
     await mount()
     await click(host.querySelector('button[data-folder-menu-for="fld"]'))
@@ -298,10 +318,13 @@ describe('DocumentsHome mounts the Share dialogs (UNI-2047 SD-C)', () => {
     expect(host.querySelector('[data-bulk-bar]')).toBeNull()
   })
 
-  it('bulk: a viewer row or a folder in the selection hides Chia sẻ', async () => {
+  it('bulk: a viewer row in the selection is left out of Chia sẻ, and the dialog says so', async () => {
     await mount()
     await click(box('doc-a'))
     await click(box('doc-v'))
-    expect(host.querySelector('[data-bulk-action="share"]')).toBeNull()
+    await click(host.querySelector('[data-bulk-action="share"]'))
+    expect(document.querySelector('.uw-bulk-share')?.textContent).toContain(
+      'Bỏ qua 1 tài liệu bạn không chia sẻ được.',
+    )
   })
 })

@@ -540,7 +540,6 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
       'recent',
       'starred',
       'shared-with-me',
-      'shared-by-me',
       'archive',
       'trash',
     ])

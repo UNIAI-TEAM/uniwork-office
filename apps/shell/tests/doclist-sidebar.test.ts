@@ -6,9 +6,12 @@
  * 1. The Thư mục tree has no root row: the top-level folders sit at the first level, My Folder
  *    first (the web DocumentTree folders mode); the "Tài liệu của workspace" nav item is the root.
  *    The folder picker keeps its root row (it needs a root target).
- * 2. "Từ nơi khác" is a section of four rows, Chat · Họp · Email · Công việc, each with its module
- *    tile and tint, each opening the Từ nơi khác page filtered to that source. The section shows
- *    once the sources route has answered for the workspace and is hidden when it is not deployed.
+ * 2. "Từ nơi khác" is a section of four module buttons, Chat · Họp · Email · Công việc, each a
+ *    tile alone (the name is its tooltip and accessible name), each opening the Từ nơi khác page
+ *    filtered to that source. The section shows once the sources route has answered for the
+ *    workspace and is hidden when it is not deployed.
+ * 3. UNI-3045: the order is the web's: Tài liệu của workspace, Gần đây, Gắn sao, Chia sẻ (one
+ *    row for both shared lists), Thư mục, Từ nơi khác, and a footer dock of Lưu trữ and Thùng rác.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -311,9 +314,97 @@ describe('UniworkFolderTree: the root row is opt-out', () => {
   })
 })
 
-describe('the Từ nơi khác section: four source rows (web SOURCE_KINDS)', () => {
+const navIds = (scope: string) =>
+  Array.from(sidebarSlot.querySelectorAll<HTMLElement>(`${scope} .nav-item`)).map(
+    (el) => el.dataset.nav,
+  )
+const navLabels = (scope: string) =>
+  Array.from(sidebarSlot.querySelectorAll<HTMLElement>(`${scope} .nav-item`)).map((el) =>
+    el.textContent?.trim(),
+  )
+const navRow = (id: string) => sidebarSlot.querySelector<HTMLElement>(`[data-nav="${id}"]`)
+
+describe('the sidebar is ordered as the web documents-sidebar.tsx (UNI-3045)', () => {
+  it('the collections: workspace, Gần đây, Gắn sao, one Chia sẻ row', async () => {
+    await mount('workspace')
+    expect(navIds('.dh-subnav')).toEqual(['workspace', 'recent', 'starred', 'shared-with-me'])
+    expect(navLabels('.dh-subnav')).toEqual([
+      'Tài liệu của workspace',
+      'Gần đây',
+      'Gắn sao',
+      'Chia sẻ',
+    ])
+    expect(navRow('shared-by-me')).toBeNull()
+  })
+
+  it('Lưu trữ and Thùng rác are a footer dock below the scrolling column', async () => {
+    await mount('workspace')
+    const dock = sidebarSlot.querySelector<HTMLElement>('.dh-dock')!
+    expect(dock.getAttribute('role')).toBe('group')
+    expect(dock.getAttribute('aria-label')).toBe('Lưu trữ và thùng rác')
+    expect(navIds('.dh-dock')).toEqual(['archive', 'trash'])
+    expect(navLabels('.dh-dock')).toEqual(['Lưu trữ', 'Thùng rác'])
+    const wrap = sidebarSlot.querySelector('.dh-sidebar-wrap')!
+    expect(wrap.contains(dock)).toBe(false)
+    expect(Boolean(wrap.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+      true,
+    )
+
+    await click(navRow('trash'))
+    expect(navRow('trash')!.getAttribute('aria-current')).toBe('page')
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Thùng rác')
+  })
+
+  it('Chia sẻ opens Với tôi and stays current on Bởi tôi', async () => {
+    await mount('workspace')
+    await click(navRow('shared-with-me'))
+    expect(api.uniworkListSharedWithMe).toHaveBeenCalled()
+    expect(navRow('shared-with-me')!.getAttribute('aria-current')).toBe('page')
+
+    await act(async () => {
+      root.unmount()
+    })
+    root = createRoot(host)
+    await mount('shared-by-me')
+    expect(navRow('shared-with-me')!.getAttribute('aria-current')).toBe('page')
+  })
+})
+
+describe('Chia sẻ is one screen with two tabs (web SharedTabs, UNI-3045)', () => {
+  const tabs = () => Array.from(host.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]'))
+
+  it('titles the screen Chia sẻ, counts both lists and switches between them', async () => {
+    const shared = { id: 'd-1', workspaceId: 'ws-1', title: 'Hợp đồng', format: 'docx' }
+    api.uniworkListSharedWithMe = vi.fn(async () =>
+      ok({ documents: [{ ...shared, updatedAt: SOURCE.updatedAt }], nextCursor: 'c-2' }),
+    )
+    await mount('shared-with-me')
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Chia sẻ')
+    expect(host.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Chia sẻ')
+    expect(tabs().map((t) => t.textContent)).toEqual(['Với tôi · 1+', 'Bởi tôi · 0'])
+    expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false'])
+    // the other list is read once, for its count
+    expect(api.uniworkListSharedByMe).toHaveBeenCalledTimes(1)
+
+    await click(tabs()[1])
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Chia sẻ')
+    expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true'])
+    expect(tabs().map((t) => t.textContent)).toEqual(['Với tôi · 1+', 'Bởi tôi · 0'])
+
+    await key(tabs()[1], 'ArrowLeft')
+    expect(tabs()[0]!.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(tabs()[0])
+  })
+
+  it('no other screen has the tabs', async () => {
+    await mount('workspace')
+    expect(tabs()).toEqual([])
+  })
+})
+
+describe('the Từ nơi khác section: four module buttons (web SOURCE_KINDS)', () => {
   it.each([
-    ['vi', 'Từ nơi khác', ['Chat', 'Họp', 'Email', 'Công việc']],
+    ['vi', 'Từ nơi khác', ['Trò chuyện', 'Cuộc họp', 'Email', 'Công việc']],
     ['en', 'From elsewhere', ['Chat', 'Meetings', 'Email', 'Tasks']],
   ] as const)(
     '%s: a section labelled %s holding the rows in the web order',
@@ -328,9 +419,10 @@ describe('the Từ nơi khác section: four source rows (web SOURCE_KINDS)', () 
         'email',
         'task',
       ])
-      expect(sourceRows().map((r) => r.querySelector('.dl-side-label')?.textContent)).toEqual(
-        labels,
-      )
+      // the web's ModuleButton: the tile alone, named by its tooltip and accessible name
+      expect(sourceRows().map((r) => r.getAttribute('aria-label'))).toEqual(labels)
+      expect(sourceRows().map((r) => r.getAttribute('title'))).toEqual(labels)
+      expect(sourceRows().map((r) => r.textContent)).toEqual(['', '', '', ''])
       // the single nav item is gone: the section replaces it
       expect(sidebarSlot.querySelector('[data-nav="elsewhere"]')).toBeNull()
       expect(
@@ -364,7 +456,7 @@ describe('the Từ nơi khác section: four source rows (web SOURCE_KINDS)', () 
     const meeting = sourceRows().find((r) => r.dataset.source === 'meeting')
     await click(meeting)
     expect(lastCall('uniworkListSources')).toEqual({ workspaceId: 'ws-1', source: 'meeting' })
-    expect(host.querySelector('.dh-title')?.textContent).toBe('Từ nơi khác')
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Cuộc họp')
     expect(host.textContent).toContain('bien-ban.pdf')
     expect(sourceRows().map((r) => r.getAttribute('aria-current'))).toEqual([
       null,
@@ -396,11 +488,19 @@ describe('the Từ nơi khác section: four source rows (web SOURCE_KINDS)', () 
     expect(sourceRows().every((r) => r.getAttribute('aria-current') === null)).toBe(true)
   })
 
-  it('probes the sources route once (limit 1) off the page; the page itself reads it without a probe', async () => {
-    await mount('workspace')
+  it('probes the sources route once (limit 1) off the pages that list it; those read it without a probe', async () => {
+    await mount('recent')
     expect(calls('uniworkListSources')).toEqual([{ workspaceId: 'ws-1', limit: 1 }])
-    // the root never lists what the probe read (F-14, Q2=A)
     expect(host.querySelector('[data-source-id]')).toBeNull()
+
+    await act(async () => {
+      root.unmount()
+    })
+    root = createRoot(host)
+    install(baseApi())
+    await mount('workspace')
+    expect(calls('uniworkListSources')).toEqual([{ workspaceId: 'ws-1' }])
+    expect(sourceSection()).not.toBeNull()
 
     await act(async () => {
       root.unmount()
@@ -450,7 +550,6 @@ describe('the Từ nơi khác section is hidden when the sources route is not th
 
 const readSrc = (rel: string) =>
   readFileSync(resolve(__dirname, '../src/renderer/src', rel), 'utf8').replace(/\r\n/g, '\n')
-const homeCss = readSrc('home.css')
 const sidebarCss = readSrc('uniwork-home/doclist-sidebar.css')
 
 type CssRule = { selectors: string[]; body: string }
@@ -479,43 +578,22 @@ function specificity(selector: string): number {
   const els = (selector.replace(/[.#:[][^\s.#:[>+~]*/g, '').match(/[a-z][\w-]*/gi) ?? []).length
   return ids * 10000 + cls * 100 + els
 }
-/** a selector as jsdom can match it: the dynamic pseudo-classes dropped */
-const staticOf = (selector: string) =>
-  selector.replace(/:(hover|active|focus-visible|focus)\b/g, '')
 
-describe('RV-13: the tile glyph keeps its tone at rest, on hover and on the current row', () => {
-  // home.css paints every svg inside a .nav-item row (grey, --text on hover, --accent on the
-  // current row). The source rows are .nav-item rows and the glyph is an svg inside one, so the
-  // tile's inherited `color: var(--surface)` loses to a rule on the svg element itself.
-  it('the glyph sits under .nav-item, so home.css recolours it unless a more specific rule wins', async () => {
+describe('RV-13: the module glyph keeps its tone at rest, on hover and on the current button', () => {
+  it('the buttons are not .nav-item rows, so home.css cannot recolour the glyph', async () => {
     await mount('workspace')
     await click(sourceRows().find((r) => r.dataset.source === 'chat'))
     const row = sourceRows().find((r) => r.dataset.source === 'chat')!
-    const glyph = row.querySelector<SVGElement>('.dl-side-tile svg')!
-    expect(row.classList.contains('active')).toBe(true)
-    // the glyph itself carries no class; the recolouring reaches it through its .nav-item ancestor
-    expect(glyph.closest('.nav-item')).toBe(row)
+    expect(row.getAttribute('aria-current')).toBe('page')
+    expect(row.querySelector('.dl-side-tile svg')!.closest('.nav-item')).toBeNull()
+  })
 
-    const recolours = cssRules(homeCss).flatMap((r) =>
-      /(^|[;\s])color:/.test(r.body)
-        ? r.selectors.filter((s) => /^\.nav-item\S* svg$/.test(s))
-        : [],
-    )
-    // rest, hover, current: the three states the web keeps white-on-tile
-    expect(recolours.sort()).toEqual([
-      '.nav-item svg',
-      '.nav-item.active svg',
-      '.nav-item:hover svg',
-    ])
-    const overrides = cssRules(sidebarCss).flatMap((r) =>
-      /color:\s*var\(--surface\)/.test(r.body)
-        ? r.selectors.filter((s) => glyph.matches(staticOf(s)))
-        : [],
-    )
-    for (const recolour of recolours) {
-      expect(glyph.matches(staticOf(recolour)), `${recolour} reaches the glyph`).toBe(true)
-      const winner = overrides.filter((o) => specificity(o) > specificity(recolour))
-      expect(winner.length, `a sidebar rule beating ${recolour}`).toBeGreaterThan(0)
+  it('each tile is the soft tile of its module tint: pale fill, saturated glyph', () => {
+    const rules = cssRules(sidebarCss)
+    for (const tone of ['blue', 'violet', 'orange', 'green']) {
+      const body = rules.find((r) => r.selectors.includes(`.dl-side-tile.tone-${tone}`))?.body ?? ''
+      expect(body, tone).toMatch(new RegExp(`background:\\s*var\\(--tint-${tone}\\)`))
+      expect(body, tone).toMatch(new RegExp(`(^|[;\\s])color:\\s*var\\(--tint-${tone}-fg\\)`))
     }
   })
 })
@@ -568,34 +646,41 @@ describe('RV-15: a transient probe error does not hide the section for the whole
   const later = () => ok({ items: [], nextCursor: null })
   const transient = { ok: false, error: 'network_error' } as never
 
-  it('a non-404 error leaves it hidden, then the next pass (sidebar visible again) probes once more and shows it', async () => {
-    let n = 0
-    sources = async () => (++n === 1 ? transient : later())
-    await mount('workspace')
-    expect(sourceSection()).toBeNull()
-    expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
-    // no retry loop: more passes without a trigger never call again
-    await flush()
-    expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
+  // the root reads the route for its rows; Gần đây only probes it
+  it.each(['workspace', 'recent'] as const)(
+    'a non-404 error leaves it hidden, then the next pass (sidebar visible again) asks once more and shows it (%s)',
+    async (view) => {
+      let n = 0
+      sources = async () => (++n === 1 ? transient : later())
+      await mount(view)
+      expect(sourceSection()).toBeNull()
+      expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
+      // no retry loop: more passes without a trigger never call again
+      await flush()
+      expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
 
-    await mount('workspace', 'vi', { sidebarIdle: true })
-    await mount('workspace', 'vi', { sidebarIdle: false })
-    expect(api.uniworkListSources).toHaveBeenCalledTimes(2)
-    expect(sourceSection()).not.toBeNull()
-  })
+      await mount(view, 'vi', { sidebarIdle: true })
+      await mount(view, 'vi', { sidebarIdle: false })
+      expect(api.uniworkListSources).toHaveBeenCalledTimes(2)
+      expect(sourceSection()).not.toBeNull()
+    },
+  )
 
-  it('a rejected probe retries the same way', async () => {
-    let n = 0
-    sources = async () => {
-      if (++n === 1) throw new Error('offline')
-      return later()
-    }
-    await mount('workspace')
-    expect(sourceSection()).toBeNull()
-    await mount('workspace', 'vi', { sidebarIdle: true })
-    await mount('workspace', 'vi', { sidebarIdle: false })
-    expect(sourceSection()).not.toBeNull()
-  })
+  it.each(['workspace', 'recent'] as const)(
+    'a rejected read retries the same way (%s)',
+    async (view) => {
+      let n = 0
+      sources = async () => {
+        if (++n === 1) throw new Error('offline')
+        return later()
+      }
+      await mount(view)
+      expect(sourceSection()).toBeNull()
+      await mount(view, 'vi', { sidebarIdle: true })
+      await mount(view, 'vi', { sidebarIdle: false })
+      expect(sourceSection()).not.toBeNull()
+    },
+  )
 
   it('a 404 is final: it is not probed again on the next pass', async () => {
     sources = async () => ({ ok: false, error: 'not_found' })

@@ -73,4 +73,9 @@ export const ar = {
   ufCreateWorkspaceNote:
     'سيظهر اسم المجلد لجميع أعضاء مساحة العمل. تظل المستندات داخله مرئية لك وحدك إلى أن تشاركها.',
   ufCardEmpty: 'فارغ',
+  ufCardFoldersOne: 'مجلد واحد ({n})',
+  ufCardFoldersOther: '{n} مجلدات',
+  ufHeadItemsOne: 'عنصر واحد ({n})',
+  ufHeadItemsOther: '{n} عناصر',
+  ufHeadEditors: 'عدّله مؤخرًا: {names}',
 } satisfies Record<keyof typeof zh, string>

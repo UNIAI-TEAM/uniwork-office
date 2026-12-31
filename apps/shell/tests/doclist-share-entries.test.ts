@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DocList } from '../src/renderer/src/doclist/DocList'
-import { bulkActionsFor } from '../src/renderer/src/doclist/bulk'
+import { bulkActionsFor, bulkRowsFor } from '../src/renderer/src/doclist/bulk'
 import { BulkBar } from '../src/renderer/src/doclist/BulkBar'
 import {
   buildRowMenu,
@@ -157,13 +157,15 @@ describe('bulk bar: Chia sẻ', () => {
     expect(bulkActionsFor('workspace', [manage('a'), admin], true)).toContain('share')
   })
 
-  it('is hidden when one row is a viewer, a folder, another module, or shelved', () => {
+  it('leaves out a viewer, a folder, another module and a shelved row, and hides without any', () => {
     const viewer = manage('v', { myLevel: 'edit', canManage: false })
     const folder = manage('f', { kind: 'folder' })
     const owned = manage('o', { ownerKind: 'work_product' })
     const shelved = manage('s', { shelvedAt: '2026-10-19T08:00:00Z' })
     for (const bad of [viewer, folder, owned, shelved]) {
-      expect(bulkActionsFor('workspace', [manage('a'), bad], true)).not.toContain('share')
+      expect(bulkActionsFor('workspace', [manage('a'), bad], true)).toContain('share')
+      expect(bulkActionsFor('workspace', [bad], true)).not.toContain('share')
+      expect(bulkRowsFor('share', 'workspace', [manage('a'), bad]).skipped).toEqual([bad])
     }
   })
 
@@ -296,18 +298,19 @@ describe('Access cell: one button when the row passes the gate', () => {
     expect(name).toContain('Quản lý quyền truy cập của Hợp đồng.docx')
     expect(name).toContain('Workspace')
     expect(button.querySelector('.dh-vis-badge')?.textContent).toBe('Workspace')
-    expect(button.querySelector('.dh-level-sub')?.textContent).toBe('Bạn: Quản lý')
+    // my level has no line under it: it is the name's tooltip
+    expect(
+      host.querySelector('[data-doc-id="a"] [data-col="name"] [title]')!.getAttribute('title'),
+    ).toContain('Bạn: Quản lý')
   })
 
-  it('the name keeps the pill and the level line apart with a separator (SD-04)', async () => {
+  it('the button says who sees it and nothing else (SD-04)', async () => {
     await mount([doc({ id: 'a', title: 'Hợp đồng.docx' })])
     const b = cell('a').querySelector('button')!
     const content = document.getElementById(
       (b.getAttribute('aria-labelledby') ?? '').split(' ')[1],
     )!
-    // the accessible name joins inline spans without whitespace: the separator is in the text
-    expect(content.textContent).toBe('Workspace, Bạn: Quản lý')
-    expect(content.querySelector('.uw-sr-only')?.textContent).toBe(', ')
+    expect(content.textContent).toBe('Workspace')
   })
 
   it('a workspace admin without a level also reads manage; everyone else reads view', async () => {

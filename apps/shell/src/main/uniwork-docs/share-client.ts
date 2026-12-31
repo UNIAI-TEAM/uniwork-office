@@ -30,6 +30,7 @@ import {
 import {
   METADATA_TIMEOUT_MS,
   createUniworkSend,
+  cursorParam,
   uniworkId,
   type UniworkDocsClientOptions,
 } from './client'
@@ -376,7 +377,7 @@ export function createUniworkShareClient(options: UniworkDocsClientOptions): Uni
       // ask for the largest page so a big tenant needs as few reads as possible
       const limit = Math.min(MAX_MEMBERS_LIMIT, Math.max(1, Math.floor(Number(input.limit) || 100)))
       query.set('limit', String(limit))
-      if (input.cursor) query.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) query.set('cursor', cursorParam(input.cursor))
       const raw = await send({
         method: 'GET',
         route: `/orgs/${input.orgSlug}/members`,
@@ -455,7 +456,7 @@ export function createUniworkShareClient(options: UniworkDocsClientOptions): Uni
       if (!ORG_SLUG.test(input.orgSlug)) throw new UniworkDocError('not_found')
       // only active people may own a document (the web reads the same list)
       const query = new URLSearchParams({ status: 'active', limit: String(MAX_MEMBERS_LIMIT) })
-      if (input.cursor) query.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) query.set('cursor', cursorParam(input.cursor))
       const raw = await send({
         method: 'GET',
         route: `/orgs/${input.orgSlug}/members`,

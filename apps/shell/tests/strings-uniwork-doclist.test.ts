@@ -75,11 +75,12 @@ describe('uniwork doclist string shard', () => {
     expect(vi.dlAccessYou).toBe('Bạn: {level}')
     expect([vi.dlLevelView, vi.dlLevelComment, vi.dlLevelEdit, vi.dlLevelManage]).toEqual([
       'Xem',
-      'Bình luận',
+      'Nhận xét',
       'Sửa',
       'Quản lý',
     ])
     expect(vi.dlColEditor).toBe('Người sửa gần nhất')
+    expect(vi.dlColLastEdit).toBe('Sửa gần nhất')
     expect(vi.dlDaysLeftOther).toBe('Còn {n} ngày')
     expect(en.dlDaysLeftOne).toBe('{n} day left')
     expect(en.dlDaysLeftOther).toBe('{n} days left')

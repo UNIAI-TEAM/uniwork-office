@@ -74,4 +74,9 @@ export const hu = {
   ufCreateWorkspaceNote:
     'A mappa nevét a munkaterület minden tagja látni fogja. A benne lévő dokumentumokat csak Ön láthatja, amíg meg nem osztja őket.',
   ufCardEmpty: 'Üres',
+  ufCardFoldersOne: '{n} mappa',
+  ufCardFoldersOther: '{n} mappa',
+  ufHeadItemsOne: '{n} elem',
+  ufHeadItemsOther: '{n} elem',
+  ufHeadEditors: 'Legutóbb szerkesztette: {names}',
 } satisfies Record<keyof typeof zh, string>

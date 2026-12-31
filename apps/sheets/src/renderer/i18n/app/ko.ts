@@ -692,7 +692,7 @@ export const ko = {
   appNameGone: '해당 이름이 더 이상 없습니다.',
   appNameApplyFailed: '이름을 적용할 수 없습니다.',
   appNameInvalid:
-    '이 이름은 사용할 수 없습니다. 문자나 밑줄로 시작해야 하고, 공백이 없어야 하며, A1, R, C처럼 셀로 보이면 안 됩니다.',
+    '이 이름은 사용할 수 없습니다. 문자, 밑줄 또는 백슬래시로 시작해야 하고, 공백이 없어야 하며, A1, R, C처럼 셀로 보이거나 TRUE, FALSE이면 안 됩니다.',
   appNamesUpdated: '이름을 업데이트했습니다 — {saveKeys}로 저장합니다.',
   appLinkInternal: '링크가 통합 문서 내부를 가리킵니다: {location}',
   appLinkSheetNotFound: '시트 "{name}"을(를) 찾을 수 없습니다.',

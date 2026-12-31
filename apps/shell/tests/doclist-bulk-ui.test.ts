@@ -17,6 +17,7 @@ import type {
   DocumentsHomeDoc,
   DocumentsHomeSubViewId,
 } from '../src/renderer/src/uniwork-home/documents-home-model'
+import { openMore } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -124,7 +125,7 @@ describe('BulkBar: visible from one selected row, actions = what every row allow
     expect(onClear).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps only the actions every selected row has; none when a row lacks the right', async () => {
+  it('offers what any selected row allows; nothing for rows that allow nothing', async () => {
     await render(
       createElement(BulkBar, {
         screen: 'workspace',
@@ -134,13 +135,16 @@ describe('BulkBar: visible from one selected row, actions = what every row allow
         onClear: vi.fn(),
       }),
     )
-    expect(actionIds()).toEqual(['move', 'trash'])
+    expect(actionIds()).toEqual(['move', 'shelve', 'trash'])
     expect(host.querySelector('[data-bulk-count]')?.textContent).toBe('2 đã chọn')
 
     await render(
       createElement(BulkBar, {
         screen: 'workspace',
-        docs: [row({ id: 'a' }), row({ id: 'v', canManage: false, canEdit: false })],
+        docs: [
+          row({ id: 'w', canManage: false, canEdit: false }),
+          row({ id: 'v', canManage: false, canEdit: false }),
+        ],
         busy: false,
         onAction: vi.fn(),
         onClear: vi.fn(),
@@ -463,6 +467,7 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
     await click(host.querySelector('.dh-doc-head [data-col="select"] input[type="checkbox"]'))
     expect(bar()!.querySelector('[data-bulk-count]')?.textContent).toBe('3 đã chọn')
 
+    await openMore(host)
     const select = host.querySelector<HTMLSelectElement>('select[data-filter="shelvedBy"]')!
     await act(async () => {
       select.value = 'u-lan'
@@ -476,6 +481,10 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
     ).toEqual(['doc-a'])
     expect(bar()!.querySelector('[data-bulk-count]')?.textContent).toBe('1 đã chọn')
 
+    // a real press outside Bộ lọc closes it before the confirm opens
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    })
     await click(bulk('trash'))
     expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain(
       'Chuyển 1 tài liệu vào thùng rác?',
@@ -532,15 +541,17 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
       expect(bulk('purge')).toBeNull()
     })
 
-    it('a mixed selection hides it: one row the person cannot manage takes it away', async () => {
+    it('a mixed selection keeps it: the row the person cannot manage is left out and counted', async () => {
+      // doc-b takes purge only (admin_scope); a row with no action at all takes no checkbox
       items = [
         row({ id: 'doc-a' }),
-        row({ id: 'doc-b', canManage: false, canEdit: true, myLevel: 'edit' }),
+        row({ id: 'doc-b', canManage: false, canEdit: true, myLevel: 'edit', adminScope: true }),
       ]
       await mount('trash')
       await pick('doc-a', 'doc-b')
-      expect(bulk('purge')).toBeNull()
-      expect(host.querySelectorAll('[data-bulk-action]')).toHaveLength(0)
+      await click(bulk('restore'))
+      expect(api.uniworkRestoreDocument.mock.calls.map((c) => c[0])).toEqual(['doc-a'])
+      expect(toast()).toContain('1/2')
     })
 
     it('an admin_scope row below manage offers purge but not restore', async () => {
@@ -629,12 +640,11 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
     })
   })
 
-  it('a viewer’s selection shows the bar without any action', async () => {
+  it('a viewer’s rows take no checkbox where the bar has no action for them, as the web', async () => {
     items = items.map((d) => ({ ...d, canManage: false, canEdit: false, myLevel: 'view' }))
     await mount()
-    await click(box('doc-a'))
-    expect(bar()).not.toBeNull()
-    expect(host.querySelectorAll('[data-bulk-action]')).toHaveLength(0)
+    expect(box('doc-a')).toBeNull()
+    expect(bar()).toBeNull()
   })
 
   describe('Di chuyển (UNI-2078 slice 3)', () => {
@@ -689,7 +699,7 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
       expect(pickerEl()!.querySelector('.uw-act-heading')?.textContent).toBe('Di chuyển 1 tài liệu')
     })
 
-    it('a row that stops offering Di chuyển while the picker is open: the pick sends nothing', async () => {
+    it('a row that stops offering Di chuyển while the picker is open is not moved', async () => {
       await mount()
       await click(box('doc-a'))
       await click(box('doc-b'))
@@ -704,8 +714,9 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
       })
       await flush()
       await click(confirmPick())
-      expect(api.uniworkMoveDocument).not.toHaveBeenCalled()
+      expect(api.uniworkMoveDocument.mock.calls.map((c) => c[0].documentId)).toEqual(['doc-a'])
       expect(pickerEl()).toBeNull()
+      expect(toast()).toContain('1/2')
     })
 
     it('one move per row into the picked folder, "2/2" toast, one refresh, selection cleared', async () => {

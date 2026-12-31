@@ -206,10 +206,7 @@ describe('UNI-2047 A1b: the flat / folder / shared-by-me / trash lists forward s
       const params = req!.searchParams
       expect(params.get('sort')).toBe('name')
       expect(params.get('order')).toBe('desc')
-      // A-FIX4 M2: updated_by / updated_from put Recent on the flat route, which has no activity
-      expect(params.get('activity')).toBe(
-        channel === UNIWORK_DOC_CHANNELS.listDocuments ? null : 'edited',
-      )
+      expect(params.get('activity')).toBe('edited')
       expect(params.getAll('type')).toEqual(['docx'])
       expect(params.has('format')).toBe(false)
       expect(params.get('updated_by')).toBe('u_1')

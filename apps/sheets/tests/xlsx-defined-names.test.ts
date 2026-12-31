@@ -104,6 +104,35 @@ describe('applyDefinedNamesState', () => {
     expect(xml).toContain('<definedName name="_売上">Data!$D$2:$D$9</definedName>')
   })
 
+  it('keeps a name of the file that it would refuse to add', () => {
+    const file = WORKBOOK.replace('name="OldName"', 'name="C"').replace('Unparseable', 'Gone')
+    const names = [
+      { name: 'C', formula: 'Data!$B$2' },
+      { name: 'Rate', formula: 'Data!$B$1' },
+    ]
+    const xml = applyDefinedNamesState(file, { names, preserveNames: [] })
+    expect(xml.match(/<definedName name="C">Data!\$B\$2<\/definedName>/g)).toHaveLength(1)
+    expect(xml).toContain('<definedName name="Rate">Data!$B$1</definedName>')
+    // The same name for one sheet, or for the workbook, is another name.
+    const oneSheet = [{ name: 'C', formula: 'Data!$B$1', sheetIndex: 0 }]
+    expect(() => applyDefinedNamesState(file, { names: oneSheet, preserveNames: [] })).toThrow(
+      DefinedNameError,
+    )
+    const scoped = file.replace('name="C"', 'name="C" localSheetId="0"')
+    const both = [...names, ...oneSheet]
+    expect(() => applyDefinedNamesState(scoped, { names: both, preserveNames: [] })).toThrow(
+      DefinedNameError,
+    )
+    expect(applyDefinedNamesState(scoped, { names: oneSheet, preserveNames: [] })).toContain(
+      '<definedName name="C" localSheetId="0">Data!$B$1</definedName>',
+    )
+    // Built-in names are not a way around the reserved prefix.
+    const builtIn = [{ name: '_xlnm._FilterDatabase', formula: 'Data!$A$1' }]
+    expect(() => applyDefinedNamesState(file, { names: builtIn, preserveNames: [] })).toThrow(
+      DefinedNameError,
+    )
+  })
+
   it('fails closed on invalid, reserved, duplicate, or conflicting names', () => {
     const save = (name: string) => () =>
       applyDefinedNamesState(WORKBOOK, {

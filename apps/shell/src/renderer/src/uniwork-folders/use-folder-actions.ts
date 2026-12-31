@@ -30,6 +30,8 @@ export type NameDialogState =
 
 export interface MoveRequest extends MovingItem {
   title: string
+  /** the row's own workspace, when it is not the one on screen: its folders are the targets */
+  workspaceId?: string
 }
 
 /**

@@ -671,7 +671,7 @@ export const vi = {
   appNameGone: 'Tên đó không còn tồn tại.',
   appNameApplyFailed: 'Không thể áp dụng tên.',
   appNameInvalid:
-    'Không dùng được tên này. Tên phải bắt đầu bằng chữ cái hoặc dấu gạch dưới, không có dấu cách và không giống một ô, ví dụ A1, R hoặc C.',
+    'Không dùng được tên này. Tên phải bắt đầu bằng chữ cái, dấu gạch dưới hoặc dấu gạch chéo ngược, không có dấu cách, không giống một ô như A1, R hoặc C, và không phải là TRUE hoặc FALSE.',
   appNamesUpdated: 'Đã cập nhật tên đã xác định — lưu bằng {saveKeys}.',
   appLinkInternal: 'Liên kết trỏ vào bên trong sổ làm việc: {location}',
   appLinkSheetNotFound: 'Không tìm thấy trang tính "{name}".',

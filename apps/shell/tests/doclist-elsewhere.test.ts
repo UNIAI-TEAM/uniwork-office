@@ -5,7 +5,7 @@
  * is the shared DocList over the source files of the other modules (`uniworkListSources`): no
  * Chọn column (a source file cannot be selected) and no screen column (the app shows one workspace),
  * the type chips that apply to files, Người sửa = the file's owner, paging with Tải thêm, and the
- * loading / empty / error states. The workspace root does not list these rows (UNI-2047 F-14).
+ * loading / empty / error states. The workspace root lists them with the documents, as the web (UNI-3045, replacing UNI-2047 F-14).
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -24,12 +24,13 @@ import {
   sourceAuthorsOf,
   visibleDocumentsHomeNavEntries,
   type DocumentsHomeApiAdapter,
+  type DocumentsHomeDoc,
   type DocumentsHomeSubViewId,
 } from '../src/renderer/src/uniwork-home/documents-home-model'
 import { columnsFor, defaultSort, isSortable } from '../src/renderer/src/doclist/columns'
-import { DOCLIST_SORT_KEY } from '../src/renderer/src/doclist/persist'
+import { DOCLIST_SORT_KEY, writeLayout } from '../src/renderer/src/doclist/persist'
 import { screenOfSubView } from '../src/renderer/src/doclist/table-model'
-import { pickType, typeItem } from './doclist-type-filter-fixture'
+import { openMore, pickType, typeChip } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -79,13 +80,14 @@ describe('the model: the Từ nơi khác page', () => {
 
   it('has its own screen with the workspace columns minus Chọn: no screen column, nothing to select', () => {
     expect(screenOfSubView('elsewhere')).toBe('elsewhere')
-    expect(columnsFor('elsewhere')).toEqual(['name', 'editor', 'updated', 'size', 'actions'])
-    // narrow: Dung lượng, then Người sửa hide (it has no Truy cập column to hide)
+    expect(columnsFor('elsewhere')).toEqual(['name', 'access', 'updated', 'actions'])
+    // narrow: Ai thấy hides, as on the workspace list
     expect(columnsFor('elsewhere', 500)).toEqual(['name', 'updated', 'actions'])
     expect(defaultSort('elsewhere')).toEqual({ column: 'updated', dir: 'desc' })
     expect(isSortable('elsewhere', 'name')).toBe(true)
-    expect(isSortable('elsewhere', 'size')).toBe(true)
-    expect(isSortable('elsewhere', 'editor')).toBe(true)
+    expect(isSortable('elsewhere', 'updated')).toBe(true)
+    expect(isSortable('elsewhere', 'size')).toBe(false)
+    expect(isSortable('elsewhere', 'editor')).toBe(false)
     expect(isSortable('elsewhere', 'starred')).toBe(false)
   })
 
@@ -168,6 +170,8 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     }
   }
 
+  let onOpenDocument: ReturnType<typeof vi.fn>
+
   const install = (next: Record<string, ReturnType<typeof vi.fn>>) => {
     api = next
     ;(window as unknown as { aiOffice: unknown; home: unknown }).aiOffice = api
@@ -180,6 +184,7 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     document.documentElement.lang = 'vi'
     vi.useFakeTimers({ toFake: ['Date'], now: NOW })
     sources = async () => ok({ items: SOURCES, nextCursor: null })
+    onOpenDocument = vi.fn()
     install(baseApi())
     host = document.createElement('div')
     sidebarSlot = document.createElement('div')
@@ -207,7 +212,7 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onOpenDocument: vi.fn(),
+            onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
           }),
@@ -238,6 +243,7 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
       el.getAttribute('data-col'),
     )
   const pick = async (name: string, value: string) => {
+    await openMore(host)
     const el = host.querySelector<HTMLSelectElement>(`select[data-filter="${name}"]`)!
     await act(async () => {
       el.value = value
@@ -254,7 +260,8 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     await click(entry)
     expect(lastCall('uniworkListSources')).toEqual({ workspaceId: 'ws-1', source: 'chat' })
     expect(sourceIds()).toEqual(['s-new', 's-old'])
-    expect(host.querySelector('.dh-title')?.textContent).toBe('Từ nơi khác')
+    // one module picked names the page (web)
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Trò chuyện')
 
     await act(async () => {
       root.unmount()
@@ -277,10 +284,13 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     expect(sourceIds()).toEqual(['s-new', 's-old'])
   })
 
-  it('draws the shared table: Tên · Người sửa gần nhất · Cập nhật · Dung lượng · Thao tác, no Chọn, no Truy cập (a source file has no level), no screen column', async () => {
+  it('draws the web table: Tên · Ai thấy (a dash) · Sửa gần nhất (who and when) · Thao tác, no Chọn', async () => {
     await mount('elsewhere')
     expect(host.querySelector('[role="table"]')).not.toBeNull()
-    expect(headers()).toEqual(['name', 'editor', 'updated', 'size', 'actions'])
+    expect(headers()).toEqual(['name', 'access', 'updated', 'actions'])
+    expect(
+      host.querySelector('[data-source-id="s-old"] .dh-cell-access')?.textContent?.trim(),
+    ).toBe('—')
     expect(host.querySelector('input[type="checkbox"]')).toBeNull()
     expect(host.querySelector('.dh-subtitle')?.textContent).toBe(
       'Tệp được gửi trong Trò chuyện, Cuộc họp, Email và Công việc của workspace này',
@@ -298,17 +308,19 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     await click(name)
     // ascending by name: "bao-cao.docx" before "s-new.pdf"
     expect(sourceIds()).toEqual(['s-old', 's-new'])
-    expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
+    // and the server is asked again, for the files it has not sent yet
+    expect(api.uniworkListSources).toHaveBeenCalledTimes(2)
     expect(localStorage.getItem(DOCLIST_SORT_KEY) ?? '').not.toContain('"workspace"')
   })
 
-  it('a type pick goes to the server as `types`; UniNote is not offered here; Người sửa and Cập nhật narrow the loaded rows', async () => {
+  it('a type pick goes to the server as `types`, every chip as the web; Người sửa and Cập nhật narrow the loaded rows', async () => {
     await mount('elsewhere')
     await pickType(host, 'pdf')
-    expect(typeItem(host, 'page')).toBeNull()
-    expect(typeItem(host, 'docx')).not.toBeNull()
+    expect(typeChip(host, 'page')).not.toBeNull()
+    expect(typeChip(host, 'docx')).not.toBeNull()
     expect(lastCall('uniworkListSources')).toMatchObject({ workspaceId: 'ws-1', types: ['pdf'] })
     // the authors are the file owners
+    await openMore(host)
     const options = Array.from(
       host.querySelectorAll<HTMLOptionElement>('select[data-filter="updatedBy"] option'),
     ).map((o) => o.textContent)
@@ -320,6 +332,15 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     await pick('updatedBy', '')
     await pick('updatedFrom', '24h')
     expect(sourceIds()).toEqual(['s-new'])
+  })
+
+  it('takes the module as its title when one tile is picked, as the web', async () => {
+    await mount('elsewhere')
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Từ nơi khác')
+    await click(sidebarSlot.querySelector('.dl-side-tile[data-tone="blue"]'))
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Trò chuyện')
+    await click(sidebarSlot.querySelector('.dl-side-tile[data-tone="violet"]'))
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Cuộc họp')
   })
 
   it('pages: Tải thêm asks for the next cursor and appends', async () => {
@@ -409,12 +430,277 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     expect(sourceIds()).toEqual([])
   })
 
-  it('the workspace root no longer merges the same rows: they live here only (F-14, Q2=A)', async () => {
+  const doc = (id: string, updatedAt: string): DocumentsHomeDoc => ({
+    id,
+    workspaceId: 'ws-1',
+    title: `${id}.docx`,
+    format: 'docx',
+    updatedAt,
+    kind: 'file',
+    parentId: null,
+    myLevel: 'manage',
+    canEdit: true,
+    canManage: true,
+  })
+  const rowIds = () =>
+    Array.from(host.querySelectorAll('.dh-doc-row[data-doc-id], .dh-doc-row[data-source-id]')).map(
+      (el) => el.getAttribute('data-doc-id') ?? el.getAttribute('data-source-id'),
+    )
+  const children = (items: DocumentsHomeDoc[], nextCursor: string | null = null) =>
+    api.uniworkListChildren!.mockImplementation(async () => ok({ items, nextCursor }))
+
+  it('the workspace root lists them with the documents, newest first, as the web', async () => {
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
     await mount('workspace')
-    // the only sources read off the page is the sidebar's limit:1 probe (UNI-2047 sidebar)
-    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([
-      { workspaceId: 'ws-1', limit: 1 },
-    ])
+    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([{ workspaceId: 'ws-1' }])
+    expect(rowIds()).toEqual(['s-new', 'd-mid', 's-old'])
+    expect(host.querySelector('.dh-docs-section .dh-section-count')!.textContent).toBe('3')
+  })
+
+  it('a row that is already a document is not listed twice', async () => {
+    sources = async () =>
+      ok({
+        items: [source({ id: 's-minutes', documentId: 'd-minutes' }), SOURCES[0]!],
+        nextCursor: null,
+      })
+    await mount('workspace')
+    expect(sourceIds()).toEqual(['s-new'])
+  })
+
+  it('holds a file back until the documents that old are loaded, and Tải thêm asks both', async () => {
+    api.uniworkListChildren!.mockImplementation(async (q: { cursor?: string }) =>
+      q.cursor
+        ? ok({ items: [doc('d-last', iso(2026, 10, 17, 8, 0))], nextCursor: null })
+        : ok({ items: [doc('d-mid', iso(2026, 10, 20, 8, 0))], nextCursor: 'c1' }),
+    )
+    await mount('workspace')
+    expect(rowIds()).toEqual(['s-new', 'd-mid'])
+    await click(host.querySelector('.uw-pick-more'))
+    expect(rowIds()).toEqual(['s-new', 'd-mid', 's-old', 'd-last'])
+  })
+
+  it('a header sort goes to the sources route too', async () => {
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
+    await mount('workspace')
+    await click(host.querySelector('[role="columnheader"][data-col="name"] button'))
+    expect(lastCall('uniworkListSources')).toMatchObject({ sort: 'name', order: 'asc' })
+    expect(rowIds()).toEqual(['s-old', 'd-mid', 's-new'])
+  })
+
+  it('the files stay while the list is read again', async () => {
+    let told: ((ev: { workspaceId: string }) => void) | undefined
+    api.onUniworkTreeChanged!.mockImplementation((cb: typeof told) => {
+      told = cb
+      return () => {}
+    })
+    await mount('workspace')
+    sources = () => new Promise(() => {})
+    await act(async () => told!({ workspaceId: 'ws-1' }))
+    await flush()
+    expect(sourceIds()).toEqual(['s-new', 's-old'])
+  })
+
+  it('a sources read that fails leaves the documents as they are', async () => {
+    sources = async () => ({ ok: false, error: 'server_error' })
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
+    await mount('workspace')
+    expect(rowIds()).toEqual(['d-mid'])
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('a UniNote pick asks for no files', async () => {
+    await mount('workspace')
+    api.uniworkListSources.mockClear()
+    await pickType(host, 'page')
+    await flush()
+    expect(api.uniworkListSources).not.toHaveBeenCalled()
     expect(sourceIds()).toEqual([])
+  })
+
+  it('an open folder lists none of them', async () => {
+    await mount('my-folder')
+    expect(sourceIds()).toEqual([])
+  })
+
+  // a meeting's minutes are a page and a document sent into chat is that document (web
+  // `sourceOpenAction`): each is opened by its id, there are no bytes of the module to take
+  const asDocuments = () => {
+    sources = async () =>
+      ok({
+        items: [
+          source({
+            id: 's-minutes',
+            source: 'meeting',
+            name: 'Biên bản họp tuần',
+            extension: '',
+            mimeType: '',
+            sizeBytes: 0,
+            documentId: 'd-minutes',
+            kind: 'page',
+            canSave: false,
+          }),
+          source({
+            id: 's-shared',
+            name: 'ke-hoach.docx',
+            extension: 'docx',
+            updatedAt: iso(2026, 10, 18, 10, 0),
+            documentId: 'd-shared',
+            canOpenInApp: true,
+            canSave: false,
+          }),
+        ],
+        nextCursor: null,
+      })
+    api.uniworkOpenNote = vi.fn(async () => true)
+    api.uniworkDocumentProperties = vi.fn(async (documentId: string) =>
+      ok({ documentId, workspaceId: 'ws-1', title: 'Biên bản họp tuần' }),
+    )
+    api.uniworkOpenSource = vi.fn(async () => ok({}))
+    api.uniworkDownloadSource = vi.fn(async () => ok({ path: null }))
+  }
+  const nameButton = (id: string) =>
+    host.querySelector<HTMLButtonElement>(`[data-source-id="${id}"] .dh-doc-open`)
+  const menuOf = async (id: string) => {
+    await click(host.querySelector(`[data-source-id="${id}"] .uw-row-menu-btn`))
+    return Array.from(document.querySelectorAll('[data-folder-action]')).map((el) => [
+      el.getAttribute('data-folder-action'),
+      el.textContent,
+    ])
+  }
+
+  it('a row that is a document opens it by its id, and offers no download', async () => {
+    asDocuments()
+    await mount()
+    await click(nameButton('s-minutes'))
+    expect(api.uniworkOpenNote).toHaveBeenCalledWith('ws-1', 'd-minutes')
+    await click(nameButton('s-shared'))
+    expect(onOpenDocument.mock.calls.map((c) => [c[0].id, c[0].title])).toEqual([
+      ['d-shared', 'ke-hoach.docx'],
+    ])
+    expect(api.uniworkDownloadSource).not.toHaveBeenCalled()
+    expect(api.uniworkOpenSource).not.toHaveBeenCalled()
+    expect(await menuOf('s-minutes')).toEqual([['open', 'Mở']])
+  })
+
+  // the source row names no workspace, and main opens a page only in its own
+  it('opens a page of another workspace in that workspace', async () => {
+    asDocuments()
+    api.uniworkDocumentProperties!.mockImplementation(async (documentId: string) =>
+      ok({ documentId, workspaceId: 'ws-2', title: 'Biên bản họp tuần' }),
+    )
+    await mount()
+    await click(nameButton('s-minutes'))
+    expect(api.uniworkDocumentProperties).toHaveBeenCalledWith('d-minutes')
+    expect(api.uniworkOpenNote.mock.calls).toEqual([['ws-2', 'd-minutes']])
+  })
+
+  it('says so when the page cannot be read, and opens nothing', async () => {
+    asDocuments()
+    api.uniworkDocumentProperties!.mockImplementation(async () => ({
+      ok: false,
+      error: 'not_found',
+    }))
+    await mount()
+    await click(nameButton('s-minutes'))
+    expect(api.uniworkOpenNote).not.toHaveBeenCalled()
+    expect(document.querySelector('[role="alert"]')).not.toBeNull()
+  })
+
+  // two pages of files under a person filter: the bound comes from the files loaded, matching or
+  // not, and Tải thêm follows the cursor of the list on screen
+  it('keeps the order over two source pages with a person filter on', async () => {
+    const hoa = (id: string, at: string) => ({
+      ...doc(id, at),
+      updatedById: 'u-hoa',
+      updatedByName: 'Hoa Lê',
+    })
+    const byHoa = (id: string, at: string) =>
+      source({ id, updatedAt: at, owner: { id: 'u-hoa', name: 'Hoa Lê' } })
+    // d-mid lies between the last file loaded (18th) and the last one of hers (19th)
+    children([
+      hoa('d-new', iso(2026, 10, 20, 8, 0)),
+      hoa('d-mid', iso(2026, 10, 18, 12, 0)),
+      hoa('d-last', iso(2026, 10, 15, 9, 0)),
+    ])
+    sources = async () =>
+      lastCall('uniworkListSources').cursor === 'files-2'
+        ? ok({ items: [byHoa('s-older', iso(2026, 10, 14, 9, 0))], nextCursor: null })
+        : ok({
+            items: [byHoa('s-hoa', iso(2026, 10, 19, 9, 0)), SOURCES[1]!],
+            nextCursor: 'files-2',
+          })
+    await mount('workspace')
+    await pick('updatedBy', 'u-hoa')
+    // d-last is older than the last file loaded (bao-cao.docx, not hers): it waits
+    expect(rowIds()).toEqual(['d-new', 's-hoa', 'd-mid'])
+    await click(host.querySelector('.uw-pick-more'))
+    expect(lastCall('uniworkListSources')).toMatchObject({ cursor: 'files-2' })
+    expect(rowIds()).toEqual(['d-new', 's-hoa', 'd-mid', 'd-last', 's-older'])
+  })
+
+  it('the grid shows them as cards that open or download, with nothing to select', async () => {
+    writeLayout('ws-1', 'grid')
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
+    await mount('workspace')
+    const cards = Array.from(host.querySelectorAll('.dh-grid-card'))
+    expect(
+      cards.map((el) => el.getAttribute('data-doc-id') ?? el.getAttribute('data-source-id')),
+    ).toEqual(['s-new', 'd-mid', 's-old'])
+    const card = cards[0]!
+    expect(card.querySelector('.dh-grid-name')!.textContent).toBe('s-new.pdf')
+    expect(card.querySelector('.dh-continue-by')!.textContent).toContain('Minh Trần')
+    expect(card.querySelector('input[type="checkbox"]')).toBeNull()
+    expect(card.querySelector('.dh-grid-menu button')).not.toBeNull()
+  })
+  // a later page may hold the file that sorts first: the sort is the server's (web sourcesSortParams)
+  it('sends a header sort on Từ nơi khác to the server too', async () => {
+    await mount()
+    await click(host.querySelector('[role="columnheader"][data-col="name"] button'))
+    expect(lastCall('uniworkListSources')).toMatchObject({ sort: 'name', order: 'asc' })
+    await click(host.querySelector('[role="columnheader"][data-col="updated"] button'))
+    expect(lastCall('uniworkListSources')).toMatchObject({ sort: 'updated', order: 'desc' })
+  })
+
+  // the bound is the last file loaded, matching or not (web mergeSorted, then the filters)
+  it('holds old documents back under a person who has no file on the first page', async () => {
+    const hoa = (id: string, at: string) => ({
+      ...doc(id, at),
+      updatedById: 'u-hoa',
+      updatedByName: 'Hoa Lê',
+    })
+    children([hoa('d-new', iso(2026, 10, 20, 8, 0)), hoa('d-last', iso(2026, 10, 15, 9, 0))])
+    sources = async () => ok({ items: SOURCES, nextCursor: 'more-files' })
+    await mount('workspace')
+    expect(rowIds()).toEqual(['s-new', 'd-new', 's-old'])
+    await pick('updatedBy', 'u-hoa')
+    expect(rowIds()).toEqual(['d-new'])
+  })
+
+  // the cursor on screen is the old list's while the first page is read again
+  it('asks for no further files while the list is read again', async () => {
+    let told: ((ev: { workspaceId: string }) => void) | undefined
+    api.onUniworkTreeChanged!.mockImplementation((cb: (ev: { workspaceId: string }) => void) => {
+      told = cb
+      return () => {}
+    })
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
+    sources = async () => ok({ items: SOURCES, nextCursor: 'more-files' })
+    await mount('workspace')
+    sources = () => new Promise(() => {})
+    await act(async () => {
+      told!({ workspaceId: 'ws-1' })
+    })
+    await flush()
+    const more = host.querySelector<HTMLButtonElement>('.uw-pick-more')
+    if (more) await click(more)
+    expect(api.uniworkListSources.mock.calls.some((c) => 'cursor' in (c[0] as object))).toBe(false)
+  })
+  // the table has no size column there: the name says it (web documents-library-row)
+  it('says the size with the name, for the pointer and for a screen reader', async () => {
+    await mount()
+    const button = host.querySelector<HTMLButtonElement>('[data-source-id="s-old"] .dh-doc-open')!
+    expect(button.title).toBe('bao-cao.docx\n4,9 KB')
+    const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toBe('4,9 KB')
   })
 })

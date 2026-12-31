@@ -144,13 +144,49 @@ function canShareWrite(doc: DocumentsHomeDoc): boolean {
   return (doc.myLevel === 'manage' || doc.adminScope === true) && !doc.shelvedAt
 }
 
+const stubRun: Partial<Record<RowMenuActionId, () => void>> = Object.fromEntries(
+  BULK_ORDER.map((id) => [id, () => {}]),
+)
+
+/** whether this row takes the action: its own menu offers it (and Chia sẻ would let it change) */
+function rowTakes(screen: DocListScreen, doc: DocumentsHomeDoc, id: BulkActionId): boolean {
+  if (id === 'share' && !canShareWrite(doc)) return false
+  return buildRowMenu({
+    screen,
+    doc,
+    run: stubRun,
+    offlineLabel: null,
+    label: (key) => key,
+  }).some((item) => item.id === id)
+}
+
+/** the rows one action runs on, and the ones it leaves out unsent (web bulkPlans) */
+export function bulkRowsFor(
+  action: BulkActionId,
+  screen: DocListScreen,
+  docs: readonly DocumentsHomeDoc[],
+): { docs: DocumentsHomeDoc[]; skipped: DocumentsHomeDoc[] } {
+  const takes: DocumentsHomeDoc[] = []
+  const skipped: DocumentsHomeDoc[] = []
+  for (const doc of docs) (rowTakes(screen, doc, action) ? takes : skipped).push(doc)
+  return { docs: takes, skipped }
+}
+
+/** a batch's counts with the rows it left out: "3/5", the rest refused */
+export function withSkipped(result: BulkResult, skipped: readonly { id: string }[]): BulkResult {
+  return {
+    total: result.total + skipped.length,
+    ok: result.ok,
+    failed: [...result.failed, ...skipped.map((doc) => ({ id: doc.id, error: 'forbidden' }))],
+  }
+}
+
 /**
- * The actions of the bulk bar: the ids the row menu offers for every selected row (so the
- * permissions are the menu's, never a second copy of them). Chia sẻ also needs every row
- * manageable and the shell's Share bridge (`canShare`): never a dead button.
- * Tải xuống is the exception (the web's rule): it shows when at least ONE selected row is a file
- * (the rest are skipped and listed), and only with the zip bridge (`canDownload`).
- * Xóa vĩnh viễn (UNI-2078) needs the shell's purge call (`canPurge`) and every row to offer it.
+ * The actions of the bulk bar, as the web's: each one the shell can run and at least one selected
+ * row allows (its own menu's entry, so the permissions are never a second copy). A row an action
+ * does not apply to is left out of that batch and counted. Chia sẻ needs the Share bridge
+ * (`canShare`), Tải xuống the zip bridge (`canDownload`), Xóa vĩnh viễn the purge call
+ * (`canPurge`): never a dead button.
  */
 export function bulkActionsFor(
   screen: DocListScreen,
@@ -159,22 +195,14 @@ export function bulkActionsFor(
   canDownload = false,
   canPurge = false,
 ): BulkActionId[] {
-  if (docs.length === 0) return []
-  const stub = () => {}
-  const run: Partial<Record<RowMenuActionId, () => void>> = {}
-  for (const id of BULK_ORDER) run[id] = stub
-  const offers = (doc: DocumentsHomeDoc, id: BulkActionId) =>
-    buildRowMenu({ screen, doc, run, offlineLabel: null, label: (key) => key }).some(
-      (item) => item.id === id,
-    )
-  return BULK_ORDER.filter((id) => {
-    if (id === 'download') return canDownload && docs.some((doc) => offers(doc, id))
-    return (
-      (id !== 'share' || canShare) &&
-      (id !== 'purge' || canPurge) &&
-      docs.every((doc) => (id !== 'share' || canShareWrite(doc)) && offers(doc, id))
-    )
-  })
+  const shellCan: Partial<Record<BulkActionId, boolean>> = {
+    share: canShare,
+    download: canDownload,
+    purge: canPurge,
+  }
+  return BULK_ORDER.filter(
+    (id) => (shellCan[id] ?? true) && docs.some((doc) => rowTakes(screen, doc, id)),
+  )
 }
 
 /**

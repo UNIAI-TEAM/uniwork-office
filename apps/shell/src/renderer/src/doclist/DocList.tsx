@@ -3,14 +3,15 @@ import type { UniworkSourceFile } from '../../../shared/home-api'
 import { useI18n } from '../locale'
 import type { FolderMenuItem } from '../uniwork-folders/FolderMenu'
 import type { DocumentsHomeDoc, DocumentsHomeTableRow } from '../uniwork-home/documents-home-model'
-import { CompactTableContext, trackOf } from './cells'
+import { CompactTableContext, EditorFaceContext, trackOf } from './cells'
 import {
-  COARSE_STAR_ACTIONS_EXTRA,
   COLUMN_LABEL_KEY,
   fitColumns,
   isCompact,
   isSortable,
+  mergesEdit,
   nextSort,
+  showsEditorFace,
   specialColumn,
   type ColumnId,
   type DocListScreen,
@@ -19,6 +20,7 @@ import {
 import { DocRow, type DocRowExtra, type DocRowRename, type DocSubline } from './DocRow'
 import { GroupHeader } from './GroupHeader'
 import { groupRows, groupsActive, type GroupId, type GroupInput } from './groups'
+import { clearOnEscape, toggleRange, type RangeAnchor } from './selection'
 import { useCollapsedGroups } from './use-collapsed-groups'
 import { effectiveSort, sortTableRows, specialPresent, visibleColumns } from './table-model'
 
@@ -33,6 +35,8 @@ export interface DocListProps {
   onSortChange: (next: SortSpec) => void
   selected: ReadonlySet<string>
   onSelectedChange: (next: Set<string>) => void
+  /** where a Shift-click ranges from, kept by a screen whose grid shares it; default: this table's */
+  anchor?: RangeAnchor
   /** accessible name of the table */
   label: string
   openingId?: string | null
@@ -45,6 +49,7 @@ export interface DocListProps {
   actionsFor?: (doc: DocumentsHomeDoc) => ReactNode
   /** Bỏ gắn sao from the Sao button of a row that knows it is starred (the Starred screen) */
   onUnstar?: (doc: DocumentsHomeDoc) => void
+  onStar?: (doc: DocumentsHomeDoc) => void
   /** the Access cell's button: open the Share dialog (the cell is text where the host gives none) */
   onShare?: (doc: DocumentsHomeDoc) => void
   onOpen: (doc: DocumentsHomeDoc) => void
@@ -84,11 +89,6 @@ function groupInputOf(screen: DocListScreen, row: DocumentsHomeTableRow): GroupI
   return { at: screen === 'recent' ? row.doc.lastActivity?.at : row.doc.shared?.at }
 }
 
-const isCoarsePointer = (): boolean =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(pointer: coarse)').matches
-
 function SortArrow() {
   return (
     <svg
@@ -123,6 +123,7 @@ export function DocList({
   onSortChange,
   selected,
   onSelectedChange,
+  anchor,
   label,
   openingId,
   openMenuId,
@@ -131,6 +132,7 @@ export function DocList({
   allRowsHaveMenus = false,
   actionsFor,
   onUnstar,
+  onStar,
   onShare,
   onOpen,
   sublineFor,
@@ -166,16 +168,8 @@ export function DocList({
   const canSelect = (doc: DocumentsHomeDoc): boolean => !selectableFor || selectableFor(doc)
   const selectableDocs = docs.filter(canSelect)
   const measured = width > 0 ? width : undefined
-  // RV7-9: a coarse pointer draws the Starred Sao + ⋯ as two 44px buttons: count the wider track
-  const extra =
-    screen === 'starred' && onUnstar && isCoarsePointer() ? COARSE_STAR_ACTIONS_EXTRA : 0
-  const allColumns = fitColumns(
-    screen,
-    visibleColumns(screen, docs, measured, extra),
-    measured,
-    extra,
-  )
-  const compact = isCompact(screen, measured, extra)
+  const allColumns = fitColumns(screen, visibleColumns(screen, docs, measured), measured)
+  const compact = isCompact(screen, measured)
   // a list nothing on is selectable has no Chọn column
   const columns =
     selectableFor && selectableDocs.length === 0
@@ -196,8 +190,8 @@ export function DocList({
     [rows, active?.column, active?.dir, foldersFirst],
   )
 
-  // the Sao button is drawn on the Starred screen only, and the track widens with it
-  const track = trackOf(columns, screen, screen === 'starred' && !!onUnstar, compact)
+  const face = showsEditorFace(screen, measured)
+  const track = trackOf(columns, screen, !!onUnstar, compact, face)
   const now = new Date()
   const special = specialColumn(screen)
 
@@ -207,6 +201,9 @@ export function DocList({
     groups && GROUPED_SCREENS.includes(screen) && present && active && groupsActive(screen, active)
   const runs = grouped ? groupRows(screen, sorted, now, (row) => groupInputOf(screen, row)) : null
 
+  const ownAnchor = useRef<string | null>(null)
+  const rangeFrom = anchor ?? ownAnchor
+
   // select-all and the header box stand for the rows on screen: a closed group's rows are not
   const docsOf = (rows: readonly DocumentsHomeTableRow[]) =>
     rows.flatMap((row) => (row.type === 'doc' ? [row.doc] : []))
@@ -214,7 +211,7 @@ export function DocList({
     ? runs.flatMap((run) =>
         run.id === null || !collapsed.has(run.id) ? docsOf(run.rows).filter(canSelect) : [],
       )
-    : selectableDocs
+    : docsOf(sorted).filter(canSelect)
   const allSelected = shownDocs.length > 0 && shownDocs.every((doc) => selected.has(doc.id))
   const someSelected = !allSelected && shownDocs.some((doc) => selected.has(doc.id))
   const allRef = useRef<HTMLInputElement>(null)
@@ -230,17 +227,19 @@ export function DocList({
       if (hidden.length > 0) {
         const next = new Set(selected)
         for (const doc of hidden) next.delete(doc.id)
+        // a closed group is not a clear: the anchor stays, as on the web
+        const held = rangeFrom.current
         onSelectedChange(next)
+        rangeFrom.current = held
       }
     }
     toggleGroup(id)
   }
 
-  const toggleOne = (id: string, on: boolean) => {
-    const next = new Set(selected)
-    if (on) next.add(id)
-    else next.delete(id)
-    onSelectedChange(next)
+  const toggleOne = (id: string, on: boolean, range: boolean) => {
+    const shown = shownDocs.map((doc) => doc.id)
+    onSelectedChange(toggleRange(selected, shown, id, on, range ? rangeFrom.current : null))
+    rangeFrom.current = id
   }
 
   const headerFor = (col: ColumnId) => {
@@ -260,14 +259,18 @@ export function DocList({
             aria-label={t('dlColSelect')}
             checked={allSelected}
             disabled={shownDocs.length === 0}
-            onChange={(e) =>
+            onChange={(e) => {
               onSelectedChange(e.target.checked ? new Set(shownDocs.map((d) => d.id)) : new Set())
-            }
+              rangeFrom.current = null
+            }}
           />
         </div>
       )
     }
-    const text = t(COLUMN_LABEL_KEY[col])
+    // the merged column is named for who and when
+    const text = t(
+      col === 'updated' && mergesEdit(screen) && face ? 'dlColLastEdit' : COLUMN_LABEL_KEY[col],
+    )
     const className = `dh-col-${col === 'editor' ? 'person' : col === 'updated' ? 'time' : col === special ? 'special' : col}`
     if (col === 'actions') {
       return (
@@ -319,13 +322,15 @@ export function DocList({
         selectable={selectable}
         titleNode={titleFor?.(doc)}
         extra={rowPropsFor?.(doc)}
-        selected={selectable && selected.has(doc.id)}
-        onSelectedChange={(on) => toggleOne(doc.id, on)}
+        // a row without a checkbox is marked too: "show in Trash" points at it
+        selected={selected.has(doc.id)}
+        onSelectedChange={(on, range) => toggleOne(doc.id, on, range)}
         opening={openingId === doc.id}
         subline={sublineFor?.(doc) ?? null}
         rename={rename && rename.docId === doc.id ? rename : null}
         actions={actionsFor?.(doc)}
         onUnstar={onUnstar}
+        onStar={onStar}
         onShare={onShare}
         menu={allRowsHaveMenus ? () => menuFor(doc) : menuFor(doc)}
         menuOpen={openMenuId === doc.id}
@@ -337,42 +342,48 @@ export function DocList({
 
   return (
     <CompactTableContext.Provider value={compact}>
-      <div
-        ref={measure}
-        className={compact ? 'dh-doc-table is-compact' : 'dh-doc-table'}
-        role="table"
-        aria-label={label}
-      >
-        <div className="dh-doc-head" role="row" style={{ gridTemplateColumns: track }}>
-          {columns.map(headerFor)}
+      <EditorFaceContext.Provider value={mergesEdit(screen) ? face : null}>
+        <div
+          ref={measure}
+          className={compact ? 'dh-doc-table is-compact' : 'dh-doc-table'}
+          role="table"
+          aria-label={label}
+          onKeyDown={clearOnEscape(selected.size, () => {
+            onSelectedChange(new Set())
+            rangeFrom.current = null
+          })}
+        >
+          <div className="dh-doc-head" role="row" style={{ gridTemplateColumns: track }}>
+            {columns.map(headerFor)}
+          </div>
+          {runs
+            ? runs.flatMap((run, index) => {
+                const open = run.id === null || !collapsed.has(run.id)
+                return [
+                  run.id !== null && (
+                    <GroupHeader
+                      key={`group:${run.id}`}
+                      id={run.id}
+                      open={open}
+                      count={moreToLoad && index === runs.length - 1 ? undefined : run.rows.length}
+                      onToggle={onToggleGroup}
+                    />
+                  ),
+                  open ? (
+                    <div
+                      key={`body:${run.id}`}
+                      role="rowgroup"
+                      className="dh-group-body"
+                      data-group-body={run.id ?? undefined}
+                    >
+                      {run.rows.map((row) => rowFor(row, true))}
+                    </div>
+                  ) : null,
+                ]
+              })
+            : sorted.map((row) => rowFor(row, false))}
         </div>
-        {runs
-          ? runs.flatMap((run, index) => {
-              const open = run.id === null || !collapsed.has(run.id)
-              return [
-                run.id !== null && (
-                  <GroupHeader
-                    key={`group:${run.id}`}
-                    id={run.id}
-                    open={open}
-                    count={moreToLoad && index === runs.length - 1 ? undefined : run.rows.length}
-                    onToggle={onToggleGroup}
-                  />
-                ),
-                open ? (
-                  <div
-                    key={`body:${run.id}`}
-                    role="rowgroup"
-                    className="dh-group-body"
-                    data-group-body={run.id ?? undefined}
-                  >
-                    {run.rows.map((row) => rowFor(row, true))}
-                  </div>
-                ) : null,
-              ]
-            })
-          : sorted.map((row) => rowFor(row, false))}
-      </div>
+      </EditorFaceContext.Provider>
     </CompactTableContext.Provider>
   )
 }
