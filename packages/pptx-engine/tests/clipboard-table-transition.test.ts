@@ -222,6 +222,27 @@ describe('addTable', () => {
 })
 
 describe('editTableCellText', () => {
+  it.each(['<a:tc/>', '<a:tc />'])(
+    'writes into %s and leaves the cell beside it alone',
+    async (bare) => {
+      const opened = await openPptx(fx('01_standard_business.pptx'))
+      const { slide, elementId } = addTable(opened, 0, {
+        rows: 2,
+        cols: 2,
+        offset: { x: 914400, y: 914400, cx: 3657600, cy: 1828800 },
+      })!
+      editTableCellText(slide, elementId, 0, 1, [{ runs: [{ text: 'kept' }] }])
+      const tbl = slide.elements.find((e) => e.id === elementId) as TableElement
+      tbl.anchor.originalXml = tbl.anchor.originalXml.replace(/<a:tc>[\s\S]*?<\/a:tc>/, bare)
+
+      expect(editTableCellText(slide, elementId, 0, 0, [{ runs: [{ text: 'typed' }] }])).toBe(true)
+
+      const reopened = await openPptx(await savePptx(opened))
+      const row = (reopened.deck.slides[0]!.elements.at(-1) as TableElement).rows[0]!
+      expect(row.map((c) => c.text?.paragraphs[0]?.runs[0]?.text)).toEqual(['typed', 'kept'])
+    },
+  )
+
   it('writes into a cell that has no text body, which OOXML allows', async () => {
     const opened = await openPptx(fx('01_standard_business.pptx'))
     const { slide, elementId } = addTable(opened, 0, {

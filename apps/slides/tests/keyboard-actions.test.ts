@@ -1256,6 +1256,8 @@ describe('chords and keys that must not reach the deck', () => {
     for (const init of [
       { key: 'Process', keyCode: 229 },
       { key: '\u0621', isComposing: true },
+      { key: 'x', keyCode: 229 },
+      { key: 'x', isComposing: true },
     ]) {
       handleGlobalKeydown(makeCtx({ selectedIds: ['s1'] }), ctrlX(init), 'Win32')
     }

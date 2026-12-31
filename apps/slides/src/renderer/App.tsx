@@ -201,7 +201,7 @@ import * as redactActions from './redact-actions'
 import * as arrangeActions from './arrange-actions'
 import * as tableActions from './table-actions'
 import * as styleActions from './style-actions'
-import { handleGlobalKeydown, slideRailHasFocus } from './keyboard-actions'
+import { handleGlobalKeydown, slideRailHasFocus, isPictureViewerOpen } from './keyboard-actions'
 import { readingNavKey } from './show-keys'
 import { shortcutPlatform, shortcutSurface } from './shortcuts'
 import { clickSelection, currentAfterHistory, normalizeSelection } from '../shared/slide-selection'
@@ -2605,6 +2605,7 @@ export function App() {
         else if (cmd === 'save-in-place') void save(false, 'in-place')
         return
       }
+      if (['undo', 'redo', 'cut', 'copy', 'paste'].includes(cmd) && isPictureViewerOpen()) return
       if (cmd === 'open') void openDialog()
       else if (cmd === 'save') void save()
       else if (cmd === 'save-in-place') void save(false, 'in-place')

@@ -70,9 +70,14 @@ function fontSizeStepFor(e: KeyboardEvent): FontSizeStep | null {
  *  character (Arabic sends 'ؤ' for C) falls back to the physical key, unless AltGr types it. */
 function chordLetter(e: KeyboardEvent): string {
   const typesAscii = /^[!-~]$/.test(e.key)
-  const physical = !typesAscii && !isComposingEvent(e) && !e.getModifierState?.('AltGraph')
-  if (physical && /^Key[A-Z]$/.test(e.code)) return e.code.slice(3).toLowerCase()
+  if (!typesAscii && /^Key[A-Z]$/.test(e.code) && !e.getModifierState?.('AltGraph'))
+    return e.code.slice(3).toLowerCase()
   return e.key.toLowerCase()
+}
+
+/** The picture viewer covers the deck: neither a key nor an Edit menu command may change it */
+export function isPictureViewerOpen(): boolean {
+  return !!document.querySelector('.gs-imgview-mask')
 }
 
 /** PowerPoint deletes/cuts/copies whole slides only while the thumbnail pane, outline pane or sorter has keyboard focus */
@@ -119,8 +124,8 @@ export function handleGlobalKeydown(
   platform = navigator.platform,
 ): void {
   if (ctx.slideShow || ctx.presenter) return // In show/presenter view: navigation keys are handled by those views
-  // The picture viewer covers the deck: nothing typed there may change it
-  if (document.querySelector('.gs-imgview-mask')) return
+  // A key the input method is composing is never a shortcut
+  if (isComposingEvent(e) || isPictureViewerOpen()) return
   const mod = e.metaKey || e.ctrlKey
   const inField = inTextField()
   const { editing, selectedIds, slide } = ctx

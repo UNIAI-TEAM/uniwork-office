@@ -2812,13 +2812,17 @@ function gridColSpans(xml: string): Array<{ start: number; end: number; open: st
 
 /** Locate the nth <tag>…</tag> span in the xml (a:tr/a:tc never self-nest, so a sequential scan suffices). */
 function nthTagSpan(xml: string, tag: string, n: number): { start: number; end: number } | null {
-  const openRe = new RegExp(`<${tag}(?:\\s[^>]*)?>`, 'g')
+  const openRe = new RegExp(`<${tag}(?:\\s[^>]*?)?(/?)>`, 'g')
   let m: RegExpExecArray | null
   let i = 0
   while ((m = openRe.exec(xml)) !== null) {
-    const close = xml.indexOf(`</${tag}>`, openRe.lastIndex)
-    if (close < 0) return null
-    const end = close + `</${tag}>`.length
+    // a self-closing element is a whole span of its own
+    let end = openRe.lastIndex
+    if (!m[1]) {
+      const close = xml.indexOf(`</${tag}>`, openRe.lastIndex)
+      if (close < 0) return null
+      end = close + `</${tag}>`.length
+    }
     if (i === n) return { start: m.index, end }
     i++
     openRe.lastIndex = end
