@@ -17,14 +17,9 @@ import {
   useCloudSignedIn,
   type AiModelPickerBridge,
   UniAiMark,
-  UniworkComposerNote,
-  UniworkDisclosure,
-  UniworkDisclosureShort,
   composerNoteFor,
-  isComposerPopupOpen,
   useUniworkDisclosureAck,
   useOverlayDock,
-  useImeEnterGuard,
 } from '@genoffice/ui'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
@@ -115,24 +110,20 @@ import {
 import { useI18n, t as tGlobal, aiLangDirective, getLang, type TFunc } from '../i18n/locale'
 import {
   AiErrorAction,
+  AiComposer,
   AiQueueStrip,
+  MindPlusGlyph,
   AI_QUEUE_LABELS,
   AiScopeQuote,
   AiUsageChip,
   Markdown,
-  useAiModelNeedAction,
   useAiModelNeedHint,
   addTokenUsage,
   uniworkErrorForEntry,
-  useAiPanelPrefs,
   useChatRunQueue,
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 import { IconNewChat, IconSidebarCollapseLeft } from '../components/icons'
 import { cap } from '../capabilities'
 
@@ -359,12 +350,8 @@ export function AiPanel({
   const [input, setInput] = useState('')
   /** Built-in gallery template selected on an empty deck (cleared after a successful send). */
   const [galleryTemplateId, setGalleryTemplateId] = useState<string | null>(null)
-  // Shared AI panel pref (Settings → General): the bespoke slides composer
-  // must honor it like the shared AiComposer does.
-  const { spellcheck } = useAiPanelPrefs()
   // UniWork AI not offered here: send stays off and the hint says why, as in AiComposer
   const needModelHint = useAiModelNeedHint()
-  const needModelAction = useAiModelNeedAction()
   // the panel's own composer gates Send on the UniWork disclosure and on a UniWork composer note
   // (both set below, once the ack hook has run). Every send entry honours the same gate: the queue
   // pump reads the flag silently, and runWith (presets, retry, continue, start screen) refuses
@@ -462,7 +449,6 @@ export function AiPanel({
   >([])
   const logRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const ime = useImeEnterGuard()
   /** Stop following once the user scrolls up; re-attach when near the bottom */
   const stickToBottomRef = useRef(true)
   /** Current chat's projectId/chatId, set after resolve succeeds */
@@ -1566,21 +1552,6 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  // Input box auto-sizes, up to seven lines (keep in sync with the CSS max-height);
-  // empty clears the inline height outright so the CSS min-height governs
-  // (a hidden-at-measure pass can leave a stale value), same as the shared AiComposer.
-  useEffect(() => {
-    const ta = inputRef.current
-    if (!ta) return
-    if (input === '') {
-      ta.style.height = ''
-      return
-    }
-    ta.style.height = 'auto'
-    ta.style.height = `${Math.min(ta.scrollHeight, 168)}px`
-    // `open` dep: re-measure after expand restores a draft
-  }, [input, open])
-
   const run = () => {
     const topic = input.trim()
     if (!topic || needModelHint !== null) return
@@ -2633,160 +2604,113 @@ export function AiPanel({
             )}
             {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
             <SkillAttachmentDraft state={skillAttachments} lang={lang} />
-            <div className="ai-input-box">
-              <UniworkComposerNote
-                note={composerNoteState}
-                lang={lang}
-                onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
-                onAnnounce={setComposerAnnouncement}
-              />
-              {disclosureUnacked && (
-                <UniworkDisclosure
-                  ackKey={ackKey}
-                  orgName={cloudSnapshot?.orgName ?? undefined}
-                  variant={currentFilePath ? 'document' : 'local'}
-                  lang={lang}
-                  regionRef={disclosureRegionRef}
-                  onAnnounce={setComposerAnnouncement}
+            <AiComposer
+              lang={lang}
+              iconOnly
+              value={input}
+              busy={busy}
+              textareaRef={inputRef}
+              inputProps={{
+                'data-slides-ai-input': 'true',
+                'data-deck-undo-ready': !busy && !inputEditedSinceRunRef.current ? 'true' : 'false',
+              }}
+              placeholder={t(
+                !readOnly && deckEmpty && galleryTemplateId
+                  ? 'aiTplTopicPlaceholder'
+                  : !readOnly && deckEmpty
+                    ? 'aiInputPlaceholderGen'
+                    : 'aiInputPlaceholder',
+              )}
+              queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
+              sendLabel={t('aiSend')}
+              stopLabel={t('aiStop')}
+              screenTip={needModelHint ?? t('aiSend')}
+              stopTip={t('aiStopGeneration')}
+              onChange={(next) => {
+                inputEditedSinceRunRef.current = true
+                setInput(next)
+              }}
+              onSend={run}
+              onQueue={enqueueDraft}
+              onStop={cancel}
+              onPasteFiles={(files) => void onPasteFiles(files)}
+              queueStrip={
+                <AiQueueStrip
+                  items={msgQueue.queued}
+                  labels={AI_QUEUE_LABELS[lang]}
+                  onUpdate={msgQueue.update}
+                  onRemove={msgQueue.remove}
+                  onClear={msgQueue.clear}
+                  paused={msgQueue.paused}
+                  onTogglePause={msgQueue.togglePaused}
+                  onMove={msgQueue.move}
                 />
-              )}
-              <AiQueueStrip
-                items={msgQueue.queued}
-                labels={AI_QUEUE_LABELS[lang]}
-                onUpdate={msgQueue.update}
-                onRemove={msgQueue.remove}
-                onClear={msgQueue.clear}
-                paused={msgQueue.paused}
-                onTogglePause={msgQueue.togglePaused}
-                onMove={msgQueue.move}
-              />
-              {attachments.length > 0 && (
-                <div className="ai-attachments" onScroll={onAttachmentsScroll}>
-                  {attachments.map((a) =>
-                    ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
-                      <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
-                        {attachmentPreviews[a.path] ? (
-                          <img src={attachmentPreviews[a.path]} alt={a.name} />
-                        ) : (
-                          <span className="ai-attachment-thumb-pending" aria-hidden>
-                            <img src={fileImageIcon} alt="" />
-                          </span>
-                        )}
-                        <button
-                          className="ai-attachment-thumb-remove"
-                          onClick={() => removeAttachment(a.path)}
-                          data-tip={t('aiRemoveAttachment')}
-                          aria-label={t('aiRemoveAttachment')}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                            <path
-                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                              fill="currentColor"
-                              stroke="currentColor"
-                              strokeWidth="0.25"
-                            />
-                          </svg>
-                        </button>
-                      </span>
-                    ) : (
-                      <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
-                        <span className="ai-attachment-card-icon">
-                          <AttachmentCardIcon ext={a.ext} />
+              }
+              header={
+                attachments.length > 0 && (
+                  <div className="ai-attachments" onScroll={onAttachmentsScroll}>
+                    {attachments.map((a) =>
+                      ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
+                        <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
+                          {attachmentPreviews[a.path] ? (
+                            <img src={attachmentPreviews[a.path]} alt={a.name} />
+                          ) : (
+                            <span className="ai-attachment-thumb-pending" aria-hidden>
+                              <img src={fileImageIcon} alt="" />
+                            </span>
+                          )}
+                          <button
+                            className="ai-attachment-thumb-remove"
+                            onClick={() => removeAttachment(a.path)}
+                            data-tip={t('aiRemoveAttachment')}
+                            aria-label={t('aiRemoveAttachment')}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                              <path
+                                d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                                fill="currentColor"
+                                stroke="currentColor"
+                                strokeWidth="0.25"
+                              />
+                            </svg>
+                          </button>
                         </span>
-                        <span className="ai-attachment-card-meta">
-                          <span className="ai-attachment-card-name">
-                            {truncateCardName(a.name)}
+                      ) : (
+                        <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
+                          <span className="ai-attachment-card-icon">
+                            <AttachmentCardIcon ext={a.ext} />
                           </span>
-                          <span className="ai-attachment-card-size">
-                            {formatAttachmentSize(a.sizeBytes)}
+                          <span className="ai-attachment-card-meta">
+                            <span className="ai-attachment-card-name">
+                              {truncateCardName(a.name)}
+                            </span>
+                            <span className="ai-attachment-card-size">
+                              {formatAttachmentSize(a.sizeBytes)}
+                            </span>
                           </span>
+                          <button
+                            className="ai-attachment-thumb-remove"
+                            onClick={() => removeAttachment(a.path)}
+                            data-tip={t('aiRemoveAttachment')}
+                            aria-label={t('aiRemoveAttachment')}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                              <path
+                                d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                                fill="currentColor"
+                                stroke="currentColor"
+                                strokeWidth="0.25"
+                              />
+                            </svg>
+                          </button>
                         </span>
-                        <button
-                          className="ai-attachment-thumb-remove"
-                          onClick={() => removeAttachment(a.path)}
-                          data-tip={t('aiRemoveAttachment')}
-                          aria-label={t('aiRemoveAttachment')}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                            <path
-                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                              fill="currentColor"
-                              stroke="currentColor"
-                              strokeWidth="0.25"
-                            />
-                          </svg>
-                        </button>
-                      </span>
-                    ),
-                  )}
-                </div>
-              )}
-              <textarea
-                ref={inputRef}
-                value={input}
-                dir="auto"
-                spellCheck={spellcheck}
-                data-slides-ai-input="true"
-                data-deck-undo-ready={!busy && !inputEditedSinceRunRef.current ? 'true' : 'false'}
-                placeholder={
-                  busy
-                    ? AI_QUEUE_LABELS[lang].queuePlaceholder
-                    : t(
-                        !readOnly && deckEmpty && galleryTemplateId
-                          ? 'aiTplTopicPlaceholder'
-                          : !readOnly && deckEmpty
-                            ? 'aiInputPlaceholderGen'
-                            : 'aiInputPlaceholder',
-                      )
-                }
-                onChange={(e) => {
-                  inputEditedSinceRunRef.current = true
-                  setInput(e.target.value)
-                }}
-                onCompositionStart={ime.handleCompositionStart}
-                onCompositionEnd={ime.handleCompositionEnd}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    if (ime.isImeConfirm(e.nativeEvent)) return
-                    if (disclosureUnacked) {
-                      setComposerAnnouncement(aiUniworkText(lang, 'aiUniworkSendNeedsAck'))
-                      disclosureRegionRef.current?.focus()
-                      return
-                    }
-                    if (busy) enqueueDraft()
-                    else run()
-                  } else if (e.key === 'Escape' && busy && !isComposerPopupOpen(e.currentTarget)) {
-                    e.preventDefault()
-                    cancel()
-                  }
-                }}
-                onPaste={(e) => {
-                  const files = Array.from(e.clipboardData.files)
-                  if (files.length === 0) return
-                  e.preventDefault()
-                  void onPasteFiles(files)
-                }}
-                rows={1}
-              />
-              {needModelHint !== null && !busy && (
-                // own full-width row above the footer (as in AiComposer): beside the chip it clipped.
-                // It is the idle composer's own status line (as in AiComposer) and its text never goes
-                // through the panel live region, so role=status does not announce it twice.
-                <div className="ai-input-need" role="status">
-                  {needModelAction ? (
-                    <button type="button" className="ai-input-need-link" onClick={needModelAction}>
-                      {needModelHint}
-                    </button>
-                  ) : (
-                    needModelHint
-                  )}
-                </div>
-              )}
-              <div className="ai-input-footer">
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                {skillAttachments.enabled ? (
+                      ),
+                    )}
+                  </div>
+                )
+              }
+              plus={
+                skillAttachments.enabled ? (
                   <SkillAttachmentMenu
                     state={skillAttachments}
                     lang={lang}
@@ -2794,74 +2718,31 @@ export function AiPanel({
                   />
                 ) : (
                   <button
-                    className="ai-attach-btn"
+                    className="mind-icon-btn ai-attach-btn"
                     onClick={pickAttachments}
                     data-tip={t('aiAttachTitle')}
                     aria-label={t('aiAttachTitle')}
                   >
-                    <img src={attachIcon} alt="" aria-hidden />
+                    <MindPlusGlyph />
                   </button>
-                )}
-                {busy ? (
-                  <button
-                    className="ai-send-btn ai-stop-btn"
-                    onClick={cancel}
-                    data-tip={t('aiStopGeneration')}
-                    aria-label={t('aiStop')}
-                  >
-                    <img src={sendStop} alt="" aria-hidden />
-                  </button>
-                ) : (
-                  <button
-                    className="ai-send-btn"
-                    onClick={() => {
-                      if (disclosureUnacked) {
-                        setComposerAnnouncement(aiUniworkText(lang, 'aiUniworkSendNeedsAck'))
-                        disclosureRegionRef.current?.focus()
-                        return
-                      }
-                      if (composerNoteState !== null) return
-                      run()
-                    }}
-                    disabled={
-                      !disclosureUnacked &&
-                      composerNoteState === null &&
-                      (!input.trim() || needModelHint !== null)
-                    }
-                    aria-disabled={
-                      disclosureUnacked || composerNoteState !== null ? 'true' : undefined
-                    }
-                    data-tip={needModelHint ?? t('aiSend')}
-                    aria-label={t('aiSend')}
-                  >
-                    <img
-                      src={
-                        input.trim() &&
-                        needModelHint === null &&
-                        !disclosureUnacked &&
-                        composerNoteState === null
-                          ? sendEnterOn
-                          : sendEnterOff
-                      }
-                      alt=""
-                      aria-hidden
-                    />
-                  </button>
-                )}
-              </div>
-              {!disclosureUnacked && (
-                <UniworkDisclosureShort
-                  orgName={cloudSnapshot?.orgName ?? undefined}
-                  variant={currentFilePath ? 'document' : 'local'}
-                  lang={lang}
-                />
-              )}
-              {readOnly && (
-                <div className="ai-uniwork-view-only">
-                  {aiUniworkText(lang, 'aiUniworkViewOnly')}
-                </div>
-              )}
-            </div>
+                )
+              }
+              tools={sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
+              picker={<AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />}
+              viewOnly={readOnly || undefined}
+              uniwork={{
+                lang,
+                note: composerNoteState,
+                onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
+                onAnnounce: setComposerAnnouncement,
+                disclosure: {
+                  orgName: cloudSnapshot?.orgName ?? undefined,
+                  ackKey,
+                  variant: currentFilePath ? 'document' : 'local',
+                  regionRef: disclosureRegionRef,
+                },
+              }}
+            />
           </div>
         )}
       </div>
