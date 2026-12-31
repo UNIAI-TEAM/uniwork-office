@@ -27,7 +27,7 @@ export const hu = {
   aiQcCapped: '{count} további oldal ellenőrizetlen maradt (futásonkénti korlát)',
   aiPanelTitle: 'Mind',
   aiOpenAssistant: 'Mind megnyitása',
-  aiFactCheckBtn: 'Mindotényellenőrzés',
+  aiFactCheckBtn: 'Mind-tényellenőrzés',
   aiFactCheckPrompt:
     'Végezz tényellenőrzést a bemutatón: ellenőrizd a számokat, dátumokat, neveket és állításokat, majd jelezd és javítsd ki az esetleges hibákat',
   aiImageBtn: 'Mind-kép',

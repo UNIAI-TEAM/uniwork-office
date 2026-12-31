@@ -105,7 +105,7 @@ export const hu = {
   askUniCounter: '{used}/{max} karakter',
   askUniLoading: 'Betöltés…',
   askUniSignedOut:
-    'Jelentkezzen be UniWork-fiókjába, hogy kérdezhessen a Mindotól a munkaterületéről.',
+    'Jelentkezzen be UniWork-fiókjába, hogy kérdezhessen a Mindtól a munkaterületéről.',
   askUniNoWorkspace: 'A fiókjához még nem tartozik olyan munkaterület, amelyről kérdezhetne.',
   askUniNoticeNoSources:
     'A munkaterületen az Ön számára látható adatok között nincs találat erre a kérdésre.',

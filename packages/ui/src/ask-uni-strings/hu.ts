@@ -29,7 +29,7 @@ export const hu = {
   askUniErrSession: 'Lejárt a UniWork-munkamenete. Újabb kérdéshez jelentkezzen be ismét.',
   askUniErrDefault: 'Most nem sikerült elküldeni a kérdést. Próbálja újra később.',
   askUniSignedOut:
-    'Jelentkezzen be UniWork-fiókjába, hogy kérdezhessen a Mindotól a munkaterületéről.',
+    'Jelentkezzen be UniWork-fiókjába, hogy kérdezhessen a Mindtól a munkaterületéről.',
   askUniNoticeNoSources:
     'A munkaterületen az Ön számára látható adatok között nincs találat erre a kérdésre.',
   askUniNoticeUnavailable: 'A Mind nem tudott válaszolni erre a kérdésre.',
@@ -96,7 +96,7 @@ export const hu = {
     'A Mind a munkaterület dokumentumairól tud válaszolni. Mentse ezt a fájlt a UniWorkbe, hogy kérdezhessen róla.',
   askUniDocHiddenTitle: 'Nincs hozzáférése ehhez a dokumentumhoz',
   askUniDocHiddenBody: 'Ez a példány másik fiókhoz tartozik, ezért a Mind nem olvashatja.',
-  askUniDocSignedOutTitle: 'Jelentkezzen be, hogy kérdezhessen a Mindotól',
+  askUniDocSignedOutTitle: 'Jelentkezzen be, hogy kérdezhessen a Mindtól',
   askUniDocSignedOutBody:
-    'Jelentkezzen be UniWork-fiókjába, hogy kérdezhessen a Mindotól erről a dokumentumról.',
+    'Jelentkezzen be UniWork-fiókjába, hogy kérdezhessen a Mindtól erről a dokumentumról.',
 } satisfies Record<keyof typeof zh, string>

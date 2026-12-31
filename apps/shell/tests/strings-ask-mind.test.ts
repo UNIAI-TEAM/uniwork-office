@@ -18,3 +18,21 @@ describe('the Settings switch for the button on a selection', () => {
     expect(words.setAiShowAskTriggerDesc).toContain(label)
   })
 })
+
+describe('the Hungarian endings after "Mind"', () => {
+  const files = import.meta.glob<string>(
+    [
+      '../../*/src/renderer/**/hu.ts',
+      '../../../packages/ui/src/**/hu.ts',
+      '../src/renderer/src/strings.ts',
+    ],
+    { eager: true, query: '?raw', import: 'default' },
+  )
+  it('never stack a second ending on the accusative "Mindot"', () => {
+    expect(Object.keys(files).length).toBeGreaterThan(10)
+    const wrong = Object.entries(files).flatMap(([file, text]) =>
+      (text.match(/Mindot\p{L}+/gu) ?? []).map((word) => `${file}: ${word}`),
+    )
+    expect(wrong).toEqual([])
+  })
+})
