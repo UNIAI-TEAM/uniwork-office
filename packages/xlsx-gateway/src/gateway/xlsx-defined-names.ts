@@ -36,15 +36,15 @@ export function applyDefinedNamesState(workbookXml: string, state: DefinedNamesS
   for (const match of workbookXml.matchAll(/<definedName\b[^>]*>/g)) {
     const name = /\bname="([^"]*)"/.exec(match[0])?.[1]
     if (name === undefined) continue
-    if (!/\bhidden="(?:1|true)"/.test(match[0])) inFile.add(unescapeXml(name))
-    if (!preserved.has(unescapeXml(name))) continue
     const scope = /\blocalSheetId="(\d+)"/.exec(match[0])?.[1]
-    preservedKeys.add(`${unescapeXml(name)}\u0000${scope === undefined ? -1 : Number(scope)}`)
+    const key = `${unescapeXml(name)}\u0000${scope === undefined ? -1 : Number(scope)}`
+    if (!/\bhidden="(?:1|true)"/.test(match[0])) inFile.add(key)
+    if (preserved.has(unescapeXml(name))) preservedKeys.add(key)
   }
   const seen = new Set<string>()
   for (const entry of state.names) {
-    validateName(entry.name, inFile)
     const key = `${entry.name}\u0000${entry.sheetIndex ?? -1}`
+    validateName(entry.name, inFile.has(key))
     if (preservedKeys.has(key)) {
       throw new DefinedNameError(
         `The name "${entry.name}" also exists in a form the editor cannot model — ` +
@@ -146,8 +146,8 @@ export function isAllowedDefinedName(name: string): boolean {
 
 /// A name that the file already has is saved again, whatever it is: refusing it
 /// would refuse every save after an edit of another name.
-function validateName(name: string, inFile: ReadonlySet<string>): void {
-  if (!isValidDefinedName(name) && !inFile.has(name)) {
+function validateName(name: string, inFile: boolean): void {
+  if (!isValidDefinedName(name) && !inFile) {
     throw new DefinedNameError(`"${name}" is not a valid defined name.`)
   }
   if (name.startsWith(RESERVED_PREFIX)) {
