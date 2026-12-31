@@ -474,6 +474,24 @@ describe('a refused batch', () => {
     expect(rowsShown()[0]!.querySelector('[role="alert"]')).toBeNull()
   })
 
+  it('says why a row failed in place of the unknown an earlier press left', async () => {
+    api.apply.mockResolvedValue({ ok: false, error: 'unknown_outcome', rows: [] })
+    api.applyMany.mockResolvedValue({
+      ok: false,
+      error: 'revision_conflict',
+      rows: [
+        row('r1', { status: 'failed', errorCode: 'revision_conflict', updatedAt: T2 }),
+        row('r2'),
+      ],
+    })
+    await mount([row('r1'), row('r2')])
+    await press('Áp dụng')
+    await press('Áp dụng tất cả')
+    expect(rowsShown()[0]!.querySelector('[role="alert"]')?.textContent).toContain(
+      'Đối tượng đã đổi sau khi Mind đề xuất',
+    )
+  })
+
   it('keeps the unknown of an undo whose row still reads as it did', async () => {
     api.undo.mockResolvedValue({ ok: false, error: 'unknown_outcome', rows: [applied('r1')] })
     api.applyMany.mockResolvedValue({

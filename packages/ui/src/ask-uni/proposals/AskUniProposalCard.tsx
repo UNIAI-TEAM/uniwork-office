@@ -43,7 +43,7 @@ function refusal(t: ProposalText, lang: Lang, code: string, tool = ''): string {
 
 /** where an unanswered press left nothing to say: the row read again is decided */
 const DECIDED: Record<string, true> = { applied: true, rejected: true, undone: true, failed: true }
-/** a row that reached one of these since a press has moved past what that press said */
+/** a row that reached one of these since a press has moved past what that press was refused for */
 const SUPERSEDES: Record<string, true> = { applied: true, rejected: true, undone: true }
 
 export function AskUniProposalCard({
@@ -146,7 +146,11 @@ export function AskUniProposalCard({
   /** nothing once the row was decided another way, told by a later command or by the history */
   const errorOf = (p: AskUniProposal): string => {
     const e = errors[p.id]
-    return e && !(e.was !== p.status && SUPERSEDES[p.status]) ? e.code : ''
+    if (!e) return ''
+    // a lost answer is settled by any decision, a failed one too: the row says why it failed. A
+    // refusal the server worded stays beside a failed row
+    const past = e.code === 'unknown_outcome' ? DECIDED : SUPERSEDES
+    return e.was !== p.status && past[p.status] ? '' : e.code
   }
 
   const pending = rows.filter((r) => r.status === 'pending')
