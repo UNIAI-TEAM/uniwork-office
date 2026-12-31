@@ -2645,7 +2645,8 @@ async function shiftAnchoredSheetParts(
   for (const rel of comments) {
     if (rel.id !== undefined) parts.push({ relId: rel.id, kind: 'comments' })
   }
-  const legacyRelId = /<legacyDrawing\b[^>]*\br:id="([^"]+)"/.exec(worksheetXml)?.[1]
+  const legacyTag = /<legacyDrawing\b[^>]*>/.exec(worksheetXml)?.[0]
+  const legacyRelId = legacyTag === undefined ? undefined : readXmlAttribute(legacyTag, 'r:id')
   const hasObjects = worksheetXml.includes('<oleObjects')
   if (legacyRelId !== undefined && (comments.length > 0 || hasObjects)) {
     parts.push({ relId: legacyRelId, kind: 'vml' })

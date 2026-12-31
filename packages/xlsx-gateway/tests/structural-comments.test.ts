@@ -44,6 +44,7 @@ async function save(
   vml = true,
   missing?: string,
   written: (xml: string, path: string) => string = (xml) => xml,
+  legacyDrawing = '<legacyDrawing r:id="v"/>',
 ) {
   const zip = new JSZip()
   zip.file(
@@ -60,7 +61,7 @@ async function save(
   )
   zip.file(
     sheet,
-    `<worksheet xmlns="${main}" xmlns:r="${office}"><sheetData><row r="2"><c r="B2"><v>7</v></c></row></sheetData>${vml ? '<legacyDrawing r:id="v"/>' : ''}</worksheet>`,
+    `<worksheet xmlns="${main}" xmlns:r="${office}"><sheetData><row r="2"><c r="B2"><v>7</v></c></row></sheetData>${vml ? legacyDrawing : ''}</worksheet>`,
   )
   zip.file(
     'xl/worksheets/_rels/sheet1.xml.rels',
@@ -147,6 +148,23 @@ describe('comments on a sheet whose cells move', () => {
     expect(refs(await read(comments))).toEqual(['A1', 'B3', 'A4'])
     expect(refs(await read(threads))).toEqual(['B3', 'B3'])
     expect(await read(drawing)).toContain('<x:Row>2</x:Row><x:Column>1</x:Column>')
+  })
+
+  it.each([
+    "<legacyDrawing r:id='v'/>",
+    '<legacyDrawing r:id = "v"/>',
+    "<legacyDrawing r:id\n= 'v' />",
+  ])('moves the note box of a sheet that names it as %s', async (legacyDrawing) => {
+    const read = await save(
+      [{ kind: 'insert-rows', index: 1, count: 1 }],
+      'B2',
+      true,
+      undefined,
+      undefined,
+      legacyDrawing,
+    )
+    expect(await read(comments)).toBe(parts('B3', '', 'A4')[comments])
+    expect(await read(drawing)).toBe(parts('B3', shape(2, 1))[drawing])
   })
 
   it('refuses to push a comment on an otherwise blank cell off the sheet', async () => {
