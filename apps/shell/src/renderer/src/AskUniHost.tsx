@@ -100,15 +100,17 @@ function AskUniV2Gate({
   const [refused, setRefused] = useState(false)
   // each refusal is told to the box: the page it still names goes, as when another one is taken
   const [refusals, setRefusals] = useState(0)
+  const listed = workspaces.length > 0
   useEffect(() => {
-    if (!about || !ctx) return
+    // a context with no workspace at all says nothing about the page: it waits for the next one
+    if (!about || !ctx || !listed) return
     setRefused(!reachable)
     if (reachable) setPickedWorkspace(about.workspaceId)
     else {
       setRefusals((n) => n + 1)
       consumeAskUniAbout()
     }
-  }, [about, ctx, reachable])
+  }, [about, ctx, listed, reachable])
   const pendingFocus = useMemo(
     () =>
       about && about.workspaceId === workspaceId

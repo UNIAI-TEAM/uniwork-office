@@ -31,6 +31,8 @@ interface FlagSnapshot {
 let flagState: { loaded: boolean; enabled: boolean } = { loaded: false, enabled: false }
 let flagStamp = 0
 let flagInFlight: Promise<void> | null = null
+/** moves when the answer on its way is no longer wanted */
+let flagRound = 0
 const flagListeners = new Set<() => void>()
 const SETTLED_OFF: FlagSnapshot = { loaded: true, enabled: false }
 
@@ -56,8 +58,10 @@ export function refreshAskUniFlags(opts: { force?: boolean } = {}): Promise<void
     return Promise.resolve()
   }
   flagStamp = now
+  const round = flagRound
   const run = call().then(
     (raw) => {
+      if (round !== flagRound) return
       const next = { loaded: true, enabled: asAskUniFlags(raw).streamEnabled }
       if (next.enabled !== flagState.enabled || !flagState.loaded) {
         flagState = next
@@ -66,14 +70,14 @@ export function refreshAskUniFlags(opts: { force?: boolean } = {}): Promise<void
     },
     () => {
       // keep what was known; an unanswered first read settles as off
-      if (!flagState.loaded) {
+      if (round === flagRound && !flagState.loaded) {
         flagState = { loaded: true, enabled: false }
         emitFlags()
       }
     },
   )
-  const tracked = run.finally(() => {
-    flagInFlight = null
+  const tracked: Promise<void> = run.finally(() => {
+    if (flagInFlight === tracked) flagInFlight = null
   })
   flagInFlight = tracked
   return tracked
@@ -225,10 +229,13 @@ export function noteAskUniAccount(status: AccountStatus): void {
   if (another || left || arrived) for (const l of epochListeners) l()
 }
 
-/** the flag may differ there; a read already on its way was asked for the one before */
+/** the flag may differ there: the box waits for the new answer, and one still on its way is dropped */
 function readFlagsAnew(): void {
-  const again = () => refreshAskUniFlags({ force: true })
-  void (flagInFlight ? flagInFlight.then(again) : again())
+  flagRound += 1
+  flagInFlight = null
+  flagState = { loaded: false, enabled: false }
+  emitFlags()
+  void refreshAskUniFlags({ force: true })
 }
 
 function accountCall(): (() => Promise<AccountStatus>) | undefined {
@@ -244,31 +251,37 @@ let accountRead: Promise<void> | null = null
 /** moves when the tests start over, so that a read left waiting ends */
 let readRound = 0
 
-/** a push, or the time to ask again */
-function pushOrLater(): Promise<void> {
+/** a push, or else the end of `other`; with none, the time to ask again */
+function pushOr(other?: Promise<void>): Promise<void> {
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer)
       epochListeners.delete(done)
       resolve()
     }
-    const timer = setTimeout(done, READ_AGAIN_MS)
+    const timer = other ? undefined : setTimeout(done, READ_AGAIN_MS)
     epochListeners.add(done)
+    void other?.then(done)
   })
+}
+
+async function askAccount(call: () => Promise<AccountStatus>, round: number): Promise<void> {
+  try {
+    const status = await call()
+    // a push that came meanwhile is newer than this answer
+    if (status && account === undefined && round === readRound) noteAskUniAccount(status)
+  } catch {
+    // unread: asked again by the caller
+  }
 }
 
 async function readAccount(): Promise<void> {
   const call = accountCall()
   const round = readRound
   while (call && account === undefined && round === readRound) {
-    try {
-      const status = await call()
-      // a push that came meanwhile is newer than this answer
-      if (status && account === undefined) noteAskUniAccount(status)
-    } catch {
-      // unread: asked again below
-    }
-    if (account === undefined) await pushOrLater()
+    // a push settles it too, also while main is slow to answer
+    await pushOr(askAccount(call, round))
+    if (account === undefined) await pushOr()
   }
 }
 
@@ -345,6 +358,7 @@ export function resetAskUniEntryForTests(): void {
   flagState = { loaded: false, enabled: false }
   flagStamp = 0
   flagInFlight = null
+  flagRound += 1
   requestSeq = 0
   pendingSeq = null
   requestSnapshot = NO_REQUEST

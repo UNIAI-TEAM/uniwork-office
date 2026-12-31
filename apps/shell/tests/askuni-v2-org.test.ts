@@ -8,7 +8,9 @@ import { en } from '../src/renderer/src/i18n/askuni/en'
 import type { AskUniContext, AskUniMessage, AskUniStreamEvent } from '../src/shared/askuni-api'
 import { AskUniHost } from '../src/renderer/src/AskUniHost'
 import {
+  knowAskUniAccount,
   noteAskUniAccount,
+  refreshAskUniFlags,
   requestAskUniAbout,
   resetAskUniEntryForTests,
   useAskUniAbout,
@@ -57,6 +59,35 @@ describe('Ask Mind and the organization', () => {
     flags = vi.fn(async () => ({ streamEnabled: true }))
     ;(window as unknown as { aiOffice: unknown }).aiOffice = { askUniFlags: flags }
   })
+  const WS = (id: string) => ({ id, name: 'Workspace ' + id })
+  const ctxOf = (id: string): AskUniContext => ({
+    workspaces: [WS(id)],
+    currentWorkspaceId: id,
+    signedIn: true,
+  })
+  const box = () => host.querySelector('textarea') as HTMLTextAreaElement
+  const type = async (words: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+        box(),
+        words,
+      )
+      box().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const hostBridge = (over: Record<string, unknown> = {}) => ({
+    askUniFlags: flags,
+    uniworkAskUni: vi.fn(),
+    uniworkAskUniContext: vi.fn(async () => ctxOf('ws-a')),
+    askUniStream: vi.fn(async () => ({ ok: true, requestId: 'r1' })),
+    askUniStreamCancel: vi.fn(async () => ({ ok: true })),
+    onAskUniStreamEvent: () => () => {},
+    askUniMessages: vi.fn(async () => ({ ok: true, messages: [] })),
+    askUniConversations: vi.fn(async () => ({ ok: true, conversations: [] })),
+    askUniCapabilities: vi.fn(async () => ({ ok: false, error: 'error' })),
+    ...over,
+  })
+
   afterEach(async () => {
     await act(async () => root.unmount())
     host.remove()
@@ -137,12 +168,6 @@ describe('Ask Mind and the organization', () => {
   })
 
   describe('a conversation on screen', () => {
-    const WS = (id: string) => ({ id, name: 'Workspace ' + id })
-    const ctxOf = (id: string): AskUniContext => ({
-      workspaces: [WS(id)],
-      currentWorkspaceId: id,
-      signedIn: true,
-    })
     const stored: AskUniMessage[] = [
       { id: 'm1', role: 'user', content: 'Ask of A', citations: [], createdAt: '2026-10-22' },
       {
@@ -153,15 +178,8 @@ describe('Ask Mind and the organization', () => {
         createdAt: '2026-10-22',
       },
     ]
-    const box = () => host.querySelector('textarea') as HTMLTextAreaElement
     const ask = async (question: string) => {
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-          box(),
-          question,
-        )
-        box().dispatchEvent(new Event('input', { bubbles: true }))
-      })
+      await type(question)
       await act(async () => {
         box().dispatchEvent(
           new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
@@ -216,5 +234,119 @@ describe('Ask Mind and the organization', () => {
       await act(async () => emit({ type: 'delta', requestId: 'r2', text: ' and more of A' }))
       expect(host.textContent).not.toContain('more of A')
     })
+  })
+
+  describe('the flag of another organization', () => {
+    let reads: { answer: (on: boolean) => void; fail: () => void }[]
+    const bridge = () => {
+      reads = []
+      flags = vi.fn(
+        () =>
+          new Promise((resolve, reject) => {
+            reads.push({
+              answer: (on) => resolve({ streamEnabled: on }),
+              fail: () => reject(new Error('offline')),
+            })
+          }),
+      )
+      ;(window as unknown as { aiOffice: unknown }).aiOffice = hostBridge()
+    }
+    const answer = async (n: number, on: boolean) => {
+      await act(async () => reads[n]!.answer(on))
+      await flush()
+    }
+    const note = () => host.querySelector('.askuni-note')?.textContent ?? ''
+
+    it('is waited for, and a late answer of the one before changes nothing', async () => {
+      bridge()
+      noteAskUniAccount(status('a', 'o1'))
+      await render(h(AskUniHost, {}))
+      await answer(0, true)
+      await act(async () => void refreshAskUniFlags({ force: true }))
+
+      await push(status('a', 'o2'))
+      expect(box()).toBeNull()
+      expect(note()).toBe(en.askUniLoading)
+      expect(reads).toHaveLength(3)
+      await answer(2, true)
+      await type('Typed for B')
+      await answer(1, false)
+
+      expect(box()?.value).toBe('Typed for B')
+    })
+
+    it('whose read fails ends the waiting', async () => {
+      bridge()
+      noteAskUniAccount(status('a', 'o1'))
+      await render(h(AskUniHost, {}))
+      await answer(0, true)
+      await push(status('a', 'o2'))
+      expect(note()).toBe(en.askUniLoading)
+      await act(async () => reads[1]!.fail())
+      await flush()
+      expect(note()).not.toBe(en.askUniLoading)
+      expect(box()).not.toBeNull()
+    })
+
+    it('is not dropped by a plain refresh', async () => {
+      bridge()
+      noteAskUniAccount(status('a', 'o1'))
+      await render(h(AskUniHost, {}))
+      await answer(0, true)
+      await type('Kept')
+      await act(async () => void refreshAskUniFlags({ force: true }))
+      await flush()
+      expect(box()?.value).toBe('Kept')
+    })
+  })
+
+  it("keeps a page's question until there is a workspace to hold it against", async () => {
+    let ctx: AskUniContext = { workspaces: [], currentWorkspaceId: null, signedIn: true }
+    ;(window as unknown as { aiOffice: unknown }).aiOffice = hostBridge({
+      uniworkAskUniContext: vi.fn(async () => ctx),
+    })
+    noteAskUniAccount(status('a', null))
+    await render(h(AskUniHost, {}))
+    await act(async () => requestAskUniAbout(asked))
+    await flush()
+
+    ctx = ctxOf('ws-a')
+    await push(status('a', 'o1'))
+
+    expect(box()).not.toBeNull()
+    expect(host.textContent).toContain('Plan of A')
+  })
+
+  it('knows the account at a push while a second read is still out', async () => {
+    vi.useFakeTimers()
+    try {
+      let late: (s: never) => void = () => {}
+      const read = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('not ready'))
+        .mockImplementation(() => new Promise((resolve) => (late = resolve)))
+      ;(window as unknown as { aiOffice: unknown }).aiOffice = hostBridge({ accountStatus: read })
+      let known = false
+      void knowAskUniAccount().then(() => (known = true))
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(read).toHaveBeenCalledTimes(2)
+
+      noteAskUniAccount(status('b', 'o1'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(known).toBe(true)
+
+      let epoch = -1
+      function Probe() {
+        epoch = useAskUniAccountEpoch()
+        return null
+      }
+      await act(async () => root.render(h(Probe)))
+      late(status('a', 'o9'))
+      await act(async () => vi.advanceTimersByTimeAsync(0))
+      await act(async () => noteAskUniAccount(status('b', 'o1')))
+      expect(epoch).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
