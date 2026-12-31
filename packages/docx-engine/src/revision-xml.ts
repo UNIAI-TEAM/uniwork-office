@@ -191,39 +191,32 @@ function children(els: El[], el: El): El[] {
   return out
 }
 
-const SHELL_OPEN = /^\s*<w:sdt>(?:(?!<w:sdtContent>|<w:sdt>)[\s\S])*<w:sdtContent>/
-const SHELL_CLOSE = /<\/w:sdtContent>\s*<\/w:sdt>\s*$/
-const count = (xml: string, token: string): number => xml.split(token).length - 1
+const BLOCK = /^w:(?:p|tbl|sdt|ins|del)$/
 
 /**
  * A body block apart from what rides on its bytes. A content control around
  * several blocks opens on the first of them and closes on the last, and a
  * control nested between them leaves its halves on a middle one, so a record
- * around the whole slice would cross those tags. `body` is the block element.
+ * around the whole slice would cross those tags. A control around this block
+ * alone stays outside the record too, as Word writes it. `body` is the block
+ * element.
  */
 export function splitBlockShell(xml: string): { head: string; body: string; tail: string } {
-  let head = ''
-  let tail = ''
-  let body = xml
-  let open = count(xml, '<w:sdt>') - count(xml, '</w:sdt>')
-  for (; open > 0; open--) {
-    const shell = SHELL_OPEN.exec(body)?.[0]
-    if (!shell) break
-    head += shell
-    body = body.slice(shell.length)
+  const els = scan(xml)
+  let block = els.find((el) => el.parent < 0 && BLOCK.test(el.name))
+  while (block?.name === 'w:sdt') {
+    const content = children(els, block).find((el) => el.name === 'w:sdtContent')
+    const inside = content ? children(els, content).filter((el) => BLOCK.test(el.name)) : []
+    // `end` stays at the opening tag of a control that closes on a later block
+    const closed: boolean = block.selfClosing || block.end > block.innerStart
+    if (!inside.length || (closed && inside.length > 1)) break
+    block = inside[0]!
   }
-  for (; open < 0; open++) {
-    const shell = SHELL_CLOSE.exec(body)?.[0]
-    if (!shell) break
-    tail = shell + tail
-    body = body.slice(0, -shell.length)
-  }
-  const block = scan(body).find((el) => /^w:(?:p|tbl|sdt|ins|del)$/.test(el.name))
-  if (!block) return { head, body, tail }
+  if (!block) return { head: '', body: xml, tail: '' }
   return {
-    head: head + body.slice(0, block.start),
-    body: body.slice(block.start, block.end),
-    tail: body.slice(block.end) + tail,
+    head: xml.slice(0, block.start),
+    body: xml.slice(block.start, block.end),
+    tail: xml.slice(block.end),
   }
 }
 

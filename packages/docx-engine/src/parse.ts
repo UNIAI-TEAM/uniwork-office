@@ -12,7 +12,12 @@ import { isTiffMime, tiffToDataUrlAsync } from './tiff'
 import { ommlEndsWithBreak, ommlFragmentsOf, ommlToLatex, ommlToMathML } from './math'
 import { isMathTypeProgId, oleBytesToOmml } from './mtef'
 import { splitXmlChildren } from './generate'
-import { dropStoryOwnedRecords, readPropChangeXml, readTrackedChangeRecords } from './revision-xml'
+import {
+  dropStoryOwnedRecords,
+  readPropChangeXml,
+  readTrackedChangeRecords,
+  splitBlockShell,
+} from './revision-xml'
 import {
   NOTE_PART_PATH,
   parseNoteSeparator,
@@ -1119,6 +1124,23 @@ async function buildBlockOf(
 
   // --- SDT (structured document tag): extract sdtContent paragraph as editable ---
   if (el.name === 'w:sdt') {
+    // the only block of the control was inserted or deleted as a whole
+    const { body } = splitBlockShell(xml)
+    const wrapper = /^<(w:ins|w:del)[\s>]/.exec(body)?.[1]
+    if (wrapper) {
+      const inner = await buildBlock(
+        { name: wrapper, start: el.start, end: el.end },
+        index,
+        body,
+        ctx,
+      )
+      if (inner.blockRevision) {
+        inner.originalXml = xml
+        const shell = parseSdtBlock(xml)?.shell
+        if (shell && inner.type !== 'table') inner.sdtShell = shell
+        return inner
+      }
+    }
     // sdtContent that starts with a table (research-report templates wrap whole
     // tables in content controls): display as a real table. Untouched
     // it saves byte-identical; cell-text edits patch inside the sdt shell.

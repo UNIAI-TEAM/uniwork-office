@@ -79,43 +79,108 @@ describe('a whole-block change in a content control with several paragraphs', ()
       })
     }
 
-  it('deletes a picture of the control under Track Changes and reopens it', async () => {
-    for (const members of [
-      [IMAGE_PARAGRAPH_XML, text('One'), text('Two')],
-      [text('One'), IMAGE_PARAGRAPH_XML, text('Two')],
-      [text('One'), text('Two'), IMAGE_PARAGRAPH_XML],
-    ]) {
-      const first = await open(
-        await buildDocx({ bodyXml: control(members.join('')), withImage: true }),
-      )
-      first.editor.state.doc.forEach((node, pos) => {
-        if (node.type.name !== 'docProtected') return
-        first.editor.view.dispatch(
-          first.editor.state.tr.setNodeMarkup(pos, undefined, {
-            ...node.attrs,
-            blockRevision: { kind: 'del', author: 'A', date: '2026-11-26T00:00:00Z' },
-          }),
+  for (const [spelling, spell] of [
+    ['as Word does', (xml: string) => xml],
+    [
+      'with blanks in its tags',
+      (xml: string) =>
+        xml.replace('<w:sdtContent>', '<w:sdtContent >').replace('<w:sdt>', '<w:sdt >'),
+    ],
+  ] as const)
+    it(`deletes a picture of a control written ${spelling} under Track Changes and reopens it`, async () => {
+      for (const members of [
+        [IMAGE_PARAGRAPH_XML, text('One'), text('Two')],
+        [text('One'), IMAGE_PARAGRAPH_XML, text('Two')],
+        [text('One'), text('Two'), IMAGE_PARAGRAPH_XML],
+      ]) {
+        const first = await open(
+          await buildDocx({ bodyXml: spell(control(members.join(''))), withImage: true }),
         )
-      })
-      const saved = await first.save()
-      await xmlOf(saved)
-      first.editor.destroy()
-      const kinds = (await parseDocx(saved)).blocks.map((b) => b.blockRevision?.kind)
-      expect(kinds.filter((k) => k === 'del')).toHaveLength(1)
-      for (const [resolve, drawings] of [
-        [acceptAllRevisions, 0],
-        [rejectAllRevisions, 1],
-      ] as const) {
-        const again = await open(saved)
-        resolve(again.editor)
-        const xml = await xmlOf(await again.save())
-        expect(xml.match(/<w:drawing>/g)?.length ?? 0).toBe(drawings)
-        expect(xml).not.toMatch(/<w:(?:ins|del)\b/)
-        expect(xml).toMatch(/<w:sdt>[\s\S]*One[\s\S]*Two[\s\S]*<\/w:sdt>/)
-        again.editor.destroy()
+        first.editor.state.doc.forEach((node, pos) => {
+          if (node.type.name !== 'docProtected') return
+          first.editor.view.dispatch(
+            first.editor.state.tr.setNodeMarkup(pos, undefined, {
+              ...node.attrs,
+              blockRevision: { kind: 'del', author: 'A', date: '2026-11-26T00:00:00Z' },
+            }),
+          )
+        })
+        const saved = await first.save()
+        await xmlOf(saved)
+        first.editor.destroy()
+        const kinds = (await parseDocx(saved)).blocks.map((b) => b.blockRevision?.kind)
+        expect(kinds.filter((k) => k === 'del')).toHaveLength(1)
+        for (const [resolve, drawings] of [
+          [acceptAllRevisions, 0],
+          [rejectAllRevisions, 1],
+        ] as const) {
+          const again = await open(saved)
+          resolve(again.editor)
+          const xml = await xmlOf(await again.save())
+          expect(xml.match(/<w:drawing>/g)?.length ?? 0).toBe(drawings)
+          expect(xml).not.toMatch(/<w:(?:ins|del)\b/)
+          expect(xml).toMatch(/<w:sdt ?>[\s\S]*One[\s\S]*Two[\s\S]*<\/w:sdt>/)
+          again.editor.destroy()
+        }
       }
-    }
-  })
+    })
+})
+
+describe('a whole-block change that is the only block of a content control', () => {
+  const table = '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+  const nested = (inner: string) => control(control(inner))
+
+  for (const kind of ['ins', 'del'] as const)
+    for (const [name, wrap] of [
+      ['one control', control],
+      ['two controls', nested],
+    ] as const)
+      it(`keeps a ${kind} picture of the file in ${name} as it was beside an edit`, async () => {
+        const body = text('Before') + wrap(picture(kind)) + text('After')
+        const { editor, save } = await open(await buildDocx({ bodyXml: body, withImage: true }))
+        editor.commands.insertContentAt(1, 'X')
+        const saved = await save()
+        expect(await xmlOf(saved)).toContain(wrap(picture(kind)))
+        const again = (await parseDocx(saved)).blocks[1]!
+        expect([again.type, again.blockRevision?.kind]).toEqual(['image', kind])
+        editor.destroy()
+      })
+
+  for (const [name, inner, type] of [
+    ['picture', IMAGE_PARAGRAPH_XML, 'image'],
+    ['table', table, 'table'],
+  ] as const)
+    it(`deletes the ${name} inside the control and reopens it as deleted`, async () => {
+      const parsed = await parseDocx(
+        await buildDocx({ bodyXml: control(inner) + text('After'), withImage: true }),
+      )
+      const revision = { kind: 'del' as const, author: 'A', date: '2026-11-26T00:00:00Z' }
+      const saved = await saveDocx(parsed, [
+        { kind: 'original', docxIndex: 0, revision },
+        { kind: 'original', docxIndex: 1 },
+      ])
+      const deleted = await xmlOf(saved)
+      expect(deleted).toMatch(/<w:sdtContent><w:del [^>]*><w:(?:p|tbl)[\s>]/)
+      expect(deleted.match(/<w:del\b/g)).toHaveLength(1)
+      const block = (await parseDocx(saved)).blocks[0]!
+      expect([block.type, block.blockRevision?.kind]).toEqual([type, 'del'])
+      const untouched = await open(saved)
+      untouched.editor.commands.insertContentAt(untouched.editor.state.doc.content.size - 1, 'X')
+      expect(await xmlOf(await untouched.save())).toContain(
+        /<w:sdt>[\s\S]*<\/w:sdt>/.exec(deleted)![0],
+      )
+      untouched.editor.destroy()
+      const rejected = await open(saved)
+      rejectAllRevisions(rejected.editor)
+      expect(await xmlOf(await rejected.save())).toContain(control(inner))
+      rejected.editor.destroy()
+      const accepted = await open(saved)
+      acceptAllRevisions(accepted.editor)
+      const left = await xmlOf(await accepted.save())
+      expect(left).not.toMatch(/<w:(?:drawing|tbl|del)\b/)
+      expect(left).toContain('After')
+      accepted.editor.destroy()
+    })
 })
 
 describe('the last block of a document', () => {
