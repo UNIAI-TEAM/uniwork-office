@@ -49,7 +49,7 @@ export function continueDocsOf(docs: readonly DocumentsHomeDoc[]): DocumentsHome
     .filter(
       (doc) => !isFolderEntry(doc) && !doc.archived && touchOf(doc) > Number.NEGATIVE_INFINITY,
     )
-    .sort((a, b) => touchOf(b) - touchOf(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort((a, b) => touchOf(b) - touchOf(a))
     .slice(0, CONTINUE_CARD_COUNT)
 }
 

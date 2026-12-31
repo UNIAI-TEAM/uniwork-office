@@ -50,6 +50,7 @@ export interface DocListProps {
   actionsFor?: (doc: DocumentsHomeDoc) => ReactNode
   /** Bỏ gắn sao from the Sao button of a row that knows it is starred (the Starred screen) */
   onUnstar?: (doc: DocumentsHomeDoc) => void
+  onStar?: (doc: DocumentsHomeDoc) => void
   /** the Access cell's button: open the Share dialog (the cell is text where the host gives none) */
   onShare?: (doc: DocumentsHomeDoc) => void
   onOpen: (doc: DocumentsHomeDoc) => void
@@ -137,6 +138,7 @@ export function DocList({
   allRowsHaveMenus = false,
   actionsFor,
   onUnstar,
+  onStar,
   onShare,
   onOpen,
   sublineFor,
@@ -173,8 +175,7 @@ export function DocList({
   const selectableDocs = docs.filter(canSelect)
   const measured = width > 0 ? width : undefined
   // RV7-9: a coarse pointer draws the Starred Sao + ⋯ as two 44px buttons: count the wider track
-  const extra =
-    screen === 'starred' && onUnstar && isCoarsePointer() ? COARSE_STAR_ACTIONS_EXTRA : 0
+  const extra = onUnstar && isCoarsePointer() ? COARSE_STAR_ACTIONS_EXTRA : 0
   const allColumns = fitColumns(
     screen,
     visibleColumns(screen, docs, measured, extra),
@@ -204,7 +205,7 @@ export function DocList({
 
   // the Sao button is drawn on the Starred screen only, and the track widens with it
   const face = showsEditorFace(screen, measured, extra)
-  const track = trackOf(columns, screen, screen === 'starred' && !!onUnstar, compact, face)
+  const track = trackOf(columns, screen, !!onUnstar, compact, face)
   const now = new Date()
   const special = specialColumn(screen)
 
@@ -342,6 +343,7 @@ export function DocList({
         rename={rename && rename.docId === doc.id ? rename : null}
         actions={actionsFor?.(doc)}
         onUnstar={onUnstar}
+        onStar={onStar}
         onShare={onShare}
         menu={allRowsHaveMenus ? () => menuFor(doc) : menuFor(doc)}
         menuOpen={openMenuId === doc.id}

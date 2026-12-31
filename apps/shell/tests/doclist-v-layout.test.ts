@@ -349,7 +349,7 @@ describe('RV7-9: the coarse Starred actions track reaches the ladder', () => {
 
   it('only DocList decides: a fine pointer or a screen without the Sao adds nothing', () => {
     const docList = src('doclist/DocList.tsx')
-    expect(docList).toMatch(/screen === 'starred' && onUnstar && isCoarsePointer\(\)/)
+    expect(docList).toMatch(/onUnstar && isCoarsePointer\(\)/)
     expect(docList).toMatch(/matchMedia\('\(pointer: coarse\)'\)/)
   })
 })

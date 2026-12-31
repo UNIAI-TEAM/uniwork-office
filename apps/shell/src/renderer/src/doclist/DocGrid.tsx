@@ -21,7 +21,7 @@ import { levelLine } from './access'
 import { Person } from './cells'
 import type { DocListScreen, SortSpec } from './columns'
 import { previewTypeOf, previewTypeOfExt } from './ContinueStrip'
-import type { DocRowRename } from './DocRow'
+import { StarGlyph, type DocRowRename } from './DocRow'
 import { formatBytes, formatListDate } from './format'
 import type { ListLayout } from './persist'
 import { clearOnEscape, toggleRange, type RangeAnchor } from './selection'
@@ -106,6 +106,8 @@ export function DocGrid({
   onOpen,
   onOpenSource,
   onDownloadSource,
+  onStar,
+  onUnstar,
   rename,
 }: {
   screen: DocListScreen
@@ -124,6 +126,8 @@ export function DocGrid({
   onOpen: (doc: DocumentsHomeDoc) => void
   onOpenSource: (source: UniworkSourceFile) => void
   onDownloadSource: (source: UniworkSourceFile) => void
+  onStar?: (doc: DocumentsHomeDoc) => void
+  onUnstar?: (doc: DocumentsHomeDoc) => void
   rename?: { docId: string } & DocRowRename
 }) {
   const { t, dateLocale } = useI18n()
@@ -297,8 +301,32 @@ export function DocGrid({
                 toggle(doc.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey === true)
               }
             />
+            {onUnstar && doc.favoritedAt && (
+              <span className="dh-grid-star">
+                <button
+                  type="button"
+                  className="dh-row-btn dh-star-btn"
+                  aria-label={`${t('dlActUnstar')} ${doc.title}`}
+                  title={t('dlActUnstar')}
+                  onClick={() => onUnstar(doc)}
+                >
+                  <StarGlyph />
+                </button>
+              </span>
+            )}
             {menu.length > 0 && (
               <span className="dh-grid-menu">
+                {onStar && !doc.favoritedAt && (
+                  <button
+                    type="button"
+                    className="dh-row-btn dh-star-add"
+                    aria-label={`${t('dlActStar')} ${doc.title}`}
+                    title={t('dlActStar')}
+                    onClick={() => onStar(doc)}
+                  >
+                    <StarGlyph filled={false} />
+                  </button>
+                )}
                 <FolderMenu
                   label={t('ufActionsFor', { name: doc.title })}
                   items={menu}

@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UniworkResult, UniworkWorkspaceRef } from '../src/shared/home-api'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
+import { continueDocsOf } from '../src/renderer/src/doclist/ContinueStrip'
+import { writeLayout } from '../src/renderer/src/doclist/persist'
 import type {
   DocumentsHomeDoc,
   DocumentsHomeSubViewId,
@@ -436,6 +438,38 @@ describe('the folder cards (web documents-folders-grid)', () => {
     expect(meta('plans')).toMatch(/^2 thư mục · Trần Hà · /)
   })
 
+  it('stands in the order of the folder tree, whatever the header sorts by', async () => {
+    api.uniworkFolderTree!.mockImplementation(async () =>
+      ok(
+        ['Hợp đồng', 'Báo cáo'].map((id) => ({
+          id,
+          title: id,
+          kind: 'folder',
+          parentId: null,
+          children: [],
+        })),
+      ),
+    )
+    // the children route sends no position: the cards must not fall back to the names
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({
+        items: [folder('Báo cáo'), folder('Hợp đồng'), folder('d-1', { kind: 'file' })],
+        nextCursor: null,
+      }),
+    )
+    const cards = () =>
+      Array.from(host.querySelectorAll('.dh-folder-card')).map((el) =>
+        el.getAttribute('data-folder-id'),
+      )
+    await mount()
+    expect(cards()).toEqual(['Hợp đồng', 'Báo cáo'])
+    await act(async () => {
+      host.querySelector<HTMLElement>('[role="columnheader"][data-col="name"] button')!.click()
+    })
+    await flush()
+    expect(cards()).toEqual(['Hợp đồng', 'Báo cáo'])
+  })
+
   it('puts Trống first, and says only what the server sent', async () => {
     serve([folder('empty', { isEmpty: true, updatedByName: 'Lan', updatedAt: '' })])
     await mount()
@@ -624,13 +658,104 @@ describe('the folder header (web folder-view-parts FolderMeta)', () => {
 
 // web documents-library-row.tsx: only Chia sẻ, the star and ⋯ wait for the pointer
 describe('a row under no pointer', () => {
-  it('hides its ⋯ alone, so Khôi phục and Bỏ lưu trữ stay', () => {
+  it('hides its ⋯ and the empty star, so Khôi phục, Bỏ lưu trữ and a filled star stay', () => {
     const css = readFileSync(
       resolve(__dirname, '../src/renderer/src/uniwork-home/documents-home.css'),
       'utf8',
     )
     const rules = [...css.matchAll(/([^{}]*dh-cell-actions[^{}]*)\{[^}]*opacity: 0;/g)]
     expect(rules).toHaveLength(1)
-    expect(rules[0]![1]!.trim().endsWith('.uw-row-menu')).toBe(true)
+    expect(rules[0]![1]!.trim().endsWith(':is(.uw-row-menu, .dh-star-add)')).toBe(true)
+  })
+})
+
+describe('Gắn sao on the lists (web useDocumentFavorites, DocStarAction)', () => {
+  const doc = (id: string): DocumentsHomeDoc => ({
+    id,
+    workspaceId: 'ws-1',
+    title: `${id}.docx`,
+    kind: 'file',
+    parentId: null,
+    updatedAt: '2026-10-03T01:00:00.000Z',
+    myLevel: 'manage',
+    canEdit: true,
+    canManage: true,
+  })
+  const q = (sel: string) => host.querySelector<HTMLElement>(sel)
+  const row = (id: string) => q(`.dh-doc-row[data-doc-id="${id}"]`)!
+  const count = () =>
+    sidebarSlot.querySelector('[data-nav="starred"] .dh-nav-count')?.textContent ?? null
+  beforeEach(() => {
+    // the lists carry no star: only the favorites route says which documents have one
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: [doc('a'), doc('b')], nextCursor: null }),
+    )
+    api.uniworkListFavorites!.mockImplementation(async () =>
+      page([{ ...doc('a'), favoritedAt: '2026-10-02T01:00:00.000Z' }]),
+    )
+    api.uniworkFavoriteDocument = vi.fn(async () => ok({ favoritedAt: '2026-10-04T01:00:00.000Z' }))
+    api.uniworkUnfavoriteDocument = vi.fn(async () => ok({}))
+  })
+
+  it('a starred row keeps its star, the others offer one, and the sidebar counts them', async () => {
+    await mount()
+    expect(row('a').querySelector('.dh-star-btn')!.getAttribute('aria-label')).toBe(
+      'Bỏ gắn sao a.docx',
+    )
+    expect(row('b').querySelector('.dh-star-btn')).toBeNull()
+    expect(row('b').querySelector('.dh-star-add')!.getAttribute('aria-label')).toBe(
+      'Gắn sao b.docx',
+    )
+    expect(count()).toBe('1')
+  })
+
+  it('the two buttons star and unstar, and the count follows', async () => {
+    await mount()
+    await click(row('b').querySelector('.dh-star-add'))
+    expect(api.uniworkFavoriteDocument).toHaveBeenCalledWith('b')
+    expect(row('b').querySelector('.dh-star-btn')).not.toBeNull()
+    expect(count()).toBe('2')
+    await click(row('a').querySelector('.dh-star-btn'))
+    expect(api.uniworkUnfavoriteDocument).toHaveBeenCalledWith('a')
+    expect(row('a').querySelector('.dh-star-btn')).toBeNull()
+    expect(count()).toBe('1')
+  })
+
+  it('the row menu of a starred document offers to take the star off', async () => {
+    await mount()
+    await click(row('a').querySelector('.uw-row-menu-btn'))
+    const items = Array.from(document.querySelectorAll('[role="menuitem"]')).map(
+      (el) => el.textContent,
+    )
+    expect(items).toContain('Bỏ gắn sao')
+    expect(items).not.toContain('Gắn sao')
+  })
+
+  it('the grid cards carry the star too', async () => {
+    writeLayout('ws-1', 'grid')
+    await mount()
+    const card = (id: string) => q(`.dh-grid-card[data-doc-id="${id}"]`)!
+    expect(card('a').querySelector('.dh-grid-star .dh-star-btn')).not.toBeNull()
+    expect(card('b').querySelector('.dh-grid-menu .dh-star-add')).not.toBeNull()
+  })
+})
+
+describe('Tiếp tục keeps the server order for touches of the same moment (web continueCards)', () => {
+  it('does not reorder them by id', () => {
+    const touched = (id: string, at: string): DocumentsHomeDoc => ({
+      id,
+      workspaceId: 'ws-1',
+      title: id,
+      kind: 'file',
+      parentId: null,
+      updatedAt: at,
+      lastActivity: { kind: 'opened', at },
+    })
+    const docs = [
+      touched('c', '2026-10-03T01:00:00.000Z'),
+      touched('a', '2026-10-03T01:00:00.000Z'),
+      touched('b', '2026-10-04T01:00:00.000Z'),
+    ]
+    expect(continueDocsOf(docs).map((d) => d.id)).toEqual(['b', 'c', 'a'])
   })
 })

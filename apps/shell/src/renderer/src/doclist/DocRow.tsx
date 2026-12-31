@@ -96,6 +96,7 @@ export interface DocRowProps {
    * knows it is starred (only the Starred list carries the star time): never a dead toggle.
    */
   onUnstar?: (doc: DocumentsHomeDoc) => void
+  onStar?: (doc: DocumentsHomeDoc) => void
   /** the Access cell opens the Share dialog for this row (drawn as a button only on a row the gate lets share) */
   onShare?: (doc: DocumentsHomeDoc) => void
   menu: FolderMenuItems
@@ -105,12 +106,12 @@ export interface DocRowProps {
 }
 
 /** the filled star of the Sao button (doclist-canvas Rules: "Sao · ⋯"); its colour is the button's */
-function StarGlyph() {
+export function StarGlyph({ filled = true }: { filled?: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"
-        fill="currentColor"
+        fill={filled ? 'currentColor' : 'none'}
         stroke="currentColor"
         strokeWidth="1.75"
         strokeLinejoin="round"
@@ -136,6 +137,7 @@ export function DocRow({
   rename,
   actions,
   onUnstar,
+  onStar,
   onShare,
   menu,
   menuOpen,
@@ -308,6 +310,17 @@ export function DocRow({
                 <StarGlyph />
               </button>
             )}
+            {onStar && !doc.favoritedAt && (
+              <button
+                type="button"
+                className="dh-row-btn dh-star-add"
+                aria-label={`${t('dlActStar')} ${doc.title}`}
+                title={t('dlActStar')}
+                onClick={() => onStar(doc)}
+              >
+                <StarGlyph filled={false} />
+              </button>
+            )}
             {showsRowButton(screen, compact) && actions}
             {(typeof menu === 'function' || menu.length > 0) && (
               <FolderMenu
@@ -339,13 +352,7 @@ export function DocRow({
       aria-busy={opening || undefined}
       className={`dh-doc-row${grouped ? ' grouped' : ''}${opening ? ' opening' : ''}${selected ? ' selected' : ''}${extra?.className ? ` ${extra.className}` : ''}`}
       style={{
-        gridTemplateColumns: trackOf(
-          columns,
-          screen,
-          screen === 'starred' && !!onUnstar,
-          compact,
-          face,
-        ),
+        gridTemplateColumns: trackOf(columns, screen, !!onUnstar, compact, face),
       }}
       draggable={extra?.draggable}
       onDragStart={extra?.onDragStart}

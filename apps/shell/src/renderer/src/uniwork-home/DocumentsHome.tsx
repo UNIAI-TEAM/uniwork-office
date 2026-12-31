@@ -124,6 +124,7 @@ import {
   collectUpdatedByOptions,
   fetchDocumentsHomePage,
   fetchDocumentsHomeSources,
+  fetchStarred,
   folderCardsUnderTypePick,
   getDocumentsHomeNavEntry,
   type DocumentsHomeNavEntry,
@@ -927,6 +928,40 @@ export function DocumentsHome({
   // so its groups hold across pages
   const trashDefault = subView === 'trash' && !docSort
   const flatActivitySort = recentFlat && docSort?.column === 'activity'
+  // UNI-3045: which documents are starred, for the rows, the cards and the sidebar's count
+  const [stars, setStars] = useState<{ ws: string; at: ReadonlyMap<string, string> }>({
+    ws: '',
+    at: new Map(),
+  })
+  const onStarredPage = subView === 'starred'
+  useEffect(() => {
+    // the Gắn sao page's own rows say it
+    if (onStarredPage || !canFavoriteDocuments()) return
+    let live = true
+    const api = window.aiOffice as unknown as DocumentsHomeApiAdapter
+    void fetchStarred(api, workspaceId)
+      .then((at) => {
+        if (live && at) setStars({ ws: workspaceId, at })
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [workspaceId, listTick, onStarredPage])
+  const starredPageWhole =
+    onStarredPage &&
+    query.length === 0 &&
+    Object.keys(wireFilters).length === 0 &&
+    page.status === 'ready' &&
+    page.nextCursor === null
+  useEffect(() => {
+    if (!starredPageWhole) return
+    setStars({
+      ws: workspaceId,
+      at: new Map(page.items.map((doc) => [doc.id, doc.favoritedAt ?? doc.updatedAt])),
+    })
+  }, [starredPageWhole, page.items, workspaceId])
+  const starCount = stars.ws === workspaceId ? stars.at.size : 0
   const wireSort = useMemo(
     () =>
       wireSortOf(
@@ -1961,6 +1996,8 @@ export function DocumentsHome({
   // `shelved=true` and the member filter narrows its hits like it narrows the shelf.
   const shelfView = subView === 'archive'
   const starredView = subView === 'starred' && query.length === 0
+  // a trashed or shelved row takes no star
+  const starToggle = !shelfView && subView !== 'trash' && canFavoriteDocuments() ? true : undefined
   // the trash list proper (a search inside it lists live hits on the plain table)
   const trashView = subView === 'trash' && query.length === 0
   const pageShown = elsewhereView
@@ -2273,6 +2310,12 @@ export function DocumentsHome({
     const res = star ? await favoriteDocument(doc.id) : await unfavoriteDocument(doc.id)
     favoritingRef.current.delete(doc.id)
     if (res.ok) {
+      setStars((prev) => {
+        const at = new Map(prev.ws === workspaceId ? prev.at : [])
+        if (star) at.set(doc.id, doc.updatedAt)
+        else at.delete(doc.id)
+        return { ws: workspaceId, at }
+      })
       const message = t(star ? 'uhStarDone' : 'uhUnstarDone', { title: doc.title })
       announce(message)
       setToast({ message, tone: 'ok' })
@@ -2697,7 +2740,9 @@ export function DocumentsHome({
     return null
   }
 
-  // the folder cards keep their own order: the server's position, or the name when the table sorts by it
+  // At the root, in My Folder and in a folder the cards stand in the folder tree's order, as the web's
+  // (the children route sends no position); elsewhere by position, or by name when the table sorts so.
+  const treeLevel = query.length === 0 && (subView === 'workspace' || subView === 'my-folder')
   const folderOrder = docSort?.column === 'name' ? 'name' : 'recent'
   const folderDesc = folderOrder === 'name' && docSort?.dir === 'desc'
   // UNI-2205: the search IPC takes the Type picks only, so Người sửa / Cập nhật narrow the search
@@ -2711,10 +2756,35 @@ export function DocumentsHome({
           ? page.items.filter((doc) => docMatchesQuery(doc, query))
           : page.items.filter((doc) => docMatchesUpdated(doc, wireFilters))
         : page.items
-    const split = splitAndSortItems(matched, folderOrder, dateLocale)
-    const ordered = folderDesc ? [...split.folders].reverse() : split.folders
+    const marked =
+      stars.ws !== workspaceId
+        ? matched
+        : matched.map((doc) =>
+            stars.at.has(doc.id) ? { ...doc, favoritedAt: stars.at.get(doc.id) } : doc,
+          )
+    const split = splitAndSortItems(marked, folderOrder, dateLocale)
+    // the index was built walking the tree, so its key order is the tree's
+    const rank = new Map([...index.keys()].map((id, at) => [id, at]))
+    const rankOf = (id: string) => rank.get(id) ?? Number.MAX_SAFE_INTEGER
+    const ordered = treeLevel
+      ? [...split.folders].sort((a, b) => rankOf(a.id) - rankOf(b.id))
+      : folderDesc
+        ? [...split.folders].reverse()
+        : split.folders
     return { folders: myFolderFirst(ordered), files: split.files }
-  }, [page.items, query, screenScopedQuery, wireFilters, folderOrder, folderDesc, dateLocale])
+  }, [
+    page.items,
+    query,
+    screenScopedQuery,
+    wireFilters,
+    folderOrder,
+    folderDesc,
+    dateLocale,
+    treeLevel,
+    index,
+    stars,
+    workspaceId,
+  ])
   // Q0: the tree level (workspace root, My Folder, an open folder) keeps its cards, they navigate;
   // on a flat list the same switch as the rows hides them under a Type pick
   const folders = folderCardsUnderTypePick(
@@ -3033,6 +3103,9 @@ export function DocumentsHome({
       >
         <SubNavIcon id={entry.id} />
         <span className="dh-nav-label">{t(shared ? 'uhNavShared' : entry.labelKey)}</span>
+        {entry.id === 'starred' && starCount > 0 && (
+          <span className="dh-nav-count">{starCount}</span>
+        )}
       </button>
     )
   }
@@ -3884,6 +3957,8 @@ export function DocumentsHome({
                             onOpenMenuChange={setOpenMenuId}
                             menuFor={rowMenuFor}
                             onOpen={(doc) => void openDoc(doc)}
+                            onStar={starToggle && ((doc) => void handleFavorite(doc, true))}
+                            onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpenSource={(source) => void openSourceFile(source)}
                             onDownloadSource={(source) => void downloadSourceFile(source)}
                             rename={
@@ -3931,12 +4006,9 @@ export function DocumentsHome({
                             actionsFor={
                               shelfView ? shelfActionsFor : trashView ? trashActionsFor : undefined
                             }
-                            // UNI-2047 B7: only Starred rows know their star state (the "Sao · ⋯" Sao button)
-                            onUnstar={
-                              starredView && canFavoriteDocuments()
-                                ? (doc) => void handleFavorite(doc, false)
-                                : undefined
-                            }
+                            // the web's "Sao · ⋯": a live row stars and unstars in place
+                            onStar={starToggle && ((doc) => void handleFavorite(doc, true))}
+                            onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpen={(doc) => void openDoc(doc)}
                             sublineFor={trashView ? undefined : sublineFor}
                             groups={subView !== 'trash' || trashView}

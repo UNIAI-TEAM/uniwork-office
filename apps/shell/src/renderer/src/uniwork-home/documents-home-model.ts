@@ -478,6 +478,33 @@ function mapDocListPageResult(
 /**
  * Fetches a page for the given DocumentsHome sub-view (or open folder inside `workspace`).
  */
+/**
+ * UNI-3045: the lists carry no star; the favorites route says which documents have one (web
+ * useDocumentFavorites). Null when it cannot be read: the rows then show what they show today.
+ */
+export async function fetchStarred(
+  api: DocumentsHomeApiAdapter,
+  workspaceId: string,
+): Promise<ReadonlyMap<string, string> | null> {
+  const starred = new Map<string, string>()
+  let cursor: string | undefined
+  // ten pages are far more stars than a person keeps; the bound stops a repeating cursor
+  for (let read = 0; read < 10; read++) {
+    const { result } = await fetchDocumentsHomePage(api, {
+      workspaceId,
+      subView: 'starred',
+      folderId: null,
+      filters: {},
+      ...(cursor ? { cursor } : {}),
+    })
+    if (!result.ok) return null
+    for (const doc of result.value.items) starred.set(doc.id, doc.favoritedAt ?? doc.updatedAt)
+    if (!result.value.nextCursor) break
+    cursor = result.value.nextCursor
+  }
+  return starred
+}
+
 export async function fetchDocumentsHomePage(
   api: DocumentsHomeApiAdapter,
   params: {

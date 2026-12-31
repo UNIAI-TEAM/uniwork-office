@@ -1717,7 +1717,7 @@
   .dh-doc-table
     .dh-doc-row:not(:hover, :focus-within, :has([aria-expanded='true']))
     .dh-cell-actions
-    .uw-row-menu {
+    :is(.uw-row-menu, .dh-star-add) {
     opacity: 0;
   }
 }
@@ -3169,4 +3169,51 @@ p.dh-drive-panel-muted {
   .dh-toolbar-actions .dh-toolbar-btn {
     height: 44px;
   }
+}
+
+/* UNI-3045: a starred row or card keeps its filled star; the outline one comes with the ⋯ */
+.dh-star-add {
+  color: var(--text-secondary);
+}
+
+/* a touch row has no room for a second button: the ⋯ menu stars there */
+@media (pointer: coarse) {
+  .dh-cell-actions .dh-star-add {
+    display: none;
+  }
+}
+
+.dh-grid-menu {
+  display: flex;
+  align-items: center;
+}
+
+.dh-grid-star {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.dh-grid-star ~ .dh-grid-menu {
+  right: 38px;
+}
+
+@media (pointer: coarse) {
+  .dh-grid-star ~ .dh-grid-menu {
+    right: 54px;
+  }
+}
+
+.dh-nav-count {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* a long name must not squeeze the card's type icon */
+.dh-continue-meta > :not(.dh-continue-text) {
+  flex: none;
 }

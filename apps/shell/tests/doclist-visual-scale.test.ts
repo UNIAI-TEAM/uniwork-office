@@ -204,11 +204,12 @@ describe('the file icon is one 32px constant (A-REC row 16)', () => {
     await mount('starred', rows, { onUnstar: () => {} })
     expect(tracks().head).toContain('var(--dh-star-actions-track')
     expect(tracks().row).toBe(tracks().head)
-    // no star call from the host, or another screen: the track is the plain one
+    // no star call from the host: the track is the plain one
     await mount('starred', rows)
     expect(tracks().head).not.toContain('--dh-star-actions-track')
+    // UNI-3045: a starred row keeps its star on every live list, so the track grows there too
     await mount('recent', rows, { onUnstar: () => {} })
-    expect(tracks().head).not.toContain('--dh-star-actions-track')
+    expect(tracks().head).toContain('var(--dh-star-actions-track')
   })
 
   it('no onUnstar (the host has no star call) draws no Sao button even on a starred row', async () => {
@@ -451,7 +452,7 @@ describe('DocumentsHome: the Sao button of "Sao · ⋯" (A-REC row 12)', () => {
     expect(api.uniworkUnfavoriteDocument).toHaveBeenCalledTimes(3)
   })
 
-  it('every other screen draws no Sao button even when its rows carry a star time (RV7-7)', async () => {
+  it('every live list draws the Sao on a starred row, as the web (UNI-3045); the Trash draws none', async () => {
     const withStar = (id: string) => doc({ id, favoritedAt: iso(2026, 10, 20, 9, 0) })
     const next = baseApi()
     next.uniworkListChildren = vi.fn(async () => ok({ items: [withStar('w1')], nextCursor: null }))
@@ -464,21 +465,22 @@ describe('DocumentsHome: the Sao button of "Sao · ⋯" (A-REC row 12)', () => {
     next.uniworkListSharedByMe = vi.fn(async () =>
       ok({ documents: [withStar('sb1')], nextCursor: null }),
     )
+    next.uniworkListTrash = vi.fn(async () => ok({ documents: [withStar('t1')], nextCursor: null }))
     install(next)
-    for (const [view, id] of [
-      ['workspace', 'w1'],
-      ['recent', 'r1'],
-      ['shared-with-me', 'sw1'],
-      ['shared-by-me', 'sb1'],
+    for (const [view, id, stars] of [
+      ['workspace', 'w1', true],
+      ['recent', 'r1', true],
+      ['shared-with-me', 'sw1', true],
+      ['shared-by-me', 'sb1', true],
+      ['trash', 't1', false],
     ] as const) {
       await act(async () => {
         root.unmount()
       })
       root = createRoot(host)
       await mount(view)
-      // the row is on screen, has the data the Starred screen draws a Sao for, and has none
       expect(rowIds(), view).toContain(id)
-      expect(host.querySelector('.dh-star-btn'), view).toBeNull()
+      expect(host.querySelector('.dh-star-btn') !== null, view).toBe(stars)
     }
   })
 
