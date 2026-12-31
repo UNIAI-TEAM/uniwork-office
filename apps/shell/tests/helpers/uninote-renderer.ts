@@ -14,13 +14,16 @@ const stubs: Record<string, string> = {
   'react-i18next': `export const useTranslation = () => ({ t: (k) => k, i18n: { language: 'vi' } })`,
   '@tanstack/react-query': `export class QueryClient {}
     ${pass.replace('$', 'QueryClientProvider')}`,
-  'lucide-react': ['Ellipsis', 'History', 'MessageSquare', 'PanelRight', 'Star', 'Users']
+  'lucide-react': ['Ellipsis', 'Eye', 'History', 'MessageSquare', 'PanelRight', 'Star', 'Users']
     .map((n) => `export const ${n} = () => null`)
     .join('\n'),
   '@uniwork/core/i18n': `export const initI18n = () => {}
     export const setLocale = async () => {}`,
   '@uniwork/core/types/document': `export const DocumentSchema = { parse: (x) => x }`,
-  '@uniwork/views/documents/document-editor': `export const DocumentEditor = () => null`,
+  // keeps what the page hands the editor, so a test can say what the editor would
+  '@uniwork/views/documents/document-editor': `export const DocumentEditor = (props) => {
+    window.pageEditor = props
+    return null }`,
   '@uniwork/views/documents/conflict-dialog': `export const DocumentConflictDialog = () => null`,
   // Makes the same hook calls as the web header, which the build redirects to page-header-context.
   '@uniwork/views/documents/document-page-header': `
@@ -48,6 +51,16 @@ const stubs: Record<string, string> = {
         React.createElement(DocumentHeaderActions),
         React.createElement('button', { 'aria-label': 'Chi tiết', onClick: onDetails }),
         menu)`,
+  // web's read-only strips, down to what the page hands them
+  '@uniwork/views/common/notice': `import React from 'react'
+    export const Notice = ({ children }) => React.createElement('div', { 'data-notice': true }, children)`,
+  '@uniwork/views/documents/document-readonly-copy': `export const readonlyKeys = (canComment) => ({
+    description: 'documents.detail.readonly_' + (canComment ? 'comment_' : '') + 'description' })`,
+  '@uniwork/views/documents/document-edit-lock-banner': `import React from 'react'
+    export const DocumentEditLockBanner = ({ view, onEditHere, onEditNow }) =>
+      React.createElement('div', { 'data-lock': view.kind }, view.holderName ?? '',
+        view.kind === 'selfElsewhere' ? React.createElement('button', { onClick: onEditHere }, 'editHere') : null,
+        view.kind === 'unheld' ? React.createElement('button', { onClick: onEditNow }, 'editNow') : null)`,
   '@uniwork/ui/brand/mind-mark': `export const MindMark = () => null`,
   '@uniwork/views/documents/document-fullscreen': `export const useDocumentFullscreen = () => ({ on: false })`,
   '@uniwork/views/documents/document-save-indicator': `export const DocumentSaveIndicator = () => null`,
@@ -118,6 +131,16 @@ export async function openUniNote(bridge: Record<string, unknown>) {
       (win as unknown as { pageNavigation: { back(): void; push(path: string): void } })
         .pageNavigation,
     close: () => win.close(),
+    /** what the web's editor calls back */
+    editor: () =>
+      (
+        win as unknown as {
+          pageEditor: {
+            onChange(content: unknown): void
+            onPendingUploadsChange(pending: { uploading: number; failed: number }): void
+          }
+        }
+      ).pageEditor,
     type(selector: string, value: string) {
       const el = doc.querySelector(selector) as HTMLTextAreaElement
       const proto = Object.getPrototypeOf(el) as object

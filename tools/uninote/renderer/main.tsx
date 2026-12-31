@@ -9,6 +9,10 @@ import { NoteDocumentActions } from './document-actions'
 import { PageActionsContext } from './header-actions'
 import { HeaderActionsSlotProvider } from '@uniwork/views/layout/header-actions-slot'
 import { DocumentBar } from '@uniwork/views/documents/document-bar'
+import { DocumentEditLockBanner } from '@uniwork/views/documents/document-edit-lock-banner'
+import { readonlyKeys } from '@uniwork/views/documents/document-readonly-copy'
+import { Notice } from '@uniwork/views/common/notice'
+import { Eye } from 'lucide-react'
 import { useDocumentFullscreen } from '@uniwork/views/documents/document-fullscreen'
 import { DocumentSaveIndicator } from '@uniwork/views/documents/document-save-indicator'
 import { PageOutline } from '@uniwork/views/documents/page-outline'
@@ -54,7 +58,6 @@ const en = {
   lock: 'Editing is no longer available. Your changes are still here.',
   reload: 'Load server version',
   discard: 'Discard your local changes and load the server version?',
-  image: 'Could not insert the image.',
 }
 const vi = {
   title: 'Tiêu đề ghi chú',
@@ -72,16 +75,40 @@ const vi = {
   lock: 'Bạn không còn quyền sửa lúc này. Thay đổi của bạn vẫn còn ở đây.',
   reload: 'Tải bản trên máy chủ',
   discard: 'Bỏ thay đổi đang có ở đây và tải bản trên máy chủ?',
-  image: 'Không chèn được ảnh.',
 }
 initI18n()
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 })
 
-function Note({ initial, draft, editable: initialEditable, mind, language, reload }) {
+// web's lock strip, from what the shell knows: the app cannot ask for the lock or take it over
+function lockView(holder) {
+  if (holder.kind === 'self') return { kind: 'selfElsewhere' }
+  if (holder.kind === 'free') return { kind: 'unheld' }
+  return {
+    kind: 'other',
+    holderName: holder.name ?? '',
+    since: holder.since ?? '',
+    offlineHoldUntil: null,
+    canTakeOver: false,
+    canRequest: false,
+    request: null,
+    rateLimitedMinutes: null,
+    lost: null,
+  }
+}
+function Note({
+  initial,
+  draft,
+  editable: initialEditable,
+  holder: initialHolder,
+  mind,
+  language,
+  reload,
+}) {
   const { t } = useTranslation()
   const [panel, setPanel] = useState(null)
+  const [holder, setHolder] = useState(initialHolder ?? null)
   const editor = useRef(null)
   const titleInput = useRef(null)
   const [confirmedNote, setConfirmedNote] = useState(initial)
@@ -117,7 +144,9 @@ function Note({ initial, draft, editable: initialEditable, mind, language, reloa
     attempt: null as null | { sequence: number; key: string },
     allowed: initialEditable && !stale,
     held: initialEditable,
-    uploads: 0,
+    // pictures going up (saving waits), and those plus failed ones (still unsaved work)
+    uploading: 0,
+    unlanded: 0,
     blocked: stale,
   })
   const timer = useRef(0)
@@ -140,7 +169,7 @@ function Note({ initial, draft, editable: initialEditable, mind, language, reloa
   }
   async function flush() {
     const s = local.current
-    if (s.writing || !s.allowed || s.blocked || s.uploads || s.sequence === s.saved) return
+    if (s.writing || !s.allowed || s.blocked || s.uploading || s.sequence === s.saved) return
     const seq = s.sequence
     if (s.attempt?.sequence !== seq) s.attempt = { sequence: seq, key: crypto.randomUUID() }
     s.writing = true
@@ -181,7 +210,7 @@ function Note({ initial, draft, editable: initialEditable, mind, language, reloa
       if (s.sequence === seq) {
         setStatus('saved')
         setDirty(false)
-        bridge.dirty(s.uploads > 0)
+        bridge.dirty(s.unlanded > 0)
       } else {
         bridge.dirty(true, {
           title: s.title,
@@ -202,9 +231,9 @@ function Note({ initial, draft, editable: initialEditable, mind, language, reloa
   async function saveForLeaving() {
     const s = local.current
     for (;;) {
-      if (s.sequence === s.saved && !s.uploads) return true
+      if (s.sequence === s.saved && !s.uploading) return true
       if (s.blocked || !s.allowed) return false
-      if (s.writing || s.uploads) await new Promise((r) => setTimeout(r, 100))
+      if (s.writing || s.uploading) await new Promise((r) => setTimeout(r, 100))
       else {
         const before = s.saved
         await flush()
@@ -216,7 +245,8 @@ function Note({ initial, draft, editable: initialEditable, mind, language, reloa
   leaving.current = saveForLeaving
   useEffect(() => bridge.onFlush?.(() => leaving.current()), [])
   useEffect(() => {
-    const off = bridge.onLock((held: boolean) => {
+    const off = bridge.onLock((held: boolean, next) => {
+      setHolder(next ?? null)
       local.current.held = held
       const allowed = held && !local.current.blocked
       local.current.allowed = allowed
@@ -270,6 +300,15 @@ function Note({ initial, draft, editable: initialEditable, mind, language, reloa
       onRetry={editable ? () => void flush() : undefined}
     />
   )
+  // may not edit at all, or may but somebody (or my other window) holds the page
+  const mayNotEdit = initial.editable === false
+  const takeBack = async () => {
+    try {
+      if (await bridge.editHere()) await reload()
+    } catch {
+      setStatus('lock')
+    }
+  }
   return (
     <PageActionsContext.Provider value={pageActions}>
       <HeaderActionsSlotProvider drawn={!fullscreen.on}>
@@ -302,6 +341,21 @@ function Note({ initial, draft, editable: initialEditable, mind, language, reloa
               ) : null
             }
           />
+          {mayNotEdit && !fullscreen.on && (
+            <Notice tone="info" icon={Eye} className="hidden sm:flex">
+              {t(readonlyKeys(confirmedNote.actions?.level === 'comment').description)}
+            </Notice>
+          )}
+          {!mayNotEdit && holder && (
+            <DocumentEditLockBanner
+              view={lockView(holder)}
+              onTakeOver={() => {}}
+              onRequest={() => {}}
+              onCancelRequest={() => {}}
+              onEditHere={() => void takeBack()}
+              onEditNow={() => void takeBack()}
+            />
+          )}
           {recovery && (
             <div role="alert" className="flex items-center gap-2 px-4 py-2 text-body text-warning">
               {labels[status]}
@@ -370,18 +424,18 @@ function Note({ initial, draft, editable: initialEditable, mind, language, reloa
                     }
                   }}
                   onChange={(content) => edit({ content })}
-                  onAssetError={() => setMessage(labels.image)}
                   onContentError={() => {
                     local.current.allowed = false
                     setEditable(false)
                     setMessage(labels.loadFail)
                   }}
-                  onPendingUploadsChange={(count) => {
+                  onPendingUploadsChange={({ uploading, failed }) => {
                     const s = local.current
-                    s.uploads = count
-                    setUploads(count)
-                    bridge.dirty(count > 0 || s.sequence !== s.saved)
-                    if (!count) enqueue()
+                    s.uploading = uploading
+                    s.unlanded = uploading + failed
+                    setUploads(s.unlanded)
+                    bridge.dirty(s.unlanded > 0 || s.sequence !== s.saved)
+                    if (!uploading) enqueue()
                   }}
                   onUploadAsset={async (file, id) =>
                     bridge.upload({
@@ -481,6 +535,7 @@ function App() {
         initial={opened.note}
         draft={opened.draft}
         editable={opened.editable}
+        holder={opened.holder}
         mind={opened.mind}
         language={opened.language}
         reload={load}

@@ -246,3 +246,65 @@ describe("UniNote's header, as the web's", () => {
     await vi.waitFor(() => expect(discussion).toHaveBeenCalled())
   })
 })
+
+describe("why a page is read only, in the web's strips", () => {
+  const readOnly = (extra: Record<string, unknown>) =>
+    vi.fn(async () => ({ ok: true, note, editable: false, language: 'vi', dark: false, ...extra }))
+
+  it.each([
+    ['view', 'documents.detail.readonly_description'],
+    ['comment', 'documents.detail.readonly_comment_description'],
+  ])('says so to somebody who may only %s', async (level, key) => {
+    const limited = { ...note, editable: false, actions: { ...note.actions, level } }
+    const { ui } = await start({ load: readOnly({ note: limited }) })
+    expect(ui.doc.querySelector('[data-notice]')?.textContent).toBe(key)
+    expect(ui.doc.querySelector('[data-lock]')).toBeNull()
+  })
+
+  it('says who is editing', async () => {
+    const holder = { kind: 'other', name: 'Bảo', since: '2026-01-01T09:00:00Z' }
+    const { ui } = await start({ load: readOnly({ holder }) })
+    expect(ui.doc.querySelector('[data-lock="other"]')?.textContent).toBe('Bảo')
+    expect(ui.doc.querySelector('[data-notice]')).toBeNull()
+  })
+
+  it('takes the page back from my own other window, then reads it again', async () => {
+    const load = readOnly({ holder: { kind: 'self' } })
+    const editHere = vi.fn(async () => true)
+    const { ui } = await start({ load, editHere })
+    ui.press('editHere')
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+    expect(editHere).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers to edit once nobody holds the page any more', async () => {
+    let lock: (held: boolean, holder?: unknown) => void = () => {}
+    const onLock = (fn: typeof lock) => ((lock = fn), () => {})
+    const { ui } = await start({ load: readOnly({ holder: { kind: 'other' } }), onLock })
+    lock(false, { kind: 'free' })
+    await vi.waitFor(() => expect(ui.doc.querySelector('[data-lock="unheld"]')).toBeTruthy())
+  })
+})
+
+describe('pictures on their way', () => {
+  const body = { type: 'doc', content: [{ type: 'paragraph' }] }
+
+  it('saves once the picture has landed, not before', async () => {
+    const { ui, bridge } = await start()
+    ui.editor().onPendingUploadsChange({ uploading: 1, failed: 0 })
+    ui.editor().onChange(body)
+    ui.saveShortcut()
+    expect(bridge.save).not.toHaveBeenCalled()
+    ui.editor().onPendingUploadsChange({ uploading: 0, failed: 0 })
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  })
+
+  it('saves the text around a picture that failed and still calls the page unsaved', async () => {
+    const { ui, bridge } = await start()
+    ui.editor().onPendingUploadsChange({ uploading: 0, failed: 1 })
+    ui.editor().onChange(body)
+    ui.saveShortcut()
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(bridge.dirty).toHaveBeenLastCalledWith(true))
+  })
+})

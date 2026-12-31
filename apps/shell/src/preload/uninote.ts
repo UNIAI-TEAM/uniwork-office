@@ -29,8 +29,9 @@ contextBridge.exposeInMainWorld('uniNote', {
     invite: (query: string, person: string) => value('actions:invite', { query, person }),
   },
   dirty: (v: boolean, draft?: unknown) => ipcRenderer.send('note:dirty', v === true, draft),
-  onLock: (fn: (held: boolean) => void) => {
-    const listen = (_: unknown, held: boolean) => fn(held === true)
+  editHere: () => value('editHere'),
+  onLock: (fn: (held: boolean, holder?: unknown) => void) => {
+    const listen = (_: unknown, held: boolean, holder?: unknown) => fn(held === true, holder)
     ipcRenderer.on('note:lock', listen)
     return () => ipcRenderer.off('note:lock', listen)
   },

@@ -83,6 +83,21 @@ vi.mock('electron', () => ({
 let account: { accountId: string; deploymentId: string; deviceSessionId: string } | null
 let accountChanged: () => void = () => {}
 
+const acquire = vi.fn()
+
+vi.mock('../src/main/uninote/client', () => ({
+  createNativeNoteClient: () => ({
+    get: async () => ({ title: 'Kế hoạch', editable: true }),
+  }),
+}))
+
+vi.mock('../src/main/uniwork-edit-lock/client', () => ({
+  createUniworkEditLockClient: () => ({
+    acquire: (...args: unknown[]) => acquire(...args),
+    release: async () => {},
+  }),
+}))
+
 vi.mock('../src/main/uniwork-auth', () => ({
   authorizedRequest: (call: (token: string) => unknown) => call('token'),
   onUniworkAccountStatus: (fn: () => void) => {
@@ -93,6 +108,7 @@ vi.mock('../src/main/uniwork-auth', () => ({
   uniworkSessionIdentity: () => account,
 }))
 
+import { UniworkDocError } from '../src/main/uniwork-docs/errors'
 import {
   noteIsDirty,
   openNativeNote,
@@ -101,6 +117,11 @@ import {
 } from '../src/main/uninote/view'
 
 const ref = { workspaceId: 'ws1', documentId: 'page1' }
+const since = '2026-01-01T09:00:00Z'
+const locked = (heldByMe: boolean) =>
+  new UniworkDocError('edit_locked', {
+    editLock: { holderName: 'Trần Quốc Bảo', since, heldByMe } as never,
+  })
 const draft = { revision: '1', title: 'Kế hoạch', icon: null, content: { type: 'doc' } }
 
 function fakeHost() {
@@ -115,6 +136,10 @@ function fakeHost() {
       retitle: vi.fn(),
       goToDocuments: vi.fn(),
       holdLock: vi.fn(() => release),
+      canAskMind: vi.fn(async () => false),
+      askMind: vi.fn(),
+      starred: vi.fn(async () => false),
+      setStar: vi.fn(async () => true),
     } satisfies NoteHost,
   }
 }
@@ -260,5 +285,29 @@ describe('closing a page with unsaved words asks as the web does', () => {
     await vi.waitFor(() => expect(wc.sent).toContainEqual(['note:flush']))
     wc.destroy()
     expect(await closing).toBe(false)
+  })
+})
+
+describe('who holds the page', () => {
+  const ask = (wc: FakeContents, name: string) =>
+    wc.handled.get('note:' + name)!({ senderFrame: wc.mainFrame })
+
+  it('names somebody else who is editing it', async () => {
+    acquire.mockReset().mockRejectedValue(locked(false))
+    const { wc } = await openPage()
+    expect(await ask(wc, 'load')).toMatchObject({
+      value: { editable: false, holder: { kind: 'other', name: 'Trần Quốc Bảo', since } },
+    })
+  })
+
+  it('takes it back from my own other window when asked', async () => {
+    // the session asks twice before it believes the other window is real
+    acquire.mockReset().mockRejectedValueOnce(locked(true)).mockRejectedValueOnce(locked(true))
+    acquire.mockResolvedValue({ lockId: 'l1', heartbeatIntervalMs: 60_000, ttlMs: 120_000 })
+    const { wc } = await openPage()
+    expect(await ask(wc, 'load')).toMatchObject({ value: { holder: { kind: 'self' } } })
+    expect(await ask(wc, 'editHere')).toEqual({ ok: true, value: true })
+    expect(acquire).toHaveBeenLastCalledWith(expect.objectContaining({ moveFromSelf: true }))
+    wc.destroy()
   })
 })

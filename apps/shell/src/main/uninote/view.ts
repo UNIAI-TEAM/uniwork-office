@@ -18,7 +18,12 @@ import {
 } from '../uniwork-auth'
 import { UniworkDocError } from '../uniwork-docs/errors'
 import { createUniworkEditLockClient } from '../uniwork-edit-lock/client'
-import { EditLockSession, asEditLockTransport, newEditorId } from '../uniwork-edit-lock/session'
+import {
+  EditLockSession,
+  asEditLockTransport,
+  newEditorId,
+  type EditLockSessionView,
+} from '../uniwork-edit-lock/session'
 import { createNoteActions } from './document-actions'
 import { createNativeNoteClient, type NoteRef } from './client'
 
@@ -134,6 +139,13 @@ export function noteRenamed(documentId: string, title: string): void {
 
 // The renderer and its chunks come only from the checked local Office bundle.
 // A private in-memory session gives each note its own origin storage and permissions.
+/** why somebody who may edit does not hold the page, for web's lock strip */
+function holderOf({ phase, holderName, since }: EditLockSessionView) {
+  if (phase === 'other') return { kind: 'other' as const, name: holderName, since }
+  if (phase === 'self_elsewhere') return { kind: 'self' as const }
+  return phase === 'free' ? { kind: 'free' as const } : null
+}
+
 export async function openNativeNote(
   ref: NoteRef,
   language: () => string,
@@ -263,7 +275,9 @@ export async function openNativeNote(
     isSignedIn: current,
     transport: asEditLockTransport(createUniworkEditLockClient(opts)),
     onChange: (held) => {
-      if (!wc.isDestroyed()) wc.send('note:lock', current() && canWrite && held.phase === 'held')
+      if (wc.isDestroyed()) return
+      const mine = current() && canWrite && held.phase === 'held'
+      wc.send('note:lock', mine, canWrite ? holderOf(held) : null)
     },
   })
   const off = onUniworkAccountStatus(() => {
@@ -332,9 +346,15 @@ export async function openNativeNote(
       mind,
       draft: restore,
       editable: canWrite && !!lock.lockId(),
+      holder: canWrite ? holderOf(lock.view()) : null,
       language: language(),
       dark: nativeTheme.shouldUseDarkColors,
     }
+  })
+  endpoint('editHere', async () => {
+    if (!canWrite) throw new UniworkDocError('forbidden')
+    await lock.editHere()
+    return !!lock.lockId()
   })
   const requireLock = () => {
     const token = lock.lockId()
