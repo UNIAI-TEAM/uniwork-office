@@ -119,6 +119,8 @@ export class EditLockSession {
   private pendingBeat = false
   private disposed = false
   private op = 0
+  /** reads of who has a lost page, to know the newest */
+  private reads = 0
   private releaseWarned = false
   private acquiring = false
   /** in-flight acquire; ensureHeldBeforeCommit awaits this instead of returning mid-flight */
@@ -264,14 +266,22 @@ export class EditLockSession {
     // who has it says nothing about a right that is gone, and would end in offering the page
     if (RIGHT_GONE.has(this.state.lostReason!)) return
     const op = this.op
+    // wake and focus read side by side: only the newest read counts, also when it fails
+    const read = ++this.reads
     try {
       const { lock } = await this.transport.getState(this.documentId)
-      if (op !== this.op || this.disposed || this.state.phase !== 'lost') return
+      if (op !== this.op || read !== this.reads || this.disposed || this.state.phase !== 'lost')
+        return
       if (lock) this.follow(lock)
       else this.setState({ lockFree: true })
     } catch {
       // who has it is unread: what an earlier read found no longer stands. The next wake asks again
-      if (op === this.op && this.state.phase === 'lost' && this.state.lockFree)
+      if (
+        op === this.op &&
+        read === this.reads &&
+        this.state.phase === 'lost' &&
+        this.state.lockFree
+      )
         this.setState({ lockFree: false })
     }
   }

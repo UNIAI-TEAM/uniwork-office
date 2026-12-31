@@ -1570,7 +1570,9 @@ export class SaveCoordinator {
         // the recovery snapshot is kept on disk until the user explicitly saves
         // again or closes the document.
         // EL-1(b): a 423 while we held also flips the session to 'lost'.
-        this.deps.onCommitEditLocked?.(doc.path, error, this.sentLocks.get(error))
+        // a save sent without a lock says nothing of one taken since
+        if (this.sentLocks.has(error))
+          this.deps.onCommitEditLocked?.(doc.path, error, this.sentLocks.get(error))
         this.pendingNext.delete(doc.path)
         await this.settleRecord(intents, doc, intent, {
           type: 'commitFailed',

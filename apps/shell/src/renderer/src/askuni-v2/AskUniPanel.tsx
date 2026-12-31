@@ -76,6 +76,7 @@ export function AskUniPanel({
   pendingFocus,
   onPendingFocusConsumed,
   notice,
+  refusedSeq = 0,
   onNoticeDone,
   userName = '',
   below,
@@ -90,6 +91,8 @@ export function AskUniPanel({
   onPendingFocusConsumed?: () => void
   /** why what an entry point asked for is not in the box */
   notice?: string
+  /** moves with every entry point's question that was refused: the box lets its page go */
+  refusedSeq?: number
   /** something else has been asked since */
   onNoticeDone?: () => void
   /** who the opening screen greets; '' = the greeting is left out */
@@ -126,16 +129,32 @@ export function AskUniPanel({
   useEffect(() => {
     if (lastWorkspace.current === workspaceId) return
     lastWorkspace.current = workspaceId
+    nextIsNew.current = false
     streamRef.current.reset()
     setConversationId(null)
   }, [workspaceId])
 
-  // a question about a document is a new one, as on the web; a running answer is left to finish
-  useEffect(() => {
-    if (!pendingFocus || streamRef.current.state.status === 'streaming') return
+  // a question about a document is a new one, as on the web. An answer that is running stays on
+  // screen: it is the next send from the box that starts without it
+  const nextIsNew = useRef(false)
+  const startNew = useCallback(() => {
+    if (streamRef.current.state.status === 'streaming') {
+      nextIsNew.current = true
+      return
+    }
     streamRef.current.reset()
     setConversationId(null)
-  }, [pendingFocus])
+  }, [])
+  useEffect(() => {
+    if (pendingFocus) startNew()
+  }, [pendingFocus, startNew])
+  // and so is the one after a page that was refused
+  const lastRefusal = useRef(refusedSeq)
+  useEffect(() => {
+    if (lastRefusal.current === refusedSeq) return
+    lastRefusal.current = refusedSeq
+    startNew()
+  }, [refusedSeq, startNew])
 
   const loadMessages = useCallback(async (id: string): Promise<AskUniMessagesResult> => {
     const call = frameBridge().askUniMessages
@@ -170,7 +189,17 @@ export function AskUniPanel({
     return input?.question === question ? input : undefined
   }
 
+  const sendFromBox = (input: AskUniComposerInput) => {
+    if (!nextIsNew.current) return ask(input, conversationId)
+    nextIsNew.current = false
+    unnamed.current = null
+    stream.reset()
+    setConversationId(null)
+    return ask(input, null)
+  }
+
   const open = (id: string | null) => {
+    nextIsNew.current = false
     unnamed.current = null
     stream.reset()
     setConversationId(id)
@@ -246,9 +275,10 @@ export function AskUniPanel({
           streaming={streaming}
           selection={selection}
           pendingFocus={pendingFocus}
+          refusedSeq={refusedSeq}
           onPendingFocusConsumed={onPendingFocusConsumed}
           onChips={setChips}
-          onSend={(input) => ask(input, conversationId)}
+          onSend={sendFromBox}
           extraControl={
             <AskUniModeButton actions={selection.actions} lang={lang} onSave={saveMode} />
           }

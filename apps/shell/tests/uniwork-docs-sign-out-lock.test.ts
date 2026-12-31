@@ -554,6 +554,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     key: string,
     accountId: string,
     acquire: () => Promise<unknown>,
+    deviceSessionId?: string,
   ) => {
     const release = vi.fn(async () => {})
     const session = new EditLockSession({
@@ -562,7 +563,11 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       editorId: 'e-' + key,
       transport: { acquire, release, heartbeat: vi.fn(), getState: vi.fn() } as never,
     })
-    const close = service.holdEditLock(key, session, { deploymentId: 'default', accountId })
+    const close = service.holdEditLock(key, session, {
+      deploymentId: 'default',
+      accountId,
+      ...(deviceSessionId ? { deviceSessionId } : {}),
+    })
     return { session, release, close }
   }
   const granted = async () => ({
@@ -586,6 +591,23 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     expect(next.session.lockId()).toBe('l1')
     old.close()
     next.close()
+  })
+
+  it('the clean-up of a session that left spares the same account signed in again', async () => {
+    const ctx = setup()
+    const left = pageOf(ctx.service, 'page-left', 'acc_1', granted, 's1')
+    const back = pageOf(ctx.service, 'page-back', 'acc_1', granted, 's2')
+    await left.session.acquire()
+    await back.session.acquire()
+
+    const gone = { ...ownerA, deviceSessionId: 's1' }
+    await ctx.service.lockSession(gone, undefined, { switch: true })
+
+    expect(left.release).toHaveBeenCalledTimes(1)
+    expect(back.release).not.toHaveBeenCalled()
+    expect(back.session.lockId()).toBe('l1')
+    left.close()
+    back.close()
   })
 
   it('a refused sign-out asks for nothing on behalf of a page that held no lock', async () => {
