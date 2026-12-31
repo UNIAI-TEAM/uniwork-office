@@ -177,7 +177,7 @@ export function PdfPage({
       const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true })
       const restoreDrawImage = context && smoothPageImageUpscaling(context)
       // Read before the task is dropped below: the night overlay replays these operations.
-      let opList: ReturnType<typeof readRenderOperatorList> = null
+      let opList: ReturnType<typeof readRenderOperatorList>
       try {
         renderTask = page.render({
           canvas,
