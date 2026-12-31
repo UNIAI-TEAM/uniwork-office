@@ -70,9 +70,12 @@ describe('answerPlainText beside places, code and doubled names', () => {
     expect(answerPlainText('[S9@p1]', at)).toBe('')
   })
 
-  it('keeps the name the answer wrote beside a place', () => {
+  it('copies the source names when only marks of format are left around places', () => {
     const at = [{ ...budget[0]!, sourceId: 'S1@p12' }]
-    expect(answerPlainText('The Budget [S1@p12] holds.', at)).toBe('The Budget holds.')
+    expect(answerPlainText('**[S1@p12]**', at)).toBe('[Budget]')
+    expect(answerPlainText('- _[S1@p12]_', at)).toBe('[Budget]')
+    // any word left is the answer, and a name it wrote is not added twice
+    expect(answerPlainText('The **Budget** [S1@p12] holds.', at)).toBe('The **Budget** holds.')
   })
 
   it('copies code and links as they are written', () => {

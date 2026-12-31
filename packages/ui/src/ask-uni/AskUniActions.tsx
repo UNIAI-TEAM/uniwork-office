@@ -26,7 +26,7 @@ const PLACE_TOKEN = new RegExp('[ \\t]*' + PLACE_MARKER, 'gi')
  * The answer as plain text for the clipboard: a `[Sn]` marker that matches a source becomes that
  * source's title, one that matches none (and means nothing outside the panel) is dropped, as is a
  * marker that cites a place. A name the answer shows once is written once; code stays as it is.
- * An answer that is only places copies the names of its sources.
+ * An answer that is only places, bare or wrapped in marks of format, copies the names of its sources.
  */
 export function answerPlainText(content: string, citations: AskUniCitation[]): string {
   const byN = new Map<string, AskUniCitation>()
@@ -40,9 +40,9 @@ export function answerPlainText(content: string, citations: AskUniCitation[]): s
     const c = byN.get(`S${n}`)
     return c ? `${space}${named(c)}` : ''
   })
-  if (plain.trim()) return plain
+  if (plain.replace(/[\s*_~`>#|-]/g, '')) return plain
   const cited = content.toUpperCase().match(SOURCE_IDS) ?? []
-  return [...new Set(cited.flatMap((id) => byN.get(id) ?? []).map(named))].join(' ')
+  return [...new Set(cited.flatMap((id) => byN.get(id) ?? []).map(named))].join(' ') || plain
 }
 
 // The server never returns a rating, so it is kept for the session: the bar is rebuilt when a live
