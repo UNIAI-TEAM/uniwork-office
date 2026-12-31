@@ -20,6 +20,7 @@ import {
   StructuralShiftError,
   type TableColumnInsertion,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { removeElement } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
 import { removeTablePart } from '@genoffice/xlsx-gateway/gateway/xlsx-table-edit'
 import { buildStructureFixture } from './fixture-builder'
 
@@ -1144,6 +1145,24 @@ describe('structural save integration', () => {
       expect(XMLValidator.validate(xml)).toBe(true)
     }
     expect(await saved.file(paths[1]!)!.async('text')).toContain('drawing1.xml')
+  })
+
+  it('takes no tag for one that a comment, an instruction or CDATA only quotes', () => {
+    const tag = '<Override PartName="/a.xml">'
+    const quoted = [`<!-- ${tag} -->`, `<?note ${tag}?>`, `<![CDATA[${tag}]]>`]
+    const inside = ['<!-- </Override> -->', '<?note </Override>?>', '<![CDATA[</Override>]]>']
+    for (const before of quoted)
+      for (const within of inside)
+        expect(
+          removeElement(
+            `<Types>${before}${tag}${within}</Override><Override PartName="/b.xml"/></Types>`,
+            'Override',
+            'PartName',
+            '/a.xml',
+          ),
+        ).toBe(`<Types>${before}<Override PartName="/b.xml"/></Types>`)
+    const unclosed = `<Types>${tag}</Types>`
+    expect(removeElement(unclosed, 'Override', 'PartName', '/a.xml')).toBe(unclosed)
   })
 
   it('counts the table parts that are left', () => {

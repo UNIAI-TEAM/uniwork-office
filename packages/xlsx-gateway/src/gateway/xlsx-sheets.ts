@@ -498,25 +498,33 @@ export function removeRelationshipById(relationshipsXml: string, relationshipId:
 }
 
 /// Drops the first `element` whose attribute has this value, in either quoting,
-/// closed by `/>` or by an end tag with whatever stands before it.
+/// up to its `/>` or its end tag. Tags quoted in a comment, a processing
+/// instruction or CDATA are not tags.
 export function removeElement(
   xml: string,
   element: string,
   attribute: string,
   value: string,
 ): string {
-  const opening = new RegExp(`<${element}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'g')
-  for (const match of xml.matchAll(opening)) {
-    if (readAttribute(match[0], attribute) !== value) continue
-    const rest = match[0].endsWith('/>')
-      ? /\s*/y
-      : new RegExp(
-          `(?:<!--[\\s\\S]*?-->|(?!<!--|</${element}\\s*>)[\\s\\S])*</${element}\\s*>\\s*`,
-          'y',
-        )
-    rest.lastIndex = match.index + match[0].length
-    if (!rest.test(xml)) return xml
-    return xml.slice(0, match.index) + xml.slice(rest.lastIndex)
+  const tokens = new RegExp(
+    `<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|<!\\[CDATA\\[[\\s\\S]*?\\]\\]>` +
+      `|</?${element}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`,
+    'g',
+  )
+  let start = -1
+  let depth = 0
+  for (const { 0: token, index } of xml.matchAll(tokens)) {
+    if (token.startsWith('<!') || token.startsWith('<?')) continue
+    const closes = token.startsWith('</')
+    if (start < 0) {
+      if (closes || readAttribute(token, attribute) !== value) continue
+      start = index
+    }
+    if (closes) depth -= 1
+    else if (!token.endsWith('/>')) depth += 1
+    if (depth > 0) continue
+    const end = index + token.length
+    return xml.slice(0, start) + xml.slice(end).trimStart()
   }
   return xml
 }
