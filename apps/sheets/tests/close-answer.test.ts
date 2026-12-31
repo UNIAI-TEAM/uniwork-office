@@ -7,10 +7,9 @@ import { dialog } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (event: unknown, ...args: unknown[]) => unknown
-const { handlers, views, hooks, userData } = vi.hoisted(() => ({
+const { handlers, views, userData } = vi.hoisted(() => ({
   handlers: new Map<string, IpcHandler>(),
   views: { nextId: 1, lastId: 0 },
-  hooks: { duringWrite: null as null | (() => void) },
   userData: { dir: '' },
 }))
 
