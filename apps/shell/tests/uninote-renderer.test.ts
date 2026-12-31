@@ -353,6 +353,49 @@ describe("why a page is read only, in the web's strips", () => {
     expect(bridge.dirty).toHaveBeenLastCalledWith(true, expect.objectContaining({ title: 'Typed' }))
   })
 
+  it('writes the words waiting on the page when the right comes back by itself', async () => {
+    let lock: (held: boolean, holder?: unknown) => void = () => {}
+    const onLock = (fn: typeof lock) => ((lock = fn), () => {})
+    const { ui, bridge } = await start({ onLock })
+    ui.type('[data-title]', 'Typed')
+    // a sign-out that was refused: the right goes and comes back with nothing to press
+    lock(false, null)
+    // the pause after typing passes while there is no right
+    await new Promise((r) => setTimeout(r, 2300))
+    expect(bridge.save).not.toHaveBeenCalled()
+    lock(true, null)
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  }, 10_000)
+
+  it('saves after a refusal for a lost lock once the lock is back', async () => {
+    let lock: (held: boolean, holder?: unknown) => void = () => {}
+    const onLock = (fn: typeof lock) => ((lock = fn), () => {})
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: 'edit_lock_lost' })
+      .mockResolvedValue({ ok: true, note: { ...note, revision: '5' } })
+    const { ui } = await start({ onLock, save })
+    ui.type('[data-title]', 'Typed')
+    ui.saveShortcut()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(ui.editor().editable).toBe(false)
+    lock(true, null)
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 })
+  })
+
+  it('says why the lock was lost, and offers to edit again', async () => {
+    let lock: (held: boolean, holder?: unknown) => void = () => {}
+    const onLock = (fn: typeof lock) => ((lock = fn), () => {})
+    const { ui } = await start({ onLock })
+    lock(false, { kind: 'free', lost: { reason: 'expired', byName: '' } })
+    await vi.waitFor(() =>
+      expect(ui.doc.querySelector('[data-lock="unheld"]')?.getAttribute('data-lost')).toBe(
+        'expired',
+      ),
+    )
+  })
+
   it('offers to edit once nobody holds the page any more', async () => {
     let lock: (held: boolean, holder?: unknown) => void = () => {}
     const onLock = (fn: typeof lock) => ((lock = fn), () => {})
@@ -439,6 +482,12 @@ describe('pictures on their way', () => {
     ui.editor().onChange(body)
     ui.saveShortcut()
     await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1))
-    await vi.waitFor(() => expect(bridge.dirty).toHaveBeenLastCalledWith(true))
+    // with the revision those words are now saved on: what a sign-out keeps
+    await vi.waitFor(() =>
+      expect(bridge.dirty).toHaveBeenLastCalledWith(
+        true,
+        expect.objectContaining({ content: body, revision: '5' }),
+      ),
+    )
   })
 })

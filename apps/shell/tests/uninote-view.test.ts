@@ -84,10 +84,12 @@ let account: { accountId: string; deploymentId: string; deviceSessionId: string 
 let accountChanged: () => void = () => {}
 
 const acquire = vi.fn()
+const save = vi.fn()
 
 vi.mock('../src/main/uninote/client', () => ({
   createNativeNoteClient: () => ({
     get: async () => ({ title: 'Kế hoạch', editable: true }),
+    save: (...args: unknown[]) => save(...args),
   }),
 }))
 
@@ -279,6 +281,22 @@ describe('closing a page with unsaved words asks as the web does', () => {
     expect(discarded).toHaveBeenCalled()
   })
 
+  it('holds the page from writing while it asks, and lets it go on when it stays', async () => {
+    const { wc, contents } = await openPage()
+    wc.say('note:dirty', true, draft)
+    const held = () => wc.sent.filter(([channel]) => channel === 'note:hold')
+    showMessageBox.mockImplementationOnce(async () => {
+      expect(held()).toEqual([['note:hold', true]])
+      return { response: 2 }
+    })
+    expect(await requestNoteClose(contents)).toBe(false)
+    expect(held()).toEqual([
+      ['note:hold', true],
+      ['note:hold', false],
+    ])
+    wc.destroy()
+  })
+
   it('tells the page to stop writing what was given up, and to go on if it stays', async () => {
     const { wc, contents } = await openPage()
     wc.say('note:dirty', true, draft)
@@ -324,6 +342,42 @@ describe('who holds the page', () => {
     expect(await ask(wc, 'load')).toMatchObject({
       value: { editable: false, holder: { kind: 'other', name: 'Trần Quốc Bảo', since } },
     })
+  })
+
+  const refused = async (error: UniworkDocError) => {
+    acquire.mockReset().mockResolvedValue({
+      lockId: 'l1',
+      heartbeatIntervalMs: 60_000,
+      ttlMs: 120_000,
+    })
+    const { wc } = await openPage()
+    await ask(wc, 'load')
+    save.mockReset().mockRejectedValueOnce(error)
+    await ask(wc, 'save')
+    return wc
+  }
+
+  it('offers the way back after a save refused because the lock was lost', async () => {
+    const wc = await refused(
+      new UniworkDocError('edit_locked', { serverCode: 'edit_lock_lost', lostReason: 'expired' }),
+    )
+    expect(wc.sent.filter(([channel]) => channel === 'note:lock').at(-1)).toEqual([
+      'note:lock',
+      false,
+      { kind: 'free', lost: { reason: 'expired', byName: '' } },
+    ])
+    expect(await ask(wc, 'editHere')).toEqual({ ok: true, value: true })
+    wc.destroy()
+  })
+
+  it('offers no way back once the permission to edit is gone', async () => {
+    const wc = await refused(new UniworkDocError('permission_revoked'))
+    expect(wc.sent.filter(([channel]) => channel === 'note:lock').at(-1)).toEqual([
+      'note:lock',
+      false,
+    ])
+    expect(await ask(wc, 'editHere')).toMatchObject({ ok: false, error: 'forbidden' })
+    wc.destroy()
   })
 
   it('takes it back from my own other window when asked', async () => {

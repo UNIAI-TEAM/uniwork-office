@@ -84,7 +84,7 @@ const qc = new QueryClient({
 // web's lock strip, from what the shell knows: the app cannot ask for the lock or take it over
 function lockView(holder) {
   if (holder.kind === 'self') return { kind: 'selfElsewhere' }
-  if (holder.kind === 'free') return { kind: 'unheld' }
+  if (holder.kind === 'free') return { kind: 'unheld', lost: holder.lost }
   return {
     kind: 'other',
     holderName: holder.name ?? '',
@@ -194,36 +194,33 @@ function Note({
           setServerRevision(result.currentRevision ?? null)
           setReviewConflict(true)
         }
-        s.blocked = [
-          'conflict',
-          'edit_lock_lost',
-          'edit_locked',
-          'forbidden',
-          'permission_revoked',
-          'session_expired',
-        ].includes(result.error)
-        if (s.blocked) {
+        // a lock that is gone ends writing only until it is back; the rest until the page says so
+        const unlocked = ['edit_lock_lost', 'edit_locked'].includes(result.error)
+        s.blocked = ['conflict', 'forbidden', 'permission_revoked', 'session_expired'].includes(
+          result.error,
+        )
+        if (s.blocked || unlocked) {
           s.allowed = false
           setEditable(false)
         }
-        setStatus(result.error === 'conflict' ? 'conflict' : s.blocked ? 'lock' : 'failure')
+        setStatus(
+          result.error === 'conflict' ? 'conflict' : s.blocked || unlocked ? 'lock' : 'failure',
+        )
         return
       }
       s.revision = result.note.revision
       setConfirmedNote(result.note)
       s.saved = seq
       s.attempt = null
+      const held = { title: s.title, icon: s.icon, content: s.content, revision: s.revision }
       if (s.sequence === seq) {
         setStatus('saved')
         setDirty(false)
-        bridge.dirty(s.unlanded > 0)
+        // still unsaved work while a picture is not in: what is kept is on the new revision
+        if (s.unlanded) bridge.dirty(true, held)
+        else bridge.dirty(false)
       } else {
-        bridge.dirty(true, {
-          title: s.title,
-          icon: s.icon,
-          content: s.content,
-          revision: s.revision,
-        })
+        bridge.dirty(true, held)
         setStatus('pending')
         enqueue()
       }
@@ -275,7 +272,11 @@ function Note({
       const allowed = held && !local.current.blocked
       local.current.allowed = allowed
       setEditable(allowed)
-      if (!allowed && local.current.sequence !== local.current.saved) setStatus('lock')
+      if (local.current.sequence === local.current.saved) return
+      if (!allowed) return setStatus('lock')
+      // the right is back, however it came: the words waiting here are written
+      setStatus('pending')
+      enqueue()
     })
     const keys = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {

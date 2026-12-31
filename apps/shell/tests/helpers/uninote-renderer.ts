@@ -58,7 +58,7 @@ const stubs: Record<string, string> = {
     description: 'documents.detail.readonly_' + (canComment ? 'comment_' : '') + 'description' })`,
   '@uniwork/views/documents/document-edit-lock-banner': `import React from 'react'
     export const DocumentEditLockBanner = ({ view, onEditHere, onEditNow }) =>
-      React.createElement('div', { 'data-lock': view.kind }, view.holderName ?? '',
+      React.createElement('div', { 'data-lock': view.kind, 'data-lost': view.lost?.reason }, view.holderName ?? '',
         view.kind === 'selfElsewhere' ? React.createElement('button', { onClick: onEditHere }, 'editHere') : null,
         view.kind === 'unheld' ? React.createElement('button', { onClick: onEditNow }, 'editNow') : null)`,
   '@uniwork/ui/brand/mind-mark': `export const MindMark = () => null`,

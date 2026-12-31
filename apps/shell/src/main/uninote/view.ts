@@ -70,6 +70,8 @@ interface Page {
   save(): Promise<boolean>
   /** the person gave the unsaved words up */
   discard(): void
+  /** nothing is written while the person is asked about the words */
+  hold(): void
   /** the page stays after all: it goes on writing what it holds */
   keep(): void
   retitle(title: string): void
@@ -122,6 +124,8 @@ export async function requestNoteClose(
   if (!page?.dirty) return true
   if (page.prompting) return false
   page.prompting = true
+  let leaving = false
+  page.hold()
   try {
     const words = LEAVE[page.language() === 'vi' ? 'vi' : 'en']
     const options: MessageBoxOptions = {
@@ -136,13 +140,14 @@ export async function requestNoteClose(
     const { response } = await (win
       ? dialog.showMessageBox(win, options)
       : dialog.showMessageBox(options))
-    if (response === 0) return await page.save()
+    if (response === 0) return (leaving = await page.save())
     if (response !== 1) return false
     page.discard()
     onDiscard?.()
-    return true
+    return (leaving = true)
   } finally {
     page.prompting = false
+    if (!leaving) page.keep()
   }
 }
 
@@ -154,9 +159,12 @@ export function noteRenamed(documentId: string, title: string): void {
 // The renderer and its chunks come only from the checked local Office bundle.
 // A private in-memory session gives each note its own origin storage and permissions.
 /** why somebody who may edit does not hold the page, for web's lock strip */
-function holderOf({ phase, holderName, since }: EditLockSessionView) {
+function holderOf({ phase, holderName, since, lostReason, byName }: EditLockSessionView) {
   if (phase === 'other') return { kind: 'other' as const, name: holderName, since }
   if (phase === 'self_elsewhere') return { kind: 'self' as const }
+  // a lost lock: the strip says why and offers to take the page up again
+  if (phase === 'lost' && lostReason !== 'session_revoked')
+    return { kind: 'free' as const, lost: { reason: lostReason ?? null, byName: byName ?? '' } }
   return phase === 'free' ? { kind: 'free' as const } : null
 }
 
@@ -279,11 +287,9 @@ export async function openNativeNote(
         }
         wc.send('note:flush')
       }),
-    discard: () => {
-      recovery.delete(draftKey)
-      // the window may still be asking about other tabs: nothing is written meanwhile
-      wc.send('note:hold', true)
-    },
+    discard: () => recovery.delete(draftKey),
+    // held also after "drop the changes": the window may still be asking about other tabs
+    hold: () => wc.send('note:hold', true),
     keep: () => wc.send('note:hold', false),
     retitle,
   }
@@ -318,15 +324,13 @@ export async function openNativeNote(
         check()
         return { ok: true, value }
       } catch (e) {
-        if (
-          affectsEditLock &&
-          e instanceof UniworkDocError &&
-          (e.serverCode === 'edit_lock_lost' ||
-            ['edit_locked', 'forbidden', 'permission_revoked'].includes(e.code))
-        ) {
-          canWrite = false
-          lock.markLostFromCommit(e)
-          if (!wc.isDestroyed()) wc.send('note:lock', false)
+        if (affectsEditLock && e instanceof UniworkDocError) {
+          const lost = e.serverCode === 'edit_lock_lost' || e.code === 'edit_locked'
+          const denied = !lost && (e.code === 'forbidden' || e.code === 'permission_revoked')
+          // only a lost permission ends writing: a lost lock tells the page itself, with the way back
+          if (denied) canWrite = false
+          if (lost || denied) lock.markLostFromCommit(e)
+          if (denied && !wc.isDestroyed()) wc.send('note:lock', false)
         }
         return {
           ok: false,
