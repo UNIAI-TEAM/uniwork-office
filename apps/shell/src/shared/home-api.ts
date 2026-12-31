@@ -1721,6 +1721,8 @@ export interface HomeApi {
   onUniworkShowDocuments?(
     cb: (request: { workspaceId: string; folderId?: string }) => void,
   ): () => void
+  /** Home listens to what a page asks of it: what waited for that comes now */
+  uniworkHomeReady?(): void
   /**
    * SAVE-01: the dialog's confirm - flush the editor, create the document in
    * My Folder (or the picked folder) and bind the tab to it in one call.
@@ -2316,6 +2318,8 @@ export const UNIWORK_DOC_CHANNELS = {
   showDocuments: 'uniwork-doc:show-documents',
   /** a page's "Hỏi Mind": the Home screen opens Mind about that document */
   showMind: 'uniwork-doc:show-mind',
+  /** send: Home listens to the two above; what waited for it is sent */
+  homeReady: 'uniwork-doc:home-ready',
   /** invoke() -> the native open dialog's pick, or null when cancelled (S18) */
   pickUploadFile: 'uniwork-doc:pick-upload-file',
   /** invoke(input) -> upload a local file as one document (S18) */

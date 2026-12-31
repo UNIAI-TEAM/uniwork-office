@@ -1,5 +1,6 @@
 import './stdio-guard'
 import { noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
+import { createHomeRequests } from './home-requests'
 import { execSync } from 'node:child_process'
 import {
   cpSync,
@@ -4854,6 +4855,9 @@ function registerDroppedFilesIpc(): void {
   guardedIpc.on(DROP_OPEN_CHANNEL, (_event, raw: unknown) =>
     handleDroppedFiles(raw, droppedFilesDeps()),
   )
+  guardedIpc.on(UNIWORK_DOC_CHANNELS.homeReady, (event) => {
+    if (event.sender === shellWindow?.webContents) homeRequests.ready(event.sender)
+  })
 }
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
@@ -6491,6 +6495,8 @@ function ensureTabManager(): TabManager {
   return tabManager
 }
 
+const homeRequests = createHomeRequests()
+
 /** where a UniWork page lives: the tab strip, or a window of its own once moved out */
 function noteHost(): NoteHost {
   return {
@@ -6514,13 +6520,16 @@ function noteHost(): NoteHost {
     goToDocuments: (workspaceId, folderId) => {
       revealShellWindow()
       tabManager?.openHomeTab()
-      shellWindow?.webContents.send(UNIWORK_DOC_CHANNELS.showDocuments, { workspaceId, folderId })
+      homeRequests.send(shellWindow?.webContents, UNIWORK_DOC_CHANNELS.showDocuments, {
+        workspaceId,
+        folderId,
+      })
     },
     canAskMind: () => uniworkDocs?.mindAvailable() ?? Promise.resolve(false),
     askMind: (about) => {
       revealShellWindow()
       tabManager?.openHomeTab()
-      shellWindow?.webContents.send(UNIWORK_DOC_CHANNELS.showMind, about)
+      homeRequests.send(shellWindow?.webContents, UNIWORK_DOC_CHANNELS.showMind, about)
     },
     starred: async (documentId) => {
       const stars = await uniworkDocs?.service.listStars()

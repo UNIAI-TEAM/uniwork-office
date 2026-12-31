@@ -1698,6 +1698,9 @@ const homeApi: HomeApi = {
     ipcRenderer.on(UNIWORK_DOC_CHANNELS.showDocuments, listener)
     return () => ipcRenderer.removeListener(UNIWORK_DOC_CHANNELS.showDocuments, listener)
   },
+  uniworkHomeReady() {
+    ipcRenderer.send(UNIWORK_DOC_CHANNELS.homeReady)
+  },
   onUniworkFirstSaveOpen(cb: (request: { path: string }) => void) {
     const listener = (_event: IpcRendererEvent, raw: unknown) => {
       const path = raw && typeof raw === 'object' ? (raw as { path?: unknown }).path : undefined

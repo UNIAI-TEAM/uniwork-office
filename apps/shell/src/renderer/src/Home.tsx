@@ -1499,16 +1499,21 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   )
   useEffect(() => {
     if (!pageBack) return
-    setPageBack(null)
     selectArea('uniwork')
-    if (uwWsState.workspaces?.some((w) => w.id === pageBack.workspaceId))
+    const workspaces = uwWsState.workspaces
+    // a new window has no workspace list yet: the place is kept until it has
+    if (workspaces === null) return
+    setPageBack(null)
+    if (workspaces.some((w) => w.id === pageBack.workspaceId))
       selectUniworkWorkspace(pageBack.workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageBack])
+  }, [pageBack, uwWsState.workspaces])
 
   // a page's "Hỏi Mind": Mind, with that document as what the next question is about
   // (the open request it raises brings New chat forward, as Ctrl/Cmd+J does)
   useEffect(() => window.aiOffice.onUniworkShowMind?.(requestAskUniAbout), [])
+  // after the listeners above: a window made for a page's request gets it now
+  useEffect(() => window.aiOffice.uniworkHomeReady?.(), [])
 
   const goHomeList = (next: 'recent' | 'starred' = 'recent') => {
     setView(next)
