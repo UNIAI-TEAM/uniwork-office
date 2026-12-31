@@ -84,7 +84,12 @@ import type { DocumentsHomeDoc, DocumentsHomeSubViewId } from './uniwork-home/do
 import type { DriveViewState as DocumentsHomeDriveView } from './uniwork-home/DriveList'
 import type { FolderMenuItem } from './uniwork-folders/FolderMenu'
 import { useOfflineToggle } from './OfflineToggle'
-import { noteAskUniAccount, requestAskUniAbout, useAskUniOpenRequest } from './askuni-entry'
+import {
+  knowAskUniAccount,
+  noteAskUniAccount,
+  requestAskUniAbout,
+  useAskUniOpenRequest,
+} from './askuni-entry'
 
 export const HOME_AREA_KEY = 'uniwork.wb.homeArea'
 export type HomeArea = 'uniwork' | 'device'
@@ -1516,7 +1521,8 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   useEffect(() => window.aiOffice.onUniworkShowMind?.(requestAskUniAbout), [])
   useEffect(() => window.aiOffice.onAccountStatus?.(noteAskUniAccount), [])
   // after the listeners above: a window made for a page's request gets it now
-  useEffect(() => window.aiOffice.uniworkHomeReady?.(), [])
+  // and only once it is known who is signed in
+  useEffect(() => void knowAskUniAccount().then(() => window.aiOffice.uniworkHomeReady?.()), [])
 
   const goHomeList = (next: 'recent' | 'starred' = 'recent') => {
     setView(next)

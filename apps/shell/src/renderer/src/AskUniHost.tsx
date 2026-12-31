@@ -9,6 +9,7 @@ import {
   refreshAskUniFlags,
   useAskUniAbout,
   useAskUniAccountEpoch,
+  useAskUniAccountKnown,
   useAskUniStreamFlag,
 } from './askuni-entry'
 import type { AskUniBridge, AskUniContext } from '../../shared/askuni-api'
@@ -97,11 +98,16 @@ function AskUniV2Gate({
   const reachable = !!about && workspaces.some((w) => w.id === about.workspaceId)
   // asked from a page of a workspace this account is not in: it is said, and no chip is taken
   const [refused, setRefused] = useState(false)
+  // each refusal is told to the box: the page it still names goes, as when another one is taken
+  const [refusals, setRefusals] = useState(0)
   useEffect(() => {
     if (!about || !ctx) return
     setRefused(!reachable)
     if (reachable) setPickedWorkspace(about.workspaceId)
-    else consumeAskUniAbout()
+    else {
+      setRefusals((n) => n + 1)
+      consumeAskUniAbout()
+    }
   }, [about, ctx, reachable])
   const pendingFocus = useMemo(
     () =>
@@ -117,6 +123,7 @@ function AskUniV2Gate({
         pendingFocus={pendingFocus}
         onPendingFocusConsumed={consumeAskUniAbout}
         notice={refused ? t('askUniErrForbidden') : undefined}
+        refusedSeq={refusals}
         onNoticeDone={() => setRefused(false)}
         workspaceId={workspaceId}
         workspaces={workspaces}
@@ -181,6 +188,7 @@ export function AskUniHost({
   const { t } = useI18n()
   const flag = useAskUniStreamFlag()
   const accountEpoch = useAskUniAccountEpoch()
+  const accountKnown = useAskUniAccountKnown()
   const rootRef = useRef<HTMLDivElement>(null)
   const seenToken = useRef(0)
   const wantFocus = useRef((focusToken ?? 0) > 0)
@@ -221,10 +229,10 @@ export function AskUniHost({
       clearTimeout(giveUp)
       observer.disconnect()
     }
-  }, [focusToken, visible, flag.loaded, flag.enabled])
+  }, [focusToken, visible, flag.loaded, flag.enabled, accountKnown])
 
   let body: ReactElement
-  if (!flag.loaded) {
+  if (!flag.loaded || (flag.enabled && !accountKnown)) {
     body = (
       <>
         <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>

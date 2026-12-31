@@ -192,16 +192,47 @@ const epochListeners = new Set<() => void>()
  * asked about is dropped, and the box that may have taken it starts over.
  */
 export function noteAskUniAccount(status: AccountStatus): void {
-  const next = status.loggedIn ? (status.profile?.accountId ?? status.email ?? '?') : ''
+  // the profile outlives a lost connection or a locked keystore: the same person, whatever the state
+  const next = status.profile?.accountId ?? (status.loggedIn ? (status.email ?? '?') : '')
   if (next === account) return
   const known = account
   account = next
-  // the first push that names somebody changes nobody
-  if (known === undefined && next !== '') return
-  setAbout(null)
-  accountEpoch += 1
+  // naming somebody before anything was taken changes nobody
+  if (known !== undefined || next === '') {
+    setAbout(null)
+    accountEpoch += 1
+  }
   for (const l of epochListeners) l()
 }
+
+function accountCall(): (() => Promise<AccountStatus>) | undefined {
+  const b = (window as unknown as { aiOffice?: { accountStatus?: () => Promise<AccountStatus> } })
+    .aiOffice
+  return typeof b?.accountStatus === 'function' ? b.accountStatus.bind(b) : undefined
+}
+
+let accountRead: Promise<void> | null = null
+let accountAnswered = false
+
+/**
+ * Asks main who is signed in, once. A question or a context is taken only after it, so that a push
+ * naming somebody else counts as a change.
+ */
+export function knowAskUniAccount(): Promise<void> {
+  return (accountRead ??= (async () => {
+    try {
+      const status = await accountCall()?.()
+      // a push that came meanwhile is newer than this answer
+      if (status && account === undefined) noteAskUniAccount(status)
+    } catch {
+      // unread: the first push is then the first anyone hears
+    }
+    accountAnswered = true
+    for (const l of epochListeners) l()
+  })())
+}
+
+const accountKnown = (): boolean => accountAnswered || account !== undefined || !accountCall()
 
 function subscribeEpoch(cb: () => void): () => void {
   epochListeners.add(cb)
@@ -210,6 +241,12 @@ function subscribeEpoch(cb: () => void): () => void {
   }
 }
 const epochSnap = (): number => accountEpoch
+
+/** false until main has said who is signed in */
+export function useAskUniAccountKnown(): boolean {
+  useEffect(() => void knowAskUniAccount(), [])
+  return useSyncExternalStore(subscribeEpoch, accountKnown, accountKnown)
+}
 
 /** moves with every change of account: a key for what belongs to one */
 export function useAskUniAccountEpoch(): number {
@@ -253,6 +290,8 @@ export function resetAskUniEntryForTests(): void {
   about = null
   account = undefined
   accountEpoch = 0
+  accountRead = null
+  accountAnswered = false
   flagState = { loaded: false, enabled: false }
   flagStamp = 0
   flagInFlight = null

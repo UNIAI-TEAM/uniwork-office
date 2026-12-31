@@ -105,16 +105,22 @@ describe('Ask UNI v2 panel', () => {
   const box = () => host.querySelector('textarea') as HTMLTextAreaElement
   const thread = () => host.querySelector('[data-testid="thread"]')
   const trigger = () => host.querySelector('button.askuni2-title-btn') as HTMLButtonElement
-  async function typeAndSend(q: string): Promise<void> {
+  async function type(q: string): Promise<void> {
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box(), q)
       box().dispatchEvent(new Event('input', { bubbles: true }))
     })
+  }
+  async function send(): Promise<void> {
     await act(async () => {
       box().dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
       )
     })
+  }
+  async function typeAndSend(q: string): Promise<void> {
+    await type(q)
+    await send()
   }
   async function openHistory(): Promise<void> {
     await act(async () => trigger().click())
@@ -469,6 +475,26 @@ describe('Ask UNI v2 panel', () => {
         (host.querySelector('[data-chip="focus"] button') as HTMLButtonElement).click(),
       )
       expect(suggestions()).not.toBeNull()
+    })
+
+    it('drops the old page when another one is refused: nothing goes to it', async () => {
+      mocks.stream.state = { status: 'done', conversationId: 'c1' }
+      await mount({ pendingFocus: page })
+      await typeAndSend('About Q3')
+      await adopt('c1')
+      mocks.stream.ask.mockClear()
+      await type('And this one?')
+
+      await mount({ notice: 'You may not see this.', refusedSeq: 1 })
+
+      expect(host.querySelector('[data-chip="focus"]')).toBeNull()
+      expect((host.querySelector('textarea') as HTMLTextAreaElement).value).toBe('And this one?')
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe('You may not see this.')
+      await send()
+      const asked = mocks.stream.ask.mock.calls[0]![0]
+      expect(asked.question).toBe('And this one?')
+      expect(asked.conversationId).toBeUndefined()
+      expect(asked).not.toHaveProperty('focus')
     })
 
     it('says why a page cannot be asked about, until something else is asked', async () => {

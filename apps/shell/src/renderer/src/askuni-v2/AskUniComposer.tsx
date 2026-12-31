@@ -45,6 +45,8 @@ export interface AskUniComposerProps {
   /** an entry point's focus (the document tab) that becomes the chip once */
   pendingFocus?: { kind: AskUniFocusKind; id: string; label?: string }
   onPendingFocusConsumed?: () => void
+  /** moves when an entry point's question was refused: the page in the box goes */
+  refusedSeq?: number
   /** told whether a page or a mention chip is in the box */
   onChips?: (attached: boolean) => void
   onSend: (input: AskUniComposerInput) => void
@@ -129,6 +131,7 @@ export function AskUniComposer({
   selection,
   pendingFocus,
   onPendingFocusConsumed,
+  refusedSeq = 0,
   onSend,
   onStop,
   onChips,
@@ -179,6 +182,13 @@ export function AskUniComposer({
     // kindLabel only reads the language, which a pending focus does not outlive
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingFocus])
+
+  const lastRefusal = useRef(refusedSeq)
+  useEffect(() => {
+    if (lastRefusal.current === refusedSeq) return
+    lastRefusal.current = refusedSeq
+    setFocus(null)
+  }, [refusedSeq])
 
   const pick = (p: MentionPick) => {
     if (!trigger) return

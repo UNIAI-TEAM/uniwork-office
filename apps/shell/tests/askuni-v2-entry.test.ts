@@ -362,6 +362,8 @@ describe('Ask UNI v2 entry points', () => {
       await flush()
       expect(mocks.panelProps.current!['notice']).toBe(en.askUniErrForbidden)
       expect(mocks.panelProps.current!['pendingFocus']).toBeUndefined()
+      // and the box is told, so that the page it still names goes
+      expect(mocks.panelProps.current!['refusedSeq']).toBe(1)
       // a page that can be asked about takes the words away
       await act(async () =>
         requestAskUniAbout({ workspaceId: WS_A.id, documentId: 'd1', title: 'Mine' }),
@@ -394,6 +396,42 @@ describe('Ask UNI v2 entry points', () => {
 
       expect(mocks.panelProps.current!['pendingFocus']).toBeUndefined()
       // a new box: nothing the old one had taken is left in it
+      expect(panel()).not.toBe(before)
+    })
+
+    it('keeps the box of the same account while the server cannot be reached', async () => {
+      noteAskUniAccount(signedIn('a'))
+      await mountHost()
+      await act(async () => requestAskUniAbout(asked))
+      await flush()
+      const before = panel()
+      await act(async () =>
+        noteAskUniAccount({
+          loggedIn: false,
+          state: 'server-unreachable',
+          profile: { accountId: 'a' },
+        } as never),
+      )
+      await flush()
+      expect(panel()).toBe(before)
+      expect(mocks.panelProps.current!['pendingFocus']).toMatchObject({ label: 'Theirs alone' })
+    })
+
+    it('asks who is signed in before it takes anything, so a first push can differ', async () => {
+      let answer: (status: unknown) => void = () => {}
+      installBridge({
+        accountStatus: () => new Promise((resolve) => (answer = resolve)),
+      })
+      await mountHost()
+      expect(context).not.toHaveBeenCalled()
+      expect(panel()).toBeNull()
+      await act(async () => answer(signedIn('a')))
+      await flush()
+      const before = panel()
+      expect(before).not.toBeNull()
+
+      await act(async () => noteAskUniAccount(signedIn('b')))
+      await flush()
       expect(panel()).not.toBe(before)
     })
 
