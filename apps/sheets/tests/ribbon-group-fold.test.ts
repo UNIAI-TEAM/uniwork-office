@@ -161,6 +161,32 @@ describe('folded ribbon group popup', () => {
     expect(isOpen('appGroupEditing')).toBe(false)
   })
 
+  it('stays open for the second click that locks the Format Painter', async () => {
+    const press = (detail: number): Promise<void> =>
+      act(async () => {
+        group('appGroupClipboard')
+          .querySelector('button[aria-label="Format Painter"]')!
+          .dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
+      })
+    vi.useFakeTimers()
+    try {
+      await click(fold('appGroupClipboard'))
+      await press(1)
+      expect(isOpen('appGroupClipboard')).toBe(true)
+      await press(2)
+      expect(isOpen('appGroupClipboard')).toBe(false)
+      expect(commands).toEqual(['format-painter', 'format-painter:dblclick'])
+
+      // a single click closes it a moment later
+      await click(fold('appGroupClipboard'))
+      await press(1)
+      await act(async () => void vi.advanceTimersByTime(500))
+      expect(isOpen('appGroupClipboard')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps both underline kinds and their state in the split button', async () => {
     const font = group('appGroupFont')
     await click(font.querySelector('.color-tool-caret[aria-label="Underline"]')!)

@@ -4080,6 +4080,7 @@ function Ribbon({
             {t('appVisualCopy')}
           </button>
           <button
+            data-double-click
             data-tip={t('appFormatPainterTip')}
             aria-label={t('appFormatPainter')}
             aria-pressed={formatPainterActive}
@@ -5112,6 +5113,9 @@ function ZoomBox({
   )
 }
 
+/** the longest a system waits for a second click by default */
+const DOUBLE_CLICK_MS = 500
+
 function RibbonGroup({
   id,
   label,
@@ -5136,6 +5140,8 @@ function RibbonGroup({
   const iconRef = useRef<HTMLSpanElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const foldRef = useRef<HTMLButtonElement>(null)
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(closeTimer.current), [open])
   useDismissablePopover(open, () => setOpen(false), { inside: () => [groupRef.current] })
   useEscapeClose(open, () => {
     const group = groupRef.current
@@ -5201,7 +5207,11 @@ function RibbonGroup({
           // menu of its own (aria-haspopup) keeps it open
           if (!open) return
           const button = (event.target as HTMLElement).closest('button')
-          if (button && !button.hasAttribute('aria-haspopup')) setOpen(false)
+          if (!button || button.hasAttribute('aria-haspopup')) return
+          // a button that also takes a double-click has to stay for the second one
+          if (button.hasAttribute('data-double-click') && event.detail === 1)
+            closeTimer.current = setTimeout(() => setOpen(false), DOUBLE_CLICK_MS)
+          else setOpen(false)
         }}
       >
         {children}
