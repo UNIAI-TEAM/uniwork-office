@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mkdtemp, readdir, readFile } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -108,7 +108,16 @@ for (const end of ['a crash', 'quitting'] as const)
       await exited
     }
 
-    const { userDataDir } = first
+    let { userDataDir } = first
+    if (process.platform === 'win32' && end === 'a crash') {
+      // Windows can keep a killed app's lock file for minutes, and a launch on
+      // that profile quits at once: go on with a copy of what the crash left
+      const left = userDataDir
+      userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-e2e-crashed-'))
+      for (const entry of await readdir(left))
+        // Chromium's own files may still be locked; the app's are what matters here
+        await cp(join(left, entry), join(userDataDir, entry), { recursive: true }).catch(() => {})
+    }
     const next = await launchShell({ videoDir: 'sheets-recover-new-next', userDataDir, env })
     try {
       const sheets = await waitForPageWithUrl(next.app, '://sheets/')

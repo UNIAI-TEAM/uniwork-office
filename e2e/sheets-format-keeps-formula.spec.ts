@@ -88,7 +88,9 @@ test('sheets: a formula cell goes on calculating after it was formatted', async 
     await (await revealRibbonControl(sheets, bold)).click()
     await cells('select', 3)
     await cells('type over', 3)
-    await sheets.keyboard.press('Control+z')
+    // Ctrl+Z is a menu shortcut, which a key sent by Playwright does not reach
+    // while a ribbon button has the focus
+    await sheets.locator('button[aria-label="Undo"]').click()
     await expect.poll(look, { timeout: 10_000 }).toEqual(formulas(1))
 
     // The area is loaded again after this.
