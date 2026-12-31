@@ -1,5 +1,6 @@
 import { formatRangeRef } from '../domain/cell-address'
 import { rowsFromFilterMask, validFilterRowMask } from '../shared/filter-row-mask'
+import { areaOnGrid } from '../shared/grid-bounds'
 
 /// Writes a declarative filter snapshot into worksheet XML: the
 /// `<autoFilter>` element (with per-column value / custom criteria) plus row
@@ -142,7 +143,7 @@ export function applyTableFilterState(
 }
 
 function serializeAutoFilter(filter: NonNullable<SheetFilterState['filter']>): string {
-  const ref = formatRangeRef(filter.range, 'explicit')
+  const ref = formatRangeRef(areaOnGrid(filter.range), 'explicit')
   const columns = [...filter.columns]
     .sort((left, right) => left.colId - right.colId)
     .map((column) => serializeFilterColumn(column, 0))

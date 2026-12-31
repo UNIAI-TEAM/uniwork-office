@@ -1076,6 +1076,7 @@ const SAVE_ERROR_PATTERNS = [
   ['The password of a UniWork document cannot be changed', 'appPasswordChangeUniwork'],
   ['its password cannot be changed', 'appPasswordChangeReadOnly'],
   ['Save the restored workbook first', 'appPasswordChangeRestored'],
+  ['off the end of the sheet', 'appSaveErrPushedOff'],
 ] as const
 
 export function localizeSaveError(message: string): string | null {

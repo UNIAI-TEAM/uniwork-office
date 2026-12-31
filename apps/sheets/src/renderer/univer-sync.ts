@@ -136,6 +136,7 @@ import {
 import { isPlainArithmeticFormula } from './formula-cached-fallback'
 import { degradeQuadraticFormulaCells } from './formula-cost'
 import { extractFunctionNames } from './formula-functions'
+import { areaOnGrid } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { DEFAULT_SHORT_DATE, setSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import {
   getWorkbookMdw,
@@ -6879,12 +6880,9 @@ export function collectDvStates(
       rules: rules.map(({ rule }) => {
         const { ranges, ...rest } = rule
         return {
-          ranges: (ranges ?? []).map((range) => ({
-            startRow: range.startRow,
-            endRow: range.endRow,
-            startColumn: range.startColumn,
-            endColumn: range.endColumn,
-          })),
+          ranges: (ranges ?? []).map(({ startRow, endRow, startColumn, endColumn }) =>
+            areaOnGrid({ startRow, endRow, startColumn, endColumn }),
+          ),
           rule: rest,
         }
       }),
