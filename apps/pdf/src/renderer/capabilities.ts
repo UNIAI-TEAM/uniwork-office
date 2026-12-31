@@ -32,6 +32,8 @@ import { createCapabilityReader } from '@genoffice/ui/capabilities'
  * | saveStatus       | the ribbon-row Saving / Unsaved / Saved / Save failed text (the web     |
  * |                  | host header owns the save state)                                        |
  * | viewOnlyChip     | the ribbon-row "View only" text (one host banner owns it on the web)    |
+ * | printLayouts     | the print dialog's paper, page layouts, Page Setup, manual two-sided and   |
+ * |                  | Save as PDF: the sheets are laid out main-side (desktop only)              |
  * | desktopOpen      | (web) the "Open in app" action of the "use the app" messages; granted   |
  * |                  | by the host only while its own launch action is available               |
  */
@@ -58,6 +60,7 @@ export type PdfCapability =
   | 'pdfReduceSize'
   | 'pdfAttachmentsWrite'
   | 'redaction'
+  | 'printLayouts'
   | 'saveStatus'
   | 'viewOnlyChip'
   | 'desktopOpen'

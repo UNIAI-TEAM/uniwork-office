@@ -12,19 +12,51 @@ async function positionedRun(commands = 'BT /F1 16 Tf 55 650 Td [(Slot) -12500 (
   return doc.save()
 }
 
+async function textItems(bytes: Uint8Array) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const doc = await getDocument({ data: bytes.slice(), useSystemFonts: true }).promise
+  try {
+    const { items } = await (await doc.getPage(1)).getTextContent()
+    return items.flatMap((i) =>
+      'str' in i && i.str.trim() ? [{ str: i.str, x: i.transform[4] as number }] : [],
+    )
+  } finally {
+    await doc.loadingTask.destroy()
+  }
+}
+
+const slotEdit = (rect: [number, number, number, number]) => ({
+  pageIndex: 0,
+  rect,
+  oldText: 'Slot',
+  newText: 'WW',
+  fontSize: 16,
+})
+
 describe('repeated text in a single positioned text object', () => {
   it.each([
     [284, 646, 317, 665], // inside the container: direct fragment path
     [280, 637, 350, 685], // low rect coverage: text-first rescue
-  ] as const)('keeps both columns when only one occurrence is selected (%s)', async (...rect) => {
+  ] as const)('edits the selected column only, both keeping their place (%s)', async (...rect) => {
     const bytes = await positionedRun()
-    const edit = {
-      pageIndex: 0,
-      rect: [...rect] as [number, number, number, number],
-      oldText: 'Slot',
-      newText: 'WW',
-      fontSize: 16,
-    }
+    const edit = slotEdit([...rect])
+    const before = await textItems(bytes)
+    expect(before.map((i) => i.str)).toEqual(['Slot', 'Slot'])
+    const [validation] = await validateTextEdits(bytes, [edit])
+    expect(validation!.reason).toBeNull()
+    const out = await applyTextEdits(bytes, [edit])
+    expect(out.skipped).toEqual([])
+    const after = await textItems(out.bytes)
+    expect(after.map((i) => i.str)).toEqual(['Slot', 'WW'])
+    after.forEach((item, i) => expect(item.x).toBeCloseTo(before[i]!.x, 1))
+  })
+
+  it.each([
+    [50, 646, 320, 665], // covers both columns
+    [150, 646, 200, 665], // sits between them
+  ] as const)('refuses a rect that singles out neither column (%s)', async (...rect) => {
+    const bytes = await positionedRun()
+    const edit = slotEdit([...rect])
     const [validation] = await validateTextEdits(bytes, [edit])
     expect(validation!.reason).toBeTruthy()
     const out = await applyTextEdits(bytes, [edit])
