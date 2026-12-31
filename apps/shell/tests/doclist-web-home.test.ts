@@ -755,6 +755,21 @@ describe('Gắn sao on the lists (web useDocumentFavorites, DocStarAction)', () 
     expect(count()).toBe('2')
   })
 
+  // jsdom has no default action: a button is pressed only when no handler on the way up took the key
+  // (Enter presses on keydown, Space on keyup, as a browser does)
+  const press = async (key: 'Enter' | ' ') => {
+    const target = document.activeElement as HTMLElement
+    const send = (type: string) =>
+      target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }))
+    await act(async () => {
+      const down = send('keydown')
+      if (down && key === 'Enter') target.click()
+      const up = send('keyup')
+      if (down && up && key === ' ') target.click()
+    })
+    await flush()
+  }
+
   // the same button, so the keyboard stays where it was
   it('keeps the focus on the star it was pressed on, in the list and on a card', async () => {
     for (const [layout, at] of [
@@ -766,11 +781,11 @@ describe('Gắn sao on the lists (web useDocumentFavorites, DocStarAction)', () 
       const button = at('b').querySelector<HTMLButtonElement>('.dh-star-add')!
       expect(button.getAttribute('aria-pressed')).toBe('false')
       button.focus()
-      await click(button)
+      await press('Enter')
       expect(document.activeElement).toBe(button)
       expect(button.getAttribute('aria-pressed')).toBe('true')
       expect(button.getAttribute('aria-label')).toBe('Bỏ gắn sao b.docx')
-      await click(button)
+      await press(' ')
       expect(document.activeElement).toBe(button)
       expect(button.getAttribute('aria-pressed')).toBe('false')
       await act(async () => {
