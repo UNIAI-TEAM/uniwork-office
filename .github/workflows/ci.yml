@@ -7,9 +7,9 @@ name: CI
 
 on:
   push:
-    branches: [main, 'dev_*', 'release_*']
+    branches: [develop, main]
   pull_request:
-    branches: [main]
+    branches: [develop, main]
   workflow_dispatch:
 
 concurrency:

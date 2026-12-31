@@ -2,6 +2,24 @@
 
 Guidance for AI agents and human contributors working in this repo.
 
+## Branches (mandatory)
+
+- `develop` is the default branch and holds the work in progress. `main` holds
+  what is released: installers and web packages are published from it alone.
+- Start every branch from `develop` and open its pull request into `develop`.
+  Name it after the task: `feature/UNI-nnn-<slug>`, `fix/UNI-nnn-<slug>`,
+  `port/genoffice-<yyyymm>-<slug>` for upstream changes, `ci/`, `docs/` or
+  `chore/` for the rest.
+- Nobody pushes to `develop` or `main`, administrators included. `main` takes a
+  pull request from `develop` only, merged with a merge commit
+  (`.github/workflows/main-from-develop.yml` checks where it comes from).
+- A pull request into `develop` is merged as soon as it is reviewed and CI is
+  green. While CI is red or has not finished, only a repository administrator
+  may merge, and says why in the pull request.
+- Merging into `main` is a release decision of the project owner. An agent never
+  does it, and never publishes a release, without the owner's word.
+- A merged branch is deleted. Do not reuse it.
+
 ## Theming rules (mandatory)
 
 The suite supports light / dark / system UI themes. The switching mechanism is a
