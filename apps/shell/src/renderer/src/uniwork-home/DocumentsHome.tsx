@@ -125,6 +125,7 @@ import {
   fetchDocumentsHomePage,
   fetchDocumentsHomeSources,
   fetchStarred,
+  fetchOtherStars,
   folderCardsUnderTypePick,
   getDocumentsHomeNavEntry,
   type DocumentsHomeNavEntry,
@@ -537,6 +538,10 @@ const EMPTY_PAGE: PageState = {
   loadedPages: 0,
   seq: 0,
 }
+
+/** a row Được chia sẻ với tôi lists from another workspace than the one on screen */
+const inOtherWorkspace = (doc: { workspaceId?: string }, workspaceId: string): boolean =>
+  !!doc.workspaceId && doc.workspaceId !== workspaceId
 
 export function DocumentsHome({
   workspaceId,
@@ -955,6 +960,23 @@ export function DocumentsHome({
       live = false
     }
   }, [workspaceId, listTick, onStarredPage, starsTick])
+  // a row of another workspace (Được chia sẻ với tôi) has its star there, which the read above never
+  // holds; the sidebar still counts this workspace's only
+  const [otherStars, setOtherStars] = useState<ReadonlyMap<string, string>>(new Map())
+  const hasOtherRows = page.items.some((doc) => inOtherWorkspace(doc, workspaceId))
+  useEffect(() => {
+    if (!hasOtherRows || !canFavoriteDocuments()) return
+    let live = true
+    const api = window.aiOffice as unknown as DocumentsHomeApiAdapter
+    void fetchOtherStars(api, workspaceId)
+      .then((at) => {
+        if (live && at) setOtherStars(at)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [workspaceId, listTick, hasOtherRows, starsTick])
   const starredPageWhole =
     onStarredPage &&
     query.length === 0 &&
@@ -2356,12 +2378,18 @@ export function DocumentsHome({
     const res = star ? await favoriteDocument(doc.id) : await unfavoriteDocument(doc.id)
     favoritingRef.current.delete(doc.id)
     if (res.ok) {
-      setStars((prev) => {
-        const at = new Map(prev.ws === workspaceId ? prev.at : [])
+      const marked = (before: ReadonlyMap<string, string>) => {
+        const at = new Map(before)
         if (star) at.set(doc.id, doc.updatedAt)
         else at.delete(doc.id)
-        return { ws: workspaceId, at }
-      })
+        return at
+      }
+      if (inOtherWorkspace(doc, workspaceId)) setOtherStars(marked)
+      else
+        setStars((prev) => ({
+          ws: workspaceId,
+          at: marked(prev.ws === workspaceId ? prev.at : new Map()),
+        }))
       setStarsTick((n) => n + 1)
       const message = t(star ? 'uhStarDone' : 'uhUnstarDone', { title: doc.title })
       announce(message)
@@ -2814,12 +2842,14 @@ export function DocumentsHome({
           ? rows.filter((doc) => docMatchesQuery(doc, query))
           : rows.filter((doc) => docMatchesUpdated(doc, wireFilters))
         : rows
-    const marked =
-      stars.ws !== workspaceId
-        ? named
-        : named.map((doc) =>
-            stars.at.has(doc.id) ? { ...doc, favoritedAt: stars.at.get(doc.id) } : doc,
-          )
+    const marked = named.map((doc) => {
+      const at = inOtherWorkspace(doc, workspaceId)
+        ? otherStars.get(doc.id)
+        : stars.ws === workspaceId
+          ? stars.at.get(doc.id)
+          : undefined
+      return at === undefined ? doc : { ...doc, favoritedAt: at }
+    })
     // only the home and a folder draw cards; a collection screen lists its folders among the
     // files, as the web's
     if (subView !== 'workspace' && subView !== 'my-folder') return { folders: [], files: marked }
@@ -2845,6 +2875,7 @@ export function DocumentsHome({
     subView,
     index,
     stars,
+    otherStars,
     workspaceId,
     myFolderLabel,
   ])

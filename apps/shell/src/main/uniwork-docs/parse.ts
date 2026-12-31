@@ -7,6 +7,7 @@ import type {
   UniworkFolderNode,
   UniworkSourceFile,
   UniworkSourceListPage,
+  UniworkStar,
   UniworkSystemKind,
 } from '../../shared/home-api'
 import { UniworkDocError } from './errors'
@@ -515,6 +516,28 @@ export function parseDocumentList(raw: unknown, workspaceId: string): DocumentLi
  * (the live row, created or already there). It fails closed on a missing time and on an answer for
  * another document, so a wrong body never reads as "starred".
  */
+/** UNI-3045: the organization's stars; a row without an id or a time says nothing and is left out */
+export function parseStars(raw: unknown): UniworkStar[] {
+  const body = record(raw)
+  if (!Array.isArray(body.favorites)) bad()
+  return body.favorites.flatMap((value) => {
+    const row = record(value)
+    const { document_id: documentId, favorited_at: favoritedAt, workspace_id: workspaceId } = row
+    return typeof documentId === 'string' &&
+      documentId &&
+      typeof favoritedAt === 'string' &&
+      favoritedAt
+      ? [
+          {
+            documentId,
+            workspaceId: typeof workspaceId === 'string' ? workspaceId : '',
+            favoritedAt,
+          },
+        ]
+      : []
+  })
+}
+
 export function parseDocumentFavorite(raw: unknown, documentId: string): { favoritedAt: string } {
   const favorite = record(record(raw).favorite)
   if (favorite.document_id !== documentId) bad()

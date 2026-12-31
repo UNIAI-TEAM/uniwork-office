@@ -16,6 +16,7 @@ import type {
   UniworkFolderQuery,
   UniworkListSort,
   UniworkResult,
+  UniworkStar,
   UniworkSourceFile,
   UniworkSourceListPage,
   UniworkSourceListQuery,
@@ -426,6 +427,7 @@ export interface DocumentsHomeApiAdapter {
       DocumentsHomeWireSort,
   ) => Promise<UniworkResult<UniworkDocListPage>>
   /** UNI-2047 B6: Gắn sao - the SV-2 route reads the types and the sort only */
+  uniworkListStars?: () => Promise<UniworkResult<UniworkStar[]>>
   uniworkListFavorites?: (
     q: {
       workspaceId: string
@@ -503,6 +505,24 @@ export async function fetchStarred(
     cursor = result.value.nextCursor
   }
   return starred
+}
+
+/**
+ * The stars kept in other workspaces, for the rows Được chia sẻ với tôi lists from them: the route
+ * above is one workspace's, the organization's list says where each star is (web
+ * `useDocumentFavorites`). Null when it cannot be read.
+ */
+export async function fetchOtherStars(
+  api: DocumentsHomeApiAdapter,
+  workspaceId: string,
+): Promise<ReadonlyMap<string, string> | null> {
+  const result = await api.uniworkListStars?.()
+  if (!result?.ok) return null
+  return new Map(
+    result.value
+      .filter((star) => star.workspaceId !== workspaceId)
+      .map((star) => [star.documentId, star.favoritedAt]),
+  )
 }
 
 export async function fetchDocumentsHomePage(

@@ -455,6 +455,13 @@ export interface UniworkDocFavoriteResult {
   favoritedAt: string
 }
 
+/** UNI-3045: one star of the caller, and the workspace its document is in */
+export interface UniworkStar {
+  documentId: string
+  workspaceId: string
+  favoritedAt: string
+}
+
 /** FD-11: the three entry kinds the folder tree holds */
 export type UniworkEntryKind = 'folder' | 'file' | 'page'
 
@@ -1671,6 +1678,11 @@ export interface HomeApi {
   uniworkListFavorites(
     q: { workspaceId: string; cursor?: string; limit?: number } & UniworkListFilters,
   ): Promise<UniworkResult<UniworkDocListPage>>
+  /**
+   * UNI-3045: every star of the caller in the selected organization, for rows of another
+   * workspace (Được chia sẻ với tôi); `uniworkListFavorites` answers for one workspace only.
+   */
+  uniworkListStars(): Promise<UniworkResult<UniworkStar[]>>
   /** UNI-2047 B6: Gắn sao (idempotent) */
   uniworkFavoriteDocument(
     documentId: string,
@@ -2420,6 +2432,8 @@ export const UNIWORK_DOC_CHANNELS = {
   shelveDocument: 'uniwork-doc:shelve-document',
   /** invoke(q) -> the caller's stars in one workspace, newest star first (UNI-2047 B6, SV-2) */
   listFavorites: 'uniwork-doc:list-favorites',
+  /** invoke() -> every star of the caller in the selected organization (UNI-3045) */
+  listStars: 'uniwork-doc:list-stars',
   /** invoke(documentId) -> Gắn sao (UNI-2047 B6; idempotent) */
   favoriteDocument: 'uniwork-doc:favorite-document',
   /** invoke(documentId) -> Bỏ gắn sao (UNI-2047 B6; idempotent) */

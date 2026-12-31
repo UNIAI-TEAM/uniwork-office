@@ -30,6 +30,7 @@ import {
   parseCommitLookup,
   parseDetail,
   parseDocumentFavorite,
+  parseStars,
   parseDocumentList,
   parseDocumentRef,
   parseArchiveImpact,
@@ -59,7 +60,11 @@ import type {
 } from './parse'
 import { parseUploadSession, parseUploadSessionComplete } from './parse'
 import { parseDocumentManageRef, parseDocumentShelveResult, type DocumentManageRef } from './parse'
-import type { UniworkDocFavoriteResult, UniworkDocShelveResult } from '../../shared/home-api'
+import type {
+  UniworkDocFavoriteResult,
+  UniworkDocShelveResult,
+  UniworkStar,
+} from '../../shared/home-api'
 import { normalizeTypePicks } from './type-picks'
 
 /**
@@ -202,6 +207,8 @@ export interface UniworkDocsClient {
     } & UniworkListFilters,
   ): Promise<DocumentListResult>
   /** UNI-2047 B6: Gắn sao (`POST /documents/{id}/favorite`, idempotent) */
+  /** UNI-3045: every star of the caller in one organization; the route has no paging */
+  listStars(orgId: string): Promise<UniworkStar[]>
   favorite(documentId: string): Promise<UniworkDocFavoriteResult>
   /** UNI-2047 B6: Bỏ gắn sao (`DELETE /documents/{id}/favorite`, idempotent) */
   unfavorite(documentId: string): Promise<void>
@@ -1115,6 +1122,16 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         ),
         nextCursor: page.nextCursor,
       }
+    },
+
+    async listStars(orgId) {
+      const raw = await send({
+        method: 'GET',
+        route: `/orgs/${id(orgId)}/documents/favorites`,
+        timeoutMs: metadataTimeout,
+        read: json,
+      })
+      return parseStars(raw)
     },
 
     async favorite(documentId) {

@@ -340,6 +340,63 @@ describe('DocumentsHome: the Starred screen', () => {
     expect(count()).toBe('2')
   })
 
+  // Được chia sẻ với tôi holds files of other workspaces, whose stars the list of ws-1 never has
+  it('keeps the star of a row of another workspace through the next read, and takes it off', async () => {
+    const stars = new Map([
+      ['a', 'ws-1'],
+      ['y', 'ws-2'],
+    ])
+    api.uniworkListSharedWithMe!.mockImplementation(async () =>
+      ok({
+        documents: [doc({ id: 'x', workspaceId: 'ws-2' }), doc({ id: 'y', workspaceId: 'ws-2' })],
+        nextCursor: null,
+      }),
+    )
+    favorites = async () =>
+      ok({ documents: STARRED.filter((d) => stars.has(d.id)), nextCursor: null })
+    api.uniworkListStars = vi.fn(async () =>
+      ok(
+        [...stars].map(([documentId, workspaceId]) => ({
+          documentId,
+          workspaceId,
+          favoritedAt: iso(2026, 10, 20, 9, 0),
+        })),
+      ),
+    )
+    api.uniworkFavoriteDocument!.mockImplementation(async (id: string) => {
+      stars.set(id, 'ws-2')
+      return ok({ favoritedAt: iso(2026, 10, 21, 11, 0) })
+    })
+    api.uniworkUnfavoriteDocument!.mockImplementation(async (id: string) => {
+      stars.delete(id)
+      return ok(undefined)
+    })
+    const star = (id: string) =>
+      host.querySelector<HTMLButtonElement>(
+        `[data-doc-id="${id}"] :is(.dh-star-btn, .dh-star-add)`,
+      )!
+    const count = () =>
+      sidebarSlot.querySelector('[data-nav="starred"] .dh-nav-count')?.textContent ?? null
+    await mount('shared-with-me')
+    expect(star('y').getAttribute('aria-pressed')).toBe('true')
+    expect(count()).toBe('1')
+
+    api.uniworkListStars.mockClear()
+    api.uniworkListFavorites!.mockClear()
+    await click(star('x'))
+    // both reads after the star have answered
+    expect(api.uniworkListFavorites).toHaveBeenCalledTimes(1)
+    expect(api.uniworkListStars).toHaveBeenCalledTimes(1)
+    expect(star('x').getAttribute('aria-pressed')).toBe('true')
+    expect(count()).toBe('1')
+
+    await click(star('x'))
+    expect(api.uniworkUnfavoriteDocument).toHaveBeenCalledWith('x')
+    expect(star('x').getAttribute('aria-pressed')).toBe('false')
+    expect(star('y').getAttribute('aria-pressed')).toBe('true')
+    expect(count()).toBe('1')
+  })
+
   it('lists Gắn sao in the sub-nav and opens it from there', async () => {
     await mount('workspace')
     expect(navLabels()).toContain('Gắn sao')
