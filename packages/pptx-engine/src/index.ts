@@ -64,7 +64,7 @@ import {
   type NewTableOptions,
 } from './insert'
 import { BLANK_SLIDE_XML } from './blank'
-import { escapeXmlAttr, maxRelationshipIdNumber } from './xml-utils'
+import { escapeXmlAttr, maxRelationshipIdNumber, xmlAttr } from './xml-utils'
 import { elementSpid, pruneTimingForSpids } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
 import { ensureCreationId, resolveElementRefs } from './identity'
@@ -2968,20 +2968,15 @@ export function editChartElement(
 
   // Find the chart part path (looked up from the slide rels)
   const { archive } = opened
-  const relsPath = relsPathFor(slide.path)
-  const rels = archive.readText(relsPath)
-  if (!rels) return false
 
   // Find the r:id in originalXml
-  const rIdInFrame = /r:id=["']([^"']+)["']/.exec(el.anchor.originalXml)
-  if (!rIdInFrame) return false
-  const rId = rIdInFrame[1]!
+  const rId = xmlAttr(el.anchor.originalXml, 'r:id')
+  if (!rId) return false
 
   // Find the chart part path in the rels
-  const relRe = new RegExp(`Id=["']${escapeRegex(rId)}["'][^>]*Target=["']([^"']+)["']`)
-  const relMatch = relRe.exec(rels)
-  if (!relMatch) return false
-  const sourcePath = resolveTarget(slide.path, relMatch[1]!)
+  const rel = archive.readRels(slide.path).get(rId)
+  if (!rel) return false
+  const sourcePath = resolveTarget(slide.path, rel.target)
 
   // Read existing chart data (used to fill unspecified fields)
   const existing = chartEl.chart
@@ -3110,7 +3105,7 @@ function ownedChartPart(
         resolveTarget(s.path, rel.target) === chartPath,
     ),
   )
-  const chartRef = `(<(?:c|cx):chart\\b[^>]*\\br:id=)(["'])${escapeRegex(rId)}\\2`
+  const chartRef = `(<(?:c|cx):chart\\b[^>]*\\br:id\\s*=\\s*)(["'])${escapeRegex(rId)}\\2`
   const sameSlideRefs = slide.elements.reduce(
     (n, e) => n + (e.anchor.originalXml.match(new RegExp(chartRef, 'g'))?.length ?? 0),
     0,
@@ -4195,8 +4190,9 @@ export interface ElementClipboardItem {
 }
 
 // Quote-agnostic like the other relationship scanners: a slide written by a
-// producer that prefers single quotes still names its rIds.
-const RID_ATTR_RE = /\br:(?:embed|link|id)\s*=\s*(["'])(rId\d+)\1/g
+// producer that prefers single quotes still names its rIds. Copy collects with
+// this and paste renumbers with it, so both see the same attributes.
+const RID_ATTR_RE = /\b(r:(?:embed|link|id)\s*=\s*)(["'])(rId\d+)\2/g
 
 /** Copy: grab the element's current XML and the relationships it references (part paths that pictures/charts etc. point at). */
 export function copyElementData(
@@ -4211,7 +4207,7 @@ export function copyElementData(
   const contentTypes: Record<string, string> = {}
   const seen = new Set<string>()
   for (const m of xml.matchAll(RID_ATTR_RE)) {
-    const rid = m[2]!
+    const rid = m[3]!
     if (seen.has(rid)) continue
     seen.add(rid)
     const rel = slideRels.get(rid)
@@ -4322,8 +4318,8 @@ export function pasteElements(
     }
     // every id at once: one pass cannot turn a renamed id into another rel's old id
     if (renamed.size) {
-      xml = xml.replace(/\br:(embed|link|id)="(rId\d+)"/g, (all, attr: string, old: string) =>
-        renamed.has(old) ? `r:${attr}="${renamed.get(old)}"` : all,
+      xml = xml.replace(RID_ATTR_RE, (all, attr: string, q: string, old: string) =>
+        renamed.has(old) ? `${attr}${q}${renamed.get(old)}${q}` : all,
       )
     }
     xml = xml.replace(
