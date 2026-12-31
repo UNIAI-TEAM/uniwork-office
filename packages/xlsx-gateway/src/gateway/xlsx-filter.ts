@@ -53,11 +53,43 @@ const CUSTOM_OPERATORS = new Set([
   'lessThanOrEqual',
 ])
 
+const AUTO_FILTER = /<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/
+
+/// Criteria the reader leaves out of the snapshot (table_styles.rs and
+/// worksheet.rs): the grid cannot show them, so the user cannot have removed them.
+const UNREAD_CRITERIA = /<(?:\w+:)?(?:dateGroupItem|dynamicFilter|top10|colorFilter|iconFilter)\b/
+
+/// The columns of the saved filter, with the file's own XML for those the
+/// snapshot cannot carry. A snapshot without any criteria is Clear Filter and
+/// clears those too.
+function serializeColumns(
+  columns: readonly FilterColumnState[],
+  offset: number,
+  existing: string | undefined,
+): string {
+  const written = columns
+    .map((column) => ({
+      colId: column.colId + offset,
+      xml: serializeFilterColumn(column, offset),
+    }))
+    .filter(({ xml }) => xml !== '')
+  if (written.length === 0) return ''
+  const edited = new Set(written.map(({ colId }) => colId))
+  for (const [xml, id] of (existing ?? '').matchAll(
+    /<filterColumn\b[^>]*?\bcolId=["']([0-9]+)["'][^>]*?(?:\/>|>[\s\S]*?<\/filterColumn>)/g,
+  )) {
+    const colId = Number(id)
+    if (!edited.has(colId) && UNREAD_CRITERIA.test(xml)) written.push({ colId, xml })
+  }
+  return written
+    .sort((left, right) => left.colId - right.colId)
+    .map(({ xml }) => xml)
+    .join('')
+}
+
 export function applyFilterState(worksheetXml: string, state: SheetFilterState): string {
-  const element = state.filter === null ? '' : serializeAutoFilter(state.filter)
-  const existing = /<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/.exec(
-    worksheetXml,
-  )
+  const existing = AUTO_FILTER.exec(worksheetXml)
+  const element = state.filter === null ? '' : serializeAutoFilter(state.filter, existing?.[0])
   let xml = worksheetXml
   if (existing) {
     xml =
@@ -112,9 +144,8 @@ export function applyTableFilterState(
   route: TableFilterRoute,
   filter: SheetFilterState['filter'],
 ): string {
-  const filterPattern = /<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/
   if (route.headerRowCount === 0) {
-    return tableXml.replace(filterPattern, '')
+    return tableXml.replace(AUTO_FILTER, '')
   }
   const ref = formatRangeRef(
     { ...route.area, endRow: route.area.endRow - route.totalsRowCount },
@@ -130,24 +161,24 @@ export function applyTableFilterState(
         throw new FilterEditError('A filter column falls outside its table and cannot be saved.')
       }
     }
-    const columns = [...filter.columns]
-      .sort((left, right) => left.colId - right.colId)
-      .map((column) => serializeFilterColumn(column, offset))
-      .join('')
+    const columns = serializeColumns(filter.columns, offset, AUTO_FILTER.exec(tableXml)?.[0])
     if (columns !== '') element = `<autoFilter ref="${ref}">${columns}</autoFilter>`
   }
-  if (filterPattern.test(tableXml)) {
-    return tableXml.replace(filterPattern, () => element)
+  if (AUTO_FILTER.test(tableXml)) {
+    return tableXml.replace(AUTO_FILTER, () => element)
   }
   return tableXml.replace(/<table\b[^>]*>/, (open) => `${open}${element}`)
 }
 
-function serializeAutoFilter(filter: NonNullable<SheetFilterState['filter']>): string {
+function serializeAutoFilter(
+  filter: NonNullable<SheetFilterState['filter']>,
+  existing: string | undefined,
+): string {
   const ref = formatRangeRef(areaOnGrid(filter.range), 'explicit')
-  const columns = [...filter.columns]
-    .sort((left, right) => left.colId - right.colId)
-    .map((column) => serializeFilterColumn(column, 0))
-    .join('')
+  // colIds count from the left edge: another corner is another filter
+  const corner = ref.split(':')[0]!
+  const sameFilter = new RegExp(`\\bref=["']${corner}[:"']`).test(existing ?? '')
+  const columns = serializeColumns(filter.columns, 0, sameFilter ? existing : undefined)
   return columns === ''
     ? `<autoFilter ref="${ref}"/>`
     : `<autoFilter ref="${ref}">${columns}</autoFilter>`

@@ -5,7 +5,11 @@ import {
   applyCellEditsToXlsx,
   assertOnlyTouchedEntriesChanged,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
-import { applyFilterState, FilterEditError } from '@genoffice/xlsx-gateway/gateway/xlsx-filter'
+import {
+  applyFilterState,
+  applyTableFilterState,
+  FilterEditError,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-filter'
 import { buildStructureFixture } from './fixture-builder'
 
 const AREA = { startRow: 0, endRow: 9, startColumn: 0, endColumn: 3 }
@@ -92,6 +96,43 @@ describe('applyFilterState', () => {
     })
     expect(removed).not.toContain('autoFilter')
     expect(removed).toContain('<row r="2"><c r="A2">')
+  })
+
+  describe('criteria the grid cannot show', () => {
+    const january =
+      '<filterColumn colId="0"><filters><dateGroupItem year="2026" month="1" dateTimeGrouping="month"/></filters></filterColumn>'
+    const region = (value: string) =>
+      `<filterColumn colId="1"><filters><filter val="${value}"/></filters></filterColumn>`
+    const top = '<filterColumn colId="2"><top10 val="5"/></filterColumn>'
+    const autoFilter = `<autoFilter ref="B2:D10">${january}${region('North')}${top}</autoFilter>`
+    const range = { startRow: 1, endRow: 9, startColumn: 1, endColumn: 3 }
+    const south = { range, columns: [{ colId: 1, values: ['South'] }] }
+    const kept = `<autoFilter ref="B2:D10">${january}${region('South')}${top}</autoFilter>`
+    const state = { sheetName: 'Data', hiddenRows: [], visibilityRange: range }
+    const sheet = `<worksheet><sheetData/>${autoFilter}</worksheet>`
+    const table = `<table ref="B2:D10" headerRowCount="1">${autoFilter}</table>`
+    const route = { area: range, headerRowCount: 1, totalsRowCount: 0 }
+
+    it('stay when another column of the filter changes', () => {
+      expect(applyFilterState(sheet, { ...state, filter: south })).toContain(kept)
+      expect(applyTableFilterState(table, route, south)).toContain(kept)
+    })
+
+    it('give way to a new filter on their own column', () => {
+      const filter = { range, columns: [{ colId: 0, values: ['1/5/2026'] }] }
+      const saved = applyTableFilterState(table, route, filter)
+      expect(saved).not.toContain('dateGroupItem')
+      expect(saved).toContain(`<filter val="1/5/2026"/></filters></filterColumn>${top}`)
+      expect(saved).not.toContain('North')
+    })
+
+    it('go with Clear Filter and do not move to a filter elsewhere', () => {
+      expect(applyTableFilterState(table, route, { range, columns: [] })).not.toContain(
+        'filterColumn',
+      )
+      const moved = { ...south, range: { ...range, startColumn: 2 } }
+      expect(applyFilterState(sheet, { ...state, filter: moved })).not.toContain('dateGroupItem')
+    })
   })
 
   it('serializes custom criteria and rejects unknown operators', () => {
