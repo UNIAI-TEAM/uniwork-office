@@ -2612,10 +2612,56 @@ fn light_table_style_carries_border_color() {
     assert_eq!(table.header_font_color.as_deref(), Some("#000000"));
 }
 
+/// A sheet-level column filtered by date groups stays criteria-less rather
+/// than restoring as an empty value list.
+#[test]
+fn date_group_filter_column_stays_criteria_less() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><autoFilter ref="A1:B9"><filterColumn colId="0"><filters><dateGroupItem year="2024" month="3" dateTimeGrouping="month"/></filters></filterColumn><filterColumn colId="1"><filters><filter val="kept"/></filters></filterColumn></autoFilter></worksheet>"#,
+        ),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let sheet_id = metadata.sheets[0].id.clone();
+    let range = CellRange {
+        start_row: 0,
+        end_row: 0,
+        start_column: 0,
+        end_column: 0,
+    };
+    let result = loop {
+        let result = sessions
+            .read_range(&metadata.session_id, &sheet_id, &range)
+            .unwrap();
+        if result.indexing_complete {
+            break result;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert!(result.auto_filter.is_some());
+    let col_ids: Vec<usize> = result
+        .auto_filter_columns
+        .iter()
+        .map(|c| c.col_id)
+        .collect();
+    assert_eq!(col_ids, [1]);
+}
+
 /// The table part's own <autoFilter> criteria round-trip onto the table
 /// metadata: checked values (with the blank flag), comparison criteria, and
 /// table-relative colId offsets. A bare <filterColumn hiddenButton/> and a
-/// color-filter-only column stay criteria-less, like the sheet level.
+/// color-filter-only column stay criteria-less, like the sheet level, and so
+/// does one with a date group, which has no value-list form.
 #[test]
 fn reads_table_filter_column_criteria() {
     let (_dir, path) = open_fixture(&[
@@ -2637,7 +2683,7 @@ fn reads_table_filter_column_criteria() {
         ),
         (
             "xl/tables/table1.xml",
-            r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="T" displayName="T" ref="A1:C9"><autoFilter ref="A1:C9"><filterColumn colId="0"><filters blank="1"><filter val="Tello &amp; Co"/><filter val="Café"/></filters></filterColumn><filterColumn colId="1"><customFilters and="1"><customFilter operator="greaterThan" val="5"/><customFilter operator="lessThanOrEqual" val="20"/></customFilters></filterColumn><filterColumn colId="2"><colorFilter dxfId="0"/></filterColumn><filterColumn colId="3" hiddenButton="1"/></autoFilter><tableColumns count="4"><tableColumn id="1" name="C1"/><tableColumn id="2" name="C2"/><tableColumn id="3" name="C3"/><tableColumn id="4" name="C4"/></tableColumns><tableStyleInfo showRowStripes="1"/></table>"#,
+            r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="T" displayName="T" ref="A1:C9"><autoFilter ref="A1:C9"><filterColumn colId="0"><filters blank="1"><filter val="Tello &amp; Co"/><filter val="Café"/></filters></filterColumn><filterColumn colId="1"><customFilters and="1"><customFilter operator="greaterThan" val="5"/><customFilter operator="lessThanOrEqual" val="20"/></customFilters></filterColumn><filterColumn colId="2"><colorFilter dxfId="0"/></filterColumn><filterColumn colId="3" hiddenButton="1"/><filterColumn colId="4"><filters blank="1"><filter val="with a date"/><dateGroupItem year="2024" dateTimeGrouping="year"/></filters></filterColumn></autoFilter><tableColumns count="5"><tableColumn id="1" name="C1"/><tableColumn id="2" name="C2"/><tableColumn id="3" name="C3"/><tableColumn id="4" name="C4"/><tableColumn id="5" name="C5"/></tableColumns><tableStyleInfo showRowStripes="1"/></table>"#,
         ),
     ]);
     let mut sessions = WorkbookSessions::new();

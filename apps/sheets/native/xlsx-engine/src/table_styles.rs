@@ -732,6 +732,16 @@ pub(crate) fn read_sheet_tables(
                         }
                     }
                 }
+                // A date group has no value-list form: restoring the column's
+                // other entries alone would filter differently and save without it.
+                Event::Start(element) | Event::Empty(element)
+                    if in_auto_filter && element.local_name().as_ref() == "dateGroupItem" =>
+                {
+                    if let Some(column) = filter_column.as_mut() {
+                        column.values = None;
+                        column.blank = false;
+                    }
+                }
                 Event::Start(element) | Event::Empty(element)
                     if in_auto_filter && element.local_name().as_ref() == "customFilters" =>
                 {
@@ -792,27 +802,13 @@ pub(crate) fn read_sheet_tables(
                 {
                     filter_active = true;
                 }
-                Event::Start(element) | Event::Empty(element)
-                    if element.local_name().as_ref() == "autoFilter" =>
-                {
+                Event::Start(element) if element.local_name().as_ref() == "autoFilter" => {
                     in_auto_filter = true;
                 }
                 Event::End(element)
                     if element.local_name().as_ref() == "autoFilter" =>
                 {
                     in_auto_filter = false;
-                }
-                Event::Start(element) | Event::Empty(element)
-                    if in_auto_filter && element.local_name().as_ref() == "filterColumn" =>
-                {
-                    filter_column = attribute_value(&element, "colId")?
-                        .and_then(|value| value.parse::<usize>().ok())
-                        .map(|col_id| FilterColumnCriteria {
-                            col_id,
-                            values: None,
-                            blank: false,
-                            customs: None,
-                        });
                 }
                 // Match by local name so `x:`-prefixed writers are covered,
                 // but require a ref attribute: the extLst twin <x14:table
