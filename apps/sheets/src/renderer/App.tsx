@@ -536,12 +536,14 @@ import { installIfsEmptySetFix } from './ifs-empty-set'
 import { installExcel365Aggregators } from './excel-365-aggregators'
 import { installExcel365Functions } from './excel-365-functions'
 import { installEmptyMaxArgumentFix } from './empty-max-argument'
+import { installFailedFormulaFix } from './failed-formula'
 import { installFormulaLocaleCoercion } from './formula-locale-coercion'
 import { installCriteriaCompareCacheFix } from './criteria-compare-cache'
 import { installIrrFix } from './irr-function'
 import { installRateFallback } from './rate-function'
 import { installYearfracFix } from './yearfrac-function'
 import { installLookupArrayVectorFix } from './lookup-vector'
+import { installOffsetFix } from './offset-function'
 import {
   handleRibbonCommand as handleRibbonCommandImpl,
   type RibbonCommandContext,
@@ -2971,6 +2973,10 @@ export function App({
     const ifsEmptySetDisposable = installIfsEmptySetFix(runtime)
     // TODAY is the local date, and EDATE stays within the month.
     const dateFunctionsDisposable = installDateFunctions(runtime)
+    // OFFSET(A1,0,0,2.5,1) has two rows.
+    const offsetDisposable = installOffsetFix(runtime)
+    // One formula that fails doesn't stop all the others.
+    const failedFormulaDisposable = installFailedFormulaFix(runtime)
     // SUM(Costs) uses the new cells of Costs after a row was inserted there.
     const definedNameCacheDisposable = installDefinedNameCacheFix(runtime)
     // GROUPBY/PIVOTBY with Excel's bare-function argument shape.
@@ -4740,6 +4746,8 @@ export function App({
       ifsEmptySetDisposable.dispose()
       emptyArgumentDisposable.dispose()
       dateFunctionsDisposable.dispose()
+      offsetDisposable.dispose()
+      failedFormulaDisposable.dispose()
       definedNameCacheDisposable.dispose()
       excel365AggregatorsDisposable.dispose()
       excel365Disposable.dispose()
