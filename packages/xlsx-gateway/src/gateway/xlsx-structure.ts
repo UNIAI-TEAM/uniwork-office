@@ -13,7 +13,13 @@ import {
   type TableRowRefusal,
 } from './table-rows'
 import type { WorkbookStyleEdit } from '../shared/edit-schemas'
-import { areaOnGrid, MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'
+import {
+  areaOnGrid,
+  GRID_COLUMN,
+  GRID_ROW,
+  MAX_GRID_COLUMNS,
+  MAX_GRID_ROWS,
+} from '../shared/grid-bounds'
 import { decodeXmlText } from './xlsx-escapes'
 
 export type StructuralOp =
@@ -2330,20 +2336,25 @@ export function shiftCellArea(area: CellArea, ops: readonly StructuralOp[]): Cel
 }
 
 // A1-style token, optionally sheet-qualified: cell, cell range, whole-column
-// range, or whole-row range. The leading guard keeps defined-name characters
-// from being misread as references. The unquoted sheet qualifier accepts any
-// Unicode letter — Excel allows unquoted non-ASCII sheet names (Arabic, CJK),
-// and an ASCII-only qualifier made such references invisible to every
-// consumer (the formula closure then never loaded their precedents).
-export const FORMULA_REFERENCE_PATTERN = new RegExp(
-  "(^|[^\\p{L}\\p{N}_.$'!:])" +
-    "(?:('(?:[^']|'')+'|[\\p{L}_][\\p{L}\\p{N}_.]*)!)?" +
-    '(\\$?[A-Z]{1,3}\\$?[0-9]+(?::\\$?[A-Z]{1,3}\\$?[0-9]+)?' +
-    '|\\$?[A-Z]{1,3}:\\$?[A-Z]{1,3}' +
-    '|\\$?[0-9]+:\\$?[0-9]+)' +
-    '(?![0-9\\p{L}_(])',
-  'gu',
-)
+// range, or whole-row range. The guards at both ends keep defined-name characters
+// from being misread as references (FY24.Budget). The unquoted sheet qualifier
+// accepts any Unicode letter — Excel allows unquoted non-ASCII sheet names
+// (Arabic, CJK), and an ASCII-only qualifier made such references invisible to
+// every consumer (the formula closure then never loaded their precedents). It
+// can also be [1]Data, a sheet of another workbook, or JAN:DEC, all sheets from
+// JAN to DEC. Neither is the name of a sheet, so qualifierMatches says no.
+const SHEET_NAME = '[\\p{L}_][\\p{L}\\p{N}_.]*'
+const referencePattern = (column: string, row: string): RegExp =>
+  new RegExp(
+    "(^|[^\\p{L}\\p{N}_.\\\\$'!:])" +
+      `(?:('(?:[^']|'')+'|(?:\\[[^[\\]]+\\])?${SHEET_NAME}(?::${SHEET_NAME})?)!)?` +
+      `(\\$?${column}\\$?${row}(?::\\$?${column}\\$?${row})?` +
+      `|\\$?${column}:\\$?${column}` +
+      `|\\$?${row}:\\$?${row})` +
+      '(?![\\p{L}\\p{N}_.\\\\(!])',
+    'gu',
+  )
+export const FORMULA_REFERENCE_PATTERN = referencePattern(GRID_COLUMN, GRID_ROW)
 
 /// A formula's text after rows move, read off desktop Excel.
 export function moveFormulaRows(
@@ -2520,12 +2531,15 @@ function shiftReferenceToken(token: string, shift: Shift, axis: Axis): string | 
   )
 }
 
+/// After an insert, the end of a range in the app's model can be past the grid.
+const REFERENCE_PAST_GRID = referencePattern('[A-Z]{1,3}', '[0-9]+')
+
 /// The same as areaOnGrid for the ranges in a formula.
 export function formulaOnGrid(formula: string): string {
   // most formulas name no row of seven digits and no column past XFD
   if (!/[0-9]{7}|X(?:F[E-Z]|[G-Z][A-Z])|[YZ][A-Z]{2}/.test(formula)) return formula
   return mapReferenceText(formula, (segment) =>
-    segment.replace(FORMULA_REFERENCE_PATTERN, (full: string) =>
+    segment.replace(REFERENCE_PAST_GRID, (full: string) =>
       full.replace(/[$A-Z0-9]+:[$A-Z0-9]+$/, rangeOnGrid),
     ),
   )
