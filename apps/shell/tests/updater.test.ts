@@ -395,6 +395,24 @@ describe('initAutoUpdater', () => {
     expect(quitAndInstall).toHaveBeenCalledWith(true, true)
   })
 
+  it('leaves the installer to whoever asks about unsaved work first', async () => {
+    const { initAutoUpdater } = await loadUpdater()
+    let install: (() => void) | undefined
+    initAutoUpdater(
+      () => null,
+      'stable',
+      () => true,
+      (next) => (install = next),
+    )
+    updaterState.listeners.get('update-available')!({ version: '0.2.0' })
+    lastShownActions().onInstall()
+    vi.advanceTimersByTime(0)
+    expect(install).toBeDefined()
+    expect(quitAndInstall).not.toHaveBeenCalled()
+    install!()
+    expect(quitAndInstall).toHaveBeenCalledWith(true, true)
+  })
+
   it('does not re-prompt for a version the user dismissed this session', async () => {
     const { initAutoUpdater } = await loadUpdater()
     initAutoUpdater(() => null)

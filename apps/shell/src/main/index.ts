@@ -1,6 +1,7 @@
 import './stdio-guard'
 import { noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
 import { createHomeRequests } from './home-requests'
+import { createInstallOnQuit } from './install-on-quit'
 import { execSync } from 'node:child_process'
 import {
   cpSync,
@@ -8218,7 +8219,12 @@ app.whenReady().then(async () => {
   setUpdateCheckInvoker(() => void checkForUpdatesNow())
   // every app's Settings entry (⌘, / Ctrl+,) lands on the shell's Settings view
   setSettingsInvoker(() => openSettingsView())
-  initAutoUpdater(() => shellWindow, currentUpdateChannel(), autoUpdateCheckEnabled)
+  initAutoUpdater(
+    () => shellWindow,
+    currentUpdateChannel(),
+    autoUpdateCheckEnabled,
+    installOnQuit.request,
+  )
   persistUniWorkApiOriginFromEnv(APP_SETTINGS_PATH())
   // UniWork account: register the active channel's sign-in scheme, restore the
   // session in the background (after the proxy install), then route held callbacks
@@ -8362,8 +8368,10 @@ app.on('window-all-closed', () => {
 
 /** set by before-quit, cleared when a close prompt vetoes the quit: lets the shell close guard resume a quit its async prompt path cancelled */
 let appQuitInFlight = false
+const installOnQuit = createInstallOnQuit(() => app.quit())
 function clearQuitInFlight(): void {
   appQuitInFlight = false
+  installOnQuit.callOff()
   sessionSnapshot.onQuitVetoed()
 }
 setDetachedQuitVetoedListener(clearQuitInFlight)
@@ -8390,6 +8398,14 @@ app.on('will-quit', (event) => {
     void finishEditLockWillQuit(
       (capMs) => uniworkDocs?.service.releaseAllEditLocks(capMs) ?? Promise.resolve(),
     ).then(() => quitAgainAfterWillQuit(() => app.quit()))
+    return
+  }
+  // every window closed and the locks went back: now the installer may start. It quits the app
+  // again, and that quit goes on below
+  const install = installOnQuit.take()
+  if (install) {
+    event.preventDefault()
+    quitAgainAfterWillQuit(install)
     return
   }
   sessionSnapshot.onQuitCommitted()
