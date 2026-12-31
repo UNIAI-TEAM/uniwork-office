@@ -8875,6 +8875,7 @@ export function queueVisualInstall(
         ? { onEdit: (visualId, changes) => shapeEditRef.current(visualId, changes) }
         : undefined,
     )
+    state.installedVisualSheetId = sheetId
   }, 100)
 }
 

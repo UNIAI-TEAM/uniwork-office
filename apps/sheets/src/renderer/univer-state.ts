@@ -61,6 +61,8 @@ export interface LazyWorkbookState {
   /// `state.file.sessionId` at call time, so swapping it here re-points the
   /// whole workbook at the new session without threading a second id through.
   file: WorkbookFile
+  /// Sheet owning the currently mounted floating drawings.
+  installedVisualSheetId?: string
   readonly generation: number
   readonly loadedRanges: Map<string, IRange>
   /// Sheets duplicated this session from a streaming source: Univer's copy

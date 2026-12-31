@@ -59,3 +59,30 @@ export function sheetMetrics(worksheet: WorksheetLike, visible: boolean): SheetM
     maxRow: XLSX_MAX_ROW,
   }
 }
+
+const ROW_GEOMETRY_MUTATIONS = new Set([
+  'sheet.mutation.set-worksheet-row-height',
+  'sheet.mutation.set-worksheet-row-auto-height',
+  'sheet.mutation.set-row-hidden',
+  'sheet.mutation.set-row-visible',
+])
+
+/// Whether a row mutation can move or resize one of the mounted drawings: it
+/// names a row at or above the last row one of them reaches. Rows further down
+/// leave them alone.
+export function rowChangeReachesDrawings(
+  mutationId: string,
+  params: unknown,
+  frames: readonly { readonly toRow: number }[],
+): boolean {
+  if (!ROW_GEOMETRY_MUTATIONS.has(mutationId) || frames.length === 0) return false
+  const lastRow = Math.max(...frames.map((frame) => frame.toRow))
+  const { ranges, rowsAutoHeightInfo } = (params ?? {}) as {
+    ranges?: readonly { readonly startRow: number }[]
+    rowsAutoHeightInfo?: readonly { readonly row: number }[]
+  }
+  return Boolean(
+    ranges?.some((range) => range.startRow <= lastRow) ||
+    rowsAutoHeightInfo?.some((info) => info.row <= lastRow),
+  )
+}
