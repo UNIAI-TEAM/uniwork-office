@@ -270,7 +270,8 @@ function bodyOf(req: AskUniStreamRequest): Record<string, unknown> {
     conversation_id: req.conversationId ?? '',
     question: req.question,
     locale: req.locale,
-    mode: ASKUNI_MODE,
+    // only the surface with the proposal card names another mode (Home)
+    mode: req.mode ?? ASKUNI_MODE,
     ...(req.focus ? { focus: { kind: req.focus.kind, id: req.focus.id } } : {}),
     ...(req.mentions?.length
       ? { mentions: req.mentions.map((m) => ({ kind: m.kind, id: m.id })) }

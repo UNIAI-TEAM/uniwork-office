@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createAskUniProposalClient } from '../src/main/uniwork-askuni/proposal-client'
 import { createAskUniProposalService } from '../src/main/uniwork-askuni/proposal-service'
 import { createAskUniStreamClient, parseMessage } from '../src/main/uniwork-askuni/stream-client'
+import { parseStreamRequest } from '../src/main/uniwork-askuni/stream-service'
 import type { FetchLike } from '../src/main/uniwork-docs/client'
 
 /**
@@ -267,6 +268,31 @@ describe('what the stream and a stored answer carry', () => {
       [ROW_A, true],
       [ROW_B, false],
     ])
+  })
+})
+
+describe('the mode sent with a question', () => {
+  const sentMode = async (mode?: unknown) => {
+    const req = parseStreamRequest({ workspaceId: 'ws1', question: 'q', locale: 'vi', mode })
+    if (!req) return null
+    let body: Blob | undefined
+    await createAskUniStreamClient({
+      apiOrigin: 'https://uniwork.example',
+      authorized: (call) => call('tok'),
+      isSignedIn: () => true,
+      fetch: async (_url, init) => {
+        body = init.body as Blob
+        return refusal(500, 'x')
+      },
+    }).stream(req, { signal: new AbortController().signal, onEvent: () => {} })
+    return JSON.parse(await body!.text()).mode as string
+  }
+
+  it('is ask unless the surface with the card names another', async () => {
+    expect(await sentMode()).toBe('ask')
+    expect(await sentMode('plan')).toBe('plan')
+    expect(await sentMode('auto')).toBe('auto')
+    expect(await sentMode('all')).toBeNull()
   })
 })
 

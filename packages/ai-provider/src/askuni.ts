@@ -164,6 +164,8 @@ export interface AskUniStreamRequest {
   mentions?: AskUniObjectRef<AskUniMentionKind>[]
   model?: AskUniModel
   effort?: AskUniEffort
+  /** how Mind's changes are approved: what the mode button shows. Left out, the app sends `ask` */
+  mode?: AskUniWriteMode
 }
 
 /**

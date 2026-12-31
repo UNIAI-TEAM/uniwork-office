@@ -1257,6 +1257,7 @@ const homeApi: HomeApi = {
         : {}),
       ...(r.model !== undefined ? { model: r.model } : {}),
       ...(r.effort !== undefined ? { effort: r.effort } : {}),
+      ...(r.mode !== undefined ? { mode: r.mode } : {}),
     }
     return asAskUniStreamStart(await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.stream, forwarded))
   },
