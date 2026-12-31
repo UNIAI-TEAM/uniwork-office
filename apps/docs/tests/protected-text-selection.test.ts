@@ -181,8 +181,11 @@ describe('selecting text inside an embedded object', () => {
     })
     editor.view.dom.dispatchEvent(next)
     expect(next.defaultPrevented).toBe(false)
+    // ProseMirror reads an unhandled paste 50 ms later; the editor and its page are gone by then
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
     const paste = new Event('paste', { bubbles: true, cancelable: true })
     editor.view.dom.dispatchEvent(paste)
+    vi.useRealTimers()
     expect(paste.defaultPrevented).toBe(false)
     drag.mockRestore()
     editor.destroy()
