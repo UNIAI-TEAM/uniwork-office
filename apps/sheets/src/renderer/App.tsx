@@ -397,6 +397,7 @@ import { installFilteredCopyHook } from './filtered-copy'
 import { installRuleMoves } from './rule-moves'
 import { installSortFormulaRefs } from './sort-formula-refs'
 import { installDeletedLineInfo } from './deleted-line-info'
+import { installPinyinSortCompare } from './sort-pinyin-compare'
 import { installFilterRangeOutlineSuppression } from './filter-range-outline'
 import { createSheetTabActions } from './sheet-tab-actions'
 import { installVeryHiddenSheetGuard } from './very-hidden-sheets'
@@ -2921,6 +2922,8 @@ export function App({
     const ruleMovesDisposable = installRuleMoves(runtime)
     // Undoing a deletion gives heights and hidden rows back to the right rows.
     const deletedLineInfoDisposable = installDeletedLineInfo(runtime)
+    // Chinese text sorts by pinyin instead of code point in the built-in sort comparator.
+    const pinyinSortCompareDisposable = installPinyinSortCompare(runtime)
     // Excel-compatible TSV plain text (TRUE/FALSE, quoted newlines).
     const tsvClipboardDisposable = installTsvClipboardFix(runtime)
     // Formula view: swap formula cells to their formula text per sheet.
@@ -4750,6 +4753,7 @@ export function App({
       sortFormulaRefsDisposable.dispose()
       ruleMovesDisposable.dispose()
       deletedLineInfoDisposable.dispose()
+      pinyinSortCompareDisposable.dispose()
       tsvClipboardDisposable.dispose()
       formulaViewDisposable.dispose()
       formulaTextDisposable.dispose()
