@@ -548,6 +548,7 @@ import { installCriteriaCompareCacheFix } from './criteria-compare-cache'
 import { installDbFix } from './db-function'
 import { installIrrFix } from './irr-function'
 import { installLargeSamples } from './large-samples'
+import { installRangeAggregateCache } from './range-aggregate-cache'
 import { installRateFallback } from './rate-function'
 import { installYearfracFix } from './yearfrac-function'
 import { installAccrintFix } from './accrint-function'
@@ -3017,6 +3018,8 @@ export function App({
     // Repeated *IF(S) '=' compares on text columns survive the inverted-
     // index cache when the criteria was number-coerced ("2026-06").
     const criteriaCompareCacheDisposable = installCriteriaCompareCacheFix()
+    // =B2/SUM($B$2:$B$9001) in 9,000 rows adds up the range once, not 9,000 times.
+    const rangeAggregateCacheDisposable = installRangeAggregateCache()
     // Escaped quotes ("") no longer shift lexer indices and silently
     // rewrite committed formulas.
     const formulaLexerFixDisposable = installFormulaLexerFix(runtime)
@@ -4794,6 +4797,7 @@ export function App({
       excel365Disposable.dispose()
       localeCoercionDisposable.dispose()
       criteriaCompareCacheDisposable.dispose()
+      rangeAggregateCacheDisposable.dispose()
       formulaLexerFixDisposable.dispose()
       definedNameOperandDisposable.dispose()
       sheetRenameFixDisposable.dispose()
