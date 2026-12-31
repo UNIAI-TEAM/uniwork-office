@@ -3058,33 +3058,56 @@ function groupByPage(
 }
 
 /** Whether the drawn glyphs among `chars`, one text object and so one line, stand in
-    columns. Along a slant the loose boxes say nothing of the gaps, so there the
-    distance between glyph origins decides. */
-function runHoldsColumns(m: Pdfium, textPage: number, chars: number[], size: number): boolean {
-  const buf = m._malloc(16)
+    columns. Along a slant the loose boxes say nothing of the gaps, so there the gap
+    is what the step between two origins leaves after the first glyph's advance. */
+function runHoldsColumns(
+  m: Pdfium,
+  textPage: number,
+  t: PageTextObj,
+  chars: number[],
+  size: number,
+): boolean {
+  const buf = m._malloc(24)
   try {
     const boxes: Rect[] = []
-    const origins: [number, number][] = []
+    const glyphs: { cp: number; x: number; y: number }[] = []
     for (const ci of chars) {
       if (m._FPDFText_IsGenerated(textPage, ci) === 1) continue
       m._FPDFText_GetText(textPage, ci, 1, buf)
-      if (/\s/.test(String.fromCharCode(m.HEAPU8[buf]! + m.HEAPU8[buf + 1]! * 0x100))) continue
+      const cp = m.HEAPU8[buf]! + m.HEAPU8[buf + 1]! * 0x100
+      if (/\s/.test(String.fromCharCode(cp))) continue
       if (!m._FPDFText_GetCharOrigin(textPage, ci, buf, buf + 8)) continue
-      origins.push([m.HEAPF64[buf >> 3]!, m.HEAPF64[(buf + 8) >> 3]!])
+      glyphs.push({ cp, x: m.HEAPF64[buf >> 3]!, y: m.HEAPF64[(buf + 8) >> 3]! })
       if (!m._FPDFText_GetLooseCharBox(textPage, ci, buf)) continue
       const [left, top, right, bottom] = m.HEAPF32.subarray(buf >> 2, (buf >> 2) + 4)
       boxes.push([left!, bottom!, right!, top!])
     }
-    const first = origins[0]
-    const last = origins[origins.length - 1]
+    const first = glyphs[0]
+    const last = glyphs[glyphs.length - 1]
     const slanted =
       !!first &&
-      Math.abs(last![0] - first[0]) > 0.05 * size &&
-      Math.abs(last![1] - first[1]) > 0.05 * size
+      Math.abs(last!.x - first.x) > 0.05 * size &&
+      Math.abs(last!.y - first.y) > 0.05 * size
     if (!slanted) return holdsColumns(boxes, size)
-    return origins.some(([x, y], i) => {
-      const a = origins[i - 1]
-      return !!a && Math.hypot(x - a[0], y - a[1]) > 1.5 * size
+
+    // In a form the object's matrix leaves out the form's scale: no gap to measure
+    const em = m._FPDFTextObj_GetFontSize(t.obj, buf) ? m.HEAPF32[buf >> 2]! : 0
+    if (t.chain.length > 0 || !(em > 0) || !m._FPDFPageObj_GetMatrix(t.obj, buf)) return true
+    const [a, b, c, d] = m.HEAPF32.subarray(buf >> 2, (buf >> 2) + 4)
+    const advanceUnit = em * Math.hypot(a!, b!)
+    const height = em * Math.hypot(c!, d!)
+    const length = Math.hypot(last!.x - first!.x, last!.y - first!.y)
+    const ux = (last!.x - first!.x) / length
+    const uy = (last!.y - first!.y) / length
+    return glyphs.some((g, i) => {
+      const prev = glyphs[i - 1]
+      if (!prev) return false
+      // A glyph the font cannot name counts as no advance: the gap reads wider
+      const advance = m._FPDFFont_GetGlyphWidth(t.font, prev.cp, 1, buf)
+        ? m.HEAPF32[buf >> 2]! * advanceUnit
+        : 0
+      const step = (g.x - prev.x) * ux + (g.y - prev.y) * uy
+      return step - advance > 1.2 * height
     })
   } finally {
     m._free(buf)
@@ -3124,7 +3147,7 @@ function splitAroundFragment(
     const total = m._FPDFText_CountChars(textPage)
     for (let i = 0; i < total; i++)
       if (m._FPDFText_GetTextObject(textPage, i) === t.obj) chars.push(i)
-    const columns = runHoldsColumns(m, textPage, chars, size)
+    const columns = runHoldsColumns(m, textPage, t, chars, size)
     const whole = columns ? 'unsplittable' : null
     if (t.chain.length > 0) return whole
     m._FPDFPageObj_GetMatrix(t.obj, buf)

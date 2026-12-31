@@ -214,6 +214,38 @@ describe('editing one cell of a row drawn as one text object', () => {
     expect(probe!.engineText ?? '').not.toContain('7')
   })
 
+  it('keeps narrow columns of a slanted row apart', async () => {
+    const before = await rowFromTj('(Slot) -1210 (Slot)', '0.707 0.707 -0.707 0.707 300 100 Tm')
+    const result = await applyTextEdits(before, [
+      { pageIndex: 0, rect: [288, 96, 322, 132], oldText: 'Slot', newText: 'Sol', fontSize: 14 },
+    ])
+    expect(result.skipped).toHaveLength(1)
+    expect(result.bytes).toBe(before)
+  })
+
+  it('edits a justified line on a slightly turned page', async () => {
+    const before = await rowFromTj('(NEW ) -400 (York)', '0.9994 0.0349 -0.0349 0.9994 300 100 Tm')
+    const result = await applyTextEdits(before, [
+      {
+        pageIndex: 0,
+        rect: [299, 96, 382, 118],
+        oldText: 'NEW York',
+        newText: 'NEW Yor',
+        fontSize: 14,
+      },
+    ])
+    expect(result.skipped).toHaveLength(0)
+    expect(result.bytes).not.toBe(before)
+  })
+
+  it('edits a justified line whose fragment sits after the gap on a turned page', async () => {
+    const before = await rowFromTj('(NEW ) -400 (York)', '0.9994 0.0349 -0.0349 0.9994 300 100 Tm')
+    const result = await applyTextEdits(before, [
+      { pageIndex: 0, rect: [340, 97, 382, 118], oldText: 'York', newText: 'Yor', fontSize: 14 },
+    ])
+    expect(result.skipped).toHaveLength(0)
+  })
+
   it('keeps the columns of a row drawn inside a form', async () => {
     const source = await PDFDocument.load(await rowFromTj('(Slot) -8000 (Slot)'))
     const doc = await PDFDocument.create()
