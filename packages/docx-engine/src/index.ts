@@ -69,7 +69,12 @@ export { assertZipInflatesWithinLimits, assertZipWithinLimits, DOCX_ZIP_LIMITS }
 export { LAZY_MEDIA_SCHEME, isLazyMediaPart, lazyMediaUrl, parseLazyMediaUrl } from './lazy-media'
 export { setAltChunkHtmlConverter, type AltChunkHtmlConverter } from './alt-chunk'
 export { tocLevelOf } from './parse-fields'
-export { EMPTY_EA_THEME_FONT, mergeStyleBorders, themeLangEaSlotFont } from './parse-props'
+export {
+  EMPTY_EA_THEME_FONT,
+  mergeStyleBorders,
+  rawPPrOf,
+  themeLangEaSlotFont,
+} from './parse-props'
 export {
   APP_PROPERTIES_PATH,
   APP_PROPERTY_KEYS,
@@ -319,6 +324,7 @@ export {
   type RevisionXmlType,
   type TrackedChangeRecord,
 } from './revision-xml'
+export { patchParagraphText } from './paragraph-text-patch'
 export {
   resolveParagraphProps,
   resolveCtxOf,

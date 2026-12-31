@@ -68,6 +68,8 @@ import {
   type EffectiveRPr,
   applyRevisionResolutions,
   type RevisionResolution,
+  rawPPrOf,
+  patchParagraphText,
   dropPictureParagraphRevision,
 } from '@genoffice/docx-engine'
 import { t } from '../i18n/locale'
@@ -2205,6 +2207,13 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
     emits.push({ at, idx, open, close })
   }
 
+  // the halves of a split paragraph share its anchor
+  const docxIndexUses = new Map<number, number>()
+  for (const node of doc.content ?? []) {
+    const idx = node.attrs?.docxIndex as number | null | undefined
+    if (idx !== null && idx !== undefined) docxIndexUses.set(idx, (docxIndexUses.get(idx) ?? 0) + 1)
+  }
+
   for (const node of doc.content ?? []) {
     const revision = node.attrs?.blockRevision as {
       kind: 'ins' | 'del'
@@ -2695,6 +2704,7 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
         usedIndexes.add(idx!)
         mapAnchor(idx!)
         applyRawPPr(generated, original!)
+        if (docxIndexUses.get(idx!) === 1) keepRawParagraph(node, generated, original!)
       } else if (original) {
         // A split twin inherits the source node's attrs, but pPrChange and
         // bookmark/comment anchors belong only to the anchored original.
@@ -3487,7 +3497,11 @@ function applyRawPPr(generated: GeneratedBlock, original: Block): void {
   // Strip pPrChange when the user accepted/rejected it (pPrChange: null in generated block)
   if (generated.pPrChange === null && original.pPrChangeInfo !== undefined) {
     rawPPr = stripPPrChange(rawPPr)
-  } else if (generated.pPrChange) {
+  } else if (
+    generated.pPrChange &&
+    // an untouched record keeps its bytes: rebuilding it would add the id it may lack
+    !(formatSame && generated.pPrChange === JSON.stringify(original.pPrChangeInfo))
+  ) {
     rawPPr = setPPrChange(rawPPr, generated.pPrChange)
   }
   if (generated.paraMarkDel === null && original.paraMarkDel)
@@ -3516,6 +3530,68 @@ function applyRawPPr(generated: GeneratedBlock, original: Block): void {
     if (hasColor(original.runs) && !hasColor(generated.runs)) rawPPr = stripParaMarkColor(rawPPr)
   }
   generated.rawPPr = rawPPr
+}
+
+/**
+ * When nothing but text changed since the paragraph was read, carry its source bytes with the
+ * text replaced in place, so the save does not rebuild the runs around it.
+ */
+function keepRawParagraph(node: PmNode, generated: GeneratedBlock, original: Block): void {
+  if (!original.originalXml || !original.runs) return
+  // the signature leaves out some properties the rebuild writes (auto spacing, text
+  // direction, mark formatting, ...), so compare everything nodeFormat reads
+  const asLoaded = nodeFormat({ ...node, attrs: formatAttrs(original.format, original.runs) })
+  if (JSON.stringify(nodeFormat(node)) !== JSON.stringify(asLoaded)) return
+  const before = mergeRuns(original.runs)
+  const after = mergeRuns(generated.runs)
+  if (before.length !== after.length) return
+  const textOnly = before.every((run, i) =>
+    // the signature below compares a picture, all but its comments
+    run.text === '' && run.image
+      ? run.commentIds?.join(' ') === after[i].commentIds?.join(' ')
+      : runStyleKey(run) === runStyleKey(after[i]),
+  )
+  if (!textOnly) return
+  // runStyleKey leaves out properties the rebuild writes (border, direction, a
+  // tracked format change, ...): against the runs as the editor loads them,
+  // nothing but the text may differ
+  const loaded = inlineToRuns(runsToInline(original.runs))
+  if (loaded.length !== after.length) return
+  if (!loaded.every((run, i) => runPropsKey(run) === runPropsKey(after[i]))) return
+  const asRead = after.map((run, i) => ({ ...run, text: before[i].text }))
+  if (signatureOfGenerated({ ...generated, runs: asRead }) !== signatureOfBlock(original)) return
+  const shell = original.sdtShell
+  const xml = shell
+    ? original.originalXml.slice(
+        shell.openXml.length,
+        original.originalXml.length - shell.closeXml.length,
+      )
+    : original.originalXml
+  // the save writes the parsed pPr back, so it must be the one these bytes hold
+  if (rawPPrOf(xml) !== original.rawPPr) return
+  const raw = patchParagraphText(
+    xml,
+    before.map((run, i) =>
+      // the model's text for these marks is not text in the file
+      run.noteRef || run.sym
+        ? { before: '', after: '' }
+        : { before: run.text, after: after[i].text },
+    ),
+  )
+  if (!raw) return
+  generated.rawParagraph = raw
+  if (original.rawPPr === undefined) delete generated.rawPPr
+  else generated.rawPPr = original.rawPPr
+}
+
+/** every field of a run but its text, whatever order they were set in */
+function runPropsKey(run: Run): string {
+  const { text: _text, ...props } = run
+  return JSON.stringify(props, (_key, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value,
+  )
 }
 
 const PAGINATION_FLAG_KEYS = [
