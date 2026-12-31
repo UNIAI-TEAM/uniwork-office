@@ -1,4 +1,5 @@
 import {
+  MindPlusGlyph,
   AiWorkGroup,
   AiSkillChips,
   useAttachmentPreviews,
@@ -77,10 +78,6 @@ import {
 function readUniworkCloudStatus(): UniworkCloudStatusBridge | undefined {
   return (window as Window & { uniworkCloudStatus?: UniworkCloudStatusBridge }).uniworkCloudStatus
 }
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 
 const readAttachmentPreview = (path: string) => window.desktopApi.readAttachmentImage(path)
 
@@ -1073,9 +1070,6 @@ export function AiChatPanel({
             stopLabel={t('aiStop')}
             ariaLabel={t('aiInstructionAria')}
             iconOnly
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
             lang={lang}
             viewOnly={viewOnly ? true : undefined}
             uniwork={{
@@ -1097,11 +1091,8 @@ export function AiChatPanel({
                 variant: 'local',
               },
             }}
-            footerStart={
+            plus={
               <>
-                {/* UniWork AI not offered never closes a send entry here: the fixed planner answers */}
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} gatesSend={false} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {skillAttachments.enabled ? (
                   <SkillAttachmentMenu
                     state={skillAttachments}
@@ -1111,15 +1102,22 @@ export function AiChatPanel({
                 ) : (
                   cap('attachments') && (
                     <button
-                      className="ai-attach-btn"
+                      className="mind-icon-btn ai-attach-btn"
                       onClick={onPickAttachments}
                       data-tip={t('aiAttachTitle')}
                       aria-label={t('aiAttachTitle')}
                     >
-                      <img src={attachIcon} alt="" aria-hidden />
+                      <MindPlusGlyph />
                     </button>
                   )
                 )}
+              </>
+            }
+            tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+            picker={
+              <>
+                {/* UniWork AI not offered never closes a send entry here: the fixed planner answers */}
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} gatesSend={false} />
               </>
             }
             textareaRef={inputRef}

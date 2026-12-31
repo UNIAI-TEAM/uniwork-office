@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import type { ReactElement } from 'react'
 import { useAiPanelPrefs } from './ai-panel-prefs-store'
 import { useImeEnterGuard } from './ime-enter'
+import { MindBox } from './mind-box/MindBox'
 import { UniAiMark } from './UniAiMark'
 
 type Range = { from: number; to: number }
@@ -295,7 +296,7 @@ export function SelectionAskPopover<
       Math.max(EDGE, window.innerWidth - WIDTH - EDGE),
     )
     box = (
-      <div
+      <MindBox
         ref={boxRef}
         className="ai-ask-pop"
         style={{ left, top, width: WIDTH }}
@@ -331,7 +332,7 @@ export function SelectionAskPopover<
         {excerpt && <div className="ai-ask-pop-sub">{adapter.truncate(excerpt, 60)}</div>}
         <input
           ref={inputRef}
-          className="ai-ask-pop-input"
+          className="mind-box-field ai-ask-pop-input"
           value={text}
           maxLength={adapter.instructionMax}
           aria-label={t('aiAskPlaceholder')}
@@ -367,7 +368,7 @@ export function SelectionAskPopover<
           {open.mode === 'edit' ? (
             <>
               <button
-                className="ai-ask-cancel"
+                className="mind-pill ai-ask-cancel"
                 onClick={() => {
                   onQueueRemove(open.qid)
                   close()
@@ -375,14 +376,18 @@ export function SelectionAskPopover<
               >
                 {deleteLabel}
               </button>
-              <button className="ai-ask-confirm" disabled={!canSubmit} onClick={submitQueue}>
+              <button
+                className="mind-cta ai-ask-confirm"
+                disabled={!canSubmit}
+                onClick={submitQueue}
+              >
                 {t('aiAskUpdate')}
               </button>
             </>
           ) : (
             <>
               <button
-                className="ai-ask-cancel"
+                className="mind-pill ai-ask-cancel"
                 disabled={!canSubmit}
                 onClick={() => {
                   onSendNow(text.trim())
@@ -392,7 +397,7 @@ export function SelectionAskPopover<
                 {t('aiAskSendNow')}
               </button>
               <button
-                className="ai-ask-confirm"
+                className="mind-cta ai-ask-confirm"
                 disabled={!canSubmit || queueFull}
                 data-tip={queueFull ? t('aiQueueFullNotice', { max: adapter.queueMax }) : undefined}
                 onClick={submitQueue}
@@ -402,7 +407,7 @@ export function SelectionAskPopover<
             </>
           )}
         </div>
-      </div>
+      </MindBox>
     )
   }
 

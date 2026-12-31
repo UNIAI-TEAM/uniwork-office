@@ -75,9 +75,6 @@ import {
   useAskUniMode,
 } from '@genoffice/ui'
 import { Markdown } from '@genoffice/ui'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
 import { createPdfSkill } from './pdf-skill'
 import { createElectronTransport } from './transport'
 import { useClarify } from './use-clarify'
@@ -1420,16 +1417,17 @@ export function AiPanel({
             sendLabel={t('aiSend')}
             stopLabel={t('aiStop')}
             iconOnly
-            footerStart={
+            plus={
               <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 <SkillAttachmentMenu state={skillAttachments} lang={lang} />
               </>
             }
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
+            tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+            picker={
+              <>
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
+              </>
+            }
             onChange={setPrompt}
             onSend={() =>
               skillAttachments.send(prompt.trim(), (prepared) =>

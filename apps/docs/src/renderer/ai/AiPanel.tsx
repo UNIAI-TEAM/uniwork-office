@@ -1,4 +1,5 @@
 import {
+  MindPlusGlyph,
   AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
@@ -140,10 +141,6 @@ import {
   type AiRunDoneDetail,
   type AiSaveOfferDetail,
 } from './save-offer'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 import { IconNewChat, IconSidebarCollapse } from '../components/icons'
 import { isWebFrame } from '../capabilities'
 import { docsUniworkBoundForAi } from '../uniwork-doc-state'
@@ -2297,9 +2294,6 @@ export function AiPanel({
             sendLabel={t('aiSend')}
             stopLabel={t('aiStop')}
             iconOnly
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
             textareaRef={inputRef}
             onChange={setInput}
             onSend={run}
@@ -2324,10 +2318,8 @@ export function AiPanel({
                 variant: filePath ? 'document' : 'local',
               },
             }}
-            footerStart={
+            plus={
               <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {skillAttachments.enabled ? (
                   <SkillAttachmentMenu
                     state={skillAttachments}
@@ -2336,14 +2328,19 @@ export function AiPanel({
                   />
                 ) : (
                   <button
-                    className="ai-attach-btn"
+                    className="mind-icon-btn ai-attach-btn"
                     onClick={pickAttachments}
                     data-tip={t('aiAttachTitle')}
                     aria-label={t('aiAttachTitle')}
                   >
-                    <img src={attachIcon} alt="" aria-hidden />
+                    <MindPlusGlyph />
                   </button>
                 )}
+              </>
+            }
+            tools={
+              <>
+                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {!readOnly && (
                   // under tracked-changes protection the pill is on and locked: aria-disabled (not
                   // disabled) keeps it in the Tab order, and the reason is an in-panel tip that opens on
@@ -2354,7 +2351,7 @@ export function AiPanel({
                     onMouseLeave={trackForced ? () => setTrackTipHover(false) : undefined}
                   >
                     <button
-                      className={`ai-track-btn${trackShown ? ' on' : ''}${trackForced ? ' locked' : ''}`}
+                      className={`mind-pill ai-track-btn${trackShown ? ' on' : ''}${trackForced ? ' locked' : ''}`}
                       onClick={toggleTrackChanges}
                       aria-disabled={trackForced ? true : undefined}
                       aria-describedby={trackForced ? 'ai-track-forced-reason' : undefined}
@@ -2406,6 +2403,11 @@ export function AiPanel({
                     )}
                   </span>
                 )}
+              </>
+            }
+            picker={
+              <>
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
               </>
             }
           />

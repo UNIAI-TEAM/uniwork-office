@@ -1,4 +1,5 @@
 import {
+  MindPlusGlyph,
   AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
@@ -87,10 +88,6 @@ import {
   useAskUniMode,
 } from '@genoffice/ui'
 import { workedStepsLabel } from './worked-steps'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 import { createDocumentSkill } from './html-skill'
 import { createFilesSkill } from './files-skill'
 import { createIntentSkill, type PageIntent } from './intent'
@@ -1994,9 +1991,6 @@ export function AiPanel({
             sendLabel={t('aiSend')}
             stopLabel={t('aiStop')}
             iconOnly
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
             textareaRef={inputRef}
             onChange={setPrompt}
             onSend={() =>
@@ -2026,10 +2020,8 @@ export function AiPanel({
                 variant: filePath ? 'document' : 'local',
               },
             }}
-            footerStart={
+            plus={
               <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {skillAttachments.enabled ? (
                   <SkillAttachmentMenu
                     state={skillAttachments}
@@ -2039,14 +2031,20 @@ export function AiPanel({
                 ) : (
                   <button
                     type="button"
-                    className="ai-attach-btn"
+                    className="mind-icon-btn ai-attach-btn"
                     onClick={() => void pickAttachments()}
                     data-tip={t('aiAttachTitle')}
                     aria-label={t('aiAttachTitle')}
                   >
-                    <img src={attachIcon} alt="" aria-hidden />
+                    <MindPlusGlyph />
                   </button>
                 )}
+              </>
+            }
+            tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+            picker={
+              <>
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
               </>
             }
           />
