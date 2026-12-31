@@ -101,11 +101,11 @@ export const en = {
   uwRemoteNewerDirty:
     'A newer version is on UniWork (version {n}). You have unsaved changes, so the document didn’t reload.',
   uwRemoteNewerAi:
-    'A newer version is on UniWork (version {n}). UniWork AI is running, so the document didn’t reload; AI results apply only to the open copy.',
+    'A newer version is on UniWork (version {n}). Mind is running, so the document didn’t reload; AI results apply only to the open copy.',
   uwRemoteNowClean:
     'You’ve undone all changes. Version {n} on UniWork is newer than the open copy.',
   uwRemoteStopAiConfirm:
-    'Stop the running UniWork AI run to reload? Changes AI already made belong to the open copy.',
+    'Stop the running Mind run to reload? Changes AI already made belong to the open copy.',
   uwRemoteWaitCommit: 'Waiting for the save in progress to finish; you can reload after that.',
   uwRemoteReload: 'Reload latest…',
   uwRemoteLater: 'Later',

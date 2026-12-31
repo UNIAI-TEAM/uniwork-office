@@ -12,8 +12,8 @@ export const es = {
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI lee lo que está abierto en este documento, incluidos los cambios sin guardar, y lo envía a UniWork y al proveedor del modelo para responder. Cada ejecución usa créditos de IA de {org}. La IA nunca guarda por ti: revisa y luego pulsa Guardar.',
-  aiUniworkDisclosureLabel: 'Qué recibe UniWork AI',
+    'Mind lee lo que está abierto en este documento, incluidos los cambios sin guardar, y lo envía a UniWork y al proveedor del modelo para responder. Cada ejecución usa créditos de IA de {org}. La IA nunca guarda por ti: revisa y luego pulsa Guardar.',
+  aiUniworkDisclosureLabel: 'Qué recibe Mind',
   aiUniworkDisclosureShort:
     'Envía el contenido abierto (incluido lo no guardado) a UniWork · créditos de {org}',
   aiUniworkLocalFile:
@@ -39,25 +39,24 @@ export const es = {
   aiRunAskAgain: 'Volver a preguntar',
   aiRunOpenInApp: 'Abrir en la aplicación',
   aiConversationRestarted:
-    'La conversación anterior caducó, así que UniWork AI empezó una nueva y ya no recuerda los turnos anteriores. Vuelve a enviar tu pregunta para continuar.',
+    'La conversación anterior caducó, así que Mind empezó una nueva y ya no recuerda los turnos anteriores. Vuelve a enviar tu pregunta para continuar.',
   aiConversationBoundary: 'Nueva conversación con {provider}: los turnos de arriba no se envían.',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
   aiErrRunLimit:
-    'Esta ejecución alcanzó el límite de pasos de UniWork AI. Los resultados obtenidos se conservan; divide la solicitud y vuelve a preguntar.',
+    'Esta ejecución alcanzó el límite de pasos de Mind. Los resultados obtenidos se conservan; divide la solicitud y vuelve a preguntar.',
   aiErrCredits:
     'Tu organización se quedó sin créditos de IA para este periodo. Esta ejecución se detuvo.',
   aiErrEntitlement: 'El plan de tu organización ya no incluye UniWork AI.',
   aiErrRateLimited: 'Estás enviando demasiado rápido. Inténtalo de nuevo en {seconds} s.',
   aiErrRateLimitedNoWait: 'Estás enviando demasiado rápido. Inténtalo de nuevo en unos minutos.',
-  aiErrUnavailable:
-    'UniWork AI no responde en este momento. Tu documento y Guardar siguen funcionando.',
+  aiErrUnavailable: 'Mind no responde en este momento. Tu documento y Guardar siguen funcionando.',
   aiErrGeneric:
-    'UniWork AI tuvo un problema inesperado, así que esta ejecución se detuvo. Tu documento y Guardar siguen funcionando.',
+    'Mind tuvo un problema inesperado, así que esta ejecución se detuvo. Tu documento y Guardar siguen funcionando.',
   aiErrDisconnected:
     'Se perdió la conexión, así que esta ejecución se detuvo. Los cambios ya aplicados siguen en el documento y se pueden deshacer.',
   aiErrOffline:
-    'Estás sin conexión. UniWork AI no funciona sin conexión y las solicitudes no se ponen en cola.',
+    'Estás sin conexión. Mind no funciona sin conexión y las solicitudes no se ponen en cola.',
   aiErrSession:
     'Tu sesión de UniWork caducó, así que esta ejecución se detuvo. Vuelve a iniciar sesión para continuar.',
   aiErrRevoked: 'Ya no tienes acceso a este documento, así que la ejecución de IA se detuvo.',
@@ -65,14 +64,14 @@ export const es = {
     'Tu acceso acaba de cambiar a solo lectura, así que la IA dejó de editar. Las respuestas continúan.',
   aiErrCapabilityOff:
     'UniWork AI se acaba de desactivar para este documento, así que la ejecución se detuvo tras el paso actual.',
-  aiErrUnsupported: 'UniWork AI todavía no puede hacer esto en {module}.',
+  aiErrUnsupported: 'Mind todavía no puede hacer esto en {module}.',
   aiErrViewOnlyEdit:
     'Solo tienes acceso de lectura a este documento, así que la IA no puede editarlo.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
-    'Tu solicitud es demasiado larga para UniWork AI. Acórtala a menos de 8.000 caracteres y envíala de nuevo.',
-  aiErrQuestionRejected: 'UniWork AI no pudo aceptar esta solicitud. Cámbiala y vuelve a enviarla.',
-  aiUniworkImagesNotSent: 'Las imágenes no se envían a UniWork AI; solo se envió tu texto.',
+    'Tu solicitud es demasiado larga para Mind. Acórtala a menos de 8.000 caracteres y envíala de nuevo.',
+  aiErrQuestionRejected: 'Mind no pudo aceptar esta solicitud. Cámbiala y vuelve a enviarla.',
+  aiUniworkImagesNotSent: 'Las imágenes no se envían a Mind; solo se envió tu texto.',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: 'No incluido en tu plan',
   cloudStateExhausted: 'Sin créditos de IA',

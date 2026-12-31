@@ -25,7 +25,7 @@ export const hu = {
   aiQcPageSkipped: '{n}. oldal: az automatikus elrendezés-ellenőrzés kihagyva',
   aiQcStopped: 'Elrendezés-ellenőrzés leállítva',
   aiQcCapped: '{count} további oldal ellenőrizetlen maradt (futásonkénti korlát)',
-  aiPanelTitle: 'UniAI',
+  aiPanelTitle: 'Mind',
   aiOpenAssistant: 'AI-asszisztens megnyitása',
   aiFactCheckBtn: 'AI-tényellenőrzés',
   aiFactCheckPrompt:

@@ -93,7 +93,7 @@ describe('UniWork AI notices (sheets panel text)', () => {
     const final = run.finish(done('the answer'))
     expect(final.display.split('\n\n')).toEqual([tr('aiUniworkImagesNotSent'), 'the answer'])
     expect(tr('aiUniworkImagesNotSent')).toBe(
-      'UniWork AI không nhận ảnh; chỉ phần chữ đã được gửi.',
+      'Mind không nhận ảnh; chỉ phần chữ đã được gửi.',
     )
   })
 

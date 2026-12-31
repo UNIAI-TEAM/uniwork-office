@@ -72,7 +72,7 @@ export const fr = {
   collabDiscardBody: 'Ce que vous avez écrit sera perdu.',
   collabDiscard: 'Abandonner',
   collabKeepWriting: 'Continuer à écrire',
-  collabAiDraftLabel: 'Brouillon suggéré par UniWork AI. Relisez-le, puis envoyez.',
+  collabAiDraftLabel: 'Brouillon suggéré par Mind. Relisez-le, puis envoyez.',
   collabInFileSection: 'Commentaires dans le fichier',
   collabInFileHint:
     'Enregistrés dans le fichier, en lecture seule : vous ne pouvez ni les modifier ni y répondre ici.',

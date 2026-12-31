@@ -11,8 +11,8 @@ export const ja = {
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI は、このドキュメントで開いている内容（未保存の変更を含む）を読み取り、回答のために UniWork とモデルプロバイダーに送信します。実行ごとに {org} の AI クレジットを使用します。AI が代わりに保存することはありません。確認してから「保存」を押してください。',
-  aiUniworkDisclosureLabel: 'UniWork AI が受け取る内容',
+    'Mind は、このドキュメントで開いている内容（未保存の変更を含む）を読み取り、回答のために UniWork とモデルプロバイダーに送信します。実行ごとに {org} の AI クレジットを使用します。AI が代わりに保存することはありません。確認してから「保存」を押してください。',
+  aiUniworkDisclosureLabel: 'Mind が受け取る内容',
   aiUniworkDisclosureShort: '開いている内容（未保存を含む）を UniWork に送信 · {org} のクレジット',
   aiUniworkLocalFile:
     'このファイルはあなたのコンピューター上にあり、UniWork にはありません。UniWork AI を使うと、開いているファイルの内容が UniWork に送信され、{org} の AI クレジットを使用します。ファイルが UniWork ドキュメントとしてアップロードされることはありません。',
@@ -38,37 +38,36 @@ export const ja = {
   aiRunAskAgain: 'もう一度質問',
   aiRunOpenInApp: 'アプリで開く',
   aiConversationRestarted:
-    '以前の会話の有効期限が切れたため、UniWork AI は新しい会話を始めました。以前のやり取りは覚えていません。続けるには質問をもう一度送信してください。',
+    '以前の会話の有効期限が切れたため、Mind は新しい会話を始めました。以前のやり取りは覚えていません。続けるには質問をもう一度送信してください。',
   aiConversationBoundary: '{provider} との新しい会話：上のやり取りは送信されません。',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
   aiErrRunLimit:
-    'この実行は UniWork AI のステップ上限に達しました。ここまでの結果は保持されます。リクエストを分けてもう一度質問してください。',
+    'この実行は Mind のステップ上限に達しました。ここまでの結果は保持されます。リクエストを分けてもう一度質問してください。',
   aiErrCredits: '組織の今期の AI クレジットがなくなりました。この実行は停止しました。',
   aiErrEntitlement: '組織のプランに UniWork AI が含まれなくなりました。',
   aiErrRateLimited: '送信が速すぎます。{seconds} 秒後にもう一度お試しください。',
   aiErrRateLimitedNoWait: '送信が速すぎます。数分後にもう一度お試しください。',
-  aiErrUnavailable: 'UniWork AI は現在応答していません。ドキュメントと「保存」は引き続き使えます。',
+  aiErrUnavailable: 'Mind は現在応答していません。ドキュメントと「保存」は引き続き使えます。',
   aiErrGeneric:
-    'UniWork AI で予期しない問題が発生したため、この実行を停止しました。ドキュメントと「保存」は引き続き使えます。',
+    'Mind で予期しない問題が発生したため、この実行を停止しました。ドキュメントと「保存」は引き続き使えます。',
   aiErrDisconnected:
     '接続が切れたため、この実行は停止しました。すでに適用された変更（ある場合）はドキュメントに残り、元に戻せます。',
-  aiErrOffline:
-    'オフラインです。UniWork AI はオフラインでは動作せず、リクエストもキューに入りません。',
+  aiErrOffline: 'オフラインです。Mind はオフラインでは動作せず、リクエストもキューに入りません。',
   aiErrSession:
     'UniWork のセッションの有効期限が切れたため、この実行は停止しました。続けるには再ログインしてください。',
   aiErrRevoked: 'このドキュメントへのアクセス権がなくなったため、AI の実行は停止しました。',
   aiErrDowngraded: 'アクセス権が表示のみに変わったため、AI は編集を停止しました。回答は続きます。',
   aiErrCapabilityOff:
     'このドキュメントで UniWork AI がオフにされたため、実行は現在のステップの後で停止しました。',
-  aiErrUnsupported: 'UniWork AI は {module} ではまだこの操作を行えません。',
+  aiErrUnsupported: 'Mind は {module} ではまだこの操作を行えません。',
   aiErrViewOnlyEdit: 'このドキュメントには表示権限しかないため、AI は編集できません。',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
-    'UniWork AI へのリクエストが長すぎます。8,000 文字未満に短くしてから送信してください。',
+    'Mind へのリクエストが長すぎます。8,000 文字未満に短くしてから送信してください。',
   aiErrQuestionRejected:
-    'UniWork AI はこのリクエストを受け付けられませんでした。内容を変更してから送信してください。',
-  aiUniworkImagesNotSent: '画像は UniWork AI に送信されません。テキストのみ送信しました。',
+    'Mind はこのリクエストを受け付けられませんでした。内容を変更してから送信してください。',
+  aiUniworkImagesNotSent: '画像は Mind に送信されません。テキストのみ送信しました。',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: 'プランに含まれていません',
   cloudStateExhausted: 'AI クレジットを使い切りました',

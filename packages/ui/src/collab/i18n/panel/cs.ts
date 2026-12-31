@@ -70,7 +70,7 @@ export const cs = {
   collabDiscardBody: 'Co jste napsali, bude ztraceno.',
   collabDiscard: 'Zahodit',
   collabKeepWriting: 'Psát dál',
-  collabAiDraftLabel: 'Koncept navržený UniWork AI. Zkontrolujte ho a pak odešlete.',
+  collabAiDraftLabel: 'Koncept navržený Mind. Zkontrolujte ho a pak odešlete.',
   collabInFileSection: 'Komentáře v souboru',
   collabInFileHint: 'Uloženo v souboru, pouze pro čtení: zde nelze upravovat ani odpovídat.',
   collabMentionWarnTitle: 'Zmínění lidé nemohou tento dokument zobrazit',

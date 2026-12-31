@@ -2,21 +2,21 @@ import type { zh } from './zh'
 import { sharedAskUni } from './shared'
 
 export const fr = {
-  askUniTitle: 'Demander à UNI',
+  askUniTitle: 'Mind',
   askUniDescription:
-    'UNI ne répond qu’à partir des données que vous pouvez voir dans cet espace de travail, avec les sources.',
+    'Mind ne répond qu’à partir des données que vous pouvez voir dans cet espace de travail, avec les sources.',
   askUniWorkspace: 'Espace de travail',
   askUniEmptyTitle: 'Que voulez-vous savoir sur le travail de l’équipe ?',
   askUniEmptyDescription:
-    'UNI lit les tâches, les réunions, les discussions auxquelles vous participez et les membres — chaque réponse cite ses sources.',
-  askUniPlaceholder: 'Posez une question à UNI sur votre travail…',
+    'Mind lit les tâches, les réunions, les discussions auxquelles vous participez et les membres — chaque réponse cite ses sources.',
+  askUniPlaceholder: 'Posez une question à Mind sur votre travail…',
   askUniSend: 'Envoyer',
   askUniStop: 'Arrêter',
   askUniStopped: 'Arrêté. La réponse ne sera pas affichée.',
-  askUniThinking: 'UNI réfléchit…',
+  askUniThinking: 'Mind réfléchit…',
   askUniNewChat: 'Nouvelle discussion',
   askUniYou: 'Vous',
-  askUniUni: 'UNI',
+  askUniUni: 'Mind',
   askUniSources: 'Sources',
   askUniKindDocument: 'Document',
   askUniKindTask: 'Tâche',
@@ -30,24 +30,24 @@ export const fr = {
   askUniCounter: '{used}/{max} caractères',
   askUniLoading: 'Chargement…',
   askUniSignedOut:
-    'Connectez-vous à votre compte UniWork pour interroger UNI sur votre espace de travail.',
+    'Connectez-vous à votre compte UniWork pour interroger Mind sur votre espace de travail.',
   askUniNoWorkspace: 'Votre compte n’a pas encore d’espace de travail à interroger.',
   askUniNoticeNoSources:
     'Rien de ce que vous pouvez voir dans cet espace de travail ne correspond encore à cette question.',
-  askUniNoticeUnavailable: 'UNI n’a pas pu répondre à cette question.',
+  askUniNoticeUnavailable: 'Mind n’a pas pu répondre à cette question.',
   askUniErrForbidden: 'Vous n’avez pas accès à ces données.',
   askUniErrQuota: 'L’organisation a utilisé son quota de jetons IA pour ce mois-ci.',
   askUniErrRateLimited: 'Vous posez vos questions trop vite ; réessayez dans une minute.',
   askUniErrRateLimitedIn: 'Vous posez vos questions trop vite ; réessayez dans {seconds} secondes.',
   askUniErrDisabled: 'L’IA n’est pas configurée sur ce serveur.',
   askUniErrOffline:
-    'Vous êtes hors ligne. Demander à UNI nécessite une connexion pour rechercher dans les documents.',
+    'Vous êtes hors ligne. Demander à Mind nécessite une connexion pour rechercher dans les documents.',
   askUniErrSession:
     'Votre session UniWork a expiré. Reconnectez-vous pour continuer à poser des questions.',
   askUniErrDefault: 'Impossible de poser la question pour le moment ; réessayez plus tard.',
   askUniOpenFailed: "Impossible d'ouvrir cette source. Réessayez ou ouvrez-la sur le web.",
   // frame, entry, history, pickers and model copy
-  askUniV2ComposerLabel: 'Question pour UNI',
+  askUniV2ComposerLabel: 'Question pour Mind',
   askUniV2DeleteCancel: 'Conserver',
   askUniV2DeleteConfirm: 'Supprimer',
   askUniV2DeleteConfirmDescription:

@@ -113,16 +113,16 @@ describe('askuni string shard', () => {
   it('uses the web Ask UNI wording in vi and en', () => {
     const vi = askUniStrings.vi
     const en = askUniStrings.en
-    expect(vi.askUniTitle).toBe('Hỏi UNI')
-    expect(en.askUniTitle).toBe('Ask UNI')
+    expect(vi.askUniTitle).toBe('Mind')
+    expect(en.askUniTitle).toBe('Mind')
     expect(vi.askUniSources).toBe('Nguồn')
     expect(en.askUniSources).toBe('Sources')
     expect(vi.askUniNoticeNoSources).toBe('Chưa có dữ liệu nào bạn được xem khớp với câu hỏi này.')
     expect(en.askUniNoticeNoSources).toBe(
       'Nothing you can see in this workspace matches this question yet.',
     )
-    expect(vi.askUniNoticeUnavailable).toBe('UNI chưa trả lời được câu này.')
-    expect(en.askUniNoticeUnavailable).toBe("UNI couldn't answer this one.")
+    expect(vi.askUniNoticeUnavailable).toBe('Mind chưa trả lời được câu này.')
+    expect(en.askUniNoticeUnavailable).toBe("Mind couldn't answer this one.")
     expect(vi.askUniErrForbidden).toBe('Bạn không có quyền xem dữ liệu này.')
     expect(en.askUniErrForbidden).toBe('You do not have access to this data.')
     expect(vi.askUniErrQuota).toBe('Tổ chức đã hết hạn mức token AI của tháng.')
@@ -131,14 +131,14 @@ describe('askuni string shard', () => {
     expect(en.askUniErrRateLimited).toBe('You are asking too fast; try again in a minute.')
     expect(vi.askUniErrDisabled).toBe('AI chưa được cấu hình trên server.')
     expect(en.askUniErrDisabled).toBe('AI is not configured on this server.')
-    expect(vi.askUniErrOffline).toBe('Không có kết nối mạng, Hỏi UNI cần kết nối để tìm tài liệu.')
+    expect(vi.askUniErrOffline).toBe('Không có kết nối mạng, Mind cần kết nối để tìm tài liệu.')
     expect(en.askUniErrOffline).toBe(
-      'You are offline. Ask UNI needs a connection to search documents.',
+      'You are offline. Mind needs a connection to search documents.',
     )
     expect(vi.askUniErrDefault).toBe('Không hỏi được lúc này, thử lại sau.')
     expect(en.askUniErrDefault).toBe('Could not ask right now; try again later.')
-    expect(vi.askUniPlaceholder).toBe('Hỏi UNI về công việc…')
-    expect(en.askUniPlaceholder).toBe('Ask UNI about your work…')
+    expect(vi.askUniPlaceholder).toBe('Hỏi Mind…')
+    expect(en.askUniPlaceholder).toBe('Ask Mind…')
     expect(vi.askUniNewChat).toBe('Hội thoại mới')
     expect(en.askUniNewChat).toBe('New chat')
   })

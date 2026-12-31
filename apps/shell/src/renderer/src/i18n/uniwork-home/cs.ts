@@ -287,7 +287,7 @@ export const cs = {
   uhDriveSubtitleBroken:
     'Platnost připojení vypršela · pro otevření těchto souborů se znovu připojte',
   uhDriveFootnote:
-    'Každý soubor je svázán s účtem Google Drive, ze kterého byl vybrán. Otevření souboru i čtení pomocí UNI používají tento účet. Zrušením propojení zůstane soubor na Google Drive nedotčený.',
+    'Každý soubor je svázán s účtem Google Drive, ze kterého byl vybrán. Otevření souboru i čtení pomocí Mind používají tento účet. Zrušením propojení zůstane soubor na Google Drive nedotčený.',
   uhDriveAddFromDrive: 'Přidat z Google Drive',
   uhDriveAddFromAccount: 'Přidat z {email}',
   uhDriveManageConnections: 'Spravovat připojení',
@@ -331,7 +331,7 @@ export const cs = {
   uhDriveViewerEmailMissing: 'Účet zatím není znám',
   uhDriveViewerUnknownTitle: 'UniWork zatím nemůže soubor číst',
   uhDriveViewerUnknownBody:
-    'Propojil(a) ho {name} ze svého Google Drive. UNI čte soubory vaším vlastním účtem Google Drive, proto potřebuje jednorázové povolení.',
+    'Propojil(a) ho {name} ze svého Google Drive. Mind čte soubory vaším vlastním účtem Google Drive, proto potřebuje jednorázové povolení.',
   uhDriveViewerUnknownHint:
     'Pokud Google hlásí, že nemáte oprávnění, požádejte vlastníka, aby soubor sdílel na Google Drive. UniWork za vás nesdílí.',
   uhDriveViewerLost: 'Účet {email} už k tomuto souboru nemá přístup.',
@@ -357,7 +357,7 @@ export const cs = {
   uhDriveActTasksCreated: 'Vytvořil(a) úkoly z dokumentu',
   uhDriveActOther: 'Aktualizoval(a) soubor',
   uhDriveCreateTasks: 'Vytvořit úkoly z dokumentu',
-  uhDriveAskUni: 'Zeptat se UNI',
+  uhDriveAskUni: 'Zeptat se Mind',
   uhDriveUnlink: 'Zrušit propojení',
   uhDriveRebind: 'Znovu propojit jiným účtem',
   uhDriveRecreateWarning:
@@ -365,7 +365,7 @@ export const cs = {
   uhDriveRecreateWarningShort:
     'Tento dokument už byl použit k vytvoření úkolů ({count} dosud). Další vytváření může způsobit duplicity.',
   uhDriveRecreateView: 'Zobrazit vytvořené úkoly',
-  uhDriveRecreateContinue: 'Přesto poslat UNI',
+  uhDriveRecreateContinue: 'Přesto poslat Mind',
   uhDriveUnlinkConfirmTitle: 'Zrušit propojení s úkoly ({count})?',
   uhDriveUnlinkConfirmTitleOne: 'Zrušit propojení s {count} úkolem?',
   uhDriveUnlinkConfirmTitleNone: 'Zrušit propojení tohoto souboru?',

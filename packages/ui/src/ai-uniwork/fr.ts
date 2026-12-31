@@ -12,8 +12,8 @@ export const fr = {
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI lit ce qui est ouvert dans ce document, y compris les modifications non enregistrées, et l’envoie à UniWork et au fournisseur du modèle pour répondre. Chaque exécution utilise les crédits IA de {org}. L’IA n’enregistre jamais à votre place : vérifiez, puis appuyez sur Enregistrer.',
-  aiUniworkDisclosureLabel: 'Ce que reçoit UniWork AI',
+    'Mind lit ce qui est ouvert dans ce document, y compris les modifications non enregistrées, et l’envoie à UniWork et au fournisseur du modèle pour répondre. Chaque exécution utilise les crédits IA de {org}. L’IA n’enregistre jamais à votre place : vérifiez, puis appuyez sur Enregistrer.',
+  aiUniworkDisclosureLabel: 'Ce que reçoit Mind',
   aiUniworkDisclosureShort:
     'Envoie le contenu ouvert (y compris non enregistré) à UniWork · crédits de {org}',
   aiUniworkLocalFile:
@@ -41,26 +41,26 @@ export const fr = {
   aiRunAskAgain: 'Redemander',
   aiRunOpenInApp: 'Ouvrir dans l’application',
   aiConversationRestarted:
-    'La conversation précédente a expiré : UniWork AI en a commencé une nouvelle et ne se souvient plus des échanges précédents. Renvoyez votre question pour continuer.',
+    'La conversation précédente a expiré : Mind en a commencé une nouvelle et ne se souvient plus des échanges précédents. Renvoyez votre question pour continuer.',
   aiConversationBoundary:
     'Nouvelle conversation avec {provider} : les échanges ci-dessus ne sont pas envoyés.',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
   aiErrRunLimit:
-    'Cette exécution a atteint la limite d’étapes d’UniWork AI. Les résultats obtenus sont conservés ; divisez la demande et redemandez.',
+    'Cette exécution a atteint la limite d’étapes de Mind. Les résultats obtenus sont conservés ; divisez la demande et redemandez.',
   aiErrCredits:
     'Votre organisation n’a plus de crédits IA pour cette période. Cette exécution s’est arrêtée.',
   aiErrEntitlement: 'L’offre de votre organisation n’inclut plus UniWork AI.',
   aiErrRateLimited: 'Vous envoyez trop vite. Réessayez dans {seconds} s.',
   aiErrRateLimitedNoWait: 'Vous envoyez trop vite. Réessayez dans quelques minutes.',
   aiErrUnavailable:
-    'UniWork AI ne répond pas pour le moment. Votre document et Enregistrer fonctionnent toujours.',
+    'Mind ne répond pas pour le moment. Votre document et Enregistrer fonctionnent toujours.',
   aiErrGeneric:
-    'UniWork AI a rencontré un problème inattendu, cette exécution s’est donc arrêtée. Votre document et Enregistrer fonctionnent toujours.',
+    'Mind a rencontré un problème inattendu, cette exécution s’est donc arrêtée. Votre document et Enregistrer fonctionnent toujours.',
   aiErrDisconnected:
     'La connexion a été interrompue, cette exécution s’est donc arrêtée. Les modifications déjà appliquées restent dans le document et peuvent être annulées.',
   aiErrOffline:
-    'Vous êtes hors ligne. UniWork AI ne fonctionne pas hors ligne et les demandes ne sont pas mises en file d’attente.',
+    'Vous êtes hors ligne. Mind ne fonctionne pas hors ligne et les demandes ne sont pas mises en file d’attente.',
   aiErrSession:
     'Votre session UniWork a expiré, cette exécution s’est donc arrêtée. Reconnectez-vous pour continuer.',
   aiErrRevoked: 'Vous n’avez plus accès à ce document, l’exécution de l’IA s’est donc arrêtée.',
@@ -68,16 +68,14 @@ export const fr = {
     'Votre accès vient de passer en lecture seule : l’IA a cessé de modifier. Les réponses continuent.',
   aiErrCapabilityOff:
     'UniWork AI vient d’être désactivé pour ce document : l’exécution s’est arrêtée après l’étape en cours.',
-  aiErrUnsupported: 'UniWork AI ne peut pas encore faire cela dans {module}.',
+  aiErrUnsupported: 'Mind ne peut pas encore faire cela dans {module}.',
   aiErrViewOnlyEdit:
     'Vous n’avez qu’un accès en lecture à ce document : l’IA ne peut pas le modifier.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
-    'Votre demande est trop longue pour UniWork AI. Raccourcissez-la à moins de 8 000 caractères, puis renvoyez-la.',
-  aiErrQuestionRejected:
-    'UniWork AI n’a pas pu accepter cette demande. Modifiez-la, puis renvoyez-la.',
-  aiUniworkImagesNotSent:
-    'Les images ne sont pas envoyées à UniWork AI ; seul votre texte a été envoyé.',
+    'Votre demande est trop longue pour Mind. Raccourcissez-la à moins de 8 000 caractères, puis renvoyez-la.',
+  aiErrQuestionRejected: 'Mind n’a pas pu accepter cette demande. Modifiez-la, puis renvoyez-la.',
+  aiUniworkImagesNotSent: 'Les images ne sont pas envoyées à Mind ; seul votre texte a été envoyé.',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: 'Non inclus dans votre offre',
   cloudStateExhausted: 'Crédits IA épuisés',

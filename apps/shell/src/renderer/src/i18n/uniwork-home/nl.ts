@@ -291,7 +291,7 @@ export const nl = {
     'Bestanden die je vanuit dit account hebt toegevoegd · worden altijd met dit account geopend',
   uhDriveSubtitleBroken: 'Verbinding verlopen · verbind opnieuw om deze bestanden te openen',
   uhDriveFootnote:
-    'Elk bestand is gebonden aan het Google Drive-account waarmee het is gekozen. Zowel het openen van het bestand als het laten lezen door UNI gebruikt dat account. Bij loskoppelen blijft het bestand op Google Drive ongewijzigd.',
+    'Elk bestand is gebonden aan het Google Drive-account waarmee het is gekozen. Zowel het openen van het bestand als het laten lezen door Mind gebruikt dat account. Bij loskoppelen blijft het bestand op Google Drive ongewijzigd.',
   uhDriveAddFromDrive: 'Toevoegen vanuit Google Drive',
   uhDriveAddFromAccount: 'Toevoegen vanuit {email}',
   uhDriveManageConnections: 'Verbindingen beheren',
@@ -335,7 +335,7 @@ export const nl = {
   uhDriveViewerEmailMissing: 'Account nog niet bekend',
   uhDriveViewerUnknownTitle: 'UniWork mag dit bestand nog niet lezen',
   uhDriveViewerUnknownBody:
-    '{name} heeft het gekoppeld vanuit de eigen Google Drive. UNI leest bestanden met je eigen Google Drive-account, dus je toestemming is eenmalig nodig.',
+    '{name} heeft het gekoppeld vanuit de eigen Google Drive. Mind leest bestanden met je eigen Google Drive-account, dus je toestemming is eenmalig nodig.',
   uhDriveViewerUnknownHint:
     'Als Google meldt dat je geen toegang hebt, vraag de eigenaar het bestand te delen in Google Drive. UniWork deelt niet namens jou.',
   uhDriveViewerLost: 'Het account {email} heeft geen toegang meer tot dit bestand.',
@@ -361,7 +361,7 @@ export const nl = {
   uhDriveActTasksCreated: 'Taken gemaakt op basis van het document',
   uhDriveActOther: 'Bestand bijgewerkt',
   uhDriveCreateTasks: 'Taken maken uit document',
-  uhDriveAskUni: 'Vraag het UNI',
+  uhDriveAskUni: 'Vraag het Mind',
   uhDriveUnlink: 'Loskoppelen',
   uhDriveRebind: 'Opnieuw koppelen met ander account',
   uhDriveRecreateWarning:
@@ -369,7 +369,7 @@ export const nl = {
   uhDriveRecreateWarningShort:
     'Uit dit document zijn al taken gemaakt ({count} tot nu toe). Meer maken kan dubbele taken opleveren.',
   uhDriveRecreateView: 'Gemaakte taken bekijken',
-  uhDriveRecreateContinue: 'Toch naar UNI sturen',
+  uhDriveRecreateContinue: 'Toch naar Mind sturen',
   uhDriveUnlinkConfirmTitle: 'Loskoppelen van {count} taken?',
   uhDriveUnlinkConfirmTitleOne: 'Loskoppelen van {count} taak?',
   uhDriveUnlinkConfirmTitleNone: 'Dit bestand loskoppelen?',

@@ -11,7 +11,7 @@ export const hu = {
     'Csiszold át a teljes dokumentumot, hogy professzionálisabb hangvételű legyen',
   aiStarterContinue: 'Folytasd az írást ott, ahol a dokumentum abbahagyta',
   aiStarterFillTemplate: 'Keresd meg és töltsd ki a dokumentum helyőrzőit',
-  aiPanelTitle: 'UniAI',
+  aiPanelTitle: 'Mind',
   aiOpenAssistant: 'AI-asszisztens megnyitása',
   aiSummarizeBtn: 'AI-összefoglalás',
   aiSummarizePrompt: 'Foglald össze a dokumentum fő tartalmát és legfontosabb pontjait',

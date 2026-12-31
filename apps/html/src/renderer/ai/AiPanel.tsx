@@ -561,7 +561,7 @@ export function AiPanel({
     rootRef: asideRef,
     open: open && !dockHidden,
     onClose: onCollapse,
-    label: 'UniAI',
+    label: 'Mind',
   })
   const mountedRef = useRef(true)
 
@@ -1470,12 +1470,12 @@ export function AiPanel({
         onPointerDown={startResize}
         role="separator"
         aria-orientation="vertical"
-        aria-label="UniAI"
+        aria-label="Mind"
       />
       <header className="ai-panel-header">
         <span className="ai-panel-title">
           <UniAiMark size={22} />
-          UniAI
+          Mind
         </span>
         <div className="ai-panel-header-actions">
           <AiPanelSideButton

@@ -11,8 +11,8 @@ export const zhTW = {
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI 會讀取此文件中目前開啟的內容（包括未儲存的部分），並傳送給 UniWork 和模型服務商以產生回答。每次執行都會消耗 {org} 的 AI 額度。AI 不會替你儲存：請檢查後再按「儲存」。',
-  aiUniworkDisclosureLabel: 'UniWork AI 會收到的內容',
+    'Mind 會讀取此文件中目前開啟的內容（包括未儲存的部分），並傳送給 UniWork 和模型服務商以產生回答。每次執行都會消耗 {org} 的 AI 額度。AI 不會替你儲存：請檢查後再按「儲存」。',
+  aiUniworkDisclosureLabel: 'Mind 會收到的內容',
   aiUniworkDisclosureShort: '將開啟的內容（包括未儲存部分）傳送到 UniWork · 使用 {org} 的額度',
   aiUniworkLocalFile:
     '此檔案在你的電腦上，不在 UniWork 中。使用 UniWork AI 時，開啟檔案的內容會傳送到 UniWork，並消耗 {org} 的 AI 額度。檔案不會作為 UniWork 文件上傳。',
@@ -37,29 +37,29 @@ export const zhTW = {
   aiRunAskAgain: '繼續提問',
   aiRunOpenInApp: '在應用程式中開啟',
   aiConversationRestarted:
-    '之前的對話已過期，因此 UniWork AI 開始了新對話，不再記得之前的輪次。請重新傳送問題以繼續。',
+    '之前的對話已過期，因此 Mind 開始了新對話，不再記得之前的輪次。請重新傳送問題以繼續。',
   aiConversationBoundary: '與 {provider} 的新對話：上方的輪次不會一併傳送。',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
-  aiErrRunLimit: '本次執行已達到 UniWork AI 的步驟上限。目前的結果會保留；請拆分請求後繼續提問。',
+  aiErrRunLimit: '本次執行已達到 Mind 的步驟上限。目前的結果會保留；請拆分請求後繼續提問。',
   aiErrCredits: '你的組織本週期的 AI 額度已用完。本次執行已停止。',
   aiErrEntitlement: '你的組織的方案已不再包含 UniWork AI。',
   aiErrRateLimited: '你傳送得太快了。請在 {seconds} 秒後重試。',
   aiErrRateLimitedNoWait: '你傳送得太快了。請幾分鐘後重試。',
-  aiErrUnavailable: 'UniWork AI 暫時沒有回應。你的文件和「儲存」仍可正常使用。',
-  aiErrGeneric: 'UniWork AI 遇到意外問題，本次執行已停止。你的文件和「儲存」仍可正常使用。',
+  aiErrUnavailable: 'Mind 暫時沒有回應。你的文件和「儲存」仍可正常使用。',
+  aiErrGeneric: 'Mind 遇到意外問題，本次執行已停止。你的文件和「儲存」仍可正常使用。',
   aiErrDisconnected: '連線中斷，本次執行已停止。已套用的變更（如有）仍在文件中，可以復原。',
-  aiErrOffline: '你已離線。UniWork AI 無法離線執行，請求也不會排隊。',
+  aiErrOffline: '你已離線。Mind 無法離線執行，請求也不會排隊。',
   aiErrSession: '你的 UniWork 登入已過期，本次執行已停止。請重新登入以繼續。',
   aiErrRevoked: '你已無權存取此文件，因此 AI 執行已停止。',
   aiErrDowngraded: '你的權限剛變為僅檢視，因此 AI 已停止編輯。回答會繼續。',
   aiErrCapabilityOff: '此文件的 UniWork AI 剛被關閉，因此本次執行在目前步驟後停止。',
-  aiErrUnsupported: 'UniWork AI 暫時還無法在{module}中執行此操作。',
+  aiErrUnsupported: 'Mind 暫時還無法在{module}中執行此操作。',
   aiErrViewOnlyEdit: '你對此文件只有檢視權限，因此 AI 無法編輯。',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
-  aiErrQuestionTooLong: '你的要求對 UniWork AI 來說太長了。請縮短到 8,000 個字元以內再傳送。',
-  aiErrQuestionRejected: 'UniWork AI 無法接受此要求。請修改後再傳送。',
-  aiUniworkImagesNotSent: '圖片不會傳送給 UniWork AI，只傳送了你的文字。',
+  aiErrQuestionTooLong: '你的要求對 Mind 來說太長了。請縮短到 8,000 個字元以內再傳送。',
+  aiErrQuestionRejected: 'Mind 無法接受此要求。請修改後再傳送。',
+  aiUniworkImagesNotSent: '圖片不會傳送給 Mind，只傳送了你的文字。',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: '方案未包含此功能',
   cloudStateExhausted: 'AI 額度已用完',

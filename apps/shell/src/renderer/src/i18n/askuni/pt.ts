@@ -2,21 +2,21 @@ import type { zh } from './zh'
 import { sharedAskUni } from './shared'
 
 export const pt = {
-  askUniTitle: 'Perguntar à UNI',
+  askUniTitle: 'Mind',
   askUniDescription:
-    'A UNI só responde com os dados que você pode ver neste espaço de trabalho, com as fontes.',
+    'O Mind só responde com os dados que você pode ver neste espaço de trabalho, com as fontes.',
   askUniWorkspace: 'Espaço de trabalho',
   askUniEmptyTitle: 'O que você quer saber sobre o trabalho da equipe?',
   askUniEmptyDescription:
-    'A UNI lê tarefas, reuniões, conversas de que você participa e membros; as respostas sempre citam as fontes.',
-  askUniPlaceholder: 'Pergunte à UNI sobre o seu trabalho…',
+    'O Mind lê tarefas, reuniões, conversas de que você participa e membros; as respostas sempre citam as fontes.',
+  askUniPlaceholder: 'Pergunte ao Mind sobre o seu trabalho…',
   askUniSend: 'Enviar',
   askUniStop: 'Parar',
   askUniStopped: 'Parado. A resposta não será exibida.',
-  askUniThinking: 'A UNI está pensando…',
+  askUniThinking: 'O Mind está pensando…',
   askUniNewChat: 'Nova conversa',
   askUniYou: 'Você',
-  askUniUni: 'UNI',
+  askUniUni: 'Mind',
   askUniSources: 'Fontes',
   askUniKindDocument: 'Documento',
   askUniKindTask: 'Tarefa',
@@ -30,11 +30,11 @@ export const pt = {
   askUniCounter: '{used}/{max} caracteres',
   askUniLoading: 'Carregando…',
   askUniSignedOut:
-    'Entre na sua conta UniWork para perguntar à UNI sobre o seu espaço de trabalho.',
+    'Entre na sua conta UniWork para perguntar ao Mind sobre o seu espaço de trabalho.',
   askUniNoWorkspace: 'Sua conta ainda não tem um espaço de trabalho para consultar.',
   askUniNoticeNoSources:
     'Nada que você pode ver neste espaço de trabalho corresponde a esta pergunta ainda.',
-  askUniNoticeUnavailable: 'A UNI não conseguiu responder a esta pergunta.',
+  askUniNoticeUnavailable: 'O Mind não conseguiu responder a esta pergunta.',
   askUniErrForbidden: 'Você não tem acesso a estes dados.',
   askUniErrQuota: 'A organização usou toda a cota de tokens de IA deste mês.',
   askUniErrRateLimited: 'Você está perguntando rápido demais; tente novamente em um minuto.',
@@ -42,12 +42,12 @@ export const pt = {
     'Você está perguntando rápido demais; tente novamente em {seconds} segundos.',
   askUniErrDisabled: 'A IA não está configurada neste servidor.',
   askUniErrOffline:
-    'Você está offline. Perguntar à UNI precisa de conexão para pesquisar documentos.',
+    'Você está offline. Perguntar ao Mind precisa de conexão para pesquisar documentos.',
   askUniErrSession: 'Sua sessão do UniWork expirou. Entre novamente para continuar perguntando.',
   askUniErrDefault: 'Não foi possível perguntar agora; tente novamente mais tarde.',
   askUniOpenFailed: 'Não foi possível abrir esta fonte. Tente novamente ou abra-a na web.',
   // frame, entry, history, pickers and model copy
-  askUniV2ComposerLabel: 'Pergunta para a UNI',
+  askUniV2ComposerLabel: 'Pergunta para o Mind',
   askUniV2DeleteCancel: 'Manter',
   askUniV2DeleteConfirm: 'Excluir',
   askUniV2DeleteConfirmDescription:

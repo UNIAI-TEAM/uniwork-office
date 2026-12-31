@@ -64,7 +64,7 @@ describe('ai-uniwork string shards', () => {
       'Hãy đọc và xác nhận lời công bố trước khi gửi.',
     )
     expect(aiUniworkStrings.en.aiErrOffline).toBe(
-      'You’re offline. UniWork AI doesn’t run offline and requests aren’t queued.',
+      'You’re offline. Mind doesn’t run offline and requests aren’t queued.',
     )
     expect(aiUniworkStrings.vi.aiRunOpenInApp).toBe('Mở bằng ứng dụng')
   })
@@ -93,8 +93,8 @@ describe('ai-uniwork string shards', () => {
       [
         'aiConversationRestarted',
         undefined,
-        'The previous conversation expired, so UniWork AI started a new one and no longer remembers earlier turns. Send your question again to continue.',
-        'Cuộc trò chuyện trước đã hết hạn nên UniWork AI bắt đầu cuộc mới và không còn nhớ các lượt trước. Gửi lại câu hỏi để tiếp tục.',
+        'The previous conversation expired, so Mind started a new one and no longer remembers earlier turns. Send your question again to continue.',
+        'Cuộc trò chuyện trước đã hết hạn nên Mind bắt đầu cuộc mới và không còn nhớ các lượt trước. Gửi lại câu hỏi để tiếp tục.',
       ],
       [
         'aiConversationBoundary',
@@ -111,8 +111,8 @@ describe('ai-uniwork string shards', () => {
       [
         'aiErrUnsupported',
         { module: 'Docs' },
-        'UniWork AI can’t do this in Docs yet.',
-        'UniWork AI chưa làm được thao tác này trong Docs.',
+        'Mind can’t do this in Docs yet.',
+        'Mind chưa làm được thao tác này trong Docs.',
       ],
       [
         'aiUniworkOff',
@@ -123,8 +123,8 @@ describe('ai-uniwork string shards', () => {
       [
         'aiErrRunLimit',
         undefined,
-        'This run reached UniWork AI’s step limit. Results so far are kept; split the request and ask again.',
-        'Lượt này đã chạm giới hạn số bước của UniWork AI. Kết quả tới đây vẫn được giữ; hãy chia nhỏ yêu cầu rồi hỏi tiếp.',
+        'This run reached Mind’s step limit. Results so far are kept; split the request and ask again.',
+        'Lượt này đã chạm giới hạn số bước của Mind. Kết quả tới đây vẫn được giữ; hãy chia nhỏ yêu cầu rồi hỏi tiếp.',
       ],
     ]
     for (const [key, params, en, vi] of pins) {

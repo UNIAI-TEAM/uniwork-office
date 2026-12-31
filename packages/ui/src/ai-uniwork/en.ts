@@ -11,8 +11,8 @@ export const en = {
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI reads what’s open in this document, including unsaved changes, and sends it to UniWork and the model provider to answer. Each run uses {org}’s AI credits. AI never saves for you: review, then press Save.',
-  aiUniworkDisclosureLabel: 'What UniWork AI receives',
+    'Mind reads what’s open in this document, including unsaved changes, and sends it to UniWork and the model provider to answer. Each run uses {org}’s AI credits. AI never saves for you: review, then press Save.',
+  aiUniworkDisclosureLabel: 'What Mind receives',
   aiUniworkDisclosureShort: 'Sends open content (including unsaved) to UniWork · {org} credits',
   aiUniworkLocalFile:
     'This file is on your computer, not in UniWork. With UniWork AI, the open file’s content is sent to UniWork and uses {org}’s AI credits. The file isn’t uploaded as a UniWork document.',
@@ -37,35 +37,35 @@ export const en = {
   aiRunAskAgain: 'Ask again',
   aiRunOpenInApp: 'Open in the app',
   aiConversationRestarted:
-    'The previous conversation expired, so UniWork AI started a new one and no longer remembers earlier turns. Send your question again to continue.',
+    'The previous conversation expired, so Mind started a new one and no longer remembers earlier turns. Send your question again to continue.',
   aiConversationBoundary: 'New conversation with {provider}: the turns above aren’t sent along.',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
   aiErrRunLimit:
-    'This run reached UniWork AI’s step limit. Results so far are kept; split the request and ask again.',
+    'This run reached Mind’s step limit. Results so far are kept; split the request and ask again.',
   aiErrCredits: 'Your organization is out of AI credits for this period. This run stopped.',
   aiErrEntitlement: 'Your organization’s plan no longer includes UniWork AI.',
   aiErrRateLimited: 'You’re sending too fast. Try again in {seconds} s.',
   aiErrRateLimitedNoWait: 'You’re sending too fast. Try again in a few minutes.',
-  aiErrUnavailable: 'UniWork AI isn’t responding right now. Your document and Save still work.',
+  aiErrUnavailable: 'Mind isn’t responding right now. Your document and Save still work.',
   aiErrGeneric:
-    'UniWork AI ran into an unexpected problem, so this run stopped. Your document and Save still work.',
+    'Mind ran into an unexpected problem, so this run stopped. Your document and Save still work.',
   aiErrDisconnected:
     'The connection dropped, so this run stopped. Any changes already applied stay in the document and can be undone.',
-  aiErrOffline: 'You’re offline. UniWork AI doesn’t run offline and requests aren’t queued.',
+  aiErrOffline: 'You’re offline. Mind doesn’t run offline and requests aren’t queued.',
   aiErrSession: 'Your UniWork session expired, so this run stopped. Sign in again to continue.',
   aiErrRevoked: 'You no longer have access to this document, so the AI run stopped.',
   aiErrDowngraded:
     'Your access just changed to view only, so AI stopped editing. Answers continue.',
   aiErrCapabilityOff:
     'UniWork AI was just turned off for this document, so the run stopped after its current step.',
-  aiErrUnsupported: 'UniWork AI can’t do this in {module} yet.',
+  aiErrUnsupported: 'Mind can’t do this in {module} yet.',
   aiErrViewOnlyEdit: 'You only have view access to this document, so AI can’t edit it.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
-    'Your request is too long for UniWork AI. Shorten it to under 8,000 characters and send again.',
-  aiErrQuestionRejected: 'UniWork AI couldn’t accept this request. Change it, then send it again.',
-  aiUniworkImagesNotSent: 'Images aren’t sent to UniWork AI; only your text was sent.',
+    'Your request is too long for Mind. Shorten it to under 8,000 characters and send again.',
+  aiErrQuestionRejected: 'Mind couldn’t accept this request. Change it, then send it again.',
+  aiUniworkImagesNotSent: 'Images aren’t sent to Mind; only your text was sent.',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: 'Not in your plan',
   cloudStateExhausted: 'Out of AI credits',

@@ -2,21 +2,21 @@ import type { zh } from './zh'
 import { sharedAskUni } from './shared'
 
 export const id = {
-  askUniTitle: 'Tanya UNI',
+  askUniTitle: 'Mind',
   askUniDescription:
-    'UNI hanya menjawab dari data yang dapat Anda lihat di ruang kerja ini, lengkap dengan sumber.',
+    'Mind hanya menjawab dari data yang dapat Anda lihat di ruang kerja ini, lengkap dengan sumber.',
   askUniWorkspace: 'Ruang kerja',
   askUniEmptyTitle: 'Apa yang ingin Anda ketahui tentang pekerjaan tim?',
   askUniEmptyDescription:
-    'UNI membaca tugas, rapat, obrolan yang Anda ikuti, dan anggota — jawaban selalu menyertakan sumber.',
-  askUniPlaceholder: 'Tanya UNI tentang pekerjaan Anda…',
+    'Mind membaca tugas, rapat, obrolan yang Anda ikuti, dan anggota — jawaban selalu menyertakan sumber.',
+  askUniPlaceholder: 'Tanya Mind tentang pekerjaan Anda…',
   askUniSend: 'Kirim',
   askUniStop: 'Berhenti',
   askUniStopped: 'Dihentikan. Jawaban tidak akan ditampilkan.',
-  askUniThinking: 'UNI sedang berpikir…',
+  askUniThinking: 'Mind sedang berpikir…',
   askUniNewChat: 'Obrolan baru',
   askUniYou: 'Anda',
-  askUniUni: 'UNI',
+  askUniUni: 'Mind',
   askUniSources: 'Sumber',
   askUniKindDocument: 'Dokumen',
   askUniKindTask: 'Tugas',
@@ -29,22 +29,23 @@ export const id = {
   askUniCitationLabel: '{kind}: {title} — {action}',
   askUniCounter: '{used}/{max} karakter',
   askUniLoading: 'Memuat…',
-  askUniSignedOut: 'Masuk ke akun UniWork Anda untuk bertanya kepada UNI tentang ruang kerja Anda.',
+  askUniSignedOut:
+    'Masuk ke akun UniWork Anda untuk bertanya kepada Mind tentang ruang kerja Anda.',
   askUniNoWorkspace: 'Akun Anda belum memiliki ruang kerja untuk ditanyakan.',
   askUniNoticeNoSources:
     'Belum ada data yang dapat Anda lihat di ruang kerja ini yang cocok dengan pertanyaan ini.',
-  askUniNoticeUnavailable: 'UNI tidak dapat menjawab pertanyaan ini.',
+  askUniNoticeUnavailable: 'Mind tidak dapat menjawab pertanyaan ini.',
   askUniErrForbidden: 'Anda tidak memiliki akses ke data ini.',
   askUniErrQuota: 'Organisasi telah menghabiskan kuota token AI bulan ini.',
   askUniErrRateLimited: 'Anda bertanya terlalu cepat; coba lagi dalam satu menit.',
   askUniErrRateLimitedIn: 'Anda bertanya terlalu cepat; coba lagi dalam {seconds} detik.',
   askUniErrDisabled: 'AI belum dikonfigurasi di server ini.',
-  askUniErrOffline: 'Anda sedang offline. Tanya UNI membutuhkan koneksi untuk mencari dokumen.',
+  askUniErrOffline: 'Anda sedang offline. Tanya Mind membutuhkan koneksi untuk mencari dokumen.',
   askUniErrSession: 'Sesi UniWork Anda telah berakhir. Masuk lagi untuk terus bertanya.',
   askUniErrDefault: 'Tidak dapat bertanya saat ini; coba lagi nanti.',
   askUniOpenFailed: 'Sumber ini tidak dapat dibuka. Coba lagi atau buka di web.',
   // frame, entry, history, pickers and model copy
-  askUniV2ComposerLabel: 'Pertanyaan untuk UNI',
+  askUniV2ComposerLabel: 'Pertanyaan untuk Mind',
   askUniV2DeleteCancel: 'Simpan',
   askUniV2DeleteConfirm: 'Hapus',
   askUniV2DeleteConfirmDescription:

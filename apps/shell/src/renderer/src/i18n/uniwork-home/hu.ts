@@ -290,7 +290,7 @@ export const hu = {
     'Az ezzel a fiókkal hozzáadott fájlok mindig ezzel a fiókkal nyílnak meg.',
   uhDriveSubtitleBroken: 'A kapcsolat lejárt. A fájlok megnyitásához csatlakozzon újra.',
   uhDriveFootnote:
-    'Minden fájl ahhoz a Google Drive-fiókhoz kapcsolódik, amellyel kiválasztották. A fájl megnyitása és a UNI olvasási hozzáférése is ezt a fiókot használja. A kapcsolat bontásakor a Google Drive-on lévő fájl változatlan marad.',
+    'Minden fájl ahhoz a Google Drive-fiókhoz kapcsolódik, amellyel kiválasztották. A fájl megnyitása és a Mind olvasási hozzáférése is ezt a fiókot használja. A kapcsolat bontásakor a Google Drive-on lévő fájl változatlan marad.',
   uhDriveAddFromDrive: 'Hozzáadás a Google Drive-ról',
   uhDriveAddFromAccount: 'Hozzáadás ebből a fiókból: {email}',
   uhDriveManageConnections: 'Kapcsolatok kezelése',
@@ -333,7 +333,7 @@ export const hu = {
   uhDriveViewerEmailMissing: 'A fiók még nem ismert',
   uhDriveViewerUnknownTitle: 'Még nem engedélyezte, hogy a UniWork olvassa ezt a fájlt.',
   uhDriveViewerUnknownBody:
-    'A fájlt {name} kapcsolta össze. Forrás: {name} Google Drive-ja. A UNI az Ön Google Drive-fiókjával olvassa a fájlokat, ezért egyszer engedélyt kell adnia.',
+    'A fájlt {name} kapcsolta össze. Forrás: {name} Google Drive-ja. A Mind az Ön Google Drive-fiókjával olvassa a fájlokat, ezért egyszer engedélyt kell adnia.',
   uhDriveViewerUnknownHint:
     'Ha a Google szerint nincs hozzáférése, kérje meg a tulajdonost, hogy ossza meg Önnel a fájlt a Google Drive-on. A UniWork nem oszt meg fájlokat az Ön nevében.',
   uhDriveViewerLost: 'A(z) {email} fiók már nem fér hozzá ehhez a fájlhoz.',
@@ -356,10 +356,10 @@ export const hu = {
   uhDriveActAccessGranted: 'Engedélyezte a UniWork számára a fájl olvasását',
   uhDriveActAccessChanged: 'Módosította az olvasáshoz használt fiókot',
   uhDriveActAccessLost: 'A kapcsolt fiók elvesztette a fájlhoz való hozzáférést a Google Drive-on',
-  uhDriveActTasksCreated: 'Feladatokat hozott létre a UNI javaslatából',
+  uhDriveActTasksCreated: 'Feladatokat hozott létre a Mind javaslatából',
   uhDriveActOther: 'Frissítette a fájlt',
   uhDriveCreateTasks: 'Feladatok létrehozása a dokumentumból',
-  uhDriveAskUni: 'Kérdezze a UNI-t',
+  uhDriveAskUni: 'Kérdezze a Mindot',
   uhDriveUnlink: 'Kapcsolat bontása',
   uhDriveRebind: 'Kapcsolás másik fiókhoz',
   uhDriveRecreateWarning:
@@ -367,7 +367,7 @@ export const hu = {
   uhDriveRecreateWarningShort:
     'Ebből a dokumentumból már {count} feladat készült. Újabb feladatok létrehozásakor ismétlődések keletkezhetnek.',
   uhDriveRecreateView: 'Létrehozott feladatok megtekintése',
-  uhDriveRecreateContinue: 'Küldés a UNI-nak ennek ellenére',
+  uhDriveRecreateContinue: 'Küldés a Mindnak ennek ellenére',
   uhDriveUnlinkConfirmTitle: 'Megszünteti a kapcsolatot {count} feladattal?',
   uhDriveUnlinkConfirmTitleOne: 'Megszünteti a kapcsolatot {count} feladattal?',
   uhDriveUnlinkConfirmTitleNone: 'Megszünteti a fájl kapcsolatát?',

@@ -275,7 +275,7 @@ export const zh = {
   uhDriveSubtitleAccount: '你从此账号添加的文件 · 始终使用此账号打开',
   uhDriveSubtitleBroken: '连接已过期 · 请重新连接以打开这些文件',
   uhDriveFootnote:
-    '每个文件都绑定到选择它的 Google Drive 账号。打开文件和让 UNI 读取都使用该账号。取消关联后，Google Drive 上的文件保持不变。',
+    '每个文件都绑定到选择它的 Google Drive 账号。打开文件和让 Mind 读取都使用该账号。取消关联后，Google Drive 上的文件保持不变。',
   uhDriveAddFromDrive: '从 Google Drive 添加',
   uhDriveAddFromAccount: '从 {email} 添加',
   uhDriveManageConnections: '管理连接',
@@ -319,7 +319,7 @@ export const zh = {
   uhDriveViewerEmailMissing: '尚未确定账号',
   uhDriveViewerUnknownTitle: '尚未允许 UniWork 读取此文件',
   uhDriveViewerUnknownBody:
-    '该文件由 {name} 从其 Google Drive 关联。UNI 使用你自己的 Google Drive 账号读取文件，因此需要你授权一次。',
+    '该文件由 {name} 从其 Google Drive 关联。Mind 使用你自己的 Google Drive 账号读取文件，因此需要你授权一次。',
   uhDriveViewerUnknownHint:
     '如果 Google 提示你没有权限，请让所有者在 Google Drive 上共享该文件。UniWork 不会代为共享。',
   uhDriveViewerLost: '账号 {email} 已无权访问此文件。',
@@ -345,7 +345,7 @@ export const zh = {
   uhDriveActTasksCreated: '从文档创建了任务',
   uhDriveActOther: '更新了文件',
   uhDriveCreateTasks: '从文档创建任务',
-  uhDriveAskUni: '询问 UNI',
+  uhDriveAskUni: '询问 Mind',
   uhDriveUnlink: '取消关联',
   uhDriveRebind: '用其他账号重新关联',
   uhDriveRecreateWarning:
@@ -353,7 +353,7 @@ export const zh = {
   uhDriveRecreateWarningShort:
     '此文档已被用于创建任务（目前共 {count} 个）。再次创建可能产生重复。',
   uhDriveRecreateView: '查看已创建的任务',
-  uhDriveRecreateContinue: '仍然发送给 UNI',
+  uhDriveRecreateContinue: '仍然发送给 Mind',
   uhDriveUnlinkConfirmTitle: '要从 {count} 个任务中取消关联吗？',
   uhDriveUnlinkConfirmTitleOne: '要从 {count} 个任务中取消关联吗？',
   uhDriveUnlinkConfirmTitleNone: '要取消此文件的关联吗？',

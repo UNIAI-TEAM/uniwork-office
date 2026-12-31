@@ -333,11 +333,11 @@ export const ms = {
   uwRemoteNewerDirty:
     'Terdapat versi lebih baharu di UniWork (versi {n}). Anda mempunyai perubahan yang belum disimpan, jadi dokumen tidak dimuatkan semula.',
   uwRemoteNewerAi:
-    'Terdapat versi lebih baharu di UniWork (versi {n}). UniWork AI sedang berjalan, jadi dokumen tidak dimuatkan semula; hasil AI hanya digunakan pada salinan yang terbuka.',
+    'Terdapat versi lebih baharu di UniWork (versi {n}). Mind sedang berjalan, jadi dokumen tidak dimuatkan semula; hasil AI hanya digunakan pada salinan yang terbuka.',
   uwRemoteNowClean:
     'Anda telah membuat asal semua perubahan. Versi {n} di UniWork lebih baharu daripada salinan yang terbuka.',
   uwRemoteStopAiConfirm:
-    'Hentikan larian UniWork AI yang sedang berjalan untuk memuat semula? Perubahan yang telah dibuat AI milik salinan yang terbuka.',
+    'Hentikan larian Mind yang sedang berjalan untuk memuat semula? Perubahan yang telah dibuat AI milik salinan yang terbuka.',
   uwRemoteWaitCommit:
     'Menunggu simpanan yang sedang berjalan selesai; anda boleh meneruskan selepas itu.',
   uwRemoteReload: 'Muat semula versi terkini…',

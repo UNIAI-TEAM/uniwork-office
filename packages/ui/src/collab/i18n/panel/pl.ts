@@ -71,8 +71,7 @@ export const pl = {
   collabDiscardBody: 'Wpisany tekst zostanie utracony.',
   collabDiscard: 'Odrzuć',
   collabKeepWriting: 'Pisz dalej',
-  collabAiDraftLabel:
-    'Wersja robocza zaproponowana przez UniWork AI. Przejrzyj ją, a potem wyślij.',
+  collabAiDraftLabel: 'Wersja robocza zaproponowana przez Mind. Przejrzyj ją, a potem wyślij.',
   collabInFileSection: 'Komentarze w pliku',
   collabInFileHint: 'Zapisane w pliku, tylko do odczytu: nie możesz tu edytować ani odpowiadać.',
   collabMentionWarnTitle: 'Wspomniane osoby nie mogą wyświetlić tego dokumentu',

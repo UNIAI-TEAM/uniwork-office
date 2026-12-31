@@ -355,8 +355,8 @@ describe('Ask UNI shared wording', () => {
       'Stopped before the answer was finished.',
     )
     expect(askUniText('vi', 'askUniV2NoticeStopped')).toBe('Đã dừng trước khi trả lời xong.')
-    expect(askUniText('en', 'askUniV2ErrRefused')).toBe("UNI can't answer this question.")
-    expect(askUniText('vi', 'askUniV2ErrRefused')).toBe('UNI không thể trả lời câu hỏi này.')
+    expect(askUniText('en', 'askUniV2ErrRefused')).toBe("Mind can't answer this question.")
+    expect(askUniText('vi', 'askUniV2ErrRefused')).toBe('Mind không thể trả lời câu hỏi này.')
   })
 
   it('has every zh key in en and vi with the same {params}', () => {

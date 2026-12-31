@@ -288,7 +288,7 @@ export const ru = {
   uhDriveSubtitleBroken:
     'Срок действия подключения истёк · переподключитесь, чтобы открывать эти файлы',
   uhDriveFootnote:
-    'Каждый файл закреплён за аккаунтом Google Drive, через который он был выбран. И открытие файла, и чтение через UNI выполняются с этого аккаунта. При отвязке сам файл в Google Drive не изменяется.',
+    'Каждый файл закреплён за аккаунтом Google Drive, через который он был выбран. И открытие файла, и чтение через Mind выполняются с этого аккаунта. При отвязке сам файл в Google Drive не изменяется.',
   uhDriveAddFromDrive: 'Добавить из Google Drive',
   uhDriveAddFromAccount: 'Добавить из {email}',
   uhDriveManageConnections: 'Управление подключениями',
@@ -332,7 +332,7 @@ export const ru = {
   uhDriveViewerEmailMissing: 'Аккаунт пока не известен',
   uhDriveViewerUnknownTitle: 'UniWork пока не может читать этот файл',
   uhDriveViewerUnknownBody:
-    'Его привязал(а) {name} из своего Google Drive. UNI читает файлы через ваш собственный аккаунт Google Drive, поэтому нужно ваше разрешение один раз.',
+    'Его привязал(а) {name} из своего Google Drive. Mind читает файлы через ваш собственный аккаунт Google Drive, поэтому нужно ваше разрешение один раз.',
   uhDriveViewerUnknownHint:
     'Если Google сообщает, что у вас нет доступа, попросите владельца поделиться файлом в Google Drive. UniWork не делится файлами за вас.',
   uhDriveViewerLost: 'У аккаунта {email} больше нет доступа к этому файлу.',
@@ -358,7 +358,7 @@ export const ru = {
   uhDriveActTasksCreated: 'Создал(а) задачи из документа',
   uhDriveActOther: 'Обновил(а) файл',
   uhDriveCreateTasks: 'Создать задачи из документа',
-  uhDriveAskUni: 'Спросить UNI',
+  uhDriveAskUni: 'Спросить Mind',
   uhDriveUnlink: 'Отвязать',
   uhDriveRebind: 'Привязать заново другим аккаунтом',
   uhDriveRecreateWarning:
@@ -366,7 +366,7 @@ export const ru = {
   uhDriveRecreateWarningShort:
     'Из этого документа уже создавали задачи (пока {count}). Новые могут оказаться дубликатами.',
   uhDriveRecreateView: 'Показать созданные задачи',
-  uhDriveRecreateContinue: 'Всё равно отправить UNI',
+  uhDriveRecreateContinue: 'Всё равно отправить Mind',
   uhDriveUnlinkConfirmTitle: 'Отвязать от задач ({count})?',
   uhDriveUnlinkConfirmTitleOne: 'Отвязать от задачи ({count})?',
   uhDriveUnlinkConfirmTitleNone: 'Отвязать этот файл?',

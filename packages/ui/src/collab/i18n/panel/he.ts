@@ -69,7 +69,7 @@ export const he = {
   collabDiscardBody: 'מה שכתבת יאבד.',
   collabDiscard: 'השלכה',
   collabKeepWriting: 'המשך כתיבה',
-  collabAiDraftLabel: 'טיוטה שהוצעה על ידי UniWork AI. עיין בה ואז שלח.',
+  collabAiDraftLabel: 'טיוטה שהוצעה על ידי Mind. עיין בה ואז שלח.',
   collabInFileSection: 'תגובות בקובץ',
   collabInFileHint: 'שמורות בקובץ וניתנות לקריאה בלבד: אי אפשר לערוך או להשיב כאן.',
   collabMentionWarnTitle: 'לאנשים שהוזכרו אין הרשאה לצפות במסמך הזה',

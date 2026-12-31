@@ -277,7 +277,7 @@ export const he = {
   uhDriveSubtitleAccount: 'קבצים שהוספת מחשבון זה · תמיד נפתחים באמצעות חשבון זה',
   uhDriveSubtitleBroken: 'פג תוקף החיבור · יש להתחבר מחדש כדי לפתוח קבצים אלה',
   uhDriveFootnote:
-    'כל קובץ משויך לחשבון Google Drive שממנו נבחר. הן פתיחת הקובץ והן הקריאה על ידי UNI משתמשות באותו חשבון. ביטול הקישור משאיר את הקובץ ב-Google Drive ללא שינוי.',
+    'כל קובץ משויך לחשבון Google Drive שממנו נבחר. הן פתיחת הקובץ והן הקריאה על ידי Mind משתמשות באותו חשבון. ביטול הקישור משאיר את הקובץ ב-Google Drive ללא שינוי.',
   uhDriveAddFromDrive: 'הוספה מ-Google Drive',
   uhDriveAddFromAccount: 'הוספה מ-{email}',
   uhDriveManageConnections: 'ניהול חיבורים',
@@ -321,7 +321,7 @@ export const he = {
   uhDriveViewerEmailMissing: 'החשבון עדיין לא ידוע',
   uhDriveViewerUnknownTitle: 'UniWork עדיין לא יכול לקרוא את הקובץ',
   uhDriveViewerUnknownBody:
-    '{name} קישר אותו מה-Google Drive שלו. UNI קורא קבצים בחשבון Google Drive שלך, ולכן נדרש אישורך פעם אחת.',
+    '{name} קישר אותו מה-Google Drive שלו. Mind קורא קבצים בחשבון Google Drive שלך, ולכן נדרש אישורך פעם אחת.',
   uhDriveViewerUnknownHint:
     'אם Google מודיע שאין לך הרשאה, בקש מהבעלים לשתף את הקובץ ב-Google Drive. UniWork לא משתף בשמך.',
   uhDriveViewerLost: 'לחשבון {email} כבר אין גישה לקובץ הזה.',
@@ -347,7 +347,7 @@ export const he = {
   uhDriveActTasksCreated: 'יצר משימות מהמסמך',
   uhDriveActOther: 'עדכן את הקובץ',
   uhDriveCreateTasks: 'יצירת משימות מהמסמך',
-  uhDriveAskUni: 'שאל את UNI',
+  uhDriveAskUni: 'שאל את Mind',
   uhDriveUnlink: 'ביטול קישור',
   uhDriveRebind: 'קישור מחדש עם חשבון אחר',
   uhDriveRecreateWarning:
@@ -355,7 +355,7 @@ export const he = {
   uhDriveRecreateWarningShort:
     'המסמך הזה כבר שימש ליצירת משימות ({count} עד כה). יצירת נוספות עלולה לגרום לכפילויות.',
   uhDriveRecreateView: 'הצג את המשימות שנוצרו',
-  uhDriveRecreateContinue: 'שלח ל-UNI בכל זאת',
+  uhDriveRecreateContinue: 'שלח ל-Mind בכל זאת',
   uhDriveUnlinkConfirmTitle: 'לבטל קישור מ-{count} משימות?',
   uhDriveUnlinkConfirmTitleOne: 'לבטל קישור ממשימה אחת?',
   uhDriveUnlinkConfirmTitleNone: 'לבטל את הקישור של הקובץ הזה?',

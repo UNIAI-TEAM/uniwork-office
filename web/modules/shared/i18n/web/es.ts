@@ -108,11 +108,11 @@ export const es = {
   uwRemoteNewerDirty:
     'Hay una versión más reciente en UniWork (versión {n}). Tienes cambios sin guardar, así que el documento no se ha recargado.',
   uwRemoteNewerAi:
-    'Hay una versión más reciente en UniWork (versión {n}). UniWork AI se está ejecutando, así que el documento no se ha recargado; los resultados de la IA solo se aplican a la copia abierta.',
+    'Hay una versión más reciente en UniWork (versión {n}). Mind se está ejecutando, así que el documento no se ha recargado; los resultados de la IA solo se aplican a la copia abierta.',
   uwRemoteNowClean:
     'Has deshecho todos los cambios. La versión {n} en UniWork es más reciente que la copia abierta.',
   uwRemoteStopAiConfirm:
-    '¿Detener la ejecución de UniWork AI para recargar? Los cambios que ya hizo la IA pertenecen a la copia abierta.',
+    '¿Detener la ejecución de Mind para recargar? Los cambios que ya hizo la IA pertenecen a la copia abierta.',
   uwRemoteWaitCommit: 'Esperando a que termine el guardado en curso; después podrás recargar.',
   uwRemoteReload: 'Recargar la última versión…',
   uwRemoteLater: 'Más tarde',

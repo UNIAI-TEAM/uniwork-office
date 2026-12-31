@@ -403,7 +403,7 @@ export function AiPanel({
     rootRef: asideRef,
     open,
     onClose: onCollapse,
-    label: 'UniAI',
+    label: 'Mind',
   })
 
   // The .ai-dock wrapper owns the animated width (docs-style 180ms slide);
@@ -1030,12 +1030,12 @@ export function AiPanel({
         onPointerDown={startResize}
         role="separator"
         aria-orientation="vertical"
-        aria-label="UniAI"
+        aria-label="Mind"
       />
       <header className="ai-panel-header">
         <span className="ai-panel-title">
           <UniAiMark size={22} />
-          UniAI
+          Mind
         </span>
         <div className="ai-panel-header-actions">
           <AiPanelSideButton

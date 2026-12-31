@@ -492,9 +492,9 @@ export const strings = {
     setAiShowSidebar: 'Show the AI sidebar',
     setAiShowSidebarDesc:
       'When off, the editors hide the AI sidebar and its side button; an AI action in the ribbon or a menu still opens the panel, and new documents never open it.',
-    setAiShowAskTrigger: 'Show Ask UNI on selection',
+    setAiShowAskTrigger: 'Show Ask Mind on selection',
     setAiShowAskTriggerDesc:
-      'Show an Ask UNI button beside selected text or cells. Turning it off leaves the AI sidebar available.',
+      'Show an Ask Mind button beside selected text or cells. Turning it off leaves the AI sidebar available.',
     setAiOpenInNewDocs: 'Open the AI panel in new documents',
     setAiOpenInNewDocsDesc:
       'When off, newly opened documents start with the AI panel collapsed; it is one click away when needed.',
@@ -6777,9 +6777,9 @@ export const strings = {
     setAiShowSidebar: 'AI-oldalsáv megjelenítése',
     setAiShowSidebarDesc:
       'Kikapcsolva a szerkesztők elrejtik az AI-oldalsávot és annak oldalsó gombját; a menüszalagon vagy a menüben indított AI-művelet továbbra is megnyitja a panelt, az új dokumentumok viszont soha nem nyitják meg.',
-    setAiShowAskTrigger: 'Ask UNI megjelenítése kijelöléskor',
+    setAiShowAskTrigger: 'Az „Ask Mind” megjelenítése kijelöléskor',
     setAiShowAskTriggerDesc:
-      'Ask UNI gombot jelenít meg a kijelölt szöveg vagy cellák mellett. Kikapcsolásakor az AI oldalsáv továbbra is elérhető.',
+      '„Ask Mind” gombot jelenít meg a kijelölt szöveg vagy cellák mellett. Kikapcsolásakor az AI oldalsáv továbbra is elérhető.',
     setAiOpenInNewDocs: 'AI-panel megnyitása új dokumentumokban',
     setAiOpenInNewDocsDesc:
       'Kikapcsolva az újonnan megnyitott dokumentumok összecsukott AI-panellel indulnak; szükség esetén egy kattintással elérhető.',
@@ -7247,9 +7247,9 @@ export const strings = {
     setAiShowSidebar: 'Hiện thanh bên AI',
     setAiShowSidebarDesc:
       'Khi tắt, trình soạn thảo ẩn thanh bên AI và nút bên; thao tác AI trong dải công cụ hoặc trình đơn vẫn mở bảng AI, và tài liệu mới sẽ không mở nó.',
-    setAiShowAskTrigger: 'Hiện nút Hỏi UNI khi chọn nội dung',
+    setAiShowAskTrigger: 'Hiện nút Hỏi Mind khi chọn nội dung',
     setAiShowAskTriggerDesc:
-      'Hiện nút Hỏi UNI bên cạnh văn bản hoặc ô đã chọn. Khi tắt, bạn vẫn dùng được thanh bên AI.',
+      'Hiện nút Hỏi Mind bên cạnh văn bản hoặc ô đã chọn. Khi tắt, bạn vẫn dùng được thanh bên AI.',
     setAiOpenInNewDocs: 'Mở bảng AI trong tài liệu mới',
     setAiOpenInNewDocsDesc:
       'Khi tắt, tài liệu mới mở sẽ thu gọn bảng AI; chỉ cần một lần bấm để mở lại khi cần.',

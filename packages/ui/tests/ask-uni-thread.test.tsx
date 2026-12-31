@@ -497,6 +497,6 @@ describe('AskUniThread (adapter)', () => {
       lang: 'vi',
       state: { status: 'streaming', question: 'q', conversationId: 'conv-1' },
     })
-    expect(host.querySelector('.askuni-v2-working')?.textContent).toContain('UNI đang suy nghĩ…')
+    expect(host.querySelector('.askuni-v2-working')?.textContent).toContain('Mind đang suy nghĩ…')
   })
 })

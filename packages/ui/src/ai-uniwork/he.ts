@@ -11,8 +11,8 @@ export const he = {
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI קורא את מה שפתוח במסמך הזה, כולל שינויים שלא נשמרו, ושולח אותו ל-UniWork ולספק המודל כדי לענות. כל הרצה משתמשת בקרדיטים של AI של {org}. ה-AI אף פעם לא שומר בשבילך: בדוק ואז לחץ על שמירה.',
-  aiUniworkDisclosureLabel: 'מה UniWork AI מקבל',
+    'Mind קורא את מה שפתוח במסמך הזה, כולל שינויים שלא נשמרו, ושולח אותו ל-UniWork ולספק המודל כדי לענות. כל הרצה משתמשת בקרדיטים של AI של {org}. ה-AI אף פעם לא שומר בשבילך: בדוק ואז לחץ על שמירה.',
+  aiUniworkDisclosureLabel: 'מה Mind מקבל',
   aiUniworkDisclosureShort: 'שולח את התוכן הפתוח (כולל מה שלא נשמר) ל-UniWork · קרדיטים של {org}',
   aiUniworkLocalFile:
     'הקובץ הזה נמצא במחשב שלך, לא ב-UniWork. עם UniWork AI, תוכן הקובץ הפתוח נשלח ל-UniWork ומשתמש בקרדיטים של AI של {org}. הקובץ לא מועלה כמסמך UniWork.',
@@ -37,32 +37,31 @@ export const he = {
   aiRunAskAgain: 'שאל שוב',
   aiRunOpenInApp: 'פתיחה באפליקציה',
   aiConversationRestarted:
-    'השיחה הקודמת פגה, ולכן UniWork AI התחיל שיחה חדשה ואינו זוכר עוד את התורות הקודמים. שלח שוב את השאלה כדי להמשיך.',
+    'השיחה הקודמת פגה, ולכן Mind התחיל שיחה חדשה ואינו זוכר עוד את התורות הקודמים. שלח שוב את השאלה כדי להמשיך.',
   aiConversationBoundary: 'שיחה חדשה עם {provider}: התורות שלמעלה לא נשלחים.',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
   aiErrRunLimit:
-    'ההרצה הזו הגיעה למגבלת השלבים של UniWork AI. התוצאות עד כה נשמרות; פצל את הבקשה ושאל שוב.',
+    'ההרצה הזו הגיעה למגבלת השלבים של Mind. התוצאות עד כה נשמרות; פצל את הבקשה ושאל שוב.',
   aiErrCredits: 'לארגון שלך נגמרו הקרדיטים של AI לתקופה הזו. ההרצה נעצרה.',
   aiErrEntitlement: 'התוכנית של הארגון שלך כבר לא כוללת את UniWork AI.',
   aiErrRateLimited: 'אתה שולח מהר מדי. נסה שוב בעוד {seconds} שנ׳.',
   aiErrRateLimitedNoWait: 'אתה שולח מהר מדי. נסה שוב בעוד כמה דקות.',
-  aiErrUnavailable: 'UniWork AI לא מגיב כרגע. המסמך שלך והשמירה עדיין עובדים.',
-  aiErrGeneric:
-    'UniWork AI נתקל בבעיה בלתי צפויה, ולכן ההרצה הזו נעצרה. המסמך שלך והשמירה עדיין עובדים.',
+  aiErrUnavailable: 'Mind לא מגיב כרגע. המסמך שלך והשמירה עדיין עובדים.',
+  aiErrGeneric: 'Mind נתקל בבעיה בלתי צפויה, ולכן ההרצה הזו נעצרה. המסמך שלך והשמירה עדיין עובדים.',
   aiErrDisconnected:
     'החיבור נותק ולכן ההרצה נעצרה. שינויים שכבר הוחלו נשארים במסמך וניתן לבטל אותם.',
-  aiErrOffline: 'אתה במצב לא מקוון. UniWork AI לא פועל במצב לא מקוון ובקשות לא נכנסות לתור.',
+  aiErrOffline: 'אתה במצב לא מקוון. Mind לא פועל במצב לא מקוון ובקשות לא נכנסות לתור.',
   aiErrSession: 'ההפעלה שלך ב-UniWork פגה ולכן ההרצה נעצרה. התחבר שוב כדי להמשיך.',
   aiErrRevoked: 'כבר אין לך גישה למסמך הזה ולכן הרצת ה-AI נעצרה.',
   aiErrDowngraded: 'הגישה שלך שונתה עכשיו לצפייה בלבד ולכן ה-AI הפסיק לערוך. התשובות ממשיכות.',
   aiErrCapabilityOff: 'UniWork AI כובה עכשיו עבור המסמך הזה ולכן ההרצה נעצרה אחרי השלב הנוכחי.',
-  aiErrUnsupported: 'UniWork AI עדיין לא יכול לעשות את זה ב-{module}.',
+  aiErrUnsupported: 'Mind עדיין לא יכול לעשות את זה ב-{module}.',
   aiErrViewOnlyEdit: 'יש לך רק גישת צפייה למסמך הזה ולכן ה-AI לא יכול לערוך אותו.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
-  aiErrQuestionTooLong: 'הבקשה ארוכה מדי עבור UniWork AI. קצר אותה לפחות מ-8,000 תווים ושלח שוב.',
-  aiErrQuestionRejected: 'UniWork AI לא יכול לקבל את הבקשה הזו. שנה אותה ושלח שוב.',
-  aiUniworkImagesNotSent: 'תמונות לא נשלחות ל-UniWork AI; נשלח רק הטקסט שלך.',
+  aiErrQuestionTooLong: 'הבקשה ארוכה מדי עבור Mind. קצר אותה לפחות מ-8,000 תווים ושלח שוב.',
+  aiErrQuestionRejected: 'Mind לא יכול לקבל את הבקשה הזו. שנה אותה ושלח שוב.',
+  aiUniworkImagesNotSent: 'תמונות לא נשלחות ל-Mind; נשלח רק הטקסט שלך.',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: 'לא כלול בתוכנית שלך',
   cloudStateExhausted: 'נגמרו קרדיטי ה-AI',

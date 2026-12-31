@@ -288,7 +288,7 @@ export const it = {
   uhDriveSubtitleAccount: 'File aggiunti da questo account · sempre aperti con questo account',
   uhDriveSubtitleBroken: 'Connessione scaduta · riconnetti per aprire questi file',
   uhDriveFootnote:
-    'Ogni file è associato all’account Google Drive che lo ha selezionato. Sia l’apertura del file sia la lettura da parte di UNI usano quell’account. Scollegare il file lo lascia intatto su Google Drive.',
+    'Ogni file è associato all’account Google Drive che lo ha selezionato. Sia l’apertura del file sia la lettura da parte di Mind usano quell’account. Scollegare il file lo lascia intatto su Google Drive.',
   uhDriveAddFromDrive: 'Aggiungi da Google Drive',
   uhDriveAddFromAccount: 'Aggiungi da {email}',
   uhDriveManageConnections: 'Gestisci connessioni',
@@ -333,7 +333,7 @@ export const it = {
   uhDriveViewerEmailMissing: 'Account non ancora noto',
   uhDriveViewerUnknownTitle: 'UniWork non può ancora leggere questo file',
   uhDriveViewerUnknownBody:
-    '{name} lo ha collegato dal proprio Google Drive. UNI legge i file con il tuo account Google Drive, quindi serve il tuo consenso una volta.',
+    '{name} lo ha collegato dal proprio Google Drive. Mind legge i file con il tuo account Google Drive, quindi serve il tuo consenso una volta.',
   uhDriveViewerUnknownHint:
     'Se Google segnala che non hai accesso, chiedi al proprietario di condividere il file su Google Drive. UniWork non condivide al posto tuo.',
   uhDriveViewerLost: "L'account {email} non ha più accesso a questo file.",
@@ -359,7 +359,7 @@ export const it = {
   uhDriveActTasksCreated: 'Ha creato attività dal documento',
   uhDriveActOther: 'Ha aggiornato il file',
   uhDriveCreateTasks: 'Crea attività dal documento',
-  uhDriveAskUni: 'Chiedi a UNI',
+  uhDriveAskUni: 'Chiedi a Mind',
   uhDriveUnlink: 'Scollega',
   uhDriveRebind: 'Ricollega con un altro account',
   uhDriveRecreateWarning:
@@ -367,7 +367,7 @@ export const it = {
   uhDriveRecreateWarningShort:
     'Questo documento è già stato usato per creare attività ({count} finora). Crearne altre può generare duplicati.',
   uhDriveRecreateView: 'Vedi le attività create',
-  uhDriveRecreateContinue: 'Invia comunque a UNI',
+  uhDriveRecreateContinue: 'Invia comunque a Mind',
   uhDriveUnlinkConfirmTitle: 'Scollegare da {count} attività?',
   uhDriveUnlinkConfirmTitleOne: 'Scollegare da {count} attività?',
   uhDriveUnlinkConfirmTitleNone: 'Scollegare questo file?',

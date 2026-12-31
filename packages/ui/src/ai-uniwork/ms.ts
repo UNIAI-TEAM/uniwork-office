@@ -12,8 +12,8 @@ export const ms = {
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI membaca apa yang dibuka dalam dokumen ini, termasuk perubahan yang belum disimpan, dan menghantarnya ke UniWork serta penyedia model untuk menjawab. Setiap larian menggunakan kredit AI {org}. AI tidak sekali-kali menyimpan untuk anda: semak, kemudian tekan Simpan.',
-  aiUniworkDisclosureLabel: 'Apa yang diterima UniWork AI',
+    'Mind membaca apa yang dibuka dalam dokumen ini, termasuk perubahan yang belum disimpan, dan menghantarnya ke UniWork serta penyedia model untuk menjawab. Setiap larian menggunakan kredit AI {org}. AI tidak sekali-kali menyimpan untuk anda: semak, kemudian tekan Simpan.',
+  aiUniworkDisclosureLabel: 'Apa yang diterima Mind',
   aiUniworkDisclosureShort:
     'Menghantar kandungan terbuka (termasuk yang belum disimpan) ke UniWork · kredit {org}',
   aiUniworkLocalFile:
@@ -41,25 +41,24 @@ export const ms = {
   aiRunAskAgain: 'Tanya lagi',
   aiRunOpenInApp: 'Buka dalam apl',
   aiConversationRestarted:
-    'Perbualan sebelumnya telah tamat tempoh, jadi UniWork AI memulakan perbualan baharu dan tidak lagi mengingati giliran terdahulu. Hantar soalan anda semula untuk meneruskan.',
+    'Perbualan sebelumnya telah tamat tempoh, jadi Mind memulakan perbualan baharu dan tidak lagi mengingati giliran terdahulu. Hantar soalan anda semula untuk meneruskan.',
   aiConversationBoundary:
     'Perbualan baharu dengan {provider}: giliran di atas tidak dihantar bersama.',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
   aiErrRunLimit:
-    'Larian ini mencapai had langkah UniWork AI. Hasil setakat ini dikekalkan; pecahkan permintaan dan tanya lagi.',
+    'Larian ini mencapai had langkah Mind. Hasil setakat ini dikekalkan; pecahkan permintaan dan tanya lagi.',
   aiErrCredits: 'Kredit AI organisasi anda untuk tempoh ini telah habis. Larian ini dihentikan.',
   aiErrEntitlement: 'Pelan organisasi anda tidak lagi termasuk UniWork AI.',
   aiErrRateLimited: 'Anda menghantar terlalu pantas. Cuba lagi dalam {seconds} saat.',
   aiErrRateLimitedNoWait: 'Anda menghantar terlalu pantas. Cuba lagi dalam beberapa minit.',
-  aiErrUnavailable:
-    'UniWork AI tidak bertindak balas sekarang. Dokumen anda dan Simpan masih berfungsi.',
+  aiErrUnavailable: 'Mind tidak bertindak balas sekarang. Dokumen anda dan Simpan masih berfungsi.',
   aiErrGeneric:
-    'UniWork AI menghadapi masalah yang tidak dijangka, jadi larian ini dihentikan. Dokumen anda dan Simpan masih berfungsi.',
+    'Mind menghadapi masalah yang tidak dijangka, jadi larian ini dihentikan. Dokumen anda dan Simpan masih berfungsi.',
   aiErrDisconnected:
     'Sambungan terputus, jadi larian ini dihentikan. Sebarang perubahan yang telah digunakan kekal dalam dokumen dan boleh dibuat asal.',
   aiErrOffline:
-    'Anda di luar talian. UniWork AI tidak berjalan di luar talian dan permintaan tidak dibariskan.',
+    'Anda di luar talian. Mind tidak berjalan di luar talian dan permintaan tidak dibariskan.',
   aiErrSession:
     'Sesi UniWork anda telah tamat tempoh, jadi larian ini dihentikan. Log masuk semula untuk meneruskan.',
   aiErrRevoked: 'Anda tidak lagi mempunyai akses kepada dokumen ini, jadi larian AI dihentikan.',
@@ -67,15 +66,15 @@ export const ms = {
     'Akses anda baru sahaja bertukar kepada lihat sahaja, jadi AI berhenti menyunting. Jawapan diteruskan.',
   aiErrCapabilityOff:
     'UniWork AI baru sahaja dimatikan untuk dokumen ini, jadi larian berhenti selepas langkah semasa.',
-  aiErrUnsupported: 'UniWork AI belum boleh melakukan ini dalam {module}.',
+  aiErrUnsupported: 'Mind belum boleh melakukan ini dalam {module}.',
   aiErrViewOnlyEdit:
     'Anda hanya mempunyai akses lihat kepada dokumen ini, jadi AI tidak boleh menyuntingnya.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
-    'Permintaan anda terlalu panjang untuk UniWork AI. Pendekkan kepada kurang daripada 8,000 aksara, kemudian hantar semula.',
+    'Permintaan anda terlalu panjang untuk Mind. Pendekkan kepada kurang daripada 8,000 aksara, kemudian hantar semula.',
   aiErrQuestionRejected:
-    'UniWork AI tidak dapat menerima permintaan ini. Ubah permintaan itu, kemudian hantar semula.',
-  aiUniworkImagesNotSent: 'Imej tidak dihantar kepada UniWork AI; hanya teks anda dihantar.',
+    'Mind tidak dapat menerima permintaan ini. Ubah permintaan itu, kemudian hantar semula.',
+  aiUniworkImagesNotSent: 'Imej tidak dihantar kepada Mind; hanya teks anda dihantar.',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: 'Tiada dalam pelan anda',
   cloudStateExhausted: 'Kredit AI habis',

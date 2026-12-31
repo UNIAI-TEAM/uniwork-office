@@ -429,10 +429,10 @@ describe('Ask UNI v2 wording', () => {
     expect(en.askUniV2NoticeStopped).toBe('Stopped before the answer was finished.')
     expect(viStrings.askUniV2NoticeStopped).toBe('Đã dừng trước khi trả lời xong.')
     expect(en.askUniV2NoticeEmptyAnswer).toBe(
-      'UNI had nothing to say. Ask again or be more specific.',
+      'Mind had nothing to say. Ask again or be more specific.',
     )
     expect(viStrings.askUniV2NoticeEmptyAnswer).toBe(
-      'UNI không có nội dung nào để trả lời. Hãy hỏi lại hoặc nêu cụ thể hơn.',
+      'Mind không có nội dung nào để trả lời. Hãy hỏi lại hoặc nêu cụ thể hơn.',
     )
     expect(en.askUniV2ErrProviderError).toBe(
       "The AI service isn't responding. Try again in a few minutes.",
@@ -440,15 +440,15 @@ describe('Ask UNI v2 wording', () => {
     expect(viStrings.askUniV2ErrProviderError).toBe(
       'Dịch vụ AI đang gặp sự cố, thử lại sau ít phút.',
     )
-    expect(en.askUniV2ErrProviderTimeout).toBe('UNI took too long to answer. Try again.')
-    expect(en.askUniV2ErrOutputInvalid).toBe(
-      'UNI answered in an unexpected format; please ask again.',
+    expect(en.askUniV2ErrProviderTimeout).toBe(
+      "Mind didn't answer in time. Ask again, or ask something shorter.",
     )
+    expect(en.askUniV2ErrOutputInvalid).toBe("Mind couldn't answer this one. Ask again.")
     expect(en.askUniV2ErrToolNotAllowed).toBe(
-      "UNI tried something it isn't allowed to do. Ask again.",
+      "Mind couldn't answer this one. Ask it a different way.",
     )
-    expect(en.askUniV2ErrRefused).toBe("UNI can't answer this question.")
-    expect(viStrings.askUniV2ErrRefused).toBe('UNI không thể trả lời câu hỏi này.')
+    expect(en.askUniV2ErrRefused).toBe("Mind can't answer this question.")
+    expect(viStrings.askUniV2ErrRefused).toBe('Mind không thể trả lời câu hỏi này.')
   })
 
   it('has the new keys in zh, en and vi with the same {params}', () => {

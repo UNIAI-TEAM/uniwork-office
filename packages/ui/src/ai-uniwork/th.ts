@@ -11,8 +11,8 @@ export const th = {
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI อ่านเนื้อหาที่เปิดอยู่ในเอกสารนี้ รวมถึงการเปลี่ยนแปลงที่ยังไม่บันทึก และส่งไปยัง UniWork และผู้ให้บริการโมเดลเพื่อตอบ การทำงานแต่ละครั้งใช้เครดิต AI ของ {org} AI ไม่บันทึกแทนคุณ โปรดตรวจทานแล้วกดบันทึก',
-  aiUniworkDisclosureLabel: 'สิ่งที่ UniWork AI ได้รับ',
+    'Mind อ่านเนื้อหาที่เปิดอยู่ในเอกสารนี้ รวมถึงการเปลี่ยนแปลงที่ยังไม่บันทึก และส่งไปยัง UniWork และผู้ให้บริการโมเดลเพื่อตอบ การทำงานแต่ละครั้งใช้เครดิต AI ของ {org} AI ไม่บันทึกแทนคุณ โปรดตรวจทานแล้วกดบันทึก',
+  aiUniworkDisclosureLabel: 'สิ่งที่ Mind ได้รับ',
   aiUniworkDisclosureShort:
     'ส่งเนื้อหาที่เปิดอยู่ (รวมที่ยังไม่บันทึก) ไปยัง UniWork · เครดิตของ {org}',
   aiUniworkLocalFile:
@@ -38,34 +38,33 @@ export const th = {
   aiRunAskAgain: 'ถามต่อ',
   aiRunOpenInApp: 'เปิดในแอป',
   aiConversationRestarted:
-    'การสนทนาก่อนหน้าหมดอายุ UniWork AI จึงเริ่มการสนทนาใหม่และจำข้อความก่อนหน้าไม่ได้แล้ว ส่งคำถามอีกครั้งเพื่อดำเนินการต่อ',
+    'การสนทนาก่อนหน้าหมดอายุ Mind จึงเริ่มการสนทนาใหม่และจำข้อความก่อนหน้าไม่ได้แล้ว ส่งคำถามอีกครั้งเพื่อดำเนินการต่อ',
   aiConversationBoundary: 'การสนทนาใหม่กับ {provider}: ข้อความด้านบนจะไม่ถูกส่งไปด้วย',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
   aiErrRunLimit:
-    'การทำงานครั้งนี้ถึงขีดจำกัดจำนวนขั้นตอนของ UniWork AI แล้ว ผลลัพธ์ที่ได้จนถึงตอนนี้ยังคงอยู่ โปรดแบ่งคำขอแล้วถามต่อ',
+    'การทำงานครั้งนี้ถึงขีดจำกัดจำนวนขั้นตอนของ Mind แล้ว ผลลัพธ์ที่ได้จนถึงตอนนี้ยังคงอยู่ โปรดแบ่งคำขอแล้วถามต่อ',
   aiErrCredits: 'องค์กรของคุณใช้เครดิต AI ของรอบนี้หมดแล้ว การทำงานครั้งนี้หยุดแล้ว',
   aiErrEntitlement: 'แผนขององค์กรคุณไม่รวม UniWork AI อีกต่อไป',
   aiErrRateLimited: 'คุณส่งเร็วเกินไป ลองอีกครั้งใน {seconds} วินาที',
   aiErrRateLimitedNoWait: 'คุณส่งเร็วเกินไป ลองอีกครั้งในอีกไม่กี่นาที',
-  aiErrUnavailable: 'UniWork AI ไม่ตอบสนองในขณะนี้ เอกสารและการบันทึกยังใช้งานได้ตามปกติ',
+  aiErrUnavailable: 'Mind ไม่ตอบสนองในขณะนี้ เอกสารและการบันทึกยังใช้งานได้ตามปกติ',
   aiErrGeneric:
-    'UniWork AI พบปัญหาที่ไม่คาดคิด การทำงานครั้งนี้จึงหยุดลง เอกสารและการบันทึกยังใช้งานได้ตามปกติ',
+    'Mind พบปัญหาที่ไม่คาดคิด การทำงานครั้งนี้จึงหยุดลง เอกสารและการบันทึกยังใช้งานได้ตามปกติ',
   aiErrDisconnected:
     'การเชื่อมต่อขาดหาย การทำงานครั้งนี้จึงหยุด การเปลี่ยนแปลงที่นำไปใช้แล้ว (ถ้ามี) ยังอยู่ในเอกสารและเลิกทำได้',
-  aiErrOffline: 'คุณออฟไลน์อยู่ UniWork AI ไม่ทำงานแบบออฟไลน์และคำขอจะไม่ถูกเข้าคิว',
+  aiErrOffline: 'คุณออฟไลน์อยู่ Mind ไม่ทำงานแบบออฟไลน์และคำขอจะไม่ถูกเข้าคิว',
   aiErrSession:
     'เซสชัน UniWork ของคุณหมดอายุ การทำงานครั้งนี้จึงหยุด ลงชื่อเข้าใช้อีกครั้งเพื่อดำเนินการต่อ',
   aiErrRevoked: 'คุณไม่มีสิทธิ์เข้าถึงเอกสารนี้แล้ว การทำงานของ AI จึงหยุด',
   aiErrDowngraded: 'สิทธิ์ของคุณเพิ่งเปลี่ยนเป็นดูอย่างเดียว AI จึงหยุดแก้ไข แต่ยังตอบต่อไป',
   aiErrCapabilityOff: 'UniWork AI เพิ่งถูกปิดสำหรับเอกสารนี้ การทำงานจึงหยุดหลังขั้นตอนปัจจุบัน',
-  aiErrUnsupported: 'UniWork AI ยังทำสิ่งนี้ใน {module} ไม่ได้',
+  aiErrUnsupported: 'Mind ยังทำสิ่งนี้ใน {module} ไม่ได้',
   aiErrViewOnlyEdit: 'คุณมีสิทธิ์ดูเอกสารนี้เท่านั้น AI จึงแก้ไขไม่ได้',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
-  aiErrQuestionTooLong:
-    'คำขอยาวเกินไปสำหรับ UniWork AI โปรดย่อให้ต่ำกว่า 8,000 อักขระแล้วส่งอีกครั้ง',
-  aiErrQuestionRejected: 'UniWork AI รับคำขอนี้ไม่ได้ โปรดแก้ไขคำขอแล้วส่งอีกครั้ง',
-  aiUniworkImagesNotSent: 'ระบบไม่ส่งรูปภาพไปยัง UniWork AI ส่งเฉพาะข้อความของคุณเท่านั้น',
+  aiErrQuestionTooLong: 'คำขอยาวเกินไปสำหรับ Mind โปรดย่อให้ต่ำกว่า 8,000 อักขระแล้วส่งอีกครั้ง',
+  aiErrQuestionRejected: 'Mind รับคำขอนี้ไม่ได้ โปรดแก้ไขคำขอแล้วส่งอีกครั้ง',
+  aiUniworkImagesNotSent: 'ระบบไม่ส่งรูปภาพไปยัง Mind ส่งเฉพาะข้อความของคุณเท่านั้น',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: 'ไม่รวมในแพ็กเกจของคุณ',
   cloudStateExhausted: 'เครดิต AI หมดแล้ว',
