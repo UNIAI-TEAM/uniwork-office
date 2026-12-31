@@ -125,6 +125,28 @@ describe('egress', () => {
   })
 })
 
+describe('discard-blank (UNI-3062)', () => {
+  it('names every lock, and only a true answer says it was done', async () => {
+    const answers = [{ discarded: true }, { discarded: false }, { discarded: 'true' }, {}]
+    const fetch = vi.fn<FetchLike>(async () => json(200, answers.shift()))
+    const api = client(fetch)
+    expect(await api.discardBlank(DOC, ['l1', 'l2'])).toBe(true)
+    expect(await api.discardBlank(DOC, [])).toBe(false)
+    expect(await api.discardBlank(DOC, [])).toBe(false)
+    expect(await api.discardBlank(DOC, [])).toBe(false)
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe(`${ORIGIN}/api/v1/documents/${DOC}/discard-blank`)
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ edit_lock_ids: ['l1', 'l2'] })
+  })
+
+  it('is asked once when it fails', async () => {
+    const fetch = vi.fn<FetchLike>(async () => envelope(503, 'unavailable'))
+    expect(await codeOf(client(fetch).discardBlank(DOC, []))).not.toBe('resolved')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('workspace slugs', () => {
   it('reads as empty when the server sends none', async () => {
     const api = client(async () => json(200, { workspaces: [{ id: 'ws_1', name: 'Team' }] }))

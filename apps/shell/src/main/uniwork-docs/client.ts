@@ -149,6 +149,11 @@ export type UniworkCreateTarget =
 
 export interface UniworkDocsClient {
   /**
+   * UNI-3062: `POST /documents/{id}/discard-blank` - the server moves a document nobody has done
+   * anything to into the trash, or answers that it keeps it. Never retried.
+   */
+  discardBlank(documentId: string, editLockIds: string[]): Promise<boolean>
+  /**
    * MYFOLDER-01 / SAVE-01: `POST /workspaces/{ws}/documents/my-folder` -
    * lazily creates and returns the caller's personal "My Folder"
    * (system_kind='my_folder'), always a 200 DocumentSDO. The Save dialog
@@ -1442,6 +1447,17 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         read: json,
       })
       return parseDocumentSummary(raw)
+    },
+
+    async discardBlank(documentId, editLockIds) {
+      const raw = await send({
+        method: 'POST',
+        route: `/documents/${id(documentId)}/discard-blank`,
+        json: { edit_lock_ids: editLockIds },
+        timeoutMs: metadataTimeout,
+        read: json,
+      })
+      return (raw as { discarded?: unknown } | null)?.discarded === true
     },
 
     async getArchiveImpact(documentId) {
