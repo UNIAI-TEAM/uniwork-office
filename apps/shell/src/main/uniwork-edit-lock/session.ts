@@ -246,6 +246,9 @@ export class EditLockSession {
   async release(): Promise<void> {
     if (this.disposed) return
     this.op += 1
+    // a request still out is void: the next one asks again
+    this.acquiring = false
+    this.acquireInFlight = null
     this.clearTimers()
     const lock = this.state.phase === 'held' ? this.tenure : null
     // never on 'lost'
@@ -294,9 +297,12 @@ export class EditLockSession {
         moveFromSelf,
       )
       if (op !== this.op || this.disposed) {
-        await this.transport
-          .release({ documentId: this.documentId, lockId: lock.lockId })
-          .catch(() => undefined)
+        // the server answers one editor with one tenure: a newer request may be on this very lock
+        if (this.disposed || (!this.acquiring && this.lockId() !== lock.lockId)) {
+          await this.transport
+            .release({ documentId: this.documentId, lockId: lock.lockId })
+            .catch(() => undefined)
+        }
         return false
       }
       this.grant(lock, sentAt)

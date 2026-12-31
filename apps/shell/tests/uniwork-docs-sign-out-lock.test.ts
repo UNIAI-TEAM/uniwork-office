@@ -500,6 +500,88 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     page.close()
   })
 
+  // the server gives one editor one tenure, so both requests are answered with the same lock
+  it.each([
+    ['before', [0, 1]],
+    ['after', [1, 0]],
+  ])(
+    'a refused sign-out asks again for a lock still on its way, the old answer coming %s the new one',
+    async (_case, order) => {
+      const path = seedWorkingCopy({ bytes: 'x'.repeat(2048), state: 'dirty' })
+      const ctx = setup({ openPaths: [path], budgetBytes: 256 })
+      const answers: (() => void)[] = []
+      const release = vi.fn(async () => {})
+      const session = new EditLockSession({
+        documentId: 'page1',
+        path: '',
+        editorId: 'e1',
+        transport: {
+          acquire: () =>
+            new Promise((resolve) =>
+              answers.push(() =>
+                resolve({
+                  lockId: 'l1',
+                  expiresAt: '2030-01-01T00:00:00Z',
+                  heartbeatIntervalMs: 30_000,
+                  ttlMs: 120_000,
+                }),
+              ),
+            ),
+          release,
+          heartbeat: vi.fn(),
+          getState: vi.fn(),
+        } as never,
+      })
+      const close = ctx.service.holdEditLock('page1', session)
+      void session.acquire()
+
+      expect(await ctx.service.lockSession(ownerA)).toMatchObject({ ok: false })
+      await vi.waitFor(() => expect(answers).toHaveLength(2))
+      for (const i of order) {
+        answers[i]!()
+        await new Promise((r) => setTimeout(r, 0))
+      }
+
+      expect(session.lockId()).toBe('l1')
+      expect(release).not.toHaveBeenCalled()
+      close()
+    },
+  )
+
+  it('a lock that arrives after its page was closed is given back', async () => {
+    const ctx = setup()
+    let answer: () => void = () => {}
+    const release = vi.fn(async () => {})
+    const session = new EditLockSession({
+      documentId: 'page1',
+      path: '',
+      editorId: 'e1',
+      transport: {
+        acquire: () =>
+          new Promise((resolve) => {
+            answer = () =>
+              resolve({
+                lockId: 'l1',
+                expiresAt: '2030-01-01T00:00:00Z',
+                heartbeatIntervalMs: 30_000,
+                ttlMs: 120_000,
+              })
+          }),
+        release,
+        heartbeat: vi.fn(),
+        getState: vi.fn(),
+      } as never,
+    })
+    const close = ctx.service.holdEditLock('page1', session)
+    void session.acquire()
+    close()
+    await new Promise((r) => setTimeout(r, 0))
+    answer()
+    await vi.waitFor(() =>
+      expect(release).toHaveBeenCalledWith({ documentId: 'page1', lockId: 'l1' }),
+    )
+  })
+
   it('a refused sign-out leaves a page closed before it alone', async () => {
     const path = seedWorkingCopy({ bytes: 'x'.repeat(2048), state: 'dirty' })
     const ctx = setup({ openPaths: [path], budgetBytes: 256 })
