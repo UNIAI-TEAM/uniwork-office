@@ -13,7 +13,7 @@ import {
   type XNode,
 } from './xml-utils'
 import { customEnumItems } from './list-markers'
-import { decodeNumericCharRefs, onOffOf, type RelInfo } from './parse-xml-text'
+import { decodeNumericCharRefs, onOffOf, onOffTagIn, type RelInfo } from './parse-xml-text'
 import type {
   CommentImage,
   CommentInfo,
@@ -303,8 +303,9 @@ async function parseSettingsOnOff(zip: JSZip, localName: string): Promise<boolea
     )?.[0]
     if (!tag) continue
     const valPrefix = escapedPrefixes.length > 0 ? `(?:${escapedPrefixes.join('|')}):` : ''
-    const val = new RegExp(`(?:^|\\s)(?:${valPrefix})?val\\s*=\\s*(["'])(0|false)\\1`, 'i')
-    return !val.test(tag)
+    // the shared on/off reader knows val as w:val
+    const val = new RegExp(`(\\s)(?:${valPrefix})?val\\s*=\\s*`)
+    return onOffTagIn(tag.replace(val, '$1w:val='), qName) ?? false
   }
   return false
 }

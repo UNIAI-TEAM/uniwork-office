@@ -456,6 +456,34 @@ describe('removePersonalInformation', () => {
     expect(await saveDocx(clean, originalBlocks(clean), {})).toBe(clean.internal.originalBytes)
   })
 
+  it.each([
+    ['w:val="off"', false],
+    ["w:val='off'", false],
+    ['w:val="0"', false],
+    ["w:val='false'", false],
+    ['w:val="False"', false],
+    ['w:val="on"', true],
+    ["w:val='1'", true],
+    ['w:val="true"', true],
+  ])('reads <w:removeDateAndTime %s/>', async (attribute, on) => {
+    const parsed = await parseDocx(
+      await buildDocx({
+        bodyXml: bodyWithRevision,
+        extraRels:
+          '<Relationship Id="rId41" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>',
+        extraParts: [
+          {
+            path: 'word/settings.xml',
+            xml: `${XML_DECL}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:removeDateAndTime ${attribute}/></w:settings>`,
+            contentType:
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml',
+          },
+        ],
+      }),
+    )
+    expect(parsed.removeDateAndTime ?? false).toBe(on)
+  })
+
   it('false removes the settings flag and leaves authors alone', async () => {
     const parsed = await parseDocx(await buildDocx({ bodyXml: bodyWithRevision }))
     const withFlag = await parseDocx(
