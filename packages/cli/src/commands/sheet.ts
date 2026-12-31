@@ -103,7 +103,9 @@ async function recalc(
     // in-place recalculation overwrites by design; --out onto another existing file needs --force
     fresh: flagString(args, 'out') !== undefined,
   })
-  const report = await recalcWorkbook(path, output)
+  const report = await recalcWorkbook(path, output, {
+    fresh: flagString(args, 'out') !== undefined && !flagBool(args, 'force'),
+  })
   const errorCount = Object.values(report.errors).reduce((sum, cells) => sum + cells.length, 0)
   const warnings: Warning[] = []
   if (report.disagreed.length)

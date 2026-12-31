@@ -259,19 +259,25 @@ export function describeLayouts(opened: OpenedPptx): LayoutSummary[] {
   }))
 }
 
+const COMMENT_CAP = 1000
+
 /**
  * The review comments of the deck, or of slide `only`, with the slide each sits on and the
- * authorId / idx deleteComment takes.
+ * authorId / idx deleteComment takes. The whole deck lists at most COMMENT_CAP of them, one
+ * slide all of its own; `total` counts them all.
  */
 export function listDeckComments(
   opened: OpenedPptx,
   only?: number,
   maxChars = PREVIEW_CHARS,
-): SlideCommentSummary[] {
+): { comments: SlideCommentSummary[]; total: number } {
   const out: SlideCommentSummary[] = []
+  let total = 0
   opened.deck.slides.forEach((slide, index) => {
     if (only !== undefined && index !== only) return
     for (const c of getSlideComments(opened.archive, slide.path)) {
+      total += 1
+      if (only === undefined && out.length >= COMMENT_CAP) continue
       const { text, truncated } = clipText(c.text, maxChars)
       out.push({
         slide: index,
@@ -286,7 +292,7 @@ export function listDeckComments(
       })
     }
   })
-  return out
+  return { comments: out, total }
 }
 
 function convertBoxes(el: ElementSummary, unit: ReadUnit): void {

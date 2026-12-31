@@ -56,6 +56,7 @@ import {
 } from '@genoffice/xlsx-gateway/shared/external-link-report'
 import { decodeXmlText, decodeXlsxEscapes } from '@genoffice/xlsx-gateway/gateway/xlsx-escapes'
 import { atomicWriteFile } from '../../../../apps/sheets/src/main/atomic-write'
+import { atomicCopyFileExclusive } from '@genoffice/electron-utils/atomic-write'
 import { XlsxSidecarClient } from '../../../../apps/sheets/src/main/xlsx-sidecar-client'
 import { planExternalLinkBreak } from '@genoffice/xlsx-gateway/gateway/xlsx-external-links'
 import { CliError, EXIT } from '../result'
@@ -648,7 +649,10 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
           (!cols || cols.includes(n.column)),
       )
       const entries = sheetNoteEntries(meta.name, inside)
-      read.notes = entries.slice(0, NOTE_CAP).map((entry) => {
+      // one cell cannot be narrowed further: its whole thread is listed
+      const oneCell = !!opts.range && bounds.startRow === endRow && bounds.startColumn === endColumn
+      const listed = oneCell ? entries : entries.slice(0, NOTE_CAP)
+      read.notes = listed.map((entry) => {
         const { text, truncated } = clipText(entry.text, opts.maxChars ?? NOTE_PREVIEW_CHARS)
         return truncated ? { ...entry, text, truncated } : entry
       })
@@ -1669,9 +1673,14 @@ const UNCACHED_MARK = '__uniwork_uncached__'
  * one evaluation, so random numbers and the formulas that read them agree. A
  * formula with no cached value takes whatever Excel error the engine computes;
  * one that caches a value the engine turns into an error keeps the file's, and
- * then nothing else may be written either.
+ * then nothing else may be written either. With `fresh` the output is a new
+ * file: one that appeared since the command started is left alone.
  */
-export async function recalcWorkbook(path: string, outputPath: string): Promise<RecalcReport> {
+export async function recalcWorkbook(
+  path: string,
+  outputPath: string,
+  opts: { fresh?: boolean } = {},
+): Promise<RecalcReport> {
   const source = await readFile(path)
   if (!xlsxSidecarPath()) {
     throw new CliError(EXIT.app, 'the xlsx formula engine was not found', {
@@ -1710,6 +1719,12 @@ export async function recalcWorkbook(path: string, outputPath: string): Promise<
     if (spills.length > 0) throw arraysChanged(spills)
 
     const unrefreshed = r.staleUnrefreshed ?? []
+    // The checks above ran evaluations of their own: with random numbers this one
+    // can take a branch they did not.
+    const failures = [...(r.stale ?? []), ...unrefreshed]
+      .filter((cell) => cell.isError && ENGINE_FAILURES.has(cell.formatted))
+      .map(address)
+    if (failures.length > 0) throw uncomputable(failures)
     const cached = await cachedFormulaValues(source, unrefreshed)
     const bySheet = new Map<string, { row: number; column: number; value: FormulaCachedValue }[]>()
     const write = (cell: RecalcCell) => {
@@ -1759,7 +1774,8 @@ export async function recalcWorkbook(path: string, outputPath: string): Promise<
           { suggestion: 'run the command again' },
         )
       }
-      await atomicWriteFile(outputPath, written)
+      if (opts.fresh) await publishNew(outputPath, written, scratch)
+      else await atomicWriteFile(outputPath, written)
     }
     const errors: Record<string, string[]> = {}
     for (const cell of result) {
@@ -1775,6 +1791,26 @@ export async function recalcWorkbook(path: string, outputPath: string): Promise<
     }
   } finally {
     await rm(scratch, { recursive: true, force: true })
+  }
+}
+
+/** Writes a new file; refuses, as at the start of the command, one that is there by now. */
+async function publishNew(outputPath: string, bytes: Buffer, scratch: string): Promise<void> {
+  const staged = join(scratch, 'output.xlsx')
+  await writeFile(staged, bytes)
+  try {
+    await atomicCopyFileExclusive(staged, outputPath)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    throw new CliError(
+      EXIT.file,
+      `output exists: ${outputPath} (use --force to overwrite)`,
+      undefined,
+      {
+        reason: 'output_exists',
+        suggestion: 'pass --force to overwrite, or choose another --out',
+      },
+    )
   }
 }
 

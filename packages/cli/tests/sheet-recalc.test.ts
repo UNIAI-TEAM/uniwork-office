@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { blankWorkbook, recalcReads } from '../src/formats/xlsx'
+import { blankWorkbook, recalcReads, recalcWorkbook } from '../src/formats/xlsx'
 import {
   calledFunctions,
   isPlainRange,
@@ -243,6 +243,39 @@ describe.skipIf(!xlsxSidecarPath())('sheet recalc', () => {
     const value = (a1: string) => Number(/<v>(.*?)<\/v>/.exec(c[a1]!)![1])
     expect(rows.filter((n) => value(`B${n}`) !== value(`A${n}`) + 1)).toEqual([])
     expect(new Set(rows.map((n) => value(`A${n}`))).size).toBe(2)
+  })
+
+  it('writes nothing when random numbers lead only the written evaluation to a failure', async () => {
+    const dir = tempDir()
+    const rows = Array.from({ length: 200 }, (_unused, i) => i + 1)
+    const source = await withRows(
+      dir,
+      rows
+        .map(
+          (n) =>
+            `<row r="${n}"><c r="A${n}"><f>IF(RAND()&lt;0.02,MissingName,1)</f><v></v></c></row>`,
+        )
+        .join(''),
+    )
+    // each run draws anew: whatever is written holds no failure
+    for (let i = 0; i < 6; i += 1) {
+      const out = join(dir, `out-${i}.xlsx`)
+      const r = await run(['sheet', 'recalc', source, '--out', out, '--json'])
+      expect(existsSync(out)).toBe(r.code === 0)
+      if (r.code === 0) expect(Object.values(await cells(out)).join('')).not.toContain('#NAME?')
+    }
+  })
+
+  it('leaves an output alone that appeared while it was calculating', async () => {
+    const dir = tempDir()
+    const source = await uncachedWorkbook(dir)
+    const out = join(dir, 'out.xlsx')
+    writeFileSync(out, 'another program')
+    await expect(recalcWorkbook(source, out, { fresh: true })).rejects.toMatchObject({
+      reason: 'output_exists',
+      message: expect.stringContaining('output exists'),
+    })
+    expect(readFileSync(out, 'utf8')).toBe('another program')
   })
 
   it.each([
