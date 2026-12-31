@@ -17,8 +17,9 @@
   min-inline-size: 0;
 }
 
-/* the web's "Hỏi Mind" control: the mark with its words, so it is not the title's mark again */
-.ai-header-btn.ai-askuni-toggle {
+/* the web's "Hỏi Mind" control: the mark with its words, so it is not the title's mark again.
+   Named under the panel so that the header's 28px buttons never win by loading later. */
+:is(.ai-panel, .copilot) .ai-header-btn.ai-askuni-toggle {
   width: auto;
   gap: 4px;
   padding-inline: 6px;
@@ -27,6 +28,6 @@
   white-space: nowrap;
 }
 
-.ai-header-btn.ai-askuni-toggle[aria-pressed='true'] {
+:is(.ai-panel, .copilot) .ai-header-btn.ai-askuni-toggle[aria-pressed='true'] {
   background: var(--hover);
 }

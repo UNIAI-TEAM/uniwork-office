@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act, createElement as h, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -572,5 +573,26 @@ describe('askUniFileName', () => {
     expect(askUniFileName(null)).toBe('')
     expect(askUniFileName(undefined)).toBe('')
     expect(askUniFileName('')).toBe('')
+  })
+})
+
+describe('the switch beside the panel header styles', () => {
+  // ai-panel.css sets every header button to 28px: a rule of the same weight wins or loses by load order
+  it('sets its own width with more weight than the header button rule', () => {
+    const css = (name: string) =>
+      readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const classes = (selector: string) =>
+      selector.replace(/:is\(([^,)]+)[^)]*\)/g, '$1').match(/\.[\w-]+|\[[^\]]+\]|:[\w-]+/g)!.length
+    const selectorSetting = (sheet: string, target: string, declaration: string) =>
+      [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(([, sel, body]) => sel!.trim().endsWith(target) && body!.includes(declaration))
+        .map(([, sel]) => sel!.trim())[0]!
+    const panel = selectorSetting(css('../src/ai-panel.css'), '.ai-header-btn', 'width: 28px')
+    const own = selectorSetting(
+      css('../src/ask-uni/ask-uni-panel-mode.css'),
+      '.ai-askuni-toggle',
+      'width: auto',
+    )
+    expect(classes(own)).toBeGreaterThan(classes(panel))
   })
 })
