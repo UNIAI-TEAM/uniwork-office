@@ -168,6 +168,16 @@ describe('inline content controls of a rewritten paragraph', () => {
     expect(shifted).toContain(`Judul A</w:t></w:r>${empty}`)
   })
 
+  it.each([
+    ['deleted with its space', 'A B Yes C'],
+    ['deleted alone', 'A  B Yes C'],
+    ['deleted or left, it cannot be told', 'A Yes C'],
+  ])('a dropdown whose text was %s does not move onto a plain Yes', (_, now) => {
+    const before = '<w:p>' + run('A ') + sdt(drop, run('Yes')) + run(' B Yes C') + '</w:p>'
+    const after = '<w:p>' + run(now) + '</w:p>'
+    expect(restoreParagraphControls(before, after)).toBe(after)
+  })
+
   it('a paragraph written back unchanged is left as it is', () => {
     expect(restoreParagraphControls(original, original)).toBe(original)
   })

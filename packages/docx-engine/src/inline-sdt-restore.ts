@@ -7,14 +7,14 @@
  * paragraph's original xml. When the user edits that paragraph it is written
  * again from the model, and the controls used to vanish — their text stayed,
  * but a dropdown became plain text. After assembly, each control the
- * rewritten paragraph lost is put back around the same text, at the
- * occurrence nearest to where it stood. An occurrence counts only when the
- * characters on both sides of it are the ones that stood beside the control
- * (or the paragraph's edge, if the control sat there), and when no control
- * already put back holds any of it. So a control whose text the user changed
- * (`Bob` typed on to `Bobby`), one holding no text (a picture), and a
- * paragraph the edit split in two are left alone: wrapping part of a value,
- * or another control, would be worse than losing the control.
+ * rewritten paragraph lost is put back around the same text, where the text
+ * edit took it. That counts only when the characters on both sides of it are
+ * the ones that stood beside the control (or the paragraph's edge, if the
+ * control sat there), and when no control already put back holds any of it.
+ * So a control whose text the user changed (`Bob` typed on to `Bobby`) or
+ * removed, one holding no text (a picture), and a paragraph the edit split in
+ * two are left alone: wrapping part of a value, other text or another control
+ * would be worse than losing the control.
  */
 import { fieldCharsBalanced } from './parse-props'
 import { sdtRanges } from './parse-sdt'
@@ -113,21 +113,34 @@ function inlineControls(pXml: string): LostControl[] {
 interface TextEdit {
   old: string[]
   now: string[]
-  /** [old, new] pairs of the surviving characters */
-  kept: Array<[number, number]>
+  /**
+   * [old, new] pairs of the surviving characters, aligned from the start and from the end: the
+   * two differ where repeated text leaves it open which copy survived
+   */
+  readings: Array<Array<[number, number]>>
+}
+
+function textEdit(before: string, after: string): TextEdit {
+  const old = [...before]
+  const now = [...after]
+  const backward = sequenceMatches([...old].reverse(), [...now].reverse()).map(
+    ([i, j]): [number, number] => [old.length - 1 - i, now.length - 1 - j],
+  )
+  return { old, now, readings: [sequenceMatches(old, now), backward.reverse()] }
 }
 
 /** the UTF-16 offset where the text between old position `offset` and its neighbours went */
 function follow(edit: TextEdit, offset: number): number {
   const at = [...edit.old.join('').slice(0, offset)].length
   if (at === 0) return 0
-  const kept = new Map(edit.kept)
+  const pairs = edit.readings[0]!
+  const kept = new Map(pairs)
   const previous = kept.get(at - 1)
   const to =
     kept.get(at) ??
     (previous === undefined ? undefined : previous + 1) ??
-    edit.kept.find(([i]) => i > at)?.[1] ??
-    (edit.kept.at(-1)?.[1] ?? -1) + 1
+    pairs.find(([i]) => i > at)?.[1] ??
+    (pairs.at(-1)?.[1] ?? -1) + 1
   return edit.now.slice(0, to).join('').length
 }
 
@@ -249,11 +262,16 @@ function wrap(pXml: string, ctl: LostControl, from: number, to: number): string 
 }
 
 /**
- * where `ctl`'s text stands in the rewritten paragraph: the occurrence nearest
- * its old offset whose neighbours are the old ones and which no control in the
- * paragraph already holds; -1 when there is none
+ * Where `ctl`'s text stands in the rewritten paragraph: where the edit took its characters,
+ * between the old neighbours and held by no control yet. -1 when the edit changed or removed
+ * them, or it is open whether the text there is a control's (`controlled`) or plain text.
  */
-function findText(xml: string, ctl: LostControl): number {
+function findText(
+  xml: string,
+  ctl: LostControl,
+  edit: TextEdit,
+  controlled: ReadonlySet<number>,
+): number {
   const text = textOf(xml)
   const len = ctl.text.length
   const held = children(xml).filter((k) => k.sdt)
@@ -264,30 +282,42 @@ function findText(xml: string, ctl: LostControl): number {
         ? i < k.textStart && k.textStart < i + len
         : i < k.textEnd && i + len > k.textStart,
     )
-  let from = -1
-  let best = Infinity
-  for (let i = text.indexOf(ctl.text); i !== -1; i = text.indexOf(ctl.text, i + 1)) {
+  const first = [...edit.old.join('').slice(0, ctl.offset)].length
+  const size = [...ctl.text].length
+  const sources = edit.readings.map((pairs) => new Map(pairs.map(([i, j]) => [j, i])))
+  for (const pairs of edit.readings) {
+    const kept = new Map(pairs)
+    const start = kept.get(first)
+    if (start === undefined) continue
+    let sure = true
+    for (let k = 0; sure && k < size; k++)
+      sure =
+        kept.get(first + k) === start + k &&
+        sources.every((from) => controlled.has(from.get(start + k) ?? -1))
+    if (!sure) continue
+    const i = edit.now.slice(0, start).join('').length
     if (text.charAt(i - 1) !== ctl.before || text.charAt(i + len) !== ctl.after) continue
-    if (taken(i)) continue
-    const d = Math.abs(i - ctl.offset)
-    if (d < best) {
-      best = d
-      from = i
-    }
+    if (!taken(i)) return i
   }
-  return from
+  return -1
 }
 
 /** restore the inline controls one rewritten paragraph lost */
 export function restoreParagraphControls(originalXml: string, newXml: string): string {
   if (!originalXml.includes('<w:sdt') || newXml === originalXml) return newXml
   let xml = newXml
-  const old = [...textOf(originalXml)]
-  const now = [...textOf(newXml)]
-  const edit: TextEdit = { old, now, kept: sequenceMatches(old, now) }
-  for (const ctl of inlineControls(originalXml)) {
+  const original = textOf(originalXml)
+  const edit = textEdit(original, textOf(newXml))
+  const controls = inlineControls(originalXml)
+  // the old characters, in code points, that some control held
+  const controlled = new Set<number>()
+  for (const { offset, text } of controls) {
+    const first = [...original.slice(0, offset)].length
+    for (let k = [...text].length - 1; k >= 0; k--) controlled.add(first + k)
+  }
+  for (const ctl of controls) {
     if (ctl.id && xml.includes(`<w:id w:val="${ctl.id}"/>`)) continue
-    const from = ctl.text === '' ? follow(edit, ctl.offset) : findText(xml, ctl)
+    const from = ctl.text === '' ? follow(edit, ctl.offset) : findText(xml, ctl, edit, controlled)
     if (from === -1) continue
     const next = wrap(xml, ctl, from, from + ctl.text.length)
     if (next) xml = next
