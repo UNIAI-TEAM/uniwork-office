@@ -158,6 +158,16 @@ describe('inline content controls of a rewritten paragraph', () => {
     )
   })
 
+  it('an empty control follows the edit and never splits a surrogate pair', () => {
+    const empty = '<w:sdt><w:sdtPr><w:id w:val="9"/></w:sdtPr><w:sdtContent/></w:sdt>'
+    const before = '<w:p>' + run('A') + empty + run('B') + '</w:p>'
+    const out = restoreParagraphControls(before, '<w:p>' + run('\u{1d538}B') + '</w:p>')
+    expect(out).not.toMatch(/\p{Surrogate}/u)
+    expect(out).toContain(`\u{1d538}</w:t></w:r>${empty}`)
+    const shifted = restoreParagraphControls(before, '<w:p>' + run('Judul AB') + '</w:p>')
+    expect(shifted).toContain(`Judul A</w:t></w:r>${empty}`)
+  })
+
   it('a paragraph written back unchanged is left as it is', () => {
     expect(restoreParagraphControls(original, original)).toBe(original)
   })

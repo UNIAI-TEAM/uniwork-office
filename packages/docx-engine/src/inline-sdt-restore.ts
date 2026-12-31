@@ -18,6 +18,7 @@
  */
 import { fieldCharsBalanced } from './parse-props'
 import { sdtRanges } from './parse-sdt'
+import { sequenceMatches } from './sequence-matches'
 
 interface LostControl {
   /** <w:sdtPr>…</w:sdtPr> (and w:sdtEndPr) bytes of the original control */
@@ -103,6 +104,31 @@ function inlineControls(pXml: string): LostControl[] {
     })
   }
   return out
+}
+
+/**
+ * How the paragraph's old text reads in its new one. Counted in code points, so no position
+ * falls inside a surrogate pair.
+ */
+interface TextEdit {
+  old: string[]
+  now: string[]
+  /** [old, new] pairs of the surviving characters */
+  kept: Array<[number, number]>
+}
+
+/** the UTF-16 offset where the text between old position `offset` and its neighbours went */
+function follow(edit: TextEdit, offset: number): number {
+  const at = [...edit.old.join('').slice(0, offset)].length
+  if (at === 0) return 0
+  const kept = new Map(edit.kept)
+  const previous = kept.get(at - 1)
+  const to =
+    kept.get(at) ??
+    (previous === undefined ? undefined : previous + 1) ??
+    edit.kept.find(([i]) => i > at)?.[1] ??
+    (edit.kept.at(-1)?.[1] ?? -1) + 1
+  return edit.now.slice(0, to).join('').length
 }
 
 /** direct children of a <w:p> (pPr excluded) with their text ranges */
@@ -256,9 +282,12 @@ function findText(xml: string, ctl: LostControl): number {
 export function restoreParagraphControls(originalXml: string, newXml: string): string {
   if (!originalXml.includes('<w:sdt') || newXml === originalXml) return newXml
   let xml = newXml
+  const old = [...textOf(originalXml)]
+  const now = [...textOf(newXml)]
+  const edit: TextEdit = { old, now, kept: sequenceMatches(old, now) }
   for (const ctl of inlineControls(originalXml)) {
     if (ctl.id && xml.includes(`<w:id w:val="${ctl.id}"/>`)) continue
-    const from = ctl.text === '' ? Math.min(ctl.offset, textOf(xml).length) : findText(xml, ctl)
+    const from = ctl.text === '' ? follow(edit, ctl.offset) : findText(xml, ctl)
     if (from === -1) continue
     const next = wrap(xml, ctl, from, from + ctl.text.length)
     if (next) xml = next
