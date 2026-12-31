@@ -8,6 +8,7 @@ import { platform } from './capabilities'
 import type { PaperSize, PrintDuplex, PrinterInfo, PrinterOption } from '../shared/ipc'
 import {
   DEFAULT_PRINT_LAYOUT,
+  backPassPrints,
   bookletSheetCount,
   isPlainLayout,
   withChosenPaper,
@@ -260,6 +261,7 @@ export function usePrintJob(input: PrintJobInput) {
           if (manual) {
             const passJob = job ? { ...job, duplex: 'simplex' as const } : undefined
             if (!(await printLaidOut({ ...layout, sidePass: 'front' }, passJob))) return
+            if (!backPassPrints(pages?.length ?? pageCount, layout)) return
             printBacksRef.current = async (reverse) => {
               await printLaidOut({ ...layout, sidePass: 'back', backReverse: reverse }, passJob)
             }
