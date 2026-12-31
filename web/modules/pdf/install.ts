@@ -24,6 +24,8 @@
  * |                              |   answers not-available)                                         |
  * | redaction                    | off (the desktop redacts into a working copy file next to the PDF); |
  * |                              |   the Redact entry stays with the 'use the app' message             |
+ * | printLayouts                 | off (paper, booklet, poster, N-up and Save as PDF are laid out      |
+ * |                              |   main-side: desktop only; the web prints the pages as they are)   |
  * | saveStatus, viewOnlyChip     | off, from MODULE_WEB_CAPABILITIES (the host header owns the save    |
  * |                              |   state, one host banner owns "view only")                          |
  * | ai, autoSave(ToDisk), auto-  | off (AI stays desktop-only; no autosave on the web, CONTRACT C10;   |
@@ -67,6 +69,8 @@ export const PDF_WEB_CAPABILITIES: Readonly<Record<string, unknown>> = Object.fr
   pdfAttachmentsWrite: false,
   // redaction writes a working copy next to the file (desktop only)
   redaction: false,
+  // sheet layouts (booklet, poster, N-up, paper) are drawn main-side (desktop only)
+  printLayouts: false,
   autoRename: false,
   convertOffice: false,
   ocr: false,

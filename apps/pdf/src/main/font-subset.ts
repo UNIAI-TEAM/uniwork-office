@@ -1,4 +1,5 @@
 import { pdfCoreEnv } from './core-env'
+import type { AxisPin } from './font-instance'
 
 /** hb-subset.wasm exports we call (numbers are pointers into its linear memory) */
 interface HbSubset {
@@ -19,6 +20,8 @@ interface HbSubset {
   hb_subset_input_destroy(input: number): void
   hb_subset_input_set(input: number, setType: number): number
   hb_subset_input_unicode_set(input: number): number
+  /** axis_value is a float user-space coordinate; false when the face lacks the axis */
+  hb_subset_input_pin_axis_location(input: number, face: number, tag: number, value: number): number
   hb_subset_or_fail(face: number, input: number): number
 }
 
@@ -42,9 +45,22 @@ let chain: Promise<unknown> = Promise.resolve()
 
 /** Subset a TrueType font to the glyphs needed for text (layout features kept).
     Same hb-subset calls as the subset-font npm package, without its fontverter/
-    lodash/require.resolve baggage that breaks under a bundled main process. */
-export function subsetTtf(font: Buffer, text: string): Promise<Buffer> {
-  const run = chain.then(() => subsetTtfInner(font, text))
+    lodash/require.resolve baggage that breaks under a bundled main process.
+    `pins` instance a variable face: each listed axis is fixed at its value and the
+    variation tables go, so the subset draws that style rather than the default. */
+export function subsetTtf(
+  font: Buffer,
+  text: string,
+  pins: readonly AxisPin[] | null = null,
+): Promise<Buffer> {
+  // A face hb-subset cannot instance (some CFF2 builds) still subsets unpinned: the
+  // default instance beats failing the edit
+  const run = chain.then(() =>
+    subsetTtfInner(font, text, pins).catch((err: unknown) => {
+      if (!pins?.length) throw err
+      return subsetTtfInner(font, text, null)
+    }),
+  )
   chain = run.then(
     () => undefined,
     () => undefined,
@@ -529,7 +545,18 @@ export function dedupeAliasGlyphs(font: Buffer): Buffer {
   }
 }
 
-async function subsetTtfInner(font: Buffer, text: string): Promise<Buffer> {
+const tagNumber = (tag: string) =>
+  ((tag.charCodeAt(0) << 24) |
+    (tag.charCodeAt(1) << 16) |
+    (tag.charCodeAt(2) << 8) |
+    tag.charCodeAt(3)) >>>
+  0
+
+async function subsetTtfInner(
+  font: Buffer,
+  text: string,
+  pins: readonly AxisPin[] | null,
+): Promise<Buffer> {
   const hb = await loadHb()
   const input = hb.hb_subset_input_create_or_fail()
   if (!input) throw new Error('hb_subset_input_create_or_fail failed')
@@ -551,6 +578,8 @@ async function subsetTtfInner(font: Buffer, text: string): Promise<Buffer> {
 
     const unicodes = hb.hb_subset_input_unicode_set(input)
     for (const ch of text) hb.hb_set_add(unicodes, ch.codePointAt(0)!)
+    for (const pin of pins ?? [])
+      hb.hb_subset_input_pin_axis_location(input, face, tagNumber(pin.tag), pin.value)
 
     subset = hb.hb_subset_or_fail(face, input)
     if (!subset) throw new Error('hb_subset_or_fail failed (corrupt font?)')

@@ -170,6 +170,20 @@ export class ShimBuffer extends Uint8Array {
     this.view().setUint32(o, value)
     return o + 4
   }
+  write(text: string, o: number, enc?: string): number {
+    const bytes = encode(text, norm(enc)).subarray(0, this.length - o)
+    this.set(bytes, o)
+    return bytes.length
+  }
+  copy(target: Uint8Array, targetStart = 0, start = 0, end = this.length): number {
+    const bytes = this.subarray(start, Math.min(end, start + target.length - targetStart))
+    target.set(bytes, targetStart)
+    return bytes.length
+  }
+  swap16(): this {
+    for (let i = 0; i + 1 < this.length; i += 2) [this[i], this[i + 1]] = [this[i + 1]!, this[i]!]
+    return this
+  }
 }
 
 function view(bytes: Uint8Array): ShimBuffer {

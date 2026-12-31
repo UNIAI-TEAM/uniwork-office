@@ -340,6 +340,42 @@ describe('printPdf with a printer job', () => {
   })
 })
 
+describe('printPdf silent job on Windows', () => {
+  /** Letter portrait pages */
+  function letterDoc(numPages: number) {
+    const getPage = vi.fn(async () => ({
+      getViewport: ({ scale }: { scale: number }) => ({ width: 612 * scale, height: 792 * scale }),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+    }))
+    return { numPages, getPage } as unknown as PDFDocumentProxy
+  }
+
+  // A silent print on Windows has no Chromium print preview to fit the page
+  // into the printer's margins; the raster has to stay inside them (#3437).
+  it('fits a silent job inside the printable area and states its @page size', async () => {
+    const job = { deviceName: '' }
+    let pageRule: string | null = null
+    let imageBoxes: { width: string; height: string; margin: string }[] = []
+    const print = vi.fn(async () => {
+      pageRule =
+        [...document.head.querySelectorAll('style')].find((s) => s.textContent?.includes('@page'))
+          ?.textContent ?? null
+      imageBoxes = [...document.querySelectorAll<HTMLImageElement>('.pdf-print-root img')].map(
+        (img) => ({ width: img.style.width, height: img.style.height, margin: img.style.margin }),
+      )
+      return { ok: true }
+    })
+    ;(window as unknown as { pdfApi: unknown }).pdfApi = { print }
+    await printPdf(letterDoc(2), undefined, job)
+    expect(print).toHaveBeenCalledWith({ ...job, pageSizeIn: { width: 8.5, height: 11 } })
+    expect(pageRule).toBe('@page { size: 8.5in 11in; margin: 0 }')
+    expect(imageBoxes).toEqual([
+      { width: '8in', height: '10.5in', margin: '0.25in auto 0px' },
+      { width: '8in', height: '10.5in', margin: '0.25in auto 0px' },
+    ])
+  })
+})
+
 describe('filterPageParity', () => {
   it('keeps odd or even file pages and passes everything through for all', () => {
     const pages = [1, 2, 3, 4, 5]
