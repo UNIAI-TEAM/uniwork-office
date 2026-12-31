@@ -171,6 +171,33 @@
   flex: none;
 }
 
+/* UNI-3045: back from a folder of another workspace to where the person was */
+.dh-return {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.dh-return:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.dh-return:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .dh-toolbar {
   display: flex;
   flex-wrap: wrap;

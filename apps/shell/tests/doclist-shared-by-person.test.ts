@@ -81,7 +81,10 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>
   let shared: DocumentsHomeDoc[]
   let starred: DocumentsHomeDoc[]
-  const workspaces: UniworkWorkspaceRef[] = [{ id: 'ws-1', name: 'Công ty', slug: 'uniwork' }]
+  const workspaces: UniworkWorkspaceRef[] = [
+    { id: 'ws-1', name: 'Công ty', slug: 'uniwork' },
+    { id: 'ws-2', name: 'Phòng bên', slug: 'ben' },
+  ]
 
   async function flush(): Promise<void> {
     for (let i = 0; i < 6; i++) {
@@ -144,7 +147,10 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
     vi.restoreAllMocks()
   })
 
-  async function mount(subView: DocumentsHomeSubViewId = 'shared-with-me') {
+  async function mount(
+    subView: DocumentsHomeSubViewId = 'shared-with-me',
+    props: Partial<Parameters<typeof DocumentsHome>[0]> = {},
+  ) {
     await act(async () => {
       root.render(
         createElement(
@@ -156,6 +162,7 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView: subView,
+            ...props,
           }),
         ),
       )
@@ -259,5 +266,66 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
     await mount('starred')
     expect(folderCards()).toHaveLength(0)
     expect(host.querySelector('.dh-doc-row[data-doc-id="fold"]')).not.toBeNull()
+  })
+  const childrenAsked = () =>
+    api.uniworkListChildren!.mock.calls.map((c) => (c[0] as { parentId: string | null }).parentId)
+
+  it('opens a shared folder from its row in the list, under its own name', async () => {
+    api.uniworkFolderTree!.mockImplementation(async () =>
+      ok([{ id: 'fold', parentId: null, title: 'Hồ sơ', position: 0, children: [] }]),
+    )
+    await mount()
+    await click(layoutButton('list'))
+    const name = () =>
+      host.querySelector<HTMLElement>('.dh-doc-row[data-doc-id="fold"] .dh-doc-open')
+    await click(name())
+    expect(childrenAsked()).toContain('fold')
+    expect(host.querySelector('.dh-main h1')?.textContent).toBe('Hồ sơ')
+  })
+
+  it('opens a shared folder by a double click on its row too', async () => {
+    await mount()
+    await click(layoutButton('list'))
+    await act(async () => {
+      host
+        .querySelector('.dh-doc-row[data-doc-id="fold"]')!
+        .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    })
+    await flush()
+    expect(childrenAsked()).toContain('fold')
+  })
+
+  // its children, rights and breadcrumb are its own workspace's: the host opens it there
+  it('hands a folder of another workspace to the host, reading nothing here', async () => {
+    shared = SHARED.map((d) => (d.id === 'fold' ? { ...d, workspaceId: 'ws-2' } : d))
+    const onOpenWorkspaceFolder = vi.fn()
+    await mount('shared-with-me', { onOpenWorkspaceFolder })
+    await click(card('fold').querySelector('.dh-grid-open'))
+    await click(layoutButton('list'))
+    await click(host.querySelector('.dh-doc-row[data-doc-id="fold"] .dh-doc-open'))
+    expect(onOpenWorkspaceFolder.mock.calls).toEqual([
+      ['ws-2', 'fold'],
+      ['ws-2', 'fold'],
+    ])
+    expect(childrenAsked()).not.toContain('fold')
+  })
+
+  it('says it cannot open a folder of a workspace the person is not in', async () => {
+    shared = SHARED.map((d) => (d.id === 'fold' ? { ...d, workspaceId: 'ws-9' } : d))
+    const onOpenWorkspaceFolder = vi.fn()
+    await mount('shared-with-me', { onOpenWorkspaceFolder })
+    await click(card('fold').querySelector('.dh-grid-open'))
+    expect(onOpenWorkspaceFolder).not.toHaveBeenCalled()
+    expect(childrenAsked()).not.toContain('fold')
+    expect(document.querySelector('[role="status"], [role="alert"]')).not.toBeNull()
+  })
+
+  it('offers the way back it was given, naming the workspace', async () => {
+    const onReturn = vi.fn()
+    await mount('workspace', { returnTo: { workspaceName: 'Phòng bên', onReturn } })
+    const back = host.querySelector<HTMLButtonElement>('.dh-return')
+    expect(back?.textContent).toContain('Phòng bên')
+    await click(back)
+    expect(onReturn).toHaveBeenCalledTimes(1)
   })
 })

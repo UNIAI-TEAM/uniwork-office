@@ -1841,4 +1841,71 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
     expect(host.querySelector('.dh-main h1')?.textContent).not.toBe('Alpha Folder')
     expect(host.textContent).toContain('Root Cloud Doc.docx')
   })
+  it('opens a folder shared from another workspace in that workspace, and goes back (UNI-3045)', async () => {
+    const node = (id: string, parentId: string | null, title: string, children: unknown[] = []) =>
+      ({ id, parentId, title, position: 0, children }) as unknown as UniworkFolderNode
+    treeByWs['ws-2'] = [
+      node('f-beta', null, 'Beta Folder', [node('f-sub', 'f-beta', 'Sub Folder')]),
+    ]
+    childrenByWs['ws-2']!['f-sub'] = [
+      {
+        id: 'doc-sub-1',
+        workspaceId: 'ws-2',
+        title: 'Sub Spec.docx',
+        format: 'docx',
+        updatedAt: '2026-10-01T10:00:00Z',
+        kind: 'file',
+        parentId: 'f-sub',
+      },
+    ]
+    ;(api as unknown as Record<string, unknown>).uniworkListSharedWithMe = vi.fn(async () =>
+      ok({
+        documents: [
+          {
+            id: 'f-sub',
+            workspaceId: 'ws-2',
+            title: 'Sub Folder',
+            format: null,
+            updatedAt: '2026-10-01T10:00:00Z',
+            kind: 'folder',
+            parentId: 'f-beta',
+          },
+        ],
+        nextCursor: null,
+      }),
+    )
+    await mountHome()
+    const current = () =>
+      host.querySelector<HTMLElement>('.nav-item[aria-current="page"]')?.getAttribute('data-nav')
+    const wsValue = () =>
+      host.querySelector<HTMLSelectElement>('.sidebar-logo select.home-uw-ws')!.value
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('.nav-item[data-nav="shared-with-me"]')!.click()
+    })
+    await flush()
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-doc-id="f-sub"] .dh-grid-open')!.click()
+    })
+    await flush(8)
+
+    expect(wsValue()).toBe('ws-2')
+    expect(host.querySelector('.dh-main h1')?.textContent).toBe('Sub Folder')
+    // the breadcrumb is that workspace's
+    expect(host.querySelector('.dh-main')!.textContent).toContain('Beta Folder')
+    expect(host.textContent).toContain('Sub Spec.docx')
+    expect(api.uniworkFolderTree).toHaveBeenCalledWith('ws-2')
+    expect(api.uniworkListChildren).toHaveBeenLastCalledWith(
+      expect.objectContaining({ workspaceId: 'ws-2', parentId: 'f-sub' }),
+    )
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('.dh-return')!.click()
+    })
+    await flush(8)
+    expect(wsValue()).toBe('ws-1')
+    expect(current()).toBe('shared-with-me')
+    expect(host.querySelector('[data-doc-id="f-sub"]')).not.toBeNull()
+    expect(host.querySelector('.dh-return')).toBeNull()
+  })
 })

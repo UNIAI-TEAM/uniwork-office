@@ -183,10 +183,8 @@ export function DocRow({
     : ''
   const nameTip = hint ? `${doc.title}\n${hint}` : doc.title
   const editor = editorNameOf(doc)
-  // a folder opens from its row only where rows are how to reach it (the device list, and Recent as
-  // the web lists it), and a trashed file has no Mở in its menu either
-  const opens =
-    (!folder || screen === 'device' || screen === 'recent') && screen !== 'trash' && !doc.archived
+  // a trashed or shelved folder is not opened, and a trashed file has no Mở in its menu either
+  const opens = screen !== 'trash' && !doc.archived && !(folder && screen === 'shelved')
   const special = specialColumn(screen)
   // V-FIX2 N-02: a Trash row without its Đã xóa column says it under the name; a compact one has no Khôi phục button
   const deletedLine = screen === 'trash' && !columns.includes('deleted') && !!doc.archivedAt
