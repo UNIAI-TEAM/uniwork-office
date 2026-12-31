@@ -1223,7 +1223,7 @@ function readStrPoints(node: any, date1904 = false): string[] {
       if (v == null) return ''
       if (!isDate) return v
       const serial = parseFloat(v)
-      return Number.isFinite(serial) ? formatDateSerial(serial, fmtStr, date1904) : v
+      return (Number.isFinite(serial) && formatDateSerial(serial, fmtStr, date1904)) || v
     })
   }
   return []
@@ -1271,9 +1271,11 @@ function sortByDate(model: ChartModel, serials: number[]): void {
   }
 }
 
-function formatDateSerial(serial: number, fmt: string, date1904: boolean): string {
+/** The formatted date, or undefined for a number no date can hold (a Unix timestamp). */
+function formatDateSerial(serial: number, fmt: string, date1904: boolean): string | undefined {
   const ms = (serial - (date1904 ? 24107 : 25569)) * 86400000
   const d = new Date(ms)
+  if (Number.isNaN(d.getTime())) return undefined
   const yyyy = d.getUTCFullYear()
   const mNum = d.getUTCMonth() + 1
   const dayNum = d.getUTCDate()

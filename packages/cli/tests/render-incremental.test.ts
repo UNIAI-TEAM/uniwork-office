@@ -69,6 +69,9 @@ describe('incremental PDF rasterizing', () => {
     expect(r.code).not.toBe(0)
     expect(readdirSync(shots).sort()).toEqual(['other.png', 'report-01.png', 'report-02.png'])
     expect(readFileSync(join(shots, 'other.png'), 'utf8')).toBe('old')
+    // Pages are copied in order, so those before the blocked one are already new.
+    const [first] = await rasterizePdf(new Uint8Array(readFileSync(pdf)), 1)
+    expect(readFileSync(join(shots, 'report-01.png')).equals(Buffer.from(first!.png))).toBe(true)
   })
 
   it('an out-of-range page creates no output folder', async () => {

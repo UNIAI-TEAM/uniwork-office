@@ -803,6 +803,15 @@ describe('date axis and stacked area', () => {
     expect(parseChartXml(AREA.replace('m/d/yyyy', format))!.categories).toEqual(expected)
   })
 
+  it.each(['mmm yyyy', 'ddd', 'm/d/yyyy'])(
+    'keeps a number too large to be a date for %s',
+    (format) => {
+      const xml = AREA.replace('m/d/yyyy', format).replace('37261', '1704067200')
+      // the date axis sorts by value, so it comes last
+      expect(parseChartXml(xml)!.categories[1]).toBe('1704067200')
+    },
+  )
+
   it('does not reread the letters of an inserted month name as tokens', () => {
     // 37383 is 2002-05-07: "May" must not have its M turned into the month number
     const xml = AREA.replace('37261', '37383').replace('37262', '37384')
