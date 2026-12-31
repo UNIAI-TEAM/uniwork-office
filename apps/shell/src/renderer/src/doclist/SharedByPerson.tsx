@@ -35,7 +35,9 @@ export function groupBySharer(docs: readonly DocumentsHomeDoc[]): SharerGroup[] 
   const groups = new Map<string, DocumentsHomeDoc[]>()
   for (const doc of [...docs].sort((a, b) => sharedAt(b) - sharedAt(a))) {
     const key = sharerKey(doc)
-    groups.set(key, [...(groups.get(key) ?? []), doc])
+    const rows = groups.get(key)
+    if (rows) rows.push(doc)
+    else groups.set(key, [doc])
   }
   return [...groups].map(([key, rows]) => ({ key, docs: rows }))
 }

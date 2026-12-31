@@ -636,4 +636,12 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     if (more) await click(more)
     expect(api.uniworkListSources.mock.calls.some((c) => 'cursor' in (c[0] as object))).toBe(false)
   })
+  // the table has no size column there: the name says it (web documents-library-row)
+  it('says the size with the name, for the pointer and for a screen reader', async () => {
+    await mount()
+    const button = host.querySelector<HTMLButtonElement>('[data-source-id="s-old"] .dh-doc-open')!
+    expect(button.title).toBe('bao-cao.docx\n4,9 KB')
+    const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toBe('4,9 KB')
+  })
 })

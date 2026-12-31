@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { UniworkSourceFile } from '../../../shared/home-api'
 import { FileBadge } from '../FileBadge'
 import { useI18n } from '../locale'
@@ -91,6 +92,12 @@ export function DocumentsSourceRow({
   const owner = source.owner?.name.trim() ?? ''
   const location = sourceLocationOf(source)
   const primary = () => sourcePrimary(source, onOpen, onDownload)
+  // without a size column the name says it, for the pointer and a screen reader (web)
+  const hintId = useId()
+  const size =
+    !columns.includes('size') && source.sizeBytes > 0
+      ? formatBytes(source.sizeBytes, dateLocale)
+      : ''
   const cellFor = (col: ColumnId) => {
     switch (col) {
       case 'name':
@@ -98,9 +105,20 @@ export function DocumentsSourceRow({
           <Cell key={col} col={col}>
             <FileBadge ext={sourceExtension(source)} size={DOC_ICON_SIZE} />
             <div className="dh-name-stack">
-              <button type="button" className="dh-doc-open" title={source.name} onClick={primary}>
+              <button
+                type="button"
+                className="dh-doc-open"
+                title={size ? `${source.name}\n${size}` : source.name}
+                aria-describedby={size ? hintId : undefined}
+                onClick={primary}
+              >
                 {source.name}
               </button>
+              {size && (
+                <span id={hintId} className="uw-sr-only">
+                  {size}
+                </span>
+              )}
               {location && (
                 <span className="dh-doc-subpath" title={location}>
                   <bdi>{location}</bdi>
