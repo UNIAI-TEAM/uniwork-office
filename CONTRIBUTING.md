@@ -16,19 +16,14 @@ repository.
 
 ## How changes land here
 
-This GitHub repository is a mirror: development happens in a private tree,
-and `main` here advances through single squashed snapshot commits
-(`Sync snapshot (<date>)`). That is why every file in a sync shows the same
-last-commit message, and why nobody — maintainers included — pushes to
-`main` directly.
+Work happens in this repository. Branch from `develop`, the default branch, and
+open your pull request into `develop`; CI must pass before it is merged. `main`
+holds what is released and takes pull requests from `develop` only. Nobody pushes
+to either branch directly. The full rules are in [CLAUDE.md](CLAUDE.md), under
+"Branches".
 
-External pull requests are welcome and are reviewed here. Once a change is
-accepted, a maintainer imports it into the private tree with your authorship
-preserved as a `Co-authored-by:` trailer, and it ships to `main` in the next
-snapshot; your PR is then closed with a note pointing at the snapshot that
-carried it. GitHub will show the PR as "closed" rather than "merged" — the
-code and the attribution still land. Issues and feature requests are handled
-directly on this repository as usual.
+External pull requests are welcome and follow the same path. Issues and feature
+requests are handled on GitHub.
 
 ## Repository layout
 
@@ -113,7 +108,7 @@ unless they are part of your change. Run these exact commands before committing:
 ```bash
 npm run format                              # format uncommitted changed/new files
 npm run format:check                        # verify uncommitted changed/new files
-npm run format:check -- --base origin/main  # verify committed files on your branch
+npm run format:check -- --base origin/develop  # verify committed files on your branch
 ```
 
 CI supplies the PR or push base automatically and checks only files changed from

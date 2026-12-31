@@ -1,0 +1,26 @@
+name: Main from develop
+
+# main holds what is released and takes pull requests from develop only. GitHub's
+# branch rules cannot name a source branch, so this check does, and the rule of
+# main requires it.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  source:
+    name: Pull request comes from develop
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$HEAD_REF" != develop ]; then
+            echo "::error::main takes pull requests from develop only; open this one against develop"
+            exit 1
+          fi
