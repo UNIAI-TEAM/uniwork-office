@@ -794,11 +794,14 @@ export async function savePptx(opened: OpenedPptx): Promise<Uint8Array> {
 export async function savePptxToFile(opened: OpenedPptx, filePath: string): Promise<void> {
   const { createWriteStream } = await import('node:fs')
   const { pipeline } = await import('node:stream/promises')
+  // streamFiles: false still writes entry by entry, but puts CRC and sizes in each local
+  // header. A bit 3 data descriptor is refused by PowerPoint 2007/2010, and behind a
+  // stored entry by LibreOffice.
   const source = buildZip(opened).generateNodeStream({
     type: 'nodebuffer',
     compression: 'DEFLATE',
     compressionOptions: { level: 6 },
-    streamFiles: true,
+    streamFiles: false,
   })
   try {
     await pipeline(source, createWriteStream(filePath))
