@@ -110,9 +110,14 @@ function patch(): void {
   if (typeof window !== 'undefined') {
     window.addEventListener(
       'pointerup',
+      // settled once the release has been handled: a thumb that scrolls only
+      // on release (vertical-thumb-scroll.ts) does so from a later listener,
+      // and settling first left its size held until the next click
       () => {
-        for (const viewport of draggedViewports) resync(viewport)
-        draggedViewports.clear()
+        setTimeout(() => {
+          for (const viewport of draggedViewports) resync(viewport)
+          draggedViewports.clear()
+        })
       },
       true,
     )
