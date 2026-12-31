@@ -1389,6 +1389,7 @@ export const ru = {
   appFindTitle: 'Найти и выделить',
   appReplace: 'Заменить',
   appGoTo: 'Перейти',
+  appFindSelect: 'Найти и выделить',
   appModeReady: 'Готово',
   appModeEnter: 'Ввод',
   appModeEdit: 'Правка',

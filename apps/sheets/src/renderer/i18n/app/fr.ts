@@ -1445,6 +1445,7 @@ export const fr = {
   appFindTitle: 'Rechercher et sélectionner',
   appReplace: 'Remplacer',
   appGoTo: 'Atteindre',
+  appFindSelect: 'Rechercher et sélectionner',
   appModeReady: 'Prêt',
   appModeEnter: 'Entrer',
   appModeEdit: 'Modifier',

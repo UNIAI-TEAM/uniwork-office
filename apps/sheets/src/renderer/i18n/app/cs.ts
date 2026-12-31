@@ -1382,6 +1382,7 @@ export const cs = {
   appFindTitle: 'Najít a vybrat',
   appReplace: 'Nahradit',
   appGoTo: 'Přejít na',
+  appFindSelect: 'Najít a vybrat',
   appModeReady: 'Připraven',
   appModeEnter: 'Zadání',
   appModeEdit: 'Úpravy',

@@ -1433,6 +1433,7 @@ export const de = {
   appFindTitle: 'Suchen und Auswählen',
   appReplace: 'Ersetzen',
   appGoTo: 'Gehe zu',
+  appFindSelect: 'Suchen und Auswählen',
   appModeReady: 'Bereit',
   appModeEnter: 'Eingeben',
   appModeEdit: 'Bearbeiten',

@@ -445,3 +445,15 @@ export async function waitForPageWithUrl(
     await app.waitForEvent('window', { timeout: Math.min(remaining, 1_000) }).catch(() => {})
   }
 }
+
+/**
+ * A narrow window folds Sheets ribbon groups into one button (Excel's ribbon
+ * scaling): open the control's group first when it is folded away. A command
+ * run from the popup closes it, so call this before every click. A role locator
+ * needs `includeHidden`, or a folded control is not found at all.
+ */
+export async function revealRibbonControl(page: Page, control: Locator): Promise<Locator> {
+  if (await control.isVisible()) return control
+  await page.locator('.ribbon-group', { has: control }).locator('.ribbon-group-fold').click()
+  return control
+}

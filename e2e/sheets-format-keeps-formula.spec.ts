@@ -3,7 +3,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
-import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
+import { closeAndSaveVideo, launchShell, revealRibbonControl, waitForPageWithUrl } from './helpers'
 
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 const OFFICE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -81,9 +81,11 @@ test('sheets: a formula cell goes on calculating after it was formatted', async 
     await expect.poll(look, { timeout: 60_000 }).toEqual(formulas(1))
 
     await cells('select', 1)
-    await sheets.locator('button[aria-label="Increase Indent"]').click()
+    const indent = sheets.locator('button[aria-label="Increase Indent"]')
+    await (await revealRibbonControl(sheets, indent)).click()
     await cells('select', 2)
-    await sheets.locator('button[aria-label="Bold"]').first().click()
+    const bold = sheets.locator('button[data-tip="Bold"]')
+    await (await revealRibbonControl(sheets, bold)).click()
     await cells('select', 3)
     await cells('type over', 3)
     await sheets.keyboard.press('Control+z')

@@ -165,3 +165,22 @@ export function numberFormatLabel(pattern: string): string {
   if (/[0#?]/.test(bare)) return 'Number'
   return 'Custom'
 }
+
+/// Home's split Underline button, as Excel draws it: pressed for either
+/// underline, the glyph doubled for a double one, the face repeating (and so
+/// toggling off) the kind the cell has, the menu marking the current kind.
+export function underlineEcho(format: SelectionFormat | null): {
+  readonly pressed: boolean
+  readonly double: boolean
+  readonly command: 'underline' | 'underline:double'
+  readonly menuValue: '' | 'underline:on' | 'underline:double'
+} {
+  const double = format?.doubleUnderline === true
+  const pressed = double || format?.underline === true
+  return {
+    pressed,
+    double,
+    command: double ? 'underline:double' : 'underline',
+    menuValue: double ? 'underline:double' : pressed ? 'underline:on' : '',
+  }
+}

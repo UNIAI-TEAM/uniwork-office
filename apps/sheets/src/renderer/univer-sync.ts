@@ -232,7 +232,6 @@ import {
   pinnedStripLimit,
   unpinnedParts,
   windowLoadsBand,
-  type Band,
   type PinnedPanes,
 } from './pinned-panes'
 
@@ -5654,8 +5653,11 @@ export function patchWorksheetRangeInner(
     const shrinkText =
       typeof displayValue === 'string'
         ? displayValue
-        : typeof displayValue === 'number'
-          ? formatForMeasure(style?.numberFormat, displayValue)
+        : typeof displayValue === 'number' &&
+            style?.shrinkToFit &&
+            !style.wrapText &&
+            !(useFormulas && cell.formula)
+          ? formatForMeasure(style.numberFormat, displayValue)
           : ''
     const shrinks = shrinkToFitApplies(style, shrinkText, Boolean(useFormulas && cell.formula))
     const shrinkScale = shrinks
@@ -6468,6 +6470,31 @@ export async function preloadEntireWorkbook(
   }
 }
 
+// The 100k-cell IPC ceiling is too large for a single synchronous grid
+// mutation. Split on row boundaries.
+export function* preloadBatches(ranges: Iterable<IRange>): Iterable<IRange> {
+  const maxCells = 16_384
+  for (const range of ranges) {
+    const width = range.endColumn - range.startColumn + 1
+    const rows = Math.max(1, Math.floor(maxCells / width))
+    for (let startRow = range.startRow; startRow <= range.endRow; startRow += rows) {
+      yield { ...range, startRow, endRow: Math.min(startRow + rows - 1, range.endRow) }
+    }
+  }
+}
+
+function* preloadGridRanges(rowCount: number, columnCount: number): Iterable<IRange> {
+  const rowsPerRead = Math.max(1, Math.floor(SIDECAR_RANGE_CELL_LIMIT / columnCount))
+  for (let startRow = 0; startRow < rowCount; startRow += rowsPerRead) {
+    yield {
+      startRow,
+      endRow: Math.min(rowCount - 1, startRow + rowsPerRead - 1),
+      startColumn: 0,
+      endColumn: columnCount - 1,
+    }
+  }
+}
+
 async function preloadEntireWorkbookInner(
   runtime: UniverRuntime,
   state: LazyWorkbookState,
@@ -6480,16 +6507,10 @@ async function preloadEntireWorkbookInner(
     const worksheet = workbook.getSheetBySheetId(sheet.id)
     if (!worksheet) continue
     const sheetId = sheet.id
-    const rowsPerBlock = Math.max(1, Math.floor(SIDECAR_RANGE_CELL_LIMIT / sheet.columnCount))
     const arrayFollowers = new Set<string>()
-    for (let startRow = 0; startRow < sheet.rowCount; startRow += rowsPerBlock) {
+    const ranges = preloadGridRanges(sheet.rowCount, sheet.columnCount)
+    for (const range of state.formulaMode ? ranges : preloadBatches(ranges)) {
       if (lazyWorkbookRef.current !== state) return
-      const range: IRange = {
-        startRow,
-        endRow: Math.min(sheet.rowCount - 1, startRow + rowsPerBlock - 1),
-        startColumn: 0,
-        endColumn: sheet.columnCount - 1,
-      }
       let result
       try {
         result = await window.desktopApi.readWorkbookRange({

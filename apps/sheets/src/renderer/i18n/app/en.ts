@@ -1348,6 +1348,7 @@ export const en = {
   appFindTitle: 'Find & Select',
   appReplace: 'Replace',
   appGoTo: 'Go To',
+  appFindSelect: 'Find & Select',
   appModeReady: 'Ready',
   appModeEnter: 'Enter',
   appModeEdit: 'Edit',
