@@ -63,7 +63,8 @@ export async function confirmDocumentClose(
     if (dirty && !(await doc.ask(() => (discarded = true)))) return false
     const path = doc.path()
     if (!isUniworkCloseGuarded(path)) return true
-    if (!(await confirmUniworkClose(path, true))) return false
+    // "Save" was the answer: its upload is not a second question
+    if (!(await confirmUniworkClose(path, true, dirty && !discarded))) return false
     if (discarded || !(await staysDirty(doc.dirty))) return true
     dirty = true
     // Sheets says yes without a question once a quit is on, also about this new edit
@@ -95,6 +96,8 @@ export function installShellCloseGuard(
     dirty(): Promise<boolean>
     confirm(onDiscard: () => void): Promise<boolean>
   }
+  /** tabs whose own prompt was answered with Save: their upload asks nothing more */
+  const savedTabs = new Set<string>()
   const editor = (
     tabs: Tab[],
     ask: typeof requestSheetsClose,
@@ -105,11 +108,18 @@ export function installShellCloseGuard(
       ask,
       dirty: async () => !query || query(webContents),
       async confirm(onDiscard) {
+        let gaveUp = false
+        const giveUp = () => {
+          gaveUp = true
+          onDiscard()
+        }
         // Sheets says yes without a question once a quit is on (it keeps a recovery copy)
-        if (ask === requestSheetsClose && quit?.inFlight()) onDiscard()
+        if (ask === requestSheetsClose && quit?.inFlight()) giveUp()
         if (query && !(await query(webContents))) return true
         manager.activateTab(id)
-        return ask(webContents, win, onDiscard)
+        const yes = await ask(webContents, win, giveUp)
+        if (yes && !gaveUp) savedTabs.add(id)
+        return yes
       },
     }))
   const checks = (): Check[] => [
@@ -124,7 +134,7 @@ export function installShellCloseGuard(
       key: 'bound:' + id + ':' + path,
       dirty: async () => true,
       async confirm(onDiscard: () => void) {
-        if (!(await confirmUniworkClose(path, true))) {
+        if (!(await confirmUniworkClose(path, true, savedTabs.has(id)))) {
           manager.activateTab(id)
           return false
         }
@@ -168,6 +178,7 @@ export function installShellCloseGuard(
       return
     event.preventDefault()
     pending = true
+    savedTabs.clear()
     void (async () => {
       try {
         // only what the user gave up needs no other question: a saved document is

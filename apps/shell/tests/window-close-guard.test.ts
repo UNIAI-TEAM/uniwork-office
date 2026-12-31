@@ -164,13 +164,37 @@ describe('a UniWork document saved from the close prompt', () => {
     expect(win.requestClose()).toBe(true)
     await flush()
     expect(confirm).toHaveBeenCalledTimes(1)
-    // the edit lock stays: the close can still be stopped
-    expect(confirm).toHaveBeenCalledWith(PATH, true)
+    // the edit lock stays: the close can still be stopped; Save was answered, so it uploads
+    expect(confirm).toHaveBeenCalledWith(PATH, true, true)
     expect(quit.clear).not.toHaveBeenCalled()
     expect(quit.resume).toHaveBeenCalledTimes(1)
     // the upload may still be running: the answer given covers the resumed quit
     expect(win.requestClose()).toBe(false)
     expect(win.destroyed).toBe(true)
+  })
+
+  it('does not take "Don\'t save" for a Save', async () => {
+    const confirm = vi.fn(async () => true)
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => false,
+      confirmClose: confirm,
+    })
+    docsQueryDirty.mockResolvedValueOnce(true)
+    const win = new FakeWindow()
+    install(
+      win as never,
+      {
+        ...fakeManager({ docs: [{ id: 'd', webContents: { id: 1 } }] }),
+        // listed until its question is answered, as a saved copy drops off the real list
+        uniworkGuardedTabs: () => (confirm.mock.calls.length ? [] : [{ id: 'd', path: PATH }]),
+      } as never,
+    )
+    win.requestClose()
+    await flush()
+    expect(requestDocsClose).toHaveBeenCalledTimes(1)
+    expect(confirm).toHaveBeenCalledWith(PATH, true, false)
+    expect(confirm).not.toHaveBeenCalledWith(PATH, true, true)
   })
 
   it('stays open and drops the quit when that question is cancelled', async () => {

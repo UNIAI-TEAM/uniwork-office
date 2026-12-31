@@ -400,7 +400,7 @@ describe('close guard', () => {
       await vi.waitFor(() => expect(requestHtmlClose).toHaveBeenCalledTimes(1))
       await flush()
       expect(win.destroyed).toBe(false)
-      expect(confirmClose).toHaveBeenLastCalledWith('/uw/renamed.html', true)
+      expect(confirmClose).toHaveBeenLastCalledWith('/uw/renamed.html', true, false)
       expect(dropped).not.toHaveBeenCalled()
 
       vi.mocked(requestHtmlClose).mockImplementation(async (_wc, _win, onDiscard) => {

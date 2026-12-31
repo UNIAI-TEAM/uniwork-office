@@ -1013,7 +1013,7 @@ describe('closing tabs', () => {
       expect(requestDocsClose).toHaveBeenCalledTimes(2)
       expect(confirmClose).toHaveBeenCalledTimes(3)
       // the lock stays until the tab is really gone: the prompt can still be cancelled
-      expect(confirmClose).toHaveBeenCalledWith('/uw/a.docx', true)
+      expect(confirmClose).toHaveBeenCalledWith('/uw/a.docx', true, true)
       expect(manager.list().map((t) => t.id)).toEqual(['home'])
     })
 

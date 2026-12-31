@@ -8423,8 +8423,10 @@ export class UniworkDocsService {
    * close goes ahead only if that ends in `saved`; a blocked document has no
    * Save, only its reason. "Close anyway" closes (the copy stays on this
    * computer); "Cancel" keeps it open. True = may close.
+   * `saveFirst`: the module's prompt was just answered with Save, so the upload
+   * runs without a second question, which comes only if it fails.
    */
-  async confirmClose(path: string, keepLock = false): Promise<boolean> {
+  async confirmClose(path: string, keepLock = false, saveFirst = false): Promise<boolean> {
     const release = async (): Promise<true> => {
       if (!keepLock) await this.stopEditLock(path, true)
       return true
@@ -8447,6 +8449,11 @@ export class UniworkDocsService {
           : b.state === 'blocked' && b.error !== 'quota_exceeded'
             ? 'blocked'
             : 'unsent'
+      if (kind === 'unsent' && saveFirst) {
+        saveFirst = false
+        if (await this.saveForClose(path)) return release()
+        continue
+      }
       const choice = await this.deps.ui.chooseUnsavedClose(b.title, kind, b.error)
       if (choice === 'close') {
         if (this.conflictPrompt && samePath(this.conflictPrompt.path, path)) {
