@@ -30,6 +30,8 @@ export interface AskUniThreadProps {
    * there, and the thread renders no region of its own. It is cleared when the thread goes away.
    */
   onStatus?: ((text: string) => void) | undefined
+  /** whose turns the questions are; "You" when left out */
+  userName?: string | undefined
 }
 
 /** the reader counts as "at the bottom" within this many pixels */
