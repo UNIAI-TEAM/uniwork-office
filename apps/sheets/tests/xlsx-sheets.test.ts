@@ -160,13 +160,13 @@ describe('sheet rename save', () => {
   })
 
   it('keeps the two sides of a sheet name swap distinct in every reference', async () => {
-    // The editor already uses the final names in live formula edits.
+    // The writer takes edits in the file's names (resolveSaveRequest hands them over so).
     const edit = {
       sheetName: 'Other',
       row: 0,
       column: 1,
       writeValue: true,
-      cell: { value: null, formula: "='My Sheet'!A1-Data!A1" },
+      cell: { value: null, formula: "=Data!A1-'My Sheet'!A1" },
     }
     const mutation = await applyCellEditsToXlsx(await buildSheetsFixture(), [edit], [], [], {
       renames: [

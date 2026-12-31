@@ -110,7 +110,6 @@ import {
   removePartOverride,
   removeRelationshipById,
   tableDisplayName,
-  renameSheetInFormula,
   renameSheetInPivotCacheSource,
   renameSheetReferencesInChart,
   renameSheetReferencesInDefinedNames,
@@ -1592,14 +1591,6 @@ export async function planCellEditsToXlsx(
   if (rekeyed !== null) await applyRedactionPart(pkg, touchedEntries, rekeyed)
 
   const editsBySheet = groupBySheet(edits)
-  // Only a final name that doubles as another tab's old name can be renamed twice.
-  const originalByFinal = new Map<string, string>()
-  if (sheetPlan && sheetPlan.renames.length > 1) {
-    const oldNames = new Set(sheetPlan.renames.map((r) => r.sheetName.toLowerCase()))
-    for (const { sheetName, newName } of sheetPlan.renames) {
-      if (oldNames.has(newName.toLowerCase())) originalByFinal.set(newName.toLowerCase(), sheetName)
-    }
-  }
   const fillsBySheet = groupBySheet(bulkConstantFills)
   const spillsBySheet = groupBySheet(spillEdits)
   // (stylesheet was created before the structural pass — see above)
@@ -1614,7 +1605,6 @@ export async function planCellEditsToXlsx(
     const cellMutations = groupCellMutations(
       fillsBySheet.get(sheetName) ?? [],
       editsBySheet.get(sheetName) ?? [],
-      originalByFinal,
     )
     const materialized = materializeEditedSharedFormulaGroups(worksheetXml, cellMutations)
     const dimensionPatch = worksheetDimensionPatcher(cellMutations, materialized)
@@ -3155,7 +3145,6 @@ function materializeEditedSharedFormulaGroups(
 function groupCellMutations(
   fills: readonly BulkConstantFill[],
   edits: readonly CellEdit[],
-  originalByFinal: ReadonlyMap<string, string>,
 ): SheetCellItems<CellMutation> {
   const cells: SheetCellItems<CellMutation> = new Map()
   for (const fill of fills) {
@@ -3171,15 +3160,7 @@ function groupCellMutations(
       }
     }
   }
-  for (let edit of edits) {
-    // Live formulas already use final names. Restore the original qualifiers
-    // before the package-wide pass renames them alongside the file formulas.
-    if (originalByFinal.size && edit.writeValue && edit.cell.formula) {
-      const formula = renameSheetInFormula(edit.cell.formula, (name) =>
-        originalByFinal.get(name.toLowerCase()),
-      )
-      if (formula !== edit.cell.formula) edit = { ...edit, cell: { ...edit.cell, formula } }
-    }
+  for (const edit of edits) {
     const rowNumber = edit.row + 1
     let columns = cells.get(rowNumber)
     if (!columns) {
