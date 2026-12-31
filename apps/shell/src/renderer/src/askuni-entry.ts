@@ -141,6 +141,44 @@ export function useAskUniOpenRequest(): { seq: number } | null {
   return useSyncExternalStore(subscribeRequests, requestSnap, requestSnap)
 }
 
+// -- a question about a document -----------------------------------------------------------------
+
+/** the document a page's "Hỏi Mind" asked about; held until the composer has it as its chip */
+export interface AskUniAbout {
+  workspaceId: string
+  documentId: string
+  title: string
+}
+
+let about: AskUniAbout | null = null
+const aboutListeners = new Set<() => void>()
+
+function setAbout(next: AskUniAbout | null): void {
+  about = next
+  for (const l of aboutListeners) l()
+}
+
+export function requestAskUniAbout(next: AskUniAbout): void {
+  setAbout(next)
+  requestAskUniOpen()
+}
+
+export function consumeAskUniAbout(): void {
+  setAbout(null)
+}
+
+function subscribeAbout(cb: () => void): () => void {
+  aboutListeners.add(cb)
+  return () => {
+    aboutListeners.delete(cb)
+  }
+}
+const aboutSnap = (): AskUniAbout | null => about
+
+export function useAskUniAbout(): AskUniAbout | null {
+  return useSyncExternalStore(subscribeAbout, aboutSnap, aboutSnap)
+}
+
 // -- shortcut ----------------------------------------------------------------------------------
 
 /** the event is the table's Ask UNI chord on this platform (Ctrl+J / Cmd+J) */
@@ -175,6 +213,7 @@ export function useAskUniShortcut(platform?: ShortcutPlatform): void {
 
 /** tests start from a clean module */
 export function resetAskUniEntryForTests(): void {
+  about = null
   flagState = { loaded: false, enabled: false }
   flagStamp = 0
   flagInFlight = null

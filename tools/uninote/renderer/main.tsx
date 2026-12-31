@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { initI18n, setLocale } from '@uniwork/core/i18n'
@@ -6,6 +6,7 @@ import { DocumentEditor } from '@uniwork/views/documents/document-editor'
 import { NoteConflict } from './note-conflict'
 import { NativePageHeader } from './page-header'
 import { NoteDocumentActions } from './document-actions'
+import { PageActionsContext } from './header-actions'
 import { HeaderActionsSlotProvider } from '@uniwork/views/layout/header-actions-slot'
 import { DocumentBar } from '@uniwork/views/documents/document-bar'
 import { useDocumentFullscreen } from '@uniwork/views/documents/document-fullscreen'
@@ -39,6 +40,7 @@ const navigation = {
 }
 const en = {
   title: 'Note title',
+  discuss: 'Discussion',
   loading: 'Opening note…',
   loadFail: 'Could not open this note.',
   retry: 'Try again',
@@ -56,6 +58,7 @@ const en = {
 }
 const vi = {
   title: 'Tiêu đề ghi chú',
+  discuss: 'Thảo luận',
   loading: 'Đang mở ghi chú…',
   loadFail: 'Không mở được ghi chú.',
   retry: 'Thử lại',
@@ -76,8 +79,9 @@ const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 })
 
-function Note({ initial, draft, editable: initialEditable, language, reload }) {
+function Note({ initial, draft, editable: initialEditable, mind, language, reload }) {
   const { t } = useTranslation()
+  const [panel, setPanel] = useState(null)
   const editor = useRef(null)
   const titleInput = useRef(null)
   const [confirmedNote, setConfirmedNote] = useState(initial)
@@ -243,6 +247,17 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
     conflict: 'conflict',
     lock: 'error',
   }[status]
+  // what web's bar draws beside the title's row: "Hỏi Mind", comments, star
+  const pageActions = useMemo(
+    () => ({
+      askMind: mind ? () => bridge.askMind() : undefined,
+      discussLabel: labels.discuss,
+      discuss: () => setPanel('discussion'),
+      starred: () => bridge.star(),
+      setStar: (on: boolean) => bridge.setStar(on),
+    }),
+    [mind, labels],
+  )
   const recovery = status === 'lock'
   const indicator = (
     <DocumentSaveIndicator
@@ -256,159 +271,166 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
     />
   )
   return (
-    <HeaderActionsSlotProvider drawn={!fullscreen.on}>
-      <article className="flex h-dvh min-w-0 flex-col overflow-hidden bg-background text-foreground">
-        <DocumentBar
-          wsId={initial.workspaceId}
-          doc={{ ...initial, kind: 'page' }}
-          title={title}
-          libraryHref={libraryHref}
-          saveState={indicator}
-          canEdit={editable}
-          fullscreen={fullscreen}
-          menu={
-            <NoteDocumentActions
-              key={initial.id}
-              host={bridge.actions}
-              initialDetails={confirmedNote.actions}
-              language={language}
-              onGranted={() => setGrants((n) => n + 1)}
-            />
-          }
-          center={
-            editable && inBar && !fullscreen.on ? (
-              <div ref={setToolbar} className="flex min-w-0 flex-1 justify-center" />
-            ) : null
-          }
-        />
-        {recovery && (
-          <div role="alert" className="flex items-center gap-2 px-4 py-2 text-body text-warning">
-            {labels[status]}
-            <button
-              onClick={() => {
-                if (!dirty || window.confirm(labels.discard)) reload()
-              }}
-            >
-              {labels.reload}
-            </button>
-          </div>
-        )}
-        {editable &&
-          !fullscreen.on &&
-          !inBar &&
-          (floats ? (
-            <FloatingPageToolbarHost hostRef={setToolbar} editorRoot={pageBody} />
-          ) : (
-            <div ref={setToolbar} className="sticky top-0 z-10 shrink-0 empty:hidden" />
-          ))}
-        <div
-          role="region"
-          tabIndex={0}
-          aria-label={t('documents.page_ui.scroll_region')}
-          className="@container/page min-h-0 min-w-0 flex-1 overflow-y-auto bg-background px-4 pt-12 pb-32 md:pt-16"
-        >
-          <div className="sticky top-0 hidden h-0 xl:@min-[76rem]/page:block">
-            <div className="absolute top-24 left-0 w-48">
-              <PageOutline editorRoot={pageBody} />
-            </div>
-          </div>
-          <section ref={saveHost} className="mx-auto w-full min-w-0 max-w-3xl">
-            <NativePageHeader
-              note={confirmedNote}
-              titleRef={titleInput}
-              title={title}
-              icon={icon}
-              editable={editable}
-              accessEpoch={grants}
-              onRequestSave={() => void flush()}
-              onFocusBody={() => editor.current?.focus('start')}
-              onChange={(patch) => {
-                if (patch.title !== undefined) setTitle(patch.title)
-                if (patch.icon !== undefined) setIcon(patch.icon)
-                edit(patch)
-              }}
-            />
-            {message && <p role="alert">{message}</p>}
-            <div ref={setPageBody}>
-              <DocumentEditor
-                ref={editor}
+    <PageActionsContext.Provider value={pageActions}>
+      <HeaderActionsSlotProvider drawn={!fullscreen.on}>
+        <article className="flex h-dvh min-w-0 flex-col overflow-hidden bg-background text-foreground">
+          <DocumentBar
+            wsId={initial.workspaceId}
+            doc={{ ...initial, kind: 'page' }}
+            title={title}
+            libraryHref={libraryHref}
+            documentHref={(id) => libraryHref + '/' + id}
+            detailsOpen={panel === 'details'}
+            onDetails={() => setPanel('details')}
+            saveState={indicator}
+            canEdit={editable}
+            fullscreen={fullscreen}
+            menu={
+              <NoteDocumentActions
                 key={initial.id}
-                wsId={initial.workspaceId}
-                documentId={initial.id}
-                initialContent={draft?.content ?? initial.content}
-                content={initial.content}
-                contentRevision={initial.revision}
-                dirty={dirty}
-                editable={editable}
-                toolbarHost={toolbar}
-                onFocusTitle={() => {
-                  const el = titleInput.current
-                  if (el) {
-                    el.focus()
-                    el.setSelectionRange(el.value.length, el.value.length)
-                  }
-                }}
-                onChange={(content) => edit({ content })}
-                onAssetError={() => setMessage(labels.image)}
-                onContentError={() => {
-                  local.current.allowed = false
-                  setEditable(false)
-                  setMessage(labels.loadFail)
-                }}
-                onPendingUploadsChange={(count) => {
-                  const s = local.current
-                  s.uploads = count
-                  setUploads(count)
-                  bridge.dirty(count > 0 || s.sequence !== s.saved)
-                  if (!count) enqueue()
-                }}
-                onUploadAsset={async (file, id) =>
-                  bridge.upload({
-                    bytes: await file.arrayBuffer(),
-                    name: file.name,
-                    mime: file.type,
-                    id,
-                  })
-                }
+                host={bridge.actions}
+                initialDetails={confirmedNote.actions}
+                language={language}
+                onGranted={() => setGrants((n) => n + 1)}
+                panel={panel}
+                onPanel={setPanel}
               />
-            </div>
-            {editable && (
-              <Button
-                type="button"
-                variant="ghost"
-                tabIndex={-1}
-                className="mt-4 h-32 w-full cursor-text hover:bg-transparent"
-                aria-label={t('documents.page_ui.focus_end')}
-                onClick={() => editor.current?.focus('end')}
-              />
-            )}
-          </section>
-        </div>
-        {reviewConflict && status === 'conflict' && (
-          <NoteConflict
-            mine={local.current.revision}
-            theirs={serverRevision}
-            close={() => setReviewConflict(false)}
-            reload={reload}
-            keep={(revision) => {
-              const s = local.current
-              setReviewConflict(false)
-              if (!s.held) {
-                setStatus('lock')
-                return
-              }
-              s.revision = revision
-              s.attempt = null
-              s.blocked = false
-              s.allowed = true
-              setEditable(true)
-              edit({})
-              void flush()
-            }}
+            }
+            center={
+              editable && inBar && !fullscreen.on ? (
+                <div ref={setToolbar} className="flex min-w-0 flex-1 justify-center" />
+              ) : null
+            }
           />
-        )}
-      </article>
-    </HeaderActionsSlotProvider>
+          {recovery && (
+            <div role="alert" className="flex items-center gap-2 px-4 py-2 text-body text-warning">
+              {labels[status]}
+              <button
+                onClick={() => {
+                  if (!dirty || window.confirm(labels.discard)) reload()
+                }}
+              >
+                {labels.reload}
+              </button>
+            </div>
+          )}
+          {editable &&
+            !fullscreen.on &&
+            !inBar &&
+            (floats ? (
+              <FloatingPageToolbarHost hostRef={setToolbar} editorRoot={pageBody} />
+            ) : (
+              <div ref={setToolbar} className="sticky top-0 z-10 shrink-0 empty:hidden" />
+            ))}
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label={t('documents.page_ui.scroll_region')}
+            className="@container/page min-h-0 min-w-0 flex-1 overflow-y-auto bg-background px-4 pt-12 pb-32 md:pt-16"
+          >
+            <div className="sticky top-0 hidden h-0 xl:@min-[76rem]/page:block">
+              <div className="absolute top-24 left-0 w-48">
+                <PageOutline editorRoot={pageBody} />
+              </div>
+            </div>
+            <section ref={saveHost} className="mx-auto w-full min-w-0 max-w-3xl">
+              <NativePageHeader
+                note={confirmedNote}
+                titleRef={titleInput}
+                title={title}
+                icon={icon}
+                editable={editable}
+                accessEpoch={grants}
+                onRequestSave={() => void flush()}
+                onFocusBody={() => editor.current?.focus('start')}
+                onChange={(patch) => {
+                  if (patch.title !== undefined) setTitle(patch.title)
+                  if (patch.icon !== undefined) setIcon(patch.icon)
+                  edit(patch)
+                }}
+              />
+              {message && <p role="alert">{message}</p>}
+              <div ref={setPageBody}>
+                <DocumentEditor
+                  ref={editor}
+                  key={initial.id}
+                  wsId={initial.workspaceId}
+                  documentId={initial.id}
+                  initialContent={draft?.content ?? initial.content}
+                  content={initial.content}
+                  contentRevision={initial.revision}
+                  dirty={dirty}
+                  editable={editable}
+                  toolbarHost={toolbar}
+                  onFocusTitle={() => {
+                    const el = titleInput.current
+                    if (el) {
+                      el.focus()
+                      el.setSelectionRange(el.value.length, el.value.length)
+                    }
+                  }}
+                  onChange={(content) => edit({ content })}
+                  onAssetError={() => setMessage(labels.image)}
+                  onContentError={() => {
+                    local.current.allowed = false
+                    setEditable(false)
+                    setMessage(labels.loadFail)
+                  }}
+                  onPendingUploadsChange={(count) => {
+                    const s = local.current
+                    s.uploads = count
+                    setUploads(count)
+                    bridge.dirty(count > 0 || s.sequence !== s.saved)
+                    if (!count) enqueue()
+                  }}
+                  onUploadAsset={async (file, id) =>
+                    bridge.upload({
+                      bytes: await file.arrayBuffer(),
+                      name: file.name,
+                      mime: file.type,
+                      id,
+                    })
+                  }
+                />
+              </div>
+              {editable && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  tabIndex={-1}
+                  className="mt-4 h-32 w-full cursor-text hover:bg-transparent"
+                  aria-label={t('documents.page_ui.focus_end')}
+                  onClick={() => editor.current?.focus('end')}
+                />
+              )}
+            </section>
+          </div>
+          {reviewConflict && status === 'conflict' && (
+            <NoteConflict
+              mine={local.current.revision}
+              theirs={serverRevision}
+              close={() => setReviewConflict(false)}
+              reload={reload}
+              keep={(revision) => {
+                const s = local.current
+                setReviewConflict(false)
+                if (!s.held) {
+                  setStatus('lock')
+                  return
+                }
+                s.revision = revision
+                s.attempt = null
+                s.blocked = false
+                s.allowed = true
+                setEditable(true)
+                edit({})
+                void flush()
+              }}
+            />
+          )}
+        </article>
+      </HeaderActionsSlotProvider>
+    </PageActionsContext.Provider>
   )
 }
 function App() {
@@ -459,6 +481,7 @@ function App() {
         initial={opened.note}
         draft={opened.draft}
         editable={opened.editable}
+        mind={opened.mind}
         language={opened.language}
         reload={load}
       />

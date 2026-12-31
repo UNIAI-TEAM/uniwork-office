@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import './askuni.css'
 import { useI18n } from './locale'
 import { AskUniPane } from './AskUniPane'
 import { AskUniPanel } from './askuni-v2/AskUniPanel'
-import { refreshAskUniFlags, useAskUniStreamFlag } from './askuni-entry'
+import {
+  consumeAskUniAbout,
+  refreshAskUniFlags,
+  useAskUniAbout,
+  useAskUniStreamFlag,
+} from './askuni-entry'
 import type { AskUniBridge, AskUniContext } from '../../shared/askuni-api'
 
 type ContextState =
@@ -86,9 +91,27 @@ function AskUniV2Gate({
     workspaces[0]?.id ??
     null
 
+  // the document a page asked about: Mind moves to its workspace, then takes it as the chip
+  const about = useAskUniAbout()
+  const reachable = !!about && workspaces.some((w) => w.id === about.workspaceId)
+  useEffect(() => {
+    if (!about || !ctx) return
+    if (reachable) setPickedWorkspace(about.workspaceId)
+    else consumeAskUniAbout()
+  }, [about, ctx, reachable])
+  const pendingFocus = useMemo(
+    () =>
+      about && about.workspaceId === workspaceId
+        ? { kind: 'document' as const, id: about.documentId, label: about.title }
+        : undefined,
+    [about, workspaceId],
+  )
+
   if (ctx && ctx.signedIn && workspaceId) {
     return (
       <AskUniPanel
+        pendingFocus={pendingFocus}
+        onPendingFocusConsumed={consumeAskUniAbout}
         workspaceId={workspaceId}
         workspaces={workspaces}
         onWorkspaceChange={setPickedWorkspace}

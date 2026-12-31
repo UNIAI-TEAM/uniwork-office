@@ -1714,6 +1714,10 @@ export interface HomeApi {
   /** SAVE-01: main asks the shell renderer to open the first-save dialog for an unbound path */
   onUniworkFirstSaveOpen(cb: (request: { path: string }) => void): () => void
   /** a page's back arrow asked for the Documents of its workspace (desktop only) */
+  /** a page's "Hỏi Mind" (desktop only) */
+  onUniworkShowMind?(
+    cb: (about: { workspaceId: string; documentId: string; title: string }) => void,
+  ): () => void
   onUniworkShowDocuments?(
     cb: (request: { workspaceId: string; folderId?: string }) => void,
   ): () => void
@@ -2310,6 +2314,8 @@ export const UNIWORK_DOC_CHANNELS = {
   openNote: 'uniwork-doc:open-note',
   /** a page's back arrow: the Home screen shows the Documents of that workspace */
   showDocuments: 'uniwork-doc:show-documents',
+  /** a page's "Hỏi Mind": the Home screen opens Mind about that document */
+  showMind: 'uniwork-doc:show-mind',
   /** invoke() -> the native open dialog's pick, or null when cancelled (S18) */
   pickUploadFile: 'uniwork-doc:pick-upload-file',
   /** invoke(input) -> upload a local file as one document (S18) */

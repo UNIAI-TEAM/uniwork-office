@@ -82,7 +82,7 @@ export function AskUniPanel({
   workspaces?: AskUniWorkspace[]
   onWorkspaceChange?: (id: string) => void
   visible?: boolean
-  /** a focus an entry point wants on the next question; no caller passes one today (kept for a document entry) */
+  /** a focus an entry point wants on the next question: a UniWork page's "Hỏi Mind" */
   pendingFocus?: { kind: AskUniFocusKind; id: string; label?: string }
   onPendingFocusConsumed?: () => void
   /** who the opening screen greets; '' = the greeting is left out */
@@ -113,6 +113,13 @@ export function AskUniPanel({
     streamRef.current.reset()
     setConversationId(null)
   }, [workspaceId])
+
+  // a question about a document is a new one, as on the web; a running answer is left to finish
+  useEffect(() => {
+    if (!pendingFocus || streamRef.current.state.status === 'streaming') return
+    streamRef.current.reset()
+    setConversationId(null)
+  }, [pendingFocus])
 
   const loadMessages = useCallback(async (id: string): Promise<AskUniMessagesResult> => {
     const call = frameBridge().askUniMessages

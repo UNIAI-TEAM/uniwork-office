@@ -43,6 +43,14 @@ export interface NoteHost {
   drop(wcId: number): void
   retitle(wcId: number, title: string): void
   goToDocuments(workspaceId: string, folderId?: string): void
+  /** true when Mind can be asked about a document in this build and account */
+  canAskMind(): Promise<boolean>
+  /** opens Mind with this page as what the question is about */
+  askMind(about: { workspaceId: string; documentId: string; title: string }): void
+  /** null when the stars could not be read */
+  starred(documentId: string): Promise<boolean | null>
+  /** true when the server took it */
+  setStar(documentId: string, on: boolean): Promise<boolean>
   /** power resume, window focus and quit treat the page's edit lock like any other */
   holdLock(key: string, lock: EditLockSession): () => void
 }
@@ -222,7 +230,11 @@ export async function openNativeNote(
   let canWrite = false
   let draft = recovery.get(draftKey),
     offerDraft = !!draft
-  const retitle = (title: string) => host.retitle(wcId, title.trim() || 'UniNote')
+  let pageTitle = ''
+  const retitle = (title: string) => {
+    pageTitle = title.trim()
+    host.retitle(wcId, pageTitle || 'UniNote')
+  }
   /** answers the "save and leave" that is waiting for the page, when one is */
   let settle: ((saved: boolean) => void) | null = null
   const page: Page = {
@@ -314,8 +326,10 @@ export async function openNativeNote(
     const restore = offerDraft ? draft : undefined
     offerDraft = false
     retitle(restore?.title ?? note.title)
+    const mind = await host.canAskMind().catch(() => false)
     return {
       note,
+      mind,
       draft: restore,
       editable: canWrite && !!lock.lockId(),
       language: language(),
@@ -335,6 +349,8 @@ export async function openNativeNote(
   )
   endpoint('asset', async (input: string) => client.asset(input))
   endpoint('headerDetails', () => client.headerDetails())
+  endpoint('star', () => host.starred(ref.documentId), false)
+  endpoint('setStar', (on: unknown) => host.setStar(ref.documentId, on === true), false)
   endpoint('membership', async () => client.membership())
   endpoint('mentions', async (input: { q: string; include: boolean }) =>
     client.mentions(input.q, input.include),
@@ -356,6 +372,9 @@ export async function openNativeNote(
       draft = undefined
       recovery.delete(draftKey)
     }
+  })
+  wc.ipc.on('note:mind', (e) => {
+    if (fromPage(e)) host.askMind({ ...ref, title: pageTitle })
   })
   wc.ipc.on('note:flushed', (e, saved: unknown) => {
     if (fromPage(e)) settle?.(saved === true)

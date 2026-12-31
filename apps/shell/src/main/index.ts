@@ -6516,6 +6516,24 @@ function noteHost(): NoteHost {
       tabManager?.openHomeTab()
       shellWindow?.webContents.send(UNIWORK_DOC_CHANNELS.showDocuments, { workspaceId, folderId })
     },
+    canAskMind: () => uniworkDocs?.mindAvailable() ?? Promise.resolve(false),
+    askMind: (about) => {
+      revealShellWindow()
+      tabManager?.openHomeTab()
+      shellWindow?.webContents.send(UNIWORK_DOC_CHANNELS.showMind, about)
+    },
+    starred: async (documentId) => {
+      const stars = await uniworkDocs?.service.listStars()
+      return stars?.ok ? stars.value.some((star) => star.documentId === documentId) : null
+    },
+    setStar: async (documentId, on) => {
+      const service = uniworkDocs?.service
+      if (!service) return false
+      const result = await (on
+        ? service.favoriteDocument(documentId)
+        : service.unfavoriteDocument(documentId))
+      return result.ok
+    },
     holdLock: (key, lock) =>
       uniworkDocs?.service.holdEditLock(key, lock) ??
       (() => void lock.release().finally(() => lock.dispose())),

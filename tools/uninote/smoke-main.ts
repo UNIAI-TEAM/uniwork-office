@@ -62,6 +62,10 @@ const noteHost: NoteHost = {
   drop: (id) => windows.get(id)?.win.destroy(),
   retitle: (id, title) => windows.get(id)?.win.setTitle(title),
   goToDocuments: () => {},
+  canAskMind: async () => false,
+  askMind: () => {},
+  starred: async () => false,
+  setStar: async () => true,
   holdLock: (_key, lock) => () => void lock.release().finally(() => lock.dispose()),
 }
 const state = {

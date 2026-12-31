@@ -84,7 +84,7 @@ import type { DocumentsHomeDoc, DocumentsHomeSubViewId } from './uniwork-home/do
 import type { DriveViewState as DocumentsHomeDriveView } from './uniwork-home/DriveList'
 import type { FolderMenuItem } from './uniwork-folders/FolderMenu'
 import { useOfflineToggle } from './OfflineToggle'
-import { useAskUniOpenRequest } from './askuni-entry'
+import { requestAskUniAbout, useAskUniOpenRequest } from './askuni-entry'
 
 export const HOME_AREA_KEY = 'uniwork.wb.homeArea'
 export type HomeArea = 'uniwork' | 'device'
@@ -1505,6 +1505,16 @@ export function Home({ active = true }: { active?: boolean } = {}) {
       selectUniworkWorkspace(pageBack.workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageBack])
+
+  // a page's "Hỏi Mind": Mind, with that document as what the next question is about
+  useEffect(
+    () =>
+      window.aiOffice.onUniworkShowMind?.((about) => {
+        goNewChat()
+        requestAskUniAbout(about)
+      }),
+    [],
+  )
 
   const goHomeList = (next: 'recent' | 'starred' = 'recent') => {
     setView(next)

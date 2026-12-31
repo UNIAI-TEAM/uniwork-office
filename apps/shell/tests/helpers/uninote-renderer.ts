@@ -14,7 +14,7 @@ const stubs: Record<string, string> = {
   'react-i18next': `export const useTranslation = () => ({ t: (k) => k, i18n: { language: 'vi' } })`,
   '@tanstack/react-query': `export class QueryClient {}
     ${pass.replace('$', 'QueryClientProvider')}`,
-  'lucide-react': ['Ellipsis', 'History', 'MessageSquare', 'PanelRight', 'Users']
+  'lucide-react': ['Ellipsis', 'History', 'MessageSquare', 'PanelRight', 'Star', 'Users']
     .map((n) => `export const ${n} = () => null`)
     .join('\n'),
   '@uniwork/core/i18n': `export const initI18n = () => {}
@@ -39,7 +39,16 @@ const stubs: Record<string, string> = {
     }`,
   '@uniwork/views/layout/header-actions-slot': `${pass.replace('$', 'HeaderActionsSlotProvider')}
     export const HeaderActionsMenuItems = () => null`,
-  '@uniwork/views/documents/document-bar': `export const DocumentBar = ({ menu }) => menu`,
+  // web's bar, down to what the page hands it: the header actions, "Chi tiết" and the menu
+  '@uniwork/views/documents/document-bar': `import React from 'react'
+    import { DocumentHeaderActions } from './header-actions'
+    export const DocumentBar = ({ doc, menu, onDetails }) =>
+      React.createElement(React.Fragment, null,
+        React.createElement('nav', { 'data-path': (doc.breadcrumbs ?? []).map((c) => c.title).join('/') }),
+        React.createElement(DocumentHeaderActions),
+        React.createElement('button', { 'aria-label': 'Chi tiết', onClick: onDetails }),
+        menu)`,
+  '@uniwork/ui/brand/mind-mark': `export const MindMark = () => null`,
   '@uniwork/views/documents/document-fullscreen': `export const useDocumentFullscreen = () => ({ on: false })`,
   '@uniwork/views/documents/document-save-indicator': `export const DocumentSaveIndicator = () => null`,
   '@uniwork/views/documents/page-outline': `export const PageOutline = () => null`,

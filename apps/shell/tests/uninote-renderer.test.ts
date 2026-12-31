@@ -37,6 +37,9 @@ async function start(extra: Record<string, unknown> = {}) {
       access: 'private',
     })),
     dirty: vi.fn(),
+    askMind: vi.fn(),
+    star: vi.fn(async () => false),
+    setStar: vi.fn(async () => true),
     onLock: () => () => {},
     actions: {},
     ...extra,
@@ -195,5 +198,51 @@ describe('UniNote saving as the web does', () => {
     expect(await flush()).toBe(false)
     expect(await flush()).toBe(true)
     expect(bridge.save).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("UniNote's header, as the web's", () => {
+  const loaded = (mind: boolean) =>
+    vi.fn(async () => ({ ok: true, note, mind, editable: true, language: 'vi', dark: false }))
+  const button = (ui: Awaited<ReturnType<typeof start>>['ui'], label: string) =>
+    [...ui.doc.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === label || b.textContent === label,
+    )
+
+  it('asks Mind about the page where Mind can take a document', async () => {
+    const { ui, bridge } = await start({ load: loaded(true) })
+    ui.press('documents.quickView.askMind.button')
+    expect(bridge.askMind).toHaveBeenCalled()
+  })
+
+  it('leaves "Hỏi Mind" out where it cannot', async () => {
+    const { ui } = await start({ load: loaded(false) })
+    expect(button(ui, 'documents.quickView.askMind.button')).toBeUndefined()
+  })
+
+  it('stars the page once the server says it did', async () => {
+    const { ui, bridge } = await start()
+    const add = 'documents.comments.favorite_add'
+    await vi.waitFor(() => expect(button(ui, add)?.disabled).toBe(false))
+    ui.press(add)
+    expect(bridge.setStar).toHaveBeenCalledWith(true)
+    await vi.waitFor(() => expect(button(ui, 'documents.comments.favorite_remove')).toBeDefined())
+  })
+
+  it('claims no star when the list cannot be read', async () => {
+    const star = vi.fn(async () => null)
+    const { ui, bridge } = await start({ star })
+    const unavailable = 'documents.comments.favorite_unavailable'
+    await vi.waitFor(() => expect(button(ui, unavailable)).toBeDefined())
+    ui.press(unavailable)
+    expect(star).toHaveBeenCalledTimes(2)
+    expect(bridge.setStar).not.toHaveBeenCalled()
+  })
+
+  it('opens the discussion from the bar', async () => {
+    const discussion = vi.fn(async () => ({ items: [], details: note.actions }))
+    const { ui } = await start({ actions: { discussion } })
+    ui.press('Thảo luận')
+    await vi.waitFor(() => expect(discussion).toHaveBeenCalled())
   })
 })

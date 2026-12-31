@@ -46,6 +46,9 @@ contextBridge.exposeInMainWorld('uniNote', {
     ipcRenderer.on('app:language-changed', listen)
     return () => ipcRenderer.off('app:language-changed', listen)
   },
+  askMind: () => ipcRenderer.send('note:mind'),
+  star: () => value('star'),
+  setStar: (on: boolean) => value('setStar', on === true),
   headerDetails: () => value('headerDetails'),
   membership: () => value('membership'),
   mentions: (q: string, include: boolean) => value('mentions', { q, include }),
