@@ -257,7 +257,6 @@
   }
 }
 
-
 /* view-only document: the assistant reads and answers, it never edits. One note style in every
  * module (docs, sheets, slides, markdown, html, pdf): a soft pill above the composer. */
 .ai-readonly-notice {
