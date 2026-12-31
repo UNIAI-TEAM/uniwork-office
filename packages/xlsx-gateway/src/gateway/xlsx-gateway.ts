@@ -525,10 +525,9 @@ async function ensureDynamicArrayMetadata(
   return 1
 }
 
-function markDynamicArrayAnchor(worksheetXml: string, address: string, cm: number): string {
-  const cellPattern = new RegExp(`<c\\b([^>]*)\\br="${address}"([^>]*)>`)
-  return worksheetXml.replace(cellPattern, (open, before: string, after: string) =>
-    /\bcm="/.test(open) ? open : `<c${before}r="${address}"${after} cm="${cm}">`,
+function markDynamicArrayAnchor(cellXml: string, cm: number): string {
+  return cellXml.replace(/^<c\b[^>]*?(?=\/?>)/, (open) =>
+    /\bcm="/.test(open) ? open : `${open} cm="${cm}"`,
   )
 }
 
@@ -1602,12 +1601,15 @@ export async function planCellEditsToXlsx(
     }
   }
   const fillsBySheet = groupBySheet(bulkConstantFills)
+  const spillsBySheet = groupBySheet(spillEdits)
   // (stylesheet was created before the structural pass — see above)
   // Apply declarative fills and explicit edits in one worksheet pass. A
   // per-cell edit runs after the fill and remains authoritative, while a
   // 300MB sheet avoids allocating two successive full-size output strings.
   const cellMutationSheets = new Set([...fillsBySheet.keys(), ...editsBySheet.keys()])
   for (const sheetName of cellMutationSheets) {
+    const spills = spillsBySheet.get(sheetName)
+    const anchors = spills && new Set(spills.map((edit) => toA1Address(edit.row, edit.column)))
     const worksheetXml = inferWorksheetAddresses(worksheetXmls.get(sheetName) ?? '')
     const cellMutations = groupCellMutations(
       fillsBySheet.get(sheetName) ?? [],
@@ -1635,8 +1637,11 @@ export async function planCellEditsToXlsx(
             stylesheet,
           )
         }
-        return mutation.edits
-          ? applyCellEdits(result, rowNumber, column, mutation.edits, stylesheet)
+        if (!mutation.edits) return result
+        result = applyCellEdits(result, rowNumber, column, mutation.edits, stylesheet)
+        // Mark the final cell here to avoid rewriting the whole sheet once per spill.
+        return dynamicArrayCm !== null && anchors?.has(toA1Address(rowNumber - 1, column))
+          ? markDynamicArrayAnchor(result, dynamicArrayCm)
           : result
       },
       true,
@@ -1649,19 +1654,6 @@ export async function planCellEditsToXlsx(
         ? expandWorksheetDimensionToCells(edited)
         : edited,
     )
-  }
-  if (dynamicArrayCm !== null) {
-    for (const [sheetName, group] of groupBySheet(spillEdits)) {
-      let worksheetXml = worksheetXmls.get(sheetName) ?? ''
-      for (const edit of group) {
-        worksheetXml = markDynamicArrayAnchor(
-          worksheetXml,
-          toA1Address(edit.row, edit.column),
-          dynamicArrayCm,
-        )
-      }
-      worksheetXmls.set(sheetName, worksheetXml)
-    }
   }
   // Recalculated formula results: refresh each formula cell's cached
   // <v> while leaving its <f> alone. Applied after the value edits so a cell the
