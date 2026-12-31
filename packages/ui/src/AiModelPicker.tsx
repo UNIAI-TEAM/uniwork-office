@@ -400,7 +400,7 @@ export function AiModelPicker({
   const autoShort = uniworkModelShortName(settings.uniworkModel ?? '')
   const autoLabel = autoShort ? `${strings.auto} · ${autoShort}` : strings.auto
   const chipText = !menu
-    ? uniworkModelShortName(settings.uniworkModel ?? '') || UNIWORK_LABEL
+    ? uniworkModelShortName(settings.uniworkModel ?? '') || strings.auto
     : selectedModel === ''
       ? autoLabel
       : uniworkModelShortName(selectedModel)
@@ -551,9 +551,6 @@ export function AiModelPicker({
     </div>
   )
 }
-
-/** the product name; the chip shows the served model instead once the host knows it */
-const UNIWORK_LABEL = 'UniWork AI'
 
 function effectiveZoom(el: HTMLElement | null): number {
   if (!el) return 1
