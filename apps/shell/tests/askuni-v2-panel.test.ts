@@ -497,6 +497,63 @@ describe('Ask UNI v2 panel', () => {
       expect(asked).not.toHaveProperty('focus')
     })
 
+    const streaming = { status: 'streaming', conversationId: 'c1' }
+    const finished = { status: 'done', conversationId: 'c1' }
+    /** a conversation whose second answer is running, with the next question already typed */
+    async function whileAnswering(first: Parameters<typeof mount>[0] = {}): Promise<void> {
+      await mount(first)
+      await typeAndSend('About Q3')
+      await adopt('c1')
+      await type('And this one?')
+      mocks.stream.state = streaming
+      await mount(first)
+      mocks.stream.ask.mockClear()
+      mocks.stream.reset.mockClear()
+    }
+
+    it('keeps a refusal that came while an answer ran for the next question', async () => {
+      await whileAnswering({ pendingFocus: page })
+      const refused = { notice: 'You may not see this.', refusedSeq: 1 }
+      await mount(refused)
+      // the answer being read stays
+      expect(mocks.stream.reset).not.toHaveBeenCalled()
+      mocks.stream.state = finished
+      await mount(refused)
+      expect(mocks.stream.reset).not.toHaveBeenCalled()
+      await send()
+      expect(mocks.stream.reset).toHaveBeenCalled()
+      const asked = mocks.stream.ask.mock.calls[0]![0]
+      expect(asked.question).toBe('And this one?')
+      expect(asked.conversationId).toBeUndefined()
+      expect(asked).not.toHaveProperty('focus')
+    })
+
+    it('keeps a page taken while an answer ran for the next question too', async () => {
+      await whileAnswering()
+      await mount({ pendingFocus: page })
+      mocks.stream.state = finished
+      await mount()
+      await send()
+      const asked = mocks.stream.ask.mock.calls[0]![0]
+      expect(asked.conversationId).toBeUndefined()
+      expect(asked.focus).toEqual({ kind: 'document', id: 'doc-7' })
+    })
+
+    it('forgets it once another conversation is picked', async () => {
+      await whileAnswering()
+      await mount({ refusedSeq: 1 })
+      mocks.stream.state = finished
+      await mount({ refusedSeq: 1 })
+      await openHistory()
+      const second = host
+        .querySelectorAll('[data-slot="askuni-history"] li')[1]!
+        .querySelector('button') as HTMLButtonElement
+      await act(async () => second.click())
+      await flush()
+      await send()
+      expect(mocks.stream.ask.mock.calls[0]![0].conversationId).toBe(CONVS[1]!.id)
+    })
+
     it('says why a page cannot be asked about, until something else is asked', async () => {
       const done = vi.fn()
       await mount({ notice: 'You may not see this.', onNoticeDone: done })

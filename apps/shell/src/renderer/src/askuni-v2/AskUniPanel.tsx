@@ -126,13 +126,19 @@ export function AskUniPanel({
   useEffect(() => {
     if (lastWorkspace.current === workspaceId) return
     lastWorkspace.current = workspaceId
+    nextIsNew.current = false
     streamRef.current.reset()
     setConversationId(null)
   }, [workspaceId])
 
-  // a question about a document is a new one, as on the web; a running answer is left to finish
+  // a question about a document is a new one, as on the web. An answer that is running stays on
+  // screen: it is the next send from the box that starts without it
+  const nextIsNew = useRef(false)
   const startNew = useCallback(() => {
-    if (streamRef.current.state.status === 'streaming') return
+    if (streamRef.current.state.status === 'streaming') {
+      nextIsNew.current = true
+      return
+    }
     streamRef.current.reset()
     setConversationId(null)
   }, [])
@@ -170,7 +176,17 @@ export function AskUniPanel({
     return input?.question === question ? input : undefined
   }
 
+  const sendFromBox = (input: AskUniComposerInput) => {
+    if (!nextIsNew.current) return ask(input, conversationId)
+    nextIsNew.current = false
+    unnamed.current = null
+    stream.reset()
+    setConversationId(null)
+    return ask(input, null)
+  }
+
   const open = (id: string | null) => {
+    nextIsNew.current = false
     unnamed.current = null
     stream.reset()
     setConversationId(id)
@@ -246,7 +262,7 @@ export function AskUniPanel({
           refusedSeq={refusedSeq}
           onPendingFocusConsumed={onPendingFocusConsumed}
           onChips={setChips}
-          onSend={(input) => ask(input, conversationId)}
+          onSend={sendFromBox}
           onStop={stream.stop}
         />
       </div>
