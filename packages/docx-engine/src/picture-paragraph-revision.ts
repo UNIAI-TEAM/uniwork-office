@@ -9,6 +9,7 @@
  */
 import { applyTrackedChangesXml } from './revision-xml'
 import type { RevisionInfo } from './types'
+import { decodeXmlText } from './xml-attributes'
 
 export type PictureParagraphRevision = { kind: 'ins' | 'del' } & RevisionInfo
 
@@ -39,7 +40,8 @@ export function pictureParagraphRevision(xml: string): PictureParagraphRevision 
   if (/<w:(?:drawing|pict|t|delText|tab|br|sym)\b/.test(outside)) return null
   if (!wrappers.some((w) => /<w:drawing\b|<w:pict\b/.test(w[0]))) return null
   const open = /^<w:(?:ins|del)\b[^>]*>/.exec(wrappers[0][0])![0]
-  const author = attr(open, 'w:author') ?? ''
+  // as the parsed runs name the author, or the two are listed apart
+  const author = decodeXmlText(attr(open, 'w:author') ?? '')
   const date = attr(open, 'w:date')
   const dateUtc = attr(open, 'w16du:dateUtc')
   const id = attr(open, 'w:id')

@@ -20,6 +20,11 @@ describe('pictureParagraphRevision', () => {
     expect(pictureParagraphRevision(pictureParagraph('ins'))?.kind).toBe('ins')
   })
 
+  it('names the author as written, not as escaped', () => {
+    const xml = pictureParagraph('ins').replaceAll('"Authors"', '"A &amp; B"')
+    expect(pictureParagraphRevision(xml)?.author).toBe('A & B')
+  })
+
   it('has none when the mark is not marked or something stays outside the change', () => {
     expect(pictureParagraphRevision(IMAGE_PARAGRAPH_XML)).toBeNull()
     // the runs deleted, the mark kept: not the whole paragraph
