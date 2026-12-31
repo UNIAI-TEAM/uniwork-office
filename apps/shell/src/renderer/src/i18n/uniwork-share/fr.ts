@@ -171,6 +171,8 @@ export const fr = {
   shrBulkTitleOther: 'Partager {count} documents',
   shrBulkAppliesToOne: 'Appliqué de la même façon à {count} document que vous gérez.',
   shrBulkAppliesToOther: 'Appliqué de la même façon à {count} documents que vous gérez.',
+  shrBulkSkippedOne: '{count} document que vous ne pouvez pas partager est ignoré.',
+  shrBulkSkippedOther: '{count} documents que vous ne pouvez pas partager sont ignorés.',
   shrBulkUpdateExisting: 'Modifier le niveau des personnes qui ont déjà accès',
   shrBulkWorkspaceLabel: 'Espace de travail des documents',
   shrBulkWorkspaceLevel: 'Tous les membres : {level}',

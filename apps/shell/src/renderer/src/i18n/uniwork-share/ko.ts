@@ -170,6 +170,8 @@ export const ko = {
   shrBulkTitleOther: '문서 {count}개 공유',
   shrBulkAppliesToOne: '관리 중인 문서 {count}개에 동일한 방식으로 적용됩니다.',
   shrBulkAppliesToOther: '관리 중인 문서 {count}개에 동일한 방식으로 적용됩니다.',
+  shrBulkSkippedOne: '공유할 수 없는 문서 {count}개는 건너뜁니다.',
+  shrBulkSkippedOther: '공유할 수 없는 문서 {count}개는 건너뜁니다.',
   shrBulkUpdateExisting: '이미 액세스 권한이 있는 사용자의 권한 변경',
   shrBulkWorkspaceLabel: '문서가 있는 워크스페이스',
   shrBulkWorkspaceLevel: '모든 멤버: {level}',

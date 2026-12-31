@@ -125,7 +125,7 @@ describe('BulkBar: visible from one selected row, actions = what every row allow
     expect(onClear).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps only the actions every selected row has; none when a row lacks the right', async () => {
+  it('offers what any selected row allows; nothing for rows that allow nothing', async () => {
     await render(
       createElement(BulkBar, {
         screen: 'workspace',
@@ -135,13 +135,16 @@ describe('BulkBar: visible from one selected row, actions = what every row allow
         onClear: vi.fn(),
       }),
     )
-    expect(actionIds()).toEqual(['move', 'trash'])
+    expect(actionIds()).toEqual(['move', 'shelve', 'trash'])
     expect(host.querySelector('[data-bulk-count]')?.textContent).toBe('2 đã chọn')
 
     await render(
       createElement(BulkBar, {
         screen: 'workspace',
-        docs: [row({ id: 'a' }), row({ id: 'v', canManage: false, canEdit: false })],
+        docs: [
+          row({ id: 'w', canManage: false, canEdit: false }),
+          row({ id: 'v', canManage: false, canEdit: false }),
+        ],
         busy: false,
         onAction: vi.fn(),
         onClear: vi.fn(),
@@ -538,15 +541,16 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
       expect(bulk('purge')).toBeNull()
     })
 
-    it('a mixed selection hides it: one row the person cannot manage takes it away', async () => {
+    it('a mixed selection keeps it: the row the person cannot manage is left out and counted', async () => {
       items = [
         row({ id: 'doc-a' }),
         row({ id: 'doc-b', canManage: false, canEdit: true, myLevel: 'edit' }),
       ]
       await mount('trash')
       await pick('doc-a', 'doc-b')
-      expect(bulk('purge')).toBeNull()
-      expect(host.querySelectorAll('[data-bulk-action]')).toHaveLength(0)
+      await click(bulk('restore'))
+      expect(api.uniworkRestoreDocument.mock.calls.map((c) => c[0])).toEqual(['doc-a'])
+      expect(toast()).toContain('1/2')
     })
 
     it('an admin_scope row below manage offers purge but not restore', async () => {
@@ -695,7 +699,7 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
       expect(pickerEl()!.querySelector('.uw-act-heading')?.textContent).toBe('Di chuyển 1 tài liệu')
     })
 
-    it('a row that stops offering Di chuyển while the picker is open: the pick sends nothing', async () => {
+    it('a row that stops offering Di chuyển while the picker is open is not moved', async () => {
       await mount()
       await click(box('doc-a'))
       await click(box('doc-b'))
@@ -710,8 +714,9 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
       })
       await flush()
       await click(confirmPick())
-      expect(api.uniworkMoveDocument).not.toHaveBeenCalled()
+      expect(api.uniworkMoveDocument.mock.calls.map((c) => c[0].documentId)).toEqual(['doc-a'])
       expect(pickerEl()).toBeNull()
+      expect(toast()).toContain('1/2')
     })
 
     it('one move per row into the picked folder, "2/2" toast, one refresh, selection cleared', async () => {

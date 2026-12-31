@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DocList } from '../src/renderer/src/doclist/DocList'
-import { bulkActionsFor } from '../src/renderer/src/doclist/bulk'
+import { bulkActionsFor, bulkRowsFor } from '../src/renderer/src/doclist/bulk'
 import { BulkBar } from '../src/renderer/src/doclist/BulkBar'
 import {
   buildRowMenu,
@@ -157,13 +157,15 @@ describe('bulk bar: Chia sẻ', () => {
     expect(bulkActionsFor('workspace', [manage('a'), admin], true)).toContain('share')
   })
 
-  it('is hidden when one row is a viewer, a folder, another module, or shelved', () => {
+  it('leaves out a viewer, a folder, another module and a shelved row, and hides without any', () => {
     const viewer = manage('v', { myLevel: 'edit', canManage: false })
     const folder = manage('f', { kind: 'folder' })
     const owned = manage('o', { ownerKind: 'work_product' })
     const shelved = manage('s', { shelvedAt: '2026-10-19T08:00:00Z' })
     for (const bad of [viewer, folder, owned, shelved]) {
-      expect(bulkActionsFor('workspace', [manage('a'), bad], true)).not.toContain('share')
+      expect(bulkActionsFor('workspace', [manage('a'), bad], true)).toContain('share')
+      expect(bulkActionsFor('workspace', [bad], true)).not.toContain('share')
+      expect(bulkRowsFor('share', 'workspace', [manage('a'), bad]).skipped).toEqual([bad])
     }
   })
 

@@ -298,10 +298,13 @@ describe('DocumentsHome mounts the Share dialogs (UNI-2047 SD-C)', () => {
     expect(host.querySelector('[data-bulk-bar]')).toBeNull()
   })
 
-  it('bulk: a viewer row or a folder in the selection hides Chia sẻ', async () => {
+  it('bulk: a viewer row in the selection is left out of Chia sẻ, and the dialog says so', async () => {
     await mount()
     await click(box('doc-a'))
     await click(box('doc-v'))
-    expect(host.querySelector('[data-bulk-action="share"]')).toBeNull()
+    await click(host.querySelector('[data-bulk-action="share"]'))
+    expect(document.querySelector('.uw-bulk-share')?.textContent).toContain(
+      'Bỏ qua 1 tài liệu bạn không chia sẻ được.',
+    )
   })
 })

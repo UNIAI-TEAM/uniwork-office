@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import type { UniworkFolderNode } from '../../../shared/home-api'
 import { useI18n } from '../locale'
-import { bulkActionsFor, bulkSummary, bulkWorkFor, runBulkAction } from '../doclist/bulk'
+import { bulkRowsFor, bulkSummary, bulkWorkFor, runBulkAction, withSkipped } from '../doclist/bulk'
 import type { DocListScreen } from '../doclist/columns'
 import { UniworkFolderPicker } from '../uniwork-folders/UniworkFolderPicker'
 import type { MovingItem } from '../uniwork-folders/uniwork-folders-model'
@@ -60,7 +60,11 @@ export function useBulkMove({
   // the ref answers a second pick that lands before React re-renders
   const busyRef = useRef(false)
 
-  const run = async (docs: readonly DocumentsHomeDoc[], folderId: string | null) => {
+  const run = async (
+    docs: readonly DocumentsHomeDoc[],
+    skipped: readonly DocumentsHomeDoc[],
+    folderId: string | null,
+  ) => {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(true)
@@ -70,7 +74,7 @@ export function useBulkMove({
         work: bulkWorkFor('move', screen, folderId),
         refresh,
       })
-      onSettled(bulkSummary('move', result, t))
+      onSettled(bulkSummary('move', withSkipped(result, skipped), t))
     } finally {
       busyRef.current = false
       setBusy(false)
@@ -79,7 +83,8 @@ export function useBulkMove({
 
   return {
     busy,
-    open: (docs) => {
+    open: (selected) => {
+      const { docs } = bulkRowsFor('move', screen, selected)
       if (busyRef.current || docs.length === 0) return
       setBatch({
         docs,
@@ -104,11 +109,11 @@ export function useBulkMove({
         initialFolderId={sharedParent(batch.moving)}
         onPick={(picked) => {
           setBatch(null)
-          // rows may have changed level under the open picker: run only while every one still
-          // offers Move (the same guard the other bulk actions re-run at execution)
-          const docs = currentDocs()
-          if (docs.length === 0 || !bulkActionsFor(screen, docs).includes('move')) return
-          void run(docs, picked.folderId)
+          // rows may have changed level under the open picker: move those that still offer Move
+          // (the same rule the other bulk actions re-read at execution)
+          const { docs, skipped } = bulkRowsFor('move', screen, currentDocs())
+          if (docs.length === 0) return
+          void run(docs, skipped, picked.folderId)
         }}
         onCancel={() => setBatch(null)}
       />

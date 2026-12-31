@@ -167,10 +167,11 @@ import {
 import { BulkBar, BulkTrashConfirm } from '../doclist/BulkBar'
 import { BulkPurgeConfirm } from '../doclist/BulkPurgeConfirm'
 import {
-  bulkActionsFor,
+  bulkRowsFor,
   bulkSummary,
   bulkWorkFor,
   runBulkAction,
+  withSkipped,
   type BulkActionId,
   type BulkWorkActionId,
 } from '../doclist/bulk'
@@ -2039,14 +2040,9 @@ export function DocumentsHome({
   const runBulkById = async (action: BulkWorkActionId) => {
     // the ref answers a second click that lands before React re-renders
     if (bulkBusyRef.current) return
-    const docs = selectedDocs
-    if (
-      docs.length === 0 ||
-      !bulkActionsFor(screen, docs, shareBridgeAvailable(), false, canPurgeDocuments()).includes(
-        action,
-      )
-    )
-      return
+    if (action === 'purge' && !canPurgeDocuments()) return
+    const { docs, skipped } = bulkRowsFor(action, screen, selectedDocs)
+    if (docs.length === 0) return
     bulkBusyRef.current = true
     setBulkBusy(true)
     const result = await runBulkAction({
@@ -2057,7 +2053,7 @@ export function DocumentsHome({
     bulkBusyRef.current = false
     setBulkBusy(false)
     setSelected(new Set())
-    const { message, tone } = bulkSummary(action, result, t)
+    const { message, tone } = bulkSummary(action, withSkipped(result, skipped), t)
     if (tone === 'ok') announce(message)
     setToast({ message, tone })
   }
@@ -2069,7 +2065,7 @@ export function DocumentsHome({
   } | null>(null)
   const openRowShare = (doc: DocumentsHomeDoc) =>
     setShare({ row: rowShareTarget(doc, organizationName) })
-  const [bulkShareDocs, setBulkShareDocs] = useState<BulkShareDoc[] | null>(null)
+  const [bulkShare, setBulkShare] = useState<{ docs: BulkShareDoc[]; skipped: number } | null>(null)
   const shareAvailable = shareBridgeAvailable()
   // UNI-2244: the folder whose documents the "Share documents inside…" dialog writes to
   const [folderContents, setFolderContents] = useState<FolderContentsTarget | null>(null)
@@ -2119,13 +2115,15 @@ export function DocumentsHome({
       })
     } else if (action === 'share') {
       // a snapshot: the selection is cleared when the run settles, the result list still names the rows
-      setBulkShareDocs(
-        selectedDocs.map((doc) => ({
+      const { docs, skipped } = bulkRowsFor('share', screen, selectedDocs)
+      setBulkShare({
+        docs: docs.map((doc) => ({
           id: doc.id,
           workspaceId: doc.workspaceId || workspaceId,
           title: doc.title,
         })),
-      )
+        skipped: skipped.length,
+      })
     } else void runBulkById(action)
   }
   // UNI-2047 SD-C: one Share dialog for a row (Access cell, row menu) and one for the selection (bulk
@@ -4168,8 +4166,10 @@ export function DocumentsHome({
 
       {bulkTrashConfirm && (
         <BulkTrashConfirm
-          count={selectedDocs.length}
-          hasFolder={selectedDocs.some((doc) => doc.kind === 'folder')}
+          count={bulkRowsFor('trash', screen, selectedDocs).docs.length}
+          hasFolder={bulkRowsFor('trash', screen, selectedDocs).docs.some(
+            (doc) => doc.kind === 'folder',
+          )}
           onConfirm={() => {
             setBulkTrashConfirm(false)
             void runBulkById('trash')
@@ -4180,7 +4180,7 @@ export function DocumentsHome({
 
       {bulkPurgeConfirm && (
         <BulkPurgeConfirm
-          count={selectedDocs.length}
+          count={bulkRowsFor('purge', screen, selectedDocs).docs.length}
           onConfirm={() => {
             setBulkPurgeConfirm(false)
             void runBulkById('purge')
@@ -4225,11 +4225,12 @@ export function DocumentsHome({
         />
       )}
 
-      {bulkShareDocs && (
+      {bulkShare && (
         <BulkShareDialog
           open
-          docs={bulkShareDocs}
-          onClose={() => setBulkShareDocs(null)}
+          docs={bulkShare.docs}
+          skipped={bulkShare.skipped}
+          onClose={() => setBulkShare(null)}
           onChanged={() => setListTick((n) => n + 1)}
           onApplied={(result) => {
             setSelected(new Set())

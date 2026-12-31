@@ -173,6 +173,8 @@ export const pl = {
   shrBulkTitleOther: 'Udostępnij {count} dokumentów',
   shrBulkAppliesToOne: 'Zastosowano w taki sam sposób do {count} dokumentu, którym zarządzasz.',
   shrBulkAppliesToOther: 'Zastosowano w taki sam sposób do {count} dokumentów, którymi zarządzasz.',
+  shrBulkSkippedOne: 'Pominięto {count} dokument, którego nie możesz udostępnić.',
+  shrBulkSkippedOther: 'Pominięto {count} dokumentów, których nie możesz udostępnić.',
   shrBulkUpdateExisting: 'Zmień poziom osób, które mają już dostęp',
   shrBulkWorkspaceLabel: 'Obszar roboczy dokumentów',
   shrBulkWorkspaceLevel: 'Wszyscy członkowie: {level}',

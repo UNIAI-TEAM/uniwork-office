@@ -170,6 +170,8 @@ export const vi = {
   shrBulkTitleOther: 'Chia sẻ {count} tài liệu',
   shrBulkAppliesToOne: 'Áp dụng giống nhau cho {count} tài liệu bạn quản lý.',
   shrBulkAppliesToOther: 'Áp dụng giống nhau cho {count} tài liệu bạn quản lý.',
+  shrBulkSkippedOne: 'Bỏ qua {count} tài liệu bạn không chia sẻ được.',
+  shrBulkSkippedOther: 'Bỏ qua {count} tài liệu bạn không chia sẻ được.',
   shrBulkUpdateExisting: 'Đổi quyền của người đã có quyền',
   shrBulkWorkspaceLabel: 'Workspace chứa tài liệu',
   shrBulkWorkspaceLevel: 'Mọi thành viên: {level}',

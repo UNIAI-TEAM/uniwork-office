@@ -170,6 +170,8 @@ export const id = {
   shrBulkTitleOther: 'Bagikan {count} dokumen',
   shrBulkAppliesToOne: 'Diterapkan dengan cara yang sama ke {count} dokumen yang Anda kelola.',
   shrBulkAppliesToOther: 'Diterapkan dengan cara yang sama ke {count} dokumen yang Anda kelola.',
+  shrBulkSkippedOne: '{count} dokumen yang tidak dapat Anda bagikan dilewati.',
+  shrBulkSkippedOther: '{count} dokumen yang tidak dapat Anda bagikan dilewati.',
   shrBulkUpdateExisting: 'Ubah tingkat orang yang sudah memiliki akses',
   shrBulkWorkspaceLabel: 'Workspace tempat dokumen berada',
   shrBulkWorkspaceLevel: 'Semua anggota: {level}',

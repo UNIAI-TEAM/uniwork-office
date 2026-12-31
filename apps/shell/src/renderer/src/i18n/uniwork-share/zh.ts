@@ -157,6 +157,8 @@ export const zh = {
   shrBulkTitleOther: '分享 {count} 个文档',
   shrBulkAppliesToOne: '以相同方式应用于你管理的 {count} 个文档。',
   shrBulkAppliesToOther: '以相同方式应用于你管理的 {count} 个文档。',
+  shrBulkSkippedOne: '已跳过 {count} 个你无法分享的文档。',
+  shrBulkSkippedOther: '已跳过 {count} 个你无法分享的文档。',
   shrBulkUpdateExisting: '更改已有访问权限的人员的级别',
   shrBulkWorkspaceLabel: '文档所在的工作区',
   shrBulkWorkspaceLevel: '所有成员：{level}',
