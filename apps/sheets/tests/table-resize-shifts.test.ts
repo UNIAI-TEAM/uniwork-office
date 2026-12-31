@@ -212,7 +212,7 @@ describe('a file table resized around row and column changes', () => {
     const before = session()
     before.change({ kind: 'remove-rows', index: 2, count: 1 })
     await before.command('table-resize:A1:D5')
-    expect(before.change({ kind: 'insert-rows', index: 2, count: 1 }, true)).toBe(false)
+    expect(before.change({ kind: 'insert-rows', index: 2, count: 1 }, true)).not.toBeNull()
     expect(before.onScreen()).toEqual(area(5, 3))
     expect(before.savedRef()).toBe('A1:D6')
   })

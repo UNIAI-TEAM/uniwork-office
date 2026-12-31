@@ -394,6 +394,7 @@ import {
 import { installTsvClipboardFix } from './clipboard-tsv'
 import { installFilteredCopyHook } from './filtered-copy'
 import { installSortFormulaRefs } from './sort-formula-refs'
+import { installDeletedLineInfo } from './deleted-line-info'
 import { installFilterRangeOutlineSuppression } from './filter-range-outline'
 import { createSheetTabActions } from './sheet-tab-actions'
 import { installVeryHiddenSheetGuard } from './very-hidden-sheets'
@@ -604,7 +605,10 @@ import {
   recordSheetRemove,
   recordSheetRename,
   recordStructuralOp,
+  restoreRemoved,
+  shiftOrRestore,
   shiftVisualForStructuralOp,
+  whenUndone,
 } from './edit-journal'
 import { shiftPinnedCells } from './formula-closure'
 import { getLang, t, aiLangDirective, useI18n } from './i18n/locale'
@@ -2893,6 +2897,8 @@ export function App({
     const filteredCopyDisposable = installFilteredCopyHook(runtime)
     // A sort that cuts a shared formula group keeps the rest of the group (sort-formula-refs.ts).
     const sortFormulaRefsDisposable = installSortFormulaRefs(runtime)
+    // Undoing a deletion gives heights and hidden rows back to the right rows.
+    const deletedLineInfoDisposable = installDeletedLineInfo(runtime)
     // Excel-compatible TSV plain text (TRUE/FALSE, quoted newlines).
     const tsvClipboardDisposable = installTsvClipboardFix(runtime)
     // Formula view: swap formula cells to their formula text per sheet.
@@ -3755,7 +3761,7 @@ export function App({
             (event.params as { trigger?: string } | undefined)?.trigger === UNDO_COMMAND
           if (undoing) undoneStep = runningUndoStep(runtime, params.unitId)
           else noteStructuralEdit(state, structuralSheetId, structuralOp, event.params)
-          const recorded = recordStructuralOp(
+          const undone = recordStructuralOp(
             state.editJournal,
             structuralSheetId,
             structuralOp,
@@ -3765,7 +3771,10 @@ export function App({
           // The same undo then writes the rows' cells back, which the journal
           // has already put back its own way.
           undoneDelete =
-            undoing && !recorded && rowColumn?.kind.startsWith('insert') && 'index' in structuralOp
+            undoing &&
+            undone !== null &&
+            rowColumn?.kind.startsWith('insert') &&
+            'index' in structuralOp
               ? {
                   sheetId: structuralSheetId,
                   axis: rowColumn.axis,
@@ -3790,13 +3799,22 @@ export function App({
           }
           if (rowColumn) {
             const outline = sheetOutline(state, structuralSheetId)
+            const entries = rowColumn.axis === 'row' ? outline.rows : outline.cols
+            const { index, count } = structuralOp
+            if (rowColumn.kind.startsWith('remove')) {
+              const removed = [...entries].filter(([at]) => at >= index && at < index + count)
+              whenUndone(structuralOp, () => {
+                for (let at = index; at < index + count; at += 1) entries.delete(at)
+                for (const [at, entry] of removed) entries.set(at, entry)
+              })
+            }
             const filled = shiftOutlineEntries(
-              rowColumn.axis === 'row' ? outline.rows : outline.cols,
-              structuralOp.index,
-              rowColumn.kind.startsWith('insert') ? structuralOp.count : -structuralOp.count,
+              entries,
+              index,
+              rowColumn.kind.startsWith('insert') ? count : -count,
             )
             // An undone delete brings the file's own outline back.
-            if (filled > 0 && recorded) {
+            if (filled > 0 && undone === null) {
               recordStructuralOp(state.editJournal, structuralSheetId, {
                 kind: rowColumn.axis === 'row' ? 'set-rows-outline' : 'set-cols-outline',
                 start: structuralOp.index,
@@ -3817,16 +3835,23 @@ export function App({
               structuralSheetId,
               structuralSheetName,
               structuralOp,
+              undone,
             )
           })
           refreshLazyVisuals(state)
           // Allow-edit ranges are kept in screen space; the page-break
           // overlay's boundaries moved with the rows/columns too.
           const protectedRanges = state.sheetProtectedRanges.get(structuralSheetId)
-          if (protectedRanges && protectedRanges.length > 0) {
+          if (protectedRanges) {
             state.sheetProtectedRanges.set(
               structuralSheetId,
-              mapProtectedRanges(protectedRanges, [structuralOp]),
+              shiftOrRestore(
+                [`protected ${structuralSheetId}`],
+                protectedRanges,
+                structuralOp,
+                undone,
+                (ranges) => mapProtectedRanges(ranges, [structuralOp]),
+              ),
             )
           }
           if (pageBreakLayersRef.current.has(structuralSheetId)) {
@@ -3867,7 +3892,19 @@ export function App({
               if (cell.f !== undefined) shifted.delete(key)
             }
             state.closure.pinned.set(params.subUnitId, shifted)
+            if (rowColumn?.kind.startsWith('remove')) {
+              const { index, count } = structuralOp
+              const removed = [...pinnedClosure].filter(([key, cell]) => {
+                const line = Number(key.split(':')[rowColumn.axis === 'row' ? 0 : 1])
+                return line >= index && line < index + count && cell.f === undefined
+              })
+              whenUndone(structuralOp, () => {
+                const pinned = state.closure.pinned.get(structuralSheetId) ?? []
+                state.closure.pinned.set(structuralSheetId, new Map([...pinned, ...removed]))
+              })
+            }
           }
+          if (undone) restoreRemoved(undone)
           // The recalc fallback reads the on-disk file; structural edits
           // desync every coordinate, so its overlays must not re-apply.
           state.recalc.overlay.clear()
@@ -4643,6 +4680,7 @@ export function App({
       dateTextDisposable.dispose()
       filteredCopyDisposable.dispose()
       sortFormulaRefsDisposable.dispose()
+      deletedLineInfoDisposable.dispose()
       tsvClipboardDisposable.dispose()
       formulaViewDisposable.dispose()
       formulaTextDisposable.dispose()

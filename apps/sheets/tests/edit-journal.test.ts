@@ -7,9 +7,11 @@ import {
   journalCellContentAt,
   isSheetRemoved,
   recordFilterChange,
+  recordHyperlinkEdit,
   recordBulkConstantFill,
   removeBulkConstantFill,
   restoreJournalCells,
+  restoreRemoved,
   fromNeutralStyle,
   journalEntriesInRange,
   journalSize,
@@ -45,6 +47,7 @@ import {
   toSavePageSetupStates,
   toSaveStructuralOps,
   recordCellImageAdd,
+  shiftVisualForStructuralOp,
 } from '../src/renderer/edit-journal'
 
 describe('bulk constant-fill journal', () => {
@@ -713,6 +716,86 @@ describe('recordStructuralOp', () => {
     expect(journal.structuralOps.get('sheet-1')).toHaveLength(2)
   })
 
+  describe('undoing a removal', () => {
+    const removal = () => ({ kind: 'remove-rows', index: 5, count: 2 }) as const
+    const insert = () => ({ kind: 'insert-rows', index: 5, count: 2 }) as const
+    const setup = () => {
+      const journal = createEditJournal()
+      return {
+        journal,
+        ops: () => journal.structuralOps.get('sheet-1') ?? [],
+        record: (op: Parameters<typeof recordStructuralOp>[2], undoing?: boolean) =>
+          recordStructuralOp(journal, 'sheet-1', op, undefined, undoing),
+      }
+    }
+
+    it('takes the removal out again, so the file keeps its rows', () => {
+      const { journal, ops, record } = setup()
+      const op = removal()
+      record(op)
+      expect(record(insert(), true)).toBe(op)
+      expect(ops()).toEqual([])
+      expect(journalSize(journal)).toBe(0)
+      // redo and undo
+      record(removal())
+      expect(ops()).toEqual([removal()])
+      record(insert(), true)
+      expect(ops()).toEqual([])
+    })
+
+    it('is not the insert that a user makes at the same place', () => {
+      const { ops, record } = setup()
+      record(removal())
+      expect(record(insert())).toBeNull()
+      expect(ops()).toEqual([removal(), insert()])
+    })
+
+    it('brings back what was set in the rows', () => {
+      const { journal, record } = setup()
+      recordSetRangeValues(journal, 'sheet-1', { 5: { 0: { v: 'in' } }, 8: { 0: { v: 'below' } } })
+      recordHyperlinkEdit(journal, 'sheet-1', 6, 1, 'https://example.com')
+      recordCellImageAdd(journal, {
+        sheetId: 'sheet-1',
+        row: 6,
+        column: 2,
+        mediaType: 'image/gif',
+        dataUrl: 'data:image/gif;base64,R0lGODlh',
+      })
+      const page = { rowBreaks: [3, 6] }
+      recordPageSetup(journal, 'sheet-1', page)
+      const before = structuredClone(journal)
+      recordBulkConstantFill(journal, {
+        sheetId: 'sheet-1',
+        startRow: 2,
+        endRow: 9,
+        startColumn: 3,
+        endColumn: 3,
+        value: 1,
+      })
+      record(removal())
+      expect(journal.cells.get('sheet-1')?.has('5:0')).toBe(false)
+      expect(journal.hyperlinks.get('sheet-1')?.size).toBe(0)
+      expect(journal.cellImageAdds).toEqual([])
+      expect(journal.pageSetup.get('sheet-1')).toEqual({ rowBreaks: [3] })
+
+      restoreRemoved(record(insert(), true)!)
+      expect(journal.cells).toEqual(before.cells)
+      expect(journal.hyperlinks).toEqual(before.hyperlinks)
+      expect(journal.cellImageAdds).toEqual(before.cellImageAdds)
+      expect(journal.pageSetup.get('sheet-1')).toEqual(page)
+      const filled = (row: number): unknown => bulkConstantFillValueAt(journal, 'sheet-1', row, 3)
+      const one = { found: true, value: 1 }
+      expect([1, 2, 5, 6, 9, 10].map(filled)).toEqual([
+        { found: false },
+        one,
+        one,
+        one,
+        one,
+        { found: false },
+      ])
+    })
+  })
+
   it('records sizing and visibility ops without shifting cell entries', () => {
     const journal = createEditJournal()
     recordSetRangeValues(journal, 'sheet-1', { 5: { 2: { v: 'keep' } } })
@@ -1173,6 +1256,38 @@ describe('recordStructuralOp visual shifting', () => {
       ],
     },
   }
+
+  it('undoing a removal brings a chart back to its size and its cells', () => {
+    const journal = createEditJournal()
+    recordVisualAdd(journal, structuredClone(chartVisual))
+    const removal = { kind: 'remove-rows', index: 1, count: 12 } as const
+    recordStructuralOp(journal, 'sheet-1', removal, 'Data')
+    expect(journal.visualAdds[0]?.anchor.fromRow).toBe(1)
+    expect(journal.visualAdds[0]?.chart?.series[0]?.valuesRef).toBeUndefined()
+    const undo = { kind: 'insert-rows', index: 1, count: 12 } as const
+    recordStructuralOp(journal, 'sheet-1', undo, 'Data', true)
+    expect(journal.visualAdds[0]).toEqual(chartVisual)
+  })
+
+  it('undoing a removal corrects what the live data sync has recorded since then', () => {
+    const journal = createEditJournal()
+    const chartPath = 'xl/charts/chart1.xml'
+    const inFile = { ...chartVisual, chartPath }
+    const removal = { kind: 'remove-rows', index: 1, count: 2 } as const
+    recordStructuralOp(journal, 'sheet-1', removal, 'Data')
+    const cut = shiftVisualForStructuralOp(inFile, 'sheet-1', 'Data', removal)
+    const valuesRef = cut.chart?.series[0]?.valuesRef
+    expect(valuesRef).toBe("'Data'!$B$2")
+    recordChartEdit(journal, chartPath, {
+      series: [{ index: 0, values: [2], ...(valuesRef && { valuesRef }) }],
+    })
+    const undo = { kind: 'insert-rows', index: 1, count: 2 } as const
+    const undone = recordStructuralOp(journal, 'sheet-1', undo, 'Data', true)
+    expect(journal.chartEdits.get(chartPath)?.series).toEqual([
+      { index: 0, values: [2], valuesRef: "'Data'!$B$3:$B$4" },
+    ])
+    expect(shiftVisualForStructuralOp(cut, 'sheet-1', 'Data', undo, undone)).toEqual(inFile)
+  })
 
   it('shifts session-chart anchors and refs on a row insert', () => {
     const journal = createEditJournal()
