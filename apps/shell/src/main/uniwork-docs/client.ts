@@ -1589,13 +1589,15 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         read: json,
       })
       const page = parseDocumentList(raw, input.workspaceId)
-      // FD-11: the reader now carries folders and pages as well (the children
-      // route needs them); this library list is files only, plus pages when the
-      // Documents home asks (`/documents/recent` ignores `kind`, so a folder is
-      // dropped here too)
+      // FD-11: the reader now carries folders and pages as well (the children route needs them);
+      // this library list is files only, plus pages when the Documents home asks, and on its Recent
+      // the folders too, as the web lists them (`/documents/recent` ignores `kind`)
+      const home = input.includePages === true
       return {
         documents: page.documents.filter(
-          (doc) => doc.kind === 'file' || (input.includePages === true && doc.kind === 'page'),
+          (doc) =>
+            doc.kind === 'file' ||
+            (home && (doc.kind === 'page' || (!flat && doc.kind === 'folder'))),
         ),
         nextCursor: page.nextCursor,
       }

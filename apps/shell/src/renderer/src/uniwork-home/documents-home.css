@@ -3220,3 +3220,23 @@ p.dh-drive-panel-muted {
 .dh-continue-meta > :not(.dh-continue-text) {
   flex: none;
 }
+
+/* a folder among the cards: the outline glyph in the badge's box */
+.dh-card-folder {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--text-secondary);
+}
+
+.dh-card-folder[data-size='48'] {
+  width: 48px;
+  height: 48px;
+}
+
+.dh-card-folder .uwf-glyph {
+  width: 75%;
+  height: 75%;
+}

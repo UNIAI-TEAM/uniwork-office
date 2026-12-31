@@ -1412,27 +1412,37 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       q0.hidesFolders = false
     })
 
-    it('ships with the switch off: a pick keeps the folder cards of every list', async () => {
-      for (const subView of ['workspace', 'recent'] as const) {
-        await remount(subView)
-        await chip('docx')
-        expect(cardIds(), subView).toEqual(['fold-x'])
-      }
+    it('ships with the switch off: a pick keeps the folders of every list', async () => {
+      await remount('workspace')
+      await chip('docx')
+      expect(cardIds()).toEqual(['fold-x'])
+      // Recent lists its folders among the rows, as the web: no card above them
+      await remount('recent')
+      await chip('docx')
+      expect(cardIds()).toEqual([])
+      expect(rowIds()).toContain('fold-x')
     })
 
-    it.each(['recent', 'shared-with-me'] as const)(
-      'with the switch on, %s drops the folder cards under a pick and brings them back',
-      async (subView) => {
-        q0.hidesFolders = true
-        await remount(subView)
-        expect(cardIds()).toEqual(['fold-x'])
-        await chip('docx')
-        expect(cardIds()).toEqual([])
-        expect(host.querySelector('.dh-folders-section')).toBeNull()
-        await chip('docx')
-        expect(cardIds()).toEqual(['fold-x'])
-      },
-    )
+    it('with the switch on, shared-with-me drops the folder cards under a pick and brings them back', async () => {
+      q0.hidesFolders = true
+      await remount('shared-with-me')
+      expect(cardIds()).toEqual(['fold-x'])
+      await chip('docx')
+      expect(cardIds()).toEqual([])
+      expect(host.querySelector('.dh-folders-section')).toBeNull()
+      await chip('docx')
+      expect(cardIds()).toEqual(['fold-x'])
+    })
+
+    it('with the switch on, recent drops its folder rows under a pick and brings them back', async () => {
+      q0.hidesFolders = true
+      await remount('recent')
+      expect(rowIds()).toContain('fold-x')
+      await chip('docx')
+      expect(rowIds()).not.toContain('fold-x')
+      await chip('docx')
+      expect(rowIds()).toContain('fold-x')
+    })
 
     it('with the switch on, the tree level keeps its folder cards under a pick', async () => {
       q0.hidesFolders = true

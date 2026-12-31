@@ -1190,16 +1190,24 @@ describe('UniNote pages on the library lists (UNI-1953 CT1-1)', () => {
     expect(seen[0]).toContain('kind=file')
   })
 
-  it('listDocuments with includePages keeps files and pages, never a folder', async () => {
+  it('Recent with includePages keeps files, pages and folders, as the web lists them', async () => {
     const { api, seen } = serve()
     const list = await api.listDocuments({ workspaceId: 'ws_1', includePages: true })
     expect(list.documents.map((d) => [d.id, d.kind])).toEqual([
       ['f1', 'file'],
       ['p1', 'page'],
+      ['d1', 'folder'],
     ])
+    expect(seen[0]).toContain('/documents/recent')
     expect(seen[0]).not.toContain('kind=file')
     // a page has no document format, whatever its title ends in
     expect(list.documents[1]!.format).toBeNull()
+  })
+
+  it('a search with includePages still lists files and pages only', async () => {
+    const { api } = serve()
+    const list = await api.listDocuments({ workspaceId: 'ws_1', query: 'a', includePages: true })
+    expect(list.documents.map((d) => d.id)).toEqual(['f1', 'p1'])
   })
 
   it('listSharedWithMe stays files-only by default', async () => {

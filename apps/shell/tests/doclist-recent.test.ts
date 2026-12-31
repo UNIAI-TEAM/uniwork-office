@@ -233,7 +233,7 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       )
     })
 
-    it('ranks by last touch and skips folders and trashed rows', async () => {
+    it('ranks by last touch, folders among them as the web, and skips trashed rows', async () => {
       recentItems = [
         touched('a-old', 'opened', iso(2026, 10, 1, 9, 0), { updatedAt: iso(2026, 10, 21, 11, 0) }),
         touched('folder', 'opened', iso(2026, 10, 21, 11, 30), { kind: 'folder' }),
@@ -242,9 +242,26 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       ]
       await mount('recent')
       expect(cards().map((c) => c.querySelector('.dh-continue-name')?.textContent)).toEqual([
+        'folder.docx',
         'z-new.docx',
         'a-old.docx',
       ])
+      // a folder is drawn as one, and opening it goes into it, never to the document opener
+      expect(cards()[0]!.querySelector('.dh-continue-meta .uwf-glyph')).not.toBeNull()
+      await click(cards()[0])
+      expect(onOpenDocument).not.toHaveBeenCalled()
+      expect(host.querySelector('.dh-title')?.textContent).not.toBe('Gần đây')
+    })
+
+    it('a folder row is listed and opens the folder', async () => {
+      recentItems = [
+        touched('folder', 'opened', iso(2026, 10, 21, 11, 30), { kind: 'folder' }),
+        touched('z-new', 'edited', iso(2026, 10, 21, 10, 0)),
+      ]
+      await mount('recent')
+      await click(host.querySelector('.dh-doc-row[data-doc-id="folder"] .dh-doc-open'))
+      expect(onOpenDocument).not.toHaveBeenCalled()
+      expect(host.querySelector('.dh-title')?.textContent).not.toBe('Gần đây')
     })
 
     // R-FE3 L1: the strip ranks the loaded page only, so it is right only on the server's own order

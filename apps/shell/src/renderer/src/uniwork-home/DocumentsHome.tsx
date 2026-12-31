@@ -1550,6 +1550,11 @@ export function DocumentsHome({
 
   // Pages use the shared UniNote editor; files keep their existing opening flow.
   const openDoc = async (doc: UniworkDocSummary): Promise<void> => {
+    // Recent lists folders (web): opening one goes into it
+    if (doc.kind === 'folder') {
+      openFolderInWorkspace(doc.id)
+      return
+    }
     if (doc.kind !== 'page') {
       onOpenDocument(doc)
       return
@@ -2760,6 +2765,8 @@ export function DocumentsHome({
         : matched.map((doc) =>
             stars.at.has(doc.id) ? { ...doc, favoritedAt: stars.at.get(doc.id) } : doc,
           )
+    // Recent is one list, folders among the files, as the web's: no cards above it
+    if (subView === 'recent') return { folders: [], files: marked }
     const split = splitAndSortItems(marked, folderOrder, dateLocale)
     // the index was built walking the tree, so its key order is the tree's
     const rank = new Map([...index.keys()].map((id, at) => [id, at]))
@@ -2779,6 +2786,7 @@ export function DocumentsHome({
     folderDesc,
     dateLocale,
     treeLevel,
+    subView,
     index,
     stars,
     workspaceId,

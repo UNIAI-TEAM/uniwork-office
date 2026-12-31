@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { FileBadge } from '../FileBadge'
+import { FolderGlyph } from '../uniwork-folders/UniworkFolderTree'
 import { useI18n, type StringKey } from '../locale'
 import { docExtension } from '../uniwork-docs-model'
 import { isFolderEntry } from '../uniwork-folders/uniwork-folders-model'
@@ -37,8 +38,8 @@ export function previewTypeOfExt(ext: string): string {
 
 /**
  * The documents the strip offers: the newest last touches, whatever the table is sorted by.
- * Folders and trashed rows are not something to pick up again, and a row without the server's
- * `last_activity` has no touch to rank by.
+ * A trashed row is not something to pick up again, and a row without the server's
+ * `last_activity` has no touch to rank by. Folders are offered, as on the web.
  */
 export function continueDocsOf(docs: readonly DocumentsHomeDoc[]): DocumentsHomeDoc[] {
   const touchOf = (doc: DocumentsHomeDoc): number => {
@@ -46,11 +47,21 @@ export function continueDocsOf(docs: readonly DocumentsHomeDoc[]): DocumentsHome
     return Number.isNaN(at) ? Number.NEGATIVE_INFINITY : at
   }
   return docs
-    .filter(
-      (doc) => !isFolderEntry(doc) && !doc.archived && touchOf(doc) > Number.NEGATIVE_INFINITY,
-    )
+    .filter((doc) => !doc.archived && touchOf(doc) > Number.NEGATIVE_INFINITY)
     .sort((a, b) => touchOf(b) - touchOf(a))
     .slice(0, CONTINUE_CARD_COUNT)
+}
+
+/** the mark of a card: the folder outline, or the file type's badge */
+export function DocGlyph({ doc, size }: { doc: DocumentsHomeDoc; size: number }) {
+  if (isFolderEntry(doc)) {
+    return (
+      <span className="dh-card-folder" data-size={size} aria-hidden="true">
+        <FolderGlyph />
+      </span>
+    )
+  }
+  return <FileBadge ext={doc.kind === 'page' ? 'page' : docExtension(doc)} size={size} />
 }
 
 /**
@@ -99,7 +110,6 @@ export function ContinueStrip({
           const activity = doc.lastActivity
           const when = activity ? formatListDate(activity.at, now, dateLocale, t) : ''
           const by = activity ? CONTINUE_BY[activity.kind] : undefined
-          const ext = doc.kind === 'page' ? 'page' : docExtension(doc)
           return (
             <button
               key={doc.id}
@@ -115,11 +125,11 @@ export function ContinueStrip({
                   data-type={previewTypeOf(doc)}
                   aria-hidden="true"
                 >
-                  <FileBadge ext={ext} size={48} />
+                  <DocGlyph doc={doc} size={48} />
                 </span>
               )}
               <span className="dh-continue-meta">
-                <FileBadge ext={ext} size={24} />
+                <DocGlyph doc={doc} size={24} />
                 <span className="dh-continue-text">
                   <span className="dh-continue-name" title={doc.title}>
                     {doc.title}
