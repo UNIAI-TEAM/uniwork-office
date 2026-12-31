@@ -65,6 +65,86 @@ describe('savePptxToFile', () => {
     expect(xml.compressedSize).toBeLessThan(xml.uncompressedSize)
   })
 
+  it('leaves media uncompressed and writes standard local headers with no bit 3 data descriptors', async () => {
+    const zipIn = await JSZip.loadAsync(fx('01_standard_business.pptx'))
+    // incompressible on purpose: a deflated copy would not be smaller either way
+    const noise = (n: number) => {
+      const out = new Uint8Array(n)
+      let seed = 0x2545f491
+      for (let i = 0; i < n; i++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+        out[i] = seed >>> 24
+      }
+      return out
+    }
+    const added = {
+      'ppt/media/picture.png': noise(200_000),
+      'docProps/thumbnail.jpeg': noise(70_000),
+      'ppt/printerSettings/printerSettings9.bin': noise(9_000),
+    }
+    for (const [path, bytes] of Object.entries(added)) zipIn.file(path, bytes)
+    const input = await openPptx(await zipIn.generateAsync({ type: 'uint8array' }))
+    const before = new Map(input.archive.entries)
+    const target = out()
+    await savePptxToFile(input, target)
+
+    // the central directory and every local file header: no bit 3 data descriptors
+    const file = readFileSync(target)
+    const end = file.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'))
+    let at = file.readUInt32LE(end + 16)
+    const entries = new Map<
+      string,
+      { flags: number; method: number; crc32: number; packed: number; unpacked: number }
+    >()
+    for (let i = 0; i < file.readUInt16LE(end + 10); i++) {
+      expect(file.readUInt32LE(at)).toBe(0x02014b50)
+      const cdFlags = file.readUInt16LE(at + 8)
+      const cdMethod = file.readUInt16LE(at + 10)
+      const cdCrc = file.readUInt32LE(at + 16)
+      const cdPacked = file.readUInt32LE(at + 20)
+      const cdUnpacked = file.readUInt32LE(at + 24)
+      const nameLen = file.readUInt16LE(at + 28)
+      const name = file.toString('utf8', at + 46, at + 46 + nameLen)
+      const local = file.readUInt32LE(at + 42)
+      expect(file.readUInt32LE(local), name).toBe(0x04034b50)
+      // no data descriptor (bit 3) and the local header matches the central directory
+      expect(cdFlags & 0x8, name).toBe(0)
+      expect(file.readUInt16LE(local + 6), name).toBe(cdFlags)
+      expect(file.readUInt16LE(local + 8), name).toBe(cdMethod)
+      expect(file.readUInt32LE(local + 14), name).toBe(cdCrc)
+      expect(file.readUInt32LE(local + 18), name).toBe(cdPacked)
+      expect(file.readUInt32LE(local + 22), name).toBe(cdUnpacked)
+      entries.set(name, {
+        flags: cdFlags,
+        method: cdMethod,
+        crc32: cdCrc,
+        packed: cdPacked,
+        unpacked: cdUnpacked,
+      })
+      at += 46 + nameLen + file.readUInt16LE(at + 30) + file.readUInt16LE(at + 32)
+    }
+
+    // genuine STORE for media/binary parts (no deflate wrapper, no data descriptor)
+    for (const [path, bytes] of Object.entries(added)) {
+      const { method, packed, unpacked } = entries.get(path)!
+      expect(method, path).toBe(0)
+      expect(packed, path).toBe(bytes.length)
+      expect(unpacked, path).toBe(bytes.length)
+    }
+    const xml = entries.get('ppt/presentation.xml')!
+    expect(xml.method).toBe(8)
+    expect(xml.packed).toBeLessThan(before.get('ppt/presentation.xml')!.length)
+
+    // every part unpacks to the bytes it had
+    const saved = await openPptx(file)
+    expect([...saved.archive.entries.keys()].sort()).toEqual([...before.keys()].sort())
+    for (const [path, bytes] of before) {
+      expect(Buffer.from(saved.archive.readBytes(path)!).equals(Buffer.from(bytes)), path).toBe(
+        true,
+      )
+    }
+  })
+
   // commitSaved replaced the post-save reopen; a save snapshots the dirty slides
   // before it streams, so an edit committed after that snapshot is not in the
   // file. Clearing it anyway reported the deck clean and dropped the edit.

@@ -8,9 +8,10 @@
  * data for PowerPoint's "Edit Data".
  */
 import type { EmuRect, Slide } from './types'
-import { creationIdXml, escapeXmlAttr, escapeXmlText } from './xml-utils'
+import { creationIdXml, escapeXmlAttr, escapeXmlText, replaceXmlAttr, xmlAttr } from './xml-utils'
 import { addContentTypeOverride, addPartRelationship } from './package-registration'
-import { resolveTarget } from './zip'
+import { relsPathFor, resolveTarget, type PackageArchive } from './zip'
+import { collectPart, importSlideParts, relative } from './slide-transfer'
 import { appendRawElements, type OpenedPptx } from './index'
 import { nextCNvPrId } from './insert'
 import {
@@ -21,7 +22,10 @@ import {
 } from './chart-workbook'
 import { ensureDefaultContentType } from './media-insert'
 import { appendRelationship } from './notes'
-import { removeRelationshipAndCollectOwnedTarget } from './resource-cleanup'
+import {
+  isReferencedByAnotherPart,
+  removeRelationshipAndCollectOwnedTarget,
+} from './resource-cleanup'
 
 export type NewChartKind =
   | 'bar'
@@ -72,7 +76,8 @@ export interface NewChartOptions extends ChartStyleOptions {
 }
 
 const CHART_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml'
-const CHART_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart'
+export const CHART_REL_TYPE =
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart'
 const C_NS = 'http://schemas.openxmlformats.org/drawingml/2006/chart'
 const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -340,8 +345,9 @@ function injectSeriesColors(xml: string, opts: NewChartOptions): string {
 /**
  * Writes the chart's embedded workbook from the data in `opts` and returns the relationship
  * id c:externalData names. The workbook the chart part already points at is overwritten in
- * place; another data source (a linked file, an OLE object) is dropped, since the chart is
- * rebuilt from this data.
+ * place, unless another part reads it too: then this chart is pointed at a copy of its own.
+ * Another data source (a linked file, an OLE object) is dropped, since the chart is rebuilt
+ * from this data.
  */
 export function writeChartWorkbook(
   opened: OpenedPptx,
@@ -355,24 +361,32 @@ export function writeChartWorkbook(
     ...(opts.kind === 'scatter' ? { xValues: scatterXValues(opts.categories) } : {}),
   })
   const current = archive.readText(chartPath) ?? ''
-  const linkedId = /<c:externalData\b[^>]*\br:id="([^"]+)"/.exec(current)?.[1]
+  const externalData = /<c:externalData\b[^>]*>/.exec(current)?.[0]
+  const linkedId = externalData ? xmlAttr(externalData, 'r:id') : undefined
   const linked = linkedId ? archive.readRels(chartPath).get(linkedId) : undefined
   if (linked?.type === CHART_WORKBOOK_REL_TYPE && linked.targetMode !== 'External') {
-    archive.entries.set(resolveTarget(chartPath, linked.target), bytes)
-    return linked.id
+    const workbook = resolveTarget(chartPath, linked.target)
+    if (!isReferencedByAnotherPart(archive, workbook, chartPath)) {
+      archive.entries.set(workbook, bytes)
+      return linked.id
+    }
+    const own = addWorkbookPart(opened, bytes)
+    if (retargetRelationshipTarget(archive, chartPath, linked.id, own)) return linked.id
   }
   if (linkedId) removeRelationshipAndCollectOwnedTarget(archive, chartPath, linkedId)
 
+  const added = addWorkbookPart(opened, bytes)
+  return appendRelationship(archive, chartPath, CHART_WORKBOOK_REL_TYPE, relative(chartPath, added))
+}
+
+/** Writes a chart workbook under the first free name; returns its part path. */
+function addWorkbookPart(opened: OpenedPptx, bytes: Uint8Array): string {
   let n = 1
-  while (archive.entries.has(`ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`)) n++
-  archive.entries.set(`ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`, bytes)
+  while (opened.archive.entries.has(`ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`)) n++
+  const path = `ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`
+  opened.archive.entries.set(path, bytes)
   ensureDefaultContentType(opened, 'xlsx', XLSX_CONTENT_TYPE)
-  return appendRelationship(
-    archive,
-    chartPath,
-    CHART_WORKBOOK_REL_TYPE,
-    `../embeddings/Microsoft_Excel_Worksheet${n}.xlsx`,
-  )
+  return path
 }
 
 /**
@@ -422,4 +436,61 @@ export function addChart(
 
   const r = appendRawElements(opened, slideIndex, [frameXml])
   return r ? { slide: r.slide, elementId: r.elementIds[r.elementIds.length - 1]! } : null
+}
+
+/** Whether a slide relationship targets a classic chart or ChartEx part. */
+export function isChartRelType(relType: string): boolean {
+  return relType.endsWith('/chart') || relType.endsWith('/chartEx')
+}
+
+/**
+ * Clones a chart part and its dependent parts (embedded workbook, chartEx styles/colors,
+ * userShapes, overrides) under fresh archive names and rewrites internal rels targets.
+ */
+export function cloneChartPart(archive: PackageArchive, chartPath: string): string | null {
+  if (!archive.entries.has(chartPath)) return null
+  const parts: Record<string, string> = {}
+  const contentTypes: Record<string, string> = {}
+  collectPart(archive, chartPath, parts, contentTypes)
+  const pathMap = importSlideParts(archive, parts, contentTypes)
+  return pathMap.get(chartPath) ?? null
+}
+
+/** Retargets an existing relationship on `slidePath` to `targetPartPath`. */
+export function retargetRelationshipTarget(
+  archive: PackageArchive,
+  slidePath: string,
+  relId: string,
+  targetPartPath: string,
+): boolean {
+  const relsPath = relsPathFor(slidePath)
+  const relsXml = archive.readText(relsPath)
+  if (!relsXml) return false
+  const escapedId = relId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const tag: string | undefined = new RegExp(
+    `<Relationship\\b[^>]*\\bId\\s*=\\s*(["'])${escapedId}\\1[^>]*>`,
+  ).exec(relsXml)?.[0]
+  if (!tag) return false
+  const retargeted = replaceXmlAttr(tag, 'Target', () => relative(slidePath, targetPartPath))
+  archive.entries.set(
+    relsPath,
+    Buffer.from(
+      relsXml.replace(tag, () => retargeted),
+      'utf8',
+    ),
+  )
+  return true
+}
+
+/**
+ * Clones every chart part referenced by `slidePath` so a duplicated slide edits its
+ * own chart XML and embedded workbook independently of the source slide.
+ */
+export function cloneSlideChartParts(archive: PackageArchive, slidePath: string): void {
+  for (const rel of archive.readRels(slidePath).values()) {
+    if (!isChartRelType(rel.type) || rel.targetMode === 'External') continue
+    const source = resolveTarget(slidePath, rel.target)
+    const copy = cloneChartPart(archive, source)
+    if (copy) retargetRelationshipTarget(archive, slidePath, rel.id, copy)
+  }
 }

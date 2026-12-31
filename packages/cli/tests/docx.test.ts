@@ -1049,6 +1049,57 @@ describe('genoffice docs: comments, revisions, header/footer, images, charts', (
     })
   })
 
+  it('keeps the cells of a table apart and marks a table inside a cell', async () => {
+    const dir = tempDir()
+    const { buildDocx } = await import(HELPERS)
+    const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`
+    const tc = (content: string, pr = '') => `<w:tc><w:tcPr>${pr}</w:tcPr>${content}</w:tc>`
+    const table = (columns: number, ...rows: string[][]) =>
+      `<w:tbl><w:tblPr/><w:tblGrid>${'<w:gridCol w:w="2000"/>'.repeat(columns)}</w:tblGrid>` +
+      `${rows.map((cells) => `<w:tr>${cells.join('')}</w:tr>`).join('')}</w:tbl>`
+    const inner = table(1, [tc(p('Room'))])
+    const path = join(dir, 'tables.docx')
+    const bodyXml = [
+      table(2, [tc(p('2025')), tc(p('2026'))], [tc(p('Ward')), tc(p('North') + inner + p('open'))]),
+      // a merged cell leaves the columns beside it where they are
+      table(
+        3,
+        [tc(p('East'), '<w:vMerge w:val="restart"/>'), tc(p('27')), tc(p('19'))],
+        [tc(p(''), '<w:vMerge/>'), tc(p('25')), tc(p('17'))],
+        [tc(p('Total'), '<w:gridSpan w:val="2"/>'), tc(p('88'))],
+      ),
+      table(2, [tc(p('|')), tc(p(''))]),
+      table(2, [tc(p('')), tc(p(''))]),
+    ].join(p('between'))
+    writeFileSync(path, await buildDocx({ bodyXml }))
+    const { items } = (await run(['docs', 'read', path, '--json'])).json().detail
+    const tables = items.filter((item: { type: string }) => item.type === 'table')
+    expect(tables.map((item: { text: string }) => item.text)).toEqual([
+      '2025 | 2026\nWard | North [table] open',
+      'East | 27 | 19\n | 25 | 17\nTotal |  | 88',
+      '| | ',
+      '',
+    ])
+  })
+
+  it('reads what a text box and an equation say', async () => {
+    const dir = tempDir()
+    const { buildDocx } = await import(HELPERS)
+    const path = join(dir, 'protected.docx')
+    const box =
+      '<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape style="width:120pt;height:40pt">' +
+      '<v:textbox><w:txbxContent><w:p><w:r><w:t>Pay by</w:t></w:r></w:p><w:p><w:r><w:t>31 May</w:t></w:r></w:p>' +
+      '</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>'
+    const equation =
+      '<w:p><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath>' +
+      '<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>' +
+      '</m:oMath></m:oMathPara></w:p>'
+    writeFileSync(path, await buildDocx({ bodyXml: box + equation }))
+    const { items } = (await run(['docs', 'read', path, '--json'])).json().detail
+    expect(items[0]).toMatchObject({ type: 'protected', label: 'Text box', text: 'Pay by\n31 May' })
+    expect(items[1]).toMatchObject({ type: 'protected', text: '\\frac{a}{b}' })
+  })
+
   it('writes one selected section per set_header_footer{section} call', async () => {
     const dir = tempDir()
     const path = join(dir, 'section-hf.docx')
@@ -1386,8 +1437,22 @@ describe('genoffice docs: comments, revisions, header/footer, images, charts', (
     const read = await run(['docs', 'read', path, '--json'])
     const items = read.json().detail.items
     expect(items[1]).toMatchObject({ type: 'protected', kind: 'image' })
-    expect(items[2]).toMatchObject({ type: 'protected', kind: 'chart' })
-    expect(items[3]).toMatchObject({ type: 'protected', kind: 'chart' })
+    expect(items[2]).toMatchObject({
+      type: 'protected',
+      kind: 'chart',
+      // the empty point of the second series reads as null, the value edit_chart keeps
+      chart: {
+        kind: 'bar',
+        title: 'Renamed',
+        series: [{ values: [1, 2, 3] }, { values: [70, null, 110] }],
+      },
+    })
+    expect(items[2].chart.categories).toHaveLength(3)
+    expect(items[3]).toMatchObject({
+      type: 'protected',
+      kind: 'chart',
+      chart: { kind: 'pie', title: 'Share', categories: ['A', 'B'] },
+    })
 
     const missing = join(dir, 'missing.json')
     writeFileSync(missing, JSON.stringify([{ op: 'insert_image', url: 'nope.png' }]))

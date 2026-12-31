@@ -5,11 +5,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { defaultRegistry } from '../src/cli'
+import { blankWorkbook } from '../src/formats/xlsx'
 import { fetchToFile, FileStore, safeName } from '../src/mcp/files'
 import { startHttp, type HttpHandle } from '../src/mcp/http'
 import { defaultOut } from '../src/mcp/remote'
 import { createContext, disposeContext } from '../src/mcp/run'
 import { resolveTools } from '../src/mcp/tools'
+import { xlsxSidecarPath } from '../src/resources'
 import { tempDir } from './helpers'
 
 const REPO = resolve(__dirname, '../../..')
@@ -17,6 +19,7 @@ const DOCX = join(REPO, 'apps/docs/tests/pagination-corpus/docx/01-simple-englis
 const TOKEN = 'secret-token'
 
 const registry = defaultRegistry()
+const hasXlsxSidecar = Boolean(xlsxSidecarPath())
 
 type Content = {
   type: string
@@ -170,6 +173,43 @@ describe('genoffice mcp --http', () => {
     expect(check.json().error).toBe('outside_allowed_roots')
   })
 
+  it.skipIf(!hasXlsxSidecar)('previews sheet cell edits without writing the upload', async () => {
+    const bytes = await blankWorkbook()
+    const url = await upload('preview.xlsx', bytes)
+    const r = await call('sheet_apply', {
+      file: url,
+      cells: [{ cell: 'A2', value: 999 }],
+      dry_run: true,
+    })
+
+    expect(r.isError, r.text).toBe(false)
+    expect.soft(r.json()).toMatchObject({
+      status: 'ok',
+      summary: 'dry run: 1 cell edit(s) validated, nothing written',
+      detail: { cells: 1 },
+    })
+
+    const download = await fetch(url, { headers })
+    expect(download.status).toBe(200)
+    const unchanged = Buffer.from(await download.arrayBuffer()).equals(bytes)
+    expect.soft(unchanged, 'uploaded workbook bytes changed').toBe(true)
+    expect(r.json()).not.toHaveProperty('output_path')
+    expect(r.json()).not.toHaveProperty('output_url')
+    expect(r.content.map((c) => c.type)).toEqual(['text'])
+  })
+
+  it.skipIf(!hasXlsxSidecar)('rejects unknown sheets in a cell edit preview', async () => {
+    const url = await upload('unknown-sheet.xlsx', await blankWorkbook())
+    const r = await call('sheet_apply', {
+      file: url,
+      cells: [{ sheet: 'Missing', cell: 'A2', value: 999 }],
+      dry_run: true,
+    })
+
+    expect(r.isError).toBe(true)
+    expect(r.json().message).toBe('sheet not found: Missing')
+  })
+
   it('creates a document without an out path and returns the file', async () => {
     const r = await call('create_docx', { markdown: '# Remote\n\nHello from far away.' })
     expect(r.isError).toBe(false)
@@ -179,6 +219,19 @@ describe('genoffice mcp --http', () => {
     expect(r.content.some((c) => c.type === 'resource')).toBe(true)
     const again = await call('docs_read', { file: ok.output_url, range: '0', full: true })
     expect(again.json().detail.items[0].text).toContain('Remote')
+  })
+
+  it('merges a template without an out path and returns the file', async () => {
+    const template = await call('create_docx', { markdown: '# Hello {{name}}' })
+    expect(template.isError).toBe(false)
+
+    const merged = await call('merge', { file: template.json().output_url, data: { name: 'Ada' } })
+    expect(merged.json()).toMatchObject({
+      status: 'ok',
+      output_url: expect.stringMatching(/\.docx$/),
+    })
+    const doc = await call('docs_read', { file: merged.json().output_url, range: '0', full: true })
+    expect(doc.json().detail.items[0].text).toBe('Hello Ada')
   })
 
   it('reports an unreachable URL as a file error', async () => {
@@ -278,7 +331,16 @@ describe('remote defaults', () => {
       defaultOut(tools.get('create_pdf')!, created, ctx)
       expect(basename(String(created.out))).toBe('notes.pdf')
       const kept: Record<string, unknown> = { file: 'a.docx', out: 'b.docx' }
+      for (const extension of ['docx', 'pptx', 'xlsx']) {
+        const args: Record<string, unknown> = { file: `template.${extension}` }
+        defaultOut(tools.get('merge')!, args, ctx)
+        expect(String(args.out)).toMatch(
+          new RegExp(`[\\\\/]out-[0-9a-f]{8}[\\\\/]merged\\.${extension}$`),
+        )
+      }
       defaultOut(tools.get('docs_apply')!, kept, ctx)
+      expect(kept.out).toBe('b.docx')
+      defaultOut(tools.get('merge')!, kept, ctx)
       expect(kept.out).toBe('b.docx')
       const inPlace: Record<string, unknown> = { file: 'a.docx' }
       defaultOut(tools.get('docs_apply')!, inPlace, ctx)
