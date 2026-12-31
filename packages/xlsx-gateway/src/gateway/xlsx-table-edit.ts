@@ -121,7 +121,7 @@ export async function unregisterTable(
 /// Drops one <tablePart>; an emptied <tableParts> container goes with it.
 export function removeTablePart(worksheetXml: string, relId: string): string {
   const without = worksheetXml.replace(
-    new RegExp(`<tablePart\\b[^>]*\\br:id="${escapeRegExp(relId)}"[^>]*/>\\s*`),
+    new RegExp(`<tablePart\\b[^>]*\\br:id=(["'])${escapeRegExp(relId)}\\1[^>]*/>\\s*`),
     '',
   )
   const container = /<tableParts\b([^>]*?)(\/?)>/.exec(without)
@@ -130,11 +130,9 @@ export function removeTablePart(worksheetXml: string, relId: string): string {
   if (remaining === 0) {
     return without.replace(/<tableParts\b[^>]*?(?:\/>|>\s*<\/tableParts>)/, '')
   }
-  if (/count="\d+"/.test(container[1] ?? '')) {
-    return without.replace(
-      container[0],
-      container[0].replace(/count="\d+"/, `count="${remaining}"`),
-    )
+  const count = /count=(["'])\d+\1/
+  if (count.test(container[1] ?? '')) {
+    return without.replace(container[0], container[0].replace(count, `count="${remaining}"`))
   }
   return without
 }

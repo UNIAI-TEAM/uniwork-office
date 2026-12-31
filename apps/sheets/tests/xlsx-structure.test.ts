@@ -19,6 +19,7 @@ import {
   StructuralShiftError,
   type TableColumnInsertion,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { removeTablePart } from '@genoffice/xlsx-gateway/gateway/xlsx-table-edit'
 import { buildStructureFixture } from './fixture-builder'
 
 const SHEET = 'Data'
@@ -1071,6 +1072,44 @@ describe('structural save integration', () => {
     expect(mutation.touchedEntries).toContain('xl/tables/table1.xml')
     const out = await JSZip.loadAsync(mutation.buffer)
     expect(await out.file('xl/tables/table1.xml')?.async('text')).toContain('ref="A1:B4"')
+  })
+
+  async function buildSingleQuotedFixture(): Promise<Buffer> {
+    const zip = await JSZip.loadAsync(await buildAnchoredFixture())
+    const path = 'xl/worksheets/sheet1.xml'
+    const sheet = (await zip.file(path)!.async('text'))
+      .replace('r:id="rIdD"', "r:id='rIdD'")
+      .replace('r:id="rIdT"', "r:id='rIdT'")
+    zip.file(path, sheet, { createFolders: false })
+    return zip.generateAsync({ type: 'nodebuffer' })
+  }
+
+  it('shifts the drawing and table of single-quoted r:id attributes', async () => {
+    const mutation = await applyCellEditsToXlsx(
+      await buildSingleQuotedFixture(),
+      [],
+      [{ sheetName: SHEET, ops: [{ kind: 'insert-rows', index: 1, count: 1 }] }],
+    )
+    const zip = await JSZip.loadAsync(mutation.buffer)
+    const table = await zip.file('xl/tables/table1.xml')?.async('text')
+    expect(table).toContain('ref="A1:B4"')
+    const drawing = await zip.file('xl/drawings/drawing1.xml')?.async('text')
+    expect(drawing).toContain('<xdr:row>6</xdr:row><xdr:rowOff>50</xdr:rowOff>')
+  })
+
+  it('drops the single-quoted tablePart of a table that is deleted whole', async () => {
+    const mutation = await applyCellEditsToXlsx(
+      await buildSingleQuotedFixture(),
+      [],
+      [{ sheetName: SHEET, ops: [{ kind: 'remove-cols', index: 0, count: 2 }] }],
+    )
+    const zip = await JSZip.loadAsync(mutation.buffer)
+    expect(zip.file('xl/tables/table1.xml')).toBeNull()
+    expect(await zip.file('xl/worksheets/sheet1.xml')!.async('text')).not.toContain('tablePart')
+    const two = "<tableParts count='2'><tablePart r:id='a'/><tablePart r:id='b'/></tableParts>"
+    expect(removeTablePart(two, 'a')).toBe(
+      `<tableParts count="1"><tablePart r:id='b'/></tableParts>`,
+    )
   })
 
   it('fails closed when the referenced relationship is genuinely missing', async () => {
