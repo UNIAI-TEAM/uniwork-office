@@ -59,6 +59,7 @@ describe('a document renderer that is gone', () => {
     })
     expect(calls.asked[0]!.detail).toContain('"title":"Report.docx"')
     expect(calls.asked[0]!.detail).toContain('"reason":"oom"')
+    expect(calls.asked[0]!.detail).toContain('rendererGoneRetry\nrendererGoneRecorded')
     expect(calls.asked[0]!.buttons).toEqual(['rendererGoneReopen', 'watchdogClose'])
     // the blank tab goes before the fresh one opens
     expect(calls.closed).toEqual([7])
@@ -82,6 +83,7 @@ describe('a document renderer that is gone', () => {
   it('does not offer to reopen the temporary backing file of a new workbook', async () => {
     const { d, calls } = deps({ reopenPath: () => null })
     expect(await handleRendererGone(7, { reason: 'oom', exitCode: -1 }, d)).toBe('closed')
+    expect(calls.asked[0]!.detail).not.toContain('rendererGoneRetry')
     expect(calls.asked[0]!.buttons).toEqual(['watchdogClose'])
     expect(calls.reopened).toHaveLength(0)
   })
@@ -109,6 +111,16 @@ describe('a document renderer that is gone', () => {
     expect(at('sheets', staged, '/home/a.xls')).toBe('/home/a.xls')
     expect(at('sheets', staged, '/home/a.xls', false)).toBeNull()
     expect(at('docs', staged, '/home/a.doc')).toBe(staged)
+  })
+
+  it('does not claim a record that could not be written', async () => {
+    const { d, calls } = deps({
+      record: async () => {
+        throw new Error('disk full')
+      },
+    })
+    await handleRendererGone(7, { reason: 'oom', exitCode: -1 }, d)
+    expect(calls.asked[0]!.detail).not.toContain('rendererGoneRecorded')
   })
 
   it('still prompts when the record cannot be written, and still clears the tab when the prompt fails', async () => {

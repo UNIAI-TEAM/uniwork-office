@@ -18,7 +18,12 @@ export interface GoneDetails {
 }
 
 export type GoneStringKey =
-  'rendererGoneTitle' | 'rendererGoneBody' | 'rendererGoneReopen' | 'watchdogClose'
+  | 'rendererGoneTitle'
+  | 'rendererGoneBody'
+  | 'rendererGoneRetry'
+  | 'rendererGoneRecorded'
+  | 'rendererGoneReopen'
+  | 'watchdogClose'
 
 export interface RendererGoneDeps {
   /** the document a tab or a window of its own showed; null for chrome renderers and closed documents */
@@ -90,6 +95,7 @@ export async function handleRendererGone(
   const info = deps.describe(webContentsId)
   if (!info) return 'ignored'
   const stamp = (deps.now ?? Date.now)()
+  let recorded = false
   try {
     await deps.record(`renderer-gone-${stamp}.json`, {
       at: new Date(stamp).toISOString(),
@@ -98,6 +104,7 @@ export async function handleRendererGone(
       document: info,
       metrics: deps.metrics?.(),
     })
+    recorded = true
   } catch {
     /* diagnostics are best effort and must never stand in the way of the prompt */
   }
@@ -109,7 +116,11 @@ export async function handleRendererGone(
   try {
     response = await deps.ask({
       message: deps.t('rendererGoneTitle'),
-      detail: deps.t('rendererGoneBody', { title: info.title, reason: details.reason }),
+      detail: [
+        deps.t('rendererGoneBody', { title: info.title, reason: details.reason }),
+        ...(target ? [deps.t('rendererGoneRetry')] : []),
+        ...(recorded ? [deps.t('rendererGoneRecorded')] : []),
+      ].join('\n'),
       buttons,
       defaultId: 0,
       cancelId: buttons.length - 1,
