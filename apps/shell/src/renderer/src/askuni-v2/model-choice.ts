@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { wbStoreRead, wbStoreWrite } from '../workbench-store-client'
 import type {
   AskUniActionsState,
@@ -71,8 +71,12 @@ export function useAskModelSelection(workspaceId: string): AskUniModelSelection 
     actions: AskUniActionsState | null
   }>({ status: 'loading', enabled: [], autoModel: '', actions: null })
 
+  // the last mode saved here, counted: a read that started before a save may answer the old one
+  const saved = useRef<{ count: number; mode: AskUniWriteMode }>({ count: 0, mode: 'ask' })
+
   useEffect(() => {
     let alive = true
+    const savesAtStart = saved.current.count
     setCaps({ status: 'loading', enabled: [], autoModel: '', actions: null })
     const failed = { status: 'failed' as const, enabled: [], autoModel: '', actions: null }
     const call = frameBridge().askUniCapabilities
@@ -83,16 +87,20 @@ export function useAskModelSelection(workspaceId: string): AskUniModelSelection 
     call({ workspaceId }).then(
       (r: AskUniCapabilitiesResult) => {
         if (!alive) return
-        setCaps(
-          r.ok
-            ? {
-                status: 'ready',
-                enabled: r.models.filter((m) => m.enabled),
-                autoModel: r.autoModel,
-                actions: r.actions ?? null,
-              }
-            : failed,
-        )
+        if (!r.ok) {
+          setCaps(failed)
+          return
+        }
+        let actions = r.actions ?? null
+        if (actions && saved.current.count !== savesAtStart) {
+          actions = { ...actions, mode: saved.current.mode }
+        }
+        setCaps({
+          status: 'ready',
+          enabled: r.models.filter((m) => m.enabled),
+          autoModel: r.autoModel,
+          actions,
+        })
       },
       () => {
         if (alive) setCaps(failed)
@@ -119,6 +127,7 @@ export function useAskModelSelection(workspaceId: string): AskUniModelSelection 
   }, [])
 
   const setSavedMode = useCallback((mode: AskUniWriteMode) => {
+    saved.current = { count: saved.current.count + 1, mode }
     setCaps((c) => (c.actions ? { ...c, actions: { ...c.actions, mode } } : c))
   }, [])
 

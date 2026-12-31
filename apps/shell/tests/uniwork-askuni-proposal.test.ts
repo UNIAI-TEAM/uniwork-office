@@ -301,6 +301,29 @@ describe('commands that cross', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
+  it('holds the rows a plan leaves out too, which approving it rejects', async () => {
+    const gate = Promise.withResolvers<void>()
+    const fetch = vi.fn<FetchLike>(async (url) => {
+      await gate.promise
+      return url.endsWith('/messages')
+        ? json(200, messages(row(ROW_A), row(ROW_B)))
+        : json(200, { proposals: [row(ROW_A, { status: 'applied' })] })
+    })
+    const { service } = setup(fetch)
+    const approve = service.applyMany({
+      ...at,
+      ids: [ROW_A],
+      shown: [
+        { id: ROW_A, updatedAt: T1 },
+        { id: ROW_B, updatedAt: T1 },
+      ],
+    })
+    const other = service.reject({ ...at, proposalId: ROW_B, seenUpdatedAt: T1 })
+    gate.resolve()
+    expect(await other).toEqual({ ok: false, error: 'busy', rows: [] })
+    await approve
+  })
+
   it('stops undoing when the account changes between two rows', async () => {
     let switchAccount = () => {}
     const s = setup(async () => {
@@ -394,6 +417,23 @@ describe('mode', () => {
     const { service, calls } = setup(async () => json(200, { mode: 'plan' }))
     expect(await service.setMode({ mode: 'plan' })).toEqual({ ok: true, mode: 'plan' })
     expect(calls).toEqual([{ method: 'PUT', path: '/me/ask-uni-mode', body: { mode: 'plan' } }])
+  })
+
+  it('sends saves one after another, and none pressed under an account since left', async () => {
+    const gate = Promise.withResolvers<void>()
+    const fetch = vi.fn<FetchLike>(async () => {
+      await gate.promise
+      return json(200, { mode: 'plan' })
+    })
+    const { service, switchAccount } = setup(fetch)
+    const first = service.setMode({ mode: 'plan' })
+    const second = service.setMode({ mode: 'auto' })
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    switchAccount()
+    gate.resolve()
+    expect(await first).toEqual({ ok: false, error: 'cancelled' })
+    expect(await second).toEqual({ ok: false, error: 'cancelled' })
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it('refuses another word, and says when the save failed', async () => {

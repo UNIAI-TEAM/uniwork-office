@@ -534,25 +534,21 @@ describe('Ask UNI v2 panel', () => {
       expect(sentMode()).toBe('ask')
     })
 
-    it('ends with the mode chosen last when an earlier save in another workspace is slow', async () => {
-      withMode('ask')
-      const first = Promise.withResolvers<AskUniModeResult>()
-      const save = vi
-        .fn<(req: { mode: 'ask' | 'auto' }) => Promise<AskUniModeResult>>()
-        .mockReturnValueOnce(first.promise)
-        .mockImplementation(async ({ mode }) => ({ ok: true, mode }))
+    it('keeps a save that answered while the next workspace was still reading the old mode', async () => {
+      withMode('auto')
+      const save = Promise.withResolvers<AskUniModeResult>()
       Object.assign((window as unknown as { aiOffice: object }).aiOffice, {
-        askUniModeSet: save,
+        askUniModeSet: () => save.promise,
       })
       await mount()
-      await choose(2)
-      withMode('auto')
-      await mount({ workspaceId: 'ws-2' })
       await choose(0)
-      expect(save).toHaveBeenCalledTimes(1)
-      await act(async () => first.resolve({ ok: true, mode: 'auto' }))
+      const read = Promise.withResolvers<AskUniCapabilitiesResult>()
+      const stale = await capabilities()
+      capabilities.mockReturnValue(read.promise)
+      await mount({ workspaceId: 'ws-2' })
+      await act(async () => save.resolve({ ok: true, mode: 'ask' }))
+      await act(async () => read.resolve(stale))
       await flush()
-      expect(save.mock.calls.map((c) => c[0].mode)).toEqual(['auto', 'ask'])
       expect(sentMode()).toBe('ask')
     })
 

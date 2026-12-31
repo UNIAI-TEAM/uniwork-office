@@ -17,6 +17,8 @@ export interface AskStreamState {
   question: string
   /** the conversation the turn was asked in; null until `run` names a new one */
   conversationId: string | null
+  /** the server took the turn up (`run`): only such a turn may be in the history */
+  started: boolean
   /** text of the current model call; cleared on every step */
   draft: string
   /** one entry per tool step, in arrival order */
@@ -76,6 +78,7 @@ const IDLE: AskStreamState = {
   message: null,
   errorCode: null,
   retryAfterSeconds: null,
+  started: false,
   reloadTick: 0,
 }
 
@@ -138,7 +141,7 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
       switch (ev.type) {
         case 'run':
           turnConversation.current = ev.conversationId
-          setState((s) => ({ ...s, conversationId: ev.conversationId }))
+          setState((s) => ({ ...s, conversationId: ev.conversationId, started: true }))
           optionsRef.current.onConversation?.(ev.conversationId)
           break
         case 'step':

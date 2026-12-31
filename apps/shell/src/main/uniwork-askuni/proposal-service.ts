@@ -156,6 +156,9 @@ export function createAskUniProposalService(
       return seenUpdatedAt ? { action, seenUpdatedAt } : null
     })
 
+  // mode saves go one after another, so the one pressed last is the one the server ends with
+  let modeSaves: Promise<unknown> = Promise.resolve()
+
   return {
     apply: decide('apply'),
     reject: decide('reject'),
@@ -185,7 +188,8 @@ export function createAskUniProposalService(
       const chosen = ids as string[]
       if (new Set(chosen).size !== chosen.length) return BAD
 
-      return once([messageId, ...chosen], [chosen, [...shown]], async (stale) => {
+      // approving a plan also rejects the rows left out: every row shown is held
+      return once([messageId, ...shown.keys()], [chosen, [...shown]], async (stale) => {
         // the route takes ids only, so the rows are read again right before the press is sent: a
         // row changed, added or gone since the card showed them stops everything
         let now: AskUniProposal[] | null
@@ -251,14 +255,20 @@ export function createAskUniProposalService(
       if (!mode) return { ok: false, error: 'error' }
       if (!deps.isSignedIn()) return { ok: false, error: 'signed_out' }
       const scope = deps.scopeKey()
-      try {
-        const saved = await deps.client.setMode(mode)
-        return deps.scopeKey() === scope
-          ? { ok: true, mode: saved }
-          : { ok: false, error: 'cancelled' }
-      } catch (error) {
-        return { ok: false, error: codeOf(error) }
+      const stale = () => !deps.isSignedIn() || deps.scopeKey() !== scope
+      const save = async (): Promise<AskUniModeResult> => {
+        // pressed under another account or organization while it waited: it is not sent
+        if (stale()) return { ok: false, error: 'cancelled' }
+        try {
+          const saved = await deps.client.setMode(mode)
+          return stale() ? { ok: false, error: 'cancelled' } : { ok: true, mode: saved }
+        } catch (error) {
+          return { ok: false, error: codeOf(error) }
+        }
       }
+      const result = modeSaves.then(save)
+      modeSaves = result
+      return result
     },
   }
 }

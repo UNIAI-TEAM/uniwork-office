@@ -38,6 +38,7 @@ const IDLE: AskStreamState = {
   message: null,
   errorCode: null,
   retryAfterSeconds: null,
+  started: false,
   reloadTick: 0,
 }
 

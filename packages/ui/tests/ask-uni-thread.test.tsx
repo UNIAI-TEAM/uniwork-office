@@ -38,6 +38,7 @@ const IDLE: AskStreamState = {
   message: null,
   errorCode: null,
   retryAfterSeconds: null,
+  started: false,
   reloadTick: 0,
 }
 
@@ -621,12 +622,21 @@ describe('a live turn becoming the stored one', () => {
     const api = {} as AskUniProposalApi
     await render(fake, api, state({ status: 'streaming' }))
     fake.loadMessages.mockResolvedValue({ ok: true, messages: [question, answer] })
-    await render(fake, api, state({ status: 'error', errorCode: 'stream_ended', reloadTick: 1 }))
+    await render(
+      fake,
+      api,
+      state({ status: 'error', errorCode: 'stream_ended', started: true, reloadTick: 1 }),
+    )
     expect(host.querySelectorAll('.askuni-v2-turn.is-user')).toHaveLength(1)
     expect(host.querySelector('.askuni-v2-error')).toBeNull()
   })
 
-  const failedTurn = state({ status: 'error', errorCode: 'stream_ended', reloadTick: 1 })
+  const failedTurn = state({
+    status: 'error',
+    errorCode: 'stream_ended',
+    started: true,
+    reloadTick: 1,
+  })
 
   it('keeps a failed turn on screen when the turn before it only now arrives', async () => {
     const fake = fakeAdapter()
@@ -675,7 +685,26 @@ describe('a live turn becoming the stored one', () => {
       ...failedTurn,
       state: { ...failedTurn.state, proposals: [undo] },
     })
-    expect(host.querySelector('button[aria-label="Undo"]')).not.toBeNull()
+    const undoShown = () => host.querySelector('button[aria-label="Undo"]')
+    expect(undoShown()).not.toBeNull()
+    expect(host.querySelector('[aria-live]')?.textContent).toBe(
+      askUniText('en', 'askUniV2AnswerReady'),
+    )
+    // the next question drops the turn's own rows: the stored answer keeps the change
+    await render(fake, {} as AskUniProposalApi, state({ status: 'streaming', question: 'Next' }))
+    expect(undoShown()).not.toBeNull()
+  })
+
+  it('keeps Retry for a question that never started, though the same one is already answered', async () => {
+    const fake = fakeAdapter()
+    const history = Promise.withResolvers<AskUniMessagesResult>()
+    fake.loadMessages.mockReturnValueOnce(history.promise)
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming' }))
+    await act(async () => history.resolve({ ok: true, messages: [question, answer] }))
+    await render(fake, api, state({ status: 'error', errorCode: 'offline' }))
+    expect(host.querySelectorAll('.askuni-v2-turn.is-user')).toHaveLength(2)
+    expect(host.querySelector('.askuni-v2-retry')).not.toBeNull()
   })
 
   it('shows the finished answer’s own steps, and announces the one in hand', async () => {
@@ -688,11 +717,11 @@ describe('a live turn becoming the stored one', () => {
       askUniText('en', 'askUniThinking'),
     )
     // the finished answer carries one step more than the stream told
-    const thought = asAskUniStep({ tool: '', kind: 'thought', thought: 'Weighed them all.' })!
+    const second = asAskUniStep({ tool: 'list_meetings', label: 'this week' })!
     await render(
       fake,
       api,
-      state({ status: 'done', steps: [step], message: { ...answer, steps: [step, thought] } }),
+      state({ status: 'done', steps: [step], message: { ...answer, steps: [step, second] } }),
     )
     expect(host.textContent).toContain('Done in 2 steps')
   })

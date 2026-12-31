@@ -154,19 +154,13 @@ export function AskUniPanel({
       ...(selection.effort ? { effort: selection.effort } : {}),
     })
   }
-  // one save at a time, also across workspaces (the mode is the person's): the one pressed last is
-  // the one the server and the button end with
-  const saving = useRef<Promise<unknown>>(Promise.resolve())
-  const saveMode = (next: AskUniWriteMode) => {
-    const saved = saving.current.then(async () => {
-      const call = frameBridge().askUniModeSet
-      if (!call) return false
-      const r = await call({ mode: next })
-      if (r.ok) selection.setSavedMode(r.mode)
-      return r.ok
-    })
-    saving.current = saved.catch(() => {})
-    return saved
+  // main sends saves one after another, so their answers arrive in the order pressed
+  const saveMode = async (next: AskUniWriteMode) => {
+    const call = frameBridge().askUniModeSet
+    if (!call) return false
+    const r = await call({ mode: next })
+    if (r.ok) selection.setSavedMode(r.mode)
+    return r.ok
   }
   // a conversation that read text the asker did not write holds Auto back
   const tainted = conversations.items.find((c) => c.id === conversationId)?.tainted === true

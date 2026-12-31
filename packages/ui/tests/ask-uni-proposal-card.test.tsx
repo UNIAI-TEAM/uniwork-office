@@ -424,8 +424,6 @@ describe('a batch whose answer was lost', () => {
     rows,
     refused: ids.map((id) => ({ id, code: 'unknown_outcome' })),
   })
-  const unknown = 'Chưa rõ kết quả. Mở mục đó để kiểm tra.'
-
   it('says nothing once every row read again shows what was pressed', async () => {
     api.applyMany.mockResolvedValue(lost([applied('r1'), applied('r2')]))
     api.undoMany.mockResolvedValue(
@@ -439,7 +437,17 @@ describe('a batch whose answer was lost', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull()
     await press('Hoàn tác 2 thay đổi')
     expect(host.querySelector('[role="alert"]')).toBeNull()
-    expect(host.textContent).not.toContain(unknown)
+  })
+
+  it('drops an older press’s unknown once a later batch confirms the row', async () => {
+    api.apply.mockResolvedValue(lost([row('r1')]))
+    api.applyMany.mockResolvedValue({ ok: true, rows: [applied('r1'), applied('r2')] })
+    await mount([row('r1'), row('r2')])
+    await press('Áp dụng')
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    await press('Áp dụng tất cả')
+    await act(async () => (host.querySelector('.askuni-p-fold') as HTMLButtonElement).click())
+    expect(host.querySelector('[role="alert"]')).toBeNull()
   })
 
   it('still says it when a row read again is not there yet', async () => {

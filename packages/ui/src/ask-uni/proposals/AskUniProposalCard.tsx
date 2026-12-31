@@ -151,6 +151,10 @@ export function AskUniProposalCard({
   const applyAll = plan || readOnly ? [] : steps.filter(applicable)
   const unsaved = pending.some((r) => editing.has(r.id))
 
+  /** what these rows said of an earlier press is out of date: the server has answered for them */
+  const clearRowErrors = (answered: AskUniProposal[]) =>
+    setErrors((e) => ({ ...e, ...Object.fromEntries(answered.map((r) => [r.id, ''])) }))
+
   const approve = async (ids: string[], all: boolean) => {
     setCardError('')
     setBusy(true)
@@ -163,6 +167,7 @@ export function AskUniProposalCard({
       if (result.error !== 'cancelled') setCardError(result.error)
       return
     }
+    clearRowErrors(result.rows)
     if (all && ids.every(applied)) {
       setBatch(ids)
       setBatchOpen(false)
@@ -182,6 +187,7 @@ export function AskUniProposalCard({
     setBusy(true)
     const ids = undoable.map((r) => r.id)
     const result = await send(() => api.undoMany({ ...at, ids }))
+    clearRowErrors(result.rows.filter((r) => r.status === 'undone'))
     if (!result.ok && result.error !== 'cancelled') {
       const undone = (id: string) => result.rows.some((r) => r.id === id && r.status === 'undone')
       // a row whose lost answer reads as undone has nothing to warn about

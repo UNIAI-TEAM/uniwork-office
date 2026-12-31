@@ -95,11 +95,12 @@ function ErrorMark(): ReactElement {
   )
 }
 
-/** `message` with the turn's rows on it: an applied one it lacks, a newer version of one it has */
-function withTurnRows(message: AskUniMessage, rows: AskUniProposal[]): AskUniMessage {
+/** `message` with its known rows: an applied one it lacks, a newer version of one it has */
+function withKnownRows(message: AskUniMessage, rows: AskUniProposal[]): AskUniMessage {
   const byId = new Map((message.proposals ?? []).map((p) => [p.id, p]))
   let changed = false
   for (const row of rows) {
+    if (row.messageId !== message.id) continue
     const had = byId.get(row.id)
     if (had ? newer(row, had) === had : row.status !== 'applied') continue
     byId.set(row.id, row)
@@ -208,7 +209,10 @@ export function AskUniThread({
     storedEnd[0].content === state.question &&
     storedEnd[1]?.role === 'assistant'
   const grew = base !== null && stored.length >= base + 2
-  const storedFailed = state.status === 'error' && endsWithTurn && (grew || blind)
+  // a turn the server never took up is not in the history, whatever the history ends with
+  const storedFailed = state.status === 'error' && state.started && endsWithTurn && (grew || blind)
+  // the history holds the failed turn: it is answered there, whichever way that was told
+  const recovered = state.status === 'error' && (inStore || storedFailed)
   // a stopped turn has no message of its own; a thread mounted after it (the dock was collapsed and
   // expanded), or one that had not read the history, also asks for the stopped notice
   const storedStopped =
@@ -265,7 +269,7 @@ export function AskUniThread({
         state.steps.length > 0
           ? runningLine(adapter.lang, state.steps, state.draft !== '', state.thinking)
           : t('askUniThinking')
-    } else if (state.status === 'done' || storedFailed) status = t('askUniV2AnswerReady')
+    } else if (state.status === 'done' || recovered) status = t('askUniV2AnswerReady')
     else if (state.status === 'stopped') status = t('askUniV2NoticeStopped')
     else if (state.status === 'error') status = errorText()
   }
@@ -307,15 +311,19 @@ export function AskUniThread({
     liveRows.length > 0
   const liveFinished = state.status === 'done' || state.status === 'stopped'
 
-  // a history read before an Auto change landed lists the answer without it: what the turn
-  // announced is kept on it
-  const turnRows = sameConversation ? state.proposals : []
+  // a history read before an Auto change landed lists the answer without it: the rows a turn
+  // announced are kept with the pressed ones, past the next question
+  const { put } = patches
+  useEffect(() => {
+    put(state.proposals)
+  }, [state.proposals, put])
+  const knownRows = Object.values(patches.rows)
 
   // one keyed list: the live answer and the stored one it becomes share a key
   const turns = stored.map((m) => (
     <AskUniTurn
       key={m.id}
-      message={m.id === answerId ? withTurnRows(m, turnRows) : m}
+      message={withKnownRows(m, knownRows)}
       userName={userName}
       conversationId={conversationId}
       proposalState={proposalState}
