@@ -464,7 +464,8 @@ export function layoutSheetPrint(
     const css = cellCss(style, rawAt(data, values, row, column), gridlines, edges)
     return (
       `<td${span} style="${css}${overflow ? ';overflow:visible' : ''}">` +
-      `<div class="c" style="height:${round(heightPt)}pt;align-items:${align}${spill}"><span>${escapeHtml(text)}</span></div></td>`
+      // data-rc names the cell for Page Layout's clicks; print and PDF ignore it
+      `<div class="c" data-rc="${row}:${column}" style="height:${round(heightPt)}pt;align-items:${align}${spill}"><span>${escapeHtml(text)}</span></div></td>`
     )
   }
 

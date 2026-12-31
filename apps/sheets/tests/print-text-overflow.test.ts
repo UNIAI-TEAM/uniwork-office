@@ -76,7 +76,7 @@ const body = (sheet: PrintWorksheet): string =>
 /// the style of the box that holds a cell's text; the fork names no cells in the
 /// markup, so the box is found by its text
 const box = (html: string, text: string): string =>
-  new RegExp(`<div class="c" style="([^"]*)"><span>${text}</span>`).exec(html)?.[1] ?? ''
+  new RegExp(`<div class="c"[^>]* style="([^"]*)"><span>${text}</span>`).exec(html)?.[1] ?? ''
 
 describe('text running over the empty cells beside it, as Excel prints it', () => {
   it('runs left-aligned text to the right, up to the first cell that holds a value', () => {
