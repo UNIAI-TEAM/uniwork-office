@@ -424,7 +424,8 @@ export function installSplit(
   // The wheel over the top or left pane scrolls that pane: captured before
   // Univer's own handler, which would scroll the main pane instead.
   const onWheel = (event: WheelEvent): void => {
-    if (!state) return
+    // Ctrl/Cmd+wheel zooms over a pane as over the grid (wheel-zoom.ts)
+    if (!state || event.ctrlKey || event.metaKey) return
     const sheet = activeSheet()
     if (!sheet || sheet.getSheetId() !== state.sheetId) return
     const geometry = paneGeometry()
