@@ -1399,6 +1399,9 @@ export const nl = {
   appFindTitle: 'Zoeken en selecteren',
   appReplace: 'Vervangen',
   appGoTo: 'Ga naar',
+  appModeReady: 'Gereed',
+  appModeEnter: 'Invoeren',
+  appModeEdit: 'Bewerken',
   appInsertCells: 'Cellen invoegen…',
   appDeleteCells: 'Cellen verwijderen…',
   appProtectedCellBlocked:

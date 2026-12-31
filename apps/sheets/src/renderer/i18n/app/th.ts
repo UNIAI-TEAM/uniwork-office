@@ -1317,6 +1317,9 @@ export const th = {
   appFindTitle: 'ค้นหาและเลือก',
   appReplace: 'แทนที่',
   appGoTo: 'ไปที่',
+  appModeReady: 'พร้อม',
+  appModeEnter: 'ป้อน',
+  appModeEdit: 'แก้ไข',
   appInsertCells: 'แทรกเซลล์…',
   appDeleteCells: 'ลบเซลล์…',
   appProtectedCellBlocked:

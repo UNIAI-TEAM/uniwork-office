@@ -1376,6 +1376,9 @@ export const ru = {
   appFindTitle: 'Найти и выделить',
   appReplace: 'Заменить',
   appGoTo: 'Перейти',
+  appModeReady: 'Готово',
+  appModeEnter: 'Ввод',
+  appModeEdit: 'Правка',
   appInsertCells: 'Вставить ячейки…',
   appDeleteCells: 'Удалить ячейки…',
   appProtectedCellBlocked:
