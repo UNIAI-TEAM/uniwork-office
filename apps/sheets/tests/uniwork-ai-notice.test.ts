@@ -92,9 +92,7 @@ describe('UniWork AI notices (sheets panel text)', () => {
     run.text('the answer')
     const final = run.finish(done('the answer'))
     expect(final.display.split('\n\n')).toEqual([tr('aiUniworkImagesNotSent'), 'the answer'])
-    expect(tr('aiUniworkImagesNotSent')).toBe(
-      'Mind không nhận ảnh; chỉ phần chữ đã được gửi.',
-    )
+    expect(tr('aiUniworkImagesNotSent')).toBe('Mind không nhận ảnh; chỉ phần chữ đã được gửi.')
   })
 
   it('a dropped tool call and a provider boundary are notes above the answer', () => {
