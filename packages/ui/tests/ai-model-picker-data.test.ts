@@ -81,6 +81,17 @@ describe('the chip reads the host data', () => {
     )
   })
 
+  it('names a routed model as the web does, under its maker’s mark (UNI-3062)', async () => {
+    const m = await mount(uniwork('openai/gpt-6.1-sol'))
+    expect(chipText()).toBe('gpt-6.1-sol')
+    const chipMark = () => host.querySelector('.ai-model-chip .gs-provider-logo')!
+    expect(chipMark().getAttribute('data-family')).toBe('openai')
+    await m.open()
+    const current = host.querySelector('.ai-model-current')!
+    expect(current.querySelector('.ai-model-item-text')!.textContent).toBe('gpt-6.1-sol')
+    expect(current.querySelector('.gs-provider-logo')!.getAttribute('data-family')).toBe('openai')
+  })
+
   it.each([undefined, ''])(
     'reads "UniWork AI" when the model is %j (older server)',
     async (model) => {
