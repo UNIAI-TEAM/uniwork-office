@@ -182,7 +182,12 @@ import { ContinueStrip, continueDocsOf, HomeContinue } from '../doclist/Continue
 import { FilterBar, useDocListFilters } from '../doclist/FilterBar'
 import { buildRowMenu } from '../doclist/row-menu'
 import type { DocSubline } from '../doclist/DocRow'
-import { pruneSelection, selectedDocsOf, useDocSelection } from '../doclist/selection'
+import {
+  pruneSelection,
+  selectedDocsOf,
+  clearOnEscape,
+  useDocSelection,
+} from '../doclist/selection'
 import { formatListDate } from '../doclist/format'
 import { Person } from '../doclist/cells'
 import {
@@ -3897,7 +3902,15 @@ export function DocumentsHome({
                         )}
                       </>
                     )}
+                  </section>
+                )}
 
+                {/* outside the list: folder cards can hide the list while later pages hold documents */}
+                {(page.moreError || page.nextCursor || (elsewhereView && sources.nextCursor)) && (
+                  <div
+                    className="dh-pager"
+                    onKeyDown={clearOnEscape(selected.size, () => setSelected(new Set()))}
+                  >
                     {page.moreError && (
                       <p className="uw-pick-more-error" role="alert">
                         {t(UNIWORK_ERROR_KEYS[page.moreError])}
@@ -3918,7 +3931,7 @@ export function DocumentsHome({
                         </button>
                       </div>
                     )}
-                  </section>
+                  </div>
                 )}
 
                 {dropNote === 'row' && (

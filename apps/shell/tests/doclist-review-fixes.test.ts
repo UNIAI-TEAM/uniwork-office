@@ -198,6 +198,57 @@ describe('Chia sẻ: a folder on screen is counted', () => {
   })
 })
 
+describe('the pager is not part of the list that folder cards hide', () => {
+  const folder = {
+    ...file('d-1', 'Khối 6'),
+    kind: 'folder' as const,
+    format: null,
+    parentId: 'plans',
+  }
+  const openFolder = async (next: unknown) => {
+    api.uniworkFolderTree!.mockImplementation(async () =>
+      ok([{ id: 'plans', title: 'Giáo án', kind: 'folder', parentId: null, children: [] }]),
+    )
+    api.uniworkListChildren!.mockImplementation(async (query: { cursor?: string }) =>
+      query.cursor ? next : ok({ items: [folder], nextCursor: 'c1' }),
+    )
+    await mount('workspace', { initialFolderId: 'plans' })
+    expect(q('.dh-folder-card')).not.toBeNull()
+    expect(q('.dh-docs-section')).toBeNull()
+  }
+
+  it('a first page of folders still offers the next one', async () => {
+    await openFolder(ok({ items: [{ ...file('d-2'), parentId: 'plans' }], nextCursor: null }))
+    await click(q('.uw-pick-more'))
+    expect(q('.dh-docs-section')!.textContent).toContain('d-2.docx')
+    expect(q('.uw-pick-more')).toBeNull()
+  })
+
+  it('says that the next page failed', async () => {
+    await openFolder({ ok: false, error: 'network' })
+    await click(q('.uw-pick-more'))
+    expect(q('.uw-pick-more-error')).not.toBeNull()
+    expect(q('.uw-pick-more')).not.toBeNull()
+  })
+})
+
+describe('Esc on Load more clears the selection, as on the web', () => {
+  it('clears from the pager', async () => {
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: files(3), nextCursor: 'c1' }),
+    )
+    await mount()
+    await click(q('.dh-doc-row input.dh-check'))
+    expect(q('[data-bulk-bar]')).not.toBeNull()
+    await act(async () => {
+      q<HTMLButtonElement>('.uw-pick-more')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      )
+    })
+    expect(q('[data-bulk-bar]')).toBeNull()
+  })
+})
+
 describe('Bộ lọc closes when focus leaves its trigger and popover', () => {
   const trigger = () => q<HTMLButtonElement>('[data-filter="more"]')!
   const pop = () => q('.dh-filter-pop')
