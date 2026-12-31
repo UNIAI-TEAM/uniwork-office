@@ -531,6 +531,14 @@ export function uniworkId(value: string): string {
 }
 const id = uniworkId
 
+/** far past any cursor a list can build (a name sort carries one name), short of a URL's limits */
+const CURSOR_MAX = 8192
+/** a cursor is the server's opaque token: it goes back whole, or the request is refused */
+export function cursorParam(cursor: string): string {
+  if (cursor.length > CURSOR_MAX) throw new UniworkDocError('malformed_response')
+  return cursor
+}
+
 /** `{ version: { id, version } }` of one numbered version; the number must be the one asked for */
 function parseVersionId(raw: unknown, versionNo: number): string {
   const version = (raw as { version?: unknown } | null)?.version as
@@ -1028,7 +1036,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
 
     async listSharedWithMe(input) {
       const params = new URLSearchParams()
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
       applyListFilters(params, input)
@@ -1048,7 +1056,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       params.set('shared_by_me', 'true')
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       applyListFilters(params, input)
       const ws = id(input.workspaceId)
       const raw = await send({
@@ -1066,7 +1074,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       params.set('archived', '1')
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       applyListFilters(params, input)
       const ws = id(input.workspaceId)
       const raw = await send({
@@ -1081,7 +1089,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
 
     async listFavorites(input) {
       const params = new URLSearchParams()
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
       // no kind: a folder is starred like any other row (web listFavoriteDocuments)
@@ -1138,7 +1146,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       applyTypePicks(params, input.types)
       const q = typeof input.q === 'string' ? input.q.trim().slice(0, 200) : ''
       if (q) params.set('q', q)
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       if (input.sort && ['updated', 'name', 'size', 'editor'].includes(input.sort)) {
         params.set('sort', input.sort)
         params.set('order', input.order === 'asc' ? 'asc' : 'desc')
@@ -1214,7 +1222,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       params.set('parent_id', input.parentId === null ? '' : id(input.parentId))
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       applyListFilters(params, input)
       const ws = id(input.workspaceId)
       const raw = await send({
@@ -1240,7 +1248,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       if (input.shelved === true) params.set('shelved', 'true')
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       applyTypePicks(params, input.types)
       const ws = id(input.workspaceId)
       const raw = await send({
@@ -1455,7 +1463,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       params.set('shelved', 'true')
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       // the shelf never sends parent_id or archived (shelved+archived is 400)
       applyListFilters(params, {
         types: input.types,
@@ -1543,7 +1551,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       // a big tenant needs as few reads as possible
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 100)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       const raw = await send({
         method: 'GET',
         route: `/orgs/${input.orgSlug}/members`,
@@ -1558,7 +1566,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       const params = new URLSearchParams()
       const q = input.query?.trim().slice(0, 200) ?? ''
       if (q) params.set('q', q)
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
       // UNI-1953: the Documents home also lists pages (`document` = files and

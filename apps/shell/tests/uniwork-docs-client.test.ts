@@ -1264,6 +1264,31 @@ describe('document sources (UNI-1961)', () => {
     expect(fetch.mock.calls[0]![1].method).toBe('GET')
   })
 
+  // a list sorted by name carries the last name in its cursor: cut, page 2 cannot be read
+  it('sends a long cursor whole on every list, and refuses one past any sane size', async () => {
+    const lists: Array<(api: ReturnType<typeof client>, cursor: string) => Promise<unknown>> = [
+      (api, cursor) => api.listSources({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listDocuments({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listSharedWithMe({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listSharedByMe({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listTrash({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listFavorites({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listShelved({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listChildren({ workspaceId: 'ws_1', parentId: null, cursor }),
+      (api, cursor) => api.searchDocuments({ workspaceId: 'ws_1', query: 'ab', cursor }),
+      (api, cursor) => api.listOrgMembers({ orgSlug: 'uniwork', cursor }),
+    ]
+    const cursor = 'c'.repeat(900)
+    for (const list of lists) {
+      const fetch = vi.fn<FetchLike>(async () => json(200, {}))
+      // the empty answer is refused by the parsers: only the request is looked at
+      await list(client(fetch), cursor).catch(() => {})
+      expect(new URL(String(fetch.mock.calls[0]![0])).searchParams.get('cursor')).toBe(cursor)
+      await expect(list(client(fetch), 'c'.repeat(8193))).rejects.toThrow()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    }
+  })
+
   it('sends the header sort and reads which rows are documents already (UNI-3045)', async () => {
     const fetch = vi.fn<FetchLike>(async () =>
       json(200, { items: [sourceItem({ document_id: 'doc_9' })], next_cursor: null }),
