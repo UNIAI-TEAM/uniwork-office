@@ -401,3 +401,8 @@ export {
   rewriteSeqResultsXml,
   type StyledParagraph,
 } from './seq-fields'
+export {
+  dropPictureParagraphRevision,
+  pictureParagraphRevision,
+  type PictureParagraphRevision,
+} from './picture-paragraph-revision'
