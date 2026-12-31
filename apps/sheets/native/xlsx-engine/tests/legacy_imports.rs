@@ -46,7 +46,7 @@ fn xls_styles_survive_conversion_save_and_reopen() {
     let dir = tempfile::tempdir().unwrap();
     let converted = dir.path().join("converted.xlsx");
     let saved = dir.path().join("saved.xlsx");
-    convert_to_xlsx(&source, &converted).unwrap();
+    convert_to_xlsx(&source, &converted, None).unwrap();
     let styles = entry(&converted, "xl/styles.xml");
     assert!(styles.contains(r#"<name val="Arial"/>"#));
     assert!(styles.contains("<b/>"));
@@ -104,7 +104,10 @@ fn ods_inherited_ranges_survive_conversion_save_and_reopen() {
     let before = std::fs::read(&source).unwrap();
     let converted = dir.path().join("converted.xlsx");
     let saved = dir.path().join("saved.xlsx");
-    assert_eq!(convert_to_xlsx(&source, &converted).unwrap().sheets, 3);
+    assert_eq!(
+        convert_to_xlsx(&source, &converted, None).unwrap().sheets,
+        3
+    );
     let sheet = entry(&converted, "xl/worksheets/sheet1.xml");
     assert!(sheet.contains(r#"<c r="A1"><f>SUM(Data!A1:B2)</f><v>30</v></c>"#));
     assert!(sheet.contains(r#"<c r="B1"><f>SUM('Data Set'!$A$1:$B$2)</f><v>50</v></c>"#));

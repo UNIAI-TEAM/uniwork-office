@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{Read, Seek};
+use std::io::{Cursor, Read, Seek, Write};
 use std::path::Path;
 
 use calamine::{
@@ -25,6 +25,7 @@ use crate::escher::{self, Blip, BlipKind};
 use crate::ods_layout::OdsWorkbookLayout;
 use crate::spreadsheetml;
 use crate::xls_biff::{self, XlsSheetBinary};
+use crate::xls_crypt::{self, Unlock};
 use crate::xls_styles::XlsStyles;
 use crate::xlsx_package::{
     STYLES_XML, SheetArt, SheetSpec, cell_reference, escape_xml, iso_serial, worksheet_document,
@@ -40,6 +41,11 @@ struct SheetStyles {
     /// styled cell keeps the style and gains the date format (ODS)
     date_variants: HashMap<u16, (u16, u16)>,
 }
+
+/// What a workbook encrypted with a password of its owner's choosing reports
+/// without it. Seen only where nobody asks for the password, as in a merge.
+const OPEN_PASSWORD_MESSAGE: &str = "This workbook is encrypted and needs a password to open. \
+     Save it without the open password and try again.";
 
 pub struct ConvertResult {
     pub sheets: usize,
@@ -143,7 +149,50 @@ fn open_import(source: &Path) -> Result<Sheets<std::io::BufReader<File>>, calami
     open_workbook_auto(source)
 }
 
-pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, SidecarError> {
+/// The workbook stream of an .xls that carries a FILEPASS record, read whole.
+fn encrypted_stream(source: &Path) -> Option<Vec<u8>> {
+    let mut container = cfb::CompoundFile::open(File::open(source).ok()?).ok()?;
+    let mut stream = ["/Workbook", "/Book"]
+        .into_iter()
+        .find_map(|name| container.open_stream(name).ok())?;
+    let mut data = Vec::new();
+    Read::by_ref(&mut stream)
+        .take(512)
+        .read_to_end(&mut data)
+        .ok()?;
+    if !xls_crypt::has_filepass(&data) {
+        return None;
+    }
+    stream.read_to_end(&mut data).ok()?;
+    Some(data)
+}
+
+/// calamine refuses every encrypted stream and reads only from a container,
+/// so a decrypted stream goes to it in a container of its own.
+fn open_unlocked(stream: &[u8]) -> Result<Sheets<Cursor<Vec<u8>>>, calamine::Error> {
+    // calamine wants a mini stream in a version 4 container, and a workbook
+    // past the mini stream cutoff leaves none
+    let mut container =
+        cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(Vec::new()))?;
+    container.create_stream("/Workbook")?.write_all(stream)?;
+    container.flush()?;
+    let mut options = calamine::XlsOptions::default();
+    if biff8_1252(&stream[..stream.len().min(512)]) {
+        options.force_codepage = Some(1200);
+    }
+    Ok(Sheets::Xls(calamine::Xls::new_with_options(
+        container.into_inner(),
+        options,
+    )?))
+}
+
+/// `password` opens an .xls that is encrypted with a password of its owner's
+/// choosing. The converted file is not encrypted.
+pub fn convert_to_xlsx(
+    source: &Path,
+    target: &Path,
+    password: Option<&str>,
+) -> Result<ConvertResult, SidecarError> {
     let odf = source
         .extension()
         .and_then(|x| x.to_str())
@@ -151,6 +200,23 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
     if odf {
         let (workbook, layout) = crate::odf_input::open(source)?;
         return write_converted_workbook(Sheets::Ods(workbook), None, layout, target);
+    }
+    let unreadable = |error: calamine::Error| {
+        SidecarError::Workbook(format!("Unable to read the workbook: {error}"))
+    };
+    if let Some(mut stream) = encrypted_stream(source) {
+        if xls_crypt::unlock(&mut stream) == Unlock::Locked {
+            let Some(password) = password else {
+                return Err(SidecarError::Password(OPEN_PASSWORD_MESSAGE));
+            };
+            if xls_crypt::unlock_with(&mut stream, password) == Unlock::Locked {
+                return Err(SidecarError::Password("The password is incorrect."));
+            }
+        }
+        let workbook = open_unlocked(&stream).map_err(unreadable)?;
+        let binary = xls_biff::walk(&stream);
+        drop(stream);
+        return write_converted_workbook(workbook, Some(binary), None, target);
     }
     // For an unknown extension calamine also tries ODS by content. Keep its
     // other probes, but never allow that last probe to bypass the grid budget.
@@ -815,7 +881,7 @@ mod ods_layout_tests {
         zip.finish().unwrap();
 
         let target = dir.path().join("out.xlsx");
-        convert_to_xlsx(&source, &target).unwrap();
+        convert_to_xlsx(&source, &target, None).unwrap();
         let mut archive = zip::ZipArchive::new(File::open(&target).unwrap()).unwrap();
         let mut part = |name: &str| {
             let mut text = String::new();
@@ -847,6 +913,10 @@ mod tests {
     use std::io::{Read, Write};
     use zip::ZipWriter;
     use zip::write::SimpleFileOptions;
+
+    fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, SidecarError> {
+        super::convert_to_xlsx(source, target, None)
+    }
 
     fn read_entry(path: &Path, name: &str) -> String {
         let mut archive = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
@@ -1328,5 +1398,131 @@ mod tests {
         };
         let message = error.to_string();
         assert!(message.contains("Unable to read the workbook"), "{message}");
+    }
+
+    fn workbook_stream(fixture: &str) -> Vec<u8> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture);
+        let mut container = cfb::CompoundFile::open(File::open(path).unwrap()).unwrap();
+        let mut data = Vec::new();
+        container
+            .open_stream("/Workbook")
+            .unwrap()
+            .read_to_end(&mut data)
+            .unwrap();
+        data
+    }
+
+    fn write_xls(path: &Path, stream: &[u8]) {
+        let mut container = cfb::CompoundFile::create(File::create(path).unwrap()).unwrap();
+        container
+            .create_stream("/Workbook")
+            .unwrap()
+            .write_all(stream)
+            .unwrap();
+        container.flush().unwrap();
+    }
+
+    fn package_parts(path: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut archive = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
+        let mut parts: Vec<(String, Vec<u8>)> = (0..archive.len())
+            .map(|index| {
+                let mut entry = archive.by_index(index).unwrap();
+                let mut content = Vec::new();
+                entry.read_to_end(&mut content).unwrap();
+                (entry.name().unwrap().into_owned(), content)
+            })
+            .collect();
+        parts.sort();
+        parts
+    }
+
+    // The fixture is saved by LibreOffice from the `.fods` beside it
+    // (`soffice --headless --convert-to "xls:MS Excel 97"`): only its
+    // structure is protected, and for that alone the stream is RC4-encrypted
+    // under the default password (genoffice#3327).
+    #[test]
+    fn opens_a_protected_workbook_encrypted_with_the_default_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let source =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/default-password.xls");
+        assert!(encrypted_stream(&source).is_some());
+        let target = dir.path().join("converted.xlsx");
+
+        let result = convert_to_xlsx(&source, &target).unwrap();
+        assert_eq!((result.sheets, result.cells), (2, 9));
+
+        let workbook = read_entry(&target, "xl/workbook.xml");
+        assert!(workbook.contains(r#"<sheet name="Order" sheetId="1" r:id="rId1"/>"#));
+        assert!(workbook.contains(r#"<sheet name="Notes" sheetId="2" r:id="rId2"/>"#));
+        let order = read_entry(&target, "xl/worksheets/sheet1.xml");
+        assert!(order.contains(r#"<is><t xml:space="preserve">Quantity</t></is>"#));
+        assert!(order.contains(r#"<v>30</v></c>"#));
+        let notes = read_entry(&target, "xl/worksheets/sheet2.xml");
+        assert!(notes.contains("Only the quantity may be edited."));
+    }
+
+    #[test]
+    fn every_legacy_cipher_converts_like_the_plain_workbook() {
+        use crate::xls_crypt::testing::{Scheme, lock};
+        let dir = tempfile::tempdir().unwrap();
+        for fixture in [
+            "tests/fixtures/cell-styles.xls",
+            "tests/fixtures/merges-widths-picture.xls",
+            "tests/fixtures/biff8-1252.xls",
+        ] {
+            let plain = workbook_stream(fixture);
+            let plain_target = dir.path().join("plain.xlsx");
+            convert_to_xlsx(
+                &Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture),
+                &plain_target,
+            )
+            .unwrap();
+            let expected = package_parts(&plain_target);
+            for scheme in [
+                Scheme::Xor,
+                Scheme::Rc4,
+                Scheme::CryptoApi(40),
+                Scheme::CryptoApi(128),
+            ] {
+                let source = dir.path().join("locked.xls");
+                write_xls(&source, &lock(&plain, scheme, xls_crypt::DEFAULT_PASSWORD));
+                let target = dir.path().join("locked.xlsx");
+                convert_to_xlsx(&source, &target).unwrap();
+                assert_eq!(package_parts(&target), expected, "{fixture} {scheme:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_workbook_with_an_open_password_opens_with_it_only() {
+        use crate::xls_crypt::testing::{Scheme, lock};
+        let dir = tempfile::tempdir().unwrap();
+        let fixture = "tests/fixtures/cell-styles.xls";
+        let plain = workbook_stream(fixture);
+        let plain_target = dir.path().join("plain.xlsx");
+        convert_to_xlsx(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture),
+            &plain_target,
+        )
+        .unwrap();
+        let expected = package_parts(&plain_target);
+        for scheme in [Scheme::Xor, Scheme::Rc4, Scheme::CryptoApi(128)] {
+            let source = dir.path().join("locked.xls");
+            write_xls(&source, &lock(&plain, scheme, "secret"));
+            let target = dir.path().join(format!("{scheme:?}.xlsx"));
+            for (password, reason) in [
+                (None, "needs a password to open."),
+                (Some("wrong"), "The password is incorrect."),
+            ] {
+                let result = super::convert_to_xlsx(&source, &target, password);
+                let Err(SidecarError::Password(message)) = result else {
+                    panic!("{scheme:?} with {password:?}: {:?}", result.err());
+                };
+                assert!(message.contains(reason), "{message}");
+                assert!(!target.exists());
+            }
+            super::convert_to_xlsx(&source, &target, Some("secret")).unwrap();
+            assert_eq!(package_parts(&target), expected, "{scheme:?}");
+        }
     }
 }
