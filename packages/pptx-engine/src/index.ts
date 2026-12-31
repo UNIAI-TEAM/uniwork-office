@@ -2969,13 +2969,13 @@ export function editChartElement(
   // Find the chart part path (looked up from the slide rels)
   const { archive } = opened
 
-  // Find the r:id in originalXml
-  const rId = xmlAttr(el.anchor.originalXml, 'r:id')
+  // The chart tag's own r:id: a click link on the frame comes before it
+  const rId = new RegExp(chartRefPattern('[^"\'<>]+')).exec(el.anchor.originalXml)?.[3]
   if (!rId) return false
 
   // Find the chart part path in the rels
   const rel = archive.readRels(slide.path).get(rId)
-  if (!rel) return false
+  if (!rel || rel.targetMode === 'External' || !isChartRelType(rel.type)) return false
   const sourcePath = resolveTarget(slide.path, rel.target)
 
   // Read existing chart data (used to fill unspecified fields)
@@ -3085,6 +3085,10 @@ export function editChartElement(
   return true
 }
 
+/** A chart reference: the tag up to the id, its quote, the id. */
+const chartRefPattern = (rid: string): string =>
+  `(<(?:c|cx):chart\\b[^>]*\\br:id\\s*=\\s*)(["'])(${rid})\\2`
+
 /**
  * Copy-on-write for decks whose chart part is still referenced by another slide or frame:
  * clones the chart part (with its embedded workbook/style parts) before it is rewritten.
@@ -3105,7 +3109,7 @@ function ownedChartPart(
         resolveTarget(s.path, rel.target) === chartPath,
     ),
   )
-  const chartRef = `(<(?:c|cx):chart\\b[^>]*\\br:id\\s*=\\s*)(["'])${escapeRegex(rId)}\\2`
+  const chartRef = chartRefPattern(escapeRegex(rId))
   const sameSlideRefs = slide.elements.reduce(
     (n, e) => n + (e.anchor.originalXml.match(new RegExp(chartRef, 'g'))?.length ?? 0),
     0,
@@ -4191,8 +4195,9 @@ export interface ElementClipboardItem {
 
 // Quote-agnostic like the other relationship scanners: a slide written by a
 // producer that prefers single quotes still names its rIds. Copy collects with
-// this and paste renumbers with it, so both see the same attributes.
-const RID_ATTR_RE = /\b(r:(?:embed|link|id)\s*=\s*)(["'])(rId\d+)\2/g
+// this and paste renumbers with it, so both see the same attributes. An id may
+// be any name ("chartMain"), not only the rId<n> Office writes.
+const RID_ATTR_RE = /\b(r:(?:embed|link|id)\s*=\s*)(["'])([^"'<>]+)\2/g
 
 /** Copy: grab the element's current XML and the relationships it references (part paths that pictures/charts etc. point at). */
 export function copyElementData(
