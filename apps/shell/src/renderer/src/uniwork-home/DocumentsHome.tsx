@@ -589,20 +589,22 @@ export function DocumentsHome({
   const screen = screenOfSubView(subView)
   const [filters, setFilters, resetFilters] = useDocListFilters(screen)
   const [docSort, setDocSort] = useDocListSort(screen)
-  // Danh sách or Lưới of this workspace (the home and its folders)
-  const [layoutPick, setLayoutPick] = useState(() => ({
-    workspaceId,
-    layout: readLayout(workspaceId),
-  }))
-  if (layoutPick.workspaceId !== workspaceId) {
-    setLayoutPick({ workspaceId, layout: readLayout(workspaceId) })
-  }
-  const setLayout = (layout: ListLayout) => {
-    writeLayout(workspaceId, layout)
-    setLayoutPick({ workspaceId, layout })
-  }
+  // Danh sách or Lưới: the home and its folders share the workspace's pick; Với tôi keeps its
+  // own and opens as cards (web shared-by-person.tsx)
   const layoutView = subView === 'workspace' || subView === 'my-folder'
-  const gridView = layoutView && layoutPick.layout === 'grid'
+  const sharedView = subView === 'shared-with-me'
+  const layoutKey = sharedView ? `${workspaceId}:shared` : workspaceId
+  const readPick = () => ({
+    key: layoutKey,
+    layout: readLayout(layoutKey, sharedView ? 'grid' : 'list'),
+  })
+  const [layoutPick, setLayoutPick] = useState(readPick)
+  if (layoutPick.key !== layoutKey) setLayoutPick(readPick())
+  const setLayout = (layout: ListLayout) => {
+    writeLayout(layoutKey, layout)
+    setLayoutPick({ key: layoutKey, layout })
+  }
+  const gridView = (layoutView || sharedView) && layoutPick.layout === 'grid'
   const [recentSegment, setRecentSegment] = useRecentSegment()
   // the anchor is kept here: the list and the grid share it, and either goes away for the other
   const [selected, setSelected, rangeAnchor] = useDocSelection()
@@ -2453,7 +2455,7 @@ export function DocumentsHome({
     // forever, through the row menu's own gates and handlers; no details (not for folders) and no
     // live-folder command (the card of a trashed folder has no Open / Rename / Move / Trash either)
     if (screen === 'trash' || folder.archived === true) {
-      return rowMenuFor(folder).filter((item) => item.id !== 'details')
+      return rowMenuFor(folder)
     }
     const canCreate = canCreateIn(folder)
     // Mở leads every row menu (Rules board section 3); a viewer-only folder has no menu, the card opens it
@@ -2765,8 +2767,9 @@ export function DocumentsHome({
         : matched.map((doc) =>
             stars.at.has(doc.id) ? { ...doc, favoritedAt: stars.at.get(doc.id) } : doc,
           )
-    // Recent is one list, folders among the files, as the web's: no cards above it
-    if (subView === 'recent') return { folders: [], files: marked }
+    // only the home and a folder draw cards; a collection screen lists its folders among the
+    // files, as the web's
+    if (subView !== 'workspace' && subView !== 'my-folder') return { folders: [], files: marked }
     const split = splitAndSortItems(marked, folderOrder, dateLocale)
     // the index was built walking the tree, so its key order is the tree's
     const rank = new Map([...index.keys()].map((id, at) => [id, at]))
@@ -3509,7 +3512,9 @@ export function DocumentsHome({
           {driveView && drive.sidebarState.visible && searchBox}
           {/* the web hides New and Upload where the create rule says no (a viewer in a workspace folder) */}
           {/* as the web, only the home and a folder have them; a collection screen draws its title alone */}
-          {layoutView && <LayoutToggle value={layoutPick.layout} onChange={setLayout} />}
+          {(layoutView || sharedView) && (
+            <LayoutToggle value={layoutPick.layout} onChange={setLayout} />
+          )}
           {layoutView && openFolderCreatable && (
             <div className="dh-toolbar-actions">
               {folderUpload.available && folderUpload.foldersAvailable ? (
@@ -3958,6 +3963,7 @@ export function DocumentsHome({
                             screen={screen}
                             rows={tableRows}
                             sort={docSort}
+                            sharedWithMe={sharedView ? { bySharer: query.length === 0 } : undefined}
                             selected={selected}
                             onSelectedChange={setSelected}
                             anchor={rangeAnchor}

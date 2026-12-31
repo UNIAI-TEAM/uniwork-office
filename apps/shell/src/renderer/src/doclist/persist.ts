@@ -57,9 +57,10 @@ function cleanSorts(): Partial<Record<DocListScreen, SortSpec>> {
   return out
 }
 
-/** the chosen layout of a workspace; anything unreadable is the list */
-export function readLayout(workspaceId: string): ListLayout {
-  return readMap(DOCLIST_LAYOUT_KEY)[workspaceId] === 'grid' ? 'grid' : 'list'
+/** the chosen layout of a workspace (or of one of its screens); anything unreadable is `fallback` */
+export function readLayout(key: string, fallback: ListLayout = 'list'): ListLayout {
+  const value = readMap(DOCLIST_LAYOUT_KEY)[key]
+  return value === 'grid' || value === 'list' ? value : fallback
 }
 
 export function writeLayout(workspaceId: string, layout: ListLayout): void {

@@ -842,9 +842,10 @@ export function parseSharedWithMe(
   const documents: UniworkDocSummary[] = []
   for (const value of body.documents) {
     const row = record(value)
-    // "shared with me" is the library: files (and pages when asked), a folder is never shared
-    if (row.kind === 'page' && includePages) {
-      documents.push(summaryRow(row, workspaceId, 'page'))
+    // "shared with me" is the library: files; the Documents home asks for its pages and folders
+    // too, as the web lists them
+    if ((row.kind === 'page' || row.kind === 'folder') && includePages) {
+      documents.push(summaryRow(row, workspaceId, row.kind))
       continue
     }
     if (row.kind !== 'file') continue

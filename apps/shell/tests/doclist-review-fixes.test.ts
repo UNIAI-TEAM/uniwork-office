@@ -165,10 +165,10 @@ describe('Chia sẻ: a folder on screen is counted', () => {
     )
     await mount('shared-with-me')
     expect(q('.dh-tab[data-tab="shared-with-me"]')!.textContent).toBe('Với tôi · 1')
-    // the folder card is what was shared: the screen must not also say nothing was
-    expect(q('.dh-folder-card')).not.toBeNull()
+    // the folder is one of the shared rows, as the web: no folder card, and nothing says "empty"
+    expect(q('.dh-grid-card[data-doc-id="d-1"]')).not.toBeNull()
+    expect(q('.dh-folder-card')).toBeNull()
     expect(q('.dh-empty-state')).toBeNull()
-    expect(q('.dh-docs-section')).toBeNull()
   })
 
   it('says nothing is missing under a search that finds only a folder', async () => {

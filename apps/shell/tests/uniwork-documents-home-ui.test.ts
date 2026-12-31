@@ -61,6 +61,8 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    // Với tôi opens as cards (UNI-3045); the tests here read its table
+    localStorage.setItem('uniwork.wb.doclist.layout', JSON.stringify({ 'ws-1:shared': 'list' }))
     localStorage.setItem('genoffice.lang', 'vi')
     document.documentElement.lang = 'vi'
 

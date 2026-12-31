@@ -118,7 +118,8 @@ export function buildRowMenu({
   // a trashed row is the trash row wherever it is listed (a search hit)
   if (screen === 'trash' || doc.archived === true) {
     if (doc.canManage === true) add('restore', label('dlActRestore'), OPEN)
-    add('details', label('dlActDetails'), OPEN)
+    // as the web: a folder has no details
+    if (doc.kind !== 'folder') add('details', label('dlActDetails'), OPEN)
     // Xóa vĩnh viễn (UNI-2078): its own group after a divider, red, and it asks first
     if (rowCanPurge(doc)) add('purge', label('dlActPurge'), KEEP, { danger: true, confirm: true })
     return items

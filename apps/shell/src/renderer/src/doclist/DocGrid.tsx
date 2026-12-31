@@ -1,14 +1,8 @@
 import { FileBadge } from '../FileBadge'
 import { useI18n } from '../locale'
 import { RenameField } from '../UniworkDocActions'
-import {
-  DOC_NAME_ERROR_KEYS,
-  docExtension,
-  renameFormatOf,
-  renameParts,
-} from '../uniwork-docs-model'
+import { DOC_NAME_ERROR_KEYS, renameFormatOf, renameParts } from '../uniwork-docs-model'
 import { FolderMenu, type FolderMenuItem } from '../uniwork-folders/FolderMenu'
-import { isFolderEntry } from '../uniwork-folders/uniwork-folders-model'
 import {
   rowSizeBytes,
   type DocumentsHomeDoc,
@@ -21,11 +15,13 @@ import { levelLine } from './access'
 import { canShareRow } from './share-gate'
 import { Person } from './cells'
 import type { DocListScreen, SortSpec } from './columns'
-import { previewTypeOf, previewTypeOfExt } from './ContinueStrip'
+import { DocGlyph, previewTypeOf, previewTypeOfExt } from './ContinueStrip'
 import { ShareGlyph, StarGlyph, type DocRowRename } from './DocRow'
 import { formatBytes, formatListDate } from './format'
 import type { ListLayout } from './persist'
 import { clearOnEscape, toggleRange, type RangeAnchor } from './selection'
+import { groupBySharer, SharedCardAside, SharerHead } from './SharedByPerson'
+import { groupBySharer, SharedCardAside, SharerHead } from './SharedByPerson'
 import {
   editorAvatarUrlOf,
   editorNameOf,
@@ -90,12 +86,13 @@ export function LayoutToggle({
 /**
  * Lưới (web documents-grid.tsx): one card per row of the list, in the list's own order, with its
  * open command and menu; a document has selection and rename too, a file of another module does
- * not. The folders stay the folder cards above.
+ * not. On the home and in a folder the folders are the cards above, so no row here is one.
  */
 export function DocGrid({
   screen,
   rows,
   sort,
+  sharedWithMe,
   selected,
   onSelectedChange,
   anchor,
@@ -116,6 +113,8 @@ export function DocGrid({
   rows: readonly DocumentsHomeTableRow[]
   /** the sort the person chose in the list; null = the screen default */
   sort: SortSpec | null
+  /** Với tôi: wide cards with the level and Mới, under a head per sharer unless searching */
+  sharedWithMe?: { bySharer: boolean }
   selected: ReadonlySet<string>
   onSelectedChange: (next: Set<string>) => void
   /** where a Shift-click ranges from: the screen keeps it, the list shares it */
@@ -139,10 +138,11 @@ export function DocGrid({
     screen,
     rows.flatMap((row) => (row.type === 'doc' ? [row.doc] : [])),
   )
-  const shown = sortTableRows(rows, effectiveSort(screen, sort, present)).filter(
-    (row) => row.type === 'source' || !isFolderEntry(row.doc),
-  )
-  const docs = shown.flatMap((row) => (row.type === 'doc' ? [row.doc] : []))
+  const shown = sortTableRows(rows, effectiveSort(screen, sort, present))
+  const sorted = shown.flatMap((row) => (row.type === 'doc' ? [row.doc] : []))
+  const groups = sharedWithMe?.bySharer ? groupBySharer(sorted) : null
+  // the order on screen, which a Shift-click ranges over
+  const docs = groups ? groups.flatMap((group) => group.docs) : sorted
   const now = new Date()
   const toggle = (id: string, on: boolean, range: boolean) => {
     const ids = docs.map((d) => d.id)
@@ -150,13 +150,15 @@ export function DocGrid({
     anchor.current = id
   }
 
-  return (
+  const onEscape = clearOnEscape(selected.size, () => onSelectedChange(new Set()))
+  const cards = (list: readonly DocumentsHomeTableRow[]) => (
     <ul
       className="dh-doc-grid"
+      data-wide={sharedWithMe ? true : undefined}
       aria-label={label}
-      onKeyDown={clearOnEscape(selected.size, () => onSelectedChange(new Set()))}
+      onKeyDown={groups ? undefined : onEscape}
     >
-      {shown.map((row) => {
+      {list.map((row) => {
         if (row.type === 'source') {
           const { source } = row
           const ext = sourceExtension(source)
@@ -214,7 +216,6 @@ export function DocGrid({
           )
         }
         const { doc } = row
-        const ext = doc.kind === 'page' ? 'page' : docExtension(doc)
         const editor = editorNameOf(doc)
         const bytes = rowSizeBytes({ type: 'doc', id: doc.id, doc })
         const hint = [levelLine(doc, t), bytes == null ? null : formatBytes(bytes, dateLocale)]
@@ -228,12 +229,12 @@ export function DocGrid({
             data-type={previewTypeOf(doc)}
             aria-hidden="true"
           >
-            <FileBadge ext={ext} size={48} />
+            <DocGlyph doc={doc} size={48} />
           </span>
         )
         const meta = (
           <span className="dh-continue-meta">
-            <FileBadge ext={ext} size={24} />
+            <DocGlyph doc={doc} size={24} />
             <span className="dh-continue-text">
               {renaming ? (
                 <RenameField
@@ -265,6 +266,7 @@ export function DocGrid({
                 </span>
               </span>
             </span>
+            {sharedWithMe && <SharedCardAside doc={doc} />}
           </span>
         )
         return (
@@ -356,5 +358,18 @@ export function DocGrid({
         )
       })}
     </ul>
+  )
+
+  if (!groups) return cards(shown)
+  const rowOf = new Map(shown.map((row) => [row.id, row]))
+  return (
+    <div className="dh-sharers" onKeyDown={onEscape}>
+      {groups.map((group) => (
+        <section key={group.key} className="dh-sharer">
+          <SharerHead group={group} />
+          {cards(group.docs.map((doc) => rowOf.get(doc.id)!))}
+        </section>
+      ))}
+    </div>
   )
 }

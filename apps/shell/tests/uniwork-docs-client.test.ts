@@ -1216,12 +1216,13 @@ describe('UniNote pages on the library lists (UNI-1953 CT1-1)', () => {
     expect(shared.documents.map((d) => d.id)).toEqual(['f1'])
   })
 
-  it('listSharedWithMe with includePages keeps the page row as a page', async () => {
+  it('listSharedWithMe with includePages keeps pages and shared folders, as the web', async () => {
     const { api } = serve()
     const shared = await api.listSharedWithMe({ workspaceId: 'ws_1', includePages: true })
     expect(shared.documents.map((d) => [d.id, d.kind])).toEqual([
       ['f1', 'file'],
       ['p1', 'page'],
+      ['d1', 'folder'],
     ])
   })
 })

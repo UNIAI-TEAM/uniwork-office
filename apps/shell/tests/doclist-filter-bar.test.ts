@@ -121,6 +121,8 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    // Với tôi opens as cards (UNI-3045); the tests here read its table
+    localStorage.setItem('uniwork.wb.doclist.layout', JSON.stringify({ 'ws-1:shared': 'list' }))
     localStorage.setItem('genoffice.lang', 'vi')
     document.documentElement.lang = 'vi'
     vi.useFakeTimers({ toFake: ['Date'], now: NOW })
@@ -1423,15 +1425,15 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       expect(rowIds()).toContain('fold-x')
     })
 
-    it('with the switch on, shared-with-me drops the folder cards under a pick and brings them back', async () => {
+    it('with the switch on, shared-with-me drops its folder rows under a pick and brings them back', async () => {
       q0.hidesFolders = true
       await remount('shared-with-me')
-      expect(cardIds()).toEqual(['fold-x'])
-      await chip('docx')
       expect(cardIds()).toEqual([])
-      expect(host.querySelector('.dh-folders-section')).toBeNull()
+      expect(rowIds()).toContain('fold-x')
       await chip('docx')
-      expect(cardIds()).toEqual(['fold-x'])
+      expect(rowIds()).not.toContain('fold-x')
+      await chip('docx')
+      expect(rowIds()).toContain('fold-x')
     })
 
     it('with the switch on, recent drops its folder rows under a pick and brings them back', async () => {

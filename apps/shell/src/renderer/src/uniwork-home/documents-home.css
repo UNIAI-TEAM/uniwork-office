@@ -3240,3 +3240,94 @@ p.dh-drive-panel-muted {
   width: 75%;
   height: 75%;
 }
+
+/* Chia sẻ › Với tôi (web shared-by-person.tsx): wide cards, one column of them per person */
+.dh-doc-grid[data-wide] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+
+.dh-sharers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 384px), 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.dh-sharer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dh-sharer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dh-sharer-head .dh-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+
+.dh-sharer-text {
+  min-width: 0;
+}
+
+.dh-sharer-name,
+.dh-sharer-when {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dh-sharer-name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.dh-sharer-when {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.dh-shared-aside {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dh-level-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.dh-share-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--info);
+}
+
+.dh-share-new::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  content: '';
+}

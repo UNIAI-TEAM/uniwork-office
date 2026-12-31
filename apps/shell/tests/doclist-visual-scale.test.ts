@@ -315,6 +315,8 @@ describe('DocumentsHome: the Sao button of "Sao · ⋯" (A-REC row 12)', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    // Với tôi opens as cards (UNI-3045); the tests here read its table
+    localStorage.setItem('uniwork.wb.doclist.layout', JSON.stringify({ 'ws-1:shared': 'list' }))
     localStorage.setItem('genoffice.lang', 'vi')
     document.documentElement.lang = 'vi'
     vi.useFakeTimers({ toFake: ['Date'], now: NOW })
