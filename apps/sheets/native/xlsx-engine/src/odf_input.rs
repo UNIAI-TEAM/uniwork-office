@@ -12,8 +12,9 @@ use crate::{SidecarError, xml_util::copy_entry_bounded};
 
 const CELLS: u64 = 1_000_000;
 const TEXT_BYTES: u64 = 32 << 20;
-/// `styles.xml` only feeds the layout; a larger one is left unread.
+/// `styles.xml` and `meta.xml` only feed the layout; a larger one is left unread.
 const STYLES_BYTES: u64 = 4 << 20;
+const META_BYTES: u64 = 1 << 20;
 const MIME: &[u8] = b"application/vnd.oasis.opendocument.spreadsheet";
 const TEMPLATE: &[u8] = b"application/vnd.oasis.opendocument.spreadsheet-template";
 
@@ -168,10 +169,11 @@ pub(crate) fn open(
     }
     let xml = part("content.xml", 16 << 20)?;
     check_grid(&xml, CELLS, TEXT_BYTES)?;
-    // The layout is optional: a missing or unreadable styles part must not
-    // refuse a workbook whose cells are fine.
+    // The layout is optional: a missing or unreadable styles or metadata part
+    // must not refuse a workbook whose cells are fine.
     let styles = part("styles.xml", STYLES_BYTES).unwrap_or_default();
-    let layout = read_ods_layout(&xml, &styles);
+    let meta = part("meta.xml", META_BYTES).unwrap_or_default();
+    let layout = read_ods_layout(&xml, &styles, &meta);
 
     // Pass only the verified bytes to the parser. It must not reopen a file
     // that changed after validation or inflate an unrelated package part.

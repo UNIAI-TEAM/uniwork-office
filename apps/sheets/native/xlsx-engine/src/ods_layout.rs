@@ -2,11 +2,11 @@
 //! values and formulas, but the column widths, hand-set row heights, hidden
 //! columns, merged areas and the page header/footer live in the package's
 //! `content.xml` and `styles.xml` (ODF 1.2 part 1, §9.1 tables, §16.8 page
-//! styles). Without them every column opens at the default width, long text
+//! styles), and the title a header can show in `meta.xml`. Without them every column opens at the default width, long text
 //! is cut at the next cell, and the printed pages lose their running header
 //! and page numbers.
 //!
-//! Both parts are a stranger's XML. `odf_input` hands over the bytes it has
+//! All three are a stranger's XML. `odf_input` hands over the bytes it has
 //! size-capped, and everything built from them here has its own bound: this
 //! reader matches namespaces, so it cannot lean on the grid budget, which
 //! counts the prefixed names the cell reader sees.
@@ -19,6 +19,7 @@ use roxmltree::{Document, Node};
 const TABLE_NS: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 const STYLE_NS: &str = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
 const TEXT_NS: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+const DC_NS: &str = "http://purl.org/dc/elements/1.1/";
 
 /// The xlsx width unit is the default face's digit: Calibri 11, 7px at 96 dpi,
 /// in every workbook this importer writes.
@@ -90,17 +91,21 @@ pub(crate) struct OdsWorkbookLayout {
     pub date_variants: HashMap<u16, (u16, u16)>,
 }
 
-/// The layout of every sheet, from the `content.xml` and `styles.xml` of an
-/// `.ods`; `None` when the content cannot be read, which leaves the cells as
-/// calamine gives them.
-pub(crate) fn read_ods_layout(content: &[u8], styles: &[u8]) -> Option<OdsWorkbookLayout> {
+/// The layout of every sheet, from the `content.xml`, `styles.xml` and
+/// `meta.xml` of an `.ods`; `None` when the content cannot be read, which
+/// leaves the cells as calamine gives them.
+pub(crate) fn read_ods_layout(
+    content: &[u8],
+    styles: &[u8],
+    meta: &[u8],
+) -> Option<OdsWorkbookLayout> {
     let content = parse_bounded(content)?;
     let styles_doc = parse_bounded(styles);
 
     let automatic = automatic_styles(content.root_element());
     let master_pages = styles_doc
         .as_ref()
-        .map(|doc| master_pages(doc.root_element()))
+        .map(|doc| master_pages(doc.root_element(), &title_code(meta)))
         .unwrap_or_default();
 
     let mut formats = CellFormats::new(
@@ -124,6 +129,27 @@ pub(crate) fn read_ods_layout(content: &[u8], styles: &[u8]) -> Option<OdsWorkbo
         styles_xml,
         date_variants,
     })
+}
+
+/// What a `text:title` field reads in xlsx header/footer codes: the document's
+/// title as literal text, or the file name field for a document without one,
+/// which is what LibreOffice shows there.
+fn title_code(meta: &[u8]) -> String {
+    let title = parse_bounded(meta).and_then(|doc| {
+        let title = doc.descendants().find(|node| {
+            node.tag_name().namespace() == Some(DC_NS) && node.tag_name().name() == "title"
+        })?;
+        let text: String = title
+            .text()?
+            .trim()
+            .chars()
+            // Excel's header holds no more
+            .take(MAX_NAME_BYTES)
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        (!text.is_empty()).then(|| text.replace('&', "&&"))
+    });
+    title.unwrap_or_else(|| "&F".to_string())
 }
 
 /// roxmltree recurses over elements and compares an element's attributes
@@ -223,7 +249,7 @@ struct HeaderFooter {
     margins: Option<String>,
 }
 
-fn master_pages(root: Node) -> HashMap<String, HeaderFooter> {
+fn master_pages(root: Node, title: &str) -> HashMap<String, HeaderFooter> {
     let layouts: HashMap<&str, Node> = root
         .descendants()
         .filter(|node| node.tag_name().namespace() == Some(STYLE_NS))
@@ -244,7 +270,7 @@ fn master_pages(root: Node) -> HashMap<String, HeaderFooter> {
             page.children()
                 .find(|child| child.tag_name().name() == local)
                 .filter(|node| node.attribute((STYLE_NS, "display")) != Some("false"))
-                .and_then(header_footer_codes)
+                .and_then(|node| header_footer_codes(node, title))
                 .filter(|codes| codes.len() <= MAX_HEADER_BYTES)
         };
         let shown = |local: &str| {
@@ -272,11 +298,11 @@ fn master_pages(root: Node) -> HashMap<String, HeaderFooter> {
 /// A `style:header` / `style:footer` as xlsx header/footer codes: its three
 /// regions as `&L`, `&C`, `&R`, or its bare paragraphs centred (a page style
 /// without regions shows its text in the middle). `None` when it holds no text.
-fn header_footer_codes(part: Node) -> Option<String> {
+fn header_footer_codes(part: Node, title: &str) -> Option<String> {
     let region = |local: &str| {
         part.children()
             .find(|child| child.tag_name().name() == local)
-            .map(paragraphs_codes)
+            .map(|region| paragraphs_codes(region, title))
             .filter(|text| !text.is_empty())
     };
     let left = region("region-left");
@@ -288,7 +314,7 @@ fn header_footer_codes(part: Node) -> Option<String> {
             .filter_map(|(code, text)| text.map(|text| format!("{code}{text}")))
             .collect::<String>()
     } else {
-        let text = paragraphs_codes(part);
+        let text = paragraphs_codes(part, title);
         if text.is_empty() {
             return None;
         }
@@ -298,22 +324,30 @@ fn header_footer_codes(part: Node) -> Option<String> {
 }
 
 /// The paragraphs under `node`, one line each, with their fields as codes.
-fn paragraphs_codes(node: Node) -> String {
-    node.children()
-        .filter(|child| {
-            child.tag_name().namespace() == Some(TEXT_NS) && child.tag_name().name() == "p"
-        })
-        .map(|paragraph| {
-            let mut text = String::new();
-            inline_codes(paragraph, &mut text);
-            text
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+fn paragraphs_codes(node: Node, title: &str) -> String {
+    let mut text = String::new();
+    let paragraphs = node.children().filter(|child| {
+        child.tag_name().namespace() == Some(TEXT_NS) && child.tag_name().name() == "p"
+    });
+    for (index, paragraph) in paragraphs.enumerate() {
+        if index > 0 {
+            text.push('\n');
+        }
+        inline_codes(paragraph, title, &mut text);
+        if text.len() > MAX_HEADER_BYTES {
+            break;
+        }
+    }
+    text
 }
 
-fn inline_codes(node: Node, out: &mut String) {
+fn inline_codes(node: Node, title: &str, out: &mut String) {
     for child in node.children() {
+        // an oversized header is dropped, so stop growing it: every title field
+        // repeats the whole title
+        if out.len() > MAX_HEADER_BYTES {
+            return;
+        }
         if child.is_text() {
             // a literal ampersand is doubled in header/footer codes
             out.push_str(&child.text().unwrap_or_default().replace('&', "&&"));
@@ -326,7 +360,8 @@ fn inline_codes(node: Node, out: &mut String) {
             "sheet-name" => out.push_str("&A"),
             "page-number" => out.push_str("&P"),
             "page-count" => out.push_str("&N"),
-            "title" | "file-name" => out.push_str("&F"),
+            "title" => out.push_str(title),
+            "file-name" => out.push_str("&F"),
             "date" => out.push_str("&D"),
             "time" => out.push_str("&T"),
             "s" => {
@@ -339,7 +374,7 @@ fn inline_codes(node: Node, out: &mut String) {
             }
             "tab" => out.push(' '),
             "line-break" => out.push('\n'),
-            _ => inline_codes(child, out),
+            _ => inline_codes(child, title, out),
         }
     }
 }
@@ -437,25 +472,21 @@ fn sheet_layout(
                 && run <= MAX_RUN
                 && cell_run <= MAX_RUN
             {
-                let style = style_name(cell, "style-name")
-                    .or(row_cell_style)
-                    .or_else(|| {
-                        // the spans are in column order and do not overlap
-                        let after = column_cell_style
-                            .partition_point(|(first, _, _)| *first <= cell_column);
-                        column_cell_style[..after]
-                            .last()
-                            .filter(|(_, end, _)| cell_column < *end)
-                            .map(|(_, _, style)| style.as_str())
-                    })
-                    .unwrap_or("Default");
-                let area = u64::from(repeat) * u64::from(cell_repeat);
-                if let Some(index) = formats.plain(style)
-                    && Budget::take(&mut budget.styled_cells, area)
-                {
-                    for r in row..row + repeat {
-                        for c in cell_column..cell_column + cell_repeat {
-                            layout.cell_styles.insert((r, c), index);
+                let own = style_name(cell, "style-name").or(row_cell_style);
+                // a run past what may still be styled is left as it is
+                if u64::from(repeat) * u64::from(cell_repeat) <= budget.styled_cells {
+                    // a repeated cell with no style of its own takes the default
+                    // of the column each copy lands in
+                    for c in cell_column..cell_column + cell_repeat {
+                        let style = own
+                            .or_else(|| column_default(&column_cell_style, c))
+                            .unwrap_or("Default");
+                        if let Some(index) = formats.plain(style)
+                            && Budget::take(&mut budget.styled_cells, u64::from(repeat))
+                        {
+                            for r in row..row + repeat {
+                                layout.cell_styles.insert((r, c), index);
+                            }
                         }
                     }
                 }
@@ -463,15 +494,27 @@ fn sheet_layout(
             // a span stops at the edge of the grid
             let across = repeated(cell, "number-columns-spanned").min(MAX_COLUMN - cell_column);
             let down = repeated(cell, "number-rows-spanned").min(MAX_ROW - row);
-            if is_table(cell, "table-cell")
-                && (across > 1 || down > 1)
-                && Budget::take(&mut budget.merges, 1)
-            {
-                merges.push(format!(
-                    r#"<mergeCell ref="{}:{}"/>"#,
-                    crate::xlsx_package::cell_reference(row, cell_column),
-                    crate::xlsx_package::cell_reference(row + down - 1, cell_column + across - 1),
-                ));
+            if is_table(cell, "table-cell") && (across > 1 || down > 1) {
+                // a repeated row repeats its merges. One spanning rows cannot
+                // (the copies would overlap), and past MAX_RUN the run is padding
+                let copies = if down == 1 && run <= MAX_RUN {
+                    repeat
+                } else {
+                    1
+                };
+                for first in row..row + copies {
+                    if !Budget::take(&mut budget.merges, 1) {
+                        break;
+                    }
+                    merges.push(format!(
+                        r#"<mergeCell ref="{}:{}"/>"#,
+                        crate::xlsx_package::cell_reference(first, cell_column),
+                        crate::xlsx_package::cell_reference(
+                            first + down - 1,
+                            cell_column + across - 1
+                        ),
+                    ));
+                }
             }
             cell_column += cell_repeat;
         }
@@ -515,6 +558,16 @@ fn sheet_layout(
         layout.header_footer_xml = format!("{margins}{header_footer}");
     }
     layout
+}
+
+/// The default cell style of the column, from spans that are in column order
+/// and do not overlap.
+fn column_default(spans: &[(u32, u32, String)], column: u32) -> Option<&str> {
+    let after = spans.partition_point(|(first, _, _)| *first <= column);
+    spans[..after]
+        .last()
+        .filter(|(_, end, _)| column < *end)
+        .map(|(_, _, style)| style.as_str())
 }
 
 const FO_NS: &str = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
@@ -1197,7 +1250,107 @@ mod tests {
     use super::*;
 
     fn layout_of(content: &str, styles: &str) -> Option<OdsWorkbookLayout> {
-        read_ods_layout(content.as_bytes(), styles.as_bytes())
+        read_ods_layout(content.as_bytes(), styles.as_bytes(), b"")
+    }
+
+    /// A one-sheet `content.xml` with these automatic styles and table body.
+    fn one_sheet(styles: &str, table: &str) -> String {
+        format!(
+            r#"<office:document-content {NS}><office:automatic-styles>{styles}</office:automatic-styles><office:body><office:spreadsheet><table:table>{table}</table:table></office:spreadsheet></office:body></office:document-content>"#
+        )
+    }
+
+    #[test]
+    fn repeated_cells_take_the_default_style_of_their_own_columns() {
+        let content = one_sheet(
+            r#"<style:style style:name="percent" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>
+<style:style style:name="money" style:family="table-cell"><style:text-properties fo:font-style="italic"/></style:style>"#,
+            r#"<table:table-column table:default-cell-style-name="percent"/><table:table-column table:default-cell-style-name="money"/><table:table-column/>
+<table:table-row table:number-rows-repeated="2"><table:table-cell table:number-columns-repeated="3" office:value-type="float" office:value="1"/></table:table-row>"#,
+        );
+        let layout = layout_of(&content, "").unwrap();
+        let styled = &layout.sheets[0].cell_styles;
+        let percent = styled[&(0, 0)];
+        let money = styled[&(0, 1)];
+        assert_ne!(percent, money);
+        assert_eq!((styled[&(1, 0)], styled[&(1, 1)]), (percent, money));
+        // the third column has no default
+        assert_eq!(styled.len(), 4);
+    }
+
+    #[test]
+    fn a_repeated_row_repeats_its_merges_up_to_a_bound() {
+        let merged =
+            r#"<table:table-cell table:number-columns-spanned="2"/><table:covered-table-cell/>"#;
+        let merges_of = |repeat: u32| {
+            let content = one_sheet(
+                "",
+                &format!(
+                    r#"<table:table-row table:number-rows-repeated="{repeat}">{merged}</table:table-row>"#
+                ),
+            );
+            layout_of(&content, "").unwrap().sheets[0]
+                .merges_xml
+                .clone()
+        };
+        assert_eq!(
+            merges_of(2),
+            r#"<mergeCells count="2"><mergeCell ref="A1:B1"/><mergeCell ref="A2:B2"/></mergeCells>"#
+        );
+        assert!(merges_of(MAX_RUN).starts_with(r#"<mergeCells count="16384">"#));
+        // a run to the format's edge is padding
+        assert!(merges_of(1_048_576).starts_with(r#"<mergeCells count="1">"#));
+
+        // many long runs stop at the workbook's budget
+        let rows = format!(
+            r#"<table:table-row table:number-rows-repeated="16384">{merged}</table:table-row>"#
+        )
+        .repeat(10);
+        let layout = layout_of(&one_sheet("", &rows), "").unwrap();
+        assert!(
+            layout.sheets[0]
+                .merges_xml
+                .starts_with(r#"<mergeCells count="100000">"#)
+        );
+    }
+
+    #[test]
+    fn a_title_field_reads_the_document_title_and_a_file_name_field_stays_one() {
+        let content = one_sheet("", "<table:table-column/>");
+        let header_of = |meta: &str, paragraphs: &str| {
+            let styles = format!(
+                r#"<office:document-styles {NS}><office:master-styles><style:master-page style:name="Default"><style:header>{paragraphs}</style:header></style:master-page></office:master-styles></office:document-styles>"#
+            );
+            read_ods_layout(content.as_bytes(), styles.as_bytes(), meta.as_bytes())
+                .unwrap()
+                .sheets[0]
+                .header_footer_xml
+                .clone()
+        };
+        let meta = |title: &str| {
+            format!(
+                r#"<office:document-meta {NS} xmlns:dc="http://purl.org/dc/elements/1.1/"><office:meta><dc:title>{title}</dc:title></office:meta></office:document-meta>"#
+            )
+        };
+        let fields = "<text:p><text:title>cached</text:title> / <text:file-name/></text:p>";
+        assert_eq!(
+            header_of(&meta("Annual Plan"), fields),
+            "<headerFooter><oddHeader>&amp;CAnnual Plan / &amp;F</oddHeader></headerFooter>"
+        );
+        // a literal ampersand is doubled, so `&P` in a title is not a page number
+        assert_eq!(
+            header_of(&meta("R&amp;D &amp;P"), "<text:p><text:title/></text:p>"),
+            "<headerFooter><oddHeader>&amp;CR&amp;&amp;D &amp;&amp;P</oddHeader></headerFooter>"
+        );
+        for untitled in [String::new(), meta("  "), "not xml".to_string()] {
+            assert_eq!(
+                header_of(&untitled, "<text:p><text:title/></text:p>"),
+                "<headerFooter><oddHeader>&amp;C&amp;F</oddHeader></headerFooter>"
+            );
+        }
+        // a title repeated past what a header holds drops the header
+        let crowded = format!("<text:p>{}</text:p>", "<text:title/>".repeat(10_000));
+        assert_eq!(header_of(&meta(&"t".repeat(100_000)), &crowded), "");
     }
 
     const NS: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0""#;

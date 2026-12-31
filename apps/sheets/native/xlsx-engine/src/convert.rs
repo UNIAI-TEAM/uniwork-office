@@ -864,7 +864,7 @@ mod ods_layout_tests {
             r#"<office:document-content {ns}><office:automatic-styles><style:style style:name="co1" style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:style><style:style style:name="ce1" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="S1"><table:table-column table:style-name="co1"/><table:table-row><table:table-cell table:style-name="ce1" table:number-columns-spanned="2" office:value-type="date" office:date-value="2026-03-05"/><table:covered-table-cell/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"#
         );
         let styles = format!(
-            r#"<office:document-styles {ns}><office:master-styles><style:master-page style:name="Default"><style:header><text:p>Head</text:p></style:header></style:master-page></office:master-styles></office:document-styles>"#
+            r#"<office:document-styles {ns}><office:master-styles><style:master-page style:name="Default"><style:header><text:p>Head <text:title/></text:p></style:header></style:master-page></office:master-styles></office:document-styles>"#
         );
         let mut zip = zip::ZipWriter::new(File::create(&source).unwrap());
         let stored = zip::write::SimpleFileOptions::default()
@@ -874,6 +874,10 @@ mod ods_layout_tests {
             ("META-INF/manifest.xml", "<manifest/>"),
             ("content.xml", content.as_str()),
             ("styles.xml", styles.as_str()),
+            (
+                "meta.xml",
+                r#"<office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><office:meta><dc:title>Annual Plan</dc:title></office:meta></office:document-meta>"#,
+            ),
         ] {
             zip.start_file(name, stored).unwrap();
             zip.write_all(body.as_bytes()).unwrap();
@@ -898,7 +902,7 @@ mod ods_layout_tests {
             // the date keeps the bold style through its short-date twin
             r#"<c r="A1" s="4">"#,
             r#"<mergeCell ref="A1:B1"/>"#,
-            "<oddHeader>&amp;CHead</oddHeader>",
+            "<oddHeader>&amp;CHead Annual Plan</oddHeader>",
         ] {
             assert!(sheet.contains(expected), "{expected} in {sheet}");
         }
