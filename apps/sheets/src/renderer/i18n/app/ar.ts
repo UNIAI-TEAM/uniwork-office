@@ -1334,6 +1334,7 @@ export const ar = {
   appFindTitle: 'بحث وتحديد',
   appReplace: 'استبدال',
   appGoTo: 'الانتقال إلى',
+  appFindSelect: 'بحث وتحديد',
   appModeReady: 'جاهز',
   appModeEnter: 'إدخال',
   appModeEdit: 'تحرير',

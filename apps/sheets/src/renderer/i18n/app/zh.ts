@@ -1300,6 +1300,7 @@ export const zh = {
   appFindTitle: '查找和选择',
   appReplace: '替换',
   appGoTo: '定位',
+  appFindSelect: '查找和选择',
   appModeReady: '就绪',
   appModeEnter: '输入',
   appModeEdit: '编辑',

@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 import type { FUniver } from '@univerjs/core/facade'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+import {
+  launchShell,
+  closeAndSaveVideo,
+  waitForPageWithUrl,
+  screenshotPath,
+  revealRibbonControl as reveal,
+} from './helpers'
 import { waitForWorkbook } from './fixtures/sheets-grid'
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
@@ -44,8 +50,12 @@ test.describe('sheets: ribbon batch-1 features', () => {
           value: async () => [{ family: 'Arial' }, { family: 'Fixture Local Font' }],
         })
       })
-      const font = page.getByRole('button', { name: 'Font family', exact: true })
-      await font.click()
+      const font = page.getByRole('button', {
+        name: 'Font family',
+        exact: true,
+        includeHidden: true,
+      })
+      await (await reveal(page, font)).click()
       const options = page.getByRole('listbox', { name: 'Font family' }).getByRole('option')
       await expect(options.filter({ hasText: 'Fixture Local Font' })).toHaveCount(1)
       const names = (await options.allTextContents()).map((name) => name.trim())
@@ -71,8 +81,16 @@ test.describe('sheets: ribbon batch-1 features', () => {
       await page.keyboard.press('Escape')
       await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
 
-      const single = page.getByRole('button', { name: 'Underline', exact: true })
-      const double = page.getByRole('button', { name: 'Double underline', exact: true })
+      // Home draws Underline as a split button: the face, and Double underline
+      // in the menu its caret opens
+      const face = page.locator('.split-tool .color-tool[aria-label="Underline"]')
+      const caret = page.locator('.split-tool .color-tool-caret[aria-label="Underline"]')
+      const choice = (name: 'Underline' | 'Double underline') =>
+        page.getByRole('option', { name, exact: true })
+      const pickDouble = async () => {
+        await (await reveal(page, caret)).click()
+        await choice('Double underline').click()
+      }
       const select = async (a1: string) => {
         const point = await page.evaluate((ref) => {
           const { univerAPI } = (window as unknown as { __genofficeDebug: { univerAPI: FUniver } })
@@ -87,22 +105,26 @@ test.describe('sheets: ribbon batch-1 features', () => {
         await expect(page.locator('[data-u-comp="defined-name"] input')).toHaveValue(a1)
       }
       const expectStyle = async (s: boolean, d: boolean) => {
-        await expect(single).toHaveAttribute('aria-pressed', String(s))
-        await expect(double).toHaveAttribute('aria-pressed', String(d))
-        await expect.poll(() => single.evaluate((el) => el.classList.contains('is-active'))).toBe(s)
-        await expect.poll(() => double.evaluate((el) => el.classList.contains('is-active'))).toBe(d)
+        await expect(face).toHaveAttribute('aria-pressed', String(s || d))
+        await expect
+          .poll(() => face.evaluate((el) => el.classList.contains('is-active')))
+          .toBe(s || d)
+        await (await reveal(page, caret)).click()
+        await expect(choice('Underline')).toHaveAttribute('aria-selected', String(s))
+        await expect(choice('Double underline')).toHaveAttribute('aria-selected', String(d))
+        await caret.click()
       }
       await select('A1')
-      await single.click()
+      await (await reveal(page, face)).click()
       await expectStyle(true, false)
       await select('B1')
-      await double.click()
+      await pickDouble()
       await expectStyle(false, true)
       await select('A1')
       await expectStyle(true, false)
       await select('B1')
       await expectStyle(false, true)
-      await double.click()
+      await pickDouble()
       await expectStyle(false, false)
     } finally {
       await closeAndSaveVideo(launched, 'sheets-font-styles')
@@ -132,12 +154,19 @@ test.describe('sheets: ribbon batch-1 features', () => {
       await sheets.mouse.move(origin.x + 87 + 43, origin.y + 20 * 2 + 10, { steps: 8 })
       await sheets.mouse.up()
       await sheets.getByRole('button', { name: 'Formulas' }).click()
-      await sheets.locator('span.styles-row', { hasText: 'Create from Selection' }).click()
+      await (
+        await reveal(
+          sheets,
+          sheets.locator('span.styles-row', { hasText: 'Create from Selection' }),
+        )
+      ).click()
       await sheets.getByRole('option', { name: 'From top row' }).click()
       await expect(status).toContainText('Created 2 names', { timeout: 5_000 })
 
       // ── Use in Formula lists the new names ──
-      await sheets.locator('span.styles-row', { hasText: 'Use in Formula' }).click()
+      await (
+        await reveal(sheets, sheets.locator('span.styles-row', { hasText: 'Use in Formula' }))
+      ).click()
       await expect(sheets.getByRole('listbox')).toBeVisible()
       await sheets.keyboard.press('Escape')
 

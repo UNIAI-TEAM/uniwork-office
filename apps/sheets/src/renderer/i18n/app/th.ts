@@ -1330,6 +1330,7 @@ export const th = {
   appFindTitle: 'ค้นหาและเลือก',
   appReplace: 'แทนที่',
   appGoTo: 'ไปที่',
+  appFindSelect: 'ค้นหาและเลือก',
   appModeReady: 'พร้อม',
   appModeEnter: 'ป้อน',
   appModeEdit: 'แก้ไข',

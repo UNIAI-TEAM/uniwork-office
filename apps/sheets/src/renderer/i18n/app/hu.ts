@@ -1425,6 +1425,7 @@ export const hu = {
   appFindTitle: 'Keresés és kijelölés',
   appReplace: 'Csere',
   appGoTo: 'Ugrás',
+  appFindSelect: 'Keresés és kijelölés',
   appModeReady: 'Kész',
   appModeEnter: 'Beírás',
   appModeEdit: 'Szerkesztés',
