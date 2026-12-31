@@ -81,10 +81,7 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>
   let shared: DocumentsHomeDoc[]
   let starred: DocumentsHomeDoc[]
-  const workspaces: UniworkWorkspaceRef[] = [
-    { id: 'ws-1', name: 'Công ty', slug: 'uniwork' },
-    { id: 'ws-2', name: 'Phòng bên', slug: 'ben' },
-  ]
+  const workspaces: UniworkWorkspaceRef[] = [{ id: 'ws-1', name: 'Công ty', slug: 'uniwork' }]
 
   async function flush(): Promise<void> {
     for (let i = 0; i < 6; i++) {
@@ -147,10 +144,7 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
     vi.restoreAllMocks()
   })
 
-  async function mount(
-    subView: DocumentsHomeSubViewId = 'shared-with-me',
-    props: Partial<Parameters<typeof DocumentsHome>[0]> = {},
-  ) {
+  async function mount(subView: DocumentsHomeSubViewId = 'shared-with-me') {
     await act(async () => {
       root.render(
         createElement(
@@ -162,7 +156,6 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
             onOpenDocument: vi.fn(),
             sidebarHost: sidebarSlot,
             initialSubView: subView,
-            ...props,
           }),
         ),
       )
@@ -295,45 +288,34 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
     expect(childrenAsked()).toContain('fold')
   })
 
-  // its children, rights and breadcrumb are its own workspace's: the host opens it there
-  it('hands a folder of another workspace to the host, reading nothing here', async () => {
-    shared = SHARED.map((d) => (d.id === 'fold' ? { ...d, workspaceId: 'ws-2' } : d))
-    const onOpenWorkspaceFolder = vi.fn()
-    await mount('shared-with-me', { onOpenWorkspaceFolder })
-    await click(card('fold').querySelector('.dh-grid-open'))
-    await click(layoutButton('list'))
-    await click(host.querySelector('.dh-doc-row[data-doc-id="fold"] .dh-doc-open'))
-    expect(onOpenWorkspaceFolder.mock.calls).toEqual([
-      ['ws-2', 'fold'],
-      ['ws-2', 'fold'],
-    ])
-    expect(childrenAsked()).not.toContain('fold')
-  })
-
-  it('says it cannot open a folder of a workspace the person is not in', async () => {
-    shared = SHARED.map((d) => (d.id === 'fold' ? { ...d, workspaceId: 'ws-9' } : d))
-    const onOpenWorkspaceFolder = vi.fn()
-    await mount('shared-with-me', { onOpenWorkspaceFolder })
-    await click(card('fold').querySelector('.dh-grid-open'))
-    expect(onOpenWorkspaceFolder).not.toHaveBeenCalled()
-    expect(childrenAsked()).not.toContain('fold')
-    expect(document.querySelector('[role="status"], [role="alert"]')).not.toBeNull()
-  })
-
-  it('offers the way back it was given, naming the workspace', async () => {
-    const onReturn = vi.fn()
-    await mount('workspace', { returnTo: { workspaceName: 'Phòng bên', onReturn } })
-    const back = host.querySelector<HTMLButtonElement>('.dh-return')
-    expect(back?.textContent).toContain('Phòng bên')
-    await click(back)
-    expect(onReturn).toHaveBeenCalledTimes(1)
-  })
-  // the lists of every workspace are merged and then paged: by the share, not the edit (web)
-  it('asks Với tôi for the newest share first before the pages are cut', async () => {
+  it('opens a shared folder from its card in the grid', async () => {
     await mount()
-    expect(api.uniworkListSharedWithMe!.mock.calls[0]![0]).toMatchObject({
-      sort: 'shared',
-      order: 'desc',
-    })
+    await click(card('fold').querySelector('.dh-grid-open'))
+    expect(childrenAsked()).toContain('fold')
+  })
+
+  // a folder holds documents of its own workspace only: the picker must list that one's
+  it('moves a row of another workspace among that workspace’s folders', async () => {
+    shared = SHARED.map((d) =>
+      d.kind === 'folder' ? d : { ...d, workspaceId: 'ws-2', canEdit: true },
+    )
+    await mount()
+    await click(layoutButton('list'))
+    api.uniworkFolderTree!.mockClear()
+    await click(host.querySelector('.dh-doc-row[data-doc-id="tu-new"] .uw-row-menu-btn'))
+    await click(document.querySelector('[data-folder-action="move"]'))
+    expect(api.uniworkFolderTree!.mock.calls).toEqual([['ws-2']])
+  })
+
+  it('moves a selection from one other workspace among that workspace’s folders', async () => {
+    shared = SHARED.map((d) =>
+      d.kind === 'folder' ? d : { ...d, workspaceId: 'ws-2', canEdit: true },
+    )
+    await mount()
+    api.uniworkFolderTree!.mockClear()
+    await click(box('tu-new'))
+    await click(box('lan-new'))
+    await click(host.querySelector('[data-bulk-action="move"]'))
+    expect(api.uniworkFolderTree!.mock.calls).toEqual([['ws-2']])
   })
 })

@@ -508,10 +508,6 @@ export interface DocumentsHomeProps {
   initialElsewhereSource?: ElsewhereSource | null
   onElsewhereSourceChange?: (source: ElsewhereSource | null) => void
   onFolderChange?: (folderId: string | null, path: PathPart[]) => void
-  /** a folder of another workspace was opened: the host switches to that workspace (UNI-3045) */
-  onOpenWorkspaceFolder?: (workspaceId: string, folderId: string) => void
-  /** that visit's way back, to the workspace and place the person came from */
-  returnTo?: { workspaceName: string; onReturn: () => void }
 }
 
 type TreeState =
@@ -562,8 +558,6 @@ export function DocumentsHome({
   initialElsewhereSource = null,
   onElsewhereSourceChange,
   onFolderChange,
-  onOpenWorkspaceFolder,
-  returnTo,
 }: DocumentsHomeProps) {
   const { t, dateLocale } = useI18n()
   const uid = useId()
@@ -1597,12 +1591,7 @@ export function DocumentsHome({
   const openDoc = async (doc: UniworkDocSummary): Promise<void> => {
     // Recent lists folders (web): opening one goes into it
     if (doc.kind === 'folder') {
-      const home = doc.workspaceId
-      if (!home || home === workspaceId) openFolderInWorkspace(doc.id)
-      // a folder of another workspace: its children, rights and path are read there
-      else if (onOpenWorkspaceFolder && workspaces.some((w) => w.id === home))
-        onOpenWorkspaceFolder(home, doc.id)
-      else setToast({ message: t('uwDocActionFailed'), tone: 'error' })
+      openFolderInWorkspace(doc.id)
       return
     }
     if (doc.kind !== 'page') {
@@ -3486,12 +3475,6 @@ export function DocumentsHome({
 
       <div className="dh-main uwf-main" {...zoneHandlers}>
         {libraryDrop.over && <DropOverlay targetLabel={dropTargetLabel} box={libraryDrop.over} />}
-        {returnTo && (
-          <button type="button" className="dh-return" onClick={returnTo.onReturn}>
-            <span aria-hidden="true">←</span>
-            {t('uwActBack')}: <bdi>{returnTo.workspaceName}</bdi>
-          </button>
-        )}
         <div
           className={`dh-toolbar${folderHeader || (driveFolder && drive.selectedConnection) ? ' dh-toolbar-folder' : ''}`}
         >

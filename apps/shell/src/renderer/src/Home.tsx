@@ -1269,8 +1269,6 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   const [uniworkSourceByWs, setUniworkSourceByWs] = useState<
     Record<string, DocumentsHomeElsewhereSource | null>
   >({})
-  // UNI-3045: folders of another workspace opened from a shared list, and where each was opened from
-  const [folderVisits, setFolderVisits] = useState<{ from: string; to: string }[]>([])
   const [uniworkSidebarSlot, setUniworkSidebarSlot] = useState<HTMLDivElement | null>(null)
   const [openingDocId, setOpeningDocId] = useState<string | null>(null)
   const [uwWsState, setUwWsState] = useState<WorkspaceListState>(() => ({
@@ -1361,7 +1359,6 @@ export function Home({ active = true }: { active?: boolean } = {}) {
       setUniworkFolderByWs({})
       setUniworkSubViewByWs({})
       setUniworkSourceByWs({})
-      setFolderVisits([])
     }
     if (s !== null) uniworkAccountRef.current = acctKey
     setRecentsAccount(acctKey)
@@ -1447,7 +1444,6 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     setUniworkFolderByWs((prev) => ({ ...prev, [nextWsId]: null }))
     setUniworkSubViewByWs((prev) => ({ ...prev, [nextWsId]: 'workspace' }))
     setUniworkSourceByWs((prev) => ({ ...prev, [nextWsId]: null }))
-    setFolderVisits([])
     setChatMode(false)
     setEduMode(false)
     setSelectedProjectId(null)
@@ -3516,33 +3512,6 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   const activeUwSubView: DocumentsHomeSubViewId = activeUwWorkspaceId
     ? (uniworkSubViewByWs[activeUwWorkspaceId] ?? 'workspace')
     : 'workspace'
-  // UNI-3045: a folder of another workspace is opened in that workspace, so its children, rights
-  // and path are that workspace's; the workspace left keeps its own screen for the way back
-  const showWorkspace = (wsId: string) => {
-    writeActiveWorkspaceId(wsId)
-    setUwWsState((prev) => ({ ...prev, workspaceId: wsId }))
-  }
-  const openWorkspaceFolder = (to: string, folderId: string) => {
-    const from = activeUwWorkspaceId
-    if (!from) return
-    setUniworkFolderByWs((prev) => ({ ...prev, [to]: folderId }))
-    setUniworkSubViewByWs((prev) => ({ ...prev, [to]: 'workspace' }))
-    setUniworkSourceByWs((prev) => ({ ...prev, [to]: null }))
-    setFolderVisits((prev) => [...prev, { from, to }])
-    showWorkspace(to)
-  }
-  const visit = folderVisits[folderVisits.length - 1]
-  const visitFrom =
-    visit && visit.to === activeUwWorkspaceId
-      ? uwWsState.workspaces?.find((w) => w.id === visit.from)
-      : undefined
-  const returnTo = visitFrom && {
-    workspaceName: visitFrom.name,
-    onReturn: () => {
-      setFolderVisits((prev) => prev.slice(0, -1))
-      showWorkspace(visitFrom.id)
-    },
-  }
   // the sidebar slot stays up under Ask UNI / Workbench; only the main pane yields to them
   const showUniworkPane = area === 'uniwork' && !selectedProjectId && isSignedIn
   const uniworkPaneReady =
@@ -3813,8 +3782,6 @@ export function Home({ active = true }: { active?: boolean } = {}) {
               setUniworkFolderByWs((prev) => ({ ...prev, [activeUwWorkspaceId]: folderId }))
             }}
             onOpenDocument={openUniworkDocFromPane}
-            onOpenWorkspaceFolder={openWorkspaceFolder}
-            returnTo={returnTo}
             openingId={openingDocId}
             sidebarHost={uniworkSidebarSlot}
             sidebarIdle={chatMode || eduMode}
