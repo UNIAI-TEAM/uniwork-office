@@ -200,6 +200,8 @@ export interface SlideCommentSummary {
   initials?: string
   date?: string
   text: string
+  /** the text was clipped to the preview length; `--full` or `--max-chars` returns the rest */
+  truncated?: true
 }
 
 export interface DeckSummary {
@@ -261,11 +263,16 @@ export function describeLayouts(opened: OpenedPptx): LayoutSummary[] {
  * The review comments of the deck, or of slide `only`, with the slide each sits on and the
  * authorId / idx deleteComment takes.
  */
-export function listDeckComments(opened: OpenedPptx, only?: number): SlideCommentSummary[] {
+export function listDeckComments(
+  opened: OpenedPptx,
+  only?: number,
+  maxChars = PREVIEW_CHARS,
+): SlideCommentSummary[] {
   const out: SlideCommentSummary[] = []
   opened.deck.slides.forEach((slide, index) => {
     if (only !== undefined && index !== only) return
     for (const c of getSlideComments(opened.archive, slide.path)) {
+      const { text, truncated } = clipText(c.text, maxChars)
       out.push({
         slide: index,
         slideId: slideDurableId(slide),
@@ -274,7 +281,8 @@ export function listDeckComments(opened: OpenedPptx, only?: number): SlideCommen
         author: c.author,
         ...(c.initials ? { initials: c.initials } : {}),
         ...(c.dt ? { date: c.dt } : {}),
-        text: c.text,
+        text,
+        ...(truncated ? { truncated } : {}),
       })
     }
   })

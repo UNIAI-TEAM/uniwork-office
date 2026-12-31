@@ -7,6 +7,7 @@ import {
   DEFAULT_TILE_PX,
   PDF_DEFAULT_PAGES,
   PDF_PAGE_PREVIEW_CHARS,
+  NOTE_PREVIEW_CHARS,
   READ_WHERE,
   describeRoutes,
 } from '../document-options'
@@ -213,7 +214,16 @@ export const sheetCommand: CommandDef = {
     {
       name: 'notes',
       description:
-        "read: list the sheet's notes and threaded comments (sheet, A1 address, author, text; threads and replies add id, parentId, date, done)",
+        'read: list the notes and threaded comments on the cells read (sheet, A1 address, author, text; threads and replies add id, parentId, date, done); at most 1000',
+    },
+    {
+      name: 'full',
+      description: 'read: whole note texts instead of 300-character previews (with --notes)',
+    },
+    {
+      name: 'max-chars',
+      value: 'n',
+      description: `read: preview length per note (default ${NOTE_PREVIEW_CHARS}); clipped text ends in …(+n chars)`,
     },
     {
       name: 'cells',

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { assertNotOpenInGui } from '../gui'
 import { flagBool, flagString } from '../args'
+import { NOTE_PREVIEW_CHARS } from '../document-options'
+import { previewChars } from '../preview'
 import {
   cellEditsFromInputs,
   READ_WHERE,
@@ -142,6 +144,7 @@ async function read(
     range: flagString(args, 'range'),
     formats: flagBool(args, 'formats'),
     notes: flagBool(args, 'notes'),
+    maxChars: previewChars(args, NOTE_PREVIEW_CHARS),
     cols: flagString(args, 'cols'),
     maxRows: positiveInt(flagString(args, 'max-rows'), '--max-rows'),
     where,
@@ -165,6 +168,18 @@ async function read(
     notes.push(
       `${data.cells!.length} of ${data.matches} matching cells listed; narrow --range or --cols`,
     )
+  if (data.notesOmitted) {
+    const { onSheet, onCellsRead } = data.notesOmitted
+    const listed = data.notes!.length
+    const over = onCellsRead > listed
+    const reasons: string[] = []
+    if (over) reasons.push(`at most ${listed} are returned; narrow --range`)
+    if (onSheet > onCellsRead)
+      reasons.push(
+        `${over ? onSheet - onCellsRead : 'the rest'} lie outside the cells read; widen --range, --cols or --max-rows`,
+      )
+    notes.push(`${listed} of ${onSheet} notes listed: ${reasons.join(', and ')}`)
+  }
   if (data.rowsShown < data.rowsTotal) {
     const [, col, row] = /^([A-Z]+)(\d+):/.exec(data.range)!
     const [, endCol] = /:([A-Z]+)\d+$/.exec(data.range)!

@@ -1,7 +1,8 @@
-import type { ReadWhere } from '../document-options'
+import { NOTE_PREVIEW_CHARS, type ReadWhere } from '../document-options'
 import { approvedLinkSources } from '../../../../apps/sheets/src/main/external-link-sources'
 import { assertAllowed, assertLocalLinkPath, extension } from '../fs'
 import { assertPackageWithinLimits } from '../limits'
+import { clipText } from '../preview'
 import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
 import JSZip from 'jszip'
 import * as numfmt from 'numfmt'
@@ -388,6 +389,8 @@ export interface ReadOptions {
   where?: ReadWhere
   stats?: boolean
   notes?: boolean
+  /** with `notes`: preview length per note text */
+  maxChars?: number
 }
 
 export interface MatchedCell {
@@ -433,8 +436,10 @@ export interface SheetRead {
   columnWidths?: Record<string, number>
   /** with `formats`: row heights in points for rows the file sizes */
   rowHeights?: Record<string, number>
-  /** with `notes`: every note on the sheet, threads flattened to a root entry plus reply entries */
+  /** with `notes`: the notes on the cells read, threads flattened to a root entry plus reply entries */
   notes?: SheetNoteInfo[]
+  /** with `notes`, when some were left out: all entries of the sheet, and those on the cells read */
+  notesOmitted?: { onSheet: number; onCellsRead: number }
 }
 
 /** A note or threaded-comment entry as `sheet read --notes` reports it (fields shared with docs_read comments). */
@@ -443,6 +448,8 @@ export interface SheetNoteInfo {
   address: string
   author: string
   text: string
+  /** the text was clipped to the preview length; `--full` or `--max-chars` returns the rest */
+  truncated?: true
   /** threaded comments and their replies: the comment id (the reply's own id on a reply) */
   id?: string
   /** replies: the id of the thread root */
@@ -478,6 +485,7 @@ export function parseAddressChecked(
 }
 
 const MATCH_CAP = 1000
+const NOTE_CAP = 1000
 
 function parseCols(spec: string): number[] {
   const bad = (): CliError =>
@@ -624,7 +632,29 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
       ...(keptColumns ? { columns: keptColumns.map(columnLabel) } : {}),
       features: sheetFeatures(wb, meta, result),
     }
-    if (opts.notes) read.notes = sheetNoteEntries(meta.name, meta.comments)
+    if (opts.notes) {
+      // without a range the window is the default read's, so a note past the last value still shows
+      const endRow = Math.min(
+        opts.range ? bounds.endRow : READ_ROW_CAP - 1,
+        opts.maxRows === undefined ? Infinity : bounds.startRow + opts.maxRows - 1,
+      )
+      const endColumn = opts.range ? bounds.endColumn : READ_COL_CAP - 1
+      const inside = (meta.comments ?? []).filter(
+        (n) =>
+          n.row >= bounds.startRow &&
+          n.row <= endRow &&
+          n.column >= bounds.startColumn &&
+          n.column <= endColumn &&
+          (!cols || cols.includes(n.column)),
+      )
+      const entries = sheetNoteEntries(meta.name, inside)
+      read.notes = entries.slice(0, NOTE_CAP).map((entry) => {
+        const { text, truncated } = clipText(entry.text, opts.maxChars ?? NOTE_PREVIEW_CHARS)
+        return truncated ? { ...entry, text, truncated } : entry
+      })
+      const onSheet = sheetNoteEntries(meta.name, meta.comments).length
+      if (read.notes.length < onSheet) read.notesOmitted = { onSheet, onCellsRead: entries.length }
+    }
     if (opts.where) {
       const cells: MatchedCell[] = []
       const columns = keptColumns ?? Array.from({ length: width }, (_, k) => bounds.startColumn + k)

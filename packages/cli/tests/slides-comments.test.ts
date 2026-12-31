@@ -116,6 +116,28 @@ describe('slides read: comments', () => {
     expect(await listed('1')).toEqual([[1, 'Closing remark']])
   })
 
+  it('clips long comment texts like element texts, unless --full or --max-chars say otherwise', async () => {
+    const deck = await plainDeck()
+    const ops = join(dirname(deck), 'long.json')
+    const text = 'x'.repeat(1000)
+    writeFileSync(
+      ops,
+      JSON.stringify([{ op: 'addComment', target: { slide: 0 }, text, author: 'Reviewer One' }]),
+    )
+    expect((await run(['slides', 'apply', deck, '--ops', ops, '--json'])).code).toBe(0)
+    const comment = async (...flags: string[]) =>
+      (await readJson(deck, '--comments', ...flags)).detail.comments[0]
+
+    expect(await comment()).toMatchObject({
+      text: `${'x'.repeat(300)}…(+700 chars)`,
+      truncated: true,
+    })
+    expect((await comment('--max-chars', '10')).text).toBe(`${'x'.repeat(10)}…(+990 chars)`)
+    const full = await comment('--full')
+    expect(full.text).toBe(text)
+    expect(full.truncated).toBeUndefined()
+  })
+
   it('leaves commentCount off clean slides and lists comments as an empty array', async () => {
     const deck = await plainDeck()
     const detail = (await readJson(deck, '--comments')).detail

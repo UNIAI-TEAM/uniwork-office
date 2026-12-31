@@ -164,6 +164,63 @@ describe('sheet read: notes', () => {
     },
   )
 
+  it.skipIf(!sidecar)('lists only the notes inside the range that was asked for', async () => {
+    const bookPath = await book(tempDir())
+    await applyNotes(
+      bookPath,
+      ['A1', 'B2', 'C1', 'E9'].map((address) => ({ op: 'set_note', address, text: address })),
+    )
+    const read = async (...flags: string[]) => {
+      const r = await run(['sheet', 'read', bookPath, '--notes', ...flags, '--json'])
+      expect(r.code).toBe(0)
+      const { notes, note } = r.json().detail
+      return { listed: notes.map((n: { address: string }) => n.address), note }
+    }
+
+    expect(await read()).toEqual({ listed: ['A1', 'B2', 'C1', 'E9'], note: undefined })
+    expect(await read('--range', 'A1:A1')).toEqual({
+      listed: ['A1'],
+      note: '1 of 4 notes listed: the rest lie outside the cells read; widen --range, --cols or --max-rows',
+    })
+    expect((await read('--range', 'B1:E9')).listed).toEqual(['B2', 'C1', 'E9'])
+    expect((await read('--cols', 'A,C')).listed).toEqual(['A1', 'C1'])
+    expect((await read('--max-rows', '1')).listed).toEqual(['A1', 'C1'])
+  })
+
+  it.skipIf(!sidecar)('bounds the text and the number of notes, and says so', async () => {
+    const bookPath = await book(tempDir())
+    const text = 'y'.repeat(1000)
+    await applyNotes(bookPath, [{ op: 'set_note', address: 'A1', text }])
+    const read = async (...flags: string[]) =>
+      (await run(['sheet', 'read', bookPath, '--notes', ...flags, '--json'])).json().detail
+
+    expect((await read()).notes[0]).toMatchObject({
+      text: `${'y'.repeat(300)}…(+700 chars)`,
+      truncated: true,
+    })
+    expect((await read('--max-chars', '10')).notes[0].text).toBe(`${'y'.repeat(10)}…(+990 chars)`)
+    const full = (await read('--full')).notes[0]
+    expect(full.text).toBe(text)
+    expect(full.truncated).toBeUndefined()
+
+    const many = await book(tempDir())
+    await applyNotes(
+      many,
+      Array.from({ length: 1001 }, (_, i) => ({
+        op: 'set_note',
+        address: `A${i + 1}`,
+        text: 'n',
+      })),
+    )
+    const all = (
+      await run(['sheet', 'read', many, '--range', 'A1:A1001', '--notes', '--json'])
+    ).json().detail
+    expect(all.notes).toHaveLength(1000)
+    expect(all.note).toContain(
+      '1000 of 1001 notes listed: at most 1000 are returned; narrow --range',
+    )
+  })
+
   it('exposes notes on the sheet_read MCP tool', () => {
     const tool = resolveTool(
       TOOLS.find((t) => t.name === 'sheet_read')!,
@@ -174,5 +231,7 @@ describe('sheet read: notes', () => {
     expect(shape.notes!.safeParse('yes').success).toBe(false)
     expect(shape.notes!.safeParse(undefined).success).toBe(true)
     expect(buildArgv(tool, { file: 'book.xlsx', notes: true }).argv).toContain('--notes')
+    expect(buildArgv(tool, { file: 'book.xlsx', full: true }).argv).toContain('--full')
+    expect(buildArgv(tool, { file: 'book.xlsx', max_chars: 10 }).argv).toContain('--max-chars')
   })
 })

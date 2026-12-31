@@ -117,7 +117,9 @@ async function read(
     detail: {
       ...deck,
       units: `${unitsNote(unit)}; slide ids s_<n> and element ids e_* are durable op targets; layouts[].name/index feed addSlideWithLayout`,
-      ...(flagBool(args, 'comments') ? { comments: listDeckComments(opened, index) } : {}),
+      ...(flagBool(args, 'comments')
+        ? { comments: listDeckComments(opened, index, previewChars(args, PREVIEW_CHARS)) }
+        : {}),
     },
   }
 }
