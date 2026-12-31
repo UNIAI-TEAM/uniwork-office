@@ -48,7 +48,9 @@ function mount(pdfApi: Record<string, unknown>) {
   let latest: PrintJobApi | null = null
   const Harness = () => {
     latest = usePrintJob({
+      canPrint: true,
       filePath: '/doc.pdf',
+      passwordRef: { current: undefined },
       pageCount: 3,
       currentPage: 1,
       flushThen: async (job) => {

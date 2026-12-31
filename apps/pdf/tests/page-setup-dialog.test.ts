@@ -38,7 +38,9 @@ afterEach(() => {
 
 function Harness({ setup }: { setup: boolean | 'print' }) {
   latest = usePrintJob({
+    canPrint: true,
     filePath: '/doc.pdf',
+    passwordRef: { current: undefined },
     pageCount: 3,
     currentPage: 1,
     flushThen: async (job) => {

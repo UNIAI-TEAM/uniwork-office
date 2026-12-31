@@ -4,7 +4,9 @@ import { resolve } from 'node:path'
 import { PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
 import type { PDFRef } from 'pdf-lib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setPdfCoreEnv } from '../src/main/core-env'
 import { tableOffset } from '../src/main/font-cmap'
+import { findFontCovering, findSystemFont } from '../src/main/font-locate'
 import type { AxisPin } from '../src/main/font-instance'
 import { isItalicFace, renameInstance, variationFor } from '../src/main/font-instance'
 import { subsetTtf } from '../src/main/font-subset'
@@ -53,6 +55,10 @@ vi.mock('../src/main/font-subset', async (importOriginal) => {
   const real = await importOriginal<typeof import('../src/main/font-subset')>()
   return { ...real, subsetTtf: vi.fn(real.subsetTtf) }
 })
+// the setup file installed the real fonts before this mock existed: the save core takes its
+// fonts through the seam, so hand it the mocked ones
+setPdfCoreEnv({ findSystemFont, findFontCovering })
+
 afterEach(() => {
   installed.withoutSlant = false
   installed.italicSibling = false
