@@ -137,7 +137,7 @@ export const slidesCommand: CommandDef = {
     {
       name: 'comments',
       description:
-        'read: list review comments (slide, slideId, authorId, idx, author, date, text); authorId and idx are what deleteComment takes',
+        'read: list review comments (slide, slideId, authorId, idx, author, date, text); authorId and idx are what deleteComment takes; at most 1000 for the whole deck (commentsNote says so), all of one page with --slide',
     },
     {
       name: 'max-chars',
