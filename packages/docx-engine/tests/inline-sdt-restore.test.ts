@@ -178,6 +178,43 @@ describe('inline content controls of a rewritten paragraph', () => {
     expect(restoreParagraphControls(before, after)).toBe(after)
   })
 
+  it('two dropdowns removed around a plain Yes do not move onto it', () => {
+    const before =
+      '<w:p>' +
+      run('A ') +
+      sdt(drop, run('Yes')) +
+      run(' Yes ') +
+      sdt(drop, run('Yes')) +
+      run(' C') +
+      '</w:p>'
+    const after = '<w:p>' + run('A Yes C') + '</w:p>'
+    expect(restoreParagraphControls(before, after)).toBe(after)
+  })
+
+  it('one of two equal dropdowns side by side is still a dropdown', () => {
+    const yes = sdt('<w:dropDownList/>', run('Yes'))
+    const before = '<w:p>' + run('A ') + yes + run(' ') + yes + run(' C') + '</w:p>'
+    const restored = restoreParagraphControls(before, '<w:p>' + run('A Yes C') + '</w:p>')
+    expect(restored.match(/<w:sdt>/g)).toHaveLength(1)
+    expect(restored).toMatch(/<w:sdtContent>.*Yes.*<\/w:sdtContent>/)
+  })
+
+  it('a very long rewritten paragraph is aligned at once and keeps its control', () => {
+    const long = (char: string, end: string) => '<w:p>' + run(char.repeat(50_000)) + end + '</w:p>'
+    const started = performance.now()
+    const restored = restoreParagraphControls(
+      long('A', sdt(drop, run('Yes')) + run('.')),
+      long('B', run('Yes.')),
+    )
+    expect(performance.now() - started).toBeLessThan(5_000)
+    expect(restored).not.toContain('<w:sdt>')
+    const same = restoreParagraphControls(
+      long('A', run(' ') + sdt(drop, run('Yes')) + run('.')),
+      long('B', run(' Yes.')),
+    )
+    expect(same).toMatch(/<w:sdtContent>.*Yes.*<\/w:sdtContent>/)
+  })
+
   it('a paragraph written back unchanged is left as it is', () => {
     expect(restoreParagraphControls(original, original)).toBe(original)
   })

@@ -18,7 +18,7 @@
  */
 import { fieldCharsBalanced } from './parse-props'
 import { sdtRanges } from './parse-sdt'
-import { sequenceMatches } from './sequence-matches'
+import { sequenceMatchesWithin } from './sequence-matches'
 
 interface LostControl {
   /** <w:sdtPr>…</w:sdtPr> (and w:sdtEndPr) bytes of the original control */
@@ -120,13 +120,38 @@ interface TextEdit {
   readings: Array<Array<[number, number]>>
 }
 
+/** cells one alignment may take; a larger rewrite keeps only the ends it has in common */
+const EDIT_CELLS = 8_000_000
+
 function textEdit(before: string, after: string): TextEdit {
   const old = [...before]
   const now = [...after]
-  const backward = sequenceMatches([...old].reverse(), [...now].reverse()).map(
-    ([i, j]): [number, number] => [old.length - 1 - i, now.length - 1 - j],
-  )
-  return { old, now, readings: [sequenceMatches(old, now), backward.reverse()] }
+  const mirrored = (pairs: Array<[number, number]>) =>
+    pairs.map(([i, j]): [number, number] => [old.length - 1 - i, now.length - 1 - j]).reverse()
+  const oldBack = [...old].reverse()
+  const nowBack = [...now].reverse()
+  const forward = sequenceMatchesWithin(old, now, EDIT_CELLS)
+  const backward = forward && sequenceMatchesWithin(oldBack, nowBack, EDIT_CELLS)
+  const readings = backward
+    ? [forward, mirrored(backward)]
+    : [commonEnds(old, now), mirrored(commonEnds(oldBack, nowBack))]
+  return { old, now, readings }
+}
+
+/** the pairs of the equal start, then those of the equal end of what is left */
+function commonEnds(old: string[], now: string[]): Array<[number, number]> {
+  const most = Math.min(old.length, now.length)
+  let head = 0
+  while (head < most && old[head] === now[head]) head++
+  let tail = 0
+  while (tail < most - head && old[old.length - 1 - tail] === now[now.length - 1 - tail]) tail++
+  return [
+    ...Array.from({ length: head }, (_, i): [number, number] => [i, i]),
+    ...Array.from({ length: tail }, (_, i): [number, number] => [
+      old.length - tail + i,
+      now.length - tail + i,
+    ]),
+  ]
 }
 
 /** the UTF-16 offset where the text between old position `offset` and its neighbours went */
@@ -264,13 +289,14 @@ function wrap(pXml: string, ctl: LostControl, from: number, to: number): string 
 /**
  * Where `ctl`'s text stands in the rewritten paragraph: where the edit took its characters,
  * between the old neighbours and held by no control yet. -1 when the edit changed or removed
- * them, or it is open whether the text there is a control's (`controlled`) or plain text.
+ * them, or it is open whether the text there is a control's or plain text. `starts` has the old
+ * position, in code points, of every control that holds this same text.
  */
 function findText(
   xml: string,
   ctl: LostControl,
   edit: TextEdit,
-  controlled: ReadonlySet<number>,
+  starts: ReadonlySet<number>,
 ): number {
   const text = textOf(xml)
   const len = ctl.text.length
@@ -283,17 +309,25 @@ function findText(
         : i < k.textEnd && i + len > k.textStart,
     )
   const first = [...edit.old.join('').slice(0, ctl.offset)].length
-  const size = [...ctl.text].length
+  const wanted = [...ctl.text]
+  const size = wanted.length
   const sources = edit.readings.map((pairs) => new Map(pairs.map(([i, j]) => [j, i])))
   for (const pairs of edit.readings) {
     const kept = new Map(pairs)
     const start = kept.get(first)
     if (start === undefined) continue
-    let sure = true
-    for (let k = 0; sure && k < size; k++)
-      sure =
-        kept.get(first + k) === start + k &&
-        sources.every((from) => controlled.has(from.get(start + k) ?? -1))
+    let whole = true
+    for (let k = 0; whole && k < size; k++) whole = kept.get(first + k) === start + k
+    if (!whole) continue
+    // Either reading may be the true one, and so may any copy between the two:
+    // all of them have to be controls.
+    const from = sources.map((source) => source.get(start) ?? -1)
+    let sure = sources.every((source, r) => {
+      for (let k = 1; k < size; k++) if (source.get(start + k) !== from[r]! + k) return false
+      return true
+    })
+    for (let at = Math.min(...from); sure && at <= Math.max(...from); at++)
+      sure = starts.has(at) || !wanted.every((char, k) => edit.old[at + k] === char)
     if (!sure) continue
     const i = edit.now.slice(0, start).join('').length
     if (text.charAt(i - 1) !== ctl.before || text.charAt(i + len) !== ctl.after) continue
@@ -307,17 +341,21 @@ export function restoreParagraphControls(originalXml: string, newXml: string): s
   if (!originalXml.includes('<w:sdt') || newXml === originalXml) return newXml
   let xml = newXml
   const original = textOf(originalXml)
-  const edit = textEdit(original, textOf(newXml))
   const controls = inlineControls(originalXml)
-  // the old characters, in code points, that some control held
-  const controlled = new Set<number>()
-  for (const { offset, text } of controls) {
-    const first = [...original.slice(0, offset)].length
-    for (let k = [...text].length - 1; k >= 0; k--) controlled.add(first + k)
-  }
+  const stands = (ctl: LostControl) => !!ctl.id && xml.includes(`<w:id w:val="${ctl.id}"/>`)
+  if (controls.every(stands)) return xml
+  const edit = textEdit(original, textOf(newXml))
+  // where each control's text started, in code points, by that text
+  const starts = new Map<string, Set<number>>()
+  for (const { offset, text } of controls)
+    starts.set(
+      text,
+      (starts.get(text) ?? new Set<number>()).add([...original.slice(0, offset)].length),
+    )
   for (const ctl of controls) {
-    if (ctl.id && xml.includes(`<w:id w:val="${ctl.id}"/>`)) continue
-    const from = ctl.text === '' ? follow(edit, ctl.offset) : findText(xml, ctl, edit, controlled)
+    if (stands(ctl)) continue
+    const from =
+      ctl.text === '' ? follow(edit, ctl.offset) : findText(xml, ctl, edit, starts.get(ctl.text)!)
     if (from === -1) continue
     const next = wrap(xml, ctl, from, from + ctl.text.length)
     if (next) xml = next
