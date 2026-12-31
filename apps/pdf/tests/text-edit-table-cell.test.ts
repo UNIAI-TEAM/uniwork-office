@@ -166,6 +166,42 @@ describe('editing one cell of a row drawn as one text object', () => {
     },
   )
 
+  it('keeps the neighbour of a cell with an unread glyph, however narrow the gap', async () => {
+    const before = await rowFromTj('(TOTAL5) -1300 (7)')
+    const starts = cellStarts((await layout(before)).chars)
+    const edit = {
+      pageIndex: 0,
+      rect: [49, 697, 103, 711] as [number, number, number, number],
+      oldText: 'TOTAL\u0000',
+      newText: '',
+      fontSize: 14,
+    }
+    expect(starts).toHaveLength(2)
+    const [probe] = await validateTextEdits(before, [edit])
+    expect(probe!.engineText ?? '').not.toContain('7')
+    const result = await applyTextEdits(before, [edit])
+    expect((await layout(result.bytes)).chars.map((c) => c.ch).join('')).toContain('7')
+  })
+
+  it('keeps narrow columns apart too', async () => {
+    const before = await rowFromTj('(Slot ) -1300 (Slot)')
+    const cellsBefore = cellStarts((await layout(before)).chars)
+    expect(cellsBefore).toHaveLength(2)
+    const result = await applyTextEdits(before, [
+      {
+        pageIndex: 0,
+        rect: [49, 694, 80, 716],
+        oldText: 'Slot',
+        newText: 'Sol',
+        fontSize: 14,
+      },
+    ])
+    expect(result.skipped).toEqual([])
+    const cellsAfter = cellStarts((await layout(result.bytes)).chars)
+    expect(cellsAfter).toHaveLength(2)
+    cellsAfter.forEach((x, i) => expect(x).toBeCloseTo(cellsBefore[i]!, 1))
+  })
+
   it('keeps the other column in place when a space is typed before the gap', async () => {
     const before = await rowFromTj('(Slot ) -12500 (Slot)')
     const cellsBefore = cellStarts((await layout(before)).chars)

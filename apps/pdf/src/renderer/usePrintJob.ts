@@ -11,7 +11,7 @@ import {
   backPassPrints,
   bookletSheetCount,
   isPlainLayout,
-  planPrintSheets,
+  frontSheetIsLandscape,
   withChosenPaper,
   withPrinterPapers,
   type PrintLayout,
@@ -182,14 +182,16 @@ export function usePrintJob(input: PrintJobInput) {
       ? { ...layout, twoSided: true }
       : layout
 
-  /** Whether `layout` puts page `page` of the file on a landscape sheet */
-  const landscapeSheets = async (layout: PrintLayout, page: number): Promise<boolean> => {
+  /** Whether the first front of `layout` over `pages` of the file is landscape */
+  const landscapeSheets = async (layout: PrintLayout, pages?: number[]): Promise<boolean> => {
     try {
       const data = await readFileBytes(window.pdfApi, filePath)
       return await withLoadedPdf(data, passwordRef.current, async (doc) => {
-        const { width, height } = (await doc.getPage(page)).getViewport({ scale: 1 })
-        const sheet = planPrintSheets([{ width, height }], layout)[0]!
-        return sheet.width > sheet.height
+        const numbers = pages ?? Array.from({ length: doc.numPages }, (_x, i) => i + 1)
+        const boxes = await Promise.all(
+          numbers.map(async (n) => (await doc.getPage(n)).getViewport({ scale: 1 })),
+        )
+        return frontSheetIsLandscape(boxes, layout)
       })
     } catch {
       return layout.mode === 'booklet'
@@ -286,7 +288,7 @@ export function usePrintJob(input: PrintJobInput) {
             }
             setManualDuplexPrompt({
               edge: layout.mode === 'booklet' || printDuplex === 'shortEdge' ? 'short' : 'long',
-              landscape: await landscapeSheets(layout, pages?.[0] ?? 1),
+              landscape: await landscapeSheets(layout, pages),
             })
             return
           }

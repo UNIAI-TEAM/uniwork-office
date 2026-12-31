@@ -1143,6 +1143,23 @@ export function nearlySameText(engine: string, edited: string): boolean {
   return differ + unread > 0 && differ <= Math.max(1, Math.floor(x.length / 10))
 }
 
+/** A gap between two glyphs of one line wider than the page view keeps in one line
+    (text-block.ts splits columns at 1.2 em): the run holds columns. Boxes are loose
+    char boxes of drawn glyphs, in text order. */
+function holdsColumns(boxes: Rect[], size: number): boolean {
+  return boxes.some((b, i) => {
+    const a = boxes[i - 1]
+    if (!a) return false
+    const x = Math.max(b[0] - a[2], a[0] - b[2])
+    const y = Math.max(b[1] - a[3], a[1] - b[3])
+    // on one line the boxes overlap in one direction: the other one is the gap
+    return Math.min(x, y) <= 0 && Math.max(x, y) > 1.2 * size
+  })
+}
+
+const drawnBoxes = (o: PageTextObj): Rect[] =>
+  (o.chars ?? []).filter((c, i) => c[2] > c[0] && !/\s/.test(o.text[i] ?? ''))
+
 const liesWithin = (b: Rect, rect: Rect, slack: number): boolean =>
   b[0] >= rect[0] - slack &&
   b[1] >= rect[1] - slack &&
@@ -1222,6 +1239,7 @@ function matchEdit(
         locateOnly &&
         !norm(joined).includes(oldKey) &&
         liesWithin(matchBounds(set), edit.rect, 2 * edit.fontSize) &&
+        !holdsColumns(set.flatMap(drawnBoxes), edit.fontSize) &&
         repairUnread(edit.oldText, joined) !== null
       if (!same && !dropped) continue
       return {
@@ -3027,23 +3045,20 @@ function groupByPage(
 
 /** Apply one page's edits to the loaded page in place (no save). Returns the count
     applied; unmatched or failed edits go to `skip`. */
-/** Whether some glyph starts far past the one before it, in any direction of writing:
-    columns drawn as one object */
-function holdsColumns(m: Pdfium, textPage: number, chars: number[]): boolean {
-  const buf = m._malloc(32)
+/** The loose boxes of the drawn glyphs among `chars`, as [left, bottom, right, top] */
+function glyphBoxes(m: Pdfium, textPage: number, chars: number[]): Rect[] {
+  const buf = m._malloc(16)
   try {
-    let last: { x: number; y: number; size: number } | null = null
+    const boxes: Rect[] = []
     for (const ci of chars) {
       if (m._FPDFText_IsGenerated(textPage, ci) === 1) continue
-      if (!m._FPDFText_GetCharOrigin(textPage, ci, buf, buf + 8)) continue
-      const x = m.HEAPF64[buf >> 3]!
-      const y = m.HEAPF64[(buf + 8) >> 3]!
-      if (!m._FPDFText_GetLooseCharBox(textPage, ci, buf + 16)) continue
-      const [left, top, right, bottom] = m.HEAPF32.subarray((buf + 16) >> 2, (buf + 32) >> 2)
-      if (last && Math.hypot(x - last.x, y - last.y) > 1.5 * last.size) return true
-      last = { x, y, size: Math.max(Math.abs(right! - left!), Math.abs(top! - bottom!)) }
+      m._FPDFText_GetText(textPage, ci, 1, buf)
+      if (/\s/.test(String.fromCharCode(m.HEAPU8[buf]! + m.HEAPU8[buf + 1]! * 0x100))) continue
+      if (!m._FPDFText_GetLooseCharBox(textPage, ci, buf)) continue
+      const [left, top, right, bottom] = m.HEAPF32.subarray(buf >> 2, (buf >> 2) + 4)
+      boxes.push([left!, bottom!, right!, top!])
     }
-    return false
+    return boxes
   } finally {
     m._free(buf)
   }
@@ -3073,6 +3088,7 @@ function splitAroundFragment(
   textPage: number,
   t: PageTextObj,
   frag: { start: number; end: number; text: string },
+  size: number,
 ): PageTextObj | 'deleted' | 'unsplittable' | null {
   const buf = m._malloc(48)
   const created: number[] = []
@@ -3081,7 +3097,7 @@ function splitAroundFragment(
     const total = m._FPDFText_CountChars(textPage)
     for (let i = 0; i < total; i++)
       if (m._FPDFText_GetTextObject(textPage, i) === t.obj) chars.push(i)
-    const columns = holdsColumns(m, textPage, chars)
+    const columns = holdsColumns(glyphBoxes(m, textPage, chars), size)
     const whole = columns ? 'unsplittable' : null
     if (t.chain.length > 0) return whole
     m._FPDFPageObj_GetMatrix(t.obj, buf)
@@ -3301,7 +3317,15 @@ async function applyPageEdits(
     let wholeNow = whole
     if (!whole && plan.fragment && matches.length === 1) {
       try {
-        const split = splitAroundFragment(m, doc, page, textPage, matches[0]!, plan.fragment)
+        const split = splitAroundFragment(
+          m,
+          doc,
+          page,
+          textPage,
+          matches[0]!,
+          plan.fragment,
+          edit.fontSize,
+        )
         if (split === 'deleted') {
           applied++
           continue

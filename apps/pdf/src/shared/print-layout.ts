@@ -516,6 +516,12 @@ export function planPrintSheets(pages: readonly PageBox[], layout: PrintLayout):
 
 /** Whether the back pass of a two-sided print by hand carries any page. Poster
  *  tiles depend on the page sizes, so a poster is taken to have backs. */
+/** Whether the sheet that prints first, fronts and Reverse counted, is landscape */
+export function frontSheetIsLandscape(pages: readonly PageBox[], layout: PrintLayout): boolean {
+  const sheet = planPrintSheets(pages, { ...layout, sidePass: 'front' })[0]
+  return !!sheet && sheet.width > sheet.height
+}
+
 export function backPassPrints(pageCount: number, layout: PrintLayout): boolean {
   if (layout.mode === 'poster') return true
   const box = PAPER.A4!

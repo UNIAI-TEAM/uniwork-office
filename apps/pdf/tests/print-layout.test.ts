@@ -11,6 +11,7 @@ import {
   multipleCell,
   multipleGrid,
   planPrintSheets,
+  frontSheetIsLandscape,
   posterTiles,
   sanitizePrintLayout,
   withChosenPaper,
@@ -437,5 +438,17 @@ describe('manual two-sided passes', () => {
       sidePass: 'back',
       backReverse: true,
     })
+  })
+})
+
+describe('frontSheetIsLandscape', () => {
+  const portrait = { width: 612, height: 792 }
+  const landscape = { width: 792, height: 612 }
+
+  it('reads the sheet that prints first, not the first page', () => {
+    const pages = [portrait, portrait, landscape, landscape]
+    const layout = { ...DEFAULT_PRINT_LAYOUT, twoSided: true }
+    expect(frontSheetIsLandscape(pages, layout)).toBe(false)
+    expect(frontSheetIsLandscape(pages, { ...layout, reverse: true })).toBe(true)
   })
 })

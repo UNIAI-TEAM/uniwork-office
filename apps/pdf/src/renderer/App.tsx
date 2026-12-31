@@ -8375,7 +8375,9 @@ export default function App() {
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable)
-      if ((e.metaKey || e.ctrlKey) && !e.defaultPrevented && !readOnly) {
+      // a dialog over the page owns the keys: nothing behind it is edited
+      const modalOpen = !!document.querySelector('[aria-modal="true"]:not([data-overlay-dock])')
+      if ((e.metaKey || e.ctrlKey) && !e.defaultPrevented && !readOnly && !modalOpen) {
         const k = e.key.toLowerCase()
         if (ribbonTab === 'formDesign' && !formDesignPreview && !inEditable) {
           if (k === 'c' && selectedFormFieldIds.length > 0) {
@@ -8410,6 +8412,8 @@ export default function App() {
       const action = effect?.action
       if (effect && action) {
         if (effect.preventDefault) e.preventDefault()
+        // undo, redo and rotate change the document behind the dialog
+        if (modalOpen && ['pdf-03', 'pdf-04', 'pdf-12'].includes(action.id)) return
         switch (action.id) {
           case 'pdf-01':
             if (cap('save')) void save()
@@ -8525,11 +8529,7 @@ export default function App() {
       }
       if (inEditable) return
       // a dialog over the page owns the keys: nothing behind it is edited
-      if (
-        e.defaultPrevented ||
-        document.querySelector('[aria-modal="true"]:not([data-overlay-dock])')
-      )
-        return
+      if (e.defaultPrevented || modalOpen) return
       // A picked paragraph box: Delete removes it, the arrows nudge it (Shift: ×10)
       const pickedBlock =
         blockSel && editTextMode && !textDraft && !readOnly
