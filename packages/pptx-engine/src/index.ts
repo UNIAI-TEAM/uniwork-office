@@ -2850,7 +2850,12 @@ export function editTableCellText(
   const trXml = xml.slice(tr.start, tr.end)
   const tc = nthTagSpan(trXml, 'a:tc', col)
   if (!tc) return false
-  const tcXml = trXml.slice(tc.start, tc.end)
+  let tcXml = trXml.slice(tc.start, tc.end)
+  // a:txBody is optional in a cell: a bare one gets an empty body to write into
+  if (!/<a:txBody[\s/>]/.test(tcXml))
+    tcXml = tcXml
+      .replace(/^(<a:tc\b[^>]*?)\s*\/>$/, '$1></a:tc>')
+      .replace(/^<a:tc\b[^>]*>/, '$&<a:txBody><a:bodyPr/><a:lstStyle/></a:txBody>')
 
   const txOpen = /<a:txBody(\s[^>]*)?>/.exec(tcXml)
   const txEnd = tcXml.lastIndexOf('</a:txBody>')

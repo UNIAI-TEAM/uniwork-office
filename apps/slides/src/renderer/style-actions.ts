@@ -25,6 +25,13 @@ import type { FormatCmd } from './components/Ribbon'
 import type { SlideThemePreset } from './themes'
 import { t } from './i18n/locale'
 
+/** A ribbon field took the focus from the editor: put its saved selection back. While the
+ *  editor has the focus, the selection it has now is the target. */
+function restoreSelectionIfBlurred(): void {
+  const active = document.activeElement
+  if (!(active instanceof HTMLElement && active.isContentEditable)) restoreEditSelection()
+}
+
 export function onFormat(cmd: FormatCmd): void {
   if (cmd === 'fontSizeUp') resizeSelectionFont(1)
   else if (cmd === 'fontSizeDown') resizeSelectionFont(-1)
@@ -34,10 +41,7 @@ export function onFormat(cmd: FormatCmd): void {
 // While editing, change the caret selection; with only an element selected, change it wholesale (applies to all the element's text runs)
 export function onFontFamily(ctx: ActionCtx, family: string): void {
   if (ctx.editing || ctx.editingCell) {
-    // The font combobox or its dropdown had focus: restore the saved text Range
-    // before execCommand('fontName') so the highlighted text is the target
-    // (genoffice#3520 item 10).
-    restoreEditSelection()
+    restoreSelectionIfBlurred()
     applySelectionFontFamily(family)
     return
   }
@@ -55,7 +59,7 @@ export function onFontFamily(ctx: ActionCtx, family: string): void {
 
 export function onFontSize(ctx: ActionCtx, pt: number): void {
   if (ctx.editing || ctx.editingCell) {
-    restoreEditSelection()
+    restoreSelectionIfBlurred()
     setSelectionFontSizePt(pt)
     return
   }
@@ -199,8 +203,7 @@ export function onParagraphFormat(ctx: ActionCtx, patch: ParagraphFormatPatch): 
     ? Object.keys(patch).every((k) => SELECTION_PATCH_KEYS.has(k))
     : ctx.editingCell != null && Object.keys(patch).every((k) => k === 'rtl')
   if (selectable) {
-    const active = document.activeElement
-    if (!(active instanceof HTMLElement && active.isContentEditable)) restoreEditSelection()
+    restoreSelectionIfBlurred()
     if (applySelectionParagraphFormat(patch)) return
   }
   if (!ctx.selectedIds.length) return

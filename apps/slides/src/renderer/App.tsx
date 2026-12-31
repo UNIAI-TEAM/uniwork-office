@@ -1249,7 +1249,9 @@ export function App() {
       setSlides(r)
       setCurrent(nextCurrent)
       setSelectedSlides([])
-      setSelectedIds(restoreIds?.length ? restoreHistorySelection(r[nextCurrent], restoreIds) : [])
+      setSelectedIds(
+        restoreIds?.length ? restoreHistorySelection(r[nextCurrent], restoreIds, partPath) : [],
+      )
       setEditing(null)
       setPasteFloater(null) // The paste the floater refers to may have just been undone
       notesDraftRef.current = null // Undo overrides the unsaved draft, avoiding writing an old draft back
@@ -4950,7 +4952,8 @@ export function App() {
 
       {viewImage && (
         <ImageViewer
-          src={viewImage.dataUrl}
+          // a metafile shows as its rasterized copy: Chromium cannot decode the original
+          src={images.get(viewImage.dataUrl)?.src ?? viewImage.dataUrl}
           lang={lang}
           labels={{
             zoomIn: t('appImageZoomIn'),

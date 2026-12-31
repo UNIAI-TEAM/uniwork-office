@@ -637,6 +637,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               {fontOpen && (
                 <div
                   className="rb-drop rb-menu rb-menu-scroll rb-font-menu"
+                  // picking a row must not commit the text being edited
+                  data-keep-edit=""
                   ref={fontMenuWindow.ref}
                   onScroll={fontMenuWindow.onScroll}
                   onMouseDown={(e) => e.stopPropagation()}
@@ -813,6 +815,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               {sizeOpen && (
                 <div
                   className="rb-drop rb-menu rb-menu-scroll rb-size-menu"
+                  // picking a row must not commit the text being edited
+                  data-keep-edit=""
                   onMouseDown={(e) => e.stopPropagation()}
                 >
                   {FONT_SIZES.map((s) => (

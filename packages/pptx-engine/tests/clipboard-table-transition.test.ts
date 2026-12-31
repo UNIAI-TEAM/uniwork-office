@@ -222,6 +222,23 @@ describe('addTable', () => {
 })
 
 describe('editTableCellText', () => {
+  it('writes into a cell that has no text body, which OOXML allows', async () => {
+    const opened = await openPptx(fx('01_standard_business.pptx'))
+    const { slide, elementId } = addTable(opened, 0, {
+      rows: 2,
+      cols: 2,
+      offset: { x: 914400, y: 914400, cx: 3657600, cy: 1828800 },
+    })!
+    const tbl = slide.elements.find((e) => e.id === elementId) as TableElement
+    tbl.anchor.originalXml = tbl.anchor.originalXml.replace(/<a:txBody>[\s\S]*?<\/a:txBody>/, '')
+
+    expect(editTableCellText(slide, elementId, 0, 0, [{ runs: [{ text: 'typed' }] }])).toBe(true)
+
+    const reopened = await openPptx(await savePptx(opened))
+    const tbl2 = reopened.deck.slides[0]!.elements.at(-1) as TableElement
+    expect(tbl2.rows[0]![0]!.text!.paragraphs[0]!.runs[0]!.text).toBe('typed')
+  })
+
   it('writes cell paragraphs, keeps style, survives save/reopen', async () => {
     const opened = await openPptx(fx('01_standard_business.pptx'))
     const r = addTable(opened, 0, {

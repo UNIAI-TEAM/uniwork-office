@@ -17,6 +17,8 @@ interface PresenterShow {
   audienceWin: BrowserWindow | null
   /** Target display id for the audience window (used when the compositor reports overlapping bounds, e.g. Wayland). */
   audienceDisplayId: number | null
+  /** Editor window a swap moved: ending the show cancels a move that is still pending */
+  movedHost?: BrowserWindow
   /** Most recent sync state: audience-ready re-sends it when the audience window mounts after the broadcast */
   lastSync: ShowSyncState | null
 }
@@ -174,6 +176,7 @@ function closePresenterShow(presenterId: number): void {
   const show = presenterShows.get(presenterId)
   if (!show) return
   presenterShows.delete(presenterId)
+  if (show.movedHost) cancelPendingFullScreenMove(show.movedHost)
   closeAudienceWindow(show)
 }
 
@@ -201,10 +204,14 @@ function openAudienceWindow(show: PresenterShow, external: Electron.Display): bo
   viewerWcIds.add(audienceWcId)
   win.once('ready-to-show', () => {
     if (win.isDestroyed()) return
-    win.setBounds(external.bounds)
+    // the screens may have changed since the window was made
+    const bounds =
+      screen.getAllDisplays().find((d) => d.id === show.audienceDisplayId)?.bounds ??
+      external.bounds
+    win.setBounds(bounds)
     // Show inactive so the audience window does not steal focus while Presenter View enters fullscreen
     win.showInactive()
-    fullScreenOnDisplay(win, external.bounds, () => {
+    fullScreenOnDisplay(win, bounds, () => {
       if (!show.presenterWc.isDestroyed()) show.presenterWc.focus()
     })
   })
@@ -327,6 +334,7 @@ export function registerPresenterIpc(): void {
     if (!aDisplay || aDisplay.id === hDisplay.id) return false
     show.audienceDisplayId = hDisplay.id
     fullScreenOnDisplay(aWin, hDisplay.bounds)
+    show.movedHost = host
     moveHostToDisplay(host, aDisplay.workArea, () => {
       if (!show.presenterWc.isDestroyed()) show.presenterWc.focus()
     })

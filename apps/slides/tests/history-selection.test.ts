@@ -26,4 +26,10 @@ describe('restoreHistorySelection (#3520 item 3)', () => {
     expect(restoreHistorySelection(slide, [])).toEqual([])
     expect(restoreHistorySelection(undefined, ['e_1'])).toEqual([])
   })
+
+  it('selects nothing when the step left another slide in front', () => {
+    const copy = { ...slide, partPath: 'ppt/slides/slide1.xml' } as RenderSlide
+    expect(restoreHistorySelection(copy, ['e_1'], 'ppt/slides/slide2.xml')).toEqual([])
+    expect(restoreHistorySelection(copy, ['e_1'], 'ppt/slides/slide1.xml')).toEqual(['new-a'])
+  })
 })

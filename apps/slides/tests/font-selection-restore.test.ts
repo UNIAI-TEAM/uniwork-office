@@ -55,4 +55,20 @@ describe('font picker keeps the text selection (#3520 item 10)', () => {
     onFontFamily(ctx(false), 'Arial')
     expect(restoreEditSelection).not.toHaveBeenCalled()
   })
+
+  it('keeps the selection the editor has now when the editor still has focus', () => {
+    const editor = document.createElement('div')
+    editor.contentEditable = 'true'
+    editor.tabIndex = 0
+    // jsdom does not derive isContentEditable from the attribute
+    Object.defineProperty(editor, 'isContentEditable', { value: true })
+    document.body.appendChild(editor)
+    editor.focus()
+    onFontFamily(ctx(true), 'Arial')
+    onFontSize(ctx(true), 24)
+    expect(restoreEditSelection).not.toHaveBeenCalled()
+    expect(applySelectionFontFamily).toHaveBeenCalledWith('Arial')
+    expect(setSelectionFontSizePt).toHaveBeenCalledWith(24)
+    editor.remove()
+  })
 })

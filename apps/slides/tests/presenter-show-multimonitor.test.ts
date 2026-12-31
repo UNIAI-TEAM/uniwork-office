@@ -367,4 +367,46 @@ describe('presenter-show multi-monitor handling', () => {
 
     await invoke(presenter, 'slides:presenter-end')
   })
+
+  it('leaves the editor window alone when the show ends during a swap', async () => {
+    const host = new FakeBrowserWindow(DISPLAY_1.bounds)
+    host.fullscreen = true
+    setSlidesShellWindow(host as unknown as Electron.BrowserWindow)
+
+    const presenter = makePresenterWc(8)
+    sessions.set(8, {} as Session)
+
+    await invoke(presenter, 'slides:presenter-start')
+    FakeBrowserWindow.instances[1]!.emit('ready-to-show')
+    host.calls = []
+    await invoke(presenter, 'slides:presenter-swap')
+    await invoke(presenter, 'slides:presenter-end')
+    host.emit('leave-full-screen')
+
+    expect(host.calls).toEqual(['setFullScreen:false'])
+  })
+
+  it('shows the audience where it was moved to before it was ready', async () => {
+    const third: FakeDisplay = {
+      id: 3,
+      bounds: { x: 3840, y: 0, width: 1280, height: 720 },
+      workArea: { x: 3840, y: 0, width: 1280, height: 720 },
+    }
+    screenState.displays = [DISPLAY_1, DISPLAY_2, third]
+    const host = new FakeBrowserWindow(DISPLAY_1.bounds)
+    setSlidesShellWindow(host as unknown as Electron.BrowserWindow)
+
+    const presenter = makePresenterWc(9)
+    sessions.set(9, {} as Session)
+
+    await invoke(presenter, 'slides:presenter-start')
+    const audience = FakeBrowserWindow.instances[1]!
+    screenState.displays = [DISPLAY_1, third]
+    screenEmitter.emit('display-removed', {}, DISPLAY_2)
+    audience.emit('ready-to-show')
+
+    expect(audience.bounds).toEqual(third.bounds)
+
+    await invoke(presenter, 'slides:presenter-end')
+  })
 })

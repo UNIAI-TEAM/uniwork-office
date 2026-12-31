@@ -12,6 +12,7 @@
  */
 import { deleteSelectedVertex } from './edit-points-actions'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
+import { isComposingEvent } from '@genoffice/shortcuts'
 import type { ActionCtx, EditingState } from './action-context'
 import type { EditTransformMultiOp } from '../shared/ipc'
 import { FIT_WIDTH, NUDGE_STEP_PX } from './app-constants'
@@ -69,8 +70,8 @@ function fontSizeStepFor(e: KeyboardEvent): FontSizeStep | null {
  *  character (Arabic sends 'ؤ' for C) falls back to the physical key, unless AltGr types it. */
 function chordLetter(e: KeyboardEvent): string {
   const typesAscii = /^[!-~]$/.test(e.key)
-  if (!typesAscii && /^Key[A-Z]$/.test(e.code) && !e.getModifierState?.('AltGraph'))
-    return e.code.slice(3).toLowerCase()
+  const physical = !typesAscii && !isComposingEvent(e) && !e.getModifierState?.('AltGraph')
+  if (physical && /^Key[A-Z]$/.test(e.code)) return e.code.slice(3).toLowerCase()
   return e.key.toLowerCase()
 }
 
@@ -118,6 +119,8 @@ export function handleGlobalKeydown(
   platform = navigator.platform,
 ): void {
   if (ctx.slideShow || ctx.presenter) return // In show/presenter view: navigation keys are handled by those views
+  // The picture viewer covers the deck: nothing typed there may change it
+  if (document.querySelector('.gs-imgview-mask')) return
   const mod = e.metaKey || e.ctrlKey
   const inField = inTextField()
   const { editing, selectedIds, slide } = ctx
@@ -240,7 +243,7 @@ export function handleGlobalKeydown(
   if (editing || inField) return
   // ⌘C/⌘X with text dragged in plain DOM (e.g. AI panel, focus on body): let the
   // native copy run instead of hijacking it for the slide/element clipboard
-  if (mod && !e.altKey && !e.shiftKey && ['c', 'C', 'x', 'X'].includes(e.key)) {
+  if (mod && !e.altKey && !e.shiftKey && ['c', 'x'].includes(chordLetter(e))) {
     const sel = window.getSelection()
     if (sel && !sel.isCollapsed) return
   }
