@@ -14,7 +14,16 @@ const stubs: Record<string, string> = {
   'react-i18next': `export const useTranslation = () => ({ t: (k) => k, i18n: { language: 'vi' } })`,
   '@tanstack/react-query': `export class QueryClient {}
     ${pass.replace('$', 'QueryClientProvider')}`,
-  'lucide-react': ['Ellipsis', 'Eye', 'History', 'MessageSquare', 'PanelRight', 'Star', 'Users']
+  'lucide-react': [
+    'Ellipsis',
+    'Eye',
+    'History',
+    'MessageSquare',
+    'PanelRight',
+    'Star',
+    'TriangleAlert',
+    'Users',
+  ]
     .map((n) => `export const ${n} = () => null`)
     .join('\n'),
   '@uniwork/core/i18n': `export const initI18n = () => {}
@@ -24,7 +33,14 @@ const stubs: Record<string, string> = {
   '@uniwork/views/documents/document-editor': `export const DocumentEditor = (props) => {
     window.pageEditor = props
     return null }`,
-  '@uniwork/views/documents/conflict-dialog': `export const DocumentConflictDialog = () => null`,
+  // web's conflict dialog, down to what the page hands it
+  '@uniwork/views/documents/conflict-dialog': `import React from 'react'
+    export const DocumentConflictDialog = ({ onOpenChange, onKeepMine, onConfirmKeepMine, onLoadServer }) =>
+      React.createElement('div', { 'data-conflict': true },
+        React.createElement('button', { onClick: () => onOpenChange(false) }, 'putAside'),
+        React.createElement('button', { onClick: onKeepMine }, 'readBase'),
+        React.createElement('button', { onClick: onConfirmKeepMine }, 'keepMine'),
+        React.createElement('button', { onClick: onLoadServer }, 'loadServer'))`,
   // Makes the same hook calls as the web header, which the build redirects to page-header-context.
   '@uniwork/views/documents/document-page-header': `
     import React from 'react'
@@ -45,8 +61,9 @@ const stubs: Record<string, string> = {
   // web's bar, down to what the page hands it: the header actions, "Chi tiết" and the menu
   '@uniwork/views/documents/document-bar': `import React from 'react'
     import { DocumentHeaderActions } from './header-actions'
-    export const DocumentBar = ({ doc, menu, onDetails }) =>
+    export const DocumentBar = ({ doc, menu, onDetails, saveState }) =>
       React.createElement(React.Fragment, null,
+        saveState,
         React.createElement('nav', { 'data-path': (doc.breadcrumbs ?? []).map((c) => c.title).join('/') }),
         React.createElement(DocumentHeaderActions),
         React.createElement('button', { 'aria-label': 'Chi tiết', onClick: onDetails }),
@@ -56,6 +73,8 @@ const stubs: Record<string, string> = {
     export const Notice = ({ children }) => React.createElement('div', { 'data-notice': true }, children)`,
   '@uniwork/views/documents/document-readonly-copy': `export const readonlyKeys = (canComment) => ({
     description: 'documents.detail.readonly_' + (canComment ? 'comment_' : '') + 'description' })`,
+  '@uniwork/views/documents/edit-lock-copy':
+    'export const lostCopyKey = (reason) => "lost:" + reason',
   '@uniwork/views/documents/document-edit-lock-banner': `import React from 'react'
     export const DocumentEditLockBanner = ({ view, onEditHere, onEditNow }) =>
       React.createElement('div', { 'data-lock': view.kind, 'data-lost': view.lost?.reason }, view.holderName ?? '',
@@ -63,7 +82,9 @@ const stubs: Record<string, string> = {
         view.kind === 'unheld' ? React.createElement('button', { onClick: onEditNow }, 'editNow') : null)`,
   '@uniwork/ui/brand/mind-mark': `export const MindMark = () => null`,
   '@uniwork/views/documents/document-fullscreen': `export const useDocumentFullscreen = () => ({ on: false })`,
-  '@uniwork/views/documents/document-save-indicator': `export const DocumentSaveIndicator = () => null`,
+  '@uniwork/views/documents/document-save-indicator': `import React from 'react'
+    export const DocumentSaveIndicator = ({ state, onResolveConflict }) =>
+      React.createElement('button', { 'data-save': state.phase, onClick: onResolveConflict }, 'resolve')`,
   '@uniwork/views/documents/page-outline': `export const PageOutline = () => null`,
   '@uniwork/views/documents/page-toolbar/floating-page-toolbar': `export const FloatingPageToolbarHost = () => null`,
   '@uniwork/views/documents/page-toolbar/use-page-save-request': `export const usePageSaveRequest = () => () => {}`,
@@ -122,6 +143,8 @@ export async function openUniNote(bridge: Record<string, unknown>) {
   win.HTMLDialogElement.prototype.showModal = function () {
     this.open = true
   }
+  // "discard your changes?" is answered yes
+  win.confirm = () => true
   win.eval(code)
   const doc = win.document
   return {

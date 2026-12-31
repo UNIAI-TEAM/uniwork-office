@@ -339,8 +339,35 @@ describe('closing a page with unsaved words asks as the web does', () => {
     showMessageBox.mockResolvedValue({ response: 1 })
     expect(await requestNoteClose(contents)).toBe(true)
     expect(wc.sent).toContainEqual(['note:hold', true])
-    keepNotes()
+    keepNotes([wc.id])
     expect(wc.sent).toContainEqual(['note:hold', false])
+    wc.destroy()
+  })
+
+  const kept = (wc: FakeContents) =>
+    wc.sent.filter(([channel, hold]) => channel === 'note:hold' && hold === false)
+
+  it('lets go only of the pages of the window whose close was called off', async () => {
+    const mine = await openPage()
+    const other = await openPage()
+    keepNotes([mine.wc.id])
+    expect(kept(mine.wc)).toHaveLength(1)
+    expect(kept(other.wc)).toHaveLength(0)
+    mine.wc.destroy()
+    other.wc.destroy()
+  })
+
+  it('never lets go of a page that is being asked about', async () => {
+    const { wc, contents } = await openPage()
+    wc.say('note:dirty', true, draft)
+    let answer: (value: { response: number }) => void = () => {}
+    showMessageBox.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const closing = requestNoteClose(contents)
+    keepNotes([wc.id])
+    expect(kept(wc)).toHaveLength(0)
+    answer({ response: 2 })
+    expect(await closing).toBe(false)
+    expect(kept(wc)).toHaveLength(1)
     wc.destroy()
   })
 
@@ -433,6 +460,66 @@ describe('who holds the page', () => {
       wc.destroy()
     },
   )
+
+  const lastHolder = (wc: FakeContents) =>
+    wc.sent.filter(([channel]) => channel === 'note:lock').at(-1)?.[2]
+  const lost = (reason: string) =>
+    new UniworkDocError('server_error', {
+      serverCode: 'edit_lock_lost',
+      lostReason: reason as never,
+      byName: 'Lan',
+    })
+
+  it('does not call a page free while nobody could be asked who has it', async () => {
+    getState.mockRejectedValueOnce(new Error('offline'))
+    const shell = fakeHost()
+    acquire.mockReset().mockResolvedValue({
+      lockId: 'l1',
+      heartbeatIntervalMs: 60_000,
+      ttlMs: 120_000,
+    })
+    await openNativeNote(ref, () => 'vi', shell.host)
+    const wc = views.at(-1)!.webContents
+    await ask(wc, 'load')
+    save.mockReset().mockRejectedValueOnce(lost('taken_over'))
+    await ask(wc, 'save')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(lastHolder(wc)).toEqual({
+      kind: 'unknown',
+      lost: { reason: 'taken_over', byName: 'Lan' },
+    })
+    // the next wake asks again, and only a read that found no lock says free
+    const session = (shell.host.holdLock.mock.calls[0] as unknown[])[1] as { wake(): Promise<void> }
+    await session.wake()
+    expect(lastHolder(wc)).toEqual({ kind: 'free', lost: { reason: 'taken_over', byName: 'Lan' } })
+    wc.destroy()
+  })
+
+  it('offers no edit after the access to the page was lost', async () => {
+    const wc = await refused(lost('access_lost'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(lastHolder(wc)).toEqual({
+      kind: 'unknown',
+      lost: { reason: 'access_lost', byName: 'Lan' },
+    })
+    wc.destroy()
+  })
+
+  it('follows the name when the page passes from one person to another', async () => {
+    acquire.mockReset().mockRejectedValue(locked(false))
+    const shell = fakeHost()
+    await openNativeNote(ref, () => 'vi', shell.host)
+    const wc = views.at(-1)!.webContents
+    await ask(wc, 'load')
+    getState.mockResolvedValueOnce({
+      lock: { holderName: 'Lan', since: '2026-01-02T09:00:00Z', heldByMe: false },
+      serverTime: since,
+    })
+    const session = (shell.host.holdLock.mock.calls[0] as unknown[])[1] as { wake(): Promise<void> }
+    await session.wake()
+    expect(lastHolder(wc)).toEqual({ kind: 'other', name: 'Lan', since: '2026-01-02T09:00:00Z' })
+    wc.destroy()
+  })
 
   it('offers no way back once the permission to edit is gone', async () => {
     const wc = await refused(new UniworkDocError('permission_revoked'))

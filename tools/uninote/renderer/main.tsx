@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { initI18n, setLocale } from '@uniwork/core/i18n'
@@ -11,8 +11,9 @@ import { HeaderActionsSlotProvider } from '@uniwork/views/layout/header-actions-
 import { DocumentBar } from '@uniwork/views/documents/document-bar'
 import { DocumentEditLockBanner } from '@uniwork/views/documents/document-edit-lock-banner'
 import { readonlyKeys } from '@uniwork/views/documents/document-readonly-copy'
+import { lostCopyKey } from '@uniwork/views/documents/edit-lock-copy'
 import { Notice } from '@uniwork/views/common/notice'
-import { Eye } from 'lucide-react'
+import { Eye, TriangleAlert } from 'lucide-react'
 import { useDocumentFullscreen } from '@uniwork/views/documents/document-fullscreen'
 import { DocumentSaveIndicator } from '@uniwork/views/documents/document-save-indicator'
 import { PageOutline } from '@uniwork/views/documents/page-outline'
@@ -22,6 +23,7 @@ import { NavigationProvider } from '@uniwork/views/navigation'
 import { useMediaQuery } from '@uniwork/ui/hooks/use-media-query'
 import { Button } from '@uniwork/ui/components/ui/button'
 import { useTranslation } from 'react-i18next'
+import { pageState } from './page-state'
 import '@uniwork/views/editor/styles/index.css'
 import './style.css'
 
@@ -125,17 +127,9 @@ function Note({
   const labels = language === 'vi' ? vi : en
   const stale = !!draft && draft.revision !== initial.revision
   const [title, setTitle] = useState(draft?.title ?? initial.title),
-    [granted, setEditable] = useState(initialEditable && !stale),
-    [reading, setReading] = useState(false)
-  // what a read brings replaces this editor, so nothing is taken in while one is on its way
-  const editable = granted && !reading
-  const [status, setStatus] = useState(
-      stale ? 'conflict' : draft ? (initialEditable ? 'pending' : 'lock') : 'saved',
-    ),
     [toolbar, setToolbar] = useState(null),
-    [uploads, setUploads] = useState(0)
-  const [message, setMessage] = useState(''),
-    [dirty, setDirty] = useState(!!draft)
+    [message, setMessage] = useState('')
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
   const local = useRef({
     title,
     icon,
@@ -143,17 +137,30 @@ function Note({
     revision: draft?.revision ?? initial.revision,
     sequence: draft ? 1 : 0,
     saved: 0,
-    writing: false,
     attempt: null as null | { sequence: number; key: string },
-    allowed: initialEditable && !stale,
+    // the facts page-state.ts reads
     held: initialEditable,
+    closed: false,
+    conflict: stale,
+    reading: false,
+    dropped: false,
+    writing: false,
+    failed: false,
     // pictures going up (saving waits), and those plus failed ones (still unsaved work)
     uploading: 0,
     unlanded: 0,
-    blocked: stale,
-    // the person gave these words up and the window is still closing
-    dropped: false,
   })
+  const now = () => {
+    const s = local.current
+    return pageState({ ...s, unsaved: s.sequence !== s.saved })
+  }
+  const set = (facts: Partial<typeof local.current>) => {
+    Object.assign(local.current, facts)
+    redraw()
+  }
+  const { mayType: editable, status } = now()
+  const dirty = local.current.sequence !== local.current.saved
+  const uploads = local.current.unlanded
   const timer = useRef(0)
   const saveHost = usePageSaveRequest(() => void flush())
   const enqueue = () => {
@@ -163,23 +170,16 @@ function Note({
   }
   function edit(patch) {
     const s = local.current
-    Object.assign(s, patch)
-    s.sequence++
-    setDirty(true)
+    set({ ...patch, sequence: s.sequence + 1, failed: false })
     bridge.dirty(true, { title: s.title, icon: s.icon, content: s.content, revision: s.revision })
-    if (!s.blocked) {
-      setStatus('pending')
-      enqueue()
-    }
+    if (!s.conflict) enqueue()
   }
   async function flush() {
     const s = local.current
-    if (s.writing || !s.allowed || s.blocked || s.dropped || s.uploading || s.sequence === s.saved)
-      return
+    if (!now().mayWrite) return
     const seq = s.sequence
     if (s.attempt?.sequence !== seq) s.attempt = { sequence: seq, key: crypto.randomUUID() }
-    s.writing = true
-    setStatus('saving')
+    set({ writing: true, failed: false })
     try {
       const result = await bridge.save({
         // The server refuses an empty title, which would stop the body from saving too.
@@ -190,22 +190,15 @@ function Note({
         key: s.attempt.key,
       })
       if (!result.ok) {
+        // a lock that is gone ends writing only until it is back; the rest until the page says so
         if (result.error === 'conflict') {
           setServerRevision(result.currentRevision ?? null)
           setReviewConflict(true)
-        }
-        // a lock that is gone ends writing only until it is back; the rest until the page says so
-        const unlocked = ['edit_lock_lost', 'edit_locked'].includes(result.error)
-        s.blocked = ['conflict', 'forbidden', 'permission_revoked', 'session_expired'].includes(
-          result.error,
-        )
-        if (s.blocked || unlocked) {
-          s.allowed = false
-          setEditable(false)
-        }
-        setStatus(
-          result.error === 'conflict' ? 'conflict' : s.blocked || unlocked ? 'lock' : 'failure',
-        )
+          set({ conflict: true })
+        } else if (['edit_lock_lost', 'edit_locked'].includes(result.error)) set({ held: false })
+        else if (['forbidden', 'permission_revoked', 'session_expired'].includes(result.error))
+          set({ closed: true })
+        else set({ failed: true })
         return
       }
       s.revision = result.note.revision
@@ -214,20 +207,17 @@ function Note({
       s.attempt = null
       const held = { title: s.title, icon: s.icon, content: s.content, revision: s.revision }
       if (s.sequence === seq) {
-        setStatus('saved')
-        setDirty(false)
         // still unsaved work while a picture is not in: what is kept is on the new revision
         if (s.unlanded) bridge.dirty(true, held)
         else bridge.dirty(false)
       } else {
         bridge.dirty(true, held)
-        setStatus('pending')
         enqueue()
       }
     } catch {
-      setStatus('failure')
+      set({ failed: true })
     } finally {
-      s.writing = false
+      set({ writing: false })
     }
   }
   // "save and leave": waits out the write and the pictures in flight, as the web does
@@ -237,7 +227,7 @@ function Note({
     for (;;) {
       // a picture that failed is only on this page (with its own try again and drop): stay
       if (s.sequence === s.saved && !s.uploading) return !s.unlanded
-      if (s.blocked || !s.allowed) return false
+      if (!now().mayType) return false
       if (s.writing || s.uploading) await new Promise((r) => setTimeout(r, 100))
       else {
         const before = s.saved
@@ -268,15 +258,9 @@ function Note({
   useEffect(() => {
     const off = bridge.onLock((held: boolean, next) => {
       setHolder(next ?? null)
-      local.current.held = held
-      const allowed = held && !local.current.blocked
-      local.current.allowed = allowed
-      setEditable(allowed)
-      if (local.current.sequence === local.current.saved) return
-      if (!allowed) return setStatus('lock')
+      set(held ? { held, failed: false } : { held })
       // the right is back, however it came: the words waiting here are written
-      setStatus('pending')
-      enqueue()
+      if (held && local.current.sequence !== local.current.saved) enqueue()
     })
     const keys = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -313,7 +297,8 @@ function Note({
     }),
     [mind, labels],
   )
-  const recovery = status === 'lock'
+  // a conflict without the lock says both: the conflict in the bar, the lock here
+  const recovery = status === 'lock' || (status === 'conflict' && !local.current.held)
   const indicator = (
     <DocumentSaveIndicator
       state={{ phase, dirty, acked: { updated_at: confirmedNote.header.updatedAt } }}
@@ -325,13 +310,14 @@ function Note({
       onRetry={editable ? () => void flush() : undefined}
     />
   )
+  // What a read brings replaces this editor, so nothing is taken in or written while one is on
+  // its way. Only a read that failed gives the editor back its right.
   const readAgain = async () => {
-    setReading(true)
-    try {
-      await reload()
-    } finally {
-      setReading(false)
-    }
+    clearTimeout(timer.current)
+    set({ reading: true })
+    if (await reload()) return
+    set({ reading: false })
+    if (local.current.sequence !== local.current.saved) enqueue()
   }
   // may not edit at all, or may but somebody (or my other window) holds the page
   const mayNotEdit = initial.editable === false
@@ -343,15 +329,11 @@ function Note({
       if (s.sequence === s.saved && !s.unlanded) return await readAgain()
       // Work nobody saved stays in this editor. The save carries the revision it was written
       // on, so a page that moved meanwhile answers with the conflict flow.
-      s.held = true
-      s.blocked = false
-      s.allowed = true
       setHolder(null)
-      setEditable(true)
-      setStatus(s.sequence === s.saved ? 'saved' : 'pending')
+      set({ held: true, closed: false, failed: false })
       await flush()
     } catch {
-      setStatus('lock')
+      set({ held: false })
     }
   }
   return (
@@ -391,7 +373,15 @@ function Note({
               {t(readonlyKeys(confirmedNote.actions?.level === 'comment').description)}
             </Notice>
           )}
-          {!mayNotEdit && holder && (
+          {/* who has it could not be read: web's strip has no words for that, only the loss */}
+          {!mayNotEdit && holder?.kind === 'unknown' && (
+            <Notice tone="warning" icon={TriangleAlert}>
+              {t(lostCopyKey(holder.lost.reason), {
+                name: holder.lost.byName || t('documents.editLock.lostSomeone'),
+              })}
+            </Notice>
+          )}
+          {!mayNotEdit && holder && holder.kind !== 'unknown' && (
             <DocumentEditLockBanner
               view={lockView(holder)}
               onTakeOver={() => {}}
@@ -403,10 +393,10 @@ function Note({
           )}
           {recovery && (
             <div role="alert" className="flex items-center gap-2 px-4 py-2 text-body text-warning">
-              {labels[status]}
+              {labels.lock}
               <button
                 onClick={() => {
-                  if (!dirty || window.confirm(labels.discard)) void readAgain()
+                  if (!(dirty || uploads) || window.confirm(labels.discard)) void readAgain()
                 }}
               >
                 {labels.reload}
@@ -470,15 +460,12 @@ function Note({
                   }}
                   onChange={(content) => edit({ content })}
                   onContentError={() => {
-                    local.current.allowed = false
-                    setEditable(false)
+                    set({ closed: true })
                     setMessage(labels.loadFail)
                   }}
                   onPendingUploadsChange={({ uploading, failed }) => {
+                    set({ uploading, unlanded: uploading + failed })
                     const s = local.current
-                    s.uploading = uploading
-                    s.unlanded = uploading + failed
-                    setUploads(s.unlanded)
                     bridge.dirty(s.unlanded > 0 || s.sequence !== s.saved)
                     if (!uploading) enqueue()
                   }}
@@ -511,17 +498,9 @@ function Note({
               close={() => setReviewConflict(false)}
               reload={readAgain}
               keep={(revision) => {
-                const s = local.current
                 setReviewConflict(false)
-                if (!s.held) {
-                  setStatus('lock')
-                  return
-                }
-                s.revision = revision
-                s.attempt = null
-                s.blocked = false
-                s.allowed = true
-                setEditable(true)
+                // the choice stands even while the lock is away: it is written when that is back
+                Object.assign(local.current, { revision, attempt: null, conflict: false })
                 edit({})
                 void flush()
               }}
@@ -536,7 +515,8 @@ function App() {
   const [opened, setOpened] = useState(null),
     [failed, setFailed] = useState(false),
     [epoch, setEpoch] = useState(0)
-  async function load() {
+  const loading = useRef<Promise<boolean> | null>(null)
+  async function read() {
     setFailed(false)
     try {
       const r = await bridge.load()
@@ -547,10 +527,14 @@ function App() {
       setOpened(r)
       setEpoch((n) => n + 1)
       bridge.dirty(!!r.draft, r.draft)
+      return true
     } catch {
       setFailed(true)
+      return false
     }
   }
+  // one read at a time: a call while one runs gets the same answer
+  const load = () => (loading.current ??= read().finally(() => (loading.current = null)))
   useEffect(() => {
     void load()
   }, [])

@@ -109,9 +109,15 @@ export function noteEdits(wcId: number): number {
   return pages.get(wcId)?.edits ?? 0
 }
 
-/** the close was called off: pages whose words were given up stay as they are */
-export function keepNotes(): void {
-  for (const page of pages.values()) page.keep()
+/**
+ * A window's close was called off: its pages go on as before. A page whose own question is still
+ * open, in this window or another, stays held until that is answered.
+ */
+export function keepNotes(wcIds: number[]): void {
+  for (const id of wcIds) {
+    const page = pages.get(id)
+    if (page && !page.prompting) page.keep()
+  }
 }
 
 /** the question before a page with unsaved words closes; true when it may */
@@ -159,12 +165,17 @@ export function noteRenamed(documentId: string, title: string): void {
 // The renderer and its chunks come only from the checked local Office bundle.
 // A private in-memory session gives each note its own origin storage and permissions.
 /** why somebody who may edit does not hold the page, for web's lock strip */
-function holderOf({ phase, holderName, since, lostReason, byName }: EditLockSessionView) {
+function holderOf({ phase, holderName, since, lostReason, byName, lockFree }: EditLockSessionView) {
   if (phase === 'other') return { kind: 'other' as const, name: holderName, since }
   if (phase === 'self_elsewhere') return { kind: 'self' as const }
-  // a lost lock: the strip says why and offers to take the page up again
-  if (phase === 'lost' && lostReason !== 'session_revoked')
-    return { kind: 'free' as const, lost: { reason: lostReason ?? null, byName: byName ?? '' } }
+  // a lost lock: the strip says why. It calls the page free, and offers to take it up again, only
+  // after a read that found no lock, and never once the access itself is gone
+  if (phase === 'lost' && lostReason !== 'session_revoked') {
+    const lost = { reason: lostReason ?? null, byName: byName ?? '' }
+    return lockFree && lostReason !== 'access_lost'
+      ? { kind: 'free' as const, lost }
+      : { kind: 'unknown' as const, lost }
+  }
   return phase === 'free' ? { kind: 'free' as const } : null
 }
 
@@ -304,7 +315,7 @@ export async function openNativeNote(
       if (wc.isDestroyed()) return
       const mine = current() && canWrite && held.phase === 'held'
       wc.send('note:lock', mine, canWrite ? holderOf(held) : null)
-      if (canWrite && held.phase === 'lost') void lock.look()
+      if (canWrite && held.phase === 'lost' && !held.lockFree) void lock.look()
     },
   })
   const off = onUniworkAccountStatus(() => {

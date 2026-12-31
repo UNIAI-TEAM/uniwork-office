@@ -446,6 +446,114 @@ describe('a picture that is not in yet', () => {
   })
 })
 
+describe('the flags of a page, when things overlap', () => {
+  const RELOAD = 'Tải bản trên máy chủ'
+  const wait = (ms = 50) => new Promise((r) => setTimeout(r, ms))
+  const opened = { ok: true, note, editable: true, language: 'vi', dark: false }
+
+  /** a page whose right is gone with words on it, so it offers to load the server's copy */
+  async function lostWithWords(extra: Record<string, unknown> = {}) {
+    let lock: (held: boolean, holder?: unknown) => void = () => {}
+    const onLock = (fn: typeof lock) => ((lock = fn), () => {})
+    let answer: (value: unknown) => void = () => {}
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(opened)
+      .mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const page = await start({ load, onLock, ...extra })
+    page.ui.type('[data-title]', 'Given up')
+    lock(false, null)
+    await vi.waitFor(() => expect(page.ui.doc.querySelector('[role="alert"]')).toBeTruthy())
+    return {
+      ...page,
+      load,
+      lock: (held: boolean) => lock(held, null),
+      answer: (value: unknown) => answer(value),
+    }
+  }
+
+  it('reads the server copy once, however often it is asked for', async () => {
+    const { ui, load, answer } = await lostWithWords()
+    ui.press(RELOAD)
+    ui.press(RELOAD)
+    await wait()
+    expect(load).toHaveBeenCalledTimes(2)
+    answer(opened)
+    await wait()
+    ui.type('[data-title]', 'Written after')
+    await wait()
+    expect(ui.doc.querySelector('[data-title]')).toHaveProperty('value', 'Written after')
+  })
+
+  it('writes nothing of dropped words when the lock is back before the read is', async () => {
+    const { ui, bridge, lock, answer } = await lostWithWords()
+    ui.press(RELOAD)
+    await wait()
+    lock(true)
+    await wait(2300)
+    expect(bridge.save).not.toHaveBeenCalled()
+    answer(opened)
+    await wait(2300)
+    expect(bridge.save).not.toHaveBeenCalled()
+  }, 10_000)
+
+  it('gives the editor its right to save back only when the read failed', async () => {
+    const { ui, bridge, lock, answer } = await lostWithWords()
+    ui.press(RELOAD)
+    await wait()
+    lock(true)
+    answer({ ok: false, error: 'server_error' })
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  })
+
+  /** a page whose save met a newer version, its dialog put aside */
+  async function conflicted() {
+    let lock: (held: boolean, holder?: unknown) => void = () => {}
+    const onLock = (fn: typeof lock) => ((lock = fn), () => {})
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: 'conflict', currentRevision: '7' })
+      .mockResolvedValue({ ok: true, note: { ...note, revision: '8' } })
+    const latest = async () => ({ ...note, revision: '7', editable: true })
+    const page = await start({ onLock, save, latest })
+    page.ui.type('[data-title]', 'Mine')
+    page.ui.saveShortcut()
+    await vi.waitFor(() => expect(page.ui.doc.querySelector('[data-conflict]')).toBeTruthy())
+    return { ...page, save, lock: (held: boolean) => lock(held, null) }
+  }
+  const phase = (ui: { doc: Document }) =>
+    ui.doc.querySelector('[data-save]')?.getAttribute('data-save')
+
+  it('keeps a conflict put aside solvable when the lock goes and comes back', async () => {
+    const { ui, lock } = await conflicted()
+    ui.press('putAside')
+    lock(false)
+    await wait()
+    expect(phase(ui)).toBe('conflict')
+    // and says that the page may not be written meanwhile
+    expect(ui.doc.querySelector('[role="alert"]')).toBeTruthy()
+    lock(true)
+    await wait()
+    expect(phase(ui)).toBe('conflict')
+    ui.press('resolve')
+    await vi.waitFor(() => expect(ui.doc.querySelector('[data-conflict]')).toBeTruthy())
+  })
+
+  it('writes "keep mine", chosen without the lock, once the lock is back', async () => {
+    const { ui, save, lock } = await conflicted()
+    lock(false)
+    await wait()
+    ui.press('readBase')
+    await wait()
+    ui.press('keepMine')
+    await wait(2300)
+    expect(save).toHaveBeenCalledTimes(1)
+    lock(true)
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    expect(save.mock.calls[1]![0]).toMatchObject({ title: 'Mine', revision: '7' })
+  }, 10_000)
+})
+
 describe('words given up while the window is still closing', () => {
   const body = { type: 'doc', content: [{ type: 'paragraph' }] }
   const later = () => new Promise((r) => setTimeout(r, 2300))

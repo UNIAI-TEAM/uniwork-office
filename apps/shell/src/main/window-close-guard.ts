@@ -163,7 +163,7 @@ export function installShellCloseGuard(
   const veto = () => {
     pending = false
     approval = undefined
-    keepNotes()
+    keepNotes(manager.dirtyNoteTabs().map((t) => t.webContents.id))
     resetSheetsShuttingDown()
     quit?.clear()
   }

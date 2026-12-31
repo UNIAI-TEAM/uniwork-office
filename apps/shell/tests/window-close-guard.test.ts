@@ -46,12 +46,12 @@ vi.mock('../../html/src/main/html-main', () => ({
 const requestNoteClose = vi.fn(() => Promise.resolve(true))
 /** how many times a page reported typed work, by webContents id */
 const noteEdits = vi.fn((_wcId: number) => 0)
-const keepNotes = vi.fn()
+const keepNotes = vi.fn((_wcIds: number[]) => {})
 
 vi.mock('../src/main/uninote/view', () => ({
   requestNoteClose: (...args: unknown[]) => requestNoteClose(...(args as [])),
   noteEdits: (wcId: number) => noteEdits(wcId),
-  keepNotes: () => keepNotes(),
+  keepNotes: (wcIds: number[]) => keepNotes(wcIds),
 }))
 
 import { setUniworkCloseGuard } from '../src/main/uniwork-docs/close-guard'
@@ -382,6 +382,8 @@ describe('edits made while another question is open', () => {
       win.requestClose()
       await flush()
       expect(keepNotes).toHaveBeenCalledTimes(kept)
+      // the pages of this window, and no others
+      if (kept) expect(keepNotes).toHaveBeenCalledWith([1, 2])
     },
   )
 

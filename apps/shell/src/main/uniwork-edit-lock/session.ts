@@ -30,6 +30,8 @@ export interface EditLockSessionView {
   since: string | null
   lostReason?: EditLockLostReason
   byName?: string | null
+  /** after a lost lock: a read found nobody holding the page */
+  lockFree?: boolean
 }
 
 /** the session's HTTP surface (the edit-lock client, or a test fake) */
@@ -238,6 +240,9 @@ export class EditLockSession {
       case 'unreachable':
         if (this.online() && this.signedIn()) await this.acquire(false)
         return
+      case 'lost':
+        if (this.online() && this.signedIn()) await this.look()
+        return
       default:
         return
     }
@@ -249,16 +254,21 @@ export class EditLockSession {
     const op = this.op
     try {
       const { lock } = await this.transport.getState(this.documentId)
-      if (op !== this.op || this.disposed || !lock) return
-      this.setState({
-        phase: lock.heldByMe ? 'self_elsewhere' : 'other',
-        holderName: lock.holderName,
-        since: lock.since,
-      })
-      this.armPoll()
+      if (op !== this.op || this.disposed || this.state.phase !== 'lost') return
+      if (lock) this.follow(lock)
+      else this.setState({ lockFree: true })
     } catch {
-      // stays 'lost': the strip still offers to edit again
+      // who has it stays unread: the next wake asks again
     }
+  }
+
+  private follow(lock: { heldByMe: boolean; holderName: string | null; since: string | null }) {
+    this.setState({
+      phase: lock.heldByMe ? 'self_elsewhere' : 'other',
+      holderName: lock.holderName,
+      since: lock.since,
+    })
+    this.armPoll()
   }
 
   async release(): Promise<void> {
@@ -485,6 +495,12 @@ export class EditLockSession {
       if (!state.lock) {
         this.clearTimers()
         this.setState({ phase: 'free', holderName: null, since: null })
+      } else if (
+        state.lock.heldByMe ||
+        state.lock.holderName !== this.state.holderName ||
+        state.lock.since !== this.state.since
+      ) {
+        this.follow(state.lock)
       }
     } catch {
       // stay in 'other'; the next tick or wake retries
@@ -514,6 +530,7 @@ export class EditLockSession {
     if (next.phase !== 'lost') {
       delete next.lostReason
       delete next.byName
+      delete next.lockFree
     }
     this.state = next
     this.onChange?.(next)
