@@ -342,6 +342,29 @@ describe('edits made while another question is open', () => {
     expect(win.destroyed).toBe(false)
   })
 
+  it('takes a page as it is when asked about it, not as it was when the close began', async () => {
+    const edits = new Map([
+      [1, 1],
+      [2, 1],
+    ])
+    noteEdits.mockImplementation((id) => edits.get(id)!)
+    const tab = (id: number) => ({ id: 'note-' + id, webContents: { id } })
+    const note = [tab(1), tab(2)]
+    // the first is saved and turns clean; the second is typed into meanwhile
+    requestNoteClose.mockImplementationOnce(async () => {
+      edits.set(2, 2)
+      note.shift()
+      return true
+    })
+    const win = new FakeWindow()
+    install(win as never, fakeManager({ note }) as never)
+    win.requestClose()
+    await flush()
+    await flush()
+    expect(requestNoteClose).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(true)
+  })
+
   it('asks again when the typing went on with no clean moment after the Save', async () => {
     docsQueryDirty.mockImplementation(async () => true)
     requestDocsClose.mockResolvedValueOnce(true).mockResolvedValueOnce(false)

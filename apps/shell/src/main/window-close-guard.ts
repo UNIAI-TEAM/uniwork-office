@@ -92,6 +92,8 @@ export function installShellCloseGuard(
   type Tab = ReturnType<TabManager['docsTabs']>[number]
   type Check = {
     key: string
+    /** the tab itself: its key moves on when more is typed into it */
+    tab?: string
     ask?: typeof requestSheetsClose
     dirty(): Promise<boolean>
     confirm(onDiscard: () => void): Promise<boolean>
@@ -107,6 +109,7 @@ export function installShellCloseGuard(
   ): Check[] =>
     tabs.map(({ id, webContents }) => ({
       key: id + ':' + webContents.id + (version ? ':' + version(webContents.id) : ''),
+      tab: id + ':' + webContents.id,
       ask,
       dirty: async () => !query || query(webContents),
       async confirm(onDiscard) {
@@ -209,7 +212,9 @@ export function installShellCloseGuard(
           )
           if (late && quit?.inFlight()) return veto()
           const saved: Promise<unknown>[] = []
-          for (const target of open) {
+          for (const item of open) {
+            // the words asked about are those held now, not those of when the walk began
+            const target = (item.tab && checks().find((t) => t.tab === item.tab)) || item
             if (!(await target.confirm(() => discarded.add(target.key)))) return veto()
             if (!discarded.has(target.key)) saved.push(cleanReported(target.key).catch(() => {}))
           }
