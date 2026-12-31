@@ -1,4 +1,12 @@
-import { BrowserWindow, dialog, nativeTheme, session } from 'electron'
+import {
+  dialog,
+  nativeTheme,
+  session,
+  WebContentsView,
+  type BrowserWindow,
+  type MessageBoxOptions,
+  type WebContents,
+} from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
@@ -26,7 +34,29 @@ const types: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
 }
-const windows = new Map<string, BrowserWindow>()
+/** what the shell does for a page: it lives in a tab, and can move to a window of its own */
+export interface NoteHost {
+  /** brings the tab or window of an already open page forward; false when none shows it */
+  show(docKey: string): boolean
+  open(view: WebContentsView, page: { docKey: string; title: string }): void
+  /** takes the page away with no question */
+  drop(wcId: number): void
+  retitle(wcId: number, title: string): void
+  goToDocuments(workspaceId: string): void
+  /** power resume, window focus and quit treat the page's edit lock like any other */
+  holdLock(key: string, lock: EditLockSession): () => void
+}
+interface Page {
+  documentId: string
+  dirty: boolean
+  prompting: boolean
+  language(): string
+  /** the person gave the unsaved words up */
+  discard(): void
+  retitle(title: string): void
+}
+/** open pages, by the webContents id of their view */
+const pages = new Map<number, Page>()
 type Draft = Pick<
   Parameters<ReturnType<typeof createNativeNoteClient>['save']>[0],
   'revision' | 'title' | 'icon' | 'content'
@@ -34,9 +64,53 @@ type Draft = Pick<
 // Session revocation must hide the old account's content immediately. Keep an unsaved
 // draft in memory only, recoverable by that account on that deployment for this page.
 const recovery = new Map<string, Draft>()
+export function noteIsDirty(wcId: number): boolean {
+  return pages.get(wcId)?.dirty ?? false
+}
+
+/** the question before a page with unsaved words closes; true when it may */
+export async function requestNoteClose(
+  wc: WebContents,
+  win?: BrowserWindow | null,
+  onDiscard?: () => void,
+): Promise<boolean> {
+  const page = pages.get(wc.id)
+  if (!page?.dirty) return true
+  if (page.prompting) return false
+  page.prompting = true
+  const vi = page.language() === 'vi'
+  try {
+    const options: MessageBoxOptions = {
+      type: 'warning',
+      message: vi ? 'Đóng và bỏ thay đổi chưa lưu?' : 'Close and discard unsaved changes?',
+      buttons: vi ? ['Giữ lại', 'Bỏ thay đổi'] : ['Keep editing', 'Discard changes'],
+      defaultId: 0,
+      cancelId: 0,
+    }
+    const { response } = await (win
+      ? dialog.showMessageBox(win, options)
+      : dialog.showMessageBox(options))
+    if (response !== 1) return false
+    page.discard()
+    onDiscard?.()
+    return true
+  } finally {
+    page.prompting = false
+  }
+}
+
+/** a page renamed from the Documents list: its tab takes the new name */
+export function noteRenamed(documentId: string, title: string): void {
+  for (const page of pages.values()) if (page.documentId === documentId) page.retitle(title)
+}
+
 // The renderer and its chunks come only from the checked local Office bundle.
 // A private in-memory session gives each note its own origin storage and permissions.
-export async function openNativeNote(ref: NoteRef, language: () => string): Promise<boolean> {
+export async function openNativeNote(
+  ref: NoteRef,
+  language: () => string,
+  host: NoteHost,
+): Promise<boolean> {
   const id = uniworkSessionIdentity(),
     profile = uniworkDeploymentProfile()
   if (!id || !profile) return false
@@ -80,13 +154,8 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
       }),
   }
   const client = createNativeNoteClient(opts, ref)
-  const key = JSON.stringify([owner, ref.workspaceId, ref.documentId]),
-    existing = windows.get(key)
-  if (existing && !existing.isDestroyed()) {
-    existing.show()
-    existing.focus()
-    return true
-  }
+  const key = JSON.stringify([owner, ref.workspaceId, ref.documentId])
+  if (host.show(key)) return true
   const partition = 'uninote-' + randomUUID(),
     ses = session.fromPartition(partition, { cache: false })
   ses.setPermissionRequestHandler((_wc, _permission, done) => done(false))
@@ -113,12 +182,7 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
       return new Response(null, { status: 404 })
     }
   })
-  const win = new BrowserWindow({
-    title: 'UniNote',
-    width: 1050,
-    height: 780,
-    show: false,
-    autoHideMenuBar: true,
+  const view = new WebContentsView({
     webPreferences: {
       preload: join(__dirname, '../preload/uninote.js'),
       session: ses,
@@ -129,35 +193,42 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
       devTools: false,
     },
   })
-  win.removeMenu()
-  const wc = win.webContents
+  const wc = view.webContents
+  const wcId = wc.id
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   wc.on('will-navigate', (e) => e.preventDefault())
   wc.on('will-frame-navigate', (e) => e.preventDefault())
   wc.on('will-attach-webview', (e) => e.preventDefault())
-  let dirty = false,
-    canWrite = false,
-    allowClose = false,
-    prompting = false
+  let canWrite = false
   let draft = recovery.get(draftKey),
     offerDraft = !!draft
+  const retitle = (title: string) => host.retitle(wcId, title.trim() || 'UniNote')
+  const page: Page = {
+    documentId: ref.documentId,
+    dirty: false,
+    prompting: false,
+    language,
+    discard: () => recovery.delete(draftKey),
+    retitle,
+  }
   const lock = new EditLockSession({
     documentId: ref.documentId,
-    path: key,
+    // no working copy: nothing on disk is told about this lock
+    path: '',
     editorId: newEditorId(),
     isSignedIn: current,
     transport: asEditLockTransport(createUniworkEditLockClient(opts)),
-    onChange: (view) => {
-      if (!wc.isDestroyed()) wc.send('note:lock', current() && canWrite && view.phase === 'held')
+    onChange: (held) => {
+      if (!wc.isDestroyed()) wc.send('note:lock', current() && canWrite && held.phase === 'held')
     },
   })
   const off = onUniworkAccountStatus(() => {
-    if (current() || win.isDestroyed()) return
+    if (current() || wc.isDestroyed()) return
     canWrite = false
     lock.dispose()
     wc.send('note:lock', false)
-    if (dirty && draft) recovery.set(draftKey, draft)
-    win.destroy()
+    if (page.dirty && draft) recovery.set(draftKey, draft)
+    host.drop(wcId)
   })
   const endpoint = <T, U>(name: string, fn: (input: T) => Promise<U>, affectsEditLock = true) => {
     wc.ipc.handle('note:' + name, async (event, input: T) => {
@@ -210,6 +281,7 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
     else await lock.release()
     const restore = offerDraft ? draft : undefined
     offerDraft = false
+    retitle(restore?.title ?? note.title)
     return {
       note,
       draft: restore,
@@ -239,62 +311,40 @@ export async function openNativeNote(ref: NoteRef, language: () => string): Prom
     requireLock()
     return client.upload(input)
   })
+  const fromPage = (e: Electron.IpcMainEvent) =>
+    e.senderFrame === wc.mainFrame && e.senderFrame?.url === entry
   wc.ipc.on('note:dirty', (e, value: unknown, body?: Draft) => {
-    if (
-      e.senderFrame !== wc.mainFrame ||
-      e.senderFrame?.url !== entry ||
-      typeof value !== 'boolean'
-    )
-      return
-    dirty = value
-    if (value && body && body.content?.type === 'doc' && typeof body.revision === 'string')
+    if (!fromPage(e) || typeof value !== 'boolean') return
+    page.dirty = value
+    if (value && body && body.content?.type === 'doc' && typeof body.revision === 'string') {
       draft = body
+      if (typeof body.title === 'string') retitle(body.title)
+    }
     if (!value) {
       draft = undefined
       recovery.delete(draftKey)
     }
   })
-  win.on('close', (e) => {
-    if (!dirty || allowClose) return
-    e.preventDefault()
-    if (prompting) return
-    prompting = true
-    const vi = language() === 'vi'
-    void dialog
-      .showMessageBox(win, {
-        type: 'warning',
-        message: vi ? 'Đóng và bỏ thay đổi chưa lưu?' : 'Close and discard unsaved changes?',
-        buttons: vi ? ['Giữ lại', 'Bỏ thay đổi'] : ['Keep editing', 'Discard changes'],
-        defaultId: 0,
-        cancelId: 0,
-      })
-      .then(({ response }) => {
-        if (response === 1 && !win.isDestroyed()) {
-          recovery.delete(draftKey)
-          allowClose = true
-          win.close()
-        }
-      })
-      .finally(() => {
-        prompting = false
-      })
+  wc.ipc.on('note:back', (e) => {
+    if (fromPage(e)) host.goToDocuments(ref.workspaceId)
   })
-  win.on('focus', () => {
-    if (current()) void lock.wake()
-  })
-  win.on('closed', () => {
+  const paint = () => wc.send('note:dark', nativeTheme.shouldUseDarkColors)
+  nativeTheme.on('updated', paint)
+  const releaseLock = host.holdLock(key, lock)
+  pages.set(wcId, page)
+  wc.once('destroyed', () => {
     off()
-    windows.delete(key)
-    void lock.release().finally(() => lock.dispose())
+    nativeTheme.off('updated', paint)
+    pages.delete(wcId)
+    releaseLock()
   })
-  windows.set(key, win)
+  host.open(view, { docKey: key, title: '' })
   try {
-    await win.loadURL(entry)
+    await wc.loadURL(entry)
     check()
-    win.show()
     return true
   } catch {
-    if (!win.isDestroyed()) win.destroy()
+    if (!wc.isDestroyed()) host.drop(wcId)
     return false
   }
 }

@@ -5,6 +5,10 @@ const value = async (name: string, input?: unknown) => {
   if (!r.ok) throw Error(r.error)
   return r.value
 }
+// the page reads the theme once, at load; a tab outlives a change of it
+ipcRenderer.on('note:dark', (_, dark: unknown) =>
+  document.documentElement.classList.toggle('dark', dark === true),
+)
 contextBridge.exposeInMainWorld('uniNote', {
   latest: () => value('latest'),
   load: async () => {
@@ -29,6 +33,12 @@ contextBridge.exposeInMainWorld('uniNote', {
     const listen = (_: unknown, held: boolean) => fn(held === true)
     ipcRenderer.on('note:lock', listen)
     return () => ipcRenderer.off('note:lock', listen)
+  },
+  back: () => ipcRenderer.send('note:back'),
+  onLanguage: (fn: (language: string) => void) => {
+    const listen = (_: unknown, language: unknown) => fn(language === 'vi' ? 'vi' : 'en')
+    ipcRenderer.on('app:language-changed', listen)
+    return () => ipcRenderer.off('app:language-changed', listen)
   },
   headerDetails: () => value('headerDetails'),
   membership: () => value('membership'),

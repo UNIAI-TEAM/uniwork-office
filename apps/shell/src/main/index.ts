@@ -1,5 +1,5 @@
 import './stdio-guard'
-import { openNativeNote } from './uninote/window'
+import { noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
 import { execSync } from 'node:child_process'
 import {
   cpSync,
@@ -519,6 +519,7 @@ import {
   captureDetachedQuitPaths,
   setDetachedTitleDecorator,
   detachedSetTitleFor,
+  focusDetachedByDocKey,
   detachedWindowsOf,
   holdDocking,
   releaseDetachedOf,
@@ -4443,6 +4444,7 @@ function createShellWindow(): void {
     if (tabManager === manager) {
       const dropped = manager.openFilePaths()
       if (dropped.length > 0) void uniworkDocs?.service.notePathsDropped(dropped)
+      manager.disposeNoteViews()
       // the close guard has already settled every unsaved tab, so the tabs left are the session
       finishRestore?.()
       sessionSnapshot.onShellClosed(dropped, detachedFilePaths())
@@ -4828,6 +4830,7 @@ function uniworkDocsWiring() {
     // the copy kept its name (an editor holds it): re-title the open tab/window
     // by path and tell the editor, without moving any file
     notifyTitleRenamed: (path: string, title: string) => afterTitleChanged(path, title),
+    notifyDocumentRenamed: (documentId: string, title: string) => noteRenamed(documentId, title),
     isAiRunning: (path: string) => {
       const target = webContentsForPath(path)
       return !!target && !target.webContents.isDestroyed() && isAiRunning(target.webContents.id)
@@ -5401,7 +5404,7 @@ function registerHomeIpc(): void {
   uniworkDocs = createUniworkDocs(guardedIpc, uniworkDocsWiring())
   guardedIpc.handle(UNIWORK_DOC_CHANNELS.openNote, async (_event, ref) => {
     try {
-      return await openNativeNote(ref, currentLang)
+      return await openNativeNote(ref, currentLang, noteHost())
     } catch {
       return false
     }
@@ -6464,6 +6467,8 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   pdf: 'pdf',
   markdown: 'md',
   html: 'html',
+  // a page has no file type of its own; this is its export format
+  note: 'md',
 }
 
 // tab views see neither DOM events nor a focus change when the user clicks the
@@ -6484,6 +6489,37 @@ function ensureTabManager(): TabManager {
   if (!tabManager) createShellWindow()
   if (!tabManager) throw new Error('the shell window could not be created')
   return tabManager
+}
+
+/** where a UniWork page lives: the tab strip, or a window of its own once moved out */
+function noteHost(): NoteHost {
+  return {
+    show: (docKey) => {
+      if (focusDetachedByDocKey(docKey)) return true
+      if (!tabManager?.activateByDocKey(docKey)) return false
+      revealShellWindow()
+      return true
+    },
+    open: (view, page) => {
+      ensureTabManager().openNoteTab(view, page)
+      revealShellWindow()
+    },
+    drop: (wcId) => {
+      if (!closeDetachedWithoutPrompt(`detached:${wcId}`)) tabManager?.closeNoteView(wcId)
+    },
+    retitle: (wcId, title) => {
+      tabManager?.setTabTitleFor(wcId, title)
+      detachedSetTitleFor(wcId, title)
+    },
+    goToDocuments: (workspaceId) => {
+      revealShellWindow()
+      tabManager?.openHomeTab()
+      shellWindow?.webContents.send(UNIWORK_DOC_CHANNELS.showDocuments, { workspaceId })
+    },
+    holdLock: (key, lock) =>
+      uniworkDocs?.service.holdEditLock(key, lock) ??
+      (() => void lock.release().finally(() => lock.dispose())),
+  }
 }
 
 /** "Open in New Window": reparent the tab's live view into a detached editor

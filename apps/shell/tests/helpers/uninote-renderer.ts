@@ -45,7 +45,9 @@ const stubs: Record<string, string> = {
   '@uniwork/views/documents/page-outline': `export const PageOutline = () => null`,
   '@uniwork/views/documents/page-toolbar/floating-page-toolbar': `export const FloatingPageToolbarHost = () => null`,
   '@uniwork/views/documents/page-toolbar/use-page-save-request': `export const usePageSaveRequest = () => () => {}`,
-  '@uniwork/views/navigation': pass.replace('$', 'NavigationProvider'),
+  '@uniwork/views/navigation': `export const NavigationProvider = ({ value, children }) => {
+    window.pageNavigation = value
+    return children ?? null }`,
   '@uniwork/ui/hooks/use-media-query': `export const useMediaQuery = () => false`,
   '@uniwork/ui/components/ui/button': `import React from 'react'
     export const Button = ({ variant, size, ...props }) => React.createElement('button', props)`,
@@ -102,6 +104,10 @@ export async function openUniNote(bridge: Record<string, unknown>) {
   const doc = win.document
   return {
     doc,
+    /** what the web's back arrow would call */
+    navigation: () =>
+      (win as unknown as { pageNavigation: { back(): void; push(path: string): void } })
+        .pageNavigation,
     close: () => win.close(),
     type(selector: string, value: string) {
       const el = doc.querySelector(selector) as HTMLTextAreaElement

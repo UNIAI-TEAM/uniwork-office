@@ -231,6 +231,8 @@ export interface UniworkDocsWiring {
    * its own rename IPC; no file moves. Absent in tests that do not open tabs.
    */
   notifyTitleRenamed?(path: string, title: string): void
+  /** the person renamed a document here; an open page has no file that would say so */
+  notifyDocumentRenamed?(documentId: string, title: string): void
   /** G5-09 S5: whether an AI turn is running in the editor showing `path` */
   isAiRunning?(path: string): boolean
   /** G5-09 S5: stops the AI turn running in the editor showing `path` */
@@ -1285,13 +1287,16 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   )
   ipcMain.handle(
     UNIWORK_DOC_CHANNELS.renameDocument,
-    (_event, documentId: unknown, name: unknown, options: unknown) =>
-      service.renameDocument(documentId as string, name as string, {
+    async (_event, documentId: unknown, name: unknown, options: unknown) => {
+      const result = await service.renameDocument(documentId as string, name as string, {
         shareWithWorkspace:
           typeof options === 'object' &&
           options !== null &&
           (options as { shareWithWorkspace?: unknown }).shareWithWorkspace === true,
-      }),
+      })
+      if (result.ok) wiring.notifyDocumentRenamed?.(documentId as string, result.value.title)
+      return result
+    },
   )
   ipcMain.handle(UNIWORK_DOC_CHANNELS.archiveDocument, (_event, documentId: unknown) =>
     service.archiveDocument(documentId as string),

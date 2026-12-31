@@ -1844,6 +1844,26 @@ export class UniworkDocsService {
     this.notifyDocStateChanged(path)
   }
 
+  /**
+   * A UniWork page's lock has no working copy. It joins the same map, so power resume, window
+   * focus and quit treat it like every other. Returns the release.
+   */
+  holdEditLock(key: string, session: EditLockSession): () => void {
+    const held = 'page:' + key
+    this.editLocks.set(held, session)
+    return () => {
+      // already released with the others (quit, sign-out)
+      if (this.editLocks.get(held) !== session) return
+      this.editLocks.delete(held)
+      const work = session.release().catch(() => undefined)
+      this.inFlightDropReleases.add(work)
+      void work.finally(() => {
+        this.inFlightDropReleases.delete(work)
+        session.dispose()
+      })
+    }
+  }
+
   async releaseAllEditLocks(capMs?: number): Promise<void> {
     const sessions = [...this.editLocks.values()]
     const paths = sessions

@@ -142,3 +142,29 @@ describe('UniNote window', () => {
     expect(shown()).not.toContain(created)
   })
 })
+
+describe('UniNote in a tab', () => {
+  it('asks the shell for Documents when the back arrow is pressed, and stays open', async () => {
+    const back = vi.fn()
+    const { ui } = await start({ back })
+    ui.navigation().back()
+    ui.navigation().push('/documents')
+    expect(back).toHaveBeenCalledTimes(2)
+    expect(ui.doc.querySelector('[data-title]')).toBeTruthy()
+  })
+
+  it('follows a change of the app language', async () => {
+    let change: (language: string) => void = () => {}
+    const { ui } = await start({
+      onLanguage: (fn: (language: string) => void) => {
+        change = fn
+        return () => {}
+      },
+    })
+    expect(ui.doc.documentElement.lang).toBe('vi')
+    ui.type('[data-title]', 'Unsaved')
+    change('en')
+    await vi.waitFor(() => expect(ui.doc.documentElement.lang).toBe('en'))
+    expect((ui.doc.querySelector('[data-title]') as HTMLTextAreaElement).value).toBe('Unsaved')
+  })
+})

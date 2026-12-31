@@ -1485,6 +1485,18 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docsRoute, acctView, isSignedIn, uwWsState.workspaces, uwWsState.workspaceError])
 
+  // a page's back arrow: the Documents of its workspace, out of the Workbench / Ask UNI
+  const [pageBack, setPageBack] = useState<{ workspaceId: string } | null>(null)
+  useEffect(() => window.aiOffice.onUniworkShowDocuments?.(setPageBack), [])
+  useEffect(() => {
+    if (!pageBack) return
+    setPageBack(null)
+    selectArea('uniwork')
+    if (uwWsState.workspaces?.some((w) => w.id === pageBack.workspaceId))
+      selectUniworkWorkspace(pageBack.workspaceId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageBack])
+
   const goHomeList = (next: 'recent' | 'starred' = 'recent') => {
     setView(next)
     setSelectedProjectId(null)

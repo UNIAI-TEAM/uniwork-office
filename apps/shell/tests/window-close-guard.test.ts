@@ -43,6 +43,12 @@ vi.mock('../../html/src/main/html-main', () => ({
   requestHtmlClose: (...args: unknown[]) => requestHtmlClose(...(args as [])),
 }))
 
+const requestNoteClose = vi.fn(() => Promise.resolve(true))
+
+vi.mock('../src/main/uninote/view', () => ({
+  requestNoteClose: (...args: unknown[]) => requestNoteClose(...(args as [])),
+}))
+
 import { setUniworkCloseGuard } from '../src/main/uniwork-docs/close-guard'
 
 interface TabStub {
@@ -178,7 +184,7 @@ describe('a UniWork document saved from the close prompt', () => {
   })
 })
 
-type DirtyKinds = 'sheets' | 'pdf' | 'markdown' | 'html' | 'slides' | 'docs'
+type DirtyKinds = 'sheets' | 'pdf' | 'markdown' | 'html' | 'slides' | 'docs' | 'note'
 
 function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
   return {
@@ -188,6 +194,7 @@ function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
     dirtyMarkdownTabs: () => dirty.markdown ?? [],
     dirtyHtmlTabs: () => dirty.html ?? [],
     dirtySlidesTabs: () => dirty.slides ?? [],
+    dirtyNoteTabs: () => dirty.note ?? [],
     docsTabs: () => dirty.docs ?? [],
     uniworkGuardedTabs: () => [],
   }
@@ -215,6 +222,7 @@ beforeEach(async () => {
     requestPdfClose,
     requestMarkdownClose,
     requestHtmlClose,
+    requestNoteClose,
   ]) {
     ask.mockImplementation(dontSave)
   }
@@ -464,6 +472,17 @@ describe('dirty close', () => {
     // a denied close vetoes the quit that was in flight, so the sheets guard
     // has to prompt again on the next close
     expect(resetSheetsShuttingDown).toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+  })
+
+  it('asks for a page tab with unsaved words, and Cancel keeps the window', async () => {
+    requestNoteClose.mockResolvedValueOnce(false)
+    const win = new FakeWindow()
+    const tab = { id: 'note-1', webContents: { id: 9 } }
+    install(win as never, fakeManager({ note: [tab] }) as never)
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(requestNoteClose).toHaveBeenCalledWith(tab.webContents, win, expect.any(Function))
     expect(win.destroyed).toBe(false)
   })
 

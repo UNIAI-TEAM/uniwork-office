@@ -21,11 +21,11 @@ import '@uniwork/views/editor/styles/index.css'
 import './style.css'
 
 const bridge = window.uniNote
-// In a managed note the parent window already holds the originating library.
-// Use the normal close event: the main process still owns the unsaved-draft prompt.
+// The page is a tab: the back arrow keeps it open, unsaved words and all, and the shell
+// brings Documents forward.
 const libraryHref = '/documents'
 const backToLibrary = (path = libraryHref) => {
-  if (path === libraryHref) window.close()
+  if (path === libraryHref) bridge.back()
 }
 const navigation = {
   push: backToLibrary,
@@ -413,6 +413,17 @@ function App() {
   useEffect(() => {
     void load()
   }, [])
+  // a tab outlives a change of the app language
+  useEffect(
+    () =>
+      bridge.onLanguage?.((language) => {
+        document.documentElement.lang = language
+        void setLocale(language === 'vi' ? 'vi' : 'en').then(() =>
+          setOpened((o) => o && { ...o, language }),
+        )
+      }),
+    [],
+  )
   if (failed && !opened)
     return (
       <div role="alert">

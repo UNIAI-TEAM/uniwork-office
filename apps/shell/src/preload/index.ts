@@ -1675,6 +1675,15 @@ const homeApi: HomeApi = {
   async uniworkResolveConflict(path) {
     return asUniworkStatus(await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.resolveConflict, path))
   },
+  onUniworkShowDocuments(cb: (request: { workspaceId: string }) => void) {
+    const listener = (_event: IpcRendererEvent, raw: unknown) => {
+      const id =
+        raw && typeof raw === 'object' ? (raw as { workspaceId?: unknown }).workspaceId : undefined
+      if (typeof id === 'string' && id) cb({ workspaceId: id })
+    }
+    ipcRenderer.on(UNIWORK_DOC_CHANNELS.showDocuments, listener)
+    return () => ipcRenderer.removeListener(UNIWORK_DOC_CHANNELS.showDocuments, listener)
+  },
   onUniworkFirstSaveOpen(cb: (request: { path: string }) => void) {
     const listener = (_event: IpcRendererEvent, raw: unknown) => {
       const path = raw && typeof raw === 'object' ? (raw as { path?: unknown }).path : undefined
