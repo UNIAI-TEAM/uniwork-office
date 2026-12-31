@@ -12,6 +12,9 @@ const PROTOCOL_VERSION = 1
 const REQUEST_TIMEOUT_MS = 30_000
 // Archive commands stream whole workbooks; large files need more headroom.
 const ARCHIVE_TIMEOUT_MS = 180_000
+// Open indexes sheet metadata and the whole of small sheets; a 30 s cutoff
+// cancels the work mid-flight and strands the user (genoffice#3472).
+const OPEN_TIMEOUT_MS = 180_000
 const MAX_STDERR_LENGTH = 8_192
 
 interface PendingRequest {
@@ -73,12 +76,15 @@ export class XlsxSidecarClient {
   }
 
   async open(path: string, locale = 'zh', shortDateFormat?: string): Promise<unknown> {
-    return this.request({
-      command: 'open',
-      path,
-      locale,
-      ...(shortDateFormat === undefined ? {} : { shortDateFormat }),
-    })
+    return this.request(
+      {
+        command: 'open',
+        path,
+        locale,
+        ...(shortDateFormat === undefined ? {} : { shortDateFormat }),
+      },
+      OPEN_TIMEOUT_MS,
+    )
   }
 
   async readRange(input: WorkbookRangeRequest): Promise<unknown> {

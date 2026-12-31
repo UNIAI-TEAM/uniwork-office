@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { preloadInstallRange } from '../src/renderer/univer-sync'
+import { preloadBatches, preloadInstallRange } from '../src/renderer/univer-sync'
 
 const block = { startRow: 100, endRow: 199, startColumn: 0, endColumn: 99 }
 
