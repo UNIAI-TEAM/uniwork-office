@@ -549,6 +549,36 @@ describe('a read of who has a lost page', () => {
   })
 })
 
+describe('two reads of a lost page at once', () => {
+  it('lets only the newest count, also when it failed', async () => {
+    const reads: { answer(): void; fail(): void }[] = []
+    const s = new EditLockSession({
+      documentId: DOC,
+      path: '',
+      editorId: EDITOR,
+      transport: transport({
+        getState: () =>
+          new Promise((resolve, reject) =>
+            reads.push({
+              answer: () => resolve({ lock: null, serverTime: 't' }),
+              fail: () => reject(new UniworkDocError('network')),
+            }),
+          ),
+      }),
+    })
+    await s.acquire()
+    s.markLostFromCommit(lost('taken_over'))
+    const older = s.look()
+    const newer = s.look()
+    reads[1]!.fail()
+    await newer
+    reads[0]!.answer()
+    await older
+    expect(s.view().lockFree).toBeFalsy()
+    s.dispose()
+  })
+})
+
 describe('an answer about an older lock', () => {
   it('takes nothing from the lock held now', async () => {
     const t = transport()

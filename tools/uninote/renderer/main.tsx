@@ -137,8 +137,9 @@ function Note({
     revision: draft?.revision ?? initial.revision,
     sequence: draft ? 1 : 0,
     saved: 0,
-    // the name and words the server has, as this page last knew them
+    // the name, icon and words the server has, as this page last knew them
     savedTitle: initial.title,
+    savedIcon: initial.header.icon,
     savedContent: initial.content,
     attempt: null as null | { sequence: number; key: string },
     // the facts page-state.ts reads
@@ -181,7 +182,8 @@ function Note({
     const s = local.current
     if (!now().mayWrite) return
     const seq = s.sequence,
-      sentTitle = s.title
+      sentTitle = s.title,
+      sentIcon = s.icon
     if (s.attempt?.sequence !== seq) s.attempt = { sequence: seq, key: crypto.randomUUID() }
     set({ writing: true, failed: false })
     try {
@@ -211,6 +213,7 @@ function Note({
       }
       s.revision = result.note.revision
       s.savedTitle = sentTitle
+      s.savedIcon = sentIcon
       s.savedContent = result.note.content
       setConfirmedNote(result.note)
       s.saved = seq
@@ -255,19 +258,33 @@ function Note({
     // a write on its way first: its answer is what this read is compared with
     while (s.writing) await new Promise((r) => setTimeout(r, 100))
     const older = BigInt(fresh.revision) - BigInt(s.revision)
-    if (s.conflict || s.reading || older < 0n || (!older && fresh.title === s.savedTitle)) return
+    const theirIcon = fresh.header.icon
+    const iconMoved = theirIcon !== s.savedIcon
+    if (s.conflict || s.reading || older < 0n) return
+    if (!older && fresh.title === s.savedTitle && !iconMoved) return
     // nothing of its own: the page is read again, whole
     if (s.sequence === s.saved && !s.unlanded) return readAgain()
     const typed = s.title !== s.savedTitle && s.title !== fresh.title
-    // a name typed here, or words that moved too, are somebody's: the reader chooses
-    if (typed || JSON.stringify(fresh.content) !== JSON.stringify(s.savedContent)) {
+    const iconTouched = s.icon !== s.savedIcon
+    const picked = iconTouched && iconMoved && s.icon !== theirIcon
+    // a name or icon chosen here, or words that moved too, are somebody's: the reader chooses
+    if (typed || picked || JSON.stringify(fresh.content) !== JSON.stringify(s.savedContent)) {
       setServerRevision(fresh.revision)
       setReviewConflict(true)
       return set({ conflict: true })
     }
+    const nextIcon = iconTouched ? s.icon : theirIcon
     setTitle(fresh.title)
+    setIcon(nextIcon)
     setConfirmedNote(fresh)
-    set({ title: fresh.title, savedTitle: fresh.title, revision: fresh.revision, attempt: null })
+    set({
+      title: fresh.title,
+      savedTitle: fresh.title,
+      icon: nextIcon,
+      savedIcon: theirIcon,
+      revision: fresh.revision,
+      attempt: null,
+    })
     bridge.dirty(true, { title: s.title, icon: s.icon, content: s.content, revision: s.revision })
     enqueue()
   }

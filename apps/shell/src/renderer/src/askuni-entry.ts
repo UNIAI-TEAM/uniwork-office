@@ -185,23 +185,103 @@ export function useAskUniAbout(): AskUniAbout | null {
 /** who is signed in, as last pushed; '' = nobody, undefined = not told yet */
 let account: string | undefined
 let accountEpoch = 0
+/** that account's organization; null = main says there is none now, undefined = none read yet */
+let org: string | null | undefined
 const epochListeners = new Set<() => void>()
 
+/** undefined = the status cannot say: the list was not read, or the session is not whole */
+function orgIn(status: AccountStatus): string | null | undefined {
+  if (status.org) return status.org.id
+  return status.state === 'signed-in' && !status.orgsError ? null : undefined
+}
+
 /**
- * The account status as main pushes it. When the account goes or another one comes, what a page
- * asked about is dropped, and the box that may have taken it starts over.
+ * The account status as main pushes it. Mind belongs to one organization of one account: when either
+ * goes or another one comes, what a page asked about is dropped, and the box that may have taken it
+ * starts over. A first organization only starts the box over, which had nothing to read before it.
  */
 export function noteAskUniAccount(status: AccountStatus): void {
-  const next = status.loggedIn ? (status.profile?.accountId ?? status.email ?? '?') : ''
-  if (next === account) return
+  // the profile outlives a lost connection or a locked keystore: the same person, whatever the state
+  const next = status.profile?.accountId ?? (status.loggedIn ? (status.email ?? '?') : '')
   const known = account
-  account = next
-  // the first push that names somebody changes nobody
-  if (known === undefined && next !== '') return
-  setAbout(null)
-  accountEpoch += 1
-  for (const l of epochListeners) l()
+  const another = next !== known
+  if (another) {
+    account = next
+    org = undefined
+  }
+  const was = org
+  const now = next ? orgIn(status) : undefined
+  if (now !== undefined) org = now
+  // naming somebody before anything was taken changes nobody
+  const left = another
+    ? known !== undefined || next === ''
+    : !!was && now !== undefined && now !== was
+  const arrived = !another && !was && !!now
+  if (left) setAbout(null)
+  if (left || arrived) {
+    accountEpoch += 1
+    readFlagsAnew()
+  }
+  if (another || left || arrived) for (const l of epochListeners) l()
 }
+
+/** the flag may differ there; a read already on its way was asked for the one before */
+function readFlagsAnew(): void {
+  const again = () => refreshAskUniFlags({ force: true })
+  void (flagInFlight ? flagInFlight.then(again) : again())
+}
+
+function accountCall(): (() => Promise<AccountStatus>) | undefined {
+  const b = (window as unknown as { aiOffice?: { accountStatus?: () => Promise<AccountStatus> } })
+    .aiOffice
+  return typeof b?.accountStatus === 'function' ? b.accountStatus.bind(b) : undefined
+}
+
+/** after a read that failed, this long until it is asked again */
+const READ_AGAIN_MS = 3000
+
+let accountRead: Promise<void> | null = null
+/** moves when the tests start over, so that a read left waiting ends */
+let readRound = 0
+
+/** a push, or the time to ask again */
+function pushOrLater(): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      epochListeners.delete(done)
+      resolve()
+    }
+    const timer = setTimeout(done, READ_AGAIN_MS)
+    epochListeners.add(done)
+  })
+}
+
+async function readAccount(): Promise<void> {
+  const call = accountCall()
+  const round = readRound
+  while (call && account === undefined && round === readRound) {
+    try {
+      const status = await call()
+      // a push that came meanwhile is newer than this answer
+      if (status && account === undefined) noteAskUniAccount(status)
+    } catch {
+      // unread: asked again below
+    }
+    if (account === undefined) await pushOrLater()
+  }
+}
+
+/**
+ * Settles once it is known who is signed in: an answer of main, or a push. A question or a context
+ * is taken only after it, so that a push naming somebody else counts as a change.
+ */
+export function knowAskUniAccount(): Promise<void> {
+  return (accountRead ??= readAccount())
+}
+
+// a build whose main cannot be asked takes what the pushes say, as before
+const accountKnown = (): boolean => account !== undefined || !accountCall()
 
 function subscribeEpoch(cb: () => void): () => void {
   epochListeners.add(cb)
@@ -210,6 +290,12 @@ function subscribeEpoch(cb: () => void): () => void {
   }
 }
 const epochSnap = (): number => accountEpoch
+
+/** false until main has said who is signed in */
+export function useAskUniAccountKnown(): boolean {
+  useEffect(() => void knowAskUniAccount(), [])
+  return useSyncExternalStore(subscribeEpoch, accountKnown, accountKnown)
+}
 
 /** moves with every change of account: a key for what belongs to one */
 export function useAskUniAccountEpoch(): number {
@@ -253,6 +339,9 @@ export function resetAskUniEntryForTests(): void {
   about = null
   account = undefined
   accountEpoch = 0
+  org = undefined
+  accountRead = null
+  readRound += 1
   flagState = { loaded: false, enabled: false }
   flagStamp = 0
   flagInFlight = null

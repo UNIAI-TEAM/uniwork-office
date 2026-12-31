@@ -81,6 +81,7 @@ import {
   documentNameIn,
   hasLegacyIntentFiles,
   type LastOwner,
+  type SessionOwner,
   type NewerStore,
   type PathBinding,
   parseBinding,
@@ -1297,7 +1298,7 @@ export class UniworkDocsService {
   private editLockOrigin: string | null = null
   /** pathKey -> live edit-lock session of this window */
   private readonly editLocks = new Map<string, EditLockSession>()
-  private readonly pageLockOwners = new WeakMap<EditLockSession, LastOwner>()
+  private readonly pageLockOwners = new WeakMap<EditLockSession, SessionOwner>()
   /** pages whose lock a release took while they held it or were asking for it */
   private readonly pagesToRetake = new Set<string>()
   /**
@@ -1854,7 +1855,7 @@ export class UniworkDocsService {
    * A UniWork page's lock has no working copy. It joins the same map, so power resume, window
    * focus and quit treat it like every other. Returns the release.
    */
-  holdEditLock(key: string, session: EditLockSession, owner?: LastOwner): () => void {
+  holdEditLock(key: string, session: EditLockSession, owner?: SessionOwner): () => void {
     const held = 'page:' + key
     if (owner) this.pageLockOwners.set(session, owner)
     this.editLocks.set(held, session)
@@ -1907,10 +1908,12 @@ export class UniworkDocsService {
   }
 
   /** a lock that cannot be told apart is released with the account that goes */
-  private lockIsOf(owner: LastOwner, session: EditLockSession): boolean {
-    const of =
-      this.pageLockOwners.get(session) ??
-      (session.path ? workingCopyOwner(this.store.root, session.path) : null)
+  private lockIsOf(owner: SessionOwner, session: EditLockSession): boolean {
+    const page = this.pageLockOwners.get(session)
+    // the clean-up is for the sign-in that left: the same account back again keeps its pages
+    const left = owner.deviceSessionId
+    if (left && page?.deviceSessionId && page.deviceSessionId !== left) return false
+    const of = page ?? (session.path ? workingCopyOwner(this.store.root, session.path) : null)
     if (!of || of === 'unknown') return true
     const accountId = 'accountId' in of ? of.accountId : of.userId
     return of.deploymentId === owner.deploymentId && accountId === owner.accountId

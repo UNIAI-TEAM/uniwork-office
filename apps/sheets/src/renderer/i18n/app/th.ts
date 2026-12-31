@@ -646,6 +646,8 @@ export const th = {
   appNamesNeedFile: 'เปิดไฟล์ XLSX ก่อน — ชื่อที่กำหนดจะถูกบันทึกลงไฟล์',
   appNameGone: 'ชื่อนั้นไม่มีอยู่แล้ว',
   appNameApplyFailed: 'นำชื่อไปใช้ไม่ได้',
+  appNameInvalid:
+    'ไม่อนุญาตให้ใช้ชื่อนี้ ชื่อต้องขึ้นต้นด้วยตัวอักษร ขีดล่าง หรือแบ็กสแลช ไม่มีช่องว่าง และไม่คล้ายเซลล์ เช่น A1, R หรือ C และต้องไม่ใช่ TRUE หรือ FALSE',
   appNamesUpdated: 'อัปเดตชื่อที่กำหนดแล้ว — บันทึกด้วย {saveKeys}',
   appLinkInternal: 'ลิงก์ชี้ไปภายในเวิร์กบุ๊ก: {location}',
   appLinkSheetNotFound: 'ไม่พบแผ่นงาน "{name}"',

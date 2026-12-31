@@ -2877,6 +2877,22 @@ describe('EL-1(b): outgoing commit carries edit_lock_id; 423 while held -> lost'
     expect(h.server.state.commitInputs.at(-1)).toMatchObject({ editLockId: LOCK })
   })
 
+  it('commit 423 of a save sent without a lock takes no lock down', async () => {
+    const lost: string[] = []
+    const h = await harness({
+      editLockId: () => null,
+      onCommitEditLocked: (path) => lost.push(path),
+    })
+    const doc = h.makeDoc()
+    h.server.state.commitError = new UniworkDocError('edit_locked', {
+      status: 423,
+      serverCode: 'document_locked',
+    })
+    const ended = await h.coordinator.save(doc.path, { userSave: true })
+    expect(ended?.binding.state).toBe('edit_locked')
+    expect(lost).toEqual([])
+  })
+
   it('commit 423 while held notifies onCommitEditLocked and parks edit_locked', async () => {
     const lost: string[] = []
     const h = await harness({

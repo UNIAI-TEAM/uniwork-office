@@ -84,7 +84,12 @@ import type { DocumentsHomeDoc, DocumentsHomeSubViewId } from './uniwork-home/do
 import type { DriveViewState as DocumentsHomeDriveView } from './uniwork-home/DriveList'
 import type { FolderMenuItem } from './uniwork-folders/FolderMenu'
 import { useOfflineToggle } from './OfflineToggle'
-import { noteAskUniAccount, requestAskUniAbout, useAskUniOpenRequest } from './askuni-entry'
+import {
+  knowAskUniAccount,
+  noteAskUniAccount,
+  requestAskUniAbout,
+  useAskUniOpenRequest,
+} from './askuni-entry'
 
 export const HOME_AREA_KEY = 'uniwork.wb.homeArea'
 export type HomeArea = 'uniwork' | 'device'
@@ -1232,6 +1237,8 @@ export function DropToOpenOverlay(): ReactElement | null {
 
 // ── Main component ──────────────────────────────────────
 
+const NO_SELECTION: ReadonlySet<string> = new Set()
+
 export function Home({ active = true }: { active?: boolean } = {}) {
   const wide = useMediaMatch('(min-width: 1024px)')
   const i18n = useI18n()
@@ -1514,7 +1521,8 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   useEffect(() => window.aiOffice.onUniworkShowMind?.(requestAskUniAbout), [])
   useEffect(() => window.aiOffice.onAccountStatus?.(noteAskUniAccount), [])
   // after the listeners above: a window made for a page's request gets it now
-  useEffect(() => window.aiOffice.uniworkHomeReady?.(), [])
+  // and only once it is known who is signed in
+  useEffect(() => void knowAskUniAccount().then(() => window.aiOffice.uniworkHomeReady?.()), [])
 
   const goHomeList = (next: 'recent' | 'starred' = 'recent') => {
     setView(next)
@@ -3053,9 +3061,9 @@ export function Home({ active = true }: { active?: boolean } = {}) {
           writeSort('device', next)
         }}
         unsortedDefault
-        selected={selected}
-        onSelectedChange={setSelected}
-        anchor={rangeAnchor}
+        // hits have no checkbox: the folder's ticked rows are neither marked here nor cleared by Esc
+        selected={NO_SELECTION}
+        onSelectedChange={() => {}}
         label={t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
         openMenuId={rowMenu}
         onOpenMenuChange={setRowMenu}
