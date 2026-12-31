@@ -66,6 +66,9 @@ describe('answerPlainText beside places, code and doubled names', () => {
     const at = [{ ...budget[0]!, sourceId: 'S1@p12' }]
     expect(answerPlainText('[S1@p12]', at)).toBe('[Budget]')
     expect(answerPlainText(' [S1@p12] ', at)).toBe('[Budget]')
+    // a list mark is a mark of format too
+    expect(answerPlainText('1. [S1@p12]', at)).toBe('[Budget]')
+    expect(answerPlainText('+ [S1@p12]', at)).toBe('[Budget]')
     // nothing to name: nothing to copy
     expect(answerPlainText('[S9@p1]', at)).toBe('')
   })

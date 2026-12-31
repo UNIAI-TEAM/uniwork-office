@@ -21,6 +21,8 @@ const REASONS: { reason: AskUniFeedbackReason; key: AskUniStringKey }[] = [
 const COPIED_MS = 1500
 const CITE_TOKEN = /(\s?)\[S(\d+)\]/gi
 const PLACE_TOKEN = new RegExp('[ \\t]*' + PLACE_MARKER, 'gi')
+/** what only shapes the text: a numbered list mark at the start of a line, and the other marks */
+const FORMAT_MARKS = /^[ \t]*\d+[.)](?=\s|$)|[\s*_~`>#|+-]/gm
 
 /**
  * The answer as plain text for the clipboard: a `[Sn]` marker that matches a source becomes that
@@ -40,7 +42,7 @@ export function answerPlainText(content: string, citations: AskUniCitation[]): s
     const c = byN.get(`S${n}`)
     return c ? `${space}${named(c)}` : ''
   })
-  if (plain.replace(/[\s*_~`>#|-]/g, '')) return plain
+  if (plain.replace(FORMAT_MARKS, '')) return plain
   const cited = content.toUpperCase().match(SOURCE_IDS) ?? []
   return [...new Set(cited.flatMap((id) => byN.get(id) ?? []).map(named))].join(' ') || plain
 }

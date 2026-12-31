@@ -1,6 +1,7 @@
 import './stdio-guard'
 import { noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
 import { createHomeRequests } from './home-requests'
+import { createInstallOnQuit } from './install-on-quit'
 import { execSync } from 'node:child_process'
 import {
   cpSync,
@@ -4021,6 +4022,9 @@ function applyMenuFor(kind: TabKind): void {
     case 'html':
       buildHtmlMenu()
       break
+    case 'note':
+      buildHomeMenu({ page: true })
+      break
     default:
       buildHomeMenu()
   }
@@ -6495,7 +6499,7 @@ function ensureTabManager(): TabManager {
   return tabManager
 }
 
-const homeRequests = createHomeRequests()
+const homeRequests = createHomeRequests(() => JSON.stringify(uniworkSessionIdentity()))
 
 /** where a UniWork page lives: the tab strip, or a window of its own once moved out */
 function noteHost(): NoteHost {
@@ -6511,7 +6515,12 @@ function noteHost(): NoteHost {
       revealShellWindow()
     },
     drop: (wcId) => {
-      if (!closeDetachedWithoutPrompt(`detached:${wcId}`)) tabManager?.closeNoteView(wcId)
+      // a window of its own may be the only one: the app stays open, so that the page's unsaved
+      // words, kept in memory, wait for their owner instead of going with a quit
+      const stayOpen = () => {
+        if (!shellWindow) createShellWindow()
+      }
+      if (!closeDetachedWithoutPrompt(`detached:${wcId}`, stayOpen)) tabManager?.closeNoteView(wcId)
     },
     retitle: (wcId, title) => {
       tabManager?.setTabTitleFor(wcId, title)
@@ -6525,7 +6534,7 @@ function noteHost(): NoteHost {
         folderId,
       })
     },
-    canAskMind: () => uniworkDocs?.mindAvailable() ?? Promise.resolve(false),
+    canAskMind: (workspaceId) => uniworkDocs?.mindAvailable(workspaceId) ?? Promise.resolve(false),
     askMind: (about) => {
       revealShellWindow()
       tabManager?.openHomeTab()
@@ -6543,8 +6552,8 @@ function noteHost(): NoteHost {
         : service.unfavoriteDocument(documentId))
       return result.ok
     },
-    holdLock: (key, lock) =>
-      uniworkDocs?.service.holdEditLock(key, lock) ??
+    holdLock: (key, lock, owner) =>
+      uniworkDocs?.service.holdEditLock(key, lock, owner) ??
       (() => void lock.release().finally(() => lock.dispose())),
   }
 }
@@ -6990,7 +6999,8 @@ async function openFileViaDialog(): Promise<void> {
   if (!result.canceled) for (const path of result.filePaths) openDocumentPath(path)
 }
 
-function buildHomeMenu(): void {
+/** `page`: a UniWork page is in front, so File > Close closes it as it closes any document */
+function buildHomeMenu({ page = false } = {}): void {
   const a = fileMenuAccelerators('home')
   const labels = appMenuLabels(currentLang())
   // macOS only: the application menu is spelled out so it can carry a
@@ -7026,7 +7036,9 @@ function buildHomeMenu(): void {
           click: () => void openFileViaDialog(),
         },
         { type: 'separator' },
-        { role: 'close', label: tm('menuClose'), ...acc(a.close) },
+        page
+          ? { label: tm('menuClose'), ...acc(a.close), click: () => closeFocusedEditor() }
+          : { role: 'close', label: tm('menuClose'), ...acc(a.close) },
         { type: 'separator' },
         settingsMenuItem(labels),
       ],
@@ -8213,7 +8225,12 @@ app.whenReady().then(async () => {
   setUpdateCheckInvoker(() => void checkForUpdatesNow())
   // every app's Settings entry (⌘, / Ctrl+,) lands on the shell's Settings view
   setSettingsInvoker(() => openSettingsView())
-  initAutoUpdater(() => shellWindow, currentUpdateChannel(), autoUpdateCheckEnabled)
+  initAutoUpdater(
+    () => shellWindow,
+    currentUpdateChannel(),
+    autoUpdateCheckEnabled,
+    installOnQuit.request,
+  )
   persistUniWorkApiOriginFromEnv(APP_SETTINGS_PATH())
   // UniWork account: register the active channel's sign-in scheme, restore the
   // session in the background (after the proxy install), then route held callbacks
@@ -8357,8 +8374,10 @@ app.on('window-all-closed', () => {
 
 /** set by before-quit, cleared when a close prompt vetoes the quit: lets the shell close guard resume a quit its async prompt path cancelled */
 let appQuitInFlight = false
+const installOnQuit = createInstallOnQuit(() => app.quit())
 function clearQuitInFlight(): void {
   appQuitInFlight = false
+  installOnQuit.callOff()
   sessionSnapshot.onQuitVetoed()
 }
 setDetachedQuitVetoedListener(clearQuitInFlight)
@@ -8385,6 +8404,14 @@ app.on('will-quit', (event) => {
     void finishEditLockWillQuit(
       (capMs) => uniworkDocs?.service.releaseAllEditLocks(capMs) ?? Promise.resolve(),
     ).then(() => quitAgainAfterWillQuit(() => app.quit()))
+    return
+  }
+  // every window closed and the locks went back: now the installer may start. It quits the app
+  // again, and that quit goes on below
+  const install = installOnQuit.take()
+  if (install) {
+    event.preventDefault()
+    quitAgainAfterWillQuit(install)
     return
   }
   sessionSnapshot.onQuitCommitted()

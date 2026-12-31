@@ -65,6 +65,7 @@ describe('AskUniThread', () => {
       conversationId?: string | null
       state?: Partial<AskStreamState>
       lang?: 'en' | 'vi'
+      canRegenerate?: (question: string) => boolean
     } = {},
   ): Promise<void> {
     stream = streamWith(over.state)
@@ -78,6 +79,7 @@ describe('AskUniThread', () => {
             loadMessages,
             stream,
             onRegenerate,
+            canRegenerate: over.canRegenerate,
             onFeedback,
           }),
         }),
@@ -209,6 +211,11 @@ describe('AskUniThread', () => {
       expect(
         host.querySelector('button[aria-label="Regenerate"]')?.getAttribute('aria-disabled'),
       ).toBe('true')
+    })
+
+    it('is not offered for a question the panel cannot send as it was asked', async () => {
+      await mount({ canRegenerate: (question) => question !== 'And next week?' })
+      expect(host.querySelector('button[aria-label="Regenerate"]')).toBeNull()
     })
 
     it('is not offered when no question is stored', async () => {

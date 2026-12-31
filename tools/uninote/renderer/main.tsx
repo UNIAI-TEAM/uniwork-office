@@ -137,6 +137,9 @@ function Note({
     revision: draft?.revision ?? initial.revision,
     sequence: draft ? 1 : 0,
     saved: 0,
+    // the name and words the server has, as this page last knew them
+    savedTitle: initial.title,
+    savedContent: initial.content,
     attempt: null as null | { sequence: number; key: string },
     // the facts page-state.ts reads
     held: initialEditable,
@@ -177,7 +180,8 @@ function Note({
   async function flush() {
     const s = local.current
     if (!now().mayWrite) return
-    const seq = s.sequence
+    const seq = s.sequence,
+      sentTitle = s.title
     if (s.attempt?.sequence !== seq) s.attempt = { sequence: seq, key: crypto.randomUUID() }
     set({ writing: true, failed: false })
     try {
@@ -195,6 +199,10 @@ function Note({
           setServerRevision(result.currentRevision ?? null)
           setReviewConflict(true)
           set({ conflict: true })
+        } else if (result.error === 'edit_lock_stale') {
+          // the lock it was sent under was replaced: nothing is lost, the words go again
+          s.attempt = null
+          enqueue()
         } else if (['edit_lock_lost', 'edit_locked'].includes(result.error)) set({ held: false })
         else if (['forbidden', 'permission_revoked', 'session_expired'].includes(result.error))
           set({ closed: true })
@@ -202,6 +210,8 @@ function Note({
         return
       }
       s.revision = result.note.revision
+      s.savedTitle = sentTitle
+      s.savedContent = result.note.content
       setConfirmedNote(result.note)
       s.saved = seq
       s.attempt = null
@@ -239,6 +249,35 @@ function Note({
   const leaving = useRef(saveForLeaving)
   leaving.current = saveForLeaving
   useEffect(() => bridge.onFlush?.(() => leaving.current()), [])
+  // renamed in Documents: the page takes the name and the revision that came with it
+  async function takeRename(fresh) {
+    const s = local.current
+    // a write on its way first: its answer is what this read is compared with
+    while (s.writing) await new Promise((r) => setTimeout(r, 100))
+    const older = BigInt(fresh.revision) - BigInt(s.revision)
+    if (s.conflict || s.reading || older < 0n || (!older && fresh.title === s.savedTitle)) return
+    // nothing of its own: the page is read again, whole
+    if (s.sequence === s.saved && !s.unlanded) return readAgain()
+    const typed = s.title !== s.savedTitle && s.title !== fresh.title
+    // a name typed here, or words that moved too, are somebody's: the reader chooses
+    if (typed || JSON.stringify(fresh.content) !== JSON.stringify(s.savedContent)) {
+      setServerRevision(fresh.revision)
+      setReviewConflict(true)
+      return set({ conflict: true })
+    }
+    setTitle(fresh.title)
+    setConfirmedNote(fresh)
+    set({ title: fresh.title, savedTitle: fresh.title, revision: fresh.revision, attempt: null })
+    bridge.dirty(true, { title: s.title, icon: s.icon, content: s.content, revision: s.revision })
+    enqueue()
+  }
+  const renamed = useRef(takeRename)
+  renamed.current = takeRename
+  useEffect(() => bridge.onRenamed?.((fresh) => void renamed.current(fresh)), [])
+  // a draft put back is work nobody saved: it does not wait for the next key
+  useEffect(() => {
+    if (now().mayWrite) enqueue()
+  }, [])
   useEffect(() => {
     // a picture landing is not the person going on: only what they do themselves is
     const goOn = () => (local.current.dropped = false)
@@ -497,7 +536,10 @@ function Note({
               theirs={serverRevision}
               close={() => setReviewConflict(false)}
               reload={readAgain}
+              reading={local.current.reading}
               keep={(revision) => {
+                // the read on its way replaces this editor, and what is kept here with it
+                if (local.current.reading) return
                 setReviewConflict(false)
                 // the choice stands even while the lock is away: it is written when that is back
                 Object.assign(local.current, { revision, attempt: null, conflict: false })

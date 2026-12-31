@@ -58,6 +58,16 @@ export interface EditLockSessionOptions {
   onChange?(view: EditLockSessionView): void
 }
 
+/** the right to the page is gone with these, not only the lock: only a new acquire checks it again */
+const RIGHT_GONE: ReadonlySet<EditLockLostReason> = new Set([
+  'access_lost',
+  'session_revoked',
+  'member_deactivated',
+  'organization_suspended',
+  'document_deleted',
+  'document_archived',
+])
+
 const DEFAULT_HEARTBEAT_MS = 30_000
 const DEFAULT_TTL_MS = 120_000
 const SETTLE_MS = 300
@@ -251,6 +261,8 @@ export class EditLockSession {
   /** a lost lock does not say who has the page now: this reads it, and asks for nothing */
   async look(): Promise<void> {
     if (this.disposed || this.state.phase !== 'lost') return
+    // who has it says nothing about a right that is gone, and would end in offering the page
+    if (RIGHT_GONE.has(this.state.lostReason!)) return
     const op = this.op
     try {
       const { lock } = await this.transport.getState(this.documentId)
@@ -258,7 +270,9 @@ export class EditLockSession {
       if (lock) this.follow(lock)
       else this.setState({ lockFree: true })
     } catch {
-      // who has it stays unread: the next wake asks again
+      // who has it is unread: what an earlier read found no longer stands. The next wake asks again
+      if (op === this.op && this.state.phase === 'lost' && this.state.lockFree)
+        this.setState({ lockFree: false })
     }
   }
 
@@ -300,8 +314,11 @@ export class EditLockSession {
     }
   }
 
-  markLostFromCommit(error: UniworkDocError): void {
+  /** `sentLockId`: the lock the refused write was sent under */
+  markLostFromCommit(error: UniworkDocError, sentLockId?: string): void {
     if (this.disposed || this.state.phase !== 'held') return
+    // an answer about an older lock says nothing of the one held now
+    if (sentLockId && this.tenure?.lockId !== sentLockId) return
     this.op += 1
     this.lose(error.lostReason ?? 'unknown', error.byName ?? error.editLock?.holderName ?? null)
   }

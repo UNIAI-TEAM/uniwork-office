@@ -28,7 +28,7 @@ const REPLY = 'Hello from the UniWork AI proxy.'
 /** a failed UniWork AI turn: its text (packages/ui/src/ai-uniwork/en.ts) is the panel's inline error */
 const TURN_FAILURES = [
   { status: 402, code: 'credits_exhausted', text: 'out of AI credits' },
-  { status: 403, code: 'entitlement_required', text: 'no longer includes UniWork AI' },
+  { status: 403, code: 'entitlement_required', text: 'no longer includes Mind' },
   // no Retry-After: the turn gives up at once instead of waiting
   { status: 429, code: 'rate_limited', text: 'sending too fast' },
   { status: 502, code: 'provider_unreachable', text: 'responding right now' },

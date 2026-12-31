@@ -59,7 +59,9 @@ import {
   ASKUNI_FLAGS_REFRESH_MS,
   consumeAskUniOpen,
   isAskUniShortcut,
+  noteAskUniAccount,
   refreshAskUniFlags,
+  requestAskUniAbout,
   requestAskUniOpen,
   resetAskUniEntryForTests,
   useAskUniOpenRequest,
@@ -348,6 +350,61 @@ describe('Ask UNI v2 entry points', () => {
       context.mockResolvedValue(ctx({ workspaces: [WS_A, WS_B], currentWorkspaceId: 'ws-b' }))
       await mountHost()
       expect(panel()!.dataset.ws).toBe('ws-b')
+    })
+  })
+
+  describe('a page Mind cannot be asked about', () => {
+    it('says so, and takes no chip for it', async () => {
+      await mountHost()
+      await act(async () =>
+        requestAskUniAbout({ workspaceId: 'ws-elsewhere', documentId: 'd9', title: 'Plan' }),
+      )
+      await flush()
+      expect(mocks.panelProps.current!['notice']).toBe(en.askUniErrForbidden)
+      expect(mocks.panelProps.current!['pendingFocus']).toBeUndefined()
+      // a page that can be asked about takes the words away
+      await act(async () =>
+        requestAskUniAbout({ workspaceId: WS_A.id, documentId: 'd1', title: 'Mine' }),
+      )
+      await flush()
+      expect(mocks.panelProps.current!['notice']).toBeUndefined()
+    })
+  })
+
+  describe('a change of account', () => {
+    const signedIn = (accountId: string, state = 'signed-in') =>
+      ({ loggedIn: true, state, profile: { accountId } }) as never
+    const signedOut = { loggedIn: false, state: 'signed-out' } as never
+    const asked = { workspaceId: WS_A.id, documentId: 'd1', title: 'Theirs alone' }
+
+    it('drops what a page asked about, and the box that took it', async () => {
+      noteAskUniAccount(signedIn('a'))
+      await mountHost()
+      await act(async () => requestAskUniAbout(asked))
+      await flush()
+      expect(mocks.panelProps.current!['pendingFocus']).toMatchObject({ label: 'Theirs alone' })
+      const before = panel()
+      // the same sign-in, renewing itself
+      await act(async () => noteAskUniAccount(signedIn('a', 'refreshing')))
+      expect(panel()).toBe(before)
+
+      await act(async () => noteAskUniAccount(signedOut))
+      await act(async () => noteAskUniAccount(signedIn('b')))
+      await flush()
+
+      expect(mocks.panelProps.current!['pendingFocus']).toBeUndefined()
+      // a new box: nothing the old one had taken is left in it
+      expect(panel()).not.toBe(before)
+    })
+
+    it('drops a request that waits for a context that failed', async () => {
+      noteAskUniAccount(signedIn('a'))
+      context.mockRejectedValueOnce(new Error('offline'))
+      await mountHost()
+      await act(async () => requestAskUniAbout(asked))
+      await act(async () => noteAskUniAccount(signedIn('b')))
+      await flush()
+      expect(mocks.panelProps.current!['pendingFocus']).toBeUndefined()
     })
   })
 

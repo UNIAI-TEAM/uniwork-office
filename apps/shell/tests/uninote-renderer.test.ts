@@ -640,3 +640,151 @@ describe('pictures on their way', () => {
     )
   })
 })
+
+describe('a choice made in the conflict box while the server page is on its way', () => {
+  const wait = (ms = 50) => new Promise((r) => setTimeout(r, ms))
+  const opened = { ok: true, note, editable: true, language: 'vi', dark: false }
+
+  async function loading() {
+    let answer: (value: unknown) => void = () => {}
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(opened)
+      .mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: 'conflict', currentRevision: '7' })
+      .mockResolvedValue({ ok: true, note: { ...note, revision: '8' } })
+    const latest = async () => ({ ...note, revision: '7', editable: true })
+    const page = await start({ load, save, latest })
+    page.ui.type('[data-title]', 'Mine')
+    page.ui.saveShortcut()
+    await vi.waitFor(() => expect(page.ui.doc.querySelector('[data-conflict]')).toBeTruthy())
+    page.ui.press('readBase')
+    await wait()
+    page.ui.press('loadServer')
+    await wait()
+    return { ...page, save, load, answer: (value: unknown) => answer(value) }
+  }
+  const box = (ui: { doc: Document }) => ui.doc.querySelector('[data-conflict]')
+
+  it('is held off: the box waits, and keeping does nothing', async () => {
+    const { ui, save, bridge } = await loading()
+    expect(box(ui)?.getAttribute('data-pending')).toBe('true')
+    bridge.dirty.mockClear()
+    ui.press('keepMine')
+    await wait()
+    expect(box(ui)).toBeTruthy()
+    expect(bridge.dirty).not.toHaveBeenCalled()
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('can be made again once the read has failed', async () => {
+    const { ui, save, answer } = await loading()
+    ui.press('keepMine')
+    answer({ ok: false, error: 'server_error' })
+    await vi.waitFor(() => expect(box(ui)?.getAttribute('data-pending')).toBe('false'))
+    ui.press('keepMine')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save.mock.calls[1]![0]).toMatchObject({ title: 'Mine', revision: '7' })
+  })
+
+  it('is over once the read has brought the server page', async () => {
+    const { ui, save, answer } = await loading()
+    ui.press('keepMine')
+    answer({ ...opened, note: { ...note, title: 'Theirs', revision: '7' } })
+    await vi.waitFor(() =>
+      expect(ui.doc.querySelector('[data-title]')).toHaveProperty('value', 'Theirs'),
+    )
+    await wait(2300)
+    expect(box(ui)).toBeNull()
+    expect(save).toHaveBeenCalledTimes(1)
+  }, 10_000)
+})
+
+describe('a draft put back when the page opens', () => {
+  it('is written without waiting for another key', async () => {
+    const draft = { title: 'Typed', icon: null, content: note.content, revision: '4' }
+    const load = vi.fn(async () => ({
+      ok: true,
+      note,
+      draft,
+      editable: true,
+      language: 'vi',
+      dark: false,
+    }))
+    const { bridge } = await start({ load })
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    expect(bridge.save.mock.calls[0]![0]).toMatchObject({ title: 'Typed', revision: '4' })
+  }, 10_000)
+})
+
+describe('a page renamed in Documents while it is open', () => {
+  const wait = (ms = 50) => new Promise((r) => setTimeout(r, ms))
+  const fresh = { ...note, title: 'Renamed', revision: '5' }
+
+  async function open5(extra: Record<string, unknown> = {}) {
+    let rename: (note: unknown) => void = () => {}
+    const onRenamed = (fn: typeof rename) => ((rename = fn), () => {})
+    const page = await start({ onRenamed, ...extra })
+    return { ...page, rename: (next: unknown) => rename(next) }
+  }
+  const title = (ui: { doc: Document }) =>
+    (ui.doc.querySelector('[data-title]') as HTMLTextAreaElement).value
+
+  it('reads itself again when nothing here is unsaved', async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, note, editable: true, language: 'vi', dark: false })
+      .mockResolvedValue({ ok: true, note: fresh, editable: true, language: 'vi', dark: false })
+    const { ui, rename } = await open5({ load })
+    rename(fresh)
+    await vi.waitFor(() => expect(title(ui)).toBe('Renamed'))
+  })
+
+  it('takes the new name and revision under words not saved yet', async () => {
+    const { ui, bridge, rename } = await open5()
+    ui.editor().onChange({ type: 'doc', content: [{ type: 'paragraph' }] })
+    rename(fresh)
+    await wait()
+    expect(title(ui)).toBe('Renamed')
+    ui.saveShortcut()
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1))
+    expect(bridge.save.mock.calls[0]![0]).toMatchObject({ title: 'Renamed', revision: '5' })
+  })
+
+  it('keeps a title typed here and asks, as for any newer version', async () => {
+    const { ui, bridge, rename } = await open5()
+    ui.type('[data-title]', 'Typed here')
+    rename(fresh)
+    await vi.waitFor(() => expect(ui.doc.querySelector('[data-conflict]')).toBeTruthy())
+    expect(title(ui)).toBe('Typed here')
+    await wait(2300)
+    expect(bridge.save).not.toHaveBeenCalled()
+  }, 10_000)
+
+  it('asks too when the words on the server moved with the name', async () => {
+    const { ui, bridge, rename } = await open5()
+    ui.editor().onChange({ type: 'doc', content: [{ type: 'paragraph' }] })
+    rename({ ...fresh, content: { type: 'doc', content: [{ type: 'heading' }] } })
+    await vi.waitFor(() => expect(ui.doc.querySelector('[data-conflict]')).toBeTruthy())
+    expect(bridge.save).not.toHaveBeenCalled()
+  })
+})
+
+describe('an answer about a lock the page no longer uses', () => {
+  it('gives nothing up, and the words are written again', async () => {
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: 'edit_lock_stale' })
+      .mockResolvedValue({ ok: true, note: { ...note, revision: '5' } })
+    const { ui } = await start({ save })
+    ui.type('[data-title]', 'Typed')
+    ui.saveShortcut()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(ui.editor().editable).toBe(true)
+    expect(ui.doc.querySelector('[data-save]')?.getAttribute('data-save')).toBe('debouncing')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 })
+  }, 10_000)
+})

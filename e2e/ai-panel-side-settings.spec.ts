@@ -15,7 +15,7 @@ test('the selection button preference survives restart without disabling the AI 
     const { page } = launched
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.locator('.set-nav-item').filter({ hasText: 'General' }).click()
-    const toggle = page.getByRole('switch', { name: 'Show Ask UNI on selection' })
+    const toggle = page.getByRole('switch', { name: 'Show Ask Mind on selection' })
     await expect(toggle).toBeChecked()
     await toggle.press('Space')
     await expect(toggle).not.toBeChecked()

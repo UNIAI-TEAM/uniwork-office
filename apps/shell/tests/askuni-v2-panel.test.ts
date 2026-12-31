@@ -206,7 +206,9 @@ describe('Ask UNI v2 panel', () => {
     it('onRegenerate resends the question in the open conversation, without focus or mentions', async () => {
       mocks.stream.state = { status: 'done', conversationId: 'c1' }
       await mount()
+      await typeAndSend('Which tasks are overdue?')
       await adopt('c1')
+      mocks.stream.ask.mockClear()
       const regenerate = mocks.threadProps.current!.onRegenerate as (q: string) => void
       regenerate('Which tasks are overdue?')
       expect(mocks.stream.ask).toHaveBeenCalledTimes(1)
@@ -421,6 +423,60 @@ describe('Ask UNI v2 panel', () => {
       expect(JSON.parse(localStorage.getItem(ASKUNI_MODEL_KEY) ?? '{}').model).toBe('haiku')
       await typeAndSend('hi')
       expect(mocks.stream.ask.mock.calls[0]![0].model).toBe('haiku')
+    })
+  })
+
+  describe('asking again, and the page in the box', () => {
+    const page = { kind: 'document' as const, id: 'doc-7', label: 'Q3 plan.docx' }
+    const known = (question: string) =>
+      (mocks.threadProps.current!.canRegenerate as (q: string) => boolean)(question)
+    const again = (question: string) =>
+      act(async () => (mocks.threadProps.current!.onRegenerate as (q: string) => void)(question))
+    const suggestions = () => host.querySelector('[data-slot="askuni-suggestions"]')
+
+    it('sends again with the page the question was first asked about', async () => {
+      mocks.stream.state = { status: 'done', conversationId: 'c1' }
+      await mount({ pendingFocus: page })
+      await typeAndSend('Sum it up')
+      await adopt('c1')
+      mocks.stream.ask.mockClear()
+      expect(known('Sum it up')).toBe(true)
+      await again('Sum it up')
+      expect(mocks.stream.ask.mock.calls[0]![0]).toMatchObject({
+        question: 'Sum it up',
+        conversationId: 'c1',
+        focus: { kind: 'document', id: 'doc-7' },
+      })
+    })
+
+    it('does not offer it for a question whose page is not known', async () => {
+      mocks.stream.state = { status: 'done', conversationId: 'c1' }
+      await mount()
+      await typeAndSend('Sum it up')
+      await adopt('c1')
+      // another conversation, opened from the history
+      await adopt('c2')
+      mocks.stream.ask.mockClear()
+      expect(known('Sum it up')).toBe(false)
+      await again('Sum it up')
+      expect(mocks.stream.ask).not.toHaveBeenCalled()
+    })
+
+    it('offers no suggestion while a page is in the box: it would be sent without it', async () => {
+      await mount({ pendingFocus: page })
+      expect(suggestions()).toBeNull()
+      await act(async () =>
+        (host.querySelector('[data-chip="focus"] button') as HTMLButtonElement).click(),
+      )
+      expect(suggestions()).not.toBeNull()
+    })
+
+    it('says why a page cannot be asked about, until something else is asked', async () => {
+      const done = vi.fn()
+      await mount({ notice: 'You may not see this.', onNoticeDone: done })
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe('You may not see this.')
+      await typeAndSend('Something else')
+      expect(done).toHaveBeenCalled()
     })
   })
 

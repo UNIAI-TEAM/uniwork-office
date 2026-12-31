@@ -524,8 +524,9 @@ export interface UniworkDocsHandle {
   /** G5-05u: the offline library (S3 tab, the tab menu's pin/unpin, S11 refusals) */
   offline: OfflineLibraryApi
   mayRevealDownload(sender: WebContents, path: string): boolean
-  /** true when this account's Ask UNI streams, which is what takes a document to ask about */
-  mindAvailable(): Promise<boolean>
+  /** true when this account's Ask UNI streams, which is what takes a document to ask about, and
+   *  the workspace is one of the account's: Mind cannot stand in any other */
+  mindAvailable(workspaceId: string): Promise<boolean>
   /** UNI-2068: quit - ends the zip downloads in flight and removes their temp files synchronously */
   disposeZipDownloads(): void
 }
@@ -1176,7 +1177,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   )
   // UNI-2069: Ask UNI (`uniwork:askuni:*`); its workspace list and current pick are the doclist's
   let mindFlags: AskUniFlagsReader | null = null
-  registerUniworkAskUni(ipcMain, {
+  const askUni = registerUniworkAskUni(ipcMain, {
     onFlags: (flags) => (mindFlags = flags),
     profile: () => uniworkDeploymentProfile(),
     authorized: (call) => authorizedRequest(call),
@@ -1657,7 +1658,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     service,
     boundary,
     comments,
-    mindAvailable: async () => (await mindFlags?.flags())?.streamEnabled === true,
+    mindAvailable: async (workspaceId) =>
+      (await mindFlags?.flags())?.streamEnabled === true &&
+      (await askUni.checkWorkspace(workspaceId)) === null,
     aiBinding: (path) => uniworkAiBinding(service, path),
     capabilityRead: (orgId) => runtime.capabilityRead(orgId),
     offline: offlineApi,

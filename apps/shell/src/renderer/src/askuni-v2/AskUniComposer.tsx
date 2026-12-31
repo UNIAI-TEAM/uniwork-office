@@ -45,6 +45,8 @@ export interface AskUniComposerProps {
   /** an entry point's focus (the document tab) that becomes the chip once */
   pendingFocus?: { kind: AskUniFocusKind; id: string; label?: string }
   onPendingFocusConsumed?: () => void
+  /** told whether a page or a mention chip is in the box */
+  onChips?: (attached: boolean) => void
   onSend: (input: AskUniComposerInput) => void
   onStop: () => void
 }
@@ -129,6 +131,7 @@ export function AskUniComposer({
   onPendingFocusConsumed,
   onSend,
   onStop,
+  onChips,
 }: AskUniComposerProps): ReactElement {
   const { t, lang } = useI18n()
   const box = useRef<HTMLTextAreaElement>(null)
@@ -147,6 +150,11 @@ export function AskUniComposer({
     const key = KIND_KEYS[kind]
     return key ? t(key) : kind
   }
+
+  const attached = focus !== null || mentions.length > 0
+  const chipsRef = useRef(onChips)
+  chipsRef.current = onChips
+  useEffect(() => chipsRef.current?.(attached), [attached])
 
   // a chosen conversation puts the caret in the box
   useEffect(() => {

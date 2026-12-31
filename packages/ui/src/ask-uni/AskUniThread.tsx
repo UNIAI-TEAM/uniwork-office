@@ -23,6 +23,8 @@ export interface AskUniThreadProps {
   stream: AskUniStreamHandle
   /** the panel resends this question (the last stored one) in the same conversation */
   onRegenerate: (question: string) => void
+  /** false for a question the panel cannot send as it was first asked: no regenerate for it */
+  canRegenerate?: ((question: string) => boolean) | undefined
   /** defaults to the adapter's feedback calls */
   onFeedback?: AskUniFeedbackApi
   /**
@@ -94,6 +96,7 @@ export function AskUniThread({
   loadMessages,
   stream,
   onRegenerate,
+  canRegenerate: askable,
   onFeedback,
   onStatus,
   userName,
@@ -186,7 +189,10 @@ export function AskUniThread({
     .find((m) => m.role === 'assistant' && !m.id.startsWith('pending-'))
   const lastQuestion = [...stored].reverse().find((m) => m.role === 'user')?.content ?? ''
   // a finished live turn carries the regenerate itself; while one runs the stored one shows disabled
-  const canRegenerate = lastQuestion !== '' && !(live && state.status !== 'streaming')
+  const canRegenerate =
+    lastQuestion !== '' &&
+    (askable?.(lastQuestion) ?? true) &&
+    !(live && state.status !== 'streaming')
 
   // follow the answer as it grows, but only while the reader is at the bottom
   const scroller = useRef<HTMLDivElement>(null)
@@ -297,7 +303,11 @@ export function AskUniThread({
                 streaming={streaming}
                 conversationId={conversationId}
                 counts={state.counts}
-                onRegenerate={liveFinished ? () => onRegenerate(state.question) : undefined}
+                onRegenerate={
+                  liveFinished && (askable?.(state.question) ?? true)
+                    ? () => onRegenerate(state.question)
+                    : undefined
+                }
                 feedback={onFeedback}
               />
             ) : null}

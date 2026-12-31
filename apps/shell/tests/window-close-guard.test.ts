@@ -314,6 +314,48 @@ describe('edits made while another question is open', () => {
     expect(win.destroyed).toBe(true)
   })
 
+  it('writes nothing for an answer of "Don\'t save" that came after a Save', async () => {
+    const doc = { dirty: true }
+    let other = true
+    let uploading = false
+    const confirm = vi.fn(async () => {
+      uploading = false
+      return true
+    })
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => false,
+      confirmClose: confirm,
+    })
+    requestSheetsClose.mockImplementationOnce(async () => {
+      doc.dirty = false
+      uploading = true
+      return true
+    })
+    // typed into the saved workbook while the other tab was being asked about
+    requestPdfClose.mockImplementationOnce(async () => {
+      other = false
+      doc.dirty = true
+      return true
+    })
+    const win = new FakeWindow()
+    install(
+      win as never,
+      {
+        ...fakeManager(),
+        dirtySheetsTabs: () => (doc.dirty ? [{ id: 's', webContents: { id: 1 } }] : []),
+        dirtyPdfTabs: () => (other ? [{ id: 'p', webContents: { id: 2 } }] : []),
+        uniworkGuardedTabs: () => (uploading ? [{ id: 's', path: PATH }] : []),
+      } as never,
+    )
+    win.requestClose()
+    await flush()
+    await flush()
+    expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+    expect(confirm).toHaveBeenCalledWith(PATH, true, false)
+    expect(confirm).not.toHaveBeenCalledWith(PATH, true, true)
+  })
+
   it('asks again about a page typed into after "drop the changes"', async () => {
     let edits = 1
     noteEdits.mockImplementation(() => edits)
