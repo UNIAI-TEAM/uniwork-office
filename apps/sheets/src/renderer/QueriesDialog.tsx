@@ -20,7 +20,8 @@ function qualifiedRange(destination: NonNullable<Query['destination']>): string 
 }
 
 /// Both hosts list queries and navigate to loaded rows. Editable desktop
-/// workbooks can also refresh web queries that have a destination.
+/// workbooks can also refresh web queries that have a destination. The note
+/// shows while some listed query cannot refresh here.
 export function QueriesDialog({
   load,
   onGo,
@@ -58,6 +59,10 @@ export function QueriesDialog({
     if (failure === null) onClose()
     else setError(failure)
   }
+
+  // a connection-only row has nowhere to write the refreshed rows
+  const canRefresh = (query: Query): boolean =>
+    Boolean(refresh && query.refreshId && query.destination)
 
   const modal = useModalDialog(onClose)
   return (
@@ -99,7 +104,7 @@ export function QueriesDialog({
                       <strong>{query.name}</strong>
                       <span>{detail}</span>
                     </button>
-                    {refresh && query.refreshId && destination && (
+                    {refresh && canRefresh(query) && (
                       <button
                         type="button"
                         disabled={busy}
@@ -128,7 +133,7 @@ export function QueriesDialog({
               {notice}
             </p>
           )}
-          {!refresh && queries && queries.length > 0 && (
+          {queries?.some((query) => !canRefresh(query)) && (
             <p className="dialog-note">{t('dlgQueriesNote')}</p>
           )}
           {error && (

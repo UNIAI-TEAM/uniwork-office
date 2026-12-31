@@ -1335,6 +1335,9 @@ export const en = {
   appFindTitle: 'Find & Select',
   appReplace: 'Replace',
   appGoTo: 'Go To',
+  appModeReady: 'Ready',
+  appModeEnter: 'Enter',
+  appModeEdit: 'Edit',
   appInsertCells: 'Insert Cells…',
   appDeleteCells: 'Delete Cells…',
   appProtectedCellBlocked:

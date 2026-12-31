@@ -1369,6 +1369,9 @@ export const cs = {
   appFindTitle: 'Najít a vybrat',
   appReplace: 'Nahradit',
   appGoTo: 'Přejít na',
+  appModeReady: 'Připraven',
+  appModeEnter: 'Zadání',
+  appModeEdit: 'Úpravy',
   appInsertCells: 'Vložit buňky…',
   appDeleteCells: 'Odstranit buňky…',
   appProtectedCellBlocked:

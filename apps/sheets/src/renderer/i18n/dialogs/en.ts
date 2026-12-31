@@ -11,7 +11,7 @@ export const en = {
   dlgQueriesLoaded: '{rows} rows → {target}',
   dlgQueriesConnectionOnly: 'Connection only',
   dlgQueriesNote:
-    "Refreshing queries isn't supported yet. They are kept in the file, so Excel can still refresh them; the rows shown are the last saved results.",
+    "Queries that don't refresh here are kept in the file, so Excel can still refresh them.",
   dlgQueriesGoHint: 'Click to select the loaded rows',
   dlgQueriesError: "The workbook's connections could not be read: {error}",
   dlgAllowEditRangesTitle: 'Allow Edit Ranges',

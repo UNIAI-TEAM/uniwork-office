@@ -1387,6 +1387,9 @@ export const pl = {
   appFindTitle: 'Znajdź i zaznacz',
   appReplace: 'Zamień',
   appGoTo: 'Przejdź do',
+  appModeReady: 'Gotowy',
+  appModeEnter: 'Wprowadź',
+  appModeEdit: 'Edycja',
   appInsertCells: 'Wstaw komórki…',
   appDeleteCells: 'Usuń komórki…',
   appProtectedCellBlocked:

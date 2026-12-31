@@ -11,7 +11,7 @@ export const it = {
   dlgQueriesLoaded: '{rows} righe → {target}',
   dlgQueriesConnectionOnly: 'Solo connessione',
   dlgQueriesNote:
-    "L'aggiornamento delle query non è ancora supportato. Restano nel file, quindi Excel può ancora aggiornarle; le righe mostrate sono gli ultimi risultati salvati.",
+    'Le query che non si aggiornano qui restano nel file, così Excel può continuarle ad aggiornare.',
   dlgQueriesGoHint: 'Fai clic per selezionare le righe caricate',
   dlgQueriesError: 'Impossibile leggere le connessioni della cartella di lavoro: {error}',
   dlgAllowEditRangesTitle: 'Consenti modifica intervalli',
