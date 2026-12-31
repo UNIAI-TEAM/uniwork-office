@@ -75,7 +75,11 @@ interface Page {
   /** the page stays after all: it goes on writing what it holds */
   keep(): void
   retitle(title: string): void
+  /** renamed somewhere else: the page is read again and told what the server holds */
+  renamed(): Promise<void>
 }
+/** a write refused for a lock this page has since replaced */
+class StaleLock extends Error {}
 /** the web's words for leaving a page with unsaved changes (documents.leave) */
 const LEAVE = {
   vi: {
@@ -159,7 +163,11 @@ export async function requestNoteClose(
 
 /** a page renamed from the Documents list: its tab takes the new name */
 export function noteRenamed(documentId: string, title: string): void {
-  for (const page of pages.values()) if (page.documentId === documentId) page.retitle(title)
+  for (const page of pages.values()) {
+    if (page.documentId !== documentId) continue
+    page.retitle(title)
+    void page.renamed()
+  }
 }
 
 // The renderer and its chunks come only from the checked local Office bundle.
@@ -303,6 +311,16 @@ export async function openNativeNote(
     hold: () => wc.send('note:hold', true),
     keep: () => wc.send('note:hold', false),
     retitle,
+    renamed: async () => {
+      try {
+        check()
+        const fresh = await client.get()
+        check()
+        if (!wc.isDestroyed()) wc.send('note:renamed', fresh)
+      } catch {
+        // the next save meets the newer revision and the page asks there
+      }
+    },
   }
   const lock = new EditLockSession({
     documentId: ref.documentId,
@@ -315,7 +333,8 @@ export async function openNativeNote(
       if (wc.isDestroyed()) return
       const mine = current() && canWrite && held.phase === 'held'
       wc.send('note:lock', mine, canWrite ? holderOf(held) : null)
-      if (canWrite && held.phase === 'lost' && !held.lockFree) void lock.look()
+      // once per loss here: a read that failed is asked again at the next wake, not at once
+      if (canWrite && held.phase === 'lost' && held.lockFree === undefined) void lock.look()
     },
   })
   const off = onUniworkAccountStatus(() => {
@@ -344,6 +363,7 @@ export async function openNativeNote(
           if (lost || denied) lock.markLostFromCommit(e)
           if (denied && !wc.isDestroyed()) wc.send('note:lock', false)
         }
+        if (e instanceof StaleLock) return { ok: false, error: 'edit_lock_stale' }
         return {
           ok: false,
           ...(e instanceof UniworkDocError && e.code === 'conflict' && e.currentRevision
@@ -400,9 +420,19 @@ export async function openNativeNote(
   // Reviewing a conflict reads the current copy without acquiring a new
   // editing tenure, discarding a draft, or changing the renderer's state.
   endpoint('latest', () => client.get())
-  endpoint('save', async (input: Parameters<typeof client.save>[0]) =>
-    client.save(input, requireLock()),
-  )
+  endpoint('save', async (input: Parameters<typeof client.save>[0]) => {
+    const sent = requireLock()
+    try {
+      return await client.save(input, sent)
+    } catch (e) {
+      const lost =
+        e instanceof UniworkDocError &&
+        (e.serverCode === 'edit_lock_lost' || e.code === 'edit_locked')
+      // the answer is about a lock given up since: the one held now stays
+      if (lost && lock.lockId() && lock.lockId() !== sent) throw new StaleLock()
+      throw e
+    }
+  })
   endpoint('asset', async (input: string) => client.asset(input))
   endpoint('headerDetails', () => client.headerDetails())
   endpoint('star', () => host.starred(ref.documentId), false)

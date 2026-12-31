@@ -35,8 +35,8 @@ const stubs: Record<string, string> = {
     return null }`,
   // web's conflict dialog, down to what the page hands it
   '@uniwork/views/documents/conflict-dialog': `import React from 'react'
-    export const DocumentConflictDialog = ({ onOpenChange, onKeepMine, onConfirmKeepMine, onLoadServer }) =>
-      React.createElement('div', { 'data-conflict': true },
+    export const DocumentConflictDialog = ({ pending, onOpenChange, onKeepMine, onConfirmKeepMine, onLoadServer }) =>
+      React.createElement('div', { 'data-conflict': true, 'data-pending': String(!!pending) },
         React.createElement('button', { onClick: () => onOpenChange(false) }, 'putAside'),
         React.createElement('button', { onClick: onKeepMine }, 'readBase'),
         React.createElement('button', { onClick: onConfirmKeepMine }, 'keepMine'),

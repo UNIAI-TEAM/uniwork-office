@@ -118,6 +118,7 @@ import {
   keepNotes,
   noteEdits,
   noteIsDirty,
+  noteRenamed,
   openNativeNote,
   requestNoteClose,
   type NoteHost,
@@ -539,6 +540,82 @@ describe('who holds the page', () => {
     expect(await ask(wc, 'load')).toMatchObject({ value: { holder: { kind: 'self' } } })
     expect(await ask(wc, 'editHere')).toEqual({ ok: true, value: true })
     expect(acquire).toHaveBeenLastCalledWith(expect.objectContaining({ moveFromSelf: true }))
+    wc.destroy()
+  })
+})
+
+describe('a page renamed in Documents while it is open', () => {
+  it('reads the page again and hands it what the server now holds', async () => {
+    const { host, wc } = await openPage()
+    noteRenamed('page1', 'Tên mới')
+    expect(host.retitle).toHaveBeenLastCalledWith(wc.id, 'Tên mới')
+    await vi.waitFor(() =>
+      expect(wc.sent.find(([channel]) => channel === 'note:renamed')).toEqual([
+        'note:renamed',
+        { title: 'Kế hoạch', editable: true },
+      ]),
+    )
+    wc.destroy()
+  })
+})
+
+describe('a save answered "lock lost" for a lock the page has left behind', () => {
+  const ask = (wc: FakeContents, name: string) =>
+    wc.handled.get('note:' + name)!({ senderFrame: wc.mainFrame })
+
+  it('takes nothing from the lock held now', async () => {
+    const tenure = (lockId: string) => ({ lockId, heartbeatIntervalMs: 60_000, ttlMs: 120_000 })
+    acquire.mockReset().mockResolvedValueOnce(tenure('l1')).mockResolvedValue(tenure('l2'))
+    let answer: (error: unknown) => void = () => {}
+    save.mockReset().mockImplementation(() => new Promise((_, reject) => (answer = reject)))
+    const { host, wc } = await openPage()
+    await ask(wc, 'load')
+    const session = (host.holdLock.mock.calls[0] as unknown[])[1] as {
+      lockId(): string | null
+      release(): Promise<void>
+      acquire(): Promise<void>
+    }
+    const late = ask(wc, 'save')
+    await vi.waitFor(() => expect(save).toHaveBeenCalled())
+    await session.release()
+    await session.acquire()
+    expect(session.lockId()).toBe('l2')
+    answer(new UniworkDocError('edit_locked', { serverCode: 'edit_lock_lost' }))
+    expect(await late).toEqual({ ok: false, error: 'edit_lock_stale' })
+    expect(session.lockId()).toBe('l2')
+    wc.destroy()
+  })
+})
+
+describe('who has a page: nobody, then a read that fails, then a good one', () => {
+  it('offers the way back only after a read that found no lock', async () => {
+    const ask = (wc: FakeContents, name: string) =>
+      wc.handled.get('note:' + name)!({ senderFrame: wc.mainFrame })
+    const holders = (wc: FakeContents) =>
+      wc.sent
+        .filter(([channel]) => channel === 'note:lock')
+        .map(([, , holder]) => (holder as { kind: string } | null)?.kind)
+    acquire
+      .mockReset()
+      .mockResolvedValue({ lockId: 'l1', heartbeatIntervalMs: 60_000, ttlMs: 120_000 })
+    save
+      .mockReset()
+      .mockRejectedValue(new UniworkDocError('edit_locked', { serverCode: 'edit_lock_lost' }))
+    getState.mockReset().mockResolvedValue({ lock: null, serverTime: since })
+    const { host, wc } = await openPage()
+    await ask(wc, 'load')
+    await ask(wc, 'save')
+    await vi.waitFor(() => expect(holders(wc).at(-1)).toBe('free'))
+    const session = (host.holdLock.mock.calls[0] as unknown[])[1] as { wake(): Promise<void> }
+    getState.mockRejectedValue(new UniworkDocError('network_error'))
+    await session.wake()
+    expect(holders(wc).at(-1)).toBe('unknown')
+    const reads = getState.mock.calls.length
+    await new Promise((r) => setTimeout(r, 50))
+    expect(getState.mock.calls.length).toBe(reads)
+    getState.mockResolvedValue({ lock: null, serverTime: since })
+    await session.wake()
+    expect(holders(wc).at(-1)).toBe('free')
     wc.destroy()
   })
 })
