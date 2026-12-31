@@ -593,6 +593,11 @@ sup.askuni-v2-cite-wrap {
   margin-inline: auto;
 }
 
+/* no script sizes this field: it grows with its words, up to the Mind box's limit */
+:where(.askuni2-composer-box textarea) {
+  field-sizing: content;
+}
+
 :where(.askuni2-composer .askuni-counter) {
   font-size: 12px;
   color: var(--text-secondary);

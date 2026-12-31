@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, createElement as h, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -313,5 +315,19 @@ describe('AskUniComposerBox', () => {
       await mount()
       expect(host.querySelector('.askuni2-composer-box .askuni2-composer-row')).not.toBeNull()
     })
+  })
+})
+
+// no script sizes this field: the style alone makes it grow with its words, up to the box's limit
+describe('the Ask Mind field', () => {
+  const css = (name: string) =>
+    readFileSync(resolve(__dirname, '../src', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  it('grows with its text up to a height limit', () => {
+    expect(css('ask-uni/ask-uni.css')).toMatch(
+      /\.askuni2-composer-box textarea\)?\s*\{[^}]*field-sizing:\s*content/,
+    )
+    expect(css('mind-box/mind-box.css')).toMatch(
+      /\.mind-box \.mind-box-field\s*\{[^}]*max-height:\s*168px/,
+    )
   })
 })
