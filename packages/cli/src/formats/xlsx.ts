@@ -60,7 +60,14 @@ import { planExternalLinkBreak } from '@genoffice/xlsx-gateway/gateway/xlsx-exte
 import { CliError, EXIT } from '../result'
 import { sheetNotFoundHints } from '../suggest'
 import { xlsxSidecarPath } from '../resources'
-import { calledFunctions, ENGINE_FAILURES, withoutErrorTraps } from './xlsx-recalc'
+import {
+  calledFunctions,
+  ENGINE_FAILURES,
+  isPlainRange,
+  readsAnotherWorkbook,
+  usedNames,
+  withoutErrorTraps,
+} from './xlsx-recalc'
 
 export type Scalar = string | number | boolean | null
 
@@ -223,6 +230,8 @@ interface RecalcCell {
   number?: number
   boolean?: boolean
   isError?: boolean
+  /** false for a cell the engine read as a plain value, also one it pinned to the file's */
+  isFormula?: boolean
 }
 
 /** Why the engine skipped a requested stale-cache audit (recalc.rs `AuditSkipReason`). */
@@ -1612,9 +1621,12 @@ export interface RecalcReport {
   errors: Record<string, string[]>
   /** cells where the engine computes an error but the file caches a value: the file's is kept */
   disagreed: string[]
-  /** array spill cells whose value changed but cannot be rewritten (no formula of their own) */
-  spills: string[]
+  /** formulas that read another workbook: their last stored value is kept, as Excel does offline */
+  external: string[]
 }
+
+/** Stands in for a missing cached value, so that the engine lists the formula whatever it computes. */
+const UNCACHED_MARK = '__uniwork_uncached__'
 
 /**
  * Recalculates every formula in the workbook with the local engine and writes
@@ -1622,10 +1634,12 @@ export interface RecalcReport {
  * the same writer the app saves with: what a workbook made without cached
  * values (by a library, by hand) needs before it is read or sent. It is all or
  * nothing: a formula the engine cannot compute leaves the file unwritten, since
- * other formulas may have turned that failure into an ordinary value. A formula
- * with no cached value takes whatever Excel error the engine computes; one that
- * caches a value the engine turns into an error keeps the file's, and then
- * nothing else may be written either.
+ * other formulas may have turned that failure into an ordinary value, and so
+ * does a changed array result, which cannot be rewritten. All values come from
+ * one evaluation, so random numbers and the formulas that read them agree. A
+ * formula with no cached value takes whatever Excel error the engine computes;
+ * one that caches a value the engine turns into an error keeps the file's, and
+ * then nothing else may be written either.
  */
 export async function recalcWorkbook(path: string, outputPath: string): Promise<RecalcReport> {
   const source = await readFile(path)
@@ -1634,26 +1648,39 @@ export async function recalcWorkbook(path: string, outputPath: string): Promise<
       hint: 'install UniWork Office, or set XLSX_SIDECAR_PATH to the xlsx-sidecar executable',
     })
   }
-  const r = await withSidecar(
-    async (client) =>
-      (await client.recalcCells({ path, edits: [], reads: [], reportStale: true })) as RecalcResult,
-  )
-  if (r.auditSkipped) {
-    throw new CliError(
-      EXIT.conversion,
-      'this workbook uses the 1904 date system, which the local formula engine does not implement; nothing was recalculated',
-      undefined,
-      { reason: 'unsupported' },
-    )
-  }
   const scratch = await mkdtemp(join(tmpdir(), 'uniwork-recalc-'))
   try {
-    let formulas = await readFormulaCells(source)
-    await assertComputable(path, source, formulas, scratch)
-    const unrefreshed = r.staleUnrefreshed ?? []
-    const cached = await cachedFormulaValues(source, unrefreshed)
+    // the engine reads this copy, never the live file, which may change meanwhile
+    const snapshot = join(scratch, 'source.xlsx')
+    await writeFile(snapshot, source)
+    const marked = join(scratch, 'marked.xlsx')
+    const audited = (await rewriteFormulaCells(source, marked, markUncached)) ? marked : snapshot
+    const r = await withSidecar(
+      async (client) =>
+        (await client.recalcCells({
+          path: audited,
+          edits: [],
+          reads: [],
+          reportStale: true,
+        })) as RecalcResult,
+    )
+    if (r.auditSkipped) {
+      throw new CliError(
+        EXIT.conversion,
+        'this workbook uses the 1904 date system, which the local formula engine does not implement; nothing was recalculated',
+        undefined,
+        { reason: 'unsupported' },
+      )
+    }
+    const formulas = await readFormulaCells(source)
+    const external = await assertComputable(snapshot, source, formulas, scratch)
     const address = (cell: { sheet: string; row: number; column: number }) =>
       `${cell.sheet}!${toA1Address(cell.row, cell.column)}`
+    const spills = (r.staleSpillCells ?? []).map(address)
+    if (spills.length > 0) throw arraysChanged(spills)
+
+    const unrefreshed = r.staleUnrefreshed ?? []
+    const cached = await cachedFormulaValues(source, unrefreshed)
     const bySheet = new Map<string, { row: number; column: number; value: FormulaCachedValue }[]>()
     const write = (cell: RecalcCell) => {
       const list = bySheet.get(cell.sheet) ?? []
@@ -1672,46 +1699,8 @@ export async function recalcWorkbook(path: string, outputPath: string): Promise<
       if (holdsValue(existing)) disagreed.push(address(cell))
       else write(cell)
     }
-    const draft = join(scratch, 'draft.xlsx')
-    let written = source
-    let recalculated = 0
-    const save = async () => {
-      const values = [...bySheet].map(([sheetName, cells]) => ({ sheetName, cells }))
-      bySheet.clear()
-      if (values.length === 0) return
-      await writeWorkbook(written, [], draft, { formulaValues: values })
-      written = await readFile(draft)
-      recalculated += values.reduce((sum, sheet) => sum + sheet.cells.length, 0)
-      formulas = await readFormulaCells(written)
-    }
-    await save()
-    // The audit lists the formulas whose result differs from their cache, and the
-    // engine reads an empty <v></v> as 0 or as the empty string: a formula that
-    // computes just that is not listed and stays uncached. Those are read out
-    // one by one and written too.
-    const missing = formulas.filter((cell) => !holdsValue(cell.cached))
-    if (missing.length > 0) {
-      await withSidecar(async (client) => {
-        for (const [sheet, cells] of cellsBySheet(missing)) {
-          const points = [...cells].map((a1) => parseAddress(a1))
-          const read = await recalcRange(
-            client,
-            written === source ? path : draft,
-            sheet,
-            boundingBox(points),
-          )
-          for (const cell of read.cells) {
-            if (cells.has(toA1Address(cell.row, cell.column))) write(cell)
-          }
-        }
-      })
-      await save()
-    }
-    const uncached = formulas
-      .filter((cell) => !holdsValue(cell.cached))
-      .map((cell) => `${cell.sheet}!${cell.a1}`)
-    if (uncached.length > 0) throw uncomputable(uncached)
-    if (disagreed.length > 0 && written !== source) {
+    const values = [...bySheet].map(([sheetName, cells]) => ({ sheetName, cells }))
+    if (disagreed.length > 0 && values.length > 0) {
       throw new CliError(
         EXIT.conversion,
         `the local engine computes an error where the file caches a value (${list(disagreed)}), so other results cannot be trusted; nothing was written`,
@@ -1719,18 +1708,40 @@ export async function recalcWorkbook(path: string, outputPath: string): Promise<
         { reason: 'unsupported' },
       )
     }
-    if (written !== source || outputPath !== path) await atomicWriteFile(outputPath, written)
+    let written = source
+    let result = formulas
+    if (values.length > 0) {
+      const draft = join(scratch, 'draft.xlsx')
+      await writeWorkbook(source, [], draft, { formulaValues: values })
+      written = await readFile(draft)
+      result = await readFormulaCells(written)
+    }
+    const uncached = result
+      .filter((cell) => !holdsValue(cell.cached))
+      .map((cell) => `${cell.sheet}!${cell.a1}`)
+    if (uncached.length > 0) throw uncomputable(uncached)
+    if (written !== source || outputPath !== path) {
+      if (!(await readFile(path)).equals(source)) {
+        throw new CliError(
+          EXIT.file,
+          'the workbook changed while it was being recalculated; nothing was written',
+          undefined,
+          { suggestion: 'run the command again' },
+        )
+      }
+      await atomicWriteFile(outputPath, written)
+    }
     const errors: Record<string, string[]> = {}
-    for (const cell of formulas) {
+    for (const cell of result) {
       if (cell.cached.type !== 'e') continue
       ;(errors[decodeXmlText(cell.cached.text!)] ??= []).push(`${cell.sheet}!${cell.a1}`)
     }
     return {
       formulas: formulas.length,
-      recalculated,
+      recalculated: values.reduce((sum, sheet) => sum + sheet.cells.length, 0),
       errors,
       disagreed,
-      spills: (r.staleSpillCells ?? []).map(address),
+      external,
     }
   } finally {
     await rm(scratch, { recursive: true, force: true })
@@ -1750,39 +1761,93 @@ function holdsValue(cached: CachedFormulaValue | undefined): boolean {
 interface FormulaCell {
   sheet: string
   a1: string
-  /** formula text; empty for the followers of a shared formula */
+  /** formula text; the first cell's for the followers of a shared formula */
   formula: string
+  /** the range an array formula fills, as written */
+  array: string | undefined
   cached: CachedFormulaValue
+}
+
+const CELL_PATTERN = /<c\b[^>]*?(?:\/>|>(?:(?!<\/c>)[\s\S])*<\/c>)/g
+
+function cachedIn(cell: string): CachedFormulaValue {
+  return {
+    type: /^<c\b[^>]*?\st="(\w+)"/.exec(cell)?.[1],
+    text: /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(cell)?.[1],
+  }
 }
 
 /** Every formula cell of the workbook as the file stores it. */
 async function readFormulaCells(source: Buffer): Promise<FormulaCell[]> {
   const reader = await createBufferEntrySource(source)
-  const cellPattern = /<c\b[^>]*?(?:\/>|>(?:(?!<\/c>)[\s\S])*<\/c>)/g
   const out: FormulaCell[] = []
   for (const { name } of parseSheetElements(await reader.readText('xl/workbook.xml'))) {
     const xml = await reader.readText(await resolveWorksheetPath(reader, name))
-    for (const match of xml.matchAll(cellPattern)) {
-      if (!/<f\b/.test(match[0])) continue
-      const opening = /^<c\b([^>]*)>/.exec(match[0])?.[1] ?? ''
+    const shared = new Map<string, string>()
+    for (const [cell] of xml.matchAll(CELL_PATTERN)) {
+      const element = /<f\b([^>]*?)(?:\/>|>([\s\S]*?)<\/f>)/.exec(cell)
+      if (!element) continue
+      const attributes = element[1]!
+      let formula = decodeXmlText(element[2] ?? '')
+      const group = /\bsi="(\d+)"/.exec(attributes)?.[1]
+      if (group !== undefined) {
+        if (formula) shared.set(group, formula)
+        else formula = shared.get(group) ?? ''
+      }
       out.push({
         sheet: name,
-        a1: /\br="([^"]+)"/.exec(opening)?.[1] ?? '?',
-        formula: decodeXmlText(/<f\b[^>]*?(?<!\/)>([\s\S]*?)<\/f>/.exec(match[0])?.[1] ?? ''),
-        cached: {
-          type: /\bt="(\w+)"/.exec(opening)?.[1],
-          text: /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(match[0])?.[1],
-        },
+        a1: /^<c\b[^>]*?\sr="([^"]+)"/.exec(cell)?.[1] ?? '?',
+        formula,
+        array: /\bt="array"/.test(attributes) ? /\bref="([^"]+)"/.exec(attributes)?.[1] : undefined,
+        cached: cachedIn(cell),
       })
     }
   }
   return out
 }
 
-function cellsBySheet(cells: readonly FormulaCell[]): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>()
-  for (const cell of cells) out.set(cell.sheet, (out.get(cell.sheet) ?? new Set()).add(cell.a1))
-  return out
+/** Puts the mark where a formula cell has no value; other cells pass unchanged. */
+function markUncached(cell: string): string {
+  if (holdsValue(cachedIn(cell))) return cell
+  return cell
+    .replace(/^<c\b[^>]*>/, (open) => open.replace(/\st="\w*"/, '').replace(/^<c/, '<c t="str"'))
+    .replace(/<v\b[^>]*?(?:\/>|>[\s\S]*?<\/v>)/, '')
+    .replace(/<\/c>$/, `<v>${UNCACHED_MARK}</v></c>`)
+}
+
+/** A copy of the workbook with its formula cells rewritten; false, and no copy, when none changed. */
+async function rewriteFormulaCells(
+  source: Buffer,
+  target: string,
+  rewrite: (cell: string) => string,
+): Promise<boolean> {
+  const reader = await createBufferEntrySource(source)
+  const zip = await loadSafeZip(source)
+  let changed = false
+  for (const { name } of parseSheetElements(await reader.readText('xl/workbook.xml'))) {
+    const part = await resolveWorksheetPath(reader, name)
+    const xml = await reader.readText(part)
+    const next = xml.replace(CELL_PATTERN, (cell) => (/<f\b/.test(cell) ? rewrite(cell) : cell))
+    if (next === xml) continue
+    zip.file(part, next)
+    changed = true
+  }
+  if (changed) await writeFile(target, await zip.generateAsync({ type: 'nodebuffer' }))
+  return changed
+}
+
+/** The cell with every error trap of its formula replaced by one that passes the error through. */
+function openErrorTraps(cell: string): string {
+  return cell.replace(
+    /(<f\b[^>]*?(?<!\/)>)([\s\S]*?)(<\/f>)/,
+    (match, open: string, body: string, close: string) => {
+      const formula = decodeXmlText(body)
+      const bare = withoutErrorTraps(formula)
+      if (bare === formula) return match
+      const escaped = bare.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      return open + escaped + close
+    },
+  )
 }
 
 const uncomputable = (cells: readonly string[]) =>
@@ -1793,67 +1858,156 @@ const uncomputable = (cells: readonly string[]) =>
     { reason: 'unsupported', suggestion: 'open the file in Excel, which computes them' },
   )
 
+const arraysChanged = (cells: readonly string[]) =>
+  new CliError(
+    EXIT.conversion,
+    `${cells.length} cell(s) filled by an array formula need a new value (${list(cells)}), which only Excel can write; nothing was written`,
+    { arrays: cells },
+    { reason: 'unsupported', suggestion: 'open the file in Excel and save it' },
+  )
+
 /**
- * Throws unless the engine can compute every formula: none calls a function it
- * does not have, and none fails when read, with or without its error traps.
+ * Throws unless the engine can compute every formula: none calls a function or
+ * uses a name it does not have, none fails when read, with or without its error
+ * traps, and every array result is in the file. Returns the formulas that read
+ * another workbook, whose stored value the engine keeps.
  */
 async function assertComputable(
   path: string,
   source: Buffer,
   formulas: readonly FormulaCell[],
   scratch: string,
-): Promise<void> {
+): Promise<string[]> {
+  const address = (cell: FormulaCell) => `${cell.sheet}!${cell.a1}`
   const unknown = await unknownFunctions(formulas, scratch)
+  const names = await unsupportedNames(source)
   const failed = new Set(
     formulas
-      .filter((cell) => calledFunctions(cell.formula).some((n) => unknown.has(n.toLowerCase())))
-      .map((cell) => `${cell.sheet}!${cell.a1}`),
+      .filter(
+        (cell) =>
+          calledFunctions(cell.formula).some((n) => unknown.has(n.toLowerCase())) ||
+          (names.size > 0 && usedNames(cell.formula).some((n) => names.has(n.toLowerCase()))),
+      )
+      .map(address),
   )
+  const external: string[] = []
   const files = [path]
-  const untrapped = await copyWithoutErrorTraps(source, join(scratch, 'untrapped.xlsx'))
-  if (untrapped) files.push(untrapped)
+  const untrapped = join(scratch, 'untrapped.xlsx')
+  if (await rewriteFormulaCells(source, untrapped, openErrorTraps)) files.push(untrapped)
   for (const file of files) {
-    await withSidecar(async (client) => {
-      for (const [sheet, cells] of cellsBySheet(formulas)) {
-        const points = [...cells].map((a1) => parseAddress(a1))
-        const read = await recalcRange(client, file, sheet, boundingBox(points))
-        for (const cell of read.cells) {
-          const a1 = toA1Address(cell.row, cell.column)
-          if (cell.isError && cells.has(a1) && ENGINE_FAILURES.has(cell.formatted)) {
-            failed.add(`${sheet}!${a1}`)
-          }
-        }
+    const read = await readCells(file, formulas)
+    for (const cell of formulas) {
+      const result = read.get(address(cell))
+      // no answer at all, or one the engine took from the file instead of computing it
+      if (!result?.isFormula) {
+        if (!result || !readsAnotherWorkbook(cell.formula) || !holdsValue(cell.cached))
+          failed.add(address(cell))
+        else if (file === path) external.push(address(cell))
+      } else if (result.isError && ENGINE_FAILURES.has(result.formatted)) {
+        failed.add(address(cell))
       }
-    })
+    }
   }
   if (failed.size > 0) throw uncomputable([...failed])
+  const incomplete = await incompleteArrays(source, formulas)
+  if (incomplete.length > 0) throw arraysChanged(incomplete)
+  return external
 }
 
-/** A copy of the workbook whose error traps pass errors through; null when it has none. */
-async function copyWithoutErrorTraps(source: Buffer, target: string): Promise<string | null> {
-  const reader = await createBufferEntrySource(source)
-  const zip = await loadSafeZip(source)
-  let changed = false
-  for (const { name } of parseSheetElements(await reader.readText('xl/workbook.xml'))) {
-    const part = await resolveWorksheetPath(reader, name)
-    const xml = await reader.readText(part)
-    const next = xml.replace(
-      /(<f\b[^>]*?(?<!\/)>)([\s\S]*?)(<\/f>)/g,
-      (match, open: string, body: string, close: string) => {
-        const formula = decodeXmlText(body)
-        const bare = withoutErrorTraps(formula)
-        if (bare === formula) return match
-        const escaped = bare.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        return open + escaped + close
-      },
-    )
-    if (next === xml) continue
-    zip.file(part, next)
-    changed = true
+/** What the engine makes of each given cell, keyed Sheet!A1, from one evaluation of the file. */
+async function readCells(
+  file: string,
+  cells: readonly FormulaCell[],
+): Promise<Map<string, RecalcCell>> {
+  const out = new Map<string, RecalcCell>()
+  await withSidecar(async (client) => {
+    for (const reads of recalcReads(cells)) {
+      const r = (await client.recalcCells({ path: file, edits: [], reads })) as RecalcResult
+      for (const cell of r.cells)
+        out.set(`${cell.sheet}!${toA1Address(cell.row, cell.column)}`, cell)
+    }
+  })
+  return out
+}
+
+/**
+ * The read requests for scattered cells: runs down each column, as many per
+ * request as its cell limit allows. A box around the cells would read the whole
+ * grid for two formulas in opposite corners.
+ */
+export function recalcReads(
+  cells: readonly { sheet: string; a1: string }[],
+  cap = RECALC_CELL_CAP,
+): { sheet: string; range: Bounds }[][] {
+  const points = cells
+    .map((cell) => ({ sheet: cell.sheet, ...parseAddress(cell.a1) }))
+    .sort((a, b) => a.sheet.localeCompare(b.sheet) || a.column - b.column || a.row - b.row)
+  const requests: { sheet: string; range: Bounds }[][] = []
+  let size = cap
+  for (const { sheet, row, column } of points) {
+    const last = requests.at(-1)?.at(-1)
+    if (size < cap && last?.sheet === sheet && last.range.startColumn === column) {
+      if (last.range.endRow === row) continue
+      if (last.range.endRow === row - 1) {
+        last.range.endRow = row
+        size += 1
+        continue
+      }
+    }
+    if (size >= cap) {
+      requests.push([])
+      size = 0
+    }
+    const range = { startRow: row, endRow: row, startColumn: column, endColumn: column }
+    requests.at(-1)!.push({ sheet, range })
+    size += 1
   }
-  if (!changed) return null
-  await writeFile(target, await zip.generateAsync({ type: 'nodebuffer' }))
-  return target
+  return requests
+}
+
+/** Array formulas with a cell in their range that holds no value: a new one cannot be written there. */
+async function incompleteArrays(
+  source: Buffer,
+  formulas: readonly FormulaCell[],
+): Promise<string[]> {
+  const arrays = formulas.filter((cell) => cell.array?.includes(':'))
+  if (arrays.length === 0) return []
+  const reader = await createBufferEntrySource(source)
+  const valued = new Map<string, { row: number; column: number }[]>()
+  for (const sheet of new Set(arrays.map((cell) => cell.sheet))) {
+    const xml = await reader.readText(await resolveWorksheetPath(reader, sheet))
+    const cells: { row: number; column: number }[] = []
+    for (const [cell] of xml.matchAll(CELL_PATTERN)) {
+      const a1 = /^<c\b[^>]*?\sr="([^"]+)"/.exec(cell)?.[1]
+      if (a1 && (/<f\b/.test(cell) || holdsValue(cachedIn(cell)))) cells.push(parseAddress(a1))
+    }
+    valued.set(sheet, cells)
+  }
+  return arrays
+    .filter((cell) => {
+      const [from, to] = cell.array!.split(':').map((a1) => parseAddress(a1))
+      const area = (to!.row - from!.row + 1) * (to!.column - from!.column + 1)
+      let held = 0
+      for (const { row, column } of valued.get(cell.sheet)!) {
+        if (row >= from!.row && row <= to!.row && column >= from!.column && column <= to!.column)
+          held += 1
+      }
+      return held < area
+    })
+    .map((cell) => `${cell.sheet}!${cell.a1}`)
+}
+
+/** The defined names (lower case) that stand for anything but one plain range of this workbook. */
+async function unsupportedNames(source: Buffer): Promise<Set<string>> {
+  const reader = await createBufferEntrySource(source)
+  const xml = await reader.readText('xl/workbook.xml')
+  const out = new Set<string>()
+  for (const match of xml.matchAll(/<definedName\b([^>]*?)(?:\/>|>([\s\S]*?)<\/definedName>)/g)) {
+    const name = /\bname="([^"]*)"/.exec(match[1]!)?.[1]
+    if (name && !isPlainRange(decodeXmlText(match[2] ?? '')))
+      out.add(decodeXmlText(name).toLowerCase())
+  }
+  return out
 }
 
 /** The called names (lower case) the engine does not know: each is asked as `NAME()`. */

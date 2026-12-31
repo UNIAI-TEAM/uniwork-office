@@ -109,18 +109,17 @@ async function recalc(
       code: 'engine_disagrees',
       message: `${report.disagreed.length} formula(s) the local engine computes as an error where the file caches a value (${list(report.disagreed)}); the file's value is kept`,
     })
-  if (report.spills.length)
+  if (report.external.length)
     warnings.push({
-      code: 'spills_not_refreshed',
-      message: `${report.spills.length} array spill cell(s) changed but cannot be rewritten (${list(report.spills)}); they refresh when the file opens in Excel`,
+      code: 'external_values_kept',
+      message: `${report.external.length} formula(s) read another workbook (${list(report.external)}); they keep the value last stored, and the formulas that depend on them use it`,
     })
   return {
     summary:
       `recalculated ${report.recalculated} of ${report.formulas} formula(s)` +
       (errorCount
         ? `; ${errorCount} compute an error (${Object.keys(report.errors).join(', ')})`
-        : '; no errors') +
-      (report.spills.length ? `; ${report.spills.length} spill cell(s) not refreshed` : ''),
+        : '; no errors'),
     outputPath: output,
     detail: { ...report },
     ...(warnings.length ? { warnings } : {}),
