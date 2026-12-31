@@ -48,9 +48,7 @@ describe('formula view indicator', () => {
     expect(appSrc).toMatch(/showFormulas=\{activeShowFormulas\}/)
     expect(appSrc).toMatch(/formulaViewSheets\(state\)\.has\(sheetId\)/)
     // a sheet switch must re-render the flag even when nothing else changed
-    expect(appSrc).toMatch(
-      /ActiveSheetChanged,[\s\S]{0,200}?setActiveSheetId\(activeSheet\.getSheetId\(\)\)/,
-    )
+    expect(appSrc).toMatch(/ActiveSheetChanged,[\s\S]{0,200}?setActiveSheetId\(sheetId\)/)
   })
 
   it('every language carries the wording', () => {
