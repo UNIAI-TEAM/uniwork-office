@@ -257,8 +257,13 @@
   color: var(--text-secondary);
 }
 
-.askuni-composer .new-chat-composer-actions {
-  min-height: 32px;
+/* the box is the shared one; the pane only sets where it stands */
+.askuni-pane .askuni2-composer {
+  padding: 0 28px 16px;
+}
+
+.askuni-pane .askuni2-composer-box {
+  --askuni-composer-max: var(--new-chat-col);
 }
 
 .askuni-counter {
@@ -277,7 +282,7 @@
     padding-inline: 16px;
   }
 
-  .askuni-composer {
+  .askuni-pane .askuni2-composer {
     padding-inline: 16px;
   }
 

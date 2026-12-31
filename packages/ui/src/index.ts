@@ -6,6 +6,7 @@ export { AiPanelSideButton } from './AiPanelSideButton'
 export { useCloudSignedIn } from './use-cloud-signed-in'
 export { useImageGenerationOffered } from './use-image-generation-offered'
 export { AiComposer } from './AiComposer'
+export { MindBox, MindPlusGlyph, MindSend } from './mind-box/MindBox'
 export { SelectionAskPopover, type SelectionAskProps } from './SelectionAskPopover'
 export {
   useSkillAttachments,

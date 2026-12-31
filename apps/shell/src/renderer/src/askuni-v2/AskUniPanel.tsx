@@ -76,6 +76,7 @@ export function AskUniPanel({
   onPendingFocusConsumed,
   notice,
   onNoticeDone,
+  extraControl,
   userName = '',
   below,
 }: {
@@ -91,6 +92,8 @@ export function AskUniPanel({
   notice?: string
   /** something else has been asked since */
   onNoticeDone?: () => void
+  /** one more control for the box's row, before the model picker; nothing is drawn without it */
+  extraControl?: ReactNode
   /** who the opening screen greets; '' = the greeting is left out */
   userName?: string
   /** what the host puts under the box on the opening screen (the recent files) */
@@ -233,6 +236,7 @@ export function AskUniPanel({
           onPendingFocusConsumed={onPendingFocusConsumed}
           onChips={setChips}
           onSend={(input) => ask(input, conversationId)}
+          extraControl={extraControl}
           onStop={stream.stop}
         />
       </div>

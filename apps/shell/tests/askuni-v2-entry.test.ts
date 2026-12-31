@@ -46,7 +46,7 @@ vi.mock('../src/renderer/src/AskUniPane', async () => {
         { 'data-testid': 'p1-pane', hidden: props.visible === false },
         createElement(
           'footer',
-          { className: 'new-chat-composer askuni-composer' },
+          { 'data-slot': 'askuni-composer' },
           createElement('textarea', { 'aria-label': 'p1-composer' }),
         ),
       )

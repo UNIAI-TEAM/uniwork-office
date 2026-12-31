@@ -78,6 +78,25 @@
     color 150ms ease;
 }
 
+/* who answers: Mind's mark, or the model's own */
+.askuni2-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.askuni2-mark svg {
+  width: 100%;
+  height: 100%;
+}
+
+.askuni2-radio-main:has(> .askuni2-mark) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .askuni2-pill-text {
   min-width: 0;
   overflow: hidden;
@@ -388,7 +407,7 @@
   padding-inline: 4px;
 }
 
-/* composer: the box, its textarea, row and counter live in @genoffice/ui (ask-uni.css); Home sets its width and padding */
+/* composer: the box is @genoffice/ui's (mind-box.css, ask-uni.css); Home sets its width and padding */
 .askuni2-composer {
   padding: 0 20px 16px;
 }
@@ -629,20 +648,11 @@
   inset-block: calc(100% + 6px) auto;
 }
 
-/* pill buttons under the field, as the web's */
-.askuni2-composer-row .askuni2-pill,
-.askuni2-composer-row .askuni2-icon-btn {
+/* the web's Home box has pill buttons under the field; the dock's are quiet */
+.is-opening .askuni2-composer-row .askuni2-pill,
+.is-opening .askuni2-composer-row .askuni2-icon-btn {
   border: 1px solid var(--border);
   border-radius: 999px;
-}
-
-.askuni2-panel .new-chat-send {
-  border-radius: 999px;
-}
-
-.askuni2-panel .new-chat-send:disabled {
-  background: color-mix(in srgb, var(--accent) 50%, var(--surface));
-  color: var(--on-accent);
 }
 
 .askuni2-disclaimer {

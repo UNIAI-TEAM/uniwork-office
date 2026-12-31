@@ -184,6 +184,15 @@ describe('Ask UNI v2 pickers', () => {
       expect(trigger.textContent).toContain(`${en.askUniV2ModelHaiku} · ${en.askUniV2EffortHigh}`)
     })
 
+    it('draws the mark of who answers: Mind for Auto, Claude for a named model', async () => {
+      const mark = () => host.querySelector('button[aria-haspopup="menu"] .askuni2-mark')
+      await render(h(AskUniModelPicker, { selection: selection() }))
+      expect(mark()?.getAttribute('data-family')).toBeNull()
+      expect(mark()?.querySelector('svg rect')).not.toBeNull()
+      await render(h(AskUniModelPicker, { selection: selection({ model: 'haiku' }) }))
+      expect(mark()?.getAttribute('data-family')).toBe('claude')
+    })
+
     it('lists Auto and the enabled models only, with the Auto model named', async () => {
       await open()
       const radios = [...host.querySelectorAll('[role="menuitemradio"]')]

@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { act, createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AskUniAdapterProvider, AskUniComposerBox } from '../src/ask-uni'
+import { fakeAdapter } from './ask-uni-kit'
 import { MindBox, MindSend } from '../src/mind-box/MindBox'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -82,6 +84,31 @@ describe('MindBox', () => {
     button = host.querySelector('button')!
     expect(button.className).toBe('mind-send is-stop')
     expect(button.querySelector('svg')!.getAttribute('data-glyph')).toBe('stop')
+  })
+})
+
+describe('the Ask composer draws the shared box', () => {
+  it('Ask: the same box and the same Send', () => {
+    act(() =>
+      root.render(
+        h(AskUniAdapterProvider, {
+          adapter: fakeAdapter().adapter,
+          children: h(AskUniComposerBox, {
+            value: 'x',
+            onValueChange: () => {},
+            onSend: () => {},
+            onStop: () => {},
+            streaming: false,
+            rowStart: slot('plus'),
+            rowEnd: slot('picker'),
+          }),
+        }),
+      ),
+    )
+    const box = host.querySelector('.mind-box.askuni2-composer-box')!
+    expect(box.querySelector('textarea.mind-box-field')).not.toBeNull()
+    expect(order(box.querySelector('.mind-box-row')!)).toEqual(['plus', 'picker', 'Send'])
+    expect(box.querySelector('.mind-send [data-glyph="send"]')).not.toBeNull()
   })
 })
 
