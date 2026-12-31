@@ -4022,6 +4022,9 @@ function applyMenuFor(kind: TabKind): void {
     case 'html':
       buildHtmlMenu()
       break
+    case 'note':
+      buildHomeMenu({ page: true })
+      break
     default:
       buildHomeMenu()
   }
@@ -6996,7 +6999,8 @@ async function openFileViaDialog(): Promise<void> {
   if (!result.canceled) for (const path of result.filePaths) openDocumentPath(path)
 }
 
-function buildHomeMenu(): void {
+/** `page`: a UniWork page is in front, so File > Close closes it as it closes any document */
+function buildHomeMenu({ page = false } = {}): void {
   const a = fileMenuAccelerators('home')
   const labels = appMenuLabels(currentLang())
   // macOS only: the application menu is spelled out so it can carry a
@@ -7032,7 +7036,9 @@ function buildHomeMenu(): void {
           click: () => void openFileViaDialog(),
         },
         { type: 'separator' },
-        { role: 'close', label: tm('menuClose'), ...acc(a.close) },
+        page
+          ? { label: tm('menuClose'), ...acc(a.close), click: () => closeFocusedEditor() }
+          : { role: 'close', label: tm('menuClose'), ...acc(a.close) },
         { type: 'separator' },
         settingsMenuItem(labels),
       ],

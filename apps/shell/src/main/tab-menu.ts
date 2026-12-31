@@ -147,23 +147,29 @@ export function tabMenuTemplate(input: TabMenuInput): MenuItemConstructorOptions
   const everything = tabs.filter(closable)
   const kind: string = tab.kind
   const document = input.canDetach && kind !== 'home' && kind !== 'help'
+  // a UniWork page is saved by itself; it has no file to save elsewhere and nothing that prints it
+  const page = kind === 'note'
 
   const template: MenuItemConstructorOptions[] = [
     // where the file is, at a glance (the menu is the place people look when they ask "which one is this?")
     ...(file ? ([{ label: pathLabel(file), enabled: false }, { type: 'separator' }] as const) : []),
     { id: 'save', label: tm('menuTabSave'), enabled: document, click: () => actions.save(tab.id) },
-    {
-      id: 'saveAs',
-      label: tm('menuTabSaveAs'),
-      enabled: document,
-      click: () => actions.saveAs(tab.id),
-    },
-    {
-      id: 'print',
-      label: tm('menuTabPrint'),
-      enabled: document,
-      click: () => actions.print(tab.id),
-    },
+    ...(!page
+      ? ([
+          {
+            id: 'saveAs',
+            label: tm('menuTabSaveAs'),
+            enabled: document,
+            click: () => actions.saveAs(tab.id),
+          },
+          {
+            id: 'print',
+            label: tm('menuTabPrint'),
+            enabled: document,
+            click: () => actions.print(tab.id),
+          },
+        ] as MenuItemConstructorOptions[])
+      : []),
     { type: 'separator' },
     ...(!bound
       ? ([

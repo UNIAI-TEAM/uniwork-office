@@ -137,6 +137,17 @@ describe('shell menu accelerators come from the tables', () => {
   })
 })
 
+describe('File > Close in a page', () => {
+  it('closes the page, not the window it is a tab of', () => {
+    const source = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+    expect(source).toMatch(/case 'note':\s+buildHomeMenu\(\{ page: true \}\)/)
+    const home = source.slice(source.indexOf('function buildHomeMenu'))
+    expect(home.slice(0, home.indexOf('settingsMenuItem(labels),\n      ]'))).toMatch(
+      /page\s+\? \{ label: tm\('menuClose'\), \.\.\.acc\(a\.close\), click: \(\) => closeFocusedEditor\(\) \}/,
+    )
+  })
+})
+
 describe('Close tab (common-07)', () => {
   it('Ctrl+W on Windows, Cmd+W on macOS', () => {
     expect(matchShellKey(input({ control: true }), ctx())).toEqual({ command: 'close-tab' })
