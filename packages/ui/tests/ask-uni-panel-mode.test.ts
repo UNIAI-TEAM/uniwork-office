@@ -148,6 +148,12 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
       expect(toggle()?.getAttribute('aria-label')).toBe('Hỏi Mind')
     })
 
+    it("says its act in words, as the web's button: the mark alone is the panel's title", async () => {
+      ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
+      await mount({ lang: 'vi' })
+      expect(toggle()?.textContent).toBe('Hỏi Mind')
+    })
+
     it('stays visible for a local file (the body then says to save first)', async () => {
       ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge({
         streamEnabled: true,

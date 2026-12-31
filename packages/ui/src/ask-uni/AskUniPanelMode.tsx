@@ -155,6 +155,7 @@ export function AskUniModeToggle(props: { mode: AskUniMode; lang: Lang }): React
       onClick={mode.toggle}
     >
       <UniAiMark size={16} />
+      {label}
     </button>
   )
 }
