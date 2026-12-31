@@ -65,6 +65,15 @@ function fontSizeStepFor(e: KeyboardEvent): FontSizeStep | null {
   return null
 }
 
+/** Letter of a modifier chord, as the shortcut table matches it: a layout that types no ASCII
+ *  character (Arabic sends 'ؤ' for C) falls back to the physical key, unless AltGr types it. */
+function chordLetter(e: KeyboardEvent): string {
+  const typesAscii = /^[!-~]$/.test(e.key)
+  if (!typesAscii && /^Key[A-Z]$/.test(e.code) && !e.getModifierState?.('AltGraph'))
+    return e.code.slice(3).toLowerCase()
+  return e.key.toLowerCase()
+}
+
 /** PowerPoint deletes/cuts/copies whole slides only while the thumbnail pane, outline pane or sorter has keyboard focus */
 export function slideRailHasFocus(): boolean {
   return !!document.activeElement?.closest('.slide-list, .outline-pane, .sorter-view')
@@ -186,7 +195,7 @@ export function handleGlobalKeydown(
   ) {
     const inEditor = !!(editing || ctx.editingCell) && inEditorOverlay()
     if (inEditor || (!inField && selectedIds.length > 0)) {
-      const lower = e.key.toLowerCase()
+      const lower = chordLetter(e)
       const align = e.shiftKey ? undefined : ALIGN_KEYS[lower]
       if (align) {
         e.preventDefault()
@@ -276,7 +285,7 @@ export function handleGlobalKeydown(
     void clipboardActions.pasteFormat(ctx)
     return
   }
-  if (mod && !e.altKey && !e.shiftKey && (e.key === 'v' || e.key === 'V')) {
+  if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'v') {
     e.preventDefault()
     void clipboardActions.pasteClipboard(ctx)
     return
@@ -332,7 +341,7 @@ export function handleGlobalKeydown(
   }
   // ⌘A: every slide with the rail/sorter focused (PowerPoint), otherwise every
   // element on the page (excluding decoration layer/placeholder chips/full-page backgrounds)
-  if (mod && !e.altKey && (e.key === 'a' || e.key === 'A')) {
+  if (mod && !e.altKey && chordLetter(e) === 'a') {
     e.preventDefault()
     if (slideRailHasFocus() && ctx.slides.length > 0) {
       ctx.setSelectedSlides(rangeSelection(0, ctx.slides.length - 1))
@@ -426,10 +435,10 @@ export function handleGlobalKeydown(
       void slideActions.deleteSlides(ctx, ctx.selectedSlides)
       return
     }
-    if (mod && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+    if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'c') {
       e.preventDefault()
       void clipboardActions.copySlides(ctx, ctx.selectedSlides)
-    } else if (mod && !e.altKey && !e.shiftKey && (e.key === 'x' || e.key === 'X')) {
+    } else if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'x') {
       e.preventDefault()
       void slideActions.cutSlides(ctx, ctx.selectedSlides)
     }
@@ -441,12 +450,12 @@ export function handleGlobalKeydown(
     clipboardActions.copyFormat(ctx)
     return
   }
-  if (mod && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+  if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'c') {
     e.preventDefault()
     void clipboardActions.copySelected(ctx)
     return
   }
-  if (mod && !e.altKey && !e.shiftKey && (e.key === 'x' || e.key === 'X')) {
+  if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'x') {
     e.preventDefault()
     void clipboardActions.cutSelected(ctx)
     return
