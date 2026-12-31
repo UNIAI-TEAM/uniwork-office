@@ -93,6 +93,8 @@ enum Command {
     ConvertWorkbook {
         path: PathBuf,
         target_path: PathBuf,
+        /// The password to open an .xls, for one that has it.
+        password: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
     SaveArchive {
@@ -737,14 +739,17 @@ fn handle_request(
             cancelled.insert(target_request_id);
             to_json_value(serde_json::json!({ "cancelled": true }))
         }
-        Command::ConvertWorkbook { path, target_path } => {
-            xlsx_sidecar::convert::convert_to_xlsx(&path, &target_path).and_then(|result| {
+        Command::ConvertWorkbook {
+            path,
+            target_path,
+            password,
+        } => xlsx_sidecar::convert::convert_to_xlsx(&path, &target_path, password.as_deref())
+            .and_then(|result| {
                 to_json_value(serde_json::json!({
                     "sheets": result.sheets,
                     "cells": result.cells,
                 }))
-            })
-        }
+            }),
         Command::ArchiveManifest { path } => archive_manifest(&path)
             .and_then(|entries| to_json_value(serde_json::json!({ "entries": entries }))),
         Command::ReadEntries {
@@ -840,6 +845,7 @@ impl Response {
             SidecarError::InvalidRequest(_) => "invalid_request",
             SidecarError::Io(_) => "io_error",
             SidecarError::Workbook(_) => "workbook_error",
+            SidecarError::Password(_) => "password_required",
             SidecarError::Cancelled => "cancelled",
         };
         Self::failure(request_id, code, error.to_string())

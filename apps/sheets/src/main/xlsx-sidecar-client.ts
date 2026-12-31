@@ -17,6 +17,9 @@ const ARCHIVE_TIMEOUT_MS = 180_000
 const OPEN_TIMEOUT_MS = 180_000
 const MAX_STDERR_LENGTH = 8_192
 
+/** The workbook is encrypted, and it was opened with no password or a wrong one. */
+export class WorkbookPasswordError extends Error {}
+
 interface PendingRequest {
   readonly resolve: (value: unknown) => void
   readonly reject: (error: Error) => void
@@ -133,7 +136,12 @@ export class XlsxSidecarClient {
     return this.request({ command: 'read_media', ...input })
   }
 
-  async convertWorkbook(input: { path: string; targetPath: string }): Promise<unknown> {
+  async convertWorkbook(input: {
+    path: string
+    targetPath: string
+    /** the password to open an .xls, for one that has it */
+    password?: string | undefined
+  }): Promise<unknown> {
     return this.request({ command: 'convert_workbook', ...input }, ARCHIVE_TIMEOUT_MS)
   }
 
@@ -422,7 +430,12 @@ export class XlsxSidecarClient {
       pending.resolve(response.result)
       return
     }
-    pending.reject(new Error(response.error?.message ?? 'XLSX sidecar request failed.'))
+    const message = response.error?.message ?? 'XLSX sidecar request failed.'
+    pending.reject(
+      response.error?.code === 'password_required'
+        ? new WorkbookPasswordError(message)
+        : new Error(message),
+    )
   }
 
   private rejectPending(error: Error): void {

@@ -102,6 +102,7 @@ vi.mock('electron', () => {
 })
 
 vi.mock('../src/main/xlsx-sidecar-client', () => ({
+  WorkbookPasswordError: class extends Error {},
   XlsxSidecarClient: class {
     start() {}
     onProcessExit() {}
