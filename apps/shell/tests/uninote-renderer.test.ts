@@ -362,6 +362,51 @@ describe("why a page is read only, in the web's strips", () => {
   })
 })
 
+describe('words given up while the window is still closing', () => {
+  const body = { type: 'doc', content: [{ type: 'paragraph' }] }
+  const later = () => new Promise((r) => setTimeout(r, 2300))
+  async function givenUp() {
+    let hold: (on: boolean) => void = () => {}
+    const onHold = (fn: typeof hold) => ((hold = fn), () => {})
+    const opened = await start({ onHold })
+    opened.ui.type('[data-title]', 'Given up')
+    hold(true)
+    return { ...opened, hold: (on: boolean) => hold(on) }
+  }
+
+  it('are not written by the page, until the close is called off', async () => {
+    const { bridge, hold } = await givenUp()
+    await later()
+    expect(bridge.save).not.toHaveBeenCalled()
+    hold(false)
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  }, 10_000)
+
+  it('stay unwritten when a picture lands, until the person goes on', async () => {
+    const { ui, bridge } = await givenUp()
+    ui.editor().onPendingUploadsChange({ uploading: 1, failed: 0 })
+    ui.editor().onChange(body)
+    ui.editor().onPendingUploadsChange({ uploading: 0, failed: 0 })
+    await later()
+    expect(bridge.save).not.toHaveBeenCalled()
+    ui.keyDown('[data-title]')
+    ui.type('[data-title]', 'Went on')
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  }, 10_000)
+
+  it('are written when asked to save after all', async () => {
+    let leave: () => Promise<boolean> = async () => false
+    let hold: (on: boolean) => void = () => {}
+    const onFlush = (fn: typeof leave) => ((leave = fn), () => {})
+    const onHold = (fn: typeof hold) => ((hold = fn), () => {})
+    const { ui, bridge } = await start({ onFlush, onHold })
+    ui.type('[data-title]', 'Given up')
+    hold(true)
+    expect(await leave()).toBe(true)
+    expect(bridge.save).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('pictures on their way', () => {
   const body = { type: 'doc', content: [{ type: 'paragraph' }] }
 

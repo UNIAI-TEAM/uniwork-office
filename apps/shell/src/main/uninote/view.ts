@@ -70,6 +70,8 @@ interface Page {
   save(): Promise<boolean>
   /** the person gave the unsaved words up */
   discard(): void
+  /** the page stays after all: it goes on writing what it holds */
+  keep(): void
   retitle(title: string): void
 }
 /** the web's words for leaving a page with unsaved changes (documents.leave) */
@@ -103,6 +105,11 @@ export function noteIsDirty(wcId: number): boolean {
 /** moves with every report of typed work: an answer given about older words does not cover it */
 export function noteEdits(wcId: number): number {
   return pages.get(wcId)?.edits ?? 0
+}
+
+/** the close was called off: pages whose words were given up stay as they are */
+export function keepNotes(): void {
+  for (const page of pages.values()) page.keep()
 }
 
 /** the question before a page with unsaved words closes; true when it may */
@@ -272,7 +279,12 @@ export async function openNativeNote(
         }
         wc.send('note:flush')
       }),
-    discard: () => recovery.delete(draftKey),
+    discard: () => {
+      recovery.delete(draftKey)
+      // the window may still be asking about other tabs: nothing is written meanwhile
+      wc.send('note:hold', true)
+    },
+    keep: () => wc.send('note:hold', false),
     retitle,
   }
   const lock = new EditLockSession({

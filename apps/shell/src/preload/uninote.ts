@@ -42,6 +42,11 @@ contextBridge.exposeInMainWorld('uniNote', {
     ipcRenderer.on('note:flush', listen)
     return () => ipcRenderer.off('note:flush', listen)
   },
+  onHold: (fn: (hold: boolean) => void) => {
+    const listen = (_: unknown, hold: unknown) => fn(hold === true)
+    ipcRenderer.on('note:hold', listen)
+    return () => ipcRenderer.off('note:hold', listen)
+  },
   onLanguage: (fn: (language: string) => void) => {
     const listen = (_: unknown, language: unknown) => fn(language === 'vi' ? 'vi' : 'en')
     ipcRenderer.on('app:language-changed', listen)

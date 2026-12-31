@@ -46,10 +46,12 @@ vi.mock('../../html/src/main/html-main', () => ({
 const requestNoteClose = vi.fn(() => Promise.resolve(true))
 /** how many times a page reported typed work, by webContents id */
 const noteEdits = vi.fn((_wcId: number) => 0)
+const keepNotes = vi.fn()
 
 vi.mock('../src/main/uninote/view', () => ({
   requestNoteClose: (...args: unknown[]) => requestNoteClose(...(args as [])),
   noteEdits: (wcId: number) => noteEdits(wcId),
+  keepNotes: () => keepNotes(),
 }))
 
 import { setUniworkCloseGuard } from '../src/main/uniwork-docs/close-guard'
@@ -364,6 +366,24 @@ describe('edits made while another question is open', () => {
     expect(requestNoteClose).toHaveBeenCalledTimes(2)
     expect(win.destroyed).toBe(true)
   })
+
+  it.each([
+    ['cancelled', false, 1],
+    ['approved', true, 0],
+  ])(
+    'lets a page go on writing when the close it gave its words up for is %s',
+    async (_case, second, kept) => {
+      requestNoteClose
+        .mockImplementationOnce(dontSave as never)
+        .mockImplementationOnce((second ? dontSave : async () => false) as never)
+      const note = [1, 2].map((id) => ({ id: 'note-' + id, webContents: { id } }))
+      const win = new FakeWindow()
+      install(win as never, fakeManager({ note }) as never)
+      win.requestClose()
+      await flush()
+      expect(keepNotes).toHaveBeenCalledTimes(kept)
+    },
+  )
 
   it('asks again when the typing went on with no clean moment after the Save', async () => {
     docsQueryDirty.mockImplementation(async () => true)

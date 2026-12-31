@@ -110,6 +110,7 @@ vi.mock('../src/main/uniwork-auth', () => ({
 
 import { UniworkDocError } from '../src/main/uniwork-docs/errors'
 import {
+  keepNotes,
   noteEdits,
   noteIsDirty,
   openNativeNote,
@@ -276,6 +277,17 @@ describe('closing a page with unsaved words asks as the web does', () => {
     const discarded = vi.fn()
     expect(await requestNoteClose(contents, null, discarded)).toBe(true)
     expect(discarded).toHaveBeenCalled()
+  })
+
+  it('tells the page to stop writing what was given up, and to go on if it stays', async () => {
+    const { wc, contents } = await openPage()
+    wc.say('note:dirty', true, draft)
+    showMessageBox.mockResolvedValue({ response: 1 })
+    expect(await requestNoteClose(contents)).toBe(true)
+    expect(wc.sent).toContainEqual(['note:hold', true])
+    keepNotes()
+    expect(wc.sent).toContainEqual(['note:hold', false])
+    wc.destroy()
   })
 
   it.each([

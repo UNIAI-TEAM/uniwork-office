@@ -156,6 +156,11 @@ export async function openUniNote(bridge: Record<string, unknown>) {
       if (!button) throw Error('No button ' + label)
       button.click()
     },
+    keyDown(selector: string) {
+      doc
+        .querySelector(selector)!
+        .dispatchEvent(new win.KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+    },
     saveShortcut() {
       win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 's', ctrlKey: true }))
     },

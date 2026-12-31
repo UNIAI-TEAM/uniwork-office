@@ -151,6 +151,8 @@ function Note({
     uploading: 0,
     unlanded: 0,
     blocked: stale,
+    // the person gave these words up and the window is still closing
+    dropped: false,
   })
   const timer = useRef(0)
   const saveHost = usePageSaveRequest(() => void flush())
@@ -172,7 +174,8 @@ function Note({
   }
   async function flush() {
     const s = local.current
-    if (s.writing || !s.allowed || s.blocked || s.uploading || s.sequence === s.saved) return
+    if (s.writing || !s.allowed || s.blocked || s.dropped || s.uploading || s.sequence === s.saved)
+      return
     const seq = s.sequence
     if (s.attempt?.sequence !== seq) s.attempt = { sequence: seq, key: crypto.randomUUID() }
     s.writing = true
@@ -233,6 +236,7 @@ function Note({
   // "save and leave": waits out the write and the pictures in flight, as the web does
   async function saveForLeaving() {
     const s = local.current
+    s.dropped = false
     for (;;) {
       // a picture that failed is only on this page (with its own try again and drop): stay
       if (s.sequence === s.saved && !s.uploading) return !s.unlanded
@@ -248,6 +252,22 @@ function Note({
   const leaving = useRef(saveForLeaving)
   leaving.current = saveForLeaving
   useEffect(() => bridge.onFlush?.(() => leaving.current()), [])
+  useEffect(() => {
+    // a picture landing is not the person going on: only what they do themselves is
+    const goOn = () => (local.current.dropped = false)
+    const acts = ['keydown', 'pointerdown', 'beforeinput', 'paste', 'drop']
+    for (const act of acts) window.addEventListener(act, goOn, true)
+    const off = bridge.onHold?.((hold: boolean) => {
+      const s = local.current
+      s.dropped = hold
+      if (hold) clearTimeout(timer.current)
+      else if (s.sequence !== s.saved) enqueue()
+    })
+    return () => {
+      off?.()
+      for (const act of acts) window.removeEventListener(act, goOn, true)
+    }
+  }, [])
   useEffect(() => {
     const off = bridge.onLock((held: boolean, next) => {
       setHolder(next ?? null)
