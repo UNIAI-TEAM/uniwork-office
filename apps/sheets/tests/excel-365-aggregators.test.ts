@@ -19,6 +19,7 @@ import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
 import { describe, expect, it } from 'vitest'
 
 import { installExcel365Aggregators } from '../src/renderer/excel-365-aggregators'
+import { installExcel365Functions } from '../src/renderer/excel-365-functions'
 import type { UniverRuntime } from '../src/renderer/univer-state'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 1200))
@@ -31,6 +32,7 @@ describe('GROUPBY and PIVOTBY', () => {
     univer.registerPlugin(UniverSheetsFormulaPlugin)
     const injector = univer.__getInjector()
     const runtime = { univer, univerAPI: null as never } as unknown as UniverRuntime
+    installExcel365Functions(runtime) // PERCENTOF
     installExcel365Aggregators(runtime)
     univer.createUnit(UniverInstanceType.UNIVER_SHEET, {
       id: 'wb1',
@@ -61,6 +63,14 @@ describe('GROUPBY and PIVOTBY', () => {
     } as never)
     const commandService = injector.get(ICommandService)
     let cursor = 10
+    const rawAt = (at: number) => {
+      const workbook = injector.get(IUniverInstanceService).getUnit('wb1') as unknown as {
+        getSheetBySheetId(id: string): {
+          getCellRaw(row: number, column: number): { v?: unknown } | undefined
+        }
+      }
+      return workbook.getSheetBySheetId('s1').getCellRaw(at, 0)?.v
+    }
     /** set one formula below the data, settle, return the raw value */
     const calc = async (formula: string) => {
       const at = cursor++
@@ -72,12 +82,22 @@ describe('GROUPBY and PIVOTBY', () => {
         value: { [at]: { 0: { f: formula } } },
       })
       await settle()
-      const workbook = injector.get(IUniverInstanceService).getUnit('wb1') as unknown as {
-        getSheetBySheetId(id: string): {
-          getCellRaw(row: number, column: number): { v?: unknown } | undefined
-        }
-      }
-      return workbook.getSheetBySheetId('s1').getCellRaw(at, 0)?.v
+      return rawAt(at)
+    }
+
+    /** the whole results of several formulas, cells joined by |, in one settle */
+    const spill = async (formulas: string[]) => {
+      const start = cursor
+      const value = formulas.map((f, i) => [start + i, { 0: { f: `=TEXTJOIN("|",FALSE,${f})` } }])
+      cursor += formulas.length
+      await commandService.executeCommand('sheet.command.set-range-values', {
+        unitId: 'wb1',
+        subUnitId: 's1',
+        range: { startRow: start, endRow: cursor, startColumn: 0, endColumn: 1 },
+        value: Object.fromEntries(value),
+      })
+      await settle()
+      return formulas.map((_, i) => rawAt(start + i))
     }
 
     // the bare SUM in the function position is the shape Excel writes; the
@@ -139,8 +159,67 @@ describe('GROUPBY and PIVOTBY', () => {
     expect(String(await calc('=INDEX(GROUPBY(A2:B4,C2:C4,SUM),4,2)'))).toBe('')
     // the workbook still calculates plainly afterwards
     expect(await calc('=SUM(GROUPBY(B2:B4,C2:C4,SUM,0,0,0,{TRUE;FALSE}))')).toBe('#VALUE!')
-    expect(await calc('=SUM(PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,0,0,0,0,0,{TRUE;FALSE}))')).toBe('#VALUE!')
+    expect(await calc('=SUM(PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,0,0,0,0,0,{TRUE;FALSE}))')).toBe(
+      '#VALUE!',
+    )
     expect(await calc('=SUM(C2:C4)')).toBe(60)
+    // PERCENTOF divides each group by the rows that it is a share of. For
+    // GROUPBY that is every row that the filter leaves
+    const region = '{"West";"East";"West";"East"},{20;100;30;50}'
+    const twoFields = '{"E","x";"E","y";"W","x"},{2;1;1}'
+    // North 6, 1, 1 (8) over South 2, 3, 3 (8): columns 8, 4, 4, all 16
+    const quarters =
+      '{"N";"N";"N";"S";"S";"S"},{"Q1";"Q2";"Q3";"Q1";"Q2";"Q3"},{6;1;1;2;3;3},PERCENTOF'
+    // North has nothing in Q2: rows 4 and 4, columns 6 and 2
+    const gap = '{"N";"S";"S"},{"Q1";"Q1";"Q2"},{4;2;2},PERCENTOF'
+    expect(
+      await spill([
+        `GROUPBY(${region},PERCENTOF)`,
+        // without the 100 of East: 50 and 50 of 100
+        `GROUPBY(${region},PERCENTOF,,,,{TRUE;FALSE;TRUE;TRUE})`,
+        // the header row is no part of the whole
+        'GROUPBY({"Region";"East";"West"},{"Sales";150;50},PERCENTOF,3)',
+        // each values column has its own whole: 4 and 8
+        'GROUPBY({"a";"b"},{3,2;1,6},PERCENTOF)',
+        `GROUPBY(${twoFields},PERCENTOF)`,
+        // a whole of 0
+        'IFERROR(GROUPBY({"a";"b"},{1;-1},PERCENTOF),"error")',
+        // text adds nothing
+        'GROUPBY({"a";"b";"c"},VSTACK(3,1,"x"),PERCENTOF)',
+        `PIVOTBY(${quarters})`,
+        `PIVOTBY(${quarters},,,,,,,0)`,
+        `PIVOTBY(${quarters},,,,,,,1)`,
+        `PIVOTBY(${quarters},,,,,,,2)`,
+        // only the 6 and the 2 of Q1 stay
+        `PIVOTBY(${quarters},,,,,,{TRUE;FALSE;FALSE;TRUE;FALSE;FALSE})`,
+        // a combination without rows stays blank
+        `PIVOTBY(${gap},,,,,,,1)`,
+        'PIVOTBY({"a";"b"},{"Q1";"Q1"},{1;3},PERCENTOF,,,-1,,,,1)',
+        // the parent totals, and numbers that name nothing, are errors
+        ...[3, 4, 5, -1, 0.5].map((to) => `IFERROR(PIVOTBY(${quarters},,,,,,,${to}),"error")`),
+        // relative_to means nothing to a function of one argument
+        'PIVOTBY({"N";"S"},{"Q1";"Q2"},{4;2},SUM,,,,,,,3)',
+        `GROUPBY(${region},SUM)`,
+      ]),
+    ).toEqual([
+      'East|0.75|West|0.25|Total|1',
+      'East|0.5|West|0.5|Total|1',
+      'Region|Sales|East|0.75|West|0.25|Total|1',
+      'a|0.75|0.25|b|0.25|0.75|Total|1|1',
+      'E|x|0.5|E|y|0.25|W|x|0.25|Total||1',
+      'a|error|b|error|Total|error',
+      'a|0.75|b|0.25|c|0|Total|1',
+      '|Q1|Q2|Q3|Total|N|0.75|0.25|0.25|0.5|S|0.25|0.75|0.75|0.5|Total|1|1|1|1',
+      '|Q1|Q2|Q3|Total|N|0.75|0.25|0.25|0.5|S|0.25|0.75|0.75|0.5|Total|1|1|1|1',
+      '|Q1|Q2|Q3|Total|N|0.75|0.125|0.125|1|S|0.25|0.375|0.375|1|Total|0.5|0.25|0.25|1',
+      '|Q1|Q2|Q3|Total|N|0.375|0.0625|0.0625|0.5|S|0.125|0.1875|0.1875|0.5|Total|0.5|0.25|0.25|1',
+      '|Q1|Total|N|0.75|0.75|S|0.25|0.25|Total|1|1',
+      '|Q1|Q2|Total|N|1||1|S|0.5|0.5|1|Total|0.75|0.25|1',
+      '|Q1|Total|b|1|1|a|1|1|Total|1|1',
+      ...Array(5).fill('error'),
+      '|Q1|Q2|Total|N|4||4|S||2|2|Total|4|2|6',
+      'East|150|West|50|Total|200',
+    ])
     univer.dispose()
   }, 60_000)
 })
