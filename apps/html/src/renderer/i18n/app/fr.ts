@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const fr = {
-  redactMenuLabel: 'Masquer la sélection à l’IA',
+  redactMenuLabel: 'Masquer la sélection à Mind',
   redactDialogDesc:
     'Les mots restent dans le document et dans le fichier ; le modèle ne voit que le marqueur ci-dessous. Donnez-lui un nom pour qu’il sache ce qu’il désigne.',
   redactDialogScope:
-    'Le masquage ne concerne que l’IA de cette application. La CLI, les outils MCP et l’exportation sans interface lisent le fichier directement et voient toujours ces mots.',
+    'Le masquage ne concerne que Mind dans cette application. La CLI, les outils MCP et l’exportation sans interface lisent le fichier directement et voient toujours ces mots.',
   redactDialogPlaceholder: 'Nom du placeholder, ex. : téléphone du client',
   redactCancel: 'Annuler',
   redactInsert: 'Masquer',
@@ -65,7 +65,7 @@ export const fr = {
   inspectHint:
     "Cliquez sur un élément de l'aperçu pour le sélectionner, double-cliquez pour modifier le texte",
   nodeDynamic:
-    "Cet élément a été créé par le script de la page et n'existe pas dans la source ; modifiez via la source ou l'IA",
+    "Cet élément a été créé par le script de la page et n'existe pas dans la source ; modifiez via la source ou Mind",
   nodeDynamicShort: 'généré par script',
   nodeDirty:
     'Le script de la page a modifié cet élément ; les modifications écrites dans la source peuvent être écrasées',
@@ -194,6 +194,6 @@ export const fr = {
   presentInTab: 'Dans cet onglet',
   presentFullscreen: 'Plein écran',
   presentNewTab: 'Nouvel onglet',
-  aiNotEnabled: 'L’IA n’est pas activée pour votre espace de travail',
+  aiNotEnabled: 'Mind n’est pas activé pour votre espace de travail',
   viewOnly: 'Lecture seule',
 } satisfies Record<keyof typeof zh, string>

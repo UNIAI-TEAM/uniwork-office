@@ -139,6 +139,14 @@
   --wb-focus-ring: color-mix(in srgb, var(--accent) 22%, transparent);
 
   color-scheme: light;
+
+  /* Mind's ribbon, the web's values (ui/brand/mind-mark.tsx): the logo's gradient. */
+  --mind-1: #0044e3;
+  --mind-2: #00b4fc;
+  --mind-3: #02def5;
+  /* Mind's own blue: the web's --primary, for the round Send and the buttons of its box */
+  --mind-action: #0a52e6;
+  --mind-action-text: #ffffff;
 }
 
 [data-theme='dark'] {
@@ -237,6 +245,13 @@
   --wb-focus-ring: color-mix(in srgb, var(--accent) 35%, transparent);
 
   color-scheme: dark;
+
+  --mind-1: #4d8dff;
+  --mind-2: #35cbff;
+  --mind-3: #5af0ff;
+  /* Mind's own blue: the web's --primary, for the round Send and the buttons of its box */
+  --mind-action: #5a96ff;
+  --mind-action-text: #0d1220;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -336,5 +351,12 @@
     --wb-focus-ring: color-mix(in srgb, var(--accent) 35%, transparent);
 
     color-scheme: dark;
+
+    --mind-1: #4d8dff;
+    --mind-2: #35cbff;
+    --mind-3: #5af0ff;
+    /* Mind's own blue: the web's --primary, for the round Send and the buttons of its box */
+    --mind-action: #5a96ff;
+    --mind-action-text: #0d1220;
   }
 }

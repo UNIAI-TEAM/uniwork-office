@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const pt = {
   ...ribbonCommonPt,
-  ribbonAiCreditNote: 'Usa IA e consome créditos',
+  ribbonAiCreditNote: 'Usa Mind e consome créditos',
   ribbonAiRewriteConfirm:
-    'Esta ação chama a IA: consome créditos e pode reescrever todo o conteúdo. Continuar? (Não será perguntado novamente.)',
+    'Esta ação chama o Mind: consome créditos e pode reescrever todo o conteúdo. Continuar? (Não será perguntado novamente.)',
   ribbonTabHome: 'Página Inicial',
   ribbonTabDraw: 'Desenhar',
   ribbonTabTransitions: 'Transições',
@@ -173,7 +173,7 @@ export const pt = {
   ribbonFlipH: 'Inverter horizontalmente',
   ribbonFlipV: 'Inverter verticalmente',
   ribbonDistributeHint: '{title} (selecione 3 ou mais elementos)',
-  ribbonAiAssistantTip: 'Mostrar ou ocultar o painel do Assistente de IA',
+  ribbonAiAssistantTip: 'Mostrar ou ocultar o painel do Mind',
   ribbonGroupTable: 'Tabela',
   ribbonInsertTableTip: 'Inserir uma tabela (estilo padrão; escolha linhas e colunas)',
   ribbonTablePickerHint: 'Escolha linhas e colunas',
@@ -365,12 +365,12 @@ export const pt = {
   ribbonGroupProofing: 'Revisão de Texto',
   ribbonSpellCheck: 'Ortografia',
   ribbonSpellCheckTip:
-    'A IA verifica cada slide em busca de erros de digitação, gramática e pontuação e os corrige diretamente',
+    'O Mind verifica cada slide em busca de erros de digitação, gramática e pontuação e os corrige diretamente',
   ribbonSpellCheckPrompt:
     'Verifique esta apresentação slide por slide em busca de erros de digitação, gramática e pontuação: corrija os problemas diretamente com as ferramentas mantendo o layout e o sentido; depois relate brevemente as alterações por slide, pulando os slides sem problemas.',
   ribbonTranslate: 'Traduzir',
   ribbonTranslateTip:
-    'A IA traduz o texto do slide atual para o idioma escolhido (substitui o original)',
+    'O Mind traduz o texto do slide atual para o idioma escolhido (substitui o original)',
   ribbonTranslatePrompt:
     'Traduza todo o texto do slide atual para {lang}: substitua o original com as ferramentas, mantendo o layout, os tamanhos de fonte e as cores.',
   ribbonLangEnglish: 'Inglês',

@@ -329,7 +329,7 @@ export function AiChatPanel({
     rootRef: asideRef,
     open: isOpen,
     onClose: onCollapse,
-    label: 'UniAI',
+    label: 'Mind',
     maxWidthPx: NARROW_VIEWPORT_MAX_PX,
   })
   const [resizing, setResizing] = useState(false)
@@ -604,12 +604,12 @@ export function AiChatPanel({
         onPointerDown={startResize}
         role="separator"
         aria-orientation="vertical"
-        aria-label="UniAI"
+        aria-label="Mind"
       />
       <header className="ai-panel-header">
         <span className="ai-panel-title">
           <UniAiMark size={22} />
-          UniAI
+          Mind
         </span>
         <div className="ai-panel-header-actions">
           <AiPanelSideButton

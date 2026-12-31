@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const vi = {
-  redactMenuLabel: 'Ẩn phần đã chọn khỏi AI',
+  redactMenuLabel: 'Ẩn phần đã chọn khỏi Mind',
   redactDialogDesc:
     'Nội dung đã chọn vẫn còn trong tài liệu và tệp; mô hình chỉ thấy placeholder bên dưới. Đặt tên để mô hình biết nó đại diện cho điều gì.',
   redactDialogScope:
-    'Điều này chỉ áp dụng cho AI trong ứng dụng này. CLI, các công cụ MCP và bản xuất không có cửa sổ đều đọc thẳng tệp, nên chúng vẫn thấy những từ này.',
+    'Điều này chỉ áp dụng cho Mind trong ứng dụng này. CLI, các công cụ MCP và bản xuất không có cửa sổ đều đọc thẳng tệp, nên chúng vẫn thấy những từ này.',
   redactDialogPlaceholder: 'Tên placeholder, ví dụ: số điện thoại khách hàng',
   redactCancel: 'Hủy',
   redactInsert: 'Ẩn',
@@ -252,8 +252,8 @@ export const vi = {
   appNotesPlaceholder: 'Bấm để thêm ghi chú diễn giả (được lưu vào tệp .pptx)',
   appNotesShow: 'Hiện ghi chú',
   appNotesHide: 'Ẩn ghi chú',
-  appAiRailExpand: 'Mở rộng trợ lý AI',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Mở rộng Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Trang chiếu {current} trên {total}',
   appStatusBarReady: 'Sẵn sàng',
   appMediaCloseTitle: 'Đóng (Esc)',

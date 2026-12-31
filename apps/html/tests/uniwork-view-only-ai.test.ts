@@ -199,7 +199,7 @@ describe('Ribbon AI buttons on a view-only copy', () => {
 describe('view-only notice copy', () => {
   it('is real text in English and Vietnamese', () => {
     expect(strings.en.aiViewOnlyNotice).toBe(
-      'View-only document: AI can read it and answer questions, but editing is turned off.',
+      'View-only document: Mind can read it and answer questions, but editing is turned off.',
     )
     expect(strings.vi.aiViewOnlyNotice).toContain('chỉ xem')
   })

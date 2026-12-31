@@ -156,7 +156,7 @@ test('html: views, edit, save, reopen', async ({ page }) => {
   const aiOff = frame.locator('.ai-entry.ai-off')
   await expect(aiOff).toHaveCount(1)
   await expect(aiOff).toHaveAttribute('aria-disabled', 'true')
-  await expect(aiOff).toHaveAttribute('data-tip', 'AI is not turned on for your workspace')
+  await expect(aiOff).toHaveAttribute('data-tip', 'Mind is not turned on for your workspace')
 
   // the preview runs scripts in preview.html: sandboxed without allow-same-origin, credentialless
   const iframe = frame.locator('iframe.preview-frame')

@@ -87,7 +87,7 @@ export const vi = {
   wbProfileManager: 'Quản lý trực tiếp',
   wbProfileEmail: 'Email',
   wbProfileTimezone: 'Múi giờ',
-  wbProfileHint: 'UniAI dùng các thông tin này để điền sẵn khi soạn văn bản cho bạn.',
+  wbProfileHint: 'Mind dùng các thông tin này để điền sẵn khi soạn văn bản cho bạn.',
   wbProfileEditOnWeb: 'Sửa trên web',
   wbProfileSummary: 'Hồ sơ UniWork của bạn',
   wbProfileReadOnly: 'chỉ đọc',

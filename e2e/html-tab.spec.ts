@@ -324,7 +324,7 @@ test.describe('html editor', () => {
       await expect.poll(instructionText).toMatch(/Minimal/)
       await editorPage
         .locator('.ribbon')
-        .getByRole('button', { name: /^AI Summarize$/ })
+        .getByRole('button', { name: /^Summarize with Mind$/ })
         .click()
       await expect.poll(instructionText).toMatch(/Summarize/)
     } finally {
@@ -466,7 +466,7 @@ test.describe('html editor', () => {
       // "Add to queue" parks the instruction in the AI panel
       await frame.locator('h1#title').click()
       await expect(editorPage.locator('.hx-panel-tag')).toHaveText('<h1>')
-      await float.getByRole('button', { name: /Ask AI/ }).click()
+      await float.getByRole('button', { name: /Ask Mind/ }).click()
       const askPop = editorPage.locator('.ai-ask-pop')
       await expect(askPop).toBeVisible()
       await expect(askPop.locator('.ai-ask-pop-sub')).toContainText('<h1>')

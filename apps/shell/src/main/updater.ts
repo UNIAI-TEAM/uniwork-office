@@ -868,6 +868,8 @@ export function initAutoUpdater(
   initialChannel: UpdateChannel = 'stable',
   /** Settings › "Check for updates automatically"; read at every background check */
   autoCheckEnabled: () => boolean = () => true,
+  /** asks about unsaved work and closes the app; runs `install` only if nobody said stay */
+  installWhenClosed: (install: () => void) => void = (install) => install(),
 ): void {
   if (started) return
   started = true
@@ -875,7 +877,7 @@ export function initAutoUpdater(
 
   // dev preview of the update window with a simulated download
   if (!app.isPackaged && process.env.GENOFFICE_FAKE_UPDATE) {
-    initFakeUpdate(getWindow, process.env.GENOFFICE_FAKE_UPDATE)
+    initFakeUpdate(getWindow, process.env.GENOFFICE_FAKE_UPDATE, installWhenClosed)
     return
   }
   // Unpacked runs have no app-update.yml and must not hit the CDN with a
@@ -992,8 +994,8 @@ export function initAutoUpdater(
     onInstall: () => {
       closeUpdateWindow()
       if (latestSeenVersion === null) return
-      // let the window fully close before tearing the app down
-      setImmediate(() => autoUpdater.quitAndInstall(true, true))
+      // let the window fully close before the app is asked to close
+      setImmediate(() => installWhenClosed(() => autoUpdater.quitAndInstall(true, true)))
     },
     onLater: () => {
       dismissedVersion = latestSeenVersion
@@ -1071,7 +1073,11 @@ export function initAutoUpdater(
 }
 
 /** unpacked-run simulation: real window + IPC, fake download that completes */
-function initFakeUpdate(getWindow: () => BrowserWindow | null, version: string): void {
+function initFakeUpdate(
+  getWindow: () => BrowserWindow | null,
+  version: string,
+  installWhenClosed: (install: () => void) => void,
+): void {
   let timer: NodeJS.Timeout | null = null
   const actions = {
     onDownload: () => {
@@ -1090,6 +1096,7 @@ function initFakeUpdate(getWindow: () => BrowserWindow | null, version: string):
     onInstall: () => {
       log('[fake] install requested')
       closeUpdateWindow()
+      setImmediate(() => installWhenClosed(() => log('[fake] installer would start now')))
     },
     onLater: () => {
       if (timer) clearInterval(timer)

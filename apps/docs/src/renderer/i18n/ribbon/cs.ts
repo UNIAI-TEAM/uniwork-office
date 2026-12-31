@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const cs = {
   ...ribbonCommonCs,
-  ribbonAiCreditNote: 'Používá AI a spotřebovává kredity',
+  ribbonAiCreditNote: 'Používá Mind a spotřebovává kredity',
   ribbonAiRewriteConfirm:
-    'Tato akce volá asistenta AI: spotřebovává kredity a může přepsat celý obsah. Pokračovat? (Znovu se už nezeptáme.)',
+    'Tato akce volá Mind: spotřebovává kredity a může přepsat celý obsah. Pokračovat? (Znovu se už nezeptáme.)',
   ribbonTabHome: 'Domů',
   ribbonTabDraw: 'Kreslení',
   ribbonTabLayout: 'Rozložení',
@@ -62,7 +62,7 @@ export const cs = {
   ribbonOpen: 'Otevřít…',
   ribbonSave: 'Uložit',
   ribbonSaveAs: 'Uložit jako…',
-  ribbonNameWithAi: 'Název pomocí AI…',
+  ribbonNameWithAi: 'Název pomocí Mind…',
   ribbonConvert: 'Převést',
   ribbonConvertTip: 'Převést do PDF, HTML, Markdown nebo obrázků',
   ribbonConvertPdf: 'Převést do PDF…',
@@ -187,7 +187,7 @@ export const cs = {
   ribbonReplaceTip: 'Najít a nahradit text',
   ribbonSelectAll: 'Vybrat vše',
   ribbonSelectAllTip: 'Vybrat celý dokument',
-  ribbonAiAssistantTip: 'Otevřít asistenta AI',
+  ribbonAiAssistantTip: 'Otevřít Mind',
   ribbonRemoveTableStyleTip: 'Odebrat styl tabulky',
   ribbonNoStyle: 'Bez stylu',
   ribbonApplyTableStyleTip: 'Použít styl tabulky {name}',
@@ -611,14 +611,14 @@ export const cs = {
   ribbonSourceSiteName: 'Název webu',
   ribbonSourcePublisher: 'Vydavatel',
   ribbonEditorBtn: 'Editor',
-  ribbonEditorTip: 'AI zkontroluje pravopis, gramatiku a interpunkci',
+  ribbonEditorTip: 'Mind zkontroluje pravopis, gramatiku a interpunkci',
   ribbonEditorPrompt:
     'Zkorigujte celý dokument: opravte překlepy, interpunkci a gramatické chyby a zachovejte původní význam i strukturu odstavců.',
   ribbonGroupProofing: 'Kontrola pravopisu',
   ribbonSpellcheckBtn: 'Pravopis',
   ribbonSpellcheckTip: 'Kontrolovat pravopis při psaní — možné chyby se podtrhnou červeně',
   ribbonTranslate: 'Přeložit',
-  ribbonTranslateTip: 'AI přeloží dokument',
+  ribbonTranslateTip: 'Mind přeloží dokument',
   ribbonTranslatePrompt:
     'Přeložte celý dokument do jazyka {lang} a zachovejte strukturu odstavců i úrovně nadpisů.',
   ribbonTranslateSelectionPrompt:
@@ -664,14 +664,14 @@ export const cs = {
   ribbonPrevCommentTip: 'Přejít na předchozí komentář',
   ribbonNextComment: 'Další',
   ribbonNextCommentTip: 'Přejít na další komentář',
-  ribbonAiComments: 'Vyřešit komentáře pomocí AI',
-  ribbonAiRevisions: 'Souhrn revizí od AI',
+  ribbonAiComments: 'Vyřešit komentáře pomocí Mind',
+  ribbonAiRevisions: 'Souhrn revizí od Mind',
   ribbonAiRevisionsTip:
-    'AI přečte {count} čekajících revizí, shrne změny po oddílech a upozorní na rizika',
+    'Mind přečte {count} čekajících revizí, shrne změny po oddílech a upozorní na rizika',
   ribbonAiRevisionsPrompt:
     'Shrňte všechny čekající sledované revize v dokumentu: začněte celkovou statistikou (počet vložení/odstranění, autoři, časové rozmezí), poté popište změny oddíl po oddílu (uvádějte indexy bloků) a na závěr uveďte seznam možných rizik (např. odstraněné povinnosti nebo podmínky, změněná čísla/data/částky). Pouze shrňte — dokument neupravujte a žádnou revizi nepřijímejte ani neodmítejte.',
   ribbonAiCommentsTip:
-    'AI projde {count} nevyřešených komentářů: u každého provede úpravu, odpoví, co se změnilo, a poté ho vyřeší',
+    'Mind projde {count} nevyřešených komentářů: u každého provede úpravu, odpoví, co se změnilo, a poté ho vyřeší',
   ribbonAiCommentsPrompt:
     'Vyřiďte všechny nevyřešené komentáře v dokumentu: u každého proveďte požadovanou změnu, odpovězte popisem toho, co se změnilo, a poté ho vyřešte; pokud je komentář otázkou nebo je nejednoznačný, odpovězte bez úpravy dokumentu.',
   ribbonShowCommentsTip: 'Zobrazit komentáře ({count})',
@@ -1009,8 +1009,8 @@ export const cs = {
   ribbonTcColorPalePink: 'Bledě růžová',
   ribbonTcColorLightYellow: 'Světle žlutá',
   ribbonTcColorLightOrange: 'Světle oranžová',
-  ribbonAiPanel: 'Panel AI',
-  ribbonAiPanelTip: 'Zobrazit/skrýt panel AI',
+  ribbonAiPanel: 'Panel Mind',
+  ribbonAiPanelTip: 'Zobrazit/skrýt panel Mind',
   ribbonDocDefault: 'Výchozí…',
   ribbonRenameTitle: 'Přejmenovat',
   ribbonStyleOrganizer: 'Organizátor…',

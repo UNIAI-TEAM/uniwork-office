@@ -553,7 +553,7 @@ describe('UNI-2196 (D3): Google Drive detail panel, unlink and web hand-offs', (
     expect(warning.textContent).toContain('bởi Minh')
     expect(warning.textContent).toContain('Tạo thêm có thể trùng.')
     expect(create.getAttribute('aria-describedby')).toBe(warning.id)
-    expect(create.textContent).toBe('Vẫn gửi cho UNI')
+    expect(create.textContent).toBe('Vẫn gửi cho Mind')
     // "Xem các việc đã tạo" moves focus to the tasks-created block
     await click(warning.querySelector('[data-drive-recreate-view]'))
     expect(document.activeElement).toBe(panel()!.querySelector('[data-drive-created-title]'))

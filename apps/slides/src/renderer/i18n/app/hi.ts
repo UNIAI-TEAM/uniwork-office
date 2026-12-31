@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const hi = {
-  redactMenuLabel: 'चयन को AI से छिपाएँ',
+  redactMenuLabel: 'चयन को Mind से छिपाएँ',
   redactDialogDesc:
     'चुनी हुई सामग्री दस्तावेज़ और फ़ाइल में बनी रहती है; मॉडल को केवल नीचे वाला प्लेसहोल्डर दिखता है। नाम दें ताकि उसे पता चले कि यह किसका स्थान है।',
   redactDialogScope:
-    'यह छिपाना केवल इस ऐप के AI पर लागू होता है। CLI, MCP टूल और बिना इंटरफ़ेस वाला निर्यात फ़ाइल को सीधे पढ़ते हैं, इसलिए ये शब्द उन्हें अब भी दिखते हैं।',
+    'यह छिपाना केवल इस ऐप के Mind पर लागू होता है। CLI, MCP टूल और बिना इंटरफ़ेस वाला निर्यात फ़ाइल को सीधे पढ़ते हैं, इसलिए ये शब्द उन्हें अब भी दिखते हैं।',
   redactDialogPlaceholder: 'प्लेसहोल्डर का नाम, जैसे ग्राहक का फ़ोन',
   redactCancel: 'रद्द करें',
   redactInsert: 'छिपाएँ',
@@ -261,8 +261,8 @@ export const hi = {
   appNotesPlaceholder: 'वक्ता नोट्स जोड़ने के लिए क्लिक करें (.pptx में सहेजे जाते हैं)',
   appNotesShow: 'नोट्स दिखाएँ',
   appNotesHide: 'नोट्स छिपाएँ',
-  appAiRailExpand: 'AI सहायक विस्तृत करें',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Mind विस्तृत करें',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'स्लाइड {current} / {total}',
   appStatusBarReady: 'तैयार',
   appMediaCloseTitle: 'बंद करें (Esc)',

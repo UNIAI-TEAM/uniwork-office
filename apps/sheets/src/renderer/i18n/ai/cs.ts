@@ -3,23 +3,23 @@ import type { zh } from './zh'
 
 export const cs = {
   aiComposerPlaceholderBuild: 'Popište tabulku, data nebo graf, který chcete vytvořit…',
-  aiEmptyBuildTitle: 'Nechte AI sestavit tento sešit za vás',
+  aiEmptyBuildTitle: 'Nechte Mind sestavit tento sešit za vás',
   aiEmptyBuildBody:
-    'Popište tabulku, data nebo graf, které potřebujete — AI je vytvoří přímo na místě.',
+    'Popište tabulku, data nebo graf, které potřebujete — Mind je vytvoří přímo na místě.',
   aiUndelivered: 'Neodesláno',
   aiRetry: 'Zkusit znovu',
-  aiOpenAssistant: 'Otevřít asistenta AI',
-  aiAskBtn: 'Zeptat se AI',
-  aiCheckBtn: 'Kontrola AI',
+  aiOpenAssistant: 'Otevřít Mind',
+  aiAskBtn: 'Zeptat se Mind',
+  aiCheckBtn: 'Kontrola Mind',
   aiCheckPrompt:
     'Zkontroluj tento list a najdi problémy: 1) chyby vzorců (#REF!, #DIV/0! atd.), oblasti nepokrývající všechna data, chybějící sloupce v řádcích součtů; 2) čísla a text smíchané v jednom sloupci, nekonzistentní formáty dat, zjevné odlehlé hodnoty a duplicitní řádky; 3) součty neodpovídající detailním řádkům, procentní sloupce, které nedávají dohromady 100 %. Vypiš nalezené problémy a navrhni opravy',
-  aiAnalyzeBtn: 'Analýza AI',
+  aiAnalyzeBtn: 'Analýza Mind',
   aiAnalyzePrompt: 'Analyzuj data v tomto listu a shrň klíčová zjištění, trendy a anomálie',
-  aiSetUp: 'Nastavit AI',
+  aiSetUp: 'Nastavit Mind',
   aiNewChat: 'Nová konverzace',
-  aiCollapsePanel: 'Sbalit panel AI',
+  aiCollapsePanel: 'Sbalit panel Mind',
   aiHistorySep: '—— Předchozí konverzace ——',
-  aiEmptyTitle: 'Zeptejte se AI na tento sešit',
+  aiEmptyTitle: 'Zeptejte se Mind na tento sešit',
   aiEmptyBodyLine1: 'Popište změnu nebo se zeptejte na data.',
   aiThinkingAria: 'Přemýšlí',
   aiThinking: 'Přemýšlí…',
@@ -32,7 +32,7 @@ export const cs = {
   aiFootprintOverwritten: 'Přepsané buňky s daty: {count}',
   aiFootprintOverwrittenMin: 'Přepsané buňky s daty: alespoň {count}',
   aiFootprintNoOverwrite: 'Žádná stávající data nebyla přepsána',
-  aiUndoTitle: 'Vzít zpět tuto změnu AI (stejné jako {undoKeys})',
+  aiUndoTitle: 'Vzít zpět tuto změnu Mind (stejné jako {undoKeys})',
   aiUndo: 'Zpět',
   aiPreviewAria: 'Náhled změn',
   aiProposedChanges: 'Navržené změny',
@@ -43,13 +43,13 @@ export const cs = {
   aiCellEmpty: 'prázdná',
   aiRemoveAttachment: 'Odebrat přílohu',
   aiAttachTitle: 'Připojit místní soubory (nebo je přetáhněte na panel)',
-  aiComposerPlaceholder: 'Požádejte AI o analýzu nebo úpravu tohoto sešitu…',
+  aiComposerPlaceholder: 'Požádejte Mind o analýzu nebo úpravu tohoto sešitu…',
   aiHintIdle: 'Enter odešle',
   aiHintBusy: 'Esc zastaví',
   aiHintIdleTitle: 'Enter odešle · Shift+Enter nový řádek',
   aiSend: 'Odeslat',
   aiStop: 'Zastavit',
-  aiInstructionAria: 'Pokyn pro AI',
+  aiInstructionAria: 'Pokyn pro Mind',
   aiFileTooltip:
     'SHA-256 {sha}\nPři uložení se přepíší jen upravené položky; všechno ostatní zůstane zachováno.',
   aiFileMeta: 'Listy: {sheets} · položky: {entries}',
@@ -58,10 +58,10 @@ export const cs = {
   aiSave: 'Uložit',
   aiUnknownError: 'Neznámá chyba',
   aiTimeoutError:
-    'Časový limit požadavku AI vypršel: ze sítě nepřišla žádná odpověď, běh byl zastaven. Zkontrolujte připojení a zkuste to znovu',
-  aiOverloadedError: 'Služba AI je právě zaneprázdněná — zkuste to prosím za chvíli znovu',
+    'Časový limit požadavku Mind vypršel: ze sítě nepřišla žádná odpověď, běh byl zastaven. Zkontrolujte připojení a zkuste to znovu',
+  aiOverloadedError: 'Mind je právě zaneprázdněná — zkuste to prosím za chvíli znovu',
   aiNetworkError:
-    'Problém se sítí: službu AI se nepodařilo kontaktovat. Zkontrolujte připojení a zkuste to znovu',
+    'Problém se sítí: Mind se nepodařilo kontaktovat. Zkontrolujte připojení a zkuste to znovu',
   aiToolWorkbookContext: 'Načtení informací o sešitu',
   aiToolReadRange: 'Načtení oblasti',
   aiToolReadRangeOf: 'Načtení oblasti {range}',
@@ -110,10 +110,10 @@ export const cs = {
   aiScopeColumn: 'Vybrán sloupec „{name}“',
   aiScopeColumns: 'Vybráno {names} — sloupců: {count}',
   aiScopeRangeTip:
-    'AI chápe „tento sloupec / tyto řádky / vybranou část“ jako tuto oblast, která po odeslání zůstává pro celý běh pevná',
+    'Mind chápe „tento sloupec / tyto řádky / vybranou část“ jako tuto oblast, která po odeslání zůstává pro celý běh pevná',
   aiScopeClearTitle: 'Zrušit omezení na oblast a pracovat s celým listem',
   aiViewOnlyNotice:
-    'Dokument jen pro čtení: AI jej může číst a odpovídat na otázky, ale nemůže jej upravovat.',
+    'Dokument jen pro čtení: Mind jej může číst a odpovídat na otázky, ale nemůže jej upravovat.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

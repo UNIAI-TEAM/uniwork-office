@@ -80,8 +80,8 @@ export function KindIcon({ kind }: { kind: AskUniCitationKind }): ReactElement {
 }
 
 /**
- * The superscript marker of a cited source (`[S1]` in the answer). A button, not a link: it opens a
- * card with the source's title and quote on hover, keyboard focus and click, so touch and keyboard
+ * The chip of a cited source, in place of its `[S1]` in the answer: the kind's icon and the
+ * source's title. A button, not a link: it opens a card with the source's title and quote on hover, keyboard focus and click, so touch and keyboard
  * users reach the quote too. `open` is owned by the answer so only one card shows at a time.
  */
 export function CitationMarker({
@@ -128,7 +128,7 @@ export function CitationMarker({
   }
 
   return (
-    <sup
+    <span
       className="askuni-v2-cite-wrap"
       onMouseEnter={() => {
         if (!pinned) later(true)
@@ -150,7 +150,7 @@ export function CitationMarker({
       <button
         ref={buttonRef}
         type="button"
-        className="askuni-v2-cite"
+        className="askuni-v2-cite is-chip"
         aria-label={t('askUniV2CiteLabel', { n, title })}
         aria-expanded={open}
         aria-controls={open ? cardId : undefined}
@@ -163,7 +163,8 @@ export function CitationMarker({
           now(true)
         }}
       >
-        {n}
+        <KindIcon kind={kind} />
+        <span className="askuni-v2-cite-title">{title}</span>
       </button>
       {open ? (
         <span
@@ -184,13 +185,13 @@ export function CitationMarker({
           ) : null}
         </span>
       ) : null}
-    </sup>
+    </span>
   )
 }
 
 /**
- * A marker whose citation has not arrived yet (citations come with the done event): the same
- * superscript look as a marker, but inert (no button, no card) and hidden from assistive tech.
+ * A marker whose citation has not arrived yet (citations come with the done event): a small
+ * superscript number, but inert (no button, no card) and hidden from assistive tech.
  */
 export function PendingMarker({ n }: { n: string }): ReactElement {
   return (
@@ -202,7 +203,7 @@ export function PendingMarker({ n }: { n: string }): ReactElement {
   )
 }
 
-/** The chip row under an answer: one chip per cited source; a source with no server path is a plain chip. */
+/** The list behind "Sources (n)" under an answer: one chip per cited source; a source with no server path is a plain chip. */
 export function SourceChips({
   citations,
   onOpen,
@@ -220,9 +221,6 @@ export function SourceChips({
         const body = (
           <>
             <KindIcon kind={kind} />
-            <span className="askuni-v2-chip-id" aria-hidden="true">
-              {c.sourceId.toUpperCase()}
-            </span>
             <span className="askuni-v2-chip-title">{title}</span>
           </>
         )

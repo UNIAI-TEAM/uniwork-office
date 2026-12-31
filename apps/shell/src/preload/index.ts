@@ -1675,6 +1675,32 @@ const homeApi: HomeApi = {
   async uniworkResolveConflict(path) {
     return asUniworkStatus(await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.resolveConflict, path))
   },
+  onUniworkShowMind(
+    cb: (about: { workspaceId: string; documentId: string; title: string }) => void,
+  ) {
+    const listener = (_event: IpcRendererEvent, raw: unknown) => {
+      const about = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+      const { workspaceId, documentId, title } = about
+      if (typeof workspaceId !== 'string' || !workspaceId) return
+      if (typeof documentId !== 'string' || !documentId) return
+      cb({ workspaceId, documentId, title: typeof title === 'string' ? title : '' })
+    }
+    ipcRenderer.on(UNIWORK_DOC_CHANNELS.showMind, listener)
+    return () => ipcRenderer.removeListener(UNIWORK_DOC_CHANNELS.showMind, listener)
+  },
+  onUniworkShowDocuments(cb: (request: { workspaceId: string; folderId?: string }) => void) {
+    const listener = (_event: IpcRendererEvent, raw: unknown) => {
+      const request = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+      const { workspaceId, folderId } = request
+      if (typeof workspaceId !== 'string' || !workspaceId) return
+      cb({ workspaceId, ...(typeof folderId === 'string' && folderId ? { folderId } : {}) })
+    }
+    ipcRenderer.on(UNIWORK_DOC_CHANNELS.showDocuments, listener)
+    return () => ipcRenderer.removeListener(UNIWORK_DOC_CHANNELS.showDocuments, listener)
+  },
+  uniworkHomeReady() {
+    ipcRenderer.send(UNIWORK_DOC_CHANNELS.homeReady)
+  },
   onUniworkFirstSaveOpen(cb: (request: { path: string }) => void) {
     const listener = (_event: IpcRendererEvent, raw: unknown) => {
       const path = raw && typeof raw === 'object' ? (raw as { path?: unknown }).path : undefined

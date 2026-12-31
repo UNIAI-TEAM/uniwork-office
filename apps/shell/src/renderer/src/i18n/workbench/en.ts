@@ -87,7 +87,7 @@ export const en = {
   wbProfileManager: 'Manager',
   wbProfileEmail: 'Email',
   wbProfileTimezone: 'Time zone',
-  wbProfileHint: 'UniAI uses these details to prefill the documents it drafts for you.',
+  wbProfileHint: 'Mind uses these details to prefill the documents it drafts for you.',
   wbProfileEditOnWeb: 'Edit on the web',
   wbProfileSummary: 'Your UniWork profile',
   wbProfileReadOnly: 'read-only',

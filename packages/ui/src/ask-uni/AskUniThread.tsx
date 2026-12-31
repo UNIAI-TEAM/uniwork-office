@@ -23,6 +23,8 @@ export interface AskUniThreadProps {
   stream: AskUniStreamHandle
   /** the panel resends this question (the last stored one) in the same conversation */
   onRegenerate: (question: string) => void
+  /** false for a question the panel cannot send as it was first asked: no regenerate for it */
+  canRegenerate?: ((question: string) => boolean) | undefined
   /** defaults to the adapter's feedback calls */
   onFeedback?: AskUniFeedbackApi
   /**
@@ -30,6 +32,8 @@ export interface AskUniThreadProps {
    * there, and the thread renders no region of its own. It is cleared when the thread goes away.
    */
   onStatus?: ((text: string) => void) | undefined
+  /** whose turns the questions are; "You" when left out */
+  userName?: string | undefined
 }
 
 /** the reader counts as "at the bottom" within this many pixels */
@@ -61,6 +65,27 @@ const NO_RETRY: ReadonlySet<string> = new Set([
   'quota',
 ])
 
+/** the round "!" the web puts beside a turn that failed */
+function ErrorMark(): ReactElement {
+  return (
+    <span className="askuni-v2-error-mark" aria-hidden="true">
+      <svg
+        viewBox="0 0 16 16"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        focusable="false"
+      >
+        <circle cx="8" cy="8" r="6" />
+        <path d="M8 5v3.5M8 11h.01" />
+      </svg>
+    </span>
+  )
+}
+
 /**
  * The scrollable message area of Ask UNI: the stored turns of the conversation, then the live
  * question and answer until a reload holds them. The header and the composer belong to the panel.
@@ -71,8 +96,10 @@ export function AskUniThread({
   loadMessages,
   stream,
   onRegenerate,
+  canRegenerate: askable,
   onFeedback,
   onStatus,
+  userName,
 }: AskUniThreadProps): ReactElement {
   const adapter = useAskUniAdapter()
   const { t } = adapter
@@ -162,7 +189,10 @@ export function AskUniThread({
     .find((m) => m.role === 'assistant' && !m.id.startsWith('pending-'))
   const lastQuestion = [...stored].reverse().find((m) => m.role === 'user')?.content ?? ''
   // a finished live turn carries the regenerate itself; while one runs the stored one shows disabled
-  const canRegenerate = lastQuestion !== '' && !(live && state.status !== 'streaming')
+  const canRegenerate =
+    lastQuestion !== '' &&
+    (askable?.(lastQuestion) ?? true) &&
+    !(live && state.status !== 'streaming')
 
   // follow the answer as it grows, but only while the reader is at the bottom
   const scroller = useRef<HTMLDivElement>(null)
@@ -231,6 +261,7 @@ export function AskUniThread({
           <AskUniTurn
             key={m.id}
             message={m}
+            userName={userName}
             conversationId={conversationId}
             onRegenerate={
               canRegenerate && m.id === lastAssistant?.id
@@ -244,6 +275,7 @@ export function AskUniThread({
         {loading ? <li className="askuni-v2-loading">{t('askUniV2ThreadLoading')}</li> : null}
         {firstLoad && loadFailed ? (
           <li className="askuni-v2-error" role="alert">
+            <ErrorMark />
             <p>{t('askUniV2ThreadLoadFailed')}</p>
             <button
               type="button"
@@ -257,6 +289,7 @@ export function AskUniThread({
         {live ? (
           <>
             <AskUniTurn
+              userName={userName}
               message={{
                 id: 'live-question',
                 role: 'user',
@@ -270,16 +303,21 @@ export function AskUniThread({
                 streaming={streaming}
                 conversationId={conversationId}
                 counts={state.counts}
-                onRegenerate={liveFinished ? () => onRegenerate(state.question) : undefined}
+                onRegenerate={
+                  liveFinished && (askable?.(state.question) ?? true)
+                    ? () => onRegenerate(state.question)
+                    : undefined
+                }
                 feedback={onFeedback}
               />
             ) : null}
             {state.status === 'error' ? (
               <li className="askuni-v2-error">
+                <ErrorMark />
                 <p>{errorText()}</p>
                 {state.errorCode && NO_RETRY.has(state.errorCode) ? null : (
                   <button type="button" className="askuni-v2-retry" onClick={stream.retry}>
-                    {t('askUniV2Retry')}
+                    {t('askUniV2AskAgain')}
                   </button>
                 )}
               </li>

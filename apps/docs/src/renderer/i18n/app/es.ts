@@ -79,7 +79,7 @@ export const es = {
   appVerticalTextNotice:
     'Este documento contiene texto vertical (se muestra horizontal por ahora; el guardado no se ve afectado)',
   appNewDocCreated:
-    'Documento en blanco creado. Describa el contenido que desea generar en el panel de IA de la izquierda',
+    'Documento en blanco creado. Describa el contenido que desea generar en el panel de Mind de la izquierda',
   appNewFailed: 'Error al crear el documento: {error}',
   appSaveFailed: 'Error al guardar: {error}',
   appAutoSavedAt: 'Guardado automáticamente ({time})',
@@ -276,8 +276,8 @@ export const es = {
   appRemoveSplit: 'Quitar división',
   appExitReadMode: 'Salir del modo de lectura (Esc)',
   appExitReadModeName: 'Salir del modo de lectura',
-  appExpandAiPanel: 'Expandir el panel de edición de IA',
-  appAiRail: 'AI',
+  appExpandAiPanel: 'Expandir el panel de edición de Mind',
+  appAiRail: 'Mind',
   appPageOf: 'Página {current} de {total}',
   appWordCountTitle: 'Contar palabras',
   appWordCountN: '{n} palabras',
@@ -385,18 +385,18 @@ export const es = {
     '¿Qué sinónimos o expresiones similares mejores hay para «{text}»? Enumera de 3 a 5 con una breve explicación de las diferencias, sin modificar el documento.',
   appTranslateSelectionPrompt:
     'Traduce el texto actualmente seleccionado al {lang}, sustituye el original por la traducción y mantén el formato: «{text}»',
-  appAiBadgeTip: 'Usa IA',
+  appAiBadgeTip: 'Usa Mind',
   appTranslate: 'Traducir',
   appTranslateTo: 'Traducir al {lang}',
-  redactMenuLabel: 'Ocultar la selección a la IA',
+  redactMenuLabel: 'Ocultar la selección a Mind',
   redactDialogDesc:
     'Las palabras siguen en el documento y en el archivo; el modelo solo ve el marcador. Ponle un nombre para que sepa qué representa.',
   redactDialogScope:
-    'Ocultar solo se aplica a la IA de esta aplicación. La CLI, las herramientas MCP y la exportación headless leen el archivo directamente y siguen viendo estas palabras.',
+    'Ocultar solo se aplica a Mind en esta aplicación. La CLI, las herramientas MCP y la exportación headless leen el archivo directamente y siguen viendo estas palabras.',
   redactDialogPlaceholder: 'Nombre del marcador, p. ej.: teléfono del cliente',
   redactCancel: 'Cancelar',
   redactInsert: 'Ocultar',
-  redactShowLabel: 'Volver a mostrar la selección a la IA',
+  redactShowLabel: 'Volver a mostrar la selección a Mind',
   appLangEnglish: 'inglés',
   appLangSimplifiedChinese: 'chino simplificado',
   appLangJapanese: 'japonés',

@@ -132,7 +132,12 @@ test.describe('web capabilities hide entries', () => {
     const ed = await openDoc(page)
     await tab(ed, 'Review').click()
     const labels = (await controls(ed)).join('|')
-    for (const gone of ['Editor', 'Translate', 'AI Resolve Comments', 'AI Revision Summary']) {
+    for (const gone of [
+      'Editor',
+      'Translate',
+      'Resolve comments with Mind',
+      'Revision summary with Mind',
+    ]) {
       expect(labels).not.toContain(gone)
     }
     expect(labels).toContain('New Comment')
@@ -143,7 +148,7 @@ test.describe('web capabilities hide entries', () => {
     const ed = await openDoc(page)
     await tab(ed, 'View').click()
     const labels = (await controls(ed)).join('|')
-    for (const gone of ['AI Panel', 'New Tab', 'Switch Tabs']) expect(labels).not.toContain(gone)
+    for (const gone of ['Mind Panel', 'New Tab', 'Switch Tabs']) expect(labels).not.toContain(gone)
     expect(labels).toContain('Split')
     expect(labels).toContain('Dark Mode')
     await shot(page, '04-view-no-tabs-no-ai')

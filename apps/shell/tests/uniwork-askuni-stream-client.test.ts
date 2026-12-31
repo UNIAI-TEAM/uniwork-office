@@ -169,6 +169,7 @@ describe('askUniStream: request', () => {
       mentions: [{ kind: 'member', id: 'usr_1' }],
       model: 'sonnet',
       effort: 'high',
+      mode: 'ask',
     })
   })
 
@@ -176,7 +177,20 @@ describe('askUniStream: request', () => {
     const fetch = vi.fn<FetchLike>(async () => sse([frame('done', DONE)]))
     await run(fetch)
     const body = JSON.parse(await new Response(fetch.mock.calls[0][1].body as Blob).text())
-    expect(body).toEqual({ conversation_id: '', question: 'task nào quá hạn?', locale: 'vi' })
+    expect(body).toEqual({
+      conversation_id: '',
+      question: 'task nào quá hạn?',
+      locale: 'vi',
+      mode: 'ask',
+    })
+  })
+
+  // UNI-3062: the app has no proposal card, so no question may run in the mode saved on the web
+  it('sends mode ask whatever the request carries', async () => {
+    const fetch = vi.fn<FetchLike>(async () => sse([frame('done', DONE)]))
+    await run(fetch, { ...REQ, mode: 'auto' } as AskUniStreamRequest)
+    const body = JSON.parse(await new Response(fetch.mock.calls[0][1].body as Blob).text())
+    expect(body.mode).toBe('ask')
   })
 })
 

@@ -289,7 +289,7 @@ export const ms = {
     'Fail yang anda tambah daripada akaun ini · sentiasa dibuka dengan akaun ini',
   uhDriveSubtitleBroken: 'Sambungan tamat tempoh · sambung semula untuk membuka fail ini',
   uhDriveFootnote:
-    'Setiap fail terikat pada akaun Google Drive yang memilihnya. Membuka fail dan membenarkan UNI membacanya kedua-duanya menggunakan akaun tersebut. Menyahpaut meninggalkan fail di Google Drive tanpa perubahan.',
+    'Setiap fail terikat pada akaun Google Drive yang memilihnya. Membuka fail dan membenarkan Mind membacanya kedua-duanya menggunakan akaun tersebut. Menyahpaut meninggalkan fail di Google Drive tanpa perubahan.',
   uhDriveAddFromDrive: 'Tambah daripada Google Drive',
   uhDriveAddFromAccount: 'Tambah daripada {email}',
   uhDriveManageConnections: 'Urus sambungan',
@@ -333,7 +333,7 @@ export const ms = {
   uhDriveViewerEmailMissing: 'Akaun belum diketahui',
   uhDriveViewerUnknownTitle: 'UniWork belum boleh membaca fail ini',
   uhDriveViewerUnknownBody:
-    'Fail ini dipautkan oleh {name} daripada Google Drive miliknya. UNI membaca fail dengan akaun Google Drive anda sendiri, jadi kebenaran anda diperlukan sekali.',
+    'Fail ini dipautkan oleh {name} daripada Google Drive miliknya. Mind membaca fail dengan akaun Google Drive anda sendiri, jadi kebenaran anda diperlukan sekali.',
   uhDriveViewerUnknownHint:
     'Jika Google menyatakan anda tiada akses, minta pemilik berkongsi fail di Google Drive. UniWork tidak berkongsi bagi pihak anda.',
   uhDriveViewerLost: 'Akaun {email} tidak lagi mempunyai akses kepada fail ini.',
@@ -359,7 +359,7 @@ export const ms = {
   uhDriveActTasksCreated: 'Mencipta tugas daripada dokumen',
   uhDriveActOther: 'Mengemas kini fail',
   uhDriveCreateTasks: 'Cipta tugas daripada dokumen',
-  uhDriveAskUni: 'Tanya UNI',
+  uhDriveAskUni: 'Tanya Mind',
   uhDriveUnlink: 'Nyahpaut',
   uhDriveRebind: 'Paut semula dengan akaun lain',
   uhDriveRecreateWarning:
@@ -367,7 +367,7 @@ export const ms = {
   uhDriveRecreateWarningShort:
     'Dokumen ini sudah digunakan untuk mencipta tugas ({count} setakat ini). Mencipta lagi boleh menyebabkan pendua.',
   uhDriveRecreateView: 'Lihat tugas yang dicipta',
-  uhDriveRecreateContinue: 'Hantar juga kepada UNI',
+  uhDriveRecreateContinue: 'Hantar juga kepada Mind',
   uhDriveUnlinkConfirmTitle: 'Nyahpaut daripada {count} tugas?',
   uhDriveUnlinkConfirmTitleOne: 'Nyahpaut daripada {count} tugas?',
   uhDriveUnlinkConfirmTitleNone: 'Nyahpaut fail ini?',

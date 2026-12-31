@@ -1094,6 +1094,8 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .copilot-badge-menu {
+  /* Mind's own tile is the badge */
+  background: none;
   width: 16px;
   height: 16px;
   border-radius: 5px;

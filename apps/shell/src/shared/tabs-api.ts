@@ -1,7 +1,7 @@
-export type TabKind = 'home' | 'docs' | 'sheets' | 'slides' | 'pdf' | 'markdown' | 'html'
+export type TabKind = 'home' | 'docs' | 'sheets' | 'slides' | 'pdf' | 'markdown' | 'html' | 'note'
 
-/** a tab that holds a document — every kind except the Home screen */
-export type DocumentTabKind = Exclude<TabKind, 'home'>
+/** a tab that holds a document file — not the Home screen, and not a UniWork page (it has no file) */
+export type DocumentTabKind = Exclude<TabKind, 'home' | 'note'>
 
 /** one open tab in the top tab strip; Home is always id 'home' and not closable */
 export interface TabSummary {

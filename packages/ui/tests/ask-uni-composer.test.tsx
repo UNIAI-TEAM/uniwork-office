@@ -264,8 +264,8 @@ describe('AskUniComposerBox', () => {
   describe('wording and slots', () => {
     it('labels the box and shows the default placeholder; the host can override both', async () => {
       await mount()
-      expect(box().getAttribute('aria-label')).toBe('Question for UNI')
-      expect(box().placeholder).toBe('Ask UNI about your work…')
+      expect(box().getAttribute('aria-label')).toBe('Question for Mind')
+      expect(box().placeholder).toBe('Ask Mind…')
       await mount({ extra: { label: 'About this file', placeholder: 'Ask about this file…' } })
       expect(box().getAttribute('aria-label')).toBe('About this file')
       expect(box().placeholder).toBe('Ask about this file…')

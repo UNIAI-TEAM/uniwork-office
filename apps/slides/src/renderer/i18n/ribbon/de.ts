@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const de = {
   ...ribbonCommonDe,
-  ribbonAiCreditNote: 'Ruft KI auf und verbraucht Guthaben',
+  ribbonAiCreditNote: 'Ruft Mind auf und verbraucht Guthaben',
   ribbonAiRewriteConfirm:
-    'Diese Aktion ruft die KI auf: Sie verbraucht Guthaben und kann den gesamten Inhalt umschreiben. Fortfahren? (Sie werden nicht erneut gefragt.)',
+    'Diese Aktion ruft Mind auf: Sie verbraucht Guthaben und kann den gesamten Inhalt umschreiben. Fortfahren? (Sie werden nicht erneut gefragt.)',
   // tabs
   ribbonTabHome: 'Start',
   ribbonTabDraw: 'Zeichnen',
@@ -173,7 +173,7 @@ export const de = {
   ribbonFlipH: 'Horizontal spiegeln',
   ribbonFlipV: 'Vertikal spiegeln',
   ribbonDistributeHint: '{title} (mindestens 3 Elemente auswählen)',
-  ribbonAiAssistantTip: 'KI-Assistent-Bereich ein-/ausblenden',
+  ribbonAiAssistantTip: 'Mind-Bereich ein-/ausblenden',
   ribbonGroupTable: 'Tabelle',
   ribbonInsertTableTip: 'Tabelle einfügen (Standardstil; Zeilen und Spalten wählbar)',
   ribbonTablePickerHint: 'Zeilen und Spalten wählen',
@@ -370,12 +370,12 @@ export const de = {
   ribbonGroupProofing: 'Dokumentprüfung',
   ribbonSpellCheck: 'Rechtschreibung',
   ribbonSpellCheckTip:
-    'KI prüft jede Folie auf Tippfehler, Grammatik und Zeichensetzung und korrigiert sie direkt',
+    'Mind prüft jede Folie auf Tippfehler, Grammatik und Zeichensetzung und korrigiert sie direkt',
   ribbonSpellCheckPrompt:
     'Prüfe diese Präsentation Folie für Folie auf Tippfehler, Grammatik und Zeichensetzung: Behebe Probleme direkt mit den Tools und lasse Layout und Bedeutung unverändert; berichte anschließend kurz die Änderungen pro Folie und überspringe Folien ohne Probleme.',
   ribbonTranslate: 'Übersetzen',
   ribbonTranslateTip:
-    'KI übersetzt den Text der aktuellen Folie in die gewählte Sprache (ersetzt das Original)',
+    'Mind übersetzt den Text der aktuellen Folie in die gewählte Sprache (ersetzt das Original)',
   ribbonTranslatePrompt:
     'Übersetze den gesamten Text der aktuellen Folie in {lang}: Ersetze das Original mit den Tools und lasse Layout, Schriftgrößen und Farben unverändert.',
   ribbonLangEnglish: 'Englisch',

@@ -116,6 +116,13 @@ vi.mock('../../html/src/main/html-main', () => ({
   requestHtmlClose: vi.fn(() => Promise.resolve(true)),
 }))
 
+const noteIsDirty = vi.fn((_wcId: number) => false)
+const requestNoteClose = vi.fn((..._args: unknown[]) => Promise.resolve(true))
+vi.mock('../src/main/uninote/view', () => ({
+  noteIsDirty: (wcId: number) => noteIsDirty(wcId),
+  requestNoteClose: (...args: unknown[]) => requestNoteClose(...args),
+}))
+
 vi.mock('../src/main/tab-manager', () => ({
   canonicalPath: (p: string) => p.toLowerCase(),
 }))
@@ -420,7 +427,7 @@ describe('close guard', () => {
       await vi.waitFor(() => expect(requestHtmlClose).toHaveBeenCalledTimes(1))
       await flush()
       expect(win.destroyed).toBe(false)
-      expect(confirmClose).toHaveBeenLastCalledWith('/uw/renamed.html', true)
+      expect(confirmClose).toHaveBeenLastCalledWith('/uw/renamed.html', true, false)
       expect(dropped).not.toHaveBeenCalled()
 
       vi.mocked(requestHtmlClose).mockImplementation(async (_wc, _win, onDiscard) => {
@@ -629,6 +636,61 @@ describe('isDetachedWebContents (IPC sender guard registry)', () => {
     instances[0]!.emit('close', { preventDefault: vi.fn() })
     await flush()
     expect(detached.isDetachedWebContents(21)).toBe(false)
+  })
+})
+
+describe('a page moved out keeps its question about unsaved words', () => {
+  it('asks as a page tab does, and keeps the window when told to stay', async () => {
+    noteIsDirty.mockReturnValue(true)
+    requestNoteClose.mockResolvedValueOnce(false)
+    const view = fakeView(32)
+    detached.createDetachedEditorWindow({
+      view: view as never,
+      kind: 'note',
+      title: 'Weekly notes',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    win.emit('close', { preventDefault: vi.fn() })
+    await flush()
+    expect(requestNoteClose).toHaveBeenCalledWith(view.webContents, win, expect.any(Function))
+    expect(win.destroyed).toBe(false)
+    win.emit('close', { preventDefault: vi.fn() })
+    await flush()
+    expect(win.destroyed).toBe(true)
+    noteIsDirty.mockReturnValue(false)
+  })
+})
+
+describe('a window of its own dropped without a question', () => {
+  // the last window: with none left the app quits, and words kept in memory go with it
+  it('lets the app open a window to stay in before it goes', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(33) as never,
+      kind: 'note',
+      title: 'Weekly notes',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    const stayOpen = vi.fn(() => expect(win.destroyed).toBe(false))
+    expect(detached.closeDetachedWithoutPrompt('detached:33', stayOpen)).toBe(true)
+    expect(stayOpen).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(true)
+    // nothing to close, nothing to open
+    expect(detached.closeDetachedWithoutPrompt('detached:33', stayOpen)).toBe(false)
+    expect(stayOpen).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a page moved out is no editor view', () => {
+  it('is refused by the IPC sender guard registry', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(31) as never,
+      kind: 'note',
+      title: 'Weekly notes',
+      applyMenuFor: () => {},
+    })
+    expect(detached.isDetachedWebContents(31)).toBe(false)
   })
 })
 

@@ -590,7 +590,7 @@ export function Ribbon({
                   <span className="rb-big-icon">
                     <UniAiMark size={26} />
                   </span>
-                  <span>AI</span>
+                  <span>Mind</span>
                 </button>
                 {aiPresets.map(({ kind, btn, prompt }) => (
                   <button

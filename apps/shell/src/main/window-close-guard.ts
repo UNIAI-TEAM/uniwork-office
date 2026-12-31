@@ -6,6 +6,7 @@ import { requestSlidesClose } from '../../../slides/src/main/slides-main'
 import { requestPdfClose } from '../../../pdf/src/main/pdf-main'
 import { requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
 import { requestHtmlClose } from '../../../html/src/main/html-main'
+import { keepNotes, noteEdits, requestNoteClose } from './uninote/view'
 import type { TabManager } from './tab-manager'
 import type { TabKind } from '../shared/tabs-api'
 import {
@@ -62,7 +63,8 @@ export async function confirmDocumentClose(
     if (dirty && !(await doc.ask(() => (discarded = true)))) return false
     const path = doc.path()
     if (!isUniworkCloseGuarded(path)) return true
-    if (!(await confirmUniworkClose(path, true))) return false
+    // "Save" was the answer: its upload is not a second question
+    if (!(await confirmUniworkClose(path, true, dirty && !discarded))) return false
     if (discarded || !(await staysDirty(doc.dirty))) return true
     dirty = true
     // Sheets says yes without a question once a quit is on, also about this new edit
@@ -90,25 +92,41 @@ export function installShellCloseGuard(
   type Tab = ReturnType<TabManager['docsTabs']>[number]
   type Check = {
     key: string
+    /** the tab itself: its key moves on when more is typed into it */
+    tab?: string
     ask?: typeof requestSheetsClose
     dirty(): Promise<boolean>
     confirm(onDiscard: () => void): Promise<boolean>
   }
+  /** tabs whose own prompt was answered with Save: their upload asks nothing more */
+  const savedTabs = new Set<string>()
   const editor = (
     tabs: Tab[],
     ask: typeof requestSheetsClose,
     query?: typeof docsQueryDirty,
+    // the state of the words, where main knows it: "drop the changes" covers only those
+    version?: (wcId: number) => number,
   ): Check[] =>
     tabs.map(({ id, webContents }) => ({
-      key: id + ':' + webContents.id,
+      key: id + ':' + webContents.id + (version ? ':' + version(webContents.id) : ''),
+      tab: id + ':' + webContents.id,
       ask,
       dirty: async () => !query || query(webContents),
       async confirm(onDiscard) {
+        let gaveUp = false
+        const giveUp = () => {
+          gaveUp = true
+          onDiscard()
+        }
         // Sheets says yes without a question once a quit is on (it keeps a recovery copy)
-        if (ask === requestSheetsClose && quit?.inFlight()) onDiscard()
+        if (ask === requestSheetsClose && quit?.inFlight()) giveUp()
         if (query && !(await query(webContents))) return true
         manager.activateTab(id)
-        return ask(webContents, win, onDiscard)
+        const yes = await ask(webContents, win, giveUp)
+        // the last answer counts: words given up are not the ones an earlier Save spoke of
+        if (gaveUp) savedTabs.delete(id)
+        else if (yes) savedTabs.add(id)
+        return yes
       },
     }))
   const checks = (): Check[] => [
@@ -117,12 +135,14 @@ export function installShellCloseGuard(
     ...editor(manager.dirtyMarkdownTabs(), requestMarkdownClose),
     ...editor(manager.dirtyHtmlTabs(), requestHtmlClose),
     ...editor(manager.dirtySlidesTabs(), requestSlidesClose),
+    ...editor(manager.dirtyNoteTabs(), requestNoteClose, undefined, noteEdits),
     ...editor(manager.docsTabs(), requestDocsClose, docsQueryDirty),
     ...manager.uniworkGuardedTabs().map(({ id, path }) => ({
       key: 'bound:' + id + ':' + path,
       dirty: async () => true,
       async confirm(onDiscard: () => void) {
-        if (!(await confirmUniworkClose(path, true))) {
+        // one Save answers one upload: what is typed after it is asked about again
+        if (!(await confirmUniworkClose(path, true, savedTabs.delete(id)))) {
           manager.activateTab(id)
           return false
         }
@@ -146,6 +166,7 @@ export function installShellCloseGuard(
   const veto = () => {
     pending = false
     approval = undefined
+    keepNotes(manager.dirtyNoteTabs().map((t) => t.webContents.id))
     resetSheetsShuttingDown()
     quit?.clear()
   }
@@ -166,6 +187,7 @@ export function installShellCloseGuard(
       return
     event.preventDefault()
     pending = true
+    savedTabs.clear()
     void (async () => {
       try {
         // only what the user gave up needs no other question: a saved document is
@@ -194,7 +216,9 @@ export function installShellCloseGuard(
           )
           if (late && quit?.inFlight()) return veto()
           const saved: Promise<unknown>[] = []
-          for (const target of open) {
+          for (const item of open) {
+            // the words asked about are those held now, not those of when the walk began
+            const target = (item.tab && checks().find((t) => t.tab === item.tab)) || item
             if (!(await target.confirm(() => discarded.add(target.key)))) return veto()
             if (!discarded.has(target.key)) saved.push(cleanReported(target.key).catch(() => {}))
           }

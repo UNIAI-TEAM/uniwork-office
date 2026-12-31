@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const pt = {
-  redactMenuLabel: 'Ocultar a seleção da IA',
+  redactMenuLabel: 'Ocultar a seleção do Mind',
   redactDialogDesc:
     'As palavras continuam no documento e no arquivo; o modelo vê apenas o marcador. Dê-lhe um nome para que saiba o que representa.',
   redactDialogScope:
-    'Isso se aplica apenas à IA deste aplicativo. A CLI, as ferramentas MCP e a exportação sem interface leem o arquivo diretamente e ainda veem essas palavras.',
+    'Isso se aplica apenas ao Mind deste aplicativo. A CLI, as ferramentas MCP e a exportação sem interface leem o arquivo diretamente e ainda veem essas palavras.',
   redactDialogPlaceholder: 'Nome do marcador, ex.: telefone do cliente',
   redactCancel: 'Cancelar',
   redactInsert: 'Ocultar',
@@ -65,7 +65,7 @@ export const pt = {
   inspectHint:
     'Clique em um elemento na visualização para selecioná-lo; clique duas vezes para editar o texto',
   nodeDynamic:
-    'Este elemento foi criado pelo script da página e não existe no código; edite pelo código ou pela IA',
+    'Este elemento foi criado pelo script da página e não existe no código; edite pelo código ou pelo Mind',
   nodeDynamicShort: 'gerado por script',
   nodeDirty:
     'O script da página alterou este elemento; edições no código podem ser sobrescritas pelo script',
@@ -194,6 +194,6 @@ export const pt = {
   presentInTab: 'Nesta guia',
   presentFullscreen: 'Tela cheia',
   presentNewTab: 'Nova guia',
-  aiNotEnabled: 'A IA não está ativada no seu espaço de trabalho',
+  aiNotEnabled: 'O Mind não está ativado no seu espaço de trabalho',
   viewOnly: 'Somente leitura',
 } satisfies Record<keyof typeof zh, string>

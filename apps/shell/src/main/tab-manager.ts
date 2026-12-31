@@ -60,6 +60,7 @@ import {
 } from '../../../slides/src/main/slides-main'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
+import { noteIsDirty, requestNoteClose } from './uninote/view'
 import { clampDiscussionPanelWidth } from '@genoffice/electron-utils/comments-ipc'
 import { aiEpochOf, clearAiRun, isAiRunning, type EditorState } from './ai-run-registry'
 import { matchShellKey, shortcutPlatform } from './shell-shortcuts'
@@ -82,6 +83,8 @@ export interface DetachedTab {
   kind: TabKind
   title: string
   filePath?: string
+  /** a UniWork page has no file: which page, so it is not opened twice */
+  docKey?: string
 }
 
 interface TabRecord {
@@ -94,6 +97,8 @@ interface TabRecord {
   view: WebContentsView | null
   title: string
   filePath?: string
+  /** a UniWork page (`note`) only: which page it shows */
+  docKey?: string
   /** chrome-free Present tab: no file, no editor menu or save/export targets */
   present?: boolean
   /**
@@ -540,7 +545,9 @@ export class TabManager {
    */
   async openDocuments(): Promise<OpenDocumentTab[]> {
     const tabs = this.tabs.filter(
-      (tab) => tab.kind !== 'home' && !tab.present && (tab.view || tab.dormant),
+      // a page has no file and no editor bridge: agents cannot see it
+      (tab) =>
+        tab.kind !== 'home' && tab.kind !== 'note' && !tab.present && (tab.view || tab.dormant),
     )
     return Promise.all(
       tabs.map(async (tab) => ({
@@ -571,6 +578,8 @@ export class TabManager {
         return slidesIsDirty(wc.id)
       case 'docs':
         return docsQueryDirty(wc)
+      case 'note':
+        return noteIsDirty(wc.id)
       default:
         return false
     }
@@ -775,6 +784,44 @@ export class TabManager {
     return id
   }
 
+  /** a UniWork page in a tab; its view, lock and draft belong to ./uninote */
+  openNoteTab(view: WebContentsView, page: { docKey: string; title: string }): string {
+    const id = `t${this.nextId++}`
+    this.shellWindow.contentView.addChildView(view)
+    view.setVisible(false)
+    this.trackHtmlFullScreen(view)
+    this.trackCloseChord(view.webContents)
+    this.tabs.push({
+      lastActiveAt: Date.now(),
+      id,
+      kind: 'note',
+      view,
+      title: page.title || this.untitled('note', 'UniNote'),
+      docKey: page.docKey,
+    })
+    this.activateTab(id)
+    return id
+  }
+
+  /** brings the tab of an already open page forward; false when none shows it */
+  activateByDocKey(docKey: string): boolean {
+    const tab = this.tabs.find((t) => t.docKey === docKey)
+    if (!tab) return false
+    this.activateTab(tab.id)
+    return true
+  }
+
+  /** takes a page's tab away with no question (its account is gone) */
+  closeNoteView(webContentsId: number): void {
+    const tab = this.tabs.find((t) => t.view?.webContents.id === webContentsId)
+    if (tab) this.removeTab(tab.id)
+  }
+
+  /** the shell window is gone: a page's view must not outlive it and keep its edit lock */
+  disposeNoteViews(): void {
+    for (const tab of this.tabs) if (tab.kind === 'note') tab.view?.webContents.close()
+  }
+
   /** Present → New tab: a chrome-free html tab showing the owner tab's live preview */
   openHtmlPresentTab(owner: WebContents, title: string): string {
     const view = createHtmlPresentView(owner, title)
@@ -873,11 +920,12 @@ export class TabManager {
   /**
    * true for the webContents of any tab view (Present views included) and for the
    * spare sheets view, which is not in `tabs` until a sheets tab takes it; the IPC
-   * sender guard reads this to tell an editor view from a stranger
+   * sender guard reads this to tell an editor view from a stranger. A page is not one: it
+   * talks on its own channels only.
    */
   hasWebContents(webContentsId: number): boolean {
     if (this.spareSheetsView?.webContents.id === webContentsId) return true
-    return this.tabs.some((t) => t.view?.webContents.id === webContentsId)
+    return this.tabs.some((t) => t.kind !== 'note' && t.view?.webContents.id === webContentsId)
   }
 
   tabIdForWebContents(webContentsId: number): string | undefined {
@@ -976,6 +1024,12 @@ export class TabManager {
   }
 
   /** all live docs tabs — dirtiness lives renderer-side, caller queries async (shell-close guard) */
+  dirtyNoteTabs(): Array<{ id: string; webContents: WebContents }> {
+    return this.tabs
+      .filter((t) => t.kind === 'note' && t.view && noteIsDirty(t.view.webContents.id))
+      .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
+  }
+
   docsTabs(): Array<{ id: string; webContents: WebContents }> {
     return this.tabs
       .filter((t) => t.kind === 'docs' && t.view)
@@ -1032,7 +1086,9 @@ export class TabManager {
                 : // docs dirty state lives in the renderer and needs an async query
                   kind === 'docs'
                   ? [() => docsQueryDirty(webContents), requestDocsClose]
-                  : [() => false, null]
+                  : kind === 'note'
+                    ? [() => noteIsDirty(webContents.id), requestNoteClose]
+                    : [() => false, null]
     this.closingIds.add(id)
     try {
       const path = tab.filePath
@@ -1334,7 +1390,13 @@ export class TabManager {
     } else {
       this.onChanged()
     }
-    return { view, kind: tab.kind, title: tab.title, filePath: tab.filePath }
+    return {
+      view,
+      kind: tab.kind,
+      title: tab.title,
+      filePath: tab.filePath,
+      ...(tab.docKey ? { docKey: tab.docKey } : {}),
+    }
   }
 
   /** Whether a tab can leave the strip for its own window (tear-off / Open in
@@ -1369,6 +1431,7 @@ export class TabManager {
       view,
       title: record.title,
       filePath: record.filePath,
+      docKey: record.docKey,
     })
     this.activateTab(id)
     return id

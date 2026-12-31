@@ -81,11 +81,13 @@ import {
   documentNameIn,
   hasLegacyIntentFiles,
   type LastOwner,
+  type SessionOwner,
   type NewerStore,
   type PathBinding,
   parseBinding,
   scopeWorkingCopyDirs,
 } from './binding-store'
+import { workingCopyOwner } from './account-boundary'
 import {
   type FetchLike,
   type UniworkCreateTarget,
@@ -1296,12 +1298,17 @@ export class UniworkDocsService {
   private editLockOrigin: string | null = null
   /** pathKey -> live edit-lock session of this window */
   private readonly editLocks = new Map<string, EditLockSession>()
+  private readonly pageLockOwners = new WeakMap<EditLockSession, SessionOwner>()
+  /** pages whose lock a release took while they held it or were asking for it */
+  private readonly pagesToRetake = new Set<string>()
   /**
    * EL1B-BE-R2-1: fire-and-forget drop DELETEs (window closed / removeTab /
    * detached teardown) still in flight. will-quit joins these under the same
    * cap as held sessions. Settled promises leave the set.
    */
   private readonly inFlightDropReleases = new Set<Promise<unknown>>()
+  /** UniWork pages still open, whether or not their lock is held now */
+  private readonly openPageLocks = new Map<string, EditLockSession>()
   /** pathKey -> editor_id for this process + path */
   private readonly editorIds = new Map<string, string>()
   /** UNI-2510: pathKey -> editor_session_id of the editor opening of that path in this window */
@@ -1652,8 +1659,8 @@ export class UniworkDocsService {
       editLockId: (path) => this.editLockIdOf(path),
       editorSessionId: (path) => this.editorSessionIdOf(path),
       editLockHolder: (path) => this.editLockHolderOf(path),
-      onCommitEditLocked: (path, error) =>
-        this.editLocks.get(pathKey(path))?.markLostFromCommit(error),
+      onCommitEditLocked: (path, error, sentLockId) =>
+        this.editLocks.get(pathKey(path))?.markLostFromCommit(error, sentLockId),
       ...(deps.sleep ? { sleep: deps.sleep } : {}),
     })
     this.launch = new LaunchController({
@@ -1844,12 +1851,50 @@ export class UniworkDocsService {
     this.notifyDocStateChanged(path)
   }
 
-  async releaseAllEditLocks(capMs?: number): Promise<void> {
-    const sessions = [...this.editLocks.values()]
+  /**
+   * A UniWork page's lock has no working copy. It joins the same map, so power resume, window
+   * focus and quit treat it like every other. Returns the release.
+   */
+  holdEditLock(key: string, session: EditLockSession, owner?: SessionOwner): () => void {
+    const held = 'page:' + key
+    if (owner) this.pageLockOwners.set(session, owner)
+    this.editLocks.set(held, session)
+    this.openPageLocks.set(held, session)
+    return () => {
+      if (this.openPageLocks.get(held) === session) {
+        this.openPageLocks.delete(held)
+        this.pagesToRetake.delete(held)
+      }
+      // already released with the others (quit, sign-out)
+      if (this.editLocks.get(held) !== session) return session.dispose()
+      this.editLocks.delete(held)
+      const work = session.release().catch(() => undefined)
+      this.inFlightDropReleases.add(work)
+      void work.finally(() => {
+        this.inFlightDropReleases.delete(work)
+        session.dispose()
+      })
+    }
+  }
+
+  /** `owner`: only that account's locks, at its sign-out or when another takes over */
+  async releaseAllEditLocks(capMs?: number, owner?: LastOwner): Promise<void> {
+    const pages = new Set(this.openPageLocks.values())
+    const sessions: EditLockSession[] = []
+    for (const [key, session] of [...this.editLocks]) {
+      if (owner && !this.lockIsOf(owner, session)) continue
+      this.editLocks.delete(key)
+      if (pages.has(session)) {
+        const phase = session.view().phase
+        // a page that holds nothing keeps what it knows, and is not asked for later
+        if (phase !== 'held' && phase !== 'acquiring') continue
+        this.pagesToRetake.add(key)
+      }
+      sessions.push(session)
+    }
     const paths = sessions
       .map((s) => s.path)
       .filter((p): p is string => typeof p === 'string' && p.length > 0)
-    this.editLocks.clear()
     const drops = [...this.inFlightDropReleases]
     const work = Promise.all([...sessions.map((s) => s.release().catch(() => undefined)), ...drops])
     if (capMs !== undefined) {
@@ -1857,8 +1902,30 @@ export class UniworkDocsService {
     } else {
       await work
     }
-    for (const s of sessions) s.dispose()
+    // a page still open keeps its session: a sign-out that is refused takes the right back
+    for (const s of sessions) if (!pages.has(s)) s.dispose()
     for (const p of paths) this.notifyDocStateChanged(p)
+  }
+
+  /** a lock that cannot be told apart is released with the account that goes */
+  private lockIsOf(owner: SessionOwner, session: EditLockSession): boolean {
+    const page = this.pageLockOwners.get(session)
+    // the clean-up is for the sign-in that left: the same account back again keeps its pages
+    const left = owner.deviceSessionId
+    if (left && page?.deviceSessionId && page.deviceSessionId !== left) return false
+    const of = page ?? (session.path ? workingCopyOwner(this.store.root, session.path) : null)
+    if (!of || of === 'unknown') return true
+    const accountId = 'accountId' in of ? of.accountId : of.userId
+    return of.deploymentId === owner.deploymentId && accountId === owner.accountId
+  }
+
+  private retakePageLocks(): void {
+    for (const [key, session] of this.openPageLocks) {
+      if (this.editLocks.get(key) === session) continue
+      this.editLocks.set(key, session)
+      // only what was held is asked for again
+      if (this.pagesToRetake.delete(key)) void session.acquire()
+    }
   }
 
   /** will-quit holds the quit only while a held lock or a drop release is outstanding */
@@ -1913,8 +1980,9 @@ export class UniworkDocsService {
   }
 
   noteWindowFocus(): void {
-    for (const session of this.editLocks.values()) {
-      if (session.view().phase === 'other') void session.wake()
+    for (const [key, session] of this.editLocks) {
+      // a page has no save to try again when offline or expired: focus is its moment
+      if (key.startsWith('page:') || session.view().phase === 'other') void session.wake()
     }
   }
 
@@ -2606,8 +2674,8 @@ export class UniworkDocsService {
       prepareEditLock: (path) => this.prepareEditLock(path),
       editLockId: (path) => this.editLockIdOf(path),
       editLockHolder: (path) => this.editLockHolderOf(path),
-      onCommitEditLocked: (path, error) =>
-        this.editLocks.get(pathKey(path))?.markLostFromCommit(error),
+      onCommitEditLocked: (path, error, sentLockId) =>
+        this.editLocks.get(pathKey(path))?.markLostFromCommit(error, sentLockId),
     })
     this.queueSession = { id, token, dispatcher, lock, intents, drafts, pause }
     return { kind: 'ok', ...this.queueSession }
@@ -3460,7 +3528,7 @@ export class UniworkDocsService {
     this.plannedRamOnly.delete(scopeToken)
 
     // EL-1(b): release held locks BEFORE the token / runtime go (capped)
-    await this.releaseAllEditLocks(EDIT_LOCK_QUIT_CAP_MS)
+    await this.releaseAllEditLocks(EDIT_LOCK_QUIT_CAP_MS, target)
 
     // Step 1: stop runtime, block new commits, bounded receipt wait (30s)
     this.sessionEpoch += 1
@@ -3871,6 +3939,9 @@ export class UniworkDocsService {
     if (planned) for (const key of planned) lostKeys.delete(key)
     // The single `done` of a sign-out is pushed by the caller's finally (the
     // wiring's lockStore), so it also fires when this method throws.
+
+    // an explicit sign-out that keeps a folder is called off: the open pages go on
+    if (parkFailedDirs.size > 0 && !switching) this.retakePageLocks()
 
     return {
       ok: parkFailedDirs.size === 0,
@@ -8403,8 +8474,10 @@ export class UniworkDocsService {
    * close goes ahead only if that ends in `saved`; a blocked document has no
    * Save, only its reason. "Close anyway" closes (the copy stays on this
    * computer); "Cancel" keeps it open. True = may close.
+   * `saveFirst`: the module's prompt was just answered with Save, so the upload
+   * runs without a second question, which comes only if it fails.
    */
-  async confirmClose(path: string, keepLock = false): Promise<boolean> {
+  async confirmClose(path: string, keepLock = false, saveFirst = false): Promise<boolean> {
     const release = async (): Promise<true> => {
       if (!keepLock) await this.stopEditLock(path, true)
       return true
@@ -8427,6 +8500,11 @@ export class UniworkDocsService {
           : b.state === 'blocked' && b.error !== 'quota_exceeded'
             ? 'blocked'
             : 'unsent'
+      if (kind === 'unsent' && saveFirst) {
+        saveFirst = false
+        if (await this.saveForClose(path)) return release()
+        continue
+      }
       const choice = await this.deps.ui.chooseUnsavedClose(b.title, kind, b.error)
       if (choice === 'close') {
         if (this.conflictPrompt && samePath(this.conflictPrompt.path, path)) {

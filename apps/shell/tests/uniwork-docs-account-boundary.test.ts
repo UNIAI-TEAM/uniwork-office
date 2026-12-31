@@ -404,6 +404,24 @@ describe('an account switch that is already effective (Q2 = a)', () => {
     expect(h.closed).toEqual([aSheet])
   })
 
+  it('cleans up after the newest sign-in of the account that leaves', async () => {
+    const h = switching({ count: 0, ramOnly: 0 })
+    const later = { ...ownerA, deviceSessionId: 's2' }
+    await h.boundary.enforce({ ...ownerA, deviceSessionId: 's1' } as typeof ownerA)
+    await h.boundary.enforce(later)
+    await h.boundary.enforce(ownerB)
+    expect(h.deps.lockStore).toHaveBeenCalledWith(later, { switch: true })
+  })
+
+  it('cleans up after the newer of two sign-ins pushed on each other', async () => {
+    const h = switching({ count: 0, ramOnly: 0 })
+    const older = { ...ownerA, deviceSessionId: 's1' }
+    const newer = { ...ownerA, deviceSessionId: 's2' }
+    await Promise.all([h.boundary.enforce(older), h.boundary.enforce(newer)])
+    await h.boundary.enforce(ownerB)
+    expect(h.deps.lockStore).toHaveBeenCalledWith(newer, { switch: true })
+  })
+
   it('d5-1: a switch lock that could not keep N+1 is told it is a switch, and the one notice counts the lost documents with the RAM-only ones', async () => {
     const h = switching({ count: 3, ramOnly: 1 })
     h.deps.lockStore.mockImplementation(async (owner: Owner | null) => {

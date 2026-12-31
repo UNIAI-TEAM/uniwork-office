@@ -327,7 +327,7 @@ const ACTIVITY_PING_MS = 5_000
  * The renderer localizes from `uniworkCode`; this text is only the fallback
  * line and never carries a code, a URL or the server's message.
  */
-const FALLBACK_TEXT = 'UniWork AI could not finish this turn.'
+const FALLBACK_TEXT = 'Mind could not finish this turn.'
 
 interface UniworkFailure {
   code: string

@@ -1713,6 +1713,16 @@ export interface HomeApi {
   uniworkResolveConflict(path: string): Promise<UniworkDocStatus | null>
   /** SAVE-01: main asks the shell renderer to open the first-save dialog for an unbound path */
   onUniworkFirstSaveOpen(cb: (request: { path: string }) => void): () => void
+  /** a page's back arrow asked for the Documents of its workspace (desktop only) */
+  /** a page's "Hỏi Mind" (desktop only) */
+  onUniworkShowMind?(
+    cb: (about: { workspaceId: string; documentId: string; title: string }) => void,
+  ): () => void
+  onUniworkShowDocuments?(
+    cb: (request: { workspaceId: string; folderId?: string }) => void,
+  ): () => void
+  /** Home listens to what a page asks of it: what waited for that comes now */
+  uniworkHomeReady?(): void
   /**
    * SAVE-01: the dialog's confirm - flush the editor, create the document in
    * My Folder (or the picked folder) and bind the tab to it in one call.
@@ -2304,6 +2314,12 @@ export const UNIWORK_DOC_CHANNELS = {
   /** invoke(input) -> create a UniNote page (UNI-1953) */
   createPage: 'uniwork-doc:create-page',
   openNote: 'uniwork-doc:open-note',
+  /** a page's back arrow: the Home screen shows the Documents of that workspace */
+  showDocuments: 'uniwork-doc:show-documents',
+  /** a page's "Hỏi Mind": the Home screen opens Mind about that document */
+  showMind: 'uniwork-doc:show-mind',
+  /** send: Home listens to the two above; what waited for it is sent */
+  homeReady: 'uniwork-doc:home-ready',
   /** invoke() -> the native open dialog's pick, or null when cancelled (S18) */
   pickUploadFile: 'uniwork-doc:pick-upload-file',
   /** invoke(input) -> upload a local file as one document (S18) */

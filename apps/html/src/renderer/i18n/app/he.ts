@@ -61,7 +61,7 @@ export const he = {
   charCount: '{n} תווים',
   previewNeedsSave: 'תמונות וסגנונות יחסיים יוצגו בתצוגה המקדימה לאחר שמירת הקובץ',
   inspectHint: 'לחצו על אלמנט בתצוגה המקדימה לבחירה, לחיצה כפולה לעריכת טקסט',
-  nodeDynamic: 'אלמנט זה נוצר על ידי סקריפט הדף ואינו קיים במקור; ערכו דרך המקור או ה-AI',
+  nodeDynamic: 'אלמנט זה נוצר על ידי סקריפט הדף ואינו קיים במקור; ערכו דרך המקור או Mind',
   nodeDynamicShort: 'נוצר בסקריפט',
   nodeDirty: 'סקריפט הדף שינה אלמנט זה; עריכות במקור עלולות להידרס',
   nodeDirtyShort: 'שונה בסקריפט',
@@ -189,6 +189,6 @@ export const he = {
   presentInTab: 'בכרטיסייה זו',
   presentFullscreen: 'מסך מלא',
   presentNewTab: 'כרטיסייה חדשה',
-  aiNotEnabled: 'ה-AI אינו מופעל במרחב העבודה שלך',
+  aiNotEnabled: 'Mind אינו מופעל במרחב העבודה שלך',
   viewOnly: 'צפייה בלבד',
 } satisfies Record<keyof typeof zh, string>

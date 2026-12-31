@@ -4,7 +4,7 @@ import { DocumentConflictDialog } from '@uniwork/views/documents/conflict-dialog
 /** Never write on the revision from the failed save. Show the actual current
  * page before the reader can confirm replacing it. The main process still
  * checks the live edit lock and the server checks this exact revision. */
-export function NoteConflict({ mine, theirs, reload, keep, close }) {
+export function NoteConflict({ mine, theirs, reading, reload, keep, close }) {
   const [base, setBase] = useState(null)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -52,6 +52,7 @@ export function NoteConflict({ mine, theirs, reload, keep, close }) {
       mineRevision={mine}
       serverRevision={base?.revision ?? theirs ?? '—'}
       serverBase={base}
+      pending={reading}
       keepMinePending={pending}
       keepMineError={failed}
       onKeepMine={readBase}

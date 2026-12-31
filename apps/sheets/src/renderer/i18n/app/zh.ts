@@ -10,15 +10,15 @@ export const zh = {
   appQueriesConnections: '查询和连接',
   appQueriesConnectionsTitle: '查看工作簿中的查询和数据连接',
   // ── Withholding cells from the model ──
-  redactMenuLabel: '把选中的内容对 AI 隐藏',
+  redactMenuLabel: '把选中的内容对 Mind 隐藏',
   redactDialogDesc:
-    '选中的内容会留在文档和文件里，AI 读到的却是下面的标记。给它起个名字，AI 才知道它是什么。',
+    '选中的内容会留在文档和文件里，Mind 读到的却是下面的标记。给它起个名字，Mind 才知道它是什么。',
   redactDialogScope:
-    '这只针对本应用的 AI。命令行、MCP 工具和无界面导出会直接读取文件，仍然看得到这些文字。',
+    '这只针对本应用的 Mind。命令行、MCP 工具和无界面导出会直接读取文件，仍然看得到这些文字。',
   redactDialogPlaceholder: '占位名称，例如：客户电话',
   redactCancel: '取消',
   redactInsert: '隐藏',
-  redactEnable: '选中单元格后右键，即可对 AI 隐藏。',
+  redactEnable: '选中单元格后右键，即可对 Mind 隐藏。',
   redactNeedsSavedRow: '这一行还没存进文件。请先存盘，再隐藏其中的单元格。',
   redactRecoveredFromNames:
     '这个文件被别的软件改写过，隐藏记录的部件被丢掉了。已从工作簿里的名称把隐藏单元格找回来；存一次盘就能恢复完整记录。',
@@ -281,14 +281,14 @@ export const zh = {
   // AI session / status bar
   appLargeFilterApplying: '正在对文件应用筛选……',
   appLargeFilterSelectValues: '取消全选，然后勾选要保留的值。搜索范围为整列。',
-  appReadyInitial: '就绪——可使用本地确定性 AI 命令。',
-  appAiThinking: 'AI 思考中…',
-  appAiDone: 'AI 已完成',
+  appReadyInitial: '就绪——可使用本地确定性 Mind 命令。',
+  appAiThinking: 'Mind 思考中…',
+  appAiDone: 'Mind 已完成',
   appAiTurnLimit: '（已达单次请求的工具调用轮数上限，以上是基于已读取信息的回答，可能不完整。）',
   appAiTruncatedNote: '（回复因长度限制被截断,内容可能不完整。）',
   appAiStopped: '（已停止）',
-  appAiNoSummary: 'AI 已完成，没有生成总结。',
-  appAiNoAction: 'AI 没有执行任何操作，也没有给出回复。请重试或换个说法。',
+  appAiNoSummary: 'Mind 已完成，没有生成总结。',
+  appAiNoAction: 'Mind 没有执行任何操作，也没有给出回复。请重试或换个说法。',
   appNewConversation: '已开始新对话。',
   // Streaming load / edit gating
   appPivotCellNoEdit: '该单元格属于数据透视表——暂不支持编辑。',
@@ -576,7 +576,7 @@ export const zh = {
   appShowCommentsTitle: '固定/取消固定所选单元格的批注气泡',
   appStructuralShiftBlocked:
     '此工作表上有图表或表格锚定在受影响的行/列上,无法平移,结构改动没有保存。请撤销该改动({undoKeys})后重新保存。',
-  appAiChangesNotSaved: '已应用 AI 更改(未保存)。可用 {undoKeys} 撤销;用 {saveKeys} 保存到文件。',
+  appAiChangesNotSaved: '已应用 Mind 更改(未保存)。可用 {undoKeys} 撤销;用 {saveKeys} 保存到文件。',
   // Floating objects / chart editing
   appChartUpdated: '图表已更新。',
   appChartNotEditable: '该图表不可编辑。',
@@ -658,7 +658,7 @@ export const zh = {
   appRibbonExpand: '展开功能区',
   appRibbonCompact: '紧凑功能区（仅图标）',
   appTabView: '视图',
-  appTabAi: 'AI',
+  appTabAi: 'Mind',
   appTabChartDesign: '图表设计',
   // Title bar / status
   appAutoSave: '自动保存',
@@ -676,8 +676,8 @@ export const zh = {
   appRevisionChip: '第 {revision} 版',
   appOpenWorkbookTitle: '打开工作簿',
   appOpenXlsx: '打开 XLSX',
-  appHideAi: '隐藏 AI',
-  appShowAi: '显示 AI',
+  appHideAi: '隐藏 Mind',
+  appShowAi: '显示 Mind',
   // Chart text dialog
   appCategoryAxisTitle: '分类轴标题',
   appValueAxisTitle: '数值轴标题',
@@ -752,10 +752,10 @@ export const zh = {
   appGroupChartActions: '图表操作',
   appRemoveFromSheet: '从工作表中删除',
   // AI Tab
-  appGroupAiAssistant: 'AI 助手',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: '侧栏对话',
   appGroupAiStarters: '快速开始',
-  appAiStarterDetail: '发送到 AI 面板',
+  appAiStarterDetail: '发送到 Mind 面板',
   // Insert tab
   appGroupTables: '表格',
   appFromSelection: '基于当前选区',
@@ -1140,7 +1140,7 @@ export const zh = {
   appSheetsCellsFormulas: '工作表、单元格、公式',
   appTranslate: '翻译',
   appGroupLanguage: '语言',
-  appTranslateTitle: '用 AI 翻译选区文本',
+  appTranslateTitle: '用 Mind 翻译选区文本',
   appTranslatePrompt: '把当前选中区域的文本翻译成{language},并把译文写回原单元格。',
   appNewCommentDetail: '添加或编辑',
   appDeleteLabel: '删除',

@@ -43,6 +43,17 @@ vi.mock('../../html/src/main/html-main', () => ({
   requestHtmlClose: (...args: unknown[]) => requestHtmlClose(...(args as [])),
 }))
 
+const requestNoteClose = vi.fn(() => Promise.resolve(true))
+/** how many times a page reported typed work, by webContents id */
+const noteEdits = vi.fn((_wcId: number) => 0)
+const keepNotes = vi.fn((_wcIds: number[]) => {})
+
+vi.mock('../src/main/uninote/view', () => ({
+  requestNoteClose: (...args: unknown[]) => requestNoteClose(...(args as [])),
+  noteEdits: (wcId: number) => noteEdits(wcId),
+  keepNotes: (wcIds: number[]) => keepNotes(wcIds),
+}))
+
 import { setUniworkCloseGuard } from '../src/main/uniwork-docs/close-guard'
 
 interface TabStub {
@@ -158,13 +169,37 @@ describe('a UniWork document saved from the close prompt', () => {
     expect(win.requestClose()).toBe(true)
     await flush()
     expect(confirm).toHaveBeenCalledTimes(1)
-    // the edit lock stays: the close can still be stopped
-    expect(confirm).toHaveBeenCalledWith(PATH, true)
+    // the edit lock stays: the close can still be stopped; Save was answered, so it uploads
+    expect(confirm).toHaveBeenCalledWith(PATH, true, true)
     expect(quit.clear).not.toHaveBeenCalled()
     expect(quit.resume).toHaveBeenCalledTimes(1)
     // the upload may still be running: the answer given covers the resumed quit
     expect(win.requestClose()).toBe(false)
     expect(win.destroyed).toBe(true)
+  })
+
+  it('does not take "Don\'t save" for a Save', async () => {
+    const confirm = vi.fn(async () => true)
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => false,
+      confirmClose: confirm,
+    })
+    docsQueryDirty.mockResolvedValueOnce(true)
+    const win = new FakeWindow()
+    install(
+      win as never,
+      {
+        ...fakeManager({ docs: [{ id: 'd', webContents: { id: 1 } }] }),
+        // listed until its question is answered, as a saved copy drops off the real list
+        uniworkGuardedTabs: () => (confirm.mock.calls.length ? [] : [{ id: 'd', path: PATH }]),
+      } as never,
+    )
+    win.requestClose()
+    await flush()
+    expect(requestDocsClose).toHaveBeenCalledTimes(1)
+    expect(confirm).toHaveBeenCalledWith(PATH, true, false)
+    expect(confirm).not.toHaveBeenCalledWith(PATH, true, true)
   })
 
   it('stays open and drops the quit when that question is cancelled', async () => {
@@ -178,7 +213,7 @@ describe('a UniWork document saved from the close prompt', () => {
   })
 })
 
-type DirtyKinds = 'sheets' | 'pdf' | 'markdown' | 'html' | 'slides' | 'docs'
+type DirtyKinds = 'sheets' | 'pdf' | 'markdown' | 'html' | 'slides' | 'docs' | 'note'
 
 function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
   return {
@@ -188,6 +223,7 @@ function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
     dirtyMarkdownTabs: () => dirty.markdown ?? [],
     dirtyHtmlTabs: () => dirty.html ?? [],
     dirtySlidesTabs: () => dirty.slides ?? [],
+    dirtyNoteTabs: () => dirty.note ?? [],
     docsTabs: () => dirty.docs ?? [],
     uniworkGuardedTabs: () => [],
   }
@@ -215,6 +251,7 @@ beforeEach(async () => {
     requestPdfClose,
     requestMarkdownClose,
     requestHtmlClose,
+    requestNoteClose,
   ]) {
     ask.mockImplementation(dontSave)
   }
@@ -276,6 +313,121 @@ describe('edits made while another question is open', () => {
     expect(confirm).toHaveBeenCalledTimes(2)
     expect(win.destroyed).toBe(true)
   })
+
+  it('writes nothing for an answer of "Don\'t save" that came after a Save', async () => {
+    const doc = { dirty: true }
+    let other = true
+    let uploading = false
+    const confirm = vi.fn(async () => {
+      uploading = false
+      return true
+    })
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => false,
+      confirmClose: confirm,
+    })
+    requestSheetsClose.mockImplementationOnce(async () => {
+      doc.dirty = false
+      uploading = true
+      return true
+    })
+    // typed into the saved workbook while the other tab was being asked about
+    requestPdfClose.mockImplementationOnce(async () => {
+      other = false
+      doc.dirty = true
+      return true
+    })
+    const win = new FakeWindow()
+    install(
+      win as never,
+      {
+        ...fakeManager(),
+        dirtySheetsTabs: () => (doc.dirty ? [{ id: 's', webContents: { id: 1 } }] : []),
+        dirtyPdfTabs: () => (other ? [{ id: 'p', webContents: { id: 2 } }] : []),
+        uniworkGuardedTabs: () => (uploading ? [{ id: 's', path: PATH }] : []),
+      } as never,
+    )
+    win.requestClose()
+    await flush()
+    await flush()
+    expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+    expect(confirm).toHaveBeenCalledWith(PATH, true, false)
+    expect(confirm).not.toHaveBeenCalledWith(PATH, true, true)
+  })
+
+  it('asks again about a page typed into after "drop the changes"', async () => {
+    let edits = 1
+    noteEdits.mockImplementation(() => edits)
+    let uploading = true
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => uploading,
+      confirmClose: vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 40))
+        edits++
+        uploading = false
+        return true
+      }),
+    })
+    // "drop the changes" first, then "stay" when asked about the new words
+    requestNoteClose.mockImplementationOnce(dontSave as never).mockResolvedValueOnce(false)
+    const win = new FakeWindow()
+    install(
+      win as never,
+      {
+        ...fakeManager({ note: [{ id: 'note-1', webContents: { id: 9 } }] }),
+        uniworkGuardedTabs: () => (uploading ? [{ id: 'd', path: PATH }] : []),
+      } as never,
+    )
+    win.requestClose()
+    await flush()
+    expect(requestNoteClose).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(false)
+  })
+
+  it('takes a page as it is when asked about it, not as it was when the close began', async () => {
+    const edits = new Map([
+      [1, 1],
+      [2, 1],
+    ])
+    noteEdits.mockImplementation((id) => edits.get(id)!)
+    const tab = (id: number) => ({ id: 'note-' + id, webContents: { id } })
+    const note = [tab(1), tab(2)]
+    // the first is saved and turns clean; the second is typed into meanwhile
+    requestNoteClose.mockImplementationOnce(async () => {
+      edits.set(2, 2)
+      note.shift()
+      return true
+    })
+    const win = new FakeWindow()
+    install(win as never, fakeManager({ note }) as never)
+    win.requestClose()
+    await flush()
+    await flush()
+    expect(requestNoteClose).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(true)
+  })
+
+  it.each([
+    ['cancelled', false, 1],
+    ['approved', true, 0],
+  ])(
+    'lets a page go on writing when the close it gave its words up for is %s',
+    async (_case, second, kept) => {
+      requestNoteClose
+        .mockImplementationOnce(dontSave as never)
+        .mockImplementationOnce((second ? dontSave : async () => false) as never)
+      const note = [1, 2].map((id) => ({ id: 'note-' + id, webContents: { id } }))
+      const win = new FakeWindow()
+      install(win as never, fakeManager({ note }) as never)
+      win.requestClose()
+      await flush()
+      expect(keepNotes).toHaveBeenCalledTimes(kept)
+      // the pages of this window, and no others
+      if (kept) expect(keepNotes).toHaveBeenCalledWith([1, 2])
+    },
+  )
 
   it('asks again when the typing went on with no clean moment after the Save', async () => {
     docsQueryDirty.mockImplementation(async () => true)
@@ -464,6 +616,17 @@ describe('dirty close', () => {
     // a denied close vetoes the quit that was in flight, so the sheets guard
     // has to prompt again on the next close
     expect(resetSheetsShuttingDown).toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+  })
+
+  it('asks for a page tab with unsaved words, and Cancel keeps the window', async () => {
+    requestNoteClose.mockResolvedValueOnce(false)
+    const win = new FakeWindow()
+    const tab = { id: 'note-1', webContents: { id: 9 } }
+    install(win as never, fakeManager({ note: [tab] }) as never)
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(requestNoteClose).toHaveBeenCalledWith(tab.webContents, win, expect.any(Function))
     expect(win.destroyed).toBe(false)
   })
 

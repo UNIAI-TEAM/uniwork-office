@@ -72,7 +72,7 @@ export const es = {
   collabDiscardBody: 'Lo que has escrito se perderá.',
   collabDiscard: 'Descartar',
   collabKeepWriting: 'Seguir escribiendo',
-  collabAiDraftLabel: 'Borrador sugerido por UniWork AI. Revísalo y luego envíalo.',
+  collabAiDraftLabel: 'Borrador sugerido por Mind. Revísalo y luego envíalo.',
   collabInFileSection: 'Comentarios en el archivo',
   collabInFileHint:
     'Guardados en el archivo y de solo lectura: aquí no puedes editar ni responder.',

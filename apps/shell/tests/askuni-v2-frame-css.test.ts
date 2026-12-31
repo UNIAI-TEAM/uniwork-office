@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
@@ -47,5 +47,24 @@ describe('Ask UNI v2 popovers use the scaled viewport lengths as lengths', () =>
     const body = rule(frame, selector)
     expect(body).toContain(`inline-size: min(${w}px, calc(var(--ui-vw, 1vw) * ${vw}));`)
     expect(body).toContain(`max-block-size: min(${h}px, calc(var(--ui-vh, 1vh) * ${vh}));`)
+  })
+})
+
+describe("the opening question in the web's title face", () => {
+  it('draws it in Plus Jakarta Sans', () => {
+    expect(rule(frame, '.askuni2-lede')).toContain("font-family: 'UniWork Display',")
+  })
+
+  it('ships that face with the renderer, Vietnamese included', () => {
+    const faces = [...strip(frame).matchAll(/@font-face \{([^}]*)\}/g)].map((m) => m[1]!)
+    const files = faces
+      .filter((face) => face.includes("font-family: 'UniWork Display';"))
+      .map((face) => /url\('([^']+)'\)/.exec(face)![1]!)
+    expect(files.map((url) => url.split('/').at(-1)).sort()).toEqual([
+      'plus-jakarta-sans-latin-ext-wght-normal.woff2',
+      'plus-jakarta-sans-latin-wght-normal.woff2',
+      'plus-jakarta-sans-vietnamese-wght-normal.woff2',
+    ])
+    for (const url of files) expect(existsSync(resolve(dir, url)), url).toBe(true)
   })
 })

@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const en = {
-  redactMenuLabel: 'Hide the selection from AI',
+  redactMenuLabel: 'Hide the selection from Mind',
   redactDialogDesc:
     'The selection stays in the document and in the file; the model sees the placeholder below instead. Name it so the model knows what it stands for.',
   redactDialogScope:
-    "Hiding covers this app's AI. The CLI, MCP tools and headless export read the file directly, and they still see these words.",
+    'Hiding covers Mind in this app. The CLI, MCP tools and headless export read the file directly, and they still see these words.',
   redactDialogPlaceholder: 'Placeholder name, e.g. client phone',
   redactCancel: 'Cancel',
   redactInsert: 'Hide',
@@ -251,8 +251,8 @@ export const en = {
   appNotesPlaceholder: 'Click to add speaker notes (saved into the .pptx)',
   appNotesShow: 'Show notes',
   appNotesHide: 'Hide notes',
-  appAiRailExpand: 'Expand AI assistant',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Expand Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Slide {current} of {total}',
   appStatusBarReady: 'Ready',
   appMediaCloseTitle: 'Close (Esc)',

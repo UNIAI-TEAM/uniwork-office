@@ -67,6 +67,7 @@ import {
   createDocHistoryService,
   registerDocHistoryIpc,
 } from './doc-history-service'
+import type { AskUniFlagsReader } from '../uniwork-askuni/stream-service'
 import { registerUniworkAskUni } from '../uniwork-askuni'
 import { askUniDocBinding } from '../uniwork-askuni/doc-binding'
 import {
@@ -231,6 +232,8 @@ export interface UniworkDocsWiring {
    * its own rename IPC; no file moves. Absent in tests that do not open tabs.
    */
   notifyTitleRenamed?(path: string, title: string): void
+  /** the person renamed a document here; an open page has no file that would say so */
+  notifyDocumentRenamed?(documentId: string, title: string): void
   /** G5-09 S5: whether an AI turn is running in the editor showing `path` */
   isAiRunning?(path: string): boolean
   /** G5-09 S5: stops the AI turn running in the editor showing `path` */
@@ -521,6 +524,9 @@ export interface UniworkDocsHandle {
   /** G5-05u: the offline library (S3 tab, the tab menu's pin/unpin, S11 refusals) */
   offline: OfflineLibraryApi
   mayRevealDownload(sender: WebContents, path: string): boolean
+  /** true when this account's Ask UNI streams, which is what takes a document to ask about, and
+   *  the workspace is one of the account's: Mind cannot stand in any other */
+  mindAvailable(workspaceId: string): Promise<boolean>
   /** UNI-2068: quit - ends the zip downloads in flight and removes their temp files synchronously */
   disposeZipDownloads(): void
 }
@@ -1170,7 +1176,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     }),
   )
   // UNI-2069: Ask UNI (`uniwork:askuni:*`); its workspace list and current pick are the doclist's
-  registerUniworkAskUni(ipcMain, {
+  let mindFlags: AskUniFlagsReader | null = null
+  const askUni = registerUniworkAskUni(ipcMain, {
+    onFlags: (flags) => (mindFlags = flags),
     profile: () => uniworkDeploymentProfile(),
     authorized: (call) => authorizedRequest(call),
     isSignedIn: () => uniworkSessionIdentity() !== null,
@@ -1285,13 +1293,16 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   )
   ipcMain.handle(
     UNIWORK_DOC_CHANNELS.renameDocument,
-    (_event, documentId: unknown, name: unknown, options: unknown) =>
-      service.renameDocument(documentId as string, name as string, {
+    async (_event, documentId: unknown, name: unknown, options: unknown) => {
+      const result = await service.renameDocument(documentId as string, name as string, {
         shareWithWorkspace:
           typeof options === 'object' &&
           options !== null &&
           (options as { shareWithWorkspace?: unknown }).shareWithWorkspace === true,
-      }),
+      })
+      if (result.ok) wiring.notifyDocumentRenamed?.(documentId as string, result.value.title)
+      return result
+    },
   )
   ipcMain.handle(UNIWORK_DOC_CHANNELS.archiveDocument, (_event, documentId: unknown) =>
     service.archiveDocument(documentId as string),
@@ -1647,6 +1658,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     service,
     boundary,
     comments,
+    mindAvailable: async (workspaceId) =>
+      (await mindFlags?.flags())?.streamEnabled === true &&
+      (await askUni.checkWorkspace(workspaceId)) === null,
     aiBinding: (path) => uniworkAiBinding(service, path),
     capabilityRead: (orgId) => runtime.capabilityRead(orgId),
     offline: offlineApi,

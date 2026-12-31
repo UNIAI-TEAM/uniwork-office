@@ -45,6 +45,8 @@ export interface AskUniComposerBoxProps {
   rowEnd?: ReactNode
   /** replaces the default look of the Send / Stop button (Home styles its own) */
   sendClassName?: string
+  /** replaces the Send button's glyph */
+  sendIcon?: ReactNode
   /** data-slot of the footer, for the host's tests and styles */
   slot?: string
 }
@@ -182,7 +184,7 @@ export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
                 title={t('askUniSend')}
                 aria-label={t('askUniSend')}
               >
-                <IconSend size={16} />
+                {props.sendIcon ?? <IconSend size={16} />}
               </button>
             )}
           </span>

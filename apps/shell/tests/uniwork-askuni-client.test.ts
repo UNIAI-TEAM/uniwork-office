@@ -59,7 +59,7 @@ function client(
 afterEach(() => vi.restoreAllMocks())
 
 describe('request', () => {
-  it('posts the question to the workspace route with the device bearer and no model or effort', async () => {
+  it('posts the question to the workspace route with the device bearer, mode ask and no model or effort', async () => {
     const fetch = vi.fn<FetchLike>(async () => json(200, answer()))
     await client(fetch).ask({ ...REQ, conversationId: CONV })
     expect(fetch).toHaveBeenCalledTimes(1)
@@ -73,6 +73,7 @@ describe('request', () => {
       conversation_id: CONV,
       question: 'task nào quá hạn?',
       locale: 'vi',
+      mode: 'ask',
     })
   })
 
@@ -83,6 +84,7 @@ describe('request', () => {
       conversation_id: '',
       question: 'task nào quá hạn?',
       locale: 'en',
+      mode: 'ask',
     })
   })
 
@@ -226,6 +228,30 @@ describe('error codes', () => {
     const odd = [cit('S1'), cit('s2'), cit('x'.repeat(2000)), cit('S12'), cit('S12345678901234567')]
     const second = await client(async () => json(200, answer({ citations: odd }))).ask(REQ)
     expect(second.ok && second.message.citations.map((c) => c.sourceId)).toEqual(['S1', 'S12'])
+  })
+
+  it('keeps the sources that cite a place: a page, comment, message or moment', async () => {
+    const cit = (source_id: string, kind: string) => ({
+      source_id,
+      kind,
+      title: 't',
+      quote: 'q',
+      href: '/a/b/documents/d1',
+    })
+    const citations = [
+      cit('S1@p12', 'page'),
+      cit('S2@c1', 'comment'),
+      cit('S3@m4', 'message'),
+      cit('S4@09:15:12', 'moment'),
+      cit('S5@x1', 'page'),
+    ]
+    const result = await client(async () => json(200, answer({ citations }))).ask(REQ)
+    expect(result.ok && result.message.citations.map((c) => [c.sourceId, c.kind])).toEqual([
+      ['S1@p12', 'document'],
+      ['S2@c1', 'other'],
+      ['S3@m4', 'chat'],
+      ['S4@09:15:12', 'meeting'],
+    ])
   })
 
   it('anything else (500, 400, malformed body) -> error', async () => {

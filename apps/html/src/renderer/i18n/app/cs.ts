@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const cs = {
-  redactMenuLabel: 'Skrýt výběr před AI',
+  redactMenuLabel: 'Skrýt výběr před Mind',
   redactDialogDesc:
     'Slova zůstanou v dokumentu i v souboru; model uvidí jen zástupný symbol. Pojmenujte ho, aby věděl, co zastupuje.',
   redactDialogScope:
-    'Skrýtí se týká jen AI v této aplikaci. CLI, nástroje MCP a headless export čtou soubor přímo a tato slova stále vidí.',
+    'Skrýtí se týká jen Mind v této aplikaci. CLI, nástroje MCP a headless export čtou soubor přímo a tato slova stále vidí.',
   redactDialogPlaceholder: 'Název zástupného symbolu, např. telefon zákazníka',
   redactCancel: 'Zrušit',
   redactInsert: 'Skrýt',
@@ -49,7 +49,7 @@ export const cs = {
   previewNeedsSave: 'Relativní obrázky a styly se v náhledu zobrazí po uložení souboru',
   inspectHint: 'Klepnutím na prvek v náhledu ho vyberete, poklepáním upravíte text',
   nodeDynamic:
-    'Tento prvek vytvořil skript stránky a nemá zdroj; upravte ho přes zdrojový kód nebo AI',
+    'Tento prvek vytvořil skript stránky a nemá zdroj; upravte ho přes zdrojový kód nebo Mind',
   nodeDynamicShort: 'vytvořeno skriptem',
   nodeDirty: 'Skript stránky tento prvek změnil; úpravy zapsané do zdroje může skript přepsat',
   nodeDirtyShort: 'změněno skriptem',
@@ -191,6 +191,6 @@ export const cs = {
   replace: 'Nahradit',
   replaceAll: 'Nahradit vše',
   findTip: 'Najít a nahradit (⌘F)',
-  aiNotEnabled: 'AI není pro váš pracovní prostor zapnuta',
+  aiNotEnabled: 'Mind není pro váš pracovní prostor zapnut',
   viewOnly: 'Pouze pro čtení',
 } satisfies Record<keyof typeof zh, string>
