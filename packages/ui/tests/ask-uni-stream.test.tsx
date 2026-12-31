@@ -2,7 +2,11 @@
 import { act, createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AskUniStreamEvent, AskUniStreamStart } from '@genoffice/ai-provider/askuni'
+import {
+  asAskUniProposal,
+  type AskUniStreamEvent,
+  type AskUniStreamStart,
+} from '@genoffice/ai-provider/askuni'
 import {
   useAskUniStream,
   type AskUniAdapter,
@@ -63,6 +67,40 @@ describe('Ask UNI stream hook (adapter)', () => {
     vi.useRealTimers()
     await act(async () => root.unmount())
     host.remove()
+  })
+
+  describe('the mode', () => {
+    it('asks again in the mode in force now, not the one of the first press', async () => {
+      await mount({ workspaceId: 'ws-1', mode: 'auto' })
+      await ask()
+      await mount({ workspaceId: 'ws-1', mode: 'ask' })
+      await act(async () => {
+        api.retry()
+        await Promise.resolve()
+      })
+      expect(fake.stream.mock.calls.map((c) => (c[0] as { mode?: string }).mode)).toEqual([
+        'auto',
+        'ask',
+      ])
+    })
+
+    it('keeps the rows the finished message ended with', async () => {
+      await mount()
+      await ask()
+      const applied = asAskUniProposal({
+        id: 'p1',
+        messageId: 'm1',
+        tool: 'create_task',
+        status: 'applied',
+        updatedAt: '2027-01-01T03:00:00Z',
+      })!
+      await emit({
+        type: 'done',
+        requestId: 'r1',
+        message: message({ proposals: [applied] }),
+      })
+      expect(api.state.proposals).toEqual([applied])
+    })
   })
 
   describe('starting a turn', () => {

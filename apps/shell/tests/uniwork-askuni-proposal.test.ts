@@ -284,6 +284,23 @@ describe('commands that cross', () => {
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2)
   })
 
+  it('holds every row of a batch, so none is undone twice at once', async () => {
+    const gate = Promise.withResolvers<void>()
+    const fetch = vi.fn<FetchLike>(async () => {
+      await gate.promise
+      return json(200, row(ROW_A, { status: 'undone' }))
+    })
+    const { service } = setup(fetch)
+    const batch = service.undoMany({ ...at, ids: [ROW_A, ROW_B] })
+    const single = service.undo({ ...at, proposalId: ROW_B })
+    gate.resolve()
+    expect(await single).toEqual({ ok: false, error: 'busy', rows: [] })
+    await batch
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(await service.undoMany({ ...at, ids: [ROW_A, ROW_A] })).toMatchObject({ ok: false })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
   it('stops undoing when the account changes between two rows', async () => {
     let switchAccount = () => {}
     const s = setup(async () => {

@@ -416,3 +416,80 @@ describe('what a press must not run unseen', () => {
     expect(host.textContent).not.toContain('ENDED')
   })
 })
+
+describe('a batch whose answer was lost', () => {
+  const lost = (rows: AskUniProposal[], ids: string[] = []) => ({
+    ok: false as const,
+    error: 'unknown_outcome',
+    rows,
+    refused: ids.map((id) => ({ id, code: 'unknown_outcome' })),
+  })
+  const unknown = 'Chưa rõ kết quả. Mở mục đó để kiểm tra.'
+
+  it('says nothing once every row read again shows what was pressed', async () => {
+    api.applyMany.mockResolvedValue(lost([applied('r1'), applied('r2')]))
+    api.undoMany.mockResolvedValue(
+      lost(
+        ['r1', 'r2'].map((id) => row(id, { status: 'undone', updatedAt: '2027-01-01T03:00:20Z' })),
+        ['r1', 'r2'],
+      ),
+    )
+    await mount([row('r1'), row('r2')])
+    await press('Áp dụng tất cả')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    await press('Hoàn tác 2 thay đổi')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.textContent).not.toContain(unknown)
+  })
+
+  it('still says it when a row read again is not there yet', async () => {
+    api.applyMany.mockResolvedValue(lost([applied('r1'), row('r2', { status: 'applying' })]))
+    await mount([row('r1'), row('r2')])
+    await press('Áp dụng tất cả')
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+  })
+})
+
+describe('what the card cannot show whole', () => {
+  it('offers no Apply for a target whose name was cut to fit', async () => {
+    await mount([
+      row('r1', { preview: { target: { kind: 'task', id: '', title: 'x'.repeat(501) } } }),
+    ])
+    expect(button('Áp dụng')).toBeUndefined()
+  })
+
+  it('keeps the way to the web on a settled row it cannot draw', async () => {
+    await mount([row('r1', { tool: 'brand_new_tool', status: 'rejected' })])
+    await press('Mở UniWork trên web')
+    expect(api.openWeb).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the person picker while it searches', () => {
+  it('picks nothing with Enter from what the words before found', async () => {
+    api.lookup
+      .mockResolvedValueOnce([{ id: 'u1', title: 'An' }])
+      .mockReturnValue(new Promise(() => {}))
+    await mount([
+      row('r1', {
+        preview: {
+          fields: [{ field: 'assignee_id_x', type: 'person', from: null, to: 'Cũ', options: [] }],
+        },
+      }),
+    ])
+    await press('Sửa')
+    const input = host.querySelector('input[role="combobox"]') as HTMLInputElement
+    await act(async () => input.focus())
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Bì')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(input.value).toBe('Bì')
+    expect(host.textContent).not.toContain('Đã chọn: An')
+  })
+})

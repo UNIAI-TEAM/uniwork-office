@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import type {
   AskUniMessage,
   AskUniMessagesResult,
+  AskUniProposal,
   AskUniV2ErrorCode,
 } from '@genoffice/ai-provider/askuni'
 import type { AskUniStringKey } from '../strings-ask-uni'
@@ -10,6 +11,7 @@ import { useAskUniAdapter, type AskUniFeedbackApi } from './adapter'
 import { AskUniTurn, type AskUniTurnMessage } from './AskUniAnswer'
 import { runningLine } from './AskUniSteps'
 import { useProposalPatches } from './proposals/use-proposal-patches'
+import { newer } from './proposals/values'
 import type { AskUniStreamHandle } from './use-ask-uni-stream'
 import './ask-uni.css'
 
@@ -93,6 +95,19 @@ function ErrorMark(): ReactElement {
   )
 }
 
+/** `message` with the turn's rows on it: an applied one it lacks, a newer version of one it has */
+function withTurnRows(message: AskUniMessage, rows: AskUniProposal[]): AskUniMessage {
+  const byId = new Map((message.proposals ?? []).map((p) => [p.id, p]))
+  let changed = false
+  for (const row of rows) {
+    const had = byId.get(row.id)
+    if (had ? newer(row, had) === had : row.status !== 'applied') continue
+    byId.set(row.id, row)
+    changed = true
+  }
+  return changed ? { ...message, proposals: [...byId.values()] } : message
+}
+
 /**
  * The scrollable message area of Ask UNI: the stored turns of the conversation, then the live
  * question and answer until a reload holds them. The header and the composer belong to the panel.
@@ -157,8 +172,14 @@ export function AskUniThread({
   const streaming = state.status === 'streaming'
   // how many stored turns there were when the live turn started (null until the history has loaded)
   const [base, setBase] = useState<number | null>(null)
+  // the history had not been read when the turn started: its count cannot tell this turn apart
+  const [blind, setBlind] = useState(false)
   useEffect(() => {
-    if (streaming) setBase(conversationId === null ? 0 : loaded ? stored.length : null)
+    if (streaming) {
+      const count = conversationId === null ? 0 : loaded ? stored.length : null
+      setBase(count)
+      setBlind(count === null)
+    }
     // only a new question starts a turn; later loads must not move the base
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streaming, state.question])
@@ -176,21 +197,24 @@ export function AskUniThread({
   // the answer's own id: from `done`, or from the rows the turn announced before it was cut off
   const answerId = state.message?.id ?? state.proposals[0]?.messageId
   const inStore = !!answerId && stored.some((m) => m.id === answerId)
-  // a failed turn the server stored all the same: its question and answer are already listed
-  const storedFailed = state.status === 'error' && base !== null && stored.length >= base + 2
-  // a stopped turn has no message of its own: it is stored once the history grew by its question and partial answer,
-  // or, for a thread mounted after that (the dock was collapsed and expanded), when the history already ends with them
+  // without an id, a turn the server stored all the same is told by its question and answer at the
+  // end of a history that grew, or that was not read yet when the question was asked. Another
+  // turn arriving late grows the history too, so the count alone does not say it is this one
   const storedEnd = stored.slice(-2)
+  const endsWithTurn =
+    !answerId &&
+    storedEnd.length === 2 &&
+    storedEnd[0]?.role === 'user' &&
+    storedEnd[0].content === state.question &&
+    storedEnd[1]?.role === 'assistant'
+  const grew = base !== null && stored.length >= base + 2
+  const storedFailed = state.status === 'error' && endsWithTurn && (grew || blind)
+  // a stopped turn has no message of its own; a thread mounted after it (the dock was collapsed and
+  // expanded), or one that had not read the history, also asks for the stopped notice
   const storedStopped =
     state.status === 'stopped' &&
-    !state.message &&
-    ((base !== null && stored.length >= base + 2) ||
-      (mountedStopped.current &&
-        storedEnd.length === 2 &&
-        storedEnd[0]?.role === 'user' &&
-        storedEnd[0].content === state.question &&
-        storedEnd[1]?.role === 'assistant' &&
-        storedEnd[1].notice === 'stopped'))
+    endsWithTurn &&
+    (grew || ((mountedStopped.current || blind) && storedEnd[1]?.notice === 'stopped'))
   const sameConversation = state.conversationId === conversationId
   const live =
     state.status !== 'idle' && sameConversation && !inStore && !storedStopped && !storedFailed
@@ -241,7 +265,7 @@ export function AskUniThread({
         state.steps.length > 0
           ? runningLine(adapter.lang, state.steps, state.draft !== '', state.thinking)
           : t('askUniThinking')
-    } else if (state.status === 'done') status = t('askUniV2AnswerReady')
+    } else if (state.status === 'done' || storedFailed) status = t('askUniV2AnswerReady')
     else if (state.status === 'stopped') status = t('askUniV2NoticeStopped')
     else if (state.status === 'error') status = errorText()
   }
@@ -283,11 +307,15 @@ export function AskUniThread({
     liveRows.length > 0
   const liveFinished = state.status === 'done' || state.status === 'stopped'
 
+  // a history read before an Auto change landed lists the answer without it: what the turn
+  // announced is kept on it
+  const turnRows = sameConversation ? state.proposals : []
+
   // one keyed list: the live answer and the stored one it becomes share a key
   const turns = stored.map((m) => (
     <AskUniTurn
       key={m.id}
-      message={m}
+      message={m.id === answerId ? withTurnRows(m, turnRows) : m}
       userName={userName}
       conversationId={conversationId}
       proposalState={proposalState}

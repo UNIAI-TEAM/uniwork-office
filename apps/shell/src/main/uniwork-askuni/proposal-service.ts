@@ -84,29 +84,32 @@ function changesOf(raw: unknown): Record<string, string | null> | null {
 export function createAskUniProposalService(
   deps: AskUniProposalServiceDeps,
 ): AskUniProposalService {
-  /** the commands in flight, by account and row (or answer): one press, one request */
+  /** the commands in flight, by account and by each row and answer they hold: one press, one request */
   const running = new Map<string, { command: string; result: Promise<AskUniProposalResult> }>()
 
   /**
-   * `key` is what the command holds (a row, or an answer), `command` all of what it sends: the same
-   * press again shares the answer, a different one while it runs is refused unsent.
+   * `keys` are what the command holds (a row; for a batch the answer and every chosen row),
+   * `command` all of what it sends: the same press again shares the answer, a different one that
+   * touches any of them while it runs is refused unsent.
    */
   function once(
-    key: string,
+    keys: string[],
     command: unknown,
     call: (stale: () => boolean) => Promise<AskUniProposalResult>,
   ): Promise<AskUniProposalResult> {
     if (!deps.isSignedIn()) return Promise.resolve({ ok: false, error: 'signed_out', rows: [] })
     const scope = deps.scopeKey()
-    const scoped = `${scope}/${key}`
+    const scoped = keys.map((key) => `${scope}/${key}`)
     const sends = JSON.stringify(command)
-    const current = running.get(scoped)
+    const current = scoped.map((key) => running.get(key)).find((entry) => entry !== undefined)
     if (current) return current.command === sends ? current.result : Promise.resolve(BUSY)
     const stale = () => !deps.isSignedIn() || deps.scopeKey() !== scope
     const started = call(stale)
       .then((result) => (stale() ? GONE : result))
-      .finally(() => running.delete(scoped))
-    running.set(scoped, { command: sends, result: started })
+      .finally(() => {
+        for (const key of scoped) running.delete(key)
+      })
+    for (const key of scoped) running.set(key, { command: sends, result: started })
     return started
   }
 
@@ -137,7 +140,7 @@ export function createAskUniProposalService(
     const proposalId = idOf(r?.proposalId)
     const command = r ? commandOf(r) : null
     if (!conversationId || !messageId || !proposalId || !command) return BAD
-    return once(proposalId, command, async (stale) => {
+    return once([proposalId], command, async (stale) => {
       try {
         return { ok: true, rows: [await deps.client.command(proposalId, command)] }
       } catch (error) {
@@ -180,8 +183,9 @@ export function createAskUniProposalService(
       const ids = r.ids.map(idOf)
       if (ids.length < 1 || ids.some((id) => !id || !shown.has(id))) return BAD
       const chosen = ids as string[]
+      if (new Set(chosen).size !== chosen.length) return BAD
 
-      return once(messageId, [chosen, [...shown]], async (stale) => {
+      return once([messageId, ...chosen], [chosen, [...shown]], async (stale) => {
         // the route takes ids only, so the rows are read again right before the press is sent: a
         // row changed, added or gone since the card showed them stops everything
         let now: AskUniProposal[] | null
@@ -217,10 +221,11 @@ export function createAskUniProposalService(
       const ids = r.ids.map(idOf)
       if (ids.length < 1 || ids.length > ASKUNI_MAX_PROPOSALS || ids.some((id) => !id)) return BAD
       const chosen = ids as string[]
+      if (new Set(chosen).size !== chosen.length) return BAD
 
       // one row after another, as each would be undone alone: a refusal does not stop the rest,
       // another account or organization does
-      return once(messageId, ['undo', chosen], async (stale) => {
+      return once([messageId, ...chosen], ['undo', chosen], async (stale) => {
         const rows = new Map<string, AskUniProposal>()
         const refused: { id: string; code: string }[] = []
         for (const id of chosen) {

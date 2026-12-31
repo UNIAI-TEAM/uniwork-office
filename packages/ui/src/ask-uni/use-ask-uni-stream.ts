@@ -5,6 +5,7 @@ import type {
   AskUniProposal,
   AskUniStep,
   AskUniStreamEvent,
+  AskUniWriteMode,
   AskUniV2ErrorCode,
 } from '@genoffice/ai-provider/askuni'
 import type { AskUniAdapter, AskUniAdapterRequest } from './adapter'
@@ -43,6 +44,8 @@ export interface UseAskUniStreamOptions {
    * editor) the request carries no workspace id at all: main derives it from the asking tab.
    */
   workspaceId?: string | null
+  /** how Mind's changes are approved, read at each send; left out, the host's default applies */
+  mode?: AskUniWriteMode
   /** `run` named the conversation (a new one has no id before): the owner keeps it */
   onConversation?: (conversationId: string) => void
   /** the turn ended (done, Stop or error): refresh history, quota, ... */
@@ -179,8 +182,12 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
             ...s,
             status,
             thinking: '',
-            // of a stopped turn only what is known to be applied stays, until the store says more
-            proposals: status === 'stopped' ? s.proposals.filter(isApplied) : s.proposals,
+            // the finished message has the rows as they ended; of a stopped turn only what is known
+            // to be applied stays, until the store says more
+            proposals:
+              status === 'stopped'
+                ? (ev.message.proposals ?? s.proposals).filter(isApplied)
+                : (ev.message.proposals ?? s.proposals),
             message: ev.message,
             reloadTick: s.reloadTick + 1,
           }))
@@ -264,8 +271,10 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
       }
       const locale = input.locale ?? (host.lang === 'vi' ? 'vi' : 'en')
       // no workspace id when the host has none: the editor request is the question and its options
-      const req: AskUniAdapterRequest =
-        wsId === undefined ? { ...input, locale } : { ...input, workspaceId: wsId, locale }
+      // the mode in force now, so that "ask again" never sends the one of an earlier press
+      const { mode } = optionsRef.current
+      const sent = { ...input, ...(mode ? { mode } : {}), locale }
+      const req: AskUniAdapterRequest = wsId === undefined ? sent : { ...sent, workspaceId: wsId }
       let start: ReturnType<AskUniAdapter['stream']>
       try {
         start = host.stream(req)

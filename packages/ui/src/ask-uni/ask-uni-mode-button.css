@@ -1,8 +1,12 @@
 /* The mode button of Mind's box and its menu (UNI-3062), after the web's. Tokens only, logical CSS. */
 .askuni-mode {
-  position: relative;
   display: flex;
   min-inline-size: 0;
+}
+
+/* the menu hangs from the box's row, not from its button: in a narrow pane it stays inside the box */
+.mind-box-row:has(.askuni-mode) {
+  position: relative;
 }
 
 .askuni-mode-trigger {
@@ -65,8 +69,7 @@
   inset-inline-end: 0;
   z-index: 30;
   display: flex;
-  inline-size: 320px;
-  max-inline-size: 80vw;
+  inline-size: min(320px, 100%);
   flex-direction: column;
   padding: 4px;
   border: 1px solid var(--border);
@@ -120,19 +123,16 @@
   color: var(--text-secondary);
 }
 
+.mind-box-end:has(.askuni-mode-failed) {
+  flex-wrap: wrap;
+}
+
 .askuni-mode-failed {
-  position: absolute;
-  inset-block-end: calc(100% + 6px);
-  inset-inline-end: 0;
-  z-index: 30;
-  inline-size: max-content;
-  max-inline-size: 260px;
+  order: 1;
+  flex-basis: 100%;
   margin: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-8, 8px);
-  background: var(--surface);
   font-size: 12px;
+  text-align: end;
   color: var(--danger-text);
 }
 

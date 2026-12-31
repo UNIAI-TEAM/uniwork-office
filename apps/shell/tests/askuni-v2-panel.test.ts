@@ -507,22 +507,22 @@ describe('Ask UNI v2 panel', () => {
       await flush()
     }
 
+    const sentMode = () => (hookArgs() as { mode?: string }).mode
+
     it('has no button and names no mode while actions are not there', async () => {
       await mount()
       expect(modeButton()).toBeNull()
-      await typeAndSend('hi')
-      expect(mocks.stream.ask.mock.calls[0]![0]).not.toHaveProperty('mode')
+      expect(sentMode()).toBeUndefined()
     })
 
     it('sends the mode it shows, and the newly saved one after a change', async () => {
       withMode('ask')
       const save = saveMode({ ok: true, mode: 'auto' })
       await mount()
-      await typeAndSend('one')
+      expect(sentMode()).toBe('ask')
       await choose(2)
       expect(save).toHaveBeenCalledExactlyOnceWith({ mode: 'auto' })
-      await typeAndSend('two')
-      expect(mocks.stream.ask.mock.calls.map((c) => c[0].mode)).toEqual(['ask', 'auto'])
+      expect(sentMode()).toBe('auto')
     })
 
     it('keeps sending the old mode when the server did not save the new one', async () => {
@@ -531,8 +531,29 @@ describe('Ask UNI v2 panel', () => {
       await mount()
       await choose(2)
       expect(host.querySelector('.askuni-mode-failed')).not.toBeNull()
-      await typeAndSend('hi')
-      expect(mocks.stream.ask.mock.calls[0]![0].mode).toBe('ask')
+      expect(sentMode()).toBe('ask')
+    })
+
+    it('ends with the mode chosen last when an earlier save in another workspace is slow', async () => {
+      withMode('ask')
+      const first = Promise.withResolvers<AskUniModeResult>()
+      const save = vi
+        .fn<(req: { mode: 'ask' | 'auto' }) => Promise<AskUniModeResult>>()
+        .mockReturnValueOnce(first.promise)
+        .mockImplementation(async ({ mode }) => ({ ok: true, mode }))
+      Object.assign((window as unknown as { aiOffice: object }).aiOffice, {
+        askUniModeSet: save,
+      })
+      await mount()
+      await choose(2)
+      withMode('auto')
+      await mount({ workspaceId: 'ws-2' })
+      await choose(0)
+      expect(save).toHaveBeenCalledTimes(1)
+      await act(async () => first.resolve({ ok: true, mode: 'auto' }))
+      await flush()
+      expect(save.mock.calls.map((c) => c[0].mode)).toEqual(['auto', 'ask'])
+      expect(sentMode()).toBe('ask')
     })
 
     it('notes that Auto is held back only in a conversation that read outside text', async () => {

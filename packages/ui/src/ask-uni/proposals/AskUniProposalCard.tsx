@@ -157,11 +157,12 @@ export function AskUniProposalCard({
     const shown = rows.map((r) => ({ id: r.id, updatedAt: r.updatedAt }))
     const result = await send(() => api.applyMany({ ...at, ids, shown }))
     setBusy(false)
-    if (!result.ok) {
+    const applied = (id: string) => result.rows.some((r) => r.id === id && r.status === 'applied')
+    // a lost answer whose rows all read as applied did what was pressed
+    if (!result.ok && !(result.error === 'unknown_outcome' && ids.every(applied))) {
       if (result.error !== 'cancelled') setCardError(result.error)
       return
     }
-    const applied = (id: string) => result.rows.some((r) => r.id === id && r.status === 'applied')
     if (all && ids.every(applied)) {
       setBatch(ids)
       setBatchOpen(false)
@@ -182,9 +183,15 @@ export function AskUniProposalCard({
     const ids = undoable.map((r) => r.id)
     const result = await send(() => api.undoMany({ ...at, ids }))
     if (!result.ok && result.error !== 'cancelled') {
-      const refused = result.refused ?? ids.map((id) => ({ id, code: result.error }))
-      setErrors((e) => ({ ...e, ...Object.fromEntries(refused.map((r) => [r.id, r.code])) }))
-      setBatchOpen(true)
+      const undone = (id: string) => result.rows.some((r) => r.id === id && r.status === 'undone')
+      // a row whose lost answer reads as undone has nothing to warn about
+      const refused = (result.refused ?? ids.map((id) => ({ id, code: result.error }))).filter(
+        (r) => !(r.code === 'unknown_outcome' && undone(r.id)),
+      )
+      if (refused.length > 0) {
+        setErrors((e) => ({ ...e, ...Object.fromEntries(refused.map((r) => [r.id, r.code])) }))
+        setBatchOpen(true)
+      }
     }
     setBusy(false)
     setBarShown(false)

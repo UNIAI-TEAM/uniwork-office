@@ -115,7 +115,9 @@ export function AskUniPanel({
     setRefreshKey((k) => k + 1)
   }, [])
   const onSettled = useCallback(() => setRefreshKey((k) => k + 1), [])
-  const stream = useAskUniStream({ workspaceId, onConversation, onSettled })
+  // the mode the button shows, sent with every question; without one the app sends `ask`
+  const mode = writeModeState(selection.actions)?.mode
+  const stream = useAskUniStream({ workspaceId, mode, onConversation, onSettled })
 
   // another workspace has other conversations: start clean
   const streamRef = useRef(stream)
@@ -150,17 +152,21 @@ export function AskUniPanel({
       conversationId: conversation ?? undefined,
       ...(selection.model ? { model: selection.model } : {}),
       ...(selection.effort ? { effort: selection.effort } : {}),
-      // the mode the button shows; without one the app sends `ask`
-      ...(mode ? { mode } : {}),
     })
   }
-  const mode = writeModeState(selection.actions)?.mode
-  const saveMode = async (next: AskUniWriteMode) => {
-    const call = frameBridge().askUniModeSet
-    if (!call) return false
-    const r = await call({ mode: next })
-    if (r.ok) selection.setSavedMode(r.mode)
-    return r.ok
+  // one save at a time, also across workspaces (the mode is the person's): the one pressed last is
+  // the one the server and the button end with
+  const saving = useRef<Promise<unknown>>(Promise.resolve())
+  const saveMode = (next: AskUniWriteMode) => {
+    const saved = saving.current.then(async () => {
+      const call = frameBridge().askUniModeSet
+      if (!call) return false
+      const r = await call({ mode: next })
+      if (r.ok) selection.setSavedMode(r.mode)
+      return r.ok
+    })
+    saving.current = saved.catch(() => {})
+    return saved
   }
   // a conversation that read text the asker did not write holds Auto back
   const tainted = conversations.items.find((c) => c.id === conversationId)?.tainted === true

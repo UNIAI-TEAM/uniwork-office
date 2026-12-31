@@ -130,8 +130,9 @@ function ObjectField({
         value={query}
         onFocus={() => setItems((found) => found ?? [])}
         onChange={(e) => {
+          // what the old words found is not to be picked with Enter while the new ones search
           setQuery(e.target.value)
-          setItems((found) => found ?? [])
+          setItems([])
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && open) {
