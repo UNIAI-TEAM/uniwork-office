@@ -2446,6 +2446,11 @@ function revisionPPrChangeXml(changeJson: string): string | null {
   const oldFormat = Object.fromEntries(
     Object.entries(snapshot).filter(([, value]) => value !== null),
   ) as ParaFormat
+  // the editor's record holds tab stops and a drop cap as its nodes do, as JSON text
+  for (const field of ['tabStops', 'dropCap'] as const) {
+    const value: unknown = oldFormat[field]
+    if (typeof value === 'string') Object.assign(oldFormat, { [field]: JSON.parse(value) })
+  }
   const children: PPrChild[] = []
   if (old.styleId) {
     children.push({
