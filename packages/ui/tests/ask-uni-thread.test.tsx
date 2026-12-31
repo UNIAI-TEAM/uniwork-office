@@ -697,8 +697,15 @@ describe('a live turn becoming the stored one', () => {
       askUniText('en', 'askUniV2AnswerReady'),
     )
     // the next question drops the turn's own rows: the stored answer keeps the change
-    await render(fake, {} as AskUniProposalApi, state({ status: 'streaming', question: 'Next' }))
-    expect(undoShown()).not.toBeNull()
+    const undone = { ...undo, status: 'undone', updatedAt: '2027-01-01T03:00:02Z' }
+    const api = {
+      undo: vi.fn(async () => ({ ok: true as const, rows: [undone] })),
+    } as unknown as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming', question: 'Next' }))
+    await act(async () => (undoShown() as HTMLButtonElement).click())
+    // undone, the row stays on the answer that never listed it
+    expect(undoShown()).toBeNull()
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
   })
 
   it('keeps Retry when the same question’s old answer arrived before the server took this one up', async () => {
@@ -742,6 +749,24 @@ describe('a live turn becoming the stored one', () => {
     expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
     expect(host.querySelector('button[aria-label="Undo"]')).toBeNull()
     expect(host.textContent).not.toContain(askUniText('en', 'askUniNoticeUnavailable'))
+  })
+
+  it('says nothing of the words of an answer it only holds the card of', async () => {
+    const fake = fakeAdapter()
+    fake.loadMessages.mockResolvedValue({ ok: false, error: 'offline' })
+    const applied = asAskUniProposal({
+      ...rows[0],
+      mode: 'auto',
+      status: 'applied',
+      updatedAt: '2027-01-01T03:00:01Z',
+    })!
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming', proposals: [applied] }))
+    await render(fake, api, { ...failedTurn, state: { ...failedTurn.state, proposals: [applied] } })
+    await render(fake, api, state({ status: 'streaming', question: 'Next' }))
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
+    expect(host.querySelector('.askuni-v2-notice')).toBeNull()
+    expect(host.querySelector('button[aria-label="Copy"]')).toBeNull()
   })
 
   it('lets the history speak for an answer once it holds it, a later undo and all', async () => {

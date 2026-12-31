@@ -98,14 +98,16 @@ function ErrorMark(): ReactElement {
 /** an answer with an applied change that the history has not supplied yet */
 type OwedAnswer = Pick<AskUniMessage, 'content' | 'citations' | 'notice'> & { conversation: string }
 
-/** `message` with its known rows: an applied one it lacks, a newer version of one it has */
+/** `message` with its known rows: an applied or undone one it lacks, a newer version of one it has */
 function withKnownRows(message: AskUniMessage, rows: AskUniProposal[]): AskUniMessage {
   const byId = new Map((message.proposals ?? []).map((p) => [p.id, p]))
   let changed = false
   for (const row of rows) {
     if (row.messageId !== message.id) continue
     const had = byId.get(row.id)
-    if (had ? newer(row, had) === had : row.status !== 'applied') continue
+    // a waiting row the answer lacks was dropped: only what was applied comes back, undone or not
+    if (had ? newer(row, had) === had : row.status !== 'applied' && row.status !== 'undone')
+      continue
     byId.set(row.id, row)
     changed = true
   }

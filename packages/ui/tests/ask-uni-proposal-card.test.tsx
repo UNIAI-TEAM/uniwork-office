@@ -459,6 +459,21 @@ describe('a batch whose answer was lost', () => {
 })
 
 describe('a refused batch', () => {
+  it('drops an unknown once the history reads the row decided, and it stays dropped', async () => {
+    api.apply.mockResolvedValue({ ok: false, error: 'unknown_outcome', rows: [] })
+    await mount([row('r1'), row('r2', { level: 'l3' })])
+    await act(async () =>
+      (
+        [...rowsShown()[0]!.querySelectorAll('button')].find(
+          (b) => b.textContent === 'Áp dụng',
+        ) as HTMLButtonElement
+      ).click(),
+    )
+    expect(rowsShown()[0]!.querySelector('[role="alert"]')).not.toBeNull()
+    await mount([applied('r1'), row('r2', { level: 'l3' })])
+    expect(rowsShown()[0]!.querySelector('[role="alert"]')).toBeNull()
+  })
+
   it('keeps the unknown of an undo whose row still reads as it did', async () => {
     api.undo.mockResolvedValue({ ok: false, error: 'unknown_outcome', rows: [applied('r1')] })
     api.applyMany.mockResolvedValue({

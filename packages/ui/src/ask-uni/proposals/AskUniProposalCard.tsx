@@ -43,6 +43,8 @@ function refusal(t: ProposalText, lang: Lang, code: string, tool = ''): string {
 
 /** where an unanswered press left nothing to say: the row read again is decided */
 const DECIDED: Record<string, true> = { applied: true, rejected: true, undone: true, failed: true }
+/** a row that reached one of these since a press has moved past what that press said */
+const SUPERSEDES: Record<string, true> = { applied: true, rejected: true, undone: true }
 
 export function AskUniProposalCard({
   conversationId,
@@ -80,7 +82,8 @@ export function AskUniProposalCard({
 
   // one call at a time: every button waits
   const [busy, setBusy] = useState(false)
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  // what each row's last press was refused with, and the status it was pressed in
+  const [errors, setErrors] = useState<Record<string, { code: string; was: string }>>({})
   const [cardError, setCardError] = useState('')
   const [webFailed, setWebFailed] = useState(false)
   // plan rows are ticked until unticked here
@@ -124,7 +127,7 @@ export function AskUniProposalCard({
     pressed: AskUniProposal,
     call: () => Promise<AskUniProposalResult>,
   ): Promise<string | null> => {
-    setErrors((e) => ({ ...e, [pressed.id]: '' }))
+    setErrors((e) => ({ ...e, [pressed.id]: { code: '', was: pressed.status } }))
     setCardError('')
     setBusy(true)
     const result = await send(call)
@@ -138,7 +141,12 @@ export function AskUniProposalCard({
   }
   const press = async (pressed: AskUniProposal, call: () => Promise<AskUniProposalResult>) => {
     const code = await onRow(pressed, call)
-    if (code) setErrors((e) => ({ ...e, [pressed.id]: code }))
+    if (code) setErrors((e) => ({ ...e, [pressed.id]: { code, was: pressed.status } }))
+  }
+  /** nothing once the row was decided another way, told by a later command or by the history */
+  const errorOf = (p: AskUniProposal): string => {
+    const e = errors[p.id]
+    return e && !(e.was !== p.status && SUPERSEDES[p.status]) ? e.code : ''
   }
 
   const pending = rows.filter((r) => r.status === 'pending')
@@ -151,23 +159,12 @@ export function AskUniProposalCard({
   const applyAll = plan || readOnly ? [] : steps.filter(applicable)
   const unsaved = pending.some((r) => editing.has(r.id))
 
-  /** what these rows said of an earlier press is out of date: the server has answered for them */
-  const clearRowErrors = (answered: AskUniProposal[]) =>
-    setErrors((e) => ({ ...e, ...Object.fromEntries(answered.map((r) => [r.id, ''])) }))
-
   const approve = async (ids: string[], all: boolean) => {
     setCardError('')
     setBusy(true)
     const shown = rows.map((r) => ({ id: r.id, updatedAt: r.updatedAt }))
     const result = await send(() => api.applyMany({ ...at, ids, shown }))
     setBusy(false)
-    // a row decided since this press drops what an older press said of it; one that reads as it
-    // did keeps the warning
-    clearRowErrors(
-      result.rows.filter(
-        (r) => DECIDED[r.status] && rows.find((p) => p.id === r.id)?.status !== r.status,
-      ),
-    )
     const applied = (id: string) => result.rows.some((r) => r.id === id && r.status === 'applied')
     // a lost answer whose rows all read as applied did what was pressed
     if (!result.ok && !(result.error === 'unknown_outcome' && ids.every(applied))) {
@@ -193,7 +190,6 @@ export function AskUniProposalCard({
     setBusy(true)
     const ids = undoable.map((r) => r.id)
     const result = await send(() => api.undoMany({ ...at, ids }))
-    clearRowErrors(result.rows.filter((r) => r.status === 'undone'))
     if (!result.ok && result.error !== 'cancelled') {
       const undone = (id: string) => result.rows.some((r) => r.id === id && r.status === 'undone')
       // a row whose lost answer reads as undone has nothing to warn about
@@ -201,7 +197,8 @@ export function AskUniProposalCard({
         (r) => !(r.code === 'unknown_outcome' && undone(r.id)),
       )
       if (refused.length > 0) {
-        setErrors((e) => ({ ...e, ...Object.fromEntries(refused.map((r) => [r.id, r.code])) }))
+        const said = refused.map((r) => [r.id, { code: r.code, was: 'applied' }] as const)
+        setErrors((e) => ({ ...e, ...Object.fromEntries(said) }))
         setBatchOpen(true)
       }
     }
@@ -220,7 +217,7 @@ export function AskUniProposalCard({
       // a waiting step of a plan the web approves has no button of its own here either
       readOnly={readOnly || (planOnWeb && p.status === 'pending' && !ownApply(p))}
       busy={busy}
-      error={errors[p.id] ? refusal(t, lang, errors[p.id]!, p.tool) : ''}
+      error={errorOf(p) ? refusal(t, lang, errorOf(p), p.tool) : ''}
       lookup={api.lookup}
       editing={editing.has(p.id)}
       onEditing={(open) =>

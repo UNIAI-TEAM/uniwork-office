@@ -83,6 +83,12 @@ describe('AskUniModeButton', () => {
     )
   })
 
+  it('still says a save that failed where there is no mode to show', async () => {
+    await mount({ ceiling: 'off', mode: '', failed: true })
+    expect(trigger()).toBeNull()
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+  })
+
   it('Escape closes the menu and goes no further', async () => {
     await mount({ ceiling: 'auto', mode: 'ask' })
     // above the React root, where the screen's own Escape would listen

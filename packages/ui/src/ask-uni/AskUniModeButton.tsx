@@ -68,7 +68,13 @@ export function AskUniModeButton({
     return () => document.removeEventListener('pointerdown', outside)
   }, [open])
 
-  if (!state) return null
+  const failure = failed ? (
+    <p role="alert" className="askuni-mode-failed">
+      {t('mode.save_failed')}
+    </p>
+  ) : null
+  // a save can fail after the box it was pressed in went to one with no mode to show
+  if (!state) return failure
 
   const close = () => {
     setOpen(false)
@@ -164,11 +170,7 @@ export function AskUniModeButton({
           </div>
         ) : null}
       </div>
-      {failed ? (
-        <p role="alert" className="askuni-mode-failed">
-          {t('mode.save_failed')}
-        </p>
-      ) : null}
+      {failure}
     </>
   )
 }
