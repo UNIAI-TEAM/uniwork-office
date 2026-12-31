@@ -229,16 +229,16 @@ describe('DocumentsHome source rows at the workspace root (UNI-1961 item 1)', ()
     expect(host.querySelector('.dh-docs-section .dh-section-count')?.textContent).toBe('4')
   })
 
-  it('From elsewhere lists the source files newest first: no Access column, editor = owner', async () => {
+  it('From elsewhere lists the source files newest first: "—" under Ai thấy, editor = owner', async () => {
     await renderHome('vi', 'elsewhere')
     expect(api.uniworkListSources).toHaveBeenCalledWith({ workspaceId: 'ws-1' })
     expect(rowKeys()).toEqual(['source:src-1', 'source:src-2'])
     const row = host.querySelector<HTMLElement>('.dh-doc-row[data-source-id="src-1"]')!
     expect(row.querySelector('.dh-doc-open')?.textContent).toBe('Biên bản họp.docx')
-    expect(row.querySelector('.dh-cell-access')).toBeNull()
-    expect(row.querySelector('.dh-cell-person')?.textContent).toContain('Minh Trần')
+    expect(row.querySelector('.dh-cell-access')?.textContent?.trim()).toBe('—')
+    expect(row.querySelector('.dh-cell-time')?.textContent).toContain('Minh Trần')
     const ownerless = host.querySelector<HTMLElement>('.dh-doc-row[data-source-id="src-2"]')!
-    expect(ownerless.querySelector('.dh-cell-person')?.textContent?.trim()).toBe('—')
+    expect(ownerless.querySelector('.dh-cell-time .dh-person-name')).toBeNull()
   })
 
   it('a source row downloads on its primary click and offers Show in folder', async () => {
@@ -526,25 +526,22 @@ describe('DocumentsHome Size column and short dates (UNI-1961 item 2)', () => {
   )
 
   it.each([
-    ['vi', 'vi-VN', 'Dung lượng', '1,2 MB'],
-    ['en', 'en-US', 'Size', '1.2 MB'],
+    ['vi', 'vi-VN'],
+    ['en', 'en-US'],
   ] as const)(
-    '%s: a source row on From elsewhere has the same size and date formats (UNI-2047 F-14)',
-    async (lang, locale, size, srcSize) => {
+    '%s: a source row on From elsewhere has the web columns and the shared date format',
+    async (lang, locale) => {
       await renderHome(lang, 'elsewhere')
       const heads = Array.from(
         host.querySelectorAll<HTMLElement>('.dh-doc-head > [role="columnheader"]'),
       )
       expect(heads.map((el) => el.className)).toEqual([
         'dh-col-name',
-        'dh-col-person',
+        'dh-col-access',
         'dh-col-time',
-        'dh-col-size',
         'dh-col-actions',
       ])
-      expect(heads[3]?.textContent).toBe(size)
-      expect(cell('[data-source-id="src-1"]', 'dh-cell-size')).toBe(srcSize)
-      expect(cell('[data-source-id="src-1"]', 'dh-cell-time')).toBe(
+      expect(cell('[data-source-id="src-1"]', 'dh-cell-time')).toContain(
         formatListDate('2026-10-19T08:00:00.000Z', new Date(), locale),
       )
     },

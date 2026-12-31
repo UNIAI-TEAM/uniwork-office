@@ -343,8 +343,9 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
     expect(source.style.gridTemplateColumns).toBe(
       host.querySelector<HTMLElement>('.dh-doc-head')!.style.gridTemplateColumns,
     )
-    expect(source.querySelector('[data-col="updated"]')?.textContent).toBe('Hôm qua, 16:30')
-    expect(source.querySelector('[data-col="size"]')?.textContent).toBe('4,8 MB')
+    // who and when in one cell, as the web; the size has no column
+    expect(source.querySelector('[data-col="updated"]')?.textContent).toContain('Hôm qua, 16:30')
+    expect(source.querySelector('[data-col="size"]')).toBeNull()
     // no checkbox: a source file cannot be selected
     expect(source.querySelector('input[type="checkbox"]')).toBeNull()
   })

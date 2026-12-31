@@ -2932,6 +2932,9 @@ export function DocumentsHome({
     return { kind: 'key', key: getDocumentsHomeNavEntry(subView).labelKey }
   }, [subView, folderId, index, resolvedMyFolderId, myFolderLabel, shownPath])
   const driveFolder = drive.scope.kind === 'folder' ? drive.scope.folder : null
+  // one module picked in Từ nơi khác names the page (web)
+  const pickedSource =
+    subView === 'elsewhere' ? ELSEWHERE_SOURCES.find((row) => row.source === elsewhereSource) : null
   const currentHeading =
     subView === 'google-drive'
       ? driveFolder
@@ -2939,9 +2942,11 @@ export function DocumentsHome({
         : drive.selectedConnection
           ? t('uhNavDriveAccount', { email: drive.selectedConnection.googleEmail })
           : t('uhNavGoogleDrive')
-      : currentHeadingSpec.kind === 'literal'
-        ? currentHeadingSpec.text
-        : t(currentHeadingSpec.key)
+      : pickedSource
+        ? t(pickedSource.labelKey)
+        : currentHeadingSpec.kind === 'literal'
+          ? currentHeadingSpec.text
+          : t(currentHeadingSpec.key)
   const emptyMessageKey = useMemo<StringKey | null>(() => {
     if (query.length > 0) return null
     if (hasActiveFilters(filters) || (subView === 'recent' && recentSegment !== 'all')) {
@@ -3673,7 +3678,6 @@ export function DocumentsHome({
                       ? sourceAuthorsOf(sources.items)
                       : knownAuthors
                 }
-                hideTypes={subView === 'elsewhere' ? ['page'] : undefined}
                 lead={
                   // the segment needs the server's last_activity: without it (or an empty pick) it is not offered
                   recentView &&

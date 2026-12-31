@@ -377,9 +377,8 @@
       {
         "columns": [
           "name",
-          "editor",
+          "access",
           "updated",
-          "size",
           "actions"
         ],
         "screen": "elsewhere",
@@ -388,28 +387,25 @@
       {
         "columns": [
           "name",
-          "editor",
-          "updated",
-          "size",
-          "actions"
-        ],
-        "screen": "elsewhere",
-        "width": 608
-      },
-      {
-        "columns": [
-          "name",
-          "editor",
+          "access",
           "updated",
           "actions"
         ],
         "screen": "elsewhere",
-        "width": 607
+        "width": 624
       },
       {
         "columns": [
           "name",
-          "editor",
+          "updated",
+          "actions"
+        ],
+        "screen": "elsewhere",
+        "width": 623
+      },
+      {
+        "columns": [
+          "name",
           "updated",
           "actions"
         ],
@@ -423,7 +419,7 @@
           "actions"
         ],
         "screen": "elsewhere",
-        "width": 511
+        "width": 384
       },
       {
         "columns": [

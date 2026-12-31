@@ -137,10 +137,6 @@ export const ru = {
   dlElsewhereUnavailableTitle: 'Раздел «Из других мест» пока недоступен на этом сервере',
   dlElsewhereUnavailableHint:
     'Сервер UniWork нужно обновить, чтобы он мог показывать файлы, отправленные в чате, встречах, почте и задачах. Попросите администратора обновить его и повторите попытку.',
-  dlSourceOriginChat: 'Отправлено в чате',
-  dlSourceOriginTask: 'Из задачи',
-  dlSourceOriginMeeting: 'Из встречи',
-  dlSourceOriginEmail: 'Из письма',
   dlSideSourceChat: 'Чат',
   dlSideSourceMeeting: 'Встречи',
   dlSideSourceEmail: 'Почта',

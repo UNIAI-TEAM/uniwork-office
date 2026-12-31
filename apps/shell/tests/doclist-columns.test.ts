@@ -96,21 +96,18 @@ describe('the narrow ladder hides Ai thấy first, then the face of Sửa gần 
     expect(showsEditorFace('workspace', 528)).toBe(true)
     expect(showsEditorFace('workspace', 527)).toBe(false)
     expect(showsEditorFace('workspace')).toBe(true)
-    // the screens with their own editor and date columns have no merged face
+    // the device list has its own date column and no editor
     expect(showsEditorFace('device', WIDE)).toBe(false)
-    expect(showsEditorFace('elsewhere', WIDE)).toBe(false)
+    expect(showsEditorFace('elsewhere', WIDE)).toBe(true)
   })
 
-  // RV-3: Từ nơi khác draws neither Chọn nor Truy cập, so its rungs budget neither (32 + 128 px less than
-  // the workspace list): Người sửa joins at 32 rem, Dung lượng at 38 rem
-  it('Từ nơi khác budgets no Chọn and no Truy cập column in its rungs', () => {
+  // RV-3 / UNI-3045: Từ nơi khác draws no Chọn (32px less than the workspace list) and merges who
+  // and when, as the web: Ai thấy joins at 39 rem
+  it('Từ nơi khác budgets no Chọn column in its rungs', () => {
     const at = (w: number) => columnsFor('elsewhere', w)
-    expect(at(2000)).toEqual(['name', 'editor', 'updated', 'size', 'actions'])
-    expect(at(608)).toContain('size')
-    expect(at(607)).not.toContain('size')
-    expect(at(512)).toContain('editor')
-    expect(at(511)).not.toContain('editor')
-    expect(at(2000)).not.toContain('access')
+    expect(at(2000)).toEqual(['name', 'access', 'updated', 'actions'])
+    expect(at(624)).toContain('access')
+    expect(at(623)).not.toContain('access')
   })
 
   it('Từ nơi khác goes compact only once Tên cannot keep its floor next to Cập nhật + Thao tác', () => {
@@ -206,11 +203,11 @@ describe('isSortable', () => {
     expect(isSortable('trash', 'activity')).toBe(false)
   })
 
-  it('the device list sorts Tên, Cập nhật and Dung lượng; Từ nơi khác also the editor', () => {
+  it('the device list sorts Tên, Cập nhật and Dung lượng; Từ nơi khác Tên and Sửa gần nhất', () => {
     expect(isSortable('device', 'editor')).toBe(false)
     expect(isSortable('device', 'size')).toBe(true)
-    expect(isSortable('elsewhere', 'editor')).toBe(true)
-    expect(isSortable('elsewhere', 'size')).toBe(true)
+    expect(isSortable('elsewhere', 'editor')).toBe(false)
+    expect(isSortable('elsewhere', 'size')).toBe(false)
   })
 })
 
@@ -220,11 +217,11 @@ describe('nextSort: a new column starts ascending for Tên/Người sửa, desce
       column: 'name',
       dir: 'asc',
     })
-    expect(nextSort('elsewhere', { column: 'updated', dir: 'desc' }, 'editor')).toEqual({
-      column: 'editor',
+    expect(nextSort('elsewhere', { column: 'updated', dir: 'desc' }, 'name')).toEqual({
+      column: 'name',
       dir: 'asc',
     })
-    expect(nextSort('elsewhere', { column: 'name', dir: 'asc' }, 'size')).toEqual({
+    expect(nextSort('device', { column: 'name', dir: 'asc' }, 'size')).toEqual({
       column: 'size',
       dir: 'desc',
     })

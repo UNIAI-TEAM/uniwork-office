@@ -141,11 +141,7 @@ describe('F-01: every list fits the box it is in', () => {
 })
 
 describe('F-06 / V7-1: the headers fit their label', () => {
-  it('Người sửa gần nhất has 148px (Tên gives 18px back), and an idle sort arrow takes no room', () => {
-    // Từ nơi khác keeps its own editor column; the other screens merge it into Sửa gần nhất
-    const tracks = tracksOf(trackOf(columnsFor('elsewhere', 2000), 'elsewhere'))
-    const columns = columnsFor('elsewhere', 2000)
-    expect(floorOf(tracks[columns.indexOf('editor')]!)).toBeGreaterThanOrEqual(148)
+  it('an idle sort arrow takes no room', () => {
     const css = src('uniwork-home/documents-home.css')
     expect(ruleOf(css, '.dh-sort-head:not(.sorted) .dh-sort-arrow')).toMatch(/display:\s*none;/)
     expect(css).toMatch(
@@ -154,8 +150,9 @@ describe('F-06 / V7-1: the headers fit their label', () => {
   })
 
   it('Dung lượng has 92px (Tên gives 8px back), wider than its 72px label plus the 16px padding', () => {
-    const columns = columnsFor('elsewhere', 2000)
-    const tracks = tracksOf(trackOf(columns, 'elsewhere'))
+    // the device list is the one that still has a size column
+    const columns = columnsFor('device', 2000)
+    const tracks = tracksOf(trackOf(columns, 'device'))
     expect(tracks[columns.indexOf('size')]).toBe('92px')
     expect(floorOf(tracks[columns.indexOf('name')]!)).toBe(158)
   })

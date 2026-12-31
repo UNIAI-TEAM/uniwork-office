@@ -135,10 +135,6 @@ export const th = {
   dlElsewhereUnavailableTitle: 'เซิร์ฟเวอร์นี้ยังไม่รองรับ “จากที่อื่น”',
   dlElsewhereUnavailableHint:
     'เซิร์ฟเวอร์ UniWork ของคุณต้องอัปเดตก่อนจึงจะแสดงไฟล์ที่ส่งในแชต การประชุม อีเมล และงานได้ โปรดขอให้ผู้ดูแลระบบอัปเดต แล้วลองอีกครั้ง',
-  dlSourceOriginChat: 'ส่งในแชต',
-  dlSourceOriginTask: 'จากงาน',
-  dlSourceOriginMeeting: 'จากการประชุม',
-  dlSourceOriginEmail: 'จากอีเมล',
   dlSideSourceChat: 'แชต',
   dlSideSourceMeeting: 'การประชุม',
   dlSideSourceEmail: 'อีเมล',

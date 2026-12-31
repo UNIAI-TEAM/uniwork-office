@@ -404,7 +404,7 @@ describe('Chia sẻ is one screen with two tabs (web SharedTabs, UNI-3045)', () 
 
 describe('the Từ nơi khác section: four module buttons (web SOURCE_KINDS)', () => {
   it.each([
-    ['vi', 'Từ nơi khác', ['Chat', 'Họp', 'Email', 'Công việc']],
+    ['vi', 'Từ nơi khác', ['Trò chuyện', 'Cuộc họp', 'Email', 'Công việc']],
     ['en', 'From elsewhere', ['Chat', 'Meetings', 'Email', 'Tasks']],
   ] as const)(
     '%s: a section labelled %s holding the rows in the web order',
@@ -456,7 +456,7 @@ describe('the Từ nơi khác section: four module buttons (web SOURCE_KINDS)', 
     const meeting = sourceRows().find((r) => r.dataset.source === 'meeting')
     await click(meeting)
     expect(lastCall('uniworkListSources')).toEqual({ workspaceId: 'ws-1', source: 'meeting' })
-    expect(host.querySelector('.dh-title')?.textContent).toBe('Từ nơi khác')
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Cuộc họp')
     expect(host.textContent).toContain('bien-ban.pdf')
     expect(sourceRows().map((r) => r.getAttribute('aria-current'))).toEqual([
       null,

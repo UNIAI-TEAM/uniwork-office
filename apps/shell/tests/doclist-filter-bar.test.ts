@@ -638,14 +638,14 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       expect(host.textContent).toContain('Bảng giá.pdf')
     })
 
-    it('keeps the other-source files under .pdf on From elsewhere, which offers no UniNote item', async () => {
+    it('keeps the other-source files under .pdf on From elsewhere, with every chip of the web', async () => {
       sources = [SOURCE]
       await mount('elsewhere')
       expect(host.textContent).toContain('Bảng giá.pdf')
       await openFilters()
-      expect(chipOfType('page')).toBeNull()
       expect(chipEls().map((el) => el.getAttribute('data-type'))).toEqual([
         'all',
+        'page',
         'docx',
         'xlsx',
         'pptx',

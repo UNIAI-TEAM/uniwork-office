@@ -137,10 +137,6 @@ export const ms = {
   dlElsewhereUnavailableTitle: 'Dari tempat lain belum tersedia pada pelayan ini',
   dlElsewhereUnavailableHint:
     'Pelayan UniWork anda perlu dikemas kini sebelum dapat memaparkan fail yang dihantar dalam Sembang, Mesyuarat, E-mel dan Tugasan. Minta pentadbir mengemas kininya, kemudian cuba lagi.',
-  dlSourceOriginChat: 'Dihantar dalam Sembang',
-  dlSourceOriginTask: 'Daripada tugasan',
-  dlSourceOriginMeeting: 'Daripada mesyuarat',
-  dlSourceOriginEmail: 'Daripada e-mel',
   dlSideSourceChat: 'Sembang',
   dlSideSourceMeeting: 'Mesyuarat',
   dlSideSourceEmail: 'E-mel',

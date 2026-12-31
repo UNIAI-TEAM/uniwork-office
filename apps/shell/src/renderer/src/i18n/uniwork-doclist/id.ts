@@ -135,10 +135,6 @@ export const id = {
   dlElsewhereUnavailableTitle: 'Dari tempat lain belum tersedia di server ini',
   dlElsewhereUnavailableHint:
     'Server UniWork Anda perlu diperbarui agar dapat menampilkan file yang dikirim di Obrolan, Rapat, Email, dan Tugas. Minta admin memperbaruinya, lalu coba lagi.',
-  dlSourceOriginChat: 'Dikirim di Chat',
-  dlSourceOriginTask: 'Dari tugas',
-  dlSourceOriginMeeting: 'Dari rapat',
-  dlSourceOriginEmail: 'Dari email',
   dlSideSourceChat: 'Chat',
   dlSideSourceMeeting: 'Rapat',
   dlSideSourceEmail: 'Email',

@@ -13,7 +13,7 @@ import {
 } from '../doclist/cells'
 import type { ColumnId } from '../doclist/columns'
 import { formatBytes, formatListDate } from '../doclist/format'
-import { openable, sourceOriginLine, sourceOriginParts } from './source-open-model'
+import { openable, sourceLocationOf } from './source-open-model'
 
 /** its menu: Open first when the file can be read here, then Download */
 export function sourceMenuItems(
@@ -42,7 +42,7 @@ export function sourceExtension(source: UniworkSourceFile): string {
  * UNI-1961: one "other sources" row of the Documents table - a file attached
  * in chat, a task, a meeting or email, listed on the From elsewhere page as the web does
  * (D documents-library-row.tsx). It has no level or scope (its page has no Access column), its
- * editor is the owner, and its name's sub-line says where it was sent (UNI-2047 F-04). Its
+ * editor is the owner, and a chat file's sub-line names its channel or conversation (web). Its
  * primary action (the name, Enter, a double click) is the web's: Open (view only) when the server
  * and an editor module allow it (UNI-1993), else Download; the menu lists Open first, then
  * Download.
@@ -68,7 +68,7 @@ export function DocumentsSourceRow({
   // null: the Từ nơi khác page, with its own editor, date and size columns
   const face = useEditorFace()
   const owner = source.owner?.name.trim() ?? ''
-  const origin = sourceOriginParts(source, t)
+  const location = sourceLocationOf(source)
   const primary = () => (openable(source) ? onOpen : onDownload)(source)
   const cellFor = (col: ColumnId) => {
     switch (col) {
@@ -80,11 +80,9 @@ export function DocumentsSourceRow({
               <button type="button" className="dh-doc-open" title={source.name} onClick={primary}>
                 {source.name}
               </button>
-              {origin && (
-                <span className="dh-doc-subpath" title={sourceOriginLine(source, t) ?? undefined}>
-                  {origin.module}
-                  {origin.module && origin.parent && ' · '}
-                  {origin.parent && <bdi>{origin.parent}</bdi>}
+              {location && (
+                <span className="dh-doc-subpath" title={location}>
+                  <bdi>{location}</bdi>
                 </span>
               )}
             </div>

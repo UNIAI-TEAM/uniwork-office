@@ -136,10 +136,6 @@ export const ar = {
   dlElsewhereUnavailableTitle: 'من أماكن أخرى غير متاحة على هذا الخادم بعد',
   dlElsewhereUnavailableHint:
     'يحتاج خادم UniWork لديك إلى تحديث ليتمكن من عرض الملفات المرسلة في الدردشة والاجتماعات والبريد والمهام. اطلب من مسؤول تحديثه ثم حاول مرة أخرى.',
-  dlSourceOriginChat: 'أُرسل في الدردشة',
-  dlSourceOriginTask: 'من مهمة',
-  dlSourceOriginMeeting: 'من اجتماع',
-  dlSourceOriginEmail: 'من بريد إلكتروني',
   dlSideSourceChat: 'الدردشة',
   dlSideSourceMeeting: 'الاجتماعات',
   dlSideSourceEmail: 'البريد الإلكتروني',

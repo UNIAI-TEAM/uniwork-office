@@ -137,10 +137,6 @@ export const pt = {
   dlElsewhereUnavailableTitle: 'De outros lugares ainda não está disponível neste servidor',
   dlElsewhereUnavailableHint:
     'O servidor UniWork precisa de uma atualização para mostrar os ficheiros enviados no Chat, Reuniões, Email e Tarefas. Peça a um administrador para atualizá-lo e tente novamente.',
-  dlSourceOriginChat: 'Enviado no chat',
-  dlSourceOriginTask: 'De uma tarefa',
-  dlSourceOriginMeeting: 'De uma reunião',
-  dlSourceOriginEmail: 'De um e-mail',
   dlSideSourceChat: 'Chat',
   dlSideSourceMeeting: 'Reuniões',
   dlSideSourceEmail: 'E-mail',

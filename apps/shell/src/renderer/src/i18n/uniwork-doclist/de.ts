@@ -141,10 +141,6 @@ export const de = {
   dlElsewhereUnavailableTitle: 'Von anderswo ist auf diesem Server noch nicht verfügbar',
   dlElsewhereUnavailableHint:
     'Ihr UniWork-Server muss aktualisiert werden, damit er Dateien aus Chat, Meetings, E-Mail und Aufgaben anzeigen kann. Bitten Sie eine Administratorin oder einen Administrator um das Update und versuchen Sie es dann erneut.',
-  dlSourceOriginChat: 'Im Chat gesendet',
-  dlSourceOriginTask: 'Aus einer Aufgabe',
-  dlSourceOriginMeeting: 'Aus einem Meeting',
-  dlSourceOriginEmail: 'Aus einer E-Mail',
   dlSideSourceChat: 'Chat',
   dlSideSourceMeeting: 'Meetings',
   dlSideSourceEmail: 'E-Mail',

@@ -82,8 +82,6 @@ export function visibleColumns(
 ): ColumnId[] {
   const ladder =
     specialPresent(screen, docs) || specialColumn(screen) === null ? screen : 'workspace'
-  // a source file of another module has no access level: its page has no Truy cập column (V-STATES
-  // F-04), rather than "—" on every row; `columnsFor('elsewhere')` already leaves it out
   return columnsFor(ladder, width, actionsExtra)
 }
 

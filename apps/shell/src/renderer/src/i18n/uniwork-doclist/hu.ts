@@ -137,10 +137,6 @@ export const hu = {
     'A más forrásokból származó fájlok ezen a kiszolgálón még nem érhetők el',
   dlElsewhereUnavailableHint:
     'A csevegésekben, értekezleteken, e-mailekben és feladatokban küldött fájlok listázásához frissíteni kell a UniWork-kiszolgálót. Kérje a rendszergazdát a frissítésre, majd próbálja újra.',
-  dlSourceOriginChat: 'Csevegésben küldve',
-  dlSourceOriginTask: 'Feladatból',
-  dlSourceOriginMeeting: 'Értekezletről',
-  dlSourceOriginEmail: 'E-mailből',
   dlSideSourceChat: 'Csevegés',
   dlSideSourceMeeting: 'Értekezletek',
   dlSideSourceEmail: 'E-mail',

@@ -80,13 +80,14 @@ describe('the model: the Từ nơi khác page', () => {
 
   it('has its own screen with the workspace columns minus Chọn: no screen column, nothing to select', () => {
     expect(screenOfSubView('elsewhere')).toBe('elsewhere')
-    expect(columnsFor('elsewhere')).toEqual(['name', 'editor', 'updated', 'size', 'actions'])
-    // narrow: Dung lượng, then Người sửa hide (it has no Truy cập column to hide)
+    expect(columnsFor('elsewhere')).toEqual(['name', 'access', 'updated', 'actions'])
+    // narrow: Ai thấy hides, as on the workspace list
     expect(columnsFor('elsewhere', 500)).toEqual(['name', 'updated', 'actions'])
     expect(defaultSort('elsewhere')).toEqual({ column: 'updated', dir: 'desc' })
     expect(isSortable('elsewhere', 'name')).toBe(true)
-    expect(isSortable('elsewhere', 'size')).toBe(true)
-    expect(isSortable('elsewhere', 'editor')).toBe(true)
+    expect(isSortable('elsewhere', 'updated')).toBe(true)
+    expect(isSortable('elsewhere', 'size')).toBe(false)
+    expect(isSortable('elsewhere', 'editor')).toBe(false)
     expect(isSortable('elsewhere', 'starred')).toBe(false)
   })
 
@@ -256,7 +257,8 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     await click(entry)
     expect(lastCall('uniworkListSources')).toEqual({ workspaceId: 'ws-1', source: 'chat' })
     expect(sourceIds()).toEqual(['s-new', 's-old'])
-    expect(host.querySelector('.dh-title')?.textContent).toBe('Từ nơi khác')
+    // one module picked names the page (web)
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Trò chuyện')
 
     await act(async () => {
       root.unmount()
@@ -279,10 +281,13 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     expect(sourceIds()).toEqual(['s-new', 's-old'])
   })
 
-  it('draws the shared table: Tên · Người sửa gần nhất · Cập nhật · Dung lượng · Thao tác, no Chọn, no Truy cập (a source file has no level), no screen column', async () => {
+  it('draws the web table: Tên · Ai thấy (a dash) · Sửa gần nhất (who and when) · Thao tác, no Chọn', async () => {
     await mount('elsewhere')
     expect(host.querySelector('[role="table"]')).not.toBeNull()
-    expect(headers()).toEqual(['name', 'editor', 'updated', 'size', 'actions'])
+    expect(headers()).toEqual(['name', 'access', 'updated', 'actions'])
+    expect(
+      host.querySelector('[data-source-id="s-old"] .dh-cell-access')?.textContent?.trim(),
+    ).toBe('—')
     expect(host.querySelector('input[type="checkbox"]')).toBeNull()
     expect(host.querySelector('.dh-subtitle')?.textContent).toBe(
       'Tệp được gửi trong Trò chuyện, Cuộc họp, Email và Công việc của workspace này',
@@ -304,10 +309,10 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     expect(localStorage.getItem(DOCLIST_SORT_KEY) ?? '').not.toContain('"workspace"')
   })
 
-  it('a type pick goes to the server as `types`; UniNote is not offered here; Người sửa and Cập nhật narrow the loaded rows', async () => {
+  it('a type pick goes to the server as `types`, every chip as the web; Người sửa and Cập nhật narrow the loaded rows', async () => {
     await mount('elsewhere')
     await pickType(host, 'pdf')
-    expect(typeChip(host, 'page')).toBeNull()
+    expect(typeChip(host, 'page')).not.toBeNull()
     expect(typeChip(host, 'docx')).not.toBeNull()
     expect(lastCall('uniworkListSources')).toMatchObject({ workspaceId: 'ws-1', types: ['pdf'] })
     // the authors are the file owners
@@ -323,6 +328,15 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     await pick('updatedBy', '')
     await pick('updatedFrom', '24h')
     expect(sourceIds()).toEqual(['s-new'])
+  })
+
+  it('takes the module as its title when one tile is picked, as the web', async () => {
+    await mount('elsewhere')
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Từ nơi khác')
+    await click(sidebarSlot.querySelector('.dl-side-tile[data-tone="blue"]'))
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Trò chuyện')
+    await click(sidebarSlot.querySelector('.dl-side-tile[data-tone="violet"]'))
+    expect(host.querySelector('.dh-title')?.textContent).toBe('Cuộc họp')
   })
 
   it('pages: Tải thêm asks for the next cursor and appends', async () => {
