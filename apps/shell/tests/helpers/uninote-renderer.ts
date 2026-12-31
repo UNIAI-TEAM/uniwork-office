@@ -52,6 +52,7 @@ const stubs: Record<string, string> = {
       return React.createElement(React.Fragment, null,
         React.createElement('textarea', {
           'data-title': true, value: m.title, onChange: (e) => m.changeTitle(e.target.value) }),
+        React.createElement('button', { onClick: () => m.changeIcon('🔥') }, 'pickIcon'),
         author ? React.createElement('span', { 'data-author': true }, author) : null,
         shares.isPending ? null : React.createElement('span', { 'data-access': true },
           shares.data.shares.length ? 'shared' : 'private'))

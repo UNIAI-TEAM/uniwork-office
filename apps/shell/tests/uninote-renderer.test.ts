@@ -763,6 +763,39 @@ describe('a page renamed in Documents while it is open', () => {
     expect(bridge.save).not.toHaveBeenCalled()
   }, 10_000)
 
+  const starred = { ...fresh, header: { ...header, icon: '🌟' } }
+  const sent = async (bridge: { save: ReturnType<typeof vi.fn> }, ui: { saveShortcut(): void }) => {
+    ui.saveShortcut()
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1))
+    return bridge.save.mock.calls[0]![0]
+  }
+
+  it('takes the new icon too when the icon was not touched here', async () => {
+    const { ui, bridge, rename } = await open5()
+    ui.editor().onChange({ type: 'doc', content: [{ type: 'paragraph' }] })
+    rename(starred)
+    await wait()
+    expect(await sent(bridge, ui)).toMatchObject({ icon: '🌟', title: 'Renamed', revision: '5' })
+  })
+
+  it('asks when the icon was changed here and there', async () => {
+    const { ui, bridge, rename } = await open5()
+    ui.press('pickIcon')
+    rename(starred)
+    await vi.waitFor(() => expect(ui.doc.querySelector('[data-conflict]')).toBeTruthy())
+    await wait(2300)
+    expect(bridge.save).not.toHaveBeenCalled()
+  }, 10_000)
+
+  it('keeps an icon chosen here when the one on the server did not move', async () => {
+    const { ui, bridge, rename } = await open5()
+    ui.press('pickIcon')
+    rename(fresh)
+    await wait()
+    expect(ui.doc.querySelector('[data-conflict]')).toBeNull()
+    expect(await sent(bridge, ui)).toMatchObject({ icon: '🔥', title: 'Renamed', revision: '5' })
+  })
+
   it('asks too when the words on the server moved with the name', async () => {
     const { ui, bridge, rename } = await open5()
     ui.editor().onChange({ type: 'doc', content: [{ type: 'paragraph' }] })
