@@ -103,6 +103,19 @@ describe('slides read: comments', () => {
     expect(after.pages[0].commentCount).toBe(1)
   })
 
+  it('lists only the comments of the slide --slide asks for', async () => {
+    const deck = await deckWithComments()
+    const listed = async (slide: string) =>
+      (await readJson(deck, '--slide', slide, '--comments')).detail.comments.map(
+        (c: { slide: number; text: string }) => [c.slide, c.text],
+      )
+    expect(await listed('0')).toEqual([
+      [0, 'Tighten the title'],
+      [0, 'Check the numbers'],
+    ])
+    expect(await listed('1')).toEqual([[1, 'Closing remark']])
+  })
+
   it('leaves commentCount off clean slides and lists comments as an empty array', async () => {
     const deck = await plainDeck()
     const detail = (await readJson(deck, '--comments')).detail

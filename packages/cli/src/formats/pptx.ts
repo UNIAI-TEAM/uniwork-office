@@ -257,10 +257,14 @@ export function describeLayouts(opened: OpenedPptx): LayoutSummary[] {
   }))
 }
 
-/** Every review comment on the deck, with the slide it sits on and the authorId / idx deleteComment takes. */
-export function listDeckComments(opened: OpenedPptx): SlideCommentSummary[] {
+/**
+ * The review comments of the deck, or of slide `only`, with the slide each sits on and the
+ * authorId / idx deleteComment takes.
+ */
+export function listDeckComments(opened: OpenedPptx, only?: number): SlideCommentSummary[] {
   const out: SlideCommentSummary[] = []
   opened.deck.slides.forEach((slide, index) => {
+    if (only !== undefined && index !== only) return
     for (const c of getSlideComments(opened.archive, slide.path)) {
       out.push({
         slide: index,
