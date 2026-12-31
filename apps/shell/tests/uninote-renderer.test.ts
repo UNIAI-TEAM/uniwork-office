@@ -277,6 +277,46 @@ describe("why a page is read only, in the web's strips", () => {
     expect(editHere).toHaveBeenCalledTimes(1)
   })
 
+  // taking the page back must not put the server's text over work nobody saved
+  it('keeps a restored draft when the page is taken back, and saves it', async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        note,
+        draft: { title: 'Typed', icon: null, content: note.content, revision: '4' },
+        editable: false,
+        holder: { kind: 'self' },
+        language: 'vi',
+        dark: false,
+      })
+      .mockResolvedValue({ ok: true, note, editable: true, language: 'vi', dark: false })
+    const { ui, bridge } = await start({ load, editHere: vi.fn(async () => true) })
+    ui.press('editHere')
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    expect(bridge.save.mock.calls[0]![0]).toMatchObject({ title: 'Typed', revision: '4' })
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(ui.doc.querySelector('[data-title]')).toHaveProperty('value', 'Typed')
+  })
+
+  it('keeps what was typed when the lock was lost and taken back', async () => {
+    let lock: (held: boolean, holder?: unknown) => void = () => {}
+    const onLock = (fn: typeof lock) => ((lock = fn), () => {})
+    // the page moved while somebody else held it
+    const save = vi.fn(async () => ({ ok: false, error: 'conflict', currentRevision: '7' }))
+    const { ui, bridge } = await start({ onLock, save, editHere: vi.fn(async () => true) })
+    ui.type('[data-title]', 'Typed')
+    lock(false, { kind: 'self' })
+    await vi.waitFor(() => expect(ui.doc.querySelector('[data-lock]')).toBeTruthy())
+    ui.press('editHere')
+    await vi.waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 3000 })
+    expect(bridge.load).toHaveBeenCalledTimes(1)
+    expect(ui.doc.querySelector('[data-title]')).toHaveProperty('value', 'Typed')
+    // after the first read the page was never called saved
+    expect(bridge.dirty.mock.calls.slice(1).map((c) => c[0])).not.toContain(false)
+    expect(bridge.dirty).toHaveBeenLastCalledWith(true, expect.objectContaining({ title: 'Typed' }))
+  })
+
   it('offers to edit once nobody holds the page any more', async () => {
     let lock: (held: boolean, holder?: unknown) => void = () => {}
     const onLock = (fn: typeof lock) => ((lock = fn), () => {})

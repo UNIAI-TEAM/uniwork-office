@@ -304,7 +304,19 @@ function Note({
   const mayNotEdit = initial.editable === false
   const takeBack = async () => {
     try {
-      if (await bridge.editHere()) await reload()
+      if (!(await bridge.editHere())) return
+      const s = local.current
+      // only a page with nothing of its own is read again
+      if (s.sequence === s.saved && !s.unlanded) return await reload()
+      // Work nobody saved stays in this editor. The save carries the revision it was written
+      // on, so a page that moved meanwhile answers with the conflict flow.
+      s.held = true
+      s.blocked = false
+      s.allowed = true
+      setHolder(null)
+      setEditable(true)
+      setStatus(s.sequence === s.saved ? 'saved' : 'pending')
+      await flush()
     } catch {
       setStatus('lock')
     }
