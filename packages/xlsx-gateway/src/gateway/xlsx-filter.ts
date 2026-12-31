@@ -1,7 +1,7 @@
-import { formatRangeRef, parseRange } from '../domain/cell-address'
+import { formatRangeRef } from '../domain/cell-address'
 import { rowsFromFilterMask, validFilterRowMask } from '../shared/filter-row-mask'
 import { areaOnGrid } from '../shared/grid-bounds'
-import { readAttribute } from './xlsx-sheets'
+import { decodeAttribute, readAttribute } from './xlsx-sheets'
 
 /// Writes a declarative filter snapshot into worksheet XML: the
 /// `<autoFilter>` element (with per-column value / custom criteria) plus row
@@ -179,10 +179,9 @@ function serializeAutoFilter(
 ): string {
   const ref = formatRangeRef(areaOnGrid(filter.range), 'explicit')
   // colIds count from the left edge: another corner is another filter
-  const existingRef = existing && readAttribute(existing, 'ref')?.replaceAll('$', '')
-  const corner = existingRef ? parseRange(existingRef) : undefined
-  const sameFilter =
-    corner?.startRow === filter.range.startRow && corner.startColumn === filter.range.startColumn
+  const cornerOf = (range: string) => range.replaceAll('$', '').split(':')[0]!.trim()
+  const existingRef = decodeAttribute(readAttribute(existing ?? '', 'ref') ?? '')
+  const sameFilter = cornerOf(existingRef) === cornerOf(ref)
   const width = filter.range.endColumn - filter.range.startColumn + 1
   const columns = serializeColumns(filter.columns, 0, width, sameFilter ? existing : undefined)
   return columns === ''

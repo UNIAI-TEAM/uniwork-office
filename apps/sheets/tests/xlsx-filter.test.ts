@@ -131,6 +131,13 @@ describe('applyFilterState', () => {
       }
     })
 
+    it('do not stop the save over an unusual or broken old range', () => {
+      const saved = (ref: string) =>
+        applyFilterState(sheet.replace('B2:D10', ref), { ...state, filter: south })
+      expect(saved('B2&#58;D10')).toContain(kept)
+      expect(saved('#REF!')).toContain(region('South'))
+    })
+
     it('go with a column the filter no longer covers', () => {
       const narrow = { ...range, endColumn: 2 }
       const filter = { ...south, range: narrow }
