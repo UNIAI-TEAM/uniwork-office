@@ -86,7 +86,7 @@ import {
 } from './xlsx-filter'
 import { decodeOoxmlPart } from './xlsx-namespace'
 import { resolvedStyleEntries } from './xlsx-style-entries'
-import { escapeRegExp, readAttribute as readXmlAttribute } from './xlsx-sheets'
+import { readAttribute as readXmlAttribute } from './xlsx-sheets'
 import { cloneSheetParts, renameTablesInWorksheet } from './xlsx-sheet-clone'
 import type { SheetAllocation, SheetEditPlan, SheetElement } from './xlsx-sheets'
 import {

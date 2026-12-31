@@ -231,7 +231,6 @@ import {
   pinnedStripLimit,
   unpinnedParts,
   windowLoadsBand,
-  type Band,
   type PinnedPanes,
 } from './pinned-panes'
 
