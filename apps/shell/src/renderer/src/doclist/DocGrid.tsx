@@ -9,8 +9,7 @@ import {
   type DocumentsHomeTableRow,
 } from '../uniwork-home/documents-home-model'
 import type { UniworkSourceFile } from '../../../shared/home-api'
-import { sourceExtension, sourceMenuItems } from '../uniwork-home/DocumentsSourceRow'
-import { openable } from '../uniwork-home/source-open-model'
+import { sourceExtension, sourceMenuItems, sourcePrimary } from '../uniwork-home/DocumentsSourceRow'
 import { levelLine } from './access'
 import { canShareRow } from './share-gate'
 import { Person } from './cells'
@@ -180,7 +179,7 @@ export function DocGrid({
                 type="button"
                 className="dh-grid-open"
                 title={source.name}
-                onClick={() => (openable(source) ? onOpenSource : onDownloadSource)(source)}
+                onClick={() => sourcePrimary(source, onOpenSource, onDownloadSource)}
               >
                 <span
                   className="dh-continue-preview dh-grid-preview"

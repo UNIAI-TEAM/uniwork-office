@@ -517,6 +517,8 @@ export interface UniworkSourceFile {
   canSave: boolean
   /** UNI-3045: set when the row is a document already (minutes page): the root lists it as one */
   documentId?: string
+  /** `page` = a page of UniNote (a meeting's minutes), with no bytes to take; a file otherwise */
+  kind?: 'page'
 }
 
 export interface UniworkSourceListQuery {

@@ -565,6 +565,7 @@ function sourceFile(value: unknown): UniworkSourceFile {
     canOpenInApp: row.can_open_in_app === true,
     canSave: row.can_save === true,
     ...(text(row.document_id, 128) ? { documentId: text(row.document_id, 128) } : {}),
+    ...(row.kind === 'page' ? { kind: 'page' as const } : {}),
   }
 }
 

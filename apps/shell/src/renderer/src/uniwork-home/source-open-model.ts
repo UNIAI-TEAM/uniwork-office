@@ -65,9 +65,21 @@ export function sourceOpenExtension(
   return OPEN_EXTENSIONS.has(ext) ? ext : null
 }
 
-/** Open (view only) is the row's primary action; false means Download, as before */
+/** the app can view this file here */
 export function openable(source: SourceOpenFacts): boolean {
   return source.canOpenInApp === true && sourceOpenExtension(source) !== null
+}
+
+/**
+ * What opening a source row does, decided in one place as the web's `sourceOpenAction`: a row that
+ * is a document already is that document; else view only when the server and a module allow it;
+ * else Download.
+ */
+export function sourceOpenAction(
+  source: SourceOpenFacts & Pick<UniworkSourceFile, 'documentId'>,
+): 'document' | 'office' | 'download' {
+  if (source.documentId) return 'document'
+  return openable(source) ? 'office' : 'download'
 }
 
 /** what the Documents list does with a failed open (contract 3.4) */

@@ -170,6 +170,8 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     }
   }
 
+  let onOpenDocument: ReturnType<typeof vi.fn>
+
   const install = (next: Record<string, ReturnType<typeof vi.fn>>) => {
     api = next
     ;(window as unknown as { aiOffice: unknown; home: unknown }).aiOffice = api
@@ -182,6 +184,7 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     document.documentElement.lang = 'vi'
     vi.useFakeTimers({ toFake: ['Date'], now: NOW })
     sources = async () => ok({ items: SOURCES, nextCursor: null })
+    onOpenDocument = vi.fn()
     install(baseApi())
     host = document.createElement('div')
     sidebarSlot = document.createElement('div')
@@ -209,7 +212,7 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
           createElement(DocumentsHome, {
             workspaceId: 'ws-1',
             workspaces,
-            onOpenDocument: vi.fn(),
+            onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
           }),
@@ -516,6 +519,63 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
   it('an open folder lists none of them', async () => {
     await mount('my-folder')
     expect(sourceIds()).toEqual([])
+  })
+
+  // a meeting's minutes are a page and a document sent into chat is that document (web
+  // `sourceOpenAction`): each is opened by its id, there are no bytes of the module to take
+  const asDocuments = () => {
+    sources = async () =>
+      ok({
+        items: [
+          source({
+            id: 's-minutes',
+            source: 'meeting',
+            name: 'Biên bản họp tuần',
+            extension: '',
+            mimeType: '',
+            sizeBytes: 0,
+            documentId: 'd-minutes',
+            kind: 'page',
+            canSave: false,
+          }),
+          source({
+            id: 's-shared',
+            name: 'ke-hoach.docx',
+            extension: 'docx',
+            updatedAt: iso(2026, 10, 18, 10, 0),
+            documentId: 'd-shared',
+            canOpenInApp: true,
+            canSave: false,
+          }),
+        ],
+        nextCursor: null,
+      })
+    api.uniworkOpenNote = vi.fn(async () => true)
+    api.uniworkOpenSource = vi.fn(async () => ok({}))
+    api.uniworkDownloadSource = vi.fn(async () => ok({ path: null }))
+  }
+  const nameButton = (id: string) =>
+    host.querySelector<HTMLButtonElement>(`[data-source-id="${id}"] .dh-doc-open`)
+  const menuOf = async (id: string) => {
+    await click(host.querySelector(`[data-source-id="${id}"] .uw-row-menu-btn`))
+    return Array.from(document.querySelectorAll('[data-folder-action]')).map((el) => [
+      el.getAttribute('data-folder-action'),
+      el.textContent,
+    ])
+  }
+
+  it('a row that is a document opens it by its id, and offers no download', async () => {
+    asDocuments()
+    await mount()
+    await click(nameButton('s-minutes'))
+    expect(api.uniworkOpenNote).toHaveBeenCalledWith('ws-1', 'd-minutes')
+    await click(nameButton('s-shared'))
+    expect(onOpenDocument.mock.calls.map((c) => [c[0].id, c[0].title])).toEqual([
+      ['d-shared', 'ke-hoach.docx'],
+    ])
+    expect(api.uniworkDownloadSource).not.toHaveBeenCalled()
+    expect(api.uniworkOpenSource).not.toHaveBeenCalled()
+    expect(await menuOf('s-minutes')).toEqual([['open', 'Mở']])
   })
 
   it('the grid shows them as cards that open or download, with nothing to select', async () => {

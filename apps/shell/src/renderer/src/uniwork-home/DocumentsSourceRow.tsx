@@ -13,20 +13,41 @@ import {
 } from '../doclist/cells'
 import type { ColumnId } from '../doclist/columns'
 import { formatBytes, formatListDate } from '../doclist/format'
-import { openable, sourceLocationOf } from './source-open-model'
+import { sourceLocationOf, sourceOpenAction } from './source-open-model'
 
-/** its menu: Open first when the file can be read here, then Download */
+/** the row's primary action (the name, Enter, a double click, a card): open it, else download it */
+export function sourcePrimary(
+  source: UniworkSourceFile,
+  onOpen: (source: UniworkSourceFile) => void,
+  onDownload: (source: UniworkSourceFile) => void,
+): void {
+  ;(sourceOpenAction(source) === 'download' ? onDownload : onOpen)(source)
+}
+
+/**
+ * Its menu, as the web's: a document only opens; a file opens first when it can be read here,
+ * then downloads. A page has no bytes to download.
+ */
 export function sourceMenuItems(
   source: UniworkSourceFile,
   t: ReturnType<typeof useI18n>['t'],
   onOpen: (source: UniworkSourceFile) => void,
   onDownload: (source: UniworkSourceFile) => void,
 ): FolderMenuItem[] {
+  const action = sourceOpenAction(source)
   return [
-    ...(openable(source)
-      ? [{ id: 'open', label: t('uhSourceOpen'), onSelect: () => onOpen(source) }]
-      : []),
-    { id: 'download', label: t('uhSourceDownload'), onSelect: () => onDownload(source) },
+    ...(action === 'download'
+      ? []
+      : [
+          {
+            id: 'open',
+            label: t(action === 'document' ? 'dlActOpen' : 'uhSourceOpen'),
+            onSelect: () => onOpen(source),
+          },
+        ]),
+    ...(action === 'document' || source.kind === 'page'
+      ? []
+      : [{ id: 'download', label: t('uhSourceDownload'), onSelect: () => onDownload(source) }]),
   ]
 }
 
@@ -69,7 +90,7 @@ export function DocumentsSourceRow({
   const face = useEditorFace()
   const owner = source.owner?.name.trim() ?? ''
   const location = sourceLocationOf(source)
-  const primary = () => (openable(source) ? onOpen : onDownload)(source)
+  const primary = () => sourcePrimary(source, onOpen, onDownload)
   const cellFor = (col: ColumnId) => {
     switch (col) {
       case 'name':

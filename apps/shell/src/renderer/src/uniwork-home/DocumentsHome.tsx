@@ -1604,6 +1604,18 @@ export function DocumentsHome({
   // contract (3.4). A click burst (click, click, dblclick) opens one tab, not a stack of them.
   const openingSourcesRef = useRef<Set<string>>(new Set())
   const openSourceFile = async (source: UniworkSourceFile): Promise<void> => {
+    // a row that is a document already (minutes, a document sent into chat) opens as that document
+    if (source.documentId) {
+      await openDoc({
+        id: source.documentId,
+        workspaceId,
+        title: source.name,
+        format: null,
+        updatedAt: source.updatedAt,
+        kind: source.kind ?? 'file',
+      })
+      return
+    }
     const extension = sourceOpenExtension(source)
     if (!extension) {
       await downloadSourceFile(source)
