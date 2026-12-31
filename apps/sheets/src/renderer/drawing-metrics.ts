@@ -31,8 +31,8 @@ interface WorksheetLike {
   }
 }
 
-const XLSX_MAX_COLUMN = 16383
-const XLSX_MAX_ROW = 1048575
+export const XLSX_MAX_COLUMN = 16383
+export const XLSX_MAX_ROW = 1048575
 
 /// Past the data-sized grid the sheet defaults apply (install grows the
 /// grid to a committed anchor with exactly those sizes).

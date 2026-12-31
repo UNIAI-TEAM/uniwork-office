@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { assertAllowed, readInput, type PathContext } from '../fs'
 import { CliError, EXIT } from '../result'
 import { exportViaApp } from './app-export'
-import { rasterizePdf } from './slide-spec'
+import { forEachRasterizedPage } from './slide-spec'
 
 /** Documents the app can print to PDF, plus PDF itself (rasterized directly). */
 export const RENDERABLE = [
@@ -78,14 +78,35 @@ export async function renderToPngs(
   const tmpPdf = ext === 'pdf' ? null : join(tmpdir(), `genoffice-render-${randomUUID()}.pdf`)
   try {
     if (tmpPdf) await exportViaApp(path, 'pdf', tmpPdf, { env: ctx.env, log: opts.log })
-    const pages = await rasterizePdf(readInput(tmpPdf ?? path), opts.scale, opts.only, opts.range)
-    mkdirSync(opts.outDir, { recursive: true })
     const stem = basename(path, extname(path))
-    return pages.map((p) => {
-      const out = join(opts.outDir, `${stem}-${String(p.index + 1).padStart(2, '0')}.png`)
-      writeFileSync(out, p.png)
-      return { page: p.index, path: out, width: p.width, height: p.height }
-    })
+    const files: RenderedFile[] = []
+    // Each page is written as soon as it is rendered, so only one PNG is held
+    // at a time (genoffice#2788). The pages wait in a folder of their own: a
+    // page that fails leaves the output folder and its older pages as they were.
+    const staged = mkdtempSync(join(tmpdir(), 'genoffice-render-'))
+    try {
+      await forEachRasterizedPage(
+        readInput(tmpPdf ?? path),
+        opts.scale,
+        (p) => {
+          const name = `${stem}-${String(p.index + 1).padStart(2, '0')}.png`
+          writeFileSync(join(staged, name), p.png)
+          files.push({
+            page: p.index,
+            path: join(opts.outDir, name),
+            width: p.width,
+            height: p.height,
+          })
+        },
+        opts.only,
+        opts.range,
+      )
+      mkdirSync(opts.outDir, { recursive: true })
+      for (const f of files) copyFileSync(join(staged, basename(f.path)), f.path)
+    } finally {
+      rmSync(staged, { recursive: true, force: true })
+    }
+    return files
   } finally {
     if (tmpPdf) rmSync(tmpPdf, { force: true })
   }
