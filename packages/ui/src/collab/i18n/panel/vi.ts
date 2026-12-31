@@ -77,7 +77,7 @@ export const vi = {
   collabDiscardBody: 'Nội dung bạn đang viết sẽ mất.',
   collabDiscard: 'Bỏ nháp',
   collabKeepWriting: 'Tiếp tục viết',
-  collabAiDraftLabel: 'Bản nháp do UniWork AI gợi ý. Xem lại rồi bấm Gửi.',
+  collabAiDraftLabel: 'Bản nháp do Mind gợi ý. Xem lại rồi bấm Gửi.',
 
   // comments stored in the file (read-only)
   collabInFileSection: 'Bình luận trong tệp',

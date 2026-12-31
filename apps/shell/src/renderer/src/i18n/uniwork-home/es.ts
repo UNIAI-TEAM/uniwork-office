@@ -291,7 +291,7 @@ export const es = {
     'Archivos que añadiste desde esta cuenta · siempre se abren con esta cuenta',
   uhDriveSubtitleBroken: 'Conexión caducada · vuelve a conectar para abrir estos archivos',
   uhDriveFootnote:
-    'Cada archivo está vinculado a la cuenta de Google Drive con la que se eligió. Tanto abrir el archivo como permitir que UNI lo lea usan esa misma cuenta. Al desvincularlo, el archivo en Google Drive permanece intacto.',
+    'Cada archivo está vinculado a la cuenta de Google Drive con la que se eligió. Tanto abrir el archivo como permitir que Mind lo lea usan esa misma cuenta. Al desvincularlo, el archivo en Google Drive permanece intacto.',
   uhDriveAddFromDrive: 'Añadir desde Google Drive',
   uhDriveAddFromAccount: 'Añadir desde {email}',
   uhDriveManageConnections: 'Gestionar conexiones',
@@ -335,7 +335,7 @@ export const es = {
   uhDriveViewerEmailMissing: 'Cuenta aún desconocida',
   uhDriveViewerUnknownTitle: 'UniWork aún no puede leer este archivo',
   uhDriveViewerUnknownBody:
-    '{name} lo vinculó desde su Google Drive. UNI lee los archivos con tu propia cuenta de Google Drive, así que necesita tu permiso una vez.',
+    '{name} lo vinculó desde su Google Drive. Mind lee los archivos con tu propia cuenta de Google Drive, así que necesita tu permiso una vez.',
   uhDriveViewerUnknownHint:
     'Si Google indica que no tienes acceso, pide al propietario que comparta el archivo en Google Drive. UniWork no comparte en tu nombre.',
   uhDriveViewerLost: 'La cuenta {email} ya no tiene acceso a este archivo.',
@@ -361,7 +361,7 @@ export const es = {
   uhDriveActTasksCreated: 'Creó tareas a partir del documento',
   uhDriveActOther: 'Actualizó el archivo',
   uhDriveCreateTasks: 'Crear tareas desde el documento',
-  uhDriveAskUni: 'Preguntar a UNI',
+  uhDriveAskUni: 'Preguntar a Mind',
   uhDriveUnlink: 'Desvincular',
   uhDriveRebind: 'Revincular con otra cuenta',
   uhDriveRecreateWarning:
@@ -369,7 +369,7 @@ export const es = {
   uhDriveRecreateWarningShort:
     'Este documento ya se usó para crear tareas ({count} hasta ahora). Crear más puede generar duplicados.',
   uhDriveRecreateView: 'Ver las tareas creadas',
-  uhDriveRecreateContinue: 'Enviar a UNI de todos modos',
+  uhDriveRecreateContinue: 'Enviar a Mind de todos modos',
   uhDriveUnlinkConfirmTitle: '¿Desvincular de {count} tareas?',
   uhDriveUnlinkConfirmTitleOne: '¿Desvincular de {count} tarea?',
   uhDriveUnlinkConfirmTitleNone: '¿Desvincular este archivo?',

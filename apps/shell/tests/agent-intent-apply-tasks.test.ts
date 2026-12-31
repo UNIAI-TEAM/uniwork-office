@@ -119,8 +119,8 @@ describe('agent intent summarize', () => {
     )
     expect(r).toMatchObject({
       ok: false,
-      messageVi: 'Tóm tắt bằng My AI không còn trên ứng dụng; hãy dùng Hỏi UNI.',
-      messageEn: 'My AI summaries are no longer in the app; use Ask UNI instead.',
+      messageVi: 'Tóm tắt bằng My AI không còn trên ứng dụng; hãy dùng Mind.',
+      messageEn: 'My AI summaries are no longer in the app; use Mind instead.',
     })
     expect(dispatchEvent.mock.calls.map(([e]) => (e as Event).type)).not.toContain(
       'uniwork:agent-summarize',

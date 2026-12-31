@@ -70,10 +70,10 @@ async function mountPickerAndComposer(
 }
 
 describe('AiModelPicker: UniWork AI is the one provider', () => {
-  it('shows "UniWork AI" on the chip and keeps Send on while UniWork AI is offered', async () => {
+  it('reads "Auto" until the served model is known, as the web does, and keeps Send on', async () => {
     setUniworkAiAvailable(true)
     const { chip, send, hint } = await mountPickerAndComposer(defaultAiSettings())
-    expect(chip).toBe('UniWork AI')
+    expect(chip).toBe(AI_MODEL_PICKER_STRINGS.en.auto)
     expect(send.disabled).toBe(false)
     expect(hint).toBe('Enter to send')
   })
@@ -81,7 +81,7 @@ describe('AiModelPicker: UniWork AI is the one provider', () => {
   it('keeps the name, disables Send and says UniWork AI is not on while it is not offered', async () => {
     setUniworkAiAvailable(false)
     const { chip, send, hint } = await mountPickerAndComposer(defaultAiSettings())
-    expect(chip).toBe('UniWork AI')
+    expect(chip).toBe(AI_MODEL_PICKER_STRINGS.en.auto)
     expect(send.disabled).toBe(true)
     expect(hint).toBe(AI_MODEL_PICKER_STRINGS.en.needModel)
   })

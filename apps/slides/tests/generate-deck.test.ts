@@ -297,7 +297,7 @@ describe('generate_deck local page generation (cloud/gsk unavailable)', () => {
     expect(localPageCalls.sort((a, b) => a - b)).toEqual([1, 2, 3])
     expect(res.output).toContain('3/3')
     expect(res.output).toContain('Cloud page generation was unavailable')
-    expect(res.output).toContain('generated page by page with UniWork AI instead')
+    expect(res.output).toContain('generated page by page with Mind instead')
   })
 
   it('pages that fail both pipelines during a cloud→local switch still get the retry round', async () => {

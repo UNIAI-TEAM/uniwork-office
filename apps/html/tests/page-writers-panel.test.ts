@@ -224,7 +224,7 @@ describe('the HTML panel offers the whole-page writers everywhere (UNI-2326)', (
         const write = container!.querySelectorAll<HTMLElement>('.ai-intent-card')[1]
         act(() => write.click())
         expect(container!.querySelector('.ai-chat-empty-title')?.textContent).not.toBe(
-          'Design a page with AI',
+          'Design a page with Mind',
         )
         harness.reset('text')
         enqueueInComposer(container!, 'draft a memo')

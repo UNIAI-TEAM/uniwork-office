@@ -1075,7 +1075,7 @@ async function executeAsyncTool(
         {
           failLabel: t('aiSumGenerateImage'),
           doneLabel: t('aiSumInsertedGenImage'),
-          blockLabel: 'Image (AI)',
+          blockLabel: 'Image (Mind)',
         },
       )
     }

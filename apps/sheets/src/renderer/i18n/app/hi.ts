@@ -11,15 +11,15 @@ export const hi = {
   appQueriesConnections: 'क्वेरी और कनेक्शन',
   appQueriesConnectionsTitle: 'वर्कबुक की क्वेरी और डेटा कनेक्शन दिखाएँ',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'चयन को AI से छिपाएँ',
+  redactMenuLabel: 'चयन को Mind से छिपाएँ',
   redactDialogDesc:
     'चुनी हुई सामग्री दस्तावेज़ और फ़ाइल में बनी रहती है; मॉडल को केवल नीचे वाला प्लेसहोल्डर दिखता है। नाम दें ताकि उसे पता चले कि यह किसका स्थान है।',
   redactDialogScope:
-    'यह छिपाना केवल इस ऐप के AI पर लागू होता है। CLI, MCP टूल और बिना इंटरफ़ेस वाला निर्यात फ़ाइल को सीधे पढ़ते हैं, इसलिए ये शब्द उन्हें अब भी दिखते हैं।',
+    'यह छिपाना केवल इस ऐप के Mind पर लागू होता है। CLI, MCP टूल और बिना इंटरफ़ेस वाला निर्यात फ़ाइल को सीधे पढ़ते हैं, इसलिए ये शब्द उन्हें अब भी दिखते हैं।',
   redactDialogPlaceholder: 'प्लेसहोल्डर का नाम, जैसे ग्राहक का फ़ोन',
   redactCancel: 'रद्द करें',
   redactInsert: 'छिपाएँ',
-  redactEnable: 'चयन पर राइट-क्लिक करके इसे AI से छिपाएँ।',
+  redactEnable: 'चयन पर राइट-क्लिक करके इसे Mind से छिपाएँ।',
   redactNeedsSavedRow: 'यह पंक्ति अभी फ़ाइल में नहीं है। पहले सहेजें, फिर सेल छिपाएँ।',
   redactRecoveredFromNames:
     'किसी अन्य ऐप ने इस फ़ाइल को दोबारा लिखा और छिपे हुए चीज़ों का रिकॉर्ड हटा दिया। छिपे हुए सेल वर्कबुक के नामों से वापस मिला लिए गए थे; सहेजने पर पूरा रिकॉर्ड वापस आ जाता है।',
@@ -316,16 +316,16 @@ export const hi = {
   appLargeFilterApplying: 'फ़ाइल पर फ़िल्टर लागू किया जा रहा है…',
   appLargeFilterSelectValues:
     'पहले सभी मानों का चयन हटाएँ, फिर वे मान चुनें जिन्हें रखना है। खोज पूरे कॉलम में होती है।',
-  appReadyInitial: 'स्थानीय, नियतात्मक AI कमांड के लिए तैयार।',
-  appAiThinking: 'AI सोच रहा है…',
-  appAiDone: 'AI पूर्ण हुआ',
+  appReadyInitial: 'स्थानीय, नियतात्मक Mind कमांड के लिए तैयार।',
+  appAiThinking: 'Mind सोच रहा है…',
+  appAiDone: 'Mind पूर्ण हुआ',
   appAiTurnLimit:
     '(इस अनुरोध के लिए टूल-कॉल की सीमा पूरी हो गई; ऊपर का उत्तर अब तक पढ़ी गई जानकारी पर आधारित है और अधूरा हो सकता है।)',
   appAiTruncatedNote: '(उत्तर लंबाई सीमा के कारण कट गया और अधूरा हो सकता है।)',
   appAiStopped: '(रोका गया)',
-  appAiNoSummary: 'AI बिना सारांश के समाप्त हुआ।',
+  appAiNoSummary: 'Mind बिना सारांश के समाप्त हुआ।',
   appAiNoAction:
-    'AI ने कोई कार्रवाई नहीं की और कोई जवाब नहीं दिया। फिर से आज़माएँ या दूसरे शब्दों में कहें।',
+    'Mind ने कोई कार्रवाई नहीं की और कोई जवाब नहीं दिया। फिर से आज़माएँ या दूसरे शब्दों में कहें।',
   appNewConversation: 'नई बातचीत शुरू हुई।',
   appPivotCellNoEdit: 'यह सेल पिवट टेबल का हिस्सा है — इसका संपादन अभी समर्थित नहीं है।',
   appAreaStreaming:
@@ -654,7 +654,7 @@ export const hi = {
   appStructuralShiftBlocked:
     'इस शीट का कोई चार्ट या तालिका प्रभावित पंक्तियों/स्तंभों से जुड़ी है, इसलिए वे खिसक नहीं सकते; संरचनात्मक बदलाव सहेजा नहीं गया। उसे पूर्ववत करें ({undoKeys}) और फिर सहेजें।',
   appAiChangesNotSaved:
-    'AI बदलाव लागू किए गए (सहेजे नहीं गए)। {undoKeys} से पूर्ववत करें; {saveKeys} से फ़ाइल में सहेजें।',
+    'Mind बदलाव लागू किए गए (सहेजे नहीं गए)। {undoKeys} से पूर्ववत करें; {saveKeys} से फ़ाइल में सहेजें।',
   appChartUpdated: 'चार्ट अद्यतन किया गया।',
   appChartNotEditable: 'यह चार्ट संपादन-योग्य नहीं है।',
   appChartEditRecorded: 'चार्ट संपादन दर्ज किया गया — {saveKeys} से सहेजें।',
@@ -738,7 +738,7 @@ export const hi = {
   appRibbonExpand: 'रिबन विस्तृत करें',
   appRibbonCompact: 'कॉम्पैक्ट रिबन (केवल आइकन)',
   appTabView: 'दृश्य',
-  appTabAi: 'AI',
+  appTabAi: 'Mind',
   appTabChartDesign: 'चार्ट डिज़ाइन',
   appAutoSave: 'स्वतः सहेजें',
   appAutoSaveTitle: 'स्वतः सहेजना केवल क्लाउड फ़ाइलों के लिए उपलब्ध है',
@@ -755,8 +755,8 @@ export const hi = {
   appRevisionChip: 'संशोधन {revision}',
   appOpenWorkbookTitle: 'कार्यपुस्तिका खोलें',
   appOpenXlsx: 'XLSX खोलें',
-  appHideAi: 'AI छिपाएँ',
-  appShowAi: 'AI दिखाएँ',
+  appHideAi: 'Mind छिपाएँ',
+  appShowAi: 'Mind दिखाएँ',
   appCategoryAxisTitle: 'श्रेणी अक्ष शीर्षक',
   appValueAxisTitle: 'मान अक्ष शीर्षक',
   appTitleText: 'शीर्षक पाठ',
@@ -825,10 +825,10 @@ export const hi = {
   appFormatPaneDetail: 'अक्ष, अंतराल चौड़ाई, अलगाव',
   appGroupChartActions: 'चार्ट क्रियाएँ',
   appRemoveFromSheet: 'शीट से निकालें',
-  appGroupAiAssistant: 'AI सहायक',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'चैट साइडबार',
   appGroupAiStarters: 'त्वरित प्रारंभ',
-  appAiStarterDetail: 'AI पैनल पर भेजें',
+  appAiStarterDetail: 'Mind पैनल पर भेजें',
   appGroupTables: 'तालिकाएँ',
   appFromSelection: 'चयन से',
   appEditPivotTable: 'पिवट टेबल संपादित करें',
@@ -1208,7 +1208,7 @@ export const hi = {
   appSheetsCellsFormulas: 'शीट, सेल, सूत्र',
   appTranslate: 'अनुवाद करें',
   appGroupLanguage: 'भाषा',
-  appTranslateTitle: 'चयन का AI से अनुवाद करें',
+  appTranslateTitle: 'चयन का Mind से अनुवाद करें',
   appTranslatePrompt:
     'चयनित रेंज के पाठ का {language} में अनुवाद करें और अनुवाद उन्हीं सेल में लिखें।',
   appNewCommentDetail: 'जोड़ें या संपादित करें',

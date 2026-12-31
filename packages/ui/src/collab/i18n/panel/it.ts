@@ -73,7 +73,7 @@ export const it = {
   collabDiscardBody: 'Quello che hai scritto andrà perso.',
   collabDiscard: 'Scarta',
   collabKeepWriting: 'Continua a scrivere',
-  collabAiDraftLabel: 'Bozza suggerita da UniWork AI. Controllala, poi invia.',
+  collabAiDraftLabel: 'Bozza suggerita da Mind. Controllala, poi invia.',
   collabInFileSection: 'Commenti nel file',
   collabInFileHint: 'Salvati nel file e in sola lettura: qui non puoi modificarli né rispondere.',
   collabMentionWarnTitle: 'Le persone menzionate non possono visualizzare questo documento',

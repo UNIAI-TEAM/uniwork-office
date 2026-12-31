@@ -11,7 +11,7 @@ export function nativePageHeaderPlugin(view, stage) {
     .update('blob ' + bytes.length + '\0')
     .update(bytes)
     .digest('hex')
-  if (gid !== 'b87327f05387be0b82ec82f438c1abe9bb920461')
+  if (gid !== 'cd614eb5834402e677ac7a5e6e87dce8e1aac31a')
     throw Error('Unexpected web page header blob')
   return {
     name: 'native-page-header',

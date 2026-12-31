@@ -173,7 +173,7 @@ export const ko = {
   ribbonFlipH: '좌우 대칭',
   ribbonFlipV: '상하 대칭',
   ribbonDistributeHint: '{title}(요소를 3개 이상 선택해야 함)',
-  ribbonAiAssistantTip: 'AI 도우미 패널 표시/숨기기',
+  ribbonAiAssistantTip: 'Mind 패널 표시/숨기기',
   // Insert
   ribbonGroupTable: '표',
   ribbonInsertTableTip: '표 삽입(기본 스타일, 행과 열 선택 가능)',
@@ -364,11 +364,11 @@ export const ko = {
   // Review
   ribbonGroupProofing: '언어 교정',
   ribbonSpellCheck: '맞춤법 검사',
-  ribbonSpellCheckTip: 'AI가 슬라이드별로 오타, 문법, 문장 부호를 검사하여 바로 수정',
+  ribbonSpellCheckTip: 'Mind가 슬라이드별로 오타, 문법, 문장 부호를 검사하여 바로 수정',
   ribbonSpellCheckPrompt:
     '이 프레젠테이션을 슬라이드별로 오타, 문법, 문장 부호를 검사해 주세요. 문제가 있으면 도구로 직접 수정하되 레이아웃과 원래 의미는 유지하고, 마지막에 슬라이드별 수정 사항을 간단히 보고하며 문제가 없는 슬라이드는 건너뛰세요.',
   ribbonTranslate: '번역',
-  ribbonTranslateTip: 'AI가 현재 슬라이드의 텍스트를 선택한 언어로 번역(원문을 직접 대체)',
+  ribbonTranslateTip: 'Mind가 현재 슬라이드의 텍스트를 선택한 언어로 번역(원문을 직접 대체)',
   ribbonTranslatePrompt:
     '현재 슬라이드의 모든 텍스트를 {lang}(으)로 번역해 주세요. 도구로 원문을 직접 대체하고 레이아웃, 글꼴 크기, 색상은 유지하세요.',
   ribbonLangEnglish: '영어',

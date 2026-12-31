@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const nl = {
   ...ribbonCommonNl,
-  ribbonAiCreditNote: 'Gebruikt AI en verbruikt tegoed',
+  ribbonAiCreditNote: 'Gebruikt Mind en verbruikt tegoed',
   ribbonAiRewriteConfirm:
-    'Deze actie roept AI aan: het verbruikt tegoed en kan de volledige inhoud herschrijven. Doorgaan? (U wordt niet opnieuw gevraagd.)',
+    'Deze actie roept Mind aan: het verbruikt tegoed en kan de volledige inhoud herschrijven. Doorgaan? (U wordt niet opnieuw gevraagd.)',
   ribbonTabHome: 'Start',
   ribbonTabDraw: 'Tekenen',
   ribbonTabTransitions: 'Overgangen',
@@ -173,7 +173,7 @@ export const nl = {
   ribbonFlipH: 'Horizontaal spiegelen',
   ribbonFlipV: 'Verticaal spiegelen',
   ribbonDistributeHint: '{title} (selecteer 3 of meer elementen)',
-  ribbonAiAssistantTip: 'Het AI-assistentpaneel weergeven of verbergen',
+  ribbonAiAssistantTip: 'Het Mind-paneel weergeven of verbergen',
   ribbonGroupTable: 'Tabel',
   ribbonInsertTableTip: 'Een tabel invoegen (standaardstijl; kies rijen en kolommen)',
   ribbonTablePickerHint: 'Kies rijen en kolommen',
@@ -369,12 +369,12 @@ export const nl = {
   ribbonGroupProofing: 'Controle',
   ribbonSpellCheck: 'Spelling',
   ribbonSpellCheckTip:
-    'AI controleert elke dia op typefouten, grammatica en interpunctie en corrigeert ze direct',
+    'Mind controleert elke dia op typefouten, grammatica en interpunctie en corrigeert ze direct',
   ribbonSpellCheckPrompt:
     "Controleer deze presentatie dia voor dia op typefouten, grammatica en interpunctie: corrigeer problemen direct met de hulpmiddelen en houd de indeling en betekenis ongewijzigd; rapporteer daarna kort de wijzigingen per dia en sla dia's zonder problemen over.",
   ribbonTranslate: 'Vertalen',
   ribbonTranslateTip:
-    'AI vertaalt de tekst van de huidige dia naar de gekozen taal (vervangt het origineel)',
+    'Mind vertaalt de tekst van de huidige dia naar de gekozen taal (vervangt het origineel)',
   ribbonTranslatePrompt:
     'Vertaal alle tekst op de huidige dia naar {lang}: vervang het origineel met de hulpmiddelen en houd de indeling, tekengroottes en kleuren ongewijzigd.',
   ribbonLangEnglish: 'Engels',

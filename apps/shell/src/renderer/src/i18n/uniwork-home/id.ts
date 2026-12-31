@@ -286,7 +286,7 @@ export const id = {
   uhDriveSubtitleAccount: 'File yang Anda tambahkan dari akun ini · selalu dibuka dengan akun ini',
   uhDriveSubtitleBroken: 'Koneksi kedaluwarsa · hubungkan kembali untuk membuka file ini',
   uhDriveFootnote:
-    'Setiap file terikat pada akun Google Drive yang memilihnya. Membuka file maupun mengizinkan UNI membacanya sama-sama menggunakan akun tersebut. Saat tautan dilepas, file di Google Drive tetap utuh.',
+    'Setiap file terikat pada akun Google Drive yang memilihnya. Membuka file maupun mengizinkan Mind membacanya sama-sama menggunakan akun tersebut. Saat tautan dilepas, file di Google Drive tetap utuh.',
   uhDriveAddFromDrive: 'Tambahkan dari Google Drive',
   uhDriveAddFromAccount: 'Tambahkan dari {email}',
   uhDriveManageConnections: 'Kelola koneksi',
@@ -330,7 +330,7 @@ export const id = {
   uhDriveViewerEmailMissing: 'Akun belum diketahui',
   uhDriveViewerUnknownTitle: 'UniWork belum bisa membaca file ini',
   uhDriveViewerUnknownBody:
-    'File ini ditautkan oleh {name} dari Google Drive miliknya. UNI membaca file dengan akun Google Drive Anda sendiri, jadi perlu izin Anda satu kali.',
+    'File ini ditautkan oleh {name} dari Google Drive miliknya. Mind membaca file dengan akun Google Drive Anda sendiri, jadi perlu izin Anda satu kali.',
   uhDriveViewerUnknownHint:
     'Jika Google menyatakan Anda tidak punya akses, minta pemilik membagikan file di Google Drive. UniWork tidak membagikan atas nama Anda.',
   uhDriveViewerLost: 'Akun {email} tidak lagi punya akses ke file ini.',
@@ -356,7 +356,7 @@ export const id = {
   uhDriveActTasksCreated: 'Membuat tugas dari dokumen',
   uhDriveActOther: 'Memperbarui file',
   uhDriveCreateTasks: 'Buat tugas dari dokumen',
-  uhDriveAskUni: 'Tanya UNI',
+  uhDriveAskUni: 'Tanya Mind',
   uhDriveUnlink: 'Lepas tautan',
   uhDriveRebind: 'Tautkan ulang dengan akun lain',
   uhDriveRecreateWarning:
@@ -364,7 +364,7 @@ export const id = {
   uhDriveRecreateWarningShort:
     'Dokumen ini sudah dipakai untuk membuat tugas ({count} sejauh ini). Membuat lagi dapat menimbulkan duplikat.',
   uhDriveRecreateView: 'Lihat tugas yang dibuat',
-  uhDriveRecreateContinue: 'Tetap kirim ke UNI',
+  uhDriveRecreateContinue: 'Tetap kirim ke Mind',
   uhDriveUnlinkConfirmTitle: 'Lepas tautan dari {count} tugas?',
   uhDriveUnlinkConfirmTitleOne: 'Lepas tautan dari {count} tugas?',
   uhDriveUnlinkConfirmTitleNone: 'Lepas tautan file ini?',

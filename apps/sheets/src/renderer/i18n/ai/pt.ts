@@ -3,23 +3,23 @@ import type { zh } from './zh'
 
 export const pt = {
   aiComposerPlaceholderBuild: 'Descreva a tabela, os dados ou o gráfico a criar…',
-  aiEmptyBuildTitle: 'Deixe a IA montar esta pasta de trabalho para você',
-  aiEmptyBuildBody: 'Descreva a tabela, os dados ou o gráfico que precisa — a IA cria na hora.',
+  aiEmptyBuildTitle: 'Deixe o Mind montar esta pasta de trabalho para você',
+  aiEmptyBuildBody: 'Descreva a tabela, os dados ou o gráfico que precisa — o Mind cria na hora.',
   aiUndelivered: 'Não enviado',
   aiRetry: 'Tentar novamente',
-  aiOpenAssistant: 'Abrir assistente de IA',
-  aiAskBtn: 'Perguntar à IA',
-  aiCheckBtn: 'Verificação IA',
+  aiOpenAssistant: 'Abrir Mind',
+  aiAskBtn: 'Perguntar ao Mind',
+  aiCheckBtn: 'Verificação Mind',
   aiCheckPrompt:
     'Verifique esta planilha em busca de problemas: 1) erros de fórmula (#REF!, #DIV/0!, etc.), intervalos que não cobrem todos os dados, colunas faltando nas linhas de total; 2) números e texto misturados na mesma coluna, formatos de data inconsistentes, valores discrepantes evidentes e linhas duplicadas; 3) totais que não batem com o detalhamento, colunas de percentuais que não somam 100%. Liste os problemas encontrados e sugira correções',
-  aiAnalyzeBtn: 'Análise IA',
+  aiAnalyzeBtn: 'Análise Mind',
   aiAnalyzePrompt:
     'Analise os dados desta planilha e resuma as principais descobertas, tendências e anomalias',
-  aiSetUp: 'Configurar IA',
+  aiSetUp: 'Configurar Mind',
   aiNewChat: 'Nova conversa',
-  aiCollapsePanel: 'Recolher painel de IA',
+  aiCollapsePanel: 'Recolher painel de Mind',
   aiHistorySep: '—— Conversa anterior ——',
-  aiEmptyTitle: 'Pergunte à IA sobre esta pasta de trabalho',
+  aiEmptyTitle: 'Pergunte ao Mind sobre esta pasta de trabalho',
   aiEmptyBodyLine1: 'Descreva uma alteração ou pergunte sobre os dados.',
   aiThinkingAria: 'Pensando',
   aiThinking: 'Pensando…',
@@ -32,7 +32,7 @@ export const pt = {
   aiFootprintOverwritten: 'Células com dados sobrescritas: {count}',
   aiFootprintOverwrittenMin: 'Células com dados sobrescritas: pelo menos {count}',
   aiFootprintNoOverwrite: 'Nenhum dado existente foi sobrescrito',
-  aiUndoTitle: 'Desfazer esta alteração da IA (igual a {undoKeys})',
+  aiUndoTitle: 'Desfazer esta alteração do Mind (igual a {undoKeys})',
   aiUndo: 'Desfazer',
   aiPreviewAria: 'Visualização das alterações',
   aiProposedChanges: 'Alterações propostas',
@@ -43,13 +43,13 @@ export const pt = {
   aiCellEmpty: 'vazio',
   aiRemoveAttachment: 'Remover anexo',
   aiAttachTitle: 'Anexar arquivos locais (ou arraste-os para o painel)',
-  aiComposerPlaceholder: 'Peça à IA para analisar ou modificar esta pasta de trabalho…',
+  aiComposerPlaceholder: 'Peça ao Mind para analisar ou modificar esta pasta de trabalho…',
   aiHintIdle: 'Enter para enviar',
   aiHintBusy: 'Esc para parar',
   aiHintIdleTitle: 'Enter para enviar · Shift+Enter para nova linha',
   aiSend: 'Enviar',
   aiStop: 'Parar',
-  aiInstructionAria: 'Instrução de IA',
+  aiInstructionAria: 'Instrução de Mind',
   aiFileTooltip:
     'SHA-256 {sha}\nAo salvar, apenas as entradas editadas são reescritas; todo o resto é preservado.',
   aiFileMeta: '{sheets} planilhas · {entries} entradas',
@@ -58,11 +58,10 @@ export const pt = {
   aiSave: 'Salvar',
   aiUnknownError: 'Erro desconhecido',
   aiTimeoutError:
-    'A solicitação de IA expirou: sem resposta da rede, a execução foi interrompida. Verifique sua conexão e tente novamente',
-  aiOverloadedError:
-    'O serviço de IA está sobrecarregado no momento — tente novamente em instantes',
+    'A solicitação de Mind expirou: sem resposta da rede, a execução foi interrompida. Verifique sua conexão e tente novamente',
+  aiOverloadedError: 'O Mind está sobrecarregado no momento — tente novamente em instantes',
   aiNetworkError:
-    'Problema de rede: não foi possível conectar ao serviço de IA. Verifique sua conexão e tente novamente',
+    'Problema de rede: não foi possível conectar ao Mind. Verifique sua conexão e tente novamente',
   aiToolWorkbookContext: 'Ler informações da pasta de trabalho',
   aiToolReadRange: 'Ler intervalo',
   aiToolReadRangeOf: 'Ler intervalo {range}',
@@ -112,10 +111,10 @@ export const pt = {
   aiScopeColumn: 'Coluna "{name}" selecionada',
   aiScopeColumns: 'Selecionado: {names} ({count} colunas)',
   aiScopeRangeTip:
-    'A IA interpreta "esta coluna / estas linhas / a parte selecionada" como este intervalo, que fica fixo durante toda a execução ao enviar',
+    'O Mind interpreta "esta coluna / estas linhas / a parte selecionada" como este intervalo, que fica fixo durante toda a execução ao enviar',
   aiScopeClearTitle: 'Remover o escopo do intervalo e usar a planilha inteira',
   aiViewOnlyNotice:
-    'Documento somente leitura: a IA pode lê-lo e responder a perguntas, mas não pode editá-lo.',
+    'Documento somente leitura: o Mind pode lê-lo e responder a perguntas, mas não pode editá-lo.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

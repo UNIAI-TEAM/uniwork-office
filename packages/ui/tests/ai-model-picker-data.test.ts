@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 // The chip shows the data its host hands over: the model UniWork AI serves (`uniworkModel`), read
-// again when the settings change, and "UniWork AI" while the host knows none (UNI-2309: UniWork AI
+// again when the settings change, and "Auto" while the host knows none (UNI-2309: UniWork AI
 // is the one provider, so there is no list to show).
 // (A .ts file: this package's vitest include only matches tests/**/*.test.ts.)
 import { readFileSync } from 'node:fs'
@@ -81,25 +81,33 @@ describe('the chip reads the host data', () => {
     )
   })
 
-  it.each([undefined, ''])(
-    'reads "UniWork AI" when the model is %j (older server)',
-    async (model) => {
-      await mount(uniwork(model))
-      expect(chipText()).toBe('UniWork AI')
-    },
-  )
+  it('names a routed model as the web does, under its maker’s mark (UNI-3062)', async () => {
+    const m = await mount(uniwork('openai/gpt-6.1-sol'))
+    expect(chipText()).toBe('gpt-6.1-sol')
+    const chipMark = () => host.querySelector('.ai-model-chip .gs-provider-logo')!
+    expect(chipMark().getAttribute('data-family')).toBe('openai')
+    await m.open()
+    const current = host.querySelector('.ai-model-current')!
+    expect(current.querySelector('.ai-model-item-text')!.textContent).toBe('gpt-6.1-sol')
+    expect(current.querySelector('.gs-provider-logo')!.getAttribute('data-family')).toBe('openai')
+  })
+
+  it.each([undefined, ''])('reads "Auto" when the model is %j (older server)', async (model) => {
+    await mount(uniwork(model))
+    expect(chipText()).toBe(AI_MODEL_PICKER_STRINGS.en.auto)
+  })
 
   it('follows a model that arrives with a later read', async () => {
     const m = await mount(uniwork(''))
-    expect(chipText()).toBe('UniWork AI')
+    expect(chipText()).toBe(AI_MODEL_PICKER_STRINGS.en.auto)
     m.setNext(uniwork('claude-opus-5'))
     await m.emitChanged()
     expect(chipText()).toBe('claude-opus-5')
   })
 
-  it('a legacy settings file naming another provider still shows UniWork AI', async () => {
+  it('a legacy settings file naming another provider still reads Auto', async () => {
     await mount({ ...defaultAiSettings(), provider: 'anthropic' })
-    expect(chipText()).toBe('UniWork AI')
+    expect(chipText()).toBe(AI_MODEL_PICKER_STRINGS.en.auto)
   })
 
   it('uses only classes the picker stylesheet already defines', async () => {
@@ -120,12 +128,12 @@ describe('the chip reads the host data', () => {
 })
 
 describe('strings', () => {
-  it('vi and en say UniWork AI is not on, never to pick a model or add a key', () => {
+  it('vi and en say Mind is not on, never to pick a model or add a key', () => {
     expect(AI_MODEL_PICKER_STRINGS.vi.needModel).toBe(
-      'UniWork AI chưa bật cho định dạng hoặc tổ chức này',
+      'Mind chưa bật cho định dạng hoặc tổ chức này',
     )
     expect(AI_MODEL_PICKER_STRINGS.en.needModel).toBe(
-      'UniWork AI isn’t on for this format or organization',
+      'Mind isn’t on for this format or organization',
     )
   })
 
@@ -141,7 +149,7 @@ describe('strings', () => {
         'title',
       ])
       expect(s.title.trim(), lang).not.toBe('')
-      expect(s.needModel, lang).toContain('UniWork AI')
+      expect(s.needModel, lang).toContain('Mind')
     }
   })
 

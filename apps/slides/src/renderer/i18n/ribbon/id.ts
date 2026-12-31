@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const id = {
   ...ribbonCommonId,
-  ribbonAiCreditNote: 'Menggunakan AI dan menghabiskan kredit',
+  ribbonAiCreditNote: 'Menggunakan Mind dan menghabiskan kredit',
   ribbonAiRewriteConfirm:
-    'Tindakan ini memanggil AI: menghabiskan kredit dan dapat menulis ulang seluruh konten. Lanjutkan? (Tidak akan ditanya lagi.)',
+    'Tindakan ini memanggil Mind: menghabiskan kredit dan dapat menulis ulang seluruh konten. Lanjutkan? (Tidak akan ditanya lagi.)',
   // tabs
   ribbonTabHome: 'Beranda',
   ribbonTabDraw: 'Menggambar',
@@ -172,7 +172,7 @@ export const id = {
   ribbonFlipH: 'Balik horizontal',
   ribbonFlipV: 'Balik vertikal',
   ribbonDistributeHint: '{title} (pilih minimal 3 elemen)',
-  ribbonAiAssistantTip: 'Tampilkan/sembunyikan panel Asisten AI',
+  ribbonAiAssistantTip: 'Tampilkan/sembunyikan panel Mind',
   ribbonGroupTable: 'Tabel',
   ribbonInsertTableTip: 'Sisipkan tabel (gaya default; baris dan kolom dapat dipilih)',
   ribbonTablePickerHint: 'Pilih baris dan kolom',
@@ -363,12 +363,12 @@ export const id = {
   ribbonGroupProofing: 'Pemeriksaan',
   ribbonSpellCheck: 'Ejaan',
   ribbonSpellCheckTip:
-    'AI memeriksa salah ketik, tata bahasa, dan tanda baca di setiap slide dan langsung memperbaikinya',
+    'Mind memeriksa salah ketik, tata bahasa, dan tanda baca di setiap slide dan langsung memperbaikinya',
   ribbonSpellCheckPrompt:
     'Periksa presentasi ini slide demi slide untuk salah ketik, tata bahasa, dan tanda baca: perbaiki masalah langsung dengan alat sambil mempertahankan tata letak dan makna; lalu laporkan perubahan tiap slide secara singkat, lewati slide tanpa masalah.',
   ribbonTranslate: 'Terjemahkan',
   ribbonTranslateTip:
-    'AI menerjemahkan teks slide saat ini ke bahasa yang dipilih (langsung mengganti teks asli)',
+    'Mind menerjemahkan teks slide saat ini ke bahasa yang dipilih (langsung mengganti teks asli)',
   ribbonTranslatePrompt:
     'Terjemahkan semua teks di slide saat ini ke {lang}: ganti teks asli dengan alat, pertahankan tata letak, ukuran font, dan warna.',
   ribbonLangEnglish: 'Inggris',

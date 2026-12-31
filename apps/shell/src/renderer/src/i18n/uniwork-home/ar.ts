@@ -280,7 +280,7 @@ export const ar = {
   uhDriveSubtitleAccount: 'الملفات التي أضفتها من هذا الحساب · تُفتح دائمًا بهذا الحساب',
   uhDriveSubtitleBroken: 'انتهت صلاحية الاتصال · أعد الاتصال لفتح هذه الملفات',
   uhDriveFootnote:
-    'كل ملف مخصّص لحساب Google Drive الذي اختاره. فتح الملف والسماح لـ UNI بقراءته يستخدمان ذلك الحساب نفسه. عند إلغاء الربط يبقى الملف في Google Drive كما هو.',
+    'كل ملف مخصّص لحساب Google Drive الذي اختاره. فتح الملف والسماح لـ Mind بقراءته يستخدمان ذلك الحساب نفسه. عند إلغاء الربط يبقى الملف في Google Drive كما هو.',
   uhDriveAddFromDrive: 'إضافة من Google Drive',
   uhDriveAddFromAccount: 'إضافة من {email}',
   uhDriveManageConnections: 'إدارة الاتصالات',
@@ -324,7 +324,7 @@ export const ar = {
   uhDriveViewerEmailMissing: 'الحساب غير معروف بعد',
   uhDriveViewerUnknownTitle: 'لم تسمح لـ UniWork بقراءة الملف بعد',
   uhDriveViewerUnknownBody:
-    'ربطه {name} من Google Drive الخاص به. تقرأ UNI الملفات بحساب Google Drive الخاص بك، لذا تحتاج إلى إذنك مرة واحدة.',
+    'ربطه {name} من Google Drive الخاص به. يقرأ Mind الملفات بحساب Google Drive الخاص بك، لذا يحتاج إلى إذنك مرة واحدة.',
   uhDriveViewerUnknownHint:
     'إذا أبلغك Google بأنه ليس لديك صلاحية، فاطلب من المالك مشاركة الملف على Google Drive. لا يقوم UniWork بالمشاركة نيابةً عنك.',
   uhDriveViewerLost: 'لم يعد للحساب {email} صلاحية الوصول إلى هذا الملف.',
@@ -350,7 +350,7 @@ export const ar = {
   uhDriveActTasksCreated: 'أنشأ مهام من المستند',
   uhDriveActOther: 'حدّث الملف',
   uhDriveCreateTasks: 'إنشاء مهام من المستند',
-  uhDriveAskUni: 'اسأل UNI',
+  uhDriveAskUni: 'اسأل Mind',
   uhDriveUnlink: 'إلغاء الربط',
   uhDriveRebind: 'إعادة الربط بحساب آخر',
   uhDriveRecreateWarning:
@@ -358,7 +358,7 @@ export const ar = {
   uhDriveRecreateWarningShort:
     'تم استخدام هذا المستند بالفعل لإنشاء مهام ({count} حتى الآن). قد يؤدي إنشاء المزيد إلى تكرارات.',
   uhDriveRecreateView: 'عرض المهام المنشأة',
-  uhDriveRecreateContinue: 'الإرسال إلى UNI على أي حال',
+  uhDriveRecreateContinue: 'الإرسال إلى Mind على أي حال',
   uhDriveUnlinkConfirmTitle: 'إلغاء الربط من المهام ({count})؟',
   uhDriveUnlinkConfirmTitleOne: 'إلغاء الربط من مهمة واحدة؟',
   uhDriveUnlinkConfirmTitleNone: 'إلغاء ربط هذا الملف؟',

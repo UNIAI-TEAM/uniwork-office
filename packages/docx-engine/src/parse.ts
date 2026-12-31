@@ -12,7 +12,12 @@ import { isTiffMime, tiffToDataUrlAsync } from './tiff'
 import { ommlEndsWithBreak, ommlFragmentsOf, ommlToLatex, ommlToMathML } from './math'
 import { isMathTypeProgId, oleBytesToOmml } from './mtef'
 import { splitXmlChildren } from './generate'
-import { dropStoryOwnedRecords, readPropChangeXml, readTrackedChangeRecords } from './revision-xml'
+import {
+  dropStoryOwnedRecords,
+  readPropChangeXml,
+  readTrackedChangeRecords,
+  splitBlockShell,
+} from './revision-xml'
 import {
   NOTE_PART_PATH,
   parseNoteSeparator,
@@ -94,6 +99,7 @@ import {
   readWatermarkShape,
   readWatermarkText,
 } from './watermark'
+import { pictureParagraphRevision } from './picture-paragraph-revision'
 import {
   attrsOf,
   boolProp,
@@ -250,6 +256,7 @@ import {
   parseNumbering,
   parseProtection,
   parseRels,
+  parseRemoveDateAndTime,
   parseRemovePersonalInfo,
   parseWriteProtection,
   resolveMainDocumentPath,
@@ -303,7 +310,7 @@ const emuToPx = (emu: number): number => Math.round((emu / EMU_PER_PX) * 100) / 
 const BREAK_CHAR: Record<string, string> = { page: '\f', column: '\v' }
 
 /** a w:br that clears floats (Word's Text Wrapping break) travels as \u001e */
-function breakCharOf(attrs: Record<string, string | undefined>): string {
+export function breakCharOf(attrs: Record<string, string | undefined>): string {
   if (attrs['w:clear']) return '\u001e'
   return BREAK_CHAR[attrs['w:type'] ?? ''] ?? '\n'
 }
@@ -426,6 +433,7 @@ export async function parseDocx(
   const protection = await parseProtection(zip)
   const writeProtection = await parseWriteProtection(zip)
   const removePersonalInfo = await parseRemovePersonalInfo(zip)
+  const removeDateAndTime = await parseRemoveDateAndTime(zip)
   const sources = await parseSources(zip)
   // a damaged docProps/custom.xml must not keep the document from opening
   const zoteroDocumentData = await readZoteroDocumentData(zip).catch(() => '')
@@ -618,6 +626,7 @@ export async function parseDocx(
           group,
         }
         block.sdtShells = chain
+        attachRevisionRecords(block, childXml)
         if (part.name === 'w:p') attachInlineContentControls(block, childXml)
         if (!block.label) block.label = meta.alias || meta.tag || 'Content control'
         blocks.push(block)
@@ -642,19 +651,7 @@ export async function parseDocx(
     elements.push(el)
     const block = await buildBlock(el, i, xml, buildCtx, zoteroFieldParagraphs.get(el.start))
     if (el.name === 'w:p') attachInlineContentControls(block, xml)
-    // a passthrough block's original bytes may carry tracked changes (a deleted
-    // field, records inside unknown content): the summary attr is what lets the
-    // editor list and resolve them (see readTrackedChangeRecords)
-    if (block.type === 'passthrough') {
-      const records = readTrackedChangeRecords(xml)
-      // records the block's own textbox display models list and resolve
-      // through the story path never ride the summary: once a decision
-      // leaves the display model (a reject), a summary copy would re-list as
-      // pending and Accept All could resolve it on the original bytes —
-      // saving the opposite of what the editor shows
-      const summary = dropStoryOwnedRecords(records, block.textboxes)
-      if (summary.length > 0) block.revisionRecords = summary
-    }
+    attachRevisionRecords(block, xml)
     if (permRanges?.paragraphs.has(el.start)) block.permEditable = true
     blocks.push(block)
     buildCtx.floatTableAhead = floatTableColumnSpan(block, sectionAt(el.start))
@@ -745,6 +742,7 @@ export async function parseDocx(
     protection,
     writeProtection,
     removePersonalInfo,
+    ...(removeDateAndTime ? { removeDateAndTime } : {}),
     footnotes,
     endnotes,
     ...(footnoteSeparator ? { footnoteSeparator } : {}),
@@ -1014,6 +1012,22 @@ function inlineContentControlsOf(xml: string): InlineContentControl[] {
   return out
 }
 
+function attachRevisionRecords(block: Block, xml: string): void {
+  // a passthrough block's original bytes may carry tracked changes (a deleted
+  // field, records inside unknown content): the summary attr is what lets the
+  // editor list and resolve them (see readTrackedChangeRecords)
+  if (block.type === 'passthrough') {
+    const records = readTrackedChangeRecords(xml)
+    // records the block's own textbox display models list and resolve
+    // through the story path never ride the summary: once a decision
+    // leaves the display model (a reject), a summary copy would re-list as
+    // pending and Accept All could resolve it on the original bytes —
+    // saving the opposite of what the editor shows
+    const summary = dropStoryOwnedRecords(records, block.textboxes)
+    if (summary.length > 0) block.revisionRecords = summary
+  }
+}
+
 /** attach the inline controls of a paragraph block, when it has any */
 function attachInlineContentControls(block: Block, xml: string): void {
   if (block.inlineContentControls || !/^<w:p[\s/>]/.test(xml)) return
@@ -1022,6 +1036,31 @@ function attachInlineContentControls(block: Block, xml: string): void {
 }
 
 async function buildBlock(
+  el: BodyElement,
+  index: number,
+  xml: string,
+  ctx: BuildContext,
+  zoteroField?: ZoteroFieldParagraph,
+): Promise<Block> {
+  const block = await buildBlockOf(el, index, xml, ctx, zoteroField)
+  // a picture paragraph inserted or deleted as a whole (its runs in w:ins /
+  // w:del, its mark marked too) is a block revision: hidden in No Markup,
+  // removed or kept as a unit by Accept / Reject
+  if (block.type === 'image' && !block.blockRevision && el.name === 'w:p') {
+    const revision = pictureParagraphRevision(xml)
+    if (revision) block.blockRevision = revision
+  }
+  return block
+}
+
+/**
+ * Deleted text the picture paragraph's own revision does not cover (a deleted caption beside
+ * an inserted picture): only an editable paragraph lists and resolves it.
+ */
+const holdsOwnDeletedText = (xml: string, detect: string): boolean =>
+  /<w:delText(?:\s[^>]*)?>[^<]/.test(stripTextboxes(detect)) && !pictureParagraphRevision(xml)
+
+async function buildBlockOf(
   el: BodyElement,
   index: number,
   xml: string,
@@ -1085,6 +1124,23 @@ async function buildBlock(
 
   // --- SDT (structured document tag): extract sdtContent paragraph as editable ---
   if (el.name === 'w:sdt') {
+    // the only block of the control was inserted or deleted as a whole
+    const { body } = splitBlockShell(xml)
+    const wrapper = /^<(w:ins|w:del)[\s>]/.exec(body)?.[1]
+    if (wrapper) {
+      const inner = await buildBlock(
+        { name: wrapper, start: el.start, end: el.end },
+        index,
+        body,
+        ctx,
+      )
+      if (inner.blockRevision) {
+        inner.originalXml = xml
+        const shell = parseSdtBlock(xml)?.shell
+        if (shell && inner.type !== 'table') inner.sdtShell = shell
+        return inner
+      }
+    }
     // sdtContent that starts with a table (research-report templates wrap whole
     // tables in content controls): display as a real table. Untouched
     // it saves byte-identical; cell-text edits patch inside the sdt shell.
@@ -1449,7 +1505,7 @@ async function buildBlock(
     // Word-2003-era inline images. Render as a real image instead of an opaque
     // "Embedded object" chip (which loses both the picture and any run text).
     if (!detect.includes('<w:object') && VML_PICT_RID_RE.test(detect)) {
-      if (plainText(stripTextboxes(detect)).trim() !== '') {
+      if (plainText(stripTextboxes(detect)).trim() !== '' || holdsOwnDeletedText(xml, detect)) {
         // picture shares the paragraph with real text: keep the text editable
         // with run-level images (the pict fragment round-trips verbatim)
         await resolveBlipMedia(detect, ctx)
@@ -1663,7 +1719,8 @@ async function buildBlock(
         // run-level images. Anchored (floating) pictures keep their wp:anchor
         // geometry on Run.image and float in the editor like Word.
         const multiPic = (detect.match(/<a:blip[ />]/g) ?? []).length > 1
-        const hasText = plainText(stripTextboxes(detect)).trim() !== ''
+        const hasText =
+          plainText(stripTextboxes(detect)).trim() !== '' || holdsOwnDeletedText(xml, detect)
         const drawings = topLevelDrawings(detect)
         const anchoredDrawings = drawings.filter((f) => f.includes('<wp:anchor')).length
         // logo row (one floating + inline pictures): the image block would keep only the floating blip
@@ -5160,7 +5217,7 @@ function extractRuns(
 /** Word probe (2026-09-03): a literal newline inside w:t renders as one space
  *  (never a line break); without xml:space="preserve" in scope Word also drops
  *  the element's leading/trailing whitespace and shows a literal tab as a space */
-function wtText(raw: string, preserve: boolean): string {
+export function wtText(raw: string, preserve: boolean): string {
   const text = raw.replace(/\r\n?|\n/g, ' ')
   return preserve ? text : text.replace(/^[ \t]+|[ \t]+$/g, '').replace(/\t/g, ' ')
 }

@@ -71,7 +71,7 @@ export const nl = {
   collabDiscardBody: 'Wat je hebt geschreven gaat verloren.',
   collabDiscard: 'Weggooien',
   collabKeepWriting: 'Verder schrijven',
-  collabAiDraftLabel: 'Concept voorgesteld door UniWork AI. Bekijk het en verzend het dan.',
+  collabAiDraftLabel: 'Concept voorgesteld door Mind. Bekijk het en verzend het dan.',
   collabInFileSection: 'Opmerkingen in het bestand',
   collabInFileHint:
     'Opgeslagen in het bestand en alleen-lezen: je kunt hier niet bewerken of antwoorden.',

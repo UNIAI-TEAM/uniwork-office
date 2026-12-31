@@ -745,7 +745,7 @@ describe('Ask UNI mode (shell Home My AI)', () => {
       await mount()
       await sendQuestion('Find the contract')
       expect(host.textContent).toContain(
-        'You are offline. Ask UNI needs a connection to search documents.',
+        'You are offline. Mind needs a connection to search documents.',
       )
       expect(composer().value).toBe('Find the contract')
       expect(composer().disabled).toBe(false)

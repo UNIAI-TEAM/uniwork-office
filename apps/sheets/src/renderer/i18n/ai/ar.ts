@@ -3,22 +3,22 @@ import type { zh } from './zh'
 
 export const ar = {
   aiComposerPlaceholderBuild: 'صف الجدول أو البيانات أو المخطط المطلوب إنشاؤه…',
-  aiEmptyBuildTitle: 'دع الذكاء الاصطناعي ينشئ هذا المصنف لك',
-  aiEmptyBuildBody: 'صف الجدول أو البيانات أو المخطط الذي تريده — ينشئه الذكاء الاصطناعي مباشرة.',
+  aiEmptyBuildTitle: 'دع Mind ينشئ هذا المصنف لك',
+  aiEmptyBuildBody: 'صف الجدول أو البيانات أو المخطط الذي تريده — ينشئه Mind مباشرة.',
   aiUndelivered: 'لم يتم الإرسال',
   aiRetry: 'إعادة المحاولة',
-  aiOpenAssistant: 'فتح مساعد الذكاء الاصطناعي',
-  aiAskBtn: 'اسأل الذكاء الاصطناعي',
-  aiCheckBtn: 'فحص AI',
+  aiOpenAssistant: 'فتح Mind',
+  aiAskBtn: 'اسأل Mind',
+  aiCheckBtn: 'فحص Mind',
   aiCheckPrompt:
     'افحص هذا الجدول بحثًا عن المشكلات: 1) أخطاء الصيغ (#REF! و#DIV/0! وغيرها)، ونطاقات لا تغطي كل البيانات، وأعمدة ناقصة في صفوف الإجمالي؛ 2) خلط الأرقام والنصوص في العمود نفسه، وتنسيقات تواريخ غير موحدة، وقيم شاذة وصفوف مكررة؛ 3) إجماليات لا تطابق التفاصيل، وأعمدة نسب مئوية لا يبلغ مجموعها 100%. اذكر المشكلات التي وجدتها واقترح الإصلاحات',
-  aiAnalyzeBtn: 'تحليل AI',
+  aiAnalyzeBtn: 'تحليل Mind',
   aiAnalyzePrompt: 'حلّل بيانات هذا الجدول ولخّص أهم النتائج والاتجاهات والقيم الشاذة',
-  aiSetUp: 'إعداد الذكاء الاصطناعي',
+  aiSetUp: 'إعداد Mind',
   aiNewChat: 'محادثة جديدة',
-  aiCollapsePanel: 'طي لوحة الذكاء الاصطناعي',
+  aiCollapsePanel: 'طي لوحة Mind',
   aiHistorySep: '—— المحادثة السابقة ——',
-  aiEmptyTitle: 'اسأل الذكاء الاصطناعي عن هذا المصنف',
+  aiEmptyTitle: 'اسأل Mind عن هذا المصنف',
   aiEmptyBodyLine1: 'صِف التغيير المطلوب أو اسأل عن البيانات.',
   aiThinkingAria: 'يفكّر',
   aiThinking: 'يفكّر…',
@@ -31,7 +31,7 @@ export const ar = {
   aiFootprintOverwritten: 'الخلايا التي تحتوي بيانات وتمت الكتابة فوقها: {count}',
   aiFootprintOverwrittenMin: 'الخلايا التي تحتوي بيانات وتمت الكتابة فوقها: {count} على الأقل',
   aiFootprintNoOverwrite: 'لم تتم الكتابة فوق أي بيانات موجودة',
-  aiUndoTitle: 'التراجع عن تغيير الذكاء الاصطناعي هذا (مثل {undoKeys})',
+  aiUndoTitle: 'التراجع عن تغيير Mind هذا (مثل {undoKeys})',
   aiUndo: 'تراجع',
   aiPreviewAria: 'معاينة التغييرات',
   aiProposedChanges: 'التغييرات المقترحة',
@@ -42,13 +42,13 @@ export const ar = {
   aiCellEmpty: 'فارغ',
   aiRemoveAttachment: 'إزالة المرفق',
   aiAttachTitle: 'إرفاق ملفات محلية (أو اسحبها إلى اللوحة)',
-  aiComposerPlaceholder: 'اطلب من الذكاء الاصطناعي تحليل هذا المصنف أو تعديله…',
+  aiComposerPlaceholder: 'اطلب من Mind تحليل هذا المصنف أو تعديله…',
   aiHintIdle: 'Enter للإرسال',
   aiHintBusy: 'Esc للإيقاف',
   aiHintIdleTitle: 'Enter للإرسال · Shift+Enter لسطر جديد',
   aiSend: 'إرسال',
   aiStop: 'إيقاف',
-  aiInstructionAria: 'تعليمات الذكاء الاصطناعي',
+  aiInstructionAria: 'تعليمات Mind',
   aiFileTooltip:
     'SHA-256 {sha}\nعند الحفظ تتم إعادة كتابة الإدخالات المحرَّرة فقط؛ ويُحتفظ بكل ما عداها كما هو.',
   aiFileMeta: '{sheets} أوراق · {entries} إدخالات',
@@ -57,10 +57,9 @@ export const ar = {
   aiSave: 'حفظ',
   aiUnknownError: 'خطأ غير معروف',
   aiTimeoutError:
-    'انتهت مهلة طلب الذكاء الاصطناعي: لا توجد استجابة من الشبكة وتم الإيقاف. تحقق من الاتصال وحاول مجددًا',
-  aiOverloadedError: 'خدمة الذكاء الاصطناعي مشغولة حاليًا — يرجى المحاولة مرة أخرى بعد قليل',
-  aiNetworkError:
-    'مشكلة في الشبكة: تعذّر الوصول إلى خدمة الذكاء الاصطناعي. تحقق من الاتصال وحاول مجددًا',
+    'انتهت مهلة طلب Mind: لا توجد استجابة من الشبكة وتم الإيقاف. تحقق من الاتصال وحاول مجددًا',
+  aiOverloadedError: 'Mind مشغولة حاليًا — يرجى المحاولة مرة أخرى بعد قليل',
+  aiNetworkError: 'مشكلة في الشبكة: تعذّر الوصول إلى Mind. تحقق من الاتصال وحاول مجددًا',
   aiToolWorkbookContext: 'قراءة معلومات المصنف',
   aiToolReadRange: 'قراءة النطاق',
   aiToolReadRangeOf: 'قراءة النطاق {range}',
@@ -109,10 +108,10 @@ export const ar = {
   aiScopeColumn: 'تم تحديد عمود "{name}"',
   aiScopeColumns: 'المحدد: {names} ({count} أعمدة)',
   aiScopeRangeTip:
-    'يفهم الذكاء الاصطناعي "هذا العمود / هذه الصفوف / الجزء المحدد" على أنه هذا النطاق، ويُثبَّت طوال التشغيل بعد الإرسال',
+    'يفهم Mind "هذا العمود / هذه الصفوف / الجزء المحدد" على أنه هذا النطاق، ويُثبَّت طوال التشغيل بعد الإرسال',
   aiScopeClearTitle: 'إلغاء نطاق التحديد واستهداف الورقة بأكملها',
   aiViewOnlyNotice:
-    'مستند للعرض فقط: يمكن للذكاء الاصطناعي قراءته والإجابة عن الأسئلة، لكنه لا يستطيع تعديله.',
+    'مستند للعرض فقط: يمكن لـ Mind قراءته والإجابة عن الأسئلة، لكنه لا يستطيع تعديله.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

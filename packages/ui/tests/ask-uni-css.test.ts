@@ -62,10 +62,9 @@ describe('Ask UNI citation polish (UNI-2116)', () => {
     expect(rule('.askuni-v2-cite.is-pending')).toMatch(/pointer-events:\s*none;/)
   })
 
-  it('a marker has space only before it, so punctuation after it stays tight (logical, LTR + RTL)', () => {
-    const wrap = rule('.askuni-v2-cite-wrap')
+  it('a streaming placeholder has space only before it, so punctuation after it stays tight (logical, LTR + RTL)', () => {
+    const wrap = rule('sup.askuni-v2-cite-wrap')
     expect(wrap).toMatch(/margin-inline-start:\s*2px;/)
-    expect(wrap).toMatch(/margin-inline-end:\s*0;/)
     expect(wrap).not.toMatch(/margin-inline:/)
     expect(wrap).not.toMatch(/\b(?:margin-left|margin-right)\b/)
   })

@@ -17,6 +17,7 @@ import {
   UniworkTabMarker,
   useUniworkStatuses,
 } from './UniworkChrome'
+import { UniNoteIcon } from './UniNoteIcon'
 
 declare global {
   interface Window {
@@ -148,6 +149,7 @@ const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   pdf: <PdfIcon />,
   markdown: <MarkdownIcon />,
   html: <HtmlIcon />,
+  note: <UniNoteIcon width={16} height={16} aria-hidden="true" />,
 }
 
 /**

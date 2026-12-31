@@ -1,3 +1,4 @@
+import { balanceFieldChars } from './field-balance'
 import { readXmlAttribute } from './xml-attributes'
 import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
 
@@ -188,6 +189,115 @@ function children(els: El[], el: El): El[] {
     if (els[i].parent === el.index) out.push(els[i])
   }
   return out
+}
+
+const BLOCK = /^w:(?:p|tbl|sdt|ins|del)$/
+
+/**
+ * A body block apart from what rides on its bytes. A content control around
+ * several blocks opens on the first of them and closes on the last, and a
+ * control nested between them leaves its halves on a middle one, so a record
+ * around the whole slice would cross those tags. A control around this block
+ * alone stays outside the record too, as Word writes it. `body` is the block
+ * element.
+ */
+export function splitBlockShell(xml: string): { head: string; body: string; tail: string } {
+  const els = scan(xml)
+  let block = els.find((el) => el.parent < 0 && BLOCK.test(el.name))
+  while (block?.name === 'w:sdt') {
+    const content = children(els, block).find((el) => el.name === 'w:sdtContent')
+    const inside = content ? children(els, content).filter((el) => BLOCK.test(el.name)) : []
+    // `end` stays at the opening tag of a control that closes on a later block
+    const closed: boolean = block.selfClosing || block.end > block.innerStart
+    if (!inside.length || (closed && inside.length > 1)) break
+    block = inside[0]!
+  }
+  if (!block) return { head: '', body: xml, tail: '' }
+  return {
+    head: xml.slice(0, block.start),
+    body: xml.slice(block.start, block.end),
+    tail: xml.slice(block.end),
+  }
+}
+
+/** a run of the block (not of a text box in it) that no `kind` change covers */
+export function hasRunOutsideChange(blockXml: string, kind: 'ins' | 'del'): boolean {
+  const els = scan(blockXml)
+  return els.some(
+    (el) =>
+      el.name === 'w:r' &&
+      !ancestor(els, el, 'w:txbxContent') &&
+      !ancestor(els, el, `w:${kind}`) &&
+      !(kind === 'del' && ancestor(els, el, 'w:moveFrom')),
+  )
+}
+
+/**
+ * The text of a block as deleted text: Word does not open a file with live text
+ * inside a deletion, nor one with deleted text in a text box of its own.
+ */
+export function deletedTextXml(blockXml: string): string {
+  const els = scan(blockXml)
+  const edits: Edit[] = []
+  for (const el of els)
+    if ((el.name === 'w:t' || el.name === 'w:instrText') && !ancestor(els, el, 'w:txbxContent'))
+      edits.push(...renameEdits(el, el.name === 'w:t' ? 'w:delText' : 'w:delInstrText'))
+  return applyEdits(blockXml, edits)
+}
+
+/**
+ * The block without the w:ins / w:del around it as a whole; null when nothing
+ * wraps it. Its deleted text is live again, except where a deletion inside the
+ * block or a text box still holds it.
+ */
+export function unwrapBlockRevision(xml: string): string | null {
+  const { head, body, tail } = splitBlockShell(xml)
+  const els = scan(body)
+  const wrapper = els[0]
+  if (wrapper?.name !== 'w:ins' && wrapper?.name !== 'w:del') return null
+  const edits = unwrap(wrapper)
+  if (wrapper.name === 'w:del')
+    for (const el of els) {
+      if (el.name !== 'w:delText' && el.name !== 'w:delInstrText') continue
+      if (ancestor(els, el, 'w:del') !== wrapper || ancestor(els, el, 'w:txbxContent')) continue
+      edits.push(...renameEdits(el, el.name === 'w:delText' ? 'w:t' : 'w:instrText'))
+    }
+  return head + applyEdits(body, edits) + tail
+}
+
+const renameEdits = (el: El, name: string): Edit[] => {
+  const open = el.start + 1
+  const edits: Edit[] = [{ start: open, end: open + el.name.length, text: name }]
+  if (!el.selfClosing && el.end > el.innerEnd)
+    edits.push({ start: el.innerEnd + 2, end: el.innerEnd + 2 + el.name.length, text: name })
+  return edits
+}
+
+/** The paragraph mark and its content were deleted, including any field closed on save. */
+export function isWhollyDeletedParagraph(xml: string): boolean {
+  const els = scan(xml)
+  const paragraph = els[0]
+  if (
+    paragraph?.name !== 'w:p' ||
+    els.some((el) => el.name === 'w:sectPr') ||
+    !els.some(
+      (el) =>
+        el.name === 'w:del' &&
+        markerSlot(els, el) === 'paraMark' &&
+        ancestor(els, el, 'w:p') === paragraph,
+    )
+  )
+    return false
+  const content = children(els, paragraph).filter((el) => el.name !== 'w:pPr')
+  if (!content.some((el) => el.name === 'w:del')) return false
+  const live = content.find((el) => el.name !== 'w:del')
+  if (!live) return true
+  // A previous partial acceptance may have closed the surviving deleted field.
+  // Only discard the suffix if balancing those deleted runs recreates it exactly.
+  return (
+    live.name === 'w:r' &&
+    balanceFieldChars(xml.slice(0, live.start) + xml.slice(paragraph.innerEnd)) === xml
+  )
 }
 
 /** the paragraph right after `p` in the same parent (markers like bookmarkEnd may sit between) */

@@ -74,10 +74,10 @@ describe('ai-web string shards', () => {
 
   it('says what the catalogue says in vi and en', () => {
     expect(aiWebStrings.en.aiErrWorkbookTooLarge).toBe(
-      'This workbook is too large for AI on the web. Open it in the UniWork Office app.',
+      'This workbook is too large for Mind on the web. Open it in the UniWork Office app.',
     )
     expect(aiWebStrings.vi.aiErrWorkbookTooLarge).toBe(
-      'Bảng tính này quá lớn để AI xử lý trên web. Mở bằng ứng dụng UniWork Office.',
+      'Bảng tính này quá lớn để Mind xử lý trên web. Mở bằng ứng dụng UniWork Office.',
     )
   })
 })

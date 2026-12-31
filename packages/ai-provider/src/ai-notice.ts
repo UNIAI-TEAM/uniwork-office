@@ -13,13 +13,13 @@ export type AiNoticeLang = 'en' | 'vi'
 const AI_NOTICE_TEXT: Record<AiNoticeLang, Record<AiNoticeKind, string>> = {
   en: {
     not_entitled:
-      "Your organization's plan does not include UniWork AI. Ask an organization admin about the plan.",
+      "Your organization's plan does not include Mind. Ask an organization admin about the plan.",
     credits_exhausted:
       'Your organization has used all its AI credits for this period. Ask an organization admin to add credits.',
   },
   vi: {
     not_entitled:
-      'Gói của tổ chức bạn chưa bao gồm UniWork AI. Hãy liên hệ quản trị viên tổ chức về gói.',
+      'Gói của tổ chức bạn chưa bao gồm Mind. Hãy liên hệ quản trị viên tổ chức về gói.',
     credits_exhausted:
       'Tổ chức của bạn đã dùng hết tín dụng AI trong kỳ này. Hãy nhờ quản trị viên tổ chức bổ sung.',
   },

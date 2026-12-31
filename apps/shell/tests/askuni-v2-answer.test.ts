@@ -71,6 +71,9 @@ describe('Ask UNI v2 answer', () => {
     })
   }
 
+  /** the sources are listed behind their count, as on the web */
+  const openSources = () => click(host.querySelector('button.askuni-v2-sources-toggle'))
+
   beforeEach(() => {
     host = document.createElement('div')
     document.body.appendChild(host)
@@ -123,8 +126,8 @@ describe('Ask UNI v2 answer', () => {
       await mount(turn())
       const m1 = marker(1, 'Q3 plan.docx')
       const m2 = marker(2, 'Fix invoice export')
-      expect(m1?.textContent).toBe('1')
-      expect(m2?.textContent).toBe('2')
+      expect(m1?.textContent).toBe('Q3 plan.docx')
+      expect(m2?.textContent).toBe(CITES[1]!.title)
       expect(host.textContent).not.toContain('[S1]')
     })
 
@@ -209,16 +212,18 @@ describe('Ask UNI v2 answer', () => {
   })
 
   describe('source chips', () => {
-    it('lists one chip per citation with its S label and title', async () => {
+    it('lists one chip per citation with its title, behind the count', async () => {
       await mount(turn())
+      expect(chips()).toBeNull()
+      await openSources()
       const items = [...chips()!.querySelectorAll('li')]
       expect(items).toHaveLength(3)
-      expect(items[0]?.textContent).toContain('S1')
       expect(items[0]?.textContent).toContain('Q3 plan.docx')
     })
 
     it('opens the source through the existing citation bridge', async () => {
       await mount(turn())
+      await openSources()
       const chip = chips()!.querySelector(
         `button[aria-label="${en.askUniKindDocument}: Q3 plan.docx — ${en.askUniOpenDocument}"]`,
       )
@@ -233,6 +238,7 @@ describe('Ask UNI v2 answer', () => {
     it('says so when the source cannot be opened', async () => {
       openCitation.mockResolvedValueOnce({ ok: false, code: 'error' })
       await mount(turn())
+      await openSources()
       await click(chips()!.querySelector('button'))
       expect(host.textContent).toContain(en.askUniOpenFailed)
     })
@@ -240,12 +246,14 @@ describe('Ask UNI v2 answer', () => {
     it('says so when the bridge throws', async () => {
       openCitation.mockRejectedValueOnce(new Error('x'))
       await mount(turn())
+      await openSources()
       await click(chips()!.querySelector('button'))
       expect(host.textContent).toContain(en.askUniOpenFailed)
     })
 
     it('shows a source without a path as a plain chip, not a button', async () => {
       await mount(turn())
+      await openSources()
       const items = [...chips()!.querySelectorAll('li')]
       expect(items[2]?.textContent).toContain('#ops')
       expect(items[2]?.querySelector('button')).toBeNull()
@@ -259,6 +267,7 @@ describe('Ask UNI v2 answer', () => {
           ],
         }),
       )
+      await openSources()
       expect(
         chips()!.querySelector(
           `button[aria-label="${en.askUniKindOther}: Load — ${en.askUniOpenBrowser}"]`,
@@ -268,6 +277,7 @@ describe('Ask UNI v2 answer', () => {
 
     it('has no chip row when there are no sources', async () => {
       await mount(turn({ citations: [] }))
+      expect(host.querySelector('button.askuni-v2-sources-toggle')).toBeNull()
       expect(chips()).toBeNull()
     })
   })
@@ -429,10 +439,10 @@ describe('Ask UNI v2 wording', () => {
     expect(en.askUniV2NoticeStopped).toBe('Stopped before the answer was finished.')
     expect(viStrings.askUniV2NoticeStopped).toBe('Đã dừng trước khi trả lời xong.')
     expect(en.askUniV2NoticeEmptyAnswer).toBe(
-      'UNI had nothing to say. Ask again or be more specific.',
+      'Mind had nothing to say. Ask again or be more specific.',
     )
     expect(viStrings.askUniV2NoticeEmptyAnswer).toBe(
-      'UNI không có nội dung nào để trả lời. Hãy hỏi lại hoặc nêu cụ thể hơn.',
+      'Mind không có nội dung nào để trả lời. Hãy hỏi lại hoặc nêu cụ thể hơn.',
     )
     expect(en.askUniV2ErrProviderError).toBe(
       "The AI service isn't responding. Try again in a few minutes.",
@@ -440,15 +450,15 @@ describe('Ask UNI v2 wording', () => {
     expect(viStrings.askUniV2ErrProviderError).toBe(
       'Dịch vụ AI đang gặp sự cố, thử lại sau ít phút.',
     )
-    expect(en.askUniV2ErrProviderTimeout).toBe('UNI took too long to answer. Try again.')
-    expect(en.askUniV2ErrOutputInvalid).toBe(
-      'UNI answered in an unexpected format; please ask again.',
+    expect(en.askUniV2ErrProviderTimeout).toBe(
+      "Mind didn't answer in time. Ask again, or ask something shorter.",
     )
+    expect(en.askUniV2ErrOutputInvalid).toBe("Mind couldn't answer this one. Ask again.")
     expect(en.askUniV2ErrToolNotAllowed).toBe(
-      "UNI tried something it isn't allowed to do. Ask again.",
+      "Mind couldn't answer this one. Ask it a different way.",
     )
-    expect(en.askUniV2ErrRefused).toBe("UNI can't answer this question.")
-    expect(viStrings.askUniV2ErrRefused).toBe('UNI không thể trả lời câu hỏi này.')
+    expect(en.askUniV2ErrRefused).toBe("Mind can't answer this question.")
+    expect(viStrings.askUniV2ErrRefused).toBe('Mind không thể trả lời câu hỏi này.')
   })
 
   it('has the new keys in zh, en and vi with the same {params}', () => {

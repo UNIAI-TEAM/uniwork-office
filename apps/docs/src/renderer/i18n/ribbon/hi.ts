@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const hi = {
   ...ribbonCommonHi,
-  ribbonAiCreditNote: 'AI का उपयोग करता है और क्रेडिट खर्च होते हैं',
+  ribbonAiCreditNote: 'Mind का उपयोग करता है और क्रेडिट खर्च होते हैं',
   ribbonAiRewriteConfirm:
-    'यह क्रिया AI को कॉल करती है: इसमें क्रेडिट खर्च होते हैं और पूरी सामग्री फिर से लिखी जा सकती है। जारी रखें? (दोबारा नहीं पूछा जाएगा।)',
+    'यह क्रिया Mind को कॉल करती है: इसमें क्रेडिट खर्च होते हैं और पूरी सामग्री फिर से लिखी जा सकती है। जारी रखें? (दोबारा नहीं पूछा जाएगा।)',
   ribbonTabHome: 'होम',
   ribbonTabDraw: 'आरेखण',
   ribbonTabLayout: 'लेआउट',
@@ -63,7 +63,7 @@ export const hi = {
   ribbonOpen: 'खोलें…',
   ribbonSave: 'सहेजें',
   ribbonSaveAs: 'इस रूप में सहेजें…',
-  ribbonNameWithAi: 'AI से नाम दें…',
+  ribbonNameWithAi: 'Mind से नाम दें…',
   ribbonConvert: 'बदलें',
   ribbonConvertTip: 'PDF, HTML, Markdown या छवियों में बदलें',
   ribbonConvertPdf: 'PDF में बदलें…',
@@ -189,7 +189,7 @@ export const hi = {
   ribbonReplaceTip: 'पाठ ढूँढें और बदलें',
   ribbonSelectAll: 'सभी चुनें',
   ribbonSelectAllTip: 'पूरा दस्तावेज़ चुनें',
-  ribbonAiAssistantTip: 'AI सहायक खोलें',
+  ribbonAiAssistantTip: 'Mind खोलें',
   ribbonRemoveTableStyleTip: 'तालिका शैली हटाएँ',
   ribbonNoStyle: 'कोई शैली नहीं',
   ribbonApplyTableStyleTip: 'तालिका शैली {name} लागू करें',
@@ -597,7 +597,7 @@ export const hi = {
   ribbonSourceSiteName: 'साइट का नाम',
   ribbonSourcePublisher: 'प्रकाशक',
   ribbonEditorBtn: 'संपादक',
-  ribbonEditorTip: 'AI वर्तनी, व्याकरण और विराम चिह्न जाँचता है',
+  ribbonEditorTip: 'Mind वर्तनी, व्याकरण और विराम चिह्न जाँचता है',
   ribbonEditorPrompt:
     'पूरे दस्तावेज़ को प्रूफ़रीड करें: वर्तनी, विराम चिह्न और व्याकरण की गलतियाँ सुधारें, मूल अर्थ और अनुच्छेद संरचना को अपरिवर्तित रखें।',
   ribbonGroupProofing: 'प्रूफ़िंग',
@@ -605,7 +605,7 @@ export const hi = {
   ribbonSpellcheckTip:
     'टाइप करते समय वर्तनी जाँचें — संभावित गलत वर्तनी वाले शब्दों को लाल रेखा से रेखांकित करता है',
   ribbonTranslate: 'अनुवाद करें',
-  ribbonTranslateTip: 'AI दस्तावेज़ का अनुवाद करता है',
+  ribbonTranslateTip: 'Mind दस्तावेज़ का अनुवाद करता है',
   ribbonTranslatePrompt:
     'पूरे दस्तावेज़ का {lang} में अनुवाद करें, अनुच्छेद संरचना और शीर्षक स्तर अपरिवर्तित रखें।',
   ribbonTranslateSelectionPrompt:
@@ -651,13 +651,14 @@ export const hi = {
   ribbonPrevCommentTip: 'पिछली टिप्पणी पर जाएँ',
   ribbonNextComment: 'अगली',
   ribbonNextCommentTip: 'अगली टिप्पणी पर जाएँ',
-  ribbonAiComments: 'AI से टिप्पणियाँ निपटाएँ',
-  ribbonAiRevisions: 'AI से परिवर्तन सारांश',
+  ribbonAiComments: 'Mind से टिप्पणियाँ निपटाएँ',
+  ribbonAiRevisions: 'Mind से परिवर्तन सारांश',
   ribbonAiRevisionsTip:
-    'AI {count} लंबित परिवर्तनों को पढ़ता है, अनुभाग के अनुसार सारांश देता है और जोखिम बताता है',
+    'Mind {count} लंबित परिवर्तनों को पढ़ता है, अनुभाग के अनुसार सारांश देता है और जोखिम बताता है',
   ribbonAiRevisionsPrompt:
     'दस्तावेज़ के सभी लंबित ट्रैक किए गए परिवर्तनों का सारांश दें: पहले समग्र आँकड़े (सम्मिलन/विलोपन की संख्या, लेखक, दिनांक सीमा), फिर अनुभाग-दर-अनुभाग बताएं कि क्या बदला (block सूचकांक बताएं), और अंत में ध्यान देने योग्य बिंदु सूचीबद्ध करें (हटाए गए दायित्व या शर्तें, बदले गए अंक/तिथियाँ/राशियाँ)। केवल सारांश दें — दस्तावेज़ न बदलें और कोई परिवर्तन स्वीकार/अस्वीकार न करें।',
-  ribbonAiCommentsTip: 'AI {count} अनसुलझी टिप्पणियों को क्रमशः निपटाता है (संशोधन, उत्तर, समाधान)',
+  ribbonAiCommentsTip:
+    'Mind {count} अनसुलझी टिप्पणियों को क्रमशः निपटाता है (संशोधन, उत्तर, समाधान)',
   ribbonAiCommentsPrompt:
     'दस्तावेज़ की सभी अनसुलझी टिप्पणियाँ निपटाएँ: हर टिप्पणी के अनुरोध के अनुसार संशोधन करें, बदलाव का विवरण देते हुए उत्तर दें, फिर उसे हल के रूप में चिह्नित करें; यदि टिप्पणी कोई प्रश्न है या अस्पष्ट है, तो दस्तावेज़ बदले बिना केवल उत्तर दें।',
   ribbonShowCommentsTip: 'टिप्पणियाँ दिखाएँ ({count})',
@@ -998,8 +999,8 @@ export const hi = {
   ribbonTcColorPalePink: 'हल्का गुलाबी',
   ribbonTcColorLightYellow: 'हल्का पीला',
   ribbonTcColorLightOrange: 'हल्का नारंगी',
-  ribbonAiPanel: 'AI पैनल',
-  ribbonAiPanelTip: 'AI पैनल दिखाएँ/छिपाएँ',
+  ribbonAiPanel: 'Mind पैनल',
+  ribbonAiPanelTip: 'Mind पैनल दिखाएँ/छिपाएँ',
   ribbonDocDefault: 'डिफ़ॉल्ट…',
   ribbonRenameTitle: 'नाम बदलें',
   ribbonStyleOrganizer: 'व्यवस्थापक…',

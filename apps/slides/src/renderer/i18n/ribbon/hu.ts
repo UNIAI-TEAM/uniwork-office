@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const hu = {
   ...ribbonCommonHu,
-  ribbonAiCreditNote: 'AI-t használ, kreditet fogyaszt',
+  ribbonAiCreditNote: 'Mindot használ, kreditet fogyaszt',
   ribbonAiRewriteConfirm:
-    'Ez a művelet meghívja az AI-asszisztenst: kreditet fogyaszt, és előfordulhat, hogy átírja a teljes tartalmat. Folytatod? (Többé nem kérdezünk rá.)',
+    'Ez a művelet meghívja a Mindot: kreditet fogyaszt, és előfordulhat, hogy átírja a teljes tartalmat. Folytatod? (Többé nem kérdezünk rá.)',
   ribbonTabHome: 'Kezdőlap',
   ribbonTabDraw: 'Rajzolás',
   ribbonTabTransitions: 'Áttűnések',
@@ -170,7 +170,7 @@ export const hu = {
   ribbonFlipH: 'Vízszintes tükrözés',
   ribbonFlipV: 'Függőleges tükrözés',
   ribbonDistributeHint: '{title} (jelölj ki legalább 3 elemet)',
-  ribbonAiAssistantTip: 'Az AI-asszisztens panel megjelenítése vagy elrejtése',
+  ribbonAiAssistantTip: 'A Mind panel megjelenítése vagy elrejtése',
   ribbonGroupTable: 'Táblázat',
   ribbonInsertTableTip:
     'Táblázat beszúrása (alapértelmezett stílus; válassz sorokat és oszlopokat)',
@@ -363,12 +363,12 @@ export const hu = {
   ribbonGroupProofing: 'Nyelvi ellenőrzés',
   ribbonSpellCheck: 'Helyesírás',
   ribbonSpellCheckTip:
-    'Az AI minden dián ellenőrzi az elgépeléseket, a nyelvtant és az írásjeleket, és közvetlenül kijavítja azokat',
+    'A Mind minden dián ellenőrzi az elgépeléseket, a nyelvtant és az írásjeleket, és közvetlenül kijavítja azokat',
   ribbonSpellCheckPrompt:
     'Ellenőrizd a bemutatót diáról diára elgépelésekre, nyelvtanra és írásjelekre: a problémákat javítsd közvetlenül eszközökkel úgy, hogy az elrendezés és a jelentés változatlan maradjon; ezután diánként röviden összegezd a módosításokat, kihagyva a hibamentes diákat.',
   ribbonTranslate: 'Fordítás',
   ribbonTranslateTip:
-    'Az AI lefordítja az aktuális dia szövegét a kiválasztott nyelvre (lecseréli az eredetit)',
+    'A Mind lefordítja az aktuális dia szövegét a kiválasztott nyelvre (lecseréli az eredetit)',
   ribbonTranslatePrompt:
     'Fordítsd le az aktuális dia teljes szövegét az alábbi nyelvre: {lang}. Cseréld le az eredetit eszközökkel, miközben az elrendezés, a betűméretek és a színek változatlan marad.',
   ribbonLangEnglish: 'Angol',

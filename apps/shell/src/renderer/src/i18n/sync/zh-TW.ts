@@ -290,10 +290,10 @@ export const zhTW = {
   uwRemoteNewerDirty:
     'UniWork 上有更新的版本（版本 {n}）。你有未儲存的變更，因此文件沒有自動重新載入。',
   uwRemoteNewerAi:
-    'UniWork 上有更新的版本（版本 {n}）。UniWork AI 正在執行，因此文件沒有自動重新載入；AI 結果只套用於目前開啟的副本。',
+    'UniWork 上有更新的版本（版本 {n}）。Mind 正在執行，因此文件沒有自動重新載入；AI 結果只套用於目前開啟的副本。',
   uwRemoteNowClean: '你已復原所有變更。UniWork 上的版本 {n} 比目前開啟的副本更新。',
   uwRemoteStopAiConfirm:
-    '要停止正在執行的 UniWork AI 以重新載入嗎？AI 已做出的變更屬於目前開啟的副本。',
+    '要停止正在執行的 Mind 以重新載入嗎？Mind 已做出的變更屬於目前開啟的副本。',
   uwRemoteWaitCommit: '正在等待傳送中的儲存完成；完成後即可繼續。',
   uwRemoteReload: '重新載入最新版本…',
   uwRemoteLater: '稍後',

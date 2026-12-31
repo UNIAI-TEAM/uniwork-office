@@ -76,7 +76,7 @@ export const en = {
   collabDiscardBody: 'What you’ve written will be lost.',
   collabDiscard: 'Discard',
   collabKeepWriting: 'Keep writing',
-  collabAiDraftLabel: 'Draft suggested by UniWork AI. Review it, then send.',
+  collabAiDraftLabel: 'Draft suggested by Mind. Review it, then send.',
 
   // comments stored in the file (read-only)
   collabInFileSection: 'Comments in the file',

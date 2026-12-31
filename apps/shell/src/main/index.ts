@@ -1,5 +1,7 @@
 import './stdio-guard'
-import { openNativeNote } from './uninote/window'
+import { noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
+import { createHomeRequests } from './home-requests'
+import { createInstallOnQuit } from './install-on-quit'
 import { execSync } from 'node:child_process'
 import {
   cpSync,
@@ -522,6 +524,7 @@ import {
   captureDetachedQuitPaths,
   setDetachedTitleDecorator,
   detachedSetTitleFor,
+  focusDetachedByDocKey,
   detachedWindowsOf,
   holdDocking,
   releaseDetachedOf,
@@ -4154,6 +4157,9 @@ function applyMenuFor(kind: TabKind): void {
     case 'html':
       buildHtmlMenu()
       break
+    case 'note':
+      buildHomeMenu({ page: true })
+      break
     default:
       buildHomeMenu()
   }
@@ -4578,6 +4584,7 @@ function createShellWindow(): void {
     if (tabManager === manager) {
       const dropped = manager.openFilePaths()
       if (dropped.length > 0) void uniworkDocs?.service.notePathsDropped(dropped)
+      manager.disposeNoteViews()
       // the close guard has already settled every unsaved tab, so the tabs left are the session
       finishRestore?.()
       sessionSnapshot.onShellClosed(dropped, detachedFilePaths())
@@ -4963,6 +4970,7 @@ function uniworkDocsWiring() {
     // the copy kept its name (an editor holds it): re-title the open tab/window
     // by path and tell the editor, without moving any file
     notifyTitleRenamed: (path: string, title: string) => afterTitleChanged(path, title),
+    notifyDocumentRenamed: (documentId: string, title: string) => noteRenamed(documentId, title),
     isAiRunning: (path: string) => {
       const target = webContentsForPath(path)
       return !!target && !target.webContents.isDestroyed() && isAiRunning(target.webContents.id)
@@ -4986,6 +4994,9 @@ function registerDroppedFilesIpc(): void {
   guardedIpc.on(DROP_OPEN_CHANNEL, (_event, raw: unknown) =>
     handleDroppedFiles(raw, droppedFilesDeps()),
   )
+  guardedIpc.on(UNIWORK_DOC_CHANNELS.homeReady, (event) => {
+    if (event.sender === shellWindow?.webContents) homeRequests.ready(event.sender)
+  })
 }
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
@@ -5536,7 +5547,7 @@ function registerHomeIpc(): void {
   uniworkDocs = createUniworkDocs(guardedIpc, uniworkDocsWiring())
   guardedIpc.handle(UNIWORK_DOC_CHANNELS.openNote, async (_event, ref) => {
     try {
-      return await openNativeNote(ref, currentLang)
+      return await openNativeNote(ref, currentLang, noteHost())
     } catch {
       return false
     }
@@ -6599,6 +6610,8 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   pdf: 'pdf',
   markdown: 'md',
   html: 'html',
+  // a page has no file type of its own; this is its export format
+  note: 'md',
 }
 
 // tab views see neither DOM events nor a focus change when the user clicks the
@@ -6619,6 +6632,65 @@ function ensureTabManager(): TabManager {
   if (!tabManager) createShellWindow()
   if (!tabManager) throw new Error('the shell window could not be created')
   return tabManager
+}
+
+const homeRequests = createHomeRequests(() => JSON.stringify(uniworkSessionIdentity()))
+
+/** where a UniWork page lives: the tab strip, or a window of its own once moved out */
+function noteHost(): NoteHost {
+  return {
+    show: (docKey) => {
+      if (focusDetachedByDocKey(docKey)) return true
+      if (!tabManager?.activateByDocKey(docKey)) return false
+      revealShellWindow()
+      return true
+    },
+    open: (view, page) => {
+      ensureTabManager().openNoteTab(view, page)
+      revealShellWindow()
+    },
+    drop: (wcId) => {
+      // a window of its own may be the only one: the app stays open, so that the page's unsaved
+      // words, kept in memory, wait for their owner instead of going with a quit
+      const stayOpen = () => {
+        if (!shellWindow) createShellWindow()
+      }
+      if (!closeDetachedWithoutPrompt(`detached:${wcId}`, stayOpen)) tabManager?.closeNoteView(wcId)
+    },
+    retitle: (wcId, title) => {
+      tabManager?.setTabTitleFor(wcId, title)
+      detachedSetTitleFor(wcId, title)
+    },
+    goToDocuments: (workspaceId, folderId) => {
+      revealShellWindow()
+      tabManager?.openHomeTab()
+      homeRequests.send(shellWindow?.webContents, UNIWORK_DOC_CHANNELS.showDocuments, {
+        workspaceId,
+        folderId,
+      })
+    },
+    canAskMind: (workspaceId) => uniworkDocs?.mindAvailable(workspaceId) ?? Promise.resolve(false),
+    askMind: (about) => {
+      revealShellWindow()
+      tabManager?.openHomeTab()
+      homeRequests.send(shellWindow?.webContents, UNIWORK_DOC_CHANNELS.showMind, about)
+    },
+    starred: async (documentId) => {
+      const stars = await uniworkDocs?.service.listStars()
+      return stars?.ok ? stars.value.some((star) => star.documentId === documentId) : null
+    },
+    setStar: async (documentId, on) => {
+      const service = uniworkDocs?.service
+      if (!service) return false
+      const result = await (on
+        ? service.favoriteDocument(documentId)
+        : service.unfavoriteDocument(documentId))
+      return result.ok
+    },
+    holdLock: (key, lock, owner) =>
+      uniworkDocs?.service.holdEditLock(key, lock, owner) ??
+      (() => void lock.release().finally(() => lock.dispose())),
+  }
 }
 
 /** "Open in New Window": reparent the tab's live view into a detached editor
@@ -7062,7 +7134,8 @@ async function openFileViaDialog(): Promise<void> {
   if (!result.canceled) for (const path of result.filePaths) openDocumentPath(path)
 }
 
-function buildHomeMenu(): void {
+/** `page`: a UniWork page is in front, so File > Close closes it as it closes any document */
+function buildHomeMenu({ page = false } = {}): void {
   const a = fileMenuAccelerators('home')
   const labels = appMenuLabels(currentLang())
   // macOS only: the application menu is spelled out so it can carry a
@@ -7098,7 +7171,9 @@ function buildHomeMenu(): void {
           click: () => void openFileViaDialog(),
         },
         { type: 'separator' },
-        { role: 'close', label: tm('menuClose'), ...acc(a.close) },
+        page
+          ? { label: tm('menuClose'), ...acc(a.close), click: () => closeFocusedEditor() }
+          : { role: 'close', label: tm('menuClose'), ...acc(a.close) },
         { type: 'separator' },
         settingsMenuItem(labels),
       ],
@@ -8285,7 +8360,12 @@ app.whenReady().then(async () => {
   setUpdateCheckInvoker(() => void checkForUpdatesNow())
   // every app's Settings entry (⌘, / Ctrl+,) lands on the shell's Settings view
   setSettingsInvoker(() => openSettingsView())
-  initAutoUpdater(() => shellWindow, currentUpdateChannel(), autoUpdateCheckEnabled)
+  initAutoUpdater(
+    () => shellWindow,
+    currentUpdateChannel(),
+    autoUpdateCheckEnabled,
+    installOnQuit.request,
+  )
   persistUniWorkApiOriginFromEnv(APP_SETTINGS_PATH())
   // UniWork account: register the active channel's sign-in scheme, restore the
   // session in the background (after the proxy install), then route held callbacks
@@ -8468,8 +8548,10 @@ app.on('window-all-closed', () => {
 
 /** set by before-quit, cleared when a close prompt vetoes the quit: lets the shell close guard resume a quit its async prompt path cancelled */
 let appQuitInFlight = false
+const installOnQuit = createInstallOnQuit(() => app.quit())
 function clearQuitInFlight(): void {
   appQuitInFlight = false
+  installOnQuit.callOff()
   sessionSnapshot.onQuitVetoed()
 }
 setDetachedQuitVetoedListener(clearQuitInFlight)
@@ -8496,6 +8578,14 @@ app.on('will-quit', (event) => {
     void finishEditLockWillQuit(
       (capMs) => uniworkDocs?.service.releaseAllEditLocks(capMs) ?? Promise.resolve(),
     ).then(() => quitAgainAfterWillQuit(() => app.quit()))
+    return
+  }
+  // every window closed and the locks went back: now the installer may start. It quits the app
+  // again, and that quit goes on below
+  const install = installOnQuit.take()
+  if (install) {
+    event.preventDefault()
+    quitAgainAfterWillQuit(install)
     return
   }
   sessionSnapshot.onQuitCommitted()

@@ -69,7 +69,7 @@ export const id = {
   collabDiscardBody: 'Tulisan Anda akan hilang.',
   collabDiscard: 'Buang',
   collabKeepWriting: 'Lanjut menulis',
-  collabAiDraftLabel: 'Draf yang disarankan UniWork AI. Tinjau, lalu kirim.',
+  collabAiDraftLabel: 'Draf yang disarankan Mind. Tinjau, lalu kirim.',
   collabInFileSection: 'Komentar di dalam file',
   collabInFileHint:
     'Tersimpan di dalam file dan hanya bisa dibaca: Anda tidak dapat mengedit atau membalas di sini.',

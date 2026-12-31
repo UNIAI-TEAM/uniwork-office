@@ -209,7 +209,7 @@ export interface QueueDispatcherDeps {
   /** EL-1(b) B8: holder summary for a synthesised park 423 */
   editLockHolder?(path: string): UniworkDocEditLock | null
   /** EL-1(b): a 423 on commit while we held — session becomes 'lost' */
-  onCommitEditLocked?(path: string, error: UniworkDocError): void
+  onCommitEditLocked?(path: string, error: UniworkDocError, sentLockId?: string): void
 }
 
 /** what one pass did, for the caller (tests and the poll) */
@@ -939,7 +939,7 @@ export class QueueDispatcher {
         })
       } catch (error) {
         if (error instanceof UniworkDocError && error.code === 'edit_locked' && editLockId) {
-          this.deps.onCommitEditLocked?.(doc.path, error)
+          this.deps.onCommitEditLocked?.(doc.path, error, editLockId)
         }
         await this.failCommit(doc, error, now)
         return doc.record.state

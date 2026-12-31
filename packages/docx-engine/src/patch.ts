@@ -6,7 +6,10 @@ import JSZip from 'jszip'
 import {
   applyRevisionResolutions,
   cleanMoveRangeMarkers,
+  deletedTextXml,
+  hasRunOutsideChange,
   resolvePropChangeXml,
+  splitBlockShell,
 } from './revision-xml'
 import { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
 import {
@@ -157,6 +160,7 @@ import {
   paragraphPermMarkers,
   restoreParagraphPermMarkers,
 } from './perm-ranges'
+import { restoreLostInlineControls } from './inline-sdt-restore'
 
 /**
  * Relationship attributes are read quote-agnostically and with any spacing
@@ -392,6 +396,21 @@ export const nextFreeRelId = (relsXml: string): string => {
 }
 
 export type ParsedDocFull = ParsedDoc & { extras: ParseExtras }
+
+/** run properties of the comment reference marks, by comment id: the model does not hold them */
+function commentReferenceRPr(documentXml: string): Map<string, string> {
+  const marks =
+    /(<w:rPr>(?:(?!<\/?w:rPr>)[\s\S])*<\/w:rPr>)\s*<w:commentReference\s[^>]*?w:id="([^"]*)"/g
+  return new Map([...documentXml.matchAll(marks)].map((m) => [m[2]!, m[1]!]))
+}
+
+function restoreCommentReferenceStyles(xml: string, rPrById: ReadonlyMap<string, string>): string {
+  if (rPrById.size === 0) return xml
+  return xml.replace(
+    /<w:r>(<w:commentReference w:id="([^"]*)"\/>)/g,
+    (_, mark: string, id: string) => `<w:r>${rPrById.get(id) ?? ''}${mark}`,
+  )
+}
 
 /** the original body block a save block came from, when it has one */
 function saveBlockDocxIndex(fb: SaveBlock): number | undefined {
@@ -880,6 +899,7 @@ export async function saveDocx(
   const { documentXml, originalBytes, bodyContentStart, bodyContentEnd } = parsed.internal
   const { elements, opaqueRegions } = parsed.extras
   const scrubPersonalInfo = options.removePersonalInfo ?? parsed.removePersonalInfo ?? false
+  const scrubDates = parsed.removeDateAndTime ?? false
 
   const visibleOriginalOrder = parsed.blocks.filter((b) => !b.hidden).map((b) => b.docxIndex)
   const isUnchanged =
@@ -928,7 +948,7 @@ export async function saveDocx(
     options.contentControls === undefined &&
     (options.partXml === undefined || Object.keys(options.partXml).length === 0) &&
     (options.partBinary === undefined || Object.keys(options.partBinary).length === 0)
-  if (isUnchanged && !scrubPersonalInfo) {
+  if (isUnchanged && !scrubPersonalInfo && !(scrubDates && (await holdsDates(originalBytes)))) {
     // remove_parts may be the only requested change: when nothing matches, the
     // package is already scrubbed and the original bytes are the right answer
     if (options.removeParts === undefined) {
@@ -1033,6 +1053,8 @@ export async function saveDocx(
       options.revisionIdFloor,
     ),
   }
+
+  const commentRefRPr = commentReferenceRPr(documentXml)
 
   const newMedia: Array<{ path: string; base64: string }> = []
   const usedExtensions = new Set<string>()
@@ -2091,8 +2113,10 @@ export async function saveDocx(
   }
 
   const parts: string[] = [...detachedOpaque]
-  /** where each final block landed in `parts` (lost permission markers are re-homed by it) */
-  const placed: Array<{ part: number; docxIndex: number | undefined }> = []
+  /** where each final block landed in `parts` (lost permission markers are re-homed and lost
+   *  inline content controls restored by it) */
+  const placed: Array<{ part: number; docxIndex: number | undefined; keptBytes: boolean }> = []
+  const hasContentControls = documentXml.includes('<w:sdt')
   for (let i = 0; i < finalBlocks.length; i++) {
     const fb = finalBlocks[i]
     let xml: string
@@ -2105,7 +2129,7 @@ export async function saveDocx(
       if (unwrapSlicesByIndex.size > 0) xml = stripUnwrappedShell(xml, fb.docxIndex)
     } else if (fb.kind === 'generated') {
       if (fb.docxIndex !== undefined) fbDocxIndex = fb.docxIndex
-      xml = generateParagraphXml(fb.block, genCtx)
+      xml = restoreCommentReferenceStyles(generateParagraphXml(fb.block, genCtx), commentRefRPr)
       const span = fb.docxIndex !== undefined ? permSpan.get(fb.docxIndex) : undefined
       const sourceEl = span ? elements[fb.docxIndex!] : undefined
       if (span && sourceEl?.name === 'w:p') {
@@ -2153,26 +2177,29 @@ export async function saveDocx(
       const injected = injectInkRunsIntoParagraph(xml, blockInks.map(inkRunXml).join(''))
       if (injected !== null) xml = injected
     }
-    if (fb.revision && !new RegExp(`^<w:${fb.revision.kind}(?:\\s|>)`).test(xml)) {
-      const revision = fb.revision
-      const attrs =
-        ` w:id="${escapeXmlAttr(revision.id ?? '0')}"` +
-        ` w:author="${escapeXmlAttr(revision.author)}"` +
-        (revision.date ? ` w:date="${escapeXmlAttr(revision.date)}"` : '') +
-        (revision.dateUtc ? ` w16du:dateUtc="${escapeXmlAttr(revision.dateUtc)}"` : '')
+    if (fb.revision) {
+      const { kind, paragraphMarkOnly } = fb.revision
+      const attrs = revisionAttributes(fb.revision)
+      // a control that opens or closes on this block stays around the record
+      const { head, body, tail } = splitBlockShell(xml)
+      const paragraph = /^<w:p[\s/>]/.test(body)
       // Word's shape for a whole text paragraph is the run marks plus the
       // record on the paragraph mark (w:pPr/w:rPr) — a w:ins wrapper around
       // w:p is the shape for tables, and neither Word nor LibreOffice
       // resolves it as a tracked change on a paragraph. A paragraph without
       // run marks of its own (a deleted image paragraph has none to carry
-      // the strikethrough) stays on the wrapper.
-      if (
-        /^<w:p[\s/>]/.test(xml) &&
-        (revision.paragraphMarkOnly || new RegExp(`<w:${revision.kind}[\\s>]`).test(xml))
-      ) {
-        xml = markParagraphRevision(xml, revision.kind, attrs)
+      // the strikethrough), or with content its marks leave out, stays on the
+      // wrapper.
+      const marked =
+        new RegExp(`<w:${kind}[\\s>]`).test(body) &&
+        (fb.kind === 'generated' || !hasRunOutsideChange(body, kind))
+      if (new RegExp(`^<w:${kind}[\\s>]`).test(body)) {
+        // wrapped in the file already
+      } else if (paragraph && (paragraphMarkOnly || marked)) {
+        xml = head + markParagraphRevision(body, kind, attrs) + tail
       } else {
-        xml = `<w:${revision.kind}${attrs}>${xml}</w:${revision.kind}>`
+        const held = kind === 'del' ? deletedTextXml(body) : body
+        xml = `${head}<w:${kind}${attrs}>${held}</w:${kind}>${tail}`
       }
     }
     if (fbDocxIndex !== undefined && fb.kind !== 'original') {
@@ -2196,11 +2223,21 @@ export async function saveDocx(
       if (wrap.first === i) xml = wrap.shell.openXml + xml
       if (wrap.last === i) xml = xml + wrap.shell.closeXml
     }
-    if (hasPermissionMarkers) placed.push({ part: parts.length, docxIndex: fbDocxIndex })
+    if (hasPermissionMarkers || hasContentControls)
+      placed.push({
+        part: parts.length,
+        docxIndex: fbDocxIndex,
+        // a paragraph patched in place still has its controls
+        keptBytes: fb.kind === 'generated' && !!fb.block.rawParagraph,
+      })
     parts.push(xml)
   }
   // before regrouping: `placed` indexes `parts` as built above
   if (hasPermissionMarkers) rehomeLostPermMarkers(parts, placed, elements, documentXml)
+  if (hasContentControls) {
+    const rebuilt = placed.filter((p) => !p.keptBytes)
+    restoreLostInlineControls(parts, rebuilt, elements, documentXml)
+  }
   const withSectionEdits = (sectPr: string, docxIndex: number): string => {
     let xml = sectPr
     if (options.trailingSectPr) xml = options.trailingSectPr
@@ -2749,6 +2786,7 @@ export async function saveDocx(
     }
   }
   if (scrubPersonalInfo) await scrubPersonalMetadata(out)
+  if (scrubDates) await scrubCommentAndRevisionDates(out)
   // metadata scrubs come after every generated/copied part is in place, so a
   // customXml store the save itself created (bibliography sources) is covered too
   if (options.removeParts) await applyRemoveParts(out, options.removeParts)
@@ -3530,6 +3568,56 @@ async function scrubPersonalMetadata(zip: JSZip): Promise<void> {
   }
 }
 
+const COMMENTS_EXTENSIBLE_NAMESPACE = 'http://schemas.microsoft.com/office/word/2018/wordml/cex'
+/** w16du:dateUtc, the UTC twin of a tracked change's w:date */
+const DATE_UTC_NAMESPACE = 'http://schemas.microsoft.com/office/word/2023/wordml/word16du'
+
+/** drop the qualified attributes of these namespaces' prefixes (elements stay) */
+function removeQualifiedAttributes(
+  xml: string,
+  namespaces: readonly string[],
+  localNames: readonly string[],
+): string {
+  const prefixes = namespacePrefixes(xml, namespaces).filter(Boolean)
+  if (prefixes.length === 0) return xml
+  const attribute = new RegExp(
+    `\\s(?:${prefixes.map(regexEscape).join('|')}):(?:${localNames.map(regexEscape).join('|')})\\s*=\\s*(["'])[\\s\\S]*?\\1`,
+    'g',
+  )
+  return mapXmlStartTags(xml, (tag) => tag.replace(attribute, ''))
+}
+
+/**
+ * settings.xml removeDateAndTime: Word saves comments and tracked changes with no
+ * w:date (none of the user files carrying the flag has one) and no dateUtc, on a
+ * comment or a tracked change. Only the attributes go; a content control's <w:date>
+ * element stays.
+ */
+async function scrubCommentAndRevisionDates(zip: JSZip): Promise<boolean> {
+  let changed = false
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (entry.dir || !/^word\/.*\.xml$/i.test(name)) continue
+    const original = await entry.async('string')
+    let scrubbed = removeQualifiedAttributes(original, WORDPROCESSINGML_NAMESPACES, ['date'])
+    scrubbed = removeQualifiedAttributes(
+      scrubbed,
+      [COMMENTS_EXTENSIBLE_NAMESPACE, DATE_UTC_NAMESPACE],
+      ['dateUtc'],
+    )
+    if (scrubbed === original) continue
+    zip.file(name, scrubbed, { date: entry.date })
+    changed = true
+  }
+  return changed
+}
+
+/** whether removeDateAndTime has anything to drop: without it an untouched save keeps its bytes */
+async function holdsDates(docx: Uint8Array): Promise<boolean> {
+  const zip = await loadDocxZip(docx)
+  assertZipWithinLimits(zip)
+  return scrubCommentAndRevisionDates(zip)
+}
+
 /** set or remove <w:titlePg/> ("different first page"), before w:docGrid per schema order */
 /** drop a sectPr's header/footer reference of one variant (default also covers Word's odd and untyped) */
 export function removeHfReference(
@@ -3626,6 +3714,12 @@ export function nextBookmarkIdAllocator(documentXml: string): (name: string) => 
   let next = maxBookmarkId(documentXml) + 1
   return () => next++
 }
+
+const revisionAttributes = (revision: RevisionInfo): string =>
+  ` w:id="${escapeXmlAttr(revision.id ?? '0')}"` +
+  ` w:author="${escapeXmlAttr(revision.author)}"` +
+  (revision.date ? ` w:date="${escapeXmlAttr(revision.date)}"` : '') +
+  (revision.dateUtc ? ` w16du:dateUtc="${escapeXmlAttr(revision.dateUtc)}"` : '')
 
 /**
  * Marks the paragraph mark of a whole inserted/deleted paragraph: the record

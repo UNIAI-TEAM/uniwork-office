@@ -11,15 +11,15 @@ export const it = {
   appQueriesConnections: 'Query e connessioni',
   appQueriesConnectionsTitle: 'Elenca le query e le connessioni dati della cartella di lavoro',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Nascondi la selezione all’IA',
+  redactMenuLabel: 'Nascondi la selezione a Mind',
   redactDialogDesc:
     'Il contenuto selezionato resta nel documento e nel file; il modello vede solo il segnaposto. Dai un nome perché sappia cosa rappresenta.',
   redactDialogScope:
-    'Nascondere vale solo per l’IA di questa app. La CLI, gli strumenti MCP e l’esportazione senza interfaccia leggono direttamente il file e vedono comunque queste parole.',
+    'Nascondere vale solo per Mind di questa app. La CLI, gli strumenti MCP e l’esportazione senza interfaccia leggono direttamente il file e vedono comunque queste parole.',
   redactDialogPlaceholder: 'Nome del segnaposto, es. telefono del cliente',
   redactCancel: 'Annulla',
   redactInsert: 'Nascondi',
-  redactEnable: 'Clic destro su una selezione per nasconderla all’IA.',
+  redactEnable: 'Clic destro su una selezione per nasconderla a Mind.',
   redactNeedsSavedRow: 'Questa riga non è ancora nel file. Salva prima, poi nascondi la cella.',
   redactRecoveredFromNames:
     "Un'altra app ha riscritto questo file e ha perso il registro di ciò che è nascosto. Le celle nascoste sono state recuperate dai nomi del foglio di lavoro; salvando il file viene ripristinato il registro completo.",
@@ -337,16 +337,16 @@ export const it = {
   appLargeFilterApplying: 'Applicazione del filtro sul file…',
   appLargeFilterSelectValues:
     'Deseleziona tutto, quindi seleziona i valori da mantenere. La ricerca interessa tutta la colonna.',
-  appReadyInitial: 'Pronto per un comando IA locale e deterministico.',
-  appAiThinking: "L'IA sta pensando…",
-  appAiDone: "L'IA ha terminato",
+  appReadyInitial: 'Pronto per un comando Mind locale e deterministico.',
+  appAiThinking: 'Mind sta pensando…',
+  appAiDone: 'Mind ha terminato',
   appAiTurnLimit:
     '(Raggiunto il limite di chiamate agli strumenti per questa richiesta; la risposta sopra si basa su quanto letto finora e potrebbe essere incompleta.)',
   appAiTruncatedNote:
     '(La risposta è stata troncata dal limite di lunghezza e potrebbe essere incompleta.)',
   appAiStopped: '(interrotto)',
-  appAiNoSummary: "L'IA ha terminato senza generare un riepilogo.",
-  appAiNoAction: "L'IA non ha eseguito alcuna azione né dato risposta. Riprova o riformula.",
+  appAiNoSummary: 'Mind ha terminato senza generare un riepilogo.',
+  appAiNoAction: 'Mind non ha eseguito alcuna azione né dato risposta. Riprova o riformula.',
   appNewConversation: 'Nuova conversazione avviata.',
   appPivotCellNoEdit:
     'Questa cella fa parte di una tabella pivot — la modifica non è ancora supportata.',
@@ -691,7 +691,7 @@ export const it = {
   appStructuralShiftBlocked:
     'Un grafico o una tabella in questo foglio è ancorato alle righe/colonne interessate; non possono spostarsi e la modifica strutturale non è stata salvata. Annullala ({undoKeys}) e salva di nuovo.',
   appAiChangesNotSaved:
-    'Modifiche IA applicate (non salvate). Annulla con {undoKeys}; salva con {saveKeys}.',
+    'Modifiche Mind applicate (non salvate). Annulla con {undoKeys}; salva con {saveKeys}.',
   appChartUpdated: 'Grafico aggiornato.',
   appChartNotEditable: 'Questo grafico non è modificabile.',
   appChartEditRecorded: 'Modifica del grafico registrata — salva con {saveKeys}.',
@@ -779,7 +779,7 @@ export const it = {
   appRibbonExpand: 'Espandi la barra multifunzione',
   appRibbonCompact: 'Barra multifunzione compatta (solo icone)',
   appTabView: 'Visualizza',
-  appTabAi: 'IA',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Struttura grafico',
   appAutoSave: 'Salvataggio automatico',
   appAutoSaveTitle: 'Il salvataggio automatico è disponibile solo per i file nel cloud',
@@ -796,8 +796,8 @@ export const it = {
   appRevisionChip: 'Revisione {revision}',
   appOpenWorkbookTitle: 'Apri cartella di lavoro',
   appOpenXlsx: 'Apri XLSX',
-  appHideAi: 'Nascondi IA',
-  appShowAi: 'Mostra IA',
+  appHideAi: 'Nascondi Mind',
+  appShowAi: 'Mostra Mind',
   appCategoryAxisTitle: 'Titolo asse delle categorie',
   appValueAxisTitle: 'Titolo asse dei valori',
   appTitleText: 'Testo del titolo',
@@ -867,10 +867,10 @@ export const it = {
   appFormatPaneDetail: 'Assi, distanza tra le barre, esplosione',
   appGroupChartActions: 'Azioni grafico',
   appRemoveFromSheet: 'Rimuovi dal foglio',
-  appGroupAiAssistant: 'Assistente IA',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'Barra laterale chat',
   appGroupAiStarters: 'Avvio rapido',
-  appAiStarterDetail: 'Invia al pannello IA',
+  appAiStarterDetail: 'Invia al pannello Mind',
   appGroupTables: 'Tabelle',
   appFromSelection: 'Dalla selezione',
   appEditPivotTable: 'Modifica tabella pivot',
@@ -1252,7 +1252,7 @@ export const it = {
   appSheetsCellsFormulas: 'Fogli, celle, formule',
   appTranslate: 'Traduci',
   appGroupLanguage: 'Lingua',
-  appTranslateTitle: "Traduci la selezione con l'IA",
+  appTranslateTitle: 'Traduci la selezione con Mind',
   appTranslatePrompt:
     "Traduci il testo dell'intervallo selezionato in {language} e riscrivi le traduzioni nelle stesse celle.",
   appNewCommentDetail: 'Aggiungi o modifica',

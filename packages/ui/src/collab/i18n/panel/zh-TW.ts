@@ -67,7 +67,7 @@ export const zhTW = {
   collabDiscardBody: '你正在寫的內容將會遺失。',
   collabDiscard: '捨棄',
   collabKeepWriting: '繼續寫',
-  collabAiDraftLabel: '這是 UniWork AI 建議的草稿。請檢查後再傳送。',
+  collabAiDraftLabel: '這是 Mind 建議的草稿。請檢查後再傳送。',
   collabInFileSection: '檔案中的留言',
   collabInFileHint: '已儲存在檔案中，僅供檢視：無法在此編輯或回覆。',
   collabMentionWarnTitle: '被提及的人無權檢視此文件',

@@ -11,15 +11,15 @@ export const ja = {
   appQueriesConnections: 'クエリと接続',
   appQueriesConnectionsTitle: 'ブックのクエリとデータ接続を一覧表示',
   // ── Withholding cells from the model ──
-  redactMenuLabel: '選択範囲をAIから隠す',
+  redactMenuLabel: '選択範囲をMindから隠す',
   redactDialogDesc:
-    '選択した内容はドキュメントとファイルに残り、AI には下のマーカーしか見えません。名前をつけると、何を表すかAIが理解できます。',
+    '選択した内容はドキュメントとファイルに残り、Mind には下のマーカーしか見えません。名前をつけると、何を表すかMindが理解できます。',
   redactDialogScope:
-    'これはこのアプリの AI に限られます。CLI、MCP ツール、GUI なしのエクスポートはファイルを直接読み込むため、これらの文字はまだ見えています。',
+    'これはこのアプリの Mind に限られます。CLI、MCP ツール、GUI なしのエクスポートはファイルを直接読み込むため、これらの文字はまだ見えています。',
   redactDialogPlaceholder: 'プレースホルダー名（例：顧客電話）',
   redactCancel: 'キャンセル',
   redactInsert: '隠す',
-  redactEnable: '選択範囲を右クリックしてAIから隠します。',
+  redactEnable: '選択範囲を右クリックしてMindから隠します。',
   redactNeedsSavedRow:
     'この行はまだファイルに保存されていません。保存してからセルを非表示にしてください。',
   redactRecoveredFromNames:
@@ -329,15 +329,15 @@ export const ja = {
   appLargeFilterApplying: 'ファイルにフィルターを適用しています…',
   appLargeFilterSelectValues:
     'すべての選択を解除し、残す値にチェックを入れてください。列全体を検索できます。',
-  appReadyInitial: '準備完了 — ローカルの決定論的 AI コマンドを使用できます。',
-  appAiThinking: 'AI が考えています…',
-  appAiDone: 'AI が完了しました',
+  appReadyInitial: '準備完了 — ローカルの決定論的 Mind コマンドを使用できます。',
+  appAiThinking: 'Mind が考えています…',
+  appAiDone: 'Mind が完了しました',
   appAiTurnLimit:
     '（1 回のリクエストのツール呼び出し上限に達したため、ここまでに読み取った情報に基づく回答です。不完全な場合があります。）',
   appAiTruncatedNote: '（返信は長さ制限により途中で打ち切られ、不完全な可能性があります。）',
   appAiStopped: '（停止しました）',
-  appAiNoSummary: 'AI は完了しましたが、要約は生成されませんでした。',
-  appAiNoAction: 'AI は操作も返信も行いませんでした。もう一度試すか、言い換えてください。',
+  appAiNoSummary: 'Mind は完了しましたが、要約は生成されませんでした。',
+  appAiNoAction: 'Mind は操作も返信も行いませんでした。もう一度試すか、言い換えてください。',
   appNewConversation: '新しい会話を開始しました。',
   // Streaming load / edit gating
   appPivotCellNoEdit: 'このセルはピボットテーブルの一部です — 編集には未対応です。',
@@ -692,7 +692,7 @@ export const ja = {
   appStructuralShiftBlocked:
     'このシートのグラフやテーブルが対象の行/列に固定されているため移動できず、構造変更は保存されませんでした。元に戻して({undoKeys})から再度保存してください。',
   appAiChangesNotSaved:
-    'AI の変更を適用しました(未保存)。{undoKeys} で元に戻せます。{saveKeys} でファイルに保存します。',
+    'Mind の変更を適用しました(未保存)。{undoKeys} で元に戻せます。{saveKeys} でファイルに保存します。',
   // Floating objects / chart editing
   appChartUpdated: 'グラフを更新しました。',
   appChartNotEditable: 'このグラフは編集できません。',
@@ -779,7 +779,7 @@ export const ja = {
   appRibbonExpand: 'リボンを展開する',
   appRibbonCompact: 'コンパクトリボン（アイコンのみ）',
   appTabView: '表示',
-  appTabAi: 'AI',
+  appTabAi: 'Mind',
   appTabChartDesign: 'グラフのデザイン',
   // Title bar / status
   appAutoSave: '自動保存',
@@ -797,8 +797,8 @@ export const ja = {
   appRevisionChip: 'リビジョン {revision}',
   appOpenWorkbookTitle: 'ブックを開く',
   appOpenXlsx: 'XLSX を開く',
-  appHideAi: 'AI を非表示',
-  appShowAi: 'AI を表示',
+  appHideAi: 'Mind を非表示',
+  appShowAi: 'Mind を表示',
   // Chart text dialog
   appCategoryAxisTitle: '項目軸のタイトル',
   appValueAxisTitle: '数値軸のタイトル',
@@ -874,10 +874,10 @@ export const ja = {
   appGroupChartActions: 'グラフの操作',
   appRemoveFromSheet: 'シートから削除',
   // AI Tab
-  appGroupAiAssistant: 'AI アシスタント',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'サイドバーで会話',
   appGroupAiStarters: 'クイック スタート',
-  appAiStarterDetail: 'AI パネルに送信',
+  appAiStarterDetail: 'Mind パネルに送信',
   // Insert tab
   appGroupTables: 'テーブル',
   appFromSelection: '現在の選択範囲から',
@@ -1263,7 +1263,7 @@ export const ja = {
   appSheetsCellsFormulas: 'シート、セル、数式',
   appTranslate: '翻訳',
   appGroupLanguage: '言語',
-  appTranslateTitle: 'AI で選択範囲を翻訳',
+  appTranslateTitle: 'Mind で選択範囲を翻訳',
   appTranslatePrompt:
     '選択範囲のテキストを{language}に翻訳し、訳文を元のセルに書き戻してください。',
   appNewCommentDetail: '追加または編集',

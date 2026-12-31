@@ -67,7 +67,7 @@ export const th = {
   collabDiscardBody: 'สิ่งที่คุณเขียนไว้จะหายไป',
   collabDiscard: 'ทิ้ง',
   collabKeepWriting: 'เขียนต่อ',
-  collabAiDraftLabel: 'ฉบับร่างที่ UniWork AI แนะนำ ตรวจดูแล้วจึงส่ง',
+  collabAiDraftLabel: 'ฉบับร่างที่ Mind แนะนำ ตรวจดูแล้วจึงส่ง',
   collabInFileSection: 'ความคิดเห็นในไฟล์',
   collabInFileHint: 'บันทึกไว้ในไฟล์และอ่านได้อย่างเดียว: แก้ไขหรือตอบกลับที่นี่ไม่ได้',
   collabMentionWarnTitle: 'ผู้ที่ถูกกล่าวถึงยังดูเอกสารนี้ไม่ได้',

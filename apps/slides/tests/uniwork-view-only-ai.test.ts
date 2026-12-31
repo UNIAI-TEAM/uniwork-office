@@ -28,7 +28,7 @@ import { strings } from '../src/renderer/i18n/strings'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const NOTICE_EN =
-  'View-only document: AI can read it and answer questions, but editing is turned off.'
+  'View-only document: Mind can read it and answer questions, but editing is turned off.'
 
 /** every prop name Ribbon destructures, so the test renders it like App does */
 function ribbonProps(overrides: Record<string, unknown>): Record<string, unknown> {
@@ -121,7 +121,7 @@ describe('AutoSave toggle (slides)', () => {
 describe('Ribbon AI actions of a view-only deck', () => {
   const editEntries = (el: HTMLElement) =>
     [...el.querySelectorAll<HTMLButtonElement>('button.ai-entry')].filter(
-      (b) => !b.getAttribute('data-tip')?.startsWith('Open AI'),
+      (b) => !b.getAttribute('data-tip')?.startsWith('Open Mind'),
     )
 
   it('an editable deck has the AI edit entries enabled', () => {
@@ -140,9 +140,7 @@ describe('Ribbon AI actions of a view-only deck', () => {
       expect(b.getAttribute('data-tip')).toBe(NOTICE_EN)
     }
     // opening the assistant (ask / summarize) stays available
-    const open = el.querySelector<HTMLButtonElement>(
-      'button.ai-entry[data-tip="Open AI assistant"]',
-    )
+    const open = el.querySelector<HTMLButtonElement>('button.ai-entry[data-tip="Open Mind"]')
     expect(open).not.toBeNull()
     expect(open!.disabled).toBe(false)
   })
@@ -290,7 +288,7 @@ describe('view-only notice copy', () => {
   it('is English in en and Vietnamese in vi', () => {
     expect(dicts.en!.aiViewOnlyNotice).toBe(NOTICE_EN)
     expect(dicts.vi!.aiViewOnlyNotice).toBe(
-      'Tài liệu chỉ xem: AI có thể đọc và trả lời câu hỏi, nhưng không thể chỉnh sửa.',
+      'Tài liệu chỉ xem: Mind có thể đọc và trả lời câu hỏi, nhưng không thể chỉnh sửa.',
     )
   })
 

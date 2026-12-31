@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const hu = {
-  redactMenuLabel: 'Kijelölés elrejtése az AI elől',
+  redactMenuLabel: 'Kijelölés elrejtése a Mind elől',
   redactDialogDesc:
     'A szavak a dokumentumban és a fájlban maradnak; a modell helyettük az alábbi helyőrzőt látja. Nevezd el úgy, hogy a modell tudja, mit helyettesít.',
   redactDialogScope:
-    'Az elrejtés ennél az alkalmazásnál az AI-ra vonatkozik. A CLI, az MCP-eszközök és a felület nélküli exportálás közvetlenül olvassa a fájlt, így ezek a szavak számukra láthatók maradnak.',
+    'Az elrejtés ennél az alkalmazásnál a Mindra vonatkozik. A CLI, az MCP-eszközök és a felület nélküli exportálás közvetlenül olvassa a fájlt, így ezek a szavak számukra láthatók maradnak.',
   redactDialogPlaceholder: 'Helyőrző neve, pl. ügyfél telefonszáma',
   redactCancel: 'Mégse',
   redactInsert: 'Elrejtés',
@@ -64,7 +64,7 @@ export const hu = {
   inspectHint:
     'Kattints az előnézetben egy elemre a kijelöléshez, a szöveg szerkesztéséhez kattints duplán',
   nodeDynamic:
-    'Ezt az elemet az oldal szkriptje hozta létre, így nincs forrása; a forrásban vagy az AI-val szerkesztheted',
+    'Ezt az elemet az oldal szkriptje hozta létre, így nincs forrása; a forrásban vagy a Mind-del szerkesztheted',
   nodeDynamicShort: 'szkriptgenerált',
   nodeDirty:
     'Az oldal szkriptje módosította ezt az elemet; a forrásba írt szerkesztéseket a szkript felülírhatja',
@@ -193,6 +193,6 @@ export const hu = {
   presentInTab: 'Ebben a lapon',
   presentFullscreen: 'Teljes képernyő',
   presentNewTab: 'Új lap',
-  aiNotEnabled: 'Az AI nincs bekapcsolva ebben a munkaterületben',
+  aiNotEnabled: 'A Mind nincs bekapcsolva ebben a munkaterületben',
   viewOnly: 'Csak megtekintés',
 } satisfies Record<keyof typeof zh, string>

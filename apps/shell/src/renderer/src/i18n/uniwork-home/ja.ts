@@ -292,7 +292,7 @@ export const ja = {
   uhDriveSubtitleBroken:
     '接続の有効期限が切れました · これらのファイルを開くには再接続してください',
   uhDriveFootnote:
-    '各ファイルは選択元の Google Drive アカウントに紐づけられます。ファイルを開く操作も UNI による読み取りもそのアカウントを使用します。リンクを解除しても、Google Drive 上のファイルはそのまま残ります。',
+    '各ファイルは選択元の Google Drive アカウントに紐づけられます。ファイルを開く操作も Mind による読み取りもそのアカウントを使用します。リンクを解除しても、Google Drive 上のファイルはそのまま残ります。',
   uhDriveAddFromDrive: 'Google Drive から追加',
   uhDriveAddFromAccount: '{email} から追加',
   uhDriveManageConnections: '接続を管理',
@@ -336,7 +336,7 @@ export const ja = {
   uhDriveViewerEmailMissing: 'アカウントはまだ不明です',
   uhDriveViewerUnknownTitle: 'UniWork はまだこのファイルを読めません',
   uhDriveViewerUnknownBody:
-    'ファイルは {name} さんの Google Drive からリンクされました。UNI はあなた自身の Google Drive のアカウントでファイルを読むため、一度だけ許可が必要です。',
+    'ファイルは {name} さんの Google Drive からリンクされました。Mind はあなた自身の Google Drive のアカウントでファイルを読むため、一度だけ許可が必要です。',
   uhDriveViewerUnknownHint:
     'Google にアクセス権がないと表示された場合は、所有者に Google Drive でファイルを共有してもらってください。UniWork が代わりに共有することはありません。',
   uhDriveViewerLost: 'アカウント {email} はこのファイルにアクセスできなくなりました。',
@@ -362,7 +362,7 @@ export const ja = {
   uhDriveActTasksCreated: 'ドキュメントからタスクを作成しました',
   uhDriveActOther: 'ファイルを更新しました',
   uhDriveCreateTasks: 'ドキュメントからタスクを作成',
-  uhDriveAskUni: 'UNI に質問',
+  uhDriveAskUni: 'Mind に質問',
   uhDriveUnlink: 'リンクを解除',
   uhDriveRebind: '別のアカウントで再リンク',
   uhDriveRecreateWarning:
@@ -370,7 +370,7 @@ export const ja = {
   uhDriveRecreateWarningShort:
     'このドキュメントからはすでにタスクが作成されています（これまでに {count} 件）。さらに作成すると重複する可能性があります。',
   uhDriveRecreateView: '作成したタスクを見る',
-  uhDriveRecreateContinue: 'それでも UNI に送る',
+  uhDriveRecreateContinue: 'それでも Mind に送る',
   uhDriveUnlinkConfirmTitle: '{count} 件のタスクからリンクを解除しますか？',
   uhDriveUnlinkConfirmTitleOne: '{count} 件のタスクからリンクを解除しますか？',
   uhDriveUnlinkConfirmTitleNone: 'このファイルのリンクを解除しますか？',

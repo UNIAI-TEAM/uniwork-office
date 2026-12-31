@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const id = {
   ...ribbonCommonId,
-  ribbonAiCreditNote: 'Menggunakan AI dan menghabiskan kredit',
+  ribbonAiCreditNote: 'Menggunakan Mind dan menghabiskan kredit',
   ribbonAiRewriteConfirm:
-    'Tindakan ini memanggil AI: menghabiskan kredit dan dapat menulis ulang seluruh konten. Lanjutkan? (Tidak akan ditanya lagi.)',
+    'Tindakan ini memanggil Mind: menghabiskan kredit dan dapat menulis ulang seluruh konten. Lanjutkan? (Tidak akan ditanya lagi.)',
   ribbonTabHome: 'Beranda',
   ribbonTabDraw: 'Gambar',
   ribbonTabLayout: 'Tata Letak',
@@ -63,7 +63,7 @@ export const id = {
   ribbonOpen: 'Buka…',
   ribbonSave: 'Simpan',
   ribbonSaveAs: 'Simpan Sebagai…',
-  ribbonNameWithAi: 'Beri nama dengan AI…',
+  ribbonNameWithAi: 'Beri nama dengan Mind…',
   ribbonConvert: 'Konversi',
   ribbonConvertTip: 'Konversi ke PDF, HTML, Markdown, atau gambar',
   ribbonConvertPdf: 'Konversi ke PDF…',
@@ -189,7 +189,7 @@ export const id = {
   ribbonReplaceTip: 'Temukan dan ganti teks',
   ribbonSelectAll: 'Pilih Semua',
   ribbonSelectAllTip: 'Pilih seluruh dokumen',
-  ribbonAiAssistantTip: 'Buka asisten AI',
+  ribbonAiAssistantTip: 'Buka Mind',
   ribbonRemoveTableStyleTip: 'Hapus gaya tabel',
   ribbonNoStyle: 'Tanpa Gaya',
   ribbonApplyTableStyleTip: 'Terapkan gaya tabel {name}',
@@ -600,7 +600,7 @@ export const id = {
   ribbonSourceSiteName: 'Nama Situs',
   ribbonSourcePublisher: 'Penerbit',
   ribbonEditorBtn: 'Editor',
-  ribbonEditorTip: 'AI memeriksa ejaan, tata bahasa, dan tanda baca',
+  ribbonEditorTip: 'Mind memeriksa ejaan, tata bahasa, dan tanda baca',
   ribbonEditorPrompt:
     'Koreksi seluruh dokumen: perbaiki salah ketik, tanda baca, dan kesalahan tata bahasa tanpa mengubah makna asli dan struktur paragraf.',
   ribbonGroupProofing: 'Pemeriksaan',
@@ -608,7 +608,7 @@ export const id = {
   ribbonSpellcheckTip:
     'Periksa ejaan saat mengetik — menggarisbawahi merah kata yang mungkin salah eja',
   ribbonTranslate: 'Terjemahkan',
-  ribbonTranslateTip: 'AI menerjemahkan dokumen',
+  ribbonTranslateTip: 'Mind menerjemahkan dokumen',
   ribbonTranslatePrompt:
     'Terjemahkan seluruh dokumen ke {lang}, dengan mempertahankan struktur paragraf dan tingkat judul.',
   ribbonTranslateSelectionPrompt:
@@ -654,14 +654,14 @@ export const id = {
   ribbonPrevCommentTip: 'Ke komentar sebelumnya',
   ribbonNextComment: 'Berikutnya',
   ribbonNextCommentTip: 'Ke komentar berikutnya',
-  ribbonAiComments: 'Komentar dengan AI',
-  ribbonAiRevisions: 'Ringkasan revisi AI',
+  ribbonAiComments: 'Komentar dengan Mind',
+  ribbonAiRevisions: 'Ringkasan revisi Mind',
   ribbonAiRevisionsTip:
-    'AI membaca {count} revisi tertunda, meringkas perubahan per bagian, dan menandai risiko',
+    'Mind membaca {count} revisi tertunda, meringkas perubahan per bagian, dan menandai risiko',
   ribbonAiRevisionsPrompt:
     'Ringkas semua revisi terlacak yang tertunda di dokumen: mulai dengan statistik keseluruhan (jumlah sisipan/penghapusan, penulis, rentang tanggal), lalu jelaskan perubahan per bagian (sebutkan indeks blok), dan akhiri dengan daftar hal yang perlu diwaspadai (kewajiban atau kualifikasi yang dihapus, angka/tanggal/jumlah yang berubah). Ringkas saja — jangan mengubah dokumen atau menerima/menolak revisi apa pun.',
   ribbonAiCommentsTip:
-    'AI memproses {count} komentar yang belum selesai: ubah, balas, lalu selesaikan',
+    'Mind memproses {count} komentar yang belum selesai: ubah, balas, lalu selesaikan',
   ribbonAiCommentsPrompt:
     'Tangani semua komentar yang belum selesai di dokumen: untuk tiap komentar, terapkan perubahan yang diminta, balas dengan menjelaskan perubahannya, lalu tandai selesai; jika komentar berupa pertanyaan atau ambigu, balas tanpa mengubah dokumen.',
   ribbonShowCommentsTip: 'Tampilkan komentar ({count})',
@@ -1001,8 +1001,8 @@ export const id = {
   ribbonTcColorPalePink: 'Merah muda pucat',
   ribbonTcColorLightYellow: 'Kuning muda',
   ribbonTcColorLightOrange: 'Oranye muda',
-  ribbonAiPanel: 'Panel AI',
-  ribbonAiPanelTip: 'Tampilkan/sembunyikan panel AI',
+  ribbonAiPanel: 'Panel Mind',
+  ribbonAiPanelTip: 'Tampilkan/sembunyikan panel Mind',
   ribbonDocDefault: 'Default…',
   ribbonRenameTitle: 'Ganti Nama',
   ribbonStyleOrganizer: 'Pengatur…',
