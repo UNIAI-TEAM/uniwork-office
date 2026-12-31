@@ -74,8 +74,8 @@ export function AskUniModeButton({
   }
   const choose = (mode: AskUniWriteMode) => {
     close()
-    if (mode === state.mode) return
     setFailed(false)
+    if (mode === state.mode) return
     setSaving(true)
     onSave(mode).then(
       (ok) => {
@@ -116,68 +116,66 @@ export function AskUniModeButton({
 
   const current = t(`mode.${state.mode}`)
   return (
-    <>
-      <div ref={root} className="askuni-mode">
-        <button
-          ref={trigger}
-          type="button"
-          className="askuni-mode-trigger"
-          aria-label={t('mode.label_with', { mode: current })}
-          title={t('mode.label_with', { mode: current })}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-controls={open ? `${id}-menu` : undefined}
-          disabled={saving}
-          onClick={() => setOpen((o) => !o)}
+    <div ref={root} className="askuni-mode">
+      <button
+        ref={trigger}
+        type="button"
+        className="askuni-mode-trigger"
+        aria-label={t('mode.label_with', { mode: current })}
+        title={t('mode.label_with', { mode: current })}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? `${id}-menu` : undefined}
+        disabled={saving}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon name={ICONS[state.mode]} />
+        <span className="askuni-mode-name">{current}</span>
+        <Icon name="chevron" size={12} />
+      </button>
+      {open ? (
+        <div
+          ref={menu}
+          id={`${id}-menu`}
+          role="menu"
+          aria-labelledby={`${id}-title`}
+          className="askuni-mode-menu"
+          onKeyDown={onKeyDown}
         >
-          <Icon name={ICONS[state.mode]} />
-          <span className="askuni-mode-name">{current}</span>
-          <Icon name="chevron" size={12} />
-        </button>
-        {open ? (
-          <div
-            ref={menu}
-            id={`${id}-menu`}
-            role="menu"
-            aria-labelledby={`${id}-title`}
-            className="askuni-mode-menu"
-            onKeyDown={onKeyDown}
-          >
-            <p id={`${id}-title`} className="askuni-mode-title">
-              {t('mode.menu_title')}
-            </p>
-            {state.allowed.map((m) => (
-              // the name names the item, the hint describes it: a screen reader hears both apart
-              <button
-                key={m}
-                type="button"
-                role="menuitemradio"
-                aria-checked={m === state.mode}
-                aria-labelledby={`${id}-${m}`}
-                aria-describedby={`${id}-${m}-hint`}
-                tabIndex={-1}
-                className="askuni-mode-item"
-                onClick={() => choose(m)}
-              >
-                <Icon name={ICONS[m]} size={16} />
-                <span className="askuni-mode-words">
-                  <span id={`${id}-${m}`}>{t(`mode.${m}`)}</span>
-                  <span id={`${id}-${m}-hint`} className="askuni-mode-hint">
-                    {t(`mode.${m}_hint`)}
-                  </span>
+          <p id={`${id}-title`} className="askuni-mode-title">
+            {t('mode.menu_title')}
+          </p>
+          {state.allowed.map((m) => (
+            // the name names the item, the hint describes it: a screen reader hears both apart
+            <button
+              key={m}
+              type="button"
+              role="menuitemradio"
+              aria-checked={m === state.mode}
+              aria-labelledby={`${id}-${m}`}
+              aria-describedby={`${id}-${m}-hint`}
+              tabIndex={-1}
+              className="askuni-mode-item"
+              onClick={() => choose(m)}
+            >
+              <Icon name={ICONS[m]} size={16} />
+              <span className="askuni-mode-words">
+                <span id={`${id}-${m}`}>{t(`mode.${m}`)}</span>
+                <span id={`${id}-${m}-hint`} className="askuni-mode-hint">
+                  {t(`mode.${m}_hint`)}
                 </span>
-                {m === state.mode ? <Icon name="check" /> : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
-      {failed ? (
+              </span>
+              {m === state.mode ? <Icon name="check" /> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {failed && !open ? (
         <p role="alert" className="askuni-mode-failed">
           {t('mode.save_failed')}
         </p>
       ) : null}
-    </>
+    </div>
   )
 }
 

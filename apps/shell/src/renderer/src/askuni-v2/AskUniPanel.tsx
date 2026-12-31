@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import './frame.css'
-import { UniAiMark } from '@genoffice/ui'
+import { AskUniModeButton, AskUniTaintedNote, UniAiMark, writeModeState } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../locale'
 import type {
   AskUniFocusKind,
   AskUniMessagesResult,
   AskUniWorkspace,
+  AskUniWriteMode,
 } from '../../../shared/askuni-api'
 import { AskUniComposer, type AskUniComposerInput } from './AskUniComposer'
 import { AskUniHeader } from './AskUniHeader'
@@ -76,7 +77,6 @@ export function AskUniPanel({
   onPendingFocusConsumed,
   notice,
   onNoticeDone,
-  extraControl,
   userName = '',
   below,
 }: {
@@ -92,8 +92,6 @@ export function AskUniPanel({
   notice?: string
   /** something else has been asked since */
   onNoticeDone?: () => void
-  /** one more control for the box's row, before the model picker; nothing is drawn without it */
-  extraControl?: ReactNode
   /** who the opening screen greets; '' = the greeting is left out */
   userName?: string
   /** what the host puts under the box on the opening screen (the recent files) */
@@ -152,8 +150,20 @@ export function AskUniPanel({
       conversationId: conversation ?? undefined,
       ...(selection.model ? { model: selection.model } : {}),
       ...(selection.effort ? { effort: selection.effort } : {}),
+      // the mode the button shows; without one the app sends `ask`
+      ...(mode ? { mode } : {}),
     })
   }
+  const mode = writeModeState(selection.actions)?.mode
+  const saveMode = async (next: AskUniWriteMode) => {
+    const call = frameBridge().askUniModeSet
+    if (!call) return false
+    const r = await call({ mode: next })
+    if (r.ok) selection.setSavedMode(r.mode)
+    return r.ok
+  }
+  // a conversation that read text the asker did not write holds Auto back
+  const tainted = conversations.items.find((c) => c.id === conversationId)?.tainted === true
   /** unknown for an older conversation: its page and mentions are not stored with the messages */
   const asAsked = (question: string): AskUniComposerInput | undefined => {
     const input = conversationId ? sent.current.get(conversationId) : unnamed.current
@@ -226,6 +236,7 @@ export function AskUniPanel({
             <span>{t('askUniBand')}</span>
           </p>
         ) : null}
+        <AskUniTaintedNote tainted={tainted} actions={selection.actions} lang={lang} />
         <AskUniComposer
           // a scope chip, mentions and the draft belong to one workspace: another one starts clean
           key={workspaceId}
@@ -238,7 +249,9 @@ export function AskUniPanel({
           onPendingFocusConsumed={onPendingFocusConsumed}
           onChips={setChips}
           onSend={(input) => ask(input, conversationId)}
-          extraControl={extraControl}
+          extraControl={
+            <AskUniModeButton actions={selection.actions} lang={lang} onSave={saveMode} />
+          }
           onStop={stream.stop}
         />
       </div>

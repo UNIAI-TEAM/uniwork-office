@@ -11,6 +11,7 @@ import type {
   AskUniConversation,
   AskUniConversationsResult,
   AskUniMessagesResult,
+  AskUniModeResult,
   AskUniOkResult,
 } from '../src/shared/askuni-api'
 
@@ -480,14 +481,72 @@ describe('Ask UNI v2 panel', () => {
     })
   })
 
-  describe('one more control for the box', () => {
-    const extra = () => host.querySelector('.mind-box-end [data-test="extra"]')
+  describe('the mode and the note of outside text', () => {
+    const modeButton = () =>
+      host.querySelector('.mind-box-end .askuni-mode-trigger') as HTMLButtonElement | null
+    const note = () => host.querySelector('.askuni-mode-note')
+    const withMode = (mode: 'ask' | 'auto') =>
+      capabilities.mockResolvedValue({
+        ok: true,
+        enabled: true,
+        autoModel: 'sonnet',
+        models: [],
+        actions: { enabled: true, ceiling: 'auto', mode },
+      })
+    const saveMode = (result: AskUniModeResult) => {
+      const save = vi.fn(async () => result)
+      Object.assign((window as unknown as { aiOffice: object }).aiOffice, {
+        askUniModeSet: save,
+      })
+      return save
+    }
+    async function choose(index: number): Promise<void> {
+      await act(async () => modeButton()!.click())
+      const items = host.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
+      await act(async () => items[index]!.click())
+      await flush()
+    }
 
-    it('hands it to the box, and draws nothing there without it', async () => {
+    it('has no button and names no mode while actions are not there', async () => {
       await mount()
-      expect(extra()).toBeNull()
-      await mount({ extraControl: h('button', { 'data-test': 'extra' }, 'mode') })
-      expect(extra()).not.toBeNull()
+      expect(modeButton()).toBeNull()
+      await typeAndSend('hi')
+      expect(mocks.stream.ask.mock.calls[0]![0]).not.toHaveProperty('mode')
+    })
+
+    it('sends the mode it shows, and the newly saved one after a change', async () => {
+      withMode('ask')
+      const save = saveMode({ ok: true, mode: 'auto' })
+      await mount()
+      await typeAndSend('one')
+      await choose(2)
+      expect(save).toHaveBeenCalledExactlyOnceWith({ mode: 'auto' })
+      await typeAndSend('two')
+      expect(mocks.stream.ask.mock.calls.map((c) => c[0].mode)).toEqual(['ask', 'auto'])
+    })
+
+    it('keeps sending the old mode when the server did not save the new one', async () => {
+      withMode('ask')
+      saveMode({ ok: false, error: 'error' })
+      await mount()
+      await choose(2)
+      expect(host.querySelector('.askuni-mode-failed')).not.toBeNull()
+      await typeAndSend('hi')
+      expect(mocks.stream.ask.mock.calls[0]![0].mode).toBe('ask')
+    })
+
+    it('notes that Auto is held back only in a conversation that read outside text', async () => {
+      withMode('auto')
+      conversations.mockResolvedValue({
+        ok: true,
+        conversations: [{ ...CONVS[0]!, tainted: true }, CONVS[1]!],
+      })
+      mocks.stream.state = { status: 'done', conversationId: 'c2' }
+      await mount()
+      await adopt('c2')
+      expect(note()).toBeNull()
+      await adopt('c1')
+      expect(note()).not.toBeNull()
     })
   })
 
