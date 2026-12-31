@@ -2002,13 +2002,15 @@ export interface SlidesApi {
   onShowInk: (handler: (ev: ShowInkEvent) => void) => () => void
   /** Presenter: subscribe to navigation actions sent back by the audience window */
   onAudienceNav: (handler: (action: AudienceNavAction) => void) => () => void
-  // Web frame only (the desktop opens the audience window in presenterStart and never sets these):
-  // a browser opens a window only from a click, so the presenter view offers an explicit button.
+  // Web frame only (the desktop opens the audience window in presenterStart and never sets the
+  // open and close calls): a browser opens a window only from a click, so the presenter view
+  // offers an explicit button.
   /** Open the audience window (call from a click); `blocked` = the browser refused the popup */
   presenterOpenAudience?: () => Promise<{ audience: boolean; blocked?: boolean }>
   /** Close the audience window; the presenter view keeps running */
   presenterCloseAudience?: () => Promise<void>
-  /** Presenter: the audience window opened (true) or went away (false, also when the user closed it) */
+  /** Presenter: the audience window opened (true) or went away (false: the user closed it, or on
+   * the desktop its screen was unplugged) */
   onPresenterAudience?: (handler: (open: boolean) => void) => () => void
 }
 
