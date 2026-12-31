@@ -1269,7 +1269,8 @@ export async function saveAsTemplate(ctx: FileActionContext): Promise<void> {
   try {
     await waitForFullContent()
     if (generation !== currentDocGeneration()) return
-    window.dispatchEvent(new Event('ai-docs-commit-tables'))
+    // flushSync: an open header writes into React state, drawn before the context is read
+    flushSync(() => window.dispatchEvent(new Event('ai-docs-commit-tables')))
     const bytes = await buildDocBytes(ctx)
     if (!bytes || generation !== currentDocGeneration() || !cap('saveAs')) return
     const preview = firstPaperOnScreen(
