@@ -218,7 +218,7 @@ export const sheetCommand: CommandDef = {
     {
       name: 'notes',
       description:
-        'read: list the notes and threaded comments on the cells read (sheet, A1 address, author, text; threads and replies add id, parentId, date, done); at most 1000',
+        'read: list the notes and threaded comments on the cells read (sheet, A1 address, author, text; threads and replies add id, parentId, date, done); at most 1000, except that a one-cell --range lists its whole thread',
     },
     {
       name: 'full',
