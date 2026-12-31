@@ -34,7 +34,13 @@ contextBridge.exposeInMainWorld('uniNote', {
     ipcRenderer.on('note:lock', listen)
     return () => ipcRenderer.off('note:lock', listen)
   },
-  back: () => ipcRenderer.send('note:back'),
+  back: (folderId?: string) => ipcRenderer.send('note:back', folderId),
+  onFlush: (fn: () => Promise<boolean>) => {
+    const answer = (saved: boolean) => ipcRenderer.send('note:flushed', saved === true)
+    const listen = () => void fn().then(answer, () => answer(false))
+    ipcRenderer.on('note:flush', listen)
+    return () => ipcRenderer.off('note:flush', listen)
+  },
   onLanguage: (fn: (language: string) => void) => {
     const listen = (_: unknown, language: unknown) => fn(language === 'vi' ? 'vi' : 'en')
     ipcRenderer.on('app:language-changed', listen)

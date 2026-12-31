@@ -42,7 +42,7 @@ export interface NoteHost {
   /** takes the page away with no question */
   drop(wcId: number): void
   retitle(wcId: number, title: string): void
-  goToDocuments(workspaceId: string): void
+  goToDocuments(workspaceId: string, folderId?: string): void
   /** power resume, window focus and quit treat the page's edit lock like any other */
   holdLock(key: string, lock: EditLockSession): () => void
 }
@@ -51,10 +51,27 @@ interface Page {
   dirty: boolean
   prompting: boolean
   language(): string
+  /** asks the page to write what it holds; false when that did not work */
+  save(): Promise<boolean>
   /** the person gave the unsaved words up */
   discard(): void
   retitle(title: string): void
 }
+/** the web's words for leaving a page with unsaved changes (documents.leave) */
+const LEAVE = {
+  vi: {
+    message: 'Còn thay đổi chưa lưu',
+    detail: 'Tài liệu này có thay đổi chưa lưu. Lưu lại trước khi rời trang?',
+    buttons: ['Lưu và rời đi', 'Rời đi và bỏ thay đổi', 'Ở lại'],
+  },
+  en: {
+    message: 'Unsaved changes',
+    detail: 'This document has unsaved changes. Save them before leaving?',
+    buttons: ['Save and leave', 'Leave and drop the changes', 'Stay'],
+  },
+}
+/** how long "save and leave" waits for the page, pictures still going up included */
+const SAVE_WAIT_MS = 120_000
 /** open pages, by the webContents id of their view */
 const pages = new Map<number, Page>()
 type Draft = Pick<
@@ -78,18 +95,21 @@ export async function requestNoteClose(
   if (!page?.dirty) return true
   if (page.prompting) return false
   page.prompting = true
-  const vi = page.language() === 'vi'
   try {
+    const words = LEAVE[page.language() === 'vi' ? 'vi' : 'en']
     const options: MessageBoxOptions = {
       type: 'warning',
-      message: vi ? 'Đóng và bỏ thay đổi chưa lưu?' : 'Close and discard unsaved changes?',
-      buttons: vi ? ['Giữ lại', 'Bỏ thay đổi'] : ['Keep editing', 'Discard changes'],
+      message: words.message,
+      detail: words.detail,
+      buttons: [...words.buttons],
       defaultId: 0,
-      cancelId: 0,
+      cancelId: 2,
+      noLink: true,
     }
     const { response } = await (win
       ? dialog.showMessageBox(win, options)
       : dialog.showMessageBox(options))
+    if (response === 0) return await page.save()
     if (response !== 1) return false
     page.discard()
     onDiscard?.()
@@ -203,11 +223,23 @@ export async function openNativeNote(
   let draft = recovery.get(draftKey),
     offerDraft = !!draft
   const retitle = (title: string) => host.retitle(wcId, title.trim() || 'UniNote')
+  /** answers the "save and leave" that is waiting for the page, when one is */
+  let settle: ((saved: boolean) => void) | null = null
   const page: Page = {
     documentId: ref.documentId,
     dirty: false,
     prompting: false,
     language,
+    save: () =>
+      new Promise<boolean>((resolve) => {
+        const limit = setTimeout(() => settle?.(false), SAVE_WAIT_MS)
+        settle = (saved) => {
+          settle = null
+          clearTimeout(limit)
+          resolve(saved)
+        }
+        wc.send('note:flush')
+      }),
     discard: () => recovery.delete(draftKey),
     retitle,
   }
@@ -325,8 +357,14 @@ export async function openNativeNote(
       recovery.delete(draftKey)
     }
   })
-  wc.ipc.on('note:back', (e) => {
-    if (fromPage(e)) host.goToDocuments(ref.workspaceId)
+  wc.ipc.on('note:flushed', (e, saved: unknown) => {
+    if (fromPage(e)) settle?.(saved === true)
+  })
+  wc.ipc.on('note:back', (e, folder: unknown) => {
+    if (!fromPage(e)) return
+    const folderId =
+      typeof folder === 'string' && /^[\w-]{1,128}$/.test(folder) ? folder : undefined
+    host.goToDocuments(ref.workspaceId, folderId)
   })
   const paint = () => wc.send('note:dark', nativeTheme.shouldUseDarkColors)
   nativeTheme.on('updated', paint)
@@ -336,6 +374,7 @@ export async function openNativeNote(
     off()
     nativeTheme.off('updated', paint)
     pages.delete(wcId)
+    settle?.(false)
     releaseLock()
   })
   host.open(view, { docKey: key, title: '' })

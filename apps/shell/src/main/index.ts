@@ -6511,10 +6511,10 @@ function noteHost(): NoteHost {
       tabManager?.setTabTitleFor(wcId, title)
       detachedSetTitleFor(wcId, title)
     },
-    goToDocuments: (workspaceId) => {
+    goToDocuments: (workspaceId, folderId) => {
       revealShellWindow()
       tabManager?.openHomeTab()
-      shellWindow?.webContents.send(UNIWORK_DOC_CHANNELS.showDocuments, { workspaceId })
+      shellWindow?.webContents.send(UNIWORK_DOC_CHANNELS.showDocuments, { workspaceId, folderId })
     },
     holdLock: (key, lock) =>
       uniworkDocs?.service.holdEditLock(key, lock) ??

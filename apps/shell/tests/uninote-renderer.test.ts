@@ -168,3 +168,32 @@ describe('UniNote in a tab', () => {
     expect((ui.doc.querySelector('[data-title]') as HTMLTextAreaElement).value).toBe('Unsaved')
   })
 })
+
+describe('UniNote saving as the web does', () => {
+  it('waits two seconds after typing stops', async () => {
+    const { ui, bridge } = await start()
+    ui.type('[data-title]', 'New')
+    await new Promise((r) => setTimeout(r, 1500))
+    expect(bridge.save).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1), { timeout: 2000 })
+  })
+
+  it('writes at once when the shell saves before closing, and says whether it worked', async () => {
+    let flush: () => Promise<boolean> = async () => false
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: 'server_error' })
+      .mockResolvedValue({ ok: true, note: { ...note, title: 'New', revision: '5' } })
+    const { ui, bridge } = await start({
+      save,
+      onFlush: (fn: () => Promise<boolean>) => {
+        flush = fn
+        return () => {}
+      },
+    })
+    ui.type('[data-title]', 'New')
+    expect(await flush()).toBe(false)
+    expect(await flush()).toBe(true)
+    expect(bridge.save).toHaveBeenCalledTimes(2)
+  })
+})

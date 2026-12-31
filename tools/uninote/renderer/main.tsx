@@ -26,6 +26,8 @@ const bridge = window.uniNote
 const libraryHref = '/documents'
 const backToLibrary = (path = libraryHref) => {
   if (path === libraryHref) bridge.back()
+  // a folder of the page's path
+  else if (path.startsWith(libraryHref + '/')) bridge.back(path.slice(libraryHref.length + 1))
 }
 const navigation = {
   push: backToLibrary,
@@ -118,7 +120,8 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
   const saveHost = usePageSaveRequest(() => void flush())
   const enqueue = () => {
     clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => void flush(), 650)
+    // the web's pause after typing stops
+    timer.current = window.setTimeout(() => void flush(), 2000)
   }
   function edit(patch) {
     const s = local.current
@@ -191,6 +194,23 @@ function Note({ initial, draft, editable: initialEditable, language, reload }) {
       s.writing = false
     }
   }
+  // "save and leave": waits out the write and the pictures in flight, as the web does
+  async function saveForLeaving() {
+    const s = local.current
+    for (;;) {
+      if (s.sequence === s.saved && !s.uploads) return true
+      if (s.blocked || !s.allowed) return false
+      if (s.writing || s.uploads) await new Promise((r) => setTimeout(r, 100))
+      else {
+        const before = s.saved
+        await flush()
+        if (s.saved === before) return false
+      }
+    }
+  }
+  const leaving = useRef(saveForLeaving)
+  leaving.current = saveForLeaving
+  useEffect(() => bridge.onFlush?.(() => leaving.current()), [])
   useEffect(() => {
     const off = bridge.onLock((held: boolean) => {
       local.current.held = held

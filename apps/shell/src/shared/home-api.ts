@@ -1714,7 +1714,9 @@ export interface HomeApi {
   /** SAVE-01: main asks the shell renderer to open the first-save dialog for an unbound path */
   onUniworkFirstSaveOpen(cb: (request: { path: string }) => void): () => void
   /** a page's back arrow asked for the Documents of its workspace (desktop only) */
-  onUniworkShowDocuments?(cb: (request: { workspaceId: string }) => void): () => void
+  onUniworkShowDocuments?(
+    cb: (request: { workspaceId: string; folderId?: string }) => void,
+  ): () => void
   /**
    * SAVE-01: the dialog's confirm - flush the editor, create the document in
    * My Folder (or the picked folder) and bind the tab to it in one call.

@@ -62,6 +62,7 @@ import { UniworkOpenCard } from './UniworkOpenCard'
 import { publishUniworkNotice } from './uniwork-notice-bus'
 import {
   onDocumentsIntentRoute,
+  openFolderInDocuments,
   refuseDocumentsIntent,
   type DocumentsIntent,
 } from './documents-intent-bus'
@@ -1487,7 +1488,15 @@ export function Home({ active = true }: { active?: boolean } = {}) {
 
   // a page's back arrow: the Documents of its workspace, out of the Workbench / Ask UNI
   const [pageBack, setPageBack] = useState<{ workspaceId: string } | null>(null)
-  useEffect(() => window.aiOffice.onUniworkShowDocuments?.(setPageBack), [])
+  useEffect(
+    () =>
+      window.aiOffice.onUniworkShowDocuments?.(({ workspaceId, folderId }) => {
+        // a folder of the page's path: the Documents home opens it
+        if (folderId) openFolderInDocuments({ workspaceId, folderId })
+        else setPageBack({ workspaceId })
+      }),
+    [],
+  )
   useEffect(() => {
     if (!pageBack) return
     setPageBack(null)
