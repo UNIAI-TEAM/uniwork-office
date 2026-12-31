@@ -177,11 +177,13 @@ import {
   materializeSharedFormulaGroups,
   type SharedFormulaCell,
   shiftChartReferences,
+  shiftCommentReferences,
   shiftCrossSheetFormulas,
   shiftCrossSheetTableFormulas,
   shiftDefinedNames,
   shiftDrawingAnchors,
   shiftTablePart,
+  shiftVmlNoteShapes,
   shiftVmlObjectAnchors,
   StructuralShiftError,
   type TableColumnInsertion,
@@ -2627,7 +2629,7 @@ async function readTextEntry(zip: JSZip, path: string): Promise<string> {
   return decodeOoxmlPart(await entry.async('uint8array'))
 }
 
-/// Drawing anchors, table ranges and OLE objects' legacy VML anchors live in
+/// Drawing anchors, table ranges, comments and legacy VML anchors live in
 /// sibling parts wired through the worksheet rels; they must shift with the
 /// same structural op batch or the sheet's visuals and tables would drift.
 /// Returns the tables that lost columns or were deleted whole; the caller
@@ -2645,28 +2647,34 @@ async function shiftAnchoredSheetParts(
   resizedFrom?: Map<SheetTableEdit, TableArea | undefined>,
 ): Promise<ReducedTable[]> {
   if (!ops.some(isShiftingOp)) return []
-  const parts: Array<{ relId: string; kind: 'drawing' | 'table' | 'vml' }> = []
+  const parts: Array<{ relId: string; kind: 'drawing' | 'table' | 'vml' | 'comments' }> = []
   const drawingRelId = /<drawing\b[^>]*\br:id="([^"]+)"/.exec(worksheetXml)?.[1]
   if (drawingRelId !== undefined) parts.push({ relId: drawingRelId, kind: 'drawing' })
   for (const match of worksheetXml.matchAll(/<tablePart\b[^>]*\br:id="([^"]+)"/g)) {
     if (match[1] !== undefined) parts.push({ relId: match[1], kind: 'table' })
   }
-  // The legacy VML part holds the OLE objects' fallback anchors; only needed
-  // when the sheet actually has <oleObjects> (notes-only VML stays untouched).
+  // Comments and threads are related to the sheet without an r:id in its XML.
+  const relsPath = relsPathFor(worksheetPath)
+  const relsXml = (await pkg.has(relsPath)) ? await pkg.readText(relsPath) : undefined
+  const comments = parseRelationships(relsXml ?? '').filter(
+    (rel) => !rel.external && /\/(?:comments|threadedComment)$/.test(rel.type),
+  )
+  for (const rel of comments) {
+    if (rel.id !== undefined) parts.push({ relId: rel.id, kind: 'comments' })
+  }
   const legacyRelId = /<legacyDrawing\b[^>]*\br:id="([^"]+)"/.exec(worksheetXml)?.[1]
-  if (legacyRelId !== undefined && worksheetXml.includes('<oleObjects')) {
+  const hasObjects = worksheetXml.includes('<oleObjects')
+  if (legacyRelId !== undefined && (comments.length > 0 || hasObjects)) {
     parts.push({ relId: legacyRelId, kind: 'vml' })
   }
   if (parts.length === 0) return []
   const reducedTables: ReducedTable[] = []
-  const relsPath = relsPathFor(worksheetPath)
-  if (!(await pkg.has(relsPath))) {
+  if (relsXml === undefined) {
     throw new StructuralShiftError(
       `${worksheetPath} has anchored parts but ${relsPath} is missing — ` +
         'rows/columns cannot shift here.',
     )
   }
-  const relsXml = await pkg.readText(relsPath)
   for (const { relId, kind } of parts) {
     // Two-step lookup: attribute order varies by producer (openpyxl puts
     // Target before Id), so never assume Id precedes Target.
@@ -2675,13 +2683,17 @@ async function shiftAnchoredSheetParts(
     ).exec(relsXml)?.[0]
     const target =
       relationshipXml === undefined ? undefined : /\bTarget="([^"]+)"/.exec(relationshipXml)?.[1]
+    // A listed note part that is not in the file has nothing to shift.
+    const notesOnly = kind === 'comments' || (kind === 'vml' && !hasObjects)
     if (target === undefined) {
+      if (notesOnly) continue
       throw new StructuralShiftError(
         `${worksheetPath} references ${kind} ${relId} but its relationship is missing — ` +
           'rows/columns cannot shift here.',
       )
     }
     const partPath = resolveRelTarget(worksheetPath, target)
+    if (notesOnly && !(await pkg.has(partPath))) continue
     if (!(await pkg.canPatch(partPath))) {
       throw new StructuralShiftError(
         `${partPath} is too large to rewrite — rows/columns cannot shift here.`,
@@ -2692,12 +2704,16 @@ async function shiftAnchoredSheetParts(
     const columns: string[] = []
     const edit = kind === 'table' ? tableEditOf(tableEdits, xml) : undefined
     if (edit?.resizes?.length) resizedFrom?.set(edit, areaWithoutResizes(xml, ops))
-    const shifted =
-      kind === 'drawing'
-        ? shiftDrawingAnchors(xml, ops)
-        : kind === 'vml'
-          ? shiftVmlObjectAnchors(xml, ops)
-          : shiftTablePart(xml, ops, insertions, columns, sheetName, resizeSteps(edit, partPath))
+    let shifted: string | null
+    if (kind === 'drawing') shifted = shiftDrawingAnchors(xml, ops)
+    else if (kind === 'comments') shifted = shiftCommentReferences(xml, ops)
+    else if (kind === 'vml') {
+      shifted = hasObjects ? shiftVmlObjectAnchors(xml, ops) : xml
+      if (comments.length > 0) shifted = shiftVmlNoteShapes(shifted, ops)
+    } else {
+      const steps = resizeSteps(edit, partPath)
+      shifted = shiftTablePart(xml, ops, insertions, columns, sheetName, steps)
+    }
     if (shifted === null || columns.length > 0) {
       const names = [...new Set(tableNames(xml))]
       reducedTables.push({
