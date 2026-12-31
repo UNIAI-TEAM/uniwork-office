@@ -1068,7 +1068,8 @@ export const previewsTextEdit = (
     same-length repair (blanks filled) applies. */
 export const repairDraftFromEngine = (d: TextDraft, v: TextEditValidation): TextDraft => {
   if (v.engineText === undefined) return d
-  if (d.value !== (d.foldBase ?? d.oldText)) return d
+  // Typed text, and line edits folded into a paragraph, are not the engine's to replace
+  if (d.value !== d.oldText || (d.foldBase ?? d.oldText) !== d.oldText) return d
   const fixed = repairUnread(d.oldText, v.engineText)
   if (!fixed || fixed === d.oldText) return d
   if (d.charStyles && fixed.length !== d.oldText.length) return d

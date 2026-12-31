@@ -206,6 +206,23 @@ describe('editing one cell of a row drawn as one text object', () => {
     expect(result.bytes).toBe(before)
   })
 
+  it('moves a line whose box was widened to the left', async () => {
+    const before = await rowFromTj('(Slot)', '100 700 Td')
+    const result = await applyTextEdits(before, [
+      {
+        pageIndex: 0,
+        rect: [70, 697, 126, 712],
+        origin: [70, 700],
+        oldText: 'Slot',
+        newText: 'Slot',
+        fontSize: 14,
+      },
+    ])
+    expect(result.skipped).toEqual([])
+    const after = await layout(result.bytes)
+    expect(after.chars[0]!.x).toBeCloseTo(70, 0)
+  })
+
   it('leaves a plain line (no gaps) rewritten as one object, as before', async () => {
     const before = await rowInOneObject(['Hello world'], 0)
     const result = await applyTextEdits(before, [

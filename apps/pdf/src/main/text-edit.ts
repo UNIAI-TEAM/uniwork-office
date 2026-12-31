@@ -853,6 +853,12 @@ function canReuseFont(
   // Centered/right blocks reposition every line: SetText keeps the object's own
   // matrix, so a shorter replacement would stay at the old x instead of re-centering
   if (edit.lineXOffsets !== undefined) return false
+  // And a box whose left edge was moved: the object would stay where it was
+  if (
+    edit.origin &&
+    Math.abs(matches[0]!.bounds[0] - edit.origin[0]) > Math.max(1, edit.fontSize * 0.15)
+  )
+    return false
   // Likewise a listed baseline away from the block origin moves the line
   if (edit.lineBaselines?.[0] !== undefined && edit.lineBaselines[0] !== edit.origin?.[1])
     return false
@@ -3281,7 +3287,7 @@ async function applyPageEdits(
     }
     // A fragment match rewrites its whole container run; the paragraph position
     // overrides would drag the container's surrounding text to the block corner
-    const eff = whole
+    let eff = whole
       ? edit
       : {
           ...edit,
@@ -3308,6 +3314,7 @@ async function applyPageEdits(
           matches = [split]
           newText = plan.fragment.text
           wholeNow = true
+          eff = { ...eff, origin: edit.origin }
         }
       } catch (err) {
         skip(edit, errMsg(err))

@@ -141,5 +141,8 @@ describe('a run the page view read with blanks or gaps', () => {
     expect(repairDraftFromEngine(draft, v).oldText).toBe('Tax (0% on $5.00)')
     const typed = { ...draft, value: 'Tax 0% on $9.00' }
     expect(repairDraftFromEngine(typed, v)).toBe(typed)
+    // A paragraph reopened over a line edit keeps that edit
+    const folded = { ...draft, value: 'Tax 9% on $5.00', foldBase: 'Tax 9% on $5.00' }
+    expect(repairDraftFromEngine(folded, v)).toBe(folded)
   })
 })
