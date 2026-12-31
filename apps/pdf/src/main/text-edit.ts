@@ -1009,6 +1009,30 @@ function occurrenceBounds(o: PageTextObj, start: number, end: number): Rect | nu
   return x2 > x1 ? [x1, y1, x2, y2] : null
 }
 
+/** False when `target` occurs more than once in the object and the rect does not
+    single out the occurrence at `at`: that one must lie mostly inside it and every
+    other one mostly outside. Unknown char boxes single out none. */
+function rectPicksOccurrence(
+  o: PageTextObj,
+  eng: { units: string[]; idx: number[]; end: number[] },
+  target: string[],
+  rect: Rect,
+  at: number,
+): boolean {
+  const all: number[] = []
+  for (let i = indexOfUnits(eng.units, target); i >= 0;) {
+    all.push(i)
+    i = indexOfUnits(eng.units, target, i + 1)
+  }
+  if (all.length < 2) return true
+  return all.every((i) => {
+    const b = occurrenceBounds(o, eng.idx[i]!, eng.end[i + target.length - 1]!)
+    if (!b) return false
+    const inside = overlapArea(b, rect) >= 0.5 * (b[2] - b[0]) * (b[3] - b[1])
+    return inside === (i === at)
+  })
+}
+
 function matchByText(objects: PageTextObj[], edit: TextEditInput): PlannedMatch | null {
   const target = foldMap(edit.oldText)
   if (target.units.length === 0) return null
@@ -1079,11 +1103,11 @@ function matchByText(objects: PageTextObj[], edit: TextEditInput): PlannedMatch 
   // at the anchor and drag the edge objects' surrounding text into the block run.
   // Fail closed like before instead of degrading the layout silently.
   if (edit.origin !== undefined || edit.lineLeading !== undefined) return null
-  // Every occurrence wholly inside the same container has identical object bounds;
-  // scoring that rectangle cannot identify which occurrence the user selected.
+  // Repeated text inside one object: only an edit rect that singles one out may pick
   if (set.length === 1) {
-    const next = indexOfUnits(eng.units, target.units, best.at + 1)
-    if (next >= 0 && objAt[next + target.units.length - 1] === objAt[best.at]) return null
+    const local = best.at - objAt.indexOf(objAt[best.at]!)
+    if (!rectPicksOccurrence(set[0]!, foldMap(set[0]!.text), target.units, edit.rect, local))
+      return null
   }
   const fragment = spliceIntoEngine(joined.slice(rawStart, rawEnd), edit.oldText, edit.newText)
   return {
@@ -1205,8 +1229,8 @@ function matchEdit(
     const at = bestOccurrence(container, eng, target.units, edit.rect)
     if (at >= 0) {
       // PDF.js can split a positioned TJ run into separate columns while PDFium
-      // gives us one container. Its rectangle cannot distinguish repeated text.
-      if (indexOfUnits(eng.units, target.units, at + 1) >= 0)
+      // gives us one container: repeated text needs a rect that singles one out.
+      if (!rectPicksOccurrence(container, eng, target.units, edit.rect, at))
         return { reason: 'the edited text occurs more than once in the same text object' }
       const rawStart = eng.idx[at]!
       // Slice to the END of the last matched unit, not the next unit's start: the gap
