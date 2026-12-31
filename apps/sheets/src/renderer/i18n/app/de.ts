@@ -735,6 +735,8 @@ export const de = {
     'Öffnen Sie zuerst eine XLSX-Datei — definierte Namen werden in die Datei gespeichert.',
   appNameGone: 'Dieser Name existiert nicht mehr.',
   appNameApplyFailed: 'Der Name konnte nicht angewendet werden.',
+  appNameInvalid:
+    'Dieser Name ist nicht erlaubt. Er muss mit einem Buchstaben, Unterstrich oder umgekehrten Schrägstrich beginnen, darf keine Leerzeichen enthalten und nicht wie eine Zelle aussehen, z. B. A1, R oder C, und nicht TRUE oder FALSE sein.',
   appNamesUpdated: 'Definierte Namen aktualisiert — mit {saveKeys} speichern.',
   appLinkInternal: 'Der Link zeigt in die Arbeitsmappe: {location}',
   appLinkSheetNotFound: 'Das Blatt „{name}“ wurde nicht gefunden.',

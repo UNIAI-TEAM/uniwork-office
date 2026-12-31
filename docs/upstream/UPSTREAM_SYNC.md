@@ -4,7 +4,7 @@ For the December 2026 selective port, use the [per-commit intake table](../offic
 and [scan cursor](../office/upstream-intake/README.md). A scanned SHA or a local integration commit is not a full-sync baseline.
 
 UniWork Office is a long-lived fork of GenOffice with no shared git history: upstream changes arrive as a patch and the
-UniWork brand is re-applied by script. Nothing is merged automatically; the weekly sync workflow only opens a pull request.
+UniWork brand is re-applied by script. Nothing is merged automatically; the sync workflow, run by hand, only opens a pull request.
 
 ## Remotes
 
@@ -27,7 +27,7 @@ git branch -vv
 ## Sync procedure
 
 Use `tools/rebrand/sync-upstream.mjs`; [`tools/rebrand/README.md`](../../tools/rebrand/README.md) ("Sync with upstream")
-documents the commands, the dry run, the exit codes, the report and the weekly workflow.
+documents the commands, the dry run, the exit codes, the report and the workflow.
 
 ```bash
 node tools/rebrand/sync-upstream.mjs --dry-run   # preview against the upstream head

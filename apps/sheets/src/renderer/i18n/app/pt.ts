@@ -718,6 +718,8 @@ export const pt = {
   appNamesNeedFile: 'Abra primeiro um arquivo XLSX — os nomes definidos são salvos no arquivo.',
   appNameGone: 'Esse nome não existe mais.',
   appNameApplyFailed: 'Não foi possível aplicar o nome.',
+  appNameInvalid:
+    'Este nome não é permitido. Deve começar com uma letra, um sublinhado ou uma barra invertida, não conter espaços e não parecer uma célula, como A1, R ou C, nem ser TRUE ou FALSE.',
   appNamesUpdated: 'Nomes definidos atualizados — salve com {saveKeys}.',
   appLinkInternal: 'O link aponta para dentro da pasta de trabalho: {location}',
   appLinkSheetNotFound: 'A planilha "{name}" não foi encontrada.',
