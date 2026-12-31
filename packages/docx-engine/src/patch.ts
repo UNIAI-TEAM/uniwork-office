@@ -948,7 +948,7 @@ export async function saveDocx(
     options.contentControls === undefined &&
     (options.partXml === undefined || Object.keys(options.partXml).length === 0) &&
     (options.partBinary === undefined || Object.keys(options.partBinary).length === 0)
-  if (isUnchanged && !scrubPersonalInfo) {
+  if (isUnchanged && !scrubPersonalInfo && !(scrubDates && (await holdsDates(originalBytes)))) {
     // remove_parts may be the only requested change: when nothing matches, the
     // package is already scrubbed and the original bytes are the right answer
     if (options.removeParts === undefined) {
@@ -3593,7 +3593,8 @@ function removeQualifiedAttributes(
  * comment or a tracked change. Only the attributes go; a content control's <w:date>
  * element stays.
  */
-async function scrubCommentAndRevisionDates(zip: JSZip): Promise<void> {
+async function scrubCommentAndRevisionDates(zip: JSZip): Promise<boolean> {
+  let changed = false
   for (const [name, entry] of Object.entries(zip.files)) {
     if (entry.dir || !/^word\/.*\.xml$/i.test(name)) continue
     const original = await entry.async('string')
@@ -3603,8 +3604,18 @@ async function scrubCommentAndRevisionDates(zip: JSZip): Promise<void> {
       [COMMENTS_EXTENSIBLE_NAMESPACE, DATE_UTC_NAMESPACE],
       ['dateUtc'],
     )
-    if (scrubbed !== original) zip.file(name, scrubbed, { date: entry.date })
+    if (scrubbed === original) continue
+    zip.file(name, scrubbed, { date: entry.date })
+    changed = true
   }
+  return changed
+}
+
+/** whether removeDateAndTime has anything to drop: without it an untouched save keeps its bytes */
+async function holdsDates(docx: Uint8Array): Promise<boolean> {
+  const zip = await loadDocxZip(docx)
+  assertZipWithinLimits(zip)
+  return scrubCommentAndRevisionDates(zip)
 }
 
 /** set or remove <w:titlePg/> ("different first page"), before w:docGrid per schema order */

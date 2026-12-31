@@ -429,6 +429,33 @@ describe('removePersonalInformation', () => {
     expect(xml).not.toMatch(/:date(?:Utc)?=/)
   })
 
+  it('removeDateAndTime drops the dates on a save with nothing else to change', async () => {
+    const open = async (attributes: string) =>
+      parseDocx(
+        await buildDocx({
+          bodyXml: `<w:p><w:ins w:id="1" w:author="A"${attributes}><w:r><w:t>new</w:t></w:r></w:ins></w:p>`,
+          extraRels:
+            '<Relationship Id="rId41" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>',
+          extraParts: [
+            {
+              path: 'word/settings.xml',
+              xml: `${XML_DECL}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:removeDateAndTime/></w:settings>`,
+              contentType:
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml',
+            },
+          ],
+        }),
+      )
+    const dated = await open(' w:date="2026-01-01T00:00:00Z" w16du:dateUtc="2025-12-31T17:00:00Z"')
+    const saved = await saveDocx(dated, originalBlocks(dated), {})
+    const xml = await (await JSZip.loadAsync(saved)).file('word/document.xml')!.async('string')
+    expect(xml).toContain('<w:ins ')
+    expect(xml).not.toMatch(/:date(?:Utc)?=/)
+    // nothing to drop: the untouched file keeps its bytes
+    const clean = await open('')
+    expect(await saveDocx(clean, originalBlocks(clean), {})).toBe(clean.internal.originalBytes)
+  })
+
   it('false removes the settings flag and leaves authors alone', async () => {
     const parsed = await parseDocx(await buildDocx({ bodyXml: bodyWithRevision }))
     const withFlag = await parseDocx(
