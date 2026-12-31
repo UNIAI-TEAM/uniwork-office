@@ -69,6 +69,7 @@ import { elementSpid, pruneTimingForSpids } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
 import { ensureCreationId, resolveElementRefs } from './identity'
 import { listMasterParts, parseMasterPart } from './master-edit'
+import { pruneDanglingContentTypeOverrides } from './resource-cleanup'
 import type {
   Paragraph,
   TextRun,
@@ -879,6 +880,7 @@ function slideIsDirty(s: Slide): boolean {
 function buildZip(opened: OpenedPptx): JSZip {
   const { deck, archive } = opened
   stripStaleEmbeddedFonts(deck, archive)
+  pruneDanglingContentTypeOverrides(archive)
   const patched = new Map<string, string>()
   for (const s of deck.slides) {
     if (slideIsDirty(s)) patched.set(s.path, patchSlideXml(s))
