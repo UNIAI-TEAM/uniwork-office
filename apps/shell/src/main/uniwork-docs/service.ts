@@ -1946,8 +1946,9 @@ export class UniworkDocsService {
   }
 
   noteWindowFocus(): void {
-    for (const session of this.editLocks.values()) {
-      if (session.view().phase === 'other') void session.wake()
+    for (const [key, session] of this.editLocks) {
+      // a page has no save to try again when offline or expired: focus is its moment
+      if (key.startsWith('page:') || session.view().phase === 'other') void session.wake()
     }
   }
 

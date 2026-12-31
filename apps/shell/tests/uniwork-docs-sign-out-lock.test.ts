@@ -512,6 +512,44 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     expect(ctx.service.hasEditLocksToRelease()).toBe(false)
   })
 
+  it('window focus wakes a page that was offline, and checks a held one for expiry', async () => {
+    const ctx = setup()
+    let now = 0
+    let online = false
+    const session = new EditLockSession({
+      documentId: 'page1',
+      path: '',
+      editorId: 'e1',
+      clock: { now: () => now },
+      transport: {
+        acquire: async () => {
+          if (!online) throw new Error('offline')
+          return {
+            lockId: 'l1',
+            expiresAt: '2030-01-01T00:00:00Z',
+            heartbeatIntervalMs: 30_000,
+            ttlMs: 120_000,
+          }
+        },
+        release: async () => {},
+        heartbeat: vi.fn(),
+        getState: vi.fn(),
+      } as never,
+    })
+    const close = ctx.service.holdEditLock('page1', session)
+    await session.acquire()
+    expect(session.view().phase).toBe('unreachable')
+
+    online = true
+    ctx.service.noteWindowFocus()
+    await vi.waitFor(() => expect(session.view().phase).toBe('held'))
+
+    now = 120_001
+    ctx.service.noteWindowFocus()
+    expect(session.view().phase).toBe('lost')
+    close()
+  })
+
   it('5. in-flight upload/commit during sign-out: emits waiting/done, bounds wait to 30s, transitions to reconciling (or settles committed if within 30s), ignores late response', async () => {
     expect(SIGN_OUT_RECEIPT_WAIT_MS).toBe(30_000)
     const path = seedWorkingCopy({ bytes: 'v4 uploading', baseBytes: 'v3 base', state: 'saving' })
