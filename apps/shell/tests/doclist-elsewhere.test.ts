@@ -308,7 +308,8 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     await click(name)
     // ascending by name: "bao-cao.docx" before "s-new.pdf"
     expect(sourceIds()).toEqual(['s-old', 's-new'])
-    expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
+    // and the server is asked again, for the files it has not sent yet
+    expect(api.uniworkListSources).toHaveBeenCalledTimes(2)
     expect(localStorage.getItem(DOCLIST_SORT_KEY) ?? '').not.toContain('"workspace"')
   })
 
@@ -591,5 +592,48 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     expect(card.querySelector('.dh-continue-by')!.textContent).toContain('Minh Trần')
     expect(card.querySelector('input[type="checkbox"]')).toBeNull()
     expect(card.querySelector('.dh-grid-menu button')).not.toBeNull()
+  })
+  // a later page may hold the file that sorts first: the sort is the server's (web sourcesSortParams)
+  it('sends a header sort on Từ nơi khác to the server too', async () => {
+    await mount()
+    await click(host.querySelector('[role="columnheader"][data-col="name"] button'))
+    expect(lastCall('uniworkListSources')).toMatchObject({ sort: 'name', order: 'asc' })
+    await click(host.querySelector('[role="columnheader"][data-col="updated"] button'))
+    expect(lastCall('uniworkListSources')).toMatchObject({ sort: 'updated', order: 'desc' })
+  })
+
+  // the bound is the last file loaded, matching or not (web mergeSorted, then the filters)
+  it('holds old documents back under a person who has no file on the first page', async () => {
+    const hoa = (id: string, at: string) => ({
+      ...doc(id, at),
+      updatedById: 'u-hoa',
+      updatedByName: 'Hoa Lê',
+    })
+    children([hoa('d-new', iso(2026, 10, 20, 8, 0)), hoa('d-last', iso(2026, 10, 15, 9, 0))])
+    sources = async () => ok({ items: SOURCES, nextCursor: 'more-files' })
+    await mount('workspace')
+    expect(rowIds()).toEqual(['s-new', 'd-new', 's-old'])
+    await pick('updatedBy', 'u-hoa')
+    expect(rowIds()).toEqual(['d-new'])
+  })
+
+  // the cursor on screen is the old list's while the first page is read again
+  it('asks for no further files while the list is read again', async () => {
+    let told: ((ev: { workspaceId: string }) => void) | undefined
+    api.onUniworkTreeChanged!.mockImplementation((cb: (ev: { workspaceId: string }) => void) => {
+      told = cb
+      return () => {}
+    })
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
+    sources = async () => ok({ items: SOURCES, nextCursor: 'more-files' })
+    await mount('workspace')
+    sources = () => new Promise(() => {})
+    await act(async () => {
+      told!({ workspaceId: 'ws-1' })
+    })
+    await flush()
+    const more = host.querySelector<HTMLButtonElement>('.uw-pick-more')
+    if (more) await click(more)
+    expect(api.uniworkListSources.mock.calls.some((c) => 'cursor' in (c[0] as object))).toBe(false)
   })
 })

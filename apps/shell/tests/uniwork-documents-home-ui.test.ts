@@ -507,7 +507,11 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       }),
     )
     await clickNav('shared-with-me')
-    expect(api.uniworkListSharedWithMe).toHaveBeenLastCalledWith({ includePages: true })
+    expect(api.uniworkListSharedWithMe).toHaveBeenLastCalledWith({
+      includePages: true,
+      sort: 'shared',
+      order: 'desc',
+    })
     await openMore(host)
     expect(host.querySelectorAll('.dh-filter-select')).toHaveLength(2)
     expect(host.querySelector('.dh-filter-clear')).toBeNull()
@@ -544,6 +548,8 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(api.uniworkListSharedWithMe).toHaveBeenLastCalledWith({
       cursor: 'swm-cur-2',
       includePages: true,
+      sort: 'shared',
+      order: 'desc',
     })
     expect(host.textContent).toContain('Biên bản họp.docx')
 

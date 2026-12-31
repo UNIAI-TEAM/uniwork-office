@@ -703,10 +703,8 @@ describe('the SAVE-01 first-save IPC (S01-R1-7)', () => {
       expect(childParams.getAll('type')).toEqual(['docx'])
       expect(childParams.get('updated_by')).toBe('u_9')
       expect(childParams.get('updated_from')).toBe('2026-10-01T00:00:00Z')
-      // listDocuments: updater/date force the flat workspace list, filters included
-      const docParams = queryOf(
-        (u) => u.pathname === '/api/v1/workspaces/ws_1/documents' && u.searchParams.has('kind'),
-      )
+      // listDocuments: Recent reads these filters itself
+      const docParams = queryOf((u) => u.pathname === '/api/v1/workspaces/ws_1/documents/recent')
       expect(docParams.getAll('type')).toEqual(['docx'])
       expect(docParams.get('updated_by')).toBe('u_9')
       expect(docParams.get('updated_from')).toBe('2026-10-01T00:00:00Z')

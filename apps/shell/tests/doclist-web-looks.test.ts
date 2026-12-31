@@ -196,6 +196,19 @@ describe('DocumentsHome: rows and marks as the web', () => {
     const face = host.querySelector('.dh-continue-when .dh-avatar-initials')
     expect(face?.textContent?.length).toBe(1)
   })
+  it('finds My Folder on Gần đây by the name it shows', async () => {
+    lists.recent = [{ ...mine(), lastActivity: opened }, doc({ id: 'd1', lastActivity: opened })]
+    await mount('recent')
+    const input = host.querySelector<HTMLInputElement>('.dh-search-input')!
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      setValue.call(input, 'thu muc cua toi')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await flush()
+    expect(row('f-mine')).not.toBeNull()
+    expect(row('d1')).toBeNull()
+  })
 })
 
 describe('documents-home.css as the web', () => {

@@ -919,13 +919,8 @@ export function DocumentsHome({
   const listSeqRef = useRef(0)
   // what the last list request asked for: its rows are counted as that, whatever the controls say now
   const countRequestRef = useRef({ seq: 0, of: '', filtered: false })
-  // Người sửa / Cập nhật put Recent on the flat list, which has no activity filter and no
-  // last-activity sort: the segment is off while they are on, and Cập nhật is the sort
-  const recentFlat =
-    subView === 'recent' && (filters.updatedBy.trim() !== '' || filters.updatedPreset !== 'any')
   // the Recent segment rides on the same filters: only Recent's route takes `activity`
-  const recentActivity =
-    subView === 'recent' && !recentFlat && recentSegment !== 'all' ? recentSegment : null
+  const recentActivity = subView === 'recent' && recentSegment !== 'all' ? recentSegment : null
   const wireFilters = useMemo(
     () => ({
       ...toUniworkListFilters(filters),
@@ -938,7 +933,6 @@ export function DocumentsHome({
   // order), except the Trash, which asks for Đã xóa oldest first from the first read like the web
   // so its groups hold across pages
   const trashDefault = subView === 'trash' && !docSort
-  const flatActivitySort = recentFlat && docSort?.column === 'activity'
   // UNI-3045: which documents are starred, for the rows, the cards and the sidebar's count
   const [stars, setStars] = useState<{ ws: string; at: ReadonlyMap<string, string> }>({
     ws: '',
@@ -973,15 +967,17 @@ export function DocumentsHome({
     })
   }, [starredPageWhole, page.items, workspaceId])
   const starCount = stars.ws === workspaceId ? stars.at.size : 0
+  // Được chia sẻ với tôi too: the lists of every workspace are merged and then paged, so the newest
+  // share must lead before the first page is cut
+  const sharedDefault = subView === 'shared-with-me' && !docSort
   const wireSort = useMemo(
     () =>
       wireSortOf(
-        flatActivitySort
-          ? defaultSort('workspace')
-          : (docSort ?? (trashDefault ? defaultSort('trash') : null)),
+        docSort ??
+          (trashDefault ? defaultSort('trash') : sharedDefault ? defaultSort('shared') : null),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [docSort?.column, docSort?.dir, trashDefault, flatActivitySort],
+    [docSort?.column, docSort?.dir, trashDefault, sharedDefault],
   )
 
   useEffect(() => {
@@ -1160,7 +1156,8 @@ export function DocumentsHome({
     query.length === 0 &&
     (filters.types.length === 0 || filters.types.some((type) => type !== 'page'))
   const sourcesWanted = elsewhereView || rootSources
-  const sourcesSort = rootSources ? wireSort : null
+  // the page is read a page at a time, so its sort is the server's too (web sourcesSortParams)
+  const sourcesSort = sourcesWanted ? wireSort : null
   const sourcesKey = sourcesWanted
     ? JSON.stringify([
         workspaceId,
@@ -1276,9 +1273,12 @@ export function DocumentsHome({
     noteSourcesAnswer,
   ])
 
+  // while the first page is read again the cursor on screen is the old list's: it only says where
+  // the files stop, nothing is asked with it
+  const sourcesCanPage = sources.status === 'ready' && sources.key === sourcesKey
   const loadMoreSources = () => {
     const cursor = sources.nextCursor
-    if (!cursor || sources.loadingMore) return
+    if (!sourcesCanPage || !cursor || sources.loadingMore) return
     const seq = sourcesSeqRef.current
     setSources((prev) => ({ ...prev, loadingMore: true }))
     const api = window.aiOffice as unknown as DocumentsHomeApiAdapter
@@ -2780,14 +2780,14 @@ export function DocumentsHome({
   // on Gần đây (KLV-6) and Được chia sẻ với tôi (KLV-9) the query filters the loaded screen rows
   // client-side by folded title.
   const { folders: allFolders, files } = useMemo(() => {
-    const matched =
+    // My Folder as a row reads its local name, as the web's, and is searched by it
+    const rows = page.items.map((doc) => (isMyFolder(doc) ? { ...doc, title: myFolderLabel } : doc))
+    const named =
       query.length > 0
         ? screenScopedQuery
-          ? page.items.filter((doc) => docMatchesQuery(doc, query))
-          : page.items.filter((doc) => docMatchesUpdated(doc, wireFilters))
-        : page.items
-    // My Folder as a row reads its local name, as the web's
-    const named = matched.map((doc) => (isMyFolder(doc) ? { ...doc, title: myFolderLabel } : doc))
+          ? rows.filter((doc) => docMatchesQuery(doc, query))
+          : rows.filter((doc) => docMatchesUpdated(doc, wireFilters))
+        : rows
     const marked =
       stars.ws !== workspaceId
         ? named
@@ -2866,15 +2866,25 @@ export function DocumentsHome({
     const docRows = typed(files.map(docRow))
     if (!rootSources || sources.key !== sourcesKey) return docRows
     // the root: the files join the documents; a minutes page is a document already
+    const rootFiles = sources.items.filter((source) => !source.documentId)
+    const sourceRow = (source: UniworkSourceFile) => ({
+      type: 'source' as const,
+      id: `source:${source.id}`,
+      source,
+    })
     const sourceRows = typed(
-      sources.items
-        .filter((source) => !source.documentId && sourceMatchesFilters(source, wireFilters))
-        .map((source) => ({ type: 'source' as const, id: `source:${source.id}`, source })),
+      rootFiles.filter((source) => sourceMatchesFilters(source, wireFilters)).map(sourceRow),
     )
+    // the documents stop at the last file loaded, whether or not the filters keep it (web)
+    const lastFile = rootFiles[rootFiles.length - 1]
     const order = effectiveSort('workspace', docSort, false)
     const lastDoc = page.items[page.items.length - 1]
     return [
-      ...rowsWithin(docRows, sources.nextCursor ? sourceRows.at(-1) : undefined, order),
+      ...rowsWithin(
+        docRows,
+        sources.nextCursor && lastFile ? sourceRow(lastFile) : undefined,
+        order,
+      ),
       ...rowsWithin(sourceRows, page.nextCursor && lastDoc ? docRow(lastDoc) : undefined, order),
     ]
   }, [
@@ -3729,11 +3739,7 @@ export function DocumentsHome({
                   // the segment needs the server's last_activity: without it (or an empty pick) it is not offered
                   recentView &&
                   (recentSegment !== 'all' || specialPresent('recent', page.items)) ? (
-                    <RecentSegmentControl
-                      value={recentFlat ? 'all' : recentSegment}
-                      disabled={recentFlat}
-                      onChange={setRecentSegment}
-                    />
+                    <RecentSegmentControl value={recentSegment} onChange={setRecentSegment} />
                   ) : undefined
                 }
                 search={searchBox}
@@ -4034,7 +4040,7 @@ export function DocumentsHome({
                             selectableFor={selectableFor}
                             screen={screen}
                             rows={tableRows}
-                            sort={flatActivitySort ? defaultSort('workspace') : docSort}
+                            sort={docSort}
                             onSortChange={setDocSort}
                             moreToLoad={
                               page.nextCursor !== null ||
@@ -4112,7 +4118,7 @@ export function DocumentsHome({
                       </p>
                     )}
 
-                    {(page.nextCursor || (sourcesWanted && sources.nextCursor)) && (
+                    {(page.nextCursor || (sourcesCanPage && sources.nextCursor)) && (
                       <div className="dh-load-more-row">
                         <button
                           type="button"

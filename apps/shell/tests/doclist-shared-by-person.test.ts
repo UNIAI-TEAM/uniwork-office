@@ -328,4 +328,12 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
     await click(back)
     expect(onReturn).toHaveBeenCalledTimes(1)
   })
+  // the lists of every workspace are merged and then paged: by the share, not the edit (web)
+  it('asks Với tôi for the newest share first before the pages are cut', async () => {
+    await mount()
+    expect(api.uniworkListSharedWithMe!.mock.calls[0]![0]).toMatchObject({
+      sort: 'shared',
+      order: 'desc',
+    })
+  })
 })
