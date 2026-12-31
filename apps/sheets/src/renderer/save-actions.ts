@@ -34,6 +34,7 @@ import {
   handleExportCsv,
   serializeActiveSheetCsv,
 } from './csv-export'
+import { lastEditsCalculated } from './formula-settle'
 import type { CellScalar, CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import type { ExternalLinkOps } from '../shared/desktop-api'
@@ -482,6 +483,12 @@ export async function handleSave(
     return { ok: false, error: t('appWebViewOnly') }
   }
   const state = ctx.lazyWorkbookRef.current
+  if (mode !== 'recovery') {
+    // Ctrl+S right after an entry: without this, the file gets the results from
+    // before it, and the window reads them back from the file.
+    await lastEditsCalculated(ctx.univerRef.current)
+    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+  }
   // Captured at save start (the Ctrl+S moment): the post-save session swap
   // reinstalls the workbook and would otherwise bounce the view to A1.
   const viewAtSave = (() => {
