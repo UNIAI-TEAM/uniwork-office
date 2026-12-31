@@ -54,6 +54,7 @@ export const cs = {
   dlActOpened: 'Otevřeli jste',
   dlActCommented: 'Okomentovali jste',
   dlStarredByYou: 'Přidáno do oblíbených',
+  dlStarred: 'S hvězdičkou',
   dlSharePeopleOne: '{n} osoba',
   dlSharePeopleOther: '{n} osob',
   dlShareWorkspaceOne: '{n} pracovní prostor',

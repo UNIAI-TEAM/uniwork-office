@@ -1084,9 +1084,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      // files and pages, no folders; the server ANDs the kind with the Type picks, so a `page`
-      // pick and the formats all work beside it
-      params.set('kind', 'document')
+      // no kind: a folder is starred like any other row (web listFavoriteDocuments)
       applyTypePicks(params, input.types)
       // the route's own `starred` key and the four column keys; any other key is a 400 there, and
       // so is an order without a sort
@@ -1104,7 +1102,9 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       })
       const page = parseDocumentList(raw, input.workspaceId)
       return {
-        documents: page.documents.filter((doc) => doc.kind === 'file' || doc.kind === 'page'),
+        documents: page.documents.filter(
+          (doc) => doc.kind === 'file' || doc.kind === 'page' || doc.kind === 'folder',
+        ),
         nextCursor: page.nextCursor,
       }
     },

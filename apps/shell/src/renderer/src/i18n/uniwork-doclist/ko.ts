@@ -54,6 +54,7 @@ export const ko = {
   dlActOpened: '열람함',
   dlActCommented: '댓글 남김',
   dlStarredByYou: '별표 표시함',
+  dlStarred: '별표 표시됨',
   dlSharePeopleOne: '{n}명',
   dlSharePeopleOther: '{n}명',
   dlShareWorkspaceOne: '워크스페이스 {n}개',

@@ -54,6 +54,7 @@ export const ms = {
   dlActOpened: 'Anda membuka',
   dlActCommented: 'Anda mengulas',
   dlStarredByYou: 'Anda membintangkan',
+  dlStarred: 'Berbintang',
   dlSharePeopleOne: '{n} orang',
   dlSharePeopleOther: '{n} orang',
   dlShareWorkspaceOne: '{n} ruang kerja',

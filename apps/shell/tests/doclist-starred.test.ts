@@ -181,10 +181,11 @@ describe('row menu: Gắn sao / Bỏ gắn sao', () => {
     )
   })
 
-  it('a folder has no star entry (the list never holds one)', () => {
-    expect(items(doc({ id: 'f', kind: 'folder' }), ['open', 'star']).map((i) => i.id)).toEqual([
-      'open',
-    ])
+  it('a folder is starred and unstarred like any row, as the web', () => {
+    const ids = (d: DocumentsHomeDoc) => items(d, ['open', 'star', 'unstar']).map((i) => i.id)
+    expect(ids(doc({ id: 'f', kind: 'folder' }))).toEqual(['open', 'star'])
+    const starred = doc({ id: 'f', kind: 'folder', favoritedAt: iso(2026, 10, 20, 9, 0) })
+    expect(ids(starred)).toEqual(['open', 'unstar'])
   })
 })
 
@@ -316,6 +317,28 @@ describe('DocumentsHome: the Starred screen', () => {
     })
     await flush()
   }
+
+  // the search's hits are not the stars: they must not be counted as them when the box is cleared
+  it('keeps the count when a search is cleared, also when the list cannot be read again', async () => {
+    const count = () =>
+      sidebarSlot.querySelector('[data-nav="starred"] .dh-nav-count')?.textContent ?? null
+    await mount()
+    expect(count()).toBe('2')
+    const input = host.querySelector<HTMLInputElement>('.dh-search-input')!
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const type = async (value: string) => {
+      await act(async () => {
+        setValue.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await flush()
+    }
+    await type('zzz')
+    expect(api.uniworkSearchDocuments).toHaveBeenCalled()
+    favorites = async () => ({ ok: false, error: 'network' })
+    await type('')
+    expect(count()).toBe('2')
+  })
 
   it('lists Gắn sao in the sub-nav and opens it from there', async () => {
     await mount('workspace')

@@ -54,6 +54,7 @@ export const th = {
   dlActOpened: 'คุณเปิด',
   dlActCommented: 'คุณแสดงความคิดเห็น',
   dlStarredByYou: 'คุณติดดาว',
+  dlStarred: 'ติดดาวแล้ว',
   dlSharePeopleOne: '{n} คน',
   dlSharePeopleOther: '{n} คน',
   dlShareWorkspaceOne: '{n} เวิร์กสเปซ',

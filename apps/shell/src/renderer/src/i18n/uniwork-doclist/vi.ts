@@ -54,6 +54,7 @@ export const vi = {
   dlActOpened: 'Bạn đã mở',
   dlActCommented: 'Bạn đã bình luận',
   dlStarredByYou: 'Bạn gắn sao',
+  dlStarred: 'Đã gắn sao',
   dlSharePeopleOne: '{n} người',
   dlSharePeopleOther: '{n} người',
   dlShareWorkspaceOne: '{n} workspace',

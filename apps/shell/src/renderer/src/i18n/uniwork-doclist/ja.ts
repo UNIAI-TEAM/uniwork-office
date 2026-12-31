@@ -54,6 +54,7 @@ export const ja = {
   dlActOpened: '開きました',
   dlActCommented: 'コメントしました',
   dlStarredByYou: 'スターを付けました',
+  dlStarred: 'スター付き',
   dlSharePeopleOne: '{n} 人',
   dlSharePeopleOther: '{n} 人',
   dlShareWorkspaceOne: '{n} ワークスペース',

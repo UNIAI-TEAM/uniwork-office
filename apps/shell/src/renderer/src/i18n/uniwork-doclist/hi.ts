@@ -54,6 +54,7 @@ export const hi = {
   dlActOpened: 'आपने खोला',
   dlActCommented: 'आपने टिप्पणी की',
   dlStarredByYou: 'आपने स्टार किया',
+  dlStarred: 'तारांकित',
   dlSharePeopleOne: '{n} व्यक्ति',
   dlSharePeopleOther: '{n} लोग',
   dlShareWorkspaceOne: '{n} कार्यस्थान',

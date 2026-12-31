@@ -151,8 +151,8 @@ describe('the file icon is one 32px constant (A-REC row 16)', () => {
     expect(button!.closest('[data-col]')?.getAttribute('data-col')).toBe('actions')
     expect(button!.getAttribute('aria-label')).toBe('Bỏ gắn sao Kế hoạch.docx')
     expect(button!.getAttribute('title')).toBe('Bỏ gắn sao')
-    // the name already states the action: no toggle state on top of it (RV7-6)
-    expect(button!.hasAttribute('aria-pressed')).toBe(false)
+    // the web's toggle: pressed while starred (DocStarAction)
+    expect(button!.getAttribute('aria-pressed')).toBe('true')
     // a row without a star time cannot tell: no button, never a dead one
     expect(host.querySelector('[data-doc-id="p"] .dh-star-btn')).toBeNull()
     await act(async () => {
@@ -374,7 +374,7 @@ describe('DocumentsHome: the Sao button of "Sao · ⋯" (A-REC row 12)', () => {
       const star = actions.querySelector<HTMLButtonElement>('.dh-star-btn')
       expect(star, id).not.toBeNull()
       expect(star!.getAttribute('aria-label')).toBe(`Bỏ gắn sao ${id}.docx`)
-      expect(star!.hasAttribute('aria-pressed')).toBe(false)
+      expect(star!.getAttribute('aria-pressed')).toBe('true')
       // Sao first, then the "…"
       const buttons = Array.from(actions.querySelectorAll('button'))
       expect(buttons.indexOf(star!)).toBeLessThan(

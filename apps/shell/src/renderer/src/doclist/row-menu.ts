@@ -176,10 +176,8 @@ function rowMenuItems({
   if (canOfferAccessLog(doc)) add('logs', label('algMenu'), LINK)
   // Gắn sao / Bỏ gắn sao (UNI-2047 B6): only the Starred list carries the star time, so a row that
   // has one offers Bỏ gắn sao and any other row Gắn sao (idempotent on the server); a viewer may star
-  if (doc.kind !== 'folder') {
-    if (doc.favoritedAt) add('unstar', label('dlActUnstar'), EDIT)
-    else add('star', label('dlActStar'), EDIT)
-  }
+  if (doc.favoritedAt) add('unstar', label('dlActUnstar'), EDIT)
+  else add('star', label('dlActStar'), EDIT)
   // a folder takes new content by its own rule, wider than rename / move (UNI-2066)
   if (doc.kind === 'folder' && !shelved && (canCreateInside ?? doc.canEdit === true)) {
     add('new-subfolder', label('ufNewSubfolder'), EDIT)

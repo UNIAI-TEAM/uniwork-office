@@ -54,6 +54,7 @@ export const ar = {
   dlActOpened: 'فتحتَ',
   dlActCommented: 'علّقتَ',
   dlStarredByYou: 'وضعتَ علامة تمييز',
+  dlStarred: 'مميّز بنجمة',
   dlSharePeopleOne: '{n} شخص',
   dlSharePeopleOther: '{n} أشخاص',
   dlShareWorkspaceOne: '{n} مساحة عمل',

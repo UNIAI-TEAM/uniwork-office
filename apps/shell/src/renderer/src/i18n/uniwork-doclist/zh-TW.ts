@@ -54,6 +54,7 @@ export const zhTW = {
   dlActOpened: '你開啟了',
   dlActCommented: '你留言了',
   dlStarredByYou: '你加了星號',
+  dlStarred: '已加星號',
   dlSharePeopleOne: '{n} 人',
   dlSharePeopleOther: '{n} 人',
   dlShareWorkspaceOne: '{n} 個工作區',

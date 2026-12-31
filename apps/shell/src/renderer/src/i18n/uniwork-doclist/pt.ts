@@ -54,6 +54,7 @@ export const pt = {
   dlActOpened: 'Você abriu',
   dlActCommented: 'Você comentou',
   dlStarredByYou: 'Você favoritou',
+  dlStarred: 'Com estrela',
   dlSharePeopleOne: '{n} pessoa',
   dlSharePeopleOther: '{n} pessoas',
   dlShareWorkspaceOne: '{n} espaço de trabalho',

@@ -54,6 +54,7 @@ export const nl = {
   dlActOpened: 'Je hebt geopend',
   dlActCommented: 'Je hebt gereageerd',
   dlStarredByYou: 'Je hebt met ster gemarkeerd',
+  dlStarred: 'Met ster',
   dlSharePeopleOne: '{n} persoon',
   dlSharePeopleOther: '{n} personen',
   dlShareWorkspaceOne: '{n} werkruimte',

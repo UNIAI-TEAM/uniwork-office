@@ -144,6 +144,38 @@ export function StarGlyph({ filled = true }: { filled?: boolean }) {
   )
 }
 
+/**
+ * The row's and the card's star (web DocStarAction): one button whatever the document's state, so
+ * the keyboard stays on it when it is pressed.
+ */
+export function StarButton({
+  doc,
+  onStar,
+  onUnstar,
+}: {
+  doc: DocumentsHomeDoc
+  onStar?: (doc: DocumentsHomeDoc) => void
+  onUnstar?: (doc: DocumentsHomeDoc) => void
+}) {
+  const { t } = useI18n()
+  const starred = Boolean(doc.favoritedAt)
+  const toggle = starred ? onUnstar : onStar
+  if (!toggle) return null
+  const act = starred ? 'dlActUnstar' : 'dlActStar'
+  return (
+    <button
+      type="button"
+      className={`dh-row-btn ${starred ? 'dh-star-btn' : 'dh-star-add'}`}
+      aria-pressed={starred}
+      aria-label={`${t(act)} ${doc.title}`}
+      title={t(act)}
+      onClick={() => toggle(doc)}
+    >
+      <StarGlyph filled={starred} />
+    </button>
+  )
+}
+
 /** One document row of the shared Documents table. */
 export function DocRow({
   doc,
@@ -330,17 +362,6 @@ export function DocRow({
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
           >
-            {onUnstar && doc.favoritedAt && (
-              <button
-                type="button"
-                className="dh-row-btn dh-star-btn"
-                aria-label={`${t('dlActUnstar')} ${doc.title}`}
-                title={t('dlActUnstar')}
-                onClick={() => onUnstar(doc)}
-              >
-                <StarGlyph />
-              </button>
-            )}
             {onShare && canShareRow(doc) && !hasButtonActions(screen) && (
               <button
                 type="button"
@@ -352,17 +373,7 @@ export function DocRow({
                 <ShareGlyph />
               </button>
             )}
-            {onStar && !doc.favoritedAt && (
-              <button
-                type="button"
-                className="dh-row-btn dh-star-add"
-                aria-label={`${t('dlActStar')} ${doc.title}`}
-                title={t('dlActStar')}
-                onClick={() => onStar(doc)}
-              >
-                <StarGlyph filled={false} />
-              </button>
-            )}
+            <StarButton doc={doc} onStar={onStar} onUnstar={onUnstar} />
             {showsRowButton(screen, compact) && actions}
             {(typeof menu === 'function' || menu.length > 0) && (
               <FolderMenu

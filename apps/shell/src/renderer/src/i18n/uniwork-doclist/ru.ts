@@ -54,6 +54,7 @@ export const ru = {
   dlActOpened: 'Вы открыли',
   dlActCommented: 'Вы прокомментировали',
   dlStarredByYou: 'Добавлено в избранное вами',
+  dlStarred: 'Помечено',
   dlSharePeopleOne: '{n} человек',
   dlSharePeopleOther: '{n} человек',
   dlShareWorkspaceOne: '{n} рабочее пространство',

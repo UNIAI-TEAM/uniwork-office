@@ -54,6 +54,7 @@ export const hu = {
   dlActOpened: 'Ön nyitotta meg',
   dlActCommented: 'Ön szólt hozzá',
   dlStarredByYou: 'Ön csillagozta meg',
+  dlStarred: 'Csillagozva',
   dlSharePeopleOne: '{n} személy',
   dlSharePeopleOther: '{n} személy',
   dlShareWorkspaceOne: '{n} munkaterület',

@@ -54,6 +54,7 @@ export const id = {
   dlActOpened: 'Anda membuka',
   dlActCommented: 'Anda mengomentari',
   dlStarredByYou: 'Anda memberi bintang',
+  dlStarred: 'Berbintang',
   dlSharePeopleOne: '{n} orang',
   dlSharePeopleOther: '{n} orang',
   dlShareWorkspaceOne: '{n} ruang kerja',

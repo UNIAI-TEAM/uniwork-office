@@ -185,7 +185,7 @@ import { ContinueStrip, continueDocsOf, HomeContinue } from '../doclist/Continue
 import { FilterBar, useDocListFilters } from '../doclist/FilterBar'
 import { buildRowMenu } from '../doclist/row-menu'
 import { MenuIcon } from '../uniwork-folders/menu-icons'
-import type { DocSubline } from '../doclist/DocRow'
+import { StarGlyph, type DocSubline } from '../doclist/DocRow'
 import {
   pruneSelection,
   selectedDocsOf,
@@ -939,6 +939,8 @@ export function DocumentsHome({
     at: new Map(),
   })
   const onStarredPage = subView === 'starred'
+  // a star saved while the stars are being read: that answer is the old one, so read them again
+  const [starsTick, setStarsTick] = useState(0)
   useEffect(() => {
     // the Gắn sao page's own rows say it
     if (onStarredPage || !canFavoriteDocuments()) return
@@ -952,7 +954,7 @@ export function DocumentsHome({
     return () => {
       live = false
     }
-  }, [workspaceId, listTick, onStarredPage])
+  }, [workspaceId, listTick, onStarredPage, starsTick])
   const starredPageWhole =
     onStarredPage &&
     query.length === 0 &&
@@ -961,11 +963,15 @@ export function DocumentsHome({
     page.nextCursor === null
   useEffect(() => {
     if (!starredPageWhole) return
+    // only the rows of the unfiltered Gắn sao request are all the stars: as a search is cleared the
+    // rows on screen are still its hits
+    const asked = countRequestRef.current
+    if (asked.seq !== page.seq || asked.filtered || asked.of !== `${workspaceId} starred`) return
     setStars({
       ws: workspaceId,
       at: new Map(page.items.map((doc) => [doc.id, doc.favoritedAt ?? doc.updatedAt])),
     })
-  }, [starredPageWhole, page.items, workspaceId])
+  }, [starredPageWhole, page.items, page.seq, workspaceId])
   const starCount = stars.ws === workspaceId ? stars.at.size : 0
   // Được chia sẻ với tôi too: the lists of every workspace are merged and then paged, so the newest
   // share must lead before the first page is cut
@@ -2349,6 +2355,7 @@ export function DocumentsHome({
         else at.delete(doc.id)
         return { ws: workspaceId, at }
       })
+      setStarsTick((n) => n + 1)
       const message = t(star ? 'uhStarDone' : 'uhUnstarDone', { title: doc.title })
       announce(message)
       setToast({ message, tone: 'ok' })
@@ -2486,19 +2493,31 @@ export function DocumentsHome({
       return rowMenuFor(folder)
     }
     const canCreate = canCreateIn(folder)
-    // Mở leads every row menu (Rules board section 3); a viewer-only folder has no menu, the card opens it
+    // Gắn sao / Bỏ gắn sao on every folder card, a viewer's too (web documents-folders-grid)
+    const starred = Boolean(folder.favoritedAt)
+    const star: FolderMenuItem[] = canFavoriteDocuments()
+      ? [
+          {
+            id: starred ? 'unstar' : 'star',
+            label: t(starred ? 'dlActUnstar' : 'dlActStar'),
+            onSelect: () => void handleFavorite(folder, !starred),
+          },
+        ]
+      : []
+    // Mở leads every row menu (Rules board section 3); a viewer-only folder with nothing else to offer has no menu, the card opens it
     // UNI-2244: every reader gets Share documents inside…, so a viewer-only card has this one entry
     if (folder.canEdit === false && !canCreate) {
-      const shareOnly = folderContentsItem(folder)
-      return shareOnly.length === 0
+      const rest = [...star, ...folderContentsItem(folder)]
+      return rest.length === 0
         ? []
         : [
             { id: 'open', label: t('dlActOpen'), onSelect: () => openFolderInWorkspace(folder.id) },
-            ...shareOnly,
+            ...rest,
           ]
     }
     const items: FolderMenuItem[] = [
       { id: 'open', label: t('dlActOpen'), onSelect: () => openFolderInWorkspace(folder.id) },
+      ...star,
       ...folderContentsItem(folder),
       {
         id: 'new',
@@ -3848,8 +3867,19 @@ export function DocumentsHome({
                                 <FolderGlyph />
                               </span>
                               <span className="dh-folder-text">
-                                <span className="dh-folder-name" title={title}>
-                                  {title}
+                                <span className="dh-folder-title">
+                                  <span className="dh-folder-name" title={title}>
+                                    {title}
+                                  </span>
+                                  {folder.favoritedAt && (
+                                    <span
+                                      className="dh-folder-star"
+                                      role="img"
+                                      aria-label={t('dlStarred')}
+                                    >
+                                      <StarGlyph />
+                                    </span>
+                                  )}
                                 </span>
                                 {folderSearchPath && (
                                   <span

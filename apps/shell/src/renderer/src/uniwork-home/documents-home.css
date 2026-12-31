@@ -892,6 +892,24 @@
   white-space: nowrap;
 }
 
+.dh-folder-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dh-folder-star {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+}
+
+.dh-folder-star svg {
+  width: 14px;
+  height: 14px;
+}
+
 .dh-folder-name {
   min-width: 0;
   overflow: hidden;
@@ -1751,8 +1769,14 @@
 /* the box and the ⋯ show under the pointer, on keyboard focus, while open and when picked */
 @media (hover: hover) and (pointer: fine) {
   .dh-grid-card:not(:hover, :focus-within, [data-selected], :has([aria-expanded='true']))
-    :is(.dh-grid-check, .dh-grid-menu) {
+    :is(.dh-grid-check, .dh-grid-menu > :not(.dh-star-btn)) {
     opacity: 0;
+  }
+
+  /* a starred card keeps its star alone, without the box the others share */
+  .dh-grid-card:not(:hover, :focus-within, [data-selected], :has([aria-expanded='true']))
+    .dh-grid-menu {
+    background: transparent;
   }
 }
 
@@ -3241,22 +3265,13 @@ p.dh-drive-panel-muted {
   align-items: center;
 }
 
-.dh-grid-star {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  border-radius: 8px;
+/* the web draws a card's filled star last; it stays on its own, so it brings its own ground */
+.dh-grid-menu .dh-star-btn {
+  order: 1;
+}
+
+.dh-grid-menu .dh-star-btn:not(:hover) {
   background: var(--surface);
-}
-
-.dh-grid-star ~ .dh-grid-menu {
-  right: 38px;
-}
-
-@media (pointer: coarse) {
-  .dh-grid-star ~ .dh-grid-menu {
-    right: 54px;
-  }
 }
 
 .dh-nav-count {

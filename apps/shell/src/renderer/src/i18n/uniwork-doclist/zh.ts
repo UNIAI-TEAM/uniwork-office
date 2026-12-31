@@ -53,6 +53,7 @@ export const zh = {
   dlActOpened: '你打开了',
   dlActCommented: '你评论了',
   dlStarredByYou: '你加了星标',
+  dlStarred: '已加星标',
   dlSharePeopleOne: '{n} 人',
   dlSharePeopleOther: '{n} 人',
   dlShareWorkspaceOne: '{n} 个工作区',

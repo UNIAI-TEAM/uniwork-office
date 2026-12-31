@@ -15,7 +15,7 @@ import { canShareRow } from './share-gate'
 import { Person } from './cells'
 import type { DocListScreen, SortSpec } from './columns'
 import { DocGlyph, previewTypeOf, previewTypeOfExt } from './ContinueStrip'
-import { ShareGlyph, StarGlyph, type DocRowRename } from './DocRow'
+import { ShareGlyph, StarButton, type DocRowRename } from './DocRow'
 import { formatBytes, formatListDate } from './format'
 import type { ListLayout } from './persist'
 import { clearOnEscape, toggleRange, type RangeAnchor } from './selection'
@@ -313,20 +313,7 @@ export function DocGrid({
                 }
               />
             )}
-            {onUnstar && doc.favoritedAt && (
-              <span className="dh-grid-star">
-                <button
-                  type="button"
-                  className="dh-row-btn dh-star-btn"
-                  aria-label={`${t('dlActUnstar')} ${doc.title}`}
-                  title={t('dlActUnstar')}
-                  onClick={() => onUnstar(doc)}
-                >
-                  <StarGlyph />
-                </button>
-              </span>
-            )}
-            {menu.length > 0 && (
+            {(menu.length > 0 || (doc.favoritedAt && onUnstar)) && (
               <span className="dh-grid-menu">
                 {onShare && canShareRow(doc) && (
                   <button
@@ -339,17 +326,7 @@ export function DocGrid({
                     <ShareGlyph />
                   </button>
                 )}
-                {onStar && !doc.favoritedAt && (
-                  <button
-                    type="button"
-                    className="dh-row-btn dh-star-add"
-                    aria-label={`${t('dlActStar')} ${doc.title}`}
-                    title={t('dlActStar')}
-                    onClick={() => onStar(doc)}
-                  >
-                    <StarGlyph filled={false} />
-                  </button>
-                )}
+                <StarButton doc={doc} onStar={onStar} onUnstar={onUnstar} />
                 <FolderMenu
                   label={t('ufActionsFor', { name: doc.title })}
                   items={menu}

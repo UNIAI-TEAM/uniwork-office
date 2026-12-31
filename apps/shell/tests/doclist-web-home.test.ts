@@ -692,11 +692,19 @@ describe('Gắn sao on the lists (web useDocumentFavorites, DocStarAction)', () 
     api.uniworkListChildren!.mockImplementation(async () =>
       ok({ items: [doc('a'), doc('b')], nextCursor: null }),
     )
+    // the server's stars: a star or unstar changes what the next read answers
+    const starred = new Set(['a'])
     api.uniworkListFavorites!.mockImplementation(async () =>
-      page([{ ...doc('a'), favoritedAt: '2026-10-02T01:00:00.000Z' }]),
+      page([...starred].map((id) => ({ ...doc(id), favoritedAt: '2026-10-02T01:00:00.000Z' }))),
     )
-    api.uniworkFavoriteDocument = vi.fn(async () => ok({ favoritedAt: '2026-10-04T01:00:00.000Z' }))
-    api.uniworkUnfavoriteDocument = vi.fn(async () => ok({}))
+    api.uniworkFavoriteDocument = vi.fn(async (id: string) => {
+      starred.add(id)
+      return ok({ favoritedAt: '2026-10-04T01:00:00.000Z' })
+    })
+    api.uniworkUnfavoriteDocument = vi.fn(async (id: string) => {
+      starred.delete(id)
+      return ok({})
+    })
   })
 
   it('a starred row keeps its star, the others offer one, and the sidebar counts them', async () => {
@@ -723,6 +731,85 @@ describe('Gắn sao on the lists (web useDocumentFavorites, DocStarAction)', () 
     expect(count()).toBe('1')
   })
 
+  // a read sent before the star was saved says the old stars: it must not win
+  it('drops a read of the stars that a new star has overtaken', async () => {
+    const stars = (ids: string[]) =>
+      page(ids.map((id) => ({ ...doc(id), favoritedAt: '2026-10-02T01:00:00.000Z' })))
+    let answer: (value: unknown) => void = () => {}
+    api.uniworkListFavorites!.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    api.uniworkListFavorites!.mockImplementation(async () => stars(['a', 'b']))
+    await mount()
+    await click(row('b').querySelector('.dh-star-add'))
+    await act(async () => {
+      answer(stars(['a']))
+    })
+    await act(async () => {
+      for (let i = 0; i < 6; i++) await Promise.resolve()
+    })
+    expect(row('b').querySelector('.dh-star-btn')).not.toBeNull()
+    expect(count()).toBe('2')
+  })
+
+  // the same button, so the keyboard stays where it was
+  it('keeps the focus on the star it was pressed on, in the list and on a card', async () => {
+    for (const [layout, at] of [
+      ['list', (id: string) => row(id)],
+      ['grid', (id: string) => q(`.dh-grid-card[data-doc-id="${id}"]`)!],
+    ] as const) {
+      writeLayout('ws-1', layout)
+      await mount()
+      const button = at('b').querySelector<HTMLButtonElement>('.dh-star-add')!
+      expect(button.getAttribute('aria-pressed')).toBe('false')
+      button.focus()
+      await click(button)
+      expect(document.activeElement).toBe(button)
+      expect(button.getAttribute('aria-pressed')).toBe('true')
+      expect(button.getAttribute('aria-label')).toBe('Bỏ gắn sao b.docx')
+      await click(button)
+      expect(document.activeElement).toBe(button)
+      expect(button.getAttribute('aria-pressed')).toBe('false')
+      await act(async () => {
+        root.unmount()
+      })
+      root = createRoot(host)
+    }
+  })
+
+  it('a folder card is starred from its menu and then carries the mark', async () => {
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({
+        items: [
+          { ...doc('f'), title: 'Kế hoạch', kind: 'folder', canEdit: false, canManage: false },
+        ],
+        nextCursor: null,
+      }),
+    )
+    const starred = new Set<string>()
+    api.uniworkListFavorites!.mockImplementation(async () =>
+      page([...starred].map((id) => ({ ...doc(id), favoritedAt: '2026-10-02T01:00:00.000Z' }))),
+    )
+    api.uniworkFavoriteDocument!.mockImplementation(async (id: string) => {
+      starred.add(id)
+      return ok({ favoritedAt: '2026-10-04T01:00:00.000Z' })
+    })
+    await mount()
+    const card = () => q('.dh-folder-card[data-folder-id="f"]')!
+    const entry = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-folder-action="${id}"]`)
+    expect(card().querySelector('.dh-folder-star')).toBeNull()
+    await click(card().querySelector('.uw-row-menu-btn'))
+    await click(entry('star'))
+    expect(api.uniworkFavoriteDocument).toHaveBeenCalledWith('f')
+    expect(card().querySelector('.dh-folder-star')?.getAttribute('aria-label')).toBe('Đã gắn sao')
+    await click(card().querySelector('.uw-row-menu-btn'))
+    expect(entry('unstar')?.textContent).toBe('Bỏ gắn sao')
+  })
+
   it('the row menu of a starred document offers to take the star off', async () => {
     await mount()
     await click(row('a').querySelector('.uw-row-menu-btn'))
@@ -737,7 +824,7 @@ describe('Gắn sao on the lists (web useDocumentFavorites, DocStarAction)', () 
     writeLayout('ws-1', 'grid')
     await mount()
     const card = (id: string) => q(`.dh-grid-card[data-doc-id="${id}"]`)!
-    expect(card('a').querySelector('.dh-grid-star .dh-star-btn')).not.toBeNull()
+    expect(card('a').querySelector('.dh-grid-menu .dh-star-btn')).not.toBeNull()
     expect(card('b').querySelector('.dh-grid-menu .dh-star-add')).not.toBeNull()
   })
 })

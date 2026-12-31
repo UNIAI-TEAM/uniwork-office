@@ -54,6 +54,7 @@ export const he = {
   dlActOpened: 'פתחת',
   dlActCommented: 'הגבת',
   dlStarredByYou: 'סימנת בכוכב',
+  dlStarred: 'מסומן בכוכב',
   dlSharePeopleOne: '{n} אדם',
   dlSharePeopleOther: '{n} אנשים',
   dlShareWorkspaceOne: '{n} סביבת עבודה',
