@@ -29,6 +29,7 @@ import { copyFile, mkdir, open, readFile, readdir, rm, stat, writeFile } from 'n
 import { parseCopyEmfRequest } from '../shared/copy-emf-request'
 import { runCopyEmfHelper } from './copy-emf-helper'
 import { refreshCsvDigest } from './csv-digest'
+import { readWorkbookCalcSettings } from './workbook-calc-settings'
 import { ImportRegistry } from './import-registry'
 import { createServer } from 'node:http'
 import { basename, dirname, isAbsolute, join } from 'node:path'
@@ -4406,20 +4407,24 @@ async function openWorkbookSession(
   // copy. The digest also describes exactly those bytes.
   const snapshotPath = await snapshotWorkbook(path, snapshotBytes)
   try {
-    const [rawOpened, digest, fileBytes, restoreTargetSha, csvSourceSha] = await Promise.all([
-      client.open(snapshotPath, getUiLang(), systemShortDate()),
-      sourceBytes
-        ? createHash('sha256').update(sourceBytes).digest('hex')
-        : sha256File(snapshotPath),
-      sourceBytes ? sourceBytes.byteLength : stat(snapshotPath).then((s) => s.size),
-      // Missing original (deleted since the crash) is fine: the write-back recreates it.
-      restoreTarget === undefined
-        ? Promise.resolve(undefined)
-        : sha256File(restoreTarget).catch(() => undefined),
-      csvSourcePath === undefined
-        ? Promise.resolve(undefined)
-        : sha256File(csvSourcePath).catch(() => undefined),
-    ])
+    const [rawOpened, digest, fileBytes, restoreTargetSha, csvSourceSha, calcSettings] =
+      await Promise.all([
+        client.open(snapshotPath, getUiLang(), systemShortDate()),
+        sourceBytes
+          ? createHash('sha256').update(sourceBytes).digest('hex')
+          : sha256File(snapshotPath),
+        sourceBytes ? sourceBytes.byteLength : stat(snapshotPath).then((s) => s.size),
+        // Missing original (deleted since the crash) is fine: the write-back recreates it.
+        restoreTarget === undefined
+          ? Promise.resolve(undefined)
+          : sha256File(restoreTarget).catch(() => undefined),
+        csvSourcePath === undefined
+          ? Promise.resolve(undefined)
+          : sha256File(csvSourcePath).catch(() => undefined),
+        // Read out of the snapshot, not the sidecar: the flag lives in the
+        // package's workbook part and the sidecar does not surface it.
+        readWorkbookCalcSettings(snapshotPath),
+      ])
     const opened = sidecarOpenResultSchema.parse(rawOpened)
     const automaticRecoveryDisabled = !allowsAutomaticWorkbookRecovery(opened.sheets)
     sessions.set(opened.sessionId, {
@@ -4451,6 +4456,7 @@ async function openWorkbookSession(
       name: workbookDisplayName({ path, restoreTarget, csvSourcePath }),
       sha256: digest,
       fileBytes,
+      ...(calcSettings?.fullCalcOnLoad ? { fullCalcOnLoad: true } : {}),
       // UniWork seam: re-asked on every (re)open, so a Save As to a plain
       // local path comes back unbound and editable.
       readOnly: suggestSaveAs === undefined && uniworkIsReadOnly(uniworkPath),

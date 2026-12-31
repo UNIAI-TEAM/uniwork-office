@@ -1071,6 +1071,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     path,
     sha256,
     fileBytes,
+    fullCalcOnLoad,
     entryCount,
     sheets,
     styles,
@@ -1092,6 +1093,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     typeof sha256 !== 'string' ||
     !/^[a-f0-9]{64}$/.test(sha256) ||
     (fileBytes !== undefined && !isNonnegativeInteger(fileBytes)) ||
+    (fullCalcOnLoad !== undefined && typeof fullCalcOnLoad !== 'boolean') ||
     !isNonnegativeInteger(entryCount) ||
     !Array.isArray(sheets) ||
     !Array.isArray(styles) ||
@@ -1418,6 +1420,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     ...(path === undefined ? {} : { path }),
     sha256,
     ...(fileBytes === undefined ? {} : { fileBytes }),
+    ...(fullCalcOnLoad === undefined ? {} : { fullCalcOnLoad }),
     entryCount,
     sheets: parsedSheets,
     activeTab,

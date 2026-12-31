@@ -3,6 +3,7 @@ import {
   FULL_LOAD_MAX_CELLS,
   FULL_LOAD_MAX_GRID_CELLS,
   FULL_LOAD_MAX_STORED_CELLS,
+  RECALC_ON_LOAD_MAX_STORED_CELLS,
 } from './app-constants'
 
 export interface CellCountedSheet {
@@ -42,8 +43,17 @@ export function workbookCellCounts(sheets: readonly CellCountedSheet[]): Workboo
 
 /// Formula mode preloads the whole workbook at open, so it is bounded like
 /// Full Load and additionally by the formulas the engine must hold.
-export function opensInFormulaMode(counts: WorkbookCellCounts): boolean {
-  return counts.storedCells <= FORMULA_MODE_MAX_CELLS && fitsFullLoad(counts)
+///
+/// `recalcOnLoad` is the workbook's own `<calcPr fullCalcOnLoad="1"/>`: it has
+/// declared its cached formula results stale, so the caches are not a display
+/// source and the engine has to hold the formulas to show anything at all.
+/// That buys a larger budget than the silent cap — but still a bounded one:
+/// past RECALC_ON_LOAD_MAX_STORED_CELLS a full engine preload costs more than
+/// the stale display, and the flag is left to the next Excel open.
+export function opensInFormulaMode(counts: WorkbookCellCounts, recalcOnLoad = false): boolean {
+  if (!fitsFullLoad(counts)) return false
+  if (counts.storedCells <= FORMULA_MODE_MAX_CELLS) return true
+  return recalcOnLoad && counts.storedCells <= RECALC_ON_LOAD_MAX_STORED_CELLS
 }
 
 /// Keep separate bounds on values, stored styles and dense value extents.
