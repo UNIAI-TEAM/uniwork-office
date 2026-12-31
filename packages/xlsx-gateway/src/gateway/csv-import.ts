@@ -120,9 +120,9 @@ export function splitSepDeclaration(text: string): { text: string; delimiter?: s
 
 /// Prefer separators that give complete records a consistent width. Fall
 /// back to frequency (comma first on ties). A `sep=` line always wins.
-/// Records can leave out their last fields: a separator in every record that
-/// also gives the header two more fields beats a consistent one. One more can
-/// be the decimal commas of `1,5;2,5`.
+/// Records can leave out their last fields: a separator that gives every
+/// record more fields, and the header two more, beats a consistent one. One
+/// more can be the decimal commas of `1,5;2,5`.
 export function sniffDelimiter(input: string): string {
   const { text, delimiter } = splitSepDeclaration(input)
   if (delimiter !== undefined) return delimiter
@@ -163,7 +163,7 @@ export function sniffDelimiter(input: string): string {
   })
   const widest = Math.max(...consistent.map((d) => rows[0]?.get(d) ?? 0))
   const uneven = DELIMITERS.filter(
-    (d) => (rows[0]?.get(d) ?? 0) > widest + 1 && rows.every((r) => r.has(d)),
+    (d) => (rows[0]?.get(d) ?? 0) > widest + 1 && rows.every((r) => (r.get(d) ?? 0) > widest),
   )
   const likely = consistent.length > 0 && uneven.length > 0 ? uneven : consistent
   let best: string = DELIMITERS[0]
