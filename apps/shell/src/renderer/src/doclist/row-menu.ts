@@ -95,8 +95,24 @@ const LINK = 1
 const EDIT = 2
 const KEEP = 3
 
+// as the web: what My Folder never offers
+const MY_FOLDER_HIDES: readonly RowMenuActionId[] = [
+  'copy-link',
+  'rename',
+  'move',
+  'shelve',
+  'trash',
+]
+
 /** the entries of one row's menu, in the shared order */
-export function buildRowMenu({
+export function buildRowMenu(input: RowMenuInput): RowMenuItem[] {
+  const items = rowMenuItems(input)
+  return input.doc.systemKind === 'my_folder'
+    ? items.filter((item) => !MY_FOLDER_HIDES.includes(item.id))
+    : items
+}
+
+function rowMenuItems({
   screen,
   doc,
   run,

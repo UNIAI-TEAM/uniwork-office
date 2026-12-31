@@ -512,9 +512,8 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(host.querySelectorAll('.dh-filter-select')).toHaveLength(2)
     expect(host.querySelector('.dh-filter-clear')).toBeNull()
     expect(host.textContent).toContain('Đề xuất đối tác.docx')
-    expect(host.querySelector('.dh-cell-name .dh-doc-subpath')?.textContent?.trim()).toBe(
-      'Phòng Tài chính',
-    )
+    // as the web, the line under a shared row names a folder of this tree only
+    expect(host.querySelector('.dh-cell-name .dh-doc-subpath')).toBeNull()
     expect(host.querySelector('.dh-vis-badge')?.textContent?.trim()).toBe('2 người')
     expect(host.querySelector('.dh-doc-open')?.getAttribute('title')).toContain('Bạn: Sửa')
 

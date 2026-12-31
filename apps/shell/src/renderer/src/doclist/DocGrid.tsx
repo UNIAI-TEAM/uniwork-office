@@ -21,7 +21,6 @@ import { formatBytes, formatListDate } from './format'
 import type { ListLayout } from './persist'
 import { clearOnEscape, toggleRange, type RangeAnchor } from './selection'
 import { groupBySharer, SharedCardAside, SharerHead } from './SharedByPerson'
-import { groupBySharer, SharedCardAside, SharerHead } from './SharedByPerson'
 import {
   editorAvatarUrlOf,
   editorNameOf,
@@ -93,6 +92,7 @@ export function DocGrid({
   rows,
   sort,
   sharedWithMe,
+  selectableFor,
   selected,
   onSelectedChange,
   anchor,
@@ -115,6 +115,8 @@ export function DocGrid({
   sort: SortSpec | null
   /** Với tôi: wide cards with the level and Mới, under a head per sharer unless searching */
   sharedWithMe?: { bySharer: boolean }
+  /** absent: every document takes a checkbox */
+  selectableFor?: (doc: DocumentsHomeDoc) => boolean
   selected: ReadonlySet<string>
   onSelectedChange: (next: Set<string>) => void
   /** where a Shift-click ranges from: the screen keeps it, the list shares it */
@@ -145,7 +147,7 @@ export function DocGrid({
   const docs = groups ? groups.flatMap((group) => group.docs) : sorted
   const now = new Date()
   const toggle = (id: string, on: boolean, range: boolean) => {
-    const ids = docs.map((d) => d.id)
+    const ids = docs.filter((d) => !selectableFor || selectableFor(d)).map((d) => d.id)
     onSelectedChange(toggleRange(selected, ids, id, on, range ? anchor.current : null))
     anchor.current = id
   }
@@ -192,7 +194,9 @@ export function DocGrid({
                   <span className="dh-continue-text">
                     <span className="dh-continue-name dh-grid-name">{source.name}</span>
                     <span className="dh-continue-when">
-                      {owner && <Person name={owner} userId={source.owner?.id} faceOnly />}
+                      {owner && (
+                        <Person name={owner} userId={source.owner?.id} faceOnly oneLetter />
+                      )}
                       <span className="dh-continue-by">
                         {[owner, formatListDate(source.updatedAt, now, dateLocale, t)]
                           .filter(Boolean)
@@ -257,6 +261,7 @@ export function DocGrid({
                     avatarUrl={editorAvatarUrlOf(doc)}
                     userId={doc.updatedById}
                     faceOnly
+                    oneLetter
                   />
                 )}
                 <span className="dh-continue-by">
@@ -298,15 +303,17 @@ export function DocGrid({
                 {meta}
               </button>
             )}
-            <input
-              type="checkbox"
-              className="dh-check dh-grid-check"
-              aria-label={`${t('dlColSelect')} ${doc.title}`}
-              checked={selected.has(doc.id)}
-              onChange={(e) =>
-                toggle(doc.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey === true)
-              }
-            />
+            {(!selectableFor || selectableFor(doc)) && (
+              <input
+                type="checkbox"
+                className="dh-check dh-grid-check"
+                aria-label={`${t('dlColSelect')} ${doc.title}`}
+                checked={selected.has(doc.id)}
+                onChange={(e) =>
+                  toggle(doc.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey === true)
+                }
+              />
+            )}
             {onUnstar && doc.favoritedAt && (
               <span className="dh-grid-star">
                 <button

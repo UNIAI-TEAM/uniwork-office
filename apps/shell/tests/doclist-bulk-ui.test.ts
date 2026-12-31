@@ -542,9 +542,10 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
     })
 
     it('a mixed selection keeps it: the row the person cannot manage is left out and counted', async () => {
+      // doc-b takes purge only (admin_scope); a row with no action at all takes no checkbox
       items = [
         row({ id: 'doc-a' }),
-        row({ id: 'doc-b', canManage: false, canEdit: true, myLevel: 'edit' }),
+        row({ id: 'doc-b', canManage: false, canEdit: true, myLevel: 'edit', adminScope: true }),
       ]
       await mount('trash')
       await pick('doc-a', 'doc-b')
@@ -639,12 +640,11 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
     })
   })
 
-  it('a viewer’s selection shows the bar without any action', async () => {
+  it('a viewer’s rows take no checkbox where the bar has no action for them, as the web', async () => {
     items = items.map((d) => ({ ...d, canManage: false, canEdit: false, myLevel: 'view' }))
     await mount()
-    await click(box('doc-a'))
-    expect(bar()).not.toBeNull()
-    expect(host.querySelectorAll('[data-bulk-action]')).toHaveLength(0)
+    expect(box('doc-a')).toBeNull()
+    expect(bar()).toBeNull()
   })
 
   describe('Di chuyển (UNI-2078 slice 3)', () => {

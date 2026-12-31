@@ -516,9 +516,9 @@ describe('the star colour is a theme token (CLAUDE.md rule 1)', () => {
     expect(homeCss).toMatch(/\.star-btn:hover[^{]*\{[^}]*color:\s*var\(--star\)/)
   })
 
-  it('the DocList Sao button reads the same token', () => {
+  it('the DocList Sao button is the accent colour, as the web’s', () => {
     expect(ruleOf(src('uniwork-home/documents-home.css'), '.dh-star-btn')).toMatch(
-      /color:\s*var\(--star\)/,
+      /color:\s*var\(--accent\)/,
     )
   })
 })

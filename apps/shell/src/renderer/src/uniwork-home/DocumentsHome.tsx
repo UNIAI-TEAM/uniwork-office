@@ -167,6 +167,7 @@ import {
 import { BulkBar, BulkTrashConfirm } from '../doclist/BulkBar'
 import { BulkPurgeConfirm } from '../doclist/BulkPurgeConfirm'
 import {
+  bulkActionsFor,
   bulkRowsFor,
   bulkSummary,
   bulkWorkFor,
@@ -183,6 +184,7 @@ import { copyDocLink } from '../doclist/copy-link'
 import { ContinueStrip, continueDocsOf, HomeContinue } from '../doclist/ContinueStrip'
 import { FilterBar, useDocListFilters } from '../doclist/FilterBar'
 import { buildRowMenu } from '../doclist/row-menu'
+import { MenuIcon } from '../uniwork-folders/menu-icons'
 import type { DocSubline } from '../doclist/DocRow'
 import {
   pruneSelection,
@@ -2107,6 +2109,9 @@ export function DocumentsHome({
   // UNI-2068: Tải xuống plans one file or one zip in main; the bar and the result live in the zip store
   const zipBusy = useZipDownloadBusy()
   const zipAvailable = zipDownloadBridge() !== null
+  // as the web: a row takes a checkbox when the bulk bar has an action for it
+  const selectableFor = (doc: DocumentsHomeDoc): boolean =>
+    bulkActionsFor(screen, [doc], shareAvailable, zipAvailable, canPurgeDocuments()).length > 0
   const onBulkAction = (action: BulkActionId) => {
     if (action === 'trash') setBulkTrashConfirm(true)
     else if (action === 'move') bulkMove.open(selectedDocs)
@@ -2712,6 +2717,7 @@ export function DocumentsHome({
         aria-busy={busy || undefined}
         onClick={() => void handleRestoreDoc(doc)}
       >
+        <MenuIcon id="restore" />
         {t('dlActRestore')}
       </button>
     )
@@ -2734,15 +2740,11 @@ export function DocumentsHome({
       )
       return { short: hit.short, full: hit.full, path: true }
     }
-    const workspace = doc.workspaceName?.trim()
-    if (subView === 'shared-with-me' && workspace) return { short: workspace, full: workspace }
-    if (subView === 'recent') {
-      // as the web: the folder the document sits in; nothing for the root, and a folder the
-      // loaded tree does not hold is not guessed
-      const parent = doc.parentId ? index.get(doc.parentId)?.title : undefined
-      return parent ? { short: parent, full: parent } : null
-    }
-    return null
+    // as the web, on every collection screen: the folder the document sits in; nothing for the
+    // root, and a folder the loaded tree does not hold is not guessed
+    if (subView === 'workspace' || subView === 'my-folder') return null
+    const parent = doc.parentId ? index.get(doc.parentId)?.title : undefined
+    return parent ? { short: parent, full: parent } : null
   }
 
   // At the root, in My Folder and in a folder the cards stand in the folder tree's order, as the web's
@@ -2761,10 +2763,12 @@ export function DocumentsHome({
           ? page.items.filter((doc) => docMatchesQuery(doc, query))
           : page.items.filter((doc) => docMatchesUpdated(doc, wireFilters))
         : page.items
+    // My Folder as a row reads its local name, as the web's
+    const named = matched.map((doc) => (isMyFolder(doc) ? { ...doc, title: myFolderLabel } : doc))
     const marked =
       stars.ws !== workspaceId
-        ? matched
-        : matched.map((doc) =>
+        ? named
+        : named.map((doc) =>
             stars.at.has(doc.id) ? { ...doc, favoritedAt: stars.at.get(doc.id) } : doc,
           )
     // only the home and a folder draw cards; a collection screen lists its folders among the
@@ -2793,6 +2797,7 @@ export function DocumentsHome({
     index,
     stars,
     workspaceId,
+    myFolderLabel,
   ])
   // Q0: the tree level (workspace root, My Folder, an open folder) keeps its cards, they navigate;
   // on a flat list the same switch as the rows hides them under a Type pick
@@ -3768,7 +3773,6 @@ export function DocumentsHome({
                       {folders.map((folder) => {
                         const title = entryTitleOf(folder, myFolderLabel)
                         const menuItems = folderCardMenuFor(folder)
-                        const mine = isMyFolder(folder)
                         // the web's second line: Trống or the folders inside, who last changed it, when
                         const inside = index.get(folder.id)?.childIds.length ?? 0
                         const meta = [
@@ -3806,7 +3810,7 @@ export function DocumentsHome({
                               onClick={() => openFolderInWorkspace(folder.id)}
                             >
                               <span className="dh-folder-icon" aria-hidden="true">
-                                {mine ? <MyFolderGlyph /> : <FolderGlyph />}
+                                <FolderGlyph />
                               </span>
                               <span className="dh-folder-text">
                                 <span className="dh-folder-name" title={title}>
@@ -3964,6 +3968,7 @@ export function DocumentsHome({
                             rows={tableRows}
                             sort={docSort}
                             sharedWithMe={sharedView ? { bySharer: query.length === 0 } : undefined}
+                            selectableFor={selectableFor}
                             selected={selected}
                             onSelectedChange={setSelected}
                             anchor={rangeAnchor}
@@ -3997,6 +4002,7 @@ export function DocumentsHome({
                           />
                         ) : (
                           <DocList
+                            selectableFor={selectableFor}
                             screen={screen}
                             rows={tableRows}
                             sort={flatActivitySort ? defaultSort('workspace') : docSort}
@@ -4027,7 +4033,7 @@ export function DocumentsHome({
                             onStar={starToggle && ((doc) => void handleFavorite(doc, true))}
                             onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpen={(doc) => void openDoc(doc)}
-                            sublineFor={trashView ? undefined : sublineFor}
+                            sublineFor={sublineFor}
                             groups={subView !== 'trash' || trashView}
                             rename={
                               docRename

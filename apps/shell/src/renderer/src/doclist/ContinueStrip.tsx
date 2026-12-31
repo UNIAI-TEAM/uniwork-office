@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { FileBadge } from '../FileBadge'
 import { FolderGlyph } from '../uniwork-folders/UniworkFolderTree'
 import { useI18n, type StringKey } from '../locale'
+import { MY_FOLDER_LABEL_KEY } from '../uniwork-folders/uniwork-folders-model'
 import { docExtension } from '../uniwork-docs-model'
 import { isFolderEntry } from '../uniwork-folders/uniwork-folders-model'
 import {
@@ -27,6 +28,7 @@ const CONTINUE_BY: Record<string, StringKey> = {
 
 /** which tint a card's preview takes: UniNote pages have their own, an unknown extension none */
 export function previewTypeOf(doc: DocumentsHomeDoc): string {
+  if (isFolderEntry(doc)) return 'folder'
   if (doc.kind === 'page') return 'page'
   return previewTypeOfExt(docExtension(doc))
 }
@@ -89,6 +91,9 @@ export function ContinueStrip({
   viewerId?: string
 }) {
   const { t, dateLocale } = useI18n()
+  // My Folder reads its local name, as the web's
+  const titleOf = (doc: DocumentsHomeDoc) =>
+    doc.systemKind === 'my_folder' ? t(MY_FOLDER_LABEL_KEY) : doc.title
   const headingId = useId()
   if (docs.length === 0) return null
   const now = new Date()
@@ -131,11 +136,13 @@ export function ContinueStrip({
               <span className="dh-continue-meta">
                 <DocGlyph doc={doc} size={24} />
                 <span className="dh-continue-text">
-                  <span className="dh-continue-name" title={doc.title}>
-                    {doc.title}
+                  <span className="dh-continue-name" title={titleOf(doc)}>
+                    {titleOf(doc)}
                   </span>
                   <span className="dh-continue-when">
-                    {viewerName && <Person name={viewerName} userId={viewerId} faceOnly />}
+                    {viewerName && (
+                      <Person name={viewerName} userId={viewerId} faceOnly oneLetter />
+                    )}
                     <span className="dh-continue-by">{by ? t(by, { when }) : when}</span>
                   </span>
                 </span>

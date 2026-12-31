@@ -295,6 +295,7 @@ export function Person({
   avatarUrl,
   userId,
   faceOnly = false,
+  oneLetter = false,
 }: {
   name: string | null
   avatarUrl?: string | null
@@ -302,6 +303,8 @@ export function Person({
   userId?: string | null
   /** the face without the name, where the words beside it already say who */
   faceOnly?: boolean
+  /** the smallest face holds the last initial alone, as the web's */
+  oneLetter?: boolean
 }) {
   const [imgError, setImgError] = useState(false)
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
@@ -327,7 +330,7 @@ export function Person({
         aria-hidden="true"
       >
         <span className={`dh-avatar-initials${loaded ? ' is-hidden' : ''}`}>
-          {editorInitials(name)}
+          {oneLetter ? editorInitials(name).slice(-1) : editorInitials(name)}
         </span>
         {photo && (
           <img

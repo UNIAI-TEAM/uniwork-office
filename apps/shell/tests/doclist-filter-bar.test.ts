@@ -1177,10 +1177,8 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       expect(rowIds()).toEqual(['swm-p2-hit'])
       expect(rowIds()).not.toContain('own-hit')
       expect(rowIds()).not.toContain('ws-only-hit')
-      // Its "where" line (workspace name) stays
-      expect(host.querySelector('[data-doc-id="swm-p2-hit"] .dh-doc-subpath')?.textContent).toBe(
-        'Phòng Tài chính',
-      )
+      // as the web, the line under it names a folder of this tree only: none for another workspace's
+      expect(host.querySelector('[data-doc-id="swm-p2-hit"] .dh-doc-subpath')).toBeNull()
     })
 
     it('does not duplicate-append page 2 when typing a query on Recent or changing a filter during a search, and hides empty state while refetching (KLF-5, KLF-6, KLF-7, KLF-9)', async () => {

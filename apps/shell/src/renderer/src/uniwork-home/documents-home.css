@@ -877,7 +877,7 @@
 
 /* UNI-2066: "Trống" on a folder card the server says holds nothing this person can see */
 .dh-folder-empty {
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* Documents table (UNI-2047): the shared columns Chọn · Tên · [screen column] · Truy cập ·
@@ -1364,7 +1364,23 @@
    ellipsis, the countdown (and its separator) never shrinks */
 .dh-deleted-sub {
   display: flex;
+  flex-direction: column;
   min-width: 0;
+}
+
+/* as the web's cell: the date, then a ring before the days left */
+.dh-deleted-sub .dh-deleted-sep {
+  display: none;
+}
+
+.dh-deleted-sub .dh-deleted-countdown::before {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  content: '';
 }
 
 .dh-deleted-date {
@@ -1471,11 +1487,11 @@
 /* UNI-2047 B7: the Sao of "Sao · ⋯" on a starred row (doclist/DocRow): a filled star in the star
    token, Bỏ gắn sao on click */
 .dh-star-btn {
-  color: var(--star);
+  color: var(--accent);
 }
 
 .dh-star-btn:hover {
-  color: var(--star);
+  color: var(--accent);
 }
 
 .dh-star-btn:focus-visible {
@@ -2264,6 +2280,14 @@
 
 .dh-continue-preview[data-type='pptx'] {
   --ct-bg: var(--tint-orange);
+}
+
+.dh-continue-preview[data-type='folder'] {
+  --ct-bg: var(--tint-yellow);
+}
+
+.dh-continue-preview[data-type='folder'] .dh-card-folder {
+  color: var(--tint-yellow-fg);
 }
 
 .dh-continue-preview[data-type='pdf'] {
@@ -3299,6 +3323,7 @@ p.dh-drive-panel-muted {
 
 .dh-shared-aside {
   display: flex;
+  margin-left: auto;
   flex: none;
   flex-direction: column;
   align-items: flex-end;
@@ -3330,4 +3355,20 @@ p.dh-drive-panel-muted {
   border-radius: 999px;
   background: currentColor;
   content: '';
+}
+
+/* the marks of the web's table: the folder outline as large as a file badge, Khôi phục a soft
+   button with its icon */
+.dh-cell-name .dh-folder-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.dh-trash-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: var(--hover);
 }
