@@ -1652,14 +1652,31 @@ export function DocumentsHome({
   const openSourceFile = async (source: UniworkSourceFile): Promise<void> => {
     // a row that is a document already (minutes, a document sent into chat) opens as that document
     if (source.documentId) {
-      await openDoc({
-        id: source.documentId,
-        workspaceId,
-        title: source.name,
-        format: null,
-        updatedAt: source.updatedAt,
-        kind: source.kind ?? 'file',
-      })
+      if (openingSourcesRef.current.has(source.id)) return
+      openingSourcesRef.current.add(source.id)
+      try {
+        let home = workspaceId
+        // the row names no workspace, and a chat here may carry a page of another: main opens a
+        // page only in its own, so its metadata says which (a file opens by its id alone)
+        if (source.kind === 'page') {
+          const properties = await loadDocProperties(source.documentId).catch(() => null)
+          if (!properties?.ok) {
+            setToast({ message: t('uwDocActionFailed'), tone: 'error' })
+            return
+          }
+          home = properties.value.workspaceId
+        }
+        await openDoc({
+          id: source.documentId,
+          workspaceId: home,
+          title: source.name,
+          format: null,
+          updatedAt: source.updatedAt,
+          kind: source.kind ?? 'file',
+        })
+      } finally {
+        openingSourcesRef.current.delete(source.id)
+      }
       return
     }
     const extension = sourceOpenExtension(source)
@@ -2712,6 +2729,7 @@ export function DocumentsHome({
             kind: doc.kind === 'folder' ? 'folder' : 'file',
             parentId: currentParentOf(doc),
             title: doc.title,
+            workspaceId: doc.workspaceId,
           }),
         // no entry when this shell has no copy IPC or the deployment has no copy route
         ...(docCopy.available ? { duplicate: () => docCopy.open(doc) } : {}),
@@ -4396,9 +4414,14 @@ export function DocumentsHome({
         <UniworkFolderPicker
           title={t('ufMoveTitle', { name: folderActions.moving.title })}
           confirmLabel={t('ufMove')}
-          workspaceId={workspaceId}
+          // a folder holds documents of its own workspace only
+          workspaceId={folderActions.moving.workspaceId || workspaceId}
           loadTree={loadFolderTree}
-          nodes={tree.status === 'ready' ? tree.nodes : undefined}
+          nodes={
+            !inOtherWorkspace(folderActions.moving, workspaceId) && tree.status === 'ready'
+              ? tree.nodes
+              : undefined
+          }
           moving={folderActions.moving}
           initialFolderId={folderActions.moving.parentId}
           onPick={(picked) => void folderActions.move(folderActions.moving!, picked)}

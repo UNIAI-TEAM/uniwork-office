@@ -552,6 +552,9 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
         nextCursor: null,
       })
     api.uniworkOpenNote = vi.fn(async () => true)
+    api.uniworkDocumentProperties = vi.fn(async (documentId: string) =>
+      ok({ documentId, workspaceId: 'ws-1', title: 'Biên bản họp tuần' }),
+    )
     api.uniworkOpenSource = vi.fn(async () => ok({}))
     api.uniworkDownloadSource = vi.fn(async () => ok({ path: null }))
   }
@@ -577,6 +580,57 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     expect(api.uniworkDownloadSource).not.toHaveBeenCalled()
     expect(api.uniworkOpenSource).not.toHaveBeenCalled()
     expect(await menuOf('s-minutes')).toEqual([['open', 'Mở']])
+  })
+
+  // the source row names no workspace, and main opens a page only in its own
+  it('opens a page of another workspace in that workspace', async () => {
+    asDocuments()
+    api.uniworkDocumentProperties!.mockImplementation(async (documentId: string) =>
+      ok({ documentId, workspaceId: 'ws-2', title: 'Biên bản họp tuần' }),
+    )
+    await mount()
+    await click(nameButton('s-minutes'))
+    expect(api.uniworkDocumentProperties).toHaveBeenCalledWith('d-minutes')
+    expect(api.uniworkOpenNote.mock.calls).toEqual([['ws-2', 'd-minutes']])
+  })
+
+  it('says so when the page cannot be read, and opens nothing', async () => {
+    asDocuments()
+    api.uniworkDocumentProperties!.mockImplementation(async () => ({
+      ok: false,
+      error: 'not_found',
+    }))
+    await mount()
+    await click(nameButton('s-minutes'))
+    expect(api.uniworkOpenNote).not.toHaveBeenCalled()
+    expect(document.querySelector('[role="alert"]')).not.toBeNull()
+  })
+
+  // two pages of files under a person filter: the bound comes from the files loaded, matching or
+  // not, and Tải thêm follows the cursor of the list on screen
+  it('keeps the order over two source pages with a person filter on', async () => {
+    const hoa = (id: string, at: string) => ({
+      ...doc(id, at),
+      updatedById: 'u-hoa',
+      updatedByName: 'Hoa Lê',
+    })
+    const byHoa = (id: string, at: string) =>
+      source({ id, updatedAt: at, owner: { id: 'u-hoa', name: 'Hoa Lê' } })
+    children([hoa('d-new', iso(2026, 10, 20, 8, 0)), hoa('d-last', iso(2026, 10, 15, 9, 0))])
+    sources = async () =>
+      lastCall('uniworkListSources').cursor === 'files-2'
+        ? ok({ items: [byHoa('s-older', iso(2026, 10, 14, 9, 0))], nextCursor: null })
+        : ok({
+            items: [byHoa('s-hoa', iso(2026, 10, 19, 9, 0)), SOURCES[1]!],
+            nextCursor: 'files-2',
+          })
+    await mount('workspace')
+    await pick('updatedBy', 'u-hoa')
+    // d-last is older than the last file loaded (bao-cao.docx, not hers): it waits
+    expect(rowIds()).toEqual(['d-new', 's-hoa'])
+    await click(host.querySelector('.uw-pick-more'))
+    expect(lastCall('uniworkListSources')).toMatchObject({ cursor: 'files-2' })
+    expect(rowIds()).toEqual(['d-new', 's-hoa', 'd-last', 's-older'])
   })
 
   it('the grid shows them as cards that open or download, with nothing to select', async () => {

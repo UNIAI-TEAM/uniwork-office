@@ -60,6 +60,11 @@ export function useBulkMove({
   // the ref answers a second pick that lands before React re-renders
   const busyRef = useRef(false)
 
+  // rows of one other workspace (Được chia sẻ với tôi) move among its folders; a mixed selection
+  // keeps this one's, and the server refuses the rows that cannot follow
+  const homes = new Set(batch?.docs.map((doc) => doc.workspaceId || workspaceId))
+  const home = homes.size === 1 ? [...homes][0]! : workspaceId
+
   const run = async (
     docs: readonly DocumentsHomeDoc[],
     skipped: readonly DocumentsHomeDoc[],
@@ -102,9 +107,9 @@ export function useBulkMove({
         })}
         description={t('dlBulkMoveDescription')}
         confirmLabel={t('ufMove')}
-        workspaceId={workspaceId}
+        workspaceId={home}
         loadTree={loadFolderTree}
-        nodes={nodes}
+        nodes={home === workspaceId ? nodes : undefined}
         moving={batch.moving}
         initialFolderId={sharedParent(batch.moving)}
         onPick={(picked) => {
