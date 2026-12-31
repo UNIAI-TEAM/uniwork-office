@@ -124,6 +124,26 @@ describe('PageSetupDialog', () => {
     expect(latest!.printDlg).toBe(true)
   })
 
+  it('keeps Tab inside itself, away from the print dialog underneath', async () => {
+    await openPrint()
+    render('print')
+    await settle()
+    const setup = [...document.querySelectorAll('button')].find((b) =>
+      /^Page Setup/.test(b.textContent ?? ''),
+    )!
+    act(() => setup.click())
+    const card = document.querySelector<HTMLElement>('.pdf-page-setup')!
+    const first = card.querySelector<HTMLElement>('select')!
+    act(() => first.focus())
+    act(() => {
+      first.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(document.activeElement).not.toBe(first)
+    expect(card.contains(document.activeElement)).toBe(true)
+  })
+
   it("leaves the document's own size as it was on OK without a change", async () => {
     await openPrint()
     act(() => latest!.choosePaper('document'))

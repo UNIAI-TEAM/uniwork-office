@@ -55,15 +55,23 @@ function TurnPicture({ sideways }: { sideways: boolean }) {
 
 export function ManualDuplexDialog({ print }: { print: PrintJobApi }) {
   const prompt = print.manualDuplexPrompt
-  return prompt ? <Prompt print={print} edge={prompt.edge} /> : null
+  return prompt ? <Prompt print={print} {...prompt} /> : null
 }
 
-function Prompt({ print, edge }: { print: PrintJobApi; edge: 'short' | 'long' }) {
+function Prompt({
+  print,
+  edge,
+  landscape,
+}: {
+  print: PrintJobApi
+  edge: 'short' | 'long'
+  landscape: boolean
+}) {
   const { t } = useI18n()
   const dialogRef = useModalDialog(print.cancelBackSides)
-  // a booklet's landscape sheet turns over its short (side) edge; an ordinary
-  // portrait page turns sideways over its long edge, up over its short one
-  const sideways = print.printLayout.mode === 'booklet' ? edge === 'short' : edge === 'long'
+  // sideways is over a side edge: the short one of a landscape sheet, the long
+  // one of a portrait sheet
+  const sideways = landscape ? edge === 'short' : edge === 'long'
   return (
     <div className="pdf-modal-mask">
       <div

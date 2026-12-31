@@ -16,7 +16,7 @@ let host: HTMLElement | null = null
 
 function mount(over: Partial<PrintJobApi>, layout: Partial<PrintLayout> = {}) {
   const print = {
-    manualDuplexPrompt: { edge: 'short' },
+    manualDuplexPrompt: { edge: 'short', landscape: false },
     printLayout: { ...DEFAULT_PRINT_LAYOUT, ...layout },
     backReverse: false,
     setBackReverse: vi.fn(),
@@ -51,7 +51,10 @@ const button = (label: RegExp) =>
 
 describe('ManualDuplexDialog', () => {
   it('tells how to turn a booklet stack (sideways, as a book page) and resumes with the backs', () => {
-    const print = mount({}, { mode: 'booklet' })
+    const print = mount(
+      { manualDuplexPrompt: { edge: 'short', landscape: true } },
+      { mode: 'booklet' },
+    )
     expect(document.body.textContent).toMatch(/as you turn a page of a book/)
     act(() => button(/Print the back sides/).click())
     expect(print.printBackSides).toHaveBeenCalledOnce()
@@ -62,6 +65,11 @@ describe('ManualDuplexDialog', () => {
     expect(document.body.textContent).toMatch(/page of a calendar/)
     act(() => button(/Cancel/).click())
     expect(print.cancelBackSides).toHaveBeenCalledOnce()
+  })
+
+  it('turns a landscape sheet the other way: over its long edge as a calendar page', () => {
+    mount({ manualDuplexPrompt: { edge: 'long', landscape: true } })
+    expect(document.body.textContent).toMatch(/page of a calendar/)
   })
 
   it('shows nothing without a pass waiting', () => {

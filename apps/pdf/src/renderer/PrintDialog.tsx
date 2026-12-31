@@ -539,6 +539,7 @@ function PrintCard({ print }: { print: PrintJobApi }) {
                 <input
                   type="checkbox"
                   checked={print.manualDuplex}
+                  disabled={print.layoutLocked}
                   onChange={(e) => print.setManualDuplex(e.target.checked)}
                 />
                 {t('printManualDuplex')}

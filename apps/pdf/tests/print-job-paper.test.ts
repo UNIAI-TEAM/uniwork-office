@@ -39,7 +39,7 @@ afterEach(() => {
 })
 
 /** Mounts the hook; `api()` reads its latest state */
-function mount(pdfApi: Record<string, unknown>) {
+function mount(pdfApi: Record<string, unknown>, diskPassword: string | null = null) {
   ;(window as unknown as { pdfApi: unknown }).pdfApi = {
     listPrinters: async () => [],
     printerOptions: async () => [],
@@ -57,7 +57,7 @@ function mount(pdfApi: Record<string, unknown>) {
         await job()
       },
       opFailed: vi.fn(),
-      diskPasswordRef: { current: null },
+      diskPasswordRef: { current: diskPassword },
     })
     return null
   }
@@ -159,7 +159,51 @@ describe('print dialog paper', () => {
     act(() => api().confirmPrint())
     await settle()
     expect(printImposed).toHaveBeenCalledTimes(2)
-    expect(api().manualDuplexPrompt).toEqual({ edge: 'long' })
+    expect(api().manualDuplexPrompt).toEqual({ edge: 'long', landscape: false })
+  })
+
+  it('prints one side of a booklet without the printer turning the paper over', async () => {
+    const printImposed = vi.fn(async () => ({ ok: true }))
+    const api = mount({
+      paperSizes: async () => ({ sizes: [A4], defaultName: 'A4' }),
+      printerDuplex: async () => true,
+      printImposed,
+    })
+    act(() => api().choosePrinter('Office'))
+    act(() => api().openPrintDlg())
+    await settle()
+    act(() => {
+      api().setPrintDuplex('longEdge')
+      api().setPrintLayout((l) => ({ ...l, mode: 'booklet', bookletSubset: 'front' }))
+    })
+    act(() => api().confirmPrint())
+    await settle()
+    expect((printImposed.mock.calls[0] as unknown[])[0]).toMatchObject({ duplex: 'simplex' })
+  })
+
+  it('offers no two-sided by hand for a password-protected file', async () => {
+    const api = mount(
+      { paperSizes: async () => ({ sizes: [A4] }), printerDuplex: async () => false },
+      'secret',
+    )
+    act(() => api().choosePrinter('Office'))
+    await settle()
+    act(() => api().setManualDuplex(true))
+    expect(api().layoutLocked).toBe(true)
+    expect(api().manualDuplex).toBe(false)
+  })
+
+  it('lays out the preview in a file of its own, not the one being printed', async () => {
+    const imposePrint = vi.fn(async () => ({ ok: true, path: '/tmp/preview-1.pdf' }))
+    const api = mount({
+      paperSizes: async () => ({ sizes: [A4] }),
+      printerDuplex: async () => true,
+      imposePrint,
+    })
+    act(() => api().openPrintDlg())
+    act(() => api().setPrintLayout((l) => ({ ...l, mode: 'booklet' })))
+    await act(async () => await new Promise((r) => setTimeout(r, 400)))
+    expect((imposePrint.mock.calls.at(-1) as unknown[])[0]).toMatchObject({ preview: true })
   })
 
   it('ignores the papers and duplex of a printer switched away from before they arrive', async () => {

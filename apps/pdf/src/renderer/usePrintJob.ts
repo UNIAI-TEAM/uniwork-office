@@ -11,6 +11,7 @@ import {
   backPassPrints,
   bookletSheetCount,
   isPlainLayout,
+  planPrintSheets,
   withChosenPaper,
   withPrinterPapers,
   type PrintLayout,
@@ -85,12 +86,17 @@ export function usePrintJob(input: PrintJobInput) {
   // paper over (its driver offers no Duplex), and the user's own choice above that
   const [printerCanDuplex, setPrinterCanDuplex] = useState<boolean | null>(null)
   const [manualDuplexChoice, setManualDuplexChoice] = useState<boolean | null>(null)
-  const manualDuplex = manualDuplexChoice ?? printerCanDuplex === false
+  // layouts are drawn from the file, which an on-disk password keeps unreadable here
+  const layoutLocked = diskPasswordRef.current !== null
+  // the two passes are laid-out sheets, so a locked file has none
+  const manualDuplex = !layoutLocked && (manualDuplexChoice ?? printerCanDuplex === false)
   const [backReverse, setBackReverse] = useState(false)
   // the fronts are out: the prompt to turn the stack over, and the backs still to print
-  const [manualDuplexPrompt, setManualDuplexPrompt] = useState<{ edge: 'short' | 'long' } | null>(
-    null,
-  )
+  const [manualDuplexPrompt, setManualDuplexPrompt] = useState<{
+    edge: 'short' | 'long'
+    /** the printed sheet is wider than it is tall */
+    landscape: boolean
+  } | null>(null)
   const printBacksRef = useRef<((reverse: boolean) => Promise<void>) | null>(null)
   /** Take a printer's papers; the paper shown follows its default unless the user
    *  picked one it has. The default alone leaves a plain print plain. */
@@ -102,8 +108,6 @@ export function usePrintJob(input: PrintJobInput) {
   const choosePaper = (paper: PaperSize | 'document') => {
     setPrintLayout((l) => withChosenPaper(l, paper))
   }
-  // layouts are drawn from the file, which an on-disk password keeps unreadable here
-  const layoutLocked = diskPasswordRef.current !== null
   const [printing, setPrinting] = useState(false)
   const printCurrentPage = Math.max(1, Math.min(currentPage, pageCount))
 
@@ -178,6 +182,20 @@ export function usePrintJob(input: PrintJobInput) {
       ? { ...layout, twoSided: true }
       : layout
 
+  /** Whether `layout` puts page `page` of the file on a landscape sheet */
+  const landscapeSheets = async (layout: PrintLayout, page: number): Promise<boolean> => {
+    try {
+      const data = await readFileBytes(window.pdfApi, filePath)
+      return await withLoadedPdf(data, passwordRef.current, async (doc) => {
+        const { width, height } = (await doc.getPage(page)).getViewport({ scale: 1 })
+        const sheet = planPrintSheets([{ width, height }], layout)[0]!
+        return sheet.width > sheet.height
+      })
+    } catch {
+      return layout.mode === 'booklet'
+    }
+  }
+
   /** Print: save first (markups/forms/page ops all into the file), then reload from the file to render, avoiding a destroyed old doc */
   // Synchronous re-entry guard: the menu accelerator and the renderer's own ⌘P can both
   // fire, and the `printing` state only updates after the async flush has started
@@ -208,10 +226,14 @@ export function usePrintJob(input: PrintJobInput) {
               : {}),
           }
     const layout = layoutLocked ? DEFAULT_PRINT_LAYOUT : sheetLayoutFor(printLayout)
-    // a booklet's landscape sheets turn over on their short edge
+    // a booklet's landscape sheets turn over on their short edge; one side of a
+    // booklet must not be turned over by the printer at all
     const sheetJob =
-      job && layout.mode === 'booklet' && layout.bookletSubset === 'both'
-        ? { ...job, duplex: 'shortEdge' as const }
+      job && layout.mode === 'booklet'
+        ? {
+            ...job,
+            duplex: layout.bookletSubset === 'both' ? ('shortEdge' as const) : ('simplex' as const),
+          }
         : job
     /** Prints the laid-out sheets of `sheetLayout`; true once they reached the printer */
     const printLaidOut = async (
@@ -264,6 +286,7 @@ export function usePrintJob(input: PrintJobInput) {
             }
             setManualDuplexPrompt({
               edge: layout.mode === 'booklet' || printDuplex === 'shortEdge' ? 'short' : 'long',
+              landscape: await landscapeSheets(layout, pages?.[0] ?? 1),
             })
             return
           }
@@ -352,7 +375,12 @@ export function usePrintJob(input: PrintJobInput) {
         return
       }
       void window.pdfApi
-        .imposePrint({ path: filePath, ...(wholeDocument ? {} : { pages }), layout: previewLayout })
+        .imposePrint({
+          path: filePath,
+          ...(wholeDocument ? {} : { pages }),
+          layout: previewLayout,
+          preview: true,
+        })
         .then((r) => {
           if (stale) return
           setPrintPreview(r.ok ? { path: r.path, version: Date.now() } : null)

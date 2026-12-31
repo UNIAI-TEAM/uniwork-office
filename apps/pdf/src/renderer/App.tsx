@@ -8524,6 +8524,12 @@ export default function App() {
         return
       }
       if (inEditable) return
+      // a dialog over the page owns the keys: nothing behind it is edited
+      if (
+        e.defaultPrevented ||
+        document.querySelector('[aria-modal="true"]:not([data-overlay-dock])')
+      )
+        return
       // A picked paragraph box: Delete removes it, the arrows nudge it (Shift: ×10)
       const pickedBlock =
         blockSel && editTextMode && !textDraft && !readOnly
@@ -8536,7 +8542,7 @@ export default function App() {
           setBlockSel(null)
           return
         }
-        if (e.key.startsWith('Arrow')) {
+        if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault()
           const step = NUDGE_PTS * (e.shiftKey ? 10 : 1)
           const [vx, vy] =

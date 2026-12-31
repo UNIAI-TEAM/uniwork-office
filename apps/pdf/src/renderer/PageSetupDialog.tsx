@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { useI18n } from './i18n/locale'
 import { PRINT_SYSTEM_DIALOG, type PrintJobApi } from './usePrintJob'
+import { trapTab } from '@genoffice/ui'
 import { useModalDialog } from './modal-dialog'
 import { isConfirmKey } from './shortcuts'
 import type { PaperSize } from '../shared/ipc'
@@ -129,6 +130,8 @@ export function PageSetupDialog({ print, onClose }: { print: PrintJobApi; onClos
         ref={dialogRef}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
+          // the print dialog underneath stays out of reach
+          trapTab(dialogRef.current, e)
           // Enter on a select or a button does what that control does
           if (isConfirmKey(e) && !['SELECT', 'BUTTON'].includes((e.target as HTMLElement).tagName))
             apply()

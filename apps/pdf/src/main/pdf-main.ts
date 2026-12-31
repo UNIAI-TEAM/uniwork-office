@@ -1405,11 +1405,17 @@ function registerPdfIpc(): void {
   })
 
   const printDirByWc = new Map<number, Promise<string>>()
+  let previewSeq = 0
+  const previewByWc = new Map<number, { seq: number; path: string }>()
   ipcMain.handle(PDF_CHANNELS.imposePrint, async (e, request: unknown) => {
+    const preview = (request as { preview?: unknown } | null)?.preview === true
+    // taken in the order asked: an older preview may finish after a newer one
+    const seq = ++previewSeq
     try {
       const bytes = await imposedFor(e.sender, request)
-      // one file per view, overwritten by the next job and removed with the view, in
-      // a directory of its own: a guessable name in the shared temp could be planted
+      // one file for the job and one per preview, so that a preview still being laid
+      // out never replaces what prints; all removed with the view, in a directory of
+      // its own: a guessable name in the shared temp could be planted
       const id = e.sender.id
       let dir = printDirByWc.get(id)
       if (!dir) {
@@ -1419,11 +1425,17 @@ function registerPdfIpc(): void {
         made.catch(() => printDirByWc.delete(id))
         e.sender.once('destroyed', () => {
           printDirByWc.delete(id)
+          previewByWc.delete(id)
           void made.then((d) => rm(d, { recursive: true, force: true })).catch(() => undefined)
         })
       }
-      const target = join(await dir, 'print.pdf')
+      const target = join(await dir, preview ? `preview-${seq}.pdf` : 'print.pdf')
       await writeFile(target, bytes)
+      const last = previewByWc.get(id)
+      if (preview && (!last || last.seq < seq)) {
+        previewByWc.set(id, { seq, path: target })
+        if (last) void rm(last.path, { force: true }).catch(() => undefined)
+      }
       let granted = allowedByWc.get(id)
       if (!granted) allowedByWc.set(id, (granted = new Set()))
       granted.add(target)

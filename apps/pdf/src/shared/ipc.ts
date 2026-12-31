@@ -1355,7 +1355,7 @@ export interface PdfApi {
   /** The laid-out sheets as a PDF the view may read (a per-view temp file), for the
    *  raster print route */
   imposePrint(
-    request: ImposePrintRequest,
+    request: ImposePrintRequest & { preview?: boolean },
   ): Promise<{ ok: true; path: string } | { ok: false; error: string }>
   /** The laid-out sheets saved as a new PDF in the default save folder, then opened */
   saveImposedPdf(
