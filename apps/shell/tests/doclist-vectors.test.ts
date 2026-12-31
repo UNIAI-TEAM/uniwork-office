@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { formatBytes, formatDaysLeft, formatListDate } from '../src/renderer/src/doclist/format'
-import { accessPill, ACCESS_PILL_KEY, levelLine } from '../src/renderer/src/doclist/access'
+import { accessLabel, levelLine } from '../src/renderer/src/doclist/access'
 import { daysLeft, groupOf, GROUP_LABEL_KEY } from '../src/renderer/src/doclist/groups'
 import { columnsFor, type DocListScreen } from '../src/renderer/src/doclist/columns'
 import { docListText } from '../src/renderer/src/doclist/text'
@@ -19,6 +19,8 @@ import { uniworkDocumentStrings } from '../src/renderer/src/i18n/strings-uniwork
  * `doclist-app-vectors.json` holds the app-only cases (column ladder by width,
  * extra day/week edges) in the same shape. Dates are local wall-clock strings
  * without an offset, so the cases hold in any time zone.
+ * UNI-3045: the "Ai thấy" words changed (everybody who sees the document); their table is in the
+ * app file until the web's file carries it, and from the web copy only the level line is read.
  */
 
 const DIR = join(__dirname, '../src/renderer/src/doclist')
@@ -66,7 +68,9 @@ interface AccessCase {
   my_level: string | null
   is_owner?: boolean
   admin_scope?: boolean
-  pill: 'restricted' | 'workspace' | 'shared'
+  /** the first part, which gives the icon */
+  pill: 'organization' | 'workspace' | 'workspaces' | 'people' | 'link' | 'shared' | 'restricted'
+  /** "Ai thấy": everybody who sees the document */
   pill_text: { vi: string; en: string }
   sub: { vi: string; en: string } | null
 }
@@ -104,7 +108,7 @@ describe('doclist-vectors.json is the web file, byte for byte', () => {
   })
 })
 
-describe.each(FILES)('vectors from %s', (_name, vectors) => {
+describe.each(FILES)('vectors from %s', (file, vectors) => {
   it.each(vectors.dates?.cases ?? [])('date $at', (c) => {
     const now = at(c.now ?? vectors.dates!.now)
     for (const locale of LOCALES) expect(formatListDate(c.at, now, locale)).toBe(c[locale])
@@ -115,6 +119,7 @@ describe.each(FILES)('vectors from %s', (_name, vectors) => {
   })
 
   it.each(vectors.access?.cases ?? [])('access $label', (c) => {
+    const webCopy = file === FILES[0]![0]
     const scope = c.share_scope
     const doc = {
       visibility: c.visibility,
@@ -131,10 +136,11 @@ describe.each(FILES)('vectors from %s', (_name, vectors) => {
       isOwner: c.is_owner,
       adminScope: c.admin_scope,
     }
-    expect(accessPill(doc)).toBe(c.pill)
     for (const locale of LOCALES) {
       const t = docListText(locale)
-      expect(t(ACCESS_PILL_KEY[accessPill(doc)])).toBe(c.pill_text[locale])
+      if (!webCopy) {
+        expect(accessLabel(doc, t, locale)).toEqual({ kind: c.pill, text: c.pill_text[locale] })
+      }
       expect(levelLine(doc, t)).toBe(c.sub ? c.sub[locale] : null)
     }
   })

@@ -3,7 +3,6 @@
 // is_owner).
 import type { DocListKey, DocListT } from './text'
 
-export type AccessPill = 'restricted' | 'workspace' | 'shared'
 export type AccessLevel = 'view' | 'comment' | 'edit' | 'manage'
 
 /** the server's `share_scope`, as the main process parses it (UniworkDocShareScope) */
@@ -20,6 +19,8 @@ export interface ShareScopeInput {
 export interface AccessInput {
   visibility?: 'private' | 'workspace' | 'restricted' | null
   shareScope?: ShareScopeInput | null
+  /** set on a row that was shared with the viewer */
+  shared?: object | null
   /** from the server; absent reads as false, so the level line shows */
   isOwner?: boolean | null
   myLevel?: string | null
@@ -27,26 +28,69 @@ export interface AccessInput {
   adminScope?: boolean | null
 }
 
-export const ACCESS_PILL_KEY: Record<AccessPill, DocListKey> = {
-  restricted: 'dlAccessRestricted',
-  workspace: 'dlAccessWorkspace',
-  shared: 'dlAccessShared',
+/** one part of "Ai thấy"; the first one gives the cell its icon */
+export type AccessKind =
+  'organization' | 'workspace' | 'workspaces' | 'people' | 'link' | 'shared' | 'restricted'
+
+interface AccessPart {
+  kind: AccessKind
+  key: DocListKey
+  count?: number
 }
 
+const counted = (kind: AccessKind, one: DocListKey, other: DocListKey, count: number) => ({
+  kind,
+  key: count === 1 ? one : other,
+  count,
+})
+
 /**
- * The pill: Workspace when the document is visible to its workspace (or shared with it); else
- * Được chia sẻ when anyone beyond the owner can reach it (people, other
- * workspaces, the organization, or a live public link - a public link alone
- * counts); else Riêng tư. A missing `share_scope` is never guessed: a row
- * without one reads Riêng tư.
+ * Everybody who sees the document, widest first. The whole organization covers the
+ * workspaces and the people; a public link is always said, and last. A scope that did not
+ * come is never guessed: Được chia sẻ only on a row that says it was shared, else Riêng tư.
  */
-export function accessPill(doc: Pick<AccessInput, 'visibility' | 'shareScope'>): AccessPill {
-  if (doc.visibility === 'workspace' || doc.shareScope?.homeWorkspace) return 'workspace'
+function accessParts(doc: Pick<AccessInput, 'visibility' | 'shareScope' | 'shared'>): AccessPart[] {
   const s = doc.shareScope
-  const reachable = Boolean(
-    s && (s.users > 0 || s.workspaces > 0 || s.organization || s.publicLink),
-  )
-  return reachable ? 'shared' : 'restricted'
+  const parts: AccessPart[] = []
+  if (s?.organization) {
+    parts.push({ kind: 'organization', key: 'dlAccessOrganization' })
+  } else {
+    const home = doc.visibility === 'workspace' || s?.homeWorkspace === true
+    if (home) parts.push({ kind: 'workspace', key: 'dlAccessWorkspace' })
+    if (s && s.workspaces > 0) {
+      parts.push(
+        home
+          ? counted(
+              'workspaces',
+              'dlAccessOtherWorkspacesOne',
+              'dlAccessOtherWorkspacesOther',
+              s.workspaces,
+            )
+          : counted('workspaces', 'dlAccessWorkspacesOne', 'dlAccessWorkspacesOther', s.workspaces),
+      )
+    }
+    if (s && s.users > 0) {
+      parts.push(counted('people', 'dlAccessPeopleOne', 'dlAccessPeopleOther', s.users))
+    }
+  }
+  if (s?.publicLink) parts.push({ kind: 'link', key: 'dlAccessPublicLink' })
+  if (parts.length > 0) return parts
+  return !s && doc.shared
+    ? [{ kind: 'shared', key: 'dlAccessShared' }]
+    : [{ kind: 'restricted', key: 'dlAccessRestricted' }]
+}
+
+/** the "Ai thấy" cell: its icon's kind and its whole text */
+export function accessLabel(
+  doc: Pick<AccessInput, 'visibility' | 'shareScope' | 'shared'>,
+  t: DocListT,
+  locale?: string,
+): { kind: AccessKind; text: string } {
+  const parts = accessParts(doc)
+  const text = parts
+    .map((part) => t(part.key, part.count === undefined ? undefined : { count: part.count }))
+    .join(', ')
+  return { kind: parts[0]!.kind, text: text.charAt(0).toLocaleUpperCase(locale) + text.slice(1) }
 }
 
 /**

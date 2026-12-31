@@ -2295,15 +2295,14 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       'users-1': '1 người',
       'users-2': '2 người',
       home: 'Workspace',
-      'workspaces-1': 'Được chia sẻ',
-      'workspaces-3': 'Được chia sẻ',
-      org: 'Được chia sẻ',
-      // a live public link alone counts as shared (Advisor 2026-10-21)
-      link: 'Được chia sẻ',
+      'workspaces-1': '1 workspace',
+      'workspaces-3': '3 workspace',
+      org: 'Cả tổ chức',
+      link: 'Liên kết công khai',
       none: 'Riêng tư',
-      'two-axes': '2 người',
-      'home-users': 'Workspace',
-      'users-link': '2 người',
+      'two-axes': 'Cả tổ chức',
+      'home-users': 'Workspace, 1 người',
+      'users-link': '2 người, liên kết công khai',
     })
   })
 
@@ -2315,14 +2314,14 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
       'users-1': '1 person',
       'users-2': '2 people',
       home: 'Workspace',
-      'workspaces-1': 'Shared',
-      'workspaces-3': 'Shared',
-      org: 'Shared',
-      link: 'Shared',
+      'workspaces-1': '1 workspace',
+      'workspaces-3': '3 workspaces',
+      org: 'Whole organization',
+      link: 'Public link',
       none: 'Private',
-      'two-axes': '2 people',
-      'home-users': 'Workspace',
-      'users-link': '2 people',
+      'two-axes': 'Whole organization',
+      'home-users': 'Workspace, 1 person',
+      'users-link': '2 people, public link',
     })
   })
 

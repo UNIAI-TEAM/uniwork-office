@@ -13,7 +13,7 @@ import {
 } from 'react'
 import { useI18n } from '../locale'
 import { shelverLabelOf, type DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
-import { ACCESS_PILL_KEY, accessPill, type AccessPill } from './access'
+import { accessLabel, type AccessKind } from './access'
 import {
   BUTTON_ACTIONS_WIDTH,
   COMPACT_WIDTH,
@@ -155,7 +155,64 @@ export function Empty() {
   return <span className="dh-cell-empty">{EMPTY_CELL}</span>
 }
 
-function AccessPillIcon({ pill }: { pill: AccessPill | 'people' }) {
+/** the web's icon per first part (lucide building-complex, users, user-round, link-2, share-2, lock) */
+const ACCESS_ICON: Record<AccessKind, ReactNode> = {
+  organization: (
+    <>
+      <path d="M10 12h4" />
+      <path d="M10 8h4" />
+      <path d="M14 21v-3a2 2 0 0 0-4 0v3" />
+      <path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2" />
+      <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" />
+    </>
+  ),
+  workspace: (
+    <>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </>
+  ),
+  workspaces: (
+    <>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </>
+  ),
+  people: (
+    <>
+      <circle cx="12" cy="8" r="5" />
+      <path d="M20 21a8 8 0 0 0-16 0" />
+    </>
+  ),
+  link: (
+    <>
+      <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+      <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+      <line x1="8" x2="16" y1="12" y2="12" />
+    </>
+  ),
+  shared: (
+    <>
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
+      <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
+    </>
+  ),
+  restricted: (
+    <>
+      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </>
+  ),
+}
+
+function AccessIcon({ kind }: { kind: AccessKind }) {
   return (
     <svg
       className="dh-vis-icon"
@@ -170,38 +227,14 @@ function AccessPillIcon({ pill }: { pill: AccessPill | 'people' }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {pill === 'restricted' ? (
-        <>
-          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </>
-      ) : pill === 'people' ? (
-        <>
-          <circle cx="12" cy="8" r="5" />
-          <path d="M20 21a8 8 0 0 0-16 0" />
-        </>
-      ) : pill === 'workspace' ? (
-        <>
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-          <circle cx="9" cy="7" r="4" />
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </>
-      ) : (
-        <>
-          <circle cx="18" cy="5" r="3" />
-          <circle cx="6" cy="12" r="3" />
-          <circle cx="18" cy="19" r="3" />
-          <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
-          <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
-        </>
-      )}
+      {ACCESS_ICON[kind]}
     </svg>
   )
 }
 
 /**
- * "Ai thấy": an icon and Riêng tư / Workspace / Được chia sẻ / n người; nothing for a folder.
+ * "Ai thấy": an icon and everybody who sees the document (access.ts); nothing for a folder.
+ * The column cuts a long text; the cell's tooltip and the screen reader keep it whole.
  * On a row that passes the Share gate (`onShare` given) it is a button that
  * opens the Share dialog without opening the document; a manager reads "Quản lý quyền truy cập của …",
  * anyone else "Xem quyền truy cập của …". The name is the command plus the visible text (label in
@@ -214,23 +247,17 @@ export function AccessContent({
   doc: DocumentsHomeDoc
   onShare?: (doc: DocumentsHomeDoc) => void
 }) {
-  const { t } = useI18n()
+  const { t, dateLocale } = useI18n()
   const commandId = useId()
   const contentId = useId()
   // UNI-2066: a folder has no access of its own to show (workspace folders are open to every
   // member, the documents inside keep theirs), so its cell stays empty
   if (doc.kind === 'folder') return null
-  const pill = accessPill(doc)
-  // "3 người", as the web counts the people a private document is shared with
-  const people = pill === 'workspace' ? 0 : (doc.shareScope?.users ?? 0)
+  const access = accessLabel(doc, t, dateLocale)
   const content = (
-    <span className="dh-vis-badge" data-access-kind={pill}>
-      <AccessPillIcon pill={people ? 'people' : pill} />
-      <span className="dh-vis-label">
-        {people
-          ? t(people === 1 ? 'dlAccessPeopleOne' : 'dlAccessPeopleOther', { count: people })
-          : t(ACCESS_PILL_KEY[pill])}
-      </span>
+    <span className="dh-vis-badge" data-access-kind={access.kind} title={access.text}>
+      <AccessIcon kind={access.kind} />
+      <span className="dh-vis-label">{access.text}</span>
     </span>
   )
   if (!onShare || !canShareRow(doc)) return content

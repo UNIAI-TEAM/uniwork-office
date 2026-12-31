@@ -394,8 +394,11 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       expect(tip('budget')).toContain('Bạn: Sửa')
       expect(icon('budget')).not.toBeNull()
       // shared with people: how many, as the web counts them
-      expect(kind('note')).toBe('shared')
-      expect(pill('note')).toMatch(/^(Được chia sẻ|\d+ người)$/)
+      expect([pill('note'), kind('note')]).toEqual(['2 người', 'people'])
+      // the whole text is the cell's tooltip, for when the column cuts it
+      expect(cell('note', 'access')?.querySelector('.dh-vis-badge')?.getAttribute('title')).toBe(
+        '2 người',
+      )
       expect(tip('note')).toContain('Chủ sở hữu')
       expect(icon('note')).not.toBeNull()
       // no share scope is never guessed: a private row, and no level without one

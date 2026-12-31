@@ -130,10 +130,10 @@
       {
         "label": "shared with people",
         "my_level": "comment",
-        "pill": "shared",
+        "pill": "people",
         "pill_text": {
-          "en": "Shared",
-          "vi": "Được chia sẻ"
+          "en": "2 people",
+          "vi": "2 người"
         },
         "share_scope": {
           "home_workspace": false,
@@ -151,10 +151,10 @@
       {
         "label": "shared with another workspace",
         "my_level": "view",
-        "pill": "shared",
+        "pill": "workspaces",
         "pill_text": {
-          "en": "Shared",
-          "vi": "Được chia sẻ"
+          "en": "1 workspace",
+          "vi": "1 workspace"
         },
         "share_scope": {
           "home_workspace": false,
@@ -172,10 +172,10 @@
       {
         "label": "shared with the organization",
         "my_level": "view",
-        "pill": "shared",
+        "pill": "organization",
         "pill_text": {
-          "en": "Shared",
-          "vi": "Được chia sẻ"
+          "en": "Whole organization",
+          "vi": "Cả tổ chức"
         },
         "share_scope": {
           "home_workspace": false,
@@ -193,10 +193,10 @@
       {
         "label": "a live public link alone is shared",
         "my_level": "manage",
-        "pill": "shared",
+        "pill": "link",
         "pill_text": {
-          "en": "Shared",
-          "vi": "Được chia sẻ"
+          "en": "Public link",
+          "vi": "Liên kết công khai"
         },
         "share_scope": {
           "home_workspace": false,
@@ -214,10 +214,10 @@
       {
         "label": "people and a link",
         "my_level": "edit",
-        "pill": "shared",
+        "pill": "people",
         "pill_text": {
-          "en": "Shared",
-          "vi": "Được chia sẻ"
+          "en": "1 person, public link",
+          "vi": "1 người, liên kết công khai"
         },
         "share_scope": {
           "home_workspace": false,
@@ -258,10 +258,10 @@
         "is_owner": true,
         "label": "owner of a shared document",
         "my_level": "manage",
-        "pill": "shared",
+        "pill": "people",
         "pill_text": {
-          "en": "Shared",
-          "vi": "Được chia sẻ"
+          "en": "1 person",
+          "vi": "1 người"
         },
         "share_scope": {
           "home_workspace": false,
@@ -390,6 +390,216 @@
           "vi": "Bạn: Xem"
         },
         "visibility": "restricted"
+      },
+      {
+        "label": "two other workspaces alone",
+        "my_level": "edit",
+        "pill": "workspaces",
+        "pill_text": {
+          "en": "2 workspaces",
+          "vi": "2 workspace"
+        },
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 2
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "one person and one workspace",
+        "my_level": "edit",
+        "pill": "workspaces",
+        "pill_text": {
+          "en": "1 workspace, 1 person",
+          "vi": "1 workspace, 1 người"
+        },
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": false,
+          "users": 1,
+          "workspaces": 1
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "people and the organization",
+        "my_level": "edit",
+        "pill": "organization",
+        "pill_text": {
+          "en": "Whole organization",
+          "vi": "Cả tổ chức"
+        },
+        "share_scope": {
+          "home_workspace": false,
+          "organization": true,
+          "public_link": false,
+          "users": 3,
+          "workspaces": 0
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "the organization covers the workspaces",
+        "my_level": "edit",
+        "pill": "organization",
+        "pill_text": {
+          "en": "Whole organization",
+          "vi": "Cả tổ chức"
+        },
+        "share_scope": {
+          "home_workspace": true,
+          "organization": true,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 2
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "home workspace and one person",
+        "my_level": "edit",
+        "pill": "workspace",
+        "pill_text": {
+          "en": "Workspace, 1 person",
+          "vi": "Workspace, 1 người"
+        },
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": false,
+          "users": 1,
+          "workspaces": 0
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "home workspace and one other",
+        "my_level": "edit",
+        "pill": "workspace",
+        "pill_text": {
+          "en": "Workspace, 1 other workspace",
+          "vi": "Workspace, 1 workspace khác"
+        },
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 1
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "home, others and people",
+        "my_level": "edit",
+        "pill": "workspace",
+        "pill_text": {
+          "en": "Workspace, 2 other workspaces, 4 people",
+          "vi": "Workspace, 2 workspace khác, 4 người"
+        },
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": false,
+          "users": 4,
+          "workspaces": 2
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "public link and people",
+        "my_level": "edit",
+        "pill": "people",
+        "pill_text": {
+          "en": "2 people, public link",
+          "vi": "2 người, liên kết công khai"
+        },
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": true,
+          "users": 2,
+          "workspaces": 0
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "public link and the organization",
+        "my_level": "edit",
+        "pill": "organization",
+        "pill_text": {
+          "en": "Whole organization, public link",
+          "vi": "Cả tổ chức, liên kết công khai"
+        },
+        "share_scope": {
+          "home_workspace": false,
+          "organization": true,
+          "public_link": true,
+          "users": 0,
+          "workspaces": 0
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "public link and the home workspace",
+        "my_level": "edit",
+        "pill": "workspace",
+        "pill_text": {
+          "en": "Workspace, public link",
+          "vi": "Workspace, liên kết công khai"
+        },
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": true,
+          "users": 0,
+          "workspaces": 0
+        },
+        "sub": {
+          "en": "You: Edit",
+          "vi": "Bạn: Sửa"
+        },
+        "visibility": "workspace"
       }
     ]
   },

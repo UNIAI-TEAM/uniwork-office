@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accessLevel, accessPill, levelLine } from '../src/renderer/src/doclist/access'
+import { accessLabel, accessLevel, levelLine } from '../src/renderer/src/doclist/access'
 import { docListText } from '../src/renderer/src/doclist/text'
 
 // the shared vectors (doclist-vectors.test.ts) pin every pill + level line;
@@ -14,29 +14,35 @@ const scope = (over: Partial<Record<string, number | boolean>> = {}) => ({
   ...over,
 })
 
-describe('accessPill (Q5: a public link alone is Shared)', () => {
-  it('a restricted document with only a live public link is shared, vi and en', () => {
-    const doc = { visibility: 'restricted' as const, shareScope: scope({ publicLink: true }) }
-    expect(accessPill(doc)).toBe('shared')
-    expect(docListText('vi')('dlAccessShared')).toBe('Được chia sẻ')
-    expect(docListText('en')('dlAccessShared')).toBe('Shared')
-  })
+// the table of cases for "Ai thấy" is in doclist-vectors.json; here, what a row may arrive as
+describe('accessLabel', () => {
+  const vi = docListText('vi')
+  const en = docListText('en')
 
-  it('a restricted document nobody else reaches is Private / Riêng tư, not Hạn chế', () => {
-    expect(accessPill({ visibility: 'restricted', shareScope: scope() })).toBe('restricted')
-    expect(docListText('vi')('dlAccessRestricted')).toBe('Riêng tư')
-    expect(docListText('en')('dlAccessRestricted')).toBe('Private')
-  })
-
-  it('workspace visibility wins over the share counts', () => {
-    expect(accessPill({ visibility: 'workspace', shareScope: scope({ users: 4 }) })).toBe(
-      'workspace',
-    )
+  it('a restricted document nobody else reaches is Private / Riêng tư', () => {
+    const doc = { visibility: 'restricted' as const, shareScope: scope() }
+    expect(accessLabel(doc, vi, 'vi')).toEqual({ kind: 'restricted', text: 'Riêng tư' })
+    expect(accessLabel(doc, en, 'en').text).toBe('Private')
   })
 
   it('a row with no share scope is never guessed shared', () => {
-    expect(accessPill({ visibility: 'restricted' })).toBe('restricted')
-    expect(accessPill({})).toBe('restricted')
+    expect(accessLabel({ visibility: 'restricted' }, vi).kind).toBe('restricted')
+    expect(accessLabel({}, vi).kind).toBe('restricted')
+    expect(accessLabel({ visibility: 'workspace' }, vi).text).toBe('Workspace')
+  })
+
+  it('Được chia sẻ only where the row says it was shared and no scope came with it', () => {
+    const shared = { at: '2026-10-01T00:00:00Z' }
+    expect(accessLabel({ shared }, vi, 'vi')).toEqual({ kind: 'shared', text: 'Được chia sẻ' })
+    expect(accessLabel({ shared, shareScope: scope({ users: 1 }) }, vi).text).toBe('1 người')
+  })
+
+  it('takes visibility or home_workspace for the home workspace', () => {
+    const doc = { visibility: 'restricted' as const, shareScope: scope({ homeWorkspace: true }) }
+    expect(accessLabel(doc, vi).text).toBe('Workspace')
+    expect(accessLabel({ visibility: 'workspace', shareScope: scope({ users: 4 }) }, vi).text).toBe(
+      'Workspace, 4 người',
+    )
   })
 })
 
