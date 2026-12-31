@@ -519,6 +519,7 @@ import { NotePictureHoverCard, NotePicturesPane } from './NotePicturesPane'
 import { installNotePopupCard, type NotePopupCard } from './note-hover-card'
 import { collectNotePictures, type NotePicture, type PendingNotePicture } from './note-pictures'
 import { handleRemoveNotePicture } from './note-picture-actions'
+import { installFullCacheKeys } from './formula-cache-keys'
 import { installFormulaKeepOnFormat } from './formula-keep-on-format'
 import { installMovedFormulaValues } from './moved-formula-values'
 import { installFormulaNullResultFix } from './formula-null-result'
@@ -2933,6 +2934,8 @@ export function App({
     const numberSeparatorsDisposable = installNumberSeparators(runtime)
     const errorAlignDisposable = installErrorValueAlignment(runtime)
     const tableThemePaintDisposable = installTableThemePaint(runtime)
+    // Two formulas whose cache keys have the same hash aren't calculated as one.
+    const fullCacheKeysDisposable = installFullCacheKeys()
     // CELL("filename") resolves the session's on-disk path; converted
     // imports (needsSaveAs) count as never-saved, like Excel.
     const cellFilenameDisposable = installCellFilenameFunction(runtime, () => {
@@ -4703,6 +4706,7 @@ export function App({
       numberSeparatorsDisposable.dispose()
       errorAlignDisposable.dispose()
       tableThemePaintDisposable.dispose()
+      fullCacheKeysDisposable.dispose()
       cellFilenameDisposable.dispose()
       rateFallbackDisposable.dispose()
       yearfracDisposable.dispose()
