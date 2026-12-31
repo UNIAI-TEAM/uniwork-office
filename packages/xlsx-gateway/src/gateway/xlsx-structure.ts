@@ -189,7 +189,11 @@ export function applyStructuralOps(
 ): string {
   let xml = ops.length === 0 ? worksheetXml : inferWorksheetAddresses(worksheetXml)
   let outlineTouched = false
-  for (const op of ops) {
+  for (const op of mergeRowBlocks(ops)) {
+    if ('blocks' in op) {
+      xml = transformRows(xml, sheetName, op)
+      continue
+    }
     if ('start' in op) {
       outlineTouched ||= 'level' in op
       xml =
@@ -208,21 +212,34 @@ export function applyStructuralOps(
       xml = applyMergeOp(xml, op)
       continue
     }
-    const axis: Axis = axisOf(op)
     const shift = toShift(op)
-    xml = shift.swap
-      ? materializeSharedGroupsTheMoveTouches(xml, sheetName, shift.swap, true)
-      : materializeSharedGroupsTheShiftBreaks(xml, sheetName, shift, axis, true)
-    if (axis === 'column') {
+    if (axisOf(op) === 'column') {
+      xml = shift.swap
+        ? materializeSharedGroupsTheMoveTouches(xml, sheetName, shift.swap, true)
+        : materializeSharedGroupsTheShiftBreaks(xml, sheetName, shift, 'column', true)
       xml = transformColumnOperation(xml, sheetName, shift)
     } else {
-      xml = transformSheetRows(xml, shift)
-      xml = transformFormulas(xml, sheetName, shift, axis)
-      xml = transformRangedFeatures(xml, shift, axis)
+      xml = transformRows(xml, sheetName, shift)
     }
   }
   if (outlineTouched) xml = syncOutlineSummaryLevels(xml)
   return shiftOleObjectAnchors(xml, ops)
+}
+
+function transformRows(worksheetXml: string, sheetName: string, shift: Shift): string {
+  let xml = worksheetXml
+  xml = shift.swap
+    ? materializeSharedGroupsTheMoveTouches(xml, sheetName, shift.swap, true)
+    : materializeSharedGroupsTheShiftBreaks(xml, sheetName, shift, 'row', true)
+  xml = transformSheetRows(xml, shift)
+  // A move reanchors each rule's formula by the ranges the rule had before it.
+  if (shift.swap) {
+    xml = transformFormulas(xml, sheetName, shift, 'row')
+    return transformRangedFeatures(xml, shift, 'row')
+  }
+  // Before the formulas: a rule without cells goes, whatever its formula refers to.
+  xml = transformRangedFeatures(xml, shift, 'row')
+  return transformFormulas(xml, sheetName, shift, 'row')
 }
 
 /// Embedded OLE objects anchor through the worksheet's own `<oleObjects>`
@@ -640,9 +657,7 @@ export function shiftCrossSheetFormulas(
   ops: readonly StructuralOp[],
 ): string {
   let xml = otherWorksheetXml
-  for (const op of rowColumnOps(ops)) {
-    const axis: Axis = axisOf(op)
-    const shift = toShift(op)
+  for (const { shift, axis } of rowColumnShifts(ops)) {
     xml = shift.swap
       ? materializeSharedGroupsTheMoveTouches(xml, editedSheetName, shift.swap, false)
       : materializeSharedGroupsTheShiftBreaks(xml, editedSheetName, shift, axis, false)
@@ -698,9 +713,7 @@ export function shiftDefinedNames(
   ops: readonly StructuralOp[],
 ): string {
   let xml = workbookXml
-  for (const op of rowColumnOps(ops)) {
-    const axis: Axis = axisOf(op)
-    const shift = toShift(op)
+  for (const { shift, axis } of rowColumnShifts(ops)) {
     xml = xml.replace(
       /(<definedName\b[^>]*>)([\s\S]*?)(<\/definedName>)/g,
       (full, open: string, body: string, close: string) => {
@@ -723,9 +736,7 @@ export function shiftChartReferences(
   ops: readonly StructuralOp[],
 ): string {
   let xml = chartXml
-  for (const op of rowColumnOps(ops)) {
-    const axis: Axis = axisOf(op)
-    const shift = toShift(op)
+  for (const { shift, axis } of rowColumnShifts(ops)) {
     xml = xml.replace(
       /(<c:f>)([\s\S]*?)(<\/c:f>)/g,
       (_full, open: string, body: string, close: string) =>
@@ -741,15 +752,20 @@ function rowColumnOps(ops: readonly StructuralOp[]): RowColumnOp[] {
   return ops.filter((op): op is RowColumnOp => 'index' in op)
 }
 
+function rowColumnShifts(ops: readonly StructuralOp[]): { shift: Shift; axis: Axis }[] {
+  return mergeRowBlocks(rowColumnOps(ops)).flatMap((op): { shift: Shift; axis: Axis }[] => {
+    if ('blocks' in op) return [{ shift: op, axis: 'row' }]
+    return 'index' in op ? [{ shift: toShift(op), axis: axisOf(op) }] : []
+  })
+}
+
 /// Shifts twoCellAnchor/oneCellAnchor from/to markers in a drawing part along
 /// the same op stream. Markers inside a deleted span clamp to its start (with
 /// a zeroed offset) — objects are never dropped, only compressed.
 /// absoluteAnchor is EMU-positioned and unaffected.
 export function shiftDrawingAnchors(drawingXml: string, ops: readonly StructuralOp[]): string {
   let xml = drawingXml
-  for (const op of rowColumnOps(ops)) {
-    const axis: Axis = axisOf(op)
-    const shift = toShift(op)
+  for (const { shift, axis } of rowColumnShifts(ops)) {
     const tag = axis === 'row' ? 'row' : 'col'
     if (shift.swap) {
       xml = swapDrawingAnchors(xml, shift, tag)
@@ -819,8 +835,14 @@ function swapDrawingAnchors(xml: string, shift: BlockSwap, tag: string): string 
 
 function moveAnchorMark(
   position: number,
-  shift: LinearShift,
+  shift: LinearShift | RowBlocks,
 ): { position: number; clamped: boolean } {
+  if (shift.blocks) {
+    const block = blockAbove(position, shift)
+    if (!block) return { position, clamped: false }
+    const clamped = position <= block.end
+    return { position: (clamped ? block.end + 1 : position) + block.delta, clamped }
+  }
   if (shift.deleted) {
     if (position > shift.deleted.end) return { position: position + shift.delta, clamped: false }
     if (position >= shift.deleted.start) return { position: shift.deleted.start, clamped: true }
@@ -979,7 +1001,7 @@ function shiftTableFormulas(
   tableXml: string,
   before: TablePartArea,
   after: TablePartArea,
-  shift: Shift,
+  shift: OpShift,
   axis: Axis,
   sheetName: string,
 ): string {
@@ -1089,7 +1111,7 @@ function listTableColumns(tableXml: string): TableColumnElement[] {
 function reshapeTableColumns(
   tableXml: string,
   table: TablePartArea,
-  shift: Shift,
+  shift: OpShift,
   records: TableColumnInsertion[],
   removedColumns: string[] | undefined,
 ): string {
@@ -1254,6 +1276,7 @@ interface Span {
 
 interface LinearShift {
   readonly swap?: undefined
+  readonly blocks?: undefined
   /// 0-based first affected index on the op's axis.
   readonly boundary: number
   /// positive for insert, negative for delete
@@ -1271,15 +1294,80 @@ interface BlockSwap {
     /// The block the user moved; the other one only makes room.
     readonly moved: 'first' | 'second'
   }
+  readonly blocks?: undefined
 }
 
-type Shift = LinearShift | BlockSwap
+/// Many blocks of rows deleted, or many inserted, as one shift.
+interface RowBlocks {
+  readonly swap?: undefined
+  /// By their rows before the change, from the top. `start` to `end` are deleted;
+  /// for an insert, `end` is `start - 1`. `delta` is how far the rows between
+  /// this block and the next one move.
+  readonly blocks: readonly (Span & { readonly delta: number })[]
+}
+
+/// What one insert, delete or move does.
+type OpShift = LinearShift | BlockSwap
+type Shift = OpShift | RowBlocks
+
+/// Deleting the rows that a filter shows is one op for each block of them, from
+/// the bottom up, and its undo inserts them from the top down. Every shift is a
+/// pass over the whole sheet, so such a run becomes one.
+function mergeRowBlocks(ops: readonly StructuralOp[]): (StructuralOp | RowBlocks)[] {
+  const merged: (StructuralOp | RowBlocks)[] = []
+  let run: RowColumnOp[] = []
+  const endRun = (): void => {
+    if (run.length > 0) merged.push(run.length === 1 ? run[0]! : rowBlocks(run))
+    run = []
+  }
+  for (const op of ops) {
+    if (op.kind !== 'remove-rows' && op.kind !== 'insert-rows') {
+      endRun()
+      merged.push(op)
+      continue
+    }
+    const last = run[run.length - 1]
+    const follows =
+      last?.kind === op.kind &&
+      (op.kind === 'remove-rows'
+        ? op.index + op.count < last.index
+        : op.index > last.index + last.count)
+    if (!follows) endRun()
+    run.push(op)
+  }
+  endRun()
+  return merged
+}
+
+function rowBlocks(ops: readonly RowColumnOp[]): RowBlocks {
+  const removing = ops[0]!.kind === 'remove-rows'
+  let delta = 0
+  return {
+    blocks: (removing ? [...ops].reverse() : ops).map(({ index, count }) => {
+      const start = removing ? index : index - delta
+      delta += removing ? -count : count
+      return { start, end: removing ? index + count - 1 : start - 1, delta }
+    }),
+  }
+}
+
+/// The last block that starts at or above a row.
+function blockAbove(row: number, { blocks }: RowBlocks): RowBlocks['blocks'][number] | undefined {
+  let low = 0
+  let high = blocks.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (blocks[middle]!.start <= row) low = middle + 1
+    else high = middle
+  }
+  return blocks[low - 1]
+}
 
 function axisOf(op: RowColumnOp): Axis {
   return op.kind === 'insert-cols' || op.kind === 'remove-cols' ? 'column' : 'row'
 }
 
-function toShift(op: RowColumnOp): Shift {
+function toShift(op: RowColumnOp): OpShift {
   if (op.kind === 'move-rows') {
     if (op.before >= op.index && op.before <= op.index + op.count) {
       throw new StructuralShiftError('A row move has a target inside the moved block — aborted.')
@@ -1313,7 +1401,7 @@ function toShift(op: RowColumnOp): Shift {
 function materializeSharedGroupsTheShiftBreaks(
   xml: string,
   shiftedSheetName: string,
-  shift: LinearShift,
+  shift: LinearShift | RowBlocks,
   axis: Axis,
   cellsMove: boolean,
 ): string {
@@ -1576,6 +1664,11 @@ function movePosition(position: number, shift: Shift): number | null {
     }
     return position
   }
+  if (shift.blocks) {
+    const block = blockAbove(position, shift)
+    if (!block) return position
+    return position <= block.end ? null : position + block.delta
+  }
   if (shift.deleted) {
     if (position >= shift.deleted.start && position <= shift.deleted.end) return null
     return position > shift.deleted.end ? position + shift.delta : position
@@ -1592,6 +1685,19 @@ function moveRange(
   shift: Shift,
 ): { start: number; end: number } | null {
   if (shift.swap) return moveRangeAroundRows(start, end, shift.swap)
+  if (shift.blocks) {
+    const above = blockAbove(start, shift)
+    const below = blockAbove(end, shift)
+    const first = above && start <= above.end ? above.end + 1 : start
+    const last = below && end <= below.end ? below.start - 1 : end
+    const newStart = movePosition(first, shift)
+    const newEnd = movePosition(last, shift)
+    // A range that no block cuts can still be written from the bottom up (B10:B2).
+    const cut = first !== start || last !== end
+    return (cut && last < first) || newStart === null || newEnd === null
+      ? null
+      : { start: newStart, end: newEnd }
+  }
   if (shift.deleted) {
     const { start: ds, end: de } = shift.deleted
     if (start >= ds && end <= de) return null
@@ -1762,7 +1868,7 @@ function sortSheetDataRows(xml: string): string {
  * exhausted Electron's V8 heap. Split around sheetData so all row/cell work
  * happens in one pass while the small prefix/suffix carry the metadata work.
  */
-function transformColumnOperation(xml: string, sheetName: string, shift: Shift): string {
+function transformColumnOperation(xml: string, sheetName: string, shift: OpShift): string {
   const sheetDataOpen = /<sheetData\b[^>]*>/.exec(xml)
   const closeIndex = xml.lastIndexOf('</sheetData>')
   if (!sheetDataOpen || closeIndex < sheetDataOpen.index) {
