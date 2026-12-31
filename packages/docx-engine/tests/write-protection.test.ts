@@ -383,6 +383,52 @@ describe('removePersonalInformation', () => {
     expect(kept.comments).toContain('w:date="2026-01-01T00:00:00Z"')
   })
 
+  it('removeDateAndTime drops dateUtc of tracked changes under any prefix', async () => {
+    const ns = 'http://schemas.microsoft.com/office/word/2023/wordml/word16du'
+    const at = 'w:date="2026-01-01T00:00:00Z"'
+    const utc = '2025-12-31T17:00:00Z'
+    const bodyXml =
+      `<w:p><w:ins w:id="1" w:author="A" ${at} w16du:dateUtc="${utc}"><w:r><w:t>new</w:t></w:r></w:ins></w:p>` +
+      `<w:p><w:del xmlns:du="${ns}" w:id="2" w:author="A" ${at} du:dateUtc="${utc}"><w:r><w:delText>old</w:delText></w:r></w:del></w:p>`
+    const parsed = await parseDocx(
+      await buildDocx({
+        bodyXml,
+        extraRels:
+          '<Relationship Id="rId41" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>',
+        extraParts: [
+          {
+            path: 'word/settings.xml',
+            xml: `${XML_DECL}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:removeDateAndTime/></w:settings>`,
+            contentType:
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml',
+          },
+        ],
+      }),
+    )
+    // the first paragraph is rebuilt, the second kept as it was
+    const saved = await saveDocx(
+      parsed,
+      [
+        {
+          kind: 'generated',
+          docxIndex: 0,
+          block: {
+            type: 'paragraph',
+            runs: [
+              { text: 'newer', ins: { author: 'A', date: '2026-01-01T00:00:00Z', dateUtc: utc } },
+            ],
+          },
+        },
+        originalBlocks(parsed)[1]!,
+      ],
+      {},
+    )
+    const xml = await (await JSZip.loadAsync(saved)).file('word/document.xml')!.async('string')
+    expect(xml).toContain('newer')
+    expect(xml).toContain('<w:del ')
+    expect(xml).not.toMatch(/:date(?:Utc)?=/)
+  })
+
   it('false removes the settings flag and leaves authors alone', async () => {
     const parsed = await parseDocx(await buildDocx({ bodyXml: bodyWithRevision }))
     const withFlag = await parseDocx(

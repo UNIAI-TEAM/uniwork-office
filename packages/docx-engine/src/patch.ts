@@ -3569,6 +3569,8 @@ async function scrubPersonalMetadata(zip: JSZip): Promise<void> {
 }
 
 const COMMENTS_EXTENSIBLE_NAMESPACE = 'http://schemas.microsoft.com/office/word/2018/wordml/cex'
+/** w16du:dateUtc, the UTC twin of a tracked change's w:date */
+const DATE_UTC_NAMESPACE = 'http://schemas.microsoft.com/office/word/2023/wordml/word16du'
 
 /** drop the qualified attributes of these namespaces' prefixes (elements stay) */
 function removeQualifiedAttributes(
@@ -3587,15 +3589,20 @@ function removeQualifiedAttributes(
 
 /**
  * settings.xml removeDateAndTime: Word saves comments and tracked changes with no
- * w:date (none of the user files carrying the flag has one) and no comment
- * dateUtc. Only the attributes go; a content control's <w:date> element stays.
+ * w:date (none of the user files carrying the flag has one) and no dateUtc, on a
+ * comment or a tracked change. Only the attributes go; a content control's <w:date>
+ * element stays.
  */
 async function scrubCommentAndRevisionDates(zip: JSZip): Promise<void> {
   for (const [name, entry] of Object.entries(zip.files)) {
     if (entry.dir || !/^word\/.*\.xml$/i.test(name)) continue
     const original = await entry.async('string')
     let scrubbed = removeQualifiedAttributes(original, WORDPROCESSINGML_NAMESPACES, ['date'])
-    scrubbed = removeQualifiedAttributes(scrubbed, [COMMENTS_EXTENSIBLE_NAMESPACE], ['dateUtc'])
+    scrubbed = removeQualifiedAttributes(
+      scrubbed,
+      [COMMENTS_EXTENSIBLE_NAMESPACE, DATE_UTC_NAMESPACE],
+      ['dateUtc'],
+    )
     if (scrubbed !== original) zip.file(name, scrubbed, { date: entry.date })
   }
 }
