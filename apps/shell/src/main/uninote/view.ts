@@ -57,7 +57,11 @@ export interface NoteHost {
   /** true when the server took it */
   setStar(documentId: string, on: boolean): Promise<boolean>
   /** power resume, window focus and quit treat the page's edit lock like any other */
-  holdLock(key: string, lock: EditLockSession): () => void
+  holdLock(
+    key: string,
+    lock: EditLockSession,
+    owner: { deploymentId: string; accountId: string },
+  ): () => void
 }
 interface Page {
   documentId: string
@@ -474,7 +478,10 @@ export async function openNativeNote(
   })
   const paint = () => wc.send('note:dark', nativeTheme.shouldUseDarkColors)
   nativeTheme.on('updated', paint)
-  const releaseLock = host.holdLock(key, lock)
+  const releaseLock = host.holdLock(key, lock, {
+    deploymentId: id.deploymentId,
+    accountId: id.accountId,
+  })
   pages.set(wcId, page)
   wc.once('destroyed', () => {
     off()

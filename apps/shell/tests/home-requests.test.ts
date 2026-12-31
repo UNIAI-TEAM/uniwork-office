@@ -37,3 +37,19 @@ describe('what a page asks of Home', () => {
     expect(next.send.mock.calls).toEqual([['show-mind', { documentId: 'd2' }]])
   })
 })
+
+describe('what a page asked, when the session changes while it waits', () => {
+  it('does not reach the next person', () => {
+    let session = 'a'
+    const requests = createHomeRequests(() => session)
+    const home = window()
+    requests.send(home, 'show-mind', { documentId: 'd1', title: 'Theirs alone' })
+    session = 'b'
+    requests.ready(home)
+    expect(home.send).not.toHaveBeenCalled()
+    // and it does not wait for the first person either
+    session = 'a'
+    requests.ready(home)
+    expect(home.send).not.toHaveBeenCalled()
+  })
+})

@@ -8,6 +8,7 @@ import {
   consumeAskUniAbout,
   refreshAskUniFlags,
   useAskUniAbout,
+  useAskUniAccountEpoch,
   useAskUniStreamFlag,
 } from './askuni-entry'
 import type { AskUniBridge, AskUniContext } from '../../shared/askuni-api'
@@ -171,6 +172,7 @@ export function AskUniHost({
 }): ReactElement {
   const { t } = useI18n()
   const flag = useAskUniStreamFlag()
+  const accountEpoch = useAskUniAccountEpoch()
   const rootRef = useRef<HTMLDivElement>(null)
   const seenToken = useRef(0)
   const wantFocus = useRef((focusToken ?? 0) > 0)
@@ -224,7 +226,8 @@ export function AskUniHost({
       </>
     )
   } else if (flag.enabled) {
-    body = <AskUniV2Gate visible={visible} userName={userName} below={below} />
+    // one gate per account: nothing the box took for one person is shown to the next
+    body = <AskUniV2Gate key={accountEpoch} visible={visible} userName={userName} below={below} />
   } else {
     body = (
       <>

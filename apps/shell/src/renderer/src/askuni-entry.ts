@@ -6,6 +6,7 @@ import {
   type ShortcutPlatform,
 } from '@genoffice/shortcuts'
 import { asAskUniFlags, type AskUniV2Bridge } from '../../shared/askuni-api'
+import type { AccountStatus } from '../../shared/home-api'
 import { hasAskUniBridge } from './AskUniPane'
 
 /**
@@ -179,6 +180,42 @@ export function useAskUniAbout(): AskUniAbout | null {
   return useSyncExternalStore(subscribeAbout, aboutSnap, aboutSnap)
 }
 
+// -- the account -------------------------------------------------------------------------------
+
+/** who is signed in, as last pushed; '' = nobody, undefined = not told yet */
+let account: string | undefined
+let accountEpoch = 0
+const epochListeners = new Set<() => void>()
+
+/**
+ * The account status as main pushes it. When the account goes or another one comes, what a page
+ * asked about is dropped, and the box that may have taken it starts over.
+ */
+export function noteAskUniAccount(status: AccountStatus): void {
+  const next = status.loggedIn ? (status.profile?.accountId ?? status.email ?? '?') : ''
+  if (next === account) return
+  const known = account
+  account = next
+  // the first push that names somebody changes nobody
+  if (known === undefined && next !== '') return
+  setAbout(null)
+  accountEpoch += 1
+  for (const l of epochListeners) l()
+}
+
+function subscribeEpoch(cb: () => void): () => void {
+  epochListeners.add(cb)
+  return () => {
+    epochListeners.delete(cb)
+  }
+}
+const epochSnap = (): number => accountEpoch
+
+/** moves with every change of account: a key for what belongs to one */
+export function useAskUniAccountEpoch(): number {
+  return useSyncExternalStore(subscribeEpoch, epochSnap, epochSnap)
+}
+
 // -- shortcut ----------------------------------------------------------------------------------
 
 /** the event is the table's Ask UNI chord on this platform (Ctrl+J / Cmd+J) */
@@ -214,6 +251,8 @@ export function useAskUniShortcut(platform?: ShortcutPlatform): void {
 /** tests start from a clean module */
 export function resetAskUniEntryForTests(): void {
   about = null
+  account = undefined
+  accountEpoch = 0
   flagState = { loaded: false, enabled: false }
   flagStamp = 0
   flagInFlight = null

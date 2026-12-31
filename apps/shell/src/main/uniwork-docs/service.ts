@@ -86,6 +86,7 @@ import {
   parseBinding,
   scopeWorkingCopyDirs,
 } from './binding-store'
+import { workingCopyOwner } from './account-boundary'
 import {
   type FetchLike,
   type UniworkCreateTarget,
@@ -1296,6 +1297,9 @@ export class UniworkDocsService {
   private editLockOrigin: string | null = null
   /** pathKey -> live edit-lock session of this window */
   private readonly editLocks = new Map<string, EditLockSession>()
+  private readonly pageLockOwners = new WeakMap<EditLockSession, LastOwner>()
+  /** pages whose lock a release took while they held it or were asking for it */
+  private readonly pagesToRetake = new Set<string>()
   /**
    * EL1B-BE-R2-1: fire-and-forget drop DELETEs (window closed / removeTab /
    * detached teardown) still in flight. will-quit joins these under the same
@@ -1850,12 +1854,16 @@ export class UniworkDocsService {
    * A UniWork page's lock has no working copy. It joins the same map, so power resume, window
    * focus and quit treat it like every other. Returns the release.
    */
-  holdEditLock(key: string, session: EditLockSession): () => void {
+  holdEditLock(key: string, session: EditLockSession, owner?: LastOwner): () => void {
     const held = 'page:' + key
+    if (owner) this.pageLockOwners.set(session, owner)
     this.editLocks.set(held, session)
     this.openPageLocks.set(held, session)
     return () => {
-      if (this.openPageLocks.get(held) === session) this.openPageLocks.delete(held)
+      if (this.openPageLocks.get(held) === session) {
+        this.openPageLocks.delete(held)
+        this.pagesToRetake.delete(held)
+      }
       // already released with the others (quit, sign-out)
       if (this.editLocks.get(held) !== session) return session.dispose()
       this.editLocks.delete(held)
@@ -1868,12 +1876,24 @@ export class UniworkDocsService {
     }
   }
 
-  async releaseAllEditLocks(capMs?: number): Promise<void> {
-    const sessions = [...this.editLocks.values()]
+  /** `owner`: only that account's locks, at its sign-out or when another takes over */
+  async releaseAllEditLocks(capMs?: number, owner?: LastOwner): Promise<void> {
+    const pages = new Set(this.openPageLocks.values())
+    const sessions: EditLockSession[] = []
+    for (const [key, session] of [...this.editLocks]) {
+      if (owner && !this.lockIsOf(owner, session)) continue
+      this.editLocks.delete(key)
+      if (pages.has(session)) {
+        const phase = session.view().phase
+        // a page that holds nothing keeps what it knows, and is not asked for later
+        if (phase !== 'held' && phase !== 'acquiring') continue
+        this.pagesToRetake.add(key)
+      }
+      sessions.push(session)
+    }
     const paths = sessions
       .map((s) => s.path)
       .filter((p): p is string => typeof p === 'string' && p.length > 0)
-    this.editLocks.clear()
     const drops = [...this.inFlightDropReleases]
     const work = Promise.all([...sessions.map((s) => s.release().catch(() => undefined)), ...drops])
     if (capMs !== undefined) {
@@ -1882,15 +1902,26 @@ export class UniworkDocsService {
       await work
     }
     // a page still open keeps its session: a sign-out that is refused takes the right back
-    const pages = new Set(this.openPageLocks.values())
     for (const s of sessions) if (!pages.has(s)) s.dispose()
     for (const p of paths) this.notifyDocStateChanged(p)
   }
 
+  /** a lock that cannot be told apart is released with the account that goes */
+  private lockIsOf(owner: LastOwner, session: EditLockSession): boolean {
+    const of =
+      this.pageLockOwners.get(session) ??
+      (session.path ? workingCopyOwner(this.store.root, session.path) : null)
+    if (!of || of === 'unknown') return true
+    const accountId = 'accountId' in of ? of.accountId : of.userId
+    return of.deploymentId === owner.deploymentId && accountId === owner.accountId
+  }
+
   private retakePageLocks(): void {
     for (const [key, session] of this.openPageLocks) {
+      if (this.editLocks.get(key) === session) continue
       this.editLocks.set(key, session)
-      void session.acquire()
+      // only what was held is asked for again
+      if (this.pagesToRetake.delete(key)) void session.acquire()
     }
   }
 
@@ -3494,7 +3525,7 @@ export class UniworkDocsService {
     this.plannedRamOnly.delete(scopeToken)
 
     // EL-1(b): release held locks BEFORE the token / runtime go (capped)
-    await this.releaseAllEditLocks(EDIT_LOCK_QUIT_CAP_MS)
+    await this.releaseAllEditLocks(EDIT_LOCK_QUIT_CAP_MS, target)
 
     // Step 1: stop runtime, block new commits, bounded receipt wait (30s)
     this.sessionEpoch += 1

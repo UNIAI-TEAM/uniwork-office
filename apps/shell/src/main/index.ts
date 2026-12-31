@@ -6495,7 +6495,7 @@ function ensureTabManager(): TabManager {
   return tabManager
 }
 
-const homeRequests = createHomeRequests()
+const homeRequests = createHomeRequests(() => JSON.stringify(uniworkSessionIdentity()))
 
 /** where a UniWork page lives: the tab strip, or a window of its own once moved out */
 function noteHost(): NoteHost {
@@ -6511,7 +6511,12 @@ function noteHost(): NoteHost {
       revealShellWindow()
     },
     drop: (wcId) => {
-      if (!closeDetachedWithoutPrompt(`detached:${wcId}`)) tabManager?.closeNoteView(wcId)
+      // a window of its own may be the only one: the app stays open, so that the page's unsaved
+      // words, kept in memory, wait for their owner instead of going with a quit
+      const stayOpen = () => {
+        if (!shellWindow) createShellWindow()
+      }
+      if (!closeDetachedWithoutPrompt(`detached:${wcId}`, stayOpen)) tabManager?.closeNoteView(wcId)
     },
     retitle: (wcId, title) => {
       tabManager?.setTabTitleFor(wcId, title)
@@ -6543,8 +6548,8 @@ function noteHost(): NoteHost {
         : service.unfavoriteDocument(documentId))
       return result.ok
     },
-    holdLock: (key, lock) =>
-      uniworkDocs?.service.holdEditLock(key, lock) ??
+    holdLock: (key, lock, owner) =>
+      uniworkDocs?.service.holdEditLock(key, lock, owner) ??
       (() => void lock.release().finally(() => lock.dispose())),
   }
 }

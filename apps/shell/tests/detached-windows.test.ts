@@ -642,6 +642,26 @@ describe('a page moved out keeps its question about unsaved words', () => {
   })
 })
 
+describe('a window of its own dropped without a question', () => {
+  // the last window: with none left the app quits, and words kept in memory go with it
+  it('lets the app open a window to stay in before it goes', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(33) as never,
+      kind: 'note',
+      title: 'Weekly notes',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    const stayOpen = vi.fn(() => expect(win.destroyed).toBe(false))
+    expect(detached.closeDetachedWithoutPrompt('detached:33', stayOpen)).toBe(true)
+    expect(stayOpen).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(true)
+    // nothing to close, nothing to open
+    expect(detached.closeDetachedWithoutPrompt('detached:33', stayOpen)).toBe(false)
+    expect(stayOpen).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('a page moved out is no editor view', () => {
   it('is refused by the IPC sender guard registry', () => {
     detached.createDetachedEditorWindow({

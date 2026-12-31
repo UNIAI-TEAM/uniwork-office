@@ -84,7 +84,7 @@ import type { DocumentsHomeDoc, DocumentsHomeSubViewId } from './uniwork-home/do
 import type { DriveViewState as DocumentsHomeDriveView } from './uniwork-home/DriveList'
 import type { FolderMenuItem } from './uniwork-folders/FolderMenu'
 import { useOfflineToggle } from './OfflineToggle'
-import { requestAskUniAbout, useAskUniOpenRequest } from './askuni-entry'
+import { noteAskUniAccount, requestAskUniAbout, useAskUniOpenRequest } from './askuni-entry'
 
 export const HOME_AREA_KEY = 'uniwork.wb.homeArea'
 export type HomeArea = 'uniwork' | 'device'
@@ -1512,6 +1512,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   // a page's "Hỏi Mind": Mind, with that document as what the next question is about
   // (the open request it raises brings New chat forward, as Ctrl/Cmd+J does)
   useEffect(() => window.aiOffice.onUniworkShowMind?.(requestAskUniAbout), [])
+  useEffect(() => window.aiOffice.onAccountStatus?.(noteAskUniAccount), [])
   // after the listeners above: a window made for a page's request gets it now
   useEffect(() => window.aiOffice.uniworkHomeReady?.(), [])
 

@@ -29,6 +29,7 @@ import {
 } from '../src/main/uniwork-docs/binding-store'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
 import { EditLockSession } from '../src/main/uniwork-edit-lock/session'
+import { UniworkDocError } from '../src/main/uniwork-docs/errors'
 import { INTENT_STORE_REGISTRATION, createIntentStore } from '../src/main/uniwork-sync/intent-store'
 import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { PARKED_STORE_REGISTRATION, createParkedStore } from '../src/main/uniwork-sync/queue/parked'
@@ -547,6 +548,64 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       close()
     },
   )
+
+  const pageOf = (
+    service: UniworkDocsService,
+    key: string,
+    accountId: string,
+    acquire: () => Promise<unknown>,
+  ) => {
+    const release = vi.fn(async () => {})
+    const session = new EditLockSession({
+      documentId: key,
+      path: '',
+      editorId: 'e-' + key,
+      transport: { acquire, release, heartbeat: vi.fn(), getState: vi.fn() } as never,
+    })
+    const close = service.holdEditLock(key, session, { deploymentId: 'default', accountId })
+    return { session, release, close }
+  }
+  const granted = async () => ({
+    lockId: 'l1',
+    expiresAt: '2030-01-01T00:00:00Z',
+    heartbeatIntervalMs: 30_000,
+    ttlMs: 120_000,
+  })
+
+  it('a change of account leaves the new account pages their locks', async () => {
+    const ctx = setup()
+    const old = pageOf(ctx.service, 'page-old', 'acc_1', granted)
+    const next = pageOf(ctx.service, 'page-new', 'acc_2', granted)
+    await old.session.acquire()
+    await next.session.acquire()
+
+    await ctx.service.lockSession(ownerA, undefined, { switch: true })
+
+    expect(old.release).toHaveBeenCalledTimes(1)
+    expect(next.release).not.toHaveBeenCalled()
+    expect(next.session.lockId()).toBe('l1')
+    old.close()
+    next.close()
+  })
+
+  it('a refused sign-out asks for nothing on behalf of a page that held no lock', async () => {
+    const path = seedWorkingCopy({ bytes: 'x'.repeat(2048), state: 'dirty' })
+    const ctx = setup({ openPaths: [path], budgetBytes: 256 })
+    const acquire = vi.fn(async () => {
+      throw new UniworkDocError('edit_locked', {
+        editLock: { holderName: 'Lan', since: 's', heldByMe: false } as never,
+      })
+    })
+    const page = pageOf(ctx.service, 'page-busy', 'acc_1', acquire)
+    await page.session.acquire()
+    expect(page.session.view().phase).toBe('other')
+
+    expect(await ctx.service.lockSession(ownerA)).toMatchObject({ ok: false })
+
+    expect(acquire).toHaveBeenCalledTimes(1)
+    expect(page.session.view()).toMatchObject({ phase: 'other', holderName: 'Lan' })
+    page.close()
+  })
 
   it('a lock that arrives after its page was closed is given back', async () => {
     const ctx = setup()

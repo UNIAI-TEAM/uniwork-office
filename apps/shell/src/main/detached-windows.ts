@@ -275,9 +275,10 @@ export function detachedWebContentsFor(id: string): WebContents | undefined {
   return recordById(id)?.view.webContents
 }
 
-export function closeDetachedWithoutPrompt(id: string): boolean {
+export function closeDetachedWithoutPrompt(id: string, beforeClose?: () => void): boolean {
   const rec = recordById(id)
   if (!rec) return false
+  beforeClose?.()
   rec.closeWithoutPrompt()
   return true
 }
