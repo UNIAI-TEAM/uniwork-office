@@ -59,6 +59,7 @@ import {
   ASKUNI_FLAGS_REFRESH_MS,
   consumeAskUniOpen,
   isAskUniShortcut,
+  knowAskUniAccount,
   noteAskUniAccount,
   refreshAskUniFlags,
   requestAskUniAbout,
@@ -391,6 +392,10 @@ describe('Ask UNI v2 entry points', () => {
       expect(panel()).toBe(before)
 
       await act(async () => noteAskUniAccount(signedOut))
+      await flush()
+      // at the sign-out already, before anybody else signs in
+      expect(mocks.panelProps.current!['pendingFocus']).toBeUndefined()
+      expect(panel()).not.toBe(before)
       await act(async () => noteAskUniAccount(signedIn('b')))
       await flush()
 
@@ -433,6 +438,43 @@ describe('Ask UNI v2 entry points', () => {
       await act(async () => noteAskUniAccount(signedIn('b')))
       await flush()
       expect(panel()).not.toBe(before)
+    })
+
+    it('takes nothing while who is signed in could not be read, until a push says', async () => {
+      installBridge({ accountStatus: vi.fn(async () => Promise.reject(new Error('not yet'))) })
+      let ready = false
+      void knowAskUniAccount().then(() => (ready = true))
+      await mountHost()
+      await flush()
+      expect(context).not.toHaveBeenCalled()
+      expect(panel()).toBeNull()
+      expect(ready).toBe(false)
+
+      await act(async () => noteAskUniAccount(signedIn('b')))
+      await flush()
+      expect(panel()).not.toBeNull()
+      expect(ready).toBe(true)
+    })
+
+    it('asks again after a read that failed, and opens the box on the answer', async () => {
+      vi.useFakeTimers()
+      try {
+        const read = vi
+          .fn()
+          .mockRejectedValueOnce(new Error('not yet'))
+          .mockResolvedValue(signedIn('a'))
+        installBridge({ accountStatus: read })
+        await mountHost()
+        expect(panel()).toBeNull()
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5000)
+        })
+        await flush()
+        expect(read).toHaveBeenCalledTimes(2)
+        expect(panel()).not.toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('drops a request that waits for a context that failed', async () => {

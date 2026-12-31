@@ -211,28 +211,51 @@ function accountCall(): (() => Promise<AccountStatus>) | undefined {
   return typeof b?.accountStatus === 'function' ? b.accountStatus.bind(b) : undefined
 }
 
-let accountRead: Promise<void> | null = null
-let accountAnswered = false
+/** after a read that failed, this long until it is asked again */
+const READ_AGAIN_MS = 3000
 
-/**
- * Asks main who is signed in, once. A question or a context is taken only after it, so that a push
- * naming somebody else counts as a change.
- */
-export function knowAskUniAccount(): Promise<void> {
-  return (accountRead ??= (async () => {
+let accountRead: Promise<void> | null = null
+/** moves when the tests start over, so that a read left waiting ends */
+let readRound = 0
+
+/** a push, or the time to ask again */
+function pushOrLater(): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      epochListeners.delete(done)
+      resolve()
+    }
+    const timer = setTimeout(done, READ_AGAIN_MS)
+    epochListeners.add(done)
+  })
+}
+
+async function readAccount(): Promise<void> {
+  const call = accountCall()
+  const round = readRound
+  while (call && account === undefined && round === readRound) {
     try {
-      const status = await accountCall()?.()
+      const status = await call()
       // a push that came meanwhile is newer than this answer
       if (status && account === undefined) noteAskUniAccount(status)
     } catch {
-      // unread: the first push is then the first anyone hears
+      // unread: asked again below
     }
-    accountAnswered = true
-    for (const l of epochListeners) l()
-  })())
+    if (account === undefined) await pushOrLater()
+  }
 }
 
-const accountKnown = (): boolean => accountAnswered || account !== undefined || !accountCall()
+/**
+ * Settles once it is known who is signed in: an answer of main, or a push. A question or a context
+ * is taken only after it, so that a push naming somebody else counts as a change.
+ */
+export function knowAskUniAccount(): Promise<void> {
+  return (accountRead ??= readAccount())
+}
+
+// a build whose main cannot be asked takes what the pushes say, as before
+const accountKnown = (): boolean => account !== undefined || !accountCall()
 
 function subscribeEpoch(cb: () => void): () => void {
   epochListeners.add(cb)
@@ -291,7 +314,7 @@ export function resetAskUniEntryForTests(): void {
   account = undefined
   accountEpoch = 0
   accountRead = null
-  accountAnswered = false
+  readRound += 1
   flagState = { loaded: false, enabled: false }
   flagStamp = 0
   flagInFlight = null
