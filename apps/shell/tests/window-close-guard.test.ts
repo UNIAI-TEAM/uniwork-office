@@ -44,9 +44,12 @@ vi.mock('../../html/src/main/html-main', () => ({
 }))
 
 const requestNoteClose = vi.fn(() => Promise.resolve(true))
+/** how many times a page reported typed work, by webContents id */
+const noteEdits = vi.fn((_wcId: number) => 0)
 
 vi.mock('../src/main/uninote/view', () => ({
   requestNoteClose: (...args: unknown[]) => requestNoteClose(...(args as [])),
+  noteEdits: (wcId: number) => noteEdits(wcId),
 }))
 
 import { setUniworkCloseGuard } from '../src/main/uniwork-docs/close-guard'
@@ -307,6 +310,36 @@ describe('edits made while another question is open', () => {
     expect(requestDocsClose).toHaveBeenCalledTimes(2)
     expect(confirm).toHaveBeenCalledTimes(2)
     expect(win.destroyed).toBe(true)
+  })
+
+  it('asks again about a page typed into after "drop the changes"', async () => {
+    let edits = 1
+    noteEdits.mockImplementation(() => edits)
+    let uploading = true
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => uploading,
+      confirmClose: vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 40))
+        edits++
+        uploading = false
+        return true
+      }),
+    })
+    // "drop the changes" first, then "stay" when asked about the new words
+    requestNoteClose.mockImplementationOnce(dontSave as never).mockResolvedValueOnce(false)
+    const win = new FakeWindow()
+    install(
+      win as never,
+      {
+        ...fakeManager({ note: [{ id: 'note-1', webContents: { id: 9 } }] }),
+        uniworkGuardedTabs: () => (uploading ? [{ id: 'd', path: PATH }] : []),
+      } as never,
+    )
+    win.requestClose()
+    await flush()
+    expect(requestNoteClose).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(false)
   })
 
   it('asks again when the typing went on with no clean moment after the Save', async () => {

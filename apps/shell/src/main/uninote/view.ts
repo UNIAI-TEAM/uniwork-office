@@ -62,6 +62,8 @@ export interface NoteHost {
 interface Page {
   documentId: string
   dirty: boolean
+  /** how many times the page reported typed work */
+  edits: number
   prompting: boolean
   language(): string
   /** asks the page to write what it holds; false when that did not work */
@@ -96,6 +98,11 @@ type Draft = Pick<
 const recovery = new Map<string, Draft>()
 export function noteIsDirty(wcId: number): boolean {
   return pages.get(wcId)?.dirty ?? false
+}
+
+/** moves with every report of typed work: an answer given about older words does not cover it */
+export function noteEdits(wcId: number): number {
+  return pages.get(wcId)?.edits ?? 0
 }
 
 /** the question before a page with unsaved words closes; true when it may */
@@ -252,6 +259,7 @@ export async function openNativeNote(
   const page: Page = {
     documentId: ref.documentId,
     dirty: false,
+    edits: 0,
     prompting: false,
     language,
     save: () =>
@@ -386,6 +394,7 @@ export async function openNativeNote(
     page.dirty = value
     if (value && body && body.content?.type === 'doc' && typeof body.revision === 'string') {
       draft = body
+      page.edits++
       if (typeof body.title === 'string') retitle(body.title)
     }
     if (!value) {

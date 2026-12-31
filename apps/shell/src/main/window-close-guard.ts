@@ -6,7 +6,7 @@ import { requestSlidesClose } from '../../../slides/src/main/slides-main'
 import { requestPdfClose } from '../../../pdf/src/main/pdf-main'
 import { requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
 import { requestHtmlClose } from '../../../html/src/main/html-main'
-import { requestNoteClose } from './uninote/view'
+import { noteEdits, requestNoteClose } from './uninote/view'
 import type { TabManager } from './tab-manager'
 import type { TabKind } from '../shared/tabs-api'
 import {
@@ -102,9 +102,11 @@ export function installShellCloseGuard(
     tabs: Tab[],
     ask: typeof requestSheetsClose,
     query?: typeof docsQueryDirty,
+    // the state of the words, where main knows it: "drop the changes" covers only those
+    version?: (wcId: number) => number,
   ): Check[] =>
     tabs.map(({ id, webContents }) => ({
-      key: id + ':' + webContents.id,
+      key: id + ':' + webContents.id + (version ? ':' + version(webContents.id) : ''),
       ask,
       dirty: async () => !query || query(webContents),
       async confirm(onDiscard) {
@@ -128,7 +130,7 @@ export function installShellCloseGuard(
     ...editor(manager.dirtyMarkdownTabs(), requestMarkdownClose),
     ...editor(manager.dirtyHtmlTabs(), requestHtmlClose),
     ...editor(manager.dirtySlidesTabs(), requestSlidesClose),
-    ...editor(manager.dirtyNoteTabs(), requestNoteClose),
+    ...editor(manager.dirtyNoteTabs(), requestNoteClose, undefined, noteEdits),
     ...editor(manager.docsTabs(), requestDocsClose, docsQueryDirty),
     ...manager.uniworkGuardedTabs().map(({ id, path }) => ({
       key: 'bound:' + id + ':' + path,

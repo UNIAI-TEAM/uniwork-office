@@ -110,6 +110,7 @@ vi.mock('../src/main/uniwork-auth', () => ({
 
 import { UniworkDocError } from '../src/main/uniwork-docs/errors'
 import {
+  noteEdits,
   noteIsDirty,
   openNativeNote,
   requestNoteClose,
@@ -210,6 +211,19 @@ describe('what a page asks of the shell', () => {
     const { host, wc } = await openPage()
     wc.say('note:dirty', true, draft)
     expect(host.retitle).toHaveBeenLastCalledWith(wc.id, 'Kế hoạch')
+  })
+
+  it('counts the typed work it is told of, so a choice about older words expires', async () => {
+    const { host } = fakeHost()
+    await openNativeNote(ref, () => 'vi', host)
+    const wc = views.at(-1)!.webContents
+    wc.say('note:dirty', true, draft)
+    const first = noteEdits(wc.id)
+    // a picture report carries no words
+    wc.say('note:dirty', true)
+    expect(noteEdits(wc.id)).toBe(first)
+    wc.say('note:dirty', true, { ...draft, title: 'Sau đó' })
+    expect(noteEdits(wc.id)).toBeGreaterThan(first)
   })
 
   it('goes to Documents from the back arrow', async () => {
