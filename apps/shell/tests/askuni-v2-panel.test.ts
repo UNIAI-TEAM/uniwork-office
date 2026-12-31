@@ -617,7 +617,7 @@ describe('Ask UNI v2 panel', () => {
       expect(sentMode()).toBe('ask')
     })
 
-    it('keeps a save that answered while the next workspace was still reading the old mode', async () => {
+    it('reads the next workspace only after a save still out, and says one that failed there', async () => {
       withMode('auto')
       const save = Promise.withResolvers<AskUniModeResult>()
       Object.assign((window as unknown as { aiOffice: object }).aiOffice, {
@@ -625,14 +625,13 @@ describe('Ask UNI v2 panel', () => {
       })
       await mount()
       await choose(0)
-      const read = Promise.withResolvers<AskUniCapabilitiesResult>()
-      const stale = await capabilities()
-      capabilities.mockReturnValue(read.promise)
+      capabilities.mockClear()
       await mount({ workspaceId: 'ws-2' })
-      await act(async () => save.resolve({ ok: true, mode: 'ask' }))
-      await act(async () => read.resolve(stale))
+      expect(capabilities).not.toHaveBeenCalled()
+      await act(async () => save.resolve({ ok: false, error: 'error' }))
       await flush()
-      expect(sentMode()).toBe('ask')
+      expect(capabilities).toHaveBeenCalledWith({ workspaceId: 'ws-2' })
+      expect(host.querySelector('.askuni-mode-failed')).not.toBeNull()
     })
 
     it('notes that Auto is held back only in a conversation that read outside text', async () => {

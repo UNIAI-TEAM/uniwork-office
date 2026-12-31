@@ -657,7 +657,8 @@ describe('a live turn becoming the stored one', () => {
     const history = Promise.withResolvers<AskUniMessagesResult>()
     fake.loadMessages.mockReturnValueOnce(history.promise)
     const api = {} as AskUniProposalApi
-    await render(fake, api, state({ status: 'streaming' }))
+    // the server had taken the turn up before the history answered: it may hold the turn
+    await render(fake, api, state({ status: 'streaming', started: true }))
     await act(async () => history.resolve({ ok: true, messages: [question, answer] }))
     fake.loadMessages.mockResolvedValue({ ok: true, messages: [question, answer] })
     await render(fake, api, failedTurn)
@@ -693,6 +694,40 @@ describe('a live turn becoming the stored one', () => {
     // the next question drops the turn's own rows: the stored answer keeps the change
     await render(fake, {} as AskUniProposalApi, state({ status: 'streaming', question: 'Next' }))
     expect(undoShown()).not.toBeNull()
+  })
+
+  it('keeps Retry when the same question’s old answer arrived before the server took this one up', async () => {
+    const fake = fakeAdapter()
+    const history = Promise.withResolvers<AskUniMessagesResult>()
+    fake.loadMessages.mockReturnValueOnce(history.promise)
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [question, answer] })
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming' }))
+    await act(async () => history.resolve({ ok: true, messages: [question, answer] }))
+    await render(fake, api, state({ status: 'streaming', started: true }))
+    await render(fake, api, failedTurn)
+    expect(host.querySelectorAll('.askuni-v2-turn.is-user')).toHaveLength(2)
+    expect(host.querySelector('.askuni-v2-retry')).not.toBeNull()
+  })
+
+  it('keeps an applied change when the history never supplies its answer, and no waiting one', async () => {
+    const fake = fakeAdapter()
+    fake.loadMessages.mockResolvedValue({ ok: false, error: 'offline' })
+    const applied = asAskUniProposal({
+      ...rows[0],
+      mode: 'auto',
+      status: 'applied',
+      canUndo: true,
+      updatedAt: '2027-01-01T03:00:01Z',
+    })!
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming', proposals: [applied, rows[1]!] }))
+    // Stop keeps what is applied; then the next question, before any read succeeded
+    await render(fake, api, state({ status: 'stopped', proposals: [applied] }))
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
+    await render(fake, api, state({ status: 'streaming', question: 'Next' }))
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
+    expect(host.querySelector('button[aria-label="Undo"]')).not.toBeNull()
   })
 
   it('keeps Retry for a question that never started, though the same one is already answered', async () => {

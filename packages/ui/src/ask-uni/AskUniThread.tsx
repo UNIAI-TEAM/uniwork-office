@@ -185,8 +185,11 @@ export function AskUniThread({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streaming, state.question])
   useEffect(() => {
-    if (base === null && loaded && state.status !== 'idle') setBase(stored.length)
-  }, [base, loaded, stored.length, state.status])
+    if (base !== null || !loaded || state.status === 'idle') return
+    setBase(stored.length)
+    // read before the server took the turn up: it is the history without it
+    if (!state.started) setBlind(false)
+  }, [base, loaded, stored.length, state.status, state.started])
 
   // the content match is only for a thread that mounted with the turn already stopped; a turn stopped while mounted
   // is told apart by the count above (the same question asked again would match the previous stopped turn)
@@ -311,12 +314,20 @@ export function AskUniThread({
     liveRows.length > 0
   const liveFinished = state.status === 'done' || state.status === 'stopped'
 
-  // a history read before an Auto change landed lists the answer without it: the rows a turn
-  // announced are kept with the pressed ones, past the next question
+  // an applied change outlives its turn: the history may lag it, fail to load, or be read after the
+  // next question. A waiting row is not kept: a later word of the turn may drop it
   const { put } = patches
+  const [owed, setOwed] = useState<Readonly<Record<string, string>>>({})
   useEffect(() => {
-    put(state.proposals)
-  }, [state.proposals, put])
+    const applied = state.proposals.filter((p) => p.status === 'applied')
+    const conversation = state.conversationId
+    if (applied.length === 0 || conversation === null) return
+    put(applied)
+    setOwed((o) => ({
+      ...o,
+      ...Object.fromEntries(applied.map((p) => [p.messageId, conversation])),
+    }))
+  }, [state.proposals, state.conversationId, put])
   const knownRows = Object.values(patches.rows)
 
   // one keyed list: the live answer and the stored one it becomes share a key
@@ -334,6 +345,19 @@ export function AskUniThread({
       feedback={onFeedback}
     />
   ))
+  // answers with such a change that neither the history nor the live turn shows
+  for (const [id, conversation] of Object.entries(owed)) {
+    if (conversation !== conversationId || (live && id === liveMessage.id)) continue
+    if (stored.some((m) => m.id === id)) continue
+    turns.push(
+      <AskUniTurn
+        key={id}
+        message={withKnownRows({ id, role: 'assistant', content: '', citations: [] }, knownRows)}
+        conversationId={conversationId}
+        proposalState={proposalState}
+      />,
+    )
+  }
   if (live) {
     turns.push(
       <AskUniTurn

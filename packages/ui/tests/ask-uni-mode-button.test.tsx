@@ -12,14 +12,20 @@ const actions = (ceiling: string, mode: string, enabled = true) => ({ enabled, c
 
 let host: HTMLDivElement
 let root: Root
-const onSave = vi.fn<(mode: string) => Promise<boolean>>()
+const onSave = vi.fn<(mode: string) => Promise<void>>()
 
-const mount = async (props: { ceiling: string; mode: string; enabled?: boolean }) => {
+const mount = async (props: {
+  ceiling: string
+  mode: string
+  enabled?: boolean
+  failed?: boolean
+}) => {
   await act(async () => {
     root.render(
       h(AskUniModeButton, {
         actions: actions(props.ceiling, props.mode, props.enabled),
         lang: 'vi',
+        failed: props.failed,
         onSave,
       }),
     )
@@ -36,7 +42,7 @@ beforeEach(() => {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  onSave.mockReset().mockResolvedValue(true)
+  onSave.mockReset().mockResolvedValue()
 })
 afterEach(async () => {
   await act(async () => root.unmount())
@@ -71,10 +77,7 @@ describe('AskUniModeButton', () => {
   })
 
   it('says a save that failed', async () => {
-    onSave.mockResolvedValue(false)
-    await mount({ ceiling: 'auto', mode: 'ask' })
-    await act(async () => trigger()!.click())
-    await act(async () => items()[1]!.click())
+    await mount({ ceiling: 'auto', mode: 'ask', failed: true })
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
       'Không lưu được chế độ. Thử lại.',
     )

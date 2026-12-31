@@ -7,7 +7,6 @@ import type {
   AskUniFocusKind,
   AskUniMessagesResult,
   AskUniWorkspace,
-  AskUniWriteMode,
 } from '../../../shared/askuni-api'
 import { AskUniComposer, type AskUniComposerInput } from './AskUniComposer'
 import { AskUniHeader } from './AskUniHeader'
@@ -173,14 +172,6 @@ export function AskUniPanel({
       ...(selection.effort ? { effort: selection.effort } : {}),
     })
   }
-  // main sends saves one after another, so their answers arrive in the order pressed
-  const saveMode = async (next: AskUniWriteMode) => {
-    const call = frameBridge().askUniModeSet
-    if (!call) return false
-    const r = await call({ mode: next })
-    if (r.ok) selection.setSavedMode(r.mode)
-    return r.ok
-  }
   // a conversation that read text the asker did not write holds Auto back
   const tainted = conversations.items.find((c) => c.id === conversationId)?.tainted === true
   /** unknown for an older conversation: its page and mentions are not stored with the messages */
@@ -280,7 +271,12 @@ export function AskUniPanel({
           onChips={setChips}
           onSend={sendFromBox}
           extraControl={
-            <AskUniModeButton actions={selection.actions} lang={lang} onSave={saveMode} />
+            <AskUniModeButton
+              actions={selection.actions}
+              lang={lang}
+              failed={selection.modeSaveFailed}
+              onSave={selection.saveMode}
+            />
           }
           onStop={stream.stop}
         />

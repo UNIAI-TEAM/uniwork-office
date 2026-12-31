@@ -39,19 +39,21 @@ export function writeModeState(
 export function AskUniModeButton({
   actions,
   lang,
+  failed = false,
   onSave,
 }: {
   actions: AskUniActionsState | null | undefined
   lang: Lang
-  /** saves the choice on the server; false (or a rejection) = it was not saved */
-  onSave: (mode: AskUniWriteMode) => Promise<boolean>
+  /** the last save did not take; the host keeps this, as the button goes with its box */
+  failed?: boolean | undefined
+  /** saves the choice on the server */
+  onSave: (mode: AskUniWriteMode) => Promise<void>
 }): ReactElement | null {
   const t = proposalText(lang)
   const id = useId()
   const state = writeModeState(actions)
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -74,19 +76,9 @@ export function AskUniModeButton({
   }
   const choose = (mode: AskUniWriteMode) => {
     close()
-    setFailed(false)
     if (mode === state.mode) return
     setSaving(true)
-    onSave(mode).then(
-      (ok) => {
-        setSaving(false)
-        setFailed(!ok)
-      },
-      () => {
-        setSaving(false)
-        setFailed(true)
-      },
-    )
+    void onSave(mode).finally(() => setSaving(false))
   }
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]

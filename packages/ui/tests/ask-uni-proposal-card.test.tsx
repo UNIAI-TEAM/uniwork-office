@@ -458,6 +458,31 @@ describe('a batch whose answer was lost', () => {
   })
 })
 
+describe('a refused batch', () => {
+  it('drops an older unknown of a row it answered as applied, and keeps one still waiting', async () => {
+    api.apply.mockResolvedValue({ ok: false, error: 'unknown_outcome', rows: [] })
+    api.applyMany.mockResolvedValue({
+      ok: false,
+      error: 'revision_conflict',
+      rows: [applied('r1'), row('r2', { status: 'failed', updatedAt: T2 }), row('r3')],
+    })
+    await mount([row('r1'), row('r2'), row('r3', { level: 'l3' })])
+    const applyRow = (i: number) =>
+      act(async () =>
+        (
+          [...rowsShown()[i]!.querySelectorAll('button')].find(
+            (b) => b.textContent === 'Áp dụng',
+          ) as HTMLButtonElement
+        ).click(),
+      )
+    await applyRow(0)
+    await applyRow(2)
+    await press('Áp dụng tất cả')
+    expect(rowsShown()[0]!.querySelector('[role="alert"]')).toBeNull()
+    expect(rowsShown()[2]!.querySelector('[role="alert"]')).not.toBeNull()
+  })
+})
+
 describe('what the card cannot show whole', () => {
   it('offers no Apply for a target whose name was cut to fit', async () => {
     await mount([

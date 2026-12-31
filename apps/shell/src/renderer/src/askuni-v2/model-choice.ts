@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { wbStoreRead, wbStoreWrite } from '../workbench-store-client'
 import type {
   AskUniActionsState,
@@ -57,8 +57,25 @@ export interface AskUniModelSelection {
   setEffort: (effort: AskUniEffort | '') => void
   /** whether Mind may propose changes, the ceiling and the mode; null until the server said */
   actions: AskUniActionsState | null
-  /** the server saved this mode */
-  setSavedMode: (mode: AskUniWriteMode) => void
+  /** asks the server to save the mode; what it saved is then in `actions` */
+  saveMode: (mode: AskUniWriteMode) => Promise<void>
+  /** the last save did not take: said until the next one, whatever workspace is open by then */
+  modeSaveFailed: boolean
+}
+
+/**
+ * The mode saves still out, across boxes: the box of another workspace or organization reads the
+ * capabilities only after them, as the mode is the person's.
+ */
+let savesOut: Promise<unknown> | null = null
+
+function noteSave<T>(save: Promise<T>): Promise<T> {
+  const all = Promise.allSettled([savesOut, save])
+  savesOut = all
+  void all.then(() => {
+    if (savesOut === all) savesOut = null
+  })
+  return save
 }
 
 /** the asker's model and effort for one workspace: capabilities from the server, the pick from the account store */
@@ -71,12 +88,10 @@ export function useAskModelSelection(workspaceId: string): AskUniModelSelection 
     actions: AskUniActionsState | null
   }>({ status: 'loading', enabled: [], autoModel: '', actions: null })
 
-  // the last mode saved here, counted: a read that started before a save may answer the old one
-  const saved = useRef<{ count: number; mode: AskUniWriteMode }>({ count: 0, mode: 'ask' })
+  const [modeSaveFailed, setModeSaveFailed] = useState(false)
 
   useEffect(() => {
     let alive = true
-    const savesAtStart = saved.current.count
     setCaps({ status: 'loading', enabled: [], autoModel: '', actions: null })
     const failed = { status: 'failed' as const, enabled: [], autoModel: '', actions: null }
     const call = frameBridge().askUniCapabilities
@@ -84,23 +99,21 @@ export function useAskModelSelection(workspaceId: string): AskUniModelSelection 
       setCaps(failed)
       return
     }
-    call({ workspaceId }).then(
+    const read = () => call({ workspaceId })
+    // a read that overtook a save would bring the old mode back
+    ;(savesOut ? savesOut.then(read) : read()).then(
       (r: AskUniCapabilitiesResult) => {
         if (!alive) return
-        if (!r.ok) {
-          setCaps(failed)
-          return
-        }
-        let actions = r.actions ?? null
-        if (actions && saved.current.count !== savesAtStart) {
-          actions = { ...actions, mode: saved.current.mode }
-        }
-        setCaps({
-          status: 'ready',
-          enabled: r.models.filter((m) => m.enabled),
-          autoModel: r.autoModel,
-          actions,
-        })
+        setCaps(
+          r.ok
+            ? {
+                status: 'ready',
+                enabled: r.models.filter((m) => m.enabled),
+                autoModel: r.autoModel,
+                actions: r.actions ?? null,
+              }
+            : failed,
+        )
       },
       () => {
         if (alive) setCaps(failed)
@@ -126,14 +139,29 @@ export function useAskModelSelection(workspaceId: string): AskUniModelSelection 
     })
   }, [])
 
-  const setSavedMode = useCallback((mode: AskUniWriteMode) => {
-    saved.current = { count: saved.current.count + 1, mode }
-    setCaps((c) => (c.actions ? { ...c, actions: { ...c.actions, mode } } : c))
+  const saveMode = useCallback(async (mode: AskUniWriteMode) => {
+    setModeSaveFailed(false)
+    const call = frameBridge().askUniModeSet
+    let ok = false
+    if (call) {
+      try {
+        const r = await noteSave(call({ mode }))
+        ok = r.ok
+        if (r.ok) {
+          const saved = r.mode
+          setCaps((c) => (c.actions ? { ...c, actions: { ...c.actions, mode: saved } } : c))
+        }
+      } catch {
+        // said below
+      }
+    }
+    setModeSaveFailed(!ok)
   }, [])
 
   return {
     ...caps,
-    setSavedMode,
+    saveMode,
+    modeSaveFailed,
     model: effectiveModel(choice.model, caps.enabled),
     effort: choice.effort,
     setModel,
