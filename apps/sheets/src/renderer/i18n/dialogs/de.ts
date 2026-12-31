@@ -11,7 +11,7 @@ export const de = {
   dlgQueriesLoaded: '{rows} Zeilen → {target}',
   dlgQueriesConnectionOnly: 'Nur Verbindung',
   dlgQueriesNote:
-    'Das Aktualisieren von Abfragen wird noch nicht unterstützt. Sie bleiben in der Datei erhalten, sodass Excel sie weiterhin aktualisieren kann; angezeigt werden die zuletzt gespeicherten Ergebnisse.',
+    'Abfragen, die hier nicht aktualisiert werden können, bleiben in der Datei erhalten, sodass Excel sie weiterhin aktualisieren kann.',
   dlgQueriesGoHint: 'Klicken, um die geladenen Zeilen auszuwählen',
   dlgQueriesError: 'Die Verbindungen der Arbeitsmappe konnten nicht gelesen werden: {error}',
   dlgAllowEditRangesTitle: 'Bearbeitungsbereiche zulassen',
