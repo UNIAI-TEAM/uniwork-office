@@ -130,6 +130,11 @@ export const slidesCommand: CommandDef = {
         'read: also list the deck layouts (name, index, placeholders) for addSlideWithLayout',
     },
     {
+      name: 'comments',
+      description:
+        'read: list review comments (slide, slideId, authorId, idx, author, date, text); authorId and idx are what deleteComment takes',
+    },
+    {
       name: 'max-chars',
       value: 'n',
       description:
@@ -204,6 +209,11 @@ export const sheetCommand: CommandDef = {
       name: 'formats',
       description:
         'read: also return cell formats (bold, fill, number format, alignment) by address, column widths and row heights',
+    },
+    {
+      name: 'notes',
+      description:
+        "read: list the sheet's notes and threaded comments (sheet, A1 address, author, text; threads and replies add id, parentId, date, done)",
     },
     {
       name: 'cells',

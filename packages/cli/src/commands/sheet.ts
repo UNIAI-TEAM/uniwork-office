@@ -142,6 +142,7 @@ async function read(
     sheet: flagString(args, 'sheet'),
     range: flagString(args, 'range'),
     formats: flagBool(args, 'formats'),
+    notes: flagBool(args, 'notes'),
     cols: flagString(args, 'cols'),
     maxRows: positiveInt(flagString(args, 'max-rows'), '--max-rows'),
     where,
