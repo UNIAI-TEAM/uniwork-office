@@ -20,6 +20,7 @@ import {
   saveAsTemplate,
   type FileActionContext,
 } from '../src/renderer/file-actions'
+import { buildMailMergeFiles } from '../src/renderer/mail-merge/output'
 import { EMPTY_HF_VARIANTS } from '../src/renderer/doc-state'
 import { editKey } from '../src/renderer/hf-sections'
 
@@ -118,6 +119,16 @@ async function openDocument() {
     strip.editor.commands.insertContent(text)
     return strip
   }
+  /** a mail merge of one record, its documents counted as written */
+  const merge = async () => {
+    const files = await buildMailMergeFiles(ctx, {
+      mode: 'perRecord',
+      records: [{ Name: 'Ada' }],
+      fields: ['Name'],
+      namePattern: 'Name',
+    })
+    written.push(...files.map((file) => file.bytes))
+  }
   /** the text of the headers and footers in the file that was written last */
   const saved = async () => {
     const zip = await JSZip.loadAsync(written[written.length - 1])
@@ -128,6 +139,7 @@ async function openDocument() {
   return {
     save: () => save(ctx, false),
     saveAsTemplate: () => saveAsTemplate(ctx),
+    merge,
     typeInto,
     saved,
     /** what the user does while the next save writes the file */
@@ -151,6 +163,15 @@ describe('a template saved while a header is open', () => {
     const { saveAsTemplate, typeInto, saved } = await openDocument()
     typeInto('header', 'Report 2026')
     await saveAsTemplate()
+    expect(await saved()).toEqual(['Report 2026'])
+  })
+})
+
+describe('a mail merge started while a header is open', () => {
+  it('has what was just typed into the header', async () => {
+    const { merge, typeInto, saved } = await openDocument()
+    typeInto('header', 'Report 2026')
+    await merge()
     expect(await saved()).toEqual(['Report 2026'])
   })
 })
