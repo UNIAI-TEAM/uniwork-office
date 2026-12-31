@@ -8,7 +8,7 @@
  * data for PowerPoint's "Edit Data".
  */
 import type { EmuRect, Slide } from './types'
-import { creationIdXml, escapeXmlAttr, escapeXmlText, replaceXmlAttr } from './xml-utils'
+import { creationIdXml, escapeXmlAttr, escapeXmlText, replaceXmlAttr, xmlAttr } from './xml-utils'
 import { addContentTypeOverride, addPartRelationship } from './package-registration'
 import { relsPathFor, resolveTarget, type PackageArchive } from './zip'
 import { collectPart, importSlideParts, relative } from './slide-transfer'
@@ -22,7 +22,10 @@ import {
 } from './chart-workbook'
 import { ensureDefaultContentType } from './media-insert'
 import { appendRelationship } from './notes'
-import { removeRelationshipAndCollectOwnedTarget } from './resource-cleanup'
+import {
+  isReferencedByAnotherPart,
+  removeRelationshipAndCollectOwnedTarget,
+} from './resource-cleanup'
 
 export type NewChartKind =
   | 'bar'
@@ -342,8 +345,9 @@ function injectSeriesColors(xml: string, opts: NewChartOptions): string {
 /**
  * Writes the chart's embedded workbook from the data in `opts` and returns the relationship
  * id c:externalData names. The workbook the chart part already points at is overwritten in
- * place; another data source (a linked file, an OLE object) is dropped, since the chart is
- * rebuilt from this data.
+ * place, unless another part reads it too: then this chart is pointed at a copy of its own.
+ * Another data source (a linked file, an OLE object) is dropped, since the chart is rebuilt
+ * from this data.
  */
 export function writeChartWorkbook(
   opened: OpenedPptx,
@@ -357,24 +361,32 @@ export function writeChartWorkbook(
     ...(opts.kind === 'scatter' ? { xValues: scatterXValues(opts.categories) } : {}),
   })
   const current = archive.readText(chartPath) ?? ''
-  const linkedId = /<c:externalData\b[^>]*\br:id="([^"]+)"/.exec(current)?.[1]
+  const externalData = /<c:externalData\b[^>]*>/.exec(current)?.[0]
+  const linkedId = externalData ? xmlAttr(externalData, 'r:id') : undefined
   const linked = linkedId ? archive.readRels(chartPath).get(linkedId) : undefined
   if (linked?.type === CHART_WORKBOOK_REL_TYPE && linked.targetMode !== 'External') {
-    archive.entries.set(resolveTarget(chartPath, linked.target), bytes)
-    return linked.id
+    const workbook = resolveTarget(chartPath, linked.target)
+    if (!isReferencedByAnotherPart(archive, workbook, chartPath)) {
+      archive.entries.set(workbook, bytes)
+      return linked.id
+    }
+    const own = addWorkbookPart(opened, bytes)
+    if (retargetRelationshipTarget(archive, chartPath, linked.id, own)) return linked.id
   }
   if (linkedId) removeRelationshipAndCollectOwnedTarget(archive, chartPath, linkedId)
 
+  const added = addWorkbookPart(opened, bytes)
+  return appendRelationship(archive, chartPath, CHART_WORKBOOK_REL_TYPE, relative(chartPath, added))
+}
+
+/** Writes a chart workbook under the first free name; returns its part path. */
+function addWorkbookPart(opened: OpenedPptx, bytes: Uint8Array): string {
   let n = 1
-  while (archive.entries.has(`ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`)) n++
-  archive.entries.set(`ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`, bytes)
+  while (opened.archive.entries.has(`ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`)) n++
+  const path = `ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`
+  opened.archive.entries.set(path, bytes)
   ensureDefaultContentType(opened, 'xlsx', XLSX_CONTENT_TYPE)
-  return appendRelationship(
-    archive,
-    chartPath,
-    CHART_WORKBOOK_REL_TYPE,
-    `../embeddings/Microsoft_Excel_Worksheet${n}.xlsx`,
-  )
+  return path
 }
 
 /**

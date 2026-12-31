@@ -154,6 +154,16 @@ function packageRelationshipGraph(archive: PackageArchive): {
   return { outgoing, incoming }
 }
 
+/** Whether a relationship of some part other than `sourcePart` leads to `target`. */
+export function isReferencedByAnotherPart(
+  archive: PackageArchive,
+  target: string,
+  sourcePart: string,
+): boolean {
+  const sources = packageRelationshipGraph(archive).incoming.get(target)
+  return [...(sources ?? [])].some((source) => source !== sourcePart)
+}
+
 /**
  * Remove the candidate resource closure only when it has no incoming edge from a
  * retained package part. If a shared chart/image is retained, its dependencies
