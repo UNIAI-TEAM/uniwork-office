@@ -3202,7 +3202,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
         !isNonnegativeInteger(index) ||
         !isNonnegativeInteger(count) ||
         count === 0 ||
-        count > 10_000 ||
+        count > 1_048_576 ||
         !isNonnegativeInteger(op.before) ||
         (op.before >= index && op.before <= index + count)
       ) {
@@ -3215,7 +3215,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       !isNonnegativeInteger(index) ||
       !isNonnegativeInteger(count) ||
       count === 0 ||
-      count > 10_000
+      count > 1_048_576
     ) {
       throw new Error('Invalid workbook structural operation.')
     }
