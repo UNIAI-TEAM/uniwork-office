@@ -417,6 +417,7 @@ import { installSupportedFunctionProbe } from './function-registry-probe'
 import { installCellFilenameFunction } from './cell-function'
 import { installRightToLeftCommand, refreshSheetRender, sheetIsRightToLeft } from './sheet-rtl-view'
 import { installFormulaLexerFix } from './formula-lexer-fix'
+import { installDefinedNameOperandFix } from './defined-name-operand'
 import { installErrorValueAlignment } from './error-value-align'
 import { installTableThemePaint } from './table-theme-paint'
 import { installFormulaNewlineDisplay } from './formula-newline-display'
@@ -2980,6 +2981,8 @@ export function App({
     // Escaped quotes ("") no longer shift lexer indices and silently
     // rewrite committed formulas.
     const formulaLexerFixDisposable = installFormulaLexerFix(runtime)
+    // 2*Total is 2*(A1+A2), and -Total is not #NAME?.
+    const definedNameOperandDisposable = installDefinedNameOperandFix(runtime)
     // Renaming a sheet to a case variant of itself is not a duplicate.
     const sheetRenameFixDisposable = installSheetRenameFix()
     // Arrow keys stop at the sheet edge instead of wrapping to the far side.
@@ -4729,6 +4732,7 @@ export function App({
       localeCoercionDisposable.dispose()
       criteriaCompareCacheDisposable.dispose()
       formulaLexerFixDisposable.dispose()
+      definedNameOperandDisposable.dispose()
       sheetRenameFixDisposable.dispose()
       selectionWrapGuardDisposable.dispose()
       arrowCollapseDisposable.dispose()
