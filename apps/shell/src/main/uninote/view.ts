@@ -60,7 +60,7 @@ export interface NoteHost {
   holdLock(
     key: string,
     lock: EditLockSession,
-    owner: { deploymentId: string; accountId: string },
+    owner: { deploymentId: string; accountId: string; deviceSessionId: string },
   ): () => void
 }
 interface Page {
@@ -481,6 +481,7 @@ export async function openNativeNote(
   const releaseLock = host.holdLock(key, lock, {
     deploymentId: id.deploymentId,
     accountId: id.accountId,
+    deviceSessionId: id.deviceSessionId,
   })
   pages.set(wcId, page)
   wc.once('destroyed', () => {

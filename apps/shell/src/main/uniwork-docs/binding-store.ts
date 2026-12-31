@@ -61,6 +61,9 @@ export interface LastOwner {
   deploymentId: string
 }
 
+/** an owner as a live push names it: with the sign-in it holds now */
+export type SessionOwner = LastOwner & { deviceSessionId?: string }
+
 export interface Binding {
   /** the schema this build reads and writes; schema 1 is upgraded on the next write */
   schema: 2

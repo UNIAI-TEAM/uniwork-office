@@ -294,7 +294,11 @@ export class AccountBoundary {
 
   private async enforceOnce(owner: LastOwner): Promise<void> {
     const key = ownerKey(owner)
-    if (this.enforced === key) return
+    if (this.enforced === key) {
+      // the same account signed in again: that is the sign-in a later switch leaves
+      this.lastOwner = owner
+      return
+    }
     const previous = this.lastOwner
     this.lastOwner = owner
     const foreign = this.notOwnedBy(owner)
