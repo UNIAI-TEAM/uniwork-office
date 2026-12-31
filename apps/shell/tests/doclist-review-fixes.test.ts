@@ -106,6 +106,20 @@ const click = async (el: Element | null | undefined) => {
   await flush()
 }
 
+const type = async (sel: string, value: string) => {
+  const input = q<HTMLInputElement>(sel)!
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  await act(async () => {
+    set.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  // the search waits for the typing to stop
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 450))
+  })
+  await flush()
+}
+
 const file = (id: string, title = `${id}.docx`): DocumentsHomeDoc => ({
   id,
   workspaceId: 'ws-1',
@@ -151,6 +165,36 @@ describe('Chia sẻ: a folder on screen is counted', () => {
     )
     await mount('shared-with-me')
     expect(q('.dh-tab[data-tab="shared-with-me"]')!.textContent).toBe('Với tôi · 1')
+    // the folder card is what was shared: the screen must not also say nothing was
+    expect(q('.dh-folder-card')).not.toBeNull()
+    expect(q('.dh-empty-state')).toBeNull()
+    expect(q('.dh-docs-section')).toBeNull()
+  })
+
+  it('says nothing is missing under a search that finds only a folder', async () => {
+    api.uniworkSearchDocuments!.mockImplementation(async () =>
+      ok({ items: [{ ...file('d-1', 'Hồ sơ'), kind: 'folder' }], nextCursor: null }),
+    )
+    await mount()
+    await type('.dh-search-input', 'Hồ sơ')
+    expect(q('.dh-folder-card')).not.toBeNull()
+    expect(q('.dh-docs-section')).toBeNull()
+    expect(host.textContent).not.toContain('Không tìm thấy')
+  })
+
+  it('a folder holding only folders shows them without an empty list under them', async () => {
+    api.uniworkFolderTree!.mockImplementation(async () =>
+      ok([{ id: 'plans', title: 'Giáo án', kind: 'folder', parentId: null, children: [] }]),
+    )
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({
+        items: [{ ...file('d-1', 'Khối 6'), kind: 'folder', format: null, parentId: 'plans' }],
+        nextCursor: null,
+      }),
+    )
+    await mount('workspace', { initialFolderId: 'plans' })
+    expect(q('.dh-folder-card')).not.toBeNull()
+    expect(q('.dh-docs-section')).toBeNull()
   })
 })
 

@@ -2858,6 +2858,16 @@ export function DocumentsHome({
               : emptyMessageKey === 'uhEmptyTrash'
                 ? 'uhEmptyTrashHint'
                 : null
+  // the web's hideDocuments: folder cards on screen are what this place or this search holds, so
+  // no empty list stands under them (the home says instead that nothing sits outside its folders)
+  const hideDocuments =
+    !shelfView &&
+    folders.length > 0 &&
+    tableRows.length === 0 &&
+    (query.length > 0 ||
+      (!hasActiveFilters(filters) &&
+        !(subView === 'workspace' && folderId === null) &&
+        !(subView === 'recent' && recentSegment !== 'all')))
   // beside an open folder's name, as the web: its latest editors and how many items it holds
   const headCount =
     folderId !== null && page.status === 'ready' && query.length === 0
@@ -3688,223 +3698,228 @@ export function DocumentsHome({
                   </section>
                 )}
 
-                <section
-                  className={`dh-section dh-docs-section${shelfView ? ' dh-shelved-section' : ''} uwf-list`}
-                  aria-label={shelfView ? t('uhNavArchive') : t('uhSectionDocuments')}
-                >
-                  {/* as the web, only the home and folders head the table; a collection screen has its title */}
-                  {layoutView && (
-                    <div className="dh-section-head">
-                      <span className="dh-section-title">{t('uhSectionDocuments')}</span>
-                      <span className="dh-section-count">{tableRows.length}</span>
-                    </div>
-                  )}
-
-                  {tableRows.length === 0 ? (
-                    shelfView && query.length === 0 ? (
-                      <div className="dh-empty dh-shelved-empty" role="status">
-                        <p className="dh-shelved-empty-title">
-                          {hasActiveFilters(filters) || shelvedBy !== null
-                            ? t('uhShelvedNoMatchTitle')
-                            : t('uhShelvedEmptyTitle')}
-                        </p>
-                        <p className="dh-shelved-empty-desc">
-                          {hasActiveFilters(filters) || shelvedBy !== null
-                            ? t('uhShelvedNoMatchDesc')
-                            : t('uhShelvedEmptyDesc')}
-                        </p>
+                {!hideDocuments && (
+                  <section
+                    className={`dh-section dh-docs-section${shelfView ? ' dh-shelved-section' : ''} uwf-list`}
+                    aria-label={shelfView ? t('uhNavArchive') : t('uhSectionDocuments')}
+                  >
+                    {/* as the web, only the home and folders head the table; a collection screen has its title */}
+                    {layoutView && (
+                      <div className="dh-section-head">
+                        <span className="dh-section-title">{t('uhSectionDocuments')}</span>
+                        <span className="dh-section-count">{tableRows.length}</span>
                       </div>
-                    ) : // V-STATES F-09: a search with no hit is the shared empty state with Xóa tìm kiếm
-                    query.length > 0 ? (
-                      autoLoadingSearchPages || page.nextCursor !== null ? null : (
-                        <ListState
-                          kind="empty"
-                          glyph="search"
-                          returnFocus={focusSearch}
-                          title={t('dlSearchNoResults', { query })}
-                          hint={
-                            hasActiveFilters(filters) ||
-                            (shelfView && shelvedBy !== null) ||
-                            (subView === 'recent' && recentSegment !== 'all')
-                              ? t('uhEmptyFiltered')
-                              : undefined
-                          }
-                          action={{ label: t('searchClear'), onClick: () => setSearchDraft('') }}
-                        />
+                    )}
+
+                    {tableRows.length === 0 ? (
+                      shelfView && query.length === 0 ? (
+                        <div className="dh-empty dh-shelved-empty" role="status">
+                          <p className="dh-shelved-empty-title">
+                            {hasActiveFilters(filters) || shelvedBy !== null
+                              ? t('uhShelvedNoMatchTitle')
+                              : t('uhShelvedEmptyTitle')}
+                          </p>
+                          <p className="dh-shelved-empty-desc">
+                            {hasActiveFilters(filters) || shelvedBy !== null
+                              ? t('uhShelvedNoMatchDesc')
+                              : t('uhShelvedEmptyDesc')}
+                          </p>
+                        </div>
+                      ) : // V-STATES F-09: a search with no hit is the shared empty state with Xóa tìm kiếm
+                      query.length > 0 ? (
+                        autoLoadingSearchPages || page.nextCursor !== null ? null : (
+                          <ListState
+                            kind="empty"
+                            glyph="search"
+                            returnFocus={focusSearch}
+                            title={t('dlSearchNoResults', { query })}
+                            hint={
+                              hasActiveFilters(filters) ||
+                              (shelfView && shelvedBy !== null) ||
+                              (subView === 'recent' && recentSegment !== 'all')
+                                ? t('uhEmptyFiltered')
+                                : undefined
+                            }
+                            action={{ label: t('searchClear'), onClick: () => setSearchDraft('') }}
+                          />
+                        )
+                      ) : (
+                        <div className="dh-empty-state" role="status">
+                          <span className="dh-empty-tile" aria-hidden="true">
+                            <svg
+                              width="20"
+                              height="20"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2" />
+                            </svg>
+                          </span>
+                          <p className="dh-empty">{emptyMessage}</p>
+                          {emptyHintKey && <p className="dh-empty-desc">{t(emptyHintKey)}</p>}
+                          {emptyFolderId !== null &&
+                            openFolderCreatable &&
+                            emptyHintKey === 'uhEmptyUploadHint' && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary dh-empty-action"
+                                onClick={createFolderHere}
+                              >
+                                <svg
+                                  width="14"
+                                  height="14"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.5"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M12 10v6M9 13h6M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+                                </svg>
+                                {t('ufNewFolder')}
+                              </button>
+                            )}
+                        </div>
                       )
                     ) : (
-                      <div className="dh-empty-state" role="status">
-                        <span className="dh-empty-tile" aria-hidden="true">
-                          <svg
-                            width="20"
-                            height="20"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2" />
-                          </svg>
-                        </span>
-                        <p className="dh-empty">{emptyMessage}</p>
-                        {emptyHintKey && <p className="dh-empty-desc">{t(emptyHintKey)}</p>}
-                        {emptyFolderId !== null &&
-                          openFolderCreatable &&
-                          emptyHintKey === 'uhEmptyUploadHint' && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary dh-empty-action"
-                              onClick={createFolderHere}
-                            >
-                              <svg
-                                width="14"
-                                height="14"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
-                              >
-                                <path d="M12 10v6M9 13h6M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-                              </svg>
-                              {t('ufNewFolder')}
-                            </button>
-                          )}
+                      <>
+                        <BulkBar
+                          screen={screen}
+                          docs={selectedDocs}
+                          busy={bulkBusy || zipBusy || bulkMove.busy}
+                          canShare={shareAvailable}
+                          canDownload={zipAvailable}
+                          canPurge={canPurgeDocuments()}
+                          onAction={onBulkAction}
+                          onClear={() => setSelected(new Set())}
+                        />
+                        {gridView ? (
+                          <DocGrid
+                            screen={screen}
+                            rows={tableRows}
+                            sort={docSort}
+                            selected={selected}
+                            onSelectedChange={setSelected}
+                            anchor={rangeAnchor}
+                            label={t('uhSectionDocuments')}
+                            openingId={openingId}
+                            openMenuId={openMenuId}
+                            onOpenMenuChange={setOpenMenuId}
+                            menuFor={rowMenuFor}
+                            onOpen={(doc) => void openDoc(doc)}
+                            rename={
+                              docRename
+                                ? {
+                                    docId: docRename.doc.id,
+                                    error: docRename.error,
+                                    busy: docRename.busy,
+                                    onSave: (value) =>
+                                      void handleSaveDocRename(docRename.doc, value),
+                                    onCancel: () => setDocRename(null),
+                                    onEdit: () =>
+                                      setDocRename((prev) =>
+                                        prev ? { ...prev, error: null } : null,
+                                      ),
+                                  }
+                                : undefined
+                            }
+                          />
+                        ) : (
+                          <DocList
+                            screen={screen}
+                            rows={tableRows}
+                            sort={flatActivitySort ? defaultSort('workspace') : docSort}
+                            onSortChange={setDocSort}
+                            moreToLoad={page.nextCursor !== null}
+                            selected={selected}
+                            onSelectedChange={setSelected}
+                            anchor={rangeAnchor}
+                            label={
+                              shelfView
+                                ? t('uhNavArchive')
+                                : elsewhereView
+                                  ? currentHeading
+                                  : t('uhSectionDocuments')
+                            }
+                            openingId={trashView ? null : openingId}
+                            openMenuId={openMenuId}
+                            onOpenMenuChange={setOpenMenuId}
+                            menuFor={rowMenuFor}
+                            onShare={shareAvailable ? openRowShare : undefined}
+                            actionsFor={
+                              shelfView ? shelfActionsFor : trashView ? trashActionsFor : undefined
+                            }
+                            // UNI-2047 B7: only Starred rows know their star state (the "Sao · ⋯" Sao button)
+                            onUnstar={
+                              starredView && canFavoriteDocuments()
+                                ? (doc) => void handleFavorite(doc, false)
+                                : undefined
+                            }
+                            onOpen={(doc) => void openDoc(doc)}
+                            sublineFor={trashView ? undefined : sublineFor}
+                            groups={subView !== 'trash' || trashView}
+                            rename={
+                              docRename
+                                ? {
+                                    docId: docRename.doc.id,
+                                    error: docRename.error,
+                                    busy: docRename.busy,
+                                    onSave: (value) =>
+                                      void handleSaveDocRename(docRename.doc, value),
+                                    onCancel: () => setDocRename(null),
+                                    onEdit: () =>
+                                      setDocRename((prev) =>
+                                        prev ? { ...prev, error: null } : null,
+                                      ),
+                                  }
+                                : undefined
+                            }
+                            renderSource={(source, columns) => (
+                              <DocumentsSourceRow
+                                key={`source:${source.id}`}
+                                source={source}
+                                columns={columns}
+                                menuOpen={openMenuId === `source:${source.id}`}
+                                onMenuOpenChange={(o) =>
+                                  setOpenMenuId(o ? `source:${source.id}` : null)
+                                }
+                                onOpen={(src) => void openSourceFile(src)}
+                                onDownload={(src) => void downloadSourceFile(src)}
+                              />
+                            )}
+                          />
+                        )}
+                      </>
+                    )}
+
+                    {page.moreError && (
+                      <p className="uw-pick-more-error" role="alert">
+                        {t(UNIWORK_ERROR_KEYS[page.moreError])}
+                      </p>
+                    )}
+
+                    {(page.nextCursor || (elsewhereView && sources.nextCursor)) && (
+                      <div className="dh-load-more-row">
+                        <button
+                          type="button"
+                          className="btn btn-secondary uw-pick-more"
+                          disabled={page.loadingMore || sources.loadingMore}
+                          onClick={loadMore}
+                        >
+                          {page.loadingMore || sources.loadingMore
+                            ? t('uwPickLoadingMore')
+                            : t('uhLoadMore')}
+                        </button>
                       </div>
-                    )
-                  ) : (
-                    <>
-                      <BulkBar
-                        screen={screen}
-                        docs={selectedDocs}
-                        busy={bulkBusy || zipBusy || bulkMove.busy}
-                        canShare={shareAvailable}
-                        canDownload={zipAvailable}
-                        canPurge={canPurgeDocuments()}
-                        onAction={onBulkAction}
-                        onClear={() => setSelected(new Set())}
-                      />
-                      {gridView ? (
-                        <DocGrid
-                          screen={screen}
-                          rows={tableRows}
-                          sort={docSort}
-                          selected={selected}
-                          onSelectedChange={setSelected}
-                          picked={gridPickRef}
-                          label={t('uhSectionDocuments')}
-                          openingId={openingId}
-                          openMenuId={openMenuId}
-                          onOpenMenuChange={setOpenMenuId}
-                          menuFor={rowMenuFor}
-                          onOpen={(doc) => void openDoc(doc)}
-                          rename={
-                            docRename
-                              ? {
-                                  docId: docRename.doc.id,
-                                  error: docRename.error,
-                                  busy: docRename.busy,
-                                  onSave: (value) => void handleSaveDocRename(docRename.doc, value),
-                                  onCancel: () => setDocRename(null),
-                                  onEdit: () =>
-                                    setDocRename((prev) =>
-                                      prev ? { ...prev, error: null } : null,
-                                    ),
-                                }
-                              : undefined
-                          }
-                        />
-                      ) : (
-                        <DocList
-                          screen={screen}
-                          rows={tableRows}
-                          sort={flatActivitySort ? defaultSort('workspace') : docSort}
-                          onSortChange={setDocSort}
-                          moreToLoad={page.nextCursor !== null}
-                          selected={selected}
-                          onSelectedChange={setSelected}
-                          label={
-                            shelfView
-                              ? t('uhNavArchive')
-                              : elsewhereView
-                                ? currentHeading
-                                : t('uhSectionDocuments')
-                          }
-                          openingId={trashView ? null : openingId}
-                          openMenuId={openMenuId}
-                          onOpenMenuChange={setOpenMenuId}
-                          menuFor={rowMenuFor}
-                          onShare={shareAvailable ? openRowShare : undefined}
-                          actionsFor={
-                            shelfView ? shelfActionsFor : trashView ? trashActionsFor : undefined
-                          }
-                          // UNI-2047 B7: only Starred rows know their star state (the "Sao · ⋯" Sao button)
-                          onUnstar={
-                            starredView && canFavoriteDocuments()
-                              ? (doc) => void handleFavorite(doc, false)
-                              : undefined
-                          }
-                          onOpen={(doc) => void openDoc(doc)}
-                          sublineFor={trashView ? undefined : sublineFor}
-                          groups={subView !== 'trash' || trashView}
-                          rename={
-                            docRename
-                              ? {
-                                  docId: docRename.doc.id,
-                                  error: docRename.error,
-                                  busy: docRename.busy,
-                                  onSave: (value) => void handleSaveDocRename(docRename.doc, value),
-                                  onCancel: () => setDocRename(null),
-                                  onEdit: () =>
-                                    setDocRename((prev) =>
-                                      prev ? { ...prev, error: null } : null,
-                                    ),
-                                }
-                              : undefined
-                          }
-                          renderSource={(source, columns) => (
-                            <DocumentsSourceRow
-                              key={`source:${source.id}`}
-                              source={source}
-                              columns={columns}
-                              menuOpen={openMenuId === `source:${source.id}`}
-                              onMenuOpenChange={(o) =>
-                                setOpenMenuId(o ? `source:${source.id}` : null)
-                              }
-                              onOpen={(src) => void openSourceFile(src)}
-                              onDownload={(src) => void downloadSourceFile(src)}
-                            />
-                          )}
-                        />
-                      )}
-                    </>
-                  )}
-
-                  {page.moreError && (
-                    <p className="uw-pick-more-error" role="alert">
-                      {t(UNIWORK_ERROR_KEYS[page.moreError])}
-                    </p>
-                  )}
-
-                  {(page.nextCursor || (elsewhereView && sources.nextCursor)) && (
-                    <div className="dh-load-more-row">
-                      <button
-                        type="button"
-                        className="btn btn-secondary uw-pick-more"
-                        disabled={page.loadingMore || sources.loadingMore}
-                        onClick={loadMore}
-                      >
-                        {page.loadingMore || sources.loadingMore
-                          ? t('uwPickLoadingMore')
-                          : t('uhLoadMore')}
-                      </button>
-                    </div>
-                  )}
-                </section>
+                    )}
+                  </section>
+                )}
 
                 {dropNote === 'row' && (
                   <div className="dh-drop-row">
