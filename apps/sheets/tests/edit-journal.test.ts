@@ -1441,6 +1441,63 @@ describe('workbook protection / theme / protected-range journaling', () => {
   })
 })
 
+describe('recordStructuralOp print ranges', () => {
+  it('moves a newly set print area with the table, including its last column, and back on undo', () => {
+    const journal = createEditJournal()
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 0, count: 3 })
+    recordPageSetup(journal, 'sheet-1', { printArea: 'A1:F4', colBreaks: [3] })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-cols', index: 0, count: 1 })
+    expect(toSavePageSetupStates(journal)).toEqual([
+      { sheetId: 'sheet-1', printArea: 'B1:G4', colBreaks: [4] },
+    ])
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-cols', index: 0, count: 1 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: 'A1:F4', colBreaks: [3] })
+  })
+
+  it('keeps repeated headers aligned and clears ranges when all their rows are removed', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { printArea: 'A2:F6', printTitles: '2:3' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 1, count: 2 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: 'A4:F8', printTitles: '4:5' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-rows', index: 3, count: 5 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: null, printTitles: null })
+  })
+
+  it('gives back the print ranges that a removal cut off when it is undone', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { printArea: 'A2:F6', printTitles: '2:3' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-rows', index: 0, count: 8 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: null, printTitles: null })
+    const rows = { kind: 'insert-rows', index: 0, count: 8 } as const
+    recordStructuralOp(journal, 'sheet-1', rows, undefined, true)
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: 'A2:F6', printTitles: '2:3' })
+
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-cols', index: 4, count: 4 })
+    expect(journal.pageSetup.get('sheet-1')?.printArea).toBe('A2:D6')
+    const columns = { kind: 'insert-cols', index: 4, count: 4 } as const
+    recordStructuralOp(journal, 'sheet-1', columns, undefined, true)
+    expect(journal.pageSetup.get('sheet-1')?.printArea).toBe('A2:F6')
+  })
+
+  it('gives back the print ranges from before a row move when the move is undone', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { printArea: 'A1:F4', printTitles: '1:2' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'move-rows', index: 1, count: 1, before: 10 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: 'A1:F10', printTitles: '1:10' })
+    const back = { kind: 'move-rows', index: 9, count: 1, before: 1 } as const
+    recordStructuralOp(journal, 'sheet-1', back, undefined, true)
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: 'A1:F4', printTitles: '1:2' })
+    expect(journal.structuralOps.has('sheet-1')).toBe(false)
+  })
+
+  it('drops over-limit title rows without enumerating an entire sheet', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { printTitles: '1:1048576' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-rows', index: 0, count: 1 })
+    expect(journal.pageSetup.get('sheet-1')?.printTitles).toBeNull()
+  })
+})
+
 describe('recordStructuralOp page-break remapping', () => {
   it('shifts journaled breaks through inserts and drops deleted ones', () => {
     const journal = createEditJournal()
