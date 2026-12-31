@@ -692,7 +692,10 @@ export function applyRevisions(
       const node = tr.doc.nodeAt(nodePos)
       if (!node) continue
       if (removeNode) {
-        if (tr.doc.childCount > 1) tr.delete(nodePos, nodePos + node.nodeSize)
+        const end = nodePos + node.nodeSize
+        // the last block of the document leaves an empty paragraph behind
+        if (tr.doc.childCount > 1) tr.delete(nodePos, end)
+        else tr.replaceWith(nodePos, end, state.schema.nodes.docParagraph.create())
       } else {
         tr.setNodeMarkup(nodePos, undefined, {
           ...node.attrs,

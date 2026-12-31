@@ -7,6 +7,7 @@
  * paragraph, rejecting an insertion removes it; the other two keep it and drop
  * the markers.
  */
+import { applyTrackedChangesXml } from './revision-xml'
 import type { RevisionInfo } from './types'
 
 export type PictureParagraphRevision = { kind: 'ins' | 'del' } & RevisionInfo
@@ -56,12 +57,7 @@ export function pictureParagraphRevision(xml: string): PictureParagraphRevision 
  * mark's marker goes, and deleted text is ordinary text again.
  */
 export function dropPictureParagraphRevision(xml: string, kind: 'ins' | 'del'): string {
-  let out = xml
-    .replace(new RegExp(`<w:${kind}\\b[^>]*/>`, 'g'), '')
-    .replace(new RegExp(`<w:${kind}\\b[^>]*>([\\s\\S]*?)</w:${kind}>`, 'g'), '$1')
-  if (kind === 'del') {
-    out = out.replace(/<w:delText\b([^>]*)>/g, '<w:t$1>').replace(/<\/w:delText>/g, '</w:t>')
-  }
-  // a mark rPr left empty by the marker's removal
-  return out.replace(/<w:rPr>\s*<\/w:rPr>/g, '')
+  return kind === 'del'
+    ? applyTrackedChangesXml(xml, 'reject', { type: 'deletion' }).xml
+    : applyTrackedChangesXml(xml, 'accept', { type: 'insertion' }).xml
 }

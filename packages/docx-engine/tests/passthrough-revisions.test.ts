@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyTrackedChangesXml, parseDocx, readTrackedChangeRecords } from '../src/index'
+import { hfFieldsEditable } from '../src/parse-props'
 import { buildDocx } from './helpers/build-docx'
 
 const AT = 'w:author="A" w:date="2026-01-01T00:00:00Z"'
@@ -130,5 +131,21 @@ describe('passthrough block revision records', () => {
     expect(xml).toContain('link text')
     expect(xml).not.toContain('<w:ins ')
     expect(xml).not.toContain(' other')
+  })
+})
+
+describe('a deletion inside a field result in a header', () => {
+  const run = (inner: string) => `<w:r>${inner}</w:r>`
+  const field = (result: string) =>
+    `<w:p>${run('<w:fldChar w:fldCharType="begin"/>')}${run('<w:instrText> PAGE </w:instrText>')}` +
+    `${run('<w:fldChar w:fldCharType="separate"/>')}${result}${run('<w:fldChar w:fldCharType="end"/>')}</w:p>`
+  const struck = `<w:del w:id="3" ${AT}>${run('<w:delText>1</w:delText>')}</w:del>`
+
+  it('keeps the paragraph on its original bytes, a complex or a simple field', () => {
+    expect(hfFieldsEditable(field(run('<w:t>1</w:t>')))).toBe(true)
+    expect(hfFieldsEditable(field(struck + run('<w:t>2</w:t>')))).toBe(false)
+    expect(
+      hfFieldsEditable(`<w:p><w:fldSimple w:instr=" PAGE ">${struck}</w:fldSimple></w:p>`),
+    ).toBe(false)
   })
 })

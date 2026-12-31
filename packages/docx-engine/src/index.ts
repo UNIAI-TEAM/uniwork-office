@@ -312,6 +312,8 @@ export {
   applyTrackedChangesXml,
   cleanMoveRangeMarkers,
   countTrackedChangesXml,
+  isWhollyDeletedParagraph,
+  unwrapBlockRevision,
   dropStoryOwnedRecords,
   readPropChangeXml,
   readTrackedChangeRecords,

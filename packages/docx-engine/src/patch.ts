@@ -6,7 +6,10 @@ import JSZip from 'jszip'
 import {
   applyRevisionResolutions,
   cleanMoveRangeMarkers,
+  deletedTextXml,
+  hasRunOutsideChange,
   resolvePropChangeXml,
+  splitBlockShell,
 } from './revision-xml'
 import { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
 import {
@@ -2174,26 +2177,29 @@ export async function saveDocx(
       const injected = injectInkRunsIntoParagraph(xml, blockInks.map(inkRunXml).join(''))
       if (injected !== null) xml = injected
     }
-    if (fb.revision && !new RegExp(`^<w:${fb.revision.kind}(?:\\s|>)`).test(xml)) {
-      const revision = fb.revision
-      const attrs =
-        ` w:id="${escapeXmlAttr(revision.id ?? '0')}"` +
-        ` w:author="${escapeXmlAttr(revision.author)}"` +
-        (revision.date ? ` w:date="${escapeXmlAttr(revision.date)}"` : '') +
-        (revision.dateUtc ? ` w16du:dateUtc="${escapeXmlAttr(revision.dateUtc)}"` : '')
+    if (fb.revision) {
+      const { kind, paragraphMarkOnly } = fb.revision
+      const attrs = revisionAttributes(fb.revision)
+      // a control that opens or closes on this block stays around the record
+      const { head, body, tail } = splitBlockShell(xml)
+      const paragraph = /^<w:p[\s/>]/.test(body)
       // Word's shape for a whole text paragraph is the run marks plus the
       // record on the paragraph mark (w:pPr/w:rPr) — a w:ins wrapper around
       // w:p is the shape for tables, and neither Word nor LibreOffice
       // resolves it as a tracked change on a paragraph. A paragraph without
       // run marks of its own (a deleted image paragraph has none to carry
-      // the strikethrough) stays on the wrapper.
-      if (
-        /^<w:p[\s/>]/.test(xml) &&
-        (revision.paragraphMarkOnly || new RegExp(`<w:${revision.kind}[\\s>]`).test(xml))
-      ) {
-        xml = markParagraphRevision(xml, revision.kind, attrs)
+      // the strikethrough), or with content its marks leave out, stays on the
+      // wrapper.
+      const marked =
+        new RegExp(`<w:${kind}[\\s>]`).test(body) &&
+        (fb.kind === 'generated' || !hasRunOutsideChange(body, kind))
+      if (new RegExp(`^<w:${kind}[\\s>]`).test(body)) {
+        // wrapped in the file already
+      } else if (paragraph && (paragraphMarkOnly || marked)) {
+        xml = head + markParagraphRevision(body, kind, attrs) + tail
       } else {
-        xml = `<w:${revision.kind}${attrs}>${xml}</w:${revision.kind}>`
+        const held = kind === 'del' ? deletedTextXml(body) : body
+        xml = `${head}<w:${kind}${attrs}>${held}</w:${kind}>${tail}`
       }
     }
     if (fbDocxIndex !== undefined && fb.kind !== 'original') {
@@ -3690,6 +3696,12 @@ export function nextBookmarkIdAllocator(documentXml: string): (name: string) => 
   let next = maxBookmarkId(documentXml) + 1
   return () => next++
 }
+
+const revisionAttributes = (revision: RevisionInfo): string =>
+  ` w:id="${escapeXmlAttr(revision.id ?? '0')}"` +
+  ` w:author="${escapeXmlAttr(revision.author)}"` +
+  (revision.date ? ` w:date="${escapeXmlAttr(revision.date)}"` : '') +
+  (revision.dateUtc ? ` w16du:dateUtc="${escapeXmlAttr(revision.dateUtc)}"` : '')
 
 /**
  * Marks the paragraph mark of a whole inserted/deleted paragraph: the record

@@ -503,6 +503,7 @@ function simpleInstruction(attrs: string): string | undefined {
 export function hfFieldsEditable(xml: string): boolean {
   if (!/<w:(?:fldChar|fldSimple|instrText)\b/.test(xml)) return true
   if (!fieldCharsBalanced(xml) || fieldsNested(xml) || !deletedFieldsWhole(xml)) return false
+  if (hasDeletionInsideField(xml)) return false
   const simple: string[] = []
   let depth = 0
   let complex = 0

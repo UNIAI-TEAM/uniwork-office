@@ -71,6 +71,9 @@ import {
   rawPPrOf,
   patchParagraphText,
   dropPictureParagraphRevision,
+  unwrapBlockRevision,
+  countTrackedChangesXml,
+  isWhollyDeletedParagraph,
 } from '@genoffice/docx-engine'
 import { t } from '../i18n/locale'
 import { symbolFontCovers } from '../font-check'
@@ -1116,8 +1119,8 @@ function paragraphText(node: PmNode): string {
  *  wrapper around the block unwraps; a picture paragraph whose runs and mark
  *  carry the change (Word's form) loses the markers, its content kept */
 function unwrapBlockRevisionXml(xml: string, kind?: 'ins' | 'del'): string {
-  const match = /^<w:(ins|del)\b[^>]*>([\s\S]*)<\/w:\1>$/.exec(xml)
-  if (match) return match[2]
+  const unwrapped = unwrapBlockRevision(xml)
+  if (unwrapped !== null) return unwrapped
   return kind ? dropPictureParagraphRevision(xml, kind) : xml
 }
 
@@ -2275,8 +2278,6 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
     if (node.type === 'docProtected') {
       const idx = node.attrs?.docxIndex as number | null
       if (idx !== null && idx !== undefined && originalByIndex.has(idx) && !usedIndexes.has(idx)) {
-        usedIndexes.add(idx)
-        mapAnchor(idx)
         const fromFileBlock = originalByIndex.get(idx)!
         // Apply the equation edit to the paragraph after accepting its tracked insertion.
         const editedBase =
@@ -2312,9 +2313,29 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
           }
           const resolved = applyRevisionResolutions(original.originalXml, steps)
           if (resolved !== original.originalXml) {
+            // A deleted field paragraph can be one member of a content control.
+            // Let the surviving members carry the shell when its mark and runs are gone.
+            const shell = original.sdtShell
+            if (
+              shell &&
+              original.type === 'passthrough' &&
+              steps.every((step) => step.mode === 'accept') &&
+              countTrackedChangesXml(resolved) === 0
+            ) {
+              const body = original.originalXml.slice(
+                shell.openXml.length,
+                original.originalXml.length - shell.closeXml.length,
+              )
+              if (isWhollyDeletedParagraph(body)) {
+                changedCount++
+                continue
+              }
+            }
             resolvedBase = resolved
           }
         }
+        usedIndexes.add(idx)
+        mapAnchor(idx)
         const stepBase = resolvedBase ?? original.originalXml
         const sectMode = original.sectPrChange
           ? sectPrChangeMode(node.attrs?.sectPrChange as string | null | undefined)
