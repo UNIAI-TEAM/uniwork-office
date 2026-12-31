@@ -1,0 +1,309 @@
+/** @vitest-environment jsdom */
+import { act, createElement as h } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { asAskUniProposal, type AskUniProposal } from '@genoffice/ai-provider/askuni'
+import type { AskUniProposalApi } from '../src/ask-uni'
+import { AskUniProposalCard } from '../src/ask-uni/proposals/AskUniProposalCard'
+import { useProposalPatches } from '../src/ask-uni/proposals/use-proposal-patches'
+
+// Mind's proposal card (UNI-3062): what it draws of the server's rows, and what a press sends.
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const T1 = '2027-01-01T03:00:00.000001Z'
+const T2 = '2027-01-01T03:00:09Z'
+
+function row(id: string, over: Record<string, unknown> = {}): AskUniProposal {
+  return asAskUniProposal({
+    id,
+    messageId: 'm1',
+    position: Number(id.slice(1)),
+    tool: 'create_task',
+    level: 'l1',
+    mode: 'ask',
+    status: 'pending',
+    updatedAt: T1,
+    preview: {
+      target: { kind: 'task', id: '', title: `Việc ${id}` },
+      fields: [{ field: 'title', type: 'text', from: null, to: `Tên ${id}`, options: [] }],
+    },
+    ...over,
+  })!
+}
+
+const applied = (id: string, over: Record<string, unknown> = {}) =>
+  row(id, { status: 'applied', canUndo: true, updatedAt: T2, ...over })
+
+type FakeApi = { [K in keyof AskUniProposalApi]: Mock } & AskUniProposalApi
+
+function fakeApi(): FakeApi {
+  const done = async () => ({ ok: true as const, rows: [] })
+  return {
+    apply: vi.fn(done),
+    reject: vi.fn(done),
+    undo: vi.fn(done),
+    edit: vi.fn(done),
+    applyMany: vi.fn(done),
+    lookup: vi.fn(async () => []),
+    openWeb: vi.fn(async () => true),
+  } as never
+}
+
+function Card(props: { rows: AskUniProposal[]; api?: AskUniProposalApi; readOnly?: boolean }) {
+  const patches = useProposalPatches()
+  return h(AskUniProposalCard, {
+    conversationId: 'c1',
+    messageId: 'm1',
+    proposals: props.rows,
+    patches,
+    api: props.api,
+    readOnly: props.readOnly ?? false,
+    lang: 'vi',
+    onOpen: () => {},
+  })
+}
+
+let host: HTMLDivElement
+let root: Root
+let api: FakeApi
+
+const mount = async (rows: AskUniProposal[], props: { readOnly?: boolean; api?: null } = {}) => {
+  await act(async () => {
+    root.render(
+      h(Card, {
+        rows,
+        ...(props.api === null ? {} : { api }),
+        readOnly: props.readOnly,
+      }),
+    )
+  })
+}
+const buttons = () => [...host.querySelectorAll('button')]
+const button = (name: string) =>
+  buttons().find((b) => b.textContent === name || b.getAttribute('aria-label') === name)
+const press = async (name: string) => {
+  const found = button(name)
+  expect(found, `button ${name}`).toBeDefined()
+  await act(async () => found!.click())
+}
+const rowsShown = () => [...host.querySelectorAll('.askuni-p-row')]
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  api = fakeApi()
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  vi.useRealTimers()
+})
+
+describe('a single row (ask)', () => {
+  it('shows the web’s words and sends exactly the version it showed', async () => {
+    api.apply.mockResolvedValue({ ok: true, rows: [applied('r1')] })
+    await mount([row('r1')])
+    expect(host.textContent).toContain('Mind đề xuất · cần bạn xác nhận')
+    expect(host.textContent).toContain('Tên r1')
+    expect(buttons().map((b) => b.textContent)).toEqual(['Áp dụng', 'Sửa', 'Bỏ qua'])
+    await press('Áp dụng')
+    expect(api.apply).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'c1',
+      messageId: 'm1',
+      proposalId: 'r1',
+      seenUpdatedAt: T1,
+    })
+    expect(host.textContent).toContain('Đã áp dụng')
+    expect(button('Hoàn tác')).toBeDefined()
+    expect(button('Áp dụng')).toBeUndefined()
+  })
+
+  it('takes no second press while the first one runs', async () => {
+    const answer = Promise.withResolvers<{ ok: true; rows: AskUniProposal[] }>()
+    api.apply.mockReturnValue(answer.promise)
+    await mount([row('r1')])
+    await press('Áp dụng')
+    await press('Áp dụng')
+    await press('Bỏ qua')
+    expect(api.apply).toHaveBeenCalledTimes(1)
+    expect(api.reject).not.toHaveBeenCalled()
+    await act(async () => answer.resolve({ ok: true, rows: [applied('r1')] }))
+  })
+
+  it('says a lost answer is unknown, shows nothing as done and sends nothing again', async () => {
+    api.apply.mockResolvedValue({ ok: false, error: 'unknown_outcome', rows: [] })
+    await mount([row('r1')])
+    await press('Áp dụng')
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      'Chưa rõ kết quả. Mở đối tượng để kiểm tra.',
+    )
+    expect(host.textContent).not.toContain('Đã áp dụng')
+    expect(api.apply).toHaveBeenCalledTimes(1)
+  })
+
+  it('words a refusal as the web does and repaints the row the server answered', async () => {
+    api.apply.mockResolvedValue({
+      ok: false,
+      error: 'revision_conflict',
+      rows: [row('r1', { status: 'failed', errorCode: 'revision_conflict', updatedAt: T2 })],
+    })
+    await mount([row('r1')])
+    await press('Áp dụng')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'Đối tượng đã đổi sau khi Mind đề xuất',
+    )
+    // a failed row is decided: the server takes no second apply
+    expect(button('Áp dụng')).toBeUndefined()
+  })
+
+  it.each([
+    ['expired', 'Đã hết hạn'],
+    ['rejected', 'Đã bỏ qua'],
+    ['undone', 'Đã hoàn tác'],
+  ])('folds a %s row into one line with no action', async (status, words) => {
+    await mount([row('r1', { status })])
+    expect(host.textContent).toContain(words)
+    expect(buttons().map((b) => b.getAttribute('aria-label'))).toEqual(['Xem chi tiết'])
+  })
+
+  it('keeps the rows as history when actions are off', async () => {
+    await mount([row('r1'), row('r2')], { readOnly: true })
+    expect(rowsShown()).toHaveLength(2)
+    expect(buttons()).toEqual([])
+  })
+
+  it('sends only what was changed in Sửa', async () => {
+    await mount([row('r1')])
+    await press('Sửa')
+    const input = host.querySelector('input') as HTMLInputElement
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(input, 'Tên mới')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await press('Lưu')
+    expect(api.edit).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'c1',
+      messageId: 'm1',
+      proposalId: 'r1',
+      changes: { title: 'Tên mới' },
+    })
+  })
+})
+
+describe('a row this app cannot show', () => {
+  it.each([
+    ['a tool this version does not know', { tool: 'brand_new_tool' }],
+    ['a tree batch', { tool: 'change_units' }],
+    ['a new Office file', { tool: 'create_office_document' }],
+    ['a device setting', { preview: { device: true } }],
+    ['a row too large to show', { clipped: true }],
+  ])('%s is named, sends the person to the web and runs nothing', async (_what, over) => {
+    await mount([row('r1', over)])
+    expect(button('Áp dụng')).toBeUndefined()
+    expect(button('Sửa')).toBeUndefined()
+    expect(button('Bỏ qua')).toBeUndefined()
+    expect(host.textContent).toContain('Mở UniWork trên web, rồi mở hội thoại này trong lịch sử.')
+    await press('Mở UniWork trên web')
+    expect(api.openWeb).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the undo of one Auto already applied', async () => {
+    await mount([applied('r1', { tool: 'brand_new_tool', mode: 'auto' })])
+    await press('Hoàn tác')
+    expect(api.undo).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'c1',
+      messageId: 'm1',
+      proposalId: 'r1',
+    })
+  })
+
+  it('a host that decides nothing says where to instead', async () => {
+    await mount([row('r1')], { api: null })
+    expect(buttons()).toEqual([])
+    expect(host.textContent).toContain('Mở UniWork trên web')
+  })
+})
+
+describe('what Auto applied', () => {
+  it('is shown as done with its undo', async () => {
+    await mount([applied('r1', { mode: 'auto' })])
+    expect(host.textContent).toContain('Mind đã làm')
+    expect(button('Hoàn tác')).toBeDefined()
+  })
+})
+
+describe('apply all', () => {
+  it('never takes a level-3 row or one the app cannot show, then folds with one undo', async () => {
+    vi.useFakeTimers()
+    const rows = [row('r1'), row('r2'), row('r3', { level: 'l3' }), row('r4', { tool: 'x_new' })]
+    api.applyMany.mockResolvedValue({
+      ok: true,
+      rows: [applied('r1'), applied('r2'), rows[2]!, rows[3]!],
+    })
+    await mount(rows)
+    await press('Áp dụng tất cả')
+    expect(api.applyMany).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'c1',
+      messageId: 'm1',
+      ids: ['r1', 'r2'],
+      shown: rows.map((r) => ({ id: r.id, updatedAt: T1 })),
+    })
+    expect(host.textContent).toContain('Đã áp dụng 2 thay đổi')
+    await press('Hoàn tác 2 thay đổi')
+    expect(api.undo.mock.calls.map(([req]) => (req as { proposalId: string }).proposalId)).toEqual([
+      'r1',
+      'r2',
+    ])
+  })
+
+  it('takes the batch undo away after its time', async () => {
+    vi.useFakeTimers()
+    api.applyMany.mockResolvedValue({ ok: true, rows: [applied('r1'), applied('r2')] })
+    await mount([row('r1'), row('r2')])
+    await press('Áp dụng tất cả')
+    await act(async () => vi.advanceTimersByTime(5000))
+    expect(button('Hoàn tác 2 thay đổi')).toBeUndefined()
+  })
+})
+
+describe('a plan', () => {
+  const plan = (id: string, over: Record<string, unknown> = {}) =>
+    row(id, { mode: 'plan', ...over })
+
+  it('is approved at once for the ticked steps, a level-3 one apart', async () => {
+    const rows = [plan('r1'), plan('r2'), plan('r3', { level: 'l3' })]
+    await mount(rows)
+    expect(host.textContent).toContain('Kế hoạch của Mind · chọn bước cần làm')
+    // the level-3 step keeps its own button and has no checkbox
+    expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(2)
+    expect(buttons().filter((b) => b.textContent === 'Áp dụng')).toHaveLength(1)
+    await act(async () =>
+      (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click(),
+    )
+    await press('Duyệt kế hoạch (1 bước)')
+    expect(api.applyMany).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'c1',
+      messageId: 'm1',
+      ids: ['r2'],
+      shown: rows.map((r) => ({ id: r.id, updatedAt: T1 })),
+    })
+  })
+
+  it('says the plan changed when the server rows moved since they were shown', async () => {
+    api.applyMany.mockResolvedValue({ ok: false, error: 'proposal_changed', rows: [] })
+    await mount([plan('r1'), plan('r2')])
+    await press('Duyệt kế hoạch (2 bước)')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('vừa đổi')
+  })
+
+  it('with a step the app cannot show is approved on the web, never here', async () => {
+    await mount([plan('r1'), plan('r2', { tool: 'create_office_document' })])
+    expect(buttons().some((b) => b.textContent?.startsWith('Duyệt kế hoạch'))).toBe(false)
+    expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
+    expect(button('Áp dụng')).toBeUndefined()
+    expect(host.textContent).toContain('hãy duyệt trên web')
+  })
+})

@@ -5,10 +5,10 @@
  * silence, so a card shows exactly what would be applied or offers no button.
  */
 
-export type AskUniMode = 'ask' | 'plan' | 'auto'
-export const ASKUNI_MODES: readonly AskUniMode[] = ['ask', 'plan', 'auto']
-export const asAskUniMode = (v: unknown): AskUniMode | null =>
-  ASKUNI_MODES.find((m) => m === v) ?? null
+export type AskUniWriteMode = 'ask' | 'plan' | 'auto'
+export const ASKUNI_WRITE_MODES: readonly AskUniWriteMode[] = ['ask', 'plan', 'auto']
+export const asAskUniWriteMode = (v: unknown): AskUniWriteMode | null =>
+  ASKUNI_WRITE_MODES.find((m) => m === v) ?? null
 
 /** the capabilities' `actions`: whether Mind may propose changes, the organization's ceiling, the clamped mode */
 export interface AskUniActionsState {
@@ -279,11 +279,11 @@ export function asAskUniProposalResult(raw: unknown): AskUniProposalResult {
   return { ok: false, error, rows }
 }
 
-export type AskUniModeResult = { ok: true; mode: AskUniMode } | { ok: false; error: string }
+export type AskUniModeResult = { ok: true; mode: AskUniWriteMode } | { ok: false; error: string }
 
 export function asAskUniModeResult(raw: unknown): AskUniModeResult {
   const r = obj(raw)
-  const mode = asAskUniMode(r.mode)
+  const mode = asAskUniWriteMode(r.mode)
   if (r.ok === true && mode) return { ok: true, mode }
   return { ok: false, error: typeof r.error === 'string' ? r.error.slice(0, 64) : 'error' }
 }

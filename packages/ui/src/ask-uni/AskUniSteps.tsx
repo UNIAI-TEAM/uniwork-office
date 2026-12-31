@@ -1,31 +1,179 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
-import type { AskUniStringKey } from '../strings-ask-uni'
+import type { Lang } from '@genoffice/i18n'
+import type { AskUniStep } from '@genoffice/ai-provider/askuni'
+import { Markdown } from '../Markdown'
+import '../markdown.css'
+import { askUniProposalText } from '../strings-ask-uni-proposals'
 import { useAskUniAdapter } from './adapter'
+import { Icon } from './proposals/icons'
+import { plural, proposalText, type ProposalText } from './proposals/values'
 import './ask-uni.css'
 
-// The kinds the server counts that mean something to a reader; "members" and "workload" are not documents.
-const KINDS = ['task', 'meeting', 'document', 'project', 'chat'] as const
-type Kind = (typeof KINDS)[number]
+/**
+ * How Mind got to an answer, as the web draws it (ask-uni-steps.tsx): while the turn runs, one line
+ * that says what it does now; once done, "Xong sau n bước", which opens to the steps in order with
+ * the thinking and the sentence written before each.
+ */
 
-const KEYS: Record<Kind, { one: AskUniStringKey; many: AskUniStringKey }> = {
-  task: { one: 'askUniV2StepTaskOne', many: 'askUniV2StepTaskMany' },
-  meeting: { one: 'askUniV2StepMeetingOne', many: 'askUniV2StepMeetingMany' },
-  document: { one: 'askUniV2StepDocumentOne', many: 'askUniV2StepDocumentMany' },
-  project: { one: 'askUniV2StepProjectOne', many: 'askUniV2StepProjectMany' },
-  chat: { one: 'askUniV2StepChatOne', many: 'askUniV2StepChatMany' },
+/** tools whose step lists by itself while it runs, with the pages it found or read */
+const FILE_STEPS: Record<string, true> = { outline: true, search_file: true, read_file: true }
+
+/** a `read` step's sentence by what it read: the range first, else the kind of object */
+const READ_RANGES: Record<string, string> = {
+  transcript: 'read_transcript',
+  documents: 'read_documents',
+  comments: 'read_comments',
+  pages: 'read_pages',
+  days: 'read_chat',
+  find: 'read_find',
+}
+const READ_REFS: Record<string, string> = {
+  task: 'read_task',
+  meeting: 'read_meeting',
+  document: 'read_document',
+  upload: 'read_document',
+  project: 'read_project',
+  chat: 'read_chat',
+  source: 'read_source',
+  app_object: 'read_app_object',
+}
+/** what a `read` step read, by kind, in the order the summary names them */
+const READ_KINDS = ['meeting', 'minutes', 'task', 'document', 'chat', 'project', 'record'] as const
+type ReadKind = (typeof READ_KINDS)[number]
+const KIND_OF_REF: Record<string, ReadKind> = {
+  meeting: 'meeting',
+  task: 'task',
+  document: 'document',
+  upload: 'document',
+  source: 'document',
+  chat: 'chat',
+  project: 'project',
+  app_object: 'record',
 }
 
-/** "Looked at 24 tasks, 3 meetings" from the summed step counts; collapses to the per-kind lines. */
-export function AskUniSteps({ counts }: { counts: Record<string, number> }): ReactElement | null {
-  const { t, lang } = useAskUniAdapter()
-  const [open, setOpen] = useState(false)
-  const plural = new Intl.PluralRules(lang)
-  const parts = KINDS.filter((k) => (counts[k] ?? 0) > 0).map((k) => {
-    const n = counts[k] ?? 0
-    return t(plural.select(n) === 'one' ? KEYS[k].one : KEYS[k].many, { count: String(n) })
+/** one step in words, running ("Đang tìm…") or done; an unknown tool gets the generic sentence */
+function stepWords(t: ProposalText, lang: Lang, s: AskUniStep, running: boolean): string {
+  const read =
+    s.tool === 'read' && READ_REFS[s.ref] ? (READ_RANGES[s.range] ?? READ_REFS[s.ref]) : ''
+  if (read) return t(`steps.${read}.${running ? 'progress' : 'done'}`, { label: s.label })
+  const list = running ? 'progress' : 'steps_done'
+  // the wire's word becomes a key only when the strings know it
+  const sentence = (key: string): boolean =>
+    askUniProposalText('en', `${list}.${key}`) !== undefined ||
+    askUniProposalText('en', `${list}.${key}_other`) !== undefined
+  let key = s.tool === '' ? 'retry' : 'default'
+  if (s.tool && sentence(s.tool)) key = s.tool
+  if (s.tool && s.label && sentence(`${s.tool}_label`)) key = `${s.tool}_label`
+  if (key === 'outline') return plural(t, lang, `${list}.outline`, s.counts.page ?? 0)
+  return t(`${list}.${key}`, { label: s.label })
+}
+
+/** the finished turn's folded line */
+function summaryLine(t: ProposalText, lang: Lang, steps: AskUniStep[]): string {
+  if (steps.length === 0) return t('steps_done.thought_only')
+  if (steps.some((s) => FILE_STEPS[s.tool])) {
+    const pages = new Set(steps.filter((s) => FILE_STEPS[s.tool]).flatMap((s) => s.pages)).size
+    const form = new Intl.PluralRules(lang).select(pages) === 'one' ? 'one' : 'other'
+    const single = steps.length === 1 ? '_single' : ''
+    return t(`steps_done.summary_lookup${single}_${form}`, { steps: steps.length, pages })
+  }
+  // a step names its object only on a whole read, its comments or its documents
+  const seen = new Map<ReadKind, Set<string>>()
+  const add = (kind: ReadKind, name: string) =>
+    seen.set(kind, (seen.get(kind) ?? new Set<string>()).add(name))
+  for (const s of steps) {
+    const kind = s.tool === 'read' ? KIND_OF_REF[s.ref] : undefined
+    if (!kind) continue
+    const named = s.range === '' || s.range === 'comments' || s.range === 'documents'
+    add(kind, named ? s.label : '')
+    if (kind === 'meeting' && s.range === '') add('minutes', s.label)
+  }
+  const parts = READ_KINDS.flatMap((kind) => {
+    const names = seen.get(kind)
+    if (!names) return []
+    const n = Math.max(1, names.size - (names.has('') ? 1 : 0))
+    return [plural(t, lang, `steps.kind.${kind}`, n)]
   })
-  if (parts.length === 0) return null
+  if (parts.length > 0) return t('steps.summaryKinds', { parts: parts.join(', ') })
+  return plural(t, lang, 'steps_done.summary', steps.length)
+}
+
+/** each step's thinking, the step and the sentence written before it */
+function Timeline({
+  steps,
+  t,
+  lang,
+  thinking = '',
+}: {
+  steps: AskUniStep[]
+  t: ProposalText
+  lang: Lang
+  thinking?: string
+}): ReactElement {
+  return (
+    <ol className="askuni-v2-steps-list">
+      {steps.map((s, i) => (
+        // steps only append and can repeat, so the index is the identity
+        <li key={i}>
+          {s.thought ? <Markdown text={s.thought} /> : null}
+          {s.kind === 'think' ? null : (
+            <p className="askuni-v2-step">{stepWords(t, lang, s, false)}</p>
+          )}
+          {s.note ? <p>{s.note}</p> : null}
+        </li>
+      ))}
+      {thinking ? (
+        <li>
+          <Markdown text={thinking} />
+        </li>
+      ) : null}
+    </ol>
+  )
+}
+
+export function AskUniSteps({
+  steps,
+  running = false,
+  writing = false,
+  thinking = '',
+}: {
+  steps: AskUniStep[]
+  /** the turn is still live */
+  running?: boolean
+  /** the answer's text is arriving */
+  writing?: boolean
+  thinking?: string
+}): ReactElement | null {
+  const { lang } = useAskUniAdapter()
+  const t = proposalText(lang)
+  const [open, setOpen] = useState(false)
+  const tools = steps.filter((s) => s.kind !== 'think')
+  if (running) {
+    const last = tools.at(-1)
+    const now = writing
+      ? t('progress.writing')
+      : thinking || !last
+        ? t('progress.thinking')
+        : stepWords(t, lang, last, true)
+    const detailed = thinking !== '' || steps.some((s) => s.thought || s.note)
+    return (
+      <div className="askuni-v2-steps">
+        <p className="askuni-v2-working">
+          <span className="askuni-v2-dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+          {now}
+        </p>
+        {detailed && !writing ? (
+          <Timeline steps={steps} t={t} lang={lang} thinking={thinking} />
+        ) : null}
+      </div>
+    )
+  }
+  if (steps.length === 0) return null
   return (
     <div className="askuni-v2-steps">
       <button
@@ -34,30 +182,10 @@ export function AskUniSteps({ counts }: { counts: Record<string, number> }): Rea
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <svg
-          className="askuni-v2-steps-chevron"
-          viewBox="0 0 16 16"
-          width="14"
-          height="14"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <path d="m6 3.5 4.5 4.5L6 12.5" />
-        </svg>
-        {t('askUniV2StepsSeen', { list: parts.join(', ') })}
+        <Icon name="chevronRight" size={12} className="askuni-v2-steps-chevron" />
+        {summaryLine(t, lang, tools)}
       </button>
-      {open ? (
-        <ul className="askuni-v2-steps-list">
-          {parts.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
-      ) : null}
+      {open ? <Timeline steps={steps} t={t} lang={lang} /> : null}
     </div>
   )
 }

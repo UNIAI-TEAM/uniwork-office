@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { wbStoreRead, wbStoreWrite } from '../workbench-store-client'
 import type {
+  AskUniActionsState,
   AskUniEffort,
   AskUniModel,
   AskUniModelOption,
   AskUniCapabilitiesResult,
+  AskUniWriteMode,
 } from '../../../shared/askuni-api'
 import { frameBridge } from './frame-bridge'
 
@@ -53,6 +55,10 @@ export interface AskUniModelSelection {
   effort: AskUniEffort | ''
   setModel: (model: AskUniModel) => void
   setEffort: (effort: AskUniEffort | '') => void
+  /** whether Mind may propose changes, the ceiling and the mode; null until the server said */
+  actions: AskUniActionsState | null
+  /** the server saved this mode */
+  setSavedMode: (mode: AskUniWriteMode) => void
 }
 
 /** the asker's model and effort for one workspace: capabilities from the server, the pick from the account store */
@@ -62,14 +68,16 @@ export function useAskModelSelection(workspaceId: string): AskUniModelSelection 
     status: 'loading' | 'ready' | 'failed'
     enabled: AskUniModelOption[]
     autoModel: string
-  }>({ status: 'loading', enabled: [], autoModel: '' })
+    actions: AskUniActionsState | null
+  }>({ status: 'loading', enabled: [], autoModel: '', actions: null })
 
   useEffect(() => {
     let alive = true
-    setCaps({ status: 'loading', enabled: [], autoModel: '' })
+    setCaps({ status: 'loading', enabled: [], autoModel: '', actions: null })
+    const failed = { status: 'failed' as const, enabled: [], autoModel: '', actions: null }
     const call = frameBridge().askUniCapabilities
     if (!call) {
-      setCaps({ status: 'failed', enabled: [], autoModel: '' })
+      setCaps(failed)
       return
     }
     call({ workspaceId }).then(
@@ -81,12 +89,13 @@ export function useAskModelSelection(workspaceId: string): AskUniModelSelection 
                 status: 'ready',
                 enabled: r.models.filter((m) => m.enabled),
                 autoModel: r.autoModel,
+                actions: r.actions ?? null,
               }
-            : { status: 'failed', enabled: [], autoModel: '' },
+            : failed,
         )
       },
       () => {
-        if (alive) setCaps({ status: 'failed', enabled: [], autoModel: '' })
+        if (alive) setCaps(failed)
       },
     )
     return () => {
@@ -109,8 +118,13 @@ export function useAskModelSelection(workspaceId: string): AskUniModelSelection 
     })
   }, [])
 
+  const setSavedMode = useCallback((mode: AskUniWriteMode) => {
+    setCaps((c) => (c.actions ? { ...c, actions: { ...c.actions, mode } } : c))
+  }, [])
+
   return {
     ...caps,
+    setSavedMode,
     model: effectiveModel(choice.model, caps.enabled),
     effort: choice.effort,
     setModel,

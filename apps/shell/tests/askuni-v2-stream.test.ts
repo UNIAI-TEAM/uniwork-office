@@ -151,7 +151,9 @@ describe('Ask UNI v2 stream hook', () => {
         question: '',
         conversationId: null,
         draft: '',
-        counts: {},
+        steps: [],
+        thinking: '',
+        proposals: [],
         citations: [],
         message: null,
         errorCode: null,
@@ -239,7 +241,7 @@ describe('Ask UNI v2 stream hook', () => {
       expect(onConversation).toHaveBeenCalledExactlyOnceWith('conv-9')
     })
 
-    it('appends deltas to the draft and a step clears it and sums the counts', async () => {
+    it('appends deltas to the draft and a step clears it and is kept in order', async () => {
       await mount()
       await ask()
       await emit(ev.delta('Let me '))
@@ -247,9 +249,9 @@ describe('Ask UNI v2 stream hook', () => {
       expect(api.state.draft).toBe('Let me look')
       await emit(ev.step({ task: 3, document: 1 }))
       expect(api.state.draft).toBe('')
-      expect(api.state.counts).toEqual({ task: 3, document: 1 })
+      expect(api.state.steps.map((s) => s.counts)).toEqual([{ task: 3, document: 1 }])
       await emit(ev.step({ task: 2 }))
-      expect(api.state.counts).toEqual({ task: 5, document: 1 })
+      expect(api.state.steps.map((s) => s.counts)).toEqual([{ task: 3, document: 1 }, { task: 2 }])
       await emit(ev.delta('Final'))
       expect(api.state.draft).toBe('Final')
     })

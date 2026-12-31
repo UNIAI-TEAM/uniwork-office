@@ -16,7 +16,7 @@ import {
   type AskUniProposalPress,
   type AskUniProposalResult,
   type AskUniStep,
-  type AskUniMode,
+  type AskUniWriteMode,
   ASKUNI_MAX_THOUGHT,
 } from './askuni-proposals'
 
@@ -354,7 +354,7 @@ export interface AskUniV2Bridge {
   askUniProposalUndo(req: AskUniProposalPress): Promise<AskUniProposalResult>
   askUniProposalEdit(req: AskUniProposalEditRequest): Promise<AskUniProposalResult>
   askUniProposalApplyMany(req: AskUniApplyManyRequest): Promise<AskUniProposalResult>
-  askUniModeSet(req: { mode: AskUniMode }): Promise<AskUniModeResult>
+  askUniModeSet(req: { mode: AskUniWriteMode }): Promise<AskUniModeResult>
 }
 
 // v2 validators the preload runs on every main reply / pushed event

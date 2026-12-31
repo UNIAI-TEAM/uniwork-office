@@ -201,6 +201,8 @@ export function AskUniPanel({
             userName={userName}
             loadMessages={loadMessages}
             stream={stream}
+            // as the web: actions off, the ceiling off or not read yet leaves the rows as history
+            actionsOn={selection.actions?.enabled === true && selection.actions.ceiling !== 'off'}
             canRegenerate={(question) => asAsked(question) !== undefined}
             onRegenerate={(question) => {
               const input = asAsked(question)

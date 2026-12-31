@@ -8,6 +8,7 @@ import type {
 import type { AskUniStringKey } from '../strings-ask-uni'
 import { useAskUniAdapter, type AskUniFeedbackApi } from './adapter'
 import { AskUniTurn, type AskUniTurnMessage } from './AskUniAnswer'
+import { useProposalPatches } from './proposals/use-proposal-patches'
 import type { AskUniStreamHandle } from './use-ask-uni-stream'
 import './ask-uni.css'
 
@@ -34,6 +35,11 @@ export interface AskUniThreadProps {
   onStatus?: ((text: string) => void) | undefined
   /** whose turns the questions are; "You" when left out */
   userName?: string | undefined
+  /**
+   * Mind's proposals may be decided here: the server says actions are on and the organization's
+   * ceiling allows them. Anything else shows the rows with no button.
+   */
+  actionsOn?: boolean | undefined
 }
 
 /** the reader counts as "at the bottom" within this many pixels */
@@ -100,7 +106,10 @@ export function AskUniThread({
   onFeedback,
   onStatus,
   userName,
+  actionsOn = false,
 }: AskUniThreadProps): ReactElement {
+  const patches = useProposalPatches()
+  const proposalState = { patches, readOnly: !actionsOn }
   const adapter = useAskUniAdapter()
   const { t } = adapter
   const { state } = stream
@@ -207,7 +216,7 @@ export function AskUniThread({
   useEffect(() => {
     const el = scroller.current
     if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [stored.length, state.draft, state.status, state.counts, live])
+  }, [stored.length, state.draft, state.status, state.steps, state.proposals, live])
 
   const errorText = (): string => {
     const code = state.errorCode
@@ -234,19 +243,29 @@ export function AskUniThread({
   }, [status])
   useEffect(() => () => statusRef.current?.(''), [])
 
+  // rows a failed turn had already applied may be stored by now: show each in one place only
+  const storedRows = new Set(stored.flatMap((m) => m.proposals?.map((p) => p.id) ?? []))
+  const liveRows = state.proposals.filter((p) => !storedRows.has(p.id))
   const liveMessage: AskUniTurnMessage = {
     id: state.message?.id ?? 'live',
     role: 'assistant',
     content: state.message?.content ?? state.draft,
     citations: state.message?.citations ?? state.citations,
+    ...(state.steps.length > 0 ? { steps: state.steps } : {}),
+    ...(liveRows.length > 0 ? { proposals: liveRows } : {}),
     ...(state.message?.notice
       ? { notice: state.message.notice }
       : state.status === 'stopped'
         ? { notice: 'stopped' as const }
         : {}),
   }
+  // a failed turn keeps the rows it already announced: what Auto applied must not disappear
   const showLiveAnswer =
-    streaming || state.message !== null || state.draft !== '' || state.status === 'stopped'
+    streaming ||
+    state.message !== null ||
+    state.draft !== '' ||
+    state.status === 'stopped' ||
+    liveRows.length > 0
   const liveFinished = state.status === 'done' || state.status === 'stopped'
 
   return (
@@ -263,6 +282,7 @@ export function AskUniThread({
             message={m}
             userName={userName}
             conversationId={conversationId}
+            proposalState={proposalState}
             onRegenerate={
               canRegenerate && m.id === lastAssistant?.id
                 ? () => onRegenerate(lastQuestion)
@@ -302,7 +322,8 @@ export function AskUniThread({
                 message={liveMessage}
                 streaming={streaming}
                 conversationId={conversationId}
-                counts={state.counts}
+                thinking={state.thinking}
+                proposalState={proposalState}
                 onRegenerate={
                   liveFinished && (askable?.(state.question) ?? true)
                     ? () => onRegenerate(state.question)

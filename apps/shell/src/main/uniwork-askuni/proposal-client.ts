@@ -1,4 +1,8 @@
-import { asAskUniMode, type AskUniMode, type AskUniProposal } from '../../shared/askuni-api'
+import {
+  asAskUniWriteMode,
+  type AskUniWriteMode,
+  type AskUniProposal,
+} from '../../shared/askuni-api'
 import {
   createUniworkSend,
   METADATA_TIMEOUT_MS,
@@ -28,7 +32,7 @@ export interface AskUniProposalClient {
   applyMany(conversationId: string, messageId: string, ids: string[]): Promise<AskUniProposal[]>
   /** the rows of one stored answer, read again; null when the answer is not there */
   rows(conversationId: string, messageId: string): Promise<AskUniProposal[] | null>
-  setMode(mode: AskUniMode): Promise<AskUniMode>
+  setMode(mode: AskUniWriteMode): Promise<AskUniWriteMode>
 }
 
 const enc = encodeURIComponent
@@ -102,7 +106,7 @@ export function createAskUniProposalClient(
         json: { mode },
         timeoutMs: readTimeout,
       })
-      return (isObj(answer) ? asAskUniMode(answer.mode) : null) ?? unreadable()
+      return (isObj(answer) ? asAskUniWriteMode(answer.mode) : null) ?? unreadable()
     },
   }
 }

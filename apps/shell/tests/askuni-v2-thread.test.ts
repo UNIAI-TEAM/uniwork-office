@@ -31,7 +31,9 @@ const IDLE: AskStreamState = {
   question: '',
   conversationId: null,
   draft: '',
-  counts: {},
+  steps: [],
+  thinking: '',
+  proposals: [],
   citations: [],
   message: null,
   errorCode: null,
@@ -260,14 +262,25 @@ describe('AskUniThread', () => {
         state: live({
           draft: 'Lan owns it [S1]',
           citations: [CITE],
-          counts: { task: 3 },
+          steps: [
+            {
+              tool: 'list_tasks',
+              label: '',
+              counts: {},
+              note: '',
+              thought: '',
+              kind: '',
+              pages: [],
+              ref: '',
+              range: '',
+            },
+          ],
         }),
       })
       const last = turns()[5]!
       expect(last.textContent).toContain('Lan owns it')
-      expect(last.textContent).toContain('Looked at 3 tasks')
+      expect(last.textContent).toContain('Writing the answer…')
       expect(last.querySelector('[aria-label="Source 1: Q3 plan.docx"]')).not.toBeNull()
-      expect(host.querySelector('.askuni-v2-working')).toBeNull()
     })
 
     it('shows a new conversation turn while the conversation is not named yet', async () => {

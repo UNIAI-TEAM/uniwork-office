@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AskUniCitation,
   AskUniMessage,
+  AskUniProposal,
+  AskUniStep,
   AskUniStreamEvent,
   AskUniV2ErrorCode,
 } from '@genoffice/ai-provider/askuni'
@@ -16,8 +18,12 @@ export interface AskStreamState {
   conversationId: string | null
   /** text of the current model call; cleared on every step */
   draft: string
-  /** step counts summed by tool kind */
-  counts: Record<string, number>
+  /** one entry per tool step, in arrival order */
+  steps: AskUniStep[]
+  /** thinking summary of the current model call; the next step takes it */
+  thinking: string
+  /** the rows Mind proposes in this turn, as the last `proposal` event told them */
+  proposals: AskUniProposal[]
   citations: AskUniCitation[]
   message: AskUniMessage | null
   errorCode: AskUniV2ErrorCode | null
@@ -60,7 +66,9 @@ const IDLE: AskStreamState = {
   question: '',
   conversationId: null,
   draft: '',
-  counts: {},
+  steps: [],
+  thinking: '',
+  proposals: [],
   citations: [],
   message: null,
   errorCode: null,
@@ -119,11 +127,32 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
           optionsRef.current.onConversation?.(ev.conversationId)
           break
         case 'step':
-          setState((s) => {
-            const counts = { ...s.counts }
-            for (const [k, n] of Object.entries(ev.counts)) counts[k] = (counts[k] ?? 0) + n
-            return { ...s, draft: '', counts }
-          })
+          // the call's thinking leads to this step; its text was the note the step now carries
+          setState((s) => ({
+            ...s,
+            draft: '',
+            thinking: '',
+            steps: [
+              ...s.steps,
+              {
+                tool: ev.tool,
+                label: ev.label ?? '',
+                counts: ev.counts,
+                note: ev.note ?? '',
+                thought: s.thinking,
+                kind: '',
+                pages: ev.pages ?? [],
+                ref: ev.ref ?? '',
+                range: ev.range ?? '',
+              },
+            ],
+          }))
+          break
+        case 'reasoning':
+          setState((s) => ({ ...s, thinking: s.thinking + ev.text }))
+          break
+        case 'proposal':
+          setState((s) => ({ ...s, proposals: ev.proposals }))
           break
         case 'delta':
           setState((s) => ({ ...s, draft: s.draft + ev.text }))
@@ -134,7 +163,15 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
         case 'done': {
           runRef.current = null
           const status = ev.message.notice === 'stopped' ? 'stopped' : 'done'
-          setState((s) => ({ ...s, status, message: ev.message, reloadTick: s.reloadTick + 1 }))
+          setState((s) => ({
+            ...s,
+            status,
+            thinking: '',
+            // a stopped turn stored none of its rows
+            proposals: status === 'stopped' ? [] : s.proposals,
+            message: ev.message,
+            reloadTick: s.reloadTick + 1,
+          }))
           settle(status)
           break
         }
@@ -145,6 +182,8 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
             status: 'error',
             errorCode: ev.code,
             retryAfterSeconds: ev.retryAfterSeconds ?? null,
+            // rows may have been applied before the turn failed: read what was stored
+            reloadTick: s.proposals.length > 0 ? s.reloadTick + 1 : s.reloadTick,
           }))
           settle('error')
           break
@@ -246,7 +285,9 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     if (!runRef.current) return
     cancelRun()
     setState((s) =>
-      s.status === 'streaming' ? { ...s, status: 'stopped', reloadTick: s.reloadTick + 1 } : s,
+      s.status === 'streaming'
+        ? { ...s, status: 'stopped', proposals: [], reloadTick: s.reloadTick + 1 }
+        : s,
     )
     settle('stopped')
     // the server stores the question and the partial answer with the stopped notice

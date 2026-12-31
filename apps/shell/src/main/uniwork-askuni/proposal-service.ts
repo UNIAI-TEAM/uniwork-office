@@ -2,7 +2,7 @@ import type { IpcMain } from 'electron'
 import {
   ASKUNI_MAX_PROPOSALS,
   ASKUNI_V2_CHANNELS,
-  asAskUniMode,
+  asAskUniWriteMode,
   type AskUniModeResult,
   type AskUniProposal,
   type AskUniProposalResult,
@@ -194,7 +194,7 @@ export function createAskUniProposalService(
     },
 
     async setMode(input) {
-      const mode = asAskUniMode(record(input)?.mode)
+      const mode = asAskUniWriteMode(record(input)?.mode)
       if (!mode) return { ok: false, error: 'error' }
       if (!deps.isSignedIn()) return { ok: false, error: 'signed_out' }
       const scope = deps.scopeKey()

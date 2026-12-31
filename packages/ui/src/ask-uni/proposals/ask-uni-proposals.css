@@ -1,0 +1,497 @@
+/* Mind's proposal card (UNI-3062), after the web's: one soft surface, rows parted by hairlines.
+   Tokens only, logical CSS. */
+.askuni-p {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block-start: 12px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.askuni-p-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.askuni-p-surface {
+  overflow: hidden;
+  border-radius: var(--radius-8, 8px);
+  background: var(--surface-subtle);
+}
+
+.askuni-p-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.askuni-p-rows[hidden] {
+  display: none;
+}
+
+.askuni-p-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+}
+
+.askuni-p-row + .askuni-p-row,
+.askuni-p-rows + .askuni-p-rows,
+.askuni-p-fold[aria-expanded='true'] {
+  border-block-start: 1px solid var(--border);
+}
+
+/* a row this app cannot show stacks its lines; a settled one is one line with its details under it */
+.askuni-p-row:not(:has(> .askuni-p-row-body)) {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.askuni-p-row.is-settled {
+  padding-block: 8px;
+}
+
+.askuni-p-row.is-faded {
+  opacity: 0.65;
+}
+
+.askuni-p-row-body {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.askuni-p-check {
+  margin-block-start: 3px;
+  accent-color: var(--accent);
+}
+
+.askuni-p-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+}
+
+.askuni-p-tool {
+  font-weight: 500;
+}
+
+.askuni-p-chip {
+  max-inline-size: 100%;
+  overflow: hidden;
+  padding: 1px 8px;
+  border-radius: var(--radius-30, 30px);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.askuni-p-line {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: 6px;
+}
+
+.askuni-p-line-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.askuni-p-target {
+  margin-inline-start: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.askuni-p-quiet {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.askuni-p-notes,
+.askuni-p-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.askuni-p-notes span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.askuni-p-status {
+  column-gap: 6px;
+}
+
+.askuni-p-status svg,
+.askuni-p-line svg,
+.askuni-p-notes svg {
+  flex-shrink: 0;
+}
+
+.askuni-p .is-success {
+  color: var(--success);
+}
+
+.askuni-p .is-warning {
+  color: var(--warning-text);
+}
+
+.askuni-p-refused,
+.askuni-p-status.askuni-p-refused {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--danger-text);
+}
+
+.askuni-p-spinner {
+  inline-size: 12px;
+  block-size: 12px;
+  border: 2px solid var(--border);
+  border-block-start-color: var(--accent);
+  border-radius: 50%;
+  animation: askuni-p-spin 0.8s linear infinite;
+}
+
+@keyframes askuni-p-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.askuni-p-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 6rem) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+
+.askuni-p-fields > div {
+  display: contents;
+}
+
+.askuni-p-fields dt,
+.askuni-p-old {
+  color: var(--text-secondary);
+}
+
+.askuni-p-old.is-struck {
+  text-decoration: line-through;
+}
+
+.askuni-p-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.askuni-p-arrow {
+  display: inline;
+  margin-inline: 4px;
+  vertical-align: -1px;
+  color: var(--text-secondary);
+}
+
+[dir='rtl'] .askuni-p-arrow {
+  transform: scaleX(-1);
+}
+
+.askuni-p-targets,
+.askuni-p-assign {
+  max-block-size: 160px;
+  overflow-y: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.askuni-p-targets {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6, 6px);
+}
+
+.askuni-p-targets li {
+  overflow: hidden;
+  padding: 4px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.askuni-p-targets li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.askuni-p-assign li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding-block: 2px;
+}
+
+.askuni-p-assign-title {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.askuni-p-body {
+  max-block-size: 192px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 2px 10px;
+  border-inline-start: 2px solid var(--border-hover);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.askuni-p-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-block-start: 8px;
+}
+
+.askuni-p-actions:empty {
+  display: none;
+}
+
+.askuni-p-primary,
+.askuni-p-quiet-button,
+.askuni-p-icon-button,
+.askuni-p-fold,
+.askuni-p-options button,
+.askuni-p-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: var(--radius-6, 6px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.askuni-p-primary,
+.askuni-p-quiet-button {
+  min-block-size: 28px;
+  padding: 2px 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.askuni-p-primary {
+  background: var(--accent);
+  color: var(--askuni-on-accent, var(--surface));
+}
+
+.askuni-p-quiet-button {
+  color: var(--text-secondary);
+}
+
+.askuni-p-icon-button {
+  justify-content: center;
+  inline-size: 26px;
+  block-size: 26px;
+  padding: 0;
+  color: var(--text-secondary);
+}
+
+.askuni-p-quiet-button:hover,
+.askuni-p-icon-button:hover,
+.askuni-p-fold:hover,
+.askuni-p-options button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.askuni-p-primary:disabled,
+.askuni-p-quiet-button:disabled,
+.askuni-p-icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.askuni-p button:focus-visible,
+.askuni-p input:focus-visible,
+.askuni-p textarea:focus-visible,
+.askuni-p select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.askuni-p-chevron {
+  transition: transform 150ms ease;
+}
+
+[aria-expanded='true'] > .askuni-p-chevron {
+  transform: rotate(180deg);
+}
+
+.askuni-p-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border-block-start: 1px solid var(--border);
+}
+
+.askuni-p-fold {
+  inline-size: 100%;
+  padding: 10px 12px;
+  border-radius: 0;
+  font-weight: 500;
+  text-align: start;
+}
+
+.askuni-p-fold span {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.askuni-p-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-block-start: 8px;
+}
+
+.askuni-p-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.askuni-p-input {
+  inline-size: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-6, 6px);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.askuni-p-pick {
+  position: relative;
+}
+
+.askuni-p-options {
+  max-block-size: 160px;
+  overflow-y: auto;
+  margin: 4px 0 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6, 6px);
+  background: var(--surface);
+  list-style: none;
+}
+
+.askuni-p-options button {
+  inline-size: 100%;
+  padding: 6px 8px;
+  color: var(--text);
+  text-align: start;
+}
+
+.askuni-p-bar {
+  position: sticky;
+  inset-block-end: 8px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--radius-12, 12px);
+  background: var(--text);
+  color: var(--surface);
+}
+
+.askuni-p-bar-text {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.askuni-p-bar button {
+  padding: 4px 10px;
+  font-weight: 500;
+}
+
+/* the time left for the batch's undo */
+.askuni-p-ring {
+  inline-size: 14px;
+  block-size: 14px;
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+  animation: askuni-p-drain 5s linear forwards;
+}
+
+.askuni-p-ring.is-paused {
+  animation-play-state: paused;
+}
+
+@keyframes askuni-p-drain {
+  to {
+    opacity: 0.2;
+  }
+}
+
+.askuni-p-elsewhere {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-8, 8px);
+  background: var(--surface-subtle);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.askuni-p-elsewhere svg {
+  flex-shrink: 0;
+  margin-block-start: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .askuni-p-spinner,
+  .askuni-p-ring {
+    animation: none;
+  }
+
+  .askuni-p-chevron {
+    transition: none;
+  }
+}
