@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { placeMenu } from '../UniworkDocActions'
+import { MenuIcon } from './menu-icons'
 
 export interface FolderMenuItem {
   id: string
@@ -166,6 +167,7 @@ export function FolderMenu({
                     item.onSelect()
                   }}
                 >
+                  <MenuIcon id={item.id} />
                   {item.label}
                 </button>
               </Fragment>

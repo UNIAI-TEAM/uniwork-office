@@ -54,6 +54,7 @@ import type {
 import type {
   UniworkArchiveImpact,
   UniworkDocFavoriteResult,
+  UniworkStar,
   UniworkDocShelveResult,
 } from '../../shared/home-api'
 import type {
@@ -7019,6 +7020,15 @@ export class UniworkDocsService {
     return this.workspaceDocumentPage('listFavorites', q)
   }
 
+  /** UNI-3045: every star of the caller in the selected organization (web useDocumentFavorites) */
+  listStars(): Promise<UniworkResult<UniworkStar[]>> {
+    return result(async () => {
+      if (!this.liveIdentity()) throw new UniworkDocError('not_signed_in')
+      const org = this.deps.selectedOrg()
+      return org ? this.api().listStars(org.id) : []
+    })
+  }
+
   /** UNI-2047 B6: Gắn sao - the server checks the view level and answers the same on a repeat */
   favoriteDocument(documentId: string): Promise<UniworkDocActionResult<UniworkDocFavoriteResult>> {
     return actionResult(async () => {
@@ -7057,6 +7067,7 @@ export class UniworkDocsService {
         ...(typeof q.q === 'string' ? { q: q.q } : {}),
         ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
         ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
+        ...(typeof q.sort === 'string' ? { sort: q.sort, order: q.order } : {}),
       })
     })
   }

@@ -76,4 +76,9 @@ export const pl = {
   ufCreateWorkspaceNote:
     'Nazwa folderu będzie widoczna dla wszystkich w przestrzeni roboczej. Dokumenty w środku pozostaną widoczne tylko dla Ciebie, dopóki ich nie udostępnisz.',
   ufCardEmpty: 'Pusty',
+  ufCardFoldersOne: '{n} folder',
+  ufCardFoldersOther: 'Foldery: {n}',
+  ufHeadItemsOne: '{n} element',
+  ufHeadItemsOther: 'Elementy: {n}',
+  ufHeadEditors: 'Ostatnio edytowali: {names}',
 } satisfies Record<keyof typeof zh, string>

@@ -10,6 +10,10 @@ import { groupIdsFor, type GroupId } from './groups'
 export const DOCLIST_SORT_KEY = 'uniwork.wb.doclist.sort'
 export const DOCLIST_GROUPS_KEY = 'uniwork.wb.doclist.groups'
 export const DOCLIST_SEGMENT_KEY = 'uniwork.wb.doclist.segment'
+const DOCLIST_LAYOUT_KEY = 'uniwork.wb.doclist.layout'
+
+/** Danh sách or Lưới, per account (the store's bucket) and workspace, as the web's library-layout */
+export type ListLayout = 'list' | 'grid'
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -51,6 +55,16 @@ function cleanSorts(): Partial<Record<DocListScreen, SortSpec>> {
     if (screen && sort) out[screen] = sort
   }
   return out
+}
+
+/** the chosen layout of a workspace (or of one of its screens); anything unreadable is `fallback` */
+export function readLayout(key: string, fallback: ListLayout = 'list'): ListLayout {
+  const value = readMap(DOCLIST_LAYOUT_KEY)[key]
+  return value === 'grid' || value === 'list' ? value : fallback
+}
+
+export function writeLayout(workspaceId: string, layout: ListLayout): void {
+  writeMap(DOCLIST_LAYOUT_KEY, { ...readMap(DOCLIST_LAYOUT_KEY), [workspaceId]: layout })
 }
 
 /** the stored sort of a screen, or null (use `defaultSort`) */

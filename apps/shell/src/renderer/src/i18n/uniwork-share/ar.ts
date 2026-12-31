@@ -169,6 +169,8 @@ export const ar = {
   shrBulkTitleOther: 'مشاركة {count} مستندات',
   shrBulkAppliesToOne: 'طُبّق بالطريقة نفسها على {count} مستند تديره.',
   shrBulkAppliesToOther: 'طُبّق بالطريقة نفسها على {count} مستندات تديرها.',
+  shrBulkSkippedOne: 'تم تخطي {count} مستند لا يمكنك مشاركته.',
+  shrBulkSkippedOther: 'تم تخطي {count} مستندات لا يمكنك مشاركتها.',
   shrBulkUpdateExisting: 'تغيير مستوى الأشخاص الذين لديهم صلاحية بالفعل',
   shrBulkWorkspaceLabel: 'مساحة العمل التي تحتوي المستندات',
   shrBulkWorkspaceLevel: 'جميع الأعضاء: {level}',

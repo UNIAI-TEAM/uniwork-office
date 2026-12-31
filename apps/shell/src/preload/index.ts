@@ -1,4 +1,8 @@
-import { MEASUREMENT_UNIT_CHANNELS, isMeasurementUnit, isMeasurementUnitState } from '@genoffice/ui/measurement'
+import {
+  MEASUREMENT_UNIT_CHANNELS,
+  isMeasurementUnit,
+  isMeasurementUnitState,
+} from '@genoffice/ui/measurement'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { normalizeUniworkCloudStatus } from '@genoffice/ai-provider/browser'
@@ -101,7 +105,11 @@ import {
   UNIWORK_SHARE_CHANNELS,
   UNIWORK_LOCK_REASONS,
 } from '../shared/home-api'
-import type { UniworkDocFavoriteResult, UniworkDocShelveResult } from '../shared/home-api'
+import type {
+  UniworkDocFavoriteResult,
+  UniworkDocShelveResult,
+  UniworkStar,
+} from '../shared/home-api'
 import {
   asDocHistoryResult,
   DOC_HISTORY_CHANNELS,
@@ -1355,6 +1363,9 @@ const homeApi: HomeApi = {
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.listFavorites, q),
     )
   },
+  async uniworkListStars() {
+    return asUniworkResult<UniworkStar[]>(await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.listStars))
+  },
   async uniworkFavoriteDocument(documentId: string) {
     return asUniworkActionResult<UniworkDocFavoriteResult>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.favoriteDocument, documentId),
@@ -1423,8 +1434,11 @@ const homeApi: HomeApi = {
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.createDocument, input),
     )
   },
-  async uniworkOpenNote(workspaceId:string,documentId:string) {
-    return (await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.openNote,{workspaceId,documentId}))===true
+  async uniworkOpenNote(workspaceId: string, documentId: string) {
+    return (
+      (await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.openNote, { workspaceId, documentId })) ===
+      true
+    )
   },
   async uniworkCreatePage(input: UniworkCreatePageInput) {
     return asUniworkActionResult<UniworkDocSummary>(

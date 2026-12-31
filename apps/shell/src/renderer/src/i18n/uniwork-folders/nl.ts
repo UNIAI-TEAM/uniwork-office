@@ -76,4 +76,9 @@ export const nl = {
   ufCreateWorkspaceNote:
     'De mapnaam is zichtbaar voor iedereen in de werkruimte. Documenten erin blijven alleen voor jou zichtbaar totdat je ze deelt.',
   ufCardEmpty: 'Leeg',
+  ufCardFoldersOne: '{n} map',
+  ufCardFoldersOther: '{n} mappen',
+  ufHeadItemsOne: '{n} item',
+  ufHeadItemsOther: '{n} items',
+  ufHeadEditors: 'Onlangs bewerkt door {names}',
 } satisfies Record<keyof typeof zh, string>

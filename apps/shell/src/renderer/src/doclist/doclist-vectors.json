@@ -39,7 +39,7 @@
         },
         "sub": {
           "en": "You: Comment",
-          "vi": "Bạn: Bình luận"
+          "vi": "Bạn: Nhận xét"
         },
         "visibility": "restricted"
       },
@@ -123,7 +123,7 @@
         },
         "sub": {
           "en": "You: Comment",
-          "vi": "Bạn: Bình luận"
+          "vi": "Bạn: Nhận xét"
         },
         "visibility": "restricted"
       },
@@ -365,6 +365,36 @@
         "en": "1.5 GB",
         "label": "GB",
         "vi": "1,5 GB"
+      },
+      {
+        "bytes": 1048575,
+        "en": "1 MB",
+        "label": "rounds up to 1024 KB, rolls over to MB",
+        "vi": "1 MB"
+      },
+      {
+        "bytes": 1073741823,
+        "en": "1 GB",
+        "label": "rounds up to 1024 MB, rolls over to GB",
+        "vi": "1 GB"
+      },
+      {
+        "bytes": 1047552,
+        "en": "1,023 KB",
+        "label": "exactly 1023 KB stays in KB",
+        "vi": "1.023 KB"
+      },
+      {
+        "bytes": 10234,
+        "en": "10 KB",
+        "label": "9.99 KB reads as 10 KB",
+        "vi": "10 KB"
+      },
+      {
+        "bytes": 1099511627775,
+        "en": "1,024 GB",
+        "label": "just below 1 TB stays in GB (no larger unit)",
+        "vi": "1.024 GB"
       }
     ]
   },
@@ -876,11 +906,325 @@
       }
     }
   },
+  "who_sees": {
+    "cases": [
+      {
+        "label": "nothing",
+        "kind": "restricted",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "Private",
+          "vi": "Riêng tư"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "nothing known: no scope on a restricted row",
+        "kind": "shared",
+        "share_scope": null,
+        "text": {
+          "en": "Shared",
+          "vi": "Được chia sẻ"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "organization alone",
+        "kind": "organization",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": true,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "Whole organization",
+          "vi": "Cả tổ chức"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "home workspace alone",
+        "kind": "workspace",
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "Workspace",
+          "vi": "Workspace"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "workspace visibility without a scope",
+        "kind": "workspace",
+        "share_scope": null,
+        "text": {
+          "en": "Workspace",
+          "vi": "Workspace"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "one workspace, not the home one",
+        "kind": "workspaces",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 1
+        },
+        "text": {
+          "en": "1 workspace",
+          "vi": "1 workspace"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "two workspaces, not the home one",
+        "kind": "workspaces",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 2
+        },
+        "text": {
+          "en": "2 workspaces",
+          "vi": "2 workspace"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "one person",
+        "kind": "people",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": false,
+          "users": 1,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "1 person",
+          "vi": "1 người"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "three people",
+        "kind": "people",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": false,
+          "users": 3,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "3 people",
+          "vi": "3 người"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "public link alone",
+        "kind": "link",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": true,
+          "users": 0,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "Public link",
+          "vi": "Liên kết công khai"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "home + one other workspace",
+        "kind": "workspace",
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 1
+        },
+        "text": {
+          "en": "Workspace, 1 other workspace",
+          "vi": "Workspace, 1 workspace khác"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "home + people",
+        "kind": "workspace",
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": false,
+          "users": 1,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "Workspace, 1 person",
+          "vi": "Workspace, 1 người"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "people + one workspace",
+        "kind": "workspaces",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": false,
+          "users": 1,
+          "workspaces": 1
+        },
+        "text": {
+          "en": "1 workspace, 1 person",
+          "vi": "1 workspace, 1 người"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "home + others + people",
+        "kind": "workspace",
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": false,
+          "users": 3,
+          "workspaces": 2
+        },
+        "text": {
+          "en": "Workspace, 2 other workspaces, 3 people",
+          "vi": "Workspace, 2 workspace khác, 3 người"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "people + organization: the organization covers them",
+        "kind": "organization",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": true,
+          "public_link": false,
+          "users": 4,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "Whole organization",
+          "vi": "Cả tổ chức"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "workspaces + organization: the organization covers them",
+        "kind": "organization",
+        "share_scope": {
+          "home_workspace": true,
+          "organization": true,
+          "public_link": false,
+          "users": 0,
+          "workspaces": 2
+        },
+        "text": {
+          "en": "Whole organization",
+          "vi": "Cả tổ chức"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "link + people",
+        "kind": "people",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": false,
+          "public_link": true,
+          "users": 1,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "1 person, public link",
+          "vi": "1 người, liên kết công khai"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "link + home workspace",
+        "kind": "workspace",
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": true,
+          "users": 0,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "Workspace, public link",
+          "vi": "Workspace, liên kết công khai"
+        },
+        "visibility": "workspace"
+      },
+      {
+        "label": "link + organization",
+        "kind": "organization",
+        "share_scope": {
+          "home_workspace": false,
+          "organization": true,
+          "public_link": true,
+          "users": 0,
+          "workspaces": 0
+        },
+        "text": {
+          "en": "Whole organization, public link",
+          "vi": "Cả tổ chức, liên kết công khai"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "every part but the organization",
+        "kind": "workspace",
+        "share_scope": {
+          "home_workspace": true,
+          "organization": false,
+          "public_link": true,
+          "users": 2,
+          "workspaces": 1
+        },
+        "text": {
+          "en": "Workspace, 1 other workspace, 2 people, public link",
+          "vi": "Workspace, 1 workspace khác, 2 người, liên kết công khai"
+        },
+        "visibility": "workspace"
+      }
+    ]
+  },
   "i18n_keys": [
     "documents.list.access.level.comment",
     "documents.list.access.level.edit",
     "documents.list.access.level.manage",
     "documents.list.access.level.view",
+    "documents.list.access.link",
+    "documents.list.access.organization",
     "documents.list.access.owner",
     "documents.list.access.restricted",
     "documents.list.access.shared",
@@ -910,6 +1254,7 @@
     "documents.list.bulk.done.move",
     "documents.list.bulk.done.purge",
     "documents.list.bulk.done.restore",
+    "documents.list.bulk.done.share",
     "documents.list.bulk.done.shelve",
     "documents.list.bulk.done.trash",
     "documents.list.bulk.done.unshelve",
@@ -919,9 +1264,12 @@
     "documents.list.bulk.error.forbidden",
     "documents.list.bulk.error.not_a_file",
     "documents.list.bulk.error.not_found",
+    "documents.list.bulk.error.not_shareable",
     "documents.list.bulk.error.not_verifiable",
+    "documents.list.bulk.error.process_case_move_choice",
     "documents.list.bulk.error.rate_limited",
     "documents.list.bulk.error.too_large",
+    "documents.list.bulk.error.zip_limit",
     "documents.list.bulk.error_line",
     "documents.list.bulk.more_one",
     "documents.list.bulk.more_other",
@@ -931,6 +1279,24 @@
     "documents.list.bulk.select_all",
     "documents.list.bulk.select_row",
     "documents.list.bulk.selected",
+    "documents.list.bulk.share.applies_to_one",
+    "documents.list.bulk.share.applies_to_other",
+    "documents.list.bulk.share.close",
+    "documents.list.bulk.share.copy_all",
+    "documents.list.bulk.share.keep",
+    "documents.list.bulk.share.link_create",
+    "documents.list.bulk.share.link_keep",
+    "documents.list.bulk.share.link_label",
+    "documents.list.bulk.share.link_revoke",
+    "documents.list.bulk.share.links_created",
+    "documents.list.bulk.share.skipped_note_one",
+    "documents.list.bulk.share.skipped_note_other",
+    "documents.list.bulk.share.title_one",
+    "documents.list.bulk.share.title_other",
+    "documents.list.bulk.share.update_existing",
+    "documents.list.bulk.share.workspace_label",
+    "documents.list.bulk.share.workspace_level",
+    "documents.list.bulk.share.workspace_none",
     "documents.list.bulk.toolbar",
     "documents.list.bulk.zip.expired",
     "documents.list.bulk.zip.failed",
@@ -942,8 +1308,6 @@
     "documents.list.column.editor",
     "documents.list.column.name",
     "documents.list.column.select",
-    "documents.list.column.size",
-    "documents.list.column.updated",
     "documents.list.date.yesterday",
     "documents.list.days_left_one",
     "documents.list.days_left_other",

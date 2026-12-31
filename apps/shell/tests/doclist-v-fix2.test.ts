@@ -35,15 +35,14 @@ function ruleOf(selector: string): string {
 }
 
 describe('N-01: the title row of a page with a subtitle shrinks its text, not its neighbours', () => {
-  it('lets the title group yield first and the subtitle ellipsise', () => {
+  it('lets the title group yield first and the subtitle wrap inside it', () => {
     const group = ruleOf('.dh-title-group.dh-title-stack')
     expect(group).toMatch(/flex:\s*0 100 auto;/)
     // N-08: the floor is the h1 "From elsewhere" (175px), never narrower
     expect(group).toMatch(/min-width:\s*11\.5rem;/)
     const sub = ruleOf('.dh-subtitle')
-    expect(sub).toMatch(/overflow:\s*hidden;/)
-    expect(sub).toMatch(/text-overflow:\s*ellipsis;/)
-    expect(sub).toMatch(/white-space:\s*nowrap;/)
+    // UNI-3045: it wraps as the web's does, where it used to end in an ellipsis
+    expect(sub).not.toMatch(/nowrap|ellipsis/)
     expect(sub).toMatch(/max-width:\s*100%;/)
   })
 

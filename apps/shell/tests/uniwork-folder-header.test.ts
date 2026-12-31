@@ -217,11 +217,12 @@ describe('UNI-1979 open-folder header: one row, the folder name once', () => {
     expect(ids).toEqual(['new'])
   })
 
-  it('keeps the breadcrumb, the search and the create actions in one header row', async () => {
+  it('keeps the breadcrumb and the create actions in one header row, the search on the filter row', async () => {
     await openFolder('f-beta')
     const row = headerRow()
     expect(row.querySelector('nav.uwf-crumbs')).not.toBeNull()
-    expect(row.querySelector('.dh-search-box')).not.toBeNull()
+    expect(row.querySelector('.dh-search-box')).toBeNull()
+    expect(host.querySelector('.dh-filter-bar .dh-search-box')).not.toBeNull()
     expect(row.querySelector('.dh-btn-upload')).not.toBeNull()
     expect(row.querySelector('.dh-btn-create')).not.toBeNull()
     expect(host.querySelector('.dh-main > nav.uwf-crumbs')).toBeNull()
@@ -250,8 +251,6 @@ describe('UNI-1979 open-folder header: one row, the folder name once', () => {
     expect(actions.classList.contains('dh-toolbar-actions')).toBe(true)
     expect(actions.querySelector('.dh-btn-upload')).not.toBeNull()
     expect(actions.querySelector('.dh-btn-create')).not.toBeNull()
-    // the search box is a child of the row itself (its own row or inline, by container width)
-    expect(row.querySelector(':scope > .dh-search-box')).not.toBeNull()
   })
 
   it('CSS: the row never wraps its crumbs, ancestors and home shrink first, the leaf last', () => {

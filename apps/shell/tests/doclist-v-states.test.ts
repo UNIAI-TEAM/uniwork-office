@@ -415,84 +415,58 @@ describe('DocumentsHome: the states of the lists', () => {
     const subline = (id: string) =>
       host.querySelector(`[data-source-id="${id}"] .dh-doc-subpath`)?.textContent ?? null
 
-    it('en: the Name sub-line is the origin, worded as the web module does (chat gets "#")', async () => {
-      sources = async () => ok({ items: SOURCES, nextCursor: null })
-      await mount('elsewhere', 'en')
-      expect(subline('s-chat')).toBe('Sent in Chat · #phap-che')
-      expect(subline('s-task')).toBe('From a task · Chuẩn bị họp HĐQT')
-      expect(subline('s-meet')).toBe('From a meeting · Họp tuần')
-      expect(subline('s-mail')).toBe('From an email · Re: Báo giá Q4')
-    })
+    it.each(['en', 'vi'] as const)(
+      '%s: the Name sub-line is the channel or conversation of a chat file, nothing else (web)',
+      async (lang) => {
+        sources = async () => ok({ items: SOURCES, nextCursor: null })
+        await mount('elsewhere', lang)
+        expect(subline('s-chat')).toBe('#phap-che')
+        // a DM or group room is not a channel: no "#"; a title that has one is not doubled
+        expect(subline('s-dm')).toBe('Minh Trần')
+        expect(subline('s-group')).toBe('Nhóm Kế toán')
+        expect(subline('s-hash')).toBe('#general')
+        // a task, meeting, email or other parent, and a blank title, give no line
+        for (const id of ['s-task', 's-meet', 's-mail', 's-bare', 's-new']) {
+          expect(subline(id)).toBeNull()
+        }
+        expect(host.textContent).not.toMatch(/undefined|NaN/)
+      },
+    )
 
-    it('en: a DM or group-room file is not a channel, so its parent title gets no "#" (RV-10)', async () => {
-      sources = async () => ok({ items: SOURCES, nextCursor: null })
-      await mount('elsewhere', 'en')
-      expect(subline('s-dm')).toBe('Sent in Chat · Minh Trần')
-      expect(subline('s-group')).toBe('Sent in Chat · Nhóm Kế toán')
-    })
-
-    it('vi: a DM or group-room file is not a channel, so its parent title gets no "#" (RV-10)', async () => {
-      sources = async () => ok({ items: SOURCES, nextCursor: null })
-      await mount('elsewhere', 'vi')
-      expect(subline('s-dm')).toBe('Gửi trong Chat · Minh Trần')
-      expect(subline('s-group')).toBe('Gửi trong Chat · Nhóm Kế toán')
-    })
-
-    it('vi: the Name sub-line is the origin, worded as the web module does (chat gets "#")', async () => {
-      sources = async () => ok({ items: SOURCES, nextCursor: null })
-      await mount('elsewhere', 'vi')
-      expect(subline('s-chat')).toBe('Gửi trong Chat · #phap-che')
-      expect(subline('s-task')).toBe('Từ công việc · Chuẩn bị họp HĐQT')
-      expect(subline('s-meet')).toBe('Từ cuộc họp · Họp tuần')
-      expect(subline('s-mail')).toBe('Từ email · Re: Báo giá Q4')
-    })
-
-    // UNI-2080 RV-12: in an RTL line the neutral "#" between the Arabic run and the Latin name resolved
-    // to RTL and drew "general#"; the parent sits in its own <bdi> so "#" stays with the name
+    // UNI-2080 RV-12: in an RTL line the neutral "#" before a Latin name would resolve to RTL and
+    // draw "general#"; the name sits in its own <bdi> so "#" stays with it
     it.each(['ar', 'he'] as const)(
-      '%s: the parent label is isolated (bdi), so "#" stays with the channel name',
+      '%s: the channel name is isolated (bdi), so "#" stays with it',
       async (lang) => {
         sources = async () => ok({ items: SOURCES, nextCursor: null })
         await mount('elsewhere', lang as unknown as 'en')
         const line = host.querySelector(`[data-source-id="s-chat"] .dh-doc-subpath`)!
-        const parent = line.querySelector('bdi')
-        expect(parent, 'the parent label').not.toBeNull()
-        expect(parent!.textContent).toBe('#phap-che')
-        // the module name stays outside the isolate, and the plain text is unchanged
-        expect(line.textContent).toMatch(/ · #phap-che$/)
-        expect(line.textContent!.replace(/ · #phap-che$/, '')).not.toBe('')
+        expect(line.querySelector('bdi')?.textContent).toBe('#phap-che')
+        expect(line.textContent).toBe('#phap-che')
       },
     )
 
-    it('a blank parent title leaves the module alone; a module this build has no name for shows its parent only', async () => {
-      sources = async () => ok({ items: SOURCES, nextCursor: null })
-      await mount('elsewhere', 'en')
-      expect(subline('s-bare')).toBe('Sent in Chat')
-      expect(subline('s-new')).toBe('Quy trình')
-      // only a chat_channel parent gets a "#": a title that already starts with "#" is not doubled
-      expect(subline('s-hash')).toBe('Sent in Chat · #general')
-      expect(host.textContent).not.toMatch(/undefined|NaN/)
-    })
-
-    it('the page has no Access column and no "—" Access cell (a source file has no level)', async () => {
+    it('the page has the web columns: a source file says "—" under Ai thấy', async () => {
       sources = async () => ok({ items: SOURCES, nextCursor: null })
       await mount('elsewhere', 'en')
       const heads = Array.from(host.querySelectorAll('[role="columnheader"]')).map((el) =>
         el.getAttribute('data-col'),
       )
-      expect(heads).toEqual(['name', 'editor', 'updated', 'size', 'actions'])
-      expect(host.querySelector('.dh-cell-access, [data-col="access"]')).toBeNull()
+      expect(heads).toEqual(['name', 'access', 'updated', 'actions'])
+      expect(
+        host.querySelector('[data-source-id="s-chat"] [data-col="access"]')?.textContent?.trim(),
+      ).toBe('—')
       // every cell of a row matches a header: the grid has no orphan track
       const row = host.querySelector<HTMLElement>('[data-source-id="s-chat"]')!
       expect(row.querySelectorAll('[role="cell"]')).toHaveLength(heads.length)
     })
 
-    it('the model drops Truy cập on this page at every width and keeps it on the workspace list', () => {
-      for (const width of [undefined, 1200, 900, 600, 400]) {
-        expect(visibleColumns('elsewhere', [], width)).not.toContain('access')
-        expect(visibleColumns('elsewhere', [], width)).toContain('name')
+    it('the model keeps Ai thấy on this page while the table has room, as the workspace list', () => {
+      for (const width of [undefined, 1200, 900]) {
+        expect(visibleColumns('elsewhere', [], width)).toContain('access')
       }
-      expect(visibleColumns('workspace', [], undefined)).toContain('access')
+      expect(visibleColumns('elsewhere', [], 400)).not.toContain('access')
+      expect(visibleColumns('elsewhere', [], 400)).toContain('name')
     })
   })
 

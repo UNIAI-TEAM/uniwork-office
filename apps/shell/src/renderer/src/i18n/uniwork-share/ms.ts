@@ -170,6 +170,8 @@ export const ms = {
   shrBulkTitleOther: 'Kongsi {count} dokumen',
   shrBulkAppliesToOne: 'Digunakan dengan cara yang sama kepada {count} dokumen yang anda urus.',
   shrBulkAppliesToOther: 'Digunakan dengan cara yang sama kepada {count} dokumen yang anda urus.',
+  shrBulkSkippedOne: '{count} dokumen yang tidak boleh anda kongsi dilangkau.',
+  shrBulkSkippedOther: '{count} dokumen yang tidak boleh anda kongsi dilangkau.',
   shrBulkUpdateExisting: 'Tukar tahap orang yang sudah mempunyai akses',
   shrBulkWorkspaceLabel: 'Ruang Kerja dokumen',
   shrBulkWorkspaceLevel: 'Semua ahli: {level}',

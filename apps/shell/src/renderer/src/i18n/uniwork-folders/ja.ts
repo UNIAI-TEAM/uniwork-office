@@ -75,4 +75,9 @@ export const ja = {
   ufCreateWorkspaceNote:
     'フォルダー名はワークスペースの全員に表示されます。中のドキュメントは、共有するまであなただけが見られます。',
   ufCardEmpty: '空',
+  ufCardFoldersOne: 'フォルダー {n} 件',
+  ufCardFoldersOther: 'フォルダー {n} 件',
+  ufHeadItemsOne: '{n} 件',
+  ufHeadItemsOther: '{n} 件',
+  ufHeadEditors: '最近の編集者: {names}',
 } satisfies Record<keyof typeof zh, string>

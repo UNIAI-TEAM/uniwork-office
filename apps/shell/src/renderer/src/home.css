@@ -7147,6 +7147,17 @@ html[dir='rtl'] .quick-title-row {
   outline: none;
 }
 
+/* an entry with its mark, as the web's row menu */
+.uw-row-menu-item:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.uw-row-menu-item > svg {
+  flex: none;
+}
+
 /* a divider between the groups of the shared row menu */
 .uw-row-menu-sep {
   height: 1px;

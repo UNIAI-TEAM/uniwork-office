@@ -219,29 +219,26 @@ describe('DocumentsHome source rows at the workspace root (UNI-1961 item 1)', ()
       (row) => row.dataset.docId ?? `source:${row.dataset.sourceId}`,
     )
 
-  it('the workspace root lists documents only: the source files live on the From elsewhere page (UNI-2047 F-14)', async () => {
+  it('the workspace root lists the source files with the documents, newest first, as the web (UNI-3045)', async () => {
     await renderHome()
-    // the only sources read is the sidebar's limit:1 probe (UNI-2047 sidebar); nothing is merged
-    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([
-      { workspaceId: 'ws-1', limit: 1 },
-    ])
-    expect(rowKeys()).toEqual(['doc-1', 'doc-2'])
+    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([{ workspaceId: 'ws-1' }])
+    expect(rowKeys()).toEqual(['source:src-1', 'doc-1', 'source:src-2', 'doc-2'])
     // folders stay cards above the table
     expect(host.querySelectorAll('.dh-folder-card')).toHaveLength(1)
-    // the documents count says what the table shows: no source row is counted
-    expect(host.querySelector('.dh-docs-section .dh-section-count')?.textContent).toBe('2')
+    // the documents count says what the table shows
+    expect(host.querySelector('.dh-docs-section .dh-section-count')?.textContent).toBe('4')
   })
 
-  it('From elsewhere lists the source files newest first: no Access column, editor = owner', async () => {
+  it('From elsewhere lists the source files newest first: "—" under Ai thấy, editor = owner', async () => {
     await renderHome('vi', 'elsewhere')
     expect(api.uniworkListSources).toHaveBeenCalledWith({ workspaceId: 'ws-1' })
     expect(rowKeys()).toEqual(['source:src-1', 'source:src-2'])
     const row = host.querySelector<HTMLElement>('.dh-doc-row[data-source-id="src-1"]')!
     expect(row.querySelector('.dh-doc-open')?.textContent).toBe('Biên bản họp.docx')
-    expect(row.querySelector('.dh-cell-access')).toBeNull()
-    expect(row.querySelector('.dh-cell-person')?.textContent).toContain('Minh Trần')
+    expect(row.querySelector('.dh-cell-access')?.textContent?.trim()).toBe('—')
+    expect(row.querySelector('.dh-cell-time')?.textContent).toContain('Minh Trần')
     const ownerless = host.querySelector<HTMLElement>('.dh-doc-row[data-source-id="src-2"]')!
-    expect(ownerless.querySelector('.dh-cell-person')?.textContent?.trim()).toBe('—')
+    expect(ownerless.querySelector('.dh-cell-time .dh-person-name')).toBeNull()
   })
 
   it('a source row downloads on its primary click and offers Show in folder', async () => {
@@ -344,7 +341,7 @@ describe('DocumentsHome source rows at the workspace root (UNI-1961 item 1)', ()
     expect(api.uniworkShelveDocument).not.toHaveBeenCalled()
   })
 
-  it('reads no sources at the root, inside a folder or in Recent (UNI-2047 F-14)', async () => {
+  it('reads no sources inside a folder or in Recent; a route that is not there leaves the root alone', async () => {
     api.uniworkListSources.mockResolvedValue({ ok: false, error: 'not_found' })
     await renderHome()
     expect(rowKeys()).toEqual(['doc-1', 'doc-2'])
@@ -357,10 +354,8 @@ describe('DocumentsHome source rows at the workspace root (UNI-1961 item 1)', ()
       sidebarSlot.querySelector<HTMLButtonElement>('.nav-item[data-nav="recent"]')!.click()
     })
     await flush()
-    // the sidebar's limit:1 probe is the only read (UNI-2047 sidebar), once for the workspace
-    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([
-      { workspaceId: 'ws-1', limit: 1 },
-    ])
+    // the root's own read is the only one
+    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([{ workspaceId: 'ws-1' }])
   })
 
   it('applies the home filters to source rows: type on the server, editor and date here', async () => {
@@ -494,11 +489,11 @@ describe('DocumentsHome Size column and short dates (UNI-1961 item 2)', () => {
     host.querySelector<HTMLElement>(`${selector} .${name}`)?.textContent?.trim()
 
   it.each([
-    ['vi', 'vi-VN', 'Dung lượng', '318 KB'],
-    ['en', 'en-US', 'Size', '318 KB'],
+    ['vi', 'vi-VN', '318 KB'],
+    ['en', 'en-US', '318 KB'],
   ] as const)(
-    '%s: Chọn, Name, Access, editor, Updated, Size, then the actions (UNI-2047 shared rules)',
-    async (lang, locale, size, docSize) => {
+    '%s: Chọn, Name, Who sees, Last edit, then the actions (the web columns)',
+    async (lang, locale, docSize) => {
       await renderHome(lang)
       const heads = Array.from(
         host.querySelectorAll<HTMLElement>('.dh-doc-head > [role="columnheader"]'),
@@ -507,44 +502,46 @@ describe('DocumentsHome Size column and short dates (UNI-1961 item 2)', () => {
         'dh-col-select',
         'dh-col-name',
         'dh-col-access',
-        'dh-col-person',
         'dh-col-time',
-        'dh-col-size',
         'dh-col-actions',
       ])
-      expect(heads[5]?.textContent).toBe(size)
 
       // the dates are the shared list dates (clock today, "Hôm qua", dd/MM, dd/MM/yyyy), not Intl short
       const now = new Date()
       const when = (iso: string) => formatListDate(iso, now, locale)
-      expect(cell('[data-doc-id="doc-1"]', 'dh-cell-size')).toBe(docSize)
-      expect(cell('[data-doc-id="doc-1"]', 'dh-cell-time')).toBe(when('2026-10-17T08:00:00.000Z'))
-      // a page has no size: "—" (UNI-2047), like a folder or a missing file
-      expect(cell('[data-doc-id="page-1"]', 'dh-cell-size')).toBe('—')
-      expect(cell('[data-doc-id="page-1"]', 'dh-cell-time')).toBe(when('2026-10-16T08:00:00.000Z'))
+      // the size has no column: it is the name's tooltip, and a page has none
+      const tip = (id: string) =>
+        host
+          .querySelector(`[data-doc-id="${id}"] :is(.dh-doc-open, .dh-doc-title)`)!
+          .getAttribute('title')
+      expect(tip('doc-1')).toContain(docSize)
+      expect(cell('[data-doc-id="doc-1"]', 'dh-cell-time')).toContain(
+        when('2026-10-17T08:00:00.000Z'),
+      )
+      expect(tip('page-1')).not.toMatch(/KB|MB/)
+      expect(cell('[data-doc-id="page-1"]', 'dh-cell-time')).toContain(
+        when('2026-10-16T08:00:00.000Z'),
+      )
     },
   )
 
   it.each([
-    ['vi', 'vi-VN', 'Dung lượng', '1,2 MB'],
-    ['en', 'en-US', 'Size', '1.2 MB'],
+    ['vi', 'vi-VN'],
+    ['en', 'en-US'],
   ] as const)(
-    '%s: a source row on From elsewhere has the same size and date formats (UNI-2047 F-14)',
-    async (lang, locale, size, srcSize) => {
+    '%s: a source row on From elsewhere has the web columns and the shared date format',
+    async (lang, locale) => {
       await renderHome(lang, 'elsewhere')
       const heads = Array.from(
         host.querySelectorAll<HTMLElement>('.dh-doc-head > [role="columnheader"]'),
       )
       expect(heads.map((el) => el.className)).toEqual([
         'dh-col-name',
-        'dh-col-person',
+        'dh-col-access',
         'dh-col-time',
-        'dh-col-size',
         'dh-col-actions',
       ])
-      expect(heads[3]?.textContent).toBe(size)
-      expect(cell('[data-source-id="src-1"]', 'dh-cell-size')).toBe(srcSize)
-      expect(cell('[data-source-id="src-1"]', 'dh-cell-time')).toBe(
+      expect(cell('[data-source-id="src-1"]', 'dh-cell-time')).toContain(
         formatListDate('2026-10-19T08:00:00.000Z', new Date(), locale),
       )
     },

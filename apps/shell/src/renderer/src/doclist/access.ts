@@ -3,7 +3,6 @@
 // is_owner).
 import type { DocListKey, DocListT } from './text'
 
-export type AccessPill = 'restricted' | 'workspace' | 'shared'
 export type AccessLevel = 'view' | 'comment' | 'edit' | 'manage'
 
 /** the server's `share_scope`, as the main process parses it (UniworkDocShareScope) */
@@ -27,26 +26,84 @@ export interface AccessInput {
   adminScope?: boolean | null
 }
 
-export const ACCESS_PILL_KEY: Record<AccessPill, DocListKey> = {
-  restricted: 'dlAccessRestricted',
-  workspace: 'dlAccessWorkspace',
-  shared: 'dlAccessShared',
+/** one part of "Ai thấy"; the first one gives the cell its icon */
+export type AccessKind =
+  'organization' | 'workspace' | 'workspaces' | 'people' | 'link' | 'shared' | 'restricted'
+
+interface AccessPart {
+  kind: AccessKind
+  key: DocListKey
+  count?: number
+}
+
+const counted = (kind: AccessKind, one: DocListKey, other: DocListKey, count: number) => ({
+  kind,
+  key: count === 1 ? one : other,
+  count,
+})
+
+/**
+ * Everybody who sees the document, widest first. The whole organization covers the
+ * workspaces and the people; a public link is always said, and last. A known scope with no
+ * part is private. Without a scope the client does not know who else sees it: the workspace
+ * `visibility` names, or the app's own `private`, else Được chia sẻ (the web's docWhoSees).
+ */
+function accessParts(doc: Pick<AccessInput, 'visibility' | 'shareScope'>): AccessPart[] {
+  const s = doc.shareScope
+  if (!s) {
+    if (doc.visibility === 'workspace') return [{ kind: 'workspace', key: 'dlAccessWorkspace' }]
+    return doc.visibility === 'private'
+      ? [{ kind: 'restricted', key: 'dlAccessRestricted' }]
+      : [{ kind: 'shared', key: 'dlAccessShared' }]
+  }
+  const parts: AccessPart[] = []
+  if (s.organization) {
+    parts.push({ kind: 'organization', key: 'dlAccessOrganization' })
+  } else {
+    const home = doc.visibility === 'workspace' || s.homeWorkspace
+    if (home) parts.push({ kind: 'workspace', key: 'dlAccessWorkspace' })
+    if (s.workspaces > 0) {
+      parts.push(
+        home
+          ? counted(
+              'workspaces',
+              'dlAccessOtherWorkspacesOne',
+              'dlAccessOtherWorkspacesOther',
+              s.workspaces,
+            )
+          : counted('workspaces', 'dlAccessWorkspacesOne', 'dlAccessWorkspacesOther', s.workspaces),
+      )
+    }
+    if (s.users > 0) {
+      parts.push(counted('people', 'dlAccessPeopleOne', 'dlAccessPeopleOther', s.users))
+    }
+  }
+  if (s.publicLink) parts.push({ kind: 'link', key: 'dlAccessPublicLink' })
+  return parts.length > 0 ? parts : [{ kind: 'restricted', key: 'dlAccessRestricted' }]
 }
 
 /**
- * The pill: Workspace when the document is visible to its workspace; else
- * Được chia sẻ when anyone beyond the owner can reach it (people, other
- * workspaces, the organization, or a live public link - a public link alone
- * counts); else Riêng tư. A missing `share_scope` is never guessed: a row
- * without one reads Riêng tư.
+ * The default of a workspace document: its home workspace and nobody else, or, with no known
+ * scope, a workspace visibility. A narrow row leaves this one unsaid (the web's
+ * isPlainHomeWorkspaceScope).
  */
-export function accessPill(doc: Pick<AccessInput, 'visibility' | 'shareScope'>): AccessPill {
-  if (doc.visibility === 'workspace') return 'workspace'
+export function isPlainHomeWorkspace(doc: Pick<AccessInput, 'visibility' | 'shareScope'>): boolean {
   const s = doc.shareScope
-  const reachable = Boolean(
-    s && (s.users > 0 || s.workspaces > 0 || s.organization || s.publicLink),
-  )
-  return reachable ? 'shared' : 'restricted'
+  if (!s) return doc.visibility === 'workspace'
+  return s.homeWorkspace && !s.users && !s.workspaces && !s.organization && !s.publicLink
+}
+
+/** the "Ai thấy" cell: its icon's kind and its whole text */
+export function accessLabel(
+  doc: Pick<AccessInput, 'visibility' | 'shareScope'>,
+  t: DocListT,
+  locale?: string,
+): { kind: AccessKind; text: string } {
+  const parts = accessParts(doc)
+  const text = parts
+    .map((part) => t(part.key, part.count === undefined ? undefined : { count: part.count }))
+    .join(', ')
+  return { kind: parts[0]!.kind, text: text.charAt(0).toLocaleUpperCase(locale) + text.slice(1) }
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { DragEvent as ReactDragEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type {
@@ -11,12 +11,10 @@ import type {
   UniworkWorkspaceRef,
 } from '../../../shared/home-api'
 import type { WorkWebTarget } from '../../../shared/uniwork-work-api'
-import { FileBadge } from '../FileBadge'
 import { useI18n, type StringKey } from '../locale'
 import {
   ActionToast,
   ArchiveConfirm,
-  NEW_KIND_LABEL_KEY,
   UploadDocDialog,
   type ActionOutcome,
   type DocTarget,
@@ -24,7 +22,6 @@ import {
 } from '../UniworkDocActions'
 import {
   DOC_NAME_ERROR_KEYS,
-  QUICK_CREATE_KINDS,
   UNIWORK_ERROR_KEYS,
   checkDocName,
   errorActionOf,
@@ -127,8 +124,11 @@ import {
   collectUpdatedByOptions,
   fetchDocumentsHomePage,
   fetchDocumentsHomeSources,
+  fetchStarred,
+  fetchOtherStars,
   folderCardsUnderTypePick,
   getDocumentsHomeNavEntry,
+  type DocumentsHomeNavEntry,
   docMatchesQuery,
   docMatchesUpdated,
   hasActiveFilters,
@@ -169,23 +169,45 @@ import { BulkBar, BulkTrashConfirm } from '../doclist/BulkBar'
 import { BulkPurgeConfirm } from '../doclist/BulkPurgeConfirm'
 import {
   bulkActionsFor,
+  bulkRowsFor,
   bulkSummary,
   bulkWorkFor,
   runBulkAction,
+  withSkipped,
   type BulkActionId,
   type BulkWorkActionId,
 } from '../doclist/bulk'
+import { DocGrid, LayoutToggle } from '../doclist/DocGrid'
 import { DocList } from '../doclist/DocList'
+import { readLayout, writeLayout, type ListLayout } from '../doclist/persist'
 import { defaultSort } from '../doclist/columns'
 import { copyDocLink } from '../doclist/copy-link'
-import { ContinueStrip, continueDocsOf } from '../doclist/ContinueStrip'
+import { ContinueStrip, continueDocsOf, HomeContinue } from '../doclist/ContinueStrip'
 import { FilterBar, useDocListFilters } from '../doclist/FilterBar'
 import { buildRowMenu } from '../doclist/row-menu'
-import type { DocSubline } from '../doclist/DocRow'
-import { pruneSelection, selectedDocsOf } from '../doclist/selection'
-import { screenOfSubView, specialPresent, wireSortOf } from '../doclist/table-model'
+import { MenuIcon } from '../uniwork-folders/menu-icons'
+import { StarGlyph, type DocSubline } from '../doclist/DocRow'
+import {
+  pruneSelection,
+  selectedDocsOf,
+  clearOnEscape,
+  useDocSelection,
+} from '../doclist/selection'
+import { formatListDate } from '../doclist/format'
+import { Person } from '../doclist/cells'
+import {
+  editorAvatarUrlOf,
+  editorNameOf,
+  screenOfSubView,
+  specialPresent,
+  wireSortOf,
+  effectiveSort,
+  rowsWithin,
+} from '../doclist/table-model'
 import { RecentSegmentControl, useRecentSegment } from '../doclist/RecentSegment'
 import { useDocListSort } from '../doclist/use-doc-list-sort'
+import { loadedCount, SharedTabs } from './SharedTabs'
+import { TrashHelp } from './TrashHelp'
 import { DocumentsSourceRow } from './DocumentsSourceRow'
 import { useDocCopy } from './use-doc-copy'
 import { useBulkMove } from './use-bulk-move'
@@ -193,7 +215,7 @@ import { useDocPurge } from './use-doc-purge'
 import { ListState } from '../doclist/ListState'
 import { sourceOpenExtension, sourceOpenFailureOf } from './source-open-model'
 import { NewMenu } from './NewMenu'
-import { CREATE_SPECIFIC_ERRORS, NEW_DEFAULT_NAME_KEY, NEW_KIND_EXT } from './new-menu-model'
+import { CREATE_SPECIFIC_ERRORS, NEW_DEFAULT_NAME_KEY } from './new-menu-model'
 import {
   DriveFolderCrumbs,
   DriveList,
@@ -220,6 +242,27 @@ export type ElsewhereSource = 'chat' | 'meeting' | 'email' | 'task'
  */
 /** the Google Drive node's key in the sidebar's expanded set (folder ids are uuids, so it cannot clash) */
 const DRIVE_NODE_KEY = 'drive:google'
+// web folder-view-parts.tsx: a folder with up to this many items shows the drop row
+const DROP_ROW_MAX_ITEMS = 8
+
+/** web folderEditors: the last three people to change a document of the list, newest first */
+function latestEditorsOf(rows: readonly DocumentsHomeTableRow[]) {
+  const docs = rows
+    .flatMap((row) => (row.type === 'doc' ? [row.doc] : []))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const out: { name: string; userId?: string; avatarUrl?: string }[] = []
+  for (const doc of docs) {
+    const name = editorNameOf(doc)
+    if (!name || out.some((e) => e.name === name)) continue
+    out.push({
+      name,
+      userId: doc.updatedById ?? undefined,
+      avatarUrl: editorAvatarUrlOf(doc) ?? undefined,
+    })
+    if (out.length === 3) break
+  }
+  return out
+}
 /** a Drive account row's key in that set (its folder nodes are shown); connection ids are uuids */
 const driveAccountKey = (connectionId: string) => `drive:account:${connectionId}`
 
@@ -293,7 +336,8 @@ function SubNavIcon({ id }: { id: DocumentsHomeSubViewId }) {
           strokeLinejoin="round"
           aria-hidden="true"
         >
-          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <path d="M9 22V12h6v10" />
         </svg>
       )
     case 'my-folder':
@@ -442,6 +486,10 @@ export interface DocumentsHomeProps {
   workspaces: UniworkWorkspaceRef[]
   /** the selected organization's name, for the Share dialog's "via organization" lines */
   organizationName?: string
+  /** the signed-in person's name, shown on the Tiếp tục cards */
+  viewerName?: string
+  /** their account id, for the colour of their face */
+  viewerId?: string
   onOpenDocument: (doc: UniworkDocSummary) => void
   openingId?: string | null
   sidebarHost?: HTMLElement | null
@@ -487,10 +535,16 @@ const EMPTY_PAGE: PageState = {
   seq: 0,
 }
 
+/** a row Được chia sẻ với tôi lists from another workspace than the one on screen */
+const inOtherWorkspace = (doc: { workspaceId?: string }, workspaceId: string): boolean =>
+  !!doc.workspaceId && doc.workspaceId !== workspaceId
+
 export function DocumentsHome({
   workspaceId,
   workspaces,
   organizationName,
+  viewerName,
+  viewerId,
   onOpenDocument,
   openingId,
   sidebarHost,
@@ -542,8 +596,25 @@ export function DocumentsHome({
   const screen = screenOfSubView(subView)
   const [filters, setFilters, resetFilters] = useDocListFilters(screen)
   const [docSort, setDocSort] = useDocListSort(screen)
+  // Danh sách or Lưới: the home and its folders share the workspace's pick; Với tôi keeps its
+  // own and opens as cards (web shared-by-person.tsx)
+  const layoutView = subView === 'workspace' || subView === 'my-folder'
+  const sharedView = subView === 'shared-with-me'
+  const layoutKey = sharedView ? `${workspaceId}:shared` : workspaceId
+  const readPick = () => ({
+    key: layoutKey,
+    layout: readLayout(layoutKey, sharedView ? 'grid' : 'list'),
+  })
+  const [layoutPick, setLayoutPick] = useState(readPick)
+  if (layoutPick.key !== layoutKey) setLayoutPick(readPick())
+  const setLayout = (layout: ListLayout) => {
+    writeLayout(layoutKey, layout)
+    setLayoutPick({ key: layoutKey, layout })
+  }
+  const gridView = (layoutView || sharedView) && layoutPick.layout === 'grid'
   const [recentSegment, setRecentSegment] = useRecentSegment()
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
+  // the anchor is kept here: the list and the grid share it, and either goes away for the other
+  const [selected, setSelected, rangeAnchor] = useDocSelection()
   const [searchDraft, setSearchDraft] = useState('')
   const [page, setPage] = useState<PageState>(EMPTY_PAGE)
   const [location, setLocation] = useState({ workspaceId, subView, folderId })
@@ -557,16 +628,20 @@ export function DocumentsHome({
     setPage(EMPTY_PAGE)
   }
   const [listTick, setListTick] = useState(0)
+  // a rename patches the list in place; Tiếp tục reads its own page again
+  const [renameTick, setRenameTick] = useState(0)
   // UNI-1961 / V-STATES F-14: the files of the other modules (the web's "other sources"), read and
   // paged on their own on the Từ nơi khác page only
   const [sources, setSources] = useState<{
     /** the read of the first page: a failed one is the Từ nơi khác page's list error */
     status: 'idle' | 'loading' | 'ready' | 'error'
     error?: UniworkDocErrorCode
+    /** what the items answer: the workspace, the picks and the sort */
+    key: string
     items: UniworkSourceFile[]
     nextCursor: string | null
     loadingMore: boolean
-  }>({ status: 'idle', items: [], nextCursor: null, loadingMore: false })
+  }>({ status: 'idle', key: '', items: [], nextCursor: null, loadingMore: false })
   const [knownAuthors, setKnownAuthors] = useState<readonly UpdatedByOption[]>([])
   const mergeKnownAuthors = (items: readonly DocumentsHomeDoc[]) => {
     setKnownAuthors((prev) => {
@@ -585,6 +660,7 @@ export function DocumentsHome({
   // the search box takes focus back when a control inside the list unmounts (Retry, Clear search, ×)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const focusSearch = () => searchInputRef.current?.focus()
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const [uploadModal, setUploadModal] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const uploadIdRef = useRef<string | null>(null)
@@ -726,6 +802,7 @@ export function DocumentsHome({
           item.id === ev.documentId ? { ...item, title: ev.title } : item,
         ),
       }))
+      setRenameTick((tick) => tick + 1)
     })
     return () => {
       unsubTree()
@@ -839,13 +916,10 @@ export function DocumentsHome({
   const screenScopedQuery = subView === 'recent' || subView === 'shared-with-me'
   const serverQuery = screenScopedQuery ? '' : query
   const listSeqRef = useRef(0)
-  // Người sửa / Cập nhật put Recent on the flat list, which has no activity filter and no
-  // last-activity sort: the segment is off while they are on, and Cập nhật is the sort
-  const recentFlat =
-    subView === 'recent' && (filters.updatedBy.trim() !== '' || filters.updatedPreset !== 'any')
+  // what the last list request asked for: its rows are counted as that, whatever the controls say now
+  const countRequestRef = useRef({ seq: 0, of: '', filtered: false })
   // the Recent segment rides on the same filters: only Recent's route takes `activity`
-  const recentActivity =
-    subView === 'recent' && !recentFlat && recentSegment !== 'all' ? recentSegment : null
+  const recentActivity = subView === 'recent' && recentSegment !== 'all' ? recentSegment : null
   const wireFilters = useMemo(
     () => ({
       ...toUniworkListFilters(filters),
@@ -858,21 +932,91 @@ export function DocumentsHome({
   // order), except the Trash, which asks for Đã xóa oldest first from the first read like the web
   // so its groups hold across pages
   const trashDefault = subView === 'trash' && !docSort
-  const flatActivitySort = recentFlat && docSort?.column === 'activity'
+  // UNI-3045: which documents are starred, for the rows, the cards and the sidebar's count
+  const [stars, setStars] = useState<{ ws: string; at: ReadonlyMap<string, string> }>({
+    ws: '',
+    at: new Map(),
+  })
+  const onStarredPage = subView === 'starred'
+  // a star saved while the stars are being read: that answer is the old one, so read them again
+  const [starsTick, setStarsTick] = useState(0)
+  useEffect(() => {
+    // the Gắn sao page's own rows say it
+    if (onStarredPage || !canFavoriteDocuments()) return
+    let live = true
+    const api = window.aiOffice as unknown as DocumentsHomeApiAdapter
+    void fetchStarred(api, workspaceId)
+      .then((at) => {
+        if (live && at) setStars({ ws: workspaceId, at })
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [workspaceId, listTick, onStarredPage, starsTick])
+  // a row of another workspace (Được chia sẻ với tôi) has its star there, which the read above never
+  // holds; the sidebar still counts this workspace's only
+  const [otherStars, setOtherStars] = useState<ReadonlyMap<string, string>>(new Map())
+  const hasOtherRows = page.items.some((doc) => inOtherWorkspace(doc, workspaceId))
+  useEffect(() => {
+    if (!hasOtherRows || !canFavoriteDocuments()) return
+    let live = true
+    const api = window.aiOffice as unknown as DocumentsHomeApiAdapter
+    void fetchOtherStars(api, workspaceId)
+      .then((at) => {
+        if (live && at) setOtherStars(at)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [workspaceId, listTick, hasOtherRows, starsTick])
+  const starredPageWhole =
+    onStarredPage &&
+    query.length === 0 &&
+    Object.keys(wireFilters).length === 0 &&
+    page.status === 'ready' &&
+    page.nextCursor === null
+  useEffect(() => {
+    if (!starredPageWhole) return
+    // only the rows of the unfiltered Gắn sao request are all the stars: as a search is cleared the
+    // rows on screen are still its hits
+    const asked = countRequestRef.current
+    if (asked.seq !== page.seq || asked.filtered || asked.of !== `${workspaceId} starred`) return
+    setStars({
+      ws: workspaceId,
+      at: new Map(page.items.map((doc) => [doc.id, doc.favoritedAt ?? doc.updatedAt])),
+    })
+  }, [starredPageWhole, page.items, page.seq, workspaceId])
+  const starCount = stars.ws === workspaceId ? stars.at.size : 0
+  // a screen that draws its own order asks the server for it (web serverSortParams): Được chia sẻ
+  // với tôi merges every workspace before it pages, so the newest share must lead before the first
+  // page is cut; Gần đây and Được tôi chia sẻ would be paged by the last edit
+  const ownOrder =
+    subView === 'shared-with-me'
+      ? 'shared'
+      : subView === 'shared-by-me'
+        ? 'shared-by-me'
+        : subView === 'recent'
+          ? 'recent'
+          : null
   const wireSort = useMemo(
     () =>
       wireSortOf(
-        flatActivitySort
-          ? defaultSort('workspace')
-          : (docSort ?? (trashDefault ? defaultSort('trash') : null)),
+        docSort ?? (trashDefault ? defaultSort('trash') : ownOrder ? defaultSort(ownOrder) : null),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [docSort?.column, docSort?.dir, trashDefault, flatActivitySort],
+    [docSort?.column, docSort?.dir, trashDefault, ownOrder],
   )
 
   useEffect(() => {
     if (subView === 'google-drive') return
     const seq = ++listSeqRef.current
+    countRequestRef.current = {
+      seq,
+      of: `${workspaceId} ${subView}`,
+      filtered: serverQuery.length > 0 || Object.keys(wireFilters).length > 0,
+    }
     setPage((prev) => ({
       status: 'loading',
       items: prev.status === 'ready' ? prev.items : [],
@@ -1031,11 +1175,26 @@ export function DocumentsHome({
     listTick,
   ])
 
-  // UNI-2047 B4 / V-STATES F-14: the files other modules sent (chat, tasks, meetings, email) are
-  // listed on the Từ nơi khác page only, never merged into the workspace root (a search lists the
-  // workspace hits, as on every screen)
+  // UNI-3045: the files other modules sent (chat, tasks, meetings, email) are listed on the Từ nơi
+  // khác page and, as on the web, with the documents at the workspace root (a search lists the
+  // workspace hits, as on every screen). A UniNote pick alone names no file.
   const elsewhereView = subView === 'elsewhere' && query.length === 0
-  const sourcesWanted = elsewhereView
+  const rootSources =
+    subView === 'workspace' &&
+    folderId === null &&
+    query.length === 0 &&
+    (filters.types.length === 0 || filters.types.some((type) => type !== 'page'))
+  const sourcesWanted = elsewhereView || rootSources
+  // the page is read a page at a time, so its sort is the server's too (web sourcesSortParams)
+  const sourcesSort = sourcesWanted ? wireSort : null
+  const sourcesKey = sourcesWanted
+    ? JSON.stringify([
+        workspaceId,
+        rootSources ? 'root' : elsewhereSource,
+        wireFilters,
+        sourcesSort,
+      ])
+    : ''
   const sourcesSeqRef = useRef(0)
   // UNI-2047 sidebar: as on the web (use-documents-library.ts), the Từ nơi khác section shows once
   // the sources route has answered for this workspace; a 404 or a bridge without the call hides
@@ -1066,28 +1225,44 @@ export function DocumentsHome({
       .catch(unsettle)
   }, [workspaceId, sourcesWanted, sourcesKnown, sidebarIdle, noteSourcesAnswer])
   const sourcesAvailable = sourcesAnswered[workspaceId] === true
+  // RV-15 at the root, where the list's read stands for the probe: one that failed is asked again
+  // when the sidebar is back, never in a loop
+  const rootSourcesFailedRef = useRef(false)
+  const [sourcesRetry, setSourcesRetry] = useState(0)
+  useEffect(() => {
+    if (!sidebarIdle && rootSourcesFailedRef.current) setSourcesRetry((n) => n + 1)
+  }, [sidebarIdle])
   useEffect(() => {
     const seq = ++sourcesSeqRef.current
-    setSources({
-      status: sourcesWanted ? 'loading' : 'idle',
-      items: [],
-      nextCursor: null,
-      loadingMore: false,
+    // the root keeps its files while the same question is asked again, so rows do not blink out
+    setSources((prev) => {
+      const same = rootSources && prev.key === sourcesKey
+      return {
+        status: sourcesWanted ? 'loading' : 'idle',
+        key: sourcesKey,
+        items: same ? prev.items : [],
+        nextCursor: same ? prev.nextCursor : null,
+        loadingMore: false,
+      }
     })
+    rootSourcesFailedRef.current = false
     if (!sourcesWanted) return
     const api = window.aiOffice as unknown as DocumentsHomeApiAdapter
     void fetchDocumentsHomeSources(api, {
       workspaceId,
       filters: wireFilters,
-      source: elsewhereSource,
+      source: rootSources ? null : elsewhereSource,
+      sort: sourcesSort,
     })
       .then((res) => {
         noteSourcesAnswer(workspaceId, res)
         if (sourcesSeqRef.current !== seq) return
+        rootSourcesFailedRef.current = rootSources && !res?.ok && res?.error !== 'not_found'
         setSources(
           res?.ok
             ? {
                 status: 'ready',
+                key: sourcesKey,
                 items: res.value.items,
                 nextCursor: res.value.nextCursor,
                 loadingMore: false,
@@ -1096,6 +1271,7 @@ export function DocumentsHome({
                 status: 'error',
                 // a bridge without the call reads as a server that cannot answer
                 error: res ? res.error : 'server_error',
+                key: sourcesKey,
                 items: [],
                 nextCursor: null,
                 loadingMore: false,
@@ -1104,19 +1280,34 @@ export function DocumentsHome({
       })
       .catch(() => {
         if (sourcesSeqRef.current !== seq) return
+        rootSourcesFailedRef.current = rootSources
         setSources({
           status: 'error',
           error: 'network',
+          key: sourcesKey,
           items: [],
           nextCursor: null,
           loadingMore: false,
         })
       })
-  }, [workspaceId, sourcesWanted, wireFilters, elsewhereSource, listTick, noteSourcesAnswer])
+    // sourcesKey stands for the picks and the sort
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    workspaceId,
+    sourcesKey,
+    wireFilters,
+    elsewhereSource,
+    listTick,
+    sourcesRetry,
+    noteSourcesAnswer,
+  ])
 
+  // while the first page is read again the cursor on screen is the old list's: it only says where
+  // the files stop, nothing is asked with it
+  const sourcesCanPage = sources.status === 'ready' && sources.key === sourcesKey
   const loadMoreSources = () => {
     const cursor = sources.nextCursor
-    if (!cursor || sources.loadingMore) return
+    if (!sourcesCanPage || !cursor || sources.loadingMore) return
     const seq = sourcesSeqRef.current
     setSources((prev) => ({ ...prev, loadingMore: true }))
     const api = window.aiOffice as unknown as DocumentsHomeApiAdapter
@@ -1124,7 +1315,8 @@ export function DocumentsHome({
       workspaceId,
       filters: wireFilters,
       cursor,
-      source: elsewhereSource,
+      source: rootSources ? null : elsewhereSource,
+      sort: sourcesSort,
     })
       .then((res) => {
         if (sourcesSeqRef.current !== seq) return
@@ -1150,7 +1342,7 @@ export function DocumentsHome({
       return
     }
     // UNI-1961: "Load more" asks both lists for their next page (the web's rule)
-    if (elsewhereView) loadMoreSources()
+    if (sourcesWanted) loadMoreSources()
     if (
       !page.nextCursor ||
       page.loadingMore ||
@@ -1397,6 +1589,11 @@ export function DocumentsHome({
 
   // Pages use the shared UniNote editor; files keep their existing opening flow.
   const openDoc = async (doc: UniworkDocSummary): Promise<void> => {
+    // Recent lists folders (web): opening one goes into it
+    if (doc.kind === 'folder') {
+      openFolderInWorkspace(doc.id)
+      return
+    }
     if (doc.kind !== 'page') {
       onOpenDocument(doc)
       return
@@ -1442,6 +1639,35 @@ export function DocumentsHome({
   // contract (3.4). A click burst (click, click, dblclick) opens one tab, not a stack of them.
   const openingSourcesRef = useRef<Set<string>>(new Set())
   const openSourceFile = async (source: UniworkSourceFile): Promise<void> => {
+    // a row that is a document already (minutes, a document sent into chat) opens as that document
+    if (source.documentId) {
+      if (openingSourcesRef.current.has(source.id)) return
+      openingSourcesRef.current.add(source.id)
+      try {
+        let home = workspaceId
+        // the row names no workspace, and a chat here may carry a page of another: main opens a
+        // page only in its own, so its metadata says which (a file opens by its id alone)
+        if (source.kind === 'page') {
+          const properties = await loadDocProperties(source.documentId).catch(() => null)
+          if (!properties?.ok) {
+            setToast({ message: t('uwDocActionFailed'), tone: 'error' })
+            return
+          }
+          home = properties.value.workspaceId
+        }
+        await openDoc({
+          id: source.documentId,
+          workspaceId: home,
+          title: source.name,
+          format: null,
+          updatedAt: source.updatedAt,
+          kind: source.kind ?? 'file',
+        })
+      } finally {
+        openingSourcesRef.current.delete(source.id)
+      }
+      return
+    }
     const extension = sourceOpenExtension(source)
     if (!extension) {
       await downloadSourceFile(source)
@@ -1757,6 +1983,7 @@ export function DocumentsHome({
     const res = await renameDocument(doc.id, fullTitle)
     if (res.ok) {
       setDocRename(null)
+      setRenameTick((tick) => tick + 1)
       setPage((prev) => ({
         ...prev,
         items: prev.items.map((item) =>
@@ -1843,6 +2070,8 @@ export function DocumentsHome({
   // `shelved=true` and the member filter narrows its hits like it narrows the shelf.
   const shelfView = subView === 'archive'
   const starredView = subView === 'starred' && query.length === 0
+  // a trashed or shelved row takes no star
+  const starToggle = !shelfView && subView !== 'trash' && canFavoriteDocuments() ? true : undefined
   // the trash list proper (a search inside it lists live hits on the plain table)
   const trashView = subView === 'trash' && query.length === 0
   const pageShown = elsewhereView
@@ -1873,7 +2102,7 @@ export function DocumentsHome({
   // (the prune below drops a row that left the table: renamed away, trashed, moved, filtered out)
   useEffect(() => {
     setSelected(new Set())
-  }, [workspaceId, subView, folderId, query, wireFilters])
+  }, [workspaceId, subView, folderId, query, wireFilters, setSelected])
 
   // UNI-2047 A5: the bulk bar acts on the selected rows (`selectedDocs`, set once the table's rows
   // are known below); the destructive one asks once first
@@ -1884,14 +2113,9 @@ export function DocumentsHome({
   const runBulkById = async (action: BulkWorkActionId) => {
     // the ref answers a second click that lands before React re-renders
     if (bulkBusyRef.current) return
-    const docs = selectedDocs
-    if (
-      docs.length === 0 ||
-      !bulkActionsFor(screen, docs, shareBridgeAvailable(), false, canPurgeDocuments()).includes(
-        action,
-      )
-    )
-      return
+    if (action === 'purge' && !canPurgeDocuments()) return
+    const { docs, skipped } = bulkRowsFor(action, screen, selectedDocs)
+    if (docs.length === 0) return
     bulkBusyRef.current = true
     setBulkBusy(true)
     const result = await runBulkAction({
@@ -1902,7 +2126,7 @@ export function DocumentsHome({
     bulkBusyRef.current = false
     setBulkBusy(false)
     setSelected(new Set())
-    const { message, tone } = bulkSummary(action, result, t)
+    const { message, tone } = bulkSummary(action, withSkipped(result, skipped), t)
     if (tone === 'ok') announce(message)
     setToast({ message, tone })
   }
@@ -1914,7 +2138,7 @@ export function DocumentsHome({
   } | null>(null)
   const openRowShare = (doc: DocumentsHomeDoc) =>
     setShare({ row: rowShareTarget(doc, organizationName) })
-  const [bulkShareDocs, setBulkShareDocs] = useState<BulkShareDoc[] | null>(null)
+  const [bulkShare, setBulkShare] = useState<{ docs: BulkShareDoc[]; skipped: number } | null>(null)
   const shareAvailable = shareBridgeAvailable()
   // UNI-2244: the folder whose documents the "Share documents inside…" dialog writes to
   const [folderContents, setFolderContents] = useState<FolderContentsTarget | null>(null)
@@ -1949,6 +2173,9 @@ export function DocumentsHome({
   // UNI-2068: Tải xuống plans one file or one zip in main; the bar and the result live in the zip store
   const zipBusy = useZipDownloadBusy()
   const zipAvailable = zipDownloadBridge() !== null
+  // as the web: a row takes a checkbox when the bulk bar has an action for it
+  const selectableFor = (doc: DocumentsHomeDoc): boolean =>
+    bulkActionsFor(screen, [doc], shareAvailable, zipAvailable, canPurgeDocuments()).length > 0
   const onBulkAction = (action: BulkActionId) => {
     if (action === 'trash') setBulkTrashConfirm(true)
     else if (action === 'move') bulkMove.open(selectedDocs)
@@ -1956,7 +2183,8 @@ export function DocumentsHome({
     else if (action === 'download') {
       void runZipDownload({
         bridge: zipDownloadBridge(),
-        workspaceId,
+        // one file is read by its id in its own workspace (as the web); a zip job is one workspace's
+        workspaceId: (selectedDocs.length === 1 && selectedDocs[0]!.workspaceId) || workspaceId,
         screen,
         docs: selectedDocs,
       }).then((started) => {
@@ -1964,13 +2192,15 @@ export function DocumentsHome({
       })
     } else if (action === 'share') {
       // a snapshot: the selection is cleared when the run settles, the result list still names the rows
-      setBulkShareDocs(
-        selectedDocs.map((doc) => ({
+      const { docs, skipped } = bulkRowsFor('share', screen, selectedDocs)
+      setBulkShare({
+        docs: docs.map((doc) => ({
           id: doc.id,
           workspaceId: doc.workspaceId || workspaceId,
           title: doc.title,
         })),
-      )
+        skipped: skipped.length,
+      })
     } else void runBulkById(action)
   }
   // UNI-2047 SD-C: one Share dialog for a row (Access cell, row menu) and one for the selection (bulk
@@ -2155,6 +2385,19 @@ export function DocumentsHome({
     const res = star ? await favoriteDocument(doc.id) : await unfavoriteDocument(doc.id)
     favoritingRef.current.delete(doc.id)
     if (res.ok) {
+      const marked = (before: ReadonlyMap<string, string>) => {
+        const at = new Map(before)
+        if (star) at.set(doc.id, doc.updatedAt)
+        else at.delete(doc.id)
+        return at
+      }
+      if (inOtherWorkspace(doc, workspaceId)) setOtherStars(marked)
+      else
+        setStars((prev) => ({
+          ws: workspaceId,
+          at: marked(prev.ws === workspaceId ? prev.at : new Map()),
+        }))
+      setStarsTick((n) => n + 1)
       const message = t(star ? 'uhStarDone' : 'uhUnstarDone', { title: doc.title })
       announce(message)
       setToast({ message, tone: 'ok' })
@@ -2289,22 +2532,34 @@ export function DocumentsHome({
     // forever, through the row menu's own gates and handlers; no details (not for folders) and no
     // live-folder command (the card of a trashed folder has no Open / Rename / Move / Trash either)
     if (screen === 'trash' || folder.archived === true) {
-      return rowMenuFor(folder).filter((item) => item.id !== 'details')
+      return rowMenuFor(folder)
     }
     const canCreate = canCreateIn(folder)
-    // Mở leads every row menu (Rules board section 3); a viewer-only folder has no menu, the card opens it
+    // Gắn sao / Bỏ gắn sao on every folder card, a viewer's too (web documents-folders-grid)
+    const starred = Boolean(folder.favoritedAt)
+    const star: FolderMenuItem[] = canFavoriteDocuments()
+      ? [
+          {
+            id: starred ? 'unstar' : 'star',
+            label: t(starred ? 'dlActUnstar' : 'dlActStar'),
+            onSelect: () => void handleFavorite(folder, !starred),
+          },
+        ]
+      : []
+    // Mở leads every row menu (Rules board section 3); a viewer-only folder with nothing else to offer has no menu, the card opens it
     // UNI-2244: every reader gets Share documents inside…, so a viewer-only card has this one entry
     if (folder.canEdit === false && !canCreate) {
-      const shareOnly = folderContentsItem(folder)
-      return shareOnly.length === 0
+      const rest = [...star, ...folderContentsItem(folder)]
+      return rest.length === 0
         ? []
         : [
             { id: 'open', label: t('dlActOpen'), onSelect: () => openFolderInWorkspace(folder.id) },
-            ...shareOnly,
+            ...rest,
           ]
     }
     const items: FolderMenuItem[] = [
       { id: 'open', label: t('dlActOpen'), onSelect: () => openFolderInWorkspace(folder.id) },
+      ...star,
       ...folderContentsItem(folder),
       {
         id: 'new',
@@ -2464,6 +2719,7 @@ export function DocumentsHome({
             kind: doc.kind === 'folder' ? 'folder' : 'file',
             parentId: currentParentOf(doc),
             title: doc.title,
+            workspaceId: doc.workspaceId,
           }),
         // no entry when this shell has no copy IPC or the deployment has no copy route
         ...(docCopy.available ? { duplicate: () => docCopy.open(doc) } : {}),
@@ -2546,6 +2802,7 @@ export function DocumentsHome({
         aria-busy={busy || undefined}
         onClick={() => void handleRestoreDoc(doc)}
       >
+        <MenuIcon id="restore" />
         {t('dlActRestore')}
       </button>
     )
@@ -2568,18 +2825,16 @@ export function DocumentsHome({
       )
       return { short: hit.short, full: hit.full, path: true }
     }
-    const workspace = doc.workspaceName?.trim()
-    if (subView === 'shared-with-me' && workspace) return { short: workspace, full: workspace }
-    if (subView === 'recent') {
-      // the board's "where" line: the folder the document sits in (the root has its own name; a
-      // folder the loaded tree does not hold is not guessed)
-      const parent = doc.parentId ? index.get(doc.parentId)?.title : t('ufRoot')
-      return parent ? { short: parent, full: parent } : null
-    }
-    return null
+    // as the web, on every collection screen: the folder the document sits in; nothing for the
+    // root, and a folder the loaded tree does not hold is not guessed
+    if (subView === 'workspace' || subView === 'my-folder') return null
+    const parent = doc.parentId ? index.get(doc.parentId)?.title : undefined
+    return parent ? { short: parent, full: parent } : null
   }
 
-  // the folder cards keep their own order: the server's position, or the name when the table sorts by it
+  // At the root, in My Folder and in a folder the cards stand in the folder tree's order, as the web's
+  // (the children route sends no position); elsewhere by position, or by name when the table sorts so.
+  const treeLevel = query.length === 0 && (subView === 'workspace' || subView === 'my-folder')
   const folderOrder = docSort?.column === 'name' ? 'name' : 'recent'
   const folderDesc = folderOrder === 'name' && docSort?.dir === 'desc'
   // UNI-2205: the search IPC takes the Type picks only, so Người sửa / Cập nhật narrow the search
@@ -2587,16 +2842,51 @@ export function DocumentsHome({
   // on Gần đây (KLV-6) and Được chia sẻ với tôi (KLV-9) the query filters the loaded screen rows
   // client-side by folded title.
   const { folders: allFolders, files } = useMemo(() => {
-    const matched =
+    // My Folder as a row reads its local name, as the web's, and is searched by it
+    const rows = page.items.map((doc) => (isMyFolder(doc) ? { ...doc, title: myFolderLabel } : doc))
+    const named =
       query.length > 0
         ? screenScopedQuery
-          ? page.items.filter((doc) => docMatchesQuery(doc, query))
-          : page.items.filter((doc) => docMatchesUpdated(doc, wireFilters))
-        : page.items
-    const split = splitAndSortItems(matched, folderOrder, dateLocale)
-    const ordered = folderDesc ? [...split.folders].reverse() : split.folders
+          ? rows.filter((doc) => docMatchesQuery(doc, query))
+          : rows.filter((doc) => docMatchesUpdated(doc, wireFilters))
+        : rows
+    const marked = named.map((doc) => {
+      const at = inOtherWorkspace(doc, workspaceId)
+        ? otherStars.get(doc.id)
+        : stars.ws === workspaceId
+          ? stars.at.get(doc.id)
+          : undefined
+      return at === undefined ? doc : { ...doc, favoritedAt: at }
+    })
+    // only the home and a folder draw cards; a collection screen lists its folders among the
+    // files, as the web's
+    if (subView !== 'workspace' && subView !== 'my-folder') return { folders: [], files: marked }
+    const split = splitAndSortItems(marked, folderOrder, dateLocale)
+    // the index was built walking the tree, so its key order is the tree's
+    const rank = new Map([...index.keys()].map((id, at) => [id, at]))
+    const rankOf = (id: string) => rank.get(id) ?? Number.MAX_SAFE_INTEGER
+    const ordered = treeLevel
+      ? [...split.folders].sort((a, b) => rankOf(a.id) - rankOf(b.id))
+      : folderDesc
+        ? [...split.folders].reverse()
+        : split.folders
     return { folders: myFolderFirst(ordered), files: split.files }
-  }, [page.items, query, screenScopedQuery, wireFilters, folderOrder, folderDesc, dateLocale])
+  }, [
+    page.items,
+    query,
+    screenScopedQuery,
+    wireFilters,
+    folderOrder,
+    folderDesc,
+    dateLocale,
+    treeLevel,
+    subView,
+    index,
+    stars,
+    otherStars,
+    workspaceId,
+    myFolderLabel,
+  ])
   // Q0: the tree level (workspace root, My Folder, an open folder) keeps its cards, they navigate;
   // on a flat list the same switch as the rows hides them under a Type pick
   const folders = folderCardsUnderTypePick(
@@ -2637,7 +2927,31 @@ export function DocumentsHome({
           .map((doc) => ({ type: 'doc' as const, id: doc.id, doc })),
       )
     }
-    return typed(files.map((doc) => ({ type: 'doc' as const, id: doc.id, doc })))
+    const docRow = (doc: DocumentsHomeDoc) => ({ type: 'doc' as const, id: doc.id, doc })
+    const docRows = typed(files.map(docRow))
+    if (!rootSources || sources.key !== sourcesKey) return docRows
+    // the root: the files join the documents; a minutes page is a document already
+    const rootFiles = sources.items.filter((source) => !source.documentId)
+    const sourceRow = (source: UniworkSourceFile) => ({
+      type: 'source' as const,
+      id: `source:${source.id}`,
+      source,
+    })
+    const sourceRows = typed(
+      rootFiles.filter((source) => sourceMatchesFilters(source, wireFilters)).map(sourceRow),
+    )
+    // the documents stop at the last file loaded, whether or not the filters keep it (web)
+    const lastFile = rootFiles[rootFiles.length - 1]
+    const order = effectiveSort('workspace', docSort, false)
+    const lastDoc = page.items[page.items.length - 1]
+    return [
+      ...rowsWithin(
+        docRows,
+        sources.nextCursor && lastFile ? sourceRow(lastFile) : undefined,
+        order,
+      ),
+      ...rowsWithin(sourceRows, page.nextCursor && lastDoc ? docRow(lastDoc) : undefined, order),
+    ]
   }, [
     shelfView,
     starredView,
@@ -2645,7 +2959,11 @@ export function DocumentsHome({
     shelvedBy,
     files,
     page.items,
+    page.nextCursor,
     sources,
+    sourcesKey,
+    rootSources,
+    docSort,
     wireFilters,
     filters.types,
   ])
@@ -2690,14 +3008,22 @@ export function DocumentsHome({
   )
   useEffect(() => {
     setSelected((prev) => pruneSelection(prev, visibleDocs))
-  }, [visibleDocs])
+    // another row leaving keeps the anchor; the anchor row itself leaving drops it
+    if (!visibleDocs.some((doc) => doc.id === rangeAnchor.current)) rangeAnchor.current = null
+  }, [visibleDocs, setSelected, rangeAnchor])
   const selectedDocs = useMemo(() => selectedDocsOf(visibleDocs, selected), [visibleDocs, selected])
 
-  // UNI-2047 sidebar: Từ nơi khác is its own section below the folders, as on the web
-  const navEntries = useMemo(
-    () => visibleDocumentsHomeNavEntries().filter((entry) => entry.id !== 'elsewhere'),
-    [],
-  )
+  // the web's sidebar order: the collections on top, Từ nơi khác as its own section below the
+  // folders (UNI-2047), Lưu trữ and Thùng rác in the footer dock; Chia sẻ is one row whose screen
+  // has the "Bởi tôi" list as a tab (UNI-3045)
+  const [navEntries, dockEntries] = useMemo(() => {
+    const entries = visibleDocumentsHomeNavEntries()
+    const dock = entries.filter((entry) => entry.id === 'archive' || entry.id === 'trash')
+    const nav = entries.filter(
+      (entry) => !['archive', 'trash', 'elsewhere', 'shared-by-me'].includes(entry.id),
+    )
+    return [nav, dock]
+  }, [])
 
   const currentHeadingSpec = useMemo<
     { kind: 'literal'; text: string } | { kind: 'key'; key: StringKey }
@@ -2713,9 +3039,16 @@ export function DocumentsHome({
       const lastCrumb = shownPath[shownPath.length - 1]
       if (lastCrumb) return { kind: 'literal', text: lastCrumb.title }
     }
+    // Chia sẻ is one screen with two tabs, so switching tabs never renames it (web)
+    if (subView === 'shared-with-me' || subView === 'shared-by-me') {
+      return { kind: 'key', key: 'uhNavShared' }
+    }
     return { kind: 'key', key: getDocumentsHomeNavEntry(subView).labelKey }
   }, [subView, folderId, index, resolvedMyFolderId, myFolderLabel, shownPath])
   const driveFolder = drive.scope.kind === 'folder' ? drive.scope.folder : null
+  // one module picked in Từ nơi khác names the page (web)
+  const pickedSource =
+    subView === 'elsewhere' ? ELSEWHERE_SOURCES.find((row) => row.source === elsewhereSource) : null
   const currentHeading =
     subView === 'google-drive'
       ? driveFolder
@@ -2723,9 +3056,11 @@ export function DocumentsHome({
         : drive.selectedConnection
           ? t('uhNavDriveAccount', { email: drive.selectedConnection.googleEmail })
           : t('uhNavGoogleDrive')
-      : currentHeadingSpec.kind === 'literal'
-        ? currentHeadingSpec.text
-        : t(currentHeadingSpec.key)
+      : pickedSource
+        ? t(pickedSource.labelKey)
+        : currentHeadingSpec.kind === 'literal'
+          ? currentHeadingSpec.text
+          : t(currentHeadingSpec.key)
   const emptyMessageKey = useMemo<StringKey | null>(() => {
     if (query.length > 0) return null
     if (hasActiveFilters(filters) || (subView === 'recent' && recentSegment !== 'all')) {
@@ -2751,8 +3086,67 @@ export function DocumentsHome({
         return folderId ? 'uhEmptyFolder' : 'uhEmptyWorkspace'
     }
   }, [query, filters, subView, folderId, recentSegment])
-  // a search has its own empty state (ListState); every other list says what it lacks
-  const emptyMessage = emptyMessageKey ? t(emptyMessageKey) : ''
+  // a search has its own empty state (ListState); every other list says what it lacks, as the
+  // web's documents-empty-copy.tsx: a title, a line under it, and in a folder a new folder
+  const emptyFolderId =
+    subView === 'workspace' ? folderId : subView === 'my-folder' ? resolvedMyFolderId : null
+  const emptyOutsideFolders =
+    emptyMessageKey === 'uhEmptyWorkspace' && folders.length > 0 && folderId === null
+  const emptyMessage = emptyOutsideFolders
+    ? t('uhEmptyOutsideTitle')
+    : emptyMessageKey
+      ? t(emptyMessageKey)
+      : ''
+  const emptyHintKey: StringKey | null = emptyOutsideFolders
+    ? 'uhEmptyOutsideHint'
+    : emptyMessageKey === 'uhEmptyWorkspace' ||
+        emptyMessageKey === 'uhEmptyFolder' ||
+        emptyMessageKey === 'uhEmptyMyFolder'
+      ? openFolderCreatable
+        ? 'uhEmptyUploadHint'
+        : 'uhEmptyViewOnly'
+      : emptyMessageKey === 'uhEmptyRecent'
+        ? 'uhEmptyRecentHint'
+        : emptyMessageKey === 'uhEmptyStarred'
+          ? 'uhEmptyStarredHint'
+          : emptyMessageKey === 'uhEmptySharedWithMe'
+            ? 'uhEmptySharedWithMeHint'
+            : emptyMessageKey === 'uhEmptySharedByMe'
+              ? 'uhEmptySharedByMeHint'
+              : emptyMessageKey === 'uhEmptyTrash'
+                ? 'uhEmptyTrashHint'
+                : null
+  // the web's hideDocuments: folder cards on screen are what this place or this search holds, so
+  // no empty list stands under them (the home says instead that nothing sits outside its folders)
+  const hideDocuments =
+    !shelfView &&
+    folders.length > 0 &&
+    tableRows.length === 0 &&
+    (query.length > 0 ||
+      (!hasActiveFilters(filters) &&
+        !(subView === 'workspace' && folderId === null) &&
+        !(subView === 'recent' && recentSegment !== 'all')))
+  // beside an open folder's name, as the web: its latest editors and how many items it holds
+  const headCount =
+    folderId !== null && page.status === 'ready' && query.length === 0
+      ? folders.length + tableRows.length
+      : null
+  const headEditors = latestEditorsOf(headCount === null ? [] : tableRows)
+  // the web's line under a filled folder: a dashed row while it holds few items, else one sentence
+  const dropNote =
+    !libraryEnabled ||
+    query.length > 0 ||
+    hasActiveFilters(filters) ||
+    folders.length + tableRows.length === 0 ||
+    (tableRows.length === 0 && page.status !== 'ready')
+      ? null
+      : emptyFolderId !== null &&
+          page.nextCursor === null &&
+          folders.length + tableRows.length <= DROP_ROW_MAX_ITEMS
+        ? 'row'
+        : tableRows.length > 0
+          ? 'hint'
+          : null
 
   const treeSelectedKey = useMemo(() => {
     if (sidebarIdle) return '\u0000none'
@@ -2806,29 +3200,37 @@ export function DocumentsHome({
     folderActions.openCreate(null, false)
   }
 
-  const sidebarContent = (
+  const navRow = (entry: DocumentsHomeNavEntry, dock: boolean) => {
+    const shared = entry.id === 'shared-with-me'
+    const isActive =
+      !sidebarIdle &&
+      (subView === entry.id || (shared && subView === 'shared-by-me')) &&
+      (entry.id !== 'workspace' || folderId === null)
+    return (
+      <button
+        key={entry.id}
+        type="button"
+        className={`${dock ? 'dh-dock-item' : 'dh-nav-item'} nav-item${isActive ? ' active' : ''}`}
+        data-nav={entry.id}
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => {
+          onSidebarNavigate?.()
+          selectSubView(entry.id)
+        }}
+      >
+        <SubNavIcon id={entry.id} />
+        <span className="dh-nav-label">{t(shared ? 'uhNavShared' : entry.labelKey)}</span>
+        {entry.id === 'starred' && starCount > 0 && (
+          <span className="dh-nav-count">{starCount}</span>
+        )}
+      </button>
+    )
+  }
+
+  const sidebarScroll = (
     <div className="dh-sidebar-wrap">
       <nav className="dh-subnav home-area-nav" aria-label={t('ufAreaUniwork')}>
-        {navEntries.map((entry) => {
-          const isActive =
-            !sidebarIdle && subView === entry.id && (entry.id !== 'workspace' || folderId === null)
-          return (
-            <button
-              key={entry.id}
-              type="button"
-              className={`dh-nav-item nav-item${isActive ? ' active' : ''}`}
-              data-nav={entry.id}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => {
-                onSidebarNavigate?.()
-                selectSubView(entry.id)
-              }}
-            >
-              <SubNavIcon id={entry.id} />
-              <span className="dh-nav-label">{t(entry.labelKey)}</span>
-            </button>
-          )
-        })}
+        {navEntries.map((entry) => navRow(entry, false))}
       </nav>
       {/* RV-14 / VS-9: the wrap is the one scroller; nav, folders and sources scroll together (as the web) */}
       <div className="dh-sidebar-folders">
@@ -2933,34 +3335,46 @@ export function DocumentsHome({
               {t('dlNavElsewhere')}
             </span>
           </div>
-          {ELSEWHERE_SOURCES.map((row) => {
-            const current =
-              !sidebarIdle && subView === 'elsewhere' && elsewhereSource === row.source
-            return (
-              <button
-                key={row.source}
-                type="button"
-                className={`dh-nav-item nav-item${current ? ' active' : ''}`}
-                data-source={row.source}
-                aria-current={current ? 'page' : undefined}
-                onClick={() => {
-                  onSidebarNavigate?.()
-                  openElsewhere(row.source)
-                }}
-              >
-                <span
-                  className={`dl-side-tile tone-${row.tone}`}
-                  data-tone={row.tone}
-                  aria-hidden="true"
+          <div className="dl-side-tiles">
+            {ELSEWHERE_SOURCES.map((row) => {
+              const current =
+                !sidebarIdle && subView === 'elsewhere' && elsewhereSource === row.source
+              return (
+                <button
+                  key={row.source}
+                  type="button"
+                  className="dl-side-module"
+                  data-source={row.source}
+                  aria-label={t(row.labelKey)}
+                  title={t(row.labelKey)}
+                  aria-current={current ? 'page' : undefined}
+                  onClick={() => {
+                    onSidebarNavigate?.()
+                    openElsewhere(row.source)
+                  }}
                 >
-                  <SourceGlyph source={row.source} />
-                </span>
-                <span className="dl-side-label">{t(row.labelKey)}</span>
-              </button>
-            )
-          })}
+                  <span
+                    className={`dl-side-tile tone-${row.tone}`}
+                    data-tone={row.tone}
+                    aria-hidden="true"
+                  >
+                    <SourceGlyph source={row.source} />
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
+    </div>
+  )
+
+  const sidebarContent = (
+    <div className="dh-side">
+      {sidebarScroll}
+      <div className="dh-dock home-area-nav" role="group" aria-label={t('uhSidebarDock')}>
+        {dockEntries.map((entry) => navRow(entry, true))}
+      </div>
     </div>
   )
 
@@ -2977,15 +3391,17 @@ export function DocumentsHome({
     recentView || driveView ? t('dlSearchIn', { name: currentHeading }) : t('uhSearchPlaceholder')
   const subtitleKey: StringKey | null = recentView
     ? 'dlRecentSubtitle'
-    : subView === 'elsewhere'
-      ? 'dlElsewhereSubtitle'
-      : driveView
-        ? drive.selectedConnection
-          ? drive.brokenAccount
-            ? 'uhDriveSubtitleBroken'
-            : 'uhDriveSubtitleAccount'
-          : 'uhDriveSubtitleAll'
-        : null
+    : subView === 'starred'
+      ? 'dlStarredSubtitle'
+      : subView === 'elsewhere'
+        ? 'dlElsewhereSubtitle'
+        : driveView
+          ? drive.selectedConnection
+            ? drive.brokenAccount
+              ? 'uhDriveSubtitleBroken'
+              : 'uhDriveSubtitleAccount'
+            : 'uhDriveSubtitleAll'
+          : null
   // Recent is on its default sort (Lần mở gần nhất, newest first)
   const recentDefaultSort = !docSort || (docSort.column === 'activity' && docSort.dir === 'desc')
   const continueDocs =
@@ -2996,6 +3412,57 @@ export function DocumentsHome({
     recentSegment === 'all'
       ? continueDocsOf(page.status === 'error' ? [] : page.items)
       : []
+
+  // as the web, the search stands at the right end of the filter row
+  const searchBox = (
+    <div className="dh-search-box" role="search">
+      <svg
+        className="dh-search-icon"
+        width="15"
+        height="15"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input
+        ref={searchInputRef}
+        className="dh-search-input uwf-own-search"
+        type="search"
+        aria-label={searchLabel}
+        placeholder={searchLabel}
+        value={searchDraft}
+        spellCheck={false}
+        onChange={(e) => setSearchDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && searchDraft) {
+            e.preventDefault()
+            e.stopPropagation()
+            setSearchDraft('')
+          }
+        }}
+      />
+      {searchDraft && (
+        <button
+          type="button"
+          className="dh-search-clear"
+          aria-label={t('searchClear')}
+          onClick={() => {
+            setSearchDraft('')
+            focusSearch()
+          }}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  )
 
   return (
     <div
@@ -3031,6 +3498,7 @@ export function DocumentsHome({
           ) : folderHeader && folderId !== null ? (
             <BrowserCrumbs
               path={shownPath}
+              rootTitle={t('uhNavWorkspace')}
               onOpen={openFolderInWorkspace}
               leafActions={
                 <>
@@ -3073,14 +3541,49 @@ export function DocumentsHome({
                       onOpenChange={(o) => setOpenMenuId(o ? 'open-folder' : null)}
                     />
                   )}
+                  {headCount !== null && (
+                    <span className="dh-head-meta">
+                      {headEditors.length > 0 && (
+                        <span
+                          className="dh-head-faces"
+                          role="group"
+                          aria-label={t('ufHeadEditors', {
+                            names: headEditors.map((e) => e.name).join(', '),
+                          })}
+                        >
+                          {headEditors.map((e) => (
+                            <Person
+                              key={e.name}
+                              name={e.name}
+                              avatarUrl={e.avatarUrl}
+                              userId={e.userId}
+                              faceOnly
+                            />
+                          ))}
+                        </span>
+                      )}
+                      <span className="dh-head-count">
+                        {t(headCount === 1 ? 'ufHeadItemsOne' : 'ufHeadItemsOther', {
+                          n: headCount,
+                        })}
+                      </span>
+                    </span>
+                  )}
                 </>
               }
             />
           ) : (
             <div className={`dh-title-group${subtitleKey ? ' dh-title-stack' : ''}`}>
-              <h1 className="dh-title" dir="auto" title={currentHeading}>
+              <h1
+                ref={titleRef}
+                className="dh-title"
+                dir="auto"
+                tabIndex={-1}
+                title={currentHeading}
+              >
                 {currentHeading}
               </h1>
+              {subView === 'trash' && <TrashHelp />}
               {subtitleKey && (
                 <p className="dh-subtitle" title={t(subtitleKey)}>
                   {t(subtitleKey)}
@@ -3091,57 +3594,31 @@ export function DocumentsHome({
           {!folderHeader && !(driveFolder && drive.selectedConnection) && (
             <div className="dh-toolbar-spacer" />
           )}
-          {(!driveView || drive.sidebarState.visible) && (
-            <div className="dh-search-box" role="search">
-              <svg
-                className="dh-search-icon"
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              <input
-                ref={searchInputRef}
-                className="dh-search-input uwf-own-search"
-                type="search"
-                aria-label={searchLabel}
-                placeholder={searchLabel}
-                value={searchDraft}
-                spellCheck={false}
-                onChange={(e) => setSearchDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && searchDraft) {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setSearchDraft('')
-                  }
-                }}
-              />
-              {searchDraft && (
-                <button
-                  type="button"
-                  className="dh-search-clear"
-                  aria-label={t('searchClear')}
-                  onClick={() => {
-                    setSearchDraft('')
-                    focusSearch()
-                  }}
-                >
-                  ×
-                </button>
-              )}
-            </div>
+          {(subView === 'shared-with-me' || subView === 'shared-by-me') && (
+            <SharedTabs
+              key={workspaceId}
+              workspaceId={workspaceId}
+              value={subView}
+              count={
+                page.status === 'ready' &&
+                page.seq === countRequestRef.current.seq &&
+                countRequestRef.current.of === `${workspaceId} ${subView}`
+                  ? loadedCount(shownCount, page.nextCursor !== null)
+                  : null
+              }
+              narrowed={
+                query.length > 0 || countRequestRef.current.filtered || hasActiveFilters(filters)
+              }
+              onChange={selectSubView}
+            />
           )}
+          {driveView && drive.sidebarState.visible && searchBox}
           {/* the web hides New and Upload where the create rule says no (a viewer in a workspace folder) */}
-          {!driveView && openFolderCreatable && (
+          {/* as the web, only the home and a folder have them; a collection screen draws its title alone */}
+          {(layoutView || sharedView) && (
+            <LayoutToggle value={layoutPick.layout} onChange={setLayout} />
+          )}
+          {layoutView && openFolderCreatable && (
             <div className="dh-toolbar-actions">
               {folderUpload.available && folderUpload.foldersAvailable ? (
                 <UploadMenu
@@ -3273,38 +3750,13 @@ export function DocumentsHome({
           />
         ) : (
           <>
-            {subView !== 'trash' &&
-              subView !== 'archive' &&
-              subView !== 'elsewhere' &&
-              openFolderCreatable && (
-                <div className="dh-quick-row">
-                  <span className="dh-quick-label">{t('uhQuickCreate')}</span>
-                  {QUICK_CREATE_KINDS.map((kind) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      className="dh-quick-pill"
-                      data-quick-format={kind}
-                      aria-disabled={creating || unavailableKinds.has(kind) || undefined}
-                      title={unavailableKinds.has(kind) ? t('uhCreateUnavailableHint') : undefined}
-                      onClick={() => void createNow(kind)}
-                    >
-                      <FileBadge ext={kind} size={18} />
-                      <span>{t(NEW_KIND_LABEL_KEY[kind])}</span>
-                      <span className="dh-quick-ext">{NEW_KIND_EXT[kind]}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-            {subView === 'trash' && <p className="dh-subview-banner">{t('dlTrashBanner30')}</p>}
             {folderNotice && (
               <p className="uwf-notice" role="status">
                 {t(folderNotice)}
               </p>
             )}
 
-            {/* UNI-1961: the shelf's intro; its Lưu trữ bởi is a chip in the shared bar below */}
+            {/* UNI-1961: the shelf's intro; its Lưu trữ bởi is under Bộ lọc on the shared row */}
             {shelfView && <ShelvedIntro />}
 
             {continueDocs.length > 0 && (
@@ -3312,40 +3764,56 @@ export function DocumentsHome({
                 docs={continueDocs}
                 openingId={openingId}
                 onOpen={(doc) => void openDoc(doc)}
+                viewerName={viewerName}
+                viewerId={viewerId}
+              />
+            )}
+            {subView === 'workspace' && folderId === null && !query && (
+              <HomeContinue
+                key={workspaceId}
+                workspaceId={workspaceId}
+                refreshKey={listTick + renameTick}
+                openingId={openingId}
+                onOpen={(doc) => void openDoc(doc)}
+                onAll={() => selectSubView('recent')}
+                viewerName={viewerName}
+                viewerId={viewerId}
               />
             )}
 
-            <FilterBar
-              filters={filters}
-              onChange={setFilters}
-              authors={
-                subView === 'shared-with-me'
-                  ? collectUpdatedByOptions(page.items)
-                  : subView === 'elsewhere'
-                    ? sourceAuthorsOf(sources.items)
-                    : knownAuthors
-              }
-              hideTypes={subView === 'elsewhere' ? ['page'] : undefined}
-              lead={
-                // the segment needs the server's last_activity: without it (or an empty pick) it is not offered
-                recentView && (recentSegment !== 'all' || specialPresent('recent', page.items)) ? (
-                  <RecentSegmentControl
-                    value={recentFlat ? 'all' : recentSegment}
-                    disabled={recentFlat}
-                    onChange={setRecentSegment}
-                  />
-                ) : undefined
-              }
-              trail={
-                shelfView ? (
-                  <ShelvedByChip
-                    items={page.items}
-                    shelvedBy={shelvedBy}
-                    onShelvedBy={setShelvedBy}
-                  />
-                ) : undefined
-              }
-            />
+            {/* the web's Thùng rác has no filter row and no search */}
+            {subView !== 'trash' && (
+              <FilterBar
+                divided={subView === 'workspace' || subView === 'my-folder'}
+                filters={filters}
+                onChange={setFilters}
+                authors={
+                  subView === 'shared-with-me'
+                    ? collectUpdatedByOptions(page.items)
+                    : subView === 'elsewhere'
+                      ? sourceAuthorsOf(sources.items)
+                      : knownAuthors
+                }
+                lead={
+                  // the segment needs the server's last_activity: without it (or an empty pick) it is not offered
+                  recentView &&
+                  (recentSegment !== 'all' || specialPresent('recent', page.items)) ? (
+                    <RecentSegmentControl value={recentSegment} onChange={setRecentSegment} />
+                  ) : undefined
+                }
+                search={searchBox}
+                moreActive={shelfView && shelvedBy !== null ? 1 : 0}
+                more={
+                  shelfView ? (
+                    <ShelvedByChip
+                      items={page.items}
+                      shelvedBy={shelvedBy}
+                      onShelvedBy={setShelvedBy}
+                    />
+                  ) : undefined
+                }
+              />
+            )}
             {shelfView && shelvedBy !== null && <ShelvedLoadedOnlyNote />}
 
             {((page.status === 'loading' && page.items.length === 0) ||
@@ -3353,7 +3821,7 @@ export function DocumentsHome({
               (elsewhereView && sources.status === 'loading')) && (
               <div className="uw-pick-skeleton" role="status" aria-busy="true">
                 <span className="uw-sr-only">{t('uwPickLoading')}</span>
-                {[0, 1, 2].map((i) => (
+                {[0, 1, 2, 3, 4, 5].map((i) => (
                   <div className="uw-pick-skel-row" key={i} aria-hidden="true">
                     <span className="uw-skel uw-skel-icon" />
                     <span className="uw-skel-lines">
@@ -3368,7 +3836,8 @@ export function DocumentsHome({
               <ListState
                 kind="error"
                 glyph={unavailablePage === 'starred' ? 'star' : 'error'}
-                returnFocus={focusSearch}
+                // the Trash has no search box: its title is what stays
+                returnFocus={subView === 'trash' ? () => titleRef.current?.focus() : focusSearch}
                 title={
                   unavailableKeys ? t(unavailableKeys.title) : t(UNIWORK_ERROR_KEYS[listError])
                 }
@@ -3398,7 +3867,24 @@ export function DocumentsHome({
                       {folders.map((folder) => {
                         const title = entryTitleOf(folder, myFolderLabel)
                         const menuItems = folderCardMenuFor(folder)
-                        const mine = isMyFolder(folder)
+                        // the web's second line: Trống or the folders inside, who last changed it, when
+                        const inside = index.get(folder.id)?.childIds.length ?? 0
+                        const meta = [
+                          // UNI-2066: `isEmpty` is computed for me by the server; only a real true says it
+                          folder.isEmpty === true ? (
+                            <span key="empty" className="dh-folder-empty">
+                              {t('ufCardEmpty')}
+                            </span>
+                          ) : inside > 0 ? (
+                            t(inside === 1 ? 'ufCardFoldersOne' : 'ufCardFoldersOther', {
+                              n: inside,
+                            })
+                          ) : null,
+                          editorNameOf(folder),
+                          folder.updatedAt
+                            ? formatListDate(folder.updatedAt, new Date(), dateLocale, t)
+                            : null,
+                        ].filter(Boolean)
                         const folderSearchPath =
                           query.length > 0 && folder.path
                             ? shortPath(
@@ -3418,17 +3904,24 @@ export function DocumentsHome({
                               onClick={() => openFolderInWorkspace(folder.id)}
                             >
                               <span className="dh-folder-icon" aria-hidden="true">
-                                {mine ? <MyFolderGlyph /> : <FolderGlyph />}
+                                <FolderGlyph />
                               </span>
-                              {folderSearchPath ? (
-                                <span style={{ minWidth: 0, flex: 1 }}>
-                                  <span
-                                    className="dh-folder-name"
-                                    title={title}
-                                    style={{ display: 'block' }}
-                                  >
+                              <span className="dh-folder-text">
+                                <span className="dh-folder-title">
+                                  <span className="dh-folder-name" title={title}>
                                     {title}
                                   </span>
+                                  {folder.favoritedAt && (
+                                    <span
+                                      className="dh-folder-star"
+                                      role="img"
+                                      aria-label={t('dlStarred')}
+                                    >
+                                      <StarGlyph />
+                                    </span>
+                                  )}
+                                </span>
+                                {folderSearchPath && (
                                   <span
                                     className="dh-doc-subpath uwf-path"
                                     title={folderSearchPath.full}
@@ -3438,16 +3931,18 @@ export function DocumentsHome({
                                       {t('ufPathLabel', { path: folderSearchPath.full })}
                                     </span>
                                   </span>
-                                </span>
-                              ) : (
-                                <span className="dh-folder-name" title={title}>
-                                  {title}
-                                </span>
-                              )}
-                              {/* UNI-2066: `isEmpty` is computed for me by the server; only a real true says it */}
-                              {folder.isEmpty === true && (
-                                <span className="dh-folder-empty">{t('ufCardEmpty')}</span>
-                              )}
+                                )}
+                                {meta.length > 0 && (
+                                  <span className="dh-folder-meta">
+                                    {meta.map((part, i) => (
+                                      <Fragment key={i}>
+                                        {i > 0 && ' · '}
+                                        {part}
+                                      </Fragment>
+                                    ))}
+                                  </span>
+                                )}
+                              </span>
                             </button>
                             {menuItems.length > 0 && (
                               <span
@@ -3471,149 +3966,268 @@ export function DocumentsHome({
                   </section>
                 )}
 
-                <section
-                  className={`dh-section dh-docs-section${shelfView ? ' dh-shelved-section' : ''} uwf-list`}
-                  aria-label={shelfView ? t('uhNavArchive') : t('uhSectionDocuments')}
-                >
-                  {!shelfView && !recentView && !elsewhereView && (
-                    <div className="dh-section-head">
-                      <span className="dh-section-title">{t('uhSectionDocuments')}</span>
-                      <span className="dh-section-count">{tableRows.length}</span>
-                    </div>
-                  )}
-
-                  {tableRows.length === 0 ? (
-                    shelfView && query.length === 0 ? (
-                      <div className="dh-empty dh-shelved-empty" role="status">
-                        <p className="dh-shelved-empty-title">
-                          {hasActiveFilters(filters) || shelvedBy !== null
-                            ? t('uhShelvedNoMatchTitle')
-                            : t('uhShelvedEmptyTitle')}
-                        </p>
-                        <p className="dh-shelved-empty-desc">
-                          {hasActiveFilters(filters) || shelvedBy !== null
-                            ? t('uhShelvedNoMatchDesc')
-                            : t('uhShelvedEmptyDesc')}
-                        </p>
+                {!hideDocuments && (
+                  <section
+                    className={`dh-section dh-docs-section${shelfView ? ' dh-shelved-section' : ''} uwf-list`}
+                    aria-label={shelfView ? t('uhNavArchive') : t('uhSectionDocuments')}
+                  >
+                    {/* as the web, only the home and folders head the table; a collection screen has its title */}
+                    {layoutView && (
+                      <div className="dh-section-head">
+                        <span className="dh-section-title">{t('uhSectionDocuments')}</span>
+                        <span className="dh-section-count">{tableRows.length}</span>
                       </div>
-                    ) : // V-STATES F-09: a search with no hit is the shared empty state with Xóa tìm kiếm
-                    query.length > 0 ? (
-                      autoLoadingSearchPages || page.nextCursor !== null ? null : (
-                        <ListState
-                          kind="empty"
-                          glyph="search"
-                          returnFocus={focusSearch}
-                          title={t('dlSearchNoResults', { query })}
-                          hint={
-                            hasActiveFilters(filters) ||
-                            (shelfView && shelvedBy !== null) ||
-                            (subView === 'recent' && recentSegment !== 'all')
-                              ? t('uhEmptyFiltered')
-                              : undefined
-                          }
-                          action={{ label: t('searchClear'), onClick: () => setSearchDraft('') }}
-                        />
+                    )}
+
+                    {tableRows.length === 0 ? (
+                      shelfView && query.length === 0 ? (
+                        <div className="dh-empty dh-shelved-empty" role="status">
+                          <p className="dh-shelved-empty-title">
+                            {hasActiveFilters(filters) || shelvedBy !== null
+                              ? t('uhShelvedNoMatchTitle')
+                              : t('uhShelvedEmptyTitle')}
+                          </p>
+                          <p className="dh-shelved-empty-desc">
+                            {hasActiveFilters(filters) || shelvedBy !== null
+                              ? t('uhShelvedNoMatchDesc')
+                              : t('uhShelvedEmptyDesc')}
+                          </p>
+                        </div>
+                      ) : // V-STATES F-09: a search with no hit is the shared empty state with Xóa tìm kiếm
+                      query.length > 0 ? (
+                        autoLoadingSearchPages || page.nextCursor !== null ? null : (
+                          <ListState
+                            kind="empty"
+                            glyph="search"
+                            returnFocus={focusSearch}
+                            title={t('dlSearchNoResults', { query })}
+                            hint={
+                              hasActiveFilters(filters) ||
+                              (shelfView && shelvedBy !== null) ||
+                              (subView === 'recent' && recentSegment !== 'all')
+                                ? t('uhEmptyFiltered')
+                                : undefined
+                            }
+                            action={{ label: t('searchClear'), onClick: () => setSearchDraft('') }}
+                          />
+                        )
+                      ) : (
+                        <div className="dh-empty-state" role="status">
+                          <span className="dh-empty-tile" aria-hidden="true">
+                            <svg
+                              width="20"
+                              height="20"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2" />
+                            </svg>
+                          </span>
+                          <p className="dh-empty">{emptyMessage}</p>
+                          {emptyHintKey && <p className="dh-empty-desc">{t(emptyHintKey)}</p>}
+                          {emptyFolderId !== null &&
+                            openFolderCreatable &&
+                            emptyHintKey === 'uhEmptyUploadHint' && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary dh-empty-action"
+                                onClick={createFolderHere}
+                              >
+                                <svg
+                                  width="14"
+                                  height="14"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.5"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M12 10v6M9 13h6M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+                                </svg>
+                                {t('ufNewFolder')}
+                              </button>
+                            )}
+                        </div>
                       )
                     ) : (
-                      <div className="dh-empty" role="status">
-                        {emptyMessage}
-                      </div>
-                    )
-                  ) : (
-                    <>
-                      <BulkBar
-                        screen={screen}
-                        docs={selectedDocs}
-                        busy={bulkBusy || zipBusy || bulkMove.busy}
-                        canShare={shareAvailable}
-                        canDownload={zipAvailable}
-                        canPurge={canPurgeDocuments()}
-                        onAction={onBulkAction}
-                        onClear={() => setSelected(new Set())}
-                      />
-                      <DocList
-                        screen={screen}
-                        rows={tableRows}
-                        sort={flatActivitySort ? defaultSort('workspace') : docSort}
-                        onSortChange={setDocSort}
-                        moreToLoad={page.nextCursor !== null}
-                        selected={selected}
-                        onSelectedChange={setSelected}
-                        label={
-                          shelfView
-                            ? t('uhNavArchive')
-                            : elsewhereView
-                              ? currentHeading
-                              : t('uhSectionDocuments')
-                        }
-                        openingId={trashView ? null : openingId}
-                        openMenuId={openMenuId}
-                        onOpenMenuChange={setOpenMenuId}
-                        menuFor={rowMenuFor}
-                        onShare={shareAvailable ? openRowShare : undefined}
-                        actionsFor={
-                          shelfView ? shelfActionsFor : trashView ? trashActionsFor : undefined
-                        }
-                        // UNI-2047 B7: only Starred rows know their star state (the "Sao · ⋯" Sao button)
-                        onUnstar={
-                          starredView && canFavoriteDocuments()
-                            ? (doc) => void handleFavorite(doc, false)
-                            : undefined
-                        }
-                        onOpen={(doc) => void openDoc(doc)}
-                        sublineFor={trashView ? undefined : sublineFor}
-                        groups={subView !== 'trash' || trashView}
-                        rename={
-                          docRename
-                            ? {
-                                docId: docRename.doc.id,
-                                error: docRename.error,
-                                busy: docRename.busy,
-                                onSave: (value) => void handleSaveDocRename(docRename.doc, value),
-                                onCancel: () => setDocRename(null),
-                                onEdit: () =>
-                                  setDocRename((prev) => (prev ? { ...prev, error: null } : null)),
-                              }
-                            : undefined
-                        }
-                        renderSource={(source, columns) => (
-                          <DocumentsSourceRow
-                            key={`source:${source.id}`}
-                            source={source}
-                            columns={columns}
-                            menuOpen={openMenuId === `source:${source.id}`}
-                            onMenuOpenChange={(o) =>
-                              setOpenMenuId(o ? `source:${source.id}` : null)
+                      <>
+                        <BulkBar
+                          screen={screen}
+                          docs={selectedDocs}
+                          busy={bulkBusy || zipBusy || bulkMove.busy}
+                          canShare={shareAvailable}
+                          canDownload={zipAvailable}
+                          canPurge={canPurgeDocuments()}
+                          onAction={onBulkAction}
+                          onClear={() => setSelected(new Set())}
+                        />
+                        {gridView ? (
+                          <DocGrid
+                            screen={screen}
+                            rows={tableRows}
+                            sort={docSort}
+                            sharedWithMe={sharedView ? { bySharer: query.length === 0 } : undefined}
+                            selectableFor={selectableFor}
+                            selected={selected}
+                            onSelectedChange={setSelected}
+                            anchor={rangeAnchor}
+                            label={t('uhSectionDocuments')}
+                            openingId={openingId}
+                            openMenuId={openMenuId}
+                            onOpenMenuChange={setOpenMenuId}
+                            menuFor={rowMenuFor}
+                            onOpen={(doc) => void openDoc(doc)}
+                            onStar={starToggle && ((doc) => void handleFavorite(doc, true))}
+                            onShare={shareAvailable ? openRowShare : undefined}
+                            onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
+                            onOpenSource={(source) => void openSourceFile(source)}
+                            onDownloadSource={(source) => void downloadSourceFile(source)}
+                            rename={
+                              docRename
+                                ? {
+                                    docId: docRename.doc.id,
+                                    error: docRename.error,
+                                    busy: docRename.busy,
+                                    onSave: (value) =>
+                                      void handleSaveDocRename(docRename.doc, value),
+                                    onCancel: () => setDocRename(null),
+                                    onEdit: () =>
+                                      setDocRename((prev) =>
+                                        prev ? { ...prev, error: null } : null,
+                                      ),
+                                  }
+                                : undefined
                             }
-                            onOpen={(src) => void openSourceFile(src)}
-                            onDownload={(src) => void downloadSourceFile(src)}
+                          />
+                        ) : (
+                          <DocList
+                            selectableFor={selectableFor}
+                            screen={screen}
+                            rows={tableRows}
+                            sort={docSort}
+                            onSortChange={setDocSort}
+                            moreToLoad={
+                              page.nextCursor !== null ||
+                              (rootSources && sources.nextCursor !== null)
+                            }
+                            selected={selected}
+                            onSelectedChange={setSelected}
+                            anchor={rangeAnchor}
+                            label={
+                              shelfView
+                                ? t('uhNavArchive')
+                                : elsewhereView
+                                  ? currentHeading
+                                  : t('uhSectionDocuments')
+                            }
+                            openingId={trashView ? null : openingId}
+                            openMenuId={openMenuId}
+                            onOpenMenuChange={setOpenMenuId}
+                            menuFor={rowMenuFor}
+                            onShare={shareAvailable ? openRowShare : undefined}
+                            actionsFor={
+                              shelfView ? shelfActionsFor : trashView ? trashActionsFor : undefined
+                            }
+                            // the web's "Sao · ⋯": a live row stars and unstars in place
+                            onStar={starToggle && ((doc) => void handleFavorite(doc, true))}
+                            onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
+                            onOpen={(doc) => void openDoc(doc)}
+                            sublineFor={sublineFor}
+                            groups={subView !== 'trash' || trashView}
+                            rename={
+                              docRename
+                                ? {
+                                    docId: docRename.doc.id,
+                                    error: docRename.error,
+                                    busy: docRename.busy,
+                                    onSave: (value) =>
+                                      void handleSaveDocRename(docRename.doc, value),
+                                    onCancel: () => setDocRename(null),
+                                    onEdit: () =>
+                                      setDocRename((prev) =>
+                                        prev ? { ...prev, error: null } : null,
+                                      ),
+                                  }
+                                : undefined
+                            }
+                            renderSource={(source, columns) => (
+                              <DocumentsSourceRow
+                                key={`source:${source.id}`}
+                                source={source}
+                                columns={columns}
+                                menuOpen={openMenuId === `source:${source.id}`}
+                                onMenuOpenChange={(o) =>
+                                  setOpenMenuId(o ? `source:${source.id}` : null)
+                                }
+                                onOpen={(src) => void openSourceFile(src)}
+                                onDownload={(src) => void downloadSourceFile(src)}
+                              />
+                            )}
                           />
                         )}
-                      />
-                    </>
-                  )}
+                      </>
+                    )}
+                  </section>
+                )}
 
-                  {page.moreError && (
-                    <p className="uw-pick-more-error" role="alert">
-                      {t(UNIWORK_ERROR_KEYS[page.moreError])}
-                    </p>
-                  )}
+                {/* outside the list: folder cards can hide the list while later pages hold documents */}
+                {(page.moreError || page.nextCursor || (sourcesWanted && sources.nextCursor)) && (
+                  <div
+                    className="dh-pager"
+                    onKeyDown={clearOnEscape(selected.size, () => setSelected(new Set()))}
+                  >
+                    {page.moreError && (
+                      <p className="uw-pick-more-error" role="alert">
+                        {t(UNIWORK_ERROR_KEYS[page.moreError])}
+                      </p>
+                    )}
 
-                  {(page.nextCursor || (elsewhereView && sources.nextCursor)) && (
-                    <div className="dh-load-more-row">
-                      <button
-                        type="button"
-                        className="btn btn-secondary uw-pick-more"
-                        disabled={page.loadingMore || sources.loadingMore}
-                        onClick={loadMore}
-                      >
-                        {page.loadingMore || sources.loadingMore
-                          ? t('uwPickLoadingMore')
-                          : t('uhLoadMore')}
-                      </button>
-                    </div>
-                  )}
-                </section>
+                    {(page.nextCursor || (sourcesCanPage && sources.nextCursor)) && (
+                      <div className="dh-load-more-row">
+                        <button
+                          type="button"
+                          className="btn btn-secondary uw-pick-more"
+                          disabled={page.loadingMore || sources.loadingMore}
+                          onClick={loadMore}
+                        >
+                          {page.loadingMore || sources.loadingMore
+                            ? t('uwPickLoadingMore')
+                            : t('uhLoadMore')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {dropNote === 'row' && (
+                  <div className="dh-drop-row">
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 13v8M4 14.9A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.24M8 17l4-4 4 4" />
+                    </svg>
+                    <span>{t('uhDropRow')}</span>
+                    <span aria-hidden="true">·</span>
+                    <button type="button" onClick={() => setUploadModal(true)}>
+                      {t('uhDropRowPick')}
+                    </button>
+                  </div>
+                )}
+                {dropNote === 'hint' && <p className="dh-drop-hint">{t('uhDropHint')}</p>}
               </>
             )}
           </>
@@ -3682,8 +4296,10 @@ export function DocumentsHome({
 
       {bulkTrashConfirm && (
         <BulkTrashConfirm
-          count={selectedDocs.length}
-          hasFolder={selectedDocs.some((doc) => doc.kind === 'folder')}
+          count={bulkRowsFor('trash', screen, selectedDocs).docs.length}
+          hasFolder={bulkRowsFor('trash', screen, selectedDocs).docs.some(
+            (doc) => doc.kind === 'folder',
+          )}
           onConfirm={() => {
             setBulkTrashConfirm(false)
             void runBulkById('trash')
@@ -3694,7 +4310,7 @@ export function DocumentsHome({
 
       {bulkPurgeConfirm && (
         <BulkPurgeConfirm
-          count={selectedDocs.length}
+          count={bulkRowsFor('purge', screen, selectedDocs).docs.length}
           onConfirm={() => {
             setBulkPurgeConfirm(false)
             void runBulkById('purge')
@@ -3739,11 +4355,12 @@ export function DocumentsHome({
         />
       )}
 
-      {bulkShareDocs && (
+      {bulkShare && (
         <BulkShareDialog
           open
-          docs={bulkShareDocs}
-          onClose={() => setBulkShareDocs(null)}
+          docs={bulkShare.docs}
+          skipped={bulkShare.skipped}
+          onClose={() => setBulkShare(null)}
           onChanged={() => setListTick((n) => n + 1)}
           onApplied={(result) => {
             setSelected(new Set())
@@ -3781,9 +4398,14 @@ export function DocumentsHome({
         <UniworkFolderPicker
           title={t('ufMoveTitle', { name: folderActions.moving.title })}
           confirmLabel={t('ufMove')}
-          workspaceId={workspaceId}
+          // a folder holds documents of its own workspace only
+          workspaceId={folderActions.moving.workspaceId || workspaceId}
           loadTree={loadFolderTree}
-          nodes={tree.status === 'ready' ? tree.nodes : undefined}
+          nodes={
+            !inOtherWorkspace(folderActions.moving, workspaceId) && tree.status === 'ready'
+              ? tree.nodes
+              : undefined
+          }
           moving={folderActions.moving}
           initialFolderId={folderActions.moving.parentId}
           onPick={(picked) => void folderActions.move(folderActions.moving!, picked)}

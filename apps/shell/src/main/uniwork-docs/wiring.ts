@@ -1078,6 +1078,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   ipcMain.handle(UNIWORK_DOC_CHANNELS.listFavorites, (_event, query: unknown) =>
     service.listFavorites((query ?? {}) as Parameters<typeof service.listFavorites>[0]),
   )
+  ipcMain.handle(UNIWORK_DOC_CHANNELS.listStars, () => service.listStars())
   ipcMain.handle(UNIWORK_DOC_CHANNELS.favoriteDocument, (_event, documentId: unknown) =>
     service.favoriteDocument(documentId as string),
   )

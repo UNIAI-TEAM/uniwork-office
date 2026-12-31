@@ -45,10 +45,10 @@ const row = (id: string, extra: Record<string, unknown> = {}) => ({
 })
 
 describe('listFavorites: the query string', () => {
-  it('asks for files and pages (no folders) in pages of 50, and nothing else when unset', async () => {
+  it('asks in pages of 50, and nothing else when unset: folders come too, as the web', async () => {
     const { api, seen } = setup()
     await api.listFavorites({ workspaceId: 'ws_1' })
-    expect(seen).toEqual([{ url: `${BASE}/favorites?limit=50&kind=document`, method: 'GET' }])
+    expect(seen).toEqual([{ url: `${BASE}/favorites?limit=50`, method: 'GET' }])
   })
 
   it('carries the cursor, the limit (capped at 100), the type and the starred sort', async () => {
@@ -62,14 +62,14 @@ describe('listFavorites: the query string', () => {
       order: 'asc',
     })
     expect(seen[0]!.url).toBe(
-      `${BASE}/favorites?cursor=c1&limit=100&kind=document&type=docx&sort=starred&order=asc`,
+      `${BASE}/favorites?cursor=c1&limit=100&type=docx&sort=starred&order=asc`,
     )
   })
 
   it('takes the column keys of the flat list too', async () => {
     const { api, seen } = setup()
     await api.listFavorites({ workspaceId: 'ws_1', sort: 'name', order: 'desc' })
-    expect(seen[0]!.url).toBe(`${BASE}/favorites?limit=50&kind=document&sort=name&order=desc`)
+    expect(seen[0]!.url).toBe(`${BASE}/favorites?limit=50&sort=name&order=desc`)
   })
 
   it('never sends a key the route would answer 400 to, nor a filter it ignores', async () => {
@@ -85,8 +85,8 @@ describe('listFavorites: the query string', () => {
     await api.listFavorites({ workspaceId: 'ws_1', sort: 'deleted' })
     // an order with no sort is a 400 there as well, so it stays home too
     expect(seen.map((s) => s.url)).toEqual([
-      `${BASE}/favorites?limit=50&kind=document`,
-      `${BASE}/favorites?limit=50&kind=document`,
+      `${BASE}/favorites?limit=50`,
+      `${BASE}/favorites?limit=50`,
     ])
   })
 
@@ -102,9 +102,9 @@ describe('listFavorites: the query string', () => {
       format: 'docx',
     } as never)
     expect(seen.map((s) => s.url)).toEqual([
-      `${BASE}/favorites?limit=50&kind=document&type=page&type=xlsx`,
-      `${BASE}/favorites?limit=50&kind=document&type=page`,
-      `${BASE}/favorites?limit=50&kind=document`,
+      `${BASE}/favorites?limit=50&type=page&type=xlsx`,
+      `${BASE}/favorites?limit=50&type=page`,
+      `${BASE}/favorites?limit=50`,
     ])
   })
 
@@ -114,7 +114,7 @@ describe('listFavorites: the query string', () => {
       workspaceId: 'ws_1',
       types: ['pdf', 'pdf', '', 'bogus', 'md'] as never,
     })
-    expect(seen[0]!.url).toBe(`${BASE}/favorites?limit=50&kind=document&type=pdf&type=md`)
+    expect(seen[0]!.url).toBe(`${BASE}/favorites?limit=50&type=pdf&type=md`)
   })
 
   it('refuses a malformed workspace id before any request', async () => {
@@ -125,7 +125,7 @@ describe('listFavorites: the query string', () => {
 })
 
 describe('listFavorites: the answer', () => {
-  it('parses the rows with favorited_at, files and pages, and drops a folder', async () => {
+  it('parses the rows with favorited_at: files, pages and folders', async () => {
     const { api } = setup(() =>
       json(200, {
         documents: [
@@ -138,10 +138,11 @@ describe('listFavorites: the answer', () => {
       }),
     )
     const page = await api.listFavorites({ workspaceId: 'ws_1' })
-    expect(page.documents.map((d) => d.id)).toEqual(['d1', 'p1', 'd2'])
+    expect(page.documents.map((d) => d.id)).toEqual(['d1', 'p1', 'f1', 'd2'])
     expect(page.documents[0]!.favoritedAt).toBe('2026-10-20T08:00:00Z')
     expect(page.documents[1]!.favoritedAt).toBe('2026-10-19T08:00:00Z')
-    expect(page.documents[2]!.favoritedAt).toBeUndefined()
+    expect(page.documents[2]!.favoritedAt).toBe('2026-10-18T08:00:00Z')
+    expect(page.documents[3]!.favoritedAt).toBeUndefined()
     expect(page.nextCursor).toBe('next-1')
   })
 
